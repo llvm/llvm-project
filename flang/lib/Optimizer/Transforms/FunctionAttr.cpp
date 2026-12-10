@@ -15,6 +15,9 @@
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Interfaces/CallInterfaces.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include <string>
 
@@ -33,6 +36,43 @@ namespace {
 static mlir::StringAttr getLlvmFuncPropertyAttrName(mlir::MLIRContext *ctx,
                                                     mlir::StringAttr baseName) {
   return mlir::StringAttr::get(ctx, llvm::Twine("llvm.") + baseName.getValue());
+}
+
+/// Does the function body convert the address of argument \p arg (or an
+/// address derived from it) to an integer, as the LOC extension does? Standard
+/// Fortran cannot observe the address of a dummy argument without the TARGET
+/// attribute, which is what makes llvm.nocapture valid for such dummies. LOC
+/// can, and then marking the argument nocapture lets LLVM replace the actual
+/// argument with another object holding the same value (MemCpyOpt does this),
+/// so that the observed address changes.
+/// This only looks at the body of the function itself: it does not see an
+/// address forwarded to another procedure that applies LOC, nor LOC applied
+/// by an internal procedure to a host-associated dummy, nor declarations of
+/// module procedures, which have no body.
+static bool isAddressConvertedToInteger(mlir::BlockArgument arg) {
+  llvm::SmallVector<mlir::Value> worklist{arg};
+  llvm::SmallPtrSet<mlir::Value, 16> visited{arg};
+  while (!worklist.empty()) {
+    mlir::Value value = worklist.pop_back_val();
+    for (mlir::Operation *user : value.getUsers()) {
+      // A load produces a value read from the memory, not an address derived
+      // from the argument; a call result is unrelated to its operands.
+      if (mlir::isa<fir::LoadOp>(user) ||
+          mlir::isa<mlir::CallOpInterface>(user))
+        continue;
+      if (auto convert = mlir::dyn_cast<fir::ConvertOp>(user))
+        if (mlir::isa<mlir::IntegerType, mlir::IndexType>(convert.getType()))
+          return true;
+      // Follow the results that still carry the address: declarations, boxes,
+      // box_addr, coordinate and pointer conversions.
+      for (mlir::Value result : user->getResults())
+        if ((fir::isa_ref_type(result.getType()) ||
+             fir::isa_box_type(result.getType())) &&
+            visited.insert(result).second)
+          worklist.push_back(result);
+    }
+  }
+  return false;
 }
 
 class FunctionAttrPass : public fir::impl::FunctionAttrBase<FunctionAttrPass> {
@@ -78,6 +118,11 @@ void FunctionAttrPass::runOnOperation() {
             !func.getArgAttr(index, fir::getVolatileAttrName())) {
           isNoCapture = true;
           isNoAlias = !fir::isPointerType(argType);
+          // The address of the dummy is observed (LOC extension): it is
+          // captured.
+          if (isDefinition && setNoCapture &&
+              isAddressConvertedToInteger(func.getArgument(index)))
+            isNoCapture = false;
         }
       } else if (mlir::isa<fir::BaseBoxType>(argType)) {
         // !fir.box arguments will be passed as descriptor pointers

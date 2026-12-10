@@ -68,3 +68,34 @@ func.func private @test_box_volatile(%arg0: !fir.box<i32> {fir.volatile}) {
 func.func private @test_box_asynchronous(%arg0: !fir.box<i32> {fir.asynchronous}) {
   return
 }
+
+// A dummy argument whose address is converted to an integer (the LOC
+// extension) is captured: do not add llvm.nocapture to it. Converting the
+// value loaded from the dummy does not capture it.
+// CHECK-LABEL:   func.func @_QPloc_direct(
+// CHECK-SAME:      %{{.*}}: !fir.ref<i32> {fir.bindc_name = "a"},
+// CHECK-SAME:      %{{.*}}: !fir.ref<i32> {fir.bindc_name = "b", llvm.nocapture}) -> i64 {
+func.func @_QPloc_direct(%arg0: !fir.ref<i32> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "b"}) -> i64 {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFloc_directEa") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFloc_directEb") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.convert %1 : (!fir.ref<i32>) -> i64
+  %4 = fir.load %2 : !fir.ref<i32>
+  %5 = fir.convert %4 : (i32) -> i64
+  %6 = arith.addi %3, %5 : i64
+  return %6 : i64
+}
+
+// The address reaches the integer conversion through a box.
+// CHECK-LABEL:   func.func @_QPloc_box(
+// CHECK-SAME:      %{{.*}}: !fir.ref<!fir.array<3xi32>> {fir.bindc_name = "a"}) -> i64 {
+func.func @_QPloc_box(%arg0: !fir.ref<!fir.array<3xi32>> {fir.bindc_name = "a"}) -> i64 {
+  %c3 = arith.constant 3 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c3 : (index) -> !fir.shape<1>
+  %2 = fir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFloc_boxEa") : (!fir.ref<!fir.array<3xi32>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<3xi32>>
+  %3 = fir.embox %2(%1) : (!fir.ref<!fir.array<3xi32>>, !fir.shape<1>) -> !fir.box<!fir.array<3xi32>>
+  %4 = fir.box_addr %3 : (!fir.box<!fir.array<3xi32>>) -> !fir.ref<!fir.array<3xi32>>
+  %5 = fir.convert %4 : (!fir.ref<!fir.array<3xi32>>) -> i64
+  return %5 : i64
+}
