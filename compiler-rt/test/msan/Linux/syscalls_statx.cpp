@@ -31,11 +31,11 @@ int main() {
 
   // Successful syscall unpoisons exactly struct statx (256 bytes).
   __sanitizer_syscall_post_statx(0, 5, path, 0, 0, buf);
-#ifdef STATX_TYPE
+#  ifdef STATX_TYPE
   assert(__msan_test_shadow(buf, sizeof(buf)) == sizeof(struct statx));
-#else
+#  else
   assert(__msan_test_shadow(buf, sizeof(buf)) == 256);
-#endif
+#  endif
 
   // Null filename and buffer must be handled safely.
   __sanitizer_syscall_pre_statx(5, nullptr, 0, 0, nullptr);
