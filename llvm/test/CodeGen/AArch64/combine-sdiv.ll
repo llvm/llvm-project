@@ -40,9 +40,8 @@ define <4 x i32> @combine_vec_sdiv_by_negone(<4 x i32> %x) {
 define i32 @combine_sdiv_by_minsigned(i32 %x) {
 ; CHECK-SD-LABEL: combine_sdiv_by_minsigned:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov w8, #-2147483648 // =0x80000000
-; CHECK-SD-NEXT:    cmp w0, w8
-; CHECK-SD-NEXT:    cset w0, eq
+; CHECK-SD-NEXT:    cmp wzr, w0
+; CHECK-SD-NEXT:    cset w0, vs
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: combine_sdiv_by_minsigned:
@@ -1248,8 +1247,7 @@ define i8 @combine_i8_sdiv_pow2(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_pow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #11, #4
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #28
 ; CHECK-SD-NEXT:    sbfx w0, w8, #4, #4
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1268,8 +1266,7 @@ define i8 @combine_i8_sdiv_negpow2(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_negpow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #9, #6
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #26
 ; CHECK-SD-NEXT:    sxtb w8, w8
 ; CHECK-SD-NEXT:    neg w0, w8, asr #6
 ; CHECK-SD-NEXT:    ret
@@ -1290,8 +1287,7 @@ define i16 @combine_i16_sdiv_pow2(i16 %x) {
 ; CHECK-SD-LABEL: combine_i16_sdiv_pow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxth w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #27, #4
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #28
 ; CHECK-SD-NEXT:    sbfx w0, w8, #4, #12
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1310,8 +1306,7 @@ define i16 @combine_i16_sdiv_negpow2(i16 %x) {
 ; CHECK-SD-LABEL: combine_i16_sdiv_negpow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxth w8, w0
-; CHECK-SD-NEXT:    lsr w8, w8, #23
-; CHECK-SD-NEXT:    add w8, w0, w8, uxtb
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #24
 ; CHECK-SD-NEXT:    sxth w8, w8
 ; CHECK-SD-NEXT:    neg w0, w8, asr #8
 ; CHECK-SD-NEXT:    ret
@@ -1436,9 +1431,8 @@ define i5 @combine_i5_sdiv_const7(i5 %x) {
 define i5 @combine_i5_sdiv_const100(i5 %x) {
 ; CHECK-SD-LABEL: combine_i5_sdiv_const100:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sbfx w8, w0, #4, #1
-; CHECK-SD-NEXT:    and w8, w8, #0x3
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    sbfx w8, w0, #0, #5
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #30
 ; CHECK-SD-NEXT:    sbfx w0, w8, #2, #3
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1457,13 +1451,13 @@ define i5 @combine_i5_sdiv_const100(i5 %x) {
 define i8 @combine_i8_sdiv_const7(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_const7:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    mov w9, #-109 // =0xffffff93
-; CHECK-SD-NEXT:    mul w8, w8, w9
+; CHECK-SD-NEXT:    sxtb w9, w0
+; CHECK-SD-NEXT:    mov w8, #-109 // =0xffffff93
+; CHECK-SD-NEXT:    mul w8, w9, w8
 ; CHECK-SD-NEXT:    add w8, w0, w8, lsr #8
-; CHECK-SD-NEXT:    sbfx w9, w8, #2, #6
-; CHECK-SD-NEXT:    and w8, w8, #0x80
-; CHECK-SD-NEXT:    add w0, w9, w8, lsr #7
+; CHECK-SD-NEXT:    sxtb w9, w8
+; CHECK-SD-NEXT:    ubfx w8, w8, #7, #1
+; CHECK-SD-NEXT:    add w0, w8, w9, asr #2
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: combine_i8_sdiv_const7:
@@ -1771,22 +1765,23 @@ define <8 x i32> @combine_vec_sdiv_nonuniform_v8i32(<8 x i32> %x) {
 ;
 ; CHECK-GI-LABEL: combine_vec_sdiv_nonuniform_v8i32:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    adrp x8, .LCPI61_2
-; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI61_2]
 ; CHECK-GI-NEXT:    adrp x8, .LCPI61_1
+; CHECK-GI-NEXT:    movi v6.2d, #0x000000ffffffff
+; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI61_1]
+; CHECK-GI-NEXT:    adrp x8, .LCPI61_0
 ; CHECK-GI-NEXT:    smull2 v3.2d, v0.4s, v2.4s
 ; CHECK-GI-NEXT:    smull v4.2d, v0.2s, v2.2s
 ; CHECK-GI-NEXT:    smull2 v5.2d, v1.4s, v2.4s
 ; CHECK-GI-NEXT:    smull v2.2d, v1.2s, v2.2s
+; CHECK-GI-NEXT:    and v0.16b, v0.16b, v6.16b
+; CHECK-GI-NEXT:    and v1.16b, v1.16b, v6.16b
 ; CHECK-GI-NEXT:    uzp2 v3.4s, v4.4s, v3.4s
-; CHECK-GI-NEXT:    ldr q4, [x8, :lo12:.LCPI61_1]
-; CHECK-GI-NEXT:    adrp x8, .LCPI61_0
 ; CHECK-GI-NEXT:    uzp2 v2.4s, v2.4s, v5.4s
-; CHECK-GI-NEXT:    mla v3.4s, v0.4s, v4.4s
-; CHECK-GI-NEXT:    mla v2.4s, v1.4s, v4.4s
-; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI61_0]
-; CHECK-GI-NEXT:    sshl v0.4s, v3.4s, v1.4s
-; CHECK-GI-NEXT:    sshl v1.4s, v2.4s, v1.4s
+; CHECK-GI-NEXT:    add v0.4s, v3.4s, v0.4s
+; CHECK-GI-NEXT:    add v1.4s, v2.4s, v1.4s
+; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI61_0]
+; CHECK-GI-NEXT:    sshl v0.4s, v0.4s, v2.4s
+; CHECK-GI-NEXT:    sshl v1.4s, v1.4s, v2.4s
 ; CHECK-GI-NEXT:    usra v0.4s, v0.4s, #31
 ; CHECK-GI-NEXT:    usra v1.4s, v1.4s, #31
 ; CHECK-GI-NEXT:    ret
@@ -1840,19 +1835,21 @@ define <32 x i8> @combine_vec_sdiv_nonuniform_v32i8(<32 x i8> %x) {
 ; CHECK-GI-LABEL: combine_vec_sdiv_nonuniform_v32i8:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    adrp x8, .LCPI63_0
+; CHECK-GI-NEXT:    movi v6.2d, #0xff00ff00ff00ff
 ; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI63_0]
 ; CHECK-GI-NEXT:    smull2 v3.8h, v0.16b, v2.16b
 ; CHECK-GI-NEXT:    smull v4.8h, v0.8b, v2.8b
 ; CHECK-GI-NEXT:    smull2 v5.8h, v1.16b, v2.16b
 ; CHECK-GI-NEXT:    smull v2.8h, v1.8b, v2.8b
+; CHECK-GI-NEXT:    and v0.16b, v0.16b, v6.16b
+; CHECK-GI-NEXT:    and v1.16b, v1.16b, v6.16b
 ; CHECK-GI-NEXT:    uzp2 v3.16b, v4.16b, v3.16b
-; CHECK-GI-NEXT:    movi v4.8h, #1
+; CHECK-GI-NEXT:    movi v4.8h, #254
 ; CHECK-GI-NEXT:    uzp2 v2.16b, v2.16b, v5.16b
-; CHECK-GI-NEXT:    mla v3.16b, v0.16b, v4.16b
-; CHECK-GI-NEXT:    mla v2.16b, v1.16b, v4.16b
-; CHECK-GI-NEXT:    movi v1.8h, #254
-; CHECK-GI-NEXT:    sshl v0.16b, v3.16b, v1.16b
-; CHECK-GI-NEXT:    sshl v1.16b, v2.16b, v1.16b
+; CHECK-GI-NEXT:    add v0.16b, v3.16b, v0.16b
+; CHECK-GI-NEXT:    add v1.16b, v2.16b, v1.16b
+; CHECK-GI-NEXT:    sshl v0.16b, v0.16b, v4.16b
+; CHECK-GI-NEXT:    sshl v1.16b, v1.16b, v4.16b
 ; CHECK-GI-NEXT:    usra v0.16b, v0.16b, #7
 ; CHECK-GI-NEXT:    usra v1.16b, v1.16b, #7
 ; CHECK-GI-NEXT:    ret
@@ -1865,15 +1862,15 @@ define <2 x i64> @combine_vec_sdiv_nonuniform_v2i64(<2 x i64> %x) {
 ; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform_v2i64:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov x8, #18725 // =0x4925
-; CHECK-SD-NEXT:    fmov x10, d0
-; CHECK-SD-NEXT:    mov x9, v0.d[1]
+; CHECK-SD-NEXT:    fmov x9, d0
+; CHECK-SD-NEXT:    mov x10, v0.d[1]
 ; CHECK-SD-NEXT:    movk x8, #9362, lsl #16
 ; CHECK-SD-NEXT:    movk x8, #37449, lsl #32
 ; CHECK-SD-NEXT:    movk x8, #18724, lsl #48
-; CHECK-SD-NEXT:    smulh x8, x10, x8
-; CHECK-SD-NEXT:    mov x10, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
-; CHECK-SD-NEXT:    eor x10, x10, #0x8000000000000001
-; CHECK-SD-NEXT:    smulh x9, x9, x10
+; CHECK-SD-NEXT:    smulh x8, x9, x8
+; CHECK-SD-NEXT:    mov x9, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
+; CHECK-SD-NEXT:    eor x9, x9, #0x8000000000000001
+; CHECK-SD-NEXT:    smulh x9, x10, x9
 ; CHECK-SD-NEXT:    asr x10, x8, #1
 ; CHECK-SD-NEXT:    add x8, x10, x8, lsr #63
 ; CHECK-SD-NEXT:    add x9, x9, x9, lsr #63
@@ -1883,12 +1880,19 @@ define <2 x i64> @combine_vec_sdiv_nonuniform_v2i64(<2 x i64> %x) {
 ;
 ; CHECK-GI-LABEL: combine_vec_sdiv_nonuniform_v2i64:
 ; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov x8, #18725 // =0x4925
 ; CHECK-GI-NEXT:    fmov x9, d0
-; CHECK-GI-NEXT:    mov w8, #7 // =0x7
-; CHECK-GI-NEXT:    mov w10, #6 // =0x6
-; CHECK-GI-NEXT:    sdiv x8, x9, x8
-; CHECK-GI-NEXT:    mov x9, v0.d[1]
-; CHECK-GI-NEXT:    sdiv x9, x9, x10
+; CHECK-GI-NEXT:    mov x10, v0.d[1]
+; CHECK-GI-NEXT:    movk x8, #9362, lsl #16
+; CHECK-GI-NEXT:    movk x8, #37449, lsl #32
+; CHECK-GI-NEXT:    movk x8, #18724, lsl #48
+; CHECK-GI-NEXT:    smulh x8, x9, x8
+; CHECK-GI-NEXT:    mov x9, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
+; CHECK-GI-NEXT:    eor x9, x9, #0x8000000000000001
+; CHECK-GI-NEXT:    smulh x9, x10, x9
+; CHECK-GI-NEXT:    asr x8, x8, #1
+; CHECK-GI-NEXT:    add x8, x8, x8, lsr #63
+; CHECK-GI-NEXT:    add x9, x9, x9, lsr #63
 ; CHECK-GI-NEXT:    fmov d0, x8
 ; CHECK-GI-NEXT:    mov v0.d[1], x9
 ; CHECK-GI-NEXT:    ret

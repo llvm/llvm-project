@@ -13,7 +13,6 @@ add_lldb_unittest(SymbolFileNativePDBTests
     lldbPluginObjectFileELF
     lldbPluginObjectFilePECOFF
     lldbPluginSymbolFileNativePDB
-    lldbPluginSymbolFilePDB
     lldbUtilityHelpers
     LLVMTestingSupport
   )

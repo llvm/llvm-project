@@ -1,0 +1,15 @@
+static_library("Fortran") {
+  output_name = "lldbPluginTypeSystemFortran"
+  configs += [ "//llvm/utils/gn/build:lldb_code" ]
+  deps = [
+    "//lldb/source/Core",
+    "//lldb/source/Symbol",
+    "//lldb/source/Target",
+    "//lldb/source/Utility",
+    "//llvm/lib/Support",
+  ]
+  sources = [
+    "FortranTypes.cpp",
+    "TypeSystemFortran.cpp",
+  ]
+}

@@ -122,7 +122,6 @@ public:
   SystemZMCAsmBackend() : MCAsmBackend(llvm::endianness::big) {}
 
   // Override MCAsmBackend
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,
                   uint8_t *Data, uint64_t Value, bool IsResolved) override;
@@ -130,23 +129,6 @@ public:
                     const MCSubtargetInfo *STI) const override;
 };
 } // end anonymous namespace
-
-std::optional<MCFixupKind>
-SystemZMCAsmBackend::getFixupKind(StringRef Name) const {
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/SystemZ.def"
-#undef ELF_RELOC
-			.Case("BFD_RELOC_NONE", ELF::R_390_NONE)
-			.Case("BFD_RELOC_8", ELF::R_390_8)
-			.Case("BFD_RELOC_16", ELF::R_390_16)
-			.Case("BFD_RELOC_32", ELF::R_390_32)
-			.Case("BFD_RELOC_64", ELF::R_390_64)
-			.Default(-1u);
-  if (Type != -1u)
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  return std::nullopt;
-}
 
 MCFixupKindInfo SystemZMCAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   // Fixup kinds from .reloc directive are like R_390_NONE. They
@@ -199,7 +181,20 @@ class ELFSystemZAsmBackend : public SystemZMCAsmBackend {
   uint8_t OSABI;
 
 public:
-  ELFSystemZAsmBackend(uint8_t OsABI) : SystemZMCAsmBackend(), OSABI(OsABI){};
+  ELFSystemZAsmBackend(uint8_t OsABI) : SystemZMCAsmBackend(), OSABI(OsABI) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/SystemZ.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_390_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_390_8},
+        {{"BFD_RELOC_16"}, ELF::R_390_16},
+        {{"BFD_RELOC_32"}, ELF::R_390_32},
+        {{"BFD_RELOC_64"}, ELF::R_390_64},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {

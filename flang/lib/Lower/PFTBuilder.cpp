@@ -1783,6 +1783,14 @@ bool Fortran::lower::symbolIsGlobal(const semantics::Symbol &sym) {
 }
 
 namespace {
+/// Byte alignment required by \p sym, or zero if it cannot be determined.
+static std::size_t getSymbolAlignment(const semantics::Symbol &sym) {
+  if (auto dynamicType = evaluate::DynamicType::From(sym))
+    return dynamicType->GetAlignment(
+        sym.owner().context().targetCharacteristics());
+  return 0;
+}
+
 /// This helper class sorts the symbols in a scope such that a symbol will
 /// be placed after those it depends upon. Otherwise the sort is stable and
 /// preserves the order of the symbol table, which is sorted by name. This
@@ -1868,6 +1876,7 @@ private:
         continue;
       std::size_t start = first.offset();
       std::size_t end = first.offset() + first.size();
+      std::size_t alignment = 0;
       const Fortran::semantics::Symbol *namingSym = nullptr;
       for (semantics::SymbolRef symRef : aggregate) {
         const semantics::Symbol &sym = *symRef;
@@ -1878,6 +1887,7 @@ private:
           isGlobal |= lower::symbolIsGlobal(sym);
           start = std::min(sym.offset(), start);
           end = std::max(sym.offset() + sym.size(), end);
+          alignment = std::max(alignment, getSymbolAlignment(sym));
           if (!namingSym || (sym.name() < namingSym->name()))
             namingSym = &sym;
         }
@@ -1890,6 +1900,7 @@ private:
       } else {
         stores.emplace_back(*aggregateSym, *namingSym, isGlobal);
       }
+      stores.back().alignment = alignment;
     }
   }
 
@@ -2299,8 +2310,8 @@ void Fortran::lower::pft::BlockDataUnit::dump() const {
 const lower::pft::VariableList &
 lower::pft::getScopeVariableList(const semantics::Scope &scope,
                                  ScopeVariableListMap &map) {
-  LLVM_DEBUG(llvm::dbgs() << "\ngetScopeVariableList of [sub]module scope <"
-                          << &scope << "> " << scope.GetName() << "\n");
+  LLVM_DEBUG(llvm::dbgs() << "\ngetScopeVariableList of scope <" << &scope
+                          << "> " << scope.GetName() << "\n");
   auto iter = map.find(&scope);
   if (iter == map.end()) {
     SymbolDependenceAnalysis sda(scope);
@@ -2913,10 +2924,10 @@ static bool isStructurableWithUnstructuredInternals(
       loop.evaluationList->size() < 3)
     return false;
 
-  // Only an increment loop keeps all of its control outside the body. A DO
-  // WHILE or an infinite DO lowers through a header block and a back edge, and
-  // a do concurrent has no plain bounds triple either, so in each case the
-  // loop's own control flow runs through the body a wrap would cover.
+  // Only an increment loop or a do concurrent keeps all of its control outside
+  // the body. A DO WHILE or an infinite DO lowers through a header block and a
+  // back edge, so the loop's own control flow runs through the body a wrap
+  // would cover.
   const auto *doConstruct = loop.getIf<parser::DoConstruct>();
   if (!doConstruct)
     return false;
@@ -2925,22 +2936,28 @@ static bool isStructurableWithUnstructuredInternals(
   if (!loopControl)
     return false;
 
-  const auto *bounds =
-      std::get_if<parser::LoopControl::Bounds>(&loopControl->u);
-  if (!bounds)
-    return false;
+  // A do concurrent header puts no control flow in the body: its indices are
+  // always integer, and its mask is a test inside the innermost loop. The body
+  // checks below still apply.
+  if (!std::holds_alternative<parser::LoopControl::Concurrent>(
+          loopControl->u)) {
+    const auto *bounds =
+        std::get_if<parser::LoopControl::Bounds>(&loopControl->u);
+    if (!bounds)
+      return false;
 
-  // A REAL control variable does not lower to fir.do_loop, whose induction
-  // variable must be a signless integer or index, so such a loop is lowered as
-  // unstructured whatever its body looks like.
-  const semantics::Symbol *ctrlVar = bounds->Name().thing.symbol;
-  if (!ctrlVar)
-    return false;
+    // A REAL control variable does not lower to fir.do_loop, whose induction
+    // variable must be a signless integer or index, so such a loop is lowered
+    // as unstructured whatever its body looks like.
+    const semantics::Symbol *ctrlVar = bounds->Name().thing.symbol;
+    if (!ctrlVar)
+      return false;
 
-  const semantics::DeclTypeSpec *ctrlType = ctrlVar->GetType();
-  if (!ctrlType || ctrlType->category() != semantics::DeclTypeSpec::Numeric ||
-      ctrlType->numericTypeSpec().category() != common::TypeCategory::Integer)
-    return false;
+    const semantics::DeclTypeSpec *ctrlType = ctrlVar->GetType();
+    if (!ctrlType || ctrlType->category() != semantics::DeclTypeSpec::Numeric ||
+        ctrlType->numericTypeSpec().category() != common::TypeCategory::Integer)
+      return false;
+  }
 
   const Fortran::lower::pft::Evaluation *endDoStmt =
       &loop.evaluationList->back();

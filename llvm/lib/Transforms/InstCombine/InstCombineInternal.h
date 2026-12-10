@@ -16,6 +16,7 @@
 #define LLVM_LIB_TRANSFORMS_INSTCOMBINE_INSTCOMBINEINTERNAL_H
 
 #include "InstCombineCLOptions.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/InstructionSimplify.h"
@@ -49,11 +50,9 @@ class BlockFrequencyInfo;
 class DataLayout;
 class DominatorTree;
 class GEPOperator;
-class GlobalVariable;
 class OptimizationRemarkEmitter;
 class ProfileSummaryInfo;
 class TargetLibraryInfo;
-class User;
 
 /// Enum to specify how shift operations should be evaluated in
 /// canEvaluateShifted.
@@ -197,7 +196,6 @@ public:
   Instruction *visitLandingPadInst(LandingPadInst &LI);
   Instruction *visitVAEndInst(VAEndInst &I);
   Value *pushFreezeToPreventPoisonFromPropagating(FreezeInst &FI);
-  bool freezeOtherUses(FreezeInst &FI);
   Instruction *foldFreezeIntoRecurrence(FreezeInst &I, PHINode *PN);
   Instruction *visitFreeze(FreezeInst &I);
 
@@ -467,11 +465,6 @@ private:
   Instruction *foldAndOrOfSelectUsingImpliedCond(Value *Op, SelectInst &SI,
                                                  bool IsAnd);
 
-  /// Given that \p CondVal is known to be \p CondIsTrue, try to simplify
-  /// \p SI to one of its arms.
-  Value *simplifyNestedSelectsUsingImpliedCond(SelectInst &SI, Value *CondVal,
-                                               bool CondIsTrue);
-
   Instruction *hoistFNegAboveFMulFDiv(Value *FNegOp, Instruction &FMFSource);
 
   /// Simplify \p V given that it is known to be non-null.
@@ -565,6 +558,11 @@ public:
   // efficiently reorganized.
   Value *SimplifySelectsFeedingBinaryOp(BinaryOperator &I, Value *LHS,
                                         Value *RHS);
+
+  /// Given that \p CondVal is known to be \p CondIsTrue, try to simplify
+  /// \p SI to one of its arms.
+  Value *simplifyNestedSelectsUsingImpliedCond(SelectInst &SI, Value *CondVal,
+                                               bool CondIsTrue);
 
   // If `I` has operand `(ctpop (not x))`, fold `I` with `(sub nuw nsw
   // BitWidth(x), (ctpop x))`.
@@ -743,10 +741,8 @@ public:
   Instruction *foldSelectICmp(CmpPredicate Pred, SelectInst *SI, Value *RHS,
                               const ICmpInst &I);
   bool foldAllocaCmp(AllocaInst *Alloca);
-  Instruction *foldCmpLoadFromIndexedGlobal(LoadInst *LI,
-                                            GetElementPtrInst *GEP,
-                                            CmpPredicate Pred, Constant *RHSC,
-                                            Instruction &CtxI,
+  Instruction *foldCmpLoadFromIndexedGlobal(LoadInst *LI, CmpPredicate Pred,
+                                            Constant *RHSC, Instruction &CtxI,
                                             ConstantInt *AndCst = nullptr);
   Instruction *foldFCmpIntToFPConst(FCmpInst &I, Instruction *LHSI,
                                     Constant *RHSC);
@@ -809,6 +805,9 @@ public:
                                    const APInt &C);
   Instruction *foldICmpAddConstant(ICmpInst &Cmp, BinaryOperator *Add,
                                    const APInt &C);
+  Instruction *foldICmpAddLikeConstant(ICmpInst &Cmp, Value *X, const APInt &C2,
+                                       bool HasNUW, bool HasNSW,
+                                       const APInt &C);
   Instruction *foldICmpAndConstConst(ICmpInst &Cmp, BinaryOperator *And,
                                      const APInt &C1);
   Instruction *foldICmpAndShift(ICmpInst &Cmp, BinaryOperator *And,
@@ -911,7 +910,8 @@ class Negator final {
 
   const unsigned MaxDepth;
 
-  SmallDenseMap<Value *, Value *> NegationsCache;
+  // Negations of a value with and without nsw are cached separately.
+  SmallDenseMap<PointerIntPair<Value *, 1, bool>, Value *> NegationsCache;
 
   Negator(Module &M, const DominatorTree &DT, bool IsTrulyNegation,
           unsigned MaxDepth);

@@ -16,6 +16,7 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/Stream.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ConvertUTF.h"
@@ -26,6 +27,7 @@
 #endif
 
 #include <cstdio>
+#include <mutex>
 #include <variant>
 
 using namespace lldb_private;
@@ -35,6 +37,121 @@ using llvm::cantFail;
 using llvm::Error;
 using llvm::Expected;
 using llvm::Twine;
+
+// FIXME: Call PyThreadState_GetInterpreter directly when Python 3.9 becomes the
+// minimum.
+#if PY_VERSION_HEX >= 0x03090000 && defined(Py_LIMITED_API) &&                 \
+    Py_LIMITED_API < 0x03090000
+extern "C" PyAPI_FUNC(PyInterpreterState *)
+    PyThreadState_GetInterpreter(PyThreadState *tstate);
+#endif
+
+static PyInterpreterState *GetInterpreter(PyThreadState *thread_state) {
+#if PY_VERSION_HEX >= 0x03090000
+  return PyThreadState_GetInterpreter(thread_state);
+#else
+  llvm_unreachable("sub-interpreters are not enabled");
+#endif
+}
+
+/// The main interpreter after EnableSubInterpreters succeeded.
+static PyInterpreterState *g_main_interpreter = nullptr;
+
+bool python::EnableSubInterpreters() {
+  // Python isolates sub-interpreters as of 3.12, but the API to select one is
+  // available as of 3.9.
+  PyObject *hexversion = PySys_GetObject("hexversion");
+  if (PY_VERSION_HEX < 0x03090000 || !hexversion ||
+      PyLong_AsLong(hexversion) < 0x030c0000)
+    return false;
+
+  g_main_interpreter = GetInterpreter(PyThreadState_Get());
+  assert(PyInterpreterState_GetID(g_main_interpreter) == 0 &&
+         "not in the main interpreter");
+  return true;
+}
+
+namespace {
+class SubInterpreters {
+public:
+  void Add(PyInterpreterState *interpreter) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    m_interpreters[PyInterpreterState_GetID(interpreter)] = interpreter;
+  }
+
+  PyInterpreterState *Find(int64_t id) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    return m_interpreters.lookup(id);
+  }
+
+private:
+  std::mutex m_mutex;
+  llvm::SmallDenseMap<int64_t, PyInterpreterState *, 8> m_interpreters;
+};
+} // namespace
+
+static SubInterpreters &GetSubInterpreters() {
+  // Intentional leak to allow taking the GIL in the destructor chain.
+  static SubInterpreters *g_sub_interpreters = new SubInterpreters();
+  return *g_sub_interpreters;
+}
+
+Expected<int64_t> python::CreateSubInterpreter() {
+  if (!g_main_interpreter)
+    return llvm::createStringError("sub-interpreters are not enabled");
+
+  PyThreadState *previous = PyThreadState_Get();
+  PyThreadState *thread_state = Py_NewInterpreter();
+  if (!thread_state)
+    return llvm::createStringError("Py_NewInterpreter failed");
+
+  PyInterpreterState *interpreter = GetInterpreter(thread_state);
+  GetSubInterpreters().Add(interpreter);
+
+  // Keep the thread state Py_NewInterpreter made. Python 3.12 cannot create a
+  // thread state for an interpreter whose last one was deleted.
+  PyThreadState_Swap(previous);
+  return PyInterpreterState_GetID(interpreter);
+}
+
+int64_t python::GetCurrentSubInterpreter() {
+  if (!g_main_interpreter)
+    return 0;
+  int64_t id = PyInterpreterState_GetID(GetInterpreter(PyThreadState_Get()));
+  return GetSubInterpreters().Find(id) ? id : 0;
+}
+
+GIL::GIL(int64_t id) {
+  PyInterpreterState *interpreter =
+      id ? GetSubInterpreters().Find(id) : g_main_interpreter;
+  assert((!id || interpreter) && "not a sub-interpreter");
+
+  // PyGILState_Ensure chooses the interpreter itself: the one this thread ran
+  // last, or else the main interpreter. Use it if that is the selected
+  // interpreter, or if none is selected.
+  PyThreadState *last = PyGILState_GetThisThreadState();
+  if (!interpreter || (last ? GetInterpreter(last) == interpreter
+                            : interpreter == g_main_interpreter)) {
+    m_state = PyGILState_Ensure();
+    assert(!PyErr_Occurred());
+    return;
+  }
+
+  // PyThreadState_Swap attaches the new thread state, which takes the GIL.
+  m_thread_state = PyThreadState_New(interpreter);
+  m_previous_thread_state = PyThreadState_Swap(m_thread_state);
+}
+
+GIL::~GIL() {
+  if (!m_thread_state) {
+    PyGILState_Release(m_state);
+    return;
+  }
+
+  PyThreadState_Clear(m_thread_state);
+  PyThreadState_Swap(m_previous_thread_state);
+  PyThreadState_Delete(m_thread_state);
+}
 
 template <> Expected<bool> python::As<bool>(Expected<PythonObject> &&obj) {
   if (!obj)

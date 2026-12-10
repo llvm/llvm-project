@@ -52,6 +52,10 @@ const char *getEdgeKindName(Edge::Kind R) {
     return "NegDelta32";
   case Branch26PCRel:
     return "Branch26PCRel";
+  case Branch26PCRelToPtrJumpStub:
+    return "Branch26PCRelToPtrJumpStub";
+  case Branch26PCRelDirect:
+    return "Branch26PCRelDirect";
   case MoveWide16:
     return "MoveWide16";
   case LDRLiteral19:

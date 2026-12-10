@@ -95,30 +95,44 @@ static RValue emitBuiltinVectorReduction(CIRGenFunction &cgf,
           .getResult());
 }
 
-/// Emit a clz/ctz bit op with optional fallback for __builtin_c[lt]zg.
+/// Emit a clz/ctz bit op with optional fallback for __builtin_c[lt]zg and
+/// __builtin_elementwise_c[lt]zg.
 /// When a fallback is present, the result is the fallback value if the input is
 /// zero, otherwise the bit count.
 template <typename Op>
 static RValue emitBuiltinBitOpWithFallback(CIRGenFunction &cgf,
-                                           const CallExpr *e) {
+                                           const CallExpr *e,
+                                           bool isElementwise = false) {
   bool hasFallback = e->getNumArgs() > 1;
-  bool poisonZero = hasFallback || cgf.getTarget().isCLZForZeroUndef();
+  bool poisonZero =
+      hasFallback || isElementwise || cgf.getTarget().isCLZForZeroUndef();
 
-  if (!hasFallback) {
+  if (!hasFallback)
     assert(!cir::MissingFeatures::builtinCheckKind());
-    return emitBuiltinBitOp<Op>(cgf, e, poisonZero);
-  }
-
-  assert(!cir::MissingFeatures::builtinBitCountExpr());
-  mlir::Value arg = cgf.emitScalarExpr(e->getArg(0));
-  mlir::Value result = createBuiltinBitOp<Op>(cgf, e, arg, poisonZero);
+  else
+    assert(!cir::MissingFeatures::builtinBitCountExpr());
 
   CIRGenBuilderTy &builder = cgf.getBuilder();
+  QualType argTy = e->getArg(0)->getType();
+  mlir::Value arg = builder.createIntCast(
+      cgf.emitScalarExpr(e->getArg(0)),
+      cgf.convertType(cgf.getContext().getCorrespondingUnsignedType(argTy)));
+  mlir::Value result = createBuiltinBitOp<Op>(cgf, e, arg, poisonZero);
+  if (!hasFallback)
+    return RValue::get(result);
+
   mlir::Location loc = cgf.getLoc(e->getSourceRange());
   mlir::Value zero = builder.getNullValue(arg.getType(), loc);
-  mlir::Value isZero =
-      builder.createCompare(loc, cir::CmpOpKind::eq, arg, zero);
   mlir::Value fallbackValue = cgf.emitScalarExpr(e->getArg(1));
+  mlir::Value isZero;
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(arg.getType())) {
+    auto boolVecTy = cir::VectorType::get(builder.getBoolTy(), vecTy.getSize(),
+                                          vecTy.getKind());
+    isZero =
+        builder.createVecCompare(loc, boolVecTy, cir::CmpOpKind::eq, arg, zero);
+  } else {
+    isZero = builder.createCompare(loc, cir::CmpOpKind::eq, arg, zero);
+  }
   return RValue::get(builder.createSelect(loc, isZero, fallbackValue, result));
 }
 
@@ -378,8 +392,8 @@ mlir::Value CIRGenFunction::makeBinaryAtomicValue(cir::AtomicFetchKind kind,
 
   auto rmwi = cir::AtomicFetchOp::create(
       builder, cgf.getLoc(expr->getSourceRange()), destValue, val, kind,
-      ordering, cir::SyncScopeKind::System, false, /* is volatile */
-      true);                                       /* fetch first */
+      ordering, cir::SyncScopeKind::System, /*alignment=*/nullptr,
+      /*is_volatile=*/false, /*fetch_first=*/true);
   return rmwi->getResult(0);
 }
 
@@ -439,7 +453,8 @@ static RValue emitAtomicXchg(CIRGenFunction &cgf, const CallExpr *e,
 
   auto xchg = cir::AtomicXchgOp::create(
       builder, cgf.getLoc(e->getSourceRange()), destValue, val, ordering,
-      cir::SyncScopeKind::System, /*is_volatile=*/false);
+      cir::SyncScopeKind::System, /*alignment=*/nullptr,
+      /*is_volatile=*/false);
   return RValue::get(xchg.getResult());
 }
 
@@ -470,7 +485,8 @@ static void emitAtomicFenceOp(CIRGenFunction &cgf, const CallExpr *expr,
         cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(), syncScope));
   };
 
-  cgf.emitAtomicExprWithMemOrder(expr->getArg(0), /*isStore*/ false,
+  CIRGenFunction::EmittedOrderOrScope order(cgf, expr->getArg(0));
+  cgf.emitAtomicExprWithMemOrder(order, /*isStore*/ false,
                                  /*isLoad*/ false, /*isFence*/ true,
                                  emitAtomicOpCallBackFn);
 }
@@ -632,7 +648,8 @@ static RValue emitTernaryMaybeConstrainedFPBuiltin(CIRGenFunction &cgf,
   mlir::Type ty = cgf.convertType(e.getType());
 
   auto call = Op::create(cgf.getBuilder(), loc, ty, arg0, arg1, arg2,
-                         cgf.getBuilder().getConstrainedFPAttr());
+                         cgf.getBuilder().getConstrainedFPAttr(),
+                         cgf.getBuilder().getFastMathFlagsAttr());
   return RValue::get(call->getResult(0));
 }
 
@@ -859,8 +876,14 @@ static RValue tryEmitFPMathIntrinsic(CIRGenFunction &cgf, const CallExpr *e,
   case Builtin::BI__builtin_exp10f16:
   case Builtin::BI__builtin_exp10l:
   case Builtin::BI__builtin_exp10f128:
-  case Builtin::BI__builtin_elementwise_exp10:
-    return emitUnaryMaybeConstrainedFPBuiltin<cir::Exp10Op>(cgf, *e);
+  case Builtin::BI__builtin_elementwise_exp10: {
+    // LLVM has no constrained exp10 intrinsic, so a constrained FP environment
+    // falls back to the library call, as in classic codegen.
+    CIRGenFunction::CIRGenFPOptionsRAII fpOptsRAII(cgf, e);
+    if (cgf.getBuilder().getIsFPConstrained())
+      break;
+    return emitUnaryFPBuiltin<cir::Exp10Op>(cgf, *e);
+  }
   case Builtin::BIfabs:
   case Builtin::BIfabsf:
   case Builtin::BIfabsl:
@@ -1177,6 +1200,13 @@ decodeFixedType(CIRGenFunction &cgf,
     unsigned numElements = descriptor.VectorWidth.getFixedValue();
     return cir::VectorType::getFixed(elementType, numElements);
   }
+  case IITDescriptor::Struct: {
+    SmallVector<mlir::Type, 8> members;
+    for (unsigned i = 0; i < descriptor.StructNumElements; ++i)
+      members.push_back(decodeFixedType(cgf, infos, overloadTys, context));
+    return cgf.getBuilder().getAnonRecordTy(
+        members, /*packed=*/false, cir::RecordType::getAllDataKinds(members));
+  }
   case IITDescriptor::Pointer: {
     mlir::Builder builder(context);
     auto addrSpace = cir::TargetAddressSpaceAttr::get(
@@ -1446,8 +1476,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_ctzg:
     return emitBuiltinBitOpWithFallback<cir::BitCtzOp>(*this, e);
   case Builtin::BI__builtin_elementwise_ctzg:
-    cgm.errorNYI(e->getSourceRange(), "__builtin_elementwise_ctzg");
-    return RValue::get(nullptr);
+    return emitBuiltinBitOpWithFallback<cir::BitCtzOp>(*this, e,
+                                                       /*isElementwise=*/true);
 
   case Builtin::BI__builtin_clzs:
   case Builtin::BI__builtin_clz:
@@ -1459,8 +1489,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_clzg:
     return emitBuiltinBitOpWithFallback<cir::BitClzOp>(*this, e);
   case Builtin::BI__builtin_elementwise_clzg:
-    cgm.errorNYI(e->getSourceRange(), "__builtin_elementwise_clzg");
-    return RValue::get(nullptr);
+    return emitBuiltinBitOpWithFallback<cir::BitClzOp>(*this, e,
+                                                       /*isElementwise=*/true);
 
   case Builtin::BI__builtin_ffs:
   case Builtin::BI__builtin_ffsl:
@@ -1497,10 +1527,10 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_expect:
   case Builtin::BI__builtin_expect_with_probability: {
     mlir::Value argValue = emitScalarExpr(e->getArg(0));
+    // The expected value can have side effects even when we omit the hint.
+    mlir::Value expectedValue = emitScalarExpr(e->getArg(1));
     if (cgm.getCodeGenOpts().OptimizationLevel == 0)
       return RValue::get(argValue);
-
-    mlir::Value expectedValue = emitScalarExpr(e->getArg(1));
 
     mlir::FloatAttr probAttr;
     if (builtinIDIfNoAsmLabel == Builtin::BI__builtin_expect_with_probability) {
@@ -1553,6 +1583,16 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
                           cir::AssumeBundleKind::Dereferenceable,
                           mlir::ValueRange{ptrValue, sizeValue});
     return RValue::get(nullptr);
+  }
+
+  case Builtin::BI__builtin_annotation: {
+    mlir::Value value = emitScalarExpr(e->getArg(0));
+    StringRef str =
+        cast<StringLiteral>(e->getArg(1)->IgnoreParenCasts())->getString();
+    auto annotation = cir::AnnotationAttr::get(
+        &getMLIRContext(), builder.getStringAttr(str), /*args=*/{});
+    return RValue::get(cir::AnnotationOp::create(
+        builder, getLoc(e->getExprLoc()), value, annotation));
   }
 
   case Builtin::BI__assume:
@@ -1961,22 +2001,22 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     mlir::Value cmpResult;
     switch (builtinID) {
     case Builtin::BI__builtin_isgreater:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::gt, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::ogt, lhs, rhs);
       break;
     case Builtin::BI__builtin_isgreaterequal:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::ge, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::oge, lhs, rhs);
       break;
     case Builtin::BI__builtin_isless:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::lt, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::olt, lhs, rhs);
       break;
     case Builtin::BI__builtin_islessequal:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::le, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::ole, lhs, rhs);
       break;
     case Builtin::BI__builtin_islessgreater:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::one, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::one, lhs, rhs);
       break;
     case Builtin::BI__builtin_isunordered:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::uno, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::uno, lhs, rhs);
       break;
     default:
       llvm_unreachable("Unknown ordered comparison");
@@ -2287,6 +2327,17 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_masked_store:
   case Builtin::BI__builtin_masked_compress_store:
   case Builtin::BI__builtin_masked_scatter:
+  case Builtin::BIcoop_mat_load:
+  case Builtin::BIcoop_mat_store:
+  case Builtin::BIcoop_mat_mulAdd:
+  case Builtin::BIcoop_mat_binary_add:
+  case Builtin::BIcoop_mat_binary_sub:
+  case Builtin::BIcoop_mat_binary_mul:
+  case Builtin::BIcoop_mat_binary_div:
+  case Builtin::BIcoop_mat_scalar_mul:
+  case Builtin::BIcoop_mat_scalar_neg:
+  case Builtin::BIcoop_mat_init:
+  case Builtin::BIcoop_mat_length:
     return errorBuiltinNYI(*this, e, builtinID);
   case Builtin::BI__builtin_isinf_sign: {
     CIRGenFunction::CIRGenFPOptionsRAII FPOptsRAII(*this, e);
@@ -2449,7 +2500,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     if (builtinID == Builtin::BImempcpy ||
         builtinID == Builtin::BI__builtin_mempcpy) {
       mlir::Value destPtr = destCast.getPointer();
-      mlir::Value end = builder.createPtrStride(loc, destPtr, sizeVal);
+      mlir::Value end = builder.createPtrStride(loc, destPtr, sizeVal,
+                                                cir::PtrOffsetFlags::InBounds);
       return RValue::get(end);
     }
     return RValue::get(dest.getPointer());
@@ -2570,8 +2622,9 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
 
     mlir::Value stacksave =
         cir::StackSaveOp::create(builder, loc, voidPtrTy).getResult();
-    cir::PtrStrideOp stackSaveSlot = cir::PtrStrideOp::create(
-        builder, loc, ppTy, castBuf.getPointer(), builder.getSInt32(2, loc));
+    cir::PtrStrideOp stackSaveSlot =
+        cir::PtrStrideOp::create(builder, loc, ppTy, castBuf.getPointer(),
+                                 builder.getSInt32(2, loc), /*in_bounds=*/true);
     llvm::TypeSize voidPtrTySize =
         cgm.getDataLayout().getTypeAllocSize(voidPtrTy);
     CharUnits slotAlign = castBuf.getAlignment().alignmentAtOffset(
@@ -2823,7 +2876,6 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   }
   case Builtin::BI__warn_memset_zero_len:
   case Builtin::BI__annotation:
-  case Builtin::BI__builtin_annotation:
     return errorBuiltinNYI(*this, e, builtinID);
 
   case Builtin::BI__builtin_addcb:
@@ -3375,10 +3427,11 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   if (std::optional<mlir::Value> rst =
           emitTargetBuiltinExpr(builtinID, e, returnValue)) {
     mlir::Value v = rst.value();
-    // CIR dialect operations may have no results, no values will be returned
-    // even if it executes successfully.
+    // A null value means either a void builtin or an already diagnosed NYI.
+    // In the case of a void builtin, getUndefRValue returns
+    // `RValue::get(nullptr)`.
     if (!v)
-      return RValue::get(nullptr);
+      return getUndefRValue(e->getType());
 
     switch (evalKind) {
     case cir::TEK_Scalar:
@@ -3440,7 +3493,6 @@ emitTargetArchBuiltinExpr(CIRGenFunction *cgf, unsigned builtinID,
   case llvm::Triple::ppcle:
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
-  case llvm::Triple::r600:
     // These are actually NYI, but that will be reported by emitBuiltinExpr.
     // At this point, we don't even know that the builtin is target-specific.
     return std::nullopt;
@@ -3464,7 +3516,9 @@ emitTargetArchBuiltinExpr(CIRGenFunction *cgf, unsigned builtinID,
   case llvm::Triple::spirv64:
     if (cgf->getTarget().getTriple().getOS() == llvm::Triple::OSType::AMDHSA)
       return cgf->emitAMDGPUBuiltinExpr(builtinID, e);
-    return std::nullopt;
+    [[fallthrough]];
+  case llvm::Triple::spirv:
+    return cgf->emitSPIRVBuiltinExpr(builtinID, e);
   default:
     return std::nullopt;
   }
@@ -3596,9 +3650,10 @@ mlir::Value CIRGenFunction::emitBuiltinObjectSize(const Expr *e, unsigned type,
         assert(declIter != localDeclMap.end());
         Address addr = declIter->second;
 
-        return emitLoadOfScalar(addr, /*volatile=*/false,
-                                getContext().getSizeType(), e->getBeginLoc(),
-                                LValueBaseInfo(AlignmentSource::Decl));
+        return emitLoadOfScalar(
+            addr, /*volatile=*/false, getContext().getSizeType(),
+            e->getBeginLoc(), LValueBaseInfo(AlignmentSource::Decl),
+            cgm.getTBAAAccessInfo(getContext().getSizeType()));
       }
     }
   }
