@@ -438,7 +438,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `constexpr` function body rules introduced in C++23.
 
 - Added support for the `__builtin_strlcat` and `__builtin_strlcpy` builtins.
-
+- Added `__builtin_masked_div` and `__builtin_masked_rem` to compute integer
+  division and remainder in the active lanes of signed or unsigned vectors.
 - Added `__builtin_sort_pack` to sort a pack of types using the same
   order as `__builtin_type_order`.
 

@@ -862,12 +862,12 @@ Let `VT` be a vector type and `ET` the element type of `VT`.
 
 *Masked Builtins*
 
-Each builtin accesses memory according to a provided boolean mask. These are
-provided as `__builtin_masked_load` and `__builtin_masked_store`. The first
-argument is always a boolean mask vector. The `__builtin_masked_load` builtin
-takes an optional third vector argument that will be used for the result of the
-masked-off lanes. These builtins assume the memory is unaligned, use
-`__builtin_assume_aligned` if alignment is desired.
+The first argument to each masked builtin is a boolean vector that selects the
+active lanes. The `__builtin_masked_load` and `__builtin_masked_store` builtins
+access memory only in active lanes. The `__builtin_masked_load` builtin takes
+an optional third vector argument that supplies the result for masked-off lanes.
+These builtins assume the memory is unaligned. Use `__builtin_assume_aligned`
+to specify an alignment.
 
 The `__builtin_masked_expand_load` and `__builtin_masked_compress_store`
 builtins have the same interface but store the result in consecutive indices.
@@ -878,6 +878,17 @@ The `__builtin_masked_gather` and `__builtin_masked_scatter` builtins handle
 non-sequential memory access for vector types. These use a base pointer and a
 vector of integer indices to gather memory into a vector type or scatter it to
 separate indices.
+
+The `__builtin_masked_div(mask, a, b)` and `__builtin_masked_rem(mask, a, b)`
+builtins compute `a / b` and `a % b`, respectively, in each active lane.
+The operands `a` and `b` must have the same integer vector type, and the mask
+must have the same number of lanes. The result has the same type as `a`.
+The element type determines whether the operation is signed or unsigned.
+
+For either builtin, behavior is undefined if an active lane has a zero divisor
+or if its signed quotient cannot be represented. Inactive result lanes are
+poison. A zero divisor or signed overflow in an inactive lane does not cause
+undefined behavior.
 
 Example:
 
@@ -905,6 +916,14 @@ v8i gather(v8b mask, v8i idx, int *ptr) {
 
 void scatter(v8b mask, v8i val, v8i idx, int *ptr) {
   __builtin_masked_scatter(mask, idx, val, ptr);
+}
+
+v8i quotient(v8b mask, v8i a, v8i b) {
+  return __builtin_masked_div(mask, a, b);
+}
+
+v8i remainder(v8b mask, v8i a, v8i b) {
+  return __builtin_masked_rem(mask, a, b);
 }
 ```
 
