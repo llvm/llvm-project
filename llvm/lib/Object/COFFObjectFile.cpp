@@ -2299,7 +2299,8 @@ Error Arm64XRelocRef::validate(const COFFObjectFile *Obj) const {
                                  Twine(getRVA()) + ")");
   if (Header->PageRVA) {
     uintptr_t IntPtr;
-    if (Error E = Obj->getRvaPtr(getRVA() + getSize(), IntPtr, "ARM64X reloc"))
+    if (Error E =
+            Obj->getRvaPtr(getRVA() + getSize() - 1, IntPtr, "ARM64X reloc"))
       return E;
   }
 

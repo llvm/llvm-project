@@ -12,7 +12,6 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
-#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -80,21 +79,6 @@ void writeAt(std::vector<uint8_t> &Buf, size_t Offset, const T &Value) {
   memcpy(Buf.data() + Offset, &Value, sizeof(T));
 }
 
-void write16(std::vector<uint8_t> &Buf, size_t Offset, uint16_t Value) {
-  ASSERT_LE(Offset + sizeof(Value), Buf.size());
-  support::endian::write16le(Buf.data() + Offset, Value);
-}
-
-void write32(std::vector<uint8_t> &Buf, size_t Offset, uint32_t Value) {
-  ASSERT_LE(Offset + sizeof(Value), Buf.size());
-  support::endian::write32le(Buf.data() + Offset, Value);
-}
-
-void write64(std::vector<uint8_t> &Buf, size_t Offset, uint64_t Value) {
-  ASSERT_LE(Offset + sizeof(Value), Buf.size());
-  support::endian::write64le(Buf.data() + Offset, Value);
-}
-
 void writeBytes(std::vector<uint8_t> &Buf, size_t Offset, StringRef Bytes) {
   ASSERT_LE(Offset + Bytes.size(), Buf.size());
   memcpy(Buf.data() + Offset, Bytes.data(), Bytes.size());
@@ -155,9 +139,10 @@ std::vector<uint8_t> makePE32PlusImage(uint16_t Machine,
 
 void setDataDirectory(std::vector<uint8_t> &Buf, unsigned Index, uint32_t RVA,
                       uint32_t Size) {
-  size_t Offset = DataDirectoryOffset + Index * sizeof(data_directory);
-  write32(Buf, Offset + offsetof(data_directory, RelativeVirtualAddress), RVA);
-  write32(Buf, Offset + offsetof(data_directory, Size), Size);
+  auto *Dirs =
+      reinterpret_cast<data_directory *>(Buf.data() + DataDirectoryOffset);
+  Dirs[Index].RelativeVirtualAddress = RVA;
+  Dirs[Index].Size = Size;
 }
 
 Expected<std::unique_ptr<COFFObjectFile>>
@@ -188,41 +173,39 @@ std::vector<uint8_t> makeARM64XImage(size_t FileSize,
   constexpr uint32_t ConfigSize = sizeof(coff_load_configuration64);
   static_assert(ConfigSize <= DVRTOffset, "load config overlaps the DVRT");
   setDataDirectory(Buf, COFF::LOAD_CONFIG_TABLE, RDataRVA, ConfigSize);
-  write32(Buf, RDataOffset + offsetof(coff_load_configuration64, Size),
-          ConfigSize);
-  write32(Buf,
-          RDataOffset +
-              offsetof(coff_load_configuration64, DynamicValueRelocTableOffset),
-          DVRTOffset);
-  write16(Buf,
-          RDataOffset + offsetof(coff_load_configuration64,
-                                 DynamicValueRelocTableSection),
-          1);
+  auto *Config =
+      reinterpret_cast<coff_load_configuration64 *>(Buf.data() + RDataOffset);
+  Config->Size = ConfigSize;
+  Config->DynamicValueRelocTableOffset = DVRTOffset;
+  Config->DynamicValueRelocTableSection = 1;
 
   uint32_t BlockSize = alignTo(sizeof(coff_base_reloc_block_header) +
                                    Fixups.size() * sizeof(uint16_t),
                                sizeof(uint32_t));
   size_t Offset = RDataOffset + DVRTOffset;
-  write32(Buf, Offset + offsetof(coff_dynamic_reloc_table, Version), 2);
-  write32(Buf, Offset + offsetof(coff_dynamic_reloc_table, Size),
-          sizeof(coff_dynamic_relocation64_v2) + BlockSize);
+  auto *Table =
+      reinterpret_cast<coff_dynamic_reloc_table *>(Buf.data() + Offset);
+  Table->Version = 2;
+  Table->Size = sizeof(coff_dynamic_relocation64_v2) + BlockSize;
   Offset += sizeof(coff_dynamic_reloc_table);
-  write32(Buf, Offset + offsetof(coff_dynamic_relocation64_v2, HeaderSize),
-          sizeof(coff_dynamic_relocation64_v2));
-  write32(Buf, Offset + offsetof(coff_dynamic_relocation64_v2, FixupInfoSize),
-          BlockSize);
-  write64(Buf, Offset + offsetof(coff_dynamic_relocation64_v2, Symbol),
-          COFF::IMAGE_DYNAMIC_RELOCATION_ARM64X);
+
+  auto *Reloc =
+      reinterpret_cast<coff_dynamic_relocation64_v2 *>(Buf.data() + Offset);
+  Reloc->HeaderSize = sizeof(coff_dynamic_relocation64_v2);
+  Reloc->FixupInfoSize = BlockSize;
+  Reloc->Symbol = COFF::IMAGE_DYNAMIC_RELOCATION_ARM64X;
   Offset += sizeof(coff_dynamic_relocation64_v2);
-  write32(Buf, Offset + offsetof(coff_base_reloc_block_header, PageRVA),
-          PageRVA);
-  write32(Buf, Offset + offsetof(coff_base_reloc_block_header, BlockSize),
-          BlockSize);
+
+  auto *Block =
+      reinterpret_cast<coff_base_reloc_block_header *>(Buf.data() + Offset);
+  Block->PageRVA = PageRVA;
+  Block->BlockSize = BlockSize;
   Offset += sizeof(coff_base_reloc_block_header);
-  for (uint16_t Fixup : Fixups) {
-    write16(Buf, Offset, Fixup);
-    Offset += sizeof(uint16_t);
-  }
+
+  auto *OutFixups =
+      reinterpret_cast<support::ulittle16_t *>(Buf.data() + Offset);
+  for (size_t I = 0; I != Fixups.size(); ++I)
+    OutFixups[I] = Fixups[I];
   return Buf;
 }
 
@@ -254,7 +237,8 @@ uint32_t writeARM64Object(std::vector<uint8_t> &Buf,
     writeAt(Buf, sizeof(coff_file_header) + I * sizeof(coff_section),
             Sections[I]);
   StringRef Name(kArm64ECSectionName.data(), kArm64ECSectionName.size() + 1);
-  write32(Buf, StringTableOffset, sizeof(uint32_t) + Name.size());
+  *reinterpret_cast<support::ulittle32_t *>(Buf.data() + StringTableOffset) =
+      sizeof(uint32_t) + Name.size();
   writeBytes(Buf, StringTableOffset + sizeof(uint32_t), Name);
   return StringTableOffset + sizeof(uint32_t) + Name.size();
 }
@@ -272,8 +256,9 @@ TEST(COFFObjectFileTest, ImportNamePastEndOfFile) {
       makePE32PlusImage(COFF::IMAGE_FILE_MACHINE_AMD64, Sec, 0x300);
   setDataDirectory(Buf, COFF::IMPORT_TABLE, 0x1000,
                    2 * sizeof(coff_import_directory_table_entry));
-  write32(Buf, 0x200 + offsetof(coff_import_directory_table_entry, NameRVA),
-          0x1100);
+  auto *Import =
+      reinterpret_cast<coff_import_directory_table_entry *>(Buf.data() + 0x200);
+  Import->NameRVA = 0x1100;
   Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
   ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
   unsigned NumEntries = 0;
@@ -320,7 +305,7 @@ TEST(COFFObjectFileTest, ARM64XFixupAfterStrippedFixup) {
   // end of the file.
   constexpr uint32_t FileSize = 0x410;
   coff_section Sections[] = {
-      makeSection(".data1", 0x2000, 0x10, 0x400, 0x8),
+      makeSection(".data1", 0x2000, 0x10, 0x400, 0x4),
       makeSection(".data2", 0x2010, 0x1000, 0x400, 0x1000)};
   SmallVector<uint16_t, 10> Fixups;
   Fixups.append(makeARM64XValueFixup(0, 0x1122334455667788ULL));
@@ -334,18 +319,19 @@ TEST(COFFObjectFileTest, ARM64XFixupAfterStrippedFixup) {
 }
 
 TEST(COFFObjectFileTest, ARM64XFixupInFile) {
-  // A well-formed ARM64X fixup is applied to the hybrid view.
+  // A well-formed ARM64X fixup at the very end of a section is applied to the
+  // hybrid view.
   constexpr uint32_t FileSize = 0x600;
   coff_section Data = makeSection(".data", 0x2000, 0x200, 0x400, 0x200);
   std::vector<uint8_t> Buf =
       makeARM64XImage(FileSize, Data, 0x2000,
-                      makeARM64XValueFixup(0x100, 0x1122334455667788ULL));
+                      makeARM64XValueFixup(0x1F8, 0x1122334455667788ULL));
   Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr = createObject(Buf);
   ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
   std::unique_ptr<MemoryBuffer> View = (*ObjOrErr)->getHybridObjectView();
   ASSERT_TRUE(View);
   ASSERT_EQ(View->getBufferSize(), FileSize);
-  EXPECT_EQ(support::endian::read64le(View->getBufferStart() + 0x500),
+  EXPECT_EQ(support::endian::read64le(View->getBufferStart() + 0x5F8),
             0x1122334455667788ULL);
 }
 
