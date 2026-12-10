@@ -211,7 +211,8 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
              unsigned Threshold, StringRef CallerModulePath,
              StringRef CallerOutputSection, GlobalValue::GUID CalleeGUID,
              const GlobalValueSummary *&SummaryForDeclImport,
-             FunctionImporter::ImportFailureReason &Reason) {
+             FunctionImporter::ImportFailureReason &Reason,
+             bool &RejectedDueToDifferentOutputSections) {
   // Records the last summary that is eligible for a declaration import.
   SummaryForDeclImport = nullptr;
   auto QualifiedCandidates =
@@ -243,11 +244,19 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
     // Unless forced, the inliner rejects calls across linker output sections,
     // except for always-inline functions. Don't import a definition that
     // cannot be inlined into this caller.
-    if (!Opts.force_import_all && !Summary->fflags().AlwaysInline &&
-        CallerOutputSection != getOutputSectionName(Index, CalleeGUID)) {
-      SummaryForDeclImport = Summary;
-      Reason = FunctionImporter::ImportFailureReason::DifferentOutputSections;
-      continue;
+    if (!Index.sectionInfos().empty()) {
+      GlobalValue::GUID CandidateGUID;
+      if (auto *AS = dyn_cast<AliasSummary>(QualifiedValue.second))
+        CandidateGUID = AS->getAliaseeGUID();
+      else
+        CandidateGUID = CalleeGUID;
+      if (!Opts.force_import_all && !Summary->fflags().AlwaysInline &&
+          CallerOutputSection != getOutputSectionName(Index, CandidateGUID)) {
+        SummaryForDeclImport = Summary;
+        Reason = FunctionImporter::ImportFailureReason::DifferentOutputSections;
+        RejectedDueToDifferentOutputSections = true;
+        continue;
+      }
     }
 
     return Summary;
@@ -257,8 +266,8 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
 
 namespace {
 
-using EdgeInfo = std::tuple<const FunctionSummary *, StringRef /* Section */,
-                            unsigned /* Threshold */>;
+using EdgeInfo =
+    std::tuple<const FunctionSummary *, ValueInfo, unsigned /* Threshold */>;
 
 } // anonymous namespace
 
@@ -922,9 +931,8 @@ void ModuleImportsManager::computeImportForFunction(
     const auto NewThreshold =
         Threshold * GetBonusMultiplier(Edge.second.getHotness());
 
-    auto IT = ImportThresholds.insert(
-        std::make_pair(std::make_pair(VI.getGUID(), CallerOutputSection),
-                       std::make_tuple(NewThreshold, nullptr, nullptr)));
+    auto IT = ImportThresholds.insert(std::make_pair(
+        VI.getGUID(), std::make_tuple(NewThreshold, nullptr, nullptr)));
     bool PreviouslyVisited = !IT.second;
     auto &ProcessedThreshold = std::get<0>(IT.first->second);
     auto &CalleeSummary = std::get<1>(IT.first->second);
@@ -976,9 +984,11 @@ void ModuleImportsManager::computeImportForFunction(
       // `SummaryForDeclImport` is a summary of an importable declaration, used
       // if the definition cannot be imported.
       const GlobalValueSummary *SummaryForDeclImport = nullptr;
+      bool RejectedDueToDifferentOutputSections = false;
       CalleeSummary = selectCallee(
           Opts, Index, VI.getSummaryList(), NewThreshold, Summary.modulePath(),
-          CallerOutputSection, VI.getGUID(), SummaryForDeclImport, Reason);
+          CallerOutputSection, VI.getGUID(), SummaryForDeclImport, Reason,
+          RejectedDueToDifferentOutputSections);
       if (!CalleeSummary) {
         // There isn't a callee for definition import but one for declaration
         // import.
@@ -1010,6 +1020,8 @@ void ModuleImportsManager::computeImportForFunction(
           FailureInfo = std::make_unique<FunctionImporter::ImportFailureInfo>(
               VI, Edge.second.getHotness(), Reason, 1);
         }
+        if (RejectedDueToDifferentOutputSections)
+          ImportThresholds.erase(IT.first);
         if (Opts.force_import_all) {
           std::string Msg = std::string("Failed to import function ") +
                             VI.name().str() + " due to " +
@@ -1069,9 +1081,7 @@ void ModuleImportsManager::computeImportForFunction(
     ImportCount++;
 
     // Insert the newly imported function to the worklist.
-    Worklist.emplace_back(ResolvedCalleeSummary,
-                          getOutputSectionName(Index, VI.getGUID()),
-                          AdjThreshold);
+    Worklist.emplace_back(ResolvedCalleeSummary, VI, AdjThreshold);
   }
 }
 
@@ -1113,7 +1123,8 @@ void ModuleImportsManager::computeImportForModule(
   while (!Worklist.empty()) {
     auto GVInfo = Worklist.pop_back_val();
     auto *Summary = std::get<0>(GVInfo);
-    auto CallerOutputSection = std::get<1>(GVInfo);
+    auto CallerOutputSection =
+        getOutputSectionName(Index, std::get<1>(GVInfo).getGUID());
     auto Threshold = std::get<2>(GVInfo);
 
     computeImportForFunction(*Summary, CallerOutputSection, Threshold,

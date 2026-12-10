@@ -82,14 +82,12 @@ public:
         : VI(VI), MaxHotness(MaxHotness), Reason(Reason), Attempts(Attempts) {}
   };
 
-  /// Map of callee GUID and caller output section considered for import into a
-  /// given module to a pair consisting of the largest threshold applied when
-  /// deciding whether to import it and, if we decided to import, a pointer to
-  /// the summary instance imported. If we decided not to import, the summary
-  /// will be nullptr.
-  using ImportThresholdKeyTy = std::pair<GlobalValue::GUID, StringRef>;
+  /// Map of callee GUID considered for import into a given module to a pair
+  /// consisting of the largest threshold applied when deciding whether to
+  /// import it and, if we decided to import, a pointer to the summary instance
+  /// imported. If we decided not to import, the summary will be nullptr.
   using ImportThresholdsTy =
-      DenseMap<ImportThresholdKeyTy,
+      DenseMap<GlobalValue::GUID,
                std::tuple<unsigned, const GlobalValueSummary *,
                           std::unique_ptr<ImportFailureInfo>>>;
 

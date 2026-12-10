@@ -271,6 +271,12 @@ std::string llvm::computeLTOCacheKey(
       UsedCfiDecls.insert(ValueGUID);
   };
 
+  auto AddUsedSectionInfo = [&](GlobalValue::GUID ValueGUID) {
+    if (!Index.sectionInfos().empty() &&
+        Index.sectionInfos().contains(ValueGUID))
+      UsedSectionInfos.insert(ValueGUID);
+  };
+
   auto AddUsedThings = [&](GlobalValueSummary *GS) {
     if (!GS) return;
     AddUnsigned(GS->getVisibility());
@@ -279,7 +285,7 @@ std::string llvm::computeLTOCacheKey(
     for (const ValueInfo &VI : GS->refs()) {
       AddUnsigned(VI.isDSOLocal(Index.withDSOLocalPropagation()));
       AddUsedCfiGlobal(VI.getGUID());
-      UsedSectionInfos.insert(VI.getGUID());
+      AddUsedSectionInfo(VI.getGUID());
     }
     if (auto *GVS = dyn_cast<GlobalVarSummary>(GS)) {
       AddUnsigned(GVS->maybeReadOnly());
@@ -299,7 +305,7 @@ std::string llvm::computeLTOCacheKey(
       for (auto &ET : FS->calls()) {
         AddUnsigned(ET.first.isDSOLocal(Index.withDSOLocalPropagation()));
         AddUsedCfiGlobal(ET.first.getGUID());
-        UsedSectionInfos.insert(ET.first.getGUID());
+        AddUsedSectionInfo(ET.first.getGUID());
       }
     }
   };
@@ -316,20 +322,20 @@ std::string llvm::computeLTOCacheKey(
     Hasher.update(
         ArrayRef<uint8_t>((const uint8_t *)&Linkage, sizeof(Linkage)));
     AddUsedCfiGlobal(GS.first);
-    UsedSectionInfos.insert(GS.first);
+    AddUsedSectionInfo(GS.first);
     AddUsedThings(GS.second);
   }
 
   // Imported functions may introduce new uses of type identifier resolutions,
   // so we need to collect their used resolutions as well.
   for (const auto &[FromModule, GUID, Type] : SortedImportList) {
-    UsedSectionInfos.insert(GUID);
+    AddUsedSectionInfo(GUID);
     GlobalValueSummary *S = Index.findSummaryInModule(GUID, FromModule);
     AddUsedThings(S);
     // If this is an alias, we also care about any types/etc. that the aliasee
     // may reference.
     if (auto *AS = dyn_cast_or_null<AliasSummary>(S)) {
-      UsedSectionInfos.insert(AS->getAliaseeGUID());
+      AddUsedSectionInfo(AS->getAliaseeGUID());
       AddUsedThings(AS->getBaseObject());
     }
   }
