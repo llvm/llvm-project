@@ -2719,9 +2719,9 @@ SILoadStoreOptimizer::collectMergeableInsts(
     if (promoteConstantOffsetToImm(MI, Visited, AnchorList))
       Modified = true;
 
-    // Treat volatile accesses, ordered accesses and unmodeled side effects as
-    // barriers. We can look after this barrier for separate merges.
-    if (MI.hasOrderedMemoryRef() || MI.hasUnmodeledSideEffects()) {
+    // Allow merges across asyncmarks, which only order async operations.
+    if (MI.getOpcode() != AMDGPU::ASYNCMARK &&
+        (MI.hasOrderedMemoryRef() || MI.hasUnmodeledSideEffects())) {
       LLVM_DEBUG(dbgs() << "Breaking search on barrier: " << MI);
 
       // Search will resume after this instruction in a separate merge list.

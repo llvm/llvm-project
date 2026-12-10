@@ -77,8 +77,8 @@ define amdgpu_kernel void @wait_on_empty_stage(<4 x i32> %rsrc, ptr addrspace(3)
 ; SDAG-NEXT:    s_mov_b32 m0, s6
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s6
 ; SDAG-NEXT:    buffer_load_dword off, s[0:3], 0 lds
-; SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x3c
 ; SDAG-NEXT:    ; asyncmark(stages=TENSOR)
+; SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x3c
 ; SDAG-NEXT:    ; wait_asyncmark(0, stages=BUFFER_GLOBAL_LOAD)
 ; SDAG-NEXT:    ds_read_b32 v0, v0
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
@@ -94,8 +94,8 @@ define amdgpu_kernel void @wait_on_empty_stage(<4 x i32> %rsrc, ptr addrspace(3)
 ; GISEL-NEXT:    s_mov_b32 m0, s6
 ; GISEL-NEXT:    v_mov_b32_e32 v0, s6
 ; GISEL-NEXT:    buffer_load_dword off, s[0:3], 0 lds
-; GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x3c
 ; GISEL-NEXT:    ; asyncmark(stages=TENSOR)
+; GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x3c
 ; GISEL-NEXT:    ; wait_asyncmark(0, stages=BUFFER_GLOBAL_LOAD)
 ; GISEL-NEXT:    ds_read_b32 v0, v0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)

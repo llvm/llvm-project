@@ -39,6 +39,7 @@
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/PseudoSourceValueManager.h"
 #include "llvm/CodeGen/SDPatternMatch.h"
@@ -49,6 +50,7 @@
 #include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
+#include "llvm/Support/AMDGPUAsyncStages.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/ModRef.h"
@@ -20787,6 +20789,35 @@ static int getAlignedAGPRClassID(unsigned UnalignedClassID) {
   }
 }
 
+static void addAsyncMarkOperands(MachineFunction &MF) {
+  using AMDGPU::AsyncStages;
+  constexpr auto AsyncCntStages = AsyncStages::GLOBAL_LOAD_ASYNC_TO_LDS |
+                                  AsyncStages::GLOBAL_LOAD_ASYNC_TO_LDS_MCAST |
+                                  AsyncStages::GLOBAL_STORE_ASYNC_FROM_LDS;
+
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB) {
+      if (MI.getOpcode() != AMDGPU::ASYNCMARK)
+        continue;
+
+      MachineInstrBuilder MIB(MF, &MI);
+      if (!MI.definesRegister(AMDGPU::AsyncMarker, /*TRI=*/nullptr))
+        MIB.addDef(AMDGPU::AsyncMarker, RegState::Implicit);
+      if (!MI.readsRegister(AMDGPU::AsyncMarker, /*TRI=*/nullptr))
+        MIB.addUse(AMDGPU::AsyncMarker, RegState::Implicit);
+
+      auto Stages =
+          AMDGPU::asyncStagesFromMaskOperand(MI.getOperand(0).getImm());
+      if (any(Stages & AsyncCntStages) &&
+          !MI.readsRegister(AMDGPU::ASYNCcnt, /*TRI=*/nullptr))
+        MIB.addUse(AMDGPU::ASYNCcnt, RegState::Implicit);
+      if (any(Stages & AsyncStages::TENSOR) &&
+          !MI.readsRegister(AMDGPU::TENSORcnt, /*TRI=*/nullptr))
+        MIB.addUse(AMDGPU::TENSORcnt, RegState::Implicit);
+    }
+  }
+}
+
 // Figure out which registers should be reserved for stack access. Only after
 // the function is legalized do we know all of the non-spill stack objects or if
 // calls are present.
@@ -20796,6 +20827,9 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const SIRegisterInfo *TRI = Subtarget->getRegisterInfo();
   const SIInstrInfo *TII = ST.getInstrInfo();
+
+  if (ST.hasAsyncMark())
+    addAsyncMarkOperands(MF);
 
   if (Info->isEntryFunction()) {
     // Callable functions have fixed registers used for stack access.

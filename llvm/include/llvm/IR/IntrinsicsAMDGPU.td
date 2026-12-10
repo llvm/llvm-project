@@ -2637,7 +2637,7 @@ let TargetFeatures = "pops-exiting-wave-id" in
 def int_amdgcn_pops_exiting_wave_id :
   DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem, IntrHasSideEffects]>;
 
-// Sets a marker in the stream of async requests. Modelled as InaccessibleMem.
+// Sets a marker in the stream of async requests.
 // The argument is a mask of the async stages to create a mark for.
 // A zero mask marks every stage.
 def int_amdgcn_asyncmark : ClangBuiltin<"__builtin_amdgcn_asyncmark">,

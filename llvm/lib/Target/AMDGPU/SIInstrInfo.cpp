@@ -12553,7 +12553,7 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {
-  if (isIGLP(*MI))
+  if (isIGLP(*MI) || MI->getOpcode() == AMDGPU::ASYNCMARK)
     return false;
 
   return TargetInstrInfo::isGlobalMemoryObject(MI);

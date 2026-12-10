@@ -125,12 +125,15 @@ define float @struct.ptr.buffer.load.vgpr.lds(ptr addrspace(8) inreg %rsrc, ptr 
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    buffer_load_dword v1, s[16:19], 0 idxen lds
 ; CHECK-NEXT:    ; asyncmark(stages=all)
+; CHECK-NEXT:    ; wait_asyncmark(0, stages=all)
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    ds_read_b32 v0, v0
-; CHECK-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
 main_body:
   call void @llvm.amdgcn.struct.ptr.buffer.load.async.lds(ptr addrspace(8) %rsrc, ptr addrspace(3) %lds, i32 4, i32 8, i32 0, i32 0, i32 0, i32 0)
   call void @llvm.amdgcn.asyncmark(i32 0)
+  call void @llvm.amdgcn.wait.asyncmark(i16 0, i32 0)
   %res = load float, ptr addrspace(3) %lds
   ret float %res
 }
