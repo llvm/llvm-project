@@ -757,12 +757,8 @@ private:
       }
     }
 
-    // A state definition also conflicts with a different state that is live
-    // through its block. The latter may still determine the switch condition
-    // on another continuation, so entering this block does not determine the
-    // state on all paths. Find these conflicts independently of path
-    // enumeration limits, including uses of definitions excluded by the check
-    // above.
+    // A block cannot be a determinator if another state is live through it.
+    // Check all collected state phis to find out the conflicting blocks.
     for (Value *V : SeenValues) {
       auto *Phi = cast<PHINode>(V);
       SmallVector<BasicBlock *, 8> Worklist;
