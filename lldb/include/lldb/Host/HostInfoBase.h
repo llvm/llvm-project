@@ -151,8 +151,8 @@ public:
   /// directory member of the FileSpec is filled in.
   static FileSpec GetUserHomeDir();
 
-  /// Returns the directory containing the users configs (e.g. `~/.config`).
-  /// Only the directory member of the FileSpec is filled in.
+  /// Returns the directory containing the users configs (e.g.
+  /// `~/.config/lldb`). Only the directory member of the FileSpec is filled in.
   static FileSpec GetUserConfigDir();
 
   /// Returns the directory containing the users lldb home (e.g. `~/.lldb/`).

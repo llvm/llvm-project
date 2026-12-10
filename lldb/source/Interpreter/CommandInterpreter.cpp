@@ -2619,27 +2619,25 @@ int CommandInterpreter::GetOptionArgumentPosition(const char *in_string) {
   return position;
 }
 
-static void GetHomeOrConfigFile(FileSpec &file, llvm::StringRef name) {
+static FileSpec GetHomeOrConfigFile(llvm::StringRef name) {
+  std::string home_file_name = (".lldb" + name).str();
   FileSpec home_file =
-      HostInfo::GetUserHomeDir().CopyByAppendingPathComponent(name);
+      HostInfo::GetUserHomeDir().CopyByAppendingPathComponent(home_file_name);
   FileSpec config_dir = HostInfo::GetUserConfigDir();
   if (FileSystem::Instance().Exists(home_file) || !config_dir) {
-    file = std::move(home_file);
-    return;
+    return home_file;
   }
-  bool ok = name.consume_front(".lldb");
-  assert(ok && "config file names should always start with .lldb");
-  file = config_dir.CopyByAppendingPathComponent(name);
+  return config_dir.CopyByAppendingPathComponent(name);
 }
 
 static void GetHomeInitFile(FileSpec &init_file, llvm::StringRef suffix = {}) {
-  std::string init_file_name = ".lldbinit";
+  std::string init_file_name = "init";
   if (!suffix.empty()) {
     init_file_name.append("-");
     init_file_name.append(suffix.str());
   }
 
-  GetHomeOrConfigFile(init_file, init_file_name);
+  init_file = GetHomeOrConfigFile(init_file_name);
 }
 
 static void GetHomeREPLInitFile(FileSpec &init_file, LanguageType language) {
@@ -2652,12 +2650,12 @@ static void GetHomeREPLInitFile(FileSpec &init_file, LanguageType language) {
   }
 
   std::string init_file_name =
-      (llvm::Twine(".lldbinit-") +
+      (llvm::Twine("init-") +
        llvm::Twine(Language::GetNameForLanguageType(language)) +
        llvm::Twine("-repl"))
           .str();
 
-  GetHomeOrConfigFile(init_file, init_file_name);
+  init_file = GetHomeOrConfigFile(init_file_name);
 }
 
 static void GetCwdInitFile(llvm::SmallVectorImpl<char> &init_file) {
