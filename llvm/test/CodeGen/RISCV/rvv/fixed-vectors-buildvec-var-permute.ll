@@ -5,61 +5,12 @@
 ; BUILD_VECTORs that permute a vector by the indices in another vector.
 
 define <4 x i32> @var_permute_v4i32(<4 x i32> %v, <4 x i32> %idx) {
-; RV32-LABEL: var_permute_v4i32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV32-NEXT:    vmv.x.s a0, v9
-; RV32-NEXT:    vslidedown.vi v10, v9, 1
-; RV32-NEXT:    vmv.x.s a1, v10
-; RV32-NEXT:    vslidedown.vi v10, v9, 2
-; RV32-NEXT:    vmv.x.s a2, v10
-; RV32-NEXT:    vslidedown.vi v9, v9, 3
-; RV32-NEXT:    vmv.x.s a3, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a0
-; RV32-NEXT:    vmv.x.s a0, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a1
-; RV32-NEXT:    vmv.x.s a1, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a2
-; RV32-NEXT:    vmv.x.s a2, v9
-; RV32-NEXT:    vslidedown.vx v8, v8, a3
-; RV32-NEXT:    vmv.x.s a3, v8
-; RV32-NEXT:    vmv.v.x v8, a0
-; RV32-NEXT:    vslide1down.vx v8, v8, a1
-; RV32-NEXT:    vslide1down.vx v8, v8, a2
-; RV32-NEXT:    vslide1down.vx v8, v8, a3
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: var_permute_v4i32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV64-NEXT:    vmv.x.s a0, v9
-; RV64-NEXT:    vslidedown.vi v10, v9, 1
-; RV64-NEXT:    vmv.x.s a1, v10
-; RV64-NEXT:    vslidedown.vi v10, v9, 2
-; RV64-NEXT:    vmv.x.s a2, v10
-; RV64-NEXT:    vslidedown.vi v9, v9, 3
-; RV64-NEXT:    vmv.x.s a3, v9
-; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a0
-; RV64-NEXT:    vmv.x.s a0, v9
-; RV64-NEXT:    slli a1, a1, 32
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a1
-; RV64-NEXT:    vmv.x.s a1, v9
-; RV64-NEXT:    slli a2, a2, 32
-; RV64-NEXT:    srli a2, a2, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a2
-; RV64-NEXT:    vmv.x.s a2, v9
-; RV64-NEXT:    slli a3, a3, 32
-; RV64-NEXT:    srli a3, a3, 32
-; RV64-NEXT:    vslidedown.vx v8, v8, a3
-; RV64-NEXT:    vmv.x.s a3, v8
-; RV64-NEXT:    vmv.v.x v8, a0
-; RV64-NEXT:    vslide1down.vx v8, v8, a1
-; RV64-NEXT:    vslide1down.vx v8, v8, a2
-; RV64-NEXT:    vslide1down.vx v8, v8, a3
-; RV64-NEXT:    ret
+; CHECK-LABEL: var_permute_v4i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vrgather.vv v10, v8, v9
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
   %i0 = extractelement <4 x i32> %idx, i64 0
   %i1 = extractelement <4 x i32> %idx, i64 1
   %i2 = extractelement <4 x i32> %idx, i64 2
@@ -76,59 +27,12 @@ define <4 x i32> @var_permute_v4i32(<4 x i32> %v, <4 x i32> %idx) {
 }
 
 define <4 x float> @var_permute_v4f32(<4 x float> %v, <4 x i32> %idx) {
-; RV32-LABEL: var_permute_v4f32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV32-NEXT:    vmv.x.s a0, v9
-; RV32-NEXT:    vslidedown.vi v10, v9, 1
-; RV32-NEXT:    vmv.x.s a1, v10
-; RV32-NEXT:    vslidedown.vi v10, v9, 2
-; RV32-NEXT:    vmv.x.s a2, v10
-; RV32-NEXT:    vslidedown.vi v9, v9, 3
-; RV32-NEXT:    vmv.x.s a3, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a1
-; RV32-NEXT:    vfmv.f.s fa5, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a0
-; RV32-NEXT:    vslidedown.vx v10, v8, a2
-; RV32-NEXT:    vrgather.vi v11, v9, 0
-; RV32-NEXT:    vslidedown.vx v8, v8, a3
-; RV32-NEXT:    vfslide1down.vf v9, v11, fa5
-; RV32-NEXT:    vfmv.f.s fa5, v10
-; RV32-NEXT:    vfslide1down.vf v9, v9, fa5
-; RV32-NEXT:    vfmv.f.s fa5, v8
-; RV32-NEXT:    vfslide1down.vf v8, v9, fa5
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: var_permute_v4f32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV64-NEXT:    vmv.x.s a0, v9
-; RV64-NEXT:    vslidedown.vi v10, v9, 1
-; RV64-NEXT:    vmv.x.s a1, v10
-; RV64-NEXT:    vslidedown.vi v10, v9, 2
-; RV64-NEXT:    vmv.x.s a2, v10
-; RV64-NEXT:    vslidedown.vi v9, v9, 3
-; RV64-NEXT:    vmv.x.s a3, v9
-; RV64-NEXT:    slli a1, a1, 32
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a1
-; RV64-NEXT:    vfmv.f.s fa5, v9
-; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a0
-; RV64-NEXT:    slli a2, a2, 32
-; RV64-NEXT:    srli a2, a2, 32
-; RV64-NEXT:    vslidedown.vx v10, v8, a2
-; RV64-NEXT:    slli a3, a3, 32
-; RV64-NEXT:    vrgather.vi v11, v9, 0
-; RV64-NEXT:    srli a3, a3, 32
-; RV64-NEXT:    vslidedown.vx v8, v8, a3
-; RV64-NEXT:    vfslide1down.vf v9, v11, fa5
-; RV64-NEXT:    vfmv.f.s fa5, v10
-; RV64-NEXT:    vfslide1down.vf v9, v9, fa5
-; RV64-NEXT:    vfmv.f.s fa5, v8
-; RV64-NEXT:    vfslide1down.vf v8, v9, fa5
-; RV64-NEXT:    ret
+; CHECK-LABEL: var_permute_v4f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vrgather.vv v10, v8, v9
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
   %i0 = extractelement <4 x i32> %idx, i64 0
   %i1 = extractelement <4 x i32> %idx, i64 1
   %i2 = extractelement <4 x i32> %idx, i64 2
@@ -146,78 +50,13 @@ define <4 x float> @var_permute_v4f32(<4 x float> %v, <4 x i32> %idx) {
 
 ; Narrower indices are zero-extended.
 define <4 x i64> @var_permute_v4i64_i8_idx(<4 x i64> %v, <4 x i8> %idx) {
-; RV32-LABEL: var_permute_v4i64_i8_idx:
-; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 32
-; RV32-NEXT:    vsetivli zero, 1, e8, mf4, ta, ma
-; RV32-NEXT:    vmv.x.s a1, v10
-; RV32-NEXT:    vslidedown.vi v11, v10, 1
-; RV32-NEXT:    vmv.x.s a2, v11
-; RV32-NEXT:    vslidedown.vi v11, v10, 2
-; RV32-NEXT:    vmv.x.s a3, v11
-; RV32-NEXT:    vslidedown.vi v10, v10, 3
-; RV32-NEXT:    vmv.x.s a4, v10
-; RV32-NEXT:    zext.b a1, a1
-; RV32-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
-; RV32-NEXT:    vslidedown.vx v10, v8, a1
-; RV32-NEXT:    vsrl.vx v12, v10, a0
-; RV32-NEXT:    vmv.x.s a1, v12
-; RV32-NEXT:    vmv.x.s a5, v10
-; RV32-NEXT:    zext.b a2, a2
-; RV32-NEXT:    vslidedown.vx v10, v8, a2
-; RV32-NEXT:    vsrl.vx v12, v10, a0
-; RV32-NEXT:    vmv.x.s a2, v12
-; RV32-NEXT:    vmv.x.s a6, v10
-; RV32-NEXT:    zext.b a3, a3
-; RV32-NEXT:    vslidedown.vx v10, v8, a3
-; RV32-NEXT:    vsrl.vx v12, v10, a0
-; RV32-NEXT:    vmv.x.s a3, v12
-; RV32-NEXT:    vmv.x.s a7, v10
-; RV32-NEXT:    zext.b a4, a4
-; RV32-NEXT:    vslidedown.vx v8, v8, a4
-; RV32-NEXT:    vsrl.vx v10, v8, a0
-; RV32-NEXT:    vmv.x.s a0, v10
-; RV32-NEXT:    vmv.x.s a4, v8
-; RV32-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
-; RV32-NEXT:    vmv.v.x v8, a5
-; RV32-NEXT:    vslide1down.vx v8, v8, a1
-; RV32-NEXT:    vslide1down.vx v8, v8, a6
-; RV32-NEXT:    vslide1down.vx v8, v8, a2
-; RV32-NEXT:    vslide1down.vx v8, v8, a7
-; RV32-NEXT:    vslide1down.vx v8, v8, a3
-; RV32-NEXT:    vslide1down.vx v8, v8, a4
-; RV32-NEXT:    vslide1down.vx v8, v8, a0
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: var_permute_v4i64_i8_idx:
-; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 1, e8, mf4, ta, ma
-; RV64-NEXT:    vmv.x.s a0, v10
-; RV64-NEXT:    vslidedown.vi v11, v10, 1
-; RV64-NEXT:    vmv.x.s a1, v11
-; RV64-NEXT:    vslidedown.vi v11, v10, 2
-; RV64-NEXT:    vmv.x.s a2, v11
-; RV64-NEXT:    vslidedown.vi v10, v10, 3
-; RV64-NEXT:    vmv.x.s a3, v10
-; RV64-NEXT:    zext.b a0, a0
-; RV64-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
-; RV64-NEXT:    vslidedown.vx v10, v8, a0
-; RV64-NEXT:    vmv.x.s a0, v10
-; RV64-NEXT:    zext.b a1, a1
-; RV64-NEXT:    vslidedown.vx v10, v8, a1
-; RV64-NEXT:    vmv.x.s a1, v10
-; RV64-NEXT:    zext.b a2, a2
-; RV64-NEXT:    vslidedown.vx v10, v8, a2
-; RV64-NEXT:    vmv.x.s a2, v10
-; RV64-NEXT:    zext.b a3, a3
-; RV64-NEXT:    vslidedown.vx v8, v8, a3
-; RV64-NEXT:    vmv.x.s a3, v8
-; RV64-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
-; RV64-NEXT:    vmv.v.x v8, a0
-; RV64-NEXT:    vslide1down.vx v8, v8, a1
-; RV64-NEXT:    vslide1down.vx v8, v8, a2
-; RV64-NEXT:    vslide1down.vx v8, v8, a3
-; RV64-NEXT:    ret
+; CHECK-LABEL: var_permute_v4i64_i8_idx:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; CHECK-NEXT:    vzext.vf8 v12, v10
+; CHECK-NEXT:    vrgather.vv v10, v8, v12
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
   %i0 = extractelement <4 x i8> %idx, i64 0
   %i1 = extractelement <4 x i8> %idx, i64 1
   %i2 = extractelement <4 x i8> %idx, i64 2
@@ -239,123 +78,15 @@ define <4 x i64> @var_permute_v4i64_i8_idx(<4 x i64> %v, <4 x i8> %idx) {
 
 ; Wider indices are truncated.
 define <8 x i8> @var_permute_v8i8_i32_idx(<8 x i8> %v, <8 x i32> %idx) {
-; RV32-LABEL: var_permute_v8i8_i32_idx:
-; RV32:       # %bb.0:
-; RV32-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
-; RV32-NEXT:    vmv.v.i v0, 15
-; RV32-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; RV32-NEXT:    vslidedown.vi v12, v10, 4
-; RV32-NEXT:    vmv.x.s a0, v12
-; RV32-NEXT:    vslidedown.vi v12, v10, 5
-; RV32-NEXT:    vmv.x.s a1, v12
-; RV32-NEXT:    vslidedown.vi v12, v10, 6
-; RV32-NEXT:    vmv.x.s a2, v12
-; RV32-NEXT:    vmv.x.s a3, v10
-; RV32-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
-; RV32-NEXT:    vslidedown.vi v9, v10, 1
-; RV32-NEXT:    vmv.x.s a4, v9
-; RV32-NEXT:    vslidedown.vi v9, v10, 2
-; RV32-NEXT:    vmv.x.s a5, v9
-; RV32-NEXT:    vslidedown.vi v9, v10, 3
-; RV32-NEXT:    vmv.x.s a6, v9
-; RV32-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; RV32-NEXT:    vslidedown.vi v10, v10, 7
-; RV32-NEXT:    vmv.x.s a7, v10
-; RV32-NEXT:    vsetvli zero, zero, e8, mf2, ta, ma
-; RV32-NEXT:    vslidedown.vx v9, v8, a3
-; RV32-NEXT:    vmv.x.s a3, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a4
-; RV32-NEXT:    vmv.x.s a4, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a5
-; RV32-NEXT:    vmv.x.s a5, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a6
-; RV32-NEXT:    vmv.x.s a6, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a0
-; RV32-NEXT:    vmv.x.s a0, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a1
-; RV32-NEXT:    vmv.x.s a1, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a2
-; RV32-NEXT:    vmv.x.s a2, v9
-; RV32-NEXT:    vslidedown.vx v8, v8, a7
-; RV32-NEXT:    vmv.x.s a7, v8
-; RV32-NEXT:    vsetivli zero, 8, e8, mf2, ta, mu
-; RV32-NEXT:    vmv.v.x v8, a0
-; RV32-NEXT:    vmv.v.x v9, a3
-; RV32-NEXT:    vslide1down.vx v8, v8, a1
-; RV32-NEXT:    vslide1down.vx v9, v9, a4
-; RV32-NEXT:    vslide1down.vx v8, v8, a2
-; RV32-NEXT:    vslide1down.vx v9, v9, a5
-; RV32-NEXT:    vslide1down.vx v8, v8, a7
-; RV32-NEXT:    vslide1down.vx v9, v9, a6
-; RV32-NEXT:    vslidedown.vi v8, v9, 4, v0.t
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: var_permute_v8i8_i32_idx:
-; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
-; RV64-NEXT:    vmv.v.i v0, 15
-; RV64-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; RV64-NEXT:    vslidedown.vi v12, v10, 4
-; RV64-NEXT:    vmv.x.s a0, v12
-; RV64-NEXT:    vslidedown.vi v12, v10, 5
-; RV64-NEXT:    vmv.x.s a1, v12
-; RV64-NEXT:    vslidedown.vi v12, v10, 6
-; RV64-NEXT:    vmv.x.s a2, v12
-; RV64-NEXT:    vmv.x.s a3, v10
-; RV64-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
-; RV64-NEXT:    vslidedown.vi v9, v10, 1
-; RV64-NEXT:    vmv.x.s a4, v9
-; RV64-NEXT:    vslidedown.vi v9, v10, 2
-; RV64-NEXT:    vmv.x.s a5, v9
-; RV64-NEXT:    vslidedown.vi v9, v10, 3
-; RV64-NEXT:    vmv.x.s a6, v9
-; RV64-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; RV64-NEXT:    vslidedown.vi v10, v10, 7
-; RV64-NEXT:    vmv.x.s a7, v10
-; RV64-NEXT:    slli a3, a3, 32
-; RV64-NEXT:    srli a3, a3, 32
-; RV64-NEXT:    vsetvli zero, zero, e8, mf2, ta, ma
-; RV64-NEXT:    vslidedown.vx v9, v8, a3
-; RV64-NEXT:    vmv.x.s a3, v9
-; RV64-NEXT:    slli a4, a4, 32
-; RV64-NEXT:    srli a4, a4, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a4
-; RV64-NEXT:    vmv.x.s a4, v9
-; RV64-NEXT:    slli a5, a5, 32
-; RV64-NEXT:    srli a5, a5, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a5
-; RV64-NEXT:    vmv.x.s a5, v9
-; RV64-NEXT:    slli a6, a6, 32
-; RV64-NEXT:    srli a6, a6, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a6
-; RV64-NEXT:    vmv.x.s a6, v9
-; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a0
-; RV64-NEXT:    vmv.x.s a0, v9
-; RV64-NEXT:    slli a1, a1, 32
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a1
-; RV64-NEXT:    vmv.x.s a1, v9
-; RV64-NEXT:    slli a2, a2, 32
-; RV64-NEXT:    srli a2, a2, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a2
-; RV64-NEXT:    vmv.x.s a2, v9
-; RV64-NEXT:    slli a7, a7, 32
-; RV64-NEXT:    srli a7, a7, 32
-; RV64-NEXT:    vslidedown.vx v8, v8, a7
-; RV64-NEXT:    vmv.x.s a7, v8
-; RV64-NEXT:    vsetivli zero, 8, e8, mf2, ta, mu
-; RV64-NEXT:    vmv.v.x v8, a0
-; RV64-NEXT:    vmv.v.x v9, a3
-; RV64-NEXT:    vslide1down.vx v8, v8, a1
-; RV64-NEXT:    vslide1down.vx v9, v9, a4
-; RV64-NEXT:    vslide1down.vx v8, v8, a2
-; RV64-NEXT:    vslide1down.vx v9, v9, a5
-; RV64-NEXT:    vslide1down.vx v8, v8, a7
-; RV64-NEXT:    vslide1down.vx v9, v9, a6
-; RV64-NEXT:    vslidedown.vi v8, v9, 4, v0.t
-; RV64-NEXT:    ret
+; CHECK-LABEL: var_permute_v8i8_i32_idx:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
+; CHECK-NEXT:    vnsrl.wi v9, v10, 0
+; CHECK-NEXT:    vsetvli zero, zero, e8, mf2, ta, ma
+; CHECK-NEXT:    vnsrl.wi v10, v9, 0
+; CHECK-NEXT:    vrgather.vv v9, v8, v10
+; CHECK-NEXT:    vmv1r.v v8, v9
+; CHECK-NEXT:    ret
   %i0 = extractelement <8 x i32> %idx, i64 0
   %i1 = extractelement <8 x i32> %idx, i64 1
   %i2 = extractelement <8 x i32> %idx, i64 2
@@ -385,65 +116,12 @@ define <8 x i8> @var_permute_v8i8_i32_idx(<8 x i8> %v, <8 x i32> %idx) {
 
 ; The source is wider than the result.
 define <4 x i32> @var_permute_v4i32_from_v8i32(<8 x i32> %v, <4 x i32> %idx) {
-; RV32-LABEL: var_permute_v4i32_from_v8i32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
-; RV32-NEXT:    vmv.x.s a0, v10
-; RV32-NEXT:    vslidedown.vi v11, v10, 1
-; RV32-NEXT:    vmv.x.s a1, v11
-; RV32-NEXT:    vslidedown.vi v11, v10, 2
-; RV32-NEXT:    vmv.x.s a2, v11
-; RV32-NEXT:    vslidedown.vi v10, v10, 3
-; RV32-NEXT:    vmv.x.s a3, v10
-; RV32-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; RV32-NEXT:    vslidedown.vx v10, v8, a0
-; RV32-NEXT:    vmv.x.s a0, v10
-; RV32-NEXT:    vslidedown.vx v10, v8, a1
-; RV32-NEXT:    vmv.x.s a1, v10
-; RV32-NEXT:    vslidedown.vx v10, v8, a2
-; RV32-NEXT:    vmv.x.s a2, v10
-; RV32-NEXT:    vslidedown.vx v8, v8, a3
-; RV32-NEXT:    vmv.x.s a3, v8
-; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV32-NEXT:    vmv.v.x v8, a0
-; RV32-NEXT:    vslide1down.vx v8, v8, a1
-; RV32-NEXT:    vslide1down.vx v8, v8, a2
-; RV32-NEXT:    vslide1down.vx v8, v8, a3
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: var_permute_v4i32_from_v8i32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
-; RV64-NEXT:    vmv.x.s a0, v10
-; RV64-NEXT:    vslidedown.vi v11, v10, 1
-; RV64-NEXT:    vmv.x.s a1, v11
-; RV64-NEXT:    vslidedown.vi v11, v10, 2
-; RV64-NEXT:    vmv.x.s a2, v11
-; RV64-NEXT:    vslidedown.vi v10, v10, 3
-; RV64-NEXT:    vmv.x.s a3, v10
-; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; RV64-NEXT:    vslidedown.vx v10, v8, a0
-; RV64-NEXT:    vmv.x.s a0, v10
-; RV64-NEXT:    slli a1, a1, 32
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    vslidedown.vx v10, v8, a1
-; RV64-NEXT:    vmv.x.s a1, v10
-; RV64-NEXT:    slli a2, a2, 32
-; RV64-NEXT:    srli a2, a2, 32
-; RV64-NEXT:    vslidedown.vx v10, v8, a2
-; RV64-NEXT:    vmv.x.s a2, v10
-; RV64-NEXT:    slli a3, a3, 32
-; RV64-NEXT:    srli a3, a3, 32
-; RV64-NEXT:    vslidedown.vx v8, v8, a3
-; RV64-NEXT:    vmv.x.s a3, v8
-; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV64-NEXT:    vmv.v.x v8, a0
-; RV64-NEXT:    vslide1down.vx v8, v8, a1
-; RV64-NEXT:    vslide1down.vx v8, v8, a2
-; RV64-NEXT:    vslide1down.vx v8, v8, a3
-; RV64-NEXT:    ret
+; CHECK-LABEL: var_permute_v4i32_from_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vrgather.vv v12, v8, v10
+; CHECK-NEXT:    vmv1r.v v8, v12
+; CHECK-NEXT:    ret
   %i0 = extractelement <4 x i32> %idx, i64 0
   %i1 = extractelement <4 x i32> %idx, i64 1
   %i2 = extractelement <4 x i32> %idx, i64 2
@@ -463,60 +141,9 @@ define <4 x i32> @var_permute_v4i32_from_v8i32(<8 x i32> %v, <4 x i32> %idx) {
 define <8 x i16> @var_permute_v8i16_from_v4i16(<4 x i16> %v, <8 x i16> %idx) {
 ; CHECK-LABEL: var_permute_v8i16_from_v4i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    lui a0, 16
-; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vsetivli zero, 1, e16, m1, ta, ma
-; CHECK-NEXT:    vmv.x.s a1, v9
-; CHECK-NEXT:    vslidedown.vi v10, v9, 1
-; CHECK-NEXT:    vmv.x.s a2, v10
-; CHECK-NEXT:    vslidedown.vi v10, v9, 2
-; CHECK-NEXT:    vmv.x.s a3, v10
-; CHECK-NEXT:    vslidedown.vi v10, v9, 3
-; CHECK-NEXT:    vmv.x.s a4, v10
-; CHECK-NEXT:    vslidedown.vi v10, v9, 4
-; CHECK-NEXT:    vmv.x.s a5, v10
-; CHECK-NEXT:    vslidedown.vi v10, v9, 5
-; CHECK-NEXT:    vmv.x.s a6, v10
-; CHECK-NEXT:    vslidedown.vi v10, v9, 6
-; CHECK-NEXT:    vmv.x.s a7, v10
-; CHECK-NEXT:    vslidedown.vi v9, v9, 7
-; CHECK-NEXT:    vmv.x.s t0, v9
-; CHECK-NEXT:    and a1, a1, a0
-; CHECK-NEXT:    vsetivli zero, 1, e16, mf2, ta, ma
-; CHECK-NEXT:    vslidedown.vx v9, v8, a1
-; CHECK-NEXT:    vmv.x.s a1, v9
-; CHECK-NEXT:    and a2, a2, a0
-; CHECK-NEXT:    vslidedown.vx v9, v8, a2
-; CHECK-NEXT:    vmv.x.s a2, v9
-; CHECK-NEXT:    and a3, a3, a0
-; CHECK-NEXT:    vslidedown.vx v9, v8, a3
-; CHECK-NEXT:    vmv.x.s a3, v9
-; CHECK-NEXT:    and a4, a4, a0
-; CHECK-NEXT:    vslidedown.vx v9, v8, a4
-; CHECK-NEXT:    vmv.x.s a4, v9
-; CHECK-NEXT:    and a5, a5, a0
-; CHECK-NEXT:    vslidedown.vx v9, v8, a5
-; CHECK-NEXT:    vmv.x.s a5, v9
-; CHECK-NEXT:    and a6, a6, a0
-; CHECK-NEXT:    vslidedown.vx v9, v8, a6
-; CHECK-NEXT:    vmv.x.s a6, v9
-; CHECK-NEXT:    and a7, a7, a0
-; CHECK-NEXT:    vslidedown.vx v9, v8, a7
-; CHECK-NEXT:    vmv.x.s a7, v9
-; CHECK-NEXT:    and a0, t0, a0
-; CHECK-NEXT:    vslidedown.vx v8, v8, a0
-; CHECK-NEXT:    vmv.x.s a0, v8
-; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, mu
-; CHECK-NEXT:    vmv.v.x v8, a5
-; CHECK-NEXT:    vmv.v.x v9, a1
-; CHECK-NEXT:    vslide1down.vx v8, v8, a6
-; CHECK-NEXT:    vslide1down.vx v9, v9, a2
-; CHECK-NEXT:    vslide1down.vx v8, v8, a7
-; CHECK-NEXT:    vslide1down.vx v9, v9, a3
-; CHECK-NEXT:    vmv.v.i v0, 15
-; CHECK-NEXT:    vslide1down.vx v8, v8, a0
-; CHECK-NEXT:    vslide1down.vx v9, v9, a4
-; CHECK-NEXT:    vslidedown.vi v8, v9, 4, v0.t
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
+; CHECK-NEXT:    vrgather.vv v10, v8, v9
+; CHECK-NEXT:    vmv.v.v v8, v10
 ; CHECK-NEXT:    ret
   %i0 = extractelement <8 x i16> %idx, i64 0
   %i1 = extractelement <8 x i16> %idx, i64 1
@@ -547,61 +174,12 @@ define <8 x i16> @var_permute_v8i16_from_v4i16(<4 x i16> %v, <8 x i16> %idx) {
 
 ; Frozen out-of-range extracts aren't poison, so the permute must be frozen.
 define <4 x i32> @var_permute_v4i32_freeze(<4 x i32> %v, <4 x i32> %idx) {
-; RV32-LABEL: var_permute_v4i32_freeze:
-; RV32:       # %bb.0:
-; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV32-NEXT:    vmv.x.s a0, v9
-; RV32-NEXT:    vslidedown.vi v10, v9, 1
-; RV32-NEXT:    vmv.x.s a1, v10
-; RV32-NEXT:    vslidedown.vi v10, v9, 2
-; RV32-NEXT:    vmv.x.s a2, v10
-; RV32-NEXT:    vslidedown.vi v9, v9, 3
-; RV32-NEXT:    vmv.x.s a3, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a0
-; RV32-NEXT:    vmv.x.s a0, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a1
-; RV32-NEXT:    vmv.x.s a1, v9
-; RV32-NEXT:    vslidedown.vx v9, v8, a2
-; RV32-NEXT:    vmv.x.s a2, v9
-; RV32-NEXT:    vslidedown.vx v8, v8, a3
-; RV32-NEXT:    vmv.x.s a3, v8
-; RV32-NEXT:    vmv.v.x v8, a0
-; RV32-NEXT:    vslide1down.vx v8, v8, a1
-; RV32-NEXT:    vslide1down.vx v8, v8, a2
-; RV32-NEXT:    vslide1down.vx v8, v8, a3
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: var_permute_v4i32_freeze:
-; RV64:       # %bb.0:
-; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV64-NEXT:    vmv.x.s a0, v9
-; RV64-NEXT:    vslidedown.vi v10, v9, 1
-; RV64-NEXT:    vmv.x.s a1, v10
-; RV64-NEXT:    vslidedown.vi v10, v9, 2
-; RV64-NEXT:    vmv.x.s a2, v10
-; RV64-NEXT:    vslidedown.vi v9, v9, 3
-; RV64-NEXT:    vmv.x.s a3, v9
-; RV64-NEXT:    slli a0, a0, 32
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a0
-; RV64-NEXT:    vmv.x.s a0, v9
-; RV64-NEXT:    slli a1, a1, 32
-; RV64-NEXT:    srli a1, a1, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a1
-; RV64-NEXT:    vmv.x.s a1, v9
-; RV64-NEXT:    slli a2, a2, 32
-; RV64-NEXT:    srli a2, a2, 32
-; RV64-NEXT:    vslidedown.vx v9, v8, a2
-; RV64-NEXT:    vmv.x.s a2, v9
-; RV64-NEXT:    slli a3, a3, 32
-; RV64-NEXT:    srli a3, a3, 32
-; RV64-NEXT:    vslidedown.vx v8, v8, a3
-; RV64-NEXT:    vmv.x.s a3, v8
-; RV64-NEXT:    vmv.v.x v8, a0
-; RV64-NEXT:    vslide1down.vx v8, v8, a1
-; RV64-NEXT:    vslide1down.vx v8, v8, a2
-; RV64-NEXT:    vslide1down.vx v8, v8, a3
-; RV64-NEXT:    ret
+; CHECK-LABEL: var_permute_v4i32_freeze:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vrgather.vv v10, v8, v9
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
   %i0 = extractelement <4 x i32> %idx, i64 0
   %i1 = extractelement <4 x i32> %idx, i64 1
   %i2 = extractelement <4 x i32> %idx, i64 2
