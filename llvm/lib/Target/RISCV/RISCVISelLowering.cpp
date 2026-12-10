@@ -19884,9 +19884,7 @@ combineAddOfExtsAlreadyExtended(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   SDLoc DL(N);
-  EVT WideVT = LHSSrcVT.getScalarSizeInBits() < RHSSrcVT.getScalarSizeInBits()
-                   ? RHSSrcVT
-                   : LHSSrcVT;
+  EVT WideVT = LHSSrcVT.bitsGT(RHSSrcVT) ? LHSSrcVT : RHSSrcVT;
   LHSSrc = DAG.getNode(ExtOpc, DL, WideVT, LHSSrc);
   RHSSrc = DAG.getNode(ExtOpc, DL, WideVT, RHSSrc);
   SDValue Add = DAG.getNode(ISD::ADD, DL, WideVT, LHSSrc, RHSSrc);
