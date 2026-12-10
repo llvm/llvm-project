@@ -97,6 +97,7 @@ const Symbol *GetObjectSymbol(
 const Symbol *GetArgumentSymbol(
     const parser::OmpArgument &argument, bool ultimate = false);
 
+bool IsOpenMPIdentifier(const Symbol &sym);
 bool IsCommonBlock(const Symbol &sym);
 bool IsExtendedListItem(const Symbol &sym);
 bool IsVariableListItem(const Symbol &sym);

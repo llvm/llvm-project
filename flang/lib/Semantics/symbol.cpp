@@ -674,7 +674,7 @@ llvm::raw_ostream &operator<<(
     llvm::raw_ostream &os, const UserReductionDetails &x) {
   // Emit the type list in a stable order.
   llvm::SmallVector<std::string> parts;
-  for (auto &[type, _] : x.GetTypeMap()) {
+  for (auto &[type, decls] : x.GetTypeMap()) {
     llvm::raw_string_ostream os(parts.emplace_back());
     DumpType(os, type); // Adds a space at the beginning.
   }
@@ -1059,12 +1059,29 @@ void UserReductionDetails::AddDecl(
   }
 }
 
+void UserReductionDetails::Include(const UserReductionDetails &details) {
+  for (auto &[type, decls] : details.GetTypeMap()) {
+    typeMap_[type].insert(decls.begin(), decls.end());
+  }
+  usedModules_.insert_range(details.GetUsedModules());
+}
+
 bool UserReductionDetails::SupportsType(const DeclTypeSpec &type) const {
   // We have to compare the actual type, not the pointer, as some
   // types are not guaranteed to be the same object.
   return llvm::any_of(typeMap_, [&](const auto &pair) {
     return omp::IsTypeCompatible(*pair.first, type);
   });
+}
+
+std::optional<UserReductionDetails::TypeMap::const_iterator>
+UserReductionDetails::FindMatch(const DeclTypeSpec &type) const {
+  for (auto it = typeMap_.begin(), e = typeMap_.end(); it != e; ++it) {
+    if (omp::IsTypeCompatible(*it->first, type)) {
+      return it;
+    }
+  }
+  return std::nullopt;
 }
 
 llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>

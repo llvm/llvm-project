@@ -1,22 +1,9 @@
-! Known limitation: two hermetic module files that embed DIFFERENT versions of a
-! same-named module (an inconsistent build) each carry a reduction with the same
-! operator and type but a different combiner. The reduction ambiguity check keys
-! a reduction on (defining-module name, reduction name), which is identical for
-! the two versions, so the clause is not diagnosed as ambiguous and the reduction
-! is resolved by USE order. This matches the pre-existing behavior: Flang does not
-! reject a same-named module loaded at two different versions. A stronger,
-! content-based key would diagnose it; this test is the regression anchor for that
-! future change. https://github.com/llvm/llvm-project/issues/207255
-
 ! RUN: rm -rf %t && split-file %s %t && cd %t
 ! RUN: %flang_fc1 -fopenmp vs_base_v1.f90
 ! RUN: %flang_fc1 -fhermetic-module-files -fopenmp vs_facade_a.f90
 ! RUN: %flang_fc1 -fopenmp vs_base_v2.f90
 ! RUN: %flang_fc1 -fhermetic-module-files -fopenmp vs_facade_b.f90
-! The inconsistent build currently compiles with no ambiguity diagnostic (the
-! known limitation). If a future content-based key starts diagnosing it, update
-! this test.
-! RUN: %flang_fc1 -fsyntax-only -fopenmp vs_use.f90
+! RUN: not %flang_fc1 -fsyntax-only -fopenmp vs_use.f90 2>&1 | FileCheck --check-prefix=ERROR vs_use.f90
 
 !--- vs_base_v1.f90
 module vs_base
@@ -64,6 +51,7 @@ program main
   use vs_facade_b
   integer :: x, i
   x = 1
+!ERROR: The reduction for 'x' is ambiguous: more than one user-defined reduction for its type is accessible.
   !$omp parallel do reduction(.myop.:x)
   do i = 1, 5
     x = x + i

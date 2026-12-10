@@ -33,8 +33,8 @@
 ! IOPMOD: use io_base,only:operator(+)
 ! IOPMOD-NOT: only:op.+
 ! IOPMOD-NOT: DECLARE REDUCTION
-! The plainly-named reduction is re-exported as a normal use item.
-! NMMOD: use nm_base,only:myred
+! The plainly-named reduction is not re-exported as a normal use item.
+! NMMOD-NOT: use nm_base,only:{{.*}}myred
 
 !--- rx_base.f90
 module rx_base

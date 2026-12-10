@@ -19,28 +19,6 @@ module user_recipes
   !$omp & initializer(omp_priv = 0)
 end module
 
-! A renamed user reduction disables the assumption even when followed by
-! a built-in reduction.
-! CHECK-LABEL: func.func @_QPnamed_user_reduction(
-! CHECK: omp.sections reduction(
-! CHECK-NOT: reduction_assume_bounded_recipe_effects
-! CHECK: } <private_assume_bounded_recipe_effects>
-! CHECK-NOT: reduction_assume_bounded_recipe_effects
-! CHECK: return
-subroutine named_user_reduction(x, y, z)
-  use user_recipes, only: renamed_sum => sum
-  integer :: x, y, z, p
-  !$omp parallel
-    !$omp sections reduction(renamed_sum:x) reduction(+:y) &
-    !$omp & lastprivate(conditional:z) private(p)
-      p = 1
-      x = x + p
-      y = y + p
-      z = p
-    !$omp end sections
-  !$omp end parallel
-end subroutine
-
 ! A renamed user-defined operator also disables the assumption for both types.
 ! CHECK-LABEL: func.func @_QPoperator_user_reduction(
 ! CHECK: omp.sections reduction(

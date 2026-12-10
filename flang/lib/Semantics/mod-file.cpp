@@ -16,12 +16,14 @@
 #include "flang/Parser/message.h"
 #include "flang/Parser/parsing.h"
 #include "flang/Parser/unparse.h"
+#include "flang/Semantics/openmp-utils.h"
 #include "flang/Semantics/scope.h"
 #include "flang/Semantics/semantics.h"
 #include "flang/Semantics/symbol.h"
 #include "flang/Semantics/tools.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Frontend/OpenMP/OMP.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -52,8 +54,8 @@ struct ModHeader {
 };
 
 static std::optional<SourceName> GetSubmoduleParent(const parser::Program &);
-static void CollectSymbols(
-    const Scope &, SymbolVector &, SymbolVector &, SourceOrderedSymbolSet &);
+static void CollectSymbols(const Scope &, const Scope &, SymbolVector &,
+    SymbolVector &, SourceOrderedSymbolSet &);
 static void PutPassName(llvm::raw_ostream &, const std::optional<SourceName> &);
 static void PutInit(llvm::raw_ostream &, const Symbol &, const MaybeExpr &,
     const parser::Expr *, SemanticsContext &);
@@ -223,6 +225,7 @@ std::string ModFileWriter::GetAsString(const Symbol &symbol) {
   uses_.str().clear();
   // Per-module-file state, like usedNonIntrinsicModules_.
   reexportedPlainUseModules_.clear();
+  modulesWithAutoImports_.clear();
   all << useExtraAttrs_.str();
   useExtraAttrs_.str().clear();
   all << decls_.str();
@@ -459,7 +462,7 @@ void ModFileWriter::PutSymbols(
   auto previousRenamings{std::move(renamings)};
   PrepareRenamings(scope);
   SourceOrderedSymbolSet modules;
-  CollectSymbols(scope, sorted, uses, modules);
+  CollectSymbols(scope, context_.globalScope(), sorted, uses, modules);
   // Write module files for dependencies first so that their
   // hashes are known.
   for (const Symbol &mod : modules) {
@@ -500,6 +503,17 @@ void ModFileWriter::PutSymbols(
   for (const Symbol &symbol : sorted) {
     if (IsWrittenUseError(symbol)) {
       PutUseError(symbol);
+    }
+  }
+  // Only emit USEs if none have been emitted so far for modules with auto-
+  // imported symbols.
+  llvm::StringSet<> usedModuleNames;
+  for (const Symbol &modSym : usedNonIntrinsicModules_) {
+    usedModuleNames.insert(modSym.name());
+  }
+  for (auto &entry : modulesWithAutoImports_) {
+    if (!usedModuleNames.contains(entry.first())) {
+      uses_ << "use " << entry.first() << "\n";
     }
   }
   PutOpenMPRequirements(decls_, DEREF(scope.symbol()), context_);
@@ -1024,8 +1038,8 @@ namespace {
 // How a USE-associated symbol is re-exported by a module file.
 enum class UseItem {
   Writable, // a "use,only:" item
-  Skip, // written by other means; no item of its own
   PlainUse, // unwritable name; re-export the whole module by a plain USE
+  Auto, // automatically imported symbol via USE or USE,ONLY:anyothername
 };
 } // namespace
 
@@ -1039,48 +1053,40 @@ static UseItem ClassifyUseItem(const Symbol &ultimate) {
       ultimate.get<DerivedTypeDetails>().isDECStructure()) {
     return UseItem::PlainUse;
   }
-  if (ultimate.has<UserReductionDetails>()) {
-    std::string opId{GetReductionFortranId(ultimate.name())};
-    const Symbol *opSym{
-        opId.empty() ? nullptr : ultimate.owner().FindSymbol(opId)};
-    if (opSym && opSym->GetUltimate().has<GenericDetails>()) {
-      return UseItem::Skip;
-    }
-    // An operator-less reduction (a special function, or an intrinsic operator
-    // on an intrinsic type) has an unwritable mangled name and no operator to
-    // recover through. It can only have been re-exported by a plain USE of the
-    // defining module, so re-export the whole module. The reduction then comes
-    // in as a shared use-association, with no facade-owned duplicate and no
-    // re-resolved directive text. Any entities the facade renames or makes
-    // private are still emitted with their own use/rename/private items, which
-    // the reader honors, so the plain USE does not widen their visibility.
-    llvm::StringRef mangled{ultimate.name().begin(), ultimate.name().size()};
-    if (mangled.starts_with("op.")) {
-      return UseItem::PlainUse;
-    }
+  // User-reduction symbols are never use-associated. The user of the module
+  // will have its own reduction symbol.
+  CHECK(!ultimate.has<UserReductionDetails>());
+  if (ultimate.has<MapperDetails>()) {
+    // Mapper names are not writable in a USE, ONLY statement. They are
+    // imported according to their own rules and should not cause a USE
+    // of any form to be emitted.
+    return UseItem::Auto;
   }
   return UseItem::Writable;
 }
 
 void ModFileWriter::PutUse(const Symbol &symbol) {
-  // A declare reduction named by an operator has an internal mangled symbol
-  // name
-  // ("op.remote.", "op.+") that is not valid Fortran and cannot be emitted as a
-  // "use,only:" item (that module file could not be re-parsed, and reading it
-  // crashed, both for a plain re-export and for an embedded module in a
-  // hermetic module file). Its operator is itself re-exported as a valid item,
-  // and the resolver recovers the reduction through it (FindUserReductionSymbol
-  // / SearchOperatorReduction), keeping one shared reduction symbol, so skip
-  // the reduction's own use item. This covers a defined operator (which always
-  // has a mandatory "interface operator(.x.)") and an intrinsic operator with a
-  // user "interface operator(+)". A reduction named by a plain identifier
-  // ("myred") has a valid name and is emitted normally below. An operator-less
-  // reduction (a special function, or an intrinsic operator on an intrinsic
-  // type) has an unwritable name and no operator to recover through; it is
-  // re-exported by a plain USE of the defining module, as is a DEC STRUCTURE
-  // (see ClassifyUseItem).
+  // Identifiers introduced by OpenMP declarative directives are not Fortran
+  // entities and cannot be used outside of OpenMP directives. Hence, they
+  // cannot be specified in a USE,ONLY statement.
+  // According to the OpenMP spec, declarative directives in a module's
+  // specification part are treated as if they appeared in the USEr, subject
+  // to certain restrictions. In other words whether they are imported or
+  // not does not depend on whether their names appear in ONLY (they can't).
+  // If a module containing such directives is referenced in a USE or a
+  // USE,ONLY statement, these directives will be imported subject to OpenMP
+  // rules. In that sense they are considered to be auto-imported.
+  // In order to properly re-export such directives, any reference of the
+  // containing module will suffice (either USE or USE,ONLY). If the module
+  // already has any such reference emitted for it, there is nothing to do.
+  // Otherwise a plain USE of the module will be generated.
+  auto &use = symbol.get<UseDetails>();
+  const Symbol &useSym{use.symbol()};
   switch (ClassifyUseItem(symbol.GetUltimate())) {
-  case UseItem::Skip:
+  case UseItem::Auto:
+    if (!useSym.owner().parent().IsIntrinsicModules()) {
+      modulesWithAutoImports_.insert(GetUsedModule(use).name());
+    }
     return;
   case UseItem::PlainUse:
     // Only a PUBLIC symbol is re-exported. If it is private, it must not be
@@ -1088,8 +1094,7 @@ void ModFileWriter::PutUse(const Symbol &symbol) {
     // an unwritable reduction name, silently change a consumer from the
     // intrinsic reduction to this private one across a module-file round-trip).
     if (!symbol.attrs().test(Attr::PRIVATE)) {
-      auto &use{symbol.get<UseDetails>()};
-      if (!use.symbol().owner().parent().IsIntrinsicModules()) {
+      if (!useSym.owner().parent().IsIntrinsicModules()) {
         PutPlainUse(GetUsedModule(use));
       }
     }
@@ -1097,10 +1102,9 @@ void ModFileWriter::PutUse(const Symbol &symbol) {
   case UseItem::Writable:
     break;
   }
-  auto &use{symbol.get<UseDetails>().symbol()};
-  PutUseOnly(symbol, use);
-  PutUseExtraAttr(Attr::VOLATILE, symbol, use);
-  PutUseExtraAttr(Attr::ASYNCHRONOUS, symbol, use);
+  PutUseOnly(symbol, useSym);
+  PutUseExtraAttr(Attr::VOLATILE, symbol, useSym);
+  PutUseExtraAttr(Attr::ASYNCHRONOUS, symbol, useSym);
   if (!isSubmodule_ && symbol.attrs().test(Attr::PRIVATE)) {
     PutGenericName(useExtraAttrs_ << "private::", symbol) << '\n';
   }
@@ -1194,8 +1198,8 @@ void ModFileWriter::PutUseExtraAttr(
 
 // Collect the modules that the module file of this scope refers to. This must
 // agree with PutUse, PutUseErrorPlainUses and PutUseError, which write them.
-static void CollectModules(const Scope &scope, const SymbolVector &symbols,
-    SourceOrderedSymbolSet &modules) {
+static void CollectModules(const Scope &scope, const Scope &global,
+    const SymbolVector &symbols, SourceOrderedSymbolSet &modules) {
   // The modules that are re-exported by a plain USE. An ambiguous name is
   // written only if one of its modules is among them (see PutUseError).
   UnorderedSymbolSet plainUseModules;
@@ -1226,6 +1230,12 @@ static void CollectModules(const Scope &scope, const SymbolVector &symbols,
       }
     } else if (const auto *use{symbol.detailsIf<UseDetails>()}) {
       modules.insert(GetUsedModule(*use));
+    } else if (const auto *red = symbol.detailsIf<UserReductionDetails>()) {
+      for (auto &&[m, _] : red->GetUsedModules()) {
+        // scope.FindSymbol(m) won't find the module symbol, since it cannot
+        // import from a top-level scope.
+        modules.insert(DEREF(global.FindSymbol(m)));
+      }
     } else if (IsWrittenUseError(symbol)) {
       const auto &occurrences{symbol.get<UseErrorDetails>().occurrences()};
       if (llvm::any_of(occurrences, [&](const auto &occurrence) {
@@ -1240,20 +1250,20 @@ static void CollectModules(const Scope &scope, const SymbolVector &symbols,
   }
   for (const Scope &child : scope.children()) {
     if (!child.IsSubmodule()) {
-      CollectModules(child, child.GetSymbols(), modules);
+      CollectModules(child, global, child.GetSymbols(), modules);
     }
   }
 }
 
 // Collect the symbols of this scope sorted by their original order, not name.
 // Generics and namelists are exceptions: they are sorted after other symbols.
-void CollectSymbols(const Scope &scope, SymbolVector &sorted,
-    SymbolVector &uses, SourceOrderedSymbolSet &modules) {
+void CollectSymbols(const Scope &scope, const Scope &global,
+    SymbolVector &sorted, SymbolVector &uses, SourceOrderedSymbolSet &modules) {
   SymbolVector namelist, generics;
   auto symbols{scope.GetSymbols()};
   std::size_t commonSize{scope.commonBlocks().size()};
   sorted.reserve(symbols.size() + commonSize);
-  CollectModules(scope, symbols, modules);
+  CollectModules(scope, global, symbols, modules);
   for (const Symbol &symbol : symbols) {
     if (symbol.test(Symbol::Flag::ParentComp)) {
     } else if (symbol.has<NamelistDetails>()) {
@@ -1547,8 +1557,16 @@ void ModFileWriter::PutUserReduction(
   // The module content for a OpenMP Declare Reduction is the OpenMP
   // declaration. There may be multiple declarations.
   // Decls are pointers, so do not use a reference.
+  const Scope &owner{symbol.owner()};
+  // Only emit directives into the module file whose source file contains
+  // the directive (i.e. not any referencing module).
   for (const auto *decl : details.GetSortedDirectives(context_)) {
-    Unparse(os, *decl, context_.langOptions());
+    const Scope &scope{context_.FindScope(decl->source)};
+    if (&GetProgramUnitOrBlockConstructContaining(scope) == &owner) {
+      Unparse(os, *decl, context_.langOptions());
+    } else {
+      modulesWithAutoImports_.insert_range(details.GetUsedModules());
+    }
   }
   // Emit a Fortran accessibility statement for the reduction identifier
   // so that PRIVATE survives module file round-trips.  Only needed when

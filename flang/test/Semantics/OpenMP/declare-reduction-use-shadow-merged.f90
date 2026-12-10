@@ -1,18 +1,12 @@
-! RUN: not %flang_fc1 -fopenmp -fopenmp-version=52 %s 2>&1 | FileCheck %s
+! RUN: %flang_fc1 -fopenmp -fopenmp-version=52 -fdebug-dump-symbols %s 2>&1 | FileCheck %s
 
-! A local DECLARE REDUCTION for an operator is treated as authoritative for that
-! operator in its scope: it shadows reductions that are otherwise reachable
-! through the (merged) operator for other types. Here module `host` declares its
-! own `.shared.` reduction for `t_loc` and also merges in m_int's `.shared.`
-! reduction for `t_int` via USE...ONLY of the operator. Using `.shared.` on a
-! `t_int` object is rejected, because the local declaration is authoritative.
-!
-! This is a deliberate, conservative choice. The precise OpenMP semantics for a
-! local declaration coexisting with a merged-in reduction for a different type
-! are not clearly specified, so the lookup never accepts a reduction that a
-! local declaration might be intended to shadow (it never over-accepts). A
-! future refinement could instead keep merged-in reductions for other types
-! reachable; this test documents the current behavior so a change is deliberate.
+!CHECK: Module scope: m_int
+!CHECK: op.shared., PUBLIC: UserReductionDetails TYPE(t_int)
+!CHECK: t_int, PUBLIC: DerivedType components: val
+!CHECK: Module scope: host
+!CHECK: op.shared., PUBLIC: UserReductionDetails TYPE(t_int) TYPE(t_loc)
+!CHECK: t_int, PUBLIC: Use from t_int in m_int
+!CHECK: t_loc, PUBLIC: DerivedType components: val
 
 module m_int
   type :: t_int
@@ -49,7 +43,6 @@ contains
     type(t_int) :: x
     integer :: i
     x = t_int(0)
-    !CHECK: error: The type of 'x' is incompatible with the reduction operator.
     !$omp parallel do reduction(.shared.:x)
     do i = 1, 10
       x%val = x%val + 1
