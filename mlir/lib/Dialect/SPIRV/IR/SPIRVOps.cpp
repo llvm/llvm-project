@@ -1634,10 +1634,11 @@ LogicalResult spirv::INTELConstantFunctionPointerOp::verifySymbolUses(
     return emitOpError("function '")
            << getFunction() << "' not found in nearest symbol table";
   }
-  Type pointeeType = cast<spirv::PointerType>(getType()).getPointeeType();
-  if (pointeeType != funcOp.getFunctionType()) {
+  auto ptrType = dyn_cast<spirv::PointerType>(getType());
+  if (ptrType && ptrType.getPointeeType() != funcOp.getFunctionType()) {
     return emitOpError("result pointee type mismatch: expected ")
-           << funcOp.getFunctionType() << ", but provided " << pointeeType;
+           << funcOp.getFunctionType() << ", but provided "
+           << ptrType.getPointeeType();
   }
   return success();
 }
