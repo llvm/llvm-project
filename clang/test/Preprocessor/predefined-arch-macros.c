@@ -4841,6 +4841,8 @@
 // RUN: %clang -mcpu=v7 -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-sun-solaris \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC-V7
+// RUN: %clang_cc1 -triple sparc-unknown-linux -target-feature -v8 -E -dM %s \
+// RUN:     -o - 2>&1 | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC-V7
 // CHECK_SPARC-V7: #define __sparc 1
 // CHECK_SPARC-V7: #define __sparc__ 1
 // CHECK_SPARC-V7-NOT: #define __sparc_v8__ 1
