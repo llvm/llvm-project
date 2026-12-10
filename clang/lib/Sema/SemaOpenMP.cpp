@@ -26040,7 +26040,9 @@ bool SemaOpenMP::markDeferredOffloadVTables() {
   if (DeferredOffloadVTables.empty())
     return false;
   bool MarkedAny = false;
-  for (const auto &[RD, Loc] : DeferredOffloadVTables.takeVector()) {
+  for (const auto &Entry : DeferredOffloadVTables.takeVector()) {
+    CXXRecordDecl *RD = Entry.first;
+    SourceLocation Loc = Entry.second;
     CXXRecordDecl *Def = RD->getDefinition();
     if (!Def || !Def->isCompleteDefinition()) {
       DeferredOffloadVTables.try_emplace(RD, Loc);
