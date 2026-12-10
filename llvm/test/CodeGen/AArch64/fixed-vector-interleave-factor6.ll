@@ -3934,18 +3934,18 @@ define void @deinterleave_intrinsic_64_i8(ptr %src, ptr %dst) {
 ; NEON-NEXT:    sub sp, sp, #48
 ; NEON-NEXT:    .cfi_def_cfa_offset 48
 ; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    add x8, sp, #16
 ; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
+; NEON-NEXT:    mov x9, sp
 ; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
+; NEON-NEXT:    st1 { v3.d }[1], [x8]
+; NEON-NEXT:    add x8, sp, #24
 ; NEON-NEXT:    stur q1, [sp, #24]
 ; NEON-NEXT:    str d0, [sp, #40]
 ; NEON-NEXT:    mov v2.d[1], v3.d[0]
 ; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.8b, v1.8b, v2.8b }, [x9]
-; NEON-NEXT:    ld3 { v3.8b, v4.8b, v5.8b }, [x8]
+; NEON-NEXT:    ld3 { v0.8b, v1.8b, v2.8b }, [x8]
+; NEON-NEXT:    ld3 { v3.8b, v4.8b, v5.8b }, [x9]
 ; NEON-NEXT:    uzp1 v6.8b, v0.8b, v3.8b
 ; NEON-NEXT:    uzp1 v7.8b, v1.8b, v4.8b
 ; NEON-NEXT:    uzp1 v16.8b, v2.8b, v5.8b
@@ -4912,18 +4912,18 @@ define void @deinterleave_intrinsic_64_i16(ptr %src, ptr %dst) {
 ; NEON-NEXT:    sub sp, sp, #48
 ; NEON-NEXT:    .cfi_def_cfa_offset 48
 ; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    add x8, sp, #16
 ; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
+; NEON-NEXT:    mov x9, sp
 ; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
+; NEON-NEXT:    st1 { v3.d }[1], [x8]
+; NEON-NEXT:    add x8, sp, #24
 ; NEON-NEXT:    stur q1, [sp, #24]
 ; NEON-NEXT:    str d0, [sp, #40]
 ; NEON-NEXT:    mov v2.d[1], v3.d[0]
 ; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
-; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
+; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x8]
+; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x9]
 ; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
 ; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
 ; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h
@@ -5449,18 +5449,18 @@ define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
 ; NEON-NEXT:    sub sp, sp, #48
 ; NEON-NEXT:    .cfi_def_cfa_offset 48
 ; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    add x8, sp, #16
 ; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
+; NEON-NEXT:    mov x9, sp
 ; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
+; NEON-NEXT:    st1 { v3.d }[1], [x8]
+; NEON-NEXT:    add x8, sp, #24
 ; NEON-NEXT:    stur q1, [sp, #24]
 ; NEON-NEXT:    str d0, [sp, #40]
 ; NEON-NEXT:    mov v2.d[1], v3.d[0]
 ; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
-; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
+; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x8]
+; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x9]
 ; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
 ; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
 ; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h
@@ -5551,18 +5551,18 @@ define void @deinterleave_intrinsic_64_bf16(ptr %src, ptr %dst) {
 ; NEON-NEXT:    sub sp, sp, #48
 ; NEON-NEXT:    .cfi_def_cfa_offset 48
 ; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    mov x8, sp
+; NEON-NEXT:    add x8, sp, #16
 ; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    add x9, x8, #16
+; NEON-NEXT:    mov x9, sp
 ; NEON-NEXT:    mov d2, v0.d[1]
-; NEON-NEXT:    st1 { v3.d }[1], [x9]
-; NEON-NEXT:    add x9, sp, #24
+; NEON-NEXT:    st1 { v3.d }[1], [x8]
+; NEON-NEXT:    add x8, sp, #24
 ; NEON-NEXT:    stur q1, [sp, #24]
 ; NEON-NEXT:    str d0, [sp, #40]
 ; NEON-NEXT:    mov v2.d[1], v3.d[0]
 ; NEON-NEXT:    str q2, [sp]
-; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x9]
-; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x8]
+; NEON-NEXT:    ld3 { v0.4h, v1.4h, v2.4h }, [x8]
+; NEON-NEXT:    ld3 { v3.4h, v4.4h, v5.4h }, [x9]
 ; NEON-NEXT:    uzp1 v6.4h, v0.4h, v3.4h
 ; NEON-NEXT:    uzp1 v7.4h, v1.4h, v4.4h
 ; NEON-NEXT:    uzp1 v16.4h, v2.4h, v5.4h

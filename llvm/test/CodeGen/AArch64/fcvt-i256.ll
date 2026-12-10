@@ -56,6 +56,7 @@ define float @s256_to_f32(i256 %val) nounwind {
 ; CHECK-NEXT:    add x17, sp, #64
 ; CHECK-NEXT:    sub w15, w15, w14
 ; CHECK-NEXT:    stp x10, x11, [sp, #64]
+; CHECK-NEXT:    add x18, sp, #32
 ; CHECK-NEXT:    ubfx x16, x15, #6, #2
 ; CHECK-NEXT:    add x16, x17, x16, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #96]
@@ -63,13 +64,11 @@ define float @s256_to_f32(i256 %val) nounwind {
 ; CHECK-NEXT:    ldp x16, x17, [x16]
 ; CHECK-NEXT:    stp x10, x11, [sp, #32]
 ; CHECK-NEXT:    add w10, w14, #26
-; CHECK-NEXT:    mov x14, sp
 ; CHECK-NEXT:    stp q0, q0, [sp]
-; CHECK-NEXT:    ubfx x18, x10, #6, #2
-; CHECK-NEXT:    add x14, x14, #32
+; CHECK-NEXT:    ubfx x14, x10, #6, #2
 ; CHECK-NEXT:    stp x12, x13, [sp, #48]
 ; CHECK-NEXT:    lsl x17, x17, #1
-; CHECK-NEXT:    sub x11, x14, x18, lsl #3
+; CHECK-NEXT:    sub x11, x18, x14, lsl #3
 ; CHECK-NEXT:    and x18, x10, #0x3f
 ; CHECK-NEXT:    ldp x13, x12, [x11, #16]
 ; CHECK-NEXT:    ldp x11, x14, [x11]
@@ -126,11 +125,10 @@ define float @s256_to_f32(i256 %val) nounwind {
 ; CHECK-NEXT:  .LBB0_10: // %itofp-if-else
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    sub w9, w14, #232
-; CHECK-NEXT:    add x11, sp, #128
-; CHECK-NEXT:    ubfx x12, x9, #6, #2
 ; CHECK-NEXT:    str x10, [sp, #160]
-; CHECK-NEXT:    add x10, x11, #32
-; CHECK-NEXT:    sub x10, x10, x12, lsl #3
+; CHECK-NEXT:    ubfx x11, x9, #6, #2
+; CHECK-NEXT:    add x10, sp, #160
+; CHECK-NEXT:    sub x10, x10, x11, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #128]
 ; CHECK-NEXT:    ldr x10, [x10]
 ; CHECK-NEXT:    lsl x10, x10, x9
@@ -188,15 +186,14 @@ define float @u256_to_f32(i256 %val) nounwind {
 ; CHECK-NEXT:    add x13, sp, #64
 ; CHECK-NEXT:    sub w11, w11, w10
 ; CHECK-NEXT:    add w10, w10, #26
-; CHECK-NEXT:    mov x14, sp
+; CHECK-NEXT:    add x15, sp, #32
 ; CHECK-NEXT:    ubfx x12, x11, #6, #2
-; CHECK-NEXT:    ubfx x15, x10, #6, #2
-; CHECK-NEXT:    add x14, x14, #32
+; CHECK-NEXT:    ubfx x14, x10, #6, #2
 ; CHECK-NEXT:    stp x0, x1, [sp, #64]
 ; CHECK-NEXT:    and x18, x10, #0x3f
 ; CHECK-NEXT:    add x12, x13, x12, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #96]
-; CHECK-NEXT:    sub x14, x14, x15, lsl #3
+; CHECK-NEXT:    sub x14, x15, x14, lsl #3
 ; CHECK-NEXT:    stp x2, x3, [sp, #80]
 ; CHECK-NEXT:    ldp x12, x13, [x12]
 ; CHECK-NEXT:    stp x0, x1, [sp, #32]
@@ -251,11 +248,10 @@ define float @u256_to_f32(i256 %val) nounwind {
 ; CHECK-NEXT:  .LBB1_10: // %itofp-if-else
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    sub w9, w10, #232
-; CHECK-NEXT:    add x10, sp, #128
-; CHECK-NEXT:    ubfx x11, x9, #6, #2
-; CHECK-NEXT:    add x10, x10, #32
+; CHECK-NEXT:    add x11, sp, #160
+; CHECK-NEXT:    ubfx x10, x9, #6, #2
 ; CHECK-NEXT:    str x0, [sp, #160]
-; CHECK-NEXT:    sub x10, x10, x11, lsl #3
+; CHECK-NEXT:    sub x10, x11, x10, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #128]
 ; CHECK-NEXT:    ldr x10, [x10]
 ; CHECK-NEXT:    lsl x10, x10, x9
@@ -321,9 +317,8 @@ define double @s256_to_f64(i256 %val) nounwind {
 ; CHECK-NEXT:    add x17, sp, #64
 ; CHECK-NEXT:    sub w15, w15, w13
 ; CHECK-NEXT:    stp x14, x10, [sp, #64]
-; CHECK-NEXT:    mov x0, sp
+; CHECK-NEXT:    add x1, sp, #32
 ; CHECK-NEXT:    ubfx x16, x15, #6, #2
-; CHECK-NEXT:    add x0, x0, #32
 ; CHECK-NEXT:    add x16, x17, x16, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #96]
 ; CHECK-NEXT:    stp x12, x11, [sp, #80]
@@ -332,11 +327,11 @@ define double @s256_to_f64(i256 %val) nounwind {
 ; CHECK-NEXT:    stp x14, x10, [sp, #32]
 ; CHECK-NEXT:    add w14, w13, #55
 ; CHECK-NEXT:    sub w13, w13, #202
-; CHECK-NEXT:    ubfx x1, x14, #6, #2
+; CHECK-NEXT:    ubfx x0, x14, #6, #2
 ; CHECK-NEXT:    stp q0, q0, [sp]
 ; CHECK-NEXT:    and x2, x14, #0x3f
 ; CHECK-NEXT:    stp x12, x11, [sp, #48]
-; CHECK-NEXT:    sub x10, x0, x1, lsl #3
+; CHECK-NEXT:    sub x10, x1, x0, lsl #3
 ; CHECK-NEXT:    and x1, x15, #0x3f
 ; CHECK-NEXT:    eor x1, x1, #0x3f
 ; CHECK-NEXT:    ldp x12, x11, [x10, #16]
@@ -395,10 +390,9 @@ define double @s256_to_f64(i256 %val) nounwind {
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    sub w9, w13, #203
 ; CHECK-NEXT:    stp x14, x10, [sp, #160]
-; CHECK-NEXT:    add x10, sp, #128
-; CHECK-NEXT:    ubfx x13, x9, #6, #2
-; CHECK-NEXT:    add x10, x10, #32
-; CHECK-NEXT:    sub x10, x10, x13, lsl #3
+; CHECK-NEXT:    ubfx x10, x9, #6, #2
+; CHECK-NEXT:    add x13, sp, #160
+; CHECK-NEXT:    sub x10, x13, x10, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #128]
 ; CHECK-NEXT:    stp x12, x11, [sp, #176]
 ; CHECK-NEXT:    ldr x10, [x10]
@@ -454,15 +448,14 @@ define double @u256_to_f64(i256 %val) nounwind {
 ; CHECK-NEXT:    add w15, w10, #55
 ; CHECK-NEXT:    sub w11, w11, w10
 ; CHECK-NEXT:    add x13, sp, #64
-; CHECK-NEXT:    mov x16, sp
+; CHECK-NEXT:    ubfx x16, x15, #6, #2
 ; CHECK-NEXT:    ubfx x12, x11, #6, #2
-; CHECK-NEXT:    ubfx x17, x15, #6, #2
-; CHECK-NEXT:    add x16, x16, #32
+; CHECK-NEXT:    add x17, sp, #32
 ; CHECK-NEXT:    stp x0, x1, [sp, #64]
+; CHECK-NEXT:    sub x16, x17, x16, lsl #3
 ; CHECK-NEXT:    sub w10, w10, #202
 ; CHECK-NEXT:    add x12, x13, x12, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #96]
-; CHECK-NEXT:    sub x16, x16, x17, lsl #3
 ; CHECK-NEXT:    stp x2, x3, [sp, #80]
 ; CHECK-NEXT:    ldp x14, x13, [x12, #8]
 ; CHECK-NEXT:    ldr x12, [x12]
@@ -520,11 +513,10 @@ define double @u256_to_f64(i256 %val) nounwind {
 ; CHECK-NEXT:  .LBB3_9: // %itofp-if-else
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    sub w9, w10, #203
-; CHECK-NEXT:    add x10, sp, #128
-; CHECK-NEXT:    ubfx x11, x9, #6, #2
-; CHECK-NEXT:    add x10, x10, #32
+; CHECK-NEXT:    add x11, sp, #160
+; CHECK-NEXT:    ubfx x10, x9, #6, #2
 ; CHECK-NEXT:    stp x0, x1, [sp, #160]
-; CHECK-NEXT:    sub x10, x10, x11, lsl #3
+; CHECK-NEXT:    sub x10, x11, x10, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #128]
 ; CHECK-NEXT:    stp x2, x3, [sp, #176]
 ; CHECK-NEXT:    ldr x10, [x10]
@@ -585,14 +577,13 @@ define i256 @f32_to_s256(float %val) nounwind {
 ; CHECK-SD-NEXT:    sub sp, sp, #64
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub w11, w11, #150
-; CHECK-SD-NEXT:    mov x12, sp
-; CHECK-SD-NEXT:    ubfx x13, x11, #6, #2
-; CHECK-SD-NEXT:    add x12, x12, #32
+; CHECK-SD-NEXT:    add x13, sp, #32
+; CHECK-SD-NEXT:    ubfx x12, x11, #6, #2
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
 ; CHECK-SD-NEXT:    and x16, x11, #0x3f
 ; CHECK-SD-NEXT:    mvn w2, w11
-; CHECK-SD-NEXT:    sub x12, x12, x13, lsl #3
 ; CHECK-SD-NEXT:    eor x16, x16, #0x3f
+; CHECK-SD-NEXT:    sub x12, x13, x12, lsl #3
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
 ; CHECK-SD-NEXT:    str x10, [sp, #32]
@@ -803,14 +794,13 @@ define i256 @f32_to_u256(float %val) nounwind {
 ; CHECK-SD-NEXT:    sub sp, sp, #64
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub w9, w9, #150
-; CHECK-SD-NEXT:    mov x10, sp
-; CHECK-SD-NEXT:    ubfx x11, x9, #6, #2
-; CHECK-SD-NEXT:    add x10, x10, #32
+; CHECK-SD-NEXT:    add x11, sp, #32
+; CHECK-SD-NEXT:    ubfx x10, x9, #6, #2
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
 ; CHECK-SD-NEXT:    and x13, x9, #0x3f
 ; CHECK-SD-NEXT:    mvn w17, w9
-; CHECK-SD-NEXT:    sub x10, x10, x11, lsl #3
 ; CHECK-SD-NEXT:    eor x13, x13, #0x3f
+; CHECK-SD-NEXT:    sub x10, x11, x10, lsl #3
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
 ; CHECK-SD-NEXT:    str x8, [sp, #32]
@@ -936,13 +926,12 @@ define i256 @f64_to_s256(double %val) nounwind {
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub x10, x10, #1075
 ; CHECK-SD-NEXT:    str x11, [sp, #32]
-; CHECK-SD-NEXT:    mov x11, sp
-; CHECK-SD-NEXT:    ubfx x12, x10, #6, #2
+; CHECK-SD-NEXT:    ubfx x11, x10, #6, #2
+; CHECK-SD-NEXT:    add x12, sp, #32
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
-; CHECK-SD-NEXT:    add x11, x11, #32
 ; CHECK-SD-NEXT:    and x16, x10, #0x3f
 ; CHECK-SD-NEXT:    mvn w2, w10
-; CHECK-SD-NEXT:    sub x11, x11, x12, lsl #3
+; CHECK-SD-NEXT:    sub x11, x12, x11, lsl #3
 ; CHECK-SD-NEXT:    eor x16, x16, #0x3f
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
@@ -1152,13 +1141,12 @@ define i256 @f64_to_u256(double %val) nounwind {
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub x8, x8, #1075
 ; CHECK-SD-NEXT:    str x9, [sp, #32]
-; CHECK-SD-NEXT:    mov x9, sp
-; CHECK-SD-NEXT:    ubfx x10, x8, #6, #2
+; CHECK-SD-NEXT:    ubfx x9, x8, #6, #2
+; CHECK-SD-NEXT:    add x10, sp, #32
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
-; CHECK-SD-NEXT:    add x9, x9, #32
 ; CHECK-SD-NEXT:    and x13, x8, #0x3f
 ; CHECK-SD-NEXT:    mvn w17, w8
-; CHECK-SD-NEXT:    sub x9, x9, x10, lsl #3
+; CHECK-SD-NEXT:    sub x9, x10, x9, lsl #3
 ; CHECK-SD-NEXT:    eor x13, x13, #0x3f
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
@@ -1292,14 +1280,13 @@ define i256 @f32_to_s256_sat(float %val) nounwind {
 ; CHECK-SD-NEXT:    sub sp, sp, #64
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub w10, w10, #150
-; CHECK-SD-NEXT:    mov x12, sp
-; CHECK-SD-NEXT:    ubfx x13, x10, #6, #2
-; CHECK-SD-NEXT:    add x12, x12, #32
+; CHECK-SD-NEXT:    add x13, sp, #32
+; CHECK-SD-NEXT:    ubfx x12, x10, #6, #2
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
 ; CHECK-SD-NEXT:    and x16, x10, #0x3f
 ; CHECK-SD-NEXT:    mvn w2, w10
-; CHECK-SD-NEXT:    sub x12, x12, x13, lsl #3
 ; CHECK-SD-NEXT:    eor x16, x16, #0x3f
+; CHECK-SD-NEXT:    sub x12, x13, x12, lsl #3
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
 ; CHECK-SD-NEXT:    str x11, [sp, #32]
@@ -1512,8 +1499,8 @@ define i256 @f32_to_u256_sat(float %val) nounwind {
 ; CHECK-SD-LABEL: f32_to_u256_sat:
 ; CHECK-SD:       // %bb.0: // %fp-to-i-entry
 ; CHECK-SD-NEXT:    fmov w10, s0
-; CHECK-SD-NEXT:    ubfx w9, w10, #23, #8
-; CHECK-SD-NEXT:    cmp w9, #127
+; CHECK-SD-NEXT:    ubfx w8, w10, #23, #8
+; CHECK-SD-NEXT:    cmp w8, #127
 ; CHECK-SD-NEXT:    fccmp s0, s0, #1, hs
 ; CHECK-SD-NEXT:    ccmp w10, #0, #8, vc
 ; CHECK-SD-NEXT:    b.pl .LBB9_2
@@ -1524,51 +1511,50 @@ define i256 @f32_to_u256_sat(float %val) nounwind {
 ; CHECK-SD-NEXT:    mov x3, xzr
 ; CHECK-SD-NEXT:    ret
 ; CHECK-SD-NEXT:  .LBB9_2: // %fp-to-i-if-check.saturate
-; CHECK-SD-NEXT:    cmp w9, #254
+; CHECK-SD-NEXT:    cmp w8, #254
 ; CHECK-SD-NEXT:    b.hi .LBB9_6
 ; CHECK-SD-NEXT:  // %bb.3: // %fp-to-i-if-check.exp.size
-; CHECK-SD-NEXT:    mov w8, #8388608 // =0x800000
-; CHECK-SD-NEXT:    cmp w9, #149
-; CHECK-SD-NEXT:    bfxil w8, w10, #0, #23
+; CHECK-SD-NEXT:    mov w9, #8388608 // =0x800000
+; CHECK-SD-NEXT:    cmp w8, #149
+; CHECK-SD-NEXT:    bfxil w9, w10, #0, #23
 ; CHECK-SD-NEXT:    b.hi .LBB9_5
 ; CHECK-SD-NEXT:  // %bb.4: // %fp-to-i-if-exp.small
 ; CHECK-SD-NEXT:    mov w10, #150 // =0x96
 ; CHECK-SD-NEXT:    mov x1, xzr
 ; CHECK-SD-NEXT:    mov x2, xzr
-; CHECK-SD-NEXT:    sub w9, w10, w9
+; CHECK-SD-NEXT:    sub w8, w10, w8
 ; CHECK-SD-NEXT:    mov x3, xzr
-; CHECK-SD-NEXT:    lsr w0, w8, w9
+; CHECK-SD-NEXT:    lsr w0, w9, w8
 ; CHECK-SD-NEXT:    ret
 ; CHECK-SD-NEXT:  .LBB9_5: // %fp-to-i-if-exp.large
 ; CHECK-SD-NEXT:    sub sp, sp, #64
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-SD-NEXT:    sub w9, w9, #150
-; CHECK-SD-NEXT:    mov x10, sp
-; CHECK-SD-NEXT:    ubfx x11, x9, #6, #2
-; CHECK-SD-NEXT:    add x10, x10, #32
+; CHECK-SD-NEXT:    sub w8, w8, #150
+; CHECK-SD-NEXT:    add x11, sp, #32
+; CHECK-SD-NEXT:    ubfx x10, x8, #6, #2
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
-; CHECK-SD-NEXT:    and x13, x9, #0x3f
-; CHECK-SD-NEXT:    mvn w17, w9
-; CHECK-SD-NEXT:    sub x10, x10, x11, lsl #3
+; CHECK-SD-NEXT:    and x13, x8, #0x3f
+; CHECK-SD-NEXT:    mvn w17, w8
 ; CHECK-SD-NEXT:    eor x13, x13, #0x3f
+; CHECK-SD-NEXT:    sub x10, x11, x10, lsl #3
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
-; CHECK-SD-NEXT:    str x8, [sp, #32]
-; CHECK-SD-NEXT:    ldp x11, x8, [x10, #8]
+; CHECK-SD-NEXT:    str x9, [sp, #32]
+; CHECK-SD-NEXT:    ldp x11, x9, [x10, #8]
 ; CHECK-SD-NEXT:    ldr x12, [x10]
 ; CHECK-SD-NEXT:    ldr x10, [x10, #24]
 ; CHECK-SD-NEXT:    lsr x16, x12, #1
-; CHECK-SD-NEXT:    lsl x0, x12, x9
-; CHECK-SD-NEXT:    lsr x14, x8, #1
+; CHECK-SD-NEXT:    lsl x0, x12, x8
+; CHECK-SD-NEXT:    lsr x14, x9, #1
 ; CHECK-SD-NEXT:    lsr x15, x11, #1
-; CHECK-SD-NEXT:    lsl x10, x10, x9
-; CHECK-SD-NEXT:    lsl x8, x8, x9
-; CHECK-SD-NEXT:    lsl x11, x11, x9
+; CHECK-SD-NEXT:    lsl x10, x10, x8
+; CHECK-SD-NEXT:    lsl x9, x9, x8
+; CHECK-SD-NEXT:    lsl x11, x11, x8
 ; CHECK-SD-NEXT:    lsr x15, x15, x17
 ; CHECK-SD-NEXT:    lsr x14, x14, x13
 ; CHECK-SD-NEXT:    lsr x13, x16, x13
 ; CHECK-SD-NEXT:    orr x3, x10, x14
-; CHECK-SD-NEXT:    orr x2, x8, x15
+; CHECK-SD-NEXT:    orr x2, x9, x15
 ; CHECK-SD-NEXT:    orr x1, x11, x13
 ; CHECK-SD-NEXT:    add sp, sp, #64
 ; CHECK-SD-NEXT:    ret
@@ -1710,13 +1696,12 @@ define i256 @f64_to_s256_sat(double %val) nounwind {
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub x10, x10, #1075
 ; CHECK-SD-NEXT:    str x11, [sp, #32]
-; CHECK-SD-NEXT:    mov x11, sp
-; CHECK-SD-NEXT:    ubfx x12, x10, #6, #2
+; CHECK-SD-NEXT:    ubfx x11, x10, #6, #2
+; CHECK-SD-NEXT:    add x12, sp, #32
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
-; CHECK-SD-NEXT:    add x11, x11, #32
 ; CHECK-SD-NEXT:    and x16, x10, #0x3f
 ; CHECK-SD-NEXT:    mvn w2, w10
-; CHECK-SD-NEXT:    sub x11, x11, x12, lsl #3
+; CHECK-SD-NEXT:    sub x11, x12, x11, lsl #3
 ; CHECK-SD-NEXT:    eor x16, x16, #0x3f
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
@@ -1957,13 +1942,12 @@ define i256 @f64_to_u256_sat(double %val) nounwind {
 ; CHECK-SD-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-SD-NEXT:    sub x8, x8, #1075
 ; CHECK-SD-NEXT:    str x9, [sp, #32]
-; CHECK-SD-NEXT:    mov x9, sp
-; CHECK-SD-NEXT:    ubfx x10, x8, #6, #2
+; CHECK-SD-NEXT:    ubfx x9, x8, #6, #2
+; CHECK-SD-NEXT:    add x10, sp, #32
 ; CHECK-SD-NEXT:    str xzr, [sp, #56]
-; CHECK-SD-NEXT:    add x9, x9, #32
 ; CHECK-SD-NEXT:    and x13, x8, #0x3f
 ; CHECK-SD-NEXT:    mvn w17, w8
-; CHECK-SD-NEXT:    sub x9, x9, x10, lsl #3
+; CHECK-SD-NEXT:    sub x9, x10, x9, lsl #3
 ; CHECK-SD-NEXT:    eor x13, x13, #0x3f
 ; CHECK-SD-NEXT:    stur q0, [sp, #40]
 ; CHECK-SD-NEXT:    stp q0, q0, [sp]
