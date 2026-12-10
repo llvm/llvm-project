@@ -632,6 +632,16 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
       OpdsMapping[1] = GPRValueMapping;
     break;
   }
+  case TargetOpcode::G_EXTRACT_VECTOR_ELT: {
+    LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+    OpdsMapping[0] = DstTy.isFloat() ? getFPValueMapping(DstTy.getSizeInBits())
+                                     : GPRValueMapping;
+    OpdsMapping[1] = getVRBValueMapping(MRI.getType(MI.getOperand(1).getReg())
+                                            .getSizeInBits()
+                                            .getKnownMinValue());
+    OpdsMapping[2] = GPRValueMapping;
+    break;
+  }
   case TargetOpcode::G_INTRINSIC: {
     Intrinsic::ID IntrinsicID = cast<GIntrinsic>(MI).getIntrinsicID();
 
