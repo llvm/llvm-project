@@ -171,23 +171,43 @@ int [[clang::sycl_local]] *local_returns_pointer();
 // to the dynamic local memory of a kernel launch. Outside of system headers, it
 // is warned about since declaring it is reserved for the SYCL implementation.
 
-// expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+// expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
 extern int [[clang::sycl_local]] local_dynamic_array[];
-// expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+// expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
 extern local_int local_dynamic_array_via_typedef[];
+using local_int_array = local_int[];
+// expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
+extern local_int_array local_dynamic_array_via_typedef2;
 
 template <typename T> void local_dynamic_array_template() {
-  // expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+  // expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
   extern T [[clang::sycl_local]] dependent_dynamic_array[];
 }
 // expected-note@+1{{in instantiation of function template specialization 'local_dynamic_array_template<int>' requested here}}
 template void local_dynamic_array_template<int>();
 
 template <typename T> void local_nondependent_dynamic_array_template() {
-  // expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+  // expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
   extern int [[clang::sycl_local]] nondependent_dynamic_array[];
 }
 template void local_nondependent_dynamic_array_template<int>();
+
+template <typename T> void local_uninstantiated_nondependent_dynamic_array_template() {
+  // expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
+  extern int [[clang::sycl_local]] uninstantiated_nondependent_dynamic_array[];
+}
+
+template <typename T> void local_dynamic_array_template_with_dependent_qualifier() {
+  // expected-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
+  extern T dependent_qualifier_dynamic_array[];
+}
+// expected-note@+1{{in instantiation of function template specialization 'local_dynamic_array_template_with_dependent_qualifier<[[clang::sycl_local]] int>' requested here}}
+template void local_dynamic_array_template_with_dependent_qualifier<int [[clang::sycl_local]]>();
+
+template <typename T> void local_dynamic_array_template_without_qualifier() {
+  extern T unqualified_array[];
+}
+template void local_dynamic_array_template_without_qualifier<int>();
 
 // Other extern or unbounded local array declarations are not allowed.
 

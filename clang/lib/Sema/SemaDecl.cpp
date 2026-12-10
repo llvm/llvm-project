@@ -9077,12 +9077,11 @@ void Sema::CheckVariableDeclarationType(VarDecl *NewVD) {
 
   // The top-level type of a variable declaration cannot have a SYCL address
   // space qualifier. The exception is an extern declaration of an array of
-  // unknown bound in the local address space, which refers to the dynamic local
-  // memory of a kernel launch.
+  // unknown bound in the local address space which is mapped to the
+  // dynamically allocated local memory region for a kernel launch.
   if (getLangOpts().isSYCL()) {
     LangAS AS = Context.getBaseElementType(T).getAddressSpace();
-    if (isSYCLAddressSpace(AS) &&
-        !SemaSYCL::isDynamicLocalMemoryDecl(NewVD, T)) {
+    if (isSYCLAddressSpace(AS) && !SemaSYCL::isDynamicLocalMemoryDecl(NewVD)) {
       Diag(NewVD->getLocation(), diag::err_sycl_address_space_qualified_object)
           << Qualifiers::getAddrSpaceAsString(AS);
       NewVD->setInvalidDecl();

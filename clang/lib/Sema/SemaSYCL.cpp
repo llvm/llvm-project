@@ -289,14 +289,15 @@ void SemaSYCL::handleSYCLExternalAttr(Decl *D, const ParsedAttr &AL) {
   handleSimpleAttribute<SYCLExternalAttr>(*this, D, AL);
 }
 
-bool SemaSYCL::isDynamicLocalMemoryDecl(const VarDecl *VD, QualType T) {
+bool SemaSYCL::isDynamicLocalMemoryDecl(const VarDecl *VD) {
+  QualType T = VD->getType();
   return T.getAddressSpace() == LangAS::sycl_local &&
          VD->hasExternalStorage() && T->isIncompleteArrayType();
 }
 
 void SemaSYCL::CheckDynamicLocalMemoryDecl(VarDecl *VD) {
   if (!VD->isInvalidDecl() && !VD->getType()->isDependentType() &&
-      isDynamicLocalMemoryDecl(VD, VD->getType()))
+      isDynamicLocalMemoryDecl(VD))
     Diag(VD->getLocation(), diag::warn_sycl_dynamic_local_memory_decl)
         << Qualifiers::getAddrSpaceAsString(LangAS::sycl_local);
 }

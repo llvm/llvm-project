@@ -13768,10 +13768,9 @@ def err_sycl_address_space_qualified_object : Error<
   "the top-level type of a variable declaration cannot be qualified with the "
   "'%0' address space attribute">;
 def warn_sycl_dynamic_local_memory_decl : Warning<
-  "the top-level type of a variable declaration should not be qualified with "
-  "the '%0' address space attribute; declaring dynamic local memory is reserved "
-  "for the SYCL implementation">,
-  InGroup<DiagGroup<"sycl-dynamic-local-memory">>;
+  "'extern' arrays of unknown bound declared with the '%0' attribute are "
+  "reserved for the SYCL implementation">,
+  InGroup<DiagGroup<"sycl-dynamic-local-memory-decl">>;
 
 // SYCL external attribute diagnostics
 def err_sycl_external_invalid_linkage : Error<

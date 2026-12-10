@@ -77,7 +77,7 @@ public:
   void CheckSYCLExternalFunctionDecl(FunctionDecl *FD);
   void CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD);
 
-  static bool isDynamicLocalMemoryDecl(const VarDecl *VD, QualType T);
+  static bool isDynamicLocalMemoryDecl(const VarDecl *VD);
   void CheckDynamicLocalMemoryDecl(VarDecl *VD);
 
   /// GetSYCLKernelInfoClassTemplate builds a class template used to pass SYCL

@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -fsycl-is-host -fsyntax-only -verify=warn %s
 // RUN: %clang_cc1 -fsycl-is-device -fsyntax-only -verify=warn %s
-// RUN: %clang_cc1 -fsycl-is-host -fsyntax-only -verify -Wno-sycl-dynamic-local-memory %s
-// RUN: %clang_cc1 -fsycl-is-device -fsyntax-only -verify -Wno-sycl-dynamic-local-memory %s
+// RUN: %clang_cc1 -fsycl-is-host -fsyntax-only -verify -Wno-sycl-dynamic-local-memory-decl %s
+// RUN: %clang_cc1 -fsycl-is-device -fsyntax-only -verify -Wno-sycl-dynamic-local-memory-decl %s
 
 // An extern declaration of a SYCL local array of unknown bound refers to the
 // dynamic local memory of a kernel launch. Declaring it is reserved for the SYCL
@@ -11,7 +11,7 @@
 // expected-no-diagnostics
 
 // The declaration in this system header is not diagnosed.
-#include "Inputs/dynamic-local-memory.h"
+#include "Inputs/dynamic-local-memory-decl.h"
 
-// warn-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+// warn-warning@+1{{'extern' arrays of unknown bound declared with the '[[clang::sycl_local]]' attribute are reserved for the SYCL implementation}}
 extern int [[clang::sycl_local]] user_dynamic_array[];
