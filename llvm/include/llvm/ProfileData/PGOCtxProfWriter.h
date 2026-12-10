@@ -76,8 +76,6 @@ enum PGOCtxProfileBlockIDs {
 /// example, value profiling would produce a new record with a new record ID,
 /// containing the profiled values (much like the counters)
 class LLVM_ABI PGOCtxProfileWriter final : public ctx_profile::ProfileWriter {
-  enum class EmptyContextCriteria { None, EntryIsZero, AllAreZero };
-
   BitstreamWriter Writer;
   const bool IncludeEmpty;
 

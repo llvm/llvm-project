@@ -119,16 +119,20 @@ let BufferSize = 4 in {
 def SMTX100_IQ : ProcResGroup<[SMTX100_IQ0, SMTX100_IQ1]>;
 def SMTX100_FQ : ProcResGroup<[SMTX100_FQ0, SMTX100_FQ1]>;
 
+// Vector instructions are issued largely in order from a dedicated queue,
+// so model the vector pipelines as in-order resources.
+let BufferSize = 1 in {
 // all vector computre inst in VEU0/VEU1
-def SMTX100_VEU0 : ProcResource<1>;
-def SMTX100_VEU1 : ProcResource<1>;
-// all vector memory inst in VEU2/VEU3
-def SMTX100_VEU2 : ProcResource<1>;
-def SMTX100_VEU3 : ProcResource<1>;
+  def SMTX100_VEU0 : ProcResource<1>;
+  def SMTX100_VEU1 : ProcResource<1>;
+  // all vector memory inst in VEU2/VEU3
+  def SMTX100_VEU2 : ProcResource<1>;
+  def SMTX100_VEU3 : ProcResource<1>;
 
-def SMTX100_VIEU : ProcResGroup<[SMTX100_VEU0, SMTX100_VEU1]>;
-def SMTX100_VFPU : ProcResGroup<[SMTX100_VEU0, SMTX100_VEU1]>;
-def SMTX100_VLSU : ProcResGroup<[SMTX100_VEU2, SMTX100_VEU3]>;
+  def SMTX100_VIEU : ProcResGroup<[SMTX100_VEU0, SMTX100_VEU1]>;
+  def SMTX100_VFPU : ProcResGroup<[SMTX100_VEU0, SMTX100_VEU1]>;
+  def SMTX100_VLSU : ProcResGroup<[SMTX100_VEU2, SMTX100_VEU3]>;
+}
 
 //===----------------------------------------------------------------------===//
 

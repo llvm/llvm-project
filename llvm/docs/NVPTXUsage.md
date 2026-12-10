@@ -337,6 +337,37 @@ read additional offsets in the reserved shared memory region.
 
 For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-reserved-smem).
 
+#### '`llvm.nvvm.read.ptx.sreg.locality_domain_*`'
+
+##### Syntax:
+
+```llvm
+declare i32 @llvm.nvvm.read.ptx.sreg.locality_domain_id()
+declare i32 @llvm.nvvm.read.ptx.sreg.locality_domain_supplemental_sm()
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.read.ptx.sreg.locality_domain_*`' intrinsics provide access
+to PTX special registers that hold information about the locality domain on
+which the calling thread is running.
+
+The '`locality_domain_id`' intrinsic reads the ID of the locality domain on
+which the calling thread's cluster was launched. All threads within a cluster
+read the same value, which is in the range `[0, N)`, where `N` is the number
+of locality domains on the device.
+
+The '`locality_domain_supplemental_sm`' intrinsic returns 0 if the SM on which
+the calling thread's CTA was launched belongs to the per-locality-domain
+guaranteed minimum set of SMs, and 1 if it is a supplemental SM outside that
+set. All threads within a CTA read the same value, but different CTAs of a
+cluster may read different values.
+
+For more information, refer PTX ISA
+[locality_domain_id](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-locality-domain-id)
+and
+[locality_domain_supplemental_sm](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-locality-domain-supplemental-sm).
+
 ### Barriers
 
 #### '`llvm.nvvm.barrier.cta.*`'

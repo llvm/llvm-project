@@ -992,8 +992,13 @@ cc_binary(
         "utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
         "utils/TableGen/Basic/SDNodeProperties.cpp",
         "utils/TableGen/Basic/TableGen.cpp",
+        "utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
         "utils/TableGen/Basic/VTEmitter.cpp",
         "utils/TableGen/llvm-min-tblgen.cpp",
+
+        # TargetParser depends on llvm-min-tblgen outputs, so it cannot be a
+        # regular dependency.
+        "include/llvm/TargetParser/SubtargetFeature.h",
     ],
     copts = llvm_copts,
     stamp = 0,
@@ -1791,6 +1796,24 @@ gentbl_cc_library(
 )
 
 td_library(
+    name = "AVRTargetTdFiles",
+    srcs = glob([
+        "lib/Target/AVR/**/*.td",
+    ]),
+)
+
+gentbl_cc_library(
+    name = "AVRGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/AVRGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Target/AVR/AVRTargetParserDef.td",
+    deps = [
+        ":AVRTargetTdFiles",
+        ":CommonTargetTdFiles",
+    ],
+)
+
+td_library(
     name = "RISCVTargetTdFiles",
     srcs = glob([
         "lib/Target/RISCV/**/*.td",
@@ -1966,6 +1989,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
@@ -3388,6 +3412,10 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/LoongArch/LoongArchGenSubtargetInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":LoongArchMCOptionsTableGen",
+            ":LoongArchOptionsTableGen",
+        ],
     },
     {
         "name": "Mips",
@@ -4415,6 +4443,24 @@ gentbl_cc_library(
     tbl_outs = {"lib/Target/Lanai/LanaiOptions.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/Lanai/LanaiOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/MCTargetDesc/LoongArchMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/LoongArchOptions.td",
     deps = [":OptParserTdFiles"],
 )
 
