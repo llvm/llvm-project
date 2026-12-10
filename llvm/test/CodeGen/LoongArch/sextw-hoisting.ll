@@ -506,4 +506,93 @@ exit:
   ret i64 %h.next
 }
 
+; Negative test: %while has a smaller loop depth than %inner, but is in an
+; unrelated loop that may be executed more often, so the sext.w must not be
+; moved into it.
+define void @no_hoist_unrelated_loop(ptr %p, i32 signext %m, i32 signext %n) nounwind {
+; CHECK-LABEL: no_hoist_unrelated_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    addi.d $sp, $sp, -48
+; CHECK-NEXT:    st.d $ra, $sp, 40 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $fp, $sp, 32 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $s0, $sp, 24 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $s1, $sp, 16 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $s2, $sp, 8 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $s3, $sp, 0 # 8-byte Folded Spill
+; CHECK-NEXT:    move $fp, $a2
+; CHECK-NEXT:    move $s0, $a1
+; CHECK-NEXT:    move $a1, $zero
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB8_1: # %while
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    move $s1, $a1
+; CHECK-NEXT:    ld.d $a1, $a0, 0
+; CHECK-NEXT:    addi.d $a0, $a0, 8
+; CHECK-NEXT:    bnez $a1, .LBB8_1
+; CHECK-NEXT:  # %bb.2: # %preheader
+; CHECK-NEXT:    move $s2, $zero
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB8_3: # %outer
+; CHECK-NEXT:    # =>This Loop Header: Depth=1
+; CHECK-NEXT:    # Child Loop BB8_4 Depth 2
+; CHECK-NEXT:    move $s3, $zero
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB8_4: # %inner
+; CHECK-NEXT:    # Parent Loop BB8_3 Depth=1
+; CHECK-NEXT:    # => This Inner Loop Header: Depth=2
+; CHECK-NEXT:    or $a0, $s3, $s1
+; CHECK-NEXT:    addi.w $a0, $a0, 0
+; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
+; CHECK-NEXT:    jirl $ra, $ra, 0
+; CHECK-NEXT:    addi.w $s3, $s3, 1
+; CHECK-NEXT:    blt $s3, $fp, .LBB8_4
+; CHECK-NEXT:  # %bb.5: # %outer.latch
+; CHECK-NEXT:    # in Loop: Header=BB8_3 Depth=1
+; CHECK-NEXT:    addi.w $s2, $s2, 1
+; CHECK-NEXT:    blt $s2, $s0, .LBB8_3
+; CHECK-NEXT:  # %bb.6: # %exit
+; CHECK-NEXT:    ld.d $s3, $sp, 0 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $s2, $sp, 8 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $s1, $sp, 16 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $s0, $sp, 24 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $fp, $sp, 32 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $ra, $sp, 40 # 8-byte Folded Reload
+; CHECK-NEXT:    addi.d $sp, $sp, 48
+; CHECK-NEXT:    ret
+entry:
+  br label %while
+
+while:
+  %q = phi ptr [ %p, %entry ], [ %q.next, %while ]
+  %x = phi i64 [ 0, %entry ], [ %v, %while ]
+  %v = load i64, ptr %q
+  %q.next = getelementptr i8, ptr %q, i64 8
+  %z = icmp eq i64 %v, 0
+  br i1 %z, label %preheader, label %while
+
+preheader:
+  %t = trunc i64 %x to i32
+  br label %outer
+
+outer:
+  %j = phi i32 [ 0, %preheader ], [ %j.next, %outer.latch ]
+  br label %inner
+
+inner:
+  %i = phi i32 [ 0, %outer ], [ %i.next, %inner ]
+  %or = or i32 %i, %t
+  call void @use(i32 signext %or)
+  %i.next = add i32 %i, 1
+  %c = icmp slt i32 %i.next, %n
+  br i1 %c, label %inner, label %outer.latch
+
+outer.latch:
+  %j.next = add i32 %j, 1
+  %c2 = icmp slt i32 %j.next, %m
+  br i1 %c2, label %outer, label %exit
+
+exit:
+  ret void
+}
+
 !0 = !{!"branch_weights", i32 1, i32 2000}
