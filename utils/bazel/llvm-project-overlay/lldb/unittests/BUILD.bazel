@@ -1118,6 +1118,7 @@ cc_test(
     name = "SymbolFileNativePDBTests",
     srcs = glob(["SymbolFile/NativePDB/*.cpp"]),
     deps = [
+        ":lldbSymbolHelpers",
         ":lldbUtilityHelpers",
         "//lldb:Core",
         "//lldb:Host",
