@@ -1,13 +1,13 @@
 ; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
-; CHECK-DAG: %[[GLSLEXT:[0-9]+]] = OpExtInstImport "GLSL.std.450"
-; CHECK-DAG: %[[FLOAT:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[V4FLOAT:[0-9]+]] = OpTypeVector %[[FLOAT]] 4
+; CHECK-DAG: %[[#GLSLEXT:]] = OpExtInstImport "GLSL.std.450"
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#V4FLOAT:]] = OpTypeVector %[[#FLOAT]] 4
 ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] DontInline %[[#]] ; -- Begin function main
-; CHECK: OpBitcast %[[FLOAT]]
-; CHECK-COUNT-4: OpCompositeConstruct %[[V4FLOAT]]
-; CHECK-COUNT-4: OpExtInst %[[V4FLOAT]] %[[GLSLEXT]] {{Cosh}}
+; CHECK: OpBitcast %[[#FLOAT]]
+; CHECK-COUNT-4: OpCompositeConstruct %[[#V4FLOAT]]
+; CHECK-COUNT-4: OpExtInst %[[#V4FLOAT]] %[[#GLSLEXT]] {{Cosh}}
 
 
 @.str = private unnamed_addr constant [4 x i8] c"In0\00", align 1

@@ -135,9 +135,9 @@ define <4 x float> @test_float_vector(<4 x float> %value) {
 
 ; CHECK-LABEL: Begin function test_long_vector
 ; CHECK: %[[#MASK0:]] = OpCompositeConstruct %[[#V4I32]] %[[#C1]] %[[#C2]] %[[#C4]] %[[#C8]]
-; CHECK: OpGroupNonUniformFMul %[[#V4F32]] %[[#SCOPE]] PartitionedExclusiveScanNV %{{[0-9]+}} %[[#MASK0]]
+; CHECK: OpGroupNonUniformFMul %[[#V4F32]] %[[#SCOPE]] PartitionedExclusiveScanNV %[[#]] %[[#MASK0]]
 ; CHECK: %[[#MASK1:]] = OpCompositeConstruct %[[#V4I32]] %[[#C1]] %[[#C2]] %[[#C4]] %[[#C8]]
-; CHECK: OpGroupNonUniformFMul %[[#F32]] %[[#SCOPE]] PartitionedExclusiveScanNV %{{[0-9]+}} %[[#MASK1]]
+; CHECK: OpGroupNonUniformFMul %[[#F32]] %[[#SCOPE]] PartitionedExclusiveScanNV %[[#]] %[[#MASK1]]
 define void @test_long_vector() {
   %value = load <5 x float>, ptr addrspace(10) @wide_float
   %ret = call <5 x float> @llvm.spv.subgroup.multi.prefix.product.v5f32(

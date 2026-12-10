@@ -2,9 +2,9 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown < %s -filetype=obj | spirv-val %}
 
 define spir_kernel void @ill_1() {
-; CHECK-LABEL:   OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function ill_1
+; CHECK-LABEL:   OpFunction %[[#]] None %[[#]] ; -- Begin function ill_1
 ; CHECK-NEXT:    OpLabel
-; CHECK-NEXT:    %{{[0-9]+}} = OpFunctionCall %{{[0-9]+}} %[[#]] %[[#]] %[[#]] %[[#]]
+; CHECK-NEXT:    %[[#]] = OpFunctionCall %[[#]] %[[#]] %[[#]] %[[#]] %[[#]]
 ; CHECK-NEXT:    OpReturn
 ; CHECK-NEXT:    OpFunctionEnd
 ; CHECK-NEXT:    ; -- End function

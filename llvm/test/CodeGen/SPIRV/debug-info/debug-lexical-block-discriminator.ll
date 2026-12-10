@@ -4,9 +4,9 @@
 ; DebugLexicalBlockDiscriminator whose parent is the DebugLexicalBlock, and
 ; DebugScope uses that discriminator as its scope.
 ;
-;   !6  DISubprogram "foo"           -> DebugFunction                  [[DF]]
-;   `- !13 DILexicalBlock 4:3        -> DebugLexicalBlock              [[LB]]
-;      `- !12 DILexicalBlockFile d=1 -> DebugLexicalBlockDiscriminator [[DISC]]
+;   !6  DISubprogram "foo"           -> DebugFunction                  %[[#DF]]
+;   `- !13 DILexicalBlock 4:3        -> DebugLexicalBlock              %[[#LB]]
+;      `- !12 DILexicalBlockFile d=1 -> DebugLexicalBlockDiscriminator %[[#DISC]]
 ;
 ; spirv-val rejects this module. DebugScope's Scope operand must be a lexical
 ; scope, and the spec does not list DebugLexicalBlockDiscriminator as one.
@@ -15,27 +15,27 @@
 ; attach a discriminator to code. SPIRV-LLVM-Translator uses the discriminator
 ; as the DebugScope operand, as here, so the value round-trips.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}tmp{{[/\\]}}foo.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "foo"
-; CHECK-DAG: [[C1:%[0-9]+]] = OpConstant [[I32]] 1
-; CHECK-DAG: [[C3:%[0-9]+]] = OpConstant [[I32]] 3
-; CHECK-DAG: [[C4:%[0-9]+]] = OpConstant [[I32]] 4
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME]]
-; CHECK-DAG: [[LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock [[DS]] [[C4]] [[C3]] [[DF]]
-; CHECK-DAG: [[DISC:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlockDiscriminator [[DS]] [[C1]] [[LB]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}tmp{{[/\\]}}foo.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "foo"
+; CHECK-DAG: %[[#C1:]] = OpConstant %[[#I32]] 1
+; CHECK-DAG: %[[#C3:]] = OpConstant %[[#I32]] 3
+; CHECK-DAG: %[[#C4:]] = OpConstant %[[#I32]] 4
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME]]
+; CHECK-DAG: %[[#LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#DS]] %[[#C4]] %[[#C3]] %[[#DF]]
+; CHECK-DAG: %[[#DISC:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlockDiscriminator %[[#DS]] %[[#C1]] %[[#LB]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit
 
 ; CHECK:      OpFunction
 ; CHECK:      OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] {{%[0-9]+}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DISC]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[C4]] [[C4]] {{%[0-9]+}} {{%[0-9]+}}
-; CHECK-NEXT: {{%[0-9]+}} = OpSGreaterThan
-; CHECK-NOT:  DebugScope [[CU]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DISC]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#C4]] %[[#C4]] %[[#]] %[[#]]
+; CHECK-NEXT: %[[#]] = OpSGreaterThan
+; CHECK-NOT:  DebugScope %[[#CU]]
 
 target triple = "spirv64-unknown-unknown"
 

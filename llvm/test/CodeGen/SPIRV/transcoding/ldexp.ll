@@ -10,7 +10,7 @@
 ;;    *ret = ldexp(x, k);
 ;; }
 
-; CHECK-SPIRV: %{{.*}} ldexp
+; CHECK-SPIRV: %[[#]] ldexp
 
 define dso_local spir_kernel void @test_kernel_half(<3 x half> noundef %x, i32 noundef %k, ptr addrspace(1) nocapture noundef writeonly %ret) local_unnamed_addr {
 entry:
@@ -27,7 +27,7 @@ declare spir_func <3 x half> @_Z5ldexpDv3_Dhi(<3 x half> noundef, i32 noundef) l
 ;;    *ret = ldexp(x, k);
 ;; }
 
-; CHECK-SPIRV: %{{.*}} ldexp
+; CHECK-SPIRV: %[[#]] ldexp
 
 define dso_local spir_kernel void @test_kernel_float(<3 x float> noundef %x, i32 noundef %k, ptr addrspace(1) nocapture noundef writeonly %ret) local_unnamed_addr {
 entry:
@@ -44,7 +44,7 @@ declare spir_func <3 x float> @_Z5ldexpDv3_fi(<3 x float> noundef, i32 noundef) 
 ;;    *ret = ldexp(x, k);
 ;; }
 
-; CHECK-SPIRV: %{{.*}} ldexp
+; CHECK-SPIRV: %[[#]] ldexp
 
 define dso_local spir_kernel void @test_kernel_double(<3 x double> noundef %x, i32 noundef %k, ptr addrspace(1) nocapture noundef writeonly %ret) local_unnamed_addr {
 entry:

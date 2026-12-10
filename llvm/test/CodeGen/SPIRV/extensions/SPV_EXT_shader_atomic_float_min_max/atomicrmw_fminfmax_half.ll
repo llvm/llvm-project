@@ -7,20 +7,20 @@
 
 ; CHECK: Capability AtomicFloat16MinMaxEXT
 ; CHECK: Extension "SPV_EXT_shader_atomic_float_min_max"
-; CHECK-DAG: %[[TyFP16:[0-9]+]] = OpTypeFloat 16
-; CHECK-DAG: %[[TyInt32:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[Const0:[0-9]+]] = OpConstantNull %[[TyFP16]]
-; CHECK-DAG: %[[ConstHalf:[0-9]+]] = OpConstant %[[TyFP16]] 20800{{$}}
-; CHECK-DAG: %[[ScopeAllSvmDevices:[0-9]+]] = OpConstantNull %[[TyInt32]]
-; CHECK-DAG: %[[MemSeqCst:[0-9]+]] = OpConstant %[[TyInt32]] 528{{$}}
-; CHECK-DAG: %[[MemRaw16:[0-9]+]] = OpConstant %[[TyInt32]] 16{{$}}
-; CHECK-DAG: %[[ScopeDevice:[0-9]+]] = OpConstant %[[TyInt32]] 1{{$}}
-; CHECK-DAG: %[[TyFP16Ptr:[0-9]+]] = OpTypePointer {{[a-zA-Z]+}} %[[TyFP16]]
-; CHECK-DAG: %[[DblPtr:[0-9]+]] = OpVariable %[[TyFP16Ptr]] {{[a-zA-Z]+}} %[[Const0]]
-; CHECK: OpAtomicFMinEXT %[[TyFP16]] %[[DblPtr]] %[[ScopeAllSvmDevices]] %[[MemSeqCst]] %[[ConstHalf]]
-; CHECK: OpAtomicFMaxEXT %[[TyFP16]] %[[DblPtr]] %[[ScopeAllSvmDevices]] %[[MemSeqCst]] %[[ConstHalf]]
-; CHECK: OpAtomicFMinEXT %[[TyFP16]] %[[DblPtr]] %[[ScopeDevice]] %[[MemRaw16]] %[[ConstHalf]]
-; CHECK: OpAtomicFMaxEXT %[[TyFP16]] %[[DblPtr]] %[[ScopeDevice]] %[[MemRaw16]] %[[ConstHalf]]
+; CHECK-DAG: %[[#TyFP16:]] = OpTypeFloat 16
+; CHECK-DAG: %[[#TyInt32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#Const0:]] = OpConstantNull %[[#TyFP16]]
+; CHECK-DAG: %[[#ConstHalf:]] = OpConstant %[[#TyFP16]] 20800{{$}}
+; CHECK-DAG: %[[#ScopeAllSvmDevices:]] = OpConstantNull %[[#TyInt32]]
+; CHECK-DAG: %[[#MemSeqCst:]] = OpConstant %[[#TyInt32]] 528{{$}}
+; CHECK-DAG: %[[#MemRaw16:]] = OpConstant %[[#TyInt32]] 16{{$}}
+; CHECK-DAG: %[[#ScopeDevice:]] = OpConstant %[[#TyInt32]] 1{{$}}
+; CHECK-DAG: %[[#TyFP16Ptr:]] = OpTypePointer {{[a-zA-Z]+}} %[[#TyFP16]]
+; CHECK-DAG: %[[#DblPtr:]] = OpVariable %[[#TyFP16Ptr]] {{[a-zA-Z]+}} %[[#Const0]]
+; CHECK: OpAtomicFMinEXT %[[#TyFP16]] %[[#DblPtr]] %[[#ScopeAllSvmDevices]] %[[#MemSeqCst]] %[[#ConstHalf]]
+; CHECK: OpAtomicFMaxEXT %[[#TyFP16]] %[[#DblPtr]] %[[#ScopeAllSvmDevices]] %[[#MemSeqCst]] %[[#ConstHalf]]
+; CHECK: OpAtomicFMinEXT %[[#TyFP16]] %[[#DblPtr]] %[[#ScopeDevice]] %[[#MemRaw16]] %[[#ConstHalf]]
+; CHECK: OpAtomicFMaxEXT %[[#TyFP16]] %[[#DblPtr]] %[[#ScopeDevice]] %[[#MemRaw16]] %[[#ConstHalf]]
 
 @f = common dso_local local_unnamed_addr addrspace(1) global half 0.000000e+00, align 8
 

@@ -4,8 +4,8 @@
 ; RUN: %if spirv-tools %{ llc -mtriple=spirv-unknown-vulkan %s -o - -filetype=obj | spirv-val %}
 
 ; Verify that llvm.used is not lowered.
-; CHECK: OpName %{{[0-9]+}} "unused"
-; CHECK-NOT: OpName %{{[0-9]+}} "llvm.used"
+; CHECK: OpName %[[#]] "unused"
+; CHECK-NOT: OpName %[[#]] "llvm.used"
 
 ; Check that the type of llvm.used is not emitted too.
 ; CHECK-NOT: OpTypeArray

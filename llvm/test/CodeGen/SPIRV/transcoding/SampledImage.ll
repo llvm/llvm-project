@@ -29,8 +29,8 @@
 ; CHECK-SPIRV-DAG: %[[#ConstSampler1:]] = OpConstantSampler %[[#TypeSampler]] None 0 Linear
 ; CHECK-SPIRV-DAG: %[[#ConstSampler2:]] = OpConstantSampler %[[#TypeSampler]] Repeat 0 Nearest
 
-; CHECK-SPIRV: %[[#sample_kernel_float]] = OpFunction %{{.*}}
-; CHECK-SPIRV: %[[#InputImage:]] = OpFunctionParameter %{{.*}}
+; CHECK-SPIRV: %[[#sample_kernel_float]] = OpFunction %[[#]]
+; CHECK-SPIRV: %[[#InputImage:]] = OpFunctionParameter %[[#]]
 ; CHECK-SPIRV: %[[#argSampl:]] = OpFunctionParameter %[[#TypeSampler]]
 
 ; CHECK-SPIRV: %[[#SampledImage1:]] = OpSampledImage %[[#SampledImageTy]] %[[#InputImage]] %[[#ConstSampler1]]
@@ -59,8 +59,8 @@ declare spir_func <4 x float> @_Z11read_imagef14ocl_image2d_ro11ocl_samplerDv2_f
 
 declare spir_func target("spirv.Sampler") @__translate_sampler_initializer(i32) local_unnamed_addr
 
-; CHECK-SPIRV: %[[#sample_kernel_int]] = OpFunction %{{.*}}
-; CHECK-SPIRV: %[[#InputImage:]] = OpFunctionParameter %{{.*}}
+; CHECK-SPIRV: %[[#sample_kernel_int]] = OpFunction %[[#]]
+; CHECK-SPIRV: %[[#InputImage:]] = OpFunctionParameter %[[#]]
 ; CHECK-SPIRV: %[[#argSampl:]] = OpFunctionParameter %[[#TypeSampler]]
 
 ; CHECK-SPIRV: %[[#SampledImage4:]] = OpSampledImage %[[#SampledImageTy]] %[[#InputImage]] %[[#ConstSampler1]]

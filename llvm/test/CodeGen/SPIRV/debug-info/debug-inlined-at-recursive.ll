@@ -15,36 +15,36 @@
 ;   }
 ;
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[NAME_INNER:%[0-9]+]] = OpString "innermost"
-; CHECK-DAG: [[NAME_MID:%[0-9]+]] = OpString "middle"
-; CHECK-DAG: [[NAME_TOP:%[0-9]+]] = OpString "top"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource
-; CHECK-DAG: [[DF_INNER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_INNER]]
-; CHECK-DAG: [[DF_MID:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_MID]]
-; CHECK-DAG: [[DF_TOP:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_TOP]]
-; CHECK-DAG: [[V6:%[0-9]+]] = OpConstant [[I32]] 6{{$}}
-; CHECK-DAG: [[V10:%[0-9]+]] = OpConstant [[I32]] 10{{$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#NAME_INNER:]] = OpString "innermost"
+; CHECK-DAG: %[[#NAME_MID:]] = OpString "middle"
+; CHECK-DAG: %[[#NAME_TOP:]] = OpString "top"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource
+; CHECK-DAG: %[[#DF_INNER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_INNER]]
+; CHECK-DAG: %[[#DF_MID:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_MID]]
+; CHECK-DAG: %[[#DF_TOP:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_TOP]]
+; CHECK-DAG: %[[#V6:]] = OpConstant %[[#I32]] 6{{$}}
+; CHECK-DAG: %[[#V10:]] = OpConstant %[[#I32]] 10{{$}}
 
-; CHECK: [[OUTER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInlinedAt [[V10]] [[DF_TOP]]
-; CHECK-NEXT: [[INNER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInlinedAt [[V6]] [[DF_MID]] [[OUTER]]
+; CHECK: %[[#OUTER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInlinedAt %[[#V10]] %[[#DF_TOP]]
+; CHECK-NEXT: %[[#INNER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInlinedAt %[[#V6]] %[[#DF_MID]] %[[#OUTER]]
 
-; CHECK: [[TOP:%[0-9]+]] = OpFunction {{.*}} ; -- Begin function top
+; CHECK: %[[#TOP:]] = OpFunction {{.*}} ; -- Begin function top
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_TOP]] [[TOP]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_INNER]] [[INNER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_TOP]] %[[#TOP]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_INNER]] %[[#INNER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
 ; CHECK-NEXT: OpIMul
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_MID]] [[OUTER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_MID]] %[[#OUTER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
 ; CHECK-NEXT: OpBitwiseXor
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_TOP]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_TOP]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
 ; CHECK-NEXT: OpIAdd
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 

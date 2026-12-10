@@ -31,18 +31,18 @@
 ; signedness operand, so creating the 32-bit float exercises a shape the
 ; integer path cannot.
 
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32]] 42{{ *$}}
-; CHECK-DAG: [[CNEG:%[0-9]+]] = OpConstant [[I32]] 4294967295{{ *$}}
-; CHECK-DAG: [[F32:%[0-9]+]] = OpTypeFloat 32{{ *$}}
-; CHECK-DAG: [[F32C:%[0-9]+]] = OpConstant [[F32]] 1{{ *$}}
-; CHECK-DAG: [[BOOL:%[0-9]+]] = OpTypeBool
-; Both constants naming one [[BOOL]] is what says the handler reuses the type
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32]] 42{{ *$}}
+; CHECK-DAG: %[[#CNEG:]] = OpConstant %[[#I32]] 4294967295{{ *$}}
+; CHECK-DAG: %[[#F32:]] = OpTypeFloat 32{{ *$}}
+; CHECK-DAG: %[[#F32C:]] = OpConstant %[[#F32]] 1{{ *$}}
+; CHECK-DAG: %[[#BOOL:]] = OpTypeBool
+; Both constants naming one %[[#BOOL]] is what says the handler reuses the type
 ; it emitted rather than adding a second OpTypeBool per constant. The UNIQUE
 ; prefix scans from the top of the output, so the COUNT-1 and NOT pair below
 ; fails on a duplicate, which a CHECK-DAG group cannot.
-; CHECK-DAG: [[TRUE:%[0-9]+]] = OpConstantTrue [[BOOL]]
-; CHECK-DAG: [[FALSE:%[0-9]+]] = OpConstantFalse [[BOOL]]
+; CHECK-DAG: %[[#TRUE:]] = OpConstantTrue %[[#BOOL]]
+; CHECK-DAG: %[[#FALSE:]] = OpConstantFalse %[[#BOOL]]
 
 ; UNIQUE-COUNT-1: OpTypeBool
 ; UNIQUE-NOT: OpTypeBool
@@ -52,68 +52,68 @@
 ; DebugInfoVersion operand of DebugCompilationUnit, and it is emitted well
 ; before the assignment that also wants it, so this needs its own FileCheck
 ; pass to keep the negative region running to end of file.
-; DEDUP-COUNT-1: OpConstant {{%[0-9]+}} 100{{ *$}}
-; DEDUP-NOT: OpConstant {{%[0-9]+}} 100{{ *$}}
-; CHECK-DAG: [[NEGNAME:%[0-9]+]] = OpString "negative"
-; CHECK-DAG: [[TINYNAME:%[0-9]+]] = OpString "tiny"
-; CHECK-DAG: [[NARROWNAME:%[0-9]+]] = OpString "narrow"
-; CHECK-DAG: [[WIDENAME:%[0-9]+]] = OpString "wide"
-; CHECK-DAG: [[HALFNAME:%[0-9]+]] = OpString "half"
-; CHECK-DAG: [[DOUBLENAME:%[0-9]+]] = OpString "double"
-; CHECK-DAG: [[UNSIZEDYESNAME:%[0-9]+]] = OpString "unsized_yes"
-; CHECK-DAG: [[UNSIZEDNONAME:%[0-9]+]] = OpString "unsized_no"
-; CHECK-DAG: [[WIDESOURCENAME:%[0-9]+]] = OpString "wide_source"
-; CHECK-DAG: [[WIDEFLOATNAME:%[0-9]+]] = OpString "wide_float_location"
-; CHECK-DAG: [[WIDENEDNEGNAME:%[0-9]+]] = OpString "widened_negative"
-; CHECK-DAG: [[VERSIONNAME:%[0-9]+]] = OpString "collides_with_version"
-; CHECK-DAG: [[F32NAME:%[0-9]+]] = OpString "single"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32]] 100{{ *$}}
-; CHECK-DAG: [[NEGVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[NEGNAME]]
+; DEDUP-COUNT-1: OpConstant %[[#]] 100{{ *$}}
+; DEDUP-NOT: OpConstant %[[#]] 100{{ *$}}
+; CHECK-DAG: %[[#NEGNAME:]] = OpString "negative"
+; CHECK-DAG: %[[#TINYNAME:]] = OpString "tiny"
+; CHECK-DAG: %[[#NARROWNAME:]] = OpString "narrow"
+; CHECK-DAG: %[[#WIDENAME:]] = OpString "wide"
+; CHECK-DAG: %[[#HALFNAME:]] = OpString "half"
+; CHECK-DAG: %[[#DOUBLENAME:]] = OpString "double"
+; CHECK-DAG: %[[#UNSIZEDYESNAME:]] = OpString "unsized_yes"
+; CHECK-DAG: %[[#UNSIZEDNONAME:]] = OpString "unsized_no"
+; CHECK-DAG: %[[#WIDESOURCENAME:]] = OpString "wide_source"
+; CHECK-DAG: %[[#WIDEFLOATNAME:]] = OpString "wide_float_location"
+; CHECK-DAG: %[[#WIDENEDNEGNAME:]] = OpString "widened_negative"
+; CHECK-DAG: %[[#VERSIONNAME:]] = OpString "collides_with_version"
+; CHECK-DAG: %[[#F32NAME:]] = OpString "single"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32]] 100{{ *$}}
+; CHECK-DAG: %[[#NEGVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#NEGNAME]]
 ; The narrow and wide variables still get a DebugLocalVariable. Only the
 ; binding to their value is dropped, since naming it would need a type the
 ; module does not have. The DROPPED prefix below asserts that: it captures the
 ; four ids from the module section, which precedes every function body, so its
 ; negative region covers all of them.
-; CHECK-DAG: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[TINYNAME]]
-; CHECK-DAG: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[NARROWNAME]]
-; CHECK-DAG: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[WIDENAME]]
-; CHECK-DAG: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[HALFNAME]]
-; CHECK-DAG: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[DOUBLENAME]]
+; CHECK-DAG: OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#TINYNAME]]
+; CHECK-DAG: OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#NARROWNAME]]
+; CHECK-DAG: OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#WIDENAME]]
+; CHECK-DAG: OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#HALFNAME]]
+; CHECK-DAG: OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#DOUBLENAME]]
 
-; DROPPED-DAG: [[DTINYNAME:%[0-9]+]] = OpString "tiny"
-; DROPPED-DAG: [[DNARROWNAME:%[0-9]+]] = OpString "narrow"
-; DROPPED-DAG: [[DWIDENAME:%[0-9]+]] = OpString "wide"
-; DROPPED-DAG: [[DHALFNAME:%[0-9]+]] = OpString "half"
-; DROPPED-DAG: [[DDOUBLENAME:%[0-9]+]] = OpString "double"
-; DROPPED-DAG: [[DTINY:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[DTINYNAME]]
-; DROPPED-DAG: [[DNARROW:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[DNARROWNAME]]
-; DROPPED-DAG: [[DWIDE:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[DWIDENAME]]
-; DROPPED-DAG: [[DHALF:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[DHALFNAME]]
-; DROPPED-DAG: [[DDOUBLE:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[DDOUBLENAME]]
-; DROPPED-NOT: DebugValue [[DTINY]]
-; DROPPED-NOT: DebugValue [[DNARROW]]
-; DROPPED-NOT: DebugValue [[DWIDE]]
-; DROPPED-NOT: DebugValue [[DHALF]]
-; DROPPED-NOT: DebugValue [[DDOUBLE]]
-; CHECK-DAG: [[UNSIZEDYESVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[UNSIZEDYESNAME]]
-; CHECK-DAG: [[UNSIZEDNOVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[UNSIZEDNONAME]]
-; CHECK-DAG: [[WIDESOURCEVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[WIDESOURCENAME]]
-; CHECK-DAG: [[WIDEFLOATVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[WIDEFLOATNAME]]
-; CHECK-DAG: [[WIDENEDNEGVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[WIDENEDNEGNAME]]
-; CHECK-DAG: [[F32VAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[F32NAME]]
-; CHECK-DAG: [[VERSIONVAR:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLocalVariable [[VERSIONNAME]]
+; DROPPED-DAG: %[[#DTINYNAME:]] = OpString "tiny"
+; DROPPED-DAG: %[[#DNARROWNAME:]] = OpString "narrow"
+; DROPPED-DAG: %[[#DWIDENAME:]] = OpString "wide"
+; DROPPED-DAG: %[[#DHALFNAME:]] = OpString "half"
+; DROPPED-DAG: %[[#DDOUBLENAME:]] = OpString "double"
+; DROPPED-DAG: %[[#DTINY:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#DTINYNAME]]
+; DROPPED-DAG: %[[#DNARROW:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#DNARROWNAME]]
+; DROPPED-DAG: %[[#DWIDE:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#DWIDENAME]]
+; DROPPED-DAG: %[[#DHALF:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#DHALFNAME]]
+; DROPPED-DAG: %[[#DDOUBLE:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#DDOUBLENAME]]
+; DROPPED-NOT: DebugValue %[[#DTINY]]
+; DROPPED-NOT: DebugValue %[[#DNARROW]]
+; DROPPED-NOT: DebugValue %[[#DWIDE]]
+; DROPPED-NOT: DebugValue %[[#DHALF]]
+; DROPPED-NOT: DebugValue %[[#DDOUBLE]]
+; CHECK-DAG: %[[#UNSIZEDYESVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#UNSIZEDYESNAME]]
+; CHECK-DAG: %[[#UNSIZEDNOVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#UNSIZEDNONAME]]
+; CHECK-DAG: %[[#WIDESOURCEVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#WIDESOURCENAME]]
+; CHECK-DAG: %[[#WIDEFLOATVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#WIDEFLOATNAME]]
+; CHECK-DAG: %[[#WIDENEDNEGVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#WIDENEDNEGNAME]]
+; CHECK-DAG: %[[#F32VAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#F32NAME]]
+; CHECK-DAG: %[[#VERSIONVAR:]] = OpExtInst %[[#]] %[[#]] DebugLocalVariable %[[#VERSIONNAME]]
 
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue {{%[0-9]+}} [[C42]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue {{%[0-9]+}} [[TRUE]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue {{%[0-9]+}} [[FALSE]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[NEGVAR]] [[CNEG]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[UNSIZEDYESVAR]] [[TRUE]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[UNSIZEDNOVAR]] [[FALSE]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[WIDESOURCEVAR]] [[C42]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[WIDENEDNEGVAR]] [[CNEG]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[F32VAR]] [[F32C]]
-; CHECK: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugValue [[VERSIONVAR]] [[C100]]
-; CHECK-NOT: DebugValue [[WIDEFLOATVAR]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#]] %[[#C42]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#]] %[[#TRUE]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#]] %[[#FALSE]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#NEGVAR]] %[[#CNEG]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#UNSIZEDYESVAR]] %[[#TRUE]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#UNSIZEDNOVAR]] %[[#FALSE]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#WIDESOURCEVAR]] %[[#C42]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#WIDENEDNEGVAR]] %[[#CNEG]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#F32VAR]] %[[#F32C]]
+; CHECK: OpExtInst %[[#]] %[[#]] DebugValue %[[#VERSIONVAR]] %[[#C100]]
+; CHECK-NOT: DebugValue %[[#WIDEFLOATVAR]]
 
 target triple = "spirv64-unknown-unknown"
 

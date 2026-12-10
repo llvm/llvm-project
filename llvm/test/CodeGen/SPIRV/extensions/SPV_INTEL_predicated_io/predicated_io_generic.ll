@@ -8,19 +8,19 @@
 ; CHECK-DAG: Capability PredicatedIOINTEL
 ; CHECK-DAG: Extension "SPV_INTEL_predicated_io"
 
-; CHECK-DAG: %[[Int32Ty:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[IntPtrTy:[0-9]+]] = OpTypePointer CrossWorkgroup %[[Int32Ty]]
-; CHECK-DAG: %[[BoolTy:[0-9]+]] = OpTypeBool
-; CHECK-DAG: %[[VoidTy:[0-9]+]] = OpTypeVoid
-; CHECK: %[[LoadPtr:[0-9]+]] = OpFunctionParameter %[[IntPtrTy]]
-; CHECK: %[[StorePtr:[0-9]+]] = OpFunctionParameter %[[IntPtrTy]]
-; CHECK: %[[DefaultVal:[0-9]+]] = OpFunctionParameter %[[Int32Ty]]
-; CHECK: %[[StoreObj:[0-9]+]] = OpFunctionParameter %[[Int32Ty]]
-; CHECK: %[[Predicate:[0-9]+]] = OpFunctionParameter %[[BoolTy]]
-; CHECK: PredicatedLoadINTEL %[[Int32Ty]] %[[LoadPtr]] %[[Predicate]] %[[DefaultVal]]
-; CHECK: PredicatedLoadINTEL %[[Int32Ty]] %[[LoadPtr]] %[[Predicate]] %[[DefaultVal]] None
-; CHECK: PredicatedStoreINTEL %[[StorePtr]] %[[StoreObj]] %[[Predicate]]
-; CHECK: PredicatedStoreINTEL %[[StorePtr]] %[[StoreObj]] %[[Predicate]] None
+; CHECK-DAG: %[[#Int32Ty:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#IntPtrTy:]] = OpTypePointer CrossWorkgroup %[[#Int32Ty]]
+; CHECK-DAG: %[[#BoolTy:]] = OpTypeBool
+; CHECK-DAG: %[[#VoidTy:]] = OpTypeVoid
+; CHECK: %[[#LoadPtr:]] = OpFunctionParameter %[[#IntPtrTy]]
+; CHECK: %[[#StorePtr:]] = OpFunctionParameter %[[#IntPtrTy]]
+; CHECK: %[[#DefaultVal:]] = OpFunctionParameter %[[#Int32Ty]]
+; CHECK: %[[#StoreObj:]] = OpFunctionParameter %[[#Int32Ty]]
+; CHECK: %[[#Predicate:]] = OpFunctionParameter %[[#BoolTy]]
+; CHECK: PredicatedLoadINTEL %[[#Int32Ty]] %[[#LoadPtr]] %[[#Predicate]] %[[#DefaultVal]]
+; CHECK: PredicatedLoadINTEL %[[#Int32Ty]] %[[#LoadPtr]] %[[#Predicate]] %[[#DefaultVal]] None
+; CHECK: PredicatedStoreINTEL %[[#StorePtr]] %[[#StoreObj]] %[[#Predicate]]
+; CHECK: PredicatedStoreINTEL %[[#StorePtr]] %[[#StoreObj]] %[[#Predicate]] None
 
 define spir_func void @foo(ptr addrspace(1) %load_pointer, ptr addrspace(1) %store_pointer, i32  %default_value, i32 %store_object, i1 zeroext %predicate) {
 entry:

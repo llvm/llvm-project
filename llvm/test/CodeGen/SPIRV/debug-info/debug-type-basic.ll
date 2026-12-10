@@ -13,50 +13,50 @@
 ; OpTypeVoid and OpTypeInt 32 0 are emitted before the OpString/OpExtInst block,
 ; so they must be in the same group as the string and DebugTypeBasic checks rather
 ; than after a NOT fence (which would advance the scan position past them).
-; CHECK-SPIRV: [[ext_inst_non_semantic:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[type_float64:%[0-9]+]] = OpTypeFloat 64
-; CHECK-SPIRV-DAG: [[type_float32:%[0-9]+]] = OpTypeFloat 32
-; CHECK-SPIRV-DAG: [[type_int64:%[0-9]+]] = OpTypeInt 64 0
-; CHECK-SPIRV-DAG: [[type_int8:%[0-9]+]] = OpTypeInt 8 0
-; CHECK-SPIRV-DAG: [[type_int16:%[0-9]+]] = OpTypeInt 16 0
-; CHECK-SPIRV-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_bool:%[0-9]+]] = OpString "bool"
-; CHECK-SPIRV-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-SPIRV-DAG: [[str_short:%[0-9]+]] = OpString "short"
-; CHECK-SPIRV-DAG: [[str_char:%[0-9]+]] = OpString "char"
-; CHECK-SPIRV-DAG: [[str_long:%[0-9]+]] = OpString "long"
-; CHECK-SPIRV-DAG: [[str_uint:%[0-9]+]] = OpString "unsigned int"
-; CHECK-SPIRV-DAG: [[str_ushort:%[0-9]+]] = OpString "unsigned short"
-; CHECK-SPIRV-DAG: [[str_uchar:%[0-9]+]] = OpString "unsigned char"
-; CHECK-SPIRV-DAG: [[str_ulong:%[0-9]+]] = OpString "unsigned long"
-; CHECK-SPIRV-DAG: [[str_float:%[0-9]+]] = OpString "float"
-; CHECK-SPIRV-DAG: [[str_double:%[0-9]+]] = OpString "double"
-; CHECK-SPIRV-DAG: [[encoding_signedchar:%[0-9]+]] = OpConstant [[type_int32]] 5{{$}}
+; CHECK-SPIRV: %[[#ext_inst_non_semantic:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#type_float64:]] = OpTypeFloat 64
+; CHECK-SPIRV-DAG: %[[#type_float32:]] = OpTypeFloat 32
+; CHECK-SPIRV-DAG: %[[#type_int64:]] = OpTypeInt 64 0
+; CHECK-SPIRV-DAG: %[[#type_int8:]] = OpTypeInt 8 0
+; CHECK-SPIRV-DAG: %[[#type_int16:]] = OpTypeInt 16 0
+; CHECK-SPIRV-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_bool:]] = OpString "bool"
+; CHECK-SPIRV-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-SPIRV-DAG: %[[#str_short:]] = OpString "short"
+; CHECK-SPIRV-DAG: %[[#str_char:]] = OpString "char"
+; CHECK-SPIRV-DAG: %[[#str_long:]] = OpString "long"
+; CHECK-SPIRV-DAG: %[[#str_uint:]] = OpString "unsigned int"
+; CHECK-SPIRV-DAG: %[[#str_ushort:]] = OpString "unsigned short"
+; CHECK-SPIRV-DAG: %[[#str_uchar:]] = OpString "unsigned char"
+; CHECK-SPIRV-DAG: %[[#str_ulong:]] = OpString "unsigned long"
+; CHECK-SPIRV-DAG: %[[#str_float:]] = OpString "float"
+; CHECK-SPIRV-DAG: %[[#str_double:]] = OpString "double"
+; CHECK-SPIRV-DAG: %[[#encoding_signedchar:]] = OpConstant %[[#type_int32]] 5{{$}}
 ; The Flags operand of DebugTypeBasic is an integer bitmask. OpConstant with an
 ; explicit value is the canonical form for integer constants in NSDI, consistent
 ; with other NSDI producers such as DXC and glslang. OpConstantNull is not used.
-; CHECK-SPIRV-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[encoding_float:%[0-9]+]] = OpConstant [[type_int32]] 3{{$}}
-; CHECK-SPIRV-DAG: [[size_8bit:%[0-9]+]] = OpConstant [[type_int32]] 8{{$}}
-; CHECK-SPIRV-DAG: [[encoding_boolean:%[0-9]+]] = OpConstant [[type_int32]] 2{{$}}
-; CHECK-SPIRV-DAG: [[size_32bit:%[0-9]+]] = OpConstant [[type_int32]] 32{{$}}
-; CHECK-SPIRV-DAG: [[encoding_signed:%[0-9]+]] = OpConstant [[type_int32]] 4{{$}}
-; CHECK-SPIRV-DAG: [[size_16bit:%[0-9]+]] = OpConstant [[type_int32]] 16{{$}}
-; CHECK-SPIRV-DAG: [[size_64bit:%[0-9]+]] = OpConstant [[type_int32]] 64{{$}}
-; CHECK-SPIRV-DAG: [[encoding_unsigned:%[0-9]+]] = OpConstant [[type_int32]] 6{{$}}
-; CHECK-SPIRV-DAG: [[encoding_unsignedchar:%[0-9]+]] = OpConstant [[type_int32]] 7{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_bool]] [[size_8bit]] [[encoding_boolean]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_int]] [[size_32bit]] [[encoding_signed]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_short]] [[size_16bit]] [[encoding_signed]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_char]] [[size_8bit]] [[encoding_signedchar]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_long]] [[size_64bit]] [[encoding_signed]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_uint]] [[size_32bit]] [[encoding_unsigned]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_ushort]] [[size_16bit]] [[encoding_unsigned]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_uchar]] [[size_8bit]] [[encoding_unsignedchar]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_ulong]] [[size_64bit]] [[encoding_unsigned]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_float]] [[size_32bit]] [[encoding_float]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_double]] [[size_64bit]] [[encoding_float]] [[flag_zero]]
+; CHECK-SPIRV-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#encoding_float:]] = OpConstant %[[#type_int32]] 3{{$}}
+; CHECK-SPIRV-DAG: %[[#size_8bit:]] = OpConstant %[[#type_int32]] 8{{$}}
+; CHECK-SPIRV-DAG: %[[#encoding_boolean:]] = OpConstant %[[#type_int32]] 2{{$}}
+; CHECK-SPIRV-DAG: %[[#size_32bit:]] = OpConstant %[[#type_int32]] 32{{$}}
+; CHECK-SPIRV-DAG: %[[#encoding_signed:]] = OpConstant %[[#type_int32]] 4{{$}}
+; CHECK-SPIRV-DAG: %[[#size_16bit:]] = OpConstant %[[#type_int32]] 16{{$}}
+; CHECK-SPIRV-DAG: %[[#size_64bit:]] = OpConstant %[[#type_int32]] 64{{$}}
+; CHECK-SPIRV-DAG: %[[#encoding_unsigned:]] = OpConstant %[[#type_int32]] 6{{$}}
+; CHECK-SPIRV-DAG: %[[#encoding_unsignedchar:]] = OpConstant %[[#type_int32]] 7{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_bool]] %[[#size_8bit]] %[[#encoding_boolean]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_int]] %[[#size_32bit]] %[[#encoding_signed]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_short]] %[[#size_16bit]] %[[#encoding_signed]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_char]] %[[#size_8bit]] %[[#encoding_signedchar]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_long]] %[[#size_64bit]] %[[#encoding_signed]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_uint]] %[[#size_32bit]] %[[#encoding_unsigned]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_ushort]] %[[#size_16bit]] %[[#encoding_unsigned]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_uchar]] %[[#size_8bit]] %[[#encoding_unsignedchar]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_ulong]] %[[#size_64bit]] %[[#encoding_unsigned]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_float]] %[[#size_32bit]] %[[#encoding_float]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_double]] %[[#size_64bit]] %[[#encoding_float]] %[[#flag_zero]]
 
 ; CHECK-OPTION: DebugTypeBasic
 

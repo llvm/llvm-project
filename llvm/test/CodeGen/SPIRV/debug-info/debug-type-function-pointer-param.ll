@@ -3,12 +3,12 @@
 
 ; void (*)(addrspace(4) i32*) — DebugTypePointer + DebugTypeFunction includes the pointer parameter operand.
 
-; CHECK: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-DAG: OpExtInst [[type_void]] [[ext]] DebugTypePointer
-; CHECK-DAG: OpExtInst [[type_void]] [[ext]] DebugTypeFunction [[flag_zero]] [[type_void]] {{%[0-9]+}}
+; CHECK: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-DAG: OpExtInst %[[#type_void]] %[[#ext]] DebugTypePointer
+; CHECK-DAG: OpExtInst %[[#type_void]] %[[#ext]] DebugTypeFunction %[[#flag_zero]] %[[#type_void]] %[[#]]
 
 target triple = "spirv64-unknown-unknown"
 

@@ -11,32 +11,32 @@
 
 ; CHECK-DAG: OpCapability RuntimeDescriptorArrayEXT
 
-; CHECK-DAG: OpName [[Buf:%[0-9]+]] "Buf"
-; CHECK-DAG: OpDecorate [[Buf]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Buf]] Binding 1
+; CHECK-DAG: OpName %[[#Buf:]] "Buf"
+; CHECK-DAG: OpDecorate %[[#Buf]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Buf]] Binding 1
 
-; CHECK-DAG: OpName [[Heap:%[0-9]+]] ".ResourceDescriptorHeap.0"
-; CHECK-DAG: OpDecorate [[Heap]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Heap]] Binding 0
+; CHECK-DAG: OpName %[[#Heap:]] ".ResourceDescriptorHeap.0"
+; CHECK-DAG: OpDecorate %[[#Heap]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Heap]] Binding 0
 
-; CHECK-DAG: OpName [[CounterHeap:%[0-9]+]] ".ResourceDescriptorHeap.0.counter"
-; CHECK-DAG: OpDecorate [[CounterHeap]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[CounterHeap]] Binding 2
+; CHECK-DAG: OpName %[[#CounterHeap:]] ".ResourceDescriptorHeap.0.counter"
+; CHECK-DAG: OpDecorate %[[#CounterHeap]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#CounterHeap]] Binding 2
 
 ; Types of ResourceDescriptorHeap arrays
 
-; CHECK: [[Int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK: [[Float32:%[0-9]+]] = OpTypeFloat 32
-; CHECK: [[RTArrayFloat:%[0-9]+]] = OpTypeRuntimeArray [[Float32]]
-; CHECK: [[HeapStruct:%[0-9]+]] = OpTypeStruct [[RTArrayFloat]]
-; CHECK: [[CounterStruct:%[0-9]+]] = OpTypeStruct [[Int32]]
-; CHECK: [[CounterRTArray:%[0-9]+]] = OpTypeRuntimeArray [[CounterStruct]]
-; CHECK: [[CounterRTArrayPtr:%[0-9]+]] = OpTypePointer StorageBuffer [[CounterRTArray]]
-; CHECK: [[HeapRTArray:%[0-9]+]] = OpTypeRuntimeArray [[HeapStruct]]
-; CHECK: [[HeapRTArrayPtr:%[0-9]+]] = OpTypePointer StorageBuffer [[HeapRTArray]]
+; CHECK: %[[#Int32:]] = OpTypeInt 32 0
+; CHECK: %[[#Float32:]] = OpTypeFloat 32
+; CHECK: %[[#RTArrayFloat:]] = OpTypeRuntimeArray %[[#Float32]]
+; CHECK: %[[#HeapStruct:]] = OpTypeStruct %[[#RTArrayFloat]]
+; CHECK: %[[#CounterStruct:]] = OpTypeStruct %[[#Int32]]
+; CHECK: %[[#CounterRTArray:]] = OpTypeRuntimeArray %[[#CounterStruct]]
+; CHECK: %[[#CounterRTArrayPtr:]] = OpTypePointer StorageBuffer %[[#CounterRTArray]]
+; CHECK: %[[#HeapRTArray:]] = OpTypeRuntimeArray %[[#HeapStruct]]
+; CHECK: %[[#HeapRTArrayPtr:]] = OpTypePointer StorageBuffer %[[#HeapRTArray]]
 
-; CHECK: [[Heap]] = OpVariable [[HeapRTArrayPtr]] StorageBuffer
-; CHECK: [[CounterHeap]] = OpVariable [[CounterRTArrayPtr]] StorageBuffer
+; CHECK: %[[#Heap]] = OpVariable %[[#HeapRTArrayPtr]] StorageBuffer
+; CHECK: %[[#CounterHeap]] = OpVariable %[[#CounterRTArrayPtr]] StorageBuffer
 
 define void @test(i32 %Index) {
 entry:

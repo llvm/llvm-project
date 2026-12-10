@@ -2,54 +2,54 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv-unknown-vulkan %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-compute %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 --scalar-block-layout %}
 
-; CHECK-DAG: [[FLOAT:%[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: [[VEC3FLOAT:%[0-9]+]] = OpTypeVector [[FLOAT]] 3
-; CHECK-DAG: [[PTR_VEC3:%[0-9]+]] = OpTypePointer StorageBuffer [[VEC3FLOAT]]
-; CHECK-DAG: [[UINT:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[UINT2:%[0-9]+]] = OpConstant [[UINT]] 2
-; CHECK-DAG: [[ARRAY2VEC3:%[0-9]+]] = OpTypeArray [[VEC3FLOAT]] [[UINT2]]
-; CHECK-DAG: [[PTR_ARRAY2VEC3:%[0-9]+]] = OpTypePointer StorageBuffer [[ARRAY2VEC3]]
-; CHECK-DAG: [[UINT0:%[0-9]+]] = OpConstant [[UINT]] 0
-; CHECK-DAG: [[UINT1:%[0-9]+]] = OpConstant [[UINT]] 1
-; CHECK-DAG: [[UNDEF_VEC3:%[0-9]+]] = OpUndef [[VEC3FLOAT]]
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC3FLOAT:]] = OpTypeVector %[[#FLOAT]] 3
+; CHECK-DAG: %[[#PTR_VEC3:]] = OpTypePointer StorageBuffer %[[#VEC3FLOAT]]
+; CHECK-DAG: %[[#UINT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#UINT2:]] = OpConstant %[[#UINT]] 2
+; CHECK-DAG: %[[#ARRAY2VEC3:]] = OpTypeArray %[[#VEC3FLOAT]] %[[#UINT2]]
+; CHECK-DAG: %[[#PTR_ARRAY2VEC3:]] = OpTypePointer StorageBuffer %[[#ARRAY2VEC3]]
+; CHECK-DAG: %[[#UINT0:]] = OpConstant %[[#UINT]] 0
+; CHECK-DAG: %[[#UINT1:]] = OpConstant %[[#UINT]] 1
+; CHECK-DAG: %[[#UNDEF_VEC3:]] = OpUndef %[[#VEC3FLOAT]]
 
 ; Load from input[0][0] (first vector)
-; CHECK:      [[IN_AC_ARR:%[0-9]+]] = OpAccessChain [[PTR_ARRAY2VEC3]] %{{[0-9]+}} [[UINT0]] [[UINT0]]
-; CHECK-NEXT: [[IN_AC_VEC0:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[IN_AC_ARR]] [[UINT0]]
-; CHECK-NEXT: [[LOAD0:%[0-9]+]] = OpLoad [[VEC3FLOAT]] [[IN_AC_VEC0]]
-; CHECK-NEXT: [[EX_0_0:%[0-9]+]] = OpCompositeExtract [[FLOAT]] [[LOAD0]] 0
-; CHECK-NEXT: [[IN_AC_VEC0_2:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[IN_AC_ARR]] [[UINT0]]
-; CHECK-NEXT: [[LOAD1:%[0-9]+]] = OpLoad [[VEC3FLOAT]] [[IN_AC_VEC0_2]]
-; CHECK-NEXT: [[EX_0_1:%[0-9]+]] = OpCompositeExtract [[FLOAT]] [[LOAD1]] 1
-; CHECK-NEXT: [[IN_AC_VEC0_3:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[IN_AC_ARR]] [[UINT0]]
-; CHECK-NEXT: [[LOAD2:%[0-9]+]] = OpLoad [[VEC3FLOAT]] [[IN_AC_VEC0_3]]
-; CHECK-NEXT: [[EX_0_2:%[0-9]+]] = OpCompositeExtract [[FLOAT]] [[LOAD2]] 2
+; CHECK:      %[[#IN_AC_ARR:]] = OpAccessChain %[[#PTR_ARRAY2VEC3]] %[[#]] %[[#UINT0]] %[[#UINT0]]
+; CHECK-NEXT: %[[#IN_AC_VEC0:]] = OpAccessChain %[[#PTR_VEC3]] %[[#IN_AC_ARR]] %[[#UINT0]]
+; CHECK-NEXT: %[[#LOAD0:]] = OpLoad %[[#VEC3FLOAT]] %[[#IN_AC_VEC0]]
+; CHECK-NEXT: %[[#EX_0_0:]] = OpCompositeExtract %[[#FLOAT]] %[[#LOAD0]] 0
+; CHECK-NEXT: %[[#IN_AC_VEC0_2:]] = OpAccessChain %[[#PTR_VEC3]] %[[#IN_AC_ARR]] %[[#UINT0]]
+; CHECK-NEXT: %[[#LOAD1:]] = OpLoad %[[#VEC3FLOAT]] %[[#IN_AC_VEC0_2]]
+; CHECK-NEXT: %[[#EX_0_1:]] = OpCompositeExtract %[[#FLOAT]] %[[#LOAD1]] 1
+; CHECK-NEXT: %[[#IN_AC_VEC0_3:]] = OpAccessChain %[[#PTR_VEC3]] %[[#IN_AC_ARR]] %[[#UINT0]]
+; CHECK-NEXT: %[[#LOAD2:]] = OpLoad %[[#VEC3FLOAT]] %[[#IN_AC_VEC0_3]]
+; CHECK-NEXT: %[[#EX_0_2:]] = OpCompositeExtract %[[#FLOAT]] %[[#LOAD2]] 2
 
 ; Load from input[0][1] (second vector)
-; CHECK-NEXT: [[IN_AC_VEC1:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[IN_AC_ARR]] [[UINT1]]
-; CHECK-NEXT: [[LOAD3:%[0-9]+]] = OpLoad [[VEC3FLOAT]] [[IN_AC_VEC1]]
-; CHECK-NEXT: [[EX_1_0:%[0-9]+]] = OpCompositeExtract [[FLOAT]] [[LOAD3]] 0
-; CHECK-NEXT: [[IN_AC_VEC1_2:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[IN_AC_ARR]] [[UINT1]]
-; CHECK-NEXT: [[LOAD4:%[0-9]+]] = OpLoad [[VEC3FLOAT]] [[IN_AC_VEC1_2]]
-; CHECK-NEXT: [[EX_1_1:%[0-9]+]] = OpCompositeExtract [[FLOAT]] [[LOAD4]] 1
-; CHECK-NEXT: [[IN_AC_VEC1_3:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[IN_AC_ARR]] [[UINT1]]
-; CHECK-NEXT: [[LOAD5:%[0-9]+]] = OpLoad [[VEC3FLOAT]] [[IN_AC_VEC1_3]]
-; CHECK-NEXT: [[EX_1_2:%[0-9]+]] = OpCompositeExtract [[FLOAT]] [[LOAD5]] 2
+; CHECK-NEXT: %[[#IN_AC_VEC1:]] = OpAccessChain %[[#PTR_VEC3]] %[[#IN_AC_ARR]] %[[#UINT1]]
+; CHECK-NEXT: %[[#LOAD3:]] = OpLoad %[[#VEC3FLOAT]] %[[#IN_AC_VEC1]]
+; CHECK-NEXT: %[[#EX_1_0:]] = OpCompositeExtract %[[#FLOAT]] %[[#LOAD3]] 0
+; CHECK-NEXT: %[[#IN_AC_VEC1_2:]] = OpAccessChain %[[#PTR_VEC3]] %[[#IN_AC_ARR]] %[[#UINT1]]
+; CHECK-NEXT: %[[#LOAD4:]] = OpLoad %[[#VEC3FLOAT]] %[[#IN_AC_VEC1_2]]
+; CHECK-NEXT: %[[#EX_1_1:]] = OpCompositeExtract %[[#FLOAT]] %[[#LOAD4]] 1
+; CHECK-NEXT: %[[#IN_AC_VEC1_3:]] = OpAccessChain %[[#PTR_VEC3]] %[[#IN_AC_ARR]] %[[#UINT1]]
+; CHECK-NEXT: %[[#LOAD5:]] = OpLoad %[[#VEC3FLOAT]] %[[#IN_AC_VEC1_3]]
+; CHECK-NEXT: %[[#EX_1_2:]] = OpCompositeExtract %[[#FLOAT]] %[[#LOAD5]] 2
 
 ; Store to output[0][0] (first vector)
-; CHECK-NEXT: [[OUT_AC_ARR:%[0-9]+]] = OpAccessChain [[PTR_ARRAY2VEC3]] %{{[0-9]+}} [[UINT0]] [[UINT0]]
-; CHECK-NEXT: [[OUT_AC_VEC0:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[OUT_AC_ARR]] [[UINT0]]
-; CHECK-NEXT: [[INS_0_0:%[0-9]+]] = OpCompositeInsert [[VEC3FLOAT]] [[EX_0_0]] [[UNDEF_VEC3]] 0
-; CHECK-NEXT: [[INS_0_1:%[0-9]+]] = OpCompositeInsert [[VEC3FLOAT]] [[EX_0_1]] [[INS_0_0]] 1
-; CHECK-NEXT: [[INS_0_2:%[0-9]+]] = OpCompositeInsert [[VEC3FLOAT]] [[EX_0_2]] [[INS_0_1]] 2
-; CHECK-NEXT: OpStore [[OUT_AC_VEC0]] [[INS_0_2]]
+; CHECK-NEXT: %[[#OUT_AC_ARR:]] = OpAccessChain %[[#PTR_ARRAY2VEC3]] %[[#]] %[[#UINT0]] %[[#UINT0]]
+; CHECK-NEXT: %[[#OUT_AC_VEC0:]] = OpAccessChain %[[#PTR_VEC3]] %[[#OUT_AC_ARR]] %[[#UINT0]]
+; CHECK-NEXT: %[[#INS_0_0:]] = OpCompositeInsert %[[#VEC3FLOAT]] %[[#EX_0_0]] %[[#UNDEF_VEC3]] 0
+; CHECK-NEXT: %[[#INS_0_1:]] = OpCompositeInsert %[[#VEC3FLOAT]] %[[#EX_0_1]] %[[#INS_0_0]] 1
+; CHECK-NEXT: %[[#INS_0_2:]] = OpCompositeInsert %[[#VEC3FLOAT]] %[[#EX_0_2]] %[[#INS_0_1]] 2
+; CHECK-NEXT: OpStore %[[#OUT_AC_VEC0]] %[[#INS_0_2]]
 
 ; Store to output[0][1] (second vector)
-; CHECK-NEXT: [[OUT_AC_VEC1:%[0-9]+]] = OpAccessChain [[PTR_VEC3]] [[OUT_AC_ARR]] [[UINT1]]
-; CHECK-NEXT: [[INS_1_0:%[0-9]+]] = OpCompositeInsert [[VEC3FLOAT]] [[EX_1_0]] [[UNDEF_VEC3]] 0
-; CHECK-NEXT: [[INS_1_1:%[0-9]+]] = OpCompositeInsert [[VEC3FLOAT]] [[EX_1_1]] [[INS_1_0]] 1
-; CHECK-NEXT: [[INS_1_2:%[0-9]+]] = OpCompositeInsert [[VEC3FLOAT]] [[EX_1_2]] [[INS_1_1]] 2
-; CHECK-NEXT: OpStore [[OUT_AC_VEC1]] [[INS_1_2]]
+; CHECK-NEXT: %[[#OUT_AC_VEC1:]] = OpAccessChain %[[#PTR_VEC3]] %[[#OUT_AC_ARR]] %[[#UINT1]]
+; CHECK-NEXT: %[[#INS_1_0:]] = OpCompositeInsert %[[#VEC3FLOAT]] %[[#EX_1_0]] %[[#UNDEF_VEC3]] 0
+; CHECK-NEXT: %[[#INS_1_1:]] = OpCompositeInsert %[[#VEC3FLOAT]] %[[#EX_1_1]] %[[#INS_1_0]] 1
+; CHECK-NEXT: %[[#INS_1_2:]] = OpCompositeInsert %[[#VEC3FLOAT]] %[[#EX_1_2]] %[[#INS_1_1]] 2
+; CHECK-NEXT: OpStore %[[#OUT_AC_VEC1]] %[[#INS_1_2]]
 ; CHECK-NEXT: OpReturn
 
 ; IRCHECK-LABEL: define void @main

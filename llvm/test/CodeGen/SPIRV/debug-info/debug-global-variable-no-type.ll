@@ -7,17 +7,17 @@
 ; DebugInfoNone because no @g carries this DIGlobalVariable and its
 ; DIGlobalVariableExpression has an empty DIExpression.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}tmp{{[/\\]}}t.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "notype"
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32T]] 42
-; CHECK-DAG: [[NONE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInfoNone
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit {{.*}} [[DS]] [[C0]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[NAME]] [[NONE]] [[DS]] [[C42]] [[C0]] [[CU]] [[NAME]] [[NONE]] [[C0]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}tmp{{[/\\]}}t.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "notype"
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32T]] 42
+; CHECK-DAG: %[[#NONE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInfoNone
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit {{.*}} %[[#DS]] %[[#C0]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#NAME]] %[[#NONE]] %[[#DS]] %[[#C42]] %[[#C0]] %[[#CU]] %[[#NAME]] %[[#NONE]] %[[#C0]]
 
 target triple = "spirv64-unknown-unknown"
 

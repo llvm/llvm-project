@@ -14,20 +14,20 @@
 ; Likewise OpConstant 4 is shared between the int DebugTypeBasic's Encoding
 ; (4 = Signed) and the 4-component vector's ComponentCount.
 
-; CHECK-SPIRV: [[ext_inst_non_semantic:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_float:%[0-9]+]] = OpString "float"
-; CHECK-SPIRV-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-SPIRV-DAG: [[size_32bit:%[0-9]+]] = OpConstant [[type_int32]] 32{{$}}
-; CHECK-SPIRV-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[const_3:%[0-9]+]] = OpConstant [[type_int32]] 3{{$}}
-; CHECK-SPIRV-DAG: [[const_4:%[0-9]+]] = OpConstant [[type_int32]] 4{{$}}
-; CHECK-SPIRV-DAG: [[basic_float:%[0-9]+]] = OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_float]] [[size_32bit]] [[const_3]] [[flag_zero]]
-; CHECK-SPIRV-DAG: [[basic_int:%[0-9]+]] = OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeBasic [[str_int]] [[size_32bit]] [[const_4]] [[flag_zero]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeVector [[basic_float]] [[const_4]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeVector [[basic_float]] [[const_3]]
-; CHECK-SPIRV-DAG: OpExtInst [[type_void]] [[ext_inst_non_semantic]] DebugTypeVector [[basic_int]] [[const_4]]
+; CHECK-SPIRV: %[[#ext_inst_non_semantic:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_float:]] = OpString "float"
+; CHECK-SPIRV-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-SPIRV-DAG: %[[#size_32bit:]] = OpConstant %[[#type_int32]] 32{{$}}
+; CHECK-SPIRV-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#const_3:]] = OpConstant %[[#type_int32]] 3{{$}}
+; CHECK-SPIRV-DAG: %[[#const_4:]] = OpConstant %[[#type_int32]] 4{{$}}
+; CHECK-SPIRV-DAG: %[[#basic_float:]] = OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_float]] %[[#size_32bit]] %[[#const_3]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: %[[#basic_int:]] = OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeBasic %[[#str_int]] %[[#size_32bit]] %[[#const_4]] %[[#flag_zero]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeVector %[[#basic_float]] %[[#const_4]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeVector %[[#basic_float]] %[[#const_3]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#type_void]] %[[#ext_inst_non_semantic]] DebugTypeVector %[[#basic_int]] %[[#const_4]]
 
 define spir_func void @test() !dbg !6 {
 entry:

@@ -6,16 +6,16 @@
 
 ; CHECK-SPIRV: OpCapability BlockingPipesALTERA
 ; CHECK-SPIRV: OpExtension "SPV_ALTERA_blocking_pipes"
-; CHECK-SPIRV: %[[PipeRTy:[0-9]+]] = OpTypePipe ReadOnly
-; CHECK-SPIRV: %[[PipeWTy:[0-9]+]] = OpTypePipe WriteOnly
-; CHECK-SPIRV: %[[PipeR1:[0-9]+]] = OpLoad %[[PipeRTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[PipeR1]] %[[#]] %[[#]] %[[#]]
-; CHECK-SPIRV: %[[PipeR2:[0-9]+]] = OpLoad %[[PipeRTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[PipeR2]] %[[#]]  %[[#]] %[[#]]
-; CHECK-SPIRV: %[[PipeW1:[0-9]+]] = OpLoad %[[PipeWTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[PipeW1]] %[[#]]  %[[#]] %[[#]]
-; CHECK-SPIRV: %[[PipeW2:[0-9]+]] = OpLoad %[[PipeWTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[PipeW2]] %[[#]] %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeRTy:]] = OpTypePipe ReadOnly
+; CHECK-SPIRV: %[[#PipeWTy:]] = OpTypePipe WriteOnly
+; CHECK-SPIRV: %[[#PipeR1:]] = OpLoad %[[#PipeRTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[#PipeR1]] %[[#]] %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeR2:]] = OpLoad %[[#PipeRTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[#PipeR2]] %[[#]]  %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeW1:]] = OpLoad %[[#PipeWTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[#PipeW1]] %[[#]]  %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeW2:]] = OpLoad %[[#PipeWTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[#PipeW2]] %[[#]] %[[#]] %[[#]]
 
 define spir_func void @foo(target("spirv.Pipe", 0) %p, ptr addrspace(1) %ptr) {
 entry:

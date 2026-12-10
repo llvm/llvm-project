@@ -14,15 +14,15 @@
 ; CHECK-DAG: %[[#STRUCT:]] = OpTypeStruct %[[#I32]] %[[#I32]] %[[#F32]]
 ; CHECK-DAG: %[[#VEC:]] = OpTypeVector %[[#I32]] 4
 
-; CHECK: %[[#S0:]] = OpCompositeInsert %[[#STRUCT]] %{{[0-9]+}} %{{[0-9]+}} 0
-; CHECK: %[[#S1:]] = OpCompositeInsert %[[#STRUCT]] %{{[0-9]+}} %[[#S0]] 1
-; CHECK: %[[#S2:]] = OpCompositeInsert %[[#STRUCT]] %{{[0-9]+}} %[[#S1]] 2
+; CHECK: %[[#S0:]] = OpCompositeInsert %[[#STRUCT]] %[[#]] %[[#]] 0
+; CHECK: %[[#S1:]] = OpCompositeInsert %[[#STRUCT]] %[[#]] %[[#S0]] 1
+; CHECK: %[[#S2:]] = OpCompositeInsert %[[#STRUCT]] %[[#]] %[[#S1]] 2
 ; CHECK: OpAbortKHR %[[#STRUCT]] %[[#S2]]
 
-; CHECK: %[[#V0:]] = OpCompositeInsert %[[#VEC]] %{{[0-9]+}} %{{[0-9]+}} 0
-; CHECK: %[[#V1:]] = OpCompositeInsert %[[#VEC]] %{{[0-9]+}} %[[#V0]] 1
-; CHECK: %[[#V2:]] = OpCompositeInsert %[[#VEC]] %{{[0-9]+}} %[[#V1]] 2
-; CHECK: %[[#V3:]] = OpCompositeInsert %[[#VEC]] %{{[0-9]+}} %[[#V2]] 3
+; CHECK: %[[#V0:]] = OpCompositeInsert %[[#VEC]] %[[#]] %[[#]] 0
+; CHECK: %[[#V1:]] = OpCompositeInsert %[[#VEC]] %[[#]] %[[#V0]] 1
+; CHECK: %[[#V2:]] = OpCompositeInsert %[[#VEC]] %[[#]] %[[#V1]] 2
+; CHECK: %[[#V3:]] = OpCompositeInsert %[[#VEC]] %[[#]] %[[#V2]] 3
 ; CHECK: OpAbortKHR %[[#VEC]] %[[#V3]]
 
 %struct.Msg = type { i32, i32, float }

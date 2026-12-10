@@ -3,28 +3,28 @@
 
 ; The address-space expression clang puts on every declare for a SPIR-V target.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[X:%[0-9]+]] = OpString "x"
-; CHECK-DAG: [[Y:%[0-9]+]] = OpString "y"
-; The trailing anchors keep e.g. [[C8]] from binding to "OpConstant %3 80".
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{ *$}}
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32T]] 5{{ *$}}
-; CHECK-DAG: [[C6:%[0-9]+]] = OpConstant [[I32T]] 6{{ *$}}
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8{{ *$}}
-; CHECK-DAG: [[XVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[X]]
-; CHECK-DAG: [[YVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[Y]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#X:]] = OpString "x"
+; CHECK-DAG: %[[#Y:]] = OpString "y"
+; The trailing anchors keep e.g. %[[#C8]] from binding to "OpConstant %3 80".
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{ *$}}
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32T]] 5{{ *$}}
+; CHECK-DAG: %[[#C6:]] = OpConstant %[[#I32T]] 6{{ *$}}
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8{{ *$}}
+; CHECK-DAG: %[[#XVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#X]]
+; CHECK-DAG: %[[#YVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#Y]]
 
-; CHECK-DAG: [[CONSTU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C8]] [[C0]]{{ *$}}
-; CHECK-DAG: [[SWAP:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C5]]{{ *$}}
-; CHECK-DAG: [[XDEREF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C6]]{{ *$}}
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[CONSTU]] [[SWAP]] [[XDEREF]]{{ *$}}
+; CHECK-DAG: %[[#CONSTU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C8]] %[[#C0]]{{ *$}}
+; CHECK-DAG: %[[#SWAP:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C5]]{{ *$}}
+; CHECK-DAG: %[[#XDEREF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C6]]{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#CONSTU]] %[[#SWAP]] %[[#XDEREF]]{{ *$}}
 
-; CHECK: [[XADDR:%[0-9]+]] = OpVariable {{%[0-9]+}} Function
-; CHECK: [[YADDR:%[0-9]+]] = OpVariable {{%[0-9]+}} Function
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[XVAR]] [[XADDR]] [[EXPR]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[YVAR]] [[YADDR]] [[EXPR]]
+; CHECK: %[[#XADDR:]] = OpVariable %[[#]] Function
+; CHECK: %[[#YADDR:]] = OpVariable %[[#]] Function
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#XVAR]] %[[#XADDR]] %[[#EXPR]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#YVAR]] %[[#YADDR]] %[[#EXPR]]
 
 target triple = "spirv64-unknown-unknown"
 

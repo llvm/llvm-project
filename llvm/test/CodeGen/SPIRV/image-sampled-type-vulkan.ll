@@ -12,20 +12,20 @@
 ; scalar 32-bit float, 32-bit integer or 64-bit integer.
 ; INVALID: OpTypeImage Sampled Type must be a scalar 32-bit float, 32-bit integer or 64-bit integer for Vulkan (VUID-StandaloneSpirv-OpTypeImage-04656)
 
-; LEGAL-DAG: %[[F32:[0-9]+]] = OpTypeFloat 32
-; LEGAL-DAG: %[[I32:[0-9]+]] = OpTypeInt 32 0
-; LEGAL-DAG: %[[I64:[0-9]+]] = OpTypeInt 64 0
-; LEGAL-DAG: OpTypeImage %[[F32]] 2D 0 0 0 1 Unknown
-; LEGAL-DAG: OpTypeImage %[[I32]] Buffer 0 0 0 2 R32ui
-; LEGAL-DAG: OpTypeImage %[[I64]] 2D 0 0 0 2 R64ui
+; LEGAL-DAG: %[[#F32:]] = OpTypeFloat 32
+; LEGAL-DAG: %[[#I32:]] = OpTypeInt 32 0
+; LEGAL-DAG: %[[#I64:]] = OpTypeInt 64 0
+; LEGAL-DAG: OpTypeImage %[[#F32]] 2D 0 0 0 1 Unknown
+; LEGAL-DAG: OpTypeImage %[[#I32]] Buffer 0 0 0 2 R32ui
+; LEGAL-DAG: OpTypeImage %[[#I64]] 2D 0 0 0 2 R64ui
 
 ; OpenCL images use a void Sampled Type.
-; OPENCL: %[[VOID:[0-9]+]] = OpTypeVoid
-; OPENCL: OpTypeImage %[[VOID]] 2D 0 0 0 0 Unknown ReadOnly
+; OPENCL: %[[#VOID:]] = OpTypeVoid
+; OPENCL: OpTypeImage %[[#VOID]] 2D 0 0 0 0 Unknown ReadOnly
 
 ; The restriction is specific to Vulkan.
-; GENERIC: %[[HALF:[0-9]+]] = OpTypeFloat 16
-; GENERIC: OpTypeImage %[[HALF]] 2D 0 0 0 1 Unknown
+; GENERIC: %[[#HALF:]] = OpTypeFloat 16
+; GENERIC: OpTypeImage %[[#HALF]] 2D 0 0 0 1 Unknown
 
 ;--- f16.ll
 define spir_func void @sampled_f16(target("spirv.Image", half, 1, 0, 0, 0, 1, 0) %image) {

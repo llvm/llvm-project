@@ -24,11 +24,11 @@
 ; CHECK-SPIRV-NOT: OpExtInstWithForwardRefsKHR
 
 ; FWD: OpExtension "SPV_KHR_relaxed_extended_instruction"
-; FWD: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; FWD-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; FWD-DAG: [[name_s:%[0-9]+]] = OpString "S"
-; FWD: [[s:%[0-9]+]] = OpExtInstWithForwardRefsKHR [[void]] [[ext]] DebugTypeComposite [[name_s]] {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[parent:%[0-9]+]]
-; FWD: [[parent]] = OpExtInst [[void]] [[ext]] DebugInfoNone
+; FWD: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; FWD-DAG: %[[#void:]] = OpTypeVoid
+; FWD-DAG: %[[#name_s:]] = OpString "S"
+; FWD: %[[#s:]] = OpExtInstWithForwardRefsKHR %[[#void]] %[[#ext]] DebugTypeComposite %[[#name_s]] %[[#]] %[[#]] %[[#]] %[[#]] %[[#parent:]]
+; FWD: %[[#parent]] = OpExtInst %[[#void]] %[[#ext]] DebugInfoNone
 
 ; VAL: DebugTypeComposite: expected operand Parent must be a result id of a lexical scope
 

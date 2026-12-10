@@ -10,7 +10,7 @@
 define i1 @test_wave_any(i1 %p1) #1 {
 entry:
 ; CHECK: %[[#param:]] = OpFunctionParameter %[[#bool]]
-; CHECK: %{{.+}} = OpGroupNonUniformAny %[[#bool]] %[[#scope]] %[[#param]]
+; CHECK: %[[#]] = OpGroupNonUniformAny %[[#bool]] %[[#scope]] %[[#param]]
   %0 = call token @llvm.experimental.convergence.entry()
   %ret = call i1 @llvm.spv.wave.any(i1 %p1) [ "convergencectrl"(token %0) ]
   ret i1 %ret

@@ -7,45 +7,45 @@
 ; CHECK: OpCapability BFloat16ConversionINTEL
 ; CHECK: OpExtension "SPV_INTEL_bfloat16_conversion"
 
-; CHECK-DAG: %[[VoidTy:.*]] = OpTypeVoid
-; CHECK-DAG: %[[Int16Ty:.*]] = OpTypeInt 16 0
-; CHECK-DAG: %[[FP32Ty:.*]] = OpTypeFloat 32
-; CHECK-DAG: %[[VecFloat2:.*]] = OpTypeVector %[[FP32Ty]] 2
-; CHECK-DAG: %[[VecInt162:.*]] = OpTypeVector %[[Int16Ty]] 2
-; CHECK-DAG: %[[VecFloat3:.*]] = OpTypeVector %[[FP32Ty]] 3
-; CHECK-DAG: %[[VecInt163:.*]] = OpTypeVector %[[Int16Ty]] 3
-; CHECK-DAG: %[[VecFloat4:.*]] = OpTypeVector %[[FP32Ty]] 4
-; CHECK-DAG: %[[VecInt164:.*]] = OpTypeVector %[[Int16Ty]] 4
-; CHECK-DAG: %[[VecFloat8:.*]] = OpTypeVector %[[FP32Ty]] 8
-; CHECK-DAG: %[[VecInt168:.*]] = OpTypeVector %[[Int16Ty]] 8
-; CHECK-DAG: %[[VecFloat16:.*]] = OpTypeVector %[[FP32Ty]] 16
-; CHECK-DAG: %[[VecInt1616:.*]] = OpTypeVector %[[Int16Ty]] 16
-; CHECK-DAG: %[[IntConstId:.*]] = OpConstant %[[Int16Ty]] 67
-; CHECK-DAG: %[[FloatConstId:.*]] = OpConstant %[[FP32Ty]] 1.5
+; CHECK-DAG: %[[#VoidTy:]] = OpTypeVoid
+; CHECK-DAG: %[[#Int16Ty:]] = OpTypeInt 16 0
+; CHECK-DAG: %[[#FP32Ty:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VecFloat2:]] = OpTypeVector %[[#FP32Ty]] 2
+; CHECK-DAG: %[[#VecInt162:]] = OpTypeVector %[[#Int16Ty]] 2
+; CHECK-DAG: %[[#VecFloat3:]] = OpTypeVector %[[#FP32Ty]] 3
+; CHECK-DAG: %[[#VecInt163:]] = OpTypeVector %[[#Int16Ty]] 3
+; CHECK-DAG: %[[#VecFloat4:]] = OpTypeVector %[[#FP32Ty]] 4
+; CHECK-DAG: %[[#VecInt164:]] = OpTypeVector %[[#Int16Ty]] 4
+; CHECK-DAG: %[[#VecFloat8:]] = OpTypeVector %[[#FP32Ty]] 8
+; CHECK-DAG: %[[#VecInt168:]] = OpTypeVector %[[#Int16Ty]] 8
+; CHECK-DAG: %[[#VecFloat16:]] = OpTypeVector %[[#FP32Ty]] 16
+; CHECK-DAG: %[[#VecInt1616:]] = OpTypeVector %[[#Int16Ty]] 16
+; CHECK-DAG: %[[#IntConstId:]] = OpConstant %[[#Int16Ty]] 67
+; CHECK-DAG: %[[#FloatConstId:]] = OpConstant %[[#FP32Ty]] 1.5
 
-; CHECK: OpFunction %[[VoidTy]]
-; CHECK: %[[FP32ValId:.*]] = OpFunctionParameter %[[FP32Ty]]
-; CHECK: %[[FP32v8ValId:.*]] = OpFunctionParameter %[[VecFloat8]]
+; CHECK: OpFunction %[[#VoidTy]]
+; CHECK: %[[#FP32ValId:]] = OpFunctionParameter %[[#FP32Ty]]
+; CHECK: %[[#FP32v8ValId:]] = OpFunctionParameter %[[#VecFloat8]]
 
-; CHECK: %[[Int16ValId:.*]] = OpConvertFToBF16INTEL %[[Int16Ty]] %[[FP32ValId]]
-; CHECK: OpConvertBF16ToFINTEL %[[FP32Ty]] %[[Int16ValId]]
-; CHECK: %[[Int16v8ValId:.*]] = OpConvertFToBF16INTEL %[[VecInt168]] %[[FP32v8ValId]]
-; CHECK: OpConvertBF16ToFINTEL %[[VecFloat8]] %[[Int16v8ValId]]
-; CHECK: OpConvertFToBF16INTEL %[[Int16Ty]] %[[FloatConstId]]
-; CHECK: OpConvertBF16ToFINTEL %[[FP32Ty]] %[[IntConstId]]
+; CHECK: %[[#Int16ValId:]] = OpConvertFToBF16INTEL %[[#Int16Ty]] %[[#FP32ValId]]
+; CHECK: OpConvertBF16ToFINTEL %[[#FP32Ty]] %[[#Int16ValId]]
+; CHECK: %[[#Int16v8ValId:]] = OpConvertFToBF16INTEL %[[#VecInt168]] %[[#FP32v8ValId]]
+; CHECK: OpConvertBF16ToFINTEL %[[#VecFloat8]] %[[#Int16v8ValId]]
+; CHECK: OpConvertFToBF16INTEL %[[#Int16Ty]] %[[#FloatConstId]]
+; CHECK: OpConvertBF16ToFINTEL %[[#FP32Ty]] %[[#IntConstId]]
 
-; CHECK: OpConvertFToBF16INTEL %[[Int16Ty]]
-; CHECK: OpConvertFToBF16INTEL %[[VecInt162]]
-; CHECK: OpConvertFToBF16INTEL %[[VecInt163]]
-; CHECK: OpConvertFToBF16INTEL %[[VecInt164]]
-; CHECK: OpConvertFToBF16INTEL %[[VecInt168]]
-; CHECK: OpConvertFToBF16INTEL %[[VecInt1616]]
-; CHECK: OpConvertBF16ToFINTEL %[[FP32Ty]]
-; CHECK: OpConvertBF16ToFINTEL %[[VecFloat2]]
-; CHECK: OpConvertBF16ToFINTEL %[[VecFloat3]]
-; CHECK: OpConvertBF16ToFINTEL %[[VecFloat4]]
-; CHECK: OpConvertBF16ToFINTEL %[[VecFloat8]]
-; CHECK: OpConvertBF16ToFINTEL %[[VecFloat16]]
+; CHECK: OpConvertFToBF16INTEL %[[#Int16Ty]]
+; CHECK: OpConvertFToBF16INTEL %[[#VecInt162]]
+; CHECK: OpConvertFToBF16INTEL %[[#VecInt163]]
+; CHECK: OpConvertFToBF16INTEL %[[#VecInt164]]
+; CHECK: OpConvertFToBF16INTEL %[[#VecInt168]]
+; CHECK: OpConvertFToBF16INTEL %[[#VecInt1616]]
+; CHECK: OpConvertBF16ToFINTEL %[[#FP32Ty]]
+; CHECK: OpConvertBF16ToFINTEL %[[#VecFloat2]]
+; CHECK: OpConvertBF16ToFINTEL %[[#VecFloat3]]
+; CHECK: OpConvertBF16ToFINTEL %[[#VecFloat4]]
+; CHECK: OpConvertBF16ToFINTEL %[[#VecFloat8]]
+; CHECK: OpConvertBF16ToFINTEL %[[#VecFloat16]]
 
 target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-n8:16:32:64"
 target triple = "spir64-unknown-unknown"

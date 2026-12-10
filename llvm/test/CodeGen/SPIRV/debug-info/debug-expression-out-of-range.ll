@@ -5,36 +5,36 @@
 ; NonSemantic sets take no literals, so every DIExpression argument becomes a
 ; 32-bit OpConstant. An argument that does not fit is dropped.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[OK:%[0-9]+]] = OpString "ok"
-; CHECK-DAG: [[BIG:%[0-9]+]] = OpString "big"
-; CHECK-DAG: [[GBIG:%[0-9]+]] = OpString "gbig"
-; The trailing anchors keep e.g. [[C4]] from binding to "OpConstant %3 40".
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{ *$}}
-; CHECK-DAG: [[C4:%[0-9]+]] = OpConstant [[I32T]] 4{{ *$}}
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32T]] 5{{ *$}}
-; CHECK-DAG: [[C6:%[0-9]+]] = OpConstant [[I32T]] 6{{ *$}}
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8{{ *$}}
-; CHECK-DAG: [[NONE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInfoNone
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#OK:]] = OpString "ok"
+; CHECK-DAG: %[[#BIG:]] = OpString "big"
+; CHECK-DAG: %[[#GBIG:]] = OpString "gbig"
+; The trailing anchors keep e.g. %[[#C4]] from binding to "OpConstant %3 40".
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{ *$}}
+; CHECK-DAG: %[[#C4:]] = OpConstant %[[#I32T]] 4{{ *$}}
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32T]] 5{{ *$}}
+; CHECK-DAG: %[[#C6:]] = OpConstant %[[#I32T]] 6{{ *$}}
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8{{ *$}}
+; CHECK-DAG: %[[#NONE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInfoNone
 
 ; Both variables are collected and emitted; only the expressions differ.
-; CHECK-DAG: [[OKVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[OK]]
-; CHECK-DAG: [[BIGVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[BIG]]
+; CHECK-DAG: %[[#OKVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#OK]]
+; CHECK-DAG: %[[#BIGVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#BIG]]
 
-; CHECK-DAG: [[CONSTU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C8]] [[C4]]{{ *$}}
-; CHECK-DAG: [[SWAP:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C5]]{{ *$}}
-; CHECK-DAG: [[XDEREF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C6]]{{ *$}}
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[CONSTU]] [[SWAP]] [[XDEREF]]{{ *$}}
+; CHECK-DAG: %[[#CONSTU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C8]] %[[#C4]]{{ *$}}
+; CHECK-DAG: %[[#SWAP:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C5]]{{ *$}}
+; CHECK-DAG: %[[#XDEREF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C6]]{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#CONSTU]] %[[#SWAP]] %[[#XDEREF]]{{ *$}}
 
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[GBIG]] {{.*}} [[GBIG]] [[NONE]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#GBIG]] {{.*}} %[[#GBIG]] %[[#NONE]]
 
 ; Both allocas still become OpVariable, in declaration order; only the declare
 ; for the first one can be emitted.
-; CHECK: [[OKADDR:%[0-9]+]] = OpVariable {{%[0-9]+}} Function
-; CHECK: [[BIGADDR:%[0-9]+]] = OpVariable {{%[0-9]+}} Function
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[OKVAR]] [[OKADDR]] [[EXPR]]
+; CHECK: %[[#OKADDR:]] = OpVariable %[[#]] Function
+; CHECK: %[[#BIGADDR:]] = OpVariable %[[#]] Function
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#OKVAR]] %[[#OKADDR]] %[[#EXPR]]
 
 ; ONE: OpExtInst {{.*}} DebugOperation
 ; ONE: OpExtInst {{.*}} DebugOperation

@@ -6,11 +6,11 @@
 ; break-only chain used to make an outer selection merge branch into a nested
 ; selection's merge block.
 
-; CHECK-DAG: OpName %[[FALLTHROUGH:[0-9]+]] "fallthrough"
-; CHECK-DAG: OpName %[[BREAKS:[0-9]+]] "breaks"
-; CHECK-DAG: OpName %[[MIXED:[0-9]+]] "mixed"
+; CHECK-DAG: OpName %[[#FALLTHROUGH:]] "fallthrough"
+; CHECK-DAG: OpName %[[#BREAKS:]] "breaks"
+; CHECK-DAG: OpName %[[#MIXED:]] "mixed"
 
-; CHECK: %[[FALLTHROUGH]] = OpFunction
+; CHECK: %[[#FALLTHROUGH]] = OpFunction
 ; CHECK-COUNT-3: OpSelectionMerge
 ; CHECK: OpFunctionEnd
 define i32 @fallthrough(i32 %value) {
@@ -49,31 +49,31 @@ sw.epilog:
   ret i32 %result
 }
 
-; CHECK: %[[BREAKS]] = OpFunction
+; CHECK: %[[#BREAKS]] = OpFunction
 ; CHECK-NOT: OpSelectionMerge
-; CHECK: OpSelectionMerge %[[BREAK_EPILOG:[0-9]+]] None
-; CHECK-NEXT: OpBranchConditional %{{[0-9]+}} %[[BREAK_BB0:[0-9]+]] %[[BREAK_NEXT0:[0-9]+]]
-; CHECK: %[[BREAK_NEXT0]] = OpLabel
+; CHECK: OpSelectionMerge %[[#BREAK_EPILOG:]] None
+; CHECK-NEXT: OpBranchConditional %[[#]] %[[#BREAK_BB0:]] %[[#BREAK_NEXT0:]]
+; CHECK: %[[#BREAK_NEXT0]] = OpLabel
 ; CHECK-NOT: OpSelectionMerge
-; CHECK: OpSelectionMerge %[[BREAK_NEXT0_EXIT:[0-9]+]] None
-; CHECK-NEXT: OpBranchConditional %{{[0-9]+}} %[[BREAK_NEXT0_EXIT]] %[[BREAK_NEXT1:[0-9]+]]
-; CHECK: %[[BREAK_NEXT1]] = OpLabel
+; CHECK: OpSelectionMerge %[[#BREAK_NEXT0_EXIT:]] None
+; CHECK-NEXT: OpBranchConditional %[[#]] %[[#BREAK_NEXT0_EXIT]] %[[#BREAK_NEXT1:]]
+; CHECK: %[[#BREAK_NEXT1]] = OpLabel
 ; CHECK-NOT: OpSelectionMerge
-; CHECK: OpSelectionMerge %[[BREAK_NEXT1_EXIT:[0-9]+]] None
-; CHECK-NEXT: OpBranchConditional %{{[0-9]+}} %[[BREAK_NEXT1_EXIT]] %[[BREAK_CLEANUP:[0-9]+]]
-; CHECK: %[[BREAK_CLEANUP]] = OpLabel
-; CHECK: OpBranch %[[BREAK_NEXT1_EXIT]]
-; CHECK: %[[BREAK_NEXT1_EXIT]] = OpLabel
-; CHECK: OpBranchConditional %{{[0-9]+}} %[[BREAK_DEFAULT:[0-9]+]] %[[BREAK_NEXT0_EXIT]]
-; CHECK: %[[BREAK_DEFAULT]] = OpLabel
-; CHECK: OpBranch %[[BREAK_NEXT0_EXIT]]
-; CHECK: %[[BREAK_NEXT0_EXIT]] = OpLabel
-; CHECK: OpBranchConditional %{{[0-9]+}} %[[BREAK_BB1:[0-9]+]] %[[BREAK_EPILOG]]
-; CHECK: %[[BREAK_BB1]] = OpLabel
-; CHECK: OpBranch %[[BREAK_EPILOG]]
-; CHECK: %[[BREAK_BB0]] = OpLabel
-; CHECK: OpBranch %[[BREAK_EPILOG]]
-; CHECK: %[[BREAK_EPILOG]] = OpLabel
+; CHECK: OpSelectionMerge %[[#BREAK_NEXT1_EXIT:]] None
+; CHECK-NEXT: OpBranchConditional %[[#]] %[[#BREAK_NEXT1_EXIT]] %[[#BREAK_CLEANUP:]]
+; CHECK: %[[#BREAK_CLEANUP]] = OpLabel
+; CHECK: OpBranch %[[#BREAK_NEXT1_EXIT]]
+; CHECK: %[[#BREAK_NEXT1_EXIT]] = OpLabel
+; CHECK: OpBranchConditional %[[#]] %[[#BREAK_DEFAULT:]] %[[#BREAK_NEXT0_EXIT]]
+; CHECK: %[[#BREAK_DEFAULT]] = OpLabel
+; CHECK: OpBranch %[[#BREAK_NEXT0_EXIT]]
+; CHECK: %[[#BREAK_NEXT0_EXIT]] = OpLabel
+; CHECK: OpBranchConditional %[[#]] %[[#BREAK_BB1:]] %[[#BREAK_EPILOG]]
+; CHECK: %[[#BREAK_BB1]] = OpLabel
+; CHECK: OpBranch %[[#BREAK_EPILOG]]
+; CHECK: %[[#BREAK_BB0]] = OpLabel
+; CHECK: OpBranch %[[#BREAK_EPILOG]]
+; CHECK: %[[#BREAK_EPILOG]] = OpLabel
 ; CHECK-NOT: OpSelectionMerge
 ; CHECK: OpFunctionEnd
 define i32 @breaks(i32 %value) {
@@ -112,7 +112,7 @@ sw.epilog:
   ret i32 %result
 }
 
-; CHECK: %[[MIXED]] = OpFunction
+; CHECK: %[[#MIXED]] = OpFunction
 ; CHECK-COUNT-4: OpSelectionMerge
 ; CHECK: OpFunctionEnd
 define i32 @mixed(i32 %value) {

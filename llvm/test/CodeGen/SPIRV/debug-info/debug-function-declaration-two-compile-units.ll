@@ -6,23 +6,23 @@
 ; metadata. Both files get DebugCompilationUnit; the declaration is emitted with
 ; first.c as its source and parented under that compile unit.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH0:%[0-9]+]] = OpString "{{[/\\]}}tmp{{[/\\]}}first.c"
-; CHECK-DAG: [[PATH1:%[0-9]+]] = OpString "{{[/\\]}}tmp{{[/\\]}}second.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "fwd_decl"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32]] 100
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32]] 5
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0
-; CHECK-DAG: [[C10:%[0-9]+]] = OpConstant [[I32]] 10
-; CHECK-DAG: [[C128:%[0-9]+]] = OpConstant [[I32]] 128
-; CHECK-DAG: [[DS0:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH0]]
-; CHECK-DAG: [[CU0:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit [[C100]] [[C5]] [[DS0]] [[C0]]
-; CHECK-DAG: [[DS1:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH1]]
-; CHECK-DAG: [[CU1:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit [[C100]] [[C5]] [[DS1]] [[C0]]
-; CHECK-DAG: [[TF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeFunction [[C0]] [[VOID]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugFunctionDeclaration [[NAME]] [[TF]] [[DS0]] [[C10]] [[C0]] [[CU0]] [[NAME]] [[C128]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH0:]] = OpString "{{[/\\]}}tmp{{[/\\]}}first.c"
+; CHECK-DAG: %[[#PATH1:]] = OpString "{{[/\\]}}tmp{{[/\\]}}second.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "fwd_decl"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32]] 100
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32]] 5
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0
+; CHECK-DAG: %[[#C10:]] = OpConstant %[[#I32]] 10
+; CHECK-DAG: %[[#C128:]] = OpConstant %[[#I32]] 128
+; CHECK-DAG: %[[#DS0:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH0]]
+; CHECK-DAG: %[[#CU0:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit %[[#C100]] %[[#C5]] %[[#DS0]] %[[#C0]]
+; CHECK-DAG: %[[#DS1:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH1]]
+; CHECK-DAG: %[[#CU1:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit %[[#C100]] %[[#C5]] %[[#DS1]] %[[#C0]]
+; CHECK-DAG: %[[#TF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeFunction %[[#C0]] %[[#VOID]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDeclaration %[[#NAME]] %[[#TF]] %[[#DS0]] %[[#C10]] %[[#C0]] %[[#CU0]] %[[#NAME]] %[[#C128]]
 
 target triple = "spirv64-unknown-unknown"
 

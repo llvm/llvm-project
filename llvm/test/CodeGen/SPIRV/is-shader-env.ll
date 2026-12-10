@@ -9,7 +9,7 @@
 
 ; CHECK-DAG: OpCapability Shader
 ; CHECK-DAG: OpEntryPoint GLCompute %[[#entry:]] "main"
-; CHECK-NOT: OpTypeVector %{{.*}} 8
+; CHECK-NOT: OpTypeVector %[[#]] 8
 
 @GVec4 = internal addrspace(10) global <4 x double> zeroinitializer
 @Lows = internal addrspace(10) global <4 x i32> zeroinitializer

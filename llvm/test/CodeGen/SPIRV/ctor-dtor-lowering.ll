@@ -37,11 +37,11 @@ entry:
 ; CHECK-DAG: OpName %[[#FINI_OBJ:]] "__fini_array_object_my_destructor_{{[a-f0-9]+}}_65535"
 
 ; CHECK: %[[#INIT_KERNEL]] = OpFunction
-; CHECK: %{{[0-9]+}} = OpBitcast %{{[0-9]+}} %[[#INIT_START]]
-; CHECK: %{{[0-9]+}} = OpBitcast %{{[0-9]+}} %[[#INIT_END]]
+; CHECK: %[[#]] = OpBitcast %[[#]] %[[#INIT_START]]
+; CHECK: %[[#]] = OpBitcast %[[#]] %[[#INIT_END]]
 ; CHECK: OpFunctionEnd
 
 ; CHECK: %[[#FINI_KERNEL]] = OpFunction
-; CHECK: %{{[0-9]+}} = OpBitcast %{{[0-9]+}} %[[#FINI_START]]
-; CHECK: %{{[0-9]+}} = OpBitcast %{{[0-9]+}} %[[#FINI_END]]
+; CHECK: %[[#]] = OpBitcast %[[#]] %[[#FINI_START]]
+; CHECK: %[[#]] = OpBitcast %[[#]] %[[#FINI_END]]
 ; CHECK: OpFunctionEnd

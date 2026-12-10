@@ -6,43 +6,43 @@
 ; emitted before the composite that lists them. A forward-declared composite
 ; emits DebugInfoNone for Size and no members. Tag is 1 for a structure.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-SPIRV-DAG: [[str_float:%[0-9]+]] = OpString "float"
-; CHECK-SPIRV-DAG: [[str_S:%[0-9]+]] = OpString "S"
-; CHECK-SPIRV-DAG: [[str_a:%[0-9]+]] = OpString "a"
-; CHECK-SPIRV-DAG: [[str_b:%[0-9]+]] = OpString "b"
-; CHECK-SPIRV-DAG: [[str_Fwd:%[0-9]+]] = OpString "Fwd"
-; CHECK-SPIRV-DAG: [[str_Wide:%[0-9]+]] = OpString "Wide"
-; CHECK-SPIRV-DAG: [[str_ok:%[0-9]+]] = OpString "ok"
-; CHECK-SPIRV-DAG: [[str_huge:%[0-9]+]] = OpString "huge"
-; CHECK-SPIRV-DAG: [[str_Big:%[0-9]+]] = OpString "Big"
-; CHECK-SPIRV-DAG: [[str_wide:%[0-9]+]] = OpString "wide"
-; CHECK-SPIRV-DAG: [[c0:%[0-9]+]] = OpConstant [[i32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[c1:%[0-9]+]] = OpConstant [[i32]] 1{{$}}
-; CHECK-SPIRV-DAG: [[c32:%[0-9]+]] = OpConstant [[i32]] 32{{$}}
-; CHECK-SPIRV-DAG: [[c64:%[0-9]+]] = OpConstant [[i32]] 64{{$}}
-; CHECK-SPIRV-DAG: [[c16:%[0-9]+]] = OpConstant [[i32]] 16{{$}}
-; CHECK-SPIRV-DAG: [[dbgnone:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugInfoNone
-; CHECK-SPIRV-DAG: [[ds:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource
-; CHECK-SPIRV-DAG: [[cu:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugCompilationUnit
-; CHECK-SPIRV-DAG: [[basic_int:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_int]]
-; CHECK-SPIRV-DAG: [[basic_float:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_float]]
-; CHECK-SPIRV-DAG: [[member_a:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_a]] [[basic_int]] [[ds]] {{%[0-9]+}} [[c0]] [[c0]] [[c32]] [[c0]]{{$}}
-; CHECK-SPIRV-DAG: [[member_b:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_b]] [[basic_float]] [[ds]] {{%[0-9]+}} [[c0]] [[c32]] [[c32]] [[c0]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_S]] [[c1]] [[ds]] {{%[0-9]+}} [[c0]] [[cu]] {{%[0-9]+}} [[c64]] [[c0]] [[member_a]] [[member_b]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#i32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-SPIRV-DAG: %[[#str_float:]] = OpString "float"
+; CHECK-SPIRV-DAG: %[[#str_S:]] = OpString "S"
+; CHECK-SPIRV-DAG: %[[#str_a:]] = OpString "a"
+; CHECK-SPIRV-DAG: %[[#str_b:]] = OpString "b"
+; CHECK-SPIRV-DAG: %[[#str_Fwd:]] = OpString "Fwd"
+; CHECK-SPIRV-DAG: %[[#str_Wide:]] = OpString "Wide"
+; CHECK-SPIRV-DAG: %[[#str_ok:]] = OpString "ok"
+; CHECK-SPIRV-DAG: %[[#str_huge:]] = OpString "huge"
+; CHECK-SPIRV-DAG: %[[#str_Big:]] = OpString "Big"
+; CHECK-SPIRV-DAG: %[[#str_wide:]] = OpString "wide"
+; CHECK-SPIRV-DAG: %[[#c0:]] = OpConstant %[[#i32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#c1:]] = OpConstant %[[#i32]] 1{{$}}
+; CHECK-SPIRV-DAG: %[[#c32:]] = OpConstant %[[#i32]] 32{{$}}
+; CHECK-SPIRV-DAG: %[[#c64:]] = OpConstant %[[#i32]] 64{{$}}
+; CHECK-SPIRV-DAG: %[[#c16:]] = OpConstant %[[#i32]] 16{{$}}
+; CHECK-SPIRV-DAG: %[[#dbgnone:]] = OpExtInst %[[#void]] %[[#ext]] DebugInfoNone
+; CHECK-SPIRV-DAG: %[[#ds:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource
+; CHECK-SPIRV-DAG: %[[#cu:]] = OpExtInst %[[#void]] %[[#ext]] DebugCompilationUnit
+; CHECK-SPIRV-DAG: %[[#basic_int:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_int]]
+; CHECK-SPIRV-DAG: %[[#basic_float:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_float]]
+; CHECK-SPIRV-DAG: %[[#member_a:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_a]] %[[#basic_int]] %[[#ds]] %[[#]] %[[#c0]] %[[#c0]] %[[#c32]] %[[#c0]]{{$}}
+; CHECK-SPIRV-DAG: %[[#member_b:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_b]] %[[#basic_float]] %[[#ds]] %[[#]] %[[#c0]] %[[#c32]] %[[#c32]] %[[#c0]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_S]] %[[#c1]] %[[#ds]] %[[#]] %[[#c0]] %[[#cu]] %[[#]] %[[#c64]] %[[#c0]] %[[#member_a]] %[[#member_b]]{{$}}
 ; A forward declaration carries FlagFwdDecl (16) in its Flags operand.
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_Fwd]] [[c1]] [[ds]] {{%[0-9]+}} [[c0]] [[cu]] {{%[0-9]+}} [[dbgnone]] [[c16]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_Fwd]] %[[#c1]] %[[#ds]] %[[#]] %[[#c0]] %[[#cu]] %[[#]] %[[#dbgnone]] %[[#c16]]{{$}}
 
 ; A member whose Offset does not fit in 32 bits is dropped, and the composite
 ; still emits with its other members.
-; CHECK-SPIRV-DAG: [[member_ok:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_ok]] [[basic_int]] [[ds]] {{%[0-9]+}} [[c0]] [[c0]] [[c32]] [[c0]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_Wide]] [[c1]] [[ds]] {{%[0-9]+}} [[c0]] [[cu]] {{%[0-9]+}} [[c64]] [[c0]] [[member_ok]]{{$}}
-; CHECK-SPIRV-NOT: DebugTypeMember [[str_huge]]
-; CHECK-SPIRV-NOT: DebugTypeComposite [[str_Big]]
-; CHECK-SPIRV-NOT: DebugTypeBasic [[str_wide]]
+; CHECK-SPIRV-DAG: %[[#member_ok:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_ok]] %[[#basic_int]] %[[#ds]] %[[#]] %[[#c0]] %[[#c0]] %[[#c32]] %[[#c0]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_Wide]] %[[#c1]] %[[#ds]] %[[#]] %[[#c0]] %[[#cu]] %[[#]] %[[#c64]] %[[#c0]] %[[#member_ok]]{{$}}
+; CHECK-SPIRV-NOT: DebugTypeMember %[[#str_huge]]
+; CHECK-SPIRV-NOT: DebugTypeComposite %[[#str_Big]]
+; CHECK-SPIRV-NOT: DebugTypeBasic %[[#str_wide]]
 
 define spir_func void @test() !dbg !13 {
 entry:

@@ -5,21 +5,21 @@
 ; Empty full path is still lowered: OpString "", DebugSource for that file operand,
 ; then DebugFunctionDeclaration (same idea as SPIRV-LLVM-Translator getSource).
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}tmp{{[/\\]}}path-null.c"
-; CHECK-DAG: [[EMPTY:%[0-9]+]] = OpString ""
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "no_file_path"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32]] 100
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32]] 5
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0
-; CHECK-DAG: [[C128:%[0-9]+]] = OpConstant [[I32]] 128
-; CHECK-DAG: [[DS_CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit [[C100]] [[C5]] [[DS_CU]] [[C0]]
-; CHECK-DAG: [[TF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeFunction [[C0]] [[VOID]]
-; CHECK-DAG: [[DS_DECL:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[EMPTY]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugFunctionDeclaration [[NAME]] [[TF]] [[DS_DECL]] [[C0]] [[C0]] [[CU]] [[NAME]] [[C128]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}tmp{{[/\\]}}path-null.c"
+; CHECK-DAG: %[[#EMPTY:]] = OpString ""
+; CHECK-DAG: %[[#NAME:]] = OpString "no_file_path"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32]] 100
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32]] 5
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0
+; CHECK-DAG: %[[#C128:]] = OpConstant %[[#I32]] 128
+; CHECK-DAG: %[[#DS_CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit %[[#C100]] %[[#C5]] %[[#DS_CU]] %[[#C0]]
+; CHECK-DAG: %[[#TF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeFunction %[[#C0]] %[[#VOID]]
+; CHECK-DAG: %[[#DS_DECL:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#EMPTY]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDeclaration %[[#NAME]] %[[#TF]] %[[#DS_DECL]] %[[#C0]] %[[#C0]] %[[#CU]] %[[#NAME]] %[[#C128]]
 
 target triple = "spirv64-unknown-unknown"
 

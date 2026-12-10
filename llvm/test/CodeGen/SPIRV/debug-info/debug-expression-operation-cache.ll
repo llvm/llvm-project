@@ -6,26 +6,26 @@
 ; order. They cannot share a DebugExpression (different MDNodes, different
 ; operand order), but each DebugOperation must be emitted once and reused.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; The trailing anchors keep e.g. [[C4]] from binding to "OpConstant %3 40".
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{ *$}}
-; CHECK-DAG: [[C3:%[0-9]+]] = OpConstant [[I32T]] 3{{ *$}}
-; CHECK-DAG: [[C4:%[0-9]+]] = OpConstant [[I32T]] 4{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; The trailing anchors keep e.g. %[[#C4]] from binding to "OpConstant %3 40".
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{ *$}}
+; CHECK-DAG: %[[#C3:]] = OpConstant %[[#I32T]] 3{{ *$}}
+; CHECK-DAG: %[[#C4:]] = OpConstant %[[#I32T]] 4{{ *$}}
 
-; CHECK-DAG: [[ANAME:%[0-9]+]] = OpString "a"
-; CHECK-DAG: [[BNAME:%[0-9]+]] = OpString "b"
-; CHECK-DAG: [[DEREF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C0]]{{ *$}}
-; CHECK-DAG: [[PLUSU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C3]] [[C4]]{{ *$}}
-; CHECK-DAG: [[EXPR1:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[PLUSU]] [[DEREF]]{{ *$}}
-; CHECK-DAG: [[EXPR2:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[DEREF]] [[PLUSU]]{{ *$}}
+; CHECK-DAG: %[[#ANAME:]] = OpString "a"
+; CHECK-DAG: %[[#BNAME:]] = OpString "b"
+; CHECK-DAG: %[[#DEREF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C0]]{{ *$}}
+; CHECK-DAG: %[[#PLUSU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C3]] %[[#C4]]{{ *$}}
+; CHECK-DAG: %[[#EXPR1:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#PLUSU]] %[[#DEREF]]{{ *$}}
+; CHECK-DAG: %[[#EXPR2:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#DEREF]] %[[#PLUSU]]{{ *$}}
 
-; CHECK-DAG: [[AVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[ANAME]]
-; CHECK-DAG: [[BVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[BNAME]]
+; CHECK-DAG: %[[#AVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#ANAME]]
+; CHECK-DAG: %[[#BVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#BNAME]]
 
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[AVAR]] {{%[0-9]+}} [[EXPR1]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[BVAR]] {{%[0-9]+}} [[EXPR2]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#AVAR]] %[[#]] %[[#EXPR1]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#BVAR]] %[[#]] %[[#EXPR2]]
 
 ; COUNT: OpExtInst {{.*}} DebugOperation
 ; COUNT: OpExtInst {{.*}} DebugOperation

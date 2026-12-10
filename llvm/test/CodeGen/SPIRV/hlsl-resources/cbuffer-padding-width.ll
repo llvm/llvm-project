@@ -7,33 +7,33 @@
 ; Padding shares its integer type with real members of the same width and must
 ; not be named.
 
-; CHECK-DAG: %[[U8:[0-9]+]] = OpTypeInt 8 0
-; CHECK-DAG: %[[U16:[0-9]+]] = OpTypeInt 16 0
-; CHECK-DAG: %[[U32:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[HALF:[0-9]+]] = OpTypeFloat 16
-; CHECK-DAG: %[[FLOAT:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[VEC4:[0-9]+]] = OpTypeVector %[[FLOAT]] 4
+; CHECK-DAG: %[[#U8:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#U16:]] = OpTypeInt 16 0
+; CHECK-DAG: %[[#U32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#HALF:]] = OpTypeFloat 16
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC4:]] = OpTypeVector %[[#FLOAT]] 4
 
 ; 12 bytes: i32.
-; CHECK-DAG: %[[A:[0-9]+]] = OpTypeStruct %[[FLOAT]] %[[U32]] %[[VEC4]]
-; CHECK-DAG: OpMemberDecorate %[[A]] 1 Offset 4
-; CHECK-DAG: OpMemberDecorate %[[A]] 2 Offset 16
+; CHECK-DAG: %[[#A:]] = OpTypeStruct %[[#FLOAT]] %[[#U32]] %[[#VEC4]]
+; CHECK-DAG: OpMemberDecorate %[[#A]] 1 Offset 4
+; CHECK-DAG: OpMemberDecorate %[[#A]] 2 Offset 16
 ; 14 bytes: i16.
-; CHECK-DAG: %[[B:[0-9]+]] = OpTypeStruct %[[HALF]] %[[U16]] %[[VEC4]]
-; CHECK-DAG: OpMemberDecorate %[[B]] 1 Offset 2
-; CHECK-DAG: OpMemberDecorate %[[B]] 2 Offset 16
+; CHECK-DAG: %[[#B:]] = OpTypeStruct %[[#HALF]] %[[#U16]] %[[#VEC4]]
+; CHECK-DAG: OpMemberDecorate %[[#B]] 1 Offset 2
+; CHECK-DAG: OpMemberDecorate %[[#B]] 2 Offset 16
 ; 3 bytes (odd): i8, shared with the real i8 member.
-; CHECK-DAG: %[[C:[0-9]+]] = OpTypeStruct %[[U8]] %[[U8]] %[[FLOAT]]
-; CHECK-DAG: OpMemberDecorate %[[C]] 1 Offset 1
-; CHECK-DAG: OpMemberDecorate %[[C]] 2 Offset 4
+; CHECK-DAG: %[[#C:]] = OpTypeStruct %[[#U8]] %[[#U8]] %[[#FLOAT]]
+; CHECK-DAG: OpMemberDecorate %[[#C]] 1 Offset 1
+; CHECK-DAG: OpMemberDecorate %[[#C]] 2 Offset 4
 ; 4 bytes between real i32 members: one shared i32 type.
-; CHECK-DAG: %[[D:[0-9]+]] = OpTypeStruct %[[U32]] %[[U32]] %[[U32]]
-; CHECK-DAG: OpMemberDecorate %[[D]] 1 Offset 4
-; CHECK-DAG: OpMemberDecorate %[[D]] 2 Offset 8
+; CHECK-DAG: %[[#D:]] = OpTypeStruct %[[#U32]] %[[#U32]] %[[#U32]]
+; CHECK-DAG: OpMemberDecorate %[[#D]] 1 Offset 4
+; CHECK-DAG: OpMemberDecorate %[[#D]] 2 Offset 8
 ; 4 bytes at offset 2: i32 would be misaligned, so i16.
-; CHECK-DAG: %[[E:[0-9]+]] = OpTypeStruct %[[HALF]] %[[U16]] %[[HALF]]
-; CHECK-DAG: OpMemberDecorate %[[E]] 1 Offset 2
-; CHECK-DAG: OpMemberDecorate %[[E]] 2 Offset 6
+; CHECK-DAG: %[[#E:]] = OpTypeStruct %[[#HALF]] %[[#U16]] %[[#HALF]]
+; CHECK-DAG: OpMemberDecorate %[[#E]] 1 Offset 2
+; CHECK-DAG: OpMemberDecorate %[[#E]] 2 Offset 6
 
 %A = type <{ float, target("spirv.Padding", 12), <4 x float> }>
 %B = type <{ half, target("spirv.Padding", 14), <4 x float> }>

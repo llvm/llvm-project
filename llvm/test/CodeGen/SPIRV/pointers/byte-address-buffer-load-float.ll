@@ -1,8 +1,8 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: [[AC:%[0-9]+]] = OpAccessChain {{.*}}
-; CHECK-DAG: OpLoad {{.*}} [[AC]]
+; CHECK-DAG: %[[#AC:]] = OpAccessChain {{.*}}
+; CHECK-DAG: OpLoad {{.*}} %[[#AC]]
 ; CHECK-DAG: OpBitcast
 ; CHECK-NOT: OpTypeVector
 ; CHECK: OpStore {{.*}}

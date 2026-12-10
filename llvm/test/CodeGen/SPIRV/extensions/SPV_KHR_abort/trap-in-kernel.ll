@@ -7,7 +7,7 @@
 
 ; CHECK-DAG: OpCapability AbortKHR
 ; CHECK-DAG: OpExtension "SPV_KHR_abort"
-; CHECK-DAG: OpEntryPoint Kernel %{{[0-9]+}} "test_kernel"
+; CHECK-DAG: OpEntryPoint Kernel %[[#]] "test_kernel"
 
 ;; __assert_fail_internal: trap → OpAbortKHR.
 ; CHECK:      OpFunction

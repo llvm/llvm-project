@@ -5,24 +5,24 @@
 ; The global uses address space 1 so the backend emits a module-scope
 ; CrossWorkgroup OpVariable (default-AS globals become function-local copies).
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}AAAAAAAAAA{{[/\\]}}BBBBBBBB{{[/\\]}}CCCCCCCCC{{[/\\]}}debug-global-variable.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "g_value"
-; CHECK-DAG: [[STR_INT:%[0-9]+]] = OpString "int"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32T]] 100
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32T]] 5
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32T]] 42
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8
-; CHECK-DAG: [[C32:%[0-9]+]] = OpConstant [[I32T]] 32
-; CHECK-DAG: [[C4ENC:%[0-9]+]] = OpConstant [[I32T]] 4
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit [[C100]] [[C5]] [[DS]] [[C0]]
-; CHECK-DAG: [[DTI:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic [[STR_INT]] [[C32]] [[C4ENC]] [[C0]]
-; CHECK-DAG: [[GV:%[0-9]+]] = OpVariable {{.*}} CrossWorkgroup
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[NAME]] [[DTI]] [[DS]] [[C42]] [[C0]] [[CU]] [[NAME]] [[GV]] [[C8]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}AAAAAAAAAA{{[/\\]}}BBBBBBBB{{[/\\]}}CCCCCCCCC{{[/\\]}}debug-global-variable.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "g_value"
+; CHECK-DAG: %[[#STR_INT:]] = OpString "int"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32T]] 100
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32T]] 5
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32T]] 42
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8
+; CHECK-DAG: %[[#C32:]] = OpConstant %[[#I32T]] 32
+; CHECK-DAG: %[[#C4ENC:]] = OpConstant %[[#I32T]] 4
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit %[[#C100]] %[[#C5]] %[[#DS]] %[[#C0]]
+; CHECK-DAG: %[[#DTI:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic %[[#STR_INT]] %[[#C32]] %[[#C4ENC]] %[[#C0]]
+; CHECK-DAG: %[[#GV:]] = OpVariable {{.*}} CrossWorkgroup
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#NAME]] %[[#DTI]] %[[#DS]] %[[#C42]] %[[#C0]] %[[#CU]] %[[#NAME]] %[[#GV]] %[[#C8]]
 
 target triple = "spirv64-unknown-unknown"
 

@@ -7,24 +7,24 @@
 ; make DebugGlobalVariable use that OpVariable and skip the expression.
 ; We check that both reuse one DebugExpression.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[XNAME:%[0-9]+]] = OpString "x"
-; CHECK-DAG: [[SMALL:%[0-9]+]] = OpString "Small"
-; The trailing anchors keep e.g. [[C7]] from binding to "OpConstant %3 72".
-; CHECK-DAG: [[C7:%[0-9]+]] = OpConstant [[I32T]] 7{{ *$}}
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8{{ *$}}
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32T]] 42{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#XNAME:]] = OpString "x"
+; CHECK-DAG: %[[#SMALL:]] = OpString "Small"
+; The trailing anchors keep e.g. %[[#C7]] from binding to "OpConstant %3 72".
+; CHECK-DAG: %[[#C7:]] = OpConstant %[[#I32T]] 7{{ *$}}
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8{{ *$}}
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32T]] 42{{ *$}}
 
-; CHECK-DAG: [[CONSTU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C8]] [[C42]]{{ *$}}
-; CHECK-DAG: [[SV:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C7]]{{ *$}}
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[CONSTU]] [[SV]]{{ *$}}
+; CHECK-DAG: %[[#CONSTU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C8]] %[[#C42]]{{ *$}}
+; CHECK-DAG: %[[#SV:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C7]]{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#CONSTU]] %[[#SV]]{{ *$}}
 
-; CHECK-DAG: [[XVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[XNAME]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[SMALL]] {{.*}} [[SMALL]] [[EXPR]]
+; CHECK-DAG: %[[#XVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#XNAME]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#SMALL]] {{.*}} %[[#SMALL]] %[[#EXPR]]
 
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[XVAR]] {{%[0-9]+}} [[EXPR]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#XVAR]] %[[#]] %[[#EXPR]]
 
 ; COUNT: OpExtInst {{.*}} DebugOperation
 ; COUNT: OpExtInst {{.*}} DebugOperation

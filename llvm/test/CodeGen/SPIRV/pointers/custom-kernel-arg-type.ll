@@ -1,10 +1,10 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK: %[[TyInt:.*]] = OpTypeInt 8 0
-; CHECK: %[[TyPtr:.*]] = OpTypePointer {{[a-zA-Z]+}} %[[TyInt]]
-; CHECK: OpFunctionParameter %[[TyPtr]]
-; CHECK: OpFunctionParameter %[[TyPtr]]
+; CHECK: %[[#TyInt:]] = OpTypeInt 8 0
+; CHECK: %[[#TyPtr:]] = OpTypePointer {{[a-zA-Z]+}} %[[#TyInt]]
+; CHECK: OpFunctionParameter %[[#TyPtr]]
+; CHECK: OpFunctionParameter %[[#TyPtr]]
 
 %struct.my_kernel_data = type { i32, i32, i32, i32, i32 }
 %struct.my_struct = type { i32, i32 }

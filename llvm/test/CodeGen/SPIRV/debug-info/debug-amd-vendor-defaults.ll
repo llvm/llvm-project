@@ -27,34 +27,34 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-declare-untyped-variable=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-VOID %}
 
 ; CHECK-FWD-ON:       OpExtension "SPV_KHR_relaxed_extended_instruction"
-; CHECK-DAG:    [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG:    [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG:    [[STR_S:%[0-9]+]] = OpString "S"
-; CHECK-DAG:    [[STR_X:%[0-9]+]] = OpString "x"
-; CHECK-FWD-ON-DAG:   [[STR_NEXT:%[0-9]+]] = OpString "next"
+; CHECK-DAG:    %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG:    %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG:    %[[#STR_S:]] = OpString "S"
+; CHECK-DAG:    %[[#STR_X:]] = OpString "x"
+; CHECK-FWD-ON-DAG:   %[[#STR_NEXT:]] = OpString "next"
 
-; CHECK: [[LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock
-; CHECK: [[DISC:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlockDiscriminator {{%[0-9]+}} {{%[0-9]+}} [[LB]]
+; CHECK: %[[#LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock
+; CHECK: %[[#DISC:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlockDiscriminator %[[#]] %[[#]] %[[#LB]]
 
-; CHECK:     [[MEM_X:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeMember [[STR_X]]
-; CHECK-FWD-OFF:  [[COMP:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeComposite [[STR_S]] {{.*}} [[MEM_X]]{{$}}
-; CHECK-FWD-OFF:  OpExtInst [[VOID]] [[EXT]] DebugTypePointer [[COMP]]
-; CHECK-FWD-ON:   [[PTR:%[0-9]+]] = OpExtInstWithForwardRefsKHR [[VOID]] [[EXT]] DebugTypePointer [[COMP:%[0-9]+]]
-; CHECK-FWD-ON:   [[MEM_NEXT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeMember [[STR_NEXT]] [[PTR]]
-; CHECK-FWD-ON:   [[COMP]] = OpExtInst [[VOID]] [[EXT]] DebugTypeComposite [[STR_S]] {{.*}} [[MEM_X]] [[MEM_NEXT]]{{$}}
+; CHECK:     %[[#MEM_X:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeMember %[[#STR_X]]
+; CHECK-FWD-OFF:  %[[#COMP:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeComposite %[[#STR_S]] {{.*}} %[[#MEM_X]]{{$}}
+; CHECK-FWD-OFF:  OpExtInst %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#COMP]]
+; CHECK-FWD-ON:   %[[#PTR:]] = OpExtInstWithForwardRefsKHR %[[#VOID]] %[[#EXT]] DebugTypePointer %[[#COMP:]]
+; CHECK-FWD-ON:   %[[#MEM_NEXT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeMember %[[#STR_NEXT]] %[[#PTR]]
+; CHECK-FWD-ON:   %[[#COMP]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeComposite %[[#STR_S]] {{.*}} %[[#MEM_X]] %[[#MEM_NEXT]]{{$}}
 
-; CHECK:    [[LV:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[STR_X]]
-; CHECK:    [[VAR:%[0-9]+]] = OpUntypedVariableKHR {{%[0-9]+}} Function
-; CHECK-DECL-ON: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[LV]] [[VAR]]
+; CHECK:    %[[#LV:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#STR_X]]
+; CHECK:    %[[#VAR:]] = OpUntypedVariableKHR %[[#]] Function
+; CHECK-DECL-ON: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#LV]] %[[#VAR]]
 ; CHECK-VAL-LB-ON: error: {{.*}}NonSemantic.Shader.DebugInfo.100 DebugScope: expected operand Scope must be a result id of a lexical scope
 ; CHECK-VAL-DECL-ON: error: {{.*}}NonSemantic.Shader.DebugInfo.100 DebugDeclare: expected operand Variable must be a result id of OpVariable or OpFunctionParameter
 ; CHECK-VAL-VOID: error: {{.*}}Duplicate non-aggregate type declarations are not allowed. Opcode: TypeVoid
 
-; CHECK-LB-OFF-NOT: DebugScope [[DISC]]
-; CHECK-LB-OFF:     OpExtInst [[VOID]] [[EXT]] DebugScope [[LB]]
-; CHECK-LB-OFF-NOT: DebugScope [[DISC]]
-; CHECK-LB-ON:      OpExtInst [[VOID]] [[EXT]] DebugScope [[DISC]]
-; CHECK-LB-ON-NOT:  DebugScope [[LB]]
+; CHECK-LB-OFF-NOT: DebugScope %[[#DISC]]
+; CHECK-LB-OFF:     OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#LB]]
+; CHECK-LB-OFF-NOT: DebugScope %[[#DISC]]
+; CHECK-LB-ON:      OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DISC]]
+; CHECK-LB-ON-NOT:  DebugScope %[[#LB]]
 
 define spir_func i32 @foo(i32 %N) !dbg !6 {
 entry:

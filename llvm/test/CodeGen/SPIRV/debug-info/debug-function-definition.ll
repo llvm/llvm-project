@@ -4,23 +4,23 @@
 ; Exercise NonSemantic DebugFunctionDefinition for defined functions, including
 ; per-function emitter state across multiple definitions in one module.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-function-definition.c"
-; CHECK-DAG: [[NAME1:%[0-9]+]] = OpString "add_one"
-; CHECK-DAG: [[NAME2:%[0-9]+]] = OpString "add_two"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit {{.*}}
-; CHECK-DAG: [[TF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeFunction {{.*}}
-; CHECK-DAG: [[DF1:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME1]] [[TF]] [[DS]] {{.*}}
-; CHECK-DAG: [[DF2:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME2]] [[TF]] [[DS]] {{.*}}
-; CHECK: [[ADD_ONE:%[0-9]+]] = OpFunction
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-function-definition.c"
+; CHECK-DAG: %[[#NAME1:]] = OpString "add_one"
+; CHECK-DAG: %[[#NAME2:]] = OpString "add_two"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit {{.*}}
+; CHECK-DAG: %[[#TF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeFunction {{.*}}
+; CHECK-DAG: %[[#DF1:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME1]] %[[#TF]] %[[#DS]] {{.*}}
+; CHECK-DAG: %[[#DF2:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME2]] %[[#TF]] %[[#DS]] {{.*}}
+; CHECK: %[[#ADD_ONE:]] = OpFunction
 ; CHECK: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF1]] [[ADD_ONE]]
-; CHECK: [[ADD_TWO:%[0-9]+]] = OpFunction
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF1]] %[[#ADD_ONE]]
+; CHECK: %[[#ADD_TWO:]] = OpFunction
 ; CHECK: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF2]] [[ADD_TWO]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF2]] %[[#ADD_TWO]]
 
 target triple = "spirv64-unknown-unknown"
 
