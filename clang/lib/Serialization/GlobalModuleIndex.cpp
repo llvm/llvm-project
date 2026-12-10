@@ -32,6 +32,7 @@
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstdio>
+#include <limits>
 using namespace clang;
 using namespace serialization;
 
@@ -110,7 +111,7 @@ public:
     using namespace llvm::support;
 
     data_type Result;
-    while (DataLen > 0) {
+    while (DataLen >= 4) {
       unsigned ID = endian::readNext<uint32_t, llvm::endianness::little>(d);
       Result.push_back(ID);
       DataLen -= 4;
@@ -123,6 +124,18 @@ public:
 typedef llvm::OnDiskIterableChainedHashTable<IdentifierIndexReaderTrait>
     IdentifierIndexTable;
 
+} // namespace
+
+/// Whether the header and the bucket array of an on-disk hash table with
+/// 32-bit offsets, whose buckets start at \p Offset, lie inside \p Blob.
+static bool isValidHashTableOffset(StringRef Blob, uint64_t Offset) {
+  constexpr size_t HeaderSize = 2 * sizeof(uint32_t);
+  if (Offset % alignof(uint32_t) || Offset > Blob.size() ||
+      Blob.size() - Offset < HeaderSize)
+    return false;
+  uint32_t NumBuckets = llvm::support::endian::read32le(Blob.data() + Offset);
+  return NumBuckets != 0 &&
+         NumBuckets <= (Blob.size() - Offset - HeaderSize) / sizeof(uint32_t);
 }
 
 GlobalModuleIndex::GlobalModuleIndex(
@@ -133,6 +146,15 @@ GlobalModuleIndex::GlobalModuleIndex(
   auto Fail = [&](llvm::Error &&Err) {
     report_fatal_error("Module index '" + Buffer->getBufferIdentifier() +
                        "' failed: " + toString(std::move(Err)));
+  };
+
+  // A malformed index is dropped as a whole; an empty index makes no lookups
+  // faster but is otherwise harmless.
+  auto Invalidate = [&] {
+    Modules.clear();
+    UnresolvedModules.clear();
+    delete static_cast<IdentifierIndexTable *>(IdentifierIndex);
+    IdentifierIndex = nullptr;
   };
 
   llvm::TimeTraceScope TimeScope("Module LoadIndex");
@@ -192,8 +214,20 @@ GlobalModuleIndex::GlobalModuleIndex(
       break;
 
     case MODULE: {
+      // ID, size, modification time, file name length and number of
+      // dependencies.
+      if (Record.size() < 5) {
+        Invalidate();
+        return;
+      }
       unsigned Idx = 0;
       unsigned ID = Record[Idx++];
+
+      // Module IDs are written in increasing order.
+      if (ID < Modules.size() || ID == std::numeric_limits<unsigned>::max()) {
+        Invalidate();
+        return;
+      }
 
       // Make room for this module's information.
       if (ID == Modules.size())
@@ -206,21 +240,26 @@ GlobalModuleIndex::GlobalModuleIndex(
       Modules[ID].Size = Record[Idx++];
       Modules[ID].ModTime = Record[Idx++];
 
-      // File name.
-      unsigned NameLen = Record[Idx++];
+      // File name; the number of dependencies follows it.
+      uint64_t NameLen = Record[Idx++];
+      if (NameLen >= Record.size() - Idx) {
+        Invalidate();
+        return;
+      }
       Modules[ID].FileName.assign(Record.begin() + Idx,
                                   Record.begin() + Idx + NameLen);
       Idx += NameLen;
 
-      // Dependencies
-      unsigned NumDeps = Record[Idx++];
+      // Dependencies, up to the end of the record.
+      uint64_t NumDeps = Record[Idx++];
+      if (NumDeps != Record.size() - Idx) {
+        Invalidate();
+        return;
+      }
       Modules[ID].Dependencies.insert(Modules[ID].Dependencies.end(),
                                       Record.begin() + Idx,
                                       Record.begin() + Idx + NumDeps);
       Idx += NumDeps;
-
-      // Make sure we're at the end of the record.
-      assert(Idx == Record.size() && "More module info?");
 
       // Record this module as an unresolved module.
       // FIXME: this doesn't work correctly for module names containing path
@@ -233,6 +272,11 @@ GlobalModuleIndex::GlobalModuleIndex(
     }
 
     case IDENTIFIER_INDEX:
+      if (Record.empty() ||
+          (Record[0] && !isValidHashTableOffset(Blob, Record[0]))) {
+        Invalidate();
+        return;
+      }
       // Wire up the identifier index.
       if (Record[0]) {
         IdentifierIndex = IdentifierIndexTable::Create(
@@ -296,8 +340,10 @@ void GlobalModuleIndex::getModuleDependencies(
   // Record dependencies.
   Dependencies.clear();
   ArrayRef<unsigned> StoredDependencies = Modules[Known->second].Dependencies;
-  for (unsigned I = 0, N = StoredDependencies.size(); I != N; ++I) {
-    if (ModuleFile *MF = Modules[I].File)
+  for (unsigned DependencyID : StoredDependencies) {
+    if (DependencyID >= Modules.size())
+      continue;
+    if (ModuleFile *MF = Modules[DependencyID].File)
       Dependencies.push_back(MF);
   }
 }
@@ -319,6 +365,8 @@ bool GlobalModuleIndex::lookupIdentifier(StringRef Name, HitSet &Hits) {
   }
 
   for (unsigned ModuleID : *Known) {
+    if (ModuleID >= Modules.size())
+      continue;
     if (ModuleFile *MF = Modules[ModuleID].File)
       Hits.insert(MF);
   }
@@ -511,6 +559,8 @@ namespace {
       // The first bit indicates whether this identifier is interesting.
       // That's all we care about.
       using namespace llvm::support;
+      if (DataLen < sizeof(IdentifierID))
+        return std::make_pair(k, false);
       IdentifierID RawID =
           endian::readNext<IdentifierID, llvm::endianness::little>(d);
       bool IsInteresting = RawID & 0x01;
@@ -621,6 +671,11 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
 
     // Handle module dependencies.
     if (State == ControlBlock && Code == IMPORT) {
+      // Kind, location, module name length, standard C++ module flag and C++20
+      // module or prebuilt header unit flag.
+      if (Record.size() < 5)
+        return llvm::createStringError(std::errc::illegal_byte_sequence,
+                                       "malformed IMPORT record");
       unsigned Idx = 0;
       // Read information about the AST file.
 
@@ -640,6 +695,12 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
       // Skip C++20 modules and prebuilt header units.
       if (IsCXX20ModuleOrPrebuiltHeaderUnit)
         continue;
+
+      // Size, modification time, implicit module suffix length and file name
+      // length.
+      if (Record.size() < Idx + 4)
+        return llvm::createStringError(std::errc::illegal_byte_sequence,
+                                       "malformed IMPORT record");
 
       // Load stored size/modification time.
       off_t StoredSize = (off_t)Record[Idx++];
@@ -682,7 +743,11 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
     }
 
     // Handle the identifier table
-    if (State == ASTBlock && Code == IDENTIFIER_TABLE && Record[0] > 0) {
+    if (State == ASTBlock && Code == IDENTIFIER_TABLE && !Record.empty() &&
+        Record[0] > 0) {
+      if (!isValidHashTableOffset(Blob, Record[0]))
+        return llvm::createStringError(std::errc::illegal_byte_sequence,
+                                       "malformed IDENTIFIER_TABLE record");
       typedef llvm::OnDiskIterableChainedHashTable<
           InterestingASTIdentifierLookupTrait> InterestingIdentifierTable;
       std::unique_ptr<InterestingIdentifierTable> Table(
@@ -703,6 +768,9 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
 
     // Get Signature.
     if (State == DiagnosticOptionsBlock && Code == SIGNATURE) {
+      if (Blob.size() != ASTFileSignature::size)
+        return llvm::createStringError(std::errc::illegal_byte_sequence,
+                                       "malformed SIGNATURE record");
       auto Signature = ASTFileSignature::create(Blob.begin(), Blob.end());
       assert(Signature != ASTFileSignature::createDummy() &&
              "Dummy AST file signature not backpatched in ASTWriter.");

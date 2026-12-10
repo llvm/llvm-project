@@ -1,6 +1,8 @@
 add_clang_unittest(SerializationTests
   ForceCheckFileInputTest.cpp
+  GlobalModuleIndexTest.cpp
   InMemoryModuleCacheTest.cpp
+  MalformedASTFileTest.cpp
   ModuleCacheTest.cpp
   NamespaceLookupTest.cpp
   CommentsTest.cpp

@@ -672,6 +672,13 @@ void ASTDeclReader::VisitPragmaCommentDecl(PragmaCommentDecl *D) {
   D->setLocation(readSourceLocation());
   D->CommentKind = (PragmaMSCommentKind)Record.readInt();
   std::string Arg = readString();
+  // The trailing storage was sized from the first value of the record (see
+  // ASTReader::ReadDeclRecord); the argument must match it.
+  if (Arg.size() != Record[0]) {
+    Reader.Error("malformed pragma comment declaration in AST file");
+    D->getTrailingObjects()[0] = '\0';
+    return;
+  }
   memcpy(D->getTrailingObjects(), Arg.data(), Arg.size());
   D->getTrailingObjects()[Arg.size()] = '\0';
 }
@@ -680,11 +687,19 @@ void ASTDeclReader::VisitPragmaDetectMismatchDecl(PragmaDetectMismatchDecl *D) {
   VisitDecl(D);
   D->setLocation(readSourceLocation());
   std::string Name = readString();
+  std::string Value = readString();
+  // The trailing storage was sized from the first value of the record (see
+  // ASTReader::ReadDeclRecord); the name and value must match it.
+  if (uint64_t(Name.size()) + 1 + Value.size() != Record[0]) {
+    Reader.Error("malformed pragma detect_mismatch declaration in AST file");
+    D->getTrailingObjects()[0] = '\0';
+    D->ValueStart = 0;
+    return;
+  }
   memcpy(D->getTrailingObjects(), Name.data(), Name.size());
   D->getTrailingObjects()[Name.size()] = '\0';
 
   D->ValueStart = Name.size() + 1;
-  std::string Value = readString();
   memcpy(D->getTrailingObjects() + D->ValueStart, Value.data(), Value.size());
   D->getTrailingObjects()[D->ValueStart + Value.size()] = '\0';
 }
