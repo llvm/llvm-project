@@ -855,8 +855,8 @@ public:
     }
 
     rewriter.replaceOpWithNewOp<LLVM::CondBrOp>(
-        op, op.getCondition(), op.getTrueBlockArguments(),
-        op.getFalseBlockArguments(), branchWeights, op.getTrueBlock(),
+        op, adaptor.getCondition(), adaptor.getTrueTargetOperands(),
+        adaptor.getFalseTargetOperands(), branchWeights, op.getTrueBlock(),
         op.getFalseBlock());
     return success();
   }
