@@ -187,7 +187,10 @@ hlsl::getAvailableStages(dxbc::PSV::SemanticKind SemanticKind) {
     };
     return Stages;
   }
-  case dxbc::PSV::SemanticKind::StencilRef: {
+  case dxbc::PSV::SemanticKind::StencilRef:
+  case dxbc::PSV::SemanticKind::Depth:
+  case dxbc::PSV::SemanticKind::DepthLessEqual:
+  case dxbc::PSV::SemanticKind::DepthGreaterEqual: {
     static constexpr SemanticStageInfo Stages[] = {
         {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked}};
     return Stages;
