@@ -396,7 +396,7 @@ foreach eew = [8, 16, 32, 64] in {
   def PseudoSF_VSTE # eew : VPseudoSF_VTileStore;
 }
 
-foreach lmul = [V_M2, V_M4, V_M8] in {
+foreach lmul = [V_M1, V_M2, V_M4, V_M8] in {
   def PseudoSF_VTMV_T_V_ # lmul.MX : VPseudoSF_VTileMove_T_V<lmul.vrclass>;
   def PseudoSF_VTMV_V_T_ # lmul.MX : VPseudoSF_VTileMove_V_T<lmul.vrclass>;
 }
@@ -514,8 +514,16 @@ class VPatXSfmmVTDiscard<string intrinsic_name,
 foreach eew = [8, 16, 32, 64] in
   def : VPatXSfmmTileStore<"int_riscv_sf_vste" # eew, "PseudoSF_VSTE" # eew, !logtwo(eew)>;
 
-foreach vti = [VI8M2, VI16M4, VF16M4, VBF16M4, VI8M8, VI16M8, VI32M8, VI64M8,
-               VF16M8, VF32M8, VF64M8, VBF16M8] in {
+// The largest LMUL allowed for tile moves depends on SEW (8/KMAX). Smaller
+// LMULs are used when the tile is narrower than a vector register group.
+foreach vti = [VI8M1, VI8M2, VI8M8,
+               VI16M1, VI16M2, VI16M4, VI16M8,
+               VF16M1, VF16M2, VF16M4, VF16M8,
+               VBF16M1, VBF16M2, VBF16M4, VBF16M8,
+               VI32M1, VI32M2, VI32M4, VI32M8,
+               VF32M1, VF32M2, VF32M4, VF32M8,
+               VI64M1, VI64M2, VI64M4, VI64M8,
+               VF64M1, VF64M2, VF64M4, VF64M8] in {
   def : VPatXSfmmTileMove_T_V<"int_riscv_sf_vtmv_t_v",
                               "PseudoSF_VTMV_T_V_" # vti.LMul.MX, vti.Vector,
                               vti.LMul.vrclass, vti.Log2SEW>;

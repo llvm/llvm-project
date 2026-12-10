@@ -8,9 +8,10 @@
 
 define <vscale x 16 x i8> @test_sf_vtmv_v_t_i8m2(iXLen %tss, iXLen %vl) {
 ; CHECK-LABEL: test_sf_vtmv_v_t_i8m2:
-; CHECK:       sf.vsettnt zero, a1, e8, w1
-; CHECK-NEXT:  sf.vtmv.v.t v8, a0
-; CHECK-NEXT:  ret
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e8, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
  entry:
   %0 = call <vscale x 16 x i8> @llvm.riscv.sf.vtmv.v.t.nxv16i8.iXLen(iXLen %tss, iXLen %vl)
   ret <vscale x 16 x i8> %0
@@ -18,9 +19,10 @@ define <vscale x 16 x i8> @test_sf_vtmv_v_t_i8m2(iXLen %tss, iXLen %vl) {
 
 define <vscale x 16 x i16> @test_sf_vtmv_v_t_i16m4(iXLen %tss, iXLen %vl) {
 ; CHECK-LABEL: test_sf_vtmv_v_t_i16m4:
-; CHECK:       sf.vsettnt zero, a1, e16, w1
-; CHECK-NEXT:  sf.vtmv.v.t v8, a0
-; CHECK-NEXT:  ret
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
  entry:
   %0 = call <vscale x 16 x i16> @llvm.riscv.sf.vtmv.v.t.nxv16i16.iXLen(iXLen %tss, iXLen %vl)
   ret <vscale x 16 x i16> %0
@@ -28,9 +30,10 @@ define <vscale x 16 x i16> @test_sf_vtmv_v_t_i16m4(iXLen %tss, iXLen %vl) {
 
 define <vscale x 16 x half> @test_sf_vtmv_v_t_f16m4(iXLen %tss, iXLen %vl) {
 ; CHECK-LABEL: test_sf_vtmv_v_t_f16m4:
-; CHECK:       sf.vsettnt zero, a1, e16, w1
-; CHECK-NEXT:  sf.vtmv.v.t v8, a0
-; CHECK-NEXT:  ret
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
  entry:
   %0 = call <vscale x 16 x half> @llvm.riscv.sf.vtmv.v.t.nxv16f16.iXLen(iXLen %tss, iXLen %vl)
   ret <vscale x 16 x half> %0
@@ -38,9 +41,10 @@ define <vscale x 16 x half> @test_sf_vtmv_v_t_f16m4(iXLen %tss, iXLen %vl) {
 
 define <vscale x 16 x bfloat> @test_sf_vtmv_v_t_bf16m4(iXLen %tss, iXLen %vl) {
 ; CHECK-LABEL: test_sf_vtmv_v_t_bf16m4:
-; CHECK:       sf.vsettnt zero, a1, e16, w1
-; CHECK-NEXT:  sf.vtmv.v.t v8, a0
-; CHECK-NEXT:  ret
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
  entry:
   %0 = call <vscale x 16 x bfloat> @llvm.riscv.sf.vtmv.v.t.nxv16bf16.iXLen(iXLen %tss, iXLen %vl)
   ret <vscale x 16 x bfloat> %0
@@ -132,4 +136,213 @@ define <vscale x 8 x i64> @test_sf_vtmv_v_t_i64(iXLen %tss, iXLen %vl) {
  entry:
    %0 = call <vscale x 8 x i64> @llvm.riscv.sf.vtmv.v.t.nxv8i64.iXLen(iXLen %tss, iXLen %vl)
    ret <vscale x 8 x i64> %0
+}
+
+define <vscale x 8 x i8> @test_sf_vtmv_v_t_i8m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i8m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e8, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 8 x i8> @llvm.riscv.sf.vtmv.v.t.nxv8i8.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 8 x i8> %0
+}
+
+define <vscale x 4 x i16> @test_sf_vtmv_v_t_i16m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i16m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x i16> @llvm.riscv.sf.vtmv.v.t.nxv4i16.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x i16> %0
+}
+
+define <vscale x 8 x i16> @test_sf_vtmv_v_t_i16m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i16m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 8 x i16> @llvm.riscv.sf.vtmv.v.t.nxv8i16.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 8 x i16> %0
+}
+
+define <vscale x 4 x half> @test_sf_vtmv_v_t_f16m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f16m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x half> @llvm.riscv.sf.vtmv.v.t.nxv4f16.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x half> %0
+}
+
+define <vscale x 8 x half> @test_sf_vtmv_v_t_f16m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f16m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 8 x half> @llvm.riscv.sf.vtmv.v.t.nxv8f16.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 8 x half> %0
+}
+
+define <vscale x 4 x bfloat> @test_sf_vtmv_v_t_bf16m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_bf16m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x bfloat> @llvm.riscv.sf.vtmv.v.t.nxv4bf16.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x bfloat> %0
+}
+
+define <vscale x 8 x bfloat> @test_sf_vtmv_v_t_bf16m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_bf16m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e16, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 8 x bfloat> @llvm.riscv.sf.vtmv.v.t.nxv8bf16.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 8 x bfloat> %0
+}
+
+define <vscale x 2 x i32> @test_sf_vtmv_v_t_i32m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i32m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e32, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 2 x i32> @llvm.riscv.sf.vtmv.v.t.nxv2i32.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 2 x i32> %0
+}
+
+define <vscale x 4 x i32> @test_sf_vtmv_v_t_i32m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i32m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e32, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x i32> @llvm.riscv.sf.vtmv.v.t.nxv4i32.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x i32> %0
+}
+
+define <vscale x 8 x i32> @test_sf_vtmv_v_t_i32m4(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i32m4:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e32, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 8 x i32> @llvm.riscv.sf.vtmv.v.t.nxv8i32.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 8 x i32> %0
+}
+
+define <vscale x 2 x float> @test_sf_vtmv_v_t_f32m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f32m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e32, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 2 x float> @llvm.riscv.sf.vtmv.v.t.nxv2f32.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 2 x float> %0
+}
+
+define <vscale x 4 x float> @test_sf_vtmv_v_t_f32m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f32m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e32, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x float> @llvm.riscv.sf.vtmv.v.t.nxv4f32.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x float> %0
+}
+
+define <vscale x 8 x float> @test_sf_vtmv_v_t_f32m4(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f32m4:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e32, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 8 x float> @llvm.riscv.sf.vtmv.v.t.nxv8f32.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 8 x float> %0
+}
+
+define <vscale x 1 x i64> @test_sf_vtmv_v_t_i64m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i64m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e64, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 1 x i64> @llvm.riscv.sf.vtmv.v.t.nxv1i64.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 1 x i64> %0
+}
+
+define <vscale x 2 x i64> @test_sf_vtmv_v_t_i64m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i64m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e64, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 2 x i64> @llvm.riscv.sf.vtmv.v.t.nxv2i64.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 2 x i64> %0
+}
+
+define <vscale x 4 x i64> @test_sf_vtmv_v_t_i64m4(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_i64m4:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e64, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x i64> @llvm.riscv.sf.vtmv.v.t.nxv4i64.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x i64> %0
+}
+
+define <vscale x 1 x double> @test_sf_vtmv_v_t_f64m1(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f64m1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e64, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 1 x double> @llvm.riscv.sf.vtmv.v.t.nxv1f64.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 1 x double> %0
+}
+
+define <vscale x 2 x double> @test_sf_vtmv_v_t_f64m2(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f64m2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e64, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 2 x double> @llvm.riscv.sf.vtmv.v.t.nxv2f64.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 2 x double> %0
+}
+
+define <vscale x 4 x double> @test_sf_vtmv_v_t_f64m4(iXLen %tss, iXLen %vl) {
+; CHECK-LABEL: test_sf_vtmv_v_t_f64m4:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    sf.vsettnt zero, a1, e64, w1
+; CHECK-NEXT:    sf.vtmv.v.t v8, a0
+; CHECK-NEXT:    ret
+entry:
+  %0 = call <vscale x 4 x double> @llvm.riscv.sf.vtmv.v.t.nxv4f64.iXLen(iXLen %tss, iXLen %vl)
+  ret <vscale x 4 x double> %0
 }
