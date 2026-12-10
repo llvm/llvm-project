@@ -1,0 +1,69 @@
+// RUN: cir-opt %s -verify-roundtrip | FileCheck %s
+// RUN: cir-opt %s --emit-bytecode | llvm-strings | FileCheck %s --check-prefix=NATIVE
+
+// Round-trip the enum attributes. Each value is a case other than the first,
+// so a value that does not survive the round trip does not decode as the
+// default case. The bit enums set several flags.
+//
+// Check the attributes are not string-encoded in the blob.
+// NATIVE-NOT: #cir.
+
+module attributes {
+  test.asm_flavor = #cir.asm_flavor<x86_intel>,
+  test.assume_bundle = #cir.assume_bundle<dereferenceable>,
+  test.atomic_fetch = #cir.atomic_fetch<nand>,
+  test.await = #cir.await<yield>,
+  test.calling_conv = #cir.calling_conv<spir_kernel>,
+  test.case = #cir.case<anyof>,
+  test.cast = #cir.cast<int_to_float>,
+  test.cleanup = #cir.cleanup<eh>,
+  test.cmp = #cir.cmp<ge>,
+  test.complex_range = #cir.complex_range<promoted>,
+  test.coroutine_kind = #cir.coroutine_kind<flattened_coroutine>,
+  test.dynamic_cast = #cir.dynamic_cast<ref>,
+  test.fastmath = #cir.fastmath<nnan, contract, reassoc>,
+  test.fcmp = #cir.fcmp<ule>,
+  test.fp_class = #cir.fp_class<fcSNan|fcNegZero|fcPosInf>,
+  test.frame_pointer = #cir.frame_pointer<non_leaf>,
+  test.linkage = #cir.linkage<weak_odr>,
+  test.init_catch = #cir.init_catch<trivial_copy>,
+  test.inline = #cir.inline<always_inline>,
+  test.lang_address_space = #cir.lang_address_space<offload_local>,
+  test.mem_order = #cir.mem_order<acq_rel>,
+  test.offload = #cir.offload<device>,
+  test.lang = #cir.lang<opencl_c>,
+  test.sync_scope = #cir.sync_scope<workgroup>,
+  test.tail_call = #cir.tail_call_kind<musttail>,
+  test.tls_model = #cir.tls_model<tls_init_exec>,
+  test.uwtable = #cir.uwtable<async>,
+  test.vtable_kind = #cir.vtable_kind<relative>
+} {}
+
+// CHECK-DAG: test.asm_flavor = #cir.asm_flavor<x86_intel>
+// CHECK-DAG: test.assume_bundle = #cir.assume_bundle<dereferenceable>
+// CHECK-DAG: test.atomic_fetch = #cir.atomic_fetch<nand>
+// CHECK-DAG: test.await = #cir.await<yield>
+// CHECK-DAG: test.calling_conv = #cir.calling_conv<spir_kernel>
+// CHECK-DAG: test.case = #cir.case<anyof>
+// CHECK-DAG: test.cast = #cir.cast<int_to_float>
+// CHECK-DAG: test.cleanup = #cir.cleanup<eh>
+// CHECK-DAG: test.cmp = #cir.cmp<ge>
+// CHECK-DAG: test.complex_range = #cir.complex_range<promoted>
+// CHECK-DAG: test.coroutine_kind = #cir.coroutine_kind<flattened_coroutine>
+// CHECK-DAG: test.dynamic_cast = #cir.dynamic_cast<ref>
+// CHECK-DAG: test.fastmath = #cir.fastmath<nnan, contract, reassoc>
+// CHECK-DAG: test.fcmp = #cir.fcmp<ule>
+// CHECK-DAG: test.fp_class = #cir.fp_class<fcSNan|fcNegZero|fcPosInf>
+// CHECK-DAG: test.frame_pointer = #cir.frame_pointer<non_leaf>
+// CHECK-DAG: test.linkage = #cir.linkage<weak_odr>
+// CHECK-DAG: test.init_catch = #cir.init_catch<trivial_copy>
+// CHECK-DAG: test.inline = #cir.inline<always_inline>
+// CHECK-DAG: test.lang_address_space = #cir.lang_address_space<offload_local>
+// CHECK-DAG: test.mem_order = #cir.mem_order<acq_rel>
+// CHECK-DAG: test.offload = #cir.offload<device>
+// CHECK-DAG: test.lang = #cir.lang<opencl_c>
+// CHECK-DAG: test.sync_scope = #cir.sync_scope<workgroup>
+// CHECK-DAG: test.tail_call = #cir.tail_call_kind<musttail>
+// CHECK-DAG: test.tls_model = #cir.tls_model<tls_init_exec>
+// CHECK-DAG: test.uwtable = #cir.uwtable<async>
+// CHECK-DAG: test.vtable_kind = #cir.vtable_kind<relative>

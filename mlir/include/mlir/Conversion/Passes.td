@@ -901,7 +901,7 @@ def ConvertMathToROCDL : Pass<"convert-math-to-rocdl", "ModuleOp"> {
 // MathToNVVM
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToNVVM : Pass<"convert-math-to-nvvm", "ModuleOp"> {
+def ConvertMathToNVVM : Pass<"convert-math-to-nvvm"> {
   let summary = "Convert Math dialect to CUDA libdevice calls";
   let description = [{
     This pass converts supported Math ops to CUDA libdevice calls.
@@ -1470,7 +1470,8 @@ def TosaToLinalg
            "infinite identity mandated by the TOSA specification. When "
            "disabled, the largest finite value is used instead. "
            "This controls only compiler-generated identity values; NaN "
-           "results required by nan_mode are unaffected.">
+           "results required by nan_mode are unaffected. Does not affect "
+           "IGNORE-mode NaN seeds.">
   ];
 }
 

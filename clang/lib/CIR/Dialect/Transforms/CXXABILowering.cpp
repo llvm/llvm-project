@@ -23,7 +23,6 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/TypeSwitch.h"
 
@@ -88,6 +87,9 @@ bool isCXXABIAttributeLegal(const mlir::TypeConverter &tc,
           [&tc](mlir::TypeAttr ta) { return tc.isLegal(ta.getValue()); })
       .Case<cir::ConstPtrAttr>(
           [&tc](cir::ConstPtrAttr cpa) { return tc.isLegal(cpa.getType()); })
+      .Case<cir::VTableOffsetAttr>([&tc](cir::VTableOffsetAttr voa) {
+        return tc.isLegal(voa.getType());
+      })
       .Case<cir::CXXCtorAttr>(
           [&tc](cir::CXXCtorAttr ca) { return tc.isLegal(ca.getType()); })
       .Case<cir::CXXDtorAttr>(
@@ -176,6 +178,12 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
         return cir::ConstPtrAttr::get(tc.convertType(cpa.getType()),
                                       cpa.getValue());
       })
+      .Case<cir::VTableOffsetAttr>([&tc, ctx](cir::VTableOffsetAttr voa) {
+        return cir::VTableOffsetAttr::get(
+            ctx,
+            mlir::cast<cir::VTableEntryType>(tc.convertType(voa.getType())),
+            voa.getValue());
+      })
       .Case<cir::CXXCtorAttr>([&tc](cir::CXXCtorAttr ca) {
         return cir::CXXCtorAttr::get(tc.convertType(ca.getType()),
                                      ca.getCtorKind(), ca.getIsTrivial());
@@ -220,13 +228,15 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
       })
       .Case<cir::GlobalOffsetAttr>([&tc](cir::GlobalOffsetAttr goa) {
         return cir::GlobalOffsetAttr::get(tc.convertType(goa.getType()),
-                                          goa.getSymbol(), goa.getOffset());
+                                          goa.getSymbol(), goa.getOffset(),
+                                          goa.getInbounds());
       })
       .Case<cir::VTableAttr>([&tc, ctx](cir::VTableAttr vta) {
         return cir::VTableAttr::get(
             tc.convertType(vta.getType()),
             mlir::cast<mlir::ArrayAttr>(
-                rewriteAttribute(tc, ctx, vta.getData())));
+                rewriteAttribute(tc, ctx, vta.getData())),
+            vta.getAddressPoints());
       })
       .Case<cir::TypeInfoAttr>([&tc, ctx](cir::TypeInfoAttr tia) {
         return cir::TypeInfoAttr::get(
@@ -362,6 +372,7 @@ mlir::LogicalResult CIRAllocaOpABILowering::matchAndRewrite(
       op.getAlignmentAttr(), /*dynAllocSize=*/adaptor.getDynAllocSize());
   loweredOp.setInit(op.getInit());
   loweredOp.setConstant(op.getConstant());
+  loweredOp.setReturnSlot(op.getReturnSlot());
 
   rewriter.replaceOp(op, loweredOp);
   return mlir::success();
@@ -513,7 +524,7 @@ static mlir::TypedAttr lowerInitialValue(const LowerModule *lowerModule,
 
     if (auto goa = mlir::dyn_cast_if_present<cir::GlobalOffsetAttr>(initVal))
       return cir::GlobalOffsetAttr::get(convertedTy, goa.getSymbol(),
-                                        goa.getOffset());
+                                        goa.getOffset(), goa.getInbounds());
 
     if (auto blockAddr =
             mlir::dyn_cast_if_present<cir::BlockAddrInfoAttr>(initVal)) {
@@ -718,6 +729,10 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
     return cir::CallingConv::C;
   };
 
+  auto deleteFnOp =
+      mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, deleteFn);
+  assert(deleteFnOp && "operator delete[] must be declared");
+
   cir::CleanupKind cleanupKind =
       op.getDtorMayThrow() ? cir::CleanupKind::All : cir::CleanupKind::Normal;
   cir::CleanupScopeOp::create(
@@ -766,7 +781,14 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
 
         auto deleteCall =
             cir::CallOp::create(b, l, deleteFn, cir::VoidType(), callArgs);
-        deleteCall.setCallingConv(getCalleeCallingConv(deleteFn));
+        deleteCall.setCallingConv(deleteFnOp.getCallingConv());
+        // The call takes the same parameter attributes (noundef, allocptr) as
+        // the callee's declaration.
+        if (mlir::ArrayAttr calleeArgAttrs = deleteFnOp.getArgAttrsAttr()) {
+          assert(calleeArgAttrs.size() == callArgs.size() &&
+                 "delete call arguments must match the callee's parameters");
+          deleteCall.setArgAttrsAttr(calleeArgAttrs);
+        }
         // operator delete[] is implicitly nothrow per [basic.stc.dynamic],
         // matching classic CodeGen's `nounwind` attribute on the call.
         deleteCall.setNothrowAttr(b.getUnitAttr());

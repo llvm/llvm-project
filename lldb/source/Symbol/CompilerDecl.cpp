@@ -14,11 +14,11 @@
 using namespace lldb_private;
 
 ConstString CompilerDecl::GetName() const {
-  return m_type_system->DeclGetName(m_opaque_decl);
+  return ConstString(m_type_system->DeclGetName(m_opaque_decl));
 }
 
 ConstString CompilerDecl::GetMangledName() const {
-  return m_type_system->DeclGetMangledName(m_opaque_decl);
+  return ConstString(m_type_system->DeclGetMangledName(m_opaque_decl));
 }
 
 CompilerDeclContext CompilerDecl::GetDeclContext() const {

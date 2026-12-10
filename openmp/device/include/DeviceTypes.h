@@ -104,9 +104,12 @@ enum kmp_sched_t {
 
 struct TaskDescriptorTy;
 using TaskFnTy = int32_t (*)(int32_t global_tid, TaskDescriptorTy *taskDescr);
+/// The leading fields of the compiler's kmp_task_t.
 struct TaskDescriptorTy {
   void *Payload;
   TaskFnTy TaskFn;
+  /// Where an untied task resumes when it is next executed.
+  int32_t PartId;
 };
 
 using LaneMaskTy = uint64_t;

@@ -1,5 +1,7 @@
-; RUN: llvm-reduce %s -o %t --delta-passes=metadata --test %python --test-arg %p/Inputs/remove-metadata.py --abort-on-invalid-reduction
+; RUN: llvm-reduce %s -o %t --delta-passes=metadata --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file --abort-on-invalid-reduction
 ; RUN: FileCheck %s --input-file %t
+
+; INTERESTING: !interesting
 
 ; CHECK: #dbg_declare
 ; CHECK: !llvm.dbg.cu = !{!0}

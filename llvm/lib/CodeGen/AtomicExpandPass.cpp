@@ -688,7 +688,6 @@ void AtomicExpandImpl::expandElementwiseAtomicRMW(AtomicRMWInst *AI) {
   Value *Val = AI->getValOperand();
 
   ReplacementIRBuilder Builder(AI, *DL);
-  Builder.disableGEPCanonicalization();
   IntegerType *IdxTy =
       DL->getIndexType(AI->getContext(), AI->getPointerAddressSpace());
 
@@ -825,7 +824,7 @@ bool AtomicExpandImpl::expandAtomicLoadToCmpXchg(LoadInst *LI) {
   bool NeedBitcast = Ty->isFloatingPointTy() || Ty->isVectorTy();
   Type *CmpXchgTy = Ty;
   if (NeedBitcast)
-    CmpXchgTy = Builder.getIntNTy(Ty->getPrimitiveSizeInBits());
+    CmpXchgTy = getCorrespondingIntegerType(Ty, *DL);
   Constant *DummyVal = Constant::getNullValue(CmpXchgTy);
 
   AtomicCmpXchgInst *Pair = Builder.CreateAtomicCmpXchg(
@@ -835,7 +834,7 @@ bool AtomicExpandImpl::expandAtomicLoadToCmpXchg(LoadInst *LI) {
   Pair->setVolatile(LI->isVolatile());
   Value *Loaded = Builder.CreateExtractValue(Pair, 0, "loaded");
   if (NeedBitcast)
-    Loaded = Builder.CreateBitCast(Loaded, Ty);
+    Loaded = Builder.CreateBitPreservingCastChain(*DL, Loaded, Ty);
 
   LI->replaceAllUsesWith(Loaded);
   LI->eraseFromParent();

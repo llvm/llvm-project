@@ -14,13 +14,14 @@
 #include "llvm/CodeGen/CodeGenCommonISel.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
+#include "llvm/Analysis/OptimizationRemarkEmitter.h"
+#include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Instruction.h"
-#include "llvm/Support/Casting.h"
 
 #define DEBUG_TYPE "codegen-common"
 
@@ -220,7 +221,9 @@ FPClassTest llvm::invertFPClassTestIfSimpler(FPClassTest Test, bool UseFCmp) {
 
 static MachineOperand *getSalvageOpsForCopy(const MachineRegisterInfo &MRI,
                                             MachineInstr &Copy) {
-  assert(Copy.getOpcode() == TargetOpcode::COPY && "Must be a COPY");
+  assert((Copy.getOpcode() == TargetOpcode::COPY ||
+          Copy.getOpcode() == TargetOpcode::G_BITCAST) &&
+         "Must be a COPY or G_BITCAST");
 
   return &Copy.getOperand(1);
 }
@@ -251,10 +254,56 @@ static MachineOperand *salvageDebugInfoImpl(const MachineRegisterInfo &MRI,
   case TargetOpcode::G_TRUNC:
     return getSalvageOpsForTrunc(MRI, MI, Ops);
   case TargetOpcode::COPY:
+  case TargetOpcode::G_BITCAST:
     return getSalvageOpsForCopy(MRI, MI);
   default:
     return nullptr;
   }
+}
+
+/// Replace \p DbgMI, which describes the result of \p BuildVector, with one
+/// fragment debug value per vector element.
+static void salvageBuildVector(const MachineRegisterInfo &MRI,
+                               MachineInstr &BuildVector, MachineInstr &DbgMI) {
+  const DIExpression *Expr = DbgMI.getDebugExpression();
+  if (DbgMI.getNumDebugOperands() != 1 || !Expr->isSingleLocationExpression() ||
+      Expr->isComplex())
+    return;
+
+  unsigned VecSize = MRI.getType(BuildVector.getOperand(0).getReg())
+                         .getSizeInBits()
+                         .getFixedValue();
+  if (auto Fragment = Expr->getFragmentInfo()) {
+    if (VecSize > Fragment->SizeInBits)
+      return;
+  } else if (auto VarSize = DbgMI.getDebugVariable()->getSizeInBits()) {
+    if (VecSize > *VarSize)
+      return;
+  }
+
+  unsigned NumElts = BuildVector.getNumOperands() - 1;
+  unsigned EltSize = VecSize / NumElts;
+  SmallVector<DIExpression *, 8> FragExprs;
+  for (unsigned I = 0; I != NumElts; ++I) {
+    auto FragExpr =
+        DIExpression::createFragmentExpression(Expr, I * EltSize, EltSize);
+    if (!FragExpr)
+      return;
+    FragExprs.push_back(*FragExpr);
+  }
+
+  MachineBasicBlock &MBB = *DbgMI.getParent();
+  MachineFunction &MF = *MBB.getParent();
+  for (unsigned I = NumElts - 1; I != 0; --I) {
+    MachineInstr *NewMI = MF.CloneMachineInstr(&DbgMI);
+    NewMI->getDebugOperand(0).setReg(BuildVector.getOperand(I + 1).getReg());
+    NewMI->getDebugExpressionOp().setMetadata(FragExprs[I]);
+    MBB.insertAfter(DbgMI.getIterator(), NewMI);
+    LLVM_DEBUG(dbgs() << "SALVAGE: " << *NewMI << '\n');
+  }
+  DbgMI.getDebugOperand(0).setReg(BuildVector.getOperand(1).getReg());
+  DbgMI.getDebugExpressionOp().setMetadata(FragExprs[0]);
+  LLVM_DEBUG(dbgs() << "SALVAGE: " << DbgMI << '\n');
 }
 
 void llvm::salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
@@ -280,6 +329,13 @@ void llvm::salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
     assert(DbgMI->hasDebugOperandForReg(Reg) &&
            "Must use salvaged instruction as its location");
 
+    if (MI.getOpcode() == TargetOpcode::G_BUILD_VECTOR) {
+      assert(DbgMI->isDebugValue() &&
+             "Must be either DBG_VALUE or DBG_VALUE_LIST");
+      salvageBuildVector(MRI, MI, *DbgMI);
+      continue;
+    }
+
     const DIExpression *SalvagedExpr = DbgMI->getDebugExpression();
 
     SmallVector<uint64_t, 16> Ops;
@@ -304,5 +360,36 @@ void llvm::salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
 
       LLVM_DEBUG(dbgs() << "SALVAGE: " << *DbgMI << '\n');
     }
+  }
+}
+
+void llvm::reportTailCallLowering(OptimizationRemarkEmitter &ORE,
+                                  const char *PassName, const CallBase &CB,
+                                  const TargetMachine &TM,
+                                  bool LoweredAsTailCall) {
+  if (!ORE.enabled())
+    return;
+
+  // The 'tail' marker only promises that the callee doesn't access the
+  // caller's stack, so most calls carry it. Only the ones in tail call position
+  // are actually considered for tail calls, so only report on those.
+  if (!LoweredAsTailCall && (!CB.isTailCall() || !isInTailCallPosition(CB, TM)))
+    return;
+
+  auto DescribeCall = [&CB](DiagnosticInfoOptimizationBase &R) {
+    if (const Function *Callee = CB.getCalledFunction())
+      R << "call to '" << ore::NV("Callee", Callee) << "'";
+    else
+      R << "indirect call";
+  };
+
+  if (LoweredAsTailCall) {
+    OptimizationRemark R(PassName, "TailCall", &CB);
+    DescribeCall(R);
+    ORE.emit(R << " lowered as a tail call");
+  } else {
+    OptimizationRemarkMissed R(PassName, "NoTailCall", &CB);
+    DescribeCall(R);
+    ORE.emit(R << " in tail position could not be lowered as a tail call");
   }
 }

@@ -63,6 +63,7 @@
 ; SPARC-NEXT:     machine-scheduler
 ; SPARC-NEXT:     greedy<all>
 ; SPARC-NEXT:     virt-reg-rewriter
+; SPARC-NEXT:     regalloc-scoring
 ; SPARC-NEXT:     stack-slot-coloring
 ; SPARC-NEXT:     machine-cp
 ; SPARC-NEXT:     machinelicm
@@ -76,7 +77,7 @@
 ; SPARC-NEXT:     tailduplication
 ; SPARC-NEXT:     machine-cp
 ; SPARC-NEXT:     post-ra-pseudos
-; SPARC-NEXT:     post-RA-sched
+; SPARC-NEXT:     postmisched
 ; SPARC-NEXT:     block-placement
 ; SPARC-NEXT:     fentry-insert
 ; SPARC-NEXT:     xray-instrumentation
@@ -86,7 +87,7 @@
 ; SPARC-NEXT:     sparc-errata-workaround
 ; SPARC-NEXT:     funclet-layout
 ; SPARC-NEXT:     remove-loads-into-fake-uses
-; SPARC-NEXT:     StackMapLivenessPass
+; SPARC-NEXT:     stackmap-liveness
 ; SPARC-NEXT:     live-debug-values
 ; SPARC-NEXT:     machine-sanmd
 ; SPARC-NEXT:     stack-frame-layout

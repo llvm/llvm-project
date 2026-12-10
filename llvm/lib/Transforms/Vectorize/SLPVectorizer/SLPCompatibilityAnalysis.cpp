@@ -13,13 +13,17 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/IVDescriptors.h"
+#include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/Dominators.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -439,7 +443,13 @@ getLaneConstantCmp(const Instruction *I) {
 }
 
 CmpSamePredicateHelper::MaskType
-CmpSamePredicateHelper::getLaneMask(const Instruction *I) {
+CmpSamePredicateHelper::getLaneMask(const Value *V) {
+  if (isa<ConstantInt, UndefValue>(V) && !isa<PoisonValue>(V) &&
+      V->getType()->isIntegerTy(1))
+    return AllPreds;
+  auto *I = dyn_cast<Instruction>(V);
+  if (!I)
+    return 0;
   if (std::optional<std::pair<CmpInst::Predicate, APInt>> Cmp =
           getLaneConstantCmp(I)) {
     MaskType M = getFormsMask(Cmp->first, Cmp->second);
@@ -464,10 +474,10 @@ bool CmpSamePredicateHelper::isBitTest(const Instruction *I) {
   return Family && Family->second.isZero();
 }
 
-bool CmpSamePredicateHelper::add(const Instruction *I) {
-  if (auto *CI = dyn_cast<ICmpInst>(I))
+bool CmpSamePredicateHelper::add(const Value *V) {
+  if (auto *CI = dyn_cast<ICmpInst>(V))
     SeenBefore |= getBit(CI->getPredicate());
-  Mask &= getLaneMask(I);
+  Mask &= getLaneMask(V);
   return Mask != 0;
 }
 
@@ -486,17 +496,15 @@ CmpInst::Predicate
 CmpSamePredicateHelper::getSharedPredicate(ArrayRef<Value *> VL,
                                            const ICmpInst *Preferred) {
   CmpSamePredicateHelper Helper;
-  if (!all_of(VL, [&](Value *V) {
-        auto *I = dyn_cast<Instruction>(V);
-        return isa<PoisonValue>(V) || (I && Helper.add(I));
-      }))
+  if (!all_of(VL,
+              [&](Value *V) { return isa<PoisonValue>(V) || Helper.add(V); }))
     return CmpInst::BAD_ICMP_PREDICATE;
   return Helper.getPredicate(Preferred);
 }
 
-bool CmpSamePredicateHelper::canConvertTo(const Instruction *I,
+bool CmpSamePredicateHelper::canConvertTo(const Value *V,
                                           CmpInst::Predicate Pred) {
-  return CmpInst::isIntPredicate(Pred) && (getLaneMask(I) & getBit(Pred)) != 0;
+  return CmpInst::isIntPredicate(Pred) && (getLaneMask(V) & getBit(Pred)) != 0;
 }
 
 Constant *CmpSamePredicateHelper::getAdjustedConstant(const Instruction *I,
@@ -514,6 +522,24 @@ Constant *CmpSamePredicateHelper::getAdjustedConstant(const Instruction *I,
   const auto &[IsComplement, K] = *Family;
   return ConstantInt::get(I->getOperand(0)->getType(),
                           getFamilyConstant(IsComplement, K, Pred));
+}
+
+SmallVector<Value *>
+CmpSamePredicateHelper::getConstantLaneOperands(const Value *V,
+                                                const ICmpInst *Cmp) {
+  const CmpInst::Predicate Pred = Cmp->getPredicate();
+  assert(isa<Constant>(V) && canConvertTo(V, Pred) &&
+         "Expected an i1 constant lane.");
+  Type *Ty = Cmp->getOperand(0)->getType();
+  const unsigned BW = Ty->getIntegerBitWidth();
+  // Any comparison of constants refines the undef lane.
+  auto *CI = dyn_cast<ConstantInt>(V);
+  for (auto [LHS, RHS] :
+       {std::make_pair(0, 0), std::make_pair(0, 1), std::make_pair(1, 0)})
+    if (!CI ||
+        ICmpInst::compare(APInt(BW, LHS), APInt(BW, RHS), Pred) == CI->isOne())
+      return {ConstantInt::get(Ty, LHS), ConstantInt::get(Ty, RHS)};
+  llvm_unreachable("Expected the comparison of constants for the lane.");
 }
 
 bool isFMAOrFMulAdd(const Instruction *I) {
@@ -604,6 +630,10 @@ bool InstructionsState::isCopyableElement(Value *V) const {
     return C && C->getValue().getActiveBits() <=
                     cast<CastInst>(MainOp)->getSrcTy()->getIntegerBitWidth();
   }
+  // Copyable lanes of an integer compare node are limited to the i1
+  // constants.
+  if (auto *Cmp = dyn_cast<ICmpInst>(MainOp))
+    return !I && CmpSamePredicateHelper::canConvertTo(V, Cmp->getPredicate());
   if (!I)
     return !isa<PoisonValue>(V);
   // For a GEP main op only single-index GEPs with the same source element
@@ -614,7 +644,7 @@ bool InstructionsState::isCopyableElement(Value *V) const {
                 GEP->getSourceElementType() !=
                     cast<GetElementPtrInst>(MainOp)->getSourceElementType()))
       return true;
-  if (I->getParent() != MainOp->getParent() &&
+  if (!IsRegion && I->getParent() != MainOp->getParent() &&
       (!isVectorLikeInstWithConstOps(I) ||
        !isVectorLikeInstWithConstOps(MainOp)))
     return true;
@@ -710,8 +740,8 @@ bool InstructionsState::isNonSchedulable(Value *V) const {
     return !I || isa<PHINode>(I) || isVectorLikeInstWithConstOps(I) ||
            doesNotNeedToBeScheduled(V);
   // MainOp for copyables always schedulable to correctly identify
-  // non-schedulable copyables.
-  if (getMainOp() == V)
+  // non-schedulable copyables. The region nodes are not scheduled.
+  if (!IsRegion && getMainOp() == V)
     return false;
   if (isCopyableElement(V)) {
     auto IsNonSchedulableCopyableElement = [this](Value *V) {
@@ -1028,6 +1058,104 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
   return S;
 }
 
+bool areRegionScalars(ArrayRef<Value *> VL, const DominatorTree &DT,
+                      const LoopInfo &LI) {
+  auto Insts = make_isa_range<Instruction>(VL);
+  if (Insts.empty() || all_of(VL, isVectorLikeInstWithConstOps))
+    return false;
+  const Loop *L = LI.getLoopFor((*Insts.begin())->getParent());
+  SmallPtrSet<const BasicBlock *, 4> Blocks;
+  for (Instruction *I : Insts) {
+    const BasicBlock *BB = I->getParent();
+    if (Blocks.insert(BB).second &&
+        (!DT.isReachableFromEntry(BB) || LI.getLoopFor(BB) != L))
+      return false;
+  }
+  return Blocks.size() > 1;
+}
+
+/// Checks if \p BB, dominated by \p Entry, is executed as often as \p Entry:
+/// every path from \p Entry passes \p BB before it leaves the blocks, dominated
+/// by \p Entry in the same loop (or out of loops), or returns to \p Entry. The
+/// paths, ending with unreachable, never return and do not matter.
+static bool isControlEquivalentToEntry(const BasicBlock *Entry,
+                                       const BasicBlock *BB,
+                                       const DominatorTree &DT,
+                                       const LoopInfo &LI) {
+  assert(Entry != BB && "Expected a block other than the region entry.");
+  const Loop *L = LI.getLoopFor(Entry);
+  if (LI.getLoopFor(BB) != L)
+    return false;
+  // shortcut: the regions of more than 64 blocks are rejected and the lanes in
+  // the irreducible cycles are not detected; cache the walk and use the cycle
+  // info, if they matter.
+  constexpr unsigned MaxBlocks = 64;
+  SmallVector<const BasicBlock *> Worklist(successors(Entry));
+  SmallPtrSet<const BasicBlock *, 8> Visited;
+  while (!Worklist.empty()) {
+    const BasicBlock *Succ = Worklist.pop_back_val();
+    if (Succ == BB || !Visited.insert(Succ).second)
+      continue;
+    if (Succ == Entry || Visited.size() > MaxBlocks ||
+        LI.getLoopFor(Succ) != L || !DT.dominates(Entry, Succ))
+      return false;
+    if (succ_empty(Succ) && !isa<UnreachableInst>(Succ->getTerminator()))
+      return false;
+    append_range(Worklist, successors(Succ));
+  }
+  return true;
+}
+
+BasicBlock *getSESERegionEntry(ArrayRef<Value *> VL, const InstructionsState &S,
+                               const DominatorTree &DT, const LoopInfo &LI) {
+  if (!S || S.isAltShuffle())
+    return nullptr;
+  // The non-schedulable instructions are safe to speculate, they can be moved
+  // to any point dominated by their operands and dominating their users. The
+  // copyable elements are kept as is, only the values and the PHIs of the
+  // entry block are allowed.
+  auto Insts = make_isa_range<Instruction>(VL);
+  Instruction *InsertPt = nullptr;
+  SmallPtrSet<const BasicBlock *, 4> Blocks;
+  for (Instruction *I : Insts) {
+    if (S.isCopyableElement(I)) {
+      if (!isa<PHINode>(I))
+        return nullptr;
+      continue;
+    }
+    if (!doesNotNeedToBeScheduled(I))
+      return nullptr;
+    Blocks.insert(I->getParent());
+    InsertPt = InsertPt ? DT.findNearestCommonDominator(InsertPt, I) : I;
+  }
+  // The vector code is emitted before the first scalar in the entry block, so
+  // the entry must have such a scalar and the operands must be defined outside
+  // of this block (or be its PHIs), the instructions of the block can be
+  // reordered by the scheduler. The EH pads are not vectorized.
+  BasicBlock *Entry = InsertPt->getParent();
+  if (InsertPt->isTerminator() || Entry->isEHPad())
+    return nullptr;
+  if (!all_of(Insts, [&](Instruction *I) {
+        if (S.isCopyableElement(I))
+          return I->getParent() == Entry;
+        // The operands dominate the scalars, so they dominate the entry if
+        // their blocks do.
+        auto Ops = make_isa_range<Instruction>(I->operands());
+        return all_of(Ops, [&](Instruction *OpI) {
+          return OpI->getParent() == Entry
+                     ? isa<PHINode>(OpI)
+                     : DT.dominates(OpI->getParent(), Entry);
+        });
+      }))
+    return nullptr;
+  // The scalars are executed as often as the vector code in the entry.
+  if (any_of(Blocks, [&](const BasicBlock *BB) {
+        return BB != Entry && !isControlEquivalentToEntry(Entry, BB, DT, LI);
+      }))
+    return nullptr;
+  return Entry;
+}
+
 std::pair<Instruction *, SmallVector<Value *>>
 convertTo(Instruction *I, const InstructionsState &S) {
   Instruction *SelectedOp = S.getMatchingMainOpOrAltOp(I);
@@ -1202,6 +1330,7 @@ bool checkEVsForVecCalls(ArrayRef<Value *> VL, const InstructionsState &S,
   if (AggState && AggState.getOpcode() == Instruction::Call &&
       !AggState.isAltShuffle() &&
       isa<StructType>(AggState.getMainOp()->getType()) &&
+      canVectorizeTy(AggState.getMainOp()->getType()) &&
       allSameBlock(Aggregates)) {
     // The struct-returning call may have non-bundle users too. The external
     // extraction code rebuilds scalars by extractvalue + extractelement,

@@ -634,7 +634,6 @@ Error RawInstrProfReader<IntPtrT>::readHeader(
   auto NamesSize = swap(Header.NamesSize);
   auto VTableNameSize = swap(Header.VNamesSize);
   auto NumVTables = swap(Header.NumVTables);
-  ValueKindLast = swap(Header.ValueKindLast);
 
   auto DataSize = NumData * sizeof(RawInstrProf::ProfileData<IntPtrT>);
   auto PaddingBytesAfterNames = getNumPaddingBytes(NamesSize);
@@ -738,6 +737,14 @@ Error RawInstrProfReader<IntPtrT>::readHeader(
   UniformCountersStart = Start + UniformCountersOffset;
   UniformCountersEnd = UniformCountersStart + UniformCountersSectionSize;
   ValueDataStart = reinterpret_cast<const uint8_t *>(Start + ValueDataOffset);
+
+  // Continuous mode currently does not write value profile data. We keep track
+  // of this so we don't try to decode a non-existent value profile section.
+  HasValueProfData =
+      ValueDataStart + sizeof(ValueProfData) <= BufferEnd &&
+      support::endian::read64(ValueDataStart, getDataEndianness()) !=
+          RawInstrProf::getMagic<IntPtrT>() &&
+      support::endian::read32(ValueDataStart, getDataEndianness()) != 0;
 
   std::unique_ptr<InstrProfSymtab> NewSymtab = std::make_unique<InstrProfSymtab>();
   if (Error E = createSymtab(*NewSymtab))
@@ -928,6 +935,19 @@ Error RawInstrProfReader<IntPtrT>::readValueProfilingData(
 
   if (!NumValueKinds)
     return success();
+
+  // Continuous mode currently does not write value profile data, so there is
+  // nothing to decode. Add the value sites with no values so the record still
+  // matches the site counts of the IR and of other profiles.
+  if (!HasValueProfData) {
+    for (uint32_t Kind = IPVK_First; Kind <= IPVK_Last; ++Kind) {
+      uint16_t NumSites = swap(Data->NumValueSites[Kind]);
+      Record.reserveSites(Kind, NumSites);
+      for (uint32_t Site = 0; Site < NumSites; ++Site)
+        Record.addValueData(Kind, Site, {}, nullptr);
+    }
+    return success();
+  }
 
   Expected<std::unique_ptr<ValueProfData>> VDataPtrOrErr =
       ValueProfData::getValueProfData(
@@ -1503,9 +1523,10 @@ InstrProfSymtab &IndexedInstrProfReader::getSymtab() {
 
 Expected<NamedInstrProfRecord> IndexedInstrProfReader::getInstrProfRecord(
     StringRef FuncName, uint64_t FuncHash, StringRef DeprecatedFuncName,
-    uint64_t *MismatchedFuncSum) {
+    uint64_t *MismatchedFuncSum, bool *MismatchedAllZeros) {
   ArrayRef<NamedInstrProfRecord> Data;
   uint64_t FuncSum = 0;
+  bool AllZeros = true;
   auto Err = Remapper->getRecords(FuncName, Data);
   if (Err) {
     // If we don't find FuncName, try DeprecatedFuncName to handle profiles
@@ -1546,14 +1567,23 @@ Expected<NamedInstrProfRecord> IndexedInstrProfReader::getInstrProfRecord(
     if (NamedInstrProfRecord::hasCSFlagInHash(I.Hash) ==
         NamedInstrProfRecord::hasCSFlagInHash(FuncHash)) {
       CSBitMatch = true;
-      if (MismatchedFuncSum == nullptr)
+      if (I.getCountPseudoKind() != InstrProfRecord::NotPseudo) {
+        AllZeros = false;
         continue;
-      FuncSum = std::max(FuncSum, getFuncSum(I.Counts));
+      }
+      if (MismatchedFuncSum == nullptr && MismatchedAllZeros == nullptr)
+        continue;
+      uint64_t Sum = getFuncSum(I.Counts);
+      if (Sum > 0)
+        AllZeros = false;
+      FuncSum = std::max(FuncSum, Sum);
     }
   }
   if (CSBitMatch) {
     if (MismatchedFuncSum != nullptr)
       *MismatchedFuncSum = FuncSum;
+    if (MismatchedAllZeros != nullptr)
+      *MismatchedAllZeros = AllZeros;
     return error(instrprof_error::hash_mismatch);
   }
   return error(instrprof_error::unknown_function);
@@ -1647,38 +1677,9 @@ memprof::AllMemProfData IndexedMemProfReader::getAllMemProfData() const {
     AllMemProfData.HeapProfileRecords.push_back(std::move(Pair));
   }
   // Populate the data access profiles for yaml output.
-  if (DataAccessProfileData != nullptr) {
-    AllMemProfData.YamlifiedDataAccessProfiles.Records.reserve(
-        DataAccessProfileData->getRecords().size());
-    AllMemProfData.YamlifiedDataAccessProfiles.KnownColdSymbols.reserve(
-        DataAccessProfileData->getKnownColdSymbols().size());
-    AllMemProfData.YamlifiedDataAccessProfiles.KnownColdStrHashes.reserve(
-        DataAccessProfileData->getKnownColdHashes().size());
-    for (const auto &[SymHandleRef, RecordRef] :
-         DataAccessProfileData->getRecords())
-      AllMemProfData.YamlifiedDataAccessProfiles.Records.push_back(
-          memprof::DataAccessProfRecord(SymHandleRef, RecordRef.AccessCount,
-                                        RecordRef.Locations));
-    for (StringRef ColdSymbol : DataAccessProfileData->getKnownColdSymbols())
-      AllMemProfData.YamlifiedDataAccessProfiles.KnownColdSymbols.push_back(
-          ColdSymbol.str());
-    for (uint64_t Hash : DataAccessProfileData->getKnownColdHashes())
-      AllMemProfData.YamlifiedDataAccessProfiles.KnownColdStrHashes.push_back(
-          Hash);
-    llvm::stable_sort(AllMemProfData.YamlifiedDataAccessProfiles.Records,
-                      [](const llvm::memprof::DataAccessProfRecord &lhs,
-                         const llvm::memprof::DataAccessProfRecord &rhs) {
-                        return lhs.AccessCount > rhs.AccessCount;
-                      });
-    llvm::stable_sort(
-        AllMemProfData.YamlifiedDataAccessProfiles.KnownColdSymbols,
-        [](const std::string &lhs, const std::string &rhs) {
-          return lhs < rhs;
-        });
-    llvm::stable_sort(
-        AllMemProfData.YamlifiedDataAccessProfiles.KnownColdStrHashes,
-        [](const uint64_t &lhs, const uint64_t &rhs) { return lhs < rhs; });
-  }
+  if (DataAccessProfileData != nullptr)
+    AllMemProfData.YamlifiedDataAccessProfiles =
+        DataAccessProfileData->toYaml();
   return AllMemProfData;
 }
 

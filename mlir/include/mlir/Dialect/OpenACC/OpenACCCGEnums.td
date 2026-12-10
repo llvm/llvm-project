@@ -93,4 +93,20 @@ def OpenACC_MapFlagsEnum : I32BitEnumAttr<
 def OpenACC_MapFlagsAttr
     : EnumAttr<OpenACC_Dialect, OpenACC_MapFlagsEnum, "map_flags">;
 
+// How much of a compute region's parallel mapping is fixed by its source.
+def OpenACC_ParMappingPrescriptive : I32EnumAttrCase<"prescriptive", 0>;
+def OpenACC_ParMappingDescriptive : I32EnumAttrCase<"descriptive", 1>;
+def OpenACC_ParMappingExplicit : I32EnumAttrCase<"explicit_", 2, "explicit">;
+
+def OpenACC_ParMappingEnum : I32EnumAttr<
+    "ParMapping", "How the parallel mapping of a compute region is chosen",
+    [OpenACC_ParMappingPrescriptive, OpenACC_ParMappingDescriptive,
+     OpenACC_ParMappingExplicit]> {
+  let cppNamespace = "::mlir::acc";
+  let genSpecializedAttr = 0;
+}
+
+def OpenACC_ParMappingAttr
+    : EnumAttr<OpenACC_Dialect, OpenACC_ParMappingEnum, "par_mapping">;
+
 #endif // OPENACCCG_ENUMS

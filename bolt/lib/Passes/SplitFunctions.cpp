@@ -142,6 +142,7 @@ struct SplitCacheDirected final : public SplitStrategy {
   explicit SplitCacheDirected(BinaryContext &BC) : BC(BC) {
     initializeAuxiliaryVariables();
     buildCallGraph();
+    buildCallEdges();
   }
 
   // When some functions are hot-warm split and others are hot-warm-cold split,
@@ -200,6 +201,15 @@ private:
   // Call graph.
   std::vector<SmallVector<const BinaryBasicBlock *, 0>> Callers;
   std::vector<SmallVector<const BinaryBasicBlock *, 0>> Callees;
+
+  struct CallEdge {
+    size_t SrcGI;
+    size_t DstGI;
+    const BinaryFunction *SrcBF;
+    CallInfo CI;
+  };
+  // Executed calls, collected once for extractCoverCalls.
+  std::vector<CallEdge> CallEdges;
 
   bool shouldConsiderForCallGraph(const BinaryFunction &BF) {
     // Only a subset of the functions in the binary will be considered
@@ -327,19 +337,9 @@ private:
     return std::make_pair(OldHotEndAddr, NewHotEndAddr);
   }
 
-  /// Get a collection of "shortenable" calls, that is, calls of type X->Y
-  /// when the function order is [... X ... BF ... Y ...].
-  /// If the hot fragment size of BF is reduced, then such calls are guaranteed
-  /// to get shorter by the reduced hot fragment size.
-  std::vector<CallInfo> extractCoverCalls(const BinaryFunction &BF) {
-    // Record the length and the count of the calls that can be shortened
-    std::vector<CallInfo> CoverCalls;
+  void buildCallEdges() {
     if (opts::CallScale == 0)
-      return CoverCalls;
-
-    const BinaryFunction *ThisBF = &BF;
-    const BinaryBasicBlock *ThisBB = &(ThisBF->front());
-    const size_t ThisGI = GlobalIndices[ThisBB];
+      return;
 
     for (const BinaryFunction *DstBF : BC.getOutputBinaryFunctions()) {
       // DstBF->front() might race as another thread might be adding
@@ -356,25 +356,44 @@ private:
       const size_t DstGI = GlobalIndices[DstBB];
       for (const BinaryBasicBlock *SrcBB : Callers[DstGI]) {
         const BinaryFunction *SrcBF = SrcBB->getFunction();
-        if (ThisBF == SrcBF)
-          continue;
-
         const size_t CallCount = SrcBB->getKnownExecutionCount();
 
         const size_t SrcGI = GlobalIndices[SrcBB];
-
-        const bool IsCoverCall = (SrcGI < ThisGI && ThisGI < DstGI) ||
-                                 (DstGI <= ThisGI && ThisGI < SrcGI);
-        if (!IsCoverCall)
-          continue;
 
         const size_t SrcBBEndAddr = BBOffsets[SrcBB] + BBSizes[SrcBB];
         const size_t DstBBStartAddr = BBOffsets[DstBB];
         const size_t CallLength =
             AbsoluteDifference(SrcBBEndAddr, DstBBStartAddr);
         const CallInfo CI{CallLength, CallCount};
-        CoverCalls.emplace_back(CI);
+        CallEdges.push_back({SrcGI, DstGI, SrcBF, CI});
       }
+    }
+  }
+
+  /// Get a collection of "shortenable" calls, that is, calls of type X->Y
+  /// when the function order is [... X ... BF ... Y ...].
+  /// If the hot fragment size of BF is reduced, then such calls are guaranteed
+  /// to get shorter by the reduced hot fragment size.
+  std::vector<CallInfo> extractCoverCalls(const BinaryFunction &BF) {
+    // Record the length and the count of the calls that can be shortened
+    std::vector<CallInfo> CoverCalls;
+    if (opts::CallScale == 0)
+      return CoverCalls;
+
+    const BinaryFunction *ThisBF = &BF;
+    const BinaryBasicBlock *ThisBB = &(ThisBF->front());
+    const size_t ThisGI = GlobalIndices[ThisBB];
+
+    for (const CallEdge &E : CallEdges) {
+      if (ThisBF == E.SrcBF)
+        continue;
+
+      const bool IsCoverCall = (E.SrcGI < ThisGI && ThisGI < E.DstGI) ||
+                               (E.DstGI <= ThisGI && ThisGI < E.SrcGI);
+      if (!IsCoverCall)
+        continue;
+
+      CoverCalls.emplace_back(E.CI);
     }
     return CoverCalls;
   }

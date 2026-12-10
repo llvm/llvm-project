@@ -172,8 +172,11 @@ line breaks are retained in the string.
 The current implementation accepts the following escape sequences:
 
 ```
-\\ \' \" \t \n
+\\ \' \" \t \n \xHH
 ```
+
+where `\xHH` is the character with the hexadecimal value `HH`, and requires
+exactly two hexadecimal digits.
 
 ### Identifiers
 
