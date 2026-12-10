@@ -90,8 +90,8 @@ addr_t DYLDRendezvous::ResolveRendezvousAddress() {
                   "%s resolved via direct object file approach to 0x%" PRIx64,
                   __FUNCTION__, info_location);
       } else {
-        const Symbol *_r_debug = executable_sp->FindFirstSymbolWithNameAndType(
-            ConstString("_r_debug"));
+        const Symbol *_r_debug =
+            executable_sp->FindFirstSymbolWithNameAndType("_r_debug");
         if (_r_debug) {
           info_addr = _r_debug->GetAddress().GetLoadAddress(&target);
           if (info_addr != LLDB_INVALID_ADDRESS) {
