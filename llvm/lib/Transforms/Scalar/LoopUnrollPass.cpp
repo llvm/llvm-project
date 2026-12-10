@@ -64,6 +64,7 @@
 #include <cassert>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -1180,20 +1181,6 @@ unsigned llvm::computeUnrollCount(
   while (Count != 0 && UCE.getUnrolledLoopSize(UP, Count) > UP.PartialThreshold)
     Count >>= 1;
 
-  if (!UP.RuntimeUnrollMultiExit) {
-    if (auto MaxCount = getRuntimeUnrollMultiExitMaxCount(L);
-        MaxCount && Count > *MaxCount) {
-      unsigned NewCount = llvm::bit_floor(*MaxCount);
-      LLVM_DEBUG(dbgs().indent(2)
-                 << "Multi-exit loop: reducing unroll count from " << Count
-                 << " to " << NewCount << ".\n");
-      Count = NewCount;
-      // Profitability of the non-latch exit has been decided here, so the
-      // remainder generation does not need to check it again.
-      UP.RuntimeUnrollMultiExit = true;
-    }
-  }
-
 #ifndef NDEBUG
   unsigned OrigCount = Count;
 #endif
@@ -1215,6 +1202,26 @@ unsigned llvm::computeUnrollCount(
 
   if (MaxTripCount && Count > MaxTripCount)
     Count = MaxTripCount;
+
+  if (!UP.RuntimeUnrollMultiExit && Count != 0 && TripMultiple % Count != 0) {
+    if (auto MaxCount = getRuntimeUnrollMultiExitMaxCount(L, &TTI);
+        MaxCount && Count > *MaxCount) {
+      // Either reduce Count to satisfy the multi-exit limit and keep the
+      // remainder or reduce it to a divisor of the trip multiple, which needs
+      // no remainder and so it's not subject to the limit. Pick the larger.
+      unsigned CappedCount = llvm::bit_floor(*MaxCount);
+      unsigned NoRemainderCount = std::gcd(Count, TripMultiple);
+      unsigned NewCount = std::max(CappedCount, NoRemainderCount);
+      LLVM_DEBUG(dbgs().indent(2)
+                 << "Multi-exit loop: reducing unroll count from " << Count
+                 << " to " << NewCount << ".\n");
+      Count = NewCount;
+      // Profitability of the non-latch exit has been decided here, so the
+      // remainder generation does not need to check it again.
+      if (TripMultiple % Count != 0)
+        UP.RuntimeUnrollMultiExit = true;
+    }
+  }
 
   if (Count < 2)
     Count = 0;

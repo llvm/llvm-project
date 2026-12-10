@@ -101,7 +101,8 @@ LLVM_ABI bool UnrollRuntimeLoopRemainder(
     std::optional<unsigned> OriginalTripCount = std::nullopt,
     BranchProbability OriginalLoopProb = BranchProbability::getUnknown());
 
-LLVM_ABI std::optional<unsigned> getRuntimeUnrollMultiExitMaxCount(Loop *L);
+LLVM_ABI std::optional<unsigned>
+getRuntimeUnrollMultiExitMaxCount(Loop *L, const TargetTransformInfo *TTI);
 
 LLVM_ABI LoopUnrollResult UnrollAndJamLoop(
     Loop *L, unsigned Count, unsigned TripCount, unsigned TripMultiple,

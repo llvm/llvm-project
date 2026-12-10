@@ -542,7 +542,10 @@ static Loop *CloneLoopBlocks(Loop *L, Value *NewIter,
 
 /// Largest runtime unroll count letting multi-exit \p L run MinBodies unrolled
 /// bodies before its side exit. std::nullopt if this limit does not apply.
-std::optional<unsigned> llvm::getRuntimeUnrollMultiExitMaxCount(Loop *L) {
+/// A side exit below TTI->getPredictableBranchThreshold() has no limit.
+std::optional<unsigned>
+llvm::getRuntimeUnrollMultiExitMaxCount(Loop *L,
+                                        const TargetTransformInfo *TTI) {
   unsigned MinBodies = UnrollRuntimeMultiExitMinBodies;
   if (!MinBodies || UnrollRuntimeOtherExitPredictable ||
       UnrollRuntimeMultiExit.getNumOccurrences())
@@ -566,7 +569,8 @@ std::optional<unsigned> llvm::getRuntimeUnrollMultiExitMaxCount(Loop *L) {
       llvm::getBranchProbability(NonLatchExitingBlock, OtherExits[0]);
   if (BranchProb.isUnknown())
     return std::nullopt;
-  if (BranchProb.isZero())
+  if (BranchProb.isZero() ||
+      (TTI && BranchProb < TTI->getPredictableBranchThreshold().getCompl()))
     return std::numeric_limits<unsigned>::max();
 
   // The largest Count with MinBodies * Count <= 1 / BranchProb.
@@ -575,7 +579,8 @@ std::optional<unsigned> llvm::getRuntimeUnrollMultiExitMaxCount(Loop *L) {
 
 /// Returns true if we can profitably unroll the multi-exit loop L by \p Count.
 static bool canProfitablyRuntimeUnrollMultiExitLoop(
-    Loop *L, SmallVectorImpl<BasicBlock *> &OtherExits, BasicBlock *LatchExit,
+    Loop *L, const TargetTransformInfo *TTI,
+    SmallVectorImpl<BasicBlock *> &OtherExits, BasicBlock *LatchExit,
     bool UseEpilogRemainder, unsigned Count) {
 
   // The main pain point with multi-exit loop unrolling is that once unrolled,
@@ -593,7 +598,7 @@ static bool canProfitablyRuntimeUnrollMultiExitLoop(
   // We avoid unrolling loops that have more than two exiting blocks. This
   // limits the total number of branches in the unrolled loop to be atmost
   // the unroll factor (since one of the exiting blocks is the latch block).
-  SmallVector<BasicBlock*, 4> ExitingBlocks;
+  SmallVector<BasicBlock *, 4> ExitingBlocks;
   L->getExitingBlocks(ExitingBlocks);
   if (ExitingBlocks.size() > 2)
     return false;
@@ -614,7 +619,8 @@ static bool canProfitablyRuntimeUnrollMultiExitLoop(
   // leaving through the non-latch exit.
   // If UnrollRuntimeMultiExitMinBodies is set to 0, then fall through to the
   // deopt block check.
-  if (std::optional<unsigned> MaxCount = getRuntimeUnrollMultiExitMaxCount(L))
+  if (std::optional<unsigned> MaxCount =
+          getRuntimeUnrollMultiExitMaxCount(L, TTI))
     return Count <= *MaxCount;
 
   // We know that deoptimize blocks are rarely taken, which also implies the
@@ -760,8 +766,8 @@ bool llvm::UnrollRuntimeLoopRemainder(
       // Otherwise perform multi-exit unrolling, if either the target indicates
       // it is profitable or the general profitability heuristics apply.
       if (!RuntimeUnrollMultiExit &&
-          !canProfitablyRuntimeUnrollMultiExitLoop(L, OtherExits, LatchExit,
-                                                   UseEpilogRemainder, Count)) {
+          !canProfitablyRuntimeUnrollMultiExitLoop(
+              L, TTI, OtherExits, LatchExit, UseEpilogRemainder, Count)) {
         LLVM_DEBUG(dbgs() << "Multiple exit/exiting blocks in loop and "
                              "multi-exit unrolling not enabled!\n");
         return false;
