@@ -361,7 +361,7 @@ static void printModule(mlir::ModuleOp mlirModule, llvm::raw_ostream &out) {
 
 static void registerAllPasses() {
   fir::support::registerMLIRPassesForFortranTools();
-  fir::registerOptTransformPasses();
+  fir::registerFlangPipelinePasses();
 }
 
 /// Create a target machine that is at least sufficient to get data-layout
@@ -628,7 +628,6 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
   (void)mlir::applyPassManagerCLOptions(pm);
   if (passPipeline.hasAnyOccurrences()) {
     // run the command-line specified pipeline
-    hlfir::registerHLFIRPasses();
     (void)passPipeline.addToPipeline(pm, [&](const llvm::Twine &msg) {
       mlir::emitError(mlir::UnknownLoc::get(&ctx)) << msg;
       return mlir::failure();
