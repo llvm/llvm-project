@@ -12,7 +12,8 @@ define ptr @gep_nusw_zero_stride(ptr %p, i32 %v, i32 %w) {
 ; CHECK-LABEL: define ptr @gep_nusw_zero_stride(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[V:%.*]], i32 [[W:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = getelementptr nusw [4294967296 x i8], ptr [[P]], i32 [[V]]
-; CHECK-NEXT:    ret ptr [[A]]
+; CHECK-NEXT:    [[B:%.*]] = getelementptr nusw [4294967296 x i8], ptr [[P]], i32 [[W]]
+; CHECK-NEXT:    ret ptr [[B]]
 ;
   %a = getelementptr nusw [4294967296 x i8], ptr %p, i32 %v
   %b = getelementptr nusw [4294967296 x i8], ptr %p, i32 %w
@@ -24,7 +25,8 @@ define ptr @gep_zero_stride(ptr %p, i32 %v, i32 %w) {
 ; CHECK-LABEL: define ptr @gep_zero_stride(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[V:%.*]], i32 [[W:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = getelementptr [4294967296 x i8], ptr [[P]], i32 [[V]]
-; CHECK-NEXT:    ret ptr [[A]]
+; CHECK-NEXT:    [[B:%.*]] = getelementptr [4294967296 x i8], ptr [[P]], i32 [[W]]
+; CHECK-NEXT:    ret ptr [[B]]
 ;
   %a = getelementptr [4294967296 x i8], ptr %p, i32 %v
   %b = getelementptr [4294967296 x i8], ptr %p, i32 %w
@@ -42,4 +44,22 @@ define ptr @gep_same_index_zero_stride(ptr %p, i32 %v) {
   %a = getelementptr nusw [4294967296 x i8], ptr %p, i32 %v
   %b = getelementptr nusw [4294967296 x i8], ptr %p, i32 %v
   ret ptr %b
+}
+
+; %a is a vector of pointers and %b is a pointer. GVN must not replace one
+; with the other.
+define void @gep_vector_and_scalar_zero_stride(ptr %p, <2 x i32> %v, i32 %w, ptr %out) {
+; CHECK-LABEL: define void @gep_vector_and_scalar_zero_stride(
+; CHECK-SAME: ptr [[P:%.*]], <2 x i32> [[V:%.*]], i32 [[W:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = getelementptr [4294967296 x i8], ptr [[P]], <2 x i32> [[V]]
+; CHECK-NEXT:    [[B:%.*]] = getelementptr [4294967296 x i8], ptr [[P]], i32 [[W]]
+; CHECK-NEXT:    store <2 x ptr> [[A]], ptr [[OUT]], align 16
+; CHECK-NEXT:    store ptr [[B]], ptr [[OUT]], align 8
+; CHECK-NEXT:    ret void
+;
+  %a = getelementptr [4294967296 x i8], ptr %p, <2 x i32> %v
+  %b = getelementptr [4294967296 x i8], ptr %p, i32 %w
+  store <2 x ptr> %a, ptr %out
+  store ptr %b, ptr %out
+  ret void
 }
