@@ -1047,27 +1047,21 @@ define i32 @test_call_condition() nounwind #0 {
 ; CHECK-NEXT:    pushq %rbp
 ; CHECK-NEXT:    pushq %rbx
 ; CHECK-NEXT:    pushq %rax
-; CHECK-NEXT:    movl $1, %ebp
-; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:    movl $1, %ebx
+; CHECK-NEXT:    xorl %ebp, %ebp
 ; CHECK-NEXT:  .LBB16_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    callq bar@PLT
-; CHECK-NEXT:    movl %ebp, %ecx
-; CHECK-NEXT:    imull %ebp, %ecx
+; CHECK-NEXT:    movl %ebx, %ecx
+; CHECK-NEXT:    imull %ebx, %ecx
 ; CHECK-NEXT:    imull %eax, %ecx
-; CHECK-NEXT:    movl %ebx, %eax
 ; CHECK-NEXT:    testl %ecx, %ecx
-; CHECK-NEXT:    jg .LBB16_3
-; CHECK-NEXT:  # %bb.2: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB16_1 Depth=1
-; CHECK-NEXT:    movl %ebp, %eax
-; CHECK-NEXT:  .LBB16_3: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB16_1 Depth=1
-; CHECK-NEXT:    addl $1, %ebx
-; CHECK-NEXT:    movl %eax, %ebp
-; CHECK-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-NEXT:    cmovgl %ebp, %ebx
+; CHECK-NEXT:    addl $1, %ebp
+; CHECK-NEXT:    cmpl $1024, %ebp # imm = 0x400
 ; CHECK-NEXT:    jne .LBB16_1
-; CHECK-NEXT:  # %bb.4: # %exit
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    movl %ebx, %eax
 ; CHECK-NEXT:    addq $8, %rsp
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %rbp
@@ -1134,38 +1128,33 @@ define i32 @test_call_condition_mixed() nounwind #0 {
 ; CHECK-NEXT:  .LBB17_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    callq bar@PLT
-; CHECK-NEXT:    movl %eax, %edx
-; CHECK-NEXT:    imull %eax, %edx
-; CHECK-NEXT:    imull %eax, %edx
-; CHECK-NEXT:    movl %ebp, %ecx
-; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    jg .LBB17_3
-; CHECK-NEXT:  # %bb.2: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
 ; CHECK-NEXT:    movl %eax, %ecx
-; CHECK-NEXT:  .LBB17_3: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-NEXT:    imull %eax, %ecx
+; CHECK-NEXT:    imull %eax, %ecx
+; CHECK-NEXT:    testl %ecx, %ecx
+; CHECK-NEXT:    cmovgl %ebp, %eax
 ; CHECK-NEXT:    movl %r14d, %edx
 ; CHECK-NEXT:    imull %r14d, %edx
 ; CHECK-NEXT:    addl $1, %edx
 ; CHECK-NEXT:    imull %r14d, %edx
 ; CHECK-NEXT:    addl $2, %edx
 ; CHECK-NEXT:    imull %r14d, %edx
-; CHECK-NEXT:    movl %ebp, %eax
+; CHECK-NEXT:    movl %ebp, %ecx
 ; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    jg .LBB17_5
-; CHECK-NEXT:  # %bb.4: # %loop
+; CHECK-NEXT:    jg .LBB17_3
+; CHECK-NEXT:  # %bb.2: # %loop
 ; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
-; CHECK-NEXT:    movl %r14d, %eax
-; CHECK-NEXT:  .LBB17_5: # %loop
+; CHECK-NEXT:    movl %r14d, %ecx
+; CHECK-NEXT:  .LBB17_3: # %loop
 ; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
-; CHECK-NEXT:    addl %ecx, %ebx
+; CHECK-NEXT:    addl %eax, %ebx
 ; CHECK-NEXT:    addl $1, %ebp
-; CHECK-NEXT:    movl %eax, %r14d
+; CHECK-NEXT:    movl %ecx, %r14d
 ; CHECK-NEXT:    cmpl $1024, %ebp # imm = 0x400
 ; CHECK-NEXT:    jne .LBB17_1
-; CHECK-NEXT:  # %bb.6: # %exit
-; CHECK-NEXT:    addl %ebx, %eax
+; CHECK-NEXT:  # %bb.4: # %exit
+; CHECK-NEXT:    addl %ebx, %ecx
+; CHECK-NEXT:    movl %ecx, %eax
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r14
 ; CHECK-NEXT:    popq %rbp
@@ -1251,45 +1240,33 @@ define i32 @test_call_condition_blocks_noncritical() nounwind #0 {
 ; CHECK-LABEL: test_call_condition_blocks_noncritical:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    pushq %r14
 ; CHECK-NEXT:    pushq %rbx
-; CHECK-NEXT:    pushq %rax
 ; CHECK-NEXT:    movl $1, %ebp
-; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:    xorl %r14d, %r14d
 ; CHECK-NEXT:  .LBB18_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    leal 3(%r14), %ebx
 ; CHECK-NEXT:    callq bar@PLT
-; CHECK-NEXT:    movl %ebp, %edx
-; CHECK-NEXT:    imull %ebp, %edx
-; CHECK-NEXT:    imull %eax, %edx
-; CHECK-NEXT:    movl %ebx, %ecx
-; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    jg .LBB18_3
-; CHECK-NEXT:  # %bb.2: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
 ; CHECK-NEXT:    movl %ebp, %ecx
-; CHECK-NEXT:  .LBB18_3: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
-; CHECK-NEXT:    leal 3(%rbx), %edx
-; CHECK-NEXT:    movl %edx, %esi
-; CHECK-NEXT:    imull %edx, %esi
-; CHECK-NEXT:    imull %edx, %esi
+; CHECK-NEXT:    imull %ebp, %ecx
+; CHECK-NEXT:    imull %eax, %ecx
+; CHECK-NEXT:    testl %ecx, %ecx
+; CHECK-NEXT:    cmovgl %r14d, %ebp
 ; CHECK-NEXT:    movl %ebx, %eax
-; CHECK-NEXT:    testl %esi, %esi
-; CHECK-NEXT:    jg .LBB18_5
-; CHECK-NEXT:  # %bb.4: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
-; CHECK-NEXT:    movl %edx, %eax
-; CHECK-NEXT:  .LBB18_5: # %loop
-; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
-; CHECK-NEXT:    addl $1, %ecx
-; CHECK-NEXT:    addl $1, %ebx
-; CHECK-NEXT:    movl %ecx, %ebp
-; CHECK-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-NEXT:    imull %ebx, %eax
+; CHECK-NEXT:    imull %ebx, %eax
+; CHECK-NEXT:    testl %eax, %eax
+; CHECK-NEXT:    cmovgl %r14d, %ebx
+; CHECK-NEXT:    addl $1, %ebp
+; CHECK-NEXT:    addl $1, %r14d
+; CHECK-NEXT:    cmpl $1024, %r14d # imm = 0x400
 ; CHECK-NEXT:    jne .LBB18_1
-; CHECK-NEXT:  # %bb.6: # %exit
-; CHECK-NEXT:    addl $1, %eax
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    addl $1, %ebx
+; CHECK-NEXT:    movl %ebx, %eax
 ; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    popq %r14
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq
 ;
