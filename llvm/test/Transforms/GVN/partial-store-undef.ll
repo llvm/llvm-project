@@ -17,7 +17,7 @@ define i32 @forward_after_lifetime_start(i32 %old, i16 %v) {
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[SLOT]])
 ; CHECK-NEXT:    store i16 [[V]], ptr [[SLOT]], align 4
 ; CHECK-NEXT:    call void @read(ptr [[SLOT]])
-; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[SLOT]], align 4
+; CHECK-NEXT:    [[LOAD:%.*]] = zext i16 [[V]] to i32
 ; CHECK-NEXT:    ret i32 [[LOAD]]
 ;
   %slot = alloca i32, align 4
@@ -37,7 +37,7 @@ define i32 @forward_from_fresh_alloca(i8 %v) {
 ; CHECK-NEXT:    [[SLOT:%.*]] = alloca [2 x i32], align 4
 ; CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds [2 x i32], ptr [[SLOT]], i64 0, i64 1
 ; CHECK-NEXT:    store i8 [[V]], ptr [[FIELD]], align 4
-; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[FIELD]], align 4
+; CHECK-NEXT:    [[LOAD:%.*]] = zext i8 [[V]] to i32
 ; CHECK-NEXT:    ret i32 [[LOAD]]
 ;
   %slot = alloca [2 x i32], align 4
@@ -56,13 +56,15 @@ define i32 @forward_from_predecessors(i1 %c, i16 %x, i16 %y) {
 ; CHECK:       [[LEFT]]:
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[SLOT]])
 ; CHECK-NEXT:    store i16 [[X]], ptr [[SLOT]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = zext i16 [[X]] to i32
 ; CHECK-NEXT:    br label %[[JOIN:.*]]
 ; CHECK:       [[RIGHT]]:
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[SLOT]])
 ; CHECK-NEXT:    store i16 [[Y]], ptr [[SLOT]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i16 [[Y]] to i32
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[SLOT]], align 4
+; CHECK-NEXT:    [[LOAD:%.*]] = phi i32 [ [[TMP1]], %[[RIGHT]] ], [ [[TMP0]], %[[LEFT]] ]
 ; CHECK-NEXT:    ret i32 [[LOAD]]
 ;
 entry:

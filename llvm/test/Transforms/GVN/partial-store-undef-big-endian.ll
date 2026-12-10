@@ -9,7 +9,8 @@ define i32 @forward_from_fresh_alloca(i16 %v) {
 ; CHECK-SAME: i16 [[V:%.*]]) {
 ; CHECK-NEXT:    [[SLOT:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i16 [[V]], ptr [[SLOT]], align 4
-; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[SLOT]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i16 [[V]] to i32
+; CHECK-NEXT:    [[LOAD:%.*]] = shl i32 [[TMP1]], 16
 ; CHECK-NEXT:    ret i32 [[LOAD]]
 ;
   %slot = alloca i32, align 4

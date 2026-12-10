@@ -51,6 +51,7 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -400,6 +401,10 @@ private:
   analyzeLoadAvailability(LoadInst *Load, const ReachingMemVal &Dep,
                           Value *Address);
 
+  /// Check whether a store defines part of a load from uninitialized memory.
+  std::optional<AvailableValue>
+  analyzeLoadFromPartialStore(LoadInst *Load, StoreInst *Store, Value *Address);
+
   /// Given a select-dependency for the load (the load address is a select of
   /// \p TrueAddr and \p FalseAddr guarded by \p Sel), determine whether a
   /// value is available by finding dominating values for both addresses.  If
@@ -474,6 +479,7 @@ struct GVNPassImpl::AvailableValue {
                // is not yet physically removed from the CFG).
     SelectVal, // A pointer select which is loaded from and for which the load
                // can be replace by a value select.
+    PartialStoreVal, // A narrow store with uninitialized remaining bytes.
   };
 
   /// Val - The value that is live out of the block.
@@ -494,6 +500,12 @@ struct GVNPassImpl::AvailableValue {
     Res.Val = V;
     Res.Kind = ValType::SimpleVal;
     Res.Offset = Offset;
+    return Res;
+  }
+
+  static AvailableValue getPartialStore(Value *V) {
+    AvailableValue Res = get(V);
+    Res.Kind = ValType::PartialStoreVal;
     return Res;
   }
 
@@ -1452,6 +1464,14 @@ Value *AvailableValue::MaterializeAdjustedValue(LoadInst *Load,
                         << *Res << '\n'
                         << "\n\n\n");
     }
+  } else if (Kind == ValType::PartialStoreVal) {
+    // Refine the uninitialized bytes to zero.
+    IRBuilder<> Builder(InsertPt);
+    Builder.SetCurrentDebugLocation(Load->getDebugLoc());
+    Res = Builder.CreateZExt(Val, LoadTy);
+    if (DL.isBigEndian())
+      Res = Builder.CreateShl(Res, LoadTy->getIntegerBitWidth() -
+                                       Val->getType()->getIntegerBitWidth());
   } else if (isCoercedLoadValue()) {
     LoadInst *CoercedLoad = getCoercedLoadValue();
     if (CoercedLoad->getType() == LoadTy && Offset == 0) {
@@ -1663,6 +1683,56 @@ GVNPassImpl::analyzeSelectAvailability(LoadInst *Load, SelectInst *Sel,
 }
 
 std::optional<AvailableValue>
+GVNPassImpl::analyzeLoadFromPartialStore(LoadInst *Load, StoreInst *Store,
+                                         Value *Address) {
+  Type *LoadTy = Load->getType();
+  Type *StoreTy = Store->getValueOperand()->getType();
+  if (!LoadTy->isIntegerTy() || !StoreTy->isIntegerTy() ||
+      StoreTy->getIntegerBitWidth() >= LoadTy->getIntegerBitWidth() ||
+      StoreTy->getIntegerBitWidth() % 8 || LoadTy->getIntegerBitWidth() % 8 ||
+      Address != Store->getPointerOperand() || !Load->isSimple() ||
+      !Store->isSimple() || Load->hasMetadata(LLVMContext::MD_invariant_load) ||
+      Load->hasMetadata(LLVMContext::MD_invariant_group))
+    return std::nullopt;
+
+  const auto *Slot = dyn_cast<AllocaInst>(getUnderlyingObject(Address));
+  if (!Slot || !Slot->isStaticAlloca())
+    return std::nullopt;
+
+  // Query the full load range before the store to rule out prior writes to
+  // the remaining bytes.
+  MemoryLocation Loc =
+      MemoryLocation::get(Load).getWithNewPtr(Address).getWithoutAATags();
+  Instruction *Def;
+  if (isMemorySSAEnabled()) {
+    MemorySSA *MSSA = MSSAU->getMemorySSA();
+    auto *StoreDef = cast<MemoryDef>(MSSA->getMemoryAccess(Store));
+    auto *Clobber =
+        dyn_cast<MemoryDef>(MSSA->getWalker()->getClobberingMemoryAccess(
+            StoreDef->getDefiningAccess(), Loc));
+    if (!Clobber)
+      return std::nullopt;
+    if (MSSA->isLiveOnEntryDef(Clobber))
+      return AvailableValue::getPartialStore(Store->getValueOperand());
+    Def = Clobber->getMemoryInst();
+  } else {
+    MemDepResult BeforeStore = MD->getPointerDependencyFrom(
+        Loc, /*isLoad=*/true, Store->getIterator(), Store->getParent());
+    if (!BeforeStore.isDef())
+      return std::nullopt;
+    Def = BeforeStore.getInst();
+  }
+
+  if (Def != Slot) {
+    const auto *II = dyn_cast<IntrinsicInst>(Def);
+    if (!II || II->getIntrinsicID() != Intrinsic::lifetime_start ||
+        II->getArgOperand(0) != Slot || II->hasOperandBundles())
+      return std::nullopt;
+  }
+  return AvailableValue::getPartialStore(Store->getValueOperand());
+}
+
+std::optional<AvailableValue>
 GVNPassImpl::analyzeLoadAvailability(LoadInst *Load, const ReachingMemVal &Dep,
                                      Value *Address) {
   assert(Load->isUnordered() && "rules below are incorrect for ordered access");
@@ -1683,6 +1753,8 @@ GVNPassImpl::analyzeLoadAvailability(LoadInst *Load, const ReachingMemVal &Dep,
             analyzeLoadFromClobberingStore(Load->getType(), Address, DepSI, DL);
         if (Offset != -1)
           return AvailableValue::get(DepSI->getValueOperand(), Offset);
+        if (auto AV = analyzeLoadFromPartialStore(Load, DepSI, Address))
+          return AV;
       }
     }
 
@@ -1760,7 +1832,7 @@ GVNPassImpl::analyzeLoadAvailability(LoadInst *Load, const ReachingMemVal &Dep,
     // the loaded value, we can reuse it.
     if (!canCoerceMustAliasedValueToLoad(S->getValueOperand(), Load->getType(),
                                          S->getFunction()))
-      return std::nullopt;
+      return analyzeLoadFromPartialStore(Load, S, Address);
 
     // Can't forward from non-atomic to atomic without violating memory model.
     if (S->isAtomic() < Load->isAtomic())
