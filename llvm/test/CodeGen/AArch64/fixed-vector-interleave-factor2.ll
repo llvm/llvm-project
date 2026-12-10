@@ -57,14 +57,14 @@ define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, ptr %dst)
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i8:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.b, vl16
 ; SVE-NEXT:    mov w8, #32 // =0x20
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2b { z3.b, z4.b }, p0, [x0, x8]
-; SVE-NEXT:    st2b { z1.b, z2.b }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2b { z2.b, z3.b }, p0, [x0, x8]
+; SVE-NEXT:    st2b { z4.b, z5.b }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <64 x i8> @llvm.vector.interleave2.v64i8(<32 x i8> %v0, <32 x i8> %v1)
   store <64 x i8> %wide, ptr %dst, align 32
@@ -124,14 +124,14 @@ define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, ptr %d
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i16:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.h, vl8
 ; SVE-NEXT:    mov x8, #16 // =0x10
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2h { z3.h, z4.h }, p0, [x0, x8, lsl #1]
-; SVE-NEXT:    st2h { z1.h, z2.h }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2h { z2.h, z3.h }, p0, [x0, x8, lsl #1]
+; SVE-NEXT:    st2h { z4.h, z5.h }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <32 x i16> @llvm.vector.interleave2.v32i16(<16 x i16> %v0, <16 x i16> %v1)
   store <32 x i16> %wide, ptr %dst, align 32
@@ -231,14 +231,14 @@ define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, ptr 
 ;
 ; SVE-LABEL: interleave_intrinsic_256_f16:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.h, vl8
 ; SVE-NEXT:    mov x8, #16 // =0x10
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2h { z3.h, z4.h }, p0, [x0, x8, lsl #1]
-; SVE-NEXT:    st2h { z1.h, z2.h }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2h { z2.h, z3.h }, p0, [x0, x8, lsl #1]
+; SVE-NEXT:    st2h { z4.h, z5.h }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <32 x half> @llvm.vector.interleave2.v32f16(<16 x half> %v0, <16 x half> %v1)
   store <32 x half> %wide, ptr %dst, align 32
@@ -258,14 +258,14 @@ define void @interleave_intrinsic_256_bf16(<16 x bfloat> %v0, <16 x bfloat> %v1,
 ;
 ; SVE-LABEL: interleave_intrinsic_256_bf16:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.h, vl8
 ; SVE-NEXT:    mov x8, #16 // =0x10
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2h { z3.h, z4.h }, p0, [x0, x8, lsl #1]
-; SVE-NEXT:    st2h { z1.h, z2.h }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2h { z2.h, z3.h }, p0, [x0, x8, lsl #1]
+; SVE-NEXT:    st2h { z4.h, z5.h }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <32 x bfloat> @llvm.vector.interleave2.v32bf16(<16 x bfloat> %v0, <16 x bfloat> %v1)
   store <32 x bfloat> %wide, ptr %dst, align 32
@@ -325,14 +325,14 @@ define void @interleave_intrinsic_256_i32(<8 x i32> %v0, <8 x i32> %v1, ptr %dst
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.s, vl4
 ; SVE-NEXT:    mov x8, #8 // =0x8
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2w { z3.s, z4.s }, p0, [x0, x8, lsl #2]
-; SVE-NEXT:    st2w { z1.s, z2.s }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2w { z2.s, z3.s }, p0, [x0, x8, lsl #2]
+; SVE-NEXT:    st2w { z4.s, z5.s }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <16 x i32> @llvm.vector.interleave2.v16i32(<8 x i32> %v0, <8 x i32> %v1)
   store <16 x i32> %wide, ptr %dst, align 32
@@ -392,14 +392,14 @@ define void @interleave_intrinsic_256_f32(<8 x float> %v0, <8 x float> %v1, ptr 
 ;
 ; SVE-LABEL: interleave_intrinsic_256_f32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.s, vl4
 ; SVE-NEXT:    mov x8, #8 // =0x8
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2w { z3.s, z4.s }, p0, [x0, x8, lsl #2]
-; SVE-NEXT:    st2w { z1.s, z2.s }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2w { z2.s, z3.s }, p0, [x0, x8, lsl #2]
+; SVE-NEXT:    st2w { z4.s, z5.s }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <16 x float> @llvm.vector.interleave2.v16f32(<8 x float> %v0, <8 x float> %v1)
   store <16 x float> %wide, ptr %dst, align 32
@@ -439,14 +439,14 @@ define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, ptr %dst
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.d, vl2
 ; SVE-NEXT:    mov x8, #4 // =0x4
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2d { z3.d, z4.d }, p0, [x0, x8, lsl #3]
-; SVE-NEXT:    st2d { z1.d, z2.d }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2d { z2.d, z3.d }, p0, [x0, x8, lsl #3]
+; SVE-NEXT:    st2d { z4.d, z5.d }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <8 x i64> @llvm.vector.interleave2.v8i64(<4 x i64> %v0, <4 x i64> %v1)
   store <8 x i64> %wide, ptr %dst, align 32
@@ -486,14 +486,14 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, pt
 ;
 ; SVE-LABEL: interleave_intrinsic_256_f64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    mov z4.d, z3.d
+; SVE-NEXT:    // kill: def $q3 killed $q3 killed $z2_z3 def $z2_z3
+; SVE-NEXT:    mov z5.d, z2.d
 ; SVE-NEXT:    ptrue p0.d, vl2
 ; SVE-NEXT:    mov x8, #4 // =0x4
-; SVE-NEXT:    mov z3.d, z1.d
-; SVE-NEXT:    // kill: def $q2 killed $q2 def $z1_z2
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    st2d { z3.d, z4.d }, p0, [x0, x8, lsl #3]
-; SVE-NEXT:    st2d { z1.d, z2.d }, p0, [x0]
+; SVE-NEXT:    mov z2.d, z1.d
+; SVE-NEXT:    mov z4.d, z0.d
+; SVE-NEXT:    st2d { z2.d, z3.d }, p0, [x0, x8, lsl #3]
+; SVE-NEXT:    st2d { z4.d, z5.d }, p0, [x0]
 ; SVE-NEXT:    ret
   %wide = call <8 x double> @llvm.vector.interleave2.v8f64(<4 x double> %v0, <4 x double> %v1)
   store <8 x double> %wide, ptr %dst, align 32

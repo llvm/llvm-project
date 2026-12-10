@@ -574,25 +574,25 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) nounwind {
 ; CHECK-NEXT:    sub sp, sp, #32
 ; CHECK-NEXT:    ldrb w8, [x1, #2]
 ; CHECK-NEXT:    ldrh w9, [x1]
-; CHECK-NEXT:    movi.4s v0, #1
+; CHECK-NEXT:    movi.4s v3, #1
 ; CHECK-NEXT:    ldr x11, [x0]
 ; CHECK-NEXT:    ldp x12, x10, [x0, #8]
 ; CHECK-NEXT:    orr w8, w9, w8, lsl #16
 ; CHECK-NEXT:    str w11, [sp, #8]
 ; CHECK-NEXT:    lsr x11, x11, #32
-; CHECK-NEXT:    fmov s1, w8
+; CHECK-NEXT:    fmov s0, w8
 ; CHECK-NEXT:    strh w11, [sp, #12]
 ; CHECK-NEXT:    lsr x11, x12, #32
-; CHECK-NEXT:    mov b2, v1[0]
-; CHECK-NEXT:    umov.b w9, v1[1]
-; CHECK-NEXT:    mov.b v2[2], v1[1]
+; CHECK-NEXT:    mov b1, v0[0]
+; CHECK-NEXT:    umov.b w9, v0[1]
+; CHECK-NEXT:    mov.b v1[2], v0[1]
 ; CHECK-NEXT:    and x9, x9, #0x1
-; CHECK-NEXT:    mov.16b v3, v2
-; CHECK-NEXT:    ushll.4s v2, v2, #0
-; CHECK-NEXT:    mov.b v3[4], v1[2]
-; CHECK-NEXT:    mov.h v3[3], w8
-; CHECK-NEXT:    umov.b w8, v1[0]
-; CHECK-NEXT:    mov.h v3[3], wzr
+; CHECK-NEXT:    mov.16b v2, v1
+; CHECK-NEXT:    ushll.4s v1, v1, #0
+; CHECK-NEXT:    mov.b v2[4], v0[2]
+; CHECK-NEXT:    mov.h v2[3], w8
+; CHECK-NEXT:    umov.b w8, v0[0]
+; CHECK-NEXT:    mov.h v2[3], wzr
 ; CHECK-NEXT:    and x13, x8, #0x1
 ; CHECK-NEXT:    lsl x14, x13, #1
 ; CHECK-NEXT:    add x9, x13, x9
@@ -600,23 +600,23 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) nounwind {
 ; CHECK-NEXT:    add x9, x9, x9, lsl #1
 ; CHECK-NEXT:    bfi x14, x8, #2, #1
 ; CHECK-NEXT:    mov w8, #65535 ; =0xffff
-; CHECK-NEXT:    ushll.4s v3, v3, #0
+; CHECK-NEXT:    ushll.4s v2, v2, #0
 ; CHECK-NEXT:    add x9, x13, x9, lsl #1
 ; CHECK-NEXT:    orr x13, x13, x14
 ; CHECK-NEXT:    strh w11, [x13, #4]
 ; CHECK-NEXT:    lsr x11, x10, #32
-; CHECK-NEXT:    mov.d v2[1], v3[1]
+; CHECK-NEXT:    mov.d v1[1], v2[1]
 ; CHECK-NEXT:    str w12, [x13]
 ; CHECK-NEXT:  Lloh8:
 ; CHECK-NEXT:    adrp x12, lCPI20_0@PAGE
 ; CHECK-NEXT:    strh w11, [x9, #4]
+; CHECK-NEXT:    movi.2d v2, #0x00ffffffffffff
 ; CHECK-NEXT:    str w10, [x9]
 ; CHECK-NEXT:    ldr w9, [sp, #20]
 ; CHECK-NEXT:    ldrh w10, [sp, #30]
 ; CHECK-NEXT:    ldur w11, [sp, #26]
-; CHECK-NEXT:    and.16b v0, v2, v0
+; CHECK-NEXT:    and.16b v0, v1, v3
 ; CHECK-NEXT:    ldr w13, [sp, #8]
-; CHECK-NEXT:    movi.2d v2, #0x00ffffffffffff
 ; CHECK-NEXT:    orr x10, x11, x10, lsl #32
 ; CHECK-NEXT:    uaddlv.4s d0, v0
 ; CHECK-NEXT:    fmov x14, d0

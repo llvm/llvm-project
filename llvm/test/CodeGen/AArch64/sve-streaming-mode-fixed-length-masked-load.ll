@@ -1494,8 +1494,8 @@ define <2 x half> @masked_load_v2f16(ptr %src, <2 x i1> %mask) {
 ; NONEON-NOSVE-NEXT:  // %bb.1: // %cond.load
 ; NONEON-NOSVE-NEXT:    fmov s0, wzr
 ; NONEON-NOSVE-NEXT:    ldr h1, [x0]
-; NONEON-NOSVE-NEXT:    str h0, [sp, #26]
 ; NONEON-NOSVE-NEXT:    str h1, [sp, #24]
+; NONEON-NOSVE-NEXT:    str h0, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldr d0, [sp, #24]
 ; NONEON-NOSVE-NEXT:    tbnz w8, #1, .LBB4_3
 ; NONEON-NOSVE-NEXT:    b .LBB4_4
@@ -1552,8 +1552,8 @@ define <4 x half> @masked_load_v4f16(ptr %src, <4 x i1> %mask) {
 ; NONEON-NOSVE-NEXT:    fmov s0, wzr
 ; NONEON-NOSVE-NEXT:    ldr h1, [x0]
 ; NONEON-NOSVE-NEXT:    stur wzr, [sp, #106]
-; NONEON-NOSVE-NEXT:    str h0, [sp, #110]
 ; NONEON-NOSVE-NEXT:    str h1, [sp, #104]
+; NONEON-NOSVE-NEXT:    str h0, [sp, #110]
 ; NONEON-NOSVE-NEXT:    ldr d0, [sp, #104]
 ; NONEON-NOSVE-NEXT:    tbnz w8, #1, .LBB5_3
 ; NONEON-NOSVE-NEXT:    b .LBB5_4
@@ -1671,8 +1671,8 @@ define <8 x half> @masked_load_v8f16(ptr %src, <8 x i1> %mask) {
 ; NONEON-NOSVE-NEXT:    ldr h1, [x0]
 ; NONEON-NOSVE-NEXT:    stur wzr, [x9, #250]
 ; NONEON-NOSVE-NEXT:    stur xzr, [x9, #242]
-; NONEON-NOSVE-NEXT:    str h0, [sp, #462]
 ; NONEON-NOSVE-NEXT:    str h1, [sp, #448]
+; NONEON-NOSVE-NEXT:    str h0, [sp, #462]
 ; NONEON-NOSVE-NEXT:    ldr q0, [sp, #448]
 ; NONEON-NOSVE-NEXT:    tbnz w8, #1, .LBB6_3
 ; NONEON-NOSVE-NEXT:    b .LBB6_4
@@ -1878,8 +1878,8 @@ define <16 x half> @masked_load_v16f16(ptr %src, <16 x i1> %mask) {
 ; NONEON-NOSVE-NEXT:    ldr h2, [x0]
 ; NONEON-NOSVE-NEXT:    stur wzr, [x9, #250]
 ; NONEON-NOSVE-NEXT:    stur xzr, [x9, #242]
-; NONEON-NOSVE-NEXT:    str h0, [sp, #974]
 ; NONEON-NOSVE-NEXT:    str h2, [sp, #960]
+; NONEON-NOSVE-NEXT:    str h0, [sp, #974]
 ; NONEON-NOSVE-NEXT:    ldr q0, [sp, #960]
 ; NONEON-NOSVE-NEXT:    tbnz w8, #1, .LBB7_3
 ; NONEON-NOSVE-NEXT:    b .LBB7_4

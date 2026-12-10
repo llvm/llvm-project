@@ -120,19 +120,19 @@ define float @test_bitextract_float_b87_var(b87 %src, i32 %off) {
 ; RV32-NEXT:    lw a2, 0(a0)
 ; RV32-NEXT:    lw a3, 4(a0)
 ; RV32-NEXT:    lw a0, 8(a0)
-; RV32-NEXT:    sw zero, 28(sp)
-; RV32-NEXT:    sw zero, 12(sp)
+; RV32-NEXT:    srli a4, a1, 3
 ; RV32-NEXT:    sw zero, 16(sp)
 ; RV32-NEXT:    sw zero, 20(sp)
 ; RV32-NEXT:    sw zero, 24(sp)
-; RV32-NEXT:    srli a4, a1, 3
-; RV32-NEXT:    slli a0, a0, 9
+; RV32-NEXT:    sw zero, 28(sp)
 ; RV32-NEXT:    andi a4, a4, 12
-; RV32-NEXT:    srli a0, a0, 9
+; RV32-NEXT:    slli a0, a0, 9
 ; RV32-NEXT:    mv a5, sp
+; RV32-NEXT:    srli a0, a0, 9
 ; RV32-NEXT:    sw a2, 0(sp)
 ; RV32-NEXT:    sw a3, 4(sp)
 ; RV32-NEXT:    sw a0, 8(sp)
+; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    add a4, a5, a4
 ; RV32-NEXT:    lw a0, 4(a4)
 ; RV32-NEXT:    lw a2, 0(a4)
@@ -153,19 +153,19 @@ define float @test_bitextract_float_b87_var(b87 %src, i32 %off) {
 ; RV32ZBB-NEXT:    lw a2, 0(a0)
 ; RV32ZBB-NEXT:    lw a3, 4(a0)
 ; RV32ZBB-NEXT:    lw a0, 8(a0)
-; RV32ZBB-NEXT:    sw zero, 28(sp)
-; RV32ZBB-NEXT:    sw zero, 12(sp)
+; RV32ZBB-NEXT:    srli a4, a1, 3
 ; RV32ZBB-NEXT:    sw zero, 16(sp)
 ; RV32ZBB-NEXT:    sw zero, 20(sp)
 ; RV32ZBB-NEXT:    sw zero, 24(sp)
-; RV32ZBB-NEXT:    srli a4, a1, 3
-; RV32ZBB-NEXT:    slli a0, a0, 9
+; RV32ZBB-NEXT:    sw zero, 28(sp)
 ; RV32ZBB-NEXT:    andi a4, a4, 12
-; RV32ZBB-NEXT:    srli a0, a0, 9
+; RV32ZBB-NEXT:    slli a0, a0, 9
 ; RV32ZBB-NEXT:    mv a5, sp
+; RV32ZBB-NEXT:    srli a0, a0, 9
 ; RV32ZBB-NEXT:    sw a2, 0(sp)
 ; RV32ZBB-NEXT:    sw a3, 4(sp)
 ; RV32ZBB-NEXT:    sw a0, 8(sp)
+; RV32ZBB-NEXT:    sw zero, 12(sp)
 ; RV32ZBB-NEXT:    add a4, a5, a4
 ; RV32ZBB-NEXT:    lw a0, 4(a4)
 ; RV32ZBB-NEXT:    lw a2, 0(a4)
@@ -311,33 +311,33 @@ define double @test_bitextract_double_var(b128 %src, i32 %off) {
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -32
 ; RV32-NEXT:    .cfi_def_cfa_offset 32
-; RV32-NEXT:    lw a2, 8(a0)
-; RV32-NEXT:    lw a3, 12(a0)
-; RV32-NEXT:    lw a4, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    sw zero, 24(sp)
-; RV32-NEXT:    sw zero, 28(sp)
+; RV32-NEXT:    lw a2, 0(a0)
+; RV32-NEXT:    lw a3, 4(a0)
+; RV32-NEXT:    lw a4, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    srli a5, a1, 3
-; RV32-NEXT:    sw a2, 8(sp)
-; RV32-NEXT:    sw a3, 12(sp)
 ; RV32-NEXT:    sw zero, 16(sp)
 ; RV32-NEXT:    sw zero, 20(sp)
+; RV32-NEXT:    sw zero, 24(sp)
+; RV32-NEXT:    sw zero, 28(sp)
 ; RV32-NEXT:    andi a5, a5, 12
-; RV32-NEXT:    mv a2, sp
-; RV32-NEXT:    sw a0, 4(sp)
-; RV32-NEXT:    sw a4, 0(sp)
-; RV32-NEXT:    add a2, a2, a5
-; RV32-NEXT:    lw a0, 0(a2)
-; RV32-NEXT:    lw a3, 4(a2)
-; RV32-NEXT:    lw a2, 8(a2)
+; RV32-NEXT:    mv a6, sp
+; RV32-NEXT:    sw a2, 0(sp)
+; RV32-NEXT:    sw a3, 4(sp)
+; RV32-NEXT:    sw a4, 8(sp)
+; RV32-NEXT:    sw a0, 12(sp)
+; RV32-NEXT:    add a5, a6, a5
+; RV32-NEXT:    lw a0, 0(a5)
+; RV32-NEXT:    lw a2, 4(a5)
+; RV32-NEXT:    lw a3, 8(a5)
 ; RV32-NEXT:    srl a0, a0, a1
 ; RV32-NEXT:    andi a4, a1, 31
-; RV32-NEXT:    slli a5, a3, 1
+; RV32-NEXT:    slli a5, a2, 1
 ; RV32-NEXT:    xori a4, a4, 31
 ; RV32-NEXT:    sll a5, a5, a4
-; RV32-NEXT:    slli a2, a2, 1
-; RV32-NEXT:    srl a1, a3, a1
-; RV32-NEXT:    sll a2, a2, a4
+; RV32-NEXT:    slli a3, a3, 1
+; RV32-NEXT:    srl a1, a2, a1
+; RV32-NEXT:    sll a2, a3, a4
 ; RV32-NEXT:    or a0, a0, a5
 ; RV32-NEXT:    or a1, a1, a2
 ; RV32-NEXT:    addi sp, sp, 32
@@ -348,33 +348,33 @@ define double @test_bitextract_double_var(b128 %src, i32 %off) {
 ; RV32ZBB:       # %bb.0:
 ; RV32ZBB-NEXT:    addi sp, sp, -32
 ; RV32ZBB-NEXT:    .cfi_def_cfa_offset 32
-; RV32ZBB-NEXT:    lw a2, 8(a0)
-; RV32ZBB-NEXT:    lw a3, 12(a0)
-; RV32ZBB-NEXT:    lw a4, 0(a0)
-; RV32ZBB-NEXT:    lw a0, 4(a0)
-; RV32ZBB-NEXT:    sw zero, 24(sp)
-; RV32ZBB-NEXT:    sw zero, 28(sp)
+; RV32ZBB-NEXT:    lw a2, 0(a0)
+; RV32ZBB-NEXT:    lw a3, 4(a0)
+; RV32ZBB-NEXT:    lw a4, 8(a0)
+; RV32ZBB-NEXT:    lw a0, 12(a0)
 ; RV32ZBB-NEXT:    srli a5, a1, 3
-; RV32ZBB-NEXT:    sw a2, 8(sp)
-; RV32ZBB-NEXT:    sw a3, 12(sp)
 ; RV32ZBB-NEXT:    sw zero, 16(sp)
 ; RV32ZBB-NEXT:    sw zero, 20(sp)
+; RV32ZBB-NEXT:    sw zero, 24(sp)
+; RV32ZBB-NEXT:    sw zero, 28(sp)
 ; RV32ZBB-NEXT:    andi a5, a5, 12
-; RV32ZBB-NEXT:    mv a2, sp
-; RV32ZBB-NEXT:    sw a0, 4(sp)
-; RV32ZBB-NEXT:    sw a4, 0(sp)
-; RV32ZBB-NEXT:    add a2, a2, a5
-; RV32ZBB-NEXT:    lw a0, 0(a2)
-; RV32ZBB-NEXT:    lw a3, 4(a2)
-; RV32ZBB-NEXT:    lw a2, 8(a2)
+; RV32ZBB-NEXT:    mv a6, sp
+; RV32ZBB-NEXT:    sw a2, 0(sp)
+; RV32ZBB-NEXT:    sw a3, 4(sp)
+; RV32ZBB-NEXT:    sw a4, 8(sp)
+; RV32ZBB-NEXT:    sw a0, 12(sp)
+; RV32ZBB-NEXT:    add a5, a6, a5
+; RV32ZBB-NEXT:    lw a0, 0(a5)
+; RV32ZBB-NEXT:    lw a2, 4(a5)
+; RV32ZBB-NEXT:    lw a3, 8(a5)
 ; RV32ZBB-NEXT:    srl a0, a0, a1
 ; RV32ZBB-NEXT:    andi a4, a1, 31
-; RV32ZBB-NEXT:    slli a5, a3, 1
+; RV32ZBB-NEXT:    slli a5, a2, 1
 ; RV32ZBB-NEXT:    xori a4, a4, 31
 ; RV32ZBB-NEXT:    sll a5, a5, a4
-; RV32ZBB-NEXT:    slli a2, a2, 1
-; RV32ZBB-NEXT:    srl a1, a3, a1
-; RV32ZBB-NEXT:    sll a2, a2, a4
+; RV32ZBB-NEXT:    slli a3, a3, 1
+; RV32ZBB-NEXT:    srl a1, a2, a1
+; RV32ZBB-NEXT:    sll a2, a3, a4
 ; RV32ZBB-NEXT:    or a0, a0, a5
 ; RV32ZBB-NEXT:    or a1, a1, a2
 ; RV32ZBB-NEXT:    addi sp, sp, 32
@@ -1065,20 +1065,20 @@ define b128 @test_bitinsert_double_const(b128 %base, double %val) {
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    lw a4, 0(a1)
 ; RV32-NEXT:    lw a1, 4(a1)
+; RV32-NEXT:    sw a4, 0(a0)
+; RV32-NEXT:    sw a1, 4(a0)
 ; RV32-NEXT:    sw a2, 8(a0)
 ; RV32-NEXT:    sw a3, 12(a0)
-; RV32-NEXT:    sw a1, 4(a0)
-; RV32-NEXT:    sw a4, 0(a0)
 ; RV32-NEXT:    ret
 ;
 ; RV32ZBB-LABEL: test_bitinsert_double_const:
 ; RV32ZBB:       # %bb.0:
 ; RV32ZBB-NEXT:    lw a4, 0(a1)
 ; RV32ZBB-NEXT:    lw a1, 4(a1)
+; RV32ZBB-NEXT:    sw a4, 0(a0)
+; RV32ZBB-NEXT:    sw a1, 4(a0)
 ; RV32ZBB-NEXT:    sw a2, 8(a0)
 ; RV32ZBB-NEXT:    sw a3, 12(a0)
-; RV32ZBB-NEXT:    sw a1, 4(a0)
-; RV32ZBB-NEXT:    sw a4, 0(a0)
 ; RV32ZBB-NEXT:    ret
 ;
 ; RV64-LABEL: test_bitinsert_double_const:
@@ -1182,10 +1182,10 @@ define b128 @test_bitinsert_double_var(b128 %base, double %val, i32 %off) {
 ; RV32-NEXT:    and a3, a5, a3
 ; RV32-NEXT:    or a1, a1, a2
 ; RV32-NEXT:    or a3, a3, a4
-; RV32-NEXT:    sw a7, 8(a0)
-; RV32-NEXT:    sw a1, 12(a0)
 ; RV32-NEXT:    sw a3, 0(a0)
 ; RV32-NEXT:    sw a6, 4(a0)
+; RV32-NEXT:    sw a7, 8(a0)
+; RV32-NEXT:    sw a1, 12(a0)
 ; RV32-NEXT:    lw s0, 76(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s1, 72(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s2, 68(sp) # 4-byte Folded Reload
@@ -1281,10 +1281,10 @@ define b128 @test_bitinsert_double_var(b128 %base, double %val, i32 %off) {
 ; RV32ZBB-NEXT:    andn a3, a5, a3
 ; RV32ZBB-NEXT:    or a1, a1, a2
 ; RV32ZBB-NEXT:    or a3, a3, a4
-; RV32ZBB-NEXT:    sw a7, 8(a0)
-; RV32ZBB-NEXT:    sw a1, 12(a0)
 ; RV32ZBB-NEXT:    sw a3, 0(a0)
 ; RV32ZBB-NEXT:    sw a6, 4(a0)
+; RV32ZBB-NEXT:    sw a7, 8(a0)
+; RV32ZBB-NEXT:    sw a1, 12(a0)
 ; RV32ZBB-NEXT:    lw s0, 76(sp) # 4-byte Folded Reload
 ; RV32ZBB-NEXT:    lw s1, 72(sp) # 4-byte Folded Reload
 ; RV32ZBB-NEXT:    lw s2, 68(sp) # 4-byte Folded Reload

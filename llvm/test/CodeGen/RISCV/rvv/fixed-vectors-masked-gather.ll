@@ -3787,45 +3787,45 @@ define <4 x i64> @mgather_truemask_v4i64(<4 x ptr> %ptrs, <4 x i64> %passthru) {
 ; RV32ZVE32F-LABEL: mgather_truemask_v4i64:
 ; RV32ZVE32F:       # %bb.0:
 ; RV32ZVE32F-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
-; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 1
-; RV32ZVE32F-NEXT:    vmv.x.s a1, v9
+; RV32ZVE32F-NEXT:    vmv.x.s a1, v8
 ; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 2
 ; RV32ZVE32F-NEXT:    vmv.x.s a2, v9
 ; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 3
 ; RV32ZVE32F-NEXT:    vmv.x.s a3, v9
+; RV32ZVE32F-NEXT:    vslidedown.vi v8, v8, 1
 ; RV32ZVE32F-NEXT:    vmv.x.s a4, v8
-; RV32ZVE32F-NEXT:    lw a5, 4(a1)
-; RV32ZVE32F-NEXT:    lw a6, 4(a3)
-; RV32ZVE32F-NEXT:    lw a7, 0(a2)
+; RV32ZVE32F-NEXT:    lw a5, 0(a2)
 ; RV32ZVE32F-NEXT:    lw a2, 4(a2)
-; RV32ZVE32F-NEXT:    lw a3, 0(a3)
+; RV32ZVE32F-NEXT:    lw a6, 0(a3)
+; RV32ZVE32F-NEXT:    lw a3, 4(a3)
+; RV32ZVE32F-NEXT:    lw a7, 0(a1)
+; RV32ZVE32F-NEXT:    lw a1, 4(a1)
 ; RV32ZVE32F-NEXT:    lw t0, 0(a4)
-; RV32ZVE32F-NEXT:    lw a1, 0(a1)
 ; RV32ZVE32F-NEXT:    lw a4, 4(a4)
-; RV32ZVE32F-NEXT:    sw a6, 28(a0)
-; RV32ZVE32F-NEXT:    sw a5, 12(a0)
-; RV32ZVE32F-NEXT:    sw a7, 16(a0)
+; RV32ZVE32F-NEXT:    sw a5, 16(a0)
 ; RV32ZVE32F-NEXT:    sw a2, 20(a0)
-; RV32ZVE32F-NEXT:    sw a3, 24(a0)
-; RV32ZVE32F-NEXT:    sw t0, 0(a0)
-; RV32ZVE32F-NEXT:    sw a4, 4(a0)
-; RV32ZVE32F-NEXT:    sw a1, 8(a0)
+; RV32ZVE32F-NEXT:    sw a6, 24(a0)
+; RV32ZVE32F-NEXT:    sw a3, 28(a0)
+; RV32ZVE32F-NEXT:    sw a7, 0(a0)
+; RV32ZVE32F-NEXT:    sw a1, 4(a0)
+; RV32ZVE32F-NEXT:    sw t0, 8(a0)
+; RV32ZVE32F-NEXT:    sw a4, 12(a0)
 ; RV32ZVE32F-NEXT:    ret
 ;
 ; RV64ZVE32F-LABEL: mgather_truemask_v4i64:
 ; RV64ZVE32F:       # %bb.0:
-; RV64ZVE32F-NEXT:    ld a2, 16(a1)
-; RV64ZVE32F-NEXT:    ld a3, 24(a1)
-; RV64ZVE32F-NEXT:    ld a4, 8(a1)
-; RV64ZVE32F-NEXT:    ld a1, 0(a1)
+; RV64ZVE32F-NEXT:    ld a2, 0(a1)
+; RV64ZVE32F-NEXT:    ld a3, 8(a1)
+; RV64ZVE32F-NEXT:    ld a4, 16(a1)
+; RV64ZVE32F-NEXT:    ld a1, 24(a1)
 ; RV64ZVE32F-NEXT:    ld a2, 0(a2)
 ; RV64ZVE32F-NEXT:    ld a3, 0(a3)
-; RV64ZVE32F-NEXT:    ld a1, 0(a1)
 ; RV64ZVE32F-NEXT:    ld a4, 0(a4)
-; RV64ZVE32F-NEXT:    sd a2, 16(a0)
-; RV64ZVE32F-NEXT:    sd a3, 24(a0)
-; RV64ZVE32F-NEXT:    sd a4, 8(a0)
-; RV64ZVE32F-NEXT:    sd a1, 0(a0)
+; RV64ZVE32F-NEXT:    ld a1, 0(a1)
+; RV64ZVE32F-NEXT:    sd a2, 0(a0)
+; RV64ZVE32F-NEXT:    sd a3, 8(a0)
+; RV64ZVE32F-NEXT:    sd a4, 16(a0)
+; RV64ZVE32F-NEXT:    sd a1, 24(a0)
 ; RV64ZVE32F-NEXT:    ret
   %v = call <4 x i64> @llvm.masked.gather.v4i64.v4p0(<4 x ptr> %ptrs, i32 8, <4 x i1> splat (i1 1), <4 x i64> %passthru)
   ret <4 x i64> %v
@@ -3846,34 +3846,34 @@ define <4 x i64> @mgather_falsemask_v4i64(<4 x ptr> %ptrs, <4 x i64> %passthru) 
 ;
 ; RV32ZVE32F-LABEL: mgather_falsemask_v4i64:
 ; RV32ZVE32F:       # %bb.0:
-; RV32ZVE32F-NEXT:    lw a2, 24(a1)
-; RV32ZVE32F-NEXT:    lw a3, 28(a1)
-; RV32ZVE32F-NEXT:    lw a4, 8(a1)
-; RV32ZVE32F-NEXT:    lw a5, 12(a1)
-; RV32ZVE32F-NEXT:    lw a6, 16(a1)
-; RV32ZVE32F-NEXT:    lw a7, 20(a1)
-; RV32ZVE32F-NEXT:    lw t0, 0(a1)
-; RV32ZVE32F-NEXT:    lw a1, 4(a1)
-; RV32ZVE32F-NEXT:    sw a2, 24(a0)
-; RV32ZVE32F-NEXT:    sw a3, 28(a0)
-; RV32ZVE32F-NEXT:    sw a4, 8(a0)
-; RV32ZVE32F-NEXT:    sw a5, 12(a0)
-; RV32ZVE32F-NEXT:    sw a6, 16(a0)
-; RV32ZVE32F-NEXT:    sw a7, 20(a0)
-; RV32ZVE32F-NEXT:    sw a1, 4(a0)
-; RV32ZVE32F-NEXT:    sw t0, 0(a0)
+; RV32ZVE32F-NEXT:    lw a2, 16(a1)
+; RV32ZVE32F-NEXT:    lw a3, 20(a1)
+; RV32ZVE32F-NEXT:    lw a4, 24(a1)
+; RV32ZVE32F-NEXT:    lw a5, 28(a1)
+; RV32ZVE32F-NEXT:    lw a6, 0(a1)
+; RV32ZVE32F-NEXT:    lw a7, 4(a1)
+; RV32ZVE32F-NEXT:    lw t0, 8(a1)
+; RV32ZVE32F-NEXT:    lw a1, 12(a1)
+; RV32ZVE32F-NEXT:    sw a2, 16(a0)
+; RV32ZVE32F-NEXT:    sw a3, 20(a0)
+; RV32ZVE32F-NEXT:    sw a4, 24(a0)
+; RV32ZVE32F-NEXT:    sw a5, 28(a0)
+; RV32ZVE32F-NEXT:    sw a6, 0(a0)
+; RV32ZVE32F-NEXT:    sw a7, 4(a0)
+; RV32ZVE32F-NEXT:    sw t0, 8(a0)
+; RV32ZVE32F-NEXT:    sw a1, 12(a0)
 ; RV32ZVE32F-NEXT:    ret
 ;
 ; RV64ZVE32F-LABEL: mgather_falsemask_v4i64:
 ; RV64ZVE32F:       # %bb.0:
-; RV64ZVE32F-NEXT:    ld a1, 16(a2)
-; RV64ZVE32F-NEXT:    ld a3, 24(a2)
-; RV64ZVE32F-NEXT:    ld a4, 0(a2)
-; RV64ZVE32F-NEXT:    ld a2, 8(a2)
-; RV64ZVE32F-NEXT:    sd a1, 16(a0)
-; RV64ZVE32F-NEXT:    sd a3, 24(a0)
-; RV64ZVE32F-NEXT:    sd a2, 8(a0)
-; RV64ZVE32F-NEXT:    sd a4, 0(a0)
+; RV64ZVE32F-NEXT:    ld a1, 0(a2)
+; RV64ZVE32F-NEXT:    ld a3, 8(a2)
+; RV64ZVE32F-NEXT:    ld a4, 16(a2)
+; RV64ZVE32F-NEXT:    ld a2, 24(a2)
+; RV64ZVE32F-NEXT:    sd a1, 0(a0)
+; RV64ZVE32F-NEXT:    sd a3, 8(a0)
+; RV64ZVE32F-NEXT:    sd a4, 16(a0)
+; RV64ZVE32F-NEXT:    sd a2, 24(a0)
 ; RV64ZVE32F-NEXT:    ret
   %v = call <4 x i64> @llvm.masked.gather.v4i64.v4p0(<4 x ptr> %ptrs, i32 8, <4 x i1> zeroinitializer, <4 x i64> %passthru)
   ret <4 x i64> %v
@@ -11181,36 +11181,36 @@ define <4 x double> @mgather_truemask_v4f64(<4 x ptr> %ptrs, <4 x double> %passt
 ; RV32ZVE32F:       # %bb.0:
 ; RV32ZVE32F-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
 ; RV32ZVE32F-NEXT:    vmv.x.s a1, v8
-; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 2
+; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 1
 ; RV32ZVE32F-NEXT:    vmv.x.s a2, v9
-; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 3
+; RV32ZVE32F-NEXT:    vslidedown.vi v9, v8, 2
 ; RV32ZVE32F-NEXT:    vmv.x.s a3, v9
-; RV32ZVE32F-NEXT:    vslidedown.vi v8, v8, 1
+; RV32ZVE32F-NEXT:    vslidedown.vi v8, v8, 3
 ; RV32ZVE32F-NEXT:    vmv.x.s a4, v8
-; RV32ZVE32F-NEXT:    fld fa5, 0(a2)
-; RV32ZVE32F-NEXT:    fld fa4, 0(a3)
-; RV32ZVE32F-NEXT:    fld fa3, 0(a1)
+; RV32ZVE32F-NEXT:    fld fa5, 0(a1)
+; RV32ZVE32F-NEXT:    fld fa4, 0(a2)
+; RV32ZVE32F-NEXT:    fld fa3, 0(a3)
 ; RV32ZVE32F-NEXT:    fld fa2, 0(a4)
-; RV32ZVE32F-NEXT:    fsd fa5, 16(a0)
-; RV32ZVE32F-NEXT:    fsd fa4, 24(a0)
-; RV32ZVE32F-NEXT:    fsd fa3, 0(a0)
-; RV32ZVE32F-NEXT:    fsd fa2, 8(a0)
+; RV32ZVE32F-NEXT:    fsd fa5, 0(a0)
+; RV32ZVE32F-NEXT:    fsd fa4, 8(a0)
+; RV32ZVE32F-NEXT:    fsd fa3, 16(a0)
+; RV32ZVE32F-NEXT:    fsd fa2, 24(a0)
 ; RV32ZVE32F-NEXT:    ret
 ;
 ; RV64ZVE32F-LABEL: mgather_truemask_v4f64:
 ; RV64ZVE32F:       # %bb.0:
-; RV64ZVE32F-NEXT:    ld a2, 16(a1)
-; RV64ZVE32F-NEXT:    ld a3, 24(a1)
-; RV64ZVE32F-NEXT:    ld a4, 8(a1)
-; RV64ZVE32F-NEXT:    ld a1, 0(a1)
+; RV64ZVE32F-NEXT:    ld a2, 0(a1)
+; RV64ZVE32F-NEXT:    ld a3, 8(a1)
+; RV64ZVE32F-NEXT:    ld a4, 16(a1)
+; RV64ZVE32F-NEXT:    ld a1, 24(a1)
 ; RV64ZVE32F-NEXT:    fld fa5, 0(a2)
 ; RV64ZVE32F-NEXT:    fld fa4, 0(a3)
-; RV64ZVE32F-NEXT:    fld fa3, 0(a1)
-; RV64ZVE32F-NEXT:    fld fa2, 0(a4)
-; RV64ZVE32F-NEXT:    fsd fa5, 16(a0)
-; RV64ZVE32F-NEXT:    fsd fa4, 24(a0)
-; RV64ZVE32F-NEXT:    fsd fa2, 8(a0)
-; RV64ZVE32F-NEXT:    fsd fa3, 0(a0)
+; RV64ZVE32F-NEXT:    fld fa3, 0(a4)
+; RV64ZVE32F-NEXT:    fld fa2, 0(a1)
+; RV64ZVE32F-NEXT:    fsd fa5, 0(a0)
+; RV64ZVE32F-NEXT:    fsd fa4, 8(a0)
+; RV64ZVE32F-NEXT:    fsd fa3, 16(a0)
+; RV64ZVE32F-NEXT:    fsd fa2, 24(a0)
 ; RV64ZVE32F-NEXT:    ret
   %v = call <4 x double> @llvm.masked.gather.v4f64.v4p0(<4 x ptr> %ptrs, i32 8, <4 x i1> splat (i1 1), <4 x double> %passthru)
   ret <4 x double> %v
@@ -11231,18 +11231,18 @@ define <4 x double> @mgather_falsemask_v4f64(<4 x ptr> %ptrs, <4 x double> %pass
 ;
 ; RV32ZVE32F-LABEL: mgather_falsemask_v4f64:
 ; RV32ZVE32F:       # %bb.0:
+; RV32ZVE32F-NEXT:    fsd fa0, 0(a0)
+; RV32ZVE32F-NEXT:    fsd fa1, 8(a0)
 ; RV32ZVE32F-NEXT:    fsd fa2, 16(a0)
 ; RV32ZVE32F-NEXT:    fsd fa3, 24(a0)
-; RV32ZVE32F-NEXT:    fsd fa1, 8(a0)
-; RV32ZVE32F-NEXT:    fsd fa0, 0(a0)
 ; RV32ZVE32F-NEXT:    ret
 ;
 ; RV64ZVE32F-LABEL: mgather_falsemask_v4f64:
 ; RV64ZVE32F:       # %bb.0:
+; RV64ZVE32F-NEXT:    fsd fa0, 0(a0)
+; RV64ZVE32F-NEXT:    fsd fa1, 8(a0)
 ; RV64ZVE32F-NEXT:    fsd fa2, 16(a0)
 ; RV64ZVE32F-NEXT:    fsd fa3, 24(a0)
-; RV64ZVE32F-NEXT:    fsd fa1, 8(a0)
-; RV64ZVE32F-NEXT:    fsd fa0, 0(a0)
 ; RV64ZVE32F-NEXT:    ret
   %v = call <4 x double> @llvm.masked.gather.v4f64.v4p0(<4 x ptr> %ptrs, i32 8, <4 x i1> zeroinitializer, <4 x double> %passthru)
   ret <4 x double> %v
@@ -15386,13 +15386,13 @@ define <32 x i64> @mgather_strided_split(ptr %base) {
 ; RV32ZVE32F-NEXT:    sw a1, 240(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    vmv.x.s a1, v16
 ; RV32ZVE32F-NEXT:    lw a3, 0(a4)
-; RV32ZVE32F-NEXT:    sw a3, 212(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    sw a3, 220(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 4(a4)
-; RV32ZVE32F-NEXT:    sw a3, 208(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    sw a3, 216(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 0(a5)
-; RV32ZVE32F-NEXT:    sw a3, 204(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    sw a3, 212(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 4(a5)
-; RV32ZVE32F-NEXT:    sw a3, 200(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    sw a3, 208(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 0(a6)
 ; RV32ZVE32F-NEXT:    sw a3, 236(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 4(a6)
@@ -15402,9 +15402,9 @@ define <32 x i64> @mgather_strided_split(ptr %base) {
 ; RV32ZVE32F-NEXT:    lw a3, 4(a7)
 ; RV32ZVE32F-NEXT:    sw a3, 224(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 0(t0)
-; RV32ZVE32F-NEXT:    sw a3, 220(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    sw a3, 204(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a3, 4(t0)
-; RV32ZVE32F-NEXT:    sw a3, 216(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    sw a3, 200(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    addi a3, sp, 256
 ; RV32ZVE32F-NEXT:    lw a4, 0(a1)
 ; RV32ZVE32F-NEXT:    sw a4, 196(sp) # 4-byte Folded Spill
@@ -15444,149 +15444,145 @@ define <32 x i64> @mgather_strided_split(ptr %base) {
 ; RV32ZVE32F-NEXT:    sw a1, 148(sp) # 4-byte Folded Spill
 ; RV32ZVE32F-NEXT:    lw a1, 4(a2)
 ; RV32ZVE32F-NEXT:    sw a1, 144(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a2, 320(sp)
-; RV32ZVE32F-NEXT:    lw a1, 0(a3)
-; RV32ZVE32F-NEXT:    sw a1, 140(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a1, 4(a3)
-; RV32ZVE32F-NEXT:    sw a1, 136(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a3, 324(sp)
+; RV32ZVE32F-NEXT:    lw a1, 320(sp)
+; RV32ZVE32F-NEXT:    lw a2, 0(a3)
+; RV32ZVE32F-NEXT:    sw a2, 140(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a2, 4(a3)
+; RV32ZVE32F-NEXT:    sw a2, 136(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a2, 324(sp)
 ; RV32ZVE32F-NEXT:    lw a7, 328(sp)
-; RV32ZVE32F-NEXT:    lw a1, 0(a4)
-; RV32ZVE32F-NEXT:    sw a1, 124(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a1, 4(a4)
-; RV32ZVE32F-NEXT:    sw a1, 120(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a4, 332(sp)
-; RV32ZVE32F-NEXT:    lw a1, 0(a2)
-; RV32ZVE32F-NEXT:    sw a1, 108(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a3, 0(a4)
+; RV32ZVE32F-NEXT:    sw a3, 132(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a3, 4(a4)
+; RV32ZVE32F-NEXT:    sw a3, 128(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw t0, 332(sp)
+; RV32ZVE32F-NEXT:    lw a3, 0(a1)
+; RV32ZVE32F-NEXT:    sw a3, 108(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw s11, 4(a1)
+; RV32ZVE32F-NEXT:    lw ra, 0(a2)
 ; RV32ZVE32F-NEXT:    lw a1, 4(a2)
 ; RV32ZVE32F-NEXT:    sw a1, 104(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw s11, 0(a3)
-; RV32ZVE32F-NEXT:    lw ra, 4(a3)
-; RV32ZVE32F-NEXT:    lw a3, 336(sp)
-; RV32ZVE32F-NEXT:    lw s9, 0(a7)
-; RV32ZVE32F-NEXT:    lw s10, 4(a7)
-; RV32ZVE32F-NEXT:    lw a7, 340(sp)
-; RV32ZVE32F-NEXT:    lw t4, 344(sp)
-; RV32ZVE32F-NEXT:    lw s3, 0(a4)
-; RV32ZVE32F-NEXT:    lw s4, 4(a4)
-; RV32ZVE32F-NEXT:    lw a4, 348(sp)
-; RV32ZVE32F-NEXT:    lw s1, 0(a3)
-; RV32ZVE32F-NEXT:    lw s2, 4(a3)
-; RV32ZVE32F-NEXT:    lw t6, 0(a7)
-; RV32ZVE32F-NEXT:    lw t5, 4(a7)
-; RV32ZVE32F-NEXT:    lw a7, 352(sp)
-; RV32ZVE32F-NEXT:    lw t3, 0(t4)
-; RV32ZVE32F-NEXT:    lw t2, 4(t4)
-; RV32ZVE32F-NEXT:    lw t4, 356(sp)
-; RV32ZVE32F-NEXT:    lw a2, 360(sp)
-; RV32ZVE32F-NEXT:    lw t0, 0(a4)
-; RV32ZVE32F-NEXT:    lw t1, 4(a4)
-; RV32ZVE32F-NEXT:    lw a1, 364(sp)
-; RV32ZVE32F-NEXT:    lw a5, 0(a7)
+; RV32ZVE32F-NEXT:    lw a1, 336(sp)
+; RV32ZVE32F-NEXT:    lw s6, 0(a7)
+; RV32ZVE32F-NEXT:    lw s5, 4(a7)
+; RV32ZVE32F-NEXT:    lw a4, 340(sp)
+; RV32ZVE32F-NEXT:    lw a7, 344(sp)
+; RV32ZVE32F-NEXT:    lw s4, 0(t0)
+; RV32ZVE32F-NEXT:    lw s3, 4(t0)
+; RV32ZVE32F-NEXT:    lw t0, 348(sp)
+; RV32ZVE32F-NEXT:    lw t4, 0(a1)
+; RV32ZVE32F-NEXT:    lw t3, 4(a1)
+; RV32ZVE32F-NEXT:    lw t5, 0(a4)
+; RV32ZVE32F-NEXT:    lw t2, 4(a4)
+; RV32ZVE32F-NEXT:    lw s2, 352(sp)
+; RV32ZVE32F-NEXT:    lw t1, 0(a7)
 ; RV32ZVE32F-NEXT:    lw a6, 4(a7)
-; RV32ZVE32F-NEXT:    lw a3, 0(t4)
-; RV32ZVE32F-NEXT:    sw a3, 132(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a3, 4(t4)
-; RV32ZVE32F-NEXT:    sw a3, 128(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a4, 368(sp)
-; RV32ZVE32F-NEXT:    lw a3, 0(a2)
+; RV32ZVE32F-NEXT:    lw a7, 356(sp)
+; RV32ZVE32F-NEXT:    lw a2, 360(sp)
+; RV32ZVE32F-NEXT:    lw a5, 0(t0)
+; RV32ZVE32F-NEXT:    lw t0, 4(t0)
+; RV32ZVE32F-NEXT:    lw a1, 364(sp)
+; RV32ZVE32F-NEXT:    lw a3, 0(s2)
+; RV32ZVE32F-NEXT:    sw a3, 124(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a3, 4(s2)
+; RV32ZVE32F-NEXT:    sw a3, 120(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a3, 0(a7)
 ; RV32ZVE32F-NEXT:    sw a3, 116(sp) # 4-byte Folded Spill
-; RV32ZVE32F-NEXT:    lw a2, 4(a2)
-; RV32ZVE32F-NEXT:    sw a2, 112(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a3, 4(a7)
+; RV32ZVE32F-NEXT:    sw a3, 112(sp) # 4-byte Folded Spill
+; RV32ZVE32F-NEXT:    lw a4, 368(sp)
+; RV32ZVE32F-NEXT:    lw s9, 0(a2)
+; RV32ZVE32F-NEXT:    lw s10, 4(a2)
 ; RV32ZVE32F-NEXT:    lw a2, 372(sp)
 ; RV32ZVE32F-NEXT:    lw a3, 376(sp)
 ; RV32ZVE32F-NEXT:    lw s7, 0(a1)
 ; RV32ZVE32F-NEXT:    lw s8, 4(a1)
 ; RV32ZVE32F-NEXT:    lw a1, 380(sp)
-; RV32ZVE32F-NEXT:    lw s5, 0(a4)
-; RV32ZVE32F-NEXT:    lw s6, 4(a4)
-; RV32ZVE32F-NEXT:    lw a4, 0(a2)
-; RV32ZVE32F-NEXT:    lw t4, 4(a2)
-; RV32ZVE32F-NEXT:    lw a7, 0(a3)
+; RV32ZVE32F-NEXT:    lw a7, 0(a4)
+; RV32ZVE32F-NEXT:    lw s2, 4(a4)
+; RV32ZVE32F-NEXT:    lw t6, 0(a2)
+; RV32ZVE32F-NEXT:    lw s1, 4(a2)
+; RV32ZVE32F-NEXT:    lw a2, 0(a3)
 ; RV32ZVE32F-NEXT:    lw a3, 4(a3)
-; RV32ZVE32F-NEXT:    lw a2, 0(a1)
+; RV32ZVE32F-NEXT:    lw a4, 0(a1)
 ; RV32ZVE32F-NEXT:    lw a1, 4(a1)
-; RV32ZVE32F-NEXT:    sw t0, 184(a0)
-; RV32ZVE32F-NEXT:    sw t1, 188(a0)
-; RV32ZVE32F-NEXT:    sw a5, 192(a0)
-; RV32ZVE32F-NEXT:    sw a6, 196(a0)
-; RV32ZVE32F-NEXT:    sw t6, 168(a0)
-; RV32ZVE32F-NEXT:    sw t5, 172(a0)
-; RV32ZVE32F-NEXT:    sw t3, 176(a0)
-; RV32ZVE32F-NEXT:    sw t2, 180(a0)
-; RV32ZVE32F-NEXT:    sw s3, 152(a0)
-; RV32ZVE32F-NEXT:    sw s4, 156(a0)
-; RV32ZVE32F-NEXT:    sw s1, 160(a0)
-; RV32ZVE32F-NEXT:    sw s2, 164(a0)
-; RV32ZVE32F-NEXT:    sw s11, 136(a0)
-; RV32ZVE32F-NEXT:    sw ra, 140(a0)
-; RV32ZVE32F-NEXT:    sw s9, 144(a0)
-; RV32ZVE32F-NEXT:    sw s10, 148(a0)
-; RV32ZVE32F-NEXT:    lw a5, 124(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 120(a0)
-; RV32ZVE32F-NEXT:    lw a5, 120(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 124(a0)
+; RV32ZVE32F-NEXT:    sw t1, 176(a0)
+; RV32ZVE32F-NEXT:    sw a6, 180(a0)
+; RV32ZVE32F-NEXT:    sw a5, 184(a0)
+; RV32ZVE32F-NEXT:    sw t0, 188(a0)
+; RV32ZVE32F-NEXT:    sw t4, 160(a0)
+; RV32ZVE32F-NEXT:    sw t3, 164(a0)
+; RV32ZVE32F-NEXT:    sw t5, 168(a0)
+; RV32ZVE32F-NEXT:    sw t2, 172(a0)
+; RV32ZVE32F-NEXT:    sw s6, 144(a0)
+; RV32ZVE32F-NEXT:    sw s5, 148(a0)
+; RV32ZVE32F-NEXT:    sw s4, 152(a0)
+; RV32ZVE32F-NEXT:    sw s3, 156(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 108(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 128(a0)
+; RV32ZVE32F-NEXT:    sw s11, 132(a0)
+; RV32ZVE32F-NEXT:    sw ra, 136(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 132(a0)
-; RV32ZVE32F-NEXT:    lw a5, 148(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 104(a0)
-; RV32ZVE32F-NEXT:    lw a5, 144(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 108(a0)
+; RV32ZVE32F-NEXT:    sw a5, 140(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 140(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 112(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 136(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 116(a0)
-; RV32ZVE32F-NEXT:    lw a5, 164(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 88(a0)
-; RV32ZVE32F-NEXT:    lw a5, 160(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 92(a0)
+; RV32ZVE32F-NEXT:    lw a5, 132(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 120(a0)
+; RV32ZVE32F-NEXT:    lw a5, 128(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 124(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 156(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 96(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 100(a0)
-; RV32ZVE32F-NEXT:    lw a5, 180(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 72(a0)
-; RV32ZVE32F-NEXT:    lw a5, 176(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 76(a0)
+; RV32ZVE32F-NEXT:    lw a5, 148(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 104(a0)
+; RV32ZVE32F-NEXT:    lw a5, 144(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 108(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 172(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 80(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 168(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 84(a0)
-; RV32ZVE32F-NEXT:    lw a5, 196(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 56(a0)
-; RV32ZVE32F-NEXT:    lw a5, 192(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a5, 60(a0)
+; RV32ZVE32F-NEXT:    lw a5, 164(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 88(a0)
+; RV32ZVE32F-NEXT:    lw a5, 160(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 92(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 188(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 64(a0)
 ; RV32ZVE32F-NEXT:    lw a5, 184(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a5, 68(a0)
-; RV32ZVE32F-NEXT:    sw a2, 248(a0)
-; RV32ZVE32F-NEXT:    sw a1, 252(a0)
-; RV32ZVE32F-NEXT:    sw a4, 232(a0)
-; RV32ZVE32F-NEXT:    sw t4, 236(a0)
-; RV32ZVE32F-NEXT:    sw a7, 240(a0)
+; RV32ZVE32F-NEXT:    lw a5, 180(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 72(a0)
+; RV32ZVE32F-NEXT:    lw a5, 176(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a5, 76(a0)
+; RV32ZVE32F-NEXT:    sw a2, 240(a0)
 ; RV32ZVE32F-NEXT:    sw a3, 244(a0)
+; RV32ZVE32F-NEXT:    sw a4, 248(a0)
+; RV32ZVE32F-NEXT:    sw a1, 252(a0)
+; RV32ZVE32F-NEXT:    sw a7, 224(a0)
+; RV32ZVE32F-NEXT:    sw s2, 228(a0)
+; RV32ZVE32F-NEXT:    sw t6, 232(a0)
+; RV32ZVE32F-NEXT:    sw s1, 236(a0)
+; RV32ZVE32F-NEXT:    sw s9, 208(a0)
+; RV32ZVE32F-NEXT:    sw s10, 212(a0)
 ; RV32ZVE32F-NEXT:    sw s7, 216(a0)
 ; RV32ZVE32F-NEXT:    sw s8, 220(a0)
-; RV32ZVE32F-NEXT:    sw s5, 224(a0)
-; RV32ZVE32F-NEXT:    sw s6, 228(a0)
-; RV32ZVE32F-NEXT:    lw a1, 132(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 200(a0)
-; RV32ZVE32F-NEXT:    lw a1, 128(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 204(a0)
+; RV32ZVE32F-NEXT:    lw a1, 124(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 192(a0)
+; RV32ZVE32F-NEXT:    lw a1, 120(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 196(a0)
 ; RV32ZVE32F-NEXT:    lw a1, 116(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 208(a0)
+; RV32ZVE32F-NEXT:    sw a1, 200(a0)
 ; RV32ZVE32F-NEXT:    lw a1, 112(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 212(a0)
-; RV32ZVE32F-NEXT:    lw a1, 212(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 204(a0)
+; RV32ZVE32F-NEXT:    lw a1, 220(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 16(a0)
-; RV32ZVE32F-NEXT:    lw a1, 208(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    lw a1, 216(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 20(a0)
-; RV32ZVE32F-NEXT:    lw a1, 204(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    lw a1, 212(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 24(a0)
-; RV32ZVE32F-NEXT:    lw a1, 200(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    lw a1, 208(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 28(a0)
 ; RV32ZVE32F-NEXT:    lw a1, 252(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 0(a0)
@@ -15596,18 +15592,22 @@ define <32 x i64> @mgather_strided_split(ptr %base) {
 ; RV32ZVE32F-NEXT:    sw a1, 8(a0)
 ; RV32ZVE32F-NEXT:    lw a1, 240(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 12(a0)
+; RV32ZVE32F-NEXT:    lw a1, 204(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 48(a0)
+; RV32ZVE32F-NEXT:    lw a1, 200(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 52(a0)
+; RV32ZVE32F-NEXT:    lw a1, 196(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 56(a0)
+; RV32ZVE32F-NEXT:    lw a1, 192(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 60(a0)
+; RV32ZVE32F-NEXT:    lw a1, 236(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 32(a0)
+; RV32ZVE32F-NEXT:    lw a1, 232(sp) # 4-byte Folded Reload
+; RV32ZVE32F-NEXT:    sw a1, 36(a0)
 ; RV32ZVE32F-NEXT:    lw a1, 228(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 40(a0)
 ; RV32ZVE32F-NEXT:    lw a1, 224(sp) # 4-byte Folded Reload
 ; RV32ZVE32F-NEXT:    sw a1, 44(a0)
-; RV32ZVE32F-NEXT:    lw a1, 220(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 48(a0)
-; RV32ZVE32F-NEXT:    lw a1, 216(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 52(a0)
-; RV32ZVE32F-NEXT:    lw a1, 232(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 36(a0)
-; RV32ZVE32F-NEXT:    lw a1, 236(sp) # 4-byte Folded Reload
-; RV32ZVE32F-NEXT:    sw a1, 32(a0)
 ; RV32ZVE32F-NEXT:    addi sp, s0, -512
 ; RV32ZVE32F-NEXT:    .cfi_def_cfa sp, 512
 ; RV32ZVE32F-NEXT:    lw ra, 508(sp) # 4-byte Folded Reload
@@ -15695,55 +15695,55 @@ define <32 x i64> @mgather_strided_split(ptr %base) {
 ; RV64ZVE32F-NEXT:    ld s4, 272(a1)
 ; RV64ZVE32F-NEXT:    ld s5, 288(a1)
 ; RV64ZVE32F-NEXT:    ld s6, 304(a1)
-; RV64ZVE32F-NEXT:    ld s7, 448(a1)
-; RV64ZVE32F-NEXT:    ld s8, 464(a1)
-; RV64ZVE32F-NEXT:    ld s9, 480(a1)
-; RV64ZVE32F-NEXT:    ld s10, 496(a1)
-; RV64ZVE32F-NEXT:    ld s11, 384(a1)
-; RV64ZVE32F-NEXT:    ld ra, 400(a1)
-; RV64ZVE32F-NEXT:    ld a2, 416(a1)
-; RV64ZVE32F-NEXT:    ld a3, 432(a1)
-; RV64ZVE32F-NEXT:    ld a6, 320(a1)
-; RV64ZVE32F-NEXT:    ld a5, 336(a1)
-; RV64ZVE32F-NEXT:    ld a4, 352(a1)
-; RV64ZVE32F-NEXT:    ld a1, 368(a1)
-; RV64ZVE32F-NEXT:    sd s9, 240(a0)
-; RV64ZVE32F-NEXT:    sd s10, 248(a0)
-; RV64ZVE32F-NEXT:    sd a2, 208(a0)
-; RV64ZVE32F-NEXT:    sd a3, 216(a0)
-; RV64ZVE32F-NEXT:    sd s7, 224(a0)
-; RV64ZVE32F-NEXT:    sd s8, 232(a0)
-; RV64ZVE32F-NEXT:    sd a4, 176(a0)
-; RV64ZVE32F-NEXT:    sd a1, 184(a0)
-; RV64ZVE32F-NEXT:    sd s11, 192(a0)
-; RV64ZVE32F-NEXT:    sd ra, 200(a0)
-; RV64ZVE32F-NEXT:    sd s5, 144(a0)
-; RV64ZVE32F-NEXT:    sd s6, 152(a0)
-; RV64ZVE32F-NEXT:    sd a6, 160(a0)
-; RV64ZVE32F-NEXT:    sd a5, 168(a0)
-; RV64ZVE32F-NEXT:    sd s1, 112(a0)
-; RV64ZVE32F-NEXT:    sd s2, 120(a0)
+; RV64ZVE32F-NEXT:    ld s7, 320(a1)
+; RV64ZVE32F-NEXT:    ld s8, 336(a1)
+; RV64ZVE32F-NEXT:    ld s9, 352(a1)
+; RV64ZVE32F-NEXT:    ld s10, 368(a1)
+; RV64ZVE32F-NEXT:    ld s11, 448(a1)
+; RV64ZVE32F-NEXT:    ld ra, 464(a1)
+; RV64ZVE32F-NEXT:    ld a2, 480(a1)
+; RV64ZVE32F-NEXT:    ld a3, 496(a1)
+; RV64ZVE32F-NEXT:    ld a4, 384(a1)
+; RV64ZVE32F-NEXT:    ld a5, 400(a1)
+; RV64ZVE32F-NEXT:    ld a6, 416(a1)
+; RV64ZVE32F-NEXT:    ld a1, 432(a1)
+; RV64ZVE32F-NEXT:    sd s11, 224(a0)
+; RV64ZVE32F-NEXT:    sd ra, 232(a0)
+; RV64ZVE32F-NEXT:    sd a2, 240(a0)
+; RV64ZVE32F-NEXT:    sd a3, 248(a0)
+; RV64ZVE32F-NEXT:    sd a4, 192(a0)
+; RV64ZVE32F-NEXT:    sd a5, 200(a0)
+; RV64ZVE32F-NEXT:    sd a6, 208(a0)
+; RV64ZVE32F-NEXT:    sd a1, 216(a0)
+; RV64ZVE32F-NEXT:    sd s7, 160(a0)
+; RV64ZVE32F-NEXT:    sd s8, 168(a0)
+; RV64ZVE32F-NEXT:    sd s9, 176(a0)
+; RV64ZVE32F-NEXT:    sd s10, 184(a0)
 ; RV64ZVE32F-NEXT:    sd s3, 128(a0)
 ; RV64ZVE32F-NEXT:    sd s4, 136(a0)
-; RV64ZVE32F-NEXT:    sd t4, 80(a0)
-; RV64ZVE32F-NEXT:    sd t5, 88(a0)
+; RV64ZVE32F-NEXT:    sd s5, 144(a0)
+; RV64ZVE32F-NEXT:    sd s6, 152(a0)
 ; RV64ZVE32F-NEXT:    sd t6, 96(a0)
 ; RV64ZVE32F-NEXT:    sd s0, 104(a0)
-; RV64ZVE32F-NEXT:    sd t0, 48(a0)
-; RV64ZVE32F-NEXT:    sd t1, 56(a0)
+; RV64ZVE32F-NEXT:    sd s1, 112(a0)
+; RV64ZVE32F-NEXT:    sd s2, 120(a0)
 ; RV64ZVE32F-NEXT:    sd t2, 64(a0)
 ; RV64ZVE32F-NEXT:    sd t3, 72(a0)
+; RV64ZVE32F-NEXT:    sd t4, 80(a0)
+; RV64ZVE32F-NEXT:    sd t5, 88(a0)
+; RV64ZVE32F-NEXT:    ld a1, 0(sp) # 8-byte Folded Reload
+; RV64ZVE32F-NEXT:    sd a1, 32(a0)
+; RV64ZVE32F-NEXT:    sd a7, 40(a0)
+; RV64ZVE32F-NEXT:    sd t0, 48(a0)
+; RV64ZVE32F-NEXT:    sd t1, 56(a0)
+; RV64ZVE32F-NEXT:    ld a1, 32(sp) # 8-byte Folded Reload
+; RV64ZVE32F-NEXT:    sd a1, 0(a0)
+; RV64ZVE32F-NEXT:    ld a1, 24(sp) # 8-byte Folded Reload
+; RV64ZVE32F-NEXT:    sd a1, 8(a0)
 ; RV64ZVE32F-NEXT:    ld a1, 16(sp) # 8-byte Folded Reload
 ; RV64ZVE32F-NEXT:    sd a1, 16(a0)
 ; RV64ZVE32F-NEXT:    ld a1, 8(sp) # 8-byte Folded Reload
 ; RV64ZVE32F-NEXT:    sd a1, 24(a0)
-; RV64ZVE32F-NEXT:    ld a1, 0(sp) # 8-byte Folded Reload
-; RV64ZVE32F-NEXT:    sd a1, 32(a0)
-; RV64ZVE32F-NEXT:    sd a7, 40(a0)
-; RV64ZVE32F-NEXT:    ld a1, 24(sp) # 8-byte Folded Reload
-; RV64ZVE32F-NEXT:    sd a1, 8(a0)
-; RV64ZVE32F-NEXT:    ld a1, 32(sp) # 8-byte Folded Reload
-; RV64ZVE32F-NEXT:    sd a1, 0(a0)
 ; RV64ZVE32F-NEXT:    ld ra, 136(sp) # 8-byte Folded Reload
 ; RV64ZVE32F-NEXT:    ld s0, 128(sp) # 8-byte Folded Reload
 ; RV64ZVE32F-NEXT:    ld s1, 120(sp) # 8-byte Folded Reload

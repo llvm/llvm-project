@@ -124,8 +124,8 @@ define void @memset_64(ptr %a, i8 %value) nounwind {
 ; NEON-LABEL: memset_64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    dup v0.16b, w1
-; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    stp q0, q0, [x0]
+; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    ret
   tail call void @llvm.memset.inline.p0.i64(ptr %a, i8 %value, i64 64, i1 0)
   ret void
@@ -188,8 +188,8 @@ define void @aligned_memset_64(ptr align 64 %a, i8 %value) nounwind {
 ; NEON-LABEL: aligned_memset_64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    dup v0.16b, w1
-; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    stp q0, q0, [x0]
+; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    ret
   tail call void @llvm.memset.inline.p0.i64(ptr align 64 %a, i8 %value, i64 64, i1 0)
   ret void
@@ -264,15 +264,15 @@ define void @bzero_64(ptr %a) nounwind {
 ; GPR:       // %bb.0:
 ; GPR-NEXT:    adrp x8, .LCPI16_0
 ; GPR-NEXT:    ldr q0, [x8, :lo12:.LCPI16_0]
-; GPR-NEXT:    stp q0, q0, [x0, #32]
 ; GPR-NEXT:    stp q0, q0, [x0]
+; GPR-NEXT:    stp q0, q0, [x0, #32]
 ; GPR-NEXT:    ret
 ;
 ; NEON-LABEL: bzero_64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    movi v0.2d, #0000000000000000
-; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    stp q0, q0, [x0]
+; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    ret
   tail call void @llvm.memset.inline.p0.i64(ptr %a, i8 0, i64 64, i1 0)
   ret void
@@ -311,15 +311,15 @@ define void @aligned_bzero_64(ptr %a) nounwind {
 ; GPR:       // %bb.0:
 ; GPR-NEXT:    adrp x8, .LCPI19_0
 ; GPR-NEXT:    ldr q0, [x8, :lo12:.LCPI19_0]
-; GPR-NEXT:    stp q0, q0, [x0, #32]
 ; GPR-NEXT:    stp q0, q0, [x0]
+; GPR-NEXT:    stp q0, q0, [x0, #32]
 ; GPR-NEXT:    ret
 ;
 ; NEON-LABEL: aligned_bzero_64:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    movi v0.2d, #0000000000000000
-; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    stp q0, q0, [x0]
+; NEON-NEXT:    stp q0, q0, [x0, #32]
 ; NEON-NEXT:    ret
   tail call void @llvm.memset.inline.p0.i64(ptr align 64 %a, i8 0, i64 64, i1 0)
   ret void

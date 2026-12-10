@@ -35,14 +35,14 @@ define <10 x i16> @interleave5_v10i16(<2 x i16> %a, <2 x i16> %b, <2 x i16> %c, 
 ; CHECK-NEXT:    zip2 v19.2s, v1.2s, v2.2s
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
-; CHECK-NEXT:    zip2 v5.2s, v3.2s, v4.2s
 ; CHECK-NEXT:    adrp x9, .LCPI1_0
 ; CHECK-NEXT:    zip1 v17.2s, v2.2s, v3.2s
 ; CHECK-NEXT:    zip1 v16.2s, v0.2s, v1.2s
+; CHECK-NEXT:    zip2 v1.2s, v3.2s, v4.2s
 ; CHECK-NEXT:    mov v18.16b, v4.16b
 ; CHECK-NEXT:    mov v18.s[1], v0.s[1]
 ; CHECK-NEXT:    ldr q0, [x9, :lo12:.LCPI1_0]
-; CHECK-NEXT:    uzp1 v1.4h, v5.4h, v0.4h
+; CHECK-NEXT:    uzp1 v1.4h, v1.4h, v0.4h
 ; CHECK-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b
 ; CHECK-NEXT:    str s1, [x8, #16]
 ; CHECK-NEXT:    str q0, [x8]

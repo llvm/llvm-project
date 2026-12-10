@@ -1032,8 +1032,8 @@ define <16 x i32> @shuffle_v16i32(<16 x i32> %v, <16 x i32> %mask) nounwind {
 ; LE-NEXT:    stp q0, q1, [sp, #64]
 ; LE-NEXT:    stp q2, q3, [sp, #352]
 ; LE-NEXT:    stp q0, q1, [sp, #320]
-; LE-NEXT:    stp q2, q3, [sp, #608]
 ; LE-NEXT:    stp q0, q1, [sp, #576]
+; LE-NEXT:    stp q2, q3, [sp, #608]
 ; LE-NEXT:    ldr s0, [x5, x4, lsl #2]
 ; LE-NEXT:    add x4, sp, #768
 ; LE-NEXT:    add x5, sp, #512
@@ -1156,8 +1156,8 @@ define <16 x i32> @shuffle_v16i32(<16 x i32> %v, <16 x i32> %mask) nounwind {
 ; BE-NEXT:    stp q0, q1, [sp, #256]
 ; BE-NEXT:    stp q2, q3, [sp, #544]
 ; BE-NEXT:    stp q0, q1, [sp, #512]
-; BE-NEXT:    stp q2, q3, [sp, #800]
 ; BE-NEXT:    stp q0, q1, [sp, #768]
+; BE-NEXT:    stp q2, q3, [sp, #800]
 ; BE-NEXT:    ldr s0, [x5, x4, lsl #2]
 ; BE-NEXT:    add x4, sp, #576
 ; BE-NEXT:    add x5, sp, #320

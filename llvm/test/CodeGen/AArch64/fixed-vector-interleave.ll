@@ -567,8 +567,8 @@ define <12 x double> @interleave6_v12f64(<2 x double> %vec0, <2 x double> %vec1,
 ; CHECK-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; CHECK-NEXT:    stp q7, q6, [x8, #64]
-; CHECK-NEXT:    stp q4, q16, [x8, #32]
 ; CHECK-NEXT:    stp q0, q2, [x8]
+; CHECK-NEXT:    stp q4, q16, [x8, #32]
 ; CHECK-NEXT:    ret
   %retval = call <12 x double> @llvm.vector.interleave6.v12f64(<2 x double> %vec0, <2 x double> %vec1, <2 x double> %vec2, <2 x double> %vec3, <2 x double> %vec4, <2 x double> %vec5)
   ret <12 x double> %retval
