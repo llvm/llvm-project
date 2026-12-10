@@ -7,27 +7,20 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Syscall wrapper for pause.
+/// Implementation header of renameat2.
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_SYSCALL_WRAPPERS_PAUSE_H
-#define LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_SYSCALL_WRAPPERS_PAUSE_H
+#ifndef LLVM_LIBC_SRC_STDIO_RENAMEAT2_H
+#define LLVM_LIBC_SRC_STDIO_RENAMEAT2_H
 
-#include "src/__support/OSUtil/linux/syscall.h"
-#include "src/__support/common.h"
-#include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
-#include <sys/syscall.h>
 
 namespace LIBC_NAMESPACE_DECL {
-namespace linux_syscalls {
 
-LIBC_INLINE ErrorOr<int> pause() {
-  return syscall_checked<int>(SYS_ppoll, nullptr, 0, nullptr, nullptr, 0);
-}
+int renameat2(int olddirfd, const char *oldpath, int newdirfd,
+              const char *newpath, unsigned int flags);
 
-} // namespace linux_syscalls
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_SYSCALL_WRAPPERS_PAUSE_H
+#endif // LLVM_LIBC_SRC_STDIO_RENAMEAT2_H

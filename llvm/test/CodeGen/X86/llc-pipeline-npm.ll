@@ -299,6 +299,7 @@
 ; O0-WINDOWS-NEXT:     unpack-mi-bundles
 ; O0-WINDOWS-NEXT:     x86-avoid-trailing-call
 ; O0-WINDOWS-NEXT:     x86-wineh-unwindv2
+; O0-WINDOWS-NEXT:     x86-wineh-unwindv3
 ; O0-WINDOWS-NEXT:     verify
 ; O0-WINDOWS-NEXT:     x86-asm-printer
 ; O0-WINDOWS-NEXT:   free-machine-function
@@ -440,6 +441,7 @@
 ; O3-WINDOWS-NEXT:     unpack-mi-bundles
 ; O3-WINDOWS-NEXT:     x86-avoid-trailing-call
 ; O3-WINDOWS-NEXT:     x86-wineh-unwindv2
+; O3-WINDOWS-NEXT:     x86-wineh-unwindv3
 ; O3-WINDOWS-NEXT:     verify
 ; O3-WINDOWS-NEXT:     x86-asm-printer
 ; O3-WINDOWS-NEXT:   free-machine-function
