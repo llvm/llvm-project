@@ -1065,6 +1065,9 @@ LogicalResult PassManager::run(Operation *op) {
     return failure();
   }
 
+  if (reproducerStreamFactory && failed(generateReproducer(op)))
+    return failure();
+
   // Notify the context that we start running a pipeline for bookkeeping.
   context->enterMultiThreadedExecution();
 

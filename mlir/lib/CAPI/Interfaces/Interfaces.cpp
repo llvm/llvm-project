@@ -10,6 +10,7 @@
 
 #include "mlir-c/Interfaces.h"
 
+#include "mlir/CAPI/CallbackModelRegistry.h"
 #include "mlir/CAPI/IR.h"
 #include "mlir/CAPI/Interfaces.h"
 #include "mlir/CAPI/Support.h"
@@ -188,38 +189,31 @@ MlirTypeID mlirConditionallySpeculatableOpInterfaceTypeID() {
   return wrap(ConditionallySpeculatable::getInterfaceID());
 }
 
-/// Fallback model for the ConditionallySpeculatable interface that uses C API
-/// callbacks.
-class ConditionallySpeculatableOpInterfaceFallbackModel
-    : public mlir::ConditionallySpeculatable::FallbackModel<
-          ConditionallySpeculatableOpInterfaceFallbackModel> {
+namespace {
+class ConditionallySpeculatableOpInterfaceCallbackModel;
+
+/// Owns the C API callbacks of the ConditionallySpeculatable callback models
+/// attached to the operations of one dialect.
+class ConditionallySpeculatableCallbackRegistry
+    : public CallbackModelRegistry<
+          ConditionallySpeculatableCallbackRegistry,
+          ConditionallySpeculatableOpInterfaceCallbackModel,
+          MlirConditionallySpeculatableOpInterfaceCallbacks> {
 public:
-  /// Sets the callbacks that this FallbackModel will use.
-  /// NB: the callbacks can only be set through this method as the
-  /// RegisteredOperationName::attachInterface mechanism default-constructs
-  /// the FallbackModel without being able to provide arguments.
-  void
-  setCallbacks(MlirConditionallySpeculatableOpInterfaceCallbacks callbacks) {
-    this->callbacks = callbacks;
-  }
+  using CallbackModelRegistry::CallbackModelRegistry;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(
+      ConditionallySpeculatableCallbackRegistry)
+};
 
-  ~ConditionallySpeculatableOpInterfaceFallbackModel() {
-    if (callbacks.destruct)
-      callbacks.destruct(callbacks.userData);
-  }
-
-  static TypeID getInterfaceID() {
-    return ConditionallySpeculatable::getInterfaceID();
-  }
-
-  static bool classof(const mlir::ConditionallySpeculatable::Concept *op) {
-    // Enable casting back to the FallbackModel from the Interface. This is
-    // necessary as attachInterface(...) default-constructs the FallbackModel
-    // without being able to pass in the callbacks and returns just the Concept.
-    return true;
-  }
-
+/// Callback model for the ConditionallySpeculatable interface that calls the
+/// C API callbacks stored for the operation.
+class ConditionallySpeculatableOpInterfaceCallbackModel
+    : public mlir::ConditionallySpeculatable::FallbackModel<
+          ConditionallySpeculatableOpInterfaceCallbackModel> {
+public:
   Speculation::Speculatability getSpeculatability(Operation *op) const {
+    MlirConditionallySpeculatableOpInterfaceCallbacks callbacks =
+        ConditionallySpeculatableCallbackRegistry::lookup(op);
     assert(callbacks.getSpeculatability &&
            "getSpeculatability callback not set");
 
@@ -233,10 +227,8 @@ public:
     }
     llvm_unreachable("unknown speculatability");
   }
-
-private:
-  MlirConditionallySpeculatableOpInterfaceCallbacks callbacks;
 };
+} // namespace
 
 /// Attach a ConditionallySpeculatable FallbackModel to the given named op.
 /// The FallbackModel uses the provided callbacks to implement the interface.
@@ -249,16 +241,10 @@ void mlirConditionallySpeculatableOpInterfaceAttachFallbackModel(
 
   assert(opInfo.has_value() && "operation not found in context");
 
-  // NB: the following default-constructs the FallbackModel _without_ being able
-  // to provide arguments.
-  opInfo->attachInterface<ConditionallySpeculatableOpInterfaceFallbackModel>();
-  // Cast to get the underlying FallbackModel and set the callbacks.
-  auto *model = cast<ConditionallySpeculatableOpInterfaceFallbackModel>(
-      opInfo
-          ->getInterface<ConditionallySpeculatableOpInterfaceFallbackModel>());
-  assert(model &&
-         "Failed to get ConditionallySpeculatableOpInterfaceFallbackModel");
-  model->setCallbacks(callbacks);
+  [[maybe_unused]] LogicalResult attached =
+      ConditionallySpeculatableCallbackRegistry::attach(*opInfo, callbacks);
+  assert(succeeded(attached) &&
+         "operation already implements ConditionallySpeculatable");
 }
 
 MlirSpeculatability mlirConditionallySpeculatableOpInterfaceGetSpeculatability(
@@ -394,38 +380,31 @@ MlirTypeID mlirMemoryEffectsOpInterfaceTypeID() {
   return wrap(MemoryEffectOpInterface::getInterfaceID());
 }
 
-/// Fallback model for the MemoryEffectsOpInterface that uses C API callbacks.
-class MemoryEffectOpInterfaceFallbackModel
-    : public mlir::MemoryEffectOpInterface::FallbackModel<
-          MemoryEffectOpInterfaceFallbackModel> {
+namespace {
+class MemoryEffectOpInterfaceCallbackModel;
+
+/// Owns the C API callbacks of the MemoryEffectsOpInterface callback models
+/// attached to the operations of one dialect.
+class MemoryEffectsCallbackRegistry
+    : public CallbackModelRegistry<MemoryEffectsCallbackRegistry,
+                                   MemoryEffectOpInterfaceCallbackModel,
+                                   MlirMemoryEffectsOpInterfaceCallbacks> {
 public:
-  /// Sets the callbacks that this FallbackModel will use.
-  /// NB: the callbacks can only be set through this method as the
-  /// RegisteredOperationName::attachInterface mechanism default-constructs
-  /// the FallbackModel without being able to provide arguments.
-  void setCallbacks(MlirMemoryEffectsOpInterfaceCallbacks callbacks) {
-    this->callbacks = callbacks;
-  }
+  using CallbackModelRegistry::CallbackModelRegistry;
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(MemoryEffectsCallbackRegistry)
+};
 
-  ~MemoryEffectOpInterfaceFallbackModel() {
-    if (callbacks.destruct)
-      callbacks.destruct(callbacks.userData);
-  }
-
-  static TypeID getInterfaceID() {
-    return MemoryEffectOpInterface::getInterfaceID();
-  }
-
-  static bool classof(const mlir::MemoryEffectOpInterface::Concept *op) {
-    // Enable casting back to the FallbackModel from the Interface. This is
-    // necessary as attachInterface(...) default-constructs the FallbackModel
-    // without being able to pass in the callbacks and returns just the Concept.
-    return true;
-  }
-
+/// Callback model for the MemoryEffectsOpInterface that calls the C API
+/// callbacks stored for the operation.
+class MemoryEffectOpInterfaceCallbackModel
+    : public mlir::MemoryEffectOpInterface::FallbackModel<
+          MemoryEffectOpInterfaceCallbackModel> {
+public:
   void
   getEffects(Operation *op,
              SmallVectorImpl<MemoryEffects::EffectInstance> &effects) const {
+    MlirMemoryEffectsOpInterfaceCallbacks callbacks =
+        MemoryEffectsCallbackRegistry::lookup(op);
     assert(callbacks.getEffects && "getEffects callback not set");
     callbacks.getEffects(
         wrap(op),
@@ -440,10 +419,8 @@ public:
         },
         &effects, callbacks.userData);
   }
-
-private:
-  MlirMemoryEffectsOpInterfaceCallbacks callbacks;
 };
+} // namespace
 
 /// Attach a MemoryEffectsOpInterface FallbackModel to the given named op.
 /// The FallbackModel uses the provided callbacks to implement the interface.
@@ -456,14 +433,10 @@ void mlirMemoryEffectsOpInterfaceAttachFallbackModel(
 
   assert(opInfo.has_value() && "operation not found in context");
 
-  // NB: the following default-constructs the FallbackModel _without_ being able
-  // to provide arguments.
-  opInfo->attachInterface<MemoryEffectOpInterfaceFallbackModel>();
-  // Cast to get the underlying FallbackModel and set the callbacks.
-  auto *model = cast<MemoryEffectOpInterfaceFallbackModel>(
-      opInfo->getInterface<MemoryEffectOpInterfaceFallbackModel>());
-  assert(model && "Failed to get MemoryEffectOpInterfaceFallbackModel");
-  model->setCallbacks(callbacks);
+  [[maybe_unused]] LogicalResult attached =
+      MemoryEffectsCallbackRegistry::attach(*opInfo, callbacks);
+  assert(succeeded(attached) &&
+         "operation already implements MemoryEffectsOpInterface");
 }
 
 void mlirMemoryEffectsOpInterfaceGetEffects(

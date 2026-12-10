@@ -567,64 +567,64 @@ define b231 @test_bitinsert_val_b123_into_b231_var(b231 %base, b123 %val, i32 %o
 ; AARCH64-NEXT:    sub sp, sp, #128
 ; AARCH64-NEXT:    .cfi_def_cfa_offset 128
 ; AARCH64-NEXT:    movi v0.2d, #0000000000000000
+; AARCH64-NEXT:    mov w9, w6
 ; AARCH64-NEXT:    and x8, x5, #0x7ffffffffffffff
-; AARCH64-NEXT:    mov x9, #576460752303423487 // =0x7ffffffffffffff
+; AARCH64-NEXT:    lsr x11, x9, #3
 ; AARCH64-NEXT:    mov x10, #-1 // =0xffffffffffffffff
+; AARCH64-NEXT:    and x15, x9, #0x3f
+; AARCH64-NEXT:    eor x15, x15, #0x3f
 ; AARCH64-NEXT:    stp q0, q0, [sp, #48]
 ; AARCH64-NEXT:    stp q0, q0, [sp]
 ; AARCH64-NEXT:    stp x4, x8, [sp, #32]
-; AARCH64-NEXT:    mov w8, w6
-; AARCH64-NEXT:    lsr x11, x8, #3
-; AARCH64-NEXT:    stp x10, x9, [sp, #96]
+; AARCH64-NEXT:    mov x8, #576460752303423487 // =0x7ffffffffffffff
+; AARCH64-NEXT:    stp x10, x8, [sp, #96]
+; AARCH64-NEXT:    and x8, x11, #0x18
 ; AARCH64-NEXT:    add x10, sp, #32
-; AARCH64-NEXT:    str q0, [sp, #112]
-; AARCH64-NEXT:    and x15, x8, #0x3f
-; AARCH64-NEXT:    and x9, x11, #0x18
 ; AARCH64-NEXT:    add x11, sp, #96
+; AARCH64-NEXT:    str q0, [sp, #112]
+; AARCH64-NEXT:    sub x10, x10, x8
 ; AARCH64-NEXT:    str q0, [sp, #80]
-; AARCH64-NEXT:    sub x10, x10, x9
-; AARCH64-NEXT:    sub x9, x11, x9
-; AARCH64-NEXT:    eor x15, x15, #0x3f
-; AARCH64-NEXT:    ldp x11, x16, [x9]
+; AARCH64-NEXT:    sub x8, x11, x8
+; AARCH64-NEXT:    ldp x11, x16, [x8]
 ; AARCH64-NEXT:    ldp x12, x13, [x10]
 ; AARCH64-NEXT:    ldp x5, x10, [x10, #16]
 ; AARCH64-NEXT:    lsr x17, x11, #1
-; AARCH64-NEXT:    lsl x4, x16, x8
+; AARCH64-NEXT:    lsl x4, x16, x9
 ; AARCH64-NEXT:    lsr x16, x16, #1
 ; AARCH64-NEXT:    lsr x14, x12, #1
-; AARCH64-NEXT:    lsl x18, x13, x8
+; AARCH64-NEXT:    lsl x18, x13, x9
 ; AARCH64-NEXT:    lsr x13, x13, #1
 ; AARCH64-NEXT:    lsr x17, x17, x15
-; AARCH64-NEXT:    lsl x10, x10, x8
-; AARCH64-NEXT:    lsl x11, x11, x8
+; AARCH64-NEXT:    lsl x10, x10, x9
+; AARCH64-NEXT:    lsl x11, x11, x9
 ; AARCH64-NEXT:    lsr x14, x14, x15
 ; AARCH64-NEXT:    orr x17, x4, x17
-; AARCH64-NEXT:    ldp x4, x9, [x9, #16]
+; AARCH64-NEXT:    ldp x4, x8, [x8, #16]
 ; AARCH64-NEXT:    bic x17, x1, x17
 ; AARCH64-NEXT:    orr x14, x18, x14
 ; AARCH64-NEXT:    mvn w18, w6
 ; AARCH64-NEXT:    lsr x13, x13, x18
 ; AARCH64-NEXT:    lsr x16, x16, x18
-; AARCH64-NEXT:    lsl x6, x5, x8
+; AARCH64-NEXT:    lsl x6, x5, x9
 ; AARCH64-NEXT:    lsr x1, x4, #1
-; AARCH64-NEXT:    lsl x18, x4, x8
+; AARCH64-NEXT:    lsl x18, x4, x9
 ; AARCH64-NEXT:    lsr x4, x5, #1
-; AARCH64-NEXT:    lsl x9, x9, x8
-; AARCH64-NEXT:    lsl x8, x12, x8
+; AARCH64-NEXT:    lsl x8, x8, x9
+; AARCH64-NEXT:    lsl x9, x12, x9
 ; AARCH64-NEXT:    orr x13, x6, x13
 ; AARCH64-NEXT:    lsr x1, x1, x15
 ; AARCH64-NEXT:    lsr x15, x4, x15
 ; AARCH64-NEXT:    orr x16, x18, x16
 ; AARCH64-NEXT:    bic x12, x2, x16
 ; AARCH64-NEXT:    bic x11, x0, x11
-; AARCH64-NEXT:    orr x9, x9, x1
+; AARCH64-NEXT:    orr x8, x8, x1
 ; AARCH64-NEXT:    orr x10, x10, x15
-; AARCH64-NEXT:    orr x0, x11, x8
-; AARCH64-NEXT:    eor x9, x9, #0x7fffffffff
+; AARCH64-NEXT:    orr x0, x11, x9
+; AARCH64-NEXT:    eor x8, x8, #0x7fffffffff
 ; AARCH64-NEXT:    orr x1, x17, x14
 ; AARCH64-NEXT:    orr x2, x12, x13
-; AARCH64-NEXT:    and x9, x3, x9
-; AARCH64-NEXT:    orr x3, x9, x10
+; AARCH64-NEXT:    and x8, x3, x8
+; AARCH64-NEXT:    orr x3, x8, x10
 ; AARCH64-NEXT:    add sp, sp, #128
 ; AARCH64-NEXT:    ret
   %result = bitinsert b231 %base, b123 %val, i32 %off

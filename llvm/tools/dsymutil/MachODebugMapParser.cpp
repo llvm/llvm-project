@@ -96,6 +96,10 @@ private:
   const char *CurrentFunctionName;
   uint64_t CurrentFunctionAddress;
 
+  /// The address that an N_LIBADDR entry gives the next symbol in the library
+  /// of the current N_LIB entry.
+  std::optional<uint64_t> CurrentLibAddress;
+
   /// Maps the libraries described by N_LIB entries to the debug map objects
   /// of their dSYMs, or to null if no usable dSYM was found.
   StringMap<DebugMapObject *> LibDebugMapObjects;
@@ -193,6 +197,7 @@ void MachODebugMapParser::resetParserState() {
   SeenAliasValues.clear();
   CurrentDebugMapObject = nullptr;
   SkipDebugMapObject = false;
+  CurrentLibAddress.reset();
 }
 
 /// Commons symbols won't show up in the symbol map but might need to be
@@ -324,7 +329,7 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
 
   StringRef LeafName = sys::path::filename(Filename);
   SmallString<128> VariantLeafName;
-  SmallString<128> ProductName(LeafName);
+  SmallVector<std::string, 2> ProductNames;
 
   // For Framework.framework/Framework and -build-variant-suffix=_debug,
   // look in the following order:
@@ -335,17 +340,29 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
   // look in the following order:
   // 1) libName.dylib.dSYM/Contents/Resources/DWARF/libName_debug.dylib
   // 2) libName.dylib.dSYM/Contents/Resources/DWARF/libName.dylib
+  //
+  // For any other binary and -build-variant-suffix=_debug, look in the
+  // following order, then as for the framework of the same name:
+  // 1) binary.dSYM/Contents/Resources/DWARF/binary_debug
+  // 2) binary.dSYM/Contents/Resources/DWARF/binary
 
   size_t libExt = LeafName.rfind(".dylib");
   if (libExt != StringRef::npos) {
+    ProductNames.push_back(LeafName.str());
     if (!VariantSuffix.empty()) {
       VariantLeafName.append(LeafName.substr(0, libExt));
       VariantLeafName.append(VariantSuffix);
       VariantLeafName.append(".dylib");
     }
   } else {
-    // Expected to be a framework
-    ProductName.append(".framework");
+    // A binary is the one of a framework if inside of it. Otherwise, its dSYM
+    // is named after it, and lacking that, it is still taken for a framework.
+    std::string Framework = (LeafName + ".framework").str();
+    if (!is_contained(
+            make_range(sys::path::begin(Filename), sys::path::end(Filename)),
+            Framework))
+      ProductNames.push_back(LeafName.str());
+    ProductNames.push_back(std::move(Framework));
     if (!VariantSuffix.empty()) {
       VariantLeafName.append(LeafName);
       VariantLeafName.append(VariantSuffix);
@@ -353,19 +370,21 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
   }
 
   for (auto DSYMSearchPath : DSYMSearchPaths) {
-    SmallString<256> DSYMPath(DSYMSearchPath);
-    sys::path::append(DSYMPath, ProductName + ".dSYM");
-    // The DWARF of the library describes other code than its variant, so it
-    // only stands in for a variant the dSYM does not have.
-    LibDWARF Found = LibDWARF::Missing;
-    if (!VariantLeafName.empty())
-      Found =
-          loadLibDebugMapObject(Filename, Timestamp, DSYMPath, VariantLeafName);
-    if (Found == LibDWARF::Missing)
-      Found = loadLibDebugMapObject(Filename, Timestamp, DSYMPath, LeafName);
-    if (Found == LibDWARF::Loaded) {
-      LibIt->second = CurrentDebugMapObject;
-      return;
+    for (StringRef ProductName : ProductNames) {
+      SmallString<256> DSYMPath(DSYMSearchPath);
+      sys::path::append(DSYMPath, ProductName + ".dSYM");
+      // The DWARF of the library describes other code than its variant, so it
+      // only stands in for a variant the dSYM does not have.
+      LibDWARF Found = LibDWARF::Missing;
+      if (!VariantLeafName.empty())
+        Found = loadLibDebugMapObject(Filename, Timestamp, DSYMPath,
+                                      VariantLeafName);
+      if (Found == LibDWARF::Missing)
+        Found = loadLibDebugMapObject(Filename, Timestamp, DSYMPath, LeafName);
+      if (Found == LibDWARF::Loaded) {
+        LibIt->second = CurrentDebugMapObject;
+        return;
+      }
     }
   }
 
@@ -507,39 +526,24 @@ struct DarwinStabName {
   const char *Name;
 };
 
-const struct DarwinStabName DarwinStabNames[] = {{MachO::N_GSYM, "N_GSYM"},
-                                                 {MachO::N_FNAME, "N_FNAME"},
-                                                 {MachO::N_FUN, "N_FUN"},
-                                                 {MachO::N_STSYM, "N_STSYM"},
-                                                 {MachO::N_LCSYM, "N_LCSYM"},
-                                                 {MachO::N_BNSYM, "N_BNSYM"},
-                                                 {MachO::N_PC, "N_PC"},
-                                                 {MachO::N_AST, "N_AST"},
-                                                 {MachO::N_OPT, "N_OPT"},
-                                                 {MachO::N_RSYM, "N_RSYM"},
-                                                 {MachO::N_SLINE, "N_SLINE"},
-                                                 {MachO::N_ENSYM, "N_ENSYM"},
-                                                 {MachO::N_SSYM, "N_SSYM"},
-                                                 {MachO::N_SO, "N_SO"},
-                                                 {MachO::N_OSO, "N_OSO"},
-                                                 {MachO::N_LIB, "N_LIB"},
-                                                 {MachO::N_LSYM, "N_LSYM"},
-                                                 {MachO::N_BINCL, "N_BINCL"},
-                                                 {MachO::N_SOL, "N_SOL"},
-                                                 {MachO::N_PARAMS, "N_PARAM"},
-                                                 {MachO::N_VERSION, "N_VERS"},
-                                                 {MachO::N_OLEVEL, "N_OLEV"},
-                                                 {MachO::N_PSYM, "N_PSYM"},
-                                                 {MachO::N_EINCL, "N_EINCL"},
-                                                 {MachO::N_ENTRY, "N_ENTRY"},
-                                                 {MachO::N_LBRAC, "N_LBRAC"},
-                                                 {MachO::N_EXCL, "N_EXCL"},
-                                                 {MachO::N_RBRAC, "N_RBRAC"},
-                                                 {MachO::N_BCOMM, "N_BCOMM"},
-                                                 {MachO::N_ECOMM, "N_ECOMM"},
-                                                 {MachO::N_ECOML, "N_ECOML"},
-                                                 {MachO::N_LENG, "N_LENG"},
-                                                 {0, nullptr}};
+const struct DarwinStabName DarwinStabNames[] = {
+    {MachO::N_GSYM, "N_GSYM"},       {MachO::N_FNAME, "N_FNAME"},
+    {MachO::N_FUN, "N_FUN"},         {MachO::N_STSYM, "N_STSYM"},
+    {MachO::N_LCSYM, "N_LCSYM"},     {MachO::N_BNSYM, "N_BNSYM"},
+    {MachO::N_PC, "N_PC"},           {MachO::N_AST, "N_AST"},
+    {MachO::N_OPT, "N_OPT"},         {MachO::N_RSYM, "N_RSYM"},
+    {MachO::N_SLINE, "N_SLINE"},     {MachO::N_ENSYM, "N_ENSYM"},
+    {MachO::N_SSYM, "N_SSYM"},       {MachO::N_SO, "N_SO"},
+    {MachO::N_OSO, "N_OSO"},         {MachO::N_LIB, "N_LIB"},
+    {MachO::N_LIBADDR, "N_LIBADDR"}, {MachO::N_LSYM, "N_LSYM"},
+    {MachO::N_BINCL, "N_BINCL"},     {MachO::N_SOL, "N_SOL"},
+    {MachO::N_PARAMS, "N_PARAM"},    {MachO::N_VERSION, "N_VERS"},
+    {MachO::N_OLEVEL, "N_OLEV"},     {MachO::N_PSYM, "N_PSYM"},
+    {MachO::N_EINCL, "N_EINCL"},     {MachO::N_ENTRY, "N_ENTRY"},
+    {MachO::N_LBRAC, "N_LBRAC"},     {MachO::N_EXCL, "N_EXCL"},
+    {MachO::N_RBRAC, "N_RBRAC"},     {MachO::N_BCOMM, "N_BCOMM"},
+    {MachO::N_ECOMM, "N_ECOMM"},     {MachO::N_ECOML, "N_ECOML"},
+    {MachO::N_LENG, "N_LENG"},       {0, nullptr}};
 
 static const char *getDarwinStabString(uint8_t NType) {
   for (unsigned i = 0; DarwinStabNames[i].Name; i++) {
@@ -763,6 +767,9 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 
   uint32_t Size = 0;
   switch (Type) {
+  case MachO::N_LIBADDR:
+    CurrentLibAddress = Value;
+    return;
   case MachO::N_GSYM:
     // This is a global variable. We need to query the main binary
     // symbol table to find its address as it might not be in the
@@ -790,8 +797,16 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 
   const std::optional<uint64_t> *ObjectAddress = nullptr;
 
-  if (auto ObjectSymIt = CurrentObjectAddresses.find(Name);
-      ObjectSymIt != CurrentObjectAddresses.end()) {
+  // Several symbols of a library may share a name, so the linker gives the
+  // address of this one. It is no address in the object files of the library,
+  // which are linked when its dSYM is not found.
+  std::optional<uint64_t> LibAddress =
+      std::exchange(CurrentLibAddress, std::nullopt);
+
+  if (LibAddress && CurrentDebugMapObject->getType() == MachO::N_LIB) {
+    ObjectAddress = &LibAddress;
+  } else if (auto ObjectSymIt = CurrentObjectAddresses.find(Name);
+             ObjectSymIt != CurrentObjectAddresses.end()) {
     ObjectAddress = &ObjectSymIt->getValue();
   } else if (Type != MachO::N_STSYM) {
     // If the name of a (non-static) symbol is not in the current object, we

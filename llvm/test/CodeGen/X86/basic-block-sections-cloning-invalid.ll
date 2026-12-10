@@ -13,10 +13,11 @@ declare void @effect(i32 zeroext)
 ; RUN: echo 'v1' > %t2
 ; RUN: echo 'f foo' >> %t2
 ; RUN: echo 'p 0 2 3' >> %t2
+; RUN: echo 'p 1 6' >> %t2
 ; RUN: echo 'p 0 1 2 3' >> %t2
 ; RUN: echo 'c 0 1.1 2.2 3.2 2.1 3.1 1' >> %t2
-; RUN: llc < %s -mtriple=x86_64-pc-linux -O0 -function-sections -basic-block-sections=%t2 2> %t2.err | FileCheck %s --check-prefixes=PATH
-; RUN: FileCheck %s --check-prefixes=WARN1 < %t2.err
+; RUN: llc < %s -mtriple=x86_64-pc-linux -O0 -function-sections -basic-block-sections=%t2 2> %t2.err | FileCheck %s --check-prefixes=CHECK,PATH
+; RUN: FileCheck %s --check-prefixes=WARN1,WARN3 < %t2.err
 ; RUN: echo 'v1' > %t3
 ; RUN: echo 'f foo' >> %t3
 ; RUN: echo 'p 0 100' >> %t3
