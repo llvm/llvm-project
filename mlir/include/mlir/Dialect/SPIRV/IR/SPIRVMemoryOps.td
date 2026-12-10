@@ -389,7 +389,7 @@ def SPIRV_PtrAccessChainOp : SPIRV_Op<"PtrAccessChain", [Pure]> {
 // -----
 
 def SPIRV_PtrDiffOp : SPIRV_Op<"PtrDiff", [
-    Pure, AllTypesMatch<["operand1", "operand2"]>]> {
+    NoMemoryEffect, AllTypesMatch<["operand1", "operand2"]>]> {
   let summary = [{
     Element-number subtraction: The number of elements to add to Operand 2
     to get to Operand 1.
