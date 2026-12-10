@@ -1037,6 +1037,8 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load"> {
     `->` type($result)
     attr-dict
   }];
+
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
