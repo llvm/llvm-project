@@ -1336,11 +1336,6 @@ static bool isUnwindSection(const Section &sec) {
          sec.name == section_names::ehFrame;
 }
 
-template <class LP> void ObjFile::parse() {
-  parsePrepare<LP>();
-  parseFinish<LP>();
-}
-
 // The per-file half of parsing: header checks, sections, and grouping this
 // file's symbols by section. Touches no global state, so it can be run for many
 // files at once.
@@ -3055,12 +3050,25 @@ static void scanInput(InputFile *file, std::vector<NameEntry *> &hits) {
   }
 }
 
+// Runs the half of parsing that touches no global state. See
+// ObjFile::parsePrepare().
+static void prepareInput(InputFile *file) {
+  if (auto *obj = dyn_cast<ObjFile>(file)) {
+    if (target->wordSize == 8)
+      obj->parsePrepare<LP64>();
+    else
+      obj->parsePrepare<ILP32>();
+  }
+}
+
+// Finishes parsing a file and adds it to the symbol table (after
+// prepareInput()).
 static void parseInput(InputFile *file) {
   if (auto *obj = dyn_cast<ObjFile>(file)) {
     if (target->wordSize == 8)
-      obj->parse<LP64>();
+      obj->parseFinish<LP64>();
     else
-      obj->parse<ILP32>();
+      obj->parseFinish<ILP32>();
   } else if (auto *dylib = dyn_cast<DylibFile>(file)) {
     dylib->registerExports();
   } else if (auto *bitcode = dyn_cast<BitcodeFile>(file)) {
@@ -3177,7 +3185,15 @@ void macho::loadInputs() {
       return a->position < b->position;
     });
 
-    // Parse non-lazy files first, then newly loaded lazy files, in input order.
+    {
+      TimeTraceScope timeScope("Prepare input files");
+      parallelFor(0, notLazy.size() + loaded.size(), [&](size_t i) {
+        prepareInput(i < notLazy.size() ? notLazy[i]
+                                        : loaded[i - notLazy.size()]);
+      });
+    }
+
+    // Add non-lazy files first, then newly loaded lazy files, in input order.
     TimeTraceScope timeScope("Add symbols");
     for (InputFile *file : notLazy)
       parseInput(file);
@@ -3205,5 +3221,3 @@ void macho::resetLoading() {
   pendingRoots.clear();
   loadingFinished = false;
 }
-
-template void ObjFile::parse<LP64>();
