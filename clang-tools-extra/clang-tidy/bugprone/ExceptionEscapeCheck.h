@@ -47,6 +47,7 @@ private:
   const bool CheckMoveMemberFunctions;
   const bool CheckMain;
   const bool CheckNothrowFunctions;
+  const bool IgnoreBadAlloc;
 
   const TreatFunctionsWithoutSpecification
       TreatFunctionsWithoutSpecificationAsThrowing;

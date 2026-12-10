@@ -65,6 +65,7 @@ ExceptionEscapeCheck::ExceptionEscapeCheck(StringRef Name,
       CheckMoveMemberFunctions(Options.get("CheckMoveMemberFunctions", true)),
       CheckMain(Options.get("CheckMain", true)),
       CheckNothrowFunctions(Options.get("CheckNothrowFunctions", true)),
+      IgnoreBadAlloc(Options.get("IgnoreBadAlloc", true)),
       TreatFunctionsWithoutSpecificationAsThrowing(
           Options.get("TreatFunctionsWithoutSpecificationAsThrowing",
                       TreatFunctionsWithoutSpecification::None)) {
@@ -81,7 +82,7 @@ ExceptionEscapeCheck::ExceptionEscapeCheck(StringRef Name,
   RawIgnoredExceptions.split(IgnoredExceptionsVec, ",", -1, false);
   IgnoredExceptions.insert_range(IgnoredExceptionsVec);
   Tracer.ignoreExceptions(std::move(IgnoredExceptions));
-  Tracer.ignoreBadAlloc(true);
+  Tracer.ignoreBadAlloc(IgnoreBadAlloc);
 
   Tracer.assumeMissingDefinitionsFunctionsAsThrowing(
       TreatFunctionsWithoutSpecificationAsThrowing !=
@@ -101,6 +102,7 @@ void ExceptionEscapeCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {
   Options.store(Opts, "CheckMoveMemberFunctions", CheckMoveMemberFunctions);
   Options.store(Opts, "CheckMain", CheckMain);
   Options.store(Opts, "CheckNothrowFunctions", CheckNothrowFunctions);
+  Options.store(Opts, "IgnoreBadAlloc", IgnoreBadAlloc);
   Options.store(Opts, "TreatFunctionsWithoutSpecificationAsThrowing",
                 TreatFunctionsWithoutSpecificationAsThrowing);
 }
