@@ -2451,17 +2451,16 @@ void TargetInstrInfo::mergeOutliningCandidateAttributes(
     F.addFnAttr(Attribute::NoUnwind);
 }
 
-outliner::InstrType
-TargetInstrInfo::getOutliningType(const MachineModuleInfo &MMI,
-                                  MachineBasicBlock::iterator &MIT,
-                                  unsigned Flags) const {
+outliner::InstrType TargetInstrInfo::getOutliningType(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // NOTE: MI.isMetaInstruction() will match CFI_INSTRUCTION, but some targets
   // have support for outlining those. Special-case that here.
   if (MI.isCFIInstruction())
     // Just go right to the target implementation.
-    return getOutliningTypeImpl(MMI, MIT, Flags);
+    return getOutliningTypeImpl(GetMF, MIT, Flags);
 
   // Be conservative about inline assembly.
   if (MI.isInlineAsm())
@@ -2530,7 +2529,7 @@ TargetInstrInfo::getOutliningType(const MachineModuleInfo &MMI,
   }
 
   // If we don't know, delegate to the target-specific hook.
-  return getOutliningTypeImpl(MMI, MIT, Flags);
+  return getOutliningTypeImpl(GetMF, MIT, Flags);
 }
 
 bool TargetInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,

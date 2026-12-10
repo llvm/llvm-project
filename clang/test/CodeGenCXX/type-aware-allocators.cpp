@@ -158,21 +158,21 @@ extern "C" void test_ensure_type_aware_overrides() {
 // CHECK: @_ZN2S6C1Ev({{.*}}[[S6_ALLOC]])
 // CHECK-NEXT: unwind label %[[S6LPAD:.*]]
 // CHECK: [[S6_VTABLE:%vtable.*]] = load 
-// CHECK: [[S6_DFN_ADDR:%.*]] = getelementptr inbounds ptr, ptr [[S6_VTABLE]], i64 1
+// CHECK: [[S6_DFN_ADDR:%.*]] = getelementptr inbounds i8, ptr [[S6_VTABLE]], i64 8
 // CHECK: [[S6_DFN:%.*]] = load ptr, ptr [[S6_DFN_ADDR]]
 // CHECK: call void [[S6_DFN]](
 // CHECK: [[S7_ALLOC:%.*]] = call {{.*}} @_ZN2S6nwI2S7EEPvSt13type_identityIT_EmSt11align_val_t(
 // CHECK: @_ZN2S7C1Ev({{.*}}[[S7_ALLOC]])
 // CHECK-NEXT: unwind label %[[S7LPAD:.*]]
 // CHECK: [[S7_VTABLE:%vtable.*]] = load
-// CHECK: [[S7_DFN_ADDR:%.*]] = getelementptr inbounds ptr, ptr [[S7_VTABLE]], i64 1
+// CHECK: [[S7_DFN_ADDR:%.*]] = getelementptr inbounds i8, ptr [[S7_VTABLE]], i64 8
 // CHECK: [[S7_DFN:%.*]] = load ptr, ptr [[S7_DFN_ADDR]]
 // CHECK: call void [[S7_DFN]](
 // CHECK: [[S8_ALLOC:%.*]] = call {{.*}} @_ZN2S8nwEm(
 // CHECK: @_ZN2S8C1Ev({{.*}}[[S8_ALLOC]])
 // CHECK-NEXT: unwind label %[[S8LPAD:.*]]
 // CHECK: [[S8_VTABLE:%vtable.*]] = load
-// CHECK: [[S8_DFN_ADDR:%.*]] = getelementptr inbounds ptr, ptr [[S8_VTABLE]], i64 1
+// CHECK: [[S8_DFN_ADDR:%.*]] = getelementptr inbounds i8, ptr [[S8_VTABLE]], i64 8
 // CHECK: [[S8_DFN:%.*]] = load ptr, ptr [[S8_DFN_ADDR]]
 // CHECK: call void [[S8_DFN]](
 // CHECK: [[S6LPAD]]:

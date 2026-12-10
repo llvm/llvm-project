@@ -3,3 +3,9 @@
 # RUN: mkdir %t.dir
 # RUN: ln -s %t.dir %t.symlink
 # RUN: rm %t.symlink
+
+# rm -f must remove the link even if its target is missing.
+# RUN: ln -s %t.missing %t.symlink
+# RUN: rm -f %t.symlink
+# RUN: ln -s %t.missing %t.symlink
+# RUN: rm %t.symlink

@@ -57,6 +57,7 @@ add_clang_library(clangCIR
   CIRGenTBAA.cpp
   CIRGenTypes.cpp
   CIRGenVTables.cpp
+  SanitizerMetadata.cpp
   TargetInfo.cpp
   Targets/AArch64.cpp
   Targets/AMDGPU.cpp
@@ -67,10 +68,6 @@ add_clang_library(clangCIR
   DISABLE_PCH_REUSE # PCH contains private headers
   PRECOMPILE_HEADERS
   [["pch.h"]]
-
-  DEPENDS
-  MLIRCIR
-  mlir-headers
 
   LINK_LIBS
   clangAST

@@ -58,7 +58,7 @@ void modifyWithThreadFence(DataPtr d) {
   // LLVM:    %[[DATA:.*]] = alloca ptr, align 8
   // LLVM:    fence seq_cst
   // LLVM:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 0
+  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 0
   // LLVM:    store i32 42, ptr %[[DATA_VALUE]], align 8
   // LLVM:    ret void
 
@@ -66,7 +66,7 @@ void modifyWithThreadFence(DataPtr d) {
   // OGCG:    %[[DATA:.*]] = alloca ptr, align 8
   // OGCG:    fence seq_cst
   // OGCG:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 0
+  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 0
   // OGCG:    store i32 42, ptr %[[DATA_VALUE]], align 8
   // OGCG:    ret void
 }
@@ -87,7 +87,7 @@ void modifyWithSignalFence(DataPtr d) {
   // LLVM:    %[[DATA:.*]] = alloca ptr, align 8
   // LLVM:    fence syncscope("singlethread") seq_cst
   // LLVM:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 0
+  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 0
   // LLVM:    store i32 24, ptr %[[DATA_VALUE]], align 8
   // LLVM:    ret void
 
@@ -95,7 +95,7 @@ void modifyWithSignalFence(DataPtr d) {
   // OGCG:    %[[DATA:.*]] = alloca ptr, align 8
   // OGCG:    fence syncscope("singlethread") seq_cst
   // OGCG:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 0
+  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 0
   // OGCG:    store i32 24, ptr %[[DATA_VALUE]], align 8
   // OGCG:    ret void
 }
@@ -119,7 +119,7 @@ void loadWithThreadFence(DataPtr d) {
   // LLVM:    %[[DATA_TEMP:.*]] = alloca ptr, align 8
   // LLVM:    fence seq_cst
   // LLVM:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 1
+  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 8
   // LLVM:    %[[ATOMIC_LOAD:.*]] = load atomic ptr, ptr %[[DATA_VALUE]] seq_cst, align 8
   // LLVM:    store ptr %[[ATOMIC_LOAD]], ptr %[[DATA_TEMP]], align 8
   // LLVM:    %[[DATA_TEMP_LOAD:.*]] = load ptr, ptr %[[DATA_TEMP]], align 8
@@ -130,7 +130,7 @@ void loadWithThreadFence(DataPtr d) {
   // OGCG:    %[[DATA_TEMP:.*]] = alloca ptr, align 8
   // OGCG:    fence seq_cst
   // OGCG:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 1
+  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 8
   // OGCG:    %[[ATOMIC_LOAD:.*]] = load atomic ptr, ptr %[[DATA_VALUE]] seq_cst, align 8
   // OGCG:    store ptr %[[ATOMIC_LOAD]], ptr %[[DATA_TEMP]], align 8
   // OGCG:    %[[DATA_TEMP_LOAD:.*]] = load ptr, ptr %[[DATA_TEMP]], align 8
@@ -156,7 +156,7 @@ void loadWithSignalFence(DataPtr d) {
   // LLVM:    %[[DATA_TEMP:.*]] = alloca ptr, align 8
   // LLVM:    fence syncscope("singlethread") seq_cst
   // LLVM:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 1
+  // LLVM:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 8
   // LLVM:    %[[ATOMIC_LOAD:.*]] = load atomic ptr, ptr %[[DATA_VALUE]] seq_cst, align 8
   // LLVM:    store ptr %[[ATOMIC_LOAD]], ptr %[[DATA_TEMP]], align 8
   // LLVM:    %[[DATA_TEMP_LOAD]] = load ptr, ptr %[[DATA_TEMP]], align 8
@@ -167,7 +167,7 @@ void loadWithSignalFence(DataPtr d) {
   // OGCG:    %[[DATA_TEMP:.*]] = alloca ptr, align 8
   // OGCG:    fence syncscope("singlethread") seq_cst
   // OGCG:    %[[DATA_PTR:.*]] = load ptr, ptr %[[DATA]], align 8
-  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw %struct.Data, ptr %[[DATA_PTR]], i32 0, i32 1
+  // OGCG:    %[[DATA_VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[DATA_PTR]], i64 8
   // OGCG:    %[[ATOMIC_LOAD:.*]] = load atomic ptr, ptr %[[DATA_VALUE]] seq_cst, align 8
   // OGCG:    store ptr %[[ATOMIC_LOAD]], ptr %[[DATA_TEMP]], align 8
   // OGCG:    %[[DATA_TEMP_LOAD]] = load ptr, ptr %[[DATA_TEMP]], align 8
