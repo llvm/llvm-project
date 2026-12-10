@@ -22,15 +22,14 @@
 #include "hdr/types/sa_family_t.h"
 #include "hdr/types/struct_ifaddrs.h"
 #include "hdr/types/struct_sockaddr.h"
-#include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/CPP/string_view.h"
-#include "src/__support/blockstore.h"
 #include "src/__support/checked_ptr.h"
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/math_extras.h"
 #include "src/__support/net/linux/netlink.h"
+#include "src/__support/vector.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
 #include <linux/if_link.h>
@@ -84,7 +83,7 @@ struct IfAddrsEntry {
   char name[IF_NAMESIZE];
 };
 
-using IfAddrsStore = BlockStore<IfAddrsEntry, 4>;
+using IfAddrsStore = Vector<IfAddrsEntry>;
 
 /// A single element of the list we return. The pointers in `ifa` point into
 /// `entry`. `ifa` must be the first member so `&nodes[0].ifa` points to the
@@ -157,15 +156,13 @@ LIBC_INLINE struct sockaddr *get_sockaddr(SockAddrStorage &addr) {
 
 /// Copies the entries into a single allocation, which freeifaddrs can free
 /// with a single delete[].
-LIBC_INLINE ErrorOr<struct ifaddrs *> build_ifaddrs_list(IfAddrsStore &store) {
-  size_t count = 0;
-  for ([[maybe_unused]] const IfAddrsEntry &entry : store)
-    ++count;
-  if (count == 0)
+LIBC_INLINE ErrorOr<struct ifaddrs *>
+build_ifaddrs_list(const IfAddrsStore &store) {
+  if (store.empty())
     return nullptr;
 
   size_t alloc_size;
-  if (mul_overflow(count, sizeof(IfAddrsNode), alloc_size))
+  if (mul_overflow(store.size(), sizeof(IfAddrsNode), alloc_size))
     return Error(ENOMEM);
 
   // Allocate as uint8_t[] rather than IfAddrsNode[] to match the
@@ -208,8 +205,6 @@ template <typename Policy> LIBC_INLINE ErrorOr<struct ifaddrs *> getifaddrs() {
   // be inconsistent. In that case, we throw it away and try again.
   for (size_t attempt = 0; attempt < MAX_DUMP_ATTEMPTS; ++attempt) {
     detail::IfAddrsStore store;
-    cpp::scope_exit destroy_store(
-        [&store]() { detail::IfAddrsStore::destroy(&store); });
 
     ErrorOr<DumpResult> res = sock.dump(
         RTM_GETLINK, ifinfomsg{}, RTM_NEWLINK,

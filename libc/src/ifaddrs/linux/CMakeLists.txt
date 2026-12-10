@@ -12,15 +12,14 @@ add_header_library(
     libc.hdr.types.struct_ifaddrs
     libc.hdr.types.struct_sockaddr
     libc.include.sys_socket
-    libc.src.__support.CPP.scope
     libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
-    libc.src.__support.blockstore
     libc.src.__support.checked_ptr
     libc.src.__support.common
     libc.src.__support.error_or
     libc.src.__support.math_extras
     libc.src.__support.net.linux.netlink
+    libc.src.__support.vector
     libc.src.string.memory_utils.inline_memcpy
 )
 
