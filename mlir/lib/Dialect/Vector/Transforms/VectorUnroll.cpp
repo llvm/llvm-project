@@ -194,17 +194,6 @@ checkSupportedScalableUnrolling(Operation *op, VectorType vectorType,
   return success();
 }
 
-/// Return the type of the tiles of `vectorType` for `targetShape`, which may
-/// have a lower rank. Scalable dims are not split (see
-/// checkSupportedScalableUnrolling), so the tiles keep the scalable flags of
-/// the trailing dims.
-static VectorType getUnrolledVectorType(VectorType vectorType,
-                                        ArrayRef<int64_t> targetShape) {
-  return VectorType::get(
-      targetShape, vectorType.getElementType(),
-      vectorType.getScalableDims().take_back(targetShape.size()));
-}
-
 /// Return the map from vector dims to the dims of the mask of `xferOp` (see
 /// maskTile).
 static AffineMap getMaskMap(VectorTransferOpInterface xferOp) {
@@ -333,8 +322,10 @@ struct UnrollTransferReadPattern
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
-    VectorType targetType =
-        getUnrolledVectorType(sourceVectorType, *targetShape);
+    // A scalable trailing dim is not split, so the tiles keep it scalable.
+    auto targetType =
+        VectorType::get(*targetShape, sourceVectorType.getElementType(),
+                        sourceVectorType.getScalableDims());
     SmallVector<Value> originalIndices(readOp.getIndices().begin(),
                                        readOp.getIndices().end());
     SmallVector<int64_t> loopOrder =
@@ -700,8 +691,12 @@ struct UnrollElementwisePattern : public RewritePattern {
     Value result = arith::ConstantOp::create(rewriter, loc, dstVecType,
                                              rewriter.getZeroAttr(dstVecType));
     SmallVector<int64_t> strides(adjustedTargetShapeRank, 1);
-    VectorType unrolledVecType =
-        getUnrolledVectorType(dstVecType, *targetShape);
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
+    ArrayRef<bool> tileScalableDims =
+        dstVecType.getScalableDims().take_back(targetShapeRank);
+    VectorType unrolledVecType = VectorType::get(
+        *targetShape, dstVecType.getElementType(), tileScalableDims);
 
     // Create the unrolled computation.
     for (SmallVector<int64_t> offsets :
@@ -720,7 +715,8 @@ struct UnrollElementwisePattern : public RewritePattern {
         if (adjustedTargetShapeRank > targetShapeRank) {
           extracted = rewriter.createOrFold<vector::ShapeCastOp>(
               loc,
-              unrolledVecType.cloneWith(std::nullopt, vecType.getElementType()),
+              VectorType::get(*targetShape, vecType.getElementType(),
+                              tileScalableDims),
               extracted);
         }
         extractOperands.push_back(extracted);
@@ -887,8 +883,11 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
-    VectorType targetType =
-        getUnrolledVectorType(sourceVectorType, *targetShape);
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
+    auto targetType =
+        VectorType::get(*targetShape, sourceVectorType.getElementType(),
+                        sourceVectorType.getScalableDims());
 
     SmallVector<int64_t> loopOrder =
         gatherOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
