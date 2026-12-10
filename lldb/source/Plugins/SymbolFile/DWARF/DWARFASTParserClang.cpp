@@ -40,11 +40,13 @@
 #include "lldb/Utility/StreamString.h"
 #include "lldb/lldb-private-enumerations.h"
 
+#include "clang/AST/Attr.h"
 #include "clang/AST/CXXInheritance.h"
 #include "clang/AST/DeclBase.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
+#include "clang/AST/Expr.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/StringExtras.h"
@@ -745,6 +747,20 @@ static TypePayloadClang GetPtrAuthMofidierPayload(const DWARFDIE &die) {
   return TypePayloadClang(ptr_auth.getAsOpaqueValue());
 }
 
+/// Attach an implicit aligned attribute to `decl`, so that DW_AT_alignment
+/// can be used when computing the alignment of the declaration.
+/// On a typedef this overrides the alignment of the underlying type.
+static void AddAlignedAttr(clang::Decl *decl, uint64_t alignment) {
+  clang::ASTContext &ast = decl->getASTContext();
+  clang::QualType align_type = ast.UnsignedIntTy;
+  llvm::APInt align_value(ast.getIntWidth(align_type), alignment);
+  decl->addAttr(clang::AlignedAttr::CreateImplicit(
+      ast, /*IsAlignmentExpr=*/true,
+      clang::IntegerLiteral::Create(ast, align_value, align_type,
+                                    clang::SourceLocation()),
+      {}, clang::AlignedAttr::GNU_aligned));
+}
+
 lldb::TypeSP
 DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
                                        const DWARFDIE &die,
@@ -967,6 +983,25 @@ DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
           }
         }
       }
+    }
+  }
+
+  // Typedefs are normally created lazily in `Type::ResolveCompilerType`, which
+  // has no access to `DW_AT_alignment`. If the typedef changes the alignment of
+  // the underlying type, we resolve the type here and attach the alignment.
+  if (tag == DW_TAG_typedef && !clang_type && attrs.type.IsValid() &&
+      attrs.alignment.value_or(0) != 0) {
+    if (Type *underlying_type =
+            dwarf->ResolveTypeUID(attrs.type.Reference(), true)) {
+      clang_type = underlying_type->GetForwardCompilerType().CreateTypedef(
+          attrs.name.AsCString("__lldb_invalid_typedef_name"),
+          GetDeclContextContainingUIDFromDWARF(die), payload);
+      if (clang::TypedefNameDecl *typedef_decl =
+              TypeSystemClang::GetAsTypedefDecl(clang_type)) {
+        AddAlignedAttr(typedef_decl, *attrs.alignment);
+        attrs.name.Clear();
+      }
+      resolve_state = Type::ResolveState::Forward;
     }
   }
 
@@ -2792,6 +2827,9 @@ DWARFASTParserClang::MemberAttributes::MemberAttributes(
                 ExtractDataMemberLocation(die, form_value, module_sp))
           member_byte_offset = *maybe_offset;
         break;
+      case DW_AT_alignment:
+        alignment = form_value.Unsigned();
+        break;
 
       case DW_AT_artificial:
         is_artificial = form_value.Boolean();
@@ -3170,6 +3208,10 @@ void DWARFASTParserClang::ParseSingleMember(
 
   clang::FieldDecl *field_decl = TypeSystemClang::AddFieldToRecordType(
       class_clang_type, attrs.name, member_clang_type, attrs.bit_size);
+
+  // For explicitly aligned members, e.g `alignas(32) char c;`.
+  if (field_decl && attrs.alignment.value_or(0) != 0)
+    AddAlignedAttr(field_decl, *attrs.alignment);
 
   m_ast.SetMetadataAsUserID(field_decl, die.GetID());
 
