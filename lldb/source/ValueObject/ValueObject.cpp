@@ -591,6 +591,14 @@ bool ValueObject::GetSummaryAsCString(TypeSummaryImpl *summary_ptr,
     return true;
   }
 
+  // A reference that the language reports as uninitialized has nothing to
+  // summarize. Report it here, rather than only in ValueObjectPrinter, so that
+  // SB API clients see the same thing as the command line.
+  if (IsUninitializedReference()) {
+    destination = "<uninitialized>";
+    return true;
+  }
+
   // ideally we would like to bail out if passing NULL, but if we do so we end
   // up not providing the summary for function pointers anymore
   if (/*summary_ptr == NULL ||*/ m_flags.m_is_getting_summary)
