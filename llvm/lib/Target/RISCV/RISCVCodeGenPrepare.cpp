@@ -23,6 +23,7 @@
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/IntrinsicsRISCV.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
@@ -75,9 +76,31 @@ public:
 };
 } // namespace
 
-// Try to optimize (i64 (and (zext/sext (i32 X), C1))) if C1 has bit 31 set,
-// but bits 63:32 are zero. If we know that bit 31 of X is 0, we can fill
-// the upper 32 bits with ones.
+// Fold the SWAR byte-nonzero mask used by zstd's scalar row matcher before
+// ConstantHoisting separates the mask constants from the expression.
+static bool foldByteNonZeroMask(BinaryOperator &And) {
+  using namespace PatternMatch;
+  constexpr uint64_t HighBits = UINT64_C(0x8080808080808080);
+  constexpr uint64_t ByteOnes = UINT64_C(0x0101010101010101);
+  Value *X = nullptr;
+  // Setting each byte's high bit prevents a borrow between bytes. OR with X
+  // restores the high bit for the input byte 0x80.
+  auto SetHighBits = m_OneUse(m_c_Or(m_Deferred(X), m_SpecificInt(HighBits)));
+  auto SubtractOnes = m_OneUse(m_c_Add(SetHighBits, m_SpecificInt(-ByteOnes)));
+  auto NonZero = m_OneUse(m_c_Or(m_Value(X), SubtractOnes));
+  if (!match(&And, m_And(NonZero, m_SpecificInt(HighBits))))
+    return false;
+
+  IRBuilder<> Builder(&And);
+  Value *Old = And.getOperand(0);
+  And.setOperand(
+      0, Builder.CreateIntrinsic(Intrinsic::riscv_orc_b, {And.getType()}, {X}));
+  RecursivelyDeleteTriviallyDeadInstructions(Old);
+  return true;
+}
+
+// Optimize i64 AND operations on RV64. Fold byte-nonzero masks to orc.b with
+// Zbb, or try to make a constant mask fit a signed immediate after zext nneg.
 bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
   if (!ST->is64Bit())
     return false;
@@ -86,6 +109,9 @@ bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
     return false;
 
   using namespace PatternMatch;
+
+  if (ST->hasStdExtZbb() && foldByteNonZeroMask(BO))
+    return true;
 
   // Left hand side should be a zext nneg.
   Value *LHSSrc;

@@ -8,13 +8,7 @@ define i64 @byte_nonzero(i64 %x) {
 ; RV64ZBB:       # %bb.0:
 ; RV64ZBB-NEXT:    lui a1, %hi(.LCPI0_0)
 ; RV64ZBB-NEXT:    ld a1, %lo(.LCPI0_0)(a1)
-; RV64ZBB-NEXT:    lui a2, 1044464
-; RV64ZBB-NEXT:    addi a2, a2, -257
-; RV64ZBB-NEXT:    slli a3, a2, 32
-; RV64ZBB-NEXT:    or a4, a0, a1
-; RV64ZBB-NEXT:    add a2, a2, a3
-; RV64ZBB-NEXT:    add a2, a4, a2
-; RV64ZBB-NEXT:    or a0, a2, a0
+; RV64ZBB-NEXT:    orc.b a0, a0
 ; RV64ZBB-NEXT:    and a0, a0, a1
 ; RV64ZBB-NEXT:    ret
 ;
@@ -265,26 +259,20 @@ define i64 @shared_intermediate(i64 %x, ptr %out) {
 define i64 @loop_byte_nonzero(ptr %data, i64 %count) {
 ; RV64ZBB-LABEL: loop_byte_nonzero:
 ; RV64ZBB:       # %bb.0: # %entry
-; RV64ZBB-NEXT:    mv a2, a0
-; RV64ZBB-NEXT:    li a0, 0
-; RV64ZBB-NEXT:    lui a3, %hi(.LCPI5_0)
-; RV64ZBB-NEXT:    ld a3, %lo(.LCPI5_0)(a3)
-; RV64ZBB-NEXT:    lui a4, 1044464
-; RV64ZBB-NEXT:    addi a4, a4, -257
-; RV64ZBB-NEXT:    slli a5, a4, 32
-; RV64ZBB-NEXT:    add a4, a4, a5
+; RV64ZBB-NEXT:    lui a2, %hi(.LCPI5_0)
+; RV64ZBB-NEXT:    ld a3, %lo(.LCPI5_0)(a2)
+; RV64ZBB-NEXT:    li a2, 0
 ; RV64ZBB-NEXT:  .LBB5_1: # %loop
 ; RV64ZBB-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64ZBB-NEXT:    ld a5, 0(a2)
-; RV64ZBB-NEXT:    or a6, a5, a3
-; RV64ZBB-NEXT:    add a6, a6, a4
-; RV64ZBB-NEXT:    or a5, a5, a6
-; RV64ZBB-NEXT:    and a5, a5, a3
+; RV64ZBB-NEXT:    ld a4, 0(a0)
+; RV64ZBB-NEXT:    orc.b a4, a4
+; RV64ZBB-NEXT:    and a4, a4, a3
 ; RV64ZBB-NEXT:    addi a1, a1, -1
-; RV64ZBB-NEXT:    add a0, a0, a5
-; RV64ZBB-NEXT:    addi a2, a2, 8
+; RV64ZBB-NEXT:    add a2, a2, a4
+; RV64ZBB-NEXT:    addi a0, a0, 8
 ; RV64ZBB-NEXT:    bnez a1, .LBB5_1
 ; RV64ZBB-NEXT:  # %bb.2: # %exit
+; RV64ZBB-NEXT:    mv a0, a2
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV64NOZBB-LABEL: loop_byte_nonzero:
