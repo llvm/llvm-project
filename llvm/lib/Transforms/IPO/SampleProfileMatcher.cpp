@@ -915,13 +915,14 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
     return;
 
   // Load candidate profiles on demand, match, and flatten.
+  SampleProfileMap &Profiles = Reader.getProfiles();
+  const size_t NumProfilesBeforeLoad = Profiles.size();
   DenseSet<StringRef> ToLoad;
   for (auto &[BaseName, ProfId] : CandidateByBaseName)
     ToLoad.insert(ProfId.stringRef());
   Reader.read(ToLoad);
 
   unsigned MatchCount = 0;
-  SampleProfileMap NewlyLoadedProfiles;
   for (auto &[BaseName, ProfId] : CandidateByBaseName) {
     if (!isProfileUnused(ProfId))
       continue;
@@ -930,20 +931,19 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
       continue;
 
     ProfId = recordMatchedStaleProfile(OrphanFunc, ProfId);
-
-    if (const auto *FS = Reader.getSamplesFor(ProfId.stringRef()))
-      NewlyLoadedProfiles.create(FS->getFunction()).merge(*FS);
     MatchCount++;
     LLVM_DEBUG(dbgs() << "Direct basename match: " << OrphanFunc->getName()
                       << " (IR) -> " << ProfId << " (Profile)"
                       << " [basename: " << BaseName << "]\n");
   }
 
-  // Flatten newly loaded profiles so inlined callees are available for
-  // subsequent LCS-based CG matching.
-  if (!NewlyLoadedProfiles.empty())
-    ProfileConverter::flattenProfile(NewlyLoadedProfiles, FlattenedProfiles,
+  // Clear and re-flatten all loaded profiles if any profile was newly loaded to
+  // avoid miscounting.
+  if (Profiles.size() != NumProfilesBeforeLoad) {
+    FlattenedProfiles.clear();
+    ProfileConverter::flattenProfile(Profiles, FlattenedProfiles,
                                      FunctionSamples::ProfileIsCS);
+  }
 
   NumDirectProfileMatch += MatchCount;
   LLVM_DEBUG(dbgs() << "Direct basename matching found " << MatchCount
