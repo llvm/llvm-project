@@ -194,11 +194,6 @@ VPValue *findIncomingAliasMask(const VPlan &Plan);
 SmallVector<std::pair<VPBasicBlock *, VPIRBasicBlock *>>
 getEarlyExits(const VPlan &Plan, const VPBlockBase *MiddleVPBB);
 
-/// Force the scalar epilogue to be executed. The middle block \p MiddleVPBB
-/// must either have a conditional branch to the scalar preheader, or already
-/// only branch to it.
-void forceScalarEpilogue(VPBasicBlock &MiddleVPBB);
-
 /// Create a scalar-iv-steps recipe over \p Plan's canonical IV for an
 /// induction of \p Kind with \p InductionOpcode / \p FPBinOp, start value \p
 /// StartV and step \p Step, truncated to \p ResultTy, inserting recipes via \p
