@@ -1304,31 +1304,25 @@ vectorizeTensorExtract(RewriterBase &rewriter, VectorizationState &state,
   return VectorizationHookResult{VectorizationHookStatus::NewOp, maskedReadOp};
 }
 
-/// Emit reduction operations if the shapes of the value to reduce is different
-/// that the result shape.
+/// Emit reduction operations if the op has reduction loops.
 // Note: this is a true builder that notifies the OpBuilder listener.
 // TODO: Consider moving as a static helper on the ReduceOp.
 static Operation *reduceIfNeeded(OpBuilder &b, const VectorizationState &state,
                                  LinalgOp linalgOp, Operation *op,
                                  Value reduceValue, Value initialValue,
                                  const IRMapping &bvm) {
+  // Without reduction loops, the combiner is a plain elementwise op.
+  if (linalgOp.getNumReductionLoops() == 0)
+    return nullptr;
   Value reduceVec = bvm.lookup(reduceValue);
   Value outputVec = bvm.lookup(initialValue);
   // A scalar value to reduce (e.g. a constant or a value defined above the op)
   // is invariant across the iteration space, but it is still combined into the
   // accumulator once per iteration. Broadcast it to the iteration space so that
   // the reduction accounts for every iteration.
-  if (!isa<VectorType>(reduceVec.getType()) &&
-      linalgOp.getNumReductionLoops() > 0)
+  if (!isa<VectorType>(reduceVec.getType()))
     reduceVec = broadcastIfNeeded(
         b, reduceVec, state.getCanonicalVecType(reduceVec.getType()));
-  auto reduceType = dyn_cast<VectorType>(reduceVec.getType());
-  auto outputType = dyn_cast<VectorType>(outputVec.getType());
-  // Reduce only if needed as the value may already have been reduce for
-  // contraction vectorization.
-  if (!reduceType ||
-      (outputType && reduceType.getShape() == outputType.getShape()))
-    return nullptr;
   SmallVector<bool> dimsToMask = getDimsToReduce(linalgOp);
   return buildMultiDimReduce(b, op, reduceVec, outputVec, dimsToMask);
 }
