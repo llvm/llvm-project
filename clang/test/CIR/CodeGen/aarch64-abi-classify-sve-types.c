@@ -32,6 +32,10 @@ void arg_svbool(__SVBool_t p) {}
 // CHECK-LABEL: define{{.*}} void @arg_svbool(
 // CHECK-SAME:  <vscale x 16 x i1> %{{[^)]+}})
 
+void arg_svcount(__SVCount_t c) {}
+// CHECK-LABEL: define{{.*}} void @arg_svcount(
+// CHECK-SAME:  target("aarch64.svcount") %{{[^)]+}})
+
 void arg_svmfloat8(__SVMfloat8_t v) {}
 // CHECK-LABEL: define{{.*}} void @arg_svmfloat8(
 // CHECK-SAME:  <vscale x 16 x i8> %{{[^)]+}})
@@ -47,6 +51,10 @@ __SVInt32_t ret_svint32(__SVInt32_t v) { return v; }
 __SVBool_t ret_svbool(__SVBool_t p) { return p; }
 // CHECK-LABEL: define{{.*}} <vscale x 16 x i1> @ret_svbool(
 // CHECK-SAME:  <vscale x 16 x i1> %{{[^)]+}})
+
+__SVCount_t ret_svcount(__SVCount_t c) { return c; }
+// CHECK-LABEL: define{{.*}} target("aarch64.svcount") @ret_svcount(
+// CHECK-SAME:  target("aarch64.svcount") %{{[^)]+}})
 
 // Sizeless types can be mixed with each other and with scalars in one
 // signature.

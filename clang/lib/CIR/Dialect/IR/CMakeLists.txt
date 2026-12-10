@@ -12,7 +12,7 @@ foreach(index RANGE ${CIR_LAST_SHARD_INDEX})
   mlir_src_sharder(${CIR_SHARDED_SRC}
     -op-shard-index=${index})
 endforeach()
-add_public_tablegen_target(MLIRCIROpsShardGen)
+add_private_tablegen_target(MLIRCIROpsShardGen)
 
 add_clang_library(MLIRCIR
   CIRAttrs.cpp
@@ -28,8 +28,8 @@ add_clang_library(MLIRCIR
   MLIRCIROpsShardGen
   MLIRCIRDialectBytecodeIncGen
   MLIRCIREnumsGen
+  MLIRCIROpsIncGen
   MLIRCIRTypeConstraintsIncGen
-  mlir-headers
 
   LINK_COMPONENTS
   TargetParser

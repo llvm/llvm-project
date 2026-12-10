@@ -10,10 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIB_UBAWAREINTERPRETER_EXECUTORBASE_H
-#define LLVM_LIB_UBAWAREINTERPRETER_EXECUTORBASE_H
+#ifndef LLVM_UBAWAREINTERPRETER_EXECUTORBASE_H
+#define LLVM_UBAWAREINTERPRETER_EXECUTORBASE_H
 
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/UBAwareInterpreter/Context.h"
 #include "llvm/UBAwareInterpreter/Value.h"
@@ -71,9 +72,9 @@ struct Frame {
   AnyValue CalleeRetVal;
   bool HasInaccessibleStackObjects = false;
 
-  Frame(Function &F, CallBase *CallSite, Frame *LastFrame,
-        ArrayRef<AnyValue> Args, AnyValue &RetVal,
-        const TargetLibraryInfoImpl &TLIImpl);
+  LLVM_ABI Frame(Function &F, CallBase *CallSite, Frame *LastFrame,
+                 ArrayRef<AnyValue> Args, AnyValue &RetVal,
+                 const TargetLibraryInfoImpl &TLIImpl);
 };
 
 enum class DiagnosticKind {
@@ -83,6 +84,8 @@ enum class DiagnosticKind {
 
 class DiagnosticReporter;
 
+/// Base class of the instruction executor. It provides the interface shared by
+/// the interpreter, the built-in libfunc handling, and EventHandler callbacks.
 class ExecutorBase {
   friend class DiagnosticReporter;
 
@@ -97,45 +100,50 @@ protected:
   ~ExecutorBase() = default;
 
 private:
-  void reportImmediateUBString(StringRef Msg);
-  void reportErrorString(StringRef Msg);
+  LLVM_ABI void reportImmediateUBString(StringRef Msg);
+  LLVM_ABI void reportErrorString(StringRef Msg);
 
 public:
-  DiagnosticReporter reportImmediateUB();
-  DiagnosticReporter reportError();
+  LLVM_ABI DiagnosticReporter reportImmediateUB();
+  LLVM_ABI DiagnosticReporter reportError();
 
   /// Check if the upcoming memory access is valid. Returns the resolved memory
   /// object and offset if it is valid.
-  std::pair<MemoryObject *, uint64_t> verifyMemAccess(const Pointer &Ptr,
-                                                      uint64_t AccessSize,
-                                                      Align Alignment,
-                                                      bool IsStore);
+  LLVM_ABI std::pair<MemoryObject *, uint64_t>
+  verifyMemAccess(const Pointer &Ptr, uint64_t AccessSize, Align Alignment,
+                  bool IsStore);
 
-  AnyValue load(const AnyValue &Ptr, Align Alignment, Type *ValTy,
-                bool NoUndef);
-  void store(const AnyValue &Ptr, Align Alignment, const AnyValue &Val,
-             Type *ValTy);
+  LLVM_ABI AnyValue load(const AnyValue &Ptr, Align Alignment, Type *ValTy,
+                         bool NoUndef);
+  LLVM_ABI void store(const AnyValue &Ptr, Align Alignment, const AnyValue &Val,
+                      Type *ValTy);
 
   /// Copy `Length` bytes from `Src` to `Dest` according to the intrinsic `IID`.
   /// If `IsLibCall` is true, the C library semantics are used instead.
-  void executeMemTransfer(const AnyValue &Dest, const AnyValue &Src,
-                          const AnyValue &Length, Intrinsic::ID IID,
-                          bool IsLibCall);
+  LLVM_ABI void executeMemTransfer(const AnyValue &Dest, const AnyValue &Src,
+                                   const AnyValue &Length, Intrinsic::ID IID,
+                                   bool IsLibCall);
 
   /// Fill `Length` bytes at `Dest` with `Val`.
-  void executeMemSet(const AnyValue &Dest, const AnyValue &Val,
-                     const AnyValue &Length);
+  LLVM_ABI void executeMemSet(const AnyValue &Dest, const AnyValue &Val,
+                              const AnyValue &Length);
 
-  void requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,
-                          uint64_t ExitCode = 0);
-  void setFailed();
+  /// Read a NUL-terminated C string from guest memory. Returns std::nullopt if
+  /// the memory access is invalid or the string contains uninitialized bytes.
+  LLVM_ABI std::optional<std::string> readCString(const Pointer &Ptr);
 
-  bool hasProgramExited() const;
-  std::optional<ProgramExitInfo> getExitInfo() const;
+  Context &getContext() const { return Ctx; }
 
-  unsigned getIntSize() const;
+  LLVM_ABI void requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,
+                                   uint64_t ExitCode = 0);
+  LLVM_ABI void setFailed();
 
-  void dumpStackTrace() const;
+  LLVM_ABI bool hasProgramExited() const;
+  LLVM_ABI std::optional<ProgramExitInfo> getExitInfo() const;
+
+  LLVM_ABI unsigned getIntSize() const;
+
+  LLVM_ABI void dumpStackTrace() const;
 };
 
 class DiagnosticReporter {
@@ -174,4 +182,4 @@ public:
 
 } // namespace llvm::ubi
 
-#endif // LLVM_LIB_UBAWAREINTERPRETER_EXECUTORBASE_H
+#endif // LLVM_UBAWAREINTERPRETER_EXECUTORBASE_H
