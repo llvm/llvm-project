@@ -386,7 +386,7 @@ bool HostInfoBase::ComputeUserHomeDirectory(FileSpec &file_spec) {
 }
 
 bool HostInfoBase::ComputeUserConfigDirectory(FileSpec &file_spec) {
-  llvm::SmallString<256> str;
+  llvm::SmallString<PATH_MAX> str;
   const char *test_override = getenv("LLDB_TEST_USER_CONFIG_ROOT");
   if (test_override)
     str += test_override;
