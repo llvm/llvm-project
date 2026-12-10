@@ -52,9 +52,32 @@ readAPFloatWithKnownSemantics(DialectBytecodeReader &reader, Type type,
   return success(succeeded(val));
 }
 
+// A varint narrowed to a fixed-width integer; out-of-range values fail
+// instead of truncating.
 template <typename IntTy>
 static LogicalResult readCheckedInt(DialectBytecodeReader &reader,
-                                    IntTy &result);
+                                    IntTy &result) {
+  static_assert(std::is_integral_v<IntTy> && !std::is_same_v<IntTy, bool>);
+  if constexpr (std::is_signed_v<IntTy>) {
+    int64_t value = 0;
+    if (failed(reader.readSignedVarInt(value)))
+      return failure();
+    if (value > static_cast<int64_t>(std::numeric_limits<IntTy>::max()) ||
+        value < static_cast<int64_t>(std::numeric_limits<IntTy>::min()))
+      return reader.emitError() << "integer value " << value
+                                << " does not fit in destination type";
+    result = static_cast<IntTy>(value);
+  } else {
+    uint64_t value = 0;
+    if (failed(reader.readVarInt(value)))
+      return failure();
+    if (value > static_cast<uint64_t>(std::numeric_limits<IntTy>::max()))
+      return reader.emitError() << "integer value " << value
+                                << " does not fit in destination type";
+    result = static_cast<IntTy>(value);
+  }
+  return success();
+}
 
 // std::optional<T> parameters carry presence as a varint of its own ahead of
 // the value, so the full width survives.
@@ -241,33 +264,6 @@ static UnionType buildUnion(DialectBytecodeReader &reader, MLIRContext *context,
                                                     padding, memberKinds)))
     return {};
   return partial;
-}
-
-// A varint narrowed to a fixed-width integer; out-of-range values fail
-// instead of truncating.
-template <typename IntTy>
-static LogicalResult readCheckedInt(DialectBytecodeReader &reader,
-                                    IntTy &result) {
-  static_assert(std::is_integral_v<IntTy> && !std::is_same_v<IntTy, bool>);
-  if constexpr (std::is_signed_v<IntTy>) {
-    int64_t value = 0;
-    if (failed(reader.readSignedVarInt(value)))
-      return failure();
-    if (value > static_cast<int64_t>(std::numeric_limits<IntTy>::max()) ||
-        value < static_cast<int64_t>(std::numeric_limits<IntTy>::min()))
-      return reader.emitError() << "integer value " << value
-                                << " does not fit in destination type";
-    result = static_cast<IntTy>(value);
-  } else {
-    uint64_t value = 0;
-    if (failed(reader.readVarInt(value)))
-      return failure();
-    if (value > static_cast<uint64_t>(std::numeric_limits<IntTy>::max()))
-      return reader.emitError() << "integer value " << value
-                                << " does not fit in destination type";
-    result = static_cast<IntTy>(value);
-  }
-  return success();
 }
 
 } // namespace

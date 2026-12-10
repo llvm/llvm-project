@@ -317,6 +317,11 @@ def MethodAttr : DialectAttribute<(attr
   let cBuilder = "$_resultType::getChecked([&]() { return reader.emitError(); }, context, $_args)";
 }
 
+class CheckedDialectAttribute<dag d> : DialectAttribute<d> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, $_args)";
+}
+
 //===----------------------------------------------------------------------===//
 // Types
 //===----------------------------------------------------------------------===//
@@ -492,24 +497,18 @@ class OptionalEnumParam<string name> :
   WithPrinter<"writeOptionalEnum($_writer, $_getter)",
   WithType<"std::optional<cir::" # name # ">">>>>;
 
-def AnnotationAttr : DialectAttribute<(attr
+def AnnotationAttr : CheckedDialectAttribute<(attr
   Attr<"mlir::StringAttr">:$name,
   OptionalAttribute<"mlir::ArrayAttr">:$args
-)> {
-  let cBuilder = "$_resultType::getChecked(" #
-                 "[&]() { return reader.emitError(); }, context, $_args)";
-}
+)>;
 
-def CmpThreeWayInfoAttr : DialectAttribute<(attr
+def CmpThreeWayInfoAttr : CheckedDialectAttribute<(attr
   EnumParam<"CmpOrdering">:$ordering,
   SignedVarInt:$lt,
   SignedVarInt:$eq,
   SignedVarInt:$gt,
   OptionalInt<"int64_t">:$unordered
-)> {
-  let cBuilder = "$_resultType::getChecked(" #
-                 "[&]() { return reader.emitError(); }, context, $_args)";
-}
+)>;
 
 def CXXModuleInitAttr : DialectAttribute<(attr
   Attr<"mlir::StringAttr">:$name,
@@ -532,12 +531,9 @@ def DynamicInitInfoAttr : DialectAttribute<(attr
   EnumParam<"TemplateSpecializationKind">:$tsk
 )>;
 
-def EhFilterAttr : DialectAttribute<(attr
+def EhFilterAttr : CheckedDialectAttribute<(attr
   Attr<"mlir::ArrayAttr">:$permitted_types
-)> {
-  let cBuilder = "$_resultType::getChecked(" #
-                 "[&]() { return reader.emitError(); }, context, $_args)";
-}
+)>;
 
 def EhUnexpectedAttr : DialectAttribute<(attr)>;
 
@@ -549,17 +545,14 @@ def FenvAttr : DialectAttribute<(attr
 
 def FuncIdentityAttr : EnumAttribute<"KnownFuncKind", "kind">;
 
-def GlobalCtorAttr : DialectAttribute<(attr
+class GlobalCtorDtorAttr : DialectAttribute<(attr
   Attr<"mlir::StringAttr">:$name,
   CheckedInt:$priority,
   OptionalAttribute<"mlir::FlatSymbolRefAttr">:$associated
 )>;
 
-def GlobalDtorAttr : DialectAttribute<(attr
-  Attr<"mlir::StringAttr">:$name,
-  CheckedInt:$priority,
-  OptionalAttribute<"mlir::FlatSymbolRefAttr">:$associated
-)>;
+def GlobalCtorAttr : GlobalCtorDtorAttr;
+def GlobalDtorAttr : GlobalCtorDtorAttr;
 
 def GlobalOffsetAttr : DialectAttribute<(attr
   Type:$type,
@@ -568,7 +561,7 @@ def GlobalOffsetAttr : DialectAttribute<(attr
   Bool:$inbounds
 )>;
 
-def LoopHintAttr : DialectAttribute<(attr
+def LoopHintAttr : CheckedDialectAttribute<(attr
   OptionalAttribute<"mlir::UnitAttr">:$must_progress,
   OptionalAttribute<"mlir::BoolAttr">:$vectorize_enable,
   CheckedUint32:$vectorize_width,
@@ -587,10 +580,7 @@ def LoopHintAttr : DialectAttribute<(attr
   CheckedUint32:$code_align,
   OptionalAttribute<"mlir::UnitAttr">:$vectorized,
   OptionalAttribute<"mlir::Attribute">:$unroll_and_jam_inner
-)> {
-  let cBuilder = "$_resultType::getChecked(" #
-                 "[&]() { return reader.emitError(); }, context, $_args)";
-}
+)>;
 
 def LoweringOptionsAttr : DialectAttribute<(attr
   Bool:$exceptions,
@@ -627,17 +617,14 @@ def OffsetPairAttr : DialectAttribute<(attr
   VarInt:$end
 )>;
 
-def RecordLayoutAttr : DialectAttribute<(attr
+def RecordLayoutAttr : CheckedDialectAttribute<(attr
   EnumParam<"ArgPassingKind">:$arg_passing_kind,
   Bool:$has_trivial_dtor,
   VarInt:$record_align,
   VarInt:$unadjusted_align,
   Bool:$transparent_union,
   Bool:$flexible_array_member
-)> {
-  let cBuilder = "$_resultType::getChecked(" #
-                 "[&]() { return reader.emitError(); }, context, $_args)";
-}
+)>;
 
 def ThreadLocalGlobalWrapperInitAttr : DialectAttribute<(attr
   Attr<"mlir::StringAttr">:$wrapper_name,
