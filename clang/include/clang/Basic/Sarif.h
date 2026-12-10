@@ -376,7 +376,7 @@ public:
   }
 
   SarifResult &addRelatedLocations(llvm::ArrayRef<CharSourceRange> DiagLocs,
-                                  llvm::StringRef Message = "") {
+                                   llvm::StringRef Message = "") {
 #ifndef NDEBUG
     for (const auto &Loc : DiagLocs) {
       assert(
@@ -405,7 +405,7 @@ public:
   }
 
   SarifResult &addPartialFingerprint(llvm::StringRef key,
-                                    llvm::StringRef value) {
+                                     llvm::StringRef value) {
     PartialFingerprints[key] = value;
     return *this;
   }
