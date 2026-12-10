@@ -2698,17 +2698,10 @@ void Sema::setFunctionHasMustTail() {
     FunctionScopes.back()->setHasMustTail();
 }
 
-/// Check semantic or lexical enclosure; block-scope declarations in a lambda or
-/// block have an outer semantic context, so re-entering them only matches
-/// lexically.
-static bool enclosesContext(const DeclContext *Outer, const DeclContext *DC) {
-  return Outer->Encloses(DC) || Outer->LexicallyEncloses(DC);
-}
-
-/// Also check the call operator, whose lexical parent is the lambda's enclosing
-/// context rather than the closure class.
+/// Whether DC is lexically within the lambda. Also check the call operator,
+/// whose lexical parent is the lambda's enclosing context while parsing.
 static bool enclosesContext(const LambdaScopeInfo *LSI, const DeclContext *DC) {
-  return enclosesContext(LSI->Lambda, DC) ||
+  return LSI->Lambda->LexicallyEncloses(DC) ||
          (LSI->CallOperator && LSI->CallOperator->LexicallyEncloses(DC));
 }
 
@@ -2718,7 +2711,7 @@ BlockScopeInfo *Sema::getCurBlock() {
 
   auto CurBSI = dyn_cast<BlockScopeInfo>(FunctionScopes.back());
   if (CurBSI && CurBSI->TheDecl &&
-      !enclosesContext(CurBSI->TheDecl, CurContext)) {
+      !CurBSI->TheDecl->LexicallyEncloses(CurContext)) {
     // We have switched contexts due to template instantiation.
     assert(!CodeSynthesisContexts.empty());
     return nullptr;
