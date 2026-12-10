@@ -114,13 +114,13 @@ void __flagged_copy(_RandomAccessIterator __first,
                     _OptionalRandomAccessOutputIterator2 __optional_out_false,
                     size_t __true_count,
                     __bitset_view __bitset) {
-  if (__true_count == 0) [[__unlikely__]] {
+  if (__true_count == 0) {
     // Edge case: all elements go into `__optional_out_false` if it's not a fake stub.
     if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>)
       std::copy(__first, __last, __optional_out_false);
     return;
   }
-  if (__true_count == static_cast<size_t>(__last - __first)) [[__unlikely__]] {
+  if (__true_count == static_cast<size_t>(__last - __first)) {
     // Edge case: all elements go into `__out_true`.
     std::copy(__first, __last, __out_true);
     return;
