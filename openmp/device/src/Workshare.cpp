@@ -19,6 +19,7 @@
 #include "Interface.h"
 #include "Mapping.h"
 #include "State.h"
+#include "StaticLoopChunker.h"
 #include "Synchronization.h"
 
 using namespace ompx;
@@ -685,246 +686,22 @@ void __kmpc_distribute_static_fini(IdentTy *loc, int32_t global_tid) {}
 
 namespace ompx {
 
-/// Helper class to hide the generic loop nest and provide the template argument
-/// throughout.
-template <typename Ty> class StaticLoopChunker {
-
-  /// Generic loop nest that handles block and/or thread distribution in the
-  /// absence of user specified chunk sizes. This implicitly picks a block chunk
-  /// size equal to the number of threads in the block and a thread chunk size
-  /// equal to one. In contrast to the chunked version we can get away with a
-  /// single loop in this case
-  static void NormalizedLoopNestNoChunk(void (*LoopBody)(Ty, void *), void *Arg,
-                                        Ty NumBlocks, Ty BId, Ty NumThreads,
-                                        Ty TId, Ty NumIters,
-                                        uint8_t OneIterationPerThread) {
-    Ty KernelIteration = NumBlocks * NumThreads;
-
-    // Start index in the normalized space.
-    Ty IV = BId * NumThreads + TId;
-    ASSERT(IV >= 0, "Bad index");
-
-    // Cover the entire iteration space, assumptions in the caller might allow
-    // to simplify this loop to a conditional.
-    if (IV < NumIters) {
-      do {
-
-        // Execute the loop body.
-        LoopBody(IV, Arg);
-
-        // Every thread executed one block and thread chunk now.
-        IV += KernelIteration;
-
-        if (OneIterationPerThread)
-          return;
-
-      } while (IV < NumIters);
-    }
+/// Device runtime dependencies of the callback-based loop scheduler.
+struct WorkshareLoopRuntime {
+  static int getThreadNum() { return omp_get_thread_num(); }
+  static uint32_t getThreadIdInBlock() { return mapping::getThreadIdInBlock(); }
+  static uint32_t getBlockIdInKernel() { return mapping::getBlockIdInKernel(); }
+  static uint32_t getNumberOfBlocksInKernel() {
+    return mapping::getNumberOfBlocksInKernel();
   }
+  static uint32_t getMaxTeamThreads() { return mapping::getMaxTeamThreads(); }
 
-  /// Generic loop nest that handles block and/or thread distribution in the
-  /// presence of user specified chunk sizes (for at least one of them).
-  static void NormalizedLoopNestChunked(void (*LoopBody)(Ty, void *), void *Arg,
-                                        Ty BlockChunk, Ty NumBlocks, Ty BId,
-                                        Ty ThreadChunk, Ty NumThreads, Ty TId,
-                                        Ty NumIters,
-                                        uint8_t OneIterationPerThread) {
-    Ty KernelIteration = NumBlocks * BlockChunk;
-
-    // Start index in the chunked space.
-    Ty IV = BId * BlockChunk + TId;
-    ASSERT(IV >= 0, "Bad index");
-
-    // Cover the entire iteration space, assumptions in the caller might allow
-    // to simplify this loop to a conditional.
-    do {
-
-      Ty BlockChunkLeft =
-          BlockChunk >= TId * ThreadChunk ? BlockChunk - TId * ThreadChunk : 0;
-      Ty ThreadChunkLeft =
-          ThreadChunk <= BlockChunkLeft ? ThreadChunk : BlockChunkLeft;
-
-      while (ThreadChunkLeft--) {
-
-        // Given the blocking it's hard to keep track of what to execute.
-        if (IV >= NumIters)
-          return;
-
-        // Execute the loop body.
-        LoopBody(IV, Arg);
-
-        if (OneIterationPerThread)
-          return;
-
-        ++IV;
-      }
-
-      IV += KernelIteration;
-
-    } while (IV < NumIters);
+  static uint32_t getLevel() { return icv::Level; }
+  static uint32_t getActiveLevel() { return icv::ActiveLevel; }
+  static ParallelRegionFnTy getParallelRegionFn() {
+    return state::ParallelRegionFn;
   }
-
-public:
-  /// Worksharing `for`-loop.
-  /// \param[in] Loc Description of source location
-  /// \param[in] LoopBody Function which corresponds to loop body
-  /// \param[in] Arg Pointer to struct which contains loop body args
-  /// \param[in] NumIters Number of loop iterations
-  /// \param[in] NumThreads Number of GPU threads
-  /// \param[in] ThreadChunk Size of thread chunk
-  /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
-  /// only one loop iteration or one thread chunk. This avoids an outer loop
-  /// over all loop iterations/chunks.
-  static void For(IdentTy *Loc, void (*LoopBody)(Ty, void *), void *Arg,
-                  Ty NumIters, Ty NumThreads, Ty ThreadChunk,
-                  uint8_t OneIterationPerThread) {
-    ASSERT(NumIters >= 0, "Bad iteration count");
-    ASSERT(ThreadChunk >= 0, "Bad thread count");
-
-    // All threads need to participate but we don't know if we are in a
-    // parallel at all or if the user might have used a `num_threads` clause
-    // on the parallel and reduced the number compared to the block size.
-    // Since nested parallels are possible too we need to get the thread id
-    // from the `omp` getter and not the mapping directly.
-    Ty TId = omp_get_thread_num();
-
-    // There are no blocks involved here.
-    Ty BlockChunk = 0;
-    Ty NumBlocks = 1;
-    Ty BId = 0;
-
-    // If the thread chunk is not specified we pick a default now.
-    if (ThreadChunk == 0)
-      ThreadChunk = 1;
-
-    // If we know we have more threads than iterations we can indicate that to
-    // avoid an outer loop.
-    if (OneIterationPerThread)
-      ASSERT(NumThreads >= NumIters, "Broken assumption");
-
-    if (ThreadChunk != 1)
-      NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
-                                ThreadChunk, NumThreads, TId, NumIters,
-                                OneIterationPerThread);
-    else
-      NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
-                                NumIters, OneIterationPerThread);
-  }
-
-  /// Worksharing `distribute`-loop.
-  /// \param[in] Loc Description of source location
-  /// \param[in] LoopBody Function which corresponds to loop body
-  /// \param[in] Arg Pointer to struct which contains loop body args
-  /// \param[in] NumIters Number of loop iterations
-  /// \param[in] BlockChunk Size of block chunk
-  /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
-  /// only one loop iteration or one thread chunk. This avoids an outer loop
-  /// over all loop iterations/chunks.
-  static void Distribute(IdentTy *Loc, void (*LoopBody)(Ty, void *), void *Arg,
-                         Ty NumIters, Ty BlockChunk,
-                         uint8_t OneIterationPerThread) {
-    ASSERT(icv::Level == 0, "Bad distribute");
-    ASSERT(icv::ActiveLevel == 0, "Bad distribute");
-    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");
-    ASSERT(state::ParallelTeamSize == 1, "Bad distribute");
-
-    ASSERT(NumIters >= 0, "Bad iteration count");
-    ASSERT(BlockChunk >= 0, "Bad block count");
-
-    // There are no threads involved here.
-    Ty ThreadChunk = 0;
-    Ty NumThreads = 1;
-    Ty TId = 0;
-
-    // All teams need to participate.
-    Ty NumBlocks = mapping::getNumberOfBlocksInKernel();
-    Ty BId = mapping::getBlockIdInKernel();
-
-    // If the block chunk is not specified we pick a default now.
-    if (BlockChunk == 0)
-      BlockChunk = NumThreads;
-
-    // If we know we have more blocks than iterations we can indicate that to
-    // avoid an outer loop.
-    if (OneIterationPerThread)
-      ASSERT(NumBlocks >= NumIters, "Broken assumption");
-
-    if (BlockChunk != NumThreads)
-      NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
-                                ThreadChunk, NumThreads, TId, NumIters,
-                                OneIterationPerThread);
-    else
-      NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
-                                NumIters, OneIterationPerThread);
-
-    ASSERT(icv::Level == 0, "Bad distribute");
-    ASSERT(icv::ActiveLevel == 0, "Bad distribute");
-    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");
-    ASSERT(state::ParallelTeamSize == 1, "Bad distribute");
-  }
-
-  /// Worksharing `distribute parallel for`-loop.
-  /// \param[in] Loc Description of source location
-  /// \param[in] LoopBody Function which corresponds to loop body
-  /// \param[in] Arg Pointer to struct which contains loop body args
-  /// \param[in] NumIters Number of loop iterations
-  /// \param[in] NumThreads Number of GPU threads
-  /// \param[in] BlockChunk Size of block chunk
-  /// \param[in] ThreadChunk Size of thread chunk
-  /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
-  /// only one loop iteration or one thread chunk. This avoids an outer loop
-  /// over all loop iterations/chunks.
-  static void DistributeFor(IdentTy *Loc, void (*LoopBody)(Ty, void *),
-                            void *Arg, Ty NumIters, Ty NumThreads,
-                            Ty BlockChunk, Ty ThreadChunk,
-                            uint8_t OneIterationPerThread) {
-    ASSERT(icv::Level == 1, "Bad distribute");
-    ASSERT(icv::ActiveLevel == 1, "Bad distribute");
-    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");
-
-    ASSERT(NumIters >= 0, "Bad iteration count");
-    ASSERT(BlockChunk >= 0, "Bad block count");
-    ASSERT(ThreadChunk >= 0, "Bad thread count");
-
-    // All threads need to participate but the user might have used a
-    // `num_threads` clause on the parallel and reduced the number compared to
-    // the block size.
-    Ty TId = mapping::getThreadIdInBlock();
-
-    // All teams need to participate.
-    Ty NumBlocks = mapping::getNumberOfBlocksInKernel();
-    Ty BId = mapping::getBlockIdInKernel();
-
-    // The index is BId * NumThreads + TId, so NumThreads must be the real
-    // block size; a larger value strides past each block and drops iterations.
-    if (OneIterationPerThread)
-      NumThreads = static_cast<Ty>(mapping::getMaxTeamThreads());
-
-    // If the block chunk is not specified we pick a default now.
-    if (BlockChunk == 0)
-      BlockChunk = NumThreads;
-
-    // If the thread chunk is not specified we pick a default now.
-    if (ThreadChunk == 0)
-      ThreadChunk = 1;
-
-    // If we know we have more threads (across all blocks) than iterations we
-    // can indicate that to avoid an outer loop.
-    if (OneIterationPerThread)
-      ASSERT(NumBlocks * NumThreads >= NumIters, "Broken assumption");
-
-    if (BlockChunk != NumThreads || ThreadChunk != 1)
-      NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
-                                ThreadChunk, NumThreads, TId, NumIters,
-                                OneIterationPerThread);
-    else
-      NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
-                                NumIters, OneIterationPerThread);
-
-    ASSERT(icv::Level == 1, "Bad distribute");
-    ASSERT(icv::ActiveLevel == 1, "Bad distribute");
-    ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");
-  }
+  static uint32_t getParallelTeamSize() { return state::ParallelTeamSize; }
 };
 
 } // namespace ompx
@@ -935,7 +712,7 @@ public:
       IdentTy *loc, void (*fn)(TY, void *), void *arg, TY num_iters,           \
       TY num_threads, TY block_chunk, TY thread_chunk,                         \
       uint8_t one_iteration_per_thread) {                                      \
-    ompx::StaticLoopChunker<TY>::DistributeFor(                                \
+    ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::DistributeFor(    \
         loc, fn, arg, num_iters, num_threads, block_chunk, thread_chunk,       \
         one_iteration_per_thread);                                             \
   }                                                                            \
@@ -943,14 +720,15 @@ public:
   __kmpc_distribute_static_loop##BW(IdentTy *loc, void (*fn)(TY, void *),      \
                                     void *arg, TY num_iters, TY block_chunk,   \
                                     uint8_t one_iteration_per_thread) {        \
-    ompx::StaticLoopChunker<TY>::Distribute(                                   \
+    ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::Distribute(       \
         loc, fn, arg, num_iters, block_chunk, one_iteration_per_thread);       \
   }                                                                            \
   [[gnu::flatten, clang::always_inline]] void __kmpc_for_static_loop##BW(      \
       IdentTy *loc, void (*fn)(TY, void *), void *arg, TY num_iters,           \
       TY num_threads, TY thread_chunk, uint8_t one_iteration_per_thread) {     \
-    ompx::StaticLoopChunker<TY>::For(loc, fn, arg, num_iters, num_threads,     \
-                                     thread_chunk, one_iteration_per_thread);  \
+    ompx::StaticLoopChunker<TY, ompx::WorkshareLoopRuntime>::For(              \
+        loc, fn, arg, num_iters, num_threads, thread_chunk,                    \
+        one_iteration_per_thread);                                             \
   }
 
 extern "C" {
@@ -959,3 +737,5 @@ OMP_LOOP_ENTRY(_4u, uint32_t)
 OMP_LOOP_ENTRY(_8, int64_t)
 OMP_LOOP_ENTRY(_8u, uint64_t)
 }
+
+#undef OMP_LOOP_ENTRY
