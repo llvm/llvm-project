@@ -129,9 +129,6 @@ static bool isNormalMode(AMDGPU::InstCounterType MaxCounter) {
 }
 #endif // NDEBUG
 
-using AMDGPU::NumVaVdstPipes;
-using AMDGPU::VaVdstPipe;
-
 static bool isScoreCounter(AMDGPU::InstCounterType T) {
   return T < AMDGPU::NUM_INST_CNTS && T != AMDGPU::VA_VDST;
 }
@@ -142,8 +139,18 @@ static auto score_counter_types(
                                  isScoreCounter);
 }
 
+enum VaVdstPipe {
+  VaVdstCSMACC,
+  VaVdstDPMACC,
+  VaVdstTRANS,
+  VaVdstXDL,
+  VaVdstGeneric, // Classes without a pipe of their own.
+  NumVaVdstPipes
+};
+
 static constexpr auto vaVdstPipes() {
-  return enum_seq(AMDGPU::VaVdstCSMACC, NumVaVdstPipes);
+  return enum_seq(VaVdstCSMACC, NumVaVdstPipes,
+                  force_iteration_on_noniterable_enum);
 }
 
 static constexpr HWEvents UnorderedVaVdstEvents =
@@ -724,11 +731,11 @@ private:
         UnorderedVaVdstEvents};
     if (Context->HasOrderedVaVdstPipes)
       return PipeEvents[Pipe];
-    return Pipe == AMDGPU::VaVdstGeneric ? AllVaVdstEvents : HWEvents();
+    return Pipe == VaVdstGeneric ? AllVaVdstEvents : HWEvents();
   }
 
   bool vaVdstOutOfOrder(VaVdstPipe Pipe) const {
-    if (Pipe != AMDGPU::VaVdstGeneric)
+    if (Pipe != VaVdstGeneric)
       return false;
     // The generic pipe is only ordered while one ordered completion class is
     // pending. Each class contributes a read and a write event.
@@ -1427,7 +1434,7 @@ void WaitcntBrackets::simplifyWaitcnt(AMDGPU::Waitcnt &Wait,
 void WaitcntBrackets::simplifyVaVdst(AMDGPU::Waitcnt &Wait) const {
   unsigned Outstanding = Context->HasOrderedVaVdstPipes
                              ? VaVdstBound
-                             : getScoreRange(AMDGPU::VaVdstGeneric);
+                             : getScoreRange(VaVdstGeneric);
   if (Wait.get(AMDGPU::VA_VDST) >= Outstanding)
     Wait.clear(AMDGPU::VA_VDST);
 }
