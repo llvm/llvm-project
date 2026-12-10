@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/AST/SafeCxxLifetime.h"
+#include "clang/AST/Type.h"
 #include "clang/Basic/IdentifierTable.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -43,13 +44,18 @@ void LifetimeArg::print(raw_ostream &OS) const {
 
 FunctionLifetimeInfo::FunctionLifetimeInfo(
     ArrayRef<const IdentifierInfo *> Names, unsigned NumParams,
-    ArrayRef<LifetimeConstraint> Constraints, ArrayRef<LifetimeArg> Args)
+    ArrayRef<LifetimeConstraint> Constraints,
+    ArrayRef<LifetimeTypeConstraint> TypeConstraints,
+    ArrayRef<LifetimeArg> Args)
     : NumParams(NumParams), NumConstraints(Constraints.size()),
-      NumArgs(Args.size()), HasNames(!Names.empty()) {
+      NumTypeConstraints(TypeConstraints.size()), NumArgs(Args.size()),
+      HasNames(!Names.empty()) {
   llvm::uninitialized_copy(Names,
                            getTrailingObjects<const IdentifierInfo *>());
   llvm::uninitialized_copy(Constraints,
                            getTrailingObjects<LifetimeConstraint>());
+  llvm::uninitialized_copy(TypeConstraints,
+                           getTrailingObjects<LifetimeTypeConstraint>());
   llvm::uninitialized_copy(Args, getTrailingObjects<LifetimeArg>());
 }
 
@@ -63,11 +69,11 @@ bool FunctionLifetimeInfo::refersToOuterLifetimes() const {
   });
 }
 
-void FunctionLifetimeInfo::Profile(llvm::FoldingSetNodeID &ID,
-                                   ArrayRef<const IdentifierInfo *> Names,
-                                   unsigned NumParams,
-                                   ArrayRef<LifetimeConstraint> Constraints,
-                                   ArrayRef<LifetimeArg> Args) {
+void FunctionLifetimeInfo::Profile(
+    llvm::FoldingSetNodeID &ID, ArrayRef<const IdentifierInfo *> Names,
+    unsigned NumParams, ArrayRef<LifetimeConstraint> Constraints,
+    ArrayRef<LifetimeTypeConstraint> TypeConstraints,
+    ArrayRef<LifetimeArg> Args) {
   ID.AddInteger(NumParams);
   ID.AddInteger(Names.size());
   for (const IdentifierInfo *Name : Names)
@@ -77,6 +83,13 @@ void FunctionLifetimeInfo::Profile(llvm::FoldingSetNodeID &ID,
     ID.AddInteger(C.Longer);
     ID.AddInteger(C.Shorter);
   }
+  ID.AddInteger(TypeConstraints.size());
+  for (const LifetimeTypeConstraint &C : TypeConstraints) {
+    ID.AddPointer(C.LongerType);
+    ID.AddInteger(C.Longer);
+    ID.AddPointer(C.ShorterType);
+    ID.AddInteger(C.Shorter);
+  }
   ID.AddInteger(Args.size());
   for (LifetimeArg Arg : Args) {
     ID.AddInteger(Arg.getOpaqueValue());
@@ -84,7 +97,8 @@ void FunctionLifetimeInfo::Profile(llvm::FoldingSetNodeID &ID,
   }
 }
 
-void FunctionLifetimeInfo::printParams(raw_ostream &OS) const {
+void FunctionLifetimeInfo::printParams(raw_ostream &OS,
+                                       const PrintingPolicy &Policy) const {
   // Parameters invented by lifetime elision have no name. With spelled names,
   // only the declared parameters are printed, so the type prints as written;
   // without names (a canonical type), every parameter is printed.
@@ -92,32 +106,50 @@ void FunctionLifetimeInfo::printParams(raw_ostream &OS) const {
   for (unsigned I = 0; I != NumParams; ++I)
     if (!HasNames || getParamName(I))
       Printed.push_back(I);
-  if (Printed.empty() && NumConstraints == 0)
+  if (Printed.empty() && NumConstraints == 0 && NumTypeConstraints == 0)
     return;
-  auto PrintParam = [&](unsigned I) {
-    if (const IdentifierInfo *Name = getParamName(I))
+  auto PrintLifetime = [&](unsigned I) {
+    if (I == LifetimeConstraint::Static)
+      OS << "static";
+    else if (const IdentifierInfo *Name = getParamName(I))
       OS << Name->getName();
     else
       OS << '#' << I;
+  };
+  auto PrintSide = [&](const Type *Ty, unsigned I) {
+    if (!Ty) {
+      PrintLifetime(I);
+      return;
+    }
+    QualType(Ty, 0).print(OS, Policy);
+    if (const auto *Parm = Ty->getAs<TemplateTypeParmType>();
+        Parm && Parm->isParameterPack())
+      OS << "...";
   };
   OS << "/(";
   for (unsigned I = 0; I != Printed.size(); ++I) {
     if (I)
       OS << ", ";
-    PrintParam(Printed[I]);
+    PrintLifetime(Printed[I]);
   }
-  if (NumConstraints) {
+  if (NumConstraints || NumTypeConstraints) {
     OS << (Printed.empty() ? "where " : " where ");
-    for (unsigned I = 0; I != NumConstraints; ++I) {
-      if (I)
+    bool First = true;
+    for (const LifetimeConstraint &C : getConstraints()) {
+      if (!First)
         OS << ", ";
-      const LifetimeConstraint &C = getConstraints()[I];
-      PrintParam(C.Longer);
+      First = false;
+      PrintLifetime(C.Longer);
       OS << " : ";
-      if (C.Shorter == LifetimeConstraint::Static)
-        OS << "static";
-      else
-        PrintParam(C.Shorter);
+      PrintLifetime(C.Shorter);
+    }
+    for (const LifetimeTypeConstraint &C : getTypeConstraints()) {
+      if (!First)
+        OS << ", ";
+      First = false;
+      PrintSide(C.LongerType, C.Longer);
+      OS << " : ";
+      PrintSide(C.ShorterType, C.Shorter);
     }
   }
   OS << ')';

@@ -1034,7 +1034,7 @@ void TypePrinter::printFunctionProtoAfter(const FunctionProtoType *T,
   SaveAndRestore NonEmptyPH(HasEmptyPlaceHolder, false);
 
   if (const FunctionLifetimeInfo *Lifetimes = T->getLifetimeInfo())
-    Lifetimes->printParams(OS);
+    Lifetimes->printParams(OS, Policy);
   OS << '(';
   {
     ParamPolicyRAII ParamPolicy(Policy);

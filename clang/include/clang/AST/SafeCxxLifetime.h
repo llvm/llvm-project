@@ -30,6 +30,8 @@
 namespace clang {
 
 class IdentifierInfo;
+struct PrintingPolicy;
+class Type;
 
 /// A lifetime argument on a borrow or on a class type with lifetime
 /// parameters.
@@ -134,6 +136,30 @@ struct LifetimeConstraint {
   }
 };
 
+/// An outlives-constraint with a template type parameter on at least one
+/// side: 'T : static', 'T : a', 'a : T', 'T1 : T2', or a parameter pack
+/// 'Ts... : static'. Each side is a type parameter (its Type is set) or a
+/// lifetime parameter index or LifetimeConstraint::Static (its Type is null).
+///
+/// A type-parameter constraint stands for constraints on every lifetime that
+/// the template argument for the type parameter brings into the signature. It
+/// only exists on dependent function types; instantiation expands it into
+/// LifetimeConstraints, or drops it when the argument has no lifetimes.
+struct LifetimeTypeConstraint {
+  /// The type parameter (a TemplateTypeParmType, possibly sugared, or
+  /// canonical in a canonical parameterization), or null for a lifetime.
+  const Type *LongerType;
+  unsigned Longer;
+  const Type *ShorterType;
+  unsigned Shorter;
+
+  friend bool operator==(const LifetimeTypeConstraint &L,
+                         const LifetimeTypeConstraint &R) {
+    return L.LongerType == R.LongerType && L.Longer == R.Longer &&
+           L.ShorterType == R.ShorterType && L.Shorter == R.Shorter;
+  }
+};
+
 /// The lifetime parameterization of a function type: its lifetime
 /// parameters, their outlives-constraints, and the lifetime arguments on its
 /// return and parameter types.
@@ -144,13 +170,13 @@ struct LifetimeConstraint {
 /// its pointee's, and each class type's lifetime arguments in order. Borrows
 /// and classes with no written lifetime contribute Unbound entries until
 /// lifetime elision binds them, so the position of each entry follows from the
-/// canonical types.
+/// canonical types. The fingerprint is what makes 'void/(a, b)(int^/a, int^/b)'
+/// and 'void/(a)(int^/a, int^/a)' different types: lifetime arguments are
+/// sugar on the parameter types themselves.
 ///
-/// Lifetime parameters invented by elision come after the declared ones and
-/// have no name.
-/// The fingerprint is what makes 'void/(a, b)(int^/a, int^/b)' and
-/// 'void/(a)(int^/a, int^/a)' different types: lifetime arguments are sugar
-/// on the parameter types themselves.
+/// Lifetime parameters invented by elision, or for the lifetimes of a
+/// template argument in an instantiated signature, come after the declared
+/// ones and have no name.
 ///
 /// Instances are uniqued by ASTContext. The canonical form is described at
 /// ASTContext::getCanonicalFunctionLifetimeInfo.
@@ -158,18 +184,20 @@ class FunctionLifetimeInfo final
     : public llvm::FoldingSetNode,
       private llvm::TrailingObjects<FunctionLifetimeInfo,
                                     const IdentifierInfo *, LifetimeConstraint,
-                                    LifetimeArg> {
+                                    LifetimeTypeConstraint, LifetimeArg> {
   friend class ASTContext;
   friend TrailingObjects;
 
   unsigned NumParams;
   unsigned NumConstraints;
+  unsigned NumTypeConstraints;
   unsigned NumArgs;
   bool HasNames;
 
   FunctionLifetimeInfo(ArrayRef<const IdentifierInfo *> Names,
                        unsigned NumParams,
                        ArrayRef<LifetimeConstraint> Constraints,
+                       ArrayRef<LifetimeTypeConstraint> TypeConstraints,
                        ArrayRef<LifetimeArg> Args);
 
   size_t numTrailingObjects(OverloadToken<const IdentifierInfo *>) const {
@@ -177,6 +205,9 @@ class FunctionLifetimeInfo final
   }
   size_t numTrailingObjects(OverloadToken<LifetimeConstraint>) const {
     return NumConstraints;
+  }
+  size_t numTrailingObjects(OverloadToken<LifetimeTypeConstraint>) const {
+    return NumTypeConstraints;
   }
 
 public:
@@ -196,6 +227,10 @@ public:
     return getTrailingObjects<LifetimeConstraint>(NumConstraints);
   }
 
+  ArrayRef<LifetimeTypeConstraint> getTypeConstraints() const {
+    return getTrailingObjects<LifetimeTypeConstraint>(NumTypeConstraints);
+  }
+
   ArrayRef<LifetimeArg> getArgs() const {
     return getTrailingObjects<LifetimeArg>(NumArgs);
   }
@@ -205,17 +240,19 @@ public:
   bool refersToOuterLifetimes() const;
 
   void Profile(llvm::FoldingSetNodeID &ID) const {
-    Profile(ID, getParamNames(), NumParams, getConstraints(), getArgs());
+    Profile(ID, getParamNames(), NumParams, getConstraints(),
+            getTypeConstraints(), getArgs());
   }
   static void Profile(llvm::FoldingSetNodeID &ID,
                       ArrayRef<const IdentifierInfo *> Names,
                       unsigned NumParams,
                       ArrayRef<LifetimeConstraint> Constraints,
+                      ArrayRef<LifetimeTypeConstraint> TypeConstraints,
                       ArrayRef<LifetimeArg> Args);
 
-  /// Print '/(a, b where a : b)', or nothing if there are no parameters and
-  /// no constraints.
-  void printParams(raw_ostream &OS) const;
+  /// Print '/(a, b where a : b, T : static)', or nothing if there are no
+  /// parameters and no constraints.
+  void printParams(raw_ostream &OS, const PrintingPolicy &Policy) const;
 };
 
 } // namespace clang

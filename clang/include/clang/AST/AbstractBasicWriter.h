@@ -247,6 +247,13 @@ public:
     asImpl().writeUInt32(info->getArgs().size());
     for (LifetimeArg arg : info->getArgs())
       writeLifetimeArg(arg);
+    asImpl().writeUInt32(info->getTypeConstraints().size());
+    for (const LifetimeTypeConstraint &c : info->getTypeConstraints()) {
+      asImpl().writeQualType(QualType(c.LongerType, 0));
+      asImpl().writeUInt32(c.Longer);
+      asImpl().writeQualType(QualType(c.ShorterType, 0));
+      asImpl().writeUInt32(c.Shorter);
+    }
   }
 
   void writeEffectConditionExpr(EffectConditionExpr CE) {

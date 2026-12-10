@@ -1537,7 +1537,9 @@ public:
   getFunctionLifetimeInfo(ArrayRef<const IdentifierInfo *> Names,
                           unsigned NumParams,
                           ArrayRef<LifetimeConstraint> Constraints,
-                          ArrayRef<LifetimeArg> Args) const;
+                          ArrayRef<LifetimeArg> Args,
+                          ArrayRef<LifetimeTypeConstraint> TypeConstraints =
+                              {}) const;
 
   /// Safe C++: the canonical form of the lifetime parameterization \p Info of
   /// a function type with return type \p ResultTy and parameter types

@@ -4266,24 +4266,67 @@ QualType ASTContext::getLifetimeBoundType(QualType Underlying,
 
 const FunctionLifetimeInfo *ASTContext::getFunctionLifetimeInfo(
     ArrayRef<const IdentifierInfo *> Names, unsigned NumParams,
-    ArrayRef<LifetimeConstraint> Constraints,
-    ArrayRef<LifetimeArg> Args) const {
+    ArrayRef<LifetimeConstraint> Constraints, ArrayRef<LifetimeArg> Args,
+    ArrayRef<LifetimeTypeConstraint> TypeConstraints) const {
   assert((Names.empty() || Names.size() == NumParams) &&
          "lifetime parameter names don't match the parameter count");
   llvm::FoldingSetNodeID ID;
-  FunctionLifetimeInfo::Profile(ID, Names, NumParams, Constraints, Args);
+  FunctionLifetimeInfo::Profile(ID, Names, NumParams, Constraints,
+                                TypeConstraints, Args);
   llvm::FoldingSetInsertToken Token;
   if (FunctionLifetimeInfo *Info = FunctionLifetimeInfos.lookup(ID, Token))
     return Info;
 
   void *Mem = Allocate(
       FunctionLifetimeInfo::totalSizeToAlloc<const IdentifierInfo *,
-                                             LifetimeConstraint, LifetimeArg>(
-          Names.size(), Constraints.size(), Args.size()),
+                                             LifetimeConstraint,
+                                             LifetimeTypeConstraint,
+                                             LifetimeArg>(
+          Names.size(), Constraints.size(), TypeConstraints.size(),
+          Args.size()),
       alignof(FunctionLifetimeInfo));
-  auto *New = new (Mem) FunctionLifetimeInfo(Names, NumParams, Constraints, Args);
+  auto *New = new (Mem) FunctionLifetimeInfo(Names, NumParams, Constraints,
+                                             TypeConstraints, Args);
   FunctionLifetimeInfos.insert(New, Token);
   return New;
+}
+
+/// The type at the end of the chain of borrows, pointers, references and
+/// arrays that ASTContext::collectLifetimeArgs walks in \p T: the type whose
+/// lifetime arguments come last. Unqualified and canonical.
+static const Type *getLifetimeLeaf(const ASTContext &Ctx, QualType T) {
+  while (!T.isNull()) {
+    if (const auto *LBT = dyn_cast<LifetimeBoundType>(T.getTypePtr())) {
+      QualType Inner = LBT->getUnderlyingType();
+      if (const auto *BT = Inner->getAs<BorrowType>()) {
+        T = BT->getPointeeType();
+        continue;
+      }
+      T = Inner;
+      break;
+    }
+    QualType Desugared = T.getSingleStepDesugaredType(Ctx);
+    if (Desugared != T) {
+      T = Desugared;
+      continue;
+    }
+    const Type *Ty = T.getTypePtr();
+    if (const auto *PE = dyn_cast<PackExpansionType>(Ty))
+      T = PE->getPattern();
+    else if (const auto *BT = dyn_cast<BorrowType>(Ty))
+      T = BT->getPointeeType();
+    else if (const auto *PT = dyn_cast<PointerType>(Ty))
+      T = PT->getPointeeType();
+    else if (const auto *RT = dyn_cast<ReferenceType>(Ty))
+      T = RT->getPointeeType();
+    else if (const auto *AT = dyn_cast<ArrayType>(Ty))
+      T = AT->getElementType();
+    else
+      break;
+  }
+  if (T.isNull())
+    return nullptr;
+  return T.getCanonicalType().getUnqualifiedType().getTypePtr();
 }
 
 const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
@@ -4292,103 +4335,209 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
     ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed) const {
   ReturnElisionFailed = false;
 
-  // Collect the arguments of each parameter type, then of the return type,
-  // remembering where the return type's begin.
+  // Collect the arguments of each parameter type, then of the return type.
+  // Slot I is parameter I; the last slot is the return type.
   SmallVector<LifetimeArg, 8> Args;
-  SmallVector<unsigned, 8> SlotEnds;
+  SmallVector<unsigned, 8> SlotBegins;
   for (QualType P : ParamTys) {
+    SlotBegins.push_back(Args.size());
     collectLifetimeArgs(P, Args);
-    SlotEnds.push_back(Args.size());
   }
   unsigned ReturnBegin = Args.size();
+  SlotBegins.push_back(ReturnBegin);
   collectLifetimeArgs(ResultTy, Args);
-  SlotEnds.push_back(Args.size());
+  SlotBegins.push_back(Args.size());
+  unsigned NumSlots = ParamTys.size() + 1;
 
-  // Keep the arguments of the type being rebuilt, slot by slot. A slot can
-  // only grow, at its end: substitution and deduction replace the leaf of
-  // the chain of borrows, pointers and arrays that collectLifetimeArgs walks.
-  ArrayRef<LifetimeArg> OldArgs;
-  if (Info)
-    OldArgs = Info->getArgs();
-  if (!OldArgs.empty() && OldParamTys.size() == ParamTys.size()) {
-    SmallVector<unsigned, 8> OldSlotLens;
-    SmallVector<LifetimeArg, 8> Scratch;
-    for (QualType P : OldParamTys) {
-      Scratch.clear();
-      collectLifetimeArgs(P, Scratch);
-      OldSlotLens.push_back(Scratch.size());
-    }
-    Scratch.clear();
-    collectLifetimeArgs(OldResultTy, Scratch);
-    OldSlotLens.push_back(Scratch.size());
+  // The lifetimes that a template argument brings into an instantiated
+  // signature are shared by every position the template parameter fills:
+  // position J of the arguments contributed by the leaf type Key (and pack
+  // element PackIndex) is lifetime number J of that key.
+  struct SharedKey {
+    const Type *Leaf;
+    unsigned PackIndex;
+    unsigned Sub;
+  };
+  SmallVector<std::optional<SharedKey>, 8> Shared(Args.size());
 
-    unsigned OldTotal = 0;
-    for (unsigned Len : OldSlotLens)
-      OldTotal += Len;
-    if (OldTotal == OldArgs.size()) {
-      unsigned OldBegin = 0, NewBegin = 0;
-      for (unsigned Slot = 0; Slot != SlotEnds.size(); ++Slot) {
-        unsigned NewLen = SlotEnds[Slot] - NewBegin;
-        unsigned Keep = std::min(OldSlotLens[Slot], NewLen);
-        for (unsigned J = 0; J != Keep; ++J)
-          if (!OldArgs[OldBegin + J].isUnbound())
-            Args[NewBegin + J] = OldArgs[OldBegin + J];
-        OldBegin += OldSlotLens[Slot];
-        NewBegin = SlotEnds[Slot];
+  // When a function type is rebuilt, align its slots with the old type's.
+  // An old parameter that is a pack expansion covers the run of new
+  // parameters it expanded to.
+  bool Rebuilding = !OldResultTy.isNull();
+  if (Rebuilding) {
+    SmallVector<unsigned, 8> OldSlotOf(NumSlots);
+    SmallVector<unsigned, 8> PackIndexOf(NumSlots, ~0u);
+    unsigned NumPacks = llvm::count_if(OldParamTys, [](QualType P) {
+      return isa<PackExpansionType>(P.getCanonicalType());
+    });
+    bool Aligned = true;
+    if (NumPacks == 0) {
+      Aligned = OldParamTys.size() == ParamTys.size();
+      for (unsigned I = 0; Aligned && I != ParamTys.size(); ++I)
+        OldSlotOf[I] = I;
+    } else if (NumPacks == 1 && ParamTys.size() + 1 >= OldParamTys.size()) {
+      unsigned Pack = llvm::find_if(OldParamTys, [](QualType P) {
+                        return isa<PackExpansionType>(P.getCanonicalType());
+                      }) - OldParamTys.begin();
+      unsigned Expanded = ParamTys.size() + 1 - OldParamTys.size();
+      for (unsigned I = 0; I != ParamTys.size(); ++I) {
+        if (I < Pack) {
+          OldSlotOf[I] = I;
+        } else if (I < Pack + Expanded) {
+          OldSlotOf[I] = Pack;
+          PackIndexOf[I] = I - Pack;
+        } else {
+          OldSlotOf[I] = I - Expanded + 1;
+        }
       }
+    } else {
+      Aligned = false;
+    }
+    OldSlotOf[NumSlots - 1] = OldParamTys.size();
+
+    auto OldSlotType = [&](unsigned OldSlot) {
+      return OldSlot == OldParamTys.size() ? OldResultTy
+                                           : OldParamTys[OldSlot];
+    };
+    SmallVector<unsigned, 8> OldBegins;
+    SmallVector<LifetimeArg, 8> Scratch;
+    for (unsigned OldSlot = 0; OldSlot != OldParamTys.size() + 1; ++OldSlot) {
+      OldBegins.push_back(Scratch.size());
+      collectLifetimeArgs(OldSlotType(OldSlot), Scratch);
+    }
+    OldBegins.push_back(Scratch.size());
+    ArrayRef<LifetimeArg> OldArgs;
+    if (Info)
+      OldArgs = Info->getArgs();
+    // Arguments recorded before this signature had any are all unbound.
+    bool HaveOldArgs = OldArgs.size() == Scratch.size();
+
+    for (unsigned Slot = 0; Aligned && Slot != NumSlots; ++Slot) {
+      unsigned OldSlot = OldSlotOf[Slot];
+      unsigned OldBegin = OldBegins[OldSlot];
+      unsigned OldLen = OldBegins[OldSlot + 1] - OldBegin;
+      unsigned NewBegin = SlotBegins[Slot];
+      unsigned NewLen = SlotBegins[Slot + 1] - NewBegin;
+      for (unsigned J = 0; J != std::min(OldLen, NewLen); ++J)
+        if (HaveOldArgs && !OldArgs[OldBegin + J].isUnbound())
+          Args[NewBegin + J] = OldArgs[OldBegin + J];
+      // The positions substitution added share the template argument's
+      // lifetimes.
+      const Type *Leaf = getLifetimeLeaf(*this, OldSlotType(OldSlot));
+      if (Leaf && Leaf->isDependentType())
+        for (unsigned J = OldLen; J < NewLen; ++J)
+          Shared[NewBegin + J] = SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
     }
   }
 
-  unsigned NumParams = Info ? Info->getNumParams() : 0;
+  unsigned NumDeclared = Info ? Info->getNumParams() : 0;
+  unsigned NumParams = NumDeclared;
   SmallVector<const IdentifierInfo *, 4> Names;
   if (Info)
     Names.append(Info->getParamNames().begin(), Info->getParamNames().end());
-  ArrayRef<LifetimeConstraint> Constraints =
-      Info ? Info->getConstraints() : ArrayRef<LifetimeConstraint>();
+  SmallVector<LifetimeConstraint, 4> Constraints;
+  ArrayRef<LifetimeTypeConstraint> TypeConstraints;
+  if (Info) {
+    Constraints.append(Info->getConstraints().begin(),
+                       Info->getConstraints().end());
+    TypeConstraints = Info->getTypeConstraints();
+  }
 
   bool Dependent =
       ResultTy->isDependentType() ||
       llvm::any_of(ParamTys, [](QualType P) { return P->isDependentType(); });
-  if (!Dependent) {
-    auto NeedsElision = [](LifetimeArg Arg) {
-      return Arg.isUnbound() || Arg.getKind() == LifetimeArg::Placeholder;
-    };
-    unsigned NumInvented = llvm::count_if(
-        ArrayRef(Args).take_front(ReturnBegin), NeedsElision);
+  if (Dependent) {
+    if (NumParams == 0 && Constraints.empty() && TypeConstraints.empty() &&
+        llvm::all_of(Args, [](LifetimeArg Arg) { return Arg.isUnbound(); }))
+      return nullptr;
+    return getFunctionLifetimeInfo(Names, NumParams, Constraints, Args,
+                                   TypeConstraints);
+  }
 
-    // A function type with no lifetime parameters binds none, so its depth-0
-    // arguments name an enclosing function type's parameters. Inventing
-    // parameters makes it a binder, one level further from those.
-    if (NumParams == 0 && NumInvented != 0)
-      for (LifetimeArg &Arg : Args)
-        if (Arg.getKind() == LifetimeArg::FunctionParam)
-          Arg = LifetimeArg::getFunctionParam(Arg.getDepth() + 1,
-                                              Arg.getIndex(), Arg.getName());
+  // Invented parameters get null names, so a function type written with no
+  // lifetime-parameter-list prints without one. A parameterization that
+  // already has unnamed parameters (a canonical one) stays unnamed.
+  bool KeepNames = !Names.empty() || NumParams == 0;
+  auto Invent = [&] {
+    if (KeepNames)
+      Names.push_back(nullptr);
+    return NumParams++;
+  };
+  struct SharedParam {
+    const Type *Leaf;
+    unsigned PackIndex;
+    unsigned Sub;
+    unsigned Param;
+  };
+  SmallVector<SharedParam, 4> SharedParams;
+  auto GetShared = [&](const SharedKey &Key) {
+    for (const SharedParam &P : SharedParams)
+      if (P.Leaf == Key.Leaf && P.PackIndex == Key.PackIndex &&
+          P.Sub == Key.Sub)
+        return P.Param;
+    unsigned Param = Invent();
+    SharedParams.push_back({Key.Leaf, Key.PackIndex, Key.Sub, Param});
+    return Param;
+  };
+  auto NeedsElision = [](LifetimeArg Arg) {
+    return Arg.isUnbound() || Arg.getKind() == LifetimeArg::Placeholder;
+  };
 
-    // Invented parameters get null names, so a function type written with no
-    // lifetime-parameter-list prints without one. A parameterization that
-    // already has unnamed parameters (a canonical one) stays unnamed.
-    bool KeepNames = !Names.empty() || NumParams == 0;
-    for (unsigned I = 0; I != ReturnBegin; ++I) {
-      if (!NeedsElision(Args[I]))
-        continue;
-      Args[I] = LifetimeArg::getFunctionParam(0, NumParams++, nullptr);
-      if (KeepNames)
-        Names.push_back(nullptr);
+  llvm::BitVector Assigned(Args.size());
+  for (unsigned I = 0; I != ReturnBegin; ++I) {
+    if (!NeedsElision(Args[I]))
+      continue;
+    unsigned Param = Shared[I] ? GetShared(*Shared[I]) : Invent();
+    Args[I] = LifetimeArg::getFunctionParam(0, Param, nullptr);
+    Assigned.set(I);
+  }
+  unsigned NumParamsBeforeReturn = NumParams;
+  for (unsigned I = ReturnBegin; I != Args.size(); ++I) {
+    if (!NeedsElision(Args[I]))
+      continue;
+    if (Shared[I]) {
+      Args[I] = LifetimeArg::getFunctionParam(0, GetShared(*Shared[I]),
+                                              nullptr);
+      Assigned.set(I);
+    } else if (NumParamsBeforeReturn == 1) {
+      Args[I] = LifetimeArg::getFunctionParam(
+          0, 0, Names.empty() ? nullptr : Names.front());
+      Assigned.set(I);
+    } else {
+      Args[I] = LifetimeArg::getUnbound();
+      ReturnElisionFailed = true;
     }
+  }
 
-    for (unsigned I = ReturnBegin; I != Args.size(); ++I) {
-      if (!NeedsElision(Args[I]))
-        continue;
-      if (NumParams == 1) {
-        Args[I] = LifetimeArg::getFunctionParam(0, 0, Names.empty()
-                                                          ? nullptr
-                                                          : Names.front());
-      } else {
-        Args[I] = LifetimeArg::getUnbound();
-        ReturnElisionFailed = true;
+  // A function type with no lifetime parameters binds none, so its depth-0
+  // arguments name an enclosing function type's parameters. Inventing
+  // parameters makes it a binder, one level further from those.
+  if (NumDeclared == 0 && NumParams != 0)
+    for (unsigned I = 0; I != Args.size(); ++I)
+      if (!Assigned.test(I) && Args[I].getKind() == LifetimeArg::FunctionParam)
+        Args[I] = LifetimeArg::getFunctionParam(
+            Args[I].getDepth() + 1, Args[I].getIndex(), Args[I].getName());
+
+  // Expand each type-parameter constraint over the lifetimes its template
+  // argument brought into the signature. A side with no lifetimes drops it.
+  for (const LifetimeTypeConstraint &C : TypeConstraints) {
+    auto Lifetimes = [&](const Type *Ty, unsigned Index) {
+      SmallVector<unsigned, 4> Result;
+      if (!Ty) {
+        Result.push_back(Index);
+        return Result;
       }
-    }
+      const Type *Leaf =
+          Ty->getCanonicalTypeInternal().getUnqualifiedType().getTypePtr();
+      for (const SharedParam &P : SharedParams)
+        if (P.Leaf == Leaf)
+          Result.push_back(P.Param);
+      return Result;
+    };
+    for (unsigned L : Lifetimes(C.LongerType, C.Longer))
+      for (unsigned S : Lifetimes(C.ShorterType, C.Shorter))
+        if (L != LifetimeConstraint::Static && L != S)
+          Constraints.push_back({L, S});
   }
 
   if (NumParams == 0 && Constraints.empty() &&
@@ -4457,20 +4606,33 @@ const FunctionLifetimeInfo *ASTContext::getCanonicalFunctionLifetimeInfo(
     SmallVector<LifetimeArg, 8> Args;
     for (LifetimeArg Arg : Info->getArgs())
       Args.push_back(Arg.withoutName());
+    auto Canon = [](const Type *Ty) -> const Type * {
+      return Ty ? Ty->getCanonicalTypeInternal().getTypePtr() : nullptr;
+    };
+    SmallVector<LifetimeTypeConstraint, 2> TypeConstraints;
+    for (LifetimeTypeConstraint C : Info->getTypeConstraints()) {
+      C.LongerType = Canon(C.LongerType);
+      C.ShorterType = Canon(C.ShorterType);
+      TypeConstraints.push_back(C);
+    }
     return getFunctionLifetimeInfo({}, Info->getNumParams(),
-                                   Info->getConstraints(), Args);
+                                   Info->getConstraints(), Args,
+                                   TypeConstraints);
   };
 
   unsigned N = Info->getNumParams();
   if (N == 0) {
-    // An empty parameter list, '/()', with no lifetime arguments doesn't
-    // change the type.
-    if (llvm::all_of(Info->getArgs(),
+    // An empty parameter list, '/()', with no lifetime arguments or
+    // type-parameter constraints doesn't change the type.
+    if (Info->getTypeConstraints().empty() &&
+        llvm::all_of(Info->getArgs(),
                      [](LifetimeArg Arg) { return Arg.isUnbound(); }))
       return nullptr;
     return StripNames();
   }
-  if (Info->refersToOuterLifetimes())
+  // Type-parameter constraints only exist on dependent signatures, whose
+  // lifetimes aren't elided yet; they are canonicalized once instantiated.
+  if (Info->refersToOuterLifetimes() || !Info->getTypeConstraints().empty())
     return StripNames();
   {
     llvm::SmallPtrSet<const Type *, 16> Seen;
@@ -4630,6 +4792,11 @@ void ASTContext::collectLifetimeArgs(QualType T,
     }
     if (const auto *AT = dyn_cast<ArrayType>(Ty)) {
       T = AT->getElementType();
+      continue;
+    }
+    // Each element of an expanded pack has the pattern's lifetimes.
+    if (const auto *PE = dyn_cast<PackExpansionType>(Ty)) {
+      T = PE->getPattern();
       continue;
     }
     if (const auto *RD = Ty->getAsCXXRecordDecl())

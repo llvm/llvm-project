@@ -67,6 +67,8 @@ struct ParsedLifetimeParams {
   SmallVector<const IdentifierInfo *, 2> Names;
   SmallVector<SourceLocation, 2> NameLocs;
   SmallVector<LifetimeConstraint, 1> Constraints;
+  /// Outlives-constraints with a template type parameter on either side.
+  SmallVector<LifetimeTypeConstraint, 1> TypeConstraints;
   /// The location of the '/'.
   SourceLocation Loc;
 };

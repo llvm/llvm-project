@@ -1652,8 +1652,19 @@ ASTNodeImporter::VisitFunctionProtoType(const FunctionProtoType *T) {
     for (LifetimeArg Arg : FromInfo->getArgs())
       ToArgs.push_back(LifetimeArg::fromOpaqueValue(
           Arg.getOpaqueValue(), Importer.Import(Arg.getName())));
+    SmallVector<LifetimeTypeConstraint, 2> ToTypeConstraints;
+    for (LifetimeTypeConstraint C : FromInfo->getTypeConstraints()) {
+      if (C.LongerType)
+        C.LongerType =
+            importChecked(Err, QualType(C.LongerType, 0)).getTypePtrOrNull();
+      if (C.ShorterType)
+        C.ShorterType =
+            importChecked(Err, QualType(C.ShorterType, 0)).getTypePtrOrNull();
+      ToTypeConstraints.push_back(C);
+    }
     ToEPI.LifetimeInfo = Importer.getToContext().getFunctionLifetimeInfo(
-        ToNames, FromInfo->getNumParams(), FromInfo->getConstraints(), ToArgs);
+        ToNames, FromInfo->getNumParams(), FromInfo->getConstraints(), ToArgs,
+        ToTypeConstraints);
   }
 
   if (Err)

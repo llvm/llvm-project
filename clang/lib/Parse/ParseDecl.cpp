@@ -6598,55 +6598,78 @@ bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params) {
       }
       if (!TryConsumeToken(tok::comma))
         break;
+      // A comma may also separate the names from the where-clause.
+      if (IsWhere())
+        break;
     }
   }
 
-  // Resolve one side of an outlives-constraint against this list. A name
-  // that is not a lifetime parameter but names a type would be a
-  // type-parameter constraint such as 'T : static'.
-  auto Resolve = [&](const IdentifierInfo *Name,
-                     SourceLocation Loc) -> std::optional<unsigned> {
+  // One side of an outlives-constraint: a lifetime parameter of this list,
+  // 'static' (only on the shorter side), or a template type parameter,
+  // followed by '...' if it is a pack. Returns the lifetime index, or the
+  // type in \p Ty.
+  auto ParseOperand = [&](bool AllowStatic,
+                          const Type *&Ty) -> std::optional<unsigned> {
+    Ty = nullptr;
+    if (AllowStatic && Tok.is(tok::kw_static)) {
+      ConsumeToken();
+      return LifetimeConstraint::Static;
+    }
+    if (Tok.isNot(tok::identifier)) {
+      Diag(Tok, diag::err_lifetime_param_expected);
+      return std::nullopt;
+    }
+    const IdentifierInfo *Name = Tok.getIdentifierInfo();
+    SourceLocation Loc = ConsumeToken();
     if (auto Index = Find(Name))
       return Index;
-    if (Actions.getTypeName(*Name, Loc, getCurScope()))
-      Diag(Loc, diag::err_lifetime_type_constraint_unsupported);
-    else
+    ParsedType Parsed = Actions.getTypeName(*Name, Loc, getCurScope());
+    if (!Parsed) {
       Diag(Loc, diag::err_lifetime_constraint_unknown) << Name->getName();
-    return std::nullopt;
+      return std::nullopt;
+    }
+    QualType ParamTy = Sema::GetTypeFromParser(Parsed);
+    const auto *Parm = ParamTy->getAs<TemplateTypeParmType>();
+    if (!Parm || ParamTy.hasLocalQualifiers()) {
+      Diag(Loc, diag::err_lifetime_type_constraint_not_param) << ParamTy;
+      return std::nullopt;
+    }
+    SourceLocation EllipsisLoc;
+    TryConsumeToken(tok::ellipsis, EllipsisLoc);
+    if (Parm->isParameterPack() != EllipsisLoc.isValid()) {
+      Diag(EllipsisLoc.isValid() ? EllipsisLoc : Loc,
+           diag::err_lifetime_type_constraint_pack)
+          << EllipsisLoc.isValid() << ParamTy;
+      return std::nullopt;
+    }
+    Ty = ParamTy.getTypePtr();
+    return 0;
   };
 
   if (!Invalid && IsWhere()) {
     ConsumeToken();
     while (true) {
-      if (Tok.isNot(tok::identifier)) {
-        Diag(Tok, diag::err_lifetime_param_expected);
+      const Type *LongerTy, *ShorterTy;
+      std::optional<unsigned> Longer = ParseOperand(false, LongerTy);
+      if (!Longer) {
         Invalid = true;
         break;
       }
-      const IdentifierInfo *Longer = Tok.getIdentifierInfo();
-      SourceLocation LongerLoc = ConsumeToken();
       if (ExpectAndConsume(tok::colon)) {
         Invalid = true;
         break;
       }
-      bool ShorterIsStatic = Tok.is(tok::kw_static);
-      if (!ShorterIsStatic && Tok.isNot(tok::identifier)) {
-        Diag(Tok, diag::err_lifetime_param_expected);
+      std::optional<unsigned> Shorter = ParseOperand(true, ShorterTy);
+      if (!Shorter) {
         Invalid = true;
         break;
       }
-      const IdentifierInfo *Shorter =
-          ShorterIsStatic ? nullptr : Tok.getIdentifierInfo();
-      SourceLocation ShorterLoc = ConsumeToken();
-
-      std::optional<unsigned> LongerIndex = Resolve(Longer, LongerLoc);
-      std::optional<unsigned> ShorterIndex =
-          ShorterIsStatic ? std::optional<unsigned>(LifetimeConstraint::Static)
-                          : Resolve(Shorter, ShorterLoc);
-      if (LongerIndex && ShorterIndex)
-        Params.Constraints.push_back({*LongerIndex, *ShorterIndex});
+      if (!LongerTy && !ShorterTy)
+        Params.Constraints.push_back({*Longer, *Shorter});
       else
-        Invalid = true;
+        Params.TypeConstraints.push_back(
+            {LongerTy, LongerTy ? 0u : *Longer, ShorterTy,
+             ShorterTy ? 0u : *Shorter});
       if (!TryConsumeToken(tok::comma))
         break;
     }

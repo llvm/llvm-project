@@ -271,8 +271,17 @@ public:
     llvm::SmallVector<LifetimeArg, 8> args;
     for (unsigned i = 0, n = asImpl().readUInt32(); i != n; ++i)
       args.push_back(readLifetimeArg());
-    return getASTContext().getFunctionLifetimeInfo(names, numParams,
-                                                   constraints, args);
+    llvm::SmallVector<LifetimeTypeConstraint, 2> typeConstraints;
+    for (unsigned i = 0, n = asImpl().readUInt32(); i != n; ++i) {
+      LifetimeTypeConstraint c;
+      c.LongerType = asImpl().readQualType().getTypePtrOrNull();
+      c.Longer = asImpl().readUInt32();
+      c.ShorterType = asImpl().readQualType().getTypePtrOrNull();
+      c.Shorter = asImpl().readUInt32();
+      typeConstraints.push_back(c);
+    }
+    return getASTContext().getFunctionLifetimeInfo(
+        names, numParams, constraints, args, typeConstraints);
   }
 
   EffectConditionExpr readEffectConditionExpr() {

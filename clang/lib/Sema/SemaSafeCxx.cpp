@@ -793,7 +793,8 @@ Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
   const FunctionLifetimeInfo *Declared = nullptr;
   if (Params)
     Declared = Context.getFunctionLifetimeInfo(
-        Params->Names, Params->Names.size(), Params->Constraints, {});
+        Params->Names, Params->Names.size(), Params->Constraints, {},
+        Params->TypeConstraints);
   bool ReturnElisionFailed;
   const FunctionLifetimeInfo *Info = Context.normalizeFunctionLifetimeInfo(
       Declared, QualType(), {}, ResultType, ParamTypes, ReturnElisionFailed);

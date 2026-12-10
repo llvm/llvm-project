@@ -761,7 +761,7 @@ void DeclPrinter::VisitFunctionDecl(FunctionDecl *D) {
     if (const auto *ProtoTy = dyn_cast<FunctionProtoType>(AFT))
       if (const FunctionLifetimeInfo *Lifetimes = ProtoTy->getLifetimeInfo()) {
         llvm::raw_string_ostream LOut(Proto);
-        Lifetimes->printParams(LOut);
+        Lifetimes->printParams(LOut, Policy);
       }
 
     Proto += "(";
