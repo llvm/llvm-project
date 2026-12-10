@@ -380,6 +380,38 @@ bool matchTruncOrToADDHN(MachineInstr &MI, MachineRegisterInfo &MRI,
   return true;
 }
 
+/// Canonicalise
+///  G_CONCAT_VECTORS LHS, (G_BITCAST RHS)
+/// to
+///  G_BITCAST G_CONCAT_VECTORS (G_BITCAST LHS), RHS
+static bool matchHoistBitcastFromConcat(const MachineInstr &MI, Register High,
+                                        const CombinerHelper &Helper,
+                                        const MachineRegisterInfo &MRI) {
+  if (MI.getNumExplicitOperands() != 3)
+    return false;
+
+  LLT HighTy = MRI.getType(High);
+  LLT LowTy = MRI.getType(MI.getOperand(1).getReg());
+  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+  if (!HighTy.isFixedVector() || HighTy == LowTy)
+    return false;
+
+  LLT ConcatTy = HighTy.multiplyElements(2);
+  return Helper.isLegal({TargetOpcode::G_BITCAST, {HighTy, LowTy}}) &&
+         Helper.isLegal({TargetOpcode::G_CONCAT_VECTORS, {ConcatTy, HighTy}}) &&
+         Helper.isLegal({TargetOpcode::G_BITCAST, {DstTy, ConcatTy}});
+}
+
+static void applyHoistBitcastFromConcat(MachineInstr &MI, Register High,
+                                        MachineIRBuilder &B) {
+  LLT HighTy = B.getMRI()->getType(High);
+  LLT ConcatTy = HighTy.multiplyElements(2);
+  Register Low = B.buildBitcast(HighTy, MI.getOperand(1).getReg()).getReg(0);
+  Register Concat = B.buildConcatVectors(ConcatTy, {Low, High}).getReg(0);
+  B.buildBitcast(MI.getOperand(0).getReg(), Concat);
+  MI.eraseFromParent();
+}
+
 static bool matchSubAddMulReassoc(Register Mul1, Register Mul2, Register Sub,
                                   Register Src, MachineRegisterInfo &MRI) {
   if (!MRI.hasOneNonDBGUse(Sub))

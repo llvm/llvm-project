@@ -1,5 +1,6 @@
 @LIT_SITE_CFG_IN_HEADER@
 
+import os
 import sys
 
 config.host_triple = "@LLVM_HOST_TRIPLE@"
@@ -41,6 +42,11 @@ config.host_cmake_c_compiler = r"@CMAKE_C_COMPILER@"
 config.host_cmake_c_compiler_arg1 = r"@CMAKE_C_COMPILER_ARG1@"
 config.host_cmake_cxx_compiler = r"@CMAKE_CXX_COMPILER@"
 config.host_cmake_cxx_compiler_arg1 = r"@CMAKE_CXX_COMPILER_ARG1@"
+config.host_cmake_flags = {
+    "CMAKE_C_FLAGS": os.fsdecode(bytes.fromhex("@CMAKE_C_FLAGS_HEX@")),
+    "CMAKE_CXX_FLAGS": os.fsdecode(bytes.fromhex("@CMAKE_CXX_FLAGS_HEX@")),
+    "CMAKE_EXE_LINKER_FLAGS": os.fsdecode(bytes.fromhex("@CMAKE_EXE_LINKER_FLAGS_HEX@")),
+}
 # Note: ldflags can contain double-quoted paths, so must use single quotes here.
 config.host_ldflags = '@HOST_LDFLAGS@'
 config.llvm_use_intel_jitevents = @LLVM_USE_INTEL_JITEVENTS@

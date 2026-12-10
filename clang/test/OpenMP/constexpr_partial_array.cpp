@@ -5,6 +5,6 @@
 char a;
 bool b() {
   static constexpr bool c[27]{1};
-  // CHECK: getelementptr inbounds [27 x i8], ptr [[C_VAR_VAL]],
+  // CHECK: getelementptr inbounds i8, ptr [[C_VAR_VAL]],
   return c[a];
 }
