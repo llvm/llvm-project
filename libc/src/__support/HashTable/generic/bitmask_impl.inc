@@ -22,21 +22,6 @@ using bitmask_t = uint32_t;
 using bitmask_t = uintptr_t;
 #endif
 
-// Helper function to spread a byte across the whole word.
-// Accumutively, the procedure looks like:
-//    byte                  = 0x00000000000000ff
-//    byte | (byte << 8)    = 0x000000000000ffff
-//    byte | (byte << 16)   = 0x00000000ffffffff
-//    byte | (byte << 32)   = 0xffffffffffffffff
-// LIBC_INLINE constexpr bitmask_t repeat_byte(bitmask_t byte) {
-//   size_t shift_amount = 8;
-//   while (shift_amount < sizeof(bitmask_t) * 8) {
-//     byte |= byte << shift_amount;
-//     shift_amount <<= 1;
-//   }
-//   return byte;
-// }
-
 using BitMask = BitMaskAdaptor<bitmask_t, 0x8ul>;
 using IteratableBitMask = IteratableBitMaskAdaptor<BitMask>;
 

@@ -20,6 +20,7 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
 
+// Helper function to spread a byte across the whole word.
 template <typename Word> LIBC_INLINE constexpr Word repeat_byte(Word byte) {
   static_assert(CHAR_BIT == 8, "repeat_byte assumes a byte is 8 bits.");
   constexpr size_t BITS_IN_BYTE = CHAR_BIT;
