@@ -867,15 +867,17 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
       if (AmbiguousBaseNames.count(ProfBaseName))
         continue;
 
-      auto [It, Inserted] =
-          CandidateByBaseName.try_emplace(ProfBaseName, ProfileFuncId);
-      if (!Inserted) {
+      if (!CandidateByBaseName.try_emplace(ProfBaseName, ProfileFuncId)
+               .second) {
         // More than one profile entry shares this basename — mark ambiguous.
-        CandidateByBaseName.erase(It);
         AmbiguousBaseNames.insert(ProfBaseName);
       }
     }
   }
+
+  CandidateByBaseName.remove_if([&](const auto &Entry) {
+    return AmbiguousBaseNames.count(Entry.first) != 0;
+  });
 
   if (CandidateByBaseName.empty())
     return;
