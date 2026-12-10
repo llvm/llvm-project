@@ -933,19 +933,17 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
 
-  bool HasVInstructionsF16 = ST.hasVInstructionsF16();
-  bool HasVInstructionsF32 = ST.hasVInstructionsF32();
-  bool HasVInstructionsF64 = ST.hasVInstructionsF64();
-  LegalityPredicate ExtractVectorEltPred = [=](const LegalityQuery &Query) {
+  LegalityPredicate ExtractVectorEltPred = [=,
+                                            &ST](const LegalityQuery &Query) {
     LLT VecTy = Query.Types[1];
     LLT EltTy = VecTy.getElementType();
     if (!VecTy.isScalableVector())
       return false;
     // vfmv.f.s needs vector support for the FP element type.
     if (EltTy.isFloat())
-      return (EltTy == f16 && HasVInstructionsF16) ||
-             (EltTy == f32 && HasVInstructionsF32) ||
-             (EltTy == f64 && HasVInstructionsF64);
+      return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+             (EltTy == f32 && ST.hasVInstructionsF32()) ||
+             (EltTy == f64 && ST.hasVInstructionsF64());
     return EltTy.getSizeInBits() <= XLen;
   };
 
