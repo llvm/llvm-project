@@ -146,11 +146,13 @@ TEST_P(olWaitEventsTest, InvalidNullEvent) {
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER, olWaitEvents(Queue, nullptr, 1));
 }
 
-// A NULL Events is rejected, even if NumEvents is 0.
-TEST_P(olWaitEventsTest, InvalidNullEventsZeroCount) {
-  ol_queue_handle_t Queue;
+// A NULL Events is accepted if NumEvents is 0.
+TEST_P(olWaitEventsTest, SuccessNullEventsZeroCount) {
+  ol_queue_handle_t Queue = nullptr;
   ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queue));
-  ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER, olWaitEvents(Queue, nullptr, 0));
+  ASSERT_SUCCESS(olWaitEvents(Queue, nullptr, 0));
+  ASSERT_SUCCESS(olSyncQueue(Queue));
+  ASSERT_SUCCESS(olDestroyQueue(Queue));
 }
 
 // A NULL element of Events is rejected.

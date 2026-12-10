@@ -90,7 +90,7 @@ def olWaitEvents : Function {
       "waiting for the events.",
       "If `NumEvents` is 0, `olWaitEvents` has no effect.",
       "The events must belong to the same context as `Queue`. Events that "
-      "are already complete are accepted.",
+      "are already complete do not have any effect.",
       "`olWaitEvents` does not release the events.",
       "A failed `olWaitEvents` may still make `Queue` wait for some of the "
       "events.",
@@ -98,11 +98,12 @@ def olWaitEvents : Function {
     ];
     let params = [
         Param<"ol_queue_handle_t", "Queue", "queue that waits for the events", PARAM_IN>,
-        Param<"const ol_event_handle_t *", "Events", "events to wait for", PARAM_IN>,
+        Param<"const ol_event_handle_t *", "Events", "events to wait for", PARAM_IN_OPTIONAL>,
         Param<"size_t", "NumEvents", "number of handles in `Events`", PARAM_IN>,
     ];
     let returns = [
       Return<"OL_ERRC_INVALID_NULL_HANDLE", ["An element of `Events` is NULL"]>,
+      Return<"OL_ERRC_INVALID_NULL_POINTER", ["`Events == NULL && NumEvents > 0`"]>,
     ];
 }
 
