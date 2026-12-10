@@ -1574,9 +1574,11 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
       }
     }
 
+    bool noEHCleanup = hasThrowingDtor && !shouldEmitEHCleanup();
+
     cir::DeleteArrayOp::create(builder, ptr.getPointer().getLoc(),
                                ptr.getPointer(), deleteFn, deleteParams,
-                               elementDtor, hasThrowingDtor,
+                               elementDtor, hasThrowingDtor, noEHCleanup,
                                builder.getI64IntegerAttr(elementAlign));
   } else {
     emitObjectDelete(*this, e, ptr, deleteTy);

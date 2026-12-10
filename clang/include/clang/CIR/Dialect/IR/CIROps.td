@@ -5132,6 +5132,11 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     The `dtor_may_throw` unit property, when present, indicates that the
     element destructor may throw exceptions.
 
+    The `no_eh_cleanup` unit property, when present, omits the unwind cleanups
+    (destroying remaining elements and calling the delete operator on an
+    exception path) while keeping the element destructor call potentially
+    throwing and preserving normal destruction and deallocation.
+
     The `element_align` attribute gives the element type's preferred
     alignment in bytes, which should be the same value the corresponding `new[]`
     uses to size its array cookie.
@@ -5143,6 +5148,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
+    UnitProp:$no_eh_cleanup,
     I64Attr:$element_align
   );
 
@@ -5154,6 +5160,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
       build($_builder, $_state, address, delete_fn, delete_params,
             /*element_dtor=*/mlir::FlatSymbolRefAttr{},
             /*dtor_may_throw=*/false,
+            /*no_eh_cleanup=*/false,
             $_builder.getI64IntegerAttr(element_align));
     }]>
   ];
@@ -5164,6 +5171,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     (`delete_params` `` $delete_params^)?
     (`element_dtor` `(` $element_dtor^ `)`)?
     (`dtor_may_throw` $dtor_may_throw^)?
+    (`no_eh_cleanup` $no_eh_cleanup^)?
     `element_align` `(` $element_align `)`
     attr-dict
   }];
