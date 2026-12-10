@@ -4311,8 +4311,9 @@ bool SIRegisterInfo::shouldApplyAntiHints(
   const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
   unsigned DynamicVGPRBlockSize = MFI->getDynamicVGPRBlockSize();
   unsigned RecordedMaxOccupancy = MFI->getOccupancy();
-  unsigned CurrentOccupancy =
-      ST.getOccupancyWithNumVGPRs(NumAllocatedVGPRs, DynamicVGPRBlockSize);
+  unsigned CurrentOccupancy = std::min(
+      ST.getOccupancyWithNumVGPRs(NumAllocatedVGPRs, DynamicVGPRBlockSize),
+      RecordedMaxOccupancy);
   MaxVGPRsForCurrentOccupancy =
       ST.getMaxNumVGPRs(CurrentOccupancy, DynamicVGPRBlockSize);
 
@@ -4325,29 +4326,17 @@ bool SIRegisterInfo::shouldApplyAntiHints(
   if (CurrentOccupancy == 1)
     return true;
 
-  // Do not apply anti-hints if we are reaching close to the VGPR budget. For
-  // recorded max occupancy, the 80% cutoff is a conservative: anti-hints are
-  // disabled early enough that later registers still have headroom to stay at
-  // recorded max occupancy. For current occupancy, the 95% cutoff margin is
-  // used to not apply anti-hints close to the limit of the current occupancy
-  // budget.
+  // Do not apply anti-hints if we are reaching close to the VGPR budget. The
+  // 80% cutoff is conservative: anti-hints are disabled early enough that later
+  // registers still have headroom to stay at recorded max occupancy.
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
       (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /
       100;
-  unsigned MaxVGPRsCutOffForCurrentOccupancy =
-      (MaxVGPRsForCurrentOccupancy * 95) / 100;
 
   if (NumAllocatedVGPRs >= MaxVGPRsCutOffForRecordedMaxOccupancy) {
     LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
                       << MaxVGPRsCutOffForRecordedMaxOccupancy
                       << " VGPR cutoff for RecordedMaxOccupancy\n");
-    return false;
-  }
-
-  if (NumAllocatedVGPRs >= MaxVGPRsCutOffForCurrentOccupancy) {
-    LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
-                      << MaxVGPRsCutOffForCurrentOccupancy
-                      << " VGPR cutoff for current occupancy\n");
     return false;
   }
 
