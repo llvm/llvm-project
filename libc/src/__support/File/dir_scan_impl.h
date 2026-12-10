@@ -19,6 +19,7 @@
 #include "hdr/types/struct_dirent.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/unique_ptr.h"
 #include "src/__support/File/dir_scan_result.h"
 #include "src/__support/checked_ptr.h"
@@ -26,6 +27,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
+#include "src/__support/vector.h"
 #include "src/stdlib/qsort_util.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
@@ -41,70 +43,6 @@ template <typename DirType> struct DirCloser {
   }
 };
 
-// TODO: Replace with a dynamic array container once available.
-class ScannedEntries {
-  cpp::unique_ptr<struct dirent *[]> entries;
-  size_t count = 0;
-  size_t capacity = 0;
-
-  LIBC_INLINE bool ensure_capacity() {
-    if (LIBC_LIKELY(count < capacity))
-      return true;
-
-    constexpr size_t INITIAL_CAPACITY = 8;
-    constexpr size_t MAX_CAPACITY =
-        cpp::numeric_limits<size_t>::max() / sizeof(struct dirent *);
-    if (LIBC_UNLIKELY(capacity >= MAX_CAPACITY / 2))
-      return false;
-
-    size_t new_capacity = (capacity == 0) ? INITIAL_CAPACITY : capacity * 2;
-
-    CheckedPtr<struct dirent *[]> bigger_buffer =
-        make_unique_for_overwrite<struct dirent *[]>(new_capacity);
-    if (LIBC_UNLIKELY(!bigger_buffer))
-      return false;
-
-    if (entries)
-      inline_memcpy(bigger_buffer.get(), entries.get(),
-                    count * sizeof(struct dirent *));
-
-    capacity = new_capacity;
-    entries = bigger_buffer.take_unique();
-    return true;
-  }
-
-public:
-  LIBC_INLINE constexpr ScannedEntries() = default;
-  ScannedEntries(const ScannedEntries &) = delete;
-  ScannedEntries &operator=(const ScannedEntries &) = delete;
-  ScannedEntries(ScannedEntries &&) = delete;
-  ScannedEntries &operator=(ScannedEntries &&) = delete;
-
-  LIBC_INLINE ~ScannedEntries() {
-    // Match the uint8_t[] dynamic allocation type when freeing entries.
-    for (size_t i = 0; i < count; ++i)
-      delete[] reinterpret_cast<uint8_t *>(entries[i]);
-  }
-
-  LIBC_INLINE constexpr size_t size() const { return count; }
-  LIBC_INLINE constexpr struct dirent **data() const { return entries.get(); }
-
-  [[nodiscard]] LIBC_INLINE bool
-  push_back(cpp::unique_ptr<uint8_t[]> entry_buf) {
-    if (LIBC_UNLIKELY(!ensure_capacity()))
-      return false;
-
-    entries[count++] = reinterpret_cast<struct dirent *>(entry_buf.release());
-    return true;
-  }
-
-  LIBC_INLINE struct dirent **release() {
-    count = 0;
-    capacity = 0;
-    return entries.release();
-  }
-};
-
 template <typename DirType>
 LIBC_INLINE ErrorOr<DirScanResult> scan_impl(
     const char *name, int (*filter)(const struct dirent *) = nullptr,
@@ -114,7 +52,12 @@ LIBC_INLINE ErrorOr<DirScanResult> scan_impl(
     return LIBC_NAMESPACE::Error(res_open.error());
 
   cpp::unique_ptr<DirType, DirCloser<DirType>> dir(res_open.value());
-  ScannedEntries entries;
+  Vector<struct dirent *> entries;
+  cpp::scope_exit cleanup_entries([&entries]() {
+    // Match the uint8_t[] dynamic allocation type when freeing entries.
+    for (struct dirent *entry : entries)
+      delete[] reinterpret_cast<uint8_t *>(entry);
+  });
 
   constexpr size_t MAX_ENTRIES =
       static_cast<size_t>(cpp::numeric_limits<int>::max());
@@ -146,8 +89,9 @@ LIBC_INLINE ErrorOr<DirScanResult> scan_impl(
       return LIBC_NAMESPACE::Error(ENOMEM);
 
     inline_memcpy(new_entry_buf.get(), entry, reclen);
-    if (LIBC_UNLIKELY(!entries.push_back(new_entry_buf.take_unique())))
+    if (LIBC_UNLIKELY(!entries.push_back(nullptr)))
       return LIBC_NAMESPACE::Error(ENOMEM);
+    entries.back() = reinterpret_cast<struct dirent *>(new_entry_buf.release());
   }
 
   dir.reset();

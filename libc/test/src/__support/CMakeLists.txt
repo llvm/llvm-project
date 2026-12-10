@@ -324,6 +324,7 @@ add_libc_test(
   SRCS
     vector_test.cpp
   DEPENDS
+    libc.hdr.func.free
     libc.hdr.types.size_t
     libc.src.__support.checked
     libc.src.__support.CPP.type_traits

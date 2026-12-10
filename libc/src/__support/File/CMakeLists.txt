@@ -81,12 +81,14 @@ add_header_library(
     libc.hdr.types.struct_dirent
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.scope
     libc.src.__support.CPP.unique_ptr
     libc.src.__support.checked_ptr
     libc.src.__support.error_or
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.vector
     libc.src.stdlib.qsort_util
     libc.src.string.memory_utils.inline_memcpy
 )

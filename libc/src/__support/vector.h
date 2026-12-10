@@ -177,6 +177,16 @@ public:
     LIBC_ASSERT(count > 0);
     --count;
   }
+
+  /// Releases ownership of the underlying storage and leaves the vector empty.
+  /// If non-null, the returned pointer must be freed with ::free.
+  [[nodiscard]] LIBC_INLINE T *release() {
+    T *result = items;
+    items = nullptr;
+    count = 0;
+    cap = 0;
+    return result;
+  }
 };
 
 } // namespace LIBC_NAMESPACE_DECL
