@@ -2008,7 +2008,7 @@ def : GCNPat<
   (S_SEXT_I32_I16 $src)
 >;
 
-let Predicates = S_WAKEUP.Predicates in
+let Predicates = !listconcat(S_WAKEUP.Predicates, [isGFX9Plus]) in
   def : GCNPat<(int_amdgcn_s_wakeup), (S_WAKEUP)>;
 
 let Predicates = S_WAKEUP_imm.Predicates in

@@ -1970,7 +1970,7 @@ def int_amdgcn_s_sleep_var
 def int_amdgcn_s_wakeup : ClangBuiltin<"__builtin_amdgcn_s_wakeup">,
   Intrinsic<[], [], [IntrNoMem, IntrHasSideEffects, IntrWillReturn,
                      IntrNoCallback, IntrNoFree]> {
-  let TargetFeatures = "gfx8-insts";
+  let TargetFeatures = "gfx9-insts";
 }
 
 def int_amdgcn_s_nop :

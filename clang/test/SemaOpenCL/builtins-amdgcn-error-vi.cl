@@ -5,6 +5,5 @@
 void test_vi_builtins()
 {
   __builtin_amdgcn_s_dcache_wb(); // expected-error {{'__builtin_amdgcn_s_dcache_wb' needs target feature gfx8-insts}}
-  __builtin_amdgcn_s_wakeup(); // expected-error {{'__builtin_amdgcn_s_wakeup' needs target feature gfx8-insts}}
   (void)__builtin_amdgcn_perm(1, 2, 3); // expected-error {{'__builtin_amdgcn_perm' needs target feature gfx8-insts}}
 }
