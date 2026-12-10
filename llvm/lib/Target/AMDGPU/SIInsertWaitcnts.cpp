@@ -129,6 +129,40 @@ static bool isNormalMode(AMDGPU::InstCounterType MaxCounter) {
 }
 #endif // NDEBUG
 
+static bool isScoreCounter(AMDGPU::InstCounterType T) {
+  return T < AMDGPU::NUM_INST_CNTS && T != AMDGPU::VA_VDST;
+}
+
+static auto score_counter_types(
+    AMDGPU::InstCounterType MaxCounter = AMDGPU::NUM_INST_CNTS) {
+  return llvm::make_filter_range(AMDGPU::inst_counter_types(MaxCounter),
+                                 isScoreCounter);
+}
+
+enum VaVdstPipe {
+  VaVdstCSMACC,
+  VaVdstDPMACC,
+  VaVdstTRANS,
+  VaVdstXDL,
+  VaVdstGeneric, // Classes without a pipe of their own.
+  NumVaVdstPipes
+};
+
+static constexpr auto vaVdstPipes() {
+  return enum_seq(VaVdstCSMACC, NumVaVdstPipes,
+                  force_iteration_on_noniterable_enum);
+}
+
+static constexpr HWEvents UnorderedVaVdstEvents =
+    HWEvents::VGPR_UNORDERED_READ | HWEvents::VGPR_UNORDERED_WRITE;
+static constexpr HWEvents OrderedVaVdstEvents =
+    HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_CSMACC_WRITE |
+    HWEvents::VGPR_DPMACC_READ | HWEvents::VGPR_DPMACC_WRITE |
+    HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_TRANS_WRITE |
+    HWEvents::VGPR_XDL_READ | HWEvents::VGPR_XDL_WRITE;
+static constexpr HWEvents AllVaVdstEvents =
+    OrderedVaVdstEvents | UnorderedVaVdstEvents;
+
 class WaitcntBrackets;
 
 // This abstracts the logic for generating and updating S_WAIT* instructions
@@ -249,10 +283,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
           // EXP_CNT
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
-              HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS,
-          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
-          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
-          HWEvents::NONE, HWEvents::NONE};
+              HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS};
 
   // Hardware with VScnt has non-empty STORE_CNT wait events.
   static constexpr const HWEvents
@@ -268,10 +299,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
               HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS,
           // STORE_CNT
-          HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
-          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
-          HWEvents::NONE, HWEvents::NONE, HWEvents::NONE, HWEvents::NONE,
-          HWEvents::NONE};
+          HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS};
 
 public:
   using WaitcntGenerator::WaitcntGenerator;
@@ -312,12 +340,7 @@ protected:
           HWEvents::VMEM_GROUP | HWEvents::SMEM_GROUP,
           HWEvents::ASYNC_WRITE | HWEvents::ASYNC_READ,
           HWEvents::TENSOR_ACCESS,
-          HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_DPMACC_READ |
-              HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_XDL_READ |
-              HWEvents::VGPR_UNORDERED_READ,
-          HWEvents::VGPR_CSMACC_WRITE | HWEvents::VGPR_DPMACC_WRITE |
-              HWEvents::VGPR_TRANS_WRITE | HWEvents::VGPR_XDL_WRITE |
-              HWEvents::VGPR_UNORDERED_WRITE,
+          AllVaVdstEvents,
           HWEvents::VGPR_LDS_READ | HWEvents::VGPR_FLAT_READ |
               HWEvents::VGPR_VMEM_READ};
 
@@ -394,6 +417,8 @@ public:
   AMDGPU::InstCounterType SmemAccessCounter;
   AMDGPU::InstCounterType MaxCounter;
   bool IsExpertMode = false;
+  // VALU instructions of one completion pipe decrement VA_VDST in order.
+  bool HasOrderedVaVdstPipes = false;
   const bool TgSplit;
 
   SIInsertWaitcnts(MachineLoopInfo &MLI, MachinePostDominatorTree &PDT,
@@ -497,17 +522,21 @@ public:
 
 private:
   unsigned getScoreLB(AMDGPU::InstCounterType T) const {
-    assert(T < AMDGPU::NUM_INST_CNTS);
+    assert(isScoreCounter(T) && "Expected a generic score counter");
     return ScoreLBs[T];
   }
 
   unsigned getScoreUB(AMDGPU::InstCounterType T) const {
-    assert(T < AMDGPU::NUM_INST_CNTS);
+    assert(isScoreCounter(T) && "Expected a generic score counter");
     return ScoreUBs[T];
   }
 
   unsigned getScoreRange(AMDGPU::InstCounterType T) const {
     return getScoreUB(T) - getScoreLB(T);
+  }
+
+  unsigned getScoreRange(VaVdstPipe Pipe) const {
+    return VaVdstScoreUBs[Pipe] - VaVdstScoreLBs[Pipe];
   }
 
   unsigned getSGPRScore(MCRegUnit RU, AMDGPU::InstCounterType T) const {
@@ -520,20 +549,13 @@ private:
     return It != VMem.end() ? It->second.Scores[T] : 0;
   }
 
-  // Number of ordered XDL writes issued after the VA_VDST write tracked for
-  // TID. Only meaningful while that write is pending.
-  unsigned getNumOrderedXDLsAfterWrite(VMEMID TID) const {
-    return std::min(OrderedXDLCount - VMem.at(TID).OrderedXDLCountAtWrite,
-                    getLimit(AMDGPU::VA_VDST_WR) - 1);
-  }
-
 public:
-  // Do some internal consistency checks.
-  void verify() {
-    // These track the same underlying hardware counter so the score ranges
-    // should be identical.
-    assert(getScoreLB(AMDGPU::VA_VDST_RD) == getScoreLB(AMDGPU::VA_VDST_WR));
-    assert(getScoreUB(AMDGPU::VA_VDST_RD) == getScoreUB(AMDGPU::VA_VDST_WR));
+  void verify() const {
+    for ([[maybe_unused]] VaVdstPipe Pipe : vaVdstPipes()) {
+      assert((PendingEvents & getVaVdstEvents(Pipe)).any() ==
+                 (getScoreRange(Pipe) != 0) &&
+             "Expected pending VA_VDST events iff the pipe is not empty");
+    }
   }
 
   bool merge(const WaitcntBrackets &Other);
@@ -563,6 +585,8 @@ public:
   void determineWaitForPhysReg(AMDGPU::InstCounterType T, MCRegister Reg,
                                AMDGPU::Waitcnt &Wait,
                                const MachineInstr &MI) const;
+  void determineWaitForVaVdst(MCRegister Reg, bool IsDef,
+                              AMDGPU::Waitcnt &Wait) const;
   MCRegister determineVGPR16Dependency(const MachineInstr &MI,
                                        AMDGPU::InstCounterType T,
                                        MCRegister Reg) const;
@@ -574,7 +598,9 @@ public:
   void applyWaitcnt(const AMDGPU::Waitcnt &Wait);
   void applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count);
   void applyWaitcnt(const AMDGPU::Waitcnt &Wait, AMDGPU::InstCounterType T);
+  void applyVaVdstWait(unsigned Count);
   void updateByEvent(HWEvents E, MachineInstr &MI);
+  void updateVaVdst(HWEvents Events, const MachineInstr &MI);
   void recordAsyncMark(MachineInstr &MI, AMDGPU::AsyncStages Stages);
 
   HWEvents getPendingEvents() const { return PendingEvents; }
@@ -696,10 +722,34 @@ private:
 
   using CounterValueArray = std::array<unsigned, AMDGPU::NUM_INST_CNTS>;
 
+  HWEvents getVaVdstEvents(VaVdstPipe Pipe) const {
+    static constexpr std::array<HWEvents, NumVaVdstPipes> PipeEvents = {
+        HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_CSMACC_WRITE,
+        HWEvents::VGPR_DPMACC_READ | HWEvents::VGPR_DPMACC_WRITE,
+        HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_TRANS_WRITE,
+        HWEvents::VGPR_XDL_READ | HWEvents::VGPR_XDL_WRITE,
+        UnorderedVaVdstEvents};
+    if (Context->HasOrderedVaVdstPipes)
+      return PipeEvents[Pipe];
+    return Pipe == VaVdstGeneric ? AllVaVdstEvents : HWEvents();
+  }
+
+  bool vaVdstOutOfOrder(VaVdstPipe Pipe) const {
+    if (Pipe != VaVdstGeneric)
+      return false;
+    // The generic pipe is only ordered while one ordered completion class is
+    // pending. Each class contributes a read and a write event.
+    HWEvents Events = PendingEvents & getVaVdstEvents(Pipe);
+    return (Events & UnorderedVaVdstEvents).any() || Events.size() > 2;
+  }
+
+  void simplifyVaVdst(AMDGPU::Waitcnt &Wait) const;
+  bool mergeVaVdst(const WaitcntBrackets &Other);
+  static MergeInfo mergeScoreBounds(unsigned LB, unsigned &UB, unsigned OtherLB,
+                                    unsigned OtherUB);
   unsigned getWaitForScore(AMDGPU::InstCounterType T, unsigned Score) const;
   void determineWaitForScore(AMDGPU::InstCounterType T, unsigned Score,
                              AMDGPU::Waitcnt &Wait) const;
-  void determineWaitForVAVDSTWrite(VMEMID ID, AMDGPU::Waitcnt &Wait) const;
 
   static bool mergeScore(const MergeInfo &M, unsigned &Score,
                          unsigned OtherScore);
@@ -715,12 +765,12 @@ private:
   }
 
   void setScoreLB(AMDGPU::InstCounterType T, unsigned Val) {
-    assert(T < AMDGPU::NUM_INST_CNTS);
+    assert(isScoreCounter(T) && "Expected a generic score counter");
     ScoreLBs[T] = Val;
   }
 
   void setScoreUB(AMDGPU::InstCounterType T, unsigned Val) {
-    assert(T < AMDGPU::NUM_INST_CNTS);
+    assert(isScoreCounter(T) && "Expected a generic score counter");
     ScoreUBs[T] = Val;
 
     if (T != AMDGPU::EXP_CNT)
@@ -736,12 +786,8 @@ private:
     if (Reg == AMDGPU::SCC) {
       SCCScore = Val;
     } else if (TRI.isVectorRegister(Context->MRI, Reg)) {
-      for (MCRegUnit RU : regunits(Reg)) {
-        auto &Info = VMem[toVMEMID(RU)];
-        Info.Scores[T] = Val;
-        if (T == AMDGPU::VA_VDST_WR)
-          Info.OrderedXDLCountAtWrite = OrderedXDLCount;
-      }
+      for (MCRegUnit RU : regunits(Reg))
+        VMem[toVMEMID(RU)].Scores[T] = Val;
     } else if (TRI.isSGPRReg(Context->MRI, Reg)) {
       for (MCRegUnit RU : regunits(Reg))
         SGPRs[RU].get(T) = Val;
@@ -761,6 +807,9 @@ private:
 
   unsigned ScoreLBs[AMDGPU::NUM_INST_CNTS] = {0};
   unsigned ScoreUBs[AMDGPU::NUM_INST_CNTS] = {0};
+  std::array<unsigned, NumVaVdstPipes> VaVdstScoreLBs{};
+  std::array<unsigned, NumVaVdstPipes> VaVdstScoreUBs{};
+  unsigned VaVdstBound = 0; // Upper bound on the hardware counter.
   HWEvents PendingEvents;
   // Remember the last flat memory operation.
   unsigned LastFlatDsCnt = 0;
@@ -771,10 +820,6 @@ private:
   unsigned LastXcntOnlyVmem = 0;
   // Remember the last GDS operation.
   unsigned LastGDS = 0;
-  // Number of VA_VDST ordered XDL writes issued so far. Only differences
-  // between values are meaningful, so unsigned wraparound is harmless.
-  unsigned OrderedXDLCount = 0;
-
   // The score tracking logic is fragmented as follows:
   // - VMem: VGPR RegUnits and LDS DMA IDs, see the VMEMID encoding.
   // - SGPRs: SGPR RegUnits
@@ -791,15 +836,20 @@ private:
   struct VMEMInfo {
     // Scores for all instruction counters. Zero-initialized.
     CounterValueArray Scores{};
-    // OrderedXDLCount when the VA_VDST_WR score was set. Every ordered XDL
-    // write issued since then remains outstanding while this write is pending.
-    unsigned OrderedXDLCountAtWrite = 0;
+    struct VaVdstScore {
+      unsigned Read = 0;
+      unsigned Write = 0;
+    };
+    std::array<VaVdstScore, NumVaVdstPipes> VaVdstScores{};
     // For VGPRs, we need to track an additional fine-grained set of pending
     // events.
     HWEvents VGPRPendingEvents;
 
     bool empty() const {
-      return all_of(Scores, equal_to(0)) && !VGPRPendingEvents;
+      return all_of(Scores, equal_to(0)) && !VGPRPendingEvents &&
+             all_of(VaVdstScores, [](const VaVdstScore &Score) {
+               return !Score.Read && !Score.Write;
+             });
     }
   };
 
@@ -913,34 +963,56 @@ bool WaitcntBrackets::hasPointSamplePendingVmemTypes(const MachineInstr &MI,
   return hasDifferentVGPRPendingEvents(Reg, HWEvents::VMEM_READ_ACCESS);
 }
 
+void WaitcntBrackets::updateVaVdst(HWEvents Events, const MachineInstr &MI) {
+  const auto Pipes = vaVdstPipes();
+  auto It = llvm::find_if(Pipes, [&](VaVdstPipe Pipe) {
+    return (Events & getVaVdstEvents(Pipe)).any();
+  });
+  assert(It != Pipes.end() && "VALU has no VA_VDST pipe");
+  VaVdstPipe Pipe = *It;
+  unsigned &UB = VaVdstScoreUBs[Pipe];
+
+  if (++UB == 0)
+    report_fatal_error("InsertWaitcnt score wraparound");
+  PendingEvents |= Events;
+
+  for (const MachineOperand &Op : MI.operands()) {
+    if (!Op.isReg() ||
+        !Context->TRI.isVectorRegister(Context->MRI, Op.getReg()))
+      continue;
+    for (MCRegUnit RU : regunits(Op.getReg().asMCReg())) {
+      auto &Score = VMem[toVMEMID(RU)].VaVdstScores[Pipe];
+      (Op.isDef() ? Score.Write : Score.Read) = UB;
+    }
+  }
+
+  unsigned Increment = AMDGPU::getHasMatrixScale(MI.getOpcode()) &&
+                               Context->ST.hasVOP3PX2IncrementsVaVdstTwice()
+                           ? 2
+                           : 1;
+  VaVdstBound =
+      std::min(VaVdstBound + Increment, Context->getLimits().VaVdstMax);
+
+  // An ordered XDL completes after older VALUs, including other pipes.
+  if (Context->TII.isVAVDSTOrderedXDL(MI)) {
+    for (VaVdstPipe OtherPipe : vaVdstPipes()) {
+      if (OtherPipe != Pipe && getScoreRange(OtherPipe))
+        ++VaVdstScoreUBs[OtherPipe];
+    }
+  }
+}
+
 void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
   assert(E.size() == 1 && "Expected singular event!");
   AMDGPU::InstCounterType T = Context->getCounterFromEvent(E);
   assert(T < Context->MaxCounter);
 
   unsigned UB = getScoreUB(T);
-  unsigned Increment = 1;
-  if ((T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR) &&
-      AMDGPU::getHasMatrixScale(Inst.getOpcode()) &&
-      Context->ST.hasVOP3PX2IncrementsVaVdstTwice()) {
-    // V_WMMA_SCALE instructions use VOP3PX2 encoding. Hardware treats this as
-    // two VOP3P instructions and increments VA_VDST twice.
-    Increment = 2;
-  }
-  unsigned CurrScore = UB + Increment;
+  unsigned CurrScore = UB + 1;
   if (CurrScore <= UB)
     report_fatal_error("InsertWaitcnt score wraparound");
-  // PendingEvents and ScoreUB need to be update regardless if this event
-  // changes the score of a register or not.
-  // Examples including vm_cnt when buffer-store or lgkm_cnt when send-message.
   PendingEvents |= E;
   setScoreUB(T, CurrScore);
-
-  // Count this write before recording its own destination, so the
-  // destination does not count itself. A VOP3PX2 WMMA counts once even though
-  // it increments VA_VDST twice: only its WMMA half is an ordered XDL write.
-  if (E == HWEvents::VGPR_XDL_WRITE && Context->TII.isVAVDSTOrderedXDL(Inst))
-    ++OrderedXDLCount;
 
   const SIRegisterInfo &TRI = Context->TRI;
   const MachineRegisterInfo &MRI = Context->MRI;
@@ -1035,25 +1107,10 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
         continue;
       setScoreByOperand(Op, T, CurrScore);
     }
-  } else if (T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR ||
-             T == AMDGPU::VM_VSRC) {
-    // Match the score to the VGPR destination or source registers as
-    // appropriate
-    for (const MachineOperand &Op : Inst.operands()) {
-      if (!Op.isReg())
-        continue;
-
-      // Skip based on counter type and operand type
-      if (T == AMDGPU::VA_VDST_RD && Op.isDef())
-        continue; // RD tracks reads only
-      if (T == AMDGPU::VA_VDST_WR && Op.isUse())
-        continue; // WR tracks writes only
-      if (T == AMDGPU::VM_VSRC && Op.isDef())
-        continue;
-
-      if (TRI.isVectorRegister(Context->MRI, Op.getReg()))
+  } else if (T == AMDGPU::VM_VSRC) {
+    for (const MachineOperand &Op : Inst.all_uses())
+      if (TRI.isVectorRegister(MRI, Op.getReg()))
         setScoreByOperand(Op, T, CurrScore);
-    }
   } else /* LGKM_CNT || EXP_CNT || VS_CNT || NUM_INST_CNTS */ {
     // Match the score to the destination registers.
     //
@@ -1169,8 +1226,10 @@ void WaitcntBrackets::recordAsyncMark(MachineInstr &Inst,
 
 void WaitcntBrackets::print(raw_ostream &OS) const {
   const GCNSubtarget &ST = Context->ST;
+  SmallVector<VMEMID> SortedVMEMIDs(VMem.keys());
+  sort(SortedVMEMIDs);
 
-  for (auto T : inst_counter_types(Context->MaxCounter)) {
+  for (auto T : score_counter_types(Context->MaxCounter)) {
     unsigned SR = getScoreRange(T);
     switch (T) {
     case AMDGPU::LOAD_CNT:
@@ -1203,12 +1262,6 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
     case AMDGPU::ASYNC_CNT:
       OS << "    ASYNC_CNT(" << SR << "):";
       break;
-    case AMDGPU::VA_VDST_RD:
-      OS << "    VA_VDST_RD(" << SR << "): ";
-      break;
-    case AMDGPU::VA_VDST_WR:
-      OS << "    VA_VDST_WR(" << SR << "): ";
-      break;
     case AMDGPU::VM_VSRC:
       OS << "    VM_VSRC(" << SR << "): ";
       break;
@@ -1220,9 +1273,6 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
     if (SR != 0) {
       // Print vgpr scores.
       unsigned LB = getScoreLB(T);
-
-      SmallVector<VMEMID> SortedVMEMIDs(VMem.keys());
-      sort(SortedVMEMIDs);
 
       for (auto ID : SortedVMEMIDs) {
         unsigned RegScore = VMem.at(ID).Scores[T];
@@ -1259,6 +1309,30 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
     OS << '\n';
   }
 
+  if (Context->IsExpertMode) {
+    OS << "    VA_VDST bound: " << VaVdstBound << '\n';
+    static constexpr StringLiteral PipeNames[] = {"CSMACC", "DPMACC", "TRANS",
+                                                  "XDL", "generic"};
+    for (VaVdstPipe Pipe : vaVdstPipes()) {
+      unsigned Range = getScoreRange(Pipe);
+      if (!Range)
+        continue;
+      OS << "    " << PipeNames[Pipe] << '(' << Range << "):";
+      unsigned LB = VaVdstScoreLBs[Pipe];
+      for (VMEMID ID : SortedVMEMIDs) {
+        const auto &Score = VMem.at(ID).VaVdstScores[Pipe];
+        auto printScore = [&](unsigned Value, StringRef Access) {
+          if (Value > LB)
+            OS << ' ' << Access << (Value - LB - 1) << ':'
+               << printRegUnit(static_cast<MCRegUnit>(ID), &Context->TRI);
+        };
+        printScore(Score.Read, "R");
+        printScore(Score.Write, "W");
+      }
+      OS << '\n';
+    }
+  }
+
   OS << "Pending Events: ";
   if (hasPendingEvent()) {
     OS << getPendingEvents();
@@ -1280,7 +1354,7 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
     OS << "Async marks (stage " << S << "): " << AsyncMarks[SI].size() << '\n';
 
     for (const auto &Mark : AsyncMarks[SI]) {
-      for (auto T : AMDGPU::inst_counter_types()) {
+      for (auto T : score_counter_types()) {
         unsigned MarkedScore = Mark[T];
         switch (T) {
         case AMDGPU::LOAD_CNT:
@@ -1336,8 +1410,7 @@ void WaitcntBrackets::simplifyWaitcnt(const AMDGPU::Waitcnt &CheckWait,
   simplifyWaitcnt(UpdateWait, AMDGPU::BVH_CNT);
   simplifyWaitcnt(UpdateWait, AMDGPU::KM_CNT);
   simplifyXcnt(CheckWait, UpdateWait);
-  simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_RD);
-  simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_WR);
+  simplifyVaVdst(UpdateWait);
   simplifyVmVsrc(CheckWait, UpdateWait);
   simplifyWaitcnt(UpdateWait, AMDGPU::ASYNC_CNT);
 }
@@ -1356,6 +1429,14 @@ void WaitcntBrackets::simplifyWaitcnt(AMDGPU::Waitcnt &Wait,
   unsigned Cnt = Wait.get(T);
   simplifyWaitcnt(T, Cnt);
   Wait.set(T, Cnt);
+}
+
+void WaitcntBrackets::simplifyVaVdst(AMDGPU::Waitcnt &Wait) const {
+  unsigned Outstanding = Context->HasOrderedVaVdstPipes
+                             ? VaVdstBound
+                             : getScoreRange(VaVdstGeneric);
+  if (Wait.get(AMDGPU::VA_VDST) >= Outstanding)
+    Wait.clear(AMDGPU::VA_VDST);
 }
 
 void WaitcntBrackets::simplifyXcnt(const AMDGPU::Waitcnt &CheckWait,
@@ -1455,20 +1536,6 @@ void WaitcntBrackets::determineWaitForScore(AMDGPU::InstCounterType T,
   Wait.add(T, getWaitForScore(T, ScoreToWait));
 }
 
-void WaitcntBrackets::determineWaitForVAVDSTWrite(VMEMID ID,
-                                                  AMDGPU::Waitcnt &Wait) const {
-  unsigned Count =
-      getWaitForScore(AMDGPU::VA_VDST_WR, getVMemScore(ID, AMDGPU::VA_VDST_WR));
-  if (Count == ~0u)
-    return;
-
-  // The ordered-XDL count is a wait bound independent of exact event-class
-  // ordering. Combine the bounds for this register unit before Wait.add()
-  // takes the minimum across all required register-unit dependencies.
-  Wait.add(AMDGPU::VA_VDST_WR,
-           std::max(Count, getNumOrderedXDLsAfterWrite(ID)));
-}
-
 AMDGPU::Waitcnt
 WaitcntBrackets::determineAsyncWait(unsigned N, AMDGPU::AsyncStages Stages) {
   // Trim each named stage to at most N marks. The dropped marks imply waits
@@ -1504,7 +1571,7 @@ WaitcntBrackets::determineAsyncWait(unsigned N, AMDGPU::AsyncStages Stages) {
 
     size_t MarkIndex = StageMarks.size() - StageN - 1;
     const auto &RequiredMark = StageMarks[MarkIndex];
-    for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types()) {
+    for (AMDGPU::InstCounterType T : score_counter_types()) {
       determineWaitForScore(T, RequiredMark[T], Wait);
     }
 
@@ -1546,12 +1613,8 @@ MCRegister WaitcntBrackets::determineVGPR16Dependency(const MachineInstr &MI,
       AMDGPU::isHi16Reg(Reg, Context->TRI) ? AMDGPU::lo16 : AMDGPU::hi16);
 
   AMDGPU::Waitcnt Wait;
-  for (MCRegUnit RU : regunits(OtherHalf)) {
-    if (T == AMDGPU::VA_VDST_WR)
-      determineWaitForVAVDSTWrite(toVMEMID(RU), Wait);
-    else
-      determineWaitForScore(T, getVMemScore(toVMEMID(RU), T), Wait);
-  }
+  for (MCRegUnit RU : regunits(OtherHalf))
+    determineWaitForScore(T, getVMemScore(toVMEMID(RU), T), Wait);
 
   // No wait on otherhalf
   if (!Wait.hasWait())
@@ -1581,13 +1644,33 @@ void WaitcntBrackets::determineWaitForPhysReg(AMDGPU::InstCounterType T,
     if (IsVGPR)
       Reg = determineVGPR16Dependency(MI, T, Reg);
     for (MCRegUnit RU : regunits(Reg)) {
-      if (IsVGPR && T == AMDGPU::VA_VDST_WR) {
-        determineWaitForVAVDSTWrite(toVMEMID(RU), Wait);
-      } else {
-        determineWaitForScore(
-            T, IsVGPR ? getVMemScore(toVMEMID(RU), T) : getSGPRScore(RU, T),
-            Wait);
-      }
+      determineWaitForScore(
+          T, IsVGPR ? getVMemScore(toVMEMID(RU), T) : getSGPRScore(RU, T),
+          Wait);
+    }
+  }
+}
+
+void WaitcntBrackets::determineWaitForVaVdst(MCRegister Reg, bool IsDef,
+                                             AMDGPU::Waitcnt &Wait) const {
+  const unsigned MaxWait = Context->getLimits().VaVdstMax - 1;
+  for (MCRegUnit RU : regunits(Reg)) {
+    auto It = VMem.find(toVMEMID(RU));
+    if (It == VMem.end())
+      continue;
+    for (VaVdstPipe Pipe : vaVdstPipes()) {
+      const auto &Scores = It->second.VaVdstScores[Pipe];
+      unsigned LB = VaVdstScoreLBs[Pipe];
+      unsigned UB = VaVdstScoreUBs[Pipe];
+      auto getCount = [&](unsigned Score) {
+        if (Score <= LB)
+          return ~0u;
+        assert(Score <= UB && "VA_VDST score exceeds pipe upper bound");
+        return vaVdstOutOfOrder(Pipe) ? 0 : std::min(UB - Score, MaxWait);
+      };
+      Wait.add(AMDGPU::VA_VDST, getCount(Scores.Write));
+      if (IsDef)
+        Wait.add(AMDGPU::VA_VDST, getCount(Scores.Read));
     }
   }
 }
@@ -1618,15 +1701,23 @@ void WaitcntBrackets::tryClearSCCWriteEvent(MachineInstr *Inst) {
 }
 
 void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait) {
-  for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types()) {
-    unsigned Cnt;
-    if (T == AMDGPU::VA_VDST_RD || T == AMDGPU::VA_VDST_WR) {
-      Cnt =
-          std::min(Wait.get(AMDGPU::VA_VDST_RD), Wait.get(AMDGPU::VA_VDST_WR));
-    } else {
-      Cnt = Wait.get(T);
+  for (AMDGPU::InstCounterType T : score_counter_types())
+    applyWaitcnt(T, Wait.get(T));
+  applyVaVdstWait(Wait.get(AMDGPU::VA_VDST));
+}
+
+void WaitcntBrackets::applyVaVdstWait(unsigned Count) {
+  if (Count == ~0u)
+    return;
+
+  VaVdstBound = std::min(VaVdstBound, Count);
+  for (VaVdstPipe Pipe : vaVdstPipes()) {
+    if (Count == 0) {
+      VaVdstScoreLBs[Pipe] = VaVdstScoreUBs[Pipe];
+      PendingEvents -= getVaVdstEvents(Pipe);
+    } else if (Count < getScoreRange(Pipe) && !vaVdstOutOfOrder(Pipe)) {
+      VaVdstScoreLBs[Pipe] = VaVdstScoreUBs[Pipe] - Count;
     }
-    applyWaitcnt(T, Cnt);
   }
 }
 
@@ -1706,12 +1797,6 @@ bool WaitcntBrackets::counterOutOfOrder(AMDGPU::InstCounterType T) const {
 
     return Events.size() > 1;
   }
-
-  // Unordered VALU instructions are not ordered among themselves either.
-  constexpr HWEvents Unordered =
-      HWEvents::VGPR_UNORDERED_READ | HWEvents::VGPR_UNORDERED_WRITE;
-  if ((PendingEvents & Context->getWaitEvents(T) & Unordered).any())
-    return true;
 
   return hasMixedPendingEvents(T);
 }
@@ -2018,7 +2103,7 @@ WaitcntGeneratorGFX12Plus::getAllZeroWaitcnt(bool IncludeVSCnt) const {
   unsigned ExpertVal = IsExpertMode ? 0 : ~0u;
   return AMDGPU::Waitcnt(0, 0, 0, IncludeVSCnt ? 0 : ~0u, 0, 0, 0,
                          ~0u /* XCNT */, ~0u /* ASYNC_CNT */,
-                         ~0u /* TENSOR_CNT */, ExpertVal, ExpertVal, ExpertVal);
+                         ~0u /* TENSOR_CNT */, ExpertVal, ExpertVal);
 }
 
 /// Combine consecutive S_WAIT_*CNT instructions that precede \p It and
@@ -2100,10 +2185,7 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
       unsigned OldEnc = static_cast<unsigned>(
           TII.getNamedOperand(II, AMDGPU::OpName::simm16)->getImm());
       AMDGPU::Waitcnt OldWait;
-      // Set both counters to the decoded value from the single hardware field
-      unsigned VaVdst = AMDGPU::DepCtr::decodeFieldVaVdst(OldEnc);
-      OldWait.set(AMDGPU::VA_VDST_RD, VaVdst);
-      OldWait.set(AMDGPU::VA_VDST_WR, VaVdst);
+      OldWait.set(AMDGPU::VA_VDST, AMDGPU::DepCtr::decodeFieldVaVdst(OldEnc));
       OldWait.set(AMDGPU::VM_VSRC, AMDGPU::DepCtr::decodeFieldVmVsrc(OldEnc));
       if (TrySimplify)
         ScoreBrackets.simplifyWaitcnt(OldWait);
@@ -2282,16 +2364,12 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
         TII.getNamedOperand(*WaitcntDepctrInstr, AMDGPU::OpName::simm16)
             ->getImm());
     Enc = AMDGPU::DepCtr::encodeFieldVmVsrc(Enc, Wait.get(AMDGPU::VM_VSRC));
-    // Encode min(VA_VDST_RD, VA_VDST_WR) into the single hardware field
-    unsigned VaVdst =
-        std::min(Wait.get(AMDGPU::VA_VDST_RD), Wait.get(AMDGPU::VA_VDST_WR));
+    unsigned VaVdst = Wait.get(AMDGPU::VA_VDST);
     Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, VaVdst);
 
-    ScoreBrackets.applyWaitcnt(AMDGPU::VA_VDST_RD, VaVdst);
-    ScoreBrackets.applyWaitcnt(AMDGPU::VA_VDST_WR, VaVdst);
+    ScoreBrackets.applyVaVdstWait(VaVdst);
     ScoreBrackets.applyWaitcnt(Wait, AMDGPU::VM_VSRC);
-    Wait.set(AMDGPU::VA_VDST_RD, ~0u);
-    Wait.set(AMDGPU::VA_VDST_WR, ~0u);
+    Wait.set(AMDGPU::VA_VDST, ~0u);
     Wait.set(AMDGPU::VM_VSRC, ~0u);
 
     // Keep the original operand until the end of the pass: a later visit
@@ -2395,10 +2473,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
     assert(IsExpertMode);
     unsigned Enc =
         AMDGPU::DepCtr::encodeFieldVmVsrc(Wait.get(AMDGPU::VM_VSRC), ST);
-    // Encode min(VA_VDST_RD, VA_VDST_WR) into the single hardware field
-    unsigned VaVdst =
-        std::min(Wait.get(AMDGPU::VA_VDST_RD), Wait.get(AMDGPU::VA_VDST_WR));
-    Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, VaVdst);
+    Enc = AMDGPU::DepCtr::encodeFieldVaVdst(Enc, Wait.get(AMDGPU::VA_VDST));
 
     [[maybe_unused]] auto SWaitInst =
         BuildMI(Block, It, DL, TII.get(AMDGPU::S_WAITCNT_DEPCTR)).addImm(Enc);
@@ -2435,6 +2510,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
   AMDGPU::Waitcnt Wait;
   const unsigned Opc = MI.getOpcode();
+  const bool IsVALU = TII.isVALU(MI, /*AllowLDSDMA=*/false);
 
   switch (Opc) {
   case AMDGPU::BUFFER_WBINVL1:
@@ -2610,14 +2686,11 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
           if (Op.isImplicit() && MI.mayLoadOrStore())
             continue;
 
-          ScoreBrackets.determineWaitForPhysReg(AMDGPU::VA_VDST_WR, Reg, Wait,
-                                                MI);
-          if (Op.isDef()) {
-            ScoreBrackets.determineWaitForPhysReg(AMDGPU::VA_VDST_RD, Reg, Wait,
-                                                  MI);
+          if (IsExpertMode && !IsVALU)
+            ScoreBrackets.determineWaitForVaVdst(Reg, Op.isDef(), Wait);
+          if (Op.isDef())
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::VM_VSRC, Reg, Wait,
                                                   MI);
-          }
 
           // RAW always needs an s_waitcnt. WAW needs an s_waitcnt unless the
           // previous write and this write are the same type of VMEM
@@ -2691,10 +2764,8 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
   // waits on VA_VDST if the instruction it would precede is not a VALU
   // instruction, since hardware handles VALU->VGPR->VALU hazards in
   // expert scheduling mode.
-  if (TII.isVALU(MI, /*AllowLDSDMA=*/false)) {
-    Wait.set(AMDGPU::VA_VDST_RD, ~0u);
-    Wait.set(AMDGPU::VA_VDST_WR, ~0u);
-  }
+  if (IsVALU)
+    Wait.set(AMDGPU::VA_VDST, ~0u);
 
   // Since the translation for VMEM addresses occur in-order, we can apply the
   // XCnt if the current instruction is of VMEM type and has a memory
@@ -2839,8 +2910,10 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
                                                WaitcntBrackets *ScoreBrackets) {
 
   HWEvents InstEvents = AMDGPU::getEventsFor(Inst, ST, IsExpertMode, TgSplit);
-  for (HWEvents E : InstEvents)
+  for (HWEvents E : InstEvents - AllVaVdstEvents)
     ScoreBrackets->updateByEvent(E, Inst);
+  if (HWEvents Events = InstEvents & AllVaVdstEvents)
+    ScoreBrackets->updateVaVdst(Events, Inst);
 
   if (TII.isDS(Inst) && TII.usesLGKM_CNT(Inst)) {
     if (TII.isAlwaysGDS(Inst.getOpcode()) ||
@@ -2878,6 +2951,18 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
   // XCNT.
   if (ST.hasWaitXcnt() && ST.isXNACKEnabled() && SIInstrInfo::isXcntDrain(Inst))
     ScoreBrackets->applyWaitcnt(AMDGPU::X_CNT, 0);
+}
+
+WaitcntBrackets::MergeInfo WaitcntBrackets::mergeScoreBounds(unsigned LB,
+                                                             unsigned &UB,
+                                                             unsigned OtherLB,
+                                                             unsigned OtherUB) {
+  unsigned NewUB = LB + std::max(UB - LB, OtherUB - OtherLB);
+  if (NewUB < LB)
+    report_fatal_error("waitcnt score overflow");
+  MergeInfo M{LB, OtherLB, NewUB - UB, NewUB - OtherUB};
+  UB = NewUB;
+  return M;
 }
 
 bool WaitcntBrackets::mergeScore(const MergeInfo &M, unsigned &Score,
@@ -2952,7 +3037,7 @@ bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
   for (auto Idx : seq_inclusive<size_t>(1, OurSize)) {
     const CounterValueArray &OtherMark =
         Idx <= OtherSize ? OtherMarks[OtherSize - Idx] : ZeroMark;
-    for (auto T : inst_counter_types(Context->MaxCounter))
+    for (auto T : score_counter_types(Context->MaxCounter))
       StrictDom |=
           mergeScore(MergeInfos[T], StageMarks[OurSize - Idx][T], OtherMark[T]);
   }
@@ -2965,6 +3050,34 @@ bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
     }
   });
 
+  return StrictDom;
+}
+
+bool WaitcntBrackets::mergeVaVdst(const WaitcntBrackets &Other) {
+  HWEvents OtherEvents = Other.PendingEvents & AllVaVdstEvents;
+  bool StrictDom =
+      (Context->HasOrderedVaVdstPipes && Other.VaVdstBound > VaVdstBound) ||
+      !PendingEvents.contains(OtherEvents);
+  VaVdstBound = std::max(VaVdstBound, Other.VaVdstBound);
+  PendingEvents |= OtherEvents;
+
+  std::array<MergeInfo, NumVaVdstPipes> MergeInfos;
+  for (VaVdstPipe Pipe : vaVdstPipes())
+    MergeInfos[Pipe] = mergeScoreBounds(
+        VaVdstScoreLBs[Pipe], VaVdstScoreUBs[Pipe], Other.VaVdstScoreLBs[Pipe],
+        Other.VaVdstScoreUBs[Pipe]);
+
+  for (auto &[ID, Info] : VMem) {
+    auto OtherIt = Other.VMem.find(ID);
+    for (VaVdstPipe Pipe : vaVdstPipes()) {
+      VMEMInfo::VaVdstScore OtherScore =
+          OtherIt != Other.VMem.end() ? OtherIt->second.VaVdstScores[Pipe]
+                                      : VMEMInfo::VaVdstScore{};
+      auto &Score = Info.VaVdstScores[Pipe];
+      StrictDom |= mergeScore(MergeInfos[Pipe], Score.Read, OtherScore.Read);
+      StrictDom |= mergeScore(MergeInfos[Pipe], Score.Write, OtherScore.Write);
+    }
+  }
   return StrictDom;
 }
 
@@ -2986,7 +3099,7 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
   // Array to store MergeInfo for each counter type
   MergeInfo MergeInfos[AMDGPU::NUM_INST_CNTS];
 
-  for (auto T : inst_counter_types(Context->MaxCounter)) {
+  for (auto T : score_counter_types(Context->MaxCounter)) {
     // Merge event flags for this counter
     const HWEvents &EventsForT = Context->getWaitEvents(T);
     const HWEvents OldEvents = PendingEvents & EventsForT;
@@ -2995,20 +3108,8 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
       StrictDom = true;
     PendingEvents |= OtherEvents;
 
-    // Merge scores for this counter
-    const unsigned MyPending = ScoreUBs[T] - ScoreLBs[T];
-    const unsigned OtherPending = Other.ScoreUBs[T] - Other.ScoreLBs[T];
-    const unsigned NewUB = ScoreLBs[T] + std::max(MyPending, OtherPending);
-    if (NewUB < ScoreLBs[T])
-      report_fatal_error("waitcnt score overflow");
-
-    MergeInfo &M = MergeInfos[T];
-    M.OldLB = ScoreLBs[T];
-    M.OtherLB = Other.ScoreLBs[T];
-    M.MyShift = NewUB - ScoreUBs[T];
-    M.OtherShift = NewUB - Other.ScoreUBs[T];
-
-    ScoreUBs[T] = NewUB;
+    const MergeInfo &M = MergeInfos[T] = mergeScoreBounds(
+        ScoreLBs[T], ScoreUBs[T], Other.ScoreLBs[T], Other.ScoreUBs[T]);
 
     if (T == AMDGPU::LOAD_CNT)
       StrictDom |= mergeScore(M, LastFlatLoadCnt, Other.LastFlatLoadCnt);
@@ -3032,25 +3133,8 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
       }
     }
 
-    for (auto &[RegID, Info] : VMem) {
-      unsigned OtherScore = Other.getVMemScore(RegID, T);
-      if (T == AMDGPU::VA_VDST_WR) {
-        // A fence count is usable only when every path carrying the dependency
-        // has at least that many later ordered XDL writes. Keep this path's
-        // OrderedXDLCount and rebase each write onto it.
-        bool MyPending = Info.Scores[T] > M.OldLB;
-        bool OtherPending = OtherScore > M.OtherLB;
-        unsigned MyCount = MyPending ? getNumOrderedXDLsAfterWrite(RegID) : 0;
-        unsigned OtherCount =
-            OtherPending ? Other.getNumOrderedXDLsAfterWrite(RegID) : 0;
-        unsigned NewCount = MyPending && OtherPending
-                                ? std::min(MyCount, OtherCount)
-                                : (MyPending ? MyCount : OtherCount);
-        StrictDom |= MyPending && NewCount < MyCount;
-        Info.OrderedXDLCountAtWrite = OrderedXDLCount - NewCount;
-      }
-      StrictDom |= mergeScore(M, Info.Scores[T], OtherScore);
-    }
+    for (auto &[RegID, Info] : VMem)
+      StrictDom |= mergeScore(M, Info.Scores[T], Other.getVMemScore(RegID, T));
 
     if (isSmemCounter(T)) {
       for (auto &[RegID, Info] : SGPRs) {
@@ -3073,10 +3157,13 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
   for (AMDGPU::AsyncStages S : AMDGPU::asyncStages(AMDGPU::AsyncStages::ALL)) {
     unsigned SI = AMDGPU::getAsyncStageIndex(S);
     StrictDom |= mergeAsyncMarks(S, MergeInfos, Other.AsyncMarks[SI]);
-    for (auto T : inst_counter_types(Context->MaxCounter))
+    for (auto T : score_counter_types(Context->MaxCounter))
       StrictDom |=
           mergeScore(MergeInfos[T], AsyncScore[SI][T], Other.AsyncScore[SI][T]);
   }
+
+  if (Context->IsExpertMode)
+    StrictDom |= mergeVaVdst(Other);
 
   purgeEmptyTrackingData();
   return StrictDom;
@@ -3618,6 +3705,7 @@ bool SIInsertWaitcnts::run() {
 
   if (ST.hasExtendedWaitCounts()) {
     IsExpertMode = AMDGPU::isExpertSchedulingMode(ST, MF.getFunction());
+    HasOrderedVaVdstPipes = IsExpertMode && AMDGPU::isGFX1250(ST);
     MaxCounter = IsExpertMode ? AMDGPU::NUM_EXPERT_INST_CNTS
                               : AMDGPU::NUM_EXTENDED_INST_CNTS;
     // Initialize WCG per MF. It contains state that depends on MF attributes.
