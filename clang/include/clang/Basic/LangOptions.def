@@ -529,6 +529,7 @@ LANGOPT(BoundsSafety, 1, 0, NotCompatible, "Bounds safety extension for C")
 LANGOPT(DebugRunLifetimeSafety, 1, 0, Benign, "Run lifetime safety analysis for C++. Does not enable warnings.")
 
 LANGOPT(SafeCxxDumpMIR, 1, 0, Benign, "Print the Safe C++ MIR of each function definition in a file with the safety feature")
+LANGOPT(SafeCxxDumpRegions, 1, 0, Benign, "Print the Safe C++ liveness, regions and loans of each function definition in a file with the safety feature")
 
 LANGOPT(EnableLifetimeSafetyInC, 1, 1, Benign, "Lifetime safety analysis for C")
 

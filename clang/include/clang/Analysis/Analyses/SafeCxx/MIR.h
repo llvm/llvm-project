@@ -126,6 +126,9 @@ struct Place {
   bool isLocal() const { return Projections.empty(); }
 };
 
+/// Prints \p P as the MIR printer does: _1, (*_2).f, _3[_4].
+void printPlace(llvm::raw_ostream &OS, const Place &P);
+
 struct Operand {
   enum Kind : uint8_t {
     /// Reads the place, which stays initialized.

@@ -1,0 +1,796 @@
+//===- RegionInference.cpp - Safe C++ liveness and regions ----------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// Regions are sets of points. Regions of the signature (those of parameters,
+// the return slot and non-local variables) and 'static hold every point.
+// Other regions start with the points where a local whose type has them is
+// live, and grow through outlives-constraints, which are location
+// insensitive: 'a : 'b makes 'a a superset of 'b.
+//
+// The regions of a place follow its type, in the order of
+// ASTContext::collectLifetimeArgs:
+//  - Deref of a borrow drops the borrow's own region; pointers, references
+//    and array elements keep the regions of what they point to or contain.
+//  - A field's regions come from its declared type: a lifetime parameter of
+//    the class is the object's region for that parameter, '/static is
+//    'static. Other positions (the lifetimes of a class template's type
+//    arguments) get a fresh region equal to every region of the object.
+//  - A base class subobject's regions are fresh regions equal to every
+//    region of the object.
+//
+// Variance: a position under a mutable borrow or a pointer to non-const, or
+// any lifetime argument of a class, is invariant (constrained both ways);
+// other positions are covariant (the source outlives the destination).
+//
+//===----------------------------------------------------------------------===//
+
+#include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
+#include "clang/AST/ASTContext.h"
+#include "clang/AST/Decl.h"
+#include "clang/AST/DeclCXX.h"
+#include "clang/AST/Expr.h"
+#include "clang/AST/ExprCXX.h"
+#include "clang/AST/SafeCxxLifetime.h"
+#include "llvm/Support/raw_ostream.h"
+#include <optional>
+
+using namespace clang;
+using namespace clang::safecxx::mir;
+
+//===----------------------------------------------------------------------===//
+// Types
+//===----------------------------------------------------------------------===//
+
+static unsigned countRegions(const ASTContext &Ctx, QualType T) {
+  if (T.isNull() || T->isDependentType())
+    return 0;
+  llvm::SmallVector<LifetimeArg, 4> Args;
+  Ctx.collectLifetimeArgs(T, Args);
+  return Args.size();
+}
+
+/// Appends, for each region position of \p T, whether it is invariant.
+static void collectVariance(const ASTContext &Ctx, QualType T,
+                            llvm::SmallVectorImpl<bool> &Inv) {
+  unsigned Expected = countRegions(Ctx, T);
+  size_t Start = Inv.size();
+  bool Invariant = false;
+  T = T.isNull() ? T : T.getCanonicalType();
+  while (!T.isNull()) {
+    if (const auto *BT = T->getAs<BorrowType>()) {
+      Inv.push_back(Invariant);
+      T = BT->getPointeeType();
+      Invariant |= !T.isConstQualified();
+      continue;
+    }
+    if (T->isPointerType() || T->isReferenceType()) {
+      T = T->getPointeeType();
+      Invariant |= !T.isConstQualified();
+      continue;
+    }
+    if (const ArrayType *AT = T->getAsArrayTypeUnsafe()) {
+      T = AT->getElementType();
+      continue;
+    }
+    if (const auto *RD = T->getAsCXXRecordDecl())
+      Inv.append(Ctx.getNumClassLifetimeParams(RD), true);
+    break;
+  }
+  if (Inv.size() - Start != Expected) {
+    Inv.resize(Start);
+    Inv.append(Expected, true);
+  }
+}
+
+static QualType pointeeOf(QualType T) {
+  if (T.isNull())
+    return T;
+  if (const auto *BT = T->getAs<BorrowType>())
+    return BT->getPointeeType();
+  if (T->isPointerType() || T->isReferenceType())
+    return T->getPointeeType();
+  return QualType();
+}
+
+//===----------------------------------------------------------------------===//
+// Constraint generation
+//===----------------------------------------------------------------------===//
+
+namespace clang {
+namespace safecxx {
+namespace mir {
+
+class ConstraintBuilder {
+public:
+  ConstraintBuilder(RegionInference &RI, const ASTContext &Ctx)
+      : RI(RI), Ctx(Ctx), B(RI.B) {}
+
+  void build();
+
+private:
+  RegionInference &RI;
+  const ASTContext &Ctx;
+  const Body &B;
+  Location Where;
+
+  struct PlaceInfo {
+    QualType Type;
+    llvm::SmallVector<RegionId, 4> Regions;
+    /// The own region of each borrow dereferenced along the place.
+    llvm::SmallVector<RegionId, 2> DerefRegions;
+  };
+
+  void outlives(RegionId Longer, RegionId Shorter) {
+    if (Longer != Shorter)
+      RI.Constraints.push_back({Longer, Shorter, Where});
+  }
+  void equate(RegionId A, RegionId C) {
+    outlives(A, C);
+    outlives(C, A);
+  }
+  /// A region equal to every region of \p Object, or 'static if it has
+  /// none.
+  RegionId tiedTo(llvm::ArrayRef<RegionId> Object) {
+    if (Object.empty())
+      return RI.StaticRegion;
+    RegionId R = RI.newRegion();
+    for (RegionId O : Object)
+      equate(R, O);
+    return R;
+  }
+
+  PlaceInfo placeInfo(const Place &P);
+  llvm::SmallVector<RegionId, 4> operandRegions(const Operand &O);
+  /// Constrains a value with regions \p Src flowing into a destination of
+  /// type \p DestTy with regions \p Dest.
+  void flow(llvm::ArrayRef<RegionId> Src, llvm::ArrayRef<RegionId> Dest,
+            llvm::ArrayRef<bool> Invariant);
+  void flow(llvm::ArrayRef<RegionId> Src, const PlaceInfo &Dest);
+  /// Every region of \p Src outlives every region of \p Dest.
+  void flowAll(llvm::ArrayRef<RegionId> Src, llvm::ArrayRef<RegionId> Dest);
+
+  void visitAssign(const Statement &S);
+  void visitCall(const Statement &S);
+};
+
+} // namespace mir
+} // namespace safecxx
+} // namespace clang
+
+ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
+  PlaceInfo Info;
+  const Local &L = B.Locals[P.Local];
+  Info.Type = L.Type;
+  Info.Regions.assign(L.Regions.begin(), L.Regions.end());
+  for (const Projection &Proj : P.Projections) {
+    switch (Proj.K) {
+    case Projection::Deref:
+      if (!Info.Type.isNull() && Info.Type->getAs<BorrowType>() &&
+          !Info.Regions.empty()) {
+        Info.DerefRegions.push_back(Info.Regions.front());
+        Info.Regions.erase(Info.Regions.begin());
+      }
+      Info.Type = pointeeOf(Info.Type);
+      break;
+    case Projection::Index:
+      if (!Info.Type.isNull()) {
+        if (const ArrayType *AT = Info.Type->getAsArrayTypeUnsafe())
+          Info.Type = AT->getElementType();
+        else
+          Info.Type = pointeeOf(Info.Type);
+      }
+      break;
+    case Projection::Field: {
+      QualType FT = Proj.Member->getType();
+      llvm::SmallVector<LifetimeArg, 4> Args;
+      if (!FT->isDependentType())
+        Ctx.collectLifetimeArgs(FT, Args);
+      llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
+      Info.Regions.clear();
+      for (const LifetimeArg &A : Args) {
+        if (A.getKind() == LifetimeArg::ClassParam &&
+            A.getIndex() < Object.size())
+          Info.Regions.push_back(Object[A.getIndex()]);
+        else if (A.getKind() == LifetimeArg::Static)
+          Info.Regions.push_back(RI.StaticRegion);
+        else
+          Info.Regions.push_back(tiedTo(Object));
+      }
+      Info.Type = FT;
+      break;
+    }
+    case Projection::Base: {
+      unsigned N = Ctx.getNumClassLifetimeParams(Proj.BaseClass);
+      llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
+      Info.Regions.clear();
+      for (unsigned I = 0; I < N; ++I)
+        Info.Regions.push_back(tiedTo(Object));
+      Info.Type = Ctx.getCanonicalTagType(Proj.BaseClass);
+      break;
+    }
+    }
+  }
+  return Info;
+}
+
+llvm::SmallVector<RegionId, 4>
+ConstraintBuilder::operandRegions(const Operand &O) {
+  if (O.K != Operand::Constant)
+    return placeInfo(O.P).Regions;
+  // A constant with lifetimes (a null borrow) outlives everything.
+  llvm::SmallVector<RegionId, 4> R;
+  if (O.Value)
+    R.append(countRegions(Ctx, O.Value->getType()), RI.StaticRegion);
+  return R;
+}
+
+void ConstraintBuilder::flowAll(llvm::ArrayRef<RegionId> Src,
+                                llvm::ArrayRef<RegionId> Dest) {
+  for (RegionId S : Src)
+    for (RegionId D : Dest)
+      outlives(S, D);
+}
+
+void ConstraintBuilder::flow(llvm::ArrayRef<RegionId> Src,
+                             llvm::ArrayRef<RegionId> Dest,
+                             llvm::ArrayRef<bool> Invariant) {
+  if (Src.size() != Dest.size()) {
+    flowAll(Src, Dest);
+    return;
+  }
+  for (size_t I = 0; I < Src.size(); ++I) {
+    outlives(Src[I], Dest[I]);
+    if (I < Invariant.size() && Invariant[I])
+      outlives(Dest[I], Src[I]);
+  }
+}
+
+void ConstraintBuilder::flow(llvm::ArrayRef<RegionId> Src,
+                             const PlaceInfo &Dest) {
+  llvm::SmallVector<bool, 4> Inv;
+  collectVariance(Ctx, Dest.Type, Inv);
+  if (Inv.size() != Dest.Regions.size())
+    Inv.assign(Dest.Regions.size(), true);
+  flow(Src, Dest.Regions, Inv);
+}
+
+void ConstraintBuilder::visitAssign(const Statement &S) {
+  const Rvalue &RV = S.Value;
+  PlaceInfo Dest = placeInfo(*S.Dest);
+  switch (RV.K) {
+  case Rvalue::Borrow:
+  case Rvalue::SharedBorrow: {
+    PlaceInfo Src = placeInfo(RV.P);
+    // A reborrow through a borrow can't outlive that borrow.
+    for (RegionId R : Src.DerefRegions)
+      outlives(R, RV.LoanRegion);
+    llvm::ArrayRef<RegionId> DestRegions = Dest.Regions;
+    llvm::SmallVector<bool, 4> Inv;
+    collectVariance(Ctx, Dest.Type, Inv);
+    if (Inv.size() != DestRegions.size())
+      Inv.assign(DestRegions.size(), true);
+    if (!DestRegions.empty()) {
+      outlives(RV.LoanRegion, DestRegions.front());
+      flow(Src.Regions, DestRegions.drop_front(),
+           llvm::ArrayRef<bool>(Inv).drop_front());
+    }
+    Loan L;
+    L.P = RV.P;
+    L.Mutable = RV.K == Rvalue::Borrow;
+    L.Region = RV.LoanRegion;
+    L.Where = Where;
+    L.Loc = RV.Origin ? RV.Origin->getExprLoc() : S.Loc;
+    RI.Loans.push_back(std::move(L));
+    return;
+  }
+  case Rvalue::AddressOf:
+    flow(placeInfo(RV.P).Regions, Dest);
+    return;
+  case Rvalue::Use:
+  case Rvalue::Unary:
+  case Rvalue::Binary:
+  case Rvalue::Cast:
+    for (const Operand &O : RV.Operands)
+      flow(operandRegions(O), Dest);
+    return;
+  case Rvalue::Aggregate:
+    // Array elements have the array's regions; a class's members map onto
+    // its lifetime parameters in ways the operands don't record.
+    for (const Operand &O : RV.Operands) {
+      if (!Dest.Type.isNull() && Dest.Type->isArrayType())
+        flow(operandRegions(O), Dest);
+      else
+        flowAll(operandRegions(O), Dest.Regions);
+    }
+    return;
+  case Rvalue::Opaque:
+    for (const Operand &O : RV.Operands)
+      flowAll(operandRegions(O), Dest.Regions);
+    return;
+  }
+}
+
+/// The number of leading arguments of a call that aren't in the callee's
+/// parameter list (the object argument of a member call).
+static unsigned objectArgumentCount(const Statement &S) {
+  if (!S.Origin || S.Args.empty())
+    return 0;
+  if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(S.Origin))
+    return MCE->getImplicitObjectArgument() ? 1 : 0;
+  if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(S.Origin))
+    if (const auto *M = dyn_cast_or_null<CXXMethodDecl>(OCE->getDirectCallee()))
+      return M->isImplicitObjectMemberFunction() ? 1 : 0;
+  return 0;
+}
+
+void ConstraintBuilder::visitCall(const Statement &S) {
+  std::optional<PlaceInfo> Dest;
+  if (S.Dest)
+    Dest = placeInfo(*S.Dest);
+
+  llvm::SmallVector<llvm::SmallVector<RegionId, 4>, 4> ArgRegions;
+  for (const Operand &O : S.Args)
+    ArgRegions.push_back(operandRegions(O));
+
+  auto FlowEverything = [&] {
+    if (!Dest)
+      return;
+    for (const auto &R : ArgRegions)
+      flowAll(R, Dest->Regions);
+  };
+
+  const FunctionProtoType *FPT = S.CalleeType;
+  const FunctionLifetimeInfo *Info = FPT ? FPT->getLifetimeInfo() : nullptr;
+  if (!Info) {
+    FlowEverything();
+    return;
+  }
+
+  // Slice the fingerprint into each parameter type, then the return type.
+  llvm::ArrayRef<LifetimeArg> Fingerprint = Info->getArgs();
+  llvm::SmallVector<llvm::ArrayRef<LifetimeArg>, 4> ParamArgs;
+  size_t Pos = 0;
+  for (QualType PT : FPT->getParamTypes()) {
+    unsigned N = countRegions(Ctx, PT);
+    if (Pos + N > Fingerprint.size()) {
+      FlowEverything();
+      return;
+    }
+    ParamArgs.push_back(Fingerprint.slice(Pos, N));
+    Pos += N;
+  }
+  QualType ResultTy = FPT->getReturnType();
+  unsigned NumResult = countRegions(Ctx, ResultTy);
+  if (Pos + NumResult != Fingerprint.size()) {
+    FlowEverything();
+    return;
+  }
+  llvm::ArrayRef<LifetimeArg> ResultArgs = Fingerprint.slice(Pos, NumResult);
+
+  // Each call instantiates the callee's lifetime parameters afresh.
+  llvm::SmallVector<RegionId, 4> Params;
+  for (unsigned I = 0; I < Info->getNumParams(); ++I)
+    Params.push_back(RI.newRegion());
+  for (const LifetimeConstraint &C : Info->getConstraints()) {
+    if (C.Longer >= Params.size())
+      continue;
+    if (C.Shorter == LifetimeConstraint::Static)
+      outlives(Params[C.Longer], RI.StaticRegion);
+    else if (C.Shorter < Params.size())
+      outlives(Params[C.Longer], Params[C.Shorter]);
+  }
+
+  // The class's lifetime parameters, for a constructor or member function:
+  // the regions of the object constructed or called on.
+  unsigned Offset = objectArgumentCount(S);
+  llvm::ArrayRef<RegionId> ClassRegions;
+  if (isa_and_nonnull<CXXConstructorDecl>(S.Callee) && Dest)
+    ClassRegions = Dest->Regions;
+  else if (Offset)
+    ClassRegions = ArgRegions.front();
+
+  auto Map = [&](const LifetimeArg &A) -> std::optional<RegionId> {
+    switch (A.getKind()) {
+    case LifetimeArg::FunctionParam:
+      if (A.getDepth() == 0 && A.getIndex() < Params.size())
+        return Params[A.getIndex()];
+      return std::nullopt;
+    case LifetimeArg::ClassParam:
+      if (A.getIndex() < ClassRegions.size())
+        return ClassRegions[A.getIndex()];
+      return std::nullopt;
+    case LifetimeArg::Static:
+      return RI.StaticRegion;
+    default:
+      return std::nullopt;
+    }
+  };
+
+  // Arguments outlive the parameters they're passed to.
+  for (size_t I = 0; I < ParamArgs.size(); ++I) {
+    if (Offset + I >= ArgRegions.size())
+      break;
+    llvm::ArrayRef<RegionId> Arg = ArgRegions[Offset + I];
+    llvm::ArrayRef<LifetimeArg> Formal = ParamArgs[I];
+    llvm::SmallVector<bool, 4> Inv;
+    collectVariance(Ctx, FPT->getParamType(I), Inv);
+    for (size_t K = 0; K < Formal.size() && K < Arg.size(); ++K) {
+      std::optional<RegionId> R = Map(Formal[K]);
+      if (!R)
+        continue;
+      outlives(Arg[K], *R);
+      if (K < Inv.size() && Inv[K])
+        outlives(*R, Arg[K]);
+    }
+  }
+
+  // The result's lifetimes are outlived by the parameters they name. A
+  // result lifetime that names none (elision failed) may come from any
+  // argument.
+  if (!Dest)
+    return;
+  llvm::ArrayRef<RegionId> DestRegions = Dest->Regions;
+  if (DestRegions.size() != ResultArgs.size()) {
+    FlowEverything();
+    return;
+  }
+  llvm::SmallVector<bool, 4> Inv;
+  collectVariance(Ctx, ResultTy, Inv);
+  for (size_t K = 0; K < ResultArgs.size(); ++K) {
+    if (std::optional<RegionId> R = Map(ResultArgs[K])) {
+      outlives(*R, DestRegions[K]);
+      if (K < Inv.size() && Inv[K])
+        outlives(DestRegions[K], *R);
+    } else {
+      for (const auto &A : ArgRegions)
+        flowAll(A, DestRegions[K]);
+    }
+  }
+}
+
+void ConstraintBuilder::build() {
+  for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
+    const BasicBlock &Block = B.Blocks[BB];
+    for (unsigned I = 0; I < Block.Statements.size(); ++I) {
+      Where = {BB, I};
+      const Statement &S = Block.Statements[I];
+      if (S.K == Statement::Assign && S.Dest)
+        visitAssign(S);
+      else if (S.K == Statement::Call)
+        visitCall(S);
+    }
+  }
+}
+
+//===----------------------------------------------------------------------===//
+// Liveness
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// The locals a statement or terminator reads (uses) and overwrites
+/// whole (defs).
+struct UseDef {
+  llvm::SmallVector<LocalId, 4> Uses;
+  llvm::SmallVector<LocalId, 2> Defs;
+
+  void usePlace(const Place &P) {
+    Uses.push_back(P.Local);
+    for (const Projection &Proj : P.Projections)
+      if (Proj.K == Projection::Index)
+        Uses.push_back(Proj.IndexLocal);
+  }
+  void useOperand(const Operand &O) {
+    if (O.K != Operand::Constant)
+      usePlace(O.P);
+  }
+  /// Writing a whole local defines it; writing part of one, or through
+  /// it, reads it.
+  void writePlace(const Place &P) {
+    if (P.isLocal())
+      Defs.push_back(P.Local);
+    else
+      usePlace(P);
+  }
+
+  explicit UseDef(const Statement &S) {
+    switch (S.K) {
+    case Statement::Assign:
+      for (const Operand &O : S.Value.Operands)
+        useOperand(O);
+      if (S.Value.K == Rvalue::Borrow || S.Value.K == Rvalue::SharedBorrow ||
+          S.Value.K == Rvalue::AddressOf)
+        usePlace(S.Value.P);
+      if (S.Dest)
+        writePlace(*S.Dest);
+      break;
+    case Statement::Call:
+      if (S.CalleeOperand)
+        useOperand(*S.CalleeOperand);
+      for (const Operand &O : S.Args)
+        useOperand(O);
+      if (S.Dest)
+        writePlace(*S.Dest);
+      break;
+    case Statement::StorageLive:
+    case Statement::StorageDead:
+      Defs.push_back(S.Target.Local);
+      break;
+    case Statement::Drop:
+      usePlace(S.Target);
+      break;
+    }
+  }
+
+  UseDef(const Terminator &T, const Body &B) {
+    if (T.Condition)
+      useOperand(*T.Condition);
+    if (T.K == Terminator::Return && !B.Locals.empty() &&
+        B.Locals[0].K == Local::Return)
+      Uses.push_back(0);
+  }
+};
+} // namespace
+
+//===----------------------------------------------------------------------===//
+// RegionInference
+//===----------------------------------------------------------------------===//
+
+RegionInference::RegionInference(const ASTContext &Ctx, const Body &B)
+    : Ctx(Ctx), B(B) {
+  for (const BasicBlock &Block : B.Blocks) {
+    BlockStart.push_back(NumPoints);
+    NumPoints += Block.Statements.size() + 1;
+  }
+
+  RegionValues.assign(B.NumRegions, llvm::BitVector(NumPoints));
+  Universal.resize(B.NumRegions);
+  StaticRegion = newRegion();
+  Universal.set(StaticRegion);
+  for (const Local &L : B.Locals)
+    if (L.K == Local::Return || L.K == Local::Param || L.K == Local::NonLocal)
+      for (RegionId R : L.Regions)
+        Universal.set(R);
+
+  ConstraintBuilder(*this, Ctx).build();
+  computeLiveness();
+  addLivenessToRegions();
+  solve();
+  computeLoansInScope();
+}
+
+RegionId RegionInference::newRegion() {
+  RegionValues.emplace_back(NumPoints);
+  Universal.resize(RegionValues.size());
+  return RegionValues.size() - 1;
+}
+
+Location RegionInference::location(PointId P) const {
+  auto It = llvm::upper_bound(BlockStart, P);
+  BlockId BB = (It - BlockStart.begin()) - 1;
+  return {BB, P - BlockStart[BB]};
+}
+
+void RegionInference::computeLiveness() {
+  // Only locals with regions matter; they're numbered densely.
+  TrackedIndex.assign(B.Locals.size(), -1);
+  for (LocalId L = 0; L < B.Locals.size(); ++L)
+    if (!B.Locals[L].Regions.empty()) {
+      TrackedIndex[L] = Tracked.size();
+      Tracked.push_back(L);
+    }
+  unsigned NumLocals = Tracked.size();
+  LiveIn.assign(NumPoints, llvm::BitVector(NumLocals));
+  std::vector<llvm::BitVector> BlockLiveIn(B.Blocks.size(),
+                                           llvm::BitVector(NumLocals));
+  bool Changed = true;
+  while (Changed) {
+    Changed = false;
+    for (BlockId BB = B.Blocks.size(); BB-- > 0;) {
+      const BasicBlock &Block = B.Blocks[BB];
+      llvm::BitVector Live(NumLocals);
+      for (BlockId Succ : Block.Term.Targets)
+        Live |= BlockLiveIn[Succ];
+      auto Transfer = [&](const UseDef &UD, PointId P) {
+        for (LocalId D : UD.Defs)
+          if (TrackedIndex[D] >= 0)
+            Live.reset(TrackedIndex[D]);
+        for (LocalId U : UD.Uses)
+          if (TrackedIndex[U] >= 0)
+            Live.set(TrackedIndex[U]);
+        LiveIn[P] = Live;
+      };
+      Transfer(UseDef(Block.Term, B), point({BB, (unsigned)Block.Statements.size()}));
+      for (unsigned I = Block.Statements.size(); I-- > 0;)
+        Transfer(UseDef(Block.Statements[I]), point({BB, I}));
+      if (Live != BlockLiveIn[BB]) {
+        BlockLiveIn[BB] = Live;
+        Changed = true;
+      }
+    }
+  }
+}
+
+void RegionInference::addLivenessToRegions() {
+  for (RegionId R = 0; R < RegionValues.size(); ++R)
+    if (Universal.test(R))
+      RegionValues[R].set();
+  for (PointId P = 0; P < NumPoints; ++P)
+    for (unsigned L : LiveIn[P].set_bits())
+      for (RegionId R : B.Locals[Tracked[L]].Regions)
+        RegionValues[R].set(P);
+}
+
+void RegionInference::solve() {
+  bool Changed = true;
+  while (Changed) {
+    Changed = false;
+    for (const OutlivesConstraint &C : Constraints) {
+      llvm::BitVector &Longer = RegionValues[C.Longer];
+      const llvm::BitVector &Shorter = RegionValues[C.Shorter];
+      if (!Shorter.test(Longer))
+        continue;
+      Longer |= Shorter;
+      Changed = true;
+    }
+  }
+}
+
+/// Whether a loan of \p Borrowed reaches its memory through \p L: \p
+/// Borrowed starts at local \p L and dereferences it.
+static bool isThroughLocal(const Place &Borrowed, LocalId L) {
+  if (Borrowed.Local != L)
+    return false;
+  for (const Projection &Proj : Borrowed.Projections)
+    if (Proj.K == Projection::Deref)
+      return true;
+  return false;
+}
+
+void RegionInference::computeLoansInScope() {
+  unsigned NumLoans = Loans.size();
+  LoansInScope.assign(NumPoints, llvm::BitVector(NumLoans));
+  if (!NumLoans)
+    return;
+
+  // The loans each point issues.
+  std::vector<llvm::SmallVector<LoanId, 1>> Issued(NumPoints);
+  for (LoanId I = 0; I < NumLoans; ++I)
+    Issued[point(Loans[I].Where)].push_back(I);
+
+  std::vector<llvm::BitVector> BlockIn(B.Blocks.size(),
+                                       llvm::BitVector(NumLoans));
+  bool Changed = true;
+  while (Changed) {
+    Changed = false;
+    for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
+      const BasicBlock &Block = B.Blocks[BB];
+      llvm::BitVector State = BlockIn[BB];
+      for (unsigned I = 0; I <= Block.Statements.size(); ++I) {
+        PointId P = point({BB, I});
+        // A loan whose region doesn't reach this point has ended.
+        for (unsigned L : State.set_bits())
+          if (!RegionValues[Loans[L].Region].test(P))
+            State.reset(L);
+        LoansInScope[P] = State;
+        if (I == Block.Statements.size())
+          break;
+        const Statement &S = Block.Statements[I];
+        // Overwriting or ending a local ends the loans that reach their
+        // place through its old value; ending a local also ends the loans
+        // of the local itself.
+        std::optional<LocalId> Overwritten;
+        bool Ended = false;
+        if ((S.K == Statement::Assign || S.K == Statement::Call) && S.Dest &&
+            S.Dest->isLocal())
+          Overwritten = S.Dest->Local;
+        else if (S.K == Statement::StorageDead) {
+          Overwritten = S.Target.Local;
+          Ended = true;
+        }
+        if (Overwritten)
+          for (unsigned L : State.set_bits())
+            if (isThroughLocal(Loans[L].P, *Overwritten) ||
+                (Ended && Loans[L].P.Local == *Overwritten))
+              State.reset(L);
+        for (LoanId L : Issued[P])
+          State.set(L);
+      }
+      for (BlockId Succ : Block.Term.Targets) {
+        llvm::BitVector Old = BlockIn[Succ];
+        BlockIn[Succ] |= State;
+        if (BlockIn[Succ] != Old)
+          Changed = true;
+      }
+    }
+  }
+}
+
+//===----------------------------------------------------------------------===//
+// Printing
+//===----------------------------------------------------------------------===//
+
+/// Prints a set of points as bbN[a-b] ranges.
+static void printPoints(llvm::raw_ostream &OS, const RegionInference &RI,
+                        const llvm::BitVector &Points) {
+  OS << "{";
+  bool First = true;
+  int P = Points.find_first();
+  while (P != -1) {
+    Location Start = RI.location(P);
+    int End = P;
+    while (true) {
+      int Next = Points.find_next(End);
+      if (Next != End + 1 || RI.location(Next).Block != Start.Block)
+        break;
+      End = Next;
+    }
+    OS << (First ? "" : ", ") << "bb" << Start.Block << "[" << Start.Index;
+    if (End != P)
+      OS << "-" << RI.location(End).Index;
+    OS << "]";
+    First = false;
+    P = Points.find_next(End);
+  }
+  OS << "}";
+}
+
+void RegionInference::print(llvm::raw_ostream &OS,
+                            const ASTContext &Ctx) const {
+  OS << "regions";
+  if (const auto *ND = dyn_cast_or_null<NamedDecl>(B.Function)) {
+    OS << " ";
+    ND->printName(OS, Ctx.getPrintingPolicy());
+  }
+  OS << "\n";
+  for (LocalId L = 0; L < B.Locals.size(); ++L) {
+    const Local &Loc = B.Locals[L];
+    if (Loc.Regions.empty())
+      continue;
+    OS << "  live _" << L << ": ";
+    llvm::BitVector Points(NumPoints);
+    for (PointId P = 0; P < NumPoints; ++P)
+      if (isLiveAt(L, P))
+        Points.set(P);
+    printPoints(OS, *this, Points);
+    OS << "\n";
+  }
+  for (RegionId R = 0; R < RegionValues.size(); ++R) {
+    OS << "  '";
+    if (R == StaticRegion)
+      OS << "static";
+    else
+      OS << R;
+    OS << ": ";
+    if (Universal.test(R))
+      OS << "universal";
+    else
+      printPoints(OS, *this, RegionValues[R]);
+    OS << "\n";
+  }
+  for (const OutlivesConstraint &C : Constraints) {
+    auto Name = [&](RegionId R) {
+      return R == StaticRegion ? std::string("static") : std::to_string(R);
+    };
+    OS << "  '" << Name(C.Longer) << " : '" << Name(C.Shorter) << " @ bb"
+       << C.Where.Block << "[" << C.Where.Index << "]\n";
+  }
+  for (LoanId L = 0; L < Loans.size(); ++L) {
+    const Loan &Ln = Loans[L];
+    OS << "  loan L" << L << ": " << (Ln.Mutable ? "^'" : "^const'")
+       << Ln.Region << " ";
+    printPlace(OS, Ln.P);
+    OS << " at bb" << Ln.Where.Block << "[" << Ln.Where.Index
+       << "], in scope at ";
+    llvm::BitVector Points(NumPoints);
+    for (PointId P = 0; P < NumPoints; ++P)
+      if (LoansInScope[P].test(L))
+        Points.set(P);
+    printPoints(OS, *this, Points);
+    OS << "\n";
+  }
+}

@@ -65,7 +65,9 @@ static void printFunctionName(llvm::raw_ostream &OS, const FunctionDecl *FD,
   FD->printQualifiedName(OS, Policy);
 }
 
-void Printer::printPlace(const Place &P) {
+void Printer::printPlace(const Place &P) { safecxx::mir::printPlace(OS, P); }
+
+void safecxx::mir::printPlace(llvm::raw_ostream &OS, const Place &P) {
   // Derefs wrap everything before them: (*_1).f
   std::string S = "_" + std::to_string(P.Local);
   for (const Projection &Proj : P.Projections) {

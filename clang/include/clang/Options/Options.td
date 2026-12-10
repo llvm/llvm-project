@@ -2130,6 +2130,12 @@ def fsafecxx_dump_mir : Flag<["-"], "fsafecxx-dump-mir">,
   HelpText<"Safe C++: print the MIR of each function definition in a file "
            "where the safety feature is on">,
   MarshallingInfoFlag<LangOpts<"SafeCxxDumpMIR">>;
+def fsafecxx_dump_regions : Flag<["-"], "fsafecxx-dump-regions">,
+  Visibility<[CC1Option]>,
+  HelpText<"Safe C++: print the liveness, region values, outlives-constraints "
+           "and loans of each function definition in a file where the safety "
+           "feature is on">,
+  MarshallingInfoFlag<LangOpts<"SafeCxxDumpRegions">>;
 
 defm bounds_safety : BoolFOption<
   "experimental-bounds-safety",

@@ -20,6 +20,7 @@
 #include "clang/AST/StmtCXX.h"
 #include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
+#include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
@@ -634,6 +635,10 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
         Diag(U.Decl->getLocation(), diag::note_safecxx_uninitialized_declared)
             << U.Decl->getName();
       });
+
+  safecxx::mir::RegionInference Regions(Context, *MIR);
+  if (getLangOpts().SafeCxxDumpRegions)
+    Regions.print(llvm::outs(), Context);
 }
 
 ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,
