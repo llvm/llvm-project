@@ -1,0 +1,34 @@
+; Verify that Windows backslash path separators (both single '\' and doubled
+; '\\') in resource filenames resolve across BITMAP, ICON, and RCDATA resources
+; on all hosts. On POSIX hosts, '\' is converted to '/' before file lookup.
+
+; RUN: rm -rf %t
+; RUN: mkdir -p %t/subdir
+; RUN: cp %p/Inputs/nested/nested_bitmap.bmp %t/subdir/image.bmp
+; RUN: cp %p/Inputs/icon-png.ico %t/subdir/icon-png.ico
+; RUN: cp %p/Inputs/webpage1.html %t/subdir/webpage1.html
+
+; RUN: llvm-rc -no-preprocess /showIncludes /FO %t/backslash-path.res \
+; RUN:   /I %p/Inputs /I %t -- %p/Inputs/backslash-path.rc 2> %t/includes.txt
+; RUN: llvm-readobj %t/backslash-path.res | FileCheck %s
+; RUN: FileCheck --check-prefix=INCLUDES --input-file=%t/includes.txt %s
+
+; CHECK: Resource type (int): BITMAP (ID 2)
+; CHECK-NEXT: Resource name (int): 1
+; CHECK: Resource type (int): BITMAP (ID 2)
+; CHECK-NEXT: Resource name (int): 2
+; CHECK: Resource type (int): BITMAP (ID 2)
+; CHECK-NEXT: Resource name (int): 3
+; CHECK: Resource type (int): ICON (ID 3)
+; CHECK: Resource type (int): GROUP_ICON (ID 14)
+; CHECK-NEXT: Resource name (int): 4
+; CHECK: Resource type (int): RCDATA (ID 10)
+; CHECK-NEXT: Resource name (int): 5
+
+; Doubled backslashes are not unescaped yet, so they show up as a doubled
+; separator, which file lookup treats like a single one.
+; INCLUDES: Note: including file: {{.*}}subdir{{/|\\}}image.bmp
+; INCLUDES: Note: including file: {{.*}}nested{{[/\\]+}}nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}nested{{/|\\}}nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}subdir{{/|\\}}icon-png.ico
+; INCLUDES: Note: including file: {{.*}}subdir{{[/\\]+}}webpage1.html

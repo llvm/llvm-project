@@ -550,6 +550,7 @@ mlir_c_api_cc_library(
         "include/mlir-c/Support.h",
         "include/mlir/CAPI/AffineExpr.h",
         "include/mlir/CAPI/AffineMap.h",
+        "include/mlir/CAPI/CallbackModelRegistry.h",
         "include/mlir/CAPI/Diagnostics.h",
         "include/mlir/CAPI/Dominance.h",
         "include/mlir/CAPI/IR.h",
