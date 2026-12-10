@@ -1,5 +1,9 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202x -finclude-default-header -ffp-contract=off -frounding-math -ffp-exception-behavior=strict -ast-dump -verify %s | FileCheck %s
-// expected-no-diagnostics
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202x -finclude-default-header -ffp-contract=off -frounding-math -ffp-exception-behavior=strict -fno-fast-math -complex-range=full -ast-dump -verify %s | FileCheck %s
+// expected-warning@* {{overriding currently unsupported rounding mode on this target}}
+// expected-warning@* {{overriding currently unsupported use of floating point exceptions on this target}}
+
+using hlsl::float4;
+using hlsl::float2x2;
 
 // CHECK-LABEL: TypedefDecl {{.*}} pfloat 'float'
 // CHECK-NEXT: BuiltinType {{.*}} 'float'

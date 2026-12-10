@@ -1,9 +1,8 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -fsyntax-only -verify=expected %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -ffp-contract=off -ffp-exception-behavior=strict -fsyntax-only -verify=expected %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -ffp-contract=off -frounding-math -fsyntax-only -verify=expected %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -ffp-contract=fast -frounding-math -ffp-exception-behavior=strict -fsyntax-only -verify=expected %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -ffp-contract=off -frounding-math -ffp-exception-behavior=strict -fsyntax-only -verify=strict %s
+// RUN: %clang_dxc -T lib_6_3 -Gis -fsyntax-only -Wno-unused-command-line-argument -Xclang -verify=rounding,exceptions %s
 
-// strict-no-diagnostics
+// DXIL currently disables strict rounding and exception handling, even with -Gis.
+// rounding-warning@* {{overriding currently unsupported rounding mode on this target}}
+// exceptions-warning@* {{overriding currently unsupported use of floating point exceptions on this target}}
 
 precise float value; // expected-error {{'precise' currently requires IEEE-strict floating-point mode as a temporary implementation limitation; enable it with '-Gis'}}

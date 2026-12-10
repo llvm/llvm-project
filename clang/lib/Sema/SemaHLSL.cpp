@@ -3164,7 +3164,8 @@ void SemaHLSL::handleParamModifierAttr(Decl *D, const ParsedAttr &AL) {
 
 void SemaHLSL::handlePreciseAttr(Decl *D, const ParsedAttr &AL) {
   const LangOptions &LO = SemaRef.getLangOpts();
-  if (!LO.RoundingMath || LO.getFPExceptionMode() != LangOptions::FPE_Strict ||
+  if (LO.FastMath || LO.UnsafeFPMath || LO.AllowFPReassoc || LO.NoHonorNaNs ||
+      LO.NoHonorInfs || LO.NoSignedZero || LO.AllowRecip || LO.ApproxFunc ||
       LO.getDefaultFPContractMode() != LangOptions::FPM_Off) {
     Diag(AL.getLoc(), diag::err_hlsl_precise_requires_gis);
     return;
