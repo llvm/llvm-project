@@ -170,7 +170,8 @@ private:
   /// Points, then one end marker per universal region.
   unsigned NumElements = 0;
   std::vector<UniversalRegion> Universals;
-  /// Declared outlives-constraints between universal regions.
+  /// Outlives-constraints between universal regions that the signature
+  /// declares or that its types imply.
   std::vector<llvm::SmallVector<unsigned, 2>> DeclaredEdges;
   /// For an end marker in a region, the constraint that put it there.
   llvm::DenseMap<std::pair<RegionId, unsigned>, unsigned> EndCause;

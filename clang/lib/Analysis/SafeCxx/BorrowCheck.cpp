@@ -169,8 +169,13 @@ void Checker::collect(const Statement &S) {
       add(BorrowConflict::SharedBorrow, RV.P, Depth::Deep, Loc);
       break;
     case Rvalue::AddressOf:
-      add(RV.Mutable ? BorrowConflict::MutableAddress : BorrowConflict::Read,
-          RV.P, Depth::Deep, Loc);
+      // The object of an assignment operator is overwritten, its old value
+      // dropped, as for an assignment.
+      if (RV.Assigns)
+        add(BorrowConflict::Write, RV.P, Depth::Drop, Loc);
+      else
+        add(RV.Mutable ? BorrowConflict::MutableAddress : BorrowConflict::Read,
+            RV.P, Depth::Deep, Loc);
       break;
     default:
       break;

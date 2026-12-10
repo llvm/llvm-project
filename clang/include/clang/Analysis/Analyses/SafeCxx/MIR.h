@@ -175,6 +175,9 @@ struct Rvalue {
   RegionId LoanRegion = 0;
   /// For AddressOf, whether the address allows writes.
   bool Mutable = false;
+  /// For AddressOf, whether it is the object of a copy or move assignment
+  /// operator, which replaces the object's value.
+  bool Assigns = false;
   /// For Unary and Binary, the operator (UnaryOperatorKind or
   /// BinaryOperatorKind); for Cast, the CastKind.
   unsigned Opcode = 0;

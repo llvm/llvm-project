@@ -590,6 +590,35 @@ static bool sliceFingerprint(
   return true;
 }
 
+/// For each borrow in \p T, the position of its own lifetime and the range
+/// of positions in what it refers to, in collectLifetimeArgs order.
+namespace {
+struct BorrowNesting {
+  unsigned Own;
+  unsigned Begin, End;
+};
+} // namespace
+static void collectBorrowNesting(const ASTContext &Ctx, QualType T,
+                                 unsigned &Pos,
+                                 llvm::SmallVectorImpl<BorrowNesting> &Out) {
+  if (T.isNull())
+    return;
+  T = T.getCanonicalType();
+  if (const auto *BT = T->getAs<BorrowType>()) {
+    unsigned Own = Pos++;
+    unsigned Begin = Pos;
+    collectBorrowNesting(Ctx, BT->getPointeeType(), Pos, Out);
+    Out.push_back({Own, Begin, Pos});
+    return;
+  }
+  if (T->isPointerType() || T->isReferenceType())
+    return collectBorrowNesting(Ctx, T->getPointeeType(), Pos, Out);
+  if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
+    return collectBorrowNesting(Ctx, AT->getElementType(), Pos, Out);
+  if (const auto *RD = T->getAsCXXRecordDecl())
+    Pos += Ctx.getNumClassLifetimeParams(RD);
+}
+
 void RegionInference::createUniversalRegions() {
   const auto *FD = B.Function;
   const auto *FPT =
@@ -633,6 +662,8 @@ void RegionInference::createUniversalRegions() {
     unsigned Universal;
   };
   llvm::SmallVector<Binding, 8> Bindings;
+  // Implied bounds: what a borrow of the signature refers to outlives it.
+  llvm::SmallVector<std::pair<unsigned, unsigned>, 8> Implied;
   for (const Local &L : B.Locals) {
     if (L.Regions.empty() ||
         (L.K != Local::Return && L.K != Local::Param && L.K != Local::NonLocal))
@@ -682,6 +713,20 @@ void RegionInference::createUniversalRegions() {
         Universals[*U].Name = "the lifetime of " + Owner;
       Bindings.push_back({L.Regions[K], *U});
     }
+    if (L.K == Local::NonLocal)
+      continue;
+    llvm::SmallVector<BorrowNesting, 4> Nesting;
+    unsigned Pos = 0;
+    collectBorrowNesting(Ctx, L.Type, Pos, Nesting);
+    if (Pos != L.Regions.size())
+      continue;
+    auto UniversalAt = [&](unsigned K) {
+      return Bindings[Bindings.size() - L.Regions.size() + K].Universal;
+    };
+    for (const BorrowNesting &N : Nesting)
+      for (unsigned K = N.Begin; K < N.End; ++K)
+        if (UniversalAt(K) != UniversalAt(N.Own))
+          Implied.push_back({UniversalAt(K), UniversalAt(N.Own)});
   }
   for (UniversalRegion &U : Universals)
     if (U.Name.empty())
@@ -711,8 +756,13 @@ void RegionInference::createUniversalRegions() {
     Constraints.push_back({UR, Bd.Local, Signature});
   }
 
-  // Declared outlives-constraints.
+  // Declared outlives-constraints, and those implied by the types.
   DeclaredEdges.resize(Universals.size());
+  for (auto [Longer, Shorter] : Implied) {
+    DeclaredEdges[Longer].push_back(Shorter);
+    Constraints.push_back(
+        {Universals[Longer].Region, Universals[Shorter].Region, Signature});
+  }
   if (Info)
     for (const LifetimeConstraint &C : Info->getConstraints()) {
       unsigned Longer = FirstFunctionParam + C.Longer;
@@ -784,8 +834,19 @@ void RegionInference::checkUniversalRegions(
     llvm::function_ref<void(const FreeRegionError &)> Report) const {
   for (unsigned U = 1; U < Universals.size(); ++U) {
     const llvm::BitVector &Value = RegionValues[Universals[U].Region];
+    auto Missing = [&](unsigned V) {
+      return Value.test(NumPoints + V) && !isDeclaredOutlives(U, V);
+    };
     for (unsigned V = 0; V < Universals.size(); ++V) {
-      if (!Value.test(NumPoints + V) || isDeclaredOutlives(U, V))
+      if (!Missing(V))
+        continue;
+      // Report only what isn't a consequence of another missing relation:
+      // if U must outlive W and W outlives V, U : V follows from U : W.
+      bool Implied = false;
+      for (unsigned W = 0; W < Universals.size() && !Implied; ++W)
+        Implied = W != V && Missing(W) && isDeclaredOutlives(W, V) &&
+                  !isDeclaredOutlives(V, W);
+      if (Implied)
         continue;
       // Follow the end marker back to the first statement that moved it.
       SourceLocation Loc;

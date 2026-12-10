@@ -163,7 +163,8 @@ private:
   /// The argument for a parameter of type \p ParamTy (null for a variadic
   /// argument).
   Operand argument(const Expr *Arg, QualType ParamTy);
-  Operand addressOf(const Place &P, QualType PointeeTy, const Expr *E);
+  Operand addressOf(const Place &P, QualType PointeeTy, const Expr *E,
+                    bool Assigns = false);
   void deliverArm(const Expr *E, const Value &V);
 
   // CFG elements.
@@ -479,11 +480,12 @@ Place Builder::derefOf(const Operand &O, const Expr *E) {
 }
 
 Operand Builder::addressOf(const Place &P, QualType PointeeTy,
-                           const Expr *E) {
+                           const Expr *E, bool Assigns) {
   Rvalue RV;
   RV.K = Rvalue::AddressOf;
   RV.P = P;
   RV.Mutable = !PointeeTy.isConstQualified();
+  RV.Assigns = Assigns;
   RV.Origin = E;
   LocalId T = newTemp(Ctx.getPointerType(PointeeTy), E);
   emitAssign(Place(T), std::move(RV), E->getExprLoc(), E);
@@ -1006,8 +1008,9 @@ Value Builder::lowerCall(const CallExpr *CE) {
     const Expr *Obj = Args.front();
     St.Args.push_back(addressOf(
         toPlace(lower(Obj), Obj),
-        Method->isConst() ? Obj->getType().withConst() : Obj->getType(),
-        Obj));
+        Method->isConst() ? Obj->getType().withConst() : Obj->getType(), Obj,
+        Method->isCopyAssignmentOperator() ||
+            Method->isMoveAssignmentOperator()));
     Args = Args.drop_front();
   } else if (!Callee) {
     St.CalleeOperand = toOperand(lower(CE->getCallee()), CE->getCallee());
