@@ -346,7 +346,7 @@ define <vscale x 4 x i32> @constant_sdiv_with_overflow(<vscale x 4 x i1> %pg) #0
 define <vscale x 4 x i32> @sdiv_by_self(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @sdiv_by_self(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R:%.*]] = select <vscale x 4 x i1> [[PG]], <vscale x 4 x i32> splat (i32 1), <vscale x 4 x i32> [[A]]
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[A]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %r = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %a)
@@ -369,7 +369,9 @@ define <vscale x 4 x i32> @sdiv_by_one(<vscale x 4 x i1> %pg, <vscale x 4 x i32>
 define <vscale x 4 x i32> @sdiv_by_zero_or_one(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @sdiv_by_zero_or_one(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[A]]
+; CHECK-NEXT:    [[DEN:%.*]] = and <vscale x 4 x i32> [[B]], splat (i32 1)
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[DEN]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %den = and <vscale x 4 x i32> %b, splat (i32 1)
   %r = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %den)
@@ -382,8 +384,8 @@ define <vscale x 4 x i32> @sdiv_by_zero_or_one(<vscale x 4 x i1> %pg, <vscale x 
 define <vscale x 4 x i32> @sdiv_by_known_factor(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @sdiv_by_known_factor(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[NUM:%.*]] = select <vscale x 4 x i1> [[PG]], <vscale x 4 x i32> splat (i32 1), <vscale x 4 x i32> [[B]]
-; CHECK-NEXT:    [[R:%.*]] = mul nsw <vscale x 4 x i32> [[A]], [[NUM]]
+; CHECK-NEXT:    [[NUM:%.*]] = mul nsw <vscale x 4 x i32> [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[NUM]], <vscale x 4 x i32> [[B]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %num = mul nsw <vscale x 4 x i32> %a, %b
@@ -398,7 +400,8 @@ define <vscale x 4 x i32> @sdiv_by_known_factor(<vscale x 4 x i1> %pg, <vscale x
 define <vscale x 4 x i32> @sdiv_with_potential_overflow(<vscale x 4 x i1> %pg, <vscale x 4 x i1> %a) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @sdiv_with_potential_overflow(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i1> [[A:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R:%.*]] = select <vscale x 4 x i1> [[PG]], <vscale x 4 x i32> splat (i32 -1073741824), <vscale x 4 x i32> splat (i32 -2147483648)
+; CHECK-NEXT:    [[DEN:%.*]] = select <vscale x 4 x i1> [[A]], <vscale x 4 x i32> splat (i32 -1), <vscale x 4 x i32> splat (i32 2)
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> splat (i32 -2147483648), <vscale x 4 x i32> [[DEN]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %den = select <vscale x 4 x i1> %a, <vscale x 4 x i32> splat (i32 -1), <vscale x 4 x i32> splat (i32 2)
@@ -526,7 +529,7 @@ define <vscale x 4 x i32> @constant_udiv_by_zero(<vscale x 4 x i1> %pg) #0 {
 define <vscale x 4 x i32> @udiv_by_self(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @udiv_by_self(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R:%.*]] = select <vscale x 4 x i1> [[PG]], <vscale x 4 x i32> splat (i32 1), <vscale x 4 x i32> [[A]]
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.udiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[A]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %r = call <vscale x 4 x i32> @llvm.aarch64.sve.udiv.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %a)
@@ -539,7 +542,9 @@ define <vscale x 4 x i32> @udiv_by_self(<vscale x 4 x i1> %pg, <vscale x 4 x i32
 define <vscale x 4 x i32> @udiv_by_zero_or_one(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @udiv_by_zero_or_one(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[A]]
+; CHECK-NEXT:    [[DEN:%.*]] = and <vscale x 4 x i32> [[B]], splat (i32 1)
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.udiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[DEN]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %den = and <vscale x 4 x i32> %b, splat (i32 1)
   %r = call <vscale x 4 x i32> @llvm.aarch64.sve.udiv.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %den)
@@ -552,8 +557,8 @@ define <vscale x 4 x i32> @udiv_by_zero_or_one(<vscale x 4 x i1> %pg, <vscale x 
 define <vscale x 4 x i32> @udiv_by_known_factor(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
 ; CHECK-LABEL: define <vscale x 4 x i32> @udiv_by_known_factor(
 ; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[NUM:%.*]] = select <vscale x 4 x i1> [[PG]], <vscale x 4 x i32> splat (i32 1), <vscale x 4 x i32> [[B]]
-; CHECK-NEXT:    [[R:%.*]] = mul nuw <vscale x 4 x i32> [[A]], [[NUM]]
+; CHECK-NEXT:    [[NUM:%.*]] = mul nuw <vscale x 4 x i32> [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.udiv.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[NUM]], <vscale x 4 x i32> [[B]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
 ;
   %num = mul nuw <vscale x 4 x i32> %a, %b

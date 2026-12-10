@@ -2142,6 +2142,41 @@ static Value *stripInactiveLanes(Value *V, const Value *Pg) {
   return V;
 }
 
+// A variant of simplifyBinOp that limits simplification to only those that
+// exactly match SVE behaviour or simplify to poison.
+static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
+                               const SimplifyQuery &Q) {
+  switch (Opcode) {
+  default:
+    break;
+  case Instruction::UDiv:
+    // x / y is undefined if y == 0.
+    if (!isKnownNonZero(RHS, Q))
+      return nullptr;
+    break;
+  case Instruction::SDiv:
+    // x / y is undefined if y == 0.
+    // x / y is undefined if x == INT_MIN and y == -1.
+    // This is harder to reason about so just bail on non-constant operands.
+    if (!match(LHS, m_AnyIntegralConstant()) ||
+        !match(RHS, m_AnyIntegralConstant()))
+      return nullptr;
+    break;
+  case Instruction::AShr:
+  case Instruction::LShr:
+  case Instruction::Shl: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)) ||
+        ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+      return nullptr;
+    break;
+  }
+  }
+
+  return simplifyBinOp(Opcode, LHS, RHS, Q);
+}
+
 static std::optional<Instruction *>
 simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
                           const SVEIntrinsicInfo &IInfo) {
@@ -2169,7 +2204,7 @@ simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
   if (auto FII = dyn_cast<FPMathOperator>(&II))
     SimpleII = simplifyBinOp(Opc, Op1, Op2, FII->getFastMathFlags(), DL);
   else
-    SimpleII = simplifyBinOp(Opc, Op1, Op2, DL);
+    SimpleII = simplifySVEBinOp(Opc, Op1, Op2, DL);
 
   // If both operands are convert.to.svbool from the same narrower predicate
   // type, try to simplify the operation at that narrower type. This is valid
