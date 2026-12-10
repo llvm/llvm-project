@@ -1486,6 +1486,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   or ambiguous overloads when they refer to the same variable template, once
   directly and once through a using-declaration. (#GH249390)
 
+- The in-class initialization of a static data member is now treated as
+  manifestly constant-evaluated when appropriate.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
