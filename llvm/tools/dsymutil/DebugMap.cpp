@@ -50,8 +50,10 @@ bool DebugMapObject::addSymbol(StringRef Name,
   if (!IsNewName) {
     // A symbol with the same name was already added. Only keep this one if
     // it has a different object address.
-    if (!ObjectAddress || lookupSymbol(Name, *ObjectAddress))
-      return true;
+    const DebugMapEntry *Known =
+        ObjectAddress ? lookupSymbol(Name, *ObjectAddress) : Entry;
+    if (Known)
+      return Known->getValue().BinaryAddress == LinkedAddress;
     Entry = DebugMapEntry::create(Name, HomonymAllocator, Mapping);
     Homonyms[{Entry->getKey(), *ObjectAddress}] = Entry;
   }

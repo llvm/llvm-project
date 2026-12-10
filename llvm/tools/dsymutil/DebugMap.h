@@ -196,7 +196,8 @@ public:
   /// Adds a symbol mapping to this DebugMapObject. Symbols with the same name
   /// are kept if they have different object addresses, like the static
   /// symbols of a library. A symbol that was already added is ignored.
-  /// \returns true.
+  /// \returns false if the symbol is ignored but has a different binary
+  /// address than the one that was already added.
   bool addSymbol(StringRef SymName, std::optional<uint64_t> ObjectAddress,
                  uint64_t LinkedAddress, uint32_t Size);
 

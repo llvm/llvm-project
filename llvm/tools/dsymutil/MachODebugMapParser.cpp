@@ -15,6 +15,8 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/DebugInfo/DWARF/DWARFCompileUnit.h"
+#include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/Path.h"
@@ -104,6 +106,18 @@ private:
   /// of their dSYMs, or to null if no usable dSYM was found.
   StringMap<DebugMapObject *> LibDebugMapObjects;
 
+  /// The source file of the current object file, from its N_SO entries.
+  SmallString<128> CurrentSourceFile;
+
+  /// The names that multiple symbols of the current library have.
+  StringSet<> CurrentLibHomonyms;
+
+  using NameToAddresses = StringMap<SmallVector<uint64_t, 1>>;
+  /// For each source file of the current library, the addresses in the
+  /// library of its symbols with a name in CurrentLibHomonyms. Computed
+  /// lazily.
+  std::optional<StringMap<NameToAddresses>> CurrentLibSourceAddresses;
+
   std::unique_ptr<DebugMap> parseOneBinary(const MachOObjectFile &MainBinary,
                                            StringRef BinaryPath);
   void handleStabDebugMap(
@@ -131,6 +145,10 @@ private:
   std::vector<StringRef> getMainBinarySymbolNames(uint64_t Value);
   void loadMainBinarySymbols(const MachOObjectFile &MainBinary);
   void loadCurrentObjectFileSymbols(const object::MachOObjectFile &Obj);
+  void loadCurrentLibSourceAddresses();
+  /// Returns the address in the current library of the symbol named \p Name
+  /// in the current source file. Warns if several symbols could be meant.
+  std::optional<uint64_t> getCurrentLibAddressFromSource(StringRef Name);
 
   void handleStabOSOEntry(uint32_t StringIndex, uint8_t Type,
                           uint8_t SectionIndex, uint16_t Flags, uint64_t Value,
@@ -198,6 +216,8 @@ void MachODebugMapParser::resetParserState() {
   CurrentDebugMapObject = nullptr;
   SkipDebugMapObject = false;
   CurrentLibAddress.reset();
+  CurrentLibHomonyms.clear();
+  CurrentLibSourceAddresses.reset();
 }
 
 /// Commons symbols won't show up in the symbol map but might need to be
@@ -729,6 +749,16 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 
   const char *Name = &MainBinaryStrings.data()[StringIndex];
 
+  // The N_SO entries ahead of an object file hold the directory and the name
+  // of its source file. An empty one ends the object file.
+  if (Type == MachO::N_SO) {
+    if (Name[0] == '\0')
+      CurrentSourceFile.clear();
+    else
+      sys::path::append(CurrentSourceFile, sys::path::Style::posix, Name);
+    return;
+  }
+
   // An N_LIB entry represents the start of a new library file description.
   if (Type == MachO::N_LIB) {
     switchToNewLibDebugMapObject(Name, sys::toTimePoint(Value));
@@ -803,7 +833,17 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
   std::optional<uint64_t> LibAddress =
       std::exchange(CurrentLibAddress, std::nullopt);
 
-  if (LibAddress && CurrentDebugMapObject->getType() == MachO::N_LIB) {
+  bool IsLib = CurrentDebugMapObject->getType() == MachO::N_LIB;
+  if (LibAddress && IsLib) {
+    ObjectAddress = &LibAddress;
+  } else if (IsLib && Type != MachO::N_GSYM &&
+             CurrentLibHomonyms.contains(Name)) {
+    // Without an N_LIBADDR entry, the source file tells apart symbols of the
+    // library with the same name. An N_GSYM entry needs none, as its name
+    // refers to the symbol with external linkage.
+    LibAddress = getCurrentLibAddressFromSource(Name);
+    if (!LibAddress)
+      return;
     ObjectAddress = &LibAddress;
   } else if (auto ObjectSymIt = CurrentObjectAddresses.find(Name);
              ObjectSymIt != CurrentObjectAddresses.end()) {
@@ -859,6 +899,8 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 void MachODebugMapParser::loadCurrentObjectFileSymbols(
     const object::MachOObjectFile &Obj) {
   CurrentObjectAddresses.clear();
+  CurrentLibHomonyms.clear();
+  CurrentLibSourceAddresses.reset();
   bool IsLib = CurrentDebugMapObject->getType() == MachO::N_LIB;
 
   for (auto Sym : Obj.symbols()) {
@@ -884,15 +926,100 @@ void MachODebugMapParser::loadCurrentObjectFileSymbols(
     } else if (Flags & SymbolRef::SF_Common) {
       CurrentObjectAddresses[*Name] = std::nullopt;
       CommonSymbols.push_back(std::string(*Name));
-    } else if (!IsLib ||
-               (Flags & (SymbolRef::SF_Global | SymbolRef::SF_Hidden))) {
+    } else if (!IsLib) {
       CurrentObjectAddresses[*Name] = Addr;
     } else {
-      // Multiple symbols of a library can have the same name. The name refers
-      // to the one with external linkage, or else the first one.
-      CurrentObjectAddresses.try_emplace(*Name, Addr);
+      auto [It, IsNewName] = CurrentObjectAddresses.try_emplace(*Name, Addr);
+      if (IsNewName)
+        continue;
+      // Multiple symbols of a library can have the same name. The name alone
+      // refers to the one with external linkage.
+      if (It->second != Addr)
+        CurrentLibHomonyms.insert(*Name);
+      if (Flags & (SymbolRef::SF_Global | SymbolRef::SF_Hidden))
+        It->second = Addr;
     }
   }
+}
+
+/// Fill CurrentLibSourceAddresses. The relocation map of the library names the
+/// symbol of each address in its DWARF, and the compile unit holding that
+/// address gives the source file.
+void MachODebugMapParser::loadCurrentLibSourceAddresses() {
+  CurrentLibSourceAddresses.emplace();
+  auto Object = getObjectFile(CurrentDebugMapObject->getObjectFilename(),
+                              CurrentDebugMapObject->getTimestamp());
+  if (!Object) {
+    consumeError(Object.takeError());
+    return;
+  }
+  std::unique_ptr<DWARFContext> DICtx = DWARFContext::create(*Object);
+
+  DenseMap<DWARFUnit *, NameToAddresses *> UnitAddresses;
+  std::vector<std::pair<uint64_t, DWARFUnit *>> AddrBases;
+  for (const std::unique_ptr<DWARFUnit> &Unit : DICtx->compile_units()) {
+    DWARFDie UnitDie = Unit->getUnitDIE();
+    StringRef UnitName = UnitDie.getShortName();
+    if (UnitName.empty())
+      continue;
+    // The linker makes the N_SO entries out of these two attributes.
+    SmallString<128> Source;
+    if (!sys::path::is_absolute(UnitName, sys::path::Style::posix))
+      Source = Unit->getCompilationDir();
+    sys::path::append(Source, sys::path::Style::posix, UnitName);
+    sys::path::remove_dots(Source, /*remove_dot_dot=*/true,
+                           sys::path::Style::posix);
+    UnitAddresses[Unit.get()] = &(*CurrentLibSourceAddresses)[Source];
+    if (std::optional<uint64_t> Base =
+            dwarf::toSectionOffset(UnitDie.find(dwarf::DW_AT_addr_base)))
+      AddrBases.emplace_back(*Base, Unit.get());
+  }
+  llvm::sort(AddrBases, llvm::less_first());
+
+  auto AddReloc = [&](DWARFUnit *Unit, const ValidReloc &Reloc) {
+    NameToAddresses *Addresses = UnitAddresses.lookup(Unit);
+    if (!Addresses || !CurrentLibHomonyms.contains(Reloc.SymbolName))
+      return;
+    SmallVector<uint64_t, 1> &Known = (*Addresses)[Reloc.SymbolName];
+    if (!is_contained(Known, Reloc.SymbolMapping.BinaryAddress))
+      Known.push_back(Reloc.SymbolMapping.BinaryAddress);
+  };
+
+  const RelocationMap &RM = *CurrentDebugMapObject->getRelocationMap();
+  for (const ValidReloc &Reloc : RM.debugInfoRelocations())
+    AddReloc(DICtx->getCompileUnitForOffset(Reloc.Offset), Reloc);
+
+  // An address of .debug_addr belongs to the unit with the closest
+  // DW_AT_addr_base below it.
+  for (const ValidReloc &Reloc : RM.debugAddrRelocations()) {
+    auto It = llvm::upper_bound(
+        AddrBases, Reloc.Offset,
+        [](uint64_t Offset, const auto &Base) { return Offset < Base.first; });
+    if (It != AddrBases.begin())
+      AddReloc(std::prev(It)->second, Reloc);
+  }
+}
+
+std::optional<uint64_t>
+MachODebugMapParser::getCurrentLibAddressFromSource(StringRef Name) {
+  if (!CurrentLibSourceAddresses)
+    loadCurrentLibSourceAddresses();
+  SmallString<128> Source = CurrentSourceFile;
+  sys::path::remove_dots(Source, /*remove_dot_dot=*/true,
+                         sys::path::Style::posix);
+  auto SourceIt = CurrentLibSourceAddresses->find(Source);
+  if (SourceIt != CurrentLibSourceAddresses->end()) {
+    auto It = SourceIt->second.find(Name);
+    // No address in the DWARF of the source file is in this symbol, so it has
+    // no debug info to lose.
+    if (It == SourceIt->second.end())
+      return std::nullopt;
+    if (It->second.size() == 1)
+      return It->second.front();
+  }
+  Warning("could not tell apart symbols named '" + Twine(Name) + "' in '" +
+          CurrentDebugMapObject->getObjectFilename() + "'");
+  return std::nullopt;
 }
 
 /// Lookup a symbol address in the main binary symbol table. The
