@@ -2243,8 +2243,9 @@ TEST_P(UncheckedExpectedAccessTest, ForwardUnchecked) {
   )");
 }
 
-// The framework initializes the "has_value" property of a returned expected
-// only for calls with a direct callee.
+// The "has_value" property of an expected returned by an indirect call must be
+// initialized at the call, so that a check in one branch is kept after the
+// join.
 TEST_P(UncheckedExpectedAccessTest, CallThroughFunctionPointer) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
@@ -2323,8 +2324,7 @@ TEST_P(UncheckedExpectedAccessTest, CallThroughFunctionPointerUnchecked) {
   )");
 }
 
-// The framework creates no storage location for a call returning a reference if
-// the callee has no body.
+// Same as above for calls returning a reference to an expected.
 TEST_P(UncheckedExpectedAccessTest, CallReturningReference) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
@@ -2421,6 +2421,96 @@ TEST_P(UncheckedExpectedAccessTest, CallReturningReferenceBinding) {
     int target($ns::expected<int, int> &(*fp)()) {
       auto &e = fp();
       return *e; // [[unsafe]]
+    }
+  )");
+}
+
+// Same as above for calls returning a pointer to an expected.
+TEST_P(UncheckedExpectedAccessTest, CallReturningPointer) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> *(*fp)()) {
+      auto *p = fp();
+      if (!*p)
+        return 0;
+      return **p;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> *(*fp)()) {
+      auto *p = fp();
+      if (!p->has_value())
+        return 0;
+      return p->value();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> *(*fp)(), bool cond) {
+      auto *p = fp();
+      if (cond) {
+        if (!*p)
+          return 0;
+      }
+      if (cond)
+        return **p;
+      return 0;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    $ns::expected<int, int> *get_ptr();
+
+    int target(bool cond) {
+      auto *p = get_ptr();
+      if (cond) {
+        if (!*p)
+          return 0;
+      }
+      if (cond)
+        return **p;
+      return 0;
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, CallReturningPointerUnchecked) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> *(*fp)()) {
+      return **fp(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> *(*fp)(), bool cond) {
+      auto *p = fp();
+      if (cond) {
+        if (!*p)
+          return 0;
+      }
+      return **p; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    int target($ns::expected<int, int> *(*fp)()) {
+      if (!*fp())
+        return 0;
+      return **fp(); // [[unsafe]]
     }
   )");
 }

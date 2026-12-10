@@ -385,8 +385,6 @@ void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
 void transferCallReturningExpected(const CallExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
-  // The framework initializes "has_value" only for prvalues returned by calls
-  // with a direct callee.
   RecordStorageLocation *Loc = nullptr;
   if (E->isPRValue()) {
     Loc = &State.Env.getResultObjectLocation(*E);
@@ -397,6 +395,9 @@ void transferCallReturningExpected(const CallExpr *E,
       State.Env.setStorageLocation(*E, *Loc);
     }
   }
+  // The framework initializes fields (including the "has_value" synthetic
+  // field) in some cases. Otherwise, `getHasValue` initializes it on demand
+  // here.
   getHasValue(State.Env, Loc);
 }
 
