@@ -441,6 +441,12 @@ public:
   /// Move to the state of RP just before the \p MI.
   void recede(const MachineInstr &MI);
 
+  /// \returns the pressure that recede(\p MI) would leave in CurPressure,
+  /// without changing the tracker. Used for speculative bottom-up queries.
+  /// Early-clobber defs are ignored since recede() only folds them into
+  /// MaxPressure, which this does not compute.
+  GCNRegPressure bumpUpwardPressure(const MachineInstr &MI) const;
+
   /// \p returns whether the tracker's state after receding MI corresponds
   /// to reported by LIS.
   bool isValid() const;

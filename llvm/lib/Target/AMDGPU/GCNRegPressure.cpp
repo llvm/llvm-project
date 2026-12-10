@@ -647,6 +647,47 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   assert(CurPressure == getRegPressure(*MRI, LiveRegs));
 }
 
+GCNRegPressure
+GCNUpwardRPTracker::bumpUpwardPressure(const MachineInstr &MI) const {
+  assert(MRI && "call reset first");
+
+  if (MI.isDebugInstr())
+    return CurPressure;
+
+  // Live masks of the registers MI touches, as recede() would leave them in
+  // LiveRegs. Registers not in the map keep their mask from LiveRegs.
+  SmallDenseMap<Register, LaneBitmask, 8> NewMasks;
+  auto GetLiveMask = [&](Register Reg) {
+    auto NI = NewMasks.find(Reg);
+    if (NI != NewMasks.end())
+      return NI->second;
+    auto LI = LiveRegs.find(Reg);
+    return LI != LiveRegs.end() ? LI->second : LaneBitmask::getNone();
+  };
+
+  GCNRegPressure RP = CurPressure;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    if (!MO.getReg().isVirtual())
+      continue;
+    Register Reg = MO.getReg();
+    LaneBitmask PrevMask = GetLiveMask(Reg);
+    LaneBitmask LiveMask = PrevMask & ~getDefRegMask(MO, *MRI);
+    RP.inc(Reg, PrevMask, LiveMask, *MRI);
+    NewMasks[Reg] = LiveMask;
+  }
+
+  SmallVector<VRegMaskOrUnit, 8> RegUses;
+  collectVirtualRegUses(RegUses, MI, LIS, *MRI);
+  for (const VRegMaskOrUnit &U : RegUses) {
+    Register Reg = U.VRegOrUnit.asVirtualReg();
+    LaneBitmask PrevMask = GetLiveMask(Reg);
+    LaneBitmask LiveMask = PrevMask | U.LaneMask;
+    RP.inc(Reg, PrevMask, LiveMask, *MRI);
+    NewMasks[Reg] = LiveMask;
+  }
+  return RP;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // GCNDownwardRPTracker
 
