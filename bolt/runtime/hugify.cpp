@@ -185,7 +185,7 @@ asm(".pushsection .text,\"ax\",%progbits\n"
     "br x16\n"
     ".size __bolt_hugify_self, .-__bolt_hugify_self\n"
     ".popsection\n");
-#else
+#else // __x86_64__
 extern "C" __attribute((naked)) void __bolt_hugify_self() {
   // clang-format off
   __asm__ __volatile__(SAVE_ALL "call __bolt_hugify_self_impl\n" RESTORE_ALL
