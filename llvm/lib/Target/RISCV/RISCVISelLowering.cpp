@@ -3637,9 +3637,18 @@ static bool isIntToBF16ExactViaF64(SDValue Op, SelectionDAG &DAG) {
          Bits <= APFloat::semanticsPrecision(APFloat::IEEEdouble());
 }
 
-/// Lower scalar f64 -> bf16 as f64 -> f32 -> bf16, rounding the first step to
-/// odd to avoid double rounding. This is what expandRoundInexactToOdd does, but
-/// in XLenVT, as i32 is not legal on RV64.
+/// Lower scalar f64 -> bf16 as f64 -> f32 -> bf16, with the first step rounded
+/// to odd to avoid double rounding. Results are the same as in generic
+/// expandRoundInexactToOdd, but steps are different:
+/// - Round to odd is done as round towards zero with the inexact bit ORed in:
+///   the f32 bits are decremented if the magnitude was rounded up, then ORed
+///   with 1 if the narrowing was inexact. Relies on setcc results being 0/1
+///   to avoid selects.
+/// - On RV64 the bits are moved with FMV_X_ANYEXTW_RV64/FMV_W_X_RV64, as i32
+///   is not legal.
+/// - The FABS nodes are omitted if Src is known to be non-negative.
+/// - A NaN counts as inexact, so its low payload bit may be set. It is still a
+///   NaN.
 static SDValue lowerFP_ROUND_F64ToBF16(SDValue Op, SelectionDAG &DAG,
                                        const RISCVSubtarget &Subtarget) {
   assert(Op.getValueType() == MVT::bf16 && "Unexpected custom FP_ROUND");
@@ -3655,7 +3664,6 @@ static SDValue lowerFP_ROUND_F64ToBF16(SDValue Op, SelectionDAG &DAG,
     MVT XLenVT = Subtarget.getXLenVT();
     bool IsRV64 = Subtarget.is64Bit();
     SDValue NarrowAsWide = DAG.getNode(ISD::FP_EXTEND, DL, MVT::f64, Narrow);
-    // A NaN stays a NaN after the adjustments below.
     SDValue Inexact = DAG.getSetCC(DL, XLenVT, Src, NarrowAsWide, ISD::SETUNE);
     // Compare magnitudes. Rounding keeps the sign, so no FABS is needed if
     // Src is known to be non-negative, e.g. for an unsigned integer source.
