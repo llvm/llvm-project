@@ -95,6 +95,8 @@ lit_expand_template(
         "@LLDB_TEST_PLATFORM_WORKING_DIR@": "",
         "@LLDB_TEST_SHELL_DISABLE_REMOTE@": "1",
         "@LLDB_TEST_SYSROOT@": "",
+        # Empty, so %build passes no --target and clang uses its default.
+        "@LLDB_TEST_TRIPLE@": "",
         "@LLDB_TEST_USE_LLDB_SERVER@": "0",
         "@LLDB_USE_SYSTEM_DEBUGSERVER@": "0",
         "@LLVM_ENABLE_BACKTRACES@": "1",
