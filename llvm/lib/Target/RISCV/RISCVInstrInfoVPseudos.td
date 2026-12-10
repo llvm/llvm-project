@@ -165,7 +165,9 @@ class PseudoToVInst<string PseudoInst> {
                         ["_M8", ""],
                         ["_SE", ""],
                         ["_RM", ""],
-                        ["_ALT", ""]
+                        ["_ALT", ""],
+                        ["_X2", ""],
+                        ["_X4", ""]
                        ];
   string VInst = !foldl(PseudoInst, AffixSubsts, Acc, AffixSubst,
                         !subst(AffixSubst[0], AffixSubst[1], Acc));
@@ -6082,6 +6084,21 @@ foreach lmul = MxList in {
     }
   }
 }
+
+// Spill and reload of the strided XSfmm register tuples. Their registers are
+// not consecutive, so each one is spilled separately.
+multiclass VPseudoStridedSpillReload<int nf, int lmul, VReg vreg> {
+  let hasSideEffects = 0, mayLoad = 0, mayStore = 1, isCodeGenOnly = 1,
+      Size = !mul(4, !sub(!mul(nf, 2), 1)) in
+  def "PseudoVSPILL" # nf # "_M" # lmul # "_STRIDE2" :
+    Pseudo<(outs), (ins vreg:$rs1, GPR:$rs2), []>;
+  let hasSideEffects = 0, mayLoad = 1, mayStore = 0, isCodeGenOnly = 1,
+      Size = !mul(4, !sub(!mul(nf, 2), 1)) in
+  def "PseudoVRELOAD" # nf # "_M" # lmul # "_STRIDE2" :
+    Pseudo<(outs vreg:$rs1), (ins GPR:$rs2), []>;
+}
+defm "" : VPseudoStridedSpillReload<4, 1, VRN4M1Stride2>;
+defm "" : VPseudoStridedSpillReload<2, 2, VRN2M2Stride2>;
 
 // Used by -fzero-call-used-regs to zero out registers.
 let hasSideEffects = 0, mayLoad = 0, mayStore = 0, Uses = [VL, VTYPE] in

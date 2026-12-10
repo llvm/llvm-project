@@ -639,6 +639,25 @@ void RISCVInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     return;
   }
 
+  // Strided register tuples used by XSfmm. The registers of the tuple are not
+  // consecutive so copy each of them separately. Different tuples never
+  // partially overlap so there is no need to worry about copy order.
+  bool IsVRN4M1Stride2 = RISCV::VRN4M1Stride2RegClass.contains(DstReg, SrcReg);
+  if (IsVRN4M1Stride2 ||
+      RISCV::VRN2M2Stride2RegClass.contains(DstReg, SrcReg)) {
+    static const unsigned M1SubRegs[] = {RISCV::sub_vrm1_0, RISCV::sub_vrm1_1,
+                                         RISCV::sub_vrm1_2, RISCV::sub_vrm1_3};
+    static const unsigned M2SubRegs[] = {RISCV::sub_vrm2_0, RISCV::sub_vrm2_1};
+    ArrayRef<unsigned> SubRegs =
+        IsVRN4M1Stride2 ? ArrayRef(M1SubRegs) : ArrayRef(M2SubRegs);
+    const TargetRegisterClass *SubRC =
+        IsVRN4M1Stride2 ? &RISCV::VRRegClass : &RISCV::VRM2RegClass;
+    for (unsigned SubIdx : SubRegs)
+      copyPhysRegVector(MBB, MBBI, DL, TRI->getSubReg(DstReg, SubIdx),
+                        TRI->getSubReg(SrcReg, SubIdx), KillSrc, SubRC);
+    return;
+  }
+
   // VR->VR copies.
   const TargetRegisterClass *RegClass =
       TRI->getCommonMinimalPhysRegClass(SrcReg, DstReg);
@@ -711,6 +730,10 @@ void RISCVInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
     Opcode = RISCV::PseudoVSPILL7_M1;
   else if (RISCV::VRN8M1RegClass.hasSubClassEq(RC))
     Opcode = RISCV::PseudoVSPILL8_M1;
+  else if (RISCV::VRN4M1Stride2RegClass.hasSubClassEq(RC))
+    Opcode = RISCV::PseudoVSPILL4_M1_STRIDE2;
+  else if (RISCV::VRN2M2Stride2RegClass.hasSubClassEq(RC))
+    Opcode = RISCV::PseudoVSPILL2_M2_STRIDE2;
   else
     llvm_unreachable("Can't store this register to stack slot");
 
@@ -803,6 +826,10 @@ void RISCVInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
     Opcode = RISCV::PseudoVRELOAD7_M1;
   else if (RISCV::VRN8M1RegClass.hasSubClassEq(RC))
     Opcode = RISCV::PseudoVRELOAD8_M1;
+  else if (RISCV::VRN4M1Stride2RegClass.hasSubClassEq(RC))
+    Opcode = RISCV::PseudoVRELOAD4_M1_STRIDE2;
+  else if (RISCV::VRN2M2Stride2RegClass.hasSubClassEq(RC))
+    Opcode = RISCV::PseudoVRELOAD2_M2_STRIDE2;
   else
     llvm_unreachable("Can't load this register from stack slot");
 
@@ -5395,6 +5422,12 @@ RISCV::isRVVSpillForZvlsseg(unsigned Opcode) {
   case RISCV::PseudoVSPILL8_M1:
   case RISCV::PseudoVRELOAD8_M1:
     return std::make_pair(8u, 1u);
+  case RISCV::PseudoVSPILL4_M1_STRIDE2:
+  case RISCV::PseudoVRELOAD4_M1_STRIDE2:
+    return std::make_pair(4u, 1u);
+  case RISCV::PseudoVSPILL2_M2_STRIDE2:
+  case RISCV::PseudoVRELOAD2_M2_STRIDE2:
+    return std::make_pair(2u, 2u);
   }
 }
 

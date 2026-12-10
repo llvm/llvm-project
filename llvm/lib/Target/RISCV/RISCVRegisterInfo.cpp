@@ -462,6 +462,18 @@ getSpillReloadInfo(unsigned NumRemaining, uint16_t RegEncoding, bool IsSpill) {
           IsSpill ? RISCV::VS1R_V : RISCV::VL1RE8_V};
 }
 
+// Returns the whole register spill/reload to use for one register of a strided
+// tuple with registers of the given LMUL.
+static std::tuple<RISCVVType::VLMUL, const TargetRegisterClass &, unsigned>
+getStridedSpillReloadInfo(unsigned LMUL, bool IsSpill) {
+  if (LMUL == 2)
+    return {RISCVVType::LMUL_2, RISCV::VRM2RegClass,
+            IsSpill ? RISCV::VS2R_V : RISCV::VL2RE8_V};
+  assert(LMUL == 1 && "Unexpected LMUL");
+  return {RISCVVType::LMUL_1, RISCV::VRRegClass,
+          IsSpill ? RISCV::VS1R_V : RISCV::VL1RE8_V};
+}
+
 // Split a VSPILLx_Mx/VSPILLx_Mx pseudo into multiple whole register stores
 // separated by LMUL*VLENB bytes.
 void RISCVRegisterInfo::lowerSegmentSpillReload(MachineBasicBlock::iterator II,
@@ -482,6 +494,10 @@ void RISCVRegisterInfo::lowerSegmentSpillReload(MachineBasicBlock::iterator II,
 
   Register Reg = II->getOperand(0).getReg();
   uint16_t RegEncoding = TRI->getEncodingValue(Reg);
+  // The registers of a strided tuple are not consecutive so each one needs its
+  // own whole register spill/reload.
+  bool IsStrided = RISCV::VRN4M1Stride2RegClass.contains(Reg) ||
+                   RISCV::VRN2M2Stride2RegClass.contains(Reg);
   Register Base = II->getOperand(1).getReg();
   bool IsBaseKill = II->getOperand(1).isKill();
   Register NewBase = MRI.createVirtualRegister(&RISCV::GPRRegClass);
@@ -497,7 +513,8 @@ void RISCVRegisterInfo::lowerSegmentSpillReload(MachineBasicBlock::iterator II,
   unsigned I = 0;
   while (I != NumRegs) {
     auto [LMulHandled, RegClass, Opcode] =
-        getSpillReloadInfo(NumRegs - I, RegEncoding, IsSpill);
+        IsStrided ? getStridedSpillReloadInfo(LMUL, IsSpill)
+                  : getSpillReloadInfo(NumRegs - I, RegEncoding, IsSpill);
     auto [RegNumHandled, _] = RISCVVType::decodeVLMUL(LMulHandled);
     bool IsLast = I + RegNumHandled == NumRegs;
     if (PrevHandledNum) {
@@ -535,7 +552,18 @@ void RISCVRegisterInfo::lowerSegmentSpillReload(MachineBasicBlock::iterator II,
       Base = NewBase;
     }
 
-    MCRegister ActualReg = findVRegWithEncoding(RegClass, RegEncoding);
+    MCRegister ActualReg;
+    if (IsStrided) {
+      static const unsigned M1SubRegs[] = {RISCV::sub_vrm1_0, RISCV::sub_vrm1_1,
+                                           RISCV::sub_vrm1_2,
+                                           RISCV::sub_vrm1_3};
+      static const unsigned M2SubRegs[] = {RISCV::sub_vrm2_0,
+                                           RISCV::sub_vrm2_1};
+      unsigned SubIdx = (LMUL == 1 ? M1SubRegs : M2SubRegs)[I / LMUL];
+      ActualReg = getSubReg(Reg, SubIdx);
+    } else {
+      ActualReg = findVRegWithEncoding(RegClass, RegEncoding);
+    }
     MachineInstrBuilder MIB =
         BuildMI(MBB, II, DL, TII->get(Opcode))
             .addReg(ActualReg, getDefRegState(!IsSpill))
@@ -770,6 +798,8 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   case RISCV::PseudoVSPILL6_M1:
   case RISCV::PseudoVSPILL7_M1:
   case RISCV::PseudoVSPILL8_M1:
+  case RISCV::PseudoVSPILL4_M1_STRIDE2:
+  case RISCV::PseudoVSPILL2_M2_STRIDE2:
     lowerSegmentSpillReload(II, /*IsSpill=*/true);
     return true;
   case RISCV::PseudoVRELOAD2_M1:
@@ -783,6 +813,8 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   case RISCV::PseudoVRELOAD6_M1:
   case RISCV::PseudoVRELOAD7_M1:
   case RISCV::PseudoVRELOAD8_M1:
+  case RISCV::PseudoVRELOAD4_M1_STRIDE2:
+  case RISCV::PseudoVRELOAD2_M2_STRIDE2:
     lowerSegmentSpillReload(II, /*IsSpill=*/false);
     return true;
   }
