@@ -69,27 +69,6 @@ public:
 
   const Expr *getLHS() const { return LHS; }
   const Expr *getRHS() const { return RHS; }
-  OverloadedOperatorKind getOp() const { return Op; }
-
-  ExprResult recreateBinOp(Sema &SemaRef, ExprResult LHS) const {
-    return recreateBinOp(SemaRef, LHS, const_cast<Expr *>(getRHS()));
-  }
-
-  ExprResult recreateBinOp(Sema &SemaRef, ExprResult LHS,
-                           ExprResult RHS) const {
-    assert((isAnd() || isOr()) && "Not the right kind of op?");
-    assert((!LHS.isInvalid() && !RHS.isInvalid()) && "not good expressions?");
-
-    if (!LHS.isUsable() || !RHS.isUsable())
-      return ExprEmpty();
-
-    // We should just be able to 'normalize' these to the builtin Binary
-    // Operator, since that is how they are evaluated in constriant checks.
-    return BinaryOperator::Create(SemaRef.Context, LHS.get(), RHS.get(),
-                                  BinaryOperator::getOverloadedOpcode(Op),
-                                  SemaRef.Context.BoolTy, VK_PRValue,
-                                  OK_Ordinary, Loc, FPOptionsOverride{});
-  }
 };
 } // namespace
 
@@ -721,7 +700,7 @@ ExprResult ConstraintSatisfactionChecker::EvaluateAtomicConstraint(
   SatisfactionStackRAII StackRAII(S, Template, ID);
 
   // Atomic constraint - substitute arguments and check satisfaction.
-  ExprResult SubstitutedExpression = const_cast<Expr *>(AtomicExpr);
+  ExprResult SubstitutedExpression;
   {
     TemplateDeductionInfo Info(TemplateNameLoc);
     Sema::InstantiatingTemplate Inst(
@@ -1267,7 +1246,7 @@ static bool CheckConstraintSatisfaction(
     SynthesisContext.emplace(S, const_cast<NamedDecl *>(Template), Args,
                              TemplateIDRange);
 
-  const NormalizedConstraint *C =
+  NormalizedConstraint *C =
       S.getNormalizedAssociatedConstraints(Template, AssociatedConstraints);
   if (!C) {
     Satisfaction.IsSatisfied = false;
@@ -1275,8 +1254,7 @@ static bool CheckConstraintSatisfaction(
   }
 
   if (TopLevelConceptId)
-    C = ConceptIdConstraint::Create(S.getASTContext(), TopLevelConceptId,
-                                    const_cast<NormalizedConstraint *>(C),
+    C = ConceptIdConstraint::Create(S.getASTContext(), TopLevelConceptId, C,
                                     Template, /*CSE=*/nullptr,
                                     S.ArgPackSubstIndex);
 
@@ -1413,7 +1391,7 @@ bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
   // LocalInstantiationScope not looking into its parents, but we can still
   // access Decls from the parents while building a lambda RAII scope later.
   if (const auto *MD = dyn_cast<CXXConversionDecl>(FD);
-      MD && isLambdaConversionOperator(const_cast<CXXConversionDecl *>(MD)))
+      isLambdaConversionOperator(MD))
     return CheckFunctionConstraints(MD->getParent()->getLambdaCallOperator(),
                                     Satisfaction, UsageLoc,
                                     /*ShouldAddDeclsFromParentScope=*/true);
@@ -2424,7 +2402,7 @@ NormalizedConstraint *NormalizedConstraint::fromConstraintExpr(
   return AtomicConstraint::Create(S.getASTContext(), E, D, SubstIndex);
 }
 
-const NormalizedConstraint *Sema::getNormalizedAssociatedConstraints(
+NormalizedConstraint *Sema::getNormalizedAssociatedConstraints(
     ConstrainedDeclOrNestedRequirement ConstrainedDeclOrNestedReq,
     ArrayRef<AssociatedConstraint> AssociatedConstraints) {
   if (!ConstrainedDeclOrNestedReq) {
