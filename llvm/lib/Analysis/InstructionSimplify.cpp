@@ -5754,13 +5754,8 @@ Value *llvm::simplifyBitExtractInst(Type *Ty, Value *Src, Value *Offset,
   return ::simplifyBitExtractInst(Ty, Src, Offset, Q, RecursionLimit);
 }
 
-/// See if we can fold the given phi. If not, returns null.
-static Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
-                              const SimplifyQuery &Q) {
-  // WARNING: no matter how worthwhile it may seem, we can not perform PHI CSE
-  //          here, because the PHI we may succeed simplifying to was not
-  //          def-reachable from the original PHI!
-
+Value *llvm::simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
+                             const SimplifyQuery &Q, bool CanCSE) {
   // If all of the PHI's incoming values are the same then replace the PHI node
   // with the common value.
   Value *CommonValue = nullptr;
@@ -5779,8 +5774,19 @@ static Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
       HasUndefInput = true;
       continue;
     }
-    if (CommonValue && Incoming != CommonValue)
-      return nullptr; // Not the same, bail out.
+    if (CommonValue) {
+      if (CanCSE) {
+        auto *CommonI = dyn_cast<Instruction>(CommonValue);
+        auto *IncomingI = dyn_cast<Instruction>(Incoming);
+        if (bool(CommonI) ^ bool(IncomingI))
+          return nullptr;
+        if (IncomingI ? !IncomingI->isIdenticalToWhenDefined(CommonI)
+                      : Incoming != CommonValue)
+          return nullptr; // Not the same, bail out.
+      } else if (Incoming != CommonValue) {
+        return nullptr;
+      }
+    }
     CommonValue = Incoming;
   }
 

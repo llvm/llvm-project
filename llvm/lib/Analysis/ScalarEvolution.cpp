@@ -69,6 +69,7 @@
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -5884,57 +5885,31 @@ const SCEV *ScalarEvolution::createNodeFromSelectLikePHI(PHINode *PN) {
   return nullptr;
 }
 
-static BinaryOperator *getCommonInstForPHI(PHINode *PN) {
-  BinaryOperator *CommonInst = nullptr;
-  // Check if instructions are identical.
-  for (Value *Incoming : PN->incoming_values()) {
-    auto *IncomingInst = dyn_cast<BinaryOperator>(Incoming);
-    if (!IncomingInst)
-      return nullptr;
-    if (CommonInst) {
-      if (!CommonInst->isIdenticalToWhenDefined(IncomingInst))
-        return nullptr; // Not identical, give up
-    } else {
-      // Remember binary operator
-      CommonInst = IncomingInst;
-    }
-  }
-  return CommonInst;
-}
-
-/// Returns SCEV for the first operand of a phi if all phi operands have
-/// identical opcodes and operands
-/// eg.
-/// a: %add = %a + %b
-///    br %c
-/// b: %add1 = %a + %b
-///    br %c
-/// c: %phi = phi [%add, a], [%add1, b]
-/// scev(%phi) => scev(%add)
 const SCEV *
 ScalarEvolution::createNodeForPHIWithIdenticalOperands(PHINode *PN) {
-  BinaryOperator *CommonInst = getCommonInstForPHI(PN);
-  if (!CommonInst)
-    return nullptr;
-
-  // Check if SCEV exprs for instructions are identical.
-  const SCEV *CommonSCEV = getSCEV(CommonInst);
-  bool SCEVExprsIdentical =
-      all_of(drop_begin(PN->incoming_values()),
-             [this, CommonSCEV](Value *V) { return CommonSCEV == getSCEV(V); });
-  return SCEVExprsIdentical ? CommonSCEV : nullptr;
+  // We do not allow simplifying phi (undef, X) to X here, to avoid reusing the
+  // phi node for X.
+  auto IncomingValues = map_to_vector(PN->incoming_values(), CastTo<Value>);
+  if (Value *V =
+          simplifyPHINode(PN, IncomingValues,
+                          {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
+                           /*UseInstrInfo=*/true, /*CanUseUndef=*/false},
+                          /*CanCSE=*/true)) {
+    // With CanCSE, V is only one of several identical incoming instructions,
+    // which need not dominate the phi, and need not compute the same value
+    // (e.g. loads). Only use it if all of them have the same SCEV.
+    const SCEV *S = getSCEV(V);
+    if (!isa<Instruction>(V) || all_of(IncomingValues, [&](Value *Op) {
+          return Op == PN || getSCEV(Op) == S;
+        }))
+      return S;
+  }
+  return nullptr;
 }
 
 const SCEV *ScalarEvolution::createNodeForPHI(PHINode *PN) {
   if (const SCEV *S = createAddRecFromPHI(PN))
     return S;
-
-  // We do not allow simplifying phi (undef, X) to X here, to avoid reusing the
-  // phi node for X.
-  if (Value *V = simplifyInstruction(
-          PN, {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
-               /*UseInstrInfo=*/true, /*CanUseUndef=*/false}))
-    return getSCEV(V);
 
   if (const SCEV *S = createNodeForPHIWithIdenticalOperands(PN))
     return S;
@@ -7616,28 +7591,25 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
     return getUnknown(V);
 
   case Instruction::PHI:
-    // getNodeForPHI has four ways to turn a PHI into a SCEV; retrieve the
+    // getNodeForPHI has three ways to turn a PHI into a SCEV; retrieve the
     // relevant nodes for each of them.
     //
-    // The first is just to call simplifyInstruction, and get something back
-    // that isn't a PHI.
-    if (Value *V = simplifyInstruction(
-            cast<PHINode>(U),
-            {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
-             /*UseInstrInfo=*/true, /*CanUseUndef=*/false})) {
-      assert(V);
-      Ops.push_back(V);
-      return nullptr;
+    // The first is just to call simplifyPHINode, and get something back
+    // that isn't a PHI. We should not CSE here.
+    {
+      auto IncomingValues =
+          map_to_vector(cast<PHINode>(U)->incoming_values(), CastTo<Value>);
+      if (Value *V = simplifyPHINode(
+              cast<PHINode>(U), IncomingValues,
+              {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
+               /*UseInstrInfo=*/true, /*CanUseUndef=*/false},
+              /*CanCSE=*/false)) {
+        assert(V);
+        Ops.push_back(V);
+        return nullptr;
+      }
     }
-    // The second is createNodeForPHIWithIdenticalOperands: this looks for
-    // operands which all perform the same operation, but haven't been
-    // CSE'ed for whatever reason.
-    if (BinaryOperator *BO = getCommonInstForPHI(cast<PHINode>(U))) {
-      assert(BO);
-      Ops.push_back(BO);
-      return nullptr;
-    }
-    // The third is createNodeFromSelectLikePHI; this takes a PHI which
+    // The second is createNodeFromSelectLikePHI; this takes a PHI which
     // is equivalent to a select, and analyzes it like a select.
     {
       Value *Cond = nullptr, *LHS = nullptr, *RHS = nullptr;
@@ -7655,7 +7627,7 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
         return nullptr;
       }
     }
-    // The fourth way is createAddRecFromPHI. It's complicated to handle here,
+    // The third way is createAddRecFromPHI. It's complicated to handle here,
     // so just construct it recursively.
     //
     // In addition to getNodeForPHI, also construct nodes which might be needed
