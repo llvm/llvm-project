@@ -1651,6 +1651,17 @@ void DWARFASTParserClang::ParseInheritance(
   CompilerType base_class_clang_type = base_class_type->GetFullCompilerType();
   assert(base_class_clang_type);
 
+  // Protect against inheriting from types that are not valid base classes.
+  if (!TypeSystemClang::IsObjCObjectOrInterfaceType(class_clang_type) &&
+      !ast->GetAsCXXRecordDecl(base_class_clang_type.GetOpaqueQualType())) {
+    module_sp->ReportInternalError(
+        "{0:x16}: DW_TAG_inheritance base class type at {1:x16} from "
+        "enclosing type {2:x16} is not a C++ record type ({3})",
+        die.GetOffset(), encoding_form.Reference().GetOffset(),
+        parent_die.GetOffset(), base_class_clang_type.GetTypeName());
+    return;
+  }
+
   // Make sure all base classes refer to complete types and not forward
   // declarations. If we don't do this, clang will crash with an
   // assertion in the call to clang_type.TransferBaseClasses()
