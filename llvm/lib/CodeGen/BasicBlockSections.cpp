@@ -126,7 +126,8 @@ cl::opt<std::string> llvm::BBSectionsColdTextPrefix(
 
 bool llvm::shouldAlignBlocksInBBSections(const TargetMachine &TM) {
   // If requested to defer block alignment to basic-block-sections pass, we only
-  // do so if basic-block-sections is actually enabled and can change the layout.
+  // do so if basic-block-sections is actually enabled and can change the
+  // layout.
   return cl::LibraryOptionsContext::get<CodeGenOptions>(
              TM.Options.MCOptions.LibraryOptions)
              .align_blocks_in_bbsections &&
