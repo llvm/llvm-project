@@ -1022,6 +1022,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-Wunused-but-set-global` can now be silenced with the `used` attribute.
 
+- Add a missing immediate-escalation diagnostic note.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1485,6 +1487,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed equivalent redeclarations of templates being rejected as redefinitions
   or ambiguous overloads when they refer to the same variable template, once
   directly and once through a using-declaration. (#GH249390)
+
+- The in-class initialization of a static data member is now treated as
+  manifestly constant-evaluated when appropriate.
 
 #### Bug Fixes to AST Handling
 

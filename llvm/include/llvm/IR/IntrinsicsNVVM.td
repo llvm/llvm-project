@@ -2932,6 +2932,13 @@ def int_nvvm_read_ptx_sreg_aggr_smem_size :
 def int_nvvm_read_ptx_sreg_dynamic_smem_size :
     PTXReadSRegIntrinsicNB_r32<name = "dynamic_smem_size">;
 
+// sm100+, PTX9.5+
+def int_nvvm_read_ptx_sreg_locality_domain_id :
+    PTXReadSRegIntrinsicNB_r32<name = "locality_domain_id">;
+def int_nvvm_read_ptx_sreg_locality_domain_supplemental_sm :
+    PTXReadSRegIntrinsicNB_r32<[Range<RetIndex, 0, 2>],
+                               name = "locality_domain_supplemental_sm">;
+
 //
 // SHUFFLE
 //
