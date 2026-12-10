@@ -7434,7 +7434,17 @@ bool LoopVectorizePass::processLoop(Loop *L) {
       // Overwriting it here can drop OptForSize, breaking the
       // runtimeChecksRequired() bail-out in computeMaxVF. Split
       // EpilogueLowering into separate fields instead.
-      if (SEL != CM_EpilogueNotAllowedOptSize &&
+      // A profile estimate is not a static bound. If tail folding is illegal
+      // and at most one alias check is needed, let the profitability model
+      // evaluate the scalar epilogue instead of prohibiting it here.
+      bool AllowProfiledEpilogue =
+          SEL == CM_EpilogueAllowed && IsInnerLoop &&
+          L->getExitingBlock() == L->getLoopLatch() &&
+          !LVL.hasUncountableEarlyExit() &&
+          LVL.getLAI()->getNumRuntimePointerChecks() <= 1 &&
+          !getSmallConstantTripCount(PSE.getSE(), L) &&
+          !PSE.getSmallConstantMaxTripCount() && !LVL.canFoldTailByMasking();
+      if (!AllowProfiledEpilogue && SEL != CM_EpilogueNotAllowedOptSize &&
           (SEL != CM_EpilogueNotNeededFoldTail ||
            ExpectedTC->getFixedValue() <=
                TTI->getMinTripCountTailFoldingThreshold()))
