@@ -599,13 +599,26 @@ SampleProfileLoader::findFunctionSamples(const Instruction &Inst) const {
   if (it.second) {
     if (FunctionSamples::ProfileIsCS) {
       it.first->second = ContextTracker->getContextSamplesFor(DIL);
-    } else {
+    } else if (!Opts.sample_profile_preserve_orphaned_inlines ||
+               LTOPhase != ThinOrFullLTOPhase::ThinLTOPostLink) {
       it.first->second = Samples->findFunctionSamples(
-          DIL, Reader->getRemapper(), &FuncNameToProfNameMap,
-          [this](const FunctionSamples &CallerFS, const LineLocation &Loc,
-                 StringRef Name) {
-            return findOrphanedRoot(CallerFS, Loc, Name);
-          });
+          DIL, Reader->getRemapper(), &FuncNameToProfNameMap);
+    } else {
+      auto Frames = FunctionSamples::getInlineFrames(DIL);
+      const FunctionSamples *FS = Samples;
+      while (FS && !Frames.empty()) {
+        FS = FS->findLastViableFunctionSamples(Frames, Reader->getRemapper(),
+                                               &FuncNameToProfNameMap);
+        if (Frames.empty())
+          break;
+        const DILocation *Missing = Frames.pop_back_val();
+        FS = findOrphanedRoot(
+            *FS,
+            FunctionSamples::getCallSiteIdentifier(
+                Missing->getInlinedAt(), FunctionSamples::ProfileIsFS),
+            Missing->getSubprogramLinkageName());
+      }
+      it.first->second = FS;
     }
   }
   return it.first->second;
@@ -620,9 +633,6 @@ const FunctionSamples *
 SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
                                       const LineLocation &Loc,
                                       StringRef Name) const {
-  if (!Opts.sample_profile_preserve_orphaned_inlines ||
-      LTOPhase != ThinOrFullLTOPhase::ThinLTOPostLink)
-    return nullptr;
   StringRef Canonical = FunctionSamples::getCanonicalFnName(Name);
   const Function *Def = SymbolMap.lookup(FunctionId(Canonical));
   if (Def && !Def->isDeclarationForLinker())

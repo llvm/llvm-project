@@ -18,7 +18,6 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/Eytzinger.h"
 #include "llvm/ADT/MapVector.h"
-#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SortedVectorMap.h"
 #include "llvm/ADT/StringExtras.h"
@@ -1432,17 +1431,24 @@ public:
   /// \returns the FunctionSamples pointer to the inlined instance.
   /// If \p Remapper or \p FuncNameToProfNameMap is not nullptr, it will be used
   /// to find matching FunctionSamples with not exactly the same but equivalent
-  /// name. If \p Fallback is not null, it is called for an inlined frame that
-  /// has no profile under its caller, with the caller's profile, the call site,
-  /// and the frame's name; a non-null result is used instead.
+  /// name.
   LLVM_ABI const FunctionSamples *findFunctionSamples(
       const DILocation *DIL,
       SampleProfileReaderItaniumRemapper *Remapper = nullptr,
       const HashKeyMap<DenseMap, FunctionId, FunctionId>
-          *FuncNameToProfNameMap = nullptr,
-      function_ref<const FunctionSamples *(const FunctionSamples &,
-                                           const LineLocation &, StringRef)>
-          Fallback = nullptr) const LLVM_LIFETIME_BOUND;
+          *FuncNameToProfNameMap = nullptr) const LLVM_LIFETIME_BOUND;
+
+  /// Collect inline frames, innermost first, excluding the enclosing function.
+  LLVM_ABI static SmallVector<const DILocation *, 10>
+  getInlineFrames(const DILocation *DIL);
+
+  /// Pop matching frames from the back of Frames. Return the last matched
+  /// profile; if Frames is not empty, its back is the first missing inlinee.
+  LLVM_ABI const FunctionSamples *findLastViableFunctionSamples(
+      SmallVectorImpl<const DILocation *> &Frames,
+      SampleProfileReaderItaniumRemapper *Remapper,
+      const HashKeyMap<DenseMap, FunctionId, FunctionId> *FuncNameToProfNameMap)
+      const LLVM_LIFETIME_BOUND;
 
   SampleContext &getContext() const LLVM_LIFETIME_BOUND { return Context; }
 

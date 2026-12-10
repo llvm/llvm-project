@@ -301,35 +301,42 @@ LineLocation FunctionSamples::getCallSiteIdentifier(const DILocation *DIL,
   }
 }
 
-const FunctionSamples *FunctionSamples::findFunctionSamples(
-    const DILocation *DIL, SampleProfileReaderItaniumRemapper *Remapper,
-    const HashKeyMap<DenseMap, FunctionId, FunctionId> *FuncNameToProfNameMap,
-    function_ref<const FunctionSamples *(const FunctionSamples &,
-                                         const LineLocation &, StringRef)>
-        Fallback) const {
+SmallVector<const DILocation *, 10>
+FunctionSamples::getInlineFrames(const DILocation *DIL) {
   assert(DIL);
-  SmallVector<std::pair<LineLocation, StringRef>, 10> S;
+  SmallVector<const DILocation *, 10> Frames;
+  for (; DIL->getInlinedAt(); DIL = DIL->getInlinedAt())
+    Frames.push_back(DIL);
+  return Frames;
+}
 
-  const DILocation *PrevDIL = DIL;
-  for (DIL = DIL->getInlinedAt(); DIL; DIL = DIL->getInlinedAt()) {
-    S.emplace_back(FunctionSamples::getCallSiteIdentifier(
-                       DIL, FunctionSamples::ProfileIsFS),
-                   PrevDIL->getSubprogramLinkageName());
-    PrevDIL = DIL;
-  }
-
-  if (S.size() == 0)
-    return this;
+const FunctionSamples *FunctionSamples::findLastViableFunctionSamples(
+    SmallVectorImpl<const DILocation *> &Frames,
+    SampleProfileReaderItaniumRemapper *Remapper,
+    const HashKeyMap<DenseMap, FunctionId, FunctionId> *FuncNameToProfNameMap)
+    const {
   const FunctionSamples *FS = this;
-  for (int i = S.size() - 1; i >= 0 && FS != nullptr; i--) {
-    const auto &[Loc, Name] = S[i];
-    const FunctionSamples *Inlinee =
-        FS->findFunctionSamplesAt(Loc, Name, Remapper, FuncNameToProfNameMap);
-    if (!Inlinee && Fallback)
-      Inlinee = Fallback(*FS, Loc, Name);
+  while (!Frames.empty()) {
+    const DILocation *Frame = Frames.back();
+    const auto *Inlinee = FS->findFunctionSamplesAt(
+        getCallSiteIdentifier(Frame->getInlinedAt(), ProfileIsFS),
+        Frame->getSubprogramLinkageName(), Remapper, FuncNameToProfNameMap);
+    if (!Inlinee)
+      break;
+    Frames.pop_back();
     FS = Inlinee;
   }
   return FS;
+}
+
+const FunctionSamples *FunctionSamples::findFunctionSamples(
+    const DILocation *DIL, SampleProfileReaderItaniumRemapper *Remapper,
+    const HashKeyMap<DenseMap, FunctionId, FunctionId> *FuncNameToProfNameMap)
+    const {
+  auto Frames = getInlineFrames(DIL);
+  const auto *FS =
+      findLastViableFunctionSamples(Frames, Remapper, FuncNameToProfNameMap);
+  return Frames.empty() ? FS : nullptr;
 }
 
 void FunctionSamples::findAllNames(DenseSet<FunctionId> &NameSet) const {
