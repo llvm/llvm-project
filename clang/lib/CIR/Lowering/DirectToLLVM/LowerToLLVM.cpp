@@ -3459,6 +3459,11 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
     fn.setFramePointerAttr(mlir::LLVM::FramePointerKindAttr::get(
         fn.getContext(), convertFramePointerKind(*framePointerKind)));
 
+  if (cir::VScaleRangeAttr vscaleRange = op.getVscaleRangeAttr())
+    fn.setVscaleRangeAttr(mlir::LLVM::VScaleRangeAttr::get(
+        fn.getContext(), rewriter.getI32IntegerAttr(vscaleRange.getMin()),
+        rewriter.getI32IntegerAttr(vscaleRange.getMax())));
+
   // Function attributes with no dedicated field on the LLVM dialect's
   // LLVMFuncOp are routed through the `passthrough` array. The MLIR LLVM IR
   // translator forwards `passthrough` entries to LLVM IR as function
