@@ -321,6 +321,10 @@ Makes programs 10x faster by doing Special New Thing.
   all zero as cold (`entry_count = 0` and `cold` attribute) during PGO profile
   use.
 
+- Added `-pgo-treat-missing-func={none,cold,hot}` (default `none`) to control
+  how PGO profile use annotates instrumentable functions missing from the
+  profile (`cold` sets `entry_count = 0` and `cold`; `hot` sets `hot`).
+
 ### Changes to Vectorizers
 
 ### Changes to the AArch64 Backend
