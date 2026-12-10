@@ -13,9 +13,13 @@
 
 #include "src/stdlib/environ_internal.h"
 #include "config/app.h"
+#include "hdr/stdint_proxy.h"
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/checked_ptr.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 #include "src/string/memory_utils/inline_strcmp.h"
@@ -35,52 +39,58 @@ constexpr size_t MIN_ENVIRON_CAPACITY = 32;
 // ENVIRON_GROWTH_FACTOR.
 constexpr size_t ENVIRON_GROWTH_FACTOR = 2;
 
-void EnvironmentManager::init_once() {
-  if (initialized)
-    return;
+static char **active_array() {
+#ifdef LIBC_COPT_SUPPORT_ENVIRON
+  return LIBC_NAMESPACE::environ;
+#else
+  return reinterpret_cast<char **>(app.env_ptr);
+#endif
+}
 
-  // Count entries in the startup environ.
-  char **env_ptr = reinterpret_cast<char **>(app.env_ptr);
-  if (env_ptr) {
-    size_t c = 0;
-    for (char **env = env_ptr; *env != nullptr; env++)
-      c++;
-    count = c;
-  }
+static void set_active_array(char **env_array) {
+  app.env_ptr = reinterpret_cast<uintptr_t *>(env_array);
+#ifdef LIBC_COPT_SUPPORT_ENVIRON
+  LIBC_NAMESPACE::environ = env_array;
+#endif
+}
 
-  initialized = true;
+static constexpr size_t count_env_entries(const char *const *env_array) {
+  if (env_array == nullptr)
+    return 0;
+  size_t c = 0;
+  while (env_array[c] != nullptr)
+    ++c;
+  return c;
 }
 
 EnvironmentManager &EnvironmentManager::get_instance() {
-  static EnvironmentManager mgr;
-  mgr.init_once();
+  LIBC_CONSTINIT static EnvironmentManager mgr;
   return mgr;
 }
 
-char **EnvironmentManager::get_array() {
-  if (is_ours)
-    return storage;
-  return reinterpret_cast<char **>(app.env_ptr);
+EnvironmentManager::iterator EnvironmentManager::begin() const {
+  return active_array();
 }
 
-EnvironmentManager::iterator EnvironmentManager::begin() { return get_array(); }
-
-EnvironmentManager::iterator EnvironmentManager::end() {
-  char **env_array = get_array();
-  return env_array ? env_array + count : nullptr;
+EnvironmentManager::iterator EnvironmentManager::end() const {
+  char **env_array = active_array();
+  return env_array ? env_array + count_env_entries(env_array) : nullptr;
 }
 
-size_t EnvironmentManager::size() const { return count; }
+size_t EnvironmentManager::size() const {
+  return count_env_entries(active_array());
+}
 
-char *EnvironmentManager::get(cpp::string_view name) {
+char *EnvironmentManager::get(cpp::string_view name) const {
   cpp::optional<size_t> idx = find_var(name);
-  if (!idx)
+  if (!idx.has_value())
     return nullptr;
-  return get_array()[*idx] + name.size() + 1;
+  return active_array()[*idx] + name.size() + 1;
 }
 
-cpp::optional<size_t> EnvironmentManager::find_var(cpp::string_view name) {
-  char **env_array = get_array();
+cpp::optional<size_t>
+EnvironmentManager::find_var(cpp::string_view name) const {
+  char **env_array = active_array();
   if (!env_array)
     return cpp::nullopt;
 
@@ -94,7 +104,7 @@ cpp::optional<size_t> EnvironmentManager::find_var(cpp::string_view name) {
     return cpp::nullopt;
   const size_t start = name.empty() ? 0 : 1;
 
-  for (size_t i = 0; i < count; ++i) {
+  for (size_t i = 0; env_array[i] != nullptr; ++i) {
     const char *entry = env_array[i];
     if (entry[0] != first)
       continue;
@@ -108,16 +118,17 @@ cpp::optional<size_t> EnvironmentManager::find_var(cpp::string_view name) {
   return cpp::nullopt;
 }
 
-bool EnvironmentManager::ensure_capacity(size_t needed) {
+bool EnvironmentManager::ensure_capacity(size_t count, size_t needed) {
+  char **env_array = active_array();
+  bool is_ours = storage != nullptr && env_array == storage;
   // Nothing to do if we already own an array that is large enough.
   if (is_ours && needed <= capacity)
     return true;
 
-  // Either transition from the startup environ (pointed to by app.env_ptr) to
-  // our own managed storage, which allows us to track ownership of strings and
-  // safely expand the array, or grow the array we already own. We avoid
-  // realloc to ensure that failures don't leave the manager in an inconsistent
-  // state.
+  // Either transition from an external environ to our own managed storage,
+  // which allows us to track ownership of strings and safely expand the array,
+  // or grow the array we already own. We avoid realloc to ensure that failures
+  // don't leave the manager in an inconsistent state.
   size_t new_capacity = (!is_ours && needed < MIN_ENVIRON_CAPACITY)
                             ? MIN_ENVIRON_CAPACITY
                             : needed * ENVIRON_GROWTH_FACTOR;
@@ -130,28 +141,19 @@ bool EnvironmentManager::ensure_capacity(size_t needed) {
   if (!new_ownership)
     return false;
 
-  char **old_storage = get_array();
-  for (size_t i = 0; i < count; i++) {
-    new_storage[i] = old_storage[i];
-    if (is_ours)
+  for (size_t i = 0; i < count; ++i) {
+    new_storage[i] = env_array[i];
+    if (is_ours && i < capacity)
       new_ownership[i] = ownership[i];
   }
   new_storage[count] = nullptr;
 
-  if (is_ours) {
-    delete[] storage;
-    delete[] ownership;
-  }
+  delete[] storage;
+  delete[] ownership;
   storage = new_storage.release();
   ownership = new_ownership.release();
   capacity = new_capacity;
-  is_ours = true;
-
-  // Update the global environ pointer.
-  app.env_ptr = reinterpret_cast<uintptr_t *>(storage);
-#ifdef LIBC_COPT_SUPPORT_ENVIRON
-  environ = storage;
-#endif
+  set_active_array(storage);
 
   return true;
 }
@@ -161,13 +163,14 @@ int EnvironmentManager::set(cpp::string_view name, cpp::string_view value,
   cpp::optional<size_t> idx = find_var(name);
 
   // If the variable exists and we're not overwriting, do nothing.
-  if (idx && !overwrite)
+  if (idx.has_value() && !overwrite)
     return 0;
 
   // Ensure we have capacity. If the variable doesn't exist, we need one
   // more slot.
-  size_t needed = idx ? count : count + 1;
-  if (!ensure_capacity(needed))
+  size_t count = count_env_entries(active_array());
+  size_t needed = idx.has_value() ? count : count + 1;
+  if (!ensure_capacity(count, needed))
     return -1;
 
   // Build the "name=value" string.
@@ -184,21 +187,18 @@ int EnvironmentManager::set(cpp::string_view name, cpp::string_view value,
   inline_memcpy(new_string.get() + name_len + 1, value.data(), value_len);
   new_string[name_len + 1 + value_len] = '\0';
 
-  char **env_array = get_array();
-
-  if (idx) {
+  if (idx.has_value()) {
     // Replace existing variable. Free old string if we own it.
     if (ownership[*idx].can_free())
-      delete[] env_array[*idx];
+      delete[] storage[*idx];
 
-    env_array[*idx] = new_string.release();
+    storage[*idx] = new_string.release();
     ownership[*idx].allocated_by_us = true;
   } else {
     // Add new variable at the end.
-    env_array[count] = new_string.release();
+    storage[count] = new_string.release();
     ownership[count].allocated_by_us = true;
-    count++;
-    env_array[count] = nullptr; // Maintain null terminator.
+    storage[count + 1] = nullptr; // Maintain null terminator.
   }
 
   return 0;
@@ -206,32 +206,32 @@ int EnvironmentManager::set(cpp::string_view name, cpp::string_view value,
 
 int EnvironmentManager::unset(cpp::string_view name) {
   cpp::optional<size_t> idx = find_var(name);
-  if (!idx)
+  if (!idx.has_value())
     return 0; // Variable not found; POSIX defines this as success.
 
   // Transition to managed storage so we can modify the array and track
   // ownership correctly.
-  if (!ensure_capacity(count))
+  size_t count = count_env_entries(active_array());
+  if (!ensure_capacity(count, count))
     return -1;
 
-  char **env_array = get_array();
-
   // Loop to remove all instances of the variable (e.g. duplicates from execve).
-  while (idx) {
+  while (idx.has_value()) {
     size_t i = *idx;
     if (ownership[i].can_free())
-      delete[] env_array[i];
+      delete[] storage[i];
 
     // Compact: shift remaining entries left to fill the gap.
     // Shifting elements preserves the order of environment variables, which is
     // desirable to maintain consistency with getenv resolution order and
     // typical environ iteration behavior.
     for (size_t j = i; j < count - 1; j++) {
-      env_array[j] = env_array[j + 1];
+      storage[j] = storage[j + 1];
       ownership[j] = ownership[j + 1];
     }
     count--;
-    env_array[count] = nullptr;
+    storage[count] = nullptr;
+    ownership[count].allocated_by_us = false;
 
     idx = find_var(name);
   }
@@ -251,33 +251,29 @@ int EnvironmentManager::put(char *string) {
 
   cpp::optional<size_t> idx = find_var(name);
 
-  size_t needed = idx ? count : count + 1;
-  if (!ensure_capacity(needed))
+  size_t count = count_env_entries(active_array());
+  size_t needed = idx.has_value() ? count : count + 1;
+  if (!ensure_capacity(count, needed))
     return -1;
 
-  char **env_array = get_array();
-
-  if (idx) {
+  if (idx.has_value()) {
     // Replace existing variable. Free old string if we own it.
     if (ownership[*idx].can_free())
-      delete[] env_array[*idx];
+      delete[] storage[*idx];
 
-    env_array[*idx] = string;
+    storage[*idx] = string;
     ownership[*idx].allocated_by_us = false; // Caller owns this string.
   } else {
     // Add new variable at the end.
-    env_array[count] = string;
+    storage[count] = string;
     ownership[count].allocated_by_us = false;
-    count++;
-    env_array[count] = nullptr;
+    storage[count + 1] = nullptr;
   }
 
   return 0;
 }
 
 int EnvironmentManager::clear() {
-  init_once();
-
   // Free the pointer array, but leave the string buffers intact so that
   // existing getenv pointers remain valid.
   delete[] storage;
@@ -285,13 +281,7 @@ int EnvironmentManager::clear() {
   storage = nullptr;
   ownership = nullptr;
   capacity = 0;
-  count = 0;
-  is_ours = false;
-
-  app.env_ptr = nullptr;
-#ifdef LIBC_COPT_SUPPORT_ENVIRON
-  environ = nullptr;
-#endif
+  set_active_array(nullptr);
 
   return 0;
 }

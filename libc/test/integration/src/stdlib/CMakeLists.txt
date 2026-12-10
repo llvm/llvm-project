@@ -74,6 +74,19 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
   )
 
   add_integration_test(
+    environ_test
+    SUITE
+      libc-stdlib-integration-tests
+    SRCS
+      environ_test.cpp
+    DEPENDS
+      libc.src.stdlib.getenv
+      libc.src.stdlib.setenv
+      libc.src.stdlib.unsetenv
+      libc.src.unistd.environ
+  )
+
+  add_integration_test(
     clearenv_test
     SUITE
       libc-stdlib-integration-tests
