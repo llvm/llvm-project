@@ -182,6 +182,10 @@ public:
                                          mlir::Type ty) const {
     return ty;
   }
+
+  virtual void setTargetAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
+                                       const AtomicExpr *expr = nullptr) const {
+  }
 };
 
 std::unique_ptr<TargetCIRGenInfo>
@@ -190,6 +194,8 @@ createAMDGPUTargetCIRGenInfo(CIRGenTypes &cgt);
 /// Set AMDGPU-specific function attributes for HIP kernels.
 void setAMDGPUTargetFunctionAttributes(const clang::Decl *decl,
                                        cir::FuncOp func, CIRGenModule &cgm);
+
+void setAMDGPUAtomicOptionAttributes(mlir::Operation *op, CIRGenModule &cgm);
 
 std::unique_ptr<TargetCIRGenInfo> createX8664TargetCIRGenInfo(CIRGenTypes &cgt);
 

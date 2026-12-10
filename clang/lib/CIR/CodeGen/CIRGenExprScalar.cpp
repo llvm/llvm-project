@@ -722,7 +722,7 @@ public:
               cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
               builder.getI64IntegerAttr(lv.getAlignment().getQuantity()),
               lv.isVolatileQualified(), /*fetch_first=*/true);
-          cgf.setAMDGPUAtomicMetadata(rmw);
+          cgf.getTargetHooks().setTargetAtomicMetadata(cgf, rmw);
           mlir::Value oldVal = rmw->getResult(0);
           if (isPre)
             return isInc ? builder.createFAdd(loc, oldVal, amt)
