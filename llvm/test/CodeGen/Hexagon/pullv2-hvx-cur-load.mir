@@ -1,10 +1,10 @@
-# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
 # RUN: -disable-hvx-sched-superblock=false %s -o - | FileCheck %s \
 # RUN: --check-prefix=CHECK0
-# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
 # RUN: -disable-hvx-sched-superblock=true %s -o - | FileCheck %s \
 # RUN: --check-prefix=CHECK1
-# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 %s -o - | FileCheck %s \
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 %s -o - | FileCheck %s \
 # RUN: --check-prefix=CHECK-DEFAULT
 #
 # With HVX scheduling for superblocks enabled (default), "$v0 = V6_vassign $v1"

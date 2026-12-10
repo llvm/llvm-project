@@ -684,8 +684,18 @@ Deserializer::processOp<spirv::ExecutionModeIdOp>(ArrayRef<uint32_t> words) {
   // Get the values.
   SmallVector<Attribute, 4> attrListElems;
   while (wordIndex < words.size()) {
-    std::string id = getSpecConstantSymbol(words[wordIndex++]);
-    attrListElems.push_back(FlatSymbolRefAttr::get(context, id));
+    uint32_t id = words[wordIndex++];
+    if (Type type = getType(id)) {
+      attrListElems.push_back(TypeAttr::get(type));
+    } else if (std::optional<std::pair<Attribute, Type>> constInfo =
+                   getConstant(id)) {
+      attrListElems.push_back(constInfo->first);
+    } else if (spirv::SpecConstantOp specConst = getSpecConstant(id)) {
+      attrListElems.push_back(SymbolRefAttr::get(specConst));
+    } else {
+      return emitError(unknownLoc, "unknown <id> ")
+             << id << " in OpExecutionModeId";
+    }
   }
   ArrayAttr values = opBuilder.getArrayAttr(attrListElems);
   spirv::ExecutionModeIdOp::create(

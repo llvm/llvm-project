@@ -436,20 +436,7 @@ public:
 
 private:
   ExplodedNode *addTransitionImpl(const ProgramStateRef &State, bool MarkAsSink,
-                                  ExplodedNode *P, const ProgramPointTag *Tag) {
-    Changed = true;
-    const ProgramPoint &LocalLoc = (Tag ? Location.withTag(Tag) : Location);
-
-    if (!P)
-      P = getPredecessor();
-
-    Frontier.erase(P);
-    ExplodedNode *N = Eng.getCoreEngine().makeNode(
-        LocalLoc, State ? State : P->getState(), P, MarkAsSink);
-
-    Frontier.insert(N);
-    return N;
-  }
+                                  ExplodedNode *P, const ProgramPointTag *Tag);
 };
 
 } // end GR namespace

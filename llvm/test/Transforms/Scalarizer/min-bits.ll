@@ -6,9 +6,9 @@ target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f3
 
 define void @load_add_store_v2i16(ptr %pa, ptr %pb) {
 ; MIN16-LABEL: @load_add_store_v2i16(
-; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i16, ptr [[PB:%.*]], i32 1
+; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i8, ptr [[PB:%.*]], i64 2
 ; MIN16-NEXT:    [[A_I0:%.*]] = load i16, ptr [[PA:%.*]], align 8
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
 ; MIN16-NEXT:    [[B_I0:%.*]] = load i16, ptr [[PB]], align 8
 ; MIN16-NEXT:    [[B_I1:%.*]] = load i16, ptr [[PB_I1]], align 2
@@ -41,12 +41,12 @@ define void @load_add_store_v2i16(ptr %pa, ptr %pb) {
 
 define void @load_add_store_v3i16(ptr %pa, ptr %pb) {
 ; MIN16-LABEL: @load_add_store_v3i16(
-; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i16, ptr [[PB:%.*]], i32 1
-; MIN16-NEXT:    [[PB_I2:%.*]] = getelementptr i16, ptr [[PB]], i32 2
+; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i8, ptr [[PB:%.*]], i64 2
+; MIN16-NEXT:    [[PB_I2:%.*]] = getelementptr i8, ptr [[PB]], i64 4
 ; MIN16-NEXT:    [[A_I0:%.*]] = load i16, ptr [[PA:%.*]], align 8
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
-; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i16, ptr [[PA]], i32 2
+; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN16-NEXT:    [[A_I2:%.*]] = load i16, ptr [[PA_I2]], align 4
 ; MIN16-NEXT:    [[B_I0:%.*]] = load i16, ptr [[PB]], align 8
 ; MIN16-NEXT:    [[B_I1:%.*]] = load i16, ptr [[PB_I1]], align 2
@@ -60,9 +60,9 @@ define void @load_add_store_v3i16(ptr %pa, ptr %pb) {
 ; MIN16-NEXT:    ret void
 ;
 ; MIN32-LABEL: @load_add_store_v3i16(
-; MIN32-NEXT:    [[PB_I1:%.*]] = getelementptr <2 x i16>, ptr [[PB:%.*]], i32 1
+; MIN32-NEXT:    [[PB_I1:%.*]] = getelementptr i8, ptr [[PB:%.*]], i64 4
 ; MIN32-NEXT:    [[A_I0:%.*]] = load <2 x i16>, ptr [[PA:%.*]], align 8
-; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr <2 x i16>, ptr [[PA]], i32 1
+; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN32-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 4
 ; MIN32-NEXT:    [[B_I0:%.*]] = load <2 x i16>, ptr [[PB]], align 8
 ; MIN32-NEXT:    [[B_I1:%.*]] = load i16, ptr [[PB_I1]], align 4
@@ -88,15 +88,15 @@ define void @load_add_store_v3i16(ptr %pa, ptr %pb) {
 
 define void @load_add_store_v4i16(ptr %pa, ptr %pb) {
 ; MIN16-LABEL: @load_add_store_v4i16(
-; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i16, ptr [[PB:%.*]], i32 1
-; MIN16-NEXT:    [[PB_I2:%.*]] = getelementptr i16, ptr [[PB]], i32 2
-; MIN16-NEXT:    [[PB_I3:%.*]] = getelementptr i16, ptr [[PB]], i32 3
+; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i8, ptr [[PB:%.*]], i64 2
+; MIN16-NEXT:    [[PB_I2:%.*]] = getelementptr i8, ptr [[PB]], i64 4
+; MIN16-NEXT:    [[PB_I3:%.*]] = getelementptr i8, ptr [[PB]], i64 6
 ; MIN16-NEXT:    [[A_I0:%.*]] = load i16, ptr [[PA:%.*]], align 8
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
-; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i16, ptr [[PA]], i32 2
+; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN16-NEXT:    [[A_I2:%.*]] = load i16, ptr [[PA_I2]], align 4
-; MIN16-NEXT:    [[PA_I3:%.*]] = getelementptr i16, ptr [[PA]], i32 3
+; MIN16-NEXT:    [[PA_I3:%.*]] = getelementptr i8, ptr [[PA]], i64 6
 ; MIN16-NEXT:    [[A_I3:%.*]] = load i16, ptr [[PA_I3]], align 2
 ; MIN16-NEXT:    [[B_I0:%.*]] = load i16, ptr [[PB]], align 8
 ; MIN16-NEXT:    [[B_I1:%.*]] = load i16, ptr [[PB_I1]], align 2
@@ -113,9 +113,9 @@ define void @load_add_store_v4i16(ptr %pa, ptr %pb) {
 ; MIN16-NEXT:    ret void
 ;
 ; MIN32-LABEL: @load_add_store_v4i16(
-; MIN32-NEXT:    [[PB_I1:%.*]] = getelementptr <2 x i16>, ptr [[PB:%.*]], i32 1
+; MIN32-NEXT:    [[PB_I1:%.*]] = getelementptr i8, ptr [[PB:%.*]], i64 4
 ; MIN32-NEXT:    [[A_I0:%.*]] = load <2 x i16>, ptr [[PA:%.*]], align 8
-; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr <2 x i16>, ptr [[PA]], i32 1
+; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN32-NEXT:    [[A_I1:%.*]] = load <2 x i16>, ptr [[PA_I1]], align 4
 ; MIN32-NEXT:    [[B_I0:%.*]] = load <2 x i16>, ptr [[PB]], align 8
 ; MIN32-NEXT:    [[B_I1:%.*]] = load <2 x i16>, ptr [[PB_I1]], align 4
@@ -609,13 +609,17 @@ define <4 x i1> @icmp_v4f16(<4 x i16> %a, <4 x i16> %b) {
 define <4 x ptr> @gep1_v4(ptr %base, <4 x i16> %a) {
 ; MIN16-LABEL: @gep1_v4(
 ; MIN16-NEXT:    [[A_I0:%.*]] = extractelement <4 x i16> [[A:%.*]], i64 0
-; MIN16-NEXT:    [[P_I0:%.*]] = getelementptr i32, ptr [[BASE:%.*]], i16 [[A_I0]]
+; MIN16-NEXT:    [[TMP1:%.*]] = sext i16 [[A_I0]] to i64
+; MIN16-NEXT:    [[P_I0:%.*]] = getelementptr [4 x i8], ptr [[BASE:%.*]], i64 [[TMP1]]
 ; MIN16-NEXT:    [[A_I1:%.*]] = extractelement <4 x i16> [[A]], i64 1
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i32, ptr [[BASE]], i16 [[A_I1]]
+; MIN16-NEXT:    [[TMP2:%.*]] = sext i16 [[A_I1]] to i64
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[TMP2]]
 ; MIN16-NEXT:    [[A_I2:%.*]] = extractelement <4 x i16> [[A]], i64 2
-; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i32, ptr [[BASE]], i16 [[A_I2]]
+; MIN16-NEXT:    [[TMP3:%.*]] = sext i16 [[A_I2]] to i64
+; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[TMP3]]
 ; MIN16-NEXT:    [[A_I3:%.*]] = extractelement <4 x i16> [[A]], i64 3
-; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr i32, ptr [[BASE]], i16 [[A_I3]]
+; MIN16-NEXT:    [[TMP4:%.*]] = sext i16 [[A_I3]] to i64
+; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[TMP4]]
 ; MIN16-NEXT:    [[P_UPTO0:%.*]] = insertelement <4 x ptr> poison, ptr [[P_I0]], i64 0
 ; MIN16-NEXT:    [[P_UPTO1:%.*]] = insertelement <4 x ptr> [[P_UPTO0]], ptr [[P_I1]], i64 1
 ; MIN16-NEXT:    [[P_UPTO2:%.*]] = insertelement <4 x ptr> [[P_UPTO1]], ptr [[P_I2]], i64 2
@@ -637,13 +641,17 @@ define <4 x ptr> @gep1_v4(ptr %base, <4 x i16> %a) {
 define <4 x ptr> @gep2_v4(<4 x ptr> %base, i16 %a) {
 ; CHECK-LABEL: @gep2_v4(
 ; CHECK-NEXT:    [[BASE_I0:%.*]] = extractelement <4 x ptr> [[BASE:%.*]], i64 0
-; CHECK-NEXT:    [[P_I0:%.*]] = getelementptr i32, ptr [[BASE_I0]], i16 [[A:%.*]]
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i16 [[A:%.*]] to i64
+; CHECK-NEXT:    [[P_I0:%.*]] = getelementptr [4 x i8], ptr [[BASE_I0]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[BASE_I1:%.*]] = extractelement <4 x ptr> [[BASE]], i64 1
-; CHECK-NEXT:    [[P_I1:%.*]] = getelementptr i32, ptr [[BASE_I1]], i16 [[A]]
+; CHECK-NEXT:    [[TMP2:%.*]] = sext i16 [[A]] to i64
+; CHECK-NEXT:    [[P_I1:%.*]] = getelementptr [4 x i8], ptr [[BASE_I1]], i64 [[TMP2]]
 ; CHECK-NEXT:    [[BASE_I2:%.*]] = extractelement <4 x ptr> [[BASE]], i64 2
-; CHECK-NEXT:    [[P_I2:%.*]] = getelementptr i32, ptr [[BASE_I2]], i16 [[A]]
+; CHECK-NEXT:    [[TMP3:%.*]] = sext i16 [[A]] to i64
+; CHECK-NEXT:    [[P_I2:%.*]] = getelementptr [4 x i8], ptr [[BASE_I2]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[BASE_I3:%.*]] = extractelement <4 x ptr> [[BASE]], i64 3
-; CHECK-NEXT:    [[P_I3:%.*]] = getelementptr i32, ptr [[BASE_I3]], i16 [[A]]
+; CHECK-NEXT:    [[TMP4:%.*]] = sext i16 [[A]] to i64
+; CHECK-NEXT:    [[P_I3:%.*]] = getelementptr [4 x i8], ptr [[BASE_I3]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[P_UPTO0:%.*]] = insertelement <4 x ptr> poison, ptr [[P_I0]], i64 0
 ; CHECK-NEXT:    [[P_UPTO1:%.*]] = insertelement <4 x ptr> [[P_UPTO0]], ptr [[P_I1]], i64 1
 ; CHECK-NEXT:    [[P_UPTO2:%.*]] = insertelement <4 x ptr> [[P_UPTO1]], ptr [[P_I2]], i64 2
@@ -658,16 +666,20 @@ define <4 x ptr> @gep3_v4(<4 x ptr> %base, <4 x i16> %a) {
 ; MIN16-LABEL: @gep3_v4(
 ; MIN16-NEXT:    [[BASE_I0:%.*]] = extractelement <4 x ptr> [[BASE:%.*]], i64 0
 ; MIN16-NEXT:    [[A_I0:%.*]] = extractelement <4 x i16> [[A:%.*]], i64 0
-; MIN16-NEXT:    [[P_I0:%.*]] = getelementptr i32, ptr [[BASE_I0]], i16 [[A_I0]]
+; MIN16-NEXT:    [[TMP1:%.*]] = sext i16 [[A_I0]] to i64
+; MIN16-NEXT:    [[P_I0:%.*]] = getelementptr [4 x i8], ptr [[BASE_I0]], i64 [[TMP1]]
 ; MIN16-NEXT:    [[BASE_I1:%.*]] = extractelement <4 x ptr> [[BASE]], i64 1
 ; MIN16-NEXT:    [[A_I1:%.*]] = extractelement <4 x i16> [[A]], i64 1
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i32, ptr [[BASE_I1]], i16 [[A_I1]]
+; MIN16-NEXT:    [[TMP2:%.*]] = sext i16 [[A_I1]] to i64
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr [4 x i8], ptr [[BASE_I1]], i64 [[TMP2]]
 ; MIN16-NEXT:    [[BASE_I2:%.*]] = extractelement <4 x ptr> [[BASE]], i64 2
 ; MIN16-NEXT:    [[A_I2:%.*]] = extractelement <4 x i16> [[A]], i64 2
-; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i32, ptr [[BASE_I2]], i16 [[A_I2]]
+; MIN16-NEXT:    [[TMP3:%.*]] = sext i16 [[A_I2]] to i64
+; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr [4 x i8], ptr [[BASE_I2]], i64 [[TMP3]]
 ; MIN16-NEXT:    [[BASE_I3:%.*]] = extractelement <4 x ptr> [[BASE]], i64 3
 ; MIN16-NEXT:    [[A_I3:%.*]] = extractelement <4 x i16> [[A]], i64 3
-; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr i32, ptr [[BASE_I3]], i16 [[A_I3]]
+; MIN16-NEXT:    [[TMP4:%.*]] = sext i16 [[A_I3]] to i64
+; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr [4 x i8], ptr [[BASE_I3]], i64 [[TMP4]]
 ; MIN16-NEXT:    [[P_UPTO0:%.*]] = insertelement <4 x ptr> poison, ptr [[P_I0]], i64 0
 ; MIN16-NEXT:    [[P_UPTO1:%.*]] = insertelement <4 x ptr> [[P_UPTO0]], ptr [[P_I1]], i64 1
 ; MIN16-NEXT:    [[P_UPTO2:%.*]] = insertelement <4 x ptr> [[P_UPTO1]], ptr [[P_I2]], i64 2
@@ -688,7 +700,7 @@ define <4 x ptr> @gep3_v4(<4 x ptr> %base, <4 x i16> %a) {
 
 define void @insertelement_v2i16(ptr %p, <2 x i16> %a, i16 %b) {
 ; MIN16-LABEL: @insertelement_v2i16(
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i16, ptr [[P:%.*]], i32 1
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
 ; MIN16-NEXT:    [[A_I0:%.*]] = extractelement <2 x i16> [[A:%.*]], i64 0
 ; MIN16-NEXT:    store i16 [[A_I0]], ptr [[P]], align 4
 ; MIN16-NEXT:    store i16 [[B:%.*]], ptr [[P_I1]], align 2
@@ -711,8 +723,8 @@ define void @insertelement_v2i16(ptr %p, <2 x i16> %a, i16 %b) {
 
 define void @insertelement_v3i16(ptr %p, <3 x i16> %a, i16 %b) {
 ; MIN16-LABEL: @insertelement_v3i16(
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i16, ptr [[P:%.*]], i32 1
-; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i16, ptr [[P]], i32 2
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; MIN16-NEXT:    [[A_I0:%.*]] = extractelement <3 x i16> [[A:%.*]], i64 0
 ; MIN16-NEXT:    [[A_I1:%.*]] = extractelement <3 x i16> [[A]], i64 1
 ; MIN16-NEXT:    store i16 [[A_I0]], ptr [[P]], align 8
@@ -721,7 +733,7 @@ define void @insertelement_v3i16(ptr %p, <3 x i16> %a, i16 %b) {
 ; MIN16-NEXT:    ret void
 ;
 ; MIN32-LABEL: @insertelement_v3i16(
-; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr <2 x i16>, ptr [[P:%.*]], i32 1
+; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; MIN32-NEXT:    [[A_I0:%.*]] = shufflevector <3 x i16> [[A:%.*]], <3 x i16> poison, <2 x i32> <i32 0, i32 1>
 ; MIN32-NEXT:    store <2 x i16> [[A_I0]], ptr [[P]], align 8
 ; MIN32-NEXT:    store i16 [[B:%.*]], ptr [[P_I1]], align 4
@@ -739,9 +751,9 @@ define void @insertelement_v3i16(ptr %p, <3 x i16> %a, i16 %b) {
 
 define void @insertelement_v4i16(ptr %p, <4 x i16> %a, i16 %b) {
 ; MIN16-LABEL: @insertelement_v4i16(
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i16, ptr [[P:%.*]], i32 1
-; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i16, ptr [[P]], i32 2
-; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr i16, ptr [[P]], i32 3
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; MIN16-NEXT:    [[A_I0:%.*]] = extractelement <4 x i16> [[A:%.*]], i64 0
 ; MIN16-NEXT:    [[A_I1:%.*]] = extractelement <4 x i16> [[A]], i64 1
 ; MIN16-NEXT:    [[A_I2:%.*]] = extractelement <4 x i16> [[A]], i64 2
@@ -752,7 +764,7 @@ define void @insertelement_v4i16(ptr %p, <4 x i16> %a, i16 %b) {
 ; MIN16-NEXT:    ret void
 ;
 ; MIN32-LABEL: @insertelement_v4i16(
-; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr <2 x i16>, ptr [[P:%.*]], i32 1
+; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; MIN32-NEXT:    [[A_I0:%.*]] = shufflevector <4 x i16> [[A:%.*]], <4 x i16> poison, <2 x i32> <i32 0, i32 1>
 ; MIN32-NEXT:    [[A_I1:%.*]] = shufflevector <4 x i16> [[A]], <4 x i16> poison, <2 x i32> <i32 2, i32 3>
 ; MIN32-NEXT:    [[TMP1:%.*]] = insertelement <2 x i16> [[A_I1]], i16 [[B:%.*]], i64 1
@@ -795,7 +807,7 @@ define <2 x i16> @load_insertelement_v2i16(ptr %pa, i16 %b) {
 define <3 x i16> @load_insertelement_v3i16(ptr %pa, i16 %b) {
 ; MIN16-LABEL: @load_insertelement_v3i16(
 ; MIN16-NEXT:    [[A_I0:%.*]] = load i16, ptr [[PA:%.*]], align 8
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
 ; MIN16-NEXT:    [[R_UPTO0:%.*]] = insertelement <3 x i16> poison, i16 [[A_I0]], i64 0
 ; MIN16-NEXT:    [[R_UPTO1:%.*]] = insertelement <3 x i16> [[R_UPTO0]], i16 [[A_I1]], i64 1
@@ -821,9 +833,9 @@ define <3 x i16> @load_insertelement_v3i16(ptr %pa, i16 %b) {
 define <4 x i16> @load_insertelement_v4i16(ptr %pa, i16 %b) {
 ; MIN16-LABEL: @load_insertelement_v4i16(
 ; MIN16-NEXT:    [[A_I0:%.*]] = load i16, ptr [[PA:%.*]], align 8
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
-; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i16, ptr [[PA]], i32 2
+; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN16-NEXT:    [[A_I2:%.*]] = load i16, ptr [[PA_I2]], align 4
 ; MIN16-NEXT:    [[R_UPTO0:%.*]] = insertelement <4 x i16> poison, i16 [[A_I0]], i64 0
 ; MIN16-NEXT:    [[R_UPTO1:%.*]] = insertelement <4 x i16> [[R_UPTO0]], i16 [[A_I1]], i64 1
@@ -833,7 +845,7 @@ define <4 x i16> @load_insertelement_v4i16(ptr %pa, i16 %b) {
 ;
 ; MIN32-LABEL: @load_insertelement_v4i16(
 ; MIN32-NEXT:    [[A_I0:%.*]] = load <2 x i16>, ptr [[PA:%.*]], align 8
-; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr <2 x i16>, ptr [[PA]], i32 1
+; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN32-NEXT:    [[A_I1:%.*]] = load <2 x i16>, ptr [[PA_I1]], align 4
 ; MIN32-NEXT:    [[TMP1:%.*]] = insertelement <2 x i16> [[A_I1]], i16 [[B:%.*]], i64 1
 ; MIN32-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i16> [[A_I0]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
@@ -853,11 +865,11 @@ define <4 x i16> @load_insertelement_v4i16(ptr %pa, i16 %b) {
 
 define void @shufflevector_grow(ptr %pa, ptr %pb) {
 ; MIN16-LABEL: @shufflevector_grow(
-; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i16, ptr [[PA:%.*]], i32 2
-; MIN16-NEXT:    [[PA_I3:%.*]] = getelementptr i16, ptr [[PA]], i32 3
-; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i16, ptr [[PB:%.*]], i32 1
+; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i8, ptr [[PA:%.*]], i64 4
+; MIN16-NEXT:    [[PA_I3:%.*]] = getelementptr i8, ptr [[PA]], i64 6
+; MIN16-NEXT:    [[PB_I1:%.*]] = getelementptr i8, ptr [[PB:%.*]], i64 2
 ; MIN16-NEXT:    [[A_I0:%.*]] = load i16, ptr [[PA]], align 4
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
 ; MIN16-NEXT:    [[B_I0:%.*]] = load i16, ptr [[PB]], align 4
 ; MIN16-NEXT:    [[B_I1:%.*]] = load i16, ptr [[PB_I1]], align 2
@@ -868,7 +880,7 @@ define void @shufflevector_grow(ptr %pa, ptr %pb) {
 ; MIN16-NEXT:    ret void
 ;
 ; MIN32-LABEL: @shufflevector_grow(
-; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr <2 x i16>, ptr [[PA:%.*]], i32 1
+; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA:%.*]], i64 4
 ; MIN32-NEXT:    [[A:%.*]] = load <2 x i16>, ptr [[PA]], align 4
 ; MIN32-NEXT:    [[B:%.*]] = load <2 x i16>, ptr [[PB:%.*]], align 4
 ; MIN32-NEXT:    [[R:%.*]] = shufflevector <2 x i16> [[A]], <2 x i16> [[B]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -894,9 +906,9 @@ define void @shufflevector_grow(ptr %pa, ptr %pb) {
 
 define void @shufflevector_shrink(ptr %pa) {
 ; MIN16-LABEL: @shufflevector_shrink(
-; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i16, ptr [[PA:%.*]], i32 1
+; MIN16-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA:%.*]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load i16, ptr [[PA_I1]], align 2
-; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i16, ptr [[PA]], i32 2
+; MIN16-NEXT:    [[PA_I2:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN16-NEXT:    [[A_I2:%.*]] = load i16, ptr [[PA_I2]], align 4
 ; MIN16-NEXT:    store i16 [[A_I1]], ptr [[PA]], align 4
 ; MIN16-NEXT:    store i16 [[A_I2]], ptr [[PA_I1]], align 2
@@ -904,7 +916,7 @@ define void @shufflevector_shrink(ptr %pa) {
 ;
 ; MIN32-LABEL: @shufflevector_shrink(
 ; MIN32-NEXT:    [[A_I0:%.*]] = load <2 x i16>, ptr [[PA:%.*]], align 8
-; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr <2 x i16>, ptr [[PA]], i32 1
+; MIN32-NEXT:    [[PA_I1:%.*]] = getelementptr i8, ptr [[PA]], i64 4
 ; MIN32-NEXT:    [[A_I1:%.*]] = load <2 x i16>, ptr [[PA_I1]], align 4
 ; MIN32-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i16> [[A_I0]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; MIN32-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i16> [[A_I1]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
@@ -928,7 +940,7 @@ define void @shufflevector_shrink(ptr %pa) {
 define void @phi_v2f16(ptr %base, i64 %bound) {
 ; MIN16-LABEL: @phi_v2f16(
 ; MIN16-NEXT:  entry:
-; MIN16-NEXT:    [[BASE_I1:%.*]] = getelementptr half, ptr [[BASE:%.*]], i32 1
+; MIN16-NEXT:    [[BASE_I1:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 2
 ; MIN16-NEXT:    br label [[LOOP:%.*]]
 ; MIN16:       loop:
 ; MIN16-NEXT:    [[X_I0:%.*]] = phi half [ 0.000000e+00, [[ENTRY:%.*]] ], [ [[X_NEXT_I0:%.*]], [[LOOP]] ]
@@ -936,7 +948,7 @@ define void @phi_v2f16(ptr %base, i64 %bound) {
 ; MIN16-NEXT:    [[IDX:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IDX_NEXT:%.*]], [[LOOP]] ]
 ; MIN16-NEXT:    [[P:%.*]] = getelementptr <2 x half>, ptr [[BASE]], i64 [[IDX]]
 ; MIN16-NEXT:    [[A_I0:%.*]] = load half, ptr [[P]], align 2
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr half, ptr [[P]], i32 1
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load half, ptr [[P_I1]], align 2
 ; MIN16-NEXT:    [[X_NEXT_I0]] = fadd half [[X_I0]], [[A_I0]]
 ; MIN16-NEXT:    [[X_NEXT_I1]] = fadd half [[X_I1]], [[A_I1]]
@@ -1001,8 +1013,8 @@ end:
 define void @phi_v3f16(ptr %base, i64 %bound) {
 ; MIN16-LABEL: @phi_v3f16(
 ; MIN16-NEXT:  entry:
-; MIN16-NEXT:    [[BASE_I1:%.*]] = getelementptr half, ptr [[BASE:%.*]], i32 1
-; MIN16-NEXT:    [[BASE_I2:%.*]] = getelementptr half, ptr [[BASE]], i32 2
+; MIN16-NEXT:    [[BASE_I1:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 2
+; MIN16-NEXT:    [[BASE_I2:%.*]] = getelementptr i8, ptr [[BASE]], i64 4
 ; MIN16-NEXT:    br label [[LOOP:%.*]]
 ; MIN16:       loop:
 ; MIN16-NEXT:    [[X_I0:%.*]] = phi half [ 0.000000e+00, [[ENTRY:%.*]] ], [ [[X_NEXT_I0:%.*]], [[LOOP]] ]
@@ -1011,9 +1023,9 @@ define void @phi_v3f16(ptr %base, i64 %bound) {
 ; MIN16-NEXT:    [[IDX:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IDX_NEXT:%.*]], [[LOOP]] ]
 ; MIN16-NEXT:    [[P:%.*]] = getelementptr <3 x half>, ptr [[BASE]], i64 [[IDX]]
 ; MIN16-NEXT:    [[A_I0:%.*]] = load half, ptr [[P]], align 2
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr half, ptr [[P]], i32 1
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load half, ptr [[P_I1]], align 2
-; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr half, ptr [[P]], i32 2
+; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; MIN16-NEXT:    [[A_I2:%.*]] = load half, ptr [[P_I2]], align 2
 ; MIN16-NEXT:    [[X_NEXT_I0]] = fadd half [[X_I0]], [[A_I0]]
 ; MIN16-NEXT:    [[X_NEXT_I1]] = fadd half [[X_I1]], [[A_I1]]
@@ -1029,7 +1041,7 @@ define void @phi_v3f16(ptr %base, i64 %bound) {
 ;
 ; MIN32-LABEL: @phi_v3f16(
 ; MIN32-NEXT:  entry:
-; MIN32-NEXT:    [[BASE_I1:%.*]] = getelementptr <2 x half>, ptr [[BASE:%.*]], i32 1
+; MIN32-NEXT:    [[BASE_I1:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 4
 ; MIN32-NEXT:    br label [[LOOP:%.*]]
 ; MIN32:       loop:
 ; MIN32-NEXT:    [[X_I0:%.*]] = phi <2 x half> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[X_NEXT_I0:%.*]], [[LOOP]] ]
@@ -1037,7 +1049,7 @@ define void @phi_v3f16(ptr %base, i64 %bound) {
 ; MIN32-NEXT:    [[IDX:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IDX_NEXT:%.*]], [[LOOP]] ]
 ; MIN32-NEXT:    [[P:%.*]] = getelementptr <3 x half>, ptr [[BASE]], i64 [[IDX]]
 ; MIN32-NEXT:    [[A_I0:%.*]] = load <2 x half>, ptr [[P]], align 2
-; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr <2 x half>, ptr [[P]], i32 1
+; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; MIN32-NEXT:    [[A_I1:%.*]] = load half, ptr [[P_I1]], align 2
 ; MIN32-NEXT:    [[X_NEXT_I0]] = fadd <2 x half> [[X_I0]], [[A_I0]]
 ; MIN32-NEXT:    [[X_NEXT_I1]] = fadd half [[X_I1]], [[A_I1]]
@@ -1086,9 +1098,9 @@ end:
 define void @phi_v4f16(ptr %base, i64 %bound) {
 ; MIN16-LABEL: @phi_v4f16(
 ; MIN16-NEXT:  entry:
-; MIN16-NEXT:    [[BASE_I1:%.*]] = getelementptr half, ptr [[BASE:%.*]], i32 1
-; MIN16-NEXT:    [[BASE_I2:%.*]] = getelementptr half, ptr [[BASE]], i32 2
-; MIN16-NEXT:    [[BASE_I3:%.*]] = getelementptr half, ptr [[BASE]], i32 3
+; MIN16-NEXT:    [[BASE_I1:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 2
+; MIN16-NEXT:    [[BASE_I2:%.*]] = getelementptr i8, ptr [[BASE]], i64 4
+; MIN16-NEXT:    [[BASE_I3:%.*]] = getelementptr i8, ptr [[BASE]], i64 6
 ; MIN16-NEXT:    br label [[LOOP:%.*]]
 ; MIN16:       loop:
 ; MIN16-NEXT:    [[X_I0:%.*]] = phi half [ 0.000000e+00, [[ENTRY:%.*]] ], [ [[X_NEXT_I0:%.*]], [[LOOP]] ]
@@ -1098,11 +1110,11 @@ define void @phi_v4f16(ptr %base, i64 %bound) {
 ; MIN16-NEXT:    [[IDX:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IDX_NEXT:%.*]], [[LOOP]] ]
 ; MIN16-NEXT:    [[P:%.*]] = getelementptr <4 x half>, ptr [[BASE]], i64 [[IDX]]
 ; MIN16-NEXT:    [[A_I0:%.*]] = load half, ptr [[P]], align 2
-; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr half, ptr [[P]], i32 1
+; MIN16-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; MIN16-NEXT:    [[A_I1:%.*]] = load half, ptr [[P_I1]], align 2
-; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr half, ptr [[P]], i32 2
+; MIN16-NEXT:    [[P_I2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; MIN16-NEXT:    [[A_I2:%.*]] = load half, ptr [[P_I2]], align 2
-; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr half, ptr [[P]], i32 3
+; MIN16-NEXT:    [[P_I3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; MIN16-NEXT:    [[A_I3:%.*]] = load half, ptr [[P_I3]], align 2
 ; MIN16-NEXT:    [[X_NEXT_I0]] = fadd half [[X_I0]], [[A_I0]]
 ; MIN16-NEXT:    [[X_NEXT_I1]] = fadd half [[X_I1]], [[A_I1]]
@@ -1120,7 +1132,7 @@ define void @phi_v4f16(ptr %base, i64 %bound) {
 ;
 ; MIN32-LABEL: @phi_v4f16(
 ; MIN32-NEXT:  entry:
-; MIN32-NEXT:    [[BASE_I1:%.*]] = getelementptr <2 x half>, ptr [[BASE:%.*]], i32 1
+; MIN32-NEXT:    [[BASE_I1:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 4
 ; MIN32-NEXT:    br label [[LOOP:%.*]]
 ; MIN32:       loop:
 ; MIN32-NEXT:    [[X_I0:%.*]] = phi <2 x half> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[X_NEXT_I0:%.*]], [[LOOP]] ]
@@ -1128,7 +1140,7 @@ define void @phi_v4f16(ptr %base, i64 %bound) {
 ; MIN32-NEXT:    [[IDX:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IDX_NEXT:%.*]], [[LOOP]] ]
 ; MIN32-NEXT:    [[P:%.*]] = getelementptr <4 x half>, ptr [[BASE]], i64 [[IDX]]
 ; MIN32-NEXT:    [[A_I0:%.*]] = load <2 x half>, ptr [[P]], align 2
-; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr <2 x half>, ptr [[P]], i32 1
+; MIN32-NEXT:    [[P_I1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; MIN32-NEXT:    [[A_I1:%.*]] = load <2 x half>, ptr [[P_I1]], align 2
 ; MIN32-NEXT:    [[X_NEXT_I0]] = fadd <2 x half> [[X_I0]], [[A_I0]]
 ; MIN32-NEXT:    [[X_NEXT_I1]] = fadd <2 x half> [[X_I1]], [[A_I1]]

@@ -1,4 +1,4 @@
-// RUN: mlir-translate -no-implicit-module -test-spirv-roundtrip %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip %s | FileCheck %s
 
 // RUN: %if spirv-tools %{ rm -rf %t %}
 // RUN: %if spirv-tools %{ mkdir %t %}
@@ -55,6 +55,8 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %hypot = spirv.CL.hypot %arg0, %arg0 : f32
     // CHECK: {{%.*}} = spirv.CL.log1p {{%.*}} : f32
     %log1p = spirv.CL.log1p %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_sqrt {{%.*}} : f32
+    %native_sqrt = spirv.CL.native_sqrt %arg0 : f32
     spirv.Return
   }
 
@@ -86,6 +88,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     spirv.Return
   }
 
+  spirv.func @mad(%arg0 : f32, %arg1 : f32, %arg2 : f32) "None" {
+    // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+    %0 = spirv.CL.mad %arg0, %arg1, %arg2 : f32
+    spirv.Return
+  }
+
   spirv.func @float_int_insts(%arg0 : f32, %arg1 : i32) "None" {
     // CHECK: {{%.*}} = spirv.CL.ldexp {{%.*}}, {{%.*}} : f32, i32 -> f32
     %0 = spirv.CL.ldexp %arg0, %arg1 : f32, i32 -> f32
@@ -103,6 +111,18 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %1 = spirv.CL.pown %arg0, %arg1 : vector<3xf32>, vector<3xi32> -> vector<3xf32>
     // CHECK: {{%.*}} = spirv.CL.rootn {{%.*}}, {{%.*}} : vector<3xf32>, vector<3xi32> -> vector<3xf32>
     %2 = spirv.CL.rootn %arg0, %arg1 : vector<3xf32>, vector<3xi32> -> vector<3xf32>
+    spirv.Return
+  }
+
+  spirv.func @frexp(%arg0 : f32, %arg1 : vector<3xf32>) "None" {
+    // CHECK: [[EXP:%.*]] = spirv.Variable : !spirv.ptr<i32, Function>
+    // CHECK: [[EXPVEC:%.*]] = spirv.Variable : !spirv.ptr<vector<3xi32>, Function>
+    %exp = spirv.Variable : !spirv.ptr<i32, Function>
+    %expvec = spirv.Variable : !spirv.ptr<vector<3xi32>, Function>
+    // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, [[EXP]] : f32, !spirv.ptr<i32, Function> -> f32
+    %0 = spirv.CL.frexp %arg0, %exp : f32, !spirv.ptr<i32, Function> -> f32
+    // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, [[EXPVEC]] : vector<3xf32>, !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    %1 = spirv.CL.frexp %arg1, %expvec : vector<3xf32>, !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
     spirv.Return
   }
 

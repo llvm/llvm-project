@@ -685,6 +685,27 @@ public:
   }
 };
 
+/// Inlines the op wrapped by SPIR-V SpecConstantOperationOp, which is then
+/// converted by its own pattern.
+class SpecConstantOperationPattern
+    : public SPIRVToLLVMConversion<spirv::SpecConstantOperationOp> {
+public:
+  using SPIRVToLLVMConversion<
+      spirv::SpecConstantOperationOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::SpecConstantOperationOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Block &body = op.getBody().front();
+    auto yieldOp = cast<spirv::YieldOp>(body.getTerminator());
+    Value result = yieldOp.getOperand();
+    rewriter.eraseOp(yieldOp);
+    rewriter.inlineBlockBefore(&body, op);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
 class BitFieldSExtractPattern
     : public SPIRVToLLVMConversion<spirv::BitFieldSExtractOp> {
 public:
@@ -834,8 +855,8 @@ public:
     }
 
     rewriter.replaceOpWithNewOp<LLVM::CondBrOp>(
-        op, op.getCondition(), op.getTrueBlockArguments(),
-        op.getFalseBlockArguments(), branchWeights, op.getTrueBlock(),
+        op, adaptor.getCondition(), adaptor.getTrueTargetOperands(),
+        adaptor.getFalseTargetOperands(), branchWeights, op.getTrueBlock(),
         op.getFalseBlock());
     return success();
   }
@@ -1120,20 +1141,33 @@ public:
   }
 };
 
-/// Converts `spirv.ExecutionMode` into a global struct constant that holds
-/// execution mode information.
-class ExecutionModePattern
-    : public SPIRVToLLVMConversion<spirv::ExecutionModeOp> {
+/// Converts `spirv.ExecutionMode` and `spirv.ExecutionModeId` into a global
+/// struct constant that holds execution mode information.
+template <typename SPIRVOp>
+class ExecutionModePattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
-  using SPIRVToLLVMConversion<spirv::ExecutionModeOp>::SPIRVToLLVMConversion;
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
 
   LogicalResult
-  matchAndRewrite(spirv::ExecutionModeOp op, OpAdaptor adaptor,
+  matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
+    ArrayRef<Attribute> values = op.getValues().getValue();
+    std::string targetTypeSuffix;
+    if constexpr (std::is_same_v<SPIRVOp, spirv::ExecutionModeIdOp>) {
+      if (op.getExecutionMode() != spirv::ExecutionMode::FPFastMathDefault)
+        return rewriter.notifyMatchFailure(op, "unsupported execution mode");
+      // Name the global after the Target Type, an entry point may have one
+      // FPFastMathDefault per float type.
+      llvm::raw_string_ostream(targetTypeSuffix)
+          << "_" << cast<TypeAttr>(values.front()).getValue();
+      values = values.drop_front();
+    }
+
     // First, create the global struct's name that would be associated with
     // this entry point's execution mode. We set it to be:
     //   __spv__{SPIR-V module name}_{function name}_execution_mode_info_{mode}
-    ModuleOp moduleOp = op->getParentOfType<ModuleOp>();
+    // with a `_{N}` suffix if taken, as some modes may repeat per entry point.
+    ModuleOp moduleOp = op->template getParentOfType<ModuleOp>();
     spirv::ExecutionModeAttr executionModeAttr = op.getExecutionModeAttr();
     std::string moduleName;
     if (moduleOp.getName().has_value())
@@ -1141,8 +1175,18 @@ public:
     else
       moduleName = "";
     std::string executionModeInfoName = llvm::formatv(
-        "__spv_{0}_{1}_execution_mode_info_{2}", moduleName, op.getFn().str(),
-        static_cast<uint32_t>(executionModeAttr.getValue()));
+        "__spv_{0}_{1}_execution_mode_info_{2}{3}", moduleName,
+        op.getFn().str(), static_cast<uint32_t>(executionModeAttr.getValue()),
+        targetTypeSuffix);
+    if (moduleOp.lookupSymbol(executionModeInfoName)) {
+      unsigned uniquingCounter = 0;
+      executionModeInfoName =
+          SymbolTable::generateSymbolName<64>(
+              executionModeInfoName,
+              [&](StringRef name) { return moduleOp.lookupSymbol(name); },
+              uniquingCounter)
+              .str();
+    }
 
     MLIRContext *context = rewriter.getContext();
     OpBuilder::InsertionGuard guard(rewriter);
@@ -1156,7 +1200,6 @@ public:
     auto llvmI32Type = IntegerType::get(context, 32);
     SmallVector<Type, 2> fields;
     fields.push_back(llvmI32Type);
-    ArrayAttr values = op.getValues();
     if (!values.empty()) {
       auto arrayType = LLVM::LLVMArrayType::get(llvmI32Type, values.size());
       fields.push_back(arrayType);
@@ -1185,7 +1228,7 @@ public:
 
     // Insert extra operands if they exist into execution mode info struct.
     for (unsigned i = 0, e = values.size(); i < e; ++i) {
-      auto attr = values.getValue()[i];
+      auto attr = values[i];
       Value entry = LLVM::ConstantOp::create(rewriter, loc, llvmI32Type, attr);
       structValue = LLVM::InsertValueOp::create(
           rewriter, loc, structValue, entry, ArrayRef<int64_t>({1, i}));
@@ -3026,58 +3069,63 @@ void mlir::populateSPIRVToLLVMTypeConversion(LLVMTypeConverter &typeConverter,
 void mlir::populateSPIRVToLLVMConversionPatterns(
     const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
     spirv::ClientAPI clientAPI) {
+  MLIRContext *ctx = patterns.getContext();
+  // Arithmetic ops
+  patterns
+      .add<DirectConversionPattern<spirv::IAddOp, LLVM::AddOp>,
+           DirectConversionPattern<spirv::IMulOp, LLVM::MulOp>,
+           DirectConversionPattern<spirv::ISubOp, LLVM::SubOp>,
+           DirectConversionPattern<spirv::FAddOp, LLVM::FAddOp>,
+           DirectConversionPattern<spirv::FDivOp, LLVM::FDivOp>,
+           DirectConversionPattern<spirv::FMulOp, LLVM::FMulOp>,
+           DirectConversionPattern<spirv::FNegateOp, LLVM::FNegOp>,
+           DirectConversionPattern<spirv::FRemOp, LLVM::FRemOp>,
+           DirectConversionPattern<spirv::FSubOp, LLVM::FSubOp>,
+           DirectConversionPattern<spirv::SDivOp, LLVM::SDivOp>,
+           DirectConversionPattern<spirv::SRemOp, LLVM::SRemOp>,
+           DirectConversionPattern<spirv::UDivOp, LLVM::UDivOp>,
+           DirectConversionPattern<spirv::UModOp, LLVM::URemOp>, FModPattern,
+           SModPattern, VectorTimesScalarPattern, DotPattern, SNegatePattern,
+           ArithmeticWithOverflowPattern<spirv::IAddCarryOp,
+                                         LLVM::UAddWithOverflowOp>,
+           ArithmeticWithOverflowPattern<spirv::ISubBorrowOp,
+                                         LLVM::USubWithOverflowOp>,
+           MulExtendedPattern<spirv::SMulExtendedOp, LLVM::SExtOp>,
+           MulExtendedPattern<spirv::UMulExtendedOp, LLVM::ZExtOp>>(
+          ctx, typeConverter);
+
+  // Atomic ops
+  patterns
+      .add<AtomicRMWPattern<spirv::AtomicAndOp, LLVM::AtomicBinOp::_and>,
+           AtomicRMWPattern<spirv::AtomicExchangeOp, LLVM::AtomicBinOp::xchg>,
+           AtomicRMWPattern<spirv::AtomicIAddOp, LLVM::AtomicBinOp::add>,
+           AtomicRMWPattern<spirv::AtomicIDecrementOp, LLVM::AtomicBinOp::sub>,
+           AtomicRMWPattern<spirv::AtomicIIncrementOp, LLVM::AtomicBinOp::add>,
+           AtomicRMWPattern<spirv::AtomicISubOp, LLVM::AtomicBinOp::sub>,
+           AtomicRMWPattern<spirv::AtomicOrOp, LLVM::AtomicBinOp::_or>,
+           AtomicRMWPattern<spirv::AtomicSMaxOp, LLVM::AtomicBinOp::max>,
+           AtomicRMWPattern<spirv::AtomicSMinOp, LLVM::AtomicBinOp::min>,
+           AtomicRMWPattern<spirv::AtomicUMaxOp, LLVM::AtomicBinOp::umax>,
+           AtomicRMWPattern<spirv::AtomicUMinOp, LLVM::AtomicBinOp::umin>,
+           AtomicRMWPattern<spirv::AtomicXorOp, LLVM::AtomicBinOp::_xor>,
+           AtomicRMWPattern<spirv::EXTAtomicFAddOp, LLVM::AtomicBinOp::fadd>,
+           AtomicCompareExchangePattern<spirv::AtomicCompareExchangeOp>,
+           AtomicCompareExchangePattern<spirv::AtomicCompareExchangeWeakOp>,
+           AtomicLoadStorePattern<spirv::AtomicLoadOp>,
+           AtomicLoadStorePattern<spirv::AtomicStoreOp>>(ctx, typeConverter);
+
+  // Bitwise ops
+  patterns.add<BitFieldInsertPattern, BitFieldUExtractPattern,
+               BitFieldSExtractPattern,
+               DirectConversionPattern<spirv::BitCountOp, LLVM::CtPopOp>,
+               DirectConversionPattern<spirv::BitReverseOp, LLVM::BitReverseOp>,
+               DirectConversionPattern<spirv::BitwiseAndOp, LLVM::AndOp>,
+               DirectConversionPattern<spirv::BitwiseOrOp, LLVM::OrOp>,
+               DirectConversionPattern<spirv::BitwiseXorOp, LLVM::XOrOp>,
+               NotPattern<spirv::NotOp>>(ctx, typeConverter);
+
+  // Cast ops
   patterns.add<
-      // Arithmetic ops
-      DirectConversionPattern<spirv::IAddOp, LLVM::AddOp>,
-      DirectConversionPattern<spirv::IMulOp, LLVM::MulOp>,
-      DirectConversionPattern<spirv::ISubOp, LLVM::SubOp>,
-      DirectConversionPattern<spirv::FAddOp, LLVM::FAddOp>,
-      DirectConversionPattern<spirv::FDivOp, LLVM::FDivOp>,
-      DirectConversionPattern<spirv::FMulOp, LLVM::FMulOp>,
-      DirectConversionPattern<spirv::FNegateOp, LLVM::FNegOp>,
-      DirectConversionPattern<spirv::FRemOp, LLVM::FRemOp>,
-      DirectConversionPattern<spirv::FSubOp, LLVM::FSubOp>,
-      DirectConversionPattern<spirv::SDivOp, LLVM::SDivOp>,
-      DirectConversionPattern<spirv::SRemOp, LLVM::SRemOp>,
-      DirectConversionPattern<spirv::UDivOp, LLVM::UDivOp>,
-      DirectConversionPattern<spirv::UModOp, LLVM::URemOp>, FModPattern,
-      SModPattern, VectorTimesScalarPattern, DotPattern, SNegatePattern,
-      ArithmeticWithOverflowPattern<spirv::IAddCarryOp,
-                                    LLVM::UAddWithOverflowOp>,
-      ArithmeticWithOverflowPattern<spirv::ISubBorrowOp,
-                                    LLVM::USubWithOverflowOp>,
-      MulExtendedPattern<spirv::SMulExtendedOp, LLVM::SExtOp>,
-      MulExtendedPattern<spirv::UMulExtendedOp, LLVM::ZExtOp>,
-
-      // Atomic ops
-      AtomicRMWPattern<spirv::AtomicAndOp, LLVM::AtomicBinOp::_and>,
-      AtomicRMWPattern<spirv::AtomicExchangeOp, LLVM::AtomicBinOp::xchg>,
-      AtomicRMWPattern<spirv::AtomicIAddOp, LLVM::AtomicBinOp::add>,
-      AtomicRMWPattern<spirv::AtomicIDecrementOp, LLVM::AtomicBinOp::sub>,
-      AtomicRMWPattern<spirv::AtomicIIncrementOp, LLVM::AtomicBinOp::add>,
-      AtomicRMWPattern<spirv::AtomicISubOp, LLVM::AtomicBinOp::sub>,
-      AtomicRMWPattern<spirv::AtomicOrOp, LLVM::AtomicBinOp::_or>,
-      AtomicRMWPattern<spirv::AtomicSMaxOp, LLVM::AtomicBinOp::max>,
-      AtomicRMWPattern<spirv::AtomicSMinOp, LLVM::AtomicBinOp::min>,
-      AtomicRMWPattern<spirv::AtomicUMaxOp, LLVM::AtomicBinOp::umax>,
-      AtomicRMWPattern<spirv::AtomicUMinOp, LLVM::AtomicBinOp::umin>,
-      AtomicRMWPattern<spirv::AtomicXorOp, LLVM::AtomicBinOp::_xor>,
-      AtomicRMWPattern<spirv::EXTAtomicFAddOp, LLVM::AtomicBinOp::fadd>,
-      AtomicCompareExchangePattern<spirv::AtomicCompareExchangeOp>,
-      AtomicCompareExchangePattern<spirv::AtomicCompareExchangeWeakOp>,
-      AtomicLoadStorePattern<spirv::AtomicLoadOp>,
-      AtomicLoadStorePattern<spirv::AtomicStoreOp>,
-
-      // Bitwise ops
-      BitFieldInsertPattern, BitFieldUExtractPattern, BitFieldSExtractPattern,
-      DirectConversionPattern<spirv::BitCountOp, LLVM::CtPopOp>,
-      DirectConversionPattern<spirv::BitReverseOp, LLVM::BitReverseOp>,
-      DirectConversionPattern<spirv::BitwiseAndOp, LLVM::AndOp>,
-      DirectConversionPattern<spirv::BitwiseOrOp, LLVM::OrOp>,
-      DirectConversionPattern<spirv::BitwiseXorOp, LLVM::XOrOp>,
-      NotPattern<spirv::NotOp>,
-
-      // Cast ops
       BitcastConversionPattern,
       DirectConversionPattern<spirv::ConvertFToSOp, LLVM::FPToSIOp>,
       DirectConversionPattern<spirv::ConvertFToUOp, LLVM::FPToUIOp>,
@@ -3091,9 +3139,10 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       DirectConversionPattern<spirv::PtrCastToGenericOp, LLVM::AddrSpaceCastOp>,
       DirectConversionPattern<spirv::GenericCastToPtrOp, LLVM::AddrSpaceCastOp>,
       DirectConversionPattern<spirv::GenericCastToPtrExplicitOp,
-                              LLVM::AddrSpaceCastOp>,
+                              LLVM::AddrSpaceCastOp>>(ctx, typeConverter);
 
-      // Comparison ops
+  // Comparison ops
+  patterns.add<
       IComparePattern<spirv::IEqualOp, LLVM::ICmpPredicate::eq>,
       IComparePattern<spirv::INotEqualOp, LLVM::ICmpPredicate::ne>,
       FComparePattern<spirv::FOrdEqualOp, LLVM::FCmpPredicate::oeq>,
@@ -3118,127 +3167,140 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       IComparePattern<spirv::UGreaterThanOp, LLVM::ICmpPredicate::ugt>,
       IComparePattern<spirv::UGreaterThanEqualOp, LLVM::ICmpPredicate::uge>,
       IComparePattern<spirv::ULessThanEqualOp, LLVM::ICmpPredicate::ule>,
-      IComparePattern<spirv::ULessThanOp, LLVM::ICmpPredicate::ult>,
+      IComparePattern<spirv::ULessThanOp, LLVM::ICmpPredicate::ult>>(
+      ctx, typeConverter);
 
-      // Constant op
-      ConstantCompositePattern, ConstantNullPattern,
-      ConstantScalarAndVectorPattern,
+  // Constant op
+  patterns.add<ConstantCompositePattern, ConstantNullPattern,
+               ConstantScalarAndVectorPattern, SpecConstantOperationPattern>(
+      ctx, typeConverter);
 
-      // Control Flow ops
-      BranchConversionPattern, BranchConditionalConversionPattern,
-      SwitchConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
-      FunctionCallPattern<spirv::INTELFunctionPointerCallOp>, LoopPattern,
-      SelectionPattern, ErasePattern<spirv::MergeOp>,
-      LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
-      LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>,
+  // Control Flow ops
+  patterns
+      .add<BranchConversionPattern, BranchConditionalConversionPattern,
+           SwitchConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
+           FunctionCallPattern<spirv::INTELFunctionPointerCallOp>, LoopPattern,
+           SelectionPattern, ErasePattern<spirv::MergeOp>,
+           LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
+           LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
+          ctx, typeConverter);
 
-      // Entry points and execution mode are handled separately.
-      EntryPointPattern, ExecutionModePattern,
+  // Entry points and execution mode are handled separately.
+  patterns.add<EntryPointPattern, ExecutionModePattern<spirv::ExecutionModeOp>,
+               ExecutionModePattern<spirv::ExecutionModeIdOp>>(ctx,
+                                                               typeConverter);
 
-      // GLSL extended instruction set ops
-      DirectConversionPattern<spirv::GLCeilOp, LLVM::FCeilOp>,
-      DirectConversionPattern<spirv::GLCosOp, LLVM::CosOp>,
-      DirectConversionPattern<spirv::GLExpOp, LLVM::ExpOp>,
-      DirectConversionPattern<spirv::GLExp2Op, LLVM::Exp2Op>,
-      DirectConversionPattern<spirv::GLFAbsOp, LLVM::FAbsOp>,
-      DirectConversionPattern<spirv::GLFloorOp, LLVM::FFloorOp>,
-      DirectConversionPattern<spirv::GLFmaOp, LLVM::FMAOp>,
-      ClampPattern<spirv::GLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
-      ClampPattern<spirv::GLSClampOp, LLVM::SMinOp, LLVM::SMaxOp>,
-      ClampPattern<spirv::GLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
-      DirectConversionPattern<spirv::GLFMaxOp, LLVM::MaxNumOp>,
-      DirectConversionPattern<spirv::GLFMinOp, LLVM::MinNumOp>,
-      DirectConversionPattern<spirv::GLNMaxOp, LLVM::MaxNumOp>,
-      DirectConversionPattern<spirv::GLNMinOp, LLVM::MinNumOp>,
-      DirectConversionPattern<spirv::GLLdexpOp, LLVM::LoadExpOp>,
-      DirectConversionPattern<spirv::GLLogOp, LLVM::LogOp>,
-      DirectConversionPattern<spirv::GLLog2Op, LLVM::Log2Op>,
-      DirectConversionPattern<spirv::GLPowOp, LLVM::PowOp>,
-      DirectConversionPattern<spirv::GLRoundOp, LLVM::RoundOp>,
-      DirectConversionPattern<spirv::GLRoundEvenOp, LLVM::RoundEvenOp>,
-      DirectConversionPattern<spirv::GLSinOp, LLVM::SinOp>,
-      DirectConversionPattern<spirv::GLSinhOp, LLVM::SinhOp>,
-      DirectConversionPattern<spirv::GLCoshOp, LLVM::CoshOp>,
-      DirectConversionPattern<spirv::GLSMaxOp, LLVM::SMaxOp>,
-      DirectConversionPattern<spirv::GLSMinOp, LLVM::SMinOp>,
-      DirectConversionPattern<spirv::GLSqrtOp, LLVM::SqrtOp>,
-      DirectConversionPattern<spirv::GLUMaxOp, LLVM::UMaxOp>,
-      DirectConversionPattern<spirv::GLUMinOp, LLVM::UMinOp>,
-      DirectConversionPattern<spirv::GLTruncOp, LLVM::FTruncOp>,
-      DirectConversionPattern<spirv::GLAsinOp, LLVM::ASinOp>,
-      DirectConversionPattern<spirv::GLAcosOp, LLVM::ACosOp>,
-      DirectConversionPattern<spirv::GLAtanOp, LLVM::ATanOp>,
-      DirectConversionPattern<spirv::GLAtan2Op, LLVM::ATan2Op>,
-      DirectConversionPattern<spirv::GLTanOp, LLVM::TanOp>,
-      DirectConversionPattern<spirv::GLTanhOp, LLVM::TanhOp>,
-      InverseSqrtPattern<spirv::GLInverseSqrtOp>, SAbsPattern<spirv::GLSAbsOp>,
-      FractPattern, SignPattern<spirv::GLFSignOp, /*isFloat=*/true>,
-      SignPattern<spirv::GLSSignOp, /*isFloat=*/false>, GLFMixPattern,
-      GLAsinhAcoshPattern<spirv::GLAsinhOp>,
-      GLAsinhAcoshPattern<spirv::GLAcoshOp>,
+  // GLSL extended instruction set ops
+  patterns.add<DirectConversionPattern<spirv::GLCeilOp, LLVM::FCeilOp>,
+               DirectConversionPattern<spirv::GLCosOp, LLVM::CosOp>,
+               DirectConversionPattern<spirv::GLExpOp, LLVM::ExpOp>,
+               DirectConversionPattern<spirv::GLExp2Op, LLVM::Exp2Op>,
+               DirectConversionPattern<spirv::GLFAbsOp, LLVM::FAbsOp>,
+               DirectConversionPattern<spirv::GLFloorOp, LLVM::FFloorOp>,
+               DirectConversionPattern<spirv::GLFmaOp, LLVM::FMAOp>,
+               ClampPattern<spirv::GLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
+               ClampPattern<spirv::GLSClampOp, LLVM::SMinOp, LLVM::SMaxOp>,
+               ClampPattern<spirv::GLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
+               DirectConversionPattern<spirv::GLFMaxOp, LLVM::MaxNumOp>,
+               DirectConversionPattern<spirv::GLFMinOp, LLVM::MinNumOp>,
+               DirectConversionPattern<spirv::GLNMaxOp, LLVM::MaxNumOp>,
+               DirectConversionPattern<spirv::GLNMinOp, LLVM::MinNumOp>,
+               DirectConversionPattern<spirv::GLLdexpOp, LLVM::LoadExpOp>,
+               DirectConversionPattern<spirv::GLLogOp, LLVM::LogOp>,
+               DirectConversionPattern<spirv::GLLog2Op, LLVM::Log2Op>,
+               DirectConversionPattern<spirv::GLPowOp, LLVM::PowOp>,
+               DirectConversionPattern<spirv::GLRoundOp, LLVM::RoundOp>,
+               DirectConversionPattern<spirv::GLRoundEvenOp, LLVM::RoundEvenOp>,
+               DirectConversionPattern<spirv::GLSinOp, LLVM::SinOp>,
+               DirectConversionPattern<spirv::GLSinhOp, LLVM::SinhOp>,
+               DirectConversionPattern<spirv::GLCoshOp, LLVM::CoshOp>,
+               DirectConversionPattern<spirv::GLSMaxOp, LLVM::SMaxOp>,
+               DirectConversionPattern<spirv::GLSMinOp, LLVM::SMinOp>,
+               DirectConversionPattern<spirv::GLSqrtOp, LLVM::SqrtOp>,
+               DirectConversionPattern<spirv::GLUMaxOp, LLVM::UMaxOp>,
+               DirectConversionPattern<spirv::GLUMinOp, LLVM::UMinOp>,
+               DirectConversionPattern<spirv::GLTruncOp, LLVM::FTruncOp>,
+               DirectConversionPattern<spirv::GLAsinOp, LLVM::ASinOp>,
+               DirectConversionPattern<spirv::GLAcosOp, LLVM::ACosOp>,
+               DirectConversionPattern<spirv::GLAtanOp, LLVM::ATanOp>,
+               DirectConversionPattern<spirv::GLAtan2Op, LLVM::ATan2Op>,
+               DirectConversionPattern<spirv::GLTanOp, LLVM::TanOp>,
+               DirectConversionPattern<spirv::GLTanhOp, LLVM::TanhOp>,
+               InverseSqrtPattern<spirv::GLInverseSqrtOp>,
+               SAbsPattern<spirv::GLSAbsOp>, FractPattern,
+               SignPattern<spirv::GLFSignOp, /*isFloat=*/true>,
+               SignPattern<spirv::GLSSignOp, /*isFloat=*/false>, GLFMixPattern,
+               GLAsinhAcoshPattern<spirv::GLAsinhOp>,
+               GLAsinhAcoshPattern<spirv::GLAcoshOp>>(ctx, typeConverter);
 
-      // OpenCL extended instruction set ops
-      DirectConversionPattern<spirv::CLCeilOp, LLVM::FCeilOp>,
-      DirectConversionPattern<spirv::CLCosOp, LLVM::CosOp>,
-      DirectConversionPattern<spirv::CLExpOp, LLVM::ExpOp>,
-      DirectConversionPattern<spirv::CLExp2Op, LLVM::Exp2Op>,
-      DirectConversionPattern<spirv::CLExp10Op, LLVM::Exp10Op>,
-      DirectConversionPattern<spirv::CLFAbsOp, LLVM::FAbsOp>,
-      DirectConversionPattern<spirv::CLFloorOp, LLVM::FFloorOp>,
-      DirectConversionPattern<spirv::CLFmaOp, LLVM::FMAOp>,
-      DirectConversionPattern<spirv::CLFMaxOp, LLVM::MaxNumOp>,
-      DirectConversionPattern<spirv::CLFMinOp, LLVM::MinNumOp>,
-      DirectConversionPattern<spirv::CLLdexpOp, LLVM::LoadExpOp>,
-      DirectConversionPattern<spirv::CLLogOp, LLVM::LogOp>,
-      DirectConversionPattern<spirv::CLLog2Op, LLVM::Log2Op>,
-      DirectConversionPattern<spirv::CLLog10Op, LLVM::Log10Op>,
-      DirectConversionPattern<spirv::CLPowOp, LLVM::PowOp>,
-      DirectConversionPattern<spirv::CLRintOp, LLVM::RintOp>,
-      DirectConversionPattern<spirv::CLRoundOp, LLVM::RoundOp>,
-      DirectConversionPattern<spirv::CLSinOp, LLVM::SinOp>,
-      DirectConversionPattern<spirv::CLSinhOp, LLVM::SinhOp>,
-      DirectConversionPattern<spirv::CLCoshOp, LLVM::CoshOp>,
-      DirectConversionPattern<spirv::CLTanOp, LLVM::TanOp>,
-      DirectConversionPattern<spirv::CLTanhOp, LLVM::TanhOp>,
-      DirectConversionPattern<spirv::CLAsinOp, LLVM::ASinOp>,
-      DirectConversionPattern<spirv::CLAcosOp, LLVM::ACosOp>,
-      DirectConversionPattern<spirv::CLAtanOp, LLVM::ATanOp>,
-      DirectConversionPattern<spirv::CLAtan2Op, LLVM::ATan2Op>,
-      DirectConversionPattern<spirv::CLSqrtOp, LLVM::SqrtOp>,
-      DirectConversionPattern<spirv::CLTruncOp, LLVM::FTruncOp>,
-      DirectConversionPattern<spirv::CLCopysignOp, LLVM::CopySignOp>,
-      DirectConversionPattern<spirv::CLFmodOp, LLVM::FRemOp>,
-      DirectConversionPattern<spirv::CLSMaxOp, LLVM::SMaxOp>,
-      DirectConversionPattern<spirv::CLSMinOp, LLVM::SMinOp>,
-      DirectConversionPattern<spirv::CLUMaxOp, LLVM::UMaxOp>,
-      DirectConversionPattern<spirv::CLUMinOp, LLVM::UMinOp>,
-      DirectConversionPattern<spirv::CLSAddSatOp, LLVM::SAddSat>,
-      DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
-      DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
-      DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>, CLMixPattern,
-      CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
-      SAbsPattern<spirv::CLSAbsOp>,
-      ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
-      ClampPattern<spirv::CLSClampOp, LLVM::SMinOp, LLVM::SMaxOp>,
-      ClampPattern<spirv::CLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
-      CountZerosPattern<spirv::CLClzOp, LLVM::CountLeadingZerosOp>,
-      CountZerosPattern<spirv::CLCtzOp, LLVM::CountTrailingZerosOp>,
-      CLPrintfPattern,
+  // OpenCL extended instruction set ops
+  patterns
+      .add<DirectConversionPattern<spirv::CLCeilOp, LLVM::FCeilOp>,
+           DirectConversionPattern<spirv::CLCosOp, LLVM::CosOp>,
+           DirectConversionPattern<spirv::CLExpOp, LLVM::ExpOp>,
+           DirectConversionPattern<spirv::CLExp2Op, LLVM::Exp2Op>,
+           DirectConversionPattern<spirv::CLExp10Op, LLVM::Exp10Op>,
+           DirectConversionPattern<spirv::CLFAbsOp, LLVM::FAbsOp>,
+           DirectConversionPattern<spirv::CLFloorOp, LLVM::FFloorOp>,
+           DirectConversionPattern<spirv::CLFmaOp, LLVM::FMAOp>,
+           DirectConversionPattern<spirv::CLMadOp, LLVM::FMulAddOp>,
+           DirectConversionPattern<spirv::CLFMaxOp, LLVM::MaxNumOp>,
+           DirectConversionPattern<spirv::CLFMinOp, LLVM::MinNumOp>,
+           DirectConversionPattern<spirv::CLLdexpOp, LLVM::LoadExpOp>,
+           DirectConversionPattern<spirv::CLLogOp, LLVM::LogOp>,
+           DirectConversionPattern<spirv::CLLog2Op, LLVM::Log2Op>,
+           DirectConversionPattern<spirv::CLLog10Op, LLVM::Log10Op>,
+           DirectConversionPattern<spirv::CLPowOp, LLVM::PowOp>,
+           DirectConversionPattern<spirv::CLRintOp, LLVM::RintOp>,
+           DirectConversionPattern<spirv::CLRoundOp, LLVM::RoundOp>,
+           DirectConversionPattern<spirv::CLSinOp, LLVM::SinOp>,
+           DirectConversionPattern<spirv::CLSinhOp, LLVM::SinhOp>,
+           DirectConversionPattern<spirv::CLCoshOp, LLVM::CoshOp>,
+           DirectConversionPattern<spirv::CLTanOp, LLVM::TanOp>,
+           DirectConversionPattern<spirv::CLTanhOp, LLVM::TanhOp>,
+           DirectConversionPattern<spirv::CLAsinOp, LLVM::ASinOp>,
+           DirectConversionPattern<spirv::CLAcosOp, LLVM::ACosOp>,
+           DirectConversionPattern<spirv::CLAtanOp, LLVM::ATanOp>,
+           DirectConversionPattern<spirv::CLAtan2Op, LLVM::ATan2Op>,
+           DirectConversionPattern<spirv::CLSqrtOp, LLVM::SqrtOp>,
+           DirectConversionPattern<spirv::CLNativeSqrtOp, LLVM::SqrtOp>,
+           DirectConversionPattern<spirv::CLTruncOp, LLVM::FTruncOp>,
+           DirectConversionPattern<spirv::CLCopysignOp, LLVM::CopySignOp>,
+           DirectConversionPattern<spirv::CLFmodOp, LLVM::FRemOp>,
+           DirectConversionPattern<spirv::CLSMaxOp, LLVM::SMaxOp>,
+           DirectConversionPattern<spirv::CLSMinOp, LLVM::SMinOp>,
+           DirectConversionPattern<spirv::CLUMaxOp, LLVM::UMaxOp>,
+           DirectConversionPattern<spirv::CLUMinOp, LLVM::UMinOp>,
+           DirectConversionPattern<spirv::CLSAddSatOp, LLVM::SAddSat>,
+           DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
+           DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
+           DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>,
+           CLMixPattern, CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
+           SAbsPattern<spirv::CLSAbsOp>,
+           ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
+           ClampPattern<spirv::CLSClampOp, LLVM::SMinOp, LLVM::SMaxOp>,
+           ClampPattern<spirv::CLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
+           CountZerosPattern<spirv::CLClzOp, LLVM::CountLeadingZerosOp>,
+           CountZerosPattern<spirv::CLCtzOp, LLVM::CountTrailingZerosOp>,
+           CLPrintfPattern>(ctx, typeConverter);
 
-      // Logical ops
-      DirectConversionPattern<spirv::LogicalAndOp, LLVM::AndOp>,
-      DirectConversionPattern<spirv::LogicalOrOp, LLVM::OrOp>,
-      DirectConversionPattern<spirv::AnyOp, LLVM::vector_reduce_or>,
-      DirectConversionPattern<spirv::AllOp, LLVM::vector_reduce_and>,
-      IComparePattern<spirv::LogicalEqualOp, LLVM::ICmpPredicate::eq>,
-      IComparePattern<spirv::LogicalNotEqualOp, LLVM::ICmpPredicate::ne>,
-      NotPattern<spirv::LogicalNotOp>,
-      FPClassPattern<spirv::IsInfOp, llvm::fcInf>,
-      FPClassPattern<spirv::IsNanOp, llvm::fcNan>,
-      FPClassPattern<spirv::IsFiniteOp, llvm::fcFinite>,
-      FPClassPattern<spirv::IsNormalOp, llvm::fcNormal>,
+  // Logical ops
+  patterns
+      .add<DirectConversionPattern<spirv::LogicalAndOp, LLVM::AndOp>,
+           DirectConversionPattern<spirv::LogicalOrOp, LLVM::OrOp>,
+           DirectConversionPattern<spirv::AnyOp, LLVM::vector_reduce_or>,
+           DirectConversionPattern<spirv::AllOp, LLVM::vector_reduce_and>,
+           IComparePattern<spirv::LogicalEqualOp, LLVM::ICmpPredicate::eq>,
+           IComparePattern<spirv::LogicalNotEqualOp, LLVM::ICmpPredicate::ne>,
+           NotPattern<spirv::LogicalNotOp>,
+           FPClassPattern<spirv::IsInfOp, llvm::fcInf>,
+           FPClassPattern<spirv::IsNanOp, llvm::fcNan>,
+           FPClassPattern<spirv::IsFiniteOp, llvm::fcFinite>,
+           FPClassPattern<spirv::IsNormalOp, llvm::fcNormal>>(ctx,
+                                                              typeConverter);
 
-      // Memory ops
+  // Memory ops
+  patterns.add<
       AccessChainPattern<spirv::AccessChainOp, /*InBounds=*/false>,
       AccessChainPattern<spirv::InBoundsAccessChainOp, /*InBounds=*/true>,
       PtrAccessChainPattern<spirv::PtrAccessChainOp, /*InBounds=*/false>,
@@ -3247,40 +3309,42 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       IComparePattern<spirv::PtrNotEqualOp, LLVM::ICmpPredicate::ne>,
       AddressOfPattern, ConstantFunctionPointerPattern, CopyMemoryPattern,
       LoadStorePattern<spirv::LoadOp>, LoadStorePattern<spirv::StoreOp>,
-      VariablePattern,
+      VariablePattern>(ctx, typeConverter);
 
-      // Miscellaneous ops
-      CompositeConstructPattern, CompositeExtractPattern,
-      CompositeInsertPattern, CopyObjectPattern,
-      DirectConversionPattern<spirv::SelectOp, LLVM::SelectOp>,
-      DirectConversionPattern<spirv::UndefOp, LLVM::UndefOp>,
-      DirectConversionPattern<spirv::VectorExtractDynamicOp,
-                              LLVM::ExtractElementOp>,
-      DirectConversionPattern<spirv::VectorInsertDynamicOp,
-                              LLVM::InsertElementOp>,
-      VectorShufflePattern,
+  // Miscellaneous ops
+  patterns.add<CompositeConstructPattern, CompositeExtractPattern,
+               CompositeInsertPattern, CopyObjectPattern,
+               DirectConversionPattern<spirv::SelectOp, LLVM::SelectOp>,
+               DirectConversionPattern<spirv::UndefOp, LLVM::UndefOp>,
+               DirectConversionPattern<spirv::VectorExtractDynamicOp,
+                                       LLVM::ExtractElementOp>,
+               DirectConversionPattern<spirv::VectorInsertDynamicOp,
+                                       LLVM::InsertElementOp>,
+               VectorShufflePattern>(ctx, typeConverter);
 
-      // Shift ops
-      ShiftPattern<spirv::ShiftRightArithmeticOp, LLVM::AShrOp>,
-      ShiftPattern<spirv::ShiftRightLogicalOp, LLVM::LShrOp>,
-      ShiftPattern<spirv::ShiftLeftLogicalOp, LLVM::ShlOp>,
+  // Shift ops
+  patterns.add<ShiftPattern<spirv::ShiftRightArithmeticOp, LLVM::AShrOp>,
+               ShiftPattern<spirv::ShiftRightLogicalOp, LLVM::LShrOp>,
+               ShiftPattern<spirv::ShiftLeftLogicalOp, LLVM::ShlOp>>(
+      ctx, typeConverter);
 
-      // Return ops
-      ReturnPattern, ReturnValuePattern,
+  // Return ops
+  patterns.add<ReturnPattern, ReturnValuePattern>(ctx, typeConverter);
 
-      // Unreachable op
-      UnreachablePattern,
+  // Unreachable op
+  patterns.add<UnreachablePattern>(ctx, typeConverter);
 
-      // Abort op
-      KHRAbortPattern,
+  // Abort op
+  patterns.add<KHRAbortPattern>(ctx, typeConverter);
 
-      // Barrier ops
-      ControlBarrierPattern<spirv::ControlBarrierOp>,
-      ControlBarrierPattern<spirv::INTELControlBarrierArriveOp>,
-      ControlBarrierPattern<spirv::INTELControlBarrierWaitOp>,
-      MemoryBarrierPattern,
+  // Barrier ops
+  patterns.add<ControlBarrierPattern<spirv::ControlBarrierOp>,
+               ControlBarrierPattern<spirv::INTELControlBarrierArriveOp>,
+               ControlBarrierPattern<spirv::INTELControlBarrierWaitOp>,
+               MemoryBarrierPattern>(ctx, typeConverter);
 
-      // Group reduction operations
+  // Group reduction operations
+  patterns.add<
       GroupReducePattern<spirv::GroupIAddOp>,
       GroupReducePattern<spirv::GroupFAddOp>,
       GroupReducePattern<spirv::GroupFMinOp>,
@@ -3320,17 +3384,20 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       GroupReducePattern<spirv::GroupNonUniformLogicalOrOp, /*Signed=*/false,
                          /*NonUniform=*/true>,
       GroupReducePattern<spirv::GroupNonUniformLogicalXorOp, /*Signed=*/false,
-                         /*NonUniform=*/true>>(patterns.getContext(),
-                                               typeConverter);
+                         /*NonUniform=*/true>>(ctx, typeConverter);
 
-  patterns.add<GlobalVariablePattern>(clientAPI, patterns.getContext(),
-                                      typeConverter);
+  // Global variable op
+  patterns.add<GlobalVariablePattern>(clientAPI, ctx, typeConverter);
+
+  // GLSL radians op
   // pi / 180
-  patterns.add<ScalePattern<spirv::GLRadiansOp>>(
-      0.017453292519943295, patterns.getContext(), typeConverter);
+  patterns.add<ScalePattern<spirv::GLRadiansOp>>(0.017453292519943295, ctx,
+                                                 typeConverter);
+
+  // GLSL degrees ops
   // 180 / pi
-  patterns.add<ScalePattern<spirv::GLDegreesOp>>(
-      57.29577951308232, patterns.getContext(), typeConverter);
+  patterns.add<ScalePattern<spirv::GLDegreesOp>>(57.29577951308232, ctx,
+                                                 typeConverter);
 }
 
 void mlir::populateSPIRVToLLVMFunctionConversionPatterns(

@@ -1396,6 +1396,7 @@ static uint64_t getEncodedFFlags(FunctionSummary::FFlags Flags) {
   RawFlags |= (Flags.MayThrow << 7);
   RawFlags |= (Flags.HasUnknownCall << 8);
   RawFlags |= (Flags.MustBeUnreachable << 9);
+  RawFlags |= (Flags.HasEscapingBlockAddress << 10);
   return RawFlags;
 }
 

@@ -637,82 +637,82 @@ define i1 @ctpop_i64_ne_one(i64 %a) nounwind {
 define <2 x i64> @ctpop_v2i64(<2 x i64> %a) nounwind {
 ; RV32I-LABEL: ctpop_v2i64:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    lw a4, 0(a1)
-; RV32I-NEXT:    lw a5, 4(a1)
-; RV32I-NEXT:    lui a3, 349525
-; RV32I-NEXT:    lui a6, 209715
-; RV32I-NEXT:    lui a7, 61681
-; RV32I-NEXT:    lw a2, 8(a1)
-; RV32I-NEXT:    lw t0, 12(a1)
-; RV32I-NEXT:    addi a3, a3, 1365
-; RV32I-NEXT:    addi a1, a6, 819
-; RV32I-NEXT:    srli a6, a5, 1
-; RV32I-NEXT:    srli t1, a4, 1
-; RV32I-NEXT:    and a6, a6, a3
-; RV32I-NEXT:    and t1, t1, a3
-; RV32I-NEXT:    sub a5, a5, a6
-; RV32I-NEXT:    sub a4, a4, t1
-; RV32I-NEXT:    srli a6, a5, 2
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    and t1, a4, a1
-; RV32I-NEXT:    add a5, a5, a6
-; RV32I-NEXT:    srli a4, a4, 2
-; RV32I-NEXT:    srli a6, a5, 4
-; RV32I-NEXT:    and a4, a4, a1
-; RV32I-NEXT:    add a5, a5, a6
-; RV32I-NEXT:    addi a6, a7, -241
-; RV32I-NEXT:    add a4, t1, a4
-; RV32I-NEXT:    and a5, a5, a6
-; RV32I-NEXT:    srli a7, a4, 4
-; RV32I-NEXT:    slli t1, a5, 8
-; RV32I-NEXT:    add a4, a4, a7
-; RV32I-NEXT:    add a5, a5, t1
-; RV32I-NEXT:    and a4, a4, a6
-; RV32I-NEXT:    slli a7, a5, 16
-; RV32I-NEXT:    slli t1, a4, 8
-; RV32I-NEXT:    add a5, a5, a7
-; RV32I-NEXT:    add a4, a4, t1
-; RV32I-NEXT:    srli a5, a5, 24
-; RV32I-NEXT:    slli a7, a4, 16
-; RV32I-NEXT:    add a4, a4, a7
-; RV32I-NEXT:    srli a7, t0, 1
-; RV32I-NEXT:    srli a4, a4, 24
-; RV32I-NEXT:    and a7, a7, a3
-; RV32I-NEXT:    sub a7, t0, a7
-; RV32I-NEXT:    srli t0, a2, 1
-; RV32I-NEXT:    and a3, t0, a3
-; RV32I-NEXT:    and t0, a7, a1
-; RV32I-NEXT:    srli a7, a7, 2
-; RV32I-NEXT:    sub a2, a2, a3
-; RV32I-NEXT:    and a3, a7, a1
-; RV32I-NEXT:    srli a7, a2, 2
-; RV32I-NEXT:    and a2, a2, a1
-; RV32I-NEXT:    and a1, a7, a1
-; RV32I-NEXT:    add a3, t0, a3
-; RV32I-NEXT:    add a1, a2, a1
-; RV32I-NEXT:    srli a2, a3, 4
-; RV32I-NEXT:    srli a7, a1, 4
-; RV32I-NEXT:    add a2, a3, a2
-; RV32I-NEXT:    add a1, a1, a7
+; RV32I-NEXT:    lw a2, 0(a1)
+; RV32I-NEXT:    lw a3, 4(a1)
+; RV32I-NEXT:    lui a4, 349525
+; RV32I-NEXT:    lui a5, 209715
+; RV32I-NEXT:    lui a6, 61681
+; RV32I-NEXT:    lw a7, 8(a1)
+; RV32I-NEXT:    lw a1, 12(a1)
+; RV32I-NEXT:    addi a4, a4, 1365
+; RV32I-NEXT:    addi a5, a5, 819
+; RV32I-NEXT:    srli t0, a3, 1
+; RV32I-NEXT:    srli t1, a2, 1
+; RV32I-NEXT:    and t0, t0, a4
+; RV32I-NEXT:    and t1, t1, a4
+; RV32I-NEXT:    sub a3, a3, t0
+; RV32I-NEXT:    sub a2, a2, t1
+; RV32I-NEXT:    srli t0, a3, 2
+; RV32I-NEXT:    and a3, a3, a5
+; RV32I-NEXT:    and t0, t0, a5
+; RV32I-NEXT:    and t1, a2, a5
+; RV32I-NEXT:    add a3, a3, t0
+; RV32I-NEXT:    srli a2, a2, 2
+; RV32I-NEXT:    srli t0, a3, 4
+; RV32I-NEXT:    and a2, a2, a5
+; RV32I-NEXT:    add a3, a3, t0
+; RV32I-NEXT:    addi a6, a6, -241
+; RV32I-NEXT:    add a2, t1, a2
+; RV32I-NEXT:    and a3, a3, a6
+; RV32I-NEXT:    srli t0, a2, 4
+; RV32I-NEXT:    slli t1, a3, 8
+; RV32I-NEXT:    add a2, a2, t0
+; RV32I-NEXT:    add a3, a3, t1
 ; RV32I-NEXT:    and a2, a2, a6
-; RV32I-NEXT:    and a1, a1, a6
-; RV32I-NEXT:    slli a3, a2, 8
-; RV32I-NEXT:    slli a6, a1, 8
-; RV32I-NEXT:    add a2, a2, a3
-; RV32I-NEXT:    add a1, a1, a6
-; RV32I-NEXT:    slli a3, a2, 16
-; RV32I-NEXT:    slli a6, a1, 16
-; RV32I-NEXT:    add a2, a2, a3
-; RV32I-NEXT:    add a1, a1, a6
+; RV32I-NEXT:    slli t0, a3, 16
+; RV32I-NEXT:    slli t1, a2, 8
+; RV32I-NEXT:    add a3, a3, t0
+; RV32I-NEXT:    add a2, a2, t1
+; RV32I-NEXT:    srli a3, a3, 24
+; RV32I-NEXT:    slli t0, a2, 16
+; RV32I-NEXT:    add a2, a2, t0
+; RV32I-NEXT:    srli t0, a1, 1
 ; RV32I-NEXT:    srli a2, a2, 24
-; RV32I-NEXT:    srli a1, a1, 24
+; RV32I-NEXT:    and t0, t0, a4
+; RV32I-NEXT:    sub a1, a1, t0
+; RV32I-NEXT:    srli t0, a7, 1
+; RV32I-NEXT:    and a4, t0, a4
+; RV32I-NEXT:    and t0, a1, a5
+; RV32I-NEXT:    srli a1, a1, 2
+; RV32I-NEXT:    sub a4, a7, a4
+; RV32I-NEXT:    and a1, a1, a5
+; RV32I-NEXT:    srli a7, a4, 2
+; RV32I-NEXT:    and a4, a4, a5
+; RV32I-NEXT:    and a5, a7, a5
+; RV32I-NEXT:    add a1, t0, a1
 ; RV32I-NEXT:    add a4, a4, a5
-; RV32I-NEXT:    add a1, a1, a2
+; RV32I-NEXT:    srli a5, a1, 4
+; RV32I-NEXT:    srli a7, a4, 4
+; RV32I-NEXT:    add a1, a1, a5
+; RV32I-NEXT:    add a4, a4, a7
+; RV32I-NEXT:    and a1, a1, a6
+; RV32I-NEXT:    and a4, a4, a6
+; RV32I-NEXT:    slli a5, a1, 8
+; RV32I-NEXT:    slli a6, a4, 8
+; RV32I-NEXT:    add a1, a1, a5
+; RV32I-NEXT:    add a4, a4, a6
+; RV32I-NEXT:    slli a5, a1, 16
+; RV32I-NEXT:    slli a6, a4, 16
+; RV32I-NEXT:    add a1, a1, a5
+; RV32I-NEXT:    add a4, a4, a6
+; RV32I-NEXT:    srli a1, a1, 24
+; RV32I-NEXT:    srli a4, a4, 24
+; RV32I-NEXT:    add a2, a2, a3
+; RV32I-NEXT:    add a1, a4, a1
 ; RV32I-NEXT:    sw a1, 8(a0)
 ; RV32I-NEXT:    sw zero, 12(a0)
 ; RV32I-NEXT:    sw zero, 4(a0)
-; RV32I-NEXT:    sw a4, 0(a0)
+; RV32I-NEXT:    sw a2, 0(a0)
 ; RV32I-NEXT:    ret
 ;
 ; RV32ZBB-LABEL: ctpop_v2i64:
@@ -838,27 +838,27 @@ define <2 x i1> @ctpop_v2i64_ne_one(<2 x i64> %a) nounwind {
 ; CHECK-NEXT:    seqz a3, a3
 ; CHECK-NEXT:    sub a3, a2, a3
 ; CHECK-NEXT:    xor a2, a2, a3
-; CHECK-NEXT:    sltu a2, a3, a2
+; CHECK-NEXT:    sltu a3, a3, a2
 ; CHECK-NEXT:    j .LBB23_3
 ; CHECK-NEXT:  .LBB23_2:
 ; CHECK-NEXT:    addi a2, a3, -1
 ; CHECK-NEXT:    xor a3, a3, a2
-; CHECK-NEXT:    sltu a2, a2, a3
+; CHECK-NEXT:    sltu a3, a2, a3
 ; CHECK-NEXT:  .LBB23_3:
-; CHECK-NEXT:    lw a3, 8(a0)
-; CHECK-NEXT:    xori a0, a2, 1
+; CHECK-NEXT:    lw a2, 8(a0)
+; CHECK-NEXT:    xori a0, a3, 1
 ; CHECK-NEXT:    beqz a1, .LBB23_5
 ; CHECK-NEXT:  # %bb.4:
-; CHECK-NEXT:    seqz a2, a3
+; CHECK-NEXT:    seqz a2, a2
 ; CHECK-NEXT:    sub a2, a1, a2
 ; CHECK-NEXT:    xor a1, a1, a2
 ; CHECK-NEXT:    sltu a1, a2, a1
 ; CHECK-NEXT:    xori a1, a1, 1
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB23_5:
-; CHECK-NEXT:    addi a1, a3, -1
-; CHECK-NEXT:    xor a3, a3, a1
-; CHECK-NEXT:    sltu a1, a1, a3
+; CHECK-NEXT:    addi a1, a2, -1
+; CHECK-NEXT:    xor a2, a2, a1
+; CHECK-NEXT:    sltu a1, a1, a2
 ; CHECK-NEXT:    xori a1, a1, 1
 ; CHECK-NEXT:    ret
   %1 = call <2 x i64> @llvm.ctpop.v2i64(<2 x i64> %a)

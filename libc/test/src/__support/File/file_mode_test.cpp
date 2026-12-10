@@ -17,6 +17,9 @@
 
 using LIBC_NAMESPACE::FileMode;
 
+static_assert(sizeof(FileMode) == 1);
+static_assert(alignof(FileMode) == 1);
+
 TEST(LlvmLibcFileModeTest, FirstCharacterMustBeAValidMode) {
   // valid append mode
   constexpr FileMode append_only("a");
