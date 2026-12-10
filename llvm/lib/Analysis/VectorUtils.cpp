@@ -506,6 +506,10 @@ bool llvm::isSplatValue(const Value *V, int Index, unsigned Depth) {
   if (match(V, m_BinOp(m_Value(X), m_Value(Y))))
     return isSplatValue(X, Index, Depth) && isSplatValue(Y, Index, Depth);
 
+  // If both operands of a compare are splats, the result is a splat.
+  if (match(V, m_Cmp(m_Value(X), m_Value(Y))))
+    return isSplatValue(X, Index, Depth) && isSplatValue(Y, Index, Depth);
+
   // If all operands of a select are splats, the result is a splat. A scalar
   // condition selects one whole operand, so only a vector condition needs to
   // be a splat.
