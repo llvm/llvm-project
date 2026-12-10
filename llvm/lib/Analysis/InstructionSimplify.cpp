@@ -95,6 +95,28 @@ static Constant *getFalse(Type *Ty) { return ConstantInt::getFalse(Ty); }
 /// with every element true.
 static Constant *getTrue(Type *Ty) { return ConstantInt::getTrue(Ty); }
 
+/// Return \p Res if the instruction \p I has no poison-generating annotations
+/// or they can be dropped.
+static Value *withPoisonGeneratingAnnotationsDropped(
+    Value *Res, Instruction *I,
+    SmallVectorImpl<Instruction *> *DropAnnotations) {
+  if (!I->hasPoisonGeneratingAnnotations())
+    return Res;
+
+  if (!DropAnnotations)
+    return nullptr;
+
+  DropAnnotations->push_back(I);
+  return Res;
+}
+
+/// Return \p I if it has no poison-generating annotations or they can be
+/// dropped.
+static Value *withPoisonGeneratingAnnotationsDropped(
+    Instruction *I, SmallVectorImpl<Instruction *> *DropAnnotations) {
+  return withPoisonGeneratingAnnotationsDropped(I, I, DropAnnotations);
+}
+
 /// isSameCompare - Is V equivalent to the comparison "LHS Pred RHS"?
 static bool isSameCompare(Value *V, CmpPredicate Pred, Value *LHS, Value *RHS) {
   CmpInst *Cmp = dyn_cast<CmpInst>(V);
@@ -1496,7 +1518,7 @@ static Value *simplifyAShrInst(Value *Op0, Value *Op1, bool IsExact,
     return X;
 
   // Arithmetic shifting an all-sign-bit value is a no-op.
-  unsigned NumSignBits = ComputeNumSignBits(Op0, Q.DL, Q.AC, Q.CtxI, Q.DT);
+  unsigned NumSignBits = computeNumSignBits(Op0, Q);
   if (NumSignBits == Op0->getType()->getScalarSizeInBits())
     return Op0;
 
@@ -3450,7 +3472,12 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
         Y = A;
         Z = C;
       }
-      if (Value *V = simplifyICmpInst(Pred, Y, Z, Q, MaxRecurse - 1))
+      // samesign only carries over to Y and Z if both adds are nuw and nsw.
+      CmpPredicate NewPred = Pred;
+      if (!Q.IIQ.hasNoUnsignedWrap(LBO) || !Q.IIQ.hasNoSignedWrap(LBO) ||
+          !Q.IIQ.hasNoUnsignedWrap(RBO) || !Q.IIQ.hasNoSignedWrap(RBO))
+        NewPred = Pred.dropSameSign();
+      if (Value *V = simplifyICmpInst(NewPred, Y, Z, Q, MaxRecurse - 1))
         return V;
     }
   }
@@ -3577,7 +3604,9 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
       if (ICmpInst::isSigned(Pred) || !Q.IIQ.isExact(LBO) ||
           !Q.IIQ.isExact(RBO))
         break;
-      if (Value *V = simplifyICmpInst(Pred, LBO->getOperand(0),
+      // The results are non-negative unless the divisor is one (or the shift
+      // amount zero), so samesign does not carry over to the dividends.
+      if (Value *V = simplifyICmpInst(Pred.dropSameSign(), LBO->getOperand(0),
                                       RBO->getOperand(0), Q, MaxRecurse - 1))
         return V;
       break;
@@ -4521,6 +4550,10 @@ static Value *simplifyWithOpsReplaced(Value *V,
       return any_of(Ops, [=](const auto &Rep) { return Rep.second == V; });
     };
 
+    auto WithPoisonGeneratingAnnotationsDropped = [&](Value *Res) {
+      return withPoisonGeneratingAnnotationsDropped(Res, I, DropFlags);
+    };
+
     if (auto *BO = dyn_cast<BinaryOperator>(I)) {
       unsigned Opcode = BO->getOpcode();
       // id op x -> x, x op id -> x
@@ -4537,14 +4570,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       if ((Opcode == Instruction::And || Opcode == Instruction::Or) &&
           NewOps[0] == NewOps[1]) {
         // or disjoint x, x results in poison.
-        if (auto *PDI = dyn_cast<PossiblyDisjointInst>(BO)) {
-          if (PDI->isDisjoint()) {
-            if (!DropFlags)
-              return nullptr;
-            DropFlags->push_back(BO);
-          }
-        }
-        return NewOps[0];
+        return WithPoisonGeneratingAnnotationsDropped(NewOps[0]);
       }
 
       // x - x -> 0, x ^ x -> 0. This is non-refining, because x is non-poison
@@ -4569,32 +4595,23 @@ static Value *simplifyWithOpsReplaced(Value *V,
     }
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      auto WithFlagsDropped = [&](Value *Res) -> Value * {
-        if (II->hasPoisonGeneratingAnnotations()) {
-          if (!DropFlags)
-            return nullptr;
-
-          DropFlags->push_back(II);
-        }
-        return Res;
-      };
-
       // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
       // `ucmp(x, x)` becomes `0`.
       if ((II->getIntrinsicID() == Intrinsic::scmp ||
            II->getIntrinsicID() == Intrinsic::ucmp) &&
           NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
-        return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
+        return WithPoisonGeneratingAnnotationsDropped(
+            ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
         const APInt Identity = MMI->getIdentity();
 
         if (match(NewOps[0], m_SpecificInt(Identity)))
-          return WithFlagsDropped(NewOps[1]);
+          return WithPoisonGeneratingAnnotationsDropped(NewOps[1]);
         if (match(NewOps[1], m_SpecificInt(Identity)))
-          return WithFlagsDropped(NewOps[0]);
+          return WithPoisonGeneratingAnnotationsDropped(NewOps[0]);
         if (NewOps[0] == NewOps[1])
-          return WithFlagsDropped(NewOps[0]);
+          return WithPoisonGeneratingAnnotationsDropped(NewOps[0]);
       }
     }
 
@@ -4761,9 +4778,10 @@ static Value *simplifySelectBitTest(Value *TrueVal, Value *FalseVal, Value *X,
   return nullptr;
 }
 
-static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
-                                     CmpPredicate Pred, Value *TVal,
-                                     Value *FVal) {
+static Value *
+simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS, CmpPredicate Pred,
+                       Value *TVal, Value *FVal,
+                       SmallVectorImpl<Instruction *> *DropAnnotations) {
   // Canonicalize common cmp+sel operand as CmpLHS.
   if (CmpRHS == TVal || CmpRHS == FVal) {
     std::swap(CmpLHS, CmpRHS);
@@ -4808,7 +4826,7 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   // (X > Y) ? X : Y --> max(X, Y)
   ICmpInst::Predicate MMPred = MMI->getPredicate();
   if (MMPred == CmpInst::getStrictPredicate(Pred))
-    return MMI;
+    return withPoisonGeneratingAnnotationsDropped(MMI, DropAnnotations);
 
   // Other transforms are not valid with a shuffle.
   if (PeekedThroughSelectShuffle)
@@ -4875,8 +4893,8 @@ static Value *simplifySelectWithICmpCond(
   if (!match(CondVal, m_ICmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
     return nullptr;
 
-  if (Value *V =
-          simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal))
+  if (Value *V = simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal,
+                                        DropAnnotations))
     return V;
 
   // Canonicalize ne to eq predicate.
@@ -4923,7 +4941,8 @@ static Value *simplifySelectWithICmpCond(
       // (ShAmt == 0) ? X : fshl(X, X, ShAmt) --> fshl(X, X, ShAmt)
       // (ShAmt == 0) ? X : fshr(X, X, ShAmt) --> fshr(X, X, ShAmt)
       if (CmpLHS == ShAmt)
-        return FalseVal;
+        return withPoisonGeneratingAnnotationsDropped(
+            cast<Instruction>(FalseVal), DropAnnotations);
       // Compute the bitwidth of the value being rotated.
       unsigned BW = X->getType()->getScalarSizeInBits();
       // Handle the cases where the expression to be checked for zero is not the
@@ -4934,11 +4953,13 @@ static Value *simplifySelectWithICmpCond(
       // ((ShAmt & (BW-1)) == 0) ? X : fshr(X, X, ShAmt) --> fshr(X, X, ShAmt)
       if (isPowerOf2_32(BW) &&
           match(CmpLHS, m_c_And(m_Specific(ShAmt), m_SpecificInt(BW - 1))))
-        return FalseVal;
+        return withPoisonGeneratingAnnotationsDropped(
+            cast<Instruction>(FalseVal), DropAnnotations);
       // (ShAmt % BW == 0) ? X : fshl(X, X, ShAmt) --> fshl(X, X, ShAmt)
       // (ShAmt % BW == 0) ? X : fshr(X, X, ShAmt) --> fshr(X, X, ShAmt)
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
-        return FalseVal;
+        return withPoisonGeneratingAnnotationsDropped(
+            cast<Instruction>(FalseVal), DropAnnotations);
     }
   }
 
@@ -5611,8 +5632,9 @@ static Value *simplifyExtractElementInst(Value *Vec, Value *Idx,
     if (IdxC->getValue().ult(MinNumElts))
       if (auto *Splat = getSplatValue(Vec))
         return Splat;
-    if (Value *Elt = findScalarElement(Vec, IdxC->getZExtValue()))
-      return Elt;
+    if (std::optional<uint64_t> EltNo = IdxC->getValue().tryZExtValue())
+      if (Value *Elt = findScalarElement(Vec, *EltNo))
+        return Elt;
   } else {
     // extractelt x, (insertelt y, elt, n), n -> elt
     // If the possibly-variable indices are trivially known to be equal

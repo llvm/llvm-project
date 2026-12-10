@@ -16,6 +16,7 @@
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclBase.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
@@ -50,8 +51,10 @@
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -59,6 +62,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -2201,14 +2205,6 @@ void PathSensitiveBugReport::addVisitor(
   if (!visitor)
     return;
 
-  llvm::FoldingSetNodeID ID;
-  visitor->Profile(ID);
-
-  llvm::FoldingSetInsertToken InsertToken;
-  if (CallbacksSet.lookup(ID, InsertToken)) {
-    return;
-  }
-
   Callbacks.push_back(std::move(visitor));
 }
 
@@ -2754,10 +2750,7 @@ static void CompactMacroExpandedPieces(PathPieces &path,
   MacroStackTy MacroStack;
   PiecesTy Pieces;
 
-  for (PathPieces::const_iterator I = path.begin(), E = path.end();
-       I != E; ++I) {
-    const auto &piece = *I;
-
+  for (const auto &piece : path) {
     // Recursively compact calls.
     if (auto *call = dyn_cast<PathDiagnosticCallPiece>(&*piece)) {
       CompactMacroExpandedPieces(call->path, SM);
@@ -2835,6 +2828,79 @@ static void CompactMacroExpandedPieces(PathPieces &path,
   llvm::append_range(path, Pieces);
 }
 
+/// Checks common false positive patterns based on the error node of a report.
+static bool
+shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
+                                   const BugReporterContext &BRC,
+                                   const PathSensitiveBugReport &BR) {
+  // Skip reports within the sys/queue.h macros as we do not have the ability to
+  // reason about data structure shapes.
+  const SourceManager &SM = BRC.getSourceManager();
+  FullSourceLoc Loc = BR.getLocation().asLocation();
+  while (Loc.isMacroID()) {
+    Loc = Loc.getSpellingLoc();
+    if (SM.getFilename(Loc).ends_with("sys/queue.h"))
+      return true;
+  }
+
+  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
+  const Decl *D = N->getStackFrame()->getDecl();
+
+  if (!AnalysisDeclContext::isInStdNamespace(D))
+    return false;
+
+  // The rest suppresses known false positives within the 'std' namespace.
+
+  // Skip reports within the 'std' namespace. Although these can sometimes be
+  // the user's fault, we currently don't report them very well, and
+  // Note that this will not help for any other data structure libraries, like
+  // TR1, Boost, or llvm/ADT.
+  if (Options.ShouldSuppressFromCXXStandardLibrary)
+    return true;
+
+  // If the complete 'std' suppression is not enabled, suppress reports
+  // from the 'std' namespace that are known to produce false positives.
+
+  // The analyzer issues a false use-after-free when std::list::pop_front
+  // or std::list::pop_back are called multiple times because we cannot
+  // reason about the internal invariants of the data structure.
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
+    if (MD->getParent()->getName() == "list")
+      return true;
+  }
+
+  // The analyzer issues a false positive when the constructor of
+  // std::__independent_bits_engine from algorithms is used.
+  if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
+    if (MD->getParent()->getName() == "__independent_bits_engine")
+      return true;
+  }
+
+  auto MethodFrames = make_isa_range<CXXMethodDecl>(
+      map_range(N->stackframes(), std::mem_fn(&StackFrame::getDecl)));
+
+  for (const CXXMethodDecl *MD : MethodFrames) {
+    const CXXRecordDecl *CD = MD->getParent();
+
+    // The analyzer issues a false positive on
+    //   std::basic_string<uint8_t> v; v.push_back(1);
+    // and
+    //   std::u16string s; s += u'a';
+    // because we cannot reason about the internal invariants of the
+    // data structure.
+    if (CD->getName() == "basic_string")
+      return true;
+
+    // The analyzer issues a false positive on
+    //    std::shared_ptr<int> p(new int(1)); p = nullptr;
+    // because it does not reason properly about temporary destructors.
+    if (CD->getName() == "shared_ptr")
+      return true;
+  }
+
+  return false;
+}
+
 /// Generate notes from all visitors.
 /// Notes associated with @c ErrorNode are generated using
 /// @c getEndPath, and the rest are generated with @c VisitNode.
@@ -2846,18 +2912,30 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
       std::make_unique<VisitorsDiagnosticsTy>();
   PathSensitiveBugReport::VisitorList visitors;
 
+  // Visitors that are equivalent (by their Profile()) and start tracking at the
+  // same node, do the exact same work, so run only one of them.
+  llvm::BumpPtrAllocator ProfileAllocator;
+  llvm::SmallSet<std::pair<llvm::FoldingSetNodeIDRef, const ExplodedNode *>, 32>
+      VisitorProfiles;
+
   // Run visitors on all nodes starting from the node *before* the last one.
   // The last node is reserved for notes generated with @c getEndPath.
   const ExplodedNode *NextNode = ErrorNode->getFirstPred();
+  // The visitors added by the checkers start at the error node, the others
+  // start at the node being visited when they get added.
+  const ExplodedNode *StartNode = ErrorNode;
   while (NextNode) {
 
-    // At each iteration, move all visitors from report to visitor list. This is
-    // important, because the Profile() functions of the visitors make sure that
-    // a visitor isn't added multiple times for the same node, but it's fine
-    // to add the a visitor with Profile() for different nodes (e.g. tracking
-    // a region at different points of the symbolic execution).
-    for (std::unique_ptr<BugReporterVisitor> &Visitor : R->visitors())
-      visitors.push_back(std::move(Visitor));
+    // At each iteration, move all visitors from report to visitor list, unless
+    // an equivalent visitor has already started at the same node.
+    for (std::unique_ptr<BugReporterVisitor> &Visitor : R->visitors()) {
+      llvm::FoldingSetNodeID ID;
+      Visitor->Profile(ID);
+      if (VisitorProfiles.insert({ID.Intern(ProfileAllocator), StartNode})
+              .second) {
+        visitors.push_back(std::move(Visitor));
+      }
+    }
 
     R->clearVisitors();
 
@@ -2888,6 +2966,7 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
     if (!R->isValid())
       break;
 
+    StartNode = NextNode;
     NextNode = Pred;
   }
 
@@ -2908,16 +2987,19 @@ std::optional<PathDiagnosticBuilder> PathDiagnosticBuilder::findValidReport(
     assert(R->isValid() && "Report selected by trimmed graph marked invalid.");
     const ExplodedNode *ErrorNode = BugPath->ErrorNode;
 
-    // Register refutation visitors first, if they mark the bug invalid no
-    // further analysis is required
-    R->addVisitor<LikelyFalsePositiveSuppressionBRVisitor>();
+    BugReporterContext BRC(Reporter);
+
+    // Suppress the report before walking the path if possible.
+    if (shouldSuppressLikelyFalsePositives(ErrorNode, BRC, *R)) {
+      static int FalsePositiveSuppressionTag;
+      R->markInvalid(&FalsePositiveSuppressionTag, nullptr);
+      continue;
+    }
 
     // Register additional node visitors.
     R->addVisitor<NilReceiverBRVisitor>();
     R->addVisitor<ConditionBRVisitor>();
     R->addVisitor<TagVisitor>();
-
-    BugReporterContext BRC(Reporter);
 
     // Run all visitors on a given graph, once.
     std::unique_ptr<VisitorsDiagnosticsTy> visitorNotes =

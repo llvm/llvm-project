@@ -21,7 +21,7 @@ template <typename T> void dep(typename Outer<T>::template Inner<kern>) {}
 // DEFAULT-LABEL: define dso_local noundef i32 @_Z3usev(
 // DEFAULT-SAME: ) #[[ATTR0:[0-9]+]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[AGG_TMP:%.*]] = alloca %"struct.Outer<int>::Inner", align 1
+// DEFAULT-NEXT:    [[AGG_TMP:%.*]] = alloca %"struct.Outer::Inner", align 1
 // DEFAULT-NEXT:    call void @_Z3depIiEvN5OuterIT_E5InnerIL_Z4kernvEEE() #[[ATTR2:[0-9]+]]
 // DEFAULT-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z7prepareITnDaXadL_Z4kernvEEEiv() #[[ATTR2]]
 // DEFAULT-NEXT:    ret i32 [[CALL]]
@@ -29,7 +29,7 @@ template <typename T> void dep(typename Outer<T>::template Inner<kern>) {}
 // CLANG11-LABEL: define dso_local noundef i32 @_Z3usev(
 // CLANG11-SAME: ) #[[ATTR0:[0-9]+]] {
 // CLANG11-NEXT:  [[ENTRY:.*:]]
-// CLANG11-NEXT:    [[AGG_TMP:%.*]] = alloca %"struct.Outer<int>::Inner", align 1
+// CLANG11-NEXT:    [[AGG_TMP:%.*]] = alloca %"struct.Outer::Inner", align 1
 // CLANG11-NEXT:    call void @_Z3depIiEvN5OuterIT_E5InnerIL_Z4kernvEEE() #[[ATTR2:[0-9]+]]
 // CLANG11-NEXT:    [[CALL:%.*]] = call noundef i32 @_Z7prepareIXadL_Z4kernvEEEiv() #[[ATTR2]]
 // CLANG11-NEXT:    ret i32 [[CALL]]

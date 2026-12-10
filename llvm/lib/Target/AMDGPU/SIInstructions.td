@@ -4306,15 +4306,13 @@ def : GCNPat <
   (COPY $src0)
 >;
 
+foreach vecTy = [v4i16, v4f16, v4bf16] in {
+defvar Ty = vecTy.ElementType;
 def : GCNPat <
-  (v4i16 (scalar_to_vector i16:$src0)),
+  (vecTy (scalar_to_vector Ty:$src0)),
   (INSERT_SUBREG (IMPLICIT_DEF), $src0, sub0)
 >;
-
-def : GCNPat <
-  (v4f16 (scalar_to_vector f16:$src0)),
-  (INSERT_SUBREG (IMPLICIT_DEF), $src0, sub0)
->;
+}
 
 def : GCNPat <
   (v2bf16 (scalar_to_vector bf16:$src0)),
@@ -4339,7 +4337,7 @@ def : GCNPat <
 >;
 }
 
-foreach vecTy = [v4i16, v4f16] in {
+foreach vecTy = [v4i16, v4f16, v4bf16] in {
 defvar Ty = vecTy.ElementType;
 
 def : GCNPat <

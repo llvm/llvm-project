@@ -72,9 +72,10 @@ public:
   // The SDK path (CUDA or ROCm) of the device language being offloaded to.
   void SetDeviceSDK(llvm::StringRef Path) { DeviceSDKPath = Path; }
 
-  // Hand over the compilation.
+  // Hand over the compilation. Callbacks are called in the order they were
+  // added.
   void SetDriverCompilationCallback(std::function<DriverCompilationFn> C) {
-    CompilationCB = C;
+    CompilationCBs.push_back(std::move(C));
   }
 
   llvm::Expected<std::unique_ptr<CompilerInstance>>
@@ -97,7 +98,7 @@ private:
 
   std::string OffloadCUID;
 
-  std::optional<std::function<DriverCompilationFn>> CompilationCB;
+  std::vector<std::function<DriverCompilationFn>> CompilationCBs;
 };
 
 class IncrementalAction;

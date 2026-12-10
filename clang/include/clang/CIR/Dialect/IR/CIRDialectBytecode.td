@@ -66,6 +66,40 @@ def VectorAbiKindParam : EnumParam<"VectorAbiKind">;
 def RecordMemberKindParam :
   WithBuilder<"$_args", EnumParam<"RecordMemberKind">>;
 
+// An attribute holding only an enum. A bit enum's symbolizer rejects unknown
+// bits.
+class EnumAttribute<string name, string param = "value"> :
+  DialectAttribute<!dag(attr, [EnumParam<name>], [param])>;
+
+def AsmFlavorAttr : EnumAttribute<"AsmFlavor">;
+def AssumeBundleKindAttr : EnumAttribute<"AssumeBundleKind">;
+def AtomicFetchKindAttr : EnumAttribute<"AtomicFetchKind">;
+def AwaitKindAttr : EnumAttribute<"AwaitKind">;
+def CallingConvAttr : EnumAttribute<"CallingConv">;
+def CaseOpKindAttr : EnumAttribute<"CaseOpKind">;
+def CastKindAttr : EnumAttribute<"CastKind">;
+def CleanupKindAttr : EnumAttribute<"CleanupKind">;
+def CmpOpKindAttr : EnumAttribute<"CmpOpKind">;
+def ComplexRangeKindAttr : EnumAttribute<"ComplexRangeKind">;
+def CoroutineKindAttr : EnumAttribute<"CoroutineKind">;
+def DynamicCastKindAttr : EnumAttribute<"DynamicCastKind">;
+def FastMathFlagsAttr : EnumAttribute<"FastMathFlags">;
+def FCmpOpKindAttr : EnumAttribute<"FCmpOpKind">;
+def FPClassTestAttr : EnumAttribute<"FPClassTest">;
+def FramePointerKindAttr : EnumAttribute<"FramePointerKind">;
+def GlobalLinkageKindAttr : EnumAttribute<"GlobalLinkageKind">;
+def InitCatchKindAttr : EnumAttribute<"InitCatchKind">;
+def InlineKindAttr : EnumAttribute<"InlineKind">;
+def LangAddressSpaceAttr : EnumAttribute<"LangAddressSpace">;
+def MemOrderAttr : EnumAttribute<"MemOrder">;
+def OffloadKindAttr : EnumAttribute<"OffloadKind">;
+def SourceLanguageAttr : EnumAttribute<"SourceLanguage">;
+def SyncScopeKindAttr : EnumAttribute<"SyncScopeKind">;
+def TLSModelAttr : EnumAttribute<"TLSModel">;
+def TailCallKindAttr : EnumAttribute<"TailCallKind">;
+def UnwindTableKindAttr : EnumAttribute<"UnwindTableKind">;
+def VTableKindAttr : EnumAttribute<"VTableKind", "kind">;
+
 def CheckedInt :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
   WithPrinter<"$_writer.writeSignedVarInt($_getter)",
@@ -157,6 +191,11 @@ def BoolAttr : DialectAttribute<(attr
 def ConstPtrAttr : DialectAttribute<(attr
   Ty<"cir::PointerType">:$type,
   Attr<"mlir::IntegerAttr">:$value
+)>;
+
+def VTableOffsetAttr : DialectAttribute<(attr
+  Ty<"cir::VTableEntryType">:$type,
+  SignedVarInt:$value
 )>;
 
 //===----------------------------------------------------------------------===//
@@ -307,6 +346,7 @@ def MFloat8Type : DialectType<(type)>;
 def BoolType : DialectType<(type)>;
 def VoidType : DialectType<(type)>;
 def VPtrType : DialectType<(type)>;
+def VTableEntryType : DialectType<(type)>;
 
 def PointerType : CheckedDialectType<(type
   Type:$pointee,
@@ -397,6 +437,14 @@ def String :
   WithType   <"::llvm::StringRef">>>>;
 
 def TBAAOmnipotentCharAttr : DialectAttribute<(attr)>;
+
+def TBAAVTablePointerAttr : DialectAttribute<(attr)>;
+
+def TBAAStructFieldAttr : DialectAttribute<(attr
+  VarInt:$offset,
+  VarInt:$size,
+  Attr<"cir::TBAATagAttr">:$tag
+)>;
 
 def TBAAScalarAttr : DialectAttribute<(attr
   String:$id,
@@ -498,6 +546,37 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     TBAAMemberAttr,
     TBAAStructAttr,
     TBAATagAttr,
+    TBAAVTablePointerAttr,
+    TBAAStructFieldAttr,
+    VTableOffsetAttr,
+    AsmFlavorAttr,
+    AssumeBundleKindAttr,
+    AtomicFetchKindAttr,
+    AwaitKindAttr,
+    CallingConvAttr,
+    CaseOpKindAttr,
+    CastKindAttr,
+    CleanupKindAttr,
+    CmpOpKindAttr,
+    ComplexRangeKindAttr,
+    CoroutineKindAttr,
+    DynamicCastKindAttr,
+    FastMathFlagsAttr,
+    FCmpOpKindAttr,
+    FPClassTestAttr,
+    FramePointerKindAttr,
+    GlobalLinkageKindAttr,
+    InitCatchKindAttr,
+    InlineKindAttr,
+    LangAddressSpaceAttr,
+    MemOrderAttr,
+    OffloadKindAttr,
+    SourceLanguageAttr,
+    SyncScopeKindAttr,
+    TLSModelAttr,
+    TailCallKindAttr,
+    UnwindTableKindAttr,
+    VTableKindAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
@@ -536,6 +615,7 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     SveCountType,
     StructType,
     UnionType,
+    VTableEntryType,
     // APPEND ONLY, as for the attributes.
   ];
 }
