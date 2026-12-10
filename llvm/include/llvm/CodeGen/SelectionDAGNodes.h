@@ -1350,9 +1350,7 @@ inline bool SDValue::hasOneUser() const {
   return all_equal(Users);
 }
 
-inline DebugLoc SDValue::getDebugLoc() const {
-  return Node->getDebugLoc();
-}
+inline DebugLoc SDValue::getDebugLoc() const { return Node->getDebugLoc(); }
 
 inline void SDValue::dump() const {
   return Node->dump();
