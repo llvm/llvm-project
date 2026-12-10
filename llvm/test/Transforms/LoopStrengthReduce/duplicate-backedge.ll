@@ -43,7 +43,7 @@ loop:
   ]
 
 latch:
-  indirectbr ptr %target, [label %loop, label %inner.entry]
+  indirectbr ptr %target, [ label %loop, label %inner.entry ]
 
 inner.entry:
   br label %inner
