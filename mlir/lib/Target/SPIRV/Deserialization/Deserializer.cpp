@@ -1270,6 +1270,9 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
                    spirv::FPEncoding::Float8UnsignedE8M0EXT &&
                bitWidth == 8)
         floatTy = opBuilder.getF8E8M0Type();
+      else if (spirv::FPEncoding(operands[2]) == spirv::FPEncoding::MXInt8EXT &&
+               bitWidth == 8)
+        floatTy = ::mlir::MXI8Type::get(context);
       else
         return emitError(unknownLoc, "unsupported OpTypeFloat FP encoding: ")
                << operands[2] << " and bitWidth " << bitWidth;
