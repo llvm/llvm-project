@@ -148,12 +148,12 @@ std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
         /*use32BitVTableOffsetABI=*/true);
 
   case clang::TargetCXXABI::GenericItanium:
+  case clang::TargetCXXABI::Fuchsia:
     return std::make_unique<LowerItaniumCXXABI>(lm);
 
   case clang::TargetCXXABI::GenericARM:
   case clang::TargetCXXABI::iOS:
   case clang::TargetCXXABI::WatchOS:
-  case clang::TargetCXXABI::Fuchsia:
   case clang::TargetCXXABI::GenericMIPS:
   case clang::TargetCXXABI::WebAssembly:
   case clang::TargetCXXABI::XL:

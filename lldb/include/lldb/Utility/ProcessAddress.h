@@ -12,6 +12,7 @@
 #include "lldb/lldb-defines.h"
 #include "lldb/lldb-types.h"
 #include <optional>
+#include <utility>
 
 namespace lldb_private {
 
@@ -43,6 +44,21 @@ public:
   /// The address \a offset bytes further into the same address space.
   ProcessAddress operator+(lldb::addr_t offset) const {
     return ProcessAddress(m_value + offset, m_addr_space, m_tid);
+  }
+
+  /// The address space and the address, without the thread. As a key, it keeps
+  /// the addresses of one address space adjacent and sorted by address.
+  std::pair<lldb::addr_space_t, lldb::addr_t> GetSpaceAndValue() const {
+    return {m_addr_space, m_value};
+  }
+
+  friend bool operator==(const ProcessAddress &lhs, const ProcessAddress &rhs) {
+    return lhs.m_value == rhs.m_value && lhs.m_addr_space == rhs.m_addr_space &&
+           lhs.m_tid == rhs.m_tid;
+  }
+
+  friend bool operator!=(const ProcessAddress &lhs, const ProcessAddress &rhs) {
+    return !(lhs == rhs);
   }
 };
 

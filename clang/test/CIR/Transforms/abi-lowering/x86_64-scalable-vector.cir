@@ -19,4 +19,14 @@ module attributes {
 
   // CHECK: error: 'cir.func' op scalable vector type '!cir.vector<[16] x !cir.int<u, 1>, sve_predicate>' is not supported by the target
 
+  cir.func @take_sve_count(%arg0: !cir.sve_count) requires_call_conv_lowering {
+    cir.return
+  }
+
+  // CHECK: error: 'cir.func' op scalable vector type '!cir.sve_count' is not supported by the target
+
+  cir.func private @return_sve_count() -> !cir.sve_count requires_call_conv_lowering
+
+  // CHECK: error: 'cir.func' op scalable vector type '!cir.sve_count' is not supported by the target
+
 }

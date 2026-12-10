@@ -238,6 +238,16 @@ private:
   bool isVTableHidden(const CXXRecordDecl *rd) const;
 };
 
+/// The Fuchsia ABI is the Itanium ABI, except that constructors and destructors
+/// return `this`.
+class CIRGenFuchsiaCXXABI final : public CIRGenItaniumCXXABI {
+public:
+  explicit CIRGenFuchsiaCXXABI(CIRGenModule &cgm) : CIRGenItaniumCXXABI(cgm) {}
+
+private:
+  bool constructorsAndDestructorsReturnThis() const override { return true; }
+};
+
 } // namespace
 
 void CIRGenItaniumCXXABI::emitInstanceFunctionProlog(SourceLocation loc,
@@ -570,9 +580,8 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
                  "emitVTableDefinitions: WholeProgramVTables");
   }
 
-  if (cir::usesRelativeVTables(cgm.getModule()) &&
-      cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress))
-    cgm.errorNYI(rd->getSourceRange(), "relative vtables with hwasan");
+  if (cir::usesRelativeVTables(cgm.getModule()))
+    cgvt.removeHwasanMetadata(vtable);
 }
 
 mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
@@ -1600,6 +1609,9 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
     // requires special handling.
     assert(!cir::MissingFeatures::cxxabiAppleARM64CXXABI());
     return new CIRGenItaniumCXXABI(cgm);
+
+  case TargetCXXABI::Fuchsia:
+    return new CIRGenFuchsiaCXXABI(cgm);
 
   default:
     llvm_unreachable("bad or NYI ABI kind");
