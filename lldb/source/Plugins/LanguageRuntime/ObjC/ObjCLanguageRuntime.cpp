@@ -10,7 +10,9 @@
 #include "ObjCLanguageRuntime.h"
 
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
+#include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Symbol/SymbolFile.h"
@@ -18,6 +20,7 @@
 #include "lldb/Symbol/TypeList.h"
 #include "lldb/Symbol/Variable.h"
 #include "lldb/Target/ABI.h"
+#include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/LLDBLog.h"
@@ -37,6 +40,25 @@ char ObjCLanguageRuntime::ID = 0;
 
 // Destructor
 ObjCLanguageRuntime::~ObjCLanguageRuntime() = default;
+
+bool ObjCLanguageRuntime::IsBlockedByTypeSystemClangThreadSafety(
+    Process &process) {
+  if (!ModuleList::GetGlobalModuleListProperties()
+           .GetTypeSystemClangThreadSafety())
+    return false;
+  // Only live processes can run the expressions that cause the deadlock.
+  if (!process.IsLiveDebugSession())
+    return false;
+
+  // The setting is global, so the error only needs to be shown once.
+  static std::once_flag g_reported;
+  Debugger::ReportError(
+      "the Objective-C runtime is disabled because "
+      "'symbols.experimental.typesystem-clang-thread-safety' is enabled; "
+      "Objective-C types and expressions will not work in this process",
+      process.GetTarget().GetDebugger().GetID(), &g_reported);
+  return true;
+}
 
 bool ObjCLanguageRuntime::IsSupportedForArchitecture(const ArchSpec &arch) {
   // These are the only object file formats clang can emit Objective-C
