@@ -32,14 +32,17 @@ define spir_kernel void @k(ptr addrspace(1) %out) {
 ;--- fptr.ll
 ; Function pointer types use the pointee types of declaration returns and
 ; arguments. A called declaration is reused as the function pointer operand.
+; A declaration that is only stored is not.
 
 declare spir_func ptr addrspace(4) @ret()
 declare spir_func void @_Z3argPi(ptr addrspace(1))
+declare spir_func void @_Z6storedPi(ptr addrspace(1))
 
 define spir_kernel void @k(ptr addrspace(1) %out) {
   %r = load ptr, ptr @ret
   store ptr %r, ptr addrspace(1) %out
   call spir_func void @_Z3argPi(ptr addrspace(1) %out)
   store ptr @_Z3argPi, ptr addrspace(1) %out
+  store ptr @_Z6storedPi, ptr addrspace(1) %out
   ret void
 }
