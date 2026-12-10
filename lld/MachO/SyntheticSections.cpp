@@ -2751,18 +2751,8 @@ static bool fitsInlineAddend(int64_t addend) {
 
 void ChainedFixupsSection::addRebases(
     ArrayRef<SmallVector<Location, 0>> chunks) {
-  SmallVector<size_t> offsets(chunks.size() + 1, 0);
-  offsets[0] = locations.size();
-  for (size_t i = 0; i < chunks.size(); ++i)
-    offsets[i + 1] = offsets[i] + chunks[i].size();
-  if (offsets.back() == locations.size())
-    return;
-  locations.resize(offsets.back(), Location(nullptr, 0));
-  parallelFor(0, chunks.size(), [&](size_t i) {
-    if (!chunks[i].empty())
-      std::copy(chunks[i].begin(), chunks[i].end(),
-                locations.begin() + offsets[i]);
-  });
+  for (const SmallVector<Location, 0> &chunk : chunks)
+    locations.insert(locations.end(), chunk.begin(), chunk.end());
 }
 
 void ChainedFixupsSection::addBinding(const Symbol *sym,

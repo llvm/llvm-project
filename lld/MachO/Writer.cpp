@@ -642,10 +642,6 @@ public:
   ChainedFixupsSection *section;
 };
 
-struct PendingItem {
-  ConcatInputSection *isec;
-  Relocation *reloc;
-};
 } // namespace
 
 void Writer::treatSpecialUndefineds() {
@@ -675,10 +671,17 @@ void Writer::treatSpecialUndefineds() {
 // depends on which reference the relocation scan reaches first.
 static void addNonLazyPointerEntry(Symbol *sym) { in.got->addEntry(sym); }
 
+namespace {
 enum class SymbolRelocError { None, ExpectedTlv, DirectImportedTlv };
 
-LLVM_ATTRIBUTE_NOINLINE static SymbolRelocError
-diagnoseTlvRelocation(const Symbol *sym, const RelocAttrs &relocAttrs) {
+struct PendingItem {
+  ConcatInputSection *isec;
+  Relocation *reloc;
+};
+} // namespace
+
+static SymbolRelocError diagnoseTlvRelocation(const Symbol *sym,
+                                              const RelocAttrs &relocAttrs) {
   // A GOT relocation against a thread-local is valid: the slot holds the
   // address of the TLV descriptor, which is what such a reference asks for.
   // Branch and unsigned relocations can likewise refer to the descriptor via
@@ -750,6 +753,34 @@ static bool validateSymbolRelocation(const Symbol *sym,
   return validateTlvRelocation(sym, isec, r, relocAttrs);
 }
 
+namespace {
+// What a relocation against a symbol needs set up in the output.
+enum class RelocPrep { None, Stub, Got, AuthGot, Binding };
+} // namespace
+
+// Only reads state, so scanRelocations() can call it from several threads.
+static RelocPrep getRelocPrep(const Symbol *sym, const InputSection *isec,
+                              const RelocAttrs &relocAttrs) {
+  if (relocAttrs.hasAttr(RelocAttrBits::BRANCH))
+    return needsBinding(sym) ? RelocPrep::Stub : RelocPrep::None;
+  if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
+    if (!relocAttrs.hasAttr(RelocAttrBits::POINTER) && !needsBinding(sym))
+      return RelocPrep::None;
+    return usesAuthGot(*isec) ? RelocPrep::AuthGot : RelocPrep::Got;
+  }
+  if (relocAttrs.hasAttr(RelocAttrBits::TLV))
+    return needsBinding(sym) ? RelocPrep::Got : RelocPrep::None;
+  if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
+    // References from thread-local variable sections are treated as offsets
+    // relative to the start of the referent section, and therefore have no
+    // need of rebase opcodes. Authenticated pointers are pointers, not offsets.
+    if (relocAttrs.hasAttr(RelocAttrBits::AUTH) ||
+        !(isThreadLocalVariables(isec->getFlags()) && isa<Defined>(sym)))
+      return RelocPrep::Binding;
+  }
+  return RelocPrep::None;
+}
+
 static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
                                     const Relocation &r,
                                     const RelocAttrs &relocAttrs) {
@@ -764,54 +795,54 @@ static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
     assert(false && "referenced symbol must be live");
   }
 
-  if (relocAttrs.hasAttr(RelocAttrBits::BRANCH)) {
-    if (needsBinding(sym))
-      in.stubs->addEntry(sym);
-  } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
-    if (relocAttrs.hasAttr(RelocAttrBits::POINTER) || needsBinding(sym)) {
-      if (usesAuthGot(*isec))
-        in.authGot->addEntry(sym);
-      else
-        addNonLazyPointerEntry(sym);
-    }
-  } else if (relocAttrs.hasAttr(RelocAttrBits::TLV)) {
-    if (needsBinding(sym))
-      addNonLazyPointerEntry(sym);
-  } else if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
-    // References from thread-local variable sections are treated as offsets
-    // relative to the start of the referent section, and therefore have no
-    // need of rebase opcodes. Authenticated pointers are pointers, not offsets.
-    bool isAuth = relocAttrs.hasAttr(RelocAttrBits::AUTH);
-    if (isAuth ||
-        !(isThreadLocalVariables(isec->getFlags()) && isa<Defined>(sym)))
-      addNonLazyBindingEntries(sym, isec, r.offset, r.getAddend(),
-                               /*forceOutlineAuth=*/isAuth ||
-                                   getImplicitAuthInfo(isec, sym));
+  switch (getRelocPrep(sym, isec, relocAttrs)) {
+  case RelocPrep::None:
+    break;
+  case RelocPrep::Stub:
+    in.stubs->addEntry(sym);
+    break;
+  case RelocPrep::Got:
+    addNonLazyPointerEntry(sym);
+    break;
+  case RelocPrep::AuthGot:
+    in.authGot->addEntry(sym);
+    break;
+  case RelocPrep::Binding:
+    addNonLazyBindingEntries(
+        sym, isec, r.offset, r.getAddend(),
+        /*forceOutlineAuth=*/relocAttrs.hasAttr(RelocAttrBits::AUTH) ||
+            getImplicitAuthInfo(isec, sym));
+    break;
   }
 }
 
-void Writer::scanRelocations() {
-  TimeTraceScope timeScope("Scan relocations");
-
+// Scans the relocations of inputSections[begin, end) in two passes. Most
+// relocations need nothing set up, and finding that out is most of the work,
+// so the first pass does it in parallel. What is left changes state whose
+// order matters (stub and GOT indices, binding ordinals, diagnostics), so the
+// second pass does that on this thread, in input order.
+static void scanRelocationsIn(size_t begin, size_t end) {
   const bool emitChainedFixups = config->emitChainedFixups;
   const ArrayRef<RelocAttrs> targetRelocAttrs = target->relocAttrs;
-  size_t initialCount = inputSections.size();
-  size_t numChunks = std::max<size_t>(1, parallel::getThreadCount() * 2);
-  size_t chunkSize = (initialCount + numChunks - 1) / numChunks;
-  numChunks = chunkSize ? (initialCount + chunkSize - 1) / chunkSize : 0;
 
+  size_t count = end - begin;
+  size_t numChunks = std::min(count, parallel::getThreadCount() * 2);
   std::vector<SmallVector<PendingItem, 0>> pending(numChunks);
-  std::vector<SmallVector<Location, 0>> pendingChainedRebases(numChunks);
+  // With chained fixups, rebases are only a list of locations that gets
+  // sorted later, so the first pass collects them too.
+  std::vector<SmallVector<Location, 0>> chainedRebases(numChunks);
 
-  parallelFor(0, numChunks, [&](size_t ci) {
-    size_t start = ci * chunkSize;
-    size_t end = std::min(start + chunkSize, initialCount);
-    auto &out = pending[ci];
-    auto &rebases = pendingChainedRebases[ci];
+  parallelFor(0, numChunks, [&](size_t chunk) {
+    auto &out = pending[chunk];
+    auto &rebases = chainedRebases[chunk];
+    // Adding a stub or GOT entry for a symbol a second time does nothing, so
+    // pass on only the first relocation per chunk that asks for one.
     DenseSet<Symbol *> seenStubs;
     DenseSet<Symbol *> seenGot;
     DenseSet<Symbol *> seenAuthGot;
-    for (size_t i = start; i < end; ++i) {
+    for (size_t i = begin + count * chunk / numChunks,
+                e = begin + count * (chunk + 1) / numChunks;
+         i < e; ++i) {
       ConcatInputSection *isec = inputSections[i];
       if (isec->shouldOmitFromOutput())
         continue;
@@ -833,109 +864,85 @@ void Writer::scanRelocations() {
             it->referent = referentIsec->canonical();
           continue;
         }
+
         if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
-          if (isa<Undefined>(sym) ||
-              !isValidSymbolRelocation(sym, relocAttrs) || !sym->isLive()) {
-            out.push_back({isec, &r});
-            continue;
-          }
-          if (relocAttrs.hasAttr(RelocAttrBits::BRANCH)) {
-            if (needsBinding(sym) && seenStubs.insert(sym).second)
-              out.push_back({isec, &r});
-          } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
-            if (relocAttrs.hasAttr(RelocAttrBits::POINTER) ||
-                needsBinding(sym)) {
-              DenseSet<Symbol *> &seen =
-                  usesAuthGot(*isec) ? seenAuthGot : seenGot;
-              if (seen.insert(sym).second)
-                out.push_back({isec, &r});
-            }
-          } else if (relocAttrs.hasAttr(RelocAttrBits::TLV)) {
-            if (needsBinding(sym) && seenGot.insert(sym).second)
-              out.push_back({isec, &r});
-          } else if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
-            if (emitChainedFixups && !needsBinding(sym) && isa<Defined>(sym)) {
-              bool isAuth = relocAttrs.hasAttr(RelocAttrBits::AUTH);
-              if (isAuth || !isThreadLocalVariables(isec->getFlags()))
+          // The second pass reports undefined symbols, invalid relocations
+          // and references to dead symbols.
+          if (!isa<Undefined>(sym) && sym->isLive() &&
+              isValidSymbolRelocation(sym, relocAttrs)) {
+            switch (getRelocPrep(sym, isec, relocAttrs)) {
+            case RelocPrep::None:
+              continue;
+            case RelocPrep::Stub:
+              if (!seenStubs.insert(sym).second)
+                continue;
+              break;
+            case RelocPrep::Got:
+              if (!seenGot.insert(sym).second)
+                continue;
+              break;
+            case RelocPrep::AuthGot:
+              if (!seenAuthGot.insert(sym).second)
+                continue;
+              break;
+            case RelocPrep::Binding:
+              // addNonLazyBindingEntries() would add a rebase.
+              if (emitChainedFixups && !needsBinding(sym) &&
+                  isa<Defined>(sym)) {
                 rebases.emplace_back(isec, r.offset);
-            } else {
-              out.push_back({isec, &r});
+                continue;
+              }
+              break;
             }
           }
+          out.push_back({isec, &r});
         } else {
           // Canonicalize the referent so that later accesses in Writer won't
           // have to worry about it.
           if (auto *referentIsec = cast_if_present<InputSection *>(r.referent))
             r.referent = referentIsec->canonical();
-          if (!r.pcrel) {
-            if (emitChainedFixups)
-              rebases.emplace_back(isec, r.offset);
-            else
-              out.push_back({isec, &r});
-          }
+          if (r.pcrel)
+            continue;
+          if (emitChainedFixups)
+            rebases.emplace_back(isec, r.offset);
+          else
+            out.push_back({isec, &r});
         }
       }
     }
   });
 
   if (emitChainedFixups)
-    in.chainedFixups->addRebases(pendingChainedRebases);
+    in.chainedFixups->addRebases(chainedRebases);
 
-  // Apply side-effecting relocation preparations in deterministic input order.
   for (const auto &chunk : pending) {
     for (const PendingItem &item : chunk) {
       Relocation &r = *item.reloc;
-      if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
-        const RelocAttrs &relocAttrs =
-            TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
-        if (auto *undefined = dyn_cast<Undefined>(sym))
-          treatUndefinedSymbol(*undefined, item.isec, r.offset);
-        // treatUndefinedSymbol() can replace sym in-place; re-check.
-        if (!isa<Undefined>(sym) &&
-            validateSymbolRelocation(sym, item.isec, r, relocAttrs))
-          prepareSymbolRelocation(sym, item.isec, r, relocAttrs);
-      } else {
+      auto *sym = dyn_cast_if_present<Symbol *>(r.referent);
+      if (!sym) {
         in.rebase->addEntry(item.isec, r.offset);
-      }
-    }
-  }
-
-  // Handle any new sections appended by treatUndefinedSymbol().
-  for (size_t i = initialCount; i < inputSections.size(); ++i) {
-    ConcatInputSection *isec = inputSections[i];
-    if (isec->shouldOmitFromOutput())
-      continue;
-    for (auto it = isec->relocs.begin(); it != isec->relocs.end(); ++it) {
-      Relocation &r = *it;
-      const RelocAttrs &relocAttrs =
-          TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
-      if (relocAttrs.hasAttr(RelocAttrBits::SUBTRAHEND)) {
-        ++it;
-        if (auto *referentIsec =
-                dyn_cast_if_present<InputSection *>(it->referent))
-          it->referent = referentIsec->canonical();
         continue;
       }
-      if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
-        if (auto *undefined = dyn_cast<Undefined>(sym))
-          treatUndefinedSymbol(*undefined, isec, r.offset);
-        // treatUndefinedSymbol() can replace sym with a DylibSymbol; re-check.
-        if (!isa<Undefined>(sym) &&
-            validateSymbolRelocation(sym, isec, r, relocAttrs))
-          prepareSymbolRelocation(sym, isec, r, relocAttrs);
-      } else {
-        // Canonicalize the referent so that later accesses in Writer won't
-        // have to worry about it.
-        if (auto *referentIsec = cast_if_present<InputSection *>(r.referent))
-          r.referent = referentIsec->canonical();
-        if (!r.pcrel) {
-          if (emitChainedFixups)
-            in.chainedFixups->addRebase(isec, r.offset);
-          else
-            in.rebase->addEntry(isec, r.offset);
-        }
-      }
+      const RelocAttrs &relocAttrs =
+          TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
+      if (auto *undefined = dyn_cast<Undefined>(sym))
+        treatUndefinedSymbol(*undefined, item.isec, r.offset);
+      // treatUndefinedSymbol() can replace sym with a DylibSymbol; re-check.
+      if (!isa<Undefined>(sym) &&
+          validateSymbolRelocation(sym, item.isec, r, relocAttrs))
+        prepareSymbolRelocation(sym, item.isec, r, relocAttrs);
     }
+  }
+}
+
+void Writer::scanRelocations() {
+  TimeTraceScope timeScope("Scan relocations");
+
+  // treatUndefinedSymbol() can add to inputSections; go around again for
+  // those sections.
+  for (size_t begin = 0, end; begin < inputSections.size(); begin = end) {
+    end = inputSections.size();
+    scanRelocationsIn(begin, end);
   }
 
   in.unwindInfo->prepare();
