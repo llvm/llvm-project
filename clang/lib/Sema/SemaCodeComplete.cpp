@@ -6520,18 +6520,40 @@ SemaCodeCompletion::ProduceCallSignatureHelp(Expr *Fn, ArrayRef<Expr *> Args,
       TemplateArgs = &TemplateArgsBuffer;
     }
 
-    // Add the base as first argument (use a nullptr if the base is implicit).
-    SmallVector<Expr *, 12> ArgExprs(
-        1, UME->isImplicitAccess() ? nullptr : UME->getBase());
-    ArgExprs.append(ArgsWithoutDependentTypes.begin(),
-                    ArgsWithoutDependentTypes.end());
     UnresolvedSet<8> Decls;
-    Decls.append(UME->decls_begin(), UME->decls_end());
-    const bool FirstArgumentIsBase = !UME->isImplicitAccess() && UME->getBase();
-    SemaRef.AddFunctionCandidates(Decls, ArgExprs, CandidateSet, TemplateArgs,
-                                  /*SuppressUserConversions=*/false,
-                                  /*PartialOverloading=*/true,
-                                  FirstArgumentIsBase);
+    for (auto I = UME->decls_begin(), E = UME->decls_end(); I != E; ++I) {
+      auto *ND = I.getDecl()->getUnderlyingDecl();
+      auto *FTD = dyn_cast<FunctionTemplateDecl>(ND);
+      auto *Ctor =
+          dyn_cast<CXXConstructorDecl>(FTD ? FTD->getTemplatedDecl() : ND);
+      if (Ctor && FTD) {
+        SemaRef.AddTemplateOverloadCandidate(
+            FTD, I.getPair(), TemplateArgs, ArgsWithoutDependentTypes,
+            CandidateSet, /*SuppressUserConversions=*/false,
+            /*PartialOverloading=*/true);
+      } else if (Ctor) {
+        SemaRef.AddOverloadCandidate(
+            Ctor, I.getPair(), ArgsWithoutDependentTypes, CandidateSet,
+            /*SuppressUserConversions=*/false, /*PartialOverloading=*/true);
+      } else {
+        Decls.addDecl(I.getDecl(), I.getAccess());
+      }
+    }
+
+    if (!Decls.empty()) {
+      // Add the base as first argument (use a nullptr if the base is
+      // implicit).
+      SmallVector<Expr *, 12> ArgExprs(
+          1, UME->isImplicitAccess() ? nullptr : UME->getBase());
+      ArgExprs.append(ArgsWithoutDependentTypes.begin(),
+                      ArgsWithoutDependentTypes.end());
+      const bool FirstArgumentIsBase =
+          !UME->isImplicitAccess() && UME->getBase();
+      SemaRef.AddFunctionCandidates(Decls, ArgExprs, CandidateSet, TemplateArgs,
+                                    /*SuppressUserConversions=*/false,
+                                    /*PartialOverloading=*/true,
+                                    FirstArgumentIsBase);
+    }
   } else {
     FunctionDecl *FD = nullptr;
     if (auto *MCE = dyn_cast<MemberExpr>(NakedFn))
