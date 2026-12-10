@@ -580,9 +580,8 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
                  "emitVTableDefinitions: WholeProgramVTables");
   }
 
-  if (cir::usesRelativeVTables(cgm.getModule()) &&
-      cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress))
-    cgm.errorNYI(rd->getSourceRange(), "relative vtables with hwasan");
+  if (cir::usesRelativeVTables(cgm.getModule()))
+    cgvt.removeHwasanMetadata(vtable);
 }
 
 mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
