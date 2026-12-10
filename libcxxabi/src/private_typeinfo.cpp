@@ -171,28 +171,23 @@ const void* dyn_cast_to_derived(
       dst_type,
       static_ptr,
       static_type,
-      src2dst_offset,
       0,
       0,
+      path_kind::unknown,
+      path_kind::unknown,
+      path_kind::unknown,
       0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      1, // number_of_dst_type
-      false,
-      false,
-      false,
       true,
-      nullptr};
+      true, // has_unique_dst_type
+      false,
+      false};
   // Do the  search
-  dst_type->search_above_dst(&info, dynamic_ptr, dynamic_ptr, public_path, false);
+  result res = dst_type->search_above_dst<false>(&info, dynamic_ptr, dynamic_ptr, path_kind::public_path);
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   // The following if should always be false because we should
   //   definitely find (static_ptr, static_type), either on a public
   //   or private path
-  if (info.path_dst_ptr_to_static_ptr == unknown) {
+  if (info.path_dst_ptr_to_static_ptr == path_kind::unknown) {
     // We get here only if there is some kind of visibility problem
     //   in client code.
     static_assert(std::atomic<size_t>::is_always_lock_free, "");
@@ -210,30 +205,28 @@ const void* dyn_cast_to_derived(
         dst_type,
         static_ptr,
         static_type,
-        src2dst_offset,
         0,
         0,
+        path_kind::unknown,
+        path_kind::unknown,
+        path_kind::unknown,
         0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        false,
-        false,
-        false,
         true,
-        nullptr};
-    info.number_of_dst_type = 1;
-    dst_type->search_above_dst(&info, dynamic_ptr, dynamic_ptr, public_path, true);
+        true, // has_unique_dst_type
+        false,
+        false};
+    res = dst_type->search_above_dst<true>(&info, dynamic_ptr, dynamic_ptr, path_kind::public_path);
   }
 #endif // _LIBCXXABI_FORGIVING_DYNAMIC_CAST
-  // Query the search.
-  if (info.path_dst_ptr_to_static_ptr != public_path)
+  switch (res) {
+  case result::unknown:
+    return info.path_dst_ptr_to_static_ptr == path_kind::public_path ? dynamic_ptr : nullptr;
+  case result::success:
+    return dynamic_ptr;
+  case result::failure:
     return nullptr;
-
-  return dynamic_ptr;
+  }
+  __builtin_unreachable();
 }
 
 /// A helper function for __dynamic_cast that tries to perform a downcast
@@ -265,23 +258,19 @@ const void* dyn_cast_try_downcast(
       dynamic_type,
       dst_ptr_to_static,
       dst_type,
-      src2dst_offset,
       0,
       0,
+      path_kind::unknown,
+      path_kind::unknown,
+      path_kind::unknown,
       0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      1, // number_of_dst_type
-      false,
-      false,
-      false,
       true,
-      nullptr};
-  dynamic_type->search_above_dst(&dynamic_to_dst_info, dynamic_ptr, dynamic_ptr, public_path, false);
-  if (dynamic_to_dst_info.path_dst_ptr_to_static_ptr != unknown) {
+      true, // has_unique_dst_type
+      false,
+      false};
+  result res =
+      dynamic_type->search_above_dst<false>(&dynamic_to_dst_info, dynamic_ptr, dynamic_ptr, path_kind::public_path);
+  if (res != result::failure && dynamic_to_dst_info.path_dst_ptr_to_static_ptr != path_kind::unknown) {
     // We have found at least one path from dynamic_ptr to dst_ptr. The
     //   downcast can succeed.
     return dst_ptr_to_static;
@@ -301,14 +290,27 @@ const void* dyn_cast_slow(
 
   // Initialize info struct for this search.
   __dynamic_cast_info info = {
-      dst_type, static_ptr, static_type, src2dst_offset, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, true, nullptr};
+      dst_type,
+      static_ptr,
+      static_type,
+      0,
+      0,
+      path_kind::unknown,
+      path_kind::unknown,
+      path_kind::unknown,
+      0,
+      true,
+      0,
+      false,
+      false};
 
-  dynamic_type->search_below_dst(&info, dynamic_ptr, public_path, false);
+  result res = dynamic_type->search_below_dst<false>(&info, dynamic_ptr, path_kind::public_path);
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
   // The following if should always be false because we should
   //   definitely find (static_ptr, static_type), either on a public
   //   or private path
-  if (info.path_dst_ptr_to_static_ptr == unknown && info.path_dynamic_ptr_to_static_ptr == unknown) {
+  if (info.path_dst_ptr_to_static_ptr == path_kind::unknown &&
+      info.path_dynamic_ptr_to_static_ptr == path_kind::unknown) {
     static_assert(std::atomic<size_t>::is_always_lock_free, "");
     static std::atomic<size_t> error_count(0);
     size_t error_count_snapshot = error_count.fetch_add(1, std::memory_order_relaxed);
@@ -326,37 +328,30 @@ const void* dyn_cast_slow(
         dst_type,
         static_ptr,
         static_type,
-        src2dst_offset,
         0,
         0,
+        path_kind::unknown,
+        path_kind::unknown,
+        path_kind::unknown,
         0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        false,
-        false,
-        false,
         true,
-        nullptr};
-    dynamic_type->search_below_dst(&info, dynamic_ptr, public_path, true);
+        0,
+        false,
+        false};
+    res = dynamic_type->search_below_dst<true>(&info, dynamic_ptr, path_kind::public_path);
   }
 #endif // _LIBCXXABI_FORGIVING_DYNAMIC_CAST
+  if (res == result::failure)
+    return nullptr;
   // Query the search.
-  switch (info.number_to_static_ptr) {
-  case 0:
-    if (info.number_to_dst_ptr == 1 && info.path_dynamic_ptr_to_static_ptr == public_path &&
-        info.path_dynamic_ptr_to_dst_ptr == public_path)
-      return info.dst_ptr_not_leading_to_static_ptr;
-    break;
-  case 1:
-    if (info.path_dst_ptr_to_static_ptr == public_path ||
-        (info.number_to_dst_ptr == 0 && info.path_dynamic_ptr_to_static_ptr == public_path &&
-         info.path_dynamic_ptr_to_dst_ptr == public_path))
+  if (info.path_dst_ptr_to_static_ptr != path_kind::unknown) {
+    if (info.path_dst_ptr_to_static_ptr == path_kind::public_path ||
+        (info.number_to_dst_ptr == 0 && info.path_dynamic_ptr_to_static_ptr == path_kind::public_path &&
+         info.path_dynamic_ptr_to_dst_ptr == path_kind::public_path))
       return info.dst_ptr_leading_to_static_ptr;
-    break;
+  } else if (info.number_to_dst_ptr == 1 && info.path_dynamic_ptr_to_static_ptr == path_kind::public_path &&
+             info.path_dynamic_ptr_to_dst_ptr == path_kind::public_path) {
+    return info.dst_ptr_not_leading_to_static_ptr;
   }
 
   return nullptr;
@@ -447,11 +442,11 @@ __pointer_to_member_type_info::~__pointer_to_member_type_info() {}
 // representation of that type.
 
 // Handles bullet 1
-bool __fundamental_type_info::can_catch(const __shim_type_info* thrown_type, void*&) const {
+inline bool __fundamental_type_info::can_catch(const __shim_type_info* thrown_type, void*&) const {
   return is_equal(this, thrown_type, false);
 }
 
-bool __array_type_info::can_catch(const __shim_type_info*, void*&) const {
+inline bool __array_type_info::can_catch(const __shim_type_info*, void*&) const {
   // We can get here if someone tries to catch an array by reference.
   //   However if someone tries to throw an array, it immediately gets
   //   converted to a pointer, which will not convert back to an array
@@ -459,7 +454,7 @@ bool __array_type_info::can_catch(const __shim_type_info*, void*&) const {
   return false;
 }
 
-bool __function_type_info::can_catch(const __shim_type_info*, void*&) const {
+inline bool __function_type_info::can_catch(const __shim_type_info*, void*&) const {
   // We can get here if someone tries to catch a function by reference.
   //   However if someone tries to throw a function, it immediately gets
   //   converted to a pointer, which will not convert back to a function
@@ -468,7 +463,7 @@ bool __function_type_info::can_catch(const __shim_type_info*, void*&) const {
 }
 
 // Handles bullet 1
-bool __enum_type_info::can_catch(const __shim_type_info* thrown_type, void*&) const {
+inline bool __enum_type_info::can_catch(const __shim_type_info* thrown_type, void*&) const {
   return is_equal(this, thrown_type, false);
 }
 
@@ -478,7 +473,7 @@ bool __enum_type_info::can_catch(const __shim_type_info* thrown_type, void*&) co
 #endif
 
 // Handles bullets 1 and 2
-bool __class_type_info::can_catch(const __shim_type_info* thrown_type, void*& adjustedPtr) const {
+inline bool __class_type_info::can_catch(const __shim_type_info* thrown_type, void*& adjustedPtr) const {
   // bullet 1
   if (is_equal(this, thrown_type, false))
     return true;
@@ -487,10 +482,10 @@ bool __class_type_info::can_catch(const __shim_type_info* thrown_type, void*& ad
     return false;
   // bullet 2
   _LIBCXXABI_ASSERT(adjustedPtr, "catching a class without an object?");
-  __dynamic_cast_info info = {thrown_class_type, 0, this, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, nullptr};
-  info.number_of_dst_type  = 1;
-  thrown_class_type->has_unambiguous_public_base(&info, adjustedPtr, public_path);
-  if (info.path_dst_ptr_to_static_ptr == public_path) {
+  catch_info info = {this, nullptr, nullptr, path_kind::unknown, 0, true, nullptr};
+  if (thrown_class_type->has_unambiguous_public_base(&info, adjustedPtr, path_kind::public_path) == result::failure)
+    return false;
+  if (info.path_dst_ptr_to_static_ptr == path_kind::public_path) {
     adjustedPtr = const_cast<void*>(info.dst_ptr_leading_to_static_ptr);
     return true;
   }
@@ -517,7 +512,8 @@ bool __class_type_info::can_catch(const __shim_type_info* thrown_type, void*& ad
 // different offset (adjustedPtr) from any previously recorded, this indicates
 // an ambiguous case within the virtual base.
 
-void __class_type_info::process_found_base_class(__dynamic_cast_info* info, void* adjustedPtr, int path_below) const {
+inline result
+__class_type_info::process_found_base_class(catch_info* info, void* adjustedPtr, path_kind path_below) const {
   if (info->number_to_static_ptr == 0) {
     // First time we found this base
     info->dst_ptr_leading_to_static_ptr = adjustedPtr;
@@ -528,33 +524,32 @@ void __class_type_info::process_found_base_class(__dynamic_cast_info* info, void
   } else if (info->dst_ptr_not_leading_to_static_ptr == info->vbase_cookie &&
              info->dst_ptr_leading_to_static_ptr == adjustedPtr) {
     // We've been here before.  Update path to "most public"
-    if (info->path_dst_ptr_to_static_ptr == not_public_path)
+    if (info->path_dst_ptr_to_static_ptr == path_kind::not_public_path)
       info->path_dst_ptr_to_static_ptr = path_below;
   } else {
-    // We've detected an ambiguous cast from (thrown_class_type, adjustedPtr)
-    // to a static_type.
-    info->number_to_static_ptr += 1;
-    info->path_dst_ptr_to_static_ptr = not_public_path;
-    info->search_done                = true;
+    // We've detected an ambiguous cast from (thrown_class_type, adjustedPtr) to a static_type.
+    return result::failure;
   }
+  return result::unknown;
 }
 
-void __class_type_info::has_unambiguous_public_base(
-    __dynamic_cast_info* info, void* adjustedPtr, int path_below) const {
+inline result
+__class_type_info::has_unambiguous_public_base(catch_info* info, void* adjustedPtr, path_kind path_below) const {
   if (is_equal(this, info->static_type, false))
-    process_found_base_class(info, adjustedPtr, path_below);
+    return process_found_base_class(info, adjustedPtr, path_below);
+  return result::unknown;
 }
 
-void __si_class_type_info::has_unambiguous_public_base(
-    __dynamic_cast_info* info, void* adjustedPtr, int path_below) const {
+inline result
+__si_class_type_info::has_unambiguous_public_base(catch_info* info, void* adjustedPtr, path_kind path_below) const {
   if (is_equal(this, info->static_type, false))
-    process_found_base_class(info, adjustedPtr, path_below);
+    return process_found_base_class(info, adjustedPtr, path_below);
   else
-    __base_type->has_unambiguous_public_base(info, adjustedPtr, path_below);
+    return __base_type->has_unambiguous_public_base(info, adjustedPtr, path_below);
 }
 
-void __base_class_type_info::has_unambiguous_public_base(
-    __dynamic_cast_info* info, void* adjustedPtr, int path_below) const {
+inline result
+__base_class_type_info::has_unambiguous_public_base(catch_info* info, void* adjustedPtr, path_kind path_below) const {
   bool is_virtual          = __offset_flags & __virtual_mask;
   ptrdiff_t offset_to_base = 0;
   if (info->have_object) {
@@ -579,33 +574,34 @@ void __base_class_type_info::has_unambiguous_public_base(
     // .. and reset the pointer.
     adjustedPtr = nullptr;
   }
-  __base_type->has_unambiguous_public_base(
+  return __base_type->has_unambiguous_public_base(
       info,
       reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(adjustedPtr) + offset_to_base),
-      (__offset_flags & __public_mask) ? path_below : not_public_path);
+      (__offset_flags & __public_mask) ? path_below : path_kind::not_public_path);
 }
 
-void __vmi_class_type_info::has_unambiguous_public_base(
-    __dynamic_cast_info* info, void* adjustedPtr, int path_below) const {
+inline result
+__vmi_class_type_info::has_unambiguous_public_base(catch_info* info, void* adjustedPtr, path_kind path_below) const {
   if (is_equal(this, info->static_type, false))
-    process_found_base_class(info, adjustedPtr, path_below);
+    return process_found_base_class(info, adjustedPtr, path_below);
   else {
     typedef const __base_class_type_info* Iter;
     const Iter e = __base_info + __base_count;
     Iter p       = __base_info;
-    p->has_unambiguous_public_base(info, adjustedPtr, path_below);
+    if (result res = p->has_unambiguous_public_base(info, adjustedPtr, path_below); res != result::unknown)
+      return res;
     if (++p < e) {
       do {
-        p->has_unambiguous_public_base(info, adjustedPtr, path_below);
-        if (info->search_done)
-          break;
+        if (result res = p->has_unambiguous_public_base(info, adjustedPtr, path_below); res != result::unknown)
+          return res;
       } while (++p < e);
     }
+    return result::unknown;
   }
 }
 
 // Handles bullet 1 for both pointers and member pointers
-bool __pbase_type_info::can_catch(const __shim_type_info* thrown_type, void*&) const {
+inline bool __pbase_type_info::can_catch(const __shim_type_info* thrown_type, void*&) const {
   bool use_strcmp = this->__flags & (__incomplete_class_mask | __incomplete_mask);
   if (!use_strcmp) {
     const __pbase_type_info* thrown_pbase = dynamic_cast<const __pbase_type_info*>(thrown_type);
@@ -624,7 +620,7 @@ bool __pbase_type_info::can_catch(const __shim_type_info* thrown_type, void*&) c
 // Handles bullets 1, 3 and 4
 // NOTE: It might not be safe to adjust the pointer if it is not not a pointer
 // type. Only adjust the pointer after we know it is safe to do so.
-bool __pointer_type_info::can_catch(const __shim_type_info* thrown_type, void*& adjustedPtr) const {
+inline bool __pointer_type_info::can_catch(const __shim_type_info* thrown_type, void*& adjustedPtr) const {
   // bullet 4
   if (is_equal(thrown_type, &typeid(std::nullptr_t), false)) {
     adjustedPtr = nullptr;
@@ -682,12 +678,11 @@ bool __pointer_type_info::can_catch(const __shim_type_info* thrown_type, void*& 
   const __class_type_info* thrown_class_type = dynamic_cast<const __class_type_info*>(thrown_pointer_type->__pointee);
   if (thrown_class_type == 0)
     return false;
-  bool have_object         = adjustedPtr != nullptr;
-  __dynamic_cast_info info = {
-      thrown_class_type, 0, catch_class_type, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, have_object, nullptr};
-  info.number_of_dst_type = 1;
-  thrown_class_type->has_unambiguous_public_base(&info, adjustedPtr, public_path);
-  if (info.path_dst_ptr_to_static_ptr == public_path) {
+  bool have_object = adjustedPtr != nullptr;
+  catch_info info  = {catch_class_type, nullptr, nullptr, path_kind::unknown, 0, have_object, nullptr};
+  if (thrown_class_type->has_unambiguous_public_base(&info, adjustedPtr, path_kind::public_path) == result::failure)
+    return false;
+  if (info.path_dst_ptr_to_static_ptr == path_kind::public_path) {
     // In the case of a thrown null pointer, we have no object but we might
     // well have computed the offset to where a public sub-object would be.
     // However, we do not want to return that offset to the user; we still
@@ -701,7 +696,7 @@ bool __pointer_type_info::can_catch(const __shim_type_info* thrown_type, void*& 
   return false;
 }
 
-bool __pointer_type_info::can_catch_nested(const __shim_type_info* thrown_type) const {
+inline bool __pointer_type_info::can_catch_nested(const __shim_type_info* thrown_type) const {
   const __pointer_type_info* thrown_pointer_type = dynamic_cast<const __pointer_type_info*>(thrown_type);
   if (thrown_pointer_type == 0)
     return false;
@@ -730,7 +725,7 @@ bool __pointer_type_info::can_catch_nested(const __shim_type_info* thrown_type) 
   return false;
 }
 
-bool __pointer_to_member_type_info::can_catch(const __shim_type_info* thrown_type, void*& adjustedPtr) const {
+inline bool __pointer_to_member_type_info::can_catch(const __shim_type_info* thrown_type, void*& adjustedPtr) const {
   // bullet 4
   if (is_equal(thrown_type, &typeid(std::nullptr_t), false)) {
     // We assume that the pointer to member representation is the same for
@@ -770,7 +765,7 @@ bool __pointer_to_member_type_info::can_catch(const __shim_type_info* thrown_typ
   return false;
 }
 
-bool __pointer_to_member_type_info::can_catch_nested(const __shim_type_info* thrown_type) const {
+inline bool __pointer_to_member_type_info::can_catch_nested(const __shim_type_info* thrown_type) const {
   const __pointer_to_member_type_info* thrown_member_ptr_type =
       dynamic_cast<const __pointer_to_member_type_info*>(thrown_type);
   if (thrown_member_ptr_type == 0)
@@ -911,36 +906,36 @@ __dynamic_cast(const void* static_ptr,
 //   Record the dst_ptr as pointing to (static_ptr, static_type).
 //   If more than one (dst_ptr, dst_type) points to (static_ptr, static_type),
 //   then mark this dyanmic_cast as ambiguous and stop the search.
-void __class_type_info::process_static_type_above_dst(
-    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, int path_below) const {
+inline result __class_type_info::process_static_type_above_dst(
+    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
   // Record that we found a static_type
   info->found_any_static_type = true;
-  if (current_ptr == info->static_ptr) {
-    // Record that we found (static_ptr, static_type)
-    info->found_our_static_ptr = true;
-    if (info->dst_ptr_leading_to_static_ptr == 0) {
-      // First time here
-      info->dst_ptr_leading_to_static_ptr = dst_ptr;
-      info->path_dst_ptr_to_static_ptr    = path_below;
-      info->number_to_static_ptr          = 1;
-      // If there is only one dst_type in the entire tree and the path from
-      //    there to here is public then we are done!
-      if (info->number_of_dst_type == 1 && info->path_dst_ptr_to_static_ptr == public_path)
-        info->search_done = true;
-    } else if (info->dst_ptr_leading_to_static_ptr == dst_ptr) {
-      // We've been here before.  Update path to "most public"
-      if (info->path_dst_ptr_to_static_ptr == not_public_path)
-        info->path_dst_ptr_to_static_ptr = path_below;
-      // If there is only one dst_type in the entire tree and the path from
-      //    there to here is public then we are done!
-      if (info->number_of_dst_type == 1 && info->path_dst_ptr_to_static_ptr == public_path)
-        info->search_done = true;
-    } else {
-      // We've detected an ambiguous cast from (static_ptr, static_type)
-      //   to a dst_type
-      info->number_to_static_ptr += 1;
-      info->search_done = true;
-    }
+  if (current_ptr != info->static_ptr)
+    return result::unknown;
+
+  // Record that we found (static_ptr, static_type)
+  info->found_our_static_ptr = true;
+  if (info->dst_ptr_leading_to_static_ptr == 0) {
+    // First time here
+    info->dst_ptr_leading_to_static_ptr = dst_ptr;
+    info->path_dst_ptr_to_static_ptr    = path_below;
+    // If there is only one dst_type in the entire tree and the path from
+    //    there to here is public then we are done!
+    return info->has_unique_dst_type && info->path_dst_ptr_to_static_ptr == path_kind::public_path
+             ? result::success
+             : result::unknown;
+  } else if (info->dst_ptr_leading_to_static_ptr == dst_ptr) {
+    // We've been here before.  Update path to "most public"
+    if (info->path_dst_ptr_to_static_ptr == path_kind::not_public_path)
+      info->path_dst_ptr_to_static_ptr = path_below;
+    // If there is only one dst_type in the entire tree and the path from
+    //    there to here is public then we are done!
+    return info->has_unique_dst_type && info->path_dst_ptr_to_static_ptr == path_kind::public_path
+             ? result::success
+             : result::unknown;
+  } else {
+    // We've detected an ambiguous cast from (static_ptr, static_type) to a dst_type
+    return result::failure;
   }
 }
 
@@ -948,12 +943,12 @@ void __class_type_info::process_static_type_above_dst(
 // If this is (static_ptr, static_type)
 //   Record the path (public or not) from (dynamic_ptr, dynamic_type) to here.  There may be
 //   multiple paths from (dynamic_ptr, dynamic_type) to here, record the "most public" one.
-void __class_type_info::process_static_type_below_dst(
-    __dynamic_cast_info* info, const void* current_ptr, int path_below) const {
+inline void __class_type_info::process_static_type_below_dst(
+    __dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
   if (current_ptr == info->static_ptr) {
     // Record the most public path from (dynamic_ptr, dynamic_type) to
     //                                  (static_ptr, static_type)
-    if (info->path_dynamic_ptr_to_static_ptr != public_path)
+    if (info->path_dynamic_ptr_to_static_ptr != path_kind::public_path)
       info->path_dynamic_ptr_to_static_ptr = path_below;
   }
 }
@@ -1011,20 +1006,22 @@ void __class_type_info::process_static_type_below_dst(
 //         }
 //     }
 // }
-void __vmi_class_type_info::search_below_dst(
-    __dynamic_cast_info* info, const void* current_ptr, int path_below, bool use_strcmp) const {
+template <bool use_strcmp>
+inline result __vmi_class_type_info::search_below_dst_impl(
+    __dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
   typedef const __base_class_type_info* Iter;
-  if (is_equal(this, info->static_type, use_strcmp))
+  if (is_equal(this, info->static_type, use_strcmp)) {
     process_static_type_below_dst(info, current_ptr, path_below);
-  else if (is_equal(this, info->dst_type, use_strcmp)) {
+    return result::unknown;
+  } else if (is_equal(this, info->dst_type, use_strcmp)) {
     // We've been here before if we've recorded current_ptr in one of these
     //   two places:
     if (current_ptr == info->dst_ptr_leading_to_static_ptr || current_ptr == info->dst_ptr_not_leading_to_static_ptr) {
       // We've seen this node before, and therefore have already searched
       // its base classes above.
       //  Update path to here that is "most public".
-      if (path_below == public_path)
-        info->path_dynamic_ptr_to_dst_ptr = public_path;
+      if (path_below == path_kind::public_path)
+        info->path_dynamic_ptr_to_dst_ptr = path_kind::public_path;
     } else // We have haven't been here before
     {
       // Record the access path that got us here
@@ -1033,7 +1030,7 @@ void __vmi_class_type_info::search_below_dst(
       bool does_dst_type_point_to_our_static_type = false;
       // Only search above here if dst_type derives from static_type, or
       //    if it is unknown if dst_type derives from static_type.
-      if (info->is_dst_type_derived_from_static_type != no) {
+      if (info->dst_type_might_be_derived_from_static_type) {
         // Set up flags to record results from all base classes
         bool is_dst_type_derived_from_static_type = false;
 
@@ -1051,15 +1048,15 @@ void __vmi_class_type_info::search_below_dst(
           // Zero out found flags
           info->found_our_static_ptr  = false;
           info->found_any_static_type = false;
-          p->search_above_dst(info, current_ptr, current_ptr, public_path, use_strcmp);
-          if (info->search_done)
-            break;
+          if (result res = p->search_above_dst<use_strcmp>(info, current_ptr, current_ptr, path_kind::public_path);
+              res != result::unknown)
+            return res;
           if (info->found_any_static_type) {
             is_dst_type_derived_from_static_type = true;
             if (info->found_our_static_ptr) {
               does_dst_type_point_to_our_static_type = true;
               // If we found what we're looking for, stop looking above.
-              if (info->path_dst_ptr_to_static_ptr == public_path)
+              if (info->path_dst_ptr_to_static_ptr == path_kind::public_path)
                 break;
               // We found a private path to (static_ptr, static_type)
               //   If there is no diamond then there is only one path
@@ -1079,63 +1076,57 @@ void __vmi_class_type_info::search_below_dst(
         //   from static_type, else it does.  Record this result so that
         //   next time we hit a dst_type we will know not to search above
         //   it if it doesn't derive from static_type.
-        if (is_dst_type_derived_from_static_type)
-          info->is_dst_type_derived_from_static_type = yes;
-        else
-          info->is_dst_type_derived_from_static_type = no;
+        info->dst_type_might_be_derived_from_static_type = is_dst_type_derived_from_static_type;
       }
       if (!does_dst_type_point_to_our_static_type) {
+        // If there exists another dst with a private path to (static_ptr, static_type), then the cast from
+        // (dynamic_ptr, dynamic_type) to dst_type is now ambiguous, so stop search.
+        if (info->path_dst_ptr_to_static_ptr == path_kind::not_public_path)
+          return result::failure;
+
         // We found a dst_type that doesn't point to (static_ptr, static_type)
         // So record the address of this dst_ptr and increment the
         // count of the number of such dst_types found in the tree.
         info->dst_ptr_not_leading_to_static_ptr = current_ptr;
         info->number_to_dst_ptr += 1;
-        // If there exists another dst with a private path to
-        //    (static_ptr, static_type), then the cast from
-        //     (dynamic_ptr, dynamic_type) to dst_type is now ambiguous,
-        //      so stop search.
-        if (info->number_to_static_ptr == 1 && info->path_dst_ptr_to_static_ptr == not_public_path)
-          info->search_done = true;
+        return result::unknown;
       }
     }
   } else {
     // This is not a static_type and not a dst_type.
     const Iter e = __base_info + __base_count;
     Iter p       = __base_info;
-    p->search_below_dst(info, current_ptr, path_below, use_strcmp);
+    if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+      return res;
     if (++p < e) {
-      if ((__flags & __diamond_shaped_mask) || info->number_to_static_ptr == 1) {
+      if ((__flags & __diamond_shaped_mask) || info->path_dst_ptr_to_static_ptr != path_kind::unknown) {
         // If there are multiple paths to a base above from here, or if
         //    a dst_type pointing to (static_ptr, static_type) has been found,
         //    then there is no way to break out of this loop early unless
         //    something below detects the search is done.
         do {
-          if (info->search_done)
-            break;
-          p->search_below_dst(info, current_ptr, path_below, use_strcmp);
+          if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+            return res;
         } while (++p < e);
       } else if (__flags & __non_diamond_repeat_mask) {
         // There are not multiple paths to any base class from here and a
         //   dst_type pointing to (static_ptr, static_type) has not yet been
         //   found.
         do {
-          if (info->search_done)
-            break;
           // If we just found a dst_type with a public path to (static_ptr, static_type),
           //    then the only reason to continue the search is to make sure
           //    no other dst_type points to (static_ptr, static_type).
           //    If !diamond, then we don't need to search here.
-          if (info->number_to_static_ptr == 1 && info->path_dst_ptr_to_static_ptr == public_path)
+          if (info->path_dst_ptr_to_static_ptr == path_kind::public_path)
             break;
-          p->search_below_dst(info, current_ptr, path_below, use_strcmp);
+          if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+            return res;
         } while (++p < e);
       } else {
         // There are no repeated types above this node.
         // There are no nodes with multiple parents above this node.
         // no dst_type has been found to (static_ptr, static_type)
         do {
-          if (info->search_done)
-            break;
           // If we just found a dst_type with a public path to (static_ptr, static_type),
           //    then the only reason to continue the search is to make sure
           //    no other dst_type points to (static_ptr, static_type).
@@ -1145,112 +1136,127 @@ void __vmi_class_type_info::search_below_dst(
           //    and to check for other dst_types.
           //    If !diamond & !repeat, then there is not a pointer to (static_ptr, static_type)
           //    and not a dst_type under here.
-          if (info->number_to_static_ptr == 1)
+          if (info->path_dst_ptr_to_static_ptr != path_kind::unknown)
             break;
-          p->search_below_dst(info, current_ptr, path_below, use_strcmp);
+          if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+            return res;
         } while (++p < e);
       }
     }
   }
+  return result::unknown;
 }
 
 // This is the same algorithm as __vmi_class_type_info::search_below_dst but
 //   simplified to the case that there is only a single base class.
-void __si_class_type_info::search_below_dst(
-    __dynamic_cast_info* info, const void* current_ptr, int path_below, bool use_strcmp) const {
-  if (is_equal(this, info->static_type, use_strcmp))
+template <bool use_strcmp>
+inline result __si_class_type_info::search_below_dst_impl(
+    __dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
+  if (is_equal(this, info->static_type, use_strcmp)) {
     process_static_type_below_dst(info, current_ptr, path_below);
-  else if (is_equal(this, info->dst_type, use_strcmp)) {
-    // We've been here before if we've recorded current_ptr in one of these
-    //   two places:
-    if (current_ptr == info->dst_ptr_leading_to_static_ptr || current_ptr == info->dst_ptr_not_leading_to_static_ptr) {
-      // We've seen this node before, and therefore have already searched
-      // its base classes above.
-      //  Update path to here that is "most public".
-      if (path_below == public_path)
-        info->path_dynamic_ptr_to_dst_ptr = public_path;
-    } else // We have haven't been here before
-    {
-      // Record the access path that got us here
-      //   If there is more than one dst_type this path doesn't matter.
-      info->path_dynamic_ptr_to_dst_ptr           = path_below;
-      bool does_dst_type_point_to_our_static_type = false;
-      // Only search above here if dst_type derives from static_type, or
-      //    if it is unknown if dst_type derives from static_type.
-      if (info->is_dst_type_derived_from_static_type != no) {
-        // Set up flags to record results from all base classes
-        bool is_dst_type_derived_from_static_type = false;
-        // Zero out found flags
-        info->found_our_static_ptr  = false;
-        info->found_any_static_type = false;
-        __base_type->search_above_dst(info, current_ptr, current_ptr, public_path, use_strcmp);
-        if (info->found_any_static_type) {
-          is_dst_type_derived_from_static_type = true;
-          if (info->found_our_static_ptr)
-            does_dst_type_point_to_our_static_type = true;
-        }
-        // If we found no static_type,s then dst_type doesn't derive
-        //   from static_type, else it does.  Record this result so that
-        //   next time we hit a dst_type we will know not to search above
-        //   it if it doesn't derive from static_type.
-        if (is_dst_type_derived_from_static_type)
-          info->is_dst_type_derived_from_static_type = yes;
-        else
-          info->is_dst_type_derived_from_static_type = no;
-      }
-      if (!does_dst_type_point_to_our_static_type) {
-        // We found a dst_type that doesn't point to (static_ptr, static_type)
-        // So record the address of this dst_ptr and increment the
-        // count of the number of such dst_types found in the tree.
-        info->dst_ptr_not_leading_to_static_ptr = current_ptr;
-        info->number_to_dst_ptr += 1;
-        // If there exists another dst with a private path to
-        //    (static_ptr, static_type), then the cast from
-        //     (dynamic_ptr, dynamic_type) to dst_type is now ambiguous.
-        if (info->number_to_static_ptr == 1 && info->path_dst_ptr_to_static_ptr == not_public_path)
-          info->search_done = true;
-      }
-    }
-  } else {
-    // This is not a static_type and not a dst_type
-    __base_type->search_below_dst(info, current_ptr, path_below, use_strcmp);
+    return result::unknown;
   }
-}
 
-// This is the same algorithm as __vmi_class_type_info::search_below_dst but
-//   simplified to the case that there is no base class.
-void __class_type_info::search_below_dst(
-    __dynamic_cast_info* info, const void* current_ptr, int path_below, bool use_strcmp) const {
-  if (is_equal(this, info->static_type, use_strcmp))
-    process_static_type_below_dst(info, current_ptr, path_below);
-  else if (is_equal(this, info->dst_type, use_strcmp)) {
-    // We've been here before if we've recorded current_ptr in one of these
-    //   two places:
-    if (current_ptr == info->dst_ptr_leading_to_static_ptr || current_ptr == info->dst_ptr_not_leading_to_static_ptr) {
-      // We've seen this node before, and therefore have already searched
-      // its base classes above.
-      //  Update path to here that is "most public".
-      if (path_below == public_path)
-        info->path_dynamic_ptr_to_dst_ptr = public_path;
-    } else // We have haven't been here before
-    {
-      // Record the access path that got us here
-      //   If there is more than one dst_type this path doesn't matter.
-      info->path_dynamic_ptr_to_dst_ptr = path_below;
+  if (!is_equal(this, info->dst_type, use_strcmp)) {
+    // This is not a static_type and not a dst_type
+    return __base_type->search_below_dst<use_strcmp>(info, current_ptr, path_below);
+  }
+
+  // We've been here before if we've recorded current_ptr in one of these
+  //   two places:
+  if (current_ptr == info->dst_ptr_leading_to_static_ptr || current_ptr == info->dst_ptr_not_leading_to_static_ptr) {
+    // We've seen this node before, and therefore have already searched
+    // its base classes above.
+    //  Update path to here that is "most public".
+    if (path_below == path_kind::public_path)
+      info->path_dynamic_ptr_to_dst_ptr = path_kind::public_path;
+  } else // We have haven't been here before
+  {
+    // Record the access path that got us here
+    //   If there is more than one dst_type this path doesn't matter.
+    info->path_dynamic_ptr_to_dst_ptr           = path_below;
+    bool does_dst_type_point_to_our_static_type = false;
+    // Only search above here if dst_type derives from static_type, or
+    //    if it is unknown if dst_type derives from static_type.
+    if (info->dst_type_might_be_derived_from_static_type) {
+      // Set up flags to record results from all base classes
+      bool is_dst_type_derived_from_static_type = false;
+      // Zero out found flags
+      info->found_our_static_ptr  = false;
+      info->found_any_static_type = false;
+      if (result res =
+              __base_type->search_above_dst<use_strcmp>(info, current_ptr, current_ptr, path_kind::public_path);
+          res != result::unknown)
+        return res;
+      if (info->found_any_static_type) {
+        is_dst_type_derived_from_static_type = true;
+        if (info->found_our_static_ptr)
+          does_dst_type_point_to_our_static_type = true;
+      }
+      // If we found no static_type,s then dst_type doesn't derive
+      //   from static_type, else it does.  Record this result so that
+      //   next time we hit a dst_type we will know not to search above
+      //   it if it doesn't derive from static_type.
+      info->dst_type_might_be_derived_from_static_type = is_dst_type_derived_from_static_type;
+    }
+    if (!does_dst_type_point_to_our_static_type) {
+      // If there exists another dst with a private path to (static_ptr, static_type), then the cast from
+      // (dynamic_ptr, dynamic_type) to dst_type is now ambiguous.
+      if (info->path_dst_ptr_to_static_ptr == path_kind::not_public_path)
+        return result::failure;
+
       // We found a dst_type that doesn't point to (static_ptr, static_type)
       // So record the address of this dst_ptr and increment the
       // count of the number of such dst_types found in the tree.
       info->dst_ptr_not_leading_to_static_ptr = current_ptr;
       info->number_to_dst_ptr += 1;
-      // If there exists another dst with a private path to
-      //    (static_ptr, static_type), then the cast from
-      //     (dynamic_ptr, dynamic_type) to dst_type is now ambiguous.
-      if (info->number_to_static_ptr == 1 && info->path_dst_ptr_to_static_ptr == not_public_path)
-        info->search_done = true;
-      // We found that dst_type does not derive from static_type
-      info->is_dst_type_derived_from_static_type = no;
+      return result::unknown;
     }
   }
+  return result::unknown;
+}
+
+// This is the same algorithm as __vmi_class_type_info::search_below_dst but
+//   simplified to the case that there is no base class.
+template <bool use_strcmp>
+inline result __class_type_info::search_below_dst_impl(
+    __dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
+  if (is_equal(this, info->static_type, use_strcmp)) {
+    process_static_type_below_dst(info, current_ptr, path_below);
+    return result::unknown;
+  }
+
+  else if (!is_equal(this, info->dst_type, use_strcmp))
+    return result::unknown;
+
+  // We've been here before if we've recorded current_ptr in one of these
+  //   two places:
+  if (current_ptr == info->dst_ptr_leading_to_static_ptr || current_ptr == info->dst_ptr_not_leading_to_static_ptr) {
+    // We've seen this node before, and therefore have already searched
+    // its base classes above.
+    //  Update path to here that is "most public".
+    if (path_below == path_kind::public_path)
+      info->path_dynamic_ptr_to_dst_ptr = path_kind::public_path;
+    return result::unknown;
+  }
+
+  // If there exists another dst with a private path to (static_ptr, static_type), then the cast from
+  // (dynamic_ptr, dynamic_type) to dst_type is now ambiguous.
+  if (info->path_dst_ptr_to_static_ptr == path_kind::not_public_path)
+    return result::failure;
+
+  // We have haven't been here before
+
+  // Record the access path that got us here
+  //   If there is more than one dst_type this path doesn't matter.
+  info->path_dynamic_ptr_to_dst_ptr = path_below;
+  // We found a dst_type that doesn't point to (static_ptr, static_type)
+  // So record the address of this dst_ptr and increment the
+  // count of the number of such dst_types found in the tree.
+  info->dst_ptr_not_leading_to_static_ptr = current_ptr;
+  info->number_to_dst_ptr += 1;
+  info->dst_type_might_be_derived_from_static_type = false;
+  return result::unknown;
 }
 
 // Call this function when searching above a dst_type node.  This function searches
@@ -1279,116 +1285,119 @@ void __class_type_info::search_below_dst(
 //         }
 //     }
 // }
-void __vmi_class_type_info::search_above_dst(
-    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, int path_below, bool use_strcmp) const {
+template <bool use_strcmp>
+inline result __vmi_class_type_info::search_above_dst_impl(
+    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
   if (is_equal(this, info->static_type, use_strcmp))
-    process_static_type_above_dst(info, dst_ptr, current_ptr, path_below);
-  else {
-    typedef const __base_class_type_info* Iter;
-    // This is not a static_type and not a dst_type
-    // Save flags so they can be restored when returning to nodes below.
-    bool found_our_static_ptr  = info->found_our_static_ptr;
-    bool found_any_static_type = info->found_any_static_type;
-    // We've found a dst_type below with a path to here.  If the path
-    //    to here is not public, there may be another path to here that
-    //    is public.  So we have to assume that the path to here is public.
-    //  We can stop looking above if:
-    //    1.  We've found a public path to (static_ptr, static_type).
-    //    2.  We've found an ambiguous cast from (static_ptr, static_type) to a dst_type.
-    //        This is detected at the (static_ptr, static_type).
-    //    3.  We can prove that there is no public path to (static_ptr, static_type)
-    //        above here.
-    const Iter e = __base_info + __base_count;
-    Iter p       = __base_info;
-    // Zero out found flags
-    info->found_our_static_ptr  = false;
-    info->found_any_static_type = false;
-    p->search_above_dst(info, dst_ptr, current_ptr, path_below, use_strcmp);
-    found_our_static_ptr |= info->found_our_static_ptr;
-    found_any_static_type |= info->found_any_static_type;
-    if (++p < e) {
-      do {
-        if (info->search_done)
+    return process_static_type_above_dst(info, dst_ptr, current_ptr, path_below);
+
+  typedef const __base_class_type_info* Iter;
+  // This is not a static_type and not a dst_type
+  // Save flags so they can be restored when returning to nodes below.
+  bool found_our_static_ptr  = info->found_our_static_ptr;
+  bool found_any_static_type = info->found_any_static_type;
+  // We've found a dst_type below with a path to here.  If the path
+  //    to here is not public, there may be another path to here that
+  //    is public.  So we have to assume that the path to here is public.
+  //  We can stop looking above if:
+  //    1.  We've found a public path to (static_ptr, static_type).
+  //    2.  We've found an ambiguous cast from (static_ptr, static_type) to a dst_type.
+  //        This is detected at the (static_ptr, static_type).
+  //    3.  We can prove that there is no public path to (static_ptr, static_type)
+  //        above here.
+  const Iter e = __base_info + __base_count;
+  Iter p       = __base_info;
+  // Zero out found flags
+  info->found_our_static_ptr  = false;
+  info->found_any_static_type = false;
+  if (result res = p->search_above_dst<use_strcmp>(info, dst_ptr, current_ptr, path_below); res != result::unknown)
+    return res;
+  found_our_static_ptr |= info->found_our_static_ptr;
+  found_any_static_type |= info->found_any_static_type;
+  if (++p < e) {
+    do {
+      if (info->found_our_static_ptr) {
+        // If we found what we're looking for, stop looking above.
+        if (info->path_dst_ptr_to_static_ptr == path_kind::public_path)
           break;
-        if (info->found_our_static_ptr) {
-          // If we found what we're looking for, stop looking above.
-          if (info->path_dst_ptr_to_static_ptr == public_path)
-            break;
-          // We found a private path to (static_ptr, static_type)
-          //   If there is no diamond then there is only one path
-          //   to (static_ptr, static_type) from here and we just found it.
-          if (!(__flags & __diamond_shaped_mask))
-            break;
-        } else if (info->found_any_static_type) {
-          // If we found a static_type that isn't the one we're looking
-          //    for, and if there are no repeated types above here,
-          //    then stop looking.
-          if (!(__flags & __non_diamond_repeat_mask))
-            break;
-        }
-        // Zero out found flags
-        info->found_our_static_ptr  = false;
-        info->found_any_static_type = false;
-        p->search_above_dst(info, dst_ptr, current_ptr, path_below, use_strcmp);
-        found_our_static_ptr |= info->found_our_static_ptr;
-        found_any_static_type |= info->found_any_static_type;
-      } while (++p < e);
-    }
-    // Restore flags
-    info->found_our_static_ptr  = found_our_static_ptr;
-    info->found_any_static_type = found_any_static_type;
+        // We found a private path to (static_ptr, static_type)
+        //   If there is no diamond then there is only one path
+        //   to (static_ptr, static_type) from here and we just found it.
+        if (!(__flags & __diamond_shaped_mask))
+          break;
+      } else if (info->found_any_static_type) {
+        // If we found a static_type that isn't the one we're looking
+        //    for, and if there are no repeated types above here,
+        //    then stop looking.
+        if (!(__flags & __non_diamond_repeat_mask))
+          break;
+      }
+      // Zero out found flags
+      info->found_our_static_ptr  = false;
+      info->found_any_static_type = false;
+      if (result res = p->search_above_dst<use_strcmp>(info, dst_ptr, current_ptr, path_below); res != result::unknown)
+        return res;
+      found_our_static_ptr |= info->found_our_static_ptr;
+      found_any_static_type |= info->found_any_static_type;
+    } while (++p < e);
   }
+  // Restore flags
+  info->found_our_static_ptr  = found_our_static_ptr;
+  info->found_any_static_type = found_any_static_type;
+  return result::unknown;
 }
 
 // This is the same algorithm as __vmi_class_type_info::search_above_dst but
 //   simplified to the case that there is only a single base class.
-void __si_class_type_info::search_above_dst(
-    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, int path_below, bool use_strcmp) const {
+template <bool use_strcmp>
+inline result __si_class_type_info::search_above_dst_impl(
+    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
   if (is_equal(this, info->static_type, use_strcmp))
-    process_static_type_above_dst(info, dst_ptr, current_ptr, path_below);
+    return process_static_type_above_dst(info, dst_ptr, current_ptr, path_below);
   else
-    __base_type->search_above_dst(info, dst_ptr, current_ptr, path_below, use_strcmp);
+    return __base_type->search_above_dst<use_strcmp>(info, dst_ptr, current_ptr, path_below);
 }
 
 // This is the same algorithm as __vmi_class_type_info::search_above_dst but
 //   simplified to the case that there is no base class.
-void __class_type_info::search_above_dst(
-    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, int path_below, bool use_strcmp) const {
+template <bool use_strcmp>
+inline result __class_type_info::search_above_dst_impl(
+    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
   if (is_equal(this, info->static_type, use_strcmp))
-    process_static_type_above_dst(info, dst_ptr, current_ptr, path_below);
+    return process_static_type_above_dst(info, dst_ptr, current_ptr, path_below);
+  return result::unknown;
 }
 
 // The search functions for __base_class_type_info are simply convenience
 //   functions for adjusting the current_ptr and path_below as the search is
 //   passed up to the base class node.
-
-void __base_class_type_info::search_above_dst(
-    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, int path_below, bool use_strcmp) const {
+template <bool use_strcmp>
+inline result __base_class_type_info::search_above_dst(
+    __dynamic_cast_info* info, const void* dst_ptr, const void* current_ptr, path_kind path_below) const {
   ptrdiff_t offset_to_base = __offset_flags >> __offset_shift;
   if (__offset_flags & __virtual_mask) {
     const char* vtable = strip_vtable(*static_cast<const char* const*>(current_ptr));
     offset_to_base     = update_offset_to_base(vtable, offset_to_base);
   }
-  __base_type->search_above_dst(
+  return __base_type->search_above_dst<use_strcmp>(
       info,
       dst_ptr,
       static_cast<const char*>(current_ptr) + offset_to_base,
-      (__offset_flags & __public_mask) ? path_below : not_public_path,
-      use_strcmp);
+      (__offset_flags & __public_mask) ? path_below : path_kind::not_public_path);
 }
 
-void __base_class_type_info::search_below_dst(
-    __dynamic_cast_info* info, const void* current_ptr, int path_below, bool use_strcmp) const {
+template <bool use_strcmp>
+inline result __base_class_type_info::search_below_dst(
+    __dynamic_cast_info* info, const void* current_ptr, path_kind path_below) const {
   ptrdiff_t offset_to_base = __offset_flags >> __offset_shift;
   if (__offset_flags & __virtual_mask) {
     const char* vtable = strip_vtable(*static_cast<const char* const*>(current_ptr));
     offset_to_base     = update_offset_to_base(vtable, offset_to_base);
   }
-  __base_type->search_below_dst(
+  return __base_type->search_below_dst<use_strcmp>(
       info,
       static_cast<const char*>(current_ptr) + offset_to_base,
-      (__offset_flags & __public_mask) ? path_below : not_public_path,
-      use_strcmp);
+      (__offset_flags & __public_mask) ? path_below : path_kind::not_public_path);
 }
 
 } // namespace __cxxabiv1

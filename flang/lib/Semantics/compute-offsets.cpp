@@ -31,7 +31,7 @@ static_assert(sizeof(std::size_t) >= sizeof(std::int64_t),
     "byte sizes and offsets are accumulated in std::size_t and must not be "
     "narrowed");
 static constexpr std::size_t maxStorageSizeInBytes{
-    static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())};
+    static_cast<std::size_t>(common::numeric_limits<std::int64_t>::max())};
 
 static bool IsTooBig(std::size_t bytes) {
   return bytes > maxStorageSizeInBytes;
@@ -363,7 +363,9 @@ void ComputeOffsetsHelper::DoCommonBlock(Symbol &commonBlock) {
             symbol.name(), commonBlock.name(), base.name());
       } else {
         eqIter = equivalenceBlock_.find(base);
-        base.get<ObjectEntityDetails>().set_commonBlock(commonBlock);
+        if (auto *baseDetails{base.detailsIf<ObjectEntityDetails>()}) {
+          baseDetails->set_commonBlock(commonBlock);
+        }
         base.set_offset(symbol.offset() - dep.offset);
         previous.emplace(base);
       }

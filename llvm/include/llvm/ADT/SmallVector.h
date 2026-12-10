@@ -16,6 +16,7 @@
 
 #include "llvm/ADT/ADL.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/Support/Compiler.h"
 #include <algorithm>
 #include <cassert>
@@ -150,7 +151,9 @@ protected:
   /// Put this vector in a state of being small.
   void resetToSmall() {
     this->BeginX = getFirstEl();
-    this->Size = this->Capacity = 0; // FIXME: Setting Capacity to 0 is suspect.
+    // The inline capacity is unknown here. SmallVector restores it when moving
+    // from the same concrete type; moves through SmallVectorImpl leave it at 0.
+    this->Size = this->Capacity = 0;
   }
 
   /// Return true if V is an internal reference to the given range.
@@ -273,8 +276,14 @@ public:
   using Base::size;
 
   // forward iterator creation methods.
-  iterator begin() { return (iterator)this->BeginX; }
-  const_iterator begin() const { return (const_iterator)this->BeginX; }
+  // BeginX may point to uninitialized storage (e.g. when empty or before
+  // constructing elements in place).
+  LLVM_NO_SANITIZE_CFI_UNRELATED_CAST iterator begin() {
+    return (iterator)this->BeginX;
+  }
+  LLVM_NO_SANITIZE_CFI_UNRELATED_CAST const_iterator begin() const {
+    return (const_iterator)this->BeginX;
+  }
   iterator end() { return begin() + size(); }
   const_iterator end() const { return begin() + size(); }
 
@@ -448,7 +457,8 @@ void SmallVectorTemplateBase<T, TriviallyCopyable>::grow(size_t MinSize) {
 }
 
 template <typename T, bool TriviallyCopyable>
-T *SmallVectorTemplateBase<T, TriviallyCopyable>::mallocForGrow(
+LLVM_NO_SANITIZE_CFI_UNRELATED_CAST T *
+SmallVectorTemplateBase<T, TriviallyCopyable>::mallocForGrow(
     size_t MinSize, size_t &NewCapacity) {
   return static_cast<T *>(
       SmallVectorBase<SmallVectorSizeType<T>>::mallocForGrow(
@@ -1172,6 +1182,13 @@ struct SmallVectorStorage {
 /// well-defined.
 template <typename T> struct alignas(T) SmallVectorStorage<T, 0> {};
 
+/// A tag for constructors that leave new elements default-initialized, like
+/// resize_for_overwrite.
+struct for_overwrite_t {
+  explicit for_overwrite_t() = default;
+};
+inline constexpr for_overwrite_t for_overwrite{};
+
 /// Forward declaration of SmallVector so that
 /// calculateSmallVectorDefaultInlinedElements can reference
 /// `sizeof(SmallVector<T, 0>)`.
@@ -1266,6 +1283,12 @@ public:
     this->assign(SizeArg, Value);
   }
 
+  template <typename Tag,
+            typename = std::enable_if_t<std::is_same_v<Tag, for_overwrite_t>>>
+  SmallVector(size_t SizeArg, Tag) : SmallVectorImpl<T>(N) {
+    this->resize_for_overwrite(SizeArg);
+  }
+
   template <typename ItTy, typename = EnableIfConvertibleToInputIterator<ItTy>>
   SmallVector(ItTy S, ItTy E) : SmallVectorImpl<T>(N) {
     this->append(S, E);
@@ -1276,6 +1299,10 @@ public:
       : SmallVectorImpl<T>(N) {
     this->append(R.begin(), R.end());
   }
+
+  template <typename Range>
+  SmallVector(llvm::from_range_t, Range &&R)
+      : SmallVector(adl_begin(R), adl_end(R)) {}
 
   SmallVector(std::initializer_list<T> IL) : SmallVectorImpl<T>(N) {
     this->append(IL);
@@ -1304,10 +1331,15 @@ public:
   // types with an unconstrained assignment operator whose body is ill-formed.
   SmallVector(SmallVector &&RHS) : SmallVectorImpl<T>(N) {
     if (!RHS.empty()) {
+      bool StoleAllocation = N > 0 && !RHS.isSmall();
       if constexpr (std::is_trivially_move_assignable_v<T>)
         SmallVectorImpl<T>::operator=(::std::move(RHS));
       else
         this->moveConstructFrom(::std::move(RHS));
+      if constexpr (N > 0) {
+        if (StoleAllocation)
+          RHS.set_allocation_range(RHS.begin(), N);
+      }
     }
   }
 
@@ -1322,7 +1354,11 @@ public:
 
   SmallVector &operator=(SmallVector &&RHS) {
     if (N) {
+      bool StoleAllocation = this != &RHS && !RHS.isSmall();
       SmallVectorImpl<T>::operator=(::std::move(RHS));
+      // Restore the inline capacity after stealing RHS's allocation.
+      if (StoleAllocation)
+        RHS.set_allocation_range(RHS.begin(), N);
       return *this;
     }
     // SmallVectorImpl<T>::operator= does not leverage N==0. Optimize the
@@ -1382,9 +1418,9 @@ template <typename Out, typename R> SmallVector<Out> to_vector_of(R &&Range) {
 }
 
 // Explicit instantiations
-extern template class llvm::SmallVectorBase<uint32_t>;
+extern template class LLVM_TEMPLATE_ABI llvm::SmallVectorBase<uint32_t>;
 #if SIZE_MAX > UINT32_MAX
-extern template class llvm::SmallVectorBase<uint64_t>;
+extern template class LLVM_TEMPLATE_ABI llvm::SmallVectorBase<uint64_t>;
 #endif
 
 // Provide DenseMapInfo for SmallVector of a type which has info.

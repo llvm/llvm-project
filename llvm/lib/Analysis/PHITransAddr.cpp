@@ -11,20 +11,19 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/PHITransAddr.h"
+#include "AnalysisOptions.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instructions.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/IR/PatternMatch.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace llvm;
-
-static cl::opt<bool> EnableAddPhiTranslation(
-    "gvn-add-phi-translation", cl::init(false), cl::Hidden,
-    cl::desc("Enable phi-translation of add instructions"));
+using namespace llvm::PatternMatch;
 
 static bool canPHITrans(Instruction *Inst) {
   if (isa<PHINode>(Inst) || isa<GetElementPtrInst>(Inst) || isa<CastInst>(Inst))
@@ -122,9 +121,8 @@ static void RemoveInstInputs(Value *V,
   assert(!isa<PHINode>(I) && "Error, removing something that isn't an input");
 
   // Otherwise, it must have instruction inputs itself.  Zap them recursively.
-  for (Value *Op : I->operands())
-    if (Instruction *OpInst = dyn_cast<Instruction>(Op))
-      RemoveInstInputs(OpInst, InstInputs);
+  for (auto *OpInst : make_isa_range<Instruction>(I->operands()))
+    RemoveInstInputs(OpInst, InstInputs);
 }
 
 Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
@@ -246,15 +244,18 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
       return nullptr;
 
     for (User *U : APHIOp->users()) {
-      if (GetElementPtrInst *GEPI = dyn_cast<GetElementPtrInst>(U))
+      if (GetElementPtrInst *GEPI = dyn_cast<GetElementPtrInst>(U)) {
+        bool FlagsAreSubset = (GEPI->getNoWrapFlags() &
+                               GEP->getNoWrapFlags()) == GEPI->getNoWrapFlags();
         if (GEPI->getType() == GEP->getType() &&
             GEPI->getSourceElementType() == GEP->getSourceElementType() &&
-            GEPI->getNumOperands() == GEPOps.size() &&
+            GEPI->getNumOperands() == GEPOps.size() && FlagsAreSubset &&
             GEPI->getParent()->getParent() == CurBB->getParent() &&
             (!DT || DT->dominates(GEPI->getParent(), PredBB))) {
           if (std::equal(GEPOps.begin(), GEPOps.end(), GEPI->op_begin()))
             return GEPI;
         }
+      }
     }
     return nullptr;
   }
@@ -300,12 +301,17 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
 
     // Otherwise, see if we have this add available somewhere.
     for (User *U : LHS->users()) {
-      if (BinaryOperator *BO = dyn_cast<BinaryOperator>(U))
-        if (BO->getOpcode() == Instruction::Add &&
-            BO->getOperand(0) == LHS && BO->getOperand(1) == RHS &&
+      if (BinaryOperator *BO = dyn_cast<BinaryOperator>(U)) {
+        if (BO->getOpcode() != Instruction::Add)
+          continue;
+        bool FlagsAreSubset = (!BO->hasNoSignedWrap() || isNSW) &&
+                              (!BO->hasNoUnsignedWrap() || isNUW);
+        if (BO->getOperand(0) == LHS && BO->getOperand(1) == RHS &&
+            FlagsAreSubset &&
             BO->getParent()->getParent() == CurBB->getParent() &&
             (!DT || DT->dominates(BO->getParent(), PredBB)))
           return BO;
+      }
     }
 
     return nullptr;
@@ -352,16 +358,84 @@ SelectAddr::SelectAddrs PHITransAddr::translateValue(BasicBlock *CurBB,
     // Work on a copy so that the original address state is preserved and the
     // other side can be translated independently.
     PHITransAddr Tmp(*this);
-    return Tmp.translateSubExpr(Tmp.Addr, CurBB, PredBB, DT, Cond, CondVal);
+    if (Value *V =
+            Tmp.translateSubExpr(Tmp.Addr, CurBB, PredBB, DT, Cond, CondVal))
+      return V;
+    // A syntactic match misses addresses built from a differently shaped GEP
+    // chain. Compare decomposed offsets instead.
+    return findAvailableSelectArmAddr(Cond, CurBB, PredBB, DT, CondVal);
   };
 
   return {TranslateSide(/*CondVal=*/true), TranslateSide(/*CondVal=*/false)};
 }
 
-Value *PHITransAddr::getSelectCondition() const {
+Value *PHITransAddr::findAvailableSelectArmAddr(Value *Cond, BasicBlock *CurBB,
+                                                BasicBlock *PredBB,
+                                                const DominatorTree *DT,
+                                                bool CondVal) const {
+  assert(DT && "Select-arm translation requires a dominator tree.");
+  LinearExpression Target = decomposeLinearExpression(DL, Addr);
+  Value *Base = Target.BasePtr;
+  if (!Target.Index || !Base->hasUseList())
+    return nullptr;
+
+  // Reject values from later blocks. The base is reused unchanged, while the
+  // index may also be defined in CurBB because it is translated below.
+  if (auto *BaseI = dyn_cast<Instruction>(Base);
+      BaseI && !DT->properlyDominates(BaseI->getParent(), CurBB))
+    return nullptr;
+  if (auto *IndexI = dyn_cast<Instruction>(Target.Index);
+      IndexI && !DT->dominates(IndexI->getParent(), CurBB))
+    return nullptr;
+
+  // Translate the index along the edge and fold its constant addends into the
+  // offset. GEP offset arithmetic wraps, so no-wrap flags are not required.
+  PHITransAddr IndexAddr(Target.Index, DL, AC);
+  Value *Index = IndexAddr.translateSubExpr(Target.Index, CurBB, PredBB, DT,
+                                            Cond, CondVal);
+  if (!Index)
+    return nullptr;
+  Value *X;
+  const APInt *C;
+  while (match(Index, m_AddLike(m_Value(X), m_APInt(C)))) {
+    Target.Offset += Target.Scale * *C;
+    Index = X;
+  }
+  Target.Index = Index;
+
+  // Look for an available GEP chain over the same base with an equal linear
+  // expression.
+  // Count every user, not only matching GEPs: a base such as a global can
+  // have an unbounded use list, and this runs for each load query.
+  static constexpr unsigned MaxUsersToVisit = 32;
+  unsigned NumScanned = 0;
+  SmallVector<Value *, 8> Worklist = {Base};
+  while (!Worklist.empty()) {
+    Value *Ptr = Worklist.pop_back_val();
+    for (User *U : Ptr->users()) {
+      if (++NumScanned > MaxUsersToVisit)
+        return nullptr;
+
+      auto *GEPI = dyn_cast<GetElementPtrInst>(U);
+      // Skip vector GEPs: decomposeLinearExpression requires a scalar pointer.
+      if (!GEPI || GEPI->getType() != Addr->getType() ||
+          GEPI->getFunction() != CurBB->getParent() ||
+          !DT->dominates(GEPI->getParent(), PredBB))
+        continue;
+      LinearExpression E = decomposeLinearExpression(DL, GEPI);
+      if (E.BasePtr == Base && E.Index == Target.Index &&
+          E.Scale == Target.Scale && E.Offset == Target.Offset)
+        return GEPI;
+      Worklist.push_back(GEPI);
+    }
+  }
+  return nullptr;
+}
+
+SelectInst *PHITransAddr::getSelect() const {
   for (Instruction *I : InstInputs)
     if (auto *SI = dyn_cast<SelectInst>(I))
-      return SI->getCondition();
+      return SI;
   return nullptr;
 }
 
@@ -446,8 +520,9 @@ Value *PHITransAddr::insertTranslatedSubExpr(
   }
 
   // Handle add with a constant RHS.
-  if (EnableAddPhiTranslation && Inst->getOpcode() == Instruction::Add &&
-      isa<ConstantInt>(Inst->getOperand(1))) {
+  if (Inst->getOpcode() == Instruction::Add &&
+      isa<ConstantInt>(Inst->getOperand(1)) &&
+      getAnalysisOptions(Inst->getContext()).gvn_add_phi_translation) {
 
     // FIXME: This code works, but it is unclear that we actually want to insert
     // a big chain of computation in order to make a value available in a block.

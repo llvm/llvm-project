@@ -31,9 +31,9 @@ HasScalarArrayMember::HasScalarArrayMember(const HasScalarArrayMember &) = defau
 // LLVM-NEXT:    store ptr %[[ARG0]], ptr %[[THIS]]
 // LLVM-NEXT:    store ptr %[[ARG1]], ptr %[[OTHER]]
 // LLVM-NEXT:    %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS]]
-// LLVM-NEXT:    %[[THIS_ARR:.*]] = getelementptr inbounds nuw %struct.HasScalarArrayMember, ptr %[[THIS_LOAD]], i32 0, i32 0
+// LLVM-NEXT:    %[[THIS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // LLVM-NEXT:    %[[OTHER_LOAD:.*]] = load ptr, ptr %[[OTHER]]
-// LLVM-NEXT:    %[[OTHER_ARR:.*]] = getelementptr inbounds nuw %struct.HasScalarArrayMember, ptr %[[OTHER_LOAD]], i32 0, i32 0
+// LLVM-NEXT:    %[[OTHER_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[OTHER_LOAD]], i64 0
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[THIS_ARR]], ptr align 4 %[[OTHER_ARR]], i64 16, i1 false)
 // LLVM-NEXT:    ret void
 
@@ -45,8 +45,8 @@ HasScalarArrayMember::HasScalarArrayMember(const HasScalarArrayMember &) = defau
 // OGCG-NEXT:    store ptr %[[ARG0]], ptr %[[THIS]]
 // OGCG-NEXT:    store ptr %[[ARG1]], ptr %[[OTHER]]
 // OGCG-NEXT:    %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS]]
-// OGCG-NEXT:    %[[THIS_ARR:.*]] = getelementptr inbounds nuw %struct.HasScalarArrayMember, ptr %[[THIS_LOAD]], i32 0, i32 0
+// OGCG-NEXT:    %[[THIS_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 0
 // OGCG-NEXT:    %[[OTHER_LOAD:.*]] = load ptr, ptr %[[OTHER]]
-// OGCG-NEXT:    %[[OTHER_ARR:.*]] = getelementptr inbounds nuw %struct.HasScalarArrayMember, ptr %[[OTHER_LOAD]], i32 0, i32 0
+// OGCG-NEXT:    %[[OTHER_ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[OTHER_LOAD]], i64 0
 // OGCG-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[THIS_ARR]], ptr {{.*}} %[[OTHER_ARR]], i64 16, i1 false)
 // OGCG-NEXT:    ret void

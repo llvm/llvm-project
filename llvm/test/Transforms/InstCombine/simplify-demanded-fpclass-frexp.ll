@@ -132,10 +132,10 @@ define nofpclass(nan inf norm sub nzero) half @ret_only_pzero__frexp(half %unkno
   ret half %frexp.mant
 }
 
-define nofpclass(nan inf norm sub nzero) half @ret_only_nzero__frexp(half %unknown) {
-; CHECK-LABEL: define nofpclass(nan inf nzero sub norm) half @ret_only_nzero__frexp(
+define nofpclass(nan inf norm sub pzero) half @ret_only_nzero__frexp(half %unknown) {
+; CHECK-LABEL: define nofpclass(nan inf pzero sub norm) half @ret_only_nzero__frexp(
 ; CHECK-SAME: half [[UNKNOWN:%.*]]) {
-; CHECK-NEXT:    ret half 0.000000e+00
+; CHECK-NEXT:    ret half -0.000000e+00
 ;
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
   %frexp.mant = extractvalue { half, i32 } %frexp, 0
@@ -145,9 +145,7 @@ define nofpclass(nan inf norm sub nzero) half @ret_only_nzero__frexp(half %unkno
 define nofpclass(nan inf norm sub) half @ret_only_zero__frexp(half %unknown) {
 ; CHECK-LABEL: define nofpclass(nan inf sub norm) half @ret_only_zero__frexp(
 ; CHECK-SAME: half [[UNKNOWN:%.*]]) {
-; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
-; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
-; CHECK-NEXT:    ret half [[FREXP_MANT]]
+; CHECK-NEXT:    ret half [[UNKNOWN]]
 ;
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
   %frexp.mant = extractvalue { half, i32 } %frexp, 0
@@ -377,8 +375,7 @@ define nofpclass(zero) half @ret_nofpclass_zero__frexp_select_unknown_or_not_zer
 ; CHECK-LABEL: define nofpclass(zero) half @ret_nofpclass_zero__frexp_select_unknown_or_not_zero(
 ; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[ONLY_ZERO:%.*]] = call half @returns_zero()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_ZERO]]
-; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
 ; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
 ; CHECK-NEXT:    ret half [[FREXP_MANT]]
 ;
@@ -434,6 +431,17 @@ define nofpclass(sub) half @norm_result_demands_sub_source(i1 %cond, half %unkno
 define nofpclass(norm sub nzero) half @pzero_result_demands_psub_source(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) {
 ; CHECK-LABEL: define nofpclass(nzero sub norm) half @pzero_result_demands_psub_source(
 ; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.psub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub nzero) half @pzero_result_demands_psub_source_preservesign(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) #0 {
+; CHECK-LABEL: define nofpclass(nzero sub norm) half @pzero_result_demands_psub_source_preservesign(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_PSUB]]
 ; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
 ; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
@@ -445,23 +453,61 @@ define nofpclass(norm sub nzero) half @pzero_result_demands_psub_source(i1 %cond
   ret half %frexp.mant
 }
 
-define nofpclass(norm sub nzero) half @pzero_result_demands_pnorm_source(i1 %cond, half %unknown, half nofpclass(nan inf nnorm sub zero) %only.pnorm) {
-; CHECK-LABEL: define nofpclass(nzero sub norm) half @pzero_result_demands_pnorm_source(
-; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero sub nnorm) [[ONLY_PNORM:%.*]]) {
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_PNORM]]
+define nofpclass(norm sub nzero) half @pzero_result_demands_psub_source_positivezero(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) #1 {
+; CHECK-LABEL: define nofpclass(nzero sub norm) half @pzero_result_demands_psub_source_positivezero(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) #[[ATTR1:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_PSUB]]
 ; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
 ; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
 ; CHECK-NEXT:    ret half [[FREXP_MANT]]
 ;
-  %select = select i1 %cond, half %unknown, half %only.pnorm
+  %select = select i1 %cond, half %unknown, half %only.psub
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
   %frexp.mant = extractvalue { half, i32 } %frexp, 0
   ret half %frexp.mant
 }
 
-define nofpclass(norm sub pzero) half @nzero_result_demands_nsub_source(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) {
-; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nsub_source(
+define nofpclass(norm sub nzero) half @pzero_result_demands_psub_source_dynamic(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) #2 {
+; CHECK-LABEL: define nofpclass(nzero sub norm) half @pzero_result_demands_psub_source_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) #[[ATTR2:[0-9]+]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_PSUB]]
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.psub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(inf norm sub nzero) half @pzero_result_demands_nsub_source(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) {
+; CHECK-LABEL: define nofpclass(inf nzero sub norm) half @pzero_result_demands_nsub_source(
 ; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(inf norm sub nzero) half @pzero_result_demands_nsub_source_preservesign(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) #0 {
+; CHECK-LABEL: define nofpclass(inf nzero sub norm) half @pzero_result_demands_nsub_source_preservesign(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(inf norm sub nzero) half @pzero_result_demands_nsub_source_positivezero(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) #1 {
+; CHECK-LABEL: define nofpclass(inf nzero sub norm) half @pzero_result_demands_nsub_source_positivezero(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_NSUB]]
 ; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
 ; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
@@ -473,13 +519,133 @@ define nofpclass(norm sub pzero) half @nzero_result_demands_nsub_source(i1 %cond
   ret half %frexp.mant
 }
 
-define nofpclass(norm sub pzero) half @nzero_result_demands_nnorm_source(i1 %cond, half %unknown, half nofpclass(nan inf pnorm sub zero) %only.nnorm) {
-; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nnorm_source(
-; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero sub pnorm) [[ONLY_NNORM:%.*]]) {
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_NNORM]]
+define nofpclass(inf norm sub nzero) half @pzero_result_demands_nsub_source_dynamic(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) #2 {
+; CHECK-LABEL: define nofpclass(inf nzero sub norm) half @pzero_result_demands_nsub_source_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_NSUB]]
 ; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
 ; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
 ; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub nzero) half @pzero_result_demands_pnorm_source(i1 %cond, half %unknown, half nofpclass(nan inf nnorm sub zero) %only.pnorm) {
+; CHECK-LABEL: define nofpclass(nzero sub norm) half @pzero_result_demands_pnorm_source(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero sub nnorm) [[ONLY_PNORM:%.*]]) {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.pnorm
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_nsub_source(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nsub_source(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_nsub_source_preservesign(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) #0 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nsub_source_preservesign(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_NSUB]]
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_nsub_source_positivezero(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) #1 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nsub_source_positivezero(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_nsub_source_dynamic(i1 %cond, half %unknown, half nofpclass(nan inf norm psub zero) %only.nsub) #2 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nsub_source_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero psub norm) [[ONLY_NSUB:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[ONLY_NSUB]]
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[SELECT]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.nsub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_psub_source(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_psub_source(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.psub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_psub_source_preservesign(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) #0 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_psub_source_preservesign(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.psub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_psub_source_positivezero(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) #1 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_psub_source_positivezero(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %select = select i1 %cond, half %unknown, half %only.psub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_psub_source_dynamic(i1 %cond, half %unknown, half nofpclass(nan inf norm nsub zero) %only.psub) #2 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_psub_source_dynamic(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero nsub norm) [[ONLY_PSUB:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %select = select i1 %cond, half %unknown, half %only.psub
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(norm sub pzero) half @nzero_result_demands_nnorm_source(i1 %cond, half %unknown, half nofpclass(nan inf pnorm sub zero) %only.nnorm) {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @nzero_result_demands_nnorm_source(
+; CHECK-SAME: i1 [[COND:%.*]], half [[UNKNOWN:%.*]], half nofpclass(nan inf zero sub pnorm) [[ONLY_NNORM:%.*]]) {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
 ;
   %select = select i1 %cond, half %unknown, half %only.nnorm
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %select)
@@ -520,9 +686,7 @@ define nofpclass(pinf pnorm psub pzero) half @ret_only_negative_or_nan__frexp_se
 define nofpclass(snan) half @src_only_inf__frexp() {
 ; CHECK-LABEL: define nofpclass(snan) half @src_only_inf__frexp() {
 ; CHECK-NEXT:    [[ONLY_INF:%.*]] = call half @returns_inf()
-; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[ONLY_INF]])
-; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
-; CHECK-NEXT:    ret half [[FREXP_MANT]]
+; CHECK-NEXT:    ret half [[ONLY_INF]]
 ;
   %only.inf = call half @returns_inf()
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %only.inf)
@@ -544,9 +708,7 @@ define nofpclass(snan) half @src_only_nan__frexp() {
 define nofpclass(snan) half @src_only_nan_or_inf__frexp() {
 ; CHECK-LABEL: define nofpclass(snan) half @src_only_nan_or_inf__frexp() {
 ; CHECK-NEXT:    [[INF_OR_NAN:%.*]] = call half @returns_inf_or_nan()
-; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[INF_OR_NAN]])
-; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
-; CHECK-NEXT:    ret half [[FREXP_MANT]]
+; CHECK-NEXT:    ret half [[INF_OR_NAN]]
 ;
   %inf.or.nan = call half @returns_inf_or_nan()
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %inf.or.nan)
@@ -557,9 +719,7 @@ define nofpclass(snan) half @src_only_nan_or_inf__frexp() {
 define nofpclass(snan) half @src_only_zero__frexp() {
 ; CHECK-LABEL: define nofpclass(snan) half @src_only_zero__frexp() {
 ; CHECK-NEXT:    [[ONLY_ZERO:%.*]] = call half @returns_zero()
-; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[ONLY_ZERO]])
-; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
-; CHECK-NEXT:    ret half [[FREXP_MANT]]
+; CHECK-NEXT:    ret half [[ONLY_ZERO]]
 ;
   %only.zero = call half @returns_zero()
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %only.zero)
@@ -570,9 +730,7 @@ define nofpclass(snan) half @src_only_zero__frexp() {
 define nofpclass(nan) half @ret_no_nan_src_only_inf__frexp() {
 ; CHECK-LABEL: define nofpclass(nan) half @ret_no_nan_src_only_inf__frexp() {
 ; CHECK-NEXT:    [[INF:%.*]] = call half @returns_inf()
-; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[INF]])
-; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
-; CHECK-NEXT:    ret half [[FREXP_MANT]]
+; CHECK-NEXT:    ret half [[INF]]
 ;
   %inf = call half @returns_inf()
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %inf)
@@ -624,3 +782,64 @@ define nofpclass(snan) half @qnan_result_demands_snan_src(i1 %cond, half %unknow
   %frexp.mant = extractvalue { half, i32 } %frexp, 0
   ret half %frexp.mant
 }
+
+define nofpclass(nan inf norm sub) half @ret_only_zero__frexp_preservesign(half %unknown) #0 {
+; CHECK-LABEL: define nofpclass(nan inf sub norm) half @ret_only_zero__frexp_preservesign(
+; CHECK-SAME: half [[UNKNOWN:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(nan inf norm sub) half @ret_only_zero__frexp_positivezero(half %unknown) #1 {
+; CHECK-LABEL: define nofpclass(nan inf sub norm) half @ret_only_zero__frexp_positivezero(
+; CHECK-SAME: half [[UNKNOWN:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(nan inf norm sub) half @ret_only_zero__frexp_dynamic(half %unknown) #2 {
+; CHECK-LABEL: define nofpclass(nan inf sub norm) half @ret_only_zero__frexp_dynamic(
+; CHECK-SAME: half [[UNKNOWN:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[FREXP:%.*]] = call { half, i32 } @llvm.frexp.f16.i32(half [[UNKNOWN]])
+; CHECK-NEXT:    [[FREXP_MANT:%.*]] = extractvalue { half, i32 } [[FREXP]], 0
+; CHECK-NEXT:    ret half [[FREXP_MANT]]
+;
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(nan inf norm sub) half @ret_only_zero__frexp_output_dynamic(half %unknown) #3 {
+; CHECK-LABEL: define nofpclass(nan inf sub norm) half @ret_only_zero__frexp_output_dynamic(
+; CHECK-SAME: half [[UNKNOWN:%.*]]) #[[ATTR3:[0-9]+]] {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+define nofpclass(nan inf norm sub) half @ret_only_zero_no_sub__frexp_positivezero(half nofpclass(sub) %unknown) #1 {
+; CHECK-LABEL: define nofpclass(nan inf sub norm) half @ret_only_zero_no_sub__frexp_positivezero(
+; CHECK-SAME: half nofpclass(sub) [[UNKNOWN:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    ret half [[UNKNOWN]]
+;
+  %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
+  %frexp.mant = extractvalue { half, i32 } %frexp, 0
+  ret half %frexp.mant
+}
+
+attributes #0 = { denormal_fpenv(ieee|preservesign) }
+attributes #1 = { denormal_fpenv(ieee|positivezero) }
+attributes #2 = { denormal_fpenv(ieee|dynamic) }
+attributes #3 = { denormal_fpenv(dynamic|ieee) }

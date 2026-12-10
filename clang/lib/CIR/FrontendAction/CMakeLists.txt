@@ -10,11 +10,6 @@ add_clang_library(clangCIRFrontendAction
   CIRGenAction.cpp
   CIRDiagnosticHandler.cpp
 
-  DEPENDS
-  MLIRCIROpsIncGen
-  MLIRCIROpInterfacesIncGen
-  MLIRBuiltinOpsIncGen
-
   LINK_LIBS
   clangAST
   clangBasic
@@ -26,6 +21,7 @@ add_clang_library(clangCIRFrontendAction
   clangCodeGenUtils
   CIRRegisterAllDialects
   MLIRCIR
+  MLIRBytecodeWriter
   MLIRIR
   MLIRParser
   )

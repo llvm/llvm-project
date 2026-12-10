@@ -112,6 +112,50 @@ __device__ void test_dispatch_ptr(__attribute__((address_space(4))) void ** out)
   *out = (__attribute__((address_space(4))) void *)__builtin_amdgcn_dispatch_ptr();
 }
 
+// CIR-LABEL: @_Z14test_grid_sizePj
+// CIR: %[[P:.*]] = cir.call_llvm_intrinsic "amdgcn.dispatch.ptr" : () -> !cir.ptr<!void, target_address_space(4)>
+// CIR: %[[OFF:.*]] = cir.const #cir.int<12> : !u64i
+// CIR: %[[GEP:.*]] = cir.ptr_stride %[[P]], %[[OFF]]
+// CIR: %[[PTR:.*]] = cir.cast bitcast %[[GEP]] : !cir.ptr<!void, target_address_space(4)> -> !cir.ptr<!u32i, target_address_space(4)>
+// CIR: cir.load invariant align(4) %[[PTR]]
+// CIR: cir.const #cir.int<16> : !u64i
+// CIR: cir.const #cir.int<20> : !u64i
+// LLVM-LABEL: @_Z14test_grid_sizePj
+// LLVM: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+// LLVM: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i{{32|64}} 12
+// LLVM: load i32, ptr addrspace(4) [[GEP]], align 4, {{.*}}!invariant.load
+// LLVM: getelementptr i8, ptr addrspace(4) %{{.*}}, i{{32|64}} 16
+// LLVM: getelementptr i8, ptr addrspace(4) %{{.*}}, i{{32|64}} 20
+__device__ void test_grid_size(unsigned *out) {
+  out[0] = __builtin_amdgcn_grid_size_x();
+  out[1] = __builtin_amdgcn_grid_size_y();
+  out[2] = __builtin_amdgcn_grid_size_z();
+}
+
+// CIR-LABEL: @_Z19test_workgroup_sizePj
+// CIR: %[[P:.*]] = cir.call_llvm_intrinsic "amdgcn.implicitarg.ptr" : () -> !cir.ptr<!void, target_address_space(4)>
+// CIR: %[[OFF:.*]] = cir.const #cir.int<12> : !u64i
+// CIR: %[[GEP:.*]] = cir.ptr_stride inbounds %[[P]], %[[OFF]]
+// CIR: %[[PTR:.*]] = cir.cast bitcast %[[GEP]] : !cir.ptr<!void, target_address_space(4)> -> !cir.ptr<!u16i, target_address_space(4)>
+// CIR: %[[SIZE:.*]] = cir.load invariant align(2) %[[PTR]]
+// CIR: cir.cast integral %[[SIZE]] : !u16i -> !u32i
+// CIR: cir.const #cir.int<14> : !u64i
+// CIR: cir.const #cir.int<16> : !u64i
+// LLVM-LABEL: @_Z19test_workgroup_sizePj
+// LLVM: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+// LLVM: [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[P]], i64 12
+// LLVM: [[SIZE:%.*]] = load i16, ptr addrspace(4) [[GEP]], align 2, {{.*}}!invariant.load
+// LLVM: zext i16 [[SIZE]] to i32
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 14
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 16
+// LLVM-NOT: @llvm.amdgcn.workgroup.id
+// LLVM: ret void
+__device__ void test_workgroup_size(unsigned *out) {
+  out[0] = __builtin_amdgcn_workgroup_size_x();
+  out[1] = __builtin_amdgcn_workgroup_size_y();
+  out[2] = __builtin_amdgcn_workgroup_size_z();
+}
+
 // CIR-LABEL: @_Z12test_rcp_f32Pff
 // CIR: cir.call_llvm_intrinsic "amdgcn.rcp" {{.*}} : (!cir.float) -> !cir.float
 // LLVM: define{{.*}} void @_Z12test_rcp_f32Pff
@@ -208,6 +252,14 @@ __device__ void test_log_f32(float* out, float a) {
   *out = __builtin_amdgcn_logf(a);
 }
 
+// CIR-LABEL: @_Z18test_log_clamp_f32Pff
+// CIR: cir.call_llvm_intrinsic "amdgcn.log.clamp" {{.*}} : (!cir.float) -> !cir.float
+// LLVM: define{{.*}} void @_Z18test_log_clamp_f32Pff
+// LLVM: call{{.*}} float @llvm.amdgcn.log.clamp.f32(float %{{.*}})
+__device__ void test_log_clamp_f32(float* out, float a) {
+  *out = __builtin_amdgcn_log_clampf(a);
+}
+
 // CIR-LABEL: @_Z19test_frexp_mant_f32Pff
 // CIR: cir.call_llvm_intrinsic "amdgcn.frexp.mant" {{.*}} : (!cir.float) -> !cir.float
 // LLVM: define{{.*}} void @_Z19test_frexp_mant_f32Pff
@@ -222,6 +274,22 @@ __device__ void test_frexp_mant_f32(float* out, float a) {
 // LLVM: call{{.*}} double @llvm.amdgcn.frexp.mant.f64(double %{{.*}})
 __device__ void test_frexp_mant_f64(double* out, double a) {
   *out = __builtin_amdgcn_frexp_mant(a);
+}
+
+// CIR-LABEL: @_Z18test_frexp_exp_f32Pif
+// CIR: cir.call_llvm_intrinsic "amdgcn.frexp.exp" {{.*}} : (!cir.float) -> !s32i
+// LLVM: define{{.*}} void @_Z18test_frexp_exp_f32Pif
+// LLVM: call{{.*}} i32 @llvm.amdgcn.frexp.exp.i32.f32(float %{{.*}})
+__device__ void test_frexp_exp_f32(int* out, float a) {
+  *out = __builtin_amdgcn_frexp_expf(a);
+}
+
+// CIR-LABEL: @_Z18test_frexp_exp_f64Pid
+// CIR: cir.call_llvm_intrinsic "amdgcn.frexp.exp" {{.*}} : (!cir.double) -> !s32i
+// LLVM: define{{.*}} void @_Z18test_frexp_exp_f64Pid
+// LLVM: call{{.*}} i32 @llvm.amdgcn.frexp.exp.i32.f64(double %{{.*}})
+__device__ void test_frexp_exp_f64(int* out, double a) {
+  *out = __builtin_amdgcn_frexp_exp(a);
 }
 
 // CIR-LABEL: @_Z14test_fract_f32Pff
@@ -365,6 +433,21 @@ __device__ void test_lerp(unsigned int* out, unsigned int src0, unsigned int src
   *out = __builtin_amdgcn_lerp(src0, src1, src2);
 }
 
+// CIR-LABEL: @_Z13test_alignbitPjjjj
+// CIR: %[[SRC0:.*]] = cir.load{{.*}}
+// CIR: %[[SRC1:.*]] = cir.load{{.*}}
+// CIR: %[[SRC2:.*]] = cir.load{{.*}}
+// CIR: cir.fshr %[[SRC0]], %[[SRC1]], %[[SRC2]] : !u32i
+// LLVM: define{{.*}} void @_Z13test_alignbitPjjjj
+// LLVM: %[[SRC0:.*]] = load i32
+// LLVM: %[[SRC1:.*]] = load i32
+// LLVM: %[[SRC2:.*]] = load i32
+// LLVM: call{{.*}} i32 @llvm.fshr.i32(i32 %[[SRC0]], i32 %[[SRC1]], i32 %[[SRC2]])
+__device__ void test_alignbit(unsigned int* out, unsigned int src0, unsigned int src1,
+                              unsigned int src2) {
+  *out = __builtin_amdgcn_alignbit(src0, src1, src2);
+}
+
 // CIR-LABEL: @_Z9test_ubfePjjjj
 // CIR: cir.call_llvm_intrinsic "amdgcn.ubfe" {{.*}} : (!u32i, !u32i, !u32i) -> !u32i
 // LLVM: define{{.*}} void @_Z9test_ubfePjjjj
@@ -390,4 +473,26 @@ __device__ void test_sbfe(unsigned int* out, unsigned int src0, unsigned int src
 __device__ void test_wave_shuffle(int* out, int a, int b)
 {
   *out = __builtin_amdgcn_wave_shuffle(a, b);
+}
+
+// CIR-LABEL: @_Z14test_ds_appendPiS_(
+// CIR: [[APPEND_FALSE:%.+]] = cir.const #false
+// CIR: cir.call_llvm_intrinsic "amdgcn.ds.append" %{{[^, ]+}}, [[APPEND_FALSE]]
+// CIR-SAME: : (!cir.ptr<!s32i, target_address_space(3)>, !cir.bool) -> !s32i
+// LLVM-LABEL: define{{.*}} void @_Z14test_ds_appendPiS_(
+// LLVM: call{{.*}} i32 @llvm.amdgcn.ds.append.p3(ptr addrspace(3) %{{[^, ]+}}, i1 false)
+__device__ void test_ds_append(int *out, int *ptr) 
+{
+  *out = __builtin_amdgcn_ds_append(ptr);
+}
+
+// CIR-LABEL: @_Z15test_ds_consumePiS_(
+// CIR: [[CONSUME_FALSE:%.+]] = cir.const #false
+// CIR: cir.call_llvm_intrinsic "amdgcn.ds.consume" %{{[^, ]+}}, [[CONSUME_FALSE]]
+// CIR-SAME: : (!cir.ptr<!s32i, target_address_space(3)>, !cir.bool) -> !s32i
+// LLVM-LABEL: define{{.*}} void @_Z15test_ds_consumePiS_(
+// LLVM: call{{.*}} i32 @llvm.amdgcn.ds.consume.p3(ptr addrspace(3) %{{[^, ]+}}, i1 false)
+__device__ void test_ds_consume(int *out, int *ptr) 
+{
+  *out = __builtin_amdgcn_ds_consume(ptr);
 }

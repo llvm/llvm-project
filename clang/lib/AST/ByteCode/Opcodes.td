@@ -267,9 +267,6 @@ def Destroy : Opcode {
   let Args = [ArgUint32];
   let HasCustomEval = 1;
 }
-def InitScope : SuccessOpcode {
-  let Args = [ArgUint32];
-}
 
 def GetLocalEnabled : SuccessOpcode {
   let Args = [ArgUint32];
@@ -393,7 +390,9 @@ def FinishInitActivate : SuccessOpcode;
 def FinishInitActivatePop : SuccessOpcode;
 def FinishInitGlobal : SuccessOpcode;
 
-def GetPtrDerivedPop : Opcode { let Args = [ArgUint32, ArgBool, ArgTypePtr]; }
+def GetPtrDerivedPop : Opcode {
+  let Args = [ArgBool, ArgTypePtr, ArgTypePtr];
+}
 
 // [Pointer] -> [Pointer]
 def GetPtrVirtBasePop : Opcode {
@@ -968,6 +967,10 @@ def InvalidShuffleVectorIndex : Opcode {
   let Args = [ArgUint32];
 }
 
+def InvalidTargetLabel : Opcode {
+  let Args = [ArgBool];
+}
+
 def Assume : Opcode;
 
 def ArrayDecay : Opcode;
@@ -1074,4 +1077,14 @@ def PopMSVCCE : SuccessOpcode;
 
 def GetStringPtr : SuccessOpcode {
   let Args = [ArgExpr];
+}
+
+def CopyString : Opcode {
+  let Types = [FixedSizeIntegralTypeClass];
+  let HasGroup = 1;
+  let NeedsOpPC = 0;
+}
+
+def InvalidAccessIndexAttr : Opcode {
+  let Args = [ArgValueDecl, ArgTypePtr];
 }

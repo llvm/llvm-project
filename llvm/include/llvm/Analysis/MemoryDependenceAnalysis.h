@@ -29,6 +29,7 @@
 
 namespace llvm {
 
+struct AnalysisOptions;
 class AssumptionCache;
 class DominatorTree;
 class PHITransAddr;
@@ -270,7 +271,7 @@ public:
   /// The address is always null for a non-local 'call' dependence.
   ///
   /// If the result is a select dependency (\see MemDepResult::isSelect), the
-  /// returned SelectAddr instead carries the select condition and the two
+  /// returned SelectAddr instead carries the select instruction and the two
   /// translated addresses (true/false side).
   SelectAddr getAddress() const { return Address; }
 };
@@ -288,6 +289,8 @@ public:
 /// must-alias'd pointers instead of all pointers interacts well with the
 /// internal caching mechanism.
 class MemoryDependenceResults {
+  const AnalysisOptions &Opts;
+
   // A map from instructions to their dependency.
   using LocalDepMapType = DenseMap<Instruction *, MemDepResult>;
   LocalDepMapType LocalDeps;
@@ -324,14 +327,6 @@ private:
 
     NonLocalPointerInfo() = default;
   };
-
-  /// Cache storing single nonlocal def for the instruction.
-  /// It is set when nonlocal def would be found in function returning only
-  /// local dependencies.
-  DenseMap<AssertingVH<const Value>, NonLocalDepResult> NonLocalDefsCache;
-  using ReverseNonLocalDefsCacheTy =
-    DenseMap<Instruction *, SmallPtrSet<const Value*, 4>>;
-  ReverseNonLocalDefsCacheTy ReverseNonLocalDefsCache;
 
   /// This map stores the cached results of doing a pointer lookup at the
   /// bottom of a block.
@@ -374,6 +369,9 @@ private:
   SmallVector<std::pair<Value *, unsigned>, 0> NonLocalPointerDepVisited;
   unsigned NonLocalPointerDepEpoch = 0;
 
+  /// Maps a visited block to the select dependency found for it, if anything.
+  SmallDenseMap<const BasicBlock *, SelectAddr, 4> NonLocalPointerDepSelects;
+
   /// Current AA implementation, just a cache.
   AAResults &AA;
   AssumptionCache &AC;
@@ -389,11 +387,10 @@ private:
   ClobberOffsetsMapType ClobberOffsets;
 
 public:
-  MemoryDependenceResults(AAResults &AA, AssumptionCache &AC,
-                          const TargetLibraryInfo &TLI, DominatorTree &DT,
-                          unsigned DefaultBlockScanLimit)
-      : AA(AA), AC(AC), TLI(TLI), DT(DT), EEA(DT),
-        DefaultBlockScanLimit(DefaultBlockScanLimit) {}
+  LLVM_ABI MemoryDependenceResults(AAResults &AA, AssumptionCache &AC,
+                                   const TargetLibraryInfo &TLI,
+                                   DominatorTree &DT,
+                                   unsigned DefaultBlockScanLimit);
 
   /// Handle invalidation in the new PM.
   LLVM_ABI bool invalidate(Function &F, const PreservedAnalyses &PA,
@@ -508,16 +505,16 @@ private:
   MemDepResult getCallDependencyFrom(CallBase *Call, bool isReadOnlyCall,
                                      BasicBlock::iterator ScanIt,
                                      BasicBlock *BB);
+  Instruction *getInvariantGroupDependencyInst(LoadInst *LI);
   void setNonLocalPointerDepVisited(BasicBlock *BB, Value *V);
   bool isNonLocalPointerDepVisited(BasicBlock *BB) const;
   Value *lookupNonLocalPointerDepVisited(BasicBlock *BB) const;
   bool getNonLocalPointerDepFromBB(Instruction *QueryInst,
                                    const PHITransAddr &Pointer,
-                                   const MemoryLocation &Loc, bool isLoad,
+                                   MemoryLocation Loc, bool isLoad,
                                    BasicBlock *BB,
                                    SmallVectorImpl<NonLocalDepResult> &Result,
-                                   bool SkipFirstBlock = false,
-                                   bool IsIncomplete = false);
+                                   bool SkipFirstBlock = false);
   MemDepResult getNonLocalInfoForBlock(Instruction *QueryInst,
                                        const MemoryLocation &Loc, bool isLoad,
                                        BasicBlock *BB, NonLocalDepInfo *Cache,
@@ -539,7 +536,7 @@ class MemoryDependenceAnalysis
 
   static AnalysisKey Key;
 
-  unsigned DefaultBlockScanLimit;
+  std::optional<unsigned> DefaultBlockScanLimit;
 
 public:
   using Result = MemoryDependenceResults;

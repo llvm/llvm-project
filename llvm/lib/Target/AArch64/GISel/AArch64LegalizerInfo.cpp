@@ -206,13 +206,12 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_MUL)
-      .legalFor({i32, i64, v8i8, v16i8, v4i16, v8i16, v2i32, v4i32, v2i64})
+      .legalFor({i32, i64, v8i8, v16i8, v4i16, v8i16, v2i32, v4i32})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, s64)
       .clampMaxNumElements(0, s8, 16)
       .clampMaxNumElements(0, s16, 8)
       .clampNumElements(0, v2s32, v4s32)
-      .clampNumElements(0, v2s64, v2s64)
       .minScalarOrEltIf(
           [=](const LegalityQuery &Query) {
             return Query.Types[0].getNumElements() <= 2;
@@ -228,7 +227,7 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
             return Query.Types[0].getNumElements() <= 16;
           },
           0, s8)
-      .scalarizeIf(scalarOrEltWiderThan(0, 64), 0)
+      .scalarizeIf(scalarOrEltWiderThan(0, 32), 0)
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder({G_SHL, G_ASHR, G_LSHR})
@@ -292,8 +291,20 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .clampScalar(0, s32, s64)
       .lower();
 
+  getActionDefinitionsBuilder({G_SMULL, G_UMULL})
+      .legalFor({{i64, i32}, {v8i16, v8i8}, {v4i32, v4i16}, {v2i64, v2i32}})
+      .clampNumElements(0, v16s8, v16s8)
+      .clampNumElements(0, v8s16, v8s16)
+      .clampNumElements(0, v4s32, v4s32)
+      .clampNumElements(0, v2s64, v2s64)
+      .moreElementsToNextPow2(0)
+      .lower();
+
   getActionDefinitionsBuilder({G_SMULH, G_UMULH})
       .legalFor({i64, v16i8, v8i16, v4i32})
+      .clampMaxNumElements(0, s8, 16)
+      .clampMaxNumElements(0, s16, 8)
+      .clampMaxNumElements(0, s32, 4)
       .lower();
 
   getActionDefinitionsBuilder(
@@ -596,7 +607,7 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
                    Query.Types[0] != Query.MMODescrs[0].MemoryTy &&
                    Query.Types[0].getSizeInBits() > 32;
           },
-          changeTo(0, s32))
+          changeTo(0, i32))
       // TODO: Use BITCAST for v2i8, v2i16 after G_TRUNC gets sorted out
       .bitcastIf(typeInSet(0, {v4s8}),
                  [=](const LegalityQuery &Query) {
@@ -980,13 +991,8 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       // Handle types larger than i64 by scalarizing/lowering.
       .scalarizeIf(scalarOrEltWiderThan(0, 64), 0)
       .scalarizeIf(scalarOrEltWiderThan(1, 64), 1)
-      // The range of a fp16 value fits into an i17, so we can lower the width
-      // to i64.
-      .narrowScalarIf(
-          [=](const LegalityQuery &Query) {
-            return Query.Types[1] == f16 && Query.Types[0].getSizeInBits() > 64;
-          },
-          changeTo(0, i64))
+      // NOTE: narrowScalarIf is invalid for the saturating conversions,
+      // infinities need the full width of the target integer type.
       .lowerIf(::any(scalarWiderThan(0, 64), scalarWiderThan(1, 64)), 0)
       .moreElementsToNextPow2(0)
       .widenScalarToNextPow2(0, /*MinSize=*/32)
@@ -1129,6 +1135,15 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .lowerIf([=](const LegalityQuery &Query) {
         return Query.Types[0].isVector() != Query.Types[1].isVector();
       })
+      // moreElementsToNextPow2 cannot pad the source to match, so lower
+      .lowerIf([=](const LegalityQuery &Query) {
+        LLT DstTy = Query.Types[0];
+        LLT SrcTy = Query.Types[1];
+        if (!DstTy.isFixedVector() || !SrcTy.isFixedVector())
+          return false;
+        unsigned MoreElts = 1u << Log2_32_Ceil(DstTy.getNumElements());
+        return SrcTy.getNumElements() * MoreElts % DstTy.getNumElements() != 0;
+      })
       .moreElementsToNextPow2(0)
       .clampNumElements(0, v8s8, v16s8)
       .clampNumElements(0, v4s16, v8s16)
@@ -1181,6 +1196,12 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
     unsigned LitTyIdx = Op == G_MERGE_VALUES ? 1 : 0;
     getActionDefinitionsBuilder(Op)
         .widenScalarToNextPow2(LitTyIdx, 8)
+        // Above s64 lowered shifts narrow back to a merge and never terminate
+        .lowerIf([=](const LegalityQuery &Q) {
+          const LLT BigTy = Q.Types[BigTyIdx];
+          return BigTy.isScalar() && !isPowerOf2_32(BigTy.getSizeInBits()) &&
+                 BigTy.getSizeInBits() < 64;
+        })
         .widenScalarToNextPow2(BigTyIdx, 32)
         .clampScalar(LitTyIdx, s8, s64)
         .clampScalar(BigTyIdx, s32, s128)
@@ -1292,6 +1313,20 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .minScalarSameAs(1, 0);
 
   getActionDefinitionsBuilder(G_BUILD_VECTOR_TRUNC).lower();
+
+  getActionDefinitionsBuilder(G_SPLAT_VECTOR)
+      .legalFor({{v8s8, s8},
+                 {v8s8, s32},
+                 {v16s8, s8},
+                 {v16s8, s32},
+                 {v4s16, s16},
+                 {v4s16, s32},
+                 {v8s16, s16},
+                 {v8s16, s32},
+                 {v2s32, s32},
+                 {v4s32, s32},
+                 {v2s64, s64},
+                 {v2p0, p0}});
 
   getActionDefinitionsBuilder(G_SHUFFLE_VECTOR)
       .legalIf([=](const LegalityQuery &Query) {
@@ -1824,13 +1859,10 @@ bool AArch64LegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   Intrinsic::ID IntrinsicID = cast<GIntrinsic>(MI).getIntrinsicID();
   switch (IntrinsicID) {
   case Intrinsic::vacopy: {
-    unsigned PtrSize = ST->isTargetILP32() ? 4 : 8;
-    unsigned VaListSize =
-      (ST->isTargetDarwin() || ST->isTargetWindows())
-          ? PtrSize
-          : ST->isTargetILP32() ? 20 : 32;
-
     MachineFunction &MF = *MI.getMF();
+    const DataLayout &DL = MF.getDataLayout();
+    unsigned PtrSize = DL.getPointerSize();
+    unsigned VaListSize = ST->getTargetLowering()->getVaListSizeInBits(DL) / 8;
     auto Val = MF.getRegInfo().createGenericVirtualRegister(
         LLT::integer(VaListSize * 8));
     MIB.buildLoad(Val, MI.getOperand(2),
@@ -2215,14 +2247,22 @@ bool AArch64LegalizerInfo::legalizeLoadStore(
     AtomicOrdering Ordering = (*MI.memoperands_begin())->getSuccessOrdering();
     bool IsLoad = MI.getOpcode() == TargetOpcode::G_LOAD;
     bool IsLoadAcquire = IsLoad && Ordering == AtomicOrdering::Acquire;
-    bool IsStoreRelease = !IsLoad && Ordering == AtomicOrdering::Release;
+    bool IsLoadAcquireOrStronger = IsLoad && isAcquireOrStronger(Ordering);
+    bool IsStoreRelease = !IsLoad && isReleaseOrStronger(Ordering);
     bool IsRcpC3 =
         ST->hasLSE2() && ST->hasRCPC3() && (IsLoadAcquire || IsStoreRelease);
+    bool IsLSCP = ST->hasLSE2() && ST->hasLSCP() &&
+                  (IsLoadAcquireOrStronger || IsStoreRelease);
 
     LLT s64 = LLT::integer(64);
 
     unsigned Opcode;
-    if (IsRcpC3) {
+    if (IsLSCP) {
+      if (IsLoad)
+        Opcode = IsLoadAcquire ? AArch64::LDAPPi : AArch64::LDAPi;
+      else
+        Opcode = AArch64::STLPi;
+    } else if (IsRcpC3) {
       Opcode = IsLoad ? AArch64::LDIAPPX : AArch64::STILPX;
     } else {
       // For LSE2, loads/stores should have been converted to monotonic and had
@@ -2245,7 +2285,7 @@ bool AArch64LegalizerInfo::legalizeLoadStore(
           Opcode, {}, {Split->getOperand(0), Split->getOperand(1)});
     }
 
-    if (IsRcpC3) {
+    if (IsRcpC3 || IsLSCP) {
       NewI.addUse(MI.getOperand(1).getReg());
     } else {
       Register Base;

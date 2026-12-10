@@ -46,6 +46,10 @@
 #include <vector>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 namespace sampleprof {
 
 class ProfiledBinary;
@@ -203,6 +207,7 @@ struct MMapEvent {
 };
 
 class ProfiledBinary {
+  const cl::LibraryOptionsContext &LibraryOptions;
   // The executable binary file.
   object::OwningBinary<object::Binary> OBinary;
   // Absolute path of the executable binary.
@@ -337,6 +342,10 @@ class ProfiledBinary {
   // Function name to probe frame map for top-level outlined functions.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
 
+  // Indirect call probes by (function GUID, probe index), from the decoded
+  // functions. Filled by decodePseudoProbe when pre-inliner ICP checks are on.
+  DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
+
   bool UseFSDiscriminator = false;
 
   // Whether we need to symbolize all instructions to get function context size.
@@ -427,7 +436,8 @@ class ProfiledBinary {
                                      bool UseProbeDiscriminator = false);
 
 public:
-  ProfiledBinary(const StringRef ExeBinPath, const StringRef DebugBinPath);
+  ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
+                 const StringRef ExeBinPath, const StringRef DebugBinPath);
   ~ProfiledBinary();
 
   /// Decode the interesting parts of the binary and build internal data
@@ -439,12 +449,18 @@ public:
   ///   generation.
   void load(StringRef TripleStr = "");
 
+  /// Symbolize a data address and return the DIGlobal info.
+  DIGlobal symbolizeData(uint64_t Address);
+
   /// Symbolize an address and return the symbol name. The returned StringRef is
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
   void decodePseudoProbe();
 
+  const cl::LibraryOptionsContext &getLibraryOptions() const {
+    return LibraryOptions;
+  }
   StringRef getPath() const { return Path; }
   StringRef getName() const { return llvm::sys::path::filename(Path); }
   const Triple &getTriple() const { return TheTriple; }
@@ -693,6 +709,12 @@ public:
   }
   const MCPseudoProbeFuncDesc *getFuncDescForGUID(uint64_t GUID) {
     return ProbeDecoder.getFuncDescForGUID(GUID);
+  }
+
+  // Returns whether a decoded copy of function \p GUID has an indirect call
+  // probe with index \p Index. The probe itself need not have samples.
+  bool isIndirectCallProbe(uint64_t GUID, uint32_t Index) const {
+    return IndirectCallProbes.contains({GUID, Index});
   }
 
   const MCPseudoProbeFuncDesc *

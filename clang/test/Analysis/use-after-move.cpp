@@ -159,12 +159,11 @@ void simpleMoveCtorTest() {
     clang_analyzer_printState();
 
 // CHECK:      "checker_messages": [
-// CHECK-NEXT:   { "checker": "cplusplus.Move", "messages": [
+// CHECK:        { "checker": "cplusplus.Move", "messages": [
 // CHECK-NEXT:     "Moved-from objects :",
 // CHECK:          "a: moved",
 // CHECK:          ""
 // CHECK-NEXT:   ]}
-// CHECK-NEXT: ]
 #endif
 
     a.foo(); // peaceful-warning {{Method called on moved-from object 'a'}}
@@ -297,78 +296,78 @@ void loopTest() {
   {
     A a;
     // FIXME: Execution doesn't jump to the end of the function yet.
-    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false; execution jumps to the end of the function}}
       rightRefCall(std::move(a));        // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-1 {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-2 {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-1 {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-2 {{Loop condition is false; execution jumps to the end of the function}}
       rightRefCall(std::move(a)); // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false; execution jumps to the end of the function}}
       leftRefCall(a);                    // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-1 {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-2 {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-1 {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-2 {{Loop condition is false; execution jumps to the end of the function}}
       leftRefCall(a);             // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false; execution jumps to the end of the function}}
       constCopyOrMoveCall(a);            // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-1 {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-2 {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-1 {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-2 {{Loop condition is false; execution jumps to the end of the function}}
       constCopyOrMoveCall(a);     // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false; execution jumps to the end of the function}}
       moveInsideFunctionCall(a);         // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-1 {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-2 {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-1 {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-2 {{Loop condition is false; execution jumps to the end of the function}}
       moveInsideFunctionCall(a);  // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < bignum(); i++) { // peaceful-note {{Loop condition is false; execution jumps to the end of the function}}
       copyOrMoveCall(a);                 // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-1 {{Loop condition is true.  Entering loop body}}
-                                  // peaceful-note@-2 {{Loop condition is false. Execution jumps to the end of the function}}
+    for (int i = 0; i < 2; i++) { // peaceful-note    {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-1 {{Loop condition is true; entering loop body}}
+                                  // peaceful-note@-2 {{Loop condition is false; execution jumps to the end of the function}}
       copyOrMoveCall(a);          // no-warning
     }
   }
   {
     A a;
-    for (int i = 0; i < bignum(); i++) { // peaceful-note    {{Loop condition is true.  Entering loop body}}
-                                         // peaceful-note@-1 {{Loop condition is true.  Entering loop body}}
+    for (int i = 0; i < bignum(); i++) { // peaceful-note    {{Loop condition is true; entering loop body}}
+                                         // peaceful-note@-1 {{Loop condition is true; entering loop body}}
       constCopyOrMoveCall(std::move(a)); // peaceful-note {{Object 'a' is moved}}
                                          // peaceful-warning@-1 {{Moved-from object 'a' is moved}}
                                          // peaceful-note@-2    {{Moved-from object 'a' is moved}}

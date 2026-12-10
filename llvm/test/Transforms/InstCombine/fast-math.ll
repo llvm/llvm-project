@@ -603,7 +603,7 @@ define float @fdiv3(float %x) {
 ; CHECK-NEXT:    [[DIV1:%.*]] = fdiv fast float [[TMP1]], f0x7F7FFFFF
 ; CHECK-NEXT:    ret float [[DIV1]]
 ;
-  %div = fdiv fast float %x, 0x47EFFFFFE0000000
+  %div = fdiv fast float %x, f0x7F7FFFFF
   %div1 = fdiv fast float %div, 0x4002666660000000
   ret float %div1
 }
@@ -615,7 +615,7 @@ define float @fdiv4(float %x) {
 ; CHECK-NEXT:    [[DIV:%.*]] = fdiv float [[MUL]], 2.000000e-01
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
-  %mul = fmul float %x, 0x47EFFFFFE0000000
+  %mul = fmul float %x, f0x7F7FFFFF
   %div = fdiv float %mul, 0x3FC99999A0000000
   ret float %div
 }
