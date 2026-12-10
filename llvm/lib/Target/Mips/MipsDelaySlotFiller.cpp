@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -38,6 +39,8 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/IR/InlineAsm.h"
+#include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/Support/Casting.h"
@@ -277,6 +280,41 @@ static bool hasUnoccupiedSlot(const MachineInstr *MI) {
   return MI->hasDelaySlot() && !MI->isBundledWithSucc();
 }
 
+/// A lower bound on the number of instructions an inline asm statement
+/// assembles to. Labels, directives, assignments, comments and empty
+/// statements emit no instructions, and a macro may expand to more than one,
+/// so count only the statements that start with a mnemonic, once each.
+static unsigned countInlineAsmInstrs(const MachineInstr &MI) {
+  const MCAsmInfo &MAI = MI.getMF()->getTarget().getMCAsmInfo();
+  StringRef Str = MI.getOperand(InlineAsm::MIOp_AsmString).getSymbolName();
+  StringRef Sep = MAI.getSeparatorString();
+  StringRef Comment = MAI.getCommentString();
+  unsigned Count = 0;
+  SmallVector<StringRef, 16> Lines;
+  Str.split(Lines, '\n');
+  for (StringRef Line : Lines) {
+    Line = Line.take_front(Line.find(Comment));
+    SmallVector<StringRef, 4> Stmts;
+    Line.split(Stmts, Sep);
+    for (StringRef Stmt : Stmts) {
+      Stmt = Stmt.trim();
+      // Skip the labels in front of an instruction.
+      while (true) {
+        size_t Colon = Stmt.find(':');
+        if (Colon == StringRef::npos || Colon == 0 ||
+            !all_of(Stmt.take_front(Colon), [](char C) {
+              return isAlnum(C) || C == '_' || C == '.' || C == '$';
+            }))
+          break;
+        Stmt = Stmt.drop_front(Colon + 1).ltrim();
+      }
+      if (!Stmt.empty() && isAlpha(Stmt.front()) && !Stmt.contains('='))
+        ++Count;
+    }
+  }
+  return Count;
+}
+
 /// Check if a branch is a short backward loop that triggers the R5900 erratum.
 /// Quote from binutils-gdb/gas/config/tc-mips.c:
 ///
@@ -328,7 +366,9 @@ static bool isR5900ShortLoopBranch(const MachineInstr *MI,
     if (Instr.isDebugInstr() || Instr.isTransient())
       continue;
 
-    ++InstrCount;
+    // An inline asm statement can emit any number of instructions, including
+    // none. Counting more than it emits could miss a short loop.
+    InstrCount += Instr.isInlineAsm() ? countInlineAsmInstrs(Instr) : 1;
 
     // If there's another branch in the loop, the erratum doesn't apply
     if (Instr.isBranch() || Instr.isCall()) {
