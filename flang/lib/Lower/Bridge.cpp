@@ -5883,7 +5883,8 @@ private:
                            const Fortran::evaluate::Assignment &assign,
                            hlfir::Entity &lhs, hlfir::Entity &rhs,
                            bool isWholeAllocatableAssignment,
-                           bool keepLhsLengthInAllocatableAssignment) {
+                           bool keepLhsLengthInAllocatableAssignment,
+                           bool sameCharacterLength = false) {
     bool lhsIsDevice = Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs);
     // A managed/unified/device function result is not visible to the symbol
     // collection used by HasCUDADeviceAttrs (a ProcedureRef contributes no
@@ -5925,7 +5926,7 @@ private:
     // A character assignment pads or truncates each element when the lengths
     // differ, which is not a copy of bytes. Do it on the host and transfer
     // data that has the length of the device side.
-    if ((rhs.isVariable() || !rhsIsDevice) &&
+    if (!sameCharacterLength && (rhs.isVariable() || !rhsIsDevice) &&
         needsCUDACharacterLengthConversion(
             lhs, rhs,
             /*lhsTakesRhsLength=*/isWholeAllocatableAssignment &&
@@ -5947,37 +5948,62 @@ private:
             cuf::DataTransferKindAttr::get(builder.getContext(), kind),
             hasManagedOrUnifedSymbols);
       };
-      // An allocation by the assignment takes the bounds of the right-hand
-      // side.
-      const bool keepLowerBounds = isWholeAllocatableAssignment;
-      // Copy a device right-hand side to the host first.
-      hlfir::Entity hostRhs = rhs;
-      bool mustFreeHostRhs = false;
-      if (rhsIsDevice) {
-        hlfir::Entity deviceRhs =
-            hlfir::derefPointersAndAllocatables(loc, builder, rhs);
-        auto [temp, mustFree] = genCUDACharacterHostTemp(
-            loc, builder, deviceRhs, deviceRhs, keepLowerBounds);
-        hostRhs = temp;
-        mustFreeHostRhs = mustFree;
-        genTempTransfer(rhs, hostRhs, cuf::DataTransferKind::DeviceHost);
+      auto genHostConversion = [&]() {
+        // An allocation by the assignment takes the bounds of the right-hand
+        // side.
+        const bool keepLowerBounds = isWholeAllocatableAssignment;
+        // Copy a device right-hand side to the host first.
+        hlfir::Entity hostRhs = rhs;
+        bool mustFreeHostRhs = false;
+        if (rhsIsDevice) {
+          hlfir::Entity deviceRhs =
+              hlfir::derefPointersAndAllocatables(loc, builder, rhs);
+          auto [temp, mustFree] = genCUDACharacterHostTemp(
+              loc, builder, deviceRhs, deviceRhs, keepLowerBounds);
+          hostRhs = temp;
+          mustFreeHostRhs = mustFree;
+          genTempTransfer(rhs, hostRhs, cuf::DataTransferKind::DeviceHost);
+        }
+        if (lhsIsDevice) {
+          // A scalar is expanded on the host, unless the left-hand side may be
+          // allocated by the transfer.
+          hlfir::Entity shapeMold =
+              hostRhs.isArray() || isWholeAllocatableAssignment ? hostRhs : lhs;
+          auto [temp, mustFree] = genCUDACharacterHostTemp(
+              loc, builder, shapeMold, lhs, keepLowerBounds);
+          hlfir::AssignOp::create(builder, loc, hostRhs, temp);
+          genTempTransfer(lhs, temp, cuf::DataTransferKind::HostDevice);
+          hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
+        } else {
+          hlfir::AssignOp::create(builder, loc, hostRhs, lhs,
+                                  isWholeAllocatableAssignment,
+                                  keepLhsLengthInAllocatableAssignment);
+        }
+        hlfir::genFreeTempFromMold(loc, builder, hostRhs, mustFreeHostRhs);
+      };
+      auto lhsTy = mlir::cast<fir::CharacterType>(lhs.getFortranElementType());
+      auto rhsTy = mlir::cast<fir::CharacterType>(rhs.getFortranElementType());
+      if (lhsTy.hasConstantLen() && rhsTy.hasConstantLen()) {
+        genHostConversion();
+        return;
       }
-      if (lhsIsDevice) {
-        // A scalar is expanded on the host, unless the left-hand side may be
-        // allocated by the transfer.
-        hlfir::Entity shapeMold =
-            hostRhs.isArray() || isWholeAllocatableAssignment ? hostRhs : lhs;
-        auto [temp, mustFree] = genCUDACharacterHostTemp(
-            loc, builder, shapeMold, lhs, keepLowerBounds);
-        hlfir::AssignOp::create(builder, loc, hostRhs, temp);
-        genTempTransfer(lhs, temp, cuf::DataTransferKind::HostDevice);
-        hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
-      } else {
-        hlfir::AssignOp::create(builder, loc, hostRhs, lhs,
+      // Lengths that are equal at runtime need no conversion.
+      mlir::Type idxTy = builder.getIndexType();
+      mlir::Value lhsLen = builder.createConvert(
+          loc, idxTy, hlfir::genCharLength(loc, builder, lhs));
+      mlir::Value rhsLen = builder.createConvert(
+          loc, idxTy, hlfir::genCharLength(loc, builder, rhs));
+      mlir::Value sameLen = mlir::arith::CmpIOp::create(
+          builder, loc, mlir::arith::CmpIPredicate::eq, lhsLen, rhsLen);
+      builder.genIfThenElse(loc, sameLen)
+          .genThen([&]() {
+            genCUDADataTransfer(builder, loc, assign, lhs, rhs,
                                 isWholeAllocatableAssignment,
-                                keepLhsLengthInAllocatableAssignment);
-      }
-      hlfir::genFreeTempFromMold(loc, builder, hostRhs, mustFreeHostRhs);
+                                keepLhsLengthInAllocatableAssignment,
+                                /*sameCharacterLength=*/true);
+          })
+          .genElse(genHostConversion)
+          .end();
       return;
     }
 
