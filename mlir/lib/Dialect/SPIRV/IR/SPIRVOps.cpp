@@ -2423,6 +2423,19 @@ LogicalResult spirv::GLLdexpOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.frexp
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::CLFrexpOp::verify() {
+  Type expType = cast<spirv::PointerType>(getExp().getType()).getPointeeType();
+  if (!getElementTypeOrSelf(expType).isInteger(32) ||
+      failed(verifyCompatibleShape(expType, getX().getType())))
+    return emitOpError("exp must point to a 32-bit integer scalar or vector "
+                       "with the same number of components as x");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.ldexp
 //===----------------------------------------------------------------------===//
 
@@ -2447,22 +2460,6 @@ LogicalResult spirv::CLPownOp::verify() {
 LogicalResult spirv::CLRootnOp::verify() {
   return verifyFloatIntegerBuiltin(getOperation(), getX().getType(),
                                    getN().getType());
-}
-
-//===----------------------------------------------------------------------===//
-// spirv.CL.sincos
-//===----------------------------------------------------------------------===//
-
-LogicalResult spirv::CLSincosOp::verify() {
-  auto storageClass =
-      cast<spirv::PointerType>(getCosval().getType()).getStorageClass();
-  if (!llvm::is_contained(
-          {spirv::StorageClass::CrossWorkgroup, spirv::StorageClass::Workgroup,
-           spirv::StorageClass::Function, spirv::StorageClass::Generic},
-          storageClass))
-    return emitOpError("cosval must point to CrossWorkgroup, Workgroup, "
-                       "Function, or Generic storage");
-  return success();
 }
 
 //===----------------------------------------------------------------------===//

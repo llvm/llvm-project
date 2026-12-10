@@ -114,6 +114,18 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     spirv.Return
   }
 
+  spirv.func @frexp(%arg0 : f32, %arg1 : vector<3xf32>) "None" {
+    // CHECK: [[EXP:%.*]] = spirv.Variable : !spirv.ptr<i32, Function>
+    // CHECK: [[EXPVEC:%.*]] = spirv.Variable : !spirv.ptr<vector<3xi32>, Function>
+    %exp = spirv.Variable : !spirv.ptr<i32, Function>
+    %expvec = spirv.Variable : !spirv.ptr<vector<3xi32>, Function>
+    // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, [[EXP]] : f32, !spirv.ptr<i32, Function> -> f32
+    %0 = spirv.CL.frexp %arg0, %exp : f32, !spirv.ptr<i32, Function> -> f32
+    // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, [[EXPVEC]] : vector<3xf32>, !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    %1 = spirv.CL.frexp %arg1, %expvec : vector<3xf32>, !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    spirv.Return
+  }
+
   spirv.func @ilogb(%arg0 : f32, %arg1 : vector<3xf32>) "None" {
     // CHECK: {{%.*}} = spirv.CL.ilogb {{%.*}} : f32 -> i32
     %0 = spirv.CL.ilogb %arg0 : f32 -> i32

@@ -419,6 +419,9 @@ static void computeKnownBitsFromLerpPattern(const Value *Op0, const Value *Op1,
     // has to evaluate first and return true.
     //
     // If Match returns true, it is guaranteed that B != nullptr, C != nullptr.
+    //
+    // A and D are optional, so clear anything a failed attempt bound to them.
+    A = D = nullptr;
     return match(LHS, MatchASubBC()) && match(RHS, MatchCD());
   };
 
