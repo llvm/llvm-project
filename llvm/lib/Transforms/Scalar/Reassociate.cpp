@@ -400,6 +400,7 @@ static BinaryOperator *ReassociateFDiv(BinaryOperator *I) {
         D = BinaryOperator::CreateFDiv(Denom2, Divisor, "div",
                                        I->getIterator());
         D->setFastMathFlags(FMF);
+        D->setDebugLoc(I->getDebugLoc());
       }
       BinaryOperator *M =
           BinaryOperator::CreateFMul(Denom1, D, "mul", I->getIterator());
