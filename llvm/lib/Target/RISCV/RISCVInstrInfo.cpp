@@ -975,9 +975,9 @@ static unsigned getLoadPredicatedOpcode(unsigned Opcode) {
   }
 }
 
-// Validate Ops and build the destination and nonloaded-value operands. The
-// destination must match the surviving value's register class; callers add the
-// load address before calling finishPredicatedLoadFold.
+// Validate the fold and build the destination and preserved-value operands.
+// The predicated load ties its destination to the value kept when the load is
+// not selected. Callers add the load address before finishPredicatedLoadFold.
 static std::optional<MachineInstrBuilder> beginPredicatedLoadFold(
     MachineInstr &MI, unsigned PredOpc, ArrayRef<unsigned> Ops,
     MachineBasicBlock::iterator InsertPt, MachineRegisterInfo &MRI,
@@ -989,6 +989,30 @@ static std::optional<MachineInstrBuilder> beginPredicatedLoadFold(
   const MachineOperand &FalseOp = MI.getOperand(Invert ? 2 : 1);
   Register DestReg = MI.getOperand(0).getReg();
   Register FalseReg = FalseOp.getReg();
+
+  // The predicated load ties operand 0 (destination) to operand 1 (preserved
+  // value). Check DestReg and FalseReg against those operand classes. Virtual
+  // registers can be narrowed to the required class while physical registers
+  // must already belong to them.
+  const MCInstrDesc &PredDesc = TII.get(PredOpc);
+  const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
+  auto isCompatibleOperand = [&](Register Reg, unsigned OpIdx) {
+    const TargetRegisterClass *RC =
+        TRI->getRegClass(PredDesc.operands()[OpIdx].RegClass);
+    return Reg.isVirtual() ? MRI.constrainRegClass(Reg, RC) != nullptr
+                           : RC->contains(Reg);
+  };
+
+  if (!isCompatibleOperand(DestReg, 0) || !isCompatibleOperand(FalseReg, 1))
+    return std::nullopt;
+
+  // Two distinct physical registers are fixed and the allocator cannot coalesce
+  // them to satisfy the tie.
+  if (DestReg.isPhysical() && FalseReg.isPhysical() && DestReg != FalseReg)
+    return std::nullopt;
+
+  // The tied virtual registers must have a common class so allocation can
+  // assign both operands to the same physical register.
   if (FalseReg.isVirtual() && DestReg.isVirtual()) {
     const TargetRegisterClass *PreviousClass = MRI.getRegClass(FalseReg);
     if (!MRI.constrainRegClass(DestReg, PreviousClass))
