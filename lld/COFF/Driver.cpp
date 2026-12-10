@@ -2414,6 +2414,11 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
   auto isWholeArchive = [&](StringRef path) -> bool {
     if (args.hasArg(OPT_wholearchive_flag))
       return true;
+    // Without /wholearchive:<file> no path can match, so do not ask the file
+    // system for the file's ID. That is one more round trip per input, and on
+    // Windows it opens the file a second time.
+    if (wholeArchives.empty())
+      return false;
     if (std::optional<sys::fs::UniqueID> id = getUniqueID(path))
       return wholeArchives.contains(*id);
     return false;
