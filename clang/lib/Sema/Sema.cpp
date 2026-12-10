@@ -2698,18 +2698,15 @@ void Sema::setFunctionHasMustTail() {
     FunctionScopes.back()->setHasMustTail();
 }
 
-/// Whether \p Outer encloses \p DC semantically or lexically. A block-scope
-/// declaration in a lambda or block has the enclosing function or namespace as
-/// its semantic DeclContext, while its lexical DeclContext is enclosed by the
-/// lambda or block. Re-entering the context of such a declaration (e.g. to
-/// late-parse its attributes) does not leave the lambda or block.
+/// Check semantic or lexical enclosure; block-scope declarations in a lambda or
+/// block have an outer semantic context, so re-entering them only matches
+/// lexically.
 static bool enclosesContext(const DeclContext *Outer, const DeclContext *DC) {
   return Outer->Encloses(DC) || Outer->LexicallyEncloses(DC);
 }
 
-/// Whether the lambda of \p LSI encloses \p DC semantically or lexically. The
-/// lexical DeclContext of the call operator of a lambda is the context of the
-/// lambda expression rather than the closure type.
+/// Also check the call operator, whose lexical parent is the lambda's enclosing
+/// context rather than the closure class.
 static bool enclosesContext(const LambdaScopeInfo *LSI, const DeclContext *DC) {
   return enclosesContext(LSI->Lambda, DC) ||
          (LSI->CallOperator && LSI->CallOperator->LexicallyEncloses(DC));
