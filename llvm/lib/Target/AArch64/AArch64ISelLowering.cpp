@@ -28078,14 +28078,13 @@ static SDValue vectorToScalarBitmask(SDValue ComparisonResult,
 
   bool IsLE = DAG.getDataLayout().isLittleEndian();
   SmallVector<SDValue, 16> MaskConstants;
-  if (DAG.getSubtarget<AArch64Subtarget>().isNeonAvailable() &&
+  const AArch64Subtarget &Subtarget = DAG.getSubtarget<AArch64Subtarget>();
+  if ((Subtarget.isNeonAvailable() ||
+       Subtarget.isSVEorStreamingSVEAvailable()) &&
       VecVT == MVT::v16i8) {
-    // v16i8 is a special case: we have 16 entries but only 8 positional bits
-    // per i16 of bitmask. ANDing with a mask whose two 8-byte halves both
-    // hold the powers-of-two 1,2,...,128 leaves at most one bit set per byte
-    // lane within each 8-byte group, so pairwise addition equals OR and
-    // cannot carry. Three levels of ADDP then losslessly pack the 16
-    // per-lane bits into the low i16 of the result vector.
+    // v16i8 is a special case: each i8 lane can represent only eight mask
+    // positions. Build a mask for two independent 8-lane groups, then reduce
+    // them with SVE or pack them with NEON pairwise adds.
     for (unsigned Half = 0; Half < 2; ++Half) {
       for (unsigned I = 0; I < 8; ++I) {
         // On big-endian targets, the lane order in sub-byte vector elements
@@ -28098,12 +28097,42 @@ static SDValue vectorToScalarBitmask(SDValue ComparisonResult,
     SDValue RepresentativeBits =
         DAG.getNode(ISD::AND, DL, VecVT, ComparisonResult, Mask);
 
-    SDValue V = RepresentativeBits;
-    V = DAG.getNode(AArch64ISD::ADDP, DL, VecVT, V, V);
-    V = DAG.getNode(AArch64ISD::ADDP, DL, VecVT, V, V);
-    V = DAG.getNode(AArch64ISD::ADDP, DL, VecVT, V, V);
-    V = DAG.getNode(ISD::BITCAST, DL, MVT::v8i16, V);
-    return DAG.getExtractVectorElt(DL, MVT::i32, V, 0);
+    // Prefer the shorter NEON sequence when both NEON and SVE are available.
+    // Use SVE when NEON is unavailable, such as in streaming-compatible code.
+    if (Subtarget.isNeonAvailable()) {
+      SDValue V = RepresentativeBits;
+      V = DAG.getNode(AArch64ISD::ADDP, DL, VecVT, V, V);
+      V = DAG.getNode(AArch64ISD::ADDP, DL, VecVT, V, V);
+      V = DAG.getNode(AArch64ISD::ADDP, DL, VecVT, V, V);
+      V = DAG.getNode(ISD::BITCAST, DL, MVT::v8i16, V);
+      return DAG.getExtractVectorElt(DL, MVT::i32, V, 0);
+    }
+
+    assert(Subtarget.isSVEorStreamingSVEAvailable() &&
+           "Expected NEON or SVE support");
+    // Reduce each 8-lane group separately with SVE, then combine the two
+    // resulting bytes into the scalar bitmask.
+    SDValue Lo = DAG.getExtractSubvector(DL, MVT::v8i8, RepresentativeBits, 0);
+    SDValue Hi = DAG.getExtractSubvector(DL, MVT::v8i8, RepresentativeBits, 8);
+    auto ReduceWithSVE = [&](SDValue V) {
+      EVT HalfVT = V.getValueType();
+      SDValue Pg = getPredicateForFixedLengthVector(DAG, DL, HalfVT);
+      V = convertToScalableVector(
+          DAG, getContainerForFixedLengthVector(DAG, HalfVT), V);
+      SDValue Reduced = DAG.getNode(AArch64ISD::UADDV_PRED, DL,
+                                    getPackedSVEVectorVT(MVT::i64), Pg, V);
+      Reduced = DAG.getExtractVectorElt(DL, MVT::i64, Reduced, 0);
+      return DAG.getZExtOrTrunc(Reduced, DL, MVT::i32);
+    };
+    Lo = ReduceWithSVE(Lo);
+    Hi = ReduceWithSVE(Hi);
+
+    SDValue Shift = DAG.getConstant(8, DL, MVT::i32);
+    if (IsLE)
+      Hi = DAG.getNode(ISD::SHL, DL, MVT::i32, Hi, Shift);
+    else
+      Lo = DAG.getNode(ISD::SHL, DL, MVT::i32, Lo, Shift);
+    return DAG.getNode(ISD::OR, DL, MVT::i32, Lo, Hi);
   }
 
   // All other vector sizes.
