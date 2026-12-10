@@ -15,7 +15,6 @@
 //
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
-#include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include <optional>
@@ -132,6 +131,9 @@ public:
   // so the mixed case is not handled.
   bool AnyNonDefaultMode = false;
   bool AnyWritesRoundMode = false;
+
+  // Set during Phase 1 when a conversion needs MODE.FP16_OVFL set.
+  bool AnyFP16OvflSat = false;
 
   bool run(MachineFunction &MF);
 
@@ -348,6 +350,7 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
     // getInstructionMode rewrites the pseudos, so classify MI before the call.
     AnyNonDefaultMode |= mayNeedNonDefaultMode(MI);
     AnyWritesRoundMode |= MI.getOpcode() == AMDGPU::S_ROUND_MODE;
+    AnyFP16OvflSat |= getFP16OvflRealOpc(MI.getOpcode()).has_value();
     Status InstrMode = getInstructionMode(MI, TII);
     if (auto Field = getModeSetregField(MI, TII)) {
       // We preserve any explicit mode register setreg instruction we encounter,
@@ -532,9 +535,9 @@ void SIModeRegister::processBlockPhase3(MachineBasicBlock &MBB,
 // No other instruction sees the bit set.
 void SIModeRegister::bracketFP16OvflConversions(MachineFunction &MF,
                                                 const SIInstrInfo *TII) {
-  // ISel records whether the function has such conversions.
-  if (!MF.getInfo<SIMachineFunctionInfo>()->hasFP16OvflSat())
+  if (!AnyFP16OvflSat) {
     return;
+  }
 
   using AMDGPU::Hwreg::FP16_OVFL_MASK;
   for (MachineBasicBlock &MBB : MF) {
