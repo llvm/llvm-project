@@ -13,6 +13,7 @@
 
 #include "mlir/Dialect/EmitC/IR/EmitC.h"
 #include "mlir/Dialect/EmitC/Transforms/Passes.h"
+#include "mlir/Dialect/EmitC/Transforms/Transforms.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 
@@ -26,18 +27,21 @@ namespace emitc {
 using namespace mlir;
 using namespace mlir::emitc;
 
+void mlir::emitc::deduplicateStandardIncludes(ModuleOp module) {
+  llvm::DenseSet<StringAttr> headers;
+  for (IncludeOp include :
+       llvm::make_early_inc_range(module.getOps<IncludeOp>())) {
+    if (include.getIsStandardInclude() &&
+        !headers.insert(include.getIncludeAttr()).second)
+      include.erase();
+  }
+}
+
 namespace {
 struct DeduplicateIncludesPass
     : emitc::impl::DeduplicateIncludesPassBase<DeduplicateIncludesPass> {
   void runOnOperation() override {
-    llvm::DenseSet<StringAttr> headers;
-    for (IncludeOp include :
-         llvm::make_early_inc_range(getOperation().getOps<IncludeOp>())) {
-      // is this a standard include whose header name we’ve already seen?
-      if (include.getIsStandardInclude() &&
-          !headers.insert(include.getIncludeAttr()).second)
-        include.erase();
-    }
+    deduplicateStandardIncludes(getOperation());
   }
 };
 } // namespace

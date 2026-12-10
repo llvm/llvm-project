@@ -16,7 +16,14 @@
 namespace mlir {
 namespace emitc {
 void addStandardIncludes(ModuleOp module, ArrayRef<StringRef> headers) {
-  OpBuilder builder(module.getBody(), module.getBody()->begin());
+  OpBuilder builder(module.getContext());
+  addStandardIncludes(builder, module, headers);
+}
+
+void addStandardIncludes(OpBuilder &builder, ModuleOp module,
+                         ArrayRef<StringRef> headers) {
+  OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToStart(module.getBody());
   for (StringRef header : headers)
     IncludeOp::create(builder, module.getLoc(), builder.getStringAttr(header),
                       /*is_standard_include=*/builder.getUnitAttr());
