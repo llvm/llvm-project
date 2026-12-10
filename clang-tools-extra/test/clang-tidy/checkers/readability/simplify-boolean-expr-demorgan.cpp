@@ -175,3 +175,22 @@ bool mixed(int i, double d, bool flag) {
   // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: boolean expression can be simplified
   // CHECK-FIXES: return !(i < d) || flag;
 }
+
+bool equality(double x, double y) {
+  return !(x == 5. || y != 7.);
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: boolean expression can be simplified
+  // CHECK-FIXES: return x != 5. && y == 7.;
+}
+
+bool parenthesized(double d, bool flag) {
+  return !((d < 5.) && !flag);
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: boolean expression can be simplified
+  // CHECK-FIXES: return !(d < 5.) || flag;
+}
+
+#define LIMIT 7.
+bool macroOperand(double d, bool flag) {
+  return !(d < LIMIT && !flag);
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: boolean expression can be simplified
+  // CHECK-FIXES: return !(d < LIMIT && !flag);
+}

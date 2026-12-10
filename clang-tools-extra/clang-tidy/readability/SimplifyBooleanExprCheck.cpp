@@ -909,6 +909,7 @@ flipDemorganBinaryOperator(SmallVectorImpl<FixItHint> &Fixes,
   case BO_EQ:
   case BO_NE:
     if (!isFloatingPointRelationalOp(BinOp)) {
+      // Negate the comparison by replacing its operator.
       if (BinOp->getOperatorLoc().isMacroID())
         return true;
       Fixes.push_back(FixItHint::CreateReplacement(BinOp->getOperatorLoc(),
@@ -917,6 +918,8 @@ flipDemorganBinaryOperator(SmallVectorImpl<FixItHint> &Fixes,
     }
     [[fallthrough]];
   default:
+    // Negate the whole expression, reusing parentheses when present. This
+    // preserves the behavior of floating-point relational operators with NaNs.
     if (Parens) {
       if (Parens->getBeginLoc().isMacroID())
         return true;
