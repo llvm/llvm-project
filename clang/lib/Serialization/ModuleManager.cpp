@@ -29,14 +29,12 @@
 #include "llvm/ADT/iterator.h"
 #include "llvm/Support/DOTGraphTraits.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/GraphWriter.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include <cassert>
 #include <memory>
 #include <string>
-#include <system_error>
 
 using namespace clang;
 using namespace serialization;
@@ -229,7 +227,8 @@ AddModuleResult ModuleManager::addModule(
       return Result;
     }
 
-    NewFileBuffer = std::move(*Buf);
+    // Extract the AST file now, so that the readers don't have to.
+    NewFileBuffer = PCHContainerRdr.ExtractPCH(std::move(*Buf));
     ModuleBuffer = NewFileBuffer.get();
   }
 
@@ -243,7 +242,7 @@ AddModuleResult ModuleManager::addModule(
   NewModule->ModTime = ModTime;
   NewModule->Buffer = ModuleBuffer;
   // Initialize the stream.
-  NewModule->Data = PCHContainerRdr.ExtractPCH(*NewModule->Buffer);
+  NewModule->Data = NewModule->Buffer->getBuffer();
 
   // Check file properties.
   if (isModuleFileOutOfDate(Size, ModTime, ExpectedSize, ExpectedModTime,

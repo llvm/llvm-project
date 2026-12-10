@@ -20,12 +20,15 @@ include "mlir/IR/EnumAttr.td"
 
 class ROCDL_Attr<string attrName, string attrMnemonic, list<Trait> traits = []>
     : AttrDef<ROCDL_Dialect, attrName, traits> {
+  let cppIncludes = ["mlir/Dialect/LLVMIR/ROCDLAttributes.h"];
   let mnemonic = attrMnemonic;
 }
 
 class ROCDL_IntrinsicIntegerEnumAttr<EnumInfo enumInfo, string name>
     : EnumAttr<ROCDL_Dialect, enumInfo, name,
-               [LLVM_IntrinsicIntegerAttrInterface]>;
+               [LLVM_IntrinsicIntegerAttrInterface]> {
+  let cppIncludes = ["mlir/Dialect/LLVMIR/ROCDLAttributes.h"];
+}
 
 def ROCDL_BufferOOBModeAttr :
     ROCDL_IntrinsicIntegerEnumAttr<ROCDL_BufferOOBMode, "buffer_oob_mode"> {
@@ -84,6 +87,9 @@ def ROCDL_WMMACModifierAttr
 def ROCDL_SchedGroupMaskAttr
     : ROCDL_IntrinsicIntegerEnumAttr<ROCDL_SchedGroupMask,
                                      "sched_group_mask">;
+
+def ROCDL_AsyncStagesAttr
+    : ROCDL_IntrinsicIntegerEnumAttr<ROCDL_AsyncStages, "async_stages">;
 
 def ROCDL_PreGfx12CachePolicyAttr
     : ROCDL_IntrinsicIntegerEnumAttr<ROCDL_PreGfx12CachePolicy,

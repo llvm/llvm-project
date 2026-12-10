@@ -129,43 +129,60 @@ SmallVector<OpFoldResult> addWithRightAligned(OpBuilder &builder, Location loc,
                                               ArrayRef<OpFoldResult> rhs);
 
 /// Given an `input` value representing per-lane data, this function returns the
-/// result after performing a reduction on the input over all lanes (number of
-/// lanes given by `size`). This uses butterfly shuffles to perform the
-/// reduction in a log2(size) number of steps.
+/// result after performing a reduction on the input over `size` lanes that are
+/// `laneStride` apart in the lane id. This uses butterfly shuffles with XOR
+/// offsets laneStride, 2 * laneStride, ... to perform the reduction in a
+/// log2(size) number of steps. `width` is the number of lanes taking part in
+/// each shuffle.
 /// NOTE: Implementation taken from TestVectorTransforms.cpp
+/// For float kinds, `fastmath` is set on every combining operation.
 Value subgroupReduction(Location loc, OpBuilder &builder, Value input,
-                        vector::CombiningKind kind, uint32_t size);
+                        vector::CombiningKind kind, uint32_t size,
+                        int64_t laneStride, int64_t width,
+                        arith::FastMathFlagsAttr fastmath = nullptr);
 
 /// Given a `src` and an `acc` argumments from a vector::MultiDimReductionOp,
 /// lower to a set of vector::ReductionOp ops over 1D slices extracted from
 /// `src`. The reduction is performed along `reductionDim`. The result is a
-/// vector with the same shape as `acc`.
+/// vector with the same shape as `acc`. `fastmath` holds the fast-math flags
+/// of the vector::MultiDimReductionOp. Each new vector::ReductionOp gets them.
 /// TODO: Only 2D to 1D reduction is supported for now.
 Value lowerToVectorReductions(TypedValue<VectorType> src,
                               TypedValue<VectorType> acc,
                               vector::CombiningKind kind, int64_t reductionDim,
-                              Location loc, PatternRewriter &rewriter);
+                              Location loc, PatternRewriter &rewriter,
+                              arith::FastMathFlagsAttr fastmath = nullptr);
 
 /// Creates a constant filled with the neutral (identity) value for the
 /// given reduction kind. For example: 0 for ADD/OR/XOR, 1 for MUL, all ones
-/// for AND, max/min signed/unsigned int for MINSI/MINUI/MAXSI/MAXUI, and
-/// +/-infinity for float min/max operations. If \p type is a VectorType,
-/// returns a splat vector constant; otherwise returns a scalar constant.
-/// Returns nullptr if the element type is incompatible with the requested
-/// reduction kind.
+/// for AND, and max/min signed/unsigned int for MINSI/MINUI/MAXSI/MAXUI.
+/// For float min/max kinds, the value must fit the element type and be
+/// allowed by \p fastmath:
+/// - A quiet NaN for the kinds that ignore NaN operands, if the type has NaN
+///   and `nnan` is not set.
+/// - Otherwise the infinity that never wins, if the type has it and `ninf`
+///   is not set.
+/// - Otherwise the lowest (for max) or highest (for min) finite value.
+/// If \p type is a VectorType, returns a splat vector constant; otherwise
+/// returns a scalar constant. Returns nullptr if the element type is
+/// incompatible with the requested reduction kind.
 Value createReductionNeutralValue(OpBuilder &builder, Location loc, Type type,
-                                  vector::CombiningKind kind);
+                                  vector::CombiningKind kind,
+                                  arith::FastMathFlagsAttr fastmath = nullptr);
 
 /// Lowers cross-lane reductions to shuffle operations on a 2D vector.
 /// Extracts slices along the reduction dimension, performs subgroup reductions
-/// with shuffles across reductionSize work-items, and inserts the results back
-/// into an accumulator vector.
-Value lowerCrossLaneReductionToShuffles(TypedValue<VectorType> src,
-                                        TypedValue<VectorType> acc,
-                                        vector::CombiningKind kind,
-                                        int64_t reductionDim,
-                                        int64_t reductionSize, Location loc,
-                                        PatternRewriter &rewriter);
+/// with shuffles across reductionSize work-items that are `laneStride` apart in
+/// the lane id, each shuffle spanning `width` lanes, and inserts the results
+/// back into an accumulator vector. `fastmath` holds the fast-math flags of the
+/// reduction being lowered. For float kinds, they are set on every combining
+/// operation: the shuffle reductions (see subgroupReduction) and the combine
+/// with each accumulator element.
+Value lowerCrossLaneReductionToShuffles(
+    TypedValue<VectorType> src, TypedValue<VectorType> acc,
+    vector::CombiningKind kind, int64_t reductionDim, int64_t reductionSize,
+    int64_t laneStride, int64_t width, Location loc, PatternRewriter &rewriter,
+    arith::FastMathFlagsAttr fastmath = nullptr);
 
 /// Helper Function to find a proper instruction multiple for the user-supplied
 /// sg-level data shape (diven by `dim`). `candidates` are uArch allowed shapes.
@@ -174,6 +191,10 @@ Value lowerCrossLaneReductionToShuffles(TypedValue<VectorType> src,
 template <typename T>
 int getLargestDivisor(T dim, ArrayRef<T> candidates,
                       ArrayRef<T> candidateMultiples = {});
+
+/// Returns true if values of `type` can carry a DistributeLayoutAttr, i.e.
+/// `type` is a vector or a tensor descriptor.
+bool isLayoutCarrierType(Type type);
 
 /// Retrieves the DistributeLayoutAttr associated with a given Value, or nullptr
 /// if none is found. For TensorDescType values it is extracted from the
@@ -225,6 +246,10 @@ template <typename T,
 void setTemporaryLayout(const T &operandOrResult,
                         const DistributeLayoutAttr layout);
 
+/// Sets `layout` on the type of the tensor_desc value `value`, replacing any
+/// layout the type already has.
+void setTensorDescLayout(Value value, DistributeLayoutAttr layout);
+
 /// Returns the innermost 2 entries of `vals` if it is at least 2D and all of
 /// its leading entries are unit; std::nullopt otherwise.
 std::optional<SmallVector<int64_t>>
@@ -255,6 +280,9 @@ bool matchUnitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
 
 // Checks if dst shape is a non-unit expansion of src shape where each
 // dimension in src is split into one or more consecutive dimensions in dst.
+// splitDimGroups[i] holds the consecutive dst dims that src dim i splits into,
+// so later groups hold higher dims. E.g. src = [6, 4], dst = [2, 3, 2, 2] ->
+// [[0, 1], [2, 3]].
 bool matchSplitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
                             SmallVector<SmallVector<int64_t>> &splitDimGroups);
 

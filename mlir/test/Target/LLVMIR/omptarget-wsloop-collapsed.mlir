@@ -37,5 +37,6 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<"dlti.alloca_memo
 // CHECK:   %[[TMP6:.*]] = add i32 %[[TMP3]], %[[TMP5]]
 // CHECK:   %[[TMP7:.*]] = mul nsw i32 %[[TMP5]], 99
 // CHECK:   %[[TMP8:.*]] = add i32 %[[TMP3]], %[[TMP7]]
-// CHECK:   %[[TMP9:.*]] = getelementptr i32, ptr %[[ARRAY:.*]], i32 %[[TMP8]]
+// CHECK:   %[[TMP8_EXT:.*]] = sext i32 %[[TMP8]] to i64
+// CHECK:   %[[TMP9:.*]] = getelementptr [4 x i8], ptr %[[ARRAY:.*]], i64 %[[TMP8_EXT]]
 // CHECK:   store i32 %[[TMP6]], ptr %[[TMP9]], align 4

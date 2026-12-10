@@ -1,7 +1,7 @@
 ; For v81, tests if correct vsub instructions are generated under different conditions
 
 ; RUN:   llc -mtriple=hexagon-unknown-elf -mhvx -mcpu=hexagonv81 -mattr=+hvxv81,+hvx-length128b,+hvx-qfloat -enable-xqf-gen=true \
-; RUN: -enable-rem-conv=true -hexagon-qfloat-mode=ieee < %s | FileCheck %s
+; RUN: -hexagon-rem-conv=true -hexagon-qfloat-mode=ieee < %s | FileCheck %s
 
 ; The convert instruction before vsub should be removed and vsub opcode changed to take in qf32 as op2
 define dso_local <32 x i32> @sub1_qf32(i32 noundef %input1, i32 noundef %input2, i32 noundef %size) local_unnamed_addr #0 {

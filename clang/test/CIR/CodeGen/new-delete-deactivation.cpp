@@ -22,7 +22,7 @@ B makeB();
 A *deact_simple() { return new A(makeB()); }
 
 // CIR-LABEL: cir.func {{.*}} @_Z12deact_simplev() -> !cir.ptr<!rec_A>{{.*}} {
-// CIR:   %[[RETVAL:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!cir.ptr<!rec_A>>
+// CIR:   %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!cir.ptr<!rec_A>>
 // CIR:   %[[NEW_RESULT:.*]] = cir.alloca "__new_result" {{.*}} : !cir.ptr<!cir.ptr<!rec_A>>
 // CIR:   %[[TMP:.*]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_B>
 // CIR:   %[[ACTIVE:.*]] = cir.alloca "cleanup.isactive" {{.*}} : !cir.ptr<!cir.bool>
@@ -42,7 +42,7 @@ A *deact_simple() { return new A(makeB()); }
 // CIR:   } cleanup eh {
 // CIR:     %[[IS_ACTIVE:.*]] = cir.load{{.*}} %[[ACTIVE]] : !cir.ptr<!cir.bool>, !cir.bool
 // CIR:     cir.if %[[IS_ACTIVE]] {
-// CIR:       cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin}
+// CIR:       cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:     }
 // CIR:   }
 
@@ -71,7 +71,7 @@ A *deact_simple() { return new A(makeB()); }
 // LLVM:   %[[IS_ACTIVE:.*]] = trunc i8 %[[IS_ACTIVE_I8]] to i1
 // LLVM:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // LLVM: [[DO_DELETE]]:
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]]) #[[ATTR_BUILTIN_DEL:.*]]
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[ATTR_BUILTIN_DEL:.*]]
 
 // OGCG-LABEL: define dso_local ptr @_Z12deact_simplev() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG: entry:
@@ -95,7 +95,7 @@ A *deact_simple() { return new A(makeB()); }
 // OGCG:   %[[IS_ACTIVE:.*]] = load i1, ptr %[[ACTIVE]]
 // OGCG:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]]) #[[OGCG_ATTR_BUILTIN_DEL:.*]]
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[OGCG_ATTR_BUILTIN_DEL:.*]]
 
 A *deact_if(bool cond) {
   if (cond)
@@ -116,12 +116,12 @@ A *deact_if(bool cond) {
 // CIR:     } cleanup eh {
 // CIR:       %[[IS_ACTIVE:.*]] = cir.load{{.*}} %[[ACTIVE]] : !cir.ptr<!cir.bool>, !cir.bool
 // CIR:       cir.if %[[IS_ACTIVE]] {
-// CIR:         cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin}
+// CIR:         cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:       }
 // CIR:     }
 // CIR:   }
 
-// LLVM-LABEL: define dso_local ptr @_Z8deact_ifb(i1 zeroext %0) {{.*}} personality ptr @__gxx_personality_v0 {
+// LLVM-LABEL: define dso_local ptr @_Z8deact_ifb(i1 %0) {{.*}} personality ptr @__gxx_personality_v0 {
 // LLVM:   br i1 %{{.*}}, label %[[THEN:.*]], label %[[END:.*]]
 // LLVM: [[THEN]]:
 // LLVM:   %[[PTR:.*]] = call noalias nonnull ptr @_Znwm(i64 1) #[[ATTR_BUILTIN_NEW]]
@@ -138,10 +138,10 @@ A *deact_if(bool cond) {
 // LLVM:   %[[ACTIVE_I1:.*]] = trunc i8 %[[ACTIVE_I8]] to i1
 // LLVM:   br i1 %[[ACTIVE_I1]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // LLVM: [[DO_DELETE]]:
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]])
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 // LLVM: [[END]]:
 
-// OGCG-LABEL: define dso_local ptr @_Z8deact_ifb(i1 zeroext %cond) {{.*}} personality ptr @__gxx_personality_v0 {
+// OGCG-LABEL: define dso_local ptr @_Z8deact_ifb(i1 %cond) {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG: if.then:
 // OGCG:   %[[PTR:.*]] = call {{.*}} ptr @_Znwm(i64 1) #[[OGCG_ATTR_BUILTIN_NEW]]
 // OGCG:   store i1 true, ptr %[[ACTIVE:.*]]
@@ -156,7 +156,7 @@ A *deact_if(bool cond) {
 // OGCG:   %[[IS_ACTIVE:.*]] = load i1, ptr %[[ACTIVE]]
 // OGCG:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]])
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 
 A *deact_ternary(bool cond) { return (new A(makeB()), cond) ? nullptr : nullptr; }
 
@@ -172,11 +172,11 @@ A *deact_ternary(bool cond) { return (new A(makeB()), cond) ? nullptr : nullptr;
 // CIR:   } cleanup eh {
 // CIR:     %[[IS_ACTIVE:.*]] = cir.load{{.*}} %[[ACTIVE]] : !cir.ptr<!cir.bool>, !cir.bool
 // CIR:     cir.if %[[IS_ACTIVE]] {
-// CIR:       cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin}
+// CIR:       cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:     }
 // CIR:   }
 
-// LLVM-LABEL: define dso_local ptr @_Z13deact_ternaryb(i1 zeroext %0) {{.*}} personality ptr @__gxx_personality_v0 {
+// LLVM-LABEL: define dso_local ptr @_Z13deact_ternaryb(i1 %0) {{.*}} personality ptr @__gxx_personality_v0 {
 // LLVM:   %[[PTR:.*]] = call noalias nonnull ptr @_Znwm(i64 1) #[[ATTR_BUILTIN_NEW]]
 // LLVM:   store i8 1, ptr %[[ACTIVE:.*]]
 // LLVM:   invoke void @_ZN1AC1Ei(ptr {{.*}} %[[PTR]], i32 {{.*}})
@@ -191,9 +191,9 @@ A *deact_ternary(bool cond) { return (new A(makeB()), cond) ? nullptr : nullptr;
 // LLVM:   %[[ACTIVE_I1:.*]] = trunc i8 %[[ACTIVE_I8]] to i1
 // LLVM:   br i1 %[[ACTIVE_I1]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // LLVM: [[DO_DELETE]]:
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]])
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 
-// OGCG-LABEL: define dso_local ptr @_Z13deact_ternaryb(i1 zeroext %cond) {{.*}} personality ptr @__gxx_personality_v0 {
+// OGCG-LABEL: define dso_local ptr @_Z13deact_ternaryb(i1 %cond) {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG: entry:
 // OGCG:   %[[PTR:.*]] = call {{.*}} ptr @_Znwm(i64 1) #[[OGCG_ATTR_BUILTIN_NEW]]
 // OGCG:   store i1 true, ptr %[[ACTIVE:.*]]
@@ -208,7 +208,7 @@ A *deact_ternary(bool cond) { return (new A(makeB()), cond) ? nullptr : nullptr;
 // OGCG:   %[[IS_ACTIVE:.*]] = load i1, ptr %[[ACTIVE]]
 // OGCG:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]])
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 
 A *deact_while_cond(int n) {
   while ((new A(makeB()), n > 0))
@@ -229,7 +229,7 @@ A *deact_while_cond(int n) {
 // CIR:     } cleanup eh {
 // CIR:       %[[IS_ACTIVE:.*]] = cir.load{{.*}} %[[ACTIVE]] : !cir.ptr<!cir.bool>, !cir.bool
 // CIR:       cir.if %[[IS_ACTIVE]] {
-// CIR:         cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin}
+// CIR:         cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:       }
 // CIR:     }
 // CIR:     cir.condition({{.*}})
@@ -264,7 +264,7 @@ A *deact_while_cond(int n) {
 // LLVM:   %[[IS_ACTIVE:.*]] = trunc i8 %[[IS_ACTIVE_I8]] to i1
 // LLVM:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // LLVM: [[DO_DELETE]]:
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]]) #[[ATTR_BUILTIN_DEL]]
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[ATTR_BUILTIN_DEL]]
 // LLVM: [[SKIP_DELETE]]:
 // LLVM:   resume { ptr, i32 } {{.*}}
 
@@ -284,7 +284,7 @@ A *deact_while_cond(int n) {
 // OGCG:   %[[IS_ACTIVE:.*]] = load i1, ptr %[[ACTIVE]]
 // OGCG:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]])
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 
 A *deact_switch(int kind) {
   switch (kind) {
@@ -309,7 +309,7 @@ A *deact_switch(int kind) {
 // CIR:       } cleanup eh {
 // CIR:         %[[IS_ACTIVE:.*]] = cir.load{{.*}} %[[ACTIVE]] : !cir.ptr<!cir.bool>, !cir.bool
 // CIR:         cir.if %[[IS_ACTIVE]] {
-// CIR:           cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin}
+// CIR:           cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:         }
 // CIR:       }
 // CIR:     }
@@ -334,7 +334,7 @@ A *deact_switch(int kind) {
 // LLVM:   %[[ACTIVE_I1:.*]] = trunc i8 %[[ACTIVE_I8]] to i1
 // LLVM:   br i1 %[[ACTIVE_I1]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // LLVM: [[DO_DELETE]]:
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]])
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 // LLVM: [[DEFAULT]]:
 
 // OGCG-LABEL: define dso_local ptr @_Z12deact_switchi(i32 %kind) {{.*}} personality ptr @__gxx_personality_v0 {
@@ -356,7 +356,7 @@ A *deact_switch(int kind) {
 // OGCG:   %[[IS_ACTIVE:.*]] = load i1, ptr %[[ACTIVE]]
 // OGCG:   br i1 %[[IS_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPv(ptr %[[PTR]])
+// OGCG:   call void @_ZdlPv(ptr allocptr %[[PTR]])
 
 // LLVM-DAG: attributes #[[ATTR_BUILTIN_NEW]] = {{{.*}}builtin{{.*}}memory(inaccessiblemem: readwrite, errnomem: write){{.*}}}
 // LLVM-DAG: attributes #[[ATTR_BUILTIN_DEL]] = {{{.*}}builtin{{.*}}}
