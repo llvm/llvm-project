@@ -31,6 +31,7 @@ private:
   KindMapping kindMapping;
   bool convertComplexTypes = false;
   bool convertScalarTypesOnly = false;
+  bool preserveLogicalTypes = false;
 
   mlir::MemRefType convertMemrefBaseType(mlir::Type baseTy) const {
     if (auto charTy = mlir::dyn_cast<fir::CharacterType>(baseTy)) {
@@ -68,6 +69,8 @@ public:
     addConversion([](mlir::Type type) { return type; });
 
     addConversion([&](fir::LogicalType type) -> mlir::Type {
+      if (preserveLogicalTypes)
+        return type;
       return mlir::IntegerType::get(
           type.getContext(), kindMapping.getLogicalBitsize(type.getFKind()));
     });
@@ -92,6 +95,10 @@ public:
 
   /// Control whether only scalar types are considered during convertibleType.
   void setConvertScalarTypesOnly(bool value) { convertScalarTypesOnly = value; }
+
+  /// Control whether FIR logical types are preserved as memref element types
+  /// instead of being converted to integers.
+  void setPreserveLogicalTypes(bool value) { preserveLogicalTypes = value; }
 
   /// Return true if the given FIR type can be converted to a MemRef-typed
   /// descriptor. Uses the same `dyn_cast_ptrEleTy` / `box` recursion as

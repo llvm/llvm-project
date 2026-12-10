@@ -324,7 +324,12 @@ struct DAP final : public DAPTransport::MessageHandler {
   void RunExitCommands();
   void RunTerminateCommands();
 
-  /// Create a new SBTarget object from the given request arguments.
+  /// Create a target for `program`, with the target triple and platform from
+  /// the configuration.
+  ///
+  /// \param[in] program
+  ///     The executable to create the target from. Empty creates an empty
+  ///     target.
   ///
   /// \param[out] error
   ///     An SBError object that will contain an error description if
@@ -332,7 +337,8 @@ struct DAP final : public DAPTransport::MessageHandler {
   ///
   /// \return
   ///     An SBTarget object.
-  lldb::SBTarget CreateTarget(lldb::SBError &error);
+  lldb::SBTarget CreateTarget(const protocol::String &program,
+                              lldb::SBError &error);
 
   /// Set given target object as a current target for lldb-dap and start
   /// listening for its breakpoint events.
