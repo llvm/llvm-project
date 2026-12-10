@@ -1406,6 +1406,8 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
   Conf.SplitDwarfOutput = CGOpts.SplitDwarfOutput;
   for (const llvm::PassPluginLibraryInfo &Plugin : CI.getPassPlugins())
     Conf.PassPlugins.push_back(Plugin);
+  for (const std::string &Arg : CGOpts.PassPluginArgs)
+    Conf.PassPluginArgs.push_back(Arg);
   switch (Action) {
   case Backend_EmitNothing:
     Conf.PreCodeGenModuleHook = [](size_t Task, const llvm::Module &Mod) {
