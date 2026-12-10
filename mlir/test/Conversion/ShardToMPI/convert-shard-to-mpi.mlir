@@ -1,5 +1,16 @@
 // RUN: mlir-opt %s -convert-shard-to-mpi -canonicalize -split-input-file | FileCheck %s
 
+shard.grid @two_ranks_unit_input(shape = 2)
+
+// CHECK-LABEL: func.func @allgather_unit_input(
+// CHECK: mpi.allgather({{.*}}) : memref<1x3xf32>, memref<2x1x3xf32>
+// CHECK: memref.collapse_shape {{.*}} {{.*}} : memref<2x1x3xf32> into memref<2x3xf32>
+func.func @allgather_unit_input(%arg: tensor<1x3xf32>) -> tensor<2x3xf32> {
+  %result = shard.all_gather %arg on @two_ranks_unit_input grid_axes = [0] gather_axis = 0
+      : tensor<1x3xf32> -> tensor<2x3xf32>
+  return %result : tensor<2x3xf32>
+}
+
 // -----
 // CHECK: shard.grid @grid0
 shard.grid @grid0(shape = 3x4x5)
