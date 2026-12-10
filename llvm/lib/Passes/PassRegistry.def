@@ -250,7 +250,7 @@ MODULE_PASS_WITH_PARAMS(
     parseInternalizeGVs, "preserve-gv=GV")
 MODULE_PASS_WITH_PARAMS(
     "ipsccp", "IPSCCPPass", [](IPSCCPOptions Opts) { return IPSCCPPass(Opts); },
-    parseIPSCCPOptions, "no-func-spec;func-spec")
+    parseIPSCCPOptions, "no-func-spec;func-spec;func-spec-only")
 MODULE_PASS_WITH_PARAMS(
     "memprof-use", "MemProfUsePass",
     [](std::string Opts) { return MemProfUsePass(Opts); },

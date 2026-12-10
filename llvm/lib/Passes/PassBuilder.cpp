@@ -1485,18 +1485,27 @@ Expected<GVNOptions> parseGVNOptions(StringRef Params) {
 
 Expected<IPSCCPOptions> parseIPSCCPOptions(StringRef Params) {
   IPSCCPOptions Result;
+  bool FuncSpecDisabled = false;
   while (!Params.empty()) {
     StringRef ParamName;
     std::tie(ParamName, Params) = Params.split(';');
 
     bool Enable = !ParamName.consume_front("no-");
-    if (ParamName == "func-spec")
+    if (ParamName == "func-spec") {
       Result.setFuncSpec(Enable);
-    else
+      FuncSpecDisabled = !Enable;
+    } else if (ParamName == "func-spec-only") {
+      Result.setFuncSpecOnly(Enable);
+    } else {
       return make_error<StringError>(
           formatv("invalid IPSCCP pass parameter '{}'", ParamName).str(),
           inconvertibleErrorCode());
+    }
   }
+  if (Result.FuncSpecOnly && FuncSpecDisabled)
+    return make_error<StringError>(
+        "IPSCCP pass parameters 'func-spec-only' and 'no-func-spec' conflict",
+        inconvertibleErrorCode());
   return Result;
 }
 

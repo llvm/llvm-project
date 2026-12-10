@@ -136,8 +136,8 @@
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='cgscc(coro-split,coro-split<reuse-storage>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-42
 ; CHECK-42: cgscc(coro-split,coro-split<reuse-storage>)
 
-; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='ipsccp,ipsccp<func-spec>,ipsccp<no-func-spec>' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-43
-; CHECK-43: ipsccp,ipsccp,ipsccp<no-func-spec>
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='ipsccp,ipsccp<func-spec>,ipsccp<no-func-spec>,ipsccp<func-spec-only>' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-43
+; CHECK-43: ipsccp,ipsccp,ipsccp<no-func-spec>,ipsccp<func-spec-only>
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='embed-bitcode,embed-bitcode<thinlto>,embed-bitcode<emit-summary>,embed-bitcode<emit-summary;thinlto>' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-44
 ; CHECK-44: embed-bitcode,embed-bitcode<thinlto>,embed-bitcode<emit-summary>,embed-bitcode<thinlto;emit-summary>
@@ -159,3 +159,9 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(loop(loop-unroll-full,loop-unroll-full<>,loop-unroll-full<O3;only-when-forced;forget-scev>,loop-unroll-full<prepare-for-lto>,loop-unroll-full<no-only-when-forced;no-forget-scev;no-prepare-for-lto;O1>))' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-50
 ; CHECK-50: function(loop(loop-unroll-full<O2>,loop-unroll-full<O2>,loop-unroll-full<only-when-forced;forget-scev;O3>,loop-unroll-full<prepare-for-lto;O2>,loop-unroll-full<O1>))
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='default<O3>' < %s | FileCheck %s --check-prefixes=CHECK-51-O3
+; CHECK-51-O3: ipsccp<no-func-spec>,{{.*}}ipsccp<func-spec-only>
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='default<O2>' < %s | FileCheck %s --check-prefixes=CHECK-51-O2 '--implicit-check-not=ipsccp<func-spec-only>'
+; CHECK-51-O2: ipsccp

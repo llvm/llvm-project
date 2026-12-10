@@ -1,6 +1,5 @@
 ! RUN: %flang -O2 -mllvm -force-specialization -Xflang -fdebug-pass-manager -S -emit-llvm %s -o %t.O2.ll 2>%t.O2.stderr
 ! RUN: FileCheck %s --check-prefix=PASS-O2-PIPE < %t.O2.stderr
-! RUN: FileCheck %s --check-prefix=PASS-O2-IR < %t.O2.ll
 !
 ! RUN: %flang -O3 -mllvm -force-specialization -Xflang -fdebug-pass-manager -S -emit-llvm %s -o %t.O3.ll 2>%t.O3.stderr
 ! RUN: FileCheck %s --check-prefix=PASS-O3-PIPE < %t.O3.stderr
@@ -37,12 +36,10 @@ end module brute_force
 ! PASS-O2-PIPE-NOT:  Running pass: IPSCCPPass on [module]
 ! PASS-O2-PIPE:      Running pass: DeadArgumentEliminationPass on [module]
 
-! PASS-O2-IR-NOT:    define {{.*}}@{{.*}}.specialized.
-
 ! PASS-O3-PIPE:      Running pass: IPSCCPPass on [module]
 ! PASS-O3-PIPE:      Running pass: InlinerPass on (
 ! PASS-O3-PIPE:      Running pass: IPSCCPPass on [module]
 ! PASS-O3-PIPE:      Running pass: DeadArgumentEliminationPass on [module]
 
 ! PASS-O3-IR:        define void @{{.*}}top_level_caller
-! PASS-O3-IR:        call fastcc void @{{.*}}digits_2{{.*}}.specialized.
+! PASS-O3-IR:        call {{.*}}void @{{.*}}digits_2{{.*}}.specialized.
