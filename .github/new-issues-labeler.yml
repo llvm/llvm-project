@@ -101,10 +101,10 @@
   - '\b(LTO|ThinLTO)\b'
 
 'miscompilation':
-  - '/(miscompilation|miscompiles?)/i'
+  - '/(miscompilation|miscompiles?)/i'
 
 'PGO':
-  - '\bPGO\b'
+  - '\bPGO\b'
 
 'platform:android':
   - '/\bAndroid\b/i'
@@ -125,5 +125,5 @@
   - '/\bWindows\b\i'
 
 'tools:llubi':
- - '\bllubi\b'
+  - '\bllubi\b'
  
