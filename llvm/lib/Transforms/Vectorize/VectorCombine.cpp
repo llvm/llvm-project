@@ -78,7 +78,7 @@ public:
                 })),
         TTI(TTI), DT(DT), AA(AA), DL(DL), CostKind(CostKind),
         SQ(*DL, /*TLI=*/nullptr, &DT, &AC),
-        TryEarlyFoldsOnly(TryEarlyFoldsOnly) {}
+        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F) {}
 
   bool run();
 
@@ -5380,7 +5380,7 @@ bool VectorCombine::foldReduceAddCmpZero(Instruction &I) {
   // Summing NumElts lanes can consume up to log2(NumElts) sign bits. Require
   // strictly more headroom than that so the sum cannot wrap to zero.
   unsigned NumElts = VecTy->getNumElements();
-  unsigned NumSignBits = computeNumSignBits(Vec, *DL, SQ.AC, &I, &DT);
+  unsigned NumSignBits = computeNumSignBits(Vec, SQ);
   if (Log2_32(NumElts) >= NumSignBits)
     return false;
 
@@ -5526,6 +5526,12 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
       checkSVNonOpUses(SVI1A) || checkSVNonOpUses(SVI1B))
     return false;
 
+  // The new shuffles are inserted after the binop operands. A callbr result
+  // has no single insertion point after its definition.
+  if (any_of(InputShuffles,
+             [](Instruction *I) { return !I->getInsertionPointAfterDef(); }))
+    return false;
+
   // Collect all the uses that are shuffles that we can transform together. We
   // may not have a single shuffle, but a group that can all be transformed
   // together profitably.
@@ -5651,6 +5657,8 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
     auto *SV = dyn_cast<ShuffleVectorInst>(I);
     if (!SV)
       return M;
+    if (SV->getMaskValue(M) < 0)
+      return SV->getMaskValue(M);
     if (isa<UndefValue>(SV->getOperand(1)))
       if (auto *SSV = dyn_cast<ShuffleVectorInst>(SV->getOperand(0)))
         if (InputShuffles.contains(SSV))
@@ -6267,12 +6275,16 @@ static SmallVector<Value *, 8> getInstrOperandsAtIdx(ArrayRef<Value *> Members,
 /// can be rebuilt at the interleaved width.
 static bool canWidenDeinterleavedOperations(
     const VectorizeOptions &Opts, ArrayRef<Value *> Members,
-    DenseSet<Value *> &Visited, SmallPtrSetImpl<User *> &UndroppableUsers) {
+    DenseSet<Value *> &Visited,
+    DenseSet<SmallVector<Value *, 8>> &VisitedGroups,
+    SmallPtrSetImpl<User *> &UndroppableUsers) {
   unsigned Factor = Members.size();
   if (getCommonDeinterleavedSource(Members))
     return true;
 
-  if (all_of(Members, [&](Value *V) { return Visited.count(V); }))
+  // A value may have been visited as part of a different operand group.
+  SmallVector<Value *, 8> Group(Members);
+  if (VisitedGroups.contains(Group))
     return true;
 
   if (Visited.size() + Factor > Opts.vector_combine_max_scan_instrs)
@@ -6306,10 +6318,11 @@ static bool canWidenDeinterleavedOperations(
   for (unsigned Op = 0, E = getNumDataOperands(FirstInst); Op != E; ++Op) {
     SmallVector<Value *, 8> Operands = getInstrOperandsAtIdx(Members, Op);
     if (!getCommonSplatValue(Operands) &&
-        !canWidenDeinterleavedOperations(Opts, Operands, Visited,
+        !canWidenDeinterleavedOperations(Opts, Operands, Visited, VisitedGroups,
                                          UndroppableUsers))
       return false;
   }
+  VisitedGroups.insert(std::move(Group));
   return true;
 }
 
@@ -6433,8 +6446,9 @@ bool VectorCombine::foldInterleaveOfDeinterleaveChains(Instruction &I) {
   SmallVector<Value *, 8> RootMembers(Interleave->args());
   SmallPtrSet<User *, 4> UndroppableUsers;
   DenseSet<Value *> Visited;
+  DenseSet<SmallVector<Value *, 8>> VisitedGroups;
   if (!canWidenDeinterleavedOperations(Opts, RootMembers, Visited,
-                                       UndroppableUsers))
+                                       VisitedGroups, UndroppableUsers))
     return false;
   // Every users should be in the tree.
   if (!set_is_subset(UndroppableUsers, Visited))

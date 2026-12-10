@@ -772,12 +772,12 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[T_ADDR]], align 8, !nonnull [[META18:![0-9]+]], !align [[META19:![0-9]+]]
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    store i32 100, ptr [[X]], align 4
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[X1]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP3]], 1
-// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    store i32 [[ADD]], ptr [[X2]], align 4
 // CHECK:    ret void
 //
@@ -810,10 +810,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[A:%.*]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[A]], align 4
@@ -862,10 +862,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[A:%.*]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[A]], align 4
@@ -918,10 +918,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store i32 9, ptr [[DOTOMP_UB:%.*]], align 4
 // CHECK:    store i32 1, ptr [[DOTOMP_STRIDE:%.*]], align 4
 // CHECK:    store i32 0, ptr [[DOTOMP_IS_LAST:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[A:%.*]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP4:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
@@ -991,9 +991,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[P_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P1:%.*]], ptr align 4 [[TMP2]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP3]], [[TMP4]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
@@ -1016,9 +1016,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], [[TMP3]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
@@ -1076,9 +1076,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[MUL:%.*]] = mul nsw i32 [[TMP10]], 1
 // CHECK:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // CHECK:    store i32 [[ADD]], ptr [[I:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP12:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD3:%.*]] = add nsw i32 [[TMP11]], [[TMP12]]
 // CHECK:    [[TMP13:%.*]] = load i32, ptr [[SUM1]], align 4
@@ -1096,7 +1096,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    br label %[[OMP_LOOP_EXIT:.*]]
 // CHECK:       [[OMP_LOOP_EXIT]]:
 // CHECK:    call void @__kmpc_for_static_fini(ptr @[[GLOB2]], i32 [[TMP4]])
-// CHECK:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST:%.*]], i64 0, i64 0
+// CHECK:    [[TMP15:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST:%.*]], i64 0
 // CHECK:    store ptr [[SUM1]], ptr [[TMP15]], align 8
 // CHECK:    [[TMP16:%.*]] = call i32 @__kmpc_reduce_nowait(ptr @[[GLOB3:[0-9]+]], i32 [[TMP4]], i32 1, i64 8, ptr [[DOTOMP_REDUCTION_RED_LIST]], ptr @_Z18test_reduction_dsav.omp_outlined.omp.reduction.reduction_func, ptr @.gomp_critical_user_.reduction.var)
 // CHECK:    switch i32 [[TMP16]], label %[[DOTOMP_REDUCTION_DEFAULT:.*]] [
@@ -1125,9 +1125,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP2]], i64 0, i64 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
 // CHECK:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[TMP5]], align 4
@@ -1183,9 +1183,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[MUL:%.*]] = mul nsw i32 [[TMP9]], 1
 // CHECK:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // CHECK:    store i32 [[ADD]], ptr [[I:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP10:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[TMP10]], [[TMP11]]
 // CHECK:    [[TMP12:%.*]] = load i32, ptr [[I]], align 4
@@ -1253,9 +1253,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[MUL:%.*]] = mul nsw i32 [[TMP9]], 1
 // CHECK:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // CHECK:    store i32 [[ADD]], ptr [[I:%.*]], align 4, !llvm.access.group [[ACC_GRP22]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP10:%.*]] = load i32, ptr [[X]], align 4, !llvm.access.group [[ACC_GRP22]]
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[Y]], align 4, !llvm.access.group [[ACC_GRP22]]
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[TMP10]], [[TMP11]]
 // CHECK:    [[TMP12:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group [[ACC_GRP22]]
@@ -1326,10 +1326,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store i32 9, ptr [[DOTOMP_UB:%.*]], align 4
 // CHECK:    store i32 1, ptr [[DOTOMP_STRIDE:%.*]], align 4
 // CHECK:    store i32 0, ptr [[DOTOMP_IS_LAST:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[A:%.*]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP4:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
@@ -1386,20 +1386,20 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB1]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z9test_taskv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 48, i64 8, ptr @.omp_task_entry.)
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP6]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES]], ptr [[TMP3]], i32 0, i32 1
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T:%.*]], ptr [[TMP7]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP9]], ptr [[TMP8]], align 8
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T]], ptr [[TMP7]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP11]], ptr [[TMP10]], align 4
 // CHECK:    [[TMP12:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP3]])
@@ -1413,10 +1413,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -1429,11 +1429,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META26:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META29:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META31:![0-9]+]])
@@ -1463,20 +1463,20 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB1]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z22test_task_firstprivatev.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_0:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 48, i64 8, ptr @.omp_task_entry..11)
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_2:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP6]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_2]], ptr [[TMP3]], i32 0, i32 1
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_1:%.*]], ptr [[TMP7]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP9]], ptr [[TMP8]], align 8
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_1]], ptr [[TMP7]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP11]], ptr [[TMP10]], align 4
 // CHECK:    [[TMP12:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP3]])
@@ -1490,10 +1490,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_1:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_1]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -1506,11 +1506,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_2:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_2]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META37:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META40:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META42:![0-9]+]])
@@ -1542,24 +1542,24 @@ void test_target_map_orig_use_binding() {
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
 // CHECK:    store i32 0, ptr [[RA:%.*]], align 4
 // CHECK:    store i32 0, ptr [[RB:%.*]], align 4
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_3:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[RA]], ptr [[TMP2]], align 8
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_3]], ptr [[AGG_CAPTURED]], i32 0, i32 1
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED]], i64 8
 // CHECK:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_3]], ptr [[AGG_CAPTURED]], i32 0, i32 2
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED]], i64 16
 // CHECK:    store ptr [[RB]], ptr [[TMP4]], align 8
 // CHECK:    [[TMP5:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 48, i64 24, ptr @.omp_task_entry..14)
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_5:%.*]], ptr [[TMP5]], i32 0, i32 0
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP6]], i32 0, i32 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 0
 // CHECK:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP8]], ptr align 8 [[AGG_CAPTURED]], i64 24, i1 false)
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_5]], ptr [[TMP5]], i32 0, i32 1
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_4:%.*]], ptr [[TMP9]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 40
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP9]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP11]], ptr [[TMP10]], align 8
-// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_4]], ptr [[TMP9]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP9]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP13:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP13]], ptr [[TMP12]], align 4
 // CHECK:    [[TMP14:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP5]])
@@ -1574,10 +1574,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_4:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_4]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -1590,11 +1590,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_5:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_5]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META48:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META51:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META53:![0-9]+]])
@@ -1615,7 +1615,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP15:%.*]] = load ptr, ptr [[TMP9]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store i32 [[TMP14]], ptr [[TMP15]], align 4
 // CHECK:    [[TMP16:%.*]] = load i32, ptr [[TMP13]], align 4
-// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_3:%.*]], ptr [[TMP9]], i32 0, i32 2
+// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP9]], i64 16
 // CHECK:    [[TMP18:%.*]] = load ptr, ptr [[TMP17]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store i32 [[TMP16]], ptr [[TMP18]], align 4
 // CHECK:    ret i32 0
@@ -1627,40 +1627,40 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB1]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z16test_task_dependv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_6:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 48, i64 8, ptr @.omp_task_entry..17)
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_8:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP6]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_8]], ptr [[TMP3]], i32 0, i32 1
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_7:%.*]], ptr [[TMP7]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP9]], ptr [[TMP8]], align 8
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_7]], ptr [[TMP7]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP11]], ptr [[TMP10]], align 4
-// CHECK:    [[TMP12:%.*]] = getelementptr inbounds [2 x [[STRUCT_KMP_DEPEND_INFO:%.*]]], ptr [[DOTDEP_ARR_ADDR:%.*]], i64 0, i64 0
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP12:%.*]] = getelementptr inbounds i8, ptr [[DOTDEP_ARR_ADDR:%.*]], i64 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP13:%.*]] = ptrtoint ptr [[X1]] to i64
-// CHECK:    [[TMP14:%.*]] = getelementptr [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP12]], i64 0
-// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP14]], i32 0, i32 0
+// CHECK:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP12]], i64 0
+// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i64 0
 // CHECK:    store i64 [[TMP13]], ptr [[TMP15]], align 8
-// CHECK:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP14]], i32 0, i32 1
+// CHECK:    [[TMP16:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i64 8
 // CHECK:    store i64 4, ptr [[TMP16]], align 8
-// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP14]], i32 0, i32 2
+// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i64 16
 // CHECK:    store i8 1, ptr [[TMP17]], align 8
-// CHECK:    [[Y2:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[Y2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP18:%.*]] = ptrtoint ptr [[Y2]] to i64
-// CHECK:    [[TMP19:%.*]] = getelementptr [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP12]], i64 1
-// CHECK:    [[TMP20:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP19]], i32 0, i32 0
+// CHECK:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP12]], i64 24
+// CHECK:    [[TMP20:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP19]], i64 0
 // CHECK:    store i64 [[TMP18]], ptr [[TMP20]], align 8
-// CHECK:    [[TMP21:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP19]], i32 0, i32 1
+// CHECK:    [[TMP21:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP19]], i64 8
 // CHECK:    store i64 4, ptr [[TMP21]], align 8
-// CHECK:    [[TMP22:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_DEPEND_INFO]], ptr [[TMP19]], i32 0, i32 2
+// CHECK:    [[TMP22:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP19]], i64 16
 // CHECK:    store i8 1, ptr [[TMP22]], align 8
 // CHECK:    store i64 2, ptr [[DEP_COUNTER_ADDR:%.*]], align 8
 // CHECK:    [[TMP23:%.*]] = call i32 @__kmpc_omp_task_with_deps(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP3]], i32 2, ptr [[TMP12]], i32 0, ptr null)
@@ -1674,10 +1674,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_7:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_7]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -1690,11 +1690,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_8:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_8]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META59:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META62:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META64:![0-9]+]])
@@ -1724,30 +1724,30 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB1]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z14test_taskloop_v.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_9:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP2]], align 8
 // CHECK:    call void @__kmpc_taskgroup(ptr @[[GLOB1]], i32 [[TMP1]])
 // CHECK:    [[TMP3:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 88, i64 8, ptr @.omp_task_entry..20)
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_11:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12:%.*]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP6]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_11]], ptr [[TMP3]], i32 0, i32 1
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_10:%.*]], ptr [[TMP7]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 80
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP9]], ptr [[TMP8]], align 8
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_10]], ptr [[TMP7]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP11]], ptr [[TMP10]], align 4
-// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 5
+// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 40
 // CHECK:    store i64 0, ptr [[TMP12]], align 8
-// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 6
+// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 48
 // CHECK:    store i64 9, ptr [[TMP13]], align 8
-// CHECK:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 7
+// CHECK:    [[TMP14:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 56
 // CHECK:    store i64 1, ptr [[TMP14]], align 8
-// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 9
+// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 72
 // CHECK:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP15]], i8 0, i64 8, i1 false)
 // CHECK:    [[TMP16:%.*]] = load i64, ptr [[TMP14]], align 8
 // CHECK:    call void @__kmpc_taskloop(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP3]], i32 1, ptr [[TMP12]], ptr [[TMP13]], i64 [[TMP16]], i32 1, i32 0, i64 0, ptr null)
@@ -1762,10 +1762,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_10:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_10]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -1778,20 +1778,20 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_11:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_11]], ptr [[TMP3]], i32 0, i32 1
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 5
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 80
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 40
 // CHECK:    [[TMP10:%.*]] = load i64, ptr [[TMP9]], align 8
-// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 6
+// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 48
 // CHECK:    [[TMP12:%.*]] = load i64, ptr [[TMP11]], align 8
-// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 7
+// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 56
 // CHECK:    [[TMP14:%.*]] = load i64, ptr [[TMP13]], align 8
-// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 8
+// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 64
 // CHECK:    [[TMP16:%.*]] = load i32, ptr [[TMP15]], align 8
-// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 9
+// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 72
 // CHECK:    [[TMP18:%.*]] = load ptr, ptr [[TMP17]], align 8
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META70:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META73:![0-9]+]])
@@ -1851,9 +1851,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[AGG_TMP:%.*]], ptr align 4 [[P2]], i64 8, i1 false)
 // CHECK:    [[TMP0:%.*]] = load i64, ptr [[AGG_TMP]], align 4
 // CHECK:    [[CALL:%.*]] = call noundef i32 @_Z17test_template_basI5PointEiT_(i64 [[TMP0]])
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[AGG_TMP1:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP1:%.*]], i64 0
 // CHECK:    store i32 3, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[AGG_TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP1]], i64 4
 // CHECK:    store i32 4, ptr [[Y]], align 4
 // CHECK:    [[TMP1:%.*]] = load i64, ptr [[AGG_TMP1]], align 4
 // CHECK:    [[CALL2:%.*]] = call noundef i32 @_Z17test_template_basI5PointEiT_(i64 [[TMP1]])
@@ -1865,9 +1865,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[CALL6:%.*]] = call noundef i32 @_Z18test_template_taskI5PointEiT_(i64 [[TMP3]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[AGG_TMP7:%.*]], ptr align 4 [[P3]], i64 12, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[AGG_TMP7_COERCE:%.*]], ptr align 4 [[AGG_TMP7]], i64 12, i1 false)
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i32 }, ptr [[AGG_TMP7_COERCE]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP7_COERCE]], i64 0
 // CHECK:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 4
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i32 }, ptr [[AGG_TMP7_COERCE]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP7_COERCE]], i64 8
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 4
 // CHECK:    [[CALL8:%.*]] = call noundef i32 @_Z24test_template_3_bindingsI7Point3DEiT_(i64 [[TMP5]], i32 [[TMP7]])
 // CHECK:    ret void
@@ -1920,22 +1920,22 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store i64 [[P_COERCE]], ptr [[P:%.*]], align 4
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
 // CHECK:    store i32 0, ptr [[RESULT:%.*]], align 4
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_14:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[RESULT]], ptr [[TMP2]], align 8
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_14]], ptr [[AGG_CAPTURED]], i32 0, i32 1
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED]], i64 8
 // CHECK:    store ptr [[TMP0]], ptr [[TMP3]], align 8
 // CHECK:    [[TMP4:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 48, i64 16, ptr @.omp_task_entry..25)
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_16:%.*]], ptr [[TMP4]], i32 0, i32 0
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP5]], i32 0, i32 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP7]], ptr align 8 [[AGG_CAPTURED]], i64 16, i1 false)
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_16]], ptr [[TMP4]], i32 0, i32 1
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_15:%.*]], ptr [[TMP8]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 40
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP10:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP10]], ptr [[TMP9]], align 8
-// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_15]], ptr [[TMP8]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP12:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP12]], ptr [[TMP11]], align 4
 // CHECK:    [[TMP13:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP4]])
@@ -1947,9 +1947,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define linkonce_odr noundef i32 @_Z24test_template_3_bindingsI7Point3DEiT_(
 // CHECK-SAME: i64 [[P_COERCE0:%.*]], i32 [[P_COERCE1:%.*]]) #[[ATTR0]] comdat {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i32 }, ptr [[COERCE:%.*]], i32 0, i32 0
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE:%.*]], i64 0
 // CHECK:    store i64 [[P_COERCE0]], ptr [[TMP1]], align 4
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i32 }, ptr [[COERCE]], i32 0, i32 1
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // CHECK:    store i32 [[P_COERCE1]], ptr [[TMP2]], align 4
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 [[COERCE]], i64 12, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 12, i1 false)
@@ -1969,13 +1969,13 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store i32 0, ptr [[RESULT1:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP3]], [[TMP4]]
 // CHECK:    store i32 [[ADD]], ptr [[RESULT1]], align 4
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST:%.*]], i64 0, i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST:%.*]], i64 0
 // CHECK:    store ptr [[RESULT1]], ptr [[TMP5]], align 8
 // CHECK:    [[TMP6:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 4
@@ -2006,9 +2006,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP2]], i64 0, i64 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
 // CHECK:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[TMP5]], align 4
@@ -2025,10 +2025,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[A:%.*]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP4]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP5:%.*]] = load i32, ptr [[A]], align 4
@@ -2045,10 +2045,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_15:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_15]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -2061,11 +2061,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_16:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_16]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META83:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META86:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META88:![0-9]+]])
@@ -2100,16 +2100,16 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store i32 0, ptr [[RESULT1:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT3D:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT3D]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP3]], [[TMP4]]
-// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT3D]], ptr [[TMP2]], i32 0, i32 2
+// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 8
 // CHECK:    [[TMP5:%.*]] = load i32, ptr [[Z]], align 4
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[ADD]], [[TMP5]]
 // CHECK:    store i32 [[ADD2]], ptr [[RESULT1]], align 4
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST:%.*]], i64 0, i64 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST:%.*]], i64 0
 // CHECK:    store ptr [[RESULT1]], ptr [[TMP6]], align 8
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
@@ -2140,9 +2140,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP2]], i64 0, i64 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
 // CHECK:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[TMP5]], align 4
@@ -2219,12 +2219,12 @@ void test_target_map_orig_use_binding() {
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*]]:
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[ARR:%.*]], ptr align 4 @__const._Z17test_array_targetv.arr, i64 8, i1 false)
-// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds [2 x i32], ptr [[TMP0:%.*]], i64 0, i64 0
+// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds i8, ptr [[TMP0:%.*]], i64 0
 // CHECK:    br label %[[ARRAYINIT_BODY:.*]]
 // CHECK:       [[ARRAYINIT_BODY]]:
 // CHECK:    [[ARRAYINIT_INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ARRAYINIT_NEXT:%.*]], %[[ARRAYINIT_BODY]] ]
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [2 x i32], ptr [[ARR]], i64 0, i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[ARR]], i64 [[ARRAYINIT_INDEX]]
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[TMP1]], align 4
 // CHECK:    [[ARRAYINIT_NEXT]] = add nuw i64 [[ARRAYINIT_INDEX]], 1
@@ -2254,10 +2254,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x i32], ptr [[TMP1]], i64 0, i64 0
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[A:%.*]], align 4
-// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [2 x i32], ptr [[TMP1]], i64 0, i64 1
+// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[A]], align 4
@@ -2272,32 +2272,32 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*]]:
 // CHECK:    [[TMP1:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB1]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[ARR:%.*]], ptr align 4 @__const._Z15test_array_taskv.arr, i64 8, i1 false)
-// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds [2 x i32], ptr [[TMP0:%.*]], i64 0, i64 0
+// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds i8, ptr [[TMP0:%.*]], i64 0
 // CHECK:    br label %[[ARRAYINIT_BODY:.*]]
 // CHECK:       [[ARRAYINIT_BODY]]:
 // CHECK:    [[ARRAYINIT_INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ARRAYINIT_NEXT:%.*]], %[[ARRAYINIT_BODY]] ]
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [2 x i32], ptr [[ARR]], i64 0, i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[ARR]], i64 [[ARRAYINIT_INDEX]]
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CHECK:    store i32 [[TMP3]], ptr [[TMP2]], align 4
 // CHECK:    [[ARRAYINIT_NEXT]] = add nuw i64 [[ARRAYINIT_INDEX]], 1
 // CHECK:    [[ARRAYINIT_DONE:%.*]] = icmp eq i64 [[ARRAYINIT_NEXT]], 2
 // CHECK:    br i1 [[ARRAYINIT_DONE]], label %[[ARRAYINIT_END:.*]], label %[[ARRAYINIT_BODY]]
 // CHECK:       [[ARRAYINIT_END]]:
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_17:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP4]], align 8
 // CHECK:    [[TMP5:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP1]], i32 1, i64 48, i64 8, ptr @.omp_task_entry..30)
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_19:%.*]], ptr [[TMP5]], i32 0, i32 0
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP6]], i32 0, i32 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 0
 // CHECK:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP8]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_19]], ptr [[TMP5]], i32 0, i32 1
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_18:%.*]], ptr [[TMP9]], i32 0, i32 0
-// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [2 x i32], ptr [[TMP0]], i64 0, i64 0
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 40
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP9]], i64 0
+// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
 // CHECK:    store i32 [[TMP11]], ptr [[TMP10]], align 8
-// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_18]], ptr [[TMP9]], i32 0, i32 1
-// CHECK:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [2 x i32], ptr [[TMP0]], i64 0, i64 1
+// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP9]], i64 4
+// CHECK:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP13:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
 // CHECK:    store i32 [[TMP13]], ptr [[TMP12]], align 4
 // CHECK:    [[TMP14:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP1]], ptr [[TMP5]])
@@ -2311,10 +2311,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store ptr [[TMP2]], ptr [[DOTADDR2:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_18:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP4]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_18]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
 // CHECK:    store ptr [[TMP6]], ptr [[TMP7]], align 8
 // CHECK:    ret void
@@ -2327,11 +2327,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_19:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_19]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 40
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META95:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META98:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META100:![0-9]+]])
@@ -2374,18 +2374,18 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 4
 // CHECK:    call void @__kmpc_critical(ptr @[[GLOB1]], i32 [[TMP3]], ptr @.gomp_critical_user_.var)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP5:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP4]], [[TMP5]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
 // CHECK:    call void @__kmpc_end_critical(ptr @[[GLOB1]], i32 [[TMP3]], ptr @.gomp_critical_user_.var)
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_20:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP1]], ptr [[TMP6]], align 8
 // CHECK:    [[TMP7:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP3]], i32 1, i64 40, i64 8, ptr @.omp_task_entry..32)
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_21:%.*]], ptr [[TMP7]], i32 0, i32 0
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP8]], i32 0, i32 0
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP7]], i64 0
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i64 0
 // CHECK:    [[TMP10:%.*]] = load ptr, ptr [[TMP9]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP10]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
 // CHECK:    [[TMP11:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP3]], ptr [[TMP7]])
@@ -2399,9 +2399,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_21:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META106:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META109:![0-9]+]])
@@ -2417,7 +2417,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP10:%.*]] = load i32, ptr [[TMP9]], align 4
 // CHECK:    [[TMP11:%.*]] = load ptr, ptr [[TMP8]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[Y_I:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP11]], i32 0, i32 1
+// CHECK:    [[Y_I:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP11]], i64 4
 // CHECK:    [[TMP12:%.*]] = load i32, ptr [[Y_I]], align 4
 // CHECK:    [[MUL_I:%.*]] = mul nsw i32 [[TMP10]], [[TMP12]]
 // CHECK:    store i32 [[MUL_I]], ptr [[PRODUCT_I:%.*]], align 4, !noalias [[META115]]
@@ -2445,12 +2445,12 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP2]], ptr [[OMP_BINDING_REF:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[OMP_BINDING_REF]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP5]], ptr [[OMP_BINDING_REF1:%.*]], align 8
 // CHECK:    [[TMP6:%.*]] = load ptr, ptr [[OMP_BINDING_REF1]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP6]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 4
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP4]], [[TMP7]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
@@ -2473,9 +2473,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], [[TMP3]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
@@ -2502,15 +2502,15 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP5:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP4]], [[TMP5]]
-// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP6:%.*]] = load i32, ptr [[X2]], align 4
 // CHECK:    [[ADD3:%.*]] = add nsw i32 [[ADD]], [[TMP6]]
-// CHECK:    [[Y4:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[Y4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[Y4]], align 4
 // CHECK:    [[ADD5:%.*]] = add nsw i32 [[ADD3]], [[TMP7]]
 // CHECK:    store i32 [[ADD5]], ptr [[SUM:%.*]], align 4
@@ -2540,15 +2540,15 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP4:%.*]] = load ptr, ptr [[P1_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P12:%.*]], ptr align 4 [[TMP4]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP5:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP6:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP5]], [[TMP6]]
-// CHECK:    [[X3:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[X3]], align 4
 // CHECK:    [[ADD4:%.*]] = add nsw i32 [[ADD]], [[TMP7]]
-// CHECK:    [[Y5:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[Y5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 4
 // CHECK:    [[TMP8:%.*]] = load i32, ptr [[Y5]], align 4
 // CHECK:    [[ADD6:%.*]] = add nsw i32 [[ADD4]], [[TMP8]]
 // CHECK:    store i32 [[ADD6]], ptr [[RESULT:%.*]], align 4
@@ -2559,12 +2559,12 @@ void test_target_map_orig_use_binding() {
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*]]:
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[ARR:%.*]], ptr align 4 @__const._Z21test_array_3_elementsv.arr, i64 12, i1 false)
-// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds [3 x i32], ptr [[TMP0:%.*]], i64 0, i64 0
+// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds i8, ptr [[TMP0:%.*]], i64 0
 // CHECK:    br label %[[ARRAYINIT_BODY:.*]]
 // CHECK:       [[ARRAYINIT_BODY]]:
 // CHECK:    [[ARRAYINIT_INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ARRAYINIT_NEXT:%.*]], %[[ARRAYINIT_BODY]] ]
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [3 x i32], ptr [[ARR]], i64 0, i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[ARR]], i64 [[ARRAYINIT_INDEX]]
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[TMP1]], align 4
 // CHECK:    [[ARRAYINIT_NEXT]] = add nuw i64 [[ARRAYINIT_INDEX]], 1
@@ -2582,12 +2582,12 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds [3 x i32], ptr [[TMP1]], i64 0, i64 0
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [3 x i32], ptr [[TMP1]], i64 0, i64 1
+// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], [[TMP3]]
-// CHECK:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [3 x i32], ptr [[TMP1]], i64 0, i64 2
+// CHECK:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
 // CHECK:    [[ADD3:%.*]] = add nsw i32 [[ADD]], [[TMP4]]
 // CHECK:    store i32 [[ADD3]], ptr [[SUM:%.*]], align 4
@@ -2616,9 +2616,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP5:%.*]] = icmp ne i32 [[TMP4]], 0
 // CHECK:    br i1 [[TMP5]], label %[[OMP_IF_THEN:.*]], label %[[OMP_IF_END:.*]]
 // CHECK:       [[OMP_IF_THEN]]:
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP6:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP6]], [[TMP7]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
@@ -2671,17 +2671,17 @@ void test_target_map_orig_use_binding() {
 // CHECK:      i32 1, label %[[DOTOMP_SECTIONS_CASE1:.*]]
 // CHECK:    ]
 // CHECK:       [[DOTOMP_SECTIONS_CASE]]:
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP11:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP12:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP11]], [[TMP12]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
 // CHECK:    br label %[[DOTOMP_SECTIONS_EXIT]]
 // CHECK:       [[DOTOMP_SECTIONS_CASE1]]:
-// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP13:%.*]] = load i32, ptr [[X2]], align 4
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP14:%.*]] = load i32, ptr [[Y3]], align 4
 // CHECK:    [[SUB:%.*]] = sub nsw i32 [[TMP13]], [[TMP14]]
 // CHECK:    store i32 [[SUB]], ptr [[DIFF:%.*]], align 4
@@ -2725,9 +2725,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], [[TMP3]]
 // CHECK:    store i32 [[ADD]], ptr [[SUM:%.*]], align 4
@@ -2750,9 +2750,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[MUL:%.*]] = mul nsw i32 [[TMP2]], 1
 // CHECK:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // CHECK:    store i32 [[ADD]], ptr [[I:%.*]], align 4, !llvm.access.group [[ACC_GRP116]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[X]], align 4, !llvm.access.group [[ACC_GRP116]]
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Y]], align 4, !llvm.access.group [[ACC_GRP116]]
 // CHECK:    [[ADD1:%.*]] = add nsw i32 [[TMP3]], [[TMP4]]
 // CHECK:    [[TMP5:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group [[ACC_GRP116]]
@@ -2788,7 +2788,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[ADD:%.*]] = add nsw i32 0, [[MUL]]
 // CHECK:    store i32 [[ADD]], ptr [[I:%.*]], align 4, !llvm.access.group [[ACC_GRP119]]
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group [[ACC_GRP119]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    store i32 [[TMP3]], ptr [[X]], align 4, !llvm.access.group [[ACC_GRP119]]
 // CHECK:    br label %[[OMP_BODY_CONTINUE:.*]]
 // CHECK:       [[OMP_BODY_CONTINUE]]:
@@ -2808,10 +2808,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z21test_simd_lastprivatev.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    store ptr [[X]], ptr [[A:%.*]], align 8
 // CHECK:    store i32 0, ptr [[DOTOMP_IV:%.*]], align 4
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    br label %[[OMP_INNER_FOR_COND:.*]]
 // CHECK:       [[OMP_INNER_FOR_COND]]:
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[DOTOMP_IV]], align 4, !llvm.access.group [[ACC_GRP122:![0-9]+]]
@@ -2873,7 +2873,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[B:%.*]], align 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[B]], align 4
@@ -2905,7 +2905,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 @__const._Z14test_shadowingv., i64 8, i1 false)
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 0, ptr @_Z14test_shadowingv.omp_outlined)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    call void @_Z3usei(i32 noundef [[TMP1]])
 // CHECK:    ret void
@@ -2919,7 +2919,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[A:%.*]], align 4
 // CHECK:    call void @_Z3usei(i32 noundef [[TMP1]])
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 @"__const.<captured>.", i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    call void @_Z3usei(i32 noundef [[TMP2]])
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[A]], align 4
@@ -2968,7 +2968,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    call void @_Z3usei(i32 noundef [[TMP2]])
 // CHECK:    ret void
@@ -2980,7 +2980,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z19test_linear_bindingv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
 // CHECK:    store i32 0, ptr [[DOTOMP_IV:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP1]], ptr [[DOTLINEAR_START:%.*]], align 4
 // CHECK:    br label %[[OMP_INNER_FOR_COND:.*]]
@@ -3013,9 +3013,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    br label %[[OMP_INNER_FOR_COND]], !llvm.loop [[LOOP129:![0-9]+]]
 // CHECK:       [[OMP_INNER_FOR_END]]:
 // CHECK:    store i32 10, ptr [[I]], align 4
-// CHECK:    [[X5:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP9:%.*]] = load i32, ptr [[A]], align 4
-// CHECK:    [[X6:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    store i32 [[TMP9]], ptr [[X6]], align 4
 // CHECK:    ret void
 //
@@ -3025,10 +3025,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z24test_lastprivate_bindingv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    store ptr [[X]], ptr [[A:%.*]], align 8
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z24test_lastprivate_bindingv.omp_outlined, ptr [[TMP0]])
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[X1]], align 4
 // CHECK:    call void @_Z3usei(i32 noundef [[TMP1]])
 // CHECK:    ret void
@@ -3045,7 +3045,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store i32 9, ptr [[DOTOMP_UB:%.*]], align 4
 // CHECK:    store i32 1, ptr [[DOTOMP_STRIDE:%.*]], align 4
 // CHECK:    store i32 0, ptr [[DOTOMP_IS_LAST:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 4
 // CHECK:    call void @__kmpc_for_static_init_4(ptr @[[GLOB2]], i32 [[TMP3]], i32 34, ptr [[DOTOMP_IS_LAST]], ptr [[DOTOMP_LB]], ptr [[DOTOMP_UB]], ptr [[DOTOMP_STRIDE]], i32 1, i32 1)
@@ -3115,11 +3115,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P2:%.*]], ptr align 4 @"__const.<captured>.p2", i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P2]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP1]], 1
 // CHECK:    store i32 [[ADD]], ptr [[X]], align 4
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X1]], align 4
 // CHECK:    call void @_Z3usei(i32 noundef [[TMP2]])
 // CHECK:    ret void
@@ -3128,9 +3128,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z31test_firstprivate_nontrivial_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[X]], i32 noundef 10)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], i32 noundef 20)
 // CHECK:    call void @_ZN4PairC1ERKS_(ptr noundef nonnull align 4 dereferenceable(16) [[TMP0:%.*]], ptr noundef nonnull align 4 dereferenceable(16) [[P]])
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z31test_firstprivate_nontrivial_sbv.omp_outlined, ptr [[TMP0]])
@@ -3168,9 +3168,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[X]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[A]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3210,10 +3210,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store i32 [[V]], ptr [[V_ADDR:%.*]], align 4
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP0:%.*]] = load i32, ptr [[V_ADDR]], align 4
 // CHECK:    store i32 [[TMP0]], ptr [[VALUE]], align 4
-// CHECK:    [[COPY_COUNT:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[COPY_COUNT:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 4
 // CHECK:    store i32 0, ptr [[COPY_COUNT]], align 4
 // CHECK:    ret void
 //
@@ -3224,13 +3224,13 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[X]], ptr noundef nonnull align 4 dereferenceable(8) [[X2]])
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], ptr noundef nonnull align 4 dereferenceable(8) [[Y3]])
 // CHECK:    ret void
 //
@@ -3241,14 +3241,14 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[OTHER]], ptr [[OTHER_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[OTHER_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[VALUE2:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[VALUE2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[VALUE2]], align 4
 // CHECK:    store i32 [[TMP1]], ptr [[VALUE]], align 4
-// CHECK:    [[COPY_COUNT:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[COPY_COUNT:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 4
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[OTHER_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[COPY_COUNT3:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[COPY_COUNT3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[COPY_COUNT3]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP3]], 1
 // CHECK:    store i32 [[ADD]], ptr [[COPY_COUNT]], align 4
@@ -3268,9 +3268,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[Y]]) #[[ATTR3]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[X]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3278,9 +3278,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z32test_firstprivate_ref_binding_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[X]], i32 noundef 10)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], i32 noundef 20)
 // CHECK:    store ptr [[P]], ptr [[TMP0:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8, !nonnull [[META18]], !align [[META19]]
@@ -3300,9 +3300,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP2]], ptr [[OMP_BINDING_REF:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[OMP_BINDING_REF]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[X]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[A]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3310,9 +3310,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z38test_firstprivate_const_ref_binding_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[X]], i32 noundef 10)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], i32 noundef 20)
 // CHECK:    store ptr [[P]], ptr [[TMP0:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8, !nonnull [[META18]], !align [[META19]]
@@ -3332,9 +3332,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP2]], ptr [[OMP_BINDING_REF:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[OMP_BINDING_REF]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[X]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[A]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3342,9 +3342,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z38test_firstprivate_multiple_bindings_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[X]], i32 noundef 10)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], i32 noundef 20)
 // CHECK:    call void @_ZN4PairC1ERKS_(ptr noundef nonnull align 4 dereferenceable(16) [[TMP0:%.*]], ptr noundef nonnull align 4 dereferenceable(16) [[P]])
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z38test_firstprivate_multiple_bindings_sbv.omp_outlined, ptr [[TMP0]])
@@ -3360,13 +3360,13 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[X]])
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[B:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[Y]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[VALUE]], align 4
-// CHECK:    [[VALUE1:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[B]], i32 0, i32 0
+// CHECK:    [[VALUE1:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[VALUE1]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], [[TMP3]]
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[B]]) #[[ATTR3]]
@@ -3377,9 +3377,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z36test_firstprivate_with_destructor_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN8WithDtorC1Ei(ptr noundef nonnull align 8 dereferenceable(8) [[X]], i32 noundef 100)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN8WithDtorC1Ei(ptr noundef nonnull align 8 dereferenceable(8) [[Y]], i32 noundef 200)
 // CHECK:    call void @_ZN12PairWithDtorC1ERKS_(ptr noundef nonnull align 8 dereferenceable(16) [[TMP0:%.*]], ptr noundef nonnull align 8 dereferenceable(16) [[P]])
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z36test_firstprivate_with_destructor_sbv.omp_outlined, ptr [[TMP0]])
@@ -3417,9 +3417,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META131:![0-9]+]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN8WithDtorC1ERKS_(ptr noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[X]])
-// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_WITHDTOR:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[PTR]], align 8
 // CHECK:    call void @_ZN8WithDtorD1Ev(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) [[A]]) #[[ATTR3]]
 // CHECK:    ret void
@@ -3460,7 +3460,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store i32 [[V]], ptr [[V_ADDR:%.*]], align 4
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_WITHDTOR:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[CALL:%.*]] = call noalias noundef nonnull ptr @_Znwm(i64 noundef 4) #[[ATTR14:[0-9]+]]
 // CHECK:    [[TMP0:%.*]] = load i32, ptr [[V_ADDR]], align 4
 // CHECK:    store i32 [[TMP0]], ptr [[CALL]], align 4
@@ -3474,13 +3474,13 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META131]]
-// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN8WithDtorC1ERKS_(ptr noundef nonnull align 8 dereferenceable(8) [[X]], ptr noundef nonnull align 8 dereferenceable(8) [[X2]])
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META131]]
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 8
 // CHECK:    call void @_ZN8WithDtorC1ERKS_(ptr noundef nonnull align 8 dereferenceable(8) [[Y]], ptr noundef nonnull align 8 dereferenceable(8) [[Y3]])
 // CHECK:    ret void
 //
@@ -3491,10 +3491,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[OTHER]], ptr [[OTHER_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_WITHDTOR:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[CALL:%.*]] = call noalias noundef nonnull ptr @_Znwm(i64 noundef 4) #[[ATTR14]]
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[OTHER_ADDR]], align 8, !nonnull [[META18]], !align [[META131]]
-// CHECK:    [[PTR2:%.*]] = getelementptr inbounds nuw [[STRUCT_WITHDTOR]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[PTR2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR2]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[CALL]], align 4
@@ -3507,7 +3507,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_WITHDTOR:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR]], align 8
 // CHECK:    [[ISNULL:%.*]] = icmp eq ptr [[TMP0]], null
 // CHECK:    br i1 [[ISNULL]], label %[[DELETE_END:.*]], label %[[DELETE_NOTNULL:.*]]
@@ -3523,9 +3523,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR:%.*]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 8
 // CHECK:    call void @_ZN8WithDtorD1Ev(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) [[Y]]) #[[ATTR3]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIRWITHDTOR]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    call void @_ZN8WithDtorD1Ev(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) [[X]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3534,38 +3534,38 @@ void test_target_map_orig_use_binding() {
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*]]:
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[ARR:%.*]], i32 noundef 1)
-// CHECK:    [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[ARR]], i64 1
+// CHECK:    [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr [[ARR]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[ARRAYINIT_ELEMENT]], i32 noundef 2)
-// CHECK:    [[ARRAYINIT_ELEMENT1:%.*]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY]], ptr [[ARR]], i64 2
+// CHECK:    [[ARRAYINIT_ELEMENT1:%.*]] = getelementptr inbounds i8, ptr [[ARR]], i64 16
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[ARRAYINIT_ELEMENT1]], i32 noundef 3)
-// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds [3 x [[STRUCT_NONTRIVIALCOPY]]], ptr [[TMP0:%.*]], i64 0, i64 0
+// CHECK:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds i8, ptr [[TMP0:%.*]], i64 0
 // CHECK:    br label %[[ARRAYINIT_BODY:.*]]
 // CHECK:       [[ARRAYINIT_BODY]]:
 // CHECK:    [[ARRAYINIT_INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ARRAYINIT_NEXT:%.*]], %[[ARRAYINIT_BODY]] ]
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY]], ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [3 x [[STRUCT_NONTRIVIALCOPY]]], ptr [[ARR]], i64 0, i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[ARRAYINIT_INDEX]]
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[TMP1]], ptr noundef nonnull align 4 dereferenceable(8) [[ARRAYIDX]])
 // CHECK:    [[ARRAYINIT_NEXT]] = add nuw i64 [[ARRAYINIT_INDEX]], 1
 // CHECK:    [[ARRAYINIT_DONE:%.*]] = icmp eq i64 [[ARRAYINIT_NEXT]], 3
 // CHECK:    br i1 [[ARRAYINIT_DONE]], label %[[ARRAYINIT_END:.*]], label %[[ARRAYINIT_BODY]]
 // CHECK:       [[ARRAYINIT_END]]:
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z35test_firstprivate_array_bindings_sbv.omp_outlined, ptr [[TMP0]])
-// CHECK:    [[ARRAY_BEGIN:%.*]] = getelementptr inbounds [3 x [[STRUCT_NONTRIVIALCOPY]]], ptr [[TMP0]], i32 0, i32 0
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY]], ptr [[ARRAY_BEGIN]], i64 3
+// CHECK:    [[ARRAY_BEGIN:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_BEGIN]], i64 24
 // CHECK:    br label %[[ARRAYDESTROY_BODY:.*]]
 // CHECK:       [[ARRAYDESTROY_BODY]]:
 // CHECK:    [[ARRAYDESTROY_ELEMENTPAST:%.*]] = phi ptr [ [[TMP2]], %[[ARRAYINIT_END]] ], [ [[ARRAYDESTROY_ELEMENT:%.*]], %[[ARRAYDESTROY_BODY]] ]
-// CHECK:    [[ARRAYDESTROY_ELEMENT]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY]], ptr [[ARRAYDESTROY_ELEMENTPAST]], i64 -1
+// CHECK:    [[ARRAYDESTROY_ELEMENT]] = getelementptr inbounds i8, ptr [[ARRAYDESTROY_ELEMENTPAST]], i64 -8
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[ARRAYDESTROY_ELEMENT]]) #[[ATTR3]]
 // CHECK:    [[ARRAYDESTROY_DONE:%.*]] = icmp eq ptr [[ARRAYDESTROY_ELEMENT]], [[ARRAY_BEGIN]]
 // CHECK:    br i1 [[ARRAYDESTROY_DONE]], label %[[ARRAYDESTROY_DONE2:.*]], label %[[ARRAYDESTROY_BODY]]
 // CHECK:       [[ARRAYDESTROY_DONE2]]:
-// CHECK:    [[ARRAY_BEGIN3:%.*]] = getelementptr inbounds [3 x [[STRUCT_NONTRIVIALCOPY]]], ptr [[ARR]], i32 0, i32 0
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY]], ptr [[ARRAY_BEGIN3]], i64 3
+// CHECK:    [[ARRAY_BEGIN3:%.*]] = getelementptr inbounds i8, ptr [[ARR]], i64 0
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_BEGIN3]], i64 24
 // CHECK:    br label %[[ARRAYDESTROY_BODY4:.*]]
 // CHECK:       [[ARRAYDESTROY_BODY4]]:
 // CHECK:    [[ARRAYDESTROY_ELEMENTPAST5:%.*]] = phi ptr [ [[TMP3]], %[[ARRAYDESTROY_DONE2]] ], [ [[ARRAYDESTROY_ELEMENT6:%.*]], %[[ARRAYDESTROY_BODY4]] ]
-// CHECK:    [[ARRAYDESTROY_ELEMENT6]] = getelementptr inbounds [[STRUCT_NONTRIVIALCOPY]], ptr [[ARRAYDESTROY_ELEMENTPAST5]], i64 -1
+// CHECK:    [[ARRAYDESTROY_ELEMENT6]] = getelementptr inbounds i8, ptr [[ARRAYDESTROY_ELEMENTPAST5]], i64 -8
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[ARRAYDESTROY_ELEMENT6]]) #[[ATTR3]]
 // CHECK:    [[ARRAYDESTROY_DONE7:%.*]] = icmp eq ptr [[ARRAYDESTROY_ELEMENT6]], [[ARRAY_BEGIN3]]
 // CHECK:    br i1 [[ARRAYDESTROY_DONE7]], label %[[ARRAYDESTROY_DONE8:.*]], label %[[ARRAYDESTROY_BODY4]]
@@ -3580,18 +3580,18 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds [3 x [[STRUCT_NONTRIVIALCOPY:%.*]]], ptr [[TMP1]], i64 0, i64 0
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[ARRAYIDX]])
-// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [3 x [[STRUCT_NONTRIVIALCOPY]]], ptr [[TMP1]], i64 0, i64 1
+// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[B:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[ARRAYIDX1]])
-// CHECK:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [3 x [[STRUCT_NONTRIVIALCOPY]]], ptr [[TMP1]], i64 0, i64 2
+// CHECK:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 16
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[C:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[ARRAYIDX2]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[VALUE]], align 4
-// CHECK:    [[VALUE3:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[B]], i32 0, i32 0
+// CHECK:    [[VALUE3:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[VALUE3]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], [[TMP3]]
-// CHECK:    [[VALUE4:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[C]], i32 0, i32 0
+// CHECK:    [[VALUE4:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[VALUE4]], align 4
 // CHECK:    [[ADD5:%.*]] = add nsw i32 [[ADD]], [[TMP4]]
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[C]]) #[[ATTR3]]
@@ -3603,9 +3603,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z34test_firstprivate_nested_struct_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER:%.*]], ptr [[O:%.*]], i32 0, i32 0
+// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[O:%.*]], i64 0
 // CHECK:    call void @_ZN5InnerC1Ei(ptr noundef nonnull align 4 dereferenceable(4) [[I1]], i32 noundef 5)
-// CHECK:    [[I2:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[O]], i32 0, i32 1
+// CHECK:    [[I2:%.*]] = getelementptr inbounds nuw i8, ptr [[O]], i64 4
 // CHECK:    call void @_ZN5InnerC1Ei(ptr noundef nonnull align 4 dereferenceable(4) [[I2]], i32 noundef 10)
 // CHECK:    call void @_ZN5OuterC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[TMP0:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[O]])
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z34test_firstprivate_nested_struct_sbv.omp_outlined, ptr [[TMP0]])
@@ -3643,9 +3643,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN5InnerC1ERKS_(ptr noundef nonnull align 4 dereferenceable(4) [[X:%.*]], ptr noundef nonnull align 4 dereferenceable(4) [[I1]])
-// CHECK:    [[VAL:%.*]] = getelementptr inbounds nuw [[STRUCT_INNER:%.*]], ptr [[X]], i32 0, i32 0
+// CHECK:    [[VAL:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // CHECK:    call void @_ZN5InnerD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[X]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3685,7 +3685,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store i32 [[V]], ptr [[V_ADDR:%.*]], align 4
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[VAL:%.*]] = getelementptr inbounds nuw [[STRUCT_INNER:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[VAL:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP0:%.*]] = load i32, ptr [[V_ADDR]], align 4
 // CHECK:    store i32 [[TMP0]], ptr [[VAL]], align 4
 // CHECK:    ret void
@@ -3697,13 +3697,13 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[I12:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[I12:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    call void @_ZN5InnerC1ERKS_(ptr noundef nonnull align 4 dereferenceable(4) [[I1]], ptr noundef nonnull align 4 dereferenceable(4) [[I12]])
-// CHECK:    [[I2:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[I2:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 4
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[I23:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[TMP2]], i32 0, i32 1
+// CHECK:    [[I23:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK:    call void @_ZN5InnerC1ERKS_(ptr noundef nonnull align 4 dereferenceable(4) [[I2]], ptr noundef nonnull align 4 dereferenceable(4) [[I23]])
 // CHECK:    ret void
 //
@@ -3714,9 +3714,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    store ptr [[O]], ptr [[O_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[VAL:%.*]] = getelementptr inbounds nuw [[STRUCT_INNER:%.*]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[VAL:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[O_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[VAL2:%.*]] = getelementptr inbounds nuw [[STRUCT_INNER]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[VAL2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = load i32, ptr [[VAL2]], align 4
 // CHECK:    [[MUL:%.*]] = mul nsw i32 [[TMP1]], 2
 // CHECK:    store i32 [[MUL]], ptr [[VAL]], align 4
@@ -3736,9 +3736,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    store ptr [[THIS]], ptr [[THIS_ADDR:%.*]], align 8
 // CHECK:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK:    [[I2:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER:%.*]], ptr [[THIS1]], i32 0, i32 1
+// CHECK:    [[I2:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 4
 // CHECK:    call void @_ZN5InnerD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[I2]]) #[[ATTR3]]
-// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[THIS1]], i32 0, i32 0
+// CHECK:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
 // CHECK:    call void @_ZN5InnerD1Ev(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) [[I1]]) #[[ATTR3]]
 // CHECK:    ret void
 //
@@ -3746,9 +3746,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z46test_firstprivate_ref_binding_both_bindings_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[X]], i32 noundef 10)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], i32 noundef 20)
 // CHECK:    store ptr [[P]], ptr [[TMP0:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8, !nonnull [[META18]], !align [[META19]]
@@ -3768,16 +3768,16 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP2]], ptr [[OMP_BINDING_REF:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[OMP_BINDING_REF]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[X]])
 // CHECK:    [[TMP4:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP4]], ptr [[OMP_BINDING_REF1:%.*]], align 8
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[OMP_BINDING_REF1]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[TMP5]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[B:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[Y]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    [[TMP6:%.*]] = load i32, ptr [[VALUE]], align 4
-// CHECK:    [[VALUE2:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[B]], i32 0, i32 0
+// CHECK:    [[VALUE2:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[VALUE2]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP6]], [[TMP7]]
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[B]]) #[[ATTR3]]
@@ -3788,9 +3788,9 @@ void test_target_map_orig_use_binding() {
 // CHECK-LABEL: define dso_local void @_Z52test_firstprivate_const_ref_binding_both_bindings_sbv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[P:%.*]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[P:%.*]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[X]], i32 noundef 10)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[P]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1Ei(ptr noundef nonnull align 4 dereferenceable(8) [[Y]], i32 noundef 20)
 // CHECK:    store ptr [[P]], ptr [[TMP0:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8, !nonnull [[META18]], !align [[META19]]
@@ -3810,16 +3810,16 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP2]], ptr [[OMP_BINDING_REF:%.*]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[OMP_BINDING_REF]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR:%.*]], ptr [[TMP3]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[X]])
 // CHECK:    [[TMP4:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    store ptr [[TMP4]], ptr [[OMP_BINDING_REF1:%.*]], align 8
 // CHECK:    [[TMP5:%.*]] = load ptr, ptr [[OMP_BINDING_REF1]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_PAIR]], ptr [[TMP5]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 8
 // CHECK:    call void @_ZN14NonTrivialCopyC1ERKS_(ptr noundef nonnull align 4 dereferenceable(8) [[B:%.*]], ptr noundef nonnull align 4 dereferenceable(8) [[Y]])
-// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK:    [[VALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK:    [[TMP6:%.*]] = load i32, ptr [[VALUE]], align 4
-// CHECK:    [[VALUE2:%.*]] = getelementptr inbounds nuw [[STRUCT_NONTRIVIALCOPY]], ptr [[B]], i32 0, i32 0
+// CHECK:    [[VALUE2:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // CHECK:    [[TMP7:%.*]] = load i32, ptr [[VALUE2]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP6]], [[TMP7]]
 // CHECK:    call void @_ZN14NonTrivialCopyD1Ev(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) [[B]]) #[[ATTR3]]
@@ -3832,8 +3832,8 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z36test_lambda_capture_binding_by_valuev.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw [[CLASS_ANON:%.*]], ptr [[LAMBDA:%.*]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[LAMBDA:%.*]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[TMP1]], align 4
 // CHECK:    [[CALL:%.*]] = call noundef i32 @"_ZZ36test_lambda_capture_binding_by_valuevENK3$_0clEv"(ptr noundef nonnull align 4 dereferenceable(4) [[LAMBDA]])
@@ -3846,8 +3846,8 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z34test_lambda_capture_binding_by_refv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_22:%.*]], ptr [[LAMBDA:%.*]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[LAMBDA:%.*]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    store ptr [[X]], ptr [[TMP1]], align 8
 // CHECK:    call void @"_ZZ34test_lambda_capture_binding_by_refvENK3$_0clEv"(ptr noundef nonnull align 8 dereferenceable(8) [[LAMBDA]])
 // CHECK:    ret void
@@ -3858,12 +3858,12 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z37test_lambda_capture_multiple_bindingsv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_23:%.*]], ptr [[LAMBDA:%.*]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[LAMBDA:%.*]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[TMP1]], align 8
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_23]], ptr [[LAMBDA]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[LAMBDA]], i64 8
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    store ptr [[Y]], ptr [[TMP3]], align 8
 // CHECK:    call void @"_ZZ37test_lambda_capture_multiple_bindingsvENK3$_0clEv"(ptr noundef nonnull align 8 dereferenceable(16) [[LAMBDA]])
 // CHECK:    ret void
@@ -3874,12 +3874,12 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z28test_lambda_implicit_capturev.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_24:%.*]], ptr [[LAMBDA:%.*]], i32 0, i32 0
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[LAMBDA:%.*]], i64 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[TMP1]], align 4
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_24]], ptr [[LAMBDA]], i32 0, i32 1
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[LAMBDA]], i64 4
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    store i32 [[TMP4]], ptr [[TMP3]], align 4
 // CHECK:    [[CALL:%.*]] = call noundef i32 @"_ZZ28test_lambda_implicit_capturevENK3$_0clEv"(ptr noundef nonnull align 4 dereferenceable(8) [[LAMBDA]])
@@ -3902,7 +3902,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[DOTLINEAR_START:%.*]], align 4
 // CHECK:    store i32 0, ptr [[DOTOMP_LB:%.*]], align 4
@@ -3963,7 +3963,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    [[TMP17:%.*]] = icmp ne i32 [[TMP16]], 0
 // CHECK:    br i1 [[TMP17]], label %[[DOTOMP_LINEAR_PU:.*]], label %[[DOTOMP_LINEAR_PU_DONE:.*]]
 // CHECK:       [[DOTOMP_LINEAR_PU]]:
-// CHECK:    [[X6:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP18:%.*]] = load i32, ptr [[A]], align 4
 // CHECK:    store i32 [[TMP18]], ptr [[X6]], align 4
 // CHECK:    br label %[[DOTOMP_LINEAR_PU_DONE]]
@@ -3988,24 +3988,24 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_25:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP1]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // CHECK:    call void @__kmpc_taskgroup(ptr @[[GLOB1]], i32 [[TMP4]])
 // CHECK:    [[TMP5:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP4]], i32 1, i64 88, i64 8, ptr @.omp_task_entry..35)
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_27:%.*]], ptr [[TMP5]], i32 0, i32 0
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12:%.*]], ptr [[TMP6]], i32 0, i32 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 0
 // CHECK:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP8]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_27]], ptr [[TMP5]], i32 0, i32 1
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP6]], i32 0, i32 5
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 80
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 40
 // CHECK:    store i64 0, ptr [[TMP10]], align 8
-// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP6]], i32 0, i32 6
+// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 48
 // CHECK:    store i64 9, ptr [[TMP11]], align 8
-// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP6]], i32 0, i32 7
+// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 56
 // CHECK:    store i64 1, ptr [[TMP12]], align 8
-// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP6]], i32 0, i32 9
+// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 72
 // CHECK:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP13]], i8 0, i64 8, i1 false)
 // CHECK:    [[TMP14:%.*]] = load i64, ptr [[TMP12]], align 8
 // CHECK:    call void @__kmpc_taskloop(ptr @[[GLOB1]], i32 [[TMP4]], ptr [[TMP5]], i32 1, ptr [[TMP10]], ptr [[TMP11]], i64 [[TMP14]], i32 1, i32 0, i64 0, ptr @.omp_task_dup.)
@@ -4019,7 +4019,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw [[STRUCT__KMP_PRIVATES_T_26:%.*]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
 // CHECK:    store ptr [[TMP3]], ptr [[TMP4]], align 8
 // CHECK:    ret void
@@ -4032,20 +4032,20 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_27:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_27]], ptr [[TMP3]], i32 0, i32 1
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 5
+// CHECK:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 80
+// CHECK:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 40
 // CHECK:    [[TMP10:%.*]] = load i64, ptr [[TMP9]], align 8
-// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 6
+// CHECK:    [[TMP11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 48
 // CHECK:    [[TMP12:%.*]] = load i64, ptr [[TMP11]], align 8
-// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 7
+// CHECK:    [[TMP13:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 56
 // CHECK:    [[TMP14:%.*]] = load i64, ptr [[TMP13]], align 8
-// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 8
+// CHECK:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 64
 // CHECK:    [[TMP16:%.*]] = load i32, ptr [[TMP15]], align 8
-// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12]], ptr [[TMP4]], i32 0, i32 9
+// CHECK:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 72
 // CHECK:    [[TMP18:%.*]] = load ptr, ptr [[TMP17]], align 8
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META132:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META135:![0-9]+]])
@@ -4109,11 +4109,11 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    store i32 [[TMP2]], ptr [[DOTADDR2:%.*]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_27:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_12:%.*]], ptr [[TMP4]], i32 0, i32 8
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 64
 // CHECK:    [[TMP6:%.*]] = load i32, ptr [[DOTADDR2]], align 4
 // CHECK:    store i32 [[TMP6]], ptr [[TMP5]], align 8
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_27]], ptr [[TMP3]], i32 0, i32 1
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 80
 // CHECK:    ret void
 //
 //
@@ -4133,13 +4133,13 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DOTBOUND_TID_]], ptr [[DOTBOUND_TID__ADDR:%.*]], align 8
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw [[STRUCT_ANON_28:%.*]], ptr [[AGG_CAPTURED:%.*]], i32 0, i32 0
+// CHECK:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_CAPTURED:%.*]], i64 0
 // CHECK:    store ptr [[TMP1]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // CHECK:    [[TMP5:%.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[GLOB1]], i32 [[TMP4]], i32 1, i64 40, i64 8, ptr @.omp_task_entry..37)
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_29:%.*]], ptr [[TMP5]], i32 0, i32 0
-// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP6]], i32 0, i32 0
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 0
+// CHECK:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 0
 // CHECK:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP8]], ptr align 8 [[AGG_CAPTURED]], i64 8, i1 false)
 // CHECK:    [[TMP9:%.*]] = call i32 @__kmpc_omp_task(ptr @[[GLOB1]], i32 [[TMP4]], ptr [[TMP5]])
@@ -4153,9 +4153,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[TMP1]], ptr [[DOTADDR1:%.*]], align 8
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[DOTADDR]], align 4
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR1]], align 8
-// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T_WITH_PRIVATES_29:%.*]], ptr [[TMP3]], i32 0, i32 0
-// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T:%.*]], ptr [[TMP4]], i32 0, i32 2
-// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT_KMP_TASK_T]], ptr [[TMP4]], i32 0, i32 0
+// CHECK:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
+// CHECK:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+// CHECK:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 0
 // CHECK:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META145:![0-9]+]])
 // CHECK:    call void @llvm.experimental.noalias.scope.decl(metadata [[META148:![0-9]+]])
@@ -4193,10 +4193,10 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store i32 9, ptr [[DOTOMP_UB:%.*]], align 4
 // CHECK:    store i32 1, ptr [[DOTOMP_STRIDE:%.*]], align 4
 // CHECK:    store i32 0, ptr [[DOTOMP_IS_LAST:%.*]], align 4
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    store i32 [[TMP2]], ptr [[A:%.*]], align 4
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP3:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // CHECK:    call void @__kmpc_for_static_init_4(ptr @[[GLOB2]], i32 [[TMP4]], i32 34, ptr [[DOTOMP_IS_LAST]], ptr [[DOTOMP_LB]], ptr [[DOTOMP_UB]], ptr [[DOTOMP_STRIDE]], i32 1, i32 1)
@@ -4256,7 +4256,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z29test_private_plus_lastprivatev.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK:    store ptr [[Y]], ptr [[B:%.*]], align 8
 // CHECK:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr @[[GLOB1]], i32 1, ptr @_Z29test_private_plus_lastprivatev.omp_outlined, ptr [[TMP0]])
 // CHECK:    ret void
@@ -4273,7 +4273,7 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store i32 9, ptr [[DOTOMP_UB:%.*]], align 4
 // CHECK:    store i32 1, ptr [[DOTOMP_STRIDE:%.*]], align 4
 // CHECK:    store i32 0, ptr [[DOTOMP_IS_LAST:%.*]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR]], align 8
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 4
 // CHECK:    call void @__kmpc_for_static_init_4(ptr @[[GLOB2]], i32 [[TMP3]], i32 34, ptr [[DOTOMP_IS_LAST]], ptr [[DOTOMP_LB]], ptr [[DOTOMP_UB]], ptr [[DOTOMP_STRIDE]], i32 1, i32 1)
@@ -4364,9 +4364,9 @@ void test_target_map_orig_use_binding() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[P_ADDR]], align 8, !nonnull [[META18]], !align [[META19]]
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META18]], !align [[META19]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    store i32 1, ptr [[X]], align 4
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP2]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK:    store i32 2, ptr [[X1]], align 4
 // CHECK:    ret void
 //

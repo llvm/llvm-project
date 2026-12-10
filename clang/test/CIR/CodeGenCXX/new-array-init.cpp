@@ -58,11 +58,11 @@ void fn(int n) {
   // LLVM-DAG: %[[ADJ_SIZE:.*]] = select i1 %[[N_LT3_OR_OF]], i64 -1, i64 %[[N_IN_BYTES]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[ADJ_SIZE]])
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[ELT3:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[ELT3:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 4
   // LLVM: %[[REST_SIZE:.*]] = sub i64 %[[ADJ_SIZE]], 12
   // call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELT3]], i8 0, i64 %[[REST_SIZE:.*]], i1 false)
   new int[n] { 1, 2, 3 };
@@ -113,11 +113,11 @@ void fn_paren(int n) {
   // LLVM-DAG: %[[ADJ_SIZE:.*]] = select i1 %[[N_LT3_OR_OF]], i64 -1, i64 %[[N_IN_BYTES]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[ADJ_SIZE]])
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[ELT3:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[ELT3:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 4
   // LLVM: %[[REST_SIZE:.*]] = sub i64 %[[ADJ_SIZE]], 12
   // call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELT3]], i8 0, i64 %[[REST_SIZE:.*]], i1 false)
   new int[n](1, 2, 3);
@@ -145,11 +145,11 @@ void const_exact() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 12)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 4
   // LLVM: ret void
   new int[3] { 1, 2, 3 };
 }
@@ -175,11 +175,11 @@ void const_exact_paren() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 12)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 4
   // LLVM: ret void
   new int[3](1, 2, 3);
 }
@@ -211,11 +211,11 @@ void const_sufficient() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 16)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 4
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[REST]], i8 0, i64 4, i1 false)
   // LLVM: ret void
   new int[4] { 1, 2, 3 };
@@ -248,11 +248,11 @@ void const_sufficient_paren() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 16)
   // LLVM: store i32 1, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[ELT1]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i32, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 3, ptr %[[ELT2]]
-  // LLVM: %[[REST:.*]] = getelementptr inbounds i32, ptr %[[ELT2]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 4
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[REST]], i8 0, i64 4, i1 false)
   // LLVM: ret void
   new int[4](1, 2, 3);
@@ -490,16 +490,16 @@ void aggr_exact() {
   // CIR: cir.return
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 16)
-  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ALLOC]], i32 0, i32 0
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 0
   // LLVM: store i32 1, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ALLOC]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[GET_B]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds %struct.Aggr, ptr %[[ALLOC]], i64 1
-  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ELT1]], i32 0, i32 0
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 8
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 0
   // LLVM: store i32 3, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr, ptr %[[ELT1]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 0, ptr %[[GET_B]]
-  // LLVM: %[[REST:.*]] = getelementptr inbounds %struct.Aggr, ptr %[[ELT1]], i64 1
+  // LLVM: %[[REST:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 8
   // LLVM: ret
   struct Aggr { int a, b; };
   new Aggr[2] { 1, 2, 3 };
@@ -552,16 +552,16 @@ void aggr_sufficient(int n) {
   // LLVM-DAG: %[[N_LT_OR_OF:.*]] = or i1 %[[N_LT_2]], %[[MUL_OF]]
   // LLVM-DAG: %[[SIZE:.*]] = select i1 %[[N_LT_OR_OF]], i64 -1, i64 %[[N_BYTES]]
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef %[[SIZE]])
-  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ALLOC]], i32 0, i32 0
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 0
   // LLVM: store i32 1, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ALLOC]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[GET_B]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds %struct.Aggr.0, ptr %[[ALLOC]], i64 1
-  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ELT1]], i32 0, i32 0
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 8
+  // LLVM: %[[GET_A:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 0
   // LLVM: store i32 3, ptr %[[GET_A]]
-  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw %struct.Aggr.0, ptr %[[ELT1]], i32 0, i32 1
+  // LLVM: %[[GET_B:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 0, ptr %[[GET_B]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds %struct.Aggr.0, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 8
   // LLVM: %[[REST_SIZE:.*]] = sub i64 %[[SIZE]], 16
   // LLVM: call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELT2]], i8 0, i64 %[[REST_SIZE]], i1 false)
   struct Aggr { int a, b; };
@@ -581,7 +581,7 @@ void constexpr_test() {
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 4)
   // LLVM: store i32 0, ptr %[[ALLOC]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i32, ptr %[[ALLOC]], i64 1
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 4
 
   new int[0+1]{0};
 }
@@ -616,20 +616,20 @@ void unknown_bound() {
   // CIR: %[[ELT2:.*]] = cir.ptr_stride inbounds %[[ELT1]], %[[ONE]] : (!cir.ptr<!rec_Aggr2E1>, !s32i) -> !cir.ptr<!rec_Aggr2E1>
 
   // LLVM: %[[ALLOC:.*]] = call{{.*}}nonnull ptr @_Znam(i64 noundef 24)
-  // LLVM: %[[GET_X:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 0
+  // LLVM: %[[GET_X:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 0
   // LLVM: store i32 1, ptr %[[GET_X]]
-  // LLVM: %[[GET_Y:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 1
+  // LLVM: %[[GET_Y:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 4
   // LLVM: store i32 2, ptr %[[GET_Y]]
-  // LLVM: %[[GET_Z:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ALLOC]], i32 0, i32 2
+  // LLVM: %[[GET_Z:.*]] = getelementptr inbounds nuw i8, ptr %[[ALLOC]], i64 8
   // LLVM: store i32 3, ptr %[[GET_Z]]
-  // LLVM: %[[ELT1:.*]] = getelementptr inbounds %struct.Aggr.1, ptr %[[ALLOC]], i64 1
-  // LLVM: %[[GET_X:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 0
+  // LLVM: %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 12
+  // LLVM: %[[GET_X:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 0
   // LLVM: store i32 4, ptr %[[GET_X]]
-  // LLVM: %[[GET_Y:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 1
+  // LLVM: %[[GET_Y:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 4
   // LLVM: store i32 0, ptr %[[GET_Y]]
-  // LLVM: %[[GET_Z:.*]] = getelementptr inbounds nuw %struct.Aggr.1, ptr %[[ELT1]], i32 0, i32 2
+  // LLVM: %[[GET_Z:.*]] = getelementptr inbounds nuw i8, ptr %[[ELT1]], i64 8
   // LLVM: store i32 0, ptr %[[GET_Z]]
-  // LLVM: %[[ELT2:.*]] = getelementptr inbounds %struct.Aggr.1, ptr %[[ELT1]], i64 1
+  // LLVM: %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 12
   struct Aggr { int x, y, z; };
   new Aggr[]{1, 2, 3, 4};
 }

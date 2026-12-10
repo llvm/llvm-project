@@ -107,6 +107,14 @@ void SparcTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("_SOFT_FLOAT");
 }
 
+void SparcV8TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+                               const TargetInfo *Aux) {
+  TargetInfo::adjust(Diags, Opts, Aux);
+  // The SPARC V8 ABI aligns a 128-bit long double to 64 bits.
+  if (Opts.LongDoubleSize == 128)
+    LongDoubleAlign = 64;
+}
+
 void SparcV8TargetInfo::getTargetDefines(const LangOptions &Opts,
                                          MacroBuilder &Builder) const {
   SparcTargetInfo::getTargetDefines(Opts, Builder);

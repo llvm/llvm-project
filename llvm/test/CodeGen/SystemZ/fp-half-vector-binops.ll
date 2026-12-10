@@ -13,16 +13,16 @@ define void @fun0(ptr %Src, ptr %Dst) {
 ; CHECK-NEXT:    .cfi_offset %r13, -56
 ; CHECK-NEXT:    .cfi_offset %r14, -48
 ; CHECK-NEXT:    .cfi_offset %r15, -40
-; CHECK-NEXT:    aghi %r15, -288
-; CHECK-NEXT:    .cfi_def_cfa_offset 448
-; CHECK-NEXT:    std %f8, 280(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f9, 272(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f10, 264(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f11, 256(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f12, 248(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f13, 240(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f14, 232(%r15) # 8-byte Spill
-; CHECK-NEXT:    std %f15, 224(%r15) # 8-byte Spill
+; CHECK-NEXT:    aghi %r15, -296
+; CHECK-NEXT:    .cfi_def_cfa_offset 456
+; CHECK-NEXT:    std %f8, 288(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f9, 280(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f10, 272(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f11, 264(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f12, 256(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f13, 248(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f14, 240(%r15) # 8-byte Spill
+; CHECK-NEXT:    std %f15, 232(%r15) # 8-byte Spill
 ; CHECK-NEXT:    .cfi_offset %f8, -168
 ; CHECK-NEXT:    .cfi_offset %f9, -176
 ; CHECK-NEXT:    .cfi_offset %f10, -184
@@ -35,38 +35,38 @@ define void @fun0(ptr %Src, ptr %Dst) {
 ; CHECK-NEXT:    lgr %r13, %r3
 ; CHECK-NEXT:    lgh %r1, 12(%r2)
 ; CHECK-NEXT:    sllg %r0, %r0, 48
-; CHECK-NEXT:    stg %r0, 216(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r0, 224(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r0, 10(%r2)
 ; CHECK-NEXT:    sllg %r1, %r1, 48
-; CHECK-NEXT:    stg %r1, 208(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r1, 216(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r1, 8(%r2)
 ; CHECK-NEXT:    sllg %r0, %r0, 48
-; CHECK-NEXT:    stg %r0, 200(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r0, 208(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r0, 6(%r2)
 ; CHECK-NEXT:    sllg %r1, %r1, 48
-; CHECK-NEXT:    stg %r1, 192(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r1, 184(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r1, 4(%r2)
 ; CHECK-NEXT:    sllg %r0, %r0, 48
-; CHECK-NEXT:    stg %r0, 176(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r0, 168(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r0, 2(%r2)
 ; CHECK-NEXT:    sllg %r1, %r1, 48
-; CHECK-NEXT:    stg %r1, 160(%r15) # 8-byte Spill
+; CHECK-NEXT:    ldgr %f9, %r1
 ; CHECK-NEXT:    lgh %r1, 0(%r2)
 ; CHECK-NEXT:    sllg %r0, %r0, 48
-; CHECK-NEXT:    ldgr %f8, %r0
+; CHECK-NEXT:    ldgr %f14, %r0
 ; CHECK-NEXT:    lgh %r0, 30(%r2)
 ; CHECK-NEXT:    sllg %r1, %r1, 48
 ; CHECK-NEXT:    ldgr %f13, %r1
 ; CHECK-NEXT:    lgh %r1, 28(%r2)
 ; CHECK-NEXT:    sllg %r0, %r0, 48
-; CHECK-NEXT:    stg %r0, 184(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r0, 192(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r0, 26(%r2)
 ; CHECK-NEXT:    sllg %r1, %r1, 48
-; CHECK-NEXT:    stg %r1, 168(%r15) # 8-byte Spill
+; CHECK-NEXT:    stg %r1, 176(%r15) # 8-byte Spill
 ; CHECK-NEXT:    lgh %r1, 24(%r2)
 ; CHECK-NEXT:    sllg %r0, %r0, 48
 ; CHECK-NEXT:    lgh %r3, 22(%r2)
-; CHECK-NEXT:    ldgr %f10, %r0
+; CHECK-NEXT:    stg %r0, 160(%r15) # 8-byte Spill
 ; CHECK-NEXT:    sllg %r0, %r1, 48
 ; CHECK-NEXT:    ldgr %f11, %r0
 ; CHECK-NEXT:    sllg %r0, %r3, 48
@@ -75,81 +75,82 @@ define void @fun0(ptr %Src, ptr %Dst) {
 ; CHECK-NEXT:    lgh %r0, 18(%r2)
 ; CHECK-NEXT:    lgh %r2, 16(%r2)
 ; CHECK-NEXT:    sllg %r1, %r1, 48
-; CHECK-NEXT:    ldgr %f14, %r1
+; CHECK-NEXT:    ldgr %f15, %r1
 ; CHECK-NEXT:    sllg %r0, %r0, 48
 ; CHECK-NEXT:    sllg %r1, %r2, 48
 ; CHECK-NEXT:    ldgr %f0, %r1
-; CHECK-NEXT:    ldgr %f15, %r0
+; CHECK-NEXT:    ldgr %f8, %r0
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    ler %f9, %f0
+; CHECK-NEXT:    ler %f10, %f0
 ; CHECK-NEXT:    ler %f0, %f13
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    aebr %f0, %f9
+; CHECK-NEXT:    aebr %f0, %f10
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
-; CHECK-NEXT:    ler %f13, %f0
-; CHECK-NEXT:    ler %f0, %f15
-; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    ler %f9, %f0
+; CHECK-NEXT:    # kill: def $f0h killed $f0h def $f0d
+; CHECK-NEXT:    std %f0, 200(%r15) # 8-byte Spill
 ; CHECK-NEXT:    ler %f0, %f8
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    aebr %f0, %f9
-; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    ler %f8, %f0
 ; CHECK-NEXT:    ler %f0, %f14
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    ler %f9, %f0
-; CHECK-NEXT:    ld %f0, 160(%r15) # 8-byte Reload
-; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
+; CHECK-NEXT:    aebr %f0, %f8
+; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
+; CHECK-NEXT:    ler %f14, %f0
+; CHECK-NEXT:    ler %f0, %f15
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    aebr %f0, %f9
+; CHECK-NEXT:    ler %f8, %f0
+; CHECK-NEXT:    ler %f0, %f9
+; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
+; CHECK-NEXT:    aebr %f0, %f8
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    ler %f9, %f0
 ; CHECK-NEXT:    ler %f0, %f12
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    ler %f12, %f0
-; CHECK-NEXT:    ld %f0, 176(%r15) # 8-byte Reload
+; CHECK-NEXT:    ler %f8, %f0
+; CHECK-NEXT:    ld %f0, 168(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    aebr %f0, %f12
+; CHECK-NEXT:    aebr %f0, %f8
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
-; CHECK-NEXT:    ler %f14, %f0
+; CHECK-NEXT:    ler %f8, %f0
 ; CHECK-NEXT:    ler %f0, %f11
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    ler %f11, %f0
-; CHECK-NEXT:    ld %f0, 192(%r15) # 8-byte Reload
+; CHECK-NEXT:    ler %f10, %f0
+; CHECK-NEXT:    ld %f0, 184(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    aebr %f0, %f11
+; CHECK-NEXT:    aebr %f0, %f10
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    ler %f11, %f0
-; CHECK-NEXT:    ler %f0, %f10
+; CHECK-NEXT:    ld %f0, 160(%r15) # 8-byte Reload
+; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
 ; CHECK-NEXT:    ler %f10, %f0
-; CHECK-NEXT:    ld %f0, 200(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f0, 208(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
 ; CHECK-NEXT:    aebr %f0, %f10
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    ler %f10, %f0
-; CHECK-NEXT:    ld %f0, 168(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f0, 176(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
 ; CHECK-NEXT:    ler %f12, %f0
-; CHECK-NEXT:    ld %f0, 208(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f0, 216(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
 ; CHECK-NEXT:    aebr %f0, %f12
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    ler %f12, %f0
-; CHECK-NEXT:    ld %f0, 184(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f0, 192(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    ler %f15, %f0
-; CHECK-NEXT:    ld %f0, 216(%r15) # 8-byte Reload
+; CHECK-NEXT:    ler %f13, %f0
+; CHECK-NEXT:    ld %f0, 224(%r15) # 8-byte Reload
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h killed $f0d
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    aebr %f0, %f15
+; CHECK-NEXT:    aebr %f0, %f13
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    # kill: def $f0h killed $f0h def $f0d
 ; CHECK-NEXT:    lgdr %r0, %f0
@@ -164,27 +165,27 @@ define void @fun0(ptr %Src, ptr %Dst) {
 ; CHECK-NEXT:    lgdr %r0, %f11
 ; CHECK-NEXT:    srlg %r0, %r0, 48
 ; CHECK-NEXT:    sth %r0, 8(%r13)
-; CHECK-NEXT:    lgdr %r0, %f14
+; CHECK-NEXT:    lgdr %r0, %f8
 ; CHECK-NEXT:    srlg %r0, %r0, 48
 ; CHECK-NEXT:    sth %r0, 6(%r13)
 ; CHECK-NEXT:    lgdr %r0, %f9
 ; CHECK-NEXT:    srlg %r0, %r0, 48
 ; CHECK-NEXT:    sth %r0, 4(%r13)
-; CHECK-NEXT:    lgdr %r0, %f8
+; CHECK-NEXT:    lgdr %r0, %f14
 ; CHECK-NEXT:    srlg %r0, %r0, 48
 ; CHECK-NEXT:    sth %r0, 2(%r13)
-; CHECK-NEXT:    lgdr %r0, %f13
+; CHECK-NEXT:    lg %r0, 200(%r15) # 8-byte Reload
 ; CHECK-NEXT:    srlg %r0, %r0, 48
 ; CHECK-NEXT:    sth %r0, 0(%r13)
-; CHECK-NEXT:    ld %f8, 280(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f9, 272(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f10, 264(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f11, 256(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f12, 248(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f13, 240(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f14, 232(%r15) # 8-byte Reload
-; CHECK-NEXT:    ld %f15, 224(%r15) # 8-byte Reload
-; CHECK-NEXT:    lmg %r13, %r15, 392(%r15)
+; CHECK-NEXT:    ld %f8, 288(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f9, 280(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f10, 272(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f11, 264(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f12, 256(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f13, 248(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f14, 240(%r15) # 8-byte Reload
+; CHECK-NEXT:    ld %f15, 232(%r15) # 8-byte Reload
+; CHECK-NEXT:    lmg %r13, %r15, 400(%r15)
 ; CHECK-NEXT:    br %r14
 ;
 ; VECTOR-LABEL: fun0:

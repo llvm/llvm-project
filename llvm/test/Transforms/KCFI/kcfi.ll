@@ -6,8 +6,8 @@ define void @f1(ptr noundef %x) {
   ; ARM:        %[[#FINT:]] = ptrtoint ptr %x to i32
   ; ARM-NEXT:   %[[#FAND:]] = and i32 %[[#FINT]], -2
   ; ARM-NEXT:   %[[#FPTR:]] = inttoptr i32 %[[#FAND]] to ptr
-  ; ARM-NEXT:   %[[#GEPI:]] = getelementptr inbounds i32, ptr %[[#FPTR]], i32 -1
-  ; NOARM:      %[[#GEPI:]] = getelementptr inbounds i32, ptr %x, i32 -1
+  ; ARM-NEXT:   %[[#GEPI:]] = getelementptr inbounds i8, ptr %[[#FPTR]], i32 -4
+  ; NOARM:      %[[#GEPI:]] = getelementptr inbounds i8, ptr %x, i64 -4
   ; CHECK-NEXT: %[[#LOAD:]] = load i32, ptr %[[#GEPI]], align 4
   ; CHECK-NEXT: %[[#ICMP:]] = icmp ne i32 %[[#LOAD]], 12345678
   ; CHECK-NEXT: br i1 %[[#ICMP]], label %[[#TRAP:]], label %[[#CALL:]], !prof ![[#WEIGHTS:]]
