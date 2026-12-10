@@ -348,9 +348,6 @@ private:
   bool selectTrunc(Register ResVReg, SPIRVTypeInst ResType,
                    MachineInstr &I) const;
 
-  bool selectSUCmp(Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I,
-                   bool IsSigned) const;
-
   bool selectIntToBool(Register IntReg, Register ResVReg, MachineInstr &I,
                        SPIRVTypeInst intTy, SPIRVTypeInst boolTy) const;
 
@@ -1121,10 +1118,6 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
   case TargetOpcode::G_UMAX:
     return selectExtInst(ResVReg, ResType, I, CL::u_max, GL::UMax);
 
-  case TargetOpcode::G_SCMP:
-    return selectSUCmp(ResVReg, ResType, I, true);
-  case TargetOpcode::G_UCMP:
-    return selectSUCmp(ResVReg, ResType, I, false);
   case TargetOpcode::G_LROUND:
   case TargetOpcode::G_LLROUND: {
     Register regForLround =
@@ -4953,60 +4946,6 @@ bool SPIRVInstructionSelector::selectExt(Register ResVReg,
 
   unsigned Opcode = IsSigned ? SPIRV::OpSConvert : SPIRV::OpUConvert;
   return selectUnOp(ResVReg, ResType, I, Opcode);
-}
-
-bool SPIRVInstructionSelector::selectSUCmp(Register ResVReg,
-                                           SPIRVTypeInst ResType,
-                                           MachineInstr &I,
-                                           bool IsSigned) const {
-  MachineBasicBlock &BB = *I.getParent();
-  // Ensure we have bool.
-  SPIRVTypeInst BoolType = GR.getOrCreateSPIRVBoolType(I, TII);
-  unsigned N = GR.getScalarOrVectorComponentCount(ResType);
-  if (N > 1 || (ResType->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-                STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)))
-    BoolType = GR.getOrCreateSPIRVVectorType(BoolType, N, I, TII);
-  Register BoolTypeReg = GR.getSPIRVTypeID(BoolType);
-  // Build less-than-equal and less-than.
-  Register IsLessEqReg = createTempVReg(BoolType);
-  BuildMI(BB, I, I.getDebugLoc(),
-          TII.get(IsSigned ? SPIRV::OpSLessThanEqual : SPIRV::OpULessThanEqual))
-      .addDef(IsLessEqReg)
-      .addUse(BoolTypeReg)
-      .addUse(I.getOperand(1).getReg())
-      .addUse(I.getOperand(2).getReg())
-      .constrainAllUses(TII, TRI, RBI);
-  Register IsLessReg = createTempVReg(BoolType);
-  BuildMI(BB, I, I.getDebugLoc(),
-          TII.get(IsSigned ? SPIRV::OpSLessThan : SPIRV::OpULessThan))
-      .addDef(IsLessReg)
-      .addUse(BoolTypeReg)
-      .addUse(I.getOperand(1).getReg())
-      .addUse(I.getOperand(2).getReg())
-      .constrainAllUses(TII, TRI, RBI);
-  // Build selects.
-  Register ResTypeReg = GR.getSPIRVTypeID(ResType);
-  Register NegOneOrZeroReg = createTempVReg(ResType);
-  unsigned SelectOpcode =
-      (N > 1 || (ResType->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-                 STI.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)))
-          ? SPIRV::OpSelectVIVCond
-          : SPIRV::OpSelectSISCond;
-  BuildMI(BB, I, I.getDebugLoc(), TII.get(SelectOpcode))
-      .addDef(NegOneOrZeroReg)
-      .addUse(ResTypeReg)
-      .addUse(IsLessReg)
-      .addUse(buildOnesVal(true, ResType, I)) // -1
-      .addUse(buildZerosVal(ResType, I))
-      .constrainAllUses(TII, TRI, RBI);
-  BuildMI(BB, I, I.getDebugLoc(), TII.get(SelectOpcode))
-      .addDef(ResVReg)
-      .addUse(ResTypeReg)
-      .addUse(IsLessEqReg)
-      .addUse(NegOneOrZeroReg) // -1 or 0
-      .addUse(buildOnesVal(false, ResType, I))
-      .constrainAllUses(TII, TRI, RBI);
-  return true;
 }
 
 bool SPIRVInstructionSelector::selectIntToBool(Register IntReg,

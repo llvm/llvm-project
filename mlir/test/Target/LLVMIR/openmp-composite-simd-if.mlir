@@ -57,7 +57,7 @@ llvm.func @_QPfoo(%arg0: !llvm.ptr {fir.bindc_name = "array", llvm.nocapture}, %
 // CHECK:         store i32 %[[VAL_30]], ptr %{{.*}}, align 4, !llvm.access.group !1
 // CHECK:         %[[VAL_34:.*]] = load i32, ptr %{{.*}}, align 4, !llvm.access.group !1
 // CHECK:         %[[VAL_35:.*]] = sext i32 %[[VAL_34]] to i64
-// CHECK:         %[[VAL_36:.*]] = getelementptr i32, ptr %[[VAL_37:.*]], i64 %[[VAL_35]]
+// CHECK:         %[[VAL_36:.*]] = getelementptr [4 x i8], ptr %[[VAL_37:.*]], i64 %[[VAL_35]]
 // CHECK:         store i32 %[[VAL_34]], ptr %[[VAL_36]], align 4, !llvm.access.group !1
 // CHECK:         br label %[[OMP_REGION_CONT3:.*]]
 // CHECK:       omp.region.cont3:                                 ; preds = %[[VAL_33]]
@@ -80,7 +80,7 @@ llvm.func @_QPfoo(%arg0: !llvm.ptr {fir.bindc_name = "array", llvm.nocapture}, %
 // CHECK:         store i32 %[[ADD]], ptr %{{.*}}, align 4
 // CHECK:         %[[VAL_42:.*]] = load i32, ptr %{{.*}}, align 4
 // CHECK:         %[[VAL_43:.*]] = sext i32 %[[VAL_42]] to i64
-// CHECK:         %[[VAL_44:.*]] = getelementptr i32, ptr %[[VAL_37]], i64 %[[VAL_43]]
+// CHECK:         %[[VAL_44:.*]] = getelementptr [4 x i8], ptr %[[VAL_37]], i64 %[[VAL_43]]
 // CHECK:         store i32 %[[VAL_42]], ptr %[[VAL_44]], align 4
 // CHECK:         br label %[[OMP_REGION_CONT35]]
 // CHECK:       omp.region.cont37:                                ; preds = %[[LOOP_NEST_REGION]]

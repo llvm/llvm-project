@@ -1,4 +1,5 @@
 // RUN: cir-opt %s -cir-to-llvm -o %t.cir
+// RUN: FileCheck --input-file=%t.cir %s
 
 !u32i = !cir.int<u, 32>
 !u8i = !cir.int<u, 8>

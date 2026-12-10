@@ -603,12 +603,12 @@ public:
   /// template declaration.
   void AddedCXXTemplateSpecialization(
       const VarTemplateDecl *TD,
-      const VarTemplateSpecializationDecl *D) override {}
+      const VarTemplateSpecializationDecl *D) override;
 
   /// A template specialization (or partial one) was added to the
   /// template declaration.
   void AddedCXXTemplateSpecialization(const FunctionTemplateDecl *TD,
-                                      const FunctionDecl *D) override {}
+                                      const FunctionDecl *D) override;
 
   /// A function's exception specification has been evaluated or
   /// instantiated.

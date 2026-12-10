@@ -2,7 +2,7 @@
 ; RUN: llc < %s -mtriple=i686-unknown-unknown | FileCheck %s --check-prefixes=X86
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown | FileCheck %s --check-prefixes=X64
 
-define i32 @test_simple_rotl(i32 %x) {
+define i32 @test_simple_rotl(i32 %x) nounwind {
 ; X86-LABEL: test_simple_rotl:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -20,7 +20,7 @@ define i32 @test_simple_rotl(i32 %x) {
   ret i32 %add
 }
 
-define i32 @test_simple_rotr(i32 %x) {
+define i32 @test_simple_rotr(i32 %x) nounwind {
 ; X86-LABEL: test_simple_rotr:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -38,7 +38,7 @@ define i32 @test_simple_rotr(i32 %x) {
   ret i32 %add
 }
 
-define i32 @test_rotl_var(i32 %x, i32 %y) {
+define i32 @test_rotl_var(i32 %x, i32 %y) nounwind {
 ; X86-LABEL: test_rotl_var:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -60,7 +60,7 @@ define i32 @test_rotl_var(i32 %x, i32 %y) {
   ret i32 %add
 }
 
-define i32 @test_rotr_var(i32 %x, i32 %y) {
+define i32 @test_rotr_var(i32 %x, i32 %y) nounwind {
 ; X86-LABEL: test_rotr_var:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -82,7 +82,7 @@ define i32 @test_rotr_var(i32 %x, i32 %y) {
   ret i32 %add
 }
 
-define i32 @test_invalid_rotl_var_and(i32 %x, i32 %y) {
+define i32 @test_invalid_rotl_var_and(i32 %x, i32 %y) nounwind {
 ; X86-LABEL: test_invalid_rotl_var_and:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -112,7 +112,7 @@ define i32 @test_invalid_rotl_var_and(i32 %x, i32 %y) {
   ret i32 %add
 }
 
-define i32 @test_invalid_rotr_var_and(i32 %x, i32 %y) {
+define i32 @test_invalid_rotr_var_and(i32 %x, i32 %y) nounwind {
 ; X86-LABEL: test_invalid_rotr_var_and:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -142,7 +142,7 @@ define i32 @test_invalid_rotr_var_and(i32 %x, i32 %y) {
   ret i32 %add
 }
 
-define i32 @test_fshl_special_case(i32 %x0, i32 %x1, i32 %y) {
+define i32 @test_fshl_special_case(i32 %x0, i32 %x1, i32 %y) nounwind {
 ; X86-LABEL: test_fshl_special_case:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -166,7 +166,7 @@ define i32 @test_fshl_special_case(i32 %x0, i32 %x1, i32 %y) {
   ret i32 %o
 }
 
-define i32 @test_fshr_special_case(i32 %x0, i32 %x1, i32 %y) {
+define i32 @test_fshr_special_case(i32 %x0, i32 %x1, i32 %y) nounwind {
 ; X86-LABEL: test_fshr_special_case:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -190,18 +190,12 @@ define i32 @test_fshr_special_case(i32 %x0, i32 %x1, i32 %y) {
   ret i32 %o
 }
 
-define i64 @test_rotl_udiv_special_case(i64 %i) {
+define i64 @test_rotl_udiv_special_case(i64 %i) nounwind {
 ; X86-LABEL: test_rotl_udiv_special_case:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
-; X86-NEXT:    .cfi_offset %esi, -16
-; X86-NEXT:    .cfi_offset %edi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
 ; X86-NEXT:    movl %ecx, %esi
@@ -226,11 +220,8 @@ define i64 @test_rotl_udiv_special_case(i64 %i) {
 ; X86-NEXT:    shrdl $4, %eax, %edx
 ; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: test_rotl_udiv_special_case:
@@ -249,7 +240,7 @@ define i64 @test_rotl_udiv_special_case(i64 %i) {
   ret i64 %out
 }
 
-define i32 @test_rotl_mul_special_case(i32 %i) {
+define i32 @test_rotl_mul_special_case(i32 %i) nounwind {
 ; X86-LABEL: test_rotl_mul_special_case:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -270,7 +261,7 @@ define i32 @test_rotl_mul_special_case(i32 %i) {
   ret i32 %out
 }
 
-define i64 @test_rotl_mul_with_mask_special_case(i64 %i) {
+define i64 @test_rotl_mul_with_mask_special_case(i64 %i) nounwind {
 ; X86-LABEL: test_rotl_mul_with_mask_special_case:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -301,7 +292,7 @@ define i64 @test_rotl_mul_with_mask_special_case(i64 %i) {
   ret i64 %out
 }
 
-define i32 @test_fshl_with_mask_special_case(i32 %x) {
+define i32 @test_fshl_with_mask_special_case(i32 %x) nounwind {
 ; X86-LABEL: test_fshl_with_mask_special_case:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx

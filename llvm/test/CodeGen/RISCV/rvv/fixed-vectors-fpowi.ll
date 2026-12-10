@@ -110,9 +110,7 @@ define <3 x float> @powi_v3f32(<3 x float> %x, i32 %y) nounwind {
 ; RV32-NEXT:    csrr a1, vlenb
 ; RV32-NEXT:    slli a1, a1, 1
 ; RV32-NEXT:    sub sp, sp, a1
-; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    add a1, sp, a1
-; RV32-NEXT:    addi a1, a1, 16
+; RV32-NEXT:    addi a1, sp, 16
 ; RV32-NEXT:    vs1r.v v8, (a1) # vscale x 8-byte Folded Spill
 ; RV32-NEXT:    mv s0, a0
 ; RV32-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
@@ -120,25 +118,25 @@ define <3 x float> @powi_v3f32(<3 x float> %x, i32 %y) nounwind {
 ; RV32-NEXT:    vfmv.f.s fa0, v9
 ; RV32-NEXT:    call __powisf2
 ; RV32-NEXT:    fmv.s fs0, fa0
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    flw fa0, 16(a0) # 8-byte Folded Reload
+; RV32-NEXT:    flw fa0, 16(sp) # 8-byte Folded Reload
 ; RV32-NEXT:    mv a0, s0
 ; RV32-NEXT:    call __powisf2
 ; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
 ; RV32-NEXT:    vfmv.v.f v8, fa0
 ; RV32-NEXT:    vfslide1down.vf v8, v8, fs0
-; RV32-NEXT:    addi a0, sp, 16
-; RV32-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
 ; RV32-NEXT:    vslidedown.vi v8, v8, 2
 ; RV32-NEXT:    vfmv.f.s fa0, v8
 ; RV32-NEXT:    mv a0, s0
 ; RV32-NEXT:    call __powisf2
-; RV32-NEXT:    addi a0, sp, 16
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
 ; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
 ; RV32-NEXT:    vfslide1down.vf v8, v8, fa0
@@ -161,9 +159,7 @@ define <3 x float> @powi_v3f32(<3 x float> %x, i32 %y) nounwind {
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 1
 ; RV64-NEXT:    sub sp, sp, a1
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 32
+; RV64-NEXT:    addi a1, sp, 32
 ; RV64-NEXT:    vs1r.v v8, (a1) # vscale x 8-byte Folded Spill
 ; RV64-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
 ; RV64-NEXT:    vslidedown.vi v9, v8, 1
@@ -172,25 +168,25 @@ define <3 x float> @powi_v3f32(<3 x float> %x, i32 %y) nounwind {
 ; RV64-NEXT:    mv a0, s0
 ; RV64-NEXT:    call __powisf2
 ; RV64-NEXT:    fmv.s fs0, fa0
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    flw fa0, 32(a0) # 8-byte Folded Reload
+; RV64-NEXT:    flw fa0, 32(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    mv a0, s0
 ; RV64-NEXT:    call __powisf2
 ; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
 ; RV64-NEXT:    vfmv.v.f v8, fa0
 ; RV64-NEXT:    vfslide1down.vf v8, v8, fs0
-; RV64-NEXT:    addi a0, sp, 32
-; RV64-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
 ; RV64-NEXT:    csrr a0, vlenb
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 32
+; RV64-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
+; RV64-NEXT:    addi a0, sp, 32
 ; RV64-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
 ; RV64-NEXT:    vslidedown.vi v8, v8, 2
 ; RV64-NEXT:    vfmv.f.s fa0, v8
 ; RV64-NEXT:    mv a0, s0
 ; RV64-NEXT:    call __powisf2
-; RV64-NEXT:    addi a0, sp, 32
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 32
 ; RV64-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
 ; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
 ; RV64-NEXT:    vfslide1down.vf v8, v8, fa0
