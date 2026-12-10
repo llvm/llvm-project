@@ -37,7 +37,7 @@ void test_delete_array(OverAligned *a) {
 // CIR-AFTER:     %[[COOKIE_SIZE:.*]] = cir.const #cir.int<64> : !u64i
 // CIR-AFTER:     %[[TOTAL_SIZE:.*]] = cir.add %[[ELT_OFFSET]], %[[COOKIE_SIZE]] : !u64i
 // CIR-AFTER:     %[[ALIGN:.*]] = cir.const #cir.int<64> : !u64i
-// CIR-AFTER:  cir.call @_ZdaPvmSt11align_val_t(%{{.*}}, %[[TOTAL_SIZE]], %[[ALIGN]]) nothrow : (!cir.ptr<!void>, !u64i, !u64i) -> ()
+// CIR-AFTER:  cir.call @_ZdaPvmSt11align_val_t(%{{.*}}, %[[TOTAL_SIZE]], %[[ALIGN]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}, !u64i {llvm.noundef}) -> ()
 
 // LLVM-LABEL: define {{.*}}@_Z17test_delete_arrayP11OverAligned(
 // LLVM: %[[A:.*]] = alloca ptr, align 8
@@ -49,7 +49,7 @@ void test_delete_array(OverAligned *a) {
 // LLVM-CIR: store ptr %{{.*}}, ptr %[[ARRAY_IDX]], align 8
 // LLVM: %[[ELT_OFFSET:.*]] = mul i64 64, %[[LOAD_VAL]]
 // LLVM: %[[TOTAL_SIZE:.*]] = add i64 %[[ELT_OFFSET]], 64
-// LLVM: call void @_ZdaPvmSt11align_val_t(ptr {{.*}}%{{.*}}, i64 {{.*}}%[[TOTAL_SIZE]], i64 {{.*}}64) 
+// LLVM: call void @_ZdaPvmSt11align_val_t(ptr allocptr noundef %{{.*}}, i64 noundef %[[TOTAL_SIZE]], i64 noundef 64)
 
 
 struct alignas(16) NotAlignedNewButNeedCookie {
@@ -78,7 +78,7 @@ void test_not_aligned_new_but_need_cookie(NotAlignedNewButNeedCookie *a) {
 // CIR-AFTER:   %[[ELT_OFFSET:.*]] = cir.mul %[[ELT_SIZE]], %[[LOAD_VAL]] : !u64i
 // CIR-AFTER:   %[[COOKIE_SIZE:.*]] = cir.const #cir.int<16> : !u64i
 // CIR-AFTER:   %[[TOTAL_SIZE:.*]] = cir.add %[[ELT_OFFSET]], %[[COOKIE_SIZE]] : !u64i
-// CIR-AFTER:   cir.call @_ZdaPvm(%{{.*}}, %[[TOTAL_SIZE]]) nothrow : (!cir.ptr<!void>, !u64i) -> ()
+// CIR-AFTER:   cir.call @_ZdaPvm(%{{.*}}, %[[TOTAL_SIZE]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 
 // LLVM-LABEL: define {{.*}}@_Z36test_not_aligned_new_but_need_cookieP26NotAlignedNewButNeedCookie(
 // LLVM: %[[A:.*]] = alloca ptr, align 8
@@ -90,4 +90,4 @@ void test_not_aligned_new_but_need_cookie(NotAlignedNewButNeedCookie *a) {
 // LLVM-CIR: store ptr %{{.*}}, ptr %[[ARRAY_IDX]], align 8
 // LLVM: %[[ELT_OFFEST:.*]] = mul i64 16, %[[LOAD_VAL]]
 // LLVM: %[[TOTAL_SIZE:.*]] = add i64 %[[ELT_OFFSET]], 16
-// LLVM: call void @_ZdaPvm(ptr {{.*}}%{{.*}}, i64 {{.*}}%[[TOTAL_SIZE]])
+// LLVM: call void @_ZdaPvm(ptr allocptr noundef %{{.*}}, i64 noundef %[[TOTAL_SIZE]])

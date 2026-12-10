@@ -41,6 +41,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Alignment.h"
 #include "llvm/TargetParser/Triple.h"
 
 namespace clang {
@@ -96,6 +97,10 @@ private:
   /// Cached data layout for the module. Built lazily: the layout spec is
   /// attached after construction, in CIRGenerator::Initialize.
   mutable std::optional<cir::CIRDataLayout> dataLayout;
+
+  /// The alignment that the target's data layout requires of function
+  /// pointers, if it does.
+  llvm::MaybeAlign functionPtrAlign;
 
   clang::DiagnosticsEngine &diags;
 

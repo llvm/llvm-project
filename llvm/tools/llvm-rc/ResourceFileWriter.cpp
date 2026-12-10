@@ -1591,6 +1591,16 @@ ResourceFileWriter::loadFile(StringRef File) const {
   SmallString<128> Path;
   SmallString<128> Cwd;
 
+  // Resource scripts use '\' as path separator. Windows handles that natively;
+  // on other hosts, convert to '/', like clang does for #include with
+  // -fms-extensions.
+  std::string FileWithSlashes;
+  if (sys::path::is_style_posix(sys::path::Style::native)) {
+    FileWithSlashes =
+        sys::path::convert_to_slash(File, sys::path::Style::windows);
+    File = FileWithSlashes;
+  }
+
   auto Open = [&](StringRef Resolved) {
     auto Buffer = MemoryBuffer::getFile(Resolved, /*IsText=*/false,
                                         /*RequiresNullTerminator=*/false);

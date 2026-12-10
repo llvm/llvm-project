@@ -137,7 +137,8 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
     assert(!cir::MissingFeatures::addressSpace());
     return true;
   }
-  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type>(ty))
+  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type, cir::SveCountType>(
+          ty))
     return true;
   // Every CIR floating-point type carries the semantics the classifier
   // switches on, so all of them are handled.
@@ -158,10 +159,8 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
   if (auto complexTy = dyn_cast<cir::ComplexType>(ty))
     return isSupportedType(complexTy.getElementType(), dl, hasSseUp);
   if (auto vecTy = dyn_cast<cir::VectorType>(ty)) {
-    // A scalable vector has no fixed size, and no target that classifies
-    // through the bridge passes one yet.
     if (vecTy.isScalable())
-      return false;
+      return true;
     // mapCIRType maps a bool as a one-bit integer, so a bool vector is sized
     // one bit per element, as clang packs it.  Vectors of a _BitInt whose
     // width is not a whole number of bytes are not handled yet.
@@ -249,6 +248,30 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
   return false;
 }
 
+static cir::VectorAbiKind abiVectorKindToCIR(llvm::abi::VectorKind kind) {
+  switch (kind) {
+  case llvm::abi::VectorKind::Generic:
+    return cir::VectorAbiKind::Generic;
+  case llvm::abi::VectorKind::SVEData:
+    return cir::VectorAbiKind::SVEData;
+  case llvm::abi::VectorKind::SVEPredicate:
+    return cir::VectorAbiKind::SVEPredicate;
+  }
+  llvm_unreachable("unknown ABI vector kind");
+}
+
+static llvm::abi::VectorKind cirVectorKindToABI(cir::VectorAbiKind kind) {
+  switch (kind) {
+  case cir::VectorAbiKind::Generic:
+    return llvm::abi::VectorKind::Generic;
+  case cir::VectorAbiKind::SVEData:
+    return llvm::abi::VectorKind::SVEData;
+  case cir::VectorAbiKind::SVEPredicate:
+    return llvm::abi::VectorKind::SVEPredicate;
+  }
+  llvm_unreachable("unknown CIR vector ABI kind");
+}
+
 /// Convert an llvm::abi::Type coercion type back to a CIR type.
 static mlir::Type abiTypeToCIR(const llvm::abi::Type *ty, MLIRContext *ctx) {
   if (!ty)
@@ -266,6 +289,9 @@ static mlir::Type abiTypeToCIR(const llvm::abi::Type *ty, MLIRContext *ctx) {
       .Case([&](const llvm::abi::FloatType *fltTy) {
         return cir::getFloatingPointType(*fltTy->getSemantics(), ctx);
       })
+      .Case([&](const llvm::abi::SveCountType *) {
+        return cir::SveCountType::get(ctx);
+      })
       .Case([&](const llvm::abi::PointerType *ptrTy) {
         auto voidTy = cir::VoidType::get(ctx);
         if (unsigned as = ptrTy->getAddrSpace())
@@ -274,11 +300,15 @@ static mlir::Type abiTypeToCIR(const llvm::abi::Type *ty, MLIRContext *ctx) {
         return cir::PointerType::get(voidTy);
       })
       .Case([&](const llvm::abi::VectorType *vecTy) -> mlir::Type {
-        mlir::Type elemCIR = abiTypeToCIR(vecTy->getElementType(), ctx);
+        // An SVE predicate's one-bit element is the unsigned integer CIRGen
+        // gives svbool_t, not the bool a one-bit integer otherwise maps to.
+        mlir::Type elemCIR = vecTy->isSVEPredicate()
+                                 ? cir::IntType::get(ctx, 1, /*isSigned=*/false)
+                                 : abiTypeToCIR(vecTy->getElementType(), ctx);
         if (!elemCIR)
           return nullptr;
-        return cir::VectorType::getFixed(
-            elemCIR, vecTy->getNumElements().getFixedValue());
+        return cir::VectorType::get(elemCIR, vecTy->getNumElements(),
+                                    abiVectorKindToCIR(vecTy->getVectorKind()));
       })
       .Case([&](const llvm::abi::ArrayType *arrTy) -> mlir::Type {
         mlir::Type elemCIR = abiTypeToCIR(arrTy->getElementType(), ctx);
@@ -313,11 +343,12 @@ static mlir::Type getABIVectorElementForm(mlir::Type ty) {
     return ty;
   mlir::Type elemTy = vecTy.getElementType();
   if (auto longDoubleTy = dyn_cast<cir::LongDoubleType>(elemTy))
-    return cir::VectorType::get(longDoubleTy.getUnderlying(), vecTy.getSize());
+    return cir::VectorType::get(longDoubleTy.getUnderlying(), vecTy.getSize(),
+                                vecTy.getKind());
   if (isa<cir::MFloat8Type>(elemTy))
     return cir::VectorType::get(
         cir::IntType::get(ty.getContext(), 8, /*isSigned=*/false),
-        vecTy.getSize());
+        vecTy.getSize(), vecTy.getKind());
   return ty;
 }
 
@@ -376,6 +407,10 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
         return tb.getOpaqueFloat8Type(
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
+      .Case([&](cir::SveCountType) {
+        return tb.getSveCountType(
+            llvm::Align(cirDL.getTypeLanguageAlignment(type)));
+      })
       .Case([&](cir::ComplexType complexTy) {
         return tb.getComplexType(
             mapCIRType(complexTy.getElementType(), typeMapper, dl, cirDL,
@@ -383,17 +418,32 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
       .Case([&](cir::VectorType vecTy) {
-        // isSupportedType rejects a scalable vector, so the element count is
-        // always fixed here.  An mfp8 element is mapped as an unsigned 8-bit
-        // integer, since the classifier's opaque 8-bit float is a scalar only.
+        // An mfp8 element is mapped as an unsigned 8-bit integer, since the
+        // classifier's opaque 8-bit float is a scalar only.
         mlir::Type elemTy = vecTy.getElementType();
-        const llvm::abi::Type *elemAbi =
-            isa<cir::MFloat8Type>(elemTy)
-                ? tb.getIntegerType(8, llvm::Align(1), /*Signed=*/false)
-                : mapCIRType(elemTy, typeMapper, dl, cirDL, modOp);
+        auto mapElement = [&] {
+          return isa<cir::MFloat8Type>(elemTy)
+                     ? tb.getIntegerType(8, llvm::Align(1), /*Signed=*/false)
+                     : mapCIRType(elemTy, typeMapper, dl, cirDL, modOp);
+        };
+        if (vecTy.isScalable()) {
+          switch (vecTy.getKind()) {
+          case cir::VectorAbiKind::Generic:
+            llvm_unreachable("scalable vector must have an ABI kind");
+          case cir::VectorAbiKind::SVEPredicate:
+            return tb.getScalablePredicateVectorType(llvm::Align(2));
+          case cir::VectorAbiKind::SVEData:
+            return tb.getVectorType(mapElement(), vecTy.getSize(),
+                                    llvm::Align(16),
+                                    llvm::abi::VectorKind::SVEData);
+          }
+          llvm_unreachable("unknown vector ABI kind");
+        }
+        const llvm::abi::Type *elemAbi = mapElement();
         return tb.getVectorType(
             elemAbi, vecTy.getSize(),
-            llvm::Align(cirDL.getTypeLanguageAlignment(type)));
+            llvm::Align(cirDL.getTypeLanguageAlignment(type)),
+            cirVectorKindToABI(vecTy.getKind()));
       })
       .Case([&](cir::ArrayType arrTy) {
         const llvm::abi::Type *elemAbi =
@@ -665,6 +715,19 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
   mlir::Type coerced = abiTypeToCIR(coercedAbiTy, ctx);
   if (!coerced)
     return mlir::failure();
+  // A fixed-length vector coerced to a scalable vector of the ABI form of its
+  // element, such as u8 for mfp8, is coerced to a scalable vector of its own
+  // element type.
+  auto origVecTy = dyn_cast<cir::VectorType>(origTy);
+  auto coercedVecTy = dyn_cast<cir::VectorType>(coerced);
+  if (origVecTy && coercedVecTy && !origVecTy.isScalable() &&
+      coercedVecTy.isScalable() &&
+      coercedVecTy.getElementType() ==
+          cast<cir::VectorType>(getABIVectorElementForm(origTy))
+              .getElementType())
+    coerced =
+        cir::VectorType::get(origVecTy.getElementType(), coercedVecTy.getSize(),
+                             coercedVecTy.getKind());
   if (coerced == getABIVectorElementForm(origTy)) {
     // ArgClassification has no way to represent a coercion to the value's own
     // type at an offset, since a coerced type equal to the value's own type
@@ -709,9 +772,10 @@ convertABIArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
   if (info.isIndirectAliased())
     return ArgClassification::getIndirectAliased(info.getIndirectAlign(),
                                                  info.getIndirectAddrSpace());
-  // AArch64 pure scalable aggregates use CoerceAndExpand, but they aren't
-  // supported yet.
-  assert(!info.isCoerceAndExpand() && "CoerceAndExpand is not handled yet");
+  // AArch64 passes a pure scalable aggregate as CoerceAndExpand, which
+  // ArgClassification has no kind for.
+  if (info.isCoerceAndExpand())
+    return mlir::failure();
   assert(info.isIgnore() && "Unexpected classification");
   return ArgClassification::getIgnore();
 }
@@ -745,6 +809,13 @@ CIRABIClassifierCommon::classifySignature(
   bool voidRet = isa<cir::VoidType>(retCIR);
 
   auto reject = [&](mlir::Type t) -> bool {
+    auto vecTy = dyn_cast<cir::VectorType>(t);
+    if (((vecTy && vecTy.isScalable()) || isa<cir::SveCountType>(t)) &&
+        !targetSupportsScalableVectors()) {
+      emitError() << "scalable vector type " << t
+                  << " is not supported by the target";
+      return true;
+    }
     if (isSupportedType(t, dl, hasSseUpClass()))
       return false;
     emitError() << "calling-convention lowering not yet implemented for type "
@@ -812,6 +883,8 @@ CIRABIClassifierCommon::classifySignature(
 
 /// FIXME: Implement proper support for other calling conventions.
 llvm::CallingConv::ID cir::convertCallingConv(cir::CallingConv cc) {
+  if (cc == cir::CallingConv::PreserveNone)
+    return llvm::CallingConv::PreserveNone;
   if (cc == cir::CallingConv::AMDGPUKernel)
     return llvm::CallingConv::AMDGPU_KERNEL;
   if (cc == cir::CallingConv::SpirKernel)
@@ -881,13 +954,12 @@ CIRABIClassifierCommon::classifyIndirectCall(cir::CIRCallOpInterface call) {
   cir::FuncType funcTy = getIndirectCalleeType(call);
   const llvm::abi::TargetInfo &targetInfo =
       getTargetInfo(call->getParentOfType<cir::FuncOp>());
-  // An indirect callee is an ordinary function pointer, so it uses the C
-  // convention.
+  llvm::CallingConv::ID callConv = convertCallingConv(call.getCallingConv());
   if (call.getNumArgOperands() > funcTy.getNumInputs())
-    return classifyVariadicCall(call, funcTy, targetInfo, llvm::CallingConv::C);
-  return classifySignature(
-      funcTy.getReturnType(), funcTy.getInputs(), requiredArgs(funcTy),
-      targetInfo, llvm::CallingConv::C, [&]() { return call->emitOpError(); });
+    return classifyVariadicCall(call, funcTy, targetInfo, callConv);
+  return classifySignature(funcTy.getReturnType(), funcTy.getInputs(),
+                           requiredArgs(funcTy), targetInfo, callConv,
+                           [&]() { return call->emitOpError(); });
 }
 
 /// Record on \p fc whether \p returnType is CIR's void.  classifySignature
