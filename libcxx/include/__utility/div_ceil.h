@@ -23,7 +23,7 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 // range adaptors like chunk_view and stride_view.
 
 template <class _Integral>
-[[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr auto __div_ceil(_Integral __num, _Integral __denom) {
+[[nodiscard]] constexpr auto __div_ceil(_Integral __num, _Integral __denom) {
   _Integral __r = __num / __denom;
   if (__num % __denom)
     ++__r;
