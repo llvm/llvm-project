@@ -13686,9 +13686,11 @@ StmtResult TreeTransform<Derived>::TransformOpenACCAtomicConstruct(
 
   StmtResult AssocStmt = getDerived().TransformStmt(C->getAssociatedStmt());
 
-  // DeclStmt is never valid here. Our pass through this while dependent already
+  // The associated statement can be null if it was invalid when we first
+  // processed this construct (the error was already diagnosed). DeclStmt is
+  // never valid here either, but our pass through this while dependent already
   // diagnosed it, so there is no reason to check it again.
-  if (!isa<DeclStmt>(C->getAssociatedStmt()))
+  if (C->getAssociatedStmt() && !isa<DeclStmt>(C->getAssociatedStmt()))
     AssocStmt = getSema().OpenACC().ActOnAssociatedStmt(
         C->getBeginLoc(), C->getDirectiveKind(), C->getAtomicKind(), {},
         AssocStmt);
