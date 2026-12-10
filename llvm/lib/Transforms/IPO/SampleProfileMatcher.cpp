@@ -13,6 +13,7 @@
 
 #include "llvm/Transforms/IPO/SampleProfileMatcher.h"
 #include "IPOOptions.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Demangle/Demangle.h"
@@ -852,7 +853,7 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
 
   // Scan the profile NameTable for candidates whose demangled basename matches
   // a unique orphan. Use a map to track exactly one candidate per basename.
-  StringMap<FunctionId> CandidateByBaseName;
+  MapVector<std::string, FunctionId, StringMap<unsigned>> CandidateByBaseName;
   for (FunctionId ProfileFuncId : NameTable) {
     StringRef ProfName = ProfileFuncId.stringRef();
     if (ProfName.empty())
