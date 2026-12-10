@@ -7,6 +7,7 @@ set(TARGET_LIBC_ENTRYPOINTS
   libc.src.grp.getgrent
   libc.src.grp.getgrgid
   libc.src.grp.getgrgid_r
+  libc.src.grp.getgrouplist
   libc.src.grp.getgrnam
   libc.src.grp.getgrnam_r
   libc.src.grp.setgrent
@@ -21,6 +22,14 @@ set(TARGET_LIBC_ENTRYPOINTS
   libc.src.pwd.getpwuid_r
   libc.src.pwd.setpwent
 )
+
+if(LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS
+    # grp.h entrypoints
+    libc.src.grp.initgroups
+    libc.src.grp.setgroups
+  )
+endif()
 
 set(TARGET_LIBM_ENTRYPOINTS "")
 

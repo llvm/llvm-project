@@ -20,6 +20,7 @@
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Pass/PassManager.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/Support/DebugLog.h"
 #include <optional>
 
@@ -58,85 +59,79 @@ struct OneShotBufferizePass
 
   void runOnOperation() override {
     OneShotBufferizationOptions opt;
-    if (!options) {
-      // Make new bufferization options if none were provided when creating the
-      // pass.
-      opt.allowReturnAllocsFromLoops = allowReturnAllocsFromLoops;
-      opt.allowUnknownOps = allowUnknownOps;
-      opt.analysisFuzzerSeed = analysisFuzzerSeed;
-      opt.analysisHeuristic = parseHeuristicOption(analysisHeuristic);
-      opt.copyBeforeWrite = copyBeforeWrite;
-      opt.dumpAliasSets = dumpAliasSets;
-      opt.setFunctionBoundaryTypeConversion(functionBoundaryTypeConversion);
+    opt.allowReturnAllocsFromLoops = allowReturnAllocsFromLoops;
+    opt.allowUnknownOps = allowUnknownOps;
+    opt.analysisFuzzerSeed = analysisFuzzerSeed;
+    opt.analysisHeuristic = parseHeuristicOption(analysisHeuristic);
+    opt.copyBeforeWrite = copyBeforeWrite;
+    opt.dumpAliasSets = dumpAliasSets;
+    opt.setFunctionBoundaryTypeConversion(functionBoundaryTypeConversion);
 
-      if (mustInferMemorySpace && useEncodingForMemorySpace) {
-        emitError(getOperation()->getLoc())
-            << "only one of 'must-infer-memory-space' and "
-               "'use-encoding-for-memory-space' are allowed in "
-            << getArgument();
-        return signalPassFailure();
-      }
-
-      if (mustInferMemorySpace) {
-        opt.defaultMemorySpaceFn =
-            [](TensorLikeType t) -> std::optional<Attribute> {
-          return std::nullopt;
-        };
-      }
-
-      if (useEncodingForMemorySpace) {
-        opt.defaultMemorySpaceFn =
-            [](TensorLikeType t) -> std::optional<Attribute> {
-          if (auto rtt = dyn_cast<RankedTensorType>(t))
-            return rtt.getEncoding();
-          return std::nullopt;
-        };
-      }
-
-      opt.printConflicts = printConflicts;
-      opt.bufferAlignment = bufferAlignment;
-      opt.testAnalysisOnly = testAnalysisOnly;
-      opt.bufferizeFunctionBoundaries = bufferizeFunctionBoundaries;
-      opt.checkParallelRegions = checkParallelRegions;
-      opt.noAnalysisFuncFilter = noAnalysisFuncFilter;
-
-      // Configure type converter.
-      LayoutMapOption unknownTypeConversionOption = unknownTypeConversion;
-      if (unknownTypeConversionOption == LayoutMapOption::InferLayoutMap) {
-        emitError(UnknownLoc::get(&getContext()),
-                  "Invalid option: 'infer-layout-map' is not a valid value for "
-                  "'unknown-type-conversion'");
-        return signalPassFailure();
-      }
-      opt.unknownTypeConverterFn = [=](TensorLikeType type,
-                                       Attribute memorySpace,
-                                       const BufferizationOptions &options) {
-        const auto tensorType = cast<TensorType>(type);
-        if (unknownTypeConversionOption == LayoutMapOption::IdentityLayoutMap)
-          return cast<bufferization::BufferLikeType>(
-              bufferization::getMemRefTypeWithStaticIdentityLayout(
-                  tensorType, memorySpace));
-        assert(unknownTypeConversionOption ==
-                   LayoutMapOption::FullyDynamicLayoutMap &&
-               "invalid layout map option");
-        return cast<bufferization::BufferLikeType>(
-            bufferization::getMemRefTypeWithFullyDynamicLayout(tensorType,
-                                                               memorySpace));
-      };
-
-      // Configure op filter.
-      OpFilter::Entry::FilterFn filterFn = [&](Operation *op) {
-        // Filter may be specified via options.
-        if (this->dialectFilter.hasValue() && !(*this->dialectFilter).empty())
-          return llvm::is_contained(this->dialectFilter,
-                                    op->getDialect()->getNamespace());
-        // No filter specified: All other ops are allowed.
-        return true;
-      };
-      opt.opFilter.allowOperation(filterFn);
-    } else {
-      opt = *options;
+    if (mustInferMemorySpace && useEncodingForMemorySpace) {
+      emitError(getOperation()->getLoc())
+          << "only one of 'must-infer-memory-space' and "
+             "'use-encoding-for-memory-space' are allowed in "
+          << getArgument();
+      return signalPassFailure();
     }
+
+    if (mustInferMemorySpace) {
+      opt.defaultMemorySpaceFn =
+          [](TensorLikeType t) -> std::optional<Attribute> {
+        return std::nullopt;
+      };
+    }
+
+    if (useEncodingForMemorySpace) {
+      opt.defaultMemorySpaceFn =
+          [](TensorLikeType t) -> std::optional<Attribute> {
+        if (auto rtt = dyn_cast<RankedTensorType>(t))
+          return rtt.getEncoding();
+        return std::nullopt;
+      };
+    }
+
+    opt.printConflicts = printConflicts;
+    opt.bufferAlignment = bufferAlignment;
+    opt.testAnalysisOnly = testAnalysisOnly;
+    opt.bufferizeFunctionBoundaries = bufferizeFunctionBoundaries;
+    if (!mayHaveParallelRegions)
+      opt.mayHaveParallelRegions = false;
+    opt.noAnalysisFuncFilter = noAnalysisFuncFilter;
+
+    // Configure type converter.
+    LayoutMapOption unknownTypeConversionOption = unknownTypeConversion;
+    if (unknownTypeConversionOption == LayoutMapOption::InferLayoutMap) {
+      emitError(UnknownLoc::get(&getContext()),
+                "Invalid option: 'infer-layout-map' is not a valid value for "
+                "'unknown-type-conversion'");
+      return signalPassFailure();
+    }
+    opt.unknownTypeConverterFn = [=](TensorLikeType type, Attribute memorySpace,
+                                     const BufferizationOptions &options) {
+      const auto tensorType = cast<TensorType>(type);
+      if (unknownTypeConversionOption == LayoutMapOption::IdentityLayoutMap)
+        return cast<bufferization::BufferLikeType>(
+            bufferization::getMemRefTypeWithStaticIdentityLayout(tensorType,
+                                                                 memorySpace));
+      assert(unknownTypeConversionOption ==
+                 LayoutMapOption::FullyDynamicLayoutMap &&
+             "invalid layout map option");
+      return cast<bufferization::BufferLikeType>(
+          bufferization::getMemRefTypeWithFullyDynamicLayout(tensorType,
+                                                             memorySpace));
+    };
+
+    // Configure op filter.
+    OpFilter::Entry::FilterFn filterFn = [&](Operation *op) {
+      // Filter may be specified via options.
+      if (this->dialectFilter.hasValue() && !(*this->dialectFilter).empty())
+        return llvm::is_contained(this->dialectFilter,
+                                  op->getDialect()->getNamespace());
+      // No filter specified: All other ops are allowed.
+      return true;
+    };
+    opt.opFilter.allowOperation(filterFn);
 
     if (opt.copyBeforeWrite && opt.testAnalysisOnly) {
       // These two flags do not make sense together: "copy-before-write"
@@ -190,9 +185,6 @@ struct OneShotBufferizePass
     this->numTensorInPlace = statistics.numTensorInPlace;
     this->numTensorOutOfPlace = statistics.numTensorOutOfPlace;
   }
-
-private:
-  std::optional<OneShotBufferizationOptions> options;
 };
 } // namespace
 
@@ -205,7 +197,7 @@ namespace {
 class BufferizationRewriter : public IRRewriter, public RewriterBase::Listener {
 public:
   BufferizationRewriter(MLIRContext *ctx, DenseSet<Operation *> &erasedOps,
-                        DenseSet<Operation *> &toBufferOps,
+                        SetVector<Operation *> &toBufferOps,
                         SmallVector<Operation *> &worklist,
                         const BufferizationOptions &options,
                         BufferizationStatistics *statistics)
@@ -218,7 +210,7 @@ protected:
   void notifyOperationErased(Operation *op) override {
     erasedOps.insert(op);
     // Erase if present.
-    toBufferOps.erase(op);
+    toBufferOps.remove(op);
   }
 
   void notifyOperationInserted(Operation *op, InsertPoint previous) override {
@@ -262,8 +254,8 @@ private:
   /// A set of all erased ops.
   DenseSet<Operation *> &erasedOps;
 
-  /// A set of all to_buffer ops.
-  DenseSet<Operation *> &toBufferOps;
+  /// A set of all to_buffer ops in deterministic order.
+  SetVector<Operation *> &toBufferOps;
 
   /// The worklist of ops to be bufferized.
   SmallVector<Operation *> &worklist;
@@ -288,7 +280,7 @@ LogicalResult bufferization::bufferizeOp(Operation *op,
   }
 
   // Keep track of to_buffer ops.
-  DenseSet<Operation *> toBufferOps;
+  SetVector<Operation *> toBufferOps;
   op->walk([&](ToBufferOp toBufferOp) { toBufferOps.insert(toBufferOp); });
 
   // Gather all bufferizable ops in top-to-bottom order.
@@ -348,11 +340,11 @@ LogicalResult bufferization::bufferizeOp(Operation *op,
   if (erasedOps.contains(op))
     return success();
 
-  // Fold all to_buffer(to_tensor(x)) pairs.  Snapshot the set first:
-  // `foldToBufferToTensorPair` can erase ops, and the rewriter listener
-  // mutates `toBufferOps` from inside that call, which would invalidate
-  // any DenseSet iterator held across it.
-  SmallVector<Operation *> toBufferOpsSnapshot = llvm::to_vector(toBufferOps);
+  // Fold all to_buffer(to_tensor(x)) pairs.  Take the ops out of the set
+  // first: `foldToBufferToTensorPair` can erase ops, and the rewriter listener
+  // mutates `toBufferOps` from inside that call, which would invalidate any
+  // iterator held across it.
+  SmallVector<Operation *> toBufferOpsSnapshot = toBufferOps.takeVector();
   for (Operation *op : toBufferOpsSnapshot) {
     if (erasedOps.contains(op))
       continue;
@@ -476,11 +468,11 @@ bufferization::bufferizeBlockSignature(Block *block, RewriterBase &rewriter,
           rewriter, operand.getLoc(), *operandBufferType, operand);
       // A cast is needed if the operand and the block argument have different
       // bufferized types.
-      if (type != *operandBufferType) {
-        bufferizedOperand = *options.castFn(rewriter, operand.getLoc(), type,
-                                            bufferizedOperand);
-      }
-      newOperands.push_back(bufferizedOperand);
+      FailureOr<Value> casted = castBuffer(rewriter, operand.getLoc(),
+                                           bufferizedOperand, type, options);
+      if (failed(casted))
+        return failure();
+      newOperands.push_back(*casted);
     }
     operands.getMutableForwardedOperands().assign(newOperands);
   }

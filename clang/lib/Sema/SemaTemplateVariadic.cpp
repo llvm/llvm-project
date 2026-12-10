@@ -375,12 +375,10 @@ class CollectUnexpandedParameterPacksVisitor
     }
 
     bool TraverseUnresolvedLookupExpr(UnresolvedLookupExpr *E) override {
-      if (E->getNumDecls() == 1) {
-        NamedDecl *ND = *E->decls_begin();
-        if (const auto *TTP = dyn_cast<TemplateTemplateParmDecl>(ND);
-            TTP && TTP->isParameterPack())
-          addUnexpanded(ND, E->getBeginLoc());
-      }
+      if (auto *TTP = dyn_cast_if_present<TemplateTemplateParmDecl>(
+              E->getAsSingleDecl());
+          TTP && TTP->isParameterPack())
+        addUnexpanded(TTP, E->getBeginLoc());
       return DynamicRecursiveASTVisitor::TraverseUnresolvedLookupExpr(E);
     }
 
@@ -1205,6 +1203,8 @@ bool Sema::containsUnexpandedParameterPacks(Declarator &D) {
 #include "clang/Basic/OpenCLImageTypes.def"
 #define HLSL_INTANGIBLE_TYPE(Name, Id, SingletonId) case TST_##Name:
 #include "clang/Basic/HLSLIntangibleTypes.def"
+#define HLSL_PACKED_TYPE(Name, Id, SingletonId) case TST_##Name:
+#include "clang/Basic/HLSLPackedTypes.def"
   case TST_unknown_anytype:
   case TST_error:
     break;

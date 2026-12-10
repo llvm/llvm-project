@@ -1,0 +1,147 @@
+An N_LIBADDR entry gives the address, in the library of the current N_LIB
+entry, of the symbol of the N_FUN or N_STSYM entry which follows it. Check that
+it is the object address of this symbol in the debug map.
+
+libsame_name has two static functions named scale, two static variables named
+count, and two variables named total, one static and one with hidden
+visibility.
+
+Instructions to reproduce
+-------------------------
+
+$ cd llvm/test/tools/dsymutil
+$ D=Inputs/mergeable-libs/dwarf5
+$ for f in same_name_a same_name_b; do
+    clang -target arm64-apple-macos15 -isysroot / -g -gdwarf-5 -O1 \
+      -fdebug-compilation-dir=/tmp -c Inputs/mergeable-libs/$f.c -o $D/$f.o
+  done
+$ ZERO_AR_DATE=1 clang -target arm64-apple-macos15 -dynamiclib \
+    -Wl,-oso_prefix,$(pwd -P)/ -Wl,-segalign,0x1000 -Wl,-make_mergeable \
+    -install_name /path/to/libsame_name.dylib \
+    $D/same_name_a.o $D/same_name_b.o -o $D/libsame_name.dylib
+
+The symbol table is written by hand, with N_LIB (0x68), N_OSO (0x66),
+N_LIBADDR (0x6A), N_FUN (0x24) and N_STSYM (0x26) entries. It has the function
+a, and the scale function and the count variable of same_name_a.c.
+
+DEFINE: %{in} = %p/../Inputs/mergeable-libs/dwarf5
+DEFINE: %{dsymutil} = dsymutil -oso-prepend-path=%p/..
+
+RUN: rm -rf %t && split-file %s %t
+RUN: %{dsymutil} %{in}/libsame_name.dylib -o %t/dsyms/libsame_name.dylib.dSYM
+RUN: yaml2obj %t/symtab.yaml -o %t/symtab
+
+The addresses, not the names, tell which scale function and count variable
+these are.
+
+RUN: %{dsymutil} -dump-debug-map -D %t/dsyms %t/symtab 2>&1 \
+RUN:   | FileCheck %s --check-prefix=MAP \
+RUN:       --implicit-check-not=filename: --implicit-check-not=warning:
+
+MAP:      filename: {{.*}}libsame_name.dylib.dSYM{{.*}}libsame_name.dylib
+MAP:      sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
+MAP-NEXT: sym: _count, objAddr: 0x1008, binAddr: 0x9004,
+MAP-NEXT: sym: _scale, objAddr: 0x40C, binAddr: 0x8044, size: 0x8
+
+Without the dSYM of the library, its object files are linked. An N_LIBADDR
+entry holds no address of theirs, and their symbols are found by name.
+
+RUN: %{dsymutil} -dump-debug-map -D %t/nowhere %t/symtab 2>&1 \
+RUN:   | FileCheck %s --check-prefix=OBJECTS \
+RUN:       --implicit-check-not=filename: --implicit-check-not=warning:
+
+OBJECTS:      warning: (arm64) /path/to/libsame_name.dylib no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+OBJECTS:      filename: {{.*}}same_name_a.o
+OBJECTS:      sym: _a, objAddr: 0x0, binAddr: 0x8010, size: 0x34
+OBJECTS-NEXT: sym: _count, objAddr: 0x[[#%X,]], binAddr: 0x9004,
+OBJECTS-NEXT: sym: _scale, objAddr: 0x34, binAddr: 0x8044, size: 0x8
+
+An N_LIB entry may name any binary. Outside of a framework, its dSYM is named
+after it.
+
+RUN: cp %{in}/libsame_name.dylib %t/tool
+RUN: %{dsymutil} %t/tool -o %t/dsyms/tool.dSYM
+RUN: yaml2obj %t/tool.yaml -o %t/toolsymtab
+RUN: dsymutil -dump-debug-map -D %t/dsyms %t/toolsymtab 2>&1 \
+RUN:   | FileCheck %s --check-prefix=TOOL \
+RUN:       --implicit-check-not=filename: --implicit-check-not=warning:
+
+TOOL: warning: (arm64) /path/to/tool.framework/tool no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
+TOOL: filename: {{.*}}tool.dSYM{{.*}}tool
+TOOL: sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
+
+#--- symtab.yaml
+--- !mach-o
+IsLittleEndian: true
+FileHeader:
+  magic:      0xFEEDFACF
+  cputype:    0x100000C
+  cpusubtype: 0x0
+  filetype:   0x2
+  ncmds:      1
+  sizeofcmds: 24
+  flags:      0x0
+  reserved:   0x0
+LoadCommands:
+  - cmd:     LC_SYMTAB
+    cmdsize: 24
+    symoff:  56
+    nsyms:   10
+    stroff:  216
+    strsize: 89
+LinkEditData:
+  NameList:
+    - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 29, n_type: 0x66, n_sect: 0, n_desc: 1, n_value: 0x0 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x3D8 }
+    - { n_strx: 72, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8010 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x34 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x40C }
+    - { n_strx: 75, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8044 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x1008 }
+    - { n_strx: 82, n_type: 0x26, n_sect: 0, n_desc: 0, n_value: 0x9004 }
+  StringTable:
+    - ''
+    - '/path/to/libsame_name.dylib'
+    - 'Inputs/mergeable-libs/dwarf5/same_name_a.o'
+    - '_a'
+    - '_scale'
+    - '_count'
+...
+#--- tool.yaml
+--- !mach-o
+IsLittleEndian: true
+FileHeader:
+  magic:      0xFEEDFACF
+  cputype:    0x100000C
+  cpusubtype: 0x0
+  filetype:   0x2
+  ncmds:      1
+  sizeofcmds: 24
+  flags:      0x0
+  reserved:   0x0
+LoadCommands:
+  - cmd:     LC_SYMTAB
+    cmdsize: 24
+    symoff:  56
+    nsyms:   8
+    stroff:  184
+    strsize: 50
+LinkEditData:
+  NameList:
+    - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x3D8 }
+    - { n_strx: 15, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8010 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x34 }
+    - { n_strx: 18, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x414 }
+    - { n_strx: 47, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8044 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x44 }
+  StringTable:
+    - ''
+    - '/path/to/tool'
+    - '_a'
+    - '/path/to/tool.framework/tool'
+    - '_b'
+...

@@ -55,6 +55,9 @@ private:
 };
 
 struct ExecutionEngineOptions {
+  /// Library options for the LLVMContext and the default TargetMachine.
+  const llvm::cl::LibraryOptionsContext *libraryOptions = nullptr;
+
   /// If `llvmModuleBuilder` is provided, it will be used to create an LLVM
   /// module from the given MLIR IR. Otherwise, a default
   /// `translateModuleToLLVMIR` function will be used to translate to LLVM IR.
@@ -66,8 +69,8 @@ struct ExecutionEngineOptions {
   /// JIT-compilation and can be used, e.g., for reporting or optimization.
   llvm::function_ref<llvm::Error(llvm::Module *)> transformer = {};
 
-  /// `jitCodeGenOptLevel`, when provided, is used as the optimization level for
-  /// target code generation.
+  /// Code generation optimization level for the target machine created by the
+  /// engine. Callers supplying their own target machine configure it directly.
   std::optional<llvm::CodeGenOptLevel> jitCodeGenOptLevel;
 
   /// If `sharedLibPaths` are provided, the underlying JIT-compilation will

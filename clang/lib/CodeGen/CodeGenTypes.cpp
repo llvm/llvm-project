@@ -64,6 +64,9 @@ void CodeGenTypes::addRecordTypeName(const RecordDecl *RD,
   PrintingPolicy Policy = RD->getASTContext().getPrintingPolicy();
   Policy.SuppressInlineNamespace =
       llvm::to_underlying(PrintingPolicy::SuppressInlineNamespaceMode::None);
+  // The template arguments of enclosing specializations can be enormous, and
+  // the IR name is made unique regardless.
+  Policy.SuppressTemplateArgsInScope = true;
 
   // Name the codegen type after the typedef name
   // if there is no tag type name available
@@ -88,6 +91,22 @@ void CodeGenTypes::addRecordTypeName(const RecordDecl *RD,
     OS << suffix;
 
   Ty->setName(OS.str());
+}
+
+llvm::Type *
+CodeGenTypes::ConvertTypeForCoopMat(const CooperativeMatrixType *CMT) {
+  llvm::Type *ElementTy = ConvertType(CMT->getElementType());
+  // Type arguments for TargetExtType
+  llvm::Type *Tys[] = {ElementTy};
+  // TODO: Update scope once appropriate changes are made to SPIR-V backend and
+  // translator.
+  unsigned Ints[] = {3 /*SPIRV::Scope::Subgroup*/, CMT->getNumRows(),
+                     CMT->getNumColumns(), CMT->getUse()};
+  // Create a TargetExtType to represent the coop matrix type
+  llvm::TargetExtType *RetType = llvm::TargetExtType::get(
+      getLLVMContext(), "spirv.CooperativeMatrixKHR",
+      llvm::ArrayRef<llvm::Type *>(Tys), llvm::ArrayRef<unsigned>(Ints));
+  return RetType;
 }
 
 /// ConvertTypeForMem - Convert type T into a llvm::Type.  This differs from
@@ -125,7 +144,6 @@ llvm::Type *CodeGenTypes::ConvertTypeForMem(QualType T) {
     }
     return llvm::ArrayType::get(IRElemTy, MT->getNumElementsFlattened());
   }
-
   llvm::Type *R = ConvertType(T);
 
   // Check for the boolean vector case.
@@ -492,6 +510,13 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
       ResultType = llvm::PointerType::getUnqual(getLLVMContext());
       break;
 
+    case BuiltinType::MetaInfo:
+      // FIXME(Reflection): once consteval-only types are supported,
+      // make this an llvm_unreachable instead because reflection
+      // should not reach here
+      ResultType = llvm::IntegerType::get(getLLVMContext(), 64);
+      break;
+
     case BuiltinType::UInt128:
     case BuiltinType::Int128:
       ResultType = llvm::IntegerType::get(getLLVMContext(), 128);
@@ -595,6 +620,10 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
 #include "clang/Basic/HLSLIntangibleTypes.def"
       ResultType = CGM.getHLSLRuntime().convertHLSLSpecificType(Ty);
       break;
+#define HLSL_PACKED_TYPE(Name, Id, SingletonId) case BuiltinType::Id:
+#include "clang/Basic/HLSLPackedTypes.def"
+      ResultType = llvm::IntegerType::get(getLLVMContext(), 32);
+      break;
 #define SPIRV_TYPE(Name, Id, SingletonId)                                      \
   case BuiltinType::Id:                                                        \
     return llvm::TargetExtType::get(getLLVMContext(), "spirv.Event");
@@ -691,6 +720,10 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
     ResultType =
         llvm::FixedVectorType::get(ConvertType(MT->getElementType()),
                                    MT->getNumRows() * MT->getNumColumns());
+    break;
+  }
+  case Type::CooperativeMatrix: {
+    ResultType = ConvertTypeForCoopMat(T->getAs<CooperativeMatrixType>());
     break;
   }
   case Type::FunctionNoProto:

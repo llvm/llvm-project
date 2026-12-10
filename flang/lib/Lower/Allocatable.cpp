@@ -373,7 +373,10 @@ private:
       return unwrapSymbol(getAllocObj());
     }
     const std::list<Fortran::parser::AllocateShapeSpec> &getShapeSpecs() const {
-      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(alloc.t);
+      // Semantics does not yet accept an AllocateShapeBoundsSpec, so only
+      // an allocate-shape-spec-list can appear here.
+      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(
+          std::get<Fortran::parser::AllocateShapeSpecListOrBounds>(alloc.t).u);
     }
   };
 
@@ -1173,12 +1176,12 @@ void Fortran::lower::associateMutableBox(
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   if (Fortran::evaluate::UnwrapExpr<Fortran::evaluate::NullPointer>(source)) {
     fir::factory::disassociateMutableBox(builder, loc, box);
-    cuf::genPointerSync(box.getAddr(), builder);
+    cuf::genPointerSync(loc, box.getAddr(), builder);
     return;
   }
   fir::ExtendedValue rhs = converter.genExprAddr(loc, source, stmtCtx);
   fir::factory::associateMutableBox(builder, loc, box, rhs, lbounds);
-  cuf::genPointerSync(box.getAddr(), builder);
+  cuf::genPointerSync(loc, box.getAddr(), builder);
 }
 
 bool Fortran::lower::isWholeAllocatable(const Fortran::lower::SomeExpr &expr) {

@@ -96,6 +96,9 @@ group("unittests") {
   if (llvm_build_ARM) {
     deps += [ "Target/ARM:ARMTests" ]
   }
+  if (llvm_build_Hexagon) {
+    deps += [ "Target/Hexagon:HexagonTests" ]
+  }
   if (llvm_build_LoongArch) {
     deps += [
       "MC/LoongArch:LoongArchMCTests",

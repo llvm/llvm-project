@@ -11,29 +11,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "X86MCAsmInfo.h"
+#include "X86MCOptions.h"
 #include "llvm/ADT/Enum.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCStreamer.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/TargetParser/Triple.h"
 using namespace llvm;
-
-enum AsmWriterFlavorTy {
-  // Note: This numbering has to match the GCC assembler dialects for inline
-  // asm alternatives to work right.
-  ATT = 0, Intel = 1
-};
-
-static cl::opt<AsmWriterFlavorTy> X86AsmSyntax(
-    "x86-asm-syntax", cl::init(ATT), cl::Hidden,
-    cl::desc("Select the assembly style for input"),
-    cl::values(clEnumValN(ATT, "att", "Emit AT&T-style assembly"),
-               clEnumValN(Intel, "intel", "Emit Intel-style assembly")));
-
-static cl::opt<bool>
-MarkedJTDataRegions("mark-data-regions", cl::init(true),
-  cl::desc("Mark code section jump table data regions."),
-  cl::Hidden);
 
 constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
     {{"ABS8"}, X86::S_ABS8},
@@ -67,8 +50,6 @@ constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
 };
 constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
-void X86MCAsmInfoDarwin::anchor() { }
-
 X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
                                        const MCTargetOptions &Options)
     : MCAsmInfoDarwin(Options) {
@@ -76,7 +57,7 @@ X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
   if (is64Bit)
     CodePointerSize = CalleeSaveStackSlotSize = 8;
 
-  AssemblerDialect = X86AsmSyntax;
+  AssemblerDialect = X86_MC::getCLOpts(Options).asm_syntax;
 
   if (!is64Bit)
     Data64bitsDirective = nullptr;       // we can't emit a 64-bit unit
@@ -89,10 +70,7 @@ X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
   CommentString = "##";
 
   SupportsDebugInformation = true;
-  UseDataRegionDirectives = MarkedJTDataRegions;
-
-  // Exceptions handling
-  ExceptionsType = ExceptionHandling::DwarfCFI;
+  UseDataRegionDirectives = X86_MC::getCLOpts(Options).mark_data_regions;
 
   // old assembler lacks some directives
   // FIXME: this should really be a check on the assembler characteristics
@@ -110,13 +88,14 @@ X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
 
 X86_64MCAsmInfoDarwin::X86_64MCAsmInfoDarwin(const Triple &Triple,
                                              const MCTargetOptions &Options)
-    : X86MCAsmInfoDarwin(Triple, Options) {}
-
-void X86ELFMCAsmInfo::anchor() { }
+    : X86MCAsmInfoDarwin(Triple, Options) {
+  DwarfPersonalitySymbolSpec = X86::S_GOTPCREL;
+  DwarfPersonalitySymbolsAbsOff = 4;
+}
 
 X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
                                  const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(T, Options) {
   bool is64Bit = T.isX86_64();
   bool isX32 = T.isX32();
 
@@ -128,28 +107,16 @@ X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
   // OTOH, stack slot size is always 8 for x86-64, even with the x32 ABI.
   CalleeSaveStackSlotSize = is64Bit ? 8 : 4;
 
-  AssemblerDialect = X86AsmSyntax;
+  AssemblerDialect = X86_MC::getCLOpts(Options).asm_syntax;
 
   // Debug Information
   SupportsDebugInformation = true;
 
-  // Exceptions handling
-  ExceptionsType = ExceptionHandling::DwarfCFI;
-
   initializeAtSpecifiers(atSpecifiers);
-}
 
-const MCExpr *
-X86_64MCAsmInfoDarwin::getExprForPersonalitySymbol(const MCSymbol *Sym,
-                                                   unsigned Encoding,
-                                                   MCStreamer &Streamer) const {
-  MCContext &Context = Streamer.getContext();
-  const MCExpr *Res = MCSymbolRefExpr::create(Sym, X86::S_GOTPCREL, Context);
-  const MCExpr *Four = MCConstantExpr::create(4, Context);
-  return MCBinaryExpr::createAdd(Res, Four, Context);
+  // .bss is supported without .section.
+  SectionDirectives.insert(".bss");
 }
-
-void X86MCAsmInfoMicrosoft::anchor() { }
 
 X86MCAsmInfoMicrosoft::X86MCAsmInfoMicrosoft(const Triple &Triple,
                                              const MCTargetOptions &Options)
@@ -165,16 +132,12 @@ X86MCAsmInfoMicrosoft::X86MCAsmInfoMicrosoft(const Triple &Triple,
     WinEHEncodingType = WinEH::EncodingType::X86;
   }
 
-  ExceptionsType = ExceptionHandling::WinEH;
-
-  AssemblerDialect = X86AsmSyntax;
+  AssemblerDialect = X86_MC::getCLOpts(Options).asm_syntax;
 
   AllowAtInName = true;
 
   initializeAtSpecifiers(atSpecifiers);
 }
-
-void X86MCAsmInfoMicrosoftMASM::anchor() { }
 
 X86MCAsmInfoMicrosoftMASM::X86MCAsmInfoMicrosoftMASM(
     const Triple &Triple, const MCTargetOptions &Options)
@@ -188,8 +151,6 @@ X86MCAsmInfoMicrosoftMASM::X86MCAsmInfoMicrosoftMASM(
   AllowAtAtStartOfIdentifier = true;
 }
 
-void X86MCAsmInfoGNUCOFF::anchor() { }
-
 X86MCAsmInfoGNUCOFF::X86MCAsmInfoGNUCOFF(const Triple &Triple,
                                          const MCTargetOptions &Options)
     : MCAsmInfoGNUCOFF(Options) {
@@ -199,12 +160,9 @@ X86MCAsmInfoGNUCOFF::X86MCAsmInfoGNUCOFF(const Triple &Triple,
     InternalSymbolPrefix = ".L";
     CodePointerSize = 8;
     WinEHEncodingType = WinEH::EncodingType::Itanium;
-    ExceptionsType = ExceptionHandling::WinEH;
-  } else {
-    ExceptionsType = ExceptionHandling::DwarfCFI;
   }
 
-  AssemblerDialect = X86AsmSyntax;
+  AssemblerDialect = X86_MC::getCLOpts(Options).asm_syntax;
 
   AllowAtInName = true;
 

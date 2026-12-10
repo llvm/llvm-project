@@ -56,7 +56,6 @@
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Allocator.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -82,15 +81,6 @@ STATISTIC(NumLDRD2LDM,  "Number of ldrd instructions turned back into ldm");
 STATISTIC(NumSTRD2STM,  "Number of strd instructions turned back into stm");
 STATISTIC(NumLDRD2LDR,  "Number of ldrd instructions turned back into ldr's");
 STATISTIC(NumSTRD2STR,  "Number of strd instructions turned back into str's");
-
-/// This switch disables formation of double/multi instructions that could
-/// potentially lead to (new) alignment traps even with CCR.UNALIGN_TRP
-/// disabled. This can be used to create libraries that are robust even when
-/// users provoke undefined behaviour by supplying misaligned pointers.
-/// \see mayCombineMisaligned()
-static cl::opt<bool>
-AssumeMisalignedLoadStores("arm-assume-misaligned-load-store", cl::Hidden,
-    cl::init(false), cl::desc("Be more conservative in ARM load/store opt"));
 
 #define ARM_LOAD_STORE_OPT_NAME "ARM load / store optimization pass"
 
@@ -153,6 +143,8 @@ private:
   SmallVector<const MergeCandidate *, 4> Candidates;
   SmallVector<MachineInstr *, 4> MergeBaseCandidates;
 
+  MachineBasicBlock::iterator eraseInstr(MachineBasicBlock::iterator MI);
+
   void moveLiveRegsBefore(const MachineBasicBlock &MBB,
                           MachineBasicBlock::const_iterator Before);
   unsigned findFreeReg(const TargetRegisterClass &RegClass);
@@ -180,7 +172,7 @@ private:
                            MachineBasicBlock::iterator &MBBI);
   bool MergeBaseUpdateLoadStore(MachineInstr *MI);
   bool MergeBaseUpdateLSMultiple(MachineInstr *MI);
-  bool MergeBaseUpdateLSDouble(MachineInstr &MI) const;
+  bool MergeBaseUpdateLSDouble(MachineInstr &MI);
   bool LoadStoreMultipleOpti(MachineBasicBlock &MBB);
   bool MergeReturnIntoLDM(MachineBasicBlock &MBB);
   bool CombineMovBx(MachineBasicBlock &MBB);
@@ -594,6 +586,13 @@ void ARMLoadStoreOpt::UpdateBaseRegUses(MachineBasicBlock &MBB,
   }
 }
 
+MachineBasicBlock::iterator
+ARMLoadStoreOpt::eraseInstr(MachineBasicBlock::iterator MI) {
+  if (LiveRegsValid && LiveRegPos == MI)
+    LiveRegsValid = false;
+  return MI->eraseFromParent();
+}
+
 /// Return the first register of class \p RegClass that is not in \p Regs.
 unsigned ARMLoadStoreOpt::findFreeReg(const TargetRegisterClass &RegClass) {
   for (unsigned Reg : RCI->getOrder(&RegClass))
@@ -939,7 +938,7 @@ MachineInstr *ARMLoadStoreOpt::MergeOpsUpdate(const MergeCandidate &Cand) {
 
   // Remove instructions which have been merged.
   for (MachineInstr *MI : Cand.Instrs)
-    MBB.erase(MI);
+    eraseInstr(MI);
 
   // Determine range between the earliest removed instruction and the new one.
   if (EarliestAtBegin)
@@ -1049,7 +1048,8 @@ void ARMLoadStoreOpt::FormCandidates(const MemOpQueue &MemOps) {
       CanMergeToLSMulti = CanMergeToLSDouble = false;
 
     // Should we be conservative?
-    if (AssumeMisalignedLoadStores && !mayCombineMisaligned(*STI, *MI))
+    if (STI->getCLOpts().assume_misaligned_load_store &&
+        !mayCombineMisaligned(*STI, *MI))
       CanMergeToLSMulti = CanMergeToLSDouble = false;
 
     // vldm / vstm limit are 32 for S variants, 16 for D variants.
@@ -1351,7 +1351,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSMultiple(MachineInstr *MI) {
   }
   if (MergeInstr != MBB.end()) {
     LLVM_DEBUG(dbgs() << "  Erasing old increment: " << *MergeInstr);
-    MBB.erase(MergeInstr);
+    eraseInstr(MergeInstr);
   }
 
   unsigned NewOpc = getUpdatingLSMultipleOpcode(Opcode, Mode);
@@ -1368,7 +1368,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSMultiple(MachineInstr *MI) {
   MIB.setMemRefs(MI->memoperands());
 
   LLVM_DEBUG(dbgs() << "  Added new load/store: " << *MIB);
-  MBB.erase(MBBI);
+  eraseInstr(MBBI);
   return true;
 }
 
@@ -1525,7 +1525,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLoadStore(MachineInstr *MI) {
     }
   }
   LLVM_DEBUG(dbgs() << "  Erasing old increment: " << *MergeInstr);
-  MBB.erase(MergeInstr);
+  eraseInstr(MergeInstr);
 
   ARM_AM::AddrOpc AddSub = Offset < 0 ? ARM_AM::sub : ARM_AM::add;
 
@@ -1614,12 +1614,12 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLoadStore(MachineInstr *MI) {
       LLVM_DEBUG(dbgs() << "  Added new instruction: " << *MIB);
     }
   }
-  MBB.erase(MBBI);
+  eraseInstr(MBBI);
 
   return true;
 }
 
-bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) const {
+bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) {
   unsigned Opcode = MI.getOpcode();
   assert((Opcode == ARM::t2LDRDi8 || Opcode == ARM::t2STRDi8) &&
          "Must have t2STRDi8 or t2LDRDi8");
@@ -1655,7 +1655,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) const {
       return false;
   }
   LLVM_DEBUG(dbgs() << "  Erasing old increment: " << *MergeInstr);
-  MBB.erase(MergeInstr);
+  eraseInstr(MergeInstr);
 
   DebugLoc DL = MI.getDebugLoc();
   MachineInstrBuilder MIB = BuildMI(MBB, MBBI, DL, TII->get(NewOpc));
@@ -1677,7 +1677,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) const {
   MIB.cloneMemRefs(MI);
 
   LLVM_DEBUG(dbgs() << "  Added new load/store: " << *MIB);
-  MBB.erase(MBBI);
+  eraseInstr(MBBI);
   return true;
 }
 
@@ -1879,7 +1879,7 @@ bool ARMLoadStoreOpt::FixInvalidRegPairOp(MachineBasicBlock &MBB,
       ++NumSTRD2STR;
   }
 
-  MBBI = MBB.erase(MBBI);
+  MBBI = eraseInstr(MBBI);
   return true;
 }
 
@@ -2072,7 +2072,7 @@ bool ARMLoadStoreOpt::MergeReturnIntoLDM(MachineBasicBlock &MBB) {
       PrevMI.setDesc(TII->get(NewOpc));
       MO.setReg(ARM::PC);
       PrevMI.copyImplicitOps(*MBB.getParent(), *MBBI);
-      MBB.erase(MBBI);
+      eraseInstr(MBBI);
       return true;
     }
   }
@@ -2098,8 +2098,8 @@ bool ARMLoadStoreOpt::CombineMovBx(MachineBasicBlock &MBB) {
           .addReg(Use.getReg(), RegState::Kill)
           .add(predOps(ARMCC::AL))
           .copyImplicitOps(*MBBI);
-      MBB.erase(MBBI);
-      MBB.erase(Prev);
+      eraseInstr(MBBI);
+      eraseInstr(Prev);
       return true;
     }
 
@@ -2212,15 +2212,10 @@ INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_END(ARMPreAllocLoadStoreOptLegacy, "arm-prera-ldst-opt",
                     ARM_PREALLOC_LOAD_STORE_OPT_NAME, false, false)
 
-// Limit the number of instructions to be rescheduled.
-// FIXME: tune this limit, and/or come up with some better heuristics.
-static cl::opt<unsigned> InstReorderLimit("arm-prera-ldst-opt-reorder-limit",
-                                          cl::init(8), cl::Hidden);
-
 bool ARMPreAllocLoadStoreOpt::runOnMachineFunction(MachineFunction &Fn,
                                                    AliasAnalysis *AAIn,
                                                    MachineDominatorTree *DTIn) {
-  if (AssumeMisalignedLoadStores)
+  if (Fn.getSubtarget<ARMSubtarget>().getCLOpts().assume_misaligned_load_store)
     return false;
 
   AA = AAIn;
@@ -2398,7 +2393,7 @@ bool ARMPreAllocLoadStoreOpt::RescheduleOps(
       }
 
       // Don't try to reschedule too many instructions.
-      if (NumMove == InstReorderLimit)
+      if (NumMove == STI->getCLOpts().prera_ldst_opt_reorder_limit)
         break;
 
       // Found a mergeable instruction; save information about it.

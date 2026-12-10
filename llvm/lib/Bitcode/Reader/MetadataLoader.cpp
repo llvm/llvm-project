@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "MetadataLoader.h"
+#include "BitReaderOptions.h"
 #include "ValueList.h"
 
 #include "llvm/ADT/APInt.h"
@@ -40,7 +41,6 @@
 #include "llvm/IR/TrackingMDRef.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -65,17 +65,6 @@ using namespace llvm;
 STATISTIC(NumMDStringLoaded, "Number of MDStrings loaded");
 STATISTIC(NumMDNodeTemporary, "Number of MDNode::Temporary created");
 STATISTIC(NumMDRecordLoaded, "Number of Metadata records loaded");
-
-/// Flag whether we need to import full type definitions for ThinLTO.
-/// Currently needed for Darwin and LLDB.
-static cl::opt<bool> ImportFullTypeDefinitions(
-    "import-full-type-definitions", cl::init(false), cl::Hidden,
-    cl::desc("Import full type definitions for ThinLTO."));
-
-static cl::opt<bool> DisableLazyLoading(
-    "disable-ondemand-mds-loading", cl::init(false), cl::Hidden,
-    cl::desc("Force disable the lazy-loading on-demand of metadata when "
-             "loading bitcode for importing."));
 
 namespace {
 
@@ -396,12 +385,22 @@ static Error error(const Twine &Message) {
 }
 
 class MetadataLoader::MetadataLoaderImpl {
+  const BitReaderOptions &Opts;
   BitcodeReaderMetadataList MetadataList;
   BitcodeReaderValueList &ValueList;
   BitstreamCursor &Stream;
   LLVMContext &Context;
   Module &TheModule;
   MetadataLoaderCallbacks Callbacks;
+
+  /// Forward-reference tracking for MDFunctionLocalContext.
+  /// Each call to parseOneMetadata for a context adds an entry to these arrays
+  /// iff it contains at least one forward reference to a scope/context; flushed
+  /// when we resolve metadata references.
+  SmallVector<std::pair<MDFunctionLocalContext *, SmallVector<uint64_t, 0>>, 0>
+      FLMDScopeMetadataIDs;
+  SmallVector<std::pair<MDFunctionLocalContext *, SmallVector<uint64_t, 0>>, 0>
+      FLMDInlineeMetadataIDs;
 
   /// Cursor associated with the lazy-loading of Metadata. This is the easy way
   /// to keep around the right "context" (Abbrev list) to be able to jump in
@@ -460,6 +459,10 @@ class MetadataLoader::MetadataLoaderImpl {
 
   bool StripTBAA = false;
   bool HasSeenOldLoopTags = false;
+
+  /// Rebuilt alias scopes and domains, so that upgraded domains get reused
+  /// correctly and to memoize.
+  DenseMap<MDNode *, MDNode *> UpgradedAliasScopes;
   bool NeedUpgradeToDIGlobalVariableExpression = false;
   bool NeedDeclareExpressionUpgrade = false;
 
@@ -766,7 +769,8 @@ public:
   MetadataLoaderImpl(BitstreamCursor &Stream, Module &TheModule,
                      BitcodeReaderValueList &ValueList,
                      MetadataLoaderCallbacks Callbacks, bool IsImporting)
-      : MetadataList(TheModule.getContext(), Stream.SizeInBytes()),
+      : Opts(getBitReaderOptions(TheModule.getContext())),
+        MetadataList(TheModule.getContext(), Stream.SizeInBytes()),
         ValueList(ValueList), Stream(Stream), Context(TheModule.getContext()),
         TheModule(TheModule), Callbacks(std::move(Callbacks)),
         IsImporting(IsImporting) {}
@@ -797,6 +801,10 @@ public:
   }
 
   bool hasSeenOldLoopTags() const { return HasSeenOldLoopTags; }
+
+  MDNode *upgradeAliasScopeList(MDNode *ScopeList) {
+    return UpgradeAliasScopeList(*ScopeList, UpgradedAliasScopes);
+  }
 
   Error parseMetadataAttachment(Function &F,
                                 ArrayRef<Instruction *> InstructionList);
@@ -1118,7 +1126,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseMetadata(bool ModuleLevel) {
   // We lazy-load module-level metadata: we build an index for each record, and
   // then load individual record as needed, starting with the named metadata.
   if (ModuleLevel && IsImporting && MetadataList.empty() &&
-      !DisableLazyLoading) {
+      Opts.ondemand_mds_loading) {
     auto SuccessOrErr = lazyLoadModuleMetadataBlock();
     if (!SuccessOrErr)
       return SuccessOrErr.takeError();
@@ -1267,6 +1275,37 @@ void MetadataLoader::MetadataLoaderImpl::resolveForwardRefsAndPlaceholders(
   // Finally, everything is in place, we can replace the placeholders operands
   // with the final node they refer to.
   Placeholders.flush(MetadataList);
+
+  // Now that we've flushed, we can resolve the FLMD fwd refs too.
+  for (auto &[FLMD, ScopeMDs] : FLMDScopeMetadataIDs) {
+    for (size_t ScopeIdx = 0; ScopeIdx < FLMD->Scopes.size(); ++ScopeIdx) {
+      // Forward references are the expected case, but not guaranteed, so skip
+      // anything that isn't a forward reference now.
+      if (FLMD->Scopes[ScopeIdx].Scope)
+        continue;
+      Metadata *ScopeMD = MetadataList.lookup(ScopeMDs[ScopeIdx]);
+      // If the cast here fails, the scope will be left with a nullptr Scope,
+      // which should fail in the verifier.
+      FLMD->Scopes[ScopeIdx].Scope = dyn_cast_or_null<DILocalScope>(ScopeMD);
+    }
+  }
+  for (auto &[FLMD, InlineeMDs] : FLMDInlineeMetadataIDs) {
+    for (size_t InlinedCallIdx = 0; InlinedCallIdx < FLMD->InlinedCalls.size();
+         ++InlinedCallIdx) {
+      // Forward references are the expected case, but not guaranteed, so skip
+      // anything that isn't a forward reference now.
+      if (FLMD->InlinedCalls[InlinedCallIdx].InlineeContext)
+        continue;
+      Metadata *InlineeContextMD =
+          MetadataList.lookup(InlineeMDs[InlinedCallIdx]);
+      // If the cast here fails, the InlinedCall will be left with a nullptr
+      // InlineeContext, which should fail in the verifier.
+      FLMD->InlinedCalls[InlinedCallIdx].InlineeContext =
+          dyn_cast_or_null<MDFunctionLocalContext>(InlineeContextMD);
+    }
+  }
+  FLMDScopeMetadataIDs.clear();
+  FLMDInlineeMetadataIDs.clear();
 }
 
 static Value *getValueFwdRef(BitcodeReaderValueList &ValueList, unsigned Idx,
@@ -1294,10 +1333,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     PlaceholderQueue &Placeholders, StringRef Blob, unsigned &NextMetadataNo) {
 
   bool IsDistinct = false;
-  auto getMD = [&](unsigned ID) -> Metadata * {
+  auto getMD = [&](unsigned ID, bool ForceLazyLoad = false) -> Metadata * {
     if (ID < MDStringRef.size())
       return lazyLoadOneMDString(ID);
-    if (!IsDistinct) {
+    if (!IsDistinct || ForceLazyLoad) {
       if (auto *MD = MetadataList.lookup(ID))
         return MD;
       // If lazy-loading is enabled, we try recursively to load the operand
@@ -1310,16 +1349,18 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
         lazyLoadOneMetadata(ID, Placeholders);
         return MetadataList.lookup(ID);
       }
-      // Return a temporary.
-      return MetadataList.getMetadataFwdRef(ID);
+      if (!IsDistinct)
+        // Return a temporary.
+        return MetadataList.getMetadataFwdRef(ID);
     }
     if (auto *MD = MetadataList.getMetadataIfResolved(ID))
       return MD;
     return &Placeholders.getPlaceholderOp(ID);
   };
-  auto getMDOrNull = [&](unsigned ID) -> Metadata * {
+  auto getMDOrNull = [&](unsigned ID,
+                         bool ForceLazyLoad = false) -> Metadata * {
     if (ID)
-      return getMD(ID - 1);
+      return getMD(ID - 1, ForceLazyLoad);
     return nullptr;
   };
   auto getMDString = [&](unsigned ID) -> MDString * {
@@ -1334,10 +1375,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     return MetadataList.upgradeTypeRef(getMDOrNull(ID));
   };
 
-  auto getMetadataOrConstant = [&](bool IsMetadata,
-                                   uint64_t Entry) -> Metadata * {
+  auto getMetadataOrConstant = [&](bool IsMetadata, uint64_t Entry,
+                                   bool ForceLazyLoad = false) -> Metadata * {
     if (IsMetadata)
-      return getMDOrNull(Entry);
+      return getMDOrNull(Entry, ForceLazyLoad);
     return ConstantAsMetadata::get(
         ConstantInt::get(Type::getInt64Ty(Context), Entry));
   };
@@ -1471,8 +1512,8 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     break;
   }
   case bitc::METADATA_LOCATION: {
-    // 5: inlinedAt, 6: isImplicit, 8: Key Instructions fields.
-    if (Record.size() != 5 && Record.size() != 6 && Record.size() != 8)
+    // 5: inlinedAt, 6: isImplicit, 8: Key Instructions fields, 9: irlayers.
+    if (Record.size() < 5 || Record.size() == 7 || Record.size() > 9)
       return error("Invalid record");
 
     IsDistinct = Record[0];
@@ -1481,12 +1522,44 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     Metadata *Scope = getMD(Record[3]);
     Metadata *InlinedAt = getMDOrNull(Record[4]);
     bool ImplicitCode = Record.size() >= 6 && Record[5];
-    uint64_t AtomGroup = Record.size() == 8 ? Record[6] : 0;
-    uint8_t AtomRank = Record.size() == 8 ? Record[7] : 0;
+    uint64_t AtomGroup = Record.size() >= 8 ? Record[6] : 0;
+    uint8_t AtomRank = Record.size() >= 8 ? Record[7] : 0;
+    Metadata *IRLayers = Record.size() >= 9 ? getMDOrNull(Record[8]) : nullptr;
     MetadataList.assignValue(
-        GET_OR_DISTINCT(DILocation, (Context, Line, Column, Scope, InlinedAt,
-                                     ImplicitCode, AtomGroup, AtomRank)),
+        GET_OR_DISTINCT(DILocation,
+                        (Context, Line, Column, Scope, InlinedAt, ImplicitCode,
+                         AtomGroup, AtomRank, IRLayers)),
         NextMetadataNo);
+    NextMetadataNo++;
+    break;
+  }
+  case bitc::METADATA_LAYERLOC: {
+    if (Record.size() != 5)
+      return error("Invalid record");
+
+    IsDistinct = Record[0];
+    unsigned Line = Record[1];
+    unsigned Column = Record[2];
+    Metadata *File = getMD(Record[3]);
+    // Read the kind opaquely and let the verifier report a bad type, as the
+    // other DI readers do: an unchecked cast would assert on malformed bitcode.
+    MDString *Kind = dyn_cast_if_present<MDString>(getMD(Record[4]));
+    MetadataList.assignValue(
+        GET_OR_DISTINCT(DILayerLoc, (Context, Kind, File, Line, Column)),
+        NextMetadataNo);
+    NextMetadataNo++;
+    break;
+  }
+  case bitc::METADATA_LAYERLOCLIST: {
+    if (Record.empty())
+      return error("Invalid record");
+
+    IsDistinct = Record[0];
+    SmallVector<Metadata *, 4> Elts;
+    for (unsigned I = 1, E = Record.size(); I != E; ++I)
+      Elts.push_back(getMD(Record[I]));
+    MetadataList.assignValue(GET_OR_DISTINCT(DILayerLocList, (Context, Elts)),
+                             NextMetadataNo);
     NextMetadataNo++;
     break;
   }
@@ -1653,25 +1726,36 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     break;
   }
   case bitc::METADATA_STRING_TYPE: {
-    if (Record.size() > 9 || Record.size() < 8)
+    if (Record.size() > 10 || Record.size() < 8)
       return error("Invalid record");
 
     IsDistinct = Record[0] & 1;
     bool SizeIsMetadata = Record[0] & 2;
-    bool SizeIs8 = Record.size() == 8;
-    // StringLocationExp (i.e. Record[5]) is added at a later time
-    // than the other fields. The code here enables backward compatibility.
-    Metadata *StringLocationExp = SizeIs8 ? nullptr : getMDOrNull(Record[5]);
-    unsigned Offset = SizeIs8 ? 5 : 6;
+    // StringLocationExp (i.e. Record[5]) was added at a later time
+    // than most of the other fields, and CharType (Record[9]) was
+    // added even later.
+    // The code here enables backward compatibility.
+    Metadata *StringLocationExp = nullptr;
+    Metadata *CharType = nullptr;
+
+    bool StringLocPresent = Record.size() > 8;
+    size_t SizeOffset = StringLocPresent ? 6 : 5;
+
     Metadata *SizeInBits =
-        getMetadataOrConstant(SizeIsMetadata, Record[Offset]);
+        getMetadataOrConstant(SizeIsMetadata, Record[SizeOffset]);
+    if (StringLocPresent) {
+      StringLocationExp = getMDOrNull(Record[5]);
+    }
+    if (Record.size() == 10) {
+      CharType = getMDOrNull(Record[9]);
+    }
 
     MetadataList.assignValue(
         GET_OR_DISTINCT(DIStringType,
                         (Context, Record[1], getMDString(Record[2]),
                          getMDOrNull(Record[3]), getMDOrNull(Record[4]),
-                         StringLocationExp, SizeInBits, Record[Offset + 1],
-                         Record[Offset + 2])),
+                         StringLocationExp, SizeInBits, Record[SizeOffset + 1],
+                         Record[SizeOffset + 2], CharType)),
         NextMetadataNo);
     NextMetadataNo++;
     break;
@@ -1790,7 +1874,8 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     // We always import full definitions for anonymous composite types,
     // as without a name, debuggers cannot easily resolve a declaration
     // to its definition.
-    if (IsImporting && !ImportFullTypeDefinitions && Identifier && Name &&
+    if (IsImporting && !Opts.import_full_type_definitions && Identifier &&
+        Name &&
         (Tag == dwarf::DW_TAG_enumeration_type ||
          Tag == dwarf::DW_TAG_class_type ||
          Tag == dwarf::DW_TAG_structure_type ||
@@ -1835,7 +1920,11 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     if (Record.size() > 24 && Record[24] != dwarf::DW_APPLE_ENUM_KIND_invalid)
       EnumKind = Record[24];
 
-    Metadata *SizeInBits = getMetadataOrConstant(SizeIsMetadata, Record[7]);
+    // Eagerly resolve SizeInBits when ODR uniquing is enabled so buildODRType
+    // can compare actual sizes rather than unresolved lazy-load placeholders.
+    Metadata *SizeInBits = getMetadataOrConstant(
+        SizeIsMetadata, Record[7],
+        /*ForceLazyLoad=*/Identifier && Context.isODRUniquingDebugTypes());
 
     DICompositeType *CT = nullptr;
     if (Identifier)
@@ -2507,6 +2596,107 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     NextMetadataNo++;
     break;
   }
+  case bitc::METADATA_FLMD: {
+    // MDFunctionLocalContext is never uniqued.
+    IsDistinct = true;
+    // Since we have several variable-length arrays in this metadata, we'll be
+    // checking the number of records multiple times.
+    size_t NumRecords = Record.size();
+    // Minimal possible case, 1 Version/NonDebug record + 4 "size" records.
+    if (NumRecords < 5)
+      return error("Invalid record");
+    bool IsNonDebug = Record[0] & 1;
+    uint64_t Version = Record[0] >> 1;
+    (void)Version;
+    // FLMD comprises 3 arrays with a leading length field.
+    uint64_t CurrentRecord = 1;
+    MDFunctionLocalContext *NewFLMD =
+        MDFunctionLocalContext::getDistinct(Context, IsNonDebug);
+    // Assign the metadata number now, so that we don't have to use forward
+    // references for ourself.
+    MetadataList.assignValue(NewFLMD, NextMetadataNo);
+    // We don't represent SrcLocs or Scopes for nodebug contexts; we can simply
+    // skip reading them.
+    if (!IsNonDebug) {
+      // Scopes
+      uint64_t NumScopes = Record[CurrentRecord++];
+      // Check we have enough remaining records for NumScopes and 2 more sizes.
+      if (NumRecords - CurrentRecord < NumScopes + 2)
+        return error("Invalid record");
+      // NB: Keeping the FwdRefs array as a raw pointer won't work if this
+      // function recurses from here or if the root array otherwise ends up
+      // being written to.
+      SmallVectorImpl<uint64_t> *ScopeFwdRefs = nullptr;
+      for (uint64_t ScopeIdx = 0; ScopeIdx < NumScopes; ++ScopeIdx) {
+        uint64_t Scope = Record[CurrentRecord++];
+        auto *ScopeMD = getMD(Scope);
+        // If the Scope metadata has already been loaded then use it, otherwise
+        // track the forward reference.
+        if (auto *ScopeNode = dyn_cast<DILocalScope>(ScopeMD)) {
+          NewFLMD->Scopes.push_back(FLScope(ScopeNode));
+        } else {
+          if (!ScopeFwdRefs) {
+            FLMDScopeMetadataIDs.push_back({NewFLMD, {}});
+            ScopeFwdRefs = &FLMDScopeMetadataIDs.back().second;
+            ScopeFwdRefs->resize_for_overwrite(NumScopes);
+          }
+          (*ScopeFwdRefs)[ScopeIdx] = Scope;
+          NewFLMD->Scopes.push_back(FLScope(nullptr));
+        }
+      }
+      // SrcLocs
+      uint64_t NumSrcLocs = Record[CurrentRecord++];
+      // Check we have enough remaining records for NumSrcLocs and 1 more size.
+      if (NumRecords - CurrentRecord < (NumSrcLocs * 3) + 1)
+        return error("Invalid record");
+      for (uint64_t SrcLocIdx = 0; SrcLocIdx < NumSrcLocs; ++SrcLocIdx) {
+        uint32_t Line = Record[CurrentRecord++];
+        uint16_t Column = Record[CurrentRecord++];
+        uint16_t RawScopeIdx = Record[CurrentRecord++];
+        NewFLMD->SrcLocs.push_back(
+            FLSrcLoc(Line, Column, FLIndex<FLScope>::fromRaw(RawScopeIdx)));
+      }
+    }
+    // InlinedCalls
+    uint64_t NumInlinedCalls = Record[CurrentRecord++];
+    // Check we have exactly enough remaining records for NumInlinedCalls.
+    if (NumRecords - CurrentRecord != (NumInlinedCalls * 3))
+      return error("Invalid record");
+    // NB: Keeping the FwdRefs array as a raw pointer won't work if this
+    // function recurses from here or if the root array otherwise ends up being
+    // written to.
+    SmallVectorImpl<uint64_t> *InlinedCallFwdRefs = nullptr;
+    for (uint64_t InlinedCallIdx = 0; InlinedCallIdx < NumInlinedCalls;
+         ++InlinedCallIdx) {
+      uint32_t RawSrcLocIdx = Record[CurrentRecord++];
+      // InlinedAtIdx + Uniquable share a record to save space.
+      uint32_t RawInlinedAtUniquable = Record[CurrentRecord++];
+      uint16_t RawInlinedAtIdx = RawInlinedAtUniquable >> 1;
+      bool Uniquable = RawInlinedAtUniquable & 1;
+      uint64_t InlineeContext = Record[CurrentRecord++];
+      auto *InlineeMD = getMD(InlineeContext);
+      if (MDFunctionLocalContext *InlineeFLContext =
+              dyn_cast<MDFunctionLocalContext>(InlineeMD)) {
+        NewFLMD->InlinedCalls.push_back(
+            FLInlinedCall(FLIndex<FLSrcLoc>::fromRaw(RawSrcLocIdx),
+                          FLIndex<FLInlinedCall>::fromRaw(RawInlinedAtIdx),
+                          InlineeFLContext, Uniquable));
+      } else {
+        if (!InlinedCallFwdRefs) {
+          FLMDInlineeMetadataIDs.push_back({NewFLMD, {}});
+          InlinedCallFwdRefs = &FLMDInlineeMetadataIDs.back().second;
+          InlinedCallFwdRefs->resize_for_overwrite(NumInlinedCalls);
+        }
+        (*InlinedCallFwdRefs)[InlinedCallIdx] = InlineeContext;
+        NewFLMD->InlinedCalls.push_back(
+            FLInlinedCall(FLIndex<FLSrcLoc>::fromRaw(RawSrcLocIdx),
+                          FLIndex<FLInlinedCall>::fromRaw(RawInlinedAtIdx),
+                          nullptr, Uniquable));
+      }
+    }
+    NextMetadataNo++;
+    break;
+  }
   }
   return Error::success();
 #undef GET_OR_DISTINCT
@@ -2651,6 +2841,11 @@ Error MetadataLoader::MetadataLoaderImpl::parseMetadataAttachment(
           assert(!MD->isTemporary() && "should load MDs before attachments");
           MD = UpgradeTBAAStructNode(*MD);
         }
+
+        if (I->second == LLVMContext::MD_alias_scope ||
+            I->second == LLVMContext::MD_noalias)
+          MD = upgradeAliasScopeList(MD);
+
         Inst->setMetadata(I->second, MD);
       }
       break;
@@ -2767,4 +2962,8 @@ void MetadataLoader::shrinkTo(unsigned N) { return Pimpl->shrinkTo(N); }
 
 void MetadataLoader::upgradeDebugIntrinsics(Function &F) {
   return Pimpl->upgradeDebugIntrinsics(F);
+}
+
+MDNode *MetadataLoader::upgradeAliasScopeList(MDNode *ScopeList) {
+  return Pimpl->upgradeAliasScopeList(ScopeList);
 }

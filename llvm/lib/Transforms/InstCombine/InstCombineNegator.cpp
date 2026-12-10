@@ -34,7 +34,6 @@
 #include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -79,24 +78,14 @@ STATISTIC(NegatorNumInstructionsNegatedSuccess,
 DEBUG_COUNTER(NegatorCounter, "instcombine-negator",
               "Controls Negator transformations in InstCombine pass");
 
-static cl::opt<bool>
-    NegatorEnabled("instcombine-negator-enabled", cl::init(true),
-                   cl::desc("Should we attempt to sink negations?"));
-
-static cl::opt<unsigned>
-    NegatorMaxDepth("instcombine-negator-max-depth",
-                    cl::init(NegatorDefaultMaxDepth),
-                    cl::desc("What is the maximal lookup depth when trying to "
-                             "check for viability of negation sinking."));
-
-Negator::Negator(LLVMContext &C, const DataLayout &DL, const DominatorTree &DT_,
-                 bool IsTrulyNegation_)
-    : Builder(C, TargetFolder(DL),
+Negator::Negator(Module &M, const DominatorTree &DT_, bool IsTrulyNegation_,
+                 unsigned MaxDepth)
+    : Builder(M, TargetFolder(M.getDataLayout()),
               IRBuilderCallbackInserter([&](Instruction *I) {
                 ++NegatorNumInstructionsCreatedTotal;
                 NewInstructions.push_back(I);
               })),
-      DT(DT_), IsTrulyNegation(IsTrulyNegation_) {}
+      DT(DT_), IsTrulyNegation(IsTrulyNegation_), MaxDepth(MaxDepth) {}
 
 #if LLVM_ENABLE_STATS
 Negator::~Negator() {
@@ -296,7 +285,7 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   }
 
   // Rest of the logic is recursive, so if it's time to give up then it's time.
-  if (Depth > NegatorMaxDepth) {
+  if (Depth > MaxDepth) {
     LLVM_DEBUG(dbgs() << "Negator: reached maximal allowed traversal depth in "
                       << *V << ". Giving up.\n");
     ++NegatorTimesDepthLimitReached;
@@ -513,7 +502,8 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
 #endif
 
   // Did we already try to negate this value?
-  auto NegationsCacheIterator = NegationsCache.find(V);
+  PointerIntPair<Value *, 1, bool> Key(V, IsNSW);
+  auto NegationsCacheIterator = NegationsCache.find(Key);
   if (NegationsCacheIterator != NegationsCache.end()) {
     ++NegatorNumNegationsFoundInCache;
     Value *NegatedV = NegationsCacheIterator->second;
@@ -525,13 +515,13 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   // We did not find a cached result for negation of V. While there,
   // let's temporairly cache a placeholder value, with the idea that if later
   // during negation we fetch it from cache, we'll know we're in a cycle.
-  NegationsCache[V] = Placeholder;
+  NegationsCache[Key] = Placeholder;
 #endif
 
   // No luck. Try negating it for real.
   Value *NegatedV = visitImpl(V, IsNSW, Depth);
   // And cache the (real) result for the future.
-  NegationsCache[V] = NegatedV;
+  NegationsCache[Key] = NegatedV;
 
   return NegatedV;
 }
@@ -555,11 +545,12 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
   LLVM_DEBUG(dbgs() << "Negator: attempting to sink negation into " << *Root
                     << "\n");
 
-  if (!NegatorEnabled || !DebugCounter::shouldExecute(NegatorCounter))
+  if (!IC.CLOpts.negator_enabled ||
+      !DebugCounter::shouldExecute(NegatorCounter))
     return nullptr;
 
-  Negator N(Root->getContext(), IC.getDataLayout(), IC.getDominatorTree(),
-            LHSIsZero);
+  Negator N(IC.getModule(), IC.getDominatorTree(), LHSIsZero,
+            IC.CLOpts.negator_max_depth);
   std::optional<Result> Res = N.run(Root, IsNSW);
   if (!Res) { // Negation failed.
     LLVM_DEBUG(dbgs() << "Negator: failed to sink negation into " << *Root

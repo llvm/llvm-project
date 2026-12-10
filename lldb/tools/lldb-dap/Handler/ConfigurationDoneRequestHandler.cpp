@@ -29,6 +29,11 @@ namespace lldb_dap {
 /// `supportsConfigurationDoneRequest` is true.
 llvm::Error
 ConfigurationDoneRequestHandler::Run(const ConfigurationDoneArguments &) const {
+  // The callback is only created on successful launch or attach.
+  if (!dap.on_configuration_done)
+    return make_error<DAPError>(
+        "'configurationDone' is only expected after the 'initialized' event.");
+
   dap.configuration_done = true;
 
   // Ensure any command scripts did not leave us in an unexpected state.
@@ -42,8 +47,7 @@ ConfigurationDoneRequestHandler::Run(const ConfigurationDoneArguments &) const {
         "launch sequence.");
 
   // Waiting until 'configurationDone' to send target based capabilities in case
-  // the launch or attach scripts adjust the target. The initial dummy target
-  // may have different capabilities than the final target.
+  // the launch or attach scripts adjust the target.
 
   /// Also send here custom capabilities to the client, which is consumed by the
   /// lldb-dap specific editor extension.

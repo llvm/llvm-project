@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header -std=hlsl202x -verify %s
 
+using namespace hlsl;
+
 // Valid: row_major and column_major on matrix types.
 row_major float3x3 rm_mat;
 column_major float4x4 cm_mat;
@@ -14,6 +16,14 @@ column_major float4x4 cm_mat_arr[3];
 // Valid: row_major and column_major on matrix 2d arrays
 row_major float3x3 rm_mat_arr_2d[2][3];
 column_major float4x4 cm_mat_arr_2d[3][2];
+
+typedef float2x3 MatrixArray[2];
+
+// Invalid: the modifier applies to the array typedef, not its matrix elements.
+// expected-error@+1 {{'row_major' attribute can only be applied to a matrix type}}
+row_major MatrixArray invalid_row_array;
+// expected-error@+1 {{'column_major' attribute can only be applied to a matrix type}}
+column_major MatrixArray invalid_column_array;
 
 // Valid: on struct fields with matrix type.
 struct S {

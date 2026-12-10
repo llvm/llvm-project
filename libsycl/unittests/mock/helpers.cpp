@@ -166,20 +166,21 @@ void mock::MockLiboffload::initDefault() {
       });
 
   ON_CALL(*this, olCreateContext)
-      .WillByDefault([](size_t NumDevices, ol_device_handle_t *Devices,
+      .WillByDefault([](size_t NumDevices, const ol_device_handle_t *Devices,
                         ol_context_handle_t *Context) -> ol_result_t {
         EXPECT_GT(NumDevices, 0);
         EXPECT_NE(Devices, nullptr);
         EXPECT_NE(Context, nullptr);
 
-        for (size_t I = 0; I < NumDevices; ++I) {
+        for (size_t I = 0; I < NumDevices; ++I)
           EXPECT_NE(Devices[I], nullptr);
-        }
 
         // Preserve the first device in payload for tests that may need to
         // inspect what device set the context was created from.
+        ol_device_handle_t FirstDevice = Devices[0];
         *Context = mock::createDummyHandleWithData<ol_context_handle_t>(
-            reinterpret_cast<unsigned char *>(&Devices[0]), sizeof(Devices[0]));
+            reinterpret_cast<unsigned char *>(&FirstDevice),
+            sizeof(FirstDevice));
         return OL_SUCCESS;
       });
 
@@ -259,9 +260,8 @@ void mock::MockLiboffload::initDefault() {
                         size_t NumEvents) -> ol_result_t {
         EXPECT_NE(Queue, nullptr);
         EXPECT_NE(Events, nullptr);
-        for (size_t I = 0; I < NumEvents; ++I) {
+        for (size_t I = 0; I < NumEvents; ++I)
           EXPECT_NE(Events[I], nullptr);
-        }
         return OL_SUCCESS;
       });
 
@@ -290,9 +290,8 @@ void mock::MockLiboffload::initDefault() {
         std::ignore = Properties;
         EXPECT_TRUE(NumArgs == 0 || ArgPtrs != nullptr);
         EXPECT_EQ(!ArgPtrs, !ArgSizes);
-        for (size_t I = 0; I < NumArgs; ++I) {
+        for (size_t I = 0; I < NumArgs; ++I)
           EXPECT_TRUE(ArgSizes[I] == 0 || ArgPtrs[I] != nullptr);
-        }
         return OL_SUCCESS;
       });
 
@@ -396,25 +395,24 @@ void mock::MockLiboffload::initDefault() {
           });
 
   ON_CALL(*this, olMemAllocAligned)
-      .WillByDefault([this](ol_context_handle_t Context,
-                            ol_device_handle_t Device,
-                            ol_alloc_type_t AllocType, size_t Size,
-                            size_t Alignment,
-                            void **AllocationOut) -> ol_result_t {
-        EXPECT_NE(Context, nullptr);
-        EXPECT_NE(Device, nullptr);
-        EXPECT_TRUE(AllocType == OL_ALLOC_TYPE_DEVICE ||
-                    AllocType == OL_ALLOC_TYPE_MANAGED);
-        EXPECT_GT(Size, 0);
-        EXPECT_GT(Alignment, 0);
-        if ((Alignment & (Alignment - 1)) != 0) {
-          return makeEmptyStrError(OL_ERRC_INVALID_ARGUMENT);
-        }
-        EXPECT_NE(AllocationOut, nullptr);
+      .WillByDefault(
+          [this](ol_context_handle_t Context, ol_device_handle_t Device,
+                 ol_alloc_type_t AllocType, size_t Size, size_t Alignment,
+                 void **AllocationOut) -> ol_result_t {
+            EXPECT_NE(Context, nullptr);
+            EXPECT_NE(Device, nullptr);
+            EXPECT_TRUE(AllocType == OL_ALLOC_TYPE_DEVICE ||
+                        AllocType == OL_ALLOC_TYPE_MANAGED);
+            EXPECT_GT(Size, 0);
+            EXPECT_GT(Alignment, 0);
+            if ((Alignment & (Alignment - 1)) != 0) {
+              return makeEmptyStrError(OL_ERRC_INVALID_ARGUMENT);
+            }
+            EXPECT_NE(AllocationOut, nullptr);
 
-        *AllocationOut = mock::createDummyHandle<void *>();
-        return OL_SUCCESS;
-      });
+            *AllocationOut = mock::createDummyHandle<void *>();
+            return OL_SUCCESS;
+          });
 
   ON_CALL(*this, olMemAllocAlignedHost)
       .WillByDefault([this](ol_context_handle_t Context,

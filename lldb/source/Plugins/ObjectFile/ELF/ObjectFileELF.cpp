@@ -1845,9 +1845,11 @@ size_t ObjectFileELF::GetSectionHeaderInfo(SectionHeaderColl &section_headers,
           if (section_size && (data.SetData(object_data, sheader.sh_offset,
                                             section_size) == section_size)) {
             lldb::offset_t gnu_debuglink_offset = 0;
-            gnu_debuglink_file = data.GetCStr(&gnu_debuglink_offset);
-            gnu_debuglink_offset = llvm::alignTo(gnu_debuglink_offset, 4);
-            data.GetU32(&gnu_debuglink_offset, &gnu_debuglink_crc, 1);
+            if (const char *file = data.GetCStr(&gnu_debuglink_offset)) {
+              gnu_debuglink_file = file;
+              gnu_debuglink_offset = llvm::alignTo(gnu_debuglink_offset, 4);
+              data.GetU32(&gnu_debuglink_offset, &gnu_debuglink_crc, 1);
+            }
           }
         }
 
@@ -2689,6 +2691,20 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   return {i, address_class_map};
 }
 
+/// Returns whether the table that \p header describes has a non-zero entry
+/// size, and logs that \p section is ignored if not. The number of entries in
+/// a symbol or relocation table is its size divided by its entry size, which
+/// only a corrupt file sets to 0.
+static bool HasEntrySize(const ELFSectionHeader &header,
+                         const Section &section) {
+  if (header.sh_entsize != 0)
+    return true;
+  LLDB_LOG(GetLog(LLDBLog::Modules),
+           "Ignoring {0}, whose entry size is 0. Corrupt object file?",
+           section.GetName());
+  return false;
+}
+
 std::pair<unsigned, ObjectFileELF::FileAddressToAddressClassMap>
 ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
                                 lldb_private::Section *symtab) {
@@ -2727,7 +2743,8 @@ ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
 
     DataExtractor symtab_data;
     DataExtractor strtab_data;
-    if (ReadSectionData(symtab, symtab_data) &&
+    if (HasEntrySize(*symtab_hdr, *symtab) &&
+        ReadSectionData(symtab, symtab_data) &&
         ReadSectionData(strtab, strtab_data)) {
       size_t num_symbols = symtab_data.GetByteSize() / symtab_hdr->sh_entsize;
 
@@ -2949,6 +2966,9 @@ ObjectFileELF::ParseTrampolineSymbols(Symtab *symbol_table, user_id_t start_id,
   if (!symtab)
     return 0;
 
+  if (!HasEntrySize(*rel_hdr, *rel_section) || !HasEntrySize(*sym_hdr, *symtab))
+    return 0;
+
   // sh_link points to associated string table.
   Section *strtab = section_list->FindSectionByID(sym_hdr->sh_link).get();
   if (!strtab)
@@ -2975,6 +2995,23 @@ ObjectFileELF::ParseTrampolineSymbols(Symtab *symbol_table, user_id_t start_id,
                              rel_data, symtab_data, strtab_data);
 }
 
+/// Returns the \p size bytes at \p offset in \p debug_data for a relocation to
+/// patch, or reports an error and returns null if they overrun the section.
+static uint8_t *GetRelocationTarget(DataExtractor &debug_data,
+                                    Section *rel_section, uint64_t offset,
+                                    size_t size) {
+  if (!debug_data.ValidOffsetForDataOfSize(offset, size)) {
+    rel_section->GetModule()->ReportError("relocation outside of section {0}",
+                                          rel_section->GetName());
+    return nullptr;
+  }
+  DataBufferSP data_buffer_sp = debug_data.GetSharedDataBuffer();
+  // ObjectFileELF creates a WritableDataBuffer in CreateInstance.
+  WritableDataBuffer *data_buffer =
+      llvm::cast<WritableDataBuffer>(data_buffer_sp.get());
+  return data_buffer->GetBytes() + debug_data.GetSharedDataOffset() + offset;
+}
+
 static void ApplyELF64ABS64Relocation(Symtab *symtab, ELFRelocation &rel,
                                       DataExtractor &debug_data,
                                       Section *rel_section) {
@@ -2982,12 +3019,11 @@ static void ApplyELF64ABS64Relocation(Symtab *symtab, ELFRelocation &rel,
       symtab->FindSymbolByID(ELFRelocation::RelocSymbol64(rel));
   if (symbol) {
     addr_t value = symbol->GetAddressRef().GetFileAddress();
-    DataBufferSP data_buffer_sp = debug_data.GetSharedDataBuffer();
-    // ObjectFileELF creates a WritableDataBuffer in CreateInstance.
-    WritableDataBuffer *data_buffer =
-        llvm::cast<WritableDataBuffer>(data_buffer_sp.get());
-    void *const dst = data_buffer->GetBytes() + rel_section->GetFileOffset() +
-                      ELFRelocation::RelocOffset64(rel);
+    uint8_t *dst = GetRelocationTarget(debug_data, rel_section,
+                                       ELFRelocation::RelocOffset64(rel),
+                                       sizeof(uint64_t));
+    if (!dst)
+      return;
     uint64_t val_offset = value + ELFRelocation::RelocAddend64(rel);
     memcpy(dst, &val_offset, sizeof(uint64_t));
   }
@@ -3009,12 +3045,11 @@ static void ApplyELF64ABS32Relocation(Symtab *symtab, ELFRelocation &rel,
       return;
     }
     uint32_t truncated_addr = (value & 0xFFFFFFFF);
-    DataBufferSP data_buffer_sp = debug_data.GetSharedDataBuffer();
-    // ObjectFileELF creates a WritableDataBuffer in CreateInstance.
-    WritableDataBuffer *data_buffer =
-        llvm::cast<WritableDataBuffer>(data_buffer_sp.get());
-    void *const dst = data_buffer->GetBytes() + rel_section->GetFileOffset() +
-                      ELFRelocation::RelocOffset32(rel);
+    uint8_t *dst = GetRelocationTarget(debug_data, rel_section,
+                                       ELFRelocation::RelocOffset32(rel),
+                                       sizeof(uint32_t));
+    if (!dst)
+      return;
     memcpy(dst, &truncated_addr, sizeof(uint32_t));
   }
 }
@@ -3033,12 +3068,11 @@ static void ApplyELF32ABS32RelRelocation(Symtab *symtab, ELFRelocation &rel,
       return;
     }
     assert(llvm::isUInt<32>(value) && "Valid addresses are 32-bit");
-    DataBufferSP data_buffer_sp = debug_data.GetSharedDataBuffer();
-    // ObjectFileELF creates a WritableDataBuffer in CreateInstance.
-    WritableDataBuffer *data_buffer =
-        llvm::cast<WritableDataBuffer>(data_buffer_sp.get());
-    uint8_t *dst = data_buffer->GetBytes() + rel_section->GetFileOffset() +
-                   ELFRelocation::RelocOffset32(rel);
+    uint8_t *dst = GetRelocationTarget(debug_data, rel_section,
+                                       ELFRelocation::RelocOffset32(rel),
+                                       sizeof(uint32_t));
+    if (!dst)
+      return;
     // Implicit addend is stored inline as a signed value.
     int32_t addend;
     memcpy(&addend, dst, sizeof(int32_t));
@@ -3107,14 +3141,11 @@ unsigned ObjectFileELF::ApplyRelocations(
         case R_386_32:
           symbol = symtab->FindSymbolByID(reloc_symbol(rel));
           if (symbol) {
-            addr_t f_offset =
-                rel_section->GetFileOffset() + ELFRelocation::RelocOffset32(rel);
-            DataBufferSP data_buffer_sp = debug_data.GetSharedDataBuffer();
-            // ObjectFileELF creates a WritableDataBuffer in CreateInstance.
-            WritableDataBuffer *data_buffer =
-                llvm::cast<WritableDataBuffer>(data_buffer_sp.get());
-            uint32_t *dst = reinterpret_cast<uint32_t *>(
-                data_buffer->GetBytes() + f_offset);
+            uint32_t *dst = reinterpret_cast<uint32_t *>(GetRelocationTarget(
+                debug_data, rel_section, ELFRelocation::RelocOffset32(rel),
+                sizeof(uint32_t)));
+            if (!dst)
+              break;
 
             addr_t value = symbol->GetAddressRef().GetFileAddress();
             if (rel.IsRela()) {
@@ -3219,7 +3250,7 @@ unsigned ObjectFileELF::RelocateDebugSections(const ELFSectionHeader *rel_hdr,
     return 0;
 
   Section *rel = section_list->FindSectionByID(rel_id).get();
-  if (!rel)
+  if (!rel || !HasEntrySize(*rel_hdr, *rel))
     return 0;
 
   Section *symtab = section_list->FindSectionByID(symtab_id).get();

@@ -26,11 +26,27 @@ STATISTIC(numMachineSimpleRegions, "The # of simple machine regions");
 
 namespace llvm {
 
-template class RegionBase<RegionTraits<MachineFunction>>;
-template class RegionNodeBase<RegionTraits<MachineFunction>>;
-template class RegionInfoBase<RegionTraits<MachineFunction>>;
+template class LLVM_EXPORT_TEMPLATE RegionBase<RegionTraits<MachineFunction>>;
+template class LLVM_EXPORT_TEMPLATE
+    RegionNodeBase<RegionTraits<MachineFunction>>;
+template class LLVM_EXPORT_TEMPLATE
+    RegionInfoBase<RegionTraits<MachineFunction>>;
 
 } // end namespace llvm
+
+//===----------------------------------------------------------------------===//
+// RegionTraits<MachineFunction> implementation
+//
+
+void RegionTraits<MachineFunction>::updateStatistics(MachineRegion *R) {
+  ++numMachineRegions;
+
+#if LLVM_ENABLE_STATS
+  // Only scan the boundary blocks when we need the simple-region count.
+  if (AreStatisticsEnabled() && R->isSimple())
+    ++numMachineSimpleRegions;
+#endif
+}
 
 //===----------------------------------------------------------------------===//
 // MachineRegion implementation
@@ -49,27 +65,16 @@ MachineRegionInfo::MachineRegionInfo() = default;
 
 MachineRegionInfo::~MachineRegionInfo() = default;
 
-void MachineRegionInfo::updateStatistics(MachineRegion *R) {
-  ++numMachineRegions;
-
-  // TODO: Slow. Should only be enabled if -stats is used.
-  if (R->isSimple())
-    ++numMachineSimpleRegions;
-}
-
 void MachineRegionInfo::recalculate(MachineFunction &F,
                                     MachineDominatorTree *DT_,
-                                    MachinePostDominatorTree *PDT_,
-                                    MachineDominanceFrontier *DF_) {
+                                    MachinePostDominatorTree *PDT_) {
   DT = DT_;
-  PDT = PDT_;
-  DF = DF_;
 
   MachineBasicBlock *Entry = GraphTraits<MachineFunction*>::getEntryNode(&F);
 
   TopLevelRegion = new MachineRegion(Entry, nullptr, this, DT, nullptr);
-  updateStatistics(TopLevelRegion);
-  calculate(F);
+  RegionTraits<MachineFunction>::updateStatistics(TopLevelRegion);
+  calculate(F, *PDT_);
 }
 
 bool MachineRegionInfo::invalidate(
@@ -92,8 +97,7 @@ MachineRegionInfoAnalysis::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
   MachineRegionInfo MRI;
   MRI.recalculate(MF, &MFAM.getResult<MachineDominatorTreeAnalysis>(MF),
-                  &MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF),
-                  &MFAM.getResult<MachineDominanceFrontierAnalysis>(MF));
+                  &MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF));
   return MRI;
 }
 
@@ -119,9 +123,8 @@ bool MachineRegionInfoPass::runOnMachineFunction(MachineFunction &F) {
   auto DT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   auto PDT =
       &getAnalysis<MachinePostDominatorTreeWrapperPass>().getPostDomTree();
-  auto DF = &getAnalysis<MachineDominanceFrontierWrapperPass>().getMDF();
 
-  RI.recalculate(F, DT, PDT, DF);
+  RI.recalculate(F, DT, PDT);
 
   LLVM_DEBUG(RI.dump());
 
@@ -133,9 +136,7 @@ void MachineRegionInfoPass::releaseMemory() {
 }
 
 void MachineRegionInfoPass::verifyAnalysis() const {
-  // Only do verification when user wants to, otherwise this expensive check
-  // will be invoked by PMDataManager::verifyPreservedAnalysis when
-  // a regionpass (marked PreservedAll) finish.
+  // Only do verification when user wants to.
   if (MachineRegionInfo::VerifyRegionInfo)
     RI.verifyAnalysis();
 }
@@ -144,7 +145,6 @@ void MachineRegionInfoPass::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
   AU.addRequired<MachineDominatorTreeWrapperPass>();
   AU.addRequired<MachinePostDominatorTreeWrapperPass>();
-  AU.addRequired<MachineDominanceFrontierWrapperPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
@@ -165,7 +165,6 @@ INITIALIZE_PASS_BEGIN(MachineRegionInfoPass, DEBUG_TYPE,
                       "Detect single entry single exit regions", true, true)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachinePostDominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(MachineDominanceFrontierWrapperPass)
 INITIALIZE_PASS_END(MachineRegionInfoPass, DEBUG_TYPE,
                     "Detect single entry single exit regions", true, true)
 

@@ -425,7 +425,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                        byte_order, error)) {
         value.SetBytes(heap_data_up.release(), byte_size);
         return ValueObjectConstResult::Create(
-            thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+            thread.GetStackFrameAtIndex(0).get(), value, "");
       }
     }
     break;
@@ -446,7 +446,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
 
   value.SetValueType(Value::ValueType::Scalar);
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 
@@ -470,7 +470,7 @@ static ValueObjectSP GetValObjFromFPRegs(Thread &thread,
       return return_valobj_sp;
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // we should never reach this, but if we do, use the integer registers
   return GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
@@ -507,7 +507,7 @@ ValueObjectSP ABISysV_loongarch::GetReturnValueObjectSimple(
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   if (compiler_type.IsRealFloatingPointType()) {
     return_valobj_sp =
@@ -648,12 +648,12 @@ void ABISysV_loongarch::AugmentRegisterInfo(
       {"r29", "s6"},  {"r30", "s7"}, {"r31", "s8"}};
 
   for (auto it : llvm::enumerate(regs)) {
-    llvm::StringRef reg_name = it.value().name.GetStringRef();
+    llvm::StringRef reg_name = it.value().name;
 
     // Set alt name for certain registers for convenience
     llvm::StringRef alias_name = isa_to_abi_alias_map.lookup(reg_name);
     if (!alias_name.empty())
-      it.value().alt_name.SetString(alias_name);
+      it.value().alt_name = alias_name.str();
 
     // Set generic regnum so lldb knows what the PC, etc is
     it.value().regnum_generic = GetGenericNum(reg_name);

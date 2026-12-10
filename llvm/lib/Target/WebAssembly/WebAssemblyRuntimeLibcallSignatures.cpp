@@ -95,7 +95,7 @@ struct RuntimeLibcallSignatureTable {
   std::vector<RuntimeLibcallSignature> Table;
 
   // Any newly-added libcalls will be unsupported by default.
-  RuntimeLibcallSignatureTable() : Table(RTLIB::UNKNOWN_LIBCALL, unsupported) {
+  RuntimeLibcallSignatureTable() : Table(RTLIB::NumLibcalls, unsupported) {
     // Integer
     Table[RTLIB::SHL_I16] = i16_func_i16_i16;
     Table[RTLIB::SHL_I32] = i32_func_i32_i32;
@@ -562,8 +562,8 @@ struct StaticLibcallNameMap {
     for (RTLIB::LibcallImpl Impl : RTLIB::libcall_impls()) {
       if (!RTCI.isAvailable(Impl))
         continue;
-      RTLIB::Libcall LC = RTLIB::RuntimeLibcallsInfo::getLibcallFromImpl(Impl);
-      if (Table[LC] != unsupported) {
+      RTLIB::Libcall LC = RTCI.getLibcallFromImpl(Impl);
+      if (LC != RTLIB::UNKNOWN_LIBCALL && Table[LC] != unsupported) {
         StringRef NameLibcall =
             RTLIB::RuntimeLibcallsInfo::getLibcallImplName(Impl);
         // FIXME: Map should be to LibcallImpl
