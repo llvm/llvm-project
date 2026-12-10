@@ -859,6 +859,7 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 void MachODebugMapParser::loadCurrentObjectFileSymbols(
     const object::MachOObjectFile &Obj) {
   CurrentObjectAddresses.clear();
+  bool IsLib = CurrentDebugMapObject->getType() == MachO::N_LIB;
 
   for (auto Sym : Obj.symbols()) {
     uint64_t Addr = cantFail(Sym.getValue());
@@ -883,8 +884,13 @@ void MachODebugMapParser::loadCurrentObjectFileSymbols(
     } else if (Flags & SymbolRef::SF_Common) {
       CurrentObjectAddresses[*Name] = std::nullopt;
       CommonSymbols.push_back(std::string(*Name));
-    } else {
+    } else if (!IsLib ||
+               (Flags & (SymbolRef::SF_Global | SymbolRef::SF_Hidden))) {
       CurrentObjectAddresses[*Name] = Addr;
+    } else {
+      // Multiple symbols of a library can have the same name. The name refers
+      // to the one with external linkage, or else the first one.
+      CurrentObjectAddresses.try_emplace(*Name, Addr);
     }
   }
 }
