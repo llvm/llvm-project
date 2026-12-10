@@ -5588,6 +5588,12 @@ Instruction *InstCombinerImpl::visitXor(BinaryOperator &I) {
           MaskedValueIsZero(X, *C, &I))
         return BinaryOperator::CreateXor(X, ConstantInt::get(Ty, *C ^ *RHSC));
 
+      // (X ^ (or disjoint Y, C)) ^ RHSC --> (X ^ Y) ^ (C ^ RHSC)
+      if (match(Op0, m_OneUse(m_c_Xor(m_Value(X),
+                                      m_DisjointOr(m_Value(Y), m_APInt(C))))))
+        return BinaryOperator::CreateXor(Builder.CreateXor(X, Y),
+                                         ConstantInt::get(Ty, *C ^ *RHSC));
+
       // When X is a power-of-two or zero and zero input is poison:
       // ctlz(i32 X) ^ 31 --> cttz(X)
       // cttz(i32 X) ^ 31 --> ctlz(X)
