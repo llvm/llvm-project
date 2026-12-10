@@ -7,7 +7,10 @@
 ; RUN:   | FileCheck %s -check-prefix=P9
 ; RUN: llc -verify-machineinstrs -ppc-asm-full-reg-names -ppc-vsr-nums-as-vr \
 ; RUN:   < %s -mtriple=powerpc64le-unknown-linux -mcpu=pwr8 -mattr=-vsx | \
-; RUN:   FileCheck %s -check-prefix=NOVSX
+; RUN:   FileCheck %s -check-prefix=ALTIVEC
+; RUN: llc -verify-machineinstrs -ppc-asm-full-reg-names -ppc-vsr-nums-as-vr \
+; RUN:   < %s -mtriple=powerpc64le-unknown-linux -mcpu=pwr8 -mattr=-vsx,-altivec | \
+; RUN:   FileCheck %s -check-prefix=NOVECTOR
 
 define i32 @test_f32_oeq_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P8-LABEL: test_f32_oeq_q:
@@ -22,11 +25,17 @@ define i32 @test_f32_oeq_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iseleq r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_oeq_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_oeq_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_oeq_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"oeq",
                                                metadata !"fpexcept.strict") #0
@@ -47,11 +56,17 @@ define i32 @test_f32_ogt_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iselgt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ogt_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ogt_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ogt_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ogt",
                                                metadata !"fpexcept.strict") #0
@@ -74,12 +89,19 @@ define i32 @test_f32_oge_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_oge_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, lt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_oge_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, lt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_oge_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, lt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"oge",
                                                metadata !"fpexcept.strict") #0
@@ -100,11 +122,17 @@ define i32 @test_f32_olt_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isellt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_olt_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_olt_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_olt_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"olt",
                                                metadata !"fpexcept.strict") #0
@@ -127,12 +155,19 @@ define i32 @test_f32_ole_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ole_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, gt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ole_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, gt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ole_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, gt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ole",
                                                metadata !"fpexcept.strict") #0
@@ -155,12 +190,19 @@ define i32 @test_f32_one_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_one_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, eq
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_one_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, eq
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_one_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, eq
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"one",
                                                metadata !"fpexcept.strict") #0
@@ -181,11 +223,17 @@ define i32 @test_f32_ord_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r4, r3, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ord_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r4, r3, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ord_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r4, r3, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ord_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r4, r3, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ord",
                                                metadata !"fpexcept.strict") #0
@@ -208,12 +256,19 @@ define i32 @test_f32_ueq_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ueq_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, eq, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ueq_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, eq, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ueq_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, eq, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ueq",
                                                metadata !"fpexcept.strict") #0
@@ -236,12 +291,19 @@ define i32 @test_f32_ugt_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ugt_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, gt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ugt_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, gt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ugt_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, gt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ugt",
                                                metadata !"fpexcept.strict") #0
@@ -262,11 +324,17 @@ define i32 @test_f32_uge_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isellt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_uge_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_uge_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_uge_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"uge",
                                                metadata !"fpexcept.strict") #0
@@ -289,12 +357,19 @@ define i32 @test_f32_ult_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ult_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, lt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ult_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, lt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ult_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, lt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ult",
                                                metadata !"fpexcept.strict") #0
@@ -315,11 +390,17 @@ define i32 @test_f32_ule_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iselgt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ule_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ule_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ule_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"ule",
                                                metadata !"fpexcept.strict") #0
@@ -340,11 +421,17 @@ define i32 @test_f32_une_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iseleq r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_une_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_une_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_une_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"une",
                                                metadata !"fpexcept.strict") #0
@@ -365,11 +452,17 @@ define i32 @test_f32_uno_q(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_uno_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r3, r4, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_uno_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r3, r4, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_uno_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r3, r4, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f32(
                                                float %f1, float %f2, metadata !"uno",
                                                metadata !"fpexcept.strict") #0
@@ -390,11 +483,17 @@ define i32 @test_f64_oeq_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iseleq r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_oeq_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_oeq_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_oeq_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"oeq",
                                                metadata !"fpexcept.strict") #0
@@ -415,11 +514,17 @@ define i32 @test_f64_ogt_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iselgt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ogt_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ogt_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ogt_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ogt",
                                                metadata !"fpexcept.strict") #0
@@ -442,12 +547,19 @@ define i32 @test_f64_oge_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_oge_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, lt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_oge_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, lt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_oge_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, lt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"oge",
                                                metadata !"fpexcept.strict") #0
@@ -468,11 +580,17 @@ define i32 @test_f64_olt_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isellt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_olt_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_olt_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_olt_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"olt",
                                                metadata !"fpexcept.strict") #0
@@ -495,12 +613,19 @@ define i32 @test_f64_ole_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ole_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, gt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ole_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, gt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ole_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, gt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ole",
                                                metadata !"fpexcept.strict") #0
@@ -523,12 +648,19 @@ define i32 @test_f64_one_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_one_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, eq
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_one_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, eq
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_one_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, eq
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"one",
                                                metadata !"fpexcept.strict") #0
@@ -549,11 +681,17 @@ define i32 @test_f64_ord_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r4, r3, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ord_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r4, r3, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ord_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r4, r3, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ord_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r4, r3, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ord",
                                                metadata !"fpexcept.strict") #0
@@ -576,12 +714,19 @@ define i32 @test_f64_ueq_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ueq_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, eq, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ueq_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, eq, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ueq_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, eq, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ueq",
                                                metadata !"fpexcept.strict") #0
@@ -604,12 +749,19 @@ define i32 @test_f64_ugt_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ugt_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, gt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ugt_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, gt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ugt_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, gt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ugt",
                                                metadata !"fpexcept.strict") #0
@@ -630,11 +782,17 @@ define i32 @test_f64_uge_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isellt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_uge_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_uge_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_uge_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"uge",
                                                metadata !"fpexcept.strict") #0
@@ -657,12 +815,19 @@ define i32 @test_f64_ult_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ult_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, lt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ult_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, lt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ult_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, lt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ult",
                                                metadata !"fpexcept.strict") #0
@@ -683,11 +848,17 @@ define i32 @test_f64_ule_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iselgt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ule_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ule_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ule_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"ule",
                                                metadata !"fpexcept.strict") #0
@@ -708,11 +879,17 @@ define i32 @test_f64_une_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iseleq r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_une_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_une_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_une_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"une",
                                                metadata !"fpexcept.strict") #0
@@ -733,11 +910,17 @@ define i32 @test_f64_uno_q(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_uno_q:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r3, r4, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_uno_q:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r3, r4, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_uno_q:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r3, r4, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmp.f64(
                                                double %f1, double %f2, metadata !"uno",
                                                metadata !"fpexcept.strict") #0
@@ -758,11 +941,17 @@ define i32 @test_f32_oeq_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iseleq r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_oeq_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_oeq_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_oeq_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"oeq",
                                                metadata !"fpexcept.strict") #0
@@ -783,11 +972,17 @@ define i32 @test_f32_ogt_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iselgt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ogt_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ogt_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ogt_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ogt",
                                                metadata !"fpexcept.strict") #0
@@ -810,12 +1005,19 @@ define i32 @test_f32_oge_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_oge_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, lt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_oge_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, lt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_oge_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, lt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"oge",
                                                metadata !"fpexcept.strict") #0
@@ -836,11 +1038,17 @@ define i32 @test_f32_olt_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isellt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_olt_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_olt_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_olt_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"olt",
                                                metadata !"fpexcept.strict") #0
@@ -863,12 +1071,19 @@ define i32 @test_f32_ole_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ole_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, gt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ole_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, gt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ole_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, gt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ole",
                                                metadata !"fpexcept.strict") #0
@@ -891,12 +1106,19 @@ define i32 @test_f32_one_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_one_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, eq
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_one_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, eq
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_one_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, eq
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"one",
                                                metadata !"fpexcept.strict") #0
@@ -917,11 +1139,17 @@ define i32 @test_f32_ord_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r4, r3, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ord_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r4, r3, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ord_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r4, r3, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ord_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r4, r3, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ord",
                                                metadata !"fpexcept.strict") #0
@@ -944,12 +1172,19 @@ define i32 @test_f32_ueq_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ueq_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, eq, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ueq_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, eq, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ueq_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, eq, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ueq",
                                                metadata !"fpexcept.strict") #0
@@ -972,12 +1207,19 @@ define i32 @test_f32_ugt_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ugt_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, gt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ugt_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, gt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ugt_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, gt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ugt",
                                                metadata !"fpexcept.strict") #0
@@ -998,11 +1240,17 @@ define i32 @test_f32_uge_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isellt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_uge_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_uge_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_uge_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"uge",
                                                metadata !"fpexcept.strict") #0
@@ -1025,12 +1273,19 @@ define i32 @test_f32_ult_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ult_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, lt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ult_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, lt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ult_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, lt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ult",
                                                metadata !"fpexcept.strict") #0
@@ -1051,11 +1306,17 @@ define i32 @test_f32_ule_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iselgt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_ule_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_ule_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_ule_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"ule",
                                                metadata !"fpexcept.strict") #0
@@ -1076,11 +1337,17 @@ define i32 @test_f32_une_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    iseleq r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_une_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_une_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_une_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"une",
                                                metadata !"fpexcept.strict") #0
@@ -1101,11 +1368,17 @@ define i32 @test_f32_uno_s(i32 %a, i32 %b, float %f1, float %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f32_uno_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r3, r4, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f32_uno_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r3, r4, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f32_uno_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r3, r4, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f32(
                                                float %f1, float %f2, metadata !"uno",
                                                metadata !"fpexcept.strict") #0
@@ -1126,11 +1399,17 @@ define i32 @test_f64_oeq_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iseleq r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_oeq_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_oeq_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_oeq_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"oeq",
                                                metadata !"fpexcept.strict") #0
@@ -1151,11 +1430,17 @@ define i32 @test_f64_ogt_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iselgt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ogt_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ogt_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ogt_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ogt",
                                                metadata !"fpexcept.strict") #0
@@ -1178,12 +1463,19 @@ define i32 @test_f64_oge_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_oge_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, lt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_oge_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, lt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_oge_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, lt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"oge",
                                                metadata !"fpexcept.strict") #0
@@ -1204,11 +1496,17 @@ define i32 @test_f64_olt_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isellt r3, r3, r4
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_olt_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r3, r4
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_olt_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r3, r4
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_olt_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r3, r4
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"olt",
                                                metadata !"fpexcept.strict") #0
@@ -1231,12 +1529,19 @@ define i32 @test_f64_ole_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ole_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, gt
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ole_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, gt
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ole_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, gt
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ole",
                                                metadata !"fpexcept.strict") #0
@@ -1259,12 +1564,19 @@ define i32 @test_f64_one_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_one_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, eq
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_one_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, eq
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_one_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, eq
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"one",
                                                metadata !"fpexcept.strict") #0
@@ -1285,11 +1597,17 @@ define i32 @test_f64_ord_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r4, r3, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ord_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r4, r3, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ord_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r4, r3, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ord_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r4, r3, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ord",
                                                metadata !"fpexcept.strict") #0
@@ -1312,12 +1630,19 @@ define i32 @test_f64_ueq_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ueq_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, eq, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ueq_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, eq, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ueq_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, eq, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ueq",
                                                metadata !"fpexcept.strict") #0
@@ -1340,12 +1665,19 @@ define i32 @test_f64_ugt_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ugt_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, gt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ugt_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, gt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ugt_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, gt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ugt",
                                                metadata !"fpexcept.strict") #0
@@ -1366,11 +1698,17 @@ define i32 @test_f64_uge_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isellt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_uge_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isellt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_uge_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isellt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_uge_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isellt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"uge",
                                                metadata !"fpexcept.strict") #0
@@ -1393,12 +1731,19 @@ define i32 @test_f64_ult_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ult_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    cror 4*cr5+lt, lt, un
-; NOVSX-NEXT:    isel r3, r3, r4, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ult_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    cror 4*cr5+lt, lt, un
+; ALTIVEC-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ult_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    cror 4*cr5+lt, lt, un
+; NOVECTOR-NEXT:    isel r3, r3, r4, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ult",
                                                metadata !"fpexcept.strict") #0
@@ -1419,11 +1764,17 @@ define i32 @test_f64_ule_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iselgt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_ule_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iselgt r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_ule_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iselgt r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_ule_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iselgt r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"ule",
                                                metadata !"fpexcept.strict") #0
@@ -1444,11 +1795,17 @@ define i32 @test_f64_une_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    iseleq r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_une_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    iseleq r3, r4, r3
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_une_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    iseleq r3, r4, r3
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_une_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    iseleq r3, r4, r3
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"une",
                                                metadata !"fpexcept.strict") #0
@@ -1469,11 +1826,17 @@ define i32 @test_f64_uno_s(i32 %a, i32 %b, double %f1, double %f2) #0 {
 ; P9-NEXT:    isel r3, r3, r4, un
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: test_f64_uno_s:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f2
-; NOVSX-NEXT:    isel r3, r3, r4, un
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: test_f64_uno_s:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f2
+; ALTIVEC-NEXT:    isel r3, r3, r4, un
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: test_f64_uno_s:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f2
+; NOVECTOR-NEXT:    isel r3, r3, r4, un
+; NOVECTOR-NEXT:    blr
   %cond = call i1 @llvm.experimental.constrained.fcmps.f64(
                                                double %f1, double %f2, metadata !"uno",
                                                metadata !"fpexcept.strict") #0
@@ -1503,18 +1866,31 @@ define i32 @fcmp_olt_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isellt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_olt_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __ltkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_olt_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __ltkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_olt_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __ltkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"olt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1545,21 +1921,37 @@ define i32 @fcmp_ole_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ole_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __lekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ole_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __lekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ole_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __lekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"ole", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1589,20 +1981,35 @@ define i32 @fcmp_ogt_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iselgt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ogt_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gtkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ogt_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gtkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ogt_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gtkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"ogt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1631,19 +2038,33 @@ define i32 @fcmp_oge_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_oge_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_oge_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_oge_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"oge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1672,19 +2093,33 @@ define i32 @fcmp_oeq_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iseleq r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_oeq_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __eqkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_oeq_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __eqkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_oeq_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __eqkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"oeq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1733,43 +2168,81 @@ define i32 @fcmp_one_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_one_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    stdu r1, -80(r1)
-; NOVSX-NEXT:    std r0, 96(r1)
-; NOVSX-NEXT:    mr r30, r6
-; NOVSX-NEXT:    mr r29, r5
-; NOVSX-NEXT:    mr r28, r4
-; NOVSX-NEXT:    mr r27, r3
-; NOVSX-NEXT:    bl __unordkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    mr r4, r28
-; NOVSX-NEXT:    mr r5, r29
-; NOVSX-NEXT:    mr r6, r30
-; NOVSX-NEXT:    srwi r26, r3, 5
-; NOVSX-NEXT:    mr r3, r27
-; NOVSX-NEXT:    bl __eqkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    and r3, r26, r3
-; NOVSX-NEXT:    addi r1, r1, 80
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_one_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stdu r1, -80(r1)
+; ALTIVEC-NEXT:    std r0, 96(r1)
+; ALTIVEC-NEXT:    mr r30, r6
+; ALTIVEC-NEXT:    mr r29, r5
+; ALTIVEC-NEXT:    mr r28, r4
+; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    bl __unordkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    mr r4, r28
+; ALTIVEC-NEXT:    mr r5, r29
+; ALTIVEC-NEXT:    mr r6, r30
+; ALTIVEC-NEXT:    srwi r26, r3, 5
+; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    bl __eqkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    and r3, r26, r3
+; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_one_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    stdu r1, -80(r1)
+; NOVECTOR-NEXT:    std r0, 96(r1)
+; NOVECTOR-NEXT:    mr r30, r6
+; NOVECTOR-NEXT:    mr r29, r5
+; NOVECTOR-NEXT:    mr r28, r4
+; NOVECTOR-NEXT:    mr r27, r3
+; NOVECTOR-NEXT:    bl __unordkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    mr r4, r28
+; NOVECTOR-NEXT:    mr r5, r29
+; NOVECTOR-NEXT:    mr r6, r30
+; NOVECTOR-NEXT:    srwi r26, r3, 5
+; NOVECTOR-NEXT:    mr r3, r27
+; NOVECTOR-NEXT:    bl __eqkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    and r3, r26, r3
+; NOVECTOR-NEXT:    addi r1, r1, 80
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"one", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1797,18 +2270,31 @@ define i32 @fcmp_ult_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ult_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ult_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ult_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"ult", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1838,21 +2324,37 @@ define i32 @fcmp_ule_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iselgt r3, 0, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ule_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gtkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ule_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gtkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ule_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gtkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"ule", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1882,20 +2384,35 @@ define i32 @fcmp_ugt_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ugt_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __lekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ugt_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __lekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ugt_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __lekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"ugt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1923,19 +2440,33 @@ define i32 @fcmp_uge_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isellt r3, 0, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_uge_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __ltkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_uge_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __ltkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_uge_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __ltkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"uge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -1984,43 +2515,81 @@ define i32 @fcmp_ueq_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ueq_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    stdu r1, -80(r1)
-; NOVSX-NEXT:    std r0, 96(r1)
-; NOVSX-NEXT:    mr r30, r6
-; NOVSX-NEXT:    mr r29, r5
-; NOVSX-NEXT:    mr r28, r4
-; NOVSX-NEXT:    mr r27, r3
-; NOVSX-NEXT:    bl __eqkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    mr r4, r28
-; NOVSX-NEXT:    mr r5, r29
-; NOVSX-NEXT:    mr r6, r30
-; NOVSX-NEXT:    srwi r26, r3, 5
-; NOVSX-NEXT:    mr r3, r27
-; NOVSX-NEXT:    bl __unordkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    or r3, r3, r26
-; NOVSX-NEXT:    addi r1, r1, 80
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ueq_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stdu r1, -80(r1)
+; ALTIVEC-NEXT:    std r0, 96(r1)
+; ALTIVEC-NEXT:    mr r30, r6
+; ALTIVEC-NEXT:    mr r29, r5
+; ALTIVEC-NEXT:    mr r28, r4
+; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    bl __eqkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    mr r4, r28
+; ALTIVEC-NEXT:    mr r5, r29
+; ALTIVEC-NEXT:    mr r6, r30
+; ALTIVEC-NEXT:    srwi r26, r3, 5
+; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    bl __unordkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    or r3, r3, r26
+; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ueq_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    stdu r1, -80(r1)
+; NOVECTOR-NEXT:    std r0, 96(r1)
+; NOVECTOR-NEXT:    mr r30, r6
+; NOVECTOR-NEXT:    mr r29, r5
+; NOVECTOR-NEXT:    mr r28, r4
+; NOVECTOR-NEXT:    mr r27, r3
+; NOVECTOR-NEXT:    bl __eqkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    mr r4, r28
+; NOVECTOR-NEXT:    mr r5, r29
+; NOVECTOR-NEXT:    mr r6, r30
+; NOVECTOR-NEXT:    srwi r26, r3, 5
+; NOVECTOR-NEXT:    mr r3, r27
+; NOVECTOR-NEXT:    bl __unordkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    or r3, r3, r26
+; NOVECTOR-NEXT:    addi r1, r1, 80
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"ueq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2049,20 +2618,35 @@ define i32 @fcmp_une_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iseleq r3, 0, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_une_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __nekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_une_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __nekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_une_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __nekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.f128(fp128 %a, fp128 %b, metadata !"une", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2090,18 +2674,31 @@ define i32 @fcmps_olt_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isellt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_olt_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __ltkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_olt_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __ltkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_olt_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __ltkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"olt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2132,21 +2729,37 @@ define i32 @fcmps_ole_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ole_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __lekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ole_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __lekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ole_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __lekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"ole", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2176,20 +2789,35 @@ define i32 @fcmps_ogt_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iselgt r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ogt_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gtkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ogt_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gtkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ogt_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gtkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"ogt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2218,19 +2846,33 @@ define i32 @fcmps_oge_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_oge_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_oge_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_oge_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"oge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2259,19 +2901,33 @@ define i32 @fcmps_oeq_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iseleq r3, r4, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_oeq_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __eqkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_oeq_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __eqkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_oeq_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __eqkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"oeq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2320,43 +2976,81 @@ define i32 @fcmps_one_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_one_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    stdu r1, -80(r1)
-; NOVSX-NEXT:    std r0, 96(r1)
-; NOVSX-NEXT:    mr r30, r6
-; NOVSX-NEXT:    mr r29, r5
-; NOVSX-NEXT:    mr r28, r4
-; NOVSX-NEXT:    mr r27, r3
-; NOVSX-NEXT:    bl __unordkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    mr r4, r28
-; NOVSX-NEXT:    mr r5, r29
-; NOVSX-NEXT:    mr r6, r30
-; NOVSX-NEXT:    srwi r26, r3, 5
-; NOVSX-NEXT:    mr r3, r27
-; NOVSX-NEXT:    bl __eqkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    and r3, r26, r3
-; NOVSX-NEXT:    addi r1, r1, 80
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_one_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stdu r1, -80(r1)
+; ALTIVEC-NEXT:    std r0, 96(r1)
+; ALTIVEC-NEXT:    mr r30, r6
+; ALTIVEC-NEXT:    mr r29, r5
+; ALTIVEC-NEXT:    mr r28, r4
+; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    bl __unordkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    mr r4, r28
+; ALTIVEC-NEXT:    mr r5, r29
+; ALTIVEC-NEXT:    mr r6, r30
+; ALTIVEC-NEXT:    srwi r26, r3, 5
+; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    bl __eqkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    and r3, r26, r3
+; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_one_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    stdu r1, -80(r1)
+; NOVECTOR-NEXT:    std r0, 96(r1)
+; NOVECTOR-NEXT:    mr r30, r6
+; NOVECTOR-NEXT:    mr r29, r5
+; NOVECTOR-NEXT:    mr r28, r4
+; NOVECTOR-NEXT:    mr r27, r3
+; NOVECTOR-NEXT:    bl __unordkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    mr r4, r28
+; NOVECTOR-NEXT:    mr r5, r29
+; NOVECTOR-NEXT:    mr r6, r30
+; NOVECTOR-NEXT:    srwi r26, r3, 5
+; NOVECTOR-NEXT:    mr r3, r27
+; NOVECTOR-NEXT:    bl __eqkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    and r3, r26, r3
+; NOVECTOR-NEXT:    addi r1, r1, 80
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"one", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2384,18 +3078,31 @@ define i32 @fcmps_ult_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ult_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ult_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ult_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"ult", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2425,21 +3132,37 @@ define i32 @fcmps_ule_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iselgt r3, 0, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ule_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __gtkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ule_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __gtkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ule_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __gtkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"ule", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2469,20 +3192,35 @@ define i32 @fcmps_ugt_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ugt_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __lekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    extsw r3, r3
-; NOVSX-NEXT:    neg r3, r3
-; NOVSX-NEXT:    rldicl r3, r3, 1, 63
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ugt_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __lekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    extsw r3, r3
+; ALTIVEC-NEXT:    neg r3, r3
+; ALTIVEC-NEXT:    rldicl r3, r3, 1, 63
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ugt_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __lekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    extsw r3, r3
+; NOVECTOR-NEXT:    neg r3, r3
+; NOVECTOR-NEXT:    rldicl r3, r3, 1, 63
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"ugt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2510,19 +3248,33 @@ define i32 @fcmps_uge_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isellt r3, 0, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_uge_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __ltkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    rlwinm r3, r3, 1, 31, 31
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_uge_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __ltkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    rlwinm r3, r3, 1, 31, 31
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_uge_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __ltkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    rlwinm r3, r3, 1, 31, 31
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"uge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2571,43 +3323,81 @@ define i32 @fcmps_ueq_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ueq_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; NOVSX-NEXT:    stdu r1, -80(r1)
-; NOVSX-NEXT:    std r0, 96(r1)
-; NOVSX-NEXT:    mr r30, r6
-; NOVSX-NEXT:    mr r29, r5
-; NOVSX-NEXT:    mr r28, r4
-; NOVSX-NEXT:    mr r27, r3
-; NOVSX-NEXT:    bl __eqkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    mr r4, r28
-; NOVSX-NEXT:    mr r5, r29
-; NOVSX-NEXT:    mr r6, r30
-; NOVSX-NEXT:    srwi r26, r3, 5
-; NOVSX-NEXT:    mr r3, r27
-; NOVSX-NEXT:    bl __unordkf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    or r3, r3, r26
-; NOVSX-NEXT:    addi r1, r1, 80
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ueq_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stdu r1, -80(r1)
+; ALTIVEC-NEXT:    std r0, 96(r1)
+; ALTIVEC-NEXT:    mr r30, r6
+; ALTIVEC-NEXT:    mr r29, r5
+; ALTIVEC-NEXT:    mr r28, r4
+; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    bl __eqkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    mr r4, r28
+; ALTIVEC-NEXT:    mr r5, r29
+; ALTIVEC-NEXT:    mr r6, r30
+; ALTIVEC-NEXT:    srwi r26, r3, 5
+; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    bl __unordkf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    or r3, r3, r26
+; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ueq_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
+; NOVECTOR-NEXT:    stdu r1, -80(r1)
+; NOVECTOR-NEXT:    std r0, 96(r1)
+; NOVECTOR-NEXT:    mr r30, r6
+; NOVECTOR-NEXT:    mr r29, r5
+; NOVECTOR-NEXT:    mr r28, r4
+; NOVECTOR-NEXT:    mr r27, r3
+; NOVECTOR-NEXT:    bl __eqkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    mr r4, r28
+; NOVECTOR-NEXT:    mr r5, r29
+; NOVECTOR-NEXT:    mr r6, r30
+; NOVECTOR-NEXT:    srwi r26, r3, 5
+; NOVECTOR-NEXT:    mr r3, r27
+; NOVECTOR-NEXT:    bl __unordkf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    or r3, r3, r26
+; NOVECTOR-NEXT:    addi r1, r1, 80
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"ueq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2636,20 +3426,35 @@ define i32 @fcmps_une_f128(fp128 %a, fp128 %b) #0 {
 ; P9-NEXT:    iseleq r3, 0, r3
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_une_f128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    mflr r0
-; NOVSX-NEXT:    stdu r1, -32(r1)
-; NOVSX-NEXT:    std r0, 48(r1)
-; NOVSX-NEXT:    bl __nekf2
-; NOVSX-NEXT:    nop
-; NOVSX-NEXT:    cntlzw r3, r3
-; NOVSX-NEXT:    srwi r3, r3, 5
-; NOVSX-NEXT:    xori r3, r3, 1
-; NOVSX-NEXT:    addi r1, r1, 32
-; NOVSX-NEXT:    ld r0, 16(r1)
-; NOVSX-NEXT:    mtlr r0
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_une_f128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    mflr r0
+; ALTIVEC-NEXT:    stdu r1, -32(r1)
+; ALTIVEC-NEXT:    std r0, 48(r1)
+; ALTIVEC-NEXT:    bl __nekf2
+; ALTIVEC-NEXT:    nop
+; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    xori r3, r3, 1
+; ALTIVEC-NEXT:    addi r1, r1, 32
+; ALTIVEC-NEXT:    ld r0, 16(r1)
+; ALTIVEC-NEXT:    mtlr r0
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_une_f128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    mflr r0
+; NOVECTOR-NEXT:    stdu r1, -32(r1)
+; NOVECTOR-NEXT:    std r0, 48(r1)
+; NOVECTOR-NEXT:    bl __nekf2
+; NOVECTOR-NEXT:    nop
+; NOVECTOR-NEXT:    cntlzw r3, r3
+; NOVECTOR-NEXT:    srwi r3, r3, 5
+; NOVECTOR-NEXT:    xori r3, r3, 1
+; NOVECTOR-NEXT:    addi r1, r1, 32
+; NOVECTOR-NEXT:    ld r0, 16(r1)
+; NOVECTOR-NEXT:    mtlr r0
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.f128(fp128 %a, fp128 %b, metadata !"une", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2678,16 +3483,27 @@ define i32 @fcmp_olt_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_olt_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crandc 4*cr5+gt, lt, eq
-; NOVSX-NEXT:    fcmpu cr1, f2, f4
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr1+lt
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_olt_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, lt, eq
+; ALTIVEC-NEXT:    fcmpu cr1, f2, f4
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr1+lt
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_olt_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, lt, eq
+; NOVECTOR-NEXT:    fcmpu cr1, f2, f4
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr1+lt
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"olt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2720,18 +3536,31 @@ define i32 @fcmp_ole_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ole_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, gt
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    crnor 4*cr5+gt, un, gt
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ole_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, gt
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, un, gt
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ole_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, gt
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, un, gt
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ole", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2760,16 +3589,27 @@ define i32 @fcmp_ogt_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ogt_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crandc 4*cr5+gt, gt, eq
-; NOVSX-NEXT:    fcmpu cr1, f2, f4
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr1+gt
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ogt_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, gt, eq
+; ALTIVEC-NEXT:    fcmpu cr1, f2, f4
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr1+gt
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ogt_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, gt, eq
+; NOVECTOR-NEXT:    fcmpu cr1, f2, f4
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr1+gt
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ogt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2802,18 +3642,31 @@ define i32 @fcmp_oge_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_oge_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, lt
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    crnor 4*cr5+gt, un, lt
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_oge_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, lt
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, un, lt
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_oge_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, lt
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, un, lt
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"oge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2842,16 +3695,27 @@ define i32 @fcmp_oeq_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_oeq_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crandc 4*cr5+gt, eq, eq
-; NOVSX-NEXT:    fcmpu cr1, f2, f4
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr1+eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_oeq_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, eq, eq
+; ALTIVEC-NEXT:    fcmpu cr1, f2, f4
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr1+eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_oeq_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, eq, eq
+; NOVECTOR-NEXT:    fcmpu cr1, f2, f4
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr1+eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"oeq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2884,18 +3748,31 @@ define i32 @fcmp_one_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_one_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, eq
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    crnor 4*cr5+gt, un, eq
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_one_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, eq
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, un, eq
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_one_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, eq
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, un, eq
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"one", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2928,18 +3805,31 @@ define i32 @fcmp_ult_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ult_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    cror 4*cr5+gt, lt, un
-; NOVSX-NEXT:    fcmpu cr1, f2, f4
-; NOVSX-NEXT:    cror 4*cr5+lt, 4*cr1+lt, 4*cr1+un
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ult_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    cror 4*cr5+gt, lt, un
+; ALTIVEC-NEXT:    fcmpu cr1, f2, f4
+; ALTIVEC-NEXT:    cror 4*cr5+lt, 4*cr1+lt, 4*cr1+un
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ult_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    cror 4*cr5+gt, lt, un
+; NOVECTOR-NEXT:    fcmpu cr1, f2, f4
+; NOVECTOR-NEXT:    cror 4*cr5+lt, 4*cr1+lt, 4*cr1+un
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ult", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -2968,16 +3858,27 @@ define i32 @fcmp_ule_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ule_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    fcmpu cr1, f1, f3
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, gt
-; NOVSX-NEXT:    crnor 4*cr5+gt, 4*cr1+gt, 4*cr1+eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ule_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    fcmpu cr1, f1, f3
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, gt
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, 4*cr1+gt, 4*cr1+eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ule_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    fcmpu cr1, f1, f3
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, gt
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, 4*cr1+gt, 4*cr1+eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ule", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3010,18 +3911,31 @@ define i32 @fcmp_ugt_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ugt_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    cror 4*cr5+gt, gt, un
-; NOVSX-NEXT:    fcmpu cr1, f2, f4
-; NOVSX-NEXT:    cror 4*cr5+lt, 4*cr1+gt, 4*cr1+un
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ugt_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    cror 4*cr5+gt, gt, un
+; ALTIVEC-NEXT:    fcmpu cr1, f2, f4
+; ALTIVEC-NEXT:    cror 4*cr5+lt, 4*cr1+gt, 4*cr1+un
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ugt_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    cror 4*cr5+gt, gt, un
+; NOVECTOR-NEXT:    fcmpu cr1, f2, f4
+; NOVECTOR-NEXT:    cror 4*cr5+lt, 4*cr1+gt, 4*cr1+un
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ugt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3050,16 +3964,27 @@ define i32 @fcmp_uge_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_uge_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    fcmpu cr1, f1, f3
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, lt
-; NOVSX-NEXT:    crnor 4*cr5+gt, 4*cr1+lt, 4*cr1+eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_uge_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    fcmpu cr1, f1, f3
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, lt
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, 4*cr1+lt, 4*cr1+eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_uge_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    fcmpu cr1, f1, f3
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, lt
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, 4*cr1+lt, 4*cr1+eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"uge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3092,18 +4017,31 @@ define i32 @fcmp_ueq_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_ueq_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    cror 4*cr5+gt, eq, un
-; NOVSX-NEXT:    fcmpu cr1, f2, f4
-; NOVSX-NEXT:    cror 4*cr5+lt, 4*cr1+eq, 4*cr1+un
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_ueq_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    cror 4*cr5+gt, eq, un
+; ALTIVEC-NEXT:    fcmpu cr1, f2, f4
+; ALTIVEC-NEXT:    cror 4*cr5+lt, 4*cr1+eq, 4*cr1+un
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_ueq_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    cror 4*cr5+gt, eq, un
+; NOVECTOR-NEXT:    fcmpu cr1, f2, f4
+; NOVECTOR-NEXT:    cror 4*cr5+lt, 4*cr1+eq, 4*cr1+un
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ueq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3130,15 +4068,25 @@ define i32 @fcmp_une_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmp_une_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpu cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    fcmpu cr1, f1, f3
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, eq
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmp_une_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpu cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    fcmpu cr1, f1, f3
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, eq
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmp_une_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpu cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    fcmpu cr1, f1, f3
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, eq
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmp.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"une", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3167,16 +4115,27 @@ define i32 @fcmps_olt_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_olt_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crandc 4*cr5+gt, lt, eq
-; NOVSX-NEXT:    fcmpo cr1, f2, f4
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr1+lt
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_olt_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, lt, eq
+; ALTIVEC-NEXT:    fcmpo cr1, f2, f4
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr1+lt
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_olt_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, lt, eq
+; NOVECTOR-NEXT:    fcmpo cr1, f2, f4
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr1+lt
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"olt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3209,18 +4168,31 @@ define i32 @fcmps_ole_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ole_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, gt
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    crnor 4*cr5+gt, un, gt
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ole_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, gt
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, un, gt
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ole_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, gt
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, un, gt
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ole", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3249,16 +4221,27 @@ define i32 @fcmps_ogt_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ogt_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crandc 4*cr5+gt, gt, eq
-; NOVSX-NEXT:    fcmpo cr1, f2, f4
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr1+gt
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ogt_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, gt, eq
+; ALTIVEC-NEXT:    fcmpo cr1, f2, f4
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr1+gt
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ogt_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, gt, eq
+; NOVECTOR-NEXT:    fcmpo cr1, f2, f4
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr1+gt
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ogt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3291,18 +4274,31 @@ define i32 @fcmps_oge_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_oge_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, lt
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    crnor 4*cr5+gt, un, lt
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_oge_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, lt
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, un, lt
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_oge_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, lt
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, un, lt
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"oge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3331,16 +4327,27 @@ define i32 @fcmps_oeq_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_oeq_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crandc 4*cr5+gt, eq, eq
-; NOVSX-NEXT:    fcmpo cr1, f2, f4
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr1+eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_oeq_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, eq, eq
+; ALTIVEC-NEXT:    fcmpo cr1, f2, f4
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr1+eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_oeq_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, eq, eq
+; NOVECTOR-NEXT:    fcmpo cr1, f2, f4
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr1+eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"oeq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3373,18 +4380,31 @@ define i32 @fcmps_one_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_one_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    crnor 4*cr5+lt, un, eq
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    crnor 4*cr5+gt, un, eq
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_one_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, un, eq
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, un, eq
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_one_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, un, eq
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, un, eq
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"one", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3417,18 +4437,31 @@ define i32 @fcmps_ult_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ult_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    cror 4*cr5+gt, lt, un
-; NOVSX-NEXT:    fcmpo cr1, f2, f4
-; NOVSX-NEXT:    cror 4*cr5+lt, 4*cr1+lt, 4*cr1+un
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ult_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    cror 4*cr5+gt, lt, un
+; ALTIVEC-NEXT:    fcmpo cr1, f2, f4
+; ALTIVEC-NEXT:    cror 4*cr5+lt, 4*cr1+lt, 4*cr1+un
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ult_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    cror 4*cr5+gt, lt, un
+; NOVECTOR-NEXT:    fcmpo cr1, f2, f4
+; NOVECTOR-NEXT:    cror 4*cr5+lt, 4*cr1+lt, 4*cr1+un
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ult", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3457,16 +4490,27 @@ define i32 @fcmps_ule_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ule_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    fcmpo cr1, f1, f3
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, gt
-; NOVSX-NEXT:    crnor 4*cr5+gt, 4*cr1+gt, 4*cr1+eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ule_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    fcmpo cr1, f1, f3
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, gt
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, 4*cr1+gt, 4*cr1+eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ule_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    fcmpo cr1, f1, f3
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, gt
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, 4*cr1+gt, 4*cr1+eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ule", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3499,18 +4543,31 @@ define i32 @fcmps_ugt_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ugt_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    cror 4*cr5+gt, gt, un
-; NOVSX-NEXT:    fcmpo cr1, f2, f4
-; NOVSX-NEXT:    cror 4*cr5+lt, 4*cr1+gt, 4*cr1+un
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ugt_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    cror 4*cr5+gt, gt, un
+; ALTIVEC-NEXT:    fcmpo cr1, f2, f4
+; ALTIVEC-NEXT:    cror 4*cr5+lt, 4*cr1+gt, 4*cr1+un
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ugt_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    cror 4*cr5+gt, gt, un
+; NOVECTOR-NEXT:    fcmpo cr1, f2, f4
+; NOVECTOR-NEXT:    cror 4*cr5+lt, 4*cr1+gt, 4*cr1+un
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ugt", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3539,16 +4596,27 @@ define i32 @fcmps_uge_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_uge_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    fcmpo cr1, f1, f3
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, lt
-; NOVSX-NEXT:    crnor 4*cr5+gt, 4*cr1+lt, 4*cr1+eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_uge_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    fcmpo cr1, f1, f3
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, lt
+; ALTIVEC-NEXT:    crnor 4*cr5+gt, 4*cr1+lt, 4*cr1+eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_uge_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    fcmpo cr1, f1, f3
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, lt
+; NOVECTOR-NEXT:    crnor 4*cr5+gt, 4*cr1+lt, 4*cr1+eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"uge", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3581,18 +4649,31 @@ define i32 @fcmps_ueq_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_ueq_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f1, f3
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    cror 4*cr5+gt, eq, un
-; NOVSX-NEXT:    fcmpo cr1, f2, f4
-; NOVSX-NEXT:    cror 4*cr5+lt, 4*cr1+eq, 4*cr1+un
-; NOVSX-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
-; NOVSX-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
-; NOVSX-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_ueq_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f1, f3
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    cror 4*cr5+gt, eq, un
+; ALTIVEC-NEXT:    fcmpo cr1, f2, f4
+; ALTIVEC-NEXT:    cror 4*cr5+lt, 4*cr1+eq, 4*cr1+un
+; ALTIVEC-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; ALTIVEC-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; ALTIVEC-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_ueq_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f1, f3
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    cror 4*cr5+gt, eq, un
+; NOVECTOR-NEXT:    fcmpo cr1, f2, f4
+; NOVECTOR-NEXT:    cror 4*cr5+lt, 4*cr1+eq, 4*cr1+un
+; NOVECTOR-NEXT:    crand 4*cr5+lt, eq, 4*cr5+lt
+; NOVECTOR-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, eq
+; NOVECTOR-NEXT:    crnor 4*cr5+lt, 4*cr5+gt, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"ueq", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv
@@ -3619,15 +4700,25 @@ define i32 @fcmps_une_ppcf128(ppc_fp128 %a, ppc_fp128 %b) #0 {
 ; P9-NEXT:    isel r3, 0, r3, 4*cr5+lt
 ; P9-NEXT:    blr
 ;
-; NOVSX-LABEL: fcmps_une_ppcf128:
-; NOVSX:       # %bb.0:
-; NOVSX-NEXT:    fcmpo cr0, f2, f4
-; NOVSX-NEXT:    li r3, 1
-; NOVSX-NEXT:    fcmpo cr1, f1, f3
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, eq
-; NOVSX-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, 4*cr5+lt
-; NOVSX-NEXT:    isel r3, 0, r3, 4*cr5+lt
-; NOVSX-NEXT:    blr
+; ALTIVEC-LABEL: fcmps_une_ppcf128:
+; ALTIVEC:       # %bb.0:
+; ALTIVEC-NEXT:    fcmpo cr0, f2, f4
+; ALTIVEC-NEXT:    li r3, 1
+; ALTIVEC-NEXT:    fcmpo cr1, f1, f3
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, eq
+; ALTIVEC-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, 4*cr5+lt
+; ALTIVEC-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; ALTIVEC-NEXT:    blr
+;
+; NOVECTOR-LABEL: fcmps_une_ppcf128:
+; NOVECTOR:       # %bb.0:
+; NOVECTOR-NEXT:    fcmpo cr0, f2, f4
+; NOVECTOR-NEXT:    li r3, 1
+; NOVECTOR-NEXT:    fcmpo cr1, f1, f3
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, eq
+; NOVECTOR-NEXT:    crandc 4*cr5+lt, 4*cr1+eq, 4*cr5+lt
+; NOVECTOR-NEXT:    isel r3, 0, r3, 4*cr5+lt
+; NOVECTOR-NEXT:    blr
   %cmp = call i1 @llvm.experimental.constrained.fcmps.ppcf128(ppc_fp128 %a, ppc_fp128 %b, metadata !"une", metadata !"fpexcept.strict") #0
   %conv = zext i1 %cmp to i32
   ret i32 %conv

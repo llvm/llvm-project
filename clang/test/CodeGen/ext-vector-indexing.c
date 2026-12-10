@@ -7,7 +7,7 @@ void test(void)
   float4 va;
   va.hi[0] = 3.0;
 // CHECK:  [[VA:%.*]] = alloca <4 x float>
-// CHECK:  [[ADD:%.*]] = getelementptr inbounds float, ptr [[VA]], i64 2
-// CHECK:  [[ARRIDX:%.*]] = getelementptr inbounds float, ptr [[ADD]], i64 0
+// CHECK:  [[ADD:%.*]] = getelementptr inbounds i8, ptr [[VA]], i64 8
+// CHECK:  [[ARRIDX:%.*]] = getelementptr inbounds i8, ptr [[ADD]], i64 0
 // CHECK:   store float 3.000000e+00, ptr [[ARRIDX]]
 }

@@ -1270,6 +1270,9 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
                    spirv::FPEncoding::Float8UnsignedE8M0EXT &&
                bitWidth == 8)
         floatTy = opBuilder.getF8E8M0Type();
+      else if (spirv::FPEncoding(operands[2]) == spirv::FPEncoding::MXInt8EXT &&
+               bitWidth == 8)
+        floatTy = ::mlir::MXI8Type::get(context);
       else
         return emitError(unknownLoc, "unsupported OpTypeFloat FP encoding: ")
                << operands[2] << " and bitWidth " << bitWidth;
@@ -2045,7 +2048,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
     return success();
   }
 
-  if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
+  if (auto shapedType = dyn_cast<ShapedType>(resultType)) {
     SmallVector<Attribute> flattenedElems;
     for (Attribute element : elements) {
       if (auto denseElemAttr = dyn_cast<DenseElementsAttr>(element)) {
@@ -2055,12 +2058,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
         flattenedElems.push_back(element);
       }
     }
-    auto attr = DenseElementsAttr::get(tensorType, flattenedElems);
-    constantMap.try_emplace(resultID, attr, tensorType);
-  } else if (auto shapedType = dyn_cast<ShapedType>(resultType)) {
-    auto attr = DenseElementsAttr::get(shapedType, elements);
-    // For normal constants, we just record the attribute (and its type) for
-    // later materialization at use sites.
+    auto attr = DenseElementsAttr::get(shapedType, flattenedElems);
     constantMap.try_emplace(resultID, attr, shapedType);
   } else if (isa<spirv::ArrayType, spirv::StructType>(resultType)) {
     auto attr = opBuilder.getArrayAttr(elements);

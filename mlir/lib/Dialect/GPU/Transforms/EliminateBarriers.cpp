@@ -22,6 +22,7 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -431,16 +432,21 @@ static bool isFunctionArgument(Value v) {
   return arg && isa<FunctionOpInterface>(arg.getOwner()->getParentOp());
 }
 
-/// Returns the operand that the operation "propagates" through it for capture
-/// purposes. That is, if the value produced by this operation is captured, then
-/// so is the returned value.
-static Value propagatesCapture(Operation *op) {
-  return llvm::TypeSwitch<Operation *, Value>(op)
-      .Case(
-          [](ViewLikeOpInterface viewLike) { return viewLike.getViewSource(); })
-      .Case([](CastOpInterface castLike) { return castLike->getOperand(0); })
-      .Case([](memref::TransposeOp transpose) { return transpose.getIn(); })
-      .Default(nullptr);
+/// A value may also be captured through another value. Collects the results
+/// of the given operation that may refer to the same allocation as the given
+/// operand, so that their users are checked as well.
+static void propagatesCapture(Operation *op, Value v,
+                              SmallVectorImpl<Value> &aliases) {
+  llvm::TypeSwitch<Operation *>(op)
+      .Case([&](ViewLikeOpInterface viewLike) {
+        if (viewLike.getViewSource() == v)
+          aliases.push_back(viewLike.getViewDest());
+      })
+      // Cast-like operations may have several operands and results, any
+      // result may be derived from any operand.
+      .Case([&](CastOpInterface castLike) {
+        llvm::append_range(aliases, castLike->getResults());
+      });
 }
 
 /// Returns `true` if the given operation is known to capture the given value,
@@ -454,6 +460,11 @@ static std::optional<bool> getKnownCapturingStatus(Operation *op, Value v) {
           [&](auto op) { return op.getValue() == v; })
       .Case<vector::StoreOp, vector::MaskedStoreOp>(
           [&](auto op) { return op.getValueToStore() == v; })
+      // Select-like operations can forward the value to their result, so
+      // they are treated as capturing.
+      .Case([&](SelectLikeOpInterface op) {
+        return op.getTrueValue() == v || op.getFalseValue() == v;
+      })
       // These operations are known not to capture.
       .Case<memref::CopyOp, memref::DeallocOp>([](auto) { return false; })
       // By default, we don't know anything.
@@ -469,6 +480,18 @@ static bool maybeCaptured(Value v) {
   while (!todo.empty()) {
     Value v = todo.pop_back_val();
     for (Operation *user : v.getUsers()) {
+      // When an operation is known to create aliases of the value, consider
+      // if the aliases are captured as well.
+      propagatesCapture(user, v, todo);
+
+      // Use what is known about the specific operation, if anything.
+      std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
+      if (knownCaptureStatus) {
+        if (*knownCaptureStatus)
+          return true;
+        continue;
+      }
+
       // A user that is known to only read cannot capture.
       auto iface = dyn_cast<MemoryEffectOpInterface>(user);
       if (iface) {
@@ -482,16 +505,8 @@ static bool maybeCaptured(Value v) {
         }
       }
 
-      // When an operation is known to create an alias, consider if the
-      // source is captured as well.
-      if (Value v = propagatesCapture(user)) {
-        todo.push_back(v);
-        continue;
-      }
-
-      std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
-      if (!knownCaptureStatus || *knownCaptureStatus)
-        return true;
+      // Conservatively assume that anything else captures.
+      return true;
     }
   }
 

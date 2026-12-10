@@ -1,6 +1,5 @@
 // RUN: %clang -S -emit-llvm -target s390x-none-zos -I%S -fexec-charset=UTF-8 %s -o - | FileCheck %s
 // RUN: %clang -S -emit-llvm -target s390x-none-zos -I%S %s -o - | FileCheck %s
-// RUN: %clang -S -emit-llvm -target s390x-none-zos -I%S -m32 %s -o - | FileCheck %s
 
 #include <typeinfo>
 

@@ -22,7 +22,7 @@ entry:
 ; - 1 header for the loop
 ; - 1 header for the condition.
 
-; CHECK: %[[#do_header:]] = OpLabel
+; CHECK:  %[[#do_header]] = OpLabel
 ; CHECK:                    OpLoopMerge %[[#do_merge:]] %[[#do_latch:]] None
 ; CHECK:                    OpBranch %[[#new_header:]]
 
