@@ -46,10 +46,20 @@ end subroutine
 ! CHECK:           %[[COORD:.*]] = fir.coordinate_of %[[BLK_TP]], %{{.*}}
 ! CHECK:           %[[CVT:.*]] = fir.convert %[[COORD]] : (!fir.ref<i8>) -> !fir.ref<!fir.box<!fir.ptr<i32>>>
 ! CHECK:           %[[P:.*]]:2 = hlfir.declare %[[CVT]] storage(%[[BLK_TP]][0]) {{.*}}uniq_name("_QFcommon_ptrEp")
-! CHECK:           fir.alloca !fir.array<1xtuple<!fir.ref<i8>, !fir.ref<!fir.box<none>>>>
+! CHECK:           %[[LIST:.*]] = fir.alloca !fir.array<1xtuple<!fir.ref<i8>, !fir.ref<!fir.box<none>>>>
 ! CHECK:           %[[BOX:.*]] = fir.load %[[P]]#0 : !fir.ref<!fir.box<!fir.ptr<i32>>>
-! CHECK:           fir.box_addr %[[BOX]]
-! CHECK:           fir.call @_FortranAioOutputNamelist
+! CHECK:           %[[ADDR:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.ptr<i32>>) -> !fir.ptr<i32>
+! CHECK:           %[[P_BOX:.*]] = fir.embox %[[ADDR]] : (!fir.ptr<i32>) -> !fir.box<!fir.ptr<i32>>
+! CHECK:           fir.store %[[P_BOX]] to %[[P_DESC:.*]] : !fir.ref<!fir.box<!fir.ptr<i32>>>
+! CHECK:           %[[P_DESC_CVT:.*]] = fir.convert %[[P_DESC]] : (!fir.ref<!fir.box<!fir.ptr<i32>>>) -> !fir.ref<!fir.box<none>>
+! CHECK:           %[[LIST_V1:.*]] = fir.insert_value %{{.*}}, %[[P_DESC_CVT]], [0 : index, 1 : index]
+! CHECK:           fir.store %[[LIST_V1]] to %[[LIST]]
+! CHECK:           %[[GROUP:.*]] = fir.alloca tuple<!fir.ref<i8>, i64, !fir.ref<!fir.array<1xtuple<!fir.ref<i8>, !fir.ref<!fir.box<none>>>>>, !fir.ref<none>>
+! CHECK:           %[[GROUP_V1:.*]] = fir.insert_value %{{.*}}, %[[LIST]], [2 : index]
+! CHECK:           %[[GROUP_V2:.*]] = fir.insert_value %[[GROUP_V1]], %{{.*}}, [3 : index]
+! CHECK:           fir.store %[[GROUP_V2]] to %[[GROUP]]
+! CHECK:           %[[GROUP_CVT:.*]] = fir.convert %[[GROUP]]
+! CHECK:           fir.call @_FortranAioOutputNamelist(%{{.*}}, %[[GROUP_CVT]])
 subroutine common_ptr()
   integer, pointer :: p
   common /blk2/ p
@@ -71,10 +81,23 @@ end subroutine
 ! CHECK:           %[[X:.*]]:2 = hlfir.declare %[[X_TP]] uniq_name("_QFnamelist_onlyEx")
 ! CHECK:           %[[BLK_TP:.*]] = omp.threadprivate %{{.*}} : !fir.ref<!fir.array<4xi8>> -> !fir.ref<!fir.array<4xi8>>
 ! CHECK:           %[[Y:.*]]:2 = hlfir.declare %{{.*}} storage(%[[BLK_TP]][0]) uniq_name("_QFnamelist_onlyEy")
-! CHECK:           fir.alloca !fir.array<2xtuple<!fir.ref<i8>, !fir.ref<!fir.box<none>>>>
-! CHECK:           fir.embox %[[X]]#0 : (!fir.ref<i32>) -> !fir.box<!fir.ptr<i32>>
-! CHECK:           fir.embox %[[Y]]#0 : (!fir.ref<i32>) -> !fir.box<!fir.ptr<i32>>
-! CHECK:           fir.call @_FortranAioOutputNamelist
+! CHECK:           %[[LIST:.*]] = fir.alloca !fir.array<2xtuple<!fir.ref<i8>, !fir.ref<!fir.box<none>>>>
+! CHECK:           %[[X_BOX:.*]] = fir.embox %[[X]]#0 : (!fir.ref<i32>) -> !fir.box<!fir.ptr<i32>>
+! CHECK:           fir.store %[[X_BOX]] to %[[X_DESC:.*]] : !fir.ref<!fir.box<!fir.ptr<i32>>>
+! CHECK:           %[[X_DESC_CVT:.*]] = fir.convert %[[X_DESC]] : (!fir.ref<!fir.box<!fir.ptr<i32>>>) -> !fir.ref<!fir.box<none>>
+! CHECK:           %[[LIST_V1:.*]] = fir.insert_value %{{.*}}, %[[X_DESC_CVT]], [0 : index, 1 : index]
+! CHECK:           %[[LIST_V2:.*]] = fir.insert_value %[[LIST_V1]], %{{.*}}, [1 : index, 0 : index]
+! CHECK:           %[[Y_BOX:.*]] = fir.embox %[[Y]]#0 : (!fir.ref<i32>) -> !fir.box<!fir.ptr<i32>>
+! CHECK:           fir.store %[[Y_BOX]] to %[[Y_DESC:.*]] : !fir.ref<!fir.box<!fir.ptr<i32>>>
+! CHECK:           %[[Y_DESC_CVT:.*]] = fir.convert %[[Y_DESC]] : (!fir.ref<!fir.box<!fir.ptr<i32>>>) -> !fir.ref<!fir.box<none>>
+! CHECK:           %[[LIST_V3:.*]] = fir.insert_value %[[LIST_V2]], %[[Y_DESC_CVT]], [1 : index, 1 : index]
+! CHECK:           fir.store %[[LIST_V3]] to %[[LIST]]
+! CHECK:           %[[GROUP:.*]] = fir.alloca tuple<!fir.ref<i8>, i64, !fir.ref<!fir.array<2xtuple<!fir.ref<i8>, !fir.ref<!fir.box<none>>>>>, !fir.ref<none>>
+! CHECK:           %[[GROUP_V1:.*]] = fir.insert_value %{{.*}}, %[[LIST]], [2 : index]
+! CHECK:           %[[GROUP_V2:.*]] = fir.insert_value %[[GROUP_V1]], %{{.*}}, [3 : index]
+! CHECK:           fir.store %[[GROUP_V2]] to %[[GROUP]]
+! CHECK:           %[[GROUP_CVT:.*]] = fir.convert %[[GROUP]]
+! CHECK:           fir.call @_FortranAioOutputNamelist(%{{.*}}, %[[GROUP_CVT]])
 subroutine namelist_only()
   integer, save :: x
   integer :: y
