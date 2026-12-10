@@ -62,6 +62,28 @@ public:
 /// Describes the name of a module.
 using ModuleId = SmallVector<std::pair<std::string, SourceLocation>, 2>;
 
+class ModuleFileKey;
+
+/// A non-owning view of a \c ModuleFileKey, for lookups that shouldn't need to
+/// allocate.
+struct ModuleFileKeyRef {
+  /// The entity used for deduplication.
+  const void *Ptr;
+  /// The path relative to the module cache path for implicit module file, empty
+  /// for other kinds of module files.
+  StringRef ImplicitModulePathSuffix;
+
+  ModuleFileKeyRef(const void *ModuleFile) : Ptr(ModuleFile) {}
+
+  ModuleFileKeyRef(const void *ModuleCacheDir, StringRef PathSuffix)
+      : Ptr(ModuleCacheDir), ImplicitModulePathSuffix(PathSuffix) {}
+
+  inline ModuleFileKeyRef(const ModuleFileKey &Key);
+
+  /// Create the owning key this refers to.
+  ModuleFileKey toKey() const;
+};
+
 /// Deduplication key for a loaded module file in \c ModuleManager.
 ///
 /// For implicitly-built modules, this is a pointer representing the module
@@ -84,6 +106,7 @@ class ModuleFileKey {
   std::string ImplicitModulePathSuffix;
 
   friend llvm::DenseMapInfo<ModuleFileKey>;
+  friend ModuleFileKeyRef;
 
 public:
   ModuleFileKey(const void *ModuleFile) : Ptr(ModuleFile) {}
@@ -100,6 +123,13 @@ public:
     return !operator==(Other);
   }
 };
+
+ModuleFileKeyRef::ModuleFileKeyRef(const ModuleFileKey &Key)
+    : Ptr(Key.Ptr), ImplicitModulePathSuffix(Key.ImplicitModulePathSuffix) {}
+
+inline ModuleFileKey ModuleFileKeyRef::toKey() const {
+  return ModuleFileKey(Ptr, ImplicitModulePathSuffix);
+}
 
 /// Identifies a module file to be loaded.
 ///
@@ -1168,13 +1198,21 @@ private:
 } // namespace clang
 
 template <> struct llvm::DenseMapInfo<clang::ModuleFileKey> {
-  static unsigned getHashValue(const clang::ModuleFileKey &Val) {
+  static unsigned getHashValue(const clang::ModuleFileKeyRef &Val) {
     return hash_combine(Val.Ptr, Val.ImplicitModulePathSuffix);
+  }
+  static unsigned getHashValue(const clang::ModuleFileKey &Val) {
+    return getHashValue(clang::ModuleFileKeyRef(Val));
   }
 
   static bool isEqual(const clang::ModuleFileKey &LHS,
                       const clang::ModuleFileKey &RHS) {
     return LHS == RHS;
+  }
+  static bool isEqual(const clang::ModuleFileKeyRef &LHS,
+                      const clang::ModuleFileKey &RHS) {
+    return LHS.Ptr == RHS.Ptr &&
+           LHS.ImplicitModulePathSuffix == RHS.ImplicitModulePathSuffix;
   }
 };
 
