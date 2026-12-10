@@ -1002,19 +1002,20 @@ static bool shouldPreserveSelfRetentionPredicate(Loop *L, BasicBlock *ExitingBB,
     ContinuePred = ICmpInst::getInverseCmpPredicate(ContinuePred);
 
   for (PHINode &Phi : L->getHeader()->phis()) {
-    Value *True, *False;
+    Value *Carry = Phi.getIncomingValueForBlock(ExitingBB);
+    Value *NewVal;
     CmpPredicate Pred;
+    auto Cond = m_c_ICmp(Pred, m_Specific(Inc), m_Specific(Bound));
+
     // Match exact operands in either order, preserving comparison flags.
-    if (!match(Phi.getIncomingValueForBlock(ExitingBB),
-               m_OneUse(
-                   m_Select(m_c_ICmp(Pred, m_Specific(Inc), m_Specific(Bound)),
-                            m_Value(True), m_Value(False)))) ||
-        Pred.hasSameSign() != ContinuePred.hasSameSign() ||
-        (True == &Phi) == (False == &Phi))
-      continue;
-    if (True == &Phi)
+    if (match(Carry,
+              m_OneUse(m_Select(Cond, m_Specific(&Phi), m_Value(NewVal)))))
       Pred = ICmpInst::getInverseCmpPredicate(Pred);
-    if (Pred.dropSameSign() != ContinuePred.dropSameSign())
+    else if (!match(Carry, m_OneUse(m_Select(Cond, m_Value(NewVal),
+                                             m_Specific(&Phi)))))
+      continue;
+    if (NewVal == &Phi || Pred.hasSameSign() != ContinuePred.hasSameSign() ||
+        Pred.dropSameSign() != ContinuePred.dropSameSign())
       continue;
 
     // Check the prospective limit only after finding the narrow carry pattern.
