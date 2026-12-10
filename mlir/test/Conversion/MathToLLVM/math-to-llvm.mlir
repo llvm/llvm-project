@@ -59,12 +59,12 @@ func.func @log1p(%arg0 : f64) -> f64 {
   // CHECK: %[[U:.*]] = llvm.fadd %[[ONE]], %[[X]] : f64
   // CHECK: %[[LOG:.*]] = llvm.intr.log(%[[U]]) : (f64) -> f64
   // CHECK: %[[SMALL:.*]] = llvm.fcmp "oeq" %[[U]], %[[ONE]] : f64
-  // CHECK: %[[INF:.*]] = llvm.fcmp "oeq" %[[U]], %[[LOG]] : f64
-  // CHECK: %[[USE_INPUT:.*]] = llvm.or %[[SMALL]], %[[INF]] : i1
   // CHECK: %[[DELTA:.*]] = llvm.fsub %[[U]], %[[ONE]] : f64
+  // CHECK: %[[EXACT:.*]] = llvm.fcmp "oeq" %[[DELTA]], %[[X]] : f64
   // CHECK: %[[RATIO:.*]] = llvm.fdiv %[[LOG]], %[[DELTA]] : f64
   // CHECK: %[[CORRECTED:.*]] = llvm.fmul %[[X]], %[[RATIO]] : f64
-  // CHECK: %[[RESULT:.*]] = llvm.select %[[USE_INPUT]], %[[X]], %[[CORRECTED]] : i1, f64
+  // CHECK: %[[LOG_OR_CORRECTED:.*]] = llvm.select %[[EXACT]], %[[LOG]], %[[CORRECTED]] : i1, f64
+  // CHECK: %[[RESULT:.*]] = llvm.select %[[SMALL]], %[[X]], %[[LOG_OR_CORRECTED]] : i1, f64
   // CHECK: return %[[RESULT]] : f64
   %0 = math.log1p %arg0 : f64
   func.return %0 : f64
