@@ -906,19 +906,17 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
             res = 1 if res != 0 else 0
 
         # Ensure the resulting output is always of string type.
-        try:
-            if out is None:
-                out = ""
-            else:
-                out = out.decode("utf-8", errors="replace")
-        except (AttributeError, TypeError, UnicodeError):
+        if out is None:
+            out = ""
+        elif isinstance(out, bytes):
+            out = out.decode("utf-8", errors="replace")
+        else:
             out = str(out)
-        try:
-            if err is None:
-                err = ""
-            else:
-                err = err.decode("utf-8", errors="replace")
-        except (AttributeError, TypeError, UnicodeError):
+        if err is None:
+            err = ""
+        elif isinstance(err, bytes):
+            err = err.decode("utf-8", errors="replace")
+        else:
             err = str(err)
 
         # Gather the redirected output files for failed commands.
