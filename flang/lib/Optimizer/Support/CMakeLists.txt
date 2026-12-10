@@ -5,11 +5,6 @@ add_flang_library(FIRSupport
   InternalNames.cpp
   Utils.cpp
 
-  DEPENDS
-  FIROpsIncGen
-  HLFIROpsIncGen
-  MIFOpsIncGen
-
   LINK_LIBS
   FIRDialect
   FIRDialectSupport
@@ -18,17 +13,40 @@ add_flang_library(FIRSupport
   LINK_COMPONENTS
   TargetParser
 
-  MLIR_DEPS
-  MLIRIR
-  ${dialect_libs}
-  ${extension_libs}
-
   MLIR_LIBS
   MLIRBuiltinToLLVMIRTranslation
   MLIRLLVMToLLVMIRTranslation
   MLIROpenMPToLLVMIRTranslation
-  MLIRRegisterAllDialects
-  MLIRRegisterAllExtensions
   MLIRTargetLLVMIRExport
   MLIRTargetLLVMIRImport
+)
+
+# InitFIR.h provides inline dialect and pass registration helpers.
+# The link is added here and not through LINK_LIBS: a keyword there would
+# change the visibility of the LLVM components in shared-library exports.
+target_link_libraries(FIRSupport PUBLIC HLFIRDialect)
+mlir_target_link_libraries(FIRSupport PUBLIC
+  MLIRAffineDialect
+  MLIRAffineToStandard
+  MLIRAffineTransforms
+  MLIRArithDialect
+  MLIRComplexDialect
+  MLIRControlFlowDialect
+  MLIRDLTIDialect
+  MLIRFuncDialect
+  MLIRFuncInlinerExtension
+  MLIRGPUDialect
+  MLIRIndexDialect
+  MLIRLLVMDialect
+  MLIRLLVMIRTransforms
+  MLIRMathDialect
+  MLIRNVVMDialect
+  MLIROpenACCDialect
+  MLIROpenACCTransforms
+  MLIROpenMPDialect
+  MLIROpenMPTransforms
+  MLIRSCFDialect
+  MLIRSCFTransforms
+  MLIRTransforms
+  MLIRVectorDialect
 )

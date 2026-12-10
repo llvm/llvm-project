@@ -294,10 +294,7 @@ public:
 
     assert(E->getTemplateArgs() == nullptr &&
            "Template arguments for NTTP decl?");
-    auto *TSI = inherited::TransformType(NTTP->getTypeSourceInfo());
-    if (!TSI)
-      return ExprError();
-
+    auto *TSI = NTTP->getTypeSourceInfo();
     auto *D = NonTypeTemplateParmDecl::Create(
         SemaRef.getASTContext(), NTTP->getDeclContext(),
         NTTP->getInnerLocStart(), NTTP->getLocation(),
@@ -1365,16 +1362,7 @@ static ExprResult
 SubstituteConceptsInConstraintExpression(Sema &S, const NamedDecl *D,
                                          const ConceptSpecializationExpr *CSE,
                                          UnsignedOrNone SubstIndex) {
-  Sema::SFINAETrap Trap(S);
-  // [C++2c] [temp.constr.normal]
-  // Otherwise, to form CE, any non-dependent concept template argument Ai
-  // is substituted into the constraint-expression of C.
-  // If any such substitution results in an invalid concept-id,
-  // the program is ill-formed; no diagnostic is required.
-
   ConceptDecl *Concept = CSE->getConceptDecl()->getCanonicalDecl();
-  Sema::ArgPackSubstIndexRAII _(S, SubstIndex);
-
   const ASTTemplateArgumentListInfo *ArgsAsWritten =
       CSE->getTemplateArgsAsWritten();
   if (llvm::none_of(
@@ -1384,6 +1372,13 @@ SubstituteConceptsInConstraintExpression(Sema &S, const NamedDecl *D,
           })) {
     return Concept->getConstraintExpr();
   }
+  // [C++2c] [temp.constr.normal]
+  // Otherwise, to form CE, any non-dependent concept template argument Ai
+  // is substituted into the constraint-expression of C.
+  // If any such substitution results in an invalid concept-id,
+  // the program is ill-formed; no diagnostic is required.
+  Sema::SFINAETrap Trap(S);
+  Sema::ArgPackSubstIndexRAII _(S, SubstIndex);
 
   MultiLevelTemplateArgumentList MLTAL = S.getTemplateInstantiationArgs(
       Concept, Concept->getLexicalDeclContext(),
@@ -1393,98 +1388,6 @@ SubstituteConceptsInConstraintExpression(Sema &S, const NamedDecl *D,
       /*ForConstraintInstantiation=*/true);
   return S.SubstConceptTemplateArguments(CSE, Concept->getConstraintExpr(),
                                          MLTAL);
-}
-
-bool Sema::SetupConstraintScope(
-    FunctionDecl *FD, std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-    const MultiLevelTemplateArgumentList &MLTAL,
-    LocalInstantiationScope &Scope) {
-  assert(!isLambdaCallOperator(FD) &&
-         "Use LambdaScopeForCallOperatorInstantiationRAII to handle lambda "
-         "instantiations");
-  if (FD->isTemplateInstantiation() && FD->getPrimaryTemplate()) {
-    FunctionTemplateDecl *PrimaryTemplate = FD->getPrimaryTemplate();
-    InstantiatingTemplate Inst(
-        *this, FD->getPointOfInstantiation(),
-        Sema::InstantiatingTemplate::ConstraintsCheck{}, PrimaryTemplate,
-        TemplateArgs ? *TemplateArgs : ArrayRef<TemplateArgument>{},
-        SourceRange());
-    if (Inst.isInvalid())
-      return true;
-
-    // addInstantiatedParametersToScope creates a map of 'uninstantiated' to
-    // 'instantiated' parameters and adds it to the context. For the case where
-    // this function is a template being instantiated NOW, we also need to add
-    // the list of current template arguments to the list so that they also can
-    // be picked out of the map.
-    if (auto *SpecArgs = FD->getTemplateSpecializationArgs()) {
-      MultiLevelTemplateArgumentList JustTemplArgs(FD, SpecArgs->asArray(),
-                                                   /*Final=*/false);
-      if (addInstantiatedParametersToScope(
-              FD, PrimaryTemplate->getTemplatedDecl(), Scope, JustTemplArgs))
-        return true;
-    }
-
-    // If this is a member function, make sure we get the parameters that
-    // reference the original primary template.
-    if (FunctionTemplateDecl *FromMemTempl =
-            PrimaryTemplate->getInstantiatedFromMemberTemplate()) {
-      if (addInstantiatedParametersToScope(FD, FromMemTempl->getTemplatedDecl(),
-                                           Scope, MLTAL))
-        return true;
-    }
-
-    return false;
-  }
-
-  if (FD->getTemplatedKind() == FunctionDecl::TK_MemberSpecialization ||
-      FD->getTemplatedKind() == FunctionDecl::TK_DependentNonTemplate) {
-    FunctionDecl *InstantiatedFrom =
-        FD->getTemplatedKind() == FunctionDecl::TK_MemberSpecialization
-            ? FD->getInstantiatedFromMemberFunction()
-            : FD->getInstantiatedFromDecl();
-
-    InstantiatingTemplate Inst(
-        *this, FD->getPointOfInstantiation(),
-        Sema::InstantiatingTemplate::ConstraintsCheck{}, InstantiatedFrom,
-        TemplateArgs ? *TemplateArgs : ArrayRef<TemplateArgument>{},
-        SourceRange());
-    if (Inst.isInvalid())
-      return true;
-
-    // Case where this was not a template, but instantiated as a
-    // child-function.
-    if (addInstantiatedParametersToScope(FD, InstantiatedFrom, Scope, MLTAL))
-      return true;
-  }
-
-  return false;
-}
-
-// This function collects all of the template arguments for the purposes of
-// constraint-instantiation and checking.
-std::optional<MultiLevelTemplateArgumentList>
-Sema::SetupConstraintCheckingTemplateArgumentsAndScope(
-    FunctionDecl *FD, std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-    LocalInstantiationScope &Scope) {
-  MultiLevelTemplateArgumentList MLTAL;
-
-  // Collect the list of template arguments relative to the 'primary' template.
-  // We need the entire list, since the constraint is completely uninstantiated
-  // at this point.
-  MLTAL =
-      getTemplateInstantiationArgs(FD, FD->getLexicalDeclContext(),
-                                   /*Final=*/false, /*Innermost=*/std::nullopt,
-                                   /*RelativeToPrimary=*/true,
-                                   /*Pattern=*/nullptr,
-                                   /*ForConstraintInstantiation=*/true);
-  // Lambdas are handled by LambdaScopeForCallOperatorInstantiationRAII.
-  if (isLambdaCallOperator(FD))
-    return MLTAL;
-  if (SetupConstraintScope(FD, TemplateArgs, MLTAL, Scope))
-    return std::nullopt;
-
-  return MLTAL;
 }
 
 bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
@@ -1526,12 +1429,15 @@ bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
 
   ContextRAII SavedContext{*this, CtxToSave};
   LocalInstantiationScope Scope(*this, !ForOverloadResolution);
-  std::optional<MultiLevelTemplateArgumentList> MLTAL =
-      SetupConstraintCheckingTemplateArgumentsAndScope(
-          const_cast<FunctionDecl *>(FD), {}, Scope);
-
-  if (!MLTAL)
-    return true;
+  // Collect the list of template arguments relative to the 'primary' template.
+  // We need the entire list, since the constraint is completely uninstantiated
+  // at this point.
+  MultiLevelTemplateArgumentList MLTAL =
+      getTemplateInstantiationArgs(FD, FD->getLexicalDeclContext(),
+                                   /*Final=*/false, /*Innermost=*/std::nullopt,
+                                   /*RelativeToPrimary=*/true,
+                                   /*Pattern=*/nullptr,
+                                   /*ForConstraintInstantiation=*/true);
 
   Qualifiers ThisQuals;
   CXXRecordDecl *Record = nullptr;
@@ -1542,11 +1448,11 @@ bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
   CXXThisScopeRAII ThisScope(*this, Record, ThisQuals, Record != nullptr);
 
   LambdaScopeForCallOperatorInstantiationRAII LambdaScope(
-      *this, const_cast<FunctionDecl *>(FD), *MLTAL, Scope,
+      *this, const_cast<FunctionDecl *>(FD), MLTAL, Scope,
       ForOverloadResolution);
 
   return CheckConstraintSatisfaction(
-      FD, FD->getTrailingRequiresClause(), *MLTAL,
+      FD, FD->getTrailingRequiresClause(), MLTAL,
       SourceRange(UsageLoc.isValid() ? UsageLoc : FD->getLocation()),
       Satisfaction);
 }
@@ -1696,16 +1602,14 @@ bool Sema::EnsureTemplateArgumentListConstraints(
   if (CheckConstraintSatisfaction(TD, AssociatedConstraints, TemplateArgsLists,
                                   TemplateIDRange, Satisfaction) ||
       !Satisfaction.IsSatisfied) {
-    SmallString<128> TemplateArgString;
-    TemplateArgString = " ";
-    TemplateArgString += getTemplateArgumentBindingsText(
-        TD->getTemplateParameters(), TemplateArgsLists.getInnermost().data(),
-        TemplateArgsLists.getInnermost().size());
-
     Diag(TemplateIDRange.getBegin(),
          diag::err_template_arg_list_constraints_not_satisfied)
         << (int)getTemplateNameKindForDiagnostics(TemplateName(TD)) << TD
-        << TemplateArgString << TemplateIDRange;
+        << getTemplateArgumentBindingsText(
+               TD->getTemplateParameters(),
+               TemplateArgsLists.getInnermost().data(),
+               TemplateArgsLists.getInnermost().size())
+        << TemplateIDRange;
     DiagnoseUnsatisfiedConstraint(Satisfaction);
     return true;
   }
@@ -1779,12 +1683,15 @@ bool Sema::CheckFunctionTemplateConstraints(
   Sema::ContextRAII savedContext(*this, Decl);
   LocalInstantiationScope Scope(*this);
 
-  std::optional<MultiLevelTemplateArgumentList> MLTAL =
-      SetupConstraintCheckingTemplateArgumentsAndScope(Decl, TemplateArgs,
-                                                       Scope);
-
-  if (!MLTAL)
-    return true;
+  // Collect the list of template arguments relative to the 'primary' template.
+  // We need the entire list, since the constraint is completely uninstantiated
+  // at this point.
+  MultiLevelTemplateArgumentList MLTAL =
+      getTemplateInstantiationArgs(Decl, Decl->getLexicalDeclContext(),
+                                   /*Final=*/false, /*Innermost=*/std::nullopt,
+                                   /*RelativeToPrimary=*/true,
+                                   /*Pattern=*/nullptr,
+                                   /*ForConstraintInstantiation=*/true);
 
   Qualifiers ThisQuals;
   CXXRecordDecl *Record = nullptr;
@@ -1794,10 +1701,10 @@ bool Sema::CheckFunctionTemplateConstraints(
   }
 
   CXXThisScopeRAII ThisScope(*this, Record, ThisQuals, Record != nullptr);
-  LambdaScopeForCallOperatorInstantiationRAII LambdaScope(*this, Decl, *MLTAL,
+  LambdaScopeForCallOperatorInstantiationRAII LambdaScope(*this, Decl, MLTAL,
                                                           Scope);
 
-  return CheckConstraintSatisfaction(Template, TemplateAC, *MLTAL,
+  return CheckConstraintSatisfaction(Template, TemplateAC, MLTAL,
                                      PointOfInstantiation, Satisfaction);
 }
 
@@ -2461,16 +2368,17 @@ NormalizedConstraint *NormalizedConstraint::fromConstraintExpr(
     // constraint. If any such substitution results in an invalid type or
     // expression, the program is ill-formed; no diagnostic is required.
     // [...]
-    NormalizedConstraint *SubNF;
-    if (ExprResult Res =
-            SubstituteConceptsInConstraintExpression(S, D, CSE, SubstIndex);
-        Res.isUsable())
-      // Use canonical declarations to merge ConceptDecls across different
-      // modules.
-      SubNF = NormalizedConstraint::fromAssociatedConstraints(
-          S, CSE->getConceptDecl()->getCanonicalDecl(),
-          AssociatedConstraint(Res.get(), SubstIndex));
-    else
+    ExprResult Res =
+        SubstituteConceptsInConstraintExpression(S, D, CSE, SubstIndex);
+    if (!Res.isUsable())
+      return nullptr;
+    // Use canonical declarations to merge ConceptDecls across different
+    // modules.
+    NormalizedConstraint *SubNF =
+        NormalizedConstraint::fromAssociatedConstraints(
+            S, CSE->getConceptDecl()->getCanonicalDecl(),
+            AssociatedConstraint(Res.get(), SubstIndex));
+    if (!SubNF)
       return nullptr;
     return ConceptIdConstraint::Create(S.getASTContext(),
                                        CSE->getConceptReference(), SubNF, D,
@@ -2644,15 +2552,7 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
   }
 
   SubsumptionChecker SC(*this);
-  // Associated declarations are used as a cache key in the event they were
-  // normalized earlier during concept checking. However we cannot reuse these
-  // cached results if any of the template depths have been adjusted.
-  const NamedDecl *DeclAC1 = D1, *DeclAC2 = D2;
-  if (Depth2 > Depth1)
-    DeclAC1 = nullptr;
-  else if (Depth1 > Depth2)
-    DeclAC2 = nullptr;
-  std::optional<bool> Subsumes = SC.Subsumes(DeclAC1, AC1, DeclAC2, AC2);
+  std::optional<bool> Subsumes = SC.Subsumes(D1, AC1, D2, AC2);
   if (!Subsumes) {
     // Normalization failed
     return true;
@@ -2825,13 +2725,6 @@ template <typename FormulaType>
 FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
   FormulaType Res;
 
-  auto Add = [&, this](Clause C) {
-    // Sort each clause and remove duplicates for faster comparisons.
-    llvm::sort(C);
-    C.erase(llvm::unique(C), C.end());
-    AddUniqueClauseToFormula(Res, std::move(C));
-  };
-
   switch (NC.getKind()) {
   case NormalizedConstraint::ConstraintKind::Atomic:
     return {{find(&static_cast<const AtomicConstraint &>(NC))}};
@@ -2855,8 +2748,9 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       unsigned SizeLeft = Left.size();
       Res = std::move(Left);
       Res.reserve(SizeLeft + Right.size());
-      std::for_each(std::make_move_iterator(Right.begin()),
-                    std::make_move_iterator(Right.end()), Add);
+      llvm::move(Right, std::back_inserter(Res));
+      llvm::sort(Res);
+      Res.erase(llvm::unique(Res), Res.end());
       return Res;
     }
 
@@ -2865,23 +2759,18 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       for (const auto &RTransform : Right) {
         Clause Combined;
         Combined.reserve(LTransform.size() + RTransform.size());
-        llvm::copy(LTransform, std::back_inserter(Combined));
-        llvm::copy(RTransform, std::back_inserter(Combined));
-        Add(std::move(Combined));
+        std::set_union(LTransform.begin(), LTransform.end(), RTransform.begin(),
+                       RTransform.end(), std::back_inserter(Combined));
+        Res.push_back(std::move(Combined));
       }
     }
+    llvm::sort(Res);
+    Res.erase(llvm::unique(Res), Res.end());
+
     return Res;
   }
   }
   llvm_unreachable("Unknown ConstraintKind enum");
-}
-
-void SubsumptionChecker::AddUniqueClauseToFormula(Formula &F, Clause C) {
-  for (auto &Other : F) {
-    if (llvm::equal(C, Other))
-      return;
-  }
-  F.push_back(C);
 }
 
 std::optional<bool> SubsumptionChecker::Subsumes(

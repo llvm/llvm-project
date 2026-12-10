@@ -614,9 +614,6 @@ static bool FixupInvocation(CompilerInvocation &Invocation,
         << Args.getLastArg(options::OPT_freflection)->getAsString(Args);
   }
 
-  LangOpts.NamedLoops =
-      Args.hasFlag(OPT_fnamed_loops, OPT_fno_named_loops, LangOpts.C2y);
-
   // Prevent the user from specifying both -fsycl-is-device and -fsycl-is-host.
   if (LangOpts.SYCLIsDevice && LangOpts.SYCLIsHost)
     Diags.Report(diag::err_drv_argument_not_allowed_with) << "-fsycl-is-device"
@@ -1506,9 +1503,11 @@ void CompilerInvocation::setDefaultPointerAuthOptions(
     else
       Opts.CXXVTTVTablePointers =
           PointerAuthSchema(Key::ASDA, false, Discrimination::None);
-
-    Opts.CXXVirtualFunctionPointers = Opts.CXXVirtualVariadicFunctionPointers =
-        PointerAuthSchema(Key::ASIA, true, Discrimination::Decl);
+    if (!LangOpts.RelativeCXXABIVTables) {
+      Opts.CXXVirtualFunctionPointers =
+          Opts.CXXVirtualVariadicFunctionPointers =
+              PointerAuthSchema(Key::ASIA, true, Discrimination::Decl);
+    }
     Opts.CXXMemberFunctionPointers =
         PointerAuthSchema(Key::ASIA, false, Discrimination::Type);
 
@@ -4568,6 +4567,26 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
     }
   }
 
+  // -fzos-le-char-mode=ascii is the default and is accepted but ignored.
+  if (Arg *CharMode = Args.getLastArg(OPT_fzos_le_char_mode_EQ)) {
+    if (!T.isOSzOS()) {
+      Diags.Report(diag::err_drv_unsupported_opt_for_target)
+          << CharMode->getAsString(Args) << T.getArchName();
+    } else {
+      StringRef CharModeStr = CharMode->getValue();
+      unsigned Index = llvm::StringSwitch<unsigned>(CharModeStr)
+                           .Case("ebcdic", 0)
+                           .Case("ascii", 1)
+                           .Default(~0U);
+      if (Index == ~0U)
+        Diags.Report(diag::err_drv_invalid_value)
+            << CharMode->getSpelling() << CharModeStr;
+      else if (Index == 0)
+        Diags.Report(diag::err_drv_unsupported_option_argument)
+            << CharMode->getSpelling() << CharModeStr;
+    }
+  }
+
   if (Arg *A = Args.getLastArg(OPT_msign_return_address_EQ)) {
     StringRef SignScope = A->getValue();
 
@@ -5396,6 +5415,8 @@ std::string CompilerInvocation::computeContextHash() const {
 
       HBuilder.add(UserEntry);
     }
+
+    HBuilder.addRange(ppOpts.EmbedEntries);
 
     HBuilder.addRange(getFrontendOpts().ModuleMapFiles);
 

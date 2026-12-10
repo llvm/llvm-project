@@ -143,10 +143,6 @@ public:
     return VPLane(LaneOffset, LaneKind);
   }
 
-  static VPLane getLastLaneForVF(const ElementCount &VF) {
-    return getLaneFromEnd(VF, 1);
-  }
-
   /// Returns an expression describing the lane index that can be used at
   /// runtime.
   Value *getAsRuntimeExpr(IRBuilderBase &Builder, const ElementCount &VF) const;
@@ -195,7 +191,7 @@ struct VPTransformState {
   /// \See set.
   Value *get(const VPValue *Def, bool NeedsSingleScalar = false);
 
-  /// Get the generated Value for a given VPValue and given Part and Lane.
+  /// Get the generated scalar Value for the first lane of \p Def.
   Value *get(const VPValue *Def, const VPLane &Lane);
 
   bool hasVectorValue(const VPValue *Def) {

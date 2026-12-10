@@ -493,7 +493,7 @@ ABISysV_arc::GetReturnValueObjectSimple(Thread &thread,
     return ValueObjectSP();
 
   return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                        value, ConstString(""));
+                                        value, "");
 }
 
 ValueObjectSP ABISysV_arc::GetReturnValueObjectImpl(
@@ -550,7 +550,7 @@ ValueObjectSP ABISysV_arc::GetReturnValueObjectImpl(Thread &thread,
     return ValueObjectSP();
 
   return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                        value, ConstString(""));
+                                        value, "");
 }
 
 UnwindPlanSP ABISysV_arc::CreateFunctionEntryUnwindPlan() {

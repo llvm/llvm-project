@@ -1075,13 +1075,13 @@ def FeatureStdExtSmcntrpmf
     : RISCVExtension<1, 0, "Cycle and Instret Privilege Mode Filtering">;
 
 def FeatureStdExtSmcsps
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Conditional Stack Pointer Swap at Machine Level">;
 def HasStdExtSmcsps : Predicate<"Subtarget->hasStdExtSmcsps()">,
                       AssemblerPredicate<(all_of FeatureStdExtSmcsps),
                           "'Smcsps' (Conditional Stack Pointer Swap at Machine Level)">;
 def FeatureStdExtSscsps
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Conditional Stack Pointer Swap at Supervisor Level",
                                  [FeatureStdExtSmcsps]>;
 def HasStdExtSscsps : Predicate<"Subtarget->hasStdExtSscsps()">,
@@ -1102,39 +1102,39 @@ def FeatureStdExtSmepmp
     : RISCVExtension<1, 0, "Enhanced Physical Memory Protection">;
 
 def FeatureStdExtSmidctrl
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Domain Control Interface at Machine Level",
                                  [FeatureStdExtSmcsrind, FeatureStdExtSmaia]>;
 def FeatureStdExtSsidctrl
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Domain Control Interface at Supervisor Level",
                                  [FeatureStdExtSscsrind, FeatureStdExtSsaia]>;
 
 def FeatureStdExtSmijt
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Jump Table at Machine Level">;
 def FeatureStdExtSsijt
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Jump Table at Supervisor Level">;
 
 def FeatureStdExtSmehv
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Synchronous Exception Hardware Vectoring at Machine Level",
                                  [FeatureStdExtSmijt]>;
 def FeatureStdExtSsehv
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Synchronous Exception Hardware Vectoring at Supervisor Level",
                                  [FeatureStdExtSsijt]>;
 
 def FeatureStdExtSmip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Support for Interrupt Handler Push/Pop at Machine Level">;
 def HasStdExtSmip : Predicate<"Subtarget->hasStdExtSmip()">,
                     AssemblerPredicate<(all_of FeatureStdExtSmip),
                         "'Smip' (Support for Interrupt Handler Push/Pop at "
                         "Machine Level)">;
 def FeatureStdExtSsip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Support for Interrupt Handler Push/Pop at Supervisor Level">;
 def HasStdExtSsip : Predicate<"Subtarget->hasStdExtSsip()">,
                     AssemblerPredicate<(all_of FeatureStdExtSsip),
@@ -1142,11 +1142,11 @@ def HasStdExtSsip : Predicate<"Subtarget->hasStdExtSsip()">,
                         "Supervisor Level)">;
 
 def FeatureStdExtSmnip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Nested Interrupt Preemption Support at Machine Level",
                                  [FeatureStdExtSmidctrl]>;
 def FeatureStdExtSsnip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Nested Interrupt Preemption Support at Supervisor Level",
                                  [FeatureStdExtSsidctrl]>;
 

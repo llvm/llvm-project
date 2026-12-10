@@ -73,9 +73,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
-#include "llvm/Analysis/ModuleSummaryAnalysis.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
-#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TypeMetadataUtils.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
@@ -553,7 +551,7 @@ struct DevirtModule {
       const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
       ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget);
 
-  void applySingleImplDevirt(VTableSlotInfo &SlotInfo, Constant *TheFn,
+  void applySingleImplDevirt(VTableSlotInfo &SlotInfo, GlobalValue *TheFn,
                              bool HasPublicTarget, bool &IsExported);
   bool trySingleImplDevirt(ModuleSummaryIndex *ExportSummary,
                            MutableArrayRef<VirtualCallTarget> TargetsForSlot,
@@ -717,18 +715,8 @@ PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
     return ChangedPA;
   }
 
-  // FIXME: The state of a run should not be kept in the pass. A more resilient
-  // design would create an object in run() that holds the values the run
-  // needs, such as the module, the analyses and the summaries.
-  std::optional<ModuleSummaryIndex> Index;
-  ModuleSummaryIndex *Export = ExportSummary;
-  if (!ExportSummary && !ImportSummary && DevirtualizeSpeculatively) {
-    // Build the ExportSummary from the module.
-    ProfileSummaryInfo PSI(M);
-    Index.emplace(buildModuleSummaryIndex(M, nullptr, &PSI));
-    Export = &*Index;
-  }
-  if (!DevirtModule(M, MAM, Export, ImportSummary, DevirtualizeSpeculatively)
+  if (!DevirtModule(M, MAM, ExportSummary, ImportSummary,
+                    DevirtualizeSpeculatively)
            .run())
     return PreservedAnalyses::all();
   return ChangedPA;
@@ -1184,11 +1172,12 @@ bool DevirtIndex::tryFindVirtualCallTargets(
 }
 
 void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
-                                         Constant *TheFn, bool HasPublicTarget,
+                                         GlobalValue *TheFn,
+                                         bool HasPublicTarget,
                                          bool &IsExported) {
   // Don't devirtualize function if we're told to skip it
   // in -wholeprogramdevirt-skip.
-  if (FunctionsToSkip.match(TheFn->stripPointerCasts()->getName()))
+  if (FunctionsToSkip.match(TheFn->getName()))
     return;
   auto Apply = [&](CallSiteInfo &CSInfo) {
     for (auto &&VCallSite : CSInfo.CallSites) {
@@ -1200,8 +1189,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         continue;
 
       if (RemarksEnabled)
-        VCallSite.emitRemark("single-impl",
-                             TheFn->stripPointerCasts()->getName(), OREGetter);
+        VCallSite.emitRemark("single-impl", TheFn->getName(), OREGetter);
       NumSingleImpl++;
       auto &CB = VCallSite.CB;
       assert(!CB.getCalledFunction() && "devirtualizing direct call?");
@@ -1240,7 +1228,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         if (ValueData.empty() || TotalCount == 0) {
           Weights = MDB.createLikelyBranchWeights();
         } else {
-          GlobalValue::GUID TargetGUID = cast<GlobalValue>(TheFn)->getGUID();
+          GlobalValue::GUID TargetGUID = TheFn->getGUID();
           auto It = llvm::find_if(ValueData, [&](const InstrProfValueData &VD) {
             return VD.Value == TargetGUID;
           });
@@ -2331,20 +2319,19 @@ void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
     assert(!Res.SingleImplName.empty());
     // The type of the function in the declaration is irrelevant because every
     // call site will cast it to the correct type.
-    Value *SingleImplVal =
-        M.getOrInsertFunction(Res.SingleImplName,
-                              Type::getVoidTy(M.getContext()))
-            .getCallee();
-    if (auto *A = dyn_cast<GlobalAlias>(SingleImplVal->stripPointerCasts()))
+    GlobalValue *SingleImplVal =
+        cast<GlobalValue>(M.getOrInsertFunction(Res.SingleImplName,
+                                                Type::getVoidTy(M.getContext()))
+                              .getCallee());
+    if (auto *A = dyn_cast<GlobalAlias>(SingleImplVal))
       if (!A->isInterposable() && !A->getAliaseeObject()->isInterposable())
         SingleImplVal = A->getAliaseeObject();
-    Constant *SingleImpl = cast<Constant>(SingleImplVal);
 
     // This is the import phase so we should not be exporting anything.
     bool IsExported = false;
     bool IsSpeculative =
         Res.TheKind == WholeProgramDevirtResolution::Speculative;
-    applySingleImplDevirt(SlotInfo, SingleImpl, IsSpeculative, IsExported);
+    applySingleImplDevirt(SlotInfo, SingleImplVal, IsSpeculative, IsExported);
     assert(!IsExported);
   }
 

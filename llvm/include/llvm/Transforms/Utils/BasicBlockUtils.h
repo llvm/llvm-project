@@ -18,6 +18,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/Support/Compiler.h"
@@ -71,6 +72,9 @@ LLVM_ABI void DeleteDeadBlock(BasicBlock *BB, DomTreeUpdater *DTU = nullptr,
 LLVM_ABI void DeleteDeadBlocks(ArrayRef<BasicBlock *> BBs,
                                DomTreeUpdater *DTU = nullptr,
                                bool KeepOneInputPHIs = false);
+
+/// Compute the blocks reachable from \p Entry, indexed by block number.
+LLVM_ABI SmallVector<bool> computeReachableBlocks(const BasicBlock &Entry);
 
 /// Delete all basic blocks from \p F that are not reachable from its entry
 /// node. If \p KeepOneInputPHIs is true, one-input Phis in successors of

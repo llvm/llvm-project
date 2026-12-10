@@ -51,31 +51,31 @@ void main() {
 // Make sure we copy the struct from the constant buffer element by element to a temporary
 // variable and then call the method on that.
 
-// CHECK-NEXT: [[TMP1_F_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP1]], i32 0, i32 0
+// CHECK-NEXT: [[TMP1_F_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i32 0
 // CHECK-NEXT: [[CBUFLOAD0:%.*]] = load float, ptr addrspace(2) @one, align 4
 // CHECK-NEXT: store float [[CBUFLOAD0]], ptr [[TMP1_F_PTR]], align 4
-// CHECK-NEXT: [[TMP1_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT: [[TMP1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i32 4
 // CHECK-NEXT: store ptr @one.Buf, ptr [[TMP1_BUF_PTR]], align 4
 // CHECK-NEXT: call void @MyStruct::Store() const(ptr {{.*}} [[TMP1]])
   one.Store();
 
-// CHECK-NEXT: [[TMP2_F_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP2]], i32 0, i32 0
+// CHECK-NEXT: [[TMP2_F_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i32 0
 // CHECK-NEXT: [[CBUFLOAD2:%.*]] = load float, ptr addrspace(2) @two, align 4
 // CHECK-NEXT: store float [[CBUFLOAD2]], ptr [[TMP2_F_PTR]], align 4
-// CHECK-NEXT: [[TMP2_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP2]], i32 0, i32 1
+// CHECK-NEXT: [[TMP2_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i32 4
 // CHECK-NEXT: store ptr @two.Buf, ptr [[TMP2_BUF_PTR]], align 4
 // CHECK-NEXT: call void @MyStruct::Store() const(ptr {{.*}} [[TMP2]])
   two.Store();
   
 // CHECK-NEXT: [[CB_PTR:%.*]] = call {{.*}} ptr addrspace(2) @hlsl::ConstantBuffer<MyConstants>::operator MyConstants const AS2&() const(ptr {{.*}} @Constants)
 
-// CHECK-NEXT: [[CB_PTR_VEC:%.*]] = getelementptr inbounds %MyConstants, ptr addrspace(2) [[CB_PTR]], i32 0, i32 0
-// CHECK-NEXT: [[TMP3_VEC_PTR:%.*]] = getelementptr inbounds %struct.MyConstants, ptr [[TMP3]], i32 0, i32 0
+// CHECK-NEXT: [[CB_PTR_VEC:%.*]] = getelementptr inbounds i8, ptr addrspace(2) [[CB_PTR]], i32 0
+// CHECK-NEXT: [[TMP3_VEC_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i32 0
 // CHECK-NEXT: [[CBUFLOAD3:%.*]] = load <4 x float>, ptr addrspace(2) [[CB_PTR_VEC]], align 4
 // CHECK-NEXT: store <4 x float> [[CBUFLOAD3]], ptr [[TMP3_VEC_PTR]], align 4
 
-// CHECK-NEXT: [[CB_POS_PTR:%.*]] = getelementptr inbounds %MyConstants, ptr addrspace(2) [[CB_PTR]], i32 0, i32 1
-// CHECK-NEXT: [[TMP3_POS_PTR:%.*]] = getelementptr inbounds %struct.MyConstants, ptr [[TMP3]], i32 0, i32 1
+// CHECK-NEXT: [[CB_POS_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(2) [[CB_PTR]], i32 16
+// CHECK-NEXT: [[TMP3_POS_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i32 16
 // CHECK-NEXT: [[CBUFLOAD4:%.*]] = load <3 x i32>, ptr addrspace(2) [[CB_POS_PTR]], align 4
 // CHECK-NEXT: store <3 x i32> [[CBUFLOAD4]], ptr [[TMP3_POS_PTR]], align 4
 

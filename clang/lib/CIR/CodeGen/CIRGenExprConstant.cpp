@@ -1023,15 +1023,14 @@ ConstantLValue ConstantLValueEmitter::VisitConstantExpr(const ConstantExpr *e) {
   return {};
 }
 
-static cir::GlobalViewAttr
+static cir::GlobalOp
 tryEmitGlobalCompoundLiteral(ConstantEmitter &emitter,
                              const CompoundLiteralExpr *e) {
   CIRGenModule &cgm = emitter.cgm;
-  CIRGenBuilderTy &builder = cgm.getBuilder();
   CharUnits align = cgm.getASTContext().getTypeAlignInChars(e->getType());
 
   if (cir::GlobalOp addr = cgm.getAddrOfConstantCompoundLiteralIfEmitted(e))
-    return builder.getGlobalViewAttr(addr);
+    return addr;
 
   assert(!cir::MissingFeatures::addressSpace());
   mlir::Attribute c =
@@ -1057,14 +1056,24 @@ tryEmitGlobalCompoundLiteral(ConstantEmitter &emitter,
 
   emitter.finalize(gv);
   cgm.setAddrOfConstantCompoundLiteral(e, gv);
-  return builder.getGlobalViewAttr(gv);
+  return gv;
 }
 
 ConstantLValue
 ConstantLValueEmitter::VisitCompoundLiteralExpr(const CompoundLiteralExpr *e) {
   ConstantEmitter compoundLiteralEmitter(cgm, emitter.cgf);
   compoundLiteralEmitter.setInConstantContext(emitter.isInConstantContext());
-  return tryEmitGlobalCompoundLiteral(compoundLiteralEmitter, e);
+  if (cir::GlobalOp gv =
+          tryEmitGlobalCompoundLiteral(compoundLiteralEmitter, e))
+    return cgm.getBuilder().getGlobalViewAttr(gv);
+  return {};
+}
+
+cir::GlobalOp
+CIRGenModule::getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e) {
+  assert(e->isFileScope() && "not a file-scope compound literal expr");
+  ConstantEmitter emitter(*this);
+  return tryEmitGlobalCompoundLiteral(emitter, e);
 }
 
 ConstantLValue

@@ -52,6 +52,7 @@ OpenACCDirectiveKindEx getOpenACCDirectiveKind(Token Tok) {
           .Case("host_data", OpenACCDirectiveKind::HostData)
           .Case("loop", OpenACCDirectiveKind::Loop)
           .Case("cache", OpenACCDirectiveKind::Cache)
+          .Case("prefetch", OpenACCDirectiveKind::Prefetch)
           .Case("atomic", OpenACCDirectiveKind::Atomic)
           .Case("routine", OpenACCDirectiveKind::Routine)
           .Case("declare", OpenACCDirectiveKind::Declare)
@@ -281,6 +282,8 @@ bool isOpenACCDirectiveKind(OpenACCDirectiveKind Kind, Token Tok) {
     return Tok.getIdentifierInfo()->isStr("loop");
   case OpenACCDirectiveKind::Cache:
     return Tok.getIdentifierInfo()->isStr("cache");
+  case OpenACCDirectiveKind::Prefetch:
+    return Tok.getIdentifierInfo()->isStr("prefetch");
 
   case OpenACCDirectiveKind::ParallelLoop:
   case OpenACCDirectiveKind::SerialLoop:
@@ -576,6 +579,7 @@ bool doesDirectiveHaveAssociatedStmt(OpenACCDirectiveKind DirKind) {
     // FIXME: Routine MIGHT end up needing to be 'true' here, as it needs a way
     // to capture a lambda-expression on the next line.
   case OpenACCDirectiveKind::Cache:
+  case OpenACCDirectiveKind::Prefetch:
   case OpenACCDirectiveKind::Declare:
   case OpenACCDirectiveKind::Set:
   case OpenACCDirectiveKind::EnterData:
@@ -628,6 +632,7 @@ unsigned getOpenACCScopeFlags(OpenACCDirectiveKind DirKind) {
   case OpenACCDirectiveKind::Init:
   case OpenACCDirectiveKind::Shutdown:
   case OpenACCDirectiveKind::Cache:
+  case OpenACCDirectiveKind::Prefetch:
   case OpenACCDirectiveKind::Atomic:
   case OpenACCDirectiveKind::Declare:
   case OpenACCDirectiveKind::Routine:
@@ -1496,6 +1501,23 @@ Parser::ParseOpenACCDirective() {
   OpenACCAtomicKind AtomicKind = OpenACCAtomicKind::None;
   ExprResult RoutineName;
 
+  // TODO: Implement 'prefetch', it is ignored for now.
+  if (DirKind == OpenACCDirectiveKind::Prefetch) {
+    Diag(DirLoc, diag::warn_acc_prefetch_unimplemented);
+    SkipUntilEndOfDirective(*this);
+    SourceLocation EndLoc = ConsumeAnnotationToken();
+    return OpenACCDirectiveParseInfo{DirKind,
+                                     StartLoc,
+                                     DirLoc,
+                                     /*LParenLoc=*/SourceLocation{},
+                                     /*RParenLoc=*/SourceLocation{},
+                                     EndLoc,
+                                     /*MiscLoc=*/SourceLocation{},
+                                     AtomicKind,
+                                     {},
+                                     {}};
+  }
+
   getActions().OpenACC().ActOnConstruct(DirKind, DirLoc);
 
   // Once we've parsed the construct/directive name, some have additional
@@ -1651,6 +1673,9 @@ Parser::ParseOpenACCDirectiveDecl(AccessSpecifier &AS, ParsedAttributes &Attrs,
 
   OpenACCDirectiveParseInfo DirInfo = ParseOpenACCDirective();
 
+  if (DirInfo.DirKind == OpenACCDirectiveKind::Prefetch)
+    return nullptr;
+
   if (getActions().OpenACC().ActOnStartDeclDirective(
           DirInfo.DirKind, DirInfo.StartLoc, DirInfo.Clauses))
     return nullptr;
@@ -1669,6 +1694,10 @@ StmtResult Parser::ParseOpenACCDirectiveStmt() {
   ParsingOpenACCDirectiveRAII DirScope(*this);
 
   OpenACCDirectiveParseInfo DirInfo = ParseOpenACCDirective();
+
+  if (DirInfo.DirKind == OpenACCDirectiveKind::Prefetch)
+    return StmtEmpty();
+
   if (getActions().OpenACC().ActOnStartStmtDirective(
           DirInfo.DirKind, DirInfo.StartLoc, DirInfo.Clauses))
     return StmtError();

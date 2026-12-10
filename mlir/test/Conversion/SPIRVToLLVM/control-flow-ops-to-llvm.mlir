@@ -1,5 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm -split-input-file -verify-diagnostics %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm --split-input-file --verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.Branch
@@ -159,7 +159,7 @@ spirv.module Logical GLSL450 {
     // CHECK: ^[[BB2]]:
     // CHECK:   llvm.br ^[[BB3:.*]]
     // CHECK: ^[[BB3]]:
-    // CHECK:   llvm.br ^[[BB1:.*]]
+    // CHECK:   llvm.br ^[[BB1]]
     // CHECK: ^[[BB4]]:
     // CHECK:   llvm.br ^[[BB5:.*]]
     // CHECK: ^[[BB5]]:

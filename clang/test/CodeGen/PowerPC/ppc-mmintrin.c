@@ -436,13 +436,13 @@ test_set1() {
 // CHECK-LABEL: define available_externally i64 @_mm_set1_pi16
 // CHECK-P9: call <8 x i16> @vec_splats(short)
 // CHECK-P9: extractelement <2 x i64> %{{[0-9a-zA-Z_.]+}}, i32 0
-// CHECK-P8: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK-P8: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK-P8: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR1]], align 8
-// CHECK-P8: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK-P8: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
 // CHECK-P8: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR2]], align 2
-// CHECK-P8: %[[ADDR3:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
+// CHECK-P8: %[[ADDR3:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK-P8: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR3]], align 4
-// CHECK-P8: %[[ADDR4:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
+// CHECK-P8: %[[ADDR4:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
 // CHECK-P8: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR4]], align 2
 
 
@@ -461,9 +461,9 @@ test_setr() {
 // CHECK-LABEL: @test_setr
 
 // CHECK-LABEL: define available_externally i64 @_mm_setr_pi32
-// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: store i32 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR1]], align 8
-// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK: store i32 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR2]], align 4
 
 // CHECK-LABEL: define available_externally i64 @_mm_setr_pi16
@@ -696,9 +696,9 @@ test_sub() {
 // CHECK-LABEL: @test_sub
 
 // CHECK-LABEL: define available_externally i64 @_mm_sub_pi32
-// CHECK-P8-COUNT-2: getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK-P8-COUNT-2: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK-P8: sub nsw i32 %{{[0-9a-zA-Z_.]+}}, %{{[0-9a-zA-Z_.]+}}
-// CHECK-P8-COUNT-2: getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK-P8-COUNT-2: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK-P8: sub nsw i32 %{{[0-9a-zA-Z_.]+}}, %{{[0-9a-zA-Z_.]+}}
 // CHECK-P9: call <2 x i64> @vec_splats(unsigned long long)
 // CHECK-P9: call <2 x i64> @vec_splats(unsigned long long)
@@ -781,25 +781,25 @@ test_unpack() {
 // CHECK-LABEL: @test_unpack
 
 // CHECK-LABEL: define available_externally i64 @_mm_unpackhi_pi32
-// CHECK: getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
-// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
+// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: store i32 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR1]], align 8
-// CHECK: getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
-// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
+// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK: store i32 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR2]], align 4
 
 // CHECK-LABEL: define available_externally i64 @_mm_unpackhi_pi16
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
-// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
+// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR1]], align 8
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
-// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
+// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR2]], align 2
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
-// CHECK: %[[ADDR3:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
+// CHECK: %[[ADDR3:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR3]], align 4
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
-// CHECK: %[[ADDR4:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
+// CHECK: %[[ADDR4:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR4]], align 2
 
 // CHECK-LABEL: define available_externally i64 @_mm_unpackhi_pi8
@@ -808,25 +808,25 @@ test_unpack() {
 // CHECK: call <16 x i8> @vec_mergel(unsigned char vector[16], unsigned char vector[16])
 
 // CHECK-LABEL: define available_externally i64 @_mm_unpacklo_pi32
-// CHECK: getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
-// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
+// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: store i32 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR1]], align 8
-// CHECK: getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
-// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds [2 x i32], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
+// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK: store i32 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR2]], align 4
 
 // CHECK-LABEL: define available_externally i64 @_mm_unpacklo_pi16
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
-// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
+// CHECK: %[[ADDR1:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR1]], align 8
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
-// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
+// CHECK: %[[ADDR2:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR2]], align 2
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
-// CHECK: %[[ADDR3:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
+// CHECK: %[[ADDR3:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR3]], align 4
-// CHECK: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
-// CHECK: %[[ADDR4:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
+// CHECK: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
+// CHECK: %[[ADDR4:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
 // CHECK: store i16 %{{[0-9a-zA-Z_.]+}}, ptr %[[ADDR4]], align 2
 
 // CHECK-LABEL: define available_externally i64 @_mm_unpacklo_pi8

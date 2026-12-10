@@ -44,10 +44,7 @@ public:
                               bool IsMandatoryField = false,
                               unsigned DefaultVal = 0) {
     return [=](const MCInst *MCI, unsigned OpNo, raw_ostream &OS) -> void {
-      switch (OptClass) {
-      default:
-        printEnumOption(OptClass, IsMandatoryField, DefaultVal, MCI, OpNo, OS);
-      }
+      printEnumOption(OptClass, IsMandatoryField, DefaultVal, MCI, OpNo, OS);
     };
   }
 
