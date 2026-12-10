@@ -43,6 +43,45 @@ func.func @mixed_allocation_ops(%c: i1) -> f32 {
   return %3 : f32
 }
 
+// Each run returns a buffer of its allocation operation: a buffer of the other
+// operation is cloned before it is returned.
+
+// MEMREF-LABEL: func @returns_mixed_alloc
+//  MEMREF-SAME: (%[[COND:.*]]: i1)
+//       MEMREF: %[[RESULT:.*]]:2 = scf.if %[[COND]]
+//  MEMREF-NEXT:   %[[ALLOC:.*]] = memref.alloc()
+//  MEMREF-NEXT:   scf.yield %[[ALLOC]], %[[ALLOC]]
+//  MEMREF-NEXT: } else {
+//  MEMREF-NEXT:   %[[OTHER:.*]] = test.alloc_buffer
+//  MEMREF-NEXT:   %[[CLONE:.*]] = bufferization.clone %[[OTHER]]
+//  MEMREF-NEXT:   scf.yield %[[OTHER]], %[[CLONE]]
+//   MEMREF-NOT: test.dealloc_buffer
+//       MEMREF: return %[[RESULT]]#1
+
+// TEST-LABEL: func @returns_mixed_alloc
+//  TEST-SAME: (%[[COND:.*]]: i1)
+//      TEST: %[[RESULT:.*]]:2 = scf.if %[[COND]]
+// TEST-NEXT:   %[[OTHER:.*]] = memref.alloc()
+// TEST-NEXT:   %[[CLONE:.*]] = test.alloc_buffer
+// TEST-NEXT:   test.copy(%[[OTHER]], %[[CLONE]])
+// TEST-NEXT:   scf.yield %[[OTHER]], %[[CLONE]]
+// TEST-NEXT: } else {
+// TEST-NEXT:   %[[ALLOC:.*]] = test.alloc_buffer
+// TEST-NEXT:   scf.yield %[[ALLOC]], %[[ALLOC]]
+//  TEST-NOT: memref.dealloc
+//      TEST: return %[[RESULT]]#1
+
+func.func @returns_mixed_alloc(%c: i1) -> memref<16xf32> {
+  %0 = scf.if %c -> memref<16xf32> {
+    %1 = memref.alloc() : memref<16xf32>
+    scf.yield %1 : memref<16xf32>
+  } else {
+    %2 = test.alloc_buffer : memref<16xf32>
+    scf.yield %2 : memref<16xf32>
+  }
+  return %0 : memref<16xf32>
+}
+
 // A `bufferization.clone` in the input is not owned by either run: the
 // returned clone is copied and is never deallocated.
 
