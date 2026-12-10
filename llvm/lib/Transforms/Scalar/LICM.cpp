@@ -1699,6 +1699,12 @@ bool llvm::promoteLoopAccessesToScalars(
   bool StoreIsGuaranteedToExecute = false;
   bool LoadIsGuaranteedToExecute = false;
   bool FoundLoadToPromote = false;
+  // The pointers in PointerMustAliases are only known to be equal where their
+  // accesses execute: a pointer used under a condition in the loop may carry
+  // poison-generating flags that only hold under that condition. Use the
+  // pointer whose dereferenceability was proven for the accesses inserted
+  // outside the loop.
+  Value *DereferenceablePtr = nullptr;
 
   // Goes from Unknown to either Safe or Unsafe, but can't switch between them.
   enum {
@@ -1771,6 +1777,8 @@ bool llvm::promoteLoopAccessesToScalars(
                   *Load, &Deps.DT, &Deps.TLI, CurLoop, &Deps.SafetyInfo,
                   Deps.ORE, Preheader->getTerminator(), &Deps.AC,
                   AllowSpeculation)) {
+            if (!DereferenceablePtr)
+              DereferenceablePtr = ASIV;
             DereferenceableInPH = true;
             Alignment = std::max(Alignment, InstAlignment);
           }
@@ -1795,6 +1803,8 @@ bool llvm::promoteLoopAccessesToScalars(
             Deps.SafetyInfo.isGuaranteedToExecute(*UI, &Deps.DT);
         StoreIsGuaranteedToExecute |= GuaranteedToExecute;
         if (GuaranteedToExecute) {
+          if (!DereferenceablePtr)
+            DereferenceablePtr = ASIV;
           DereferenceableInPH = true;
           if (StoreSafety == StoreSafetyUnknown)
             StoreSafety = StoreSafe;
@@ -1821,6 +1831,8 @@ bool llvm::promoteLoopAccessesToScalars(
               Store->getAlign(),
               SimplifyQuery(MDL, &Deps.TLI, &Deps.DT, &Deps.AC,
                             Preheader->getTerminator()));
+          if (DereferenceableInPH && !DereferenceablePtr)
+            DereferenceablePtr = ASIV;
         }
       } else
         continue; // Not a load or store.
@@ -1860,6 +1872,9 @@ bool llvm::promoteLoopAccessesToScalars(
     LLVM_DEBUG(dbgs() << "Not promoting: Not dereferenceable in preheader\n");
     return false;
   }
+
+  assert(DereferenceablePtr && "Expected a dereferenceable pointer");
+  SomePtr = DereferenceablePtr;
 
   // We know we can hoist the load, but don't have a guaranteed store.
   // Check whether the location is writable and thread-local. If it is, then we

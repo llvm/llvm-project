@@ -1027,10 +1027,10 @@ define i8 @guarded_store_unconditional_load(ptr %p, i32 %i, i1 %c) {
 ; CHECK-NEXT:    [[P_SEXT:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_SEXT]]
 ; CHECK-NEXT:    [[I_ZEXT:%.*]] = zext nneg i32 [[I]] to i64
 ; CHECK-NEXT:    [[P_NNEG:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_ZEXT]]
-; CHECK-NEXT:    [[P_NNEG_PROMOTED:%.*]] = load i8, ptr [[P_NNEG]], align 1
+; CHECK-NEXT:    [[P_SEXT_PROMOTED:%.*]] = load i8, ptr [[P_SEXT]], align 1
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = phi i8 [ [[TMP1:%.*]], %[[LATCH:.*]] ], [ [[P_NNEG_PROMOTED]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi i8 [ [[TMP1:%.*]], %[[LATCH:.*]] ], [ [[P_SEXT_PROMOTED]], %[[ENTRY]] ]
 ; CHECK-NEXT:    br i1 [[I_NONNEG]], label %[[IF_THEN:.*]], label %[[LATCH]]
 ; CHECK:       [[IF_THEN]]:
 ; CHECK-NEXT:    store i8 0, ptr [[P_NNEG]], align 1
@@ -1077,10 +1077,10 @@ define i8 @guarded_load_unconditional_store(ptr %p, i32 %i, i1 %c) {
 ; CHECK-NEXT:    [[P_SEXT:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_SEXT]]
 ; CHECK-NEXT:    [[I_ZEXT:%.*]] = zext nneg i32 [[I]] to i64
 ; CHECK-NEXT:    [[P_NNEG:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_ZEXT]]
-; CHECK-NEXT:    [[P_NNEG_PROMOTED:%.*]] = load i8, ptr [[P_NNEG]], align 1
+; CHECK-NEXT:    [[P_SEXT_PROMOTED:%.*]] = load i8, ptr [[P_SEXT]], align 1
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[V1:%.*]] = phi i8 [ 0, %[[LATCH:.*]] ], [ [[P_NNEG_PROMOTED]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[V1:%.*]] = phi i8 [ 0, %[[LATCH:.*]] ], [ [[P_SEXT_PROMOTED]], %[[ENTRY]] ]
 ; CHECK-NEXT:    br i1 [[I_NONNEG]], label %[[IF_THEN:.*]], label %[[LATCH]]
 ; CHECK:       [[IF_THEN]]:
 ; CHECK-NEXT:    br label %[[LATCH]]
@@ -1089,7 +1089,7 @@ define i8 @guarded_load_unconditional_store(ptr %p, i32 %i, i1 %c) {
 ; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    [[R_LCSSA:%.*]] = phi i8 [ [[R]], %[[LATCH]] ]
-; CHECK-NEXT:    store i8 0, ptr [[P_NNEG]], align 1
+; CHECK-NEXT:    store i8 0, ptr [[P_SEXT]], align 1
 ; CHECK-NEXT:    ret i8 [[R_LCSSA]]
 ;
 entry:
