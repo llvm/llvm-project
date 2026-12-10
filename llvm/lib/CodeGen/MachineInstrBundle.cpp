@@ -223,10 +223,9 @@ void llvm::finalizeBundle(MachineBasicBlock &MBB,
 
   for (Register Reg : LocalDefs) {
     // If it's not live beyond end of the bundle, mark it dead.
-    bool isDead = DeadDefSet.contains(Reg);
+    bool isDead = DeadDefSet.remove(Reg);
     MIB.addReg(Reg, getDefRegState(true) | getDeadRegState(isDead) |
                         getImplRegState(true));
-    DeadDefSet.remove(Reg);
   }
 
   for (Register Reg : DeadDefSet) {
