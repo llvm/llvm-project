@@ -22,6 +22,7 @@ def : Separate<["-"], "o">, HelpText<"Alias for --output">, Alias<output_EQ>;
 defm output_elf : Eq<"output-elf", "Output path for ELF file">;
 defm output_format : Eq<"output-format", "Specify the output file format **DEPRECATED**">;
 defm output_ifs : Eq<"output-ifs", "Output path for IFS file">;
+defm output_ifs_version : Eq<"output-ifs-version", "Specify the IFS version to emit for IFS output (auto, minimal, latest, or <major>.<minor>; default: auto)">;
 defm output_tbd : Eq<"output-tbd", "Output path for TBD file">;
 defm soname : Eq<"soname", "name">;
 def strip_ifs_arch : FF<"strip-ifs-arch", "Strip target architecture information away from IFS output">;

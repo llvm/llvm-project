@@ -49,6 +49,11 @@ class StdOptionalAttribute<string type> :
   WithPrinter<"writeStdOptionalAttribute($_writer, $_getter)",
   WithType   <"std::optional<" # type # ">">>>>;
 
+def OptionalType :
+  WithParser <"succeeded(readOptionalType($_reader, $_var))",
+  WithPrinter<"writeOptionalType($_writer, $_getter)",
+  WithType   <"mlir::Type", Type>>>;
+
 // A scoped enum as a validated varint; see readEnum.
 class EnumParam<string name> :
   WithParser<"succeeded(readEnum($_reader, $_var, cir::symbolize" # name # ", \"" # name # "\"))",
@@ -57,6 +62,43 @@ class EnumParam<string name> :
 
 def CtorKindParam : EnumParam<"CtorKind">;
 def AssignKindParam : EnumParam<"AssignKind">;
+def VectorAbiKindParam : EnumParam<"VectorAbiKind">;
+def RecordMemberKindParam :
+  WithBuilder<"$_args", EnumParam<"RecordMemberKind">>;
+
+// An attribute holding only an enum. A bit enum's symbolizer rejects unknown
+// bits.
+class EnumAttribute<string name, string param = "value"> :
+  DialectAttribute<!dag(attr, [EnumParam<name>], [param])>;
+
+def AsmFlavorAttr : EnumAttribute<"AsmFlavor">;
+def AssumeBundleKindAttr : EnumAttribute<"AssumeBundleKind">;
+def AtomicFetchKindAttr : EnumAttribute<"AtomicFetchKind">;
+def AwaitKindAttr : EnumAttribute<"AwaitKind">;
+def CallingConvAttr : EnumAttribute<"CallingConv">;
+def CaseOpKindAttr : EnumAttribute<"CaseOpKind">;
+def CastKindAttr : EnumAttribute<"CastKind">;
+def CleanupKindAttr : EnumAttribute<"CleanupKind">;
+def CmpOpKindAttr : EnumAttribute<"CmpOpKind">;
+def ComplexRangeKindAttr : EnumAttribute<"ComplexRangeKind">;
+def CoroutineKindAttr : EnumAttribute<"CoroutineKind">;
+def DynamicCastKindAttr : EnumAttribute<"DynamicCastKind">;
+def FastMathFlagsAttr : EnumAttribute<"FastMathFlags">;
+def FCmpOpKindAttr : EnumAttribute<"FCmpOpKind">;
+def FPClassTestAttr : EnumAttribute<"FPClassTest">;
+def FramePointerKindAttr : EnumAttribute<"FramePointerKind">;
+def GlobalLinkageKindAttr : EnumAttribute<"GlobalLinkageKind">;
+def InitCatchKindAttr : EnumAttribute<"InitCatchKind">;
+def InlineKindAttr : EnumAttribute<"InlineKind">;
+def LangAddressSpaceAttr : EnumAttribute<"LangAddressSpace">;
+def MemOrderAttr : EnumAttribute<"MemOrder">;
+def OffloadKindAttr : EnumAttribute<"OffloadKind">;
+def SourceLanguageAttr : EnumAttribute<"SourceLanguage">;
+def SyncScopeKindAttr : EnumAttribute<"SyncScopeKind">;
+def TLSModelAttr : EnumAttribute<"TLSModel">;
+def TailCallKindAttr : EnumAttribute<"TailCallKind">;
+def UnwindTableKindAttr : EnumAttribute<"UnwindTableKind">;
+def VTableKindAttr : EnumAttribute<"VTableKind", "kind">;
 
 def CheckedInt :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
@@ -105,6 +147,15 @@ def BitfieldInfoAttr : DialectAttribute<(attr
   Bool:$is_signed
 )>;
 
+def BitFieldDeclAttr : DialectAttribute<(attr
+  Type:$declared_type,
+  VarInt:$width,
+  Bool:$is_unnamed
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, $_args)";
+}
+
 //===----------------------------------------------------------------------===//
 // Constants
 //===----------------------------------------------------------------------===//
@@ -140,6 +191,11 @@ def BoolAttr : DialectAttribute<(attr
 def ConstPtrAttr : DialectAttribute<(attr
   Ty<"cir::PointerType">:$type,
   Attr<"mlir::IntegerAttr">:$value
+)>;
+
+def VTableOffsetAttr : DialectAttribute<(attr
+  Ty<"cir::VTableEntryType">:$type,
+  SignedVarInt:$value
 )>;
 
 //===----------------------------------------------------------------------===//
@@ -261,6 +317,199 @@ def MethodAttr : DialectAttribute<(attr
   let cBuilder = "$_resultType::getChecked([&]() { return reader.emitError(); }, context, $_args)";
 }
 
+//===----------------------------------------------------------------------===//
+// Types
+//===----------------------------------------------------------------------===//
+
+class CheckedDialectType<dag d> : DialectType<d> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, $_args)";
+}
+
+def IntType : CheckedDialectType<(type
+  CheckedUnsigned:$width,
+  Bool:$is_signed,
+  Bool:$is_bit_int
+)>;
+
+def SingleType : DialectType<(type)>;
+def DoubleType : DialectType<(type)>;
+def FP16Type : DialectType<(type)>;
+def BF16Type : DialectType<(type)>;
+def FP80Type : DialectType<(type)>;
+def FP128Type : DialectType<(type)>;
+def LongDoubleType : CheckedDialectType<(type
+  Type:$underlying
+)>;
+def MFloat8Type : DialectType<(type)>;
+
+def BoolType : DialectType<(type)>;
+def VoidType : DialectType<(type)>;
+def VPtrType : DialectType<(type)>;
+def VTableEntryType : DialectType<(type)>;
+
+def PointerType : CheckedDialectType<(type
+  Type:$pointee,
+  OptionalAttribute<"mlir::ptr::MemorySpaceAttrInterface">:$addrSpace
+)>;
+
+def ArrayType : CheckedDialectType<(type
+  Type:$elementType,
+  VarInt:$size
+)>;
+
+// Qualified, as the name is ambiguous with mlir::ComplexType otherwise.
+def ComplexType : CheckedDialectType<(type
+  Type:$elementType
+)> {
+  let cType = "::cir::ComplexType";
+}
+
+def FuncType : DialectType<(type
+  Array<Type>:$inputs,
+  // Null for a void function.
+  OptionalType:$optionalReturnType,
+  Bool:$varArg
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, " #
+                 "llvm::ArrayRef<mlir::Type>(inputs), optionalReturnType, " #
+                 "varArg)";
+}
+
+// Qualified, as the name is ambiguous with mlir::VectorType otherwise.
+def VectorType : DialectType<(type
+  Type:$element_type,
+  WithGetter<"$_attrType.getSize().getKnownMinValue()",
+             CheckedUnsigned>:$size,
+  WithGetter<"$_attrType.isScalable()", Bool>:$scalable,
+  VectorAbiKindParam:$kind
+)> {
+  let cType = "::cir::VectorType";
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, element_type, " #
+                 "llvm::ElementCount::get(size, scalable), kind)";
+}
+
+def MatrixType : CheckedDialectType<(type
+  Type:$element_type,
+  VarInt:$num_rows,
+  VarInt:$num_columns
+)>;
+
+def DataMemberType : CheckedDialectType<(type
+  Type:$member_ty,
+  Ty<"cir::RecordType">:$class_ty
+)>;
+
+def MethodType : DialectType<(type
+  Ty<"cir::FuncType">:$member_func_ty,
+  Ty<"cir::RecordType">:$class_ty
+)>;
+
+def BitFieldType : DialectType<(type
+  OptionalType:$storage_type,
+  Array<List<Attr<"cir::BitFieldDeclAttr">>>:$fields
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, " #
+                 "storage_type, llvm::ArrayRef<cir::BitFieldDeclAttr>(fields))";
+}
+
+def CUDADeviceSurfaceType : DialectType<(type)>;
+def CUDADeviceTextureType : DialectType<(type)>;
+def EhTokenType : DialectType<(type)>;
+def CleanupTokenType : DialectType<(type)>;
+def CatchTokenType : DialectType<(type)>;
+def SveCountType : DialectType<(type)>;
+
+//===----------------------------------------------------------------------===//
+// TBAA
+//===----------------------------------------------------------------------===//
+//
+// Descriptors are shared by reference, so a tag does not repeat the struct
+// descriptors it refers to.
+
+def String :
+  WithParser <"succeeded($_reader.readString($_var))",
+  WithBuilder<"$_args",
+  WithPrinter<"$_writer.writeOwnedString($_getter)",
+  WithType   <"::llvm::StringRef">>>>;
+
+def TBAAOmnipotentCharAttr : DialectAttribute<(attr)>;
+
+def TBAAVTablePointerAttr : DialectAttribute<(attr)>;
+
+def TBAAStructFieldAttr : DialectAttribute<(attr
+  VarInt:$offset,
+  VarInt:$size,
+  Attr<"cir::TBAATagAttr">:$tag
+)>;
+
+def TBAAScalarAttr : DialectAttribute<(attr
+  String:$id,
+  OptionalAttribute<"cir::TBAAScalarAttr">:$parent
+)>;
+
+def TBAAMemberAttr : DialectAttribute<(attr
+  Attr<"cir::TBAATypeDescriptorAttr">:$type_desc,
+  VarInt:$offset
+)>;
+
+def TBAAMemberElem : WithGetter<"$_member", Attr<"cir::TBAAMemberAttr">>;
+
+def TBAAStructAttr : DialectAttribute<(attr
+  String:$id,
+  Array<TBAAMemberElem>:$members
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, id, " #
+                 "::llvm::ArrayRef<cir::TBAAMemberAttr>(members))";
+}
+
+def TBAATagAttr : DialectAttribute<(attr
+  Attr<"cir::TBAATypeDescriptorAttr">:$base,
+  Attr<"cir::TBAATypeDescriptorAttr">:$access,
+  VarInt:$offset
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, $_args)";
+}
+
+// Publishes a named record before its members are read; see startRecordRead.
+class RecordStart<string type, string keyArgs> :
+  WithParser<"succeeded(startRecordRead($_reader, context, name, $_var" #
+             keyArgs # "))",
+  WithBuilder<"$_args",
+  WithPrinter<"",
+  WithType<type>>>>;
+
+def StructType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  Bool:$is_class,
+  RecordStart<"cir::StructType", ", is_class">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildStruct(reader, context, partial, name, is_class, " #
+                 "incomplete, packed, members, member_kinds)";
+}
+
+def UnionType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  RecordStart<"cir::UnionType", "">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  OptionalType:$padding,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildUnion(reader, context, partial, name, incomplete, " #
+                 "packed, members, padding, member_kinds)";
+}
+
 def CIRDialectAttributes : DialectAttributes<"CIR"> {
   let elems = [
     OptInfoAttr,
@@ -291,10 +540,83 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     ConstComplexAttr,
     DataMemberAttr,
     MethodAttr,
+    BitFieldDeclAttr,
+    TBAAOmnipotentCharAttr,
+    TBAAScalarAttr,
+    TBAAMemberAttr,
+    TBAAStructAttr,
+    TBAATagAttr,
+    TBAAVTablePointerAttr,
+    TBAAStructFieldAttr,
+    VTableOffsetAttr,
+    AsmFlavorAttr,
+    AssumeBundleKindAttr,
+    AtomicFetchKindAttr,
+    AwaitKindAttr,
+    CallingConvAttr,
+    CaseOpKindAttr,
+    CastKindAttr,
+    CleanupKindAttr,
+    CmpOpKindAttr,
+    ComplexRangeKindAttr,
+    CoroutineKindAttr,
+    DynamicCastKindAttr,
+    FastMathFlagsAttr,
+    FCmpOpKindAttr,
+    FPClassTestAttr,
+    FramePointerKindAttr,
+    GlobalLinkageKindAttr,
+    InitCatchKindAttr,
+    InlineKindAttr,
+    LangAddressSpaceAttr,
+    MemOrderAttr,
+    OffloadKindAttr,
+    SourceLanguageAttr,
+    SyncScopeKindAttr,
+    TLSModelAttr,
+    TailCallKindAttr,
+    UnwindTableKindAttr,
+    VTableKindAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
     // scheme, not a compatibility promise.
+  ];
+}
+
+def CIRDialectTypes : DialectTypes<"CIR"> {
+  let elems = [
+    IntType,
+    SingleType,
+    DoubleType,
+    FP16Type,
+    BF16Type,
+    FP80Type,
+    FP128Type,
+    LongDoubleType,
+    BoolType,
+    VoidType,
+    VPtrType,
+    PointerType,
+    ArrayType,
+    ComplexType,
+    FuncType,
+    VectorType,
+    MatrixType,
+    DataMemberType,
+    MethodType,
+    BitFieldType,
+    CUDADeviceSurfaceType,
+    CUDADeviceTextureType,
+    EhTokenType,
+    CleanupTokenType,
+    CatchTokenType,
+    MFloat8Type,
+    SveCountType,
+    StructType,
+    UnionType,
+    VTableEntryType,
+    // APPEND ONLY, as for the attributes.
   ];
 }
 

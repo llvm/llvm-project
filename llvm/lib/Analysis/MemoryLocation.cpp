@@ -192,6 +192,7 @@ MemoryLocation MemoryLocation::getForArgument(const CallBase *Call,
     default:
       break;
     case Intrinsic::memset:
+    case Intrinsic::memset_inline:
     case Intrinsic::memcpy:
     case Intrinsic::memcpy_inline:
     case Intrinsic::memmove:
@@ -392,10 +393,12 @@ MemoryLocation MemoryLocation::getForArgument(const CallBase *Call,
       return MemoryLocation::getAfter(Arg, AATags);
     case LibFunc_memchr:
       assert((ArgIdx == 0) && "Invalid argument index for memchr");
+      // memchr stops at the first match, so we only know an upper bound on the
+      // number of bytes read.
       if (const ConstantInt *LenCI =
               dyn_cast<ConstantInt>(Call->getArgOperand(2)))
-        return MemoryLocation(Arg, LocationSize::precise(LenCI->getZExtValue()),
-                              AATags);
+        return MemoryLocation(
+            Arg, LocationSize::upperBound(LenCI->getZExtValue()), AATags);
       return MemoryLocation::getAfter(Arg, AATags);
     case LibFunc_memccpy:
       assert((ArgIdx == 0 || ArgIdx == 1) &&

@@ -15,6 +15,7 @@
 
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/ErrorHandling.h"
 
 namespace lldb_private {
@@ -36,8 +37,6 @@ public:
 
   static void Terminate();
 
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override;
-
   static lldb::TypeSystemSP CreateInstance(lldb::LanguageType language,
                                            Module *module, Target *target);
 
@@ -46,7 +45,7 @@ public:
   static LanguageSet GetSupportedLanguagesForExpressions();
 
   // CompilerDecl functions
-  ConstString DeclGetName(void *opaque_decl) override { return ConstString(); }
+  std::string DeclGetName(void *opaque_decl) override { return {}; }
 
   CompilerType GetTypeForDecl(void *opaque_decl) override {
     return CompilerType();
@@ -54,12 +53,10 @@ public:
 
   // CompilerDeclContext functions
 
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override {
-    return ConstString();
-  }
+  std::string DeclContextGetName(void *opaque_decl_ctx) override { return {}; }
 
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
-    return ConstString();
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
+    return {};
   }
 
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override {
@@ -188,10 +185,10 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool BaseOnly) override;
 
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) override {
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) override {
     return GetTypeName(type, false);
   }
 
@@ -337,15 +334,12 @@ public:
     return CompilerType();
   }
 
-  llvm::Expected<CompilerType> GetChildCompilerTypeAtIndex(
-      lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
-      bool transparent_pointers, bool omit_empty_base_classes,
-      bool ignore_array_bounds, std::string &child_name,
-      uint32_t &child_byte_size, int32_t &child_byte_offset,
-      uint32_t &child_bitfield_bit_size, uint32_t &child_bitfield_bit_offset,
-      bool &child_is_base_class, bool &child_is_deref_of_parent,
-      ValueObject *valobj, uint64_t &language_flags) override {
-    return CompilerType();
+  llvm::Expected<ChildTypeInfo>
+  GetChildAtIndex(lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx,
+                  size_t idx, bool transparent_pointers,
+                  bool omit_empty_base_classes, bool ignore_array_bounds,
+                  ValueObject *valobj) override {
+    return ChildTypeInfo();
   }
 
   llvm::Expected<uint32_t>
@@ -478,7 +472,6 @@ private:
   // of the types
   mutable llvm::SmallVector<std::unique_ptr<plugin::fortran::FortranType>>
       m_types;
-  std::unique_ptr<plugin::dwarf::DWARFASTParser> m_dwarf_ast_parser_up;
 
   TypeSystemFortran(const TypeSystemFortran &) = delete;
   const TypeSystemFortran &operator=(const TypeSystemFortran &) = delete;

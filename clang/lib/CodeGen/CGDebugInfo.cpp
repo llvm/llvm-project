@@ -425,6 +425,21 @@ llvm::DIScope *CGDebugInfo::getContextDescriptor(const Decl *Context,
   return Default;
 }
 
+void CGDebugInfo::recordDeclarationLexicalScope(const Decl &D) {
+  if (LexicalBlockStack.empty())
+    return;
+  LexicalBlockMap[D.getCanonicalDecl()].reset(LexicalBlockStack.back());
+}
+
+llvm::DIScope *CGDebugInfo::getDeclarationLexicalScope(const Decl *D) {
+  if (CGM.getCodeGenOpts().getDebuggerTuning() == llvm::DebuggerKind::GDB) {
+    D = D->getCanonicalDecl();
+    if (llvm::DIScope *S = LexicalBlockMap.lookup(D))
+      return S;
+  }
+  return getDeclContextDescriptor(cast<Decl>(D));
+}
+
 PrintingPolicy CGDebugInfo::getPrintingPolicy() const {
   PrintingPolicy PP = CGM.getContext().getPrintingPolicy();
 
@@ -1809,17 +1824,31 @@ static llvm::DINode::DIFlags getAccessFlag(AccessSpecifier Access,
 
 llvm::DIType *CGDebugInfo::CreateType(const TypedefType *Ty,
                                       llvm::DIFile *Unit) {
-  llvm::DIType *Underlying =
-      getOrCreateType(Ty->getDecl()->getUnderlyingType(), Unit);
+  TypedefNameDecl *TND = Ty->getDecl();
+  llvm::DIType *Underlying = getOrCreateType(TND->getUnderlyingType(), Unit);
 
-  if (Ty->getDecl()->hasAttr<NoDebugAttr>())
+  // When using preferred names, creating the underlying type can
+  // create this typedef as well, and a class may already be described
+  // by this typedef under a different spelling. Reuse it.
+  if (CGM.getCodeGenOpts().getDebuggerTuning() == llvm::DebuggerKind::LLDB) {
+    if (llvm::DIType *T = getTypeOrNull(QualType(Ty, 0)))
+      return T;
+    if (const auto *RD = TND->getUnderlyingType()->getAsCXXRecordDecl())
+      if (const auto *PNA = RD->getAttr<PreferredNameAttr>())
+        if (const auto *PrefTy = PNA->getTypedefType()->getAs<TypedefType>())
+          if (declaresSameEntity(PrefTy->getDecl(), TND))
+            if (llvm::DIType *T = getTypeOrNull(QualType(PrefTy, 0)))
+              return T;
+  }
+
+  if (TND->hasAttr<NoDebugAttr>())
     return Underlying;
 
   // We don't set size information, but do specify where the typedef was
   // declared.
-  SourceLocation Loc = Ty->getDecl()->getLocation();
+  SourceLocation Loc = TND->getLocation();
 
-  uint32_t Align = getDeclAlignIfRequired(Ty->getDecl(), CGM.getContext());
+  uint32_t Align = getDeclAlignIfRequired(TND, CGM.getContext());
 
   // Typedefs are derived from some other type. Collect both btf_decl_tag
   // annotations on the typedef declaration and btf_type_tag annotations on
@@ -1827,20 +1856,19 @@ llvm::DIType *CGDebugInfo::CreateType(const TypedefType *Ty,
   //   typedef struct foo __attribute__((btf_type_tag("tag"))) foo_t;
   SmallVector<llvm::Metadata *, 4> Annots;
   llvm::DINodeArray Annotations;
-  CollectBTFTypeTagAnnotations(Ty->getDecl()->getUnderlyingType(), Annots);
-  CollectBTFDeclTagAnnotations(Ty->getDecl(), Annots);
+  CollectBTFTypeTagAnnotations(TND->getUnderlyingType(), Annots);
+  CollectBTFDeclTagAnnotations(TND, Annots);
   if (!Annots.empty())
     Annotations = DBuilder.getOrCreateArray(Annots);
 
   llvm::DINode::DIFlags Flags = llvm::DINode::FlagZero;
-  const DeclContext *DC = Ty->getDecl()->getDeclContext();
+  const DeclContext *DC = TND->getDeclContext();
   if (isa<RecordDecl>(DC))
-    Flags = getAccessFlag(Ty->getDecl()->getAccess(), cast<RecordDecl>(DC));
+    Flags = getAccessFlag(TND->getAccess(), cast<RecordDecl>(DC));
 
-  return DBuilder.createTypedef(Underlying, Ty->getDecl()->getName(),
-                                getOrCreateFile(Loc), getLineNumber(Loc),
-                                getDeclContextDescriptor(Ty->getDecl()), Align,
-                                Flags, Annotations);
+  return DBuilder.createTypedef(
+      Underlying, TND->getName(), getOrCreateFile(Loc), getLineNumber(Loc),
+      getDeclarationLexicalScope(TND), Align, Flags, Annotations);
 }
 
 static unsigned getDwarfCC(CallingConv CC, const llvm::Triple &T) {
@@ -3412,7 +3440,7 @@ llvm::DIType *CGDebugInfo::CreateType(const RecordType *Ty) {
   if (T || shouldOmitDefinition(DebugKind, DebugTypeExtRefs, RD,
                                 CGM.getLangOpts())) {
     if (!T)
-      T = getOrCreateRecordFwdDecl(Ty, getDeclContextDescriptor(RD));
+      T = getOrCreateRecordFwdDecl(Ty, getDeclarationLexicalScope(RD));
     return T;
   }
 
@@ -4009,6 +4037,33 @@ llvm::DIType *CGDebugInfo::CreateType(const ConstantMatrixType *Ty,
   return DBuilder.createArrayType(Size, Align, ElementTy, SubscriptArray);
 }
 
+llvm::DIType *CGDebugInfo::CreateType(const CooperativeMatrixType *Ty,
+                                      llvm::DIFile *Unit) {
+  // FIXME: Create another debug type for matrices
+  // For the time being, it treats it like a nested ArrayType.
+
+  llvm::DIType *ElementTy = getOrCreateType(Ty->getElementType(), Unit);
+  uint64_t Size = CGM.getContext().getTypeSize(Ty);
+  uint32_t Align = getTypeAlignIfRequired(Ty, CGM.getContext());
+
+  // Create ranges for both dimensions.
+  llvm::SmallVector<llvm::Metadata *, 2> Subscripts;
+  auto *ColumnCountNode =
+      llvm::ConstantAsMetadata::get(llvm::ConstantInt::getSigned(
+          llvm::Type::getInt64Ty(CGM.getLLVMContext()), Ty->getNumColumns()));
+  auto *RowCountNode =
+      llvm::ConstantAsMetadata::get(llvm::ConstantInt::getSigned(
+          llvm::Type::getInt64Ty(CGM.getLLVMContext()), Ty->getNumRows()));
+  Subscripts.push_back(DBuilder.getOrCreateSubrange(
+      ColumnCountNode /*count*/, nullptr /*lowerBound*/, nullptr /*upperBound*/,
+      nullptr /*stride*/));
+  Subscripts.push_back(DBuilder.getOrCreateSubrange(
+      RowCountNode /*count*/, nullptr /*lowerBound*/, nullptr /*upperBound*/,
+      nullptr /*stride*/));
+  llvm::DINodeArray SubscriptArray = DBuilder.getOrCreateArray(Subscripts);
+  return DBuilder.createArrayType(Size, Align, ElementTy, SubscriptArray);
+}
+
 llvm::DIType *CGDebugInfo::CreateType(const ArrayType *Ty, llvm::DIFile *Unit) {
   uint64_t Size;
   uint32_t Align;
@@ -4187,7 +4242,7 @@ llvm::DIType *CGDebugInfo::CreateEnumType(const EnumType *Ty) {
     // entered into the ReplaceMap: finalize() will replace the first
     // FwdDecl with the second and then replace the second with
     // complete type.
-    llvm::DIScope *EDContext = getDeclContextDescriptor(ED);
+    llvm::DIScope *EDContext = getDeclarationLexicalScope(ED);
     llvm::DIFile *DefUnit = getOrCreateFile(ED->getLocation());
     llvm::TempDIScope TmpContext(DBuilder.createReplaceableCompositeType(
         llvm::dwarf::DW_TAG_enumeration_type, "", TheCU, DefUnit, 0));
@@ -4227,7 +4282,7 @@ llvm::DIType *CGDebugInfo::CreateTypeDefinition(const EnumType *Ty) {
 
   llvm::DIFile *DefUnit = getOrCreateFile(ED->getLocation());
   unsigned Line = getLineNumber(ED->getLocation());
-  llvm::DIScope *EnumContext = getDeclContextDescriptor(ED);
+  llvm::DIScope *EnumContext = getDeclarationLexicalScope(ED);
   llvm::DIType *ClassTy = getOrCreateType(ED->getIntegerType(), DefUnit);
   return DBuilder.createEnumerationType(
       EnumContext, ED->getName(), DefUnit, Line, Size, Align, EltArray, ClassTy,
@@ -4468,6 +4523,8 @@ llvm::DIType *CGDebugInfo::CreateTypeNode(QualType Ty, llvm::DIFile *Unit) {
     return CreateType(cast<VectorType>(Ty), Unit);
   case Type::ConstantMatrix:
     return CreateType(cast<ConstantMatrixType>(Ty), Unit);
+  case Type::CooperativeMatrix:
+    return CreateType(cast<CooperativeMatrixType>(Ty), Unit);
   case Type::ObjCObjectPointer:
     return CreateType(cast<ObjCObjectPointerType>(Ty), Unit);
   case Type::ObjCObject:
@@ -4588,7 +4645,7 @@ llvm::DICompositeType *CGDebugInfo::CreateLimitedType(const RecordType *Ty) {
     Line = getLineNumber(Loc);
   }
 
-  llvm::DIScope *RDContext = getDeclContextDescriptor(RD);
+  llvm::DIScope *RDContext = getDeclarationLexicalScope(RD);
 
   // If we ended up creating the type during the context chain construction,
   // just return that.
@@ -5286,7 +5343,8 @@ void CGDebugInfo::EmitFunctionDecl(GlobalDecl GD, SourceLocation Loc,
   // Preserve btf_decl_tag attributes for parameters of extern functions
   // for BPF target. The parameters created in this loop are attached as
   // DISubprogram's retainedNodes in the DIBuilder::finalize() call.
-  if (IsDeclForCallSite && CGM.getTarget().getTriple().isBPF()) {
+  if (IsDeclForCallSite && CGM.getTarget().getTriple().isBPF() &&
+      CGM.getCodeGenOpts().hasReducedDebugInfo()) {
     if (auto *FD = dyn_cast<FunctionDecl>(D)) {
       llvm::DITypeArray ParamTypes = STy->getTypeArray();
       unsigned ArgNo = 1;
@@ -6083,17 +6141,8 @@ void CGDebugInfo::EmitDeclareOfBlockLiteralArgVariable(const CGBlockInfo &block,
 
     // If we have a null capture, this must be the C++ 'this' capture.
     if (!capture) {
-      QualType type;
-      if (auto *Method =
-              cast_or_null<CXXMethodDecl>(blockDecl->getNonClosureContext()))
-        type = Method->getThisType();
-      else if (auto *RDecl = dyn_cast<CXXRecordDecl>(blockDecl->getParent()))
-        type = CGM.getContext().getCanonicalTagType(RDecl);
-      else
-        llvm_unreachable("unexpected block declcontext");
-
-      fields.push_back(createFieldType("this", type, loc, AS_public,
-                                       offsetInBits, tunit, tunit));
+      fields.push_back(createFieldType("this", blockDecl->getCXXThisType(), loc,
+                                       AS_public, offsetInBits, tunit, tunit));
       continue;
     }
 
