@@ -12,12 +12,12 @@ define void @ptr_defined_in_store_block(ptr %base, i1 %c1, i1 %c2) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[BODY:.*]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[I]]
+; CHECK-NEXT:    store i8 0, ptr [[P]], align 1
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
-; CHECK-NEXT:    [[STOREMERGE:%.*]] = phi i8 [ 0, %[[HEADER]] ], [ 1, %[[BODY]] ]
-; CHECK-NEXT:    store i8 [[STOREMERGE]], ptr [[P]], align 1
 ; CHECK-NEXT:    br i1 [[C1]], label %[[EXIT:.*]], label %[[BODY]]
 ; CHECK:       [[BODY]]:
+; CHECK-NEXT:    store i8 1, ptr [[P]], align 1
 ; CHECK-NEXT:    br i1 [[C2]], label %[[HEADER]], label %[[INNER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -50,12 +50,12 @@ define void @ptr_phi_in_store_block(ptr %base, i1 %c1, i1 %c2) {
 ; CHECK-NEXT:    br label %[[HEADER:.*]]
 ; CHECK:       [[HEADER]]:
 ; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[BASE]], %[[ENTRY]] ], [ [[P_NEXT:%.*]], %[[BODY:.*]] ]
+; CHECK-NEXT:    store i8 0, ptr [[P]], align 1
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
-; CHECK-NEXT:    [[STOREMERGE:%.*]] = phi i8 [ 0, %[[HEADER]] ], [ 1, %[[BODY]] ]
-; CHECK-NEXT:    store i8 [[STOREMERGE]], ptr [[P]], align 1
 ; CHECK-NEXT:    br i1 [[C1]], label %[[EXIT:.*]], label %[[BODY]]
 ; CHECK:       [[BODY]]:
+; CHECK-NEXT:    store i8 1, ptr [[P]], align 1
 ; CHECK-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 1
 ; CHECK-NEXT:    br i1 [[C2]], label %[[HEADER]], label %[[INNER]]
 ; CHECK:       [[EXIT]]:
