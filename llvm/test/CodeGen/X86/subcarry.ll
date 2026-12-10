@@ -1799,7 +1799,7 @@ define i8 @subcarry_carry_in_known_bool(i64 %a, i64 %b, i8 %c) nounwind {
 
 ; The nnan equality comparison lowers to SETEQ, so these floating-point
 ; comparisons can match the subtract-with-borrow pattern.
-; See https://github.com/llvm/llvm-project/issues/249846.
+；PR249846
 define i1 @no_subcarry_soft_float(float %a, float %b, i1 %carry) nounwind "use-soft-float"="true" {
 ; X64-LABEL: no_subcarry_soft_float:
 ; X64:       # %bb.0:
