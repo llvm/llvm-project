@@ -200,6 +200,7 @@ static StringRef getOverloadKindStr(const Record *R) {
       .Case("HalfTy", "OverloadKind::HALF")
       .Case("FloatTy", "OverloadKind::FLOAT")
       .Case("DoubleTy", "OverloadKind::DOUBLE")
+      .Case("VectorTy", "OverloadKind::VECTOR")
       .Case("Int1Ty", "OverloadKind::I1")
       .Case("Int8Ty", "OverloadKind::I8")
       .Case("Int16Ty", "OverloadKind::I16")

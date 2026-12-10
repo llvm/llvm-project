@@ -35,6 +35,7 @@ enum OverloadKind : uint16_t {
   I64 = 1 << 8,
   UserDefineType = 1 << 9,
   ObjectType = 1 << 10,
+  VECTOR = 1 << 11,
 };
 struct Version {
   unsigned Major = 0;
@@ -75,6 +76,7 @@ static const char *getOverloadTypeName(OverloadKind Kind) {
     return "void";
   case OverloadKind::ObjectType:
   case OverloadKind::UserDefineType:
+  case OverloadKind::VECTOR:
     break;
   }
   llvm_unreachable("invalid overload type for name");
@@ -127,6 +129,10 @@ static OverloadKind getOverloadKind(Type *Ty) {
 }
 
 static std::string getTypeName(OverloadKind Kind, Type *Ty) {
+  if (auto *VecTy = dyn_cast_or_null<FixedVectorType>(Ty))
+    return ("v" + Twine(VecTy->getNumElements()) + getOverloadTypeName(Kind))
+        .str();
+
   if (Kind < OverloadKind::UserDefineType) {
     return getOverloadTypeName(Kind);
   } else if (Kind == OverloadKind::UserDefineType) {
@@ -305,6 +311,8 @@ static Type *getTypeFromOpParamType(OpParamType Kind, LLVMContext &Ctx,
     return Type::getInt64Ty(Ctx);
   case OpParamType::OverloadTy:
     return OverloadTy;
+  case OpParamType::VectorTy:
+    llvm_unreachable("VectorTy is only valid in overload lists");
   case OpParamType::ResRetHalfTy:
     return getResRetType(Type::getHalfTy(Ctx));
   case OpParamType::ResRetFloatTy:
@@ -551,8 +559,14 @@ Expected<CallInst *> DXILOpBuilder::tryCreateOp(dxil::OpCode OpCode,
                                    DXILVersion.getAsString());
 
   uint16_t ValidTyMask = Prop->Overloads[*OlIndexOrErr].ValidTys;
+  auto *VecTy = dyn_cast_or_null<FixedVectorType>(OverloadTy);
+  if (OverloadTy && OverloadTy->isVectorTy() &&
+      (!(ValidTyMask & OverloadKind::VECTOR) || !VecTy ||
+       VecTy->getNumElements() == 1))
+    return makeOpError(OpCode, "Invalid overload type");
 
-  OverloadKind Kind = getOverloadKind(OverloadTy);
+  OverloadKind Kind =
+      getOverloadKind(VecTy ? VecTy->getElementType() : OverloadTy);
 
   // Check if the operation supports overload types and OverloadTy is valid
   // per the specified types for the operation
