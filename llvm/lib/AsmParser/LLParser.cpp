@@ -3178,10 +3178,6 @@ bool LLParser::parseType(Type *&Result, const Twine &Msg, bool AllowVoid) {
   SMLoc TypeLoc = Lex.getLoc();
   switch (Lex.getKind()) {
   default:
-    if (InConstantVector &&
-        (Lex.getKind() == lltok::APSInt || Lex.getKind() == lltok::APFloat))
-      return error(Lex.getLoc(),
-                   "constant vector elements must begin with a type");
     return tokError(Msg);
   case lltok::Type:
     // Type ::= 'float' | 'void' (etc)
@@ -3234,11 +3230,6 @@ bool LLParser::parseType(Type *&Result, const Twine &Msg, bool AllowVoid) {
         return true;
     } else if (parseArrayVectorType(Result, true))
       return true;
-    if (InConstantVector && Result && Result->isVectorTy())
-      return error(
-          TypeLoc,
-          "unexpected vector type; constant vector elements should not "
-          "repeat the type");
     break;
   case lltok::LocalVar: {
     // Type ::= %foo
@@ -4212,8 +4203,6 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
     ID.Kind = ValID::t_LocalName;
     break;
   case lltok::APSInt:
-    if (InConstantVector && !ExpectedTy)
-      return error(ID.Loc, "constant vector elements must begin with a type");
     ID.APSIntVal = Lex.getAPSIntVal();
     ID.Kind = ValID::t_APSInt;
     break;
@@ -4291,11 +4280,9 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
 
     SmallVector<Constant*, 16> Elts;
     LocTy FirstEltLoc = Lex.getLoc();
-    bool SavedInConstantVector = InConstantVector;
-    InConstantVector = true;
-    bool ParseRes = parseGlobalValueVector(Elts);
-    InConstantVector = SavedInConstantVector;
-    if (ParseRes ||
+    // '<...>' Vector elements get extra checks, in this specific case we don't
+    // need to check Packed structs
+    if (parseGlobalValueVector(Elts, /*IsConstantVector=*/!isPackedStruct) ||
         (isPackedStruct &&
          parseToken(lltok::rbrace, "expected end of packed struct")) ||
         parseToken(lltok::greater, "expected end of constant"))
@@ -4937,7 +4924,10 @@ bool LLParser::parseOptionalComdat(StringRef GlobalName, Comdat *&C) {
 /// parseGlobalValueVector
 ///   ::= /*empty*/
 ///   ::= TypeAndValue (',' TypeAndValue)*
-bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts) {
+/// \p Enable extra checks specifically for constant-vector type if it's a
+/// constant-vector
+bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts,
+                                      bool IsConstantVector) {
   // Empty list.
   if (Lex.getKind() == lltok::rbrace ||
       Lex.getKind() == lltok::rsquare ||
@@ -4950,15 +4940,29 @@ bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts) {
       return false;
 
     Constant *C;
-    if (InConstantVector) {
+    if (IsConstantVector) {
+      switch (Lex.getKind()) {
+      case lltok::APSInt:
+      case lltok::APFloat:
+      case lltok::FloatLiteral:
+      case lltok::FloatHexLiteral:
+        return error(Lex.getLoc(),
+                     "constant vector elements must begin with a type");
+      default:
+        break;
+      }
+
       Type *Ty = nullptr;
-      bool Saved = InConstantVector;
+      LocTy TyLoc = Lex.getLoc();
       if (parseType(Ty))
         return true;
-      InConstantVector = false;
-      bool Res = parseGlobalValue(Ty, C);
-      InConstantVector = Saved;
-      if (Res)
+
+      if (Ty->isVectorTy())
+        return error(TyLoc,
+                     "unexpected vector type; constant vector elements should "
+                     "not repeat the type");
+
+      if (parseGlobalValue(Ty, C))
         return true;
     } else {
       if (parseGlobalTypeAndValue(C))

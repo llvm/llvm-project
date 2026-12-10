@@ -196,7 +196,6 @@ namespace llvm {
 
     bool SeenNewDbgInfoFormat = false;
     bool SeenOldDbgInfoFormat = false;
-    bool InConstantVector = false;
 
     std::string SourceFileName;
 
@@ -609,7 +608,8 @@ namespace llvm {
                     Type *ExpectedTy = nullptr);
     bool parseGlobalValue(Type *Ty, Constant *&C);
     bool parseGlobalTypeAndValue(Constant *&V);
-    bool parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts);
+    bool parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts,
+                                bool IsConstantVector = false);
     bool parseOptionalComdat(StringRef GlobalName, Comdat *&C);
     bool parseSanitizer(GlobalVariable *GV);
     bool parseMetadataAsValue(Value *&V, PerFunctionState &PFS);
