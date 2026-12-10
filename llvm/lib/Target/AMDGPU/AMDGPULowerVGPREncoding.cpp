@@ -252,7 +252,6 @@ bool AMDGPULowerVGPREncoding::setMode(ModeTy NewMode,
 
   MachineBasicBlock::instr_iterator InsertPt = handleClause(I);
   InsertPt = handleCoissue(InsertPt);
-  // S_SET_VGPR_MSB right after S_SETREG(MODE) is silently dropped.
   if (needNopBeforeSetVGPRMSB(InsertPt))
     BuildMI(*MBB, InsertPt, {}, TII->get(AMDGPU::S_NOP)).addImm(0);
   MostRecentModeSet =
