@@ -756,24 +756,10 @@ define <4 x i32> @freeze_lshr_extract_concat_high_demanded(<4 x i32> %a, <4 x i3
 }
 
 define i32 @freeze_select_scalar_demanded(i1 %c, <2 x i32> %a, <2 x i32> %b, <2 x i32> %d) {
-; X86-LABEL: freeze_select_scalar_demanded:
-; X86:       # %bb.0:
-; X86-NEXT:    testb $1, {{[0-9]+}}(%esp)
-; X86-NEXT:    jne .LBB27_1
-; X86-NEXT:  # %bb.2:
-; X86-NEXT:    vpsubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2, %xmm1 # [2147483648,2147483648,u,u]
-; X86-NEXT:    jmp .LBB27_3
-; X86-NEXT:  .LBB27_1:
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1, %xmm1 # [2147483647,2147483647,u,u]
-; X86-NEXT:  .LBB27_3:
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
-; X86-NEXT:    vmovd %xmm0, %eax
-; X86-NEXT:    retl
-;
-; X64-LABEL: freeze_select_scalar_demanded:
-; X64:       # %bb.0:
-; X64-NEXT:    vmovd %xmm0, %eax
-; X64-NEXT:    retq
+; CHECK-LABEL: freeze_select_scalar_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovd %xmm0, %eax
+; CHECK-NEXT:    ret{{[l|q]}}
   %poisonable.b = add nsw <2 x i32> %b, <i32 2147483647, i32 2147483647>
   %poisonable.d = sub nsw <2 x i32> %d, <i32 -2147483648, i32 -2147483648>
   %lhs = shufflevector <2 x i32> %a, <2 x i32> %poisonable.b, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -794,15 +780,10 @@ define <2 x i32> @freeze_vselect_high_demanded(<4 x i32> %csrc, <2 x i32> %a, <2
 ; X86-NEXT:    .cfi_def_cfa_register %ebp
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
-; X86-NEXT:    vmovdqa 24(%ebp), %xmm3
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm4 # [2147483647,2147483647,2147483647,2147483647]
-; X86-NEXT:    vpxor %xmm5, %xmm5, %xmm5
-; X86-NEXT:    vpblendw {{.*#+}} xmm0 = xmm4[0,1,2,3],xmm0[4,5,6,7]
-; X86-NEXT:    vpcmpgtd %xmm5, %xmm0, %xmm0
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2, %xmm2 # [2147483647,2147483647,u,u]
-; X86-NEXT:    vpsubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm3, %xmm3 # [2147483648,2147483648,u,u]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],mem[0]
+; X86-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; X86-NEXT:    vpcmpgtd %xmm2, %xmm0, %xmm0
+; X86-NEXT:    vshufps {{.*#+}} xmm1 = xmm1[0,1,0,1]
+; X86-NEXT:    vpermilps {{.*#+}} xmm2 = mem[0,1,0,1]
 ; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm2, %xmm0
 ; X86-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; X86-NEXT:    movl %ebp, %esp
@@ -843,17 +824,10 @@ define i32 @freeze_vselect_demanded(<4 x i32> %csrc, <2 x i32> %a, <2 x i32> %b,
 ; X86-NEXT:    .cfi_def_cfa_register %ebp
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
-; X86-NEXT:    vmovdqa 8(%ebp), %xmm3
-; X86-NEXT:    vmovdqa 24(%ebp), %xmm4
-; X86-NEXT:    vpxor %xmm5, %xmm5, %xmm5
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm6 # [2147483647,2147483647,2147483647,2147483647]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm6[0]
-; X86-NEXT:    vpcmpgtd %xmm5, %xmm0, %xmm0
-; X86-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2, %xmm2 # [2147483647,2147483647,u,u]
-; X86-NEXT:    vpsubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm4, %xmm4 # [2147483648,2147483648,u,u]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm3 = xmm3[0],xmm4[0]
-; X86-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
-; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm3, %xmm0
+; X86-NEXT:    vmovaps 8(%ebp), %xmm2
+; X86-NEXT:    vpxor %xmm3, %xmm3, %xmm3
+; X86-NEXT:    vpcmpgtd %xmm3, %xmm0, %xmm0
+; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm2, %xmm0
 ; X86-NEXT:    vmovd %xmm0, %eax
 ; X86-NEXT:    movl %ebp, %esp
 ; X86-NEXT:    popl %ebp
@@ -1118,17 +1092,15 @@ define <16 x i8> @freeze_demanded_elts_packus(ptr %p, <8 x i16> %a, <8 x i16> %b
 ; X86-LABEL: freeze_demanded_elts_packus:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    vmovdqa (%eax), %xmm2
-; X86-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
-; X86-NEXT:    vpackuswb %xmm0, %xmm2, %xmm0
+; X86-NEXT:    vmovdqa (%eax), %xmm0
+; X86-NEXT:    vpackuswb %xmm0, %xmm0, %xmm0
 ; X86-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: freeze_demanded_elts_packus:
 ; X64:       # %bb.0:
-; X64-NEXT:    vmovdqa (%rdi), %xmm2
-; X64-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
-; X64-NEXT:    vpackuswb %xmm0, %xmm2, %xmm0
+; X64-NEXT:    vmovdqa (%rdi), %xmm0
+; X64-NEXT:    vpackuswb %xmm0, %xmm0, %xmm0
 ; X64-NEXT:    vpbroadcastq %xmm0, %xmm0
 ; X64-NEXT:    retq
   %lo = load <8 x i16>, ptr %p
