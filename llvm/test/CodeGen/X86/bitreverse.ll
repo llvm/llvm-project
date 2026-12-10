@@ -2864,47 +2864,47 @@ define void @PR250985(ptr %in, ptr %out) nounwind {
 ; X86XOP-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86XOP-NEXT:    vpxor %xmm0, %xmm0, %xmm0
 ; X86XOP-NEXT:    vpcomneqb (%ecx), %xmm0, %xmm0
-; X86XOP-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0]
 ; X86XOP-NEXT:    vpmovmskb %xmm0, %ecx
-; X86XOP-NEXT:    movw %cx, (%eax)
+; X86XOP-NEXT:    vmovd %ecx, %xmm0
+; X86XOP-NEXT:    vpperm {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0, %xmm0
+; X86XOP-NEXT:    vpextrw $0, %xmm0, (%eax)
 ; X86XOP-NEXT:    retl
 ;
 ; X86GFNI-LABEL: PR250985:
 ; X86GFNI:       # %bb.0:
-; X86GFNI-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86GFNI-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86GFNI-NEXT:    pushl %ebp
+; X86GFNI-NEXT:    movl %esp, %ebp
+; X86GFNI-NEXT:    andl $-16, %esp
+; X86GFNI-NEXT:    subl $16, %esp
+; X86GFNI-NEXT:    movl 12(%ebp), %eax
+; X86GFNI-NEXT:    movl 8(%ebp), %ecx
 ; X86GFNI-NEXT:    vmovdqu (%ecx), %xmm0
-; X86GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k1
-; X86GFNI-NEXT:    vpternlogd {{.*#+}} zmm0 {%k1} {z} = -1
-; X86GFNI-NEXT:    vpshufd {{.*#+}} zmm0 = zmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
-; X86GFNI-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[6,7,4,5,2,3,0,1]
-; X86GFNI-NEXT:    vptestmd %zmm0, %zmm0, %k0
-; X86GFNI-NEXT:    kmovw %k0, (%eax)
-; X86GFNI-NEXT:    vzeroupper
+; X86GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k0
+; X86GFNI-NEXT:    kmovw %k0, (%esp)
+; X86GFNI-NEXT:    vmovdqa (%esp), %xmm0
+; X86GFNI-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}{1to2}, %xmm0, %xmm0 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
+; X86GFNI-NEXT:    vpextrw $0, %xmm0, (%eax)
+; X86GFNI-NEXT:    movl %ebp, %esp
+; X86GFNI-NEXT:    popl %ebp
 ; X86GFNI-NEXT:    retl
 ;
 ; X64GFNI-LABEL: PR250985:
 ; X64GFNI:       # %bb.0:
 ; X64GFNI-NEXT:    vmovdqu (%rdi), %xmm0
-; X64GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k1
-; X64GFNI-NEXT:    vpternlogd {{.*#+}} zmm0 {%k1} {z} = -1
-; X64GFNI-NEXT:    vpshufd {{.*#+}} zmm0 = zmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
-; X64GFNI-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[6,7,4,5,2,3,0,1]
-; X64GFNI-NEXT:    vptestmd %zmm0, %zmm0, %k0
-; X64GFNI-NEXT:    kmovw %k0, (%rsi)
-; X64GFNI-NEXT:    vzeroupper
+; X64GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k0
+; X64GFNI-NEXT:    kmovw %k0, -{{[0-9]+}}(%rsp)
+; X64GFNI-NEXT:    vmovdqa -{{[0-9]+}}(%rsp), %xmm0
+; X64GFNI-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
+; X64GFNI-NEXT:    vpextrw $0, %xmm0, (%rsi)
 ; X64GFNI-NEXT:    retq
 ;
 ; BMM-LABEL: PR250985:
 ; BMM:       # %bb.0:
 ; BMM-NEXT:    vmovdqu (%rdi), %xmm0
-; BMM-NEXT:    vptestmb %xmm0, %xmm0, %k1
-; BMM-NEXT:    vpternlogd {{.*#+}} zmm0 {%k1} {z} = -1
-; BMM-NEXT:    vpshufd {{.*#+}} zmm0 = zmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
-; BMM-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[6,7,4,5,2,3,0,1]
-; BMM-NEXT:    vptestmd %zmm0, %zmm0, %k0
-; BMM-NEXT:    kmovw %k0, (%rsi)
-; BMM-NEXT:    vzeroupper
+; BMM-NEXT:    vptestmb %xmm0, %xmm0, %k0
+; BMM-NEXT:    kmovw %k0, -{{[0-9]+}}(%rsp)
+; BMM-NEXT:    vbitrevb -{{[0-9]+}}(%rsp), %xmm0
+; BMM-NEXT:    vpextrw $0, %xmm0, (%rsi)
 ; BMM-NEXT:    retq
   %v = load <16 x i8>, ptr %in, align 1
   %cmp = icmp ne <16 x i8> %v, zeroinitializer
