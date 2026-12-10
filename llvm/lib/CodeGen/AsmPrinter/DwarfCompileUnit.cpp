@@ -306,8 +306,7 @@ void DwarfCompileUnit::addLocationAttribute(
           // because Sym is already the descriptor.
           const MCExpr *TLSExpr =
               Asm->getObjFileLowering().getDebugThreadLocalSymbol(Sym);
-          const MCSymbol &DescSym =
-              cast<MCSymbolRefExpr>(TLSExpr)->getSymbol();
+          const MCSymbol &DescSym = cast<MCSymbolRefExpr>(TLSExpr)->getSymbol();
           addOpAddress(*Loc, &DescSym);
           addUInt(*Loc, dwarf::DW_FORM_data1, dwarf::DW_OP_form_tls_address);
         } else {
