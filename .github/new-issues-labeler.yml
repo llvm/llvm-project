@@ -56,14 +56,14 @@
   - '\[DebugInfo\]'
 
 'flang':
-  - '/\[flang\]\s/i'
+  - '/\[flang\]\s/i'
 
 'flang:openmp':
-  - '/\[flang\]\[openmp\]/i'
+  - '/\[flang\]\[openmp\]/i'
 
 'flang:runtime':
-  - '/\[flang\]\[(flang-rt|runtime)\]/i'
-  - '^\[flang-rt\]'
+  - '/\[flang\]\[(flang-rt|runtime)\]/i'
+  - '^\[flang-rt\]'
 
 'mlir':
   - '/\bmlir(?!\-)\b/i'
