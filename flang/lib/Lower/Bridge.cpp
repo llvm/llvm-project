@@ -1863,7 +1863,9 @@ private:
         getEval().getOwningProcedure()->labelEvaluationMap;
     const auto iter = labelEvaluationMap.find(label);
     assert(iter != labelEvaluationMap.end() && "label missing from map");
-    return *iter->second;
+    // The label of an OpenACC loop's DO statement is the loop's label for
+    // branches from outside the loop; see resolveBranchTarget.
+    return Fortran::lower::pft::resolveBranchTarget(*iter->second, getEval());
   }
 
   void genBranch(mlir::Block *targetBlock) {
@@ -6590,10 +6592,18 @@ private:
     // from unstructured to structured code, unstructuredContext is true,
     // which accounts for the possibility that the structured code could be
     // a target that starts a new block.
-    if (unstructuredContext)
-      maybeStartBlock(eval.isConstruct() && eval.lowerAsStructured()
-                          ? eval.getFirstNestedEvaluation().block
-                          : eval.block);
+    if (unstructuredContext) {
+      if (eval.isConstruct() && eval.lowerAsStructured()) {
+        // An OpenACC loop construct is a directive in the lexical chain and,
+        // since a label on its DO statement is a label of the construct, can be
+        // a branch target in its own right, besides its first nested statement.
+        if (eval.isA<Fortran::parser::OpenACCConstruct>())
+          maybeStartBlock(eval.block);
+        maybeStartBlock(eval.getFirstNestedEvaluation().block);
+      } else {
+        maybeStartBlock(eval.block);
+      }
+    }
 
     if (eval.skipNextLowering) {
       eval.skipNextLowering = false;

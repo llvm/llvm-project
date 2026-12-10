@@ -995,7 +995,9 @@ private:
     lower::pft::Evaluation *targetEvaluation{
         labelEvaluationMap->find(label)->second};
     assert(targetEvaluation && "missing branch target evaluation");
-    markBranchTarget(sourceEvaluation, *targetEvaluation);
+    markBranchTarget(
+        sourceEvaluation,
+        lower::pft::resolveBranchTarget(*targetEvaluation, sourceEvaluation));
   }
 
   /// Mark the successor of an Evaluation as a new block.
@@ -3090,6 +3092,34 @@ static void detectStructuredWithUnstructuredInternals(
         }
       };
   visit(unit.evaluationList);
+}
+
+Fortran::lower::pft::Evaluation &Fortran::lower::pft::resolveBranchTarget(
+    Fortran::lower::pft::Evaluation &target,
+    const Fortran::lower::pft::Evaluation &source) {
+  namespace parser = Fortran::parser;
+  // The target must be the DO statement of the outermost DoConstruct directly
+  // attached to an OpenACC loop or combined loop construct.
+  if (!target.isA<parser::NonLabelDoStmt>())
+    return target;
+  Fortran::lower::pft::Evaluation *doConstruct = target.parentConstruct;
+  if (!doConstruct || !doConstruct->isA<parser::DoConstruct>() ||
+      &doConstruct->getFirstNestedEvaluation() != &target)
+    return target;
+  Fortran::lower::pft::Evaluation *construct = doConstruct->parentConstruct;
+  if (!construct || &construct->getFirstNestedEvaluation() != doConstruct)
+    return target;
+  const auto *acc = construct->getIf<parser::OpenACCConstruct>();
+  if (!acc ||
+      !(std::holds_alternative<parser::OpenACCLoopConstruct>(acc->u) ||
+        std::holds_alternative<parser::OpenACCCombinedConstruct>(acc->u)))
+    return target;
+  // A branch from inside the construct restarts the loop at its DO statement.
+  for (const Fortran::lower::pft::Evaluation *p = &source; p;
+       p = p->parentConstruct)
+    if (p == construct)
+      return target;
+  return *construct;
 }
 
 bool Fortran::lower::pft::isWrappableConstruct(
