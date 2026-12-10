@@ -304,7 +304,10 @@ libc_support_library(
 
 libc_support_library(
     name = "llvm_libc_macros_stdio_macros",
-    hdrs = ["llvm-libc-macros/stdio-macros.h"],
+    hdrs = [
+        "llvm-libc-macros/linux/stdio-macros.h",
+        "llvm-libc-macros/stdio-macros.h",
+    ],
     deps = [
         ":llvm_libc_types_FILE",
     ],

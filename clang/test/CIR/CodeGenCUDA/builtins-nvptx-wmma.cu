@@ -31,31 +31,31 @@
 // LLVM: store i32 %[[BITS0]], ptr %[[P0:.*]], align 4
 // LLVM-DAG: %[[E1:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 1
 // LLVM-DAG: %[[BITS1:.*]] = bitcast <2 x half> %[[E1]] to i32
-// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 1
+// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 4
 // LLVM: store i32 %[[BITS1]], ptr %[[P1]], align 4
 // LLVM-DAG: %[[E2:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 2
 // LLVM-DAG: %[[BITS2:.*]] = bitcast <2 x half> %[[E2]] to i32
-// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 2
+// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 8
 // LLVM: store i32 %[[BITS2]], ptr %[[P2]], align 4
 // LLVM-DAG: %[[E3:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 3
 // LLVM-DAG: %[[BITS3:.*]] = bitcast <2 x half> %[[E3]] to i32
-// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 3
+// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 12
 // LLVM: store i32 %[[BITS3]], ptr %[[P3]], align 4
 // LLVM-DAG: %[[E4:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 4
 // LLVM-DAG: %[[BITS4:.*]] = bitcast <2 x half> %[[E4]] to i32
-// LLVM-DAG: %[[P4:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 4
+// LLVM-DAG: %[[P4:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 16
 // LLVM: store i32 %[[BITS4]], ptr %[[P4]], align 4
 // LLVM-DAG: %[[E5:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 5
 // LLVM-DAG: %[[BITS5:.*]] = bitcast <2 x half> %[[E5]] to i32
-// LLVM-DAG: %[[P5:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 5
+// LLVM-DAG: %[[P5:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 20
 // LLVM: store i32 %[[BITS5]], ptr %[[P5]], align 4
 // LLVM-DAG: %[[E6:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 6
 // LLVM-DAG: %[[BITS6:.*]] = bitcast <2 x half> %[[E6]] to i32
-// LLVM-DAG: %[[P6:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 6
+// LLVM-DAG: %[[P6:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 24
 // LLVM: store i32 %[[BITS6]], ptr %[[P6]], align 4
 // LLVM-DAG: %[[E7:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 7
 // LLVM-DAG: %[[BITS7:.*]] = bitcast <2 x half> %[[E7]] to i32
-// LLVM-DAG: %[[P7:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 7
+// LLVM-DAG: %[[P7:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 28
 // LLVM: store i32 %[[BITS7]], ptr %[[P7]], align 4
 // LLVM: ret void
 DEVICE void load_a_f16_row(int *dst, const int *src, unsigned stride) {
@@ -85,31 +85,31 @@ DEVICE void load_a_f16_col(int *dst, const int *src, unsigned stride) {
 // LLVM: store i32 %[[BITS0]], ptr %[[P0:.*]], align 4
 // LLVM-DAG: %[[E1:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 1
 // LLVM-DAG: %[[BITS1:.*]] = bitcast <2 x half> %[[E1]] to i32
-// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 1
+// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 4
 // LLVM: store i32 %[[BITS1]], ptr %[[P1]], align 4
 // LLVM-DAG: %[[E2:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 2
 // LLVM-DAG: %[[BITS2:.*]] = bitcast <2 x half> %[[E2]] to i32
-// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 2
+// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 8
 // LLVM: store i32 %[[BITS2]], ptr %[[P2]], align 4
 // LLVM-DAG: %[[E3:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 3
 // LLVM-DAG: %[[BITS3:.*]] = bitcast <2 x half> %[[E3]] to i32
-// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 3
+// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 12
 // LLVM: store i32 %[[BITS3]], ptr %[[P3]], align 4
 // LLVM-DAG: %[[E4:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 4
 // LLVM-DAG: %[[BITS4:.*]] = bitcast <2 x half> %[[E4]] to i32
-// LLVM-DAG: %[[P4:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 4
+// LLVM-DAG: %[[P4:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 16
 // LLVM: store i32 %[[BITS4]], ptr %[[P4]], align 4
 // LLVM-DAG: %[[E5:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 5
 // LLVM-DAG: %[[BITS5:.*]] = bitcast <2 x half> %[[E5]] to i32
-// LLVM-DAG: %[[P5:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 5
+// LLVM-DAG: %[[P5:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 20
 // LLVM: store i32 %[[BITS5]], ptr %[[P5]], align 4
 // LLVM-DAG: %[[E6:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 6
 // LLVM-DAG: %[[BITS6:.*]] = bitcast <2 x half> %[[E6]] to i32
-// LLVM-DAG: %[[P6:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 6
+// LLVM-DAG: %[[P6:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 24
 // LLVM: store i32 %[[BITS6]], ptr %[[P6]], align 4
 // LLVM-DAG: %[[E7:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 7
 // LLVM-DAG: %[[BITS7:.*]] = bitcast <2 x half> %[[E7]] to i32
-// LLVM-DAG: %[[P7:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 7
+// LLVM-DAG: %[[P7:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 28
 // LLVM: store i32 %[[BITS7]], ptr %[[P7]], align 4
 // LLVM: ret void
 DEVICE void load_b_f16_row(int *dst, const int *src, unsigned stride) {
@@ -139,15 +139,15 @@ DEVICE void load_b_f16_col(int *dst, const int *src, unsigned stride) {
 // LLVM: store i32 %[[BITS0]], ptr %[[P0:.*]], align 4
 // LLVM-DAG: %[[E1:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 1
 // LLVM-DAG: %[[BITS1:.*]] = bitcast <2 x half> %[[E1]] to i32
-// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 1
+// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 4
 // LLVM: store i32 %[[BITS1]], ptr %[[P1]], align 4
 // LLVM-DAG: %[[E2:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 2
 // LLVM-DAG: %[[BITS2:.*]] = bitcast <2 x half> %[[E2]] to i32
-// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 2
+// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 8
 // LLVM: store i32 %[[BITS2]], ptr %[[P2]], align 4
 // LLVM-DAG: %[[E3:.*]] = extractvalue { <2 x half>, <2 x half>, <2 x half>, <2 x half> } %[[RESULT]], 3
 // LLVM-DAG: %[[BITS3:.*]] = bitcast <2 x half> %[[E3]] to i32
-// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i32, ptr %[[DST]], i{{32|64}} 3
+// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 12
 // LLVM: store i32 %[[BITS3]], ptr %[[P3]], align 4
 // LLVM: ret void
 DEVICE void load_c_f16_row(int *dst, const int *src, unsigned stride) {
@@ -174,25 +174,25 @@ DEVICE void load_c_f16_col(int *dst, const int *src, unsigned stride) {
 // LLVM: %[[E0:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 0
 // LLVM: store float %[[E0]], ptr %[[P0:.*]], align 4
 // LLVM-DAG: %[[E1:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 1
-// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 1
+// LLVM-DAG: %[[P1:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 4
 // LLVM: store float %[[E1]], ptr %[[P1]], align 4
 // LLVM-DAG: %[[E2:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 2
-// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 2
+// LLVM-DAG: %[[P2:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 8
 // LLVM: store float %[[E2]], ptr %[[P2]], align 4
 // LLVM-DAG: %[[E3:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 3
-// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 3
+// LLVM-DAG: %[[P3:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 12
 // LLVM: store float %[[E3]], ptr %[[P3]], align 4
 // LLVM-DAG: %[[E4:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 4
-// LLVM-DAG: %[[P4:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 4
+// LLVM-DAG: %[[P4:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 16
 // LLVM: store float %[[E4]], ptr %[[P4]], align 4
 // LLVM-DAG: %[[E5:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 5
-// LLVM-DAG: %[[P5:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 5
+// LLVM-DAG: %[[P5:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 20
 // LLVM: store float %[[E5]], ptr %[[P5]], align 4
 // LLVM-DAG: %[[E6:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 6
-// LLVM-DAG: %[[P6:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 6
+// LLVM-DAG: %[[P6:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 24
 // LLVM: store float %[[E6]], ptr %[[P6]], align 4
 // LLVM-DAG: %[[E7:.*]] = extractvalue { float, float, float, float, float, float, float, float } %[[RESULT]], 7
-// LLVM-DAG: %[[P7:.*]] = getelementptr{{.*}} float, ptr %[[DST]], i{{32|64}} 7
+// LLVM-DAG: %[[P7:.*]] = getelementptr{{.*}} i8, ptr %[[DST]], i{{32|64}} 28
 // LLVM: store float %[[E7]], ptr %[[P7]], align 4
 // LLVM: ret void
 DEVICE void load_c_f32_row(float *dst, const float *src, unsigned stride) {

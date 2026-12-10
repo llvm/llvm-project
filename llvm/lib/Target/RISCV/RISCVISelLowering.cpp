@@ -20279,12 +20279,12 @@ static SDValue combinePExtWideningAddSub(SDNode *N, SelectionDAG &DAG,
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
   if (IsSExt) {
-    unsigned Opc = Opcode == ISD::ADD ? RISCVISD::PM2ADD_H : RISCVISD::PM2SUB_H;
+    unsigned Opc = Opcode == ISD::ADD ? RISCVISD::PM2ADD : RISCVISD::PM2SUB;
     return DAG.getNode(Opc, DL, VT, Zip, Ones);
   }
 
   if (Opcode == ISD::ADD)
-    return DAG.getNode(RISCVISD::PM2ADDU_H, DL, VT, Zip, Ones);
+    return DAG.getNode(RISCVISD::PM2ADDU, DL, VT, Zip, Ones);
 
   return SDValue();
 }
@@ -20363,7 +20363,7 @@ static SDValue combinePExtWideningAddAcc(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
-  unsigned Opc = IsSExt ? RISCVISD::PM2ADDA_H : RISCVISD::PM2ADDAU_H;
+  unsigned Opc = IsSExt ? RISCVISD::PM2ADDA : RISCVISD::PM2ADDAU;
   return DAG.getNode(Opc, DL, VT, Acc, Zip, Ones);
 }
 
@@ -20419,7 +20419,7 @@ static SDValue combinePExtWideningSubAcc(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
-  return DAG.getNode(RISCVISD::PM2SUBA_H, DL, VT, Acc, Zip, Ones);
+  return DAG.getNode(RISCVISD::PM2SUBA, DL, VT, Acc, Zip, Ones);
 }
 
 static SDValue performADDCombine(SDNode *N,
@@ -21291,6 +21291,37 @@ static SDValue combineVMNOTOfSetCC(SDNode *N, SelectionDAG &DAG) {
   return DAG.getNode(RISCVISD::SETCC_VL, SDLoc(N), Cmp.getValueType(),
                      {Cmp.getOperand(0), Cmp.getOperand(1), DAG.getCondCode(CC),
                       Cmp.getOperand(3), Cmp.getOperand(4), Cmp.getOperand(5)});
+}
+
+// Combine the masks of vmerge_vl + vselect:
+//
+// (vmerge_vl Mask, (vselect SelMask, t, f), f, p, vl)
+//   -> (vmerge_vl (and Mask, SelMask), t, f, p, vl)
+// (vmerge_vl Mask, (vselect SelMask, f, t), f, p, vl)
+//   -> (vmerge_vl (and Mask, (not SelMask)), t, f, p, vl)
+//
+// This allows more vmerge_vvms to be folded into their operands.
+static SDValue combineVMergeOfSelect(SDNode *N, SelectionDAG &DAG) {
+  SDValue Mask = N->getOperand(0);
+  SDValue Sel = N->getOperand(1);
+  SDValue False = N->getOperand(2);
+  if (Sel.getOpcode() != ISD::VSELECT || !Sel.hasOneUse())
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue SelMask = Sel.getOperand(0);
+  SDValue True = Sel.getOperand(1);
+  if (True == False) {
+    True = Sel.getOperand(2);
+    SelMask = DAG.getNOT(DL, SelMask, Mask.getValueType());
+  } else if (Sel.getOperand(2) != False) {
+    return SDValue();
+  }
+
+  return DAG.getNode(
+      RISCVISD::VMERGE_VL, DL, N->getValueType(0),
+      DAG.getNode(ISD::AND, DL, Mask.getValueType(), Mask, SelMask), True,
+      False, N->getOperand(3), N->getOperand(4));
 }
 
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
@@ -27447,11 +27478,11 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     if (sd_match(Mask, m_InsertSubvector(m_Undef(), m_Value(SubVec), m_Zero())))
       Mask = SubVec;
 
-    if (!isOneOrOneSplat(Mask))
-      break;
+    if (isOneOrOneSplat(Mask))
+      return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
+                         Passthru, True, VL);
 
-    return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
-                       Passthru, True, VL);
+    return combineVMergeOfSelect(N, DAG);
   }
   case RISCVISD::VMV_V_V_VL: {
     // vmv_v_v passthru, splat(x), vl -> vmv_v_x passthru, x, vl
