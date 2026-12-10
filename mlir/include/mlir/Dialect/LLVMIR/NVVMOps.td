@@ -176,11 +176,15 @@ defvar NVVM_MAX_BLOCK_SIZE_Z = 64;
 
 class NVVM_PureSpecialRangeableRegisterOp<
     string mnemonic, list<Trait> traits = [],
-    list<int> defaultRange = [0, 0]> :
+    list<int> defaultRange = []> :
   NVVM_PureSpecialRegisterOp<mnemonic,
     !listconcat(traits,
       [DeclareOpInterfaceMethods<InferIntRangeInterface, ["inferResultRanges"]>])> {
-  assert !eq(!size(defaultRange), 2), "defaultRange must be [lower, upper]";
+  assert !or(!empty(defaultRange), !eq(!size(defaultRange), 2)),
+         "defaultRange must be empty or [lower, upper]";
+  assert !if(!eq(!size(defaultRange), 2),
+             !gt(defaultRange[1], defaultRange[0]), 1),
+         "defaultRange upper bound must be greater than lower bound";
   let partition = NVVM_IndexSRegPartition;
   let arguments = (ins OptionalAttr<LLVM_ConstantRangeAttr>:$range);
   let assemblyFormat = "(`range` $range^)? attr-dict `:` type($res)";
@@ -203,7 +207,7 @@ class NVVM_PureSpecialRangeableRegisterOp<
         SetIntRangeFn setResultRanges) {
       nvvmInferResultRanges(
           getRange(), getResult(), setResultRanges,
-          }] # !if(!eq(defaultRange[0], defaultRange[1]), "std::nullopt",
+          }] # !if(!empty(defaultRange), "std::nullopt",
                    "std::pair<uint32_t, uint32_t>{" # defaultRange[0] #
                        "u, " # defaultRange[1] # "u}") # [{);
     }
