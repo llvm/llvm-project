@@ -2635,6 +2635,7 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::FSUB, VT, Default);
   setOperationAction(ISD::FTRUNC, VT, Default);
   setOperationAction(ISD::GET_ACTIVE_LANE_MASK, VT, Default);
+  setOperationAction(ISD::INSERT_SUBVECTOR, VT, PreferNEON ? Legal : Expand);
   setOperationAction(ISD::INSERT_VECTOR_ELT, VT, Default);
   setOperationAction(ISD::LOAD, VT, PreferNEON ? Legal : Default);
   setOperationAction(ISD::MASKED_UDIV, VT, Default);
