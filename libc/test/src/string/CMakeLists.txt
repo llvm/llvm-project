@@ -35,6 +35,7 @@ add_libc_test(
   SRCS
     memmem_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.string.memmem
 )
 
@@ -374,6 +375,16 @@ add_libc_test(
     strtok_r_test.cpp
   DEPENDS
     libc.src.string.strtok_r
+)
+
+add_libc_test(
+  strverscmp_test
+  SUITE
+    libc-string-tests
+  SRCS
+    strverscmp_test.cpp
+  DEPENDS
+    libc.src.string.strverscmp
 )
 
 add_libc_test(

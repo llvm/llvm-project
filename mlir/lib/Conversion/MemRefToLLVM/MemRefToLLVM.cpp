@@ -559,8 +559,11 @@ public:
     Value allocatedPtr;
     if (auto unrankedTy =
             llvm::dyn_cast<UnrankedMemRefType>(op.getMemref().getType())) {
-      auto elementPtrTy = LLVM::LLVMPointerType::get(
-          rewriter.getContext(), unrankedTy.getMemorySpaceAsInt());
+      FailureOr<unsigned> maybeAddressSpace =
+          getTypeConverter()->getMemRefAddressSpace(unrankedTy);
+      assert(succeeded(maybeAddressSpace) && "unsupported address space");
+      auto elementPtrTy =
+          LLVM::LLVMPointerType::get(rewriter.getContext(), *maybeAddressSpace);
       allocatedPtr = UnrankedMemRefDescriptor::allocatedPtr(
           rewriter, op.getLoc(),
           UnrankedMemRefDescriptor(adaptor.getMemref())
@@ -2024,8 +2027,11 @@ public:
       MemRefDescriptor desc(adaptor.getSource());
       alignedPtr = desc.alignedPtr(rewriter, extractOp->getLoc());
     } else {
-      auto elementPtrTy = LLVM::LLVMPointerType::get(
-          rewriter.getContext(), sourceTy.getMemorySpaceAsInt());
+      FailureOr<unsigned> maybeAddressSpace =
+          getTypeConverter()->getMemRefAddressSpace(sourceTy);
+      assert(succeeded(maybeAddressSpace) && "unsupported address space");
+      auto elementPtrTy =
+          LLVM::LLVMPointerType::get(rewriter.getContext(), *maybeAddressSpace);
 
       UnrankedMemRefDescriptor desc(adaptor.getSource());
       Value descPtr = desc.memRefDescPtr(rewriter, extractOp->getLoc());

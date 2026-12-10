@@ -3,23 +3,11 @@ add_flang_library(FIRAnalysis
   ArraySectionAnalyzer.cpp
   TBAAForest.cpp
 
-  DEPENDS
-  CUFDialect
-  FIRDialect
-  FIRSupport
-  HLFIRDialect
-
   LINK_LIBS
   CUFDialect
   FIRDialect
   FIRSupport
   HLFIRDialect
-
-  MLIR_DEPS
-  MLIRIR
-  MLIROpenACCDialect
-  MLIROpenACCUtils
-  MLIROpenMPDialect
 
   MLIR_LIBS
   MLIRAnalysisBase

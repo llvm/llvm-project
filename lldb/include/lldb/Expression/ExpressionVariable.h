@@ -37,7 +37,7 @@ public:
     return GetValueObject()->GetByteSize();
   }
 
-  ConstString GetName() { return m_frozen_sp->GetName(); }
+  ConstString GetName() { return ConstString(m_frozen_sp->GetName()); }
 
   lldb::ValueObjectSP GetValueObject() {
     lldb::ValueObjectSP dyn_sp =
@@ -66,7 +66,7 @@ public:
     m_frozen_sp->GetValue().SetCompilerType(compiler_type);
   }
 
-  void SetName(llvm::StringRef name) { m_frozen_sp->SetName(name); }
+  void SetName(std::string name) { m_frozen_sp->SetName(std::move(name)); }
 
   /// This function is used to copy the address-of m_live_sp into m_frozen_sp.
   /// It is necessary because the results of certain cast and pointer-

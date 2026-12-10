@@ -157,8 +157,11 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
   // Additionally, we don't use AGPRs at occupancy levels above 1 so there
   // is no need for this pass in that case, either.
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (!ST.hasGFX90AInsts() || MFI.getMinWavesPerEU() > 1)
+  if (!ST.hasGFX90AInsts() || MFI.getMinWavesPerEU() > 1) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, needs gfx90a insts and "
+                         "min waves per EU of 1\n");
     return false;
+  }
 
   RegionsWithExcessArchVGPR.resize(DAG.Regions.size());
   RegionsWithExcessArchVGPR.reset();
@@ -168,8 +171,11 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
       RegionsWithExcessArchVGPR[Region] = true;
   }
 
-  if (RegionsWithExcessArchVGPR.none())
+  if (RegionsWithExcessArchVGPR.none()) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, no region exceeds "
+                      << ST.getAddressableNumArchVGPRs() << " ArchVGPRs\n");
     return false;
+  }
 
   LLVM_DEBUG(dbgs() << "RewriteMFMAForm: " << RegionsWithExcessArchVGPR.count()
                     << '/' << DAG.Regions.size()

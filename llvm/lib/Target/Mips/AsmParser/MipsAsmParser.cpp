@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -748,6 +749,12 @@ public:
   }
 
   bool isR5900() const { return (getSTI().hasFeature(Mips::FeatureR5900)); }
+  bool isLoongson2E() const {
+    return getSTI().hasFeature(Mips::FeatureLoongson2E);
+  }
+  bool isLoongson2F() const {
+    return getSTI().hasFeature(Mips::FeatureLoongson2F);
+  }
 
   bool inPicMode() {
     return IsPicEnabled;
@@ -4849,6 +4856,37 @@ bool MipsAsmParser::expandDivRem(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
       TOut.getStreamer().emitLabel(BrTarget);
   }
 
+  // Like GAS, check signed division for overflow (the most negative value
+  // divided by -1) and break or trap with code 6. This needs $at, so skip
+  // it after .set noat.
+  if (Signed && canUseATReg()) {
+    MCRegister ATReg = getATReg(IDLoc);
+    MCSymbol *OvfTarget = Context.createTempSymbol();
+    MCOperand OvfLabel =
+        MCOperand::createExpr(MCSymbolRefExpr::create(OvfTarget, Context));
+    if (loadImmediate(-1, ATReg, MCRegister(), !IsMips64, false, IDLoc, Out,
+                      STI))
+      return true;
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BNE, RtReg, ATReg, OvfLabel, IDLoc, STI);
+      TOut.emitNop(IDLoc, STI);
+    });
+    if (loadImmediate(IsMips64 ? std::numeric_limits<int64_t>::min()
+                               : std::numeric_limits<int32_t>::min(),
+                      ATReg, MCRegister(), !IsMips64, false, IDLoc, Out, STI))
+      return true;
+    if (UseTraps) {
+      TOut.emitRRI(Mips::TEQ, RsReg, ATReg, 0x6, IDLoc, STI);
+    } else {
+      emitWithFilledDelaySlot([&] {
+        TOut.emitRRX(Mips::BNE, RsReg, ATReg, OvfLabel, IDLoc, STI);
+        TOut.emitNop(IDLoc, STI);
+      });
+      TOut.emitII(Mips::BREAK, 0x6, 0, IDLoc, STI);
+    }
+    TOut.getStreamer().emitLabel(OvfTarget);
+  }
+
   TOut.emitR(isDiv ? Mips::MFLO : Mips::MFHI, RdReg, IDLoc, STI);
   return false;
 }
@@ -5409,33 +5447,29 @@ bool MipsAsmParser::expandRotation(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
     return true;
   }
 
-  if (hasMips32()) {
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::ROL:
-      FirstShift = Mips::SRLV;
-      SecondShift = Mips::SLLV;
-      break;
-    case Mips::ROR:
-      FirstShift = Mips::SLLV;
-      SecondShift = Mips::SRLV;
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRR(Mips::SUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
-    TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
-    return false;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::ROL:
+    FirstShift = Mips::SRLV;
+    SecondShift = Mips::SLLV;
+    break;
+  case Mips::ROR:
+    FirstShift = Mips::SLLV;
+    SecondShift = Mips::SRLV;
+    break;
   }
 
-  return true;
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRR(Mips::SUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
+  TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandRotationImm(MCInst &Inst, SMLoc IDLoc,
@@ -5468,37 +5502,33 @@ bool MipsAsmParser::expandRotationImm(MCInst &Inst, SMLoc IDLoc,
     return true;
   }
 
-  if (hasMips32()) {
-    if (ImmValue == 0) {
-      TOut.emitRRI(Mips::SRL, DReg, SReg, 0, Inst.getLoc(), STI);
-      return false;
-    }
-
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::ROLImm:
-      FirstShift = Mips::SLL;
-      SecondShift = Mips::SRL;
-      break;
-    case Mips::RORImm:
-      FirstShift = Mips::SRL;
-      SecondShift = Mips::SLL;
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue, Inst.getLoc(), STI);
-    TOut.emitRRI(SecondShift, DReg, SReg, 32 - ImmValue, Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
+  if (ImmValue == 0) {
+    TOut.emitRRI(Mips::SRL, DReg, SReg, 0, Inst.getLoc(), STI);
     return false;
   }
 
-  return true;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::ROLImm:
+    FirstShift = Mips::SLL;
+    SecondShift = Mips::SRL;
+    break;
+  case Mips::RORImm:
+    FirstShift = Mips::SRL;
+    SecondShift = Mips::SLL;
+    break;
+  }
+
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue, Inst.getLoc(), STI);
+  TOut.emitRRI(SecondShift, DReg, SReg, 32 - ImmValue, Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandDRotation(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
@@ -5534,33 +5564,29 @@ bool MipsAsmParser::expandDRotation(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
     return true;
   }
 
-  if (hasMips64()) {
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::DROL:
-      FirstShift = Mips::DSRLV;
-      SecondShift = Mips::DSLLV;
-      break;
-    case Mips::DROR:
-      FirstShift = Mips::DSLLV;
-      SecondShift = Mips::DSRLV;
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRR(Mips::DSUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
-    TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
-    return false;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::DROL:
+    FirstShift = Mips::DSRLV;
+    SecondShift = Mips::DSLLV;
+    break;
+  case Mips::DROR:
+    FirstShift = Mips::DSLLV;
+    SecondShift = Mips::DSRLV;
+    break;
   }
 
-  return true;
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRR(Mips::DSUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
+  TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandDRotationImm(MCInst &Inst, SMLoc IDLoc,
@@ -5602,58 +5628,54 @@ bool MipsAsmParser::expandDRotationImm(MCInst &Inst, SMLoc IDLoc,
     return false;
   }
 
-  if (hasMips64()) {
-    if (ImmValue == 0) {
-      TOut.emitRRI(Mips::DSRL, DReg, SReg, 0, Inst.getLoc(), STI);
-      return false;
-    }
-
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::DROLImm:
-      if ((ImmValue >= 1) && (ImmValue <= 31)) {
-        FirstShift = Mips::DSLL;
-        SecondShift = Mips::DSRL32;
-      }
-      if (ImmValue == 32) {
-        FirstShift = Mips::DSLL32;
-        SecondShift = Mips::DSRL32;
-      }
-      if ((ImmValue >= 33) && (ImmValue <= 63)) {
-        FirstShift = Mips::DSLL32;
-        SecondShift = Mips::DSRL;
-      }
-      break;
-    case Mips::DRORImm:
-      if ((ImmValue >= 1) && (ImmValue <= 31)) {
-        FirstShift = Mips::DSRL;
-        SecondShift = Mips::DSLL32;
-      }
-      if (ImmValue == 32) {
-        FirstShift = Mips::DSRL32;
-        SecondShift = Mips::DSLL32;
-      }
-      if ((ImmValue >= 33) && (ImmValue <= 63)) {
-        FirstShift = Mips::DSRL32;
-        SecondShift = Mips::DSLL;
-      }
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue % 32, Inst.getLoc(), STI);
-    TOut.emitRRI(SecondShift, DReg, SReg, (32 - ImmValue % 32) % 32,
-                 Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
+  if (ImmValue == 0) {
+    TOut.emitRRI(Mips::DSRL, DReg, SReg, 0, Inst.getLoc(), STI);
     return false;
   }
 
-  return true;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::DROLImm:
+    if ((ImmValue >= 1) && (ImmValue <= 31)) {
+      FirstShift = Mips::DSLL;
+      SecondShift = Mips::DSRL32;
+    }
+    if (ImmValue == 32) {
+      FirstShift = Mips::DSLL32;
+      SecondShift = Mips::DSRL32;
+    }
+    if ((ImmValue >= 33) && (ImmValue <= 63)) {
+      FirstShift = Mips::DSLL32;
+      SecondShift = Mips::DSRL;
+    }
+    break;
+  case Mips::DRORImm:
+    if ((ImmValue >= 1) && (ImmValue <= 31)) {
+      FirstShift = Mips::DSRL;
+      SecondShift = Mips::DSLL32;
+    }
+    if (ImmValue == 32) {
+      FirstShift = Mips::DSRL32;
+      SecondShift = Mips::DSLL32;
+    }
+    if ((ImmValue >= 33) && (ImmValue <= 63)) {
+      FirstShift = Mips::DSRL32;
+      SecondShift = Mips::DSLL;
+    }
+    break;
+  }
+
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue % 32, Inst.getLoc(), STI);
+  TOut.emitRRI(SecondShift, DReg, SReg, (32 - ImmValue % 32) % 32,
+               Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandAbs(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
@@ -8022,7 +8044,12 @@ bool MipsAsmParser::parseSetArchDirective() {
           .Case("mips64r6", "mips64r6")
           .Case("octeon", "cnmips")
           .Case("octeon+", "cnmipsp")
-          .Case("r4000", "mips3") // This is an implementation of Mips3.
+          // These are implementations of Mips1, Mips2 and Mips3.
+          .Cases({"r2000", "r3000"}, "mips1")
+          .Case("r6000", "mips2")
+          .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"},
+                 "mips3")
+          .Cases({"loongson2e", "loongson2f"}, "mips3")
           .Default("");
 
   if (ArchFeatureName.empty())

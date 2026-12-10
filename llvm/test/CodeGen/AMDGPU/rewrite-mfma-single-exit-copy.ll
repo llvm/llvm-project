@@ -312,6 +312,9 @@ define amdgpu_kernel void @single_exit_copy(
 ; CHECK-NEXT:    v_pk_add_f32 v[248:249], v[248:249], v[248:249]
 ; CHECK-NEXT:    v_pk_add_f32 v[246:247], v[246:247], v[246:247]
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
+; CHECK-NEXT:    .p2align 3
+; CHECK-NEXT:  ; %bb.2: ; %loop
+; CHECK-NEXT:    ; in Loop: Header=BB0_1 Depth=1
 ; CHECK-NEXT:    v_add_f32_e64 v244, v244, v244
 ; CHECK-NEXT:    v_add_f32_e64 v245, v245, v245
 ; CHECK-NEXT:    v_pk_add_f32 v[242:243], v[242:243], v[242:243]
@@ -438,7 +441,7 @@ define amdgpu_kernel void @single_exit_copy(
 ; CHECK-NEXT:    s_cmp_lt_i32 s1, s0
 ; CHECK-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[0:1]
 ; CHECK-NEXT:    s_cbranch_scc1 .LBB0_1
-; CHECK-NEXT:  ; %bb.2: ; %exit
+; CHECK-NEXT:  ; %bb.3: ; %exit
 ; CHECK-NEXT:  .Ltmp1:
 ; CHECK-NEXT:    .loc 1 10 1 is_stmt 1 ; test:10:1
 ; CHECK-NEXT:    v_accvgpr_write_b32 a8, s8

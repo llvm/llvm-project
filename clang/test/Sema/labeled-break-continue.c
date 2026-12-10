@@ -1,6 +1,5 @@
 // RUN: %clang_cc1 -std=c2y -verify -Wunused -fsyntax-only -fblocks %s
-// RUN: %clang_cc1 -std=c23 -verify -Wunused -fsyntax-only -fblocks -fnamed-loops %s
-// RUN: %clang_cc1 -x c++ -verify -Wunused -fsyntax-only -fblocks -fnamed-loops %s
+// RUN: %clang_cc1 -x c++ -std=c++2d -verify -Wunused -fsyntax-only -fblocks %s
 
 void f1() {
   l1: while (true) {
