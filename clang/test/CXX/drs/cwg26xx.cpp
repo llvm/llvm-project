@@ -270,6 +270,22 @@ void f() {
 }
 } // namespace cwg2654
 
+namespace cwg2656 { // cwg2656: 24 drafting 2022-11-11
+#if __cplusplus >= 202002L
+void f() {
+  auto l = []() consteval { return 42; }; // #cwg2656-l
+  auto x = &*l;
+  // since-cxx20-error@-1 {{call to immediate function 'cwg2656::f()::(lambda)::operator int (*)()' is not a constant expression}}
+  //   since-cxx20-note@-2 {{pointer to a consteval declaration is not a constant expression}}
+  //   since-cxx20-note@#cwg2656-l {{declared here}}
+#if __cplusplus >= 202302L
+  constexpr int y = (+l)();
+  static_assert(y == 42, "");
+#endif
+}
+#endif
+} // namespace cwg2656
+
 // cwg2660: na
 
 namespace cwg2681 { // cwg2681: 17

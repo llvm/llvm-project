@@ -19164,6 +19164,11 @@ static void EvaluateAndDiagnoseImmediateInvocation(
           << Context->Decl;
       SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
     }
+    // The conversion functions and the static invoker of a lambda are immediate
+    // because its call operator is.
+    if (auto *MD = dyn_cast<CXXMethodDecl>(FD);
+        MD && (MD->isLambdaStaticInvoker() || isLambdaConversionOperator(MD)))
+      FD = MD->getParent()->getLambdaCallOperator();
     if (!FD->isConsteval())
       SemaRef.DiagnoseImmediateEscalatingReason(FD);
     for (auto &Note : Notes)
