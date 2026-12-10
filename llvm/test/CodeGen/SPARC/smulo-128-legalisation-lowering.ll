@@ -7,51 +7,51 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-LABEL: muloti_test:
 ; SPARC:       ! %bb.0: ! %start
 ; SPARC-NEXT:    save %sp, -96, %sp
-; SPARC-NEXT:    ld [%fp+96], %l2
+; SPARC-NEXT:    ld [%fp+96], %l0
 ; SPARC-NEXT:    mov %i3, %g2
 ; SPARC-NEXT:    mov %i2, %g3
-; SPARC-NEXT:    umul %i1, %l2, %l0
+; SPARC-NEXT:    umul %i1, %l0, %l1
 ; SPARC-NEXT:    rd %y, %i2
-; SPARC-NEXT:    ld [%fp+92], %l1
-; SPARC-NEXT:    umul %i0, %l2, %i3
+; SPARC-NEXT:    ld [%fp+92], %l2
+; SPARC-NEXT:    umul %i0, %l0, %i3
 ; SPARC-NEXT:    rd %y, %g4
 ; SPARC-NEXT:    addcc %i3, %i2, %i2
 ; SPARC-NEXT:    addxcc %g4, 0, %i3
-; SPARC-NEXT:    umul %i1, %l1, %g4
+; SPARC-NEXT:    umul %i1, %l2, %g4
 ; SPARC-NEXT:    rd %y, %l3
 ; SPARC-NEXT:    addcc %g4, %i2, %l4
 ; SPARC-NEXT:    addxcc %l3, 0, %i2
 ; SPARC-NEXT:    addcc %i3, %i2, %i2
 ; SPARC-NEXT:    addxcc %g0, 0, %i3
-; SPARC-NEXT:    umul %i0, %l1, %g4
+; SPARC-NEXT:    umul %i0, %l2, %g4
 ; SPARC-NEXT:    rd %y, %l3
 ; SPARC-NEXT:    addcc %g4, %i2, %i2
 ; SPARC-NEXT:    sra %i0, 31, %g4
-; SPARC-NEXT:    smul %l1, %g4, %l5
-; SPARC-NEXT:    umul %l2, %g4, %l6
+; SPARC-NEXT:    smul %l2, %g4, %l5
+; SPARC-NEXT:    umul %l0, %g4, %l6
 ; SPARC-NEXT:    rd %y, %l7
 ; SPARC-NEXT:    addxcc %l3, %i3, %l3
 ; SPARC-NEXT:    add %l7, %l6, %i3
 ; SPARC-NEXT:    add %i3, %l5, %l5
 ; SPARC-NEXT:    addcc %i2, %l6, %l6
-; SPARC-NEXT:    umul %g2, %l2, %i3
+; SPARC-NEXT:    umul %g2, %l0, %i3
 ; SPARC-NEXT:    rd %y, %i2
 ; SPARC-NEXT:    addxcc %l3, %l5, %l3
-; SPARC-NEXT:    umul %g3, %l2, %l2
+; SPARC-NEXT:    umul %g3, %l0, %l0
 ; SPARC-NEXT:    rd %y, %l5
-; SPARC-NEXT:    addcc %l2, %i2, %i2
-; SPARC-NEXT:    addxcc %l5, 0, %l2
-; SPARC-NEXT:    umul %g2, %l1, %l5
+; SPARC-NEXT:    addcc %l0, %i2, %i2
+; SPARC-NEXT:    addxcc %l5, 0, %l0
+; SPARC-NEXT:    umul %g2, %l2, %l5
 ; SPARC-NEXT:    rd %y, %l7
 ; SPARC-NEXT:    addcc %l5, %i2, %i2
 ; SPARC-NEXT:    addxcc %l7, 0, %l5
-; SPARC-NEXT:    addcc %l2, %l5, %l2
+; SPARC-NEXT:    addcc %l0, %l5, %l0
 ; SPARC-NEXT:    addxcc %g0, 0, %l5
-; SPARC-NEXT:    umul %g3, %l1, %l1
+; SPARC-NEXT:    umul %g3, %l2, %l2
 ; SPARC-NEXT:    rd %y, %l7
-; SPARC-NEXT:    addcc %l1, %l2, %l1
+; SPARC-NEXT:    addcc %l2, %l0, %l0
 ; SPARC-NEXT:    addxcc %l7, %l5, %l2
-; SPARC-NEXT:    addcc %l0, %l1, %l0
+; SPARC-NEXT:    addcc %l1, %l0, %l0
 ; SPARC-NEXT:    addxcc %l4, %l2, %l1
 ; SPARC-NEXT:    addxcc %l6, 0, %l2
 ; SPARC-NEXT:    addxcc %l3, 0, %l3
@@ -153,29 +153,29 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC64-NEXT:    mov %g0, %o2
 ; SPARC64-NEXT:    call __multi3
 ; SPARC64-NEXT:    mov %i3, %o3
-; SPARC64-NEXT:    mov %g0, %g2
-; SPARC64-NEXT:    srl %i3, 0, %i0
-; SPARC64-NEXT:    srlx %i1, 32, %g3
-; SPARC64-NEXT:    mulx %g3, %i0, %g4
-; SPARC64-NEXT:    srl %i1, 0, %g5
-; SPARC64-NEXT:    mulx %g5, %i0, %i5
-; SPARC64-NEXT:    srlx %i5, 32, %i0
-; SPARC64-NEXT:    add %g4, %i0, %i0
-; SPARC64-NEXT:    srlx %i0, 32, %g4
-; SPARC64-NEXT:    srl %i0, 0, %i0
+; SPARC64-NEXT:    mov %g0, %i0
+; SPARC64-NEXT:    srl %i3, 0, %i5
+; SPARC64-NEXT:    srlx %i1, 32, %g2
+; SPARC64-NEXT:    mulx %g2, %i5, %g3
+; SPARC64-NEXT:    srl %i1, 0, %g4
+; SPARC64-NEXT:    mulx %g4, %i5, %i5
+; SPARC64-NEXT:    srlx %i5, 32, %g5
+; SPARC64-NEXT:    add %g3, %g5, %g3
+; SPARC64-NEXT:    srlx %g3, 32, %g5
+; SPARC64-NEXT:    srl %g3, 0, %g3
 ; SPARC64-NEXT:    srlx %i3, 32, %l0
-; SPARC64-NEXT:    mulx %g5, %l0, %i3
-; SPARC64-NEXT:    add %i3, %i0, %i3
-; SPARC64-NEXT:    srlx %i3, 32, %i0
-; SPARC64-NEXT:    add %g4, %i0, %i0
-; SPARC64-NEXT:    mulx %g3, %l0, %g3
-; SPARC64-NEXT:    add %g3, %i0, %i0
-; SPARC64-NEXT:    add %o1, %i0, %i0
-; SPARC64-NEXT:    cmp %i0, %o1
-; SPARC64-NEXT:    movcs %xcc, 1, %g2
-; SPARC64-NEXT:    srl %g2, 0, %g2
-; SPARC64-NEXT:    add %o0, %g2, %l0
-; SPARC64-NEXT:    srax %l0, 63, %l1
+; SPARC64-NEXT:    mulx %g4, %l0, %i3
+; SPARC64-NEXT:    add %i3, %g3, %i3
+; SPARC64-NEXT:    srlx %i3, 32, %g3
+; SPARC64-NEXT:    add %g5, %g3, %g3
+; SPARC64-NEXT:    mulx %g2, %l0, %g2
+; SPARC64-NEXT:    add %g2, %g3, %g2
+; SPARC64-NEXT:    add %o1, %g2, %l0
+; SPARC64-NEXT:    cmp %l0, %o1
+; SPARC64-NEXT:    movcs %xcc, 1, %i0
+; SPARC64-NEXT:    srl %i0, 0, %i0
+; SPARC64-NEXT:    add %o0, %i0, %l1
+; SPARC64-NEXT:    srax %l1, 63, %l2
 ; SPARC64-NEXT:    srax %i2, 63, %o2
 ; SPARC64-NEXT:    mov %g0, %o0
 ; SPARC64-NEXT:    mov %i1, %o1
@@ -185,15 +185,15 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC64-NEXT:    mov %g0, %g2
 ; SPARC64-NEXT:    mov %g0, %g3
 ; SPARC64-NEXT:    mov %g0, %g4
-; SPARC64-NEXT:    add %o1, %i0, %i0
+; SPARC64-NEXT:    add %o1, %l0, %i0
 ; SPARC64-NEXT:    cmp %i0, %o1
 ; SPARC64-NEXT:    movcs %xcc, 1, %i1
 ; SPARC64-NEXT:    srl %i1, 0, %i1
 ; SPARC64-NEXT:    add %o0, %i1, %i1
 ; SPARC64-NEXT:    srax %i1, 63, %g5
-; SPARC64-NEXT:    add %l1, %g5, %g5
-; SPARC64-NEXT:    add %l0, %i1, %i1
-; SPARC64-NEXT:    cmp %i1, %l0
+; SPARC64-NEXT:    add %l2, %g5, %g5
+; SPARC64-NEXT:    add %l1, %i1, %i1
+; SPARC64-NEXT:    cmp %i1, %l1
 ; SPARC64-NEXT:    movcs %xcc, 1, %g2
 ; SPARC64-NEXT:    srl %g2, 0, %g2
 ; SPARC64-NEXT:    add %g5, %g2, %g2

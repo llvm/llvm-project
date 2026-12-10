@@ -1229,6 +1229,15 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
   Reqs.addRequirements(getSymbolicOperandRequirements(
       SPIRV::OperandCategory::DecorationOperand, Dec, ST, Reqs));
 
+  // The integer wrap decorations need ArithmeticPoisonKHR, see
+  // handleMIFlagDecoration.
+  if ((Dec == SPIRV::Decoration::NoSignedWrap ||
+       Dec == SPIRV::Decoration::NoUnsignedWrap) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Reqs.addExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
+    Reqs.addCapability(SPIRV::Capability::PoisonFreezeKHR);
+  }
+
   if (Dec == SPIRV::Decoration::BuiltIn) {
     int64_t BuiltInOp = MI.getOperand(DecIndex + 1).getImm();
     auto BuiltIn = static_cast<SPIRV::BuiltIn::BuiltIn>(BuiltInOp);
@@ -3203,7 +3212,13 @@ static bool handleMIFlagDecoration(
     buildOpDecorate(I.getOperand(0).getReg(), MIRBuilder, Dec, DecArgs);
     Changed = true;
   };
-  if (TII.canUseIntegerWrapDecoration(I)) {
+  // An overflow under NoSignedWrap/NoUnsignedWrap is undefined behavior unless
+  // the ArithmeticPoisonKHR execution mode makes it poison, as nsw/nuw are in
+  // LLVM IR. That execution mode needs SPV_KHR_poison_freeze, so only emit the
+  // decorations when it can be used. addOpDecorateReqs then requires
+  // PoisonFreezeKHR, which declares ArithmeticPoisonKHR on every entry point.
+  if (TII.canUseIntegerWrapDecoration(I) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
     if (I.getFlag(MachineInstr::MIFlag::NoSWrap) &&
         getSymbolicOperandRequirements(
             SPIRV::OperandCategory::DecorationOperand,

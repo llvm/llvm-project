@@ -33,7 +33,7 @@ static bool isNonIntegralPtr(Type *Ty, const DataLayout &DL) {
          DL.isNonIntegralAddressSpace(ScalarTy->getPointerAddressSpace());
 }
 
-std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Instruction *> Bndl) {
+std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Value *> Bndl) {
   LLVM_DEBUG(dbgs() << DEBUG_PREFIX << "canVectorize() Bundle:\n";
              VecUtils::dump(Bndl));
   const auto &LegalityRes = Legality->canVectorizeLSV(Bndl);
@@ -333,7 +333,9 @@ Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Constants) {
 }
 
 bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
-  if (!canVectorize(Stores))
+  // TODO: Remove this copy.
+  SmallVector<Value *> StoresVals(Stores.begin(), Stores.end());
+  if (!canVectorize(StoresVals))
     return false;
   SmallVector<Value *, 4> Operands;
   Operands.reserve(Stores.size());
@@ -367,7 +369,9 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
       TypeVec.push_back(Op->getType());
     }
 
-    std::optional<Type *> LoadsVecTy = canVectorize(Loads);
+    // TODO: Remove this copy.
+    SmallVector<Value *> LoadsVals(Loads.begin(), Loads.end());
+    std::optional<Type *> LoadsVecTy = canVectorize(LoadsVals);
 
     if (!LoadsVecTy) {
       // TODO: Add an optimization remark
@@ -415,7 +419,9 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
 
 LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
                                        Region &Rgn) {
-  auto VecTy = canVectorize(Loads);
+  // TODO: Remove this copy.
+  SmallVector<Value *> LoadsVals(Loads.begin(), Loads.end());
+  auto VecTy = canVectorize(LoadsVals);
   if (!VecTy)
     return nullptr;
 
