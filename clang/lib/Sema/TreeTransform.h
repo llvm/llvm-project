@@ -8436,9 +8436,16 @@ TreeTransform<Derived>::TransformCompoundStmt(CompoundStmt *S,
                                               bool IsStmtExpr) {
   Sema::CompoundScopeRAII CompoundScope(getSema());
   Sema::FPFeaturesStateRAII FPSave(getSema());
-  if (S->hasStoredFPFeatures())
+  // The stored features of a function body are relative to the language
+  // options, and those of a nested statement or a statement expression to the
+  // enclosing state.
+  if (getSema().getCurFunction()->CompoundScopes.size() == 1 && !IsStmtExpr) {
+    getSema().resetFPOptions(S->getStoredFPFeaturesOrDefault().applyOverrides(
+        getSema().getLangOpts()));
+  } else if (S->hasStoredFPFeatures()) {
     getSema().resetFPOptions(
-        S->getStoredFPFeatures().applyOverrides(getSema().getLangOpts()));
+        S->getStoredFPFeatures().applyOverrides(getSema().getCurFPFeatures()));
+  }
 
   bool SubStmtInvalid = false;
   bool SubStmtChanged = false;
@@ -18759,8 +18766,11 @@ TreeTransform<Derived>::TransformCapturedStmt(CapturedStmt *S) {
   }
   getSema().ActOnCapturedRegionStart(Loc, /*CurScope*/nullptr,
                                      S->getCapturedRegionKind(), Params);
+  // A compound statement body is parsed without an enclosing compound scope.
   StmtResult Body;
-  {
+  if (isa<CompoundStmt>(S->getCapturedStmt())) {
+    Body = getDerived().TransformStmt(S->getCapturedStmt());
+  } else {
     Sema::CompoundScopeRAII CompoundScope(getSema());
     Body = getDerived().TransformStmt(S->getCapturedStmt());
   }

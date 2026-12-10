@@ -514,10 +514,14 @@ StmtResult Sema::ActOnCompoundStmt(SourceLocation L, SourceLocation R,
   // Calculate difference between FP options in this compound statement and in
   // the enclosing one. If this is a function body, take the difference against
   // default options. In this case the difference will indicate options that are
-  // changed upon entry to the statement.
-  FPOptions FPO = (getCurFunction()->CompoundScopes.size() == 1)
-                      ? FPOptions(getLangOpts())
-                      : getCurCompoundScope().InitialFPFeatures;
+  // changed upon entry to the statement. A statement expression in a default
+  // argument or initializer is instantiated inside the function that uses it,
+  // so take the difference against the enclosing state even if it is the
+  // outermost statement of its scope.
+  bool IsOutermost = getCurFunction()->CompoundScopes.size() == 1 &&
+                     !(isStmtExpr && isCheckingDefaultArgumentOrInitializer());
+  FPOptions FPO = IsOutermost ? FPOptions(getLangOpts())
+                              : getCurCompoundScope().InitialFPFeatures;
   FPOptionsOverride FPDiff = getCurFPFeatures().getChangesFrom(FPO);
 
   return CompoundStmt::Create(Context, Elts, FPDiff, L, R);

@@ -78,8 +78,120 @@ float fp_reassoc_default_arg_member(float a) {
   return template_default_arg_member(a);
 }
 
+// A nested block with another pragma keeps the reassoc pragma of the enclosing
+// block in a template.
+template <typename... Ts>
+float template_nested(Ts... xs) {
+#pragma clang fp reassociate(on)
+  {
+#pragma clang fp reciprocal(on)
+    return (xs / ...);
+  }
+}
+
+float fp_reassoc_nested_template(float a, float b, float c) {
+  // CHECK-LABEL: define {{.*}}@_Z26fp_reassoc_nested_templatefff(
+  // CHECK: %[[M:.+]] = fmul reassoc arcp float %a, %c
+  // CHECK-NEXT: fdiv reassoc arcp float %[[M]], %b
+  return template_nested(a, b, c);
+}
+
+// A nested block can turn off the reassoc pragma of the enclosing block in a
+// template.
+template <typename... Ts>
+float template_nested_off(Ts... xs) {
+#pragma clang fp reassociate(on)
+  {
+#pragma clang fp reassociate(off)
+    return (xs + ...);
+  }
+}
+
+float fp_reassoc_nested_off_template(float a, float b, float c) {
+  // CHECK-LABEL: define {{.*}}@_Z30fp_reassoc_nested_off_templatefff(
+  // CHECK: %[[A:.+]] = fadd float %b, %c
+  // CHECK-NEXT: fadd float %a, %[[A]]
+  return template_nested_off(a, b, c);
+}
+
+// A lambda body can turn off the reassoc pragma of the enclosing function in a
+// template.
+template <typename... Ts>
+float template_lambda_off(Ts... xs) {
+#pragma clang fp reassociate(on)
+  return [&] {
+#pragma clang fp reassociate(off)
+    return (xs + ...);
+  }();
+}
+
+float fp_reassoc_lambda_off_template(float a, float b, float c) {
+  // CHECK-LABEL: define {{.*}}@_Z30fp_reassoc_lambda_off_templatefff(
+  // CHECK: %[[A:.+]] = fadd float %b, %c
+  // CHECK-NEXT: fadd float %a, %[[A]]
+  return template_lambda_off(a, b, c);
+}
+
+// A captured statement can turn off the reassoc pragma of the enclosing
+// function in a template.
+template <typename... Ts>
+float template_captured_off(Ts... xs) {
+#pragma clang fp reassociate(on)
+  float r;
+#pragma clang __debug captured
+  {
+#pragma clang fp reassociate(off) reciprocal(on)
+    r = (xs / ...);
+  }
+  return r;
+}
+
+float fp_reassoc_captured_off_template(float a, float b, float c) {
+  // CHECK-LABEL: define {{.*}}@_Z32fp_reassoc_captured_off_templatefff(
+  // CHECK: %[[D:.+]] = fdiv arcp float %b, %c
+  // CHECK-NEXT: fdiv arcp float %a, %[[D]]
+  return template_captured_off(a, b, c);
+}
+
+// A statement expression in a default argument of a local class can turn off
+// the reassoc pragma of the enclosing function in a template.
+template <typename... Ts>
+float template_local_default_arg_off(Ts... xs) {
+#pragma clang fp reassociate(on)
+  struct Local {
+    static float get(float x = ({
+#pragma clang fp reassociate(off)
+      (Ts(func(1.0f)) + ...);
+    })) { return x; }
+  };
+  return Local::get();
+}
+
+float fp_reassoc_local_default_arg_off_template(float a, float b) {
+  // CHECK-LABEL: define {{.*}}@_Z41fp_reassoc_local_default_arg_off_templateff(
+  // CHECK: %[[C1:.+]] = tail call noundef float @_Z4funcf(float noundef 1.000000e+00)
+  // CHECK-NEXT: %[[C2:.+]] = tail call noundef float @_Z4funcf(float noundef 1.000000e+00)
+  // CHECK-NEXT: fadd float %[[C1]], %[[C2]]
+  return template_local_default_arg_off(a, b);
+}
+
 // File Scoping should work across functions
 #pragma clang fp reassociate(on)
+// A statement expression in a mem-initializer of a template keeps the file
+// scope pragma.
+struct MemInit {
+  float r;
+  template <typename... Ts>
+  MemInit(Ts... xs) : r(({ (xs + ...); })) {}
+};
+
+float fp_file_scope_mem_init_template(float a, float b, float c) {
+  // CHECK-LABEL: define {{.*}}@_Z31fp_file_scope_mem_init_templatefff(
+  // CHECK: %[[A:.+]] = fadd reassoc float %b, %c
+  // CHECK-NEXT: fadd reassoc float %a, %[[A]]
+  return MemInit(a, b, c).r;
+}
+
 float fp_file_scope_on(float a, float b, float c) {
   // CHECK: _Z16fp_file_scope_onfff
   // CHECK: %[[M1:.+]] = fmul reassoc float %a, %c
