@@ -3779,6 +3779,9 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
         match(DataArg, m_Xor(m_Value(Data), m_Value(Key)))) {
       replaceOperand(*II, 0, Data);
       replaceOperand(*II, 1, Key);
+      II->setAttributes(II->getAttributes()
+                            .removeParamAttributes(II->getContext(), 0)
+                            .removeParamAttributes(II->getContext(), 1));
       return II;
     }
     break;
