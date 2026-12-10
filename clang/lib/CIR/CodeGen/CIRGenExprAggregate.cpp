@@ -456,7 +456,7 @@ public:
   }
 
   void VisitTypeTraitExpr(const TypeTraitExpr *e) {
-    assert(e->isStoredAsComparisonResult() &&
+    assert(e->isStoredAsStrongOrdering() &&
            "expected a strong_ordering type trait with a stored value");
 
     const ComparisonCategoryInfo &cmpInfo =
