@@ -24,12 +24,11 @@ A *a() {
 // CIR:     cir.call @_ZN1AC1Ei(%[[PTR_A]], %[[FIVE]])
 // CIR:     cir.yield
 // CIR:   } cleanup  eh {
-// CIR:     cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void>) -> ()
+// CIR:     cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:     cir.yield
 // CIR:   }
 
 // LLVM: define {{.*}} ptr @_Z1av() {{.*}} personality ptr @__gxx_personality_v0 {
-// LLVM:   %[[RETVAL:.*]] = alloca ptr
 // LLVM:   %[[NEW_RESULT:.*]] = alloca ptr
 // LLVM:   %[[PTR:.*]] = call noalias nonnull ptr @_Znwm(i64 8) #[[ATTR_BUILTIN_NEW:.*]]
 // LLVM:   br label %[[EH_SCOPE:.*]]
@@ -48,15 +47,13 @@ A *a() {
 // LLVM: [[EH_CLEANUP]]:
 // LLVM:   %[[EXN_PTR_PHI:.*]] = phi ptr [ %[[EXN_PTR]], %[[UNWIND]] ]
 // LLVM:   %[[TYPEID_PHI:.*]] = phi i32 [ %[[TYPEID]], %[[UNWIND]] ]
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]]) #[[ATTR_BUILTIN_DEL:.*]]
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[ATTR_BUILTIN_DEL:.*]]
 // LLVM:   %[[EXN_INSERT:.*]] = insertvalue { ptr, i32 } poison, ptr %[[EXN_PTR_PHI]], 0
 // LLVM:   %[[EXN_INSERT_2:.*]] = insertvalue { ptr, i32 } %[[EXN_INSERT]], i32 %[[TYPEID_PHI]], 1
 // LLVM:   resume { ptr, i32 } %[[EXN_INSERT_2]]
 // LLVM: [[EH_SCOPE_END]]:
 // LLVM:   %[[LOAD:.*]] = load ptr, ptr %[[NEW_RESULT]]
-// LLVM:   store ptr %[[LOAD]], ptr %[[RETVAL]]
-// LLVM:   %[[RET:.*]] = load ptr, ptr %[[RETVAL]]
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[LOAD]]
 
 // OGCG: define {{.*}} ptr @_Z1av() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG:   %[[EXN_SLOT:.*]] = alloca ptr
@@ -99,12 +96,11 @@ A *b() {
 // CIR:     cir.call @_ZN1AC1Ei(%[[PTR_A]], %[[FOO]])
 // CIR:     cir.yield
 // CIR:   } cleanup  eh {
-// CIR:     cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void>) -> ()
+// CIR:     cir.call @_ZdlPv(%[[PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:     cir.yield
 // CIR:   }
 
 // LLVM: define {{.*}} ptr @_Z1bv() {{.*}} personality ptr @__gxx_personality_v0 {
-// LLVM:   %[[RETVAL:.*]] = alloca ptr
 // LLVM:   %[[NEW_RESULT:.*]] = alloca ptr
 // LLVM:   %[[PTR:.*]] = call noalias nonnull ptr @_Znwm(i64 8) #[[ATTR_BUILTIN_NEW]]
 // LLVM:   br label %[[EH_SCOPE:.*]]
@@ -126,15 +122,13 @@ A *b() {
 // LLVM: [[EH_CLEANUP]]:
 // LLVM:   %[[EXN_PTR_PHI:.*]] = phi ptr [ %[[EXN_PTR]], %[[UNWIND]] ]
 // LLVM:   %[[TYPEID_PHI:.*]] = phi i32 [ %[[TYPEID]], %[[UNWIND]] ]
-// LLVM:   call void @_ZdlPv(ptr %[[PTR]]) #[[ATTR_BUILTIN_DEL]]
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[PTR]]) #[[ATTR_BUILTIN_DEL]]
 // LLVM:   %[[EXN_INSERT:.*]] = insertvalue { ptr, i32 } poison, ptr %[[EXN_PTR_PHI]], 0
 // LLVM:   %[[EXN_INSERT_2:.*]] = insertvalue { ptr, i32 } %[[EXN_INSERT]], i32 %[[TYPEID_PHI]], 1
 // LLVM:   resume { ptr, i32 } %[[EXN_INSERT_2]]
 // LLVM: [[EH_SCOPE_END]]:
 // LLVM:   %[[LOAD:.*]] = load ptr, ptr %[[NEW_RESULT]]
-// LLVM:   store ptr %[[LOAD]], ptr %[[RETVAL]]
-// LLVM:   %[[RET:.*]] = load ptr, ptr %[[RETVAL]]
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[LOAD]]
 
 // OGCG: define {{.*}} ptr @_Z1bv() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG:   %[[EXN_SLOT:.*]] = alloca ptr
@@ -194,7 +188,6 @@ B *c() {
 // CIR:   }
 
 // LLVM: define {{.*}} ptr @_Z1cv() {{.*}} personality ptr @__gxx_personality_v0 {
-// LLVM:   %[[RETVAL:.*]] = alloca ptr
 // LLVM:   %[[NEW_RESULT:.*]] = alloca ptr
 // LLVM:   %[[PTR:.*]] = call ptr @_ZN1BnwEm(i64 4)
 // LLVM:   br label %[[EH_SCOPE:.*]]
@@ -219,9 +212,7 @@ B *c() {
 // LLVM:   resume { ptr, i32 } %[[EXN_INSERT_2]]
 // LLVM: [[EH_SCOPE_END]]:
 // LLVM:   %[[LOAD:.*]] = load ptr, ptr %[[NEW_RESULT]]
-// LLVM:   store ptr %[[LOAD]], ptr %[[RETVAL]]
-// LLVM:   %[[RET:.*]] = load ptr, ptr %[[RETVAL]]
-// LLVM:   ret ptr %[[RET]]
+// LLVM:   ret ptr %[[LOAD]]
 
 // OGCG: define {{.*}} ptr @_Z1cv() {{.*}} personality ptr @__gxx_personality_v0 {
 // OGCG:   %[[EXN_SLOT:.*]] = alloca ptr
@@ -279,7 +270,7 @@ C *test_new_delete_conditional(bool cond) {
 // CIR:       %[[FLAG:.*]] = cir.load {{.*}} %[[CLEANUP_COND]]
 // CIR:       cir.if %[[FLAG]] {
 // CIR:         %[[RESTORED_PTR:.*]] = cir.load {{.*}} %[[PTR_SAVE]]
-// CIR:         cir.call @_ZdlPv(%[[RESTORED_PTR]])
+// CIR:         cir.call @_ZdlPv(%[[RESTORED_PTR]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr}) -> ()
 // CIR:       }
 // CIR:       cir.yield
 // CIR:     }
@@ -306,7 +297,7 @@ C *test_new_delete_conditional(bool cond) {
 // LLVM:   br i1 %[[IS_ACTIVE]], label %[[DO_DEL:.*]], label %[[SKIP_DEL:.*]]
 // LLVM: [[DO_DEL]]:
 // LLVM:   %[[LOAD_PTR:.*]] = load ptr, ptr %[[SAVE_PTR]], align 8
-// LLVM:   call void @_ZdlPv(ptr %[[LOAD_PTR]]) #[[ATTR_BUILTIN_DEL]]
+// LLVM:   call void @_ZdlPv(ptr allocptr %[[LOAD_PTR]]) #[[ATTR_BUILTIN_DEL]]
 // LLVM:   resume
 
 // OGCG-LABEL: @_Z27test_new_delete_conditionalb

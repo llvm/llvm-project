@@ -99,6 +99,20 @@ cir::StructType getUnionFlattenType(cir::UnionType unionTy,
                               cir::RecordType::getAllDataKinds(fields));
 }
 
+/// The struct \p structTy is flattened as: itself, or if it has bit-fields,
+/// the storage of each member that owns bytes.  This matches its LLVM type.
+cir::StructType getStructFlattenType(cir::StructType structTy) {
+  if (!llvm::any_of(structTy.getMembers(), llvm::IsaPred<cir::BitFieldType>))
+    return structTy;
+  SmallVector<mlir::Type> fields;
+  for (mlir::Type member : structTy.getMembers())
+    if (cir::memberOwnsBytes(member))
+      fields.push_back(cir::memberStorageType(member));
+  return cir::StructType::get(structTy.getContext(), fields,
+                              structTy.getPacked(), structTy.isClass(),
+                              cir::RecordType::getAllDataKinds(fields));
+}
+
 /// Return the coerced RecordType for a Direct classification that should be
 /// flattened into individual scalar arguments, or a null type if the
 /// classification does not call for flattening.
@@ -106,8 +120,8 @@ cir::StructType getUnionFlattenType(cir::UnionType unionTy,
 /// Flattening applies when all four conditions hold:
 ///   1. The classification is Direct with a non-null coercedType.
 ///   2. canFlatten is set.
-///   3. The coercedType is a struct, or a union, which is flattened as the
-///      struct getUnionFlattenType returns.
+///   3. The coercedType is a struct or a union, which is flattened as the
+///      struct getStructFlattenType or getUnionFlattenType returns.
 ///   4. The struct has at least one field.  A struct of one field is passed as
 ///      that field.
 cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
@@ -117,6 +131,8 @@ cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
   auto recTy = dyn_cast<cir::RecordType>(ac.coercedType);
   if (auto unionTy = dyn_cast_if_present<cir::UnionType>(recTy))
     recTy = getUnionFlattenType(unionTy, dl);
+  else if (auto structTy = dyn_cast_if_present<cir::StructType>(recTy))
+    recTy = getStructFlattenType(structTy);
   if (!recTy || !recTy.isStruct() || recTy.getMembers().empty())
     return {};
   return recTy;
@@ -247,11 +263,12 @@ mlir::Value createIgnoredValue(mlir::OpBuilder &builder, mlir::Location loc,
 /// least a byte wide, not its power-of-two size.
 static bool isCoercionWiderThanMemory(mlir::Type origTy, mlir::Type coercedTy,
                                       const mlir::DataLayout &dl) {
-  uint64_t memoryBits = dl.getTypeSizeInBits(origTy).getFixedValue();
-  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(origTy);
-      vecTy && mlir::isa<cir::BoolType>(vecTy.getElementType()))
-    memoryBits = vecTy.getBoolStorageWidth();
-  return dl.getTypeSizeInBits(coercedTy).getFixedValue() > memoryBits;
+  auto origVecTy = mlir::dyn_cast<cir::VectorType>(origTy);
+  llvm::TypeSize memoryBits = dl.getTypeSizeInBits(origTy);
+  if (origVecTy && !origVecTy.isScalable() &&
+      mlir::isa<cir::BoolType>(origVecTy.getElementType()))
+    memoryBits = llvm::TypeSize::getFixed(origVecTy.getBoolStorageWidth());
+  return llvm::TypeSize::isKnownGT(dl.getTypeSizeInBits(coercedTy), memoryBits);
 }
 
 /// Whether updateArgAttrs has anything to change: an arg that is Ignore (its
@@ -467,7 +484,8 @@ emitViewAtOffset(mlir::OpBuilder &builder, mlir::Location loc,
     auto strideVal = cir::ConstantOp::create(
         builder, loc, cir::IntAttr::get(strideTy, offset));
     createdOps.insert(strideVal);
-    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal);
+    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal,
+                                    /*in_bounds=*/true);
     createdOps.insert(view.getDefiningOp());
   }
   auto typedView = cir::CastOp::create(builder, loc,
@@ -604,10 +622,39 @@ emitAddrSpaceCoercion(mlir::OpBuilder &builder, mlir::Location loc,
   return cast;
 }
 
+/// Cast between the fixed-length source-language representation of an SVE
+/// vector and its scalable ABI representation, in either direction. A data
+/// vector keeps its element type. A predicate changes between its fixed i8
+/// and scalable i1 representations. Returns null for other coercions.
+static mlir::Value
+emitFixedScalableVectorCoercion(mlir::OpBuilder &builder, mlir::Location loc,
+                                mlir::Type dstTy, mlir::Value src,
+                                SmallPtrSetImpl<mlir::Operation *> &createdOps,
+                                unsigned offset) {
+  auto srcVecTy = mlir::dyn_cast<cir::VectorType>(src.getType());
+  auto dstVecTy = mlir::dyn_cast<cir::VectorType>(dstTy);
+  if (offset || !srcVecTy || !dstVecTy ||
+      srcVecTy.isScalable() == dstVecTy.isScalable())
+    return {};
+  assert(srcVecTy.isSVE() && srcVecTy.getKind() == dstVecTy.getKind() &&
+         "fixed/scalable coercion must be between SVE vectors of the same "
+         "kind");
+  // The type verifier enforces element type restrictions for predicate vectors.
+  assert((srcVecTy.getKind() == cir::VectorAbiKind::SVEPredicate ||
+          srcVecTy.getElementType() == dstVecTy.getElementType()) &&
+         "fixed/scalable SVE data coercion must keep the element type");
+
+  auto cast =
+      cir::CastOp::create(builder, loc, dstTy, cir::CastKind::bitcast, src);
+  createdOps.insert(cast);
+  return cast;
+}
+
 /// Coerce \p src to type \p dstTy by going through memory and load the whole
 /// coerced value back out.  Builds on emitCoercionToMemory, adding the final
 /// load of the destination-typed view.  A pointer that only changes address
-/// space is cast instead.
+/// space or a vector that changes between fixed and scalable form is cast
+/// instead.
 mlir::Value emitCoercion(mlir::OpBuilder &builder, mlir::Location loc,
                          mlir::Type dstTy, mlir::Value src,
                          mlir::Block *slotBlock, const mlir::DataLayout &dl,
@@ -615,6 +662,9 @@ mlir::Value emitCoercion(mlir::OpBuilder &builder, mlir::Location loc,
                          unsigned offset) {
   if (mlir::Value cast =
           emitAddrSpaceCoercion(builder, loc, dstTy, src, createdOps, offset))
+    return cast;
+  if (mlir::Value cast = emitFixedScalableVectorCoercion(
+          builder, loc, dstTy, src, createdOps, offset))
     return cast;
 
   mlir::Value dstSlot = emitCoercionToMemory(builder, loc, dstTy, src,
@@ -924,8 +974,8 @@ replaceUsesFromSlot(mlir::OpBuilder &builder, mlir::Location loc,
 /// the uses of \p val outside \p createdOps at the result with
 /// replaceUsesFromSlot.  A direct \p offset lands on the coerced side, so the
 /// view of \p origTy starts at the slot.  A pointer that only changes address
-/// space is cast instead.  The coercion's operations are added to
-/// \p createdOps.
+/// space is cast instead.  We also insert a cast for fixed/scalable SVE
+/// vectors conversions.  The coercion's operations are added to \p createdOps.
 static mlir::LogicalResult
 emitCoercionAndReplaceUses(mlir::OpBuilder &builder, mlir::Location loc,
                            mlir::Type origTy, mlir::Value src, mlir::Value val,
@@ -934,6 +984,11 @@ emitCoercionAndReplaceUses(mlir::OpBuilder &builder, mlir::Location loc,
                            unsigned offset) {
   if (mlir::Value cast = emitAddrSpaceCoercion(builder, loc, origTy, src,
                                                createdOps, offset)) {
+    val.replaceAllUsesExcept(cast, createdOps);
+    return mlir::success();
+  }
+  if (mlir::Value cast = emitFixedScalableVectorCoercion(
+          builder, loc, origTy, src, createdOps, offset)) {
     val.replaceAllUsesExcept(cast, createdOps);
     return mlir::success();
   }
@@ -1673,11 +1728,8 @@ static void prependIndirectCallee(cir::CallOp call,
   cir::FuncType calleeFnTy = getIndirectCalleeType(call);
   assert((calleeFnTy.isVarArg() || numEllipsisArgs == 0) &&
          "only a variadic callee takes arguments through an ellipsis");
-  auto newPtrTy = cir::PointerType::get(
-      cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
-  if (calleePtr.getType() != newPtrTy)
-    calleePtr = cir::CastOp::create(builder, call.getLoc(), newPtrTy,
-                                    cir::CastKind::bitcast, calleePtr);
+  calleePtr = CIRBaseBuilderTy(builder).createPtrBitcast(
+      calleePtr, cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
   args.insert(args.begin(), calleePtr);
 }
 
@@ -1784,14 +1836,8 @@ rewriteIndirectReturnCall(cir::CallOp call, const FunctionClassification &fc,
       return mlir::failure();
   } else {
     builder.setInsertionPointAfter(newCall);
-    auto load = cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot,
-                                    /*isDeref=*/mlir::UnitAttr(),
-                                    /*isVolatile=*/mlir::UnitAttr(),
-                                    /*is_nontemporal=*/mlir::UnitAttr(),
-                                    /*alignment=*/mlir::IntegerAttr(),
-                                    /*sync_scope=*/cir::SyncScopeKindAttr(),
-                                    /*mem_order=*/cir::MemOrderAttr(),
-                                    /*invariant=*/mlir::UnitAttr());
+    auto load =
+        cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot);
     call.getResult().replaceAllUsesWith(load);
   }
   call->erase();
@@ -2533,7 +2579,8 @@ void CIRABIRewriteContext::rewriteFunctionAddress(cir::GetGlobalOp addrOp,
     return;
 
   // The verifier requires the retype even when nothing reads the address.
-  addrOp.getAddr().setType(cir::PointerType::get(newFuncTy));
+  addrOp.getAddr().setType(
+      cir::PointerType::get(newFuncTy, oldPtrTy.getAddrSpace()));
   if (addrOp.getAddr().use_empty())
     return;
 
@@ -2582,20 +2629,29 @@ struct RegisterCursor {
   mlir::Value inRegs;
 };
 
-mlir::LogicalResult reportVAArgNYI(cir::VAArgOp op, llvm::StringRef what) {
-  op->emitOpError() << "va_arg of " << what
-                    << " not yet implemented in CallConvLowering";
-  return mlir::failure();
-}
+class X86_64ABIRewriteContext final : public CIRABIRewriteContext {
+public:
+  using CIRABIRewriteContext::CIRABIRewriteContext;
+
+protected:
+  mlir::LogicalResult expandVAArg(cir::VAArgOp op, const ArgClassification &ac,
+                                  mlir::OpBuilder &opBuilder) override;
+
+private:
+  static mlir::LogicalResult
+  classifyRegisterPair(cir::VAArgOp op, const ArgClassification &ac,
+                       std::array<bool, 2> &pairIsSse, bool &isRegPair);
+  mlir::Value buildOverflowAddrAndAdvance(CIRBaseBuilderTy &b,
+                                          const VAArgFetch &f) const;
+};
 
 /// Sets \p isRegPair when a two-register argument is a coerced pair, one
 /// register per member, rather than a single wide scalar, and records in
 /// \p pairIsSse which element is SSE class.  Fails on a coercion that is not
 /// two eightbytes.
-mlir::LogicalResult classifyRegisterPair(cir::VAArgOp op,
-                                         const ArgClassification &ac,
-                                         std::array<bool, 2> &pairIsSse,
-                                         bool &isRegPair) {
+mlir::LogicalResult X86_64ABIRewriteContext::classifyRegisterPair(
+    cir::VAArgOp op, const ArgClassification &ac,
+    std::array<bool, 2> &pairIsSse, bool &isRegPair) {
   auto pairTy = mlir::dyn_cast<cir::RecordType>(ac.coercedType);
   if (!pairTy)
     return mlir::success();
@@ -2618,28 +2674,10 @@ uint64_t argumentAreaAlign(mlir::Type ty, mlir::ModuleOp modOp) {
   return cir::CIRDataLayout(modOp).getTypeLanguageAlignment(ty);
 }
 
-mlir::Value roundPointerUpToAlignment(CIRBaseBuilderTy &b, mlir::Location loc,
-                                      mlir::Value bytePtr, uint64_t align,
-                                      const mlir::DataLayout &dl) {
-  assert(mlir::cast<cir::PointerType>(bytePtr.getType()).getPointee() ==
-             b.getUIntNTy(8) &&
-         "the bump strides in bytes, so the pointee must be u8");
-  assert(llvm::isPowerOf2_64(align) &&
-         "mask rounding needs a power-of-two alignment");
-  mlir::Value bumped =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32));
-  std::optional<uint64_t> indexWidth =
-      dl.getTypeIndexBitwidth(bytePtr.getType());
-  assert(indexWidth && "a pointer in the argument area has an index width");
-  mlir::Value mask = b.getSignedInt(loc, -static_cast<int64_t>(align),
-                                    static_cast<unsigned>(*indexWidth));
-  return cir::PtrMaskOp::create(b, loc, bytePtr.getType(), bumped, mask);
-}
-
 /// Reads the argument's address out of the overflow area, which also advances
 /// the cursor past the argument.
-mlir::Value buildOverflowAddrAndAdvance(CIRBaseBuilderTy &b,
-                                        const VAArgFetch &f) {
+mlir::Value X86_64ABIRewriteContext::buildOverflowAddrAndAdvance(
+    CIRBaseBuilderTy &b, const VAArgFetch &f) const {
   cir::IntType byteTy = b.getUIntNTy(8);
   mlir::Value overflowP = b.createGetMember(
       f.loc, b.getPointerTo(f.vaFields[2]), f.valist, "overflow_arg_area", 2);
@@ -2648,7 +2686,7 @@ mlir::Value buildOverflowAddrAndAdvance(CIRBaseBuilderTy &b,
 
   uint64_t tyAlign = argumentAreaAlign(f.resultTy, f.module);
   if (tyAlign > 8)
-    bytePtr = roundPointerUpToAlignment(b, f.loc, bytePtr, tyAlign, f.dl);
+    bytePtr = roundPointerUpToAlignment(b, f.loc, bytePtr, tyAlign);
 
   uint64_t stride =
       llvm::alignTo(f.dl.getTypeAllocSize(f.resultTy).getFixedValue(), 8);
@@ -2815,7 +2853,8 @@ mlir::Value buildSlotAddrAndAdvance(CIRBaseBuilderTy &b, mlir::Location loc,
   uint64_t stride =
       llvm::alignTo(dl.getTypeAllocSize(resultTy).getFixedValue(), slotSize);
   mlir::Value next =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32),
+                        cir::PtrOffsetFlags::InBounds);
   b.createStore(loc, b.createBitcast(next, cur.getType()), valist);
   return bytePtr;
 }
@@ -2847,16 +2886,7 @@ public:
 
 protected:
   mlir::LogicalResult expandVAArg(cir::VAArgOp op, const ArgClassification &ac,
-                                  CIRBaseBuilderTy &builder) override;
-};
-
-class X86_64ABIRewriteContext final : public CIRABIRewriteContext {
-public:
-  using CIRABIRewriteContext::CIRABIRewriteContext;
-
-protected:
-  mlir::LogicalResult expandVAArg(cir::VAArgOp op, const ArgClassification &ac,
-                                  CIRBaseBuilderTy &builder) override;
+                                  mlir::OpBuilder &opBuilder) override;
 };
 
 } // namespace
@@ -2878,20 +2908,14 @@ CIRABIRewriteContext::rewriteVAArg(mlir::Operation *vaArgOp,
     op->erase();
     return mlir::success();
   }
-
-  return expandVAArg(op, ac, builder);
-}
-
-mlir::LogicalResult CIRABIRewriteContext::expandVAArg(cir::VAArgOp op,
-                                                      const ArgClassification &,
-                                                      CIRBaseBuilderTy &) {
-  return reportVAArgNYI(op, "a type on this target");
+  return expandVAArg(op, ac, opBuilder);
 }
 
 mlir::LogicalResult AMDGPUABIRewriteContext::expandVAArg(
-    cir::VAArgOp op, const ArgClassification &ac, CIRBaseBuilderTy &builder) {
+    cir::VAArgOp op, const ArgClassification &ac, mlir::OpBuilder &opBuilder) {
   assert(ac.kind == ArgKind::Direct && !ac.coercedType && ac.directAlign &&
          "AMDGPU reads every variadic argument in place from its slots");
+  CIRBaseBuilderTy builder(opBuilder);
   builder.setInsertionPoint(op);
   uint64_t slotSize = ac.directAlign->value();
   mlir::Value addr = buildSlotAddrAndAdvance(
@@ -2900,7 +2924,8 @@ mlir::LogicalResult AMDGPUABIRewriteContext::expandVAArg(
 }
 
 mlir::LogicalResult X86_64ABIRewriteContext::expandVAArg(
-    cir::VAArgOp op, const ArgClassification &ac, CIRBaseBuilderTy &builder) {
+    cir::VAArgOp op, const ArgClassification &ac, mlir::OpBuilder &opBuilder) {
+  CIRBaseBuilderTy builder(opBuilder);
   mlir::Location loc = op.getLoc();
   mlir::Type resultTy = op.getType();
   mlir::Value valist = op.getArgList();
@@ -3018,6 +3043,45 @@ mlir::LogicalResult X86_64ABIRewriteContext::expandVAArg(
   // Every path above places the result at least this well aligned.
   return replaceVAArgResult(builder, op, addr,
                             argumentAreaAlign(resultTy, module), dl);
+}
+
+mlir::LogicalResult CIRABIRewriteContext::expandVAArg(cir::VAArgOp op,
+                                                      const ArgClassification &,
+                                                      mlir::OpBuilder &) {
+  return reportVAArgNYI(op, "a type on this target");
+}
+
+mlir::LogicalResult CIRABIRewriteContext::rewireRecordUses(
+    mlir::OpBuilder &builder, mlir::Location loc, mlir::Value val,
+    mlir::Value addr, uint64_t addrAlign,
+    const SmallPtrSetImpl<mlir::Operation *> &exceptions) const {
+  return ::rewireRecordUses(builder, loc, val, addr, addrAlign, dl, exceptions);
+}
+
+mlir::LogicalResult CIRABIRewriteContext::reportVAArgNYI(cir::VAArgOp op,
+                                                         llvm::StringRef what) {
+  op->emitOpError() << "va_arg of " << what
+                    << " not yet implemented in CallConvLowering";
+  return mlir::failure();
+}
+
+mlir::Value CIRABIRewriteContext::roundPointerUpToAlignment(
+    CIRBaseBuilderTy &b, mlir::Location loc, mlir::Value bytePtr,
+    uint64_t align) const {
+  assert(mlir::cast<cir::PointerType>(bytePtr.getType()).getPointee() ==
+             b.getUIntNTy(8) &&
+         "the bump strides in bytes, so the pointee must be u8");
+  assert(llvm::isPowerOf2_64(align) &&
+         "mask rounding needs a power-of-two alignment");
+  mlir::Value bumped =
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32),
+                        cir::PtrOffsetFlags::InBounds);
+  std::optional<uint64_t> indexWidth =
+      dl.getTypeIndexBitwidth(bytePtr.getType());
+  assert(indexWidth && "a pointer in the argument area has an index width");
+  mlir::Value mask = b.getSignedInt(loc, -static_cast<int64_t>(align),
+                                    static_cast<unsigned>(*indexWidth));
+  return cir::PtrMaskOp::create(b, loc, bytePtr.getType(), bumped, mask);
 }
 
 std::unique_ptr<CIRABIRewriteContext>

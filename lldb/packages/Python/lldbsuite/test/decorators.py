@@ -81,6 +81,8 @@ def _check_expected_version(comparison, expected, actual):
     return op_lookup[comparison](version.parse(actual), version.parse(expected))
 
 
+# xcrun can be very slow and the SDK version is stable during a test run.
+@lru_cache(maxsize=None)
 def _get_macos_sdk_version() -> str | None:
     """ Returns the current macOS SDK version or None if this system doesn't
     use a macOS SDK."""
@@ -328,6 +330,7 @@ def _decorateTest(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -352,6 +355,15 @@ def _decorateTest(
         )
         skip_for_debug_info = _match_decorator_property(
             debug_info, actual_variants.get("debug_info")
+        )
+        typesystem_clike_variant = actual_variants.get("typesystem_clike")
+        clike_typesystem_enabled = (
+            typesystem_clike_variant == "clike"
+            if typesystem_clike_variant is not None
+            else None
+        )
+        skip_for_clike_typesystem = _match_decorator_property(
+            clike_typesystem, clike_typesystem_enabled
         )
         skip_for_triple = _match_decorator_property(
             triple, lldb.selected_platform.GetTriple()
@@ -405,6 +417,7 @@ def _decorateTest(
             (compiler, skip_for_compiler, "compiler or version"),
             (archs, skip_for_arch, "architecture"),
             (debug_info, skip_for_debug_info, "debug info format"),
+            (clike_typesystem, skip_for_clike_typesystem, "TypeSystemClike"),
             (triple, skip_for_triple, "target triple"),
             (swig_version, skip_for_swig_version, "swig version"),
             (py_version, skip_for_py_version, "python version"),
@@ -440,10 +453,14 @@ def _decorateTest(
     if mode == DecorateMode.Skip:
         if debug_info:
             return _skipForVariant("debug_info", fn, bugnumber)
+        if clike_typesystem is not None:
+            return _skipForVariant("typesystem_clike", fn, bugnumber)
         return skipTestIfFn(fn, bugnumber)
     elif mode == DecorateMode.Xfail:
         if debug_info:
             return _xfailForVariant("debug_info", fn, bugnumber)
+        if clike_typesystem is not None:
+            return _xfailForVariant("typesystem_clike", fn, bugnumber)
         return expectedFailureIf(fn(), bugnumber)
     else:
         return None
@@ -466,6 +483,7 @@ def expectedFailureAll(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -485,6 +503,7 @@ def expectedFailureAll(
         archs=archs,
         triple=triple,
         debug_info=debug_info,
+        clike_typesystem=clike_typesystem,
         swig_version=swig_version,
         py_version=py_version,
         macos_version=macos_version,
@@ -511,6 +530,7 @@ def skipIf(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -530,6 +550,7 @@ def skipIf(
         archs=archs,
         triple=triple,
         debug_info=debug_info,
+        clike_typesystem=clike_typesystem,
         swig_version=swig_version,
         py_version=py_version,
         macos_version=macos_version,
@@ -1756,3 +1777,14 @@ def skipUnlessTargetIsHost(func):
         return None
 
     return skipTestIfFn(check_arch_match)(func)
+
+
+def skipIfNoFortranCompiler(func):
+    """Skip the test case if a Fortran compiler is not available."""
+
+    def check_for_fortran_compiler():
+        if not getattr(configuration, "fortran_compiler", None):
+            return "Requires Fortran compiler"
+        return None
+
+    return skipTestIfFn(check_for_fortran_compiler)(func)

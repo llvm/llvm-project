@@ -129,8 +129,6 @@ void SPIRVDialect::initialize() {
   registerAttributes();
   registerTypes();
 
-  registerSPIRVDialectOperations(this);
-
   addInterfaces<SPIRVInlinerInterface>();
 
   // Allow unknown operations because SPIR-V is extensible.
@@ -168,6 +166,10 @@ static Type parseAndVerifyType(SPIRVDialect const &dialect,
 
   // Allow SPIR-V dialect types.
   if (&type.getDialect() == &dialect)
+    return type;
+
+  // MXI8Type has no parameters, so no further validation is needed.
+  if (isa<MXI8Type>(type))
     return type;
 
   // Check other allowed types.

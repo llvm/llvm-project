@@ -10,6 +10,8 @@ add_mlir_library(MLIRABI
   Support
 
   LINK_LIBS PUBLIC
+  # ABIRewriteContext.h includes FunctionInterfaces.h.
+  "$<COMPILE_ONLY:MLIRFunctionInterfaces>"
   MLIRIR
   MLIRDataLayoutInterfaces
   )

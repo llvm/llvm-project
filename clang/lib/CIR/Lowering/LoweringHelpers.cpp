@@ -21,6 +21,39 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "clang/CIR/MissingFeatures.h"
 
+static mlir::SymbolRefAttr prependScope(mlir::StringAttr scope,
+                                        mlir::SymbolRefAttr ref) {
+  llvm::SmallVector<mlir::FlatSymbolRefAttr> nested;
+  nested.push_back(mlir::FlatSymbolRefAttr::get(ref.getRootReference()));
+  llvm::append_range(nested, ref.getNestedReferences());
+  return mlir::SymbolRefAttr::get(scope, nested);
+}
+
+mlir::SymbolRefAttr CIRPreConversionTypeMap::getKey(mlir::Operation *symbol) {
+  // Start from the flat reference and prepend the name of each enclosing
+  // symbol table, innermost first, to get @nested::@sym. Top level symbols
+  // have no scope.
+  mlir::SymbolRefAttr key = mlir::FlatSymbolRefAttr::get(symbol);
+  for (mlir::Operation *symTab =
+           mlir::SymbolTable::getNearestSymbolTable(symbol);
+       symTab && symTab->getParentOp();
+       symTab =
+           mlir::SymbolTable::getNearestSymbolTable(symTab->getParentOp())) {
+    if (auto name = symTab->getAttrOfType<mlir::StringAttr>(
+            mlir::SymbolTable::getSymbolAttrName()))
+      key = prependScope(name, key);
+  }
+  return key;
+}
+
+mlir::Type &CIRPreConversionTypeMap::operator[](mlir::Operation *symbol) {
+  return types[getKey(symbol)];
+}
+
+mlir::Type CIRPreConversionTypeMap::operator[](mlir::Operation *symbol) const {
+  return types.lookup(getKey(symbol));
+}
+
 namespace {
 /// A _BitInt(N) whose padded storage integer iM has a larger alloc size than
 /// its M/8 store size is laid out by clang as a byte array, not a plain
@@ -45,6 +78,17 @@ bool isBigEndian(const mlir::DataLayout &dataLayout) {
   return endiannessStr && endiannessStr == "big";
 }
 } // namespace
+
+mlir::TypedAttr lowerScalarConstAttr(mlir::Attribute attr,
+                                     mlir::Type llvmType) {
+  if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(attr))
+    return mlir::IntegerAttr::get(llvmType, intAttr.getValue());
+  if (auto boolAttr = mlir::dyn_cast<cir::BoolAttr>(attr))
+    return mlir::IntegerAttr::get(llvmType, boolAttr.getValue());
+  if (auto fpAttr = mlir::dyn_cast<cir::FPAttr>(attr))
+    return mlir::FloatAttr::get(llvmType, fpAttr.getValue());
+  return {};
+}
 
 mlir::Attribute getBitIntStorageAttr(mlir::ConversionPatternRewriter &rewriter,
                                      cir::IntAttr attr,
@@ -112,7 +156,7 @@ mlir::Type convertTypeForMemory(const mlir::TypeConverter &converter,
   // M/8 byte count (isSplitStorageBitInt), use a byte array instead so the
   // size stays exact.
   if (auto intTy = mlir::dyn_cast<cir::IntType>(type);
-      intTy && intTy.isBitInt()) {
+      cir::isBitIntType(intTy)) {
     if (isSplitStorageBitInt(intTy, dataLayout))
       return mlir::LLVM::LLVMArrayType::get(
           mlir::IntegerType::get(type.getContext(), 8),
@@ -130,8 +174,7 @@ mlir::Type convertTypeForLoadStore(const mlir::TypeConverter &converter,
   // A split-storage _BitInt's memory type is a byte array (see
   // convertTypeForMemory), but a load/store must still access the whole
   // integer as-is.
-  if (auto intTy = mlir::dyn_cast<cir::IntType>(type);
-      intTy && intTy.isBitInt())
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(type); cir::isBitIntType(intTy))
     return mlir::IntegerType::get(type.getContext(),
                                   intTy.getStorageTypeWidth(dataLayout));
 
@@ -284,7 +327,7 @@ convertToDenseElementsAttr(cir::ConstArrayAttr attr,
 /// addrspacecast or bitcast (mirrors \c CIRAttrToValue::visitCirAttr).
 static bool globalViewMatchesPointerLeaf(
     cir::GlobalViewAttr gv, mlir::ModuleOp moduleOp,
-    mlir::SymbolTableCollection &symbolTables,
+    mlir::Operation *symbolScope, mlir::SymbolTableCollection &symbolTables,
     const mlir::TypeConverter *converter,
     const CIRPreConversionTypeMap &preConversionTypes) {
   if (gv.getIndices() || mlir::isa<cir::IntType, cir::VPtrType>(gv.getType()))
@@ -296,9 +339,13 @@ static bool globalViewMatchesPointerLeaf(
 
   unsigned sourceAddrSpace = 0;
   mlir::Type sourceType;
-  auto sourceSymbol = symbolTables.lookupSymbolIn(moduleOp, gv.getSymbol());
+  // The symbol is in the nearest symbol table of the lowered operation.
+  auto sourceSymbol =
+      symbolTables.lookupNearestSymbolFrom(symbolScope, gv.getSymbol());
+  if (!sourceSymbol)
+    return false;
   if (auto llvmSymbol = mlir::dyn_cast<mlir::LLVM::GlobalOp>(sourceSymbol)) {
-    if (mlir::Type preType = preConversionTypes.lookup(llvmSymbol.getSymName()))
+    if (mlir::Type preType = preConversionTypes[llvmSymbol])
       sourceType = converter->convertType(preType);
     else
       sourceType = llvmSymbol.getType();
@@ -332,14 +379,14 @@ static bool globalViewMatchesPointerLeaf(
 /// must use the per-element \c llvm.insertvalue fallback.
 static std::optional<mlir::Attribute>
 lowerPointerElementAttr(mlir::Attribute elt, mlir::MLIRContext *ctx,
-                        mlir::ModuleOp moduleOp,
+                        mlir::ModuleOp moduleOp, mlir::Operation *symbolScope,
                         mlir::SymbolTableCollection &symbolTables,
                         const mlir::TypeConverter *converter,
                         const CIRPreConversionTypeMap &preConversionTypes) {
   if (auto gv = mlir::dyn_cast<cir::GlobalViewAttr>(elt)) {
     if (!moduleOp ||
-        !globalViewMatchesPointerLeaf(gv, moduleOp, symbolTables, converter,
-                                      preConversionTypes))
+        !globalViewMatchesPointerLeaf(gv, moduleOp, symbolScope, symbolTables,
+                                      converter, preConversionTypes))
       return std::nullopt;
     return gv.getSymbol();
   }
@@ -436,17 +483,17 @@ mlir::Attribute spellOutSplitTrailingZeros(mlir::Attribute attr) {
 static std::optional<mlir::Attribute> lowerConstRecordMemberAttr(
     mlir::Attribute attr, mlir::SymbolTableCollection &symbolTables,
     const mlir::TypeConverter *converter,
-    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp);
+    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp,
+    mlir::Operation *symbolScope);
 
 /// Lower \p constArr, which is or contains an array split by
 /// adjustGlobalArrayTypeForInit, element by element into the shape of its
 /// adjusted type. A dense attribute would span the split-off zeros.
-static std::optional<mlir::Attribute>
-lowerConstArrayAttrByElement(cir::ConstArrayAttr constArr,
-                             mlir::SymbolTableCollection &symbolTables,
-                             const mlir::TypeConverter *converter,
-                             const CIRPreConversionTypeMap &preConversionTypes,
-                             mlir::ModuleOp moduleOp) {
+static std::optional<mlir::Attribute> lowerConstArrayAttrByElement(
+    cir::ConstArrayAttr constArr, mlir::SymbolTableCollection &symbolTables,
+    const mlir::TypeConverter *converter,
+    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp,
+    mlir::Operation *symbolScope) {
   mlir::MLIRContext *ctx = constArr.getContext();
   auto arrayTy = mlir::cast<cir::ArrayType>(constArr.getType());
   auto elts = mlir::cast<mlir::ArrayAttr>(constArr.getElts());
@@ -460,15 +507,17 @@ lowerConstArrayAttrByElement(cir::ConstArrayAttr constArr,
   if (structTy && structTy.getBody().size() < elts.size()) {
     auto prefix = cir::ConstArrayAttr::get(
         cir::ArrayType::get(arrayTy.getElementType(), elts.size()), elts);
-    std::optional<mlir::Attribute> loweredPrefix = lowerConstArrayAttr(
-        prefix, symbolTables, converter, preConversionTypes, moduleOp);
+    std::optional<mlir::Attribute> loweredPrefix =
+        lowerConstArrayAttr(prefix, symbolTables, converter, preConversionTypes,
+                            moduleOp, symbolScope);
     if (!loweredPrefix)
       return std::nullopt;
     lowered.push_back(*loweredPrefix);
   } else {
     for (mlir::Attribute elt : elts) {
-      std::optional<mlir::Attribute> loweredElt = lowerConstRecordMemberAttr(
-          elt, symbolTables, converter, preConversionTypes, moduleOp);
+      std::optional<mlir::Attribute> loweredElt =
+          lowerConstRecordMemberAttr(elt, symbolTables, converter,
+                                     preConversionTypes, moduleOp, symbolScope);
       if (!loweredElt)
         return std::nullopt;
       lowered.push_back(*loweredElt);
@@ -488,7 +537,7 @@ lowerConstArrayAttr(cir::ConstArrayAttr constArr,
                     mlir::SymbolTableCollection &symbolTables,
                     const mlir::TypeConverter *converter,
                     const CIRPreConversionTypeMap &preConversionTypes,
-                    mlir::ModuleOp moduleOp) {
+                    mlir::ModuleOp moduleOp, mlir::Operation *symbolScope) {
   // Ensure ConstArrayAttr has a type.
   const auto typedConstArr = mlir::cast<mlir::TypedAttr>(constArr);
 
@@ -513,7 +562,8 @@ lowerConstArrayAttr(cir::ConstArrayAttr constArr,
 
   if (containsSplitTrailingZeros(constArr))
     return lowerConstArrayAttrByElement(constArr, symbolTables, converter,
-                                        preConversionTypes, moduleOp);
+                                        preConversionTypes, moduleOp,
+                                        symbolScope);
 
   if (mlir::isa<mlir::StringAttr>(constArr.getElts()))
     return convertStringAttrToDenseElementsAttr(constArr,
@@ -551,8 +601,9 @@ lowerConstArrayAttr(cir::ConstArrayAttr constArr,
     lowered.reserve(eltsArr.size());
     mlir::MLIRContext *ctx = constArr.getContext();
     for (mlir::Attribute elt : eltsArr) {
-      std::optional<mlir::Attribute> llvmElt = lowerPointerElementAttr(
-          elt, ctx, moduleOp, symbolTables, converter, preConversionTypes);
+      std::optional<mlir::Attribute> llvmElt =
+          lowerPointerElementAttr(elt, ctx, moduleOp, symbolScope, symbolTables,
+                                  converter, preConversionTypes);
       if (!llvmElt)
         return std::nullopt;
       lowered.push_back(*llvmElt);
@@ -570,8 +621,9 @@ lowerConstArrayAttr(cir::ConstArrayAttr constArr,
     loweredElts.reserve(cirArrayType.getSize());
 
     for (mlir::Attribute elt : eltsArr) {
-      std::optional<mlir::Attribute> llvmElt = lowerConstRecordMemberAttr(
-          elt, symbolTables, converter, preConversionTypes, moduleOp);
+      std::optional<mlir::Attribute> llvmElt =
+          lowerConstRecordMemberAttr(elt, symbolTables, converter,
+                                     preConversionTypes, moduleOp, symbolScope);
       if (!llvmElt)
         return std::nullopt;
       loweredElts.push_back(*llvmElt);
@@ -595,21 +647,20 @@ lowerConstArrayAttr(cir::ConstArrayAttr constArr,
 /// represented as a single constant attribute (e.g. an indexed
 /// \c GlobalViewAttr), in which case the caller falls back to the region-based
 /// lowering.
-static std::optional<mlir::Attribute>
-lowerConstRecordMemberAttr(mlir::Attribute attr,
-                           mlir::SymbolTableCollection &symbolTables,
-                           const mlir::TypeConverter *converter,
-                           const CIRPreConversionTypeMap &preConversionTypes,
-                           mlir::ModuleOp moduleOp) {
+static std::optional<mlir::Attribute> lowerConstRecordMemberAttr(
+    mlir::Attribute attr, mlir::SymbolTableCollection &symbolTables,
+    const mlir::TypeConverter *converter,
+    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp,
+    mlir::Operation *symbolScope) {
   mlir::MLIRContext *ctx = attr.getContext();
 
   if (auto arrayAttr = mlir::dyn_cast<cir::ConstArrayAttr>(attr))
     return lowerConstArrayAttr(arrayAttr, symbolTables, converter,
-                               preConversionTypes, moduleOp);
+                               preConversionTypes, moduleOp, symbolScope);
 
   if (auto recordAttr = mlir::dyn_cast<cir::ConstRecordAttr>(attr))
     return lowerConstRecordAttr(recordAttr, symbolTables, converter,
-                                preConversionTypes, moduleOp);
+                                preConversionTypes, moduleOp, symbolScope);
 
   if (mlir::isa<cir::ZeroAttr>(attr))
     return mlir::LLVM::ZeroAttr::get(ctx);
@@ -617,29 +668,23 @@ lowerConstRecordMemberAttr(mlir::Attribute attr,
   if (mlir::isa<cir::UndefAttr>(attr))
     return mlir::LLVM::UndefAttr::get(ctx);
 
-  if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(attr)) {
-    // A _BitInt member is stored in a padded integer in memory; defer to the
-    // insertvalue region (CIRAttrToValue), which performs the extension.
-    if (mlir::cast<cir::IntType>(intAttr.getType()).isBitInt())
-      return std::nullopt;
-    return mlir::IntegerAttr::get(converter->convertType(intAttr.getType()),
-                                  intAttr.getValue());
-  }
+  // A _BitInt member is stored in a padded integer in memory; defer to the
+  // insertvalue region (CIRAttrToValue), which performs the extension.
+  if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(attr);
+      intAttr && cir::isBitIntType(intAttr.getType()))
+    return std::nullopt;
 
-  if (auto boolAttr = mlir::dyn_cast<cir::BoolAttr>(attr)) {
-    mlir::Type storageType = convertTypeForMemory(
-        *converter, mlir::DataLayout(moduleOp), boolAttr.getType());
-    return mlir::IntegerAttr::get(storageType, boolAttr.getValue() ? 1 : 0);
-  }
-
-  if (auto fpAttr = mlir::dyn_cast<cir::FPAttr>(attr))
-    return mlir::FloatAttr::get(converter->convertType(fpAttr.getType()),
-                                fpAttr.getValue());
+  // Members use their memory type, so a bool member is an i8.
+  if (mlir::isa<cir::IntAttr, cir::BoolAttr, cir::FPAttr>(attr))
+    return lowerScalarConstAttr(
+        attr,
+        convertTypeForMemory(*converter, mlir::DataLayout(moduleOp),
+                             mlir::cast<mlir::TypedAttr>(attr).getType()));
 
   // Null pointers and simple address-of-global references can be represented
   // as constant attributes; anything more complex uses the region fallback.
-  return lowerPointerElementAttr(attr, ctx, moduleOp, symbolTables, converter,
-                                 preConversionTypes);
+  return lowerPointerElementAttr(attr, ctx, moduleOp, symbolScope, symbolTables,
+                                 converter, preConversionTypes);
 }
 
 // Figure out if we want mark the new struct 'packed' if it isn't already. IF
@@ -961,7 +1006,7 @@ lowerConstRecordAttr(cir::ConstRecordAttr constRecord,
                      mlir::SymbolTableCollection &symbolTables,
                      const mlir::TypeConverter *converter,
                      const CIRPreConversionTypeMap &preConversionTypes,
-                     mlir::ModuleOp moduleOp) {
+                     mlir::ModuleOp moduleOp, mlir::Operation *symbolScope) {
 
   // Build one constant attribute per record member. The LLVM dialect global
   // translation accepts an ArrayAttr (one element per struct field) and emits
@@ -971,8 +1016,9 @@ lowerConstRecordAttr(cir::ConstRecordAttr constRecord,
   llvm::SmallVector<mlir::Attribute> loweredMembers;
   loweredMembers.reserve(memberAttrs.size());
   for (mlir::Attribute member : memberAttrs) {
-    std::optional<mlir::Attribute> lowered = lowerConstRecordMemberAttr(
-        member, symbolTables, converter, preConversionTypes, moduleOp);
+    std::optional<mlir::Attribute> lowered =
+        lowerConstRecordMemberAttr(member, symbolTables, converter,
+                                   preConversionTypes, moduleOp, symbolScope);
     if (!lowered)
       return std::nullopt;
     loweredMembers.push_back(*lowered);

@@ -1840,6 +1840,7 @@
 // CHECK_GNR_M32: #define __AMX_INT8__ 1
 // CHECK_DMR_M32: #define __AMX_MOVRS__ 1
 // CHECK_GNR_M32: #define __AMX_TILE__ 1
+// CHECK_DMR_M32: #define __APX_F__ 1
 // CHECK_DMR_M32: #define __AVX10_2_512__ 1
 // CHECK_DMR_M32: #define __AVX10_2__ 1
 // CHECK_GNR_M32: #define __AVX2__ 1
@@ -1865,6 +1866,7 @@
 // CHECK_GNR_M32: #define __BMI2__ 1
 // CHECK_GNR_M32: #define __BMI__ 1
 // CHECK_DMR_M32: #define __CCMP__ 1
+// CHECK_DMR_M32: #define __CF__ 1
 // CHECK_GNR_M32: #define __CLDEMOTE__ 1
 // CHECK_GNR_M32: #define __CLFLUSHOPT__ 1
 // CHECK_GNR_M32: #define __CLWB__ 1
@@ -1945,6 +1947,7 @@
 // CHECK_GNR_M64: #define __AMX_INT8__ 1
 // CHECK_DMR_M64: #define __AMX_MOVRS__ 1
 // CHECK_GNR_M64: #define __AMX_TILE__ 1
+// CHECK_DMR_M64: #define __APX_F__ 1
 // CHECK_DMR_M64: #define __AVX10_2_512__ 1
 // CHECK_DMR_M64: #define __AVX10_2__ 1
 // CHECK_GNR_M64: #define __AVX2__ 1
@@ -1970,6 +1973,7 @@
 // CHECK_GNR_M64: #define __BMI2__ 1
 // CHECK_GNR_M64: #define __BMI__ 1
 // CHECK_DMR_M64: #define __CCMP__ 1
+// CHECK_DMR_M64: #define __CF__ 1
 // CHECK_GNR_M64: #define __CLDEMOTE__ 1
 // CHECK_GNR_M64: #define __CLFLUSHOPT__ 1
 // CHECK_GNR_M64: #define __CLWB__ 1
@@ -2533,6 +2537,7 @@
 // RUN:   | FileCheck -match-full-lines %s -check-prefixes=CHECK_ARL_M32,CHECK_ARLS_M32,CHECK_CWF_M32,CHECK_NVL_M32,CHECK_NKL_M32
 // CHECK_ARL_M32: #define __ADX__ 1
 // CHECK_ARL_M32: #define __AES__ 1
+// CHECK_NVL_M32: #define __APX_F__ 1
 // CHECK_NVL_M32: #define __AVX10_1__ 1
 // CHECK_NVL_M32: #define __AVX10_2__ 1
 // CHECK_ARL_M32: #define __AVX2__ 1
@@ -2562,6 +2567,7 @@
 // CHECK_ARL_M32: #define __BMI2__ 1
 // CHECK_ARL_M32: #define __BMI__ 1
 // CHECK_NVL_M32: #define __CCMP__ 1
+// CHECK_NVL_M32: #define __CF__ 1
 // CHECK_ARLS_M32-NOT: __CLDEMOTE__
 // CHECK_SRF_M32: #define __CLDEMOTE__ 1
 // CHECK_ARL_M32: #define __CLFLUSHOPT__ 1
@@ -2669,6 +2675,7 @@
 // RUN:   | FileCheck -match-full-lines %s -check-prefixes=CHECK_ARL_M64,CHECK_ARLS_M64,CHECK_CWF_M64,CHECK_NVL_M64,CHECK_NKL_M64
 // CHECK_ARL_M64: #define __ADX__ 1
 // CHECK_ARL_M64: #define __AES__ 1
+// CHECK_NVL_M64: #define __APX_F__ 1
 // CHECK_NVL_M64: #define __AVX10_1__ 1
 // CHECK_NVL_M64: #define __AVX10_2__ 1
 // CHECK_ARL_M64: #define __AVX2__ 1
@@ -2696,6 +2703,7 @@
 // CHECK_ARL_M64: #define __BMI2__ 1
 // CHECK_ARL_M64: #define __BMI__ 1
 // CHECK_NVL_M64: #define __CCMP__ 1
+// CHECK_NVL_M64: #define __CF__ 1
 // CHECK_ARLS_M64-NOT: __CLDEMOTE__
 // CHECK_SRF_M64: #define __CLDEMOTE__ 1
 // CHECK_ARL_M64: #define __CLFLUSHOPT__ 1
@@ -4793,6 +4801,9 @@
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-sun-solaris \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-none -mlong-double-128 \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL
 // CHECK_SPARC_LDBL: #define __LONG_DOUBLE_128__ 1
 
 // RUN: %clang -E -dM %s -o - 2>&1 \
@@ -4800,6 +4811,9 @@
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL64
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-unknown-rtems \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL64
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux -mlong-double-64 \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL64
 // CHECK_SPARC_LDBL64-NOT: #define __LONG_DOUBLE_128__ 1
 // CHECK_SPARC_LDBL64: #define __SIZEOF_LONG_DOUBLE__ 8
@@ -4813,6 +4827,66 @@
 // CHECK_SPARC-V9: #define __sparc_v9__ 1
 // CHECK_SPARC-V9-NOT: #define __sparcv9 1
 // CHECK_SPARC-V9-NOT: #define __sparcv9__ 1
+
+// V7 lacks integer multiply and divide, so it gets none of the V8 macros.
+// RUN: %clang -mcpu=v7 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC-V7
+// RUN: %clang -mcpu=v7 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-sun-solaris \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC-V7
+// CHECK_SPARC-V7: #define __sparc 1
+// CHECK_SPARC-V7: #define __sparc__ 1
+// CHECK_SPARC-V7-NOT: #define __sparc_v8__ 1
+// CHECK_SPARC-V7-NOT: #define __sparc_v9__ 1
+// CHECK_SPARC-V7-NOT: #define __sparcv8 1
+// CHECK_SPARC-V7-NOT: #define __sparcv8__ 1
+
+// As with GCC, some CPUs have their own macro.
+// RUN: %clang -mcpu=sparclite -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
+// RUN: %clang -mcpu=f934 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
+// CHECK_SPARC_SPARCLITE-NOT: #define __sparclet__ 1
+// CHECK_SPARC_SPARCLITE: #define __sparclite__ 1
+// CHECK_SPARC_SPARCLITE-NOT: #define __sparclite86x__ 1
+
+// RUN: %clang -mcpu=sparclite86x -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE86X
+// CHECK_SPARC_SPARCLITE86X-NOT: #define __sparclite__ 1
+// CHECK_SPARC_SPARCLITE86X: #define __sparclite86x__ 1
+
+// RUN: %clang -mcpu=sparclet -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLET
+// RUN: %clang -mcpu=tsc701 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLET
+// CHECK_SPARC_SPARCLET: #define __sparclet__ 1
+// CHECK_SPARC_SPARCLET-NOT: #define __sparclite__ 1
+
+// RUN: %clang -mcpu=supersparc -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SUPERSPARC
+// CHECK_SPARC_SUPERSPARC: #define __sparc_v8__ 1
+// CHECK_SPARC_SUPERSPARC: #define __supersparc__ 1
+
+// RUN: %clang -mcpu=hypersparc -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_HYPERSPARC
+// CHECK_SPARC_HYPERSPARC: #define __hypersparc__ 1
+// CHECK_SPARC_HYPERSPARC: #define __sparc_v8__ 1
+
+// RUN: %clang -mcpu=v8 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_V8_NO_CPU_MACRO
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __hypersparc__ 1
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __sparclet__ 1
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __sparclite__ 1
+// CHECK_SPARC_V8_NO_CPU_MACRO-NOT: #define __supersparc__ 1
 
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-sun-solaris \
@@ -5123,20 +5197,6 @@
 // CHECK_AMDGCN: #define __HAS_FMAF__ 1
 // CHECK_AMDGCN: #define __HAS_FP64__ 1
 // CHECK_AMDGCN: #define __HAS_LDEXPF__ 1
-
-// Begin r600 tests ----------------
-
-// RUN: %clang -E -dM %s -o - 2>&1 \
-// RUN:     -target r600-unknown-unknown \
-// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_R600
-// CHECK_R600: #define __R600__ 1
-// CHECK_R600-NOT: #define __HAS_FMAF__ 1
-
-// RUN: %clang -mcpu=cypress -E -dM %s -o - 2>&1 \
-// RUN:     -target r600-unknown-unknown \
-// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_R600_FP64
-// CHECK_R600_FP64-DAG: #define __R600__ 1
-// CHECK_R600_FP64-DAG: #define __HAS_FMAF__ 1
 
 // Begin HIP host tests -----------
 
