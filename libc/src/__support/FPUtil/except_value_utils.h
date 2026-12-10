@@ -1,9 +1,14 @@
-//===-- Common header for helpers to set exceptional values -----*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Helpers for exceptional, overflow, underflow, and small-argument rounding.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_EXCEPT_VALUE_UTILS_H
@@ -16,6 +21,7 @@
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/cast.h"
+#include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
@@ -259,6 +265,145 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T set_underflow(Sign sign = Sign::POS) {
     return FPBits<T>::zero(sign).get_val();
   }
 #endif
+}
+
+namespace internal {
+
+template <typename T> LIBC_INLINE_VAR constexpr bool HAS_FMA = false;
+template <typename T> LIBC_INLINE_VAR constexpr T SMALL_SCALE_UP = T(0);
+template <typename T> LIBC_INLINE_VAR constexpr T SMALL_SCALE_DOWN = T(0);
+
+#ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
+template <> LIBC_INLINE_VAR constexpr bool HAS_FMA<float> = true;
+#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
+
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+template <> LIBC_INLINE_VAR constexpr bool HAS_FMA<double> = true;
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+
+// Scale factors 2^(FRACTION_LEN + 3) and 2^-(FRACTION_LEN + 3):
+template <> LIBC_INLINE_VAR constexpr float SMALL_SCALE_UP<float> = 0x1.0p+26f;
+template <>
+LIBC_INLINE_VAR constexpr float SMALL_SCALE_DOWN<float> = 0x1.0p-26f;
+template <> LIBC_INLINE_VAR constexpr double SMALL_SCALE_UP<double> = 0x1.0p+55;
+template <>
+LIBC_INLINE_VAR constexpr double SMALL_SCALE_DOWN<double> = 0x1.0p-55;
+
+} // namespace internal
+
+// Compute the rounded value of x + (-1)^s * x * 2^-(FRACTION_LEN + 3) for
+// |x| <= 1, where s = Sign::POS (0) moves away from zero and s = Sign::NEG (1)
+// moves toward zero. Raises FE_INEXACT for x != 0, and raises FE_UNDERFLOW
+// (with errno = ERANGE when SetErrno is true) according to
+// UnderflowAfterRounding.
+template <typename T, bool SetErrno = true,
+          bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING>
+LIBC_INLINE T round_small_add(T x, Sign s) {
+  static_assert(cpp::is_same_v<T, float> || cpp::is_same_v<T, double>,
+                "Must be float or double.");
+  using Bits = FPBits<T>;
+  using StorageType = typename Bits::StorageType;
+  constexpr StorageType MIN_NORMAL_U = Bits::min_normal().uintval();
+
+  // Preserve +-0.0 and flush subnormal inputs under DAZ:
+  if (LIBC_UNLIKELY(x == T(0)))
+    return x + x;
+
+  T res;
+  Bits xbits(x);
+  StorageType x_abs = xbits.abs().uintval();
+
+  if constexpr (internal::HAS_FMA<T> && (!UnderflowAfterRounding ||
+                                         TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
+    // Hardware FMA evaluates x + (-1)^s * x * 2^-(FRACTION_LEN + 3) in one
+    // rounding. Skip when requesting after-rounding on before-rounding hardware
+    // so FMA does not raise a spurious FE_UNDERFLOW at |x| == min_normal:
+    T scale = s.is_neg() ? -internal::SMALL_SCALE_DOWN<T>
+                         : internal::SMALL_SCALE_DOWN<T>;
+    res = multiply_add(x, scale, x);
+    if constexpr (!SetErrno && (UnderflowAfterRounding ==
+                                TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
+      return res;
+    }
+  } else if (LIBC_LIKELY(x_abs > MIN_NORMAL_U)) {
+    // Normal |x| > min_normal: scale up before adding (-1)^s * x so neither
+    // intermediate nor output is subnormal (avoids subnormal rounding errors
+    // and spurious FE_UNDERFLOW without FMA):
+    T x_scaled =
+        multiply_add(x, internal::SMALL_SCALE_UP<T>, s.is_neg() ? -x : x);
+    return x_scaled * internal::SMALL_SCALE_DOWN<T>;
+  } else {
+    // |x| <= min_normal (non-FMA, or after-rounding on before-rounding
+    // hardware): probe the active rounding mode with +-1.0 + step_dir (raises
+    // FE_INEXACT without FE_UNDERFLOW) and step the bit representation by 1 ulp
+    // when rounding moves away from x:
+    T one_x = Bits::one(xbits.sign()).get_val();
+    T step_dir = (xbits.is_neg() != s.is_neg()) ? -internal::SMALL_SCALE_DOWN<T>
+                                                : internal::SMALL_SCALE_DOWN<T>;
+    LIBC_DO_NOT_OPTIMIZE(one_x);
+    T probe = one_x + step_dir;
+    StorageType res_u = xbits.uintval();
+    if (probe != one_x)
+      res_u = s.is_neg() ? (res_u - 1) : (res_u + 1);
+    res = Bits(res_u).get_val();
+    // Exact scale round-trip on subnormal results so FTZ flushes to +-0.0:
+    if ((res_u & Bits::EXP_SIG_MASK) < MIN_NORMAL_U) {
+      T res_scaled = res * internal::SMALL_SCALE_UP<T>;
+      res = res_scaled * internal::SMALL_SCALE_DOWN<T>;
+    }
+  }
+
+  // Signal underflow (and ERANGE if enabled) for |x| <= min_normal. At
+  // |x| == min_normal, before-rounding underflows whenever s is negative
+  // (moving toward zero), while after-rounding underflows only if res is
+  // subnormal:
+  if (LIBC_UNLIKELY(x_abs <= MIN_NORMAL_U)) {
+    bool underflow;
+    if constexpr (UnderflowAfterRounding)
+      underflow = (x_abs < MIN_NORMAL_U) || !Bits(res).is_normal();
+    else
+      underflow = (x_abs < MIN_NORMAL_U) || s.is_neg();
+    if (underflow) {
+      if constexpr (SetErrno)
+        set_errno_if_required(ERANGE);
+      if constexpr (!internal::HAS_FMA<T> ||
+                    (UnderflowAfterRounding !=
+                     TARGET_CPU_UNDERFLOW_AFTER_ROUNDING))
+        raise_underflow_except_if_required<T>();
+    }
+  }
+
+  return res;
+}
+
+// Round x + |x| * eps for |x| <= 1 (e.g. expm1 near 0):
+template <bool SetErrno = true,
+          bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
+LIBC_INLINE T round_small_up(T x) {
+  return round_small_add<T, SetErrno, UnderflowAfterRounding>(
+      x, FPBits<T>(x).sign());
+}
+
+// Round x - |x| * eps for |x| <= 1 (e.g. log1p near 0):
+template <bool SetErrno = true,
+          bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
+LIBC_INLINE T round_small_down(T x) {
+  return round_small_add<T, SetErrno, UnderflowAfterRounding>(
+      x, FPBits<T>(x).sign().negate());
+}
+
+// Round x + x * eps for |x| <= 1 (e.g. tan, asin, sinh near 0):
+template <bool SetErrno = true,
+          bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
+LIBC_INLINE T round_small_away_from_zero(T x) {
+  return round_small_add<T, SetErrno, UnderflowAfterRounding>(x, Sign::POS);
+}
+
+// Round x - x * eps for |x| <= 1 (e.g. sin, atan, tanh near 0):
+template <bool SetErrno = true,
+          bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
+LIBC_INLINE T round_small_toward_zero(T x) {
+  return round_small_add<T, SetErrno, UnderflowAfterRounding>(x, Sign::NEG);
 }
 
 } // namespace fputil

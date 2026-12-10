@@ -8,10 +8,18 @@ add_fp_unittest(
   SRCS
     dyadic_float_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.big_int
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.__support.macros.properties.types
+    libc.src.__support.sign
   COMPILE_OPTIONS
     # Prevent constant folding with a default rounding mode.
     "-frounding-math"
@@ -42,14 +50,18 @@ add_fp_unittest(
     libc.hdr.fenv_macros
     libc.hdr.math_macros
     libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.libc_errno
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.types
     libc.src.__support.sign
+  COMPILE_OPTIONS
+    "-frounding-math"
 )
 
 add_fp_unittest(
