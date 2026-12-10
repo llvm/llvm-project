@@ -1710,8 +1710,6 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::SELECT_CC, VT, Expand);
       setOperationAction(ISD::INSERT_VECTOR_ELT, VT, Custom);
       setOperationAction(ISD::INSERT_SUBVECTOR, VT, Custom);
-      if (VT != MVT::nxv1i1)
-        setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
 
       // There are no legal MVT::nxv16f## based types.
       if (VT != MVT::nxv16i1) {
@@ -2077,6 +2075,14 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
     setOperationPromotedToType(ISD::VECTOR_SPLICE_LEFT, MVT::nxv16i1,
                                MVT::nxv16i8);
     setOperationPromotedToType(ISD::VECTOR_SPLICE_RIGHT, MVT::nxv16i1,
+                               MVT::nxv16i8);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv2i1,
+                               MVT::nxv2i64);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv4i1,
+                               MVT::nxv4i32);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv8i1,
+                               MVT::nxv8i16);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv16i1,
                                MVT::nxv16i8);
 
     setOperationAction(ISD::VSCALE, MVT::i32, Custom);
@@ -16461,15 +16467,6 @@ AArch64TargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
   SDLoc DL(Op);
 
   if (VT.isScalableVector()) {
-    if (VT.getVectorElementType() == MVT::i1) {
-      EVT PromotedVT = getPromotedVTForPredicate(VT);
-      SDValue Ext = DAG.getNode(ISD::ZERO_EXTEND, DL, PromotedVT, V);
-      SDValue Shuf =
-          DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, PromotedVT, Ext, Mask);
-      return DAG.getSetCC(DL, VT, Shuf, DAG.getConstant(0, DL, PromotedVT),
-                          ISD::SETNE);
-    }
-
     // Shuffle unpacked elements as their containers.
     EVT ContainerVT = getPackedSVEVectorVT(VT.getVectorElementCount());
     EVT PackedVT = getPackedSVEVectorVT(VT.getVectorElementType());

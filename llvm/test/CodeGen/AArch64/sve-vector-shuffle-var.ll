@@ -208,6 +208,7 @@ define <vscale x 16 x i1> @shuffle_nxv16i1(<vscale x 16 x i1> %v, <vscale x 16 x
 ; CHECK-NEXT:    mov z1.b, p0/z, #1 // =0x1
 ; CHECK-NEXT:    ptrue p0.b
 ; CHECK-NEXT:    tbl z0.b, { z1.b }, z0.b
+; CHECK-NEXT:    and z0.b, z0.b, #0x1
 ; CHECK-NEXT:    cmpne p0.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    ret
   %r = call <vscale x 16 x i1> @llvm.vector.shuffle(<vscale x 16 x i1> %v, <vscale x 16 x i8> %mask)
@@ -220,6 +221,7 @@ define <vscale x 4 x i1> @shuffle_nxv4i1(<vscale x 4 x i1> %v, <vscale x 4 x i32
 ; CHECK-NEXT:    mov z1.s, p0/z, #1 // =0x1
 ; CHECK-NEXT:    ptrue p0.s
 ; CHECK-NEXT:    tbl z0.s, { z1.s }, z0.s
+; CHECK-NEXT:    and z0.s, z0.s, #0x1
 ; CHECK-NEXT:    cmpne p0.s, p0/z, z0.s, #0
 ; CHECK-NEXT:    ret
   %r = call <vscale x 4 x i1> @llvm.vector.shuffle(<vscale x 4 x i1> %v, <vscale x 4 x i32> %mask)
@@ -232,6 +234,7 @@ define <vscale x 8 x i1> @shuffle_nxv8i1(<vscale x 8 x i1> %v, <vscale x 8 x i16
 ; CHECK-NEXT:    mov z1.h, p0/z, #1 // =0x1
 ; CHECK-NEXT:    ptrue p0.h
 ; CHECK-NEXT:    tbl z0.h, { z1.h }, z0.h
+; CHECK-NEXT:    and z0.h, z0.h, #0x1
 ; CHECK-NEXT:    cmpne p0.h, p0/z, z0.h, #0
 ; CHECK-NEXT:    ret
   %r = call <vscale x 8 x i1> @llvm.vector.shuffle(<vscale x 8 x i1> %v, <vscale x 8 x i16> %mask)
@@ -244,6 +247,7 @@ define <vscale x 2 x i1> @shuffle_nxv2i1(<vscale x 2 x i1> %v, <vscale x 2 x i64
 ; CHECK-NEXT:    mov z1.d, p0/z, #1 // =0x1
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    tbl z0.d, { z1.d }, z0.d
+; CHECK-NEXT:    and z0.d, z0.d, #0x1
 ; CHECK-NEXT:    cmpne p0.d, p0/z, z0.d, #0
 ; CHECK-NEXT:    ret
   %r = call <vscale x 2 x i1> @llvm.vector.shuffle(<vscale x 2 x i1> %v, <vscale x 2 x i64> %mask)

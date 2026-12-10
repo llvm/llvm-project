@@ -194,6 +194,9 @@ class VectorLegalizer {
 
   void PromoteVECTOR_COMPRESS(SDNode *Node, SmallVectorImpl<SDValue> &Results);
 
+  void PromoteVECTOR_SHUFFLE_VAR(SDNode *Node,
+                                 SmallVectorImpl<SDValue> &Results);
+
 public:
   VectorLegalizer(SelectionDAG& dag) :
       DAG(dag), TLI(dag.getTargetLoweringInfo()) {}
@@ -773,6 +776,20 @@ void VectorLegalizer::PromoteVECTOR_COMPRESS(
   Results.push_back(Result);
 }
 
+void VectorLegalizer::PromoteVECTOR_SHUFFLE_VAR(
+    SDNode *Node, SmallVectorImpl<SDValue> &Results) {
+  SDLoc DL(Node);
+  EVT VT = Node->getValueType(0);
+  MVT PromotedVT = TLI.getTypeToPromoteTo(Node->getOpcode(), VT.getSimpleVT());
+  assert(VT.isInteger() && "Only integer promotion is supported");
+
+  SDValue Vec =
+      DAG.getNode(ISD::ZERO_EXTEND, DL, PromotedVT, Node->getOperand(0));
+  SDValue Result = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, PromotedVT, Vec,
+                               Node->getOperand(1));
+  Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, VT, Result));
+}
+
 void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   // For a few operations there is a specific concept for promotion based on
   // the operand's type.
@@ -828,6 +845,9 @@ void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     return;
   case ISD::VECTOR_COMPRESS:
     PromoteVECTOR_COMPRESS(Node, Results);
+    return;
+  case ISD::VECTOR_SHUFFLE_VAR:
+    PromoteVECTOR_SHUFFLE_VAR(Node, Results);
     return;
 
   case ISD::FP_ROUND:

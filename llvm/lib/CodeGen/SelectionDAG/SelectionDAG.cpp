@@ -3493,6 +3493,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     Known = Known.intersectWith(Known2);
     break;
   }
+  case ISD::VECTOR_SHUFFLE_VAR:
+    // Every result element is a source element or poison.
+    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
+    break;
   case ISD::VECTOR_SHUFFLE: {
     assert(!Op.getValueType().isScalableVector());
     // Collect the known bits that are shared by every vector element referenced
