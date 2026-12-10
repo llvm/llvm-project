@@ -82,9 +82,6 @@ class PlainCFGBuilder {
   void setVPBBPredsFromBB(VPBasicBlock *VPBB, BasicBlock *BB);
   void fixHeaderPhis();
   VPBasicBlock *getOrCreateVPBB(BasicBlock *BB);
-#ifndef NDEBUG
-  bool isExternalDef(Value *Val);
-#endif
   VPValue *getOrCreateVPOperand(Value *IRVal);
   void createVPInstructionsForVPBB(VPBasicBlock *VPBB, BasicBlock *BB);
   VPIRMetadata getTerminatorMetadata(Instruction &Term);
@@ -148,24 +145,6 @@ VPBasicBlock *PlainCFGBuilder::getOrCreateVPBB(BasicBlock *BB) {
   return VPBB;
 }
 
-#ifndef NDEBUG
-// Return true if \p Val is considered an external definition. An external
-// definition is either:
-// 1. A Value that is not an Instruction. This will be refined in the future.
-// 2. An Instruction that is outside of the IR region represented in VPlan,
-// i.e., is not part of the loop nest.
-bool PlainCFGBuilder::isExternalDef(Value *Val) {
-  // All the Values that are not Instructions are considered external
-  // definitions for now.
-  Instruction *Inst = dyn_cast<Instruction>(Val);
-  if (!Inst)
-    return true;
-
-  // Check whether Instruction definition is in loop body.
-  return !TheLoop->contains(Inst);
-}
-#endif
-
 // Create a new VPValue or retrieve an existing one for the Instruction's
 // operand \p IRVal. This function must only be used to create/retrieve VPValues
 // for *Instruction's operands* and not to create regular VPInstruction's. For
@@ -182,9 +161,12 @@ VPValue *PlainCFGBuilder::getOrCreateVPOperand(Value *IRVal) {
   //   A) a definition external to VPlan,
   //   B) any other Value without specific representation in VPlan.
   // For now, we use VPValue to represent A and B and classify both as external
-  // definitions. We may introduce specific VPValue subclasses for them in the
+  // definitions, i.e. Values that are not Instructions or Instructions outside
+  // the loop nest. We may introduce specific VPValue subclasses for them in the
   // future.
-  assert(isExternalDef(IRVal) && "Expected external definition as operand.");
+  assert((!isa<Instruction>(IRVal) ||
+          !TheLoop->contains(cast<Instruction>(IRVal))) &&
+         "Expected external definition as operand.");
 
   // A and B: Create VPValue and add it to the pool of external definitions and
   // to the Value->VPValue map.
@@ -550,7 +532,8 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
     canonicalHeaderAndLatch(HeaderVPBB, VPDT);
   } else {
     // When vectorizing outer loops, canonicalize all loops up front.
-    SmallVector<VPBlockBase *> Blocks(vp_depth_first_shallow(Plan.getEntry()));
+    SmallVector<VPBlockBase *> Blocks =
+        to_vector(vp_depth_first_shallow(Plan.getEntry()));
     for (VPBlockBase *VPB : Blocks)
       canonicalHeaderAndLatch(VPB, VPDT);
   }
@@ -1346,7 +1329,7 @@ void VPlanTransforms::handleCountableEarlyExits(VPlan &Plan) {
 }
 
 void VPlanTransforms::addMiddleCheck(VPlan &Plan) {
-  auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
+  VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
   // If MiddleVPBB has a single successor then the original loop does not exit
   // via the latch and the single successor must be the scalar preheader.
   // There's no need to add a runtime check to MiddleVPBB.
@@ -1373,12 +1356,13 @@ void VPlanTransforms::addMiddleCheck(VPlan &Plan) {
   // the corresponding compare because they may have ended up with different
   // line numbers and we want to avoid awkward line stepping while debugging.
   // E.g., if the compare has got a line number inside the loop.
-  auto *LatchVPBB = cast<VPBasicBlock>(MiddleVPBB->getSinglePredecessor());
+  auto *LatchVPBB = Plan.getVectorLoopRegion()->getExitingBasicBlock();
   DebugLoc LatchDL = LatchVPBB->getTerminator()->getDebugLoc();
   VPBuilder Builder(MiddleVPBB);
-  VPValue *Cmp =
-      Builder.createICmp(CmpInst::ICMP_EQ, Plan.getTripCount(),
-                         &Plan.getVectorTripCount(), LatchDL, "cmp.n");
+  VPValue *Cmp = Plan.getTrue();
+  if (!Plan.hasTailFolded())
+    Cmp = Builder.createICmp(CmpInst::ICMP_EQ, Plan.getTripCount(),
+                             &Plan.getVectorTripCount(), LatchDL, "cmp.n");
   Builder.createNaryOp(VPInstruction::BranchOnCond, {Cmp}, LatchDL);
 }
 
@@ -1480,7 +1464,7 @@ void VPlanTransforms::foldTailByMasking(VPlan &Plan) {
   // Any extract of the last element must be updated to extract from the last
   // active lane of the header mask instead (i.e., the lane corresponding to the
   // last active iteration).
-  Builder.setInsertPoint(Plan.getMiddleBlock()->getTerminator());
+  Builder.setInsertPoint(Plan.getMiddleBlock());
   for (VPRecipeBase &R : *Plan.getMiddleBlock()) {
     VPValue *Op;
     if (!match(&R, m_ExtractLastLaneOfLastPart(m_VPValue(Op))))
@@ -1492,14 +1476,6 @@ void VPlanTransforms::foldTailByMasking(VPlan &Plan) {
         Builder.createNaryOp(VPInstruction::ExtractLane, {LastActiveLane, Op});
     R.getVPSingleValue()->replaceAllUsesWith(Ext);
   }
-
-  // VectorTripCount now equals TripCount so simplify the MiddleVPBB branch.
-  assert(match(Plan.getMiddleBlock()->getTerminator(),
-               m_BranchOnCond(m_SpecificICmp(
-                   CmpInst::ICMP_EQ, m_Specific(Plan.getTripCount()),
-                   m_Specific(&Plan.getVectorTripCount())))) &&
-         "Unexpected MiddleVPBB branch");
-  Plan.getMiddleBlock()->getTerminator()->setOperand(0, Plan.getTrue());
 }
 
 /// Add an incoming value to all phis in \p VPBB for its just-added last
@@ -1732,7 +1708,8 @@ void VPlanTransforms::attachMemoryChecks(
   DebugLoc DL = TheLoop->getStartLoc();
   auto *MemCheckVPBB = Plan.createVPBasicBlock("vector.memcheck");
   VPBuilder Builder(MemCheckVPBB);
-  VPSCEVExpander Expander(Builder, SE, DL, TheLoop->getParentLoop());
+  VPSCEVExpander Expander(Builder, SE, DL, TheLoop->getParentLoop(),
+                          /*SafeUDivMode=*/true);
   auto DiffChecks = RtPtrChecking.getDiffChecks();
   VPValue *Cond =
       DiffChecks
@@ -1874,12 +1851,9 @@ void VPlanTransforms::addMinimumVectorEpilogueIterationCheck(
 /// select(icmp ne ComputeReductionResult(ReducedIV), Sentinel),
 ///        ComputeReductionResult(ReducedIV), Start.
 static VPInstruction *findFindIVSelect(VPValue *BackedgeVal) {
-  return cast<VPInstruction>(
-      vputils::findRecipe(BackedgeVal, [BackedgeVal](VPRecipeBase *R) {
-        auto *VPI = dyn_cast<VPInstruction>(R);
-        return VPI &&
-               matchFindIVResult(VPI, m_Specific(BackedgeVal), m_VPValue());
-      }));
+  return vputils::findUserRecursively<VPInstruction>(
+      BackedgeVal,
+      match_fn(m_FindIVResult(m_Specific(BackedgeVal), m_VPValue())));
 }
 
 bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {

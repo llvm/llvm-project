@@ -11,7 +11,9 @@
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
 #include "gtest/gtest.h"
+#include <chrono>
 #include <optional>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -29,6 +31,29 @@ TEST(ProcessTest, GetProcessIdTest) {
   EXPECT_EQ((DWORD)pid, ::GetCurrentProcessId());
 #else
   EXPECT_EQ(pid, ::getpid());
+#endif
+}
+
+TEST(ProcessTest, GetStatistics) {
+  // Touch 16 MiB so that the peak memory is at least that large.
+  constexpr size_t Size = 16 << 20;
+  std::vector<char> Buf(Size);
+  for (size_t I = 0; I < Size; I += 1024)
+    Buf[I] = 1;
+  EXPECT_EQ(Buf[Size - 1024], 1);
+
+  std::optional<ProcessStatistics> Stats = Process::getStatistics();
+#if defined(__linux__) || defined(__APPLE__)
+  // Spin until some user time is accounted.
+  const auto Deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (Stats && Stats->UserTime.count() == 0 &&
+         std::chrono::steady_clock::now() < Deadline)
+    Stats = Process::getStatistics();
+  ASSERT_TRUE(Stats);
+  EXPECT_GE(Stats->PeakMemory, Size / 1024);
+  EXPECT_GT(Stats->UserTime.count(), 0);
+  EXPECT_GE(Stats->TotalTime, Stats->UserTime);
 #endif
 }
 

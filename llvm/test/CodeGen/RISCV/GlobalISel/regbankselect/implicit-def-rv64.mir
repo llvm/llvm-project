@@ -8,12 +8,12 @@ legalized:       true
 body:             |
   bb.0:
     ; RV64D-LABEL: name: implicit_def_gpr
-    ; RV64D: [[DEF:%[0-9]+]]:gprb(s64) = G_IMPLICIT_DEF
-    ; RV64D-NEXT: [[ADD:%[0-9]+]]:gprb(s64) = G_ADD [[DEF]], [[DEF]]
-    ; RV64D-NEXT: $x10 = COPY [[ADD]](s64)
-    %0:_(s64) = G_IMPLICIT_DEF
-    %1:_(s64) = G_ADD %0, %0
-    $x10 = COPY %1(s64)
+    ; RV64D: [[DEF:%[0-9]+]]:gprb(i64) = G_IMPLICIT_DEF
+    ; RV64D-NEXT: [[ADD:%[0-9]+]]:gprb(i64) = G_ADD [[DEF]], [[DEF]]
+    ; RV64D-NEXT: $x10 = COPY [[ADD]](i64)
+    %0:_(i64) = G_IMPLICIT_DEF
+    %1:_(i64) = G_ADD %0, %0
+    $x10 = COPY %1(i64)
 ...
 ---
 name:            implicit_def_copy_gpr
@@ -21,12 +21,12 @@ legalized:       true
 body:             |
   bb.0:
     ; RV64D-LABEL: name: implicit_def_copy_gpr
-    ; RV64D: [[DEF:%[0-9]+]]:gprb(s64) = G_IMPLICIT_DEF
-    ; RV64D-NEXT: [[COPY:%[0-9]+]]:gprb(s64) = COPY [[DEF]](s64)
-    ; RV64D-NEXT: $x10 = COPY [[COPY]](s64)
-    %0:_(s64) = G_IMPLICIT_DEF
-    %1:_(s64) = COPY %0(s64)
-    $x10 = COPY %1(s64)
+    ; RV64D: [[DEF:%[0-9]+]]:gprb(i64) = G_IMPLICIT_DEF
+    ; RV64D-NEXT: [[COPY:%[0-9]+]]:gprb(i64) = COPY [[DEF]](i64)
+    ; RV64D-NEXT: $x10 = COPY [[COPY]](i64)
+    %0:_(i64) = G_IMPLICIT_DEF
+    %1:_(i64) = COPY %0(i64)
+    $x10 = COPY %1(i64)
 ...
 
 ---
@@ -35,12 +35,12 @@ legalized:       true
 body:             |
   bb.0:
     ; RV64D-LABEL: name: implicit_def_fpr
-    ; RV64D: [[DEF:%[0-9]+]]:fprb(s64) = G_IMPLICIT_DEF
-    ; RV64D-NEXT: [[FADD:%[0-9]+]]:fprb(s64) = G_FADD [[DEF]], [[DEF]]
-    ; RV64D-NEXT: $f10_d = COPY [[FADD]](s64)
-    %0:_(s64) = G_IMPLICIT_DEF
-    %1:_(s64) = G_FADD %0, %0
-    $f10_d = COPY %1(s64)
+    ; RV64D: [[DEF:%[0-9]+]]:fprb(f64) = G_IMPLICIT_DEF
+    ; RV64D-NEXT: [[FADD:%[0-9]+]]:fprb(f64) = G_FADD [[DEF]], [[DEF]]
+    ; RV64D-NEXT: $f10_d = COPY [[FADD]](f64)
+    %0:_(f64) = G_IMPLICIT_DEF
+    %1:_(f64) = G_FADD %0, %0
+    $f10_d = COPY %1(f64)
 ...
 ---
 name:            implicit_def_copy_fpr
@@ -48,8 +48,8 @@ legalized:       true
 body:             |
   bb.0:
     ; RV64D-LABEL: name: implicit_def_copy_fpr
-    ; RV64D: [[DEF:%[0-9]+]]:fprb(s64) = G_IMPLICIT_DEF
-    ; RV64D-NEXT: $f10_d = COPY [[DEF]](s64)
-    %0:_(s64) = G_IMPLICIT_DEF
-    $f10_d = COPY %0(s64)
+    ; RV64D: [[DEF:%[0-9]+]]:fprb(f64) = G_IMPLICIT_DEF
+    ; RV64D-NEXT: $f10_d = COPY [[DEF]](f64)
+    %0:_(f64) = G_IMPLICIT_DEF
+    $f10_d = COPY %0(f64)
 ...

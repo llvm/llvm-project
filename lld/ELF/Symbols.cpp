@@ -74,7 +74,7 @@ static uint64_t getSymVA(Ctx &ctx, const Symbol &sym, int64_t addend) {
     if (!isec)
       return d.value;
 
-    assert(isec != &InputSection::discarded);
+    assert(isec != ctx.discardedSec);
 
     uint64_t offset = d.value;
 

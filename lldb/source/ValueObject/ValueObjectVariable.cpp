@@ -14,6 +14,7 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/Value.h"
 #include "lldb/Expression/DWARFExpressionList.h"
+#include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolContext.h"
@@ -63,16 +64,43 @@ ValueObjectVariable::ValueObjectVariable(ExecutionContextScope *exe_scope,
     : ValueObject(exe_scope, manager), m_variable_sp(var_sp) {
   // Do not attempt to construct one of these objects with no variable!
   assert(m_variable_sp.get() != nullptr);
-  m_name = var_sp->GetName();
+  m_name = var_sp->GetName().GetString();
 }
 
 ValueObjectVariable::~ValueObjectVariable() = default;
+
+/// Picks a type system the way the expression evaluator picks a language:
+/// target.language, then the compile unit's language, then LLDB's default.
+static lldb::TypeSystemSP GetFallbackTypeSystem(Variable &variable,
+                                                lldb::TargetSP target_sp) {
+  auto or_null = [](llvm::Expected<lldb::TypeSystemSP> type_system) {
+    return llvm::expectedToOptional(std::move(type_system)).value_or(nullptr);
+  };
+  SymbolContext sc;
+  variable.CalculateSymbolContext(&sc);
+  lldb::TypeSystemSP type_system;
+  if (target_sp && target_sp->GetLanguage())
+    type_system = or_null(target_sp->GetScratchTypeSystemForLanguage(
+        target_sp->GetLanguage().AsLanguageType()));
+  if (!type_system && sc.comp_unit && sc.module_sp)
+    type_system = or_null(
+        sc.module_sp->GetTypeSystemForLanguage(sc.comp_unit->GetLanguage()));
+  if (!type_system && target_sp)
+    type_system = or_null(
+        target_sp->GetScratchTypeSystemForLanguage(lldb::eLanguageTypeUnknown));
+  return type_system;
+}
 
 CompilerType ValueObjectVariable::GetCompilerTypeImpl() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
     return var_type->GetForwardCompilerType();
-  return CompilerType();
+
+  // The type didn't resolve. Stay invalid, but attach a fallback type
+  // system.
+  return CompilerType(CompilerType::TypeSystemSPWrapper(
+                          GetFallbackTypeSystem(*m_variable_sp, GetTargetSP())),
+                      nullptr);
 }
 
 ConstString ValueObjectVariable::GetTypeName() {
