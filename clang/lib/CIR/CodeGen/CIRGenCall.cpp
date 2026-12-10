@@ -779,6 +779,18 @@ void CIRGenModule::constructFunctionArgumentAttributes(
   const cir::CIRDataLayout &layout = getDataLayout();
   const auto *fd = dyn_cast_or_null<FunctionDecl>(targetDecl);
 
+  // The pointer passed to a replaceable global operator delete is the pointer
+  // being deallocated, which lets LLVM treat the call as freeing it.
+  if (fd && fd->isReplaceableGlobalAllocationFunction() &&
+      fd->getDeclName().isAnyOperatorDelete()) {
+    assert(!argAttrs.empty() &&
+           QualType(info.arguments().front())->isPointerType() &&
+           "Expected the first argument of operator delete to be the pointer "
+           "being deleted");
+    argAttrs[0].set(mlir::LLVM::LLVMDialect::getAllocatedPointerAttrName(),
+                    mlir::UnitAttr::get(&getMLIRContext()));
+  }
+
   // Build a parallel array of ParmVarDecls aligned with argAttrs so we can
   // access parameter-level attributes (e.g. restrict, nonnull) without manual
   // index arithmetic in the loop.
