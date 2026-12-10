@@ -57,15 +57,6 @@ static bool isReadSrcMemref(Value operand) {
   return srcBuff && isa<MemRefType>(srcBuff.getType());
 }
 
-// Return true if any of the values is a masked or out-of-bounds transfer_read,
-// which can't be replaced by a load.
-static bool hasMaskedOrOutOfBoundsRead(ArrayRef<Value> values) {
-  return llvm::any_of(values, [](Value value) {
-    auto readOp = value.getDefiningOp<TransferReadOp>();
-    return readOp && (readOp.getMask() || readOp.hasOutOfBoundsDim());
-  });
-}
-
 // Check if a vector.contract operand reads whole VNNI groups: the memref's
 // static innermost dim is the VNNI factor and the read starts at its origin.
 static bool isVnniOperandRead(Value operand, int64_t vnni) {
@@ -642,13 +633,11 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
           Value ivNewInnerLoop, ValueRange iterArgsNewInnerLoop) {
         IRMapping mapping;
         if (outerLoop)
-          mapping.map(vectorOpLhs->getOperand(
-                          getIndexPosition(contractOp.getLhs(), outerLoop) + 1),
-                      ivOuterLoop);
+          if (auto pos = getIndexPosition(contractOp.getLhs(), outerLoop))
+            mapping.map(vectorOpLhs->getOperand(*pos + 1), ivOuterLoop);
 
-        mapping.map(vectorOpLhs->getOperand(
-                        getIndexPosition(contractOp.getLhs(), innerLoop) + 1),
-                    ivNewInnerLoop);
+        if (auto pos = getIndexPosition(contractOp.getLhs(), innerLoop))
+          mapping.map(vectorOpLhs->getOperand(*pos + 1), ivNewInnerLoop);
         auto lhsClone = rewriterNewInnerLoop.clone(*vectorOpLhs, mapping);
 
         Value indxToStoreInBuffer = c0;
@@ -715,25 +704,15 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
         // Clone for the subview type operations
         if (rhsOp->getNumOperands() > 0) {
 
-          if (outerLoop) {
-            int64_t outerPos = getIndexPosition(contractOp.getRhs(), outerLoop);
-
-            if (outerPos >= 0) {
-              unsigned operandIdx = static_cast<unsigned>(outerPos + 1);
-
-              if (operandIdx < rhsOp->getNumOperands())
-                rhsMapping.map(rhsOp->getOperand(operandIdx), ivOuterLoop);
-            }
-          }
-
-          int64_t innerPos = getIndexPosition(contractOp.getRhs(), innerLoop);
-
-          if (innerPos >= 0) {
-            unsigned operandIdx = static_cast<unsigned>(innerPos + 1);
-
-            if (operandIdx < rhsOp->getNumOperands())
-              rhsMapping.map(rhsOp->getOperand(operandIdx), ivNewInnerLoop);
-          }
+          auto mapIv = [&](scf::ForOp loop, Value iv) {
+            std::optional<unsigned> pos =
+                getIndexPosition(contractOp.getRhs(), loop);
+            if (pos && *pos + 1 < rhsOp->getNumOperands())
+              rhsMapping.map(rhsOp->getOperand(*pos + 1), iv);
+          };
+          if (outerLoop)
+            mapIv(outerLoop, ivOuterLoop);
+          mapIv(innerLoop, ivNewInnerLoop);
 
           auto rhsClone = rewriterNewInnerLoop.clone(*rhsOp, rhsMapping);
           matB = rhsClone->getResult(0);
@@ -1389,14 +1368,12 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
 
         // First Shuffling outside the reduction loops
         IRMapping rhsMapping;
-        rhsMapping.map(
-            vectorOpRhs->getOperand(
-                getIndexPosition(contractOp.getRhs(), outerLoop) + 1),
-            outerLoop.getLowerBound());
-        rhsMapping.map(
-            vectorOpRhs->getOperand(
-                getIndexPosition(contractOp.getRhs(), innerLoop) + 1),
-            innerLoop.getLowerBound());
+        if (auto pos = getIndexPosition(contractOp.getRhs(), outerLoop))
+          rhsMapping.map(vectorOpRhs->getOperand(*pos + 1),
+                         outerLoop.getLowerBound());
+        if (auto pos = getIndexPosition(contractOp.getRhs(), innerLoop))
+          rhsMapping.map(vectorOpRhs->getOperand(*pos + 1),
+                         innerLoop.getLowerBound());
         auto rhsClone = rewriter.clone(*vectorOpRhs, rhsMapping);
 
         Value quotient_batch = arith::DivUIOp::create(
@@ -1537,10 +1514,9 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
 
         // First Shuffling outside the reduction loops
         IRMapping rhsMapping;
-        rhsMapping.map(
-            vectorOpRhs->getOperand(
-                getIndexPosition(contractOp.getRhs(), innerLoop) + 1),
-            innerLoop.getLowerBound());
+        if (auto pos = getIndexPosition(contractOp.getRhs(), innerLoop))
+          rhsMapping.map(vectorOpRhs->getOperand(*pos + 1),
+                         innerLoop.getLowerBound());
         auto rhsClone = rewriter.clone(*vectorOpRhs, rhsMapping);
 
         Value quotient_k = arith::DivUIOp::create(rewriter, innerLoop.getLoc(),

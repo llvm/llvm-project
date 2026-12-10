@@ -9,7 +9,6 @@
 #ifndef MLIR_DIALECT_X86_UTILS_X86UTILS_H_
 #define MLIR_DIALECT_X86_UTILS_X86UTILS_H_
 
-#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/Value.h"
@@ -22,6 +21,10 @@
 namespace mlir {
 class AffineMap;
 class Operation;
+
+namespace scf {
+class ForOp;
+} // namespace scf
 
 namespace x86 {
 // Return true if the operation is in VNNI layout.
@@ -36,9 +39,14 @@ Value contractionUsersAfterYield(Value v);
 // Returns true if the operation is a zero splat vector constant.
 bool isZeroVectorConstant(Operation *op);
 
+// Return true if any of the values is a masked or out-of-bounds transfer_read,
+// which can't be replaced by a load.
+bool hasMaskedOrOutOfBoundsRead(ArrayRef<Value> values);
+
 // Returns the position of `loop`'s induction variable among the offsets of
-// the subview read by `operand` (a vector.transfer_read or vector.load), or 0.
-unsigned getIndexPosition(Value operand, scf::ForOp loop);
+// the subview read by `operand` (a vector.transfer_read or vector.load), or
+// std::nullopt if the read is not from a subview or the IV is not an offset.
+std::optional<unsigned> getIndexPosition(Value operand, scf::ForOp loop);
 
 // Returns true if two contraction ops form a valid pair for VNNI packing.
 // It verifies that both contractions share the appropriate operand, read from

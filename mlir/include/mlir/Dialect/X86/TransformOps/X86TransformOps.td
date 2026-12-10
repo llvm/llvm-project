@@ -141,7 +141,7 @@ def ApplyVectorContractToACEOuterProductPatternsOp : Op<Transform_Dialect,
     [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
   let description = [{
     Collect patterns to lower a BF16/F8/Int8 type vector.contract operation
-        to a BF16/F8/Int8 ACE tiled outer-product.
+    to a BF16/F8/Int8 ACE tiled outer-product.
   }];
 
   let assemblyFormat = "attr-dict";

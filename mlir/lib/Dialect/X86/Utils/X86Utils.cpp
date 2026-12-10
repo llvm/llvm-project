@@ -180,7 +180,14 @@ bool isZeroVectorConstant(Operation *op) {
   return isZeroIntegerOrFloat(denseAttr.getSplatValue<Attribute>());
 }
 
-unsigned getIndexPosition(Value operand, scf::ForOp loop) {
+bool hasMaskedOrOutOfBoundsRead(ArrayRef<Value> values) {
+  return llvm::any_of(values, [](Value value) {
+    auto readOp = value.getDefiningOp<vector::TransferReadOp>();
+    return readOp && (readOp.getMask() || readOp.hasOutOfBoundsDim());
+  });
+}
+
+std::optional<unsigned> getIndexPosition(Value operand, scf::ForOp loop) {
   Value srcBuff;
   llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
       .Case<vector::TransferReadOp, vector::LoadOp>(
@@ -188,13 +195,13 @@ unsigned getIndexPosition(Value operand, scf::ForOp loop) {
 
   auto subview = srcBuff ? srcBuff.getDefiningOp<memref::SubViewOp>() : nullptr;
   if (!subview)
-    return 0;
+    return std::nullopt;
 
   for (auto [idx, offset] : llvm::enumerate(subview.getOffsets()))
     if (offset == loop.getInductionVar())
       return idx;
 
-  return 0;
+  return std::nullopt;
 }
 
 // This function walks backward from a value to locate its originating

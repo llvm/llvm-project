@@ -24,6 +24,15 @@ using namespace mlir::vector;
 using namespace mlir::x86;
 
 namespace {
+// Returns the vector.mask op that masks `op`, or `op` itself if it is not
+// masked.
+static Operation *getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<vector::MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
+}
+
 // Returns the write of a contraction result if it stores the whole 16x16 tile
 // to a memref with unit-stride rows, so tile rows can be stored to it directly.
 static Operation *getDirectResultWrite(vector::ContractionOp op) {
@@ -32,6 +41,9 @@ static Operation *getDirectResultWrite(vector::ContractionOp op) {
     return nullptr;
 
   Operation *write = *result.user_begin();
+  if (getMaskingOpOrSelf(write) != write)
+    return nullptr;
+
   Value base;
   VectorType vecTy;
   if (auto transfer = dyn_cast<vector::TransferWriteOp>(write)) {
@@ -129,6 +141,8 @@ static SmallVector<Value> createTileZeros(OpBuilder &rewriter, Location loc,
   return loopItrArgs;
 }
 
+// Loads the lane-group masks @mask_1..@mask_3 as vector<16xi32>; mask_m is 1 in
+// lanes [4m, 4m+3]. transposeShuffle uses them to place rows into lane groups.
 static SmallVector<Value> loadMasks(OpBuilder &rewriter, Location loc,
                                     MemRefType memrefTy) {
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
@@ -264,119 +278,79 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
     Value kStep3;
 
     if (ipType.isBF16()) {
-      auto rows01Lo = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rowGroup0, rowGroup1,
-          ArrayRef<int64_t>{0,  1,  32, 33, 2,  3,  34, 35, 8,  9,  40,
-                            41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19,
-                            50, 51, 24, 25, 56, 57, 26, 27, 58, 59});
-      auto rows01Hi = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rowGroup0, rowGroup1,
-          ArrayRef<int64_t>{4,  5,  36, 37, 6,  7,  38, 39, 12, 13, 44,
-                            45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23,
-                            54, 55, 28, 29, 60, 61, 30, 31, 62, 63});
-      auto rows23Lo = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rowGroup2, rowGroup3,
-          ArrayRef<int64_t>{0,  1,  32, 33, 2,  3,  34, 35, 8,  9,  40,
-                            41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19,
-                            50, 51, 24, 25, 56, 57, 26, 27, 58, 59});
-      auto rows23Hi = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rowGroup2, rowGroup3,
-          ArrayRef<int64_t>{4,  5,  36, 37, 6,  7,  38, 39, 12, 13, 44,
-                            45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23,
-                            54, 55, 28, 29, 60, 61, 30, 31, 62, 63});
+      const int64_t rowsLo[] = {0,  1,  32, 33, 2,  3,  34, 35, 8,  9,  40,
+                                41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19,
+                                50, 51, 24, 25, 56, 57, 26, 27, 58, 59};
+      const int64_t rowsHi[] = {4,  5,  36, 37, 6,  7,  38, 39, 12, 13, 44,
+                                45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23,
+                                54, 55, 28, 29, 60, 61, 30, 31, 62, 63};
+      const int64_t kStepLo[] = {0,  1,  2,  3,  32, 33, 34, 35, 8,  9,  10,
+                                 11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49,
+                                 50, 51, 24, 25, 26, 27, 56, 57, 58, 59};
+      const int64_t kStepHi[] = {4,  5,  6,  7,  36, 37, 38, 39, 12, 13, 14,
+                                 15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53,
+                                 54, 55, 28, 29, 30, 31, 60, 61, 62, 63};
 
-      kStep0 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rows01Lo, rows23Lo,
-          ArrayRef<int64_t>{0,  1,  2,  3,  32, 33, 34, 35, 8,  9,  10,
-                            11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49,
-                            50, 51, 24, 25, 26, 27, 56, 57, 58, 59});
-      kStep1 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rows01Lo, rows23Lo,
-          ArrayRef<int64_t>{4,  5,  6,  7,  36, 37, 38, 39, 12, 13, 14,
-                            15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53,
-                            54, 55, 28, 29, 30, 31, 60, 61, 62, 63});
-      kStep2 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rows01Hi, rows23Hi,
-          ArrayRef<int64_t>{0,  1,  2,  3,  32, 33, 34, 35, 8,  9,  10,
-                            11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49,
-                            50, 51, 24, 25, 26, 27, 56, 57, 58, 59});
-      kStep3 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), rows01Hi, rows23Hi,
-          ArrayRef<int64_t>{4,  5,  6,  7,  36, 37, 38, 39, 12, 13, 14,
-                            15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53,
-                            54, 55, 28, 29, 30, 31, 60, 61, 62, 63});
+      auto rows01Lo = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup0, rowGroup1, rowsLo);
+      auto rows01Hi = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup0, rowGroup1, rowsHi);
+      auto rows23Lo = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup2, rowGroup3, rowsLo);
+      auto rows23Hi = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup2, rowGroup3, rowsHi);
+
+      kStep0 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Lo,
+                                         rows23Lo, kStepLo);
+      kStep1 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Lo,
+                                         rows23Lo, kStepHi);
+      kStep2 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Hi,
+                                         rows23Hi, kStepLo);
+      kStep3 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Hi,
+                                         rows23Hi, kStepHi);
     } else {
-      auto rows01Lo = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rowGroup0, rowGroup1,
-          ArrayRef<int64_t>{
-              0,   1,   2,   3,   64, 65,  66,  67,  4,   5,   6,   7,  68,
-              69,  70,  71,  16,  17, 18,  19,  80,  81,  82,  83,  20, 21,
-              22,  23,  84,  85,  86, 87,  32,  33,  34,  35,  96,  97, 98,
-              99,  36,  37,  38,  39, 100, 101, 102, 103, 48,  49,  50, 51,
-              112, 113, 114, 115, 52, 53,  54,  55,  116, 117, 118, 119});
+      const int64_t rowsLo[] = {
+          0,   1,   2,   3,   64, 65,  66,  67,  4,   5,   6,   7,  68,
+          69,  70,  71,  16,  17, 18,  19,  80,  81,  82,  83,  20, 21,
+          22,  23,  84,  85,  86, 87,  32,  33,  34,  35,  96,  97, 98,
+          99,  36,  37,  38,  39, 100, 101, 102, 103, 48,  49,  50, 51,
+          112, 113, 114, 115, 52, 53,  54,  55,  116, 117, 118, 119};
+      const int64_t rowsHi[] = {
+          8,   9,   10,  11,  72, 73,  74,  75,  12,  13,  14,  15,  76,
+          77,  78,  79,  24,  25, 26,  27,  88,  89,  90,  91,  28,  29,
+          30,  31,  92,  93,  94, 95,  40,  41,  42,  43,  104, 105, 106,
+          107, 44,  45,  46,  47, 108, 109, 110, 111, 56,  57,  58,  59,
+          120, 121, 122, 123, 60, 61,  62,  63,  124, 125, 126, 127};
+      const int64_t kStepLo[] = {
+          0,  1,  2,  3,  4,   5,   6,   7,   64,  65,  66,  67, 68,
+          69, 70, 71, 16, 17,  18,  19,  20,  21,  22,  23,  80, 81,
+          82, 83, 84, 85, 86,  87,  32,  33,  34,  35,  36,  37, 38,
+          39, 96, 97, 98, 99,  100, 101, 102, 103, 48,  49,  50, 51,
+          52, 53, 54, 55, 112, 113, 114, 115, 116, 117, 118, 119};
+      const int64_t kStepHi[] = {
+          8,  9,   10,  11,  12,  13,  14,  15,  72,  73,  74,  75, 76,
+          77, 78,  79,  24,  25,  26,  27,  28,  29,  30,  31,  88, 89,
+          90, 91,  92,  93,  94,  95,  40,  41,  42,  43,  44,  45, 46,
+          47, 104, 105, 106, 107, 108, 109, 110, 111, 56,  57,  58, 59,
+          60, 61,  62,  63,  120, 121, 122, 123, 124, 125, 126, 127};
 
-      auto rows01Hi = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rowGroup0, rowGroup1,
-          ArrayRef<int64_t>{
-              8,   9,   10,  11,  72, 73,  74,  75,  12,  13,  14,  15,  76,
-              77,  78,  79,  24,  25, 26,  27,  88,  89,  90,  91,  28,  29,
-              30,  31,  92,  93,  94, 95,  40,  41,  42,  43,  104, 105, 106,
-              107, 44,  45,  46,  47, 108, 109, 110, 111, 56,  57,  58,  59,
-              120, 121, 122, 123, 60, 61,  62,  63,  124, 125, 126, 127});
+      auto rows01Lo = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup0, rowGroup1, rowsLo);
+      auto rows01Hi = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup0, rowGroup1, rowsHi);
+      auto rows23Lo = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup2, rowGroup3, rowsLo);
+      auto rows23Hi = vector::ShuffleOp::create(rewriter, loc, elemVecTy,
+                                                rowGroup2, rowGroup3, rowsHi);
 
-      auto rows23Lo = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rowGroup2, rowGroup3,
-          ArrayRef<int64_t>{
-              0,   1,   2,   3,   64, 65,  66,  67,  4,   5,   6,   7,  68,
-              69,  70,  71,  16,  17, 18,  19,  80,  81,  82,  83,  20, 21,
-              22,  23,  84,  85,  86, 87,  32,  33,  34,  35,  96,  97, 98,
-              99,  36,  37,  38,  39, 100, 101, 102, 103, 48,  49,  50, 51,
-              112, 113, 114, 115, 52, 53,  54,  55,  116, 117, 118, 119});
-
-      auto rows23Hi = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rowGroup2, rowGroup3,
-          ArrayRef<int64_t>{
-              8,   9,   10,  11,  72, 73,  74,  75,  12,  13,  14,  15,  76,
-              77,  78,  79,  24,  25, 26,  27,  88,  89,  90,  91,  28,  29,
-              30,  31,  92,  93,  94, 95,  40,  41,  42,  43,  104, 105, 106,
-              107, 44,  45,  46,  47, 108, 109, 110, 111, 56,  57,  58,  59,
-              120, 121, 122, 123, 60, 61,  62,  63,  124, 125, 126, 127});
-
-      kStep0 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
-          ArrayRef<int64_t>{0,   1,   2,   3,   4,   5,   6,   7,   64, 65, 66,
-                            67,  68,  69,  70,  71,  16,  17,  18,  19, 20, 21,
-                            22,  23,  80,  81,  82,  83,  84,  85,  86, 87, 32,
-                            33,  34,  35,  36,  37,  38,  39,  96,  97, 98, 99,
-                            100, 101, 102, 103, 48,  49,  50,  51,  52, 53, 54,
-                            55,  112, 113, 114, 115, 116, 117, 118, 119});
-
-      kStep1 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
-          ArrayRef<int64_t>{
-              8,  9,   10,  11,  12,  13,  14,  15,  72,  73,  74,  75, 76,
-              77, 78,  79,  24,  25,  26,  27,  28,  29,  30,  31,  88, 89,
-              90, 91,  92,  93,  94,  95,  40,  41,  42,  43,  44,  45, 46,
-              47, 104, 105, 106, 107, 108, 109, 110, 111, 56,  57,  58, 59,
-              60, 61,  62,  63,  120, 121, 122, 123, 124, 125, 126, 127});
-
-      kStep2 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
-          ArrayRef<int64_t>{0,   1,   2,   3,   4,   5,   6,   7,   64, 65, 66,
-                            67,  68,  69,  70,  71,  16,  17,  18,  19, 20, 21,
-                            22,  23,  80,  81,  82,  83,  84,  85,  86, 87, 32,
-                            33,  34,  35,  36,  37,  38,  39,  96,  97, 98, 99,
-                            100, 101, 102, 103, 48,  49,  50,  51,  52, 53, 54,
-                            55,  112, 113, 114, 115, 116, 117, 118, 119});
-
-      kStep3 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
-          ArrayRef<int64_t>{
-              8,  9,   10,  11,  12,  13,  14,  15,  72,  73,  74,  75, 76,
-              77, 78,  79,  24,  25,  26,  27,  28,  29,  30,  31,  88, 89,
-              90, 91,  92,  93,  94,  95,  40,  41,  42,  43,  44,  45, 46,
-              47, 104, 105, 106, 107, 108, 109, 110, 111, 56,  57,  58, 59,
-              60, 61,  62,  63,  120, 121, 122, 123, 124, 125, 126, 127});
+      kStep0 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Lo,
+                                         rows23Lo, kStepLo);
+      kStep1 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Lo,
+                                         rows23Lo, kStepHi);
+      kStep2 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Hi,
+                                         rows23Hi, kStepLo);
+      kStep3 = vector::ShuffleOp::create(rewriter, loc, elemVecTy, rows01Hi,
+                                         rows23Hi, kStepHi);
     }
 
     transposedValue.append({kStep0, kStep1, kStep2, kStep3});
@@ -524,148 +498,91 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
           isStrided, leastOffset, leastOffset ? i : kOffset + 3, preOffset,
           leastOffset ? colIdx : kRowIdx3, rewriter, loc, matrix, loadOffsets);
 
+      auto vecTy = VectorType::get({64}, ipType);
       if (group == 4) {
-        auto rows02Lo = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow2,
-            ArrayRef<int64_t>{0,  64, 1,  65, 2,  66, 3,  67, 4,  68, 5,
-                              69, 6,  70, 7,  71, 8,  72, 9,  73, 10, 74,
-                              11, 75, 12, 76, 13, 77, 14, 78, 15, 79, 16,
-                              80, 17, 81, 18, 82, 19, 83, 20, 84, 21, 85,
-                              22, 86, 23, 87, 24, 88, 25, 89, 26, 90, 27,
-                              91, 28, 92, 29, 93, 30, 94, 31, 95});
+        const int64_t rowsLo[] = {
+            0,  64, 1,  65, 2,  66, 3,  67, 4,  68, 5,  69, 6,  70, 7,  71,
+            8,  72, 9,  73, 10, 74, 11, 75, 12, 76, 13, 77, 14, 78, 15, 79,
+            16, 80, 17, 81, 18, 82, 19, 83, 20, 84, 21, 85, 22, 86, 23, 87,
+            24, 88, 25, 89, 26, 90, 27, 91, 28, 92, 29, 93, 30, 94, 31, 95};
+        const int64_t rowsHi[] = {
+            32,  96,  33,  97,  34,  98,  35,  99,  36,  100, 37,  101, 38,
+            102, 39,  103, 40,  104, 41,  105, 42,  106, 43,  107, 44,  108,
+            45,  109, 46,  110, 47,  111, 48,  112, 49,  113, 50,  114, 51,
+            115, 52,  116, 53,  117, 54,  118, 55,  119, 56,  120, 57,  121,
+            58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127};
+        const int64_t packedLo[] = {
+            0,  1,  64, 65, 2,  3,  66, 67, 4,  5,  68, 69, 6,  7,  70, 71,
+            8,  9,  72, 73, 10, 11, 74, 75, 12, 13, 76, 77, 14, 15, 78, 79,
+            16, 17, 80, 81, 18, 19, 82, 83, 20, 21, 84, 85, 22, 23, 86, 87,
+            24, 25, 88, 89, 26, 27, 90, 91, 28, 29, 92, 93, 30, 31, 94, 95};
+        const int64_t packedHi[] = {
+            32,  33,  96,  97,  34,  35,  98,  99,  36,  37,  100, 101, 38,
+            39,  102, 103, 40,  41,  104, 105, 42,  43,  106, 107, 44,  45,
+            108, 109, 46,  47,  110, 111, 48,  49,  112, 113, 50,  51,  114,
+            115, 52,  53,  116, 117, 54,  55,  118, 119, 56,  57,  120, 121,
+            58,  59,  122, 123, 60,  61,  124, 125, 62,  63,  126, 127};
 
-        auto rows02Hi = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow2,
-            ArrayRef<int64_t>{
-                32,  96,  33,  97,  34,  98,  35,  99,  36,  100, 37,  101, 38,
-                102, 39,  103, 40,  104, 41,  105, 42,  106, 43,  107, 44,  108,
-                45,  109, 46,  110, 47,  111, 48,  112, 49,  113, 50,  114, 51,
-                115, 52,  116, 53,  117, 54,  118, 55,  119, 56,  120, 57,  121,
-                58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
+        auto rows02Lo = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow0,
+                                                  kRow2, rowsLo);
+        auto rows02Hi = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow0,
+                                                  kRow2, rowsHi);
+        auto rows13Lo = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow1,
+                                                  kRow3, rowsLo);
+        auto rows13Hi = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow1,
+                                                  kRow3, rowsHi);
 
-        auto rows13Lo = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow1, kRow3,
-            ArrayRef<int64_t>{0,  64, 1,  65, 2,  66, 3,  67, 4,  68, 5,
-                              69, 6,  70, 7,  71, 8,  72, 9,  73, 10, 74,
-                              11, 75, 12, 76, 13, 77, 14, 78, 15, 79, 16,
-                              80, 17, 81, 18, 82, 19, 83, 20, 84, 21, 85,
-                              22, 86, 23, 87, 24, 88, 25, 89, 26, 90, 27,
-                              91, 28, 92, 29, 93, 30, 94, 31, 95});
-
-        auto rows13Hi = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow1, kRow3,
-            ArrayRef<int64_t>{
-                32,  96,  33,  97,  34,  98,  35,  99,  36,  100, 37,  101, 38,
-                102, 39,  103, 40,  104, 41,  105, 42,  106, 43,  107, 44,  108,
-                45,  109, 46,  110, 47,  111, 48,  112, 49,  113, 50,  114, 51,
-                115, 52,  116, 53,  117, 54,  118, 55,  119, 56,  120, 57,  121,
-                58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
-
-        packed0 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows02Lo, rows13Lo,
-            ArrayRef<int64_t>{0,  1,  64, 65, 2,  3,  66, 67, 4,  5,  68,
-                              69, 6,  7,  70, 71, 8,  9,  72, 73, 10, 11,
-                              74, 75, 12, 13, 76, 77, 14, 15, 78, 79, 16,
-                              17, 80, 81, 18, 19, 82, 83, 20, 21, 84, 85,
-                              22, 23, 86, 87, 24, 25, 88, 89, 26, 27, 90,
-                              91, 28, 29, 92, 93, 30, 31, 94, 95});
-
-        packed1 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows02Lo, rows13Lo,
-            ArrayRef<int64_t>{
-                32,  33,  96,  97,  34,  35,  98,  99,  36,  37,  100, 101, 38,
-                39,  102, 103, 40,  41,  104, 105, 42,  43,  106, 107, 44,  45,
-                108, 109, 46,  47,  110, 111, 48,  49,  112, 113, 50,  51,  114,
-                115, 52,  53,  116, 117, 54,  55,  118, 119, 56,  57,  120, 121,
-                58,  59,  122, 123, 60,  61,  124, 125, 62,  63,  126, 127});
-
-        packed2 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows02Hi, rows13Hi,
-            ArrayRef<int64_t>{0,  1,  64, 65, 2,  3,  66, 67, 4,  5,  68,
-                              69, 6,  7,  70, 71, 8,  9,  72, 73, 10, 11,
-                              74, 75, 12, 13, 76, 77, 14, 15, 78, 79, 16,
-                              17, 80, 81, 18, 19, 82, 83, 20, 21, 84, 85,
-                              22, 23, 86, 87, 24, 25, 88, 89, 26, 27, 90,
-                              91, 28, 29, 92, 93, 30, 31, 94, 95});
-
-        packed3 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows02Hi, rows13Hi,
-            ArrayRef<int64_t>{
-                32,  33,  96,  97,  34,  35,  98,  99,  36,  37,  100, 101, 38,
-                39,  102, 103, 40,  41,  104, 105, 42,  43,  106, 107, 44,  45,
-                108, 109, 46,  47,  110, 111, 48,  49,  112, 113, 50,  51,  114,
-                115, 52,  53,  116, 117, 54,  55,  118, 119, 56,  57,  120, 121,
-                58,  59,  122, 123, 60,  61,  124, 125, 62,  63,  126, 127});
+        packed0 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows02Lo,
+                                            rows13Lo, packedLo);
+        packed1 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows02Lo,
+                                            rows13Lo, packedHi);
+        packed2 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows02Hi,
+                                            rows13Hi, packedLo);
+        packed3 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows02Hi,
+                                            rows13Hi, packedHi);
       } else {
-        auto rows01Lo = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow1,
-            ArrayRef<int64_t>{
-                0,  64,  1,   65,  2,   66,  3,   67,  4,   68,  5,   69, 6,
-                70, 7,   71,  16,  80,  17,  81,  18,  82,  19,  83,  20, 84,
-                21, 85,  22,  86,  23,  87,  32,  96,  33,  97,  34,  98, 35,
-                99, 36,  100, 37,  101, 38,  102, 39,  103, 48,  112, 49, 113,
-                50, 114, 51,  115, 52,  116, 53,  117, 54,  118, 55,  119});
+        const int64_t rowsLo[] = {
+            0,  64,  1,   65,  2,   66,  3,   67,  4,   68,  5,   69, 6,
+            70, 7,   71,  16,  80,  17,  81,  18,  82,  19,  83,  20, 84,
+            21, 85,  22,  86,  23,  87,  32,  96,  33,  97,  34,  98, 35,
+            99, 36,  100, 37,  101, 38,  102, 39,  103, 48,  112, 49, 113,
+            50, 114, 51,  115, 52,  116, 53,  117, 54,  118, 55,  119};
+        const int64_t rowsHi[] = {
+            8,   72,  9,   73,  10,  74,  11,  75,  12,  76,  13,  77,  14,
+            78,  15,  79,  24,  88,  25,  89,  26,  90,  27,  91,  28,  92,
+            29,  93,  30,  94,  31,  95,  40,  104, 41,  105, 42,  106, 43,
+            107, 44,  108, 45,  109, 46,  110, 47,  111, 56,  120, 57,  121,
+            58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127};
+        const int64_t packedLo[] = {
+            0,  1,  64,  65,  2,   3,  66,  67,  4,   5,  68,  69,  6,
+            7,  70, 71,  16,  17,  80, 81,  18,  19,  82, 83,  20,  21,
+            84, 85, 22,  23,  86,  87, 32,  33,  96,  97, 34,  35,  98,
+            99, 36, 37,  100, 101, 38, 39,  102, 103, 48, 49,  112, 113,
+            50, 51, 114, 115, 52,  53, 116, 117, 54,  55, 118, 119};
+        const int64_t packedHi[] = {
+            8,   9,  72,  73,  10,  11, 74,  75,  12,  13,  76,  77,  14,
+            15,  78, 79,  24,  25,  88, 89,  26,  27,  90,  91,  28,  29,
+            92,  93, 30,  31,  94,  95, 40,  41,  104, 105, 42,  43,  106,
+            107, 44, 45,  108, 109, 46, 47,  110, 111, 56,  57,  120, 121,
+            58,  59, 122, 123, 60,  61, 124, 125, 62,  63,  126, 127};
 
-        auto rows01Hi = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow1,
-            ArrayRef<int64_t>{
-                8,   72,  9,   73,  10,  74,  11,  75,  12,  76,  13,  77,  14,
-                78,  15,  79,  24,  88,  25,  89,  26,  90,  27,  91,  28,  92,
-                29,  93,  30,  94,  31,  95,  40,  104, 41,  105, 42,  106, 43,
-                107, 44,  108, 45,  109, 46,  110, 47,  111, 56,  120, 57,  121,
-                58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
+        auto rows01Lo = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow0,
+                                                  kRow1, rowsLo);
+        auto rows01Hi = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow0,
+                                                  kRow1, rowsHi);
+        auto rows23Lo = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow2,
+                                                  kRow3, rowsLo);
+        auto rows23Hi = vector::ShuffleOp::create(rewriter, loc, vecTy, kRow2,
+                                                  kRow3, rowsHi);
 
-        auto rows23Lo = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow2, kRow3,
-            ArrayRef<int64_t>{
-                0,  64,  1,   65,  2,   66,  3,   67,  4,   68,  5,   69, 6,
-                70, 7,   71,  16,  80,  17,  81,  18,  82,  19,  83,  20, 84,
-                21, 85,  22,  86,  23,  87,  32,  96,  33,  97,  34,  98, 35,
-                99, 36,  100, 37,  101, 38,  102, 39,  103, 48,  112, 49, 113,
-                50, 114, 51,  115, 52,  116, 53,  117, 54,  118, 55,  119});
-
-        auto rows23Hi = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), kRow2, kRow3,
-            ArrayRef<int64_t>{
-                8,   72,  9,   73,  10,  74,  11,  75,  12,  76,  13,  77,  14,
-                78,  15,  79,  24,  88,  25,  89,  26,  90,  27,  91,  28,  92,
-                29,  93,  30,  94,  31,  95,  40,  104, 41,  105, 42,  106, 43,
-                107, 44,  108, 45,  109, 46,  110, 47,  111, 56,  120, 57,  121,
-                58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
-
-        packed0 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
-            ArrayRef<int64_t>{
-                0,  1,  64,  65,  2,   3,  66,  67,  4,   5,  68,  69,  6,
-                7,  70, 71,  16,  17,  80, 81,  18,  19,  82, 83,  20,  21,
-                84, 85, 22,  23,  86,  87, 32,  33,  96,  97, 34,  35,  98,
-                99, 36, 37,  100, 101, 38, 39,  102, 103, 48, 49,  112, 113,
-                50, 51, 114, 115, 52,  53, 116, 117, 54,  55, 118, 119});
-        packed1 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
-            ArrayRef<int64_t>{
-                8,   9,  72,  73,  10,  11, 74,  75,  12,  13,  76,  77,  14,
-                15,  78, 79,  24,  25,  88, 89,  26,  27,  90,  91,  28,  29,
-                92,  93, 30,  31,  94,  95, 40,  41,  104, 105, 42,  43,  106,
-                107, 44, 45,  108, 109, 46, 47,  110, 111, 56,  57,  120, 121,
-                58,  59, 122, 123, 60,  61, 124, 125, 62,  63,  126, 127});
-
-        packed2 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
-            ArrayRef<int64_t>{
-                0,  1,  64,  65,  2,   3,  66,  67,  4,   5,  68,  69,  6,
-                7,  70, 71,  16,  17,  80, 81,  18,  19,  82, 83,  20,  21,
-                84, 85, 22,  23,  86,  87, 32,  33,  96,  97, 34,  35,  98,
-                99, 36, 37,  100, 101, 38, 39,  102, 103, 48, 49,  112, 113,
-                50, 51, 114, 115, 52,  53, 116, 117, 54,  55, 118, 119});
-        packed3 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
-            ArrayRef<int64_t>{
-                8,   9,  72,  73,  10,  11, 74,  75,  12,  13,  76,  77,  14,
-                15,  78, 79,  24,  25,  88, 89,  26,  27,  90,  91,  28,  29,
-                92,  93, 30,  31,  94,  95, 40,  41,  104, 105, 42,  43,  106,
-                107, 44, 45,  108, 109, 46, 47,  110, 111, 56,  57,  120, 121,
-                58,  59, 122, 123, 60,  61, 124, 125, 62,  63,  126, 127});
+        packed0 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows01Lo,
+                                            rows23Lo, packedLo);
+        packed1 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows01Lo,
+                                            rows23Lo, packedHi);
+        packed2 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows01Hi,
+                                            rows23Hi, packedLo);
+        packed3 = vector::ShuffleOp::create(rewriter, loc, vecTy, rows01Hi,
+                                            rows23Hi, packedHi);
       }
     }
 
@@ -783,9 +700,9 @@ static scf::ForOp createLoops(OpBuilder &rewriter, Location loc,
 
           IRMapping mapping;
           auto mapIv = [&](scf::ForOp loop, Value iv) {
-            unsigned operandIdx = getIndexPosition(operand, loop) + 1;
-            if (operandIdx < srcOp->getNumOperands())
-              mapping.map(srcOp->getOperand(operandIdx), iv);
+            std::optional<unsigned> pos = getIndexPosition(operand, loop);
+            if (pos && *pos + 1 < srcOp->getNumOperands())
+              mapping.map(srcOp->getOperand(*pos + 1), iv);
           };
           if (outerLoop)
             mapIv(outerLoop, ivOuterLoop);
@@ -995,7 +912,8 @@ struct VectorContractToACEOuterProduct
                       "result should have a single-use chain to its consumer.");
 
     bool isAccZeroVectorConstant = isZeroVectorConstant(accReadOp);
-    Block *resultBlock = resultChainEnd.user_begin()->getBlock();
+    Block *resultBlock =
+        getMaskingOpOrSelf(*resultChainEnd.user_begin())->getBlock();
 
     if (accReadOp->getBlock() == contractOp->getBlock() &&
         resultBlock != contractOp->getBlock())
@@ -1091,6 +1009,12 @@ struct VectorContractToACEOuterProduct
         return rewriter.notifyMatchFailure(
             contractOp, "The input acc should be a zero constant or "
                         "transfer_read for all contracts");
+
+      // A, B and C are reloaded straight from their buffers.
+      if (hasMaskedOrOutOfBoundsRead({contract.getLhs(), contract.getRhs(),
+                                      contractReadOp->getResult(0)}))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The reads should be unmasked and in bounds.");
 
       ops.push_back(contract);
     }
@@ -1242,13 +1166,13 @@ struct VectorContractToACEOuterProduct
     unsigned numCols = N / 16;
     unsigned fullQuadCols = (numCols / 4) * 4;
     auto rowTy = VectorType::get(16, opType);
+    const int64_t lo[] = {0,  1,  2,  3,  4,  5,  6,  7,
+                          16, 17, 18, 19, 20, 21, 22, 23};
+    const int64_t hi[] = {8,  9,  10, 11, 12, 13, 14, 15,
+                          24, 25, 26, 27, 28, 29, 30, 31};
 
     // Undoes the bf16 B column permutation across a pair of tiles.
     auto fixPair = [&](Value &r0, Value &r1) {
-      const int64_t lo[] = {0,  1,  2,  3,  4,  5,  6,  7,
-                            16, 17, 18, 19, 20, 21, 22, 23};
-      const int64_t hi[] = {8,  9,  10, 11, 12, 13, 14, 15,
-                            24, 25, 26, 27, 28, 29, 30, 31};
       auto a0 = vector::ShuffleOp::create(rewriter, loc, rowTy, r0, r1, lo);
       auto a1 = vector::ShuffleOp::create(rewriter, loc, rowTy, r0, r1, hi);
       const int64_t mask[] = {0, 1, 2, 3, 8,  9,  10, 11,
@@ -1259,10 +1183,6 @@ struct VectorContractToACEOuterProduct
 
     // Undoes the i8/f8 B column permutation across a quad of tiles.
     auto fixQuad = [&](MutableArrayRef<Value> r) {
-      const int64_t lo[] = {0,  1,  2,  3,  4,  5,  6,  7,
-                            16, 17, 18, 19, 20, 21, 22, 23};
-      const int64_t hi[] = {8,  9,  10, 11, 12, 13, 14, 15,
-                            24, 25, 26, 27, 28, 29, 30, 31};
       auto a0 = vector::ShuffleOp::create(rewriter, loc, rowTy, r[0], r[1], lo);
       auto a1 = vector::ShuffleOp::create(rewriter, loc, rowTy, r[0], r[1], hi);
       auto a2 = vector::ShuffleOp::create(rewriter, loc, rowTy, r[2], r[3], lo);

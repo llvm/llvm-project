@@ -1,5 +1,6 @@
 // RUN: mlir-opt %s -transform-interpreter -cse -split-input-file | FileCheck %s
 // RUN: mlir-opt %s -transform-interpreter -cse -split-input-file | FileCheck %s --check-prefix=SHUFFLE
+// RUN: mlir-opt %s -transform-interpreter -cse -split-input-file | FileCheck %s --check-prefix=DETAIL
 
 !memrefA = memref<32x128x128xf8E4M3FN>
 !memrefB = memref<32x128x128xf8E4M3FN>
@@ -20,7 +21,7 @@
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_hf8_case3(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_hf8_A_flat_B_flat(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c48 = arith.constant 48 : index
   %0 = ub.poison : f32
@@ -119,7 +120,7 @@ func.func @brgemm_hf8_case3(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_hf8_case3
+// CHECK-LABEL:     func.func @brgemm_hf8_A_flat_B_flat
 // CHECK:           x86.ace.block_scale_init
 // CHECK-COUNT-8:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-32:  x86.ace.tile_mulf {{.*}} : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
@@ -128,9 +129,35 @@ func.func @brgemm_hf8_case3(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_hf8_case3
+// SHUFFLE-LABEL:    func.func @brgemm_hf8_A_flat_B_flat
 // SHUFFLE-COUNT-88: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
+
+// DETAIL-LABEL: func.func @brgemm_hf8_A_flat_B_flat
+// DETAIL: vector.shuffle {{.*}} [0, 1, 2, 3, 64, 65, 66, 67, 4, 5, 6, 7, 68, 69, 70, 71, 16, 17, 18, 19, 80, 81, 82, 83, 20, 21, 22, 23, 84, 85, 86, 87, 32, 33, 34, 35, 96, 97, 98, 99, 36, 37, 38, 39, 100, 101, 102, 103, 48, 49, 50, 51, 112, 113, 114, 115, 52, 53, 54, 55, 116, 117, 118, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 10, 11, 72, 73, 74, 75, 12, 13, 14, 15, 76, 77, 78, 79, 24, 25, 26, 27, 88, 89, 90, 91, 28, 29, 30, 31, 92, 93, 94, 95, 40, 41, 42, 43, 104, 105, 106, 107, 44, 45, 46, 47, 108, 109, 110, 111, 56, 57, 58, 59, 120, 121, 122, 123, 60, 61, 62, 63, 124, 125, 126, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 64, 65, 66, 67, 4, 5, 6, 7, 68, 69, 70, 71, 16, 17, 18, 19, 80, 81, 82, 83, 20, 21, 22, 23, 84, 85, 86, 87, 32, 33, 34, 35, 96, 97, 98, 99, 36, 37, 38, 39, 100, 101, 102, 103, 48, 49, 50, 51, 112, 113, 114, 115, 52, 53, 54, 55, 116, 117, 118, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 10, 11, 72, 73, 74, 75, 12, 13, 14, 15, 76, 77, 78, 79, 24, 25, 26, 27, 88, 89, 90, 91, 28, 29, 30, 31, 92, 93, 94, 95, 40, 41, 42, 43, 104, 105, 106, 107, 44, 45, 46, 47, 108, 109, 110, 111, 56, 57, 58, 59, 120, 121, 122, 123, 60, 61, 62, 63, 124, 125, 126, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 4, 5, 6, 7, 64, 65, 66, 67, 68, 69, 70, 71, 16, 17, 18, 19, 20, 21, 22, 23, 80, 81, 82, 83, 84, 85, 86, 87, 32, 33, 34, 35, 36, 37, 38, 39, 96, 97, 98, 99, 100, 101, 102, 103, 48, 49, 50, 51, 52, 53, 54, 55, 112, 113, 114, 115, 116, 117, 118, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 10, 11, 12, 13, 14, 15, 72, 73, 74, 75, 76, 77, 78, 79, 24, 25, 26, 27, 28, 29, 30, 31, 88, 89, 90, 91, 92, 93, 94, 95, 40, 41, 42, 43, 44, 45, 46, 47, 104, 105, 106, 107, 108, 109, 110, 111, 56, 57, 58, 59, 60, 61, 62, 63, 120, 121, 122, 123, 124, 125, 126, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 4, 5, 6, 7, 64, 65, 66, 67, 68, 69, 70, 71, 16, 17, 18, 19, 20, 21, 22, 23, 80, 81, 82, 83, 84, 85, 86, 87, 32, 33, 34, 35, 36, 37, 38, 39, 96, 97, 98, 99, 100, 101, 102, 103, 48, 49, 50, 51, 52, 53, 54, 55, 112, 113, 114, 115, 116, 117, 118, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 10, 11, 12, 13, 14, 15, 72, 73, 74, 75, 76, 77, 78, 79, 24, 25, 26, 27, 28, 29, 30, 31, 88, 89, 90, 91, 92, 93, 94, 95, 40, 41, 42, 43, 44, 45, 46, 47, 104, 105, 106, 107, 108, 109, 110, 111, 56, 57, 58, 59, 60, 61, 62, 63, 120, 121, 122, 123, 124, 125, 126, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL: vector.shuffle {{.*}} [0, 64, 1, 65, 2, 66, 3, 67, 4, 68, 5, 69, 6, 70, 7, 71, 16, 80, 17, 81, 18, 82, 19, 83, 20, 84, 21, 85, 22, 86, 23, 87, 32, 96, 33, 97, 34, 98, 35, 99, 36, 100, 37, 101, 38, 102, 39, 103, 48, 112, 49, 113, 50, 114, 51, 115, 52, 116, 53, 117, 54, 118, 55, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 72, 9, 73, 10, 74, 11, 75, 12, 76, 13, 77, 14, 78, 15, 79, 24, 88, 25, 89, 26, 90, 27, 91, 28, 92, 29, 93, 30, 94, 31, 95, 40, 104, 41, 105, 42, 106, 43, 107, 44, 108, 45, 109, 46, 110, 47, 111, 56, 120, 57, 121, 58, 122, 59, 123, 60, 124, 61, 125, 62, 126, 63, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 64, 1, 65, 2, 66, 3, 67, 4, 68, 5, 69, 6, 70, 7, 71, 16, 80, 17, 81, 18, 82, 19, 83, 20, 84, 21, 85, 22, 86, 23, 87, 32, 96, 33, 97, 34, 98, 35, 99, 36, 100, 37, 101, 38, 102, 39, 103, 48, 112, 49, 113, 50, 114, 51, 115, 52, 116, 53, 117, 54, 118, 55, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 72, 9, 73, 10, 74, 11, 75, 12, 76, 13, 77, 14, 78, 15, 79, 24, 88, 25, 89, 26, 90, 27, 91, 28, 92, 29, 93, 30, 94, 31, 95, 40, 104, 41, 105, 42, 106, 43, 107, 44, 108, 45, 109, 46, 110, 47, 111, 56, 120, 57, 121, 58, 122, 59, 123, 60, 124, 61, 125, 62, 126, 63, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 64, 65, 2, 3, 66, 67, 4, 5, 68, 69, 6, 7, 70, 71, 16, 17, 80, 81, 18, 19, 82, 83, 20, 21, 84, 85, 22, 23, 86, 87, 32, 33, 96, 97, 34, 35, 98, 99, 36, 37, 100, 101, 38, 39, 102, 103, 48, 49, 112, 113, 50, 51, 114, 115, 52, 53, 116, 117, 54, 55, 118, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 72, 73, 10, 11, 74, 75, 12, 13, 76, 77, 14, 15, 78, 79, 24, 25, 88, 89, 26, 27, 90, 91, 28, 29, 92, 93, 30, 31, 94, 95, 40, 41, 104, 105, 42, 43, 106, 107, 44, 45, 108, 109, 46, 47, 110, 111, 56, 57, 120, 121, 58, 59, 122, 123, 60, 61, 124, 125, 62, 63, 126, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 64, 65, 2, 3, 66, 67, 4, 5, 68, 69, 6, 7, 70, 71, 16, 17, 80, 81, 18, 19, 82, 83, 20, 21, 84, 85, 22, 23, 86, 87, 32, 33, 96, 97, 34, 35, 98, 99, 36, 37, 100, 101, 38, 39, 102, 103, 48, 49, 112, 113, 50, 51, 114, 115, 52, 53, 116, 117, 54, 55, 118, 119] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 72, 73, 10, 11, 74, 75, 12, 13, 76, 77, 14, 15, 78, 79, 24, 25, 88, 89, 26, 27, 90, 91, 28, 29, 92, 93, 30, 31, 94, 95, 40, 41, 104, 105, 42, 43, 106, 107, 44, 45, 108, 109, 46, 47, 110, 111, 56, 57, 120, 121, 58, 59, 122, 123, 60, 61, 124, 125, 62, 63, 126, 127] : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>
+// DETAIL: vector.shuffle {{.*}} [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27] : vector<16xf32>, vector<16xf32>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31] : vector<16xf32>, vector<16xf32>
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(
@@ -165,7 +192,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf16_case4(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf16_A_flat_trans_B_flat(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c48 = arith.constant 48 : index
   %c16 = arith.constant 16 : index
@@ -223,21 +250,21 @@ func.func @brgemm_bf16_case4(%arg0: !memrefA, %arg1: !memrefB,
           %17 = vector.transfer_read %subview_1[%c0, %c0, %c48], %1
               {in_bounds = [true, true, true]} : !subB, !vecB
           %18 = vector.contract #trait %12, %14, %arg15
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %19 = vector.contract #trait %12, %15, %arg16
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %20 = vector.contract #trait %12, %16, %arg17
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %21 = vector.contract #trait %12, %17, %arg18
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %22 = vector.contract #trait %13, %14, %arg19
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %23 = vector.contract #trait %13, %15, %arg20
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %24 = vector.contract #trait %13, %16, %arg21
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %25 = vector.contract #trait %13, %17, %arg22
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           scf.yield %18, %19, %20, %21, %22, %23, %24, %25
               : !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC
         }
@@ -265,7 +292,7 @@ func.func @brgemm_bf16_case4(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_bf16_case4
+// CHECK-LABEL:     func.func @brgemm_bf16_A_flat_trans_B_flat
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-8:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-8:   x86.ace.tile_mulf {{.*}} : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
@@ -275,7 +302,7 @@ func.func @brgemm_bf16_case4(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_bf16_case4
+// SHUFFLE-LABEL:    func.func @brgemm_bf16_A_flat_trans_B_flat
 // SHUFFLE-COUNT-70: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -312,7 +339,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_i8_case4(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_i8_A_flat_trans_B_flat(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : i32
@@ -374,7 +401,7 @@ func.func @brgemm_i8_case4(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_i8_case4
+// CHECK-LABEL:     func.func @brgemm_i8_A_flat_trans_B_flat
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xi32>
 // CHECK-COUNT-4:   x86.ace.tile_muli {{.*}} : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
@@ -383,7 +410,7 @@ func.func @brgemm_i8_case4(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_i8_case4
+// SHUFFLE-LABEL:    func.func @brgemm_i8_A_flat_trans_B_flat
 // SHUFFLE-COUNT-12: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -420,7 +447,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf16_case5(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf16_A_flat_B_flat_trans(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -482,7 +509,7 @@ func.func @brgemm_bf16_case5(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_bf16_case5
+// CHECK-LABEL:     func.func @brgemm_bf16_A_flat_B_flat_trans
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-16:  x86.ace.tile_mulf {{.*}} : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
@@ -491,7 +518,7 @@ func.func @brgemm_bf16_case5(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_bf16_case5
+// SHUFFLE-LABEL:    func.func @brgemm_bf16_A_flat_B_flat_trans
 // SHUFFLE-COUNT-80: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -528,7 +555,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf8_case5(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf8_A_flat_B_flat_trans(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %0 = ub.poison : f32
   %1 = ub.poison : f8E5M2
@@ -589,7 +616,7 @@ func.func @brgemm_bf8_case5(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_bf8_case5
+// CHECK-LABEL:     func.func @brgemm_bf8_A_flat_B_flat_trans
 // CHECK:           x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-16:  x86.ace.tile_mulf {{.*}} : vector<64xf8E5M2>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
@@ -598,7 +625,7 @@ func.func @brgemm_bf8_case5(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_bf8_case5
+// SHUFFLE-LABEL:    func.func @brgemm_bf8_A_flat_B_flat_trans
 // SHUFFLE-COUNT-80: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -635,7 +662,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf16_case6(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf16_A_flat_trans_B_flat_trans(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -697,7 +724,7 @@ func.func @brgemm_bf16_case6(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_bf16_case6
+// CHECK-LABEL:     func.func @brgemm_bf16_A_flat_trans_B_flat_trans
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-16:  x86.ace.tile_mulf {{.*}} : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
@@ -707,9 +734,24 @@ func.func @brgemm_bf16_case6(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_bf16_case6
+// SHUFFLE-LABEL:    func.func @brgemm_bf16_A_flat_trans_B_flat_trans
 // SHUFFLE-COUNT-48: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
+
+// DETAIL-LABEL: func.func @brgemm_bf16_A_flat_trans_B_flat_trans
+// DETAIL: vector.shuffle {{.*}} [0, 1, 32, 33, 2, 3, 34, 35, 8, 9, 40, 41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19, 50, 51, 24, 25, 56, 57, 26, 27, 58, 59] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 5, 36, 37, 6, 7, 38, 39, 12, 13, 44, 45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23, 54, 55, 28, 29, 60, 61, 30, 31, 62, 63] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 32, 33, 2, 3, 34, 35, 8, 9, 40, 41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19, 50, 51, 24, 25, 56, 57, 26, 27, 58, 59] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 5, 36, 37, 6, 7, 38, 39, 12, 13, 44, 45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23, 54, 55, 28, 29, 60, 61, 30, 31, 62, 63] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 32, 33, 34, 35, 8, 9, 10, 11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49, 50, 51, 24, 25, 26, 27, 56, 57, 58, 59] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 5, 6, 7, 36, 37, 38, 39, 12, 13, 14, 15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53, 54, 55, 28, 29, 30, 31, 60, 61, 62, 63] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [0, 1, 2, 3, 32, 33, 34, 35, 8, 9, 10, 11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49, 50, 51, 24, 25, 26, 27, 56, 57, 58, 59] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 5, 6, 7, 36, 37, 38, 39, 12, 13, 14, 15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53, 54, 55, 28, 29, 30, 31, 60, 61, 62, 63] : vector<32xbf16>, vector<32xbf16>
+// DETAIL: vector.shuffle {{.*}} [0, 32, 1, 33, 2, 34, 3, 35, 8, 40, 9, 41, 10, 42, 11, 43, 16, 48, 17, 49, 18, 50, 19, 51, 24, 56, 25, 57, 26, 58, 27, 59] : vector<32xbf16>, vector<32xbf16>
+// DETAIL-NEXT: vector.shuffle {{.*}} [4, 36, 5, 37, 6, 38, 7, 39, 12, 44, 13, 45, 14, 46, 15, 47, 20, 52, 21, 53, 22, 54, 23, 55, 28, 60, 29, 61, 30, 62, 31, 63] : vector<32xbf16>, vector<32xbf16>
+
+
+
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(
@@ -744,7 +786,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_i8_case6(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_i8_A_flat_trans_B_flat_trans(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %0 = ub.poison : i32
   %1 = ub.poison : i8
@@ -805,7 +847,7 @@ func.func @brgemm_i8_case6(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_i8_case6
+// CHECK-LABEL:     func.func @brgemm_i8_A_flat_trans_B_flat_trans
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xi32>
 // CHECK-COUNT-16:  x86.ace.tile_muli {{.*}} : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
@@ -814,7 +856,7 @@ func.func @brgemm_i8_case6(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_i8_case6
+// SHUFFLE-LABEL:    func.func @brgemm_i8_A_flat_trans_B_flat_trans
 // SHUFFLE-COUNT-64: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -852,7 +894,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf16_case1(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf16_A_vnni_trans_B_vnni(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -914,7 +956,7 @@ func.func @brgemm_bf16_case1(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_bf16_case1
+// CHECK-LABEL:     func.func @brgemm_bf16_A_vnni_trans_B_vnni
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-4:   x86.ace.tile_mulf {{.*}} : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
@@ -923,7 +965,7 @@ func.func @brgemm_bf16_case1(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_bf16_case1
+// SHUFFLE-LABEL:    func.func @brgemm_bf16_A_vnni_trans_B_vnni
 // SHUFFLE-NOT:      vector.shuffle
 
 module attributes {transform.with_named_sequence} {
@@ -960,7 +1002,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_hf8_case1(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_hf8_A_vnni_trans_B_vnni(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c48 = arith.constant 48 : index
   %c16 = arith.constant 16 : index
@@ -1059,7 +1101,7 @@ func.func @brgemm_hf8_case1(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @brgemm_hf8_case1
+// CHECK-LABEL:     func.func @brgemm_hf8_A_vnni_trans_B_vnni
 // CHECK:           x86.ace.block_scale_init
 // CHECK-COUNT-8:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-8:   x86.ace.tile_mulf {{.*}} : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
@@ -1068,7 +1110,7 @@ func.func @brgemm_hf8_case1(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_hf8_case1
+// SHUFFLE-LABEL:    func.func @brgemm_hf8_A_vnni_trans_B_vnni
 // SHUFFLE-NOT:      vector.shuffle
 
 module attributes {transform.with_named_sequence} {
@@ -1104,7 +1146,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @matmul_bf16_case1(%arg0: !memrefA, %arg1: !memrefB,
+func.func @matmul_bf16_A_vnni_trans_B_vnni(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -1160,7 +1202,7 @@ func.func @matmul_bf16_case1(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @matmul_bf16_case1
+// CHECK-LABEL:     func.func @matmul_bf16_A_vnni_trans_B_vnni
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-4:   x86.ace.tile_mulf {{.*}} : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
@@ -1169,7 +1211,7 @@ func.func @matmul_bf16_case1(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @matmul_bf16_case1
+// SHUFFLE-LABEL:    func.func @matmul_bf16_A_vnni_trans_B_vnni
 // SHUFFLE-NOT:      vector.shuffle
 
 module attributes {transform.with_named_sequence} {
@@ -1205,7 +1247,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @batch_matmul_bf8_case3(%arg0: !memrefA, %arg1: !memrefB,
+func.func @batch_matmul_bf8_A_flat_B_flat(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c48 = arith.constant 48 : index
   %0 = ub.poison : f32
@@ -1295,7 +1337,7 @@ func.func @batch_matmul_bf8_case3(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @batch_matmul_bf8_case3
+// CHECK-LABEL:     func.func @batch_matmul_bf8_A_flat_B_flat
 // CHECK:           x86.ace.block_scale_init
 // CHECK-COUNT-8:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-32:  x86.ace.tile_mulf {{.*}} : vector<64xf8E5M2>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
@@ -1304,7 +1346,7 @@ func.func @batch_matmul_bf8_case3(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @batch_matmul_bf8_case3
+// SHUFFLE-LABEL:    func.func @batch_matmul_bf8_A_flat_B_flat
 // SHUFFLE-COUNT-88: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -1341,7 +1383,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @batch_matmul_i8_case4(%arg0: !memrefA, %arg1: !memrefB,
+func.func @batch_matmul_i8_A_flat_trans_B_flat(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : i32
@@ -1399,7 +1441,7 @@ func.func @batch_matmul_i8_case4(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @batch_matmul_i8_case4
+// CHECK-LABEL:     func.func @batch_matmul_i8_A_flat_trans_B_flat
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xi32>
 // CHECK-COUNT-4:   x86.ace.tile_muli {{.*}} : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
@@ -1408,7 +1450,7 @@ func.func @batch_matmul_i8_case4(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @batch_matmul_i8_case4
+// SHUFFLE-LABEL:    func.func @batch_matmul_i8_A_flat_trans_B_flat
 // SHUFFLE-COUNT-12: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -1445,7 +1487,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @batch_matmul_bf8_case5(%arg0: !memrefA, %arg1: !memrefB,
+func.func @batch_matmul_bf8_A_flat_B_flat_trans(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %0 = ub.poison : f32
   %1 = ub.poison : f8E5M2
@@ -1502,7 +1544,7 @@ func.func @batch_matmul_bf8_case5(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @batch_matmul_bf8_case5
+// CHECK-LABEL:     func.func @batch_matmul_bf8_A_flat_B_flat_trans
 // CHECK:           x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-16:  x86.ace.tile_mulf {{.*}} : vector<64xf8E5M2>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
@@ -1511,7 +1553,7 @@ func.func @batch_matmul_bf8_case5(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @batch_matmul_bf8_case5
+// SHUFFLE-LABEL:    func.func @batch_matmul_bf8_A_flat_B_flat_trans
 // SHUFFLE-COUNT-80: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -1548,7 +1590,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @batch_matmul_bf16_case6(%arg0: !memrefA, %arg1: !memrefB,
+func.func @batch_matmul_bf16_A_flat_trans_B_flat_trans(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -1606,7 +1648,7 @@ func.func @batch_matmul_bf16_case6(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @batch_matmul_bf16_case6
+// CHECK-LABEL:     func.func @batch_matmul_bf16_A_flat_trans_B_flat_trans
 // CHECK-NOT:       x86.ace.block_scale_init
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-16:  x86.ace.tile_mulf {{.*}} : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
@@ -1616,7 +1658,7 @@ func.func @batch_matmul_bf16_case6(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       x86.amx.tile_mov_row
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @batch_matmul_bf16_case6
+// SHUFFLE-LABEL:    func.func @batch_matmul_bf16_A_flat_trans_B_flat_trans
 // SHUFFLE-COUNT-48: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -1655,7 +1697,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @negative_brgemm_bf16_case3_wrong_k(%arg0: !memrefA, %arg1: !memrefB,
+func.func @negative_brgemm_bf16_A_flat_B_flat_wrong_k(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -1716,7 +1758,7 @@ func.func @negative_brgemm_bf16_case3_wrong_k(%arg0: !memrefA, %arg1: !memrefB,
   return
 }
 
-// CHECK-LABEL:     func.func @negative_brgemm_bf16_case3_wrong_k
+// CHECK-LABEL:     func.func @negative_brgemm_bf16_A_flat_B_flat_wrong_k
 // CHECK-NOT:       x86.ace
 // CHECK-COUNT-4:   vector.contract
 // CHECK-NOT:       x86.ace
@@ -1757,7 +1799,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @negative_brgemm_hf8_case3_too_many_scale_groups(%arg0: !memrefA,
+func.func @negative_brgemm_hf8_A_flat_B_flat_too_many_scale_groups(%arg0: !memrefA,
     %arg1: !memrefB, %arg2: !memrefC) {
   %0 = ub.poison : f32
   %1 = ub.poison : f8E4M3FN
@@ -1881,7 +1923,7 @@ func.func @negative_brgemm_hf8_case3_too_many_scale_groups(%arg0: !memrefA,
   return
 }
 
-// CHECK-LABEL:     func.func @negative_brgemm_hf8_case3_too_many_scale_groups
+// CHECK-LABEL:     func.func @negative_brgemm_hf8_A_flat_B_flat_too_many_scale_groups
 // CHECK-NOT:       x86.ace
 // CHECK-COUNT-12:  vector.contract
 // CHECK-NOT:       x86.ace
@@ -1922,7 +1964,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf16_case1_epilogue(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf16_A_vnni_trans_B_vnni_epilogue(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -1991,7 +2033,7 @@ func.func @brgemm_bf16_case1_epilogue(%arg0: !memrefA, %arg1: !memrefB,
 
 
 
-// CHECK-LABEL:     func.func @brgemm_bf16_case1_epilogue
+// CHECK-LABEL:     func.func @brgemm_bf16_A_vnni_trans_B_vnni_epilogue
 // CHECK-COUNT-4:   x86.ace.tile_mulf
 // CHECK-COUNT-4:   arith.addf {{.*}} : vector<16xf32>
 // CHECK-COUNT-4:   arith.maximumf
@@ -2033,7 +2075,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_bf16_case1_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_bf16_A_vnni_trans_B_vnni_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -2090,7 +2132,7 @@ func.func @brgemm_bf16_case1_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
 
 
 
-// CHECK-LABEL:     func.func @brgemm_bf16_case1_zero_acc
+// CHECK-LABEL:     func.func @brgemm_bf16_A_vnni_trans_B_vnni_zero_acc
 // CHECK:           %[[SUB:.+]] = memref.subview %arg2
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
 // CHECK-COUNT-4:   x86.ace.tile_mulf
@@ -2134,7 +2176,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @brgemm_i8_case3_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
+func.func @brgemm_i8_A_flat_B_flat_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %0 = ub.poison : i32
   %z = arith.constant dense<0> : !vecC
@@ -2190,7 +2232,7 @@ func.func @brgemm_i8_case3_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
 
 
 
-// CHECK-LABEL:     func.func @brgemm_i8_case3_zero_acc
+// CHECK-LABEL:     func.func @brgemm_i8_A_flat_B_flat_zero_acc
 // CHECK-COUNT-4:   x86.amx.tile_zero : !x86.amx.tile<16x16xi32>
 // CHECK-COUNT-16:  x86.ace.tile_muli
 // CHECK-COUNT-4:   memref.alloca() : memref<16x16xi32>
@@ -2198,7 +2240,7 @@ func.func @brgemm_i8_case3_zero_acc(%arg0: !memrefA, %arg1: !memrefB,
 // CHECK-NOT:       arith.addi {{.*}} : vector<16xi32>
 // CHECK-NOT:       vector.contract
 
-// SHUFFLE-LABEL:    func.func @brgemm_i8_case3_zero_acc
+// SHUFFLE-LABEL:    func.func @brgemm_i8_A_flat_B_flat_zero_acc
 // SHUFFLE-COUNT-64: vector.shuffle
 // SHUFFLE-NOT:      vector.shuffle
 
@@ -2238,7 +2280,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @matmul_bf16_case1_result_not_written(%arg0: !memrefA, %arg1: !memrefB,
+func.func @matmul_bf16_A_vnni_trans_B_vnni_result_not_written(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) -> (!vecC, !vecC, !vecC, !vecC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -2285,7 +2327,7 @@ func.func @matmul_bf16_case1_result_not_written(%arg0: !memrefA, %arg1: !memrefB
 
 
 
-// CHECK-LABEL:     func.func @matmul_bf16_case1_result_not_written
+// CHECK-LABEL:     func.func @matmul_bf16_A_vnni_trans_B_vnni_result_not_written
 // CHECK-COUNT-4:   x86.ace.tile_mulf
 // CHECK-COUNT-4:   memref.alloca() : memref<16x16xf32>
 // CHECK-COUNT-4:   x86.amx.tile_mov_row
@@ -2329,7 +2371,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @negative_brgemm_bf16_case1_mixed_acc(%arg0: !memrefA, %arg1: !memrefB,
+func.func @negative_brgemm_bf16_A_vnni_trans_B_vnni_mixed_acc(%arg0: !memrefA, %arg1: !memrefB,
     %arg2: !memrefC) {
   %c16 = arith.constant 16 : index
   %0 = ub.poison : f32
@@ -2390,7 +2432,7 @@ func.func @negative_brgemm_bf16_case1_mixed_acc(%arg0: !memrefA, %arg1: !memrefB
 
 
 
-// CHECK-LABEL:     func.func @negative_brgemm_bf16_case1_mixed_acc
+// CHECK-LABEL:     func.func @negative_brgemm_bf16_A_vnni_trans_B_vnni_mixed_acc
 // CHECK-NOT:       x86.ace
 // CHECK-COUNT-4:   vector.contract
 // CHECK-NOT:       x86.ace
@@ -2425,7 +2467,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @negative_matmul_bf16_case1_single_contract(
+func.func @negative_matmul_bf16_A_vnni_trans_B_vnni_single_contract(
     %arg0: memref<64x16x2xbf16>, %arg1: memref<64x16x2xbf16>,
     %arg2: memref<16x16xf32>) {
   %0 = ub.poison : f32
@@ -2452,7 +2494,7 @@ func.func @negative_matmul_bf16_case1_single_contract(
   return
 }
 
-// CHECK-LABEL:     func.func @negative_matmul_bf16_case1_single_contract
+// CHECK-LABEL:     func.func @negative_matmul_bf16_A_vnni_trans_B_vnni_single_contract
 // CHECK-NOT:       x86.ace
 // CHECK:           vector.contract
 // CHECK-NOT:       x86.ace
@@ -2488,7 +2530,7 @@ module attributes {transform.with_named_sequence} {
   kind = #vector.kind<add>
 }
 
-func.func @negative_matmul_bf16_case1_m16(
+func.func @negative_matmul_bf16_A_vnni_trans_B_vnni_m16(
     %arg0: memref<64x16x2xbf16>, %arg1: memref<64x32x2xbf16>,
     %arg2: memref<16x32xf32>) {
   %0 = ub.poison : f32
@@ -2524,9 +2566,305 @@ func.func @negative_matmul_bf16_case1_m16(
   return
 }
 
-// CHECK-LABEL:     func.func @negative_matmul_bf16_case1_m16
+// CHECK-LABEL:     func.func @negative_matmul_bf16_A_vnni_trans_B_vnni_m16
 // CHECK-NOT:       x86.ace
 // CHECK-COUNT-2:   vector.contract
+// CHECK-NOT:       x86.ace
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// A masked accumulator write is kept around the forwarded result.
+
+!memrefA = memref<64x128x2xbf16>
+!memrefB = memref<64x128x2xbf16>
+!memrefC = memref<128x128xf32>
+!subA = memref<1x32x2xbf16, strided<[256, 2, 1], offset: ?>>
+!subB = memref<1x32x2xbf16, strided<[256, 2, 1], offset: ?>>
+!subC = memref<32x32xf32, strided<[128, 1], offset: ?>>
+!vecA = vector<1x16x2xbf16>
+!vecB = vector<1x16x2xbf16>
+!vecC = vector<16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3) -> (d2, d0, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d2, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["parallel", "parallel", "reduction", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @matmul_bf16_A_vnni_trans_B_vnni_masked_write(%arg0: !memrefA, %arg1: !memrefB,
+    %arg2: !memrefC, %mask: vector<16x16xi1>) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c64 = arith.constant 64 : index
+  %c32 = arith.constant 32 : index
+  %c1 = arith.constant 1 : index
+  scf.for %arg3 = %c0 to %c128 step %c32 {
+    scf.for %arg4 = %c0 to %c128 step %c32 {
+      %subview = memref.subview %arg2[%arg3, %arg4] [32, 32] [1, 1]
+          : !memrefC to !subC
+      %2 = vector.transfer_read %subview[%c0, %c0], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %3 = vector.transfer_read %subview[%c0, %c16], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %4 = vector.transfer_read %subview[%c16, %c0], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %5 = vector.transfer_read %subview[%c16, %c16], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %6:4 = scf.for %arg5 = %c0 to %c64 step %c1
+          iter_args(%arg6 = %2, %arg7 = %3, %arg8 = %4, %arg9 = %5)
+          -> (!vecC, !vecC, !vecC, !vecC) {
+        %subview_0 = memref.subview %arg0[%arg5, %arg3, 0] [1, 32, 2] [1, 1, 1]
+            : !memrefA to !subA
+        %subview_1 = memref.subview %arg1[%arg5, %arg4, 0] [1, 32, 2] [1, 1, 1]
+            : !memrefB to !subB
+        %7 = vector.transfer_read %subview_0[%c0, %c0, %c0], %1
+            {in_bounds = [true, true, true]} : !subA, !vecA
+        %8 = vector.transfer_read %subview_0[%c0, %c16, %c0], %1
+            {in_bounds = [true, true, true]} : !subA, !vecA
+        %9 = vector.transfer_read %subview_1[%c0, %c0, %c0], %1
+            {in_bounds = [true, true, true]} : !subB, !vecB
+        %10 = vector.transfer_read %subview_1[%c0, %c16, %c0], %1
+            {in_bounds = [true, true, true]} : !subB, !vecB
+        %11 = vector.contract #trait %7, %9, %arg6 : !vecA, !vecB into !vecC
+        %12 = vector.contract #trait %7, %10, %arg7 : !vecA, !vecB into !vecC
+        %13 = vector.contract #trait %8, %9, %arg8 : !vecA, !vecB into !vecC
+        %14 = vector.contract #trait %8, %10, %arg9 : !vecA, !vecB into !vecC
+        scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+      }
+      vector.transfer_write %6#3, %subview[%c16, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#2, %subview[%c16, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.mask %mask { vector.transfer_write %6#1, %subview[%c0, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC } : vector<16x16xi1>
+      vector.transfer_write %6#0, %subview[%c0, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+    }
+  }
+  return
+}
+
+
+
+// CHECK-LABEL:     func.func @matmul_bf16_A_vnni_trans_B_vnni_masked_write(
+// CHECK-SAME:      %[[MASK:[^:]*]]: vector<16x16xi1>
+// CHECK-COUNT-4:   x86.ace.tile_mulf
+// CHECK:           vector.transfer_read
+// CHECK-NEXT:      %[[RES:.+]] = vector.transfer_read
+// CHECK:           vector.mask %[[MASK]] { vector.transfer_write %[[RES]], %{{.+}}[%c0, %c16]
+// CHECK-NOT:       vector.contract
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// Zero-initialized tiles with a masked result write go through the staging
+// buffers instead of storing rows into the masked write.
+
+!memrefA = memref<64x128x2xbf16>
+!memrefB = memref<64x128x2xbf16>
+!memrefC = memref<128x128xf32>
+!subA = memref<1x32x2xbf16, strided<[256, 2, 1], offset: ?>>
+!subB = memref<1x32x2xbf16, strided<[256, 2, 1], offset: ?>>
+!subC = memref<32x32xf32, strided<[128, 1], offset: ?>>
+!vecA = vector<1x16x2xbf16>
+!vecB = vector<1x16x2xbf16>
+!vecC = vector<16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3) -> (d2, d0, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d2, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["parallel", "parallel", "reduction", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @matmul_bf16_A_vnni_trans_B_vnni_zero_acc_masked_write(%arg0: !memrefA, %arg1: !memrefB,
+    %arg2: !memrefC, %mask: vector<16x16xi1>) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c64 = arith.constant 64 : index
+  %c32 = arith.constant 32 : index
+  %c1 = arith.constant 1 : index
+  %z = arith.constant dense<0.0> : !vecC
+  scf.for %arg3 = %c0 to %c128 step %c32 {
+    scf.for %arg4 = %c0 to %c128 step %c32 {
+      %subview = memref.subview %arg2[%arg3, %arg4] [32, 32] [1, 1]
+          : !memrefC to !subC
+      %6:4 = scf.for %arg5 = %c0 to %c64 step %c1
+          iter_args(%arg6 = %z, %arg7 = %z, %arg8 = %z, %arg9 = %z)
+          -> (!vecC, !vecC, !vecC, !vecC) {
+        %subview_0 = memref.subview %arg0[%arg5, %arg3, 0] [1, 32, 2] [1, 1, 1]
+            : !memrefA to !subA
+        %subview_1 = memref.subview %arg1[%arg5, %arg4, 0] [1, 32, 2] [1, 1, 1]
+            : !memrefB to !subB
+        %7 = vector.transfer_read %subview_0[%c0, %c0, %c0], %1
+            {in_bounds = [true, true, true]} : !subA, !vecA
+        %8 = vector.transfer_read %subview_0[%c0, %c16, %c0], %1
+            {in_bounds = [true, true, true]} : !subA, !vecA
+        %9 = vector.transfer_read %subview_1[%c0, %c0, %c0], %1
+            {in_bounds = [true, true, true]} : !subB, !vecB
+        %10 = vector.transfer_read %subview_1[%c0, %c16, %c0], %1
+            {in_bounds = [true, true, true]} : !subB, !vecB
+        %11 = vector.contract #trait %7, %9, %arg6 : !vecA, !vecB into !vecC
+        %12 = vector.contract #trait %7, %10, %arg7 : !vecA, !vecB into !vecC
+        %13 = vector.contract #trait %8, %9, %arg8 : !vecA, !vecB into !vecC
+        %14 = vector.contract #trait %8, %10, %arg9 : !vecA, !vecB into !vecC
+        scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+      }
+      vector.transfer_write %6#3, %subview[%c16, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#2, %subview[%c16, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.mask %mask { vector.transfer_write %6#1, %subview[%c0, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC } : vector<16x16xi1>
+      vector.transfer_write %6#0, %subview[%c0, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+    }
+  }
+  return
+}
+
+
+
+// CHECK-LABEL:     func.func @matmul_bf16_A_vnni_trans_B_vnni_zero_acc_masked_write(
+// CHECK-SAME:      %[[MASK:[^:]*]]: vector<16x16xi1>
+// CHECK-COUNT-4:   x86.amx.tile_zero
+// CHECK-COUNT-4:   x86.ace.tile_mulf
+// CHECK-COUNT-4:   memref.alloca() : memref<16x16xf32>
+// CHECK:           vector.transfer_read
+// CHECK-NEXT:      %[[RES:.+]] = vector.transfer_read
+// CHECK:           vector.mask %[[MASK]] { vector.transfer_write %[[RES]], %{{.+}}[%c0, %c16]
+// CHECK-NOT:       vector.contract
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// Masked operand reads are not lowered.
+
+!memrefA = memref<64x128x2xbf16>
+!memrefB = memref<64x128x2xbf16>
+!memrefC = memref<128x128xf32>
+!subA = memref<1x32x2xbf16, strided<[256, 2, 1], offset: ?>>
+!subB = memref<1x32x2xbf16, strided<[256, 2, 1], offset: ?>>
+!subC = memref<32x32xf32, strided<[128, 1], offset: ?>>
+!vecA = vector<1x16x2xbf16>
+!vecB = vector<1x16x2xbf16>
+!vecC = vector<16x16xf32>
+
+#map = affine_map<(d0, d1, d2, d3) -> (d2, d0, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d2, d1, d3)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
+#trait = {
+  indexing_maps = [#map, #map1, #map2],
+  iterator_types = ["parallel", "parallel", "reduction", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @negative_matmul_bf16_A_vnni_trans_B_vnni_masked_read(%arg0: !memrefA, %arg1: !memrefB,
+    %arg2: !memrefC, %mask: vector<1x16x2xi1>) {
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c128 = arith.constant 128 : index
+  %c64 = arith.constant 64 : index
+  %c32 = arith.constant 32 : index
+  %c1 = arith.constant 1 : index
+  scf.for %arg3 = %c0 to %c128 step %c32 {
+    scf.for %arg4 = %c0 to %c128 step %c32 {
+      %subview = memref.subview %arg2[%arg3, %arg4] [32, 32] [1, 1]
+          : !memrefC to !subC
+      %2 = vector.transfer_read %subview[%c0, %c0], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %3 = vector.transfer_read %subview[%c0, %c16], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %4 = vector.transfer_read %subview[%c16, %c0], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %5 = vector.transfer_read %subview[%c16, %c16], %0
+          {in_bounds = [true, true]} : !subC, !vecC
+      %6:4 = scf.for %arg5 = %c0 to %c64 step %c1
+          iter_args(%arg6 = %2, %arg7 = %3, %arg8 = %4, %arg9 = %5)
+          -> (!vecC, !vecC, !vecC, !vecC) {
+        %subview_0 = memref.subview %arg0[%arg5, %arg3, 0] [1, 32, 2] [1, 1, 1]
+            : !memrefA to !subA
+        %subview_1 = memref.subview %arg1[%arg5, %arg4, 0] [1, 32, 2] [1, 1, 1]
+            : !memrefB to !subB
+        %7 = vector.transfer_read %subview_0[%c0, %c0, %c0], %1, %mask
+            {in_bounds = [true, true, true]} : !subA, !vecA
+        %8 = vector.transfer_read %subview_0[%c0, %c16, %c0], %1
+            {in_bounds = [true, true, true]} : !subA, !vecA
+        %9 = vector.transfer_read %subview_1[%c0, %c0, %c0], %1
+            {in_bounds = [true, true, true]} : !subB, !vecB
+        %10 = vector.transfer_read %subview_1[%c0, %c16, %c0], %1
+            {in_bounds = [true, true, true]} : !subB, !vecB
+        %11 = vector.contract #trait %7, %9, %arg6 : !vecA, !vecB into !vecC
+        %12 = vector.contract #trait %7, %10, %arg7 : !vecA, !vecB into !vecC
+        %13 = vector.contract #trait %8, %9, %arg8 : !vecA, !vecB into !vecC
+        %14 = vector.contract #trait %8, %10, %arg9 : !vecA, !vecB into !vecC
+        scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+      }
+      vector.transfer_write %6#3, %subview[%c16, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#2, %subview[%c16, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#1, %subview[%c0, %c16]
+          {in_bounds = [true, true]} : !vecC, !subC
+      vector.transfer_write %6#0, %subview[%c0, %c0]
+          {in_bounds = [true, true]} : !vecC, !subC
+    }
+  }
+  return
+}
+
+
+
+// CHECK-LABEL:     func.func @negative_matmul_bf16_A_vnni_trans_B_vnni_masked_read(
+// CHECK-NOT:       x86.ace
+// CHECK-COUNT-4:   vector.contract
 // CHECK-NOT:       x86.ace
 
 module attributes {transform.with_named_sequence} {
