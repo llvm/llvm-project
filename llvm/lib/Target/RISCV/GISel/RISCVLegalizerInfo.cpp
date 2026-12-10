@@ -127,6 +127,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   const LLT nxv4s64 = LLT::scalable_vector(4, s64);
   const LLT nxv8s64 = LLT::scalable_vector(8, s64);
 
+  const LLT nxv1f64 = LLT::scalable_vector(1, f64);
+  const LLT nxv2f64 = LLT::scalable_vector(2, f64);
+  const LLT nxv4f64 = LLT::scalable_vector(4, f64);
+  const LLT nxv8f64 = LLT::scalable_vector(8, f64);
+
   const LLT nxv1p0 = LLT::scalable_vector(1, p0);
   const LLT nxv2p0 = LLT::scalable_vector(2, p0);
   const LLT nxv4p0 = LLT::scalable_vector(4, p0);
@@ -837,25 +842,14 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
           .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                        typeIs(1, sXLen)));
-  // Handle case of s64 element vectors on RV32. If the subtarget does not have
-  // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
-  // does have f64, integer element splats are lowered the same way, and
-  // floating-point element splats are legal.
+  // Handle case of 64-bit element vectors on RV32. f64 element splats are
+  // legal if the subtarget has f64 vectors. i64 element splats are custom
+  // lowered, since the scalar does not fit in a single GPR.
   if (XLen == 32) {
-    LegalityPredicate IntEltPred = [=](const LegalityQuery &Query) {
-      return Query.Types[0].getElementType().isInteger();
-    };
-    LegalityPredicate NotIntEltPred = [=](const LegalityQuery &Query) {
-      return !IntEltPred(Query);
-    };
-    if (ST.hasVInstructionsF64() && ST.hasStdExtD()) {
-      SplatActions.legalIf(
-          all(typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}),
-              typeIs(1, s64), NotIntEltPred));
-      SplatActions.customIf(
-          all(typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}),
-              typeIs(1, s64), IntEltPred));
-    } else if (ST.hasVInstructionsI64())
+    if (ST.hasVInstructionsF64() && ST.hasStdExtD())
+      SplatActions.legalIf(all(
+          typeInSet(0, {nxv1f64, nxv2f64, nxv4f64, nxv8f64}), typeIs(1, f64)));
+    if (ST.hasVInstructionsI64())
       SplatActions.customIf(all(
           typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
   }
