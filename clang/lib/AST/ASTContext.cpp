@@ -11642,21 +11642,23 @@ bool ASTContext::typesAreBlockPointerCompatible(QualType LHS, QualType RHS) {
   return !mergeTypes(LHS, RHS, true).isNull();
 }
 
-bool ASTContext::isObjCBuiltinTypedef(QualType T,
-                                      const TypedefDecl *BuiltinDecl) const {
+bool ASTContext::isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const {
   if (T.hasLocalQualifiers())
     return false;
-  const auto *TT = dyn_cast<TypedefType>(T.getTypePtr());
+  const auto *TT = dyn_cast<TypedefType>(T);
   if (!TT)
     return false;
   const TypedefNameDecl *D = TT->getDecl();
-  if (D == BuiltinDecl)
+  // Check whether D is the implicitly-defined typedef. Compare the decls, not
+  // the types, since a qualified spelling (e.g., `::SEL` in Objective-C++) is
+  // a distinct TypedefType that names the same decl.
+  if (D == cast<TypedefType>(BuiltinTy)->getDecl())
     return true;
-  // Check whether D is a redefinition of the builtin typedef.
-  return D->isModed() &&
-         D->getUnderlyingType() == getTypedefType(ElaboratedTypeKeyword::None,
-                                                  /*Qualifier=*/std::nullopt,
-                                                  BuiltinDecl);
+  // Check whether D redefines the implicitly-defined typedef (e.g.,
+  // `typedef struct objc_selector *SEL;` in objc/objc.h).
+  // Sema::MergeTypedefNameDecl sets the underlying type of such a
+  // redefinition to BuiltinTy.
+  return D->isModed() && D->getUnderlyingType() == BuiltinTy;
 }
 
 /// mergeTransparentUnionType - if T is a transparent union type and a member

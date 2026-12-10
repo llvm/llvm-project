@@ -3466,7 +3466,7 @@ public:
   /// objc/objc.h. Qualified types and other sugar, including typedefs of
   /// `id`, do not match.
   bool isObjCIdTypedef(QualType T) const {
-    return isObjCBuiltinTypedef(T, getObjCIdDecl());
+    return isObjCBuiltinTypedef(T, getObjCIdType());
   }
 
   /// Returns true if \p T is spelled with the predefined `Class` typedef or
@@ -3474,7 +3474,7 @@ public:
   /// `typedef struct objc_class *Class;` in objc/objc.h. Qualified types and
   /// other sugar, including typedefs of `Class`, do not match.
   bool isObjCClassTypedef(QualType T) const {
-    return isObjCBuiltinTypedef(T, getObjCClassDecl());
+    return isObjCBuiltinTypedef(T, getObjCClassType());
   }
 
   /// Returns true if \p T is spelled with the predefined `SEL` typedef or
@@ -3482,7 +3482,7 @@ public:
   /// `typedef struct objc_selector *SEL;` in objc/objc.h. Qualified types and
   /// other sugar, including typedefs of `SEL`, do not match.
   bool isObjCSelTypedef(QualType T) const {
-    return isObjCBuiltinTypedef(T, getObjCSelDecl());
+    return isObjCBuiltinTypedef(T, getObjCSelType());
   }
 
   bool ObjCQualifiedIdTypesAreCompatible(const ObjCObjectPointerType *LHS,
@@ -3892,8 +3892,9 @@ private:
   void InitBuiltinType(CanQualType &R, BuiltinType::Kind K);
 
   /// Returns true if \p T is an unqualified TypedefType whose decl is either
-  /// \p BuiltinDecl or a typedef that redefines it.
-  bool isObjCBuiltinTypedef(QualType T, const TypedefDecl *BuiltinDecl) const;
+  /// the decl of the predefined typedef \p BuiltinTy or a typedef that
+  /// redefines it.
+  bool isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const;
 
   class ObjCEncOptions {
     unsigned Bits;
