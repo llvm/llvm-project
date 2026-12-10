@@ -1939,6 +1939,35 @@ define float @test_fabs_used_by_maxnum(float %x, float %y) {
   ret float %max
 }
 
+; nsz on maxnum/minnum must still preserve the sign of a zero operand.
+; Issue #250272
+define double @test_fabs_used_by_maxnum_nsz(double %a, double %b) {
+; CHECK-LABEL: @test_fabs_used_by_maxnum_nsz(
+; CHECK-NEXT:    [[R:%.*]] = call double @llvm.fabs.f64(double [[A:%.*]])
+; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.maxnum.f64(double [[R]], double [[B:%.*]])
+; CHECK-NEXT:    ret double [[M]]
+;
+  %c = fcmp olt double %a, 0.0
+  %n = fneg double %a
+  %r = select i1 %c, double %n, double %a
+  %m = call nsz double @llvm.maxnum.f64(double %r, double %b)
+  ret double %m
+}
+
+define double @test_fneg_fabs_used_by_minnum_nsz(double %a, double %b) {
+; CHECK-LABEL: @test_fneg_fabs_used_by_minnum_nsz(
+; CHECK-NEXT:    [[TMP1:%.*]] = call double @llvm.fabs.f64(double [[A:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fneg double [[TMP1]]
+; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.minnum.f64(double [[R]], double [[B:%.*]])
+; CHECK-NEXT:    ret double [[M]]
+;
+  %c = fcmp ogt double %a, 0.0
+  %n = fneg double %a
+  %r = select i1 %c, double %n, double %a
+  %m = call nsz double @llvm.minnum.f64(double %r, double %b)
+  ret double %m
+}
+
 define float @test_fabs_used_by_canonicalize(float %x) {
 ; CHECK-LABEL: @test_fabs_used_by_canonicalize(
 ; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[X:%.*]], 0.000000e+00
