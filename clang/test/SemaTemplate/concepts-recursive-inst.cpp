@@ -374,7 +374,8 @@ int main() {
 }
 }
 
-#if __cplusplus >= 202600L
+// This actually meant C++26
+#if __cplusplus >= 202400L
 
 namespace parameter_mapping {
 

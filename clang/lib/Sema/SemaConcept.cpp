@@ -1603,16 +1603,14 @@ bool Sema::EnsureTemplateArgumentListConstraints(
   if (CheckConstraintSatisfaction(TD, AssociatedConstraints, TemplateArgsLists,
                                   TemplateIDRange, Satisfaction) ||
       !Satisfaction.IsSatisfied) {
-    SmallString<128> TemplateArgString;
-    TemplateArgString = " ";
-    TemplateArgString += getTemplateArgumentBindingsText(
-        TD->getTemplateParameters(), TemplateArgsLists.getInnermost().data(),
-        TemplateArgsLists.getInnermost().size());
-
     Diag(TemplateIDRange.getBegin(),
          diag::err_template_arg_list_constraints_not_satisfied)
         << (int)getTemplateNameKindForDiagnostics(TemplateName(TD)) << TD
-        << TemplateArgString << TemplateIDRange;
+        << getTemplateArgumentBindingsText(
+               TD->getTemplateParameters(),
+               TemplateArgsLists.getInnermost().data(),
+               TemplateArgsLists.getInnermost().size())
+        << TemplateIDRange;
     DiagnoseUnsatisfiedConstraint(Satisfaction);
     return true;
   }
