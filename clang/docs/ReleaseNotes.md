@@ -1022,6 +1022,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-Wunused-but-set-global` can now be silenced with the `used` attribute.
 
+- Add a missing immediate-escalation diagnostic note.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

@@ -34,7 +34,7 @@ containsMicroscalingTypeImpl(Type type, bool subByteOnly,
   if (!visited.insert(type).second)
     return false;
   if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType>(type) ||
-      (!subByteOnly && isa<Float8E8M0FNUType>(type)))
+      (!subByteOnly && isa<Float8E8M0FNUType, MXI8Type>(type)))
     return true;
   if (auto composite = dyn_cast<spirv::CompositeType>(type)) {
     if (auto structType = dyn_cast<spirv::StructType>(composite))
@@ -751,6 +751,8 @@ void TypeCapabilityVisitor::addConcrete(RuntimeArrayType type) {
 //===----------------------------------------------------------------------===//
 
 bool ScalarType::classof(Type type) {
+  if (isa<MXI8Type>(type))
+    return true;
   if (auto floatType = dyn_cast<FloatType>(type)) {
     return isValid(floatType);
   }
@@ -758,6 +760,10 @@ bool ScalarType::classof(Type type) {
     return isValid(intType);
   }
   return false;
+}
+
+unsigned ScalarType::getBitWidth() const {
+  return isa<MXI8Type>(*this) ? 8 : getIntOrFloatBitWidth();
 }
 
 bool ScalarType::isValid(FloatType type) {
@@ -778,6 +784,11 @@ void TypeExtensionVisitor::addConcrete(ScalarType type) {
   if (type.isF8E4M3FN() || type.isF8E5M2())
     pushExts<Extension::SPV_EXT_float8>();
 
+  if (isa<MXI8Type>(type)) {
+    pushExts<Extension::SPV_EXT_ocp_microscaling_types>();
+    pushExts<Extension::SPV_EXT_float8>();
+  }
+
   if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType,
           Float8E8M0FNUType>(type)) {
     pushExts<Extension::SPV_EXT_ocp_microscaling_types>();
@@ -794,12 +805,12 @@ void TypeExtensionVisitor::addConcrete(ScalarType type) {
   case StorageClass::PushConstant:
   case StorageClass::StorageBuffer:
   case StorageClass::Uniform:
-    if (type.getIntOrFloatBitWidth() == 8)
+    if (type.getBitWidth() == 8)
       pushExts<Extension::SPV_KHR_8bit_storage>();
     [[fallthrough]];
   case StorageClass::Input:
   case StorageClass::Output:
-    if (type.getIntOrFloatBitWidth() == 16)
+    if (type.getBitWidth() == 16)
       pushExts<Extension::SPV_KHR_16bit_storage>();
     break;
   default:
@@ -808,8 +819,11 @@ void TypeExtensionVisitor::addConcrete(ScalarType type) {
 }
 
 void TypeCapabilityVisitor::addConcrete(ScalarType type) {
-  unsigned bitwidth = type.getIntOrFloatBitWidth();
+  unsigned bitwidth = type.getBitWidth();
 
+  if (isa<MXI8Type>(type)) {
+    pushCaps<Capability::MXInt8EXT>();
+  }
   // Interface storage capabilities may return before the scalar capability
   // dispatch below.
   if (isa<Float8E8M0FNUType>(type))
@@ -875,7 +889,7 @@ void TypeCapabilityVisitor::addConcrete(ScalarType type) {
     default:
       llvm_unreachable("invalid bitwidth to getCapabilities");
     }
-  } else {
+  } else if (!isa<MXI8Type>(type)) {
     assert(isa<FloatType>(type));
     switch (bitwidth) {
     case 4:
@@ -927,7 +941,7 @@ bool SPIRVType::classof(Type type) {
 }
 
 bool SPIRVType::isScalarOrVector() {
-  return isIntOrFloat() || isa<VectorType>(*this);
+  return isIntOrFloat() || isa<MXI8Type, VectorType>(*this);
 }
 
 void SPIRVType::getExtensions(SPIRVType::ExtensionArrayRefVector &extensions,
@@ -956,7 +970,7 @@ std::optional<int64_t> SPIRVType::getSizeInBytes() {
         // rule for these formats, so their size in whole bytes cannot be
         // inferred from their bit width. Return std::nullopt for them as well
         // to avoid reporting zero bytes after integer division by eight.
-        int64_t bitWidth = type.getIntOrFloatBitWidth();
+        int64_t bitWidth = type.getBitWidth();
         if (bitWidth % 8 != 0)
           return std::nullopt;
         return bitWidth / 8;

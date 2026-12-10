@@ -579,6 +579,22 @@ int f() {
 }
 }
 
+namespace escalation_in_callee {
+consteval int f(int x) { return x; }
+consteval int g(int x) { return x; }
+
+template <typename T> constexpr int h(bool b, T x) {
+  return (b ? f : g)(x); // #escalating-callee
+}
+
+int use(bool b, int x) { // #use-b
+  return h(b, x); // expected-error {{call to immediate function 'escalation_in_callee::h<int>' is not a constant expression}} \
+                  // expected-note@#escalating-callee {{'h<int>' is an immediate function because its body evaluates the address of a consteval function 'f'}} \
+                  // expected-note {{function parameter 'b' with unknown value cannot be used in a constant expression}} \
+                  // expected-note@#use-b {{declared here}}
+}
+} // namespace escalation_in_callee
+
 #if __cplusplus >= 202302L
 namespace GH135281 {
   struct B {
