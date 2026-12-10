@@ -301,3 +301,30 @@ define float @multi_use(float %x) {
   %r = fadd float %a, %b
   ret float %r
 }
+
+; Do not fold for nsz minnum/maxnum users: if %x = -0.0, the expected result
+; is +0.0 when %y < 0.0 (maxnum) or %y > 0.0 (minnum), but would become -0.0
+; after folding.
+define float @maxnum_nsz(float %x, float %y) {
+; CHECK-LABEL: define float @maxnum_nsz(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @llvm.maxnum.f32(float [[Z]], float [[Y]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @llvm.maxnum.f32(float %z, float %y)
+  ret float %r
+}
+
+define float @minnum_nsz(float %x, float %y) {
+; CHECK-LABEL: define float @minnum_nsz(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @llvm.minnum.f32(float [[Z]], float [[Y]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @llvm.minnum.f32(float %z, float %y)
+  ret float %r
+}
