@@ -85,6 +85,22 @@ def CIRSimplify : CIRPass<"cir-simplify"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
+def ACCCIRPointerSectionRewrite : CIRPass<"acc-cir-pointer-section-rewrite"> {
+  let summary = "Rewrite CIR OpenACC pointer sections to map the pointee";
+  let description = [{
+    A data clause on a section of a pointer variable, such as
+    `copyin(p[0:4])`, is a data entry operation on the address of the pointer
+    variable with the bounds of the section. The bounds describe the data the
+    pointer points to. This pass replaces the entry with an `acc.map_info` of
+    the data: its variable is the value loaded from the pointer variable. In
+    the region of the construct that lists the map, the loads of the pointer
+    variable yield the map result, which is the device address of the data. If
+    the region does more than read the pointer variable, it uses a device-side
+    slot holding that device address instead.
+  }];
+  let dependentDialects = ["cir::CIRDialect", "mlir::acc::OpenACCDialect"];
+}
+
 def HoistAllocas : CIRPass<"cir-hoist-allocas"> {
   let summary = "Hoist allocas to the entry of the function";
   let description = [{
