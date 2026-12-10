@@ -1362,7 +1362,11 @@ void ELFObjectWriter::recordRelocation(const MCFragment &F,
       return;
     }
 
-    assert(!IsPCRel && "should have been folded");
+    if (IsPCRel) {
+      Ctx.reportError(Fixup.getLoc(),
+                      "unsupported symbol difference in PC-relative operand");
+      return;
+    }
     IsPCRel = true;
     Addend += FixupOffset - Asm->getSymbolOffset(SymB);
   }

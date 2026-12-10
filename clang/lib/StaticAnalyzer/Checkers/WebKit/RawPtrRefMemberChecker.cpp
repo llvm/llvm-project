@@ -316,7 +316,7 @@ public:
       return PrintDeclKind::Pointer;
     }
     T = T->getUnqualifiedDesugaredType();
-    bool IsPtr = isa<PointerType>(T) || isa<ObjCObjectPointerType>(T);
+    bool IsPtr = isa<PointerType, ObjCObjectPointerType>(T);
     Os << (IsPtr ? "raw pointer" : "reference") << " to " << Model->typeName()
        << " ";
     return PrintDeclKind::Pointee;

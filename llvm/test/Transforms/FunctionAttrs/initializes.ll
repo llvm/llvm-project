@@ -679,3 +679,47 @@ define void @call_initializes_range_overflows_signed_64_bit_int(ptr %arg) {
   call void @initializes_two_ranges(ptr %getelementptr)
   ret void
 }
+
+; Zero-size accesses do not touch memory and must not crash.
+define void @load_zero_size_type(ptr %p) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite)
+; CHECK-LABEL: define void @load_zero_size_type(
+; CHECK-SAME: ptr nofree captures(none) [[P:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[V:%.*]] = load {}, ptr [[G]], align 1
+; CHECK-NEXT:    store i32 1, ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %g = getelementptr i8, ptr %p, i64 8
+  %v = load {}, ptr %g
+  store i32 1, ptr %p
+  ret void
+}
+
+define void @store_zero_size_type(ptr %p) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write)
+; CHECK-LABEL: define void @store_zero_size_type(
+; CHECK-SAME: ptr nofree writeonly captures(none) initializes((0, 4)) [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    store {} zeroinitializer, ptr [[G]], align 1
+; CHECK-NEXT:    store i32 1, ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %g = getelementptr i8, ptr %p, i64 8
+  store {} zeroinitializer, ptr %g
+  store i32 1, ptr %p
+  ret void
+}
+
+define void @load_zero_size_type_zero_offset(ptr %p) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite)
+; CHECK-LABEL: define void @load_zero_size_type_zero_offset(
+; CHECK-SAME: ptr nofree captures(none) [[P:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[V:%.*]] = load {}, ptr [[P]], align 1
+; CHECK-NEXT:    store i32 1, ptr [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+  %v = load {}, ptr %p
+  store i32 1, ptr %p
+  ret void
+}

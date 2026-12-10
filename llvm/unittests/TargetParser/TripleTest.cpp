@@ -194,6 +194,18 @@ TEST(TripleTest, ParsedIDs) {
   EXPECT_EQ(Triple::ZOS, T.getOS());
   EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
 
+  T = Triple("s390-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.getArch());
+  EXPECT_EQ(Triple::IBM, T.getVendor());
+  EXPECT_EQ(Triple::ZOS, T.getOS());
+  EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
+
+  T = Triple("systemz32-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.getArch());
+  EXPECT_EQ(Triple::IBM, T.getVendor());
+  EXPECT_EQ(Triple::ZOS, T.getOS());
+  EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
+
   T = Triple("systemz-ibm-zos");
   EXPECT_EQ(Triple::systemz, T.getArch());
   EXPECT_EQ(Triple::IBM, T.getVendor());
@@ -2643,8 +2655,16 @@ TEST(TripleTest, BitWidthArchVariants) {
   EXPECT_EQ(Triple::arm, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::aarch64, T.get64BitArchVariant().getArch());
 
-  T.setArch(Triple::systemz);
+  T = Triple("s390x-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.get32BitArchVariant().getArch());
+  EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
+
+  T = Triple("s390x-ibm-linux");
   EXPECT_EQ(Triple::UnknownArch, T.get32BitArchVariant().getArch());
+  EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
+
+  T = Triple("s390-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
 
   T.setArch(Triple::xcore);
@@ -3286,6 +3306,13 @@ TEST(TripleTest, FileFormat) {
   EXPECT_EQ(Triple::GOFF, Triple("s390x-ibm-zos-goff").getObjectFormat());
   EXPECT_EQ(Triple::GOFF, Triple("s390x-unknown-zos-goff").getObjectFormat());
   EXPECT_EQ(Triple::GOFF, Triple("s390x---goff").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390-ibm-zos").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("systemz32-ibm-zos").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390-ibm-zos-goff").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390-unknown-zos-goff").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390---goff").getObjectFormat());
+  EXPECT_EQ(Triple::UnknownObjectFormat,
+            Triple("s390-unknown-linux").getObjectFormat());
 
   EXPECT_EQ(Triple::Wasm, Triple("wasm32-unknown-unknown").getObjectFormat());
   EXPECT_EQ(Triple::Wasm, Triple("wasm64-unknown-unknown").getObjectFormat());
@@ -4207,6 +4234,20 @@ TEST(DataLayoutTest, CheriRISCV32) {
               testing::HasSubstr("pe200:64:64:64:32"));
   EXPECT_THAT(TT.computeDataLayout("cheriot"),
               testing::HasSubstr("A200-P200-G200"));
+}
+
+TEST(DataLayoutTest, SystemZZOS) {
+  // 64-bit z/OS keeps the ptr32 address space and the default 64-bit pointer.
+  Triple TT64 = Triple("s390x-ibm-zos");
+  EXPECT_THAT(TT64.computeDataLayout(), testing::HasSubstr("-p1:32:32"));
+  EXPECT_THAT(TT64.computeDataLayout(),
+              testing::Not(testing::HasSubstr("-p:32:32")));
+
+  // 32-bit z/OS uses 32-bit pointers and has no separate ptr32 address space.
+  Triple TT32 = Triple("s390-ibm-zos");
+  EXPECT_THAT(TT32.computeDataLayout(), testing::HasSubstr("-p:32:32"));
+  EXPECT_THAT(TT32.computeDataLayout(),
+              testing::Not(testing::HasSubstr("-p1:32:32")));
 }
 
 } // end anonymous namespace

@@ -811,9 +811,9 @@ void Preprocessor::SkipTokensWhileUsingPCH() {
 void Preprocessor::replayPreambleConditionalStack() {
   // Restore the conditional stack from the preamble, if there is one.
   if (PreambleConditionalStack.isReplaying()) {
-    assert(CurPPLexer &&
-           "CurPPLexer is null when calling replayPreambleConditionalStack.");
-    CurPPLexer->setConditionalLevels(PreambleConditionalStack.getStack());
+    assert(CurLexer &&
+           "CurLexer is null when calling replayPreambleConditionalStack.");
+    CurLexer->setConditionalLevels(PreambleConditionalStack.getStack());
     PreambleConditionalStack.doneReplaying();
     if (PreambleConditionalStack.reachedEOFWhileSkipping())
       SkipExcludedConditionalBlock(
@@ -944,7 +944,7 @@ bool Preprocessor::HandleIdentifier(Token &Identifier) {
 
   // If this identifier was poisoned, and if it was not produced from a macro
   // expansion, emit an error.
-  if (II.isPoisoned() && CurPPLexer) {
+  if (II.isPoisoned() && CurLexer) {
     HandlePoisonedIdentifier(Identifier);
   }
 
@@ -1159,13 +1159,13 @@ void Preprocessor::LexTokensUntilEOF(std::vector<Token> *Tokens) {
 bool Preprocessor::LexHeaderName(Token &FilenameTok, bool AllowMacroExpansion) {
   // Lex using header-name tokenization rules if tokens are being lexed from
   // a file. Just grab a token normally if we're in a macro expansion.
-  if (CurPPLexer) {
+  if (CurLexer) {
     // Avoid nested header-name lexing when macro expansion recurses
     // __has_include(__has_include))
-    if (CurPPLexer->ParsingFilename)
+    if (CurLexer->ParsingFilename)
       LexUnexpandedToken(FilenameTok);
     else
-      CurPPLexer->LexIncludeFilename(FilenameTok);
+      CurLexer->LexIncludeFilename(FilenameTok);
   } else {
     Lex(FilenameTok);
   }
@@ -1262,7 +1262,7 @@ std::optional<Token> Preprocessor::peekNextPPToken() const {
     // We have run off the end.  If it's a source file we don't
     // examine enclosing ones (C99 5.1.1.2p4).  Otherwise walk up the
     // macro stack.
-    if (CurPPLexer)
+    if (CurLexer)
       return std::nullopt;
     for (const IncludeStackInfo &Entry : llvm::reverse(IncludeMacroStack)) {
       if (Entry.TheLexer)
@@ -1274,7 +1274,7 @@ std::optional<Token> Preprocessor::peekNextPPToken() const {
         break;
 
       // Ran off the end of a source file?
-      if (Entry.ThePPLexer)
+      if (Entry.TheLexer)
         return std::nullopt;
     }
   }
@@ -1443,10 +1443,10 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   } else if (!Result.isAtPhysicalStartOfLine())
     return false;
 
-  assert(CurPPLexer && "CurPPLexer must not be null");
+  assert(CurLexer && "CurLexer must not be null");
 
   llvm::SaveAndRestore<bool> SavedParsingPreprocessorDirective(
-      CurPPLexer->ParsingPreprocessorDirective, true);
+      CurLexer->ParsingPreprocessorDirective, true);
 
   if (II->isModuleKeyword()) {
     if (auto NextTok = peekNextPPToken()) {
@@ -1461,7 +1461,7 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   }
 
   if (II->isImportKeyword()) {
-    llvm::SaveAndRestore<bool> SavedParsingFilename(CurPPLexer->ParsingFilename,
+    llvm::SaveAndRestore<bool> SavedParsingFilename(CurLexer->ParsingFilename,
                                                     true);
     if (auto NextTok = peekNextPPToken()) {
       if (NextTok->is(tok::raw_identifier))

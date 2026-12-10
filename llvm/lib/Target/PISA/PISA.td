@@ -11,14 +11,22 @@
 ///
 //===----------------------------------------------------------------------===//
 
+include "llvm/TableGen/SearchableTable.td"
 include "llvm/Target/Target.td"
+
+// Global setting
+def Global {
+  string NS = "PISA";
+}
+
+#define PISA
 
 include "PISAFeatures.td"
 include "PISARegisterInfo.td"
+include "PISARegisterBanks.td"
 include "PISAInstrInfo.td"
+include "PISACombine.td"
 
-// Map the pointer-like operands of the target-independent pseudo instructions
-// (STACKMAP, PATCHPOINT, ...) onto a concrete PISA register class.
 defm : RemapAllTargetPseudoPointerOperands<Reg64b>;
 
 def PISAInstrInfo : InstrInfo;

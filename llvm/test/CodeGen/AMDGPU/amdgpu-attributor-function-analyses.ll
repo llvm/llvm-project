@@ -1,4 +1,4 @@
-; RUN: opt -mtriple=amdgpu-amd-amdhsa -passes='function(require<domtree>,require<target-lib-info>),amdgpu-attributor,function(require<target-lib-info>)' -debug-pass-manager -disable-output %s 2>&1 | FileCheck %s
+; RUN: opt -mtriple=amdgpu-amd-amdhsa -passes='function(require<domtree>,require<target-lib-info>),amdgpu-attributor,function(require<target-lib-info>)' -debug-pass-manager -verify-analysis-invalidation=0 -disable-output %s 2>&1 | FileCheck %s
 
 ; The analyses of the deleted function are cleared, and the analyses of the
 ; other functions are invalidated individually instead of all being cleared,

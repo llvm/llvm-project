@@ -209,15 +209,12 @@ define i1 @no_subcarry_different_ops(i64 %x0, i64 %x1, i64 %y0, i64 %y1) nounwin
   ret i1 %br
 }
 
-; Negative test: icmp slt instead of icmp ult.
-define i1 @no_subcarry_signed(i64 %x0, i64 %x1, i64 %y0, i64 %y1) nounwind {
-; CHECK-LABEL: no_subcarry_signed:
+define i1 @slt_2x64(i64 %x0, i64 %x1, i64 %y0, i64 %y1) nounwind {
+; CHECK-LABEL: slt_2x64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    cmp x0, x2
-; CHECK-NEXT:    cset w8, lo
-; CHECK-NEXT:    cmp x1, x3
-; CHECK-NEXT:    csel w8, wzr, w8, ne
-; CHECK-NEXT:    csinc w0, w8, wzr, ge
+; CHECK-NEXT:    sbcs xzr, x1, x3
+; CHECK-NEXT:    cset w0, lt
 ; CHECK-NEXT:    ret
   %b0 = icmp ult i64 %x0, %y0
   %b1 = icmp slt i64 %x1, %y1
@@ -225,6 +222,28 @@ define i1 @no_subcarry_signed(i64 %x0, i64 %x1, i64 %y0, i64 %y1) nounwind {
   %bp = and i1 %b0, %e1
   %br = or i1 %b1, %bp
   ret i1 %br
+}
+
+; Return the high-word comparison separately to keep it live.
+define { i1, i1 } @slt_2x64_multiuse(i64 %xlo, i64 %xhi, i64 %ylo, i64 %yhi) {
+; CHECK-LABEL: slt_2x64_multiuse:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmp x1, x3
+; CHECK-NEXT:    cset w8, eq
+; CHECK-NEXT:    cmp x0, x2
+; CHECK-NEXT:    csel w8, wzr, w8, hs
+; CHECK-NEXT:    cmp x1, x3
+; CHECK-NEXT:    cset w1, lt
+; CHECK-NEXT:    csinc w0, w8, wzr, ge
+; CHECK-NEXT:    ret
+  %hi_lt = icmp slt i64 %xhi, %yhi
+  %hi_eq = icmp eq i64 %xhi, %yhi
+  %lo_lt = icmp ult i64 %xlo, %ylo
+  %tie = and i1 %hi_eq, %lo_lt
+  %lt = or i1 %hi_lt, %tie
+  %result0 = insertvalue { i1, i1 } poison, i1 %lt, 0
+  %result1 = insertvalue { i1, i1 } %result0, i1 %hi_lt, 1
+  ret { i1, i1 } %result1
 }
 
 ; Negative test: vector types are not a borrow chain.
@@ -252,12 +271,12 @@ declare void @call(i1)
 define i1 @usubo_ult_sub_dominates_i64(i64 %x, i64 %y, ptr %p, i1 %cond) nounwind {
 ; CHECK-LABEL: usubo_ult_sub_dominates_i64:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    tbz w3, #0, .LBB14_2
+; CHECK-NEXT:    tbz w3, #0, .LBB15_2
 ; CHECK-NEXT:  // %bb.1: // %t
 ; CHECK-NEXT:    subs x8, x0, x1
 ; CHECK-NEXT:    cset w3, lo
 ; CHECK-NEXT:    str x8, [x2]
-; CHECK-NEXT:  .LBB14_2: // %common.ret
+; CHECK-NEXT:  .LBB15_2: // %common.ret
 ; CHECK-NEXT:    and w0, w3, #0x1
 ; CHECK-NEXT:    ret
 entry:
@@ -283,7 +302,7 @@ define i1 @usubo_ult_cmp_dominates_i64(i64 %x, i64 %y, ptr %p, i1 %cond) nounwin
 ; CHECK-NEXT:    stp x20, x19, [sp, #32] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov w19, w3
 ; CHECK-NEXT:    stp x22, x21, [sp, #16] // 16-byte Folded Spill
-; CHECK-NEXT:    tbz w3, #0, .LBB15_3
+; CHECK-NEXT:    tbz w3, #0, .LBB16_3
 ; CHECK-NEXT:  // %bb.1: // %t
 ; CHECK-NEXT:    cmp x0, x1
 ; CHECK-NEXT:    mov x22, x0
@@ -293,11 +312,11 @@ define i1 @usubo_ult_cmp_dominates_i64(i64 %x, i64 %y, ptr %p, i1 %cond) nounwin
 ; CHECK-NEXT:    mov w0, w21
 ; CHECK-NEXT:    bl call
 ; CHECK-NEXT:    subs x8, x22, x23
-; CHECK-NEXT:    b.hs .LBB15_3
+; CHECK-NEXT:    b.hs .LBB16_3
 ; CHECK-NEXT:  // %bb.2: // %end
 ; CHECK-NEXT:    mov w19, w21
 ; CHECK-NEXT:    str x8, [x20]
-; CHECK-NEXT:  .LBB15_3: // %common.ret
+; CHECK-NEXT:  .LBB16_3: // %common.ret
 ; CHECK-NEXT:    and w0, w19, #0x1
 ; CHECK-NEXT:    ldp x20, x19, [sp, #32] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldp x22, x21, [sp, #16] // 16-byte Folded Reload

@@ -321,6 +321,7 @@ LogicalResult spirv::Deserializer::processDecoration(ArrayRef<uint32_t> words) {
   case spirv::Decoration::Binding:
   case spirv::Decoration::Location:
   case spirv::Decoration::SpecId:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Index:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
@@ -389,6 +390,7 @@ LogicalResult spirv::Deserializer::processDecoration(ArrayRef<uint32_t> words) {
   case spirv::Decoration::Constant:
   case spirv::Decoration::Invariant:
   case spirv::Decoration::Patch:
+  case spirv::Decoration::PerVertexKHR:
   case spirv::Decoration::Coherent:
   case spirv::Decoration::Volatile:
   case spirv::Decoration::SaturatedConversion:
@@ -2043,7 +2045,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
     return success();
   }
 
-  if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
+  if (auto shapedType = dyn_cast<ShapedType>(resultType)) {
     SmallVector<Attribute> flattenedElems;
     for (Attribute element : elements) {
       if (auto denseElemAttr = dyn_cast<DenseElementsAttr>(element)) {
@@ -2053,12 +2055,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
         flattenedElems.push_back(element);
       }
     }
-    auto attr = DenseElementsAttr::get(tensorType, flattenedElems);
-    constantMap.try_emplace(resultID, attr, tensorType);
-  } else if (auto shapedType = dyn_cast<ShapedType>(resultType)) {
-    auto attr = DenseElementsAttr::get(shapedType, elements);
-    // For normal constants, we just record the attribute (and its type) for
-    // later materialization at use sites.
+    auto attr = DenseElementsAttr::get(shapedType, flattenedElems);
     constantMap.try_emplace(resultID, attr, shapedType);
   } else if (isa<spirv::ArrayType, spirv::StructType>(resultType)) {
     auto attr = opBuilder.getArrayAttr(elements);

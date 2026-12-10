@@ -113,10 +113,20 @@ public:
                cir::CIRDialect::getTypeMetadataAttrName()) {
       if (mlir::failed(amendTypeMetadata(op, attribute, moduleTranslation)))
         return mlir::failure();
+    } else if (auto global = dyn_cast<mlir::LLVM::GlobalOp>(op)) {
+      if (mlir::failed(amendGlobal(global, attribute, moduleTranslation)))
+        return mlir::failure();
     } else if (attribute.getName() == "cir.riscv_nontemporal_domain") {
       if (mlir::failed(amendRISCVNontemporalDomain(op, instructions, attribute,
                                                    moduleTranslation)))
         return mlir::failure();
+    } else if (attribute.getName() ==
+               cir::CIRDialect::getNoSanitizeAttrName()) {
+      llvm::MDNode *node =
+          llvm::MDNode::get(moduleTranslation.getLLVMContext(),
+                            llvm::ArrayRef<llvm::Metadata *>());
+      for (llvm::Instruction *inst : instructions)
+        inst->setMetadata(llvm::LLVMContext::MD_nosanitize, node);
     } else if (attribute.getName() == cir::CIRDialect::getSrcLocAttrName()) {
       if (mlir::failed(amendSrcLoc(instructions, attribute, moduleTranslation)))
         return mlir::failure();
@@ -255,12 +265,49 @@ private:
     return mlir::success();
   }
 
+  // Mirrors ModuleTranslation::createTBAAMetadata and must stay in sync with
+  // it: amendModule runs first, and MDNode uniquing makes both produce the
+  // same nodes.
+  static llvm::MDNode *buildTBAANode(llvm::LLVMContext &ctx,
+                                     mlir::Attribute node) {
+    llvm::IntegerType *offsetTy = llvm::IntegerType::get(ctx, 64);
+    auto offset = [&](int64_t value) {
+      return llvm::ConstantAsMetadata::get(
+          llvm::ConstantInt::get(offsetTy, value));
+    };
+    if (auto root = mlir::dyn_cast<mlir::LLVM::TBAARootAttr>(node))
+      return llvm::MDNode::get(ctx, llvm::MDString::get(ctx, root.getId()));
+    if (auto tag = mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(node)) {
+      llvm::SmallVector<llvm::Metadata *, 4> operands{
+          buildTBAANode(ctx, tag.getBaseType()),
+          buildTBAANode(ctx, tag.getAccessType()), offset(tag.getOffset())};
+      if (tag.getConstant())
+        operands.push_back(offset(1));
+      return llvm::MDNode::get(ctx, operands);
+    }
+    auto descriptor = mlir::cast<mlir::LLVM::TBAATypeDescriptorAttr>(node);
+    llvm::SmallVector<llvm::Metadata *> operands{
+        llvm::MDString::get(ctx, descriptor.getId())};
+    for (mlir::LLVM::TBAAMemberAttr member : descriptor.getMembers()) {
+      operands.push_back(buildTBAANode(ctx, member.getTypeDesc()));
+      operands.push_back(offset(member.getOffset()));
+    }
+    return llvm::MDNode::get(ctx, operands);
+  }
+
   // Translate CIR's module attributes to LLVM's module metadata
   mlir::LogicalResult
   amendModule(mlir::ModuleOp mod, mlir::NamedAttribute attribute,
               mlir::LLVM::ModuleTranslation &moduleTranslation) const {
     llvm::Module *llvmModule = moduleTranslation.getLLVMModule();
     llvm::LLVMContext &llvmContext = llvmModule->getContext();
+
+    if (attribute.getName() == cir::CIRDialect::getErrnoTBAAAttrName()) {
+      if (auto tag =
+              mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(attribute.getValue()))
+        llvmModule->getOrInsertNamedMetadata("llvm.errno.tbaa")
+            ->addOperand(buildTBAANode(llvmContext, tag));
+    }
 
     if (attribute.getName() ==
         cir::CIRDialect::getAMDGPUCodeObjectVersionAttrName()) {
@@ -305,6 +352,24 @@ private:
       }
     }
 
+    return mlir::success();
+  }
+
+  // Translate CIR global variable attributes to LLVM global variable fields.
+  mlir::LogicalResult
+  amendGlobal(mlir::LLVM::GlobalOp global, mlir::NamedAttribute attribute,
+              mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    if (attribute.getName() ==
+        cir::CIRDialect::getSanitizerMetadataAttrName()) {
+      if (auto attr = mlir::dyn_cast<cir::SanitizerMetadataAttr>(
+              attribute.getValue())) {
+        llvm::GlobalVariable::SanitizerMetadata metadata;
+        metadata.NoAddress = attr.getNoAddress();
+        metadata.NoHWAddress = attr.getNoHwAddress();
+        cast<llvm::GlobalVariable>(moduleTranslation.lookupGlobal(global))
+            ->setSanitizerMetadata(metadata);
+      }
+    }
     return mlir::success();
   }
 };
