@@ -1421,7 +1421,7 @@ defm VGPRMSBs : AMDGPUSubtargetFeature<"vgpr-msbs",
 >;
 
 defm SetregVGPRMSBFixup : AMDGPUGenericAnySubtargetFeature<"setreg-vgpr-msb-fixup",
-  "S_SETREG to MODE clobbers VGPR MSB bits, requires fixup",
+  "S_SETREG_IMM32_B32 to MODE clobbers VGPR MSB bits, requires fixup",
   /*GenPredicate=*/0
 >;
 

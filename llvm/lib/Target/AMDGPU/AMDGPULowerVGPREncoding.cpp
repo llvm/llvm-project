@@ -252,10 +252,7 @@ bool AMDGPULowerVGPREncoding::setMode(ModeTy NewMode,
 
   MachineBasicBlock::instr_iterator InsertPt = handleClause(I);
   InsertPt = handleCoissue(InsertPt);
-  // Case 2 match in handleSetregMode: the setreg's imm[12:19] matched
-  // current MSBs, but the next VALU needs different MSBs, so this
-  // S_SET_VGPR_MSB would land right after the setreg. Insert S_NOP to
-  // prevent it from being silently dropped.
+  // S_SET_VGPR_MSB right after S_SETREG(MODE) is silently dropped.
   if (needNopBeforeSetVGPRMSB(InsertPt))
     BuildMI(*MBB, InsertPt, {}, TII->get(AMDGPU::S_NOP)).addImm(0);
   MostRecentModeSet =
@@ -434,11 +431,6 @@ AMDGPULowerVGPREncoding::handleCoissue(MachineBasicBlock::instr_iterator I) {
   return I;
 }
 
-static bool isSetregImm32(unsigned Opcode) {
-  return Opcode == AMDGPU::S_SETREG_IMM32_B32 ||
-         Opcode == AMDGPU::S_SETREG_IMM32_B32_mode;
-}
-
 /// Returns whether \p MI is an S_SETREG variant targeting MODE.
 static bool isSetregMode(const MachineInstr &MI, const SIInstrInfo &TII) {
   if (!SIInstrInfo::isSSetReg(MI.getOpcode()))
@@ -488,7 +480,7 @@ static int64_t convertModeToSetregFormat(int64_t Mode) {
 
 bool AMDGPULowerVGPREncoding::updateSetregModeImm(MachineInstr &MI,
                                                   int64_t ModeValue) {
-  assert(isSetregImm32(MI.getOpcode()));
+  assert(SIInstrInfo::isSSetRegImm32(MI.getOpcode()));
 
   // Convert from S_SET_VGPR_MSB format to MODE register format
   int64_t SetregMode = convertModeToSetregFormat(ModeValue);
@@ -505,7 +497,7 @@ bool AMDGPULowerVGPREncoding::updateSetregModeImm(MachineInstr &MI,
 bool AMDGPULowerVGPREncoding::handleSetregMode(MachineInstr &MI) {
   using namespace AMDGPU::Hwreg;
 
-  assert(isSetregImm32(MI.getOpcode()) &&
+  assert(SIInstrInfo::isSSetRegImm32(MI.getOpcode()) &&
          "only S_SETREG_IMM32_B32 variants need to be handled");
 
   LLVM_DEBUG(dbgs() << "  handleSetregMode: " << MI);
@@ -629,7 +621,8 @@ bool AMDGPULowerVGPREncoding::run(MachineFunction &MF) {
         continue;
       }
 
-      if (isSetregImm32(MI.getOpcode()) && ST.hasSetregVGPRMSBFixup()) {
+      if (SIInstrInfo::isSSetRegImm32(MI.getOpcode()) &&
+          ST.hasSetregVGPRMSBFixup()) {
         Changed |= handleSetregMode(MI);
         continue;
       }

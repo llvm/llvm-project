@@ -1412,6 +1412,12 @@ public:
     }
   }
 
+  /// \returns true if \p Opcode is any S_SETREG_IMM32_B32 variant.
+  static bool isSSetRegImm32(unsigned Opcode) {
+    return Opcode == AMDGPU::S_SETREG_IMM32_B32 ||
+           Opcode == AMDGPU::S_SETREG_IMM32_B32_mode;
+  }
+
   bool isVGPRCopy(const MachineInstr &MI) const {
     assert(isCopyInstr(MI));
     Register Dest = MI.getOperand(0).getReg();
