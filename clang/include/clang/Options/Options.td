@@ -4812,6 +4812,15 @@ def foptimization_record_passes_EQ : Joined<["-"], "foptimization-record-passes=
   HelpText<"Only include passes which match a specified regular expression in the generated optimization record (by default, include all passes)">,
   MetaVarName<"<regex>">;
 
+def fodr_type_check : Flag<["-"], "fodr-type-check">, Group<f_Group>,
+  Visibility<[ClangOption, CLOption, CC1Option]>,
+  MarshallingInfoFlag<CodeGenOpts<"OdrTypeCheck">>,
+  HelpText<"Diagnose conflicting type definitions using TypeLayout ODR hashes">;
+def fodr_check : Flag<["-"], "fodr-check">, Group<f_Group>,
+  Visibility<[ClangOption, CLOption, CC1Option]>,
+  MarshallingInfoFlag<CodeGenOpts<"OdrCheck">>,
+  HelpText<"Diagnose conflicting function and type definitions using FullDefinition ODR hashes">;
+
 defm assumptions : BoolFOption<"assumptions",
   LangOpts<"CXXAssumptions">, DefaultTrue,
   NegFlag<SetFalse, [], [ClangOption, CC1Option],

@@ -7600,6 +7600,13 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     }
     Args.AddLastArg(CmdArgs, options::OPT_fprofile_remapping_file_EQ);
 
+    if (Triple.isOSBinFormatELF()) {
+      if (Args.hasArg(options::OPT_fodr_type_check))
+        CmdArgs.push_back("-fodr-type-check");
+      if (Args.hasArg(options::OPT_fodr_check))
+        CmdArgs.push_back("-fodr-check");
+    }
+
     if (Args.hasFlag(options::OPT_fpseudo_probe_for_profiling,
                      options::OPT_fno_pseudo_probe_for_profiling, false)) {
       CmdArgs.push_back("-fpseudo-probe-for-profiling");
