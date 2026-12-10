@@ -3348,6 +3348,12 @@ MipsSETargetLowering::emitBPOSGE32(MachineInstr &MI,
   F->insert(It, TBB);
   F->insert(It, Sink);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  FBB->setCallFrameSize(CallFrameSize);
+  TBB->setCallFrameSize(CallFrameSize);
+  Sink->setCallFrameSize(CallFrameSize);
+
   // Transfer the remainder of BB and its successor edges to Sink.
   Sink->splice(Sink->begin(), BB, std::next(MachineBasicBlock::iterator(MI)),
                BB->end());
@@ -3418,6 +3424,12 @@ MachineBasicBlock *MipsSETargetLowering::emitMSACBranchPseudo(
   F->insert(It, FBB);
   F->insert(It, TBB);
   F->insert(It, Sink);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  FBB->setCallFrameSize(CallFrameSize);
+  TBB->setCallFrameSize(CallFrameSize);
+  Sink->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to Sink.
   Sink->splice(Sink->begin(), BB, std::next(MachineBasicBlock::iterator(MI)),
