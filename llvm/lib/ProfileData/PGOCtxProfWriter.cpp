@@ -262,9 +262,6 @@ Error llvm::createCtxProfFromYAML(StringRef Profile, raw_ostream &Out) {
   if (In.error())
     return createStringError(In.error(), "incorrect yaml content");
   std::vector<std::unique_ptr<char[]>> Nodes;
-  std::error_code EC;
-  if (EC)
-    return createStringError(EC, "failed to open output");
   PGOCtxProfileWriter Writer(Out);
 
   if (!SPR.Contexts.empty()) {
@@ -292,7 +289,5 @@ Error llvm::createCtxProfFromYAML(StringRef Profile, raw_ostream &Out) {
       Writer.writeFlat(Guid, Counters.data(), Counters.size());
     Writer.endFlatSection();
   }
-  if (EC)
-    return createStringError(EC, "failed to write output");
   return Error::success();
 }

@@ -82,6 +82,7 @@ lit_expand_template(
         "@CLANG_RESOURCE_DIR@": "",
         "@DEFAULT_SYSROOT@": "",
         "@LIBCXX_LIBRARY_DIR@": "",
+        "@LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS@": "0",
         "@LLDB_ENABLE_LUA@": "0",
         "@LLDB_ENABLE_MTE@": "0",
         "@LLDB_ENABLE_PYTHON@": "0",

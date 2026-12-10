@@ -176,7 +176,13 @@ int Atexit(void (*function)(void)) {
 bool CreateDir(const char *pathname) { return mkdir(pathname, 0755) == 0; }
 
 bool SupportsColoredOutput(fd_t fd) {
-  return isatty(fd) != 0;
+  // isatty() sets errno (ENOTTY) when fd is not a terminal. Reports can be
+  // printed from within user code (e.g. from an instrumentation callback), so
+  // don't let this probe clobber the program's errno.
+  int saved_errno = errno;
+  bool is_tty = isatty(fd) != 0;
+  errno = saved_errno;
+  return is_tty;
 }
 
 #if !SANITIZER_GO

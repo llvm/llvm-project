@@ -1113,7 +1113,8 @@ RegsForValue::getRegsAndSizes() const {
 
 void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
                                AssumptionCache *ac, const TargetLibraryInfo *li,
-                               const TargetTransformInfo &TTI) {
+                               const TargetTransformInfo &TTI,
+                               OptimizationRemarkEmitter &ORE) {
   BatchAA = aa;
   AC = ac;
   GFI = gfi;
@@ -1122,6 +1123,7 @@ void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
   LPadToCallSiteMap.clear();
   CallBrOutputs.clear();
   this->TTI = &TTI;
+  this->ORE = &ORE;
   SL->init(DAG.getTargetLoweringInfo(), TM, DAG.getDataLayout());
   CanDescribeGlobalAddressInLocationList =
       canDescribeGlobalAddressInLocationList(DAG.getMachineFunction());
@@ -2593,9 +2595,10 @@ static bool collectInstructionDeps(
     SmallMapVector<const Instruction *, bool, 8> *Deps, const Value *V,
     SmallMapVector<const Instruction *, bool, 8> *Necessary = nullptr,
     unsigned Depth = 0) {
-  // Return false if we have an incomplete count.
+  // Function arguments add no work; be conservative for other values at the
+  // recursion limit.
   if (Depth >= SelectionDAG::MaxRecursionDepth)
-    return false;
+    return isa<Argument>(V);
 
   auto *I = dyn_cast<Instruction>(V);
   if (I == nullptr)
@@ -9531,6 +9534,7 @@ void SelectionDAGBuilder::LowerCallTo(const CallBase &CB, SDValue Callee,
   }
 
   std::pair<SDValue, SDValue> Result = lowerInvokable(CLI, EHPadBB);
+  reportTailCallLowering(*ORE, "sdagisel", CB, DAG.getTarget(), CLI.IsTailCall);
 
   if (Result.first.getNode()) {
     Result.first = lowerRangeToAssertZExt(DAG, CB, Result.first);

@@ -9792,6 +9792,168 @@ uint32x4_t test_vrshrn_high_n_u64(uint32x2_t a, uint64x2_t b) {
 }
 
 //===------------------------------------------------------===//
+// 2.1.1.6.5 Absolute value
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#absolute-value
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vabs_s64(
+int64x1_t test_vabs_s64(int64x1_t a) {
+  // CIR: cir.call @vabs_s64(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<1 x !s64i>) -> !cir.vector<1 x !s64i>
+
+  // LLVM-SAME: <1 x i64> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <1 x i64> [[A]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <1 x i64>
+  // LLVM: [[VABS1_I:%.*]] = call <1 x i64> @llvm.aarch64.neon.abs.v1i64(<1 x i64> [[VABS_I]])
+  // LLVM: ret <1 x i64> [[VABS1_I]]
+  return vabs_s64(a);
+}
+
+// ALL-LABEL: @test_vabs_f64(
+float64x1_t test_vabs_f64(float64x1_t a) {
+  // CIR: cir.call @vabs_f64(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<1 x !cir.double>
+
+  // LLVM-SAME: <1 x double> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <1 x double> [[A]] to i64
+  // LLVM: [[__P0_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP0]], i64 0
+  // LLVM: [[TMP1:%.*]] = bitcast <1 x i64> [[__P0_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <1 x double>
+  // LLVM: [[VABS1_I:%.*]] = call <1 x double> @llvm.fabs.v1f64(<1 x double> [[VABS_I]])
+  // LLVM: ret <1 x double> [[VABS1_I]]
+  return vabs_f64(a);
+}
+
+// ALL-LABEL: @test_vabs_s8(
+int8x8_t test_vabs_s8(int8x8_t a) {
+  // CIR: cir.call @vabs_s8(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<8 x !s8i>) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VABS_I:%.*]] = call <8 x i8> @llvm.aarch64.neon.abs.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VABS_I]]
+  return vabs_s8(a);
+}
+
+// ALL-LABEL: @test_vabsq_s8(
+int8x16_t test_vabsq_s8(int8x16_t a) {
+  // CIR: cir.call @vabsq_s8(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VABS_I:%.*]] = call <16 x i8> @llvm.aarch64.neon.abs.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VABS_I]]
+  return vabsq_s8(a);
+}
+
+// ALL-LABEL: @test_vabs_s16(
+int16x4_t test_vabs_s16(int16x4_t a) {
+  // CIR: cir.call @vabs_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<4 x !s16i>) -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <4 x i16>
+  // LLVM: [[VABS1_I:%.*]] = call <4 x i16> @llvm.aarch64.neon.abs.v4i16(<4 x i16> [[VABS_I]])
+  // LLVM: ret <4 x i16> [[VABS1_I]]
+  return vabs_s16(a);
+}
+
+// ALL-LABEL: @test_vabsq_s16(
+int16x8_t test_vabsq_s16(int16x8_t a) {
+  // CIR: cir.call @vabsq_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<8 x !s16i>) -> !cir.vector<8 x !s16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[A]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VABS1_I:%.*]] = call <8 x i16> @llvm.aarch64.neon.abs.v8i16(<8 x i16> [[VABS_I]])
+  // LLVM: ret <8 x i16> [[VABS1_I]]
+  return vabsq_s16(a);
+}
+
+// ALL-LABEL: @test_vabs_s32(
+int32x2_t test_vabs_s32(int32x2_t a) {
+  // CIR: cir.call @vabs_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<2 x !s32i>) -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <2 x i32>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x i32> @llvm.aarch64.neon.abs.v2i32(<2 x i32> [[VABS_I]])
+  // LLVM: ret <2 x i32> [[VABS1_I]]
+  return vabs_s32(a);
+}
+
+// ALL-LABEL: @test_vabsq_s32(
+int32x4_t test_vabsq_s32(int32x4_t a) {
+  // CIR: cir.call @vabsq_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VABS1_I:%.*]] = call <4 x i32> @llvm.aarch64.neon.abs.v4i32(<4 x i32> [[VABS_I]])
+  // LLVM: ret <4 x i32> [[VABS1_I]]
+  return vabsq_s32(a);
+}
+
+// ALL-LABEL: @test_vabsq_s64(
+int64x2_t test_vabsq_s64(int64x2_t a) {
+  // CIR: cir.call @vabsq_s64(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<2 x !s64i>) -> !cir.vector<2 x !s64i>
+
+  // LLVM-SAME: <2 x i64> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i64> [[A]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <2 x i64>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x i64> @llvm.aarch64.neon.abs.v2i64(<2 x i64> [[VABS_I]])
+  // LLVM: ret <2 x i64> [[VABS1_I]]
+  return vabsq_s64(a);
+}
+
+// ALL-LABEL: @test_vabs_f32(
+float32x2_t test_vabs_f32(float32x2_t a) {
+  // CIR: cir.call @vabs_f32(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<2 x !cir.float>
+
+  // LLVM-SAME: <2 x float> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x float> [[A]] to <2 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x i32> [[TMP0]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <2 x float>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[VABS_I]])
+  // LLVM: ret <2 x float> [[VABS1_I]]
+  return vabs_f32(a);
+}
+
+// ALL-LABEL: @test_vabsq_f32(
+float32x4_t test_vabsq_f32(float32x4_t a) {
+  // CIR: cir.call @vabsq_f32(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<4 x !cir.float>
+
+  // LLVM-SAME: <4 x float> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x float> [[A]] to <4 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x i32> [[TMP0]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x float>
+  // LLVM: [[VABS1_I:%.*]] = call <4 x float> @llvm.fabs.v4f32(<4 x float> [[VABS_I]])
+  // LLVM: ret <4 x float> [[VABS1_I]]
+  return vabsq_f32(a);
+}
+
+// ALL-LABEL: @test_vabsq_f64(
+float64x2_t test_vabsq_f64(float64x2_t a) {
+  // CIR: cir.call @vabsq_f64(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<2 x !cir.double>
+
+  // LLVM-SAME: <2 x double> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x double> [[A]] to <2 x i64>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x i64> [[TMP0]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x double>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x double> @llvm.fabs.v2f64(<2 x double> [[VABS_I]])
+  // LLVM: ret <2 x double> [[VABS1_I]]
+  return vabsq_f64(a);
+}
+
+//===------------------------------------------------------===//
 // 2.1.1.6.6 Saturating absolute value
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#saturating-absolute-value
 //===------------------------------------------------------===//

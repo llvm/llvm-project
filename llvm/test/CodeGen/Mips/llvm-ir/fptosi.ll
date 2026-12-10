@@ -120,13 +120,9 @@ define i32 @test1(float %t) {
 ; M3-NEXT:    mfc1 $2, $f0 # <MCInst #[[#MCINST3:]] MFC1
 ; M3-NEXT:    # <MCOperand Reg:R2>
 ; M3-NEXT:    # <MCOperand Reg:F0>>
-; M3-NEXT:    nop # <MCInst #[[#MCINST7:]] SLL
-; M3-NEXT:    # <MCOperand Reg:R0>
-; M3-NEXT:    # <MCOperand Reg:R0>
-; M3-NEXT:    # <MCOperand Imm:0>>
 ; M3-NEXT:    jr $ra # <MCInst #[[#MCINST2:]] JR
 ; M3-NEXT:    # <MCOperand Reg:R31_64>>
-; M3-NEXT:    nop # <MCInst #[[#MCINST7]] SLL
+; M3-NEXT:    nop # <MCInst #[[#MCINST7:]] SLL
 ; M3-NEXT:    # <MCOperand Reg:R0>
 ; M3-NEXT:    # <MCOperand Reg:R0>
 ; M3-NEXT:    # <MCOperand Imm:0>>
@@ -330,10 +326,6 @@ define i32 @test2(double %t) {
 ; M3-NEXT:    mfc1 $2, $f0 # <MCInst #[[#MCINST3]] MFC1
 ; M3-NEXT:    # <MCOperand Reg:R2>
 ; M3-NEXT:    # <MCOperand Reg:F0>>
-; M3-NEXT:    nop # <MCInst #[[#MCINST7]] SLL
-; M3-NEXT:    # <MCOperand Reg:R0>
-; M3-NEXT:    # <MCOperand Reg:R0>
-; M3-NEXT:    # <MCOperand Imm:0>>
 ; M3-NEXT:    jr $ra # <MCInst #[[#MCINST2]] JR
 ; M3-NEXT:    # <MCOperand Reg:R31_64>>
 ; M3-NEXT:    nop # <MCInst #[[#MCINST7]] SLL
