@@ -352,6 +352,8 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
 
   // We can aggressively convert to the vector form because the backend can
   // invert this transform if it does not result in a performance win.
+  LLVM_DEBUG(dbgs() << "vectorizeLoadInsert: OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << '\n');
   if (OldCost < NewCost || !NewCost.isValid())
     return false;
 
