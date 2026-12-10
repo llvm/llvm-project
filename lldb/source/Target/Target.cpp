@@ -3453,19 +3453,17 @@ Target::RunStopHooksAtCurrentStop(llvm::ArrayRef<StopHookSP> active_hooks,
   // However, if this is the FIRST stop for this process, then we are in the
   // state where an attach or a core file load was completed without designating
   // a particular thread as responsible for the stop.  In that case, we do
-  // want to run the stop hooks, but do so just on one thread.
-  size_t num_exe_ctx = exc_ctx_with_reasons.size();
-  if (num_exe_ctx == 0) {
-    if (at_initial_stop && num_threads > 0) {
-      lldb::ThreadSP thread_to_use_sp = cur_threadlist.GetThreadAtIndex(0);
-      exc_ctx_with_reasons.emplace_back(
-          m_process_sp.get(), thread_to_use_sp.get(),
-          thread_to_use_sp->GetStackFrameAtIndex(0).get());
-      num_exe_ctx = 1;
-    } else {
+  // want to run the stop hooks, but only once, with an execution context that
+  // has the process but no thread or frame, since no thread is more relevant
+  // than the others. That's also the only execution context we can give for a
+  // process with no threads at all, such as a core file that only holds
+  // memory.
+  if (exc_ctx_with_reasons.empty()) {
+    if (!at_initial_stop)
       return StopHooksVote::Stop;
-    }
+    exc_ctx_with_reasons.emplace_back(m_process_sp.get());
   }
+  size_t num_exe_ctx = exc_ctx_with_reasons.size();
 
   m_latest_stop_hook_id = m_process_sp->GetModIDRef().GetLastNaturalStopID();
 
@@ -4363,6 +4361,12 @@ bool Target::StopHook::ExecutionContextPasses(const ExecutionContext &exc_ctx) {
   if (!specifier)
     return true;
 
+  // At an initial stop where no thread stopped for a reason, there's no thread
+  // or frame to match the specifier against, so a hook that filters on them
+  // doesn't run.
+  if (!exc_ctx.HasThreadScope())
+    return false;
+
   bool will_run = true;
   if (exc_ctx.GetFramePtr())
     will_run = GetSpecifier()->SymbolContextMatches(
@@ -4623,6 +4627,12 @@ bool Target::Hook::ExecutionContextPasses(const ExecutionContext &exc_ctx) {
   SymbolContextSpecifier *specifier = GetSCSpecifier();
   if (!specifier)
     return true;
+
+  // At an initial stop where no thread stopped for a reason, there's no thread
+  // or frame to match the specifier against, so a hook that filters on them
+  // doesn't run.
+  if (!exc_ctx.HasThreadScope())
+    return false;
 
   bool will_run = true;
   if (exc_ctx.GetFramePtr())

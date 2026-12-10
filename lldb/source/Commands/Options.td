@@ -1995,9 +1995,11 @@ let Command = "target stop_hook add" in {
              "control of the process: when an attach completes, when a core "
              "file has loaded, or at a launch's entry stop, which happens "
              "before the loader has run, even when the launch doesn't stop "
-             "there. If a module's __lldb_module_added_to_target adds the "
-             "stop-hook with this option while the process is stopped, it also "
-             "runs at that stop. Defaults to false.">;
+             "there. If no thread stopped for a reason then, the stop-hook "
+             "runs once with no thread or frame. If a module's "
+             "__lldb_module_added_to_target adds the stop-hook with this option "
+             "while the process is stopped, it also runs at that stop. Defaults "
+             "to false.">;
   def target_stop_hook_add_one_shot
       : Option<"one-shot", "O">,
         Arg<"Boolean">,
