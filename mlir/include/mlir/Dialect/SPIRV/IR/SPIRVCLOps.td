@@ -661,6 +661,56 @@ def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLFractOp : SPIRV_CLOp<"fract", 30, [
+    AllTypesMatch<["x", "result"]>,
+    TypesMatchWith<"`x` type matches pointee type of `ptr`",
+                   "ptr", "x",
+                   "::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"ptr", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
+  let summary = "Compute the fractional part of x.";
+
+  let description = [{
+    Result is fmin(x - floor(x), 0x1.fffffep-1f) and floor(x) is written to
+    the memory that ptr points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The ptr operand must be a pointer to a value of the same type as x, in
+    the CrossWorkgroup, Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %fract = spirv.CL.fract %x, %ptr : f32, !spirv.ptr<f32, Function> -> f32
+    %fract = spirv.CL.fract %x, %ptr : vector<3xf32>,
+               !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$ptr
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $ptr `:` type($x) `,` type($ptr) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
+}
+
+// -----
+
 def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
     AllTypesMatch<["x", "result"]>,
     SPIRV_StorageClassIs<"exp", ["CrossWorkgroup", "Workgroup", "Function",

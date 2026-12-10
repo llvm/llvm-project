@@ -986,10 +986,14 @@ static std::optional<CXXStandardLibraryVersionInfo>
 getCXXStandardLibraryVersion(Preprocessor &PP, IdentifierInfo *MacroName,
                              CXXStandardLibraryVersionInfo::Library Lib) {
   MacroInfo *Macro = PP.getMacroInfo(MacroName);
-  if (!Macro || Macro->getNumTokens() != 1 || !Macro->isObjectLike())
+  if (!Macro || !Macro->isObjectLike())
     return std::nullopt;
 
-  const Token &RevisionDateTok = Macro->getReplacementToken(0);
+  ArrayRef<Token> Replacement = Macro->tokens();
+  if (Replacement.size() != 1)
+    return std::nullopt;
+
+  const Token &RevisionDateTok = Replacement.front();
 
   bool Invalid = false;
   llvm::SmallVector<char, 10> Buffer;
