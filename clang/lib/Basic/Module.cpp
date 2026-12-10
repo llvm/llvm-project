@@ -34,11 +34,11 @@
 
 using namespace clang;
 
-Module::Module(ModuleConstructorTag, StringRef Name,
-               SourceLocation DefinitionLoc, Module *Parent, bool IsFramework,
-               bool IsExplicit, unsigned VisibilityID)
+Module::Module(ModuleConstructorTag, llvm::BumpPtrAllocator &Alloc,
+               StringRef Name, SourceLocation DefinitionLoc, Module *Parent,
+               bool IsFramework, bool IsExplicit, unsigned VisibilityID)
     : Name(Name), DefinitionLoc(DefinitionLoc), Parent(Parent),
-      VisibilityID(VisibilityID), IsUnimportable(false),
+      SubModuleIndex(Alloc), VisibilityID(VisibilityID), IsUnimportable(false),
       HasIncompatibleModuleFile(false), IsAvailable(true),
       IsFromModuleFile(false), IsFramework(IsFramework), IsExplicit(IsExplicit),
       IsSystem(false), IsExternC(false), IsInferred(false),
