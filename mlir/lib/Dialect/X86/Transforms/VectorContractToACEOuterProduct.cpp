@@ -24,15 +24,6 @@ using namespace mlir::vector;
 using namespace mlir::x86;
 
 namespace {
-// Returns the vector.mask op that masks `op`, or `op` itself if it is not
-// masked.
-static Operation *getMaskingOpOrSelf(Operation *op) {
-  auto maskableOp = dyn_cast<vector::MaskableOpInterface>(op);
-  if (maskableOp && maskableOp.isMasked())
-    return maskableOp.getMaskingOp();
-  return op;
-}
-
 // Returns the write of a contraction result if it stores the whole 16x16 tile
 // to a memref with unit-stride rows, so tile rows can be stored to it directly.
 static Operation *getDirectResultWrite(vector::ContractionOp op) {
@@ -41,8 +32,7 @@ static Operation *getDirectResultWrite(vector::ContractionOp op) {
     return nullptr;
 
   Operation *write = *result.user_begin();
-  if (getMaskingOpOrSelf(write) != write ||
-      !isa<vector::TransferWriteOp, vector::StoreOp>(write) ||
+  if (!isa<vector::TransferWriteOp, vector::StoreOp>(write) ||
       write->getOperand(0) != result || !getTileAccess(write))
     return nullptr;
 
@@ -820,7 +810,7 @@ struct VectorContractToACEOuterProduct
 
     bool isAccZeroVectorConstant = isZeroVectorConstant(accReadOp);
     Block *resultBlock =
-        getMaskingOpOrSelf(*resultChainEnd.user_begin())->getBlock();
+        vector::getMaskingOpOrSelf(*resultChainEnd.user_begin())->getBlock();
 
     if (accReadOp->getBlock() == contractOp->getBlock() &&
         resultBlock != contractOp->getBlock())

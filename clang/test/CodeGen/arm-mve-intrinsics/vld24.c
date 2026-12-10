@@ -120,7 +120,7 @@ void test_vst2q_f16(float16_t *addr, float16x8x2_t value)
 // CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { <8 x i16>, <8 x i16> } [[TMP0]], 1
 // CHECK-NEXT:    [[TMP4:%.*]] = insertvalue [[STRUCT_UINT16X8X2_T]] [[TMP2]], <8 x i16> [[TMP3]], 0, 1
 // CHECK-NEXT:    store <8 x i16> [[TMP1]], ptr [[VALUES:%.*]], align 8
-// CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds <8 x i16>, ptr [[VALUES]], i32 1
+// CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[VALUES]], i32 16
 // CHECK-NEXT:    store <8 x i16> [[TMP3]], ptr [[ARRAYIDX4]], align 8
 // CHECK-NEXT:    ret void
 //

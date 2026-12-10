@@ -339,21 +339,19 @@ RemarkEngine::findRemarks(const RemarkOpts &opts,
   return findRemarks(query);
 }
 
-template <typename RemarkT>
-InFlightRemark RemarkEngine::makeRemark(Location loc, RemarkOpts opts) {
-  static_assert(std::is_base_of_v<Remark, RemarkT>,
-                "RemarkT must derive from Remark");
-  auto remark = std::make_unique<RemarkT>(loc, opts);
+InFlightRemark RemarkEngine::makeRemark(RemarkKind kind, Location loc,
+                                        RemarkOpts opts) {
+  auto remark =
+      std::make_unique<Remark>(kind, DiagnosticSeverity::Remark, loc, opts);
   remark->setId(generateRemarkId());
   return InFlightRemark(*this, std::move(remark));
 }
 
-template <typename RemarkT>
-InFlightRemark
-RemarkEngine::emitIfEnabled(Location loc, RemarkOpts opts,
-                            bool (RemarkEngine::*isEnabled)(StringRef) const) {
-  return (this->*isEnabled)(opts.categoryName) ? makeRemark<RemarkT>(loc, opts)
-                                               : InFlightRemark{};
+InFlightRemark RemarkEngine::emitIfEnabled(RemarkKind kind, Location loc,
+                                           RemarkOpts opts) {
+  if (!isRemarkEnabled(kind, opts.categoryName))
+    return {};
+  return makeRemark(kind, loc, opts);
 }
 
 bool RemarkEngine::isMissedOptRemarkEnabled(StringRef categoryName) const {
@@ -391,26 +389,22 @@ bool RemarkEngine::isRemarkEnabled(RemarkKind kind,
 
 InFlightRemark RemarkEngine::emitOptimizationRemark(Location loc,
                                                     RemarkOpts opts) {
-  return emitIfEnabled<OptRemarkPass>(loc, opts,
-                                      &RemarkEngine::isPassedOptRemarkEnabled);
+  return emitIfEnabled(RemarkKind::RemarkPassed, loc, opts);
 }
 
 InFlightRemark RemarkEngine::emitOptimizationRemarkMiss(Location loc,
                                                         RemarkOpts opts) {
-  return emitIfEnabled<OptRemarkMissed>(
-      loc, opts, &RemarkEngine::isMissedOptRemarkEnabled);
+  return emitIfEnabled(RemarkKind::RemarkMissed, loc, opts);
 }
 
 InFlightRemark RemarkEngine::emitOptimizationRemarkFailure(Location loc,
                                                            RemarkOpts opts) {
-  return emitIfEnabled<OptRemarkFailure>(
-      loc, opts, &RemarkEngine::isFailedOptRemarkEnabled);
+  return emitIfEnabled(RemarkKind::RemarkFailure, loc, opts);
 }
 
 InFlightRemark RemarkEngine::emitOptimizationRemarkAnalysis(Location loc,
                                                             RemarkOpts opts) {
-  return emitIfEnabled<OptRemarkAnalysis>(
-      loc, opts, &RemarkEngine::isAnalysisOptRemarkEnabled);
+  return emitIfEnabled(RemarkKind::RemarkAnalysis, loc, opts);
 }
 
 //===----------------------------------------------------------------------===//

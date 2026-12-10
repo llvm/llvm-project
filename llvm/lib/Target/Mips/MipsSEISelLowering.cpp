@@ -219,8 +219,13 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     if (!Subtarget.isSingleFloat()) {
       setOperationAction(ISD::STRICT_FP_ROUND, MVT::f32, Legal);
       setOperationAction(ISD::STRICT_FP_EXTEND, MVT::f64, Legal);
-      if (Subtarget.isGP64bit() && Subtarget.isFP64bit())
+      if (Subtarget.isGP64bit() && Subtarget.isFP64bit()) {
         setOperationAction(ISD::STRICT_SINT_TO_FP, MVT::i64, Legal);
+        // A u32 zero extended to i64 is exactly representable as a signed
+        // value, so convert it with cvt.s.l or cvt.d.l.
+        setOperationAction(ISD::UINT_TO_FP, MVT::i32, Promote);
+        setOperationAction(ISD::STRICT_UINT_TO_FP, MVT::i32, Promote);
+      }
     }
   }
 
@@ -378,23 +383,6 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
   }
 
   if (Subtarget.isR5900()) {
-    // R5900 FPU only supports 4 compare conditions: C.F, C.EQ, C.OLT, C.OLE
-    // (and their inversions via bc1t/bc1f). Expand all conditions that would
-    // require C.UN, C.UEQ, C.ULT, or C.ULE instructions (not available on
-    // R5900). The legalizer resolves these via operand swapping, condition
-    // inversion, and decomposition into supported conditions.
-    setCondCodeAction(ISD::SETOGT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETOGE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETGT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETGE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETULT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETULE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETUO, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETO, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETONE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETUEQ, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETNE, MVT::f32, Expand);
-
     // R5900 FPU does not support IEEE 754 special values (NaN, infinity). Use
     // custom lowering to decide per-instruction: hardware when nnan+ninf flags
     // guarantee no NaN or infinity, software libcall otherwise.
@@ -411,6 +399,8 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     for (auto Op : {ISD::STRICT_FADD, ISD::STRICT_FSUB, ISD::STRICT_FMUL,
                     ISD::STRICT_FDIV, ISD::STRICT_FSQRT})
       setOperationAction(Op, MVT::f32, LibCall);
+    for (auto Op : {ISD::STRICT_SINT_TO_FP, ISD::STRICT_UINT_TO_FP})
+      setOperationAction(Op, MVT::i32, LibCall);
   }
 
   computeRegisterProperties(Subtarget.getRegisterInfo());

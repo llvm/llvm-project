@@ -260,7 +260,8 @@ getTileAccess(Operation *op) {
   VectorType vecTy;
   ValueRange indices;
   if (auto transfer = dyn_cast<VectorTransferOpInterface>(op)) {
-    if (transfer.getMask() || transfer.hasOutOfBoundsDim() ||
+    if (transfer.getMask() || vector::getMaskingOpOrSelf(op) != op ||
+        transfer.hasOutOfBoundsDim() ||
         !transfer.getPermutationMap().isMinorIdentity())
       return std::nullopt;
     base = transfer.getBase();
@@ -523,9 +524,10 @@ LogicalResult shuffleBeforeWriteLikeOp(PatternRewriter &rewriter,
   Operation *resultWriteOpB = *vecB.getUsers().begin();
 
   // Decide insertion point and location
-  Operation *insertBefore = resultWriteOpA->isBeforeInBlock(resultWriteOpB)
-                                ? resultWriteOpA
-                                : resultWriteOpB;
+  Operation *rootWriteOpA = vector::getMaskingOpOrSelf(resultWriteOpA);
+  Operation *rootWriteOpB = vector::getMaskingOpOrSelf(resultWriteOpB);
+  Operation *insertBefore =
+      rootWriteOpA->isBeforeInBlock(rootWriteOpB) ? rootWriteOpA : rootWriteOpB;
 
   rewriter.setInsertionPoint(insertBefore);
   Location loc = insertBefore->getLoc();

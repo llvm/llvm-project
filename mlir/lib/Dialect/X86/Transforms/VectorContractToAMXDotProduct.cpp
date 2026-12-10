@@ -742,7 +742,8 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
 
     bool isAccZeroVectorConstant = isZeroVectorConstant(accReadOp);
 
-    Block *resultBlock = resultChainEnd.user_begin()->getBlock();
+    Block *resultBlock =
+        vector::getMaskingOpOrSelf(*resultChainEnd.user_begin())->getBlock();
 
     Type ipType = rewriter.getBF16Type();
     if (lhsTy.getElementType().isSignlessInteger(8))

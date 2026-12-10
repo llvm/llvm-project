@@ -195,7 +195,7 @@ struct d {
 // X86_64-NEXT:    store ptr [[CALL]], ptr [[P]], align 8
 // X86_64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[DATA_ADDR]], align 8
 // X86_64-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[P]], align 8
-// X86_64-NEXT:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_D:%.*]], ptr [[TMP1]], i32 0, i32 2
+// X86_64-NEXT:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 8
 // X86_64-NEXT:    store ptr [[TMP0]], ptr [[PTR]], align 8
 // X86_64-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SIZE_ADDR]], align 4
 // X86_64-NEXT:    [[CONV:%.*]] = trunc i32 [[TMP2]] to i16
@@ -217,7 +217,7 @@ struct d {
 // I386-NEXT:    store ptr [[CALL]], ptr [[P]], align 4
 // I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[DATA_ADDR]], align 4
 // I386-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[P]], align 4
-// I386-NEXT:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_D:%.*]], ptr [[TMP1]], i32 0, i32 2
+// I386-NEXT:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 8
 // I386-NEXT:    store ptr [[TMP0]], ptr [[PTR]], align 4
 // I386-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SIZE_ADDR]], align 4
 // I386-NEXT:    [[CONV:%.*]] = trunc i32 [[TMP2]] to i16
