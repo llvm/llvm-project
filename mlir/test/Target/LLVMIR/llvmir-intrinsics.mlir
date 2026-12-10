@@ -62,8 +62,8 @@ llvm.func @ldexp_test(%arg0: f32, %arg1: vector<8xf32>, %arg2: i32, %arg3: vecto
 llvm.func @frexp_test(%arg0: f32, %arg1: vector<8xf32>) {
   // CHECK: call { float, i32 } @llvm.frexp.f32.i32(float %{{.*}})
   llvm.intr.frexp(%arg0) : (f32) -> !llvm.struct<(f32, i32)>
-  // CHECK: call { <8 x float>, i32 } @llvm.frexp.v8f32.i32(<8 x float> %{{.*}})
-  llvm.intr.frexp(%arg1) : (vector<8xf32>) -> !llvm.struct<(vector<8xf32>, i32)>
+  // CHECK: call { <8 x float>, <8 x i32> } @llvm.frexp.v8f32.v8i32(<8 x float> %{{.*}})
+  llvm.intr.frexp(%arg1) : (vector<8xf32>) -> !llvm.struct<(vector<8xf32>, vector<8xi32>)>
   llvm.return
 }
 
@@ -743,16 +743,18 @@ llvm.func @trap_intrinsics() {
 }
 
 // CHECK-LABEL: @memcpy_test
+// CHECK-SAME: (i32 %[[ARG1:[[:alnum:]]+]], ptr %[[ARG2:[[:alnum:]]+]], ptr %[[ARG3:[[:alnum:]]+]])
 llvm.func @memcpy_test(%arg0: i32, %arg2: !llvm.ptr, %arg3: !llvm.ptr) {
-  // CHECK: call void @llvm.memcpy.p0.p0.i32(ptr align 4 %{{.*}}, ptr align 8 %{{.*}}, i32 %{{.*}}, i1 false
+  // CHECK: call void @llvm.memcpy.p0.p0.i32(ptr align 4 %[[ARG2]], ptr align 8 %[[ARG3]], i32 %[[ARG1]], i1 false
   "llvm.intr.memcpy"(%arg2, %arg3, %arg0) <{arg_attrs = [{llvm.align = 4 : i64}, {llvm.align = 8 : i64}, {}], isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
-  // CHECK: call void @llvm.memcpy.inline.p0.p0.i32(ptr align 4 %{{.*}}, ptr %{{.*}}, i32 10, i1 true
-  "llvm.intr.memcpy.inline"(%arg2, %arg3) <{arg_attrs = [{llvm.align = 4 : i64}, {}], isVolatile = true, len = 10 : i32}> : (!llvm.ptr, !llvm.ptr) -> ()
-  // CHECK: call void @llvm.memcpy.inline.p0.p0.i64(ptr %{{.*}}, ptr %{{.*}}, i64 10, i1 true
-  "llvm.intr.memcpy.inline"(%arg2, %arg3) <{isVolatile = true, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
+  // CHECK: call void @llvm.memcpy.inline.p0.p0.i32(ptr align 4 %[[ARG2]], ptr %[[ARG3]], i32 %[[ARG1]], i1 true
+  "llvm.intr.memcpy.inline"(%arg2, %arg3, %arg0) <{arg_attrs = [{llvm.align = 4 : i64}, {}], isVolatile = true}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
+  // CHECK: call void @llvm.memcpy.inline.p0.p0.i64(ptr %[[ARG2]], ptr %[[ARG3]], i64 10, i1 true
+  %memcpy_len = llvm.mlir.constant(10 : i64) : i64
+  "llvm.intr.memcpy.inline"(%arg2, %arg3, %memcpy_len) <{isVolatile = true}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
 
   // Verify that trailing empty argument attribute dictionaries can be omitted.
-  // CHECK: call void @llvm.memcpy.p0.p0.i32(ptr align 4 %{{.*}}, ptr align 8 %{{.*}}, i32 %{{.*}}, i1 false
+  // CHECK: call void @llvm.memcpy.p0.p0.i32(ptr align 4 %[[ARG2]], ptr align 8 %[[ARG3]], i32 %[[ARG1]], i1 false
   "llvm.intr.memcpy"(%arg2, %arg3, %arg0) <{arg_attrs = [{llvm.align = 4 : i64}, {llvm.align = 8 : i64}], isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
   llvm.return
 }
@@ -765,14 +767,18 @@ llvm.func @memmove_test(%arg0: i32, %arg2: !llvm.ptr, %arg3: !llvm.ptr) {
 }
 
 // CHECK-LABEL: @memset_test
+// CHECK-SAME: (i32 %[[ARG1:[[:alnum:]]+]], ptr %[[ARG2:[[:alnum:]]+]], i8 %[[ARG3:[[:alnum:]]+]])
 llvm.func @memset_test(%arg0: i32, %arg2: !llvm.ptr, %arg3: i8) {
   %i1 = llvm.mlir.constant(false) : i1
-  // CHECK: call void @llvm.memset.p0.i32(ptr align 8 %{{.*}}, i8 %{{.*}}, i32 %{{.*}}, i1 false
+  // CHECK: call void @llvm.memset.p0.i32(ptr align 8 %[[ARG2]], i8 %[[ARG3]], i32 %[[ARG1]], i1 false
   "llvm.intr.memset"(%arg2, %arg3, %arg0) <{arg_attrs = [{llvm.align = 8 : i64}, {}, {}], isVolatile = false}> : (!llvm.ptr, i8, i32) -> ()
-  // CHECK: call void @llvm.memset.inline.p0.i32(ptr align 8 %{{.*}}, i8 %{{.*}}, i32 10, i1 true
-  "llvm.intr.memset.inline"(%arg2, %arg3) <{arg_attrs = [{llvm.align = 8 : i64}, {}], isVolatile = true, len = 10 : i32}> : (!llvm.ptr, i8) -> ()
-  // CHECK: call void @llvm.memset.inline.p0.i64(ptr %{{.*}}, i8 %{{.*}}, i64 10, i1 true
-  "llvm.intr.memset.inline"(%arg2, %arg3) <{isVolatile = true, len = 10 : i64}> : (!llvm.ptr, i8) -> ()
+  // CHECK: call void @llvm.memset.inline.p0.i32(ptr align 8 %[[ARG2]], i8 %[[ARG3]], i32 10, i1 true
+  %memset_len = llvm.mlir.constant(10 : i32) : i32
+  "llvm.intr.memset.inline"(%arg2, %arg3, %memset_len) <{arg_attrs = [{llvm.align = 8 : i64}, {}], isVolatile = true}> : (!llvm.ptr, i8, i32) -> ()
+  // CHECK: %[[ZEXT:[[:alnum:]]+]] = zext i32 %[[ARG1]] to i64
+  %memset_len_1 = llvm.zext %arg0 : i32 to i64
+  // CHECK: call void @llvm.memset.inline.p0.i64(ptr %[[ARG2]], i8 %[[ARG3]], i64 %[[ZEXT]], i1 true
+  "llvm.intr.memset.inline"(%arg2, %arg3, %memset_len_1) <{isVolatile = true}> : (!llvm.ptr, i8, i64) -> ()
   llvm.return
 }
 
@@ -2070,7 +2076,7 @@ llvm.func @vector_scmp(%a: vector<4 x i32>, %b: vector<4 x i32>) -> vector<4 x i
 // CHECK-DAG: declare float @llvm.ldexp.f32.i32(float, i32)
 // CHECK-DAG: declare <8 x float> @llvm.ldexp.v8f32.v8i32(<8 x float>, <8 x i32>)
 // CHECK-DAG: declare { float, i32 } @llvm.frexp.f32.i32(float)
-// CHECK-DAG: declare { <8 x float>, i32 } @llvm.frexp.v8f32.i32(<8 x float>)
+// CHECK-DAG: declare { <8 x float>, <8 x i32> } @llvm.frexp.v8f32.v8i32(<8 x float>)
 // CHECK-DAG: declare { float, float } @llvm.modf.f32(float)
 // CHECK-DAG: declare { <8 x float>, <8 x float> } @llvm.modf.v8f32(<8 x float>)
 // CHECK-DAG: declare float @llvm.log.f32(float)

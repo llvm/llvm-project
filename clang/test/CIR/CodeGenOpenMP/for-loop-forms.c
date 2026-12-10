@@ -1,4 +1,5 @@
-// RUN: %clang_cc1 -fopenmp -emit-cir -fclangir %s -o - | FileCheck %s --check-prefix=CIR
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -emit-cir \
+// RUN:   -fclangir %s -o - | FileCheck %s --check-prefix=CIR
 
 void during(int);
 int getLB(void);
@@ -315,7 +316,7 @@ void pointer_induction_var() {
   // CIR: omp.wsloop private(@{{.*}} %[[P_ALLOCA]] -> %[[P_PRIV:.*]] : !cir.ptr<!cir.ptr<!s32i>>) {
   // CIR-NEXT: omp.loop_nest (%{{.*}}) : i64 = (%{{.*}}) to (%[[TRIPCOUNT]]) step (%{{.*}}) {
   // CIR: %[[P_BASE:.*]] = cir.load{{.*}} : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
-  // CIR: %[[P_NEXT:.*]] = cir.ptr_stride %[[P_BASE]], %{{.*}} : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
+  // CIR: %[[P_NEXT:.*]] = cir.ptr_stride inbounds %[[P_BASE]], %{{.*}} : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
   // CIR: cir.store{{.*}} %[[P_NEXT]], %[[P_PRIV]]
   // CIR: cir.call @{{.*}}during
 }

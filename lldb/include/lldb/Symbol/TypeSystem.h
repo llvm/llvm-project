@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cassert>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -19,9 +20,11 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/ExtensibleRTTI.h"
 #include "llvm/Support/JSON.h"
 
 #include "lldb/Core/PluginInterface.h"
@@ -37,13 +40,6 @@
 class PDBASTParser;
 
 namespace lldb_private {
-
-namespace plugin {
-namespace dwarf {
-class DWARFDIE;
-class DWARFASTParser;
-} // namespace dwarf
-} // namespace plugin
 
 namespace npdb {
   class PdbAstBuilder;
@@ -92,15 +88,44 @@ public:
   /// modules in \p module_list.
   virtual void ModulesDidLoad(ModuleList &module_list) {}
 
-  virtual plugin::dwarf::DWARFASTParser *GetDWARFParser() { return nullptr; }
+  /// Symbol file parsers.
+  ///
+  /// A symbol file plugin turns debug information into the types of this
+  /// type system with a parser, such as a DWARFASTParser. The type system
+  /// owns one parser per debug information format, so that all symbol files
+  /// that share it, such as the split DWARF files of a module or the object
+  /// files of a debug map, also share the parser and what it has parsed.
+  ///
+  /// \tparam ParserT
+  ///     The base class of the parsers for one debug information format,
+  ///     such as DWARFASTParser. It must derive from llvm::RTTIExtends.
+  /// \{
+
+  /// Returns the parser of class \p ParserT, or nullptr if there is none yet.
+  template <typename ParserT> ParserT *GetSymbolFileParser() {
+    return static_cast<ParserT *>(FindSymbolFileParser(ParserT::classID()));
+  }
+
+  /// Returns the parser of class \p ParserT, making it with \p create if there
+  /// is none yet. Returns nullptr if \p create does, and calls \p create again
+  /// next time. Holds a lock while it calls \p create, so \p create must not
+  /// ask this type system for a parser.
+  template <typename ParserT>
+  ParserT *GetOrCreateSymbolFileParser(
+      llvm::function_ref<std::unique_ptr<ParserT>()> create) {
+    return static_cast<ParserT *>(FindOrCreateSymbolFileParser(
+        ParserT::classID(),
+        [&]() -> std::unique_ptr<llvm::RTTIRoot> { return create(); }));
+  }
+  /// \}
 
   virtual PDBASTParser *GetPDBParser() { return nullptr; }
   virtual npdb::PdbAstBuilder *GetNativePDBParser() { return nullptr; }
 
   // CompilerDecl functions
-  virtual ConstString DeclGetName(void *opaque_decl) = 0;
+  virtual std::string DeclGetName(void *opaque_decl) = 0;
 
-  virtual ConstString DeclGetMangledName(void *opaque_decl);
+  virtual std::string DeclGetMangledName(void *opaque_decl);
 
   virtual CompilerDeclContext DeclGetDeclContext(void *opaque_decl);
 
@@ -121,12 +146,12 @@ public:
   // CompilerDeclContext functions
 
   virtual std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
+  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
                             const bool ignore_imported_decls);
 
-  virtual ConstString DeclContextGetName(void *opaque_decl_ctx) = 0;
+  virtual std::string DeclContextGetName(void *opaque_decl_ctx) = 0;
 
-  virtual ConstString
+  virtual std::string
   DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) = 0;
 
   virtual bool DeclContextIsClassMethod(void *opaque_decl_ctx) = 0;
@@ -250,14 +275,14 @@ public:
 
   // Accessors
 
-  virtual ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  virtual std::string GetTypeName(lldb::opaque_compiler_type_t type,
                                   bool BaseOnly) = 0;
 
-  virtual ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) = 0;
+  virtual std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) = 0;
 
   /// Defaults to GetTypeName(type).  Override if your language desires
   /// specialized behavior.
-  virtual ConstString GetMangledTypeName(lldb::opaque_compiler_type_t type);
+  virtual std::string GetMangledTypeName(lldb::opaque_compiler_type_t type);
 
   virtual uint32_t
   GetTypeInfo(lldb::opaque_compiler_type_t type,
@@ -354,15 +379,14 @@ public:
                  bool omit_empty_base_classes,
                  const ExecutionContext *exe_ctx) = 0;
 
-  virtual CompilerType GetBuiltinTypeByName(ConstString name);
+  virtual CompilerType GetBuiltinTypeByName(llvm::StringRef name);
 
   virtual lldb::BasicType
   GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) = 0;
 
   virtual void ForEachEnumerator(
       lldb::opaque_compiler_type_t type,
-      std::function<bool(const CompilerType &integer_type,
-                         ConstString name,
+      std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                          const llvm::APSInt &value)> const &callback) {}
 
   virtual uint32_t GetNumFields(lldb::opaque_compiler_type_t type) = 0;
@@ -398,14 +422,12 @@ public:
                       uint32_t &deref_byte_size, int32_t &deref_byte_offset,
                       ValueObject *valobj, uint64_t &language_flags) = 0;
 
-  virtual llvm::Expected<CompilerType> GetChildCompilerTypeAtIndex(
-      lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
-      bool transparent_pointers, bool omit_empty_base_classes,
-      bool ignore_array_bounds, std::string &child_name,
-      uint32_t &child_byte_size, int32_t &child_byte_offset,
-      uint32_t &child_bitfield_bit_size, uint32_t &child_bitfield_bit_offset,
-      bool &child_is_base_class, bool &child_is_deref_of_parent,
-      ValueObject *valobj, uint64_t &language_flags) = 0;
+  /// Get the child at \p idx, such as a field, a base class or a pointee.
+  virtual llvm::Expected<ChildTypeInfo>
+  GetChildAtIndex(lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx,
+                  size_t idx, bool transparent_pointers,
+                  bool omit_empty_base_classes, bool ignore_array_bounds,
+                  ValueObject *valobj) = 0;
 
   // Lookup a child given a name. This function will match base class names and
   // member member names in "clang_type" only, not descendants.
@@ -606,11 +628,29 @@ public:
   }
 
 protected:
+  /// Destroys the parsers of GetOrCreateSymbolFileParser(). ~TypeSystem()
+  /// only destroys them after the members of a derived class are gone, so a
+  /// type system whose parsers refer to its members calls this in its own
+  /// destructor.
+  void ClearSymbolFileParsers();
+
   /// Used for reporting statistics.
   bool m_has_forcefully_completed_types = false;
 
 private:
+  llvm::RTTIRoot *FindSymbolFileParser(const void *parser_id);
+
+  llvm::RTTIRoot *FindOrCreateSymbolFileParser(
+      const void *parser_id,
+      llvm::function_ref<std::unique_ptr<llvm::RTTIRoot>()> create);
+
   std::atomic<SymbolFile *> m_sym_file = nullptr;
+
+  std::mutex m_symbol_file_parsers_mutex;
+  /// The parsers of GetOrCreateSymbolFileParser(), keyed by the class ID of
+  /// their base class.
+  llvm::DenseMap<const void *, std::unique_ptr<llvm::RTTIRoot>>
+      m_symbol_file_parsers;
 };
 
 class TypeSystemMap {

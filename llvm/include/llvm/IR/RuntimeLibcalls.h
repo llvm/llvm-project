@@ -61,7 +61,8 @@ namespace RTLIB {
 
 // Return an iterator over all Libcall values.
 static inline auto libcalls() {
-  return enum_seq(static_cast<RTLIB::Libcall>(0), RTLIB::UNKNOWN_LIBCALL);
+  return enum_seq(static_cast<RTLIB::Libcall>(1),
+                  static_cast<RTLIB::Libcall>(RTLIB::NumLibcalls));
 }
 
 static inline auto libcall_impls() {
@@ -86,6 +87,9 @@ private:
 
   unsigned WCharSize;
   LongDoubleFormat LongDoubleFmt;
+
+  /// Whether math library calls may write errno.
+  bool MathErrno = true;
 
   std::string ABIName;
 
@@ -315,23 +319,6 @@ private:
   /// the value \p StrOffset.
   static inline iota_range<RTLIB::LibcallImpl>
   libcallImplNameHit(uint16_t NameOffsetEntry, uint16_t StrOffset);
-
-  static bool darwinHasSinCosStret(const Triple &TT) {
-    if (!TT.isOSDarwin())
-      return false;
-
-    // Don't bother with 32 bit x86.
-    if (TT.getArch() == Triple::x86)
-      return false;
-    // Macos < 10.9 has no sincos_stret.
-    if (TT.isMacOSX())
-      return !TT.isMacOSXVersionLT(10, 9) && TT.isArch64Bit();
-    // iOS < 7.0 has no sincos_stret.
-    if (TT.isiOS())
-      return !TT.isOSVersionLT(7, 0);
-    // Any other darwin such as WatchOS/TvOS is new enough.
-    return true;
-  }
 
   LLVM_READONLY
   static bool isAAPCS_ABI(const Triple &TT, StringRef ABIName);

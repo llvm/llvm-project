@@ -11,6 +11,7 @@ from lldbsuite.test.tools.lldb_dap.types import (
     StoppedReason,
 )
 
+
 @requireNotWasm("data breakpoints map to watchpoints")
 class TestDAP_setDataBreakpoints(DAPTestCaseBase):
     ACCESS_TYPES = ["read", "write", "readWrite"]
@@ -197,10 +198,10 @@ class TestDAP_setDataBreakpoints(DAPTestCaseBase):
         top_frame = session.top_frame_from(stop_event)
 
         # Create a watchpoint via the LLDB console.
-        resp_body = session.evaluate("`watchpoint set variable x", context="repl")
-        session.verify_evaluate(resp_body, matches=r".*Watchpoint created.*")
-        resp_body = session.evaluate("`watchpoint list", context="repl")
-        session.verify_evaluate(resp_body, matches=r".*Watchpoint 1:.*")
+        resp = session.evaluate("`watchpoint set variable x", context="repl")
+        session.verify_evaluate(resp.body, matches=r".*Watchpoint created.*")
+        resp = session.evaluate("`watchpoint list", context="repl")
+        session.verify_evaluate(resp.body, matches=r".*Watchpoint 1:.*")
 
         # Set a data breakpoint via DAP.
         arr = top_frame.locals["arr"]
@@ -215,12 +216,12 @@ class TestDAP_setDataBreakpoints(DAPTestCaseBase):
         [bp_arr_2] = set_response.body.breakpoints
         self.assertTrue(bp_arr_2.verified)
 
-        resp_body = session.evaluate("`watchpoint list", context="repl")
-        session.verify_evaluate(resp_body, matches=r".*Watchpoint 1:.*")
+        resp = session.evaluate("`watchpoint list", context="repl")
+        session.verify_evaluate(resp.body, matches=r".*Watchpoint 1:.*")
 
         session.set_data_breakpoints([])
-        resp_body = session.evaluate("`watchpoint list", context="repl")
-        session.verify_evaluate(resp_body, matches=r".*Watchpoint 1:.*")
+        resp = session.evaluate("`watchpoint list", context="repl")
+        session.verify_evaluate(resp.body, matches=r".*Watchpoint 1:.*")
 
         # Verify watchpoint from console.
         stop_event = session.continue_to_next_stop(
@@ -272,8 +273,8 @@ class TestDAP_setDataBreakpoints(DAPTestCaseBase):
         stop_event = session.continue_to_breakpoint(x_bp_id)
         self.assertEqual(session.top_frame_from(stop_event).locals["x"].value, "3")
 
-        resp_body = session.evaluate("`watchpoint list -v", context="repl")
-        session.verify_evaluate(resp_body, matches=r"hit_count = 2\s")
+        resp = session.evaluate("`watchpoint list -v", context="repl")
+        session.verify_evaluate(resp.body, matches=r"hit_count = 2\s")
 
         # Set additional data breakpoint on different variable.
         set_response = session.set_data_breakpoints(
@@ -287,8 +288,8 @@ class TestDAP_setDataBreakpoints(DAPTestCaseBase):
         self.assertTrue(bp_arr_2.verified)
         self.assertEqual(bp_x2.id, x_bp_id)
 
-        resp_body = session.evaluate("`watchpoint list -v", context="repl")
-        session.verify_evaluate(resp_body, matches=r"hit_count = 2\s")
+        resp = session.evaluate("`watchpoint list -v", context="repl")
+        session.verify_evaluate(resp.body, matches=r"hit_count = 2\s")
 
         session.set_data_breakpoints([])
         session.continue_to_exit()
@@ -361,8 +362,8 @@ class TestDAP_setDataBreakpoints(DAPTestCaseBase):
         stop_event = session.continue_to_breakpoint(write_id)
         self.assertEqual(session.top_frame_from(stop_event).locals["x"].value, "2")
 
-        resp_body = session.evaluate("`watchpoint list -v", context="repl")
-        session.verify_evaluate(resp_body, matches=r"hit_count = 1\s")
+        resp = session.evaluate("`watchpoint list -v", context="repl")
+        session.verify_evaluate(resp.body, matches=r"hit_count = 1\s")
 
         set_response = session.set_data_breakpoints(
             [DataBreakpoint(dataId=x_data_id, accessType="readWrite")]
@@ -371,8 +372,8 @@ class TestDAP_setDataBreakpoints(DAPTestCaseBase):
         self.assertTrue(bp_rw.verified)
         self.assertNotEqual(bp_rw.id, write_id)
 
-        resp_body = session.evaluate("`watchpoint list -v", context="repl")
-        session.verify_evaluate(resp_body, matches=r"hit_count = 0\s")
+        resp = session.evaluate("`watchpoint list -v", context="repl")
+        session.verify_evaluate(resp.body, matches=r"hit_count = 0\s")
 
         session.set_data_breakpoints([])
         session.continue_to_exit()

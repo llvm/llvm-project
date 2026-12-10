@@ -13,6 +13,7 @@
 #include "dsymutil.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Support/Chrono.h"
@@ -95,18 +96,36 @@ private:
   const char *CurrentFunctionName;
   uint64_t CurrentFunctionAddress;
 
+  /// The address that an N_LIBADDR entry gives the next symbol in the library
+  /// of the current N_LIB entry.
+  std::optional<uint64_t> CurrentLibAddress;
+
+  /// Maps the libraries described by N_LIB entries to the debug map objects
+  /// of their dSYMs, or to null if no usable dSYM was found.
+  StringMap<DebugMapObject *> LibDebugMapObjects;
+
   std::unique_ptr<DebugMap> parseOneBinary(const MachOObjectFile &MainBinary,
                                            StringRef BinaryPath);
   void handleStabDebugMap(
       const MachOObjectFile &MainBinary,
       std::function<void(uint32_t, uint8_t, uint8_t, uint16_t, uint64_t)> F);
 
+  /// Open the object file at \p Path for the architecture of the main binary.
+  Expected<const MachOObjectFile &>
+  getObjectFile(StringRef Path, sys::TimePoint<std::chrono::seconds> Timestamp);
   void
   switchToNewDebugMapObject(StringRef Filename,
                             sys::TimePoint<std::chrono::seconds> Timestamp);
   void
   switchToNewLibDebugMapObject(StringRef Filename,
                                sys::TimePoint<std::chrono::seconds> Timestamp);
+  enum class LibDWARF { Missing, Unusable, Loaded };
+  /// Make the DWARF file \p DWARFName of the dSYM at \p DSYMPath the debug map
+  /// object of the library \p Filename, if both it and its relocation map are
+  /// usable.
+  LibDWARF loadLibDebugMapObject(StringRef Filename,
+                                 sys::TimePoint<std::chrono::seconds> Timestamp,
+                                 StringRef DSYMPath, StringRef DWARFName);
   void resetParserState();
   uint64_t getMainBinarySymbolAddress(StringRef Name);
   std::vector<StringRef> getMainBinarySymbolNames(uint64_t Value);
@@ -178,6 +197,7 @@ void MachODebugMapParser::resetParserState() {
   SeenAliasValues.clear();
   CurrentDebugMapObject = nullptr;
   SkipDebugMapObject = false;
+  CurrentLibAddress.reset();
 }
 
 /// Commons symbols won't show up in the symbol map but might need to be
@@ -200,6 +220,14 @@ void MachODebugMapParser::addCommonSymbols() {
   }
 }
 
+Expected<const MachOObjectFile &> MachODebugMapParser::getObjectFile(
+    StringRef Path, sys::TimePoint<std::chrono::seconds> Timestamp) {
+  auto ObjectEntry = BinHolder.getObjectEntry(Path, Timestamp);
+  if (!ObjectEntry)
+    return ObjectEntry.takeError();
+  return ObjectEntry->getObjectAs<MachOObjectFile>(Result->getTriple());
+}
+
 /// Create a new DebugMapObject. This function resets the state of the
 /// parser that was referring to the last object file and sets
 /// everything up to add symbols to the new one.
@@ -216,18 +244,9 @@ void MachODebugMapParser::switchToNewDebugMapObject(
     return;
   }
 
-  auto ObjectEntry = BinHolder.getObjectEntry(Path, Timestamp);
-  if (!ObjectEntry) {
-    auto Err = ObjectEntry.takeError();
-    Warning("unable to open object file: " + toString(std::move(Err)),
-            Path.str());
-    return;
-  }
-
-  auto Object = ObjectEntry->getObjectAs<MachOObjectFile>(Result->getTriple());
+  auto Object = getObjectFile(Path, Timestamp);
   if (!Object) {
-    auto Err = Object.takeError();
-    Warning("unable to open object file: " + toString(std::move(Err)),
+    Warning("unable to open object file: " + toString(Object.takeError()),
             Path.str());
     return;
   }
@@ -238,21 +257,79 @@ void MachODebugMapParser::switchToNewDebugMapObject(
   loadCurrentObjectFileSymbols(*Object);
 }
 
+/// Returns whether every relocation of \p RM that dsymutil applies fits in the
+/// section of \p Obj it applies to. A relocation map describing another DWARF
+/// is only caught when one of its relocations does not.
+static bool relocationsFitSections(const RelocationMap &RM,
+                                   const object::MachOObjectFile &Obj) {
+  uint64_t DebugInfoSize = 0;
+  uint64_t DebugAddrSize = 0;
+  for (const object::SectionRef &Section : Obj.sections()) {
+    Expected<StringRef> Name = Section.getName();
+    if (!Name) {
+      consumeError(Name.takeError());
+      continue;
+    }
+    if (*Name == "__debug_info")
+      DebugInfoSize = Section.getSize();
+    else if (*Name == "__debug_addr")
+      DebugAddrSize = Section.getSize();
+  }
+
+  auto Fits = [](uint64_t SectionSize) {
+    return [SectionSize](const ValidReloc &Reloc) {
+      uint64_t Size = Reloc.Size;
+      uint64_t Offset = Reloc.Offset;
+      return !Reloc.hasSupportedSize() ||
+             (Offset <= SectionSize && Size <= SectionSize - Offset);
+    };
+  };
+  return all_of(RM.debugInfoRelocations(), Fits(DebugInfoSize)) &&
+         all_of(RM.debugAddrRelocations(), Fits(DebugAddrSize));
+}
+
 /// Create a new DebugMapObject of type MachO::N_LIB.
 /// This function resets the state of the parser that was
 /// referring to the last object file and sets everything
 /// up to add symbols to the new one.
 void MachODebugMapParser::switchToNewLibDebugMapObject(
     StringRef Filename, sys::TimePoint<std::chrono::seconds> Timestamp) {
+  // A merged library has an N_LIB entry ahead of each of its object files.
+  if (CurrentDebugMapObject &&
+      CurrentDebugMapObject->getType() == MachO::N_LIB &&
+      CurrentDebugMapObject->getInstallName() == Filename)
+    return;
+
+  // Unless a dSYM of the library is found, the N_OSO entries which follow
+  // describe the object files of the library, which are linked instead.
+  addCommonSymbols();
+  resetParserState();
+
+  // A library is looked for once, and keeps its debug map object.
+  auto [LibIt, IsNewLib] = LibDebugMapObjects.try_emplace(Filename, nullptr);
+  if (!IsNewLib) {
+    DebugMapObject *LibObject = LibIt->second;
+    if (!LibObject)
+      return;
+    auto Object = getObjectFile(LibObject->getObjectFilename(), Timestamp);
+    if (!Object) {
+      Warning("unable to open object file: " + toString(Object.takeError()),
+              LibObject->getObjectFilename());
+      return;
+    }
+    CurrentDebugMapObject = LibObject;
+    loadCurrentObjectFileSymbols(*Object);
+    return;
+  }
 
   if (DSYMSearchPaths.empty()) {
-    Warning("no dSYM search path was specified");
+    Warning("no dSYM search path was specified", Filename);
     return;
   }
 
   StringRef LeafName = sys::path::filename(Filename);
   SmallString<128> VariantLeafName;
-  SmallString<128> ProductName(LeafName);
+  SmallVector<std::string, 2> ProductNames;
 
   // For Framework.framework/Framework and -build-variant-suffix=_debug,
   // look in the following order:
@@ -263,17 +340,29 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
   // look in the following order:
   // 1) libName.dylib.dSYM/Contents/Resources/DWARF/libName_debug.dylib
   // 2) libName.dylib.dSYM/Contents/Resources/DWARF/libName.dylib
+  //
+  // For any other binary and -build-variant-suffix=_debug, look in the
+  // following order, then as for the framework of the same name:
+  // 1) binary.dSYM/Contents/Resources/DWARF/binary_debug
+  // 2) binary.dSYM/Contents/Resources/DWARF/binary
 
   size_t libExt = LeafName.rfind(".dylib");
   if (libExt != StringRef::npos) {
+    ProductNames.push_back(LeafName.str());
     if (!VariantSuffix.empty()) {
       VariantLeafName.append(LeafName.substr(0, libExt));
       VariantLeafName.append(VariantSuffix);
       VariantLeafName.append(".dylib");
     }
   } else {
-    // Expected to be a framework
-    ProductName.append(".framework");
+    // A binary is the one of a framework if inside of it. Otherwise, its dSYM
+    // is named after it, and lacking that, it is still taken for a framework.
+    std::string Framework = (LeafName + ".framework").str();
+    if (!is_contained(
+            make_range(sys::path::begin(Filename), sys::path::end(Filename)),
+            Framework))
+      ProductNames.push_back(LeafName.str());
+    ProductNames.push_back(std::move(Framework));
     if (!VariantSuffix.empty()) {
       VariantLeafName.append(LeafName);
       VariantLeafName.append(VariantSuffix);
@@ -281,84 +370,87 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
   }
 
   for (auto DSYMSearchPath : DSYMSearchPaths) {
-    SmallString<256> Path(DSYMSearchPath);
-    SmallString<256> FallbackPath(Path);
-
-    SmallString<256> DSYMPath(ProductName);
-    DSYMPath.append(".dSYM");
-    sys::path::append(DSYMPath, "Contents", "Resources", "DWARF");
-
-    if (!VariantSuffix.empty()) {
-      sys::path::append(Path, DSYMPath, VariantLeafName);
-      sys::path::append(FallbackPath, DSYMPath, LeafName);
-    } else {
-      sys::path::append(Path, DSYMPath, LeafName);
-    }
-
-    auto ObjectEntry = BinHolder.getObjectEntry(Path, Timestamp);
-    if (!ObjectEntry) {
-      auto Err = ObjectEntry.takeError();
-      Warning("unable to open object file: " + toString(std::move(Err)),
-              Path.str());
-      if (!VariantSuffix.empty()) {
-        ObjectEntry = BinHolder.getObjectEntry(FallbackPath, Timestamp);
-        if (!ObjectEntry) {
-          auto Err = ObjectEntry.takeError();
-          Warning("unable to open object file: " + toString(std::move(Err)),
-                  FallbackPath.str());
-          continue;
-        }
-        Path.assign(FallbackPath);
-      } else {
-        continue;
+    for (StringRef ProductName : ProductNames) {
+      SmallString<256> DSYMPath(DSYMSearchPath);
+      sys::path::append(DSYMPath, ProductName + ".dSYM");
+      // The DWARF of the library describes other code than its variant, so it
+      // only stands in for a variant the dSYM does not have.
+      LibDWARF Found = LibDWARF::Missing;
+      if (!VariantLeafName.empty())
+        Found = loadLibDebugMapObject(Filename, Timestamp, DSYMPath,
+                                      VariantLeafName);
+      if (Found == LibDWARF::Missing)
+        Found = loadLibDebugMapObject(Filename, Timestamp, DSYMPath, LeafName);
+      if (Found == LibDWARF::Loaded) {
+        LibIt->second = CurrentDebugMapObject;
+        return;
       }
     }
-
-    auto Object =
-        ObjectEntry->getObjectAs<MachOObjectFile>(Result->getTriple());
-    if (!Object) {
-      auto Err = Object.takeError();
-      Warning("unable to open object file: " + toString(std::move(Err)),
-              Path.str());
-      continue;
-    }
-
-    if (CurrentDebugMapObject &&
-        CurrentDebugMapObject->getType() == MachO::N_LIB &&
-        CurrentDebugMapObject->getObjectFilename() == Path) {
-      return;
-    }
-
-    addCommonSymbols();
-    resetParserState();
-
-    CurrentDebugMapObject =
-        &Result->addDebugMapObject(Path, Timestamp, MachO::N_LIB);
-
-    CurrentDebugMapObject->setInstallName(Filename);
-
-    SmallString<256> RMPath(DSYMSearchPath);
-    sys::path::append(RMPath, ProductName);
-    RMPath.append(".dSYM");
-    StringRef ArchName = Triple::getArchName(Result->getTriple().getArch(),
-                                             Result->getTriple().getSubArch());
-    sys::path::append(RMPath, "Contents", "Resources", "Relocations", ArchName);
-    sys::path::append(RMPath, LeafName);
-    RMPath.append(".yml");
-    const auto &RelocMapPtrOrErr =
-        RelocationMap::parseYAMLRelocationMap(RMPath, PathPrefix);
-    if (auto EC = RelocMapPtrOrErr.getError()) {
-      Warning("cannot parse relocation map file: " + EC.message(),
-              RMPath.str());
-      return;
-    }
-    CurrentDebugMapObject->setRelocationMap(*RelocMapPtrOrErr->get());
-
-    loadCurrentObjectFileSymbols(*Object);
-
-    // Found and loaded new dSYM file
-    return;
   }
+
+  Warning("no usable dSYM of the library was found in the dSYM search paths, "
+          "linking its object files instead",
+          Filename);
+}
+
+MachODebugMapParser::LibDWARF MachODebugMapParser::loadLibDebugMapObject(
+    StringRef Filename, sys::TimePoint<std::chrono::seconds> Timestamp,
+    StringRef DSYMPath, StringRef DWARFName) {
+  SmallString<256> Path(DSYMPath);
+  sys::path::append(Path, "Contents", "Resources", "DWARF", DWARFName);
+
+  auto Object = getObjectFile(Path, Timestamp);
+  if (!Object) {
+    // Most of the places to look at are expected to be empty.
+    std::string Msg;
+    bool IsMissing = false;
+    handleAllErrors(Object.takeError(), [&](const ErrorInfoBase &E) {
+      IsMissing |=
+          E.convertToErrorCode() == std::errc::no_such_file_or_directory;
+      Msg = E.message();
+    });
+    if (IsMissing)
+      return LibDWARF::Missing;
+    Warning("unable to open object file: " + Msg, Path);
+    return LibDWARF::Unusable;
+  }
+
+  // The relocation map describes the DWARF of the dSYM it is named after,
+  // which is the variant's if there is one.
+  SmallString<256> RMPath(DSYMPath);
+  StringRef ArchName = Triple::getArchName(Result->getTriple().getArch(),
+                                           Result->getTriple().getSubArch());
+  sys::path::append(RMPath, "Contents", "Resources", "Relocations");
+  sys::path::append(RMPath, ArchName, DWARFName + ".yml");
+  auto RelocMapPtrOrErr =
+      RelocationMap::parseYAMLRelocationMap(RMPath, PathPrefix);
+  if (!RelocMapPtrOrErr) {
+    Warning("cannot parse relocation map file: " +
+                RelocMapPtrOrErr.getError().message(),
+            RMPath);
+    return LibDWARF::Unusable;
+  }
+  // Without relocations to apply, no debug info of the library could be
+  // merged.
+  RelocationMap &RM = **RelocMapPtrOrErr;
+  auto IsApplied = std::mem_fn(&ValidReloc::hasSupportedSize);
+  if (none_of(RM.debugInfoRelocations(), IsApplied) &&
+      none_of(RM.debugAddrRelocations(), IsApplied)) {
+    Warning("relocation map file has no usable relocation", RMPath);
+    return LibDWARF::Unusable;
+  }
+  if (!relocationsFitSections(RM, *Object)) {
+    Warning("relocation map file does not match the DWARF of the dSYM", RMPath);
+    return LibDWARF::Unusable;
+  }
+
+  CurrentDebugMapObject =
+      &Result->addDebugMapObject(Path, Timestamp, MachO::N_LIB);
+  CurrentDebugMapObject->setInstallName(Filename);
+  CurrentDebugMapObject->setRelocationMap(RM);
+
+  loadCurrentObjectFileSymbols(*Object);
+  return LibDWARF::Loaded;
 }
 
 static std::string getArchName(const object::MachOObjectFile &Obj) {
@@ -383,6 +475,7 @@ MachODebugMapParser::parseOneBinary(const MachOObjectFile &MainBinary,
                                     StringRef BinaryPath) {
   Result = std::make_unique<DebugMap>(MainBinary.getArchTriple(), BinaryPath,
                                       MainBinary.getUuid());
+  LibDebugMapObjects.clear();
   loadMainBinarySymbols(MainBinary);
   MainBinaryStrings = MainBinary.getStringTableData();
 
@@ -433,39 +526,24 @@ struct DarwinStabName {
   const char *Name;
 };
 
-const struct DarwinStabName DarwinStabNames[] = {{MachO::N_GSYM, "N_GSYM"},
-                                                 {MachO::N_FNAME, "N_FNAME"},
-                                                 {MachO::N_FUN, "N_FUN"},
-                                                 {MachO::N_STSYM, "N_STSYM"},
-                                                 {MachO::N_LCSYM, "N_LCSYM"},
-                                                 {MachO::N_BNSYM, "N_BNSYM"},
-                                                 {MachO::N_PC, "N_PC"},
-                                                 {MachO::N_AST, "N_AST"},
-                                                 {MachO::N_OPT, "N_OPT"},
-                                                 {MachO::N_RSYM, "N_RSYM"},
-                                                 {MachO::N_SLINE, "N_SLINE"},
-                                                 {MachO::N_ENSYM, "N_ENSYM"},
-                                                 {MachO::N_SSYM, "N_SSYM"},
-                                                 {MachO::N_SO, "N_SO"},
-                                                 {MachO::N_OSO, "N_OSO"},
-                                                 {MachO::N_LIB, "N_LIB"},
-                                                 {MachO::N_LSYM, "N_LSYM"},
-                                                 {MachO::N_BINCL, "N_BINCL"},
-                                                 {MachO::N_SOL, "N_SOL"},
-                                                 {MachO::N_PARAMS, "N_PARAM"},
-                                                 {MachO::N_VERSION, "N_VERS"},
-                                                 {MachO::N_OLEVEL, "N_OLEV"},
-                                                 {MachO::N_PSYM, "N_PSYM"},
-                                                 {MachO::N_EINCL, "N_EINCL"},
-                                                 {MachO::N_ENTRY, "N_ENTRY"},
-                                                 {MachO::N_LBRAC, "N_LBRAC"},
-                                                 {MachO::N_EXCL, "N_EXCL"},
-                                                 {MachO::N_RBRAC, "N_RBRAC"},
-                                                 {MachO::N_BCOMM, "N_BCOMM"},
-                                                 {MachO::N_ECOMM, "N_ECOMM"},
-                                                 {MachO::N_ECOML, "N_ECOML"},
-                                                 {MachO::N_LENG, "N_LENG"},
-                                                 {0, nullptr}};
+const struct DarwinStabName DarwinStabNames[] = {
+    {MachO::N_GSYM, "N_GSYM"},       {MachO::N_FNAME, "N_FNAME"},
+    {MachO::N_FUN, "N_FUN"},         {MachO::N_STSYM, "N_STSYM"},
+    {MachO::N_LCSYM, "N_LCSYM"},     {MachO::N_BNSYM, "N_BNSYM"},
+    {MachO::N_PC, "N_PC"},           {MachO::N_AST, "N_AST"},
+    {MachO::N_OPT, "N_OPT"},         {MachO::N_RSYM, "N_RSYM"},
+    {MachO::N_SLINE, "N_SLINE"},     {MachO::N_ENSYM, "N_ENSYM"},
+    {MachO::N_SSYM, "N_SSYM"},       {MachO::N_SO, "N_SO"},
+    {MachO::N_OSO, "N_OSO"},         {MachO::N_LIB, "N_LIB"},
+    {MachO::N_LIBADDR, "N_LIBADDR"}, {MachO::N_LSYM, "N_LSYM"},
+    {MachO::N_BINCL, "N_BINCL"},     {MachO::N_SOL, "N_SOL"},
+    {MachO::N_PARAMS, "N_PARAM"},    {MachO::N_VERSION, "N_VERS"},
+    {MachO::N_OLEVEL, "N_OLEV"},     {MachO::N_PSYM, "N_PSYM"},
+    {MachO::N_EINCL, "N_EINCL"},     {MachO::N_ENTRY, "N_ENTRY"},
+    {MachO::N_LBRAC, "N_LBRAC"},     {MachO::N_EXCL, "N_EXCL"},
+    {MachO::N_RBRAC, "N_RBRAC"},     {MachO::N_BCOMM, "N_BCOMM"},
+    {MachO::N_ECOMM, "N_ECOMM"},     {MachO::N_ECOML, "N_ECOML"},
+    {MachO::N_LENG, "N_LENG"},       {0, nullptr}};
 
 static const char *getDarwinStabString(uint8_t NType) {
   for (unsigned i = 0; DarwinStabNames[i].Name; i++) {
@@ -689,6 +767,9 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 
   uint32_t Size = 0;
   switch (Type) {
+  case MachO::N_LIBADDR:
+    CurrentLibAddress = Value;
+    return;
   case MachO::N_GSYM:
     // This is a global variable. We need to query the main binary
     // symbol table to find its address as it might not be in the
@@ -716,8 +797,16 @@ void MachODebugMapParser::handleStabSymbolTableEntry(
 
   const std::optional<uint64_t> *ObjectAddress = nullptr;
 
-  if (auto ObjectSymIt = CurrentObjectAddresses.find(Name);
-      ObjectSymIt != CurrentObjectAddresses.end()) {
+  // Several symbols of a library may share a name, so the linker gives the
+  // address of this one. It is no address in the object files of the library,
+  // which are linked when its dSYM is not found.
+  std::optional<uint64_t> LibAddress =
+      std::exchange(CurrentLibAddress, std::nullopt);
+
+  if (LibAddress && CurrentDebugMapObject->getType() == MachO::N_LIB) {
+    ObjectAddress = &LibAddress;
+  } else if (auto ObjectSymIt = CurrentObjectAddresses.find(Name);
+             ObjectSymIt != CurrentObjectAddresses.end()) {
     ObjectAddress = &ObjectSymIt->getValue();
   } else if (Type != MachO::N_STSYM) {
     // If the name of a (non-static) symbol is not in the current object, we

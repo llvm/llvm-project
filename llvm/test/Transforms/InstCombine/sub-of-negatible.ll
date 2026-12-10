@@ -1618,6 +1618,26 @@ define <1 x i64> @PR56601(<1 x i64> %x, <1 x i64> %y) {
 }
 
 !0 = !{!"branch_weights", i32 40, i32 1}
+
+; %v is negated with nsw for the shl and without it for the add, so the two
+; negations must not share a cache entry.
+define i8 @negate_nsw_and_non_nsw_users(i1 %c, i8 %a, i8 %z) {
+; CHECK-LABEL: define i8 @negate_nsw_and_non_nsw_users(
+; CHECK-SAME: i1 [[C:%.*]], i8 [[A:%.*]], i8 [[Z:%.*]]) {
+; CHECK-NEXT:    [[V_NEG:%.*]] = shl i8 [[A]], 1
+; CHECK-NEXT:    [[P_NEG:%.*]] = add i8 [[V_NEG]], 4
+; CHECK-NEXT:    [[TMP1:%.*]] = add i8 [[Z]], -2
+; CHECK-NEXT:    [[Q_NEG:%.*]] = sub i8 [[A]], [[TMP1]]
+; CHECK-NEXT:    [[R_NEG:%.*]] = select i1 [[C]], i8 [[P_NEG]], i8 [[Q_NEG]]
+; CHECK-NEXT:    ret i8 [[R_NEG]]
+;
+  %v = sub nsw i8 -2, %a
+  %p = shl nsw i8 %v, 1
+  %q = add i8 %v, %z
+  %r = select i1 %c, i8 %p, i8 %q
+  %n = sub nsw i8 0, %r
+  ret i8 %n
+}
 ;.
 ; CHECK: [[PROF0]] = !{!"branch_weights", i32 40, i32 1}
 ;.

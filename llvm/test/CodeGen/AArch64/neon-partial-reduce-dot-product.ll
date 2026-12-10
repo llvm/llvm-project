@@ -1106,9 +1106,9 @@ define <4 x i32> @usdot_multiple_zext_users(ptr %p1, ptr %p2, ptr %p3) {
 ; CHECK-DOT-LABEL: usdot_multiple_zext_users:
 ; CHECK-DOT:       // %bb.0: // %entry
 ; CHECK-DOT-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-DOT-NEXT:    movi v1.16b, #128
+; CHECK-DOT-NEXT:    movi v2.16b, #128
 ; CHECK-DOT-NEXT:    mov x8, xzr
-; CHECK-DOT-NEXT:    movi v2.2d, #0000000000000000
+; CHECK-DOT-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-DOT-NEXT:  .LBB29_1: // %vector.body
 ; CHECK-DOT-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-DOT-NEXT:    ldr q3, [x0, x8]
@@ -1116,17 +1116,17 @@ define <4 x i32> @usdot_multiple_zext_users(ptr %p1, ptr %p2, ptr %p3) {
 ; CHECK-DOT-NEXT:    movi v5.2d, #0000000000000000
 ; CHECK-DOT-NEXT:    ldr q6, [x2, x8]
 ; CHECK-DOT-NEXT:    add x8, x8, #16
-; CHECK-DOT-NEXT:    eor v3.16b, v3.16b, v1.16b
-; CHECK-DOT-NEXT:    eor v4.16b, v4.16b, v1.16b
+; CHECK-DOT-NEXT:    eor v3.16b, v3.16b, v2.16b
+; CHECK-DOT-NEXT:    eor v4.16b, v4.16b, v2.16b
 ; CHECK-DOT-NEXT:    cmp x8, #1024
-; CHECK-DOT-NEXT:    udot v5.4s, v1.16b, v6.16b
+; CHECK-DOT-NEXT:    udot v5.4s, v2.16b, v6.16b
 ; CHECK-DOT-NEXT:    udot v0.4s, v3.16b, v6.16b
-; CHECK-DOT-NEXT:    udot v2.4s, v4.16b, v6.16b
+; CHECK-DOT-NEXT:    udot v1.4s, v4.16b, v6.16b
 ; CHECK-DOT-NEXT:    sub v0.4s, v0.4s, v5.4s
-; CHECK-DOT-NEXT:    sub v2.4s, v2.4s, v5.4s
+; CHECK-DOT-NEXT:    sub v1.4s, v1.4s, v5.4s
 ; CHECK-DOT-NEXT:    b.ne .LBB29_1
 ; CHECK-DOT-NEXT:  // %bb.2: // %end
-; CHECK-DOT-NEXT:    add v0.4s, v2.4s, v0.4s
+; CHECK-DOT-NEXT:    add v0.4s, v1.4s, v0.4s
 ; CHECK-DOT-NEXT:    ret
 ;
 ; CHECK-DOT-I8MM-LABEL: usdot_multiple_zext_users:

@@ -74,6 +74,11 @@ BroadcastableToResult
 isBroadcastableTo(Type srcType, VectorType dstVectorType,
                   std::pair<VectorDim, VectorDim> *mismatchingDims = nullptr);
 
+/// Returns true if `memRefTy` has a valid layout for a vector.load/store of
+/// `vecTy`: the most minor memref dim must have unit stride, unless `vecTy`
+/// is a non-scalable vector with a single element.
+bool isValidLoadStoreMemRefLayout(VectorType vecTy, MemRefType memRefTy);
+
 /// Collect a set of vector-to-vector canonicalization patterns.
 void populateVectorToVectorCanonicalizationPatterns(RewritePatternSet &patterns,
                                                     PatternBenefit benefit = 1);
@@ -190,6 +195,10 @@ void createMaskOpRegion(OpBuilder &builder, Operation *maskableOp);
 /// maskable operation itself.
 Operation *maskOperation(OpBuilder &builder, Operation *maskableOp, Value mask,
                          Value passthru = Value());
+
+/// Returns the vector.mask operation that masks `op`, or `op` itself if it is
+/// not masked.
+Operation *getMaskingOpOrSelf(Operation *op);
 
 /// Creates a vector select operation that picks values from `newValue` or
 /// `passthru` for each result vector lane based on `mask`. This utility is used

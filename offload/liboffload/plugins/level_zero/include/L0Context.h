@@ -18,7 +18,7 @@
 #include "L0Queue.h"
 #include "PluginInterface.h"
 
-namespace llvm::omp::target::plugin {
+namespace llvm::offload::plugin {
 
 class L0DeviceTy;
 
@@ -54,7 +54,6 @@ public:
   llvm::Error deallocateImpl(GenericDeviceTy &Device, void *Ptr,
                              ol_alloc_type_t Kind,
                              GenericProfilerTy *ProfilerPtr) override;
-  Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) override;
 
   Expected<void *> getNativeHandle() override { return ZeContext; }
 
@@ -93,6 +92,6 @@ private:
   MemAllocatorTy HostAllocator;
 };
 
-} // namespace llvm::omp::target::plugin
+} // namespace llvm::offload::plugin
 
 #endif // OPENMP_LIBOMPTARGET_PLUGINS_NEXTGEN_LEVEL_ZERO_L0CONTEXT_H

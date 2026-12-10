@@ -31,9 +31,9 @@ This document describes the AMDGPU target-specific builtins available in Clang.
 Most of these builtins provide direct access to AMDGPU hardware instructions
 and intrinsics.
 
-All AMDGPU builtins use the ``__builtin_amdgcn_`` prefix (or ``__builtin_r600_``
-for R600 targets). Some arguments must be compile-time constant expressions;
-this is noted in the descriptions where applicable.
+All AMDGPU builtins use the ``__builtin_amdgcn_`` prefix. Some arguments must
+be compile-time constant expressions. This is noted in the descriptions where
+applicable.
 
 .. warning::
 
@@ -281,6 +281,27 @@ def DocABIGridSizeZ : Documentation {
   let Category = DocCatAMDGPUABI;
   let Content = [{
 Returns the total grid size in the Z dimension.
+}];
+}
+
+def DocABIWaveId : Documentation {
+  let Category = DocCatAMDGPUABI;
+  let Content = [{
+Returns the wave ID of the current wave in the workgroup.
+Under compute ABIs (OpenCL, HIP) and in compute shoders, this has the property
+that `lane_id + wave_size * wave_id` is equal to the lane's flattened workitem ID
+`(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))`.
+
+Only available on targets that support architected SGPRs (currently gfx12+).
+}];
+}
+
+def DocABIDispatchIndex : Documentation {
+  let Category = DocCatAMDGPUABI;
+  let Content = [{
+Returns the dispatch index for this dispatch as defined by the runtime.
+
+Only available on targets that support architected SGPRs (currently gfx12+).
 }];
 }
 
@@ -1048,5 +1069,26 @@ def DocPrefetchInst_GFX12 : Documentation {
 Prefetch instructions into I-Cache from the address given by ``ptr`` pointing
 to instruction memory, with the length specified by ``len``, which should be
 0-31 (1-32 chunks, units of 128 bytes).
+}];
+}
+
+//===----------------------------------------------------------------------===//
+// Wait Builtins
+//===----------------------------------------------------------------------===//
+
+def DocCatAMDGPUWait : DocumentationCategory<"Wait Builtins"> {
+  let Content = [{
+These builtins ensure that the specified outstanding operations have completed.
+}];
+}
+
+def DocSWaitIdle : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Ensures that all of the wave's dependency and memory counters have reached zero,
+i.e., all of its outstanding operations have completed.
+
+This builtin is not a memory fence and must not be used to establish
+synchronization or memory ordering.
 }];
 }
