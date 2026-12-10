@@ -1947,6 +1947,23 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::UMAX, VT, Legal);
   }
 
+  // Vector average (halving add).  Marking AVGFLOOR*/AVGCEIL* Legal lets the
+  // generic DAGCombiner canonicalize (a+b)>>1 into AVGFLOOR* and (a+b+1)>>1
+  // into AVGCEIL* (the ':rnd' instruction form), which the .td patterns then
+  // select to vavg* / vavg*:rnd.  Signed halfword/word and unsigned
+  // byte/halfword/word have scalar-SIMD instructions; the 32-bit-wide v2i16
+  // signed form has its own A2_sv* encoding.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORS, VT, Legal);
+    setOperationAction(ISD::AVGCEILS, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORU, VT, Legal);
+    setOperationAction(ISD::AVGCEILU, VT, Legal);
+  }
+  setOperationAction(ISD::AVGFLOORS, MVT::v2i16, Legal);
+  setOperationAction(ISD::AVGCEILS, MVT::v2i16, Legal);
+
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
   // in case it is a compile-time constant. This is a usability feature to
@@ -2354,6 +2371,13 @@ bool HexagonTargetLowering::isTruncateFree(EVT VT1, EVT VT2) const {
   if (!VT1.isSimple() || !VT2.isSimple())
     return false;
   return VT1.getSimpleVT() == MVT::i64 && VT2.getSimpleVT() == MVT::i32;
+}
+
+unsigned HexagonTargetLowering::combineRepeatedFPDivisors() const {
+  // Combine multiple FDIVs with the same divisor into multiple FMULs by the
+  // reciprocal. This is performed if the optimization is enabled (e.g.
+  // -ffast-math) and there are at least 2 divisions with the same divisor.
+  return 2;
 }
 
 bool HexagonTargetLowering::isFMAFasterThanFMulAndFAdd(
@@ -3718,6 +3742,11 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
   if (DCI.isBeforeLegalizeOps()) {
     switch (Opc) {
     case ISD::VECREDUCE_ADD:
+      // vraddh/vradduh: full v4i16 reduce-add, one scalar-SIMD instruction.
+      if (SDValue V = matchScalarVReduceAddHalf(N, DCI.DAG))
+        return V;
+      // splitVecReduceAdd detects an extending-multiply feeding the reduction
+      // and rewrites it to an HVX partial-reduce MLA; it is add-specific.
       if (SDValue V = splitVecReduceAdd(N, DCI.DAG))
         return V;
       if (SDValue V = expandVecReduceAdd(N, DCI.DAG))
@@ -4144,6 +4173,45 @@ SDValue HexagonTargetLowering::expandVecReduceAdd(SDNode *N,
     return getShuffleReduction(Input, ISD::ADD, DAG);
   // Otherwise, reduction will be scalarized.
   return getOrderedReduction(Input, ISD::ADD, DAG);
+}
+
+// Match VECREDUCE_ADD whose input is (add (ext A), (ext B)) where A and B are
+// v4i16 extended (both signed or both unsigned) to v4i32, and select the
+// scalar-SIMD vraddh / vradduh instruction:
+//   Rd = sum over i in 0..3 of (A.h[i] + B.h[i])   (signed  -> vraddh)
+//   Rd = sum over i in 0..3 of (A.uh[i] + B.uh[i]) (unsigned -> vradduh)
+// This one instruction replaces the generic sequence of two vsxthw/vzxthw
+// widenings, three vaddw, and a scalar add.  Must run before
+// expandVecReduceAdd, which would otherwise rewrite the reduction into a
+// shuffle ladder.
+SDValue
+HexagonTargetLowering::matchScalarVReduceAddHalf(SDNode *N,
+                                                 SelectionDAG &DAG) const {
+  // Result must be i32 (the vraddh/vradduh destination).
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  SDValue Add = N->getOperand(0);
+  if (Add.getOpcode() != ISD::ADD || Add.getValueType() != MVT::v4i32)
+    return SDValue();
+
+  SDValue E0 = Add.getOperand(0);
+  SDValue E1 = Add.getOperand(1);
+  unsigned Ext = E0.getOpcode();
+  if ((Ext != ISD::SIGN_EXTEND && Ext != ISD::ZERO_EXTEND) ||
+      E1.getOpcode() != Ext)
+    return SDValue();
+
+  // Both extends must come from v4i16.
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v4i16 || B.getValueType() != MVT::v4i16)
+    return SDValue();
+
+  SDLoc DL(N);
+  unsigned Opc =
+      (Ext == ISD::SIGN_EXTEND) ? Hexagon::M2_vraddh : Hexagon::M2_vradduh;
+  return SDValue(DAG.getMachineNode(Opc, DL, MVT::i32, A, B), 0);
 }
 
 bool HexagonTargetLowering::allowsMemoryAccess(

@@ -18,6 +18,19 @@ cir.func @flatten_structure_with_try_call_op() {
    cir.return
 }
 
+// The call kind is printed after the destinations, like on a cir.call.
+cir.func @try_call_tail_call_kinds() {
+   %a = cir.const #cir.int<1> : !s32i
+   %b = cir.const #cir.int<2> : !s32i
+   %0 = cir.try_call @division(%a, %b) ^normal, ^unwind tail : (!s32i, !s32i) -> !s32i
+ ^normal:
+   cir.br ^end
+ ^unwind:
+   cir.br ^end
+ ^end:
+   cir.return
+}
+
 // CHECK: cir.func private @division(!s32i, !s32i) -> !s32i
 
 // CHECK: cir.func @flatten_structure_with_try_call_op() {
@@ -31,5 +44,8 @@ cir.func @flatten_structure_with_try_call_op() {
 // CHECK-NEXT: ^[[END]]:
 // CHECK-NEXT:   cir.return
 // CHECK-NEXT: }
+
+// CHECK: cir.func @try_call_tail_call_kinds() {
+// CHECK:   cir.try_call @division({{.*}}) ^{{.*}}, ^{{.*}} tail : (!s32i, !s32i) -> !s32i
 
 }

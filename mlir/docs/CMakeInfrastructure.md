@@ -61,10 +61,10 @@ mlir_tablegen(FooPatterns.inc -gen-rewriters)
 add_private_tablegen_target(MLIRFooPatternsIncGen)
 ~~~
 
-`mlir-generic-headers` collects dialect-independent public generation targets,
-and every MLIR library depends on it. `mlir-headers` also includes
-dialect-specific targets and remains available for explicit compatibility
-dependencies. Libraries do not depend on `mlir-headers` implicitly.
+`mlir-generic-headers` collects dialect-independent public generation targets;
+`mlir-headers` also includes dialect-specific targets. Both remain available
+for explicit compatibility dependencies. Libraries do not depend on either
+implicitly.
 
 ### Dialects
 

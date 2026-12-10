@@ -1,4 +1,4 @@
-// RUN: mlir-opt --no-implicit-module --convert-func-to-spirv -verify-diagnostics %s
+// RUN: mlir-opt --no-implicit-module --convert-func-to-spirv --verify-diagnostics %s
 
 // Verify that applying --convert-func-to-spirv to a detached top-level op
 // (via --no-implicit-module) produces a clear diagnostic rather than crashing.
