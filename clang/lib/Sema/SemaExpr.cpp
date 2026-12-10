@@ -7272,8 +7272,7 @@ ExprResult Sema::BuildCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
           continue;
 
         auto ParamAS = Param->getType()->getPointeeType().getAddressSpace();
-        auto ArgTy = ArgExprs[Idx]->getType();
-        auto ArgPtTy = ArgTy->getPointeeType();
+        auto ArgPtTy = ArgExprs[Idx]->getType()->getPointeeType();
         auto ArgAS = ArgPtTy.getAddressSpace();
 
         // Add address space cast if target address spaces are different
@@ -7293,14 +7292,15 @@ ExprResult Sema::BuildCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
           ArgExprs[Idx] = Res.get();
         }
 
-        // Construct a new arg type with address space of Param
+        // Change the pointee's address space and use the pointer value's
+        // qualifiers after lvalue conversion.
         Qualifiers ArgPtQuals = ArgPtTy.getQualifiers();
         ArgPtQuals.setAddressSpace(ParamAS);
         auto NewArgPtTy =
             Context.getQualifiedType(ArgPtTy.getUnqualifiedType(), ArgPtQuals);
         auto NewArgTy =
             Context.getQualifiedType(Context.getPointerType(NewArgPtTy),
-                                     ArgTy.getQualifiers());
+                                     ArgExprs[Idx]->getType().getQualifiers());
 
         // Finally perform an implicit address space cast
         ArgExprs[Idx] = ImpCastExprToType(ArgExprs[Idx], NewArgTy,
