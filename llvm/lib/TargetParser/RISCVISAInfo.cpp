@@ -759,10 +759,6 @@ static Error getIncompatibleError(StringRef Ext1, StringRef Ext2) {
                   "' extensions are incompatible");
 }
 
-static Error getBaseIncompatibleError(StringRef Ext, StringRef Base) {
-  return getError("'" + Ext + "' is incompatible with " + Base + " base");
-}
-
 static Error getExtensionRequiresError(StringRef Ext, StringRef ReqExt) {
   return getError("'" + Ext + "' requires '" + ReqExt +
                   "' extension to also be specified");
@@ -829,20 +825,22 @@ Error RISCVISAInfo::checkDependency() {
   if (Exts.count("zclsd") != 0 && Exts.count("zcf") != 0)
     return getIncompatibleError("zclsd", "zcf");
 
-  if (Exts.count("y") != 0) {
+  if (Exts.count("zcy") != 0) {
+    if (!Exts.count("y"))
+      return getExtensionRequiresError("zcy", "y");
     if (XLen == 32) {
-      // On RV32Y systems the zclsd/zcf encodings are used for y load/stores.
+      // On RV32Y, Zcy reuses the encodings of Zcf and Zclsd.
       if (Exts.count("zclsd") != 0)
-        return getBaseIncompatibleError("zclsd", "rv32y");
+        return getIncompatibleError("zclsd", "zcy");
       if (Exts.count("zcf") != 0)
-        return getBaseIncompatibleError("zcf", "rv32y");
+        return getIncompatibleError("zcf", "zcy");
     } else {
-      // On RV64Y systems the zcd encodings are used for y load/stores.
+      // On RV64Y, Zcy reuses the encodings of Zcd (and Zcmp/Zcmt/Xqccmp).
       if (Exts.count("zcd") != 0)
-        return getBaseIncompatibleError("zcd", "rv64y");
+        return getIncompatibleError("zcd", "zcy");
       for (auto Ext : ZcdOverlaps)
         if (Exts.count(Ext))
-          return getBaseIncompatibleError(Ext, "rv64y");
+          return getIncompatibleError(Ext, "zcy");
     }
   }
 
@@ -881,6 +879,13 @@ static bool operator<(StringRef LHS, const ImpliedExtsEntry &RHS) {
 void RISCVISAInfo::updateImplication() {
   assert(llvm::is_sorted(ImpliedExts) && "Table not sorted by Name");
 
+  // Zce implies Zcmp and Zcmt except on RV64Y (where they conflict with Zcy).
+  // Handle this before the worklist loop so transitive implications (such as
+  // Zcmt -> Zicsr) are expanded automatically.
+  if (Exts.count("zce") && (XLen == 32 || !Exts.count("y")))
+    for (StringRef Ext : {"zcmp", "zcmt"})
+      Exts.try_emplace(Ext.str(), *findDefaultVersion(Ext));
+
   // This loop may execute over 1 iteration since implication can be layered
   // Exits loop if no more implication is applied
   SmallVector<StringRef, 16> WorkList;
@@ -900,6 +905,13 @@ void RISCVISAInfo::updateImplication() {
       It->second = *Version;
       WorkList.push_back(ImpliedExt);
     }
+  }
+
+  // Add Zcy if Y and C or Zce are enabled.
+  if (Exts.count("y") && (Exts.count("c") || Exts.count("zce")) &&
+      !Exts.count("zcy")) {
+    auto Version = findDefaultVersion("zcy");
+    Exts["zcy"] = *Version;
   }
 
   // Add Zcd if C and D are enabled and we aren't targeting 64-bit RVY.
@@ -933,24 +945,26 @@ void RISCVISAInfo::updateImplication() {
   // For RV64:
   //   - No D: Zca alone implies C
   //   - D: Zca + Zcd implies C
-  // For RV32Y (Zcf incompatible):
-  //   - No D (but maybe F): Zca alone implies C
-  //   - F and D: Zca + Zcd implies C
-  // For RV64Y (Zcf and Zcd incompatible):
-  //   - Zca alone implies C
+  // For RV32Y:
+  //   - No D (but maybe F): Zca + Zcy implies C
+  //   - F and D: Zca + Zcy + Zcd implies C
+  // For RV64Y:
+  //   - Zca + Zcy implies C
   if (Exts.count("zca") && !Exts.count("c")) {
     bool ShouldAddC = false;
-    if (XLen == 32) {
+    if (Exts.count("y")) {
+      ShouldAddC = Exts.count("zcy") &&
+                   (XLen == 64 || !Exts.count("d") || Exts.count("zcd"));
+    } else if (XLen == 32) {
       if (Exts.count("d"))
-        ShouldAddC =
-            Exts.count("zcd") && (Exts.count("y") || Exts.count("zcf"));
+        ShouldAddC = Exts.count("zcd") && Exts.count("zcf");
       else if (Exts.count("f"))
-        ShouldAddC = Exts.count("y") || Exts.count("zcf");
+        ShouldAddC = Exts.count("zcf");
       else
         ShouldAddC = true;
     } else if (XLen == 64) {
       if (Exts.count("d"))
-        ShouldAddC = Exts.count("y") || Exts.count("zcd");
+        ShouldAddC = Exts.count("zcd");
       else
         ShouldAddC = true;
     }
@@ -960,15 +974,16 @@ void RISCVISAInfo::updateImplication() {
     }
   }
 
-  if (!Exts.count("zce") && Exts.count("zca") && Exts.count("zcb") &&
-      Exts.count("zcmp") && Exts.count("zcmt")) {
+  // Add Zce if all its components are enabled: Zca + Zcb + Zcy on RV64Y, and
+  // Zca + Zcb + Zcmp + Zcmt (+ Zcy on RV32Y, or Zcf on RV32 with F) otherwise.
+  if (!Exts.count("zce") && Exts.count("zca") && Exts.count("zcb")) {
     bool ShouldAddZce = false;
-    if (XLen == 32) {
-      ShouldAddZce = !Exts.count("f") || Exts.count("zcf") || Exts.count("y");
-    } else if (XLen == 64) {
-      // Zce is incompatible with RV64Y, only add it if Y is not enabled.
-      ShouldAddZce = !Exts.count("y");
-    }
+    if (XLen == 64 && Exts.count("y"))
+      ShouldAddZce = Exts.count("zcy");
+    else if (Exts.count("zcmp") && Exts.count("zcmt"))
+      ShouldAddZce = Exts.count("y") ? Exts.count("zcy")
+                                     : (XLen == 64 || !Exts.count("f") ||
+                                        Exts.count("zcf"));
     if (ShouldAddZce)
       Exts["zce"] = *findDefaultVersion("zce");
   }

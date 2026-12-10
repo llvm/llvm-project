@@ -13,7 +13,9 @@
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/OpenACC/Passes.h"
-#include "mlir/Conversion/Passes.h"
+#include "mlir/Conversion/ComplexToStandard/ComplexToStandard.h"
+#include "mlir/Conversion/MathToFuncs/MathToFuncs.h"
+#include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h"
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "llvm/Support/CommandLine.h"
@@ -209,7 +211,8 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   pm.addPass(fir::createSimplifyRegionLite());
   if (pc.OptLevel != llvm::OptimizationLevel::O0) {
     // These passes may increase code size.
-    pm.addPass(fir::createSimplifyIntrinsics());
+    pm.addPass(fir::createSimplifyIntrinsics(
+        {/*enableExperimental=*/false, pc.CompensatedSum}));
     // A complex power that is kept needs the conversion to a runtime call.
     pm.addPass(fir::createAlgebraicSimplificationPass(
         config, /*keepNegativeComplexPowi=*/!pc.SkipConvertComplexPow));
@@ -328,9 +331,17 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
     addCanonicalizerPassWithoutRegionSimplification(pm);
     addNestedPassToAllTopLevelOperations(pm, [&]() {
       return hlfir::createSimplifyHLFIRIntrinsics(
-          {/*allowNewSideEffects=*/false, config.fpMaxminBehavior});
+          {/*allowNewSideEffects=*/false, config.fpMaxminBehavior,
+           /*onlySum=*/false, config.CompensatedSum});
+    });
+  } else {
+    addNestedPassToAllTopLevelOperations(pm, [&]() {
+      return hlfir::createSimplifyHLFIRIntrinsics(
+          {/*allowNewSideEffects=*/false, config.fpMaxminBehavior,
+           /*onlySum=*/true, config.CompensatedSum});
     });
   }
+
   addNestedPassToAllTopLevelOperations<PassConstructor>(
       pm, hlfir::createInlineElementals);
   addNestedPassToAllTopLevelOperations<PassConstructor>(
@@ -342,7 +353,8 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
     // and allow introducing operations with new side effects.
     addNestedPassToAllTopLevelOperations(pm, [&]() {
       return hlfir::createSimplifyHLFIRIntrinsics(
-          {/*allowNewSideEffects=*/true, config.fpMaxminBehavior});
+          {/*allowNewSideEffects=*/true, config.fpMaxminBehavior,
+           /*onlySum=*/false, config.CompensatedSum});
     });
     addNestedPassToAllTopLevelOperations<PassConstructor>(
         pm, hlfir::createPropagateFortranVariableAttributes);
@@ -581,12 +593,12 @@ void registerFlangPipelinePasses() {
   mlir::registerInlinerPass();
 
   // MLIR conversion passes used in the pipeline.
-  mlir::registerSCFToControlFlowPass();
-  mlir::registerConvertMathToFuncs();
-  mlir::registerConvertComplexToStandardPass();
-  mlir::registerConvertMathToLLVMPass();
+  mlir::registerPass([] { return mlir::createSCFToControlFlowPass(); });
+  mlir::registerPass([] { return mlir::createConvertMathToFuncs(); });
+  mlir::registerPass([] { return mlir::createConvertComplexToStandardPass(); });
+  mlir::registerPass([] { return mlir::createConvertMathToLLVMPass(); });
   mlir::LLVM::registerLLVMAddComdats();
-  mlir::registerReconcileUnrealizedCastsPass();
+  mlir::registerPass([] { return mlir::createReconcileUnrealizedCastsPass(); });
 
   // FIR, HLFIR, and OpenMP passes.
   fir::registerOptCodeGenPasses();

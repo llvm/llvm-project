@@ -25,6 +25,7 @@
 # SET-NEXT: symbols.lldb-index-cache.max-percent (unsigned) = 50
 # SET-NEXT: symbols.lldb-index-cache.path (file) = "{{.*[/\\]}}tmp{{[/\\]}}lldb-index-cache-test"
 # SET-NEXT: symbols.lldb-index-cache.type.dwarf-index (boolean) = true
+# SET-NEXT: symbols.lldb-index-cache.type.memory-module-header-bytes (boolean) = true
 # SET-NEXT: symbols.lldb-index-cache.type.memory-module-symtab (boolean) = false
 # SET-NEXT: symbols.lldb-index-cache.type.symtab (boolean) = true
 
@@ -63,6 +64,7 @@
 # SHOW-NEXT: symbols.lldb-index-cache.max-percent (unsigned) = 0
 # SHOW-NEXT: symbols.lldb-index-cache.path (file) =
 # SHOW-NEXT: symbols.lldb-index-cache.type.dwarf-index (boolean) = false
+# SHOW-NEXT: symbols.lldb-index-cache.type.memory-module-header-bytes (boolean) = true
 # SHOW-NEXT: symbols.lldb-index-cache.type.memory-module-symtab (boolean) = true
 # SHOW-NEXT: symbols.lldb-index-cache.type.symtab (boolean) = false
 # SHOW-NOT: (deprecated)

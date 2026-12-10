@@ -1,0 +1,150 @@
+# The number of entries in a symbol or relocation table is the size of its
+# section divided by its entry size. A table whose entry size is 0 is ignored.
+
+# RUN: yaml2obj --docnum=1 %s -o %t.symtab
+# RUN: %lldb -b -o "image dump symtab" %t.symtab \
+# RUN:   | FileCheck %s --implicit-check-not=symtab_function
+
+# RUN: yaml2obj --docnum=2 -DDYNSYM_ENTSIZE=0 %s -o %t.dynsym
+# RUN: %lldb -b -o "image dump symtab" %t.dynsym \
+# RUN:   | FileCheck %s --implicit-check-not=dynsym_function \
+# RUN:       --implicit-check-not=Trampoline
+
+# RUN: yaml2obj --docnum=2 -DRELA_ENTSIZE=0 %s -o %t.rela.plt
+# RUN: %lldb -b -o "image dump symtab" %t.rela.plt \
+# RUN:   | FileCheck %s --check-prefixes=CHECK,PLT \
+# RUN:       --implicit-check-not=Trampoline
+
+# RUN: yaml2obj --docnum=3 %s -o %t.rela.debug_info
+# RUN: lldb-test object-file --contents %t.rela.debug_info \
+# RUN:   | FileCheck %s --check-prefix=DEBUG
+
+# CHECK: Dumping symbol table for 1 modules.
+# PLT:   Undefined {{.*}} dynsym_function
+
+# DEBUG-LABEL: Name: .debug_info
+# DEBUG:       Data: (
+# DEBUG-NEXT:    0000: 00000000 00000000
+# DEBUG-NEXT:  )
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x4
+  - Name:            .symtab
+    Type:            SHT_SYMTAB
+    EntSize:         0
+Symbols:
+  - Name:            symtab_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x4
+...
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .dynsym
+    Type:            SHT_DYNSYM
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x200
+    Link:            .dynstr
+    AddressAlign:    0x8
+    EntSize:         [[DYNSYM_ENTSIZE=0x18]]
+  - Name:            .dynstr
+    Type:            SHT_STRTAB
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x300
+    AddressAlign:    0x1
+  - Name:            .rela.plt
+    Type:            SHT_RELA
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x400
+    Link:            .dynsym
+    AddressAlign:    0x8
+    EntSize:         [[RELA_ENTSIZE=0x18]]
+    Relocations:
+      - Offset:          0x3018
+        Symbol:          dynsym_function
+        Type:            R_X86_64_JUMP_SLOT
+  - Name:            .plt
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    EntSize:         0x10
+    Size:            0x20
+  - Name:            .dynamic
+    Type:            SHT_DYNAMIC
+    Flags:           [ SHF_WRITE, SHF_ALLOC ]
+    Address:         0x2000
+    Link:            .dynstr
+    AddressAlign:    0x8
+    Entries:
+      - Tag:             DT_SYMTAB
+        Value:           0x200
+      - Tag:             DT_SYMENT
+        Value:           0x18
+      - Tag:             DT_STRTAB
+        Value:           0x300
+      - Tag:             DT_JMPREL
+        Value:           0x400
+      - Tag:             DT_PLTREL
+        Value:           0x7
+      - Tag:             DT_PLTRELSZ
+        Value:           0x18
+      - Tag:             DT_NULL
+        Value:           0x0
+DynamicSymbols:
+  - Name:            dynsym_function
+    Type:            STT_FUNC
+    Binding:         STB_GLOBAL
+...
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_REL
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .data
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_WRITE, SHF_ALLOC ]
+    AddressAlign:    0x1
+  - Name:            .debug_info
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x1
+    Content:         '0000000000000000'
+  - Name:            .rela.debug_info
+    Type:            SHT_RELA
+    Link:            .symtab
+    Info:            .debug_info
+    AddressAlign:    0x8
+    EntSize:         0
+    Relocations:
+      - Offset:          0x0
+        Symbol:          var
+        Type:            R_X86_64_64
+Symbols:
+  - Name:            var
+    Type:            STT_OBJECT
+    Section:         .data
+    Binding:         STB_GLOBAL
+    Value:           0x11111111
+...

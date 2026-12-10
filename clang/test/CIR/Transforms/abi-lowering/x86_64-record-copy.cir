@@ -1209,13 +1209,13 @@ module attributes {
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}
 // LLVM-LABEL: define void @result_stride_x87(ptr %{{[^,)]+}})
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}
-// LLVM:       %[[ELT:[0-9]+]] = getelementptr %union.UX87, ptr %{{[^,]+}}, i64 3
+// LLVM:       %[[ELT:[0-9]+]] = getelementptr i8, ptr %{{[^,]+}}, i64 48
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}
 // LLVM:       call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[ELT]], ptr align 16 %{{[^,]+}}, i64 16, i1 false)
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}
 // LLVM-LABEL: define void @result_stride_h(ptr %{{[^,)]+}})
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}
-// LLVM:       %[[ELT:[0-9]+]] = getelementptr %union.H, ptr %{{[^,]+}}, i64 3
+// LLVM:       %[[ELT:[0-9]+]] = getelementptr i8, ptr %{{[^,]+}}, i64 24
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}
 // LLVM:       call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[ELT]], ptr align 8 %{{[^,]+}}, i64 8, i1 false)
 // LLVM-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<?\{ ?x86_fp80|%union\.|%struct\.)}}

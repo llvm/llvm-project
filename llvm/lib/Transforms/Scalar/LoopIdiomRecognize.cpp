@@ -433,6 +433,11 @@ static Constant *getMemSetPatternValue(Value *V, const DataLayout *DL) {
   // Convert to size in bytes.
   Size /= 8;
 
+  // memset.pattern places one copy per allocation size, and requires the
+  // allocation size to equal the store size.
+  if (DL->getTypeAllocSize(V->getType()) != TypeSize::getFixed(Size))
+    return nullptr;
+
   // TODO: If CI is larger than 16-bytes, we can try slicing it in half to see
   // if the top and bottom are the same (e.g. for vectors and large integers).
   if (Size > 16)
@@ -2287,8 +2292,24 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
       return false;
   }
 
+  // A call in a Windows EH funclet needs the funclet bundle, or WinEHPrepare
+  // removes it and makes the rest of the funclet unreachable.
+  SmallVector<OperandBundleDef, 1> Bundles;
+  SimpleLoopSafetyInfo SafetyInfo(CurLoop);
+  const DenseMap<BasicBlock *, ColorVector> &BlockColors =
+      SafetyInfo.getBlockColors();
+  if (!BlockColors.empty()) {
+    ColorVector Colors = BlockColors.lookup(Preheader);
+    if (Colors.size() != 1)
+      return false;
+    BasicBlock::iterator EHPadIt = Colors.front()->getFirstNonPHIIt();
+    if (EHPadIt != Colors.front()->end() && EHPadIt->isEHPad())
+      Bundles.emplace_back("funclet", &*EHPadIt);
+  }
+
   IRBuilder<> Builder(Preheader->getTerminator());
   Builder.SetCurrentDebugLocation(CurLoop->getStartLoc());
+  Builder.setDefaultOperandBundles(Bundles);
   SCEVExpander Expander(*SE, "strlen_idiom");
   Value *MaterialzedBase = Expander.expandCodeFor(
       Verifier.LoadBaseEv, Verifier.LoadBaseEv->getType(),

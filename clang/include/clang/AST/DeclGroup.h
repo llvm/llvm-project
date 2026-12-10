@@ -46,8 +46,11 @@ public:
 };
 
 class DeclGroupRef {
-  using UnionTy = llvm::PointerUnion<Decl *, DeclGroup *>;
-  UnionTy D;
+  // Declare D using llvm::PointerUnion directly rather than a type alias to an
+  // incomplete instantiation: GCC <= 12 does not propagate
+  // TYPE_TYPELESS_STORAGE to pre-existing typedef variants, which causes DSE to
+  // drop stores to DeclGroupRef before getAddrOfPtr1() reads.
+  llvm::PointerUnion<Decl *, DeclGroup *> D;
 
 public:
   DeclGroupRef() = default;
@@ -114,7 +117,7 @@ public:
   void *getAsOpaquePtr() const { return D.getOpaqueValue(); }
   static DeclGroupRef getFromOpaquePtr(void *Ptr) {
     DeclGroupRef X;
-    X.D = UnionTy::getFromOpaqueValue(Ptr);
+    X.D = llvm::PointerUnion<Decl *, DeclGroup *>::getFromOpaqueValue(Ptr);
     return X;
   }
 };

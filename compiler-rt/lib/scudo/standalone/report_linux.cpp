@@ -20,29 +20,35 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if SCUDO_ANDROID
+#define SCUDO_HAS_STRERRORDESC_NP
+#else
 // __GLIBC_PREREQ is only defined by glibc, so it can't be used in the same #if
 // as the defined(__GLIBC__) check.
 #if defined(__GLIBC__)
 #if __GLIBC_PREREQ(2, 32)
-#define SCUDO_HAS_STRERRORDESC_NP 1
+#define SCUDO_HAS_STRERRORDESC_NP
+#endif
 #endif
 #endif
 
 namespace scudo {
 
-// glibc's strerror() translates the message through gettext, which may call
-// malloc(). If that happens while the allocator is being initialized (e.g. the
-// initial reservation fails because of RLIMIT_AS), malloc() re-enters the
-// allocator and deadlocks on the initialization mutex already held by the same
-// thread. glibc's strerrordesc_np() is documented as async-signal-safe (so it
-// can't allocate) and returns the untranslated message.
-const char *getErrorDescription(int Err) {
-#if defined(SCUDO_HAS_STRERRORDESC_NP)
-  const char *Desc = strerrordesc_np(Err);
-  return Desc ? Desc : "Unknown error";
+// The strerror function might allocate memory and cause a deadlock. If
+// available, use strerrordesc_np which is async safe on tested OSes.
+// If the function is not available, simply append a string of the number.
+// This deadlock can occur if, while the allocator is being initialized, a
+// mmap fails (e.g. the initial reservation fails because of RLIMIT_AS),
+// malloc() re-enters the allocator while holding the initialization mutex
+// by the same thread.
+void appendErrorDescription(ScopedString *ErrorStr, int Err) {
+#ifdef SCUDO_HAS_STRERRORDESC_NP
+  ErrorStr->append("(error desc=%s)", strerrordesc_np(Err));
+#elif SCUDO_TRUSTY
+  // Trusty has a non-allocating strerror, so use that.
+  ErrorStr->append("(error desc=%s)", strerror(Err));
 #else
-  // Other C libraries (e.g. musl, bionic) don't allocate in strerror().
-  return strerror(Err);
+  ErrorStr->append("(errno=%d)", Err);
 #endif
 }
 
@@ -50,8 +56,8 @@ const char *getErrorDescription(int Err) {
 void NORETURN reportMapError(uptr SizeIfOOM) {
   const int Err = errno;
   ScopedString Error;
-  Error.append("Scudo ERROR: internal map failure (error desc=%s)",
-               getErrorDescription(Err));
+  Error.append("Scudo ERROR: internal map failure ");
+  appendErrorDescription(&Error, Err);
   if (SizeIfOOM)
     Error.append(" requesting %zuKB", SizeIfOOM >> 10);
   Error.append("\n");
@@ -69,19 +75,18 @@ void NORETURN reportMapFixedError(uptr ExpectedAddr, uptr RequestedAddr) {
 void NORETURN reportUnmapError(uptr Addr, uptr Size) {
   const int Err = errno;
   ScopedString Error;
-  Error.append("Scudo ERROR: internal unmap failure (error desc=%s) Addr 0x%zx "
-               "Size %zu\n",
-               getErrorDescription(Err), Addr, Size);
+  Error.append("Scudo ERROR: internal unmap failure ");
+  appendErrorDescription(&Error, Err);
+  Error.append(" Addr 0x%zx Size %zu\n", Addr, Size);
   reportRawError(Error.data());
 }
 
 void NORETURN reportProtectError(uptr Addr, uptr Size, int Prot) {
   const int Err = errno;
   ScopedString Error;
-  Error.append(
-      "Scudo ERROR: internal protect failure (error desc=%s) Addr 0x%zx "
-      "Size %zu Prot %x\n",
-      getErrorDescription(Err), Addr, Size, Prot);
+  Error.append("Scudo ERROR: internal protect failure ");
+  appendErrorDescription(&Error, Err);
+  Error.append(" Addr 0x%zx Size %zu Prot %x\n", Addr, Size, Prot);
   reportRawError(Error.data());
 }
 
