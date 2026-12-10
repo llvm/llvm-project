@@ -122,13 +122,12 @@ enumerate_view(_Range&&) -> enumerate_view<views::all_t<_Range>>;
 
 // [range.enumerate.iterator]
 
-template <view _View, bool _Const>
-class __enumerate_view_iterator_base {};
+template <class _View, bool _Const>
+struct __enumerate_view_iterator_base {};
 
-template <view _View, bool _Const>
+template <class _View, bool _Const>
   requires forward_range<__maybe_const<_Const, _View>>
-class __enumerate_view_iterator_base<_View, _Const> {
-public:
+struct __enumerate_view_iterator_base<_View, _Const> {
   using iterator_category = input_iterator_tag;
 };
 
