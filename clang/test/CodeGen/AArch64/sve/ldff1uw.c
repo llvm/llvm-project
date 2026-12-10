@@ -1,6 +1,6 @@
 // REQUIRES: aarch64-registered-target
 
-// DEFINE: %{optimize} = opt -S -passes=mem2reg,tailcallelim
+// DEFINE: %{optimize} = opt -S -passes=mem2reg
 
 // RUN: %if cir-enabled %{%clang_cc1_cg_arm64_sve                        -fclangir -emit-cir -disable-O0-optnone -o - %s                       | FileCheck %s --check-prefixes=C,CIR %}
 // RUN: %if cir-enabled %{%clang_cc1_cg_arm64_sve -DSVE_OVERLOADED_FORMS -fclangir -emit-cir -disable-O0-optnone -o - %s                       | FileCheck %s --check-prefixes=C,CIR %}
@@ -39,8 +39,8 @@ svint64_t test_svldff1uw_s64(svbool_t pg, const uint32_t *base)
 // CIR: cir.cast integral
 // CIR-SAME: -> !cir.vector<[2] x !s64i, sve_data>
 
-// LLVM:    [[TMP0:%.*]] = tail call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
-// LLVM:    [[TMP1:%.*]] = tail call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[BASE:%.*]])
+// LLVM:    [[TMP0:%.*]] = call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
+// LLVM:    [[TMP1:%.*]] = call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[BASE:%.*]])
 // LLVM:    [[TMP2:%.*]] = zext <vscale x 2 x i32> [[TMP1]] to <vscale x 2 x i64>
 // LLVM:    ret <vscale x 2 x i64> [[TMP2]]
   return svldff1uw_s64(pg, base);
@@ -55,8 +55,8 @@ svuint64_t test_svldff1uw_u64(svbool_t pg, const uint32_t *base)
 // CIR: cir.cast integral
 // CIR-SAME: -> !cir.vector<[2] x !u64i, sve_data>
 
-// LLVM:    [[TMP0:%.*]] = tail call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
-// LLVM:    [[TMP1:%.*]] = tail call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[BASE:%.*]])
+// LLVM:    [[TMP0:%.*]] = call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
+// LLVM:    [[TMP1:%.*]] = call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[BASE:%.*]])
 // LLVM:    [[TMP2:%.*]] = zext <vscale x 2 x i32> [[TMP1]] to <vscale x 2 x i64>
 // LLVM:    ret <vscale x 2 x i64> [[TMP2]]
   return svldff1uw_u64(pg, base);
@@ -73,11 +73,11 @@ svint64_t test_svldff1uw_vnum_s64(svbool_t pg, const uint32_t *base, int64_t vnu
 // CIR: cir.cast integral
 // CIR-SAME: -> !cir.vector<[2] x !s64i, sve_data>
 
-// LLVM:    [[TMP0:%.*]] = tail call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
-// LLVM:    [[VSCALE:%.*]] = tail call i64 @llvm.vscale.i64()
+// LLVM:    [[TMP0:%.*]] = call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
+// LLVM:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
 // LLVM:    [[OFFSET:%.*]] = mul i64 [[VSCALE]], [[VNUM:%.*]]
 // LLVM:    [[TMP1:%.*]] = getelementptr [8 x i8], ptr [[BASE:%.*]], i64 [[OFFSET]]
-// LLVM:    [[TMP2:%.*]] = tail call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[TMP1]])
+// LLVM:    [[TMP2:%.*]] = call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[TMP1]])
 // LLVM:    [[TMP3:%.*]] = zext <vscale x 2 x i32> [[TMP2]] to <vscale x 2 x i64>
 // LLVM:    ret <vscale x 2 x i64> [[TMP3]]
   return svldff1uw_vnum_s64(pg, base, vnum);
@@ -94,11 +94,11 @@ svuint64_t test_svldff1uw_vnum_u64(svbool_t pg, const uint32_t *base, int64_t vn
 // CIR: cir.cast integral
 // CIR-SAME: -> !cir.vector<[2] x !u64i, sve_data>
 
-// LLVM:    [[TMP0:%.*]] = tail call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
-// LLVM:    [[VSCALE:%.*]] = tail call i64 @llvm.vscale.i64()
+// LLVM:    [[TMP0:%.*]] = call <vscale x 2 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv2i1(<vscale x 16 x i1> [[PG:%.*]])
+// LLVM:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
 // LLVM:    [[OFFSET:%.*]] = mul i64 [[VSCALE]], [[VNUM:%.*]]
 // LLVM:    [[TMP1:%.*]] = getelementptr [8 x i8], ptr [[BASE:%.*]], i64 [[OFFSET]]
-// LLVM:    [[TMP2:%.*]] = tail call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[TMP1]])
+// LLVM:    [[TMP2:%.*]] = call <vscale x 2 x i32> @llvm.aarch64.sve.ldff1.nxv2i32.p0(<vscale x 2 x i1> [[TMP0]], ptr [[TMP1]])
 // LLVM:    [[TMP3:%.*]] = zext <vscale x 2 x i32> [[TMP2]] to <vscale x 2 x i64>
 // LLVM:    ret <vscale x 2 x i64> [[TMP3]]
   return svldff1uw_vnum_u64(pg, base, vnum);
