@@ -143,9 +143,9 @@ std::optional<bool> EvalEmitter::interpretWithSubstitutions(
   return Result.getInt().getBoolValue();
 }
 
-void EvalEmitter::emitLabel(LabelTy Label) { CurrentLabel = Label; }
+void EvalEmitter::emitLabel(uint32_t Label) { CurrentLabel = Label; }
 
-EvalEmitter::LabelTy EvalEmitter::getLabel() { return NextLabel++; }
+uint32_t EvalEmitter::getLabel() { return NextLabel++; }
 
 Scope::Local EvalEmitter::createLocal(const Descriptor *D,
                                       bool IsConstexprUnknown) {
@@ -167,7 +167,7 @@ Scope::Local EvalEmitter::createLocal(const Descriptor *D,
   return {D, Off};
 }
 
-bool EvalEmitter::jumpTrue(const LabelTy &Label, SourceInfo SI) {
+bool EvalEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
   if (isActive()) {
     CurrentSource = SI;
     if (S.Stk.pop<bool>())
@@ -176,7 +176,7 @@ bool EvalEmitter::jumpTrue(const LabelTy &Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::jumpFalse(const LabelTy &Label, SourceInfo SI) {
+bool EvalEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
   if (isActive()) {
     CurrentSource = SI;
     if (!S.Stk.pop<bool>())
@@ -185,7 +185,7 @@ bool EvalEmitter::jumpFalse(const LabelTy &Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::jump(const LabelTy &Label, SourceInfo SI) {
+bool EvalEmitter::jump(uint32_t Label, SourceInfo SI) {
   if (isActive()) {
     CurrentSource = SI;
     CurrentLabel = ActiveLabel = Label;
@@ -193,14 +193,14 @@ bool EvalEmitter::jump(const LabelTy &Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::fallthrough(const LabelTy &Label) {
+bool EvalEmitter::fallthrough(uint32_t Label) {
   if (isActive())
     ActiveLabel = Label;
   CurrentLabel = Label;
   return true;
 }
 
-bool EvalEmitter::speculate(const CallExpr *E, const LabelTy &EndLabel) {
+bool EvalEmitter::speculate(const CallExpr *E, uint32_t EndLabel) {
   if (!isActive())
     return true;
 

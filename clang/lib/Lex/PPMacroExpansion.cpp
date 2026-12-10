@@ -395,7 +395,7 @@ void Preprocessor::RegisterBuiltinMacros() {
 static bool isTrivialSingleTokenExpansion(const MacroInfo *MI,
                                           const IdentifierInfo *MacroIdent,
                                           Preprocessor &PP) {
-  IdentifierInfo *II = MI->getReplacementToken(0).getIdentifierInfo();
+  IdentifierInfo *II = MI->tokens().front().getIdentifierInfo();
 
   // If the token isn't an identifier, it's always literally expanded.
   if (!II) return true;
@@ -518,10 +518,11 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
   }
 
   // If we started lexing a macro, enter the macro expansion body.
+  ArrayRef<Token> Replacement = MI->tokens();
 
   // If this macro expands to no tokens, don't bother to push it onto the
   // expansion stack, only to take it right back off.
-  if (MI->getNumTokens() == 0) {
+  if (Replacement.empty()) {
     // No need for arg info.
     if (Args) Args->destroy(*this);
 
@@ -531,7 +532,7 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
     PropagateLineStartLeadingSpaceInfo(Identifier);
     ++NumFastMacroExpanded;
     return false;
-  } else if (MI->getNumTokens() == 1 &&
+  } else if (Replacement.size() == 1 &&
              isTrivialSingleTokenExpansion(MI, Identifier.getIdentifierInfo(),
                                            *this)) {
     // Otherwise, if this macro expands into a single trivially-expanded
@@ -547,7 +548,7 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
     bool hasLeadingSpace = Identifier.hasLeadingSpace();
 
     // Replace the result token.
-    Identifier = MI->getReplacementToken(0);
+    Identifier = Replacement.front();
 
     // Restore the StartOfLine/LeadingSpace markers.
     Identifier.setFlagValue(Token::StartOfLine , isAtStartOfLine);

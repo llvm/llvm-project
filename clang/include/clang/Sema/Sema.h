@@ -15399,7 +15399,7 @@ public:
   void DiagnoseUnsatisfiedRequiresExpr(const RequiresExpr *RequiresExpr,
                                        bool First = true);
 
-  const NormalizedConstraint *getNormalizedAssociatedConstraints(
+  NormalizedConstraint *getNormalizedAssociatedConstraints(
       ConstrainedDeclOrNestedRequirement Entity,
       ArrayRef<AssociatedConstraint> AssociatedConstraints);
 
