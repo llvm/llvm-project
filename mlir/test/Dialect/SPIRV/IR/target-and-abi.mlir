@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 // expected-error @+1 {{found unsupported 'spirv.something' attribute on operation}}
 func.func @unknown_attr_on_op() attributes {

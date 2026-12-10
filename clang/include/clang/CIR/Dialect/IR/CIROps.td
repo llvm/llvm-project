@@ -226,7 +226,6 @@ def CIR_FenvOpTrait : NativeOpTrait<"FenvOpTrait"> {
 }
 
 defvar CIR_FenvOpTraits = [
-  CIR_FPEnvConstrainedOpInterface,
   ConditionallySpeculatable,
   MemoryEffectsOpInterface,
   CIR_FenvOpTrait
@@ -373,6 +372,22 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
 
     - `bool_to_float`
 
+    A `bitcast` also converts between a scalable SVE vector and a fixed-length
+    vector, in either direction. The fixed-length vector is either an SVE
+    vector of the same kind or a generic vector. This models the conversion
+    between a sizeless SVE type and a type declared with `arm_sve_vector_bits`
+    or a GNU vector of the same size, and the coercion of a fixed-length SVE
+    argument or return value to its scalable ABI type. The fixed length is the
+    vector length set by `-msve-vector-bits`, and the operation assumes the
+    runtime vector length equals it, so both values hold the same bits. The
+    result is undefined if the runtime vector length differs. A data vector
+    keeps its element type. A predicate converts between a fixed-length form
+    with 8-bit integer elements, one bit per byte of a data vector, and its
+    scalable `!cir.int<u, 1>` form. When lowered to LLVM IR, the fixed-length
+    value occupies the low lanes of the scalable value, using
+    `llvm.vector.insert` or `llvm.vector.extract` and a bitcast between `i8`
+    and `i1` elements for a predicate.
+
     The optional `fenv` attribute describes constraints on the floating-point
     handling of the operation. It is only valid for floating-point cast kinds:
     `floating`, `int_to_float`, `float_to_int`, `float_to_bool`,
@@ -388,6 +403,9 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
     %x = cir.cast array_to_ptrdecay %0 
        : !cir.ptr<!cir.array<!s32i x 10>> -> !cir.ptr<!s32i>
     %y = cir.cast floating %f : !cir.double -> !cir.float fenv<>
+    // With -msve-vector-bits=512, vscale is 4.
+    %z = cir.cast bitcast %v
+       : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
     ```
   }];
 
@@ -2809,6 +2827,15 @@ def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
     }]>
   ];
 
+  let extraClassDeclaration = [{
+    /// The comparison of `lhs` and `rhs` as a `#cir.bool`, when both are
+    /// integer or boolean constants; null otherwise.
+    // TODO: Make this the op's folder. That folds constant comparisons in
+    // the default pipeline too.
+    mlir::Attribute foldConstantOperands(mlir::Attribute lhs,
+                                         mlir::Attribute rhs);
+  }];
+
   let hasVerifier = 1;
   let isLLVMLoweringRecursive = true;
   let hasCXXABILowering = true;
@@ -3728,6 +3755,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
     The `type_metadata` attribute holds `!type` entries, see
     `#cir.type_metadata`.
+
+    The `sanitizer_metadata` attribute controls sanitizer instrumentation of
+    the global, see `SanitizerMetadataAttr`.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3757,7 +3787,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
-                       OptionalAttr<I32Attr>:$init_priority
+                       OptionalAttr<I32Attr>:$init_priority,
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3787,6 +3818,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`sanitizer_metadata` `` $sanitizer_metadata^)?
     attr-dict
   }];
 
@@ -4082,18 +4114,24 @@ def CIR_VTableGetOffsetOp : CIR_Op<"vtable.get_offset", [
 
     The result is the value of the offset, in bytes.
 
+    The optional `inbounds` flag has the semantics of the same flag on LLVM's
+    `getelementptr` that addresses the entry: the entry is within the vtable.
+
     Example:
     ```
     %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_D> -> !cir.ptr<!cir.vptr>
     %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
     %5 = cir.vtable.get_offset %4[-4] : !cir.vptr -> !s64i
+    %6 = cir.vtable.get_offset inbounds %4[-2] : !cir.vptr -> !s64i
     ```
   }];
 
-  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index);
+  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index,
+                       UnitProp:$in_bounds);
   let results = (outs CIR_IntType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
     $vptr `[` $index `]` attr-dict
     `:` qualified(type($vptr)) `->` qualified(type($result))
   }];
@@ -4693,15 +4731,15 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
   >
 >;
 
-// The enumeration cases are ordered to match `llvm::CallingConv`. The values
-// are CIR-specific and are not in sync with `llvm::CallingConv` or
-// `clang::CallingConv`.
+// Keep these values in sync with llvm::CallingConv in llvm/IR/CallingConv.h.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
-  I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
-  I32EnumCase<"SpirFunction", 2, "spir_function">,
-  I32EnumCase<"SpirKernel", 3, "spir_kernel">,
-  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">
+  I32EnumCase<"PreserveNone", 21, "preserve_none">,
+  I32EnumCase<"PTXKernel", 71, "ptx_kernel">,
+  I32EnumCase<"SpirFunction", 75, "spir_function">,
+  I32EnumCase<"SpirKernel", 76, "spir_kernel">,
+  I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
+  I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;
@@ -4834,7 +4872,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_FuncInfoAttr>:$func_info,
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
-    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer
+    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
   );
 
   let regions = (region AnyRegion:$body);
@@ -5177,6 +5216,10 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
 
+    bool $cppClass::isNoReturn() {
+      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+    }
+
     void $cppClass::setCalleeFromCallable(
         ::mlir::CallInterfaceCallable callee) {
       bool wasIndirect = isIndirect();
@@ -5219,7 +5262,8 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       UnitAttr:$nounwind,
       UnitAttr:$willreturn,
       OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
-      UnitAttr:$musttail,
+      DefaultValuedAttr<CIR_TailCallKindAttr, "cir::TailCallKind::None">
+        :$tail_call_kind,
       OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs,
@@ -5248,11 +5292,20 @@ def CIR_CallOp : CIR_CallOpBase<"call", [NoRegionArguments]> {
     Other calling conventions are printed as `cc(<mnemonic>)`, e.g.
     `cc(spir_function)`.
 
+    The `tail_call_kind` attribute says whether the call is a tail call, with
+    the same four states as a call in LLVM IR: `none`, which is the default and
+    is omitted when printed, `tail`, `musttail` and `notail`. A `tail` call is a
+    candidate to be a tail call, such as the call of a thunk to its target,
+    while a `musttail` call is required to be one. A call can only be one of
+    them. They are printed as a keyword after the calling convention.
+
     Example:
 
     ```
     %0 = cir.call @foo()
     cir.call @bar() cc(spir_function) : () -> ()
+    %1 = cir.call @baz() tail : () -> !s32i
+    %2 = cir.call @qux() musttail : () -> !s32i
     ```
   }];
 
@@ -7294,7 +7347,8 @@ def CIR_VecSplatOp : CIR_Op<"vec.splat", [
 def CIR_MatrixExtractOp : CIR_Op<"matrix.extract", [
   Pure,
   TypesMatchWith<"type of 'result' matches element type of 'matrix'",
-    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Extract one element from a matrix object";
   let description = [{
@@ -7373,7 +7427,8 @@ def CIR_MatrixInsertOp : CIR_Op<"matrix.insert", [
   Pure,
   AllTypesMatch<["matrix", "result"]>,
   TypesMatchWith<"type of 'value' matches element type of 'matrix'",
-    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Insert one element into a matrix object";
   let description = [{

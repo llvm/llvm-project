@@ -11,6 +11,7 @@
 #include "flang/Evaluate/shape.h"
 #include "flang/Evaluate/tools.h"
 #include "flang/Evaluate/type.h"
+#include "llvm/ADT/STLExtras.h"
 #include <string>
 
 namespace Fortran::evaluate {
@@ -148,7 +149,20 @@ ConstantBase<RESULT, ELEMENT>::ConstantBase(
     : ConstantBounds(std::move(sh)), kind_{kind}, result_{res},
       values_(std::move(x)) {
   CHECK_KIND(kind, RESULT);
-  CHECK(TotalElementCount(shape()) && size() == *TotalElementCount(shape()));
+  CHECK(TotalElementCount(shape()) &&
+      values_.size() == *TotalElementCount(shape()));
+  if constexpr (IsLengthlessIntrinsicType<Result>) {
+    CHECK(res.kind() == kind);
+  }
+}
+
+template <typename RESULT, typename ELEMENT>
+ConstantBase<RESULT, ELEMENT>::ConstantBase(
+    SplatTag, int kind, const Element &x, ConstantSubscripts &&sh, Result res)
+    : ConstantBounds(std::move(sh)), kind_{kind}, result_{res}, values_{x} {
+  CHECK_KIND(kind, RESULT);
+  std::optional<uint64_t> n{TotalElementCount(shape())};
+  CHECK(n && *n > 1);
   if constexpr (IsLengthlessIntrinsicType<Result>) {
     CHECK(res.kind() == kind);
   }
@@ -158,9 +172,45 @@ template <typename RESULT, typename ELEMENT>
 ConstantBase<RESULT, ELEMENT>::~ConstantBase() {}
 
 template <typename RESULT, typename ELEMENT>
+std::size_t ConstantBase<RESULT, ELEMENT>::size() const {
+  if (values_.size() == 1) {
+    return *TotalElementCount(shape());
+  } else {
+    return values_.size();
+  }
+}
+
+template <typename RESULT, typename ELEMENT>
+auto ConstantBase<RESULT, ELEMENT>::values() const
+    -> const std::vector<Element> & {
+  if (!IsSplat()) {
+    return values_;
+  }
+  if (!expanded_) {
+    expanded_ =
+        std::make_shared<const std::vector<Element>>(size(), values_.front());
+  }
+  return *expanded_;
+}
+
+template <typename RESULT, typename ELEMENT>
 bool ConstantBase<RESULT, ELEMENT>::operator==(const ConstantBase &that) const {
-  return kind() == that.kind() && shape() == that.shape() &&
-      values_ == that.values_;
+  if (kind() != that.kind() || shape() != that.shape()) {
+    return false;
+  }
+  if (!IsSplat() && !that.IsSplat()) {
+    return values_ == that.values_;
+  }
+  const Element &x{IsSplat() ? values_.front() : that.values_.front()};
+  const std::vector<Element> &other{IsSplat() ? that.values_ : values_};
+  return llvm::all_of(other, [&](const Element &y) { return y == x; });
+}
+
+template <typename RESULT, typename ELEMENT>
+bool ConstantBase<RESULT, ELEMENT>::CanReshapeToSplat(
+    const ConstantSubscripts &dims) const {
+  std::optional<uint64_t> n{TotalElementCount(dims)};
+  return values_.size() == 1 && n && *n > 1;
 }
 
 template <typename RESULT, typename ELEMENT>
@@ -171,11 +221,11 @@ auto ConstantBase<RESULT, ELEMENT>::Reshape(
   uint64_t n{*optN};
   CHECK(!empty() || n == 0);
   std::vector<Element> elements;
-  auto iter{values().cbegin()};
+  auto iter{values_.cbegin()};
   while (n-- > 0) {
     elements.push_back(*iter);
-    if (++iter == values().cend()) {
-      iter = values().cbegin();
+    if (++iter == values_.cend()) {
+      iter = values_.cbegin();
     }
   }
   return elements;
@@ -186,11 +236,37 @@ std::size_t ConstantBase<RESULT, ELEMENT>::CopyFrom(
     const ConstantBase<RESULT, ELEMENT> &source, std::size_t count,
     ConstantSubscripts &resultSubscripts, const std::vector<int> *dimOrder) {
   CHECK(kind() == source.kind());
+  auto sameValue{[](const Element &x, const Element &y) {
+    if constexpr (Result::category == TypeCategory::Logical) {
+      // operator== compares truth values; a copy must keep the bits.
+      return x.word() == y.word();
+    } else if constexpr (Result::category == TypeCategory::Derived) {
+      // Structure values hold component expressions, and comparing those is
+      // not bitwise. So always copy.
+      return false;
+    } else {
+      return x == y;
+    }
+  }};
+  if (count == 0) {
+    return 0;
+  } else if (IsSplat() && source.values_.size() == 1 &&
+      sameValue(source.values_.front(), values_.front())) {
+    // Every element copied would get the value the splat already has.
+    for (std::size_t j{0}; j < count; ++j) {
+      IncrementSubscripts(resultSubscripts, dimOrder);
+    }
+    return count;
+  } else if (IsSplat()) {
+    Element x{values_.front()};
+    values_.assign(size(), x);
+    expanded_.reset();
+  }
   std::size_t copied{0};
   ConstantSubscripts sourceSubscripts{source.lbounds()};
   while (copied < count) {
     values_.at(SubscriptsToOffset(resultSubscripts)) =
-        source.values_.at(source.SubscriptsToOffset(sourceSubscripts));
+        source.StoredValue(source.SubscriptsToOffset(sourceSubscripts));
     copied++;
     source.IncrementSubscripts(sourceSubscripts);
     IncrementSubscripts(resultSubscripts, dimOrder);
@@ -200,12 +276,16 @@ std::size_t ConstantBase<RESULT, ELEMENT>::CopyFrom(
 
 template <typename T>
 auto Constant<T>::At(const ConstantSubscripts &index) const -> Element {
-  return Base::values_.at(Base::SubscriptsToOffset(index));
+  return Base::StoredValue(Base::SubscriptsToOffset(index));
 }
 
 template <typename T>
 auto Constant<T>::Reshape(ConstantSubscripts &&dims) const -> Constant {
   const int kind{Base::kind()};
+  if (Base::CanReshapeToSplat(dims)) {
+    return {typename Base::SplatTag{}, kind, Base::values_.front(),
+        std::move(dims), Result{kind}};
+  }
   return {kind, Base::Reshape(dims), std::move(dims)};
 }
 
@@ -251,14 +331,44 @@ Constant<Type<TypeCategory::Character>>::Constant(int kind,
   CHECK(at == static_cast<ConstantSubscript>(values_.size()));
 }
 
+Constant<Type<TypeCategory::Character>>::Constant(SplatTag, int kind,
+    ConstantSubscript len, Scalar<Result> &&str, ConstantSubscripts &&sh)
+    : ConstantBounds(std::move(sh)), kind_{kind}, values_{std::move(str)},
+      length_{len} {
+  CHECK(values_.kind() == kind);
+  CHECK(
+      length_ > 0 && static_cast<ConstantSubscript>(values_.size()) == length_);
+  std::optional<uint64_t> n{TotalElementCount(shape())};
+  CHECK(n && *n > 1);
+}
+
 Constant<Type<TypeCategory::Character>>::~Constant() {}
+
+bool Constant<Type<TypeCategory::Character>>::operator==(
+    const Constant &that) const {
+  if (kind() != that.kind() || LEN() != that.LEN() || shape() != that.shape()) {
+    return false;
+  }
+  if (IsSplat() == that.IsSplat()) {
+    return values_ == that.values_;
+  }
+  const Scalar<Result> &x{IsSplat() ? values_ : that.values_};
+  const Constant &other{IsSplat() ? that : *this};
+  for (std::size_t j{0}, n{other.size()}; j < n; ++j) {
+    if (other.values_.substr(j * length_, length_) != x) {
+      return false;
+    }
+  }
+  return true;
+}
 
 bool Constant<Type<TypeCategory::Character>>::empty() const {
   return size() == 0;
 }
 
 std::size_t Constant<Type<TypeCategory::Character>>::size() const {
-  if (length_ == 0) {
+  if (length_ == 0 ||
+      static_cast<ConstantSubscript>(values_.size()) == length_) {
     std::optional<uint64_t> n{TotalElementCount(shape())};
     CHECK(n);
     return *n;
@@ -267,10 +377,32 @@ std::size_t Constant<Type<TypeCategory::Character>>::size() const {
   }
 }
 
+static Scalar<Type<TypeCategory::Character>> RepeatString(
+    const Scalar<Type<TypeCategory::Character>> &x, int kind, std::size_t n) {
+  Scalar<Type<TypeCategory::Character>> result{
+      Scalar<Type<TypeCategory::Character>>::Zero(kind)};
+  result.reserve(n * x.size());
+  for (std::size_t j{0}; j < n; ++j) {
+    result += x;
+  }
+  return result;
+}
+
+auto Constant<Type<TypeCategory::Character>>::values() const
+    -> const Scalar<Result> & {
+  if (!IsSplat()) {
+    return values_;
+  }
+  if (!expanded_) {
+    expanded_ = std::make_shared<const Scalar<Result>>(
+        RepeatString(values_, kind_, size()));
+  }
+  return *expanded_;
+}
+
 auto Constant<Type<TypeCategory::Character>>::At(
     const ConstantSubscripts &index) const -> Scalar<Result> {
-  auto offset{SubscriptsToOffset(index)};
-  return values_.substr(offset * length_, length_);
+  return values_.substr(StoredPosition(SubscriptsToOffset(index)), length_);
 }
 
 auto Constant<Type<TypeCategory::Character>>::Substring(ConstantSubscript lo,
@@ -284,6 +416,10 @@ auto Constant<Type<TypeCategory::Character>>::Substring(ConstantSubscript lo,
     }
   } else if (lo < 1 || hi > length_) {
     return std::nullopt;
+  } else if (IsSplat()) {
+    newLength = hi - lo + 1;
+    return Constant{SplatTag{}, kind(), newLength,
+        values_.substr(lo - 1, newLength), ConstantSubscripts{shape()}};
   } else {
     newLength = hi - lo + 1;
     for (ConstantSubscripts at{lbounds()}; n-- > 0; IncrementSubscripts(at)) {
@@ -294,8 +430,19 @@ auto Constant<Type<TypeCategory::Character>>::Substring(ConstantSubscript lo,
       kind(), newLength, std::move(elements), ConstantSubscripts{shape()}};
 }
 
+bool Constant<Type<TypeCategory::Character>>::CanReshapeToSplat(
+    const ConstantSubscripts &dims) const {
+  std::optional<uint64_t> n{TotalElementCount(dims)};
+  return length_ > 0 &&
+      static_cast<ConstantSubscript>(values_.size()) == length_ && n && *n > 1;
+}
+
 auto Constant<Type<TypeCategory::Character>>::Reshape(
     ConstantSubscripts &&dims) const -> Constant<Result> {
+  if (CanReshapeToSplat(dims)) {
+    return {
+        SplatTag{}, kind(), length_, Scalar<Result>{values_}, std::move(dims)};
+  }
   std::optional<uint64_t> optN{TotalElementCount(dims)};
   CHECK(optN);
   uint64_t n{*optN};
@@ -323,14 +470,28 @@ std::size_t Constant<Type<TypeCategory::Character>>::CopyFrom(
     // If so, constant folding will result in a string that's completely empty
     // and the length_ will be zero, and there's nothing to do.
     return count;
+  } else if (count == 0) {
+    return 0;
+  } else if (IsSplat() &&
+      static_cast<ConstantSubscript>(source.values_.size()) == length_ &&
+      source.values_ == values_) {
+    // Every element copied would get the value the splat already has.
+    for (std::size_t j{0}; j < count; ++j) {
+      IncrementSubscripts(resultSubscripts, dimOrder);
+    }
+    return count;
   } else {
+    if (IsSplat()) {
+      values_ = RepeatString(values_, kind_, size());
+      expanded_.reset();
+    }
     std::size_t copied{0};
     std::size_t elementBytes{static_cast<std::size_t>(length_) * kind()};
     ConstantSubscripts sourceSubscripts{source.lbounds()};
     while (copied < count) {
       auto *dest{values_.at(SubscriptsToOffset(resultSubscripts) * length_)};
       const auto *src{source.values_.at(
-          source.SubscriptsToOffset(sourceSubscripts) * length_)};
+          source.StoredPosition(source.SubscriptsToOffset(sourceSubscripts)))};
       std::memcpy(dest, src, elementBytes);
       copied++;
       source.IncrementSubscripts(sourceSubscripts);
@@ -367,6 +528,11 @@ Constant<Type<TypeCategory::Derived>>::Constant(
     : Base{/*kind=*/0, AcquireValues(std::move(x)), std::move(shape),
           Result{spec}} {}
 
+Constant<Type<TypeCategory::Derived>>::Constant(SplatTag,
+    const semantics::DerivedTypeSpec &spec, const StructureConstructorValues &x,
+    ConstantSubscripts &&shape)
+    : Base{SplatTag{}, /*kind=*/0, x, std::move(shape), Result{spec}} {}
+
 std::optional<StructureConstructor>
 Constant<Type<TypeCategory::Derived>>::GetScalarValue() const {
   if (Rank() == 0) {
@@ -378,17 +544,21 @@ Constant<Type<TypeCategory::Derived>>::GetScalarValue() const {
 
 StructureConstructor Constant<Type<TypeCategory::Derived>>::At(
     const ConstantSubscripts &index) const {
-  return {result().derivedTypeSpec(), values_.at(SubscriptsToOffset(index))};
+  return {result().derivedTypeSpec(), StoredValue(SubscriptsToOffset(index))};
 }
 
 bool Constant<Type<TypeCategory::Derived>>::operator==(
     const Constant<Type<TypeCategory::Derived>> &that) const {
   return result().derivedTypeSpec() == that.result().derivedTypeSpec() &&
-      shape() == that.shape() && values_ == that.values_;
+      Base::operator==(that);
 }
 
 auto Constant<Type<TypeCategory::Derived>>::Reshape(
     ConstantSubscripts &&dims) const -> Constant {
+  if (CanReshapeToSplat(dims)) {
+    return {SplatTag{}, result().derivedTypeSpec(), values_.front(),
+        std::move(dims)};
+  }
   return {result().derivedTypeSpec(), Base::Reshape(dims), std::move(dims)};
 }
 

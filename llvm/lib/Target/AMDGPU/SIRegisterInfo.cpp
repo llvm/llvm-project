@@ -4195,7 +4195,9 @@ bool SIRegisterInfo::isAGPR(const MachineRegisterInfo &MRI,
 
 unsigned SIRegisterInfo::getRegPressureLimit(const TargetRegisterClass *RC,
                                              MachineFunction &MF) const {
-  unsigned MinOcc = ST.getOccupancyWithWorkGroupSizes(MF).first;
+  unsigned MinOcc =
+      std::min(ST.getOccupancyWithWorkGroupSizes(MF).first,
+               MF.getInfo<SIMachineFunctionInfo>()->getMaxWavesPerEU());
   switch (RC->getID()) {
   default:
     return AMDGPUGenRegisterInfo::getRegPressureLimit(RC, MF);
