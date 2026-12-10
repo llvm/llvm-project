@@ -17,6 +17,24 @@ static void store(v8b mask, V value, T *ptr) {
   (void)__builtin_masked_scatter(mask, value, value, ptr); // expected-error {{4th argument must be a scalar pointer}}
 }
 
+template <class V>
+static V masked_div(v8b mask, V a, V b) {
+  return __builtin_masked_div(mask, a, b); // expected-error {{2nd argument must be a vector of integer types}}
+}
+
+template <class V>
+static V masked_rem(v8b mask, V a, V b) {
+  return __builtin_masked_rem(mask, a, b); // expected-error {{2nd argument must be a vector of integer types}}
+}
+
+void test_masked_divrem(v8b mask, v8i a, v8i b) {
+  masked_div(mask, a, b);
+  masked_rem(mask, a, b);
+
+  masked_div(mask, 7, 3); // expected-note {{in instantiation of function template specialization 'masked_div<int>' requested here}}
+  masked_rem(mask, 7, 3); // expected-note {{in instantiation of function template specialization 'masked_rem<int>' requested here}}
+}
+
 void test_masked(v8b mask, v8i v, int *ptr) {
   load(mask, v, ptr);
   store(mask, v, ptr);
