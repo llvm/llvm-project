@@ -3776,14 +3776,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
     // Try to use the builtin XOR in AESE and AESD to eliminate a prior XOR
     Value *Data, *Key;
     if (match(KeyArg, m_ZeroInt()) &&
-        match(DataArg, m_Xor(m_Value(Data), m_Value(Key)))) {
-      replaceOperand(*II, 0, Data);
-      replaceOperand(*II, 1, Key);
-      II->setAttributes(II->getAttributes()
-                            .removeParamAttributes(II->getContext(), 0)
-                            .removeParamAttributes(II->getContext(), 1));
-      return II;
-    }
+        match(DataArg, m_Xor(m_Value(Data), m_Value(Key))))
+      return CallInst::Create(II->getCalledFunction(), {Data, Key});
     break;
   }
   case Intrinsic::arm_neon_vshifts:
