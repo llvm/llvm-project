@@ -83,6 +83,34 @@ class TestFrameVarDILOverloadedOperator(TestBase):
         # The program has no operator*, so DIL keeps the built-in operator.
         self.expect_var_path("w1*w2", type="int", value="15")
 
+    def test_logical_operator(self):
+        """An overloaded && or || takes both operands, without a short circuit."""
+        self.build()
+        lldbutil.run_to_source_breakpoint(
+            self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
+        )
+
+        self.expect(
+            "frame variable 'w1 && w2'",
+            error=True,
+            substrs=["operator&& may be overloaded for 'Weekday' and 'Weekday'"],
+        )
+        # C++ calls operator&&(bool, Weekday), although the left operand alone
+        # decides the built-in result.
+        self.expect(
+            "frame variable 'false && w1'",
+            error=True,
+            substrs=["operator&& may be overloaded for 'bool' and 'Weekday'"],
+        )
+        # A right operand that DIL cannot evaluate keeps the short circuit.
+        self.expect_var_path("w0 && __doesnt_exist", type="bool", value="false")
+        # The program has no operator||, so DIL keeps the built-in operator.
+        self.expect_var_path("w1 || w2", type="bool", value="true")
+        self.expect(
+            "frame variable --ignore-operator-overloading 'w1 && w2'",
+            substrs=["(bool) result = true"],
+        )
+
     def test_candidate_parameters(self):
         """A function counts only if it takes an enum operand's type."""
         self.build()

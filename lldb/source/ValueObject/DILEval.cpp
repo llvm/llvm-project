@@ -1544,8 +1544,8 @@ llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateLogical(const BinaryOpNode &node) {
   // Operations {'&&', '||'} work for:
   //  {IsContextuallyConvertibleToBool} <-> {IsContextuallyConvertibleToBool}
-  // Note: These operators will not evaluate or check the type of RHS
-  // if the result is determined after evaluating LHS.
+  // Note: These operators will not check the type of RHS if the result is
+  // determined after evaluating LHS.
   auto lhs_or_err = EvaluateAndDereference(node.GetLHS());
   if (!lhs_or_err)
     return lhs_or_err;
@@ -1570,9 +1570,19 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
     return lvalue_or_err.takeError();
   bool lhs_val = *lvalue_or_err;
   bool exit_early = node.GetKind() == BinaryOpKind::LAnd ? !lhs_val : lhs_val;
-  if (exit_early)
+  if (exit_early) {
+    if (!m_ignore_operator_overloading) {
+      auto rhs_or_err = EvaluateAndDereference(node.GetRHS());
+      if (!rhs_or_err)
+        llvm::consumeError(rhs_or_err.takeError());
+      else if (llvm::Error err = CheckOverloadedOperator(
+                   GetSpelling(node.GetKind()), lhs_type,
+                   (*rhs_or_err)->GetCompilerType(), node.GetLocation()))
+        return err;
+    }
     return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                   lhs_val, "result");
+  }
 
   // If the result is to be determined, evaluate the RHS.
   auto rhs_or_err = EvaluateAndDereference(node.GetRHS());
@@ -1587,6 +1597,9 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
     return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                 node.GetLocation());
   }
+  if (llvm::Error err = CheckOverloadedOperator(
+          GetSpelling(node.GetKind()), lhs_type, rhs_type, node.GetLocation()))
+    return err;
 
   auto rvalue_or_err = rhs->GetValueAsBool();
   if (!rvalue_or_err)
