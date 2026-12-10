@@ -1910,6 +1910,11 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::PARITY, MVT::i32, Legal);
   setOperationAction(ISD::PARITY, MVT::i64, Legal);
 
+  // S2_clb counts leading sign bits including the sign bit, i.e. CTLS + 1.
+  // Making CTLS Legal lets DAGCombiner recognize the generic
+  // ctlz(x ^ (x >> 31)) idiom (and its clrsb form) for i32.
+  setOperationAction(ISD::CTLS, MVT::i32, Legal);
+
   // Extending loads from (native) vectors of i8 into (native) vectors of i16
   // are legal.
   setLoadExtAction(ISD::EXTLOAD,  MVT::v2i16, MVT::v2i8, Legal);
