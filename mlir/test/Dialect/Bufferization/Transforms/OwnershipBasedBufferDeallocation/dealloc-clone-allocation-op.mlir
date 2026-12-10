@@ -9,7 +9,8 @@
 
 // CHECK-LABEL: func @argument_returned(
 //  CHECK-SAME:     %[[ARG:.*]]: memref<4xf32>)
-//       CHECK:   scf.if %{{.*}} -> (memref<4xf32>) {
+//       CHECK:   %[[FALSE:.*]] = arith.constant false
+//  CHECK-NEXT:   scf.if %[[FALSE]] -> (memref<4xf32>) {
 //  CHECK-NEXT:     scf.yield %[[ARG]]
 //  CHECK-NEXT:   } else {
 //  CHECK-NEXT:     %[[CLONE:.*]] = test.alloc_buffer : memref<4xf32>
