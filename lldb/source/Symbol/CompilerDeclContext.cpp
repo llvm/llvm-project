@@ -17,20 +17,21 @@ std::vector<CompilerDecl>
 CompilerDeclContext::FindDeclByName(ConstString name,
                                     const bool ignore_using_decls) {
   if (IsValid())
-    return m_type_system->DeclContextFindDeclByName(m_opaque_decl_ctx, name,
-                                                    ignore_using_decls);
+    return m_type_system->DeclContextFindDeclByName(
+        m_opaque_decl_ctx, name.GetStringRef(), ignore_using_decls);
   return std::vector<CompilerDecl>();
 }
 
 ConstString CompilerDeclContext::GetName() const {
   if (IsValid())
-    return m_type_system->DeclContextGetName(m_opaque_decl_ctx);
+    return ConstString(m_type_system->DeclContextGetName(m_opaque_decl_ctx));
   return ConstString();
 }
 
 ConstString CompilerDeclContext::GetScopeQualifiedName() const {
   if (IsValid())
-    return m_type_system->DeclContextGetScopeQualifiedName(m_opaque_decl_ctx);
+    return ConstString(
+        m_type_system->DeclContextGetScopeQualifiedName(m_opaque_decl_ctx));
   return ConstString();
 }
 

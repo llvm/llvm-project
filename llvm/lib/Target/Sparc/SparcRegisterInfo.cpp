@@ -12,6 +12,7 @@
 
 #include "SparcRegisterInfo.h"
 #include "Sparc.h"
+#include "SparcMachineFunctionInfo.h"
 #include "SparcSubtarget.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -45,7 +46,7 @@ SparcRegisterInfo::getRTCallPreservedMask(CallingConv::ID CC) const {
 BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   BitVector Reserved(getNumRegs());
   const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
-  // FIXME: G1 reserved for now for large imm generation by frame code.
+  // FIXME: G1 no longer needs to be reserved.
   Reserved.set(SP::G1);
 
   // G1-G4 can be used in applications.
@@ -119,41 +120,45 @@ static void replaceFI(MachineFunction &MF, MachineBasicBlock::iterator II,
   }
 
   const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
+  const SparcRegisterInfo &TRI =
+      *MF.getSubtarget<SparcSubtarget>().getRegisterInfo();
+  Register ScratchReg =
+      MF.getRegInfo().createVirtualRegister(TRI.getScratchRegClass(MF));
 
-  // FIXME: it would be better to scavenge a register here instead of
-  // reserving G1 all of the time.
   if (Offset >= 0) {
     // Emit nonnegaive immediates with sethi + or.
-    // sethi %hi(Offset), %g1
-    // add %g1, %fp, %g1
-    // Insert G1+%lo(offset) into the user.
-    BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), SP::G1)
-      .addImm(HI22(Offset));
+    // sethi %hi(Offset), %scratch
+    // add %scratch, %fp, %scratch
+    // Insert %scratch+%lo(offset) into the user.
+    BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), ScratchReg)
+        .addImm(HI22(Offset));
 
-
-    // Emit G1 = G1 + I6
-    BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), SP::G1).addReg(SP::G1)
-      .addReg(FramePtr);
-    // Insert: G1+%lo(offset) into the user.
-    MI.getOperand(FIOperandNum).ChangeToRegister(SP::G1, false);
+    // Emit %scratch = %scratch + I6
+    BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), ScratchReg)
+        .addReg(ScratchReg)
+        .addReg(FramePtr);
+    // Insert: %scratch+%lo(offset) into the user.
+    MI.getOperand(FIOperandNum).ChangeToRegister(ScratchReg, false);
     MI.getOperand(FIOperandNum + 1).ChangeToImmediate(LO10(Offset));
     return;
   }
 
   // Emit Negative numbers with sethi + xor
-  // sethi %hix(Offset), %g1
-  // xor  %g1, %lox(offset), %g1
-  // add %g1, %fp, %g1
-  // Insert: G1 + 0 into the user.
-  BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), SP::G1)
-    .addImm(HIX22(Offset));
-  BuildMI(*MI.getParent(), II, dl, TII.get(SP::XORri), SP::G1)
-    .addReg(SP::G1).addImm(LOX10(Offset));
+  // sethi %hix(Offset), %scratch
+  // xor  %scratch, %lox(offset), %scratch
+  // add %scratch, %fp, %scratch
+  // Insert: scratch + 0 into the user.
+  BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), ScratchReg)
+      .addImm(HIX22(Offset));
+  BuildMI(*MI.getParent(), II, dl, TII.get(SP::XORri), ScratchReg)
+      .addReg(ScratchReg)
+      .addImm(LOX10(Offset));
 
-  BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), SP::G1).addReg(SP::G1)
-    .addReg(FramePtr);
-  // Insert: G1+%lo(offset) into the user.
-  MI.getOperand(FIOperandNum).ChangeToRegister(SP::G1, false);
+  BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), ScratchReg)
+      .addReg(ScratchReg)
+      .addReg(FramePtr);
+  // Insert: %scratch+0 into the user.
+  MI.getOperand(FIOperandNum).ChangeToRegister(ScratchReg, false);
   MI.getOperand(FIOperandNum + 1).ChangeToImmediate(0);
 }
 
@@ -229,6 +234,14 @@ SparcRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   replaceFI(MF, II, MI, dl, FIOperandNum, Offset, FrameReg);
   // replaceFI never removes II
   return false;
+}
+
+const TargetRegisterClass *
+SparcRegisterInfo::getScratchRegClass(const MachineFunction &MF) const {
+  bool IsLeaf = MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc();
+  if (MF.getSubtarget<SparcSubtarget>().is64Bit())
+    return IsLeaf ? &SP::LeafI64RegsRegClass : &SP::I64RegsRegClass;
+  return IsLeaf ? &SP::IntRegsV8PlusRegClass : &SP::IntRegsRegClass;
 }
 
 Register SparcRegisterInfo::getFrameRegister(const MachineFunction &MF) const {

@@ -25,7 +25,7 @@ void test_vla_ptr_add(int n, int i) {
 
 // LLVM-LABEL: @test_vla_ptr_add
 // LLVM:         %[[SCALED:.*]] = mul nsw i64 %{{.*}}, %{{.*}}
-// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %[[SCALED]]
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[SCALED]]
 
 void test_vla_ptr_inc(int n) {
   int arr[n];
@@ -41,7 +41,7 @@ void test_vla_ptr_inc(int n) {
 // CIR:         cir.ptr_stride inbounds nuw %[[P]], %[[VLA_SIZE]] : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
 
 // LLVM-LABEL: @test_vla_ptr_inc
-// LLVM:         getelementptr inbounds nuw i32, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         getelementptr inbounds nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 void test_vla_ptr_dec(int n) {
   int arr[n];
@@ -60,7 +60,7 @@ void test_vla_ptr_dec(int n) {
 
 // LLVM-LABEL: @test_vla_ptr_dec
 // LLVM:         %[[NEG:.*]] = sub nsw i64 0, %{{.*}}
-// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %[[NEG]]
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[NEG]]
 
 void *test_vla_ptr_sub(unsigned long n, int (*p)[n], unsigned i) {
   return p -= i;
@@ -79,4 +79,4 @@ void *test_vla_ptr_sub(unsigned long n, int (*p)[n], unsigned i) {
 // LLVM:         %[[EXT:.*]] = zext i32 %{{.*}} to i64
 // LLVM:         %[[NEG:.*]] = sub i64 0, %[[EXT]]
 // LLVM:         %[[SCALED:.*]] = mul nsw i64 %[[NEG]], %{{.*}}
-// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %[[SCALED]]
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[SCALED]]

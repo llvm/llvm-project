@@ -68,7 +68,8 @@ llvm.func @fuse_looprange_loops(%baseptr: !llvm.ptr, %tc1: i32, %tc2: i32, %tc3:
 // CHECK-NEXT:      br label %[[OMP_LOOP_REGION:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:    [[OMP_LOOP_REGION]]:
-// CHECK-NEXT:      %[[VAL_22:.+]] = getelementptr inbounds float, ptr %[[VAL_23:.+]], i32 %[[VAL_11:.+]]
+// CHECK-NEXT:      %[[VAL_22_EXT:.+]] = sext i32 %[[VAL_11:.+]] to i64
+// CHECK-NEXT:      %[[VAL_22:.+]] = getelementptr inbounds [4 x i8], ptr %[[VAL_23:.+]], i64 %[[VAL_22_EXT]]
 // CHECK-NEXT:      store float 4.200000e+01, ptr %[[VAL_22:.+]], align 4
 // CHECK-NEXT:      br label %[[OMP_REGION_CONT:.+]]
 // CHECK-EMPTY:
@@ -83,7 +84,8 @@ llvm.func @fuse_looprange_loops(%baseptr: !llvm.ptr, %tc1: i32, %tc2: i32, %tc3:
 // CHECK-NEXT:      br label %[[OMP_LOOP_REGION12:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:    [[OMP_LOOP_REGION12]]:
-// CHECK-NEXT:      %[[VAL_29:.+]] = getelementptr inbounds float, ptr %[[VAL_23:.+]], i32 %[[VAL_11:.+]]
+// CHECK-NEXT:      %[[VAL_29_EXT:.+]] = sext i32 %[[VAL_11:.+]] to i64
+// CHECK-NEXT:      %[[VAL_29:.+]] = getelementptr inbounds [4 x i8], ptr %[[VAL_23:.+]], i64 %[[VAL_29_EXT]]
 // CHECK-NEXT:      store float 2.100000e+01, ptr %[[VAL_29:.+]], align 4
 // CHECK-NEXT:      br label %[[OMP_REGION_CONT11:.+]]
 // CHECK-EMPTY:
@@ -121,7 +123,8 @@ llvm.func @fuse_looprange_loops(%baseptr: !llvm.ptr, %tc1: i32, %tc2: i32, %tc3:
 // CHECK-NEXT:      br label %[[OMP_LOOP_REGION24:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:    [[OMP_LOOP_REGION24]]:
-// CHECK-NEXT:      %[[VAL_44:.+]] = getelementptr inbounds float, ptr %[[VAL_23:.+]], i32 %[[VAL_36:.+]]
+// CHECK-NEXT:      %[[VAL_44_EXT:.+]] = sext i32 %[[VAL_36:.+]] to i64
+// CHECK-NEXT:      %[[VAL_44:.+]] = getelementptr inbounds [4 x i8], ptr %[[VAL_23:.+]], i64 %[[VAL_44_EXT]]
 // CHECK-NEXT:      store float 6.300000e+01, ptr %[[VAL_44:.+]], align 4
 // CHECK-NEXT:      br label %[[OMP_REGION_CONT23:.+]]
 // CHECK-EMPTY:

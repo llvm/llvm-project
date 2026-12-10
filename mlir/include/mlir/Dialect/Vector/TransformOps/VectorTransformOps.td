@@ -213,6 +213,22 @@ def ApplyLowerContractionPatternsOp : Op<Transform_Dialect,
   }];
 }
 
+def ApplyRemoveMasksFromComputeOpsPatternsOp : Op<Transform_Dialect,
+    "apply_patterns.vector.remove_masks_from_compute_ops",
+    [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
+  let description = [{
+    Apply patterns to remove masks from compute/arithmetic Ops, e.g.
+    `vector.contract`.
+    This operation is intended to be used when targeting ISA (or extensions)
+    for which arithmetic operations (e.g. FMLA) are mask-free. In those cases
+    one would normally rely on memory operations (e.g. read/write) to be
+    masked. Callers must ensure that executing previously masked-off lanes
+    preserves observable results.
+  }];
+
+  let assemblyFormat = "attr-dict";
+}
+
 def ApplyLowerCreateMaskPatternsOp : Op<Transform_Dialect,
     "apply_patterns.vector.lower_create_mask",
     [DeclareOpInterfaceMethods<PatternDescriptorOpInterface>]> {
