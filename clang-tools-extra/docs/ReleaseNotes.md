@@ -414,6 +414,10 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed incorrect fix-its for raw pointers to containers.
 
+- Fixed incorrect replacements in the {doc}`modernize-use-using
+  <clang-tidy/checks/modernize/use-using>` check for typedefs involving
+  anonymous structs with comments.
+
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer
   produce a fix with the container or the searched-for value missing, such as
