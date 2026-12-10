@@ -48,9 +48,6 @@ from the [LLVM releases web site](https://llvm.org/releases/).
   image. Preserving their full names in the string table allows these tools to 
   reliably locate and access them.
 
-* Corrected the `.edata` COFF group bounds in ARM64X PDBs when native and
-  ARM64EC export contributions are reordered.
-
 * Corrected COFF group bounds in ARM64X PDBs when the linker reorders or
   interleaves contributions, including code, `.CRT`, and `.edata`.
 
