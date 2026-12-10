@@ -3328,16 +3328,15 @@ mlir::Value ScalarExprEmitter::VisitRealImag(const UnaryOperator *e,
     // Note that we have to ask `e` because `op` might be an l-value that
     // this won't work for, e.g. an Obj-C property
     mlir::Value complex = cgf.emitComplexExpr(op);
+    mlir::Value value = e->getOpcode() == clang::UO_Real
+                            ? builder.createComplexReal(loc, complex)
+                            : builder.createComplexImag(loc, complex);
     if (e->isGLValue() && !promotionTy.isNull()) {
-      promotionTy = promotionTy->isAnyComplexType()
-                        ? promotionTy
-                        : cgf.getContext().getComplexType(promotionTy);
-      complex = cgf.emitPromotedValue(complex, promotionTy);
+      if (const auto *complexTy = promotionTy->getAs<ComplexType>())
+        promotionTy = complexTy->getElementType();
+      value = emitPromotedValue(value, promotionTy);
     }
-
-    return e->getOpcode() == clang::UO_Real
-               ? builder.createComplexReal(loc, complex)
-               : builder.createComplexImag(loc, complex);
+    return value;
   }
 
   if (e->getOpcode() == UO_Real) {
