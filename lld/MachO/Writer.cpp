@@ -642,6 +642,11 @@ public:
   ChainedFixupsSection *section;
 };
 
+struct PendingItem {
+  ConcatInputSection *isec;
+  Relocation *reloc;
+};
+
 } // namespace
 
 void Writer::treatSpecialUndefineds() {
@@ -671,17 +676,10 @@ void Writer::treatSpecialUndefineds() {
 // depends on which reference the relocation scan reaches first.
 static void addNonLazyPointerEntry(Symbol *sym) { in.got->addEntry(sym); }
 
-LLVM_ATTRIBUTE_NOINLINE static bool
-validateTlvRelocation(const Symbol *sym, const InputSection *isec,
-                      const Relocation &r, const RelocAttrs &relocAttrs) {
-  bool valid = true;
-  auto message = [&](const Twine &diagnostic) {
-    valid = false;
-    return (isec->getLocation(r.offset) + ": " + relocAttrs.name +
-            " relocation " + diagnostic)
-        .str();
-  };
+enum class SymbolRelocError { None, ExpectedTlv, DirectImportedTlv };
 
+LLVM_ATTRIBUTE_NOINLINE static SymbolRelocError
+diagnoseTlvRelocation(const Symbol *sym, const RelocAttrs &relocAttrs) {
   // A GOT relocation against a thread-local is valid: the slot holds the
   // address of the TLV descriptor, which is what such a reference asks for.
   // Branch and unsigned relocations can likewise refer to the descriptor via
@@ -697,24 +695,50 @@ validateTlvRelocation(const Symbol *sym, const InputSection *isec,
   // dyld resolves it at load time; rejecting it would refuse a valid link.
   const auto *dysym = dyn_cast<DylibSymbol>(sym);
   if (dysym && dysym->isDynamicLookup())
-    return true;
+    return SymbolRelocError::None;
 
   const bool isTlvReloc = relocAttrs.hasAttr(RelocAttrBits::TLV);
+  if (isTlvReloc && !sym->isTlv())
+    return SymbolRelocError::ExpectedTlv;
+
   const bool permitsTlvDescriptor = isTlvReloc ||
                                     relocAttrs.hasAttr(RelocAttrBits::GOT) ||
                                     relocAttrs.hasAttr(RelocAttrBits::BRANCH) ||
                                     relocAttrs.hasAttr(RelocAttrBits::UNSIGNED);
-  const bool isImportedTlv = dysym && dysym->isTlv();
+  if (dysym && dysym->isTlv() && !permitsTlvDescriptor)
+    return SymbolRelocError::DirectImportedTlv;
 
-  if (isTlvReloc && !sym->isTlv())
+  return SymbolRelocError::None;
+}
+
+static bool isValidSymbolRelocation(const Symbol *sym,
+                                    const RelocAttrs &relocAttrs) {
+  const auto *dysym = dyn_cast<DylibSymbol>(sym);
+  if (!relocAttrs.hasAttr(RelocAttrBits::TLV) && !(dysym && dysym->isTlv()))
+    return true;
+  return diagnoseTlvRelocation(sym, relocAttrs) == SymbolRelocError::None;
+}
+
+LLVM_ATTRIBUTE_NOINLINE static bool
+validateTlvRelocation(const Symbol *sym, const InputSection *isec,
+                      const Relocation &r, const RelocAttrs &relocAttrs) {
+  SymbolRelocError err = diagnoseTlvRelocation(sym, relocAttrs);
+  if (err == SymbolRelocError::None)
+    return true;
+
+  auto message = [&](const Twine &diagnostic) {
+    return (isec->getLocation(r.offset) + ": " + relocAttrs.name +
+            " relocation " + diagnostic)
+        .str();
+  };
+  if (err == SymbolRelocError::ExpectedTlv)
     error(message(Twine("requires that symbol ") + sym->getName() +
                   " be thread-local"));
-  else if (isImportedTlv && !permitsTlvDescriptor)
+  else
     error(message(Twine("cannot reference imported thread-local symbol ") +
                   sym->getName() +
                   "; its TLV descriptor has no address at link time"));
-
-  return valid;
+  return false;
 }
 
 static bool validateSymbolRelocation(const Symbol *sym,
@@ -777,11 +801,6 @@ void Writer::scanRelocations() {
   size_t chunkSize = (initialCount + numChunks - 1) / numChunks;
   numChunks = chunkSize ? (initialCount + chunkSize - 1) / chunkSize : 0;
 
-  struct PendingItem {
-    ConcatInputSection *isec;
-    Relocation *reloc; // nullptr means non-symbol rebase at offset
-    uint32_t offset;
-  };
   std::vector<SmallVector<PendingItem, 0>> pending(numChunks);
   std::vector<SmallVector<Location, 0>> pendingChainedRebases(numChunks);
 
@@ -816,37 +835,32 @@ void Writer::scanRelocations() {
           continue;
         }
         if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
-          if (isa<Undefined>(sym)) {
-            out.push_back({isec, &r, r.offset});
-            continue;
-          }
-          if (!validateSymbolRelocation(sym, isec, r, relocAttrs))
-            continue;
-          if (!sym->isLive()) {
-            out.push_back({isec, &r, r.offset});
+          if (isa<Undefined>(sym) ||
+              !isValidSymbolRelocation(sym, relocAttrs) || !sym->isLive()) {
+            out.push_back({isec, &r});
             continue;
           }
           if (relocAttrs.hasAttr(RelocAttrBits::BRANCH)) {
             if (needsBinding(sym) && seenStubs.insert(sym).second)
-              out.push_back({isec, &r, r.offset});
+              out.push_back({isec, &r});
           } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
             if (relocAttrs.hasAttr(RelocAttrBits::POINTER) ||
                 needsBinding(sym)) {
               DenseSet<Symbol *> &seen =
                   usesAuthGot(*isec) ? seenAuthGot : seenGot;
               if (seen.insert(sym).second)
-                out.push_back({isec, &r, r.offset});
+                out.push_back({isec, &r});
             }
           } else if (relocAttrs.hasAttr(RelocAttrBits::TLV)) {
             if (needsBinding(sym) && seenGot.insert(sym).second)
-              out.push_back({isec, &r, r.offset});
+              out.push_back({isec, &r});
           } else if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
             if (emitChainedFixups && !needsBinding(sym) && isa<Defined>(sym)) {
               bool isAuth = relocAttrs.hasAttr(RelocAttrBits::AUTH);
               if (isAuth || !isThreadLocalVariables(isec->getFlags()))
                 rebases.emplace_back(isec, r.offset);
             } else {
-              out.push_back({isec, &r, r.offset});
+              out.push_back({isec, &r});
             }
           }
         } else {
@@ -858,7 +872,7 @@ void Writer::scanRelocations() {
             if (emitChainedFixups)
               rebases.emplace_back(isec, r.offset);
             else
-              out.push_back({isec, nullptr, r.offset});
+              out.push_back({isec, &r});
           }
         }
       }
@@ -871,23 +885,18 @@ void Writer::scanRelocations() {
   // Apply side-effecting relocation preparations in deterministic input order.
   for (const auto &chunk : pending) {
     for (const PendingItem &item : chunk) {
-      if (item.reloc) {
-        Relocation &r = *item.reloc;
+      Relocation &r = *item.reloc;
+      if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
         const RelocAttrs &relocAttrs =
             TargetInfo::getRelocAttrs(targetRelocAttrs, r.type);
-        Symbol *sym = cast<Symbol *>(r.referent);
-        if (auto *undefined = dyn_cast<Undefined>(sym)) {
+        if (auto *undefined = dyn_cast<Undefined>(sym))
           treatUndefinedSymbol(*undefined, item.isec, r.offset);
-          // treatUndefinedSymbol() can replace sym with a DylibSymbol;
-          // re-check.
-          if (!isa<Undefined>(sym) &&
-              validateSymbolRelocation(sym, item.isec, r, relocAttrs))
-            prepareSymbolRelocation(sym, item.isec, r, relocAttrs);
-        } else {
+        // treatUndefinedSymbol() can replace sym in-place; re-check.
+        if (!isa<Undefined>(sym) &&
+            validateSymbolRelocation(sym, item.isec, r, relocAttrs))
           prepareSymbolRelocation(sym, item.isec, r, relocAttrs);
-        }
       } else {
-        in.rebase->addEntry(item.isec, item.offset);
+        in.rebase->addEntry(item.isec, r.offset);
       }
     }
   }
