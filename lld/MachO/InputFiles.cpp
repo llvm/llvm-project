@@ -1335,11 +1335,6 @@ static bool isUnwindSection(const Section &sec) {
          sec.name == section_names::ehFrame;
 }
 
-template <class LP> void ObjFile::parse() {
-  parsePrepare<LP>();
-  parseFinish<LP>();
-}
-
 // The per-file half of parsing: header checks, sections, and grouping this
 // file's symbols by section. Avoids mutating shared linker state (aside from
 // thread-safe diagnostics such as error()/fatal()), so it can be run for many
@@ -3063,7 +3058,8 @@ static void prepareInput(InputFile *file) {
   }
 }
 
-// Adds a file that prepareInput() has been run for to the symbol table.
+// Finishes parsing a file and adds it to the symbol table (after
+// prepareInput()).
 static void parseInput(InputFile *file) {
   if (auto *obj = dyn_cast<ObjFile>(file)) {
     if (target->wordSize == 8)
@@ -3254,5 +3250,3 @@ void macho::resetLoading() {
   pendingRoots.clear();
   loadingFinished = false;
 }
-
-template void ObjFile::parse<LP64>();
