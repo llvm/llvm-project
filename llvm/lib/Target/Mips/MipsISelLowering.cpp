@@ -2262,6 +2262,89 @@ SDValue MipsTargetLowering::lowerREADCYCLECOUNTER(SDValue Op,
   return DAG.getMergeValues(Results, DL);
 }
 
+// The R5900 FPU has no NaN. It treats the NaN encodings as numbers, so its
+// compares give the wrong result for them. As for the arithmetic, compare
+// floats that may be NaN with the soft-float libcalls. Otherwise, rewrite the
+// conditions the FPU does not have. Returns the new node, or an empty SDValue
+// to use the FPU as it is.
+SDValue MipsTargetLowering::lowerR5900FPCmp(SDValue Op,
+                                            SelectionDAG &DAG) const {
+  if (!Subtarget.isR5900() || Op.getOpcode() != ISD::SETCC)
+    return SDValue();
+
+  SDValue LHS = Op.getOperand(0);
+  SDValue RHS = Op.getOperand(1);
+  if (LHS.getValueType() != MVT::f32)
+    return SDValue();
+
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(2))->get();
+
+  if (!Op->getFlags().hasNoNaNs() &&
+      !(DAG.isKnownNeverNaN(LHS) && DAG.isKnownNeverNaN(RHS))) {
+    SDValue NewLHS = LHS, NewRHS = RHS;
+    softenSetCCOperands(DAG, MVT::f32, NewLHS, NewRHS, CC, DL, LHS, RHS);
+    if (!NewRHS)
+      return DAG.getZExtOrTrunc(NewLHS, DL, VT);
+    return DAG.getSetCC(DL, VT, NewLHS, NewRHS, CC);
+  }
+
+  // Without NaN, an unordered condition is the ordered one. The FPU only has
+  // c.f, c.eq, c.lt and c.le, which with their inverses give OEQ, OLT, OLE,
+  // UNE, UGE and UGT.
+  bool Swap = false;
+  switch (CC) {
+  case ISD::SETEQ:
+  case ISD::SETOEQ:
+  case ISD::SETLT:
+  case ISD::SETOLT:
+  case ISD::SETLE:
+  case ISD::SETOLE:
+  case ISD::SETUNE:
+  case ISD::SETUGE:
+  case ISD::SETUGT:
+    return SDValue();
+  case ISD::SETUEQ:
+    CC = ISD::SETOEQ;
+    break;
+  case ISD::SETULT:
+    CC = ISD::SETOLT;
+    break;
+  case ISD::SETULE:
+    CC = ISD::SETOLE;
+    break;
+  case ISD::SETNE:
+  case ISD::SETONE:
+    CC = ISD::SETUNE;
+    break;
+  case ISD::SETGT:
+  case ISD::SETOGT:
+    Swap = true;
+    CC = ISD::SETOLT;
+    break;
+  case ISD::SETGE:
+  case ISD::SETOGE:
+    Swap = true;
+    CC = ISD::SETOLE;
+    break;
+  case ISD::SETO:
+  case ISD::SETTRUE:
+  case ISD::SETTRUE2:
+    return DAG.getBoolConstant(true, DL, VT, MVT::f32);
+  case ISD::SETUO:
+  case ISD::SETFALSE:
+  case ISD::SETFALSE2:
+    return DAG.getBoolConstant(false, DL, VT, MVT::f32);
+  default:
+    llvm_unreachable("Unexpected condition code");
+  }
+
+  if (Swap)
+    std::swap(LHS, RHS);
+  return DAG.getSetCC(DL, VT, LHS, RHS, CC, SDValue(), false, Op->getFlags());
+}
+
 SDValue MipsTargetLowering::lowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
   // The first operand is the chain, the second is the condition, the third is
   // the block to branch to if the condition is true.
@@ -2270,6 +2353,9 @@ SDValue MipsTargetLowering::lowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
   SDLoc DL(Op);
 
   assert(!Subtarget.hasMips32r6() && !Subtarget.hasMips64r6());
+  if (SDValue Cond = lowerR5900FPCmp(Op.getOperand(1), DAG))
+    return DAG.getNode(ISD::BRCOND, DL, MVT::Other, Chain, Cond, Dest);
+
   SDValue CondRes = createFPCmp(DAG, Op.getOperand(1));
 
   // Return if flag is not set by a floating point comparison.
@@ -2289,6 +2375,10 @@ SDValue MipsTargetLowering::
 lowerSELECT(SDValue Op, SelectionDAG &DAG) const
 {
   assert(!Subtarget.hasMips32r6() && !Subtarget.hasMips64r6());
+  if (SDValue Cond = lowerR5900FPCmp(Op.getOperand(0), DAG))
+    return DAG.getSelect(SDLoc(Op), Op.getValueType(), Cond, Op.getOperand(1),
+                         Op.getOperand(2));
+
   SDValue Cond = createFPCmp(DAG, Op.getOperand(0));
 
   // Return if flag is not set by a floating point comparison.
@@ -2312,6 +2402,9 @@ SDValue MipsTargetLowering::lowerSETCC(SDValue Op, SelectionDAG &DAG) const {
     return DAG.getZExtOrTrunc(Res, DL, Op.getValueType());
   }
 
+  if (SDValue Res = lowerR5900FPCmp(Op, DAG))
+    return Res;
+
   SDValue Cond = createFPCmp(DAG, Op);
 
   assert(Cond.getOpcode() == MipsISD::FPCmp &&
@@ -2331,6 +2424,19 @@ SDValue MipsTargetLowering::lowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
   SDValue RHS = Op.getOperand(2);
   ISD::CondCode CC = Op.getOperandCondCode(3);
   bool IsSignaling = Op.getOpcode() == ISD::STRICT_FSETCCS;
+
+  // The R5900 FPU has no NaN and no invalid exception, so use the soft-float
+  // libcalls, as for the constrained arithmetic.
+  if (Subtarget.isR5900()) {
+    assert(LHS.getValueType() == MVT::f32 && "Single-precision FPU expected");
+    SDValue NewLHS = LHS, NewRHS = RHS;
+    softenSetCCOperands(DAG, MVT::f32, NewLHS, NewRHS, CC, DL, LHS, RHS, Chain,
+                        IsSignaling);
+    SDValue Res = NewRHS
+                      ? DAG.getSetCC(DL, Op.getValueType(), NewLHS, NewRHS, CC)
+                      : DAG.getZExtOrTrunc(NewLHS, DL, Op.getValueType());
+    return DAG.getMergeValues({Res, Chain}, DL);
+  }
 
   if (Subtarget.hasMips32r6()) {
     // The patterns only cover the ordered and unordered condition codes.
@@ -2374,8 +2480,8 @@ SDValue MipsTargetLowering::lowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
 
   // A signaling compare must raise invalid for a quiet NaN operand as well.
   // c.cond.fmt does that for the conditions with cond<3> set, which are the
-  // quiet ones plus 8. The R5900 FPU does not implement them.
-  if (IsSignaling && !Subtarget.isR5900())
+  // quiet ones plus 8.
+  if (IsSignaling)
     FCC = static_cast<Mips::CondCode>(FCC + (Mips::FCOND_SF - Mips::FCOND_F));
 
   // Keep the compare on the chain so that it is not reordered with respect
