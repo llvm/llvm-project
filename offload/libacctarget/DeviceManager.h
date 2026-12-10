@@ -9,6 +9,7 @@
 #ifndef LLVM_ACC_OFFLOAD_DEVICE_MANAGER_H_
 #define LLVM_ACC_OFFLOAD_DEVICE_MANAGER_H_
 
+#include "Shared/Debug.h"
 #include "omptarget.h"
 #include "openacc.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -142,6 +143,12 @@ public:
 };
 
 extern DeviceManagerTy *DM;
+
+inline DeviceManagerTy &getDM() {
+  if (!DM)
+    REPORT_FATAL() << "The OpenACC device manager was uninitialized.";
+  return *DM;
+}
 } // namespace llvm::acc::target
 
 #endif // LLVM_ACC_OFFLOAD_DEVICE_MANAGER_H_
