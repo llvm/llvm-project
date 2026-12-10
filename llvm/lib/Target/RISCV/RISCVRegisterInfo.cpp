@@ -497,6 +497,7 @@ void RISCVRegisterInfo::lowerSegmentSpillReload(MachineBasicBlock::iterator II,
   // The registers of a strided tuple are not consecutive so each one needs its
   // own whole register spill/reload.
   bool IsStrided = RISCV::VRN4M1Stride2RegClass.contains(Reg) ||
+                   RISCV::VRN2M1Stride4RegClass.contains(Reg) ||
                    RISCV::VRN2M2Stride2RegClass.contains(Reg);
   Register Base = II->getOperand(1).getReg();
   bool IsBaseKill = II->getOperand(1).isKill();
@@ -800,6 +801,7 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   case RISCV::PseudoVSPILL8_M1:
   case RISCV::PseudoVSPILL4_M1_STRIDE2:
   case RISCV::PseudoVSPILL2_M2_STRIDE2:
+  case RISCV::PseudoVSPILL2_M1_STRIDE4:
     lowerSegmentSpillReload(II, /*IsSpill=*/true);
     return true;
   case RISCV::PseudoVRELOAD2_M1:
@@ -815,6 +817,7 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   case RISCV::PseudoVRELOAD8_M1:
   case RISCV::PseudoVRELOAD4_M1_STRIDE2:
   case RISCV::PseudoVRELOAD2_M2_STRIDE2:
+  case RISCV::PseudoVRELOAD2_M1_STRIDE4:
     lowerSegmentSpillReload(II, /*IsSpill=*/false);
     return true;
   }

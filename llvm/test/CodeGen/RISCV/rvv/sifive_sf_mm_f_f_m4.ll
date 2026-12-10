@@ -29,3 +29,52 @@ define void @test_sf_mm_f_f_w1_f64m4(iXLen %mtd, <vscale x 4 x double> %v1, <vsc
   call void @llvm.riscv.sf.mm.f.f.iXLen.nxv4f64(iXLen 0, <vscale x 4 x double> %v1, <vscale x 4 x double> %v2, iXLen %tm, iXLen %tn, iXLen %tk, iXLen 1)
   ret void
 }
+
+; A single LMUL=1 or LMUL=2 row requires SEW >= 32.
+define void @test_sf_mm_f_f_w1_f32m2(iXLen %mtd, <vscale x 4 x float> %v1, <vscale x 4 x float> %v2, iXLen %tm, iXLen %tn, iXLen %tk) {
+; CHECK-LABEL: test_sf_mm_f_f_w1_f32m2:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sf.vsettnt zero, a2, e32, w1
+; CHECK-NEXT:    sf.vsettm zero, a1
+; CHECK-NEXT:    sf.vsettk zero, a3
+; CHECK-NEXT:    sf.mm.f.f mt0, v8, v10
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.iXLen.nxv4f32(iXLen 0, <vscale x 4 x float> %v1, <vscale x 4 x float> %v2, iXLen %tm, iXLen %tn, iXLen %tk, iXLen 1)
+  ret void
+}
+
+define void @test_sf_mm_f_f_w1_f64m2(iXLen %mtd, <vscale x 2 x double> %v1, <vscale x 2 x double> %v2, iXLen %tm, iXLen %tn, iXLen %tk) {
+; CHECK-LABEL: test_sf_mm_f_f_w1_f64m2:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sf.vsettnt zero, a2, e64, w1
+; CHECK-NEXT:    sf.vsettm zero, a1
+; CHECK-NEXT:    sf.vsettk zero, a3
+; CHECK-NEXT:    sf.mm.f.f mt0, v8, v10
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.iXLen.nxv2f64(iXLen 0, <vscale x 2 x double> %v1, <vscale x 2 x double> %v2, iXLen %tm, iXLen %tn, iXLen %tk, iXLen 1)
+  ret void
+}
+
+define void @test_sf_mm_f_f_w1_f32m1(iXLen %mtd, <vscale x 2 x float> %v1, <vscale x 2 x float> %v2, iXLen %tm, iXLen %tn, iXLen %tk) {
+; CHECK-LABEL: test_sf_mm_f_f_w1_f32m1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sf.vsettnt zero, a2, e32, w1
+; CHECK-NEXT:    sf.vsettm zero, a1
+; CHECK-NEXT:    sf.vsettk zero, a3
+; CHECK-NEXT:    sf.mm.f.f mt0, v8, v9
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.iXLen.nxv2f32(iXLen 0, <vscale x 2 x float> %v1, <vscale x 2 x float> %v2, iXLen %tm, iXLen %tn, iXLen %tk, iXLen 1)
+  ret void
+}
+
+define void @test_sf_mm_f_f_w1_f64m1(iXLen %mtd, <vscale x 1 x double> %v1, <vscale x 1 x double> %v2, iXLen %tm, iXLen %tn, iXLen %tk) {
+; CHECK-LABEL: test_sf_mm_f_f_w1_f64m1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sf.vsettnt zero, a2, e64, w1
+; CHECK-NEXT:    sf.vsettm zero, a1
+; CHECK-NEXT:    sf.vsettk zero, a3
+; CHECK-NEXT:    sf.mm.f.f mt0, v8, v9
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.iXLen.nxv1f64(iXLen 0, <vscale x 1 x double> %v1, <vscale x 1 x double> %v2, iXLen %tm, iXLen %tn, iXLen %tk, iXLen 1)
+  ret void
+}

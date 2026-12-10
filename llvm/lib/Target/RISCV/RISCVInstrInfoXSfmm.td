@@ -416,8 +416,17 @@ foreach e1 = [5, 4] in
     def PseudoSF_MM_E # e1 # M # !sub(7, e1) # _E # e2 # M # !sub(7, e2)
         : VPseudoSF_MatMul_FRM<TRM4>;
 
-// sf.mm.f.f with each matrix operand held in a single LMUL=4 register group.
+// sf.mm.f.f with each matrix operand held in a single LMUL=1, LMUL=2 or LMUL=4
+// register group.
 let IncludeInInversePseudoTable = 0 in {
+let AltFmtType = IS_NOT_ALTFMT in
+  def PseudoSF_MM_F_F_M1 : VPseudoSF_MatMul_FRM<TRM2, VR>;
+let AltFmtType = IS_ALTFMT in
+  def PseudoSF_MM_F_F_ALT_M1 : VPseudoSF_MatMul_FRM<TRM2, VR>;
+let AltFmtType = IS_NOT_ALTFMT in
+  def PseudoSF_MM_F_F_M2 : VPseudoSF_MatMul_FRM<TRM2, VRM2>;
+let AltFmtType = IS_ALTFMT in
+  def PseudoSF_MM_F_F_ALT_M2 : VPseudoSF_MatMul_FRM<TRM2, VRM2>;
 let AltFmtType = IS_NOT_ALTFMT in
   def PseudoSF_MM_F_F_M4 : VPseudoSF_MatMul_FRM<TRM2, VRM4>;
 let AltFmtType = IS_ALTFMT in
@@ -425,24 +434,30 @@ let AltFmtType = IS_ALTFMT in
 } // IncludeInInversePseudoTable = 0
 
 // Variants taking the matrix operands as strided register tuples. The
-// _X2/_X4 suffix is stripped by PseudoToVInst to find the real instruction.
+// _M<n>_X2/_M1_X4 suffix is stripped by PseudoToVInst to find the real
+// instruction.
 // They are not added to the inverse table since the real instruction would be
 // ambiguous with the non-tuple pseudo.
 let IncludeInInversePseudoTable = 0 in {
 let AltFmtType = IS_NOT_ALTFMT in
-  def PseudoSF_MM_F_F_X2 : VPseudoSF_MatMul_FRM<TRM2, VRN2M2Stride2>;
+  def PseudoSF_MM_F_F_M2_X2 : VPseudoSF_MatMul_FRM<TRM2, VRN2M2Stride2>;
 let AltFmtType = IS_ALTFMT in
-  def PseudoSF_MM_F_F_ALT_X2 : VPseudoSF_MatMul_FRM<TRM2, VRN2M2Stride2>;
+  def PseudoSF_MM_F_F_ALT_M2_X2 : VPseudoSF_MatMul_FRM<TRM2, VRN2M2Stride2>;
+// Two LMUL=1 vectors 4 registers apart.
+let AltFmtType = IS_NOT_ALTFMT in
+  def PseudoSF_MM_F_F_M1_X2 : VPseudoSF_MatMul_FRM<TRM2, VRN2M1Stride4>;
+let AltFmtType = IS_ALTFMT in
+  def PseudoSF_MM_F_F_ALT_M1_X2 : VPseudoSF_MatMul_FRM<TRM2, VRN2M1Stride4>;
 
 foreach a = I8Encodes in
   foreach b = I8Encodes in
-    def PseudoSF_MM_ # !toupper(a.Name) # _ # !toupper(b.Name) # _X4
+    def PseudoSF_MM_ # !toupper(a.Name) # _ # !toupper(b.Name) # _M1_X4
         : VPseudoSF_MatMul<TRM4, VRN4M1Stride2>;
 
 foreach e1 = [5, 4] in
   foreach e2 = [5, 4] in
-    def PseudoSF_MM_E # e1 # M # !sub(7, e1) # _E # e2 # M # !sub(7, e2) # _X4
-        : VPseudoSF_MatMul_FRM<TRM4, VRN4M1Stride2>;
+    def PseudoSF_MM_E # e1 # M # !sub(7, e1) # _E # e2 # M # !sub(7, e2)
+        # _M1_X4 : VPseudoSF_MatMul_FRM<TRM4, VRN4M1Stride2>;
 } // IncludeInInversePseudoTable = 0
 
 let hasSideEffects = 1, mayLoad = 0, mayStore = 0 in {

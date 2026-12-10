@@ -3097,6 +3097,12 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         if (LMul == RISCVVType::LMUL_4)
           PseudoInst =
               IsAlt ? RISCV::PseudoSF_MM_F_F_ALT_M4 : RISCV::PseudoSF_MM_F_F_M4;
+        else if (LMul == RISCVVType::LMUL_2)
+          PseudoInst =
+              IsAlt ? RISCV::PseudoSF_MM_F_F_ALT_M2 : RISCV::PseudoSF_MM_F_F_M2;
+        else if (LMul == RISCVVType::LMUL_1)
+          PseudoInst =
+              IsAlt ? RISCV::PseudoSF_MM_F_F_ALT_M1 : RISCV::PseudoSF_MM_F_F_M1;
         else
           PseudoInst =
               IsAlt ? RISCV::PseudoSF_MM_F_F_ALT : RISCV::PseudoSF_MM_F_F;
@@ -3105,49 +3111,55 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       }
       case Intrinsic::riscv_sf_mm_s_s_x4:
         PseudoInst =
-            Contiguous ? RISCV::PseudoSF_MM_S_S : RISCV::PseudoSF_MM_S_S_X4;
+            Contiguous ? RISCV::PseudoSF_MM_S_S : RISCV::PseudoSF_MM_S_S_M1_X4;
         break;
       case Intrinsic::riscv_sf_mm_s_u_x4:
         PseudoInst =
-            Contiguous ? RISCV::PseudoSF_MM_S_U : RISCV::PseudoSF_MM_S_U_X4;
+            Contiguous ? RISCV::PseudoSF_MM_S_U : RISCV::PseudoSF_MM_S_U_M1_X4;
         break;
       case Intrinsic::riscv_sf_mm_u_s_x4:
         PseudoInst =
-            Contiguous ? RISCV::PseudoSF_MM_U_S : RISCV::PseudoSF_MM_U_S_X4;
+            Contiguous ? RISCV::PseudoSF_MM_U_S : RISCV::PseudoSF_MM_U_S_M1_X4;
         break;
       case Intrinsic::riscv_sf_mm_u_u_x4:
         PseudoInst =
-            Contiguous ? RISCV::PseudoSF_MM_U_U : RISCV::PseudoSF_MM_U_U_X4;
+            Contiguous ? RISCV::PseudoSF_MM_U_U : RISCV::PseudoSF_MM_U_U_M1_X4;
         break;
       case Intrinsic::riscv_sf_mm_e5m2_e5m2_x4:
         PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E5M2_E5M2
-                                : RISCV::PseudoSF_MM_E5M2_E5M2_X4;
+                                : RISCV::PseudoSF_MM_E5M2_E5M2_M1_X4;
         HasFRM = true;
         break;
       case Intrinsic::riscv_sf_mm_e5m2_e4m3_x4:
         PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E5M2_E4M3
-                                : RISCV::PseudoSF_MM_E5M2_E4M3_X4;
+                                : RISCV::PseudoSF_MM_E5M2_E4M3_M1_X4;
         HasFRM = true;
         break;
       case Intrinsic::riscv_sf_mm_e4m3_e5m2_x4:
         PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E4M3_E5M2
-                                : RISCV::PseudoSF_MM_E4M3_E5M2_X4;
+                                : RISCV::PseudoSF_MM_E4M3_E5M2_M1_X4;
         HasFRM = true;
         break;
       case Intrinsic::riscv_sf_mm_e4m3_e4m3_x4:
         PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E4M3_E4M3
-                                : RISCV::PseudoSF_MM_E4M3_E4M3_X4;
+                                : RISCV::PseudoSF_MM_E4M3_E4M3_M1_X4;
         HasFRM = true;
         break;
-      case Intrinsic::riscv_sf_mm_f_f_x2:
-        if (Node->getOperand(3).getValueType().getScalarType() == MVT::bf16)
-          PseudoInst = Contiguous ? RISCV::PseudoSF_MM_F_F_ALT
-                                  : RISCV::PseudoSF_MM_F_F_ALT_X2;
-        else
+      case Intrinsic::riscv_sf_mm_f_f_x2: {
+        bool IsAlt =
+            Node->getOperand(3).getValueType().getScalarType() == MVT::bf16;
+        if (Contiguous)
           PseudoInst =
-              Contiguous ? RISCV::PseudoSF_MM_F_F : RISCV::PseudoSF_MM_F_F_X2;
+              IsAlt ? RISCV::PseudoSF_MM_F_F_ALT : RISCV::PseudoSF_MM_F_F;
+        else if (LMul == RISCVVType::LMUL_1)
+          PseudoInst = IsAlt ? RISCV::PseudoSF_MM_F_F_ALT_M1_X2
+                             : RISCV::PseudoSF_MM_F_F_M1_X2;
+        else
+          PseudoInst = IsAlt ? RISCV::PseudoSF_MM_F_F_ALT_M2_X2
+                             : RISCV::PseudoSF_MM_F_F_M2_X2;
         HasFRM = true;
         break;
+      }
       }
       uint64_t TileNum = Node->getConstantOperandVal(2);
       unsigned Log2SEW = Log2_32(VT.getScalarSizeInBits());
@@ -3163,17 +3175,22 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       // by SEW. Rows are separated by 8/KMAX vector registers.
       if (NumVecs == 1) {
         // A single vector holds the whole matrix: LMUL=8, or for f_f a single
-        // LMUL=4 row, which requires KMAX=1 and so SEW >= 32.
-        bool IsM4F = IntNo == Intrinsic::riscv_sf_mm_f_f &&
-                     LMul == RISCVVType::LMUL_4 && Log2SEW >= 5;
-        if (LMul != RISCVVType::LMUL_8 && !IsM4F)
+        // LMUL=1, 2 or 4 row, which requires KMAX=1 and so SEW >= 32.
+        bool IsSmallF =
+            IntNo == Intrinsic::riscv_sf_mm_f_f &&
+            (LMul == RISCVVType::LMUL_1 || LMul == RISCVVType::LMUL_2 ||
+             LMul == RISCVVType::LMUL_4) &&
+            Log2SEW >= 5;
+        if (LMul != RISCVVType::LMUL_8 && !IsSmallF)
           reportFatalUsageError("sf.mm operands must have LMUL=8");
       } else if (NumVecs == 2) {
-        // KMAX=2 (SEW=16). Rows are LMUL=2, or LMUL=4 if they fill LMUL=8.
+        // KMAX=2 (SEW=16). Rows are LMUL=1 or 2, or LMUL=4 if they fill
+        // LMUL=8.
         if (Log2SEW != 4)
           reportFatalUsageError("_x2 sf.mm intrinsics require SEW=16 (KMAX=2)");
-        if (LMul != RISCVVType::LMUL_2 && !Contiguous)
-          reportFatalUsageError("_x2 sf.mm operands must have LMUL=2 or 4");
+        if (LMul != RISCVVType::LMUL_1 && LMul != RISCVVType::LMUL_2 &&
+            !Contiguous)
+          reportFatalUsageError("_x2 sf.mm operands must have LMUL=1, 2 or 4");
       } else {
         assert(NumVecs == 4);
         // KMAX=4 (SEW=8). Rows are LMUL=1, or LMUL=2 if they fill LMUL=8.
@@ -3202,9 +3219,13 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
           RCID = RISCV::VRM8RegClassID;
         } else {
           // The vectors are separated by gaps, so use a strided tuple.
-          SubRegs = NumVecs == 2 ? M2SubRegs : M1SubRegs;
-          RCID = NumVecs == 2 ? RISCV::VRN2M2Stride2RegClassID
-                              : RISCV::VRN4M1Stride2RegClassID;
+          bool IsM1 = LMul == RISCVVType::LMUL_1;
+          SubRegs = IsM1 ? M1SubRegs : M2SubRegs;
+          if (NumVecs == 4)
+            RCID = RISCV::VRN4M1Stride2RegClassID;
+          else
+            RCID = IsM1 ? RISCV::VRN2M1Stride4RegClassID
+                        : RISCV::VRN2M2Stride2RegClassID;
         }
         SmallVector<SDValue, 9> Ops;
         Ops.push_back(CurDAG->getTargetConstant(RCID, DL, MVT::i32));

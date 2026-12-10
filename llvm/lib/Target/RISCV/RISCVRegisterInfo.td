@@ -886,6 +886,19 @@ def VNStride2N4M1 : RegisterTuples<
            !listsplat("", !size(VStride2N4M1Starts)))),
     !foreach(s, VStride2N4M1Starts, "v" # s)>;
 
+// Tuples of 2 LMUL=1 registers 4 registers apart (KMAX=2):
+// [v0, v4], [v1, v5], [v2, v6], [v3, v7], [v8, v12], ...
+defvar VStride4N2M1Starts = [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19,
+                             24, 25, 26, 27];
+def VNStride4N2M1 : RegisterTuples<
+    SubRegSet<2, 1>.L,
+    !foreach(j, !range(0, 2),
+      !dag(add,
+           !foreach(s, VStride4N2M1Starts,
+                    !cast<Register>("V" # !add(s, !mul(j, 4)))),
+           !listsplat("", !size(VStride4N2M1Starts)))),
+    !foreach(s, VStride4N2M1Starts, "v" # s)>;
+
 // Tuples of 2 LMUL=2 registers with a stride of 2 (in LMUL=2 units):
 // [v0, v4], [v2, v6], [v8, v12], [v10, v14], ...
 defvar VStride2N2M2Starts = [0, 2, 8, 10, 16, 18, 24, 26];
@@ -1086,6 +1099,9 @@ foreach m = LMULList in {
 
 // Register class of 4 LMUL=1 registers with a stride of 2.
 def VRN4M1Stride2 : VReg<[untyped], (add VNStride2N4M1), 1, 4>;
+
+// Register class of 2 LMUL=1 registers with a stride of 4.
+def VRN2M1Stride4 : VReg<[untyped], (add VNStride4N2M1), 1, 2>;
 
 // Register class of 2 LMUL=2 registers with a stride of 2.
 def VRN2M2Stride2 : VReg<[untyped], (add VNStride2N2M2), 2, 2>;

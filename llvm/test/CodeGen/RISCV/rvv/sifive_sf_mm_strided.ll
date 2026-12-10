@@ -423,3 +423,114 @@ define void @test_spill_x2(<vscale x 8 x half> %a0, <vscale x 8 x half> %a1, <vs
   call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv8f16(iXLen 0, <vscale x 8 x half> %a0, <vscale x 8 x half> %a1, <vscale x 8 x half> %a2, <vscale x 8 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
   ret void
 }
+
+; KMAX=2 with LMUL=1 rows, which are 4 registers apart.
+define void @test_sf_mm_f_f_x2_m1(<vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t) {
+; CHECK-LABEL: test_sf_mm_f_f_x2_m1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv1r.v v14, v11
+; CHECK-NEXT:    vmv1r.v v12, v9
+; CHECK-NEXT:    sf.vsettnt zero, a0, e16, w1
+; CHECK-NEXT:    sf.vsettm zero, a0
+; CHECK-NEXT:    sf.vsettk zero, a0
+; CHECK-NEXT:    sf.mm.f.f mt0, v8, v10
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv4f16(iXLen 0, <vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
+  ret void
+}
+
+define void @test_copy_x2_m1(<vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t) {
+; CHECK-LABEL: test_copy_x2_m1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv1r.v v4, v11
+; CHECK-NEXT:    vmv1r.v v5, v9
+; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vmv1r.v v1, v8
+; CHECK-NEXT:    sf.vsettnt zero, a0, e16, w1
+; CHECK-NEXT:    sf.vsettm zero, a0
+; CHECK-NEXT:    sf.vsettk zero, a0
+; CHECK-NEXT:    sf.mm.f.f mt0, v1, v0
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    sf.vsettnt zero, a0, e16, w1
+; CHECK-NEXT:    sf.vsettm zero, a0
+; CHECK-NEXT:    sf.vsettk zero, a0
+; CHECK-NEXT:    sf.mm.f.f mt0, v1, v0
+; CHECK-NEXT:    vmv1r.v v9, v1
+; CHECK-NEXT:    vmv1r.v v13, v5
+; CHECK-NEXT:    vmv1r.v v8, v0
+; CHECK-NEXT:    vmv1r.v v12, v4
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    sf.vsettnt zero, a0, e16, w1
+; CHECK-NEXT:    sf.vsettm zero, a0
+; CHECK-NEXT:    sf.vsettk zero, a0
+; CHECK-NEXT:    sf.mm.f.f mt0, v9, v8
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv4f16(iXLen 0, <vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
+  call void asm sideeffect "", "~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v24},~{v25},~{v26},~{v27}"()
+  call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv4f16(iXLen 0, <vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
+  call void asm sideeffect "", "~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v16},~{v17},~{v18},~{v19},~{v24},~{v25},~{v26},~{v27}"()
+  call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv4f16(iXLen 0, <vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
+  ret void
+}
+
+define void @test_spill_x2_m1(<vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t) {
+; CHECK-LABEL: test_spill_x2_m1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addi sp, sp, -16
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    csrr a1, vlenb
+; CHECK-NEXT:    slli a1, a1, 2
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x04, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 4 * vlenb
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv1r.v v14, v11
+; CHECK-NEXT:    vmv1r.v v12, v9
+; CHECK-NEXT:    addi a1, sp, 16
+; CHECK-NEXT:    vs1r.v v10, (a1) # vscale x 8-byte Folded Spill
+; CHECK-NEXT:    csrr a2, vlenb
+; CHECK-NEXT:    add a1, a1, a2
+; CHECK-NEXT:    vs1r.v v14, (a1) # vscale x 8-byte Folded Spill
+; CHECK-NEXT:    csrr a1, vlenb
+; CHECK-NEXT:    slli a1, a1, 1
+; CHECK-NEXT:    add a1, sp, a1
+; CHECK-NEXT:    addi a1, a1, 16
+; CHECK-NEXT:    vs1r.v v8, (a1) # vscale x 8-byte Folded Spill
+; CHECK-NEXT:    add a1, a1, a2
+; CHECK-NEXT:    vs1r.v v12, (a1) # vscale x 8-byte Folded Spill
+; CHECK-NEXT:    sf.vsettnt zero, a0, e16, w1
+; CHECK-NEXT:    sf.vsettm zero, a0
+; CHECK-NEXT:    sf.vsettk zero, a0
+; CHECK-NEXT:    sf.mm.f.f mt0, v8, v10
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    csrr a1, vlenb
+; CHECK-NEXT:    slli a1, a1, 1
+; CHECK-NEXT:    add a1, sp, a1
+; CHECK-NEXT:    addi a1, a1, 16
+; CHECK-NEXT:    vl1r.v v0, (a1) # vscale x 8-byte Folded Reload
+; CHECK-NEXT:    add a1, a1, a2
+; CHECK-NEXT:    vl1r.v v4, (a1) # vscale x 8-byte Folded Reload
+; CHECK-NEXT:    addi a1, sp, 16
+; CHECK-NEXT:    vl1r.v v1, (a1) # vscale x 8-byte Folded Reload
+; CHECK-NEXT:    add a1, a1, a2
+; CHECK-NEXT:    vl1r.v v5, (a1) # vscale x 8-byte Folded Reload
+; CHECK-NEXT:    sf.vsettnt zero, a0, e16, w1
+; CHECK-NEXT:    sf.vsettm zero, a0
+; CHECK-NEXT:    sf.vsettk zero, a0
+; CHECK-NEXT:    sf.mm.f.f mt0, v0, v1
+; CHECK-NEXT:    csrr a0, vlenb
+; CHECK-NEXT:    slli a0, a0, 2
+; CHECK-NEXT:    add sp, sp, a0
+; CHECK-NEXT:    .cfi_def_cfa sp, 16
+; CHECK-NEXT:    addi sp, sp, 16
+; CHECK-NEXT:    .cfi_def_cfa_offset 0
+; CHECK-NEXT:    ret
+  call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv4f16(iXLen 0, <vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
+  call void asm sideeffect "", "~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v20},~{v21},~{v22},~{v23},~{v24},~{v25},~{v26},~{v27},~{v28},~{v29},~{v30},~{v31}"()
+  call void @llvm.riscv.sf.mm.f.f.x2.iXLen.nxv4f16(iXLen 0, <vscale x 4 x half> %a0, <vscale x 4 x half> %a1, <vscale x 4 x half> %a2, <vscale x 4 x half> %a3, iXLen %t, iXLen %t, iXLen %t, iXLen 1)
+  ret void
+}
