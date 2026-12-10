@@ -156,6 +156,48 @@ TEST_F(ScalarEvolutionsTest, SimplifiedPHI) {
   EXPECT_EQ(S1, S2);
 }
 
+// A phi whose incoming values are identical up to poison-generating flags
+// cannot be CSE'd when the flags change the SCEV: or disjoint is an add, but a
+// plain or is a SCEVUnknown. The operands of such a phi must still be queued
+// for iterative construction.
+TEST_F(ScalarEvolutionsTest, DeepChainOfPHIsWithIdenticalOperands) {
+  auto *Ty = Type::getInt32Ty(Context);
+  FunctionType *FTy = FunctionType::get(Ty, {Ty, Ty, Type::getInt1Ty(Context)},
+                                        /*isVarArg=*/false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "f", M);
+  Value *B = F->getArg(1);
+  Value *Cond = F->getArg(2);
+
+  IRBuilder<> Builder(BasicBlock::Create(Context, "entry", F));
+  Value *Prev = F->getArg(0);
+  for (unsigned I = 0; I != 20000; ++I) {
+    BasicBlock *ThenBB = BasicBlock::Create(Context, "then", F);
+    BasicBlock *ElseBB = BasicBlock::Create(Context, "else", F);
+    BasicBlock *MergeBB = BasicBlock::Create(Context, "merge", F);
+    Builder.CreateCondBr(Cond, ThenBB, ElseBB);
+
+    Builder.SetInsertPoint(ThenBB);
+    Value *Disjoint = Builder.CreateOr(Prev, B, "", /*IsDisjoint=*/true);
+    Builder.CreateBr(MergeBB);
+
+    Builder.SetInsertPoint(ElseBB);
+    Value *Or = Builder.CreateOr(Prev, B);
+    Builder.CreateBr(MergeBB);
+
+    Builder.SetInsertPoint(MergeBB);
+    PHINode *PN = Builder.CreatePHI(Ty, 2);
+    PN->addIncoming(Disjoint, ThenBB);
+    PN->addIncoming(Or, ElseBB);
+    Prev = PN;
+  }
+  Builder.CreateRet(Prev);
+  ASSERT_FALSE(verifyFunction(*F, &errs()));
+
+  ScalarEvolution SE = buildSE(*F);
+  const SCEV *S = SE.getSCEV(Prev);
+  ASSERT_TRUE(isa<SCEVUnknown>(S));
+  EXPECT_EQ(cast<SCEVUnknown>(S)->getValue(), Prev);
+}
 
 static Instruction *getInstructionByName(Function &F, StringRef Name) {
   for (auto &I : instructions(F))

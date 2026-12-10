@@ -208,6 +208,13 @@ LLVM_ABI Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
 LLVM_ABI Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                                           const SimplifyQuery &Q);
 
+/// Try to simplify \p PN, with a \p CanCSE option that users may request with
+/// care to CSE-look-through phi nodes. In general, the \p PN that we may
+/// succeed simplifying may not to be def-reachable from the original PHI, and
+/// this is unsafe in general.
+LLVM_ABI Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
+                                const SimplifyQuery &Q, bool CanCSE = false);
+
 /// Given operands for an intrinsic, fold the result or return null. Context
 /// Function is passed as \p CtxF. \p ExBehavior and \p Rounding only apply to
 /// constrained FP intrinsics.
