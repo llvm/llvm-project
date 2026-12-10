@@ -550,6 +550,7 @@ struct AllSwitchPaths {
 
   void run() {
     findTPaths();
+    removeIndirectBrPaths();
     unifyTPaths();
   }
 
@@ -809,6 +810,23 @@ private:
       }
     }
     TPaths = std::move(TempList);
+  }
+
+  /// Threading a path redirects the terminator of every block on it but the
+  /// last (the switch block) to a clone of the next block. An indirectbr
+  /// cannot be redirected: the address it jumps to is a blockaddress of the
+  /// original block, so the clone would never be reached and the original
+  /// would be jumped to without being a destination. Drop such paths;
+  /// JumpThreading does not thread an edge from an indirectbr either.
+  void removeIndirectBrPaths() {
+    llvm::erase_if(TPaths, [](const ThreadingPath &TPath) {
+      bool HasIndirectBr = any_of(TPath.getPath(), [](const BasicBlock *BB) {
+        return isa<IndirectBrInst>(BB->getTerminator());
+      });
+      LLVM_DEBUG(if (HasIndirectBr) dbgs()
+                 << "Not threading " << TPath << ": it has an indirectbr\n");
+      return HasIndirectBr;
+    });
   }
 
   /// Fast helper to get the successor corresponding to a particular case value
