@@ -1830,6 +1830,21 @@ private:
                                  const CFGBlock *PredBlock,
                                  const CFGBlock *CurrBlock);
   void pruneOutOfScopeVars(TrylockValueState &State, const CFGBlock *B);
+  /// Collect in \p Out the trylock calls whose results the expression \p E,
+  /// evaluated in the local variable context \p Ctx, may depend on, either
+  /// directly or through the definitions of the local variables that it
+  /// refers to. Return false if that cannot be determined within a small
+  /// budget.
+  bool
+  collectReachableTrylockCalls(const Expr *E, LocalVarContext Ctx,
+                               llvm::SmallPtrSetImpl<const CallExpr *> &Out,
+                               unsigned Depth = 0);
+  /// Compute LastTrylockObservation.
+  void computeTrylockObservations();
+  /// Remove the entries for trylock calls whose results cannot be observed
+  /// anymore in block \p B or later from the AcquiredTrylockAttrs,
+  /// ConsumedTrylockAttrs and ExprRanges of \p State.
+  void pruneDeadTrylockKeys(TrylockValueState &State, const CFGBlock *B);
   bool trylockDefMayAcquire(const TrylockValueState &State, const Expr *DefE,
                             LocalVarContext DefCtx, QualType Ty,
                             const IntRangeSet *Allowed);
@@ -1959,6 +1974,18 @@ private:
   llvm::SmallPtrSet<const CallExpr *, 4> DiscardedCalls;
   // The local variable context of each executed call in DiscardedCalls.
   llvm::DenseMap<const CallExpr *, LocalVarContext> DiscardedCallCtx;
+  // For each trylock call, the largest reverse post-order index of a block
+  // that may observe its result, taking loops into account. The entries for
+  // a call in a value state are only needed while its result may be observed.
+  llvm::DenseMap<const CallExpr *, unsigned> LastTrylockObservation;
+  // Whether LastTrylockObservation could not be computed within its budget.
+  bool TrylockKeyPruningDisabled = false;
+  // Cache of collectReachableTrylockCalls(), keyed by expression and local
+  // variable context. Each entry retains its LocalVarContext so the root
+  // pointer remains valid for the lifetime of the cache.
+  llvm::DenseMap<std::pair<const Expr *, const void *>,
+                 std::pair<LocalVarContext, SmallVector<const CallExpr *, 2>>>
+      ReachableTrylockCalls;
   // The number of evaluateReturnOutcomes() calls and unmaterialized-trylock
   // scan steps that may still be performed for the return value that is being
   // verified, and whether that budget or the number of outcomes has been

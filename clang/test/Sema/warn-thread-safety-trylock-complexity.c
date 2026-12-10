@@ -7,6 +7,7 @@
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DSEQUENTIAL_TRYLOCKS %s
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DEARLY_RETURNS %s
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DEARLY_RETURN_BRANCHES %s
+// RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DRELEASED_TRYLOCKS %s
 
 // Verifying the implementation of a trylock function must take neither
 // quadratic time in the size of the function nor exponential time in the
@@ -237,3 +238,39 @@ int early_return_logical_ops(void)
 }
 #endif
 
+#ifdef RELEASED_TRYLOCKS
+// expected-no-diagnostics
+
+// The result of each trylock call is overwritten by the next one. Keeping
+// the records of the calls whose capabilities have been acquired and
+// released after their results can no longer be observed would make the
+// analysis quadratic in the number of trylock calls.
+int released_trylocks(void) __attribute__((try_acquire_capability(1, mu))) {
+  int r;
+  REP1024({
+    r = trylock(&mu);
+    if (r) {
+      if (get_value())
+        return r;
+      unlock(&mu);
+    }
+  })
+  return 0;
+}
+
+int loop_released_trylocks(void)
+    __attribute__((try_acquire_capability(1, mu))) {
+  int r;
+  REP1024({
+    while (get_value()) {
+    }
+    r = trylock(&mu);
+    if (r) {
+      if (get_value())
+        return r;
+      unlock(&mu);
+    }
+  })
+  return 0;
+}
+#endif

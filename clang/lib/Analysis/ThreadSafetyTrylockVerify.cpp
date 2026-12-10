@@ -2831,6 +2831,277 @@ void TrylockBodyVerifier::begin(AnalysisDeclContext &AC) {
   PreReturnLocksets.resize(NumBlocks);
   PreReturnValStates.resize(NumBlocks);
   PreReturnVarCtx.resize(NumBlocks, Analyzer.LocalVarMap.getEmptyContext());
+  computeTrylockObservations();
+}
+
+bool TrylockBodyVerifier::collectReachableTrylockCalls(
+    const Expr *E, LocalVarContext Ctx,
+    llvm::SmallPtrSetImpl<const CallExpr *> &Out, unsigned Depth) {
+  static constexpr unsigned MaxDepth = 32;
+  static constexpr unsigned MaxCalls = 64;
+  if (TrylockKeyPruningDisabled)
+    return false;
+  if (!E)
+    return true;
+  E = stripNoOpExprWrappers(E);
+  const std::pair<const Expr *, const void *> Key(E,
+                                                  Ctx.getRootWithoutRetain());
+  if (auto It = ReachableTrylockCalls.find(Key);
+      It != ReachableTrylockCalls.end()) {
+    Out.insert(It->second.second.begin(), It->second.second.end());
+    return true;
+  }
+  if (Depth > MaxDepth)
+    return false;
+  llvm::SmallPtrSet<const CallExpr *, 4> Calls;
+  llvm::SmallPtrSet<const Stmt *, 8> Visited;
+  SmallVector<const Stmt *, 8> Worklist = {E};
+  while (!Worklist.empty()) {
+    const Stmt *S = Worklist.pop_back_val();
+    if (!S)
+      continue;
+    if (const auto *SubE = dyn_cast<Expr>(S))
+      S = stripNoOpExprWrappers(SubE);
+    if (isa<LambdaExpr, BlockExpr>(S) || !Visited.insert(S).second)
+      continue;
+    if (const auto *BO = dyn_cast<BinaryOperator>(S);
+        BO && (BO->getOpcode() == BO_Comma || BO->getOpcode() == BO_Assign)) {
+      Worklist.push_back(BO->getRHS());
+      continue;
+    }
+    if (const auto *CE = dyn_cast<CallExpr>(S)) {
+      if (CE->isUnevaluatedBuiltinCall(*Analyzer.ASTCtx))
+        continue;
+      if (getTrylockCallee(CE))
+        Calls.insert(CE);
+    } else if (isa<CXXNoexceptExpr>(S)) {
+      continue;
+    } else if (const auto *TE = dyn_cast<UnaryExprOrTypeTraitExpr>(S)) {
+      if (isEvaluatedUnaryExprOrTypeTrait(TE))
+        for (const Stmt *Child : TE->children())
+          if (isa_and_nonnull<Expr>(Child))
+            Worklist.push_back(Child);
+      continue;
+    } else if (const auto *TE = dyn_cast<CXXTypeidExpr>(S)) {
+      if (!TE->isTypeOperand() && TE->isPotentiallyEvaluated())
+        Worklist.push_back(TE->getExprOperand());
+      continue;
+    } else if (const auto *GSE = dyn_cast<GenericSelectionExpr>(S)) {
+      if (!GSE->isResultDependent())
+        Worklist.push_back(GSE->getResultExpr());
+      continue;
+    } else if (const auto *SE = dyn_cast<StmtExpr>(S)) {
+      if (const auto *CS = SE->getSubStmt(); CS && !CS->body_empty())
+        if (const auto *Last = dyn_cast<Expr>(CS->body_back()))
+          Worklist.push_back(Last);
+      continue;
+    } else if (const auto *DRE = dyn_cast<DeclRefExpr>(S)) {
+      const auto *VD = dyn_cast<ValueDecl>(DRE->getDecl()->getCanonicalDecl());
+      if (!VD || !EscapedVars.contains(VD)) {
+        LocalVarContext DefCtx = Ctx;
+        if (const Expr *Def =
+                Analyzer.LocalVarMap.lookupExpr(DRE->getDecl(), DefCtx))
+          if (!collectReachableTrylockCalls(Def, DefCtx, Calls, Depth + 1))
+            return false;
+      }
+      continue;
+    }
+    for (const Stmt *Child : S->children())
+      if (isa_and_nonnull<Expr>(Child))
+        Worklist.push_back(Child);
+  }
+  if (Calls.size() > MaxCalls)
+    return false;
+  auto &Entry = ReachableTrylockCalls
+                    .try_emplace(Key, Ctx, SmallVector<const CallExpr *, 2>{})
+                    .first->second;
+  Entry.second.assign(Calls.begin(), Calls.end());
+  Out.insert(Calls.begin(), Calls.end());
+  return true;
+}
+
+// The result of a trylock call can be observed where the call is evaluated
+// and where a local variable is referenced whose definition depends on it.
+// Such an expression is observed by the CFG elements and terminators that
+// contain it, e.g. by a return statement or by an 'if' statement whose
+// condition consists of several blocks. Compute for each trylock call the
+// last block in reverse post-order that observes its result and extend it
+// to the end of each loop that contains such a block.
+void TrylockBodyVerifier::computeTrylockObservations() {
+  static constexpr unsigned MaxSteps = 1u << 20;
+  const ParentMap &PM = *CurrentParentMap;
+  llvm::DenseMap<const Stmt *, unsigned> StmtRPO;
+  auto NoteStmt = [&](const Stmt *S, unsigned R) {
+    auto [It, Inserted] = StmtRPO.try_emplace(S, R);
+    if (!Inserted)
+      It->second = std::max(It->second, R);
+  };
+  for (const CFGBlock *B : *SortedGraph) {
+    unsigned R = RPOIdx[B->getBlockID()];
+    for (const CFGElement &BI : *B)
+      if (std::optional<CFGStmt> CS = BI.getAs<CFGStmt>())
+        NoteStmt(CS->getStmt(), R);
+    if (const Stmt *T = B->getTerminatorStmt())
+      NoteStmt(T, R);
+  }
+
+  unsigned Steps = 0;
+  // The last block that observes the value of Leaf, which is evaluated in
+  // the block with index R.
+  auto ObservedUntil = [&](const Stmt *Leaf,
+                           unsigned R) -> std::optional<unsigned> {
+    unsigned Last = R;
+    const Stmt *Cur = Leaf;
+    while (const Stmt *P = PM.getParent(Cur)) {
+      if (++Steps > MaxSteps)
+        return std::nullopt;
+      if (auto It = StmtRPO.find(P); It != StmtRPO.end())
+        Last = std::max(Last, It->second);
+      // The value of a statement expression is the value of its last
+      // statement.
+      if (!isa<Expr>(P) &&
+          !(isa<CompoundStmt>(P) && isa_and_nonnull<StmtExpr>(PM.getParent(P))))
+        break;
+      Cur = P;
+    }
+    return Last;
+  };
+  auto Observe = [&](const CallExpr *CE, unsigned R) {
+    auto [It, Inserted] = LastTrylockObservation.try_emplace(CE, R);
+    if (!Inserted)
+      It->second = std::max(It->second, R);
+  };
+
+  for (const CFGBlock *B : *SortedGraph) {
+    const unsigned R = RPOIdx[B->getBlockID()];
+    const CFGBlockInfo &Info = Analyzer.BlockInfo[B->getBlockID()];
+    LocalVarContext Ctx = Info.EntryContext;
+    unsigned CtxIdx = Info.EntryIndex;
+    for (const CFGElement &BI : *B) {
+      std::optional<CFGStmt> CS = BI.getAs<CFGStmt>();
+      if (!CS)
+        continue;
+      const Stmt *S = CS->getStmt();
+      if (const auto *CE = dyn_cast<CallExpr>(S); CE && getTrylockCallee(CE)) {
+        std::optional<unsigned> Last = ObservedUntil(CE, R);
+        if (!Last) {
+          TrylockKeyPruningDisabled = true;
+          return;
+        }
+        Observe(CE, *Last);
+      } else if (const auto *DRE = dyn_cast<DeclRefExpr>(S);
+                 DRE && isa<VarDecl>(DRE->getDecl())) {
+        const auto *VD = cast<ValueDecl>(DRE->getDecl()->getCanonicalDecl());
+        if (!EscapedVars.contains(VD)) {
+          LocalVarContext DefCtx = Ctx;
+          if (const Expr *Def =
+                  Analyzer.LocalVarMap.lookupExpr(DRE->getDecl(), DefCtx)) {
+            llvm::SmallPtrSet<const CallExpr *, 4> Calls;
+            if (!collectReachableTrylockCalls(Def, DefCtx, Calls)) {
+              TrylockKeyPruningDisabled = true;
+              return;
+            }
+            if (!Calls.empty()) {
+              std::optional<unsigned> Last = ObservedUntil(DRE, R);
+              if (!Last) {
+                TrylockKeyPruningDisabled = true;
+                return;
+              }
+              for (const CallExpr *CE : Calls)
+                Observe(CE, *Last);
+            }
+          }
+        }
+      }
+      Ctx = Analyzer.LocalVarMap.getNextContext(CtxIdx, S, Ctx);
+    }
+  }
+
+  // A block that may be executed again after a later block in reverse
+  // post-order lies in a loop, i.e. between the target and the source of a
+  // back edge. Merge overlapping or touching [Header, Latch] ranges so each
+  // call's Last index can be extended in O(log |LoopRanges|) time.
+  SmallVector<std::pair<unsigned, unsigned>, 4> BackEdges;
+  for (const CFGBlock *B : *SortedGraph)
+    for (const CFGBlock *Succ : B->succs())
+      if (Succ && RPOIdx[Succ->getBlockID()] != UINT_MAX &&
+          RPOIdx[Succ->getBlockID()] <= RPOIdx[B->getBlockID()])
+        BackEdges.push_back(
+            {RPOIdx[Succ->getBlockID()], RPOIdx[B->getBlockID()]});
+  if (BackEdges.empty())
+    return;
+  llvm::sort(BackEdges);
+  SmallVector<std::pair<unsigned, unsigned>, 4> LoopRanges;
+  for (const auto &[Header, Latch] : BackEdges) {
+    if (LoopRanges.empty() || Header > LoopRanges.back().second)
+      LoopRanges.push_back({Header, Latch});
+    else
+      LoopRanges.back().second = std::max(LoopRanges.back().second, Latch);
+  }
+  for (auto &[CE, Last] : LastTrylockObservation) {
+    auto It = llvm::upper_bound(
+        LoopRanges, Last,
+        [](unsigned V, const std::pair<unsigned, unsigned> &Range) {
+          return V < Range.first;
+        });
+    if (It != LoopRanges.begin()) {
+      --It;
+      if (Last < It->second)
+        Last = It->second;
+    }
+  }
+}
+
+void TrylockBodyVerifier::pruneDeadTrylockKeys(TrylockValueState &State,
+                                               const CFGBlock *B) {
+  if (TrylockKeyPruningDisabled || State.Infeasible)
+    return;
+  const unsigned R = RPOIdx[B->getBlockID()];
+  if (R == UINT_MAX)
+    return;
+  auto IsDeadCall = [&](const CallExpr *CE) {
+    if (State.DiscardedTrylockCalls.contains(CE))
+      return false;
+    auto It = LastTrylockObservation.find(CE);
+    return It != LastTrylockObservation.end() && It->second < R;
+  };
+  auto IsDeadKey = [&](const AcquiredTrylockKey &K) {
+    return IsDeadCall(K.first);
+  };
+  auto IsDeadExpr = [&](const auto &KV) {
+    const auto *CE = dyn_cast<CallExpr>(KV.first);
+    return CE && IsDeadCall(CE);
+  };
+  if (llvm::none_of(State.AcquiredTrylockAttrs, IsDeadKey) &&
+      llvm::none_of(State.ConsumedTrylockAttrs, IsDeadKey) &&
+      llvm::none_of(State.ExprRanges, IsDeadExpr))
+    return;
+
+  // The pending trylock results are evaluated again at each function exit.
+  llvm::SmallPtrSet<const CallExpr *, 8> Live;
+  for (const auto &[VD, Def] : State.UnmaterializedVarDefs)
+    if (!collectReachableTrylockCalls(Def.first, Def.second, Live))
+      return;
+  for (const OverwrittenTrylockDef &Def : State.OverwrittenTrylockDefs)
+    if (!collectReachableTrylockCalls(Def.DefE, Def.Ctx, Live))
+      return;
+
+  auto PruneKeys = [&](llvm::SmallDenseSet<AcquiredTrylockKey, 4> &Keys) {
+    SmallVector<AcquiredTrylockKey, 4> Dead;
+    for (const AcquiredTrylockKey &K : Keys)
+      if (IsDeadKey(K) && !Live.contains(K.first))
+        Dead.push_back(K);
+    for (const AcquiredTrylockKey &K : Dead)
+      Keys.erase(K);
+  };
+  PruneKeys(State.AcquiredTrylockAttrs);
+  PruneKeys(State.ConsumedTrylockAttrs);
+  SmallVector<const Expr *, 4> DeadExprs;
+  for (const auto &KV : State.ExprRanges)
+    if (IsDeadExpr(KV) && !Live.contains(cast<CallExpr>(KV.first)))
+      DeadExprs.push_back(KV.first);
+  for (const Expr *E : DeadExprs)
+    State.ExprRanges.erase(E);
 }
 
 bool TrylockBodyVerifier::sameUnmaterializedDefs(const TrylockValueState &A,
@@ -2982,6 +3253,7 @@ void TrylockBodyVerifier::forEachEdgeBundle(
     if (Next.ValState.Infeasible)
       continue;
     materializeNarrowedTrylocks(Next.Lockset, Next.ValState);
+    pruneDeadTrylockKeys(Next.ValState, Succ);
     F(std::move(Next));
   }
 }
@@ -3030,6 +3302,7 @@ void TrylockBodyVerifier::joinPredecessor(const CFGBlock *Pred,
     }
   }
   pruneOutOfScopeVars(EdgeValState, CurrBlock);
+  pruneDeadTrylockKeys(EdgeValState, CurrBlock);
   if (!CurrValState.Infeasible && !EdgeValState.Infeasible) {
     auto DropNonAcquiringMismatchedDefs = [&](TrylockValueState &S,
                                               const TrylockValueState &Other) {
