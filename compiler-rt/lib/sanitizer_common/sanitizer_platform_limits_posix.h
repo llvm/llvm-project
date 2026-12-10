@@ -105,15 +105,19 @@ const unsigned struct_kernel_stat_sz = SANITIZER_ANDROID
 #      if defined(_ABIN32) && _MIPS_SIM == _ABIN32
 #        if defined(_TIME_BITS) && _TIME_BITS == 64
                                            : FIRST_32_SECOND_64(112, 216);
-#        else
+#        elif defined(_FILE_OFFSET_BITS) && _FILE_OFFSET_BITS == 64
                                            : FIRST_32_SECOND_64(176, 216);
+#        else
+                                           : FIRST_32_SECOND_64(160, 216);
 #        endif
 #      elif SANITIZER_MUSL
                                            : FIRST_32_SECOND_64(160, 208);
 #      elif defined(_TIME_BITS) && _TIME_BITS == 64
                                            : FIRST_32_SECOND_64(112, 216);
-#      else
+#      elif defined(_FILE_OFFSET_BITS) && _FILE_OFFSET_BITS == 64
                                            : FIRST_32_SECOND_64(160, 216);
+#      else
+                                           : FIRST_32_SECOND_64(144, 216);
 #      endif
 const unsigned struct_kernel_stat64_sz = 104;
 #    elif defined(__s390__) && !defined(__s390x__)
