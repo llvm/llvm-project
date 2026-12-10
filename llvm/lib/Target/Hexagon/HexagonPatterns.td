@@ -1788,19 +1788,21 @@ def Mulhsh4:
 def: Pat<(v2i16 (mulhs  V2I16:$Rs,  V2I16:$Rt)), (Mulhsh2  $Rs,  $Rt)>;
 def: Pat<(v4i16 (mulhs V4I16:$Rss, V4I16:$Rtt)), (Mulhsh4 $Rss, $Rtt)>;
 
-def: Pat<(v2i16 (mulhu V2I16:$Rs, V2I16:$Rt)),
-  (A2_svaddh
-     (Mulhsh2 $Rs, $Rt),
-     (A2_svaddh (LoReg (A2_andp (Combinew $Rt, $Rs),
-                                (S2_asr_i_vh (Combinew $Rs, $Rt), 15))),
-                (HiReg (A2_andp (Combinew $Rt, $Rs),
-                                (S2_asr_i_vh (Combinew $Rs, $Rt), 15)))))>;
+// Unsigned halfword mulh. mpyu(Rs.l,Rt.l) and mpyu(Rs.h,Rt.h) compute the
+// full unsigned 16x16->32 product of each lane, so the high halfword of each
+// product is the unsigned mulh of that lane. Read both with a single
+// combine(.h,.h); no signed multiply plus sign correction is needed.
+def Mulhuh2:
+  OutPatFrag<(ops node:$Rs, node:$Rt),
+             (A2_combine_hh (M2_mpyu_hh_s0 $Rs, $Rt),
+                            (M2_mpyu_ll_s0 $Rs, $Rt))>;
+def Mulhuh4:
+  OutPatFrag<(ops node:$Rss, node:$Rtt),
+             (Combinew (Mulhuh2 (HiReg $Rss), (HiReg $Rtt)),
+                       (Mulhuh2 (LoReg $Rss), (LoReg $Rtt)))>;
 
-def: Pat<(v4i16 (mulhu V4I16:$Rss, V4I16:$Rtt)),
-         (A2_vaddh
-           (Mulhsh4 $Rss, $Rtt),
-           (A2_vaddh (A2_andp V4I16:$Rss, (S2_asr_i_vh $Rtt, 15)),
-                     (A2_andp V4I16:$Rtt, (S2_asr_i_vh $Rss, 15))))>;
+def: Pat<(v2i16 (mulhu  V2I16:$Rs,  V2I16:$Rt)), (Mulhuh2  $Rs,  $Rt)>;
+def: Pat<(v4i16 (mulhu V4I16:$Rss, V4I16:$Rtt)), (Mulhuh4 $Rss, $Rtt)>;
 
 
 def: Pat<(ineg (mul I32:$Rs, u8_0ImmPred:$u8)),
