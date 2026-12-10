@@ -697,13 +697,11 @@ static bool isConstReg(MachineRegisterInfo *MRI, MachineInstr *OpDef) {
 }
 
 // A null pointer constant, possibly behind ASSIGN_TYPE or COPY.
-static bool isNullPtrConst(MachineRegisterInfo *MRI, Register Reg) {
+static bool isNullPtrConst(const MachineRegisterInfo *MRI, Register Reg) {
   MachineInstr *Def = MRI->getVRegDef(Reg);
   if (!Def)
     return false;
   Def = passCopy(Def, MRI);
-  if (Def->getOpcode() == SPIRV::OpConstantNull)
-    return true;
   return Def->getOpcode() == TargetOpcode::G_CONSTANT &&
          MRI->getType(Def->getOperand(0).getReg()).isPointer() &&
          Def->getOperand(1).getCImm()->isZero();
