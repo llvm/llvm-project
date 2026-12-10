@@ -5,7 +5,7 @@
 ; to that containing %G should likewise drop to null.
 @G = internal global ptr null
 
-define i32 @main(i32 %argc, ptr %argv) norecurse {
+define i32 @main(i32 %argc, ptr %argv) norecurse nosync {
 ; CHECK-LABEL: @main(
 ; CHECK: %G = alloca
   store ptr %argv, ptr @G
