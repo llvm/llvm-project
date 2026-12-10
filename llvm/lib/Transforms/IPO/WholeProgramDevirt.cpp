@@ -2596,11 +2596,12 @@ bool DevirtModule::run() {
 
     // Whether a null slot may be a call target for a caller of this slot.
     // Callers in other modules are not visible here, so be conservative.
-    auto NullSlotMayBeTarget = [](const CallSiteInfo &CSI) {
+    static constexpr auto NullSlotMayBeTarget = [](const CallSiteInfo &CSI) {
       return CSI.isExported() ||
              any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
                // A relative slot of 0 does not hold a null pointer.
-               auto *Load = dyn_cast<CallBase>(VCS.CB.getCalledOperand());
+               auto *Load = dyn_cast<CallBase>(
+                   VCS.CB.getCalledOperand()->stripPointerCasts());
                if (Load && Load->getIntrinsicID() == Intrinsic::load_relative)
                  return true;
                return NullPointerIsDefined(VCS.CB.getFunction(),
