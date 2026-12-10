@@ -96,3 +96,20 @@ void func(E e) {
 // CHECK: ]
 }
 }
+
+namespace bitfieldImplicitCast {
+enum class E : bool;
+struct S {
+  E f : 1;
+};
+// CHECK-LABEL: define {{.*}}@_ZN20bitfieldImplicitCast4funcEPNS_1SEPKNS_1EE
+void func(S *x, const E *y) {
+  // CHECK: %[[X:.*]] = alloca ptr
+  // CHECK: %[[ARG_LOAD:.*]] = load ptr, ptr %[[X]]
+  // CHECK: %[[BF_LOAD:.*]] = load i8, ptr %[[ARG_LOAD]]
+  // CHECK: %[[BF_CLEAR:.*]] = and i8 %[[BF_LOAD]], -2
+  // CHECK: %[[BF_SET:.*]] = or i8 %[[BF_CLEAR]]
+  // CHECK: store i8 %[[BF_SET]]
+  x->f = *y;
+}
+} // namespace bitfieldImplicitCast
