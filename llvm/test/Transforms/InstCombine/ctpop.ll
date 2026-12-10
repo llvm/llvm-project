@@ -263,6 +263,22 @@ define <2 x i32> @ctpop_add_no_common_bits_vec_use2(<2 x i32> %a, <2 x i32> %b, 
   ret <2 x i32> %res
 }
 
+define i32 @ctpop_add_trunc(i64 %a, i64 %b) {
+; CHECK-LABEL: @ctpop_add_trunc(
+; CHECK-NEXT:    [[CTPOP1:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[A:%.*]])
+; CHECK-NEXT:    [[CTPOP2:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[B:%.*]])
+; CHECK-NEXT:    [[TMP1:%.*]] = add nuw nsw i64 [[CTPOP1]], [[CTPOP2]]
+; CHECK-NEXT:    [[RES:%.*]] = trunc nuw nsw i64 [[TMP1]] to i32
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %ctpop1 = call i64 @llvm.ctpop.i64(i64 %a)
+  %t1 = trunc i64 %ctpop1 to i32
+  %ctpop2 = call i64 @llvm.ctpop.i64(i64 %b)
+  %t2 = trunc i64 %ctpop2 to i32
+  %res = add i32 %t1, %t2
+  ret i32 %res
+}
+
 define i8 @ctpop_rotate_left(i8 %a, i8 %amt)  {
 ; CHECK-LABEL: @ctpop_rotate_left(
 ; CHECK-NEXT:    [[RES:%.*]] = call range(i8 0, 9) i8 @llvm.ctpop.i8(i8 [[A:%.*]])
@@ -632,6 +648,24 @@ define <4 x i32> @ctpop_add_no_common_bits_shifted_vec(<4 x i32> %x) {
   %c1 = call <4 x i32> @llvm.ctpop.v4i32(<4 x i32> %hi)
   %r = add <4 x i32> %c0, %c1
   ret <4 x i32> %r
+}
+
+define i32 @ctpop_add_no_common_bits_shifted_trunc(i64 %x) {
+; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_trunc(
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[X:%.*]], 3855
+; CHECK-NEXT:    [[C1:%.*]] = call range(i64 0, 9) i64 @llvm.ctpop.i64(i64 [[TMP1]])
+; CHECK-NEXT:    [[T1:%.*]] = trunc nuw nsw i64 [[C1]] to i32
+; CHECK-NEXT:    ret i32 [[T1]]
+;
+  %lo = and i64 %x, 15
+  %c0 = call i64 @llvm.ctpop.i64(i64 %lo)
+  %t0 = trunc i64 %c0 to i32
+  %s = lshr i64 %x, 8
+  %hi = and i64 %s, 15
+  %c1 = call i64 @llvm.ctpop.i64(i64 %hi)
+  %t1 = trunc i64 %c1 to i32
+  %r = add i32 %t0, %t1
+  ret i32 %r
 }
 
 define i32 @ctpop_add_no_common_bits_shifted_chain(i32 %x) {

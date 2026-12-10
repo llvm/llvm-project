@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_POWERPC_PPC_H
 #define LLVM_LIB_TARGET_POWERPC_PPC_H
 
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Support/CodeGen.h"
 
@@ -58,7 +59,15 @@ class ModulePass;
   FunctionPass *createPPCTLSDynamicCallPass();
   FunctionPass *createPPCBoolRetToIntPass();
   FunctionPass *createPPCPreEmitPeepholePass();
-  FunctionPass *createPPCExpandAtomicPseudoPass();
+
+  class PPCExpandAtomicPseudoPass
+      : public RequiredPassInfoMixin<PPCExpandAtomicPseudoPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCExpandAtomicPseudoLegacyPass();
   FunctionPass *createPPCCTRLoopsPass();
   ModulePass *createPPCPrepareIFuncsOnAIXPass();
   void LowerPPCMachineInstrToMCInst(const MachineInstr *MI, MCInst &OutMI,
@@ -83,7 +92,7 @@ class ModulePass;
   void initializePPCPreEmitPeepholePass(PassRegistry &);
   void initializePPCTLSDynamicCallPass(PassRegistry &);
   void initializePPCMIPeepholePass(PassRegistry&);
-  void initializePPCExpandAtomicPseudoPass(PassRegistry &);
+  void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);
   void initializePPCDAGToDAGISelLegacyPass(PassRegistry &);
   void initializePPCPrepareIFuncsOnAIXPass(PassRegistry &);
