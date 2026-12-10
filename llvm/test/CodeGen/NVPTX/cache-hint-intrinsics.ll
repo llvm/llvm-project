@@ -570,8 +570,9 @@ define void @test_memcpy_32bytes(ptr addrspace(1) %dest, ptr addrspace(1) %src) 
 ; This test verifies the code compiles correctly.
 define void @test_memcpy_128bytes_combined(ptr addrspace(1) %dest, ptr addrspace(1) %src) {
 ; CHECK-LABEL: test_memcpy_128bytes_combined(
+; CHECK:    mov.b64 %rd5, 0;
 ; CHECK:    ld.global.b8 %rs1, [%rd3];
-; CHECK:    st.global.b8 [%rd4+-1], %rs1;
+; CHECK:    st.global.b8 [%rd4], %rs1;
   call void @llvm.memcpy.p1.p1.i64(ptr addrspace(1) %dest, ptr addrspace(1) %src, i64 128, i1 false), !mem.cache_hint !100
   ret void
 }
