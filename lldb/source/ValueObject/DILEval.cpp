@@ -491,7 +491,7 @@ lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
     CompilerType enum_type = ResolveTypeByName(enum_typename.str(), exe_ctx);
     lldb::ValueObjectSP result;
     enum_type.ForEachEnumerator([&](const CompilerType &integer_type,
-                                    ConstString name,
+                                    llvm::StringRef name,
                                     const llvm::APSInt &value) -> bool {
       if (name == enumerator_name) {
         Scalar scalar(value);

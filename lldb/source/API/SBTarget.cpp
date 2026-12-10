@@ -2025,7 +2025,8 @@ lldb::SBType SBTarget::FindFirstType(const char *typename_cstr) {
 
     // No matches, search for basic typename matches.
     for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-      if (auto type = type_system_sp->GetBuiltinTypeByName(const_typename))
+      if (auto type = type_system_sp->GetBuiltinTypeByName(
+              const_typename.GetStringRef()))
         return SBType(type);
   }
 
@@ -2072,8 +2073,8 @@ lldb::SBTypeList SBTarget::FindTypes(const char *typename_cstr) {
     if (sb_type_list.GetSize() == 0) {
       // No matches, search for basic typename matches
       for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-        if (auto compiler_type =
-                type_system_sp->GetBuiltinTypeByName(const_typename))
+        if (auto compiler_type = type_system_sp->GetBuiltinTypeByName(
+                const_typename.GetStringRef()))
           sb_type_list.Append(SBType(compiler_type));
     }
   }
