@@ -78,3 +78,27 @@ void variable_length(int n, int m, float param[n][m]) {
   // CHECK: acc.bounds {{.*}} stride(%c1_i64{{[_0-9]*}} : i64)
   // CHECK: acc.bounds {{.*}} stride(%{{.*}} : i64)
 }
+
+void mixed_variable_length(int n) {
+  // CHECK: cir.func{{.*}} @mixed_variable_length(
+  float y[3][4][n];
+#pragma acc enter data copyin(y[1:2][0:4][0:n])
+  // The stride of a dimension is the product of the constant and the runtime
+  // sizes of the dimensions inside it.
+  // CHECK: acc.bounds {{.*}} stride(%c1_i64{{[_0-9]*}} : i64)
+  // CHECK: %[[STRIDE_N:.*]] = cir.builtin_int_cast {{.*}} : !u64i -> i64
+  // CHECK: acc.bounds {{.*}} stride(%[[STRIDE_N]] : i64)
+  // CHECK: %[[PRODUCT:.*]] = cir.mul nuw {{.*}} : !u64i
+  // CHECK: %[[STRIDE_4N:.*]] = cir.builtin_int_cast %[[PRODUCT]] : !u64i -> i64
+  // CHECK: acc.bounds {{.*}} stride(%[[STRIDE_4N]] : i64)
+}
+
+void array_of_pointers() {
+  // CHECK: cir.func{{.*}} @array_of_pointers(
+  float *a[4][8];
+#pragma acc enter data copyin(a[1:2][1:2][0:3])
+  // An element of the innermost dimensions is a pointer, one element.
+  // CHECK: acc.bounds {{.*}} stride(%c1_i64{{[_0-9]*}} : i64)
+  // CHECK: acc.bounds {{.*}} stride(%c1_i64{{[_0-9]*}} : i64)
+  // CHECK: acc.bounds {{.*}} stride(%c8_i64{{[_0-9]*}} : i64)
+}
