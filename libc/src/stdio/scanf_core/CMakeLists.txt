@@ -45,6 +45,7 @@ add_header_library(
     parser.h
   DEPENDS
     .core_structs
+    .scanf_config
     libc.src.__support.arg_list
     libc.src.__support.ctype_utils
     libc.src.__support.str_to_integer

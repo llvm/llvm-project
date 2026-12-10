@@ -44,7 +44,8 @@ struct FormatSection {
   LengthModifier length_modifier = LengthModifier::NONE;
   int max_width = -1;
 
-  // output_ptr is nullptr if and only if the NO_WRITE flag is set.
+  // output_ptr is nullptr when no argument is consumed (NO_WRITE, literal %%,
+  // or sections with has_conv == false).
   void *output_ptr = nullptr;
 
   char conv_name;

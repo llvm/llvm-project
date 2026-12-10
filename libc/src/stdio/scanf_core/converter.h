@@ -41,7 +41,7 @@ int convert(Reader<T> *reader, const FormatSection &to_conv) {
   int ret_val = 0;
   switch (to_conv.conv_name) {
   case '%':
-    return raw_match(reader, "%");
+    return raw_match(reader, " %");
   case 's':
     ret_val = raw_match(reader, " ");
     if (ret_val != READ_OK)
