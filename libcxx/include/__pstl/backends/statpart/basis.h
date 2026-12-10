@@ -496,8 +496,10 @@ __merge(_RandomAccessIterator1 __first1,
   }
 }
 
+// Merges two consecutive sorted ranges [first, mid) and [mid, last) into the result buffer.
+// The result buffer must be uninitialized, as this function performs move-construction.
 template <class _InputIterator, class _OutputIterator, class _Compare>
-_OutputIterator __uninitialized_merge__move(
+_OutputIterator __uninitialized_merge_move(
     _InputIterator __first, _InputIterator __mid, _InputIterator __last, _OutputIterator __result, _Compare __comp) {
   using _ValueType        = typename iterator_traits<_OutputIterator>::value_type;
   _InputIterator __first2 = __mid;
@@ -552,12 +554,22 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
   // level 2: 08    09    10    11
   // level 3: 12          13
   // level 4: 14
-  // TODO: this buffer is tiny, almost certainly less than 512b. Consider placing it on stack, like pmr does?
   size_t __handover_flags_size = __partitions_count - 1;
-  unique_ptr<atomic_flag[]> __handover_flags(new (nothrow) atomic_flag[__handover_flags_size]);
-  if (!__handover_flags)
-    return nullopt; // Unable to allocate memory for the handover flags.
+  // Whenever possible, the stack buffer is used to store the handover flags.
+  // This is enough for 4^5 partitions, which will be exceeded only on machines with 512 CPU cores or more.
+  constexpr size_t __static_handover_buffer_size = 1024;
+  atomic_flag __static_handover_buffer[__static_handover_buffer_size];
+  unique_ptr<atomic_flag[]> __dynamic_handover_buffer;
+  atomic_flag* __handover_flags = __static_handover_buffer;
+  if (__handover_flags_size > __static_handover_buffer_size) {
+    // Fallback for machines with 512+ CPU cores.
+    __dynamic_handover_buffer.reset(new (nothrow) atomic_flag[__handover_flags_size]);
+    if (!__dynamic_handover_buffer)
+      return nullopt; // Unable to allocate the handover buffer, propagate the error.
+    __handover_flags = __dynamic_handover_buffer.get();
+  }
 #  if _LIBCPP_STD_VER < 20
+  // Before C++20 the values stored in atomic flags after construction are not specified.
   for (size_t __i = 0; __i != __handover_flags_size; ++__i)
     __handover_flags[__i].clear(std::memory_order_relaxed);
 #  endif
@@ -580,7 +592,7 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
     size_t __level            = 1;                             // Level to merge into
     size_t __level_width      = __partitions_count / 2;        // Number of partitions on this level
     size_t __level_index      = __initial_partition_index / 2; // Index of this partition in this level
-    std::atomic_flag* __flags = __handover_flags.get();
+    std::atomic_flag* __flags = __handover_flags;
 
     // Try to hand over the merging into this level to our sibling worker.
     if (!__flags[__level_index].test_and_set(std::memory_order_acq_rel)) {
@@ -592,14 +604,14 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
     size_t __initial_sibling_index   = __initial_partition_index ^ size_t(1);
     auto __initial_sibling_partition = __partitions.__partition(__initial_sibling_index);
     if (__initial_sibling_index & 1) { // The sibling is on the right side from this partition
-      __statpart::__uninitialized_merge__move(
+      __statpart::__uninitialized_merge_move(
           __initial_partition.__first,
           __initial_sibling_partition.__first,
           __initial_sibling_partition.__last,
           __buffer.get() + (__initial_partition.__first - __first),
           __comp);
     } else { // The sibling is on the left side from this partition
-      __statpart::__uninitialized_merge__move(
+      __statpart::__uninitialized_merge_move(
           __initial_sibling_partition.__first,
           __initial_partition.__first,
           __initial_partition.__last,
@@ -608,7 +620,7 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
     }
 
     do {
-      // Move to the next merge level.
+      // Move to the next merge level. From here on, all of the flip-flops can use regular move-assignments.
       __flags       = __flags + __level_width;
       __level       = __level + 1;
       __level_width = __level_width / 2;
