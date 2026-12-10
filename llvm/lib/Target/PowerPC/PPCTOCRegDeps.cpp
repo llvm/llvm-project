@@ -94,10 +94,10 @@ static bool hasTOCLoReloc(const MachineInstr &MI) {
 static bool processBlock(MachineBasicBlock &MBB) {
   bool Changed = false;
 
-  const bool isPPC64 = MBB.getParent()->getSubtarget<PPCSubtarget>().isPPC64();
-  const unsigned TOCReg = isPPC64 ? PPC::X2 : PPC::R2;
+  const bool IsPPC64 = MBB.getParent()->getSubtarget<PPCSubtarget>().isPPC64();
+  const unsigned TOCReg = IsPPC64 ? PPC::X2 : PPC::R2;
 
-  for (auto &MI : MBB) {
+  for (MachineInstr &MI : MBB) {
     if (!hasTOCLoReloc(MI))
       continue;
 
