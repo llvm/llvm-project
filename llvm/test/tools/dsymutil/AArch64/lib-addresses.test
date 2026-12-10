@@ -65,11 +65,12 @@ OBJECTS:      filename: {{.*}}same_name_b.o
 OBJECTS:      sym: _scale, objAddr: 0x44, binAddr: 0x8000, size: 0x8
 OBJECTS-NEXT: sym: _total, objAddr: 0x4C, binAddr: 0x9000,
 
-An N_LIB entry may name any binary. Outside of a framework, its dSYM is named
-after it.
+An N_LIB entry may name any binary. Its dSYM is named after the bundle the
+binary is in, or after the binary outside of a bundle.
 
 RUN: cp %{in}/libsame_name.dylib %t/tool
 RUN: %{dsymutil} %t/tool -o %t/dsyms/tool.dSYM
+RUN: %{dsymutil} %t/tool -o %t/dsyms/tool.app.dSYM
 RUN: yaml2obj %t/tool.yaml -o %t/toolsymtab
 RUN: dsymutil -dump-debug-map -D %t/dsyms %t/toolsymtab 2>&1 \
 RUN:   | FileCheck %s --check-prefix=TOOL \
@@ -78,6 +79,8 @@ RUN:       --implicit-check-not=filename: --implicit-check-not=warning:
 TOOL: warning: (arm64) /path/to/tool.framework/tool no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
 TOOL: filename: {{.*}}tool.dSYM{{.*}}tool
 TOOL: sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
+TOOL: filename: {{.*}}tool.app.dSYM{{.*}}tool
+TOOL: sym: _b, objAddr: 0x414, binAddr: 0x8100, size: 0x44
 
 #--- symtab.yaml
 --- !mach-o
@@ -145,9 +148,9 @@ LoadCommands:
   - cmd:     LC_SYMTAB
     cmdsize: 24
     symoff:  56
-    nsyms:   8
-    stroff:  184
-    strsize: 50
+    nsyms:   12
+    stroff:  248
+    strsize: 88
 LinkEditData:
   NameList:
     - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
@@ -158,10 +161,15 @@ LinkEditData:
     - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x414 }
     - { n_strx: 47, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8044 }
     - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x44 }
+    - { n_strx: 50, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x414 }
+    - { n_strx: 47, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8100 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x44 }
   StringTable:
     - ''
     - '/path/to/tool'
     - '_a'
     - '/path/to/tool.framework/tool'
     - '_b'
+    - '/path/to/tool.app/Contents/MacOS/tool'
 ...

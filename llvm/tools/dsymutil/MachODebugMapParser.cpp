@@ -349,7 +349,7 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
 
   StringRef LeafName = sys::path::filename(Filename);
   SmallString<128> VariantLeafName;
-  SmallVector<std::string, 2> ProductNames;
+  SmallVector<std::string, 3> ProductNames;
 
   // For Framework.framework/Framework and -build-variant-suffix=_debug,
   // look in the following order:
@@ -360,6 +360,11 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
   // look in the following order:
   // 1) libName.dylib.dSYM/Contents/Resources/DWARF/libName_debug.dylib
   // 2) libName.dylib.dSYM/Contents/Resources/DWARF/libName.dylib
+  //
+  // For Bundle.app/Contents/MacOS/binary and -build-variant-suffix=_debug,
+  // look in the following order, then as for any other binary:
+  // 1) Bundle.app.dSYM/Contents/Resources/DWARF/binary_debug
+  // 2) Bundle.app.dSYM/Contents/Resources/DWARF/binary
   //
   // For any other binary and -build-variant-suffix=_debug, look in the
   // following order, then as for the framework of the same name:
@@ -375,6 +380,17 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
       VariantLeafName.append(".dylib");
     }
   } else {
+    // The dSYM of a binary in a bundle is named after the bundle, which is the
+    // innermost directory with an extension. Only that one is tried, as an
+    // outer bundle can hold another binary with the same name.
+    StringRef Parent = sys::path::parent_path(Filename);
+    for (StringRef Dir :
+         make_range(sys::path::rbegin(Parent), sys::path::rend(Parent))) {
+      if (sys::path::has_extension(Dir)) {
+        ProductNames.push_back(Dir.str());
+        break;
+      }
+    }
     // A binary is the one of a framework if inside of it. Otherwise, its dSYM
     // is named after it, and lacking that, it is still taken for a framework.
     std::string Framework = (LeafName + ".framework").str();
@@ -382,7 +398,8 @@ void MachODebugMapParser::switchToNewLibDebugMapObject(
             make_range(sys::path::begin(Filename), sys::path::end(Filename)),
             Framework))
       ProductNames.push_back(LeafName.str());
-    ProductNames.push_back(std::move(Framework));
+    if (!is_contained(ProductNames, Framework))
+      ProductNames.push_back(std::move(Framework));
     if (!VariantSuffix.empty()) {
       VariantLeafName.append(LeafName);
       VariantLeafName.append(VariantSuffix);
