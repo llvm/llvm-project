@@ -141,29 +141,6 @@ bool CombinerHelper::matchExtractVectorElementWithDifferentIndices(
   return false;
 }
 
-bool CombinerHelper::matchExtractVectorElementWithSameConstIndices(
-    Register Vec, const APInt &ExtractIdx, const APInt &InsertIdx) const {
-  //
-  //  %idx1:_(s64) = G_CONSTANT i64 1
-  //  %idx2:_(s64) = G_CONSTANT i64 1
-  //  %insert:_(<2 x s32>) = G_INSERT_VECTOR_ELT %vec(<2 x s32>),
-  //  %value(s32), %idx2(s64)
-  //  %extract:_(s32) = G_EXTRACT_VECTOR_ELT %insert(<2 x s32>), %idx1(s64)
-  //
-  //  -->
-  //
-  //  %extract is replaced by %value
-  //
-  if (!APInt::isSameValue(ExtractIdx, InsertIdx))
-    return false;
-
-  // An out of bounds index makes the extract poison. Don't replace it with the
-  // inserted value. The size of a scalable vector isn't known, so it can't be
-  // checked.
-  LLT VecTy = MRI.getType(Vec);
-  return VecTy.isScalableVector() || ExtractIdx.ult(VecTy.getNumElements());
-}
-
 bool CombinerHelper::matchExtractVectorElementWithBuildVector(
     const MachineInstr &MI, const MachineInstr &MI2,
     BuildFnTy &MatchInfo) const {
