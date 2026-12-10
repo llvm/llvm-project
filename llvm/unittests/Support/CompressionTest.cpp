@@ -52,6 +52,40 @@ static void testZlibCompression(StringRef Input, int Level) {
   }
 }
 
+TEST(CompressionTest, ZlibStrict) {
+  for (StringRef Input : {"", "hello, world!"}) {
+    SmallVector<uint8_t, 0> Compressed, Output;
+    zlib::compress(arrayRefFromStringRef(Input), Compressed);
+    for (size_t Capacity : {Input.size(), Input.size() + 1}) {
+      EXPECT_FALSE(zlib::decompressStrict(Compressed, Output, Capacity));
+      EXPECT_EQ(Input, toStringRef(Output));
+    }
+    if (!Input.empty())
+      EXPECT_EQ("zlib error: Z_BUF_ERROR",
+                toString(zlib::decompressStrict(Compressed, Output,
+                                               Input.size() - 1)));
+    SmallVector<uint8_t, 0> Corrupt = Compressed;
+    Corrupt.back() ^= 1;
+    EXPECT_EQ("zlib error: Z_DATA_ERROR",
+              toString(zlib::decompressStrict(Corrupt, Output, Input.size())));
+    Corrupt = Compressed;
+    Corrupt.pop_back();
+    EXPECT_EQ("zlib error: Z_BUF_ERROR",
+              toString(zlib::decompressStrict(Corrupt, Output, Input.size())));
+    for (bool SecondStream : {false, true}) {
+      Corrupt = Compressed;
+      if (SecondStream)
+        Corrupt.append(Compressed.begin(), Compressed.end());
+      else
+        Corrupt.push_back(0);
+      EXPECT_EQ("zlib error: trailing compressed input",
+                toString(zlib::decompressStrict(Corrupt, Output, Input.size())));
+      EXPECT_FALSE(zlib::decompress(Corrupt, Output, Input.size()));
+      EXPECT_EQ(Input, toStringRef(Output));
+    }
+  }
+}
+
 TEST(CompressionTest, Zlib) {
   testZlibCompression("", zlib::DefaultCompression);
 

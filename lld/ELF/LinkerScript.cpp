@@ -1066,7 +1066,8 @@ void LinkerScript::addOrphanSections() {
 
       if (name.empty())
         name = getOutputSectionName(s);
-      if (ctx.arg.unique) {
+      // One checker section contains one table. Never concatenate modes.
+      if (s->type == SHT_LLVM_ODRTAB || ctx.arg.unique) {
         v.push_back(createSection(ctx, s, name));
       } else if (OutputSection *sec = findByName(sectionCommands, name)) {
         sec->recordSection(s);
