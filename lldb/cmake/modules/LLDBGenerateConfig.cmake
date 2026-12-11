@@ -37,6 +37,10 @@ if(_lldb_uppercase_build_type STREQUAL "DEBUG")
   set(LLDB_CONFIGURATION_DEBUG ON)
 endif()
 
+if(LLDB_ENABLE_PYTHON)
+  set(LLDB_PYTHON_RELATIVE_LIBDIR "${LLDB_PYTHON_RELATIVE_PATH}")
+endif()
+
 if(NOT LLDB_CONFIG_HEADER_INPUT)
  set(LLDB_CONFIG_HEADER_INPUT ${LLDB_INCLUDE_ROOT}/lldb/Host/Config.h.cmake)
 endif()

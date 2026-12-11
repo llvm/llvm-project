@@ -231,23 +231,6 @@ add_lldb_library(lldbHost NO_PLUGIN_DEPENDENCIES
     lldbHostMacOSXObjCXX
   )
 
-if (WIN32 AND LLDB_ENABLE_PYTHON)
-  if (DEFINED LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME)
-    target_compile_definitions(lldbHost PRIVATE
-      LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME="${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}")
-    message(STATUS "lldbHost: -DLLDB_PYTHON_RUNTIME_LIBRARY_FILENAME=\"${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}\"")
-  else()
-    message(STATUS "lldbHost: LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME is NOT defined in this scope")
-  endif()
-  if (DEFINED LLDB_PYTHON_DLL_RELATIVE_PATH)
-    target_compile_definitions(lldbHost PRIVATE
-      LLDB_PYTHON_DLL_RELATIVE_PATH="${LLDB_PYTHON_DLL_RELATIVE_PATH}")
-    message(STATUS "lldbHost: -DLLDB_PYTHON_DLL_RELATIVE_PATH=\"${LLDB_PYTHON_DLL_RELATIVE_PATH}\"")
-  else()
-    message(STATUS "lldbHost: LLDB_PYTHON_DLL_RELATIVE_PATH is NOT defined in this scope")
-  endif()
-endif()
-
 if (LLDB_ENABLE_LIBXML2)
   if ((WIN32 OR LLVM_USE_STATIC_LIBXML2) AND TARGET LibXml2::LibXml2Static)
     set(LLDB_LIBXML2_LIB LibXml2::LibXml2Static)
