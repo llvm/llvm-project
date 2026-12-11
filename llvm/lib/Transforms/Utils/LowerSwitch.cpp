@@ -45,6 +45,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using namespace llvm;
@@ -108,25 +109,12 @@ struct UniqueMissLeaf {
 
 // Numeric weights for the compare tree.
 struct SwitchBranchWeights {
-  // Default count for one remaining case range. Otherwise 0.
-  uint64_t MissWeight = 0;
   // Sorted by signed value before the tree walk.
   SmallVector<DefaultCase, 8> DefaultCases;
   // True when the switch weights were marked !"expected".
   bool IsExpected = false;
   std::optional<UniqueMissLeaf> UniqueMiss;
 };
-
-/// fitWeights() may scale large counts down to fit into uint32_t values.
-/// A non-zero weight that becomes 0 is stored as 1. A real 0 stays 0.
-static void fitAndSetBranchWeights(Instruction &I, ArrayRef<uint64_t> Weights,
-                                   bool IsExpected) {
-  SmallVector<uint32_t> Fitted = fitWeights(Weights);
-  for (size_t Idx = 0; Idx < Weights.size() && Idx < Fitted.size(); ++Idx)
-    if (Weights[Idx] != 0 && Fitted[Idx] == 0)
-      Fitted[Idx] = 1;
-  setBranchWeights(I, Fitted, IsExpected);
-}
 
 /// Sum of default-case weights whose value lies in [Lo, Hi].
 /// \p Cases is sorted by signed value.
@@ -156,10 +144,10 @@ static bool conflictsWithKnownBits(const APInt &V, const KnownBits &Known) {
 }
 
 struct CaseRange {
-  ConstantInt *Low;
-  ConstantInt *High;
-  BasicBlock *BB;
-  uint64_t Weight;
+  ConstantInt *Low = nullptr;
+  ConstantInt *High = nullptr;
+  BasicBlock *BB = nullptr;
+  uint64_t Weight = 0;
 
   CaseRange(ConstantInt *low, ConstantInt *high, BasicBlock *bb,
             uint64_t weight = 0)
@@ -237,23 +225,13 @@ void FixPhis(BasicBlock *SuccBB, BasicBlock *OrigBB, BasicBlock *NewBB,
   }
 }
 
-/// Sum the weights of cases in [Begin, End).
-static uint64_t sumCaseWeights(CaseItr Begin, CaseItr End) {
-  uint64_t Weight = 0;
-  for (; Begin != End; ++Begin)
-    Weight = SaturatingAdd(Weight, Begin->Weight);
-  return Weight;
-}
-
-/// Create a new leaf block for the binary lookup tree. It checks if the
-/// switch's value == the case's value. If not, then it jumps to the default
-/// branch. At this point in the tree, the value can't be another valid case
-/// value, so the jump to the "default" branch is warranted.
-BasicBlock *NewLeafBlock(CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
-                         ConstantInt *UpperBound, BasicBlock *OrigBlock,
-                         BasicBlock *Default,
-                         const std::optional<SwitchBranchWeights> &Profile,
-                         bool MarkUnknown) {
+/// Create a leaf block that branches to the case if the value matches and to
+/// Default otherwise. Returns the leaf and its total weight, which the parent
+/// adds to weight of its sibling.
+std::pair<BasicBlock *, uint64_t> NewLeafBlock(
+    CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
+    ConstantInt *UpperBound, BasicBlock *OrigBlock, BasicBlock *Default,
+    const std::optional<SwitchBranchWeights> &Profile, bool MarkUnknown) {
   Function *F = OrigBlock->getParent();
   BasicBlock *NewLeaf = BasicBlock::Create(Val->getContext(), "LeafBlock");
   F->insert(++OrigBlock->getIterator(), NewLeaf);
@@ -292,11 +270,11 @@ BasicBlock *NewLeafBlock(CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
   // Make the conditional branch...
   BasicBlock *Succ = Leaf.BB;
   auto *Br = CondBrInst::Create(Comp, Succ, Default, NewLeaf);
+  uint64_t SubtreeWeight = 0;
   if (Profile) {
-    // True edge is the matched case. The false edge starts at MissWeight:
-    // the default count when one case range remains, otherwise 0.
-    // UniqueMiss adds that count when this is the one miss leaf. Default
-    // cases in this leaf's range are added on top.
+    // True edge is the matched case. The false edge starts at 0. The one
+    // miss leaf adds the default count (UniqueMiss). Default cases in this
+    // leaf's range are added on top.
     //
     //   %v = and i32 %x, 3
     //   switch i32 %v, label %def [
@@ -310,15 +288,16 @@ BasicBlock *NewLeafBlock(CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
     // UniqueMiss. At that leaf:
     //   true  = 20
     //   false = 0 + 100 + 5 = 105
-    uint64_t Miss = Profile->MissWeight;
+    uint64_t Miss = 0;
     if (Profile->UniqueMiss && Leaf.Low == Profile->UniqueMiss->Low)
-      Miss = SaturatingAdd(Miss, Profile->UniqueMiss->Weight);
+      Miss = Profile->UniqueMiss->Weight;
     if (!Profile->DefaultCases.empty())
       Miss = SaturatingAdd(Miss, sumDefaultCases(Profile->DefaultCases,
                                                  LowerBound->getValue(),
                                                  UpperBound->getValue()));
 
-    fitAndSetBranchWeights(*Br, {Leaf.Weight, Miss}, Profile->IsExpected);
+    setFittedBranchWeights(*Br, {Leaf.Weight, Miss}, Profile->IsExpected);
+    SubtreeWeight = SaturatingAdd(Leaf.Weight, Miss);
   } else if (MarkUnknown) {
     // A switch has a single default edge, but after lowering its executions
     // may contribute to multiple comparison-tree branches. If those counts
@@ -349,7 +328,7 @@ BasicBlock *NewLeafBlock(CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
     PN->setIncomingBlock((unsigned)BlockIdx, NewLeaf);
   }
 
-  return NewLeaf;
+  return {NewLeaf, SubtreeWeight};
 }
 
 /// Upper bound of the values that fall left of \p PivotLow.
@@ -445,12 +424,13 @@ static void countDefaultLeaves(const SwitchTree &Node, unsigned &Misses,
 /// Convert the switch statement into a binary lookup of the case values.
 /// \p Node is the tree from buildSwitchTree. Its bounds are the values already
 /// checked by a block emitted higher in the call stack. \p Profile is set when
-/// the tree keeps a numeric !prof.
-BasicBlock *SwitchConvert(const SwitchTree &Node, Value *Val,
-                          BasicBlock *Predecessor, BasicBlock *OrigBlock,
-                          BasicBlock *Default,
-                          const std::optional<SwitchBranchWeights> &Profile,
-                          bool MarkUnknown) {
+/// the tree keeps a numeric !prof. Also returns this subtree's total weight,
+/// for the parent to add to its sibling's.
+std::pair<BasicBlock *, uint64_t>
+SwitchConvert(const SwitchTree &Node, Value *Val, BasicBlock *Predecessor,
+              BasicBlock *OrigBlock, BasicBlock *Default,
+              const std::optional<SwitchBranchWeights> &Profile,
+              bool MarkUnknown) {
   assert(Node.Lower && Node.Upper && "Bounds must be initialized");
 
   if (!Node.Left) {
@@ -459,7 +439,7 @@ BasicBlock *SwitchConvert(const SwitchTree &Node, Value *Val,
     if (Node.Covered) {
       APInt NumMergedCases = Node.Upper->getValue() - Node.Lower->getValue();
       FixPhis(Node.Begin->BB, OrigBlock, Predecessor, NumMergedCases);
-      return Node.Begin->BB;
+      return {Node.Begin->BB, Node.Begin->Weight};
     }
     return NewLeafBlock(*Node.Begin, Val, Node.Lower, Node.Upper, OrigBlock,
                         Default, Profile, MarkUnknown);
@@ -471,67 +451,22 @@ BasicBlock *SwitchConvert(const SwitchTree &Node, Value *Val,
   BasicBlock *NewNode = BasicBlock::Create(Val->getContext(), "NodeBlock");
   ICmpInst *Comp = new ICmpInst(ICmpInst::ICMP_SLT, Val, Node.Pivot, "Pivot");
 
-  BasicBlock *LBranch = SwitchConvert(*Node.Left, Val, NewNode, OrigBlock,
-                                      Default, Profile, MarkUnknown);
-  BasicBlock *RBranch = SwitchConvert(*Node.Right, Val, NewNode, OrigBlock,
-                                      Default, Profile, MarkUnknown);
+  auto [LBranch, LWeight] = SwitchConvert(*Node.Left, Val, NewNode, OrigBlock,
+                                          Default, Profile, MarkUnknown);
+  auto [RBranch, RWeight] = SwitchConvert(*Node.Right, Val, NewNode, OrigBlock,
+                                          Default, Profile, MarkUnknown);
 
   F->insert(++OrigBlock->getIterator(), NewNode);
   Comp->insertInto(NewNode, NewNode->end());
 
   auto *Br = CondBrInst::Create(Comp, LBranch, RBranch, NewNode);
 
-  if (Profile) {
-    // Each side is its case weights, plus default cases in that range, plus
-    // UniqueMiss when that side contains the miss leaf.
-    //
-    //   %v = and i32 %x, 3
-    //   switch i32 %v, label %def [
-    //     i32 0, label %a    ; 10
-    //     i32 1, label %b    ; 20
-    //     i32 3, label %def  ; 5
-    //   ], !prof !{!"branch_weights", i32 100, i32 10, i32 20, i32 5}
-    //
-    // Pivot is slt 1. Case 0 is covered, so the default count 100 and
-    // value 3 both fall on the right:
-    //   left  = 10
-    //   right = 20 + 5 + 100 = 125
-    CaseItr Mid = Node.Right->Begin;
-
-    uint64_t LWeight = sumCaseWeights(Node.Begin, Mid);
-    uint64_t RWeight = sumCaseWeights(Mid, Node.End);
-
-    if (!Profile->DefaultCases.empty()) {
-      // Add default-case counts that belong to each child's value range.
-      LWeight =
-          SaturatingAdd(LWeight, sumDefaultCases(Profile->DefaultCases,
-                                                 Node.Lower->getValue(),
-                                                 Node.LeftHigh->getValue()));
-      RWeight = SaturatingAdd(RWeight, sumDefaultCases(Profile->DefaultCases,
-                                                       Node.Pivot->getValue(),
-                                                       Node.Upper->getValue()));
-    }
-
-    if (Profile->UniqueMiss) {
-      ConstantInt *EdgeLow = Profile->UniqueMiss->Low;
-      auto ContainsEdge = [&](CaseItr B, CaseItr E) {
-        return any_of(iterator_range(B, E),
-                      [&](const CaseRange &R) { return R.Low == EdgeLow; });
-      };
-      // A UniqueMiss count belongs to exactly one child. Add it to the
-      // subtree containing the corresponding case.
-      if (ContainsEdge(Node.Begin, Mid))
-        LWeight = SaturatingAdd(LWeight, Profile->UniqueMiss->Weight);
-      else if (ContainsEdge(Mid, Node.End))
-        RWeight = SaturatingAdd(RWeight, Profile->UniqueMiss->Weight);
-    }
-
-    fitAndSetBranchWeights(*Br, {LWeight, RWeight}, Profile->IsExpected);
-  } else if (MarkUnknown) {
-    // Several miss leaves and a nonzero default, so the count is not split.
+  // Each child already added its own weight, so just add the two together.
+  if (Profile)
+    setFittedBranchWeights(*Br, {LWeight, RWeight}, Profile->IsExpected);
+  else if (MarkUnknown)
     setExplicitlyUnknownBranchWeightsIfProfiled(*Br, DEBUG_TYPE);
-  }
-  return NewNode;
+  return {NewNode, SaturatingAdd(LWeight, RWeight)};
 }
 
 /// Cases with the default removed, plus the weights gathered from the switch.
@@ -543,9 +478,8 @@ struct ClusteredSwitch {
   // Numeric !prof is still kept on the lowered compares. Cleared when the
   // default count cannot be placed. HadWeights stays set.
   bool HasProfile = false;
-  // Original default count before the tree exists. One case range stores it
-  // in Weights.MissWeight. One miss leaf moves it to UniqueMiss. Several
-  // miss leaves drop the numeric profile.
+  // Original default count before the tree exists. One miss leaf moves it to
+  // UniqueMiss. Several miss leaves drop the numeric profile.
   //
   //   switch i32 %x, label %def [
   //     i32 1, label %a
@@ -620,7 +554,7 @@ static ClusteredSwitch Clusterify(SwitchInst *SI) {
     Result.HasProfile = true;
   } else if (HaveWeights && Result.Cases.size() <= 1) {
     // One miss edge, so it keeps the default count.
-    Result.Weights.MissWeight = Weights[0];
+    Result.DefaultWeight = Weights[0];
     Result.HasProfile = true;
   } else if (HaveWeights && Weights[0] == 0) {
     // Nothing to split across the miss edges.
@@ -655,7 +589,6 @@ void ProcessSwitchInst(SwitchInst *SI,
   ClusteredSwitch Cluster = Clusterify(SI);
   CaseVector &Cases = Cluster.Cases;
   bool &HasProfile = Cluster.HasProfile;
-  uint64_t &MissWeight = Cluster.Weights.MissWeight;
   uint64_t &DefaultWeight = Cluster.DefaultWeight;
   const bool HadWeights = Cluster.HadWeights;
   SmallVector<DefaultCase, 8> &DefaultCases = Cluster.Weights.DefaultCases;
@@ -750,24 +683,16 @@ void ProcessSwitchInst(SwitchInst *SI,
   //   %cmp = icmp eq i32 %v, 0
   //   br i1 %cmp, label %one, label %def
   //
-  // If 4 can fire, its 15 is added to the default count 7 and DefaultCases
-  // is cleared, so the miss is 22 and is not counted again. A value outside
-  // the range is dropped.
+  // If 4 can fire, its 15 stays in DefaultCases. The one miss leaf adds it to
+  // the default count 7, so the miss is 22. A value outside the range is
+  // dropped.
   if (HasProfile && !DefaultCases.empty()) {
     auto CannotReach = [&](const DefaultCase &Case) {
       return Case.Value.slt(LowerBound->getValue()) ||
              Case.Value.sgt(UpperBound->getValue()) ||
              conflictsWithKnownBits(Case.Value, Known);
     };
-    if (Cases.size() <= 1) {
-      for (const DefaultCase &Case : DefaultCases)
-        if (!CannotReach(Case))
-          MissWeight = SaturatingAdd(MissWeight, Case.Weight);
-      // Now part of MissWeight. Later range queries must not see them.
-      DefaultCases.clear();
-    } else {
-      llvm::erase_if(DefaultCases, CannotReach);
-    }
+    llvm::erase_if(DefaultCases, CannotReach);
   }
 
   std::vector<IntRange> UnreachableRanges;
@@ -882,8 +807,8 @@ void ProcessSwitchInst(SwitchInst *SI,
     if (Misses == 1)
       MissLow = OnlyLow;
     else
-      // Several miss leaves would need an invented split of the default count.
-      // Keep only that profile data existed.
+      // Several miss leaves would need an invented split of the default count,
+      // so drop the numeric profile.
       HasProfile = false;
   }
   // Weights existed, and a numeric !prof was not kept.
@@ -911,7 +836,8 @@ void ProcessSwitchInst(SwitchInst *SI,
     Profile = std::move(Cluster.Weights);
   }
   BasicBlock *SwitchBlock = SwitchConvert(*Tree, Val, OrigBlock, OrigBlock,
-                                          Default, Profile, MarkUnknown);
+                                          Default, Profile, MarkUnknown)
+                                .first;
 
   // We have added incoming values for newly-created predecessors in
   // NewLeafBlock(). The only meaningful work we offload to FixPhis() is to
