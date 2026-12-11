@@ -135,13 +135,12 @@ public:
   /// DeviceNum.
   llvm::Expected<DeviceTy &> getDevice(acc_device_t DeviceType, int DeviceNum);
   /// Get the current device corresponding to type \p DeviceType.
-  llvm::Expected<DeviceTy &> getDevice(acc_device_t DeviceType);
-  /// Get the current device.
-  llvm::Expected<DeviceTy &> getDevice();
+  llvm::Expected<DeviceTy &>
+  getDevice(acc_device_t DeviceType = acc_device_current);
 
   /// Like getDevice, but report a fatal error if there is no such device.
-  DeviceTy &getDeviceOrAbort(acc_device_t DeviceType = acc_device_default);
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType, int DeviceNum);
+  DeviceTy &getDeviceOrAbort(acc_device_t DeviceType = acc_device_current);
 };
 
 extern DeviceManagerTy *DM;
