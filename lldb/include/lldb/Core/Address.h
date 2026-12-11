@@ -275,8 +275,15 @@ public:
   lldb::addr_t GetFileAddress() const;
 
   /// Same as GetProcessAddress, but returns just the lldb::addr_t, without the
-  /// address space. An address outside the default address space has no
-  /// lldb::addr_t, so the result is LLDB_INVALID_ADDRESS.
+  /// address space.
+  ///
+  /// \return
+  ///     The load address, or LLDB_INVALID_ADDRESS if the address is currently
+  ///     not loaded, or if it is loaded in an address space other than the
+  ///     default one, which an lldb::addr_t cannot represent. GetProcessAddress
+  ///     tells the two apart.
+  ///
+  /// \see Address::GetProcessAddress()
   lldb::addr_t GetLoadAddress(Target *target) const;
 
   /// Get the load address together with the address space it is in.
