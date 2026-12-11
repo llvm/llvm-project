@@ -291,12 +291,16 @@ translateDataLayout(DataLayoutSpecInterface attribute,
                 layoutStream << ":" << preferred;
               return success();
             })
-            .Case([&](LLVMStructType) {
-              auto alignments = cast<DenseIntElementsAttr>(entry.getValue())
-                                    .getValues<uint64_t>();
-              layoutStream << "a:" << alignments[0];
-              if (alignments.size() == 2 && alignments[1] != alignments[0])
-                layoutStream << ":" << alignments[1];
+            .Case([&](LLVMStructType type) {
+              // A packed struct always has byte ABI alignment. Query the
+              // unpacked empty struct for the aggregate layout instead.
+              auto aggregate = LLVMStructType::getLiteral(type.getContext(), {});
+              uint64_t abi = dataLayout.getTypeABIAlignment(aggregate) * 8u;
+              uint64_t preferred =
+                  dataLayout.getTypePreferredAlignment(aggregate) * 8u;
+              layoutStream << "a:" << abi;
+              if (abi != preferred)
+                layoutStream << ":" << preferred;
               return success();
             })
             .Case([&](LLVMPointerType type) {
