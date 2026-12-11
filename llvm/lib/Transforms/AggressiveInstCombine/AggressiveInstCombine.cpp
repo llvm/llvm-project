@@ -1002,13 +1002,16 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
                    InputBits, Known, GEPScale.zextOrTrunc(InputBits), DL))
     return false;
 
-  // table[0] is only used when x == 0.
+  // x == 0 gives index 0, so the table returns table[0] for it. table[0] may
+  // also be the entry of a bit (e.g. bit 0 with 0x077CB531), which
+  // isCTTZTable then has checked. If x is known to be non-zero, the result
+  // for x == 0 is not needed.
   bool NonZero = Known.isNonZero();
   bool DefinedForZero = false;
   ConstantInt *ZeroTableElem = nullptr;
   if (!NonZero) {
-    // table[0] is not necessarily checked by isCTTZTable, so it may be poison
-    // or not an integer constant.
+    // table[0] is not checked by isCTTZTable if no possible lowest set bit
+    // maps to index 0, so it may be poison or not an integer constant.
     ZeroTableElem = dyn_cast_or_null<ConstantInt>(
         ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
     if (!ZeroTableElem)
