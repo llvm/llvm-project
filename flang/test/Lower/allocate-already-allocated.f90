@@ -26,3 +26,19 @@ subroutine allocate_twice()
   allocate(array(8))
   ! OFF-NOT: fir.assert
 end subroutine
+
+! For an allocatable component, the message names the component.
+! ALL-LABEL: func.func @_QPallocate_component()
+subroutine allocate_component()
+  type t
+    integer, allocatable :: comp(:)
+  end type
+  type(t) :: x
+
+  ! ON: %[[IS_NOT_ALLOCATED_3:.*]] = arith.cmpi eq
+  ! ON: fir.assert %[[IS_NOT_ALLOCATED_3]], status, "The component 'comp' is already allocated"
+  ! OFF-NOT: fir.assert
+  ! ALL: fir.allocmem
+  allocate(x%comp(5))
+  ! OFF-NOT: fir.assert
+end subroutine

@@ -479,22 +479,19 @@ private:
       }
     }
     // F2023 9.7.1.3: ALLOCATE of an allocated allocatable is an error.
-    // `%` is a fir.assert format directive, so escape it in the symbol name.
     if (converter.getLoweringOptions().getCheckAlreadyAllocated()) {
-      std::string objectName;
-      std::string rawName = alloc.getSymbol().name().ToString();
-      objectName.reserve(rawName.size());
-      for (char c : rawName) {
-        if (c == '%')
-          objectName.append("%%");
-        else if (c != '\0')
-          objectName.push_back(c);
-      }
+      // For `x%c`, the allocation symbol is the component `c`, so report it as
+      // a component rather than as an object. Symbol names cannot contain
+      // `%`, so there is no need to escape them for the fir.assert message.
+      const Fortran::semantics::Symbol &sym = alloc.getSymbol();
+      llvm::StringRef kind =
+          sym.owner().IsDerivedType() ? "component" : "object";
       fir::AssertOp::create(
           builder, loc,
           fir::factory::genIsNotAllocatedOrAssociatedTest(builder, loc, box),
           fir::RuntimeCheckKind::status,
-          "The object '" + objectName + "' is already allocated",
+          "The " + kind.str() + " '" + sym.name().ToString() +
+              "' is already allocated",
           mlir::ValueRange{}, mlir::ValueRange{});
     }
     fir::factory::genInlinedAllocation(builder, loc, box, lbounds, extents,
