@@ -530,9 +530,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue visitFADDForFMACombine(SDNode *N);
     SDValue visitFSUBForFMACombine(SDNode *N);
     SDValue foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z, const SDLoc &SL,
-                                unsigned PreferredFusedOpcode,
-                                bool AllowFusionGlobally, bool Aggressive,
-                                bool NegMul, bool NegAcc);
+                                bool HasFMAD, bool Aggressive, bool NegMul,
+                                bool NegAcc);
     SDValue visitFMULForFMADistributiveCombine(SDNode *N);
 
     SDValue XformToShuffleWithZero(SDNode *N);
@@ -19183,9 +19182,10 @@ static bool isContractableFMUL(SDValue N) {
 /// Fold (fabs (fmul x, y)) with addend Z to (fma (fabs x), (fabs y), Z),
 /// using |x * y| == |x| * |y|. Requires the target to report fabs as free.
 /// NegMul negates the product and NegAcc negates Z, for use by FSUB combines.
-SDValue DAGCombiner::foldFAbsOfFMulToFMA(
-    SDValue AbsXY, SDValue Z, const SDLoc &SL, unsigned PreferredFusedOpcode,
-    bool AllowFusionGlobally, bool Aggressive, bool NegMul, bool NegAcc) {
+SDValue DAGCombiner::foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z,
+                                         const SDLoc &SL, bool HasFMAD,
+                                         bool Aggressive, bool NegMul,
+                                         bool NegAcc) {
   EVT VT = AbsXY.getValueType();
 
   if (!TLI.isFAbsFree(VT))
@@ -19201,7 +19201,7 @@ SDValue DAGCombiner::foldFAbsOfFMulToFMA(
 
   // The multiply must be contractable: FMAD (with intermediate rounding) is
   // always safe to form, FMA requires the contract fast-math flag.
-  if (!AllowFusionGlobally && !Mul->getFlags().hasAllowContract())
+  if (!HasFMAD && !Mul->getFlags().hasAllowContract())
     return SDValue();
 
   // Fusing a multiply that has other uses only pays off with aggressive FMA
@@ -19216,6 +19216,7 @@ SDValue DAGCombiner::foldFAbsOfFMulToFMA(
   if (NegAcc)
     Z = DAG.getNode(ISD::FNEG, SL, VT, Z);
 
+  unsigned PreferredFusedOpcode = HasFMAD ? ISD::FMAD : ISD::FMA;
   return DAG.getNode(PreferredFusedOpcode, SL, VT, AbsX, AbsY, Z);
 }
 
@@ -19285,14 +19286,12 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   }
 
   // fold (fadd (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), z)
-  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, PreferredFusedOpcode,
-                                      AllowFusionGlobally, Aggressive,
+  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, HasFMAD, Aggressive,
                                       /*NegMul=*/false, /*NegAcc=*/false))
     return R;
 
   // fold (fadd z, (fabs (fmul x, y))) -> (fma (fabs x), (fabs y), z)
-  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, PreferredFusedOpcode,
-                                      AllowFusionGlobally, Aggressive,
+  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, HasFMAD, Aggressive,
                                       /*NegMul=*/false, /*NegAcc=*/false))
     return R;
 
