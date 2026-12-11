@@ -1101,7 +1101,7 @@ void DAP::ConfigureSourceMaps() {
 
   std::string sourceMapCommand;
   llvm::raw_string_ostream strm(sourceMapCommand);
-  strm << "settings set target.source-map ";
+  strm << "settings append target.source-map ";
 
   if (!configuration.sourceMap.empty()) {
     for (const auto &kv : configuration.sourceMap) {
