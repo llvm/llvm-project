@@ -181,6 +181,14 @@ struct VariantMatchInfo {
   SmallVector<UnknownTrait, 2> UnknownTraits;
 };
 
+/// Return the construct traits that \p Kind contributes to a context, in
+/// source order. A construct that cannot be named in a construct selector is
+/// represented by an `invalid` placeholder, because it still contributes to
+/// scoring depth. Only executable directives with an associated block or loop
+/// are constructs; other directives, such as BARRIER, DECLARE TARGET, SECTION
+/// and METADIRECTIVE, contribute nothing.
+LLVM_ABI SmallVector<TraitProperty, 8> getConstructTraits(Directive Kind);
+
 /// The context for a source location is made up of active property traits,
 /// e.g., device={kind(host)}, and constructs traits which describe the nesting
 /// in OpenMP constructs at the location.
@@ -193,6 +201,8 @@ struct OMPContext {
     addTrait(getOpenMPContextTraitSetForProperty(Property), Property);
   }
   void addTrait(TraitSet Set, TraitProperty Property) {
+    assert(Property != TraitProperty::invalid &&
+           "use addUnknownConstruct() for a construct without a property");
     // The construct context starts at the innermost enclosing target construct.
     if (Property == TraitProperty::construct_target_target) {
       for (TraitProperty Construct : ConstructTraits)
@@ -204,12 +214,20 @@ struct OMPContext {
       ConstructTraits.push_back(Property);
   }
 
+  /// Record an enclosing construct that has no construct selector property.
+  void addUnknownConstruct() {
+    ConstructTraits.push_back(TraitProperty::invalid);
+  }
+
   /// Hook for users to check if an ISA trait matches. The trait is described as
   /// the string that got parsed and it depends on the target and context if
   /// this matches or not.
   virtual bool matchesISATrait(StringRef) const { return false; }
 
   BitVector ActiveTraits = BitVector(unsigned(TraitProperty::Last) + 1);
+  /// Enclosing constructs in outermost-to-innermost order. An `invalid`
+  /// entry represents a construct that cannot itself appear in a construct
+  /// selector, but which still contributes to scoring depth.
   SmallVector<TraitProperty, 8> ConstructTraits;
 };
 

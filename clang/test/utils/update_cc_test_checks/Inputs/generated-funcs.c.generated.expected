@@ -87,7 +87,7 @@ void foo(void) {
 // OMP-NEXT:    store i32 [[ADD]], ptr [[I]], align 4
 // OMP-NEXT:    [[TMP8:%.*]] = load i32, ptr [[I]], align 4
 // OMP-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP8]] to i64
-// OMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [33554432 x double], ptr @A, i64 0, i64 [[IDXPROM]]
+// OMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr @A, i64 [[IDXPROM]]
 // OMP-NEXT:    store double 0.000000e+00, ptr [[ARRAYIDX]], align 8
 // OMP-NEXT:    br label [[OMP_BODY_CONTINUE:%.*]]
 // OMP:       omp.body.continue:
@@ -158,7 +158,7 @@ void foo(void) {
 // OMP-NEXT:    store i32 [[ADD]], ptr [[I]], align 4
 // OMP-NEXT:    [[TMP8:%.*]] = load i32, ptr [[I]], align 4
 // OMP-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP8]] to i64
-// OMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [33554432 x double], ptr @A, i64 0, i64 [[IDXPROM]]
+// OMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr @A, i64 [[IDXPROM]]
 // OMP-NEXT:    store double 1.000000e+00, ptr [[ARRAYIDX]], align 8
 // OMP-NEXT:    br label [[OMP_BODY_CONTINUE:%.*]]
 // OMP:       omp.body.continue:
@@ -190,7 +190,7 @@ void foo(void) {
 // NOOMP:       for.body:
 // NOOMP-NEXT:    [[TMP1:%.*]] = load i32, ptr [[I]], align 4
 // NOOMP-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP1]] to i64
-// NOOMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [33554432 x double], ptr @A, i64 0, i64 [[IDXPROM]]
+// NOOMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr @A, i64 [[IDXPROM]]
 // NOOMP-NEXT:    store double 0.000000e+00, ptr [[ARRAYIDX]], align 8
 // NOOMP-NEXT:    br label [[FOR_INC:%.*]]
 // NOOMP:       for.inc:
@@ -216,7 +216,7 @@ void foo(void) {
 // NOOMP:       for.body:
 // NOOMP-NEXT:    [[TMP1:%.*]] = load i32, ptr [[I]], align 4
 // NOOMP-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP1]] to i64
-// NOOMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [33554432 x double], ptr @A, i64 0, i64 [[IDXPROM]]
+// NOOMP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr @A, i64 [[IDXPROM]]
 // NOOMP-NEXT:    store double 1.000000e+00, ptr [[ARRAYIDX]], align 8
 // NOOMP-NEXT:    br label [[FOR_INC:%.*]]
 // NOOMP:       for.inc:

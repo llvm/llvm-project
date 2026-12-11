@@ -13,9 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-
 #include "CIROpDefinitions.h"
-
 #include "mlir/IR/DialectImplementation.h"
 
 using namespace mlir;

@@ -4877,8 +4877,7 @@ bool HexagonGlobalSchedulerImpl::tryMultipleInstructions(
 
   LLVM_DEBUG(dbgs() << "\n\tTry Multiple candidates: \n");
 
-  std::sort(CurrentState.PullUpCandidates.begin(),
-            CurrentState.PullUpCandidates.end(), PullUpCandidateSorter());
+  llvm::stable_sort(CurrentState.PullUpCandidates, PullUpCandidateSorter());
   LLVM_DEBUG(CurrentState.dump());
   // Iterate through candidates in sorted order.
   for (SmallVector<PullUpCandidate *, 4>::iterator

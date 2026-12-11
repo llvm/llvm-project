@@ -60,7 +60,8 @@ llvm.func @fuse_trivial_loops(%baseptr: !llvm.ptr, %tc1: i32, %tc2: i32) -> () {
 // CHECK-NEXT:       br label %[[OMP_LOOP_REGION:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:     [[OMP_LOOP_REGION]]:
-// CHECK-NEXT:       %[[VAL_10:.+]] = getelementptr inbounds float, ptr %[[VAL_11:.+]], i32 %[[VAL_4:.+]]
+// CHECK-NEXT:       %[[VAL_10_EXT:.+]] = sext i32 %[[VAL_4:.+]] to i64
+// CHECK-NEXT:       %[[VAL_10:.+]] = getelementptr inbounds [4 x i8], ptr %[[VAL_11:.+]], i64 %[[VAL_10_EXT]]
 // CHECK-NEXT:       store float 4.200000e+01, ptr %[[VAL_10:.+]], align 4
 // CHECK-NEXT:       br label %[[OMP_REGION_CONT:.+]]
 // CHECK-EMPTY:
@@ -75,7 +76,8 @@ llvm.func @fuse_trivial_loops(%baseptr: !llvm.ptr, %tc1: i32, %tc2: i32) -> () {
 // CHECK-NEXT:       br label %[[OMP_LOOP_REGION12:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:     [[OMP_LOOP_REGION12]]:
-// CHECK-NEXT:       %[[VAL_23:.+]] = getelementptr inbounds float, ptr %[[VAL_11:.+]], i32 %[[VAL_4:.+]]
+// CHECK-NEXT:       %[[VAL_23_EXT:.+]] = sext i32 %[[VAL_4:.+]] to i64
+// CHECK-NEXT:       %[[VAL_23:.+]] = getelementptr inbounds [4 x i8], ptr %[[VAL_11:.+]], i64 %[[VAL_23_EXT]]
 // CHECK-NEXT:       store float 2.100000e+01, ptr %[[VAL_23:.+]], align 4
 // CHECK-NEXT:       br label %[[OMP_REGION_CONT11:.+]]
 // CHECK-EMPTY:
