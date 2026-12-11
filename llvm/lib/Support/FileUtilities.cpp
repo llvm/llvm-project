@@ -229,15 +229,42 @@ int llvm::DiffFilesWithTolerance(StringRef NameA,
 
     if (F1P >= File1End || F2P >= File2End) break;
 
-    // Okay, we must have found a difference.  Backup to the start of the
-    // current number each stream is at so that we can compare from the
-    // beginning.
+    // Okay, we must have found a difference.  If one stream stopped just past
+    // the end of a number while the other is still inside one (e.g. "0.25\n"
+    // vs. "0.2500\n"), step it back onto its number so that both numbers are
+    // compared.
+    const char *F1Diff = F1P, *F2Diff = F2P;
+    if (!isNumberChar(*F1P) && isNumberChar(*F2P) && F1P > File1Start &&
+        isNumberChar(F1P[-1]))
+      --F1P;
+    else if (isNumberChar(*F1P) && !isNumberChar(*F2P) && F2P > File2Start &&
+             isNumberChar(F2P[-1]))
+      --F2P;
+
+    // Backup to the start of the current number each stream is at so that we
+    // can compare from the beginning.
     F1P = BackupNumber(F1P, File1Start);
     F2P = BackupNumber(F2P, File2Start);
 
     // Now that we are at the start of the numbers, compare them, exiting if
     // they don't match.
     if (CompareNumbers(F1P, F2P, File1End, File2End, AbsTol, RelTol, Error)) {
+      CompareFailed = true;
+      break;
+    }
+
+    // If neither number extends past the point where the streams diverged,
+    // the difference is not numeric (e.g. "1e+" vs. "1e-", where strtod stops
+    // before the incomplete exponent). Stop rather than rescanning the same
+    // difference forever.
+    if (F1P <= F1Diff && F2P <= F2Diff) {
+      if (Error) {
+        *Error = "FP Comparison failed, not a numeric difference between '";
+        *Error += *F1Diff;
+        *Error += "' and '";
+        *Error += *F2Diff;
+        *Error += "'";
+      }
       CompareFailed = true;
       break;
     }
