@@ -40711,6 +40711,9 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
       computeKnownBitsForPSADBW(LHS, RHS, Known, DemandedElts, DAG, Depth);
       break;
     }
+
+    // DPPS/DPPD - for each lane, demand the imm[7:4] src elements and splat the result
+    // to the dst elements selected by imm[3:0], else zero.
     case Intrinsic::x86_sse41_dppd:
     case Intrinsic::x86_sse41_dpps:
     case Intrinsic::x86_avx_dp_ps_256: {
