@@ -156,7 +156,7 @@ func.func @transpose_dynamic_stride_to_identity(%v : memref<?x?x128xf32, strided
 // -----
 
 func.func @transpose_identity_affine_dynamic_stride_to_identity(%v : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>) {
-  // expected-error @+1 {{result type 'memref<?x?xf32>' is not equivalent to the canonical transposed input type 'memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>'}}
+  // expected-error @+1 {{result type 'memref<?x?xf32>' is not equivalent to the canonical transposed input type 'memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d0 * s0 + d1)>>'}}
   memref.transpose %v (i, j) -> (i, j) : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>> to memref<?x?xf32>
 }
 

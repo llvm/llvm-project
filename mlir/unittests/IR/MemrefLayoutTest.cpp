@@ -173,7 +173,7 @@ TEST(MemRefLayout, canonicalizeStridedLayout) {
       expectedDynInner2D);
   auto dynInner2DReversed =
       MemRefType::get({_, _}, f32, mapAttr(AffineMap::get(2, 1, d1 + d0 * s0)));
-  EXPECT_EQ(dynInner2DReversed.canonicalizeStridedLayout(), dynInner2DReversed);
+  EXPECT_EQ(dynInner2DReversed.canonicalizeStridedLayout(), expectedDynInner2D);
   EXPECT_EQ(
       MemRefType::get({_, _, 128}, f32, strided({_, 128, 1}))
           .canonicalizeStridedLayout(),

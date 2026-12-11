@@ -687,3 +687,9 @@ func.func @memref_transpose_unit_dims_dynamic(%src : memref<?x?x1x1xf32>) -> mem
   %dst = memref.transpose %src (i, j, k, l) -> (i, j, l, k) : memref<?x?x1x1xf32> to memref<?x?x1x1xf32>
   return %dst : memref<?x?x1x1xf32>
 }
+
+// CHECK-LABEL: func @memref_transpose_strided_to_affine_map
+func.func @memref_transpose_strided_to_affine_map(%src : memref<?x?xf32, strided<[1, ?]>>) -> memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>> {
+  %dst = memref.transpose %src (i, j) -> (j, i) : memref<?x?xf32, strided<[1, ?]>> to memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>
+  return %dst : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>
+}
