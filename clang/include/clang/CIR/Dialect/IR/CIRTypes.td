@@ -543,7 +543,7 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
     `!cir.array` represents C/C++ constant arrays.
 
     The element type cannot be a scalable vector, `!cir.sve_count`, or
-    `!cir.svetuple`, whose sizes are not known at compile time. Fixed-length
+    `!cir.sve_tuple`, whose sizes are not known at compile time. Fixed-length
     SVE vectors are allowed.
   }];
 
@@ -748,15 +748,20 @@ def CIR_SveCountType : CIR_Type<"SveCount", "sve_count", [
 // SveTupleType
 //===----------------------------------------------------------------------===//
 
-def CIR_SveTupleType : CIR_Type<"SveTuple", "svetuple", [
+def CIR_SveTupleType : CIR_Type<"SveTuple", "sve_tuple", [
     DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
     DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>
 ]> {
   let summary = "AArch64 SVE tuple type";
   let description = [{
-    `!cir.svetuple` represents an AArch64 SVE tuple type, such as
-    `svint32x2_t` or `svboolx4_t`. A tuple holds 2, 3, or 4 values of the same
-    scalable SVE data or predicate vector type.
+    `!cir.sve_tuple` represents an AArch64 SVE tuple type, such as
+    `svint32x2_t` or `svboolx4_t`. A tuple holds values of one scalable SVE
+    data or predicate vector type:
+
+    - A data tuple holds 2, 3, or 4 `sve_data` vectors of 128 bits per
+      vscale, such as `[4] x !cir.int<s, 32>` or `[16] x !cir.mfp8`.
+    - A predicate tuple holds 2 or 4 `[16] x !cir.int<u, 1>` `sve_predicate`
+      vectors.
 
     A tuple's size is the number of vectors times the size of the vector, and
     its alignment is the alignment of the vector. Like a scalable vector, a
@@ -767,8 +772,8 @@ def CIR_SveTupleType : CIR_Type<"SveTuple", "svetuple", [
     Examples:
 
     ```
-    !cir.svetuple<!cir.vector<[4] x !cir.int<s, 32>, sve_data> x 2>
-    !cir.svetuple<!cir.vector<[16] x !cir.int<u, 1>, sve_predicate> x 4>
+    !cir.sve_tuple<!cir.vector<[4] x !cir.int<s, 32>, sve_data> x 2>
+    !cir.sve_tuple<!cir.vector<[16] x !cir.int<u, 1>, sve_predicate> x 4>
     ```
   }];
 
@@ -1240,7 +1245,7 @@ def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
     it holds, and every member is spelled with its mark.
 
     A member cannot be `!cir.void`, a scalable vector, `!cir.sve_count`, or
-    `!cir.svetuple`. Fixed-length SVE vectors are allowed.
+    `!cir.sve_tuple`. Fixed-length SVE vectors are allowed.
 
     Examples:
 
@@ -1380,7 +1385,7 @@ def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
      - Anonymous: no name and a known body.
 
     A member cannot be `!cir.void`, a scalable vector, `!cir.sve_count`, or
-    `!cir.svetuple`. Fixed-length SVE vectors are allowed.
+    `!cir.sve_tuple`. Fixed-length SVE vectors are allowed.
 
     Padded unions carry an explicit tail-padding type to ensure the LLVM struct
     that models the union has the correct byte size.  The padding type is
