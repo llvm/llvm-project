@@ -442,3 +442,93 @@ module attributes {gpu.container_module} {
     }
   }
 }
+
+// -----
+
+// Activations of a recursive routine would share a slot, whether it calls
+// itself or is called back by a routine it calls: the heap allocation stays.
+
+module attributes {gpu.container_module} {
+  acc.routine @routine_self func(@gang_self) gang
+  acc.routine @routine_a func(@gang_a) gang
+  acc.routine @routine_b func(@gang_b) gang
+
+  gpu.module @cuda_device_mod {
+    func.func private @use(memref<f64>)
+
+    // CHECK-LABEL: gpu.func @gang_self
+    // CHECK-NOT:     memref<f64, #gpu.address_space<workgroup>>
+    // CHECK:         memref.alloc() : memref<f64>
+    // CHECK:         gpu.return
+    gpu.func @gang_self()
+        attributes {acc.specialized_routine = #acc.specialized_routine<@routine_self, <gang_dim1>, "gang_self">} {
+      %c1 = arith.constant 1 : index
+      %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
+      %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)
+      %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+          : () -> !acc.private_type<memref<f64>>
+      acc.compute_region launch(%arg0 = %bx, %arg1 = %tx) ins(%arg2 = %priv)
+          : (!acc.private_type<memref<f64>>) {
+        %local = acc.private_local %arg2
+            {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+            : (!acc.private_type<memref<f64>>) -> memref<f64>
+        "test.conversion_call_op"() {callee = @gang_self} : () -> ()
+        acc.predicate_region {
+          func.call @use(%local) : (memref<f64>) -> ()
+        }
+        acc.yield
+      } <{origin = "acc.routine"}>
+      gpu.return
+    }
+
+    // CHECK-LABEL: gpu.func @gang_a
+    // CHECK-NOT:     memref<f64, #gpu.address_space<workgroup>>
+    // CHECK:         memref.alloc() : memref<f64>
+    // CHECK:         gpu.return
+    gpu.func @gang_a()
+        attributes {acc.specialized_routine = #acc.specialized_routine<@routine_a, <gang_dim1>, "gang_a">} {
+      %c1 = arith.constant 1 : index
+      %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
+      %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)
+      %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+          : () -> !acc.private_type<memref<f64>>
+      acc.compute_region launch(%arg0 = %bx, %arg1 = %tx) ins(%arg2 = %priv)
+          : (!acc.private_type<memref<f64>>) {
+        %local = acc.private_local %arg2
+            {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+            : (!acc.private_type<memref<f64>>) -> memref<f64>
+        "test.conversion_call_op"() {callee = @gang_b} : () -> ()
+        acc.predicate_region {
+          func.call @use(%local) : (memref<f64>) -> ()
+        }
+        acc.yield
+      } <{origin = "acc.routine"}>
+      gpu.return
+    }
+
+    // CHECK-LABEL: gpu.func @gang_b
+    // CHECK-NOT:     memref<f64, #gpu.address_space<workgroup>>
+    // CHECK:         memref.alloc() : memref<f64>
+    // CHECK:         gpu.return
+    gpu.func @gang_b()
+        attributes {acc.specialized_routine = #acc.specialized_routine<@routine_b, <gang_dim1>, "gang_b">} {
+      %c1 = arith.constant 1 : index
+      %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
+      %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)
+      %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+          : () -> !acc.private_type<memref<f64>>
+      acc.compute_region launch(%arg0 = %bx, %arg1 = %tx) ins(%arg2 = %priv)
+          : (!acc.private_type<memref<f64>>) {
+        %local = acc.private_local %arg2
+            {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+            : (!acc.private_type<memref<f64>>) -> memref<f64>
+        "test.conversion_call_op"() {callee = @gang_a} : () -> ()
+        acc.predicate_region {
+          func.call @use(%local) : (memref<f64>) -> ()
+        }
+        acc.yield
+      } <{origin = "acc.routine"}>
+      gpu.return
+    }
+  }
+}

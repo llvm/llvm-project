@@ -2923,16 +2923,29 @@ Value ACCCGToGPULowering::allocateRoutineSharedSlot(
   // Activations of a recursive routine would share the slot.
   if (!routineCallsItself) {
     StringRef funcName = gpuFuncOp.getName();
-    routineCallsItself =
-        gpuFuncOp
-            .walk([&](CallOpInterface call) {
-              auto callee = dyn_cast_if_present<SymbolRefAttr>(
-                  call.getCallableForCallee());
-              return callee && callee.getLeafReference() == funcName
-                         ? WalkResult::interrupt()
-                         : WalkResult::advance();
-            })
-            .wasInterrupted();
+    // Follow the routines it calls: they may call it back.
+    DenseSet<StringAttr> seen;
+    SmallVector<Operation *> worklist = {gpuFuncOp};
+    routineCallsItself = false;
+    while (!*routineCallsItself && !worklist.empty())
+      routineCallsItself =
+          worklist.pop_back_val()
+              ->walk([&](CallOpInterface call) {
+                auto callee = dyn_cast_if_present<SymbolRefAttr>(
+                    call.getCallableForCallee());
+                if (!callee)
+                  return WalkResult::advance();
+                if (callee.getLeafReference() == funcName)
+                  return WalkResult::interrupt();
+                auto calleeFunc =
+                    SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(
+                        call, callee);
+                if (calleeFunc && !calleeFunc.isExternal() &&
+                    seen.insert(callee.getLeafReference()).second)
+                  worklist.push_back(calleeFunc);
+                return WalkResult::advance();
+              })
+              .wasInterrupted();
   }
   if (*routineCallsItself)
     return {};
