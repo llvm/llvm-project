@@ -1608,6 +1608,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::SPLAT_VECTOR, VT, Legal);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
       setOperationAction(ISD::SELECT, VT, Custom);
       setOperationAction(ISD::SETCC, VT, Custom);
       setOperationAction(ISD::SDIV, VT, Custom);
@@ -1806,6 +1807,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::VECREDUCE_FMUL, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
       setVectorInterleaveAction(
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {2, 3, 4}, VT,
           Custom);
@@ -1875,6 +1877,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
           Custom);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
     }
 
     // Direct patterns exist for quad broadcasts.
@@ -2072,6 +2075,14 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
     setOperationPromotedToType(ISD::VECTOR_SPLICE_LEFT, MVT::nxv16i1,
                                MVT::nxv16i8);
     setOperationPromotedToType(ISD::VECTOR_SPLICE_RIGHT, MVT::nxv16i1,
+                               MVT::nxv16i8);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv2i1,
+                               MVT::nxv2i64);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv4i1,
+                               MVT::nxv4i32);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv8i1,
+                               MVT::nxv8i16);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv16i1,
                                MVT::nxv16i8);
 
     setOperationAction(ISD::VSCALE, MVT::i32, Custom);
@@ -2379,8 +2390,9 @@ void AArch64TargetLowering::addTypeForNEON(MVT VT) {
           Custom);
   }
   setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
-  // NEON has no 64-bit multiply to form the byte indices.
-  if (VT.getScalarSizeInBits() < 64)
+  // NEON has no 64-bit multiply to form the byte indices; SVE TBL needs none.
+  if (VT.getScalarSizeInBits() < 64 ||
+      Subtarget->isSVEorStreamingSVEAvailable())
     setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
   setOperationAction(ISD::EXTRACT_SUBVECTOR, VT, Custom);
   setOperationAction(ISD::SRA, VT, Custom);
@@ -2688,6 +2700,7 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::VECREDUCE_UMIN, VT, Default);
   setOperationAction(ISD::VECREDUCE_XOR, VT, Default);
   setOperationAction(ISD::VECTOR_SHUFFLE, VT, Default);
+  setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Default);
   setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Default);
   setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Default);
   setOperationAction(ISD::VSELECT, VT, Default);
@@ -16484,11 +16497,25 @@ AArch64TargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
   SDValue Mask = Op.getOperand(1);
   SDLoc DL(Op);
 
-  assert((VT.is64BitVector() || VT.is128BitVector()) &&
-         "Unexpected VECTOR_SHUFFLE_VAR");
+  if (VT.isScalableVector()) {
+    // Type legalisation leaves only predicate masks without isel patterns.
+    if (Mask.getValueType().getVectorElementType() != MVT::i1)
+      return Op;
+    EVT IdxVT = getPackedSVEVectorVT(VT.getVectorElementCount());
+    return DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V,
+                       DAG.getNode(ISD::ZERO_EXTEND, DL, IdxVT, Mask));
+  }
 
   EVT IdxVT = VT.changeVectorElementTypeToInteger();
   SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IdxVT);
+
+  // Prefer SVE TBL, which indexes elements rather than bytes.
+  if (Subtarget->isSVEorStreamingSVEAvailable())
+    return LowerToScalableOp(
+        DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V, Idx), DAG);
+
+  assert((VT.is64BitVector() || VT.is128BitVector()) &&
+         "Unexpected VECTOR_SHUFFLE_VAR");
 
   // TBL indexes bytes. Multiplying by EltBytes splatted into each byte puts
   // Idx * EltBytes in every byte of the lane; adding <0, 1, ...> gives the
@@ -35721,7 +35748,8 @@ SDValue AArch64TargetLowering::LowerToScalableOp(SDValue Op,
     assert(V.getValueType().isFixedLengthVector() &&
            isTypeLegal(V.getValueType()) &&
            "Only fixed length vectors are supported!");
-    Ops.push_back(convertToScalableVector(DAG, ContainerVT, V));
+    Ops.push_back(convertToScalableVector(
+        DAG, getContainerForFixedLengthVector(DAG, V.getValueType()), V));
   }
 
   auto ScalableRes =
