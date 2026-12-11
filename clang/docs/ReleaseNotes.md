@@ -1491,6 +1491,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The in-class initialization of a static data member is now treated as
   manifestly constant-evaluated when appropriate.
 
+- Correctly serialize immediate functions in modules.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`

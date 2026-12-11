@@ -294,7 +294,8 @@ def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
     operation is named by the `allocation-op` option and defaults to
     `memref.alloc`, which builds `memref.dealloc`. The pass fails if that
     operation is unknown, does not implement the interface, or builds no
-    deallocation. Next to deallocations, it may also emit operations from the
+    deallocation, or if a buffer's type builds no allocation id. Next to
+    deallocations, it may also emit operations from the
     `arith`, `scf`, and `func` dialects to build conditional deallocations and
     library functions to avoid code-size blow-up.
   }];
