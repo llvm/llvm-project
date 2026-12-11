@@ -297,6 +297,20 @@ define i32 @select_feeds_maximum_insignificant(float %a, float %b, float %c) {
   ret i32 %r
 }
 
+define i32 @select_feeds_minimum_insignificant(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_minimum_insignificant(
+; CHECK-NEXT:    [[S:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[A:%.*]], float [[B:%.*]])
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.minimum.f32(float [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.minimum.f32(float %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
 define float @select_feeds_maximum_observable(float %a, float %b, float %c) {
 ; CHECK-LABEL: @select_feeds_maximum_observable(
 ; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]

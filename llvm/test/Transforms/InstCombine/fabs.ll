@@ -2006,6 +2006,38 @@ define float @test_fabs_used_by_maxnum(float %x, float %y) {
   ret float %max
 }
 
+; With a = -0.0 and b = -1.0, maxnum must return -0.0 (issue #250272).
+define double @test_fabs_used_by_maxnum_nsz(double %a, double %b) {
+; CHECK-LABEL: @test_fabs_used_by_maxnum_nsz(
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt double [[A:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[N:%.*]] = fneg double [[A]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], double [[N]], double [[A]]
+; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.maxnum.f64(double [[R]], double [[B:%.*]])
+; CHECK-NEXT:    ret double [[M]]
+;
+  %c = fcmp olt double %a, 0.0
+  %n = fneg double %a
+  %r = select i1 %c, double %n, double %a
+  %m = call nsz double @llvm.maxnum.f64(double %r, double %b)
+  ret double %m
+}
+
+; With a = +0.0 and b = +1.0, minnum must return +0.0.
+define double @test_fneg_fabs_used_by_minnum_nsz(double %a, double %b) {
+; CHECK-LABEL: @test_fneg_fabs_used_by_minnum_nsz(
+; CHECK-NEXT:    [[C:%.*]] = fcmp ogt double [[A:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[N:%.*]] = fneg double [[A]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], double [[N]], double [[A]]
+; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.minnum.f64(double [[R]], double [[B:%.*]])
+; CHECK-NEXT:    ret double [[M]]
+;
+  %c = fcmp ogt double %a, 0.0
+  %n = fneg double %a
+  %r = select i1 %c, double %n, double %a
+  %m = call nsz double @llvm.minnum.f64(double %r, double %b)
+  ret double %m
+}
+
 define float @test_fabs_used_by_canonicalize(float %x) {
 ; CHECK-LABEL: @test_fabs_used_by_canonicalize(
 ; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[X:%.*]], 0.000000e+00
