@@ -1532,7 +1532,8 @@ void hlfir::genNoAliasAssignment(
 
 std::pair<hlfir::Entity, bool>
 hlfir::createTempFromMold(mlir::Location loc, fir::FirOpBuilder &builder,
-                          hlfir::Entity mold) {
+                          hlfir::Entity mold,
+                          std::optional<std::int64_t> alignment) {
   assert(!mold.isAssumedRank() &&
          "cannot create temporary from assumed-rank mold");
   llvm::SmallVector<mlir::Value> lenParams;
@@ -1568,7 +1569,7 @@ hlfir::createTempFromMold(mlir::Location loc, fir::FirOpBuilder &builder,
   auto [base, isHeapAlloc] = builder.createAndDeclareTemp(
       loc, mold.getElementOrSequenceType(), shape, extents, lenParams,
       genTempDeclareOp, mold.isPolymorphic() ? mold.getBase() : nullptr,
-      useStack, tmpName);
+      useStack, tmpName, alignment);
   return {hlfir::Entity{base}, isHeapAlloc};
 }
 
