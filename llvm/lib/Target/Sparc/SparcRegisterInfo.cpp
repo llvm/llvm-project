@@ -46,9 +46,6 @@ SparcRegisterInfo::getRTCallPreservedMask(CallingConv::ID CC) const {
 BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   BitVector Reserved(getNumRegs());
   const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
-  // FIXME: G1 no longer needs to be reserved.
-  Reserved.set(SP::G1);
-
   // G1-G4 can be used in applications.
   if (Subtarget.getCLOpts().reserve_app_registers) {
     Reserved.set(SP::G2);
