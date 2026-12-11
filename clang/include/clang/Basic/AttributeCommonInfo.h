@@ -72,7 +72,18 @@ public:
     IgnoredAttribute,
     UnknownAttribute,
   };
-  enum class Scope { NONE, CLANG, GNU, MSVC, OMP, HLSL, VK, GSL, RISCV };
+  enum class Scope {
+    NONE,
+    CLANG,
+    GNU,
+    MSVC,
+    OMP,
+    HLSL,
+    VK,
+    GSL,
+    RISCV,
+    SAFETY // [Safe C++] [[safety::...]]
+  };
   enum class AttrArgsInfo {
     None,
     Optional,

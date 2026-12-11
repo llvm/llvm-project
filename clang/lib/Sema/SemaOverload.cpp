@@ -16166,6 +16166,16 @@ ExprResult Sema::CreateOverloadedBinOp(SourceLocation OpLoc,
             Arg0 = PerformImplicitObjectArgumentInitialization(
                 Args[0], /*Qualifier=*/std::nullopt, Best->FoundDecl, Method);
           }
+          // Safe C++: copy assignment from an lvalue is an implicit copy,
+          // as copy construction is. (A by-value parameter is checked when
+          // it is copy-constructed.)
+          if (Method->isCopyAssignmentOperator() &&
+              FnDecl->getParamDecl(ParamIdx)->getType()->isReferenceType() &&
+              isSafeCxxImplicitCopyRestricted(Method, Args[1], OpLoc))
+            Diag(Args[1]->getExprLoc(), diag::err_safecxx_implicit_copy)
+                << Args[1]->getType().getUnqualifiedType()
+                << Args[1]->getSourceRange()
+                << FixItHint::CreateInsertion(Args[1]->getBeginLoc(), "cpy ");
           Arg1 = PerformCopyInitialization(
               InitializedEntity::InitializeParameter(
                   Context, FnDecl->getParamDecl(ParamIdx)),

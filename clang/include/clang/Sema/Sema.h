@@ -8976,11 +8976,12 @@ public:
 
   /// Safe C++: under `#feature on safety`, copying an lvalue of a type that
   /// isn't trivially copyable needs `cpy` (or `rel` to relocate instead).
-  /// Returns true when the copy constructor \p Ctor applied to the lvalue
-  /// \p Arg is such an implicit copy: \p Loc is in a file with the
-  /// feature, the context is evaluated and not SFINAE, and the copy isn't
-  /// in an implicit or defaulted function or being built for `cpy`.
-  bool isSafeCxxImplicitCopyRestricted(const CXXConstructorDecl *Ctor,
+  /// Returns true when the copy constructor or copy assignment operator
+  /// \p Fn applied to the lvalue \p Arg is such an implicit copy: \p Loc
+  /// is in a file with the feature, the context is evaluated and not
+  /// SFINAE, the copy isn't in an implicit or defaulted function or being
+  /// built for `cpy`, and the class isn't marked `[[safety::copy]]`.
+  bool isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
                                        const Expr *Arg, SourceLocation Loc);
 
   /// Safe C++: set while building the copy that `cpy` requests.

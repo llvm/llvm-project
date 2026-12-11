@@ -1132,11 +1132,13 @@ ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {
   return PE;
 }
 
-bool Sema::isSafeCxxImplicitCopyRestricted(const CXXConstructorDecl *Ctor,
+bool Sema::isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
                                            const Expr *Arg,
                                            SourceLocation Loc) {
-  if (SafeCxxAllowImplicitCopy || !Ctor || !Arg || !Ctor->isCopyConstructor() ||
-      !Arg->isLValue())
+  if (SafeCxxAllowImplicitCopy || !Fn || !Arg || !Arg->isLValue())
+    return false;
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(Fn);
+  if (Ctor ? !Ctor->isCopyConstructor() : !Fn->isCopyAssignmentOperator())
     return false;
   if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
     return false;
@@ -1151,7 +1153,11 @@ bool Sema::isSafeCxxImplicitCopyRestricted(const CXXConstructorDecl *Ctor,
   if (const auto *FD = dyn_cast_or_null<FunctionDecl>(CurContext);
       FD && (FD->isImplicit() || FD->isDefaulted()))
     return false;
-  return !QualType(Context.getCanonicalTagType(Ctor->getParent()))
+  // [[safety::copy]] makes copies of the type implicit.
+  const CXXRecordDecl *RD = Fn->getParent();
+  if (RD->hasAttr<SafeCxxCopyAttr>())
+    return false;
+  return !QualType(Context.getCanonicalTagType(RD))
               .isTriviallyCopyableType(Context);
 }
 

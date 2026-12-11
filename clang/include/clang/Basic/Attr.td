@@ -941,6 +941,15 @@ def AlignMac68k : InheritableAttr {
 // a relocation constructor declared '= default'. These are recorded here
 // rather than as defaulted functions: they have no definition to
 // synthesize.
+// [Safe C++] [[safety::copy]] on a class: copies of an lvalue of the class
+// don't need 'cpy' in a file with '#feature on safety'.
+def SafeCxxCopy : InheritableAttr {
+  let Spellings = [CXX11<"safety", "copy">];
+  let Subjects = SubjectList<[Struct]>;
+  let SimpleHandler = 1;
+  let Documentation = [SafeCxxCopyDocs];
+}
+
 def SafeCxxSpecialDefinition : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

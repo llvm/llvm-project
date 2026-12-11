@@ -8224,6 +8224,29 @@ __global__ __no_cluster__ void kernel(...) {
   }];
 }
 
+def SafeCxxCopyDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "safety::copy";
+  let Content = [{
+In a file with ``#feature on safety``, copying an lvalue whose type is not
+trivially copyable must be written with ``cpy`` (or replaced by a relocation
+with ``rel``). ``[[safety::copy]]`` on a class allows such copies of that
+class to be implicit, as they are in standard C++: copy initialization and
+copy assignment from an lvalue are accepted without ``cpy``.
+
+.. code-block:: c++
+
+  #feature on safety
+  struct [[safety::copy]] Handle {
+    Handle(const Handle&);
+    ~Handle();
+  };
+  void f(Handle h) {
+    Handle h2 = h; // OK; without the attribute, write 'cpy h'.
+  }
+  }];
+}
+
 def LifetimeOwnerDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{
