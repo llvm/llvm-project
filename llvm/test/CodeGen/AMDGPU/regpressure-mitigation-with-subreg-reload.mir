@@ -49,7 +49,7 @@ body:             |
     ; CHECK-NEXT: [[COPY4:%[0-9]+]].sub3:vreg_128 = COPY [[SI_SPILL_V32_RESTORE6]]
     ; CHECK-NEXT: [[COPY5:%[0-9]+]]:vreg_128 = lr-split COPY [[COPY4]]
     ; CHECK-NEXT: $vgpr31 = COPY [[COPY]]
-    ; CHECK-NEXT: INLINEASM &"; use v1", sideeffect attdialect, regdef:VS_16_Lo128, $vgpr1
+    ; CHECK-NEXT: INLINEASM &"; use v1", sideeffect attdialect, regdef:VS_16_LO16, $vgpr1
     ; CHECK-NEXT: [[SI_SPILL_V64_RESTORE1:%[0-9]+]]:vreg_64 = SI_SPILL_V64_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s64) from %stack.0, align 4, addrspace 5)
     ; CHECK-NEXT: FLAT_STORE_DWORDX4 [[SI_SPILL_V64_RESTORE1]], [[COPY5]], 0, 0, implicit $exec, implicit $flat_scr
     ; CHECK-NEXT: SI_RETURN
