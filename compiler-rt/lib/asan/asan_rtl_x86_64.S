@@ -16,6 +16,7 @@
 
 #define BEGINF(reg, op, s, i) \
 .section .text.FNAME(reg, op, s, i),"ax",@progbits ;\
+.p2align 5 ;\
 .globl  FNAME(reg, op, s, i) ;\
 .hidden  FNAME(reg, op, s, i) ;\
 ASM_TYPE_FUNCTION(FNAME(reg, op, s, i)) ;\
