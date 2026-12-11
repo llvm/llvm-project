@@ -611,7 +611,7 @@ functions:
       - type: ssize_t
   - name: setdomainname
     standards:
-      - gnu
+      - bsd
     return_type: int
     arguments:
       - type: const char *
