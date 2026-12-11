@@ -1372,10 +1372,27 @@ struct ConvertVectorTransferRead final
         getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices),
         newPadding);
 
+    Operation *readOp = newRead;
+    if (!foldedIntraVectorOffset) {
+      // The intra offset is only known at runtime, so `numElements` is sized
+      // for its largest value. For a smaller offset, the last container element
+      // may hold no original element and lie past the end of the buffer, so
+      // read only the elements that are needed.
+      AffineExpr s0;
+      bindSymbols(rewriter.getContext(), s0);
+      OpFoldResult numNeededElems = affine::makeComposedFoldedAffineApply(
+          rewriter, loc, (s0 + origElements).ceilDiv(emulatedPerContainerElem),
+          {linearizedInfo.intraDataOffset});
+      Value mask = vector::CreateMaskOp::create(
+          rewriter, loc, VectorType::get(numElements, rewriter.getI1Type()),
+          {numNeededElems});
+      readOp = vector::maskOperation(rewriter, newRead, mask);
+    }
+
     auto bitCast = vector::BitCastOp::create(
         rewriter, loc,
         VectorType::get(numElements * emulatedPerContainerElem, emulatedElemTy),
-        newRead);
+        readOp->getResult(0));
 
     Value result = bitCast->getResult(0);
     if (!foldedIntraVectorOffset) {
