@@ -3328,14 +3328,10 @@ static std::optional<Instruction *> instCombineSVESDIV(InstCombiner &IC,
   if (DivisorValue == -1)
     return std::nullopt;
   if (DivisorValue == 1)
-    IC.replaceInstUsesWith(II, Vec);
+    return IC.replaceInstUsesWith(II, Vec);
 
-  if (Divisor.isPowerOf2()) {
-    Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
-    auto ASRD = IC.Builder.CreateIntrinsic(
-        Intrinsic::aarch64_sve_asrd, {II.getType()}, {Pred, Vec, DivisorLog2});
-    return IC.replaceInstUsesWith(II, ASRD);
-  }
+  // Handle negative power-of-two values first so SIGNED_MIN (i.e. 0x800...) is
+  // not interpreted as a positive divisor.
   if (Divisor.isNegatedPowerOf2()) {
     Divisor.negate();
     Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
@@ -3344,6 +3340,12 @@ static std::optional<Instruction *> instCombineSVESDIV(InstCombiner &IC,
     auto NEG = IC.Builder.CreateIntrinsic(
         Intrinsic::aarch64_sve_neg, {ASRD->getType()}, {ASRD, Pred, ASRD});
     return IC.replaceInstUsesWith(II, NEG);
+  }
+  if (Divisor.isPowerOf2()) {
+    Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
+    auto ASRD = IC.Builder.CreateIntrinsic(
+        Intrinsic::aarch64_sve_asrd, {II.getType()}, {Pred, Vec, DivisorLog2});
+    return IC.replaceInstUsesWith(II, ASRD);
   }
 
   return std::nullopt;

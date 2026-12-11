@@ -91,7 +91,8 @@ define <vscale x 4 x i32> @divide_by_m1(<vscale x 4 x i1> %p, <vscale x 4 x i32>
 define <vscale x 4 x i32> @divide_by_signed_min(<vscale x 4 x i1> %p, <vscale x 4 x i32> %a) #0 {
 ; CHECK-LABEL: @divide_by_signed_min(
 ; CHECK-NEXT:    [[OUT:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.asrd.nxv4i32(<vscale x 4 x i1> [[P:%.*]], <vscale x 4 x i32> [[A:%.*]], i32 31)
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUT]]
+; CHECK-NEXT:    [[OUT1:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.neg.nxv4i32(<vscale x 4 x i32> [[OUT]], <vscale x 4 x i1> [[P]], <vscale x 4 x i32> [[OUT]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUT1]]
 ;
   %out = call <vscale x 4 x i32> @llvm.aarch64.sve.sdiv.nxv4i32(<vscale x 4 x i1> %p, <vscale x 4 x i32> %a, <vscale x 4 x i32> splat (i32 -2147483648))
   ret <vscale x 4 x i32> %out
