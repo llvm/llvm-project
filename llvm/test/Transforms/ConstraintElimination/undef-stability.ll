@@ -16,14 +16,12 @@ declare i64 @llvm.umin.i64(i64, i64)
 
 @g = global [4 x i8] zeroinitializer
 
-; FIXME: miscompiled. The usub.with.overflow becomes sub nuw %v, %v, but %u
-; may be undef, so the two reads of %v can be 0 and -128: the sub wraps and
-; is poison, and %low can be 1 where it is always 0. Keep the intrinsic.
 define i8 @usub_same_operand_maybe_undef(i8 %u) {
 ; CHECK-LABEL: define i8 @usub_same_operand_maybe_undef(
 ; CHECK-SAME: i8 [[U:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], -128
-; CHECK-NEXT:    [[TMP1:%.*]] = sub nuw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.usub.with.overflow.i8(i8 [[V]], i8 [[V]])
+; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
 ; CHECK-NEXT:    [[STABLE:%.*]] = freeze i8 [[TMP1]]
 ; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[STABLE]], 1
 ; CHECK-NEXT:    ret i8 [[LOW]]
@@ -66,7 +64,8 @@ define i8 @usub_same_operand_phi_cycle_noundef(i8 noundef %a, i8 noundef %b) {
 ; CHECK-NEXT:    [[C:%.*]] = call i1 @cond()
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub nuw i8 [[P]], [[P]]
+; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.usub.with.overflow.i8(i8 [[P]], i8 [[P]])
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
 ; CHECK-NEXT:    ret i8 [[TMP0]]
 ;
 entry:
@@ -84,9 +83,6 @@ exit:
   ret i8 %r
 }
 
-; FIXME: miscompiled. The usub.with.overflow becomes sub nuw %p, %p, but %p
-; can read %q, which reads %u, and %u may be undef: the two reads of %p can
-; differ, so the sub wraps and is poison. Keep the intrinsic.
 define i8 @usub_same_operand_phi_cycle_maybe_undef(i8 noundef %a, i8 %u) {
 ; CHECK-LABEL: define i8 @usub_same_operand_phi_cycle_maybe_undef(
 ; CHECK-SAME: i8 noundef [[A:%.*]], i8 [[U:%.*]]) {
@@ -98,7 +94,8 @@ define i8 @usub_same_operand_phi_cycle_maybe_undef(i8 noundef %a, i8 %u) {
 ; CHECK-NEXT:    [[C:%.*]] = call i1 @cond()
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[R:%.*]] = sub nuw i8 [[P]], [[P]]
+; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.usub.with.overflow.i8(i8 [[P]], i8 [[P]])
+; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
 entry:
@@ -118,16 +115,14 @@ exit:
   ret i8 %r
 }
 
-; FIXME: miscompiled. ssub.with.overflow(%e, 1) becomes sub nsw %e, 1 on the
-; proof that %e = %v + ~%v is -1, but %u may be undef, so the two reads of %v
-; can differ, %e can be -128 and the sub nsw is poison. Keep the intrinsic.
 define i8 @ssub_xor_complement_maybe_undef(i8 %u) {
 ; CHECK-LABEL: define i8 @ssub_xor_complement_maybe_undef(
 ; CHECK-SAME: i8 [[U:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], 127
 ; CHECK-NEXT:    [[NOT:%.*]] = xor i8 [[V]], -1
 ; CHECK-NEXT:    [[E:%.*]] = add nsw i8 [[V]], [[NOT]]
-; CHECK-NEXT:    [[TMP1:%.*]] = sub nsw i8 [[E]], 1
+; CHECK-NEXT:    [[P:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[E]], i8 1)
+; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i8, i1 } [[P]], 0
 ; CHECK-NEXT:    ret i8 [[TMP1]]
 ;
   %v = and i8 %u, 127      ; %u may be undef: each use of %v can see 0 to 127
@@ -158,16 +153,14 @@ define i8 @ssub_xor_complement_frozen(i8 %u) {
   ret i8 %r
 }
 
-; FIXME: miscompiled. smin(%e, %w) folds to %e on the proof that %e is %w,
-; which cancels %u; %x may be undef, so the reads of %u can differ and %e can
-; be above %w (%w = 0, %e = 2). Keep the smin.
 define i8 @smin_cancel_across_operands_maybe_undef(i8 noundef %w, i8 %x) {
 ; CHECK-LABEL: define i8 @smin_cancel_across_operands_maybe_undef(
 ; CHECK-SAME: i8 noundef [[W:%.*]], i8 [[X:%.*]]) {
 ; CHECK-NEXT:    [[U:%.*]] = and i8 [[X]], 127
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[W]], [[U]]
 ; CHECK-NEXT:    [[E:%.*]] = add nsw i8 [[U]], [[D]]
-; CHECK-NEXT:    ret i8 [[E]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smin.i8(i8 [[E]], i8 [[W]])
+; CHECK-NEXT:    ret i8 [[M]]
 ;
   %u = and i8 %x, 127    ; %x may be undef: each use of %u can see 0 to 127
   %d = sub nsw i8 %w, %u ; can see %u = 0, so %d = %w
@@ -193,21 +186,19 @@ define i8 @smin_cancel_across_operands_frozen(i8 noundef %w, i8 %x) {
   ret i8 %r
 }
 
-; FIXME: miscompiled. %m1 folds to %e as in the function above, so @use sees
-; %e where it must see smin(%e, %w). After the switch %u is not undef
-; (branching on undef is UB), so folding %m2 to %e is right.
 define i8 @smin_cancel_after_switch_on_operand(i8 noundef %w, i8 %x) {
 ; CHECK-LABEL: define i8 @smin_cancel_after_switch_on_operand(
 ; CHECK-SAME: i8 noundef [[W:%.*]], i8 [[X:%.*]]) {
 ; CHECK-NEXT:    [[U:%.*]] = and i8 [[X]], 127
 ; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[W]], [[U]]
 ; CHECK-NEXT:    [[E:%.*]] = add nsw i8 [[U]], [[D]]
-; CHECK-NEXT:    call void @use(i8 [[E]])
+; CHECK-NEXT:    [[M1:%.*]] = call i8 @llvm.smin.i8(i8 [[E]], i8 [[W]])
+; CHECK-NEXT:    call void @use(i8 [[M1]])
 ; CHECK-NEXT:    call void @may_exit()
 ; CHECK-NEXT:    switch i8 [[U]], label %[[CONT:.*]] [
 ; CHECK-NEXT:    ]
 ; CHECK:       [[CONT]]:
-; CHECK-NEXT:    [[R:%.*]] = add i8 [[E]], [[E]]
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[M1]], [[E]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %u = and i8 %x, 127    ; %x may be undef: each use of %u can see 0 to 127
@@ -225,14 +216,11 @@ cont:
   ret i8 %r
 }
 
-; FIXME: miscompiled. sub %v, %v gets nuw, but %u may be undef, so the two
-; reads of %v can be 0 and -128: the sub wraps and is poison, and %low can be
-; 1 where it is always 0. Drop the nuw.
 define i8 @sub_same_operand_maybe_undef(i8 %u) {
 ; CHECK-LABEL: define i8 @sub_same_operand_maybe_undef(
 ; CHECK-SAME: i8 [[U:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], -128
-; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[D:%.*]] = sub i8 [[V]], [[V]]
 ; CHECK-NEXT:    [[F:%.*]] = freeze i8 [[D]]
 ; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[F]], 1
 ; CHECK-NEXT:    ret i8 [[LOW]]
@@ -260,14 +248,11 @@ define i8 @sub_same_operand_noundef(i8 noundef %a) {
   ret i8 %low
 }
 
-; FIXME: miscompiled. usub.sat(%v, %v) becomes sub nuw %v, %v, but %u may be
-; undef, so the two reads of %v can be 0 and -128: the sub wraps and is
-; poison, and %low can be 1 where it is always 0. Keep the usub.sat.
 define i8 @usub_sat_same_operand_maybe_undef(i8 %u) {
 ; CHECK-LABEL: define i8 @usub_sat_same_operand_maybe_undef(
 ; CHECK-SAME: i8 [[U:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], -128
-; CHECK-NEXT:    [[S:%.*]] = sub nuw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.usub.sat.i8(i8 [[V]], i8 [[V]])
 ; CHECK-NEXT:    [[F:%.*]] = freeze i8 [[S]]
 ; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[F]], 1
 ; CHECK-NEXT:    ret i8 [[LOW]]
@@ -296,16 +281,12 @@ define i8 @usub_sat_same_operand_noundef(i8 noundef %a) {
   ret i8 %low
 }
 
-; FIXME: miscompiled. usub.sat(%v, %m) becomes sub nuw %v, %m on the proof
-; that %m = umin(%v, %y) <=u %v, which splits the umin and cancels the two
-; reads of %v; %u may be undef, so %m can read %v = -128 while the sub reads
-; 0: the sub wraps and is poison. Keep the usub.sat.
 define i8 @usub_sat_from_split_umin_maybe_undef(i8 %u, i8 noundef %y) {
 ; CHECK-LABEL: define i8 @usub_sat_from_split_umin_maybe_undef(
 ; CHECK-SAME: i8 [[U:%.*]], i8 noundef [[Y:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], -128
 ; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.umin.i8(i8 [[V]], i8 [[Y]])
-; CHECK-NEXT:    [[S:%.*]] = sub nuw i8 [[V]], [[M]]
+; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.usub.sat.i8(i8 [[V]], i8 [[M]])
 ; CHECK-NEXT:    [[STABLE:%.*]] = freeze i8 [[S]]
 ; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[STABLE]], 1
 ; CHECK-NEXT:    ret i8 [[LOW]]
@@ -390,15 +371,12 @@ define i8 @umin_lshr_fact_noundef_operand(i8 noundef %b) {
   ret i8 %m
 }
 
-; FIXME: miscompiled. The result becomes sub nuw %v, %v, but %u may be undef,
-; so the two reads of %v can differ: the sub wraps and is poison, and %low
-; can be 1 where it is always 0. Keep the intrinsic's result; folding the
-; flag to false is right, as %s is even either way.
 define i8 @usub_overflow_flag_and_result(i8 %u) {
 ; CHECK-LABEL: define i8 @usub_overflow_flag_and_result(
 ; CHECK-SAME: i8 [[U:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], -128
-; CHECK-NEXT:    [[TMP1:%.*]] = sub nuw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.usub.with.overflow.i8(i8 [[V]], i8 [[V]])
+; CHECK-NEXT:    [[TMP1:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
 ; CHECK-NEXT:    [[S:%.*]] = select i1 false, i8 0, i8 [[TMP1]]
 ; CHECK-NEXT:    [[F:%.*]] = freeze i8 [[S]]
 ; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[F]], 1
@@ -573,8 +551,8 @@ define i8 @smax_from_per_read_sign(i8 noundef %w, i8 %u, i8 %v) {
 ; CHECK-NEXT:    br i1 [[POS]], label %[[L1:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[L1]]:
 ; CHECK-NEXT:    [[X:%.*]] = and i8 [[U]], 127
-; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[X]], [[X]]
-; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i8 [[W]], [[D]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[X]], [[X]]
+; CHECK-NEXT:    [[A:%.*]] = add nsw i8 [[W]], [[D]]
 ; CHECK-NEXT:    [[C:%.*]] = icmp samesign ugt i8 [[A]], [[V]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE]]
 ; CHECK:       [[THEN]]:
@@ -641,8 +619,8 @@ define i8 @smin_from_per_read_fact_on_second_operand(i8 noundef %w, i8 noundef %
 ; CHECK-NEXT:    br i1 [[POS]], label %[[L1:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[L1]]:
 ; CHECK-NEXT:    [[X:%.*]] = and i8 [[U]], 127
-; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[X]], [[X]]
-; CHECK-NEXT:    [[S:%.*]] = add nuw nsw i8 [[W]], [[D]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[X]], [[X]]
+; CHECK-NEXT:    [[S:%.*]] = add nsw i8 [[W]], [[D]]
 ; CHECK-NEXT:    [[C1:%.*]] = icmp samesign ugt i8 [[S]], [[V]]
 ; CHECK-NEXT:    br i1 [[C1]], label %[[L2:.*]], label %[[EXIT]]
 ; CHECK:       [[L2]]:
@@ -739,14 +717,11 @@ define i8 @smax_of_sub_from_smin_fact(i8 noundef %w0) {
   ret i8 %m
 }
 
-; FIXME: miscompiled. sub %v, %v gets nuw nsw, but %u may be undef, so the two
-; reads of %v can differ: the sub is poison, and srem of it by %n = -1 is UB.
-; Drop the flags.
 define i8 @add_nsw_from_srem_sign_of_cancelled_sub(i8 noundef %n, i8 %u) {
 ; CHECK-LABEL: define i8 @add_nsw_from_srem_sign_of_cancelled_sub(
 ; CHECK-SAME: i8 noundef [[N:%.*]], i8 [[U:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = and i8 [[U]], 127
-; CHECK-NEXT:    [[X:%.*]] = sub nuw nsw i8 [[V]], [[V]]
+; CHECK-NEXT:    [[X:%.*]] = sub nsw i8 [[V]], [[V]]
 ; CHECK-NEXT:    [[R:%.*]] = srem i8 [[X]], [[N]]
 ; CHECK-NEXT:    [[A:%.*]] = add i8 [[R]], -128
 ; CHECK-NEXT:    ret i8 [[A]]
@@ -911,9 +886,6 @@ exit:
   ret i64 %res
 }
 
-; FIXME: miscompiled. The usub.with.overflow becomes sub nuw %iv, %iv, but
-; %iv.next adds undef, so after the first iteration the two reads of %iv can
-; differ: the sub wraps and is poison. Keep the intrinsic.
 define void @usub_same_operand_iv_with_undef_step() {
 ; CHECK-LABEL: define void @usub_same_operand_iv_with_undef_step() {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
@@ -921,7 +893,8 @@ define void @usub_same_operand_iv_with_undef_step() {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[J:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[R:%.*]] = sub nuw i8 [[IV]], [[IV]]
+; CHECK-NEXT:    [[P:%.*]] = call { i8, i1 } @llvm.usub.with.overflow.i8(i8 [[IV]], i8 [[IV]])
+; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[P]], 0
 ; CHECK-NEXT:    call void @use(i8 [[R]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], undef
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i8 [[J]], 1
