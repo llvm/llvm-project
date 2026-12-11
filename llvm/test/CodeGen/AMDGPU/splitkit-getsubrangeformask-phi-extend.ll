@@ -893,20 +893,14 @@ define void @f(ptr %p, <16 x i1> %m, <16 x i63> %pt, <16 x i1> %sc,
 ; CHECK-NEXT:  ; %bb.46: ; %bb1b
 ; CHECK-NEXT:    buffer_load_dword v3, off, s[0:3], s32 offset:1100 ; 4-byte Folded Reload
 ; CHECK-NEXT:    buffer_load_dword v12, off, s[0:3], s32 offset:972 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v13, off, s[0:3], s32 offset:976 ; 4-byte Folded Reload
+; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1104 ; 4-byte Folded Reload
+; CHECK-NEXT:    buffer_load_dword v14, off, s[0:3], s32 offset:1004 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_add_co_u32_e32 v0, vcc, 0x7c, v34
 ; CHECK-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v35, vcc
 ; CHECK-NEXT:    v_lshrrev_b32_e32 v2, 15, v30
 ; CHECK-NEXT:    flat_store_short v[0:1], v2
 ; CHECK-NEXT:    v_add_co_u32_e32 v0, vcc, 0x78, v34
 ; CHECK-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v35, vcc
-; CHECK-NEXT:    buffer_load_dword v14, off, s[0:3], s32 offset:1004 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v15, off, s[0:3], s32 offset:1008 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v16, off, s[0:3], s32 offset:1012 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v17, off, s[0:3], s32 offset:1016 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1104 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1108 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v26
 ; CHECK-NEXT:    ; implicit-def: $vgpr53
 ; CHECK-NEXT:    ; implicit-def: $vgpr54
@@ -944,119 +938,97 @@ define void @f(ptr %p, <16 x i1> %m, <16 x i63> %pt, <16 x i1> %sc,
 ; CHECK-NEXT:    ; implicit-def: $agpr28
 ; CHECK-NEXT:    ; implicit-def: $agpr29
 ; CHECK-NEXT:    ; implicit-def: $agpr31
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_alignbit_b32 v2, v30, v3, 15
 ; CHECK-NEXT:    flat_store_dword v[0:1], v2
+; CHECK-NEXT:    buffer_load_dword v2, off, s[0:3], s32 offset:1112 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 31, v12
 ; CHECK-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v0
 ; CHECK-NEXT:    v_or_b32_e32 v15, v1, v0
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 17, v3
-; CHECK-NEXT:    buffer_load_dword v2, off, s[0:3], s32 offset:1112 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v3, off, s[0:3], s32 offset:1116 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v28
-; CHECK-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v14
 ; CHECK-NEXT:    v_lshrrev_b64 v[8:9], 13, v[4:5]
+; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v24
+; CHECK-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v14
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_lshrrev_b64 v[10:11], 14, v[2:3]
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 18, v2
 ; CHECK-NEXT:    v_or_b32_e32 v9, v9, v2
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 19, v4
 ; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1092 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1096 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_or_b32_e32 v11, v11, v0
 ; CHECK-NEXT:    v_add_co_u32_e32 v0, vcc, 24, v34
 ; CHECK-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v35, vcc
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v24
 ; CHECK-NEXT:    flat_store_dwordx4 v[0:1], v[8:11] offset:80
 ; CHECK-NEXT:    v_and_b32_e32 v3, 0x7fffffff, v16
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_lshrrev_b64 v[10:11], 12, v[4:5]
 ; CHECK-NEXT:    v_or_b32_e32 v11, v11, v2
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 20, v4
 ; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1084 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1088 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v22
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_lshrrev_b64 v[8:9], 11, v[4:5]
 ; CHECK-NEXT:    v_or_b32_e32 v9, v9, v2
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 21, v4
 ; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1076 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1080 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v20
 ; CHECK-NEXT:    flat_store_dwordx4 v[0:1], v[8:11] offset:64
-; CHECK-NEXT:    s_nop 0
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_lshrrev_b64 v[10:11], 10, v[4:5]
 ; CHECK-NEXT:    v_or_b32_e32 v11, v11, v2
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 22, v4
 ; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1068 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1072 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v18
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_lshrrev_b64 v[8:9], 9, v[4:5]
 ; CHECK-NEXT:    v_or_b32_e32 v9, v9, v2
 ; CHECK-NEXT:    v_accvgpr_read_b32 v2, a8
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v6, 23, v4
 ; CHECK-NEXT:    v_lshrrev_b64 v[4:5], 8, v[2:3]
 ; CHECK-NEXT:    v_or_b32_e32 v5, v5, v6
-; CHECK-NEXT:    flat_store_dwordx2 v[34:35], v[4:5] offset:64
-; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1052 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1056 ; 4-byte Folded Reload
+; CHECK-NEXT:    buffer_load_dword v6, off, s[0:3], s32 offset:1052 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 24, v2
+; CHECK-NEXT:    flat_store_dwordx2 v[34:35], v[4:5] offset:64
 ; CHECK-NEXT:    flat_store_dwordx4 v[0:1], v[8:11] offset:48
 ; CHECK-NEXT:    ; implicit-def: $vgpr3
+; CHECK-NEXT:    buffer_load_dword v8, off, s[0:3], s32 offset:1036 ; 4-byte Folded Reload
+; CHECK-NEXT:    v_and_b32_e32 v9, 0x7fffffff, v10
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_mov_b32_e32 v6, v4
 ; CHECK-NEXT:    v_lshrrev_b64 v[4:5], 7, v[6:7]
 ; CHECK-NEXT:    v_or_b32_e32 v5, v5, v2
 ; CHECK-NEXT:    flat_store_dwordx2 v[0:1], v[4:5] offset:32
 ; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1044 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1048 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v12
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 25, v6
-; CHECK-NEXT:    v_and_b32_e32 v9, 0x7fffffff, v10
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_lshrrev_b64 v[6:7], 6, v[4:5]
 ; CHECK-NEXT:    v_or_b32_e32 v7, v7, v2
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 26, v4
-; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1036 ; 4-byte Folded Reload
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1040 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_mov_b32_e32 v8, v4
 ; CHECK-NEXT:    v_lshrrev_b64 v[4:5], 5, v[8:9]
 ; CHECK-NEXT:    v_or_b32_e32 v5, v5, v2
 ; CHECK-NEXT:    flat_store_dwordx4 v[0:1], v[4:7] offset:16
-; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:1020 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:1024 ; 4-byte Folded Reload
+; CHECK-NEXT:    buffer_load_dword v6, off, s[0:3], s32 offset:1020 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v8
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 27, v8
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_mov_b32_e32 v6, v4
 ; CHECK-NEXT:    v_lshrrev_b64 v[4:5], 4, v[6:7]
 ; CHECK-NEXT:    v_or_b32_e32 v5, v5, v2
-; CHECK-NEXT:    flat_store_dwordx2 v[34:35], v[4:5] offset:32
-; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:988 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    buffer_load_dword v5, off, s[0:3], s32 offset:992 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 28, v6
+; CHECK-NEXT:    buffer_load_dword v6, off, s[0:3], s32 offset:988 ; 4-byte Folded Reload
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_mov_b32_e32 v6, v4
 ; CHECK-NEXT:    v_and_b32_e32 v7, 0x7fffffff, v6
+; CHECK-NEXT:    flat_store_dwordx2 v[34:35], v[4:5] offset:32
 ; CHECK-NEXT:    v_lshrrev_b64 v[4:5], 3, v[6:7]
 ; CHECK-NEXT:    v_or_b32_e32 v5, v5, v2
 ; CHECK-NEXT:    flat_store_dwordx2 v[0:1], v[4:5]
-; CHECK-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:980 ; 4-byte Folded Reload
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    buffer_load_dword v1, off, s[0:3], s32 offset:984 ; 4-byte Folded Reload
+; CHECK-NEXT:    buffer_load_dword v4, off, s[0:3], s32 offset:980 ; 4-byte Folded Reload
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 29, v6
 ; CHECK-NEXT:    v_and_b32_e32 v13, 0x7fffffff, v2
 ; CHECK-NEXT:    v_lshrrev_b64 v[16:17], 1, v[12:13]
 ; CHECK-NEXT:    ; implicit-def: $vgpr6
 ; CHECK-NEXT:    ; implicit-def: $vgpr7
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_mov_b32_e32 v4, v0
 ; CHECK-NEXT:    v_and_b32_e32 v5, 0x7fffffff, v4
 ; CHECK-NEXT:    v_lshrrev_b64 v[0:1], 2, v[4:5]
 ; CHECK-NEXT:    v_or_b32_e32 v1, v1, v2
