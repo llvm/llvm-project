@@ -7,7 +7,8 @@
 # ===----------------------------------------------------------------------===##
 
 from libcxx.test.dsl import compilerMacros, sourceBuilds, hasCompileFlag, programSucceeds, runScriptExitCode
-from libcxx.test.dsl import Feature, AddCompileFlag, AddLinkFlag
+from libcxx.test.dsl import Feature, AddCompileFlag, AddFlagIfSupported, AddLinkFlag
+from lit.BooleanExpression import BooleanExpression
 import platform
 import sys
 
@@ -319,6 +320,18 @@ features = [
     Feature(
         name="has-filecheck",
         when=lambda cfg: runScriptExitCode(cfg, ["FileCheck --version"]) == 0,
+    ),
+    # `<stacktrace>` walks the stack with the unwinder, so it needs unwind tables for the test's own
+    # frames. These aren't reliably emitted on:
+    # - 32-bit ARM (EHABI unwinding via `.ARM.exidx` / `.ARM.extab`), even with `-fexceptions`;
+    # - Apple targets with `-fno-exceptions`, where clang emits no unwind info at all.
+    Feature(
+        name="needs-funwind-tables",
+        when=lambda cfg: BooleanExpression.evaluate(
+            "target={{arm.*-(linux-gnueabi|none-eabi).*}} || (no-exceptions && target={{.+}}-apple-{{.+}})",
+            cfg.available_features,
+        ),
+        actions=[AddFlagIfSupported("-funwind-tables")],
     ),
     Feature(
         name="has-splitfile",

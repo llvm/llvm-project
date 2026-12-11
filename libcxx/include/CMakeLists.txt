@@ -814,6 +814,8 @@ set(files
   __rcu/rcu_domain.h
   __rcu/rcu_obj_base.h
   __split_buffer
+  __stacktrace/basic_stacktrace.h
+  __stacktrace/stacktrace_entry.h
   __std_mbstate_t.h
   __stop_token/atomic_unique_lock.h
   __stop_token/intrusive_list_view.h
@@ -1128,6 +1130,7 @@ set(files
   span
   sstream
   stack
+  stacktrace
   stdatomic.h
   stddef.h
   stdexcept

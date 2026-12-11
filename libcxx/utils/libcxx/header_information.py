@@ -165,7 +165,6 @@ headers_not_available = list(
             "inplace_vector",
             "linalg",
             "spanstream",
-            "stacktrace",
             "stdfloat",
         ],
     )
@@ -212,6 +211,7 @@ mandatory_inclusions = {
     "regex": ["compare", "initializer_list"],
     "set": ["compare", "initializer_list"],
     "stack": ["compare", "initializer_list"],
+    "stacktrace": ["compare"],
     "string_view": ["compare"],
     "string": ["compare", "initializer_list"],
     "syncstream": ["ostream"],
