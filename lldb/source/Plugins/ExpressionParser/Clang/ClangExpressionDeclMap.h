@@ -130,9 +130,9 @@ public:
   ///
   /// \return
   ///     True on success; false otherwise.
-  bool AddPersistentVariable(const clang::NamedDecl *decl,
-                             ConstString name, TypeFromParser type,
-                             bool is_result, bool is_lvalue);
+  bool AddPersistentVariable(const clang::NamedDecl *decl, std::string name,
+                             TypeFromParser type, bool is_result,
+                             bool is_lvalue);
 
   /// [Used by IRForTarget] Add a variable to the struct that needs to
   ///     be materialized each time the expression runs.
@@ -212,7 +212,7 @@ public:
   /// \return
   ///     True if the information could be retrieved; false otherwise.
   bool GetStructElement(const clang::NamedDecl *&decl, llvm::Value *&value,
-                        lldb::offset_t &offset, ConstString &name,
+                        lldb::offset_t &offset, std::string &name,
                         uint32_t index);
 
   /// [Used by IRForTarget] Get information about a function given its Decl.
@@ -296,7 +296,7 @@ protected:
   ///
   /// \return
   ///     A persistent decl with the given name or a nullptr.
-  virtual clang::NamedDecl *GetPersistentDecl(ConstString name);
+  virtual clang::NamedDecl *GetPersistentDecl(llvm::StringRef name);
 
 private:
   ExpressionVariableList
@@ -377,8 +377,6 @@ private:
         false; ///< True if the struct has been laid out and the
                /// layout is valid (that is, no new fields have been
                /// added since).
-    ConstString
-        m_result_name; ///< The name of the result variable ($1, for example)
   };
 
   std::unique_ptr<StructVars> m_struct_vars;
@@ -412,7 +410,7 @@ private:
   ///
   /// \param[in] name
   ///     The name of the entities that need to be found.
-  void SearchPersistenDecls(NameSearchContext &context, const ConstString name);
+  void SearchPersistenDecls(NameSearchContext &context, llvm::StringRef name);
 
   /// Handles looking up $__lldb_class which requires special treatment.
   ///

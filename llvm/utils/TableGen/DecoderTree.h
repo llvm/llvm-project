@@ -14,12 +14,11 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include <map>
 #include <memory>
 
 namespace llvm {
-
-class InstructionEncoding;
 
 using PredicateSet = SetVector<CachedHashString>;
 using DecoderSet = SetVector<CachedHashString>;
@@ -32,6 +31,8 @@ using DecoderSet = SetVector<CachedHashString>;
 struct DecoderContext {
   PredicateSet Predicates;
   DecoderSet Decoders;
+  StringSet<> UsedOperandDecoders;
+  StringSet<> UsedZeroBitOperandDecoders;
 
   unsigned getPredicateIndex(StringRef Predicate) {
     Predicates.insert(CachedHashString(Predicate));

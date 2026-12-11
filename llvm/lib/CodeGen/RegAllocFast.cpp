@@ -26,12 +26,14 @@
 #include "llvm/CodeGen/RegAllocFast.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/IndexedMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SparseSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -281,6 +283,10 @@ private:
 
   /// Physical registers with a non-dead def on the current instruction.
   SmallVector<MCRegister, 4> LiveDefRegs;
+
+  /// Register units of subregister defs whose non-undef tied use reads the
+  /// same virtual register.
+  SmallDenseSet<MCRegUnit, 4> TiedSubRegUnits;
 
   SmallVector<unsigned, 8> DefOperandIndexes;
 
@@ -1067,6 +1073,11 @@ void RegAllocFastImpl::allocVirtReg(MachineInstr &MI, LiveReg &LR,
       return;
     }
 
+    // A hint makes a register cheaper to take, but can't make one that can't
+    // be spilled, e.g. one that MI clobbers, available.
+    if (Cost == spillImpossible)
+      continue;
+
     if (PhysReg == Hint0 || PhysReg == Hint1)
       Cost -= spillPrefBonus;
 
@@ -1248,6 +1259,14 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
     BundleVirtRegsMap[VirtReg] = *LRI;
   }
   markRegUsedInInstr(PhysReg);
+  if (MO.getSubReg() && MO.isTied()) {
+    const MachineOperand &TiedMO = getTiedOperand(MI, MO);
+    if (!TiedMO.isUndef() && TiedMO.getReg() == VirtReg) {
+      MCRegister SubReg = TRI->getSubReg(PhysReg, MO.getSubReg());
+      for (MCRegUnit Unit : TRI->regunits(SubReg))
+        TiedSubRegUnits.insert(Unit);
+    }
+  }
   setPhysReg(MO, *LRI);
 }
 
@@ -1276,7 +1295,7 @@ bool RegAllocFastImpl::lowerTiedUse(MachineInstr &MI, MachineOperand &MO,
       return false;
     }
     allocVirtReg(MI, LR, Register(), false);
-    // The def phase marked DefReg used in MI, so allocVirtReg skips it.
+    // The def phase reserved DefReg, so allocVirtReg skips it.
     assert((LR.Error || !TRI->regsOverlap(LR.PhysReg, DefReg)) &&
            "copy source overlaps the tied def");
   }
@@ -1311,8 +1330,10 @@ bool RegAllocFastImpl::lowerTiedUse(MachineInstr &MI, MachineOperand &MO,
     }
   }
 
-  // The free-defs step skips tied defs, so DefReg still holds the def.
+  // The free-defs step skips tied defs, so DefReg still holds the def. Keep the
+  // remaining uses off DefReg, which the copy overwrites.
   freePhysReg(DefReg);
+  markRegUsedInInstr(DefReg);
   return true;
 }
 
@@ -1656,6 +1677,7 @@ void RegAllocFastImpl::allocateInstruction(MachineInstr &MI) {
   }
   RegMasks.clear();
   LiveDefRegs.clear();
+  TiedSubRegUnits.clear();
   BundleVirtRegsMap.clear();
   assert(PendingImplicitOps.empty() && "implicit operands not added");
 
@@ -1766,6 +1788,13 @@ void RegAllocFastImpl::allocateInstruction(MachineInstr &MI) {
       }
       assert(Reg.isPhysical());
       if (MRI->isReserved(Reg))
+        continue;
+      // The implicit super-register def must not free the assignment while a
+      // non-undef use tied to an overlapping subregister def is still pending.
+      if (!TiedSubRegUnits.empty() &&
+          any_of(TRI->regunits(Reg), [&](MCRegUnit Unit) {
+            return TiedSubRegUnits.contains(Unit);
+          }))
         continue;
       freePhysReg(Reg);
       unmarkRegUsedInInstr(Reg);

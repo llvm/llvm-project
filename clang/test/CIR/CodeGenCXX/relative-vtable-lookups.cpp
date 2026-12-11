@@ -65,9 +65,11 @@ const std::type_info &get_typeid(A &r) { return typeid(r); }
 // CIR-BEFORE-LABEL: cir.func {{.*}} @_Z10get_typeidR1A
 // CIR-BEFORE:         cir.vtable.get_type_info %{{.*}} : !cir.vptr -> !cir.ptr<!rec_std3A3Atype_info>
 // CIR-AFTER-LABEL: cir.func {{.*}} @_Z10get_typeidR1A
-// CIR-AFTER:         cir.vtable.get_entry %{{.*}}[-1] : !cir.vptr -> !cir.ptr<!rec_std3A3Atype_info>
+// CIR-AFTER:         %[[PROXY:.*]] = cir.vtable.get_entry %{{.*}}[-1] : !cir.vptr -> !cir.ptr<!cir.ptr<!rec_std3A3Atype_info>>
+// CIR-AFTER:         cir.load align(8) %[[PROXY]] : !cir.ptr<!cir.ptr<!rec_std3A3Atype_info>>, !cir.ptr<!rec_std3A3Atype_info>
 // LLVM-LABEL: define {{.*}} @_Z10get_typeidR1A
-// LLVM:         call ptr @llvm.load.relative.i32(ptr %{{.*}}, i32 -4)
+// LLVM:         %[[PROXY:.*]] = call ptr @llvm.load.relative.i32(ptr %{{.*}}, i32 -4)
+// LLVM:         load ptr, ptr %[[PROXY]], align 8
 
 // The offset of a virtual base is a plain 32-bit integer, not a relative
 // reference. Classic codegen indexes with the 32-bit offset, while CIR extends
@@ -76,10 +78,10 @@ A *vbase_cast(B *p) { return p; }
 
 // CIR-BEFORE-LABEL: cir.func {{.*}} @_Z10vbase_castP1B
 // CIR-BEFORE:         %[[OFF:.*]] = cir.vtable.get_offset %{{.*}}[-3] : !cir.vptr -> !s64i
-// CIR-BEFORE:         cir.ptr_stride %{{.*}}, %[[OFF]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+// CIR-BEFORE:         cir.ptr_stride inbounds %{{.*}}, %[[OFF]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR-AFTER-LABEL: cir.func {{.*}} @_Z10vbase_castP1B
 // CIR-AFTER:         %[[OFF:.*]] = cir.vtable.get_offset %{{.*}}[-3] : !cir.vptr -> !s64i
-// CIR-AFTER:         cir.ptr_stride %{{.*}}, %[[OFF]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
+// CIR-AFTER:         cir.ptr_stride inbounds %{{.*}}, %[[OFF]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // LLVM-LABEL: define {{.*}} @_Z10vbase_castP1B
 // LLVM:         %[[SLOT:.*]] = getelementptr i8, ptr %{{.*}}, i64 -12
 // LLVM:         load i32, ptr %[[SLOT]], align 4
@@ -103,13 +105,13 @@ int call_mp(A *p, int (A::*m)(int)) { return (p->*m)(2); }
 
 // CIR-AFTER-LABEL: cir.func {{.*}} @_Z7call_mpP1AMS_FiiE
 // CIR-AFTER-X86:     %[[ADJ:.*]] = cir.extract_member %{{.*}}[1] : !rec_anon_struct -> !s64i
-// CIR-AFTER-X86:     cir.ptr_stride %{{.*}}, %[[ADJ]] : (!cir.ptr<!void>, !s64i) -> !cir.ptr<!void>
+// CIR-AFTER-X86:     cir.ptr_stride inbounds %{{.*}}, %[[ADJ]] : (!cir.ptr<!void>, !s64i) -> !cir.ptr<!void>
 // CIR-AFTER-X86:     %[[PTR:.*]] = cir.extract_member %{{.*}}[0] : !rec_anon_struct -> !s64i
 // CIR-AFTER-X86:     %[[BIT:.*]] = cir.and %[[PTR]], %[[ONE:.*]] : !s64i
 // CIR-AFTER-X86:     cir.cmp eq %[[BIT]], %[[ONE]] : !s64i
 // CIR-AFTER-ARM:     %[[ADJ:.*]] = cir.extract_member %{{.*}}[1] : !rec_anon_struct -> !s64i
 // CIR-AFTER-ARM:     %[[ADJ_SHIFT:.*]] = cir.shift(right, %[[ADJ]] : !s64i, %[[ONE:.*]] : !s64i) -> !s64i
-// CIR-AFTER-ARM:     cir.ptr_stride %{{.*}}, %[[ADJ_SHIFT]] : (!cir.ptr<!void>, !s64i) -> !cir.ptr<!void>
+// CIR-AFTER-ARM:     cir.ptr_stride inbounds %{{.*}}, %[[ADJ_SHIFT]] : (!cir.ptr<!void>, !s64i) -> !cir.ptr<!void>
 // CIR-AFTER-ARM:     %[[PTR:.*]] = cir.extract_member %{{.*}}[0] : !rec_anon_struct -> !s64i
 // CIR-AFTER-ARM:     %[[BIT:.*]] = cir.and %[[ADJ]], %[[ONE]] : !s64i
 // CIR-AFTER-ARM:     cir.cmp eq %[[BIT]], %[[ONE]] : !s64i

@@ -10,6 +10,7 @@
 #include "BackendConsumer.h"
 #include "CGCall.h"
 #include "CGDebugInfo.h"
+#include "CodeGenCLOptions.h"
 #include "CodeGenModule.h"
 #include "CoverageMappingGen.h"
 #include "MacroPPCallbacks.h"
@@ -391,7 +392,7 @@ CodeGenAction::CreateASTConsumer(CompilerInstance &CI, StringRef InFile) {
   // Add the preprocessor callback only when the coverage mapping is generated.
   if (CI.getCodeGenOpts().CoverageMapping)
     CoverageInfo = CodeGen::CoverageMappingModuleGen::setUpCoverageCallbacks(
-        CI.getPreprocessor());
+        CodeGen::getCodeGenCLOptions(*VMContext), CI.getPreprocessor());
 
   std::unique_ptr<BackendConsumer> Result(new BackendConsumer(
       CI, BA, CI.getVirtualFileSystemPtr(), *VMContext, std::move(LinkModules),
@@ -440,6 +441,18 @@ CodeGenAction::loadModule(MemoryBufferRef MBRef) {
   // the correct module out of a multi-module bitcode file.
   if (!CI.getCodeGenOpts().ThinLTOIndexFile.empty()) {
     VMContext->enableDebugTypeODRUniquing();
+
+    // The ThinLTO index identifies this module by the path given on the
+    // command line. With a VFS overlay that uses 'use-external-names', the
+    // FileManager renames the main file to its external path (see the FIXME in
+    // FileManager::getErrorOrFileRef), and BitcodeReader takes the module
+    // identifier from the buffer name. As a result, the module does not match
+    // its index entry, and the ThinLTO backend mishandles it.
+    // We name the buffer by the requested path so the module matches its index
+    // entry.
+    if (OptionalFileEntryRef FE = SM.getFileEntryRefForID(SM.getMainFileID()))
+      if (FE->getName() != FE->getNameAsRequested())
+        MBRef = MemoryBufferRef(MBRef.getBuffer(), FE->getNameAsRequested());
 
     Expected<std::vector<BitcodeModule>> BMsOrErr = getBitcodeModuleList(MBRef);
     if (!BMsOrErr)
@@ -622,7 +635,7 @@ void CodeGenAction::ExecuteAction() {
 
   emitBackendOutput(CI, CI.getCodeGenOpts(), TheModule.get(), BA,
                     CI.getFileManager().getVirtualFileSystemPtr(),
-                    std::move(OS));
+                    std::move(OS), &Result);
   if (OptRecordFile)
     OptRecordFile->keep();
 }

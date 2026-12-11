@@ -2,10 +2,6 @@
 
 # Feature Test Macro Support
 
-:::{contents}
-:local: true
-:::
-
 ## Overview
 
 This file documents the feature test macros currently supported by libc++.
@@ -57,7 +53,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_chrono`                                     | `201611L`       |
 | `__cpp_lib_clamp`                                      | `201603L`       |
 | `__cpp_lib_enable_shared_from_this`                    | `201603L`       |
-| `__cpp_lib_execution`                                  | *unimplemented* |
+| `__cpp_lib_execution`                                  | `201603L`       |
 | `__cpp_lib_filesystem`                                 | `201703L`       |
 | `__cpp_lib_gcd_lcm`                                    | `201606L`       |
 | `__cpp_lib_hardware_interference_size`                 | `201703L`       |
@@ -78,7 +74,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_nonmember_container_access`                 | `201411L`       |
 | `__cpp_lib_not_fn`                                     | `201603L`       |
 | `__cpp_lib_optional`                                   | `201606L`       |
-| `__cpp_lib_parallel_algorithm`                         | *unimplemented* |
+| `__cpp_lib_parallel_algorithm`                         | `201603L`       |
 | `__cpp_lib_raw_memory_algorithms`                      | `201606L`       |
 | `__cpp_lib_sample`                                     | `201603L`       |
 | `__cpp_lib_scoped_lock`                                | `201703L`       |
@@ -125,10 +121,11 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_constexpr_utility`                          | `201811L`       |
 | `__cpp_lib_constexpr_vector`                           | `201907L`       |
 | `__cpp_lib_coroutine`                                  | `201902L`       |
+| `__cpp_lib_destroy_at`                                 | `202611L`       |
 | `__cpp_lib_destroying_delete`                          | `201806L`       |
 | `__cpp_lib_endian`                                     | `201907L`       |
 | `__cpp_lib_erase_if`                                   | `202002L`       |
-| `__cpp_lib_execution`                                  | *unimplemented* |
+| `__cpp_lib_execution`                                  | `201902L`       |
 | `__cpp_lib_format`                                     | `202110L`       |
 | `__cpp_lib_format_uchar`                               | `202311L`       |
 | `__cpp_lib_generic_unordered_lookup`                   | `201811L`       |
@@ -166,6 +163,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_variant`                                    | `202106L`       |
 | **C++23**                                              |                 |
 | `__cpp_lib_adaptor_iterator_pair_constructor`          | `202106L`       |
+| `__cpp_lib_algorithm_iterator_requirements`            | *unimplemented* |
 | `__cpp_lib_allocate_at_least`                          | `202302L`       |
 | `__cpp_lib_associative_heterogeneous_erasure`          | *unimplemented* |
 | `__cpp_lib_bind_back`                                  | `202202L`       |
@@ -182,6 +180,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_format_ranges`                              | `202207L`       |
 | `__cpp_lib_formatters`                                 | *unimplemented* |
 | `__cpp_lib_forward_like`                               | `202207L`       |
+| `__cpp_lib_generator`                                  | *unimplemented* |
 | `__cpp_lib_invoke_r`                                   | `202106L`       |
 | `__cpp_lib_ios_noreplace`                              | `202207L`       |
 | `__cpp_lib_is_implicit_lifetime`                       | `202302L`       |
@@ -195,6 +194,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_ranges`                                     | `202406L`       |
 | `__cpp_lib_ranges_as_const`                            | *unimplemented* |
 | `__cpp_lib_ranges_as_rvalue`                           | `202207L`       |
+| `__cpp_lib_ranges_cartesian_product`                   | `202207L`       |
 | `__cpp_lib_ranges_chunk`                               | *unimplemented* |
 | `__cpp_lib_ranges_chunk_by`                            | `202202L`       |
 | `__cpp_lib_ranges_contains`                            | `202207L`       |
@@ -213,13 +213,17 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_shift`                                      | `202202L`       |
 | `__cpp_lib_spanstream`                                 | *unimplemented* |
 | `__cpp_lib_stacktrace`                                 | *unimplemented* |
+| `__cpp_lib_start_lifetime_as`                          | *unimplemented* |
 | `__cpp_lib_stdatomic_h`                                | `202011L`       |
+| `__cpp_lib_stdbit_h`                                   | *unimplemented* |
+| `__cpp_lib_stdckdint_h`                                | *unimplemented* |
 | `__cpp_lib_string_contains`                            | `202011L`       |
 | `__cpp_lib_string_resize_and_overwrite`                | `202110L`       |
 | `__cpp_lib_to_underlying`                              | `202102L`       |
 | `__cpp_lib_tuple_like`                                 | *unimplemented* |
 | `__cpp_lib_unreachable`                                | `202202L`       |
 | **C++26**                                              |                 |
+| `__cpp_lib_algorithm_default_value_type`               | *unimplemented* |
 | `__cpp_lib_aligned_accessor`                           | `202411L`       |
 | `__cpp_lib_associative_heterogeneous_insertion`        | *unimplemented* |
 | `__cpp_lib_atomic_min_max`                             | `202403L`       |
@@ -234,6 +238,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_constexpr_exceptions`                       | *unimplemented* |
 | `__cpp_lib_constexpr_flat_map`                         | `202502L`       |
 | `__cpp_lib_constexpr_flat_set`                         | `202502L`       |
+| `__cpp_lib_constexpr_format`                           | *unimplemented* |
 | `__cpp_lib_constexpr_forward_list`                     | `202502L`       |
 | `__cpp_lib_constexpr_inplace_vector`                   | *unimplemented* |
 | `__cpp_lib_constexpr_list`                             | `202502L`       |
@@ -251,6 +256,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_debugging`                                  | `202403L`       |
 | `__cpp_lib_default_template_type_for_algorithm_values` | *unimplemented* |
 | `__cpp_lib_exception_ptr_cast`                         | *unimplemented* |
+| `__cpp_lib_format_error_code`                          | *unimplemented* |
 | `__cpp_lib_format_path`                                | *unimplemented* |
 | `__cpp_lib_freestanding_algorithm`                     | *unimplemented* |
 | `__cpp_lib_freestanding_array`                         | *unimplemented* |
@@ -287,6 +293,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_indirect`                                   | *unimplemented* |
 | `__cpp_lib_inplace_vector`                             | *unimplemented* |
 | `__cpp_lib_integer_sequence`                           | `202511L`       |
+| `__cpp_lib_is_structural`                              | *unimplemented* |
 | `__cpp_lib_is_sufficiently_aligned`                    | `202411L`       |
 | `__cpp_lib_is_virtual_base_of`                         | `202406L`       |
 | `__cpp_lib_is_within_lifetime`                         | `202603L`       |
@@ -303,11 +310,12 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_ranges_as_input`                            | *unimplemented* |
 | `__cpp_lib_ranges_cache_latest`                        | *unimplemented* |
 | `__cpp_lib_ranges_concat`                              | `202403L`       |
+| `__cpp_lib_ranges_filter`                              | *unimplemented* |
 | `__cpp_lib_ranges_indices`                             | `202506L`       |
 | `__cpp_lib_ranges_reserve_hint`                        | *unimplemented* |
 | `__cpp_lib_ratio`                                      | `202306L`       |
 | `__cpp_lib_raw_memory_algorithms`                      | `202411L`       |
-| `__cpp_lib_rcu`                                        | *unimplemented* |
+| `__cpp_lib_rcu`                                        | `202306L`       |
 | `__cpp_lib_reference_wrapper`                          | `202403L`       |
 | `__cpp_lib_saturation_arithmetic`                      | `202603L`       |
 | `__cpp_lib_senders`                                    | *unimplemented* |
@@ -316,8 +324,10 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_smart_ptr_owner_equality`                   | `202306L`       |
 | `__cpp_lib_span_at`                                    | `202311L`       |
 | `__cpp_lib_sstream_from_string_view`                   | `202306L`       |
+| `__cpp_lib_start_lifetime`                             | *unimplemented* |
 | `__cpp_lib_string_subview`                             | `202506L`       |
 | `__cpp_lib_string_view`                                | `202403L`       |
+| `__cpp_lib_structural_types`                           | *unimplemented* |
 | `__cpp_lib_submdspan`                                  | *unimplemented* |
 | `__cpp_lib_task`                                       | *unimplemented* |
 | `__cpp_lib_text_encoding`                              | `202306L`       |
@@ -327,12 +337,17 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_type_order`                                 | `202506L`       |
 | `__cpp_lib_variant`                                    | `202306L`       |
 | **C++29**                                              |                 |
+| `__cpp_lib_any_view`                                   | *unimplemented* |
 | `__cpp_lib_bitops`                                     | `202606L`       |
+| `__cpp_lib_clmul`                                      | *unimplemented* |
 | `__cpp_lib_expected`                                   | `202606L`       |
 | `__cpp_lib_map_lookup`                                 | *unimplemented* |
 | `__cpp_lib_mdspan_copy`                                | *unimplemented* |
+| `__cpp_lib_optional`                                   | `202611L`       |
 | `__cpp_lib_pointer_tag_pair`                           | *unimplemented* |
+| `__cpp_lib_ranges_slice`                               | *unimplemented* |
 | `__cpp_lib_simd_bitops`                                | *unimplemented* |
+| `__cpp_lib_simd_clmul`                                 | *unimplemented* |
 | `__cpp_lib_simd_complex`                               | *unimplemented* |
 | `__cpp_lib_thread_attributes`                          | *unimplemented* |
 | `__cpp_lib_view_interface`                             | `202606L`       |

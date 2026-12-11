@@ -28,6 +28,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
+#include "llvm/TargetParser/AtomicScope.h"
 #include "llvm/TargetParser/Triple.h"
 #include <forward_list>
 #include <functional>
@@ -440,8 +441,8 @@ public:
   /// Device global variable entries info.
   class OffloadEntryInfoDeviceGlobalVar final : public OffloadEntryInfo {
     /// Type of the global variable.
-    int64_t VarSize;
-    GlobalValue::LinkageTypes Linkage;
+    int64_t VarSize = 0;
+    GlobalValue::LinkageTypes Linkage = GlobalValue::ExternalLinkage;
     const std::string VarName;
 
   public:
@@ -517,6 +518,18 @@ private:
       OffloadEntriesDeviceGlobalVarTy;
   OffloadEntriesDeviceGlobalVarTy OffloadEntriesDeviceGlobalVar;
 };
+
+namespace omp {
+/// Hints attached to atomicrmw instructions emitted for atomic constructs.
+struct AtomicControl {
+  /// The atomic may flush denormals.
+  bool IgnoreDenormalMode = false;
+  /// X may be in fine-grained memory.
+  bool FineGrainedMemory = true;
+  /// X may be in remote memory.
+  bool RemoteMemory = true;
+};
+} // namespace omp
 
 /// An interface to create LLVM-IR for OpenMP directives.
 ///
@@ -1038,7 +1051,7 @@ public:
   ///
   /// Virtual shares DivMod's type and trip-count limits. Intervening code stays
   /// at its level, once per range touching that row; empty ranges skip it.
-  /// Two constant-count loops and direct body-to-preheader/after-to-latch edges
+  /// Two loops and direct body-to-preheader/after-to-latch edges
   /// are required. Controls must retain form and be unobserved after the nest.
   /// Only host static worksharing without chunk or ordered is supported.
   /// SIMD, transforms of the result and logical body/IV access are unsupported.
@@ -1592,7 +1605,13 @@ public:
   /// Generator for '#omp flush'
   ///
   /// \param Loc The location where the flush directive was encountered
-  LLVM_ABI void createFlush(const LocationDescription &Loc);
+  /// \param AO The memory ordering of the flush. NotAtomic is a flush with a
+  /// list, which is treated as seq_cst.
+  /// \param Scope The memory scope of the flush.
+  LLVM_ABI void
+  createFlush(const LocationDescription &Loc,
+              AtomicOrdering AO = AtomicOrdering::SequentiallyConsistent,
+              AtomicScope Scope = AtomicScope::Device);
 
   /// Generate a call to the runtime to emit the diagnostic of an OpenMP
   /// `error` directive with `at(execution)`.
@@ -2614,7 +2633,7 @@ public:
 
   LLVM_ABI CallInst *createRuntimeFunctionCall(FunctionCallee Callee,
                                                ArrayRef<Value *> Args,
-                                               StringRef Name = "");
+                                               const Twine &Name = "");
 
   /// Return the (LLVM-IR) string describing the source location \p LocStr.
   LLVM_ABI Constant *getOrCreateSrcLocStr(StringRef LocStr,
@@ -2685,10 +2704,16 @@ public:
                                           Value *NumThreads, Value *HostPtr,
                                           ArrayRef<Value *> KernelArgs);
 
-  /// Generate a flush runtime call.
+  /// Generate a flush: a fence on a GPU, and a runtime call otherwise.
   ///
   /// \param Loc The location at which the request originated and is fulfilled.
-  LLVM_ABI void emitFlush(const LocationDescription &Loc);
+  /// \param AO The memory ordering of the flush. NotAtomic is a flush with a
+  /// list, which is treated as seq_cst.
+  /// \param Scope The memory scope of the flush.
+  LLVM_ABI void
+  emitFlush(const LocationDescription &Loc,
+            AtomicOrdering AO = AtomicOrdering::SequentiallyConsistent,
+            AtomicScope Scope = AtomicScope::Device);
 
   /// The finalization stack made up of finalize callbacks currently in-flight,
   /// wrapped into FinalizationInfo objects that reference also the finalization
@@ -2800,6 +2825,14 @@ public:
   /// Add a new region that will be outlined later.
   void addOutlineInfo(std::unique_ptr<OutlineInfo> &&OI) {
     OutlineInfos.emplace_back(std::move(OI));
+  }
+
+  /// Return true if \p Fn has a region registered for outlining that has not
+  /// been processed yet.
+  bool hasPendingOutlines(const Function *Fn) const {
+    return any_of(OutlineInfos, [Fn](const std::unique_ptr<OutlineInfo> &OI) {
+      return OI->getFunction() == Fn;
+    });
   }
 
   /// An ordered map of auto-generated variables to their unique names.
@@ -4124,18 +4157,6 @@ private:
       const function_ref<Expected<Value *>(Value *XOld, IRBuilder<> &IRB)>;
 
 private:
-  enum AtomicKind { Read, Write, Update, Capture, Compare };
-
-  /// Determine whether to emit flush or not
-  ///
-  /// \param Loc    The insert and source location description.
-  /// \param AO     The required atomic ordering
-  /// \param AK     The OpenMP atomic operation kind used.
-  ///
-  /// \returns		wether a flush was emitted or not
-  bool checkAndEmitFlushAfterAtomic(const LocationDescription &Loc,
-                                    AtomicOrdering AO, AtomicKind AK);
-
   /// Emit atomic update for constructs: X = X BinOp Expr ,or X = Expr BinOp X
   /// For complex Operations: X = UpdateOp(X) => CmpExch X, old_X, UpdateOp(X)
   /// Only Scalar data types.
@@ -4158,6 +4179,7 @@ private:
   /// \param IsXBinopExpr true if \a X is Left H.S. in Right H.S. part of the
   ///                     update expression, false otherwise.
   ///                     (e.g. true for X = X BinOp Expr)
+  /// \param AC          Hints for the generated atomicrmw instruction.
   ///
   /// \returns A pair of the old value of X before the update, and the value
   ///          used for the update.
@@ -4165,8 +4187,7 @@ private:
   emitAtomicUpdate(InsertPointTy AllocaIP, Value *X, Type *XElemTy, Value *Expr,
                    AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
                    AtomicUpdateCallbackTy &UpdateOp, bool VolatileX,
-                   bool IsXBinopExpr, bool IsIgnoreDenormalMode,
-                   bool IsFineGrainedMemory, bool IsRemoteMemory);
+                   bool IsXBinopExpr, omp::AtomicControl AC);
 
   /// Emit the binary op. described by \p RMWOp, using \p Src1 and \p Src2 .
   ///
@@ -4235,14 +4256,14 @@ public:
   /// \param IsXBinopExpr true if \a X is Left H.S. in Right H.S. part of the
   ///                     update expression, false otherwise.
   ///	                    (e.g. true for X = X BinOp Expr)
+  /// \param AC       Hints for the generated atomicrmw instruction.
   ///
   /// \return Insertion point after generated atomic update IR.
   LLVM_ABI InsertPointOrErrorTy createAtomicUpdate(
       const LocationDescription &Loc, InsertPointTy AllocaIP, AtomicOpValue &X,
       Value *Expr, AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
       AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr,
-      bool IsIgnoreDenormalMode = false, bool IsFineGrainedMemory = false,
-      bool IsRemoteMemory = false);
+      omp::AtomicControl AC = {});
 
   /// Emit atomic update for constructs: --- Only Scalar data types
   /// V = X; X = X BinOp Expr ,
@@ -4272,6 +4293,7 @@ public:
   ///                     (e.g. true for X = X BinOp Expr)
   /// \param IsPostfixUpdate true if original value of 'x' must be stored in
   ///                        'v', not an updated one.
+  /// \param AC         Hints for the generated atomicrmw instruction.
   ///
   /// \return Insertion point after generated atomic capture IR.
   LLVM_ABI InsertPointOrErrorTy createAtomicCapture(
@@ -4279,8 +4301,7 @@ public:
       AtomicOpValue &V, Value *Expr, AtomicOrdering AO,
       AtomicRMWInst::BinOp RMWOp, AtomicUpdateCallbackTy &UpdateOp,
       bool UpdateExpr, bool IsPostfixUpdate, bool IsXBinopExpr,
-      bool IsIgnoreDenormalMode = false, bool IsFineGrainedMemory = false,
-      bool IsRemoteMemory = false);
+      omp::AtomicControl AC = {});
 
   /// Emit atomic compare for constructs: --- Only scalar data types
   /// cond-expr-stmt:
@@ -4325,8 +4346,27 @@ public:
   /// \param IsFailOnly   True if the original value of 'x' is stored to 'v'
   ///                     only when the comparison fails. This is only valid for
   ///                     the case the comparison is '=='.
+  /// \param Failure      Atomic ordering of the cmpxchg on failure. Defaults to
+  ///                     the strongest failure ordering valid for \p AO.
+  /// \param IsWeak       True if the cmpxchg may fail spuriously.
+  /// \param AC           Hints for the generated atomicrmw instruction.
+  /// \param SSID         Synchronization scope of the generated atomic
+  ///                     instructions.
   ///
   /// \return Insertion point after generated atomic capture IR.
+  LLVM_ABI InsertPointTy createAtomicCompare(
+      const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
+      AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
+      omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
+      bool IsFailOnly, bool IsWeak = false, omp::AtomicControl AC = {},
+      SyncScope::ID SSID = SyncScope::System);
+  LLVM_ABI InsertPointTy createAtomicCompare(
+      const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
+      AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
+      omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
+      bool IsFailOnly, AtomicOrdering Failure, bool IsWeak = false,
+      omp::AtomicControl AC = {}, SyncScope::ID SSID = SyncScope::System);
+
   /// Whether to emit special handling for IEEE 754 -0.0 == +0.0 in
   /// atomic compare operations on floating-point types.
   bool HandleFPNegZero = false;
@@ -4338,17 +4378,6 @@ public:
     HandleFPNegZero = FPNegZero;
     return Old;
   }
-
-  LLVM_ABI InsertPointTy createAtomicCompare(
-      const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
-      AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
-      omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-      bool IsFailOnly, bool IsWeak = false);
-  LLVM_ABI InsertPointTy createAtomicCompare(
-      const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
-      AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
-      omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-      bool IsFailOnly, AtomicOrdering Failure, bool IsWeak = false);
 
   /// Create the control flow structure of a canonical OpenMP loop.
   ///
