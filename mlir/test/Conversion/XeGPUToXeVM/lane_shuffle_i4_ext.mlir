@@ -185,12 +185,15 @@ gpu.func @pack_shared_extsi(%a: vector<2xi8>) -> (vector<4xi8>, vector<4xi32>) {
 // -----
 
 // Nibbles bitcast from i32 elements are masked and shifted as i32 values, four
-// bytes at a time, before they are split into bytes and interleaved.
+// bytes at a time. The generic RewriteExtOfBitCast pattern then takes each byte
+// out of its i32 element: it repeats each element four times, masks and shifts
+// out one byte, and truncates it to i16. The last shuffle interleaves the i16
+// values.
 gpu.module @test {
 // CHECK-LABEL: gpu.func @extui_from_i32
 // CHECK-SAME: %[[SRC:.*]]: vector<2xi32>
 // CHECK-DAG: %[[FOUR:.*]] = arith.constant dense<4> : vector<2xi32>
-// CHECK-DAG: %[[MASK:.*]] = arith.constant dense<252645135> : vector<2xi32>
+// CHECK-DAG: %[[MASK:.*]] = arith.constant dense<[[#0x0F0F0F0F]]> : vector<2xi32>
 // CHECK: %[[SHIFTED:.*]] = arith.shrui %[[SRC]], %[[FOUR]] : vector<2xi32>
 // CHECK: %[[LOW:.*]] = arith.andi %[[SRC]], %[[MASK]] : vector<2xi32>
 // CHECK: %[[HIGH:.*]] = arith.andi %[[SHIFTED]], %[[MASK]] : vector<2xi32>
@@ -215,7 +218,7 @@ gpu.func @extui_from_i32(%a: vector<2xi32>) -> vector<16xi16> {
 
 // The signed form moves each nibble to the high half of its byte, so that an
 // arithmetic shift of the byte sign-extends it. An i8 result needs no
-// extension after the split.
+// extension after the split. The i16 mask 0xF0F0 prints as -3856.
 gpu.module @test {
 // CHECK-LABEL: gpu.func @extsi_from_i16
 // CHECK-SAME: %[[SRC:.*]]: vector<1xi16>
