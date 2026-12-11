@@ -2695,11 +2695,10 @@ define i16 @rotr_i16(i16 %x, i16 %z) {
 ;
 ; RV64ZBB-LABEL: rotr_i16:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    zext.h a2, a0
-; RV64ZBB-NEXT:    slli a0, a0, 16
+; RV64ZBB-NEXT:    slli a2, a0, 16
+; RV64ZBB-NEXT:    zext.h a0, a0
 ; RV64ZBB-NEXT:    or a0, a0, a2
-; RV64ZBB-NEXT:    andi a1, a1, 15
-; RV64ZBB-NEXT:    srl a0, a0, a1
+; RV64ZBB-NEXT:    rorw a0, a0, a1
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32XTHEADBB-LABEL: rotr_i16:
@@ -2821,12 +2820,10 @@ define i16 @rotl_i16(i16 %x, i16 %z) {
 ;
 ; RV64ZBB-LABEL: rotl_i16:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    zext.h a2, a0
-; RV64ZBB-NEXT:    slli a0, a0, 16
+; RV64ZBB-NEXT:    slli a2, a0, 16
+; RV64ZBB-NEXT:    zext.h a0, a0
 ; RV64ZBB-NEXT:    or a0, a0, a2
-; RV64ZBB-NEXT:    andi a1, a1, 15
-; RV64ZBB-NEXT:    sll a0, a0, a1
-; RV64ZBB-NEXT:    srli a0, a0, 16
+; RV64ZBB-NEXT:    rolw a0, a0, a1
 ; RV64ZBB-NEXT:    ret
 ;
 ; RV32XTHEADBB-LABEL: rotl_i16:
