@@ -29,7 +29,7 @@ class wide_result {
 public:
   static_assert(__is_unsigned_integer_v<_Tp>);
 
-  using _Wide = __uint_fast_bits_t<2 * numeric_limits<_Tp>::digits>;
+  using _Wide _LIBCPP_NODEBUG = __uint_fast_bits_t<2 * numeric_limits<_Tp>::digits>;
 
   constexpr wide_result(_Tp __high, _Tp __low) noexcept
       :
