@@ -526,7 +526,6 @@ def trunc_or_to_addhn : GICombineRule<
   (apply (G_ADDHN $dst, $src1, $src2))
 >;
 
-
 // Post-legalization combines which should happen at all optimization levels.
 // (E.g. ones that facilitate matching for the selector) For example, matching
 // pseudos.

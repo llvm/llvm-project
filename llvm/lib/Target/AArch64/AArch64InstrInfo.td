@@ -9486,11 +9486,9 @@ multiclass NEONBitwiseImmPats<ValueType VT, LLT GITy, RegisterOperand RC,
       : GIComplexOperandMatcher<GITy, "selectNEONBitwiseImm<" # EltBits # ", false>">,
         GIComplexPatternEquiv<!cast<ComplexPattern>(NAME # "_orr")>;
   let Predicates = [HasNEON] in {
-  def : Pat<(VT (and RC:$Rd, (!cast<ComplexPattern>(NAME # "_bic") i32:$imm8,
-                                                                    i32:$shift))),
+  def : Pat<(VT (and RC:$Rd, (!cast<ComplexPattern>(NAME # "_bic") i32:$imm8, i32:$shift))),
             (BIC RC:$Rd, i32:$imm8, i32:$shift)>;
-  def : Pat<(VT (or RC:$Rd, (!cast<ComplexPattern>(NAME # "_orr") i32:$imm8,
-                                                                   i32:$shift))),
+  def : Pat<(VT (or RC:$Rd, (!cast<ComplexPattern>(NAME # "_orr") i32:$imm8, i32:$shift))),
             (ORR RC:$Rd, i32:$imm8, i32:$shift)>;
   }
 }
