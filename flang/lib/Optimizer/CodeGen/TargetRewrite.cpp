@@ -579,6 +579,7 @@ public:
         newCall = fir::CallOp::create(*rewriter, loc, newResTys, newOpers,
                                       fir::CallOp::Properties{});
       }
+      newCall->setDiscardableAttrs(callOp->getDiscardableAttrDictionary());
       newCall.setFastmathAttr(callOp.getFastmathAttr());
       newCall.setProcedureAttrsAttr(callOp.getProcedureAttrsAttr());
       // Attributes of the arguments passed unchanged, by new argument index.
