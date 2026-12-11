@@ -127,6 +127,11 @@ _Atomic _BitInt(4) SmallAtomic;
 _Atomic _BitInt(9) NotPow2Atomic;
 _Atomic _BitInt(128) WideAtomic;
 
+// Constant expressions: C++ accepts a constexpr atomic _BitInt, while C23
+// rejects constexpr atomic objects (Sema/atomic-bitint.c).
+constexpr _Atomic _BitInt(12) ConstexprAtomic = 100;
+static_assert(ConstexprAtomic == 100);
+
 // Test result types of Unary/Bitwise/Binary Operations:
 void Ops() {
   _BitInt(43) x43_s = 1, y43_s = 1;
