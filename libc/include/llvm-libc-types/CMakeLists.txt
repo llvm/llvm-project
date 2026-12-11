@@ -172,6 +172,8 @@ add_header(suseconds_t HDR suseconds_t.h)
 add_header(struct_dirent HDR struct_dirent.h DEPENDS .ino_t .off_t .reclen_t)
 add_header(struct_posix_dent HDR struct_posix_dent.h DEPENDS .ino_t .off_t .reclen_t)
 add_header(struct_dl_phdr_info HDR struct_dl_phdr_info.h DEPENDS .size_t libc.include.llvm-libc-macros.link_macros)
+add_header(struct_dqblk HDR struct_dqblk.h)
+add_header(struct_dqinfo HDR struct_dqinfo.h)
 add_header(
   struct_link_map
   HDR struct_link_map.h
@@ -798,6 +800,3 @@ add_header(__action_fn_t
     .VISIT
 )
 add_header(__free_fn_t HDR __free_fn_t.h)
-
-add_header(struct_dqblk HDR struct_dqblk.h)
-add_header(struct_dqinfo HDR struct_dqinfo.h)
