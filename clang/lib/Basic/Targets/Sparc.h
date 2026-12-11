@@ -31,6 +31,9 @@ protected:
   bool IsV9 = false;
   bool IsLeon = false;
   bool HasLeonCASA = false;
+  bool HasVIS = false;
+  bool HasVIS2 = false;
+  bool HasVIS3 = false;
   std::string CPU;
 
 public:
@@ -51,6 +54,9 @@ public:
   initFeatureMap(llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags,
                  StringRef CPU,
                  const std::vector<std::string> &FeaturesVec) const override;
+
+  void setFeatureEnabled(llvm::StringMap<bool> &Features, StringRef Name,
+                         bool Enabled) const override;
 
   bool handleTargetFeatures(std::vector<std::string> &Features,
                             DiagnosticsEngine &Diags) override;

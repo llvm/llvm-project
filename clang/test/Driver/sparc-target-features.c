@@ -15,6 +15,10 @@
 
 // RUN: %clang --target=sparc -mvis %s -### 2>&1 | FileCheck -check-prefix=VIS %s
 // RUN: %clang --target=sparc -mno-vis %s -### 2>&1 | FileCheck -check-prefix=NO-VIS %s
+/// 64-bit Linux, FreeBSD and OpenBSD default to -mvis.
+// RUN: %clang --target=sparcv9-linux-gnu %s -### 2>&1 | FileCheck -check-prefix=VIS %s
+// RUN: %clang --target=sparcv9-unknown-freebsd %s -### 2>&1 | FileCheck -check-prefix=VIS %s
+// RUN: %clang --target=sparcv9-unknown-openbsd %s -### 2>&1 | FileCheck -check-prefix=VIS %s
 // VIS: "-target-feature" "+vis"
 // NO-VIS: "-target-feature" "-vis"
 
@@ -25,8 +29,13 @@
 // RUN: %clang --target=sparc-sun-solaris2.11 -mno-vis2 %s -### 2>&1 | FileCheck -check-prefix=NO-VIS2 %s
 // RUN: %clang --target=sparcv9-sun-solaris2.11 %s -### 2>&1 | FileCheck -check-prefix=VIS2 %s
 // RUN: %clang --target=sparcv9-sun-solaris2.11 -mno-vis2 %s -### 2>&1 | FileCheck -check-prefix=NO-VIS2 %s
+/// but not with an explicit -mcpu
+// RUN: %clang --target=sparc-sun-solaris2.11 -mcpu=v7 %s -### 2>&1 | FileCheck -check-prefix=NO-DEFAULT-VIS2 %s
+// RUN: %clang --target=sparcv9-sun-solaris2.11 -mcpu=v9 %s -### 2>&1 | FileCheck -check-prefix=NO-DEFAULT-VIS2 %s
 // VIS2: "-target-feature" "+vis2"
 // NO-VIS2: "-target-feature" "-vis2"
+// NO-DEFAULT-VIS2: "-cc1"
+// NO-DEFAULT-VIS2-NOT: "-target-feature" "{{[+-]}}vis2"
 
 // RUN: %clang --target=sparc -mvis3 %s -### 2>&1 | FileCheck -check-prefix=VIS3 %s
 // RUN: %clang --target=sparc -mno-vis3 %s -### 2>&1 | FileCheck -check-prefix=NO-VIS3 %s
