@@ -281,7 +281,7 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
     if (!SE.isKnownPredicate(CmpInst::ICMP_UGE, StartOffset, DistToLastIter))
       return false;
     // The first access only has to start in bounds; if that can't be proven,
-    // check its end.
+    // check its end below.
     if (SE.isKnownPredicate(CmpInst::ICMP_ULE, StartOffset, DerefBytesSCEV))
       return true;
     MaxOffset = addSCEVNoOverflow(StartOffset, EltSizeW, SE);
