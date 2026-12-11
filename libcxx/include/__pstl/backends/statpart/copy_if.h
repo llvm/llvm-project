@@ -22,6 +22,9 @@
 #include <__iterator/iterator_traits.h>
 #include <__iterator/next.h>
 #include <__iterator/prev.h>
+#include <__memory/addressof.h>
+#include <__memory/uninitialized_algorithms.h>
+#include <__new/placement_new_delete.h>
 #include <__optional/nullopt_t.h>
 #include <__optional/optional.h>
 #include <__pstl/backend_fwd.h>
@@ -104,35 +107,64 @@ size_t __count_and_cache_adjacent_inequality(
 // Used solely to distinguish real iterators from dummies that should be skipped.
 struct __void_iterator_tag {};
 
+// Values in this enumeration specify how the elements will be transferred in __flagged_copy().
+enum class __transfer_kind {
+  // Elements will be transferred via copy-assignment. Original elements are unchanged afterwards.
+  __copy_assignment,
+  // Elements will be transferred via move-construction. Original elements are in moved-from state afterwards.
+  __move_construction
+};
+
 // Copies the elements from [first, last) into [__out_true, ...) and [__optional_out_false, ...) depending on the flag
 // values in the bitset. In case `__optional_out_false` is `__void_iterator_tag`, the `false` branch is dropped
 // entirely.
-template <class _RandomAccessIterator, class _RandomAccessOutputIterator1, class _OptionalRandomAccessOutputIterator2>
+template <__transfer_kind _Kind,
+          class _RandomAccessIterator,
+          class _RandomAccessOutputIterator1,
+          class _OptionalRandomAccessOutputIterator2>
 void __flagged_copy(_RandomAccessIterator __first,
                     _RandomAccessIterator __last,
                     _RandomAccessOutputIterator1 __out_true,
                     _OptionalRandomAccessOutputIterator2 __optional_out_false,
                     size_t __true_count,
                     __bitset_view __bitset) {
+  auto __transfer_single = [](auto __src_it, auto __dst_it) {
+    using _ValueType = __iterator_value_type<decltype(__dst_it)>;
+    auto __iter_move = [](auto&& __iter) -> decltype(auto) { return std::move(*__iter); };
+    if constexpr (_Kind == __transfer_kind::__copy_assignment)
+      *__dst_it = *__src_it;
+    if constexpr (_Kind == __transfer_kind::__move_construction)
+      ::new (static_cast<void*>(std::addressof(*__dst_it))) _ValueType(__iter_move(__src_it));
+  };
+  auto __transfer_range = [](auto __src_first, auto __src_last, auto __dst_first) {
+    if constexpr (_Kind == __transfer_kind::__copy_assignment)
+      std::copy(__src_first, __src_last, __dst_first);
+    if constexpr (_Kind == __transfer_kind::__move_construction)
+      std::uninitialized_move(__src_first, __src_last, __dst_first);
+  };
+
+  // First check for the edge-cases when all flags are either 'true' or 'false'.
+  // This allows to skip per-element bitflags checks and perform a bulk transfer.
   if (__true_count == 0) {
     // Edge case: all elements go into `__optional_out_false` if it's not a fake stub.
     if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>)
-      std::copy(__first, __last, __optional_out_false);
+      __transfer_range(__first, __last, __optional_out_false);
     return;
   }
   if (__true_count == static_cast<size_t>(__last - __first)) {
     // Edge case: all elements go into `__out_true`.
-    std::copy(__first, __last, __out_true);
+    __transfer_range(__first, __last, __out_true);
     return;
   }
 
+  // General case: check a bitflag per each element before performing a transfer.
   size_t __local_idx = 0;
   for (auto __it = __first; __it != __last; ++__it) {
     if (__bitset.__test(__local_idx)) {
-      *__out_true = *__it;
+      __transfer_single(__it, __out_true);
       ++__out_true;
     } else if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>) {
-      *__optional_out_false = *__it;
+      __transfer_single(__it, __optional_out_false);
       ++__optional_out_false;
     }
     ++__local_idx;
@@ -144,7 +176,8 @@ void __flagged_copy(_RandomAccessIterator __first,
 // that is called with an entire chunk range and populates the bit flags.
 // This function takes an optional second output iterator, which will be used to store elements with 'false' bitflags.
 // With this abstraction, the algorithm can accommodate copy_if, unique_copy and partition_copy.
-template <class _RandomAccessIterator,
+template <__transfer_kind _Kind,
+          class _RandomAccessIterator,
           class _RandomAccessOutputIterator1,
           class _OptionalRandomAccessOutputIterator2,
           class _Flagger>
@@ -190,7 +223,8 @@ optional<size_t> __parallel_flagged_copy(
         }
 
         // Copy the elements depending on the bitset flags.
-        __statpart::__flagged_copy(__chunk_first, __chunk_last, __result_true, __result_false, __true_count, __bitset);
+        __statpart::__flagged_copy<_Kind>(
+            __chunk_first, __chunk_last, __result_true, __result_false, __true_count, __bitset);
 
         // If we're the last chunk - also report the final occupancy.
         if (__optional_lookback_partition == nullptr) {
@@ -224,7 +258,7 @@ optional<size_t> __parallel_flagged_copy(
         __lookback_partition->__construct_inclusive_prefix(__exclusive_prefix + __true_count);
 
         // Copy the elements depending on the bitset flags.
-        __statpart::__flagged_copy(
+        __statpart::__flagged_copy<_Kind>(
             __chunk_first,
             __chunk_last,
             __result_true + __exclusive_prefix,
@@ -253,7 +287,7 @@ optional<size_t> __parallel_flagged_copy(
                 : __statpart::__calculate_inclusive_prefix_of_partition(__prev_partition, plus<>{});
 
         // Copy the elements depending on the bitset flags.
-        __statpart::__flagged_copy(
+        __statpart::__flagged_copy<_Kind>(
             __chunk_first,
             __chunk_last,
             __result_true + __exclusive_prefix,
@@ -282,7 +316,7 @@ struct __copy_if<__statpart_backend_tag, _ExecutionPolicy> {
     if constexpr (__is_parallel_execution_policy_v<_ExecutionPolicy> &&
                   __has_random_access_iterator_category_or_concept<_ForwardIterator1>::value &&
                   __has_random_access_iterator_category_or_concept<_ForwardIterator2>::value) {
-      auto __ret = __statpart::__parallel_flagged_copy(
+      auto __ret = __statpart::__parallel_flagged_copy<__statpart::__transfer_kind::__copy_assignment>(
           std::move(__first),
           std::move(__last),
           __result,
@@ -313,7 +347,7 @@ struct __unique_copy<__statpart_backend_tag, _ExecutionPolicy> {
                   __has_random_access_iterator_category_or_concept<_ForwardIterator2>::value) {
       if (__last == __first)
         return __result; // Nothing to do.
-      auto __ret = __statpart::__parallel_flagged_copy(
+      auto __ret = __statpart::__parallel_flagged_copy<__statpart::__transfer_kind::__copy_assignment>(
           std::next(__first),
           std::move(__last),
           std::next(__result),
@@ -351,7 +385,7 @@ struct __partition_copy<__statpart_backend_tag, _ExecutionPolicy> {
                   __has_random_access_iterator_category_or_concept<_ForwardIterator>::value &&
                   __has_random_access_iterator_category_or_concept<_ForwardOutIterator1>::value &&
                   __has_random_access_iterator_category_or_concept<_ForwardOutIterator2>::value) {
-      auto __ret = __statpart::__parallel_flagged_copy(
+      auto __ret = __statpart::__parallel_flagged_copy<__statpart::__transfer_kind::__copy_assignment>(
           __first,
           __last,
           __out_true,
