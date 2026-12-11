@@ -19192,11 +19192,12 @@ SDValue DAGCombiner::foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z,
   if (!TLI.isFAbsFree(VT))
     return SDValue();
 
-  if (AbsXY.getOpcode() != ISD::FABS || !AbsXY.hasOneUse())
+  SDValue Mul;
+  if (!sd_match(AbsXY, m_OneUse(m_FAbs(m_Value(Mul)))))
     return SDValue();
 
-  SDValue Mul = AbsXY.getOperand(0);
-  if (Mul.getOpcode() != ISD::FMUL)
+  SDValue X, Y;
+  if (!sd_match(Mul, m_FMul(m_Value(X), m_Value(Y))))
     return SDValue();
 
   // The multiply must be contractable: FMAD (with intermediate rounding) is
@@ -19209,8 +19210,8 @@ SDValue DAGCombiner::foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z,
   if (!Aggressive && !Mul.hasOneUse())
     return SDValue();
 
-  SDValue AbsX = DAG.getNode(ISD::FABS, SL, VT, Mul.getOperand(0));
-  SDValue AbsY = DAG.getNode(ISD::FABS, SL, VT, Mul.getOperand(1));
+  SDValue AbsX = DAG.getNode(ISD::FABS, SL, VT, X);
+  SDValue AbsY = DAG.getNode(ISD::FABS, SL, VT, Y);
   if (NegMul)
     AbsX = DAG.getNode(ISD::FNEG, SL, VT, AbsX);
   if (NegAcc)
