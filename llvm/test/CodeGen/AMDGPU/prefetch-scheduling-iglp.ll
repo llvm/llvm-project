@@ -70,15 +70,17 @@ define void @sched_group_barrier_prefetch_interleaved(ptr addrspace(1) noalias i
 ; CHECK-NEXT:    global_load_b32 v3, v0, s[0:1] offset:1024 scale_offset
 ; CHECK-NEXT:    global_prefetch_b8 v2, s[2:3] scope:SCOPE_SE
 ; CHECK-NEXT:    s_clause 0x1
-; CHECK-NEXT:    global_load_b32 v4, v0, s[0:1] offset:2048 scale_offset
-; CHECK-NEXT:    global_load_b32 v5, v0, s[0:1] offset:3072 scale_offset
+; CHECK-NEXT:    global_load_b32 v5, v0, s[0:1] offset:2048 scale_offset
+; CHECK-NEXT:    global_load_b32 v4, v0, s[0:1] offset:3072 scale_offset
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000002) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000002) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000020) size(2) SyncID(0)
+; CHECK-NEXT:    s_wait_loadcnt 0x2
+; CHECK-NEXT:    v_add_f32_e32 v1, v1, v3
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
-; CHECK-NEXT:    v_dual_add_f32 v1, v1, v3 :: v_dual_add_f32 v3, v4, v5
+; CHECK-NEXT:    v_add_f32_e32 v3, v5, v4
 ; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; CHECK-NEXT:    v_add_f32_e32 v1, v1, v3
 ; CHECK-NEXT:    global_store_b32 v0, v1, s[16:17] scale_offset
@@ -212,8 +214,8 @@ define void @sched_barrier_vmem_write_prefetch(ptr addrspace(1) noalias inreg %a
 ; CHECK-NEXT:    global_load_b32 v1, v0, s[0:1] scale_offset
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    v_dual_mul_f32 v1, v1, v1 :: v_dual_lshlrev_b32 v2, 2, v0
-; CHECK-NEXT:    ; sched_barrier mask(0x00000040)
 ; CHECK-NEXT:    global_prefetch_b8 v2, s[16:17] scope:SCOPE_SE
+; CHECK-NEXT:    ; sched_barrier mask(0x00000040)
 ; CHECK-NEXT:    global_load_b32 v3, v0, s[2:3] scale_offset
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    v_add_f32_e32 v1, v1, v3
@@ -274,8 +276,8 @@ define void @sched_barrier_ldsdma_prefetch(ptr addrspace(1) noalias inreg %a, pt
 ; CHECK-NEXT:    global_load_b32 v1, v0, s[0:1] scale_offset
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    v_dual_mul_f32 v1, v1, v1 :: v_dual_lshlrev_b32 v2, 2, v0
-; CHECK-NEXT:    ; sched_barrier mask(0x00000800)
 ; CHECK-NEXT:    global_prefetch_b8 v2, s[16:17] scope:SCOPE_SE
+; CHECK-NEXT:    ; sched_barrier mask(0x00000800)
 ; CHECK-NEXT:    global_load_b32 v3, v0, s[2:3] scale_offset
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    v_add_f32_e32 v1, v1, v3
@@ -309,15 +311,17 @@ define void @sched_group_barrier_flat_prefetch_interleaved(ptr addrspace(1) noal
 ; CHECK-NEXT:    global_load_b32 v3, v0, s[0:1] offset:1024 scale_offset
 ; CHECK-NEXT:    flat_prefetch_b8 v2, s[2:3] scope:SCOPE_SE
 ; CHECK-NEXT:    s_clause 0x1
-; CHECK-NEXT:    global_load_b32 v4, v0, s[0:1] offset:2048 scale_offset
-; CHECK-NEXT:    global_load_b32 v5, v0, s[0:1] offset:3072 scale_offset
+; CHECK-NEXT:    global_load_b32 v5, v0, s[0:1] offset:2048 scale_offset
+; CHECK-NEXT:    global_load_b32 v4, v0, s[0:1] offset:3072 scale_offset
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000002) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000002) size(1) SyncID(0)
 ; CHECK-NEXT:    ; sched_group_barrier mask(0x00000020) size(2) SyncID(0)
+; CHECK-NEXT:    s_wait_loadcnt 0x2
+; CHECK-NEXT:    v_add_f32_e32 v1, v1, v3
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
-; CHECK-NEXT:    v_dual_add_f32 v1, v1, v3 :: v_dual_add_f32 v3, v4, v5
+; CHECK-NEXT:    v_add_f32_e32 v3, v5, v4
 ; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; CHECK-NEXT:    v_add_f32_e32 v1, v1, v3
 ; CHECK-NEXT:    global_store_b32 v0, v1, s[16:17] scale_offset
@@ -377,6 +381,11 @@ define void @iglp_opt_prefetch(ptr addrspace(3) inreg %lin, ptr addrspace(3) inr
 ; SDAG-NEXT:    v_wmma_f32_16x16x32_f16 v[48:55], v[8:15], v[0:7], v[48:55]
 ; SDAG-NEXT:    ds_load_b128 v[4:7], v66 offset:12304
 ; SDAG-NEXT:    ds_load_b128 v[0:3], v66 offset:12288
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_lshlrev_b32_e32 v8, 2, v64
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    v_wmma_f32_16x16x32_f16 v[48:55], v[16:23], v[0:7], v[48:55]
 ; SDAG-NEXT:    ds_load_b128 v[4:7], v66 offset:14352
@@ -386,20 +395,19 @@ define void @iglp_opt_prefetch(ptr addrspace(3) inreg %lin, ptr addrspace(3) inr
 ; SDAG-NEXT:    s_clause 0x1
 ; SDAG-NEXT:    global_load_b32 v0, v64, s[2:3] scale_offset
 ; SDAG-NEXT:    global_load_b32 v1, v64, s[2:3] offset:1024 scale_offset
-; SDAG-NEXT:    v_nop
-; SDAG-NEXT:    v_nop
-; SDAG-NEXT:    v_nop
-; SDAG-NEXT:    v_nop
-; SDAG-NEXT:    v_lshlrev_b32_e32 v2, 2, v64
-; SDAG-NEXT:    global_prefetch_b8 v2, s[16:17] scope:SCOPE_SE
-; SDAG-NEXT:    v_add_nc_u32_e32 v3, s1, v2
-; SDAG-NEXT:    s_wait_loadcnt 0x0
-; SDAG-NEXT:    ds_store_2addr_stride64_b32 v3, v0, v1 offset1:4
+; SDAG-NEXT:    global_prefetch_b8 v8, s[16:17] scope:SCOPE_SE
 ; SDAG-NEXT:    s_clause 0x1
-; SDAG-NEXT:    global_load_b32 v0, v64, s[2:3] offset:2048 scale_offset
-; SDAG-NEXT:    global_load_b32 v1, v64, s[2:3] offset:3072 scale_offset
+; SDAG-NEXT:    global_load_b32 v2, v64, s[2:3] offset:2048 scale_offset
+; SDAG-NEXT:    global_load_b32 v3, v64, s[2:3] offset:3072 scale_offset
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_nop
+; SDAG-NEXT:    v_add_nc_u32_e32 v4, s1, v8
+; SDAG-NEXT:    s_wait_loadcnt 0x2
+; SDAG-NEXT:    ds_store_2addr_stride64_b32 v4, v0, v1 offset1:4
 ; SDAG-NEXT:    s_wait_loadcnt 0x0
-; SDAG-NEXT:    ds_store_2addr_stride64_b32 v3, v0, v1 offset0:8 offset1:12
+; SDAG-NEXT:    ds_store_2addr_stride64_b32 v4, v2, v3 offset0:8 offset1:12
 ; SDAG-NEXT:    s_clause 0x1
 ; SDAG-NEXT:    global_store_b128 v65, v[52:55], s[18:19] offset:16
 ; SDAG-NEXT:    global_store_b128 v65, v[48:51], s[18:19]
@@ -435,6 +443,11 @@ define void @iglp_opt_prefetch(ptr addrspace(3) inreg %lin, ptr addrspace(3) inr
 ; GISEL-NEXT:    v_wmma_f32_16x16x32_f16 v[48:55], v[8:15], v[0:7], v[48:55]
 ; GISEL-NEXT:    ds_load_b128 v[0:3], v66 offset:12288
 ; GISEL-NEXT:    ds_load_b128 v[4:7], v66 offset:12304
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_lshlrev_b32_e32 v8, 2, v64
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    v_wmma_f32_16x16x32_f16 v[48:55], v[16:23], v[0:7], v[48:55]
 ; GISEL-NEXT:    ds_load_b128 v[0:3], v66 offset:14336
@@ -444,20 +457,19 @@ define void @iglp_opt_prefetch(ptr addrspace(3) inreg %lin, ptr addrspace(3) inr
 ; GISEL-NEXT:    s_clause 0x1
 ; GISEL-NEXT:    global_load_b32 v0, v64, s[2:3] scale_offset
 ; GISEL-NEXT:    global_load_b32 v1, v64, s[2:3] offset:1024 scale_offset
-; GISEL-NEXT:    v_nop
-; GISEL-NEXT:    v_nop
-; GISEL-NEXT:    v_nop
-; GISEL-NEXT:    v_nop
-; GISEL-NEXT:    v_lshlrev_b32_e32 v2, 2, v64
-; GISEL-NEXT:    global_prefetch_b8 v2, s[16:17] scope:SCOPE_SE
-; GISEL-NEXT:    v_add_nc_u32_e32 v3, s1, v2
-; GISEL-NEXT:    s_wait_loadcnt 0x0
-; GISEL-NEXT:    ds_store_2addr_stride64_b32 v3, v0, v1 offset1:4
+; GISEL-NEXT:    global_prefetch_b8 v8, s[16:17] scope:SCOPE_SE
 ; GISEL-NEXT:    s_clause 0x1
-; GISEL-NEXT:    global_load_b32 v0, v64, s[2:3] offset:2048 scale_offset
-; GISEL-NEXT:    global_load_b32 v1, v64, s[2:3] offset:3072 scale_offset
+; GISEL-NEXT:    global_load_b32 v2, v64, s[2:3] offset:2048 scale_offset
+; GISEL-NEXT:    global_load_b32 v3, v64, s[2:3] offset:3072 scale_offset
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_nop
+; GISEL-NEXT:    v_add_nc_u32_e32 v4, s1, v8
+; GISEL-NEXT:    s_wait_loadcnt 0x2
+; GISEL-NEXT:    ds_store_2addr_stride64_b32 v4, v0, v1 offset1:4
 ; GISEL-NEXT:    s_wait_loadcnt 0x0
-; GISEL-NEXT:    ds_store_2addr_stride64_b32 v3, v0, v1 offset0:8 offset1:12
+; GISEL-NEXT:    ds_store_2addr_stride64_b32 v4, v2, v3 offset0:8 offset1:12
 ; GISEL-NEXT:    s_clause 0x1
 ; GISEL-NEXT:    global_store_b128 v65, v[48:51], s[18:19]
 ; GISEL-NEXT:    global_store_b128 v65, v[52:55], s[18:19] offset:16

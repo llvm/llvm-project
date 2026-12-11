@@ -2640,7 +2640,8 @@ bool SchedGroup::canAddMI(const MachineInstr &MI) const {
     Result = true;
 
   else if (((SGMask & SchedGroupMask::VMEM_READ) != SchedGroupMask::NONE) &&
-           MI.mayLoad() && TII->isVMEM(MI) && !TII->isLDSDMA(MI))
+           MI.mayLoad() && TII->isVMEM(MI) && !TII->isLDSDMA(MI) &&
+           !TII->isPrefetch(MI))
     Result = true;
 
   else if (((SGMask & SchedGroupMask::VMEM_WRITE) != SchedGroupMask::NONE) &&
