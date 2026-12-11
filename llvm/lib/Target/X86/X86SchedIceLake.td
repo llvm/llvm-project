@@ -254,6 +254,10 @@ defm : X86WriteRes<WriteFMoveY,        [ICXPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteFMoveZ,        [ICXPort05],  1, [1], 1>;
 defm : X86WriteRes<WriteEMMS,          [ICXPort05,ICXPort0156], 10, [9,1], 10>;
 
+defm : ICXWriteResPair<WriteFAdd16,      [ICXPort01],  4, [1], 1, 5>; // Floating point half add/sub.
+defm : ICXWriteResPair<WriteFAdd16X,     [ICXPort01],  4, [1], 1, 6>;
+defm : ICXWriteResPair<WriteFAdd16Y,     [ICXPort01],  4, [1], 1, 7>;
+defm : ICXWriteResPair<WriteFAdd16Z,     [ICXPort0],   4, [1], 1, 7>;
 defm : ICXWriteResPair<WriteFAdd,      [ICXPort01],  4, [1], 1, 5>; // Floating point add/sub.
 defm : ICXWriteResPair<WriteFAddX,     [ICXPort01],  4, [1], 1, 6>;
 defm : ICXWriteResPair<WriteFAddY,     [ICXPort01],  4, [1], 1, 7>;
@@ -263,6 +267,10 @@ defm : ICXWriteResPair<WriteFAdd64X,   [ICXPort01],  4, [1], 1, 6>;
 defm : ICXWriteResPair<WriteFAdd64Y,   [ICXPort01],  4, [1], 1, 7>;
 defm : ICXWriteResPair<WriteFAdd64Z,   [ICXPort0],   4, [1], 1, 7>;
 
+defm : ICXWriteResPair<WriteFCmp16,      [ICXPort01],  4, [1], 1, 5>; // Floating point half compare.
+defm : ICXWriteResPair<WriteFCmp16X,     [ICXPort01],  4, [1], 1, 6>;
+defm : ICXWriteResPair<WriteFCmp16Y,     [ICXPort01],  4, [1], 1, 7>;
+defm : ICXWriteResPair<WriteFCmp16Z,     [ICXPort05],  4, [1], 1, 7>;
 defm : ICXWriteResPair<WriteFCmp,      [ICXPort01],  4, [1], 1, 5>; // Floating point compare.
 defm : ICXWriteResPair<WriteFCmpX,     [ICXPort01],  4, [1], 1, 6>;
 defm : ICXWriteResPair<WriteFCmpY,     [ICXPort01],  4, [1], 1, 7>;
@@ -275,6 +283,10 @@ defm : ICXWriteResPair<WriteFCmp64Z,   [ICXPort05],  4, [1], 1, 7>;
 defm : ICXWriteResPair<WriteFCom,       [ICXPort0],  2>; // Floating point compare to flags (X87).
 defm : ICXWriteResPair<WriteFComX,      [ICXPort0],  2>; // Floating point compare to flags (SSE).
 
+defm : ICXWriteResPair<WriteFMul16,      [ICXPort01],  4, [1], 1, 5>; // Floating point half multiply.
+defm : ICXWriteResPair<WriteFMul16X,     [ICXPort01],  4, [1], 1, 6>;
+defm : ICXWriteResPair<WriteFMul16Y,     [ICXPort01],  4, [1], 1, 7>;
+defm : ICXWriteResPair<WriteFMul16Z,     [ICXPort0],   4, [1], 1, 7>;
 defm : ICXWriteResPair<WriteFMul,      [ICXPort01],  4, [1], 1, 5>; // Floating point multiplication.
 defm : ICXWriteResPair<WriteFMulX,     [ICXPort01],  4, [1], 1, 6>;
 defm : ICXWriteResPair<WriteFMulY,     [ICXPort01],  4, [1], 1, 7>;
@@ -284,6 +296,10 @@ defm : ICXWriteResPair<WriteFMul64X,   [ICXPort01],  4, [1], 1, 6>;
 defm : ICXWriteResPair<WriteFMul64Y,   [ICXPort01],  4, [1], 1, 7>;
 defm : ICXWriteResPair<WriteFMul64Z,   [ICXPort0],   4, [1], 1, 7>;
 
+defm : ICXWriteResPair<WriteFDiv16,     [ICXPort0,ICXFPDivider], 11, [1,3], 1, 5>; // 10-14 cycles. // Floating point half division.
+defm : ICXWriteResPair<WriteFDiv16X,    [ICXPort0,ICXFPDivider], 11, [1,3], 1, 6>; // 10-14 cycles.
+defm : ICXWriteResPair<WriteFDiv16Y,    [ICXPort0,ICXFPDivider], 11, [1,5], 1, 7>; // 10-14 cycles.
+defm : ICXWriteResPair<WriteFDiv16Z,    [ICXPort0,ICXPort5,ICXFPDivider], 18, [2,1,10], 3, 7>; // 10-14 cycles.
 defm : ICXWriteResPair<WriteFDiv,     [ICXPort0,ICXFPDivider], 11, [1,3], 1, 5>; // 10-14 cycles. // Floating point division.
 defm : ICXWriteResPair<WriteFDivX,    [ICXPort0,ICXFPDivider], 11, [1,3], 1, 6>; // 10-14 cycles.
 defm : ICXWriteResPair<WriteFDivY,    [ICXPort0,ICXFPDivider], 11, [1,5], 1, 7>; // 10-14 cycles.
@@ -293,6 +309,10 @@ defm : ICXWriteResPair<WriteFDiv64X,  [ICXPort0,ICXFPDivider], 14, [1,4], 1, 6>;
 defm : ICXWriteResPair<WriteFDiv64Y,  [ICXPort0,ICXFPDivider], 14, [1,8], 1, 7>; // 10-14 cycles.
 defm : ICXWriteResPair<WriteFDiv64Z,  [ICXPort0,ICXPort5,ICXFPDivider], 23, [2,1,16], 3, 7>; // 10-14 cycles.
 
+defm : ICXWriteResPair<WriteFSqrt16,    [ICXPort0,ICXFPDivider], 12, [1,3], 1, 5>; // Floating point half square root.
+defm : ICXWriteResPair<WriteFSqrt16X,   [ICXPort0,ICXFPDivider], 12, [1,3], 1, 6>;
+defm : ICXWriteResPair<WriteFSqrt16Y,   [ICXPort0,ICXFPDivider], 12, [1,6], 1, 7>;
+defm : ICXWriteResPair<WriteFSqrt16Z,   [ICXPort0,ICXPort5,ICXFPDivider], 20, [2,1,12], 3, 7>;
 defm : ICXWriteResPair<WriteFSqrt,    [ICXPort0,ICXFPDivider], 12, [1,3], 1, 5>; // Floating point square root.
 defm : ICXWriteResPair<WriteFSqrtX,   [ICXPort0,ICXFPDivider], 12, [1,3], 1, 6>;
 defm : ICXWriteResPair<WriteFSqrtY,   [ICXPort0,ICXFPDivider], 12, [1,6], 1, 7>;

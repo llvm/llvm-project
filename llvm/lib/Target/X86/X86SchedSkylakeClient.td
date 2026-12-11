@@ -253,6 +253,10 @@ defm : X86WriteRes<WriteFMoveY,        [SKLPort015], 1, [1], 1>;
 defm : X86WriteResUnsupported<WriteFMoveZ>;
 defm : X86WriteRes<WriteEMMS,          [SKLPort05,SKLPort0156], 10, [9,1], 10>;
 
+defm : SKLWriteResPair<WriteFAdd16,     [SKLPort01],  4, [1], 1, 5>; // Floating point half add/sub.
+defm : SKLWriteResPair<WriteFAdd16X,    [SKLPort01],  4, [1], 1, 6>;
+defm : SKLWriteResPair<WriteFAdd16Y,    [SKLPort01],  4, [1], 1, 7>;
+defm : X86WriteResPairUnsupported<WriteFAdd16Z>;
 defm : SKLWriteResPair<WriteFAdd,     [SKLPort01],  4, [1], 1, 5>; // Floating point add/sub.
 defm : SKLWriteResPair<WriteFAddX,    [SKLPort01],  4, [1], 1, 6>;
 defm : SKLWriteResPair<WriteFAddY,    [SKLPort01],  4, [1], 1, 7>;
@@ -262,6 +266,10 @@ defm : SKLWriteResPair<WriteFAdd64X,  [SKLPort01],  4, [1], 1, 6>;
 defm : SKLWriteResPair<WriteFAdd64Y,  [SKLPort01],  4, [1], 1, 7>;
 defm : X86WriteResPairUnsupported<WriteFAdd64Z>;
 
+defm : SKLWriteResPair<WriteFCmp16,     [SKLPort01],  4, [1], 1, 5>; // Floating point half compare.
+defm : SKLWriteResPair<WriteFCmp16X,    [SKLPort01],  4, [1], 1, 6>;
+defm : SKLWriteResPair<WriteFCmp16Y,    [SKLPort01],  4, [1], 1, 7>;
+defm : X86WriteResPairUnsupported<WriteFCmp16Z>;
 defm : SKLWriteResPair<WriteFCmp,     [SKLPort01],  4, [1], 1, 5>; // Floating point compare.
 defm : SKLWriteResPair<WriteFCmpX,    [SKLPort01],  4, [1], 1, 6>;
 defm : SKLWriteResPair<WriteFCmpY,    [SKLPort01],  4, [1], 1, 7>;
@@ -274,6 +282,10 @@ defm : X86WriteResPairUnsupported<WriteFCmp64Z>;
 defm : SKLWriteResPair<WriteFCom,      [SKLPort0],  2>; // Floating point compare to flags (X87).
 defm : SKLWriteResPair<WriteFComX,     [SKLPort0],  2>; // Floating point compare to flags (SSE).
 
+defm : SKLWriteResPair<WriteFMul16,     [SKLPort01],  4, [1], 1, 5>; // Floating point half multiply.
+defm : SKLWriteResPair<WriteFMul16X,    [SKLPort01],  4, [1], 1, 6>;
+defm : SKLWriteResPair<WriteFMul16Y,    [SKLPort01],  4, [1], 1, 7>;
+defm : X86WriteResPairUnsupported<WriteFMul16Z>;
 defm : SKLWriteResPair<WriteFMul,     [SKLPort01],  4, [1], 1, 5>; // Floating point multiplication.
 defm : SKLWriteResPair<WriteFMulX,    [SKLPort01],  4, [1], 1, 6>;
 defm : SKLWriteResPair<WriteFMulY,    [SKLPort01],  4, [1], 1, 7>;
@@ -283,6 +295,10 @@ defm : SKLWriteResPair<WriteFMul64X,  [SKLPort01],  4, [1], 1, 6>;
 defm : SKLWriteResPair<WriteFMul64Y,  [SKLPort01],  4, [1], 1, 7>;
 defm : X86WriteResPairUnsupported<WriteFMul64Z>;
 
+defm : SKLWriteResPair<WriteFDiv16,     [SKLPort0,SKLFPDivider], 11, [1,3], 1, 5>; // Floating point half division.
+defm : SKLWriteResPair<WriteFDiv16X,    [SKLPort0,SKLFPDivider], 11, [1,3], 1, 6>;
+defm : SKLWriteResPair<WriteFDiv16Y,    [SKLPort0,SKLFPDivider], 11, [1,5], 1, 7>;
+defm : X86WriteResPairUnsupported<WriteFDiv16Z>;
 defm : SKLWriteResPair<WriteFDiv,     [SKLPort0,SKLFPDivider], 11, [1,3], 1, 5>; // Floating point division.
 defm : SKLWriteResPair<WriteFDivX,    [SKLPort0,SKLFPDivider], 11, [1,3], 1, 6>;
 defm : SKLWriteResPair<WriteFDivY,    [SKLPort0,SKLFPDivider], 11, [1,5], 1, 7>;
@@ -292,6 +308,10 @@ defm : SKLWriteResPair<WriteFDiv64X,  [SKLPort0,SKLFPDivider], 14, [1,4], 1, 6>;
 defm : SKLWriteResPair<WriteFDiv64Y,  [SKLPort0,SKLFPDivider], 14, [1,8], 1, 7>;
 defm : X86WriteResPairUnsupported<WriteFDiv64Z>;
 
+defm : SKLWriteResPair<WriteFSqrt16,    [SKLPort0,SKLFPDivider], 12, [1,3], 1, 5>; // Floating point half square root.
+defm : SKLWriteResPair<WriteFSqrt16X,   [SKLPort0,SKLFPDivider], 12, [1,3], 1, 6>;
+defm : SKLWriteResPair<WriteFSqrt16Y,   [SKLPort0,SKLFPDivider], 12, [1,6], 1, 7>;
+defm : X86WriteResPairUnsupported<WriteFSqrt16Z>;
 defm : SKLWriteResPair<WriteFSqrt,    [SKLPort0,SKLFPDivider], 12, [1,3], 1, 5>; // Floating point square root.
 defm : SKLWriteResPair<WriteFSqrtX,   [SKLPort0,SKLFPDivider], 12, [1,3], 1, 6>;
 defm : SKLWriteResPair<WriteFSqrtY,   [SKLPort0,SKLFPDivider], 12, [1,6], 1, 7>;
