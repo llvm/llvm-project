@@ -313,10 +313,10 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 //
 // Pre-pass: the element address is the descriptor's base address plus the
 // bounds' byte offset; the (loop-invariant) base address field is kept.
-// CHECK: %[[DESC:.*]] = getelementptr %s_alloc, ptr %omp.arraymap.ptrcurrent, i32 0, i32 1
+// CHECK: %[[DESC:.*]] = getelementptr i8, ptr %omp.arraymap.ptrcurrent, i64 8
 // CHECK: %[[HAS_TRIPS:.*]] = icmp ne i64 %{{.*}}, 0
 // CHECK: omp_mapper.iterspan.body:
-// CHECK: %[[BADDR:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8, [1 x [3 x i64]] }, ptr %[[DESC]], i32 0, i32 0
+// CHECK: %[[BADDR:.*]] = getelementptr i8, ptr %[[DESC]], i64 0
 // CHECK: %[[DATA:.*]] = load ptr, ptr %[[BADDR]], align 8
 // CHECK: %[[OFF:.*]] = mul i64 %{{.*}}, 4
 // CHECK: getelementptr inbounds i8, ptr %[[DATA]], i64 %{{.*}}
