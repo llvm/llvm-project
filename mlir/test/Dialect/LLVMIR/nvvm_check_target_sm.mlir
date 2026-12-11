@@ -528,3 +528,177 @@ gpu.module @locality_domain_sm100 [#nvvm.target<chip = "sm_100">] {
     return
   }
 }
+
+// -----
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Cluster special registers
+//===----------------------------------------------------------------------===//
+
+// NVPTX gates every component of these registers on SM90: NVVMIntrinsics.td
+// builds each family with PTX_READ_SREG_R32V4<..., [SM90]>, which applies the
+// predicate to x, y and z alike. The negatives below cover the whole family so
+// a single component cannot lose its floor again.
+
+// Just check these don't emit errors: the family at exactly its floor.
+gpu.module @cluster_sreg_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @cluster_sreg_sm90() {
+    %clusterid_x = nvvm.read.ptx.sreg.clusterid.x : i32
+    %clusterid_y = nvvm.read.ptx.sreg.clusterid.y : i32
+    %clusterid_z = nvvm.read.ptx.sreg.clusterid.z : i32
+    %nclusterid_x = nvvm.read.ptx.sreg.nclusterid.x : i32
+    %nclusterid_y = nvvm.read.ptx.sreg.nclusterid.y : i32
+    %nclusterid_z = nvvm.read.ptx.sreg.nclusterid.z : i32
+    %cluster_ctaid_x = nvvm.read.ptx.sreg.cluster.ctaid.x : i32
+    %cluster_ctaid_y = nvvm.read.ptx.sreg.cluster.ctaid.y : i32
+    %cluster_ctaid_z = nvvm.read.ptx.sreg.cluster.ctaid.z : i32
+    %cluster_nctaid_x = nvvm.read.ptx.sreg.cluster.nctaid.x : i32
+    %cluster_nctaid_y = nvvm.read.ptx.sreg.cluster.nctaid.y : i32
+    %cluster_nctaid_z = nvvm.read.ptx.sreg.cluster.nctaid.z : i32
+    %cluster_ctarank = nvvm.read.ptx.sreg.cluster.ctarank : i32
+    %cluster_nctarank = nvvm.read.ptx.sreg.cluster.nctarank : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @clusterid_x_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @clusterid_x_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.clusterid.x' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.clusterid.x : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @clusterid_y_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @clusterid_y_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.clusterid.y' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.clusterid.y : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @clusterid_z_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @clusterid_z_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.clusterid.z' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.clusterid.z : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @nclusterid_x_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @nclusterid_x_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.nclusterid.x' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.nclusterid.x : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @nclusterid_y_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @nclusterid_y_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.nclusterid.y' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.nclusterid.y : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @nclusterid_z_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @nclusterid_z_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.nclusterid.z' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.nclusterid.z : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_ctaid_x_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_ctaid_x_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.ctaid.x' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.ctaid.x : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_ctaid_y_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_ctaid_y_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.ctaid.y' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.ctaid.y : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_ctaid_z_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_ctaid_z_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.ctaid.z' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.ctaid.z : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_nctaid_x_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_nctaid_x_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.nctaid.x' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.nctaid.x : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_nctaid_y_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_nctaid_y_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.nctaid.y' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.nctaid.y : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_nctaid_z_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_nctaid_z_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.nctaid.z' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.nctaid.z : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_ctarank_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_ctarank_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.ctarank' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.ctarank : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @cluster_nctarank_sm80 [#nvvm.target<chip = "sm_80">] {
+  func.func @cluster_nctarank_sm80() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.cluster.nctarank' op is not supported on sm_80}}
+    %0 = nvvm.read.ptx.sreg.cluster.nctarank : i32
+    return
+  }
+}
