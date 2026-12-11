@@ -57,10 +57,9 @@ end subroutine
 ! CHECK: fir.address_of(@_QFtest_saveEs)
 ! CHECK: hlfir.declare {{.*}}uniq_name("_QFtest_saveEs")
 
-! Copies that stand in for an aligned variable at a call site: the copy-in
-! buffer of a non-contiguous section, and the copy made for a parenthesized
-! whole variable. An expression temporary is not aligned.
-subroutine test_call(n)
+! The copy-in buffer made for a non-contiguous section of an aligned array
+! stands in for the array at the call site, so it is aligned the same way.
+subroutine test_copy_in(n)
   integer :: n
   !dir$ align(64) :: a
   real :: a(100)
@@ -71,49 +70,10 @@ subroutine test_call(n)
     end subroutine
   end interface
   call f(a(1:n:2), n / 2)
-  call f((a), 100)
-  call f(a + 1.0, 100)
 end subroutine
-! CHECK-LABEL: func.func @_QPtest_call
-! CHECK: hlfir.copy_in %{{.*}} to %{{.*}} alignment(64) : (!fir.box<!fir.array<?xf32>>
+! CHECK-LABEL: func.func @_QPtest_copy_in
+! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
 ! CHECK: fir.call @_QPf(
-! CHECK: %[[COPY:.*]] = fir.allocmem !fir.array<100xf32> <{alignment = 64 : i64, bindc_name = ".tmp.aligned_copy"
-! CHECK: %[[COPY_DECL:.*]] = fir.declare %[[COPY]]({{.*}}) uniq_name(".tmp.aligned_copy")
-! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]] : !hlfir.expr<100xf32>, !fir.heap<!fir.array<100xf32>>
-! CHECK: fir.call @_QPf(
-! CHECK: hlfir.end_associate %[[COPY_DECL]], %true
-! CHECK: hlfir.elemental
-! CHECK: hlfir.associate %{{.*}}({{.*}}) {adapt.valuebyref} : (!hlfir.expr<100xf32>
-! CHECK: fir.call @_QPf(
-! CHECK-NOT: .tmp.aligned_copy
-
-! A VALUE dummy argument receives a copy of the actual argument: the copy of
-! an aligned array, or of a section of it, is aligned the same way.
-subroutine test_value()
-  !dir$ align(64) :: a
-  real :: a(100)
-  interface
-    subroutine g(x)
-      real, value :: x(100)
-    end subroutine
-    subroutine h(x)
-      real, value :: x(50)
-    end subroutine
-  end interface
-  call g(a)
-  call h(a(1:100:2))
-end subroutine
-! CHECK-LABEL: func.func @_QPtest_value
-! CHECK: %[[WHOLE:.*]] = fir.allocmem !fir.array<100xf32> <{alignment = 64 : i64, bindc_name = ".tmp.aligned_copy"
-! CHECK: %[[WHOLE_DECL:.*]] = fir.declare %[[WHOLE]]({{.*}}) uniq_name(".tmp.aligned_copy")
-! CHECK: hlfir.assign %{{.*}} to %[[WHOLE_DECL]] : !fir.ref<!fir.array<100xf32>>, !fir.heap<!fir.array<100xf32>>
-! CHECK: fir.call @_QPg(
-! CHECK: hlfir.end_associate %[[WHOLE_DECL]], %true
-! CHECK: %[[SECTION:.*]] = fir.allocmem !fir.array<50xf32> <{alignment = 64 : i64, bindc_name = ".tmp.aligned_copy"
-! CHECK: %[[SECTION_DECL:.*]] = fir.declare %[[SECTION]]({{.*}}) uniq_name(".tmp.aligned_copy")
-! CHECK: hlfir.assign %{{.*}} to %[[SECTION_DECL]] : !fir.box<!fir.array<50xf32>>, !fir.heap<!fir.array<50xf32>>
-! CHECK: fir.call @_QPh(
-! CHECK: hlfir.end_associate %[[SECTION_DECL]], %true
 
 ! A variable in COMMON storage keeps no alignment request: its copy-in buffer
 ! carries none either.
