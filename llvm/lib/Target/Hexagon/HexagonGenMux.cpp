@@ -37,7 +37,6 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/MathExtras.h"
 #include <algorithm>
 #include <cassert>
@@ -47,11 +46,6 @@
 #define DEBUG_TYPE "hexmux"
 
 using namespace llvm;
-
-// Initialize this to 0 to always prefer generating mux by default.
-static cl::opt<unsigned> MinPredDist("hexagon-gen-mux-threshold", cl::Hidden,
-  cl::init(0), cl::desc("Minimum distance between predicate definition and "
-  "farther of the two predicated uses"));
 
 namespace {
 
@@ -124,7 +118,7 @@ namespace {
     bool isCondTransfer(unsigned Opc) const;
     unsigned getMuxOpcode(const MachineOperand &Src1,
           const MachineOperand &Src2) const;
-    bool genMuxInBlock(MachineBasicBlock &B);
+    bool genMuxInBlock(MachineBasicBlock &B, const HexagonOptions &CLOpts);
   };
 
 } // end anonymous namespace
@@ -210,7 +204,8 @@ unsigned HexagonGenMux::getMuxOpcode(const MachineOperand &Src1,
   return 0;
 }
 
-bool HexagonGenMux::genMuxInBlock(MachineBasicBlock &B) {
+bool HexagonGenMux::genMuxInBlock(MachineBasicBlock &B,
+                                  const HexagonOptions &CLOpts) {
   bool Changed = false;
   InstrIndexMap I2X;
   DefUseInfoMap DUM;
@@ -220,6 +215,8 @@ bool HexagonGenMux::genMuxInBlock(MachineBasicBlock &B) {
 
   CondsetMap CM;
   MuxInfoList ML;
+
+  unsigned MinPredDist = CLOpts.gen_mux_threshold;
 
   for (MachineInstr &MI : llvm::make_early_inc_range(B)) {
     unsigned Opc = MI.getOpcode();
@@ -368,9 +365,10 @@ bool HexagonGenMux::runOnMachineFunction(MachineFunction &MF) {
     return false;
   HII = MF.getSubtarget<HexagonSubtarget>().getInstrInfo();
   HRI = MF.getSubtarget<HexagonSubtarget>().getRegisterInfo();
+  const auto &CLOpts = MF.getSubtarget<HexagonSubtarget>().getCLOpts();
   bool Changed = false;
   for (auto &I : MF)
-    Changed |= genMuxInBlock(I);
+    Changed |= genMuxInBlock(I, CLOpts);
   return Changed;
 }
 

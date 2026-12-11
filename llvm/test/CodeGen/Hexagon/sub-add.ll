@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=hexagon -enable-timing-class-latency=true < %s | FileCheck -check-prefix=CHECK-ONE %s
+; RUN: llc -mtriple=hexagon -hexagon-timing-class-latency=true < %s | FileCheck -check-prefix=CHECK-ONE %s
 ; REQUIRES: asserts
 ; Check there is no assert when enabling enable-timing-class-latency
 ; CHECK-ONE: f0:

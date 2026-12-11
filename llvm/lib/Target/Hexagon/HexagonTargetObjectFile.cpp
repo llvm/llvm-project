@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "HexagonTargetObjectFile.h"
+#include "HexagonSubtarget.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
@@ -25,7 +26,6 @@
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/SectionKind.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -34,44 +34,21 @@
 
 using namespace llvm;
 
-static cl::opt<unsigned> SmallDataThreshold("hexagon-small-data-threshold",
-  cl::init(8), cl::Hidden,
-  cl::desc("The maximum size of an object in the sdata section"));
-
-static cl::opt<bool> NoSmallDataSorting("mno-sort-sda", cl::init(false),
-  cl::Hidden, cl::desc("Disable small data sections sorting"));
-
-static cl::opt<bool>
-    StaticsInSData("hexagon-statics-in-small-data", cl::Hidden,
-                   cl::desc("Allow static variables in .sdata"));
-
-static cl::opt<bool> TraceGVPlacement("trace-gv-placement",
-  cl::Hidden, cl::init(false),
-  cl::desc("Trace global value placement"));
-
-static cl::opt<bool>
-    EmitJtInText("hexagon-emit-jt-text", cl::Hidden, cl::init(false),
-                 cl::desc("Emit hexagon jump tables in function section"));
-
-static cl::opt<bool>
-    EmitLutInText("hexagon-emit-lut-text", cl::Hidden, cl::init(false),
-                 cl::desc("Emit hexagon lookup tables in function section"));
-
-// TraceGVPlacement controls messages for all builds. For builds with assertions
-// (debug or release), messages are also controlled by the usual debug flags
-// (e.g. -debug and -debug-only=globallayout)
+// CLOpts.trace_gv_placement controls messages for all builds. For builds with
+// assertions (debug or release), messages are also controlled by the usual
+// debug flags (e.g. -debug and -debug-only=globallayout)
 #define TRACE_TO(s, X) s << X
 #ifdef NDEBUG
 #define TRACE(X)                                                               \
   do {                                                                         \
-    if (TraceGVPlacement) {                                                    \
+    if (CLOpts.trace_gv_placement) {                                           \
       TRACE_TO(errs(), X);                                                     \
     }                                                                          \
   } while (false)
 #else
 #define TRACE(X)                                                               \
   do {                                                                         \
-    if (TraceGVPlacement) {                                                    \
+    if (CLOpts.trace_gv_placement) {                                           \
       TRACE_TO(errs(), X);                                                     \
     } else {                                                                   \
       LLVM_DEBUG(TRACE_TO(dbgs(), X));                                         \
@@ -141,7 +118,7 @@ MCSection *HexagonTargetObjectFile::SelectSectionForGlobal(
 
   // If the lookup table is used by more than one function, do not place
   // it in text section.
-  if (EmitLutInText && GO->getName().starts_with("switch.table")) {
+  if (CLOpts.emit_lut_text && GO->getName().starts_with("switch.table")) {
     if (const Function *Fn = getLutUsedFunction(GO))
       return selectSectionForLookupTable(GO, TM, Fn);
   }
@@ -204,7 +181,8 @@ bool HexagonTargetObjectFile::isGlobalInSmallSection(const GlobalObject *GO,
                          "may have explicit section assignments...\n");
   // Only global variables, not functions.
   LLVM_DEBUG(dbgs() << "Checking if value is in small-data, -G"
-                    << SmallDataThreshold << ": \"" << GO->getName() << "\": ");
+                    << CLOpts.small_data_threshold << ": \"" << GO->getName()
+                    << "\": ");
   const GlobalVariable *GVar = dyn_cast<GlobalVariable>(GO);
   if (!GVar) {
     LLVM_DEBUG(dbgs() << "no, not a global variable\n");
@@ -233,7 +211,7 @@ bool HexagonTargetObjectFile::isGlobalInSmallSection(const GlobalObject *GO,
   }
 
   bool IsLocal = GVar->hasLocalLinkage();
-  if (!StaticsInSData && IsLocal) {
+  if (CLOpts.statics_in_small_data && IsLocal) {
     LLVM_DEBUG(dbgs() << "no, is static\n");
     return false;
   }
@@ -260,7 +238,7 @@ bool HexagonTargetObjectFile::isGlobalInSmallSection(const GlobalObject *GO,
     LLVM_DEBUG(dbgs() << "no, has size 0\n");
     return false;
   }
-  if (Size > SmallDataThreshold) {
+  if (Size > CLOpts.small_data_threshold) {
     LLVM_DEBUG(dbgs() << "no, size exceeds sdata threshold: " << Size << '\n');
     return false;
   }
@@ -271,16 +249,16 @@ bool HexagonTargetObjectFile::isGlobalInSmallSection(const GlobalObject *GO,
 
 bool HexagonTargetObjectFile::isSmallDataEnabled(const TargetMachine &TM)
     const {
-  return SmallDataThreshold > 0 && !TM.isPositionIndependent();
+  return CLOpts.small_data_threshold > 0 && !TM.isPositionIndependent();
 }
 
 unsigned HexagonTargetObjectFile::getSmallDataSize() const {
-  return SmallDataThreshold;
+  return CLOpts.small_data_threshold;
 }
 
 bool HexagonTargetObjectFile::shouldPutJumpTableInFunctionSection(
     bool UsesLabelDifference, const Function &F) const {
-  return EmitJtInText;
+  return CLOpts.emit_jt_text;
 }
 
 /// Descends any type down to "elementary" components,
@@ -353,13 +331,12 @@ MCSection *HexagonTargetObjectFile::selectSmallSectionForGlobal(
   TRACE("Small data. Size(" << Size << ")");
   // Handle Small Section classification here.
   if (Kind.isBSS() || Kind.isBSSLocal()) {
-    // If -mno-sort-sda is not set, find out smallest accessible entity in
-    // declaration and add it to the section name string.
-    // Note. It does not track the actual usage of the value, only its de-
-    // claration. Also, compiler adds explicit pad fields to some struct
-    // declarations - they are currently counted towards smallest addres-
-    // sable entity.
-    if (NoSmallDataSorting) {
+    // If -hexagon-sort-sda is set to false, find out smallest accessible entity
+    // in declaration and add it to the section name string. Note. It does not
+    // track the actual usage of the value, only its declaration. Also,
+    // compiler adds explicit pad fields to some struct declarations - they are
+    // currently counted towards smallest addressable entity.
+    if (!CLOpts.sort_small_data) {
       TRACE(" default sbss\n");
       return SmallBSSSection;
     }
@@ -382,7 +359,7 @@ MCSection *HexagonTargetObjectFile::selectSmallSectionForGlobal(
     // section. However, the BitcodeSectionWriter pass will query for the
     // sections of commons (and the linker expects us to know their section) so
     // we'll return one here.
-    if (NoSmallDataSorting)
+    if (!CLOpts.sort_small_data)
       return BSSSection;
 
     Twine Name = Twine(".scommon") + getSectionSuffixForSize(Size);
@@ -403,7 +380,7 @@ MCSection *HexagonTargetObjectFile::selectSmallSectionForGlobal(
   }
 
   if (Kind.isData()) {
-    if (NoSmallDataSorting) {
+    if (!CLOpts.sort_small_data) {
       TRACE(" default sdata\n");
       return SmallDataSection;
     }
