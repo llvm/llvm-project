@@ -28915,7 +28915,7 @@ static bool is2XLenScalarType(const Type *Ty, const DataLayout &DL,
 }
 
 template <typename ArgT>
-static void setRetOrigTy(SmallVectorImpl<ArgT> &Args, const Type *RetTy) {
+static void setRetOrigTy(MutableArrayRef<ArgT> Args, const Type *RetTy) {
   if (!RetTy)
     return;
 
@@ -28926,7 +28926,7 @@ static void setRetOrigTy(SmallVectorImpl<ArgT> &Args, const Type *RetTy) {
 }
 
 template <typename ArgT>
-static void mark2XLenScalarRetSplit(SmallVectorImpl<ArgT> &Args,
+static void mark2XLenScalarRetSplit(MutableArrayRef<ArgT> Args,
                                     const Type *RetTy, const DataLayout &DL,
                                     unsigned XLen) {
   unsigned XLenInBytes = XLen / 8;
@@ -29219,6 +29219,10 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, ArgLocs, *DAG.getContext());
 
+  // ABI assignment needs the type of the whole IR parameter. After flattening
+  // an aggregate, a split scalar field looks like a standalone scalar.
+  // Record the parameter type in OrigTy so big-endian argument assignment
+  // can apply the aggregate's memory order to its fields.
   SmallVector<ISD::InputArg, 16> CCIns(Ins.begin(), Ins.end());
   for (ISD::InputArg &In : CCIns)
     if (In.isOrigArg())
@@ -29473,6 +29477,8 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
     break;
   }
 
+  // Use the whole call argument's IR type for location assignment. A scalar
+  // field of a flattened aggregate still follows the aggregate's memory order.
   SmallVector<ISD::OutputArg, 16> CCOuts(Outs.begin(), Outs.end());
   for (ISD::OutputArg &Out : CCOuts)
     if (Out.OrigArgIndex < CLI.getArgs().size())
@@ -29918,9 +29924,13 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   SmallVector<CCValAssign, 16> RVLocs;
   CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
   SmallVector<ISD::InputArg, 4> RetIns(Ins.begin(), Ins.end());
+  // On big-endian targets, a split scalar result arrives high half first in
+  // the DAG, but the callee returns its low half in the lower-numbered GPR.
+  // Identify the scalar and its two pieces when assigning result registers.
   if (!Subtarget.isLittleEndian()) {
-    setRetOrigTy(RetIns, CLI.OrigRetTy);
-    mark2XLenScalarRetSplit(RetIns, CLI.OrigRetTy, DAG.getDataLayout(),
+    auto Parts = MutableArrayRef(RetIns);
+    setRetOrigTy(Parts, CLI.OrigRetTy);
+    mark2XLenScalarRetSplit(Parts, CLI.OrigRetTy, DAG.getDataLayout(),
                             Subtarget.getXLen());
   }
   RetCCInfo.AnalyzeFormalArguments(RetIns, RetCC_RISCV);
@@ -29972,9 +29982,12 @@ bool RISCVTargetLowering::CanLowerReturn(
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, RVLocs, Context);
   SmallVector<ISD::OutputArg, 4> RetOuts(Outs.begin(), Outs.end());
+  // Check register availability with the same original type and split flags
+  // that LowerReturn uses to assign a big-endian scalar result.
   if (!Subtarget.isLittleEndian()) {
-    setRetOrigTy(RetOuts, RetTy);
-    mark2XLenScalarRetSplit(RetOuts, RetTy, MF.getDataLayout(),
+    auto Parts = MutableArrayRef(RetOuts);
+    setRetOrigTy(Parts, RetTy);
+    mark2XLenScalarRetSplit(Parts, RetTy, MF.getDataLayout(),
                             Subtarget.getXLen());
   }
   return CCInfo.CheckReturn(RetOuts, RetCC_RISCV);
@@ -29995,10 +30008,13 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
   CCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                  *DAG.getContext());
   SmallVector<ISD::OutputArg, 4> RetOuts(Outs.begin(), Outs.end());
+  // Mark both halves of a 2*XLEN scalar so return assignment puts the low
+  // half in the lower-numbered GPR. Aggregate results keep their memory order.
   if (!Subtarget.isLittleEndian()) {
     const Function &Func = DAG.getMachineFunction().getFunction();
-    setRetOrigTy(RetOuts, Func.getReturnType());
-    mark2XLenScalarRetSplit(RetOuts, Func.getReturnType(), DAG.getDataLayout(),
+    auto Parts = MutableArrayRef(RetOuts);
+    setRetOrigTy(Parts, Func.getReturnType());
+    mark2XLenScalarRetSplit(Parts, Func.getReturnType(), DAG.getDataLayout(),
                             Subtarget.getXLen());
   }
 

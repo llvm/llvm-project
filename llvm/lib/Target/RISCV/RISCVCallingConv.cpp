@@ -346,16 +346,14 @@ static bool CC_RISCVAssign2XLen(CCState &State, CCValAssign VA1,
     if (Reg2) {
       State.addLoc(CCValAssign::getReg(VA1.getValNo(), VA1.getValVT(), Reg2,
                                        VA1.getLocVT(), CCValAssign::Full));
-      State.addLoc(
-          CCValAssign::getReg(ValNo2, ValVT2, Reg, LocVT2, CCValAssign::Full));
     } else {
       State.addLoc(CCValAssign::getMem(
           VA1.getValNo(), VA1.getValVT(),
           State.AllocateStack(XLenInBytes, Align(XLenInBytes)), VA1.getLocVT(),
           CCValAssign::Full));
-      State.addLoc(
-          CCValAssign::getReg(ValNo2, ValVT2, Reg, LocVT2, CCValAssign::Full));
     }
+    State.addLoc(
+        CCValAssign::getReg(ValNo2, ValVT2, Reg, LocVT2, CCValAssign::Full));
     return false;
   }
 

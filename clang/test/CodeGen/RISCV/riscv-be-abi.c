@@ -7,6 +7,7 @@
 // RUN: %clang_cc1 -triple riscv64 -target-abi lp64 -emit-llvm %s -o - \
 // RUN:   | FileCheck %s --check-prefix=RV64LE
 
+#if __riscv_xlen == 32
 typedef unsigned long long u64;
 
 struct aligned_2xlen_rv32 {
@@ -25,7 +26,7 @@ struct aligned_2xlen_rv32 pass_rv32(struct aligned_2xlen_rv32 x) {
   return x;
 }
 
-#if __riscv_xlen == 64
+#elif __riscv_xlen == 64
 typedef unsigned __int128 u128;
 
 struct aligned_2xlen_rv64 {
