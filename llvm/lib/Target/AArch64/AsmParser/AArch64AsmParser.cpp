@@ -278,8 +278,9 @@ private:
   ParseStatus tryParseGPR64sp0Operand(OperandVector &Operands);
   bool tryParseNeonVectorRegister(OperandVector &Operands);
   ParseStatus tryParseVectorIndex(OperandVector &Operands);
-  template <bool AllowXZRPair>
-  ParseStatus tryParseGPRSeqPair(OperandVector &Operands);
+  ParseStatus tryParseGPRSeqPair(OperandVector &Operands,
+                                 bool AllowXZRPair = false);
+  ParseStatus tryParseSyspPair(OperandVector &Operands);
   template <bool ParseShiftExtend,
             RegConstraintEqualityTy EqTy = RegConstraintEqualityTy::EqualsReg>
   ParseStatus tryParseGPROperand(OperandVector &Operands);
@@ -4046,7 +4047,7 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
 
   if (Tok.isNot(AsmToken::Identifier))
     return TokError("expected register identifier");
-  auto Result = tryParseGPRSeqPair</*AllowXZRPair=*/true>(Operands);
+  auto Result = tryParseSyspPair(Operands);
   if (Result.isFailure())
     return true;
   if (!Result.isSuccess())
@@ -8561,18 +8562,24 @@ AArch64AsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
   }
 }
 
-template <bool AllowXZRPair>
-ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands) {
-  constexpr StringRef FirstRegExpected =
-      AllowXZRPair ? "expected xzr/xzr or the first even register of a "
-                     "consecutive 64-bit register pair"
-                   : "expected first even register of a consecutive "
-                     "same-size even/odd register pair";
-  constexpr StringRef SecondRegExpected =
-      AllowXZRPair ? "expected second odd register of a consecutive "
-                     "64-bit register pair"
-                   : "expected second odd register of a consecutive "
-                     "same-size even/odd register pair";
+ParseStatus AArch64AsmParser::tryParseSyspPair(OperandVector &Operands) {
+  return tryParseGPRSeqPair(Operands, /*AllowXZRPair=*/true);
+}
+
+ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
+                                                 bool AllowXZRPair) {
+  const StringRef FirstRegExpected =
+      AllowXZRPair
+          ? StringLiteral("expected xzr/xzr or the first even register of a "
+                          "consecutive 64-bit register pair")
+          : StringLiteral("expected first even register of a consecutive "
+                          "same-size even/odd register pair");
+  const StringRef SecondRegExpected =
+      AllowXZRPair
+          ? StringLiteral("expected second odd register of a consecutive "
+                          "64-bit register pair")
+          : StringLiteral("expected second odd register of a consecutive "
+                          "same-size even/odd register pair");
 
   SMLoc S = getLoc();
 
