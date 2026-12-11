@@ -959,8 +959,10 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         ISD::VECREDUCE_UMAX, ISD::VECREDUCE_UMIN};
 
     static const unsigned FloatingPointVecReduceOps[] = {
-        ISD::VECREDUCE_FADD, ISD::VECREDUCE_SEQ_FADD, ISD::VECREDUCE_FMIN,
-        ISD::VECREDUCE_FMAX, ISD::VECREDUCE_FMINIMUM, ISD::VECREDUCE_FMAXIMUM};
+        ISD::VECREDUCE_FADD,        ISD::VECREDUCE_SEQ_FADD,
+        ISD::VECREDUCE_FMIN,        ISD::VECREDUCE_FMAX,
+        ISD::VECREDUCE_FMINIMUM,    ISD::VECREDUCE_FMAXIMUM,
+        ISD::VECREDUCE_FMINIMUMNUM, ISD::VECREDUCE_FMAXIMUMNUM};
 
     static const unsigned FloatingPointLibCallOps[] = {
         ISD::FREM,  ISD::FPOW,   ISD::FCOS, ISD::FSIN,  ISD::FSINCOS, ISD::FEXP,
@@ -1245,6 +1247,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         ISD::VECREDUCE_FMAX,
         ISD::VECREDUCE_FMINIMUM,
         ISD::VECREDUCE_FMAXIMUM,
+        ISD::VECREDUCE_FMINIMUMNUM,
+        ISD::VECREDUCE_FMAXIMUMNUM,
         ISD::FCANONICALIZE};
 
     // TODO: Make more of these ops legal.
@@ -1263,7 +1267,9 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                                                 ISD::VECREDUCE_FMIN,
                                                 ISD::VECREDUCE_FMAX,
                                                 ISD::VECREDUCE_FMINIMUM,
-                                                ISD::VECREDUCE_FMAXIMUM};
+                                                ISD::VECREDUCE_FMAXIMUM,
+                                                ISD::VECREDUCE_FMINIMUMNUM,
+                                                ISD::VECREDUCE_FMAXIMUMNUM};
 
     // TODO: support more vp ops.
     static const unsigned ZvfhminZvfbfminPromoteVPOps[] = {
@@ -1796,10 +1802,12 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           // Custom lower maximum LMUL case to split to 2 half LMUL operations.
           // TODO: Support more operations.
           if (!isTypeLegal(F32VecVT)) {
-            setOperationAction({ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
-                                ISD::VECREDUCE_FMAXIMUM,
-                                ISD::VECREDUCE_FMINIMUM, ISD::VECREDUCE_FADD},
-                               VT, Custom);
+            setOperationAction(
+                {ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
+                 ISD::VECREDUCE_FMAXIMUM, ISD::VECREDUCE_FMINIMUM,
+                 ISD::VECREDUCE_FMINIMUMNUM, ISD::VECREDUCE_FMAXIMUMNUM,
+                 ISD::VECREDUCE_FADD},
+                VT, Custom);
             setOperationAction(ISD::SETCC, VT, Custom);
             continue;
           }
@@ -1833,10 +1841,12 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           // Custom lower maximum LMUL case to split to 2 half LMUL operations.
           // TODO: Support more operations.
           if (!isTypeLegal(F32VecVT)) {
-            setOperationAction({ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
-                                ISD::VECREDUCE_FMAXIMUM,
-                                ISD::VECREDUCE_FMINIMUM, ISD::VECREDUCE_FADD},
-                               VT, Custom);
+            setOperationAction(
+                {ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
+                 ISD::VECREDUCE_FMAXIMUM, ISD::VECREDUCE_FMINIMUM,
+                 ISD::VECREDUCE_FMINIMUMNUM, ISD::VECREDUCE_FMAXIMUMNUM,
+                 ISD::VECREDUCE_FADD},
+                VT, Custom);
             setOperationAction(ISD::SETCC, VT, Custom);
             continue;
           }
@@ -9204,6 +9214,8 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
   case ISD::VECREDUCE_FMAX:
   case ISD::VECREDUCE_FMAXIMUM:
   case ISD::VECREDUCE_FMINIMUM:
+  case ISD::VECREDUCE_FMINIMUMNUM:
+  case ISD::VECREDUCE_FMAXIMUMNUM:
     if (isPromotedOpNeedingSplit(Op.getOperand(0), Subtarget, *this))
       return SplitVectorReductionOp(Op, DAG, /*IsVP*/ false);
     return lowerFPVECREDUCE(Op, DAG);
@@ -14932,10 +14944,13 @@ getRVVFPReductionOpAndOperands(SDValue Op, SelectionDAG &DAG, EVT EltVT,
   case ISD::VECREDUCE_FMINIMUM:
   case ISD::VECREDUCE_FMAXIMUM:
   case ISD::VECREDUCE_FMIN:
-  case ISD::VECREDUCE_FMAX: {
+  case ISD::VECREDUCE_FMAX:
+  case ISD::VECREDUCE_FMINIMUMNUM:
+  case ISD::VECREDUCE_FMAXIMUMNUM: {
     SDValue Front = DAG.getExtractVectorElt(DL, EltVT, Op.getOperand(0), 0);
     unsigned RVVOpc =
-        (Opcode == ISD::VECREDUCE_FMIN || Opcode == ISD::VECREDUCE_FMINIMUM)
+        (Opcode == ISD::VECREDUCE_FMIN || Opcode == ISD::VECREDUCE_FMINIMUM ||
+         Opcode == ISD::VECREDUCE_FMINIMUMNUM)
             ? RISCVISD::VECREDUCE_FMIN_VL
             : RISCVISD::VECREDUCE_FMAX_VL;
     return std::make_tuple(RVVOpc, Op.getOperand(0), Front);
