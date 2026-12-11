@@ -1607,8 +1607,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### AMDGPU Support
 
-- Added `__builtin_amdgcn_raw_ptr_buffer_atomic_swap_i32` and
-  `__builtin_amdgcn_raw_ptr_buffer_atomic_cmpswap_i32` for 32-bit atomic exchange
+- Added `__builtin_amdgcn_raw_buffer_atomic_swap_i32` and
+  `__builtin_amdgcn_raw_buffer_atomic_cmpswap_i32` for 32-bit atomic exchange
   and compare-and-swap through a buffer resource. Both return the old value and
   accept a compile-time constant cache-policy argument.
 

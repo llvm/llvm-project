@@ -844,7 +844,7 @@ feature is enabled for the target.
 }];
 }
 
-def DocRawPtrBufferAtomicSwapI32 : Documentation {
+def DocRawBufferAtomicSwapI32 : Documentation {
   let Category = DocCatRawBufferAtomic;
   let Content = [{
 Atomically replaces a 32-bit value in a buffer with ``vdata`` and returns
@@ -860,7 +860,7 @@ the value previously stored there.
 }];
 }
 
-def DocRawPtrBufferAtomicCmpSwapI32 : Documentation {
+def DocRawBufferAtomicCmpSwapI32 : Documentation {
   let Category = DocCatRawBufferAtomic;
   let Content = [{
 Atomically compares a 32-bit value in a buffer with ``compare`` and replaces it

@@ -1509,11 +1509,11 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return emitBuiltinWithOneOverloadedType<5>(
                expr, "amdgcn.raw.ptr.buffer.atomic.add")
         .getValue();
-  case AMDGPU::BI__builtin_amdgcn_raw_ptr_buffer_atomic_swap_i32:
+  case AMDGPU::BI__builtin_amdgcn_raw_buffer_atomic_swap_i32:
     return emitBuiltinWithOneOverloadedType<5>(
                expr, "amdgcn.raw.ptr.buffer.atomic.swap")
         .getValue();
-  case AMDGPU::BI__builtin_amdgcn_raw_ptr_buffer_atomic_cmpswap_i32:
+  case AMDGPU::BI__builtin_amdgcn_raw_buffer_atomic_cmpswap_i32:
     return emitBuiltinWithOneOverloadedType<6>(
                expr, "amdgcn.raw.ptr.buffer.atomic.cmpswap")
         .getValue();
