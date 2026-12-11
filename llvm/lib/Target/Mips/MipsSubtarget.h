@@ -151,6 +151,10 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // IsR5900 - CPU is R5900 (PlayStation 2 Emotion Engine).
   bool IsR5900;
 
+  // IsLoongson2E/IsLoongson2F - CPU is a Loongson 2E or 2F.
+  bool IsLoongson2E = false;
+  bool IsLoongson2F = false;
+
   // FixR5900 - Enable R5900 short loop erratum fix.
   bool FixR5900;
 
@@ -223,6 +227,10 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
 
   // Disable use of the `jal` instruction.
   bool UseLongCalls = false;
+
+  // Assume that lock-free native-width atomics are available without ll and
+  // sc.
+  bool HasForcedAtomics = false;
 
   // Assume 32-bit GOT.
   bool UseXGOT = false;
@@ -321,6 +329,8 @@ public:
   bool hasCnMips() const { return HasCnMips; }
   bool hasCnMipsP() const { return HasCnMipsP; }
   bool isR5900() const { return IsR5900; }
+  bool isLoongson2E() const { return IsLoongson2E; }
+  bool isLoongson2F() const { return IsLoongson2F; }
   bool fixR5900() const { return FixR5900; }
 
   bool isLittle() const { return IsLittle; }
@@ -366,6 +376,7 @@ public:
   bool hasCRC() const { return HasCRC; }
   bool hasVirt() const { return HasVirt; }
   bool hasGINV() const { return HasGINV; }
+  bool hasForcedAtomics() const { return HasForcedAtomics; }
   bool useIndirectJumpsHazard() const {
     return UseIndirectJumpsHazard && hasMips32r2();
   }

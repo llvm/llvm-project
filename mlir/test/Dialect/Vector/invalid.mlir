@@ -512,6 +512,16 @@ func.func @test_vector.transfer_read(%arg0: memref<?x?xvector<2x3xf32>>) {
 
 // -----
 
+func.func @test_vector.transfer_read_element_type_mismatch(
+    %arg0: memref<8xi32>, %pad: i32, %c0: index) -> vector<4xi64> {
+  // expected-error@+1 {{requires source and vector element types to match}}
+  %0 = vector.transfer_read %arg0[%c0], %pad {in_bounds = [true]} :
+    memref<8xi32>, vector<4xi64>
+  return %0 : vector<4xi64>
+}
+
+// -----
+
 func.func @test_vector.transfer_read(%arg0: memref<?xindex>) -> vector<3x4xindex> {
   %c3 = arith.constant 3 : index
   // expected-error@+1 {{expected a custom permutation_map when rank(source) != rank(destination)}}
@@ -664,6 +674,17 @@ func.func @test_vector.transfer_write(%arg0: memref<?xvector<2xindex>>, %arg1: v
   // expected-error@+1 {{expected a custom permutation_map when rank(source) != rank(destination)}}
   vector.transfer_write %arg1, %arg0[%c3, %c3] : vector<2x3x4xindex>, memref<?xvector<2xindex>>
 }
+
+// -----
+
+func.func @test_vector.transfer_write_element_type_mismatch(
+    %arg0: memref<8xi32>, %value: vector<4xi64>, %c0: index) {
+  // expected-error@+1 {{requires source and vector element types to match}}
+  vector.transfer_write %value, %arg0[%c0] {in_bounds = [true]} :
+    vector<4xi64>, memref<8xi32>
+  return
+}
+
 
 // -----
 
@@ -1337,6 +1358,30 @@ func.func @multi_reduce_negative_dim(%arg0: vector<4x16xf32>, %acc: vector<4xf32
 func.func @multi_reduce_duplicate_dim(%arg0: vector<4x16xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
   // expected-error@+1 {{'vector.multi_reduction' op duplicate reduction dimension: 1}}
   %0 = vector.multi_reduction <add>, %arg0, %acc [1, 1] : vector<4x16xf32> to vector<4xf32>
+  return %0 : vector<4xf32>
+}
+
+// -----
+
+func.func @multi_reduce_fp_kind_on_index(%arg0: vector<1xindex>, %acc: index) -> index {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'index' for kind 'minnumf'}}
+  %0 = vector.multi_reduction <minnumf>, %arg0, %acc [0] : vector<1xindex> to index
+  return %0 : index
+}
+
+// -----
+
+func.func @multi_reduce_fp_kind_on_integer(%arg0: vector<4x16xi32>, %acc: vector<4xi32>) -> vector<4xi32> {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'i32' for kind 'maximumf'}}
+  %0 = vector.multi_reduction <maximumf>, %arg0, %acc [1] : vector<4x16xi32> to vector<4xi32>
+  return %0 : vector<4xi32>
+}
+
+// -----
+
+func.func @multi_reduce_integer_kind_on_float(%arg0: vector<4x16xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'f32' for kind 'and'}}
+  %0 = vector.multi_reduction <and>, %arg0, %acc [1] : vector<4x16xf32> to vector<4xf32>
   return %0 : vector<4xf32>
 }
 

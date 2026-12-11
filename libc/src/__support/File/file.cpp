@@ -25,12 +25,14 @@
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
 #include "hdr/wchar_macros.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 #include "src/__support/threads/mutex.h"
 #include "src/__support/wchar/character_converter.h"
 #include "src/__support/wchar/mbstate.h"
@@ -136,7 +138,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
   const size_t bufspace = bufsize - pos;
 
   // If data is too large to be buffered at all, then just write it unbuffered.
-  if (len > bufspace + bufsize)
+  if (len > bufspace && len - bufspace > bufsize)
     return write_unlocked_nbf(data, len);
 
   // we split |data| (conceptually) using the split point. Then we handle the
@@ -159,7 +161,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
 
   // Copy the first piece into the buffer.
   inline_memcpy(bufref.data() + pos, primary.data(), primary.size());
-  pos += primary.size();
+  pos += static_cast<uint32_t>(primary.size());
 
   // If there is no remainder, we can return early, since the first piece has
   // fit completely into the buffer.
@@ -187,7 +189,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
   // flushed, meaning that pos is always 0.
   if (remainder.size() < bufsize) {
     inline_memcpy(bufref.data(), remainder.data(), remainder.size());
-    pos = remainder.size();
+    pos = static_cast<uint32_t>(remainder.size());
   } else {
 
     FileIOResult result =
@@ -293,7 +295,7 @@ size_t File::copy_data_from_buf(uint8_t *data, size_t len) {
   size_t available_data = read_limit - pos;
   if (len <= available_data) {
     inline_memcpy(dataref.data(), bufref.data() + pos, len);
-    pos += len;
+    pos += static_cast<uint32_t>(len);
     return len;
   }
 
@@ -345,7 +347,7 @@ FileIOResult File::read_unlocked_fbf(uint8_t *data, size_t len) {
 
   // Fetch and buffer another buffer worth of data.
   FileIOResult result = read_from_platform(buf, to_fetch, bufsize);
-  read_limit = result.value;
+  read_limit = static_cast<uint32_t>(result.value);
   pos = 0;
   available_data += copy_data_from_buf(dataref.data(), to_fetch);
   return {available_data, result.error};
@@ -426,7 +428,10 @@ ErrorOr<int> File::seek_unlocked(off_t offset, int whence) {
     // More data could have been read out from the platform file than was
     // required. So, we have to adjust the offset we pass to platform seek
     // function. Note that read_limit >= pos is always true.
-    offset -= (read_limit - pos);
+    const off_t unread = static_cast<off_t>(read_limit - pos);
+    if (LIBC_UNLIKELY(offset < cpp::numeric_limits<off_t>::min() + unread))
+      return Error(EOVERFLOW);
+    offset -= unread;
   }
   auto result = platform_seek(this, offset, whence);
   if (!result.has_value())
@@ -454,8 +459,13 @@ ErrorOr<off_t> File::tell_unlocked() {
   if (result.value() < 0)
     return Error(EOVERFLOW);
   const off_t platform_offset = result.value();
-  if (prev_op == FileOp::WRITE)
-    return platform_offset + static_cast<off_t>(pos);
+  if (prev_op == FileOp::WRITE) {
+    const off_t buffered = static_cast<off_t>(pos);
+    if (LIBC_UNLIKELY(platform_offset >
+                      cpp::numeric_limits<off_t>::max() - buffered))
+      return Error(EOVERFLOW);
+    return platform_offset + buffered;
+  }
   if (prev_op == FileOp::READ)
     return platform_offset - static_cast<off_t>(read_limit - pos);
   return platform_offset;
@@ -502,33 +512,50 @@ int File::flush_unlocked() {
   return 0;
 }
 
-// Does the following:
-// 1. If in write mode, Write out any data present in the buffer.
-// 2. Call platform_close.
-// platform_close is expected to cleanup the complete file object.
+// Flushes any buffered write data, unlinks the stream from the global list,
+// releases owned buffer memory, and calls platform_close to tear down the
+// underlying stream resource. Even if flushing fails, the stream is still
+// unlinked and closed per ISO C / POSIX.
 int File::close() {
+  int flush_err = 0;
+  uint8_t *owned_buf = nullptr;
   {
     FileLock lock(this);
     if (prev_op == FileOp::WRITE && pos > 0) {
-      auto buf_result = platform_write(this, buf, pos);
+      FileIOResult buf_result = platform_write(this, buf, pos);
       if (buf_result.has_error() || buf_result.value < pos) {
         err = true;
-        return buf_result.error;
+        flush_err = buf_result.has_error() ? buf_result.error : EIO;
       }
+    }
+    // Reset buffer state and detach any owned buffer under the lock so
+    // non-owned static streams that survive close() cannot expose stale write
+    // positions or a dangling buffer pointer.
+    pos = 0;
+    read_limit = 0;
+    prev_op = FileOp::NONE;
+    if (own_buf) {
+      owned_buf = buf;
+      buf = nullptr;
+      bufsize = 0;
+      own_buf = false;
+      bufmode = _IONBF;
     }
   }
 
-  // If we own the buffer, delete it before calling the platform close
-  // implementation. The platform close should not need to access the buffer
-  // and we need to clean it up before the entire structure is removed.
-  if (own_buf)
-    delete buf;
+  // Unlink from the global open-file list before freeing the buffer so a
+  // concurrent fflush(nullptr) cannot observe a freed buffer.
+  remove_file(this);
+
+  if (owned_buf != nullptr)
+    delete[] owned_buf;
 
   // Platform close is expected to cleanup the file data structure which
   // includes the file mutex. Hence, we call platform_close after releasing
   // the file lock. Another thread doing file operations while a thread is
   // closing the file is undefined behavior as per POSIX.
-  return platform_close(this);
+  int close_err = platform_close(this);
+  return flush_err != 0 ? flush_err : close_err;
 }
 
 int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
@@ -551,9 +578,11 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
   if (size == 0)
     buffer_mode = _IONBF;
 
-  if (buffer == nullptr && size != 0 && buffer_mode != _IONBF) {
+  if (buffer == nullptr && buffer_mode != _IONBF) {
     // We exclude the case of buffer_mode == _IONBF in this branch
     // because we don't need to allocate buffer in such a case.
+    if (LIBC_UNLIKELY(exceeds_max_buffer_size(size)))
+      return ENOMEM;
     if (own_buf) {
       // This is one of the places where a C allocation function is used
       // as C++ does not have an equivalent of realloc.
@@ -567,14 +596,14 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
         return ENOMEM;
       own_buf = true;
     }
-    bufsize = size;
+    bufsize = static_cast<uint32_t>(size);
     // TODO: Handle allocation failures.
   } else {
     if (own_buf)
       delete buf;
     if (buffer_mode != _IONBF) {
       buf = static_cast<uint8_t *>(buffer);
-      bufsize = size;
+      bufsize = clamp_buffer_size(size);
     } else {
       // We don't need any buffer.
       buf = nullptr;
@@ -707,12 +736,12 @@ ErrorOr<wint_t> File::ungetwc_unlocked(wint_t wc) {
     for (size_t i = 0; i < n; ++i)
       buf[i] = static_cast<uint8_t>(mb_buf[i]);
 
-    read_limit = n;
+    read_limit = static_cast<uint32_t>(n);
     pos = 0;
   } else {
     if (pos < n)
       return WEOF;
-    pos -= n;
+    pos -= static_cast<uint32_t>(n);
     for (size_t i = 0; i < n; ++i)
       buf[pos + i] = static_cast<uint8_t>(mb_buf[i]);
   }

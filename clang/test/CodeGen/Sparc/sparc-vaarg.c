@@ -134,9 +134,9 @@ _Complex char complex_char_sink;
 // CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // CHECK-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 2
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[TMP1]], i32 0, i32 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load i8, ptr [[DOTREALP]], align 2
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 1
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load i8, ptr [[DOTIMAGP]], align 1
 // CHECK-NEXT:    store i8 [[DOTREAL]], ptr @complex_char_sink, align 1
 // CHECK-NEXT:    store i8 [[DOTIMAG]], ptr getelementptr inbounds nuw (i8, ptr @complex_char_sink, i32 1), align 1
@@ -158,9 +158,9 @@ _Complex int complex_int_sink;
 // CHECK-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // CHECK-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// CHECK-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// CHECK-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // CHECK-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 4
-// CHECK-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// CHECK-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // CHECK-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
 // CHECK-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr @complex_int_sink, align 4
 // CHECK-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr getelementptr inbounds nuw (i8, ptr @complex_int_sink, i32 4), align 4
@@ -183,9 +183,9 @@ _Complex long long complex_long_long_sink;
 // CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // CHECK-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[ARGP_CUR]], align 4
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[TMP1]], i32 0, i32 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load i64, ptr [[DOTREALP]], align 8
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 8
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load i64, ptr [[DOTIMAGP]], align 8
 // CHECK-NEXT:    store i64 [[DOTREAL]], ptr @complex_long_long_sink, align 8
 // CHECK-NEXT:    store i64 [[DOTIMAG]], ptr getelementptr inbounds nuw (i8, ptr @complex_long_long_sink, i32 8), align 8
@@ -208,9 +208,9 @@ _Complex long double complex_long_double_sink;
 // CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // CHECK-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[ARGP_CUR]], align 4
-// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[TMP1]], i32 0, i32 0
+// CHECK-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 0
 // CHECK-NEXT:    [[DOTREAL:%.*]] = load fp128, ptr [[DOTREALP]], align 8
-// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i32 16
 // CHECK-NEXT:    [[DOTIMAG:%.*]] = load fp128, ptr [[DOTIMAGP]], align 8
 // CHECK-NEXT:    store fp128 [[DOTREAL]], ptr @complex_long_double_sink, align 8
 // CHECK-NEXT:    store fp128 [[DOTIMAG]], ptr getelementptr inbounds nuw (i8, ptr @complex_long_double_sink, i32 16), align 8

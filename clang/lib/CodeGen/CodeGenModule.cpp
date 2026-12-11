@@ -707,15 +707,19 @@ CodeGenModule::CodeGenModule(ASTContext &C,
   if (CodeGenOpts.CoverageMapping)
     CoverageMapping.reset(new CoverageMappingModuleGen(*this, *CoverageInfo));
 
-  // Generate the module name hash here if needed.
-  if (CodeGenOpts.UniqueInternalLinkageNames &&
-      !getModule().getSourceFileName().empty()) {
+  // Remap the source file name to match the mapping used by __FILE__.
+  if (!getModule().getSourceFileName().empty()) {
     SmallString<256> Path(getModule().getSourceFileName());
-    // Check if a path substitution is needed from the MacroPrefixMap.
     clang::Preprocessor::processPathForFileMacro(Path, LangOpts,
                                                  Context.getTargetInfo());
-    ModuleNameHash = llvm::getUniqueInternalLinkagePostfix(Path);
+    getModule().setSourceFileName(Path);
   }
+
+  // Generate the module name hash here if needed.
+  if (CodeGenOpts.UniqueInternalLinkageNames &&
+      !getModule().getSourceFileName().empty())
+    ModuleNameHash =
+        llvm::getUniqueInternalLinkagePostfix(getModule().getSourceFileName());
 
   // Record mregparm value now so it is visible through all of codegen.
   if (Context.getTargetInfo().getTriple().getArch() == llvm::Triple::x86)
@@ -3238,8 +3242,9 @@ CodeGenModule::getMostBaseClasses(const CXXRecordDecl *RD) {
   return MostBases.takeVector();
 }
 
-void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
+void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
                                                            llvm::Function *F) {
+  const Decl *D = GD.getDecl();
   llvm::AttrBuilder B(F->getContext());
 
   if ((!D || !D->hasAttr<NoUwtableAttr>()) && CodeGenOpts.UnwindTables)
@@ -3262,13 +3267,12 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
 
   if (!D) {
     // Non-entry HLSL functions must always be inlined.
-    if (getLangOpts().HLSL && !F->hasFnAttribute(llvm::Attribute::NoInline))
+    if (getLangOpts().HLSL)
       B.addAttribute(llvm::Attribute::AlwaysInline);
     // If we don't have a declaration to control inlining, the function isn't
     // explicitly marked as alwaysinline for semantic reasons, and inlining is
     // disabled, mark the function as noinline.
-    else if (!F->hasFnAttribute(llvm::Attribute::AlwaysInline) &&
-             CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining)
+    else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining)
       B.addAttribute(llvm::Attribute::NoInline);
 
     F->addFnAttrs(B);
@@ -3293,14 +3297,29 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
       !CodeGenOpts.DisableO0ImplyOptNone && CodeGenOpts.OptimizationLevel == 0;
   // We can't add optnone in the following cases, it won't pass the verifier.
   ShouldAddOptNone &= !D->hasAttr<MinSizeAttr>();
+
+  bool AlwaysInline = false;
+  if (DeviceKernelAttr::isOpenCLSpelling(D->getAttr<DeviceKernelAttr>())) {
+    AlwaysInline = GD.getKernelReferenceKind() == KernelReferenceKind::Stub &&
+                   !D->hasAttr<NoInlineAttr>() &&
+                   !D->hasAttr<OptimizeNoneAttr>() && !ShouldAddOptNone;
+  } else if (getLangOpts().AppleKext && isa<CXXDestructorDecl>(D)) {
+    // -fapple-kext must inline any call to this dtor into the caller's body.
+    AlwaysInline = GD.getDtorType() == Dtor_Base ||
+                   (GD.getDtorType() == Dtor_Complete &&
+                    isa_and_nonnull<CXXTryStmt>(D->getBody()));
+  }
+
+  if (AlwaysInline)
+    B.addAttribute(llvm::Attribute::AlwaysInline);
+
   ShouldAddOptNone &= !D->hasAttr<AlwaysInlineAttr>();
 
   // Non-entry HLSL functions must always be inlined.
-  if (getLangOpts().HLSL && !F->hasFnAttribute(llvm::Attribute::NoInline) &&
-      !D->hasAttr<NoInlineAttr>()) {
+  if (getLangOpts().HLSL && !D->hasAttr<NoInlineAttr>()) {
     B.addAttribute(llvm::Attribute::AlwaysInline);
   } else if ((ShouldAddOptNone || D->hasAttr<OptimizeNoneAttr>()) &&
-             !F->hasFnAttribute(llvm::Attribute::AlwaysInline)) {
+             !AlwaysInline) {
     // Add optnone, but do so only if the function isn't always_inline.
     B.addAttribute(llvm::Attribute::OptimizeNone);
 
@@ -3321,8 +3340,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
     B.addAttribute(llvm::Attribute::NoInline);
   } else if (D->hasAttr<NoDuplicateAttr>()) {
     B.addAttribute(llvm::Attribute::NoDuplicate);
-  } else if (D->hasAttr<NoInlineAttr>() &&
-             !F->hasFnAttribute(llvm::Attribute::AlwaysInline)) {
+  } else if (D->hasAttr<NoInlineAttr>() && !AlwaysInline) {
     // Add noinline if the function isn't always_inline.
     B.addAttribute(llvm::Attribute::NoInline);
   } else if (D->hasAttr<AlwaysInlineAttr>() &&
@@ -3332,7 +3350,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
   } else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining) {
     // If we're not inlining, then force everything that isn't always_inline to
     // carry an explicit noinline attribute.
-    if (!F->hasFnAttribute(llvm::Attribute::AlwaysInline))
+    if (!AlwaysInline)
       B.addAttribute(llvm::Attribute::NoInline);
   } else {
     // Otherwise, propagate the inline hint attribute and potentially use its
@@ -3354,8 +3372,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
         B.addAttribute(llvm::Attribute::InlineHint);
       } else if (CodeGenOpts.getInlining() ==
                      CodeGenOptions::OnlyHintInlining &&
-                 !FD->isInlined() &&
-                 !F->hasFnAttribute(llvm::Attribute::AlwaysInline)) {
+                 !FD->isInlined() && !AlwaysInline) {
         B.addAttribute(llvm::Attribute::NoInline);
       }
     }
@@ -3380,19 +3397,38 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
   if (CodeGenOpts.DisableOutlining || D->hasAttr<NoOutlineAttr>())
     B.addAttribute(llvm::Attribute::NoOutline);
 
-  // An inline function or template instantiation defined in the main source
-  // file is (ignoring unusual setups like #include-ing a .cpp file) not
-  // referenced or emitted by any other translation unit.
-  if (CodeGenOpts.ModuleLocalHints) {
+  // An inline function or template instantiation declared+defined in the main
+  // source file is (ignoring unusual setups like #include-ing a .cpp file) not
+  // referenced or emitted by any other translation unit. Emit a hint.
+  if (CodeGenOpts.ModuleLocalHints && !F->hasLocalLinkage()) {
     const auto *FD = dyn_cast<FunctionDecl>(D);
     const SourceManager &SM = getContext().getSourceManager();
-    // D->getLocation(), for a template instantiation, is the location of the
-    // template's definition, not instantiation.
     // TODO: Also consider template instantiations where a template argument is
     // a class declared in the main file.
-    bool InMainFile = SM.isInMainFile(D->getLocation());
-    if (FD && (FD->isInlined() || FD->isTemplateInstantiation()) && InMainFile)
-      B.addAttribute(llvm::Attribute::LikelyModuleLocal);
+    if (FD && (FD->isInlined() || FD->isTemplateInstantiation())) {
+      // Usually, check the decl directly...
+      const FunctionDecl *DeclToCheck = FD;
+      // ...but for a template instantiation, check the pattern it was
+      // instantiated from, so that we also see the template's declarations
+      // (e.g. one in a header), which aren't redeclarations of the
+      // instantiation.
+      if (const FunctionDecl *Pattern = FD->getTemplateInstantiationPattern())
+        DeclToCheck = Pattern;
+
+      // Don't just check where the definition comes from:
+      // (1) if even the (first) declaration is in the main file, that's an
+      //     even stronger signal that the entity function is TU local
+      // (2) if a declaration is in a header, other TUs can reference the
+      //     function and end up relying on this TU's linkonce_odr copy. For
+      //     templates and inline functions, that's ill-formed NDR
+      //     ([temp.pre]/reach.def, [dcl.inline]/missing.on.definition), but it
+      //     does unfortunately occur in real code, and can break linking when
+      //     the likely_module_local hint makes inlining happen more.
+      // So instead, require the first declaration to be in the main file.
+      DeclToCheck = DeclToCheck->getFirstDecl();
+      if (SM.isInMainFile(DeclToCheck->getLocation()))
+        B.addAttribute(llvm::Attribute::LikelyModuleLocal);
+    }
   }
 
   F->addFnAttrs(B);
@@ -3666,10 +3702,18 @@ void CodeGenModule::setNonAliasAttributes(GlobalDecl GD,
   const Decl *D = GD.getDecl();
   SetCommonAttributes(GD, GO);
 
+  if (D && D->hasAttr<RetainAttr>())
+    addUsedGlobal(GO);
+
+  setSectionAndTargetAttributes(GD, GO);
+}
+
+void CodeGenModule::setSectionAndTargetAttributes(GlobalDecl GD,
+                                                  llvm::GlobalObject *GO) {
+  const Decl *D = GD.getDecl();
+
   if (D) {
     if (auto *GV = dyn_cast<llvm::GlobalVariable>(GO)) {
-      if (D->hasAttr<RetainAttr>())
-        addUsedGlobal(GV);
       if (auto *SA = D->getAttr<PragmaClangBSSSectionAttr>())
         GV->addAttribute("bss-section", SA->getName());
       if (auto *SA = D->getAttr<PragmaClangDataSectionAttr>())
@@ -3681,8 +3725,6 @@ void CodeGenModule::setNonAliasAttributes(GlobalDecl GD,
     }
 
     if (auto *F = dyn_cast<llvm::Function>(GO)) {
-      if (D->hasAttr<RetainAttr>())
-        addUsedGlobal(F);
       if (auto *SA = D->getAttr<PragmaClangTextSectionAttr>())
         if (!D->getAttr<SectionAttr>())
           F->setSection(SA->getName());
@@ -3714,9 +3756,8 @@ void CodeGenModule::setNonAliasAttributes(GlobalDecl GD,
 void CodeGenModule::SetInternalFunctionAttributes(GlobalDecl GD,
                                                   llvm::Function *F,
                                                   const CGFunctionInfo &FI) {
-  const Decl *D = GD.getDecl();
   SetLLVMFunctionAttributes(GD, FI, F, /*IsThunk=*/false);
-  SetLLVMFunctionAttributesForDefinition(D, F);
+  SetLLVMFunctionAttributesForDefinition(GD, F);
 
   F->setLinkage(llvm::Function::InternalLinkage);
 
@@ -7167,19 +7208,7 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
 
   setNonAliasAttributes(GD, Fn);
 
-  bool ShouldAddOptNone = !CodeGenOpts.DisableO0ImplyOptNone &&
-                          (CodeGenOpts.OptimizationLevel == 0) &&
-                          !D->hasAttr<MinSizeAttr>();
-
-  if (DeviceKernelAttr::isOpenCLSpelling(D->getAttr<DeviceKernelAttr>())) {
-    if (GD.getKernelReferenceKind() == KernelReferenceKind::Stub &&
-        !D->hasAttr<NoInlineAttr>() && !D->hasAttr<OptimizeNoneAttr>() &&
-        !ShouldAddOptNone) {
-      Fn->addFnAttr(llvm::Attribute::AlwaysInline);
-    }
-  }
-
-  SetLLVMFunctionAttributesForDefinition(D, Fn);
+  SetLLVMFunctionAttributesForDefinition(GD, Fn);
 
   // EGPR (R16-R31) requires V3 unwind info on Windows x64 because V1/V2 cannot
   // encode extended register numbers. Check per-function so that `target`
@@ -7189,22 +7218,7 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     if (UnwindMode != llvm::WinX64EHUnwindMode::Default &&
         UnwindMode != llvm::WinX64EHUnwindMode::V3 &&
         Fn->needsUnwindTableEntry()) {
-      bool HasEGPR = false;
-      if (Fn->hasFnAttribute("target-features")) {
-        StringRef Feats =
-            Fn->getFnAttribute("target-features").getValueAsString();
-        SmallVector<StringRef, 16> Tokens;
-        Feats.split(Tokens, ',', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
-        for (StringRef Tok : Tokens) {
-          if (Tok == "+egpr")
-            HasEGPR = true;
-          else if (Tok == "-egpr")
-            HasEGPR = false;
-        }
-      } else {
-        HasEGPR = Context.getTargetInfo().hasFeature("egpr");
-      }
-      if (HasEGPR) {
+      if (getContext().getFunctionFeatureMap(GD).lookup("egpr")) {
         unsigned DiagID = Diags.getCustomDiagID(
             DiagnosticsEngine::Error,
             "EGPR target feature requires unwind version 3");
@@ -9211,7 +9225,7 @@ CodeGenModule::getOrCreateMSVCGlobalDeleteWrapper(const FunctionDecl *GlobOD) {
         GlobalDecl(GlobOD),
         getTypes().arrangeGlobalDeclaration(GlobalDecl(GlobOD)), EmptyFn,
         /*IsThunk=*/false);
-    SetLLVMFunctionAttributesForDefinition(GlobOD, EmptyFn);
+    SetLLVMFunctionAttributesForDefinition(GlobalDecl(GlobOD), EmptyFn);
     getTargetCodeGenInfo().setTargetAttributes(GlobOD, EmptyFn, *this);
     auto *BB = llvm::BasicBlock::Create(LLVMCtx, "", EmptyFn);
     llvm::Function *TrapFn =
@@ -9287,7 +9301,8 @@ void CodeGenModule::emitGlobalDeleteForwardingBodies() {
         GlobalDecl(OperatorDeleteFD),
         getTypes().arrangeGlobalDeclaration(GlobalDecl(OperatorDeleteFD)),
         GlobDelFn, /*IsThunk=*/false);
-    SetLLVMFunctionAttributesForDefinition(OperatorDeleteFD, GlobDelFn);
+    SetLLVMFunctionAttributesForDefinition(GlobalDecl(OperatorDeleteFD),
+                                           GlobDelFn);
     getTargetCodeGenInfo().setTargetAttributes(OperatorDeleteFD, GlobDelFn,
                                                *this);
   }

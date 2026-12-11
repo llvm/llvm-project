@@ -104,13 +104,24 @@ add_header_library(
 )
 
 add_header_library(
-  inline_strstr
-  HDRS
-    inline_strstr.h
-)
-
-add_header_library(
   inline_memmem
   HDRS
     inline_memmem.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.span
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  inline_strstr
+  HDRS
+    inline_strstr.h
+  DEPENDS
+    .inline_memmem
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.string.string_utils
 )

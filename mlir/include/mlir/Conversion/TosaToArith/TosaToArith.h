@@ -15,11 +15,10 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
 #define GEN_PASS_DECL_TOSATOARITHPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 void populateTosaToArithConversionPatterns(RewritePatternSet *patterns);

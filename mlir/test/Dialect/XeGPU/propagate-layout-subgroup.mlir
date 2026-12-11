@@ -1,7 +1,28 @@
 // RUN: mlir-opt -xevm-attach-target='chip=cri' -test-xegpu-propagate-layouts="layout-kind=subgroup" -split-input-file %s | FileCheck %s
 
 gpu.module @test {
-  // CHECK-LABEL: store_nd
+  // CHECK-LABEL: gpu.func @transpose_sliced_unit_axes
+  // CHECK: xegpu.load_nd
+  // CHECK-SAME: layout = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 4, 1], sg_data = [64, 1, 1, 64], order = [3, 1, 0, 2]>, dims = [0]>
+  // CHECK: vector.transpose
+  // CHECK-SAME: layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 1, 4], sg_data = [64, 1, 64, 1], order = [2, 1, 0, 3]>, dims = [0]>
+  gpu.func @transpose_sliced_unit_axes(%metadata: memref<1x1x64xf16>, %output: memref<64x64xf16>) kernel attributes {intel_reqd_sub_group_size = 16 : i32, known_block_size = array<i32: 64, 1, 1>} {
+    %desc = xegpu.create_nd_tdesc %metadata : memref<1x1x64xf16> -> !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
+    %loaded = xegpu.load_nd %desc[0, 0, 0] : !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x1x64xf16>
+    %transposed = vector.transpose %loaded, [0, 2, 1] : vector<1x1x64xf16> to vector<1x64x1xf16>
+    %broadcast = vector.broadcast %transposed : vector<1x64x1xf16> to vector<64x1x64x1xf16>
+    %permuted = vector.transpose %broadcast, [1, 2, 3, 0] : vector<64x1x64x1xf16> to vector<1x64x1x64xf16>
+    %tile = vector.shape_cast %permuted : vector<1x64x1x64xf16> to vector<64x64xf16>
+    %out_desc = xegpu.create_nd_tdesc %output : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    xegpu.store_nd %tile, %out_desc[0, 0] <{layout = #xegpu.layout<sg_layout = [1, 4], sg_data = [64, 64], order = [0, 1]>}> : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+gpu.module @test {
+  // CHECK-LABEL: func.func @store_nd
   // CHECK-SAME: %[[ARG_0:.*]]: memref<256x128xf32>
   func.func @store_nd(%src: memref<256x128xf32>) {
     // CHECK: %[[TDESC:.*]] = xegpu.create_nd_tdesc %[[ARG_0]] : memref<256x128xf32>
@@ -851,6 +872,29 @@ gpu.module @test {
     %res = xegpu.dpas %va, %vb : vector<64x16xf16>, vector<16x16xf16> -> vector<64x16xf32>
     %td = xegpu.create_nd_tdesc %d : memref<64x16xf32> -> !xegpu.tensor_desc<64x16xf32>
     xegpu.store_nd %res, %td[0, 0] : vector<64x16xf32>, !xegpu.tensor_desc<64x16xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// A shape_cast that splits dim 0 into two dims, followed by another dim: the
+// source layout collapses both split dims back into dim 0.
+gpu.module @test {
+  // CHECK-LABEL: shape_cast_split_leading_dim
+  gpu.func @shape_cast_split_leading_dim(%src: memref<32x64xf32>, %dst: memref<1xf32>) kernel attributes
+      {known_block_size = array<i32: 512, 1, 1>} {
+    // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [32, 1], sg_data = [1, 64]>}>
+    // CHECK: vector.shape_cast {{.*}} {layout_result_0 = #xegpu.layout<sg_layout = [8, 4, 1], sg_data = [1, 1, 64]>}
+    %c0 = arith.constant 0 : index
+    %t = xegpu.create_nd_tdesc %src : memref<32x64xf32> -> !xegpu.tensor_desc<32x64xf32>
+    %x = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<32x64xf32> -> vector<32x64xf32>
+    %x3 = vector.shape_cast %x : vector<32x64xf32> to vector<8x4x64xf32>
+    %i1 = arith.constant dense<0.0> : vector<8x4xf32>
+    %r1 = vector.multi_reduction <add>, %x3, %i1 [2] : vector<8x4x64xf32> to vector<8x4xf32>
+    %z = arith.constant 0.0 : f32
+    %s = vector.multi_reduction <add>, %r1, %z [0, 1] : vector<8x4xf32> to f32
+    memref.store %s, %dst[%c0] : memref<1xf32>
     gpu.return
   }
 }

@@ -142,4 +142,38 @@ func.func @_QPsub_mixed(%arg0: !fir.ref<i32>, %arg1: !fir.ref<i32>) {
 // CHECK: fir.call @_FortranACUFMemAlloc(%[[CONV]], %c0{{.*}}, %{{.*}}, %{{.*}}) {cuf.data_attr = #cuf.cuda<device>}
 // CHECK: fir.call @_FortranACUFMemFree
 
+// A CHARACTER element is sized with its length.
+func.func @_QPalloc_char_array() {
+  %c3 = arith.constant 3 : index
+  %0 = cuf.alloc !fir.array<4x!fir.char<1,3>>(%c3 : index) uniq_name("_QFalloc_char_arrayEe") bindc_name("e") data_attr(device) -> !fir.ref<!fir.array<4x!fir.char<1,3>>>
+  cuf.free %0 : !fir.ref<!fir.array<4x!fir.char<1,3>>> data_attr(device)
+  return
+}
+
+// CHECK-LABEL: func.func @_QPalloc_char_array
+// CHECK: %[[BYTES:.*]] = arith.muli %c4{{.*}}, %c3{{.*}} : index
+// CHECK: %[[CONV:.*]] = fir.convert %[[BYTES]] : (index) -> i64
+// CHECK: fir.call @_FortranACUFMemAlloc(%[[CONV]], %c0{{.*}}, %{{.*}}, %{{.*}}) {cuf.data_attr = #cuf.cuda<device>}
+
+// A runtime length is the type parameter of the op.
+func.func @_QPalloc_char_dynamic(%arg0: i32) {
+  %0 = cuf.alloc !fir.char<1,?>(%arg0 : i32) uniq_name("_QFalloc_char_dynamicEc") bindc_name("c") data_attr(device) -> !fir.ref<!fir.char<1,?>>
+  %1 = cuf.alloc !fir.array<4x!fir.char<2,?>>(%arg0 : i32) uniq_name("_QFalloc_char_dynamicEe") bindc_name("e") data_attr(device) -> !fir.ref<!fir.array<4x!fir.char<2,?>>>
+  cuf.free %1 : !fir.ref<!fir.array<4x!fir.char<2,?>>> data_attr(device)
+  cuf.free %0 : !fir.ref<!fir.char<1,?>> data_attr(device)
+  return
+}
+
+// CHECK-LABEL: func.func @_QPalloc_char_dynamic(
+// CHECK-SAME: %[[LEN:.*]]: i32)
+// CHECK: %[[LEN_C:.*]] = fir.convert %[[LEN]] : (i32) -> index
+// CHECK: %[[BYTES_C:.*]] = arith.muli %[[LEN_C]], %c1{{.*}} : index
+// CHECK: %[[CONV_C:.*]] = fir.convert %[[BYTES_C]] : (index) -> i64
+// CHECK: fir.call @_FortranACUFMemAlloc(%[[CONV_C]], %c0{{.*}}, %{{.*}}, %{{.*}}) {cuf.data_attr = #cuf.cuda<device>}
+// CHECK: %[[LEN_E:.*]] = fir.convert %[[LEN]] : (i32) -> index
+// CHECK: %[[WIDTH_E:.*]] = arith.muli %[[LEN_E]], %c2{{.*}} : index
+// CHECK: %[[BYTES_E:.*]] = arith.muli %c4{{.*}}, %[[WIDTH_E]] : index
+// CHECK: %[[CONV_E:.*]] = fir.convert %[[BYTES_E]] : (index) -> i64
+// CHECK: fir.call @_FortranACUFMemAlloc(%[[CONV_E]], %c0{{.*}}, %{{.*}}, %{{.*}}) {cuf.data_attr = #cuf.cuda<device>}
+
 } // end module
