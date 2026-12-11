@@ -835,6 +835,48 @@ exit:
   ret void
 }
 
+define void @signed_latch_unsigned_fact_variable_start_noundef(i64 noundef %start, i64 noundef %n, i1 noundef %header.ec) {
+; CHECK-LABEL: define void @signed_latch_unsigned_fact_variable_start_noundef(
+; CHECK-SAME: i64 noundef [[START:%.*]], i64 noundef [[N:%.*]], i1 noundef [[HEADER_EC:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE_1:%.*]] = icmp ult i64 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE_1]])
+; CHECK-NEXT:    [[START_POS:%.*]] = icmp sge i64 [[START]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[START_POS]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    br i1 [[HEADER_EC]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 2
+; CHECK-NEXT:    [[EC:%.*]] = icmp slt i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP_HEADER]], label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre.1 = icmp ult i64 %start, %n
+  call void @llvm.assume(i1 %pre.1)
+  %start.pos = icmp sge i64 %start, 0
+  call void @llvm.assume(i1 %start.pos)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %c = icmp ult i64 %iv, %n
+  call void @use(i1 %c)
+  br i1 %header.ec, label %exit, label %loop.latch
+
+loop.latch:
+  %iv.next = add nsw i64 %iv, 2
+  %ec = icmp slt i64 %iv.next, %n
+  br i1 %ec, label %loop.header, label %exit
+
+exit:
+  ret void
+}
+
 ; Same as above, but with missing %start < %n precondition.
 define void @signed_latch_unsigned_fact_variable_start_missing_ult(i64 %start, i64 %n, i1 %header.ec) {
 ; CHECK-LABEL: define void @signed_latch_unsigned_fact_variable_start_missing_ult(
@@ -842,6 +884,45 @@ define void @signed_latch_unsigned_fact_variable_start_missing_ult(i64 %start, i
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[PRE_POS:%.*]] = icmp sge i64 [[START]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE_POS]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    br i1 [[HEADER_EC]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 2
+; CHECK-NEXT:    [[EC:%.*]] = icmp slt i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP_HEADER]], label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %start.pos = icmp sge i64 %start, 0
+  call void @llvm.assume(i1 %start.pos)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %c = icmp ult i64 %iv, %n
+  call void @use(i1 %c)
+  br i1 %header.ec, label %exit, label %loop.latch
+
+loop.latch:
+  %iv.next = add nsw i64 %iv, 2
+  %ec = icmp slt i64 %iv.next, %n
+  br i1 %ec, label %loop.header, label %exit
+
+exit:
+  ret void
+}
+
+define void @signed_latch_unsigned_fact_variable_start_missing_ult_noundef(i64 noundef %start, i64 noundef %n, i1 noundef %header.ec) {
+; CHECK-LABEL: define void @signed_latch_unsigned_fact_variable_start_missing_ult_noundef(
+; CHECK-SAME: i64 noundef [[START:%.*]], i64 noundef [[N:%.*]], i1 noundef [[HEADER_EC:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[START_POS:%.*]] = icmp sge i64 [[START]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[START_POS]])
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]

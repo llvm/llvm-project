@@ -465,9 +465,98 @@ exit:
   ret void
 }
 
+define void @header_tested_postinc_ult_noundef(i8 noundef %start, i8 noundef %n) {
+; CHECK-LABEL: define void @header_tested_postinc_ult_noundef(
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ult i8 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ult i8 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp ult i8 %iv, %n
+  call void @use(i1 %t.1)
+  %iv.next = add i8 %iv, 1
+  %cmp = icmp ult i8 %iv.next, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  br label %loop.header
+
+exit:
+  %t.2 = icmp ult i8 %iv, %n
+  call void @use(i1 %t.2)
+  ret void
+}
+
 define void @header_tested_postinc_slt(i8 %start, i8 %n) {
 ; CHECK-LABEL: define void @header_tested_postinc_slt(
 ; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp slt i8 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    [[PRE_2:%.*]] = icmp sge i8 [[START]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE_2]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp slt i8 %start, %n
+  call void @llvm.assume(i1 %pre)
+  %pre.2 = icmp sge i8 %start, 0
+  call void @llvm.assume(i1 %pre.2)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp slt i8 %iv, %n
+  call void @use(i1 %t.1)
+  %t.2 = icmp ult i8 %iv, %n
+  call void @use(i1 %t.2)
+  %iv.next = add nsw i8 %iv, 1
+  %cmp = icmp slt i8 %iv.next, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  br label %loop.header
+
+exit:
+  %t.3 = icmp slt i8 %iv, %n
+  call void @use(i1 %t.3)
+  ret void
+}
+
+define void @header_tested_postinc_slt_noundef(i8 noundef %start, i8 noundef %n) {
+; CHECK-LABEL: define void @header_tested_postinc_slt_noundef(
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp slt i8 [[START]], [[N]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
@@ -1208,6 +1297,48 @@ exit:
 define void @neg_header_tested_ne_start_only_signed_below(i8 %start, i8 %n) {
 ; CHECK-LABEL: define void @neg_header_tested_ne_start_only_signed_below(
 ; CHECK-SAME: i8 [[START:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp sle i8 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i8 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nsw i8 [[IV]], 1
+; CHECK-NEXT:    br label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp sle i8 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t.1 = icmp sle i8 %iv, %n
+  call void @use(i1 %t.1)
+  %c.1 = icmp ule i8 %iv, %n
+  call void @use(i1 %c.1)
+  %cmp = icmp ne i8 %iv, %n
+  br i1 %cmp, label %loop.latch, label %exit
+
+loop.latch:
+  %iv.next = add i8 %iv, 1
+  br label %loop.header
+
+exit:
+  ret void
+}
+
+define void @neg_header_tested_ne_start_only_signed_below_noundef(i8 noundef %start, i8 noundef %n) {
+; CHECK-LABEL: define void @neg_header_tested_ne_start_only_signed_below_noundef(
+; CHECK-SAME: i8 noundef [[START:%.*]], i8 noundef [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp sle i8 [[START]], [[N]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
