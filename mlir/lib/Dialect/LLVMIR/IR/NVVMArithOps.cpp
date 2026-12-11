@@ -73,6 +73,10 @@ static LogicalResult verifyFloatBinaryOp(OpType op, StringRef opKind) {
       return op.emitOpError("only RN rounding mode is supported for "
                             "contractable ")
              << opKind;
+    // TODO: Support saturation once contractable sat calls can be fused.
+    if (satMode != NVVM::SaturationMode::NONE)
+      return op.emitOpError("saturation is not supported for contractable ")
+             << opKind;
   }
 
   return success();

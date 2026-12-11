@@ -71,3 +71,11 @@ llvm.func @addf_invalid_contractable_no_ftz(%a : f32, %b : f32) -> f32 {
   %f1 = nvvm.addf %a, %b contractable = true : f32
   llvm.return %f1 : f32
 }
+
+// -----
+
+llvm.func @addf_invalid_contractable_sat(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{saturation is not supported for contractable additions}}
+  %f1 = nvvm.addf %a, %b sat = <sat> ftz = true contractable = true : f32
+  llvm.return %f1 : f32
+}

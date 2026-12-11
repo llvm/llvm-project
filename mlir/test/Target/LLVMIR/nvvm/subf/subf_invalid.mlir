@@ -71,3 +71,11 @@ llvm.func @subf_invalid_contractable_no_ftz(%a : f32, %b : f32) -> f32 {
   %f1 = nvvm.subf %a, %b contractable = true : f32
   llvm.return %f1 : f32
 }
+
+// -----
+
+llvm.func @subf_invalid_contractable_sat(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{saturation is not supported for contractable subtractions}}
+  %f1 = nvvm.subf %a, %b sat = <sat> ftz = true contractable = true : f32
+  llvm.return %f1 : f32
+}
