@@ -1964,6 +1964,20 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::AVGFLOORS, MVT::v2i16, Legal);
   setOperationAction(ISD::AVGCEILS, MVT::v2i16, Legal);
 
+  // Vector absolute difference.  Marking ABDS/ABDU Legal lets the generic
+  // DAGCombiner canonicalize abs(sub a,b) into these nodes, which the .td
+  // patterns then select to vabsdiff*.  Mirrors the HVX support in
+  // HexagonISelLoweringHVX.cpp.  Only the widths with a real scalar-SIMD
+  // instruction are enabled: signed halfword/word, and signed/unsigned bytes
+  // (there is no scalar vabsdiffuh / vabsdiffuw).  The byte forms were added
+  // in V62.
+  setOperationAction(ISD::ABDS, MVT::v4i16, Legal);
+  setOperationAction(ISD::ABDS, MVT::v2i32, Legal);
+  if (Subtarget.hasV62Ops()) {
+    setOperationAction(ISD::ABDS, MVT::v8i8, Legal);
+    setOperationAction(ISD::ABDU, MVT::v8i8, Legal);
+  }
+
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
   // in case it is a compile-time constant. This is a usability feature to

@@ -46,12 +46,8 @@
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCROUTINELOWERING
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-routine-lowering"
 

@@ -11,10 +11,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/RegionUtils.h"
 
-namespace fir {
 #define GEN_PASS_DEF_SIMPLIFYREGIONLITE
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 namespace {
 

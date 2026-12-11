@@ -51,8 +51,8 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithClangVTable(
 
   // SymbolFile doesn't provide an API to lookup a global variable with a
   // specific location, so we have to resort to an unbounded name lookup
-  module_sp->FindGlobalVariables(ConstString("__clang_vtable"),
-                                 CompilerDeclContext(), -1, vars);
+  module_sp->FindGlobalVariables("__clang_vtable", CompilerDeclContext(), -1,
+                                 vars);
 
   Log *log = GetLog(LLDBLog::Object);
   LLDB_LOG(log, "{0:x}: found {1} __clang_vtable variables",

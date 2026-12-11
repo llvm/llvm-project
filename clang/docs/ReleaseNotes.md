@@ -1022,6 +1022,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-Wunused-but-set-global` can now be silenced with the `used` attribute.
 
+- Add a missing immediate-escalation diagnostic note.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1111,6 +1113,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
+  file in an operand of a `#if` expression whose value is not used, such as the
+  right-hand side of `0 &&`, matching GCC. A file that is never used no longer
+  ends up in the dependency output. (#GH120891)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1489,6 +1495,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The in-class initialization of a static data member is now treated as
   manifestly constant-evaluated when appropriate.
 
+- Correctly serialize immediate functions in modules.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1639,6 +1647,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
 
@@ -1742,6 +1751,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
+
+- In CUDA and HIP, explicitly deleted functions (`= delete`) now follow the
+  usual host/device targeting rules. An unannotated deleted member can hide a
+  matching host member introduced by `using` or override a deleted host virtual
+  function. A device call can select a `__device__` overload even when an
+  unannotated deleted overload is an exact match for the arguments.
 
 #### CUDA Support
 
@@ -1878,6 +1893,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
   `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
   a non-zero one. (#GH246175)
+
+- Fixed a false positive in the `deadcode.DeadStores` checker where dead
+  stores to the placeholder variable `_` were reported. (#GH250237)
 
 % comment:
 % This is for the Static Analyzer.

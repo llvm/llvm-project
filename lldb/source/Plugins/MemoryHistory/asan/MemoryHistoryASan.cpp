@@ -40,7 +40,7 @@ MemoryHistorySP MemoryHistoryASan::CreateInstance(const ProcessSP &process_sp) {
 
   for (ModuleSP module_sp : target.GetImages().Modules()) {
     const Symbol *symbol = module_sp->FindFirstSymbolWithNameAndType(
-        ConstString("__asan_get_alloc_stack"), lldb::eSymbolTypeAny);
+        "__asan_get_alloc_stack", lldb::eSymbolTypeAny);
 
     if (symbol != nullptr)
       return MemoryHistorySP(new MemoryHistoryASan(process_sp));

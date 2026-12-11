@@ -275,6 +275,12 @@ static cl::opt<int> BenchmarkProcessCPU(
     cl::desc("The CPU number that the benchmarking process should executon on"),
     cl::cat(BenchmarkOptions), cl::init(-1));
 
+static cl::opt<bool> WarmCaches(
+    "warm-caches",
+    cl::desc("Warm the caches for mapped memory regions before executing the "
+             "snippet (only supported in subprocess execution mode)"),
+    cl::cat(BenchmarkOptions), cl::init(false));
+
 static cl::opt<std::string> MAttr(
     "mattr", cl::desc("comma-separated list of target architecture features"),
     cl::value_desc("+feature1,-feature2,..."), cl::cat(Options), cl::init(""));
@@ -420,7 +426,7 @@ static void runBenchmarkConfigurations(
          Repetitors) {
       for (unsigned IterationRepetitions : MinInstructionCounts) {
         auto RC = ExitOnErr(Runner.getRunnableConfiguration(
-            Conf, IterationRepetitions, LoopBodySize, *Repetitor));
+            Conf, IterationRepetitions, LoopBodySize, *Repetitor, WarmCaches));
         std::optional<StringRef> DumpFile;
         if (DumpObjectToDisk.getNumOccurrences())
           DumpFile = DumpObjectToDisk;
@@ -506,6 +512,11 @@ void benchmarkMain(const cl::LibraryOptionsContext &LibraryOptions) {
       UseDummyPerfCounters)
     ExitWithError("Dummy perf counters are not supported in the subprocess "
                   "execution mode.");
+
+  if (WarmCaches &&
+      ExecutionMode != BenchmarkRunner::ExecutionModeE::SubProcess)
+    ExitWithError(
+        "--warm-caches is only supported in the subprocess execution mode.");
 
   const std::unique_ptr<BenchmarkRunner> Runner =
       ExitOnErr(State.getExegesisTarget().createBenchmarkRunner(

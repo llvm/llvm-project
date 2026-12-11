@@ -743,6 +743,27 @@ entry:
   ret i1 %r
 }
 
+define i1 @umax_ule_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umax_ule_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ule i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp ule i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp ule i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp ule i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %r = icmp ule i32 %m, %c
+  ret i1 %r
+}
+
 define i1 @smax_gt_both_sides(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i1 @smax_gt_both_sides
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
@@ -846,6 +867,23 @@ entry:
   ret i1 %r
 }
 
+define i1 @umin_ugt_swapped(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umin_ugt_swapped
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ugt i32 [[C]], [[A]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp ugt i32 %c, %a
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.umin.i32(i32 %a, i32 %b)
+  %r = icmp ugt i32 %c, %m
+  ret i1 %r
+}
+
 define i1 @smin_lt_both_sides(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i1 @smin_lt_both_sides
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
@@ -868,6 +906,27 @@ entry:
   ret i1 %r
 }
 
+define i1 @umax_ult_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umax_ult_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ult i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp ult i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp ult i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp ult i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %r = icmp ult i32 %m, %c
+  ret i1 %r
+}
+
 define i1 @smin_ge_one_side(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i1 @smin_ge_one_side
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
@@ -883,6 +942,24 @@ entry:
   call void @llvm.assume(i1 %ac)
   %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
   %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @umin_uge_one_side_not_enough(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umin_uge_one_side_not_enough
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp uge i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[C]], [[M]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp uge i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.umin.i32(i32 %a, i32 %b)
+  %r = icmp ule i32 %c, %m
   ret i1 %r
 }
 
@@ -920,6 +997,23 @@ entry:
   ret i1 %r
 }
 
+define i1 @umin_ule_one_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umin_ule_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ule i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp ule i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.umin.i32(i32 %a, i32 %b)
+  %r = icmp ule i32 %m, %c
+  ret i1 %r
+}
+
 define i1 @smax_ge_no_side(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i1 @smax_ge_no_side
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
@@ -931,6 +1025,24 @@ define i1 @smax_ge_no_side(i32 %a, i32 %b, i32 %c) {
 entry:
   %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
   %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @umax_ult_one_side_not_enough(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umax_ult_one_side_not_enough
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ult i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp ult i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %r = icmp ult i32 %m, %c
   ret i1 %r
 }
 
@@ -961,6 +1073,33 @@ entry:
   ret i1 %r
 }
 
+define i1 @umax_ule_with_other_terms(i32 %x, i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umax_ule_with_other_terms
+; CHECK-SAME: (i32 [[X:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AX:%.*]] = add nuw i32 [[A]], [[X]]
+; CHECK-NEXT:    [[AX_C:%.*]] = icmp ule i32 [[AX]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AX_C]])
+; CHECK-NEXT:    [[BX:%.*]] = add nuw i32 [[B]], [[X]]
+; CHECK-NEXT:    [[BX_C:%.*]] = icmp ule i32 [[BX]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BX_C]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[X]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ax = add nuw i32 %a, %x
+  %ax.c = icmp ule i32 %ax, %c
+  call void @llvm.assume(i1 %ax.c)
+  %bx = add nuw i32 %b, %x
+  %bx.c = icmp ule i32 %bx, %c
+  call void @llvm.assume(i1 %bx.c)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %s = add nuw i32 %x, %m
+  %r = icmp ule i32 %s, %c
+  ret i1 %r
+}
+
 define i1 @umax_le_both_sides(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: define i1 @umax_le_both_sides
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
@@ -980,6 +1119,28 @@ entry:
   call void @llvm.assume(i1 %bc)
   %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
   %r = icmp sle i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_unsigned_query_not_split(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_unsigned_query_not_split
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ule i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp ule i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp ule i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp ule i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp ule i32 %m, %c
   ret i1 %r
 }
 
@@ -1130,6 +1291,97 @@ entry:
   ret i1 %r
 }
 
+define i1 @umax_side_mul_coef_wraps(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @umax_side_mul_coef_wraps
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CY:%.*]] = icmp ugt i64 [[Y]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CY]])
+; CHECK-NEXT:    [[A:%.*]] = mul nuw i64 [[X]], 1099511627776
+; CHECK-NEXT:    [[B:%.*]] = mul nuw i64 [[Z]], 1099511627776
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.umax.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[D:%.*]] = mul nuw i64 [[M]], 1073741824
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %cy = icmp ugt i64 %y, 0
+  call void @llvm.assume(i1 %cy)
+  %a = mul nuw i64 %x, 1099511627776
+  %b = mul nuw i64 %z, 1099511627776
+  %m = call i64 @llvm.umax.i64(i64 %a, i64 %b)
+  %d = mul nuw i64 %m, 1073741824
+  %r = icmp ult i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @umax_ule_uint_max(i64 %x, i64 %c) {
+; CHECK-LABEL: define i1 @umax_ule_uint_max
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[XC:%.*]] = icmp ule i64 [[X]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[XC]])
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.umax.i64(i64 [[X]], i64 -1)
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i64 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %xc = icmp ule i64 %x, %c
+  call void @llvm.assume(i1 %xc)
+  %m = call i64 @llvm.umax.i64(i64 %x, i64 -1)
+  %r = icmp ule i64 %m, %c
+  ret i1 %r
+}
+
+define i1 @umax_ule_sign_bit_constant(i8 %x, i8 %c) {
+; CHECK-LABEL: define i1 @umax_ule_sign_bit_constant
+; CHECK-SAME: (i8 [[X:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[XC:%.*]] = icmp ule i8 [[X]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[XC]])
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.umax.i8(i8 [[X]], i8 -56)
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i8 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %xc = icmp ule i8 %x, %c
+  call void @llvm.assume(i1 %xc)
+  %m = call i8 @llvm.umax.i8(i8 %x, i8 200)
+  %r = icmp ule i8 %m, %c
+  ret i1 %r
+}
+
+define i1 @umin_ule_sign_bit_constant(i8 %x) {
+; CHECK-LABEL: define i1 @umin_ule_sign_bit_constant
+; CHECK-SAME: (i8 [[X:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.umin.i8(i8 [[X]], i8 -56)
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %m = call i8 @llvm.umin.i8(i8 %x, i8 200)
+  %r = icmp ule i8 %m, 201
+  ret i1 %r
+}
+
+define i1 @umin_uge_sign_bit_constant(i8 %x, i8 %c) {
+; CHECK-LABEL: define i1 @umin_uge_sign_bit_constant
+; CHECK-SAME: (i8 [[X:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[XC:%.*]] = icmp ule i8 [[X]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[XC]])
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.umin.i8(i8 [[X]], i8 -56)
+; CHECK-NEXT:    [[R:%.*]] = icmp uge i8 [[M]], -56
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %xc = icmp ule i8 %x, %c
+  call void @llvm.assume(i1 %xc)
+  %m = call i8 @llvm.umin.i8(i8 %x, i8 200)
+  %r = icmp uge i8 %m, 200
+  ret i1 %r
+}
+
 define i1 @smax_side_add_rest_wraps(i64 %x, i64 %z, i64 %y) {
 ; CHECK-LABEL: define i1 @smax_side_add_rest_wraps
 ; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
@@ -1223,6 +1475,36 @@ entry:
   ret i1 %r
 }
 
+; The unsigned query splits the umax and treats the smax as an opaque term.
+define i1 @umax_plus_smax_unsigned_query(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @umax_plus_smax_unsigned_query
+; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
+; CHECK-NEXT:    [[AM:%.*]] = add nuw i32 [[A]], [[M2]]
+; CHECK-NEXT:    [[AM_E:%.*]] = icmp ule i32 [[AM]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AM_E]])
+; CHECK-NEXT:    [[BM:%.*]] = add nuw i32 [[B]], [[M2]]
+; CHECK-NEXT:    [[BM_E:%.*]] = icmp ule i32 [[BM]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BM_E]])
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M1]], [[M2]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %m2 = call i32 @llvm.smax.i32(i32 %c, i32 %d)
+  %am = add nuw i32 %a, %m2
+  %am.e = icmp ule i32 %am, %e
+  call void @llvm.assume(i1 %am.e)
+  %bm = add nuw i32 %b, %m2
+  %bm.e = icmp ule i32 %bm, %e
+  call void @llvm.assume(i1 %bm.e)
+  %m1 = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %s = add nuw i32 %m1, %m2
+  %r = icmp ule i32 %s, %e
+  ret i1 %r
+}
+
 define i1 @smax_plus_smin_first_split(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
 ; CHECK-LABEL: define i1 @smax_plus_smin_first_split
 ; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
@@ -1252,6 +1534,39 @@ entry:
   ret i1 %r
 }
 
+; An smax is not the maximum in the unsigned order, so an unsigned query must
+; not split it.
+define i1 @smax_plus_umax_unsigned_query_not_split(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @smax_plus_umax_unsigned_query_not_split
+; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[CM:%.*]] = add nuw i32 [[C]], [[M1]]
+; CHECK-NEXT:    [[CM_E:%.*]] = icmp ule i32 [[CM]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CM_E]])
+; CHECK-NEXT:    [[DM:%.*]] = add nuw i32 [[D]], [[M1]]
+; CHECK-NEXT:    [[DM_E:%.*]] = icmp ule i32 [[DM]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[DM_E]])
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M1]], [[M2]]
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[S]], [[E]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %m1 = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %cm = add nuw i32 %c, %m1
+  %cm.e = icmp ule i32 %cm, %e
+  call void @llvm.assume(i1 %cm.e)
+  %dm = add nuw i32 %d, %m1
+  %dm.e = icmp ule i32 %dm, %e
+  call void @llvm.assume(i1 %dm.e)
+  %m2 = call i32 @llvm.smax.i32(i32 %c, i32 %d)
+  %s = add nuw i32 %m1, %m2
+  %r = icmp ule i32 %s, %e
+  ret i1 %r
+}
+
+
 define i1 @neg_smin_both_sides(i32 %a, i32 %b, i32 %e, i32 %f) {
 ; CHECK-LABEL: define i1 @neg_smin_both_sides
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]], i32 [[F:%.*]]) {
@@ -1276,6 +1591,33 @@ entry:
   %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
   %s = sub nsw i32 %e, %m
   %r = icmp sle i32 %s, %f
+  ret i1 %r
+}
+
+define i1 @neg_umin_both_sides(i32 %a, i32 %b, i32 %e, i32 %f) {
+; CHECK-LABEL: define i1 @neg_umin_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]], i32 [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[EA:%.*]] = sub nuw i32 [[E]], [[A]]
+; CHECK-NEXT:    [[EA_F:%.*]] = icmp ule i32 [[EA]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[EA_F]])
+; CHECK-NEXT:    [[EB:%.*]] = sub nuw i32 [[E]], [[B]]
+; CHECK-NEXT:    [[EB_F:%.*]] = icmp ule i32 [[EB]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[EB_F]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = sub nuw i32 [[E]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ea = sub nuw i32 %e, %a
+  %ea.f = icmp ule i32 %ea, %f
+  call void @llvm.assume(i1 %ea.f)
+  %eb = sub nuw i32 %e, %b
+  %eb.f = icmp ule i32 %eb, %f
+  call void @llvm.assume(i1 %eb.f)
+  %m = call i32 @llvm.umin.i32(i32 %a, i32 %b)
+  %s = sub nuw i32 %e, %m
+  %r = icmp ule i32 %s, %f
   ret i1 %r
 }
 
@@ -1365,6 +1707,33 @@ entry:
   ret i1 %r
 }
 
+define i1 @umax_twice_both_sides(i32 %a, i32 %b, i32 %e) {
+; CHECK-LABEL: define i1 @umax_twice_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AA:%.*]] = add nuw i32 [[A]], [[A]]
+; CHECK-NEXT:    [[AA_E:%.*]] = icmp ule i32 [[AA]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AA_E]])
+; CHECK-NEXT:    [[BB:%.*]] = add nuw i32 [[B]], [[B]]
+; CHECK-NEXT:    [[BB_E:%.*]] = icmp ule i32 [[BB]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BB_E]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %aa = add nuw i32 %a, %a
+  %aa.e = icmp ule i32 %aa, %e
+  call void @llvm.assume(i1 %aa.e)
+  %bb = add nuw i32 %b, %b
+  %bb.e = icmp ule i32 %bb, %e
+  call void @llvm.assume(i1 %bb.e)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %s = add nuw i32 %m, %m
+  %r = icmp ule i32 %s, %e
+  ret i1 %r
+}
+
 define i1 @smax_twice_one_side(i32 %a, i32 %b, i32 %e) {
 ; CHECK-LABEL: define i1 @smax_twice_one_side
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]]) {
@@ -1384,6 +1753,28 @@ entry:
   %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
   %s = add nsw i32 %m, %m
   %r = icmp sle i32 %s, %e
+  ret i1 %r
+}
+
+define i1 @umax_twice_one_side(i32 %a, i32 %b, i32 %e) {
+; CHECK-LABEL: define i1 @umax_twice_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AA:%.*]] = add nuw i32 [[A]], [[A]]
+; CHECK-NEXT:    [[AA_E:%.*]] = icmp ule i32 [[AA]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AA_E]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M]], [[M]]
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[S]], [[E]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %aa = add nuw i32 %a, %a
+  %aa.e = icmp ule i32 %aa, %e
+  call void @llvm.assume(i1 %aa.e)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %s = add nuw i32 %m, %m
+  %r = icmp ule i32 %s, %e
   ret i1 %r
 }
 
