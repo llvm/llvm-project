@@ -785,37 +785,31 @@
 // CHECK-LOONGARCH-LP64S: "{{.*}}ld{{(.exe)?}}"
 // CHECK-LOONGARCH-LP64S: "-m" "elf64loongarch"
 // CHECK-LOONGARCH-LP64S: "-dynamic-linker" "{{.*}}/lib64/ld-linux-loongarch-lp64s.so.1"
-//
-// RUN: %clang -### %s -no-pie 2>&1 \
-// RUN:     --target=loongarch32-linux-gnu -fuse-ld=lld -B%S/Inputs/lld \
+
+// RUN: %clang -### %s -no-pie --target=loongarch32-linux-gnu -fuse-ld=lld -B%S/Inputs/lld 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LOONGARCH-ROSEGMENT %s
-// RUN: %clang -### %s -no-pie 2>&1 \
-// RUN:     --target=loongarch64-linux-gnu -fuse-ld=lld -B%S/Inputs/lld \
+// RUN: %clang -### %s -no-pie --target=loongarch64-linux-gnu -fuse-ld=lld -B%S/Inputs/lld 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LOONGARCH-ROSEGMENT %s
 // CHECK-LOONGARCH-ROSEGMENT: "{{.*}}ld.lld{{(.exe)?}}"
 // CHECK-LOONGARCH-ROSEGMENT-SAME: "--no-rosegment"
-//
-// RUN: %clang -### %s -no-pie 2>&1 \
-// RUN:     --target=loongarch64-linux-gnu -fuse-ld=mold -B%S/Inputs/mold \
+
+// RUN: %clang -### %s -no-pie --target=loongarch64-linux-gnu -fuse-ld=mold -B%S/Inputs/mold 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LOONGARCH-ROSEGMENT-MOLD %s
-// RUN: %clang -### %s -no-pie 2>&1 \
-// RUN:     --target=loongarch64-linux-gnu -fuse-ld=mold \
-// RUN:     --ld-path=%S/Inputs/mold/ld.mold \
+// RUN: %clang -### %s -no-pie --target=loongarch64-linux-gnu -fuse-ld=mold \
+// RUN:     --ld-path=%S/Inputs/mold/ld.mold 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LOONGARCH-ROSEGMENT-MOLD %s
 // CHECK-LOONGARCH-ROSEGMENT-MOLD: "{{.*}}ld.mold{{(.exe)?}}"
 // CHECK-LOONGARCH-ROSEGMENT-MOLD-SAME: "--no-rosegment"
-//
+
 // GNU ld already uses the desired layout, and older versions of it do not
 // accept --no-rosegment.
-// RUN: %clang -### %s -no-pie 2>&1 \
-// RUN:     --target=loongarch64-linux-gnu -fuse-ld=ld \
+// RUN: %clang -### %s -no-pie --target=loongarch64-linux-gnu -fuse-ld=ld 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LOONGARCH-NO-ROSEGMENT %s
-// RUN: %clang -### %s -no-pie 2>&1 \
-// RUN:     --target=loongarch64-linux-gnu -fuse-ld=bfd \
+// RUN: %clang -### %s -no-pie --target=loongarch64-linux-gnu -fuse-ld=bfd 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LOONGARCH-NO-ROSEGMENT %s
 // CHECK-LOONGARCH-NO-ROSEGMENT: "{{.*}}ld{{(\.bfd)?(\.exe)?}}"
 // CHECK-LOONGARCH-NO-ROSEGMENT-NOT: "--no-rosegment"
-//
+
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=powerpc64-linux-gnu \
 // RUN:   | FileCheck --check-prefix=CHECK-PPC64 %s
