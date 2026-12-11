@@ -13,7 +13,6 @@
 #include <string>
 
 namespace mlir {
-
 class LLVMTypeConverter;
 class RewritePatternSet;
 class TypeConverter;
@@ -30,6 +29,41 @@ namespace mlir {
 void populateAMDGPUToROCDLConversionPatterns(LLVMTypeConverter &converter,
                                              RewritePatternSet &patterns,
                                              const ROCDL::TargetInfo &target);
+
+// Functions that add subsets of the conversion patterns corresponding to a
+// single ROCDL partition. Unlike populateAMDGPUToROCDLConversionPatterns(),
+// they don't implicitly call populateAMDGPUTypeAndAttributeConversions().
+
+void populateAMDGPUToROCDLBufferPatterns(const LLVMTypeConverter &converter,
+                                         RewritePatternSet &patterns,
+                                         const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLConvertPatterns(const LLVMTypeConverter &converter,
+                                          RewritePatternSet &patterns,
+                                          const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLDotPatterns(const LLVMTypeConverter &converter,
+                                      RewritePatternSet &patterns,
+                                      const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLLDSDMAPatterns(const LLVMTypeConverter &converter,
+                                         RewritePatternSet &patterns,
+                                         const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLLanePatterns(const LLVMTypeConverter &converter,
+                                       RewritePatternSet &patterns,
+                                       const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLMemoryPatterns(const LLVMTypeConverter &converter,
+                                         RewritePatternSet &patterns,
+                                         const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLMfmaPatterns(const LLVMTypeConverter &converter,
+                                       RewritePatternSet &patterns,
+                                       const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLSchedPatterns(const LLVMTypeConverter &converter,
+                                        RewritePatternSet &patterns,
+                                        const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLSyncPatterns(const LLVMTypeConverter &converter,
+                                       RewritePatternSet &patterns,
+                                       const ROCDL::TargetInfo &target);
+void populateAMDGPUToROCDLWmmaPatterns(const LLVMTypeConverter &converter,
+                                       RewritePatternSet &patterns,
+                                       const ROCDL::TargetInfo &target);
 
 namespace amdgpu {
 /// Remap common GPU memory spaces (Workgroup, Private, etc) to LLVM address

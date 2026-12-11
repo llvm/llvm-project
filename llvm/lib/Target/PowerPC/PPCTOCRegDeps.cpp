@@ -68,77 +68,87 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "ppc-toc-reg-deps"
 
-namespace {
-  // PPCTOCRegDeps pass - For simple functions without epilogue code, move
-  // returns up, and create conditional returns, to avoid unnecessary
-  // branch-to-blr sequences.
-  struct PPCTOCRegDeps : public MachineFunctionPass {
-    static char ID;
-    PPCTOCRegDeps() : MachineFunctionPass(ID) {}
+static bool hasTOCLoReloc(const MachineInstr &MI) {
+  if (MI.getOpcode() == PPC::LDtocL || MI.getOpcode() == PPC::ADDItocL8 ||
+      MI.getOpcode() == PPC::LWZtocL)
+    return true;
 
-  protected:
-    bool hasTOCLoReloc(const MachineInstr &MI) {
-      if (MI.getOpcode() == PPC::LDtocL || MI.getOpcode() == PPC::ADDItocL8 ||
-          MI.getOpcode() == PPC::LWZtocL)
-        return true;
+  for (const MachineOperand &MO : MI.operands()) {
+    if (MO.getTargetFlags() == PPCII::MO_TOC_LO)
+      return true;
+  }
 
-      for (const MachineOperand &MO : MI.operands()) {
-        if (MO.getTargetFlags() == PPCII::MO_TOC_LO)
-          return true;
-      }
-
-      return false;
-    }
-
-    bool processBlock(MachineBasicBlock &MBB) {
-      bool Changed = false;
-
-      const bool isPPC64 =
-          MBB.getParent()->getSubtarget<PPCSubtarget>().isPPC64();
-      const unsigned TOCReg = isPPC64 ? PPC::X2 : PPC::R2;
-
-      for (auto &MI : MBB) {
-        if (!hasTOCLoReloc(MI))
-          continue;
-
-        MI.addOperand(MachineOperand::CreateReg(TOCReg,
-                                                false  /*IsDef*/,
-                                                true  /*IsImp*/));
-        Changed = true;
-      }
-
-      return Changed;
-    }
-
-public:
-    bool runOnMachineFunction(MachineFunction &MF) override {
-      bool Changed = false;
-
-      for (MachineBasicBlock &B : llvm::make_early_inc_range(MF))
-        if (processBlock(B))
-          Changed = true;
-
-      return Changed;
-    }
-
-    void getAnalysisUsage(AnalysisUsage &AU) const override {
-      AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
-      MachineFunctionPass::getAnalysisUsage(AU);
-    }
-  };
+  return false;
 }
 
-INITIALIZE_PASS(PPCTOCRegDeps, DEBUG_TYPE,
+static bool processBlock(MachineBasicBlock &MBB) {
+  bool Changed = false;
+
+  const bool IsPPC64 = MBB.getParent()->getSubtarget<PPCSubtarget>().isPPC64();
+  const unsigned TOCReg = IsPPC64 ? PPC::X2 : PPC::R2;
+
+  for (MachineInstr &MI : MBB) {
+    if (!hasTOCLoReloc(MI))
+      continue;
+
+    MI.addOperand(
+        MachineOperand::CreateReg(TOCReg, false /*IsDef*/, true /*IsImp*/));
+    Changed = true;
+  }
+
+  return Changed;
+}
+
+static bool runTOCRegDeps(MachineFunction &MF) {
+  bool Changed = false;
+  for (MachineBasicBlock &MBB : MF)
+    Changed |= processBlock(MBB);
+  return Changed;
+}
+
+namespace {
+// PPCTOCRegDeps - Add implicit TOC register uses to @toc@l instructions.
+// See the comment at the top of the file.
+struct PPCTOCRegDepsLegacy : public MachineFunctionPass {
+  static char ID;
+  PPCTOCRegDepsLegacy() : MachineFunctionPass(ID) {}
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    return runTOCRegDeps(MF);
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+};
+}
+
+INITIALIZE_PASS(PPCTOCRegDepsLegacy, DEBUG_TYPE,
                 "PowerPC TOC Register Dependencies", false, false)
 
-char PPCTOCRegDeps::ID = 0;
-FunctionPass*
-llvm::createPPCTOCRegDepsPass() { return new PPCTOCRegDeps(); }
+char PPCTOCRegDepsLegacy::ID = 0;
+FunctionPass *llvm::createPPCTOCRegDepsLegacyPass() {
+  return new PPCTOCRegDepsLegacy();
+}
 
+PreservedAnalyses PPCTOCRegDepsPass::run(MachineFunction &MF,
+                                         MachineFunctionAnalysisManager &MFAM) {
+  if (!runTOCRegDeps(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<MachineRegisterClassAnalysis>();
+  return PA;
+}

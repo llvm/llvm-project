@@ -1022,6 +1022,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-Wunused-but-set-global` can now be silenced with the `used` attribute.
 
+- Add a missing immediate-escalation diagnostic note.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1489,6 +1491,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The in-class initialization of a static data member is now treated as
   manifestly constant-evaluated when appropriate.
 
+- Correctly serialize immediate functions in modules.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1639,6 +1643,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
 
@@ -1742,6 +1747,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
+
+- In CUDA and HIP, explicitly deleted functions (`= delete`) now follow the
+  usual host/device targeting rules. An unannotated deleted member can hide a
+  matching host member introduced by `using` or override a deleted host virtual
+  function. A device call can select a `__device__` overload even when an
+  unannotated deleted overload is an exact match for the arguments.
 
 #### CUDA Support
 

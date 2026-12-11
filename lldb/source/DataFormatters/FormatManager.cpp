@@ -206,11 +206,15 @@ void FormatManager::GetPossibleMatches(
                        TypeImpl(compiler_type), current_flags,
                        ptr_stripped_depth});
 
-    llvm::StringRef display_type_name(compiler_type.GetTypeName());
-    if (display_type_name != type_name)
-      entries.push_back({display_type_name.str(), script_interpreter,
-                         TypeImpl(compiler_type), current_flags,
-                         ptr_stripped_depth});
+    auto type_system = compiler_type.GetTypeSystem();
+    if (type_system && type_system->MatchFormattersByDisplayTypeName()) {
+      llvm::StringRef display_type_name(
+          compiler_type.GetDisplayTypeName().GetStringRef());
+      if (display_type_name != type_name)
+        entries.push_back({display_type_name.str(), script_interpreter,
+                           TypeImpl(compiler_type), current_flags,
+                           ptr_stripped_depth});
+    }
   }
 
   for (bool is_rvalue_ref = true, j = true;

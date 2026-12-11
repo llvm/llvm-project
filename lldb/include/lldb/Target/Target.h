@@ -1591,9 +1591,9 @@ public:
       const EvaluateExpressionOptions &options = EvaluateExpressionOptions(),
       std::string *fixed_expression = nullptr, ValueObject *ctx_obj = nullptr);
 
-  lldb::ExpressionVariableSP GetPersistentVariable(ConstString name);
+  lldb::ExpressionVariableSP GetPersistentVariable(llvm::StringRef name);
 
-  lldb::addr_t GetPersistentSymbol(ConstString name);
+  lldb::addr_t GetPersistentSymbol(llvm::StringRef name);
 
   /// This method will return the address of the starting function for
   /// this binary, e.g. main() or its equivalent.  This can be used as

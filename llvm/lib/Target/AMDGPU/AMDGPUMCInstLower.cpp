@@ -509,11 +509,11 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
                              MF->getInfo<SIMachineFunctionInfo>(),
                              *OutStreamer);
 
-    if (isVerbose() && (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
-                        (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32 &&
-                         STI.hasVGPRMSBs()))) {
+    if (isVerbose() &&
+        (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
+         (SIInstrInfo::isSSetRegImm32(MI->getOpcode()) && STI.hasVGPRMSBs()))) {
       std::optional<unsigned> V;
-      if (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32)
+      if (SIInstrInfo::isSSetRegImm32(MI->getOpcode()))
         V = AMDGPU::convertSetRegImmToVgprMSBs(*MI,
                                                STI.hasSetregVGPRMSBFixup());
       else

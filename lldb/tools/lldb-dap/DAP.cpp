@@ -665,7 +665,7 @@ void DAP::RunTerminateCommands() {
                   configuration.terminateCommands);
 }
 
-lldb::SBTarget DAP::CreateTarget(lldb::SBError &error) {
+lldb::SBTarget DAP::CreateTarget(const String &program, lldb::SBError &error) {
   // the given program as an argument. Executable file can be a source of target
   // architecture and platform, if they differ from the host. Setting exe path
   // in launch info is useless because Target.Launch() will not change
@@ -676,7 +676,7 @@ lldb::SBTarget DAP::CreateTarget(lldb::SBError &error) {
   // omitted at all), so it is good to leave the user an opportunity to specify
   // those. Any of those three can be left empty.
   auto target = this->debugger.CreateTarget(
-      /*filename=*/configuration.program.c_str(),
+      /*filename=*/program.c_str(),
       /*target_triple=*/configuration.targetTriple.c_str(),
       /*platform_name=*/configuration.platformName.c_str(),
       /*add_dependent_modules=*/true, // Add dependent modules.
@@ -1290,7 +1290,6 @@ llvm::Error DAP::InitializeDebugger() {
 
   // Configure input/output/error file descriptors.
   debugger.SetInputFile(in);
-  target = debugger.GetDummyTarget();
 
   llvm::Expected<int> out_fd = out.GetWriteFileDescriptor();
   if (!out_fd)

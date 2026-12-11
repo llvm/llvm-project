@@ -494,9 +494,11 @@ TEST(InterfaceAttachmentTest, PromisedInterfaces) {
   EXPECT_TRUE(
       attr.hasPromiseOrImplementsInterface<TestExternalAttrInterface>());
 
-  // Attach the interface.
-  test::SimpleAAttr::attachInterface<TestExternalAttrInterface>(context);
-  EXPECT_TRUE(isa<TestExternalAttrInterface>(attr));
+  // Attach the interface model and verify that it dispatches correctly.
+  test::SimpleAAttr::attachInterface<TestExternalSimpleAAttrModel>(context);
+  auto iface = dyn_cast<TestExternalAttrInterface>(attr);
+  ASSERT_TRUE(iface);
+  EXPECT_EQ(iface.getSomeNumber(), 21);
   EXPECT_TRUE(
       attr.hasPromiseOrImplementsInterface<TestExternalAttrInterface>());
 }
