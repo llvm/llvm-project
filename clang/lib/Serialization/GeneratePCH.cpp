@@ -45,8 +45,7 @@ Module *PCHGenerator::getEmittingModule(ASTContext &) {
 
   if (PP.getLangOpts().isCompilingModule()) {
     M = PP.getHeaderSearchInfo().lookupModule(PP.getLangOpts().CurrentModule,
-                                              SourceLocation(),
-                                              /*AllowSearch*/ false);
+                                              /*AllowSearch=*/false);
     if (!M)
       assert(PP.getDiagnostics().hasErrorOccurred() &&
              "emitting module but current module doesn't exist");
