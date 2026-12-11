@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TOOLS_LLUBI_LIBRARY_H
-#define LLVM_TOOLS_LLUBI_LIBRARY_H
+#ifndef LLVM_LIB_UBAWAREINTERPRETER_LIBRARY_H
+#define LLVM_LIB_UBAWAREINTERPRETER_LIBRARY_H
 
-#include "ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Context.h"
+#include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Value.h"
 #include <optional>
 #include <string>
@@ -26,8 +26,6 @@ class Library {
   EventHandler &Handler;
   const DataLayout &DL;
   ExecutorBase &Executor;
-
-  std::optional<std::string> readStringFromMemory(const Pointer &Ptr);
 
   AnyValue executeMalloc(StringRef Name, Type *Type, ArrayRef<AnyValue> Args,
                          MemAllocKind AllocKind);
@@ -56,4 +54,4 @@ public:
 
 } // namespace llvm::ubi
 
-#endif // LLVM_TOOLS_LLUBI_LIBRARY_H
+#endif // LLVM_LIB_UBAWAREINTERPRETER_LIBRARY_H

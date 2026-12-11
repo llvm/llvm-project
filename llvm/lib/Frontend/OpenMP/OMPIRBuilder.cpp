@@ -698,6 +698,13 @@ void OpenMPIRBuilder::getKernelArgsVector(TargetKernelArgs &KernelArgs,
                 KernelArgs.DynCGroupMem};
 }
 
+/// Add the target's extension attribute to the C int parameter \p ArgNo.
+static void addI32ExtParamAttr(Function &F, unsigned ArgNo) {
+  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(
+          F.getParent()->getTargetTriple()))
+    F.addParamAttr(ArgNo, AK);
+}
+
 void OpenMPIRBuilder::addAttributes(omp::RuntimeFunction FnID, Function &Fn) {
   LLVMContext &Ctx = Fn.getContext();
 
@@ -2575,6 +2582,7 @@ Expected<Value *> OpenMPIRBuilder::createTaskDuplicationFunction(
 
   Function *DupFunction = Function::Create(DupFuncTy, Function::InternalLinkage,
                                            "omp_taskloop_dup", M);
+  addI32ExtParamAttr(*DupFunction, 2);
   Value *DestTaskArg = DupFunction->getArg(0);
   Value *SrcTaskArg = DupFunction->getArg(1);
   Value *LastprivateFlagArg = DupFunction->getArg(2);
@@ -2709,6 +2717,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
     CallInst *StaleCI = cast<CallInst>(OutlinedFn.user_back());
+    addI32ExtParamAttr(OutlinedFn, 0);
 
     /* Create the casting for the Bounds Values that can be used when outlining
      * to replace the uses of the fakes with real values */
@@ -3029,6 +3038,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTask(
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
     CallInst *StaleCI = cast<CallInst>(OutlinedFn.user_back());
+    addI32ExtParamAttr(OutlinedFn, 0);
 
     // HasShareds is true if any variables are captured in the outlined region,
     // false otherwise.
@@ -8746,13 +8756,17 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
 
   // Manifest the launch configuration in the metadata matching the kernel
   // environment.
-  if (Attrs.MinTeams.front() > 1 || Attrs.MaxTeams.front() > 0)
+  bool UnidimTeams = Attrs.MinTeams.size() == 1 && Attrs.MaxTeams.size() == 1;
+  if (UnidimTeams)
     writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
                         Attrs.MaxTeams.front());
 
-  // Don't derive or write thread bounds for Bare kernels.
-  int32_t MaxThreadsVal = Attrs.MaxThreads.front();
-  if (Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
+  // Don't derive or write thread bounds for Bare kernels or multidimensional
+  // spaces.
+  bool UnidimThreads =
+      Attrs.MinThreads.size() == 1 && Attrs.MaxThreads.size() == 1;
+  int32_t MaxThreadsVal = UnidimThreads ? Attrs.MaxThreads.front() : 0;
+  if (UnidimThreads && Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
     // If MaxThreads is not set and needs adjustment, select the maximum
     // between the default workgroup size and the MinThreads value. This is
     // only meaningful for targets with a known grid value (i.e. GPUs); for
@@ -8778,11 +8792,13 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
                                  MaxThreadsVal);
   }
 
-  Constant *MinThreads =
-      ConstantInt::getSigned(Int32, Attrs.MinThreads.front());
+  Constant *MinThreads = ConstantInt::getSigned(
+      Int32, UnidimThreads ? Attrs.MinThreads.front() : 1);
   Constant *MaxThreads = ConstantInt::getSigned(Int32, MaxThreadsVal);
-  Constant *MinTeams = ConstantInt::getSigned(Int32, Attrs.MinTeams.front());
-  Constant *MaxTeams = ConstantInt::getSigned(Int32, Attrs.MaxTeams.front());
+  Constant *MinTeams =
+      ConstantInt::getSigned(Int32, UnidimTeams ? Attrs.MinTeams.front() : 1);
+  Constant *MaxTeams =
+      ConstantInt::getSigned(Int32, UnidimTeams ? Attrs.MaxTeams.front() : 0);
   Constant *ReductionDataSize =
       ConstantInt::getSigned(Int32, Attrs.ReductionDataSize);
 
@@ -8985,7 +9001,11 @@ void OpenMPIRBuilder::writeTeamsForKernel(const Triple &T, Function &Kernel,
       Kernel.addFnAttr("amdgpu-max-num-workgroups", llvm::utostr(UB) + ",1,1");
   }
 
-  Kernel.addFnAttr("omp_target_num_teams", std::to_string(LB));
+  // Do not include the OpenMP-specific attribute if the lower and upper bounds
+  // are different or unknown. Runtime-call folding using this value is not
+  // valid in such cases.
+  if (UB == LB && LB > 0)
+    Kernel.addFnAttr("omp_target_num_teams", std::to_string(LB));
 }
 
 void OpenMPIRBuilder::setOutlinedTargetRegionFunctionAttributes(
@@ -9685,6 +9705,7 @@ static Function *emitTargetTaskProxyFunction(
                         /* isVarArg */ false);
   auto ProxyFn = Function::Create(ProxyFnTy, GlobalValue::InternalLinkage,
                                   ".omp_target_task_proxy_func", M);
+  addI32ExtParamAttr(*ProxyFn, 0);
   Value *ThreadId = ProxyFn->getArg(0);
   Value *TaskWithPrivates = ProxyFn->getArg(1);
   ThreadId->setName("thread.id");
@@ -10600,23 +10621,13 @@ void OpenMPIRBuilder::emitMapperCall(const LocationDescription &Loc,
   if (!updateToLocation(Loc))
     return;
 
-  auto *ArrI8PtrTy = ArrayType::get(Int8Ptr, NumOperands);
-  auto *ArrI64Ty = ArrayType::get(Int64, NumOperands);
-  Value *ArgsBaseGEP =
-      Builder.CreateInBoundsGEP(ArrI8PtrTy, MapperAllocas.ArgsBase,
-                                {Builder.getInt32(0), Builder.getInt32(0)});
-  Value *ArgsGEP =
-      Builder.CreateInBoundsGEP(ArrI8PtrTy, MapperAllocas.Args,
-                                {Builder.getInt32(0), Builder.getInt32(0)});
-  Value *ArgSizesGEP =
-      Builder.CreateInBoundsGEP(ArrI64Ty, MapperAllocas.ArgSizes,
-                                {Builder.getInt32(0), Builder.getInt32(0)});
   Value *NullPtr =
       Constant::getNullValue(PointerType::getUnqual(Int8Ptr->getContext()));
-  createRuntimeFunctionCall(MapperFunc, {SrcLocInfo, Builder.getInt64(DeviceID),
-                                         Builder.getInt32(NumOperands),
-                                         ArgsBaseGEP, ArgsGEP, ArgSizesGEP,
-                                         MaptypesArg, MapnamesArg, NullPtr});
+  createRuntimeFunctionCall(
+      MapperFunc,
+      {SrcLocInfo, Builder.getInt64(DeviceID), Builder.getInt32(NumOperands),
+       MapperAllocas.ArgsBase, MapperAllocas.Args, MapperAllocas.ArgSizes,
+       MaptypesArg, MapnamesArg, NullPtr});
 }
 
 void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
@@ -10626,9 +10637,7 @@ void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
   assert((!ForEndCall || Info.separateBeginEndCalls()) &&
          "expected region end call to runtime only when end call is separate");
   auto UnqualPtrTy = PointerType::getUnqual(M.getContext());
-  auto VoidPtrTy = UnqualPtrTy;
   auto VoidPtrPtrTy = UnqualPtrTy;
-  auto Int64Ty = Type::getInt64Ty(M.getContext());
   auto Int64PtrTy = UnqualPtrTy;
 
   RTArgs.NonContiguousDescriptors = Info.RTArgs.NonContiguousDescriptors;
@@ -10642,33 +10651,19 @@ void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
     return;
   }
 
-  RTArgs.BasePointersArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(VoidPtrTy, Info.NumberOfPtrs),
-      Info.RTArgs.BasePointersArray,
-      /*Idx0=*/0, /*Idx1=*/0);
-  RTArgs.PointersArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(VoidPtrTy, Info.NumberOfPtrs), Info.RTArgs.PointersArray,
-      /*Idx0=*/0,
-      /*Idx1=*/0);
-  RTArgs.SizesArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(Int64Ty, Info.NumberOfPtrs), Info.RTArgs.SizesArray,
-      /*Idx0=*/0, /*Idx1=*/0);
-  RTArgs.MapTypesArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(Int64Ty, Info.NumberOfPtrs),
-      ForEndCall && Info.RTArgs.MapTypesArrayEnd ? Info.RTArgs.MapTypesArrayEnd
-                                                 : Info.RTArgs.MapTypesArray,
-      /*Idx0=*/0,
-      /*Idx1=*/0);
+  RTArgs.BasePointersArray = Info.RTArgs.BasePointersArray;
+  RTArgs.PointersArray = Info.RTArgs.PointersArray;
+  RTArgs.SizesArray = Info.RTArgs.SizesArray;
+  RTArgs.MapTypesArray = ForEndCall && Info.RTArgs.MapTypesArrayEnd
+                             ? Info.RTArgs.MapTypesArrayEnd
+                             : Info.RTArgs.MapTypesArray;
 
   // Only emit the mapper information arrays if debug information is
   // requested.
   if (!Info.EmitDebug)
     RTArgs.MapNamesArray = ConstantPointerNull::get(VoidPtrPtrTy);
   else
-    RTArgs.MapNamesArray = Builder.CreateConstInBoundsGEP2_32(
-        ArrayType::get(VoidPtrTy, Info.NumberOfPtrs), Info.RTArgs.MapNamesArray,
-        /*Idx0=*/0,
-        /*Idx1=*/0);
+    RTArgs.MapNamesArray = Info.RTArgs.MapNamesArray;
   // If there is no user-defined mapper, set the mapper array to nullptr to
   // avoid an unnecessary data privatization
   if (!Info.HasMapper)
@@ -12607,6 +12602,7 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
                         TargetRegionEntryInfo>,
               16>
       OrderedEntries(OffloadInfoManager.size());
+  SmallVector<MDNode *, 16> OrderedMetadata(OffloadInfoManager.size());
 
   // Auxiliary methods to create metadata values and strings.
   auto &&GetMDInt = [this](unsigned V) {
@@ -12618,7 +12614,7 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
   // Create the offloading info metadata node.
   NamedMDNode *MD = M.getOrInsertNamedMetadata("omp_offload.info");
   auto &&TargetRegionMetadataEmitter =
-      [&C, MD, &OrderedEntries, &GetMDInt, &GetMDString](
+      [&C, &OrderedMetadata, &OrderedEntries, &GetMDInt, &GetMDString](
           const TargetRegionEntryInfo &EntryInfo,
           const OffloadEntriesInfoManager::OffloadEntryInfoTargetRegion &E) {
         // Generate metadata for target regions. Each entry of this metadata
@@ -12641,15 +12637,14 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
         // Save this entry in the right position of the ordered entries array.
         OrderedEntries[E.getOrder()] = std::make_pair(&E, EntryInfo);
 
-        // Add metadata to the named metadata node.
-        MD->addOperand(MDNode::get(C, Ops));
+        OrderedMetadata[E.getOrder()] = MDNode::get(C, Ops);
       };
 
   OffloadInfoManager.actOnTargetRegionEntriesInfo(TargetRegionMetadataEmitter);
 
   // Create function that emits metadata for each device global variable entry;
   auto &&DeviceGlobalVarMetadataEmitter =
-      [&C, &OrderedEntries, &GetMDInt, &GetMDString, MD](
+      [&C, &OrderedMetadata, &OrderedEntries, &GetMDInt, &GetMDString](
           StringRef MangledName,
           const OffloadEntriesInfoManager::OffloadEntryInfoDeviceGlobalVar &E) {
         // Generate metadata for global variables. Each entry of this metadata
@@ -12666,12 +12661,16 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
         TargetRegionEntryInfo varInfo(MangledName, 0, 0, 0);
         OrderedEntries[E.getOrder()] = std::make_pair(&E, varInfo);
 
-        // Add metadata to the named metadata node.
-        MD->addOperand(MDNode::get(C, Ops));
+        OrderedMetadata[E.getOrder()] = MDNode::get(C, Ops);
       };
 
   OffloadInfoManager.actOnDeviceGlobalVarEntriesInfo(
       DeviceGlobalVarMetadataEmitter);
+
+  for (MDNode *Node : OrderedMetadata) {
+    assert(Node && "All ordered metadata entries must exist!");
+    MD->addOperand(Node);
+  }
 
   for (const auto &E : OrderedEntries) {
     assert(E.first && "All ordered entries must exist!");

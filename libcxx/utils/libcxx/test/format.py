@@ -391,10 +391,7 @@ class CxxStandardLibraryTest(lit.formats.FileBasedTest):
             )
         else:
             _, tmpBase = _getTempPaths(test)
-            useExternalSh = False
-            return lit.TestRunner._runShTest(
-                test, litConfig, useExternalSh, script, tmpBase
-            )
+            return lit.TestRunner._runShTest(test, litConfig, script, tmpBase)
 
     def _generateGenTest(self, testSuite, pathInSuite, litConfig, localConfig):
         generator = lit.Test.Test(testSuite, pathInSuite, localConfig)

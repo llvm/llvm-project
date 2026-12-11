@@ -1221,6 +1221,100 @@ exit:
   ret i32 %r
 }
 
+; The translation of %addr into pred BB fails both through bb.1 and through bb.2,
+; thus the two failures compare equal (both addresses unknown). If the translation
+; failed because the address depends on a select, the entry for pred is still
+; recorded as a select of its two arm addresses. However, the select recorded
+; for pred through one path cannot be reused through the other too (bb.1 would
+; expect %sel.1, whereas bb.2 would expect %sel.2).
+define i32 @test_failed_phi_translation_same_pred_different_selects(ptr %p, i1 %c, i1 %c.entry, i1 %c.succ) {
+; MDEP-LABEL: @test_failed_phi_translation_same_pred_different_selects(
+; MDEP-NEXT:  entry:
+; MDEP-NEXT:    br i1 [[C_ENTRY:%.*]], label [[PRED:%.*]], label [[OTHER:%.*]]
+; MDEP:       pred:
+; MDEP-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 1
+; MDEP-NEXT:    store i32 10, ptr [[P]], align 4
+; MDEP-NEXT:    store i32 20, ptr [[GEP]], align 4
+; MDEP-NEXT:    [[SEL_1:%.*]] = select i1 [[C:%.*]], i64 0, i64 1
+; MDEP-NEXT:    [[SEL_2:%.*]] = select i1 [[C]], i64 1, i64 0
+; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[C]], i32 20, i32 10
+; MDEP-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 10, i32 20
+; MDEP-NEXT:    br i1 [[C_SUCC:%.*]], label [[BB_1:%.*]], label [[BB_2:%.*]]
+; MDEP:       other:
+; MDEP-NEXT:    store i32 30, ptr [[P]], align 4
+; MDEP-NEXT:    br i1 [[C_SUCC]], label [[BB_1]], label [[BB_2]]
+; MDEP:       bb.1:
+; MDEP-NEXT:    [[RV3:%.*]] = phi i32 [ [[TMP1]], [[PRED]] ], [ 30, [[OTHER]] ]
+; MDEP-NEXT:    [[IDX_1:%.*]] = phi i64 [ [[SEL_1]], [[PRED]] ], [ 0, [[OTHER]] ]
+; MDEP-NEXT:    [[ADDR_1:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_1]]
+; MDEP-NEXT:    br label [[MERGE:%.*]]
+; MDEP:       bb.2:
+; MDEP-NEXT:    [[RV2:%.*]] = phi i32 [ [[TMP0]], [[PRED]] ], [ 30, [[OTHER]] ]
+; MDEP-NEXT:    [[IDX_2:%.*]] = phi i64 [ [[SEL_2]], [[PRED]] ], [ 0, [[OTHER]] ]
+; MDEP-NEXT:    [[ADDR_2:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_2]]
+; MDEP-NEXT:    br label [[MERGE]]
+; MDEP:       merge:
+; MDEP-NEXT:    [[RV:%.*]] = phi i32 [ [[RV3]], [[BB_1]] ], [ [[RV2]], [[BB_2]] ]
+; MDEP-NEXT:    [[ADDR:%.*]] = phi ptr [ [[ADDR_1]], [[BB_1]] ], [ [[ADDR_2]], [[BB_2]] ]
+; MDEP-NEXT:    ret i32 [[RV]]
+;
+; MSSA-LABEL: @test_failed_phi_translation_same_pred_different_selects(
+; MSSA-NEXT:  entry:
+; MSSA-NEXT:    br i1 [[C_ENTRY:%.*]], label [[PRED:%.*]], label [[OTHER:%.*]]
+; MSSA:       pred:
+; MSSA-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 1
+; MSSA-NEXT:    store i32 10, ptr [[P]], align 4
+; MSSA-NEXT:    store i32 20, ptr [[GEP]], align 4
+; MSSA-NEXT:    [[SEL_1:%.*]] = select i1 [[C:%.*]], i64 0, i64 1
+; MSSA-NEXT:    [[SEL_2:%.*]] = select i1 [[C]], i64 1, i64 0
+; MSSA-NEXT:    br i1 [[C_SUCC:%.*]], label [[BB_1:%.*]], label [[BB_2:%.*]]
+; MSSA:       other:
+; MSSA-NEXT:    store i32 30, ptr [[P]], align 4
+; MSSA-NEXT:    br i1 [[C_SUCC]], label [[BB_1]], label [[BB_2]]
+; MSSA:       bb.1:
+; MSSA-NEXT:    [[IDX_1:%.*]] = phi i64 [ [[SEL_1]], [[PRED]] ], [ 0, [[OTHER]] ]
+; MSSA-NEXT:    [[ADDR_1:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_1]]
+; MSSA-NEXT:    br label [[MERGE:%.*]]
+; MSSA:       bb.2:
+; MSSA-NEXT:    [[IDX_2:%.*]] = phi i64 [ [[SEL_2]], [[PRED]] ], [ 0, [[OTHER]] ]
+; MSSA-NEXT:    [[ADDR_2:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_2]]
+; MSSA-NEXT:    br label [[MERGE]]
+; MSSA:       merge:
+; MSSA-NEXT:    [[ADDR:%.*]] = phi ptr [ [[ADDR_1]], [[BB_1]] ], [ [[ADDR_2]], [[BB_2]] ]
+; MSSA-NEXT:    [[RV:%.*]] = load i32, ptr [[ADDR]], align 4
+; MSSA-NEXT:    ret i32 [[RV]]
+;
+entry:
+  br i1 %c.entry, label %pred, label %other
+
+pred:
+  %gep = getelementptr i32, ptr %p, i64 1
+  store i32 10, ptr %p, align 4
+  store i32 20, ptr %gep, align 4
+  %sel.1 = select i1 %c, i64 0, i64 1
+  %sel.2 = select i1 %c, i64 1, i64 0
+  br i1 %c.succ, label %bb.1, label %bb.2
+
+other:
+  store i32 30, ptr %p, align 4
+  br i1 %c.succ, label %bb.1, label %bb.2
+
+bb.1:
+  %idx.1 = phi i64 [ %sel.1, %pred ], [ 0, %other ]
+  %addr.1 = getelementptr i32, ptr %p, i64 %idx.1
+  br label %merge
+
+bb.2:
+  %idx.2 = phi i64 [ %sel.2, %pred ], [ 0, %other ]
+  %addr.2 = getelementptr i32, ptr %p, i64 %idx.2
+  br label %merge
+
+merge:
+  %addr = phi ptr [ %addr.1, %bb.1 ], [ %addr.2, %bb.2 ]
+  %rv = load i32, ptr %addr, align 4
+  ret i32 %rv
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 3, i32 5}
 ;.

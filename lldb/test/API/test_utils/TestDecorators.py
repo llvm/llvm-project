@@ -123,3 +123,77 @@ class TestDecorators(TestBase):
         except unittest.SkipTest as skip:
             self.assertTrue(is_unsupported(self, str(skip)))
         self._skipped_as_unsupported = False  # this test passes, don't mark it
+
+
+class TestDecoratorsClikeTypeSystem(TestBase):
+    NO_DEBUG_INFO_TESTCASE = True
+
+    def get_clike_setting(self):
+        return self.dbg.GetSetting(
+            "symbols.experimental.enable-typesystem-clike"
+        ).GetBooleanValue()
+
+    @skipIf(clike_typesystem=True)
+    def test_skip_if_enabled(self):
+        """A clike_typesystem= decorator alone expands the test along the
+        typesystem_clike axis."""
+        self.assertFalse(self.is_clike_typesystem_enabled())
+        self.assertFalse(self.get_clike_setting())
+
+    @skipIf(clike_typesystem=False)
+    def test_skip_if_disabled(self):
+        self.assertTrue(self.is_clike_typesystem_enabled())
+        self.assertTrue(self.get_clike_setting())
+
+    @expectedFailureAll(clike_typesystem=True)
+    def test_xfail_if_enabled(self):
+        self.assertFalse(self.get_clike_setting())
+
+    @expectedFailureAll(clike_typesystem=False)
+    def test_xfail_if_disabled(self):
+        self.assertTrue(self.get_clike_setting())
+
+
+class TestDecoratorsTypeSystemClikeVariant(TestBase):
+    NO_DEBUG_INFO_TESTCASE = True
+
+    def get_clike_setting(self):
+        return self.dbg.GetSetting(
+            "symbols.experimental.enable-typesystem-clike"
+        ).GetBooleanValue()
+
+    @add_test_categories(["typesystem-clike"])
+    def test_add_test_categories(self):
+        """@add_test_categories(["typesystem-clike"])-tagged methods get
+        expanded along the typesystem_clike axis and run with the setting of
+        their copy."""
+        self.assertEqual(self.get_clike_setting(), self.is_clike_typesystem_enabled())
+
+    def test_not_tagged_is_not_expanded(self):
+        """A method with no typesystem-clike category isn't expanded at all."""
+        self.assertIsNone(self.getVariant("typesystem_clike"))
+
+    @add_test_categories(["typesystem-clike"])
+    @skipIf(clike_typesystem=True)
+    def test_skip_if_enabled(self):
+        """skipIf(clike_typesystem=...) skips only the matching copy."""
+        self.assertFalse(self.is_clike_typesystem_enabled())
+        self.assertFalse(self.get_clike_setting())
+
+    @add_test_categories(["typesystem-clike"])
+    @skipIf(clike_typesystem=False)
+    def test_skip_if_disabled(self):
+        self.assertTrue(self.is_clike_typesystem_enabled())
+        self.assertTrue(self.get_clike_setting())
+
+    @add_test_categories(["typesystem-clike"])
+    @expectedFailureAll(clike_typesystem=True)
+    def test_xfail_if_enabled(self):
+        """expectedFailureAll(clike_typesystem=...) xfails only the matching
+        copy."""
+        self.assertFalse(self.get_clike_setting())
+
+    @add_test_categories(["typesystem-clike"])
+    @expectedFailureAll(clike_typesystem=False)
+    def test_xfail_if_disabled(self):
+        self.assertTrue(self.get_clike_setting())

@@ -29,15 +29,15 @@ define i8 @atomicrmw_xchg_i8_acquire(ptr %a, i8 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i8_acquire:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.b $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.b $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB0_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.b $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB0_1
+; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.b $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB0_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i8_acquire:
@@ -142,15 +142,15 @@ define i16 @atomicrmw_xchg_i16_acquire(ptr %a, i16 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i16_acquire:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.h $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.h $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB3_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.h $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB3_1
+; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.h $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB3_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i16_acquire:
@@ -1421,15 +1421,15 @@ define i8 @atomicrmw_xchg_i8_release(ptr %a, i8 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i8_release:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.b $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.b $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB28_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.b $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB28_1
+; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.b $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB28_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i8_release:
@@ -1534,15 +1534,15 @@ define i16 @atomicrmw_xchg_i16_release(ptr %a, i16 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i16_release:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.h $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.h $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB31_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.h $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB31_1
+; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.h $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB31_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i16_release:
@@ -2813,15 +2813,15 @@ define i8 @atomicrmw_xchg_i8_acq_rel(ptr %a, i8 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i8_acq_rel:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.b $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.b $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB56_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.b $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB56_1
+; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.b $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB56_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i8_acq_rel:
@@ -2926,15 +2926,15 @@ define i16 @atomicrmw_xchg_i16_acq_rel(ptr %a, i16 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i16_acq_rel:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.h $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.h $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB59_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.h $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB59_1
+; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.h $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB59_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i16_acq_rel:
@@ -4207,15 +4207,15 @@ define i8 @atomicrmw_xchg_i8_seq_cst(ptr %a, i8 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i8_seq_cst:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.b $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.b $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB84_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.b $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB84_1
+; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.b $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB84_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i8_seq_cst:
@@ -4320,15 +4320,15 @@ define i16 @atomicrmw_xchg_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i16_seq_cst:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.h $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.h $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB87_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas_db.h $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB87_1
+; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas_db.h $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB87_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i16_seq_cst:
@@ -5601,15 +5601,15 @@ define i8 @atomicrmw_xchg_i8_monotonic(ptr %a, i8 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i8_monotonic:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.b $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.b $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB112_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas.b $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB112_1
+; LA64-LAMCAS-NEXT:    ext.w.b $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas.b $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB112_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i8_monotonic:
@@ -5714,15 +5714,15 @@ define i16 @atomicrmw_xchg_i16_monotonic(ptr %a, i16 %b) nounwind {
 ;
 ; LA64-LAMCAS-LABEL: atomicrmw_xchg_i16_monotonic:
 ; LA64-LAMCAS:       # %bb.0:
-; LA64-LAMCAS-NEXT:    ld.h $a2, $a0, 0
+; LA64-LAMCAS-NEXT:    move $a2, $a0
+; LA64-LAMCAS-NEXT:    ld.h $a0, $a0, 0
 ; LA64-LAMCAS-NEXT:    .p2align 4, , 16
 ; LA64-LAMCAS-NEXT:  .LBB115_1: # %atomicrmw.start
 ; LA64-LAMCAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a2
-; LA64-LAMCAS-NEXT:    amcas.h $a2, $a1, $a0
-; LA64-LAMCAS-NEXT:    bne $a2, $a3, .LBB115_1
+; LA64-LAMCAS-NEXT:    ext.w.h $a3, $a0
+; LA64-LAMCAS-NEXT:    amcas.h $a0, $a1, $a2
+; LA64-LAMCAS-NEXT:    bne $a0, $a3, .LBB115_1
 ; LA64-LAMCAS-NEXT:  # %bb.2: # %atomicrmw.end
-; LA64-LAMCAS-NEXT:    move $a0, $a2
 ; LA64-LAMCAS-NEXT:    ret
 ;
 ; LA64-LAMCAS-LAM-BH-LABEL: atomicrmw_xchg_i16_monotonic:

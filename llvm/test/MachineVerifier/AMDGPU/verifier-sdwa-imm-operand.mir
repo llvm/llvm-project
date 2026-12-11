@@ -1,0 +1,37 @@
+# RUN: not --crash llc -mtriple=amdgpu9.00 -run-pass=none -filetype=null %s 2>&1 | FileCheck -check-prefix=GFX9 %s
+# RUN: not --crash llc -mtriple=amdgpu8.03 -run-pass=none -filetype=null %s 2>&1 | FileCheck -check-prefix=VI %s
+
+# GFX9 SDWA sources can be inline constants, but not literals.
+
+# GFX9: *** Bad machine code: Illegal immediate value for operand. ***
+# GFX9-NEXT: - function: sdwa_imm_operand
+# GFX9: - instruction: %3:vgpr_32 = V_LSHRREV_B32_sdwa 0, 1234,
+# GFX9: *** Bad machine code: Illegal immediate value for operand. ***
+# GFX9-NEXT: - function: sdwa_imm_operand
+# GFX9: - instruction: %4:vgpr_32 = V_LSHRREV_B32_sdwa 0, %0:vgpr_32, 0, 1234,
+# GFX9-NOT: *** Bad machine code
+# GFX9: LLVM ERROR: Found 2 machine code errors
+
+# VI: *** Bad machine code: Only VGPRs allowed as operands in SDWA instructions on VI ***
+# VI: - instruction: %1:vgpr_32 = V_LSHRREV_B32_sdwa 0, 1,
+# VI: *** Bad machine code: Only VGPRs allowed as operands in SDWA instructions on VI ***
+# VI: - instruction: %2:vgpr_32 = V_LSHRREV_B32_sdwa 0, %0:vgpr_32, 0, -16,
+# VI: *** Bad machine code: Illegal immediate value for operand. ***
+# VI: - instruction: %3:vgpr_32 = V_LSHRREV_B32_sdwa 0, 1234,
+# VI: *** Bad machine code: Illegal immediate value for operand. ***
+# VI: - instruction: %4:vgpr_32 = V_LSHRREV_B32_sdwa 0, %0:vgpr_32, 0, 1234,
+# VI-NOT: *** Bad machine code
+# VI: LLVM ERROR: Found 4 machine code errors
+
+---
+name: sdwa_imm_operand
+body:             |
+  bb.0:
+    liveins: $vgpr0
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = V_LSHRREV_B32_sdwa 0, 1, 0, %0, 0, 6, 0, 6, 6, implicit $exec
+    %2:vgpr_32 = V_LSHRREV_B32_sdwa 0, %0, 0, -16, 0, 6, 0, 6, 6, implicit $exec
+    %3:vgpr_32 = V_LSHRREV_B32_sdwa 0, 1234, 0, %0, 0, 6, 0, 6, 6, implicit $exec
+    %4:vgpr_32 = V_LSHRREV_B32_sdwa 0, %0, 0, 1234, 0, 6, 0, 6, 6, implicit $exec
+    S_ENDPGM 0
+...

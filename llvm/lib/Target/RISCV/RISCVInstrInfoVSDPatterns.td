@@ -936,10 +936,10 @@ foreach vti = AllIntegerVectors in {
   let Predicates = GetVTypePredicates<vti>.Predicates in {
     // Match VSUB with a small immediate to vadd.vi by negating the immediate.
     def : Pat<(sub (vti.Vector vti.RegClass:$rs1),
-                   (vti.Vector (SplatPat_simm5_plus1_nodec simm5_plus1:$rs2))),
+                   (vti.Vector (SplatPat_neg_simm5_plus1 simm5:$rs2))),
               (!cast<Instruction>("PseudoVADD_VI_"#vti.LMul.MX)
                     (vti.Vector (IMPLICIT_DEF)), vti.RegClass:$rs1,
-                    (NegImm simm5_plus1:$rs2), vti.AVL, vti.Log2SEW, TA_MA)>;
+                    simm5:$rs2, vti.AVL, vti.Log2SEW, TA_MA)>;
   }
 }
 
@@ -1605,6 +1605,7 @@ foreach vti = !listconcat(NoGroupFloatVectors, NoGroupBF16Vectors) in {
   // other index will have been custom-lowered to slide the vector correctly
   // into place.
   let Predicates = GetVTypePredicates<vti>.Predicates in
-  def : Pat<(vti.Scalar (extractelt (vti.Vector vti.RegClass:$rs2), 0)),
+  def : Pat<(vti.Scalar (extractelt (vti.Vector vti.RegClass:$rs2),
+                                    (XLenVT 0))),
             (vfmv_f_s_inst vti.RegClass:$rs2, vti.Log2SEW)>;
 }

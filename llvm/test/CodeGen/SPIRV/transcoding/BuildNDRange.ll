@@ -41,12 +41,12 @@
 ; CHECK-DAG: %[[#typeInt64:]] = OpTypeInt 64 0
 ; CHECK-DAG: %[[#typeInt32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#Num3:]] = OpConstant %[[#typeInt32]] 3
-; CHECK-DAG: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64:]] %[[#Num3]]
+; CHECK-DAG: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64]] %[[#Num3]]
 ; CHECK-DAG: %[[#TypeNDRangeStruct:]] = OpTypeStruct %[[#typeInt32]] %[[#Array3x64]] %[[#Array3x64]] %[[#Array3x64]]
 
 ; CHECK-DAG: %[[#Zero1D:]] = OpConstantNull %[[#typeInt64]]
 ; CHECK-DAG: %[[#Num2:]] = OpConstant %[[#typeInt32]] 2
-; CHECK-DAG: %[[#Array2x64:]] = OpTypeArray %[[#typeInt64:]] %[[#Num2]]
+; CHECK-DAG: %[[#Array2x64:]] = OpTypeArray %[[#typeInt64]] %[[#Num2]]
 ; CHECK-DAG: %[[#Zero2D:]] = OpConstantNull %[[#Array2x64]]
 ; CHECK-DAG: %[[#Zero3D:]] = OpConstantNull %[[#Array3x64]]
 

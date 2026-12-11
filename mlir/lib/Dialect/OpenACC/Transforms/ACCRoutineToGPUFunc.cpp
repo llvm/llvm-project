@@ -77,12 +77,8 @@
 #include "llvm/ADT/SetVector.h"
 #include <string>
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCROUTINETOGPUFUNC
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-routine-to-gpu-func"
 

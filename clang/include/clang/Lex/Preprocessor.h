@@ -303,6 +303,10 @@ class Preprocessor {
   /// True if we are currently preprocessing a #if or #elif directive
   bool ParsingIfOrElifDirective;
 
+  /// True if we are lexing an operand of a #if or #elif expression whose
+  /// value is not used, such as the right-hand side of '0 &&'.
+  bool InUnevaluatedPPOperand = false;
+
   /// True if we are pre-expanding macro arguments.
   bool InMacroArgPreExpansion;
 
@@ -828,12 +832,6 @@ private:
   /// within a Lexer method that still needs to access its members.
   SmallVector<std::unique_ptr<Lexer>, 2> PendingDestroyLexers;
 
-  /// The current top of the stack that we're lexing from
-  /// if not expanding a macro.
-  ///
-  /// This is an alias for CurLexer.
-  PreprocessorLexer *CurPPLexer = nullptr;
-
   /// Used to find the current FileEntry, if CurLexer is non-null
   /// and if applicable.
   ///
@@ -861,7 +859,6 @@ private:
     LexerCallback               CurLexerCallback;
     Module                     *TheSubmodule;
     std::unique_ptr<Lexer>      TheLexer;
-    PreprocessorLexer          *ThePPLexer;
     std::unique_ptr<TokenLexer> TheTokenLexer;
     ConstSearchDirIterator      TheDirLookup;
 
@@ -869,12 +866,10 @@ private:
     // versions, only needed to pacify MSVC.
     IncludeStackInfo(LexerCallback CurLexerCallback, Module *TheSubmodule,
                      std::unique_ptr<Lexer> &&TheLexer,
-                     PreprocessorLexer *ThePPLexer,
                      std::unique_ptr<TokenLexer> &&TheTokenLexer,
                      ConstSearchDirIterator TheDirLookup)
         : CurLexerCallback(std::move(CurLexerCallback)),
           TheSubmodule(std::move(TheSubmodule)), TheLexer(std::move(TheLexer)),
-          ThePPLexer(std::move(ThePPLexer)),
           TheTokenLexer(std::move(TheTokenLexer)),
           TheDirLookup(std::move(TheDirLookup)) {}
   };
@@ -1086,6 +1081,10 @@ private:
   /// The set of top-level modules that affected preprocessing, but were not
   /// imported.
   llvm::SmallSetVector<Module *, 2> AffectingClangModules;
+
+  /// The files that were found by \#embed or __has_embed, in the order they
+  /// were first encountered.
+  llvm::SmallSetVector<FileEntryRef, 2> EmbeddedFiles;
 
   /// The set of known macros exported from modules.
   llvm::UniquingSet<ModuleMacro> ModuleMacros;
@@ -1317,6 +1316,14 @@ public:
     return ParsingIfOrElifDirective;
   }
 
+  /// True if we are lexing an operand of a #if or #elif expression whose
+  /// value is not used.  __has_include, __has_include_next and __has_embed
+  /// do not look up the file there.
+  bool isInUnevaluatedPPOperand() const { return InUnevaluatedPPOperand; }
+  void setInUnevaluatedPPOperand(bool Unevaluated) {
+    InUnevaluatedPPOperand = Unevaluated;
+  }
+
   /// Control whether the preprocessor retains comments in output.
   void SetCommentRetentionState(bool KeepComments, bool KeepMacroComments) {
     this->KeepComments = KeepComments | KeepMacroComments;
@@ -1348,14 +1355,14 @@ public:
 
   /// Return true if we are lexing directly from the specified lexer.
   bool isCurrentLexer(const PreprocessorLexer *L) const {
-    return CurPPLexer == L;
+    return CurLexer.get() == L;
   }
 
   /// Return the current lexer being lexed from.
   ///
-  /// Note that this ignores any potentially active macro expansions and _Pragma
-  /// expansions going on at the time.
-  PreprocessorLexer *getCurrentLexer() const { return CurPPLexer; }
+  /// This includes an active _Pragma lexer, and returns null when the current
+  /// context has no Lexer, such as during macro expansion.
+  PreprocessorLexer *getCurrentLexer() const { return CurLexer.get(); }
 
   /// Return the current file lexer being lexed from.
   ///
@@ -1556,6 +1563,13 @@ public:
   /// imported.
   const llvm::SmallSetVector<Module *, 2> &getAffectingClangModules() const {
     return AffectingClangModules;
+  }
+
+  /// Get the set of files that were found by \c #embed or \c __has_embed. These
+  /// affect the result of compilation, but are not considered source files in
+  /// \c SourceManager.
+  const llvm::SmallSetVector<FileEntryRef, 2> &getEmbeddedFiles() const {
+    return EmbeddedFiles;
   }
 
   /// Mark the file as included.
@@ -2641,16 +2655,14 @@ private:
     assert(CurLexerCallback != CLK_CachingLexer &&
            "cannot push a caching lexer");
     IncludeMacroStack.emplace_back(CurLexerCallback, CurLexerSubmodule,
-                                   std::move(CurLexer), CurPPLexer,
+                                   std::move(CurLexer),
                                    std::move(CurTokenLexer), CurDirLookup);
-    CurPPLexer = nullptr;
   }
 
   void PopIncludeMacroStack() {
     if (CurLexer)
       PendingDestroyLexers.push_back(std::move(CurLexer));
     CurLexer = std::move(IncludeMacroStack.back().TheLexer);
-    CurPPLexer = IncludeMacroStack.back().ThePPLexer;
     CurTokenLexer = std::move(IncludeMacroStack.back().TheTokenLexer);
     CurDirLookup  = IncludeMacroStack.back().TheDirLookup;
     CurLexerSubmodule = IncludeMacroStack.back().TheSubmodule;
@@ -2851,17 +2863,13 @@ private:
 
   /// Returns true if we are lexing from a file and not a
   /// pragma or a macro.
-  static bool IsFileLexer(const Lexer* L, const PreprocessorLexer* P) {
-    return L ? !L->isPragmaLexer() : P != nullptr;
-  }
+  static bool IsFileLexer(const Lexer *L) { return L && !L->isPragmaLexer(); }
 
   static bool IsFileLexer(const IncludeStackInfo& I) {
-    return IsFileLexer(I.TheLexer.get(), I.ThePPLexer);
+    return IsFileLexer(I.TheLexer.get());
   }
 
-  bool IsFileLexer() const {
-    return IsFileLexer(CurLexer.get(), CurPPLexer);
-  }
+  bool IsFileLexer() const { return IsFileLexer(CurLexer.get()); }
 
   //===--------------------------------------------------------------------===//
   // Standard Library Identification
@@ -3026,6 +3034,8 @@ private:
   void HandleElseDirective(Token &Result, const Token &HashToken);
   void HandleElifFamilyDirective(Token &ElifToken, const Token &HashToken,
                                  tok::PPKeywordKind Kind);
+  void EnterConditionalBlock(SourceLocation HashLoc, SourceLocation IfLoc,
+                             bool ConditionalTrue, bool HasUndefinedIds);
 
   // Pragmas.
   void HandlePragmaDirective(PragmaIntroducer Introducer);

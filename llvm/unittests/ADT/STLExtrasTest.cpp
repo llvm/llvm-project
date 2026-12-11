@@ -1288,6 +1288,32 @@ TEST(STLExtrasTest, partition_point) {
   EXPECT_EQ(V.end(), partition_point(V, [](unsigned X) { return X < 50; }));
 }
 
+TEST(STLExtrasTest, is_partitioned) {
+  std::vector<int> V = {1, 3, 5, 6, 8};
+  auto IsOdd = [](int X) { return X % 2 != 0; };
+  EXPECT_TRUE(is_partitioned(V, IsOdd));
+
+  V = {1, 2, 3};
+  EXPECT_FALSE(is_partitioned(V, IsOdd));
+
+  // An empty range is trivially partitioned.
+  EXPECT_TRUE(is_partitioned(std::vector<int>(), IsOdd));
+
+  // All elements satisfying, or none satisfying, the predicate.
+  V = {1, 3, 5};
+  EXPECT_TRUE(is_partitioned(V, IsOdd));
+  V = {2, 4, 6};
+  EXPECT_TRUE(is_partitioned(V, IsOdd));
+
+  // A const container and a predicate taking its argument by const reference.
+  const std::vector<std::string> Strs = {"a", "b", "", ""};
+  EXPECT_TRUE(
+      is_partitioned(Strs, [](const std::string &S) { return !S.empty(); }));
+  const std::vector<std::string> Unpartitioned = {"", "a"};
+  EXPECT_FALSE(is_partitioned(Unpartitioned,
+                              [](const std::string &S) { return !S.empty(); }));
+}
+
 TEST(STLExtrasTest, hasSingleElement) {
   const std::vector<int> V0 = {}, V1 = {1}, V2 = {1, 2};
   const std::vector<int> V10(10);

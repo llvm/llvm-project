@@ -7,6 +7,7 @@ add_distinct_clang_unittest(CIRUnitTests
   CallOpTest.cpp
   CIRDiagnosticHandlerTest.cpp
   ControlFlowTest.cpp
+  EnumAttrBytecodeTest.cpp
   FenvOpTest.cpp
   GetFloatingPointTypeTest.cpp
   IntTypeABIAlignTest.cpp
