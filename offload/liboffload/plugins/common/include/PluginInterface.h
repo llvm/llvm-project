@@ -1300,6 +1300,9 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// deallocated by the allocator.
   llvm::SmallVector<DeviceImageTy *> LoadedImages;
 
+  /// Protects LoadedImages.
+  std::mutex LoadedImagesMutex;
+
   /// Per device setting of MemoryManager's Threshold
   virtual size_t getMemoryManagerSizeThreshold() { return 0; }
 
@@ -1429,12 +1432,14 @@ struct GenericPluginTy {
 
   /// Allocate a structure using the internal allocator.
   template <typename Ty> Ty *allocate() {
+    std::lock_guard<std::mutex> Lock(AllocatorMutex);
     return reinterpret_cast<Ty *>(Allocator.Allocate(sizeof(Ty), alignof(Ty)));
   }
 
   /// Destroy and deallocate a structure allocated with the internal allocator.
   template <typename Ty> void free(Ty *Mem) {
     Mem->~Ty();
+    std::lock_guard<std::mutex> Lock(AllocatorMutex);
     Allocator.Deallocate(Mem);
   }
 
@@ -1552,6 +1557,9 @@ private:
 
   /// Internal allocator for different structures.
   BumpPtrAllocator Allocator;
+
+  /// Protects Allocator.
+  std::mutex AllocatorMutex;
 
   /// The JIT engine shared by all devices connected to this plugin.
   JITEngine JIT;

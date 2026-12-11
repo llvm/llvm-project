@@ -1512,6 +1512,7 @@ Error olIsValidBinary_impl(ol_device_handle_t Device, const void *ProgData,
 Error olDestroyProgram_impl(ol_program_handle_t Program) {
   auto &Device = Program->Image->getDevice();
   auto *Image = Program->Image;
+  std::lock_guard<std::mutex> Lock(Device.LoadedImagesMutex);
 
   // Unregister the image first: unloading frees it, and deinit must not run
   // its destructors a second time if something below fails. A failed unload

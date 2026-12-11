@@ -265,6 +265,8 @@ GenericDeviceTy::loadBinary(GenericPluginTy &Plugin, StringRef InputTgtImage,
     Buffer = MemoryBuffer::getMemBufferCopy(InputTgtImage);
   }
 
+  std::lock_guard<std::mutex> Lock(LoadedImagesMutex);
+
   // Load the binary and allocate the image object. Use the next available id
   // for the image id, which is the number of previously loaded images.
   auto ImageOrErr =
