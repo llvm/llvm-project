@@ -627,6 +627,13 @@ functions:
     return_type: int
     arguments:
       - type: gid_t
+  - name: sethostname
+    standards:
+      - bsd
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: size_t
   - name: setpgid
     standards:
       - posix

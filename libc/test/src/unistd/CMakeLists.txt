@@ -877,6 +877,22 @@ add_libc_test(
 )
 
 add_libc_test(
+  sethostname_test
+  SUITE
+    libc-unistd-tests
+  SRCS
+    sethostname_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.__support.libc_errno
+    libc.src.string.string_utils
+    libc.src.unistd.gethostname
+    libc.src.unistd.sethostname
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
   getpagesize_test
   SUITE
     libc-unistd-tests
