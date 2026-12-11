@@ -62,6 +62,43 @@ class EnumParam<string name> :
 
 def CtorKindParam : EnumParam<"CtorKind">;
 def AssignKindParam : EnumParam<"AssignKind">;
+def VectorAbiKindParam : EnumParam<"VectorAbiKind">;
+def RecordMemberKindParam :
+  WithBuilder<"$_args", EnumParam<"RecordMemberKind">>;
+
+// An attribute holding only an enum. A bit enum's symbolizer rejects unknown
+// bits.
+class EnumAttribute<string name, string param = "value"> :
+  DialectAttribute<!dag(attr, [EnumParam<name>], [param])>;
+
+def AsmFlavorAttr : EnumAttribute<"AsmFlavor">;
+def AssumeBundleKindAttr : EnumAttribute<"AssumeBundleKind">;
+def AtomicFetchKindAttr : EnumAttribute<"AtomicFetchKind">;
+def AwaitKindAttr : EnumAttribute<"AwaitKind">;
+def CallingConvAttr : EnumAttribute<"CallingConv">;
+def CaseOpKindAttr : EnumAttribute<"CaseOpKind">;
+def CastKindAttr : EnumAttribute<"CastKind">;
+def CleanupKindAttr : EnumAttribute<"CleanupKind">;
+def CmpOpKindAttr : EnumAttribute<"CmpOpKind">;
+def ComplexRangeKindAttr : EnumAttribute<"ComplexRangeKind">;
+def CoroutineKindAttr : EnumAttribute<"CoroutineKind">;
+def DynamicCastKindAttr : EnumAttribute<"DynamicCastKind">;
+def FastMathFlagsAttr : EnumAttribute<"FastMathFlags">;
+def FCmpOpKindAttr : EnumAttribute<"FCmpOpKind">;
+def FPClassTestAttr : EnumAttribute<"FPClassTest">;
+def FramePointerKindAttr : EnumAttribute<"FramePointerKind">;
+def GlobalLinkageKindAttr : EnumAttribute<"GlobalLinkageKind">;
+def InitCatchKindAttr : EnumAttribute<"InitCatchKind">;
+def InlineKindAttr : EnumAttribute<"InlineKind">;
+def LangAddressSpaceAttr : EnumAttribute<"LangAddressSpace">;
+def MemOrderAttr : EnumAttribute<"MemOrder">;
+def OffloadKindAttr : EnumAttribute<"OffloadKind">;
+def SourceLanguageAttr : EnumAttribute<"SourceLanguage">;
+def SyncScopeKindAttr : EnumAttribute<"SyncScopeKind">;
+def TLSModelAttr : EnumAttribute<"TLSModel">;
+def TailCallKindAttr : EnumAttribute<"TailCallKind">;
+def UnwindTableKindAttr : EnumAttribute<"UnwindTableKind">;
+def VTableKindAttr : EnumAttribute<"VTableKind", "kind">;
 
 def CheckedInt :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
@@ -154,6 +191,11 @@ def BoolAttr : DialectAttribute<(attr
 def ConstPtrAttr : DialectAttribute<(attr
   Ty<"cir::PointerType">:$type,
   Attr<"mlir::IntegerAttr">:$value
+)>;
+
+def VTableOffsetAttr : DialectAttribute<(attr
+  Ty<"cir::VTableEntryType">:$type,
+  SignedVarInt:$value
 )>;
 
 //===----------------------------------------------------------------------===//
@@ -299,10 +341,12 @@ def FP128Type : DialectType<(type)>;
 def LongDoubleType : CheckedDialectType<(type
   Type:$underlying
 )>;
+def MFloat8Type : DialectType<(type)>;
 
 def BoolType : DialectType<(type)>;
 def VoidType : DialectType<(type)>;
 def VPtrType : DialectType<(type)>;
+def VTableEntryType : DialectType<(type)>;
 
 def PointerType : CheckedDialectType<(type
   Type:$pointee,
@@ -338,12 +382,13 @@ def VectorType : DialectType<(type
   Type:$element_type,
   WithGetter<"$_attrType.getSize().getKnownMinValue()",
              CheckedUnsigned>:$size,
-  WithGetter<"$_attrType.isScalable()", Bool>:$scalable
+  WithGetter<"$_attrType.isScalable()", Bool>:$scalable,
+  VectorAbiKindParam:$kind
 )> {
   let cType = "::cir::VectorType";
   let cBuilder = "$_resultType::getChecked(" #
                  "[&]() { return reader.emitError(); }, element_type, " #
-                 "llvm::ElementCount::get(size, scalable))";
+                 "llvm::ElementCount::get(size, scalable), kind)";
 }
 
 def MatrixType : CheckedDialectType<(type
@@ -376,6 +421,94 @@ def CUDADeviceTextureType : DialectType<(type)>;
 def EhTokenType : DialectType<(type)>;
 def CleanupTokenType : DialectType<(type)>;
 def CatchTokenType : DialectType<(type)>;
+def SveCountType : DialectType<(type)>;
+
+//===----------------------------------------------------------------------===//
+// TBAA
+//===----------------------------------------------------------------------===//
+//
+// Descriptors are shared by reference, so a tag does not repeat the struct
+// descriptors it refers to.
+
+def String :
+  WithParser <"succeeded($_reader.readString($_var))",
+  WithBuilder<"$_args",
+  WithPrinter<"$_writer.writeOwnedString($_getter)",
+  WithType   <"::llvm::StringRef">>>>;
+
+def TBAAOmnipotentCharAttr : DialectAttribute<(attr)>;
+
+def TBAAVTablePointerAttr : DialectAttribute<(attr)>;
+
+def TBAAStructFieldAttr : DialectAttribute<(attr
+  VarInt:$offset,
+  VarInt:$size,
+  Attr<"cir::TBAATagAttr">:$tag
+)>;
+
+def TBAAScalarAttr : DialectAttribute<(attr
+  String:$id,
+  OptionalAttribute<"cir::TBAAScalarAttr">:$parent
+)>;
+
+def TBAAMemberAttr : DialectAttribute<(attr
+  Attr<"cir::TBAATypeDescriptorAttr">:$type_desc,
+  VarInt:$offset
+)>;
+
+def TBAAMemberElem : WithGetter<"$_member", Attr<"cir::TBAAMemberAttr">>;
+
+def TBAAStructAttr : DialectAttribute<(attr
+  String:$id,
+  Array<TBAAMemberElem>:$members
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, id, " #
+                 "::llvm::ArrayRef<cir::TBAAMemberAttr>(members))";
+}
+
+def TBAATagAttr : DialectAttribute<(attr
+  Attr<"cir::TBAATypeDescriptorAttr">:$base,
+  Attr<"cir::TBAATypeDescriptorAttr">:$access,
+  VarInt:$offset
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, $_args)";
+}
+
+// Publishes a named record before its members are read; see startRecordRead.
+class RecordStart<string type, string keyArgs> :
+  WithParser<"succeeded(startRecordRead($_reader, context, name, $_var" #
+             keyArgs # "))",
+  WithBuilder<"$_args",
+  WithPrinter<"",
+  WithType<type>>>>;
+
+def StructType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  Bool:$is_class,
+  RecordStart<"cir::StructType", ", is_class">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildStruct(reader, context, partial, name, is_class, " #
+                 "incomplete, packed, members, member_kinds)";
+}
+
+def UnionType : DialectType<(type
+  OptionalAttribute<"mlir::StringAttr">:$name,
+  RecordStart<"cir::UnionType", "">:$partial,
+  Bool:$incomplete,
+  Bool:$packed,
+  Array<Type>:$members,
+  OptionalType:$padding,
+  Array<List<RecordMemberKindParam>>:$member_kinds
+)> {
+  let cBuilder = "buildUnion(reader, context, partial, name, incomplete, " #
+                 "packed, members, padding, member_kinds)";
+}
 
 def CIRDialectAttributes : DialectAttributes<"CIR"> {
   let elems = [
@@ -408,6 +541,42 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     DataMemberAttr,
     MethodAttr,
     BitFieldDeclAttr,
+    TBAAOmnipotentCharAttr,
+    TBAAScalarAttr,
+    TBAAMemberAttr,
+    TBAAStructAttr,
+    TBAATagAttr,
+    TBAAVTablePointerAttr,
+    TBAAStructFieldAttr,
+    VTableOffsetAttr,
+    AsmFlavorAttr,
+    AssumeBundleKindAttr,
+    AtomicFetchKindAttr,
+    AwaitKindAttr,
+    CallingConvAttr,
+    CaseOpKindAttr,
+    CastKindAttr,
+    CleanupKindAttr,
+    CmpOpKindAttr,
+    ComplexRangeKindAttr,
+    CoroutineKindAttr,
+    DynamicCastKindAttr,
+    FastMathFlagsAttr,
+    FCmpOpKindAttr,
+    FPClassTestAttr,
+    FramePointerKindAttr,
+    GlobalLinkageKindAttr,
+    InitCatchKindAttr,
+    InlineKindAttr,
+    LangAddressSpaceAttr,
+    MemOrderAttr,
+    OffloadKindAttr,
+    SourceLanguageAttr,
+    SyncScopeKindAttr,
+    TLSModelAttr,
+    TailCallKindAttr,
+    UnwindTableKindAttr,
+    VTableKindAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
@@ -442,8 +611,12 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     EhTokenType,
     CleanupTokenType,
     CatchTokenType,
-    // APPEND ONLY, as for the attributes. Types not listed here, including
-    // the mutable struct and union types, keep the assembly-format fallback.
+    MFloat8Type,
+    SveCountType,
+    StructType,
+    UnionType,
+    VTableEntryType,
+    // APPEND ONLY, as for the attributes.
   ];
 }
 

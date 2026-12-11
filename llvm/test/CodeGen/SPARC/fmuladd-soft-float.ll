@@ -284,15 +284,15 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-32-NEXT:    mov %l6, %o2
 ; SOFT-FLOAT-32-NEXT:    call __muldf3
 ; SOFT-FLOAT-32-NEXT:    mov %l1, %o3
-; SOFT-FLOAT-32-NEXT:    mov %o0, %l1
-; SOFT-FLOAT-32-NEXT:    mov %o1, %l6
+; SOFT-FLOAT-32-NEXT:    mov %o0, %i4
+; SOFT-FLOAT-32-NEXT:    mov %o1, %i5
 ; SOFT-FLOAT-32-NEXT:    mov %i2, %o0
 ; SOFT-FLOAT-32-NEXT:    mov %i3, %o1
 ; SOFT-FLOAT-32-NEXT:    mov %l4, %o2
 ; SOFT-FLOAT-32-NEXT:    call __muldf3
 ; SOFT-FLOAT-32-NEXT:    mov %l5, %o3
-; SOFT-FLOAT-32-NEXT:    mov %o0, %i4
-; SOFT-FLOAT-32-NEXT:    mov %o1, %i5
+; SOFT-FLOAT-32-NEXT:    mov %o0, %l1
+; SOFT-FLOAT-32-NEXT:    mov %o1, %l4
 ; SOFT-FLOAT-32-NEXT:    mov %i0, %o0
 ; SOFT-FLOAT-32-NEXT:    mov %i1, %o1
 ; SOFT-FLOAT-32-NEXT:    mov %l2, %o2
@@ -303,20 +303,20 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-28], %o3
 ; SOFT-FLOAT-32-NEXT:    mov %o0, %i2
 ; SOFT-FLOAT-32-NEXT:    mov %o1, %i3
-; SOFT-FLOAT-32-NEXT:    mov %i4, %o0
-; SOFT-FLOAT-32-NEXT:    mov %i5, %o1
+; SOFT-FLOAT-32-NEXT:    mov %l1, %o0
+; SOFT-FLOAT-32-NEXT:    mov %l4, %o1
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-20], %o2 ! 4-byte Folded Reload
 ; SOFT-FLOAT-32-NEXT:    call __adddf3
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-24], %o3
-; SOFT-FLOAT-32-NEXT:    mov %o0, %i4
-; SOFT-FLOAT-32-NEXT:    mov %o1, %i5
-; SOFT-FLOAT-32-NEXT:    mov %l1, %o0
-; SOFT-FLOAT-32-NEXT:    mov %l6, %o1
+; SOFT-FLOAT-32-NEXT:    mov %o0, %i0
+; SOFT-FLOAT-32-NEXT:    mov %o1, %i1
+; SOFT-FLOAT-32-NEXT:    mov %i4, %o0
+; SOFT-FLOAT-32-NEXT:    mov %i5, %o1
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-12], %o2 ! 4-byte Folded Reload
 ; SOFT-FLOAT-32-NEXT:    call __adddf3
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-16], %o3
-; SOFT-FLOAT-32-NEXT:    mov %o0, %i0
-; SOFT-FLOAT-32-NEXT:    mov %o1, %i1
+; SOFT-FLOAT-32-NEXT:    mov %o0, %i4
+; SOFT-FLOAT-32-NEXT:    mov %o1, %i5
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-32], %o0 ! 4-byte Folded Reload
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-36], %o1 ! 4-byte Folded Reload
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+-4], %o2 ! 4-byte Folded Reload
@@ -325,8 +325,8 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-32-NEXT:    ! kill: def $o0 killed $o0 killed $o0_o1 def $o0_o1
 ; SOFT-FLOAT-32-NEXT:    ! kill: def $o1 killed $o1 killed $o0_o1 def $o0_o1
 ; SOFT-FLOAT-32-NEXT:    std %o0, [%l0+24]
-; SOFT-FLOAT-32-NEXT:    std %i0, [%l0+16]
-; SOFT-FLOAT-32-NEXT:    std %i4, [%l0+8]
+; SOFT-FLOAT-32-NEXT:    std %i4, [%l0+16]
+; SOFT-FLOAT-32-NEXT:    std %i0, [%l0+8]
 ; SOFT-FLOAT-32-NEXT:    std %i2, [%l0]
 ; SOFT-FLOAT-32-NEXT:    jmp %i7+12
 ; SOFT-FLOAT-32-NEXT:    restore %g0, %l0, %o0

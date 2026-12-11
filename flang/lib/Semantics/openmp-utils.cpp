@@ -2553,10 +2553,17 @@ static void AddTraitPropertiesFromSelector(llvm::omp::TraitSet set,
     return;
   }
 
-  // Construct trait selector with no properties (e.g. `construct={simd}`):
-  // the selector itself implies the property.
+  // A construct selector without properties, such as `construct={parallel}`,
+  // requires the construct traits of the directive it names. SIMD is handled
+  // separately: because it may take clause properties, it is parsed as a
+  // predefined selector name rather than as a directive name.
   if (const auto *dir{std::get_if<llvm::omp::Directive>(&traitName.u)}) {
     AppendConstructTraitsForDirective(*dir, vmi);
+  } else if (const auto *value{std::get_if<parser::OmpTraitSelectorName::Value>(
+                 &traitName.u)}) {
+    if (*value == parser::OmpTraitSelectorName::Value::Simd) {
+      AppendConstructTraitsForDirective(llvm::omp::Directive::OMPD_simd, vmi);
+    }
   }
 }
 
@@ -3053,6 +3060,18 @@ OmpVariantMatchContext::OmpVariantMatchContext(const SemanticsContext &context,
               ? llvm::Triple()
               : context.langOptions().OMPTargetTriples.front(),
           context.targetFeatures(), constructTraits) {}
+
+void AppendDirectiveContextTraits(llvm::omp::Directive directive,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits) {
+  for (llvm::omp::TraitProperty trait :
+      llvm::omp::getConstructTraits(directive)) {
+    // TODO: Constructs that cannot be named in a construct selector, such as
+    // TASK, also belong to the construct trait set and count toward scores.
+    if (trait != llvm::omp::TraitProperty::invalid) {
+      constructTraits.push_back(trait);
+    }
+  }
+}
 
 bool OmpVariantMatchContext::matchesISATrait(llvm::StringRef rawString) const {
   // The target feature list is a comma-separated string such as
