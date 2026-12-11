@@ -301,7 +301,10 @@ addr_t Address::GetFileAddress() const {
 }
 
 addr_t Address::GetLoadAddress(Target *target) const {
-  return GetProcessAddress(target).GetValue();
+  const ProcessAddress process_addr = GetProcessAddress(target);
+  if (!process_addr.IsInDefaultAddressSpace())
+    return LLDB_INVALID_ADDRESS;
+  return process_addr.GetValue();
 }
 
 ProcessAddress Address::GetProcessAddress(Target *target) const {

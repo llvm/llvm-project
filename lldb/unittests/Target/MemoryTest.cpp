@@ -2235,7 +2235,7 @@ TEST_F(MemoryTest, TestReadMemoryInSectionAddressSpace) {
   const Address addr(test.section_sp, 0x10);
   EXPECT_EQ(addr.GetProcessAddress(test.target_sp.get()),
             test.load_addr + 0x10);
-  EXPECT_EQ(addr.GetLoadAddress(test.target_sp.get()), 0x0f00000000001010u);
+  EXPECT_EQ(addr.GetLoadAddress(test.target_sp.get()), LLDB_INVALID_ADDRESS);
 
   char buf[4] = {};
   Status error;

@@ -2190,7 +2190,7 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
 
   size_t bytes_read = 0;
 
-  ProcessAddress load_addr = LLDB_INVALID_ADDRESS;
+  ProcessAddress load_addr;
   addr_t file_addr = LLDB_INVALID_ADDRESS;
   Address resolved_addr;
   if (!fixed_addr.IsSectionOffset()) {
@@ -2334,7 +2334,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
     result_error.Clear();
     // NULL out everything just to be safe
     memset(dst, 0, dst_max_len);
-    addr_t curr_addr = addr.GetLoadAddress(this);
+    addr_t curr_addr = addr.GetProcessAddress(this).GetValue();
     Address address(addr);
 
     // We could call m_process_sp->GetMemoryCacheLineSize() but I don't think
