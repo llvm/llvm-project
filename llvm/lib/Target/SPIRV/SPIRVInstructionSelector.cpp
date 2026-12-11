@@ -716,6 +716,7 @@ static bool intrinsicHasSideEffects(Intrinsic::ID ID) {
   case Intrinsic::spv_firstbitlow:
   case Intrinsic::spv_firstbitshigh:
   case Intrinsic::spv_firstbituhigh:
+  case Intrinsic::spv_fmuladd:
   case Intrinsic::spv_frac:
   case Intrinsic::spv_gep:
   case Intrinsic::spv_global_offset:
@@ -5745,6 +5746,8 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     return selectAny(ResVReg, ResType, I);
   case Intrinsic::spv_distance:
     return selectExtInst(ResVReg, ResType, I, CL::distance, GL::Distance);
+  case Intrinsic::spv_fmuladd:
+    return selectExtInst(ResVReg, ResType, I, CL::mad);
   case Intrinsic::spv_lerp:
     return selectExtInst(ResVReg, ResType, I, CL::mix, GL::FMix);
   case Intrinsic::spv_length:
