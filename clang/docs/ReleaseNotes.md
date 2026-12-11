@@ -1166,6 +1166,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   as `_Atomic(int)`. Atomic types whose size is rounded up to a power of two
   (adding padding bits) continue to report `false`. This also fixes a false
   positive in the `bugprone-suspicious-memory-comparison` clang-tidy check.
+- `__make_unsigned(unsigned _BitInt(1))` is now valid.
 
 #### Bug Fixes to Attribute Support
 
