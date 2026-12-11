@@ -13,9 +13,9 @@
 #include <memory>
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTOEMITC
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_MATHTOEMITC_MATHTOEMITCPASS_H

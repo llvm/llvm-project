@@ -12,11 +12,21 @@
 include "mlir/Pass/PassBase.td"
 include "mlir/Dialect/Vector/Transforms/VectorTransformsBase.td"
 
+class ConversionPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+class ConversionInterfacePass<string passArg, string interface>
+    : InterfacePass<passArg, interface> {
+  let cppNamespace = "::mlir";
+}
+
 //===----------------------------------------------------------------------===//
 // ToEmitC
 //===----------------------------------------------------------------------===//
 
-def ConvertToEmitC : Pass<"convert-to-emitc"> {
+def ConvertToEmitC : ConversionPass<"convert-to-emitc"> {
   let summary = "Convert to EmitC dialect via dialect interfaces";
   let description = [{
     This is a generic pass to convert to the EmitC dialect, it uses the
@@ -35,7 +45,7 @@ def ConvertToEmitC : Pass<"convert-to-emitc"> {
 // ToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertToLLVMPass : Pass<"convert-to-llvm"> {
+def ConvertToLLVMPass : ConversionPass<"convert-to-llvm"> {
   let summary = "Convert to LLVM via dialect interfaces found in the input IR";
   let description = [{
     This is a generic pass to convert to LLVM, it uses the
@@ -63,7 +73,7 @@ def ConvertToLLVMPass : Pass<"convert-to-llvm"> {
 // LowerAffine
 //===----------------------------------------------------------------------===//
 
-def LowerAffinePass : Pass<"lower-affine"> {
+def LowerAffinePass : ConversionPass<"lower-affine"> {
   let summary = "Lower Affine operations to a combination of Arith and SCF "
                 "operations";
   let description = [{
@@ -121,7 +131,7 @@ def LowerAffinePass : Pass<"lower-affine"> {
 // AMDGPUToROCDL
 //===----------------------------------------------------------------------===//
 
-def ConvertAMDGPUToROCDLPass : Pass<"convert-amdgpu-to-rocdl"> {
+def ConvertAMDGPUToROCDLPass : ConversionPass<"convert-amdgpu-to-rocdl"> {
   let summary = "Convert AMDGPU dialect to ROCDL dialect";
   let description = [{
     This pass converts supported AMDGPU ops to ROCDL dialect intrinsics.
@@ -147,7 +157,7 @@ def ConvertAMDGPUToROCDLPass : Pass<"convert-amdgpu-to-rocdl"> {
 //===----------------------------------------------------------------------===//
 // ArithToAMDGPU
 //===----------------------------------------------------------------------===//
-def ArithToAMDGPUConversionPass : Pass<"convert-arith-to-amdgpu"> {
+def ArithToAMDGPUConversionPass : ConversionPass<"convert-arith-to-amdgpu"> {
   let summary = "Convert Arith operations to AMDGPU-specific implementations";
   let description = [{
     Convert `arith` operations (currently extf and truncf on 8-bit floats)
@@ -182,7 +192,7 @@ def ArithToAMDGPUConversionPass : Pass<"convert-arith-to-amdgpu"> {
 // ArithToEmitC
 //===----------------------------------------------------------------------===//
 
-def ConvertArithToEmitC : Pass<"convert-arith-to-emitc"> {
+def ConvertArithToEmitC : ConversionPass<"convert-arith-to-emitc"> {
   let summary = "Convert Arith dialect to EmitC dialect";
   let dependentDialects = ["emitc::EmitCDialect"];
 }
@@ -191,7 +201,7 @@ def ConvertArithToEmitC : Pass<"convert-arith-to-emitc"> {
 // ArithToLLVM
 //===----------------------------------------------------------------------===//
 
-def ArithToLLVMConversionPass : Pass<"convert-arith-to-llvm"> {
+def ArithToLLVMConversionPass : ConversionPass<"convert-arith-to-llvm"> {
   let summary = "Convert Arith dialect to LLVM dialect";
   let description = [{
     This pass converts supported Arith ops to LLVM dialect instructions.
@@ -209,7 +219,7 @@ def ArithToLLVMConversionPass : Pass<"convert-arith-to-llvm"> {
 //===----------------------------------------------------------------------===//
 
 def ArithToAPFloatConversionPass
-    : Pass<"convert-arith-to-apfloat", "ModuleOp"> {
+    : ConversionPass<"convert-arith-to-apfloat", "ModuleOp"> {
   let summary = "Convert Arith ops to APFloat runtime library calls";
   let description = [{
     This pass converts supported Arith ops to APFloat-based runtime library
@@ -224,7 +234,7 @@ def ArithToAPFloatConversionPass
 // ArithToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertArithToSPIRVPass : Pass<"convert-arith-to-spirv"> {
+def ConvertArithToSPIRVPass : ConversionPass<"convert-arith-to-spirv"> {
   let summary = "Convert Arith dialect to SPIR-V dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
   let options = [
@@ -243,7 +253,7 @@ def ConvertArithToSPIRVPass : Pass<"convert-arith-to-spirv"> {
 // ArithToArmSME
 //===----------------------------------------------------------------------===//
 
-def ArithToArmSMEConversionPass : Pass<"convert-arith-to-arm-sme"> {
+def ArithToArmSMEConversionPass : ConversionPass<"convert-arith-to-arm-sme"> {
   let summary = "Convert Arith dialect to ArmSME dialect";
   let dependentDialects = ["arm_sme::ArmSMEDialect"];
 }
@@ -252,7 +262,7 @@ def ArithToArmSMEConversionPass : Pass<"convert-arith-to-arm-sme"> {
 // ArmNeon2dToIntr
 //===----------------------------------------------------------------------===//
 
-def ConvertArmNeon2dToIntrPass : Pass<"arm-neon-2d-to-intr"> {
+def ConvertArmNeon2dToIntrPass : ConversionPass<"arm-neon-2d-to-intr"> {
   let summary = "Convert Arm NEON structured ops to intrinsics";
   let description = [{
     Creates a pass to lower Arm NEON 2D ops to intrinsics, i.e.
@@ -266,7 +276,7 @@ def ConvertArmNeon2dToIntrPass : Pass<"arm-neon-2d-to-intr"> {
 // AsyncToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertAsyncToLLVMPass : Pass<"convert-async-to-llvm", "ModuleOp"> {
+def ConvertAsyncToLLVMPass : ConversionPass<"convert-async-to-llvm", "ModuleOp"> {
   let summary = "Convert the operations from the async dialect into the LLVM "
                 "dialect";
   let description = [{
@@ -285,7 +295,7 @@ def ConvertAsyncToLLVMPass : Pass<"convert-async-to-llvm", "ModuleOp"> {
 // BufferizationToMemRef
 //===----------------------------------------------------------------------===//
 
-def ConvertBufferizationToMemRefPass : Pass<"convert-bufferization-to-memref"> {
+def ConvertBufferizationToMemRefPass : ConversionPass<"convert-bufferization-to-memref"> {
   let summary = "Convert operations from the Bufferization dialect to the "
                 "MemRef dialect";
   let description = [{
@@ -324,7 +334,7 @@ def ConvertBufferizationToMemRefPass : Pass<"convert-bufferization-to-memref"> {
 // ComplexToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertComplexToLLVMPass : Pass<"convert-complex-to-llvm"> {
+def ConvertComplexToLLVMPass : ConversionPass<"convert-complex-to-llvm"> {
   let summary = "Convert Complex dialect to LLVM dialect";
   let dependentDialects = ["LLVM::LLVMDialect"];
 
@@ -344,7 +354,7 @@ def ConvertComplexToLLVMPass : Pass<"convert-complex-to-llvm"> {
 // ComplexToLibm
 //===----------------------------------------------------------------------===//
 
-def ConvertComplexToLibm : Pass<"convert-complex-to-libm", "ModuleOp"> {
+def ConvertComplexToLibm : ConversionPass<"convert-complex-to-libm", "ModuleOp"> {
   let summary = "Convert Complex dialect to libm calls";
   let description = [{
     This pass converts supported Complex ops to libm calls.
@@ -356,7 +366,7 @@ def ConvertComplexToLibm : Pass<"convert-complex-to-libm", "ModuleOp"> {
 // ComplexToROCDLLibraryCalls
 //===----------------------------------------------------------------------===//
 
-def ConvertComplexToROCDLLibraryCalls : Pass<"convert-complex-to-rocdl-library-calls", "ModuleOp"> {
+def ConvertComplexToROCDLLibraryCalls : ConversionPass<"convert-complex-to-rocdl-library-calls", "ModuleOp"> {
   let summary = "Convert Complex dialect to ROCDL library calls";
   let description = [{
     This pass converts supported Complex ops to calls to the AMD device library.
@@ -368,7 +378,7 @@ def ConvertComplexToROCDLLibraryCalls : Pass<"convert-complex-to-rocdl-library-c
 // ComplexToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertComplexToSPIRVPass : Pass<"convert-complex-to-spirv"> {
+def ConvertComplexToSPIRVPass : ConversionPass<"convert-complex-to-spirv"> {
   let summary = "Convert Complex dialect to SPIRV dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
 }
@@ -377,7 +387,7 @@ def ConvertComplexToSPIRVPass : Pass<"convert-complex-to-spirv"> {
 // ComplexToStandard
 //===----------------------------------------------------------------------===//
 
-def ConvertComplexToStandardPass : Pass<"convert-complex-to-standard"> {
+def ConvertComplexToStandardPass : ConversionPass<"convert-complex-to-standard"> {
   let summary = "Convert Complex dialect to standard dialect";
   let dependentDialects = ["math::MathDialect"];
 
@@ -397,7 +407,7 @@ def ConvertComplexToStandardPass : Pass<"convert-complex-to-standard"> {
 // ControlFlowToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertControlFlowToLLVMPass : Pass<"convert-cf-to-llvm", "ModuleOp"> {
+def ConvertControlFlowToLLVMPass : ConversionPass<"convert-cf-to-llvm", "ModuleOp"> {
   let summary = "Convert ControlFlow operations to the LLVM dialect";
   let description = [{
     Convert ControlFlow operations into LLVM IR dialect operations.
@@ -418,7 +428,7 @@ def ConvertControlFlowToLLVMPass : Pass<"convert-cf-to-llvm", "ModuleOp"> {
 // ControlFlowToSCF
 //===----------------------------------------------------------------------===//
 
-def LiftControlFlowToSCFPass : Pass<"lift-cf-to-scf"> {
+def LiftControlFlowToSCFPass : ConversionPass<"lift-cf-to-scf"> {
   let summary = "Lift ControlFlow dialect to SCF dialect";
   let description = [{
     Lifts ControlFlow operations to SCF dialect operations.
@@ -443,7 +453,7 @@ def LiftControlFlowToSCFPass : Pass<"lift-cf-to-scf"> {
 // ControlFlowToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertControlFlowToSPIRVPass : Pass<"convert-cf-to-spirv"> {
+def ConvertControlFlowToSPIRVPass : ConversionPass<"convert-cf-to-spirv"> {
   let summary = "Convert ControlFlow dialect to SPIR-V dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
   let options = [
@@ -462,7 +472,7 @@ def ConvertControlFlowToSPIRVPass : Pass<"convert-cf-to-spirv"> {
 // FuncToEmitC
 //===----------------------------------------------------------------------===//
 
-def ConvertFuncToEmitC : Pass<"convert-func-to-emitc", "ModuleOp"> {
+def ConvertFuncToEmitC : ConversionPass<"convert-func-to-emitc", "ModuleOp"> {
   let summary = "Convert Func dialect to EmitC dialect";
   let dependentDialects = ["emitc::EmitCDialect"];
   let options = [Option<
@@ -475,7 +485,7 @@ def ConvertFuncToEmitC : Pass<"convert-func-to-emitc", "ModuleOp"> {
 // FuncToLLVM
 //===----------------------------------------------------------------------===//
 
-def SetLLVMModuleDataLayoutPass : Pass<"set-llvm-module-datalayout", "ModuleOp"> {
+def SetLLVMModuleDataLayoutPass : ConversionPass<"set-llvm-module-datalayout", "ModuleOp"> {
   let summary = "Attach a datalayout string as a module attribute";
   let description = [{
     Verify that the dataLayout string is a valid LLVM datalayout string and
@@ -490,7 +500,7 @@ def SetLLVMModuleDataLayoutPass : Pass<"set-llvm-module-datalayout", "ModuleOp">
   ];
 }
 
-def ConvertFuncToLLVMPass : Pass<"convert-func-to-llvm", "ModuleOp"> {
+def ConvertFuncToLLVMPass : ConversionPass<"convert-func-to-llvm", "ModuleOp"> {
   let summary = "Convert from the Func dialect to the LLVM dialect";
   let description = [{
     Convert Func dialect operations into the LLVM IR dialect operations.
@@ -570,7 +580,7 @@ def ConvertFuncToLLVMPass : Pass<"convert-func-to-llvm", "ModuleOp"> {
 // FuncToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertFuncToSPIRVPass : Pass<"convert-func-to-spirv"> {
+def ConvertFuncToSPIRVPass : ConversionPass<"convert-func-to-spirv"> {
   let summary = "Convert Func dialect to SPIR-V dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
   let options = [
@@ -589,7 +599,7 @@ def ConvertFuncToSPIRVPass : Pass<"convert-func-to-spirv"> {
 // GPUCommon
 //===----------------------------------------------------------------------===//
 
-def GpuToLLVMConversionPass : Pass<"gpu-to-llvm", "ModuleOp"> {
+def GpuToLLVMConversionPass : ConversionPass<"gpu-to-llvm", "ModuleOp"> {
   let summary = "Convert GPU dialect to LLVM dialect with GPU runtime calls";
 
   let description = [{
@@ -627,7 +637,7 @@ def GpuToLLVMConversionPass : Pass<"gpu-to-llvm", "ModuleOp"> {
   ];
 }
 
-def LowerHostCodeToLLVMPass : Pass<"lower-host-to-llvm", "ModuleOp"> {
+def LowerHostCodeToLLVMPass : ConversionPass<"lower-host-to-llvm", "ModuleOp"> {
   let summary = "Lowers the host module code and `gpu.launch_func` to LLVM";
 
   let description = [{
@@ -648,7 +658,7 @@ def LowerHostCodeToLLVMPass : Pass<"lower-host-to-llvm", "ModuleOp"> {
 // GPUToLLVMSPV
 //===----------------------------------------------------------------------===//
 
-def ConvertGpuOpsToLLVMSPVOps : Pass<"convert-gpu-to-llvm-spv", "gpu::GPUModuleOp"> {
+def ConvertGpuOpsToLLVMSPVOps : ConversionPass<"convert-gpu-to-llvm-spv", "gpu::GPUModuleOp"> {
   let summary =
     "Generate LLVM operations to be ingested by a SPIR-V backend for gpu operations";
   let dependentDialects = ["LLVM::LLVMDialect"];
@@ -663,7 +673,7 @@ def ConvertGpuOpsToLLVMSPVOps : Pass<"convert-gpu-to-llvm-spv", "gpu::GPUModuleO
 // GPUToNVVM
 //===----------------------------------------------------------------------===//
 
-def ConvertGpuOpsToNVVMOps : Pass<"convert-gpu-to-nvvm", "gpu::GPUModuleOp"> {
+def ConvertGpuOpsToNVVMOps : ConversionPass<"convert-gpu-to-nvvm", "gpu::GPUModuleOp"> {
   let summary = "Generate NVVM operations for gpu operations";
   let dependentDialects = [
     "cf::ControlFlowDialect",
@@ -691,7 +701,7 @@ def ConvertGpuOpsToNVVMOps : Pass<"convert-gpu-to-nvvm", "gpu::GPUModuleOp"> {
 // GPUToROCDL
 //===----------------------------------------------------------------------===//
 
-def ConvertGpuOpsToROCDLOps : Pass<"convert-gpu-to-rocdl", "gpu::GPUModuleOp"> {
+def ConvertGpuOpsToROCDLOps : ConversionPass<"convert-gpu-to-rocdl", "gpu::GPUModuleOp"> {
   let summary = "Generate ROCDL operations for gpu operations";
   let dependentDialects = [
     "ROCDL::ROCDLDialect",
@@ -739,7 +749,7 @@ def ConvertGpuOpsToROCDLOps : Pass<"convert-gpu-to-rocdl", "gpu::GPUModuleOp"> {
 // GPUToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertGPUToSPIRV : Pass<"convert-gpu-to-spirv", "ModuleOp"> {
+def ConvertGPUToSPIRV : ConversionPass<"convert-gpu-to-spirv", "ModuleOp"> {
   let summary = "Convert GPU dialect to SPIR-V dialect";
   let description = [{
     This pass converts supported GPU device ops to SPIR-V ops. It does not
@@ -769,7 +779,7 @@ def ConvertGPUToSPIRV : Pass<"convert-gpu-to-spirv", "ModuleOp"> {
 // ConvertIndexToLLVMPass
 //===----------------------------------------------------------------------===//
 
-def ConvertIndexToLLVMPass : Pass<"convert-index-to-llvm"> {
+def ConvertIndexToLLVMPass : ConversionPass<"convert-index-to-llvm"> {
   let summary = "Lower the `index` dialect to the `llvm` dialect.";
   let description = [{
     This pass lowers Index dialect operations to LLVM dialect operations.
@@ -792,7 +802,7 @@ def ConvertIndexToLLVMPass : Pass<"convert-index-to-llvm"> {
 // ConvertIndexToSPIRVPass
 //===----------------------------------------------------------------------===//
 
-def ConvertIndexToSPIRVPass : Pass<"convert-index-to-spirv"> {
+def ConvertIndexToSPIRVPass : ConversionPass<"convert-index-to-spirv"> {
   let summary = "Lower the `index` dialect to the `spirv` dialect.";
   let description = [{
     This pass lowers Index dialect operations to SPIR-V dialect operations.
@@ -814,7 +824,7 @@ def ConvertIndexToSPIRVPass : Pass<"convert-index-to-spirv"> {
 // LinalgToStandard
 //===----------------------------------------------------------------------===//
 
-def ConvertLinalgToStandardPass : Pass<"convert-linalg-to-std", "ModuleOp"> {
+def ConvertLinalgToStandardPass : ConversionPass<"convert-linalg-to-std", "ModuleOp"> {
   let summary = "Convert the operations from the linalg dialect into the "
                 "Standard dialect";
   let dependentDialects = ["func::FuncDialect", "memref::MemRefDialect"];
@@ -824,7 +834,7 @@ def ConvertLinalgToStandardPass : Pass<"convert-linalg-to-std", "ModuleOp"> {
 // MathToLibm
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToLibmPass : Pass<"convert-math-to-libm", "ModuleOp"> {
+def ConvertMathToLibmPass : ConversionPass<"convert-math-to-libm", "ModuleOp"> {
   let summary = "Convert Math dialect to libm calls";
   let description = [{
     This pass converts supported Math ops to libm calls.
@@ -841,7 +851,7 @@ def ConvertMathToLibmPass : Pass<"convert-math-to-libm", "ModuleOp"> {
 //===----------------------------------------------------------------------===//
 
 def MathToAPFloatConversionPass
-    : Pass<"convert-math-to-apfloat", "ModuleOp"> {
+    : ConversionPass<"convert-math-to-apfloat", "ModuleOp"> {
   let summary = "Convert Math ops to APFloat runtime library calls";
   let description = [{
     This pass converts supported Math ops to APFloat-based runtime library
@@ -859,7 +869,7 @@ def MathToAPFloatConversionPass
 // MathToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToLLVMPass : Pass<"convert-math-to-llvm"> {
+def ConvertMathToLLVMPass : ConversionPass<"convert-math-to-llvm"> {
   let summary = "Convert Math dialect to LLVM dialect";
   let dependentDialects = ["LLVM::LLVMDialect"];
   let options = [
@@ -872,7 +882,7 @@ def ConvertMathToLLVMPass : Pass<"convert-math-to-llvm"> {
 // MathToLibm
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToROCDL : Pass<"convert-math-to-rocdl", "ModuleOp"> {
+def ConvertMathToROCDL : ConversionPass<"convert-math-to-rocdl", "ModuleOp"> {
   let summary = "Convert Math dialect to ROCDL library calls";
   let description = [{
     This pass converts supported Math ops to ROCDL library calls.
@@ -901,7 +911,7 @@ def ConvertMathToROCDL : Pass<"convert-math-to-rocdl", "ModuleOp"> {
 // MathToNVVM
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToNVVM : Pass<"convert-math-to-nvvm"> {
+def ConvertMathToNVVM : ConversionPass<"convert-math-to-nvvm"> {
   let summary = "Convert Math dialect to CUDA libdevice calls";
   let description = [{
     This pass converts supported Math ops to CUDA libdevice calls.
@@ -915,7 +925,7 @@ def ConvertMathToNVVM : Pass<"convert-math-to-nvvm"> {
 // MathToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToSPIRVPass : Pass<"convert-math-to-spirv"> {
+def ConvertMathToSPIRVPass : ConversionPass<"convert-math-to-spirv"> {
   let summary = "Convert Math dialect to SPIR-V dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
 }
@@ -924,7 +934,7 @@ def ConvertMathToSPIRVPass : Pass<"convert-math-to-spirv"> {
 // MathToXeVM
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToXeVM : Pass<"convert-math-to-xevm"> {
+def ConvertMathToXeVM : ConversionPass<"convert-math-to-xevm"> {
   let summary =
       "Convert math operations to their XeVM/SPIRV OpenCL equivalents";
   let description = [{
@@ -965,7 +975,7 @@ def ConvertMathToXeVM : Pass<"convert-math-to-xevm"> {
 // MathToEmitC
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToEmitC  : Pass<"convert-math-to-emitc"> {
+def ConvertMathToEmitC  : ConversionPass<"convert-math-to-emitc"> {
   let summary = "Convert some Math operations to EmitC call_opaque operations";
   let description = [{
     This pass converts supported Math ops to `call_opaque` ops targeting libc/libm
@@ -987,7 +997,7 @@ def ConvertMathToEmitC  : Pass<"convert-math-to-emitc"> {
 // MathToFuncs
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToFuncs : Pass<"convert-math-to-funcs", "ModuleOp"> {
+def ConvertMathToFuncs : ConversionPass<"convert-math-to-funcs", "ModuleOp"> {
   let summary = "Convert Math operations to calls of outlined implementations.";
   let description = [{
     This pass converts supported Math ops to calls of compiler generated
@@ -1023,7 +1033,7 @@ def ConvertMathToFuncs : Pass<"convert-math-to-funcs", "ModuleOp"> {
 // MemRefToEmitC
 //===----------------------------------------------------------------------===//
 
-def ConvertMemRefToEmitC : Pass<"convert-memref-to-emitc", "ModuleOp"> {
+def ConvertMemRefToEmitC : ConversionPass<"convert-memref-to-emitc", "ModuleOp"> {
   let summary = "Convert MemRef dialect to EmitC dialect";
   let dependentDialects = ["emitc::EmitCDialect"];
   let options = [Option<
@@ -1037,7 +1047,7 @@ def ConvertMemRefToEmitC : Pass<"convert-memref-to-emitc", "ModuleOp"> {
 //===----------------------------------------------------------------------===//
 
 def FinalizeMemRefToLLVMConversionPass :
-    Pass<"finalize-memref-to-llvm", "ModuleOp"> {
+    ConversionPass<"finalize-memref-to-llvm", "ModuleOp"> {
   let summary = "Finalize MemRef dialect to LLVM dialect conversion";
   let description = [{
     Finalize the conversion of the operations from the MemRef
@@ -1065,7 +1075,7 @@ def FinalizeMemRefToLLVMConversionPass :
 // MemRefToSPIRV
 //===----------------------------------------------------------------------===//
 
-def MapMemRefStorageClass : Pass<"map-memref-spirv-storage-class"> {
+def MapMemRefStorageClass : ConversionPass<"map-memref-spirv-storage-class"> {
   let summary = "Map numeric MemRef memory spaces to SPIR-V storage classes";
   let constructor = "mlir::createMapMemRefStorageClassPass()";
   let dependentDialects = ["spirv::SPIRVDialect"];
@@ -1075,7 +1085,7 @@ def MapMemRefStorageClass : Pass<"map-memref-spirv-storage-class"> {
   ];
 }
 
-def ConvertMemRefToSPIRVPass : Pass<"convert-memref-to-spirv"> {
+def ConvertMemRefToSPIRVPass : ConversionPass<"convert-memref-to-spirv"> {
   let summary = "Convert MemRef dialect to SPIR-V dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
   let options = [
@@ -1092,7 +1102,7 @@ def ConvertMemRefToSPIRVPass : Pass<"convert-memref-to-spirv"> {
 // ShardToMPI
 //===----------------------------------------------------------------------===//
 
-def ConvertShardToMPIPass : Pass<"convert-shard-to-mpi"> {
+def ConvertShardToMPIPass : ConversionPass<"convert-shard-to-mpi"> {
   let summary = "Convert Shard dialect to MPI dialect.";
   let description = [{
     This pass lowers communication operations from the Shard dialect to the MPI dialect.
@@ -1122,7 +1132,7 @@ def ConvertShardToMPIPass : Pass<"convert-shard-to-mpi"> {
 // NVVMToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertNVVMToLLVMPass : Pass<"convert-nvvm-to-llvm"> {
+def ConvertNVVMToLLVMPass : ConversionPass<"convert-nvvm-to-llvm"> {
   let summary = "Convert NVVM to PTX with Inline Assembly in LLVM dialect";
   let description = [{
     This pass generates PTX instructions using inline assembly for NVVM
@@ -1137,7 +1147,7 @@ def ConvertNVVMToLLVMPass : Pass<"convert-nvvm-to-llvm"> {
 // NVGPUToNVVM
 //===----------------------------------------------------------------------===//
 
-def ConvertNVGPUToNVVMPass : Pass<"convert-nvgpu-to-nvvm"> {
+def ConvertNVGPUToNVVMPass : ConversionPass<"convert-nvgpu-to-nvvm"> {
   let summary = "Convert NVGPU dialect to NVVM dialect";
   let description = [{
     This pass converts supported NVGPU ops to NVVM dialect intrinsics.
@@ -1152,12 +1162,11 @@ def ConvertNVGPUToNVVMPass : Pass<"convert-nvgpu-to-nvvm"> {
   ];
 }
 
-
 //===----------------------------------------------------------------------===//
 // OpenACCToSCF
 //===----------------------------------------------------------------------===//
 
-def ConvertOpenACCToSCFPass : Pass<"convert-openacc-to-scf", "ModuleOp"> {
+def ConvertOpenACCToSCFPass : ConversionPass<"convert-openacc-to-scf", "ModuleOp"> {
   let summary = "Convert the OpenACC ops to OpenACC with SCF dialect";
   let dependentDialects = ["scf::SCFDialect", "acc::OpenACCDialect"];
 }
@@ -1166,7 +1175,7 @@ def ConvertOpenACCToSCFPass : Pass<"convert-openacc-to-scf", "ModuleOp"> {
 // OpenACCToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertACCToLLVMPass : Pass<"acc-to-llvm", "ModuleOp"> {
+def ConvertACCToLLVMPass : ConversionPass<"acc-to-llvm", "ModuleOp"> {
   let summary = "Lower OpenACC operations to LLVM dialect.";
   let dependentDialects = ["LLVM::LLVMDialect", "acc::OpenACCDialect"];
 }
@@ -1175,7 +1184,7 @@ def ConvertACCToLLVMPass : Pass<"acc-to-llvm", "ModuleOp"> {
 // OpenMPToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertOpenMPToLLVMPass : Pass<"convert-openmp-to-llvm", "ModuleOp"> {
+def ConvertOpenMPToLLVMPass : ConversionPass<"convert-openmp-to-llvm", "ModuleOp"> {
   let summary = "Convert the OpenMP ops to OpenMP ops with LLVM dialect";
   let dependentDialects = ["LLVM::LLVMDialect"];
 }
@@ -1184,7 +1193,7 @@ def ConvertOpenMPToLLVMPass : Pass<"convert-openmp-to-llvm", "ModuleOp"> {
 // PDLToPDLInterp
 //===----------------------------------------------------------------------===//
 
-def ConvertPDLToPDLInterpPass : Pass<"convert-pdl-to-pdl-interp", "ModuleOp"> {
+def ConvertPDLToPDLInterpPass : ConversionPass<"convert-pdl-to-pdl-interp", "ModuleOp"> {
   let summary = "Convert PDL ops to PDL interpreter ops";
   let dependentDialects = ["pdl_interp::PDLInterpDialect"];
 }
@@ -1193,7 +1202,7 @@ def ConvertPDLToPDLInterpPass : Pass<"convert-pdl-to-pdl-interp", "ModuleOp"> {
 // ReconcileUnrealizedCasts
 //===----------------------------------------------------------------------===//
 
-def ReconcileUnrealizedCastsPass : Pass<"reconcile-unrealized-casts"> {
+def ReconcileUnrealizedCastsPass : ConversionPass<"reconcile-unrealized-casts"> {
   let summary = "Simplify and eliminate unrealized conversion casts";
   let description = [{
     Eliminate `unrealized_conversion_cast` operations, commonly introduced by
@@ -1219,7 +1228,7 @@ def ReconcileUnrealizedCastsPass : Pass<"reconcile-unrealized-casts"> {
 //===----------------------------------------------------------------------===//
 
 // TODO: extend to scf.if, scf.parallel, possibly more.
-def RaiseSCFToAffinePass : Pass<"raise-scf-to-affine"> {
+def RaiseSCFToAffinePass : ConversionPass<"raise-scf-to-affine"> {
   let summary = "Raise SCF operations to affine operations (best effort)";
   let description = [{
     Raising to the affine dialect enables affine analyses and transforms such
@@ -1255,7 +1264,7 @@ def RaiseSCFToAffinePass : Pass<"raise-scf-to-affine"> {
 // SCFToControlFlow
 //===----------------------------------------------------------------------===//
 
-def SCFToControlFlowPass : Pass<"convert-scf-to-cf"> {
+def SCFToControlFlowPass : ConversionPass<"convert-scf-to-cf"> {
   let summary = "Convert SCF dialect to ControlFlow dialect, replacing structured"
                 " control flow with a CFG";
   let dependentDialects = ["cf::ControlFlowDialect"];
@@ -1269,7 +1278,7 @@ def SCFToControlFlowPass : Pass<"convert-scf-to-cf"> {
 // SCFToOpenMP
 //===----------------------------------------------------------------------===//
 
-def ConvertSCFToOpenMPPass : Pass<"convert-scf-to-openmp", "ModuleOp"> {
+def ConvertSCFToOpenMPPass : ConversionPass<"convert-scf-to-openmp", "ModuleOp"> {
   let summary = "Convert SCF parallel loop to OpenMP parallel + workshare "
                 "constructs.";
 
@@ -1287,7 +1296,7 @@ def ConvertSCFToOpenMPPass : Pass<"convert-scf-to-openmp", "ModuleOp"> {
 // SCFToSPIRV
 //===----------------------------------------------------------------------===//
 
-def SCFToSPIRV : Pass<"convert-scf-to-spirv"> {
+def SCFToSPIRV : ConversionPass<"convert-scf-to-spirv"> {
   let summary = "Convert SCF dialect to SPIR-V dialect.";
   let description = [{
     Converts SCF ops into SPIR-V structured control flow ops.
@@ -1304,7 +1313,7 @@ def SCFToSPIRV : Pass<"convert-scf-to-spirv"> {
 //===----------------------------------------------------------------------===//
 
 def ConvertAffineForToGPUPass
-    : InterfacePass<"convert-affine-for-to-gpu", "FunctionOpInterface"> {
+    : ConversionInterfacePass<"convert-affine-for-to-gpu", "FunctionOpInterface"> {
   let summary = "Convert top-level AffineFor Ops to GPU kernels";
   let dependentDialects = ["gpu::GPUDialect"];
   let options = [
@@ -1315,7 +1324,7 @@ def ConvertAffineForToGPUPass
   ];
 }
 
-def ConvertParallelLoopToGpuPass : Pass<"convert-parallel-loops-to-gpu"> {
+def ConvertParallelLoopToGpuPass : ConversionPass<"convert-parallel-loops-to-gpu"> {
   let summary = "Convert mapped scf.parallel ops to gpu launch operations";
   let description = [{
     Creates a pass that converts scf.parallel operations into a gpu.launch
@@ -1330,7 +1339,7 @@ def ConvertParallelLoopToGpuPass : Pass<"convert-parallel-loops-to-gpu"> {
 // SCFToEmitC
 //===----------------------------------------------------------------------===//
 
-def SCFToEmitC : Pass<"convert-scf-to-emitc"> {
+def SCFToEmitC : ConversionPass<"convert-scf-to-emitc"> {
   let summary = "Convert SCF dialect to EmitC dialect, maintaining structured"
                 " control flow";
   let dependentDialects = ["emitc::EmitCDialect"];
@@ -1340,13 +1349,13 @@ def SCFToEmitC : Pass<"convert-scf-to-emitc"> {
 // ShapeToStandard
 //===----------------------------------------------------------------------===//
 
-def ConvertShapeToStandardPass : Pass<"convert-shape-to-std", "ModuleOp"> {
+def ConvertShapeToStandardPass : ConversionPass<"convert-shape-to-std", "ModuleOp"> {
   let summary = "Convert operations from the shape dialect into the standard "
                 "dialect";
   let dependentDialects = ["scf::SCFDialect"];
 }
 
-def ConvertShapeConstraintsPass : Pass<"convert-shape-constraints"> {
+def ConvertShapeConstraintsPass : ConversionPass<"convert-shape-constraints"> {
   let summary = "Convert shape constraint operations to the standard dialect";
   let description = [{
     This pass eliminates shape constraints from the program, converting them to
@@ -1364,7 +1373,7 @@ def ConvertShapeConstraintsPass : Pass<"convert-shape-constraints"> {
 // SPIRVToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertSPIRVToLLVMPass : Pass<"convert-spirv-to-llvm", "ModuleOp"> {
+def ConvertSPIRVToLLVMPass : ConversionPass<"convert-spirv-to-llvm", "ModuleOp"> {
   let summary = "Convert SPIR-V dialect to LLVM dialect";
   let description = [{
     See https://mlir.llvm.org/docs/SPIRVToLLVMDialectConversion/
@@ -1392,7 +1401,7 @@ def ConvertSPIRVToLLVMPass : Pass<"convert-spirv-to-llvm", "ModuleOp"> {
 // TensorToLinalg
 //===----------------------------------------------------------------------===//
 
-def ConvertTensorToLinalgPass : Pass<"convert-tensor-to-linalg", "ModuleOp"> {
+def ConvertTensorToLinalgPass : ConversionPass<"convert-tensor-to-linalg", "ModuleOp"> {
   let summary = "Convert some Tensor dialect ops to Linalg dialect";
   let dependentDialects = [
     "arith::ArithDialect",
@@ -1404,7 +1413,7 @@ def ConvertTensorToLinalgPass : Pass<"convert-tensor-to-linalg", "ModuleOp"> {
 // TensorToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertTensorToSPIRVPass : Pass<"convert-tensor-to-spirv"> {
+def ConvertTensorToSPIRVPass : ConversionPass<"convert-tensor-to-spirv"> {
   let summary = "Convert Tensor dialect to SPIR-V dialect";
   let dependentDialects = ["spirv::SPIRVDialect"];
   let options = [
@@ -1423,7 +1432,7 @@ def ConvertTensorToSPIRVPass : Pass<"convert-tensor-to-spirv"> {
 // TosaToArith
 //===----------------------------------------------------------------------===//
 
-def TosaToArithPass : Pass<"tosa-to-arith"> {
+def TosaToArithPass : ConversionPass<"tosa-to-arith"> {
   let summary = "Lower TOSA to the Arith dialect";
   let dependentDialects = [
     "arith::ArithDialect",
@@ -1449,7 +1458,7 @@ def TosaToArithPass : Pass<"tosa-to-arith"> {
 //===----------------------------------------------------------------------===//
 
 def TosaToLinalg
-    : InterfacePass<"tosa-to-linalg", "FunctionOpInterface"> {
+    : ConversionInterfacePass<"tosa-to-linalg", "FunctionOpInterface"> {
   let summary = "Lower TOSA to LinAlg on tensors";
   let description = [{
     Pass that converts TOSA operations to the equivalent operations using the
@@ -1480,7 +1489,7 @@ def TosaToLinalg
 //===----------------------------------------------------------------------===//
 
 def TosaToLinalgNamed
-    : InterfacePass<"tosa-to-linalg-named", "FunctionOpInterface"> {
+    : ConversionInterfacePass<"tosa-to-linalg-named", "FunctionOpInterface"> {
   let summary = "Lower TOSA to LinAlg named operations";
   let description = [{
     Pass that converts TOSA operations to the equivalent operations using the
@@ -1507,7 +1516,7 @@ def TosaToLinalgNamed
 // TosaToMLProgram
 //===----------------------------------------------------------------------===//
 
-def TosaToMLProgram : Pass<"tosa-to-mlprogram", "ModuleOp"> {
+def TosaToMLProgram : ConversionPass<"tosa-to-mlprogram", "ModuleOp"> {
   let summary = "Lower TOSA to the MLProgram dialect";
   let dependentDialects = ["ml_program::MLProgramDialect"];
   let description = [{
@@ -1520,7 +1529,7 @@ def TosaToMLProgram : Pass<"tosa-to-mlprogram", "ModuleOp"> {
 // TosaToSCF
 //===----------------------------------------------------------------------===//
 
-def TosaToSCFPass : Pass<"tosa-to-scf"> {
+def TosaToSCFPass : ConversionPass<"tosa-to-scf"> {
   let summary = "Lower TOSA to the SCF dialect";
   let dependentDialects = ["tensor::TensorDialect, scf::SCFDialect"];
   let description = [{
@@ -1534,7 +1543,7 @@ def TosaToSCFPass : Pass<"tosa-to-scf"> {
 //===----------------------------------------------------------------------===//
 
 def TosaToSPIRVTosaMarkGraphConstants
-    : Pass<"tosa-to-spirv-tosa-mark-graph-constants", "func::FuncOp"> {
+    : ConversionPass<"tosa-to-spirv-tosa-mark-graph-constants", "func::FuncOp"> {
   let summary = "Mark large TOSA constants as SPIR-V Graph constants";
   let description = [{
     Marks large `tosa.const` and `tosa.const_shape` operations so the
@@ -1545,7 +1554,7 @@ def TosaToSPIRVTosaMarkGraphConstants
   let constructor = "tosa::createTosaToSPIRVTosaMarkGraphConstants()";
 }
 
-def TosaToSPIRVTosa : Pass<"tosa-to-spirv-tosa"> {
+def TosaToSPIRVTosa : ConversionPass<"tosa-to-spirv-tosa"> {
   let summary = "Lower TOSA IR to SPIR-V Graph/TOSA operations";
   let dependentDialects = [
     "spirv::SPIRVDialect",
@@ -1572,7 +1581,7 @@ def TosaToSPIRVTosa : Pass<"tosa-to-spirv-tosa"> {
 // TosaToTensor
 //===----------------------------------------------------------------------===//
 
-def TosaToTensorPass : Pass<"tosa-to-tensor"> {
+def TosaToTensorPass : ConversionPass<"tosa-to-tensor"> {
   let summary = "Lower TOSA to the Tensor dialect";
   let dependentDialects = [
     "cf::ControlFlowDialect",
@@ -1588,7 +1597,7 @@ def TosaToTensorPass : Pass<"tosa-to-tensor"> {
 // UBToLLVM
 //===----------------------------------------------------------------------===//
 
-def UBToLLVMConversionPass : Pass<"convert-ub-to-llvm"> {
+def UBToLLVMConversionPass : ConversionPass<"convert-ub-to-llvm"> {
   let summary = "Convert UB dialect to LLVM dialect";
   let description = [{
     This pass converts supported UB ops to LLVM dialect instructions.
@@ -1605,7 +1614,7 @@ def UBToLLVMConversionPass : Pass<"convert-ub-to-llvm"> {
 // UBToSPIRV
 //===----------------------------------------------------------------------===//
 
-def UBToSPIRVConversionPass : Pass<"convert-ub-to-spirv"> {
+def UBToSPIRVConversionPass : ConversionPass<"convert-ub-to-spirv"> {
   let summary = "Convert UB dialect to SPIR-V dialect";
   let description = [{
     This pass converts supported UB ops to SPIR-V dialect ops.
@@ -1617,7 +1626,7 @@ def UBToSPIRVConversionPass : Pass<"convert-ub-to-spirv"> {
 // VectorToGPU
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToGPUPass : Pass<"convert-vector-to-gpu"> {
+def ConvertVectorToGPUPass : ConversionPass<"convert-vector-to-gpu"> {
   let summary = "Lower the operations from the vector dialect into the GPU "
                 "dialect";
   let dependentDialects = [
@@ -1630,7 +1639,7 @@ def ConvertVectorToGPUPass : Pass<"convert-vector-to-gpu"> {
 // VectorToNVGPU
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToNVGPUPass : Pass<"convert-vector-to-nvgpu"> {
+def ConvertVectorToNVGPUPass : ConversionPass<"convert-vector-to-nvgpu"> {
   let summary = "Lower the operations from the vector dialect into the NVGPU "
                 "dialect";
   let dependentDialects = [
@@ -1643,7 +1652,7 @@ def ConvertVectorToNVGPUPass : Pass<"convert-vector-to-nvgpu"> {
 // VectorToSCF
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToSCF : Pass<"convert-vector-to-scf"> {
+def ConvertVectorToSCF : ConversionPass<"convert-vector-to-scf"> {
   let summary = "Lower the operations from the vector dialect into the SCF "
                 "dialect";
   let constructor = "mlir::createConvertVectorToSCFPass()";
@@ -1669,7 +1678,7 @@ def ConvertVectorToSCF : Pass<"convert-vector-to-scf"> {
 // VectorToArmSME
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToArmSMEPass : Pass<"convert-vector-to-arm-sme"> {
+def ConvertVectorToArmSMEPass : ConversionPass<"convert-vector-to-arm-sme"> {
   let summary = "Lower the operations from the vector dialect into the ArmSME "
                 "dialect";
   let description = [{
@@ -1683,7 +1692,7 @@ def ConvertVectorToArmSMEPass : Pass<"convert-vector-to-arm-sme"> {
 // ArmSMEToSCF
 //===----------------------------------------------------------------------===//
 
-def ConvertArmSMEToSCFPass : Pass<"convert-arm-sme-to-scf"> {
+def ConvertArmSMEToSCFPass : ConversionPass<"convert-arm-sme-to-scf"> {
   let summary = "Lower the operations from the ArmSME dialect into the SCF "
                 "dialect";
   let dependentDialects = [
@@ -1698,7 +1707,7 @@ def ConvertArmSMEToSCFPass : Pass<"convert-arm-sme-to-scf"> {
 // ArmSMEToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertArmSMEToLLVM : InterfacePass<"convert-arm-sme-to-llvm", "FunctionOpInterface"> {
+def ConvertArmSMEToLLVM : ConversionInterfacePass<"convert-arm-sme-to-llvm", "FunctionOpInterface"> {
   let summary = "Lower the operations from the ArmSME dialect into the LLVM "
                 "dialect";
   let constructor = "mlir::createConvertArmSMEToLLVMPass()";
@@ -1717,7 +1726,7 @@ def ConvertArmSMEToLLVM : InterfacePass<"convert-arm-sme-to-llvm", "FunctionOpIn
 // VectorToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToLLVMPass : Pass<"convert-vector-to-llvm"> {
+def ConvertVectorToLLVMPass : ConversionPass<"convert-vector-to-llvm"> {
   let summary = "Lower the operations from the vector dialect into the LLVM "
                 "dialect";
   let description = [{
@@ -1807,7 +1816,7 @@ def ConvertVectorToLLVMPass : Pass<"convert-vector-to-llvm"> {
 // VectorToSPIRV
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToSPIRVPass : Pass<"convert-vector-to-spirv"> {
+def ConvertVectorToSPIRVPass : ConversionPass<"convert-vector-to-spirv"> {
   let summary = "Convert Vector dialect to SPIR-V dialect";
   let dependentDialects = [
     "spirv::SPIRVDialect",
@@ -1819,7 +1828,7 @@ def ConvertVectorToSPIRVPass : Pass<"convert-vector-to-spirv"> {
 // VectorToXeGPU
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToXeGPU : Pass<"convert-vector-to-xegpu"> {
+def ConvertVectorToXeGPU : ConversionPass<"convert-vector-to-xegpu"> {
   let summary = "Lower the operations from the vector dialect into the XeGPU "
                 "dialect";
   let dependentDialects = [
@@ -1832,7 +1841,7 @@ def ConvertVectorToXeGPU : Pass<"convert-vector-to-xegpu"> {
 // VectorToAMX
 //===----------------------------------------------------------------------===//
 
-def ConvertVectorToAMX : Pass<"convert-vector-to-amx"> {
+def ConvertVectorToAMX : ConversionPass<"convert-vector-to-amx"> {
   let summary = "Lower the operations from the vector dialect into the X86 "
                 "dialect AMX operations";
   let dependentDialects = [
@@ -1845,7 +1854,7 @@ def ConvertVectorToAMX : Pass<"convert-vector-to-amx"> {
 // RaiseWasmMLIR
 //===----------------------------------------------------------------------===//
 
-def RaiseWasmMLIR : Pass<"raise-wasm-mlir"> {
+def RaiseWasmMLIR : ConversionPass<"raise-wasm-mlir"> {
   let summary = "Convert Wasm dialect to a group of dialect as a bridge to LLVM MLIR conversion";
   let dependentDialects = [
     "func::FuncDialect", "arith::ArithDialect", "cf::ControlFlowDialect",
@@ -1858,7 +1867,7 @@ def RaiseWasmMLIR : Pass<"raise-wasm-mlir"> {
 // XeVMToLLVM
 //===----------------------------------------------------------------------===//
 
-def ConvertXeVMToLLVMPass : Pass<"convert-xevm-to-llvm"> {
+def ConvertXeVMToLLVMPass : ConversionPass<"convert-xevm-to-llvm"> {
   let summary = "Convert XeVM to LLVM dialect";
   let dependentDialects = ["LLVM::LLVMDialect"];
 }
@@ -1867,7 +1876,7 @@ def ConvertXeVMToLLVMPass : Pass<"convert-xevm-to-llvm"> {
 // XeGPUToXeVM
 //===----------------------------------------------------------------------===//
 
-def ConvertXeGPUToXeVMPass : Pass<"convert-xegpu-to-xevm"> {
+def ConvertXeGPUToXeVMPass : ConversionPass<"convert-xegpu-to-xevm"> {
   let summary = "Convert XeGPU to XeVM dialect";
   let dependentDialects = ["xevm::XeVMDialect", "vector::VectorDialect",
                            "memref::MemRefDialect", "arith::ArithDialect",

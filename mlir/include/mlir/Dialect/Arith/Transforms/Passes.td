@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def ArithExpandOpsPass : Pass<"arith-expand"> {
+class ArithPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::arith";
+}
+
+def ArithExpandOpsPass : ArithPass<"arith-expand"> {
   let summary = "Legalize Arith ops to be convertible to LLVM.";
   let dependentDialects = ["vector::VectorDialect"];
   let options =
@@ -47,7 +52,7 @@ def ArithExpandOpsPass : Pass<"arith-expand"> {
   ];
 }
 
-def ArithUnsignedWhenEquivalentPass : Pass<"arith-unsigned-when-equivalent"> {
+def ArithUnsignedWhenEquivalentPass : ArithPass<"arith-unsigned-when-equivalent"> {
   let summary = "Replace signed ops with unsigned ones where they are proven equivalent";
   let description = [{
     Replace signed ops with their unsigned equivalents when integer range analysis
@@ -62,7 +67,7 @@ def ArithUnsignedWhenEquivalentPass : Pass<"arith-unsigned-when-equivalent"> {
   }];
 }
 
-def ArithIntRangeOpts : Pass<"int-range-optimizations"> {
+def ArithIntRangeOpts : ArithPass<"int-range-optimizations"> {
   let summary = "Do optimizations based on integer range analysis";
   let description = [{
     This pass runs integer range analysis and apllies optimizations based on its
@@ -76,7 +81,7 @@ def ArithIntRangeOpts : Pass<"int-range-optimizations"> {
   ];
 }
 
-def ArithIntRangeNarrowing : Pass<"arith-int-range-narrowing"> {
+def ArithIntRangeNarrowing : ArithPass<"arith-int-range-narrowing"> {
   let summary = "Reduce integer operations bitwidth based on integer range analysis";
   let description = [{
     This pass runs integer range analysis and tries to narrow arith ops to the
@@ -98,7 +103,7 @@ def ArithIntRangeNarrowing : Pass<"arith-int-range-narrowing"> {
   ];
 }
 
-def ArithEmulateUnsupportedFloats : Pass<"arith-emulate-unsupported-floats"> {
+def ArithEmulateUnsupportedFloats : ArithPass<"arith-emulate-unsupported-floats"> {
   let summary = "Emulate operations on unsupported floats with extf/truncf";
   let description = [{
     Emulate arith and vector floating point operations that use float types
@@ -120,7 +125,7 @@ def ArithEmulateUnsupportedFloats : Pass<"arith-emulate-unsupported-floats"> {
   let dependentDialects = ["vector::VectorDialect"];
 }
 
-def ArithEmulateWideInt : Pass<"arith-emulate-wide-int"> {
+def ArithEmulateWideInt : ArithPass<"arith-emulate-wide-int"> {
   let summary = "Emulate 2*N-bit integer operations using N-bit operations";
   let description = [{
     Emulate arith integer operations that use too wide integer types with

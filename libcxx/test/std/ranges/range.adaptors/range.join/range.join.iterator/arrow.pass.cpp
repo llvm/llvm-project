@@ -17,7 +17,7 @@
 #include "../types.h"
 
 template <class T>
-concept HasArrow = std::input_iterator<T> && (std::is_pointer_v<T> || requires(T i) { i.operator->(); });
+concept HasArrow = std::input_iterator<T> && (std::is_pointer_v<T> || requires(const T i) { i.operator->(); });
 
 template <class Base>
 struct move_only_input_iter_with_arrow {
@@ -95,6 +95,33 @@ using ArrowInner = BufferView<arrow_input_iter<Box*>>;
 static_assert(std::ranges::input_range<ArrowInner>);
 static_assert(HasArrow<std::ranges::iterator_t<ArrowInner>>);
 
+template <class Base>
+struct non_const_arrow_input_iter {
+  Base it_;
+
+  using value_type       = std::iter_value_t<Base>;
+  using difference_type  = std::intptr_t;
+  using iterator_concept = std::input_iterator_tag;
+
+  non_const_arrow_input_iter() = default;
+  constexpr non_const_arrow_input_iter(Base it) : it_(std::move(it)) {}
+
+  constexpr non_const_arrow_input_iter& operator++() {
+    ++it_;
+    return *this;
+  }
+  constexpr void operator++(int) { ++it_; }
+
+  constexpr std::iter_reference_t<Base> operator*() const { return *it_; }
+  constexpr auto operator->() { return it_; } // not const-qualified
+
+  friend constexpr bool operator==(const non_const_arrow_input_iter& x, const non_const_arrow_input_iter& y) = default;
+};
+
+using NonConstArrowInner = BufferView<non_const_arrow_input_iter<Box*>>;
+static_assert(std::ranges::input_range<NonConstArrowInner>);
+static_assert(!HasArrow<std::ranges::iterator_t<NonConstArrowInner>>);
+
 constexpr bool test() {
   Box buffer[4][4] = {{{1111}, {2222}, {3333}, {4444}},
                       {{555}, {666}, {777}, {888}},
@@ -139,6 +166,15 @@ constexpr bool test() {
     // !has-arrow<InnerIter> && copyable<InnerIter>
     using Inner = BufferView<forward_iterator<Box*>>;
     Inner inners[2] = {buffer[0], buffer[1]};
+    std::ranges::join_view jv{inners};
+    static_assert(!HasArrow<decltype(std::ranges::begin(inners[0]))>);
+    static_assert(!HasArrow<decltype(jv.begin())>);
+  }
+
+  {
+    // LWG4112: has-arrow requires operator-> to be callable on a const iterator.
+    // `operator->` should not be defined if the inner iterator only has a non-const `operator->`
+    NonConstArrowInner inners[2] = {buffer[0], buffer[1]};
     std::ranges::join_view jv{inners};
     static_assert(!HasArrow<decltype(std::ranges::begin(inners[0]))>);
     static_assert(!HasArrow<decltype(jv.begin())>);

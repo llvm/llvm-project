@@ -13,9 +13,6 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace ml_program {
-
 #define GEN_PASS_DECL
 #include "mlir/Dialect/MLProgram/Transforms/Passes.h.inc"
 
@@ -26,8 +23,5 @@ namespace ml_program {
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/MLProgram/Transforms/Passes.h.inc"
-
-} // namespace ml_program
-} // namespace mlir
 
 #endif // MLIR_DIALECT_MLPROGRAM_TRANSFORMS_PASSES_H_

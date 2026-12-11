@@ -33,10 +33,8 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_LINALGFOLDUNITEXTENTDIMSPASS
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "linalg-drop-unit-dims"
 

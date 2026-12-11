@@ -1,7 +1,8 @@
 // RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip %s | FileCheck %s
+// RUN: %if spirv-tools %{ mlir-translate --no-implicit-module --serialize-spirv %s | spirv-val --target-env spv1.6 %}
 
 spirv.module Logical GLSL450 requires #spirv.vce<v1.0,
-    [Shader, Linkage, Float4EXT, Float6EXT, Float8UnsignedE8M0EXT, BitcastExtractEXT],
+    [Shader, Linkage, Float4EXT, Float6EXT, Float8UnsignedE8M0EXT, MXInt8EXT, BitcastExtractEXT],
     [SPV_EXT_float8, SPV_EXT_ocp_microscaling_types]> {
   // CHECK: spirv.GlobalVariable @fp4 : !spirv.ptr<f4E2M1FN, Private>
   spirv.GlobalVariable @fp4 : !spirv.ptr<f4E2M1FN, Private>
@@ -17,10 +18,21 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0,
   // CHECK-SAME: f6E2M3FN
   // CHECK-SAME: f6E3M2FN
   // CHECK-SAME: f8E8M0FNU
+  // CHECK-SAME: mxi8
+  // CHECK-SAME: vector<2xmxi8>
   spirv.func @microscaling_types(%f4: f4E2M1FN, %f6e2m3: f6E2M3FN,
-                                %f6e3m2: f6E3M2FN, %e8m0: f8E8M0FNU)
+                                %f6e3m2: f6E3M2FN, %e8m0: f8E8M0FNU,
+                                %mxi8: mxi8,
+                                %mxi8_vector: vector<2xmxi8>)
       -> () "None" {
     spirv.Return
+  }
+
+  // CHECK-LABEL: @mxint8_convert
+  // CHECK: spirv.FConvert %{{.*}} : mxi8 to f32
+  spirv.func @mxint8_convert(%value: mxi8) -> f32 "None" {
+    %result = spirv.FConvert %value : mxi8 to f32
+    spirv.ReturnValue %result : f32
   }
 
   // CHECK-LABEL: @microscaling_constants

@@ -3614,6 +3614,8 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     EVT ShrunkVT = VT.changeVectorElementCount(
         *TLO.DAG.getContext(),
         ElementCount::getFixed(ShrunkSize / EltSizeInBits));
+    if (!isOperationLegalOrCustom(Opcode, ShrunkVT))
+      return false;
     Op0 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op0, 0);
     Op1 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op1, 0);
     SDValue NewOp =
@@ -7387,8 +7389,8 @@ SDValue TargetLowering::BuildUDIV(SDNode *N, SelectionDAG &DAG,
     // Magic algorithm doesn't work for division by 1. We need to emit a select
     // at the end.
     if (Divisor.isOne()) {
-      PreShift = PostShift = DAG.getUNDEF(ShSVT);
-      MagicFactor = NPQFactor = DAG.getUNDEF(SVT);
+      PreShift = PostShift = DAG.getPOISON(ShSVT);
+      MagicFactor = NPQFactor = DAG.getPOISON(SVT);
     } else {
       UnsignedDivisionByConstantInfo magics =
           UnsignedDivisionByConstantInfo::get(

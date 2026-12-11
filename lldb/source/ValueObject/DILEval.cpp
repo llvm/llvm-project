@@ -491,7 +491,7 @@ lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
     CompilerType enum_type = ResolveTypeByName(enum_typename.str(), exe_ctx);
     lldb::ValueObjectSP result;
     enum_type.ForEachEnumerator([&](const CompilerType &integer_type,
-                                    ConstString name,
+                                    llvm::StringRef name,
                                     const llvm::APSInt &value) -> bool {
       if (name == enumerator_name) {
         Scalar scalar(value);
@@ -1108,6 +1108,10 @@ static llvm::Expected<bool> VerifyAssignmentTypes(CompilerType lhs_type,
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateAssignment(lldb::ValueObjectSP lhs,
                                 lldb::ValueObjectSP rhs, uint32_t location) {
+  if (!m_allow_var_updates)
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, "not allowed to update program variables in this case",
+        location);
 
   // Verify that lhs can accept an assignment.
   if (llvm::Error err = lhs->CanSetValue())

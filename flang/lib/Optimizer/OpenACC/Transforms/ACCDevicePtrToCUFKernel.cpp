@@ -31,12 +31,8 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 
-namespace fir {
-namespace acc {
 #define GEN_PASS_DEF_ACCDEVICEPTRTOCUFKERNEL
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace acc
-} // namespace fir
 
 using namespace mlir;
 

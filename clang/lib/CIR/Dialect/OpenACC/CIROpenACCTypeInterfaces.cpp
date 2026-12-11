@@ -21,12 +21,24 @@
 
 namespace cir::acc {
 
-// The alloca reached from a pointer. `baseEntity` is true when the pointer
-// still refers to that whole allocation.
-struct AllocaInfo {
+// The storage a pointer was derived from: a local alloca or a global variable.
+// At most one of `alloca` and `globalType` is set. `baseEntity` is true when
+// the pointer still refers to that whole storage.
+struct StorageInfo {
   cir::AllocaOp alloca;
+  mlir::Type globalType;
   bool baseEntity = false;
-  explicit operator bool() const { return static_cast<bool>(alloca); }
+  // Whether the storage is a local alloca.
+  bool isAlloca() const { return static_cast<bool>(alloca); }
+  // Whether the pointer comes from an alloca or a global, as opposed to only
+  // having the type of the pointee.
+  bool hasStorage() const { return alloca || globalType; }
+  // The type of the whole storage, or null when it is not known.
+  mlir::Type getStorageType() {
+    if (alloca)
+      return alloca.getAllocaType();
+    return globalType;
+  }
 };
 
 static bool isZero(mlir::Value value) {
@@ -38,12 +50,15 @@ static bool isZero(mlir::Value value) {
 }
 
 // The pointee type does not describe the allocated entity. Walk the
-// operations that constructed `value` and recover that entity from its alloca.
-static AllocaInfo findAlloca(mlir::Value value) {
+// operations that constructed `value` and recover that entity from its alloca
+// or global.
+static StorageInfo findStorage(mlir::Value value) {
   bool baseEntity = true;
   while (mlir::Operation *def = value.getDefiningOp()) {
     if (auto alloca = mlir::dyn_cast<cir::AllocaOp>(def))
-      return {alloca, baseEntity};
+      return {alloca, {}, baseEntity};
+    if (auto global = mlir::dyn_cast<cir::GetGlobalOp>(def))
+      return {{}, global.getType().getPointee(), baseEntity};
     if (auto cast = mlir::dyn_cast<cir::CastOp>(def)) {
       // Only casts that preserve the alloca lead to it.
       if (!cast.isAllocaPreservingCast())
@@ -72,17 +87,19 @@ mlir::acc::VariableTypeCategory
 OpenACCPointerLikeModel<cir::PointerType>::getPointeeTypeCategory(
     mlir::Type pointer, mlir::TypedValue<mlir::acc::PointerLikeType> varPtr,
     mlir::Type varType) const {
-  AllocaInfo base = findAlloca(varPtr);
+  StorageInfo base = findStorage(varPtr);
 
   // A dynamic alloca is an array of its element. Classifying it from the
   // pointer type alone would report a scalar.
-  if (base && base.alloca.isDynamic())
+  if (base.isAlloca() && base.alloca.isDynamic())
     return mlir::acc::VariableTypeCategory::array;
 
-  // A block argument or other value with no alloca has only its pointer type.
+  // A block argument or other value with no alloca or global has only its
+  // pointer type.
   mlir::Type eleTy =
-      base ? base.alloca.getAllocaType()
-           : mlir::cast<cir::PointerType>(varPtr.getType()).getPointee();
+      base.hasStorage()
+          ? base.getStorageType()
+          : mlir::cast<cir::PointerType>(varPtr.getType()).getPointee();
 
   if (auto mappableTy = mlir::dyn_cast<mlir::acc::MappableType>(eleTy))
     return mappableTy.getTypeCategory(varPtr);
@@ -91,8 +108,8 @@ OpenACCPointerLikeModel<cir::PointerType>::getPointeeTypeCategory(
   // without the allocation the type alone does not make it a scalar.
   if (isAnyIntegerOrFloatingPointType(eleTy) ||
       mlir::isa<cir::BoolType, cir::PointerType, cir::ComplexType>(eleTy))
-    return base ? mlir::acc::VariableTypeCategory::scalar
-                : mlir::acc::VariableTypeCategory::uncategorized;
+    return base.hasStorage() ? mlir::acc::VariableTypeCategory::scalar
+                             : mlir::acc::VariableTypeCategory::uncategorized;
   if (mlir::isa<cir::ArrayType>(eleTy))
     return mlir::acc::VariableTypeCategory::array;
   if (mlir::isa<cir::RecordType>(eleTy))
@@ -172,7 +189,7 @@ struct Object {
 };
 
 struct Resolved {
-  bool sawAlloca = false;
+  bool sawStorage = false;
   std::optional<Object> object;
 };
 
@@ -180,17 +197,20 @@ struct Resolved {
 // a dynamic size as a value. Otherwise a constant count is part of the type.
 static Resolved resolveObject(mlir::OpBuilder &builder, mlir::Location loc,
                               mlir::Value pointer, bool needCount) {
-  AllocaInfo found = pointer ? findAlloca(pointer) : AllocaInfo{};
-  if (!found)
+  StorageInfo found = pointer ? findStorage(pointer) : StorageInfo{};
+  if (!found.hasStorage())
     return {};
 
+  // The pointer addresses a part of the storage, for instance an element of an
+  // array. The storage does not describe the pointee.
   if (!found.baseEntity)
     return {true, std::nullopt};
 
-  mlir::Type type = found.alloca.getAllocaType();
+  mlir::Type type = found.getStorageType();
   if (!isKnownSizeScalar(type) && !isKnownSizeArray(type))
     return {true, std::nullopt};
-  if (!found.alloca.isDynamic())
+  // A global is never dynamic.
+  if (!found.isAlloca() || !found.alloca.isDynamic())
     return {true, Object{type, {}}};
 
   std::optional<uint64_t> count = constantCount(found.alloca.getDynAllocSize());
@@ -207,12 +227,12 @@ static Resolved resolveObject(mlir::OpBuilder &builder, mlir::Location loc,
 }
 
 // The scalar or constant-size array described by `pointer`. Without an
-// alloca, `fallback` is that object when its size is known.
+// alloca or global, `fallback` is that object when its size is known.
 static std::optional<Object>
 knownSizeObject(mlir::OpBuilder &builder, mlir::Location loc,
                 mlir::Value pointer, mlir::Type fallback, bool needCount) {
   Resolved resolved = resolveObject(builder, loc, pointer, needCount);
-  if (resolved.sawAlloca && !resolved.object)
+  if (resolved.sawStorage && !resolved.object)
     return std::nullopt;
   if (resolved.object)
     return resolved.object;

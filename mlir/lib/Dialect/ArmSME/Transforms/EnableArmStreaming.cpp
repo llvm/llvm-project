@@ -41,12 +41,8 @@
 
 #define DEBUG_TYPE "enable-arm-streaming"
 
-namespace mlir {
-namespace arm_sme {
 #define GEN_PASS_DEF_ENABLEARMSTREAMING
 #include "mlir/Dialect/ArmSME/Transforms/Passes.h.inc"
-} // namespace arm_sme
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::arm_sme;

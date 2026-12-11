@@ -1794,9 +1794,8 @@ static size_t LookupFunctionInModule(CommandInterpreter &interpreter,
       RegularExpression function_name_regex((llvm::StringRef(name)));
       module->FindFunctions(function_name_regex, options, sc_list);
     } else {
-      ConstString function_name(name);
-      module->FindFunctions(function_name, CompilerDeclContext(),
-                            eFunctionNameTypeAuto, options, sc_list);
+      module->FindFunctions(name, CompilerDeclContext(), eFunctionNameTypeAuto,
+                            options, sc_list);
     }
     num_matches = sc_list.GetSize();
     if (num_matches) {
