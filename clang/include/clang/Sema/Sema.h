@@ -8944,6 +8944,16 @@ public:
   /// parameter of type C. Returns true on error.
   bool CheckSafeCxxRelocationConstructor(FunctionDecl *FD);
 
+  /// Safe C++: once \p Record is complete (and its members' exception
+  /// specifications parsed), make its relocation constructor noexcept and
+  /// its '= trivial' destructor and relocation constructor 'safe noexcept',
+  /// reporting a written potentially-throwing exception specification.
+  void CheckSafeCxxSpecialMembers(CXXRecordDecl *Record);
+
+  /// Safe C++: the per-member part of CheckSafeCxxSpecialMembers, also run
+  /// once a member's delayed exception specification has been parsed.
+  void CheckSafeCxxSpecialMember(CXXMethodDecl *MD);
+
   /// Safe C++: how objects of type \p T are relocated.
   enum class SafeCxxRelocation {
     /// The bytes are copied and the source is forgotten.

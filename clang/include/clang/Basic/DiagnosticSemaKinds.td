@@ -4301,6 +4301,9 @@ def err_safecxx_rel_builtin_pointer : Error<
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;
+def err_safecxx_special_noexcept : Error<
+  "%select{a relocation constructor|a trivial destructor}0 cannot be "
+  "potentially throwing">;
 def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<

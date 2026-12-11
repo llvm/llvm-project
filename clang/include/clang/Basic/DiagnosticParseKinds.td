@@ -1785,4 +1785,8 @@ def err_hlsl_number_literal_underflow : Error<
   "float literal has a magnitude that is too small to be represented as a float type">;
 def err_hlsl_rootsig_non_zero_flag : Error<"flag value is neither a literal 0 nor a named value">;
 
+def err_safecxx_trivial_out_of_class : Error<
+  "'= trivial' must be on the declaration in the class, not on a later "
+  "definition">;
+
 } // end of Parser diagnostics

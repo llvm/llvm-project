@@ -1030,10 +1030,11 @@ Parser::ParseExternalDeclaration(ParsedAttributes &Attrs,
 }
 
 bool Parser::isDeclarationAfterDeclarator() {
-  // Check for '= delete' or '= default'
+  // Check for '= delete', '= default' or (Safe C++) '= trivial'
   if (getLangOpts().CPlusPlus && Tok.is(tok::equal)) {
     const Token &KW = NextToken();
-    if (KW.is(tok::kw_default) || KW.is(tok::kw_delete))
+    if (KW.is(tok::kw_default) || KW.is(tok::kw_delete) ||
+        isSafeCxxKeyword(KW, Ident_trivial))
       return false;
   }
 
@@ -1058,7 +1059,8 @@ bool Parser::isStartOfFunctionDefinition(const ParsingDeclarator &Declarator) {
 
   if (getLangOpts().CPlusPlus && Tok.is(tok::equal)) {
     const Token &KW = NextToken();
-    return KW.is(tok::kw_default) || KW.is(tok::kw_delete);
+    return KW.is(tok::kw_default) || KW.is(tok::kw_delete) ||
+           isSafeCxxKeyword(KW, Ident_trivial);
   }
 
   return Tok.is(tok::colon) ||         // X() : Base() {} (used for ctors)
@@ -1331,6 +1333,14 @@ Decl *Parser::ParseFunctionDefinition(ParsingDeclarator &D,
     } else if (TryConsumeToken(tok::kw_default, KWLoc)) {
       DiagCompat(KWLoc, diag_compat::defaulted_deleted_function)
           << 0 /* defaulted */;
+      BodyKind = Sema::FnBodyKind::Default;
+      D.SetRangeEnd(PrevTokLocation);
+    } else if (isSafeCxxKeyword(Tok, Ident_trivial)) {
+      // [Safe C++] Triviality is settled when the class is completed, so
+      // '= trivial' belongs on the declaration in the class. Recover as a
+      // defaulted definition.
+      KWLoc = ConsumeToken();
+      Diag(KWLoc, diag::err_safecxx_trivial_out_of_class);
       BodyKind = Sema::FnBodyKind::Default;
       D.SetRangeEnd(PrevTokLocation);
     } else {

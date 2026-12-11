@@ -7120,6 +7120,8 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
   if (!Record)
     return;
 
+  CheckSafeCxxSpecialMembers(Record);
+
   if (Record->isAbstract() && !Record->isInvalidDecl()) {
     AbstractUsageInfo Info(*this, Record);
     CheckAbstractClassUsage(Info, Record);
@@ -20580,6 +20582,8 @@ void Sema::actOnDelayedExceptionSpecification(
       for (const CXXMethodDecl *O : MD->overridden_methods())
         CheckOverridingFunctionExceptionSpec(MD, O);
     }
+
+    CheckSafeCxxSpecialMember(MD);
   }
 }
 

@@ -391,6 +391,12 @@ bool Sema::CheckEquivalentExceptionSpec(FunctionDecl *Old, FunctionDecl *New) {
         NewProto->getExtProtoInfo().withExceptionSpec(ESI)));
   }
 
+  // [Safe C++] A relocation constructor is always noexcept, implicitly if
+  // the class declaration doesn't say so; a later declaration may leave it
+  // out, as for a destructor.
+  if (OO == OO_Rel && ESI.Type != EST_DependentNoexcept)
+    return false;
+
   if (getLangOpts().MSVCCompat && isDynamicExceptionSpec(ESI.Type)) {
     DiagID = diag::ext_missing_exception_specification;
     ReturnValueOnError = false;

@@ -996,6 +996,71 @@ void Sema::SetSafeCxxTrivial(Decl *D, SourceLocation Loc) {
   }
 }
 
+/// Gives \p FD a noexcept specification when it has none (or only a
+/// destructor's implicit one), and the 'safe' specifier when \p Safe is set.
+/// A written potentially-throwing specification is an error; a dependent
+/// or not yet instantiated one is checked on instantiation.
+static void makeSafeCxxNoexcept(Sema &S, FunctionDecl *FD, bool IsDestructor,
+                                bool Safe) {
+  const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+  if (!FPT)
+    return;
+  // A member of a class template specialization gets its exception
+  // specification instantiated on demand; it is needed now.
+  if (FPT->getExceptionSpecType() == EST_Uninstantiated) {
+    S.ResolveExceptionSpec(FD->getLocation(), FPT);
+    FPT = FD->getType()->getAs<FunctionProtoType>();
+  }
+  FunctionProtoType::ExtProtoInfo EPI = FPT->getExtProtoInfo();
+  switch (EPI.ExceptionSpec.Type) {
+  case EST_None:
+  case EST_Unevaluated:
+    EPI.ExceptionSpec = FunctionProtoType::ExceptionSpecInfo(EST_BasicNoexcept);
+    break;
+  case EST_Dynamic:
+  case EST_MSAny:
+  case EST_NoexceptFalse:
+    S.Diag(FD->getLocation(), diag::err_safecxx_special_noexcept)
+        << IsDestructor;
+    FD->setInvalidDecl();
+    return;
+  case EST_DependentNoexcept:
+  case EST_Uninstantiated:
+  case EST_Unparsed:
+  case EST_DynamicNone:
+  case EST_NoThrow:
+  case EST_BasicNoexcept:
+  case EST_NoexceptTrue:
+    if (!Safe || EPI.Safe)
+      return;
+    break;
+  }
+  if (Safe)
+    EPI.Safe = true;
+  FD->setType(S.Context.getFunctionType(FPT->getReturnType(),
+                                        FPT->getParamTypes(), EPI));
+}
+
+void Sema::CheckSafeCxxSpecialMember(CXXMethodDecl *MD) {
+  if (MD->isInvalidDecl() || MD->getParent()->isDependentContext())
+    return;
+  const auto *SD = MD->getAttr<SafeCxxSpecialDefinitionAttr>();
+  bool Trivial = SD && SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial;
+  if (MD->getOverloadedOperator() == OO_Rel)
+    makeSafeCxxNoexcept(*this, MD, /*IsDestructor=*/false, Trivial);
+  else if (isa<CXXDestructorDecl>(MD) && Trivial)
+    makeSafeCxxNoexcept(*this, MD, /*IsDestructor=*/true, /*Safe=*/true);
+}
+
+void Sema::CheckSafeCxxSpecialMembers(CXXRecordDecl *Record) {
+  if (Record->isDependentContext() || Record->isInvalidDecl())
+    return;
+  // Members whose exception specification is still unparsed are left as
+  // they are here and checked by actOnDelayedExceptionSpecification.
+  for (CXXMethodDecl *MD : Record->methods())
+    CheckSafeCxxSpecialMember(MD);
+}
+
 bool Sema::CheckSafeCxxRelocationConstructor(FunctionDecl *FD) {
   const auto *MD = dyn_cast<CXXMethodDecl>(FD);
   bool Valid = MD && !MD->isStatic() &&
