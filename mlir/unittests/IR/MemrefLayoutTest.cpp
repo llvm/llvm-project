@@ -9,6 +9,7 @@
 #include "../../test/lib/Dialect/Test/TestAttributes.h"
 #include "../../test/lib/Dialect/Test/TestDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/IR/AffineExpr.h"
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -188,4 +189,68 @@ TEST(MemRefLayout, canonicalizeStridedLayout) {
           .canonicalizeStridedLayout()
           .getLayout()
           .isIdentity());
+}
+
+TEST(MemRefLayout, canonicalizeStridedLayout0D) {
+  MLIRContext ctx;
+  ctx.loadDialect<test::TestDialect>();
+  OpBuilder b(&ctx);
+
+  const FloatType f32 = b.getF32Type();
+  const AffineExpr zero = getAffineConstantExpr(0, &ctx);
+  const AffineExpr four = getAffineConstantExpr(4, &ctx);
+  const AffineExpr s0 = getAffineSymbolExpr(0, &ctx);
+
+  auto identity0D = MemRefType::get({}, f32);
+
+  // Zero-offset, unused-symbol, and cancelling-symbol 0-D layouts collapse to
+  // identity.
+  EXPECT_EQ(
+      MemRefType::get({}, f32, StridedLayoutAttr::get(&ctx, /*offset=*/0, {}))
+          .canonicalizeStridedLayout(),
+      identity0D);
+  EXPECT_EQ(MemRefType::get({}, f32, AffineMap::get(0, 1, zero))
+                .canonicalizeStridedLayout(),
+            identity0D);
+
+  AffineExpr unsimplifiedZero = (s0 + 1) * 2 - s0 * 2 - 2;
+  ASSERT_NE(unsimplifiedZero, zero);
+  EXPECT_EQ(MemRefType::get({}, f32, AffineMap::get(0, 1, unsimplifiedZero))
+                .canonicalizeStridedLayout(),
+            identity0D);
+
+  // Non-zero static and dynamic 0-D strided layouts normalize to AffineMapAttr.
+  // Reducible symbolic offsets simplify.
+  auto staticOffsetAffine =
+      MemRefType::get({}, f32, AffineMap::get(0, 0, four));
+  EXPECT_EQ(
+      MemRefType::get({}, f32, StridedLayoutAttr::get(&ctx, /*offset=*/4, {}))
+          .canonicalizeStridedLayout(),
+      staticOffsetAffine);
+
+  auto dynOffsetAffine = MemRefType::get({}, f32, AffineMap::get(0, 1, s0));
+  EXPECT_EQ(MemRefType::get(
+                {}, f32, StridedLayoutAttr::get(&ctx, ShapedType::kDynamic, {}))
+                .canonicalizeStridedLayout(),
+            dynOffsetAffine);
+
+  AffineExpr unsimplifiedS0 = (s0 + 1) * 2 - s0 - 2;
+  ASSERT_NE(unsimplifiedS0, s0);
+  auto reducibleDynOffset =
+      MemRefType::get({}, f32, AffineMap::get(0, 1, unsimplifiedS0));
+  EXPECT_NE(reducibleDynOffset, dynOffsetAffine);
+  EXPECT_EQ(reducibleDynOffset.canonicalizeStridedLayout(), dynOffsetAffine);
+
+  // Non-single-result maps and custom identity layouts remain unchanged.
+  auto multiResult0D =
+      MemRefType::get({}, f32, AffineMap::get(0, 0, {zero, zero}, &ctx));
+  EXPECT_EQ(multiResult0D.canonicalizeStridedLayout(), multiResult0D);
+
+  auto zeroResult1D = MemRefType::get({4}, f32, AffineMap::get(1, 0, {}, &ctx));
+  EXPECT_EQ(zeroResult1D.canonicalizeStridedLayout(), zeroResult1D);
+
+  auto customMemRef = MemRefType::get(
+      {4}, f32,
+      test::TestMemRefLayoutAttr::get(&ctx, b.getStringAttr("custom")));
+  EXPECT_EQ(customMemRef.canonicalizeStridedLayout(), customMemRef);
 }

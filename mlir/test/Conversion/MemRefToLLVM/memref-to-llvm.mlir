@@ -285,6 +285,30 @@ func.func @transpose(%arg0: memref<?x?x?xf32, strided<[?, ?, 1], offset: ?>>) {
 
 // -----
 
+// NEG-LABEL: func @transpose_0d
+// NEG-NOT: memref.transpose
+// CHECK-LABEL: func @transpose_0d
+//       CHECK:   %[[PTR0:.*]] = llvm.extractvalue %{{.*}}[1] : !llvm.struct<(ptr, ptr, i64)>
+//       CHECK:   %[[OFF0:.*]] = llvm.mlir.constant(4 : i64) : i64
+//       CHECK:   %[[GEP0:.*]] = llvm.getelementptr inbounds|nuw %[[PTR0]][%[[OFF0]]] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+//       CHECK:   llvm.load %[[GEP0]] : !llvm.ptr -> f32
+//       CHECK:   %[[PTR1:.*]] = llvm.extractvalue %{{.*}}[1] : !llvm.struct<(ptr, ptr, i64)>
+//       CHECK:   %[[OFF1:.*]] = llvm.extractvalue %{{.*}}[2] : !llvm.struct<(ptr, ptr, i64)>
+//       CHECK:   %[[GEP1:.*]] = llvm.getelementptr inbounds|nuw %[[PTR1]][%[[OFF1]]] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+//       CHECK:   llvm.load %[[GEP1]] : !llvm.ptr -> f32
+func.func @transpose_0d(
+    %arg0: memref<f32, strided<[], offset: 4>>,
+    %arg1: memref<f32, strided<[], offset: ?>>) -> (f32, f32) {
+  %0 = memref.transpose %arg0 () -> () : memref<f32, strided<[], offset: 4>> to memref<f32, affine_map<() -> (4)>>
+  %v0 = memref.load %0[] : memref<f32, affine_map<() -> (4)>>
+  %1 = memref.transpose %arg1 () -> () : memref<f32, strided<[], offset: ?>> to memref<f32, affine_map<()[s0] -> (s0)>>
+  %v1 = memref.load %1[] : memref<f32, affine_map<()[s0] -> (s0)>>
+  return %v0, %v1 : f32, f32
+}
+// NEG: //{{ }}-----
+
+// -----
+
 // CHECK:   llvm.mlir.global external @gv0() {addr_space = 0 : i32} : !llvm.array<2 x f32>
 // CHECK-NEXT:     %0 = llvm.mlir.undef : !llvm.array<2 x f32>
 // CHECK-NEXT:     llvm.return %0 : !llvm.array<2 x f32>

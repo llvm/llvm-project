@@ -169,6 +169,13 @@ func.func @transpose_non_identity_unit_dims_wrong_strides(%v : memref<?x?x1x1xf3
 
 // -----
 
+func.func @transpose_0d_wrong_offset(%v : memref<f32, strided<[], offset: 4>>) {
+  // expected-error @+1 {{result type 'memref<f32, affine_map<() -> (8)>>' is not equivalent to the canonical transposed input type 'memref<f32, affine_map<() -> (4)>>'}}
+  memref.transpose %v () -> () : memref<f32, strided<[], offset: 4>> to memref<f32, affine_map<() -> (8)>>
+}
+
+// -----
+
 func.func @memref_reinterpret_cast_too_many_offsets(%in: memref<?xf32>) {
   // expected-error @+1 {{expected 1 offset values}}
   %out = memref.reinterpret_cast %in to
