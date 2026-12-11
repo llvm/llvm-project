@@ -1935,7 +1935,7 @@ POST_SYSCALL(connect)
   }
 }
 
-PRE_SYSCALL(accept)(long arg0, sanitizer_kernel_sockaddr *arg1, void *arg2) {
+PRE_SYSCALL(accept)(long arg0, sanitizer_kernel_sockaddr* arg1, void* arg2) {
   if (arg1 && arg2)
     PRE_READ(arg2, sizeof(unsigned));
 }
@@ -1945,13 +1945,13 @@ POST_SYSCALL(accept)
   if (res >= 0) {
     if (arg1 && arg2) {
       POST_WRITE(arg2, sizeof(unsigned));
-      POST_WRITE(arg1, *(unsigned *)arg2);
+      POST_WRITE(arg1, *(unsigned*)arg2);
     }
   }
 }
 
 PRE_SYSCALL(accept4)
-(long arg0, sanitizer_kernel_sockaddr *arg1, void *arg2, long arg3) {
+(long arg0, sanitizer_kernel_sockaddr* arg1, void* arg2, long arg3) {
   if (arg1 && arg2)
     PRE_READ(arg2, sizeof(unsigned));
 }
@@ -1961,13 +1961,13 @@ POST_SYSCALL(accept4)
   if (res >= 0) {
     if (arg1 && arg2) {
       POST_WRITE(arg2, sizeof(unsigned));
-      POST_WRITE(arg1, *(unsigned *)arg2);
+      POST_WRITE(arg1, *(unsigned*)arg2);
     }
   }
 }
 
 PRE_SYSCALL(getsockname)
-(long arg0, sanitizer_kernel_sockaddr *arg1, void *arg2) {
+(long arg0, sanitizer_kernel_sockaddr* arg1, void* arg2) {
   if (arg2)
     PRE_READ(arg2, sizeof(unsigned));
 }
@@ -1978,13 +1978,13 @@ POST_SYSCALL(getsockname)
     if (arg2) {
       POST_WRITE(arg2, sizeof(unsigned));
       if (arg1)
-        POST_WRITE(arg1, *(unsigned *)arg2);
+        POST_WRITE(arg1, *(unsigned*)arg2);
     }
   }
 }
 
 PRE_SYSCALL(getpeername)
-(long arg0, sanitizer_kernel_sockaddr *arg1, void *arg2) {
+(long arg0, sanitizer_kernel_sockaddr* arg1, void* arg2) {
   if (arg2)
     PRE_READ(arg2, sizeof(unsigned));
 }
@@ -1995,7 +1995,7 @@ POST_SYSCALL(getpeername)
     if (arg2) {
       POST_WRITE(arg2, sizeof(unsigned));
       if (arg1)
-        POST_WRITE(arg1, *(unsigned *)arg2);
+        POST_WRITE(arg1, *(unsigned*)arg2);
     }
   }
 }
@@ -2046,8 +2046,8 @@ POST_SYSCALL(recv)(long res, void *buf, long len, long flags) {
 }
 
 PRE_SYSCALL(recvfrom)
-(long arg0, void *buf, long len, long flags, sanitizer_kernel_sockaddr *arg4,
- void *arg5) {
+(long arg0, void* buf, long len, long flags, sanitizer_kernel_sockaddr* arg4,
+ void* arg5) {
   if (arg4 && arg5)
     PRE_READ(arg5, sizeof(unsigned));
 }
@@ -2060,7 +2060,7 @@ POST_SYSCALL(recvfrom)
       POST_WRITE(buf, res);
     if (arg4 && arg5) {
       POST_WRITE(arg5, sizeof(unsigned));
-      POST_WRITE(arg4, *(unsigned *)arg5);
+      POST_WRITE(arg4, *(unsigned*)arg5);
     }
   }
 }
