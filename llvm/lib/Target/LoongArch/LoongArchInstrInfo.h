@@ -139,6 +139,9 @@ public:
                      MachineRegisterInfo *MRI) const override;
 
 protected:
+  std::optional<DestSourcePair>
+  isCopyInstrImpl(const MachineInstr &MI) const override;
+
   const LoongArchSubtarget &STI;
 };
 
