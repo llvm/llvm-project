@@ -335,12 +335,10 @@ constexpr ParamRange argsFrom(unsigned I) { return {I, std::nullopt}; }
 
 enum class GuardKind {
   Any,
-  /// Parameter 0 is passed by value, such as an iterator position/hint (e.g.
-  /// vector::emplace, forward_list::emplace_after, map::emplace_hint, hinted
-  /// try_emplace/insert_or_assign) or `std::initializer_list`
-  /// (optional::emplace). Assumes the stored value/key is never passed by value
-  /// in position 0 (emplace forwards via `Args&&...` and
-  /// try_emplace/insert_or_assign take `key_type` by reference).
+  /// Parameter 0 is passed by value, used for `try_emplace` where hinted
+  /// `(const_iterator hint, key, Args&&...)` and unhinted `(key, Args&&...)`
+  /// are variadic overloads with overlapping arities on the same container.
+  /// Assumes `key_type` is never passed by value in position 0.
   LeadingByVal,
 };
 
@@ -354,9 +352,8 @@ constexpr RuleGuard anyArgs(StringRef ReqMember = {},
                             std::optional<unsigned> Arity = std::nullopt) {
   return {GuardKind::Any, ReqMember, Arity};
 }
-constexpr RuleGuard leadingByVal(StringRef ReqMember = {},
-                                 std::optional<unsigned> Arity = std::nullopt) {
-  return {GuardKind::LeadingByVal, ReqMember, Arity};
+constexpr RuleGuard leadingByVal(StringRef ReqMember = {}) {
+  return {GuardKind::LeadingByVal, ReqMember, std::nullopt};
 }
 
 struct TypeSlot {
@@ -420,35 +417,28 @@ constexpr StdCaptureRule StdCaptureRules[] = {
     // piecewise_construct.
     methodRule("emplace_back", anyArgs(), capture(argsFrom(0), ValueType)),
     methodRule("emplace_front", anyArgs(), capture(argsFrom(0), ValueType)),
-    methodRule("emplace_after", leadingByVal(),
-               capture(argsFrom(1), ValueType)),
-    methodRule("emplace_after", anyArgs(), capture(argsFrom(0), ValueType)),
-    methodRule("emplace", leadingByVal("mapped_type", /*Arity=*/3),
-               capture(arg(1), KeyType), capture(arg(2), MappedType)),
-    methodRule("emplace", leadingByVal("mapped_type")),
+    methodRule("emplace_after", anyArgs(), capture(argsFrom(1), ValueType)),
     methodRule("emplace", anyArgs("mapped_type", /*Arity=*/2),
                capture(arg(0), KeyType), capture(arg(1), MappedType)),
     methodRule("emplace", anyArgs("mapped_type")),
-    methodRule("emplace", leadingByVal(), capture(argsFrom(1), ValueType)),
     methodRule("emplace", anyArgs(), capture(argsFrom(0), ValueType)),
-    methodRule("emplace_hint", leadingByVal("mapped_type", /*Arity=*/3),
+    methodRule("emplace_hint", anyArgs("mapped_type", /*Arity=*/3),
                capture(arg(1), KeyType), capture(arg(2), MappedType)),
-    methodRule("emplace_hint", leadingByVal("mapped_type")),
-    methodRule("emplace_hint", anyArgs("mapped_type", /*Arity=*/2),
-               capture(arg(0), KeyType), capture(arg(1), MappedType)),
     methodRule("emplace_hint", anyArgs("mapped_type")),
-    methodRule("emplace_hint", leadingByVal(), capture(argsFrom(1), ValueType)),
-    methodRule("emplace_hint", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("emplace_hint", anyArgs(), capture(argsFrom(1), ValueType)),
 
     // Map key + mapped methods.
+    // try_emplace is variadic in both its hinted and unhinted overloads, so
+    // arity alone cannot distinguish `(key, args...)` from `(hint, key,
+    // args...)`.
     methodRule("try_emplace", leadingByVal("mapped_type"),
                capture(arg(1), KeyType), capture(argsFrom(2), MappedType)),
     methodRule("try_emplace", anyArgs("mapped_type"), capture(arg(0), KeyType),
                capture(argsFrom(1), MappedType)),
-    methodRule("insert_or_assign", leadingByVal("mapped_type"),
-               capture(arg(1), KeyType), capture(argsFrom(2), MappedType)),
-    methodRule("insert_or_assign", anyArgs("mapped_type"),
-               capture(arg(0), KeyType), capture(argsFrom(1), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type", /*Arity=*/3),
+               capture(arg(1), KeyType), capture(arg(2), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type", /*Arity=*/2),
+               capture(arg(0), KeyType), capture(arg(1), MappedType)),
 };
 
 QualType lookupMemberType(ASTContext &Context, const CXXRecordDecl *RD,
