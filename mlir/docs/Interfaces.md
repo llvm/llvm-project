@@ -269,7 +269,10 @@ public:
     return getImpl()->exampleInterfaceHook(getOperation());
   }
   unsigned exampleStaticInterfaceHook() const {
-    return getImpl()->exampleStaticInterfaceHook(getOperation()->getName());
+    return getImpl()->exampleStaticInterfaceHook();
+  }
+  static unsigned exampleStaticInterfaceHook(OperationName name) {
+    return getInterfaceForStaticMethod(name)->exampleStaticInterfaceHook();
   }
 };
 
@@ -495,6 +498,11 @@ comprised of the following components:
         etc.
 *   C++ Namespace (`cppNamespace`)
     -   The C++ namespace that the interface class should be generated in.
+*   C++ Includes (Optional: `cppIncludes`)
+    -   The C++ headers declaring the interface class, as written in an
+        `#include` directive (e.g. `["mlir/Interfaces/SideEffectInterfaces.h"]`).
+    -   Generated declarations of attributes, operations, types, and interfaces
+        using this interface include these headers.
 *   Methods (`methods`)
     -   The list of interface hook methods that are defined by the IR object.
     -   The structure of these methods is defined below.
@@ -535,6 +543,19 @@ comprised of the following components:
 `InterfaceMethod` and `StaticInterfaceMethod` both define methods on an
 attr/op/type interface. `InterfaceMethod` models an instance method, while
 `StaticInterfaceMethod` models a static method in the derived IR object class.
+
+To call a static operation interface method without an instance, pass the
+operation's `OperationName` as the first argument. For example:
+
+```c++
+OperationName allocName("memref.alloc", builder.getContext());
+auto dealloc = bufferization::AllocationOpInterface::buildDealloc(
+    allocName, builder, buffer);
+```
+
+The named operation must implement the interface in its context. Lookup
+includes externally attached models and dialect-provided fallbacks.
+
 For an operation interface method whose body only needs the raw `Operation *`,
 use `$_raw_op` in the `InterfaceMethod` body. The model callback is then
 generated once per interface rather than once per concrete operation type.

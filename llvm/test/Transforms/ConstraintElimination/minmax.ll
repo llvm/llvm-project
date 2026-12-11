@@ -306,9 +306,8 @@ define i1 @smin_branchless(i32 %x, i32 %y) {
 ; CHECK-SAME: (i32 [[X:%.*]], i32 [[Y:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[MIN:%.*]] = call i32 @llvm.smin.i32(i32 [[X]], i32 [[Y]])
-; CHECK-NEXT:    [[CMP1:%.*]] = icmp sle i32 [[MIN]], [[X]]
 ; CHECK-NEXT:    [[CMP2:%.*]] = icmp sgt i32 [[MIN]], [[X]]
-; CHECK-NEXT:    [[RET:%.*]] = xor i1 [[CMP1]], [[CMP2]]
+; CHECK-NEXT:    [[RET:%.*]] = xor i1 true, [[CMP2]]
 ; CHECK-NEXT:    ret i1 [[RET]]
 ;
 entry:
@@ -722,3 +721,767 @@ declare i32 @llvm.smin.i32(i32, i32)
 declare i32 @llvm.smax.i32(i32, i32)
 declare i32 @llvm.umin.i32(i32, i32)
 declare i32 @llvm.umax.i32(i32, i32)
+
+define i1 @smax_le_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_le_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sle i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sle i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp sle i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sle i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sle i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_gt_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_gt_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sle i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sle i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sgt i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp sle i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sle i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sgt i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_ge_swapped_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_ge_swapped_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sle i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sle i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp sle i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sle i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sge i32 %c, %m
+  ret i1 %r
+}
+
+define i1 @smax_le_one_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_le_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sle i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp sle i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sle i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smin_ge_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smin_ge_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sge i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sge i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp sge i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sge i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smin_le_swapped_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smin_le_swapped_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sge i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sge i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp sge i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sge i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %r = icmp sle i32 %c, %m
+  ret i1 %r
+}
+
+define i1 @smin_lt_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smin_lt_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sge i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sge i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp sge i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sge i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %r = icmp slt i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smin_ge_one_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smin_ge_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sge i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sge i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp sge i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_ge_one_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_ge_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sge i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp sge i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smin_le_one_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smin_le_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp sle i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = icmp sle i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %r = icmp sle i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_ge_no_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_ge_no_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sge i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_le_with_other_terms(i32 %x, i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_le_with_other_terms
+; CHECK-SAME: (i32 [[X:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[XZ:%.*]] = icmp sle i32 [[X]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[XZ]])
+; CHECK-NEXT:    [[AC:%.*]] = icmp sle i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp sle i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nsw i32 [[X]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %xz = icmp sle i32 %x, 0
+  call void @llvm.assume(i1 %xz)
+  %ac = icmp sle i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp sle i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %s = add nsw i32 %x, %m
+  %r = icmp sle i32 %s, %c
+  ret i1 %r
+}
+
+define i1 @umax_le_both_sides(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @umax_le_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = icmp ule i32 [[A]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC]])
+; CHECK-NEXT:    [[BC:%.*]] = icmp ule i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[M]], [[C]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ac = icmp ule i32 %a, %c
+  call void @llvm.assume(i1 %ac)
+  %bc = icmp ule i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.umax.i32(i32 %a, i32 %b)
+  %r = icmp sle i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smax_ge_second_side(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_ge_second_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[BC:%.*]] = icmp sge i32 [[B]], [[C]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %bc = icmp sge i32 %b, %c
+  call void @llvm.assume(i1 %bc)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %r = icmp sge i32 %m, %c
+  ret i1 %r
+}
+
+define i1 @smin_of_smax_le(i32 %a, i32 %b, i32 %c, i32 %d) {
+; CHECK-LABEL: define i1 @smin_of_smax_le
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AD:%.*]] = icmp sle i32 [[A]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AD]])
+; CHECK-NEXT:    [[BD:%.*]] = icmp sle i32 [[B]], [[D]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BD]])
+; CHECK-NEXT:    [[MX:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[MN:%.*]] = call i32 @llvm.smin.i32(i32 [[MX]], i32 [[C]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[MN]], [[D]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ad = icmp sle i32 %a, %d
+  call void @llvm.assume(i1 %ad)
+  %bd = icmp sle i32 %b, %d
+  call void @llvm.assume(i1 %bd)
+  %mx = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %mn = call i32 @llvm.smin.i32(i32 %mx, i32 %c)
+  %r = icmp sle i32 %mn, %d
+  ret i1 %r
+}
+
+define i1 @smax_three_levels_le(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e) {
+; CHECK-LABEL: define i1 @smax_three_levels_le
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i32 [[D:%.*]], i32 [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AE:%.*]] = icmp sle i32 [[A]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AE]])
+; CHECK-NEXT:    [[BE:%.*]] = icmp sle i32 [[B]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BE]])
+; CHECK-NEXT:    [[CE:%.*]] = icmp sle i32 [[C]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CE]])
+; CHECK-NEXT:    [[DE:%.*]] = icmp sle i32 [[D]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[DE]])
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smax.i32(i32 [[M1]], i32 [[C]])
+; CHECK-NEXT:    [[M3:%.*]] = call i32 @llvm.smax.i32(i32 [[M2]], i32 [[D]])
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[M3]], [[E]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ae = icmp sle i32 %a, %e
+  call void @llvm.assume(i1 %ae)
+  %be = icmp sle i32 %b, %e
+  call void @llvm.assume(i1 %be)
+  %ce = icmp sle i32 %c, %e
+  call void @llvm.assume(i1 %ce)
+  %de = icmp sle i32 %d, %e
+  call void @llvm.assume(i1 %de)
+  %m1 = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %m2 = call i32 @llvm.smax.i32(i32 %m1, i32 %c)
+  %m3 = call i32 @llvm.smax.i32(i32 %m2, i32 %d)
+  %r = icmp sle i32 %m3, %e
+  ret i1 %r
+}
+
+define i1 @smax_substitute_overflow(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_substitute_overflow
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = mul nsw i64 [[X]], 1099511627776
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[Z]])
+; CHECK-NEXT:    [[D:%.*]] = mul nsw i64 [[M]], 1073741824
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %a = mul nsw i64 %x, 1099511627776
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %z)
+  %d = mul nsw i64 %m, 1073741824
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @smin_coeff_trunc_or(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smin_coeff_trunc_or
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[XOK:%.*]] = icmp sle i64 [[X]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[XOK]])
+; CHECK-NEXT:    [[ZOK:%.*]] = icmp sle i64 [[Z]], 100
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ZOK]])
+; CHECK-NEXT:    [[YOK:%.*]] = icmp sge i64 [[Y]], 1
+; CHECK-NEXT:    call void @llvm.assume(i1 [[YOK]])
+; CHECK-NEXT:    [[A:%.*]] = mul nsw i64 [[X]], 1099511627776
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smin.i64(i64 [[A]], i64 [[Z]])
+; CHECK-NEXT:    [[D:%.*]] = mul nsw i64 [[M]], 1073741824
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %xok = icmp sle i64 %x, 4
+  call void @llvm.assume(i1 %xok)
+  %zok = icmp sle i64 %z, 100
+  call void @llvm.assume(i1 %zok)
+  %yok = icmp sge i64 %y, 1
+  call void @llvm.assume(i1 %yok)
+  %a = mul nsw i64 %x, 1099511627776 ; 2^40
+  %m = call i64 @llvm.smin.i64(i64 %a, i64 %z)
+  %d = mul nsw i64 %m, 1073741824 ; 2^30
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @smax_side_mul_coef_wraps(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_side_mul_coef_wraps
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CY:%.*]] = icmp sgt i64 [[Y]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CY]])
+; CHECK-NEXT:    [[A:%.*]] = mul nsw i64 [[X]], 1099511627776
+; CHECK-NEXT:    [[B:%.*]] = mul nsw i64 [[Z]], 1099511627776
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[D:%.*]] = mul nsw i64 [[M]], 1073741824
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %cy = icmp sgt i64 %y, 0
+  call void @llvm.assume(i1 %cy)
+  %a = mul nsw i64 %x, 1099511627776
+  %b = mul nsw i64 %z, 1099511627776
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %b)
+  %d = mul nsw i64 %m, 1073741824
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @smax_side_add_rest_wraps(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_side_add_rest_wraps
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CX:%.*]] = icmp sle i64 [[X]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CX]])
+; CHECK-NEXT:    [[CZ:%.*]] = icmp sle i64 [[Z]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CZ]])
+; CHECK-NEXT:    [[CY:%.*]] = icmp sge i64 [[Y]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CY]])
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[X]], 3
+; CHECK-NEXT:    [[B:%.*]] = add nsw i64 [[Z]], 3
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[D:%.*]] = add nsw i64 [[M]], 9223372036854775806
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %cx = icmp sle i64 %x, 0
+  call void @llvm.assume(i1 %cx)
+  %cz = icmp sle i64 %z, 0
+  call void @llvm.assume(i1 %cz)
+  %cy = icmp sge i64 %y, 0
+  call void @llvm.assume(i1 %cy)
+  %a = add nsw i64 %x, 3
+  %b = add nsw i64 %z, 3
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %b)
+  %d = add nsw i64 %m, 9223372036854775806
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @smax_side_negate_overflow(i64 %x, i64 %z, i64 %y) {
+; CHECK-LABEL: define i1 @smax_side_negate_overflow
+; CHECK-SAME: (i64 [[X:%.*]], i64 [[Z:%.*]], i64 [[Y:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[X]], -4611686018427387904
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[A]], i64 [[Z]])
+; CHECK-NEXT:    [[D:%.*]] = add nsw i64 [[M]], -4611686018427387904
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[D]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %a = add nsw i64 %x, -4611686018427387904
+  %m = call i64 @llvm.smax.i64(i64 %a, i64 %z)
+  %d = add nsw i64 %m, -4611686018427387904
+  %r = icmp slt i64 %d, %y
+  ret i1 %r
+}
+
+define i1 @slt_offset_overflow(i64 %x) {
+; CHECK-LABEL: define i1 @slt_offset_overflow
+; CHECK-SAME: (i64 [[X:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[X]], 9223372036854775806
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i64 [[A]], -5
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %a = add nsw i64 %x, 9223372036854775806
+  %r = icmp slt i64 %a, -5
+  ret i1 %r
+}
+
+define i1 @smin_plus_smax_second_split(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @smin_plus_smax_second_split
+; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = add nsw i32 [[A]], [[C]]
+; CHECK-NEXT:    [[AC_E:%.*]] = icmp sle i32 [[AC]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC_E]])
+; CHECK-NEXT:    [[AD:%.*]] = add nsw i32 [[A]], [[D]]
+; CHECK-NEXT:    [[AD_E:%.*]] = icmp sle i32 [[AD]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AD_E]])
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
+; CHECK-NEXT:    [[S:%.*]] = add nsw i32 [[M1]], [[M2]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = add nsw i32 %a, %c
+  %ac.e = icmp sle i32 %ac, %e
+  call void @llvm.assume(i1 %ac.e)
+  %ad = add nsw i32 %a, %d
+  %ad.e = icmp sle i32 %ad, %e
+  call void @llvm.assume(i1 %ad.e)
+  %m1 = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %m2 = call i32 @llvm.smax.i32(i32 %c, i32 %d)
+  %s = add nsw i32 %m1, %m2
+  %r = icmp sle i32 %s, %e
+  ret i1 %r
+}
+
+define i1 @smax_plus_smin_first_split(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @smax_plus_smin_first_split
+; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AC:%.*]] = add nsw i32 [[A]], [[C]]
+; CHECK-NEXT:    [[AC_E:%.*]] = icmp sle i32 [[AC]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AC_E]])
+; CHECK-NEXT:    [[AD:%.*]] = add nsw i32 [[A]], [[D]]
+; CHECK-NEXT:    [[AD_E:%.*]] = icmp sle i32 [[AD]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AD_E]])
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
+; CHECK-NEXT:    [[S:%.*]] = add nsw i32 [[M2]], [[M1]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ac = add nsw i32 %a, %c
+  %ac.e = icmp sle i32 %ac, %e
+  call void @llvm.assume(i1 %ac.e)
+  %ad = add nsw i32 %a, %d
+  %ad.e = icmp sle i32 %ad, %e
+  call void @llvm.assume(i1 %ad.e)
+  %m1 = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %m2 = call i32 @llvm.smax.i32(i32 %c, i32 %d)
+  %s = add nsw i32 %m2, %m1
+  %r = icmp sle i32 %s, %e
+  ret i1 %r
+}
+
+define i1 @neg_smin_both_sides(i32 %a, i32 %b, i32 %e, i32 %f) {
+; CHECK-LABEL: define i1 @neg_smin_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]], i32 [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[EA:%.*]] = sub nsw i32 [[E]], [[A]]
+; CHECK-NEXT:    [[EA_F:%.*]] = icmp sle i32 [[EA]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[EA_F]])
+; CHECK-NEXT:    [[EB:%.*]] = sub nsw i32 [[E]], [[B]]
+; CHECK-NEXT:    [[EB_F:%.*]] = icmp sle i32 [[EB]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[EB_F]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = sub nsw i32 [[E]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ea = sub nsw i32 %e, %a
+  %ea.f = icmp sle i32 %ea, %f
+  call void @llvm.assume(i1 %ea.f)
+  %eb = sub nsw i32 %e, %b
+  %eb.f = icmp sle i32 %eb, %f
+  call void @llvm.assume(i1 %eb.f)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %s = sub nsw i32 %e, %m
+  %r = icmp sle i32 %s, %f
+  ret i1 %r
+}
+
+define i1 @neg_smin_one_side(i32 %a, i32 %b, i32 %e, i32 %f) {
+; CHECK-LABEL: define i1 @neg_smin_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]], i32 [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[EA:%.*]] = sub nsw i32 [[E]], [[A]]
+; CHECK-NEXT:    [[EA_F:%.*]] = icmp sle i32 [[EA]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[EA_F]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = sub nsw i32 [[E]], [[M]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[S]], [[F]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ea = sub nsw i32 %e, %a
+  %ea.f = icmp sle i32 %ea, %f
+  call void @llvm.assume(i1 %ea.f)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %s = sub nsw i32 %e, %m
+  %r = icmp sle i32 %s, %f
+  ret i1 %r
+}
+
+define i1 @neg_smax_one_side(i32 %a, i32 %b, i32 %e, i32 %f) {
+; CHECK-LABEL: define i1 @neg_smax_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]], i32 [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[EA:%.*]] = sub nsw i32 [[E]], [[A]]
+; CHECK-NEXT:    [[EA_F:%.*]] = icmp sle i32 [[EA]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[EA_F]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = sub nsw i32 [[E]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ea = sub nsw i32 %e, %a
+  %ea.f = icmp sle i32 %ea, %f
+  call void @llvm.assume(i1 %ea.f)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %s = sub nsw i32 %e, %m
+  %r = icmp sle i32 %s, %f
+  ret i1 %r
+}
+
+define i1 @neg_smax_no_side(i32 %a, i32 %b, i32 %e, i32 %f) {
+; CHECK-LABEL: define i1 @neg_smax_no_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]], i32 [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = sub nsw i32 [[E]], [[M]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[S]], [[F]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %s = sub nsw i32 %e, %m
+  %r = icmp sle i32 %s, %f
+  ret i1 %r
+}
+
+define i1 @smax_twice_both_sides(i32 %a, i32 %b, i32 %e) {
+; CHECK-LABEL: define i1 @smax_twice_both_sides
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AA:%.*]] = add nsw i32 [[A]], [[A]]
+; CHECK-NEXT:    [[AA_E:%.*]] = icmp sle i32 [[AA]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AA_E]])
+; CHECK-NEXT:    [[BB:%.*]] = add nsw i32 [[B]], [[B]]
+; CHECK-NEXT:    [[BB_E:%.*]] = icmp sle i32 [[BB]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BB_E]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nsw i32 [[M]], [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %aa = add nsw i32 %a, %a
+  %aa.e = icmp sle i32 %aa, %e
+  call void @llvm.assume(i1 %aa.e)
+  %bb = add nsw i32 %b, %b
+  %bb.e = icmp sle i32 %bb, %e
+  call void @llvm.assume(i1 %bb.e)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %s = add nsw i32 %m, %m
+  %r = icmp sle i32 %s, %e
+  ret i1 %r
+}
+
+define i1 @smax_twice_one_side(i32 %a, i32 %b, i32 %e) {
+; CHECK-LABEL: define i1 @smax_twice_one_side
+; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AA:%.*]] = add nsw i32 [[A]], [[A]]
+; CHECK-NEXT:    [[AA_E:%.*]] = icmp sle i32 [[AA]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AA_E]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nsw i32 [[M]], [[M]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[S]], [[E]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %aa = add nsw i32 %a, %a
+  %aa.e = icmp sle i32 %aa, %e
+  call void @llvm.assume(i1 %aa.e)
+  %m = call i32 @llvm.smax.i32(i32 %a, i32 %b)
+  %s = add nsw i32 %m, %m
+  %r = icmp sle i32 %s, %e
+  ret i1 %r
+}
+
+define i1 @minmax_split_under_limit(i32 noundef %x1, i32 noundef %y1, i32 noundef %x2, i32 noundef %y2, i32 noundef %x3, i32 noundef %y3, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @minmax_split_under_limit
+; CHECK-SAME: (i32 noundef [[X1:%.*]], i32 noundef [[Y1:%.*]], i32 noundef [[X2:%.*]], i32 noundef [[Y2:%.*]], i32 noundef [[X3:%.*]], i32 noundef [[Y3:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.smin.i32(i32 [[X1]], i32 [[Y1]])
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smin.i32(i32 [[X2]], i32 [[Y2]])
+; CHECK-NEXT:    [[M3:%.*]] = call i32 @llvm.smin.i32(i32 [[X3]], i32 [[Y3]])
+; CHECK-NEXT:    [[MX:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
+; CHECK-NEXT:    [[AC1:%.*]] = add nsw i32 [[X1]], [[X2]]
+; CHECK-NEXT:    [[AC2:%.*]] = add nsw i32 [[AC1]], [[X3]]
+; CHECK-NEXT:    [[AC3:%.*]] = add nsw i32 [[AC2]], [[C]]
+; CHECK-NEXT:    [[C_E:%.*]] = icmp sle i32 [[AC3]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C_E]])
+; CHECK-NEXT:    [[AD1:%.*]] = add nsw i32 [[X1]], [[X2]]
+; CHECK-NEXT:    [[AD2:%.*]] = add nsw i32 [[AD1]], [[X3]]
+; CHECK-NEXT:    [[AD3:%.*]] = add nsw i32 [[AD2]], [[D]]
+; CHECK-NEXT:    [[D_E:%.*]] = icmp sle i32 [[AD3]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[D_E]])
+; CHECK-NEXT:    [[S1:%.*]] = add nsw i32 [[M1]], [[M2]]
+; CHECK-NEXT:    [[S2:%.*]] = add nsw i32 [[S1]], [[M3]]
+; CHECK-NEXT:    [[S3:%.*]] = add nsw i32 [[S2]], [[MX]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %m1 = call i32 @llvm.smin.i32(i32 %x1, i32 %y1)
+  %m2 = call i32 @llvm.smin.i32(i32 %x2, i32 %y2)
+  %m3 = call i32 @llvm.smin.i32(i32 %x3, i32 %y3)
+  %mx = call i32 @llvm.smax.i32(i32 %c, i32 %d)
+  %ac1 = add nsw i32 %x1, %x2
+  %ac2 = add nsw i32 %ac1, %x3
+  %ac3 = add nsw i32 %ac2, %c
+  %c.e = icmp sle i32 %ac3, %e
+  call void @llvm.assume(i1 %c.e)
+  %ad1 = add nsw i32 %x1, %x2
+  %ad2 = add nsw i32 %ad1, %x3
+  %ad3 = add nsw i32 %ad2, %d
+  %d.e = icmp sle i32 %ad3, %e
+  call void @llvm.assume(i1 %d.e)
+  %s1 = add nsw i32 %m1, %m2
+  %s2 = add nsw i32 %s1, %m3
+  %s3 = add nsw i32 %s2, %mx
+  %r = icmp sle i32 %s3, %e
+  ret i1 %r
+}
+
+define i1 @minmax_split_over_limit(i32 noundef %x1, i32 noundef %y1, i32 noundef %x2, i32 noundef %y2, i32 noundef %x3, i32 noundef %y3, i32 noundef %x4, i32 noundef %y4, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @minmax_split_over_limit
+; CHECK-SAME: (i32 noundef [[X1:%.*]], i32 noundef [[Y1:%.*]], i32 noundef [[X2:%.*]], i32 noundef [[Y2:%.*]], i32 noundef [[X3:%.*]], i32 noundef [[Y3:%.*]], i32 noundef [[X4:%.*]], i32 noundef [[Y4:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.smin.i32(i32 [[X1]], i32 [[Y1]])
+; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smin.i32(i32 [[X2]], i32 [[Y2]])
+; CHECK-NEXT:    [[M3:%.*]] = call i32 @llvm.smin.i32(i32 [[X3]], i32 [[Y3]])
+; CHECK-NEXT:    [[M4:%.*]] = call i32 @llvm.smin.i32(i32 [[X4]], i32 [[Y4]])
+; CHECK-NEXT:    [[MX:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
+; CHECK-NEXT:    [[AC1:%.*]] = add nsw i32 [[X1]], [[X2]]
+; CHECK-NEXT:    [[AC2:%.*]] = add nsw i32 [[AC1]], [[X3]]
+; CHECK-NEXT:    [[AC3:%.*]] = add nsw i32 [[AC2]], [[X4]]
+; CHECK-NEXT:    [[AC4:%.*]] = add nsw i32 [[AC3]], [[C]]
+; CHECK-NEXT:    [[C_E:%.*]] = icmp sle i32 [[AC4]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C_E]])
+; CHECK-NEXT:    [[AD1:%.*]] = add nsw i32 [[X1]], [[X2]]
+; CHECK-NEXT:    [[AD2:%.*]] = add nsw i32 [[AD1]], [[X3]]
+; CHECK-NEXT:    [[AD3:%.*]] = add nsw i32 [[AD2]], [[X4]]
+; CHECK-NEXT:    [[AD4:%.*]] = add nsw i32 [[AD3]], [[D]]
+; CHECK-NEXT:    [[D_E:%.*]] = icmp sle i32 [[AD4]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[D_E]])
+; CHECK-NEXT:    [[S1:%.*]] = add nsw i32 [[M1]], [[M2]]
+; CHECK-NEXT:    [[S2:%.*]] = add nsw i32 [[S1]], [[M3]]
+; CHECK-NEXT:    [[S3:%.*]] = add nsw i32 [[S2]], [[M4]]
+; CHECK-NEXT:    [[S4:%.*]] = add nsw i32 [[S3]], [[MX]]
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i32 [[S4]], [[E]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %m1 = call i32 @llvm.smin.i32(i32 %x1, i32 %y1)
+  %m2 = call i32 @llvm.smin.i32(i32 %x2, i32 %y2)
+  %m3 = call i32 @llvm.smin.i32(i32 %x3, i32 %y3)
+  %m4 = call i32 @llvm.smin.i32(i32 %x4, i32 %y4)
+  %mx = call i32 @llvm.smax.i32(i32 %c, i32 %d)
+  %ac1 = add nsw i32 %x1, %x2
+  %ac2 = add nsw i32 %ac1, %x3
+  %ac3 = add nsw i32 %ac2, %x4
+  %ac4 = add nsw i32 %ac3, %c
+  %c.e = icmp sle i32 %ac4, %e
+  call void @llvm.assume(i1 %c.e)
+  %ad1 = add nsw i32 %x1, %x2
+  %ad2 = add nsw i32 %ad1, %x3
+  %ad3 = add nsw i32 %ad2, %x4
+  %ad4 = add nsw i32 %ad3, %d
+  %d.e = icmp sle i32 %ad4, %e
+  call void @llvm.assume(i1 %d.e)
+  %s1 = add nsw i32 %m1, %m2
+  %s2 = add nsw i32 %s1, %m3
+  %s3 = add nsw i32 %s2, %m4
+  %s4 = add nsw i32 %s3, %mx
+  %r = icmp sle i32 %s4, %e
+  ret i1 %r
+}

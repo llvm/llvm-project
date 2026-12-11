@@ -52,7 +52,7 @@ int main(void) {
 // CHECK-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CHECK-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CHECK-DAG: [[RVAR0]] = load ptr, ptr @objects
-// CHECK-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 1
+// CHECK-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} {{4|8}}
 // CHECK-DAG: [[RVAR00]] = load ptr, ptr @objects
 
 // CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
@@ -74,13 +74,13 @@ int main(void) {
 // CHECK-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CHECK-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CHECK-DAG: [[RVAR0]] = load ptr, ptr [[RVAR00:[^,]+]]
-// CHECK-DAG: [[RVAR00]] = getelementptr inbounds nuw %struct.MyObject, ptr [[RVAR000:%[^,]+]], i32 0, i32 0
-// CHECK-DAG: [[RVAR000]] = getelementptr inbounds %struct.MyObject, ptr [[RVAR0000:%[^,]+]], i{{.*}} 1
+// CHECK-DAG: [[RVAR00]] = getelementptr inbounds nuw i8, ptr [[RVAR000:%[^,]+]], {{i32|i64}} 0
+// CHECK-DAG: [[RVAR000]] = getelementptr inbounds i8, ptr [[RVAR0000:%[^,]+]], i{{.*}} {{4|8}}
 // CHECK-DAG: [[RVAR0000]] = load ptr, ptr @objects
-// CHECK-DAG: [[SEC0]] = getelementptr inbounds nuw i32, ptr [[SEC00:%.*]], i{{.*}} 0
+// CHECK-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.*]], i{{.*}} 0
 // CHECK-DAG: [[SEC00]] = load ptr, ptr [[SEC000:[^,]+]]
-// CHECK-DAG: [[SEC000]] = getelementptr inbounds nuw %struct.MyObject, ptr [[SEC0000:%[^,]+]], i32 0, i32 0
-// CHECK-DAG: [[SEC0000]] = getelementptr inbounds %struct.MyObject, ptr [[SEC00000:%[^,]+]], i{{.*}} 1
+// CHECK-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr [[SEC0000:%[^,]+]], {{i32|i64}} 0
+// CHECK-DAG: [[SEC0000]] = getelementptr inbounds i8, ptr [[SEC00000:%[^,]+]], i{{.*}} {{4|8}}
 // CHECK-DAG: [[SEC00000]] = load ptr, ptr @objects
 
 // CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1

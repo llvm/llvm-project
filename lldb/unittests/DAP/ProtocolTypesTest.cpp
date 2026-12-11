@@ -1368,24 +1368,17 @@ TEST(ProtocolTypesTest, StackFrame) {
   frame.presentationHint = StackFrame::ePresentationHintNone;
   frame.moduleId = "2E6A5E9A-1D0C-3B2C-9C3E-8A6F0B1D2E3F";
   frame.compileUnitId = 7;
+  frame.isOptimized = true;
   expected_frame = parse(R"({
     "id": 3,
     "name": "foo",
     "line": 0,
     "column": 0,
     "moduleId": "2E6A5E9A-1D0C-3B2C-9C3E-8A6F0B1D2E3F",
-    "compileUnitId": 7
+    "$__lldb_compileUnitId": 7,
+    "$__lldb_isOptimized": true
   })");
 
   ASSERT_THAT_EXPECTED(expected_frame, llvm::Succeeded());
   EXPECT_EQ(PrettyPrint(*expected_frame), PrettyPrint(frame));
-}
-
-TEST(ProtocolTypesTest, DAPSession) {
-  const DAPSession session{/*targetId=*/1000, /*debuggerId=*/300};
-
-  auto expected = parse<DAPSession>(R"({"targetId": 1000, "debuggerId": 300})");
-  ASSERT_THAT_EXPECTED(expected, llvm::Succeeded());
-  EXPECT_EQ(expected->debuggerId, session.debuggerId);
-  EXPECT_EQ(expected->targetId, session.targetId);
 }

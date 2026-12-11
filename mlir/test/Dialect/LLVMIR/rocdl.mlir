@@ -53,6 +53,8 @@ func.func @rocdl_special_regs() -> i32 {
   %11 = rocdl.cluster.workgroup.id.z : i32
   // CHECK: rocdl.wave.id : i32
   %12 = rocdl.wave.id : i32
+  // CHECK: rocdl.dispatch.index : i32
+  %13 = rocdl.dispatch.index : i32
   llvm.return %0 : i32
 }
 
@@ -1341,15 +1343,22 @@ llvm.func @rocdl.s.wait.tensorcnt() {
 
 llvm.func @rocdl.asyncmark() {
   // CHECK-LABEL: rocdl.asyncmark
-  // CHECK: rocdl.asyncmark
+  // `all` is the default, so it is not printed.
+  // CHECK: rocdl.asyncmark{{$}}
+  // CHECK: rocdl.asyncmark{{$}}
+  // CHECK: rocdl.asyncmark stages = tensor|global_load_async_to_lds_mcast{{$}}
   rocdl.asyncmark
+  rocdl.asyncmark stages = all
+  rocdl.asyncmark stages = global_load_async_to_lds_mcast|tensor
   llvm.return
 }
 
 llvm.func @rocdl.wait.asyncmark() {
   // CHECK-LABEL: rocdl.wait.asyncmark
-  // CHECK: rocdl.wait.asyncmark 0
+  // CHECK: rocdl.wait.asyncmark 0{{$}}
+  // CHECK: rocdl.wait.asyncmark 2 stages = global_load_async_to_lds|buffer_global_load{{$}}
   rocdl.wait.asyncmark 0
+  rocdl.wait.asyncmark 2 stages = global_load_async_to_lds|buffer_global_load
   llvm.return
 }
 

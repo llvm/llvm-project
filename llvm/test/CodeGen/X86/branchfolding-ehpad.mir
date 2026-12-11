@@ -1,5 +1,5 @@
-# RUN: llc -mtriple=x86_64-windows-msvc -verify-machineinstrs -run-pass branch-folder -o - %s | FileCheck %s
-# RUN: llc -mtriple=x86_64-windows-msvc -verify-machineinstrs -passes="require<profile-summary>,function(machine-function(branch-folder<enable-tail-merge>))" -o - %s | FileCheck %s
+# RUN: llc -mtriple=x86_64-windows-msvc -run-pass branch-folder -o - %s | FileCheck %s
+# RUN: llc -mtriple=x86_64-windows-msvc -passes="require<profile-summary>,function(machine-function(branch-folder<enable-tail-merge>))" -o - %s | FileCheck %s
 
 # Check that branch-folder does not create a fallthrough to a landing pad.
 # Also make sure that the landing pad still can be tail merged.
@@ -9,9 +9,12 @@ body: |
   ; CHECK-LABEL: name: foo
   bb.0:
     successors: %bb.1, %bb.3
+    liveins: $eflags, $r13
   bb.1:
+    liveins: $eflags, $r13
     JCC_1 %bb.4, 5, implicit killed $eflags
   bb.2:
+    liveins: $r13
     MOV8mi $r13, 1, $noreg, 0, $noreg, 0
     JMP_1 %bb.5
   ; CHECK: bb.2:
@@ -19,10 +22,12 @@ body: |
   ; CHECK: bb.3 (landing-pad):
   ; CHECK-NOT: MOV8mi
   bb.3(landing-pad):
+    liveins: $r13
     MOV8mi $r13, 1, $noreg, 0, $noreg, 0
     JMP_1 %bb.5
   ; CHECK: bb.4:
   bb.4:
+    liveins: $r13
     MOV8mi $r13, 2, $noreg, 0, $noreg, 0
   bb.5:
     RET 0

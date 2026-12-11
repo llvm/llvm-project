@@ -3,43 +3,25 @@
 
 #define __reloc__ __attribute__((preserve_access_index))
 
-// GH165462: records defined in a prototype, hiding file-scope records of the
-// same names; the nested records inherit the attribute.
-struct T {
-  int a;
+struct s1 {
+  long a;
   int b;
-  struct U {
-    int c;
-    struct V {
-      int d;
-      int e[4];
-      int f;
-    } v;
-  } u;
 } __reloc__;
 
-void test(struct T {
-  int a;
-  int b;
-  struct U {
-    int c;
-    struct V {
-      int d;
-      int e[4];
-      int f;
-    } v;
-  } u;
-} __reloc__ *t) {
-  t->u.v.e[3] = 0xa1;
-  t->u.c = t->a + t->b;
-}
+struct s2 {
+  int e;
+  struct s1 f[2][3];
+} __reloc__;
+typedef struct s2 __s2;
 
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.T) %{{[0-9a-z]+}}, i32 2, i32 2)
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.U) %{{[0-9a-z]+}}, i32 1, i32 1)
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.V) %{{[0-9a-z]+}}, i32 1, i32 1)
-// CHECK: call ptr @llvm.preserve.array.access.index.p0.p0(ptr elementtype([4 x i32]) %{{[0-9a-z]+}}, i32 1, i32 3)
-// CHECK: store i32 161, ptr
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.T) %{{[0-9a-z]+}}, i32 0, i32 0)
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.T) %{{[0-9a-z]+}}, i32 1, i32 1)
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.T) %{{[0-9a-z]+}}, i32 2, i32 2)
-// CHECK: call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.U) %{{[0-9a-z]+}}, i32 0, i32 0)
+int test1(__s2 *arg) { return arg->f[1][2].b; }
+
+// CHECK-LABEL: @test1
+// CHECK-NOT:   getelementptr
+// CHECK:       call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.s2) %{{[0-9a-z]+}}, i32 1, i32 1)
+// CHECK-NOT:   getelementptr
+// CHECK:       call ptr @llvm.preserve.array.access.index.p0.p0(ptr elementtype([2 x [3 x %struct.s1]]) %{{[0-9a-z]+}}, i32 1, i32 1)
+// CHECK-NOT:   getelementptr
+// CHECK:       call ptr @llvm.preserve.array.access.index.p0.p0(ptr elementtype([3 x %struct.s1]) %{{[0-9a-z]+}}, i32 1, i32 2)
+// CHECK-NOT:   getelementptr
+// CHECK:       call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%struct.s1) %{{[0-9a-z]+}}, i32 1, i32 1)

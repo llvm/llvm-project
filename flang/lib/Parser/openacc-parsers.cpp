@@ -97,6 +97,23 @@ TYPE_PARSER(sourced(construct<AccGangArg>(construct<AccGangArg::Static>(
 TYPE_PARSER(
     construct<AccGangArgList>(many(maybe(","_tok) >> Parser<AccGangArg>{})))
 
+// 2.9 vector-arg is one of :
+//   [length:]int-expr
+//   static:size-expr
+//   unroll:size-expr
+TYPE_PARSER(sourced(construct<AccVectorArg>(construct<AccVectorArg::Static>(
+                        "STATIC :" >> Parser<AccSizeExpr>{})) ||
+    construct<AccVectorArg>(
+        construct<AccVectorArg::Unroll>("UNROLL :" >> Parser<AccSizeExpr>{})) ||
+    construct<AccVectorArg>(construct<AccVectorArg::Length>(
+        maybe("LENGTH :"_tok) >> scalarIntExpr))))
+
+// 2.9 vector-arg-list
+TYPE_PARSER(construct<AccVectorArgList>(nonemptyList(Parser<AccVectorArg>{})))
+
+// 2.9.5 seq unroll argument
+TYPE_PARSER(construct<AccSeqArg>("UNROLL :" >> Parser<AccSizeExpr>{}))
+
 // 2.9.1 collapse
 TYPE_PARSER(construct<AccCollapseArg>(
     "FORCE :"_tok >> pure(true) || pure(false), scalarIntConstantExpr))
@@ -339,6 +356,27 @@ TYPE_PARSER(
 // 2.13 Declare constructs
 TYPE_PARSER(sourced(construct<AccDeclarativeDirective>(
     first("DECLARE" >> pure(llvm::acc::Directive::ACCD_declare)))))
+
+// Recovery alternative where a declarative directive cannot appear.
+// The lookahead keeps unrelated OpenACC directives on their existing paths.
+std::optional<Success> MisplacedOpenACCDeclare::Parse(ParseState &state) const {
+  static constexpr auto parser{skipStuffBeforeStatement >>
+      lookAhead("!$ACC "_sptok >> "DECLARE"_tok) >>
+      recovery(
+          fail<Success>(
+              "OpenACC DECLARE directive must appear in the specification part of the scope to which it applies"_err_en_US),
+          startAccLine >>
+              Parser<OpenACCStandaloneDeclarativeConstruct>{} / endAccLine >>
+              ok)};
+  return parser.Parse(state);
+}
+
+std::optional<ErrorRecovery> MisplacedOpenACCDeclareRecovery::Parse(
+    ParseState &state) const {
+  static constexpr auto parser{
+      misplacedOpenACCDeclare >> construct<ErrorRecovery>()};
+  return parser.Parse(state);
+}
 
 // [Clause, [Clause], ...]
 TYPE_PARSER(sourced(construct<AccClauseList>(

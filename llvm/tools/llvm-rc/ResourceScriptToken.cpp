@@ -15,7 +15,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
-#include <algorithm>
 #include <cassert>
 #include <cctype>
 #include <cstdlib>
@@ -306,7 +305,7 @@ bool Tokenizer::canContinueIdentifier() const {
   assert(!streamEof());
   const char CurChar = Data[Pos];
   return std::isalnum(CurChar) || CurChar == '_' || CurChar == '.' ||
-         CurChar == '/' || CurChar == '\\' || CurChar == '-';
+         CurChar == '/' || CurChar == '\\' || CurChar == '-' || CurChar == '+';
 }
 
 bool Tokenizer::canStartInt() const {

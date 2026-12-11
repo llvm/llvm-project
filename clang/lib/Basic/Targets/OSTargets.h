@@ -849,6 +849,7 @@ protected:
     Builder.defineMacro("__TOS_390__");
     Builder.defineMacro("__TOS_MVS__");
     Builder.defineMacro("__XPLINK__");
+    Builder.defineMacro("__CHARSET_LIB");
 
     if (this->PointerWidth == 64)
       Builder.defineMacro("__64BIT__");

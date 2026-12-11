@@ -38,17 +38,28 @@ mlir::Value createBound(CIRGenFunction &cgf, CIRGen::CIRGenBuilderTy &builder,
 }
 } // namespace
 
-mlir::Value CIRGenFunction::emitOpenACCIntExpr(const Expr *intExpr) {
+mlir::Value CIRGenFunction::emitOpenACCIntExprWithSemantics(
+    const Expr *intExpr, mlir::IntegerType::SignednessSemantics semantics) {
   mlir::Value expr = emitScalarExpr(intExpr);
   mlir::Location exprLoc = cgm.getLoc(intExpr->getBeginLoc());
 
   mlir::IntegerType targetType = mlir::IntegerType::get(
       &getMLIRContext(), getContext().getIntWidth(intExpr->getType()),
-      intExpr->getType()->isSignedIntegerOrEnumerationType()
-          ? mlir::IntegerType::SignednessSemantics::Signed
-          : mlir::IntegerType::SignednessSemantics::Unsigned);
+      semantics);
 
   return builder.createBuiltinIntCast(exprLoc, expr, targetType);
+}
+
+mlir::Value CIRGenFunction::emitOpenACCIntExpr(const Expr *intExpr) {
+  return emitOpenACCIntExprWithSemantics(
+      intExpr, intExpr->getType()->isSignedIntegerOrEnumerationType()
+                   ? mlir::IntegerType::SignednessSemantics::Signed
+                   : mlir::IntegerType::SignednessSemantics::Unsigned);
+}
+
+mlir::Value CIRGenFunction::emitOpenACCSignlessIntExpr(const Expr *intExpr) {
+  return emitOpenACCIntExprWithSemantics(
+      intExpr, mlir::IntegerType::SignednessSemantics::Signless);
 }
 
 mlir::Value CIRGenFunction::createOpenACCConstantInt(mlir::Location loc,

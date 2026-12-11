@@ -345,6 +345,10 @@ struct VectorTransferOpFlattenPattern final
       return rewriter.notifyMatchFailure(op,
                                          "failed op-specific preconditions");
 
+    // The region of `vector.mask` can only hold the masked op, so the address
+    // computation goes before the `vector.mask`.
+    rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
+
     auto [flatMemref, offset] = getFlattenMemrefAndOffset(
         rewriter, op->getLoc(), memref, op.getIndices());
     op.updateStartingPosition(rewriter, flatMemref, ValueRange{offset},

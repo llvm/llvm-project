@@ -34,7 +34,7 @@
 #include "flang/Optimizer/Transforms/Utils.h"
 #include "flang/Runtime/entry-names.h"
 #include "flang/Support/Fortran.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Pass/Pass.h"
@@ -1290,6 +1290,9 @@ void SimplifyIntrinsicsPass::runOnOperation() {
         //                int dim, const Descriptor *mask)
         //
         if (funcName.starts_with(RTNAME_STRING(Sum))) {
+          if (this->compensatedSum && call.getNumResults() == 1 &&
+              mlir::isa<mlir::FloatType>(call.getResult(0).getType()))
+            return;
           simplifyIntOrFloatReduction(call, kindMap, genRuntimeSumBody);
           return;
         }
