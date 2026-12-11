@@ -10401,7 +10401,7 @@ static Error emitTargetCall(
              RuntimeAttrs.TeamsThreadLimit, RuntimeAttrs.TargetThreadLimit))) {
       auto [TeamsVal, TargetVal] = ZippedVals;
 
-      // The 'num_threads' was specified with less dimensions. The number of
+      // The 'num_threads' was specified with fewer dimensions. The number of
       // dimensions indicated in this clause has priority over 'thread_limit'.
       if (HasNumThreads && Idx >= RuntimeAttrs.MaxThreads.size())
         break;
