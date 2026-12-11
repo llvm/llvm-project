@@ -11987,8 +11987,7 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
       } else {
         // Store the argument in a stack slot and pass its address.
         Align StackAlign =
-            std::max(getPrefTypeAlign(Outs[OutIdx].ArgVT, DAG),
-                     getPrefTypeAlign(ArgValue.getValueType(), DAG));
+            DAG.getDataLayout().getPrefTypeAlign(Outs[OutIdx].OrigTy);
         TypeSize StoredSize = ArgValue.getValueType().getStoreSize();
         // If the original argument was split and passed by reference, we need
         // to store the required parts of it here (and pass just one address).
