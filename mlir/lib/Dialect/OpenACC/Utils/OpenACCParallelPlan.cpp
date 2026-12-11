@@ -29,9 +29,8 @@ namespace {
 /// that assignment is written out.
 SmallVector<GPUParallelDimAttr> effectiveParDims(scf::ParallelOp op,
                                                  const ParallelPlan &plan) {
-  if (plan.hasAssignment(op)) {
+  if (plan.hasAssignment(op))
     return plan.getDims(op);
-  }
   if (auto parDims = getParDimsAttr(op)) {
     return SmallVector<GPUParallelDimAttr>(parDims.getArray().begin(),
                                            parDims.getArray().end());
@@ -46,26 +45,22 @@ SmallVector<GPUParallelDimAttr> effectiveParDims(scf::ParallelOp op,
 /// previous branch has committed there and has not been written to the IR yet.
 bool isRedundantlyExecutedReduction(scf::ParallelOp outerMost,
                                     const ParallelPlan &plan) {
-  if (outerMost.getResults().empty()) {
+  if (outerMost.getResults().empty())
     return false;
-  }
 
   bool enclosed = false;
   Operation *op = outerMost->getParentOp();
   for (; op && !isa<ComputeRegionOp>(op); op = op->getParentOp()) {
-    if (!isa<scf::ForOp, scf::ParallelOp, scf::WhileOp>(op)) {
+    if (!isa<scf::ForOp, scf::ParallelOp, scf::WhileOp>(op))
       continue;
-    }
     enclosed = true;
     SmallVector<GPUParallelDimAttr> dims;
-    if (auto parallel = dyn_cast<scf::ParallelOp>(op)) {
+    if (auto parallel = dyn_cast<scf::ParallelOp>(op))
       dims = effectiveParDims(parallel, plan);
-    } else if (auto parDims = getParDimsAttr(op)) {
+    else if (auto parDims = getParDimsAttr(op))
       dims.assign(parDims.getArray().begin(), parDims.getArray().end());
-    }
-    if (dims.empty()) {
+    if (dims.empty())
       continue;
-    }
     if (llvm::any_of(dims, [](GPUParallelDimAttr parDim) {
           return parDim.isAnyBlock();
         })) {
@@ -79,9 +74,8 @@ using DimResolver = function_ref<GPUParallelDimsAttr(Operation *)>;
 
 GPUParallelDimsAttr resolveParDims(Operation *op, const ParallelPlan &plan) {
   if (auto parallel = dyn_cast<scf::ParallelOp>(op)) {
-    if (plan.hasAssignment(parallel)) {
+    if (plan.hasAssignment(parallel))
       return plan.getAttr(parallel);
-    }
   }
   return getParDimsAttr(op);
 }
@@ -94,9 +88,8 @@ bool isValidNestedParallelism(LoopLikeOpInterface op,
                               DimResolver resolve) {
   // A loop with no parallel dimensions has no level that can overlap a parent
   // or a child, so the nesting check passes.
-  if (!parDimsAttr) {
+  if (!parDimsAttr)
     return true;
-  }
 
   // A block-redundant loop executes independently in every block, so it cannot
   // also distribute its iterations across a block dimension.
@@ -109,22 +102,18 @@ bool isValidNestedParallelism(LoopLikeOpInterface op,
 
   auto isConflicted = [&](LoopLikeOpInterface loopOp, bool parent) -> bool {
     auto loopParDimsAttr = resolve(loopOp.getOperation());
-    if (!loopParDimsAttr) {
+    if (!loopParDimsAttr)
       return false;
-    }
     for (const auto &parDim : parDimsAttr.getArray()) {
       for (const auto &loopParDim : loopParDimsAttr.getArray()) {
-        if (parDim.isSeq() || loopParDim.isSeq()) {
+        if (parDim.isSeq() || loopParDim.isSeq())
           continue;
-        }
         if (parent) {
-          if (parDim.getOrder() >= loopParDim.getOrder()) {
+          if (parDim.getOrder() >= loopParDim.getOrder())
             return true;
-          }
         } else {
-          if (parDim.getOrder() <= loopParDim.getOrder()) {
+          if (parDim.getOrder() <= loopParDim.getOrder())
             return true;
-          }
         }
       }
     }
@@ -132,14 +121,12 @@ bool isValidNestedParallelism(LoopLikeOpInterface op,
   };
   LoopLikeOpInterface parent = op;
   while ((parent = parent->getParentOfType<LoopLikeOpInterface>())) {
-    if (isConflicted(parent, true)) {
+    if (isConflicted(parent, true))
       return false;
-    }
   }
   WalkResult result = op->walk([&](LoopLikeOpInterface loopOp) -> WalkResult {
-    if (op != loopOp && isConflicted(loopOp, false)) {
+    if (op != loopOp && isConflicted(loopOp, false))
       return WalkResult::interrupt();
-    }
     return WalkResult::advance();
   });
   return !result.wasInterrupted();
@@ -154,16 +141,14 @@ bool isValidDimOrderNestedParallelism(LoopLikeOpInterface op,
                                       DimResolver resolve) {
   // A loop with no parallel dimensions has no level that can overlap a parent
   // or a child, so the nesting check passes.
-  if (!parDimsAttr) {
+  if (!parDimsAttr)
     return true;
-  }
 
   auto getThreadDim =
       [](GPUParallelDimsAttr attr) -> std::optional<GPUParallelDimAttr> {
     for (const auto &dim : attr.getArray()) {
-      if (dim.isThreadX() || dim.isThreadY() || dim.isThreadZ()) {
+      if (dim.isThreadX() || dim.isThreadY() || dim.isThreadZ())
         return dim;
-      }
     }
     return std::nullopt;
   };
@@ -171,18 +156,16 @@ bool isValidDimOrderNestedParallelism(LoopLikeOpInterface op,
   auto getBlockDim =
       [](GPUParallelDimsAttr attr) -> std::optional<GPUParallelDimAttr> {
     for (const auto &dim : attr.getArray()) {
-      if (dim.isBlockX() || dim.isBlockY() || dim.isBlockZ()) {
+      if (dim.isBlockX() || dim.isBlockY() || dim.isBlockZ())
         return dim;
-      }
     }
     return std::nullopt;
   };
 
   auto isConflicted = [&](LoopLikeOpInterface loopOp, bool isParent) -> bool {
     auto loopParDimsAttr = resolve(loopOp.getOperation());
-    if (!loopParDimsAttr) {
+    if (!loopParDimsAttr)
       return false;
-    }
 
     auto curThread = getThreadDim(parDimsAttr);
     auto loopThread = getThreadDim(loopParDimsAttr);
@@ -191,22 +174,18 @@ bool isValidDimOrderNestedParallelism(LoopLikeOpInterface op,
 
     // Validate thread dims within their category (X < Y < Z, inner to outer).
     if (curThread && loopThread) {
-      if (isParent && curThread->getOrder() >= loopThread->getOrder()) {
+      if (isParent && curThread->getOrder() >= loopThread->getOrder())
         return true; // child's thread dim should be < parent's
-      }
-      if (!isParent && curThread->getOrder() <= loopThread->getOrder()) {
+      if (!isParent && curThread->getOrder() <= loopThread->getOrder())
         return true; // parent's thread dim should be > child's
-      }
     }
 
     // Validate block dims within their category (X < Y < Z, inner to outer).
     if (curBlock && loopBlock) {
-      if (isParent && curBlock->getOrder() >= loopBlock->getOrder()) {
+      if (isParent && curBlock->getOrder() >= loopBlock->getOrder())
         return true;
-      }
-      if (!isParent && curBlock->getOrder() <= loopBlock->getOrder()) {
+      if (!isParent && curBlock->getOrder() <= loopBlock->getOrder())
         return true;
-      }
     }
 
     return false;
@@ -215,16 +194,14 @@ bool isValidDimOrderNestedParallelism(LoopLikeOpInterface op,
   // Check parent loops.
   LoopLikeOpInterface parent = op;
   while ((parent = parent->getParentOfType<LoopLikeOpInterface>())) {
-    if (isConflicted(parent, /*isParent=*/true)) {
+    if (isConflicted(parent, /*isParent=*/true))
       return false;
-    }
   }
 
   // Check child loops.
   WalkResult result = op->walk([&](LoopLikeOpInterface loopOp) -> WalkResult {
-    if (op != loopOp && isConflicted(loopOp, /*isParent=*/false)) {
+    if (op != loopOp && isConflicted(loopOp, /*isParent=*/false))
       return WalkResult::interrupt();
-    }
     return WalkResult::advance();
   });
   return !result.wasInterrupted();
@@ -235,27 +212,22 @@ bool isValidDimOrderNestedParallelism(LoopLikeOpInterface op,
 /// a loop parallelized at threadX level).
 bool isValidRoutineCallNesting(scf::ParallelOp op,
                                GPUParallelDimsAttr parDimsAttr) {
-  if (!parDimsAttr) {
+  if (!parDimsAttr)
     return true;
-  }
   std::optional<int> lowestOrder;
   for (GPUParallelDimAttr parDim : parDimsAttr.getArray()) {
-    if (parDim.isSeq()) {
+    if (parDim.isSeq())
       continue;
-    }
-    if (!lowestOrder || parDim.getOrder() < *lowestOrder) {
+    if (!lowestOrder || parDim.getOrder() < *lowestOrder)
       lowestOrder = parDim.getOrder();
-    }
   }
-  if (!lowestOrder) {
+  if (!lowestOrder)
     return true;
-  }
   static DefaultACCToGPUMappingPolicy policy;
   WalkResult result = op->walk([&](CallOpInterface callOp) {
     GPUParallelDimAttr routineDim = getAccRoutineCallParDim(callOp, policy);
-    if (routineDim && *lowestOrder <= routineDim.getOrder()) {
+    if (routineDim && *lowestOrder <= routineDim.getOrder())
       return WalkResult::interrupt();
-    }
     return WalkResult::advance();
   });
   return !result.wasInterrupted();
@@ -267,9 +239,8 @@ SmallVector<GPUParallelDimAttr>
 collectWithheldDims(const ParallelPlanOptions &options) {
   SmallVector<GPUParallelDimAttr> withheldDims;
   for (const auto &entry : options.withheldDims) {
-    for (GPUParallelDimAttr dim : entry.second) {
+    for (GPUParallelDimAttr dim : entry.second)
       insertParDim(withheldDims, dim);
-    }
   }
   return withheldDims;
 }
@@ -362,9 +333,8 @@ ParallelLevelPlanner::ParallelLevelPlanner(
     ParallelPlan &parallelPlan)
     : computeRegionOp(computeRegion), outerMost(outermostLoop), nest(parNest),
       options(planOptions), plan(parallelPlan), loopInfo(nullptr) {
-  if (!outerMost) {
+  if (!outerMost)
     return;
-  }
   loopInfo = nest.getLoop(outerMost);
   assert(loopInfo && "outermost loop is not in the nest");
   nest.collectBranches(loopInfo, loopBranches);
@@ -391,9 +361,8 @@ void ParallelLevelPlanner::initialization(
   // applies the same restriction to dimensions available for assignment.
   std::optional<GPUParallelDimAttr> routineParDim;
   if (isInsideACCSpecializedRoutine(computeRegionOp)) {
-    if (auto funcOp = outerMost->getParentOfType<FunctionOpInterface>()) {
+    if (auto funcOp = outerMost->getParentOfType<FunctionOpInterface>())
       routineParDim = getSpecializedRoutineDim(funcOp, policy);
-    }
   }
   for (const ParallelNest::Loop *loopInfo : branch) {
     scf::ParallelOp op = loopInfo->getOp();
@@ -402,13 +371,11 @@ void ParallelLevelPlanner::initialization(
       SmallVector<GPUParallelDimAttr> dimVec;
       auto ignored = options.ignoredDims.find(op.getOperation());
       for (auto dim : effectiveParDims(op, plan)) {
-        if (routineParDim && dim.getOrder() > routineParDim->getOrder()) {
+        if (routineParDim && dim.getOrder() > routineParDim->getOrder())
           continue;
-        }
         if (ignored != options.ignoredDims.end() &&
-            llvm::is_contained(ignored->second, dim)) {
+            llvm::is_contained(ignored->second, dim))
           continue;
-        }
         dimVec.push_back(dim);
       }
       parallelLevels.push_back({loopInfo, dimVec});
@@ -418,11 +385,10 @@ void ParallelLevelPlanner::initialization(
         // later. Under explicit mapping a level the loop comes in with is
         // complete, so it is frozen as well.
         if (dimVec[0].isSeq() ||
-            computeRegionOp.getParMapping() == ParMapping::explicit_) {
+            computeRegionOp.getParMapping() == ParMapping::explicit_)
           fixedLevelLoops.push_back(loopIndex);
-        } else {
+        else
           givenLevelLoops.push_back(loopIndex);
-        }
       }
     } else {
       parallelLevels.push_back({loopInfo, SmallVector<GPUParallelDimAttr>()});
@@ -435,9 +401,8 @@ void ParallelLevelPlanner::initialization(
       GPUParallelDimAttr routineDim = getAccRoutineCallParDim(callOp, policy);
       if (routineDim) {
         if (!calledRoutineDim ||
-            calledRoutineDim.getOrder() < routineDim.getOrder()) {
+            calledRoutineDim.getOrder() < routineDim.getOrder())
           calledRoutineDim = routineDim;
-        }
       }
     });
     calledRoutineDims.push_back(calledRoutineDim);
@@ -449,9 +414,8 @@ void ParallelLevelPlanner::initialization(
   // parallel loops.
   bool forced =
       options.hooks.onBranchStart && options.hooks.onBranchStart(branch);
-  if (forced || (givenLevelLoops.empty() && fixedLevelLoops.empty())) {
+  if (forced || (givenLevelLoops.empty() && fixedLevelLoops.empty()))
     flexibleAssignment = true;
-  }
 }
 
 void ParallelLevelPlanner::removeIllegalLevels() {
@@ -479,9 +443,8 @@ void ParallelLevelPlanner::removeIllegalLevels() {
     // A level the loop already carries is kept by the assignment, so drop it
     // here as well rather than leave the reduction split across blocks.
     for (auto &[loopInfo, levels] : parallelLevels) {
-      if (loopInfo->getOp() == outerMost) {
+      if (loopInfo->getOp() == outerMost)
         llvm::erase_if(levels, isBlock);
-      }
     }
   }
 
@@ -496,9 +459,8 @@ void ParallelLevelPlanner::removeIllegalLevels() {
 
   auto withheld = options.withheldDims.find(outerMost.getOperation());
   if (withheld != options.withheldDims.end()) {
-    for (GPUParallelDimAttr dim : withheld->second) {
+    for (GPUParallelDimAttr dim : withheld->second)
       removeParDim(availableLevels, dim);
-    }
   }
 }
 
@@ -510,9 +472,8 @@ void ParallelLevelPlanner::getAvailableParallelism() {
   for (auto arg : computeRegionOp.getLaunchArgs()) {
     if (auto parWidthOp = arg.getDefiningOp<ParWidthOp>()) {
       auto parDim = parWidthOp.getParDim();
-      if (!parDim.isSeq()) {
+      if (!parDim.isSeq())
         insertParDim(availableLevels, parDim);
-      }
     }
   }
   // Offer the dimensions the options allow, saturated at 3 since a GPU launch
@@ -525,12 +486,10 @@ void ParallelLevelPlanner::getAvailableParallelism() {
       std::min({options.maxThreadDims, kMaxDimsPerKind, numLoops});
   unsigned numBlockDims =
       std::min({options.maxBlockDims, kMaxDimsPerKind, numLoops});
-  for (unsigned i = 0; i < numThreadDims; ++i) {
+  for (unsigned i = 0; i < numThreadDims; ++i)
     insertParDim(availableLevels, GPUParallelDimAttr::threadDim(ctx, i));
-  }
-  for (unsigned i = 0; i < numBlockDims; ++i) {
+  for (unsigned i = 0; i < numBlockDims; ++i)
     insertParDim(availableLevels, GPUParallelDimAttr::blockDim(ctx, i));
-  }
   // Remove the parallel dims the loops already use. Dimensions used on the
   // current path are unavailable; dimensions used off the path are restored
   // only if no loop on the path uses them.
@@ -546,40 +505,34 @@ void ParallelLevelPlanner::getAvailableParallelism() {
           // A level used on the current path is not available, even if a loop
           // off the path uses it too. Both are applied after the walk, removals
           // last, so the order the loops are visited in does not matter.
-          if (isOnCurrentPath(op)) {
+          if (isOnCurrentPath(op))
             insertParDim(usedOnPath, dim);
-          } else if (!dim.isSeq()) {
+          else if (!dim.isSeq())
             insertParDim(usedOffPath, dim);
-          }
         }
       }
     }
   });
-  for (GPUParallelDimAttr dim : usedOffPath) {
+  for (GPUParallelDimAttr dim : usedOffPath)
     insertParDim(availableLevels, dim);
-  }
-  for (GPUParallelDimAttr dim : usedOnPath) {
+  for (GPUParallelDimAttr dim : usedOnPath)
     removeParDim(availableLevels, dim);
-  }
   removeIllegalLevels();
 
   std::reverse(availableLevels.begin(), availableLevels.end());
 }
 
 void ParallelLevelPlanner::handleSmallTC() {
-  if (computeRegionOp.getParMapping() == ParMapping::explicit_) {
+  if (computeRegionOp.getParMapping() == ParMapping::explicit_)
     return;
-  }
   std::optional<size_t> foundSmallTC;
   for (size_t i = 0; i < parallelLevels.size(); i++) {
     auto loopInfo = parallelLevels[i].first;
     // Only process innermost loops and loops with small tc children.
-    if (!loopInfo->isInnermost() && (!foundSmallTC || i != *foundSmallTC + 1)) {
+    if (!loopInfo->isInnermost() && (!foundSmallTC || i != *foundSmallTC + 1))
       continue;
-    }
-    if (!hasSmallTripCount(i)) {
+    if (!hasSmallTripCount(i))
       continue;
-    }
     parallelLevels[i].second.clear();
 
     if (loopInfo->isOutermost()) {
@@ -587,9 +540,8 @@ void ParallelLevelPlanner::handleSmallTC() {
       auto blockXDim =
           GPUParallelDimAttr::blockXDim(computeRegionOp.getContext());
       if (llvm::is_contained(availableLevels, blockXDim) &&
-          !isBelowCalledRoutine(blockXDim, i)) {
+          !isBelowCalledRoutine(blockXDim, i))
         insertParDim(parallelLevels[i].second, blockXDim);
-      }
     } else {
       // It is the innermost loop or a loop with small tc children, do not
       // parallelize.
@@ -598,20 +550,17 @@ void ParallelLevelPlanner::handleSmallTC() {
       foundSmallTC = i;
     }
     // Small-TC choice is frozen, even if this loop had a given level.
-    if (!llvm::is_contained(fixedLevelLoops, i)) {
+    if (!llvm::is_contained(fixedLevelLoops, i))
       fixedLevelLoops.push_back(i);
-    }
     flexibleAssignment = false;
   }
 }
 
 void ParallelLevelPlanner::computeForAllLoops() {
-  if (flexibleAssignment) {
+  if (flexibleAssignment)
     handleSmallTC();
-  }
-  if (!tryReplaceBranchAssignment() && !availableLevels.empty()) {
+  if (!tryReplaceBranchAssignment() && !availableLevels.empty())
     maximalAssignment();
-  }
 
   for (size_t i = 0; i < parallelLevels.size(); i++) {
     if (parallelLevels[i].second.empty()) {
@@ -624,21 +573,18 @@ void ParallelLevelPlanner::computeForAllLoops() {
 // Gives the client's hook the chance to assign the branch itself. Returns true
 // when it did, in which case the default assignment is skipped.
 bool ParallelLevelPlanner::tryReplaceBranchAssignment() {
-  if (!options.hooks.replaceBranchAssignment) {
+  if (!options.hooks.replaceBranchAssignment)
     return false;
-  }
   SmallVector<const ParallelNest::Loop *> loops;
   SmallVector<SmallVector<GPUParallelDimAttr>> levels;
   for (const auto &entry : parallelLevels) {
     loops.push_back(entry.first);
     levels.push_back(entry.second);
   }
-  if (!options.hooks.replaceBranchAssignment(loops, levels)) {
+  if (!options.hooks.replaceBranchAssignment(loops, levels))
     return false;
-  }
-  for (size_t i = 0; i < parallelLevels.size(); ++i) {
+  for (size_t i = 0; i < parallelLevels.size(); ++i)
     parallelLevels[i].second = std::move(levels[i]);
-  }
   return true;
 }
 
@@ -654,9 +600,8 @@ bool ParallelLevelPlanner::validAssignment(GPUParallelDimAttr level,
   // higher one.
   auto conflicts = [&](ArrayRef<GPUParallelDimAttr> levels, bool nested) {
     return llvm::any_of(levels, [&](GPUParallelDimAttr dim) {
-      if (dim.isSeq()) {
+      if (dim.isSeq())
         return false;
-      }
       return nested ? dim.getOrder() >= level.getOrder()
                     : dim.getOrder() <= level.getOrder();
     });
@@ -666,22 +611,19 @@ bool ParallelLevelPlanner::validAssignment(GPUParallelDimAttr level,
   // this loop and later ones enclose it.
   for (auto [k, entry] : llvm::enumerate(parallelLevels)) {
     if (static_cast<int>(k) != loopIndex &&
-        conflicts(entry.second, static_cast<int>(k) < loopIndex)) {
+        conflicts(entry.second, static_cast<int>(k) < loopIndex))
       return false;
-    }
   }
 
   // Loops on other branches nested in this one keep their levels, either given
   // in the source or assigned while handling their branch.
   Operation *loopOp = parallelLevels[loopIndex].first->getOp();
   WalkResult result = loopOp->walk([&](scf::ParallelOp nestedOp) {
-    if (nestedOp.getOperation() == loopOp || isOnCurrentPath(nestedOp)) {
+    if (nestedOp.getOperation() == loopOp || isOnCurrentPath(nestedOp))
       return WalkResult::advance();
-    }
     SmallVector<GPUParallelDimAttr> parDims = effectiveParDims(nestedOp, plan);
-    if (!parDims.empty() && conflicts(parDims, /*nested=*/true)) {
+    if (!parDims.empty() && conflicts(parDims, /*nested=*/true))
       return WalkResult::interrupt();
-    }
     return WalkResult::advance();
   });
   return !result.wasInterrupted();
@@ -701,9 +643,8 @@ bool ParallelLevelPlanner::isBelowCalledRoutine(GPUParallelDimAttr level,
 bool ParallelLevelPlanner::hasSmallTripCount(size_t loopIndex) {
   auto parallelOp = parallelLevels[loopIndex].first->getOp();
   ValueRange upperBounds = parallelOp.getUpperBound();
-  if (upperBounds.size() != 1) {
+  if (upperBounds.size() != 1)
     return false;
-  }
   std::optional<int64_t> constValue = getConstantIntValue(upperBounds[0]);
   return constValue && *constValue < options.smallTripCountThreshold;
 }
@@ -714,14 +655,12 @@ bool ParallelLevelPlanner::hasOuterThreadLevelCandidate(size_t loopIndex) {
   // parallelLevels holds one leaf-to-root path, so every later entry encloses
   // this loop.
   for (size_t i = loopIndex + 1; i < parallelLevels.size(); i++) {
-    if (hasSmallTripCount(i) || llvm::is_contained(fixedLevelLoops, i)) {
+    if (hasSmallTripCount(i) || llvm::is_contained(fixedLevelLoops, i))
       continue;
-    }
     // A loop that came in with a grid level is not counted as a candidate,
     // although maximalAssignment can give it a thread level as well.
-    if (llvm::is_contained(givenLevelLoops, i) && hasGridLevelDim(i)) {
+    if (llvm::is_contained(givenLevelLoops, i) && hasGridLevelDim(i))
       continue;
-    }
     return true;
   }
   return false;
@@ -729,9 +668,8 @@ bool ParallelLevelPlanner::hasOuterThreadLevelCandidate(size_t loopIndex) {
 
 bool ParallelLevelPlanner::hasGridLevelDim(int loopIndex) {
   for (const auto &dim : parallelLevels[loopIndex].second) {
-    if (dim.isAnyBlock()) {
+    if (dim.isAnyBlock())
       return true;
-    }
   }
   return false;
 }
@@ -739,16 +677,14 @@ bool ParallelLevelPlanner::hasGridLevelDim(int loopIndex) {
 void ParallelLevelPlanner::maximalAssignment() {
   // Flexible assignment ignores the levels the loops came in with.
   if (flexibleAssignment) {
-    for (auto &level : parallelLevels) {
+    for (auto &level : parallelLevels)
       level.second.clear();
-    }
     givenLevelLoops.clear();
     fixedLevelLoops.clear();
   }
 
-  if (availableLevels.empty() || parallelLevels.empty()) {
+  if (availableLevels.empty() || parallelLevels.empty())
     return;
-  }
   // Phase 1: Assign block (grid) levels from outer to inner loops, respecting
   // existing fixed assignments and validating compatibility.
   auto gridLevelIndex = availableLevels.size() - 1;
@@ -764,14 +700,12 @@ void ParallelLevelPlanner::maximalAssignment() {
       computeRegionOp.getParMapping() == ParMapping::prescriptive;
   for (size_t count = 0; count < numLoops; ++count) {
     size_t loopIndex = numLoops - 1 - count;
-    if (llvm::is_contained(fixedLevelLoops, loopIndex)) {
+    if (llvm::is_contained(fixedLevelLoops, loopIndex))
       continue;
-    }
     GPUParallelDimAttr gridLevel = availableLevels[gridLevelIndex];
     // A loop that already has a grid level keeps the one it has.
-    if (hasGridLevelDim(loopIndex)) {
+    if (hasGridLevelDim(loopIndex))
       continue;
-    }
     // A loop with stated thread levels must still take a grid dimension the
     // launch carries that nothing else covers. Leaving it uncovered would make
     // the loop re-run in full in every block.
@@ -780,22 +714,19 @@ void ParallelLevelPlanner::maximalAssignment() {
         llvm::is_contained(launchParDims, gridLevel) &&
         !pinsUnusedLaunchDim(computeRegionOp.getParMapping(), gridLevel,
                              withheldDims);
-    if (llvm::is_contained(givenLevelLoops, loopIndex) && !mustCoverGridLevel) {
+    if (llvm::is_contained(givenLevelLoops, loopIndex) && !mustCoverGridLevel)
       continue;
-    }
 
     // Validate that this assignment doesn't conflict with existing assignments.
     if (isBelowCalledRoutine(gridLevel, loopIndex) ||
-        (!flexibleAssignment && !validAssignment(gridLevel, loopIndex))) {
+        (!flexibleAssignment && !validAssignment(gridLevel, loopIndex)))
       continue;
-    }
 
     // Assign block level if available.
     if (gridLevel.isAnyBlock()) {
       insertParDim(parallelLevels[loopIndex].second, gridLevel);
-      if (gridLevelIndex == 0) {
+      if (gridLevelIndex == 0)
         break;
-      }
       --gridLevelIndex;
     } else {
       // Stop if we encounter a non-block (thread) level.
@@ -811,9 +742,8 @@ void ParallelLevelPlanner::maximalAssignment() {
   while (threadLevelIndex <= gridLevelIndex &&
          loopIndex < parallelLevels.size()) {
     // Stop if we've reached a block level.
-    if (availableLevels[threadLevelIndex].isAnyBlock()) {
+    if (availableLevels[threadLevelIndex].isAnyBlock())
       break;
-    }
     // Skip loops whose level is frozen. Given levels may still be updated.
     if (llvm::is_contained(fixedLevelLoops, loopIndex)) {
       ++loopIndex;
@@ -845,9 +775,8 @@ void ParallelLevelPlanner::maximalAssignment() {
     // A level at or below a routine called in this loop is illegal here and in
     // every loop enclosing it, so try the next level on the same loop.
     if (isBelowCalledRoutine(availableLevels[threadLevelIndex], loopIndex)) {
-      if (threadLevelIndex == gridLevelIndex) {
+      if (threadLevelIndex == gridLevelIndex)
         break;
-      }
       ++threadLevelIndex;
       continue;
     }
@@ -864,14 +793,12 @@ void ParallelLevelPlanner::maximalAssignment() {
     // If the next loop does not have a grid (block) dimension, advance to the
     // next loop.
     if (loopIndex + 1 < numLoops) {
-      if (!hasGridLevelDim(loopIndex + 1)) {
+      if (!hasGridLevelDim(loopIndex + 1))
         loopIndex++;
-      }
     }
     // Stop if we've exhausted available levels.
-    if (threadLevelIndex == gridLevelIndex) {
+    if (threadLevelIndex == gridLevelIndex)
       break;
-    }
     ++threadLevelIndex;
   }
 }
@@ -891,9 +818,8 @@ ParallelPlan planDefaultParallelism(ComputeRegionOp region,
                                     const ParallelPlanOptions &options) {
   ParallelPlan plan;
   for (const ParallelNest::Loop &loop : nest.getLoops()) {
-    if (loop.isOutermost()) {
+    if (loop.isOutermost())
       ParallelLevelPlanner planner(region, loop.getOp(), nest, options, plan);
-    }
   }
   return plan;
 }
@@ -903,9 +829,8 @@ LogicalResult verifyParallelPlan(const ParallelNest &nest,
                                  const ParallelPlanOptions &options) {
   auto resolve = [&](Operation *op) { return resolveParDims(op, plan); };
   for (const ParallelNest::Loop &loop : nest.getLoops()) {
-    if (!loop.isOutermost()) {
+    if (!loop.isOutermost())
       continue;
-    }
     scf::ParallelOp outermost = loop.getOp();
     bool useDimOrder = options.useDimOrderNestingValidation &&
                        !plan.isFlexiblyAssigned(outermost);
@@ -917,9 +842,8 @@ LogicalResult verifyParallelPlan(const ParallelNest &nest,
       valid = valid && isValidRoutineCallNesting(op, parDims);
       return valid ? WalkResult::advance() : WalkResult::interrupt();
     });
-    if (result.wasInterrupted()) {
+    if (result.wasInterrupted())
       return failure();
-    }
   }
   return success();
 }

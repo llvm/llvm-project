@@ -108,9 +108,8 @@ public:
 
   SmallVector<GPUParallelDimAttr, 4> getDims(scf::ParallelOp op) const {
     auto it = levels.find(op.getOperation());
-    if (it == levels.end()) {
+    if (it == levels.end())
       return {};
-    }
     return it->second;
   }
 
@@ -126,11 +125,10 @@ public:
   /// Records whether the last branch planned under the outermost loop \p op
   /// discarded the levels its loops came in with.
   void setFlexiblyAssigned(scf::ParallelOp op, bool flexible) {
-    if (flexible) {
+    if (flexible)
       flexiblyAssigned.insert(op.getOperation());
-    } else {
+    else
       flexiblyAssigned.erase(op.getOperation());
-    }
   }
 
   bool isFlexiblyAssigned(scf::ParallelOp op) const {
