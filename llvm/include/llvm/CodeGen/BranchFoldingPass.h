@@ -8,6 +8,7 @@
 #ifndef LLVM_CODEGEN_BRANCHFOLDINGPASS_H
 #define LLVM_CODEGEN_BRANCHFOLDINGPASS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {

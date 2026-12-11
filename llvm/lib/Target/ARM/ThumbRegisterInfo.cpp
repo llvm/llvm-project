@@ -25,13 +25,8 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/LLVMContext.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
-
-namespace llvm {
-extern cl::opt<bool> ReuseFrameIndexVals;
-}
 
 using namespace llvm;
 
@@ -325,9 +320,14 @@ void llvm::emitThumbRegPlusImmediate(MachineBasicBlock &MBB,
          "Unaligned offset, but all instructions require alignment");
 
   unsigned CopyRange = ((1 << CopyBits) - 1) * CopyScale;
-  // If we would emit the copy with an immediate of 0, just use tMOVr.
+  // If we would emit the copy with an immediate of 0, just use a move.
+  // tMOVr between two low registers is only valid on ARMv6+ on pre-v6
+  // Thumb, use tMOVSr (flag-setting move) instead.
   if (CopyOpc && Bytes < CopyScale) {
-    CopyOpc = ARM::tMOVr;
+    bool CanUseTMOVr =
+        MBB.getParent()->getSubtarget<ARMSubtarget>().hasV6Ops() ||
+        !isARMLowRegister(DestReg) || !isARMLowRegister(BaseReg);
+    CopyOpc = CanUseTMOVr ? ARM::tMOVr : ARM::tMOVSr;
     CopyScale = 1;
     CopyNeedsCC = false;
     CopyRange = 0;
@@ -369,10 +369,13 @@ void llvm::emitThumbRegPlusImmediate(MachineBasicBlock &MBB,
     if (CopyNeedsCC)
       MIB = MIB.add(t1CondCodeOp());
     MIB.addReg(BaseReg, RegState::Kill);
-    if (CopyOpc != ARM::tMOVr) {
+    if (CopyOpc != ARM::tMOVr && CopyOpc != ARM::tMOVSr) {
       MIB.addImm(CopyImm);
     }
-    MIB.setMIFlags(MIFlags).add(predOps(ARMCC::AL));
+    if (CopyOpc != ARM::tMOVSr)
+      MIB.setMIFlags(MIFlags).add(predOps(ARMCC::AL));
+    else
+      MIB.setMIFlags(MIFlags);
 
     BaseReg = DestReg;
   }

@@ -59,6 +59,7 @@ public:
   UserUseIterator() = default;
   value_type operator*() const { return Use; }
   LLVM_ABI UserUseIterator &operator++();
+  LLVM_ABI UserUseIterator operator++(int);
   bool operator==(const UserUseIterator &Other) const {
     return Use == Other.Use;
   }
@@ -189,6 +190,7 @@ protected:
   // expose metadata in sandboxir.
   friend class Region;
   friend class ScoreBoard; // Needs access to `Val` for the instruction cost.
+  friend class VecUtils;   // For `Val`.
   friend class ConstantDataArray; // For `Val`
   friend class ConstantDataVector; // For `Val`
 
@@ -207,9 +209,18 @@ protected:
   Value(const Value &) = delete;
   Value &operator=(const Value &) = delete;
 
+#ifndef NDEBUG
+  /// Helper hash for calculating the hash in the subclasses.
+  hash_code hashHelper() const { return hash_combine(SubclassID, &Ctx, Val); }
+#endif
+
 public:
   virtual ~Value() = default;
   ClassID getSubclassID() const { return SubclassID; }
+
+#ifndef NDEBUG
+  virtual hash_code hash() const = 0;
+#endif
 
   using use_iterator = UserUseIterator;
   using const_use_iterator = UserUseIterator;
@@ -339,6 +350,7 @@ public:
     assert((isa<llvm::MetadataAsValue>(Val) || isa<llvm::InlineAsm>(Val)) &&
            "Expected Metadata or InlineAssembly!");
   }
+  hash_code hash() const final { return Value::hashHelper(); }
   void dumpOS(raw_ostream &OS) const override {
     dumpCommonPrefix(OS);
     dumpCommonSuffix(OS);

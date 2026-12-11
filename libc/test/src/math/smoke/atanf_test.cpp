@@ -17,8 +17,16 @@
 using LlvmLibcAtanfTest = LIBC_NAMESPACE::testing::FPTest<float>;
 
 TEST_F(LlvmLibcAtanfTest, SpecialNumbers) {
+  const float neg_sNaN = LIBC_NAMESPACE::testing::opaque(
+      FPBits::signaling_nan(Sign::NEG).get_val());
   EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::atanf(sNaN), FE_INVALID);
   EXPECT_MATH_ERRNO(0);
+  EXPECT_TRUE(FPBits(LIBC_NAMESPACE::atanf(sNaN)).is_quiet_nan());
+
+  EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::atanf(neg_sNaN),
+                              FE_INVALID);
+  EXPECT_MATH_ERRNO(0);
+  EXPECT_TRUE(FPBits(LIBC_NAMESPACE::atanf(neg_sNaN)).is_quiet_nan());
 
   // TODO: Strengthen errno,exception checks and remove these assert macros
   // after new matchers/test fixtures are added

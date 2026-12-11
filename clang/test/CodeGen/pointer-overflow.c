@@ -7,8 +7,8 @@ void test(void) {
   // -fwrapv-pointer should turn off inbounds for GEP's
   extern int* P;
   ++P;
-  // DEFAULT: getelementptr inbounds nuw i32, ptr
-  // FWRAPV-POINTER: getelementptr i32, ptr
+  // DEFAULT: getelementptr inbounds nuw i8, ptr
+  // FWRAPV-POINTER: getelementptr i8, ptr
 }
 
 struct S {
@@ -21,13 +21,13 @@ struct S {
 int test_struct(struct S* s) {
   // -fwrapv-pointer should turn off inbounds nuw for struct GEP's
   return s->b;
-  // DEFAULT: getelementptr inbounds nuw %struct.S, ptr
-  // FWRAPV-POINTER: getelementptr %struct.S, ptr
+  // DEFAULT: getelementptr inbounds nuw i8, ptr
+  // FWRAPV-POINTER: getelementptr i8, ptr
 }
 
 int test_struct_bitfield(struct S* s) {
   // -fwrapv-pointer should turn off inbounds nuw for struct GEP's
   return s->d;
-  // DEFAULT: getelementptr inbounds nuw %struct.S, ptr
-  // FWRAPV-POINTER: getelementptr %struct.S, ptr
+  // DEFAULT: getelementptr inbounds nuw i8, ptr
+  // FWRAPV-POINTER: getelementptr i8, ptr
 }

@@ -21,7 +21,6 @@
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegisterValue.h"
@@ -450,7 +449,8 @@ static bool LoadValueFromConsecutiveGPRRegisters(
   CompilerType base_type;
   const uint32_t homogeneous_count =
       value_type.IsHomogeneousAggregate(&base_type);
-  if (homogeneous_count > 0 && homogeneous_count <= 8) {
+  // AAPCS64 limits HFAs and HVAs to four members.
+  if (homogeneous_count > 0 && homogeneous_count <= 4) {
     // Make sure we have enough registers
     if (NSRN < 8 && (8 - NSRN) >= homogeneous_count) {
       if (!base_type)
@@ -642,7 +642,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
                           exe_ctx.GetProcessRef().GetAddressByteSize());
 
                       return_valobj_sp = ValueObjectConstResult::Create(
-                          &thread, return_compiler_type, ConstString(""), data);
+                          &thread, return_compiler_type, "", data);
                       return return_valobj_sp;
                     }
                   }
@@ -714,7 +714,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsVector) {
     if (*byte_size > 0) {
 
@@ -735,7 +735,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
                                  byte_order,
                                  exe_ctx.GetProcessRef().GetAddressByteSize());
               return_valobj_sp = ValueObjectConstResult::Create(
-                  &thread, return_compiler_type, ConstString(""), data);
+                  &thread, return_compiler_type, "", data);
             }
           }
         }
@@ -751,7 +751,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
             exe_ctx, reg_ctx, return_compiler_type, is_return_value, NGRN, NSRN,
             data)) {
       return_valobj_sp = ValueObjectConstResult::Create(
-          &thread, return_compiler_type, ConstString(""), data);
+          &thread, return_compiler_type, "", data);
     }
   }
   return return_valobj_sp;

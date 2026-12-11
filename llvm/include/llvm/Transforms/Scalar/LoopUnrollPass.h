@@ -86,7 +86,7 @@ struct LoopUnrollOptions {
   /// If true, forget all loops when unrolling. If false, forget top-most loop
   /// of the currently processed loops, which removes one entry at a time from
   /// the internal SCEV records. For large loops, the former is faster.
-  const bool ForgetSCEV;
+  bool ForgetSCEV;
 
   /// If true, consider calls as inline candidates and defer unrolling so that
   /// LTO post-link inlining can consider them first.
@@ -143,6 +143,16 @@ struct LoopUnrollOptions {
 
   LoopUnrollOptions &setPrepareForLTO(bool V) {
     PrepareForLTO = V;
+    return *this;
+  }
+
+  LoopUnrollOptions &setOnlyWhenForced(bool V) {
+    OnlyWhenForced = V;
+    return *this;
+  }
+
+  LoopUnrollOptions &setForgetSCEV(bool V) {
+    ForgetSCEV = V;
     return *this;
   }
 };

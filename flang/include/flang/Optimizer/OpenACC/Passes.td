@@ -21,7 +21,7 @@ def ACCEmitNYIFlang
 }
 
 def ACCInitializeFIRAnalyses
-    : Pass<"acc-initialize-fir-analyses", "mlir::ModuleOp"> {
+    : Pass<"acc-initialize-fir-analyses"> {
   let summary = "Initialize FIR analyses for OpenACC passes";
   let description = [{
     This pass initializes analyses that can be used by subsequent OpenACC passes

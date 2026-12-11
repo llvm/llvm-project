@@ -469,6 +469,12 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 #  define TEST_HAS_NO_THREADS
 #endif
 
+#ifdef __has_feature
+#  if !__has_feature(cxx_thread_local)
+#    define TEST_HAS_NO_THREAD_LOCAL
+#  endif
+#endif
+
 #if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_FILESYSTEM) && !_LIBCPP_HAS_FILESYSTEM
 #  define TEST_HAS_NO_FILESYSTEM
 #elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_FILESYSTEM) /* old libc++ version */
