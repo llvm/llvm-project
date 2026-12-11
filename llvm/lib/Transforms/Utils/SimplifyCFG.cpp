@@ -7915,7 +7915,8 @@ static bool simplifySwitchOnUSubSat(SwitchInst *SI) {
   if (ZeroDest != SI->getDefaultDest() && C->ugt(8))
     return false;
 
-  // Bail if any of the additions would overflow.
+  // Bail if any of the additions would overflow. Cases for which overflow
+  // happens are unreachable, but the logic below would create broken IR.
   APInt Max = APInt::getMaxValue(C->getBitWidth()) - *C;
   if (any_of(SI->cases(), [&](const auto &Case) {
         return Case.getCaseValue()->getValue().ugt(Max);
