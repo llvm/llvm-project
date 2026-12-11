@@ -17,7 +17,8 @@
 #   utils      LLVM test utilities such as FileCheck and not.
 #   multilibs  Debug and AddressSanitizer builds of the OpenMP and offload
 #              runtimes.
-#              TODO: multlibs not available when LLVM_INCLUDE_TESTS is ON.
+#              TODO: Fix multilibs build when LLVM_INCLUDE_TESTS=ON
+#              For now, multlibs will be disabled when LLVM_INCLUDE_TESTS is ON.
 #              check-flang pulls in flang-rt-mod and the multilibs do not enable
 #              flang-rt.
 #
@@ -249,7 +250,7 @@ if(CMAKE_HOST_WIN32)
 else()
   set(_ROCM_DISTRIBUTIONS "compiler;runtimes;dev;fortran;tools")
   # Only declared when the multilib builds are configured.
-  #TODO: This might be removed if flang-rt is added to multilib runntimes
+  # TODO: This might be removed if flang-rt is added to multilib runntimes
   if(NOT LLVM_INCLUDE_TESTS)
     list(APPEND _ROCM_DISTRIBUTIONS multilibs)
   endif()
