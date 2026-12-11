@@ -188,23 +188,24 @@ void populateSimplifyPatterns(RewritePatternSet &patterns,
   populateAllReduceEndomorphismSimplifyPatterns<arith::AddIOp>(
       patterns, ReductionKind::Sum);
 
+  // arith.minui and arith.maxui are deliberately not registered: a reduction
+  // of `min`/`max` lowers to MPI_MIN/MPI_MAX, which compare i32 as signed, so
+  // the unsigned combiners are not the reduction's own operator.
   populateAllReduceEndomorphismSimplifyPatterns<arith::MinimumFOp>(
       patterns, ReductionKind::Min);
   populateAllReduceEndomorphismSimplifyPatterns<arith::MinSIOp>(
-      patterns, ReductionKind::Min);
-  populateAllReduceEndomorphismSimplifyPatterns<arith::MinUIOp>(
       patterns, ReductionKind::Min);
 
   populateAllReduceEndomorphismSimplifyPatterns<arith::MaximumFOp>(
       patterns, ReductionKind::Max);
   populateAllReduceEndomorphismSimplifyPatterns<arith::MaxSIOp>(
       patterns, ReductionKind::Max);
-  populateAllReduceEndomorphismSimplifyPatterns<arith::MaxUIOp>(
-      patterns, ReductionKind::Max);
 
+  // Only all_slice(all_gather(x)) folds to x. The reverse would require x to be
+  // replicated over the grid axes, which is not known here: all_slice performs
+  // no communication, so each device keeps a slice of its own input.
   patterns.add<AllReduceAllSliceSimplification,
-               AllGatherAllSliceSimplification<AllSliceOp, AllGatherOp>,
-               AllGatherAllSliceSimplification<AllGatherOp, AllSliceOp>>(
+               AllGatherAllSliceSimplification<AllSliceOp, AllGatherOp>>(
       patterns.getContext());
 
   // TODO: add simplify patterns for all-gather and other collectives.

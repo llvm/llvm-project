@@ -52,16 +52,18 @@ func.func @all_gather_all_slice_different_grid(
   return %1 : tensor<4x4xf32>
 }
 
-// CHECK-LABEL: func.func @all_slice_all_gather_identity
-func.func @all_slice_all_gather_identity(
+// all_slice does not communicate, so %arg0 need not be replicated over the grid
+// axes and the pair cannot collapse to %arg0.
+// CHECK-LABEL: func.func @all_slice_all_gather_no_fold
+func.func @all_slice_all_gather_no_fold(
     %arg0: tensor<4x4xf32>) -> tensor<4x4xf32> {
+  // CHECK: shard.all_slice
   %0 = shard.all_slice %arg0 on @grid_ag grid_axes = [1] slice_axis = 1
     : tensor<4x4xf32> -> tensor<4x2xf32>
+  // CHECK: shard.all_gather
   %1 = shard.all_gather %0 on @grid_ag grid_axes = [1] gather_axis = 1
     : tensor<4x2xf32> -> tensor<4x4xf32>
-  // CHECK-NOT: shard.all_slice
-  // CHECK-NOT: shard.all_gather
-  // CHECK: return %arg0 : tensor<4x4xf32>
+  // CHECK: return
   return %1 : tensor<4x4xf32>
 }
 
@@ -282,6 +284,44 @@ func.func @all_reduce_arith_minsi_endomorphism(
   %2 = arith.minsi %0, %1 : tensor<5xi32>
   // CHECK: %[[ALL_REDUCE_RES:[A-Za-z0-9_]*]] = shard.all_reduce %[[ADD_RES]] on @grid0 grid_axes = [0] reduction = min
   // CHECK: return %[[ALL_REDUCE_RES]]
+  return %2 : tensor<5xi32>
+}
+
+// reduction = min lowers to MPI_MIN, which compares i32 as signed, so arith.minui
+// is not the reduction's own operator and must not be hoisted across it.
+// CHECK-LABEL: func.func @all_reduce_arith_minui_no_endomorphism
+func.func @all_reduce_arith_minui_no_endomorphism(
+    // CHECK-SAME: %[[ARG0:[A-Za-z0-9_]*]]: tensor<5xi32>
+    %arg0: tensor<5xi32>,
+    // CHECK-SAME: %[[ARG1:[A-Za-z0-9_]*]]: tensor<5xi32>
+    %arg1: tensor<5xi32>) -> tensor<5xi32> {
+  // CHECK: %[[ALL_REDUCE0:[A-Za-z0-9_]*]] = shard.all_reduce %[[ARG0]] on @grid0 grid_axes = [0] reduction = min
+  %0 = shard.all_reduce %arg0 on @grid0 grid_axes = [0] reduction = min
+    : tensor<5xi32> -> tensor<5xi32>
+  // CHECK: %[[ALL_REDUCE1:[A-Za-z0-9_]*]] = shard.all_reduce %[[ARG1]] on @grid0 grid_axes = [0] reduction = min
+  %1 = shard.all_reduce %arg1 on @grid0 grid_axes = [0] reduction = min
+    : tensor<5xi32> -> tensor<5xi32>
+  // CHECK: %[[MIN_RES:[A-Za-z0-9_]*]] = arith.minui %[[ALL_REDUCE0]], %[[ALL_REDUCE1]]
+  %2 = arith.minui %0, %1 : tensor<5xi32>
+  // CHECK: return %[[MIN_RES]]
+  return %2 : tensor<5xi32>
+}
+
+// CHECK-LABEL: func.func @all_reduce_arith_maxui_no_endomorphism
+func.func @all_reduce_arith_maxui_no_endomorphism(
+    // CHECK-SAME: %[[ARG0:[A-Za-z0-9_]*]]: tensor<5xi32>
+    %arg0: tensor<5xi32>,
+    // CHECK-SAME: %[[ARG1:[A-Za-z0-9_]*]]: tensor<5xi32>
+    %arg1: tensor<5xi32>) -> tensor<5xi32> {
+  // CHECK: %[[ALL_REDUCE0:[A-Za-z0-9_]*]] = shard.all_reduce %[[ARG0]] on @grid0 grid_axes = [0] reduction = max
+  %0 = shard.all_reduce %arg0 on @grid0 grid_axes = [0] reduction = max
+    : tensor<5xi32> -> tensor<5xi32>
+  // CHECK: %[[ALL_REDUCE1:[A-Za-z0-9_]*]] = shard.all_reduce %[[ARG1]] on @grid0 grid_axes = [0] reduction = max
+  %1 = shard.all_reduce %arg1 on @grid0 grid_axes = [0] reduction = max
+    : tensor<5xi32> -> tensor<5xi32>
+  // CHECK: %[[MAX_RES:[A-Za-z0-9_]*]] = arith.maxui %[[ALL_REDUCE0]], %[[ALL_REDUCE1]]
+  %2 = arith.maxui %0, %1 : tensor<5xi32>
+  // CHECK: return %[[MAX_RES]]
   return %2 : tensor<5xi32>
 }
 
