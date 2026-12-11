@@ -321,44 +321,33 @@ define void @shared_index_exit(ptr noundef %p0, ptr noundef %p1, ptr noundef %p2
 ; CHECK-LABEL: define void @shared_index_exit(
 ; CHECK-SAME: ptr noundef [[P0:%.*]], ptr noundef [[P1:%.*]], ptr noundef [[P2:%.*]], ptr noundef [[P3:%.*]], ptr noundef [[P4:%.*]], ptr noundef [[P5:%.*]], ptr noundef [[P6:%.*]], ptr noundef [[P7:%.*]], ptr noundef [[P8:%.*]], ptr noundef [[P9:%.*]], ptr noundef [[P10:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr i8, ptr [[P10]], i64 40
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[SCEVGEP10:%.*]] = phi ptr [ [[SCEVGEP20:%.*]], %[[LOOP]] ], [ [[P0]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP9:%.*]] = phi ptr [ [[SCEVGEP18:%.*]], %[[LOOP]] ], [ [[P1]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP8:%.*]] = phi ptr [ [[SCEVGEP16:%.*]], %[[LOOP]] ], [ [[P2]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP7:%.*]] = phi ptr [ [[SCEVGEP14:%.*]], %[[LOOP]] ], [ [[P3]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP6:%.*]] = phi ptr [ [[SCEVGEP12:%.*]], %[[LOOP]] ], [ [[P4]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP5:%.*]] = phi ptr [ [[SCEVGEP11:%.*]], %[[LOOP]] ], [ [[P5]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP4:%.*]] = phi ptr [ [[SCEVGEP13:%.*]], %[[LOOP]] ], [ [[P6]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = phi ptr [ [[SCEVGEP15:%.*]], %[[LOOP]] ], [ [[P7]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = phi ptr [ [[SCEVGEP17:%.*]], %[[LOOP]] ], [ [[P8]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP1:%.*]] = phi ptr [ [[SCEVGEP19:%.*]], %[[LOOP]] ], [ [[P9]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = phi ptr [ [[SCEVGEP21:%.*]], %[[LOOP]] ], [ [[P10]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr i8, ptr [[P0]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP10]], align 4
+; CHECK-NEXT:    [[SCEVGEP9:%.*]] = getelementptr i8, ptr [[P1]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP9]], align 4
+; CHECK-NEXT:    [[SCEVGEP8:%.*]] = getelementptr i8, ptr [[P2]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP8]], align 4
+; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr i8, ptr [[P3]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP7]], align 4
+; CHECK-NEXT:    [[SCEVGEP6:%.*]] = getelementptr i8, ptr [[P4]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP6]], align 4
+; CHECK-NEXT:    [[SCEVGEP5:%.*]] = getelementptr i8, ptr [[P5]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP5]], align 4
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr [[P6]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP4]], align 4
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[P7]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP3]], align 4
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[P8]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP2]], align 4
+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[P9]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP1]], align 4
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[P10]], i64 [[LSR_IV]]
 ; CHECK-NEXT:    store volatile i32 0, ptr [[SCEVGEP]], align 4
-; CHECK-NEXT:    [[LSR_NEXT:%.*]] = getelementptr i8, ptr [[SCEVGEP]], i64 4
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp eq ptr [[LSR_NEXT]], [[LSR_END]]
-; CHECK-NEXT:    [[SCEVGEP21]] = getelementptr i8, ptr [[SCEVGEP]], i64 4
-; CHECK-NEXT:    [[SCEVGEP19]] = getelementptr i8, ptr [[SCEVGEP1]], i64 4
-; CHECK-NEXT:    [[SCEVGEP17]] = getelementptr i8, ptr [[SCEVGEP2]], i64 4
-; CHECK-NEXT:    [[SCEVGEP15]] = getelementptr i8, ptr [[SCEVGEP3]], i64 4
-; CHECK-NEXT:    [[SCEVGEP13]] = getelementptr i8, ptr [[SCEVGEP4]], i64 4
-; CHECK-NEXT:    [[SCEVGEP11]] = getelementptr i8, ptr [[SCEVGEP5]], i64 4
-; CHECK-NEXT:    [[SCEVGEP12]] = getelementptr i8, ptr [[SCEVGEP6]], i64 4
-; CHECK-NEXT:    [[SCEVGEP14]] = getelementptr i8, ptr [[SCEVGEP7]], i64 4
-; CHECK-NEXT:    [[SCEVGEP16]] = getelementptr i8, ptr [[SCEVGEP8]], i64 4
-; CHECK-NEXT:    [[SCEVGEP18]] = getelementptr i8, ptr [[SCEVGEP9]], i64 4
-; CHECK-NEXT:    [[SCEVGEP20]] = getelementptr i8, ptr [[SCEVGEP10]], i64 4
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp eq i64 [[LSR_IV]], 36
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[LSR_IV]], 4
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void

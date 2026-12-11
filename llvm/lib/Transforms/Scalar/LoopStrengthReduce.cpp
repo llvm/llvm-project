@@ -2670,8 +2670,15 @@ IVStrideUse *LSRInstance::OptimizeIndexedLoopExit(ICmpInst *Cond,
   if (UseIndex)
     return &IU.AddUser(NewCond, IV);
 
-  // Strength-reduce the address increment, not the pointer comparison.
-  IU.AddUser(cast<Instruction>(TestIV), Addr);
+  // With many address uses, let the solver share the index with the exit
+  // comparison. Separate pointer IVs can compete with the original bases and
+  // the loaded values for registers.
+  if (IsEquality && NumGEPs > 2 &&
+      NumGEPs * 3 >= TTI.getNumberOfRegisters(
+                         TTI.getRegisterClassForType(false, IV->getType())))
+    IU.AddUser(NewCond, TestIV);
+  else
+    IU.AddUser(cast<Instruction>(TestIV), Addr);
   return nullptr;
 }
 
