@@ -65,10 +65,9 @@ using BlockSizeVector = std::vector<std::pair<unsigned, unsigned>>;
 
 /// In order to make MBB aligned, we need to add an adjustment value to the
 /// original Offset.
-static unsigned
-GetAlignmentAdjustment(MachineBasicBlock &MBB,
-                       std::optional<unsigned> &FirstImpreciseBlock,
-                       unsigned Offset) {
+static unsigned GetAlignmentAdjustment(MachineBasicBlock &MBB,
+                                       std::optional<int> &FirstImpreciseBlock,
+                                       unsigned Offset) {
   const Align Alignment = MBB.getAlignment();
   if (Alignment == Align(1))
     return 0;
@@ -100,9 +99,9 @@ static inline unsigned GetInitialOffset(MachineFunction &Fn) {
 }
 
 /// Measure each MBB and compute a size for the entire function.
-static unsigned
-ComputeBlockSizes(MachineFunction &Fn, BlockSizeVector &BlockSizes,
-                  std::optional<unsigned> &FirstImpreciseBlock) {
+static unsigned ComputeBlockSizes(MachineFunction &Fn,
+                                  BlockSizeVector &BlockSizes,
+                                  std::optional<int> &FirstImpreciseBlock) {
   const PPCInstrInfo *TII =
       static_cast<const PPCInstrInfo *>(Fn.getSubtarget().getInstrInfo());
   unsigned FuncSize = GetInitialOffset(Fn);
@@ -165,7 +164,7 @@ ComputeBlockSizes(MachineFunction &Fn, BlockSizeVector &BlockSizes,
 
 /// Modify the basic block align adjustment.
 static void modifyAdjustment(MachineFunction &Fn, BlockSizeVector &BlockSizes,
-                             std::optional<unsigned> FirstImpreciseBlock) {
+                             std::optional<int> FirstImpreciseBlock) {
   unsigned Offset = GetInitialOffset(Fn);
   for (MachineBasicBlock &MBB : Fn) {
     if (MBB.getNumber() > 0) {
@@ -191,7 +190,7 @@ static void modifyAdjustment(MachineFunction &Fn, BlockSizeVector &BlockSizes,
 static int computeBranchSize(MachineFunction &Fn, const MachineBasicBlock *Src,
                              const MachineBasicBlock *Dest,
                              const BlockSizeVector &BlockSizes,
-                             std::optional<unsigned> FirstImpreciseBlock,
+                             std::optional<int> FirstImpreciseBlock,
                              unsigned BrOffset) {
   int BranchSize;
   Align MaxAlign = Align(4);
@@ -203,9 +202,9 @@ static int computeBranchSize(MachineFunction &Fn, const MachineBasicBlock *Src,
     BranchSize = BrOffset;
     MaxAlign = std::max(MaxAlign, Src->getAlignment());
 
-    unsigned DestBlock = Dest->getNumber();
+    int DestBlock = Dest->getNumber();
     BranchSize += BlockSizes[DestBlock].first;
-    for (unsigned i = DestBlock+1, e = Src->getNumber(); i < e; ++i) {
+    for (int i = DestBlock + 1, e = Src->getNumber(); i < e; ++i) {
       BranchSize += BlockSizes[i].first;
       MaxAlign = std::max(MaxAlign, Fn.getBlockNumbered(i)->getAlignment());
     }
@@ -215,11 +214,11 @@ static int computeBranchSize(MachineFunction &Fn, const MachineBasicBlock *Src,
   } else {
     // Otherwise, add the size of the blocks between this block and the
     // dest to the number of bytes left in this block.
-    unsigned StartBlock = Src->getNumber();
+    int StartBlock = Src->getNumber();
     BranchSize = BlockSizes[StartBlock].first - BrOffset;
 
     MaxAlign = std::max(MaxAlign, Dest->getAlignment());
-    for (unsigned i = StartBlock+1, e = Dest->getNumber(); i != e; ++i) {
+    for (int i = StartBlock + 1, e = Dest->getNumber(); i != e; ++i) {
       BranchSize += BlockSizes[i].first;
       MaxAlign = std::max(MaxAlign, Fn.getBlockNumbered(i)->getAlignment());
     }
@@ -286,7 +285,7 @@ static bool runPPCBranchSelector(MachineFunction &Fn) {
   // size that is due to potential padding.
   BlockSizeVector BlockSizes(Fn.getNumBlockIDs());
   // The first block number which has imprecise instruction address.
-  std::optional<unsigned> FirstImpreciseBlock;
+  std::optional<int> FirstImpreciseBlock;
 
   // Measure each MBB and compute a size for the entire function.
   unsigned FuncSize = ComputeBlockSizes(Fn, BlockSizes, FirstImpreciseBlock);
