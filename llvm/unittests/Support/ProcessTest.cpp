@@ -42,7 +42,8 @@ TEST(ProcessTest, GetStatistics) {
     Buf[I] = 1;
   EXPECT_EQ(Buf[Size - 1024], 1);
 
-  std::optional<ProcessStatistics> Stats = Process::getStatistics();
+  [[maybe_unused]] std::optional<ProcessStatistics> Stats =
+      Process::getStatistics();
 #if defined(__linux__) || defined(__APPLE__)
   // Spin until some user time is accounted.
   const auto Deadline =
