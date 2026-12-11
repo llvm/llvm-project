@@ -42,8 +42,8 @@ def escape_binary(message):
     Escape the binary message using the process described in the GDB server
     protocol documentation.
 
-    Most bytes are sent through as-is, but $, #, and { are escaped by writing
-    a { followed by the original byte mod 0x20.
+    Most bytes are sent through as-is, but $, #, and } are escaped by writing
+    a } followed by the original byte XOR 0x20.
     """
     out = ""
     for c in message:
@@ -53,6 +53,18 @@ def escape_binary(message):
             out += chr(d ^ 0x20)
         else:
             out += c
+    return out
+
+
+def unescape_binary(message):
+    """
+    Reverse the escaping described in the GDB server protocol documentation:
+    each } is dropped and the byte that follows it is XORed with 0x20.
+    """
+    out = ""
+    chars = iter(message)
+    for c in chars:
+        out += chr(ord(next(chars)) ^ 0x20) if c == "}" else c
     return out
 
 
