@@ -15,12 +15,13 @@ namespace mlir {
 class DataFlowSolver;
 class ConversionTarget;
 class TypeConverter;
-
-namespace arith {
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace arith {
 class WideIntEmulationConverter;
 class NarrowTypeEmulationConverter;
 
@@ -115,6 +116,8 @@ void populateIntRangeNarrowingPatterns(RewritePatternSet &patterns,
 void populateControlFlowValuesNarrowingPatterns(
     RewritePatternSet &patterns, DataFlowSolver &solver,
     ArrayRef<unsigned> bitwidthsSupported);
+} // namespace arith
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -123,8 +126,5 @@ void populateControlFlowValuesNarrowingPatterns(
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
-
-} // namespace arith
-} // namespace mlir
 
 #endif // MLIR_DIALECT_ARITH_TRANSFORMS_PASSES_H_

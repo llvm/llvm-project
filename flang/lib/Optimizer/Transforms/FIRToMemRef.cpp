@@ -82,10 +82,10 @@
 
 using namespace mlir;
 
-namespace fir {
-
 #define GEN_PASS_DEF_FIRTOMEMREF
 #include "flang/Optimizer/Transforms/Passes.h.inc"
+
+namespace fir {
 
 static bool isMarshalLike(Operation *op) {
   auto convert = dyn_cast_if_present<fir::ConvertOp>(op);

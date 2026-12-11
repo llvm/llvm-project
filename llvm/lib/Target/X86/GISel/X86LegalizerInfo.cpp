@@ -184,6 +184,10 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .widenScalarToNextPow2(0, /*Min=*/32)
       .lower();
 
+  getActionDefinitionsBuilder(G_ABS)
+      .widenScalarToNextPow2(0, /*Min=*/8)
+      .lower();
+
   // integer addition/subtraction
   getActionDefinitionsBuilder({G_ADD, G_SUB})
       .legalFor({s8, s16, s32})

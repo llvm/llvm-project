@@ -25,10 +25,8 @@
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 
-namespace fir {
 #define GEN_PASS_DEF_SETRUNTIMECALLATTRIBUTES
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "set-runtime-call-attrs"
 

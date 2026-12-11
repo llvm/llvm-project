@@ -6768,6 +6768,12 @@ bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
                                             UndefPoisonKind::UndefOrPoison);
 }
 
+bool llvm::isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, UndefPoisonKind Kind, AssumptionCache *AC,
+    const Instruction *CtxI, const DominatorTree *DT, unsigned Depth) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth, Kind);
+}
+
 bool llvm::isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,
                                      const Instruction *CtxI,
                                      const DominatorTree *DT, unsigned Depth) {

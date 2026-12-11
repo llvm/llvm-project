@@ -10621,23 +10621,13 @@ void OpenMPIRBuilder::emitMapperCall(const LocationDescription &Loc,
   if (!updateToLocation(Loc))
     return;
 
-  auto *ArrI8PtrTy = ArrayType::get(Int8Ptr, NumOperands);
-  auto *ArrI64Ty = ArrayType::get(Int64, NumOperands);
-  Value *ArgsBaseGEP =
-      Builder.CreateInBoundsGEP(ArrI8PtrTy, MapperAllocas.ArgsBase,
-                                {Builder.getInt32(0), Builder.getInt32(0)});
-  Value *ArgsGEP =
-      Builder.CreateInBoundsGEP(ArrI8PtrTy, MapperAllocas.Args,
-                                {Builder.getInt32(0), Builder.getInt32(0)});
-  Value *ArgSizesGEP =
-      Builder.CreateInBoundsGEP(ArrI64Ty, MapperAllocas.ArgSizes,
-                                {Builder.getInt32(0), Builder.getInt32(0)});
   Value *NullPtr =
       Constant::getNullValue(PointerType::getUnqual(Int8Ptr->getContext()));
-  createRuntimeFunctionCall(MapperFunc, {SrcLocInfo, Builder.getInt64(DeviceID),
-                                         Builder.getInt32(NumOperands),
-                                         ArgsBaseGEP, ArgsGEP, ArgSizesGEP,
-                                         MaptypesArg, MapnamesArg, NullPtr});
+  createRuntimeFunctionCall(
+      MapperFunc,
+      {SrcLocInfo, Builder.getInt64(DeviceID), Builder.getInt32(NumOperands),
+       MapperAllocas.ArgsBase, MapperAllocas.Args, MapperAllocas.ArgSizes,
+       MaptypesArg, MapnamesArg, NullPtr});
 }
 
 void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
@@ -10647,9 +10637,7 @@ void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
   assert((!ForEndCall || Info.separateBeginEndCalls()) &&
          "expected region end call to runtime only when end call is separate");
   auto UnqualPtrTy = PointerType::getUnqual(M.getContext());
-  auto VoidPtrTy = UnqualPtrTy;
   auto VoidPtrPtrTy = UnqualPtrTy;
-  auto Int64Ty = Type::getInt64Ty(M.getContext());
   auto Int64PtrTy = UnqualPtrTy;
 
   RTArgs.NonContiguousDescriptors = Info.RTArgs.NonContiguousDescriptors;
@@ -10663,33 +10651,19 @@ void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
     return;
   }
 
-  RTArgs.BasePointersArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(VoidPtrTy, Info.NumberOfPtrs),
-      Info.RTArgs.BasePointersArray,
-      /*Idx0=*/0, /*Idx1=*/0);
-  RTArgs.PointersArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(VoidPtrTy, Info.NumberOfPtrs), Info.RTArgs.PointersArray,
-      /*Idx0=*/0,
-      /*Idx1=*/0);
-  RTArgs.SizesArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(Int64Ty, Info.NumberOfPtrs), Info.RTArgs.SizesArray,
-      /*Idx0=*/0, /*Idx1=*/0);
-  RTArgs.MapTypesArray = Builder.CreateConstInBoundsGEP2_32(
-      ArrayType::get(Int64Ty, Info.NumberOfPtrs),
-      ForEndCall && Info.RTArgs.MapTypesArrayEnd ? Info.RTArgs.MapTypesArrayEnd
-                                                 : Info.RTArgs.MapTypesArray,
-      /*Idx0=*/0,
-      /*Idx1=*/0);
+  RTArgs.BasePointersArray = Info.RTArgs.BasePointersArray;
+  RTArgs.PointersArray = Info.RTArgs.PointersArray;
+  RTArgs.SizesArray = Info.RTArgs.SizesArray;
+  RTArgs.MapTypesArray = ForEndCall && Info.RTArgs.MapTypesArrayEnd
+                             ? Info.RTArgs.MapTypesArrayEnd
+                             : Info.RTArgs.MapTypesArray;
 
   // Only emit the mapper information arrays if debug information is
   // requested.
   if (!Info.EmitDebug)
     RTArgs.MapNamesArray = ConstantPointerNull::get(VoidPtrPtrTy);
   else
-    RTArgs.MapNamesArray = Builder.CreateConstInBoundsGEP2_32(
-        ArrayType::get(VoidPtrTy, Info.NumberOfPtrs), Info.RTArgs.MapNamesArray,
-        /*Idx0=*/0,
-        /*Idx1=*/0);
+    RTArgs.MapNamesArray = Info.RTArgs.MapNamesArray;
   // If there is no user-defined mapper, set the mapper array to nullptr to
   // avoid an unnecessary data privatization
   if (!Info.HasMapper)
