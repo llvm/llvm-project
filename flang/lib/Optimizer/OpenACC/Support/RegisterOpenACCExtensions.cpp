@@ -21,9 +21,16 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCOpsInterfaces.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCTypeInterfaces.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 
 namespace fir::acc {
+template <typename... Ops>
+static void attachAccStoreModels(mlir::MLIRContext &ctx) {
+  (Ops::template attachInterface<AccStoreModel<Ops>>(ctx), ...);
+}
+
 void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
+  mlir::acc::registerAllExtensions(registry);
   registry.addExtension(+[](mlir::MLIRContext *ctx,
                             fir::FIROpsDialect *dialect) {
     fir::BoxType::attachInterface<OpenACCMappableModel<fir::BaseBoxType>>(*ctx);
@@ -56,6 +63,9 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
     fir::DeclareOp::attachInterface<
         OutlineIdentityOperandDeclareModel<fir::DeclareOp>>(*ctx);
 
+    fir::StoreOp::attachInterface<StoreLikeModel>(*ctx);
+    fir::CallOp::attachInterface<CallModel>(*ctx);
+    fir::DispatchOp::attachInterface<DispatchCallModel>(*ctx);
     fir::AddrOfOp::attachInterface<AddressOfGlobalModel>(*ctx);
     fir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
 
@@ -89,6 +99,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         *ctx);
     fir::SliceOp::attachInterface<OutlineRematerializationModel<fir::SliceOp>>(
         *ctx);
+    fir::AbsentOp::attachInterface<
+        OutlineRematerializationModel<fir::AbsentOp>>(*ctx);
   });
 
   // Register HLFIR operation interfaces
@@ -122,6 +134,14 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         fir::acc::AccFortranObjectViewModel<mlir::acc::ReductionInitOp>>(*ctx);
     mlir::acc::UnwrapPrivateOp::attachInterface<
         fir::acc::AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>>(*ctx);
+    mlir::acc::ReductionCombineOp::attachInterface<
+        fir::acc::ReductionCombineStoreModel>(*ctx);
+    attachAccStoreModels<
+        ACC_DATA_CLAUSE_OPS, ACC_COMPUTE_LOOP_AND_DATA_CONSTRUCT_OPS,
+        mlir::acc::KernelEnvironmentOp, mlir::acc::ComputeRegionOp,
+        mlir::acc::MapInfoOp, mlir::acc::AtomicReadOp, mlir::acc::AtomicWriteOp,
+        mlir::acc::AtomicUpdateOp, mlir::acc::ReductionAccumulateOp,
+        mlir::acc::ReductionAccumulateArrayOp>(*ctx);
   });
 
   registerAttrsExtensions(registry);

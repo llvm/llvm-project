@@ -16,7 +16,7 @@
 
 #include "hdr/fcntl_macros.h"
 #include "hdr/types/mode_t.h"
-#include "src/__support/OSUtil/linux/syscall.h" // syscall_impl
+#include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
@@ -27,13 +27,18 @@ namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> mkdir(const char *path, mode_t mode) {
 #ifdef SYS_mkdirat
-  int ret = syscall_impl<int>(SYS_mkdirat, AT_FDCWD, path, mode);
+  LIBC_SANITIZER_SYSCALL_PRE(mkdirat, AT_FDCWD, path, mode);
+  auto syscall_ret = syscall_checked<int>(SYS_mkdirat, AT_FDCWD, path, mode);
+  LIBC_SANITIZER_SYSCALL_POST(mkdirat, syscall_result_to_long(syscall_ret),
+                              AT_FDCWD, path, mode);
+  return syscall_ret;
 #else
-  int ret = syscall_impl<int>(SYS_mkdir, path, mode);
+  LIBC_SANITIZER_SYSCALL_PRE(mkdir, path, mode);
+  auto syscall_ret = syscall_checked<int>(SYS_mkdir, path, mode);
+  LIBC_SANITIZER_SYSCALL_POST(mkdir, syscall_result_to_long(syscall_ret), path,
+                              mode);
+  return syscall_ret;
 #endif
-  if (ret < 0)
-    return Error(-ret);
-  return ret;
 }
 
 } // namespace linux_syscalls

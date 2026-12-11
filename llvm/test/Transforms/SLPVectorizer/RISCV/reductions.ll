@@ -35,11 +35,45 @@ entry:
 }
 
 define i64 @red_ld_4xi64(ptr %ptr) {
-; CHECK-LABEL: @red_ld_4xi64(
-; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[PTR:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP0]])
-; CHECK-NEXT:    ret i64 [[TMP1]]
+; ZVFHMIN-LABEL: @red_ld_4xi64(
+; ZVFHMIN-NEXT:  entry:
+; ZVFHMIN-NEXT:    [[LD0:%.*]] = load i64, ptr [[PTR:%.*]], align 8
+; ZVFHMIN-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 1
+; ZVFHMIN-NEXT:    [[LD1:%.*]] = load i64, ptr [[GEP]], align 8
+; ZVFHMIN-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[LD0]], [[LD1]]
+; ZVFHMIN-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 2
+; ZVFHMIN-NEXT:    [[LD2:%.*]] = load i64, ptr [[GEP_1]], align 8
+; ZVFHMIN-NEXT:    [[ADD_2:%.*]] = add nuw nsw i64 [[ADD_1]], [[LD2]]
+; ZVFHMIN-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 3
+; ZVFHMIN-NEXT:    [[LD3:%.*]] = load i64, ptr [[GEP_2]], align 8
+; ZVFHMIN-NEXT:    [[ADD_3:%.*]] = add nuw nsw i64 [[ADD_2]], [[LD3]]
+; ZVFHMIN-NEXT:    ret i64 [[ADD_3]]
+;
+; ZVFHDEFAULT-LABEL: @red_ld_4xi64(
+; ZVFHDEFAULT-NEXT:  entry:
+; ZVFHDEFAULT-NEXT:    [[LD0:%.*]] = load i64, ptr [[PTR:%.*]], align 8
+; ZVFHDEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 1
+; ZVFHDEFAULT-NEXT:    [[LD1:%.*]] = load i64, ptr [[GEP]], align 8
+; ZVFHDEFAULT-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[LD0]], [[LD1]]
+; ZVFHDEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 2
+; ZVFHDEFAULT-NEXT:    [[LD2:%.*]] = load i64, ptr [[GEP_1]], align 8
+; ZVFHDEFAULT-NEXT:    [[ADD_2:%.*]] = add nuw nsw i64 [[ADD_1]], [[LD2]]
+; ZVFHDEFAULT-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 3
+; ZVFHDEFAULT-NEXT:    [[LD3:%.*]] = load i64, ptr [[GEP_2]], align 8
+; ZVFHDEFAULT-NEXT:    [[ADD_3:%.*]] = add nuw nsw i64 [[ADD_2]], [[LD3]]
+; ZVFHDEFAULT-NEXT:    ret i64 [[ADD_3]]
+;
+; ZVFH256-LABEL: @red_ld_4xi64(
+; ZVFH256-NEXT:  entry:
+; ZVFH256-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[PTR:%.*]], align 8
+; ZVFH256-NEXT:    [[TMP1:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP0]])
+; ZVFH256-NEXT:    ret i64 [[TMP1]]
+;
+; ZVFH512-LABEL: @red_ld_4xi64(
+; ZVFH512-NEXT:  entry:
+; ZVFH512-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[PTR:%.*]], align 8
+; ZVFH512-NEXT:    [[TMP1:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP0]])
+; ZVFH512-NEXT:    ret i64 [[TMP1]]
 ;
 entry:
   %ld0 = load i64, ptr %ptr
@@ -867,10 +901,20 @@ entry:
 define i64 @red_zext_ld_4xi64(ptr %ptr) {
 ; CHECK-LABEL: @red_zext_ld_4xi64(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PTR:%.*]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i16>
-; CHECK-NEXT:    [[TMP2:%.*]] = call i16 @llvm.vector.reduce.add.v4i16(<4 x i16> [[TMP1]])
-; CHECK-NEXT:    [[ADD_3:%.*]] = zext i16 [[TMP2]] to i64
+; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR:%.*]], align 1
+; CHECK-NEXT:    [[ZEXT:%.*]] = zext i8 [[LD0]] to i64
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 1
+; CHECK-NEXT:    [[LD1:%.*]] = load i8, ptr [[GEP]], align 1
+; CHECK-NEXT:    [[ZEXT_1:%.*]] = zext i8 [[LD1]] to i64
+; CHECK-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[ZEXT]], [[ZEXT_1]]
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 2
+; CHECK-NEXT:    [[LD2:%.*]] = load i8, ptr [[GEP_1]], align 1
+; CHECK-NEXT:    [[ZEXT_2:%.*]] = zext i8 [[LD2]] to i64
+; CHECK-NEXT:    [[ADD_2:%.*]] = add nuw nsw i64 [[ADD_1]], [[ZEXT_2]]
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 3
+; CHECK-NEXT:    [[LD3:%.*]] = load i8, ptr [[GEP_2]], align 1
+; CHECK-NEXT:    [[ZEXT_3:%.*]] = zext i8 [[LD3]] to i64
+; CHECK-NEXT:    [[ADD_3:%.*]] = add nuw nsw i64 [[ADD_2]], [[ZEXT_3]]
 ; CHECK-NEXT:    ret i64 [[ADD_3]]
 ;
 entry:

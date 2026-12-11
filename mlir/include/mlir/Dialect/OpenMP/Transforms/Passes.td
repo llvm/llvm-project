@@ -11,7 +11,18 @@
 
 include "mlir/Pass/PassBase.td"
 
-def HostOpFilteringPass : Pass<"omp-host-op-filter"> {
+class OpenMPPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::omp";
+}
+
+def FunctionFilteringPass : OpenMPPass<"omp-function-filter"> {
+  let summary = "Filters out functions intended for the host when compiling "
+                "for an OpenMP target device.";
+  let dependentDialects = ["LLVM::LLVMDialect"];
+}
+
+def HostOpFilteringPass : OpenMPPass<"omp-host-op-filter"> {
   let summary = "Removes all non target-related ops from host functions.";
   let description = [{
     When compiling for an OpenMP offloading target, host functions holding
@@ -35,18 +46,20 @@ def HostOpFilteringPass : Pass<"omp-host-op-filter"> {
   let dependentDialects = ["LLVM::LLVMDialect"];
 }
 
-def MarkDeclareTargetPass : Pass<"omp-mark-declare-target", "ModuleOp"> {
+def MarkDeclareTargetPass : OpenMPPass<"omp-mark-declare-target", "ModuleOp"> {
   let summary = "Marks all functions called by an OpenMP declare target "
                 "function as declare target";
   let description = [{
     Marks functions contained within the module as declare target if they are
     called from within an explicitly marked declare target function or a target
     region (omp.target).
+
+    Also, mark transitively reached functions through recipe ops (e.g.
+    omp.private) and other function calls.
     }];
-  let dependentDialects = ["mlir::omp::OpenMPDialect"];
 }
 
-def PrepareForOMPOffloadPrivatizationPass : Pass<"omp-offload-privatization-prepare", "ModuleOp"> {
+def PrepareForOMPOffloadPrivatizationPass : OpenMPPass<"omp-offload-privatization-prepare", "ModuleOp"> {
     let summary = "Prepare OpenMP maps for privatization for deferred target tasks";
     let description = [{
       When generating LLVMIR for privatized variables in an OpenMP offloading directive (eg. omp::TargetOp)
@@ -59,7 +72,7 @@ def PrepareForOMPOffloadPrivatizationPass : Pass<"omp-offload-privatization-prep
   let dependentDialects = ["LLVM::LLVMDialect"];
 }
 
-def StackToSharedPass : Pass<"omp-stack-to-shared", "mlir::LLVM::LLVMFuncOp"> {
+def StackToSharedPass : OpenMPPass<"omp-stack-to-shared", "mlir::LLVM::LLVMFuncOp"> {
   let summary = "Replaces stack allocations target devices with shared memory.";
   let description = [{
     This pass replaces `llvm.alloca` operations located in a non-SPMD target

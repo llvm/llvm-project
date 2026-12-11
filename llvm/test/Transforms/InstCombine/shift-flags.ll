@@ -117,3 +117,60 @@ define i8 @ashr_add_exact_fail(i8 %amt_in, i8 %cnt_in) {
   %r = ashr i8 %amt, %cnt
   ret i8 %r
 }
+
+; The number of sign bits of %x is only known from the dominating condition.
+define i32 @shl_nsw_num_sign_bits_dom_cond(i32 %x, i8 %a, i1 %sel.cond) {
+; CHECK-LABEL: @shl_nsw_num_sign_bits_dom_cond(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[X:%.*]], 16
+; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[EXT:%.*]] = sext i8 [[A:%.*]] to i32
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[SEL_COND:%.*]], i32 [[X]], i32 [[EXT]]
+; CHECK-NEXT:    [[R:%.*]] = shl nsw i32 [[SEL]], 3
+; CHECK-NEXT:    ret i32 [[R]]
+; CHECK:       else:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %cmp = icmp ult i32 %x, 16
+  br i1 %cmp, label %then, label %else
+
+then:
+  %ext = sext i8 %a to i32
+  %sel = select i1 %sel.cond, i32 %x, i32 %ext
+  %r = shl i32 %sel, 3
+  ret i32 %r
+
+else:
+  ret i32 0
+}
+
+define i32 @shl_nsw_num_sign_bits_dom_cond_var_cnt(i32 %x, i8 %a, i1 %sel.cond, i32 %cnt_in) {
+; CHECK-LABEL: @shl_nsw_num_sign_bits_dom_cond_var_cnt(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[X:%.*]], 16
+; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[EXT:%.*]] = sext i8 [[A:%.*]] to i32
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[SEL_COND:%.*]], i32 [[X]], i32 [[EXT]]
+; CHECK-NEXT:    [[CNT:%.*]] = and i32 [[CNT_IN:%.*]], 7
+; CHECK-NEXT:    [[R:%.*]] = shl nsw i32 [[SEL]], [[CNT]]
+; CHECK-NEXT:    ret i32 [[R]]
+; CHECK:       else:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %cmp = icmp ult i32 %x, 16
+  br i1 %cmp, label %then, label %else
+
+then:
+  %ext = sext i8 %a to i32
+  %sel = select i1 %sel.cond, i32 %x, i32 %ext
+  %cnt = and i32 %cnt_in, 7
+  %r = shl i32 %sel, %cnt
+  ret i32 %r
+
+else:
+  ret i32 0
+}

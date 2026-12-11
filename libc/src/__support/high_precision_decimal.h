@@ -1,9 +1,14 @@
-//===-- High Precision Decimal ----------------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// High-precision decimal representation for string-to-float conversion.
+///
 //===----------------------------------------------------------------------===//
 
 // -----------------------------------------------------------------------------
@@ -135,7 +140,8 @@ class HighPrecisionDecimal {
   // The maximum amount we can shift is the number of bits used in the
   // accumulator, minus the number of bits needed to represent the base (in this
   // case 4).
-  static constexpr uint32_t MAX_SHIFT_AMOUNT = sizeof(uint64_t) - 4;
+  static constexpr uint32_t MAX_SHIFT_AMOUNT =
+      cpp::numeric_limits<uint64_t>::digits - 4;
 
   // 800 is an arbitrary number of digits, but should be
   // large enough for any practical number.
@@ -375,7 +381,8 @@ public:
     if (num_cur < num_len && tolower(num_string[num_cur]) ==
                                  constants<CharType>::DECIMAL_EXPONENT_MARKER) {
       ++num_cur;
-      if (isdigit(num_string[num_cur]) || get_sign(num_string + num_cur) != 0) {
+      if (num_cur < num_len && (isdigit(num_string[num_cur]) ||
+                                get_sign(num_string + num_cur) != 0)) {
         auto result =
             strtointeger<int32_t>(num_string + num_cur, 10, num_len - num_cur);
         if (result.has_error()) {

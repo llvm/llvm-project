@@ -12,7 +12,9 @@
 #include "llvm/Analysis/CGSCCPassManager.h"
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LazyCallGraph.h"
+#include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include <memory>
 
@@ -346,10 +348,6 @@ public:
   explicit InlineAdvisorAnalysisPrinterPass(raw_ostream &OS) : OS(OS) {}
 
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
-
-  LLVM_ABI PreservedAnalyses run(LazyCallGraph::SCC &InitialC,
-                                 CGSCCAnalysisManager &AM, LazyCallGraph &CG,
-                                 CGSCCUpdateResult &UR);
 };
 
 LLVM_ABI std::unique_ptr<InlineAdvisor>
@@ -368,7 +366,7 @@ getDevelopmentModeAdvisor(Module &M, ModuleAnalysisManager &MAM,
 /// using that cost, so we won't do so from this function. Return std::nullopt
 /// if inlining should not be attempted.
 LLVM_ABI std::optional<InlineCost>
-shouldInline(CallBase &CB, TargetTransformInfo &CalleeTTI,
+shouldInline(CallBase &CB, TargetTransformInfo &CallerTTI,
              function_ref<InlineCost(CallBase &CB)> GetInlineCost,
              OptimizationRemarkEmitter &ORE, bool EnableDeferral = true);
 

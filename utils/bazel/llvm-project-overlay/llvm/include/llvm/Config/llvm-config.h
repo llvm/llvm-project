@@ -28,7 +28,7 @@
 /* LLVM_DEFAULT_TARGET_TRIPLE defined in Bazel */
 
 /* Define if threads enabled */
-#define LLVM_ENABLE_THREADS 1
+/* LLVM_ENABLE_THREADS defined in Bazel */
 
 /* Has gcc/MSVC atomic intrinsics */
 #define LLVM_HAS_ATOMICS 1
@@ -117,7 +117,7 @@
 /* LLVM_ENABLE_LLVM_EXPORT_ANNOTATIONS defined in Bazel */
 
 /* Define if exporting LLVM-C public interface for shared library */
-/* LLVM_ENABLE_LLVM_C_EXPORT_ANNOTATIONS */
+/* LLVM_ENABLE_LLVM_C_EXPORT_ANNOTATIONS defined in Bazel */
 
 /* Define if building LLVM with LLVM_FORCE_USE_OLD_TOOLCHAIN_LIBS */
 /* #undef LLVM_FORCE_USE_OLD_TOOLCHAIN ${LLVM_FORCE_USE_OLD_TOOLCHAIN} */

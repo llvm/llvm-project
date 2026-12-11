@@ -1,13 +1,18 @@
 // RUN: %clang_cc1 -O3 -triple %itanium_abi_triple -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1 -O0 -triple %itanium_abi_triple -funsafe-math-optimizations -emit-llvm -o - %s | FileCheck %s --check-prefix=UNSAFE
+
+float func(float);
+
 // Simple case
 float fp_reassoc_simple(float a, float b, float c) {
 // CHECK: _Z17fp_reassoc_simplefff
 // CHECK: %[[A:.+]] = fadd reassoc float %b, %c
-// CHECK: %[[M:.+]] = fmul reassoc float %b, %[[A]]
-// CHECK-NEXT: fadd reassoc float %c, %[[M]]
+// CHECK: %[[C:.+]] = tail call reassoc {{.*}} @_Z4funcf(float {{.*}} %[[A]])
+// CHECK: %[[N:.+]] = fneg reassoc float %[[C]]
+// CHECK: call reassoc {{.*}} @_Z4funcf(float {{.*}} %[[N]])
 #pragma clang fp reassociate(on)
-  a = b + c;
-  return a * b + c;
+  a = func(b + c);
+  return func(-a);
 }
 
 // Reassoc pragma should only apply to its scope
@@ -38,6 +43,41 @@ float fp_reassoc_template(float a, float b, float c) {
   return template_reassoc<float>(a, b, c);
 }
 
+// Reassoc pragma should not apply to a call in a default argument written
+// outside of it.
+template <typename T>
+T template_default_arg(T a, T b = func(1.0f)) {
+  return a + b;
+}
+
+float fp_reassoc_default_arg(float a) {
+  // CHECK: _Z22fp_reassoc_default_argf
+  // CHECK: %[[C:.+]] = tail call noundef float @_Z4funcf(float noundef 1.000000e+00)
+  // CHECK: fadd float %a, %[[C]]
+#pragma clang fp reassociate(on)
+  return template_default_arg(a);
+}
+
+struct Member {
+  float get(float) const;
+};
+extern Member member;
+
+// Reassoc pragma should not apply to a member call in a default argument
+// written outside of it.
+template <typename T>
+T template_default_arg_member(T a, T b = member.get(1.0f)) {
+  return a + b;
+}
+
+float fp_reassoc_default_arg_member(float a) {
+  // CHECK: _Z29fp_reassoc_default_arg_memberf
+  // CHECK: %[[C:.+]] = tail call noundef float @_ZNK6Member3getEf(ptr {{.*}}, float noundef 1.000000e+00)
+  // CHECK: fadd float %a, %[[C]]
+#pragma clang fp reassociate(on)
+  return template_default_arg_member(a);
+}
+
 // File Scoping should work across functions
 #pragma clang fp reassociate(on)
 float fp_file_scope_on(float a, float b, float c) {
@@ -65,10 +105,19 @@ float fp_file_scope_stop(float a, float b, float c) {
 #pragma clang fp reassociate(off)
 float fp_reassoc_off(float a, float b, float c) {
   // CHECK: _Z14fp_reassoc_offfff
-  // CHECK: %[[D1:.+]] = fdiv float %a, %c
-  // CHECK-NEXT: %[[D2:.+]] = fdiv float %b, %c
-  // CHECK-NEXT: fadd float %[[D1]], %[[D2]]
-  return (a / c) + (b / c);
+  // CHECK: %[[N:.+]] = fneg float %a
+  // CHECK: %[[C:.+]] = tail call noundef float @_Z4funcf(float noundef %[[N]])
+  // CHECK: %[[D1:.+]] = fdiv float %[[C]], %c
+  // CHECK: %[[D2:.+]] = fdiv float %b, %c
+  // CHECK: fadd float %[[D2]], %[[D1]]
+  //
+  // UNSAFE: _Z14fp_reassoc_offfff
+  // UNSAFE: %[[N:.+]] = fneg nsz arcp afn float
+  // UNSAFE: %[[C:.+]] = call nsz arcp afn noundef float @_Z4funcf(float noundef %[[N]])
+  // UNSAFE: %[[D1:.+]] = fdiv nsz arcp afn float %[[C]]
+  // UNSAFE: %[[D2:.+]] = fdiv nsz arcp afn float
+  // UNSAFE: fadd nsz arcp afn float %[[D1]], %[[D2]]
+  return (func(-a) / c) + (b / c);
 }
 
 // Takes latest flag

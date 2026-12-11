@@ -16,8 +16,13 @@
 
 include "mlir/Pass/PassBase.td"
 
+class OptTransformPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::fir";
+}
+
 def AbstractResultOpt
-  : Pass<"abstract-result"> {
+  : OptTransformPass<"abstract-result"> {
   let summary = "Convert fir.array, fir.box and fir.rec function result to "
                 "function argument";
   let description = [{
@@ -35,7 +40,7 @@ def AbstractResultOpt
   ];
 }
 
-def AffineDialectPromotion : Pass<"promote-to-affine", "::mlir::func::FuncOp"> {
+def AffineDialectPromotion : OptTransformPass<"promote-to-affine", "::mlir::func::FuncOp"> {
   let summary = "Promotes `fir.{do_loop,if}` to `affine.{for,if}`.";
   let description = [{
     Convert fir operations which satisfy affine constraints to the affine
@@ -61,7 +66,7 @@ def AffineDialectPromotion : Pass<"promote-to-affine", "::mlir::func::FuncOp"> {
   ];
 }
 
-def AffineDialectDemotion : Pass<"demote-affine", "::mlir::func::FuncOp"> {
+def AffineDialectDemotion : OptTransformPass<"demote-affine", "::mlir::func::FuncOp"> {
   let summary = "Converts `affine.{load,store}` back to fir operations";
   let description = [{
     Affine dialect's default lowering for loads and stores is different from
@@ -76,7 +81,23 @@ def AffineDialectDemotion : Pass<"demote-affine", "::mlir::func::FuncOp"> {
   ];
 }
 
-def FIRToSCFPass : Pass<"fir-to-scf"> {
+def SelectOpsConversion : OptTransformPass<"fir-select-ops-conversion", "::mlir::func::FuncOp"> {
+  let summary = "Lower fir.select / fir.select_case / fir.select_rank to cf.*";
+
+  let description = [{
+    Lowers FIR multi-way branch terminators to control-flow dialect ops
+    (`cf.switch`, `cf.cond_br`, `cf.br`), keeping the same CFG shape (block
+    count, branch directions, destination operand forwarding).
+
+    `fir.select_type` is intentionally NOT handled here since it's already
+    handled by `PolymorphicOpConversion`.
+  }];
+
+  let dependentDialects = ["mlir::arith::ArithDialect",
+      "mlir::cf::ControlFlowDialect", "fir::FIROpsDialect"];
+}
+
+def FIRToSCFPass : OptTransformPass<"fir-to-scf"> {
   let summary = "Convert FIR structured control flow ops to SCF dialect.";
   let description = [{
     Convert FIR structured control flow ops to SCF dialect.
@@ -93,7 +114,7 @@ def FIRToSCFPass : Pass<"fir-to-scf"> {
                         "Add nsw flag to loop variable increments.">];
 }
 
-def AnnotateConstantOperands : Pass<"annotate-constant"> {
+def AnnotateConstantOperands : OptTransformPass<"annotate-constant"> {
   let summary = "Annotate constant operands to all FIR operations";
   let description = [{
     The MLIR canonicalizer makes a distinction between constants based on how
@@ -110,33 +131,7 @@ def AnnotateConstantOperands : Pass<"annotate-constant"> {
   let dependentDialects = [ "fir::FIROpsDialect" ];
 }
 
-def ArrayValueCopy : Pass<"array-value-copy", "::mlir::func::FuncOp"> {
-  let summary = "Convert array value operations to memory operations.";
-  let description = [{
-    Transform the set of array value primitives to a memory-based array
-    representation.
-
-    The Ops `array_load`, `array_store`, `array_fetch`, and `array_update` are
-    used to manage abstract aggregate array values. A simple analysis is done
-    to determine if there are potential dependences between these operations.
-    If not, these array operations can be lowered to work directly on the memory
-    representation. If there is a potential conflict, a temporary is created
-    along with appropriate copy-in/copy-out operations. Here, a more refined
-    analysis might be deployed, such as using the affine framework.
-
-    This pass is required before code gen to the LLVM IR dialect.
-  }];
-  let constructor = "::fir::createArrayValueCopyPass()";
-  let dependentDialects = [ "fir::FIROpsDialect" ];
-  let options = [
-    Option<"optimizeConflicts", "optimize-conflicts", "bool",
-           /*default=*/"false",
-           "do more detailed conflict analysis to reduce the number "
-           "of temporaries">
-  ];
-}
-
-def CharacterConversion : Pass<"character-conversion"> {
+def CharacterConversion : OptTransformPass<"character-conversion"> {
   let summary = "Convert CHARACTER entities with different KINDs";
   let description = [{
     Translates entities of one CHARACTER KIND to another.
@@ -153,7 +148,7 @@ def CharacterConversion : Pass<"character-conversion"> {
   ];
 }
 
-def CFGConversion : Pass<"cfg-conversion"> {
+def CFGConversion : OptTransformPass<"cfg-conversion"> {
   let summary = "Convert FIR structured control flow ops to CFG ops.";
   let description = [{
     Transform the `fir.do_loop`, `fir.if`, `fir.iterate_while` and
@@ -175,7 +170,7 @@ def CFGConversion : Pass<"cfg-conversion"> {
   ];
 }
 
-def ExternalNameConversion : Pass<"external-name-interop", "mlir::ModuleOp"> {
+def ExternalNameConversion : OptTransformPass<"external-name-interop", "mlir::ModuleOp"> {
   let summary = "Convert name for external interoperability";
   let description = [{
     Demangle FIR internal name and mangle them for external interoperability.
@@ -187,7 +182,7 @@ def ExternalNameConversion : Pass<"external-name-interop", "mlir::ModuleOp"> {
   ];
 }
 
-def CompilerGeneratedNamesConversion : Pass<"compiler-generated-names",
+def CompilerGeneratedNamesConversion : OptTransformPass<"compiler-generated-names",
     "mlir::ModuleOp"> {
   let summary = "Convert names of compiler generated globals";
   let description = [{
@@ -205,7 +200,7 @@ def CompilerGeneratedNamesConversion : Pass<"compiler-generated-names",
   }];
 }
 
-def MemRefDataFlowOpt : Pass<"fir-memref-dataflow-opt", "::mlir::func::FuncOp"> {
+def MemRefDataFlowOpt : OptTransformPass<"fir-memref-dataflow-opt", "::mlir::func::FuncOp"> {
   let summary =
     "Perform store/load forwarding and potentially removing dead stores.";
   let description = [{
@@ -218,18 +213,26 @@ def MemRefDataFlowOpt : Pass<"fir-memref-dataflow-opt", "::mlir::func::FuncOp"> 
   ];
 }
 
-def FIRToMemRef : Pass<"fir-to-memref", "::mlir::func::FuncOp"> {
+def FIRToMemRef : OptTransformPass<"fir-to-memref", "::mlir::func::FuncOp"> {
   let summary = "Convert FIR memory operations to MemRef dialect";
   let description = [{
     Lower FIR memory operations (`fir.alloca`, `fir.load`, `fir.store`, 'fir.array_coor', and etc.) to MLIR's MemRef core dialect.
   }];
   let dependentDialects = ["fir::FIROpsDialect", "mlir::arith::ArithDialect",
                            "mlir::memref::MemRefDialect"];
+  let options = [
+    Option<"preserveLogicalOps", "preserve-logical-ops", "bool",
+           /*default=*/"false",
+           "Leave fir.logical_and, fir.logical_or, fir.eqv and fir.neqv on "
+           "!fir.logical operands in the logical type instead of rebuilding "
+           "them with the integer type that FIRToMemRef uses for logical "
+           "memory accesses">
+  ];
 }
 
 // This needs to be a "mlir::ModuleOp" pass, because we are creating debug for
 // the module in this pass.
-def AddDebugInfo : Pass<"add-debug-info", "mlir::ModuleOp"> {
+def AddDebugInfo : OptTransformPass<"add-debug-info", "mlir::ModuleOp"> {
   let summary = "Add the debug info";
   let description = [{
     Emit debug info that can be understood by llvm.
@@ -247,6 +250,7 @@ def AddDebugInfo : Pass<"add-debug-info", "mlir::ModuleOp"> {
            [{::llvm::cl::values(
             clEnumValN(mlir::LLVM::DIEmissionKind::Full, "Full", "Emit full debug info"),
             clEnumValN(mlir::LLVM::DIEmissionKind::LineTablesOnly, "LineTablesOnly", "Emit line tables only"),
+            clEnumValN(mlir::LLVM::DIEmissionKind::DebugDirectivesOnly, "DebugDirectivesOnly", "Emit line info directives only"),
             clEnumValN(mlir::LLVM::DIEmissionKind::None, "None", "Emit no debug information")
           )}]
            >,
@@ -270,9 +274,25 @@ def AddDebugInfo : Pass<"add-debug-info", "mlir::ModuleOp"> {
     Option<"dwarfDebugFlags", "dwarf-debug-flags",
            "std::string", /*default=*/"std::string{}",
            "Command-line flags to append to DWARF producer">,
+    Option<"nameTableKind", "name-table-kind",
+           "mlir::LLVM::DINameTableKind",
+           /*default=*/"mlir::LLVM::DINameTableKind::None",
+           "name table to emit",
+           [{::llvm::cl::values(
+            clEnumValN(mlir::LLVM::DINameTableKind::Default, "Default", "Emit the default name table"),
+            clEnumValN(mlir::LLVM::DINameTableKind::GNU, "GNU", "Emit GNU pubnames"),
+            clEnumValN(mlir::LLVM::DINameTableKind::None, "None", "Emit no name table"),
+            clEnumValN(mlir::LLVM::DINameTableKind::Apple, "Apple", "Emit Apple accelerator tables")
+          )}]
+           >,
     Option<"emitFakeUseForDebugVars", "emit-fake-use-for-debug-vars",
            "bool", /*default=*/"false",
-           "Emit fake use for debug variables to extend their lifetime">
+           "Emit fake use for debug variables to extend their lifetime">,
+    Option<"boundsInStackSlots", "bounds-in-stack-slots",
+           "bool", /*default=*/"false",
+           "Keep the bounds and length parameters of a variable in stack "
+           "slots, so that they can be described wherever the variable is "
+           "visible">
   ];
 }
 
@@ -280,7 +300,7 @@ def AddDebugInfo : Pass<"add-debug-info", "mlir::ModuleOp"> {
 // functions into the module, which is invalid if a finer grain mlir::Operation
 // is used as the pass specification says to not touch things outside hte scope
 // of the operation being processed.
-def SimplifyIntrinsics : Pass<"simplify-intrinsics", "mlir::ModuleOp"> {
+def SimplifyIntrinsics : OptTransformPass<"simplify-intrinsics", "mlir::ModuleOp"> {
   let summary = "Intrinsics simplification";
   let description = [{
     Qualifying intrinsics calls are replaced with calls to a specialized and
@@ -291,11 +311,44 @@ def SimplifyIntrinsics : Pass<"simplify-intrinsics", "mlir::ModuleOp"> {
   let options = [
     Option<"enableExperimental", "enable-experimental", "bool",
            /*default=*/"false",
-           "Enable experimental code that may not always work correctly">
+           "Enable experimental code that may not always work correctly">,
+    Option<"compensatedSum", "compensated-sum", "bool",
+           /*default=*/"false",
+           "Preserve runtime calls that use compensated summation for "
+           "floating-point SUM">
   ];
 }
 
-def MemoryAllocationOpt : Pass<"memory-allocation-opt", "mlir::func::FuncOp"> {
+def CudaHeapAllocPromotion
+    : OptTransformPass<"cuda-heap-alloc-promotion", "mlir::func::FuncOp"> {
+  let summary = "Allocate dynamically sized automatic variables in CUDA "
+                "unified or managed memory.";
+  let description = [{
+    Under -gpu=mem:unified|managed, which sets fir.cuda_heap_alloc on the
+    module, rewrite the dynamically sized fir.alloca of the user variables into
+    fir.allocmem/fir.freemem pairs marked with that mode, so that codegen calls
+    the matching allocator entry points instead of libc malloc and free. The
+    host pointer of such a variable has to be device accessible, so this is a
+    correctness requirement of those modes rather than a placement heuristic:
+    the pass runs on its own instead of being part of whichever array
+    allocation pass the pipeline happens to select. The pairs it creates are
+    marked fir.must_be_heap, which keeps those passes from moving them back to
+    the stack. Without the module attribute the pass does nothing.
+
+    Under mem:unified every host address is device accessible, including the
+    stack, so there the promotion is a placement choice that -fstack-arrays
+    opts out of. Under mem:managed only what the managed allocator hands out
+    is, so the promotion always happens.
+  }];
+  let dependentDialects = ["fir::FIROpsDialect"];
+  let options = [
+    Option<"stackArrays", "stack-arrays", "bool", /*default=*/"false",
+           "Keep the automatic arrays of mem:unified on the stack, as "
+           "requested by -fstack-arrays.">
+  ];
+}
+
+def MemoryAllocationOpt : OptTransformPass<"memory-allocation-opt", "mlir::func::FuncOp"> {
   let summary = "Convert stack to heap allocations and vice versa.";
   let description = [{
     Convert stack allocations to heap allocations and vice versa based on
@@ -312,7 +365,7 @@ def MemoryAllocationOpt : Pass<"memory-allocation-opt", "mlir::func::FuncOp"> {
   ];
 }
 
-def AllocationPlacement : Pass<"allocation-placement", "mlir::func::FuncOp"> {
+def AllocationPlacement : OptTransformPass<"allocation-placement", "mlir::func::FuncOp"> {
   let summary = "Place array allocations on the stack or the heap by policy.";
   let description = [{
     Unified array allocation placement. Converts fir.alloca to fir.allocmem and
@@ -320,26 +373,45 @@ def AllocationPlacement : Pass<"allocation-placement", "mlir::func::FuncOp"> {
     per-function stack budget, and whether the allocation is a user variable or
     a compiler temporary. Heap-to-stack conversions are only performed where the
     allocation is provably freed on all paths through the function.
+
+    The policy normally comes from the fir.allocation_policy module attribute.
+    These options override it field by field, and only when set explicitly.
+
+    In legacy mode, the size-based policy is not used and the pass instead
+    behaves like the stack-arrays pass under -fstack-arrays, and like the
+    memory-allocation-opt pass otherwise: heap allocations are left alone and
+    only allocations with a runtime size are moved to the heap, when
+    dynamic-array-on-heap is set.
   }];
   let dependentDialects = [
     "fir::FIROpsDialect", "mlir::DLTIDialect", "mlir::LLVM::LLVMDialect",
     "mlir::arith::ArithDialect"
   ];
   let options = [
-    Option<"stackArrays", "stack-arrays", "bool", /*default=*/"false",
+    Option<"stackArrays", "stack-arrays", "bool",
+           /*default=*/"fir::AllocationPolicy::stackArraysDefault",
            "Place all array allocations on the stack (-fstack-arrays); "
-           "otherwise use the size/kind-based placement policy.">,
-    Option<"smallArrayThresholdBytes", "small-array-threshold", "std::size_t",
-           /*default=*/"64",
+           "otherwise use the size-based placement policy, or behave like "
+           "the memory-allocation-opt pass in legacy mode.">,
+    Option<"smallArrayThresholdBytes", "small-array-threshold", "uint64_t",
+           /*default=*/"fir::AllocationPolicy::smallArrayThresholdBytesDefault",
            "Constant-size arrays up to this many bytes are considered small.">,
-    Option<"totalStackLimitBytes", "total-stack-limit", "std::size_t",
-           /*default=*/"4194304",
-           "Per-function budget (bytes) for small arrays placed on the stack.">
+    Option<"totalStackLimitBytes", "total-stack-limit", "uint64_t",
+           /*default=*/"fir::AllocationPolicy::totalStackLimitBytesDefault",
+           "Per-function budget (bytes) for small arrays placed on the stack.">,
+    Option<"legacy", "legacy", "bool", /*default=*/"false",
+           "Emulate the stack-arrays and memory-allocation-opt passes instead "
+           "of using the size-based placement policy.">,
+    Option<"dynamicArrayOnHeap", "dynamic-array-on-heap", "bool",
+           /*default=*/"false",
+           "In legacy mode without stack-arrays, move all allocations with a "
+           "runtime size to the heap (-fdynamic-heap-array). Ignored "
+           "otherwise.">
   ];
 }
 
 // This needs to be a "mlir::ModuleOp" pass, because it inserts global constants
-def ConstantArgumentGlobalisationOpt : Pass<"constant-argument-globalisation-opt", "mlir::ModuleOp"> {
+def ConstantArgumentGlobalisationOpt : OptTransformPass<"constant-argument-globalisation-opt", "mlir::ModuleOp"> {
   let summary = "Convert constant function arguments to global constants.";
   let description = [{
     Convert scalar literals of function arguments to global constants.
@@ -347,7 +419,7 @@ def ConstantArgumentGlobalisationOpt : Pass<"constant-argument-globalisation-opt
   let dependentDialects = [ "fir::FIROpsDialect" ];
 }
 
-def StackArrays : Pass<"stack-arrays", "mlir::func::FuncOp"> {
+def StackArrays : OptTransformPass<"stack-arrays", "mlir::func::FuncOp"> {
   let summary = "Move local array allocations from heap memory into stack memory";
   let description = [{
     Convert heap allocations for arrays, even those of unknown size, into stack
@@ -358,7 +430,7 @@ def StackArrays : Pass<"stack-arrays", "mlir::func::FuncOp"> {
   ];
 }
 
-def StackReclaim : Pass<"stack-reclaim"> {
+def StackReclaim : OptTransformPass<"stack-reclaim"> {
   let summary = "Insert stacksave/stackrestore in region with allocas";
   let description = [{
     Insert stacksave/stackrestore in loop region to reclaim alloca done in its
@@ -367,7 +439,7 @@ def StackReclaim : Pass<"stack-reclaim"> {
   let dependentDialects = [ "mlir::LLVM::LLVMDialect" ];
 }
 
-def AddAliasTags : Pass<"fir-add-alias-tags", "mlir::ModuleOp"> {
+def AddAliasTags : OptTransformPass<"fir-add-alias-tags", "mlir::ModuleOp"> {
   let summary = "Add tbaa tags to operations that implement FirAliasAnalysisOpInterface";
   let description = [{
     TBAA (type based alias analysis) is one method to pass pointer alias information
@@ -387,14 +459,30 @@ def AddAliasTags : Pass<"fir-add-alias-tags", "mlir::ModuleOp"> {
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
 
-def SimplifyRegionLite : Pass<"simplify-region-lite", "mlir::ModuleOp"> {
+def O0CanonicalizerPass : OptTransformPass<"fir-o0-canonicalize"> {
+  let summary = "Simplify operations while preserving statement-entry branches";
+  let description = [{
+    Clean up IR after CFG lowering at O0, using canonicalization patterns from
+    all loaded dialects except ControlFlow. CF canonicalizations can bypass
+    loop-entry branches carrying an array assignment's source location and
+    move its PHI initializations into preceding statements, losing the
+    assignment's breakpoint location outside the loop.
+
+    Both dialect-wide and operation-level CF pattern registrations are omitted.
+    Folding and dead operation elimination remain enabled; region simplification
+    is disabled. This pass does not promise to preserve arbitrary CFG structure
+    against transformations registered by other dialects.
+  }];
+}
+
+def SimplifyRegionLite : OptTransformPass<"simplify-region-lite"> {
   let summary = "Region simplification";
   let description = [{
     Run region DCE and erase unreachable blocks in regions.
   }];
 }
 
-def AlgebraicSimplification : Pass<"flang-algebraic-simplification"> {
+def AlgebraicSimplification : OptTransformPass<"flang-algebraic-simplification"> {
   let summary = "";
   let description = [{
     Run algebraic simplifications for Math/Complex/etc. dialect operations.
@@ -402,40 +490,114 @@ def AlgebraicSimplification : Pass<"flang-algebraic-simplification"> {
     the rewrite patterns specifically for Fortran (e.g. increase
     the limit for constant exponent value that defines the cases
     when pow(x, constant) is transformed into a set of multiplications, etc.).
+
+    A complex power with a negative constant exponent is not simplified.
+    The simplification would turn it into an inline complex division, whose
+    intermediate results can overflow although the power is representable.
   }];
   let dependentDialects = [ "mlir::math::MathDialect" ];
   let constructor = "::fir::createAlgebraicSimplificationPass()";
+  let options = [
+    Option<"keepNegativeComplexPowi", "keep-negative-complex-powi", "bool",
+           /*default=*/"true",
+           "Do not simplify a complex power with a negative constant "
+           "exponent.">
+  ];
 }
 
-def PolymorphicOpConversion : Pass<"fir-polymorphic-op", "mlir::ModuleOp"> {
+def PolymorphicOpConversion : OptTransformPass<"fir-polymorphic-op", "mlir::ModuleOp"> {
   let summary =
     "Simplify operations on polymorphic types";
   let description = [{
-    This pass breaks up the lowering of operations on polymorphic types by 
-    introducing an intermediate FIR level that simplifies code geneation. 
+    This pass breaks up the lowering of operations on polymorphic types by
+    introducing an intermediate FIR level that simplifies code generation.
   }];
   let dependentDialects = [
     "fir::FIROpsDialect", "mlir::func::FuncDialect"
   ];
 }
 
-def LoopVersioning : Pass<"loop-versioning", "mlir::func::FuncOp"> {
+def LoopVersioning : OptTransformPass<"loop-versioning", "mlir::func::FuncOp"> {
   let summary = "Loop Versioning";
   let description = [{
     Loop Versioning pass adds a check and two variants of a loop when the input
     array is an assumed shape array, to optimize for the (often common) case where
     an array has element sized stride. The element sizes stride allows some
-    loops to be vectorized as well as other loop optimizations.
+    loops to be vectorized as well as other loop optimizations. Accesses through
+    a local POINTER associated with such an array are handled the same way. A
+    loop that is versioned anyway also checks the local POINTER arrays that it
+    accesses if their pointer assignment is not visible.
   }];
   let dependentDialects = [ "fir::FIROpsDialect", "mlir::DLTIDialect" ];
+  let options = [
+    Option<"enableSlices", "enable-slices", "bool",
+           /*default=*/"true",
+           "Enable versioning for supported static-unit array slices; disabling "
+           "this option leaves other loop versioning active">
+  ];
 }
 
-def VScaleAttr : Pass<"vscale-attr", "mlir::func::FuncOp"> {
+def LoopTripCountVersioning
+    : OptTransformPass<"loop-tripcount-versioning", "mlir::func::FuncOp"> {
+  let summary = "Version innermost loops on a likely constant trip count";
+  let description = [{
+    Adds a runtime check and two variants of an innermost loop whose trip count
+    is likely to equal a compile-time constant, so that one variant has a
+    constant trip count that LLVM can fully unroll, or at least vectorize
+    without a minimum-iteration check and remainder loop. Both variants are the
+    original loop with only the bound changed, so the transformation is legal
+    wherever the runtime check is uniform across the threads executing the
+    loop. Device code is excluded: on a GPU the check could differ between
+    threads and send them to different copies of a convergent operation such
+    as a barrier.
+
+    The heuristics decide only where it is worthwhile. The first heuristic
+    takes the constant from the declared extent of an explicit-shape array
+    whose leading dimension the loop indexes: for `a(1:n, :)` on `a(4, :)` the
+    innermost loop runs `1..n`, and versioning on `n == 4` gives the fast
+    variant a trip count of 4. Further heuristics may be added in the future.
+
+    Candidates are limited by the declared extent (`max-section-extent`) and
+    by the size of the fully unrolled fast variant, extent times FIR operations
+    in the loop body (`max-unrolled-ops`). The latter is a heuristic proxy for
+    LLVM's full-unroll decision, which is made on target-costed instructions
+    after lowering. The default of 300 is a proxy for LLVM's -O3 threshold on
+    the scalar unroll path; where the vectorizer takes the loop first, LLVM
+    collapses larger products as well, so the default is conservative on
+    wide-vector targets.
+  }];
+  let dependentDialects = [ "fir::FIROpsDialect", "mlir::arith::ArithDialect" ];
+  let options = [
+    Option<"maxSectionExtent", "max-section-extent", "unsigned",
+           /*default=*/"32",
+           "Do not version on declared extents larger than this; 0 disables">,
+    Option<"maxUnrolledOps", "max-unrolled-ops", "unsigned",
+           /*default=*/"300",
+           "Do not version if the declared extent times the number of FIR "
+           "operations in the loop body exceeds this; 0 removes the limit">
+  ];
+}
+
+def LoopIdiomRecognize : OptTransformPass<"flang-loop-idiom", "mlir::func::FuncOp"> {
+  let summary = "Recognize and optimize specific loop idioms in FIR";
+  let description = [{
+    Eliminate redundant min/max value tracking in masked location-search loops
+    where the mask is an equality test against a loop-invariant value.
+  }];
+  let dependentDialects = [
+    "fir::FIROpsDialect",
+    "mlir::arith::ArithDialect",
+    "hlfir::hlfirDialect"
+  ];
+}
+
+def VScaleAttr : OptTransformPass<"vscale-attr", "mlir::func::FuncOp"> {
   let summary = "Add vscale_range attribute to functions";
   let description = [{
      Set an attribute for the vscale range on functions, to allow scalable
      vector operations to be used on processors with variable vector length.
   }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
   let options = [Option<"vscaleMin", "vscale-min", "unsigned", /*default=*/"1",
                         "vector scale minimum value. Defaults to \"1\"">,
                  Option<"vscaleMax", "vscale-max", "unsigned", /*default=*/"0",
@@ -443,7 +605,7 @@ def VScaleAttr : Pass<"vscale-attr", "mlir::func::FuncOp"> {
   ];
 }
 
-def FunctionAttr : Pass<"function-attr", "mlir::func::FuncOp"> {
+def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
   let summary = "Pass that adds function attributes expected at LLVM IR level";
   let description = [{ This feature introduces a general attribute aimed at
      customizing function characteristics. 
@@ -498,6 +660,14 @@ def FunctionAttr : Pass<"function-attr", "mlir::func::FuncOp"> {
               /*default=*/"false",
               "Set the use-sample-profile attribute on functions in the "
               "module.">,
+       Option<"disableTailCalls", "disable-tail-calls", "bool",
+              /*default=*/"false",
+              "Set the disable-tail-calls attribute on functions to prevent "
+              "tail call optimization.">,
+       Option<"UniqueInternalLinkageNames", "unique-internal-linkage-names",
+              "bool", /*default=*/"false",
+              "Set the sample-profile-suffix-elision-policy attribute on "
+              "internal linkage functions in the module.">,
        Option<"tuneCPU", "tune-cpu", "std::string", /*default=*/"",
               "Set the tune-cpu attribute on functions in the module.">,
        Option<"setNoCapture", "set-nocapture", "bool", /*default=*/"false",
@@ -510,9 +680,10 @@ def FunctionAttr : Pass<"function-attr", "mlir::func::FuncOp"> {
               "Set LLVM readonly attribute on INTENT(IN) by-reference "
               "function arguments, if possible">,
   ];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
 
-def AssumedRankOpConversion : Pass<"fir-assumed-rank-op", "mlir::ModuleOp"> {
+def AssumedRankOpConversion : OptTransformPass<"fir-assumed-rank-op", "mlir::ModuleOp"> {
   let summary =
     "Simplify operations on assumed-rank types";
   let description = [{
@@ -524,35 +695,58 @@ def AssumedRankOpConversion : Pass<"fir-assumed-rank-op", "mlir::ModuleOp"> {
   ];
 }
 
-def CUFAllocDelay : Pass<"cuf-alloc-delay", "::mlir::func::FuncOp"> {
+def CUFAllocDelay : OptTransformPass<"cuf-alloc-delay", "::mlir::func::FuncOp"> {
   let summary = "Delay cuf.alloc of descriptor types to just before first use";
   let description = [{
     Moves cuf.alloc operations for allocatable/pointer descriptors (box types)
-    from function entry to just before their first use. This defers
+    from function entry to just before their first use, but never into a block
+    on a CFG cycle, where the alloc would run on every trip. This defers
     cudaMallocManaged calls so that users can call cudaSetDevice before any
     CUDA context is created.
   }];
   let dependentDialects = ["fir::FIROpsDialect", "cuf::CUFDialect"];
 }
 
-def CUFAllocationConversion : Pass<"cuf-allocation-convert", "mlir::ModuleOp"> {
+def CUFAllocationConversion : OptTransformPass<"cuf-allocation-convert", "mlir::ModuleOp"> {
   let summary = "Convert allocation related CUF operations to runtime calls";
   let dependentDialects = ["fir::FIROpsDialect"];
+  let options = [
+    Option<"descriptorAllocFunction", "descriptor-alloc-function",
+           "std::string", /*default=*/"",
+           "Name of the function to call to allocate CUDA Fortran descriptors. "
+           "Must have the same signature as CUFAllocDescriptor. "
+           "Defaults to CUFAllocDescriptor.">,
+    Option<"descriptorFreeFunction", "descriptor-free-function",
+           "std::string", /*default=*/"",
+           "Name of the function to call to free CUDA Fortran descriptors. "
+           "Must have the same signature as CUFFreeDescriptor. "
+           "Defaults to CUFFreeDescriptor.">
+  ];
 }
 
-def CUFOpConversion : Pass<"cuf-convert", "mlir::ModuleOp"> {
+def CUFOpConversion : OptTransformPass<"cuf-convert", "mlir::ModuleOp"> {
   let summary = "Convert some CUF operations to runtime calls";
-  let dependentDialects = ["fir::FIROpsDialect", "mlir::gpu::GPUDialect",
+  let dependentDialects = ["fir::FIROpsDialect", "hlfir::hlfirDialect",
+                           "mlir::arith::ArithDialect", "mlir::gpu::GPUDialect",
                            "mlir::DLTIDialect"];
+  let options = [Option<
+      "deferAccRoutineDataTransfers", "defer-acc-routine-data-transfers",
+      "bool", /*default=*/"false",
+      "Do not convert cuf.data_transfer or cuf.on_device operations in the "
+      "host copy of an OpenACC routine. The routine is later specialized for "
+      "host and device, after which each copy can be handled according to its "
+      "execution context.">];
 }
 
-def CUFOpConversionLate : Pass<"cuf-convert-late", "mlir::ModuleOp"> {
+def CUFOpConversionLate : OptTransformPass<"cuf-convert-late", "mlir::ModuleOp"> {
   let summary = "Convert CUF operations to runtime calls late in the pipeline";
-  let dependentDialects = ["fir::FIROpsDialect"];
+  let dependentDialects = [
+    "fir::FIROpsDialect", "mlir::arith::ArithDialect", "mlir::gpu::GPUDialect"
+  ];
 }
 
 def CUFDeviceGlobal :
-    Pass<"cuf-device-global", "mlir::ModuleOp"> {
+    OptTransformPass<"cuf-device-global", "mlir::ModuleOp"> {
   let summary = "Flag globals used in device function with data attribute";
   let dependentDialects = [
     "cuf::CUFDialect", "mlir::gpu::GPUDialect", "mlir::NVVM::NVVMDialect"
@@ -569,10 +763,39 @@ def CUFDeviceGlobal :
   ];
 }
 
-def CUFAddConstructor : Pass<"cuf-add-constructor", "mlir::ModuleOp"> {
+def CUFSharedTypeInfo : OptTransformPass<"cuf-shared-type-info", "mlir::ModuleOp"> {
+  let summary = "Share host runtime type information with device code";
+  let description = [{
+    Under -gpu=mem:managed, a descriptor in managed memory can be written by
+    device code and read by host code, so the type descriptor address it holds
+    must be valid on both sides.
+
+    This pass makes the host runtime type information writable and places it
+    in the `__nv_type_info` section, which CUFAddConstructor registers with the
+    CUDA runtime so device code can read it through its host address. Each
+    type descriptor present in the GPU module gets a managed pointer, which
+    the CUDA Fortran constructor sets to the host address of the type
+    descriptor. The GPU module attribute `cuf.shared_type_descs` maps type
+    descriptor names to these pointers, and code generation loads the type
+    descriptor address from them in device code. The `acc.declare` attribute
+    is dropped so OpenACC does not copy the type information to the device.
+
+    Each translation unit defining such type information also ends the
+    section with a page-aligned global, so that the registered pages hold
+    nothing but type information.
+
+    Device code then sees the host binding tables, so type-bound procedures
+    cannot be called from device code.
+  }];
+  let dependentDialects = ["mlir::gpu::GPUDialect", "cuf::CUFDialect",
+                           "mlir::LLVM::LLVMDialect"];
+}
+
+def CUFAddConstructor : OptTransformPass<"cuf-add-constructor", "mlir::ModuleOp"> {
   let summary = "Add constructor to register CUDA Fortran allocators";
   let dependentDialects = [
-    "cuf::CUFDialect", "mlir::func::FuncDialect", "mlir::DLTIDialect"
+    "cuf::CUFDialect", "mlir::func::FuncDialect", "mlir::DLTIDialect",
+    "mlir::LLVM::LLVMDialect"
   ];
   let options = [
     Option<"allocatorRegistrationFunction",
@@ -585,13 +808,31 @@ def CUFAddConstructor : Pass<"cuf-add-constructor", "mlir::ModuleOp"> {
            "GPU module via cuf.register_variable_static, so the CUDA driver "
            "maps the device-side symbol to the host pointer at module-load "
            "time and HMM/ATS handles migration.">,
+    Option<"cudaManagedTypeInfo", "cuda-managed-type-info", "bool",
+           /*default=*/"false",
+           "Register the runtime type information shared with device code "
+           "under -gpu=mem:managed (see cuf-shared-type-info): register the "
+           "pages of its section with the CUDA runtime.">,
     Option<"priority", "priority", "int32_t", /*default=*/"0",
            "Priority for the CUDA Fortran global constructor in "
-           "llvm.mlir.global_ctors.">
+           "llvm.mlir.global_ctors.">,
+    Option<"emitCudaCompiled", "emit-cuda-compiled", "bool",
+           /*default=*/"false",
+           "Declare an undefined cuda_compiled symbol so linking without the "
+           "CUDA Fortran runtime fails with a clear diagnostic.">,
+    ListOption<"extraConstructors", "extra-constructors",
+               "std::string",
+               "Extra functions to declare and call from the CUDA Fortran "
+               "constructor.">,
+   ListOption<"entryOnlyConstructors", "entry-only-constructors",
+               "std::string",
+               "Extra functions to declare and call from the CUDA Fortran "
+               "constructor only if the entry function is present.">
+
   ];
 }
 
-def CUFGPUToLLVMConversion : Pass<"cuf-gpu-convert-to-llvm", "mlir::ModuleOp"> {
+def CUFGPUToLLVMConversion : OptTransformPass<"cuf-gpu-convert-to-llvm", "mlir::ModuleOp"> {
   let summary = "Convert some GPU operations lowered from CUF to runtime calls";
   let dependentDialects = [
     "mlir::LLVM::LLVMDialect", "mlir::DLTIDialect"
@@ -599,7 +840,7 @@ def CUFGPUToLLVMConversion : Pass<"cuf-gpu-convert-to-llvm", "mlir::ModuleOp"> {
 }
 
 def CUFComputeSharedMemoryOffsetsAndSize
-    : Pass<"cuf-compute-shared-memory", "mlir::ModuleOp"> {
+    : OptTransformPass<"cuf-compute-shared-memory", "mlir::ModuleOp"> {
   let summary = "Create the shared memory global variable and set offsets";
 
   let description = [{
@@ -614,8 +855,24 @@ def CUFComputeSharedMemoryOffsetsAndSize
   ];
 }
 
+def CUFDuplicateDeviceFunc
+    : OptTransformPass<"cuf-duplicate-device-func", "::mlir::ModuleOp"> {
+  let summary = "Give host_device procedures a device copy before optimization";
+  let description = [{
+    Creates the device copy of every attributes(host,device) procedure, and of
+    every procedure without a device attribute that device code calls, as a
+    func.func in the host module. The copy carries the device proc attribute,
+    the device allocation policy and a cuf.device_copy_of marker naming the
+    original, and device code is redirected to it while host code keeps the
+    original. Running before the FIR optimizer lets each copy be optimized for
+    its own target; cuf-transform-device-func later moves the copies into the
+    GPU module under their original name.
+  }];
+  let dependentDialects = ["cuf::CUFDialect", "fir::FIROpsDialect"];
+}
+
 def CUFDeviceFuncTransform
-    : Pass<"cuf-transform-device-func", "::mlir::ModuleOp"> {
+    : OptTransformPass<"cuf-transform-device-func", "::mlir::ModuleOp"> {
   let summary = "Transform device function to GPU func";
   let dependentDialects = ["mlir::gpu::GPUDialect",
                            "mlir::cf::ControlFlowDialect",
@@ -629,19 +886,7 @@ def CUFDeviceFuncTransform
               "descriptor I/O">];
 }
 
-def CUFFunctionRewrite : Pass<"cuf-function-rewrite", ""> {
-  let summary = "Convert some CUDA Fortran specific call";
-  let dependentDialects = ["fir::FIROpsDialect"];
-  let options = [Option<
-      "deferAccRoutines", "defer-acc-routines", "bool", /*default=*/"false",
-      "Do not fold device-detection intrinsics located in the host copy of an "
-      "OpenACC routine. Such a routine is later cloned to build its device "
-      "counterpart, so folding it to the host value here would bake that value "
-      "into the device clone. Deferred calls are folded by a later run that "
-      "executes after device specialization.">];
-}
-
-def CUFLaunchAttachAttr : Pass<"cuf-launch-attach-attr", ""> {
+def CUFLaunchAttachAttr : OptTransformPass<"cuf-launch-attach-attr", ""> {
   let summary = "Attach CUDA attribute to CUF kernel generated launch";
   let description = [{
     CUF kernel is generated via gpu.launch and then outlined. The resulting
@@ -652,7 +897,7 @@ def CUFLaunchAttachAttr : Pass<"cuf-launch-attach-attr", ""> {
 }
 
 def CUFPredefinedVarToGPU
-    : Pass<"cuf-predefined-var-to-gpu", "::mlir::func::FuncOp"> {
+    : OptTransformPass<"cuf-predefined-var-to-gpu", "::mlir::func::FuncOp"> {
   let summary = "Transform predefined variables to GPU operations";
   let description = [{
     Change the predefined variables injected in the device function to their
@@ -662,7 +907,7 @@ def CUFPredefinedVarToGPU
 }
 
 def SetRuntimeCallAttributes
-    : Pass<"set-runtime-call-attrs", "mlir::func::FuncOp"> {
+    : OptTransformPass<"set-runtime-call-attrs", "mlir::func::FuncOp"> {
   let summary = "Set Fortran runtime fir.call attributes targeting LLVM IR";
   let description = [{
     This pass sets different attributes for Fortran runtime calls
@@ -674,7 +919,7 @@ def SetRuntimeCallAttributes
 }
 
 def GenRuntimeCallsForTest
-    : Pass<"gen-runtime-calls-for-test", "mlir::ModuleOp"> {
+    : OptTransformPass<"gen-runtime-calls-for-test", "mlir::ModuleOp"> {
   let summary =
       "Print FIR containing declarations/calls of Fortran runtime functions";
   let description = [{
@@ -694,7 +939,7 @@ def GenRuntimeCallsForTest
   let dependentDialects = ["fir::FIROpsDialect", "mlir::func::FuncDialect"];
 }
 
-def SimplifyFIROperations : Pass<"simplify-fir-operations", "mlir::ModuleOp"> {
+def SimplifyFIROperations : OptTransformPass<"simplify-fir-operations", "mlir::ModuleOp"> {
   let summary = "Simplifies complex FIR operations";
   let description = [{
     Expands complex FIR operations into their equivalent using
@@ -708,7 +953,7 @@ def SimplifyFIROperations : Pass<"simplify-fir-operations", "mlir::ModuleOp"> {
       "Prefer expanding without using Fortran runtime calls.">];
 }
 
-def ConvertComplexPow : Pass<"convert-complex-pow", "mlir::ModuleOp"> {
+def ConvertComplexPow : OptTransformPass<"convert-complex-pow", "mlir::ModuleOp"> {
   let summary = "Convert complex.pow operations to library calls";
   let description = [{
     Replace `complex.pow` operations with calls to the appropriate
@@ -720,7 +965,7 @@ def ConvertComplexPow : Pass<"convert-complex-pow", "mlir::ModuleOp"> {
 }
 
 def OptimizeArrayRepacking
-    : Pass<"optimize-array-repacking", "mlir::func::FuncOp"> {
+    : OptTransformPass<"optimize-array-repacking", "mlir::func::FuncOp"> {
   let summary = "Optimizes redundant array repacking operations";
   let description = [{
     If the source of fir.pack_array is known to be contiguous,
@@ -729,18 +974,18 @@ def OptimizeArrayRepacking
   }];
 }
 
-def MIFOpConversion : Pass<"mif-convert", "mlir::ModuleOp"> {
+def MIFOpConversion : OptTransformPass<"mif-convert", "mlir::ModuleOp"> {
   let summary = "Convert some MIF operations to runtime calls";
   let dependentDialects = ["fir::FIROpsDialect", "mlir::LLVM::LLVMDialect",
                            "mlir::cf::ControlFlowDialect", "mlir::DLTIDialect"];
 }
 
-def EmitMIFGlobalCtors : Pass<"emit-mif-global-ctors", "mlir::ModuleOp"> {
+def EmitMIFGlobalCtors : OptTransformPass<"emit-mif-global-ctors", "mlir::ModuleOp"> {
   let summary = "Generate GlobalCtorOp to init MIF and allocate coarrays.";
   let dependentDialects = ["fir::FIROpsDialect", "mlir::LLVM::LLVMDialect"];
 }
 
-def LoopInvariantCodeMotion : Pass<"flang-licm", "::mlir::func::FuncOp"> {
+def LoopInvariantCodeMotion : OptTransformPass<"flang-licm", "::mlir::func::FuncOp"> {
   let summary = "Hoist invariants from loops";
   let description = [{
     Hoist invariants from loops. This is a FIR-specific version of loop
@@ -748,6 +993,11 @@ def LoopInvariantCodeMotion : Pass<"flang-licm", "::mlir::func::FuncOp"> {
     fir.declare) and interfaces such as FortranObjectViewOpInterface.
     The pass only moves existing operations, so there are no dependent
     dialects.
+
+    With only-inside set, a loop must have an ancestor with the given operation
+    name, within the current function (including the function itself). A loop
+    matching the name does not qualify on that basis alone. No matching ancestor
+    means no hoisting. The pass and its analyses remain rooted at the function.
   }];
   let options = [Option<"hoistFromNestedRegions", "hoist-from-nested-regions",
                         "::fir::LICMNestedHoistingMode",
@@ -758,10 +1008,17 @@ def LoopInvariantCodeMotion : Pass<"flang-licm", "::mlir::func::FuncOp"> {
             clEnumValN(::fir::LICMNestedHoistingMode::None,
                        "none", "Do not hoist from nested regions"),
             clEnumValN(::fir::LICMNestedHoistingMode::Cheap,
-                       "cheap", "Only hoist cheap ops like fir.convert"),
+                       "cheap", "Only hoist cheap ops like fir.convert, "
+                                "fir.address_of, and scalar or descriptor "
+                                "loads"),
             clEnumValN(::fir::LICMNestedHoistingMode::Aggressive,
                        "aggressive", "Hoist all safe invariant ops")
-           )}]>];
+           )}]>,
+    Option<"onlyInside", "only-inside", "std::string",
+           /*default=*/"std::string{}",
+           "Only hoist from loops nested in an operation with this name "
+           "(empty means all loops)">
+  ];
 }
 
 #endif // FLANG_OPTIMIZER_TRANSFORMS_PASSES

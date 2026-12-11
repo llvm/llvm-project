@@ -36,7 +36,7 @@ int test_agg_cond(int a0, struct s6 a1, struct s6 a2) {
 // LLVM:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[TMP]], ptr align 4 {{.*}}, i64 4, i1 false)
 // LLVM:    br label %[[EXIT]]
 // LLVM:  [[EXIT]]:
-// LLVM:    getelementptr {{.*}}, ptr %[[TMP]], i32 0, i32 0
+// LLVM:    getelementptr {{.*}}, ptr %[[TMP]], i64 0
 
 // OGCG: define {{.*}} i32 @test_agg_cond
 // OGCG:    %[[LOAD_A0:.*]] = load i32, ptr {{.*}}
@@ -49,7 +49,7 @@ int test_agg_cond(int a0, struct s6 a1, struct s6 a2) {
 // OGCG:    call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[TMP]], ptr {{.*}}, i64 4, i1 false)
 // OGCG:    br label %[[EXIT]]
 // OGCG:  [[EXIT]]:
-// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i32 0, i32 0
+// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i64 0
 
 void foo(void);
 int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
@@ -84,8 +84,6 @@ int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
 // LLVM:    %[[COND:.*]] = icmp ne i32 %[[LOAD_FLAG]], 0
 // LLVM:    br i1 %[[COND]], label %[[TRUE:.*]], label %[[FALSE:.*]]
 // LLVM:  [[TRUE]]:
-// LLVM:    br label %[[STMT_BODY:.*]]
-// LLVM:  [[STMT_BODY]]:
 // LLVM:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[T:.*]], ptr align 4 {{.*}}, i64 4, i1 false)
 // LLVM:    call void @foo()
 // LLVM:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[TMP:.*]], ptr align 4 %[[T]], i64 4, i1 false)
@@ -96,7 +94,7 @@ int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
 // LLVM:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[TMP]], ptr align 4 {{.*}}, i64 4, i1 false)
 // LLVM:    br label %[[EXIT]]
 // LLVM:  [[EXIT]]:
-// LLVM:    getelementptr inbounds nuw %struct.s6, ptr %[[TMP]], i32 0, i32 0
+// LLVM:    getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 
 // OGCG: define {{.*}} i32 @test_stmt_expr
 // OGCG:    %[[LOAD_FLAG:.*]] = load i32, ptr {{.*}}
@@ -111,4 +109,4 @@ int test_stmt_expr(int flag, struct s6 a1, struct s6 a2) {
 // OGCG:    call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[TMP]], ptr {{.*}}, i64 4, i1 false)
 // OGCG:    br label %[[EXIT]]
 // OGCG:  [[EXIT]]:
-// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i32 0, i32 0
+// OGCG:    getelementptr {{.*}}, ptr %[[TMP]], i64 0

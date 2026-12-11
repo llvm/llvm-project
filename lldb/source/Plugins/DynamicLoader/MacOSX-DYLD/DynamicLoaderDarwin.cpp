@@ -26,6 +26,7 @@
 #include "lldb/Target/Thread.h"
 #include "lldb/Target/ThreadPlanCallFunction.h"
 #include "lldb/Target/ThreadPlanRunToAddress.h"
+#include "lldb/Target/ThreadPlanRunToBreakpoint.h"
 #include "lldb/Target/ThreadPlanStepInstruction.h"
 #include "lldb/Utility/DataBuffer.h"
 #include "lldb/Utility/DataBufferHeap.h"
@@ -35,7 +36,6 @@
 #include "llvm/Support/ThreadPool.h"
 
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
-#include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 
 //#define ENABLE_DEBUG_PRINTF // COMMENT THIS LINE OUT PRIOR TO CHECKIN
 #ifdef ENABLE_DEBUG_PRINTF
@@ -152,13 +152,15 @@ ModuleSP DynamicLoaderDarwin::FindTargetModuleForImageInfo(
         image_info = HostInfo::GetSharedCacheImageInfo(module_spec.GetUUID(),
                                                        sc_uuid, sc_mode);
 
-      else
-        image_info = HostInfo::GetSharedCacheImageInfo(
-            ConstString(module_spec.GetFileSpec().GetPath()), sc_uuid, sc_mode);
+      else {
+        std::string filepath = module_spec.GetFileSpec().GetPath();
+        image_info =
+            HostInfo::GetSharedCacheImageInfo(filepath, sc_uuid, sc_mode);
+      }
     } else {
       // Fall back to looking lldb's own shared cache by filename
-      image_info = HostInfo::GetSharedCacheImageInfo(
-          ConstString(module_spec.GetFileSpec().GetPath()), sc_mode);
+      std::string filepath = module_spec.GetFileSpec().GetPath();
+      image_info = HostInfo::GetSharedCacheImageInfo(filepath, sc_mode);
     }
 
     // If we found it and it has the correct UUID, let's proceed with
@@ -176,9 +178,10 @@ ModuleSP DynamicLoaderDarwin::FindTargetModuleForImageInfo(
   // We'll call Target::ModulesDidLoad after all the modules have been
   // added to the target, don't let it be called for every one.
   if (!module_sp || module_sp->GetObjectFile() == nullptr) {
-    llvm::Expected<ModuleSP> module_sp_or_err = m_process->ReadModuleFromMemory(
-        image_info.file_spec, image_info.address,
-        image_info.mh_and_load_cmd_size);
+    llvm::Expected<ModuleSP> module_sp_or_err =
+        m_process->ReadModuleFromMemoryWithCachedHeader(
+            image_info.file_spec, image_info.uuid, image_info.address,
+            image_info.mh_and_load_cmd_size);
     if (auto err = module_sp_or_err.takeError()) {
       LLDB_LOG_ERROR(GetLog(LLDBLog::DynamicLoader), std::move(err),
                      "Failed to load module from memory: {0}");
@@ -623,7 +626,8 @@ void DynamicLoaderDarwin::UpdateSpecialBinariesFromPreloadedModules(
       target.GetImages().AppendIfNeeded(exe_module_sp);
       UpdateImageLoadAddress(exe_module_sp.get(), images[exe_idx].first);
       if (exe_module_sp.get() != target.GetExecutableModulePointer())
-        target.SetExecutableModule(exe_module_sp, eLoadDependentsNo);
+        target.RebuildModuleListWithExecutable(exe_module_sp,
+                                               eLoadDependentsNo);
 
       // Update the target executable's arch if necessary.
       auto exe_triple = exe_module_sp->GetArchitecture().GetTriple();
@@ -688,8 +692,7 @@ std::optional<lldb_private::Address> DynamicLoaderDarwin::GetStartAddress() {
   if (!dyld_sp)
     return log_err("Couldn't retrieve DYLD module. Cannot get `start` symbol.");
 
-  const Symbol *symbol =
-      dyld_sp->FindFirstSymbolWithNameAndType(ConstString("_dyld_start"));
+  const Symbol *symbol = dyld_sp->FindFirstSymbolWithNameAndType("_dyld_start");
   if (!symbol)
     return log_err("Cannot find `start` symbol in DYLD module.");
 
@@ -770,7 +773,7 @@ bool DynamicLoaderDarwin::AddModulesUsingPreloadedModules(
           if (commpage_section) {
             ModuleSpec module_spec(objfile->GetFileSpec(),
                                    image_info.GetArchitecture());
-            module_spec.GetObjectName() = ConstString(commpage_sect_name);
+            module_spec.SetObjectName(commpage_sect_name.str());
             ModuleSP commpage_image_module_sp(
                 target_images.FindFirstModule(module_spec));
             if (!commpage_image_module_sp) {
@@ -978,8 +981,23 @@ DynamicLoaderDarwin::GetStepThroughTrampolinePlan(Thread &thread,
 
     ConstString current_name =
         current_symbol->GetMangled().GetName(Mangled::ePreferMangled);
-    if (current_symbol->IsTrampoline()) {
+    llvm::StringRef target_symbol_name = current_name;
+    static const llvm::StringRef g_lazy_stub_name = "$lazyLoadStub";
+    // If this is a "lazy library" stub, we don't have a guarantee that the
+    // target library is loaded at the point where we hit the stub.  So we
+    // have to use a symbol name breakpoint rather than an address one.
+    if (current_name && target_symbol_name.consume_back(g_lazy_stub_name)) {
+      auto bkpt_sp = target_sp->CreateBreakpoint(
+          nullptr, nullptr, target_symbol_name.str().c_str(),
+          eFunctionNameTypeFull, eLanguageTypeUnknown, /*offset=*/0,
+          /*is_insn_count=*/false,
+          /*skip_prologue=*/eLazyBoolNo, /*internal=*/true,
+          /* hardware=*/false);
+      return std::make_shared<ThreadPlanRunToBreakpoint>(thread, bkpt_sp,
+                                                         stop_others);
+    }
 
+    if (current_symbol->IsTrampoline()) {
       if (current_name) {
         const ModuleList &images = target_sp->GetImages();
 
@@ -996,7 +1014,6 @@ DynamicLoaderDarwin::GetStepThroughTrampolinePlan(Thread &thread,
                       load_addr);
           }
         }
-
         SymbolContextList reexported_symbols;
         images.FindSymbolsWithNameAndType(current_name, eSymbolTypeReExported,
                                           reexported_symbols);
@@ -1149,7 +1166,7 @@ Address DynamicLoaderDarwin::GetPthreadSetSpecificAddress() {
     ModuleSP module_sp = GetPThreadLibraryModule();
     if (module_sp) {
       lldb_private::SymbolContextList sc_list;
-      module_sp->FindSymbolsWithNameAndType(ConstString("pthread_getspecific"),
+      module_sp->FindSymbolsWithNameAndType("pthread_getspecific",
                                             eSymbolTypeCode, sc_list);
       SymbolContext sc;
       if (sc_list.GetContextAtIndex(0, sc)) {
@@ -1175,13 +1192,20 @@ DynamicLoaderDarwin::GetThreadLocalData(const lldb::ModuleSP module_sp,
     return LLDB_INVALID_ADDRESS;
 
   Target &target = m_process->GetTarget();
-  TypeSystemClangSP scratch_ts_sp =
-      ScratchTypeSystemClang::GetForTarget(target);
+  auto type_system_or_err =
+      target.GetScratchTypeSystemForLanguage(lldb::eLanguageTypeC);
+  if (!type_system_or_err) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::DynamicLoader),
+                   type_system_or_err.takeError(),
+                   "Failed to get scratch type system for TLS lookup: {0}");
+    return LLDB_INVALID_ADDRESS;
+  }
+  lldb::TypeSystemSP scratch_ts_sp = *type_system_or_err;
   if (!scratch_ts_sp)
     return LLDB_INVALID_ADDRESS;
 
   CompilerType clang_void_ptr_type =
-      scratch_ts_sp->GetBasicType(eBasicTypeVoid).GetPointerType();
+      scratch_ts_sp->GetBasicTypeFromAST(eBasicTypeVoid).GetPointerType();
 
   auto evaluate_tls_address = [this, &thread_sp, &clang_void_ptr_type](
                                   Address func_ptr,
@@ -1197,10 +1221,9 @@ DynamicLoaderDarwin::GetThreadLocalData(const lldb::ModuleSP module_sp,
         exe_ctx, thread_plan_sp, options, execution_errors);
 
     if (results == lldb::eExpressionCompleted) {
-      if (lldb::ValueObjectSP result_valobj_sp =
-              thread_plan_sp->GetReturnValueObject()) {
-        return result_valobj_sp->GetValueAsUnsigned(LLDB_INVALID_ADDRESS);
-      }
+      ThreadPlanReturnValue return_value = thread_plan_sp->GetReturnValue();
+      if (auto *returned = std::get_if<ReturnedValue>(&return_value))
+        return returned->valobj_sp->GetValueAsUnsigned(LLDB_INVALID_ADDRESS);
     }
     return LLDB_INVALID_ADDRESS;
   };

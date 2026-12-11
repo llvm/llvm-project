@@ -23,6 +23,7 @@
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/FormatVariadic.h"
 #include <optional>
 
@@ -73,11 +74,9 @@ using EnumValueVector = llvm::SmallVector<llvm::APSInt, 6>;
 
 // Collects all of the values an enum can represent (as SVals).
 EnumValueVector getDeclValuesForEnum(const EnumDecl *ED) {
-  EnumValueVector DeclValues(
-      std::distance(ED->enumerator_begin(), ED->enumerator_end()));
-  llvm::transform(ED->enumerators(), DeclValues.begin(),
-                  [](const EnumConstantDecl *D) { return D->getInitVal(); });
-  return DeclValues;
+  return llvm::map_to_vector<6>(
+      ED->enumerators(),
+      [](const EnumConstantDecl *D) { return D->getInitVal(); });
 }
 } // namespace
 
@@ -157,7 +156,7 @@ void EnumCastOutOfRangeChecker::checkPreStmt(const CastExpr *CE,
   // TODO: Create heuristics to bail out when the enum type is intended to be
   // used to store combinations of flag values (to mitigate the limitation
   // described in the docs).
-  if (DeclValues.size() == 0)
+  if (DeclValues.empty())
     return;
 
   // Check if any of the enum values possibly match.

@@ -23,6 +23,10 @@
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Interfaces/CIRTypeInterfaces.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/TypeSize.h"
 
 namespace llvm {
 struct fltSemantics;
@@ -37,6 +41,31 @@ struct UnionTypeStorage;
 
 bool isValidFundamentalIntWidth(unsigned width);
 
+/// Whether a member of this kind holds data for argument passing.  An `empty`
+/// member can hold data all the same, since an access unit of unnamed
+/// bit-fields takes that mark and is storage the classifier reads; use
+/// RecordType::isEmptyForABI to ask about a whole record.
+inline bool holdsDataForABI(RecordMemberKind kind) {
+  return kind == RecordMemberKind::Data || kind == RecordMemberKind::BitField;
+}
+
+/// Whether any member holds data for argument passing on its mark alone.
+inline bool anyMemberHoldsDataForABI(llvm::ArrayRef<RecordMemberKind> kinds) {
+  return llvm::any_of(
+      kinds, [](RecordMemberKind kind) { return holdsDataForABI(kind); });
+}
+
+/// Whether a member of this kind is an access unit the source can read a
+/// bit-field of.  A unit can be narrower than the type a bit-field in it was
+/// declared with, so its extent does not answer what the source declared;
+/// `!cir.bitfield` carries that.  A true answer does not mean the member is an
+/// access unit: a union's base subobject takes this mark when any variant is
+/// one, whatever its own storage type came from.  A unit of nothing but
+/// unnamed bit-fields is `empty` instead.
+inline bool isNamedBitField(RecordMemberKind kind) {
+  return kind == RecordMemberKind::BitField;
+}
+
 /// Returns true if the type is a CIR sized type.
 ///
 /// Types are sized if they implement SizedTypeInterface and
@@ -45,6 +74,9 @@ bool isValidFundamentalIntWidth(unsigned width);
 /// Unsized types are those that do not have a size, such as
 /// void, or abstract types.
 bool isSized(mlir::Type ty);
+
+/// Returns true if the type is a `cir::IntType` representing a _BitInt.
+bool isBitIntType(mlir::Type ty);
 
 /// Returns the CIR floating-point type for the given semantics, or a null
 /// type if CIR has no type for it (e.g. PPCDoubleDouble or a Float8 format).
@@ -91,57 +123,23 @@ namespace cir {
 
 namespace cir {
 
-/// C++ view class that accepts both !cir.struct and !cir.union types.
-///
-/// Follows the MLIR BaseMemRefType pattern: StructType and UnionType are the
-/// concrete tablegen types; RecordType is a hand-written view class that
-/// covers both.  Use it when code must handle either kind generically.
-///
-/// Methods that are common to both types are forwarded through dyn_cast
-/// dispatch.  Type-specific methods (getPadding, getUnionStorageType) are only
-/// available on the concrete type.
-class RecordType : public mlir::Type {
-public:
-  using mlir::Type::Type;
+/// Whether a record member occupies bytes of its record.  Every member does
+/// except a zero-width bit-field, which contributes neither size nor alignment
+/// to the record and is left out of the lowered LLVM struct body.
+inline bool memberOwnsBytes(mlir::Type memberTy) {
+  if (auto bfTy = mlir::dyn_cast<cir::BitFieldType>(memberTy))
+    return bfTy.ownsBytes();
+  return true;
+}
 
-  // Allow implicit construction from concrete record types so that
-  // functions returning cir::RecordType can return StructType/UnionType
-  // values without an explicit cast.
-  // NOLINTNEXTLINE(google-explicit-constructor)
-  RecordType(StructType t) : mlir::Type(t) {}
-  // NOLINTNEXTLINE(google-explicit-constructor)
-  RecordType(UnionType t) : mlir::Type(t) {}
-
-  static bool classof(mlir::Type t) {
-    return mlir::isa<StructType>(t) || mlir::isa<UnionType>(t);
-  }
-
-  llvm::ArrayRef<mlir::Type> getMembers() const;
-  mlir::StringAttr getName() const;
-  bool isIncomplete() const;
-  bool isComplete() const { return !isIncomplete(); }
-  bool getPacked() const;
-  bool getPadded() const;
-
-  bool isClass() const;
-  bool isStruct() const;
-  bool isUnion() const { return mlir::isa<UnionType>(*this); }
-
-  size_t getNumElements() const { return getMembers().size(); }
-  mlir::Type getElementType(size_t idx) const { return getMembers()[idx]; }
-  std::string getKindAsStr() const;
-  std::string getPrefixedName() const;
-
-  void complete(llvm::ArrayRef<mlir::Type> members, bool packed, bool padded,
-                mlir::Type padding = {});
-  uint64_t getElementOffset(const mlir::DataLayout &dataLayout,
-                            unsigned idx) const;
-  bool isLayoutIdentical(const RecordType &other);
-
-  bool isABIConvertedRecord() const;
-  mlir::StringAttr getABIConvertedName() const;
-  void removeABIConversionNamePrefix();
-};
+/// The storage a member is stored as: the access unit for a bit-field member,
+/// and the member type itself for anything else.  Null for a zero-width
+/// bit-field, which has no storage.
+inline mlir::Type memberStorageType(mlir::Type memberTy) {
+  if (auto bfTy = mlir::dyn_cast<cir::BitFieldType>(memberTy))
+    return bfTy.getStorageType();
+  return memberTy;
+}
 
 } // namespace cir
 

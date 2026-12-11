@@ -22,6 +22,7 @@ for available options.
 import atexit
 import datetime
 import errno
+import json
 import logging
 import os
 import platform
@@ -31,6 +32,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 # Third-party modules
 import unittest
@@ -267,6 +269,24 @@ def parseOptionsAndInitTestdirs():
                     configuration.compiler = candidate
                     break
 
+    if args.fortran_compiler:
+        configuration.fortran_compiler = os.path.abspath(args.fortran_compiler)
+        if not is_exe(configuration.fortran_compiler):
+            configuration.fortran_compiler = which(args.fortran_compiler)
+        if not is_exe(configuration.fortran_compiler):
+            logging.error(
+                '"%s" is not a valid Fortran compiler executable; aborting...',
+                args.fortran_compiler,
+            )
+            sys.exit(-1)
+    else:
+        # If no Fortran compiler was explicitly specified, search for local fallbacks.
+        candidateFortranCompilers = ["flang", "flang-new", "gfortran"]
+        for candidate in candidateFortranCompilers:
+            if which(candidate):
+                configuration.fortran_compiler = candidate
+                break
+
     if args.make:
         configuration.make_path = args.make
 
@@ -285,6 +305,7 @@ def parseOptionsAndInitTestdirs():
         configuration.nm = shutil.which(
             "llvm-nm", path=args.llvm_tools_dir
         ) or shutil.which("nm", path=args.llvm_tools_dir)
+        configuration.objcopy = shutil.which("llvm-objcopy", path=args.llvm_tools_dir)
 
     if not configuration.get_filecheck_path():
         logging.warning("No valid FileCheck executable; some tests may fail...")
@@ -315,7 +336,8 @@ def parseOptionsAndInitTestdirs():
         configuration.libcxx_include_target_dir = None
         configuration.libcxx_library_dir = None
 
-    configuration.cmake_build_type = args.cmake_build_type.lower()
+    if args.cmake_build_type:
+        configuration.cmake_build_type = args.cmake_build_type.lower()
 
     if args.channels:
         lldbtest_config.channels = args.channels
@@ -449,6 +471,8 @@ def parseOptionsAndInitTestdirs():
         configuration.lldb_platform_available_ports = args.lldb_platform_available_ports
     if platform_system == "Darwin" and args.apple_sdk:
         configuration.apple_sdk = args.apple_sdk
+    if args.timeout:
+        configuration.timeout = args.timeout
     if args.test_build_dir:
         configuration.test_build_dir = args.test_build_dir
     if args.lldb_module_cache_dir:
@@ -503,6 +527,17 @@ def registerFaulthandler():
     # faulthandler.register is not available on Windows.
     if getattr(faulthandler, "register", None):
         faulthandler.register(signal.SIGTERM, chain=True)
+
+    if sys.platform != "win32":
+        return
+
+    # Dump every thread's stack shortly before lit's own per-test timeout would
+    # kill the process.
+    if configuration.timeout <= 0:
+        return
+
+    secs = max(1.0, configuration.timeout * 0.9)
+    faulthandler.dump_traceback_later(secs, exit=False)
 
 
 def setupSysPath():
@@ -959,6 +994,8 @@ def canRunWatchpointTests():
     platform = lldbplatformutil.getPlatform()
     if platform.startswith("wasi"):
         return False, "watchpoints are not supported on WebAssembly"
+    if platform == "openbsd":
+        return False, "watchpoints are not supported on OpenBSD"
     if platform == "netbsd":
         if os.geteuid() == 0:
             return True, "root can always write dbregs"
@@ -1052,7 +1089,7 @@ def checkForkVForkSupport():
     from lldbsuite.test import lldbplatformutil
 
     platform = lldbplatformutil.getPlatform()
-    if platform not in ["freebsd", "linux", "netbsd"]:
+    if platform not in ["freebsd", "linux", "netbsd", "openbsd"]:
         configuration.skip_categories.append("fork")
 
 
@@ -1135,14 +1172,31 @@ def run_suite():
             platform_connect_options = lldb.SBPlatformConnectOptions(
                 configuration.lldb_platform_url
             )
-            err = lldb.remote_platform.ConnectRemote(platform_connect_options)
+            # Connecting to a remote platform through a port forward can fail
+            # transiently while the connection itself is perfectly healthy, so
+            # retry a few times before giving up. Every attempt is reported, and
+            # a device that is genuinely unreachable still fails quickly with the
+            # same error on each attempt, so this doesn't hide a broken device.
+            max_connect_attempts = 4
+            for attempt in range(1, max_connect_attempts + 1):
+                err = lldb.remote_platform.ConnectRemote(platform_connect_options)
+                if err.Success():
+                    break
+                print(
+                    "error: failed to connect to remote platform using URL "
+                    "'%s': %s (attempt %d of %d)"
+                    % (
+                        configuration.lldb_platform_url,
+                        err,
+                        attempt,
+                        max_connect_attempts,
+                    )
+                )
+                if attempt < max_connect_attempts:
+                    time.sleep(attempt)
             if err.Success():
                 print("Connected.")
             else:
-                print(
-                    "error: failed to connect to remote platform using URL '%s': %s"
-                    % (configuration.lldb_platform_url, err)
-                )
                 exitTestSuite(1)
         else:
             configuration.lldb_platform_url = None
@@ -1254,6 +1308,19 @@ def run_suite():
             ).run(configuration.suite)
 
     configuration.failed = not result.wasSuccessful()
+
+    if getattr(result, "skipped", None):
+        sys.stderr.write(
+            "Skip breakdown (unsupported=%d, skipped=%d)\n"
+            % (result.countUnsupported(), result.countSkipped())
+        )
+
+    if getattr(result, "debug_info_results", None):
+        # Parsed by the lit test format to report results per debug info variant.
+        sys.stderr.write(
+            "Debug info breakdown: %s\n"
+            % json.dumps(result.debug_info_results, sort_keys=True)
+        )
 
     if configuration.sdir_has_content and configuration.verbose:
         sys.stderr.write(

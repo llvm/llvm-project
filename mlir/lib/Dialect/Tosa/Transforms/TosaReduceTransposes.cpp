@@ -25,8 +25,8 @@
 // The pass works through the transpose operators in the program. It begins at
 // some transpose operator with an associated permutations tensor. It traverses
 // upwards through the dependencies of this transpose and verifies that we
-// encounter only operators with the TosaElementwiseOperator trait and terminate
-// in either constants, reshapes, or transposes.
+// encounter only supported elementwise operators and terminate in either
+// constants, reshapes, or transposes.
 
 // We then evaluate whether there are any additional restrictions (the
 // transposes it terminates in must invert the one we began at, and the reshapes
@@ -76,12 +76,8 @@
 #include <set>
 #include <stack>
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAREDUCETRANSPOSES
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;
@@ -283,9 +279,24 @@ TosaReduceTransposes::transposeDenseAttribute(DenseElementsAttr input,
   return DenseElementsAttr::getFromRawBuffer(newType, outputBuffer);
 }
 
-// The SetVector should only contain ConstOp, ReshapeOp, TransposeOp
-// as the sources of the data dependencies, and TosaElementWiseOperator
-// after that, if the function returns true.
+// Identify operations whose elementwise computation is preserved by a layout
+// permutation. Casts between scalar integer/float element types qualify;
+// compound block-scaled casts require axis-dependent grouping.
+static bool supportsTransposePropagation(Operation *op) {
+  if (auto cast = dyn_cast<tosa::CastOp>(op)) {
+    auto inputType = dyn_cast<RankedTensorType>(cast.getInput().getType());
+    auto outputType = dyn_cast<RankedTensorType>(cast.getOutput().getType());
+    return inputType && outputType &&
+           isa<IntegerType, FloatType>(inputType.getElementType()) &&
+           isa<IntegerType, FloatType>(outputType.getElementType());
+  }
+  return isa<tosa::MulOp>(op) ||
+         op->hasTrait<OpTrait::tosa::TosaElementwiseOperator>();
+}
+
+// If successful, collected contains ConstOp, ReshapeOp and TransposeOp as
+// dependency roots, with supported elementwise operations and scalar casts
+// following them in topological order.
 bool TosaReduceTransposes::collectFanIn(Operation *op,
                                         SetVector<Operation *> &collected) {
   // Can occur if defined through the parameter to a func.func.
@@ -311,8 +322,7 @@ bool TosaReduceTransposes::collectFanIn(Operation *op,
   if (!llvm::isa<tosa::TransposeOp>(op) && !llvm::isa<tosa::ReshapeOp>(op) &&
       !llvm::isa<tosa::ConstOp>(op)) {
 
-    if (!llvm::isa<tosa::MulOp>(op) &&
-        !op->hasTrait<OpTrait::tosa::TosaElementwiseOperator>())
+    if (!supportsTransposePropagation(op))
       return false;
 
     for (Value operand : op->getOperands()) {
@@ -345,15 +355,13 @@ bool TosaReduceTransposes::areInvolutionTransposes(ArrayRef<int32_t> perms1,
   return true;
 }
 
-// Primary overload for those with TosaElementwiseOperator trait.
+// Primary overload for supported elementwise operators and scalar casts.
 // The other ones handle the case of the operations that occur at the
 // roots of the data dependency graph (ConstOp, ReshapeOp, TransposeOp).
 std::optional<Value> TosaReduceTransposes::buildMappedToValue(
     Operation *op, const DenseMap<Value, Value> &valuesMap,
     IRRewriter &rewriter, ArrayRef<int32_t> hoistedPerms) {
-  if (op->getNumResults() != 1 ||
-      (!llvm::isa<tosa::MulOp>(op) &&
-       !op->hasTrait<OpTrait::tosa::TosaElementwiseOperator>()))
+  if (op->getNumResults() != 1 || !supportsTransposePropagation(op))
     return std::nullopt;
 
   auto resultType = llvm::cast<RankedTensorType>(op->getResult(0).getType());
@@ -385,13 +393,13 @@ std::optional<Value> TosaReduceTransposes::buildMappedToValue(
   // turn "live" until the transpose being hoisted through this chain
   // is replaced with the proper value from the new chain.
 
-  return rewriter
-      .create(op->getLoc(), op->getName().getIdentifier(), operands,
-              RankedTensorType::get(
-                  applyTOSAPermutation(resultType.getShape(), hoistedPerms),
-                  resultType.getElementType()),
-              op->getAttrs())
-      ->getResult(0);
+  Type newResultType = RankedTensorType::get(
+      applyTOSAPermutation(resultType.getShape(), hoistedPerms),
+      resultType.getElementType());
+  OperationState state(op->getLoc(), op->getName(), operands, newResultType,
+                       op->getDiscardableAttrDictionary().getValue());
+  state.propertiesAttr = op->getPropertiesAsAttribute();
+  return rewriter.create(state)->getResult(0);
 }
 
 std::optional<Value> TosaReduceTransposes::buildMappedToValue(

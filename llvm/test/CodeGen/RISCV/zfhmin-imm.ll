@@ -16,7 +16,7 @@
 ; RUN: llc -mtriple=riscv64 -target-abi lp64 -mattr=+zhinxmin,+zdinx < %s \
 ; RUN:     | FileCheck --check-prefix=RV64IZDINXZHINXMIN %s
 
-define half @f16_positive_zero(ptr %pf) nounwind {
+define half @f16_positive_zero() nounwind {
 ; RV32IZFHMIN-LABEL: f16_positive_zero:
 ; RV32IZFHMIN:       # %bb.0:
 ; RV32IZFHMIN-NEXT:    fmv.h.x fa0, zero
@@ -59,7 +59,7 @@ define half @f16_positive_zero(ptr %pf) nounwind {
   ret half 0.0
 }
 
-define half @f16_negative_zero(ptr %pf) nounwind {
+define half @f16_negative_zero() nounwind {
 ; RV32IZFHMIN-LABEL: f16_negative_zero:
 ; RV32IZFHMIN:       # %bb.0:
 ; RV32IZFHMIN-NEXT:    lui a0, 1048568

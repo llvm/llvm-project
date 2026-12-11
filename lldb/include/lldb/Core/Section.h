@@ -10,8 +10,8 @@
 #define LLDB_CORE_SECTION_H
 
 #include "lldb/Core/ModuleChild.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/Flags.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/UserID.h"
 #include "lldb/lldb-defines.h"
 #include "lldb/lldb-enumerations.h"
@@ -143,7 +143,7 @@ class Section : public std::enable_shared_from_this<Section>,
 public:
   // Create a root section (one that has no parent)
   Section(const lldb::ModuleSP &module_sp, ObjectFile *obj_file,
-          lldb::user_id_t sect_id, ConstString name,
+          lldb::user_id_t sect_id, std::string name,
           lldb::SectionType sect_type, lldb::addr_t file_vm_addr,
           lldb::addr_t vm_size, lldb::offset_t file_offset,
           lldb::offset_t file_size, uint32_t log2align, uint32_t flags);
@@ -153,7 +153,7 @@ public:
                                                     // sections, non-NULL for
                                                     // child sections
           const lldb::ModuleSP &module_sp, ObjectFile *obj_file,
-          lldb::user_id_t sect_id, ConstString name,
+          lldb::user_id_t sect_id, std::string name,
           lldb::SectionType sect_type, lldb::addr_t file_vm_addr,
           lldb::addr_t vm_size, lldb::offset_t file_offset,
           lldb::offset_t file_size, uint32_t log2align, uint32_t flags);
@@ -174,6 +174,11 @@ public:
   void DumpName(llvm::raw_ostream &s) const;
 
   lldb::addr_t GetLoadBaseAddress(Target *target) const;
+
+  /// The load base address together with the address space this section is
+  /// loaded in, or LLDB_INVALID_ADDRESS in the default address space if it is
+  /// not loaded.
+  ProcessAddress GetLoadBaseProcessAddress(Target *target) const;
 
   bool ResolveContainedAddress(lldb::addr_t offset, Address &so_addr,
                                bool allow_section_end = false) const;
@@ -289,7 +294,7 @@ protected:
                             // be read from
   lldb::SectionType m_type; // The type of this section
   lldb::SectionWP m_parent_wp; // Weak pointer to parent section
-  ConstString m_name;          // Name of this section
+  std::string m_name;          // Name of this section
   lldb::addr_t m_file_addr; // The absolute file virtual address range of this
                             // section if m_parent == NULL,
   // offset from parent file virtual address if m_parent != NULL

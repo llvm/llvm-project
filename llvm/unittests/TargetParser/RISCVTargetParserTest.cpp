@@ -104,12 +104,45 @@ TEST(RISCVVType, IMEVTypeFields) {
   EXPECT_EQ(BaseVType, DynamicLambda);
 }
 
+TEST(RISCVCPU, CPUAlias) {
+  // Deprecated XuanTie names are aliases for the canonical processors.
+  const std::pair<StringRef, StringRef> Aliases[] = {
+      {"xt-c910v2", "xt-c9202fdt"}, {"xt-c920v2", "xt-c9202fdvt"}};
+  for (auto [Alias, Canonical] : Aliases) {
+    EXPECT_TRUE(RISCV::parseCPU(Alias, /*IsRV64=*/true));
+    EXPECT_FALSE(RISCV::parseCPU(Alias, /*IsRV64=*/false));
+    EXPECT_TRUE(RISCV::parseTuneCPU(Alias, /*IsRV64=*/true));
+    EXPECT_EQ(RISCV::getCPUModel(Alias), RISCV::getCPUModel(Canonical));
+    EXPECT_EQ(RISCV::getMArchFromMcpu(Alias),
+              RISCV::getMArchFromMcpu(Canonical));
+
+    SmallVector<std::string> AliasFeatures;
+    SmallVector<std::string> CanonicalFeatures;
+    RISCV::getFeaturesForCPU(Alias, AliasFeatures);
+    RISCV::getFeaturesForCPU(Canonical, CanonicalFeatures);
+    EXPECT_EQ(AliasFeatures, CanonicalFeatures);
+  }
+
+  SmallVector<StringRef> RV64CPUs;
+  RISCV::fillValidCPUArchList(RV64CPUs, /*IsRV64=*/true);
+  EXPECT_TRUE(is_contained(RV64CPUs, "xt-c910v2"));
+  EXPECT_TRUE(is_contained(RV64CPUs, "xt-c920v2"));
+  EXPECT_TRUE(llvm::is_sorted(RV64CPUs, [](StringRef A, StringRef B) {
+    return A.compare_numeric(B) < 0;
+  }));
+
+  SmallVector<StringRef> RV32CPUs;
+  RISCV::fillValidCPUArchList(RV32CPUs, /*IsRV64=*/false);
+  EXPECT_FALSE(is_contained(RV32CPUs, "xt-c910v2"));
+  EXPECT_FALSE(is_contained(RV32CPUs, "xt-c920v2"));
+}
+
 TEST(RISCVTuneFeature, AllTuneFeatures) {
   SmallVector<StringRef> AllTuneFeatures;
   RISCV::getAllTuneFeatures(AllTuneFeatures);
   // Only allowed subtarget features that are explicitly marked by
   // special TableGen class.
-  EXPECT_EQ(AllTuneFeatures.size(), 21U);
+  EXPECT_EQ(AllTuneFeatures.size(), 20U);
   for (auto F : {"conditional-cmv-fusion",
                  "disable-latency-sched-heuristic",
                  "disable-misched-load-clustering",
@@ -128,7 +161,6 @@ TEST(RISCVTuneFeature, AllTuneFeatures) {
                  "short-forward-branch-iminmax",
                  "short-forward-branch-imul",
                  "short-forward-branch-iload",
-                 "short-forward-branch-imm",
                  "vl-dependent-latency",
                  "vxrm-pipeline-flush"})
     EXPECT_TRUE(is_contained(AllTuneFeatures, F));
@@ -234,12 +266,6 @@ TEST(RISCVTuneFeature, AllProcConfigurableFeatures) {
 
   Result.clear();
   RISCV::getCPUConfigurableTuneFeatures("sifive-x390", Result);
-  EXPECT_TRUE(is_contained(Result, "single-element-vec-fp64"));
-  EXPECT_TRUE(is_contained(Result, "full-vec-fp64"));
-  EXPECT_EQ(Result.size(), 2U);
-
-  Result.clear();
-  RISCV::getCPUConfigurableTuneFeatures("sifive-x180", Result);
   EXPECT_TRUE(is_contained(Result, "single-element-vec-fp64"));
   EXPECT_TRUE(is_contained(Result, "full-vec-fp64"));
   EXPECT_EQ(Result.size(), 2U);

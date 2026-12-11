@@ -1,4 +1,4 @@
-//===-- FIRToMemRef.cpp - Convert FIR loads and stores to MemRef ---------===//
+//===-- FIRToMemRef.cpp - Convert FIR loads and stores to MemRef ----------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -31,6 +31,10 @@
 //  - Computes shapes, strides, and indices as needed for slices and shifts
 //    and emits `memref.reinterpret_cast` when dynamic layout is required
 //    (TODO: use memref.cast instead).
+//
+//  - Leaves volatile `fir.load` / `fir.store` alone. Memref dialect has no way
+//    to express volatility currently. These accesses are lowered straight
+//    to LLVM by the FIR code generation path.
 //
 //===----------------------------------------------------------------------===//
 
@@ -78,10 +82,10 @@
 
 using namespace mlir;
 
-namespace fir {
-
 #define GEN_PASS_DEF_FIRTOMEMREF
 #include "flang/Optimizer/Transforms/Passes.h.inc"
+
+namespace fir {
 
 static bool isMarshalLike(Operation *op) {
   auto convert = dyn_cast_if_present<fir::ConvertOp>(op);
@@ -97,15 +101,42 @@ static bool isMarshalLike(Operation *op) {
   return resIsMemRef || argIsMemRef;
 }
 
+/// True when \p a and \p b access the same pointee (or boxed) element type.
+/// Used to distinguish a transparent address wrapper from storage association.
+static bool sameAccessedElementType(Type a, Type b) {
+  return fir::unwrapPassByRefType(a) == fir::unwrapPassByRefType(b);
+}
+
+/// Peel zero-offset views (e.g. fir.declare) down to the underlying address
+/// producer, e.g. fir.array_coor. Stops at a view that changes the accessed
+/// element type (e.g. !fir.ref<complex<f32>> to !fir.ref<f32>).
+static Value peelZeroOffsetViews(Value memref) {
+  while (Operation *defOp = memref.getDefiningOp()) {
+    auto result = cast<OpResult>(memref);
+    auto view = dyn_cast<fir::FortranObjectViewOpInterface>(defOp);
+    // Marshal-like fir.convert has its own dedicated path.
+    // fir.volatile_cast may change volatility, don't peel past it.
+    if (!view || isMarshalLike(defOp) || isa<fir::VolatileCastOp>(defOp))
+      break;
+    Value source = view.getViewSource(result);
+    if (!source || view.getViewOffset(result) != 0 ||
+        !sameAccessedElementType(memref.getType(), source.getType()))
+      break;
+    memref = source;
+  }
+  return memref;
+}
+
 using MemRefInfo = FailureOr<std::pair<Value, SmallVector<Value>>>;
 
 static llvm::cl::opt<bool> enableFIRConvertOptimizations(
     "enable-fir-convert-opts",
-    llvm::cl::desc("enable emilinating redundant fir.convert in FIR-to-MemRef"),
+    llvm::cl::desc("enable eliminating redundant fir.convert in FIRToMemRef"),
     llvm::cl::init(false), llvm::cl::Hidden);
 
 class FIRToMemRef : public fir::impl::FIRToMemRefBase<FIRToMemRef> {
 public:
+  using FIRToMemRefBase::FIRToMemRefBase;
   void runOnOperation() override;
 
 private:
@@ -140,10 +171,17 @@ private:
                                       PatternRewriter &,
                                       FIRToMemRefTypeConverter &);
 
-  void replaceFIRMemrefs(Value, Value, PatternRewriter &) const;
+  void replaceFIRMemrefs(Value, Value, ArrayRef<Value> indices,
+                         PatternRewriter &) const;
 
   FailureOr<Value> getFIRConvert(Operation *memOp, Operation *memref,
                                  PatternRewriter &, FIRToMemRefTypeConverter &);
+
+  /// Marshal \p memrefOp itself (no bounds-aware indexing) via getFIRConvert,
+  /// logging \p debugContext on failure.
+  MemRefInfo marshalView(Operation *memOp, Operation *memrefOp, Value firMemref,
+                         PatternRewriter &, FIRToMemRefTypeConverter &,
+                         llvm::StringRef debugContext);
 
   FailureOr<SmallVector<Value>> getMemrefIndices(fir::ArrayCoorOp, Operation *,
                                                  PatternRewriter &,
@@ -245,7 +283,8 @@ bool FIRToMemRef::isCompilerGeneratedAlloca(Operation *op) const {
   if (!isa<fir::AllocaOp, memref::AllocaOp>(op))
     llvm_unreachable("expected alloca op");
 
-  return !op->getAttr("bindc_name") && !op->getAttr("uniq_name");
+  return !op->getAttr(fir::getBindcNameAttrName()) &&
+         !op->getAttr(fir::getUniqNameAttrName());
 }
 
 void FIRToMemRef::copyAttribute(Operation *from, Operation *to,
@@ -469,6 +508,8 @@ void FIRToMemRef::rewriteAlloca(fir::AllocaOp firAlloca,
   std::reverse(sizes.begin(), sizes.end());
 
   auto alloca = memref::AllocaOp::create(rewriter, loc, memrefTy, sizes);
+  // The alignment is not part of the memref type, so carry it over.
+  copyAttribute(firAlloca, alloca, firAlloca.getAlignmentAttrName());
   copyAttribute(firAlloca, alloca, firAlloca.getBindcNameAttrName());
   copyAttribute(firAlloca, alloca, firAlloca.getUniqNameAttrName());
   copyAttribute(firAlloca, alloca, cuf::getDataAttrName());
@@ -1299,6 +1340,22 @@ FIRToMemRef::getFIRConvert(Operation *memOp, Operation *op,
   return convert->getResult(0);
 }
 
+MemRefInfo FIRToMemRef::marshalView(Operation *memOp, Operation *memrefOp,
+                                    Value firMemref, PatternRewriter &rewriter,
+                                    FIRToMemRefTypeConverter &typeConverter,
+                                    llvm::StringRef debugContext) {
+  FailureOr<Value> converted =
+      getFIRConvert(memOp, memrefOp, rewriter, typeConverter);
+  if (failed(converted)) {
+    LLVM_DEBUG(llvm::dbgs() << "FIRToMemRef: unable to create convert for "
+                            << debugContext << ":\n";
+               firMemref.dump());
+    return failure();
+  }
+  SmallVector<Value> indices;
+  return std::pair{*converted, indices};
+}
+
 /// Peephole-simplify an index-shaped SSA value before it gets fed into
 /// memref index arithmetic. Returns a (possibly newly-created) `Value`;
 /// the input is left untouched. Callers must not assume the result is
@@ -1329,10 +1386,12 @@ FIRToMemRef::getFIRConvert(Operation *memOp, Operation *op,
 ///      `index_cast` if they need an index-typed result.
 ///
 ///   4. `arith.addi %a, %b`
-///      -> recursively canonicalize both operands, and if their result
-///      types match, build a new `arith.addi` at the same location. If
-///      the canonicalized operand types diverge, returns the original op
-///      untouched (the caller can still `index_cast` externally).
+///      -> recursively canonicalize both operands. If neither operand
+///      changed, the original op is returned as-is. Otherwise, if the
+///      canonicalized operand types match, build a new `arith.addi` at the
+///      same location, carrying over the original overflow flags.
+///      If the canonicalized operand types diverge, returns the original
+///      op untouched (the caller can still `index_cast` externally).
 ///
 /// Only these four patterns fire -- this is intentionally a narrow peephole,
 /// not a general folder. Multiplication, sub, cast chains through other ops,
@@ -1368,8 +1427,17 @@ Value FIRToMemRef::canonicalizeIndex(Value index,
   if (auto add = dyn_cast<arith::AddIOp>(op)) {
     Value lhs = canonicalizeIndex(add.getLhs(), rewriter);
     Value rhs = canonicalizeIndex(add.getRhs(), rewriter);
-    if (lhs.getType() == rhs.getType())
+    // Neither operand simplified, so a rebuilt op would be an exact duplicate.
+    // Reuse the original instead.
+    if (lhs == add.getLhs() && rhs == add.getRhs())
+      return index;
+    if (lhs.getType() == rhs.getType()) {
+      // Carry over overflow flags when width unchanged only.
+      if (lhs.getType() == add.getType())
+        return arith::AddIOp::create(rewriter, op->getLoc(), lhs, rhs,
+                                     add.getOverflowFlags());
       return arith::AddIOp::create(rewriter, op->getLoc(), lhs, rhs);
+    }
   }
   return index;
 }
@@ -1466,6 +1534,19 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
         "FIRToMemRef: expected defining op or block argument for FIR memref");
   }
 
+  // If a zero-offset same-type view wraps an fir.array_coor, dispatch on the
+  // array_coor so bounds-aware lowering runs. Storage-association converts
+  // (e.g. a complex element passed as a real dummy) stay as the view so marshal
+  // keeps the access type.
+  Value peeled = peelZeroOffsetViews(firMemref);
+  if (auto arrayCoorOp =
+          dyn_cast_or_null<fir::ArrayCoorOp>(peeled.getDefiningOp())) {
+    if (sameAccessedElementType(firMemref.getType(), arrayCoorOp.getType())) {
+      firMemref = peeled;
+      memrefOp = arrayCoorOp;
+    }
+  }
+
   if (auto arrayCoorOp = dyn_cast<fir::ArrayCoorOp>(memrefOp)) {
     MemRefInfo memrefInfo =
         convertArrayCoorOp(memOp, arrayCoorOp, rewriter, typeConverter);
@@ -1486,33 +1567,9 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
 
   rewriter.setInsertionPoint(memOp);
 
-  if (isMarshalLike(memrefOp)) {
-    FailureOr<Value> converted =
-        getFIRConvert(memOp, memrefOp, rewriter, typeConverter);
-    if (failed(converted)) {
-      LLVM_DEBUG(llvm::dbgs()
-                     << "FIRToMemRef: expected FIR memref in convert, bailing "
-                        "out:\n";
-                 firMemref.dump());
-      return failure();
-    }
-    SmallVector<Value> indices;
-    return std::pair{*converted, indices};
-  }
-
-  if (auto declareOp = dyn_cast<fir::DeclareOp>(memrefOp)) {
-    FailureOr<Value> converted =
-        getFIRConvert(memOp, declareOp, rewriter, typeConverter);
-    if (failed(converted)) {
-      LLVM_DEBUG(llvm::dbgs()
-                     << "FIRToMemRef: unable to create convert for scalar "
-                        "memref:\n";
-                 firMemref.dump());
-      return failure();
-    }
-    SmallVector<Value> indices;
-    return std::pair{*converted, indices};
-  }
+  if (isMarshalLike(memrefOp))
+    return marshalView(memOp, memrefOp, firMemref, rewriter, typeConverter,
+                       "marshal-like convert");
 
   if (auto coordinateOp = dyn_cast<fir::CoordinateOp>(memrefOp)) {
     // Fast path: coordinate_of used as a plain array indexer on a static-extent
@@ -1540,61 +1597,22 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
 
     // Fallback: struct field access or dynamic array — produce a rank-0 scalar
     // memref from the leaf reference.
-    FailureOr<Value> converted =
-        getFIRConvert(memOp, coordinateOp, rewriter, typeConverter);
-    if (failed(converted)) {
-      LLVM_DEBUG(
-          llvm::dbgs()
-              << "FIRToMemRef: unable to create convert for derived-type "
-                 "memref:\n";
-          firMemref.dump());
-      return failure();
-    }
-    SmallVector<Value> indices;
-    return std::pair{*converted, indices};
+    return marshalView(memOp, coordinateOp, firMemref, rewriter, typeConverter,
+                       "derived-type memref");
   }
 
-  if (auto convertOp = dyn_cast<fir::ConvertOp>(memrefOp)) {
-    Type fromTy = convertOp->getOperand(0).getType();
-    Type toTy = firMemref.getType();
-    if (isa<fir::ReferenceType>(fromTy) && isa<fir::ReferenceType>(toTy)) {
-      FailureOr<Value> converted =
-          getFIRConvert(memOp, convertOp, rewriter, typeConverter);
-      if (failed(converted)) {
-        LLVM_DEBUG(
-            llvm::dbgs()
-                << "FIRToMemRef: unable to create convert for conversion "
-                   "op:\n";
-            firMemref.dump());
-        return failure();
-      }
-      SmallVector<Value> indices;
-      return std::pair{*converted, indices};
-    }
-  }
+  if (memrefIsDeviceData(memrefOp))
+    return marshalView(memOp, memrefOp, firMemref, rewriter, typeConverter,
+                       "device-data memref");
 
-  if (auto boxAddrOp = dyn_cast<fir::BoxAddrOp>(memrefOp)) {
-    FailureOr<Value> converted =
-        getFIRConvert(memOp, boxAddrOp, rewriter, typeConverter);
-    if (failed(converted)) {
-      LLVM_DEBUG(llvm::dbgs()
-                     << "FIRToMemRef: unable to create convert for box_addr "
-                        "op:\n";
-                 firMemref.dump());
-      return failure();
-    }
-    SmallVector<Value> indices;
-    return std::pair{*converted, indices};
-  }
-
-  if (memrefIsDeviceData(memrefOp)) {
-    FailureOr<Value> converted =
-        getFIRConvert(memOp, memrefOp, rewriter, typeConverter);
-    if (failed(converted))
-      return failure();
-    SmallVector<Value> indices;
-    return std::pair{*converted, indices};
-  }
+  // Remaining zero-offset view (fir.declare, ref-to-ref fir.convert,
+  // fir.box_addr, fir.volatile_cast, ...): no array_coor underneath, so
+  // marshal the view itself to keep naming and getFIRConvert dedup.
+  // getFIRConvert handles one-result ops only, which excludes fir.unboxchar.
+  if (isa<fir::FortranObjectViewOpInterface>(memrefOp) &&
+      memrefOp->getNumResults() == 1)
+    return marshalView(memOp, memrefOp, firMemref, rewriter, typeConverter,
+                       "view memref");
 
   LLVM_DEBUG(llvm::dbgs()
                  << "FIRToMemRef: unable to create convert for memref value:\n";
@@ -1604,9 +1622,15 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
 }
 
 void FIRToMemRef::replaceFIRMemrefs(Value firMemref, Value converted,
+                                    ArrayRef<Value> indices,
                                     PatternRewriter &rewriter) const {
+  // converted is only a base memref paired with indices, not a standalone
+  // address-equivalent for firMemref, so don't redirect other users to it.
+  if (!indices.empty())
+    return;
+
   Operation *op = firMemref.getDefiningOp();
-  if (op && (isa<fir::ArrayCoorOp>(op) || isMarshalLike(op)))
+  if (op && isMarshalLike(op))
     return;
 
   SmallPtrSet<Operation *, 4> worklist;
@@ -1673,6 +1697,12 @@ void FIRToMemRef::replaceFIRMemrefs(Value firMemref, Value converted,
 
 void FIRToMemRef::rewriteLoadOp(fir::LoadOp load, PatternRewriter &rewriter,
                                 FIRToMemRefTypeConverter &typeConverter) {
+  if (fir::isa_volatile_type(load.getMemref().getType())) {
+    LLVM_DEBUG(llvm::dbgs() << "FIRToMemRef: keeping volatile load in FIR:\n";
+               load.dump());
+    return;
+  }
+
   Value firMemref = load.getMemref();
   if (!typeConverter.convertibleType(firMemref.getType()))
     return;
@@ -1696,10 +1726,13 @@ void FIRToMemRef::rewriteLoadOp(fir::LoadOp load, PatternRewriter &rewriter,
   rewriter.setInsertionPointAfter(load);
 
   Attribute attr = (load.getOperation())->getAttr("tbaa");
+  bool nontemporal = load.getNontemporal();
   memref::LoadOp loadOp =
       rewriter.replaceOpWithNewOp<memref::LoadOp>(load, converted, indices);
   if (attr)
     loadOp.getOperation()->setAttr("tbaa", attr);
+  if (nontemporal)
+    loadOp.setNontemporal(true);
 
   LLVM_DEBUG(llvm::dbgs() << "FIRToMemRef: new memref.load op:\n";
              loadOp.dump(); assert(succeeded(verify(loadOp))));
@@ -1711,11 +1744,18 @@ void FIRToMemRef::rewriteLoadOp(fir::LoadOp load, PatternRewriter &rewriter,
   }
 
   if (!isa<fir::LogicalType>(originalType))
-    replaceFIRMemrefs(firMemref, converted, rewriter);
+    replaceFIRMemrefs(firMemref, converted, indices, rewriter);
 }
 
 void FIRToMemRef::rewriteStoreOp(fir::StoreOp store, PatternRewriter &rewriter,
                                  FIRToMemRefTypeConverter &typeConverter) {
+  if (fir::isa_volatile_type(store.getMemref().getType()) ||
+      fir::isa_volatile_type(store.getValue().getType())) {
+    LLVM_DEBUG(llvm::dbgs() << "FIRToMemRef: keeping volatile store in FIR:\n";
+               store.dump());
+    return;
+  }
+
   Value firMemref = store.getMemref();
 
   if (!typeConverter.convertibleType(firMemref.getType()))
@@ -1745,10 +1785,13 @@ void FIRToMemRef::rewriteStoreOp(fir::StoreOp store, PatternRewriter &rewriter,
         createTypeConversion(rewriter, store.getLoc(), convertedType, value);
 
   Attribute attr = store.getOperation()->getAttr("tbaa");
+  bool nontemporal = store.getNontemporal();
   memref::StoreOp storeOp = rewriter.replaceOpWithNewOp<memref::StoreOp>(
       store, value, converted, indices);
   if (attr)
     storeOp.getOperation()->setAttr("tbaa", attr);
+  if (nontemporal)
+    storeOp.setNontemporal(true);
 
   LLVM_DEBUG(llvm::dbgs() << "FIRToMemRef: new memref.store op:\n";
              storeOp.dump(); assert(succeeded(verify(storeOp))));
@@ -1758,7 +1801,7 @@ void FIRToMemRef::rewriteStoreOp(fir::StoreOp store, PatternRewriter &rewriter,
           llvm::dyn_cast<fir::ReferenceType>(firMemref.getType()))
     isLogicalRef = llvm::isa<fir::LogicalType>(refTy.getEleTy());
   if (!isLogicalRef)
-    replaceFIRMemrefs(firMemref, converted, rewriter);
+    replaceFIRMemrefs(firMemref, converted, indices, rewriter);
 }
 
 // Lower operand and result type of FIR logical operation to get rid
@@ -1793,6 +1836,7 @@ void FIRToMemRef::runOnOperation() {
   FIRToMemRefTypeConverter typeConverter(mod);
 
   typeConverter.setConvertComplexTypes(true);
+  typeConverter.setPreserveLogicalTypes(preserveLogicalOps);
 
   PatternRewriter rewriter(context);
   domInfo = new DominanceInfo(op);
@@ -1811,7 +1855,8 @@ void FIRToMemRef::runOnOperation() {
         })
         .Case<fir::LogicalAndOp, fir::LogicalOrOp, fir::EqvOp, fir::NeqvOp>(
             [&](auto logicalOp) {
-              rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
+              if (!preserveLogicalOps)
+                rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
             })
         .Default([](Operation *) {});
   });

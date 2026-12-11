@@ -7,21 +7,24 @@
 define i32 @fun0(ptr %p1, i32 signext %l1, ptr %p2, i32 signext %l2, i8 zeroext %pad) {
 ; CHECK-LABEL: fun0:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    lgr %r0, %r5
-; CHECK-NEXT:    # kill: def $r4d killed $r4d def $r4q
-; CHECK-NEXT:    lgr %r1, %r3
-; CHECK-NEXT:    # kill: def $r2d killed $r2d def $r2q
-; CHECK-NEXT:    sllg %r5, %r6, 24
-; CHECK-NEXT:    rosbg %r5, %r0, 40, 63, 0
-; CHECK-NEXT:    risbg %r3, %r1, 40, 191, 0
+; CHECK-NEXT:    stmg %r12, %r15, 96(%r15)
+; CHECK-NEXT:    .cfi_offset %r12, -64
+; CHECK-NEXT:    .cfi_offset %r13, -56
+; CHECK-NEXT:    .cfi_offset %r15, -40
+; CHECK-NEXT:    lgr %r0, %r4
+; CHECK-NEXT:    lgr %r12, %r2
+; CHECK-NEXT:    sllg %r1, %r6, 24
+; CHECK-NEXT:    rosbg %r1, %r5, 40, 63, 0
+; CHECK-NEXT:    risbg %r13, %r3, 40, 191, 0
 ; CHECK-NEXT:    #APP
-; CHECK-NEXT:    clcl %r2, %r4
+; CHECK-NEXT:    clcl %r12, %r0
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    ogr %r3, %r5
-; CHECK-NEXT:    risbg %r0, %r3, 40, 191, 0
+; CHECK-NEXT:    ogr %r13, %r1
+; CHECK-NEXT:    risbg %r0, %r13, 40, 191, 0
 ; CHECK-NEXT:    ipm %r2
 ; CHECK-NEXT:    afi %r2, -268435456
 ; CHECK-NEXT:    srl %r2, 31
+; CHECK-NEXT:    lmg %r12, %r15, 96(%r15)
 ; CHECK-NEXT:    br %r14
 entry:
   %0 = ptrtoint ptr %p1 to i64
@@ -138,7 +141,7 @@ entry:
 
 ; Test 'N' with multiple accesses to the same operand and i128 result.
 @V128 = global i128 0, align 16
-define i32 @fun6() {
+define void @fun6() {
 ; CHECK-LABEL: fun6:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    lgrl %r1, V128@GOT
@@ -154,5 +157,41 @@ entry:
   %0 = load i128, ptr @V128
   %1 = tail call i128 asm "ltgr ${0:N},${0:N}", "=&d,0"(i128 %0)
   store i128 %1, ptr @V128
-  ret i32 undef
+  ret void
+}
+
+; Test access of the odd register using 'M'.
+define i64 @fun7(i64 %b) {
+; CHECK-LABEL: fun7:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lgr %r1, %r2
+; CHECK-NEXT:    lghi %r0, 0
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:     lgr %r2,%r1
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    br %r14
+entry:
+  %Ins = zext i64 %b to i128
+  %Res = tail call i64 asm "\09lgr\09$0,${1:M}", "=d,d"(i128 %Ins)
+  ret i64 %Res
+}
+
+; Test 'M' with multiple accesses to the same operand and i128 result.
+define void @fun8() {
+; CHECK-LABEL: fun8:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lgrl %r1, V128@GOT
+; CHECK-NEXT:    lg %r3, 8(%r1)
+; CHECK-NEXT:    lg %r2, 0(%r1)
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    ltgr %r3,%r3
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    stg %r2, 0(%r1)
+; CHECK-NEXT:    stg %r3, 8(%r1)
+; CHECK-NEXT:    br %r14
+entry:
+  %0 = load i128, ptr @V128
+  %1 = tail call i128 asm "ltgr ${0:M},${0:M}", "=&d,0"(i128 %0)
+  store i128 %1, ptr @V128
+  ret void
 }

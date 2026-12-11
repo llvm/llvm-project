@@ -11,6 +11,7 @@
 //
 // This file contains tests that were originally located in
 //  *  clang/test/CodeGen/AArch64/v8.2a-fp16-intrinsics.c
+//  *  clang/test/CodeGen/AArch64/v8.2a-neon-intrinsics.c
 // The main difference is the use of RUN lines that enable ClangIR lowering;
 // therefore only builtins currently supported by ClangIR are tested here.
 // Once ClangIR support is complete, this file is intended to replace the
@@ -32,6 +33,7 @@
 //=============================================================================
 
 #include <arm_fp16.h>
+#include <arm_neon.h>
 
 //===------------------------------------------------------===//
 // 2.5.1.5.  Addition
@@ -311,7 +313,7 @@ float16_t test_vrndxh_f16(float16_t a) {
 //===------------------------------------------------------===//
 // ALL-LABEL: test_vsqrth_f16
 float16_t test_vsqrth_f16(float16_t a) {
-// CIR:  cir.call_llvm_intrinsic "sqrt"
+// CIR:  cir.sqrt
 
 // LLVM-SAME: half{{.*}} [[A:%.*]])
 // LLVM:  [[SQR:%.*]] = call half @llvm.sqrt.f16(half [[A]])
@@ -337,7 +339,7 @@ float16_t test_vnegh_f16(float16_t a) {
 //===------------------------------------------------------===//
 // ALL-LABEL: test_vfmah_f16
 float16_t test_vfmah_f16(float16_t a, float16_t b, float16_t c) {
-// CIR: cir.call_llvm_intrinsic "fma" {{.*}} : (!cir.f16, !cir.f16, !cir.f16) -> !cir.f16
+// CIR: cir.fma {{.*}} : !cir.f16
 
 // LLVM-SAME: half{{.*}} [[A:%.*]], half{{.*}} [[B:%.*]], half{{.*}} [[C:%.*]])
 // LLVM:  [[FMA:%.*]] = call half @llvm.fma.f16(half [[B]], half [[C]], half [[A]])
@@ -348,7 +350,7 @@ float16_t test_vfmah_f16(float16_t a, float16_t b, float16_t c) {
 // ALL-LABEL: test_vfmsh_f16
 float16_t test_vfmsh_f16(float16_t a, float16_t b, float16_t c) {
 // CIR: [[SUB:%.*]] = cir.fneg %{{.*}} : !cir.f16
-// CIR: cir.call_llvm_intrinsic "fma" [[SUB]], {{.*}} : (!cir.f16, !cir.f16, !cir.f16) -> !cir.f16
+// CIR: cir.fma [[SUB]], {{.*}} : !cir.f16
 
 // LLVM-SAME: half{{.*}} [[A:%.*]], half{{.*}} [[B:%.*]], half{{.*}} [[C:%.*]])
 // LLVM:  [[SUB:%.*]] = fneg half [[B]]
@@ -368,4 +370,27 @@ float16_t test_vmulxh_f16(float16_t a, float16_t b) {
 // LLVM:  [[MUL:%.*]] = call half @llvm.aarch64.neon.fmulx.f16(half [[A]], half [[B]])
 // LLVM:  ret half [[MUL]]
   return vmulxh_f16(a, b);
+}
+
+//===------------------------------------------------------===//
+// 2.5.4.2.  Absolute value
+//===------------------------------------------------------===//
+// ALL-LABEL: @test_vabs_f16(
+float16x4_t test_vabs_f16(float16x4_t a) {
+// CIR: {{%.*}} = cir.fabs {{%.*}} : !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[ABS:%.*]] = call <4 x half> @llvm.fabs.v4f16(<4 x half> {{%.*}})
+// LLVM:  ret <4 x half> [[ABS]]
+  return vabs_f16(a);
+}
+
+// ALL-LABEL: @test_vabsq_f16(
+float16x8_t test_vabsq_f16(float16x8_t a) {
+// CIR: {{%.*}} = cir.fabs {{%.*}} : !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[ABS:%.*]] = call <8 x half> @llvm.fabs.v8f16(<8 x half> {{%.*}})
+// LLVM:  ret <8 x half> [[ABS]]
+  return vabsq_f16(a);
 }

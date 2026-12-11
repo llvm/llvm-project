@@ -1,4 +1,4 @@
-//===-- AffineDemotion.cpp -----------------------------------------------===//
+//===-- AffineDemotion.cpp ------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -32,10 +32,8 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
-namespace fir {
 #define GEN_PASS_DEF_AFFINEDIALECTDEMOTION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-affine-demotion"
 

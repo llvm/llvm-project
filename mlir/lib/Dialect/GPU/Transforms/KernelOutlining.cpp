@@ -28,11 +28,9 @@
 #include "mlir/Transforms/RegionUtils.h"
 #include <limits>
 
-namespace mlir {
 #define GEN_PASS_DEF_GPULAUNCHSINKINDEXCOMPUTATIONSPASS
 #define GEN_PASS_DEF_GPUKERNELOUTLININGPASS
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -295,7 +293,7 @@ static void convertToLaunchFuncOp(gpu::LaunchOp launchOp,
       launchOp.getGridSizeOperandValues(), launchOp.getBlockSizeOperandValues(),
       launchOp.getDynamicSharedMemorySize(), operands,
       asyncToken ? asyncToken.getType() : nullptr,
-      launchOp.getAsyncDependencies(), clusterSize);
+      launchOp.getAsyncDependencies(), launchOp.getAsyncObject(), clusterSize);
   if (launchOp.getCooperative())
     launchFunc.setCooperative(true);
   launchOp.replaceAllUsesWith(launchFunc);
@@ -394,8 +392,9 @@ public:
     // If any new module was inserted in this module, annotate this module as
     // a container module.
     if (modified)
-      getOperation()->setAttr(gpu::GPUDialect::getContainerModuleAttrName(),
-                              UnitAttr::get(&getContext()));
+      getOperation()->setDiscardableAttr(
+          gpu::GPUDialect::getContainerModuleAttrName(),
+          UnitAttr::get(&getContext()));
   }
 
 private:
@@ -429,7 +428,8 @@ private:
     // If a valid data layout spec was provided, attach it to the kernel module.
     // Otherwise, the default data layout will be used.
     if (dataLayoutSpec)
-      kernelModule->setAttr(DLTIDialect::kDataLayoutAttrName, dataLayoutSpec);
+      kernelModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName,
+                                       dataLayoutSpec);
 
     SymbolTable symbolTable(kernelModule);
     symbolTable.insert(kernelFunc);

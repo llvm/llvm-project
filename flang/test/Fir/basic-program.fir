@@ -110,7 +110,8 @@ func.func @_QQmain() {
 // PASSES-NEXT:   (S) 0 num-dce'd - Number of operations DCE'd
 
 // PASSES-NEXT: 'func.func' Pipeline
-// PASSES-NEXT:   MemoryAllocationOpt
+// PASSES-NEXT:   CudaHeapAllocPromotion
+// PASSES-NEXT:   AllocationPlacement
 
 // PASSES-NEXT: Inliner
 // PASSES-NEXT: SimplifyRegionLite
@@ -118,7 +119,13 @@ func.func @_QQmain() {
 // PASSES-NEXT:   (S) 0 num-cse'd - Number of operations CSE'd
 // PASSES-NEXT:   (S) 0 num-dce'd - Number of operations DCE'd
 
+// PASSES-NEXT: 'func.func' Pipeline
+// PASSES-NEXT:   LoopInvariantCodeMotion
+// PASSES-NEXT:   LoopIdiomRecognize
+
 // PASSES-NEXT: PolymorphicOpConversion
+// PASSES-NEXT: 'func.func' Pipeline
+// PASSES-NEXT: SelectOpsConversion
 // PASSES-NEXT: AssumedRankOpConversion
 // PASSES-NEXT: 'func.func' Pipeline
 // PASSES-NEXT:   OptimizeArrayRepacking
@@ -162,7 +169,9 @@ func.func @_QQmain() {
 // PASSES-NEXT:    AbstractResultOpt
 // PASSES-NEXT:    RematerializeFIRBoxOpsPass
 // PASSES-NEXT:  'gpu.module' Pipeline
-// PASSES-NEXT:   Pipeline Collection : ['func.func', 'gpu.func']
+// PASSES-NEXT:   Pipeline Collection : ['fir.global', 'func.func', 'gpu.func']
+// PASSES-NEXT:   'fir.global' Pipeline
+// PASSES-NEXT:   AbstractResultOpt
 // PASSES-NEXT:   'func.func' Pipeline
 // PASSES-NEXT:   AbstractResultOpt
 // PASSES-NEXT:   'gpu.func' Pipeline
@@ -181,11 +190,14 @@ func.func @_QQmain() {
 // PASSES-NEXT: 'func.func' Pipeline
 // PASSES-NEXT:  FunctionAttr
 // PASSES-NEXT:  LowerNontemporalPass
+// PASSES-NEXT: MarkDeclareTargetPass
+// PASSES-NEXT: UnimplementedDeviceCheckPass
 // PASSES-NEXT: FIRToLLVMLowering
 // PASSES-NEXT: ReconcileUnrealizedCasts
 // PASSES-NEXT: EmitMIFGlobalCtors
 // PASSES-NEXT: MarkDeclareTargetPass
-// PASSES-NEXT:  HostOpFilteringPass
+// PASSES-NEXT: FunctionFilteringPass
+// PASSES-NEXT: HostOpFilteringPass
 // PASSES-NEXT: 'llvm.func' Pipeline
 // PASSES-NEXT:  StackToSharedPass
 // PASSES-NEXT: PrepareForOMPOffloadPrivatizationPass

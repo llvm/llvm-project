@@ -116,11 +116,12 @@ bool Token::isSimpleTypeSpecifier(const LangOptions &LangOpts) const {
   case tok::kw__Fract:
   case tok::kw__Sat:
 #define TRANSFORM_TYPE_TRAIT_DEF(_, Trait) case tok::kw___##Trait:
-#include "clang/Basic/Traits.inc"
+#include "clang/Basic/BuiltinTraits.inc"
   case tok::kw___auto_type:
   case tok::kw_char16_t:
   case tok::kw_char32_t:
   case tok::kw_typeof:
+  case tok::kw_typeof_unqual:
   case tok::kw_decltype:
   case tok::kw_char8_t:
     return getIdentifierInfo()->isKeyword(LangOpts);
@@ -1284,6 +1285,11 @@ DiagnosticBuilder Lexer::Diag(const char *Loc, unsigned DiagID) const {
   return PP->Diag(getSourceLocation(Loc), DiagID);
 }
 
+DiagnosticBuilder Lexer::DiagCompat(const char *Loc,
+                                    unsigned CompatDiagId) const {
+  return Diag(Loc, DiagnosticIDs::getCompatDiagId(LangOpts, CompatDiagId));
+}
+
 //===----------------------------------------------------------------------===//
 // Trigraph and Escaped Newline Handling Code.
 //===----------------------------------------------------------------------===//
@@ -1460,7 +1466,7 @@ SourceLocation Lexer::findLocationAfterToken(
   return TokenLoc.getLocWithOffset(Tok->getLength() + NumWhitespaceChars);
 }
 
-/// getCharAndSizeSlow - Peek a single 'character' from the specified buffer,
+/// Peek a single 'character' from the specified buffer,
 /// get its size, and return it.  This is tricky in several cases:
 ///   1. If currently at the start of a trigraph, we warn about the trigraph,
 ///      then either return the trigraph (skipping 3 chars) or the '?',
@@ -1469,13 +1475,14 @@ SourceLocation Lexer::findLocationAfterToken(
 ///      the backslash and newline), implicitly skip the newline and return
 ///      the char after it.
 ///
-/// This handles the slow/uncommon case of the getCharAndSize method.  Here we
-/// know that we can accumulate into Size, and that we have already incremented
-/// Ptr by Size bytes.
-///
-/// NOTE: When this method is updated, getCharAndSizeSlowNoWarn (below) should
-/// be updated to match.
-Lexer::SizedChar Lexer::getCharAndSizeSlow(const char *Ptr, Token *Tok) {
+/// Handle the slow/uncommon case of getCharAndSize and getCharAndSizeNoWarn.
+/// If Tok is non-null, set its NeedsCleaning flag as needed and use L to emit
+/// diagnostics outside raw mode.
+static Lexer::SizedChar getCharAndSizeSlowImpl(const char *Ptr,
+                                               const LangOptions &LangOpts,
+                                               Lexer *L, Token *Tok) {
+  assert((!Tok || L) && "Lexer is required when a token is provided");
+
   unsigned Size = 0;
   // If we have a slash, look for an escaped newline.
   if (Ptr[0] == '\\') {
@@ -1488,20 +1495,21 @@ Slash:
 
     // See if we have optional whitespace characters between the slash and
     // newline.
-    if (unsigned EscapedNewLineSize = getEscapedNewLineSize(Ptr)) {
+    if (unsigned EscapedNewLineSize = Lexer::getEscapedNewLineSize(Ptr)) {
       // Remember that this token needs to be cleaned.
-      if (Tok) Tok->setFlag(Token::NeedsCleaning);
+      if (Tok)
+        Tok->setFlag(Token::NeedsCleaning);
 
       // Warn if there was whitespace between the backslash and newline.
-      if (Ptr[0] != '\n' && Ptr[0] != '\r' && Tok && !isLexingRawMode())
-        Diag(Ptr, diag::backslash_newline_space);
+      if (Tok && Ptr[0] != '\n' && Ptr[0] != '\r' && !L->isLexingRawMode())
+        L->Diag(Ptr, diag::backslash_newline_space);
 
       // Found backslash<whitespace><newline>.  Parse the char after it.
       Size += EscapedNewLineSize;
       Ptr  += EscapedNewLineSize;
 
       // Use slow version to accumulate a correct size field.
-      auto CharAndSize = getCharAndSizeSlow(Ptr, Tok);
+      auto CharAndSize = getCharAndSizeSlowImpl(Ptr, LangOpts, L, Tok);
       CharAndSize.Size += Size;
       return CharAndSize;
     }
@@ -1510,14 +1518,15 @@ Slash:
     return {'\\', Size};
   }
 
-  // If this is a trigraph, process it.
-  if (Ptr[0] == '?' && Ptr[1] == '?') {
-    // If this is actually a legal trigraph (not something like "??x"), emit
-    // a trigraph warning.  If so, and if trigraphs are enabled, return it.
-    if (char C = DecodeTrigraphChar(Ptr + 2, Tok ? this : nullptr,
+  // Check for a legal trigraph (unlike "??x") so we can decode it when
+  // enabled. If Tok is present, also check when disabled so we can warn that
+  // the trigraph was ignored.
+  if ((Tok || LangOpts.Trigraphs) && Ptr[0] == '?' && Ptr[1] == '?') {
+    if (char C = DecodeTrigraphChar(Ptr + 2, Tok ? L : nullptr,
                                     LangOpts.Trigraphs)) {
       // Remember that this token needs to be cleaned.
-      if (Tok) Tok->setFlag(Token::NeedsCleaning);
+      if (Tok)
+        Tok->setFlag(Token::NeedsCleaning);
 
       Ptr += 3;
       Size += 3;
@@ -1530,55 +1539,16 @@ Slash:
   return {*Ptr, Size + 1u};
 }
 
-/// getCharAndSizeSlowNoWarn - Handle the slow/uncommon case of the
-/// getCharAndSizeNoWarn method.  Here we know that we can accumulate into Size,
-/// and that we have already incremented Ptr by Size bytes.
-///
-/// NOTE: When this method is updated, getCharAndSizeSlow (above) should
-/// be updated to match.
+/// Handle the slow/uncommon case of getCharAndSize.
+Lexer::SizedChar Lexer::getCharAndSizeSlow(const char *Ptr, Token *Tok) {
+  return getCharAndSizeSlowImpl(Ptr, LangOpts, this, Tok);
+}
+
+/// Handle the slow/uncommon case of getCharAndSizeNoWarn without diagnostics
+/// or token flag updates.
 Lexer::SizedChar Lexer::getCharAndSizeSlowNoWarn(const char *Ptr,
                                                  const LangOptions &LangOpts) {
-
-  unsigned Size = 0;
-  // If we have a slash, look for an escaped newline.
-  if (Ptr[0] == '\\') {
-    ++Size;
-    ++Ptr;
-Slash:
-    // Common case, backslash-char where the char is not whitespace.
-    if (!isWhitespace(Ptr[0]))
-      return {'\\', Size};
-
-    // See if we have optional whitespace characters followed by a newline.
-    if (unsigned EscapedNewLineSize = getEscapedNewLineSize(Ptr)) {
-      // Found backslash<whitespace><newline>.  Parse the char after it.
-      Size += EscapedNewLineSize;
-      Ptr  += EscapedNewLineSize;
-
-      // Use slow version to accumulate a correct size field.
-      auto CharAndSize = getCharAndSizeSlowNoWarn(Ptr, LangOpts);
-      CharAndSize.Size += Size;
-      return CharAndSize;
-    }
-
-    // Otherwise, this is not an escaped newline, just return the slash.
-    return {'\\', Size};
-  }
-
-  // If this is a trigraph, process it.
-  if (LangOpts.Trigraphs && Ptr[0] == '?' && Ptr[1] == '?') {
-    // If this is actually a legal trigraph (not something like "??x"), return
-    // it.
-    if (char C = GetTrigraphCharForLetter(Ptr[2])) {
-      Ptr += 3;
-      Size += 3;
-      if (C == '\\') goto Slash;
-      return {C, Size};
-    }
-  }
-
-  // If this is neither, return a single character.
-  return {*Ptr, Size + 1u};
+  return getCharAndSizeSlowImpl(Ptr, LangOpts, /*L=*/nullptr, /*Tok=*/nullptr);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1609,9 +1579,9 @@ static bool isUnicodeWhitespace(uint32_t Codepoint) {
 static bool isMathematicalExtensionID(uint32_t C, const LangOptions &LangOpts,
                                       bool IsStart, bool &IsExtension) {
   static const llvm::sys::UnicodeCharSet MathStartChars(
-      MathematicalNotationProfileIDStartRanges);
+      GeneratedMathematicalNotationProfileIDStartRanges);
   static const llvm::sys::UnicodeCharSet MathContinueChars(
-      MathematicalNotationProfileIDContinueRanges);
+      GeneratedMathematicalNotationProfileIDContinueRanges);
   if (MathStartChars.contains(C) ||
       (!IsStart && MathContinueChars.contains(C))) {
     IsExtension = true;
@@ -1628,11 +1598,13 @@ static bool isAllowedIDChar(uint32_t C, const LangOptions &LangOpts,
     return true;
   } else if (LangOpts.CPlusPlus || LangOpts.C23) {
     // A non-leading codepoint must have the XID_Continue property.
-    // XIDContinueRanges doesn't contains characters also in XIDStartRanges,
-    // so we need to check both tables.
+    // GeneratedXIDContinueRanges doesn't contain characters also in
+    // GeneratedXIDStartRanges, so we need to check both tables.
     // '_' doesn't have the XID_Continue property but is allowed in C and C++.
-    static const llvm::sys::UnicodeCharSet XIDStartChars(XIDStartRanges);
-    static const llvm::sys::UnicodeCharSet XIDContinueChars(XIDContinueRanges);
+    static const llvm::sys::UnicodeCharSet XIDStartChars(
+        GeneratedXIDStartRanges);
+    static const llvm::sys::UnicodeCharSet XIDContinueChars(
+        GeneratedXIDContinueRanges);
     if (C == '_' || XIDStartChars.contains(C) || XIDContinueChars.contains(C))
       return true;
     return isMathematicalExtensionID(C, LangOpts, /*IsStart=*/false,
@@ -1656,7 +1628,8 @@ static bool isAllowedInitiallyIDChar(uint32_t C, const LangOptions &LangOpts,
     return false;
   }
   if (LangOpts.CPlusPlus || LangOpts.C23) {
-    static const llvm::sys::UnicodeCharSet XIDStartChars(XIDStartRanges);
+    static const llvm::sys::UnicodeCharSet XIDStartChars(
+        GeneratedXIDStartRanges);
     if (XIDStartChars.contains(C))
       return true;
     return isMathematicalExtensionID(C, LangOpts, /*IsStart=*/true,
@@ -1680,9 +1653,9 @@ diagnoseMathematicalNotationInIdentifier(DiagnosticsEngine &Diags,
                                          uint32_t C, CharSourceRange Range) {
 
   static const llvm::sys::UnicodeCharSet MathStartChars(
-      MathematicalNotationProfileIDStartRanges);
+      GeneratedMathematicalNotationProfileIDStartRanges);
   static const llvm::sys::UnicodeCharSet MathContinueChars(
-      MathematicalNotationProfileIDContinueRanges);
+      GeneratedMathematicalNotationProfileIDContinueRanges);
 
   (void)MathStartChars;
   (void)MathContinueChars;
@@ -2391,9 +2364,7 @@ bool Lexer::LexRawStringLiteral(Token &Result, const char *CurPtr,
     if (!isLexingRawMode() &&
         llvm::is_contained({'$', '@', '`'}, CurPtr[PrefixLen])) {
       const char *Pos = &CurPtr[PrefixLen];
-      Diag(Pos, LangOpts.CPlusPlus26
-                    ? diag::warn_cxx26_compat_raw_string_literal_character_set
-                    : diag::ext_cxx26_raw_string_literal_character_set)
+      DiagCompat(Pos, diag_compat::raw_string_literal_character_set)
           << StringRef(Pos, 1);
     }
     ++PrefixLen;
@@ -2466,6 +2437,8 @@ bool Lexer::LexRawStringLiteral(Token &Result, const char *CurPtr,
 
 /// LexAngledStringLiteral - Lex the remainder of an angled string literal,
 /// after having lexed the '<' character.  This is used for #include filenames.
+/// Returns false if failed to lex the angled string literal; so the caller can
+/// lex the '<' normally.
 bool Lexer::LexAngledStringLiteral(Token &Result, const char *CurPtr) {
   // Does this string contain the \0 character?
   const char *NulCharacter = nullptr;
@@ -2479,10 +2452,8 @@ bool Lexer::LexAngledStringLiteral(Token &Result, const char *CurPtr) {
 
     if (isVerticalWhitespace(C) ||               // Newline.
         (C == 0 && (CurPtr - 1 == BufferEnd))) { // End of file.
-      // If the filename is unterminated, then it must just be a lone <
-      // character.  Return this as such.
-      FormTokenWithChars(Result, AfterLessPos, tok::less);
-      return true;
+      // If the filename is unterminated, let the caller lex the '<' normally.
+      return false;
     }
 
     if (C == 0) {
@@ -3163,6 +3134,7 @@ bool Lexer::SkipBlockComment(Token &Result, const char *CurPtr) {
   // If we are returning comments as tokens, return this comment as a token.
   if (inKeepCommentMode()) {
     FormTokenWithChars(Result, CurPtr, tok::comment);
+    IsAtPhysicalStartOfLine = Result.isAtPhysicalStartOfLine();
     return true;
   }
 
@@ -4348,9 +4320,10 @@ LexStart:
     break;
   case '<':
     Char = getCharAndSize(CurPtr, SizeTmp);
-    if (ParsingFilename) {
-      return LexAngledStringLiteral(Result, CurPtr);
-    } else if (Char == '<') {
+    if (ParsingFilename && LexAngledStringLiteral(Result, CurPtr))
+      return true;
+
+    if (Char == '<') {
       char After = getCharAndSize(CurPtr+SizeTmp, SizeTmp2);
       if (After == '=') {
         Kind = tok::lesslessequal;
@@ -4393,7 +4366,7 @@ LexStart:
       }
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
       Kind = tok::lessequal;
-    } else if (LangOpts.Digraphs && Char == ':') {     // '<:' -> '['
+    } else if (LangOpts.Digraphs && Char == ':') { // '<:' -> '['
       if (LangOpts.CPlusPlus11 &&
           getCharAndSize(CurPtr + SizeTmp, SizeTmp2) == ':') {
         // C++0x [lex.pptoken]p3:
@@ -4413,7 +4386,7 @@ LexStart:
 
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
       Kind = tok::l_square;
-    } else if (LangOpts.Digraphs && Char == '%') {     // '<%' -> '{'
+    } else if (LangOpts.Digraphs && Char == '%') { // '<%' -> '{'
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
       Kind = tok::l_brace;
     } else if (Char == '#' && /*Not a trigraph*/ SizeTmp == 1 &&
@@ -4658,11 +4631,8 @@ LexNextToken:
 const char *Lexer::convertDependencyDirectiveToken(
     const dependency_directives_scan::Token &DDTok, Token &Result) {
   const char *TokPtr = BufferStart + DDTok.Offset;
-  Result.startToken();
-  Result.setLocation(getSourceLocation(TokPtr));
-  Result.setKind(DDTok.Kind);
+  Result = Token::create(DDTok.Kind, getSourceLocation(TokPtr), DDTok.Length);
   Result.setFlag((Token::TokenFlags)DDTok.Flags);
-  Result.setLength(DDTok.Length);
   if (Result.is(tok::raw_identifier))
     Result.setRawIdentifierData(TokPtr);
   else if (Result.isLiteral())
@@ -4673,6 +4643,8 @@ const char *Lexer::convertDependencyDirectiveToken(
 
 bool Lexer::LexDependencyDirectiveToken(Token &Result) {
   assert(isDependencyDirectivesLexer());
+
+  Result.startToken();
 
   using namespace dependency_directives_scan;
 
@@ -4695,12 +4667,19 @@ bool Lexer::LexDependencyDirectiveToken(Token &Result) {
     MIOpt.ReadToken();
   }
 
-  if (ParsingFilename && DDTok.is(tok::less)) {
-    BufferPtr = BufferStart + DDTok.Offset;
-    LexAngledStringLiteral(Result, BufferPtr + 1);
-    if (Result.isNot(tok::header_name))
+  const char *DDTokPtr = BufferStart + DDTok.Offset;
+  if (ParsingFilename && *DDTokPtr == '<') {
+    Result.setFlag((clang::Token::TokenFlags)DDTok.Flags);
+    Result.clearFlag(clang::Token::NeedsCleaning);
+    BufferPtr = DDTokPtr;
+    if (!LexAngledStringLiteral(Result, BufferPtr + 1)) {
+      convertDependencyDirectiveToken(DDTok, Result);
       return true;
+    }
+
     // Advance the index of lexed tokens.
+    // FIXME: This will skip too many tokens if the header-name ended in the
+    // middle of a token, such as in '<foo>='.
     while (true) {
       const dependency_directives_scan::Token &NextTok =
           DepDirectives.front().Tokens[NextDepDirectiveTokenIndex];
@@ -4786,6 +4765,7 @@ bool Lexer::LexDependencyDirectiveTokenWhileSkipping(Token &Result) {
     case pp_pragma_include_alias:
     case pp_pragma_system_header:
     case pp_include_next:
+    case pp_embed:
     case decl_at_import:
     case cxx_module_decl:
     case cxx_import_decl:

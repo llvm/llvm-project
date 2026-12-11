@@ -27,7 +27,28 @@ if(TARGET omp)
   set(OMP_DEPEND omp)
 endif()
 
+# Tests using -foffload-via-llvm link against libLLVMOffloadKernel.
+set(OFFLOAD_KERNEL_DEPEND)
+if(TARGET LLVMOffloadKernel)
+  set(OFFLOAD_KERNEL_DEPEND LLVMOffloadKernel)
+endif()
+
+set(OMPTEST_DEPEND)
+set(LIBOMPTARGET_OMPTEST_FLAGS_FILE)
 if(TARGET omptarget)
+  if(LIBOMPTARGET_OMPT_SUPPORT AND TARGET omptest)
+    get_target_property(OMPTEST_COMPILE_DEFINITIONS omptest COMPILE_DEFINITIONS)
+    if(NOT "OPENMP_LIBOMPTEST_BUILD_STANDALONE" IN_LIST OMPTEST_COMPILE_DEFINITIONS)
+      set(OMPTEST_DEPEND omptest)
+      set(LIBOMPTARGET_OMPTEST_FLAGS_FILE ${CMAKE_CURRENT_BINARY_DIR}/omptest_flags.txt)
+      file(GENERATE OUTPUT ${LIBOMPTARGET_OMPTEST_FLAGS_FILE} CONTENT
+"$<JOIN:$<TARGET_PROPERTY:omptest,INTERFACE_COMPILE_DEFINITIONS>,;>
+$<JOIN:$<TARGET_PROPERTY:omptest,INTERFACE_INCLUDE_DIRECTORIES>,;>
+$<TARGET_LINKER_FILE:omptest>
+")
+    endif()
+  endif()
+
   string(REGEX MATCHALL "([^\\ ]+\\ |[^\\ ]+$)" SYSTEM_TARGETS "${LIBOMPTARGET_SYSTEM_TARGETS}")
   foreach(CURRENT_TARGET IN LISTS SYSTEM_TARGETS)
     string(STRIP "${CURRENT_TARGET}" CURRENT_TARGET)
@@ -35,7 +56,8 @@ if(TARGET omptarget)
     add_offload_testsuite(check-libomptarget-${CURRENT_TARGET}
       "Running libomptarget tests"
       ${CMAKE_CURRENT_BINARY_DIR}/${CURRENT_TARGET}
-      DEPENDS omptarget ${OMP_DEPEND} ${LIBOMPTARGET_TESTED_PLUGINS}
+      DEPENDS omptarget ${OMP_DEPEND} ${OMPTEST_DEPEND} ${OFFLOAD_KERNEL_DEPEND}
+              ${LIBOMPTARGET_TESTED_PLUGINS}
       ARGS ${LIBOMPTARGET_LIT_ARG_LIST})
     list(APPEND LIBOMPTARGET_LIT_TESTSUITES ${CMAKE_CURRENT_BINARY_DIR}/${CURRENT_TARGET})
 
@@ -51,7 +73,8 @@ if(TARGET omptarget)
     "Running libomptarget tests"
     ${LIBOMPTARGET_LIT_TESTSUITES}
     EXCLUDE_FROM_CHECK_ALL
-    DEPENDS ${OFFLOAD_TOOLS} omptarget ${OMP_DEPEND} ${LIBOMPTARGET_TESTED_PLUGINS}
+    DEPENDS ${OFFLOAD_TOOLS} omptarget ${OMP_DEPEND} ${OMPTEST_DEPEND}
+            ${OFFLOAD_KERNEL_DEPEND} ${LIBOMPTARGET_TESTED_PLUGINS}
     ARGS ${LIBOMPTARGET_LIT_ARG_LIST})
 else()
   message(STATUS "Skipping libomptarget lit suites because libomptarget was not built.")
@@ -65,16 +88,23 @@ configure_lit_site_cfg(
   MAIN_CONFIG
   ${CMAKE_CURRENT_SOURCE_DIR}/unit/lit.cfg.py)
 
+set(CHECK_OFFLOAD_SUITES ${CMAKE_CURRENT_BINARY_DIR}/unit)
+set(CHECK_OFFLOAD_DEPS ${OFFLOAD_TOOLS} LLVMOffload OffloadUnitTests ${LIBOMPTARGET_TESTED_PLUGINS})
+set(CHECK_OFFLOAD_ARGS "")
+
 if(TARGET omptarget)
-  add_offload_testsuite(check-offload
-    "Running offload tests"
-    ${LIBOMPTARGET_LIT_TESTSUITES}
-    ${CMAKE_CURRENT_BINARY_DIR}/unit
-    EXCLUDE_FROM_CHECK_ALL
-    DEPENDS ${OFFLOAD_TOOLS} omptarget ${OMP_DEPEND} ${LIBOMPTARGET_TESTED_PLUGINS}
-      LLVMOffload OffloadUnitTests
-    ARGS ${LIBOMPTARGET_LIT_ARG_LIST})
+  list(APPEND CHECK_OFFLOAD_SUITES ${LIBOMPTARGET_LIT_TESTSUITES})
+  list(APPEND CHECK_OFFLOAD_DEPS omptarget ${OMP_DEPEND} ${OMPTEST_DEPEND}
+       ${OFFLOAD_KERNEL_DEPEND})
+  list(APPEND CHECK_OFFLOAD_ARGS ${LIBOMPTARGET_LIT_ARG_LIST})
 endif()
+
+add_offload_testsuite(check-offload
+    "Running offload tests"
+    ${CHECK_OFFLOAD_SUITES}
+    EXCLUDE_FROM_CHECK_ALL
+    DEPENDS ${CHECK_OFFLOAD_DEPS}
+    ARGS ${CHECK_OFFLOAD_ARGS})
 
 add_lit_testsuite(check-offload-unit "Running offload unittest suites"
   ${CMAKE_CURRENT_BINARY_DIR}/unit

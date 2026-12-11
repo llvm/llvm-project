@@ -196,13 +196,13 @@ define <4 x float> @sitofp_v4f32_v4i64(<4 x i64> %x) #0 {
 ; CHECK-NEXT:    mov x8, v0.d[1]
 ; CHECK-NEXT:    fmov x9, d0
 ; CHECK-NEXT:    scvtf s0, x9
-; CHECK-NEXT:    mov x9, v1.d[1]
 ; CHECK-NEXT:    scvtf s2, x8
 ; CHECK-NEXT:    fmov x8, d1
-; CHECK-NEXT:    scvtf s1, x8
 ; CHECK-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NEXT:    scvtf s1, x9
+; CHECK-NEXT:    scvtf s2, x8
+; CHECK-NEXT:    mov x8, v1.d[1]
+; CHECK-NEXT:    mov v0.s[2], v2.s[0]
+; CHECK-NEXT:    scvtf s1, x8
 ; CHECK-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-NEXT:    ret
   %val = call <4 x float> @llvm.experimental.constrained.sitofp.v4f32.v4i64(<4 x i64> %x, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
@@ -345,22 +345,22 @@ define <4 x i1> @fcmp_v4f32(<4 x float> %x, <4 x float> %y) #0 {
 ; CHECK-NEXT:    mov s2, v1.s[1]
 ; CHECK-NEXT:    mov s3, v0.s[1]
 ; CHECK-NEXT:    fcmp s0, s1
-; CHECK-NEXT:    csetm w8, eq
-; CHECK-NEXT:    fcmp s3, s2
-; CHECK-NEXT:    mov s2, v1.s[2]
-; CHECK-NEXT:    mov s3, v0.s[2]
-; CHECK-NEXT:    fmov s4, w8
-; CHECK-NEXT:    mov s1, v1.s[3]
+; CHECK-NEXT:    mov s4, v0.s[2]
 ; CHECK-NEXT:    mov s0, v0.s[3]
 ; CHECK-NEXT:    csetm w8, eq
-; CHECK-NEXT:    mov v4.s[1], w8
 ; CHECK-NEXT:    fcmp s3, s2
+; CHECK-NEXT:    mov s3, v1.s[2]
+; CHECK-NEXT:    fmov s2, w8
+; CHECK-NEXT:    mov s1, v1.s[3]
+; CHECK-NEXT:    csetm w8, eq
+; CHECK-NEXT:    mov v2.h[1], w8
+; CHECK-NEXT:    fcmp s4, s3
 ; CHECK-NEXT:    csetm w8, eq
 ; CHECK-NEXT:    fcmp s0, s1
-; CHECK-NEXT:    mov v4.s[2], w8
+; CHECK-NEXT:    mov v2.h[2], w8
 ; CHECK-NEXT:    csetm w8, eq
-; CHECK-NEXT:    mov v4.s[3], w8
-; CHECK-NEXT:    xtn v0.4h, v4.4s
+; CHECK-NEXT:    mov v2.h[3], w8
+; CHECK-NEXT:    fmov d0, d2
 ; CHECK-NEXT:    ret
 entry:
   %val = call <4 x i1> @llvm.experimental.constrained.fcmp.v4f64(<4 x float> %x, <4 x float> %y, metadata !"oeq", metadata !"fpexcept.strict")
@@ -373,22 +373,22 @@ define <4 x i1> @fcmps_v4f32(<4 x float> %x, <4 x float> %y) #0 {
 ; CHECK-NEXT:    mov s2, v1.s[1]
 ; CHECK-NEXT:    mov s3, v0.s[1]
 ; CHECK-NEXT:    fcmpe s0, s1
-; CHECK-NEXT:    csetm w8, eq
-; CHECK-NEXT:    fcmpe s3, s2
-; CHECK-NEXT:    mov s2, v1.s[2]
-; CHECK-NEXT:    mov s3, v0.s[2]
-; CHECK-NEXT:    fmov s4, w8
-; CHECK-NEXT:    mov s1, v1.s[3]
+; CHECK-NEXT:    mov s4, v0.s[2]
 ; CHECK-NEXT:    mov s0, v0.s[3]
 ; CHECK-NEXT:    csetm w8, eq
-; CHECK-NEXT:    mov v4.s[1], w8
 ; CHECK-NEXT:    fcmpe s3, s2
+; CHECK-NEXT:    mov s3, v1.s[2]
+; CHECK-NEXT:    fmov s2, w8
+; CHECK-NEXT:    mov s1, v1.s[3]
+; CHECK-NEXT:    csetm w8, eq
+; CHECK-NEXT:    mov v2.h[1], w8
+; CHECK-NEXT:    fcmpe s4, s3
 ; CHECK-NEXT:    csetm w8, eq
 ; CHECK-NEXT:    fcmpe s0, s1
-; CHECK-NEXT:    mov v4.s[2], w8
+; CHECK-NEXT:    mov v2.h[2], w8
 ; CHECK-NEXT:    csetm w8, eq
-; CHECK-NEXT:    mov v4.s[3], w8
-; CHECK-NEXT:    xtn v0.4h, v4.4s
+; CHECK-NEXT:    mov v2.h[3], w8
+; CHECK-NEXT:    fmov d0, d2
 ; CHECK-NEXT:    ret
 entry:
   %val = call <4 x i1> @llvm.experimental.constrained.fcmps.v4f32(<4 x float> %x, <4 x float> %y, metadata !"oeq", metadata !"fpexcept.strict")

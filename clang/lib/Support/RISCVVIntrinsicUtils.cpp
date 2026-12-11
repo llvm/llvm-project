@@ -208,6 +208,9 @@ void RVVType::initBuiltinStr() {
   case ScalarTypeKind::FloatE5M2:
     BuiltinStr += "b";
     break;
+  case ScalarTypeKind::FloatE2M1:
+    BuiltinStr += "g";
+    break;
   default:
     llvm_unreachable("ScalarType is invalid!");
   }
@@ -257,6 +260,9 @@ void RVVType::initClangBuiltinStr() {
     return;
   case ScalarTypeKind::FloatE5M2:
     ClangBuiltinStr += "float8e5m2" + LMUL.str() + "_t";
+    return;
+  case ScalarTypeKind::FloatE2M1:
+    ClangBuiltinStr += "float4e2m1" + LMUL.str() + "_t";
     return;
   default:
     llvm_unreachable("ScalarTypeKind is invalid");
@@ -339,6 +345,9 @@ void RVVType::initTypeStr() {
   case ScalarTypeKind::FloatE5M2:
     Str += "vfloat8e5m2" + LMUL.str() + "_t";
     break;
+  case ScalarTypeKind::FloatE2M1:
+    Str += "vfloat4e2m1" + LMUL.str() + "_t";
+    break;
   default:
     llvm_unreachable("ScalarType is invalid!");
   }
@@ -369,6 +378,9 @@ void RVVType::initShortStr() {
     break;
   case ScalarTypeKind::FloatE5M2:
     ShortStr = "f8e5m2";
+    break;
+  case ScalarTypeKind::FloatE2M1:
+    ShortStr = "f4e2m1";
     break;
   default:
     llvm_unreachable("Unhandled case!");
@@ -427,6 +439,11 @@ void RVVType::applyBasicType() {
     ElementBitwidth = 8;
     ScalarType = ScalarTypeKind::FloatE5M2;
     break;
+  case BasicType::F4E2M1:
+    // OFP4 is packed into i8 type, so ElementBitwidth should be 8.
+    ElementBitwidth = 8;
+    ScalarType = ScalarTypeKind::FloatE2M1;
+    break;
   default:
     llvm_unreachable("Unhandled type code!");
   }
@@ -471,6 +488,10 @@ PrototypeDescriptor::parsePrototypeDescriptor(
   case 'm':
     PT = BaseTypeModifier::Vector;
     VTM = VectorTypeModifier::MaskVector;
+    break;
+  case 'n':
+    PT = BaseTypeModifier::Vector;
+    VTM = VectorTypeModifier::OFP4HalfLMULVector;
     break;
   case '0':
     PT = BaseTypeModifier::Void;
@@ -774,6 +795,12 @@ void RVVType::applyModifier(const PrototypeDescriptor &Transformer) {
     Scale = LMUL.getScale(ElementBitwidth);
     ElementBitwidth = 1;
     break;
+  case VectorTypeModifier::DoubleLMULMaskVector:
+    ScalarType = ScalarTypeKind::Boolean;
+    LMUL.MulLog2LMUL(1);
+    Scale = LMUL.getScale(ElementBitwidth);
+    ElementBitwidth = 1;
+    break;
   case VectorTypeModifier::Log2EEW3:
     applyLog2EEW(3);
     break;
@@ -839,6 +866,11 @@ void RVVType::applyModifier(const PrototypeDescriptor &Transformer) {
     break;
   case VectorTypeModifier::SFixedLog2LMUL3:
     applyFixedLog2LMUL(3, FixedLMULType::SmallerThan);
+    break;
+  case VectorTypeModifier::OFP4HalfLMULVector:
+    ScalarType = ScalarTypeKind::FloatE2M1;
+    LMUL.MulLog2LMUL(-1);
+    Scale = LMUL.getScale(ElementBitwidth);
     break;
   case VectorTypeModifier::SEFixedLog2LMULN3:
     applyFixedLog2LMUL(-3, FixedLMULType::SmallerOrEqual);
@@ -995,13 +1027,13 @@ RVVTypeCache::computeTypes(BasicType BT, int Log2LMUL, unsigned NF,
 static uint64_t computeRVVTypeHashValue(BasicType BT, int Log2LMUL,
                                         PrototypeDescriptor Proto) {
   // Layout of hash value:
-  // 0               8    24          32        40          48
+  // 0               8    24          32        48          56
   // | Log2LMUL + 3  | BT  | Proto.PT | Proto.TM | Proto.VTM |
   assert(Log2LMUL >= -3 && Log2LMUL <= 3);
   return (Log2LMUL + 3) | (static_cast<uint64_t>(BT) & 0xffff) << 8 |
          (static_cast<uint64_t>(Proto.PT) << 24) |
          (static_cast<uint64_t>(Proto.TM) << 32) |
-         (static_cast<uint64_t>(Proto.VTM) << 40);
+         (static_cast<uint64_t>(Proto.VTM) << 48);
 }
 
 std::optional<RVVTypePtr> RVVTypeCache::computeType(BasicType BT, int Log2LMUL,
@@ -1098,8 +1130,8 @@ std::string RVVIntrinsic::getSuffixStr(
 
 llvm::SmallVector<PrototypeDescriptor> RVVIntrinsic::computeBuiltinTypes(
     llvm::ArrayRef<PrototypeDescriptor> Prototype, bool IsMasked,
-    bool HasMaskedOffOperand, bool HasVL, unsigned NF,
-    PolicyScheme DefaultScheme, Policy PolicyAttrs, bool IsTuple) {
+    bool HasMaskedOffOperand, bool MaskedPrototypeHasResultMask, bool HasVL,
+    unsigned NF, PolicyScheme DefaultScheme, Policy PolicyAttrs, bool IsTuple) {
   SmallVector<PrototypeDescriptor> NewPrototype(Prototype);
   bool HasPassthruOp = DefaultScheme == PolicyScheme::HasPassthruOperand;
   if (IsMasked) {
@@ -1139,8 +1171,14 @@ llvm::SmallVector<PrototypeDescriptor> RVVIntrinsic::computeBuiltinTypes(
         NewPrototype.insert(NewPrototype.begin() + NF + 1,
                             PrototypeDescriptor::Mask);
     } else {
-      // If IsMasked, insert PrototypeDescriptor:Mask as first input operand.
-      NewPrototype.insert(NewPrototype.begin() + 1, PrototypeDescriptor::Mask);
+      if (MaskedPrototypeHasResultMask)
+        NewPrototype.insert(
+            NewPrototype.begin() + 1,
+            PrototypeDescriptor(BaseTypeModifier::Vector,
+                                VectorTypeModifier::DoubleLMULMaskVector));
+      else
+        NewPrototype.insert(NewPrototype.begin() + 1,
+                            PrototypeDescriptor::Mask);
     }
   } else {
     if (NF == 1) {
@@ -1164,7 +1202,7 @@ llvm::SmallVector<PrototypeDescriptor> RVVIntrinsic::computeBuiltinTypes(
         NewPrototype.insert(NewPrototype.begin() + NF + 1, NF, MaskoffType);
       }
     }
- }
+  }
 
   // If HasVL, append PrototypeDescriptor:VL to last operand
   if (HasVL)
@@ -1242,7 +1280,7 @@ void RVVIntrinsic::updateNamesAndPolicy(bool IsMasked, bool HasPolicy,
 
 SmallVector<PrototypeDescriptor> parsePrototypes(StringRef Prototypes) {
   SmallVector<PrototypeDescriptor> PrototypeDescriptors;
-  const StringRef Primaries("evwdqom0ztulf");
+  const StringRef Primaries("evwdqom0ztulfn");
   while (!Prototypes.empty()) {
     size_t Idx = 0;
     // Skip over complex prototype because it could contain primitive type
@@ -1301,6 +1339,8 @@ raw_ostream &operator<<(raw_ostream &OS, const RVVIntrinsicRecord &Record) {
   OS << "/*HasTailPolicy=*/" << (int)Record.HasTailPolicy << ", ";
   OS << "/*HasMaskPolicy=*/" << (int)Record.HasMaskPolicy << ", ";
   OS << "/*HasFRMRoundModeOp=*/" << (int)Record.HasFRMRoundModeOp << ", ";
+  OS << "/*MaskedPrototypeHasResultMask=*/"
+     << (int)Record.MaskedPrototypeHasResultMask << ", ";
   OS << "/*AltFmt=*/" << (int)Record.AltFmt << ",";
   OS << "/*IsTuple=*/" << (int)Record.IsTuple << ", ";
   OS << "/*UnMaskedPolicyScheme=*/" << (PolicyScheme)Record.UnMaskedPolicyScheme

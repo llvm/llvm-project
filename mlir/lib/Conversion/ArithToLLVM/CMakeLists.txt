@@ -10,10 +10,15 @@ add_mlir_conversion_library(MLIRArithToLLVM
   LINK_COMPONENTS
   Core
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  PUBLIC
   MLIRArithAttrToLLVMConversion
+  MLIRArithCommonConversion
   MLIRArithDialect
-  MLIRArithTransforms
+  MLIRAnalysisBase
+  MLIRDataLayoutInterfaces
   MLIRLLVMCommonConversion
   MLIRLLVMDialect
   )

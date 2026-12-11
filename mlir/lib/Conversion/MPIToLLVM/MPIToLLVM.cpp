@@ -15,10 +15,15 @@
 #include "mlir/Conversion/MPIToLLVM/MPIToLLVM.h"
 #include "mlir/Conversion/ConvertToLLVM/ToLLVMInterface.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
-#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/MPI/IR/MPI.h"
 #include "mlir/Dialect/MPI/IR/Utils.h"
@@ -56,24 +61,33 @@ std::pair<Value, Value> getRawPtrAndSize(const Location loc,
                                          Value memRef, int64_t rank,
                                          Type elType) {
   Type ptrType = LLVM::LLVMPointerType::get(rewriter.getContext());
+  Type i32Type = rewriter.getI32Type();
+  auto descriptorType = cast<LLVM::LLVMStructType>(memRef.getType());
+  // The offset and the sizes of a memref descriptor have the converted index
+  // type, which is not necessarily `i64`. Take it from the descriptor itself.
+  auto indexType = cast<IntegerType>(descriptorType.getBody()[2]);
+
   Value dataPtr =
       LLVM::ExtractValueOp::create(rewriter, loc, ptrType, memRef, 1);
-  Value offset = LLVM::ExtractValueOp::create(rewriter, loc,
-                                              rewriter.getI64Type(), memRef, 2);
+  Value offset =
+      LLVM::ExtractValueOp::create(rewriter, loc, indexType, memRef, 2);
   Value resPtr =
       LLVM::GEPOp::create(rewriter, loc, ptrType, elType, dataPtr, offset);
-  Value size = LLVM::ConstantOp::create(rewriter, loc, rewriter.getI32Type(),
-                                        rewriter.getIndexAttr(1));
-  if (cast<LLVM::LLVMStructType>(memRef.getType()).getBody().size() > 3) {
+  Value size = LLVM::ConstantOp::create(rewriter, loc, i32Type,
+                                        rewriter.getI32IntegerAttr(1));
+  if (descriptorType.getBody().size() > 3) {
     for (int64_t i = 0; i < rank; ++i) {
       Value dim = LLVM::ExtractValueOp::create(rewriter, loc, memRef,
                                                ArrayRef<int64_t>{3, i});
-      dim = LLVM::TruncOp::create(rewriter, loc, rewriter.getI32Type(), dim);
-      size =
-          LLVM::MulOp::create(rewriter, loc, rewriter.getI32Type(), dim, size);
+      // The MPI interface counts elements in an `i32`, so adjust the
+      // index-typed extent to that width. Extents are non-negative, hence the
+      // zero extension.
+      if (indexType.getWidth() > 32)
+        dim = LLVM::TruncOp::create(rewriter, loc, i32Type, dim);
+      else if (indexType.getWidth() < 32)
+        dim = LLVM::ZExtOp::create(rewriter, loc, i32Type, dim);
+      size = LLVM::MulOp::create(rewriter, loc, i32Type, dim, size);
     }
-  } else {
-    size = arith::ConstantIntOp::create(rewriter, loc, 1, 32);
   }
   return {resPtr, size};
 }
@@ -348,46 +362,46 @@ public:
     StringRef op;
     switch (opAttr) {
     case mpi::MPI_ReductionOpEnum::MPI_OP_NULL:
-      op = "ompi_mpi_no_op";
+      op = "ompi_mpi_op_no_op";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_MAX:
-      op = "ompi_mpi_max";
+      op = "ompi_mpi_op_max";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_MIN:
-      op = "ompi_mpi_min";
+      op = "ompi_mpi_op_min";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_SUM:
-      op = "ompi_mpi_sum";
+      op = "ompi_mpi_op_sum";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_PROD:
-      op = "ompi_mpi_prod";
+      op = "ompi_mpi_op_prod";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_LAND:
-      op = "ompi_mpi_land";
+      op = "ompi_mpi_op_land";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_BAND:
-      op = "ompi_mpi_band";
+      op = "ompi_mpi_op_band";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_LOR:
-      op = "ompi_mpi_lor";
+      op = "ompi_mpi_op_lor";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_BOR:
-      op = "ompi_mpi_bor";
+      op = "ompi_mpi_op_bor";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_LXOR:
-      op = "ompi_mpi_lxor";
+      op = "ompi_mpi_op_lxor";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_BXOR:
-      op = "ompi_mpi_bxor";
+      op = "ompi_mpi_op_bxor";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_MINLOC:
-      op = "ompi_mpi_minloc";
+      op = "ompi_mpi_op_minloc";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_MAXLOC:
-      op = "ompi_mpi_maxloc";
+      op = "ompi_mpi_op_maxloc";
       break;
     case mpi::MPI_ReductionOpEnum::MPI_REPLACE:
-      op = "ompi_mpi_replace";
+      op = "ompi_mpi_op_replace";
       break;
     }
     auto *context = rewriter.getContext();

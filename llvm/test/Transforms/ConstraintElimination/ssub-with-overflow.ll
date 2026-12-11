@@ -2,6 +2,7 @@
 ; RUN: opt -passes=constraint-elimination -S %s | FileCheck %s
 
 declare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)
+declare { i1, i1 } @llvm.ssub.with.overflow.i1(i1, i1)
 
 define i8 @ssub_no_overflow_due_to_or_conds(i8 %a, i8 %b) {
 ; CHECK-LABEL: @ssub_no_overflow_due_to_or_conds(
@@ -11,7 +12,7 @@ define i8 @ssub_no_overflow_due_to_or_conds(i8 %a, i8 %b) {
 ; CHECK-NEXT:    [[OR_COND:%.*]] = or i1 [[C_2]], [[C_1]]
 ; CHECK-NEXT:    br i1 [[OR_COND]], label [[EXIT_FAIL:%.*]], label [[MATH:%.*]]
 ; CHECK:       math:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub i8 [[B]], [[A]]
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i8 [[B]], [[A]]
 ; CHECK-NEXT:    br i1 false, label [[EXIT_FAIL]], label [[EXIT_OK:%.*]]
 ; CHECK:       exit.ok:
 ; CHECK-NEXT:    ret i8 [[TMP0]]
@@ -47,7 +48,7 @@ define i8 @ssub_no_overflow_due_to_or_conds_result_used(i8 %a, i8 %b) {
 ; CHECK-NEXT:    [[OR_COND:%.*]] = or i1 [[C_2]], [[C_1]]
 ; CHECK-NEXT:    br i1 [[OR_COND]], label [[EXIT_FAIL:%.*]], label [[MATH:%.*]]
 ; CHECK:       math:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub i8 [[B]], [[A]]
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i8 [[B]], [[A]]
 ; CHECK-NEXT:    [[OP:%.*]] = tail call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[B]], i8 [[A]])
 ; CHECK-NEXT:    call void @use_res({ i8, i1 } [[OP]])
 ; CHECK-NEXT:    br i1 false, label [[EXIT_FAIL]], label [[EXIT_OK:%.*]]
@@ -84,7 +85,7 @@ define i8 @ssub_no_overflow_due_to_and_conds(i8 %a, i8 %b) {
 ; CHECK-NEXT:    [[AND:%.*]] = and i1 [[C_2]], [[C_1]]
 ; CHECK-NEXT:    br i1 [[AND]], label [[MATH:%.*]], label [[EXIT_FAIL:%.*]]
 ; CHECK:       math:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub i8 [[B]], [[A]]
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i8 [[B]], [[A]]
 ; CHECK-NEXT:    br i1 false, label [[EXIT_FAIL]], label [[EXIT_OK:%.*]]
 ; CHECK:       exit.ok:
 ; CHECK-NEXT:    ret i8 [[TMP0]]
@@ -348,4 +349,381 @@ exit.ok:
 
 exit.fail:
   ret i8 0
+}
+
+; The arguments of the intrinsic are compares that are themselves checked, and
+; the block holding the intrinsic comes before the block defining them.
+define i1 @ssub_simplified_before_uses_of_arguments(i32 %a) {
+; CHECK-LABEL: @ssub_simplified_before_uses_of_arguments(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[CHECK_1:%.*]]
+; CHECK:       math:
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i1 [[C:%.*]], [[D:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = or i1 [[TMP0]], false
+; CHECK-NEXT:    ret i1 [[R]]
+; CHECK:       check.1:
+; CHECK-NEXT:    [[C]] = icmp sgt i32 [[A:%.*]], 0
+; CHECK-NEXT:    [[D]] = icmp sgt i32 [[A]], 1
+; CHECK-NEXT:    [[C_1:%.*]] = icmp sge i1 [[C]], [[D]]
+; CHECK-NEXT:    br i1 [[C_1]], label [[CHECK_2:%.*]], label [[EXIT:%.*]]
+; CHECK:       check.2:
+; CHECK-NEXT:    [[C_2:%.*]] = icmp sge i1 [[D]], false
+; CHECK-NEXT:    br i1 [[C_2]], label [[MATH:%.*]], label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  br label %check.1
+
+math:
+  %op = call { i1, i1 } @llvm.ssub.with.overflow.i1(i1 %c, i1 %d)
+  %res = extractvalue { i1, i1 } %op, 0
+  %status = extractvalue { i1, i1 } %op, 1
+  %r = or i1 %res, %status
+  ret i1 %r
+
+check.1:
+  %c = icmp sgt i32 %a, 0
+  %d = icmp sgt i32 %a, 1
+  %c.1 = icmp sge i1 %c, %d
+  br i1 %c.1, label %check.2, label %exit
+
+check.2:
+  %c.2 = icmp sge i1 %d, 0
+  br i1 %c.2, label %math, label %exit
+
+exit:
+  ret i1 false
+}
+
+declare void @use(i1)
+
+; The result is only used on the no-overflow edge, so it is %a - %b there.
+define void @ssub_result_guarded_nonneg_sub(i8 %a, i8 %b) {
+; CHECK-LABEL: @ssub_result_guarded_nonneg_sub(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[B_NONNEG:%.*]] = icmp sge i8 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONNEG]])
+; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[A:%.*]], i8 [[B]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
+; CHECK-NEXT:    br i1 [[OV]], label [[EXIT:%.*]], label [[NO_OV:%.*]]
+; CHECK:       no.ov:
+; CHECK-NEXT:    [[S:%.*]] = extractvalue { i8, i1 } [[WO]], 0
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %b.nonneg = icmp sge i8 %b, 0
+  call void @llvm.assume(i1 %b.nonneg)
+  %wo = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %a, i8 %b)
+  %ov = extractvalue { i8, i1 } %wo, 1
+  br i1 %ov, label %exit, label %no.ov
+
+no.ov:
+  %s = extractvalue { i8, i1 } %wo, 0
+  %t = icmp sle i8 %s, %a
+  call void @use(i1 %t)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @ssub_replaced_before_eq_fact(i32 %y) {
+; CHECK-LABEL: @ssub_replaced_before_eq_fact(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[Y_NONNEG:%.*]] = icmp sge i32 [[Y:%.*]], 0
+; CHECK-NEXT:    br i1 [[Y_NONNEG]], label [[LOOP:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 false, label [[TRAP:%.*]], label [[LOOP_1:%.*]]
+; CHECK:       loop.1:
+; CHECK-NEXT:    [[CY:%.*]] = icmp sgt i32 [[Y]], 1
+; CHECK-NEXT:    br i1 [[CY]], label [[EXIT]], label [[BODY:%.*]]
+; CHECK:       body:
+; CHECK-NEXT:    [[YM:%.*]] = add nsw i32 [[Y]], -1
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[YM]], 0
+; CHECK-NEXT:    call void @use(i1 [[NEG]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+; CHECK:       trap:
+; CHECK-NEXT:    unreachable
+;
+entry:
+  %y.nonneg = icmp sge i32 %y, 0
+  br i1 %y.nonneg, label %loop, label %exit
+
+loop:
+  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 1, i32 0)
+  %lim.ov = extractvalue { i32, i1 } %lim.s, 1
+  br i1 %lim.ov, label %trap, label %loop.1
+
+loop.1:
+  %lim = extractvalue { i32, i1 } %lim.s, 0
+  %cy = icmp sgt i32 %y, %lim
+  br i1 %cy, label %exit, label %body
+
+body:
+  %ym = add nsw i32 %y, -1
+  %neg = icmp slt i32 %ym, 0
+  call void @use(i1 %neg)
+  ret void
+
+exit:
+  ret void
+
+trap:
+  unreachable
+}
+
+define void @ssub_replaced_before_eq_fact_loop() {
+; CHECK-LABEL: @ssub_replaced_before_eq_fact_loop(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[Y:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[Y_NEXT:%.*]], [[BODY:%.*]] ]
+; CHECK-NEXT:    br i1 false, label [[TRAP:%.*]], label [[LOOP_1:%.*]]
+; CHECK:       loop.1:
+; CHECK-NEXT:    [[CY:%.*]] = icmp sgt i32 [[Y]], 1
+; CHECK-NEXT:    br i1 [[CY]], label [[EXIT:%.*]], label [[BODY]]
+; CHECK:       body:
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i32 [[Y]], -1
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[TMP0]], 0
+; CHECK-NEXT:    call void @use(i1 [[NEG]])
+; CHECK-NEXT:    [[Y_NEXT]] = add nuw nsw i32 [[Y]], 1
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+; CHECK:       trap:
+; CHECK-NEXT:    unreachable
+;
+entry:
+  br label %loop
+
+loop:
+  %y = phi i32 [ 0, %entry ], [ %y.next, %body ]
+  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 1, i32 0)
+  %lim.ov = extractvalue { i32, i1 } %lim.s, 1
+  br i1 %lim.ov, label %trap, label %loop.1
+
+loop.1:
+  %lim = extractvalue { i32, i1 } %lim.s, 0
+  %cy = icmp sgt i32 %y, %lim
+  br i1 %cy, label %exit, label %body
+
+body:
+  %ym.s = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %y, i32 -1)
+  %ym = extractvalue { i32, i1 } %ym.s, 0
+  %neg = icmp slt i32 %ym, 0
+  call void @use(i1 %neg)
+  %y.next = add i32 %y, 1
+  br label %loop
+
+exit:
+  ret void
+
+trap:
+  unreachable
+}
+
+define void @ssub_poison_operands_eq_fact(i32 %y) {
+; CHECK-LABEL: @ssub_poison_operands_eq_fact(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[LIM_S:%.*]] = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 poison, i32 poison)
+; CHECK-NEXT:    [[LIM_OV:%.*]] = extractvalue { i32, i1 } [[LIM_S]], 1
+; CHECK-NEXT:    br i1 [[LIM_OV]], label [[EXIT:%.*]], label [[NEXT:%.*]]
+; CHECK:       next:
+; CHECK-NEXT:    [[LIM:%.*]] = extractvalue { i32, i1 } [[LIM_S]], 0
+; CHECK-NEXT:    [[LIM_ZERO:%.*]] = icmp eq i32 [[LIM]], 0
+; CHECK-NEXT:    call void @use(i1 [[LIM_ZERO]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 poison, i32 poison)
+  %lim.ov = extractvalue { i32, i1 } %lim.s, 1
+  br i1 %lim.ov, label %exit, label %next
+
+next:
+  %lim = extractvalue { i32, i1 } %lim.s, 0
+  %lim.zero = icmp eq i32 %lim, 0
+  call void @use(i1 %lim.zero)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @ssub_replaced_extra_struct_user(i32 %a, i32 %y) {
+; CHECK-LABEL: @ssub_replaced_extra_struct_user(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A_NONNEG:%.*]] = icmp sge i32 [[A:%.*]], 0
+; CHECK-NEXT:    br i1 [[A_NONNEG]], label [[WO_BLOCK:%.*]], label [[EXIT:%.*]]
+; CHECK:       wo.block:
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nsw i32 [[A]], [[A]]
+; CHECK-NEXT:    [[LIM_S:%.*]] = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 [[A]], i32 [[A]])
+; CHECK-NEXT:    call void @use_res32({ i32, i1 } [[LIM_S]])
+; CHECK-NEXT:    br i1 false, label [[EXIT]], label [[NO_OV:%.*]]
+; CHECK:       no.ov:
+; CHECK-NEXT:    [[Y_NONNEG:%.*]] = icmp sge i32 [[Y:%.*]], 0
+; CHECK-NEXT:    br i1 [[Y_NONNEG]], label [[Y_OK:%.*]], label [[EXIT]]
+; CHECK:       y.ok:
+; CHECK-NEXT:    [[CY:%.*]] = icmp sle i32 [[Y]], [[TMP0]]
+; CHECK-NEXT:    br i1 [[CY]], label [[BODY:%.*]], label [[EXIT]]
+; CHECK:       body:
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a.nonneg = icmp sge i32 %a, 0
+  br i1 %a.nonneg, label %wo.block, label %exit
+
+wo.block:
+  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 %a, i32 %a)
+  call void @use_res32({ i32, i1 } %lim.s)
+  %lim.ov = extractvalue { i32, i1 } %lim.s, 1
+  br i1 %lim.ov, label %exit, label %no.ov
+
+no.ov:
+  %lim = extractvalue { i32, i1 } %lim.s, 0
+  %y.nonneg = icmp sge i32 %y, 0
+  br i1 %y.nonneg, label %y.ok, label %exit
+
+y.ok:
+  %cy = icmp sle i32 %y, %lim
+  br i1 %cy, label %body, label %exit
+
+body:
+  %c = icmp eq i32 %y, 0
+  call void @use(i1 %c)
+  ret void
+
+exit:
+  ret void
+}
+
+declare void @use_res32({ i32, i1 })
+
+define i1 @ssub_both_non_negative(i64 %n, i64 %i) {
+; CHECK-LABEL: @ssub_both_non_negative(
+; CHECK-NEXT:    [[N_NONNEG:%.*]] = icmp sge i64 [[N:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[N_NONNEG]])
+; CHECK-NEXT:    [[I_NONNEG:%.*]] = icmp sge i64 [[I:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[I_NONNEG]])
+; CHECK-NEXT:    ret i1 false
+;
+  %n.nonneg = icmp sge i64 %n, 0
+  call void @llvm.assume(i1 %n.nonneg)
+  %i.nonneg = icmp sge i64 %i, 0
+  call void @llvm.assume(i1 %i.nonneg)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %n, i64 %i)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_both_negative(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_both_negative(
+; CHECK-NEXT:    [[A_NEG:%.*]] = icmp slt i64 [[A:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NEG]])
+; CHECK-NEXT:    [[B_NEG:%.*]] = icmp slt i64 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NEG]])
+; CHECK-NEXT:    ret i1 false
+;
+  %a.neg = icmp slt i64 %a, 0
+  call void @llvm.assume(i1 %a.neg)
+  %b.neg = icmp slt i64 %b, 0
+  call void @llvm.assume(i1 %b.neg)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_both_non_positive(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_both_non_positive(
+; CHECK-NEXT:    [[A_NONPOS:%.*]] = icmp sle i64 [[A:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NONPOS]])
+; CHECK-NEXT:    [[B_NONPOS:%.*]] = icmp sle i64 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONPOS]])
+; CHECK-NEXT:    [[OP:%.*]] = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[OVF:%.*]] = extractvalue { i64, i1 } [[OP]], 1
+; CHECK-NEXT:    ret i1 [[OVF]]
+;
+  %a.nonpos = icmp sle i64 %a, 0
+  call void @llvm.assume(i1 %a.nonpos)
+  %b.nonpos = icmp sle i64 %b, 0
+  call void @llvm.assume(i1 %b.nonpos)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_mixed_signs(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_mixed_signs(
+; CHECK-NEXT:    [[A_NONNEG:%.*]] = icmp sge i64 [[A:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NONNEG]])
+; CHECK-NEXT:    [[B_NEG:%.*]] = icmp slt i64 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NEG]])
+; CHECK-NEXT:    [[OP:%.*]] = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[OVF:%.*]] = extractvalue { i64, i1 } [[OP]], 1
+; CHECK-NEXT:    ret i1 [[OVF]]
+;
+  %a.nonneg = icmp sge i64 %a, 0
+  call void @llvm.assume(i1 %a.nonneg)
+  %b.neg = icmp slt i64 %b, 0
+  call void @llvm.assume(i1 %b.neg)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_non_positive_minus_negative(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_non_positive_minus_negative(
+; CHECK-NEXT:    [[A_NONPOS:%.*]] = icmp sle i64 [[A:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NONPOS]])
+; CHECK-NEXT:    [[B_NEG:%.*]] = icmp slt i64 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NEG]])
+; CHECK-NEXT:    [[OP:%.*]] = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    [[OVF:%.*]] = extractvalue { i64, i1 } [[OP]], 1
+; CHECK-NEXT:    ret i1 [[OVF]]
+;
+  %a.nonpos = icmp sle i64 %a, 0
+  call void @llvm.assume(i1 %a.nonpos)
+  %b.neg = icmp slt i64 %b, 0
+  call void @llvm.assume(i1 %b.neg)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_negative_minus_non_positive(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_negative_minus_non_positive(
+; CHECK-NEXT:    [[A_NEG:%.*]] = icmp slt i64 [[A:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NEG]])
+; CHECK-NEXT:    [[B_NONPOS:%.*]] = icmp sle i64 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONPOS]])
+; CHECK-NEXT:    ret i1 false
+;
+  %a.neg = icmp slt i64 %a, 0
+  call void @llvm.assume(i1 %a.neg)
+  %b.nonpos = icmp sle i64 %b, 0
+  call void @llvm.assume(i1 %b.nonpos)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_negative_minus_negative_constant(i64 %x) {
+; CHECK-LABEL: @ssub_negative_minus_negative_constant(
+; CHECK-NEXT:    [[A:%.*]] = or i64 [[X:%.*]], -9223372036854775808
+; CHECK-NEXT:    ret i1 false
+;
+  %a = or i64 %x, -9223372036854775808
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 -5)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
 }

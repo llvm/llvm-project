@@ -8,14 +8,14 @@ common behavior for unitest.TestCase.setUp/tearDown implemented in this file.
 entire of part of the test suite .  Example:
 
 # Exercises the test suite in the types directory....
-/Volumes/data/lldb/svn/ToT/test $ ./dotest.py -A x86_64 types
+/Volumes/data/lldb/svn/ToT/test $ ./dotest.py types
 ...
 
 Session logs for test failures/errors/unexpected successes will go into directory '2012-05-16-13_35_42'
-Command invoked: python ./dotest.py -A x86_64 types
+Command invoked: python ./dotest.py types
 compilers=['clang']
 
-Configuration: arch=x86_64 compiler=clang
+Configuration: compiler=clang
 ----------------------------------------------------------------------
 Collected 72 tests
 
@@ -63,6 +63,7 @@ from . import lldbutil
 from . import test_categories
 from lldbsuite.support import encoded_file
 from lldbsuite.support import funcutils
+from lldbsuite.test.skip_reason import UnsupportedReason
 from lldbsuite.test_event import build_exception
 
 # See also dotest.parseOptionsAndInitTestdirs(), where the environment variables
@@ -299,15 +300,27 @@ def dump_value_obj(val: lldb.SBValue, max_children: int = 10000) -> str:
     return str(val)
 
 
+class _LazyValueErrorMsg:
+    """Lazily error message that only formats the SBValue when needed."""
+
+    def __init__(self, prefix: str, val: lldb.SBValue):
+        self.prefix = prefix
+        self.val = val
+
+    def __str__(self):
+        return self.prefix + "\nChecking SBValue: " + dump_value_obj(self.val)
+
+
 class ValueCheck:
     def __init__(
         self,
-        name=None,
-        value=None,
-        type=None,
-        summary=None,
-        children=None,
-        dereference=None,
+        name: str = None,
+        value: str = None,
+        type: Union[str, re.Pattern, None] = None,
+        summary: str = None,
+        children: [ValueCheck] = None,
+        dereference: bool = None,
+        valobj: lldb.SBValue = None,
     ):
         """
         :param name: The name that the SBValue should have. None if the summary
@@ -325,13 +338,33 @@ class ValueCheck:
                          children.
         :param dereference: A ValueCheck for the SBValue returned by the
                             `Dereference` function.
+        :param valobj: If supplied, ignore the other arguments and build a
+                       ValueCheck that matches valobj except for the name
+                       of the toplevel valobj.
         """
-        self.expect_name = name
-        self.expect_value = value
-        self.expect_type = type
-        self.expect_summary = summary
-        self.children = children
-        self.dereference = dereference
+        if valobj:
+            # SBValues so we don't need to dereference
+            self.dereference = None
+            # We don't want to compare the top-level VO
+            # name as the reference object may come from
+            # a different source.  So we pass that in in
+            # the recursive part by hand below.
+
+            self.expect_name = name
+            # Copy everything else from the incoming valobj:
+            self.expect_summary = valobj.GetSummary()
+            self.expect_type = valobj.GetDisplayTypeName()
+            self.expect_value = valobj.GetValue()
+            self.children: [ValueCheck] = []
+            for child in valobj.children:
+                self.children.append(ValueCheck(valobj=child, name=child.name))
+        else:
+            self.expect_name = name
+            self.expect_value = value
+            self.expect_type = type
+            self.expect_summary = summary
+            self.children = children
+            self.dereference = dereference
 
     def check_value(self, test_base, val, error_msg=""):
         """
@@ -342,27 +375,28 @@ class ValueCheck:
         not errors in the child values).
         """
 
-        this_error_msg = error_msg if error_msg else ""
-        this_error_msg += "\nChecking SBValue: " + dump_value_obj(val)
+        this_error_msg = _LazyValueErrorMsg(error_msg, val)
 
         test_base.assertSuccess(val.GetError())
-
-        # Python 3.6 doesn't declare a `re.Pattern` type, get the dynamic type.
-        pattern_type = type(re.compile(""))
 
         if self.expect_name:
             test_base.assertEqual(self.expect_name, val.GetName(), this_error_msg)
         if self.expect_value:
-            if isinstance(self.expect_value, pattern_type):
+            if isinstance(self.expect_value, re.Pattern):
                 test_base.assertRegex(val.GetValue(), self.expect_value, this_error_msg)
             else:
                 test_base.assertEqual(self.expect_value, val.GetValue(), this_error_msg)
         if self.expect_type:
-            test_base.assertEqual(
-                self.expect_type, val.GetDisplayTypeName(), this_error_msg
-            )
+            if isinstance(self.expect_type, re.Pattern):
+                test_base.assertRegex(
+                    val.GetDisplayTypeName(), self.expect_type, this_error_msg
+                )
+            else:
+                test_base.assertEqual(
+                    self.expect_type, val.GetDisplayTypeName(), this_error_msg
+                )
         if self.expect_summary:
-            if isinstance(self.expect_summary, pattern_type):
+            if isinstance(self.expect_summary, re.Pattern):
                 test_base.assertRegex(
                     val.GetSummary(), self.expect_summary, this_error_msg
                 )
@@ -385,8 +419,7 @@ class ValueCheck:
         :param val: The SBValue to check.
         """
 
-        this_error_msg = error_msg if error_msg else ""
-        this_error_msg += "\nChecking SBValue: " + dump_value_obj(val)
+        this_error_msg = _LazyValueErrorMsg(error_msg, val)
 
         test_base.assertEqual(len(self.children), val.GetNumChildren(), this_error_msg)
 
@@ -612,9 +645,8 @@ def builder_module():
 
 class Base(unittest.TestCase):
     """
-    Abstract base for performing lldb (see TestBase) or other generic tests (see
-    BenchBase for one example).  lldbtest.Base works with the test driver to
-    accomplish things.
+    Abstract base for performing lldb (see TestBase) or other generic tests.
+    lldbtest.Base works with the test driver to accomplish things.
 
     """
 
@@ -821,9 +853,19 @@ class Base(unittest.TestCase):
 
     def getBuildDirBasename(self):
         if self.SHARED_BUILD_TESTCASE:
-            return self.__class__.__module__
+            return self.__class__.__module__ + self._getVariantSuffix()
         else:
             return self.__class__.__module__ + "." + self.testMethodName
+
+    def _getVariantSuffix(self) -> str:
+        """Return a suffix identifying the active build variants."""
+        parts = []
+        if debug_info := self.getDebugInfo():
+            parts.append(debug_info)
+        for variant in _test_variants:
+            if value := self.getVariant(variant.name):
+                parts.append(value)
+        return "." + "_".join(parts) if parts else ""
 
     def getBuildDir(self):
         """Return the full path to the current test."""
@@ -870,7 +912,13 @@ class Base(unittest.TestCase):
             # pass just because Clang thinks it has a fix-it.
             "settings set target.auto-apply-fixits false",
             # Testsuite runs in parallel and the host can have also other load.
-            "settings set plugin.process.gdb-remote.packet-timeout 60",
+            "settings set plugin.process.gdb-remote.packet-timeout 600",
+            # LLDB-internal utility expressions can take very long when the
+            # host is under heavy load.
+            "settings set target.process.utility-expression-timeout 600",
+            # Same for the shell expansion of launch arguments: disable the
+            # timeout so a loaded host doesn't cause flaky failures.
+            "settings set platform.shell-expand-timeout 0",
             'settings set symbols.clang-modules-cache-path "{}"'.format(
                 configuration.lldb_module_cache_dir
             ),
@@ -1291,6 +1339,15 @@ class Base(unittest.TestCase):
             # Once by the Python unittest framework, and a second time by us.
             print("expected failure", file=sbuf)
 
+    def skipTest(self, reason):
+        """Skip the test, reporting an `UnsupportedReason` as UNSUPPORTED.
+
+        `unittest` records a raised `SkipTest` as `str(exception)`, so the reason
+        type never reaches the result; remember the distinction on the test."""
+        if isinstance(reason, UnsupportedReason):
+            self._skipped_as_unsupported = True
+        super().skipTest(reason)
+
     def markSkippedTest(self):
         """Callback invoked when a test is skipped."""
         self.__skipped__ = True
@@ -1394,17 +1451,18 @@ class Base(unittest.TestCase):
             for src in self.log_files:
                 if os.path.isfile(src):
                     dst = src.replace(src_log_basename, dst_log_basename)
-                    if os.name == "nt" and os.path.isfile(dst):
+                    long_dst = lldbutil.get_extended_windows_path(dst)
+                    if os.name == "nt" and os.path.isfile(long_dst):
                         # On Windows, renaming a -> b will throw an exception if
                         # b exists.  On non-Windows platforms it silently
                         # replaces the destination.  Ultimately this means that
                         # atomic renames are not guaranteed to be possible on
                         # Windows, but we need this to work anyway, so just
                         # remove the destination first if it already exists.
-                        remove_file(dst)
+                        remove_file(long_dst)
 
                     lldbutil.mkdir_p(os.path.dirname(dst))
-                    os.rename(src, dst)
+                    os.rename(lldbutil.get_extended_windows_path(src), long_dst)
                     files.append(dst)
             if files:
                 print(
@@ -1590,24 +1648,19 @@ class Base(unittest.TestCase):
 
         return False
 
-    def getRunOptions(self):
-        """Command line option for -A and -C to run this test again, called from
-        self.dumpSessionInfo()."""
-        arch = self.getArchitecture()
-        comp = self.getCompiler()
-        option_str = ""
-        if arch:
-            option_str = "-A " + arch
-        if comp:
-            option_str += " -C " + comp
-        return option_str
-
     def getVariant(self, variant_name):
-        method = getattr(self, self.testMethodName)
+        # Use unittest's `_testMethodName` rather than `testMethodName`, which
+        # is only set in `setUp` (and so is missing for skipped tests).
+        method = getattr(self, self._testMethodName)
         return getattr(method, variant_name, None)
 
     def getDebugInfo(self):
         return self.getVariant("debug_info")
+
+    def is_clike_typesystem_enabled(self):
+        variant = self.getVariant("typesystem_clike")
+        assert variant is not None, "test is not expanded along typesystem_clike"
+        return variant == "clike"
 
     def build(
         self,
@@ -1740,18 +1793,20 @@ class Base(unittest.TestCase):
                 % (self.lib_lldb, self.framework_dir, lib_dir),
             }
         elif sys.platform.startswith("win"):
+            crt = "dll_dbg" if configuration.cmake_build_type == "debug" else "dll"
             d = {
                 "CXX_SOURCES": sources,
                 "EXE": exe_name,
-                "CFLAGS_EXTRAS": "%s %s -I%s -I%s %s"
+                "CFLAGS_EXTRAS": "%s %s -fms-runtime-lib=%s -I%s -I%s %s"
                 % (
                     stdflag,
                     stdlibflag,
+                    crt,
                     os.path.join(os.environ["LLDB_SRC"], "include"),
                     os.path.join(configuration.lldb_obj_root, "include"),
                     defines,
                 ),
-                "LD_EXTRAS": "-L%s -lliblldb" % lib_dir,
+                "LD_EXTRAS": "-L%s -lliblldb -Xlinker -nodefaultlib:libcmt" % lib_dir,
             }
         else:
             d = {
@@ -1822,6 +1877,28 @@ class Base(unittest.TestCase):
         d = {"CXX_SOURCES": sources, "EXE": exe_name}
         self.build(dictionary=d)
 
+    def buildAndRunDriver(self, driver_sources, inferior_sources):
+        """Build a driver program that links with LLDB and an inferior program,
+        then run the driver with the path to the inferior as its argument.
+        """
+        # The driver links against the host liblldb, so the compiler's target
+        # triple must match liblldb's. Driver tests don't run remotely, so the
+        # OS is the same and only the architecture needs to be checked.
+        if self.getLldbArchitecture() != self.getArchitecture():
+            self.skipTest(
+                "This test is only run if the target arch is the same as the lldb binary arch"
+            )
+
+        self.buildProgram(inferior_sources, "inferior")
+        self.buildDriver(driver_sources, "driver")
+
+        env = dict(os.environ)
+        env["LLDB_TEST_SOURCE_DIR"] = self.getSourceDir()
+        check_call(
+            [self.getBuildArtifact("driver"), self.getBuildArtifact("inferior")],
+            env=env,
+        )
+
     def findBuiltClang(self):
         """Tries to find and use Clang from the build directory as the compiler (instead of the system compiler)."""
         paths_to_try = [
@@ -1853,7 +1930,7 @@ class Base(unittest.TestCase):
         yaml2obj_bin = configuration.get_yaml2obj_path()
         if not yaml2obj_bin:
             self.assertTrue(False, "No valid yaml2obj executable specified")
-        command = [yaml2obj_bin, "-o=%s" % obj_path, yaml_path]
+        command = [yaml2obj_bin, "-o", obj_path, yaml_path]
         if max_size is not None:
             command += ["--max-size=%d" % max_size]
         self.runBuildCommand(command)
@@ -2020,8 +2097,6 @@ def _expand_test_variants(attrname, methods, variant, xfail_fns, skip_fns):
 
     For each matching method and each enabled value in *variant*, a new
     wrapper method is created with the value name appended
-    (`method_name + "_" + value_name`).  The wrapper delegates to the original
-    method, carries the variant attribute, and is optionally wrapped with
     `unittest.expectedFailure` or `unittest.skip` based on predicates
     found in *xfail_fns* / *skip_fns*.
 
@@ -2051,7 +2126,7 @@ def _expand_test_variants(attrname, methods, variant, xfail_fns, skip_fns):
         for value_name in variant.get_enabled_values():
             if _is_excluded_variant_combination(method, variant.name, value_name):
                 continue
-            new_name = method_name + "_" + value_name
+            new_name = method_name + "_" + value_name.replace("-", "_")
 
             @decorators.add_test_categories([value_name])
             @wraps(method)
@@ -2078,6 +2153,33 @@ def _expand_test_variants(attrname, methods, variant, xfail_fns, skip_fns):
 
 
 _test_variants = []
+
+
+def _is_typesystem_clike_test(test_method):
+    """Expand methods opted in via @add_test_categories(["typesystem-clike"])
+    or that have a clike_typesystem skipIf/expectedFailureAll decorator."""
+    return (
+        "typesystem-clike" in getattr(test_method, "categories", [])
+        or "typesystem_clike" in getattr(test_method, "__variant_xfail__", {})
+        or "typesystem_clike" in getattr(test_method, "__variant_skip__", {})
+    )
+
+
+def _apply_typesystem_clike_setting(test_instance, value):
+    test_instance.runCmd(
+        "settings set symbols.experimental.enable-typesystem-clike %s"
+        % ("true" if value == "clike" else "false")
+    )
+
+
+_test_variants.append(
+    TestVariant(
+        name="typesystem_clike",
+        values={"clike": True, "typesystem-clang": True},
+        predicate=_is_typesystem_clike_test,
+        setup_fn=_apply_typesystem_clike_setting,
+    )
+)
 
 
 # Variant value combinations that should never be generated. Each entry maps
@@ -2127,16 +2229,17 @@ class LLDBTestCaseFactory(type):
 
         newattrs = {}
         for attrname, attrvalue in attrs.items():
-            if attrname.startswith("test") and not getattr(
-                attrvalue, "__no_debug_info_test__", False
-            ):
+            if attrname.startswith("test"):
                 # Track only the entries created by THIS attrname so that
                 # variant expansion doesn't accidentally double-expand entries
                 # from a sibling test method whose name happens to be a strict
                 # prefix of attrname (e.g. test_foo vs test_foo_bar).
                 this_attr_entries = {}
-                # Create debug info variants unless NO_DEBUG_INFO_TESTCASE
-                if not original_testcase.NO_DEBUG_INFO_TESTCASE:
+                # Create debug info variants unless NO_DEBUG_INFO_TESTCASE or
+                # @no_debug_info_test. Other _test_variants axes still apply.
+                if not original_testcase.NO_DEBUG_INFO_TESTCASE and not getattr(
+                    attrvalue, "__no_debug_info_test__", False
+                ):
                     # If any debug info categories were explicitly tagged, assume that list to be
                     # authoritative.  If none were specified, try with all debug info formats.
                     test_method_categories = set(getattr(attrvalue, "categories", []))
@@ -2153,11 +2256,6 @@ class LLDBTestCaseFactory(type):
                             for category, enabled in test_categories.debug_info_categories.items()
                             if enabled
                         ]
-
-                    # PDB is off by default, because it has a lot of failures right now.
-                    # See llvm.org/pr149498
-                    if original_testcase.TEST_WITH_PDB_DEBUG_INFO:
-                        dbginfo_categories.append("pdb")
 
                     xfail_fns = getattr(attrvalue, "__variant_xfail__", {})
                     skip_fns = getattr(attrvalue, "__variant_skip__", {})
@@ -2211,9 +2309,6 @@ class LLDBTestCaseFactory(type):
 
             else:
                 newattrs[attrname] = attrvalue
-
-        if original_testcase.TEST_WITH_PDB_DEBUG_INFO:
-            newattrs["SHARED_BUILD_TESTCASE"] = False
 
         return super(LLDBTestCaseFactory, cls).__new__(cls, name, bases, newattrs)
 
@@ -2272,13 +2367,6 @@ class TestBase(Base, metaclass=LLDBTestCaseFactory):
     # Subclasses can set this to true (if they don't depend on debug info) to avoid running the
     # test multiple times with various debug info types.
     NO_DEBUG_INFO_TESTCASE = False
-
-    TEST_WITH_PDB_DEBUG_INFO = False
-    """
-    Subclasses can set this to True to test with PDB in addition to the other debug info
-    types. This id off by default because many tests will fail due to missing functionality in PDB.
-    See llvm.org/pr149498.
-    """
 
     def generateSource(self, source):
         template = source + ".template"
@@ -2503,6 +2591,20 @@ class TestBase(Base, metaclass=LLDBTestCaseFactory):
             if matched:
                 self.runCmd("thread select %s" % matched.group(1))
 
+    def _assert_command_failed(self, command, res):
+        fail_msg = "Command '" + command + "' is expected to fail!"
+        output = res.GetOutput()
+        error = res.GetError()
+        if output:
+            fail_msg += "\nOutput: " + output
+        if error:
+            # If output is very long, add a dividing marker before printing the
+            # error message.
+            if output and len(output.splitlines()) > 10:
+                fail_msg += "\n" + "-" * 80
+            fail_msg += "\nError: " + error
+        self.assertFalse(res.Succeeded(), fail_msg)
+
     def match(
         self, str, patterns, msg=None, trace=False, error=False, matching=True, exe=True
     ):
@@ -2524,9 +2626,7 @@ class TestBase(Base, metaclass=LLDBTestCaseFactory):
 
             # If error is True, the API client expects the command to fail!
             if error:
-                self.assertFalse(
-                    self.res.Succeeded(), "Command '" + str + "' is expected to fail!"
-                )
+                self._assert_command_failed(str, self.res)
         else:
             # No execution required, just compare str against the golden input.
             output = str
@@ -2861,10 +2961,7 @@ FileCheck output:
 
             # If error is True, the API client expects the command to fail!
             if error:
-                self.assertFalse(
-                    self.res.Succeeded(),
-                    "Command '" + string + "' is expected to fail!",
-                )
+                self._assert_command_failed(string, self.res)
         else:
             # No execution required, just compare string against the golden input.
             if isinstance(string, lldb.SBCommandReturnObject):
@@ -2981,7 +3078,6 @@ FileCheck output:
         )
 
         frame = self.frame()
-
         if not options:
             options = lldb.SBExpressionOptions()
 

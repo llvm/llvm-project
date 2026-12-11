@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "SPIRVAsmPrinter.h"
 #include "MCTargetDesc/SPIRVInstPrinter.h"
 #include "SPIRV.h"
 #include "SPIRVAuxDataHandler.h"
@@ -25,10 +26,16 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/AsmPrinter.h"
+#include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
+#include "llvm/Frontend/HLSL/HLSLUtils.h"
+#include "llvm/IR/Analysis.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCInst.h"
@@ -37,7 +44,6 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/TargetRegistry.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -46,20 +52,6 @@ using namespace llvm;
 #define DEBUG_TYPE "asm-printer"
 
 namespace {
-enum class SPIRVFPContractMode { On, Off, Fast };
-
-static cl::opt<SPIRVFPContractMode> SPIRVFPContract(
-    "spirv-fp-contract",
-    cl::desc("Override FP contraction policy for SPIR-V kernel entry points"),
-    cl::values(
-        clEnumValN(SPIRVFPContractMode::On, "on",
-                   "Follow IR metadata (default)"),
-        clEnumValN(SPIRVFPContractMode::Off, "off",
-                   "Force ContractionOff on all kernel entry points"),
-        clEnumValN(SPIRVFPContractMode::Fast, "fast",
-                   "Suppress ContractionOff on all kernel entry points")),
-    cl::init(SPIRVFPContractMode::On));
-
 class SPIRVAsmPrinter : public AsmPrinter {
   unsigned NLabels = 0;
   SmallPtrSet<const MachineBasicBlock *, 8> LabeledMBB;
@@ -68,7 +60,11 @@ public:
   explicit SPIRVAsmPrinter(TargetMachine &TM,
                            std::unique_ptr<MCStreamer> Streamer)
       : AsmPrinter(TM, std::move(Streamer), ID), ModuleSectionsEmitted(false),
-        ST(nullptr), TII(nullptr), MAI(nullptr) {}
+        ST(nullptr), TII(nullptr), MAI(nullptr) {
+    GetMAI = [this] {
+      return &getAnalysis<SPIRVModuleAnalysisWrapperPass>().MAI;
+    };
+  }
   static char ID;
   bool ModuleSectionsEmitted;
   const SPIRVSubtarget *ST;
@@ -123,6 +119,7 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
   SPIRV::ModuleAnalysisInfo *MAI;
+  std::function<SPIRV::ModuleAnalysisInfo *()> GetMAI;
 
   // Non-owning pointer to the NSDI handler registered via addAsmPrinterHandler.
   // The handler's lifetime is managed by AsmPrinter (the base class of this
@@ -130,15 +127,12 @@ public:
   SPIRVNonSemanticDebugHandler *NSDebugHandler = nullptr;
 
   std::unique_ptr<SPIRVAuxDataHandler> AuxDataHandler;
-
-protected:
-  void cleanUp(Module &M);
 };
 } // namespace
 
 void SPIRVAsmPrinter::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.addRequired<SPIRVModuleAnalysis>();
-  AU.addPreserved<SPIRVModuleAnalysis>();
+  AU.addRequired<SPIRVModuleAnalysisWrapperPass>();
+  AU.addPreserved<SPIRVModuleAnalysisWrapperPass>();
   AsmPrinter::getAnalysisUsage(AU);
 }
 
@@ -165,19 +159,6 @@ void SPIRVAsmPrinter::emitEndOfAsmFile(Module &M) {
   if (MCAssembler *Asm = OutStreamer->getAssemblerPtr())
     static_cast<SPIRVObjectWriter &>(Asm->getWriter())
         .setBuildVersion(Major, Minor, Bound);
-
-  cleanUp(M);
-}
-
-// Any cleanup actions with the Module after we don't care about its content
-// anymore.
-void SPIRVAsmPrinter::cleanUp(Module &M) {
-  // Verifier disallows uses of intrinsic global variables.
-  for (StringRef GVName :
-       {"llvm.global_ctors", "llvm.global_dtors", "llvm.used"}) {
-    if (GlobalVariable *GV = M.getNamedGlobal(GVName))
-      GV->setName("");
-  }
 }
 
 void SPIRVAsmPrinter::emitFunctionHeader() {
@@ -322,16 +303,24 @@ void SPIRVAsmPrinter::emitInstruction(const MachineInstr *MI) {
   SPIRV_MC::verifyInstructionPredicates(MI->getOpcode(),
                                         getSubtargetInfo().getFeatureBits());
 
-  if (!MAI->getSkipEmission(MI))
+  bool InstructionEmitted = !MAI->getSkipEmission(MI);
+  if (InstructionEmitted)
     outputInstruction(MI);
 
   // Output OpLabel after OpFunction and OpFunctionParameter in the first MBB.
   const MachineInstr *NextMI = MI->getNextNode();
-  if (!LabeledMBB.contains(MI->getParent()) && isFuncOrHeaderInstr(MI, TII) &&
-      (!NextMI || !isFuncOrHeaderInstr(NextMI, TII))) {
+  bool BlockHasLabel = LabeledMBB.contains(MI->getParent());
+  bool IsFunctionPreambleInstruction = isFuncOrHeaderInstr(MI, TII);
+  bool IsNextInstructionFunctionPreamble =
+      NextMI && isFuncOrHeaderInstr(NextMI, TII);
+  bool ShouldEmitEntryLabel = !BlockHasLabel && IsFunctionPreambleInstruction &&
+                              !IsNextInstructionFunctionPreamble;
+  if (ShouldEmitEntryLabel) {
     assert(MI->getParent()->getNumber() == MF->front().getNumber() &&
            "OpFunction is not in the front MBB of MF");
     emitOpLabel(*MI->getParent());
+    if (NSDebugHandler && !isHidden())
+      NSDebugHandler->notifyEntryLabelEmitted(*MF);
   }
 }
 
@@ -398,7 +387,8 @@ void SPIRVAsmPrinter::outputEntryPoints() {
   // Find all OpVariable IDs with required StorageClass.
   DenseSet<MCRegister> InterfaceIDs;
   for (const MachineInstr *MI : MAI->GlobalVarList) {
-    assert(MI->getOpcode() == SPIRV::OpVariable);
+    assert(MI->getOpcode() == SPIRV::OpVariable ||
+           MI->getOpcode() == SPIRV::OpUntypedVariableKHR);
     auto SC = static_cast<SPIRV::StorageClass::StorageClass>(
         MI->getOperand(2).getImm());
     // Before version 1.4, the interface's storage classes are limited to
@@ -534,15 +524,11 @@ void SPIRVAsmPrinter::outputExecutionModeFromNumthreadsAttribute(
   Inst.addOperand(MCOperand::createReg(Reg));
   Inst.addOperand(MCOperand::createImm(static_cast<unsigned>(EM)));
 
-  SmallVector<StringRef> NumThreads;
-  Attr.getValueAsString().split(NumThreads, ',');
-  assert(NumThreads.size() == 3 && "invalid numthreads");
-  for (uint32_t i = 0; i < 3; ++i) {
-    uint32_t V;
-    [[maybe_unused]] bool Result = NumThreads[i].getAsInteger(10, V);
-    assert(!Result && "Failed to parse numthreads");
-    Inst.addOperand(MCOperand::createImm(V));
-  }
+  unsigned X, Y, Z;
+  hlsl::parseThreadCounts(Attr.getValueAsString(), X, Y, Z);
+  Inst.addOperand(MCOperand::createImm(X));
+  Inst.addOperand(MCOperand::createImm(Y));
+  Inst.addOperand(MCOperand::createImm(Z));
 
   outputMCInst(Inst);
 }
@@ -609,6 +595,13 @@ void SPIRVAsmPrinter::outputExecutionMode(const Module &M) {
       // OriginUpperLeft.
       if (Attr.getValueAsString() == "pixel") {
         emitSimpleExecutionMode(FReg, SPIRV::ExecutionMode::OriginUpperLeft);
+        // Vulkan: "To write to FragStencilRefEXT, a shader must declare the
+        // StencilRefReplacingEXT execution mode." The StencilExportEXT
+        // capability is only required by that built-in.
+        if (llvm::is_contained(MAI->Reqs.getMinimalCapabilities(),
+                               SPIRV::Capability::StencilExportEXT))
+          emitSimpleExecutionMode(FReg,
+                                  SPIRV::ExecutionMode::StencilRefReplacingEXT);
       }
     }
     if (MDNode *Node = F.getMetadata("reqd_work_group_size"))
@@ -653,10 +646,11 @@ void SPIRVAsmPrinter::outputExecutionMode(const Module &M) {
     }
     // --spirv-fp-contract=off forces to emit ContractionOff for this kernel
     // entry point, --spirv-fp-contract=fast suppresses it.
+    SPIRVFPContractMode FPContract = ST->getCLOpts().fp_contract;
     bool EmitContractionOff =
         ST->isKernel() && !M.getNamedMetadata("spirv.ExecutionMode") &&
-        SPIRVFPContract != SPIRVFPContractMode::Fast &&
-        (SPIRVFPContract == SPIRVFPContractMode::Off ||
+        FPContract != SPIRVFPContractMode::Fast &&
+        (FPContract == SPIRVFPContractMode::Off ||
          !M.getNamedMetadata("opencl.enable.FP_CONTRACT"));
     if (EmitContractionOff) {
       if (ST->canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2)) {
@@ -875,14 +869,12 @@ void SPIRVAsmPrinter::outputModuleSections() {
   // Get the global subtarget to output module-level info.
   ST = static_cast<const SPIRVTargetMachine &>(TM).getSubtargetImpl();
   TII = ST->getInstrInfo();
-  MAI = &getAnalysis<SPIRVModuleAnalysis>().MAI;
+  MAI = GetMAI();
   assert(ST && TII && MAI && M && "Module analysis is required");
 
-  if (!AuxDataHandler) {
-    auto Handler = std::make_unique<SPIRVAuxDataHandler>(*this, *M);
-    if (Handler->hasWork())
-      AuxDataHandler = std::move(Handler);
-  }
+  if (!AuxDataHandler &&
+      spirvPreserveAuxData(ST->getCLOpts(), M->getTargetTriple()))
+    AuxDataHandler = std::make_unique<SPIRVAuxDataHandler>(*this, *M);
 
   // Let the NSDI handler add its extension and ext inst import entry to MAI
   // before the module header sections are emitted.
@@ -890,6 +882,10 @@ void SPIRVAsmPrinter::outputModuleSections() {
     NSDebugHandler->prepareModuleOutput(*ST, *MAI);
   if (AuxDataHandler)
     AuxDataHandler->prepareModuleOutput(*ST, *MAI);
+  // Generate the module-scope NSDI to decide if extensions (like
+  // SPV_KHR_relaxed_extended_instruction) are actually needed.
+  if (NSDebugHandler)
+    NSDebugHandler->generateModuleDebugInfo(*MAI);
 
   // Output instructions according to the Logical Layout of a Module:
   // 1,2. All OpCapability instructions, then optional OpExtension
@@ -909,6 +905,13 @@ void SPIRVAsmPrinter::outputModuleSections() {
   outputDebugSourceAndStrings(*M);
   // 7b. Debug: all OpName and all OpMemberName.
   outputModuleSection(SPIRV::MB_DebugNames);
+  for (const auto &[Reg, Name] : MAI->MBBNames) {
+    MCInst Inst;
+    Inst.setOpcode(SPIRV::OpName);
+    Inst.addOperand(MCOperand::createReg(Reg));
+    addStringImm(Name, Inst);
+    outputMCInst(Inst);
+  }
   // 7c. Debug: all OpModuleProcessed instructions.
   outputModuleSection(SPIRV::MB_DebugModuleProcessed);
   // xxx. SPV_INTEL_memory_access_aliasing instructions go before 8.
@@ -922,8 +925,8 @@ void SPIRVAsmPrinter::outputModuleSections() {
   // non-semantic instructions with OpExtInst.
   outputModuleSection(SPIRV::MB_TypeConstVars);
   // 10. All global NonSemantic.Shader.DebugInfo.100 instructions. The
-  // SPIRVNonSemanticDebugHandler emits these directly as MCInsts; the
-  // MB_NonSemanticGlobalDI section in MAI is intentionally left empty.
+  // SPIRVNonSemanticDebugHandler outputs the MCInsts it buffered;
+  // the MB_NonSemanticGlobalDI section in MAI is intentionally left empty.
   if (NSDebugHandler)
     NSDebugHandler->emitNonSemanticGlobalDebugInfo(*MAI);
   if (AuxDataHandler)
@@ -964,4 +967,41 @@ LLVMInitializeSPIRVAsmPrinter() {
   RegisterAsmPrinter<SPIRVAsmPrinter> X(getTheSPIRV32Target());
   RegisterAsmPrinter<SPIRVAsmPrinter> Y(getTheSPIRV64Target());
   RegisterAsmPrinter<SPIRVAsmPrinter> Z(getTheSPIRVLogicalTarget());
+}
+
+PreservedAnalyses SPIRVAsmPrinterBeginPass::run(Module &M,
+                                                ModuleAnalysisManager &MAM) {
+  SPIRVAsmPrinter &AsmPrinter = static_cast<SPIRVAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doInitialization(M);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+SPIRVAsmPrinterPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  SPIRVAsmPrinter &AsmPrinter = static_cast<SPIRVAsmPrinter &>(
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<AsmPrinterAnalysis>(*MF.getFunction().getParent())
+          ->getPrinter());
+  setupMachineFunctionAsmPrinter(MFAM, MF, AsmPrinter);
+  AsmPrinter.GetMAI = [&MFAM, &MF] {
+    return MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+        .getCachedResult<SPIRVModuleAnalysis>(*MF.getFunction().getParent());
+  };
+  AsmPrinter.runOnMachineFunction(MF);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses SPIRVAsmPrinterEndPass::run(Module &M,
+                                              ModuleAnalysisManager &MAM) {
+  SPIRVAsmPrinter &AsmPrinter = static_cast<SPIRVAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.GetMAI = [&MAM, &M] {
+    return MAM.getCachedResult<SPIRVModuleAnalysis>(M);
+  };
+  AsmPrinter.doFinalization(M);
+  return PreservedAnalyses::all();
 }

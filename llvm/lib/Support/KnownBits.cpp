@@ -13,6 +13,7 @@
 
 #include "llvm/Support/KnownBits.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -335,16 +336,7 @@ KnownBits KnownBits::smax(const KnownBits &LHS, const KnownBits &RHS) {
 }
 
 KnownBits KnownBits::smin(const KnownBits &LHS, const KnownBits &RHS) {
-  // Flip the range of values: [-0x80000000, 0x7FFFFFFF] <-> [0xFFFFFFFF, 0]
-  auto Flip = [](const KnownBits &Val) {
-    unsigned SignBitPosition = Val.getBitWidth() - 1;
-    APInt Zero = Val.One;
-    APInt One = Val.Zero;
-    Zero.setBitVal(SignBitPosition, Val.Zero[SignBitPosition]);
-    One.setBitVal(SignBitPosition, Val.One[SignBitPosition]);
-    return KnownBits(Zero, One);
-  };
-  return Flip(umax(Flip(LHS), Flip(RHS)));
+  return flipSignBit(umin(flipSignBit(LHS), flipSignBit(RHS)));
 }
 
 KnownBits KnownBits::abdu(const KnownBits &LHS, const KnownBits &RHS) {
@@ -367,34 +359,9 @@ KnownBits KnownBits::abdu(const KnownBits &LHS, const KnownBits &RHS) {
 }
 
 KnownBits KnownBits::abds(KnownBits LHS, KnownBits RHS) {
-  // If we know which argument is larger, return (sub LHS, RHS) or
-  // (sub RHS, LHS) directly.
-  if (LHS.getSignedMinValue().sge(RHS.getSignedMaxValue()))
-    return computeForAddSub(/*Add=*/false, /*NSW=*/false, /*NUW=*/false, LHS,
-                            RHS);
-  if (RHS.getSignedMinValue().sge(LHS.getSignedMaxValue()))
-    return computeForAddSub(/*Add=*/false, /*NSW=*/false, /*NUW=*/false, RHS,
-                            LHS);
-
   // Shift both arguments from the signed range to the unsigned range, e.g. from
-  // [-0x80, 0x7F] to [0, 0xFF]. This allows us to use "sub nuw" below just like
-  // abdu does.
-  // Note that we can't just use "sub nsw" instead because abds has signed
-  // inputs but an unsigned result, which makes the overflow conditions
-  // different.
-  unsigned SignBitPosition = LHS.getBitWidth() - 1;
-  for (auto Arg : {&LHS, &RHS}) {
-    bool Tmp = Arg->Zero[SignBitPosition];
-    Arg->Zero.setBitVal(SignBitPosition, Arg->One[SignBitPosition]);
-    Arg->One.setBitVal(SignBitPosition, Tmp);
-  }
-
-  // Find the common bits between (sub nuw LHS, RHS) and (sub nuw RHS, LHS).
-  KnownBits Diff0 =
-      computeForAddSub(/*Add=*/false, /*NSW=*/false, /*NUW=*/true, LHS, RHS);
-  KnownBits Diff1 =
-      computeForAddSub(/*Add=*/false, /*NSW=*/false, /*NUW=*/true, RHS, LHS);
-  return Diff0.intersectWith(Diff1);
+  // [-0x80, 0x7F] to [0, 0xFF].
+  return abdu(flipSignBit(LHS), flipSignBit(RHS));
 }
 
 static unsigned getMaxShiftAmount(const APInt &MaxValue, unsigned BitWidth) {
@@ -833,6 +800,17 @@ KnownBits KnownBits::abs(bool IntMinIsPoison) const {
   return KnownAbs;
 }
 
+KnownBits KnownBits::ctlz(bool ZeroIsPoison) const {
+  unsigned BitWidth = getBitWidth();
+  unsigned MaxLZ = countMaxLeadingZeros();
+  if (ZeroIsPoison)
+    MaxLZ = std::min(MaxLZ, BitWidth - 1);
+
+  KnownBits Result(BitWidth);
+  Result.Zero.setBitsFrom(llvm::bit_width(MaxLZ));
+  return Result;
+}
+
 KnownBits KnownBits::reduceAdd(unsigned NumElts) const {
   if (NumElts == 0)
     return KnownBits(getBitWidth());
@@ -1041,6 +1019,66 @@ KnownBits KnownBits::uadd_sat(const KnownBits &LHS, const KnownBits &RHS) {
 }
 KnownBits KnownBits::usub_sat(const KnownBits &LHS, const KnownBits &RHS) {
   return computeForSatAddSub(/*Add*/ false, /*Signed*/ false, LHS, RHS);
+}
+
+KnownBits KnownBits::sshl_sat(const KnownBits &LHS, const KnownBits &RHS) {
+  unsigned BitWidth = LHS.getBitWidth();
+  KnownBits Known(BitWidth);
+  unsigned MinShiftAmount = RHS.getMinValue().getLimitedValue(BitWidth);
+  if (MinShiftAmount == BitWidth) {
+    // Always poison.
+    Known.setAllZero();
+    return Known;
+  }
+  if (LHS.isUnknown())
+    return Known;
+
+  if (MinShiftAmount >=
+      std::max(LHS.countMaxLeadingZeros(), LHS.countMaxLeadingOnes())) {
+    if (LHS.isNonNegative())
+      return KnownBits::makeConstant(APInt::getSignedMaxValue(BitWidth));
+    if (LHS.isNegative())
+      return KnownBits::makeConstant(APInt::getSignedMinValue(BitWidth));
+    return Known;
+  }
+
+  Known.setAllConflict();
+  unsigned MaxShiftAmount = getMaxShiftAmount(RHS.getMaxValue(), BitWidth);
+  APInt MaxLHS = LHS.getSignedMaxValue();
+  if (MaxLHS.isNonNegative() && MaxShiftAmount >= MaxLHS.countl_zero())
+    Known = KnownBits::makeConstant(APInt::getSignedMaxValue(BitWidth));
+  APInt MinLHS = LHS.getSignedMinValue();
+  if (MinLHS.isNegative() && MaxShiftAmount >= MinLHS.countl_one())
+    Known = Known.intersectWith(
+        KnownBits::makeConstant(APInt::getSignedMinValue(BitWidth)));
+
+  return Known.intersectWith(
+      KnownBits::shl(LHS, RHS, /*NUW=*/false, /*NSW=*/true));
+}
+
+KnownBits KnownBits::ushl_sat(const KnownBits &LHS, const KnownBits &RHS) {
+  unsigned BitWidth = LHS.getBitWidth();
+  KnownBits Known(BitWidth);
+  unsigned MinShiftAmount = RHS.getMinValue().getLimitedValue(BitWidth);
+  if (MinShiftAmount == BitWidth) {
+    // Always poison.
+    Known.setAllZero();
+    return Known;
+  }
+  if (LHS.isUnknown())
+    return Known;
+
+  if (MinShiftAmount > LHS.countMaxLeadingZeros()) {
+    Known.setAllOnes();
+    return Known;
+  }
+
+  Known.setAllConflict();
+  unsigned MaxShiftAmount = getMaxShiftAmount(RHS.getMaxValue(), BitWidth);
+  if (MaxShiftAmount > LHS.countMinLeadingZeros())
+    Known.setAllOnes();
+
+  return Known.intersectWith(KnownBits::shl(LHS, RHS, /*NUW=*/true));
 }
 
 static KnownBits avgComputeU(KnownBits LHS, KnownBits RHS, bool IsCeil) {
@@ -1255,7 +1293,11 @@ KnownBits KnownBits::sdiv(const KnownBits &LHS, const KnownBits &RHS,
     if (Exact || (-LHS.getSignedMaxValue()).uge(RHS.getSignedMaxValue())) {
       APInt Denom = RHS.getSignedMinValue();
       APInt Num = LHS.getSignedMinValue();
-      Res = Denom.isZero() ? Num : Num.sdiv(Denom);
+      // If the denominator may be zero, use the lowest unknown bit as the
+      // minimum non-zero denominator, matching udiv.
+      if (Denom.isZero())
+        Denom.setBit(RHS.countMinTrailingZeros());
+      Res = Num.sdiv(Denom);
     }
   } else if (LHS.isStrictlyPositive() && RHS.isNegative()) {
     // Result is negative if Exact OR LHS u>= -RHS.
@@ -1300,11 +1342,16 @@ KnownBits KnownBits::udiv(const KnownBits &LHS, const KnownBits &RHS,
 
   // The quotient grows when the numerator grows and shrinks when the
   // denominator grows, and all four operand bounds are attainable, so the
-  // result is in [MinNum / MaxDenom, MaxNum / MinDenom]. Keep the common
-  // leading bits of the two bounds (as ConstantRange::toKnownBits does),
-  // which can include leading ones, not just leading zeros.
+  // result is in [MinNum / MaxDenom, MaxNum / MinDenom]. If the division is
+  // exact we tighten the bounds on minimum result, so we round up the lower
+  // bound to its ceiling. Keep the common leading bits of the two bounds (as
+  // ConstantRange::toKnownBits does), which can include leading ones, not
+  // just leading zeros.
+  APInt MaxDenom = RHS.getMaxValue();
   APInt MaxRes = LHS.getMaxValue().udiv(MinDenom);
-  APInt MinRes = LHS.getMinValue().udiv(RHS.getMaxValue());
+  APInt MinRes = Exact ? APIntOps::RoundingUDiv(LHS.getMinValue(), MaxDenom,
+                                                APInt::Rounding::UP)
+                       : LHS.getMinValue().udiv(MaxDenom);
 
   Known = KnownBits::makeConstant(MinRes);
   if (std::optional<unsigned> DifferentBit =
@@ -1446,3 +1493,26 @@ LLVM_DUMP_METHOD void KnownBits::dump() const {
   dbgs() << "\n";
 }
 #endif
+
+unsigned llvm::SignBitsOps::rot(unsigned SrcSignBits, unsigned BitWidth,
+                                std::optional<APInt> RotAmt,
+                                bool IsRotateRight) {
+  // If we're rotating an 0/-1 value, then it stays an 0/-1 value.
+  if (SrcSignBits == BitWidth)
+    return BitWidth;
+
+  if (!RotAmt)
+    return 1;
+
+  unsigned Amt = RotAmt->urem(BitWidth);
+
+  // Handle rotate right by N like a rotate left by BitWidth-N.
+  if (IsRotateRight)
+    Amt = (BitWidth - Amt) % BitWidth;
+
+  // If we aren't rotating out all of the known-in sign bits, return the
+  // number that are left. This handles rotl(sext(x), 1) for example.
+  if (SrcSignBits > Amt + 1)
+    return SrcSignBits - Amt;
+  return 1;
+}

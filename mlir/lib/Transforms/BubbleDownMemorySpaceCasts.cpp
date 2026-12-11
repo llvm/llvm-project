@@ -16,10 +16,8 @@
 
 using namespace mlir;
 
-namespace mlir {
 #define GEN_PASS_DEF_BUBBLEDOWNMEMORYSPACECASTS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 //===----------------------------------------------------------------------===//
@@ -28,7 +26,7 @@ namespace {
 /// Pattern to bubble down casts into consumer operations.
 struct BubbleDownCastsPattern
     : public OpInterfaceRewritePattern<MemorySpaceCastConsumerOpInterface> {
-  using OpInterfaceRewritePattern::OpInterfaceRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(MemorySpaceCastConsumerOpInterface op,
                                 PatternRewriter &rewriter) const override {

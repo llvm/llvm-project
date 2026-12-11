@@ -60,7 +60,11 @@ struct OpenACCPointerLikeModel
   mlir::MemRefType getAsMemRefType(mlir::Type pointer,
                                    mlir::ModuleOp module) const;
 
-  bool isDeviceData(mlir::Type pointer, mlir::Value var) const;
+  bool isDeviceAccessible(mlir::Type pointer, mlir::Value var,
+                          mlir::SymbolTableCollection *symbolTables) const;
+
+  bool isInDeviceMemory(mlir::Type pointer, mlir::Value var,
+                        mlir::SymbolTableCollection *symbolTables) const;
 };
 
 template <typename T>
@@ -91,16 +95,16 @@ struct OpenACCMappableModel
   genPrivateVariableInfo(mlir::Type type,
                          mlir::TypedValue<mlir::acc::MappableType> var) const;
 
-  mlir::Value generatePrivateInit(mlir::Type type, mlir::OpBuilder &builder,
-                                  mlir::Location loc,
-                                  mlir::TypedValue<mlir::acc::MappableType> var,
-                                  llvm::StringRef varName,
-                                  mlir::ValueRange extents, mlir::Value initVal,
-                                  mlir::acc::VariableInfoAttr varInfo,
-                                  bool &needsDestroy) const;
+  mlir::Value generatePrivateInit(
+      mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+      mlir::TypedValue<mlir::acc::MappableType> var, llvm::StringRef varName,
+      mlir::ValueRange extents, mlir::Value initVal,
+      mlir::acc::VariableInfoAttr varInfo, bool &needsDestroy,
+      llvm::SmallVectorImpl<mlir::Value> &destroyValues) const;
 
   bool generatePrivateDestroy(mlir::Type type, mlir::OpBuilder &builder,
                               mlir::Location loc, mlir::Value privatized,
+                              mlir::ValueRange destroyValues,
                               mlir::ValueRange bounds,
                               mlir::acc::VariableInfoAttr varInfo) const;
 
@@ -119,7 +123,11 @@ struct OpenACCMappableModel
                         mlir::acc::ReductionOperator op,
                         mlir::Attribute fastmathFlags) const;
 
-  bool isDeviceData(mlir::Type type, mlir::Value var) const;
+  bool isDeviceAccessible(mlir::Type type, mlir::Value var,
+                          mlir::SymbolTableCollection *symbolTables) const;
+
+  bool isInDeviceMemory(mlir::Type type, mlir::Value var,
+                        mlir::SymbolTableCollection *symbolTables) const;
 };
 
 struct OpenACCReducibleLogicalModel
@@ -127,6 +135,17 @@ struct OpenACCReducibleLogicalModel
           OpenACCReducibleLogicalModel, fir::LogicalType> {
   std::optional<mlir::arith::AtomicRMWKind>
   getAtomicRMWKind(mlir::Type type, mlir::acc::ReductionOperator redOp) const;
+
+  /// Return the OpenACC reduction operator that corresponds to the FIR logical
+  /// operation \p op (fir.logical_and -> AccLand, fir.logical_or -> AccLor,
+  /// fir.eqv -> AccEqv, fir.neqv -> AccNeqv). Return std::nullopt if \p op is
+  /// not one of these.
+  std::optional<mlir::acc::ReductionOperator>
+  getReductionOperator(mlir::Type type, mlir::Operation *op) const;
+
+  mlir::Value createIdentityValue(mlir::Type type, mlir::OpBuilder &builder,
+                                  mlir::Location loc,
+                                  mlir::acc::ReductionOperator redOp) const;
 };
 
 } // namespace fir::acc

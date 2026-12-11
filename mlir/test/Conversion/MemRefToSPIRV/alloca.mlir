@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -convert-memref-to-spirv -canonicalize -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --split-input-file --convert-memref-to-spirv --canonicalize --verify-diagnostics %s -o - | FileCheck %s
 
 module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.3, [Shader], []>, #spirv.resource_limits<>>} {
   func.func @alloc_function_variable(%arg0 : index, %arg1 : index) {
@@ -44,6 +44,25 @@ module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.3, [Shader
 //   CHECK-DAG: spirv.Variable : !spirv.ptr<!spirv.struct<(!spirv.array<2 x vector<2xi32>>)>, Function>
 //   CHECK-DAG: spirv.Variable : !spirv.ptr<!spirv.struct<(!spirv.array<4 x vector<4xf32>>)>, Function>
 
+
+// -----
+
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.3, [Shader], []>, #spirv.resource_limits<>>} {
+  func.func @nested_alloca(%condition: i1, %index: index) {
+    scf.if %condition {
+      %array = memref.alloca() : memref<4xf32, #spirv.storage_class<Function>>
+      %value = memref.load %array[%index] : memref<4xf32, #spirv.storage_class<Function>>
+      memref.store %value, %array[%index] : memref<4xf32, #spirv.storage_class<Function>>
+    }
+    return
+  }
+}
+
+// CHECK-LABEL: func @nested_alloca
+// CHECK: %[[ARRAY:.+]] = spirv.Variable
+// CHECK: scf.if
+// CHECK: spirv.Load "Function" {{.*}} : f32
+// CHECK: spirv.Store "Function" {{.*}} : f32
 
 // -----
 

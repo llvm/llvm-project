@@ -19,6 +19,10 @@ def cuda_path_EQ : Joined<["--"], "cuda-path=">, Flags<[WrapperOnlyOption]>,
   MetaVarName<"<dir>">, HelpText<"Set the system CUDA path">;
 def ptxas_path_EQ : Joined<["--"], "ptxas-path=">, Flags<[WrapperOnlyOption]>,
   MetaVarName<"<dir>">, HelpText<"Set the 'ptxas' path">;
+def Xptxas : Separate<["-", "--"], "Xptxas">, Flags<[WrapperOnlyOption]>,
+  MetaVarName<"<arg>">, HelpText<"Pass <arg> to the 'ptxas' invocation">;
+def Xptxas_EQ : Joined<["-", "--"], "Xptxas=">, Flags<[HelpHidden]>,
+  Alias<Xptxas>;
 
 def o : JoinedOrSeparate<["-"], "o">, MetaVarName<"<path>">,
   HelpText<"Path to file to write output">;
@@ -77,8 +81,10 @@ def opt_remarks_filename : Joined<["--", "-"], "plugin-opt=opt-remarks-filename=
   Flags<[WrapperOnlyOption]>, HelpText<"YAML output file for optimization remarks">;
 def opt_remarks_format : Joined<["--", "-"], "plugin-opt=opt-remarks-format=">,
   Flags<[WrapperOnlyOption]>, HelpText<"The format used for serializing remarks (default: YAML)">;
-def opt_remarks_filter : Joined<["--", "-"], "plugin-opt=opt-remarks-filter=">, 
+def opt_remarks_passes : Joined<["--", "-"], "plugin-opt=opt-remarks-passes=">,
   Flags<[WrapperOnlyOption]>, HelpText<"Regex for the passes that need to be serialized to the output file">;
+def opt_remarks_filter : Joined<["--", "-"], "plugin-opt=opt-remarks-filter=">,
+  Flags<[WrapperOnlyOption]>, Alias<opt_remarks_passes>;
 def opt_remarks_with_hotness : Flag<["--", "-"], "plugin-opt=opt-remarks-with-hotness">,
   Flags<[WrapperOnlyOption]>, HelpText<"Include hotness information in the optimization remarks file">;
 
@@ -109,6 +115,25 @@ def mllvm : Separate<["-"], "mllvm">, Flags<[WrapperOnlyOption]>,
            "the '-mllvm' prefix is preserved. Use '-mllvm --help' for a list "
            "of options.">;
 def mllvm_EQ : Joined<["-"], "mllvm=">, Flags<[HelpHidden]>, Alias<mllvm>;
+
+// Options parsed from the -mllvm and --plugin-opt= values. Having no visibility
+// keeps them out of the parse of the wrapper's own command line.
+def LLVMOption : OptionFlag;
+def grp_llvm : OptionGroup<"llvm">, Flags<[LLVMOption]>, HelpText<"OPTIONS (after -mllvm or --plugin-opt=)">;
+
+multiclass LLVMEq<string name, string help> {
+  def NAME : Joined<["--", "-"], name # "=">, HelpText<help>;
+  def : Separate<["--", "-"], name>, Alias<!cast<Joined>(NAME)>;
+}
+
+let Group = grp_llvm, Visibility = []<OptionVisibility> in {
+defm load_pass_plugin : LLVMEq<"load-pass-plugin", "Load passes from plugin library">, MetaVarName<"<path>">;
+defm pass_remarks_filter : LLVMEq<"pass-remarks-filter", "Only record optimization remarks from passes whose names match the given regular expression">, MetaVarName<"<regex>">;
+defm pass_remarks_format : LLVMEq<"pass-remarks-format", "The format used for serializing remarks (default: YAML)">, MetaVarName<"<format>">;
+defm pass_remarks_hotness_threshold : LLVMEq<"pass-remarks-hotness-threshold", "Minimum profile count required for an optimization remark to be output. Use 'auto' to apply the threshold from profile summary.">, MetaVarName<"<N or 'auto'>">, Flags<[HelpHidden]>;
+defm pass_remarks_output : LLVMEq<"pass-remarks-output", "Output filename for pass remarks">, MetaVarName<"<filename>">;
+def pass_remarks_with_hotness : Flag<["--", "-"], "pass-remarks-with-hotness">, Flags<[HelpHidden]>, HelpText<"With PGO, include profile count in optimization remarks">;
+}
 
 def dry_run : Flag<["--", "-"], "dry-run">, Flags<[WrapperOnlyOption]>,
   HelpText<"Print generated commands without running.">;

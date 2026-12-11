@@ -24,10 +24,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/Passes.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_LOWERAFFINEPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::affine;
@@ -363,9 +361,10 @@ public:
     if (!resultOperands)
       return failure();
 
-    // Build vector.load memref[expandedMap.results].
-    rewriter.replaceOpWithNewOp<memref::LoadOp>(op, op.getMemRef(),
-                                                *resultOperands);
+    // Build memref.load memref[expandedMap.results].
+    rewriter.replaceOpWithNewOp<memref::LoadOp>(
+        op, op.getMemRef(), *resultOperands,
+        /*nontemporal=*/false, op.getMaybeAlign());
     return success();
   }
 };
@@ -412,7 +411,8 @@ public:
 
     // Build memref.store valueToStore, memref[expandedMap.results].
     rewriter.replaceOpWithNewOp<memref::StoreOp>(
-        op, op.getValueToStore(), op.getMemRef(), *maybeExpandedMap);
+        op, op.getValueToStore(), op.getMemRef(), *maybeExpandedMap,
+        /*nontemporal=*/false, op.getMaybeAlign());
     return success();
   }
 };
@@ -499,7 +499,8 @@ public:
 
     // Build vector.load memref[expandedMap.results].
     rewriter.replaceOpWithNewOp<vector::LoadOp>(
-        op, op.getVectorType(), op.getMemRef(), *resultOperands);
+        op, op.getVectorType(), op.getMemRef(), *resultOperands,
+        /*nontemporal=*/false, op.getMaybeAlign());
     return success();
   }
 };
@@ -521,7 +522,8 @@ public:
       return failure();
 
     rewriter.replaceOpWithNewOp<vector::StoreOp>(
-        op, op.getValueToStore(), op.getMemRef(), *maybeExpandedMap);
+        op, op.getValueToStore(), op.getMemRef(), *maybeExpandedMap,
+        /*nontemporal=*/false, op.getMaybeAlign());
     return success();
   }
 };

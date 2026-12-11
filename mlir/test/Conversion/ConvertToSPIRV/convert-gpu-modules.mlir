@@ -1,4 +1,4 @@
-// RUN: mlir-opt -test-convert-to-spirv="convert-gpu-modules=true run-signature-conversion=false run-vector-unrolling=false" -split-input-file %s | FileCheck %s
+// RUN: mlir-opt --test-convert-to-spirv="convert-gpu-modules=true run-signature-conversion=false run-vector-unrolling=false" --split-input-file %s | FileCheck %s
 
 module attributes {
   gpu.container_module,
@@ -31,7 +31,7 @@ module attributes {
   }
   // CHECK:  gpu.module @[[$KERNELS_1]]
   // CHECK:  gpu.func @[[$BUILTIN_WG_ID_X]]
-  // CHECK   gpu.block_id x
+  // CHECK:  gpu.block_id x
   // CHECK:  gpu.return
 
   // CHECK-LABEL:  spirv.module @{{.*}} Logical GLSL450
@@ -48,7 +48,7 @@ module attributes {
   }
   // CHECK:  gpu.module @[[$KERNELS_2]]
   // CHECK:  gpu.func @[[$BUILTIN_WG_ID_Y]]
-  // CHECK   gpu.block_id y
+  // CHECK:  gpu.block_id y
   // CHECK:  gpu.return
 }
 
@@ -81,7 +81,7 @@ module attributes {
       // CHECK: spirv.Constant dense<0>
       %idx0 = arith.constant 0 : index
       %vec0 = arith.constant dense<[0, 0]> : vector<2xi32>
-      // CHECK: spirv.AccessChain
+      // CHECK: spirv.InBoundsAccessChain
       // CHECK: spirv.Load "StorageBuffer"
       %val = memref.load %arg0[%idx0] : memref<2xi32>
       // CHECK: spirv.CompositeInsert
@@ -89,7 +89,7 @@ module attributes {
       // CHECK: spirv.VectorShuffle
       %shuffle = vector.shuffle %vec, %vec[3, 2, 1, 0] : vector<2xi32>, vector<2xi32>
       %res = vector.extract %shuffle[%idx0] : i32 from vector<4xi32>
-      // CHECK: spirv.AccessChain
+      // CHECK: spirv.InBoundsAccessChain
       // CHECK: spirv.Store "StorageBuffer"
       memref.store %res, %arg1[%idx0]: memref<4xi32>
       // CHECK: spirv.Return

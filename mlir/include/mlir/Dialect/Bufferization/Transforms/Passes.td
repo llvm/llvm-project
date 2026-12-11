@@ -11,14 +11,35 @@
 
 include "mlir/Pass/PassBase.td"
 
+class BufferizationPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::bufferization";
+}
+
+class BufferizationInterfacePass<string passArg, string interface>
+    : InterfacePass<passArg, interface> {
+  let cppNamespace = "::mlir::bufferization";
+}
+
+def layoutMapClValues {
+  string values = [{
+  ::llvm::cl::values(
+    clEnumValN(LayoutMapOption::InferLayoutMap, "infer-layout-map", ""),
+    clEnumValN(LayoutMapOption::IdentityLayoutMap, "identity-layout-map", ""),
+    clEnumValN(LayoutMapOption::FullyDynamicLayoutMap, "fully-dynamic-layout-map", "")
+    )}];
+}
+
 def OwnershipBasedBufferDeallocationPass
-    : Pass<"ownership-based-buffer-deallocation"> {
-  let summary = "Adds all required dealloc operations for all allocations in "
-                "the input program";
+    : BufferizationPass<"ownership-based-buffer-deallocation"> {
+  let summary = "Adds all required dealloc operations for all allocations of "
+                "an allocation operation in the input program";
   let description = [{
     This pass implements an algorithm to automatically introduce all required
-    deallocation operations for all buffers in the input program. This ensures
-    that the resulting program does not have any memory leaks.
+    deallocation operations for all buffers allocated by the operation named by
+    the `allocation-op` option (by default `memref.alloc`) and all buffers
+    returned by calls. A buffer allocated by any other operation is not
+    deallocated.
 
     The Buffer Deallocation pass operates on the level of operations
     implementing the FunctionOpInterface. Such operations can take MemRefs as
@@ -42,8 +63,9 @@ def OwnershipBasedBufferDeallocationPass
       considered an alias.
 
     It is recommended to bufferize all operations first such that no tensor
-    values remain in the IR once this pass is applied. That way all allocated
-    MemRefs will be properly deallocated without any additional manual work.
+    values remain in the IR once this pass is applied. That way all MemRefs
+    allocated by the allocation operation will be properly deallocated without
+    any additional manual work.
     Otherwise, the pass that bufferizes the remaining tensors is responsible to
     add the corresponding deallocation operations. Note that this pass does not
     consider any values of tensor type and assumes that MemRef values defined by
@@ -144,6 +166,11 @@ def OwnershipBasedBufferDeallocationPass
            "Allows to add additional arguments to private functions to "
            "dynamically pass ownership of memrefs to callees. This can enable "
            "earlier deallocations.">,
+       Option<"allocationOp", "allocation-op", "std::string",
+              /*default=*/"\"memref.alloc\"",
+              "The allocation operation whose results the pass owns; the "
+              "results of any other operation that allocates are not owned. "
+              "The buffers returned by a call are owned.">,
   ];
 
   let dependentDialects = ["mlir::bufferization::BufferizationDialect",
@@ -153,7 +180,7 @@ def OwnershipBasedBufferDeallocationPass
 }
 
 def BufferDeallocationSimplificationPass
-    : Pass<"buffer-deallocation-simplification"> {
+    : BufferizationPass<"buffer-deallocation-simplification"> {
   let summary = "Optimizes `bufferization.dealloc` operation for more "
                 "efficient codegen";
   let description = [{
@@ -163,13 +190,12 @@ def BufferDeallocationSimplificationPass
     some memref isn't deallocated twice (double free).
   }];
 
-  let dependentDialects = ["mlir::bufferization::BufferizationDialect",
-                           "mlir::arith::ArithDialect",
+  let dependentDialects = ["mlir::arith::ArithDialect",
                            "mlir::memref::MemRefDialect"];
 }
 
 def OptimizeAllocationLivenessPass
-    : Pass<"optimize-allocation-liveness", "func::FuncOp"> {
+    : BufferizationPass<"optimize-allocation-liveness", "func::FuncOp"> {
   let summary = "This pass optimizes the liveness of temp allocations in the "
                 "input function";
   let description = [{
@@ -184,7 +210,7 @@ def OptimizeAllocationLivenessPass
 }
 
 def StaticMemoryPlannerAnalysisPass
-    : InterfacePass<"static-memory-planner-analysis", "FunctionOpInterface"> {
+    : BufferizationInterfacePass<"static-memory-planner-analysis", "FunctionOpInterface"> {
   let summary = "Transforms same-block alloc/dealloc pairs into static arena "
                 "allocation with computed offsets";
   let description = [{
@@ -194,8 +220,22 @@ def StaticMemoryPlannerAnalysisPass
     For each `memref.alloc` the pass checks a conservative eligibility
     envelope:
     - Static memref shape.
-    - Unique same-block `memref.dealloc`.
-    - Allocations in nested blocks are ignored for now.
+    - Integer or floating-point element type.
+    - Identity layout.
+    - The allocation lives directly in the function's entry block
+      (allocations nested in a region are skipped for now).
+    - Every `memref.dealloc` that may free the buffer is anchored in the entry
+      block. Deallocs reached indirectly through `arith.select`, `scf.if`
+      results, `cf` branches, or view ops are handled via the shared
+      `BufferViewFlowAnalysis`; a dealloc nested inside an entry-block op
+      (e.g. an `scf.if` body) is accepted and bounds the lifetime
+      conservatively.
+
+    If a dealloc may also free an ineligible allocation, all candidates that
+    share that dealloc are skipped to preserve the ineligible allocation's
+    release. This exclusion propagates through other shared deallocs until
+    the remaining candidates can be rewritten together safely. Independent
+    eligible allocations can still be planned.
 
     Eligible allocations are packed into a single arena using a configurable
     planning algorithm (see the `algorithm` option). The arena is an i8 byte
@@ -254,20 +294,12 @@ def StaticMemoryPlannerAnalysisPass
   let statistics =
       [Statistic<"numEligible", "num-eligible",
                  "Number of alloc/dealloc pairs eligible for static planning">,
-       Statistic<"numSkipDynamic", "num-skipped-dynamic",
-                 "Number of allocations skipped: dynamic shape">,
-       Statistic<
-           "numSkipNested", "num-skipped-nested",
-           "Number of allocations skipped: nested in loop or conditional">,
-       Statistic<"numSkipNoDealloc", "num-skipped-no-dealloc",
-                 "Number of allocations skipped: no unique same-block dealloc">,
-       Statistic<
-           "numSkipEscaping", "num-skipped-escaping",
-           "Number of allocations skipped: cross-block alias or escaping use">,
+       Statistic<"numSkipped", "num-skipped",
+                 "Number of allocations skipped">,
   ];
 }
 
-def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
+def LowerDeallocationsPass : BufferizationPass<"bufferization-lower-deallocations"> {
   let summary = "Lowers `bufferization.dealloc` operations to `memref.dealloc`"
                 "operations";
   let description = [{
@@ -276,16 +308,29 @@ def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
     `FunctionOpInterface`. For the latter, only simple `dealloc` operations can
     be lowered because the library function necessary for the fully generic
     lowering cannot be inserted. In this case, an error will be emitted.
-    Next to `memref.dealloc` operations, it may also emit operations from the
+    Each buffer is freed by the operation that the `buildDealloc` method of
+    the allocation operation's `AllocationOpInterface` builds; the allocation
+    operation is named by the `allocation-op` option and defaults to
+    `memref.alloc`, which builds `memref.dealloc`. The pass fails if that
+    operation is unknown, does not implement the interface, or builds no
+    deallocation, or if a buffer's type builds no allocation id. Next to
+    deallocations, it may also emit operations from the
     `arith`, `scf`, and `func` dialects to build conditional deallocations and
     library functions to avoid code-size blow-up.
   }];
+
+  let options = [
+    Option<"allocationOp", "allocation-op", "std::string",
+           /*default=*/"\"memref.alloc\"",
+           "The allocation operation whose `AllocationOpInterface::buildDealloc` "
+           "builds each deallocation.">,
+  ];
 
   let dependentDialects = ["arith::ArithDialect", "memref::MemRefDialect",
                            "scf::SCFDialect", "func::FuncDialect"];
 }
 
-def BufferHoistingPass : Pass<"buffer-hoisting", "func::FuncOp"> {
+def BufferHoistingPass : BufferizationPass<"buffer-hoisting", "func::FuncOp"> {
   let summary = "Optimizes placement of allocation operations by moving them "
                 "into common dominators and out of nested regions";
   let description = [{
@@ -294,17 +339,27 @@ def BufferHoistingPass : Pass<"buffer-hoisting", "func::FuncOp"> {
   }];
 }
 
-def BufferLoopHoistingPass : Pass<"buffer-loop-hoisting", "func::FuncOp"> {
+def BufferLoopHoistingPass : BufferizationPass<"buffer-loop-hoisting", "func::FuncOp"> {
   let summary = "Optimizes placement of allocation operations by moving them "
                 "out of loop nests";
   let description = [{
     This pass implements an approach to aggressively move allocations upwards
     out of loop nests. It does not move allocations into common dominators.
+
+    Allocations directly in the `before` region of `scf.while` may also be
+    hoisted when their buffers are forwarded through loop results. They must
+    advertise `HoistingKind::Loop` through `AllocationOpInterface`.
+    This extension requires a loop strictly inside the transformation target.
+    Its parent must stop further loop hoisting: it must either be a non-loop
+    operation or have the `HasParallelRegion` trait. No alias may be carried
+    back to `before`, and all alias uses, including uses of loop results, must
+    permit reusing the allocation across iterations. Stack allocations remain
+    within their original automatic allocation scope.
   }];
 }
 
 def BufferResultsToOutParamsPass
-    : Pass<"buffer-results-to-out-params", "ModuleOp"> {
+    : BufferizationPass<"buffer-results-to-out-params", "ModuleOp"> {
   let summary = "Converts memref-typed function results to out-params";
   let description = [{
     Some calling conventions prefer to pass output memrefs as "out params". The
@@ -348,7 +403,7 @@ def BufferResultsToOutParamsPass
 }
 
 def DropEquivalentBufferResultsPass
-    : Pass<"drop-equivalent-buffer-results", "ModuleOp"> {
+    : BufferizationPass<"drop-equivalent-buffer-results", "ModuleOp"> {
   let summary = "Remove MemRef return values that are equivalent to a bbArg";
   let description = [{
     This pass removes MemRef return values from functions if they are equivalent
@@ -367,7 +422,7 @@ def DropEquivalentBufferResultsPass
   let dependentDialects = ["memref::MemRefDialect"];
 }
 
-def EmptyTensorToAllocTensorPass : Pass<"empty-tensor-to-alloc-tensor"> {
+def EmptyTensorToAllocTensorPass : BufferizationPass<"empty-tensor-to-alloc-tensor"> {
   let summary = "Replace all empty ops by alloc_tensor ops.";
   let description = [{
     tensor.empty ops return a tensor of unspecified contents who's only purpose
@@ -377,16 +432,7 @@ def EmptyTensorToAllocTensorPass : Pass<"empty-tensor-to-alloc-tensor"> {
   let dependentDialects = ["tensor::TensorDialect"];
 }
 
-def layoutMapClValues {
-  string values = [{
-  ::llvm::cl::values(
-    clEnumValN(LayoutMapOption::InferLayoutMap, "infer-layout-map", ""),
-    clEnumValN(LayoutMapOption::IdentityLayoutMap, "identity-layout-map", ""),
-    clEnumValN(LayoutMapOption::FullyDynamicLayoutMap, "fully-dynamic-layout-map", "")
-    )}];
-}
-
-def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
+def OneShotBufferizePass : BufferizationPass<"one-shot-bufferize", "ModuleOp"> {
   let summary = "One-Shot Bufferize";
   let description = [{
     This pass bufferizes all ops that implement `BufferizableOpInterface`. It
@@ -511,9 +557,9 @@ def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
        Option<"bufferizeFunctionBoundaries", "bufferize-function-boundaries",
               "bool", /*default=*/"0",
               "Bufferize function boundaries (experimental).">,
-       Option<"checkParallelRegions", "check-parallel-regions", "bool",
+       Option<"mayHaveParallelRegions", "may-have-parallel-regions", "bool",
               /*default=*/"true",
-              "Account for parallel regions in RaW analysis.">,
+              "Whether the IR may contain parallel regions.">,
        Option<"copyBeforeWrite", "copy-before-write", "bool",
               /*default=*/"false",
               "Skip the analysis. Make a buffer copy on every write.">,
@@ -570,7 +616,7 @@ def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
 }
 
 def PromoteBuffersToStackPass
-    : Pass<"promote-buffers-to-stack", "func::FuncOp"> {
+    : BufferizationPass<"promote-buffers-to-stack", "func::FuncOp"> {
   let summary = "Promotes heap-based allocations to automatically managed "
                 "stack-based allocations";
   let description = [{
@@ -591,7 +637,7 @@ def PromoteBuffersToStackPass
   ];
 }
 
-def EmptyTensorEliminationPass : Pass<"eliminate-empty-tensors"> {
+def EmptyTensorEliminationPass : BufferizationPass<"eliminate-empty-tensors"> {
   let summary = "Try to eliminate all tensor.empty ops.";
   let description = [{
     Try to eliminate "tensor.empty" ops inside `op`. This transformation looks

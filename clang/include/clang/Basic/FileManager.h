@@ -25,9 +25,11 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Allocator.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorOr.h"
-#include "llvm/Support/FileSystem.h"
-#include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/Support/FileSystem/UniqueID.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/VirtualFileSystemFwd.h"
 #include <ctime>
 #include <map>
 #include <memory>
@@ -36,7 +38,10 @@
 
 namespace llvm {
 
-class MemoryBuffer;
+namespace vfs {
+class File;
+class Status;
+} // end namespace vfs
 
 } // end namespace llvm
 
@@ -130,11 +135,6 @@ class FileManager : public RefCountedBase<FileManager> {
   /// Fills the RealPathName in file entry.
   void fillRealPathName(FileEntry *UFE, llvm::StringRef FileName);
 
-  /// Implementation for getFileRef and getOptionalFileRef. Uses \c ErrorOr for
-  /// efficiency when an error will be ignored.
-  llvm::ErrorOr<FileEntryRef> getFileRefImpl(StringRef Filename, bool OpenFile,
-                                             bool CacheFailure, bool IsText);
-
   /// Implementation for getDirectoryRef and getOptionalDirectoryRef. Uses
   /// \c ErrorOr for efficiency when an error will be ignored.
   llvm::ErrorOr<DirectoryEntryRef> getDirectoryRefImpl(StringRef DirName,
@@ -151,7 +151,10 @@ public:
   /// \param FS if non-null, the VFS to use.  Otherwise uses
   /// llvm::vfs::getRealFileSystem().
   FileManager(const FileSystemOptions &FileSystemOpts,
-              IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS = nullptr);
+              IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS);
+  /// Construct a file manager over the real file system. Separate from the
+  /// overload above so that callers do not need a complete FileSystem type.
+  explicit FileManager(const FileSystemOptions &FileSystemOpts);
   ~FileManager();
 
   /// Returns the number of unique real file entries cached by the file manager.
@@ -201,11 +204,20 @@ public:
                                           bool OpenFile = false,
                                           bool CacheFailure = true,
                                           bool IsText = true) {
-    auto Ref = getFileRefImpl(Filename, OpenFile, CacheFailure, IsText);
+    auto Ref = getErrorOrFileRef(Filename, OpenFile, CacheFailure, IsText);
     if (Ref)
       return *Ref;
     return llvm::createFileError(Filename, Ref.getError());
   }
+
+  /// Like \c getFileRef, but returns a bare \c std::error_code on failure.
+  /// This avoids allocating an \c llvm::Error for callers that look up many
+  /// files that may not exist and only inspect the error code, e.g. header
+  /// search.
+  llvm::ErrorOr<FileEntryRef> getErrorOrFileRef(StringRef Filename,
+                                                bool OpenFile = false,
+                                                bool CacheFailure = true,
+                                                bool IsText = true);
 
   /// Get the FileEntryRef for stdin, returning an error if stdin cannot be
   /// read.
@@ -220,7 +232,7 @@ public:
                                           bool OpenFile = false,
                                           bool CacheFailure = true,
                                           bool IsText = true) {
-    if (auto Ref = getFileRefImpl(Filename, OpenFile, CacheFailure, IsText))
+    if (auto Ref = getErrorOrFileRef(Filename, OpenFile, CacheFailure, IsText))
       return *Ref;
     return std::nullopt;
   }
@@ -231,17 +243,13 @@ public:
 
   llvm::vfs::FileSystem &getVirtualFileSystem() const { return *FS; }
   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem>
-  getVirtualFileSystemPtr() const {
-    return FS;
-  }
+  getVirtualFileSystemPtr() const;
 
   /// Enable or disable tracking of VFS usage. Used to not track full header
   /// search and implicit modulemap lookup.
   void trackVFSUsage(bool Active);
 
-  void setVirtualFileSystem(IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS) {
-    this->FS = std::move(FS);
-  }
+  void setVirtualFileSystem(IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS);
 
   /// Retrieve a file entry for a "virtual" file that acts as
   /// if there were a file with the given name on disk.

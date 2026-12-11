@@ -93,7 +93,7 @@ ObjCContainerDecl::getMethod(Selector Sel, bool isInstance,
   // methods there.
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->isUnconditionallyVisible() && !AllowHidden)
+      if (!Def->getASTContext().isDeclVisible(Def) && !AllowHidden)
         return nullptr;
   }
 
@@ -180,7 +180,7 @@ ObjCPropertyDecl::findPropertyDecl(const DeclContext *DC,
   // property.
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(DC)) {
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->isUnconditionallyVisible())
+      if (!Def->getASTContext().isDeclVisible(Def))
         return nullptr;
   }
 
@@ -250,7 +250,7 @@ ObjCPropertyDecl *ObjCContainerDecl::FindPropertyDeclaration(
   // Don't find properties within hidden protocol definitions.
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this)) {
     if (const ObjCProtocolDecl *Def = Proto->getDefinition())
-      if (!Def->isUnconditionallyVisible())
+      if (!Def->getASTContext().isDeclVisible(Def))
         return nullptr;
   }
 
@@ -315,6 +315,15 @@ ObjCPropertyDecl *ObjCContainerDecl::FindPropertyDeclaration(
 }
 
 void ObjCInterfaceDecl::anchor() {}
+
+bool ObjCInterfaceDecl::isVisibleCategory(ObjCCategoryDecl *Cat) {
+  return !Cat->isInvalidDecl() && Cat->getASTContext().isDeclVisible(Cat);
+}
+
+bool ObjCInterfaceDecl::isVisibleExtension(ObjCCategoryDecl *Cat) {
+  return !Cat->isInvalidDecl() && Cat->IsClassExtension() &&
+         Cat->getASTContext().isDeclVisible(Cat);
+}
 
 ObjCTypeParamList *ObjCInterfaceDecl::getTypeParamList() const {
   // If this particular declaration has a type parameter list, return it.
@@ -863,6 +872,27 @@ ObjCMethodDecl *ObjCMethodDecl::CreateDeserialized(ASTContext &C,
                                                    GlobalDeclID ID) {
   return new (C, ID) ObjCMethodDecl(SourceLocation(), SourceLocation(),
                                     Selector(), QualType(), nullptr, nullptr);
+}
+
+void ObjCMethodDecl::getNameForDiagnostic(raw_ostream &OS,
+                                          const PrintingPolicy &Policy,
+                                          bool Qualified) const {
+  if (!Qualified) {
+    printName(OS, Policy);
+    return;
+  }
+
+  OS << (isInstanceMethod() ? '-' : '+');
+  OS << '[';
+  if (const auto *ID = getClassInterface()) {
+    OS << ID->getName();
+  } else if (const auto *PD = dyn_cast<ObjCProtocolDecl>(getDeclContext())) {
+    OS << PD->getName();
+  } else {
+    assert(false && "Context should be set for ObjCMethodDecl");
+    OS << "<Unknown>";
+  }
+  OS << ' ' << getSelector() << ']';
 }
 
 bool ObjCMethodDecl::isDirectMethod() const {
@@ -1563,7 +1593,7 @@ ObjCInterfaceDecl::ObjCInterfaceDecl(
     const IdentifierInfo *Id, ObjCTypeParamList *typeParamList,
     SourceLocation CLoc, ObjCInterfaceDecl *PrevDecl, bool IsInternal)
     : ObjCContainerDecl(ObjCInterface, DC, Id, CLoc, AtLoc),
-      redeclarable_base(C) {
+      redeclarable_base(C, this) {
   setPreviousDecl(PrevDecl);
 
   // Copy the 'data' pointer over.
@@ -1930,7 +1960,7 @@ ObjCProtocolDecl::ObjCProtocolDecl(ASTContext &C, DeclContext *DC,
                                    SourceLocation atStartLoc,
                                    ObjCProtocolDecl *PrevDecl)
     : ObjCContainerDecl(ObjCProtocol, DC, Id, nameLoc, atStartLoc),
-      redeclarable_base(C) {
+      redeclarable_base(C, this) {
   setPreviousDecl(PrevDecl);
   if (PrevDecl)
     Data = PrevDecl->Data;
@@ -1999,7 +2029,7 @@ ObjCMethodDecl *ObjCProtocolDecl::lookupMethod(Selector Sel,
   // If there is no definition or the definition is hidden, we don't find
   // anything.
   const ObjCProtocolDecl *Def = getDefinition();
-  if (!Def || !Def->isUnconditionallyVisible())
+  if (!Def || !Def->getASTContext().isDeclVisible(Def))
     return nullptr;
 
   if ((MethodDecl = getMethod(Sel, isInstance)))
@@ -2363,6 +2393,36 @@ ObjCPropertyDecl *ObjCPropertyDecl::CreateDeserialized(ASTContext &C,
   return new (C, ID) ObjCPropertyDecl(nullptr, SourceLocation(), nullptr,
                                       SourceLocation(), SourceLocation(),
                                       QualType(), nullptr, None);
+}
+
+void ObjCPropertyDecl::getNameForDiagnostic(raw_ostream &OS,
+                                            const PrintingPolicy &Policy,
+                                            bool Qualified) const {
+  if (!Qualified) {
+    printName(OS, Policy);
+    return;
+  }
+
+  OS << (isInstanceProperty() ? '-' : '+');
+  OS << '[';
+  const ObjCContainerDecl *Parent = nullptr;
+  if (const auto *MD = getGetterMethodDecl()) {
+    Parent = MD->getClassInterface();
+    if (!Parent)
+      Parent = dyn_cast<ObjCProtocolDecl>(MD->getDeclContext());
+  }
+  if (!Parent) {
+    Parent = dyn_cast<ObjCContainerDecl>(getDeclContext());
+  }
+
+  if (Parent) {
+    OS << Parent->getName();
+  } else {
+    assert(false && "Parent should not be null");
+    OS << "<Unknown>";
+  }
+
+  OS << ' ' << getName() << ']';
 }
 
 QualType ObjCPropertyDecl::getUsageType(QualType objectType) const {

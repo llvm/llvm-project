@@ -5,6 +5,7 @@ add_flang_library(FIRCodeGenDialect
   CGOpsIncGen
 
   LINK_LIBS
+  CUFAttrs
   FIRDialect
 
   LINK_COMPONENTS

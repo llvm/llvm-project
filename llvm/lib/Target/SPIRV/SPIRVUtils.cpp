@@ -27,6 +27,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/TargetParser/AtomicScope.h"
 #include <queue>
 #include <vector>
 
@@ -179,16 +180,6 @@ std::string getStringImm(const MachineInstr &MI, unsigned StartIndex) {
   return getSPIRVStringOperand(MI, StartIndex);
 }
 
-std::string getStringValueFromReg(Register Reg, MachineRegisterInfo &MRI) {
-  MachineInstr *Def = getVRegDef(MRI, Reg);
-  assert(Def && Def->getOpcode() == TargetOpcode::G_GLOBAL_VALUE &&
-         "Expected G_GLOBAL_VALUE");
-  const GlobalValue *GV = Def->getOperand(1).getGlobal();
-  Value *V = GV->getOperand(0);
-  const ConstantDataArray *CDA = cast<ConstantDataArray>(V);
-  return CDA->getAsCString().str();
-}
-
 void addNumImm(const APInt &Imm, MachineInstrBuilder &MIB) {
   const auto Bitwidth = Imm.getBitWidth();
   if (Bitwidth == 1)
@@ -222,16 +213,6 @@ void buildOpName(Register Target, StringRef Name,
                  MachineIRBuilder &MIRBuilder) {
   if (!Name.empty()) {
     auto MIB = MIRBuilder.buildInstr(SPIRV::OpName).addUse(Target);
-    addStringImm(Name, MIB);
-  }
-}
-
-void buildOpName(Register Target, StringRef Name, MachineInstr &I,
-                 const SPIRVInstrInfo &TII) {
-  if (!Name.empty()) {
-    auto MIB =
-        BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(SPIRV::OpName))
-            .addUse(Target);
     addStringImm(Name, MIB);
   }
 }
@@ -302,22 +283,25 @@ void buildOpSpirvDecorations(Register Reg, MachineIRBuilder &MIRBuilder,
       continue; // Ignored.
     }
     uint32_t Dec = static_cast<uint32_t>(DecorationId->getZExtValue());
-    if (Dec == static_cast<uint32_t>(SPIRV::Decoration::UniformId)) {
-      ConstantInt *ScopeV =
+    if (Dec == static_cast<uint32_t>(SPIRV::Decoration::UniformId) ||
+        Dec == static_cast<uint32_t>(SPIRV::Decoration::AlignmentId) ||
+        Dec == static_cast<uint32_t>(SPIRV::Decoration::MaxByteOffsetId)) {
+      ConstantInt *IdV =
           OpMD->getNumOperands() == 2
               ? mdconst::dyn_extract<ConstantInt>(OpMD->getOperand(1))
               : nullptr;
-      assert(ScopeV && isUInt<32>(ScopeV->getZExtValue()) &&
-             "Expect Scope <id> operand of the UniformId decoration");
+      if (!IdV || !isUInt<32>(IdV->getZExtValue()))
+        report_fatal_error("Expect a single integer <id> operand of the "
+                           "decoration");
       SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
       SPIRVTypeInst SpvTypeInt32 =
           GR->getOrCreateSPIRVIntegerType(32, MIRBuilder);
-      Register ScopeReg = GR->buildConstantInt(
-          ScopeV->getZExtValue(), MIRBuilder, SpvTypeInt32, /*EmitIR=*/false);
+      Register IdReg = GR->buildConstantInt(IdV->getZExtValue(), MIRBuilder,
+                                            SpvTypeInt32, /*EmitIR=*/false);
       MIRBuilder.buildInstr(SPIRV::OpDecorateId)
           .addUse(Reg)
           .addImm(Dec)
-          .addUse(ScopeReg);
+          .addUse(IdReg);
       continue;
     }
     auto MIB = MIRBuilder.buildInstr(SPIRV::OpDecorate).addUse(Reg).addImm(Dec);
@@ -374,37 +358,37 @@ MachineBasicBlock::iterator getInsertPtValidEnd(MachineBasicBlock *MBB) {
 SPIRV::StorageClass::StorageClass
 addressSpaceToStorageClass(unsigned AddrSpace, const SPIRVSubtarget &STI) {
   switch (AddrSpace) {
-  case 0:
+  case SPIRVAS::Function:
     return SPIRV::StorageClass::Function;
-  case 1:
+  case SPIRVAS::CrossWorkgroup:
     return SPIRV::StorageClass::CrossWorkgroup;
-  case 2:
+  case SPIRVAS::UniformConstant:
     return SPIRV::StorageClass::UniformConstant;
-  case 3:
+  case SPIRVAS::Workgroup:
     return SPIRV::StorageClass::Workgroup;
-  case 4:
+  case SPIRVAS::Generic:
     return SPIRV::StorageClass::Generic;
-  case 5:
+  case SPIRVAS::DeviceOnlyINTEL:
     return STI.canUseExtension(SPIRV::Extension::SPV_INTEL_usm_storage_classes)
                ? SPIRV::StorageClass::DeviceOnlyINTEL
                : SPIRV::StorageClass::CrossWorkgroup;
-  case 6:
+  case SPIRVAS::HostOnlyINTEL:
     return STI.canUseExtension(SPIRV::Extension::SPV_INTEL_usm_storage_classes)
                ? SPIRV::StorageClass::HostOnlyINTEL
                : SPIRV::StorageClass::CrossWorkgroup;
-  case 7:
+  case SPIRVAS::Input:
     return SPIRV::StorageClass::Input;
-  case 8:
+  case SPIRVAS::Output:
     return SPIRV::StorageClass::Output;
-  case 9:
+  case SPIRVAS::CodeSectionINTEL:
     return SPIRV::StorageClass::CodeSectionINTEL;
-  case 10:
+  case SPIRVAS::Private:
     return SPIRV::StorageClass::Private;
-  case 11:
+  case SPIRVAS::StorageBuffer:
     return SPIRV::StorageClass::StorageBuffer;
-  case 12:
+  case SPIRVAS::Uniform:
     return SPIRV::StorageClass::Uniform;
-  case 13:
+  case SPIRVAS::PushConstant:
     return SPIRV::StorageClass::PushConstant;
   default:
     report_fatal_error("Unknown address space");
@@ -421,6 +405,10 @@ getMemSemanticsForStorageClass(SPIRV::StorageClass::StorageClass SC) {
     return SPIRV::MemorySemantics::WorkgroupMemory;
   case SPIRV::StorageClass::CrossWorkgroup:
     return SPIRV::MemorySemantics::CrossWorkgroupMemory;
+  case SPIRV::StorageClass::Generic:
+    return SPIRV::MemorySemantics::MemorySemantics(
+        SPIRV::MemorySemantics::WorkgroupMemory |
+        SPIRV::MemorySemantics::CrossWorkgroupMemory);
   case SPIRV::StorageClass::AtomicCounter:
     return SPIRV::MemorySemantics::AtomicCounterMemory;
   case SPIRV::StorageClass::Image:
@@ -448,18 +436,27 @@ SPIRV::MemorySemantics::MemorySemantics getMemSemantics(AtomicOrdering Ord) {
   llvm_unreachable(nullptr);
 }
 
-SPIRV::Scope::Scope getMemScope(LLVMContext &Ctx, SyncScope::ID Id) {
+uint32_t getMemSemanticsWithStorageClass(const Triple &TT, uint32_t OrderSem,
+                                         uint32_t StorageClassSem) {
+  bool DropStorageClass =
+      TT.isVulkanOS() &&
+      OrderSem == static_cast<uint32_t>(SPIRV::MemorySemantics::None);
+  return OrderSem | (DropStorageClass ? 0 : StorageClassSem);
+}
+
+SPIRV::Scope::Scope getMemScope(const Triple &TT, LLVMContext &Ctx,
+                                SyncScope::ID Id) {
   // Named by
   // https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#_scope_id.
   // We don't need aliases for Invocation and CrossDevice, as we already have
   // them covered by "singlethread" and "" strings respectively (see
   // implementation of LLVMContext::LLVMContext()).
-  static const llvm::SyncScope::ID SubGroup =
-      Ctx.getOrInsertSyncScopeID("subgroup");
-  static const llvm::SyncScope::ID WorkGroup =
-      Ctx.getOrInsertSyncScopeID("workgroup");
-  static const llvm::SyncScope::ID Device =
-      Ctx.getOrInsertSyncScopeID("device");
+  auto ScopeID = [&](AtomicScope Scope) {
+    return Ctx.getOrInsertSyncScopeID(*getAtomicScopeIRString(TT, Scope));
+  };
+  const llvm::SyncScope::ID SubGroup = ScopeID(AtomicScope::Wavefront);
+  const llvm::SyncScope::ID WorkGroup = ScopeID(AtomicScope::Workgroup);
+  const llvm::SyncScope::ID Device = ScopeID(AtomicScope::Device);
 
   if (Id == llvm::SyncScope::SingleThread)
     return SPIRV::Scope::Invocation;
@@ -501,12 +498,6 @@ uint64_t getIConstVal(Register ConstReg, const MachineRegisterInfo *MRI) {
   const MachineInstr *MI = getDefInstrMaybeConstant(ConstReg, MRI);
   assert(MI && MI->getOpcode() == TargetOpcode::G_CONSTANT);
   return MI->getOperand(1).getCImm()->getValue().getZExtValue();
-}
-
-int64_t getIConstValSext(Register ConstReg, const MachineRegisterInfo *MRI) {
-  const MachineInstr *MI = getDefInstrMaybeConstant(ConstReg, MRI);
-  assert(MI && MI->getOpcode() == TargetOpcode::G_CONSTANT);
-  return MI->getOperand(1).getCImm()->getSExtValue();
 }
 
 bool isSpvIntrinsic(const MachineInstr &MI, Intrinsic::ID IntrinsicID) {
@@ -551,6 +542,7 @@ static bool isNonMangledOCLBuiltin(StringRef Name) {
          Name == "__translate_sampler_initializer";
 }
 
+// TODO: Add support for demangling cooperative matrix builtins.
 std::string getOclOrSpirvBuiltinDemangledName(StringRef Name) {
   bool IsNonMangledOCL = isNonMangledOCLBuiltin(Name);
   bool IsNonMangledSPIRV = Name.starts_with("__spirv_");
@@ -990,6 +982,11 @@ Register createVirtualRegister(
       MIRBuilder);
 }
 
+bool isVectorType(SPIRVTypeInst SPVTy) {
+  return SPVTy->getOpcode() == SPIRV::OpTypeVector ||
+         SPVTy->getOpcode() == SPIRV::OpTypeVectorIdEXT;
+}
+
 CallInst *buildIntrWithMD(Intrinsic::ID IntrID, ArrayRef<Type *> Types,
                           Value *Arg, Value *Arg2, ArrayRef<Constant *> Imms,
                           IRBuilder<> &B) {
@@ -1237,15 +1234,32 @@ Type *reconstitutePeeledArrayType(Type *Ty) {
     return Ty;
 
   Type *ResultTy;
-  if (STy->isLiteral())
+  if (STy->isLiteral()) {
     ResultTy =
         StructType::get(STy->getContext(), NewElementTypes, STy->isPacked());
-  else {
-    auto *NewTy = StructType::create(STy->getContext(), STy->getName());
-    NewTy->setBody(NewElementTypes, STy->isPacked());
-    ResultTy = NewTy;
+  } else {
+    ResultTy = StructType::create(STy->getContext(), NewElementTypes,
+                                  STy->getName(), STy->isPacked());
   }
   return ResultTy;
+}
+
+bool hasInitializer(const GlobalVariable *GV, const SPIRVSubtarget &STI) {
+  if (!GV->hasInitializer())
+    return false;
+  const Constant *Init = GV->getInitializer();
+  // The OpenCL environment forbids an Initializer on Workgroup variables.
+  if (!STI.isShader() &&
+      GV->getAddressSpace() ==
+          storageClassToAddressSpace(SPIRV::StorageClass::Workgroup)) {
+    if (!Init->isNullValue() && !isa<UndefValue>(Init))
+      reportFatalUsageError("Workgroup variable '" + GV->getName() +
+                            "' cannot have a non-null initializer");
+    return false;
+  }
+  if (isa<UndefValue>(Init))
+    return GV->isConstant() && Init->getType()->isAggregateType();
+  return true;
 }
 
 std::optional<SPIRV::LinkageType::LinkageType>
@@ -1254,12 +1268,17 @@ getSpirvLinkageTypeFor(const SPIRVSubtarget &ST, const GlobalValue &GV) {
     return std::nullopt;
 
   if (GV.isDeclarationForLinker()) {
-    // Interface variables must not get Import linkage.
     if (const auto *GVar = dyn_cast<GlobalVariable>(&GV)) {
       auto SC = addressSpaceToStorageClass(GVar->getAddressSpace(), ST);
+      // Interface variables must not get Import linkage.
       if (SC == SPIRV::StorageClass::Input ||
           SC == SPIRV::StorageClass::Output ||
           SC == SPIRV::StorageClass::PushConstant)
+        return std::nullopt;
+      // Shaders have no linker, so module-internal storage
+      // (e.g. HLSL groupshared) can't be imported
+      if (ST.isShader() && (SC == SPIRV::StorageClass::Workgroup ||
+                            SC == SPIRV::StorageClass::Private))
         return std::nullopt;
     }
     return SPIRV::LinkageType::Import;

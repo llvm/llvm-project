@@ -21,12 +21,8 @@
 #include "llvm/ADT/StringExtras.h"
 #include <optional>
 
-namespace mlir {
-namespace spirv {
 #define GEN_PASS_DEF_SPIRVUPDATEVCEPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-} // namespace spirv
-} // namespace mlir
 
 using namespace mlir;
 
@@ -103,11 +99,11 @@ static void addAllImpliedCapabilities(SetVector<spirv::Capability> &caps) {
 }
 
 void UpdateVCEPass::runOnOperation() {
-  spirv::ModuleOp module = getOperation();
+  spirv::ModuleOp moduleOp = getOperation();
 
-  spirv::TargetEnvAttr targetAttr = spirv::lookupTargetEnv(module);
+  spirv::TargetEnvAttr targetAttr = spirv::lookupTargetEnv(moduleOp);
   if (!targetAttr) {
-    module.emitError("missing 'spirv.target_env' attribute");
+    moduleOp.emitError("missing 'spirv.target_env' attribute");
     return signalPassFailure();
   }
 
@@ -120,7 +116,7 @@ void UpdateVCEPass::runOnOperation() {
 
   // Walk each SPIR-V op to deduce the minimal version/extension/capability
   // requirements.
-  WalkResult walkResult = module.walk([&](Operation *op) -> WalkResult {
+  WalkResult walkResult = moduleOp.walk([&](Operation *op) -> WalkResult {
     // Op min version requirements
     if (auto minVersionIfx = dyn_cast<spirv::QueryMinVersionInterface>(op)) {
       std::optional<spirv::Version> minVersion = minVersionIfx.getMinVersion();
@@ -133,6 +129,18 @@ void UpdateVCEPass::runOnOperation() {
                  << " but target environment allows up to "
                  << spirv::stringifyVersion(allowedVersion);
         }
+      }
+    }
+
+    // Op max version requirements
+    if (auto maxVersionIfx = dyn_cast<spirv::QueryMaxVersionInterface>(op)) {
+      std::optional<spirv::Version> maxVersion = maxVersionIfx.getMaxVersion();
+      if (maxVersion && *maxVersion < allowedVersion) {
+        return op->emitError("'")
+               << op->getName() << "' is missing after version "
+               << spirv::stringifyVersion(*maxVersion)
+               << " but target environment is "
+               << spirv::stringifyVersion(allowedVersion);
       }
     }
 
@@ -177,6 +185,21 @@ void UpdateVCEPass::runOnOperation() {
     if (auto globalVar = dyn_cast<spirv::GlobalVariableOp>(op)) {
       valueTypes.push_back(globalVar.getType());
 
+      // Data type requirements depend on the variable storage class.
+      if (std::optional<Type> dataType = globalVar.getDataType()) {
+        auto spirvDataType = cast<spirv::SPIRVType>(*dataType);
+        SmallVector<ArrayRef<spirv::Extension>, 4> exts;
+        spirvDataType.getExtensions(exts, globalVar.storageClass());
+        if (failed(checkAndUpdateExtensionRequirements(op, targetEnv, exts,
+                                                       deducedExtensions)))
+          return WalkResult::interrupt();
+        SmallVector<ArrayRef<spirv::Capability>, 8> caps;
+        spirvDataType.getCapabilities(caps, globalVar.storageClass());
+        if (failed(checkAndUpdateCapabilityRequirements(op, targetEnv, caps,
+                                                        deducedCapabilities)))
+          return WalkResult::interrupt();
+      }
+
       // The `DescriptorSet` and `Binding` decorations (represented by the
       // `binding` and `descriptor_set` attributes) require the `Shader`
       // capability per the SPIR-V spec Decoration table.
@@ -192,6 +215,16 @@ void UpdateVCEPass::runOnOperation() {
         if (failed(requireLinkage(linkage->getLinkageType().getValue())))
           return WalkResult::interrupt();
     }
+
+    // Spec constants have no results, so their types are conveyed by
+    // attributes.
+    if (auto specConst = dyn_cast<spirv::SpecConstantOp>(op))
+      valueTypes.push_back(specConst.getDefaultValue().getType());
+    if (auto specComposite = dyn_cast<spirv::SpecConstantCompositeOp>(op))
+      valueTypes.push_back(specComposite.getType());
+    if (auto specReplicate =
+            dyn_cast<spirv::EXTSpecConstantCompositeReplicateOp>(op))
+      valueTypes.push_back(specReplicate.getType());
 
     if (auto funcOp = dyn_cast<spirv::FuncOp>(op))
       if (auto linkage = funcOp.getLinkageAttributes())
@@ -234,7 +267,7 @@ void UpdateVCEPass::runOnOperation() {
     if (std::optional<spirv::Version> minVersion = spirv::getMinVersion(cap)) {
       deducedVersion = std::max(deducedVersion, *minVersion);
       if (deducedVersion > allowedVersion) {
-        module.emitError("Capability '")
+        moduleOp.emitError("Capability '")
             << spirv::stringifyCapability(cap) << "' requires min version "
             << spirv::stringifyVersion(deducedVersion)
             << " but target environment allows up to "
@@ -244,11 +277,8 @@ void UpdateVCEPass::runOnOperation() {
     }
   }
 
-  // TODO: verify that the deduced version is consistent with
-  // SPIR-V ops' maximal version requirements.
-
   auto triple = spirv::VerCapExtAttr::get(
       deducedVersion, deducedCapabilities.getArrayRef(),
       deducedExtensions.getArrayRef(), &getContext());
-  module->setAttr(spirv::ModuleOp::getVCETripleAttrName(), triple);
+  moduleOp.setVceTripleAttr(triple);
 }

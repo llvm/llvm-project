@@ -6,7 +6,16 @@ add_proxy_header_library(
     libc.hdr.uchar_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.char8_t
-    libc.include.uchar
+)
+
+add_proxy_header_library(
+  char16_t
+  HDRS
+    char16_t.h
+  DEPENDS
+    libc.hdr.uchar_overlay
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.char16_t
 )
 
 add_proxy_header_library(
@@ -17,17 +26,22 @@ add_proxy_header_library(
     libc.hdr.uchar_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.char32_t
-    libc.include.uchar
 )
 
 add_proxy_header_library(
   mbstate_t
   HDRS
     mbstate_t.h
-  DEPENDS
-    libc.include.llvm-libc-types.mbstate_t
   FULL_BUILD_DEPENDS
-    libc.include.uchar
+    libc.include.llvm-libc-types.mbstate_t
+)
+
+add_proxy_header_library(
+  fpos_t
+  HDRS
+    fpos_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.fpos_t
 )
 
 add_proxy_header_library(
@@ -38,7 +52,6 @@ add_proxy_header_library(
     libc.hdr.stdlib_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.div_t
-    libc.include.stdlib
 )
 
 add_proxy_header_library(
@@ -50,6 +63,30 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  struct_link_map
+  HDRS
+    struct_link_map.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_link_map
+)
+
+add_proxy_header_library(
+  struct___pthread_cleanup_frame
+  HDRS
+    struct___pthread_cleanup_frame.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct___pthread_cleanup_frame
+)
+
+add_proxy_header_library(
+  struct_r_debug
+  HDRS
+    struct_r_debug.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_r_debug
+)
+
+add_proxy_header_library(
   ldiv_t
   HDRS
     ldiv_t.h
@@ -57,7 +94,6 @@ add_proxy_header_library(
     libc.hdr.stdlib_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.ldiv_t
-    libc.include.stdlib
 )
 
 add_proxy_header_library(
@@ -68,7 +104,6 @@ add_proxy_header_library(
     libc.hdr.stdlib_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.lldiv_t
-    libc.include.stdlib
 )
 
 add_proxy_header_library(
@@ -146,11 +181,35 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  struct_itimerspec
+  HDRS
+    struct_itimerspec.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_itimerspec
+)
+
+add_proxy_header_library(
   struct_tm
   HDRS
     struct_tm.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_tm
+)
+
+add_proxy_header_library(
+  struct_passwd
+  HDRS
+    struct_passwd.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_passwd
+)
+
+add_proxy_header_library(
+  struct_group
+  HDRS
+    struct_group.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_group
 )
 
 add_proxy_header_library(
@@ -178,6 +237,22 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  struct_statx
+  HDRS
+    struct_statx.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_statx
+)
+
+add_proxy_header_library(
+  struct_statfs
+  HDRS
+    struct_statfs.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_statfs
+)
+
+add_proxy_header_library(
   struct_winsize
   HDRS
     struct_winsize.h
@@ -194,6 +269,14 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  dev_t
+  HDRS
+    dev_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.dev_t
+)
+
+add_proxy_header_library(
   mode_t
   HDRS
     mode_t.h
@@ -201,7 +284,6 @@ add_proxy_header_library(
     libc.hdr.fcntl_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.mode_t
-    libc.include.fcntl
 )
 
 add_proxy_header_library(
@@ -226,7 +308,6 @@ add_proxy_header_library(
     fd_set.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.fd_set
-    libc.include.sys_select
 )
 
 add_proxy_header_library(
@@ -235,7 +316,6 @@ add_proxy_header_library(
     fenv_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.fenv_t
-    libc.include.fenv
 )
 
 add_proxy_header_library(
@@ -244,7 +324,6 @@ add_proxy_header_library(
     fexcept_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.fexcept_t
-    libc.include.fenv
 )
 
 add_proxy_header_library(
@@ -253,7 +332,14 @@ add_proxy_header_library(
     time_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.time_t
-    libc.include.time
+)
+
+add_proxy_header_library(
+  timer_t
+  HDRS
+    timer_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.timer_t
 )
 
 add_proxy_header_library(
@@ -270,7 +356,6 @@ add_proxy_header_library(
     clock_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.clock_t
-    libc.include.time
 )
 
 add_proxy_header_library(
@@ -279,7 +364,14 @@ add_proxy_header_library(
     suseconds_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.suseconds_t
-    libc.include.sys_time
+)
+
+add_proxy_header_library(
+  useconds_t
+  HDRS
+    useconds_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.useconds_t
 )
 
 add_proxy_header_library(
@@ -288,7 +380,6 @@ add_proxy_header_library(
     struct_timeval.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_timeval
-    libc.include.sys_time
 )
 
 add_proxy_header_library(
@@ -297,7 +388,6 @@ add_proxy_header_library(
     struct_itimerval.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_itimerval
-    libc.include.sys_time
 )
 
 add_proxy_header_library(
@@ -306,7 +396,6 @@ add_proxy_header_library(
     key_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.key_t
-    libc.include.sys_ipc
 )
 
 add_proxy_header_library(
@@ -326,6 +415,14 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  sem_t
+  HDRS
+    sem_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.sem_t
+)
+
+add_proxy_header_library(
   pthread_barrierattr_t
   HDRS
     pthread_barrierattr_t.h
@@ -334,12 +431,19 @@ add_proxy_header_library(
 )
 
 add_proxy_header_library(
+  pthread_attr_t
+  HDRS
+    pthread_attr_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.pthread_attr_t
+)
+
+add_proxy_header_library(
   pthread_t
   HDRS
     pthread_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.pthread_t
-    libc.include.pthread
 )
 
 add_proxy_header_library(
@@ -347,8 +451,7 @@ add_proxy_header_library(
   HDRS
     atexithandler_t.h
   FULL_BUILD_DEPENDS
-    libc.include.llvm-libc-types.atexithandler_t
-    libc.include.stdlib
+    libc.include.llvm-libc-types.__atexithandler_t
 )
 
 add_proxy_header_library(
@@ -357,7 +460,14 @@ add_proxy_header_library(
     struct_sigaction.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sigaction
-    libc.include.signal
+)
+
+add_proxy_header_library(
+  struct_sigevent
+  HDRS
+    struct_sigevent.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_sigevent
 )
 
 add_proxy_header_library(
@@ -368,7 +478,6 @@ add_proxy_header_library(
     libc.hdr.stdio_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.FILE
-    libc.include.stdio
 )
 
 add_proxy_header_library(
@@ -389,7 +498,16 @@ add_proxy_header_library(
     libc.hdr.stdio_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.off_t
-    libc.include.stdio
+)
+
+add_proxy_header_library(
+  off64_t
+  HDRS
+    off64_t.h
+  DEPENDS
+    libc.hdr.fcntl_overlay
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.off64_t
 )
 
 add_proxy_header_library(
@@ -400,7 +518,6 @@ add_proxy_header_library(
     libc.hdr.stdio_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.cookie_io_functions_t
-    libc.include.stdio
 )
 
 add_proxy_header_library(
@@ -409,7 +526,14 @@ add_proxy_header_library(
     locale_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.locale_t
-    libc.include.locale
+)
+
+add_proxy_header_library(
+  nl_item
+  HDRS
+    nl_item.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.nl_item
 )
 
 add_proxy_header_library(
@@ -418,7 +542,6 @@ add_proxy_header_library(
     stack_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.stack_t
-    libc.include.signal
 )
 
 add_proxy_header_library(
@@ -427,7 +550,6 @@ add_proxy_header_library(
     jmp_buf.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.jmp_buf
-    libc.include.setjmp
 )
 
 add_proxy_header_library(
@@ -436,43 +558,46 @@ add_proxy_header_library(
     sigjmp_buf.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.sigjmp_buf
-    libc.include.setjmp
 )
 
 add_proxy_header_library(
   struct_linger
   HDRS
     struct_linger.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_linger
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
   struct_cmsghdr
   HDRS
     struct_cmsghdr.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_cmsghdr
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
   struct_mmsghdr
   HDRS
     struct_mmsghdr.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_mmsghdr
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
   struct_msghdr
   HDRS
     struct_msghdr.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_msghdr
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
@@ -481,7 +606,6 @@ add_proxy_header_library(
     struct_in_addr.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_in_addr
-    libc.include.arpa_inet
 )
 
 add_proxy_header_library(
@@ -490,7 +614,6 @@ add_proxy_header_library(
     struct_in6_addr.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_in6_addr
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -499,7 +622,6 @@ add_proxy_header_library(
     struct_ip_mreq.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ip_mreq
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -508,7 +630,6 @@ add_proxy_header_library(
     struct_ip_mreq_source.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ip_mreq_source
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -517,7 +638,6 @@ add_proxy_header_library(
     struct_ip_mreqn.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ip_mreqn
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -526,7 +646,6 @@ add_proxy_header_library(
     struct_ip_msfilter.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ip_msfilter
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -535,7 +654,6 @@ add_proxy_header_library(
     struct_group_req.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_group_req
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -544,7 +662,6 @@ add_proxy_header_library(
     struct_group_source_req.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_group_source_req
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -553,7 +670,14 @@ add_proxy_header_library(
     struct_ip_opts.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ip_opts
-    libc.include.netinet_in
+)
+
+add_proxy_header_library(
+  struct_in6_pktinfo
+  HDRS
+    struct_in6_pktinfo.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_in6_pktinfo
 )
 
 add_proxy_header_library(
@@ -562,7 +686,6 @@ add_proxy_header_library(
     struct_ipv6_mreq.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ipv6_mreq
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -571,7 +694,6 @@ add_proxy_header_library(
     in_addr_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.in_addr_t
-    libc.include.arpa_inet
 )
 
 add_proxy_header_library(
@@ -580,25 +702,50 @@ add_proxy_header_library(
     struct_ifreq.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_ifreq
-    libc.include.net_if
+)
+
+add_proxy_header_library(
+  struct_if_nameindex
+  HDRS
+    struct_if_nameindex.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_if_nameindex
+)
+
+add_proxy_header_library(
+  struct_ifaddrs
+  HDRS
+    struct_ifaddrs.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_ifaddrs
 )
 
 add_proxy_header_library(
   struct_sockaddr
   HDRS
     struct_sockaddr.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sockaddr
-    libc.include.sys_socket
+)
+
+add_proxy_header_library(
+  struct_addrinfo
+  HDRS
+    struct_addrinfo.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_addrinfo
 )
 
 add_proxy_header_library(
   struct_sockaddr_storage
   HDRS
     struct_sockaddr_storage.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sockaddr_storage
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
@@ -607,7 +754,6 @@ add_proxy_header_library(
     struct_sockaddr_un.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sockaddr_un
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
@@ -616,7 +762,6 @@ add_proxy_header_library(
     struct_sockaddr_in.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sockaddr_in
-    libc.include.netinet_in
 )
 
 add_proxy_header_library(
@@ -625,7 +770,22 @@ add_proxy_header_library(
     struct_sockaddr_in6.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sockaddr_in6
-    libc.include.netinet_in
+)
+
+add_proxy_header_library(
+  struct_iphdr
+  HDRS
+    struct_iphdr.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_iphdr
+)
+
+add_proxy_header_library(
+  struct_tcp_info
+  HDRS
+    struct_tcp_info.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_tcp_info
 )
 
 add_proxy_header_library(
@@ -634,7 +794,46 @@ add_proxy_header_library(
     struct_udphdr.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_udphdr
-    libc.include.netinet_udp
+)
+
+add_proxy_header_library(
+  struct_ether_addr
+  HDRS
+    struct_ether_addr.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_ether_addr
+)
+
+add_proxy_header_library(
+  ns_class
+  HDRS
+    ns_class.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.ns_class
+)
+
+add_proxy_header_library(
+  ns_sect
+  HDRS
+    ns_sect.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.ns_sect
+)
+
+add_proxy_header_library(
+  ns_type
+  HDRS
+    ns_type.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.ns_type
+)
+
+add_proxy_header_library(
+  struct_sysinfo
+  HDRS
+    struct_sysinfo.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_sysinfo
 )
 
 add_proxy_header_library(
@@ -643,25 +842,26 @@ add_proxy_header_library(
     struct_utsname.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_utsname
-    libc.include.sys_utsname
 )
 
 add_proxy_header_library(
   sa_family_t
   HDRS
     sa_family_t.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.sa_family_t
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
   socklen_t
   HDRS
     socklen_t.h
+  DEPENDS
+    libc.hdr.sys_socket_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.socklen_t
-    libc.include.sys_socket
 )
 
 add_proxy_header_library(
@@ -672,7 +872,6 @@ add_proxy_header_library(
     libc.hdr.wchar_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.wchar_t
-    libc.include.wchar
 )
 
 add_proxy_header_library(
@@ -683,9 +882,7 @@ add_proxy_header_library(
     libc.hdr.wchar_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.wint_t
-    libc.include.wchar
 )
-
 
 add_proxy_header_library(
   wctype_t
@@ -709,13 +906,14 @@ add_proxy_header_library(
     struct_iovec.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_iovec
-    libc.include.sys_uio
 )
 
 add_proxy_header_library(
   nfds_t
   HDRS
     nfds_t.h
+  DEPENDS
+    libc.hdr.poll_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.nfds_t
 )
@@ -724,6 +922,8 @@ add_proxy_header_library(
   struct_pollfd
   HDRS
     struct_pollfd.h
+  DEPENDS
+    libc.hdr.poll_overlay
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_pollfd
 )
@@ -734,7 +934,6 @@ add_proxy_header_library(
     cpu_set_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.cpu_set_t
-    libc.include.sched
 )
 
 add_proxy_header_library(
@@ -743,7 +942,6 @@ add_proxy_header_library(
     ENTRY.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.ENTRY
-    libc.include.search
 )
 
 add_proxy_header_library(
@@ -752,7 +950,6 @@ add_proxy_header_library(
     ACTION.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.ACTION
-    libc.include.search
 )
 
 add_proxy_header_library(
@@ -761,7 +958,6 @@ add_proxy_header_library(
     struct_sched_param.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sched_param
-    libc.include.sched
 )
 
 add_proxy_header_library(
@@ -770,7 +966,6 @@ add_proxy_header_library(
     dl_info.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.dl_info
-    libc.include.dlfcn
 )
 
 add_proxy_header_library(
@@ -779,7 +974,6 @@ add_proxy_header_library(
     struct_rlimit.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_rlimit
-    libc.include.sys_resource
 )
 
 add_proxy_header_library(
@@ -788,7 +982,6 @@ add_proxy_header_library(
     struct_rusage.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_rusage
-    libc.include.sys_resource
 )
 
 add_proxy_header_library(
@@ -797,7 +990,6 @@ add_proxy_header_library(
     struct_semid_ds.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_semid_ds
-    libc.include.sys_sem
 )
 
 add_proxy_header_library(
@@ -806,7 +998,6 @@ add_proxy_header_library(
     struct_sembuf.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_sembuf
-    libc.include.sys_sem
 )
 
 add_proxy_header_library(
@@ -815,7 +1006,14 @@ add_proxy_header_library(
     struct_seminfo.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.struct_seminfo
-    libc.include.sys_sem
+)
+
+add_proxy_header_library(
+  struct_shmid_ds
+  HDRS
+    struct_shmid_ds.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_shmid_ds
 )
 
 add_proxy_header_library(
@@ -989,7 +1187,7 @@ add_proxy_header_library(
 add_proxy_header_library(
   Elf32_Xword
   HDRS
-  Elf32_Xword.h
+    Elf32_Xword.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.Elf32_Xword
 )
@@ -997,7 +1195,7 @@ add_proxy_header_library(
 add_proxy_header_library(
   Elf32_auxv_t
   HDRS
-  Elf32_auxv_t.h
+    Elf32_auxv_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.Elf32_auxv_t
 )
@@ -1141,7 +1339,7 @@ add_proxy_header_library(
 add_proxy_header_library(
   Elf64_auxv_t
   HDRS
-  Elf64_auxv_t.h
+    Elf64_auxv_t.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.Elf64_auxv_t
 )
@@ -1192,7 +1390,6 @@ add_proxy_header_library(
     posix_tnode.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.posix_tnode
-    libc.include.search
 )
 
 add_proxy_header_library(
@@ -1201,7 +1398,22 @@ add_proxy_header_library(
     VISIT.h
   FULL_BUILD_DEPENDS
     libc.include.llvm-libc-types.VISIT
-    libc.include.search
+)
+
+add_proxy_header_library(
+  struct_hsearch_data
+  HDRS
+    struct_hsearch_data.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_hsearch_data
+)
+
+add_proxy_header_library(
+  glob_t
+  HDRS
+    glob_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.glob_t
 )
 
 add_proxy_header_library(
@@ -1260,3 +1472,38 @@ add_proxy_header_library(
     libc.include.llvm-libc-types.tcflag_t
 )
 
+add_proxy_header_library(
+  id_t
+  HDRS
+    id_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.id_t
+)
+
+add_proxy_header_library(
+  idtype_t
+  HDRS
+    idtype_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.idtype_t
+)
+
+add_proxy_header_library(
+  eventfd_t
+  HDRS
+    eventfd_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.eventfd_t
+)
+
+add_proxy_header_library(
+  cap_user_header_t
+  HDRS
+    cap_user_header_t.h
+)
+
+add_proxy_header_library(
+  cap_user_data_t
+  HDRS
+    cap_user_data_t.h
+)

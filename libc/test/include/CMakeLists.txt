@@ -1,20 +1,32 @@
-add_custom_target(libc_include_tests)
-add_dependencies(check-libc libc_include_tests-build)
+add_libc_testsuite(libc-include-tests)
 
 add_libc_test(
   alloca_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     alloca_test.cpp
   DEPENDS
     libc.include.llvm-libc-macros.alloca_macros
 )
 
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    dirent_macros_test
+    SUITE
+      libc-include-tests
+    SRCS
+      dirent_macros_test.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.dirent_macros
+      libc.include.llvm-libc-macros.sys_stat_macros
+  )
+endif()
+
 add_libc_test(
   assert_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     assert_test.cpp
   DEPENDS
@@ -24,7 +36,7 @@ add_libc_test(
 add_libc_test(
   complex_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     complex_test.cpp
   DEPENDS
@@ -34,7 +46,7 @@ add_libc_test(
 add_libc_test(
   unistd_macros_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     unistd_macros_test.cpp
   DEPENDS
@@ -43,22 +55,34 @@ add_libc_test(
 add_libc_test(
   sys_queue_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     sys/queue_test.cpp
   DEPENDS
     libc.include.llvm-libc-macros.sys_queue_macros
     libc.src.__support.char_vector
     libc.src.__support.CPP.string
-  COMPILE_OPTIONS
-    # This is needed because the __containerof macro uses statement expression.
-    -Wno-gnu-statement-expression-from-macro-expansion
 )
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    sys_time_macros_test
+    SUITE
+      libc-include-tests
+    SRCS
+      sys_time_macros_test.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.sys_time_macros
+      libc.include.llvm-libc-types.struct_timeval
+      libc.include.llvm-libc-types.suseconds_t
+      libc.include.llvm-libc-types.time_t
+  )
+endif()
 
 add_libc_test(
   stdbit_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   HDRS
     stdbit_stub.h
   SRCS
@@ -67,17 +91,16 @@ add_libc_test(
     libc.include.llvm-libc-macros.stdbit_macros
     libc.include.llvm_libc_common_h
     libc.include.stdbit
-    # Intentionally do not depend on libc.src.stdbit.*. The include test is
-    # simply testing the macros provided by stdbit.h, not the implementation
-    # of the underlying functions which the type generic macros may dispatch
-    # to.
+  # Intentionally do not depend on libc.src.stdbit.*. The include test is
+  # simply testing the macros provided by stdbit.h, not the implementation
+  # of the underlying functions which the type generic macros may dispatch
+  # to.
 )
 add_libc_test(
   stdbit_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   HDRS
     stdbit_stub.h
   SRCS
@@ -90,37 +113,64 @@ add_libc_test(
     libc.include.llvm_libc_common_h
     libc.include.stdbit
     libc.src.assert.__assert_fail
-    # Intentionally do not depend on libc.src.stdbit.*. The include test is
-    # simply testing the macros provided by stdbit.h, not the implementation
-    # of the underlying functions which the type generic macros may dispatch
-    # to.
+  # Intentionally do not depend on libc.src.stdbit.*. The include test is
+  # simply testing the macros provided by stdbit.h, not the implementation
+  # of the underlying functions which the type generic macros may dispatch
+  # to.
 )
 
 add_libc_test(
   stdckdint_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     stdckdint_test.cpp
   DEPENDS
     libc.include.llvm-libc-macros.stdckdint_macros
 )
 
+if("libc.include.setjmp" IN_LIST TARGET_PUBLIC_HEADERS AND NOT MSVC)
+  if(LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
+    set_source_files_properties(
+      jmp_buf_nofp.cpp
+      PROPERTIES COMPILE_OPTIONS -mgeneral-regs-only
+    )
+  endif()
+
+  add_libc_test(
+    jmp_buf_test
+    SUITE
+      libc-include-tests
+    HDRS
+      jmp_buf_test.h
+    SRCS
+      jmp_buf_test.cpp
+      jmp_buf_nofp.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.offsetof_macro
+      libc.include.llvm-libc-types.__jmp_buf
+      libc.include.llvm-libc-types.jmp_buf
+      libc.include.llvm-libc-types.sigjmp_buf
+      libc.include.llvm-libc-types.size_t
+      libc.src.__support.macros.config
+  )
+endif()
+
 add_libc_test(
   sched_test
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     sched_test.cpp
   DEPENDS
     libc.include.sched
+    libc.src.sched.sched_getscheduler
 )
 
 add_libc_test(
   issubnormal_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     issubnormal_test.cpp
   DEPENDS
@@ -130,7 +180,7 @@ add_libc_test(
 add_libc_test(
   issubnormalf_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     issubnormalf_test.cpp
   DEPENDS
@@ -140,7 +190,7 @@ add_libc_test(
 add_libc_test(
   issubnormall_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     issubnormall_test.cpp
   DEPENDS
@@ -150,7 +200,7 @@ add_libc_test(
 add_libc_test(
   isnormal_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnormal_test.cpp
   DEPENDS
@@ -160,7 +210,7 @@ add_libc_test(
 add_libc_test(
   isnormalf_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnormalf_test.cpp
   DEPENDS
@@ -170,7 +220,7 @@ add_libc_test(
 add_libc_test(
   isnormall_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnormall_test.cpp
   DEPENDS
@@ -180,7 +230,7 @@ add_libc_test(
 add_libc_test(
   fpclassify_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     fpclassify_test.cpp
   DEPENDS
@@ -190,7 +240,7 @@ add_libc_test(
 add_libc_test(
   fpclassifyf_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     fpclassifyf_test.cpp
   DEPENDS
@@ -200,7 +250,7 @@ add_libc_test(
 add_libc_test(
   fpclassifyl_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     fpclassifyl_test.cpp
   DEPENDS
@@ -210,7 +260,7 @@ add_libc_test(
 add_libc_test(
   iszero_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     iszero_test.cpp
   DEPENDS
@@ -220,7 +270,7 @@ add_libc_test(
 add_libc_test(
   iszerof_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     iszerof_test.cpp
   DEPENDS
@@ -230,7 +280,7 @@ add_libc_test(
 add_libc_test(
   iszerol_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     iszerol_test.cpp
   DEPENDS
@@ -240,17 +290,19 @@ add_libc_test(
 add_libc_test(
   netinet_in_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     netinet_in_test.cpp
   DEPENDS
     libc.include.llvm-libc-macros.netinet_in_macros
 )
 
+add_subdirectory(net)
+
 add_libc_test(
   signbit_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     signbit_test.cpp
   DEPENDS
@@ -260,7 +312,7 @@ add_libc_test(
 add_libc_test(
   signbitf_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     signbitf_test.cpp
   DEPENDS
@@ -270,7 +322,7 @@ add_libc_test(
 add_libc_test(
   signbitl_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     signbitl_test.cpp
   DEPENDS
@@ -280,7 +332,7 @@ add_libc_test(
 add_libc_test(
   isnan_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnan_test.cpp
   DEPENDS
@@ -290,7 +342,7 @@ add_libc_test(
 add_libc_test(
   isnanf_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnanf_test.cpp
   DEPENDS
@@ -300,7 +352,7 @@ add_libc_test(
 add_libc_test(
   isnanl_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnanl_test.cpp
   DEPENDS
@@ -310,7 +362,7 @@ add_libc_test(
 add_libc_test(
   isinf_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isinf_test.cpp
   DEPENDS
@@ -320,7 +372,7 @@ add_libc_test(
 add_libc_test(
   isinff_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isinff_test.cpp
   DEPENDS
@@ -330,7 +382,7 @@ add_libc_test(
 add_libc_test(
   isinfl_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isinfl_test.cpp
   DEPENDS
@@ -340,7 +392,7 @@ add_libc_test(
 add_libc_test(
   isfinite_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isfinite_test.cpp
   DEPENDS
@@ -350,7 +402,7 @@ add_libc_test(
 add_libc_test(
   isfinitef_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isfinitef_test.cpp
   DEPENDS
@@ -360,7 +412,7 @@ add_libc_test(
 add_libc_test(
   isfinitel_test
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isfinitel_test.cpp
   DEPENDS
@@ -370,9 +422,8 @@ add_libc_test(
 add_libc_test(
   signbit_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     signbit_test.c
   COMPILE_OPTIONS
@@ -385,9 +436,8 @@ add_libc_test(
 add_libc_test(
   isnan_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnan_test.c
   COMPILE_OPTIONS
@@ -400,11 +450,35 @@ add_libc_test(
 add_libc_test(
   isnormal_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isnormal_test.c
+  COMPILE_OPTIONS
+    -Wall
+    -Werror
+  DEPENDS
+    libc.include.llvm-libc-macros.math_function_macros
+)
+
+add_fp_unittest(
+  math_comparison_macros_test
+  SUITE
+    libc-include-tests
+  SRCS
+    math_comparison_macros_test.cpp
+  DEPENDS
+    libc.include.llvm-libc-macros.math_function_macros
+    libc.src.__support.macros.properties.types
+)
+
+add_libc_test(
+  math_comparison_macros_c_test
+  C_TEST
+  SUITE
+    libc-include-tests
+  SRCS
+    math_comparison_macros_test.c
   COMPILE_OPTIONS
     -Wall
     -Werror
@@ -416,9 +490,8 @@ add_libc_test(
 # add_libc_test(
 #   issignaling_c_test
 #   C_TEST
-#   UNIT_TEST_ONLY
 #   SUITE
-#     libc_include_tests
+#     libc-include-tests
 #   SRCS
 #     issignaling_test.c
 #   COMPILE_OPTIONS
@@ -434,9 +507,8 @@ add_libc_test(
 # add_libc_test(
 #   iscanonical_c_test
 #   C_TEST
-#   UNIT_TEST_ONLY
 #   SUITE
-#     libc_include_tests
+#     libc-include-tests
 #   SRCS
 #     iscanonical_test.c
 #   COMPILE_OPTIONS
@@ -447,14 +519,15 @@ add_libc_test(
 #     libc.src.math.iscanonical
 #     libc.src.math.iscanonicalf
 #     libc.src.math.iscanonicall
+#     libc.src.math.iscanonicalf16
+#     libc.src.math.iscanonicalf128
 # )
 
 add_libc_test(
   isinf_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isinf_test.c
   COMPILE_OPTIONS
@@ -467,9 +540,8 @@ add_libc_test(
 add_libc_test(
   isfinite_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     isfinite_test.c
   COMPILE_OPTIONS
@@ -482,9 +554,8 @@ add_libc_test(
 add_libc_test(
   issubnormal_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     issubnormal_test.c
   COMPILE_OPTIONS
@@ -497,9 +568,8 @@ add_libc_test(
 add_libc_test(
   fpclassify_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     fpclassify_test.c
   COMPILE_OPTIONS
@@ -512,9 +582,8 @@ add_libc_test(
 add_libc_test(
   iszero_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     iszero_test.c
   COMPILE_OPTIONS
@@ -527,9 +596,8 @@ add_libc_test(
 add_libc_test(
   math_constants_c_test
   C_TEST
-  UNIT_TEST_ONLY
   SUITE
-    libc_include_tests
+    libc-include-tests
   SRCS
     math_constants_test.c
   COMPILE_OPTIONS
@@ -550,19 +618,19 @@ function(add_header_test target_name source_file deps std_mode)
     add_libc_test(
       ${target_name}
       C_TEST
-      HERMETIC_TEST_ONLY
+      FULL_BUILD_ONLY
       SUITE
-	libc_include_tests
+        libc-include-tests
       SRCS
-	${source_file}
+        ${source_file}
       COMPILE_OPTIONS
-	-Werror
-	-Wsystem-headers
-	-Wall
-	-Wextra
-	-std=${std_mode}
+        -Werror
+        -Wsystem-headers
+        -Wall
+        -Wextra
+        -std=${std_mode}
       DEPENDS
-	${deps}
+        ${deps}
     )
   endif()
 endfunction()

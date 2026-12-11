@@ -32,14 +32,12 @@ public:
   ~ValueObjectMemory() override;
 
   static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
-                                    llvm::StringRef name,
-                                    const Address &address,
+                                    std::string name, const Address &address,
                                     lldb::TypeSP &type_sp,
                                     ValueObject *parent = nullptr);
 
   static lldb::ValueObjectSP Create(ExecutionContextScope *exe_scope,
-                                    llvm::StringRef name,
-                                    const Address &address,
+                                    std::string name, const Address &address,
                                     const CompilerType &ast_type,
                                     ValueObject *parent = nullptr);
 
@@ -68,11 +66,11 @@ protected:
 
 private:
   ValueObjectMemory(ExecutionContextScope *exe_scope,
-                    ValueObjectManager &manager, llvm::StringRef name,
+                    ValueObjectManager &manager, std::string name,
                     const Address &address, lldb::TypeSP &type_sp);
 
   ValueObjectMemory(ExecutionContextScope *exe_scope,
-                    ValueObjectManager &manager, llvm::StringRef name,
+                    ValueObjectManager &manager, std::string name,
                     const Address &address, const CompilerType &ast_type);
   // For ValueObject only
   ValueObjectMemory(const ValueObjectMemory &) = delete;

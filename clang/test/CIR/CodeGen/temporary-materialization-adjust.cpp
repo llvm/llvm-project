@@ -19,7 +19,7 @@ void Field() {
 // LLVM-LABEL: define {{.*}}@_Z5Fieldv()
 // LLVM-DAG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Base
 // LLVM-DAG: %[[R_ALLOCA:.*]] = alloca ptr
-// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw %struct.Base, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
+// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
 // LLVM: store ptr %[[GET_MEM]], ptr %[[R_ALLOCA]], align 8
 
 void MemPtr(int Base::*mp) {
@@ -50,12 +50,12 @@ void DerivedToBase() {
 // CIR-LABEL: cir.func {{.*}}@_Z13DerivedToBasev()
 // CIR: %[[TEMP_ALLOCA:.*]] = cir.alloca "ref.tmp0" align(4) : !cir.ptr<!rec_Derived>
 // CIR: %[[R_ALLOCA:.*]] = cir.alloca "r" align(8) init const : !cir.ptr<!cir.ptr<!s32i>>
-// CIR: %[[BASE:.*]] = cir.base_class_addr %[[TEMP_ALLOCA]] : !cir.ptr<!rec_Derived> nonnull [0] -> !cir.ptr<!rec_Base>
+// CIR: %[[BASE:.*]] = cir.base_class_addr nonnull %[[TEMP_ALLOCA]] [0] : !cir.ptr<!rec_Derived> -> !cir.ptr<!rec_Base>
 // CIR: %[[GET_MEM:.*]] = cir.get_member %[[BASE]][0] {name = "x"} : !cir.ptr<!rec_Base> -> !cir.ptr<!s32i>
 // CIR: cir.store align(8) %[[GET_MEM]], %[[R_ALLOCA]] : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
 
 // LLVM-LABEL: define {{.*}}@_Z13DerivedToBasev
 // LLVM-DAG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Derived
 // LLVM-DAG: %[[R_ALLOCA:.*]] = alloca ptr
-// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw %struct.Base, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
+// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
 // LLVM: store ptr %[[GET_MEM]], ptr %[[R_ALLOCA]], align 8

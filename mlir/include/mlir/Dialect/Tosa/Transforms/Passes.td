@@ -16,7 +16,12 @@
 include "mlir/IR/EnumAttr.td"
 include "mlir/Pass/PassBase.td"
 
-def TosaLayerwiseConstantFoldPass : Pass<"tosa-layerwise-constant-fold", "func::FuncOp"> {
+class TosaPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::tosa";
+}
+
+def TosaLayerwiseConstantFoldPass : TosaPass<"tosa-layerwise-constant-fold", "func::FuncOp"> {
   let summary = "Fold layerwise operations on constant tensors";
   let description = [{
     Pass that enables folding of full-layer operations on constant tensors.
@@ -30,7 +35,7 @@ def TosaLayerwiseConstantFoldPass : Pass<"tosa-layerwise-constant-fold", "func::
    ];
 }
 
-def TosaInferShapesPass : Pass<"tosa-infer-shapes", "func::FuncOp"> {
+def TosaInferShapesPass : TosaPass<"tosa-infer-shapes", "func::FuncOp"> {
   let summary = "Propagate shapes across TOSA operations";
   let description = [{
     Pass that uses operand types and propagates shapes to TOSA operations.
@@ -39,8 +44,7 @@ def TosaInferShapesPass : Pass<"tosa-infer-shapes", "func::FuncOp"> {
 
   let dependentDialects = [
     "func::FuncDialect",
-    "tensor::TensorDialect",
-    "tosa::TosaDialect",
+    "tensor::TensorDialect"
   ];
 
   let options = [
@@ -55,7 +59,7 @@ def TosaInferShapesPass : Pass<"tosa-infer-shapes", "func::FuncOp"> {
 }
 
 def TosaMakeBroadcastablePass
-    : Pass<"tosa-make-broadcastable", "func::FuncOp"> {
+    : TosaPass<"tosa-make-broadcastable", "func::FuncOp"> {
   let summary = "TOSA rank Reshape to enable Broadcasting";
   let description = [{
     Pass that enables broadcast by making all input arrays have the same
@@ -67,7 +71,7 @@ def TosaMakeBroadcastablePass
 }
 
 def TosaOptionalDecompositionsPass
-    : Pass<"tosa-optional-decompositions", "func::FuncOp"> {
+    : TosaPass<"tosa-optional-decompositions", "func::FuncOp"> {
   let summary = "Applies Tosa operations optional decompositions";
   let description = [{
     Pass to apply the Tosa operations decompositions
@@ -75,7 +79,7 @@ def TosaOptionalDecompositionsPass
   }];
 }
 
-def TosaValidation : Pass<"tosa-validate", "mlir::ModuleOp"> {
+def TosaValidation : TosaPass<"tosa-validate", "mlir::ModuleOp"> {
   let summary = "Validates TOSA dialect";
   let description = [{
     This pass validates if input TOSA operations match the specification for given
@@ -90,11 +94,15 @@ def TosaValidation : Pass<"tosa-validate", "mlir::ModuleOp"> {
              /*default=*/"false",
              "Disable checks for operations that are determined to be invalid due to their "
              "operand/result datatypes not aligning with the 'Supported Data Types' "
-             "sections of the specifciation">
+             "sections of the specifciation">,
+      Option<"validateFunctionSignature", "validate-function-signature", "bool",
+             /*default=*/"true",
+             "Verify if the function signature is valid for TOSA dialect, i.e. all "
+             "function arguments and return types are tosa-conformant tensor types">,
    ];
 }
 
-def TosaReduceTransposes : Pass<"tosa-reduce-transposes", "func::FuncOp"> {
+def TosaReduceTransposes : TosaPass<"tosa-reduce-transposes", "func::FuncOp"> {
   let summary = "Reduce transposes through other operators";
   let description = [{
     Pass that identifies and reduces tosa.TRANSPOSE operations through chains
@@ -115,8 +123,19 @@ def TosaReduceTransposes : Pass<"tosa-reduce-transposes", "func::FuncOp"> {
   }];
 }
 
+def TosaReduceReshapes
+    : TosaPass<"tosa-reduce-reshapes", "func::FuncOp"> {
+  let summary = "Reduce reshapes through elementwise operators and casts";
+  let description = [{
+    Propagates statically shaped, rank-expanding TOSA reshapes backward through
+    single-use chains of elementwise operators and casts. This allows
+    consecutive reshapes to be composed and reshapes of constants to be folded
+    into their constant attributes.
+  }];
+}
+
 def TosaArithConstantToTosaConstPass
-    : Pass<"tosa-arith-const-to-tosa-const", "func::FuncOp"> {
+    : TosaPass<"tosa-arith-const-to-tosa-const", "func::FuncOp"> {
   let summary = "Convert tensor arith.constant operations into tosa.const";
   let description = [{
     Normalizes tensor-valued arith.constant operations into tosa.const so that
@@ -124,7 +143,7 @@ def TosaArithConstantToTosaConstPass
   }];
 }
 
-def TosaConvertIntegerTypeToSignless : Pass<"tosa-convert-integer-type-to-signless", "func::FuncOp"> {
+def TosaConvertIntegerTypeToSignless : TosaPass<"tosa-convert-integer-type-to-signless", "func::FuncOp"> {
   let summary = "Convert integer types to signless";
   let description = [{
     This pass converts signed or unsigned integer types to signless. It
@@ -138,7 +157,7 @@ def TosaConvertIntegerTypeToSignless : Pass<"tosa-convert-integer-type-to-signle
   }];
 }
 
-def TosaAttachTarget : Pass<"tosa-attach-target", "ModuleOp"> {
+def TosaAttachTarget : TosaPass<"tosa-attach-target", "ModuleOp"> {
   let summary = "Attach tosa.target_env information to the given module.";
 
   let description = [{
@@ -186,7 +205,7 @@ def TosaAttachTarget : Pass<"tosa-attach-target", "ModuleOp"> {
 }
 
 def TosaDowngrade1p1To1p0Pass
-    : Pass<"tosa-downgrade-1-1-to-1-0", "func::FuncOp"> {
+    : TosaPass<"tosa-downgrade-1-1-to-1-0", "func::FuncOp"> {
   let summary = "Downgrade TOSA 1.1 specification constructs to TOSA 1.0";
   let description = [{
     Rewrites constructs which are only compatible in TOSA specification 1.1 and
@@ -196,7 +215,55 @@ def TosaDowngrade1p1To1p0Pass
   }];
 }
 
-def TosaNarrowI64ToI32Pass : Pass<"tosa-narrow-i64-to-i32", "func::FuncOp"> {
+def TosaGatherScatterHardeningPass
+    : TosaPass<"tosa-gather-scatter-hardening", "func::FuncOp"> {
+  let summary = "Clamp TOSA gather and scatter indices to valid bounds";
+  let description = [{
+    Bounds the indices used by each gather and scatter with TOSA minimum and
+    maximum operations so that all accesses are in bounds. This improves
+    security in the context of untrusted TOSA graph by preventing memory access
+    outside values (gather) and values_out (scatter) tensor.
+
+    Each operation is rewritten independently; a subsequent CSE pass is
+    required to share bounding ops between gather/scatter with the same input
+    and bounds. Other users continue to use the original indices.
+
+    Currently the pass only supports static index dimensions and fails
+    otherwise.
+  }];
+}
+
+def TosaConvertIntegerTypesBitwidthPass : TosaPass<"tosa-convert-integer-types-bitwidth", "ModuleOp"> {
+  let summary = "Convert selected TOSA integer types bitwidth";
+  let description = [{
+    Converts integer types using `bitwidth-mappings`, a required list of
+    `<source>:<destination>` bitwidth pairs.
+    Only `4:8` and `48:64` are supported, mapping i4 to i8 and i48 to i64.
+    Specify either mapping or both with `bitwidth-mappings=4:8,48:64`.
+    This facilitates lowering to dialects that do not support such
+    non-standard bitwidths.
+
+    Mappings apply once to the original width, leaving unmapped widths unchanged.
+    Signless values are expected. Widening sign-extends constants.
+    The caller is responsible for ensuring the conversion is appropriate.
+
+    Conversion covers types, function signatures and attribute payloads
+    throughout the module, including non-TOSA operations.
+    External callers and implementations must use the converted signatures.
+
+    Run after `tosa-validate`: converted IR may not conform to the TOSA
+    specification.
+  }];
+
+  let options = [
+    ListOption<"bitwidthMappings", "bitwidth-mappings",
+               "std::pair<unsigned, unsigned>",
+               "Integer bitwidth mappings <source>:<destination> "
+               "(required, non-empty; supported: 4:8, 48:64)">
+  ];
+}
+
+def TosaNarrowI64ToI32Pass : TosaPass<"tosa-narrow-i64-to-i32", "func::FuncOp"> {
   let summary = "Narrow I64 TOSA operations to I32";
   let description = [{
     This pass narrows TOSA operations with 64-bit integer tensor types to
@@ -214,12 +281,11 @@ def TosaNarrowI64ToI32Pass : Pass<"tosa-narrow-i64-to-i32", "func::FuncOp"> {
   ];
 
   let dependentDialects = [
-    "func::FuncDialect",
-    "tosa::TosaDialect",
+    "func::FuncDialect"
   ];
 }
 
-def TosaNarrowF64ToF32Pass : Pass<"tosa-narrow-f64-to-f32", "func::FuncOp"> {
+def TosaNarrowF64ToF32Pass : TosaPass<"tosa-narrow-f64-to-f32", "func::FuncOp"> {
   let summary = "Narrow F64 TOSA operations to F32";
   let description = [{
     This pass narrows TOSA operations with 64-bit floating-point tensor types to
@@ -239,12 +305,42 @@ def TosaNarrowF64ToF32Pass : Pass<"tosa-narrow-f64-to-f32", "func::FuncOp"> {
   ];
 
   let dependentDialects = [
-    "func::FuncDialect",
-    "tosa::TosaDialect",
+    "func::FuncDialect"
   ];
 }
 
-def TosaInputShape : Pass<"tosa-experimental-input-shape", "func::FuncOp"> {
+def TosaNarrowF32ToF16Pass : TosaPass<"tosa-narrow-f32-to-f16", "func::FuncOp"> {
+  let summary = "Narrow F32 TOSA operations to F16";
+  let description = [{
+    This pass destructively narrows TOSA operations with 32-bit floating-point
+    tensor types to 16-bit floating-point tensor types. It can reduce model
+    size and improve execution time on backends with native F16 support.
+
+    This conversion is not correctness-preserving and does not perform range
+    analysis on graph inputs. Before applying this pass, users must verify that
+    all possible input values can be represented with the required range and
+    precision in F16. Otherwise, the conversion may reduce accuracy or produce
+    incorrect results.
+  }];
+
+  let options = [
+    Option<"aggressiveRewrite", "aggressive-rewrite", "bool", "false",
+      "If enabled, all TOSA operations are rewritten, regardless of whether the narrowing "
+      "is safe. This option may lead to data loss if not used carefully.">,
+    Option<"convertFunctionBoundaries", "convert-function-boundaries", "bool", "false",
+      "If enabled, the pass will convert function I/O types as well. Otherwise casts will "
+      "be inserted at the I/O boundaries.">,
+    Option<"convertAccumulatorType", "convert-accumulator-type", "bool", "false",
+      "If enabled, F32 accumulator type attributes are narrowed to F16. This "
+      "conversion may lose precision and is performed without range analysis.">
+  ];
+
+  let dependentDialects = [
+    "func::FuncDialect"
+  ];
+}
+
+def TosaInputShape : TosaPass<"tosa-experimental-input-shape", "func::FuncOp"> {
   let summary = "Override dynamic function arguments to specified static shapes.";
   let description = [{
     Pass that overrides the dynamic input shapes of function arguments to

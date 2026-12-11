@@ -43,7 +43,9 @@ struct BuiltinTensorExternalModel
       mlir::Type tensor, BufferLikeType bufferType,
       llvm::function_ref<mlir::InFlightDiagnostic()> emitError) const {
     auto tensorType = cast<ShapedType>(tensor);
-    auto memrefType = cast<ShapedType>(bufferType);
+    auto memrefType = dyn_cast<ShapedType>(bufferType);
+    if (!memrefType)
+      return emitError() << "expected a shaped buffer type";
 
     if (tensorType.getShape() != memrefType.getShape())
       return emitError() << "shapes do not match";
@@ -58,7 +60,16 @@ struct BuiltinTensorExternalModel
 template <typename MemRef>
 struct BuiltinMemRefExternalModel
     : BufferLikeType::ExternalModel<BuiltinMemRefExternalModel<MemRef>,
-                                    MemRef> {};
+                                    MemRef> {
+  // A memref's allocation id is its aligned pointer, so a view that moves the
+  // aligned pointer, such as a `memref.view` at a byte offset, is not
+  // recognized as its allocation.
+  FailureOr<Value> getAllocationIdentity(Type type, OpBuilder &builder,
+                                         Location loc, Value buffer) const {
+    return memref::ExtractAlignedPointerAsIndexOp::create(builder, loc, buffer)
+        .getResult();
+  }
+};
 } // namespace
 
 //===----------------------------------------------------------------------===//
@@ -66,10 +77,6 @@ struct BuiltinMemRefExternalModel
 //===----------------------------------------------------------------------===//
 
 void mlir::bufferization::BufferizationDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Bufferization/IR/BufferizationOps.cpp.inc"
-      >();
   addInterfaces<BufferizationInlinerInterface>();
 
   // Note: Unlike with other external models, declaring bufferization's

@@ -67,12 +67,21 @@ class RuntimeDyldELF : public RuntimeDyldImpl {
   void resolveSystemZRelocation(const SectionEntry &Section, uint64_t Offset,
                                 uint64_t Value, uint32_t Type, int64_t Addend);
 
+  void resolveHexagonRelocation(const SectionEntry &Section, uint64_t Offset,
+                                uint64_t Value, uint32_t Type, int64_t Addend);
+
   void resolveBPFRelocation(const SectionEntry &Section, uint64_t Offset,
                             uint64_t Value, uint32_t Type, int64_t Addend);
 
   void resolveRISCVRelocation(const SectionEntry &Section, uint64_t Offset,
                               uint64_t Value, uint32_t Type, int64_t Addend,
                               SID SectionID);
+
+  bool resolveRISCVShortBranch(unsigned SectionID, relocation_iterator RelI,
+                               const RelocationValueRef &Value);
+
+  void resolveRISCVBranch(unsigned SectionID, const RelocationValueRef &Value,
+                          relocation_iterator RelI, StubMap &Stubs);
 
   unsigned getMaxStubSize() const override {
     if (Arch == Triple::aarch64 || Arch == Triple::aarch64_be)
@@ -85,18 +94,22 @@ class RuntimeDyldELF : public RuntimeDyldImpl {
       return 32;
     if (Arch == Triple::loongarch64)
       return 20; // lu12i.w; ori; lu32i.d; lu52i.d; jr
+    else if (Arch == Triple::ppc)
+      return 16; // lis; ori; mtctr; bctr
     else if (Arch == Triple::ppc64 || Arch == Triple::ppc64le)
       return 44;
     else if (Arch == Triple::x86_64)
       return 6; // 2-byte jmp instruction + 32-bit relative address
     else if (Arch == Triple::systemz)
       return 16;
+    else if (Arch == Triple::riscv64)
+      return 24; // auipc; ld; jalr; nop; 8-byte literal
     else
       return 0;
   }
 
   Align getStubAlignment() override {
-    if (Arch == Triple::systemz)
+    if (Arch == Triple::systemz || Arch == Triple::riscv64)
       return Align(8);
     else
       return Align(1);

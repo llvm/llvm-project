@@ -25,12 +25,8 @@
 #include "llvm/ADT/SetVector.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUWGTOSGDISTRIBUTE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 using namespace mlir;
 
@@ -41,7 +37,7 @@ static xegpu::RangeAttr getRangeSpecAttr(Operation *op) {
   Operation *parent = op->getParentOfType<scf::IfOp>();
   while (parent) {
     if (auto attr = llvm::dyn_cast_if_present<xegpu::RangeAttr>(
-            parent->getAttr("sg_id_range")))
+            parent->getDiscardableAttr("sg_id_range")))
       return attr;
     parent = parent->getParentOfType<scf::IfOp>();
   }
@@ -189,7 +185,7 @@ struct WgToSgCreateNdOp : public OpConversionPattern<xegpu::CreateNdDescOp> {
     Location loc = op.getLoc();
     MLIRContext *ctx = op.getContext();
     xegpu::TensorDescType tdescTy = op.getType();
-    auto layout = dyn_cast<xegpu::LayoutAttr>(tdescTy.getLayout());
+    auto layout = dyn_cast<xegpu::DistributeLayoutAttr>(tdescTy.getLayout());
     if (!layout || !layout.isForWorkgroup())
       return failure();
 
@@ -203,10 +199,14 @@ struct WgToSgCreateNdOp : public OpConversionPattern<xegpu::CreateNdDescOp> {
         xegpu::TensorDescType::get(ctx, sgShape, elemTy, tdescTy.getEncoding(),
                                    layout.dropSgLayoutAndData());
 
+    Value src = op.getSource();
     SmallVector<Value> newCreateNdOps(count);
-    std::generate(newCreateNdOps.begin(), newCreateNdOps.end(), [&]() {
-      return xegpu::CreateNdDescOp::create(rewriter, loc, newTdescTy,
-                                           op.getSource(), op.getMixedSizes(),
+    std::generate(newCreateNdOps.begin(), newCreateNdOps.end(), [&]() -> Value {
+      if (isa<MemRefType>(src.getType()))
+        return xegpu::CreateNdDescOp::create(rewriter, loc, newTdescTy,
+                                             cast<TypedValue<MemRefType>>(src));
+      return xegpu::CreateNdDescOp::create(rewriter, loc, newTdescTy, src,
+                                           op.getMixedSizes(),
                                            op.getMixedStrides());
     });
 
@@ -318,12 +318,9 @@ struct WgToSgDpasOp : public OpConversionPattern<xegpu::DpasOp> {
     for (auto aVec : adaptor.getLhs()) {
       for (auto bVec : adaptor.getRhs()) {
 
-        llvm::SmallVector<Value> operands({aVec, bVec});
         Value tmpC;
-        if (op.getAcc()) {
+        if (op.getAcc())
           tmpC = adaptor.getAcc()[i++];
-          operands.push_back(tmpC);
-        }
 
         ArrayRef<int64_t> aVecShape =
             cast<VectorType>(aVec.getType()).getShape();
@@ -335,7 +332,9 @@ struct WgToSgDpasOp : public OpConversionPattern<xegpu::DpasOp> {
         resShape.push_back(aVecShape[aVecShape.size() - 2]);
         resShape.push_back(bVecShape[bVecShape.size() - 1]);
         VectorType resTy = VectorType::get(resShape, resultTy.getElementType());
-        auto newDpasOp = xegpu::DpasOp::create(rewriter, loc, resTy, operands);
+        auto newDpasOp = xegpu::DpasOp::create(
+            rewriter, loc, resTy, aVec, bVec, tmpC,
+            /*layout_a=*/nullptr, /*layout_b=*/nullptr, /*layout_cd=*/nullptr);
         newDpasOp.setLayoutCdAttr(layoutCd.dropSgLayoutAndData());
         newDpasOp.setLayoutAAttr(layoutA.dropSgLayoutAndData());
         newDpasOp.setLayoutBAttr(layoutB.dropSgLayoutAndData());
@@ -485,7 +484,8 @@ struct WgToSgElementwiseOp : public ConversionPattern {
       OperationState state(op->getLoc(), op->getName());
       state.addOperands(opOperands);
       state.addTypes(newResultType);
-      state.addAttributes(op->getAttrs());
+      state.addAttributes(op->getDiscardableAttrDictionary().getValue());
+      state.propertiesAttr = op->getPropertiesAsAttribute();
       Operation *newOp = rewriter.create(state);
       xegpu::removeLayoutAttrs(newOp);
       newResults.push_back(newOp->getResult(0));
@@ -635,6 +635,10 @@ struct WgToSgConvertLayoutOp
 
       finalResults.push_back(loadOp.getResult());
     }
+
+    // Wait until every subgroup has read the buffer before it can be written
+    // again, e.g. by the next iteration of an enclosing loop.
+    gpu::BarrierOp::create(rewriter, loc);
 
     rewriter.replaceOpWithMultiple(op, {finalResults});
     return success();
@@ -824,14 +828,12 @@ struct WgToSgLoadGatherOp : public OpConversionPattern<xegpu::LoadGatherOp> {
     }
 
     SmallVector<Value> newLoadOps;
-    auto chunkSizeAttr =
-        rewriter.getI64IntegerAttr(op.getChunkSize().value_or(1));
     VectorType newTy = VectorType::get(sgShape, resultType.getElementType());
     for (auto [offsets, mask] :
          llvm::zip(adaptor.getOffsets(), adaptor.getMask())) {
       auto newLayout = layout.dropSgLayoutAndData();
       auto newLoadOp = xegpu::LoadGatherOp::create(
-          rewriter, loc, newTy, op.getSource(), offsets, mask, chunkSizeAttr,
+          rewriter, loc, newTy, op.getSource(), offsets, mask,
           op.getL1HintAttr(), op.getL2HintAttr(), op.getL3HintAttr(), newLayout,
           /*contiguity=*/nullptr);
       newLoadOps.push_back(newLoadOp);
@@ -871,16 +873,12 @@ struct WgToSgStoreScatterOp
                                          "offsets have not been distributed");
     }
 
-    auto chunkSizeOpt = op.getChunkSize();
-    int64_t chunkSize = chunkSizeOpt ? static_cast<int64_t>(*chunkSizeOpt) : 1;
-    auto chunkSizeAttr = rewriter.getI64IntegerAttr(chunkSize);
     for (auto [val, offs, mask] : llvm::zip(
              adaptor.getValue(), adaptor.getOffsets(), adaptor.getMask())) {
-      xegpu::StoreScatterOp::create(rewriter, loc, val, op.getDest(), offs,
-                                    mask, chunkSizeAttr, op.getL1HintAttr(),
-                                    op.getL2HintAttr(), op.getL3HintAttr(),
-                                    layout.dropSgLayoutAndData(),
-                                    /*contiguity=*/nullptr);
+      xegpu::StoreScatterOp::create(
+          rewriter, loc, val, op.getDest(), offs, mask, op.getL1HintAttr(),
+          op.getL2HintAttr(), op.getL3HintAttr(), layout.dropSgLayoutAndData(),
+          /*contiguity=*/nullptr);
     }
     rewriter.eraseOp(op);
     return success();
@@ -1131,11 +1129,11 @@ struct WgToSgMultiDimReductionOp
     for (auto sgSrc : sgSrcs) {
       // Create neutral accumulator for local reduction
       Value neutralLocalAcc = xegpu::createReductionNeutralValue(
-          rewriter, loc, sgDstType, op.getKind());
+          rewriter, loc, sgDstType, op.getKind(), op.getFastmathAttr());
       // Local reduction with neutral accumulator
       auto localReduce = vector::MultiDimReductionOp::create(
           rewriter, loc, sgDstType, op.getKind(), sgSrc, neutralLocalAcc,
-          reductionDims);
+          reductionDims, op.getFastmath());
       localReductions.push_back(localReduce.getResult());
     }
 
@@ -1156,7 +1154,8 @@ struct WgToSgMultiDimReductionOp
       SmallVector<Value> results;
       for (auto localResult : localReductions) {
         auto finalResult = vector::makeArithReduction(
-            rewriter, loc, op.getKind(), localResult, adaptor.getAcc()[0]);
+            rewriter, loc, op.getKind(), localResult, adaptor.getAcc()[0],
+            op.getFastmathAttr());
         results.push_back(finalResult);
       }
       rewriter.replaceOpWithMultiple(op, {results});
@@ -1182,14 +1181,21 @@ struct WgToSgMultiDimReductionOp
     // for reduction dimension, SLM stores partial results from each subgroup
     SmallVector<int64_t> slmShape(originalSrcShape.begin(),
                                   originalSrcShape.end());
-    SmallVector<int> slmSgData(sgData.begin(), sgData.end());
-    SmallVector<int> slmSgLayout(sgLayout.begin(), sgLayout.end());
-    for (int dim : reductionDims) {
+    for (int dim : reductionDims)
       slmShape[dim] = sgLayout[dim];
-      slmSgData[dim] = 1;
-    }
-    xegpu::LayoutAttr slmStoreLayout =
-        xegpu::LayoutAttr::get(rewriter.getContext(), slmSgLayout, slmSgData);
+    // The SLM layouts are the source layout with a different sg_data on the
+    // reduction dims, so that each subgroup keeps the block, and the order, it
+    // has in the source layout.
+    auto withReductionSgData = [&](function_ref<int64_t(int64_t)> sgDataOf) {
+      xegpu::DistributeLayoutAttr layout = parentLayout;
+      for (int64_t dim : reductionDims)
+        layout = layout.setDimData(dim, sgDataOf(dim), -1, -1);
+      return layout;
+    };
+    // Each subgroup stores its partial result as one element on each
+    // reduction dim.
+    xegpu::DistributeLayoutAttr slmStoreLayout =
+        withReductionSgData([](int64_t) { return 1; });
 
     // Allocate SLM
     auto bitWidth = elemTy.getIntOrFloatBitWidth();
@@ -1222,12 +1228,12 @@ struct WgToSgMultiDimReductionOp
 
     // Step 4: Load from SLM for final reduction
     SmallVector<int64_t> slmLoadDataShape(sgSrcShape.begin(), sgSrcShape.end());
-    for (int64_t dim : reductionDims) {
+    for (int64_t dim : reductionDims)
       slmLoadDataShape[dim] = slmShape[dim];
-      slmSgData[dim] = slmShape[dim];
-    }
-    xegpu::LayoutAttr slmLoadLayout =
-        xegpu::LayoutAttr::get(rewriter.getContext(), slmSgLayout, slmSgData);
+    // Each subgroup loads the partial results of all subgroups on each
+    // reduction dim.
+    xegpu::DistributeLayoutAttr slmLoadLayout =
+        withReductionSgData([&](int64_t dim) { return slmShape[dim]; });
     auto slmLoadCoords =
         slmLoadLayout.computeDistributedCoords(rewriter, loc, sgId, slmShape);
     if (failed(slmLoadCoords))
@@ -1242,20 +1248,24 @@ struct WgToSgMultiDimReductionOp
           /*layout=*/nullptr));
     }
 
+    // Wait until every subgroup has read the buffer before it can be written
+    // again, e.g. by the next iteration of an enclosing loop.
+    gpu::BarrierOp::create(rewriter, loc);
+
     // Step 5: Perform final reduction with neutral accumulator and add the
     // original accumulator at the end
     Value neutralFinalAcc = xegpu::createReductionNeutralValue(
-        rewriter, loc, sgDstType, op.getKind());
+        rewriter, loc, sgDstType, op.getKind(), op.getFastmathAttr());
 
     SmallVector<Value> finalResults;
     for (size_t i = 0; i < slmLoadData.size(); ++i) {
       auto loaded = slmLoadData[i];
       auto finalReduce = vector::MultiDimReductionOp::create(
           rewriter, loc, sgDstType, op.getKind(), loaded, neutralFinalAcc,
-          reductionDims);
+          reductionDims, op.getFastmath());
       finalResults.push_back(vector::makeArithReduction(
           rewriter, loc, op.getKind(), finalReduce.getResult(),
-          adaptor.getAcc()[i]));
+          adaptor.getAcc()[i], op.getFastmathAttr()));
     }
     rewriter.replaceOpWithMultiple(op, {finalResults});
     return success();
@@ -1467,8 +1477,8 @@ struct WgToSgVectorDeinterleaveOp
     for (auto src : adaptor.getSource()) {
       auto newDeinterleave =
           vector::DeinterleaveOp::create(rewriter, op.getLoc(), src);
-      newRes1Ops.push_back(newDeinterleave.getRes1());
-      newRes2Ops.push_back(newDeinterleave.getRes2());
+      newRes1Ops.push_back(newDeinterleave.getResultEven());
+      newRes2Ops.push_back(newDeinterleave.getResultOdd());
     }
 
     SmallVector<SmallVector<Value>> results = {newRes1Ops, newRes2Ops};
@@ -1599,8 +1609,8 @@ void XeGPUWgToSgDistributePass::runOnOperation() {
                                xegpu::StoreNdOp, xegpu::PrefetchNdOp>(
       [=](Operation *op) -> bool {
         auto tdescTy = getTensorDescType(op);
-        auto layout =
-            dyn_cast_if_present<xegpu::LayoutAttr>(tdescTy.getLayout());
+        auto layout = dyn_cast_if_present<xegpu::DistributeLayoutAttr>(
+            tdescTy.getLayout());
         return isLegal(layout);
       });
 

@@ -37,7 +37,7 @@ func.func @transfer_write(%t: tensor<?x?xf32>, %o1: index,
 //  CHECK-SAME:     %[[mask:.*]]: vector<16xi1>, %[[value:.*]]: vector<16xf32>) -> tensor<16x16xf32>
 //       CHECK:   %[[buf:.*]] = bufferization.to_buffer %[[base]] : tensor<16x16xf32> to memref<16x16xf32>
 //       CHECK:   %[[c0:.*]] = arith.constant 0 : index
-//       CHECK:   %[[alloc:.*]] = memref.alloc() {alignment = 64 : i64} : memref<16x16xf32>
+//       CHECK:   %[[alloc:.*]] = memref.alloc() alignment = 64 : memref<16x16xf32>
 //       CHECK:   memref.copy %[[buf]], %[[alloc]] : memref<16x16xf32> to memref<16x16xf32>
 //       CHECK:   vector.scatter %[[alloc]][%[[c0]], %[[c0]]] [%[[v]]], %[[mask]], %[[value]] : memref<16x16xf32>, vector<16xi32>, vector<16xi1>, vector<16xf32>
 //       CHECK:   %[[tensor:.*]] = bufferization.to_tensor %[[alloc]] : memref<16x16xf32> to tensor<16x16xf32>
@@ -64,5 +64,17 @@ func.func @gather(%base: tensor<?x?xf32>, %v: vector<16xi32>, %mask: vector<16xi
   return %0 : vector<16xf32>
 }
 
-// TODO: Add test case for vector.mask. The masked op can currently not
-// bufferize out-of-place, so the only test case is in one-shot-bufferize.mlir.
+// -----
+
+// CHECK-LABEL: func @mask(
+//  CHECK-SAME:     %[[t:.*]]: tensor<?xf32>, %[[val:.*]]: vector<16xf32>, %[[idx:.*]]: index, %[[m0:.*]]: vector<16xi1>)
+//       CHECK:   %[[m:.*]] = bufferization.to_buffer %[[t]] : tensor<?xf32> to memref<?xf32>
+//       CHECK:   %[[alloc:.*]] = memref.alloc(%{{.*}}) {{.*}} : memref<?xf32>
+//       CHECK:   memref.copy %[[m]], %[[alloc]]
+//       CHECK:   vector.mask %[[m0]] { vector.transfer_write %[[val]], %[[alloc]][%[[idx]]] : vector<16xf32>, memref<?xf32> } : vector<16xi1>
+//       CHECK:   %[[r:.*]] = bufferization.to_tensor %[[alloc]] : memref<?xf32>
+//       CHECK:   return %[[r]]
+func.func @mask(%t: tensor<?xf32>, %val: vector<16xf32>, %idx: index, %m0: vector<16xi1>) -> tensor<?xf32> {
+  %0 = vector.mask %m0 { vector.transfer_write %val, %t[%idx] : vector<16xf32>, tensor<?xf32> } : vector<16xi1> -> tensor<?xf32>
+  return %0 : tensor<?xf32>
+}

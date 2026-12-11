@@ -28,6 +28,14 @@
 #    error "__cpp_lib_addressof_constexpr should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_aligned_accessor
 #    error "__cpp_lib_aligned_accessor should not be defined before c++26"
 #  endif
@@ -42,6 +50,10 @@
 
 #  ifdef __cpp_lib_any
 #    error "__cpp_lib_any should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_apply
@@ -86,6 +98,10 @@
 
 #  ifdef __cpp_lib_atomic_min_max
 #    error "__cpp_lib_atomic_min_max should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_atomic_reductions
+#    error "__cpp_lib_atomic_reductions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_atomic_ref
@@ -164,6 +180,10 @@
 #    error "__cpp_lib_clamp should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_common_reference
 #    error "__cpp_lib_common_reference should not be defined before c++20"
 #  endif
@@ -188,6 +208,10 @@
 #    error "__cpp_lib_constexpr_algorithms should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_atomic
+#    error "__cpp_lib_constexpr_atomic should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_bitset
 #    error "__cpp_lib_constexpr_bitset should not be defined before c++23"
 #  endif
@@ -204,8 +228,16 @@
 #    error "__cpp_lib_constexpr_complex should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_deque
+#    error "__cpp_lib_constexpr_deque should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_dynamic_alloc
 #    error "__cpp_lib_constexpr_dynamic_alloc should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_exceptions
+#    error "__cpp_lib_constexpr_exceptions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_flat_map
@@ -216,12 +248,20 @@
 #    error "__cpp_lib_constexpr_flat_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_format
+#    error "__cpp_lib_constexpr_format should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_forward_list
 #    error "__cpp_lib_constexpr_forward_list should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_functional
 #    error "__cpp_lib_constexpr_functional should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_iterator
@@ -256,6 +296,10 @@
 #    error "__cpp_lib_constexpr_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_stack
+#    error "__cpp_lib_constexpr_stack should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_string
 #    error "__cpp_lib_constexpr_string should not be defined before c++20"
 #  endif
@@ -270,6 +314,14 @@
 
 #  ifdef __cpp_lib_constexpr_typeinfo
 #    error "__cpp_lib_constexpr_typeinfo should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_map
+#    error "__cpp_lib_constexpr_unordered_map should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_set
+#    error "__cpp_lib_constexpr_unordered_set should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_utility
@@ -288,6 +340,10 @@
 #    error "__cpp_lib_containers_ranges should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_contracts
+#    error "__cpp_lib_contracts should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_copyable_function
 #    error "__cpp_lib_copyable_function should not be defined before c++26"
 #  endif
@@ -296,12 +352,20 @@
 #    error "__cpp_lib_coroutine should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_counting_scope
+#    error "__cpp_lib_counting_scope should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_debugging
 #    error "__cpp_lib_debugging should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_destroying_delete
@@ -318,6 +382,10 @@
 
 #  ifdef __cpp_lib_erase_if
 #    error "__cpp_lib_erase_if should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_exception_ptr_cast
+#    error "__cpp_lib_exception_ptr_cast should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_exchange_function
@@ -346,6 +414,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -416,12 +488,92 @@
 #    error "__cpp_lib_generate_random should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_generator
+#    error "__cpp_lib_generator should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_generic_associative_lookup
 #    error "__cpp_lib_generic_associative_lookup should not be defined before c++14"
 #  endif
 
 #  ifdef __cpp_lib_generic_unordered_lookup
 #    error "__cpp_lib_generic_unordered_lookup should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_hardened_array
+#    error "__cpp_lib_hardened_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_stacktrace
+#    error "__cpp_lib_hardened_basic_stacktrace should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string
+#    error "__cpp_lib_hardened_basic_string should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string_view
+#    error "__cpp_lib_hardened_basic_string_view should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_bitset
+#    error "__cpp_lib_hardened_bitset should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_common_iterator
+#    error "__cpp_lib_hardened_common_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_counted_iterator
+#    error "__cpp_lib_hardened_counted_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_deque
+#    error "__cpp_lib_hardened_deque should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_expected
+#    error "__cpp_lib_hardened_expected should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_forward_list
+#    error "__cpp_lib_hardened_forward_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_list
+#    error "__cpp_lib_hardened_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_mdspan
+#    error "__cpp_lib_hardened_mdspan should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_optional
+#    error "__cpp_lib_hardened_optional should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_span
+#    error "__cpp_lib_hardened_span should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_valarray
+#    error "__cpp_lib_hardened_valarray should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_vector
+#    error "__cpp_lib_hardened_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_view_interface
+#    error "__cpp_lib_hardened_view_interface should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_hardware_interference_size
@@ -436,12 +588,24 @@
 #    error "__cpp_lib_hazard_pointer should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_hive
+#    error "__cpp_lib_hive should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_hypot
 #    error "__cpp_lib_hypot should not be defined before c++17"
 #  endif
 
 #  ifdef __cpp_lib_incomplete_container_elements
 #    error "__cpp_lib_incomplete_container_elements should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should not be defined before c++14"
 #  endif
 
 #  ifdef __cpp_lib_inplace_vector
@@ -520,6 +684,10 @@
 #    error "__cpp_lib_is_scoped_enum should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_is_structural
+#    error "__cpp_lib_is_structural should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_is_sufficiently_aligned
 #    error "__cpp_lib_is_sufficiently_aligned should not be defined before c++26"
 #  endif
@@ -572,6 +740,10 @@
 #    error "__cpp_lib_make_unique should not be defined before c++14"
 #  endif
 
+#  ifdef __cpp_lib_map_lookup
+#    error "__cpp_lib_map_lookup should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_map_try_emplace
 #    error "__cpp_lib_map_try_emplace should not be defined before c++17"
 #  endif
@@ -586,6 +758,10 @@
 
 #  ifdef __cpp_lib_mdspan
 #    error "__cpp_lib_mdspan should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_mdspan_copy
+#    error "__cpp_lib_mdspan_copy should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_memory_resource
@@ -620,6 +796,10 @@
 #    error "__cpp_lib_null_iterators should not be defined before c++14"
 #  endif
 
+#  ifdef __cpp_lib_observable_checkpoint
+#    error "__cpp_lib_observable_checkpoint should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_optional
 #    error "__cpp_lib_optional should not be defined before c++17"
 #  endif
@@ -636,8 +816,20 @@
 #    error "__cpp_lib_parallel_algorithm should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_parallel_scheduler
+#    error "__cpp_lib_parallel_scheduler should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_philox_engine
 #    error "__cpp_lib_philox_engine should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_polymorphic_allocator
@@ -660,8 +852,20 @@
 #    error "__cpp_lib_ranges_as_const should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_ranges_as_input
+#    error "__cpp_lib_ranges_as_input should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_ranges_as_rvalue
 #    error "__cpp_lib_ranges_as_rvalue should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cache_latest
+#    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_ranges_chunk
@@ -682,6 +886,10 @@
 
 #  ifdef __cpp_lib_ranges_enumerate
 #    error "__cpp_lib_ranges_enumerate should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_filter
+#    error "__cpp_lib_ranges_filter should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_ranges_find_last
@@ -706,6 +914,14 @@
 
 #  ifdef __cpp_lib_ranges_repeat
 #    error "__cpp_lib_ranges_repeat should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_reserve_hint
+#    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_ranges_slide
@@ -800,6 +1016,26 @@
 #    error "__cpp_lib_shift should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_simd
+#    error "__cpp_lib_simd should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_simd_bitops
+#    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_complex
+#    error "__cpp_lib_simd_complex should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_permutations
+#    error "__cpp_lib_simd_permutations should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_smart_ptr_for_overwrite
 #    error "__cpp_lib_smart_ptr_for_overwrite should not be defined before c++20"
 #  endif
@@ -836,12 +1072,28 @@
 #    error "__cpp_lib_stacktrace should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_starts_ends_with
 #    error "__cpp_lib_starts_ends_with should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_stdatomic_h
 #    error "__cpp_lib_stdatomic_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdbit_h
+#    error "__cpp_lib_stdbit_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdckdint_h
+#    error "__cpp_lib_stdckdint_h should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_string_contains
@@ -864,6 +1116,10 @@
 #    error "__cpp_lib_string_view should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_submdspan
 #    error "__cpp_lib_submdspan should not be defined before c++26"
 #  endif
@@ -872,8 +1128,16 @@
 #    error "__cpp_lib_syncbuf should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_task
+#    error "__cpp_lib_task should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_text_encoding
 #    error "__cpp_lib_text_encoding should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_thread_attributes
+#    error "__cpp_lib_thread_attributes should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_three_way_comparison
@@ -924,6 +1188,10 @@
 #    error "__cpp_lib_type_identity should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_type_order
+#    error "__cpp_lib_type_order should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_type_trait_variable_templates
 #    error "__cpp_lib_type_trait_variable_templates should not be defined before c++17"
 #  endif
@@ -944,8 +1212,16 @@
 #    error "__cpp_lib_unwrap_ref should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should not be defined before c++14"
+#  endif
+
 #  ifdef __cpp_lib_variant
 #    error "__cpp_lib_variant should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_void_t
@@ -962,6 +1238,14 @@
 #    error "__cpp_lib_addressof_constexpr should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_aligned_accessor
 #    error "__cpp_lib_aligned_accessor should not be defined before c++26"
 #  endif
@@ -976,6 +1260,10 @@
 
 #  ifdef __cpp_lib_any
 #    error "__cpp_lib_any should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_apply
@@ -1020,6 +1308,10 @@
 
 #  ifdef __cpp_lib_atomic_min_max
 #    error "__cpp_lib_atomic_min_max should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_atomic_reductions
+#    error "__cpp_lib_atomic_reductions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_atomic_ref
@@ -1101,6 +1393,10 @@
 #    error "__cpp_lib_clamp should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_common_reference
 #    error "__cpp_lib_common_reference should not be defined before c++20"
 #  endif
@@ -1128,6 +1424,10 @@
 #    error "__cpp_lib_constexpr_algorithms should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_atomic
+#    error "__cpp_lib_constexpr_atomic should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_bitset
 #    error "__cpp_lib_constexpr_bitset should not be defined before c++23"
 #  endif
@@ -1144,8 +1444,16 @@
 #    error "__cpp_lib_constexpr_complex should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_deque
+#    error "__cpp_lib_constexpr_deque should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_dynamic_alloc
 #    error "__cpp_lib_constexpr_dynamic_alloc should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_exceptions
+#    error "__cpp_lib_constexpr_exceptions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_flat_map
@@ -1156,12 +1464,20 @@
 #    error "__cpp_lib_constexpr_flat_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_format
+#    error "__cpp_lib_constexpr_format should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_forward_list
 #    error "__cpp_lib_constexpr_forward_list should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_functional
 #    error "__cpp_lib_constexpr_functional should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_iterator
@@ -1196,6 +1512,10 @@
 #    error "__cpp_lib_constexpr_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_stack
+#    error "__cpp_lib_constexpr_stack should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_string
 #    error "__cpp_lib_constexpr_string should not be defined before c++20"
 #  endif
@@ -1210,6 +1530,14 @@
 
 #  ifdef __cpp_lib_constexpr_typeinfo
 #    error "__cpp_lib_constexpr_typeinfo should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_map
+#    error "__cpp_lib_constexpr_unordered_map should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_set
+#    error "__cpp_lib_constexpr_unordered_set should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_utility
@@ -1228,6 +1556,10 @@
 #    error "__cpp_lib_containers_ranges should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_contracts
+#    error "__cpp_lib_contracts should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_copyable_function
 #    error "__cpp_lib_copyable_function should not be defined before c++26"
 #  endif
@@ -1236,12 +1568,20 @@
 #    error "__cpp_lib_coroutine should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_counting_scope
+#    error "__cpp_lib_counting_scope should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_debugging
 #    error "__cpp_lib_debugging should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_destroying_delete
@@ -1258,6 +1598,10 @@
 
 #  ifdef __cpp_lib_erase_if
 #    error "__cpp_lib_erase_if should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_exception_ptr_cast
+#    error "__cpp_lib_exception_ptr_cast should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_exchange_function
@@ -1289,6 +1633,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -1359,6 +1707,10 @@
 #    error "__cpp_lib_generate_random should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_generator
+#    error "__cpp_lib_generator should not be defined before c++23"
+#  endif
+
 #  ifndef __cpp_lib_generic_associative_lookup
 #    error "__cpp_lib_generic_associative_lookup should be defined in c++14"
 #  endif
@@ -1368,6 +1720,82 @@
 
 #  ifdef __cpp_lib_generic_unordered_lookup
 #    error "__cpp_lib_generic_unordered_lookup should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_hardened_array
+#    error "__cpp_lib_hardened_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_stacktrace
+#    error "__cpp_lib_hardened_basic_stacktrace should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string
+#    error "__cpp_lib_hardened_basic_string should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string_view
+#    error "__cpp_lib_hardened_basic_string_view should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_bitset
+#    error "__cpp_lib_hardened_bitset should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_common_iterator
+#    error "__cpp_lib_hardened_common_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_counted_iterator
+#    error "__cpp_lib_hardened_counted_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_deque
+#    error "__cpp_lib_hardened_deque should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_expected
+#    error "__cpp_lib_hardened_expected should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_forward_list
+#    error "__cpp_lib_hardened_forward_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_list
+#    error "__cpp_lib_hardened_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_mdspan
+#    error "__cpp_lib_hardened_mdspan should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_optional
+#    error "__cpp_lib_hardened_optional should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_span
+#    error "__cpp_lib_hardened_span should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_valarray
+#    error "__cpp_lib_hardened_valarray should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_vector
+#    error "__cpp_lib_hardened_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_view_interface
+#    error "__cpp_lib_hardened_view_interface should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_hardware_interference_size
@@ -1382,12 +1810,27 @@
 #    error "__cpp_lib_hazard_pointer should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_hive
+#    error "__cpp_lib_hive should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_hypot
 #    error "__cpp_lib_hypot should not be defined before c++17"
 #  endif
 
 #  ifdef __cpp_lib_incomplete_container_elements
 #    error "__cpp_lib_incomplete_container_elements should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should be defined in c++14"
+#  endif
+#  if __cpp_lib_initializer_list != 202511L
+#    error "__cpp_lib_initializer_list should have the value 202511L in c++14"
 #  endif
 
 #  ifdef __cpp_lib_inplace_vector
@@ -1478,6 +1921,10 @@
 #    error "__cpp_lib_is_scoped_enum should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_is_structural
+#    error "__cpp_lib_is_structural should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_is_sufficiently_aligned
 #    error "__cpp_lib_is_sufficiently_aligned should not be defined before c++26"
 #  endif
@@ -1536,6 +1983,10 @@
 #    error "__cpp_lib_make_unique should have the value 201304L in c++14"
 #  endif
 
+#  ifdef __cpp_lib_map_lookup
+#    error "__cpp_lib_map_lookup should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_map_try_emplace
 #    error "__cpp_lib_map_try_emplace should not be defined before c++17"
 #  endif
@@ -1550,6 +2001,10 @@
 
 #  ifdef __cpp_lib_mdspan
 #    error "__cpp_lib_mdspan should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_mdspan_copy
+#    error "__cpp_lib_mdspan_copy should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_memory_resource
@@ -1587,6 +2042,10 @@
 #    error "__cpp_lib_null_iterators should have the value 201304L in c++14"
 #  endif
 
+#  ifdef __cpp_lib_observable_checkpoint
+#    error "__cpp_lib_observable_checkpoint should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_optional
 #    error "__cpp_lib_optional should not be defined before c++17"
 #  endif
@@ -1603,8 +2062,20 @@
 #    error "__cpp_lib_parallel_algorithm should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_parallel_scheduler
+#    error "__cpp_lib_parallel_scheduler should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_philox_engine
 #    error "__cpp_lib_philox_engine should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_polymorphic_allocator
@@ -1636,8 +2107,20 @@
 #    error "__cpp_lib_ranges_as_const should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_ranges_as_input
+#    error "__cpp_lib_ranges_as_input should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_ranges_as_rvalue
 #    error "__cpp_lib_ranges_as_rvalue should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cache_latest
+#    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_ranges_chunk
@@ -1658,6 +2141,10 @@
 
 #  ifdef __cpp_lib_ranges_enumerate
 #    error "__cpp_lib_ranges_enumerate should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_filter
+#    error "__cpp_lib_ranges_filter should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_ranges_find_last
@@ -1682,6 +2169,14 @@
 
 #  ifdef __cpp_lib_ranges_repeat
 #    error "__cpp_lib_ranges_repeat should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_reserve_hint
+#    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_ranges_slide
@@ -1791,6 +2286,26 @@
 #    error "__cpp_lib_shift should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_simd
+#    error "__cpp_lib_simd should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_simd_bitops
+#    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_complex
+#    error "__cpp_lib_simd_complex should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_permutations
+#    error "__cpp_lib_simd_permutations should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_smart_ptr_for_overwrite
 #    error "__cpp_lib_smart_ptr_for_overwrite should not be defined before c++20"
 #  endif
@@ -1827,12 +2342,28 @@
 #    error "__cpp_lib_stacktrace should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_starts_ends_with
 #    error "__cpp_lib_starts_ends_with should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_stdatomic_h
 #    error "__cpp_lib_stdatomic_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdbit_h
+#    error "__cpp_lib_stdbit_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdckdint_h
+#    error "__cpp_lib_stdckdint_h should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_string_contains
@@ -1858,6 +2389,10 @@
 #    error "__cpp_lib_string_view should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_submdspan
 #    error "__cpp_lib_submdspan should not be defined before c++26"
 #  endif
@@ -1866,8 +2401,16 @@
 #    error "__cpp_lib_syncbuf should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_task
+#    error "__cpp_lib_task should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_text_encoding
 #    error "__cpp_lib_text_encoding should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_thread_attributes
+#    error "__cpp_lib_thread_attributes should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_three_way_comparison
@@ -1930,6 +2473,10 @@
 #    error "__cpp_lib_type_identity should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_type_order
+#    error "__cpp_lib_type_order should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_type_trait_variable_templates
 #    error "__cpp_lib_type_trait_variable_templates should not be defined before c++17"
 #  endif
@@ -1950,8 +2497,19 @@
 #    error "__cpp_lib_unwrap_ref should not be defined before c++20"
 #  endif
 
+#  ifndef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should be defined in c++14"
+#  endif
+#  if __cpp_lib_valarray != 202511L
+#    error "__cpp_lib_valarray should have the value 202511L in c++14"
+#  endif
+
 #  ifdef __cpp_lib_variant
 #    error "__cpp_lib_variant should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_void_t
@@ -1969,6 +2527,14 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_aligned_accessor
@@ -1991,6 +2557,10 @@
 #  endif
 #  if __cpp_lib_any != 201606L
 #    error "__cpp_lib_any should have the value 201606L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_apply
@@ -2047,6 +2617,10 @@
 
 #  ifdef __cpp_lib_atomic_min_max
 #    error "__cpp_lib_atomic_min_max should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_atomic_reductions
+#    error "__cpp_lib_atomic_reductions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_atomic_ref
@@ -2143,6 +2717,10 @@
 #    error "__cpp_lib_clamp should have the value 201603L in c++17"
 #  endif
 
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_common_reference
 #    error "__cpp_lib_common_reference should not be defined before c++20"
 #  endif
@@ -2170,6 +2748,10 @@
 #    error "__cpp_lib_constexpr_algorithms should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_atomic
+#    error "__cpp_lib_constexpr_atomic should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_bitset
 #    error "__cpp_lib_constexpr_bitset should not be defined before c++23"
 #  endif
@@ -2186,8 +2768,16 @@
 #    error "__cpp_lib_constexpr_complex should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_deque
+#    error "__cpp_lib_constexpr_deque should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_dynamic_alloc
 #    error "__cpp_lib_constexpr_dynamic_alloc should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_exceptions
+#    error "__cpp_lib_constexpr_exceptions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_flat_map
@@ -2198,12 +2788,20 @@
 #    error "__cpp_lib_constexpr_flat_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_format
+#    error "__cpp_lib_constexpr_format should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_forward_list
 #    error "__cpp_lib_constexpr_forward_list should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_functional
 #    error "__cpp_lib_constexpr_functional should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_iterator
@@ -2238,6 +2836,10 @@
 #    error "__cpp_lib_constexpr_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_stack
+#    error "__cpp_lib_constexpr_stack should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_string
 #    error "__cpp_lib_constexpr_string should not be defined before c++20"
 #  endif
@@ -2252,6 +2854,14 @@
 
 #  ifdef __cpp_lib_constexpr_typeinfo
 #    error "__cpp_lib_constexpr_typeinfo should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_map
+#    error "__cpp_lib_constexpr_unordered_map should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_set
+#    error "__cpp_lib_constexpr_unordered_set should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_utility
@@ -2270,6 +2880,10 @@
 #    error "__cpp_lib_containers_ranges should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_contracts
+#    error "__cpp_lib_contracts should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_copyable_function
 #    error "__cpp_lib_copyable_function should not be defined before c++26"
 #  endif
@@ -2278,12 +2892,20 @@
 #    error "__cpp_lib_coroutine should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_counting_scope
+#    error "__cpp_lib_counting_scope should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_debugging
 #    error "__cpp_lib_debugging should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_destroying_delete
@@ -2305,6 +2927,10 @@
 #    error "__cpp_lib_erase_if should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_exception_ptr_cast
+#    error "__cpp_lib_exception_ptr_cast should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_exchange_function
 #    error "__cpp_lib_exchange_function should be defined in c++17"
 #  endif
@@ -2312,7 +2938,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++17"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++17"
 #    endif
@@ -2321,7 +2947,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -2352,6 +2978,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -2425,6 +3055,10 @@
 #    error "__cpp_lib_generate_random should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_generator
+#    error "__cpp_lib_generator should not be defined before c++23"
+#  endif
+
 #  ifndef __cpp_lib_generic_associative_lookup
 #    error "__cpp_lib_generic_associative_lookup should be defined in c++17"
 #  endif
@@ -2434,6 +3068,82 @@
 
 #  ifdef __cpp_lib_generic_unordered_lookup
 #    error "__cpp_lib_generic_unordered_lookup should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_hardened_array
+#    error "__cpp_lib_hardened_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_stacktrace
+#    error "__cpp_lib_hardened_basic_stacktrace should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string
+#    error "__cpp_lib_hardened_basic_string should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string_view
+#    error "__cpp_lib_hardened_basic_string_view should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_bitset
+#    error "__cpp_lib_hardened_bitset should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_common_iterator
+#    error "__cpp_lib_hardened_common_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_counted_iterator
+#    error "__cpp_lib_hardened_counted_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_deque
+#    error "__cpp_lib_hardened_deque should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_expected
+#    error "__cpp_lib_hardened_expected should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_forward_list
+#    error "__cpp_lib_hardened_forward_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_list
+#    error "__cpp_lib_hardened_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_mdspan
+#    error "__cpp_lib_hardened_mdspan should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_optional
+#    error "__cpp_lib_hardened_optional should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_span
+#    error "__cpp_lib_hardened_span should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_valarray
+#    error "__cpp_lib_hardened_valarray should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_vector
+#    error "__cpp_lib_hardened_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_view_interface
+#    error "__cpp_lib_hardened_view_interface should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_hardware_interference_size
@@ -2454,6 +3164,10 @@
 #    error "__cpp_lib_hazard_pointer should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_hive
+#    error "__cpp_lib_hive should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_hypot
 #    error "__cpp_lib_hypot should be defined in c++17"
 #  endif
@@ -2466,6 +3180,17 @@
 #  endif
 #  if __cpp_lib_incomplete_container_elements != 201505L
 #    error "__cpp_lib_incomplete_container_elements should have the value 201505L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should be defined in c++17"
+#  endif
+#  if __cpp_lib_initializer_list != 202511L
+#    error "__cpp_lib_initializer_list should have the value 202511L in c++17"
 #  endif
 
 #  ifdef __cpp_lib_inplace_vector
@@ -2565,6 +3290,10 @@
 #    error "__cpp_lib_is_scoped_enum should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_is_structural
+#    error "__cpp_lib_is_structural should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_is_sufficiently_aligned
 #    error "__cpp_lib_is_sufficiently_aligned should not be defined before c++26"
 #  endif
@@ -2635,6 +3364,10 @@
 #    error "__cpp_lib_make_unique should have the value 201304L in c++17"
 #  endif
 
+#  ifdef __cpp_lib_map_lookup
+#    error "__cpp_lib_map_lookup should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_map_try_emplace
 #    error "__cpp_lib_map_try_emplace should be defined in c++17"
 #  endif
@@ -2661,6 +3394,10 @@
 
 #  ifdef __cpp_lib_mdspan
 #    error "__cpp_lib_mdspan should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_mdspan_copy
+#    error "__cpp_lib_mdspan_copy should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
@@ -2716,6 +3453,10 @@
 #    error "__cpp_lib_null_iterators should have the value 201304L in c++17"
 #  endif
 
+#  ifdef __cpp_lib_observable_checkpoint
+#    error "__cpp_lib_observable_checkpoint should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_optional
 #    error "__cpp_lib_optional should be defined in c++17"
 #  endif
@@ -2731,7 +3472,7 @@
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++17"
 #    endif
@@ -2740,12 +3481,24 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_parallel_scheduler
+#    error "__cpp_lib_parallel_scheduler should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_philox_engine
 #    error "__cpp_lib_philox_engine should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_polymorphic_allocator
@@ -2777,8 +3530,20 @@
 #    error "__cpp_lib_ranges_as_const should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_ranges_as_input
+#    error "__cpp_lib_ranges_as_input should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_ranges_as_rvalue
 #    error "__cpp_lib_ranges_as_rvalue should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cache_latest
+#    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_ranges_chunk
@@ -2799,6 +3564,10 @@
 
 #  ifdef __cpp_lib_ranges_enumerate
 #    error "__cpp_lib_ranges_enumerate should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_filter
+#    error "__cpp_lib_ranges_filter should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_ranges_find_last
@@ -2823,6 +3592,14 @@
 
 #  ifdef __cpp_lib_ranges_repeat
 #    error "__cpp_lib_ranges_repeat should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_reserve_hint
+#    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_ranges_slide
@@ -2962,6 +3739,26 @@
 #    error "__cpp_lib_shift should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_simd
+#    error "__cpp_lib_simd should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_simd_bitops
+#    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_complex
+#    error "__cpp_lib_simd_complex should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_permutations
+#    error "__cpp_lib_simd_permutations should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_smart_ptr_for_overwrite
 #    error "__cpp_lib_smart_ptr_for_overwrite should not be defined before c++20"
 #  endif
@@ -2998,12 +3795,28 @@
 #    error "__cpp_lib_stacktrace should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_starts_ends_with
 #    error "__cpp_lib_starts_ends_with should not be defined before c++20"
 #  endif
 
 #  ifdef __cpp_lib_stdatomic_h
 #    error "__cpp_lib_stdatomic_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdbit_h
+#    error "__cpp_lib_stdbit_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdckdint_h
+#    error "__cpp_lib_stdckdint_h should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_string_contains
@@ -3032,6 +3845,10 @@
 #    error "__cpp_lib_string_view should have the value 201606L in c++17"
 #  endif
 
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_submdspan
 #    error "__cpp_lib_submdspan should not be defined before c++26"
 #  endif
@@ -3040,8 +3857,16 @@
 #    error "__cpp_lib_syncbuf should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_task
+#    error "__cpp_lib_task should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_text_encoding
 #    error "__cpp_lib_text_encoding should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_thread_attributes
+#    error "__cpp_lib_thread_attributes should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_three_way_comparison
@@ -3113,6 +3938,10 @@
 #    error "__cpp_lib_type_identity should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_type_order
+#    error "__cpp_lib_type_order should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_type_trait_variable_templates
 #    error "__cpp_lib_type_trait_variable_templates should be defined in c++17"
 #  endif
@@ -3142,11 +3971,22 @@
 #    error "__cpp_lib_unwrap_ref should not be defined before c++20"
 #  endif
 
+#  ifndef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should be defined in c++17"
+#  endif
+#  if __cpp_lib_valarray != 202511L
+#    error "__cpp_lib_valarray should have the value 202511L in c++17"
+#  endif
+
 #  ifndef __cpp_lib_variant
 #    error "__cpp_lib_variant should be defined in c++17"
 #  endif
 #  if __cpp_lib_variant != 202102L
 #    error "__cpp_lib_variant should have the value 202102L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_void_t
@@ -3169,6 +4009,14 @@
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_aligned_accessor
 #    error "__cpp_lib_aligned_accessor should not be defined before c++26"
 #  endif
@@ -3189,6 +4037,10 @@
 #  endif
 #  if __cpp_lib_any != 201606L
 #    error "__cpp_lib_any should have the value 201606L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_apply
@@ -3257,6 +4109,10 @@
 
 #  ifdef __cpp_lib_atomic_min_max
 #    error "__cpp_lib_atomic_min_max should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_atomic_reductions
+#    error "__cpp_lib_atomic_reductions should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_atomic_ref
@@ -3401,6 +4257,10 @@
 #    error "__cpp_lib_clamp should have the value 201603L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_common_reference
 #    error "__cpp_lib_common_reference should be defined in c++20"
 #  endif
@@ -3440,6 +4300,10 @@
 #    error "__cpp_lib_constexpr_algorithms should have the value 201806L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_atomic
+#    error "__cpp_lib_constexpr_atomic should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_constexpr_bitset
 #    error "__cpp_lib_constexpr_bitset should not be defined before c++23"
 #  endif
@@ -3459,11 +4323,19 @@
 #    error "__cpp_lib_constexpr_complex should have the value 201711L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_deque
+#    error "__cpp_lib_constexpr_deque should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_dynamic_alloc
 #    error "__cpp_lib_constexpr_dynamic_alloc should be defined in c++20"
 #  endif
 #  if __cpp_lib_constexpr_dynamic_alloc != 201907L
 #    error "__cpp_lib_constexpr_dynamic_alloc should have the value 201907L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_exceptions
+#    error "__cpp_lib_constexpr_exceptions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_flat_map
@@ -3472,6 +4344,10 @@
 
 #  ifdef __cpp_lib_constexpr_flat_set
 #    error "__cpp_lib_constexpr_flat_set should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_format
+#    error "__cpp_lib_constexpr_format should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_forward_list
@@ -3483,6 +4359,10 @@
 #  endif
 #  if __cpp_lib_constexpr_functional != 201907L
 #    error "__cpp_lib_constexpr_functional should have the value 201907L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_constexpr_iterator
@@ -3526,6 +4406,10 @@
 #    error "__cpp_lib_constexpr_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_stack
+#    error "__cpp_lib_constexpr_stack should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_string
 #    error "__cpp_lib_constexpr_string should be defined in c++20"
 #  endif
@@ -3551,6 +4435,14 @@
 #    error "__cpp_lib_constexpr_typeinfo should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_unordered_map
+#    error "__cpp_lib_constexpr_unordered_map should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_set
+#    error "__cpp_lib_constexpr_unordered_set should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_utility
 #    error "__cpp_lib_constexpr_utility should be defined in c++20"
 #  endif
@@ -3573,6 +4465,10 @@
 #    error "__cpp_lib_containers_ranges should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_contracts
+#    error "__cpp_lib_contracts should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_copyable_function
 #    error "__cpp_lib_copyable_function should not be defined before c++26"
 #  endif
@@ -3584,12 +4480,23 @@
 #    error "__cpp_lib_coroutine should have the value 201902L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_counting_scope
+#    error "__cpp_lib_counting_scope should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_debugging
 #    error "__cpp_lib_debugging should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++20"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++20"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -3626,6 +4533,10 @@
 #    error "__cpp_lib_erase_if should have the value 202002L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_exception_ptr_cast
+#    error "__cpp_lib_exception_ptr_cast should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_exchange_function
 #    error "__cpp_lib_exchange_function should be defined in c++20"
 #  endif
@@ -3633,7 +4544,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++20"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++20"
 #    endif
@@ -3642,7 +4553,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -3682,6 +4593,10 @@
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -3758,6 +4673,10 @@
 #    error "__cpp_lib_generate_random should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_generator
+#    error "__cpp_lib_generator should not be defined before c++23"
+#  endif
+
 #  ifndef __cpp_lib_generic_associative_lookup
 #    error "__cpp_lib_generic_associative_lookup should be defined in c++20"
 #  endif
@@ -3770,6 +4689,82 @@
 #  endif
 #  if __cpp_lib_generic_unordered_lookup != 201811L
 #    error "__cpp_lib_generic_unordered_lookup should have the value 201811L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_hardened_array
+#    error "__cpp_lib_hardened_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_stacktrace
+#    error "__cpp_lib_hardened_basic_stacktrace should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string
+#    error "__cpp_lib_hardened_basic_string should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string_view
+#    error "__cpp_lib_hardened_basic_string_view should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_bitset
+#    error "__cpp_lib_hardened_bitset should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_common_iterator
+#    error "__cpp_lib_hardened_common_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_counted_iterator
+#    error "__cpp_lib_hardened_counted_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_deque
+#    error "__cpp_lib_hardened_deque should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_expected
+#    error "__cpp_lib_hardened_expected should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_forward_list
+#    error "__cpp_lib_hardened_forward_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_list
+#    error "__cpp_lib_hardened_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_mdspan
+#    error "__cpp_lib_hardened_mdspan should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_optional
+#    error "__cpp_lib_hardened_optional should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_span
+#    error "__cpp_lib_hardened_span should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_valarray
+#    error "__cpp_lib_hardened_valarray should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_vector
+#    error "__cpp_lib_hardened_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_view_interface
+#    error "__cpp_lib_hardened_view_interface should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_hardware_interference_size
@@ -3790,6 +4785,10 @@
 #    error "__cpp_lib_hazard_pointer should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_hive
+#    error "__cpp_lib_hive should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_hypot
 #    error "__cpp_lib_hypot should be defined in c++20"
 #  endif
@@ -3802,6 +4801,17 @@
 #  endif
 #  if __cpp_lib_incomplete_container_elements != 201505L
 #    error "__cpp_lib_incomplete_container_elements should have the value 201505L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should be defined in c++20"
+#  endif
+#  if __cpp_lib_initializer_list != 202511L
+#    error "__cpp_lib_initializer_list should have the value 202511L in c++20"
 #  endif
 
 #  ifdef __cpp_lib_inplace_vector
@@ -3934,6 +4944,10 @@
 #    error "__cpp_lib_is_scoped_enum should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_is_structural
+#    error "__cpp_lib_is_structural should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_is_sufficiently_aligned
 #    error "__cpp_lib_is_sufficiently_aligned should not be defined before c++26"
 #  endif
@@ -4025,6 +5039,10 @@
 #    error "__cpp_lib_make_unique should have the value 201304L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_map_lookup
+#    error "__cpp_lib_map_lookup should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_map_try_emplace
 #    error "__cpp_lib_map_try_emplace should be defined in c++20"
 #  endif
@@ -4054,6 +5072,10 @@
 
 #  ifdef __cpp_lib_mdspan
 #    error "__cpp_lib_mdspan should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_mdspan_copy
+#    error "__cpp_lib_mdspan_copy should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
@@ -4112,6 +5134,10 @@
 #    error "__cpp_lib_null_iterators should have the value 201304L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_observable_checkpoint
+#    error "__cpp_lib_observable_checkpoint should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_optional
 #    error "__cpp_lib_optional should be defined in c++20"
 #  endif
@@ -4127,7 +5153,7 @@
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++20"
 #    endif
@@ -4136,12 +5162,24 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_parallel_scheduler
+#    error "__cpp_lib_parallel_scheduler should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_philox_engine
 #    error "__cpp_lib_philox_engine should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
@@ -4185,8 +5223,20 @@
 #    error "__cpp_lib_ranges_as_const should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_ranges_as_input
+#    error "__cpp_lib_ranges_as_input should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_ranges_as_rvalue
 #    error "__cpp_lib_ranges_as_rvalue should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cache_latest
+#    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_ranges_chunk
@@ -4207,6 +5257,10 @@
 
 #  ifdef __cpp_lib_ranges_enumerate
 #    error "__cpp_lib_ranges_enumerate should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_filter
+#    error "__cpp_lib_ranges_filter should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_ranges_find_last
@@ -4231,6 +5285,14 @@
 
 #  ifdef __cpp_lib_ranges_repeat
 #    error "__cpp_lib_ranges_repeat should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_reserve_hint
+#    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_ranges_slide
@@ -4385,6 +5447,26 @@
 #    error "__cpp_lib_shift should have the value 201806L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_simd
+#    error "__cpp_lib_simd should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_simd_bitops
+#    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_complex
+#    error "__cpp_lib_simd_complex should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_permutations
+#    error "__cpp_lib_simd_permutations should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_smart_ptr_for_overwrite
 #    error "__cpp_lib_smart_ptr_for_overwrite should be defined in c++20"
 #  endif
@@ -4433,6 +5515,14 @@
 #    error "__cpp_lib_stacktrace should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifndef __cpp_lib_starts_ends_with
 #    error "__cpp_lib_starts_ends_with should be defined in c++20"
 #  endif
@@ -4442,6 +5532,14 @@
 
 #  ifdef __cpp_lib_stdatomic_h
 #    error "__cpp_lib_stdatomic_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdbit_h
+#    error "__cpp_lib_stdbit_h should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_stdckdint_h
+#    error "__cpp_lib_stdckdint_h should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_string_contains
@@ -4470,6 +5568,10 @@
 #    error "__cpp_lib_string_view should have the value 201803L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_submdspan
 #    error "__cpp_lib_submdspan should not be defined before c++26"
 #  endif
@@ -4487,8 +5589,16 @@
 #    endif
 #  endif
 
+#  ifdef __cpp_lib_task
+#    error "__cpp_lib_task should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_text_encoding
 #    error "__cpp_lib_text_encoding should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_thread_attributes
+#    error "__cpp_lib_thread_attributes should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_three_way_comparison
@@ -4572,6 +5682,10 @@
 #    error "__cpp_lib_type_identity should have the value 201806L in c++20"
 #  endif
 
+#  ifdef __cpp_lib_type_order
+#    error "__cpp_lib_type_order should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_type_trait_variable_templates
 #    error "__cpp_lib_type_trait_variable_templates should be defined in c++20"
 #  endif
@@ -4604,11 +5718,22 @@
 #    error "__cpp_lib_unwrap_ref should have the value 201811L in c++20"
 #  endif
 
+#  ifndef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should be defined in c++20"
+#  endif
+#  if __cpp_lib_valarray != 202511L
+#    error "__cpp_lib_valarray should have the value 202511L in c++20"
+#  endif
+
 #  ifndef __cpp_lib_variant
 #    error "__cpp_lib_variant should be defined in c++20"
 #  endif
 #  if __cpp_lib_variant != 202106L
 #    error "__cpp_lib_variant should have the value 202106L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_void_t
@@ -4634,6 +5759,23 @@
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should be defined in c++23"
+#    endif
+#    if __cpp_lib_algorithm_iterator_requirements != 202207L
+#      error "__cpp_lib_algorithm_iterator_requirements should have the value 202207L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifdef __cpp_lib_aligned_accessor
 #    error "__cpp_lib_aligned_accessor should not be defined before c++26"
 #  endif
@@ -4657,6 +5799,10 @@
 #  endif
 #  if __cpp_lib_any != 201606L
 #    error "__cpp_lib_any should have the value 201606L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_apply
@@ -4734,6 +5880,10 @@
 
 #  ifdef __cpp_lib_atomic_min_max
 #    error "__cpp_lib_atomic_min_max should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_atomic_reductions
+#    error "__cpp_lib_atomic_reductions should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_atomic_ref
@@ -4884,6 +6034,10 @@
 #    error "__cpp_lib_clamp should have the value 201603L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_common_reference
 #    error "__cpp_lib_common_reference should be defined in c++23"
 #  endif
@@ -4923,6 +6077,10 @@
 #    error "__cpp_lib_constexpr_algorithms should have the value 201806L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_atomic
+#    error "__cpp_lib_constexpr_atomic should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_bitset
 #    error "__cpp_lib_constexpr_bitset should be defined in c++23"
 #  endif
@@ -4957,11 +6115,19 @@
 #    error "__cpp_lib_constexpr_complex should have the value 201711L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_deque
+#    error "__cpp_lib_constexpr_deque should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_dynamic_alloc
 #    error "__cpp_lib_constexpr_dynamic_alloc should be defined in c++23"
 #  endif
 #  if __cpp_lib_constexpr_dynamic_alloc != 201907L
 #    error "__cpp_lib_constexpr_dynamic_alloc should have the value 201907L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_exceptions
+#    error "__cpp_lib_constexpr_exceptions should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_flat_map
@@ -4970,6 +6136,10 @@
 
 #  ifdef __cpp_lib_constexpr_flat_set
 #    error "__cpp_lib_constexpr_flat_set should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_format
+#    error "__cpp_lib_constexpr_format should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_constexpr_forward_list
@@ -4981,6 +6151,10 @@
 #  endif
 #  if __cpp_lib_constexpr_functional != 201907L
 #    error "__cpp_lib_constexpr_functional should have the value 201907L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_inplace_vector
+#    error "__cpp_lib_constexpr_inplace_vector should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_constexpr_iterator
@@ -5024,6 +6198,10 @@
 #    error "__cpp_lib_constexpr_set should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_stack
+#    error "__cpp_lib_constexpr_stack should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_string
 #    error "__cpp_lib_constexpr_string should be defined in c++23"
 #  endif
@@ -5052,6 +6230,14 @@
 #    error "__cpp_lib_constexpr_typeinfo should have the value 202106L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_constexpr_unordered_map
+#    error "__cpp_lib_constexpr_unordered_map should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_constexpr_unordered_set
+#    error "__cpp_lib_constexpr_unordered_set should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_constexpr_utility
 #    error "__cpp_lib_constexpr_utility should be defined in c++23"
 #  endif
@@ -5077,6 +6263,10 @@
 #    error "__cpp_lib_containers_ranges should have the value 202202L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_contracts
+#    error "__cpp_lib_contracts should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_copyable_function
 #    error "__cpp_lib_copyable_function should not be defined before c++26"
 #  endif
@@ -5088,12 +6278,23 @@
 #    error "__cpp_lib_coroutine should have the value 201902L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_counting_scope
+#    error "__cpp_lib_counting_scope should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_debugging
 #    error "__cpp_lib_debugging should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_default_template_type_for_algorithm_values
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++23"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++23"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -5130,6 +6331,10 @@
 #    error "__cpp_lib_erase_if should have the value 202002L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_exception_ptr_cast
+#    error "__cpp_lib_exception_ptr_cast should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_exchange_function
 #    error "__cpp_lib_exchange_function should be defined in c++23"
 #  endif
@@ -5137,7 +6342,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++23"
 #    endif
@@ -5146,7 +6351,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -5195,6 +6400,10 @@
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -5286,6 +6495,19 @@
 #    error "__cpp_lib_generate_random should not be defined before c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_generator
+#      error "__cpp_lib_generator should be defined in c++23"
+#    endif
+#    if __cpp_lib_generator != 202207L
+#      error "__cpp_lib_generator should have the value 202207L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_generator
+#      error "__cpp_lib_generator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_generic_associative_lookup
 #    error "__cpp_lib_generic_associative_lookup should be defined in c++23"
 #  endif
@@ -5298,6 +6520,82 @@
 #  endif
 #  if __cpp_lib_generic_unordered_lookup != 201811L
 #    error "__cpp_lib_generic_unordered_lookup should have the value 201811L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_hardened_array
+#    error "__cpp_lib_hardened_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_stacktrace
+#    error "__cpp_lib_hardened_basic_stacktrace should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string
+#    error "__cpp_lib_hardened_basic_string should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_basic_string_view
+#    error "__cpp_lib_hardened_basic_string_view should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_bitset
+#    error "__cpp_lib_hardened_bitset should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_common_iterator
+#    error "__cpp_lib_hardened_common_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_counted_iterator
+#    error "__cpp_lib_hardened_counted_iterator should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_deque
+#    error "__cpp_lib_hardened_deque should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_expected
+#    error "__cpp_lib_hardened_expected should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_forward_list
+#    error "__cpp_lib_hardened_forward_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_inplace_vector
+#    error "__cpp_lib_hardened_inplace_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_list
+#    error "__cpp_lib_hardened_list should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_mdspan
+#    error "__cpp_lib_hardened_mdspan should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_optional
+#    error "__cpp_lib_hardened_optional should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_span
+#    error "__cpp_lib_hardened_span should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_valarray
+#    error "__cpp_lib_hardened_valarray should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_vector
+#    error "__cpp_lib_hardened_vector should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_hardened_view_interface
+#    error "__cpp_lib_hardened_view_interface should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_hardware_interference_size
@@ -5318,6 +6616,10 @@
 #    error "__cpp_lib_hazard_pointer should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_hive
+#    error "__cpp_lib_hive should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_hypot
 #    error "__cpp_lib_hypot should be defined in c++23"
 #  endif
@@ -5330,6 +6632,17 @@
 #  endif
 #  if __cpp_lib_incomplete_container_elements != 201505L
 #    error "__cpp_lib_incomplete_container_elements should have the value 201505L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should be defined in c++23"
+#  endif
+#  if __cpp_lib_initializer_list != 202511L
+#    error "__cpp_lib_initializer_list should have the value 202511L in c++23"
 #  endif
 
 #  ifdef __cpp_lib_inplace_vector
@@ -5480,6 +6793,10 @@
 #    error "__cpp_lib_is_scoped_enum should have the value 202011L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_is_structural
+#    error "__cpp_lib_is_structural should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_is_sufficiently_aligned
 #    error "__cpp_lib_is_sufficiently_aligned should not be defined before c++26"
 #  endif
@@ -5571,6 +6888,10 @@
 #    error "__cpp_lib_make_unique should have the value 201304L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_map_lookup
+#    error "__cpp_lib_map_lookup should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_map_try_emplace
 #    error "__cpp_lib_map_try_emplace should be defined in c++23"
 #  endif
@@ -5603,6 +6924,10 @@
 #  endif
 #  if __cpp_lib_mdspan != 202207L
 #    error "__cpp_lib_mdspan should have the value 202207L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_mdspan_copy
+#    error "__cpp_lib_mdspan_copy should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
@@ -5673,6 +6998,10 @@
 #    error "__cpp_lib_null_iterators should have the value 201304L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_observable_checkpoint
+#    error "__cpp_lib_observable_checkpoint should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_optional
 #    error "__cpp_lib_optional should be defined in c++23"
 #  endif
@@ -5691,7 +7020,7 @@
 #    error "__cpp_lib_out_ptr should have the value 202106L in c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++23"
 #    endif
@@ -5700,12 +7029,24 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_parallel_scheduler
+#    error "__cpp_lib_parallel_scheduler should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_philox_engine
 #    error "__cpp_lib_philox_engine should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
@@ -5767,11 +7108,26 @@
 #    endif
 #  endif
 
+#  ifdef __cpp_lib_ranges_as_input
+#    error "__cpp_lib_ranges_as_input should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_ranges_as_rvalue
 #    error "__cpp_lib_ranges_as_rvalue should be defined in c++23"
 #  endif
 #  if __cpp_lib_ranges_as_rvalue != 202207L
 #    error "__cpp_lib_ranges_as_rvalue should have the value 202207L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_cache_latest
+#    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
+#  endif
+
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++23"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++23"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -5812,6 +7168,10 @@
 #    error "__cpp_lib_ranges_enumerate should have the value 202302L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_ranges_filter
+#    error "__cpp_lib_ranges_filter should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_ranges_find_last
 #    error "__cpp_lib_ranges_find_last should be defined in c++23"
 #  endif
@@ -5849,6 +7209,14 @@
 #  endif
 #  if __cpp_lib_ranges_repeat != 202207L
 #    error "__cpp_lib_ranges_repeat should have the value 202207L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_ranges_reserve_hint
+#    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -6033,6 +7401,26 @@
 #    error "__cpp_lib_shift should have the value 202202L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_simd
+#    error "__cpp_lib_simd should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_simd_bitops
+#    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_complex
+#    error "__cpp_lib_simd_complex should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_permutations
+#    error "__cpp_lib_simd_permutations should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_smart_ptr_for_overwrite
 #    error "__cpp_lib_smart_ptr_for_overwrite should be defined in c++23"
 #  endif
@@ -6099,6 +7487,23 @@
 #    endif
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should be defined in c++23"
+#    endif
+#    if __cpp_lib_start_lifetime_as != 202207L
+#      error "__cpp_lib_start_lifetime_as should have the value 202207L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_starts_ends_with
 #    error "__cpp_lib_starts_ends_with should be defined in c++23"
 #  endif
@@ -6111,6 +7516,32 @@
 #  endif
 #  if __cpp_lib_stdatomic_h != 202011L
 #    error "__cpp_lib_stdatomic_h should have the value 202011L in c++23"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stdbit_h
+#      error "__cpp_lib_stdbit_h should be defined in c++23"
+#    endif
+#    if __cpp_lib_stdbit_h != 202603L
+#      error "__cpp_lib_stdbit_h should have the value 202603L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_stdbit_h
+#      error "__cpp_lib_stdbit_h should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stdckdint_h
+#      error "__cpp_lib_stdckdint_h should be defined in c++23"
+#    endif
+#    if __cpp_lib_stdckdint_h != 202603L
+#      error "__cpp_lib_stdckdint_h should have the value 202603L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_stdckdint_h
+#      error "__cpp_lib_stdckdint_h should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_string_contains
@@ -6145,6 +7576,10 @@
 #    error "__cpp_lib_string_view should have the value 201803L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_submdspan
 #    error "__cpp_lib_submdspan should not be defined before c++26"
 #  endif
@@ -6162,8 +7597,16 @@
 #    endif
 #  endif
 
+#  ifdef __cpp_lib_task
+#    error "__cpp_lib_task should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_text_encoding
 #    error "__cpp_lib_text_encoding should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_thread_attributes
+#    error "__cpp_lib_thread_attributes should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_three_way_comparison
@@ -6259,6 +7702,10 @@
 #    error "__cpp_lib_type_identity should have the value 201806L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_type_order
+#    error "__cpp_lib_type_order should not be defined before c++26"
+#  endif
+
 #  ifndef __cpp_lib_type_trait_variable_templates
 #    error "__cpp_lib_type_trait_variable_templates should be defined in c++23"
 #  endif
@@ -6294,11 +7741,22 @@
 #    error "__cpp_lib_unwrap_ref should have the value 201811L in c++23"
 #  endif
 
+#  ifndef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should be defined in c++23"
+#  endif
+#  if __cpp_lib_valarray != 202511L
+#    error "__cpp_lib_valarray should have the value 202511L in c++23"
+#  endif
+
 #  ifndef __cpp_lib_variant
 #    error "__cpp_lib_variant should be defined in c++23"
 #  endif
 #  if __cpp_lib_variant != 202106L
 #    error "__cpp_lib_variant should have the value 202106L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_void_t
@@ -6308,7 +7766,7 @@
 #    error "__cpp_lib_void_t should have the value 201411L in c++23"
 #  endif
 
-#elif TEST_STD_VER > 23
+#elif TEST_STD_VER == 26
 
 #  ifndef __cpp_lib_adaptor_iterator_pair_constructor
 #    error "__cpp_lib_adaptor_iterator_pair_constructor should be defined in c++26"
@@ -6322,6 +7780,32 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should be defined in c++26"
+#    endif
+#    if __cpp_lib_algorithm_default_value_type != 202603L
+#      error "__cpp_lib_algorithm_default_value_type should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should be defined in c++26"
+#    endif
+#    if __cpp_lib_algorithm_iterator_requirements != 202207L
+#      error "__cpp_lib_algorithm_iterator_requirements should have the value 202207L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_aligned_accessor
@@ -6350,6 +7834,10 @@
 #  endif
 #  if __cpp_lib_any != 201606L
 #    error "__cpp_lib_any should have the value 201606L in c++26"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_apply
@@ -6439,6 +7927,19 @@
 #  endif
 #  if __cpp_lib_atomic_min_max != 202403L
 #    error "__cpp_lib_atomic_min_max should have the value 202403L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_atomic_reductions
+#      error "__cpp_lib_atomic_reductions should be defined in c++26"
+#    endif
+#    if __cpp_lib_atomic_reductions != 202506L
+#      error "__cpp_lib_atomic_reductions should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_atomic_reductions
+#      error "__cpp_lib_atomic_reductions should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_atomic_ref
@@ -6592,6 +8093,10 @@
 #    error "__cpp_lib_clamp should have the value 201603L in c++26"
 #  endif
 
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_common_reference
 #    error "__cpp_lib_common_reference should be defined in c++26"
 #  endif
@@ -6634,6 +8139,19 @@
 #    error "__cpp_lib_constexpr_algorithms should have the value 202306L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_atomic
+#      error "__cpp_lib_constexpr_atomic should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_atomic != 202411L
+#      error "__cpp_lib_constexpr_atomic should have the value 202411L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_atomic
+#      error "__cpp_lib_constexpr_atomic should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_constexpr_bitset
 #    error "__cpp_lib_constexpr_bitset should be defined in c++26"
 #  endif
@@ -6668,11 +8186,37 @@
 #    error "__cpp_lib_constexpr_complex should have the value 201711L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_deque
+#      error "__cpp_lib_constexpr_deque should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_deque != 202502L
+#      error "__cpp_lib_constexpr_deque should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_deque
+#      error "__cpp_lib_constexpr_deque should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_constexpr_dynamic_alloc
 #    error "__cpp_lib_constexpr_dynamic_alloc should be defined in c++26"
 #  endif
 #  if __cpp_lib_constexpr_dynamic_alloc != 201907L
 #    error "__cpp_lib_constexpr_dynamic_alloc should have the value 201907L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_exceptions
+#      error "__cpp_lib_constexpr_exceptions should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_exceptions != 202411L
+#      error "__cpp_lib_constexpr_exceptions should have the value 202411L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_exceptions
+#      error "__cpp_lib_constexpr_exceptions should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_constexpr_flat_map
@@ -6689,6 +8233,19 @@
 #    error "__cpp_lib_constexpr_flat_set should have the value 202502L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_format
+#      error "__cpp_lib_constexpr_format should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_format != 202511L
+#      error "__cpp_lib_constexpr_format should have the value 202511L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_format
+#      error "__cpp_lib_constexpr_format should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_constexpr_forward_list
 #    error "__cpp_lib_constexpr_forward_list should be defined in c++26"
 #  endif
@@ -6701,6 +8258,19 @@
 #  endif
 #  if __cpp_lib_constexpr_functional != 201907L
 #    error "__cpp_lib_constexpr_functional should have the value 201907L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_inplace_vector != 202502L
+#      error "__cpp_lib_constexpr_inplace_vector should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_constexpr_iterator
@@ -6751,11 +8321,17 @@
 #    error "__cpp_lib_constexpr_numeric should have the value 201911L in c++26"
 #  endif
 
-#  ifndef __cpp_lib_constexpr_queue
-#    error "__cpp_lib_constexpr_queue should be defined in c++26"
-#  endif
-#  if __cpp_lib_constexpr_queue != 202502L
-#    error "__cpp_lib_constexpr_queue should have the value 202502L in c++26"
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_queue
+#      error "__cpp_lib_constexpr_queue should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_queue != 202502L
+#      error "__cpp_lib_constexpr_queue should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_queue
+#      error "__cpp_lib_constexpr_queue should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_constexpr_set
@@ -6763,6 +8339,19 @@
 #  endif
 #  if __cpp_lib_constexpr_set != 202502L
 #    error "__cpp_lib_constexpr_set should have the value 202502L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_stack
+#      error "__cpp_lib_constexpr_stack should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_stack != 202502L
+#      error "__cpp_lib_constexpr_stack should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_stack
+#      error "__cpp_lib_constexpr_stack should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_constexpr_string
@@ -6791,6 +8380,32 @@
 #  endif
 #  if __cpp_lib_constexpr_typeinfo != 202106L
 #    error "__cpp_lib_constexpr_typeinfo should have the value 202106L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_unordered_map
+#      error "__cpp_lib_constexpr_unordered_map should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_unordered_map != 202502L
+#      error "__cpp_lib_constexpr_unordered_map should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_unordered_map
+#      error "__cpp_lib_constexpr_unordered_map should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_unordered_set
+#      error "__cpp_lib_constexpr_unordered_set should be defined in c++26"
+#    endif
+#    if __cpp_lib_constexpr_unordered_set != 202502L
+#      error "__cpp_lib_constexpr_unordered_set should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_unordered_set
+#      error "__cpp_lib_constexpr_unordered_set should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_constexpr_utility
@@ -6822,6 +8437,19 @@
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_contracts
+#      error "__cpp_lib_contracts should be defined in c++26"
+#    endif
+#    if __cpp_lib_contracts != 202502L
+#      error "__cpp_lib_contracts should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_contracts
+#      error "__cpp_lib_contracts should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_copyable_function
 #      error "__cpp_lib_copyable_function should be defined in c++26"
 #    endif
@@ -6842,15 +8470,28 @@
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_counting_scope
+#      error "__cpp_lib_counting_scope should be defined in c++26"
+#    endif
+#    if __cpp_lib_counting_scope != 202506L
+#      error "__cpp_lib_counting_scope should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_counting_scope
+#      error "__cpp_lib_counting_scope should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_DEBUGGING
 #    ifndef __cpp_lib_debugging
 #      error "__cpp_lib_debugging should be defined in c++26"
 #    endif
-#    if __cpp_lib_debugging != 202311L
-#      error "__cpp_lib_debugging should have the value 202311L in c++26"
+#    if __cpp_lib_debugging != 202403L
+#      error "__cpp_lib_debugging should have the value 202403L in c++26"
 #    endif
 #  else
 #    ifdef __cpp_lib_debugging
-#      error "__cpp_lib_debugging should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_debugging should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_DEBUGGING' is not met!"
 #    endif
 #  endif
 
@@ -6865,6 +8506,13 @@
 #    ifdef __cpp_lib_default_template_type_for_algorithm_values
 #      error "__cpp_lib_default_template_type_for_algorithm_values should not be defined because it is unimplemented in libc++!"
 #    endif
+#  endif
+
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++26"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++26"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -6901,6 +8549,19 @@
 #    error "__cpp_lib_erase_if should have the value 202002L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_exception_ptr_cast
+#      error "__cpp_lib_exception_ptr_cast should be defined in c++26"
+#    endif
+#    if __cpp_lib_exception_ptr_cast != 202506L
+#      error "__cpp_lib_exception_ptr_cast should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_exception_ptr_cast
+#      error "__cpp_lib_exception_ptr_cast should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_exchange_function
 #    error "__cpp_lib_exchange_function should be defined in c++26"
 #  endif
@@ -6908,7 +8569,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++26"
 #    endif
@@ -6917,7 +8578,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -6965,6 +8626,19 @@
 #  else
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should be defined in c++26"
+#    endif
+#    if __cpp_lib_format_error_code != 202606L
+#      error "__cpp_lib_format_error_code should have the value 202606L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -7159,6 +8833,19 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_generator
+#      error "__cpp_lib_generator should be defined in c++26"
+#    endif
+#    if __cpp_lib_generator != 202207L
+#      error "__cpp_lib_generator should have the value 202207L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_generator
+#      error "__cpp_lib_generator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_generic_associative_lookup
 #    error "__cpp_lib_generic_associative_lookup should be defined in c++26"
 #  endif
@@ -7171,6 +8858,253 @@
 #  endif
 #  if __cpp_lib_generic_unordered_lookup != 201811L
 #    error "__cpp_lib_generic_unordered_lookup should have the value 201811L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_array
+#      error "__cpp_lib_hardened_array should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_array != 202502L
+#      error "__cpp_lib_hardened_array should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_array
+#      error "__cpp_lib_hardened_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_basic_stacktrace
+#      error "__cpp_lib_hardened_basic_stacktrace should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_basic_stacktrace != 202506L
+#      error "__cpp_lib_hardened_basic_stacktrace should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_basic_stacktrace
+#      error "__cpp_lib_hardened_basic_stacktrace should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_basic_string
+#      error "__cpp_lib_hardened_basic_string should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_basic_string != 202502L
+#      error "__cpp_lib_hardened_basic_string should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_basic_string
+#      error "__cpp_lib_hardened_basic_string should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_basic_string_view
+#      error "__cpp_lib_hardened_basic_string_view should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_basic_string_view != 202502L
+#      error "__cpp_lib_hardened_basic_string_view should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_basic_string_view
+#      error "__cpp_lib_hardened_basic_string_view should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_bitset
+#      error "__cpp_lib_hardened_bitset should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_bitset != 202502L
+#      error "__cpp_lib_hardened_bitset should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_bitset
+#      error "__cpp_lib_hardened_bitset should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_common_iterator
+#      error "__cpp_lib_hardened_common_iterator should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_common_iterator != 202506L
+#      error "__cpp_lib_hardened_common_iterator should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_common_iterator
+#      error "__cpp_lib_hardened_common_iterator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_counted_iterator
+#      error "__cpp_lib_hardened_counted_iterator should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_counted_iterator != 202506L
+#      error "__cpp_lib_hardened_counted_iterator should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_counted_iterator
+#      error "__cpp_lib_hardened_counted_iterator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_deque
+#      error "__cpp_lib_hardened_deque should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_deque != 202502L
+#      error "__cpp_lib_hardened_deque should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_deque
+#      error "__cpp_lib_hardened_deque should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_expected
+#      error "__cpp_lib_hardened_expected should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_expected != 202502L
+#      error "__cpp_lib_hardened_expected should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_expected
+#      error "__cpp_lib_hardened_expected should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_forward_list
+#      error "__cpp_lib_hardened_forward_list should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_forward_list != 202502L
+#      error "__cpp_lib_hardened_forward_list should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_forward_list
+#      error "__cpp_lib_hardened_forward_list should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_inplace_vector != 202502L
+#      error "__cpp_lib_hardened_inplace_vector should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_list
+#      error "__cpp_lib_hardened_list should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_list != 202502L
+#      error "__cpp_lib_hardened_list should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_list
+#      error "__cpp_lib_hardened_list should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_mdspan
+#      error "__cpp_lib_hardened_mdspan should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_mdspan != 202502L
+#      error "__cpp_lib_hardened_mdspan should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_mdspan
+#      error "__cpp_lib_hardened_mdspan should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_optional
+#      error "__cpp_lib_hardened_optional should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_optional != 202502L
+#      error "__cpp_lib_hardened_optional should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_optional
+#      error "__cpp_lib_hardened_optional should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_shared_ptr_array != 202506L
+#      error "__cpp_lib_hardened_shared_ptr_array should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_span
+#      error "__cpp_lib_hardened_span should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_span != 202502L
+#      error "__cpp_lib_hardened_span should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_span
+#      error "__cpp_lib_hardened_span should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_valarray
+#      error "__cpp_lib_hardened_valarray should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_valarray != 202502L
+#      error "__cpp_lib_hardened_valarray should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_valarray
+#      error "__cpp_lib_hardened_valarray should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_vector
+#      error "__cpp_lib_hardened_vector should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_vector != 202502L
+#      error "__cpp_lib_hardened_vector should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_vector
+#      error "__cpp_lib_hardened_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_view_interface
+#      error "__cpp_lib_hardened_view_interface should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_view_interface != 202506L
+#      error "__cpp_lib_hardened_view_interface should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_view_interface
+#      error "__cpp_lib_hardened_view_interface should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_hardware_interference_size
@@ -7200,6 +9134,19 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hive
+#      error "__cpp_lib_hive should be defined in c++26"
+#    endif
+#    if __cpp_lib_hive != 202502L
+#      error "__cpp_lib_hive should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hive
+#      error "__cpp_lib_hive should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_hypot
 #    error "__cpp_lib_hypot should be defined in c++26"
 #  endif
@@ -7215,11 +9162,31 @@
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should be defined in c++26"
+#    endif
+#    if __cpp_lib_indirect != 202502L
+#      error "__cpp_lib_indirect should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should be defined in c++26"
+#  endif
+#  if __cpp_lib_initializer_list != 202511L
+#    error "__cpp_lib_initializer_list should have the value 202511L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_inplace_vector
 #      error "__cpp_lib_inplace_vector should be defined in c++26"
 #    endif
-#    if __cpp_lib_inplace_vector != 202406L
-#      error "__cpp_lib_inplace_vector should have the value 202406L in c++26"
+#    if __cpp_lib_inplace_vector != 202603L
+#      error "__cpp_lib_inplace_vector should have the value 202603L in c++26"
 #    endif
 #  else
 #    ifdef __cpp_lib_inplace_vector
@@ -7371,6 +9338,19 @@
 #    error "__cpp_lib_is_scoped_enum should have the value 202011L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_is_structural
+#      error "__cpp_lib_is_structural should be defined in c++26"
+#    endif
+#    if __cpp_lib_is_structural != 202603L
+#      error "__cpp_lib_is_structural should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_structural
+#      error "__cpp_lib_is_structural should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_is_sufficiently_aligned
 #    error "__cpp_lib_is_sufficiently_aligned should be defined in c++26"
 #  endif
@@ -7402,8 +9382,8 @@
 #    ifndef __cpp_lib_is_within_lifetime
 #      error "__cpp_lib_is_within_lifetime should be defined in c++26"
 #    endif
-#    if __cpp_lib_is_within_lifetime != 202306L
-#      error "__cpp_lib_is_within_lifetime should have the value 202306L in c++26"
+#    if __cpp_lib_is_within_lifetime != 202603L
+#      error "__cpp_lib_is_within_lifetime should have the value 202603L in c++26"
 #    endif
 #  else
 #    ifdef __cpp_lib_is_within_lifetime
@@ -7492,6 +9472,10 @@
 #    error "__cpp_lib_make_unique should have the value 201304L in c++26"
 #  endif
 
+#  ifdef __cpp_lib_map_lookup
+#    error "__cpp_lib_map_lookup should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_map_try_emplace
 #    error "__cpp_lib_map_try_emplace should be defined in c++26"
 #  endif
@@ -7524,6 +9508,10 @@
 #  endif
 #  if __cpp_lib_mdspan != 202406L
 #    error "__cpp_lib_mdspan should have the value 202406L in c++26"
+#  endif
+
+#  ifdef __cpp_lib_mdspan_copy
+#    error "__cpp_lib_mdspan_copy should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
@@ -7594,6 +9582,19 @@
 #    error "__cpp_lib_null_iterators should have the value 201304L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_observable_checkpoint
+#      error "__cpp_lib_observable_checkpoint should be defined in c++26"
+#    endif
+#    if __cpp_lib_observable_checkpoint != 202506L
+#      error "__cpp_lib_observable_checkpoint should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_observable_checkpoint
+#      error "__cpp_lib_observable_checkpoint should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_optional
 #    error "__cpp_lib_optional should be defined in c++26"
 #  endif
@@ -7621,7 +9622,7 @@
 #    error "__cpp_lib_out_ptr should have the value 202311L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++26"
 #    endif
@@ -7630,7 +9631,20 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_parallel_scheduler
+#      error "__cpp_lib_parallel_scheduler should be defined in c++26"
+#    endif
+#    if __cpp_lib_parallel_scheduler != 202506L
+#      error "__cpp_lib_parallel_scheduler should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_parallel_scheduler
+#      error "__cpp_lib_parallel_scheduler should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -7644,6 +9658,23 @@
 #  else
 #    ifdef __cpp_lib_philox_engine
 #      error "__cpp_lib_philox_engine should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should be defined in c++26"
+#    endif
+#    if __cpp_lib_polymorphic != 202502L
+#      error "__cpp_lib_polymorphic should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -7706,11 +9737,44 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_as_input
+#      error "__cpp_lib_ranges_as_input should be defined in c++26"
+#    endif
+#    if __cpp_lib_ranges_as_input != 202502L
+#      error "__cpp_lib_ranges_as_input should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_as_input
+#      error "__cpp_lib_ranges_as_input should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_ranges_as_rvalue
 #    error "__cpp_lib_ranges_as_rvalue should be defined in c++26"
 #  endif
 #  if __cpp_lib_ranges_as_rvalue != 202207L
 #    error "__cpp_lib_ranges_as_rvalue should have the value 202207L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_cache_latest
+#      error "__cpp_lib_ranges_cache_latest should be defined in c++26"
+#    endif
+#    if __cpp_lib_ranges_cache_latest != 202411L
+#      error "__cpp_lib_ranges_cache_latest should have the value 202411L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_cache_latest
+#      error "__cpp_lib_ranges_cache_latest should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++26"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -7754,6 +9818,19 @@
 #    error "__cpp_lib_ranges_enumerate should have the value 202302L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_filter
+#      error "__cpp_lib_ranges_filter should be defined in c++26"
+#    endif
+#    if __cpp_lib_ranges_filter != 202603L
+#      error "__cpp_lib_ranges_filter should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_filter
+#      error "__cpp_lib_ranges_filter should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_ranges_find_last
 #    error "__cpp_lib_ranges_find_last should be defined in c++26"
 #  endif
@@ -7794,6 +9871,23 @@
 #  endif
 #  if __cpp_lib_ranges_repeat != 202207L
 #    error "__cpp_lib_ranges_repeat should have the value 202207L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_reserve_hint
+#      error "__cpp_lib_ranges_reserve_hint should be defined in c++26"
+#    endif
+#    if __cpp_lib_ranges_reserve_hint != 202502L
+#      error "__cpp_lib_ranges_reserve_hint should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_reserve_hint
+#      error "__cpp_lib_ranges_reserve_hint should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -7851,7 +9945,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -7860,7 +9954,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 
@@ -8005,6 +10099,44 @@
 #    error "__cpp_lib_shift should have the value 202202L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd
+#      error "__cpp_lib_simd should be defined in c++26"
+#    endif
+#    if __cpp_lib_simd != 202411L
+#      error "__cpp_lib_simd should have the value 202411L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd
+#      error "__cpp_lib_simd should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifdef __cpp_lib_simd_bitops
+#    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_complex
+#    error "__cpp_lib_simd_complex should not be defined before c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd_permutations
+#      error "__cpp_lib_simd_permutations should be defined in c++26"
+#    endif
+#    if __cpp_lib_simd_permutations != 202506L
+#      error "__cpp_lib_simd_permutations should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd_permutations
+#      error "__cpp_lib_simd_permutations should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_smart_ptr_for_overwrite
 #    error "__cpp_lib_smart_ptr_for_overwrite should be defined in c++26"
 #  endif
@@ -8080,6 +10212,32 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should be defined in c++26"
+#    endif
+#    if __cpp_lib_start_lifetime != 202603L
+#      error "__cpp_lib_start_lifetime should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should be defined in c++26"
+#    endif
+#    if __cpp_lib_start_lifetime_as != 202207L
+#      error "__cpp_lib_start_lifetime_as should have the value 202207L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_starts_ends_with
 #    error "__cpp_lib_starts_ends_with should be defined in c++26"
 #  endif
@@ -8092,6 +10250,32 @@
 #  endif
 #  if __cpp_lib_stdatomic_h != 202011L
 #    error "__cpp_lib_stdatomic_h should have the value 202011L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stdbit_h
+#      error "__cpp_lib_stdbit_h should be defined in c++26"
+#    endif
+#    if __cpp_lib_stdbit_h != 202603L
+#      error "__cpp_lib_stdbit_h should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_stdbit_h
+#      error "__cpp_lib_stdbit_h should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stdckdint_h
+#      error "__cpp_lib_stdckdint_h should be defined in c++26"
+#    endif
+#    if __cpp_lib_stdckdint_h != 202603L
+#      error "__cpp_lib_stdckdint_h should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_stdckdint_h
+#      error "__cpp_lib_stdckdint_h should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_string_contains
@@ -8130,6 +10314,19 @@
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should be defined in c++26"
+#    endif
+#    if __cpp_lib_structural_types != 202611L
+#      error "__cpp_lib_structural_types should have the value 202611L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_submdspan
 #      error "__cpp_lib_submdspan should be defined in c++26"
 #    endif
@@ -8155,11 +10352,28 @@
 #    endif
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_task
+#      error "__cpp_lib_task should be defined in c++26"
+#    endif
+#    if __cpp_lib_task != 202506L
+#      error "__cpp_lib_task should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_task
+#      error "__cpp_lib_task should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_text_encoding
 #    error "__cpp_lib_text_encoding should be defined in c++26"
 #  endif
 #  if __cpp_lib_text_encoding != 202306L
 #    error "__cpp_lib_text_encoding should have the value 202306L in c++26"
+#  endif
+
+#  ifdef __cpp_lib_thread_attributes
+#    error "__cpp_lib_thread_attributes should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_three_way_comparison
@@ -8264,6 +10478,19 @@
 #    error "__cpp_lib_type_identity should have the value 201806L in c++26"
 #  endif
 
+#  if __has_builtin(__builtin_type_order)
+#    ifndef __cpp_lib_type_order
+#      error "__cpp_lib_type_order should be defined in c++26"
+#    endif
+#    if __cpp_lib_type_order != 202506L
+#      error "__cpp_lib_type_order should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_type_order
+#      error "__cpp_lib_type_order should not be defined when the requirement '__has_builtin(__builtin_type_order)' is not met!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_type_trait_variable_templates
 #    error "__cpp_lib_type_trait_variable_templates should be defined in c++26"
 #  endif
@@ -8299,11 +10526,22 @@
 #    error "__cpp_lib_unwrap_ref should have the value 201811L in c++26"
 #  endif
 
+#  ifndef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should be defined in c++26"
+#  endif
+#  if __cpp_lib_valarray != 202511L
+#    error "__cpp_lib_valarray should have the value 202511L in c++26"
+#  endif
+
 #  ifndef __cpp_lib_variant
 #    error "__cpp_lib_variant should be defined in c++26"
 #  endif
 #  if __cpp_lib_variant != 202306L
 #    error "__cpp_lib_variant should have the value 202306L in c++26"
+#  endif
+
+#  ifdef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_void_t
@@ -8313,6 +10551,2884 @@
 #    error "__cpp_lib_void_t should have the value 201411L in c++26"
 #  endif
 
-#endif // TEST_STD_VER > 23
+#elif TEST_STD_VER > 26
+
+#  ifndef __cpp_lib_adaptor_iterator_pair_constructor
+#    error "__cpp_lib_adaptor_iterator_pair_constructor should be defined in c++29"
+#  endif
+#  if __cpp_lib_adaptor_iterator_pair_constructor != 202106L
+#    error "__cpp_lib_adaptor_iterator_pair_constructor should have the value 202106L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_addressof_constexpr
+#    error "__cpp_lib_addressof_constexpr should be defined in c++29"
+#  endif
+#  if __cpp_lib_addressof_constexpr != 201603L
+#    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should be defined in c++29"
+#    endif
+#    if __cpp_lib_algorithm_default_value_type != 202603L
+#      error "__cpp_lib_algorithm_default_value_type should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should be defined in c++29"
+#    endif
+#    if __cpp_lib_algorithm_iterator_requirements != 202207L
+#      error "__cpp_lib_algorithm_iterator_requirements should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_aligned_accessor
+#    error "__cpp_lib_aligned_accessor should be defined in c++29"
+#  endif
+#  if __cpp_lib_aligned_accessor != 202411L
+#    error "__cpp_lib_aligned_accessor should have the value 202411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_allocate_at_least
+#    error "__cpp_lib_allocate_at_least should be defined in c++29"
+#  endif
+#  if __cpp_lib_allocate_at_least != 202302L
+#    error "__cpp_lib_allocate_at_least should have the value 202302L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_allocator_traits_is_always_equal
+#    error "__cpp_lib_allocator_traits_is_always_equal should be defined in c++29"
+#  endif
+#  if __cpp_lib_allocator_traits_is_always_equal != 201411L
+#    error "__cpp_lib_allocator_traits_is_always_equal should have the value 201411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_any
+#    error "__cpp_lib_any should be defined in c++29"
+#  endif
+#  if __cpp_lib_any != 201606L
+#    error "__cpp_lib_any should have the value 201606L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_any_view
+#      error "__cpp_lib_any_view should be defined in c++29"
+#    endif
+#    if __cpp_lib_any_view != 202611L
+#      error "__cpp_lib_any_view should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_any_view
+#      error "__cpp_lib_any_view should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_apply
+#    error "__cpp_lib_apply should be defined in c++29"
+#  endif
+#  if __cpp_lib_apply != 201603L
+#    error "__cpp_lib_apply should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_array_constexpr
+#    error "__cpp_lib_array_constexpr should be defined in c++29"
+#  endif
+#  if __cpp_lib_array_constexpr != 201811L
+#    error "__cpp_lib_array_constexpr should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_as_const
+#    error "__cpp_lib_as_const should be defined in c++29"
+#  endif
+#  if __cpp_lib_as_const != 201510L
+#    error "__cpp_lib_as_const should have the value 201510L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_associative_heterogeneous_erasure
+#      error "__cpp_lib_associative_heterogeneous_erasure should be defined in c++29"
+#    endif
+#    if __cpp_lib_associative_heterogeneous_erasure != 202110L
+#      error "__cpp_lib_associative_heterogeneous_erasure should have the value 202110L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_associative_heterogeneous_erasure
+#      error "__cpp_lib_associative_heterogeneous_erasure should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_associative_heterogeneous_insertion
+#      error "__cpp_lib_associative_heterogeneous_insertion should be defined in c++29"
+#    endif
+#    if __cpp_lib_associative_heterogeneous_insertion != 202306L
+#      error "__cpp_lib_associative_heterogeneous_insertion should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_associative_heterogeneous_insertion
+#      error "__cpp_lib_associative_heterogeneous_insertion should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_assume_aligned
+#    error "__cpp_lib_assume_aligned should be defined in c++29"
+#  endif
+#  if __cpp_lib_assume_aligned != 201811L
+#    error "__cpp_lib_assume_aligned should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_atomic_flag_test
+#    error "__cpp_lib_atomic_flag_test should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_flag_test != 201907L
+#    error "__cpp_lib_atomic_flag_test should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_atomic_float
+#    error "__cpp_lib_atomic_float should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_float != 201711L
+#    error "__cpp_lib_atomic_float should have the value 201711L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_atomic_is_always_lock_free
+#    error "__cpp_lib_atomic_is_always_lock_free should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_is_always_lock_free != 201603L
+#    error "__cpp_lib_atomic_is_always_lock_free should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_atomic_lock_free_type_aliases
+#    error "__cpp_lib_atomic_lock_free_type_aliases should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_lock_free_type_aliases != 201907L
+#    error "__cpp_lib_atomic_lock_free_type_aliases should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_atomic_min_max
+#    error "__cpp_lib_atomic_min_max should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_min_max != 202403L
+#    error "__cpp_lib_atomic_min_max should have the value 202403L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_atomic_reductions
+#      error "__cpp_lib_atomic_reductions should be defined in c++29"
+#    endif
+#    if __cpp_lib_atomic_reductions != 202506L
+#      error "__cpp_lib_atomic_reductions should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_atomic_reductions
+#      error "__cpp_lib_atomic_reductions should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_atomic_ref
+#    error "__cpp_lib_atomic_ref should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_ref != 202603L
+#    error "__cpp_lib_atomic_ref should have the value 202603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_atomic_shared_ptr
+#      error "__cpp_lib_atomic_shared_ptr should be defined in c++29"
+#    endif
+#    if __cpp_lib_atomic_shared_ptr != 201711L
+#      error "__cpp_lib_atomic_shared_ptr should have the value 201711L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_atomic_shared_ptr
+#      error "__cpp_lib_atomic_shared_ptr should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_atomic_value_initialization
+#    error "__cpp_lib_atomic_value_initialization should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_value_initialization != 201911L
+#    error "__cpp_lib_atomic_value_initialization should have the value 201911L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_atomic_wait
+#    error "__cpp_lib_atomic_wait should be defined in c++29"
+#  endif
+#  if __cpp_lib_atomic_wait != 201907L
+#    error "__cpp_lib_atomic_wait should have the value 201907L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_barrier
+#      error "__cpp_lib_barrier should be defined in c++29"
+#    endif
+#    if __cpp_lib_barrier != 201907L
+#      error "__cpp_lib_barrier should have the value 201907L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_barrier
+#      error "__cpp_lib_barrier should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_bind_back
+#    error "__cpp_lib_bind_back should be defined in c++29"
+#  endif
+#  if __cpp_lib_bind_back != 202202L
+#    error "__cpp_lib_bind_back should have the value 202202L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_bind_front
+#    error "__cpp_lib_bind_front should be defined in c++29"
+#  endif
+#  if __cpp_lib_bind_front != 202306L
+#    error "__cpp_lib_bind_front should have the value 202306L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_bit_cast
+#    error "__cpp_lib_bit_cast should be defined in c++29"
+#  endif
+#  if __cpp_lib_bit_cast != 201806L
+#    error "__cpp_lib_bit_cast should have the value 201806L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_bitops
+#    error "__cpp_lib_bitops should be defined in c++29"
+#  endif
+#  if __cpp_lib_bitops != 202606L
+#    error "__cpp_lib_bitops should have the value 202606L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_bitset
+#    error "__cpp_lib_bitset should be defined in c++29"
+#  endif
+#  if __cpp_lib_bitset != 202306L
+#    error "__cpp_lib_bitset should have the value 202306L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_bool_constant
+#    error "__cpp_lib_bool_constant should be defined in c++29"
+#  endif
+#  if __cpp_lib_bool_constant != 201505L
+#    error "__cpp_lib_bool_constant should have the value 201505L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_bounded_array_traits
+#    error "__cpp_lib_bounded_array_traits should be defined in c++29"
+#  endif
+#  if __cpp_lib_bounded_array_traits != 201902L
+#    error "__cpp_lib_bounded_array_traits should have the value 201902L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_boyer_moore_searcher
+#    error "__cpp_lib_boyer_moore_searcher should be defined in c++29"
+#  endif
+#  if __cpp_lib_boyer_moore_searcher != 201603L
+#    error "__cpp_lib_boyer_moore_searcher should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_byte
+#    error "__cpp_lib_byte should be defined in c++29"
+#  endif
+#  if __cpp_lib_byte != 201603L
+#    error "__cpp_lib_byte should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_byteswap
+#    error "__cpp_lib_byteswap should be defined in c++29"
+#  endif
+#  if __cpp_lib_byteswap != 202110L
+#    error "__cpp_lib_byteswap should have the value 202110L in c++29"
+#  endif
+
+#  if defined(__cpp_char8_t)
+#    ifndef __cpp_lib_char8_t
+#      error "__cpp_lib_char8_t should be defined in c++29"
+#    endif
+#    if __cpp_lib_char8_t != 201907L
+#      error "__cpp_lib_char8_t should have the value 201907L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_char8_t
+#      error "__cpp_lib_char8_t should not be defined when the requirement 'defined(__cpp_char8_t)' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_chrono
+#    error "__cpp_lib_chrono should be defined in c++29"
+#  endif
+#  if __cpp_lib_chrono != 201611L
+#    error "__cpp_lib_chrono should have the value 201611L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_chrono_udls
+#    error "__cpp_lib_chrono_udls should be defined in c++29"
+#  endif
+#  if __cpp_lib_chrono_udls != 201304L
+#    error "__cpp_lib_chrono_udls should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_clamp
+#    error "__cpp_lib_clamp should be defined in c++29"
+#  endif
+#  if __cpp_lib_clamp != 201603L
+#    error "__cpp_lib_clamp should have the value 201603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_clmul
+#      error "__cpp_lib_clmul should be defined in c++29"
+#    endif
+#    if __cpp_lib_clmul != 202611L
+#      error "__cpp_lib_clmul should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_clmul
+#      error "__cpp_lib_clmul should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_common_reference
+#    error "__cpp_lib_common_reference should be defined in c++29"
+#  endif
+#  if __cpp_lib_common_reference != 202302L
+#    error "__cpp_lib_common_reference should have the value 202302L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_common_reference_wrapper
+#    error "__cpp_lib_common_reference_wrapper should be defined in c++29"
+#  endif
+#  if __cpp_lib_common_reference_wrapper != 202302L
+#    error "__cpp_lib_common_reference_wrapper should have the value 202302L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_complex_udls
+#    error "__cpp_lib_complex_udls should be defined in c++29"
+#  endif
+#  if __cpp_lib_complex_udls != 201309L
+#    error "__cpp_lib_complex_udls should have the value 201309L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_concepts
+#    error "__cpp_lib_concepts should be defined in c++29"
+#  endif
+#  if __cpp_lib_concepts != 202207L
+#    error "__cpp_lib_concepts should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constant_wrapper
+#    error "__cpp_lib_constant_wrapper should be defined in c++29"
+#  endif
+#  if __cpp_lib_constant_wrapper != 202606L
+#    error "__cpp_lib_constant_wrapper should have the value 202606L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_algorithms
+#    error "__cpp_lib_constexpr_algorithms should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_algorithms != 202306L
+#    error "__cpp_lib_constexpr_algorithms should have the value 202306L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_atomic
+#      error "__cpp_lib_constexpr_atomic should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_atomic != 202411L
+#      error "__cpp_lib_constexpr_atomic should have the value 202411L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_atomic
+#      error "__cpp_lib_constexpr_atomic should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_bitset
+#    error "__cpp_lib_constexpr_bitset should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_bitset != 202207L
+#    error "__cpp_lib_constexpr_bitset should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_charconv
+#    error "__cpp_lib_constexpr_charconv should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_charconv != 202207L
+#    error "__cpp_lib_constexpr_charconv should have the value 202207L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_cmath
+#      error "__cpp_lib_constexpr_cmath should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_cmath != 202202L
+#      error "__cpp_lib_constexpr_cmath should have the value 202202L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_cmath
+#      error "__cpp_lib_constexpr_cmath should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_complex
+#    error "__cpp_lib_constexpr_complex should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_complex != 201711L
+#    error "__cpp_lib_constexpr_complex should have the value 201711L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_deque
+#      error "__cpp_lib_constexpr_deque should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_deque != 202502L
+#      error "__cpp_lib_constexpr_deque should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_deque
+#      error "__cpp_lib_constexpr_deque should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_dynamic_alloc
+#    error "__cpp_lib_constexpr_dynamic_alloc should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_dynamic_alloc != 201907L
+#    error "__cpp_lib_constexpr_dynamic_alloc should have the value 201907L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_exceptions
+#      error "__cpp_lib_constexpr_exceptions should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_exceptions != 202411L
+#      error "__cpp_lib_constexpr_exceptions should have the value 202411L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_exceptions
+#      error "__cpp_lib_constexpr_exceptions should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_flat_map
+#    error "__cpp_lib_constexpr_flat_map should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_flat_map != 202502L
+#    error "__cpp_lib_constexpr_flat_map should have the value 202502L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_flat_set
+#    error "__cpp_lib_constexpr_flat_set should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_flat_set != 202502L
+#    error "__cpp_lib_constexpr_flat_set should have the value 202502L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_format
+#      error "__cpp_lib_constexpr_format should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_format != 202511L
+#      error "__cpp_lib_constexpr_format should have the value 202511L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_format
+#      error "__cpp_lib_constexpr_format should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_forward_list
+#    error "__cpp_lib_constexpr_forward_list should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_forward_list != 202502L
+#    error "__cpp_lib_constexpr_forward_list should have the value 202502L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_functional
+#    error "__cpp_lib_constexpr_functional should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_functional != 201907L
+#    error "__cpp_lib_constexpr_functional should have the value 201907L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_inplace_vector != 202502L
+#      error "__cpp_lib_constexpr_inplace_vector should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_inplace_vector
+#      error "__cpp_lib_constexpr_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_iterator
+#    error "__cpp_lib_constexpr_iterator should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_iterator != 201811L
+#    error "__cpp_lib_constexpr_iterator should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_list
+#    error "__cpp_lib_constexpr_list should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_list != 202502L
+#    error "__cpp_lib_constexpr_list should have the value 202502L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_map
+#    error "__cpp_lib_constexpr_map should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_map != 202502L
+#    error "__cpp_lib_constexpr_map should have the value 202502L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_memory
+#    error "__cpp_lib_constexpr_memory should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_memory != 202202L
+#    error "__cpp_lib_constexpr_memory should have the value 202202L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_ABI_VCRUNTIME)
+#    ifndef __cpp_lib_constexpr_new
+#      error "__cpp_lib_constexpr_new should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_new != 202406L
+#      error "__cpp_lib_constexpr_new should have the value 202406L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_new
+#      error "__cpp_lib_constexpr_new should not be defined when the requirement '!defined(_LIBCPP_ABI_VCRUNTIME)' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_numeric
+#    error "__cpp_lib_constexpr_numeric should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_numeric != 201911L
+#    error "__cpp_lib_constexpr_numeric should have the value 201911L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_queue
+#      error "__cpp_lib_constexpr_queue should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_queue != 202502L
+#      error "__cpp_lib_constexpr_queue should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_queue
+#      error "__cpp_lib_constexpr_queue should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_set
+#    error "__cpp_lib_constexpr_set should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_set != 202502L
+#    error "__cpp_lib_constexpr_set should have the value 202502L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_stack
+#      error "__cpp_lib_constexpr_stack should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_stack != 202502L
+#      error "__cpp_lib_constexpr_stack should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_stack
+#      error "__cpp_lib_constexpr_stack should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_string
+#    error "__cpp_lib_constexpr_string should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_string != 201907L
+#    error "__cpp_lib_constexpr_string should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_string_view
+#    error "__cpp_lib_constexpr_string_view should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_string_view != 201811L
+#    error "__cpp_lib_constexpr_string_view should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_tuple
+#    error "__cpp_lib_constexpr_tuple should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_tuple != 201811L
+#    error "__cpp_lib_constexpr_tuple should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_typeinfo
+#    error "__cpp_lib_constexpr_typeinfo should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_typeinfo != 202106L
+#    error "__cpp_lib_constexpr_typeinfo should have the value 202106L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_unordered_map
+#      error "__cpp_lib_constexpr_unordered_map should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_unordered_map != 202502L
+#      error "__cpp_lib_constexpr_unordered_map should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_unordered_map
+#      error "__cpp_lib_constexpr_unordered_map should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_constexpr_unordered_set
+#      error "__cpp_lib_constexpr_unordered_set should be defined in c++29"
+#    endif
+#    if __cpp_lib_constexpr_unordered_set != 202502L
+#      error "__cpp_lib_constexpr_unordered_set should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_constexpr_unordered_set
+#      error "__cpp_lib_constexpr_unordered_set should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_constexpr_utility
+#    error "__cpp_lib_constexpr_utility should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_utility != 201811L
+#    error "__cpp_lib_constexpr_utility should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constexpr_vector
+#    error "__cpp_lib_constexpr_vector should be defined in c++29"
+#  endif
+#  if __cpp_lib_constexpr_vector != 201907L
+#    error "__cpp_lib_constexpr_vector should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_constrained_equality
+#    error "__cpp_lib_constrained_equality should be defined in c++29"
+#  endif
+#  if __cpp_lib_constrained_equality != 202411L
+#    error "__cpp_lib_constrained_equality should have the value 202411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_containers_ranges
+#    error "__cpp_lib_containers_ranges should be defined in c++29"
+#  endif
+#  if __cpp_lib_containers_ranges != 202202L
+#    error "__cpp_lib_containers_ranges should have the value 202202L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_contracts
+#      error "__cpp_lib_contracts should be defined in c++29"
+#    endif
+#    if __cpp_lib_contracts != 202502L
+#      error "__cpp_lib_contracts should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_contracts
+#      error "__cpp_lib_contracts should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_copyable_function
+#      error "__cpp_lib_copyable_function should be defined in c++29"
+#    endif
+#    if __cpp_lib_copyable_function != 202306L
+#      error "__cpp_lib_copyable_function should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_copyable_function
+#      error "__cpp_lib_copyable_function should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_coroutine
+#    error "__cpp_lib_coroutine should be defined in c++29"
+#  endif
+#  if __cpp_lib_coroutine != 201902L
+#    error "__cpp_lib_coroutine should have the value 201902L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_counting_scope
+#      error "__cpp_lib_counting_scope should be defined in c++29"
+#    endif
+#    if __cpp_lib_counting_scope != 202506L
+#      error "__cpp_lib_counting_scope should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_counting_scope
+#      error "__cpp_lib_counting_scope should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_DEBUGGING
+#    ifndef __cpp_lib_debugging
+#      error "__cpp_lib_debugging should be defined in c++29"
+#    endif
+#    if __cpp_lib_debugging != 202403L
+#      error "__cpp_lib_debugging should have the value 202403L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_debugging
+#      error "__cpp_lib_debugging should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_DEBUGGING' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_default_template_type_for_algorithm_values
+#      error "__cpp_lib_default_template_type_for_algorithm_values should be defined in c++29"
+#    endif
+#    if __cpp_lib_default_template_type_for_algorithm_values != 202403L
+#      error "__cpp_lib_default_template_type_for_algorithm_values should have the value 202403L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_default_template_type_for_algorithm_values
+#      error "__cpp_lib_default_template_type_for_algorithm_values should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++29"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++29"
+#  endif
+
+#  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
+#    ifndef __cpp_lib_destroying_delete
+#      error "__cpp_lib_destroying_delete should be defined in c++29"
+#    endif
+#    if __cpp_lib_destroying_delete != 201806L
+#      error "__cpp_lib_destroying_delete should have the value 201806L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_destroying_delete
+#      error "__cpp_lib_destroying_delete should not be defined when the requirement 'defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_enable_shared_from_this
+#    error "__cpp_lib_enable_shared_from_this should be defined in c++29"
+#  endif
+#  if __cpp_lib_enable_shared_from_this != 201603L
+#    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_endian
+#    error "__cpp_lib_endian should be defined in c++29"
+#  endif
+#  if __cpp_lib_endian != 201907L
+#    error "__cpp_lib_endian should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_erase_if
+#    error "__cpp_lib_erase_if should be defined in c++29"
+#  endif
+#  if __cpp_lib_erase_if != 202002L
+#    error "__cpp_lib_erase_if should have the value 202002L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_exception_ptr_cast
+#      error "__cpp_lib_exception_ptr_cast should be defined in c++29"
+#    endif
+#    if __cpp_lib_exception_ptr_cast != 202506L
+#      error "__cpp_lib_exception_ptr_cast should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_exception_ptr_cast
+#      error "__cpp_lib_exception_ptr_cast should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_exchange_function
+#    error "__cpp_lib_exchange_function should be defined in c++29"
+#  endif
+#  if __cpp_lib_exchange_function != 201304L
+#    error "__cpp_lib_exchange_function should have the value 201304L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#    ifndef __cpp_lib_execution
+#      error "__cpp_lib_execution should be defined in c++29"
+#    endif
+#    if __cpp_lib_execution != 201902L
+#      error "__cpp_lib_execution should have the value 201902L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_execution
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_expected
+#    error "__cpp_lib_expected should be defined in c++29"
+#  endif
+#  if __cpp_lib_expected != 202606L
+#    error "__cpp_lib_expected should have the value 202606L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_FILESYSTEM
+#    ifndef __cpp_lib_filesystem
+#      error "__cpp_lib_filesystem should be defined in c++29"
+#    endif
+#    if __cpp_lib_filesystem != 201703L
+#      error "__cpp_lib_filesystem should have the value 201703L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_filesystem
+#      error "__cpp_lib_filesystem should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_FILESYSTEM' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_flat_map
+#    error "__cpp_lib_flat_map should be defined in c++29"
+#  endif
+#  if __cpp_lib_flat_map != 202511L
+#    error "__cpp_lib_flat_map should have the value 202511L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_flat_set
+#    error "__cpp_lib_flat_set should be defined in c++29"
+#  endif
+#  if __cpp_lib_flat_set != 202511L
+#    error "__cpp_lib_flat_set should have the value 202511L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
+#    ifndef __cpp_lib_format
+#      error "__cpp_lib_format should be defined in c++29"
+#    endif
+#    if __cpp_lib_format != 202110L
+#      error "__cpp_lib_format should have the value 202110L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_format
+#      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should be defined in c++29"
+#    endif
+#    if __cpp_lib_format_error_code != 202606L
+#      error "__cpp_lib_format_error_code should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_path
+#      error "__cpp_lib_format_path should be defined in c++29"
+#    endif
+#    if __cpp_lib_format_path != 202403L
+#      error "__cpp_lib_format_path should have the value 202403L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_path
+#      error "__cpp_lib_format_path should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_format_ranges
+#    error "__cpp_lib_format_ranges should be defined in c++29"
+#  endif
+#  if __cpp_lib_format_ranges != 202207L
+#    error "__cpp_lib_format_ranges should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_format_uchar
+#    error "__cpp_lib_format_uchar should be defined in c++29"
+#  endif
+#  if __cpp_lib_format_uchar != 202311L
+#    error "__cpp_lib_format_uchar should have the value 202311L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_formatters
+#      error "__cpp_lib_formatters should be defined in c++29"
+#    endif
+#    if __cpp_lib_formatters != 202302L
+#      error "__cpp_lib_formatters should have the value 202302L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_formatters
+#      error "__cpp_lib_formatters should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_forward_like
+#    error "__cpp_lib_forward_like should be defined in c++29"
+#  endif
+#  if __cpp_lib_forward_like != 202207L
+#    error "__cpp_lib_forward_like should have the value 202207L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_algorithm
+#      error "__cpp_lib_freestanding_algorithm should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_algorithm != 202311L
+#      error "__cpp_lib_freestanding_algorithm should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_algorithm
+#      error "__cpp_lib_freestanding_algorithm should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_array
+#      error "__cpp_lib_freestanding_array should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_array != 202311L
+#      error "__cpp_lib_freestanding_array should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_array
+#      error "__cpp_lib_freestanding_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_cstring
+#      error "__cpp_lib_freestanding_cstring should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_cstring != 202306L
+#      error "__cpp_lib_freestanding_cstring should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_cstring
+#      error "__cpp_lib_freestanding_cstring should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_expected
+#      error "__cpp_lib_freestanding_expected should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_expected != 202311L
+#      error "__cpp_lib_freestanding_expected should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_expected
+#      error "__cpp_lib_freestanding_expected should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_mdspan
+#      error "__cpp_lib_freestanding_mdspan should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_mdspan != 202311L
+#      error "__cpp_lib_freestanding_mdspan should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_mdspan
+#      error "__cpp_lib_freestanding_mdspan should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_optional
+#      error "__cpp_lib_freestanding_optional should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_optional != 202311L
+#      error "__cpp_lib_freestanding_optional should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_optional
+#      error "__cpp_lib_freestanding_optional should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_string_view
+#      error "__cpp_lib_freestanding_string_view should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_string_view != 202311L
+#      error "__cpp_lib_freestanding_string_view should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_string_view
+#      error "__cpp_lib_freestanding_string_view should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_freestanding_variant
+#      error "__cpp_lib_freestanding_variant should be defined in c++29"
+#    endif
+#    if __cpp_lib_freestanding_variant != 202311L
+#      error "__cpp_lib_freestanding_variant should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_freestanding_variant
+#      error "__cpp_lib_freestanding_variant should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)
+#    ifndef __cpp_lib_fstream_native_handle
+#      error "__cpp_lib_fstream_native_handle should be defined in c++29"
+#    endif
+#    if __cpp_lib_fstream_native_handle != 202306L
+#      error "__cpp_lib_fstream_native_handle should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_fstream_native_handle
+#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_function_ref
+#    error "__cpp_lib_function_ref should be defined in c++29"
+#  endif
+#  if __cpp_lib_function_ref != 202603L
+#    error "__cpp_lib_function_ref should have the value 202603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_gcd_lcm
+#    error "__cpp_lib_gcd_lcm should be defined in c++29"
+#  endif
+#  if __cpp_lib_gcd_lcm != 201606L
+#    error "__cpp_lib_gcd_lcm should have the value 201606L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_generate_random
+#      error "__cpp_lib_generate_random should be defined in c++29"
+#    endif
+#    if __cpp_lib_generate_random != 202403L
+#      error "__cpp_lib_generate_random should have the value 202403L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_generate_random
+#      error "__cpp_lib_generate_random should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_generator
+#      error "__cpp_lib_generator should be defined in c++29"
+#    endif
+#    if __cpp_lib_generator != 202207L
+#      error "__cpp_lib_generator should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_generator
+#      error "__cpp_lib_generator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_generic_associative_lookup
+#    error "__cpp_lib_generic_associative_lookup should be defined in c++29"
+#  endif
+#  if __cpp_lib_generic_associative_lookup != 201304L
+#    error "__cpp_lib_generic_associative_lookup should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_generic_unordered_lookup
+#    error "__cpp_lib_generic_unordered_lookup should be defined in c++29"
+#  endif
+#  if __cpp_lib_generic_unordered_lookup != 201811L
+#    error "__cpp_lib_generic_unordered_lookup should have the value 201811L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_array
+#      error "__cpp_lib_hardened_array should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_array != 202502L
+#      error "__cpp_lib_hardened_array should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_array
+#      error "__cpp_lib_hardened_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_basic_stacktrace
+#      error "__cpp_lib_hardened_basic_stacktrace should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_basic_stacktrace != 202506L
+#      error "__cpp_lib_hardened_basic_stacktrace should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_basic_stacktrace
+#      error "__cpp_lib_hardened_basic_stacktrace should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_basic_string
+#      error "__cpp_lib_hardened_basic_string should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_basic_string != 202502L
+#      error "__cpp_lib_hardened_basic_string should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_basic_string
+#      error "__cpp_lib_hardened_basic_string should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_basic_string_view
+#      error "__cpp_lib_hardened_basic_string_view should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_basic_string_view != 202502L
+#      error "__cpp_lib_hardened_basic_string_view should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_basic_string_view
+#      error "__cpp_lib_hardened_basic_string_view should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_bitset
+#      error "__cpp_lib_hardened_bitset should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_bitset != 202502L
+#      error "__cpp_lib_hardened_bitset should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_bitset
+#      error "__cpp_lib_hardened_bitset should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_common_iterator
+#      error "__cpp_lib_hardened_common_iterator should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_common_iterator != 202506L
+#      error "__cpp_lib_hardened_common_iterator should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_common_iterator
+#      error "__cpp_lib_hardened_common_iterator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_counted_iterator
+#      error "__cpp_lib_hardened_counted_iterator should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_counted_iterator != 202506L
+#      error "__cpp_lib_hardened_counted_iterator should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_counted_iterator
+#      error "__cpp_lib_hardened_counted_iterator should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_deque
+#      error "__cpp_lib_hardened_deque should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_deque != 202502L
+#      error "__cpp_lib_hardened_deque should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_deque
+#      error "__cpp_lib_hardened_deque should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_expected
+#      error "__cpp_lib_hardened_expected should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_expected != 202502L
+#      error "__cpp_lib_hardened_expected should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_expected
+#      error "__cpp_lib_hardened_expected should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_forward_list
+#      error "__cpp_lib_hardened_forward_list should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_forward_list != 202502L
+#      error "__cpp_lib_hardened_forward_list should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_forward_list
+#      error "__cpp_lib_hardened_forward_list should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_inplace_vector != 202502L
+#      error "__cpp_lib_hardened_inplace_vector should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_inplace_vector
+#      error "__cpp_lib_hardened_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_list
+#      error "__cpp_lib_hardened_list should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_list != 202502L
+#      error "__cpp_lib_hardened_list should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_list
+#      error "__cpp_lib_hardened_list should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_mdspan
+#      error "__cpp_lib_hardened_mdspan should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_mdspan != 202502L
+#      error "__cpp_lib_hardened_mdspan should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_mdspan
+#      error "__cpp_lib_hardened_mdspan should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_optional
+#      error "__cpp_lib_hardened_optional should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_optional != 202502L
+#      error "__cpp_lib_hardened_optional should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_optional
+#      error "__cpp_lib_hardened_optional should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_shared_ptr_array != 202506L
+#      error "__cpp_lib_hardened_shared_ptr_array should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_span
+#      error "__cpp_lib_hardened_span should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_span != 202502L
+#      error "__cpp_lib_hardened_span should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_span
+#      error "__cpp_lib_hardened_span should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_valarray
+#      error "__cpp_lib_hardened_valarray should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_valarray != 202502L
+#      error "__cpp_lib_hardened_valarray should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_valarray
+#      error "__cpp_lib_hardened_valarray should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_vector
+#      error "__cpp_lib_hardened_vector should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_vector != 202502L
+#      error "__cpp_lib_hardened_vector should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_vector
+#      error "__cpp_lib_hardened_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_view_interface
+#      error "__cpp_lib_hardened_view_interface should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_view_interface != 202506L
+#      error "__cpp_lib_hardened_view_interface should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_view_interface
+#      error "__cpp_lib_hardened_view_interface should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_hardware_interference_size
+#    error "__cpp_lib_hardware_interference_size should be defined in c++29"
+#  endif
+#  if __cpp_lib_hardware_interference_size != 201703L
+#    error "__cpp_lib_hardware_interference_size should have the value 201703L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_has_unique_object_representations
+#    error "__cpp_lib_has_unique_object_representations should be defined in c++29"
+#  endif
+#  if __cpp_lib_has_unique_object_representations != 201606L
+#    error "__cpp_lib_has_unique_object_representations should have the value 201606L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hazard_pointer
+#      error "__cpp_lib_hazard_pointer should be defined in c++29"
+#    endif
+#    if __cpp_lib_hazard_pointer != 202306L
+#      error "__cpp_lib_hazard_pointer should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hazard_pointer
+#      error "__cpp_lib_hazard_pointer should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hive
+#      error "__cpp_lib_hive should be defined in c++29"
+#    endif
+#    if __cpp_lib_hive != 202502L
+#      error "__cpp_lib_hive should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hive
+#      error "__cpp_lib_hive should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_hypot
+#    error "__cpp_lib_hypot should be defined in c++29"
+#  endif
+#  if __cpp_lib_hypot != 201603L
+#    error "__cpp_lib_hypot should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_incomplete_container_elements
+#    error "__cpp_lib_incomplete_container_elements should be defined in c++29"
+#  endif
+#  if __cpp_lib_incomplete_container_elements != 201505L
+#    error "__cpp_lib_incomplete_container_elements should have the value 201505L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should be defined in c++29"
+#    endif
+#    if __cpp_lib_indirect != 202502L
+#      error "__cpp_lib_indirect should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_initializer_list
+#    error "__cpp_lib_initializer_list should be defined in c++29"
+#  endif
+#  if __cpp_lib_initializer_list != 202511L
+#    error "__cpp_lib_initializer_list should have the value 202511L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_inplace_vector
+#      error "__cpp_lib_inplace_vector should be defined in c++29"
+#    endif
+#    if __cpp_lib_inplace_vector != 202603L
+#      error "__cpp_lib_inplace_vector should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_inplace_vector
+#      error "__cpp_lib_inplace_vector should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_int_pow2
+#    error "__cpp_lib_int_pow2 should be defined in c++29"
+#  endif
+#  if __cpp_lib_int_pow2 != 202002L
+#    error "__cpp_lib_int_pow2 should have the value 202002L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_integer_comparison_functions
+#    error "__cpp_lib_integer_comparison_functions should be defined in c++29"
+#  endif
+#  if __cpp_lib_integer_comparison_functions != 202002L
+#    error "__cpp_lib_integer_comparison_functions should have the value 202002L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_integer_sequence
+#    error "__cpp_lib_integer_sequence should be defined in c++29"
+#  endif
+#  if __cpp_lib_integer_sequence != 202511L
+#    error "__cpp_lib_integer_sequence should have the value 202511L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_integral_constant_callable
+#    error "__cpp_lib_integral_constant_callable should be defined in c++29"
+#  endif
+#  if __cpp_lib_integral_constant_callable != 201304L
+#    error "__cpp_lib_integral_constant_callable should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_interpolate
+#    error "__cpp_lib_interpolate should be defined in c++29"
+#  endif
+#  if __cpp_lib_interpolate != 201902L
+#    error "__cpp_lib_interpolate should have the value 201902L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_invoke
+#    error "__cpp_lib_invoke should be defined in c++29"
+#  endif
+#  if __cpp_lib_invoke != 201411L
+#    error "__cpp_lib_invoke should have the value 201411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_invoke_r
+#    error "__cpp_lib_invoke_r should be defined in c++29"
+#  endif
+#  if __cpp_lib_invoke_r != 202106L
+#    error "__cpp_lib_invoke_r should have the value 202106L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ios_noreplace
+#    error "__cpp_lib_ios_noreplace should be defined in c++29"
+#  endif
+#  if __cpp_lib_ios_noreplace != 202207L
+#    error "__cpp_lib_ios_noreplace should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_is_aggregate
+#    error "__cpp_lib_is_aggregate should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_aggregate != 201703L
+#    error "__cpp_lib_is_aggregate should have the value 201703L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_is_constant_evaluated
+#    error "__cpp_lib_is_constant_evaluated should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_constant_evaluated != 201811L
+#    error "__cpp_lib_is_constant_evaluated should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_is_final
+#    error "__cpp_lib_is_final should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_final != 201402L
+#    error "__cpp_lib_is_final should have the value 201402L in c++29"
+#  endif
+
+#  if __has_builtin(__builtin_is_implicit_lifetime)
+#    ifndef __cpp_lib_is_implicit_lifetime
+#      error "__cpp_lib_is_implicit_lifetime should be defined in c++29"
+#    endif
+#    if __cpp_lib_is_implicit_lifetime != 202302L
+#      error "__cpp_lib_is_implicit_lifetime should have the value 202302L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_implicit_lifetime
+#      error "__cpp_lib_is_implicit_lifetime should not be defined when the requirement '__has_builtin(__builtin_is_implicit_lifetime)' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_is_invocable
+#    error "__cpp_lib_is_invocable should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_invocable != 201703L
+#    error "__cpp_lib_is_invocable should have the value 201703L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_is_layout_compatible
+#      error "__cpp_lib_is_layout_compatible should be defined in c++29"
+#    endif
+#    if __cpp_lib_is_layout_compatible != 201907L
+#      error "__cpp_lib_is_layout_compatible should have the value 201907L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_layout_compatible
+#      error "__cpp_lib_is_layout_compatible should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_is_nothrow_convertible
+#    error "__cpp_lib_is_nothrow_convertible should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_nothrow_convertible != 201806L
+#    error "__cpp_lib_is_nothrow_convertible should have the value 201806L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_is_null_pointer
+#    error "__cpp_lib_is_null_pointer should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_null_pointer != 201309L
+#    error "__cpp_lib_is_null_pointer should have the value 201309L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_is_pointer_interconvertible
+#      error "__cpp_lib_is_pointer_interconvertible should be defined in c++29"
+#    endif
+#    if __cpp_lib_is_pointer_interconvertible != 201907L
+#      error "__cpp_lib_is_pointer_interconvertible should have the value 201907L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_pointer_interconvertible
+#      error "__cpp_lib_is_pointer_interconvertible should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_is_scoped_enum
+#    error "__cpp_lib_is_scoped_enum should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_scoped_enum != 202011L
+#    error "__cpp_lib_is_scoped_enum should have the value 202011L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_is_structural
+#      error "__cpp_lib_is_structural should be defined in c++29"
+#    endif
+#    if __cpp_lib_is_structural != 202603L
+#      error "__cpp_lib_is_structural should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_structural
+#      error "__cpp_lib_is_structural should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_is_sufficiently_aligned
+#    error "__cpp_lib_is_sufficiently_aligned should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_sufficiently_aligned != 202411L
+#    error "__cpp_lib_is_sufficiently_aligned should have the value 202411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_is_swappable
+#    error "__cpp_lib_is_swappable should be defined in c++29"
+#  endif
+#  if __cpp_lib_is_swappable != 201603L
+#    error "__cpp_lib_is_swappable should have the value 201603L in c++29"
+#  endif
+
+#  if __has_builtin(__builtin_is_virtual_base_of)
+#    ifndef __cpp_lib_is_virtual_base_of
+#      error "__cpp_lib_is_virtual_base_of should be defined in c++29"
+#    endif
+#    if __cpp_lib_is_virtual_base_of != 202406L
+#      error "__cpp_lib_is_virtual_base_of should have the value 202406L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_virtual_base_of
+#      error "__cpp_lib_is_virtual_base_of should not be defined when the requirement '__has_builtin(__builtin_is_virtual_base_of)' is not met!"
+#    endif
+#  endif
+
+#  if __has_builtin(__builtin_is_within_lifetime)
+#    ifndef __cpp_lib_is_within_lifetime
+#      error "__cpp_lib_is_within_lifetime should be defined in c++29"
+#    endif
+#    if __cpp_lib_is_within_lifetime != 202603L
+#      error "__cpp_lib_is_within_lifetime should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_is_within_lifetime
+#      error "__cpp_lib_is_within_lifetime should not be defined when the requirement '__has_builtin(__builtin_is_within_lifetime)' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_jthread
+#      error "__cpp_lib_jthread should be defined in c++29"
+#    endif
+#    if __cpp_lib_jthread != 201911L
+#      error "__cpp_lib_jthread should have the value 201911L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_jthread
+#      error "__cpp_lib_jthread should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_latch
+#      error "__cpp_lib_latch should be defined in c++29"
+#    endif
+#    if __cpp_lib_latch != 201907L
+#      error "__cpp_lib_latch should have the value 201907L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_latch
+#      error "__cpp_lib_latch should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_launder
+#    error "__cpp_lib_launder should be defined in c++29"
+#  endif
+#  if __cpp_lib_launder != 201606L
+#    error "__cpp_lib_launder should have the value 201606L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_linalg
+#      error "__cpp_lib_linalg should be defined in c++29"
+#    endif
+#    if __cpp_lib_linalg != 202311L
+#      error "__cpp_lib_linalg should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_linalg
+#      error "__cpp_lib_linalg should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_list_remove_return_type
+#    error "__cpp_lib_list_remove_return_type should be defined in c++29"
+#  endif
+#  if __cpp_lib_list_remove_return_type != 201806L
+#    error "__cpp_lib_list_remove_return_type should have the value 201806L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_logical_traits
+#    error "__cpp_lib_logical_traits should be defined in c++29"
+#  endif
+#  if __cpp_lib_logical_traits != 201510L
+#    error "__cpp_lib_logical_traits should have the value 201510L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_make_from_tuple
+#    error "__cpp_lib_make_from_tuple should be defined in c++29"
+#  endif
+#  if __cpp_lib_make_from_tuple != 201606L
+#    error "__cpp_lib_make_from_tuple should have the value 201606L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_make_reverse_iterator
+#    error "__cpp_lib_make_reverse_iterator should be defined in c++29"
+#  endif
+#  if __cpp_lib_make_reverse_iterator != 201402L
+#    error "__cpp_lib_make_reverse_iterator should have the value 201402L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_make_unique
+#    error "__cpp_lib_make_unique should be defined in c++29"
+#  endif
+#  if __cpp_lib_make_unique != 201304L
+#    error "__cpp_lib_make_unique should have the value 201304L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_map_lookup
+#      error "__cpp_lib_map_lookup should be defined in c++29"
+#    endif
+#    if __cpp_lib_map_lookup != 202606L
+#      error "__cpp_lib_map_lookup should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_map_lookup
+#      error "__cpp_lib_map_lookup should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_map_try_emplace
+#    error "__cpp_lib_map_try_emplace should be defined in c++29"
+#  endif
+#  if __cpp_lib_map_try_emplace != 201411L
+#    error "__cpp_lib_map_try_emplace should have the value 201411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_math_constants
+#    error "__cpp_lib_math_constants should be defined in c++29"
+#  endif
+#  if __cpp_lib_math_constants != 201907L
+#    error "__cpp_lib_math_constants should have the value 201907L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_math_special_functions
+#      error "__cpp_lib_math_special_functions should be defined in c++29"
+#    endif
+#    if __cpp_lib_math_special_functions != 201603L
+#      error "__cpp_lib_math_special_functions should have the value 201603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_math_special_functions
+#      error "__cpp_lib_math_special_functions should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_mdspan
+#    error "__cpp_lib_mdspan should be defined in c++29"
+#  endif
+#  if __cpp_lib_mdspan != 202406L
+#    error "__cpp_lib_mdspan should have the value 202406L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_mdspan_copy
+#      error "__cpp_lib_mdspan_copy should be defined in c++29"
+#    endif
+#    if __cpp_lib_mdspan_copy != 202606L
+#      error "__cpp_lib_mdspan_copy should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_mdspan_copy
+#      error "__cpp_lib_mdspan_copy should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
+#    ifndef __cpp_lib_memory_resource
+#      error "__cpp_lib_memory_resource should be defined in c++29"
+#    endif
+#    if __cpp_lib_memory_resource != 201603L
+#      error "__cpp_lib_memory_resource should have the value 201603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_memory_resource
+#      error "__cpp_lib_memory_resource should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_modules
+#    error "__cpp_lib_modules should be defined in c++29"
+#  endif
+#  if __cpp_lib_modules != 202207L
+#    error "__cpp_lib_modules should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_move_iterator_concept
+#    error "__cpp_lib_move_iterator_concept should be defined in c++29"
+#  endif
+#  if __cpp_lib_move_iterator_concept != 202207L
+#    error "__cpp_lib_move_iterator_concept should have the value 202207L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_move_only_function
+#      error "__cpp_lib_move_only_function should be defined in c++29"
+#    endif
+#    if __cpp_lib_move_only_function != 202110L
+#      error "__cpp_lib_move_only_function should have the value 202110L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_move_only_function
+#      error "__cpp_lib_move_only_function should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_node_extract
+#    error "__cpp_lib_node_extract should be defined in c++29"
+#  endif
+#  if __cpp_lib_node_extract != 201606L
+#    error "__cpp_lib_node_extract should have the value 201606L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_nonmember_container_access
+#    error "__cpp_lib_nonmember_container_access should be defined in c++29"
+#  endif
+#  if __cpp_lib_nonmember_container_access != 201411L
+#    error "__cpp_lib_nonmember_container_access should have the value 201411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_not_fn
+#    error "__cpp_lib_not_fn should be defined in c++29"
+#  endif
+#  if __cpp_lib_not_fn != 202306L
+#    error "__cpp_lib_not_fn should have the value 202306L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_null_iterators
+#    error "__cpp_lib_null_iterators should be defined in c++29"
+#  endif
+#  if __cpp_lib_null_iterators != 201304L
+#    error "__cpp_lib_null_iterators should have the value 201304L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_observable_checkpoint
+#      error "__cpp_lib_observable_checkpoint should be defined in c++29"
+#    endif
+#    if __cpp_lib_observable_checkpoint != 202506L
+#      error "__cpp_lib_observable_checkpoint should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_observable_checkpoint
+#      error "__cpp_lib_observable_checkpoint should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_optional
+#    error "__cpp_lib_optional should be defined in c++29"
+#  endif
+#  if __cpp_lib_optional != 202611L
+#    error "__cpp_lib_optional should have the value 202611L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_OPTIONAL_ITERATOR
+#    ifndef __cpp_lib_optional_range_support
+#      error "__cpp_lib_optional_range_support should be defined in c++29"
+#    endif
+#    if __cpp_lib_optional_range_support != 202406L
+#      error "__cpp_lib_optional_range_support should have the value 202406L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_optional_range_support
+#      error "__cpp_lib_optional_range_support should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_OPTIONAL_ITERATOR' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_out_ptr
+#    error "__cpp_lib_out_ptr should be defined in c++29"
+#  endif
+#  if __cpp_lib_out_ptr != 202311L
+#    error "__cpp_lib_out_ptr should have the value 202311L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#    ifndef __cpp_lib_parallel_algorithm
+#      error "__cpp_lib_parallel_algorithm should be defined in c++29"
+#    endif
+#    if __cpp_lib_parallel_algorithm != 201603L
+#      error "__cpp_lib_parallel_algorithm should have the value 201603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_parallel_algorithm
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_parallel_scheduler
+#      error "__cpp_lib_parallel_scheduler should be defined in c++29"
+#    endif
+#    if __cpp_lib_parallel_scheduler != 202506L
+#      error "__cpp_lib_parallel_scheduler should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_parallel_scheduler
+#      error "__cpp_lib_parallel_scheduler should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_philox_engine
+#      error "__cpp_lib_philox_engine should be defined in c++29"
+#    endif
+#    if __cpp_lib_philox_engine != 202406L
+#      error "__cpp_lib_philox_engine should have the value 202406L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_philox_engine
+#      error "__cpp_lib_philox_engine should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_pointer_tag_pair
+#      error "__cpp_lib_pointer_tag_pair should be defined in c++29"
+#    endif
+#    if __cpp_lib_pointer_tag_pair != 202606L
+#      error "__cpp_lib_pointer_tag_pair should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_pointer_tag_pair
+#      error "__cpp_lib_pointer_tag_pair should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should be defined in c++29"
+#    endif
+#    if __cpp_lib_polymorphic != 202502L
+#      error "__cpp_lib_polymorphic should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR
+#    ifndef __cpp_lib_polymorphic_allocator
+#      error "__cpp_lib_polymorphic_allocator should be defined in c++29"
+#    endif
+#    if __cpp_lib_polymorphic_allocator != 201902L
+#      error "__cpp_lib_polymorphic_allocator should have the value 201902L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_polymorphic_allocator
+#      error "__cpp_lib_polymorphic_allocator should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_PMR' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
+#    ifndef __cpp_lib_print
+#      error "__cpp_lib_print should be defined in c++29"
+#    endif
+#    if __cpp_lib_print != 202207L
+#      error "__cpp_lib_print should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_print
+#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_LOCALIZATION
+#    ifndef __cpp_lib_quoted_string_io
+#      error "__cpp_lib_quoted_string_io should be defined in c++29"
+#    endif
+#    if __cpp_lib_quoted_string_io != 201304L
+#      error "__cpp_lib_quoted_string_io should have the value 201304L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_quoted_string_io
+#      error "__cpp_lib_quoted_string_io should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_LOCALIZATION' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges
+#    error "__cpp_lib_ranges should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges != 202406L
+#    error "__cpp_lib_ranges should have the value 202406L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_as_const
+#      error "__cpp_lib_ranges_as_const should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_as_const != 202207L
+#      error "__cpp_lib_ranges_as_const should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_as_const
+#      error "__cpp_lib_ranges_as_const should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_as_input
+#      error "__cpp_lib_ranges_as_input should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_as_input != 202502L
+#      error "__cpp_lib_ranges_as_input should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_as_input
+#      error "__cpp_lib_ranges_as_input should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges_as_rvalue
+#    error "__cpp_lib_ranges_as_rvalue should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_as_rvalue != 202207L
+#    error "__cpp_lib_ranges_as_rvalue should have the value 202207L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_cache_latest
+#      error "__cpp_lib_ranges_cache_latest should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_cache_latest != 202411L
+#      error "__cpp_lib_ranges_cache_latest should have the value 202411L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_cache_latest
+#      error "__cpp_lib_ranges_cache_latest should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_chunk
+#      error "__cpp_lib_ranges_chunk should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_chunk != 202202L
+#      error "__cpp_lib_ranges_chunk should have the value 202202L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_chunk
+#      error "__cpp_lib_ranges_chunk should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges_chunk_by
+#    error "__cpp_lib_ranges_chunk_by should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_chunk_by != 202202L
+#    error "__cpp_lib_ranges_chunk_by should have the value 202202L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_concat
+#    error "__cpp_lib_ranges_concat should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_concat != 202403L
+#    error "__cpp_lib_ranges_concat should have the value 202403L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_contains
+#    error "__cpp_lib_ranges_contains should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_contains != 202207L
+#    error "__cpp_lib_ranges_contains should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_enumerate
+#    error "__cpp_lib_ranges_enumerate should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_enumerate != 202302L
+#    error "__cpp_lib_ranges_enumerate should have the value 202302L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_filter
+#      error "__cpp_lib_ranges_filter should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_filter != 202603L
+#      error "__cpp_lib_ranges_filter should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_filter
+#      error "__cpp_lib_ranges_filter should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges_find_last
+#    error "__cpp_lib_ranges_find_last should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_find_last != 202207L
+#    error "__cpp_lib_ranges_find_last should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_fold
+#    error "__cpp_lib_ranges_fold should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_fold != 202207L
+#    error "__cpp_lib_ranges_fold should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_indices
+#    error "__cpp_lib_ranges_indices should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_indices != 202506L
+#    error "__cpp_lib_ranges_indices should have the value 202506L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_iota
+#    error "__cpp_lib_ranges_iota should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_iota != 202202L
+#    error "__cpp_lib_ranges_iota should have the value 202202L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_join_with
+#    error "__cpp_lib_ranges_join_with should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_join_with != 202202L
+#    error "__cpp_lib_ranges_join_with should have the value 202202L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_repeat
+#    error "__cpp_lib_ranges_repeat should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_repeat != 202207L
+#    error "__cpp_lib_ranges_repeat should have the value 202207L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_reserve_hint
+#      error "__cpp_lib_ranges_reserve_hint should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_reserve_hint != 202502L
+#      error "__cpp_lib_ranges_reserve_hint should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_reserve_hint
+#      error "__cpp_lib_ranges_reserve_hint should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_slice
+#      error "__cpp_lib_ranges_slice should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_slice != 202611L
+#      error "__cpp_lib_ranges_slice should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_slice
+#      error "__cpp_lib_ranges_slice should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_slide
+#      error "__cpp_lib_ranges_slide should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_slide != 202202L
+#      error "__cpp_lib_ranges_slide should have the value 202202L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_slide
+#      error "__cpp_lib_ranges_slide should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ranges_starts_ends_with
+#    error "__cpp_lib_ranges_starts_ends_with should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_starts_ends_with != 202106L
+#    error "__cpp_lib_ranges_starts_ends_with should have the value 202106L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_stride
+#    error "__cpp_lib_ranges_stride should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_stride != 202207L
+#    error "__cpp_lib_ranges_stride should have the value 202207L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_to_container
+#    error "__cpp_lib_ranges_to_container should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_to_container != 202202L
+#    error "__cpp_lib_ranges_to_container should have the value 202202L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ranges_zip
+#    error "__cpp_lib_ranges_zip should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_zip != 202110L
+#    error "__cpp_lib_ranges_zip should have the value 202110L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_ratio
+#    error "__cpp_lib_ratio should be defined in c++29"
+#  endif
+#  if __cpp_lib_ratio != 202306L
+#    error "__cpp_lib_ratio should have the value 202306L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_raw_memory_algorithms
+#    error "__cpp_lib_raw_memory_algorithms should be defined in c++29"
+#  endif
+#  if __cpp_lib_raw_memory_algorithms != 202411L
+#    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
+#    ifndef __cpp_lib_rcu
+#      error "__cpp_lib_rcu should be defined in c++29"
+#    endif
+#    if __cpp_lib_rcu != 202306L
+#      error "__cpp_lib_rcu should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_rcu
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_reference_from_temporary
+#      error "__cpp_lib_reference_from_temporary should be defined in c++29"
+#    endif
+#    if __cpp_lib_reference_from_temporary != 202202L
+#      error "__cpp_lib_reference_from_temporary should have the value 202202L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_reference_from_temporary
+#      error "__cpp_lib_reference_from_temporary should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_reference_wrapper
+#    error "__cpp_lib_reference_wrapper should be defined in c++29"
+#  endif
+#  if __cpp_lib_reference_wrapper != 202403L
+#    error "__cpp_lib_reference_wrapper should have the value 202403L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_remove_cvref
+#    error "__cpp_lib_remove_cvref should be defined in c++29"
+#  endif
+#  if __cpp_lib_remove_cvref != 201711L
+#    error "__cpp_lib_remove_cvref should have the value 201711L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_result_of_sfinae
+#    error "__cpp_lib_result_of_sfinae should be defined in c++29"
+#  endif
+#  if __cpp_lib_result_of_sfinae != 201210L
+#    error "__cpp_lib_result_of_sfinae should have the value 201210L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_robust_nonmodifying_seq_ops
+#    error "__cpp_lib_robust_nonmodifying_seq_ops should be defined in c++29"
+#  endif
+#  if __cpp_lib_robust_nonmodifying_seq_ops != 201304L
+#    error "__cpp_lib_robust_nonmodifying_seq_ops should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_sample
+#    error "__cpp_lib_sample should be defined in c++29"
+#  endif
+#  if __cpp_lib_sample != 201603L
+#    error "__cpp_lib_sample should have the value 201603L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_saturation_arithmetic
+#    error "__cpp_lib_saturation_arithmetic should be defined in c++29"
+#  endif
+#  if __cpp_lib_saturation_arithmetic != 202603L
+#    error "__cpp_lib_saturation_arithmetic should have the value 202603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_scoped_lock
+#      error "__cpp_lib_scoped_lock should be defined in c++29"
+#    endif
+#    if __cpp_lib_scoped_lock != 201703L
+#      error "__cpp_lib_scoped_lock should have the value 201703L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_scoped_lock
+#      error "__cpp_lib_scoped_lock should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_semaphore
+#      error "__cpp_lib_semaphore should be defined in c++29"
+#    endif
+#    if __cpp_lib_semaphore != 201907L
+#      error "__cpp_lib_semaphore should have the value 201907L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_semaphore
+#      error "__cpp_lib_semaphore should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_senders
+#      error "__cpp_lib_senders should be defined in c++29"
+#    endif
+#    if __cpp_lib_senders != 202406L
+#      error "__cpp_lib_senders should have the value 202406L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_senders
+#      error "__cpp_lib_senders should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_shared_mutex
+#      error "__cpp_lib_shared_mutex should be defined in c++29"
+#    endif
+#    if __cpp_lib_shared_mutex != 201505L
+#      error "__cpp_lib_shared_mutex should have the value 201505L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_shared_mutex
+#      error "__cpp_lib_shared_mutex should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_shared_ptr_arrays
+#    error "__cpp_lib_shared_ptr_arrays should be defined in c++29"
+#  endif
+#  if __cpp_lib_shared_ptr_arrays != 201707L
+#    error "__cpp_lib_shared_ptr_arrays should have the value 201707L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_shared_ptr_weak_type
+#    error "__cpp_lib_shared_ptr_weak_type should be defined in c++29"
+#  endif
+#  if __cpp_lib_shared_ptr_weak_type != 201606L
+#    error "__cpp_lib_shared_ptr_weak_type should have the value 201606L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS
+#    ifndef __cpp_lib_shared_timed_mutex
+#      error "__cpp_lib_shared_timed_mutex should be defined in c++29"
+#    endif
+#    if __cpp_lib_shared_timed_mutex != 201402L
+#      error "__cpp_lib_shared_timed_mutex should have the value 201402L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_shared_timed_mutex
+#      error "__cpp_lib_shared_timed_mutex should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_THREADS' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_shift
+#    error "__cpp_lib_shift should be defined in c++29"
+#  endif
+#  if __cpp_lib_shift != 202202L
+#    error "__cpp_lib_shift should have the value 202202L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd
+#      error "__cpp_lib_simd should be defined in c++29"
+#    endif
+#    if __cpp_lib_simd != 202411L
+#      error "__cpp_lib_simd should have the value 202411L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd
+#      error "__cpp_lib_simd should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd_bitops
+#      error "__cpp_lib_simd_bitops should be defined in c++29"
+#    endif
+#    if __cpp_lib_simd_bitops != 202607L
+#      error "__cpp_lib_simd_bitops should have the value 202607L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd_bitops
+#      error "__cpp_lib_simd_bitops should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd_clmul
+#      error "__cpp_lib_simd_clmul should be defined in c++29"
+#    endif
+#    if __cpp_lib_simd_clmul != 202611L
+#      error "__cpp_lib_simd_clmul should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd_clmul
+#      error "__cpp_lib_simd_clmul should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd_complex
+#      error "__cpp_lib_simd_complex should be defined in c++29"
+#    endif
+#    if __cpp_lib_simd_complex != 202502L
+#      error "__cpp_lib_simd_complex should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd_complex
+#      error "__cpp_lib_simd_complex should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd_permutations
+#      error "__cpp_lib_simd_permutations should be defined in c++29"
+#    endif
+#    if __cpp_lib_simd_permutations != 202506L
+#      error "__cpp_lib_simd_permutations should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd_permutations
+#      error "__cpp_lib_simd_permutations should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_smart_ptr_for_overwrite
+#    error "__cpp_lib_smart_ptr_for_overwrite should be defined in c++29"
+#  endif
+#  if __cpp_lib_smart_ptr_for_overwrite != 202002L
+#    error "__cpp_lib_smart_ptr_for_overwrite should have the value 202002L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_smart_ptr_owner_equality
+#    error "__cpp_lib_smart_ptr_owner_equality should be defined in c++29"
+#  endif
+#  if __cpp_lib_smart_ptr_owner_equality != 202306L
+#    error "__cpp_lib_smart_ptr_owner_equality should have the value 202306L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_source_location
+#    error "__cpp_lib_source_location should be defined in c++29"
+#  endif
+#  if __cpp_lib_source_location != 201907L
+#    error "__cpp_lib_source_location should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_span
+#    error "__cpp_lib_span should be defined in c++29"
+#  endif
+#  if __cpp_lib_span != 202002L
+#    error "__cpp_lib_span should have the value 202002L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_span_at
+#    error "__cpp_lib_span_at should be defined in c++29"
+#  endif
+#  if __cpp_lib_span_at != 202311L
+#    error "__cpp_lib_span_at should have the value 202311L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_spanstream
+#      error "__cpp_lib_spanstream should be defined in c++29"
+#    endif
+#    if __cpp_lib_spanstream != 202106L
+#      error "__cpp_lib_spanstream should have the value 202106L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_spanstream
+#      error "__cpp_lib_spanstream should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_ssize
+#    error "__cpp_lib_ssize should be defined in c++29"
+#  endif
+#  if __cpp_lib_ssize != 201902L
+#    error "__cpp_lib_ssize should have the value 201902L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_sstream_from_string_view
+#    error "__cpp_lib_sstream_from_string_view should be defined in c++29"
+#  endif
+#  if __cpp_lib_sstream_from_string_view != 202306L
+#    error "__cpp_lib_sstream_from_string_view should have the value 202306L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stacktrace
+#      error "__cpp_lib_stacktrace should be defined in c++29"
+#    endif
+#    if __cpp_lib_stacktrace != 202011L
+#      error "__cpp_lib_stacktrace should have the value 202011L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_stacktrace
+#      error "__cpp_lib_stacktrace should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should be defined in c++29"
+#    endif
+#    if __cpp_lib_start_lifetime != 202603L
+#      error "__cpp_lib_start_lifetime should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should be defined in c++29"
+#    endif
+#    if __cpp_lib_start_lifetime_as != 202207L
+#      error "__cpp_lib_start_lifetime_as should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_starts_ends_with
+#    error "__cpp_lib_starts_ends_with should be defined in c++29"
+#  endif
+#  if __cpp_lib_starts_ends_with != 201711L
+#    error "__cpp_lib_starts_ends_with should have the value 201711L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_stdatomic_h
+#    error "__cpp_lib_stdatomic_h should be defined in c++29"
+#  endif
+#  if __cpp_lib_stdatomic_h != 202011L
+#    error "__cpp_lib_stdatomic_h should have the value 202011L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stdbit_h
+#      error "__cpp_lib_stdbit_h should be defined in c++29"
+#    endif
+#    if __cpp_lib_stdbit_h != 202603L
+#      error "__cpp_lib_stdbit_h should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_stdbit_h
+#      error "__cpp_lib_stdbit_h should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_stdckdint_h
+#      error "__cpp_lib_stdckdint_h should be defined in c++29"
+#    endif
+#    if __cpp_lib_stdckdint_h != 202603L
+#      error "__cpp_lib_stdckdint_h should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_stdckdint_h
+#      error "__cpp_lib_stdckdint_h should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_string_contains
+#    error "__cpp_lib_string_contains should be defined in c++29"
+#  endif
+#  if __cpp_lib_string_contains != 202011L
+#    error "__cpp_lib_string_contains should have the value 202011L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_string_resize_and_overwrite
+#    error "__cpp_lib_string_resize_and_overwrite should be defined in c++29"
+#  endif
+#  if __cpp_lib_string_resize_and_overwrite != 202110L
+#    error "__cpp_lib_string_resize_and_overwrite should have the value 202110L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_string_subview
+#    error "__cpp_lib_string_subview should be defined in c++29"
+#  endif
+#  if __cpp_lib_string_subview != 202506L
+#    error "__cpp_lib_string_subview should have the value 202506L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_string_udls
+#    error "__cpp_lib_string_udls should be defined in c++29"
+#  endif
+#  if __cpp_lib_string_udls != 201304L
+#    error "__cpp_lib_string_udls should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_string_view
+#    error "__cpp_lib_string_view should be defined in c++29"
+#  endif
+#  if __cpp_lib_string_view != 202403L
+#    error "__cpp_lib_string_view should have the value 202403L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should be defined in c++29"
+#    endif
+#    if __cpp_lib_structural_types != 202611L
+#      error "__cpp_lib_structural_types should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_submdspan
+#      error "__cpp_lib_submdspan should be defined in c++29"
+#    endif
+#    if __cpp_lib_submdspan != 202306L
+#      error "__cpp_lib_submdspan should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_submdspan
+#      error "__cpp_lib_submdspan should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_SYNCSTREAM
+#    ifndef __cpp_lib_syncbuf
+#      error "__cpp_lib_syncbuf should be defined in c++29"
+#    endif
+#    if __cpp_lib_syncbuf != 201803L
+#      error "__cpp_lib_syncbuf should have the value 201803L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_syncbuf
+#      error "__cpp_lib_syncbuf should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_SYNCSTREAM' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_task
+#      error "__cpp_lib_task should be defined in c++29"
+#    endif
+#    if __cpp_lib_task != 202506L
+#      error "__cpp_lib_task should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_task
+#      error "__cpp_lib_task should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_text_encoding
+#    error "__cpp_lib_text_encoding should be defined in c++29"
+#  endif
+#  if __cpp_lib_text_encoding != 202306L
+#    error "__cpp_lib_text_encoding should have the value 202306L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_thread_attributes
+#      error "__cpp_lib_thread_attributes should be defined in c++29"
+#    endif
+#    if __cpp_lib_thread_attributes != 202606L
+#      error "__cpp_lib_thread_attributes should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_thread_attributes
+#      error "__cpp_lib_thread_attributes should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_three_way_comparison
+#    error "__cpp_lib_three_way_comparison should be defined in c++29"
+#  endif
+#  if __cpp_lib_three_way_comparison != 201907L
+#    error "__cpp_lib_three_way_comparison should have the value 201907L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_to_address
+#    error "__cpp_lib_to_address should be defined in c++29"
+#  endif
+#  if __cpp_lib_to_address != 201711L
+#    error "__cpp_lib_to_address should have the value 201711L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_to_array
+#    error "__cpp_lib_to_array should be defined in c++29"
+#  endif
+#  if __cpp_lib_to_array != 201907L
+#    error "__cpp_lib_to_array should have the value 201907L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_to_chars
+#      error "__cpp_lib_to_chars should be defined in c++29"
+#    endif
+#    if __cpp_lib_to_chars != 202306L
+#      error "__cpp_lib_to_chars should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_to_chars
+#      error "__cpp_lib_to_chars should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_to_string
+#      error "__cpp_lib_to_string should be defined in c++29"
+#    endif
+#    if __cpp_lib_to_string != 202306L
+#      error "__cpp_lib_to_string should have the value 202306L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_to_string
+#      error "__cpp_lib_to_string should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_to_underlying
+#    error "__cpp_lib_to_underlying should be defined in c++29"
+#  endif
+#  if __cpp_lib_to_underlying != 202102L
+#    error "__cpp_lib_to_underlying should have the value 202102L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_transformation_trait_aliases
+#    error "__cpp_lib_transformation_trait_aliases should be defined in c++29"
+#  endif
+#  if __cpp_lib_transformation_trait_aliases != 201304L
+#    error "__cpp_lib_transformation_trait_aliases should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_transparent_operators
+#    error "__cpp_lib_transparent_operators should be defined in c++29"
+#  endif
+#  if __cpp_lib_transparent_operators != 201510L
+#    error "__cpp_lib_transparent_operators should have the value 201510L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_tuple_element_t
+#    error "__cpp_lib_tuple_element_t should be defined in c++29"
+#  endif
+#  if __cpp_lib_tuple_element_t != 201402L
+#    error "__cpp_lib_tuple_element_t should have the value 201402L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_tuple_like
+#      error "__cpp_lib_tuple_like should be defined in c++29"
+#    endif
+#    if __cpp_lib_tuple_like != 202311L
+#      error "__cpp_lib_tuple_like should have the value 202311L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_tuple_like
+#      error "__cpp_lib_tuple_like should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_tuples_by_type
+#    error "__cpp_lib_tuples_by_type should be defined in c++29"
+#  endif
+#  if __cpp_lib_tuples_by_type != 201304L
+#    error "__cpp_lib_tuples_by_type should have the value 201304L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_type_identity
+#    error "__cpp_lib_type_identity should be defined in c++29"
+#  endif
+#  if __cpp_lib_type_identity != 201806L
+#    error "__cpp_lib_type_identity should have the value 201806L in c++29"
+#  endif
+
+#  if __has_builtin(__builtin_type_order)
+#    ifndef __cpp_lib_type_order
+#      error "__cpp_lib_type_order should be defined in c++29"
+#    endif
+#    if __cpp_lib_type_order != 202506L
+#      error "__cpp_lib_type_order should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_type_order
+#      error "__cpp_lib_type_order should not be defined when the requirement '__has_builtin(__builtin_type_order)' is not met!"
+#    endif
+#  endif
+
+#  ifndef __cpp_lib_type_trait_variable_templates
+#    error "__cpp_lib_type_trait_variable_templates should be defined in c++29"
+#  endif
+#  if __cpp_lib_type_trait_variable_templates != 201510L
+#    error "__cpp_lib_type_trait_variable_templates should have the value 201510L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_uncaught_exceptions
+#    error "__cpp_lib_uncaught_exceptions should be defined in c++29"
+#  endif
+#  if __cpp_lib_uncaught_exceptions != 201411L
+#    error "__cpp_lib_uncaught_exceptions should have the value 201411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_unordered_map_try_emplace
+#    error "__cpp_lib_unordered_map_try_emplace should be defined in c++29"
+#  endif
+#  if __cpp_lib_unordered_map_try_emplace != 201411L
+#    error "__cpp_lib_unordered_map_try_emplace should have the value 201411L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_unreachable
+#    error "__cpp_lib_unreachable should be defined in c++29"
+#  endif
+#  if __cpp_lib_unreachable != 202202L
+#    error "__cpp_lib_unreachable should have the value 202202L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_unwrap_ref
+#    error "__cpp_lib_unwrap_ref should be defined in c++29"
+#  endif
+#  if __cpp_lib_unwrap_ref != 201811L
+#    error "__cpp_lib_unwrap_ref should have the value 201811L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_valarray
+#    error "__cpp_lib_valarray should be defined in c++29"
+#  endif
+#  if __cpp_lib_valarray != 202511L
+#    error "__cpp_lib_valarray should have the value 202511L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_variant
+#    error "__cpp_lib_variant should be defined in c++29"
+#  endif
+#  if __cpp_lib_variant != 202306L
+#    error "__cpp_lib_variant should have the value 202306L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_view_interface
+#    error "__cpp_lib_view_interface should be defined in c++29"
+#  endif
+#  if __cpp_lib_view_interface != 202606L
+#    error "__cpp_lib_view_interface should have the value 202606L in c++29"
+#  endif
+
+#  ifndef __cpp_lib_void_t
+#    error "__cpp_lib_void_t should be defined in c++29"
+#  endif
+#  if __cpp_lib_void_t != 201411L
+#    error "__cpp_lib_void_t should have the value 201411L in c++29"
+#  endif
+
+#endif // TEST_STD_VER > 26
 
 // clang-format on

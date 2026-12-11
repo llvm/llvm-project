@@ -17,10 +17,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CONSTANTARGUMENTGLOBALISATIONOPT
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-constant-argument-globalisation-opt"
 
@@ -131,7 +129,8 @@ public:
                                                   : mlir::SymbolRefAttr{},
                                               newResultTypes, newOperands);
       // Copy all the attributes from the old to new op.
-      newOp->setAttrs(callOp->getAttrs());
+      newOp->copyProperties(callOp->getPropertiesStorage());
+      newOp->setDiscardableAttrs(callOp->getDiscardableAttrDictionary());
       rewriter.replaceOp(callOp, newOp);
 
       for (auto a : allocas) {

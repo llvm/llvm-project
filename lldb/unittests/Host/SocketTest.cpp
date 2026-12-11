@@ -93,6 +93,11 @@ TEST_F(SocketTest, CreatePair) {
     functional_protocols.push_back(Socket::ProtocolUnixDomain);
     functional_protocols.push_back(Socket::ProtocolUnixAbstract);
   }
+#elif defined(_WIN32)
+  // Windows supports AF_UNIX domain sockets (Windows 10 1803+) but not the
+  // Linux abstract-namespace variant.
+  if (HostSupportsDomainSockets())
+    functional_protocols.push_back(Socket::ProtocolUnixDomain);
 #endif
 
   for (auto p : functional_protocols) {
@@ -110,8 +115,8 @@ TEST_F(SocketTest, CreatePair) {
   }
 
   std::vector<Socket::SocketProtocol> erroring_protocols = {
-#if !LLDB_ENABLE_POSIX
-      Socket::ProtocolUnixDomain,
+#ifdef _WIN32
+      // Windows has AF_UNIX domain sockets but no abstract-namespace sockets.
       Socket::ProtocolUnixAbstract,
 #endif
   };
@@ -121,7 +126,7 @@ TEST_F(SocketTest, CreatePair) {
   }
 }
 
-#if LLDB_ENABLE_POSIX
+#if LLDB_ENABLE_POSIX || defined(_WIN32)
 TEST_F(SocketTest, DomainListenConnectAccept) {
   if (!HostSupportsDomainSockets())
     GTEST_SKIP() << "Domain sockets unavailable";
@@ -313,6 +318,21 @@ TEST_P(SocketTest, TCPListen0GetPort) {
   EXPECT_NE(sock.get()->GetLocalPortNumber(), 0);
 }
 
+TEST_F(SocketTest, TCPFindFreePort) {
+  if (!HostSupportsLocalhostToIPv4() && !HostSupportsLocalhostToIPv6())
+    GTEST_SKIP() << "TCP sockets on localhost unavailable";
+
+  llvm::Expected<uint16_t> port = TCPSocket::FindFreePort();
+  ASSERT_THAT_EXPECTED(port, llvm::Succeeded());
+  ASSERT_NE(*port, 0);
+
+  // The port is released on return, so it can be listened on.
+  llvm::Expected<std::unique_ptr<TCPSocket>> sock =
+      Socket::TcpListen(llvm::formatv("localhost:{0}", *port).str(), 5);
+  ASSERT_THAT_EXPECTED(sock, llvm::Succeeded());
+  EXPECT_EQ(sock.get()->GetLocalPortNumber(), *port);
+}
+
 TEST_P(SocketTest, TCPListen0GetListeningConnectionURI) {
   if (!HostSupportsProtocol())
     return;
@@ -401,6 +421,7 @@ TEST_F(SocketTest, DomainGetConnectURI) {
 
   EXPECT_EQ(socket_b_up->GetRemoteConnectionURI(), "");
 }
+#endif
 
 TEST_F(SocketTest, DomainSocketPathURIConversion) {
   // Paths that are already valid URI paths (no drive letter) are unchanged.
@@ -425,6 +446,7 @@ TEST_F(SocketTest, DomainSocketPathURIConversion) {
             "\\\\server\\share\\sock");
 }
 
+#if LLDB_ENABLE_POSIX || defined(_WIN32)
 TEST_F(SocketTest, DomainSocketFromBoundNativeSocket) {
   if (!HostSupportsDomainSockets())
     GTEST_SKIP() << "Domain sockets unavailable";

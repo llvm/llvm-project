@@ -1,3 +1,7 @@
+set(LLVM_OPTIONAL_SOURCES
+  BufferizableOpInterfaceImpl.cpp
+  )
+
 add_mlir_dialect_library(MLIRBufferizationTransforms
   Bufferize.cpp
   BufferDeallocationSimplification.cpp
@@ -23,9 +27,9 @@ add_mlir_dialect_library(MLIRBufferizationTransforms
 
   DEPENDS
   MLIRBufferizationPassIncGen
-  MLIRBufferizationEnumsIncGen
 
   LINK_LIBS PUBLIC
+  MLIRAnalysisBase
   MLIRArithDialect
   MLIRBufferizationDialect
   MLIRCallInterfaces
@@ -34,6 +38,7 @@ add_mlir_dialect_library(MLIRBufferizationTransforms
   MLIRFunctionInterfaces
   MLIRInferTypeOpInterface
   MLIRIR
+  MLIRMemRefAllocationOpInterfaceImpl
   MLIRMemRefDialect
   MLIRPass
   MLIRTensorDialect
@@ -43,4 +48,16 @@ add_mlir_dialect_library(MLIRBufferizationTransforms
   MLIRTransforms
   MLIRViewLikeInterface
   MLIRSupport
+)
+
+add_mlir_dialect_library(MLIRBufferizationBufferizableOpInterfaceImpl
+  BufferizableOpInterfaceImpl.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/Bufferization
+
+  LINK_LIBS PUBLIC
+  MLIRBufferizationDialect
+  MLIRIR
+  MLIRMemRefDialect
 )

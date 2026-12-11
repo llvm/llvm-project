@@ -6,10 +6,23 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "hdr/stdio_macros.h" // For SEEK_* macros
 #include "src/__support/File/file.h"
+#include "src/__support/macros/properties/os.h"
+
+#ifdef LIBC_TARGET_OS_IS_LINUX
+#include "hdr/errno_macros.h"
+#include "src/__support/CPP/scope.h"
+#include "src/__support/File/linux/file.h"
+#include "src/unistd/close.h"
+#include "src/unistd/pipe.h"
+#endif
+
 #include "test/UnitTest/Test.h"
 
-#include "hdr/stdio_macros.h" // For SEEK_* macros
+#ifdef LIBC_TARGET_OS_IS_LINUX
+#include "test/UnitTest/ErrnoSetterMatcher.h"
+#endif
 
 using File = LIBC_NAMESPACE::File;
 constexpr char TEXT[] = "Hello, File";
@@ -21,8 +34,7 @@ LIBC_INLINE File *openfile(const char *file_name, const char *mode) {
 }
 
 TEST(LlvmLibcPlatformFileTest, CreateWriteCloseAndReadBack) {
-  constexpr char FILENAME[] =
-      APPEND_LIBC_TEST("testdata/create_write_close_and_readback.test");
+  constexpr char FILENAME[] = "testdata/create_write_close_and_readback.test";
   File *file = openfile(FILENAME, "w");
   ASSERT_FALSE(file == nullptr);
   ASSERT_EQ(file->write(TEXT, TEXT_SIZE).value, TEXT_SIZE);
@@ -43,8 +55,7 @@ TEST(LlvmLibcPlatformFileTest, CreateWriteCloseAndReadBack) {
 }
 
 TEST(LlvmLibcPlatformFileTest, CreateWriteSeekAndReadBack) {
-  constexpr char FILENAME[] =
-      APPEND_LIBC_TEST("testdata/create_write_seek_and_readback.test");
+  constexpr char FILENAME[] = "testdata/create_write_seek_and_readback.test";
   File *file = openfile(FILENAME, "w+");
   ASSERT_FALSE(file == nullptr);
   ASSERT_EQ(file->write(TEXT, TEXT_SIZE).value, TEXT_SIZE);
@@ -64,8 +75,7 @@ TEST(LlvmLibcPlatformFileTest, CreateWriteSeekAndReadBack) {
 }
 
 TEST(LlvmLibcPlatformFileTest, CreateAppendCloseAndReadBack) {
-  constexpr char FILENAME[] =
-      APPEND_LIBC_TEST("testdata/create_append_close_and_readback.test");
+  constexpr char FILENAME[] = "testdata/create_append_close_and_readback.test";
   File *file = openfile(FILENAME, "w");
   ASSERT_FALSE(file == nullptr);
   ASSERT_EQ(file->write(TEXT, TEXT_SIZE).value, TEXT_SIZE);
@@ -94,8 +104,7 @@ TEST(LlvmLibcPlatformFileTest, CreateAppendCloseAndReadBack) {
 }
 
 TEST(LlvmLibcPlatformFileTest, CreateAppendSeekAndReadBack) {
-  constexpr char FILENAME[] =
-      APPEND_LIBC_TEST("testdata/create_append_seek_and_readback.test");
+  constexpr char FILENAME[] = "testdata/create_append_seek_and_readback.test";
   File *file = openfile(FILENAME, "w");
   ASSERT_FALSE(file == nullptr);
   ASSERT_EQ(file->write(TEXT, TEXT_SIZE).value, TEXT_SIZE);
@@ -128,7 +137,7 @@ TEST(LlvmLibcPlatformFileTest, LargeFile) {
   for (size_t i = 0; i < DATA_SIZE; ++i)
     write_data[i] = BYTE;
 
-  constexpr char FILENAME[] = APPEND_LIBC_TEST("testdata/large_file.test");
+  constexpr char FILENAME[] = "testdata/large_file.test";
   File *file = openfile(FILENAME, "w");
   ASSERT_FALSE(file == nullptr);
 
@@ -155,8 +164,7 @@ TEST(LlvmLibcPlatformFileTest, LargeFile) {
 }
 
 TEST(LlvmLibcPlatformFileTest, ReadSeekCurAndRead) {
-  constexpr char FILENAME[] =
-      APPEND_LIBC_TEST("testdata/read_seek_cur_and_read.test");
+  constexpr char FILENAME[] = "testdata/read_seek_cur_and_read.test";
   File *file = openfile(FILENAME, "w");
   ASSERT_FALSE(file == nullptr);
   constexpr char CONTENT[] = "1234567890987654321";
@@ -183,8 +191,7 @@ TEST(LlvmLibcPlatformFileTest, ReadSeekCurAndRead) {
 }
 
 TEST(LlvmLibcPlatformFileTest, IncorrectOperation) {
-  constexpr char FILENAME[] =
-      APPEND_LIBC_TEST("testdata/incorrect_operation.test");
+  constexpr char FILENAME[] = "testdata/incorrect_operation.test";
   char data[1] = {123};
 
   File *file = openfile(FILENAME, "w");
@@ -208,3 +215,36 @@ TEST(LlvmLibcPlatformFileTest, IncorrectOperation) {
   ASSERT_TRUE(file->error());
   ASSERT_EQ(file->close(), 0);
 }
+
+#ifdef LIBC_TARGET_OS_IS_LINUX
+TEST(LlvmLibcPlatformFileTest, CloseNonOwnedLinuxFile) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
+
+  int pipe_fds[2] = {-1, -1};
+  ASSERT_THAT(LIBC_NAMESPACE::pipe(pipe_fds), Succeeds(0));
+  LIBC_NAMESPACE::cpp::scope_exit close_read_end(
+      [&] { EXPECT_THAT(LIBC_NAMESPACE::close(pipe_fds[0]), Succeeds(0)); });
+
+  uint8_t buf[16];
+  LIBC_NAMESPACE::LinuxFile lf(pipe_fds[1], buf, sizeof(buf), _IOFBF,
+                               /*owned=*/false, LIBC_NAMESPACE::FileMode("w"),
+                               /*owned_file=*/false);
+  LIBC_NAMESPACE::cpp::scope_exit close_write_end([&] {
+    if (lf.get_fd() >= 0)
+      EXPECT_THAT(LIBC_NAMESPACE::close(lf.get_fd()), Succeeds(0));
+  });
+
+  ASSERT_EQ(lf.write("hi", 2).value, size_t(2));
+  ASSERT_EQ(lf.close(), 0);
+  EXPECT_EQ(lf.get_fd(), -1);
+
+  auto fileno_res = LIBC_NAMESPACE::get_fileno(&lf);
+  EXPECT_FALSE(fileno_res.has_value());
+  EXPECT_EQ(fileno_res.error(), EBADF);
+
+  // Repeat close returns EBADF without deleting stack storage, and post-close
+  // flush is a safe no-op.
+  EXPECT_EQ(lf.close(), EBADF);
+  EXPECT_EQ(lf.flush(), 0);
+}
+#endif

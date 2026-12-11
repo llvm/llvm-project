@@ -19,8 +19,6 @@
 #include "src/__support/threads/sleep.h"
 #include "src/__support/time/abs_timeout.h"
 
-#include <stdio.h>
-
 // TODO(bojle): check this for darwin impl
 #ifdef LIBC_COPT_TIMEOUT_ENSURE_MONOTONICITY
 #include "src/__support/time/monotonicity.h"
@@ -124,6 +122,9 @@ public:
   }
   LIBC_INLINE void static destroy([[maybe_unused]] RawMutex *lock) {
     LIBC_ASSERT(lock->futex == UNLOCKED && "Mutex destroyed while used.");
+  }
+  LIBC_INLINE bool is_locked() {
+    return futex.load(cpp::MemoryOrder::RELAXED) != UNLOCKED;
   }
   LIBC_INLINE Futex &get_raw_futex() { return futex; }
   LIBC_INLINE void reset() { futex.store(UNLOCKED); }

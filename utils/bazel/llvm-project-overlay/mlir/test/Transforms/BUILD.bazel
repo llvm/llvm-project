@@ -11,7 +11,7 @@ package(default_visibility = ["//visibility:public"])
         data = [
             "//mlir:mlir-opt",
             "//mlir/test:lit_data",
-        ],
+        ] + (["cse-overlapping-reads.mlir"] if src == "cse-effects-cache.mlir" else []),
     )
     for src in glob(["**/*.mlir"])
 ]

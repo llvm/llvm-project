@@ -16,12 +16,11 @@
 #include "mlir/Dialect/Tosa/Transforms/Passes.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace tosa {
-
 #define GEN_PASS_DEF_TOSAATTACHTARGET
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace tosa {
 namespace {
 
 class TosaAttachTarget
@@ -67,7 +66,7 @@ public:
     if (failed(TargetEnv::verifyTargetInformation(targetEnvAttr, mod.getLoc())))
       return signalPassFailure();
 
-    mod->setAttr(TargetEnvAttr::name, targetEnvAttr);
+    mod->setDiscardableAttr(TargetEnvAttr::name, targetEnvAttr);
   }
 
 private:
@@ -86,6 +85,5 @@ private:
 };
 
 } // namespace
-
 } // namespace tosa
 } // namespace mlir

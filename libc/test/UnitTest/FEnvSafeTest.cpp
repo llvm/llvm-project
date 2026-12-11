@@ -8,6 +8,7 @@
 
 #include "FEnvSafeTest.h"
 
+#include "hdr/fenv_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
@@ -23,8 +24,20 @@ void FEnvSafeTest::PreserveFEnv::check() {
   test.expect_fenv_eq(before, after);
 }
 
+void FEnvSafeTest::SetUp() {
+  ErrnoCheckingTest::SetUp();
+  ASSERT_EQ(
+      LIBC_NAMESPACE::fputil::clear_except(static_cast<int>(FE_ALL_EXCEPT)), 0);
+  get_fenv(before);
+}
+
 void FEnvSafeTest::TearDown() {
-  if (!should_be_unchanged) {
+  if (should_be_unchanged) {
+    fenv_t after;
+    get_fenv(after);
+    restore_fenv();
+    expect_fenv_eq(before, after);
+  } else {
     restore_fenv();
   }
   // TODO (PR 135320): Remove this override once all FEnvSafeTest instances are
@@ -51,8 +64,10 @@ void FEnvSafeTest::expect_fenv_eq([[maybe_unused]] const fenv_t &before_fenv,
   const FPState &before_state = reinterpret_cast<const FPState &>(before_fenv);
   const FPState &after_state = reinterpret_cast<const FPState &>(after_fenv);
 
-  EXPECT_EQ(before_state.ControlWord, after_state.ControlWord);
-  EXPECT_EQ(before_state.StatusWord, after_state.StatusWord);
+  EXPECT_EQ(static_cast<uint32_t>(before_state.ControlWord),
+            static_cast<uint32_t>(after_state.ControlWord));
+  EXPECT_EQ(static_cast<uint32_t>(before_state.StatusWord),
+            static_cast<uint32_t>(after_state.StatusWord));
 
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
   using LIBC_NAMESPACE::cpp::inline_copy;

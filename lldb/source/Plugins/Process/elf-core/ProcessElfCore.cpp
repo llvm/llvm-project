@@ -6,20 +6,22 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstdlib>
 
 #include <memory>
+#include <vector>
 
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
-#include "lldb/Target/ABI.h"
 #include "lldb/Target/DynamicLoader.h"
 #include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/DataBufferHeap.h"
+#include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/State.h"
@@ -132,15 +134,19 @@ lldb::addr_t ProcessElfCore::AddAddressRangeFromLoadSegment(
       m_core_aranges.Append(range_entry);
     }
   }
-  // Keep a separate map of permissions that isn't coalesced so all ranges
-  // are maintained.
+  // Keep mapped regions separate from m_core_aranges and uncoalesced so each
+  // PT_LOAD's permissions are preserved.
   const uint32_t permissions =
       ((header.p_flags & llvm::ELF::PF_R) ? lldb::ePermissionsReadable : 0u) |
       ((header.p_flags & llvm::ELF::PF_W) ? lldb::ePermissionsWritable : 0u) |
       ((header.p_flags & llvm::ELF::PF_X) ? lldb::ePermissionsExecutable : 0u);
 
-  m_core_range_infos.Append(
-      VMRangeToPermissions::Entry(addr, header.p_memsz, permissions));
+  MemoryRegionInfo region_info;
+  region_info.GetRange() = MemoryRegionInfo::RangeType(addr, header.p_memsz);
+  region_info.SetLLDBPermissions(permissions);
+  region_info.SetMapped(eLazyBoolYes);
+  region_info.SetMemoryTagged(eLazyBoolNo);
+  m_core_range_infos.insert(std::move(region_info));
 
   return addr;
 }
@@ -224,9 +230,10 @@ Status ProcessElfCore::DoLoadCore() {
 
   if (!ranges_are_sorted) {
     m_core_aranges.Sort();
-    m_core_range_infos.Sort();
     m_core_tag_ranges.Sort();
   }
+
+  FinalizeMemoryRegionInfos();
 
   // Ensure we found at least one thread that was stopped on a signal.
   bool siginfo_signal_found = false;
@@ -294,7 +301,8 @@ Status ProcessElfCore::DoLoadCore() {
         }
       }
       if (exe_module_sp)
-        GetTarget().SetExecutableModule(exe_module_sp, eLoadDependentsNo);
+        GetTarget().RebuildModuleListWithExecutable(exe_module_sp,
+                                                    eLoadDependentsNo);
     }
   }
   return error;
@@ -314,6 +322,70 @@ void ProcessElfCore::UpdateBuildIdForNTFileEntries() {
                 entry.path.c_str());
     }
   }
+}
+
+void ProcessElfCore::FinalizeMemoryRegionInfos() {
+  std::set<MemoryRegionInfo, std::less<>> finalized_regions;
+  // Add NT_FILE paths as names to PT_LOAD regions with matching start
+  // addresses, preserving the PT_LOAD ranges and permissions.
+  for (MemoryRegionInfo region_info : m_core_range_infos) {
+    const lldb::addr_t range_base = region_info.GetRange().GetRangeBase();
+    const lldb::addr_t range_end = region_info.GetRange().GetRangeEnd();
+
+    auto file_entry =
+        std::find_if(m_nt_file_entries.begin(), m_nt_file_entries.end(),
+                     [range_base](const NT_FILE_Entry &entry) {
+                       return entry.start == range_base;
+                     });
+    if (file_entry != m_nt_file_entries.end() && !file_entry->path.empty())
+      region_info.SetName(file_entry->path.c_str());
+
+    const VMRangeToFileOffset::Entry *tag_entry =
+        m_core_tag_ranges.FindEntryStartsAt(range_base);
+    if (tag_entry && tag_entry->GetRangeEnd() == range_end)
+      region_info.SetMemoryTagged(eLazyBoolYes);
+
+    finalized_regions.insert(std::move(region_info));
+  }
+
+  // Create mapped regions with unknown permissions for portions of NT_FILE
+  // entries not covered by any PT_LOAD region.
+  for (const NT_FILE_Entry &file_entry : m_nt_file_entries) {
+    if (file_entry.start >= file_entry.end)
+      continue;
+
+    lldb::addr_t cursor = file_entry.start;
+    std::vector<MemoryRegionInfo::RangeType> uncovered_ranges;
+    for (const MemoryRegionInfo &region_info : finalized_regions) {
+      const lldb::addr_t range_base = region_info.GetRange().GetRangeBase();
+      const lldb::addr_t range_end = region_info.GetRange().GetRangeEnd();
+
+      if (range_end <= cursor)
+        continue;
+      if (range_base >= file_entry.end)
+        break;
+
+      if (cursor < range_base)
+        uncovered_ranges.emplace_back(cursor, range_base - cursor);
+
+      cursor = std::max(cursor, range_end);
+      if (cursor >= file_entry.end)
+        break;
+    }
+
+    if (cursor < file_entry.end)
+      uncovered_ranges.emplace_back(cursor, file_entry.end - cursor);
+
+    for (const MemoryRegionInfo::RangeType &range : uncovered_ranges) {
+      MemoryRegionInfo region_info;
+      region_info.GetRange() = range;
+      region_info.SetMapped(eLazyBoolYes);
+      if (!file_entry.path.empty())
+        region_info.SetName(file_entry.path.c_str());
+      finalized_regions.insert(std::move(region_info));
+    }
+  }
+  m_core_range_infos = std::move(finalized_regions);
 }
 
 /// Correctly create a FileSpec from a path found in a core file.
@@ -453,59 +525,31 @@ Status ProcessElfCore::DoDestroy() { return Status(); }
 bool ProcessElfCore::IsAlive() { return true; }
 
 // Process Memory
-size_t ProcessElfCore::ReadMemory(lldb::addr_t addr, void *buf, size_t size,
-                                  Status &error) {
-  if (lldb::ABISP abi_sp = GetABI())
-    addr = abi_sp->FixAnyAddress(addr);
-
-  // Don't allow the caching that lldb_private::Process::ReadMemory does since
-  // in core files we have it all cached our our core file anyway.
-  return DoReadMemory(addr, buf, size, error);
+bool ProcessElfCore::ShouldUseMemoryCache(const ProcessAddress &process_addr) {
+  // The core file is already a local copy of this memory.
+  return false;
 }
 
 Status ProcessElfCore::DoGetMemoryRegionInfo(lldb::addr_t load_addr,
                                              MemoryRegionInfo &region_info) {
   region_info.Clear();
-  const VMRangeToPermissions::Entry *permission_entry =
-      m_core_range_infos.FindEntryThatContainsOrFollows(load_addr);
-  if (permission_entry) {
-    if (permission_entry->Contains(load_addr)) {
-      region_info.GetRange().SetRangeBase(permission_entry->GetRangeBase());
-      region_info.GetRange().SetRangeEnd(permission_entry->GetRangeEnd());
-      const Flags permissions(permission_entry->data);
-      region_info.SetReadable(permissions.Test(lldb::ePermissionsReadable)
-                                  ? eLazyBoolYes
-                                  : eLazyBoolNo);
-      region_info.SetWritable(permissions.Test(lldb::ePermissionsWritable)
-                                  ? eLazyBoolYes
-                                  : eLazyBoolNo);
-      region_info.SetExecutable(permissions.Test(lldb::ePermissionsExecutable)
-                                    ? eLazyBoolYes
-                                    : eLazyBoolNo);
-      region_info.SetMapped(eLazyBoolYes);
-
-      // A region is memory tagged if there is a memory tag segment that covers
-      // the exact same range.
-      region_info.SetMemoryTagged(eLazyBoolNo);
-      const VMRangeToFileOffset::Entry *tag_entry =
-          m_core_tag_ranges.FindEntryStartsAt(permission_entry->GetRangeBase());
-      if (tag_entry &&
-          tag_entry->GetRangeEnd() == permission_entry->GetRangeEnd())
-        region_info.SetMemoryTagged(eLazyBoolYes);
-    } else if (load_addr < permission_entry->GetRangeBase()) {
-      region_info.GetRange().SetRangeBase(load_addr);
-      region_info.GetRange().SetRangeEnd(permission_entry->GetRangeBase());
-      region_info.SetReadable(eLazyBoolNo);
-      region_info.SetWritable(eLazyBoolNo);
-      region_info.SetExecutable(eLazyBoolNo);
-      region_info.SetMapped(eLazyBoolNo);
-      region_info.SetMemoryTagged(eLazyBoolNo);
-    }
+  auto following = m_core_range_infos.upper_bound(load_addr);
+  // PT_LOAD ranges can overlap, so the immediate predecessor is not
+  // necessarily the range containing load_addr.
+  auto range_entry = std::find_if(m_core_range_infos.begin(), following,
+                                  [load_addr](const auto &entry) {
+                                    return entry.GetRange().Contains(load_addr);
+                                  });
+  if (range_entry != following) {
+    region_info = *range_entry;
     return Status();
   }
 
   region_info.GetRange().SetRangeBase(load_addr);
-  region_info.GetRange().SetRangeEnd(LLDB_INVALID_ADDRESS);
+  region_info.GetRange().SetRangeEnd(
+      following == m_core_range_infos.end()
+          ? LLDB_INVALID_ADDRESS
+          : following->GetRange().GetRangeBase());
   region_info.SetReadable(eLazyBoolNo);
   region_info.SetWritable(eLazyBoolNo);
   region_info.SetExecutable(eLazyBoolNo);
@@ -514,8 +558,9 @@ Status ProcessElfCore::DoGetMemoryRegionInfo(lldb::addr_t load_addr,
   return Status();
 }
 
-size_t ProcessElfCore::DoReadMemory(lldb::addr_t addr, void *buf, size_t size,
-                                    Status &error) {
+size_t ProcessElfCore::DoReadMemory(const ProcessAddress &process_addr,
+                                    void *buf, size_t size, Status &error) {
+  lldb::addr_t addr = process_addr.GetValue();
   ObjectFile *core_objfile = m_core_module_sp->GetObjectFile();
 
   if (core_objfile == nullptr)
@@ -604,7 +649,10 @@ void ProcessElfCore::Initialize() {
 }
 
 lldb::addr_t ProcessElfCore::GetImageInfoAddress() {
-  ObjectFile *obj_file = GetTarget().GetExecutableModule()->GetObjectFile();
+  lldb::ModuleSP executable_sp = GetTarget().GetExecutableModule();
+  if (!executable_sp)
+    return LLDB_INVALID_ADDRESS;
+  ObjectFile *obj_file = executable_sp->GetObjectFile();
   Address addr = obj_file->GetImageInfoAddress(&GetTarget());
 
   if (addr.IsValid())
@@ -699,16 +747,16 @@ static llvm::Error ParseNetBSDProcInfo(const DataExtractor &data,
   return llvm::Error::success();
 }
 
-static void ParseOpenBSDProcInfo(ThreadData &thread_data,
-                                 const DataExtractor &data) {
+/// Return the killing signal from an OpenBSD NT_OPENBSD_PROCINFO note, or 0.
+static int ParseOpenBSDProcInfo(const DataExtractor &data) {
   lldb::offset_t offset = 0;
 
   int version = data.GetU32(&offset);
   if (version != 1)
-    return;
+    return 0;
 
   offset += 4;
-  thread_data.signo = data.GetU32(&offset);
+  return data.GetU32(&offset);
 }
 
 llvm::Expected<std::vector<CoreNote>>
@@ -956,34 +1004,87 @@ llvm::Error ProcessElfCore::parseNetBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   return llvm::Error::success();
 }
 
+/// On 64-bit platforms, each OpenBSD auxv entry is two 64-bit words, but the
+/// id is a 32-bit value in the first 4 bytes of the first word, followed by 4
+/// bytes of padding. AuxVector reads the id as the whole 64-bit word, like
+/// Elf64_auxv_t, which only gives the right value on little-endian platforms,
+/// so convert the entries.
+static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
+  if (data.GetAddressByteSize() != 8)
+    return DataExtractor(data);
+
+  DataEncoder encoder(data.GetByteOrder(), data.GetAddressByteSize());
+  lldb::offset_t offset = 0;
+  while (data.ValidOffsetForDataOfSize(offset, 16)) {
+    uint32_t id = data.GetU32(&offset);
+    offset += 4;
+    uint64_t value = data.GetU64(&offset);
+    encoder.AppendU64(id);
+    encoder.AppendU64(value);
+  }
+
+  lldb::DataBufferSP buffer_sp = encoder.GetDataBuffer();
+  return DataExtractor(buffer_sp, data.GetByteOrder(),
+                       data.GetAddressByteSize());
+}
+
 llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
-  ThreadData thread_data = {};
+  int signo = 0;
   for (const auto &note : notes) {
-    // OpenBSD per-thread information is stored in notes named "OpenBSD@nnn" so
-    // match on the initial part of the string.
-    if (!llvm::StringRef(note.info.n_name).starts_with("OpenBSD"))
+    llvm::StringRef name = note.info.n_name;
+
+    // Process-wide notes are named "OpenBSD".
+    if (name == "OpenBSD") {
+      switch (note.info.n_type) {
+      case OPENBSD::NT_PROCINFO:
+        signo = ParseOpenBSDProcInfo(note.data);
+        break;
+      case OPENBSD::NT_AUXV:
+        m_auxv = ConvertOpenBSDAuxv(note.data);
+        break;
+      default:
+        break;
+      }
+      continue;
+    }
+
+    // Per-thread notes are named "OpenBSD@<tid>".  All the notes of a thread
+    // are written together, the thread that caused the core dump first.
+    if (!name.consume_front("OpenBSD@"))
       continue;
 
-    switch (note.info.n_type) {
-    case OPENBSD::NT_PROCINFO:
-      ParseOpenBSDProcInfo(thread_data, note.data);
-      break;
-    case OPENBSD::NT_AUXV:
-      m_auxv = note.data;
-      break;
-    case OPENBSD::NT_REGS:
-      thread_data.gpregset = note.data;
-      break;
-    default:
-      thread_data.notes.push_back(note);
-      break;
+    lldb::tid_t tid;
+    if (name.getAsInteger(10, tid))
+      return llvm::createStringError(
+          "Error parsing OpenBSD core notes: Cannot convert thread ID to "
+          "integer");
+
+    if (m_thread_data.empty() || m_thread_data.back().tid != tid) {
+      ThreadData thread_data = {};
+      thread_data.tid = tid;
+      m_thread_data.push_back(thread_data);
     }
+
+    ThreadData &thread_data = m_thread_data.back();
+    if (note.info.n_type == OPENBSD::NT_REGS)
+      thread_data.gpregset = note.data;
+    else
+      thread_data.notes.push_back(note);
   }
-  if (thread_data.gpregset.GetByteSize() == 0) {
+
+  if (m_thread_data.empty())
     return llvm::createStringError(
-        "Could not find general purpose registers note in core file.");
+        "Error parsing OpenBSD core notes: No thread notes found");
+
+  for (const ThreadData &thread_data : m_thread_data) {
+    if (thread_data.gpregset.GetByteSize() == 0)
+      return llvm::createStringError(
+          "Error parsing OpenBSD core notes: No general purpose registers "
+          "for thread " +
+          llvm::Twine(thread_data.tid));
   }
-  m_thread_data.push_back(thread_data);
+
+  m_thread_data.front().signo = signo;
   return llvm::Error::success();
 }
 
@@ -1066,12 +1167,13 @@ llvm::Error ProcessElfCore::parseLinuxNotes(llvm::ArrayRef<CoreNote> notes) {
       m_nt_file_entries.clear();
       lldb::offset_t offset = 0;
       const uint64_t count = note.data.GetAddress(&offset);
-      note.data.GetAddress(&offset); // Skip page size
+      const lldb::addr_t page_size =
+          note.data.GetAddress(&offset); // Skip page size
       for (uint64_t i = 0; i < count; ++i) {
         NT_FILE_Entry entry;
         entry.start = note.data.GetAddress(&offset);
         entry.end = note.data.GetAddress(&offset);
-        entry.file_ofs = note.data.GetAddress(&offset);
+        entry.original_file_offset = note.data.GetAddress(&offset) * page_size;
         m_nt_file_entries.push_back(entry);
       }
       for (uint64_t i = 0; i < count; ++i) {
@@ -1127,6 +1229,38 @@ llvm::Error ProcessElfCore::ParseThreadContextsFromNoteSegment(
   }
 }
 
+std::optional<lldb::addr_t>
+ProcessElfCore::FindAddressForFileOffset(lldb::addr_t elf_header_addr,
+                                         lldb::addr_t file_offset) {
+
+  // Find the ELF header entry for the ELF header address. That gives us the
+  // name of the file we are looking for, and we only want to look at those
+  // entries when looking for the file_offset that was passed in.
+  if (std::optional<ProcessElfCore::NT_FILE_Entry> header_entry =
+          GetNTFileEntryContainingAddress(elf_header_addr)) {
+    // Check if this entry contains the file offset and return if it does.
+    if (auto result = header_entry->GetLoadAddressForFileOffset(file_offset))
+      return result;
+
+    // The NT_FILE_Entry for the ELF header address doesn't contain the file
+    // offset. We need to find all of the NT_FILE_Entry structs that match the
+    // path and search for the correct entry since the NT_FILE_Entry objects
+    // know their original file offset. A file can be mapped more than once.
+    // The lowest matching address at or above the ELF header belongs to the
+    // same load of the file. The returned entries are sorted by low address.
+    std::vector<ProcessElfCore::NT_FILE_Entry> matching_entries =
+        GetNTFileEntriesForMatchingPath(header_entry->path);
+
+    for (const NT_FILE_Entry &entry : matching_entries) {
+      if (entry.start < elf_header_addr)
+        continue;
+      if (auto result = entry.GetLoadAddressForFileOffset(file_offset))
+        return result;
+    }
+  }
+  return std::nullopt;
+}
+
 UUID ProcessElfCore::FindBuidIdInCoreMemory(lldb::addr_t address) {
   UUID invalid_uuid;
   const uint32_t addr_size = GetAddressByteSize();
@@ -1148,7 +1282,16 @@ UUID ProcessElfCore::FindBuidIdInCoreMemory(lldb::addr_t address) {
   elf::ELFHeader elf_header;
   elf_header.Parse(elf_header_data, &offset);
 
-  const lldb::addr_t ph_addr = address + elf_header.e_phoff;
+  // e_phoff is an offset in the file, not from the load address. They are
+  // the same when the program headers are in the first PT_LOAD, but tools
+  // such as patchelf can move them to a segment at the end of the file
+  // that is mapped elsewhere. Before the program headers are read, only
+  // NT_FILE maps file offsets to addresses.
+  std::optional<lldb::addr_t> ph_addr_or_none =
+      FindAddressForFileOffset(address, elf_header.e_phoff);
+  if (!ph_addr_or_none)
+    return invalid_uuid;
+  const lldb::addr_t ph_addr = *ph_addr_or_none;
 
   std::vector<uint8_t> ph_bytes;
   ph_bytes.resize(elf_header.e_phentsize);
@@ -1278,6 +1421,26 @@ ProcessElfCore::GetNTFileEntryContainingAddress(lldb::addr_t addr) {
       return file_entry;
   }
   return std::nullopt;
+}
+
+std::vector<ProcessElfCore::NT_FILE_Entry>
+ProcessElfCore::GetNTFileEntriesForMatchingPath(const std::string &path) {
+  std::vector<ProcessElfCore::NT_FILE_Entry> matching_entries;
+  // There must be a valid path.
+  if (path.empty())
+    return matching_entries;
+  for (const NT_FILE_Entry &e : m_nt_file_entries) {
+    if (path == e.path)
+      matching_entries.push_back(e);
+  }
+
+  // Sort by start address before returning.
+  llvm::sort(matching_entries,
+             [](const NT_FILE_Entry &LHS, const NT_FILE_Entry &RHS) {
+               return LHS.start < RHS.start;
+             });
+
+  return matching_entries;
 }
 
 std::optional<ProcessElfCore::NT_FILE_Entry>

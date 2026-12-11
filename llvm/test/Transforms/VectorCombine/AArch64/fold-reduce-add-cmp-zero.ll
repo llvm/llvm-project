@@ -201,7 +201,7 @@ define i1 @np_sle_0_tautological(<4 x i1> %a, <4 x i1> %b) {
   ret i1 %cmp
 }
 
-; ashr X, BW-1 produces {0, -1} per lane. ComputeNumSignBits == BitWidth
+; ashr X, BW-1 produces {0, -1} per lane. computeNumSignBits == BitWidth
 ; recognizes this as non-positive even without a sext-of-i1 leaf.
 define i1 @np_ashr_sign_bit_eq_0(<4 x i32> %x, <4 x i32> %y) {
 ; CHECK-LABEL: define i1 @np_ashr_sign_bit_eq_0(

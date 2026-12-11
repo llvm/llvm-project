@@ -55,6 +55,18 @@ class PCHContainerGenerator : public ASTConsumer {
   std::unique_ptr<raw_pwrite_stream> OS;
   std::shared_ptr<PCHBuffer> Buffer;
 
+  /// A consumer callback whose debug info is generated at the end of the
+  /// translation unit.
+  struct DeferredDecl {
+    enum Kind { Traverse, CompletedType, RequiredDefinition } K;
+    const Decl *D;
+  };
+  /// Callbacks other than imports are recorded during parsing and replayed in
+  /// order once the AST is complete. Sema reports declarations while the
+  /// definition of a class they refer to may still be in progress, and
+  /// generating debug info for them can require that class's layout.
+  SmallVector<DeferredDecl, 0> Deferred;
+
   /// Visit every type and emit debug info for it.
   struct DebugTypeVisitor : public RecursiveASTVisitor<DebugTypeVisitor> {
     clang::CodeGen::CGDebugInfo &DI;
@@ -65,12 +77,6 @@ class PCHContainerGenerator : public ASTConsumer {
     /// Determine whether this type can be represented in DWARF.
     static bool CanRepresent(const Type *Ty) {
       return !Ty->isDependentType() && !Ty->isUndeducedType();
-    }
-
-    bool VisitImportDecl(ImportDecl *D) {
-      if (!D->getImportedOwningModule())
-        DI.EmitImportDecl(*D);
-      return true;
     }
 
     bool VisitTypeDecl(TypeDecl *D) {
@@ -138,6 +144,44 @@ class PCHContainerGenerator : public ASTConsumer {
     }
   };
 
+  void emitDeferredDebugInfo() {
+    CodeGen::CGDebugInfo &DI = *Builder->getModuleDebugInfo();
+    DebugTypeVisitor DTV(DI, *Ctx);
+#ifndef NDEBUG
+    size_t NumDeferred = Deferred.size();
+#endif
+    for (const DeferredDecl &E : Deferred) {
+      if (Diags.hasErrorOccurred())
+        break;
+      switch (E.K) {
+      case DeferredDecl::Traverse:
+        DTV.TraverseDecl(const_cast<Decl *>(E.D));
+        break;
+      case DeferredDecl::CompletedType:
+        Builder->UpdateCompletedType(cast<TagDecl>(E.D));
+        break;
+      case DeferredDecl::RequiredDefinition:
+        DI.completeRequiredType(cast<RecordDecl>(E.D));
+        break;
+      }
+    }
+    assert(Deferred.size() == NumDeferred &&
+           "generating debug info must not record more callbacks");
+  }
+
+  /// Imports are not deferred: CGDebugInfo scopes them to the module that
+  /// their DeclContext belongs to, and Sema updates that as it enters and
+  /// leaves module headers.
+  void emitImports(Decl *D) {
+    if (auto *ID = dyn_cast<ImportDecl>(D)) {
+      if (!ID->getImportedOwningModule())
+        Builder->getModuleDebugInfo()->EmitImportDecl(*ID);
+    } else if (isa<LinkageSpecDecl, ExportDecl>(D)) {
+      for (Decl *Child : cast<DeclContext>(D)->decls())
+        emitImports(Child);
+    }
+  }
+
 public:
   PCHContainerGenerator(CompilerInstance &CI, const std::string &MainFileName,
                         const std::string &OutputFileName,
@@ -193,11 +237,10 @@ public:
     if (Diags.hasErrorOccurred())
       return true;
 
-    // Collect debug info for all decls in this group.
-    for (auto *I : D)
+    for (Decl *I : D)
       if (!I->isFromASTFile()) {
-        DebugTypeVisitor DTV(*Builder->getModuleDebugInfo(), *Ctx);
-        DTV.TraverseDecl(I);
+        emitImports(I);
+        Deferred.push_back({DeferredDecl::Traverse, I});
       }
     return true;
   }
@@ -217,36 +260,29 @@ public:
     if (D->getName().empty())
       return;
 
-    // Defer tag decls until their declcontext is complete.
-    auto *DeclCtx = D->getDeclContext();
-    while (DeclCtx) {
-      if (auto *D = dyn_cast<TagDecl>(DeclCtx))
-        if (!D->isCompleteDefinition())
-          return;
-      DeclCtx = DeclCtx->getParent();
-    }
-
-    DebugTypeVisitor DTV(*Builder->getModuleDebugInfo(), *Ctx);
-    DTV.TraverseDecl(D);
-    Builder->UpdateCompletedType(D);
+    Deferred.push_back({DeferredDecl::Traverse, D});
+    Deferred.push_back({DeferredDecl::CompletedType, D});
   }
 
   void HandleTagDeclRequiredDefinition(const TagDecl *D) override {
     if (Diags.hasErrorOccurred())
       return;
 
-    if (const RecordDecl *RD = dyn_cast<RecordDecl>(D))
-      Builder->getModuleDebugInfo()->completeRequiredType(RD);
+    if (const auto *RD = dyn_cast<RecordDecl>(D))
+      Deferred.push_back({DeferredDecl::RequiredDefinition, RD});
   }
 
-  void HandleImplicitImportDecl(ImportDecl *D) override {
-    if (!D->getImportedOwningModule())
-      Builder->getModuleDebugInfo()->EmitImportDecl(*D);
-  }
+  void HandleImplicitImportDecl(ImportDecl *D) override { emitImports(D); }
 
   /// Emit a container holding the serialized AST.
   void HandleTranslationUnit(ASTContext &Ctx) override {
     assert(M && VMContext && Builder);
+    // The AST has already been serialized at this point (see the IsComplete
+    // assertion below), so changes that generating debug info makes to the AST
+    // are not written out.
+    if (!Diags.hasErrorOccurred())
+      emitDeferredDebugInfo();
+
     // Delete these on function exit.
     std::unique_ptr<llvm::LLVMContext> VMContext = std::move(this->VMContext);
     std::unique_ptr<llvm::Module> M = std::move(this->M);
@@ -297,40 +333,41 @@ public:
       auto *NameAndContent = llvm::MDTuple::get(*VMContext, Ops);
       MD->addOperand(NameAndContent);
     } else {
-      auto Int8Ty = llvm::Type::getInt8Ty(*VMContext);
-      auto *Ty = llvm::ArrayType::get(Int8Ty, Size);
-      auto *Data = llvm::ConstantDataArray::getString(
-          *VMContext, StringRef(SerializedAST.data(), Size),
-          /*AddNull=*/false);
-      auto *ASTSym = new llvm::GlobalVariable(
-          *M, Ty, /*constant*/ true, llvm::GlobalVariable::InternalLinkage,
-          Data, "__clang_ast");
-      // The on-disk hashtable needs to be aligned.
-      ASTSym->setAlignment(llvm::Align(8));
+      // Emit the serialized AST into a named section via llvm.raw.sections
+      // metadata, which the AsmPrinter emits directly at the MC layer.
+      // This avoids IR-level size constraints from the target's address space.
+      llvm::NamedMDNode *RawSections =
+          M->getOrInsertNamedMetadata("llvm.raw.sections");
 
-      // Mach-O also needs a segment name.
+      StringRef SectionName;
       if (Triple.isOSBinFormatMachO())
-        ASTSym->setSection("__CLANG,__clangast");
-      // COFF has an eight character length limit.
+        SectionName = "__CLANG,__clangast";
       else if (Triple.isOSBinFormatCOFF())
-        ASTSym->setSection("clangast");
+        SectionName = "clangast";
       else
-        ASTSym->setSection("__clangast");
+        SectionName = "__clangast";
+
+      auto *Int32Ty = llvm::Type::getInt32Ty(*VMContext);
+      llvm::Metadata *Ops[] = {
+          llvm::MDString::get(*VMContext, SectionName),
+          llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(Int32Ty, 8)),
+          llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(Int32Ty, 0)),
+          llvm::MDString::get(*VMContext,
+                              StringRef(SerializedAST.data(), Size))};
+      RawSections->addOperand(llvm::MDTuple::get(*VMContext, Ops));
     }
 
     LLVM_DEBUG({
       // Print the IR for the PCH container to the debug output.
       llvm::SmallString<0> Buffer;
       clang::emitBackendOutput(
-          CI, CodeGenOpts, Ctx.getTargetInfo().getDataLayoutString(), M.get(),
-          BackendAction::Backend_EmitLL, FS,
+          CI, CodeGenOpts, M.get(), BackendAction::Backend_EmitLL, FS,
           std::make_unique<llvm::raw_svector_ostream>(Buffer));
       llvm::dbgs() << Buffer;
     });
 
     // Use the LLVM backend to emit the pch container.
-    clang::emitBackendOutput(CI, CodeGenOpts,
-                             Ctx.getTargetInfo().getDataLayoutString(), M.get(),
+    clang::emitBackendOutput(CI, CodeGenOpts, M.get(),
                              BackendAction::Backend_EmitObj, FS, std::move(OS));
 
     // Free the memory for the temporary buffer.

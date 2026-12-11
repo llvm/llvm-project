@@ -58,10 +58,10 @@ public:
 };
 } // namespace llvm::cl
 
-namespace mlir {
 #define GEN_PASS_DEF_TOSATOSPIRVTOSA
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 spirv::VerCapExtAttr getDefaultVerCapExtAttr(MLIRContext *context) {
@@ -145,8 +145,8 @@ LogicalResult verifyGraphConstantIdAttrs(Operation *op) {
     if (!isa<tosa::ConstOp, tosa::ConstShapeOp>(op))
       return WalkResult::advance();
 
-    auto graphConstantId =
-        op->getAttrOfType<IntegerAttr>(graphARMGraphConstantIdAttrName);
+    auto graphConstantId = op->getDiscardableAttrOfType<IntegerAttr>(
+        graphARMGraphConstantIdAttrName);
     if (!graphConstantId)
       return WalkResult::advance();
 

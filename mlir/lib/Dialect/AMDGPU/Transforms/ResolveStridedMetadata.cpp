@@ -12,10 +12,8 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir::amdgpu {
 #define GEN_PASS_DEF_AMDGPURESOLVESTRIDEDMETADATAPASS
 #include "mlir/Dialect/AMDGPU/Transforms/Passes.h.inc"
-} // namespace mlir::amdgpu
 
 using namespace mlir;
 using namespace mlir::amdgpu;
@@ -29,7 +27,7 @@ struct AmdgpuResolveStridedMetadataPass
 
 struct ExtractStridedMetadataOnFatRawBufferCastFolder final
     : public OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
   LogicalResult matchAndRewrite(memref::ExtractStridedMetadataOp metadataOp,
                                 PatternRewriter &rewriter) const override {
     auto castOp = metadataOp.getSource().getDefiningOp<FatRawBufferCastOp>();

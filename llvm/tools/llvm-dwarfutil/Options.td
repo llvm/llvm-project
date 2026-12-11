@@ -13,6 +13,24 @@ def build_accelerator: Separate<["--", "-"], "build-accelerator">,
   >;
 def: Joined<["--", "-"], "build-accelerator=">, Alias<build_accelerator>;
 
+def compress_debug_sections: Joined<["--"], "compress-debug-sections=">,
+  MetaVarName<"[none,zlib,zstd]">,
+  HelpText<"Compress debug sections (by default, the output debug sections "
+  "are compressed only if the input debug sections are compressed, using the "
+  "same format)\n"
+  "    =none - Do not compress debug sections\n"
+  "    =zlib - Compress debug sections using zlib\n"
+  "    =zstd - Compress debug sections using zstd\n"
+  >;
+
+def: Flag<["--"], "compress-debug-sections">,
+  Alias<compress_debug_sections>, AliasArgs<["zlib"]>,
+  HelpText<"Alias for --compress-debug-sections=zlib">;
+
+def: Flag<["--"], "no-compress-debug-sections">,
+  Alias<compress_debug_sections>, AliasArgs<["none"]>,
+  HelpText<"Alias for --compress-debug-sections=none">;
+
 def help : Flag<["--"], "help">,
   HelpText<"Prints this help output">;
 
@@ -50,7 +68,7 @@ def tombstone: Separate<["--", "-"], "tombstone">,
   HelpText<"Tombstone value used as a marker of invalid address(default: universal)\n"
   "    =bfd - Zero for all addresses and [1,1] for DWARF v4 (or less) address ranges and exec\n"
   "    =maxpc - Minus 1 for all addresses and minus 2 for DWARF v4 (or less) address ranges\n"
-  "    =exec - Match with address ranges of executable sections\n"
+  "    =exec - Match functions to executable sections and variables to allocated sections\n"
   "    =universal - Both: bfd and maxpc"
   >;
 def: Joined<["--", "-"], "tombstone=">, Alias<tombstone>;

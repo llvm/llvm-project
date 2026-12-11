@@ -13,6 +13,7 @@
 #include "Mips16RegisterInfo.h"
 #include "Mips16InstrInfo.h"
 #include "MipsInstrInfo.h"
+#include "MipsMachineFunction.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
@@ -27,9 +28,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "mips16-registerinfo"
-
-Mips16RegisterInfo::Mips16RegisterInfo(const MipsSubtarget &STI)
-    : MipsRegisterInfo(STI) {}
 
 bool Mips16RegisterInfo::requiresRegisterScavenging
   (const MachineFunction &MF) const {
@@ -51,8 +49,8 @@ bool Mips16RegisterInfo::saveScavengerRegister(
     Register Reg) const {
   DebugLoc DL;
   const TargetInstrInfo &TII = *MBB.getParent()->getSubtarget().getInstrInfo();
-  TII.copyPhysReg(MBB, I, DL, Mips::T0, Reg, true);
-  TII.copyPhysReg(MBB, UseMI, DL, Reg, Mips::T0, true);
+  TII.copyPhysReg(MBB, I, DL, Mips::R8, Reg, true);
+  TII.copyPhysReg(MBB, UseMI, DL, Reg, Mips::R8, true);
   return true;
 }
 
@@ -84,16 +82,19 @@ void Mips16RegisterInfo::eliminateFI(MachineBasicBlock::iterator II,
   //  1. Outgoing arguments.
   //  2. Pointer to dynamically allocated stack space.
   //  3. Locations for callee-saved registers.
+  //  4. Locations for eh data registers.
   // Everything else is referenced relative to whatever register
   // getFrameRegister() returns.
   Register FrameReg;
+  const MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
 
-  if (FrameIndex >= MinCSFI && FrameIndex <= MaxCSFI)
+  if ((FrameIndex >= MinCSFI && FrameIndex <= MaxCSFI) ||
+      MipsFI->isEhDataRegFI(FrameIndex))
     FrameReg = Mips::SP;
   else {
     const TargetFrameLowering *TFI = MF.getSubtarget().getFrameLowering();
     if (TFI->hasFP(MF)) {
-      FrameReg = Mips::S0;
+      FrameReg = Mips::R16;
     }
     else {
       if ((MI.getNumOperands()> OpNo+2) && MI.getOperand(OpNo+2).isReg())

@@ -62,6 +62,7 @@
 #include "HexagonInstrInfo.h"
 #include "HexagonSubtarget.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
@@ -79,7 +80,6 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/BranchProbability.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -90,13 +90,6 @@
 #define DEBUG_TYPE "hexagon-eif"
 
 using namespace llvm;
-
-static cl::opt<bool> EnableHexagonBP("enable-hexagon-br-prob", cl::Hidden,
-  cl::init(true), cl::desc("Enable branch probability info"));
-static cl::opt<unsigned> SizeLimit("eif-limit", cl::init(6), cl::Hidden,
-  cl::desc("Size limit in Hexagon early if-conversion"));
-static cl::opt<bool> SkipExitBranches("eif-no-loop-exit", cl::init(false),
-  cl::Hidden, cl::desc("Do not convert branches that may exit the loop"));
 
 namespace {
 
@@ -205,6 +198,7 @@ namespace {
     const HexagonInstrInfo *HII = nullptr;
     const TargetRegisterInfo *TRI = nullptr;
     MachineFunction *MFN = nullptr;
+    const HexagonOptions *CLOpts = nullptr;
     MachineRegisterInfo *MRI = nullptr;
     MachineDominatorTree *MDT = nullptr;
     MachineLoopInfo *MLI = nullptr;
@@ -286,9 +280,9 @@ bool HexagonEarlyIfConversion::matchFlowPattern(MachineBasicBlock *B,
   bool TOk = (TNP == 1 && TNS == 1 && MLI->getLoopFor(TB) == L);
   bool FOk = (FNP == 1 && FNS == 1 && MLI->getLoopFor(FB) == L);
 
-  // If requested (via an option), do not consider branches where the
+  // Unless the option allows it, do not consider branches where the
   // true and false targets do not belong to the same loop.
-  if (SkipExitBranches && MLI->getLoopFor(TB) != MLI->getLoopFor(FB))
+  if (!CLOpts->eif_loop_exit && MLI->getLoopFor(TB) != MLI->getLoopFor(FB))
     return false;
 
   // If neither is predicable, there is nothing interesting.
@@ -382,8 +376,8 @@ bool HexagonEarlyIfConversion::isValidCandidate(const MachineBasicBlock *B)
         continue;
       if (!isPredicate(R))
         continue;
-      for (const MachineOperand &U : MRI->use_operands(R))
-        if (U.getParent()->isPHI())
+      for (const MachineInstr &UseMI : MRI->use_instructions(R))
+        if (UseMI.isPHI())
           return false;
     }
   }
@@ -398,9 +392,7 @@ bool HexagonEarlyIfConversion::usesUndefVReg(const MachineInstr *MI) const {
     if (!R.isVirtual())
       continue;
     const MachineInstr *DefI = MRI->getVRegDef(R);
-    // "Undefined" virtual registers are actually defined via IMPLICIT_DEF.
-    assert(DefI && "Expecting a reaching def in MRI");
-    if (DefI->isImplicitDef())
+    if (!DefI || DefI->isImplicitDef())
       return true;
   }
   return false;
@@ -433,6 +425,19 @@ bool HexagonEarlyIfConversion::isValid(const FlowPattern &FP) const {
       Register DefR = MI.getOperand(0).getReg();
       if (isPredicate(DefR))
         return false;
+      // The conversion assumes that each of the split, true and false blocks
+      // contributes at most one value to a PHI in the join block. A PHI can
+      // legitimately have several operands for the same incoming block, in
+      // which case a single MUX cannot represent it. Do not convert such
+      // patterns.
+      SmallPtrSet<const MachineBasicBlock *, 4> SeenB;
+      for (unsigned i = 1, e = MI.getNumOperands(); i != e; i += 2) {
+        const MachineBasicBlock *BB = MI.getOperand(i + 1).getMBB();
+        if (BB != FP.SplitB && BB != FP.TrueB && BB != FP.FalseB)
+          continue;
+        if (!SeenB.insert(BB).second)
+          return false;
+      }
     }
   }
   return true;
@@ -547,7 +552,7 @@ bool HexagonEarlyIfConversion::isProfitable(const FlowPattern &FP) const {
   LLVM_DEBUG(
       dbgs() << "Total number of instructions to be predicated/speculated: "
              << TotalIn << ", spare room: " << Spare << "\n");
-  if (TotalIn >= SizeLimit+Spare)
+  if (TotalIn >= CLOpts->eif_limit + Spare)
     return false;
 
   // Count the number of PHI nodes that will need to be updated (converted
@@ -575,7 +580,7 @@ bool HexagonEarlyIfConversion::isProfitable(const FlowPattern &FP) const {
   }
   LLVM_DEBUG(dbgs() << "Total number of extra muxes from converted phis: "
                     << TotalPh << "\n");
-  if (TotalIn+TotalPh >= SizeLimit+Spare)
+  if (TotalIn + TotalPh >= CLOpts->eif_limit + Spare)
     return false;
 
   LLVM_DEBUG(dbgs() << "Total number of predicate registers: " << PredDefs
@@ -1042,13 +1047,14 @@ bool HexagonEarlyIfConversion::runOnMachineFunction(MachineFunction &MF) {
     return false;
 
   auto &ST = MF.getSubtarget<HexagonSubtarget>();
+  CLOpts = &ST.getCLOpts();
   HII = ST.getInstrInfo();
   TRI = ST.getRegisterInfo();
   MFN = &MF;
   MRI = &MF.getRegInfo();
   MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
-  MBPI = EnableHexagonBP
+  MBPI = CLOpts->br_prob
              ? &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI()
              : nullptr;
 

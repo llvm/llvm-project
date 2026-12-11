@@ -10,10 +10,8 @@
 #include "mlir/Transforms/Passes.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_PRINTIRPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 namespace mlir {
 namespace {
@@ -26,7 +24,8 @@ struct PrintIRPass : public impl::PrintIRPassBase<PrintIRPass> {
     if (!this->label.empty())
       llvm::dbgs() << " " << this->label;
     llvm::dbgs() << " //----- //\n";
-    getOperation()->dump();
+    getOperation()->print(llvm::dbgs(), OpPrintingFlags().useLocalScope());
+    llvm::dbgs() << "\n";
     markAllAnalysesPreserved();
   }
 };

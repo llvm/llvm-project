@@ -15,10 +15,10 @@
 #include "PerfReader.h"
 #include "ProfileGenerator.h"
 #include "ProfiledBinary.h"
-#include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/VirtualFileSystem.h"
 
@@ -31,8 +31,9 @@ cl::OptionCategory ProfGenCategory("ProfGen Options");
 
 static cl::opt<std::string> PerfScriptFilename(
     "perfscript", cl::value_desc("perfscript"),
-    cl::desc("Path of perf-script trace created by Linux perf tool with "
-             "`script` command(the raw perf.data should be profiled with -b). "
+    cl::desc("Path of a trace created by the Linux `perf script` command. For "
+             "LBR or BRBE input, the raw perf data must contain branch "
+             "stacks, for example from recording with -b. "
              "Cannot be used with --perfdata, --unsymbolized-profile, or "
              "--llvm-sample-profile."),
     cl::cat(ProfGenCategory));
@@ -41,8 +42,9 @@ static cl::alias PSA("ps", cl::desc("Alias for --perfscript"),
 
 static cl::opt<std::string> PerfDataFilename(
     "perfdata", cl::value_desc("perfdata"),
-    cl::desc("Path of raw perf data created by Linux perf tool (it should be "
-             "profiled with -b). Cannot be used with --perfscript, "
+    cl::desc("Path of raw perf data created by the Linux perf tool. For LBR or "
+             "BRBE input, it must contain branch stacks, for example from "
+             "recording with -b. Cannot be used with --perfscript, "
              "--unsymbolized-profile, or --llvm-sample-profile."),
     cl::cat(ProfGenCategory));
 static cl::alias PDA("pd", cl::desc("Alias for --perfdata"),
@@ -87,12 +89,24 @@ static cl::opt<std::string> DataAccessProfileFilename(
     cl::cat(ProfGenCategory));
 
 static cl::opt<std::string> ETMPath("etm", cl::value_desc("etm"),
-                                    cl::desc("Path of raw ETM trace file"),
+                                    cl::desc("Path of raw ETM/ITM trace file"),
                                     cl::cat(ProfGenCategory));
 
+// Per the Arm CoreSight specification, each trace source in a shared stream has
+// its own 7-bit Trace ID (0x01-0x6F), configured in separate hardware registers
+// for ETM (TRCTRACEIDR) and ITM (ITM_TCR). Since the specification does not
+// define fixed IDs, different debug probes use different values (e.g., 0x01
+// for ETM and 0x11 for ITM).
 static cl::opt<unsigned> ETMTraceID(
-    "etm-trace-id", cl::init(0x10),
-    cl::desc("CoreSight Trace ID (CSID) used to route ETM trace data."),
+    "etm-trace-id", cl::init(0x01),
+    cl::desc("ARM CoreSight Trace ID (CSID) used to route ETM trace data "
+             "(default: 0x01)."),
+    cl::cat(ProfGenCategory));
+
+static cl::opt<unsigned> ITMTraceID(
+    "itm-trace-id", cl::init(0x11),
+    cl::desc("ARM CoreSight Trace ID (CSID) used to route ITM trace data "
+             "(default: 0x11)."),
     cl::cat(ProfGenCategory));
 
 static cl::opt<std::string>
@@ -182,12 +196,14 @@ int main(int argc, const char *argv[]) {
   InitializeAllDisassemblers();
 
   cl::HideUnrelatedOptions({&ProfGenCategory, &getColorCategory()});
-  cl::ParseCommandLineOptions(argc, argv, "llvm SPGO profile generator\n");
+  cl::LibraryOptionsContext LibraryOptions;
+  cl::parseCommandLineOptions(LibraryOptions, ArrayRef(argv, argc),
+                              "llvm SPGO profile generator\n");
   validateCommandLine();
 
   // Load symbols and disassemble the code of a given binary.
-  std::unique_ptr<ProfiledBinary> Binary =
-      std::make_unique<ProfiledBinary>(BinaryPath, DebugBinPath);
+  std::unique_ptr<ProfiledBinary> Binary = std::make_unique<ProfiledBinary>(
+      LibraryOptions, BinaryPath, DebugBinPath);
   Binary->load(TargetTriple);
 
   if (ShowDisassemblyOnly)
@@ -220,7 +236,8 @@ int main(int argc, const char *argv[]) {
 
     if (File.Format == InputFormat::ETMFormat) {
       EtmReader = std::make_unique<ETMReader>(Binary.get(), File.InputFilePath,
-                                              static_cast<uint8_t>(ETMTraceID));
+                                              static_cast<uint8_t>(ETMTraceID),
+                                              static_cast<uint8_t>(ITMTraceID));
       EtmReader->parseETMTraces();
       Counters = &EtmReader->getSampleCounters();
     } else {

@@ -720,6 +720,15 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
            P1->getIndex() == P2->getIndex();
   }
 
+  case TemplateName::PackIndexingTemplate: {
+    PackIndexingTemplateStorage *P1 = N1.getAsPackIndexingTemplate(),
+                                *P2 = N2.getAsPackIndexingTemplate();
+    return IsStructurallyEquivalent(Context, P1->getPattern(),
+                                    P2->getPattern()) &&
+           IsStructurallyEquivalent(Context, P1->getIndexExpr(),
+                                    P2->getIndexExpr());
+  }
+
    case TemplateName::Template:
    case TemplateName::QualifiedTemplate:
    case TemplateName::SubstTemplateTemplateParm:
@@ -1142,6 +1151,21 @@ bool ASTStructuralEquivalence::isEquivalent(
     break;
   }
 
+  case Type::CooperativeMatrix: {
+    const CooperativeMatrixType *Mat1 = cast<CooperativeMatrixType>(T1);
+    const CooperativeMatrixType *Mat2 = cast<CooperativeMatrixType>(T2);
+    // The element types must be structurally equivalent and the number of rows
+    // and columns and scope and use must match.
+    if (!IsStructurallyEquivalent(Context, Mat1->getElementType(),
+                                  Mat2->getElementType()) ||
+        Mat1->getScope() != Mat2->getScope() ||
+        Mat1->getNumRows() != Mat2->getNumRows() ||
+        Mat1->getNumColumns() != Mat2->getNumColumns() ||
+        Mat1->getUse() != Mat2->getUse())
+      return false;
+    break;
+  }
+
   case Type::FunctionProto: {
     const auto *Proto1 = cast<FunctionProtoType>(T1);
     const auto *Proto2 = cast<FunctionProtoType>(T2);
@@ -1238,9 +1262,18 @@ bool ASTStructuralEquivalence::isEquivalent(
             Context, cast<HLSLAttributedResourceType>(T1)->getContainedType(),
             cast<HLSLAttributedResourceType>(T2)->getContainedType()))
       return false;
-    if (cast<HLSLAttributedResourceType>(T1)->getAttrs() !=
-        cast<HLSLAttributedResourceType>(T2)->getAttrs())
-      return false;
+    {
+      const auto *Res1 = cast<HLSLAttributedResourceType>(T1);
+      const auto *Res2 = cast<HLSLAttributedResourceType>(T2);
+      if (!IsStructurallyEquivalent(Context, Res1->getSampleCountExpr(),
+                                    Res2->getSampleCountExpr()))
+        return false;
+      HLSLAttributedResourceType::Attributes Attrs1 = Res1->getAttrs();
+      HLSLAttributedResourceType::Attributes Attrs2 = Res2->getAttrs();
+      Attrs1.SampleCountExpr = Attrs2.SampleCountExpr = nullptr;
+      if (Attrs1 != Attrs2)
+        return false;
+    }
     break;
 
   case Type::HLSLInlineSpirv:
@@ -1340,8 +1373,8 @@ bool ASTStructuralEquivalence::isEquivalent(
     if (Auto1->isConstrained() != Auto2->isConstrained())
       return false;
     if (Auto1->isConstrained()) {
-      if (Auto1->getTypeConstraintConcept() !=
-          Auto2->getTypeConstraintConcept())
+      if (Auto1->getTypeConstraintConcept().getAsTemplateDecl() !=
+          Auto2->getTypeConstraintConcept().getAsTemplateDecl())
         return false;
       if (!IsStructurallyEquivalent(Context,
                                     Auto1->getTypeConstraintArguments(),
@@ -1646,13 +1679,14 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
     return false;
   }
 
-  if ((Field1->isBitField() || Field2->isBitField()) &&
-      !IsStructurallyEquivalent(Context, Field1->getBitWidth(),
-                                Field2->getBitWidth())) {
+  if ((Field1->isBitField() || Field2->isBitField())) {
     // Two bit-fields can be structurally unequivalent but still be okay for
     // the purposes of C where they simply need to have the same values, not
     // the same token sequences.
-    bool Diagnose = true;
+    bool Diagnose = false;
+    if (!IsStructurallyEquivalent(Context, Field1->getBitWidth(),
+                                  Field2->getBitWidth()))
+      Diagnose = true;
     if (Context.LangOpts.C23 && Field1->isBitField() && Field2->isBitField())
       Diagnose = Field1->getBitWidthValue() != Field2->getBitWidthValue();
 
@@ -1677,7 +1711,8 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
       DiagNote(Field2, &StructuralEquivalenceContext::Diag2);
       DiagNote(Field1, &StructuralEquivalenceContext::Diag1);
     }
-    return false;
+    if (Diagnose)
+      return false;
   }
 
   return true;
@@ -2297,7 +2332,8 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
       return false;
   }
 
-  return true;
+  return IsStructurallyEquivalent(Context, Params1->getRequiresClause(),
+                                  Params2->getRequiresClause());
 }
 
 static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
@@ -2434,10 +2470,12 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
 
 static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
                                      FriendDecl *D1, FriendDecl *D2) {
+  if (D1->isPackExpansion() != D2->isPackExpansion())
+    return false;
+
   if ((D1->getFriendType() && D2->getFriendDecl()) ||
-      (D1->getFriendDecl() && D2->getFriendType())) {
-      return false;
-  }
+      (D1->getFriendDecl() && D2->getFriendType()))
+    return false;
   if (D1->getFriendType() && D2->getFriendType())
     return IsStructurallyEquivalent(Context,
                                     D1->getFriendType()->getType(),
@@ -2446,6 +2484,47 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
     return IsStructurallyEquivalent(Context, D1->getFriendDecl(),
                                     D2->getFriendDecl());
   return false;
+}
+
+static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
+                                     FriendTemplateDecl *FTD1,
+                                     FriendTemplateDecl *FTD2) {
+  if (FTD1->isPackExpansion() != FTD2->isPackExpansion())
+    return false;
+
+  ArrayRef<TemplateParameterList *> TPL1 = FTD1->getTemplateParameterLists();
+  ArrayRef<TemplateParameterList *> TPL2 = FTD2->getTemplateParameterLists();
+  if (!llvm::equal(
+          TPL1, TPL2,
+          [&Context](TemplateParameterList *LHS, TemplateParameterList *RHS) {
+            return IsStructurallyEquivalent(Context, LHS, RHS);
+          }))
+    return false;
+
+  auto FK1 = FTD1->getFriendKind();
+  auto FK2 = FTD2->getFriendKind();
+  if (FK1 != FK2)
+    return false;
+
+  switch (FK1) {
+  case FriendTemplateDecl::FriendTemplateEntityKind::Type: {
+    const TemplateName TN1 = FTD1->getFriendTemplateName();
+    const TemplateName TN2 = FTD2->getFriendTemplateName();
+    if (TN1.isNull() != TN2.isNull())
+      return false;
+    if (!IsStructurallyEquivalent(Context, FTD1->getFriendType()->getType(),
+                                  FTD2->getFriendType()->getType()))
+      return false;
+    return TN1.isNull() || IsStructurallyEquivalent(Context, TN1, TN2);
+  }
+  case FriendTemplateDecl::FriendTemplateEntityKind::Template:
+    return IsStructurallyEquivalent(Context, FTD1->getFriendTemplateName(),
+                                    FTD2->getFriendTemplateName());
+  case FriendTemplateDecl::FriendTemplateEntityKind::Decl:
+    return IsStructurallyEquivalent(Context, static_cast<FriendDecl *>(FTD1),
+                                    static_cast<FriendDecl *>(FTD2));
+  }
+  llvm_unreachable("unknown friend template kind");
 }
 
 static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,

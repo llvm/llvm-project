@@ -92,9 +92,13 @@ public:
   /// The Cache parameter is optional. If supplied, it will be used to cache
   /// native object files and add them to the link.
   ///
+  /// If \p CacheLTOPartitions is true, \p Cache will also be used to cache the
+  /// parallel LTO codegen partitions. This is currently unused for DTLTO.
+  ///
   /// The client will receive at most one callback (via either AddStream or
   /// Cache) for each task identifier.
-  virtual Error run(AddStreamFn AddStream, FileCache Cache = {}) override;
+  virtual Error run(AddStreamFn AddStream, FileCache Cache = {},
+                    bool CacheLTOPartitions = false) override;
 
   /// Wait for LTO cleanup. Clients may call this after run() once subsequent
   /// linking work that can overlap with cleanup is complete. Cleanup may emit
@@ -113,7 +117,7 @@ private:
   /// but before optimization begins. Existing files are overwritten because
   /// they are likely leftovers from a previously terminated linker process and
   /// can be safely replaced.
-  LLVM_ABI Error extractLTOInputs();
+  Error extractLTOInputs();
 
   // Remove temporary files created to enable distribution.
   void cleanup() override;
@@ -366,7 +370,7 @@ private:
 
   // There can be many temporary files to remove. Performing deletion in the
   // background can save a few seconds on Windows hosts.
-  struct BackgroundDeletion : DefaultThreadPool {
+  struct LLVM_ABI BackgroundDeletion : DefaultThreadPool {
     BackgroundDeletion();
     ~BackgroundDeletion();
 

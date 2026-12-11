@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import difflib
 import functools
 import getopt
@@ -5,6 +7,9 @@ import locale
 import os
 import re
 import sys
+import platform
+from collections.abc import Callable
+from typing import BinaryIO, Protocol
 
 # diff.py runs in two modes during the in-process migration:
 #   - In-process: imported as 'lit.builtin_commands.diff', so __package__ is
@@ -22,6 +27,13 @@ except ImportError:
     import util
 
 
+# A copy of ShellEnvironment.ByteWriter, which can't be imported when this file
+# runs as a standalone script.
+class ByteWriter(Protocol):
+    def write(self, data: bytes) -> object:
+        ...
+
+
 class DiffFlags:
     # TODO(prasoon054): Replace __slots__ with @dataclass(slots=True)
     # once the minimum Python version is bumped to 3.10.
@@ -37,7 +49,7 @@ class DiffFlags:
         "strip_trailing_cr",
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.ignore_all_space = False
         self.ignore_space_change = False
         self.ignore_matching_lines = False
@@ -48,7 +60,7 @@ class DiffFlags:
         self.strip_trailing_cr = False
 
 
-def getDirTree(path, basedir=""):
+def getDirTree(path: str, basedir: str = "") -> tuple[str, list | None]:
     # Tree is a tuple of form (dirname, child_trees).
     # An empty dir has child_trees = [], a file has child_trees = None.
     child_trees = []
@@ -60,14 +72,27 @@ def getDirTree(path, basedir=""):
         return path, sorted(child_trees)
 
 
-def compareTwoFiles(flags, filepaths, stdin, stdout):
+def compareTwoFiles(
+    flags: DiffFlags, filepaths: list[str], stdin: BinaryIO, stdout: ByteWriter
+) -> int:
     filelines = []
     for file in filepaths:
+        is_text = False
         if file == "-":
             filelines.append(stdin.readlines())
         else:
-            with open(file, "rb") as file_bin:
-                filelines.append(file_bin.readlines())
+            if platform.system() == "OS/390":
+                try:
+                    with open(file, "r") as file_text:
+                        filelines.append(
+                            file_text.read().encode().splitlines(keepends=True)
+                        )
+                        is_text = True
+                except:
+                    pass
+            if not is_text:
+                with open(file, "rb") as file_bin:
+                    filelines.append(file_bin.readlines())
 
     try:
         return compareTwoTextFiles(
@@ -80,7 +105,12 @@ def compareTwoFiles(flags, filepaths, stdin, stdout):
             return compareTwoBinaryFiles(flags, filepaths, filelines, stdout)
 
 
-def compareTwoBinaryFiles(flags, filepaths, filelines, stdout):
+def compareTwoBinaryFiles(
+    flags: DiffFlags,
+    filepaths: list[str],
+    filelines: list[list[bytes]],
+    stdout: ByteWriter,
+) -> int:
     exitCode = 0
     diffs = difflib.diff_bytes(
         difflib.unified_diff,
@@ -92,16 +122,18 @@ def compareTwoBinaryFiles(flags, filepaths, filelines, stdout):
     )
 
     for diff in diffs:
-        stdout.write(
-            diff.decode(errors="backslashreplace").encode(
-                locale.getpreferredencoding(False)
-            )
-        )
+        stdout.write(diff.decode(errors="backslashreplace").encode("utf-8"))
         exitCode = 1
     return exitCode
 
 
-def compareTwoTextFiles(flags, filepaths, filelines_bin, encoding, stdout):
+def compareTwoTextFiles(
+    flags: DiffFlags,
+    filepaths: list[str],
+    filelines_bin: list[list[bytes]],
+    encoding: str,
+    stdout: ByteWriter,
+) -> int:
     filelines = []
     for lines_bin in filelines_bin:
         lines = []
@@ -112,7 +144,9 @@ def compareTwoTextFiles(flags, filepaths, filelines_bin, encoding, stdout):
 
     exitCode = 0
 
-    def compose2(f, g):
+    def compose2(
+        f: Callable[[str], str], g: Callable[[str], str]
+    ) -> Callable[[str], str]:
         return lambda x: f(g(x))
 
     f = lambda x: x
@@ -148,35 +182,35 @@ def compareTwoTextFiles(flags, filepaths, filelines_bin, encoding, stdout):
     return exitCode
 
 
-def printDirVsFile(dir_path, file_path, stdout):
+def printDirVsFile(dir_path: str, file_path: str, stdout: ByteWriter) -> None:
     if os.path.getsize(file_path):
         msg = "File %s is a directory while file %s is a regular file"
     else:
         msg = "File %s is a directory while file %s is a regular empty file"
-    stdout.write(
-        (msg % (dir_path, file_path) + "\n").encode(locale.getpreferredencoding(False))
-    )
+    stdout.write((msg % (dir_path, file_path) + "\n").encode("utf-8"))
 
 
-def printFileVsDir(file_path, dir_path, stdout):
+def printFileVsDir(file_path: str, dir_path: str, stdout: ByteWriter) -> None:
     if os.path.getsize(file_path):
         msg = "File %s is a regular file while file %s is a directory"
     else:
         msg = "File %s is a regular empty file while file %s is a directory"
+    stdout.write((msg % (file_path, dir_path) + "\n").encode("utf-8"))
+
+
+def printOnlyIn(basedir: str, path: str, name: str, stdout: ByteWriter) -> None:
     stdout.write(
-        (msg % (file_path, dir_path) + "\n").encode(locale.getpreferredencoding(False))
+        ("Only in %s: %s\n" % (os.path.join(basedir, path), name)).encode("utf-8")
     )
 
 
-def printOnlyIn(basedir, path, name, stdout):
-    stdout.write(
-        ("Only in %s: %s\n" % (os.path.join(basedir, path), name)).encode(
-            locale.getpreferredencoding(False)
-        )
-    )
-
-
-def compareDirTrees(flags, dir_trees, stdin, stdout, base_paths=["", ""]):
+def compareDirTrees(
+    flags: DiffFlags,
+    dir_trees: list[tuple[str, list | None]],
+    stdin: BinaryIO,
+    stdout: ByteWriter,
+    base_paths: list[str] = ["", ""],
+) -> int:
     # Dirnames of the trees are not checked, it's caller's responsibility,
     # as top-level dirnames are always different. Base paths are important
     # for doing os.walk, but we don't put it into tree's dirname in order
@@ -253,7 +287,13 @@ def compareDirTrees(flags, dir_trees, stdin, stdout, base_paths=["", ""]):
     return exitCode
 
 
-def run(argv, stdin, stdout, stderr, cwd):
+def run(
+    argv: list[str],
+    stdin: BinaryIO,
+    stdout: ByteWriter,
+    stderr: ByteWriter,
+    cwd: str,
+) -> int:
     """In-process diff.
 
     Writes bytes to stdout, returns an exit code, and never calls sys.exit.
@@ -338,7 +378,7 @@ def run(argv, stdin, stdout, stderr, cwd):
     return exitCode
 
 
-def main(argv):
+def main(argv: list[str]) -> None:
     out = getattr(sys.stdout, "buffer", sys.stdout)
     sys.exit(run(argv, sys.stdin.buffer, out, sys.stderr.buffer, os.getcwd()))
 

@@ -587,6 +587,22 @@ func.func @indirect_call_folding() {
   return
 }
 
+func.func @attributed_indirect_target(%arg: i32) -> i32 {
+  return %arg : i32
+}
+
+// CHECK-LABEL: func @attributed_indirect_call_folding
+// CHECK-SAME: (%[[ARG:.*]]: i32)
+func.func @attributed_indirect_call_folding(%arg: i32) -> i32 {
+  // CHECK: %[[RESULT:.*]] = call @attributed_indirect_target(%[[ARG]])
+  // CHECK-SAME: <arg_attrs = [{test.arg}], res_attrs = [{test.res}]>
+  // CHECK-SAME: {test.discardable} : (i32) -> i32
+  %fn = constant @attributed_indirect_target : (i32) -> i32
+  %result = call_indirect %fn(%arg) arg_attrs = [{test.arg}],
+      res_attrs = [{test.res}] {test.discardable} : (i32) -> i32
+  return %result : i32
+}
+
 //
 // IMPORTANT NOTE: the operations in this test are exactly those produced by
 // lowering affine.apply affine_map<(i) -> (i mod 42)> to standard operations.  Please only
@@ -658,29 +674,25 @@ func.func @lowered_affine_ceildiv() -> (index, index) {
   %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
   %0 = arith.cmpi sle, %c-43, %c0 : index
-  %1 = arith.subi %c0, %c-43 : index
-  %2 = arith.subi %c-43, %c1 : index
-  %3 = arith.select %0, %1, %2 : index
-  %4 = arith.divsi %3, %c42 : index
-  %5 = arith.subi %c0, %4 : index
-  %6 = arith.addi %4, %c1 : index
-  %7 = arith.select %0, %5, %6 : index
+  %1 = arith.subi %c-43, %c1 : index
+  %2 = arith.select %0, %c-43, %1 : index
+  %3 = arith.divsi %2, %c42 : index
+  %4 = arith.addi %3, %c1 : index
+  %5 = arith.select %0, %3, %4 : index
 // CHECK-DAG:  %c2 = arith.constant 2 : index
   %c43 = arith.constant 43 : index
   %c42_0 = arith.constant 42 : index
   %c0_1 = arith.constant 0 : index
   %c1_2 = arith.constant 1 : index
-  %8 = arith.cmpi sle, %c43, %c0_1 : index
-  %9 = arith.subi %c0_1, %c43 : index
-  %10 = arith.subi %c43, %c1_2 : index
-  %11 = arith.select %8, %9, %10 : index
-  %12 = arith.divsi %11, %c42_0 : index
-  %13 = arith.subi %c0_1, %12 : index
-  %14 = arith.addi %12, %c1_2 : index
-  %15 = arith.select %8, %13, %14 : index
+  %6 = arith.cmpi sle, %c43, %c0_1 : index
+  %7 = arith.subi %c43, %c1_2 : index
+  %8 = arith.select %6, %c43, %7 : index
+  %9 = arith.divsi %8, %c42_0 : index
+  %10 = arith.addi %9, %c1_2 : index
+  %11 = arith.select %6, %9, %10 : index
 
   // CHECK-NEXT: return %c-1, %c2
-  return %7, %15 : index, index
+  return %5, %11 : index, index
 }
 
 // Checks that NOP casts are removed.

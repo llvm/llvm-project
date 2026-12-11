@@ -14,7 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_DUP_H
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_DUP_H
 
-#include "src/__support/OSUtil/linux/syscall.h" // syscall_impl
+#include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
@@ -24,10 +24,10 @@ namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> dup(int fd) {
-  int ret = syscall_impl<int>(SYS_dup, fd);
-  if (ret < 0)
-    return Error(-ret);
-  return ret;
+  LIBC_SANITIZER_SYSCALL_PRE(dup, fd);
+  auto syscall_ret = syscall_checked<int>(SYS_dup, fd);
+  LIBC_SANITIZER_SYSCALL_POST(dup, syscall_result_to_long(syscall_ret), fd);
+  return syscall_ret;
 }
 
 } // namespace linux_syscalls

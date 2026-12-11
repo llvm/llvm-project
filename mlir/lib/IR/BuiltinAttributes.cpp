@@ -38,18 +38,6 @@ using namespace mlir::detail;
 #include "mlir/IR/BuiltinAttributes.cpp.inc"
 
 //===----------------------------------------------------------------------===//
-// BuiltinDialect
-//===----------------------------------------------------------------------===//
-
-void BuiltinDialect::registerAttributes() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/IR/BuiltinAttributes.cpp.inc"
-      >();
-  addAttributes<DistinctAttr>();
-}
-
-//===----------------------------------------------------------------------===//
 // DictionaryAttr
 //===----------------------------------------------------------------------===//
 
@@ -348,10 +336,8 @@ FlatSymbolRefAttr SymbolRefAttr::get(StringAttr value) {
 }
 
 FlatSymbolRefAttr SymbolRefAttr::get(Operation *symbol) {
-  auto symName =
-      symbol->getAttrOfType<StringAttr>(SymbolTable::getSymbolAttrName());
-  assert(symName && "value does not have a valid symbol name");
-  return SymbolRefAttr::get(symName);
+  auto symbolOp = cast<SymbolOpInterface>(symbol);
+  return SymbolRefAttr::get(symbolOp.getNameAttr());
 }
 
 StringAttr SymbolRefAttr::getLeafReference() const {
@@ -1106,9 +1092,15 @@ ArrayRef<StringRef> DenseElementsAttr::getRawStringData() const {
   return static_cast<DenseStringElementsAttrStorage *>(impl)->data;
 }
 
-/// Return a new DenseElementsAttr that has the same data as the current
-/// attribute, but has been reshaped to 'newType'. The new type must have the
-/// same total number of elements as well as element type.
+/// Returns an attribute of type `type` with the elements stored in `attr`.
+/// `type` must have the element type of `attr` and, unless `attr` is a splat,
+/// the number of elements of `attr`.
+static DenseElementsAttr getWithType(DenseElementsAttr attr, ShapedType type) {
+  if (isa<DenseStringElementsAttr>(attr))
+    return DenseStringElementsAttr::get(type, attr.getRawStringData());
+  return DenseElementsAttr::getFromRawBuffer(type, attr.getRawData());
+}
+
 DenseElementsAttr DenseElementsAttr::reshape(ShapedType newType) {
   ShapedType curType = getType();
   if (curType == newType)
@@ -1118,7 +1110,7 @@ DenseElementsAttr DenseElementsAttr::reshape(ShapedType newType) {
          "expected the same element type");
   assert(newType.getNumElements() == curType.getNumElements() &&
          "expected the same number of elements");
-  return DenseTypedElementsAttr::getRaw(newType, getRawData());
+  return getWithType(*this, newType);
 }
 
 DenseElementsAttr DenseElementsAttr::resizeSplat(ShapedType newType) {
@@ -1130,7 +1122,7 @@ DenseElementsAttr DenseElementsAttr::resizeSplat(ShapedType newType) {
 
   assert(newType.getElementType() == curType.getElementType() &&
          "expected the same element type");
-  return DenseTypedElementsAttr::getRaw(newType, getRawData());
+  return getWithType(*this, newType);
 }
 
 /// Return a new DenseElementsAttr that has the same data as the current
@@ -1562,6 +1554,10 @@ Attribute SparseElementsAttr::getZeroAttr() const {
   // Handle string type.
   if (llvm::isa<DenseStringElementsAttr>(getValues()))
     return StringAttr::get("", eltType);
+
+  // MXI8 elements use signless i8 attributes for their encoded bits.
+  if (llvm::isa<MXI8Type>(eltType))
+    return IntegerAttr::get(IntegerType::get(eltType.getContext(), 8), 0);
 
   // Otherwise, this is an integer.
   return IntegerAttr::get(eltType, 0);

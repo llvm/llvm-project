@@ -1,4 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.IAdd
@@ -28,9 +29,9 @@ spirv.func @iaddcarry_scalar(%arg0: i32, %arg1: i32) "None" {
   // CHECK: %[[LOW:.*]] = llvm.extractvalue %[[O]][0] : !llvm.struct<(i32, i1)>
   // CHECK: %[[CARRY:.*]] = llvm.extractvalue %[[O]][1] : !llvm.struct<(i32, i1)>
   // CHECK: %[[CARRYEXT:.*]] = llvm.zext %[[CARRY]] : i1 to i32
-  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<packed (i32, i32)>
-  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<packed (i32, i32)>
-  // CHECK: llvm.insertvalue %[[CARRYEXT]], %[[R0]][1] : !llvm.struct<packed (i32, i32)>
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(i32, i32)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(i32, i32)>
+  // CHECK: llvm.insertvalue %[[CARRYEXT]], %[[R0]][1] : !llvm.struct<(i32, i32)>
   %0 = spirv.IAddCarry %arg0, %arg1 : !spirv.struct<(i32, i32)>
   spirv.Return
 }
@@ -41,9 +42,9 @@ spirv.func @iaddcarry_vector(%arg0: vector<2xi32>, %arg1: vector<2xi32>) "None" 
   // CHECK: %[[LOW:.*]] = llvm.extractvalue %[[O]][0] : !llvm.struct<(vector<2xi32>, vector<2xi1>)>
   // CHECK: %[[CARRY:.*]] = llvm.extractvalue %[[O]][1] : !llvm.struct<(vector<2xi32>, vector<2xi1>)>
   // CHECK: %[[CARRYEXT:.*]] = llvm.zext %[[CARRY]] : vector<2xi1> to vector<2xi32>
-  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<packed (vector<2xi32>, vector<2xi32>)>
-  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<packed (vector<2xi32>, vector<2xi32>)>
-  // CHECK: llvm.insertvalue %[[CARRYEXT]], %[[R0]][1] : !llvm.struct<packed (vector<2xi32>, vector<2xi32>)>
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  // CHECK: llvm.insertvalue %[[CARRYEXT]], %[[R0]][1] : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
   %0 = spirv.IAddCarry %arg0, %arg1 : !spirv.struct<(vector<2xi32>, vector<2xi32>)>
   spirv.Return
 }
@@ -76,9 +77,9 @@ spirv.func @isubborrow_scalar(%arg0: i32, %arg1: i32) "None" {
   // CHECK: %[[LOW:.*]] = llvm.extractvalue %[[O]][0] : !llvm.struct<(i32, i1)>
   // CHECK: %[[BORROW:.*]] = llvm.extractvalue %[[O]][1] : !llvm.struct<(i32, i1)>
   // CHECK: %[[BORROWEXT:.*]] = llvm.zext %[[BORROW]] : i1 to i32
-  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<packed (i32, i32)>
-  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<packed (i32, i32)>
-  // CHECK: llvm.insertvalue %[[BORROWEXT]], %[[R0]][1] : !llvm.struct<packed (i32, i32)>
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(i32, i32)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(i32, i32)>
+  // CHECK: llvm.insertvalue %[[BORROWEXT]], %[[R0]][1] : !llvm.struct<(i32, i32)>
   %0 = spirv.ISubBorrow %arg0, %arg1 : !spirv.struct<(i32, i32)>
   spirv.Return
 }
@@ -89,9 +90,9 @@ spirv.func @isubborrow_vector(%arg0: vector<2xi32>, %arg1: vector<2xi32>) "None"
   // CHECK: %[[LOW:.*]] = llvm.extractvalue %[[O]][0] : !llvm.struct<(vector<2xi32>, vector<2xi1>)>
   // CHECK: %[[BORROW:.*]] = llvm.extractvalue %[[O]][1] : !llvm.struct<(vector<2xi32>, vector<2xi1>)>
   // CHECK: %[[BORROWEXT:.*]] = llvm.zext %[[BORROW]] : vector<2xi1> to vector<2xi32>
-  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<packed (vector<2xi32>, vector<2xi32>)>
-  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<packed (vector<2xi32>, vector<2xi32>)>
-  // CHECK: llvm.insertvalue %[[BORROWEXT]], %[[R0]][1] : !llvm.struct<packed (vector<2xi32>, vector<2xi32>)>
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  // CHECK: llvm.insertvalue %[[BORROWEXT]], %[[R0]][1] : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
   %0 = spirv.ISubBorrow %arg0, %arg1 : !spirv.struct<(vector<2xi32>, vector<2xi32>)>
   spirv.Return
 }
@@ -111,6 +112,78 @@ spirv.func @imul_scalar(%arg0: i32, %arg1: i32) "None" {
 spirv.func @imul_vector(%arg0: vector<3xi32>, %arg1: vector<3xi32>) "None" {
   // CHECK: llvm.mul %{{.*}}, %{{.*}} : vector<3xi32>
   %0 = spirv.IMul %arg0, %arg1 : vector<3xi32>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.SMulExtended
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @smulextended_scalar
+spirv.func @smulextended_scalar(%arg0: i32, %arg1: i32) "None" {
+  // CHECK: %[[LHS:.*]] = llvm.sext %{{.*}} : i32 to i64
+  // CHECK: %[[RHS:.*]] = llvm.sext %{{.*}} : i32 to i64
+  // CHECK: %[[MUL:.*]] = llvm.mul %[[LHS]], %[[RHS]] : i64
+  // CHECK: %[[LOW:.*]] = llvm.trunc %[[MUL]] : i64 to i32
+  // CHECK: %[[C32:.*]] = llvm.mlir.constant(32 : i64) : i64
+  // CHECK: %[[SHR:.*]] = llvm.lshr %[[MUL]], %[[C32]] : i64
+  // CHECK: %[[HIGH:.*]] = llvm.trunc %[[SHR]] : i64 to i32
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(i32, i32)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(i32, i32)>
+  // CHECK: llvm.insertvalue %[[HIGH]], %[[R0]][1] : !llvm.struct<(i32, i32)>
+  %0 = spirv.SMulExtended %arg0, %arg1 : !spirv.struct<(i32, i32)>
+  spirv.Return
+}
+
+// CHECK-LABEL: @smulextended_vector
+spirv.func @smulextended_vector(%arg0: vector<2xi16>, %arg1: vector<2xi16>) "None" {
+  // CHECK: %[[LHS:.*]] = llvm.sext %{{.*}} : vector<2xi16> to vector<2xi32>
+  // CHECK: %[[RHS:.*]] = llvm.sext %{{.*}} : vector<2xi16> to vector<2xi32>
+  // CHECK: %[[MUL:.*]] = llvm.mul %[[LHS]], %[[RHS]] : vector<2xi32>
+  // CHECK: %[[LOW:.*]] = llvm.trunc %[[MUL]] : vector<2xi32> to vector<2xi16>
+  // CHECK: %[[C16:.*]] = llvm.mlir.constant(dense<16> : vector<2xi32>) : vector<2xi32>
+  // CHECK: %[[SHR:.*]] = llvm.lshr %[[MUL]], %[[C16]] : vector<2xi32>
+  // CHECK: %[[HIGH:.*]] = llvm.trunc %[[SHR]] : vector<2xi32> to vector<2xi16>
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(vector<2xi16>, vector<2xi16>)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(vector<2xi16>, vector<2xi16>)>
+  // CHECK: llvm.insertvalue %[[HIGH]], %[[R0]][1] : !llvm.struct<(vector<2xi16>, vector<2xi16>)>
+  %0 = spirv.SMulExtended %arg0, %arg1 : !spirv.struct<(vector<2xi16>, vector<2xi16>)>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.UMulExtended
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @umulextended_scalar
+spirv.func @umulextended_scalar(%arg0: i32, %arg1: i32) "None" {
+  // CHECK: %[[LHS:.*]] = llvm.zext %{{.*}} : i32 to i64
+  // CHECK: %[[RHS:.*]] = llvm.zext %{{.*}} : i32 to i64
+  // CHECK: %[[MUL:.*]] = llvm.mul %[[LHS]], %[[RHS]] : i64
+  // CHECK: %[[LOW:.*]] = llvm.trunc %[[MUL]] : i64 to i32
+  // CHECK: %[[C32:.*]] = llvm.mlir.constant(32 : i64) : i64
+  // CHECK: %[[SHR:.*]] = llvm.lshr %[[MUL]], %[[C32]] : i64
+  // CHECK: %[[HIGH:.*]] = llvm.trunc %[[SHR]] : i64 to i32
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(i32, i32)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(i32, i32)>
+  // CHECK: llvm.insertvalue %[[HIGH]], %[[R0]][1] : !llvm.struct<(i32, i32)>
+  %0 = spirv.UMulExtended %arg0, %arg1 : !spirv.struct<(i32, i32)>
+  spirv.Return
+}
+
+// CHECK-LABEL: @umulextended_vector
+spirv.func @umulextended_vector(%arg0: vector<2xi32>, %arg1: vector<2xi32>) "None" {
+  // CHECK: %[[LHS:.*]] = llvm.zext %{{.*}} : vector<2xi32> to vector<2xi64>
+  // CHECK: %[[RHS:.*]] = llvm.zext %{{.*}} : vector<2xi32> to vector<2xi64>
+  // CHECK: %[[MUL:.*]] = llvm.mul %[[LHS]], %[[RHS]] : vector<2xi64>
+  // CHECK: %[[LOW:.*]] = llvm.trunc %[[MUL]] : vector<2xi64> to vector<2xi32>
+  // CHECK: %[[C32:.*]] = llvm.mlir.constant(dense<32> : vector<2xi64>) : vector<2xi64>
+  // CHECK: %[[SHR:.*]] = llvm.lshr %[[MUL]], %[[C32]] : vector<2xi64>
+  // CHECK: %[[HIGH:.*]] = llvm.trunc %[[SHR]] : vector<2xi64> to vector<2xi32>
+  // CHECK: %[[UNDEF:.*]] = llvm.mlir.poison : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  // CHECK: %[[R0:.*]] = llvm.insertvalue %[[LOW]], %[[UNDEF]][0] : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  // CHECK: llvm.insertvalue %[[HIGH]], %[[R0]][1] : !llvm.struct<(vector<2xi32>, vector<2xi32>)>
+  %0 = spirv.UMulExtended %arg0, %arg1 : !spirv.struct<(vector<2xi32>, vector<2xi32>)>
   spirv.Return
 }
 
@@ -295,6 +368,60 @@ spirv.func @srem_vector(%arg0: vector<4xi32>, %arg1: vector<4xi32>) "None" {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.FMod
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @fmod_scalar
+spirv.func @fmod_scalar(%arg0: f32, %arg1: f32) "None" {
+  // CHECK: %[[DIV:.*]] = llvm.fdiv %{{.*}}, %{{.*}} : f32
+  // CHECK: %[[FLOOR:.*]] = llvm.intr.floor(%[[DIV]]) : (f32) -> f32
+  // CHECK: %[[MUL:.*]] = llvm.fmul %{{.*}}, %[[FLOOR]] : f32
+  // CHECK: llvm.fsub %{{.*}}, %[[MUL]] : f32
+  %0 = spirv.FMod %arg0, %arg1 : f32
+  spirv.Return
+}
+
+// CHECK-LABEL: @fmod_vector
+spirv.func @fmod_vector(%arg0: vector<4xf32>, %arg1: vector<4xf32>) "None" {
+  // CHECK: %[[DIV:.*]] = llvm.fdiv %{{.*}}, %{{.*}} : vector<4xf32>
+  // CHECK: %[[FLOOR:.*]] = llvm.intr.floor(%[[DIV]]) : (vector<4xf32>) -> vector<4xf32>
+  // CHECK: %[[MUL:.*]] = llvm.fmul %{{.*}}, %[[FLOOR]] : vector<4xf32>
+  // CHECK: llvm.fsub %{{.*}}, %[[MUL]] : vector<4xf32>
+  %0 = spirv.FMod %arg0, %arg1 : vector<4xf32>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.SMod
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @smod_scalar
+spirv.func @smod_scalar(%arg0: i32, %arg1: i32) "None" {
+  // CHECK: %[[REM:.*]] = llvm.srem %{{.*}}, %{{.*}} : i32
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(0 : i32) : i32
+  // CHECK: %[[NZ:.*]] = llvm.icmp "ne" %[[REM]], %[[ZERO]] : i32
+  // CHECK: %[[RNEG:.*]] = llvm.icmp "slt" %[[REM]], %[[ZERO]] : i32
+  // CHECK: %[[DNEG:.*]] = llvm.icmp "slt" %{{.*}}, %[[ZERO]] : i32
+  // CHECK: %[[XOR:.*]] = llvm.xor %[[RNEG]], %[[DNEG]] : i1
+  // CHECK: %[[ADJ:.*]] = llvm.and %[[NZ]], %[[XOR]] : i1
+  // CHECK: %[[ADD:.*]] = llvm.add %[[REM]], %{{.*}} : i32
+  // CHECK: llvm.select %[[ADJ]], %[[ADD]], %[[REM]] : i1, i32
+  %0 = spirv.SMod %arg0, %arg1 : i32
+  spirv.Return
+}
+
+// CHECK-LABEL: @smod_vector
+spirv.func @smod_vector(%arg0: vector<4xi32>, %arg1: vector<4xi32>) "None" {
+  // CHECK: %[[REM:.*]] = llvm.srem %{{.*}}, %{{.*}} : vector<4xi32>
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(dense<0> : vector<4xi32>) : vector<4xi32>
+  // CHECK: %[[NZ:.*]] = llvm.icmp "ne" %[[REM]], %[[ZERO]] : vector<4xi32>
+  // CHECK: %[[ADD:.*]] = llvm.add %[[REM]], %{{.*}} : vector<4xi32>
+  // CHECK: llvm.select %{{.*}}, %[[ADD]], %[[REM]] : vector<4xi1>, vector<4xi32>
+  %0 = spirv.SMod %arg0, %arg1 : vector<4xi32>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.VectorTimesScalar
 //===----------------------------------------------------------------------===//
 
@@ -316,6 +443,20 @@ spirv.func @vector_times_scalar(%vector: vector<4xf32>, %scalar: f32) "None" {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.Dot
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @dot
+//  CHECK-SAME: %[[A:.*]]: vector<4xf32>, %[[B:.*]]: vector<4xf32>
+spirv.func @dot(%a: vector<4xf32>, %b: vector<4xf32>) "None" {
+  // CHECK: %[[MUL:.*]] = llvm.fmul %[[A]], %[[B]] : vector<4xf32>
+  // CHECK: %[[START:.*]] = llvm.mlir.constant(-0.000000e+00 : f32) : f32
+  // CHECK: llvm.intr.vector.reduce.fadd(%[[START]], %[[MUL]]) : (f32, vector<4xf32>) -> f32
+  %0 = spirv.Dot %a, %b : vector<4xf32> -> f32
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.SNegate
 //===----------------------------------------------------------------------===//
 
@@ -332,5 +473,21 @@ spirv.func @snegate_vector(%arg0: vector<4xi32>) "None" {
   // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(dense<0> : vector<4xi32>) : vector<4xi32>
   // CHECK: llvm.sub %[[ZERO]], %{{.*}} : vector<4xi32>
   %0 = spirv.SNegate %arg0 : vector<4xi32>
+  spirv.Return
+}
+
+// CHECK-LABEL: @snegate_signed_scalar
+spirv.func @snegate_signed_scalar(%arg0: si32) "None" {
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(0 : i32) : i32
+  // CHECK: llvm.sub %[[ZERO]], %{{.*}} : i32
+  %0 = spirv.SNegate %arg0 : si32
+  spirv.Return
+}
+
+// CHECK-LABEL: @snegate_unsigned_vector
+spirv.func @snegate_unsigned_vector(%arg0: vector<4xui32>) "None" {
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(dense<0> : vector<4xi32>) : vector<4xi32>
+  // CHECK: llvm.sub %[[ZERO]], %{{.*}} : vector<4xi32>
+  %0 = spirv.SNegate %arg0 : vector<4xui32>
   spirv.Return
 }
