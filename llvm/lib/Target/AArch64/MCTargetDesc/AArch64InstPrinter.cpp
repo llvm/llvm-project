@@ -1058,9 +1058,6 @@ bool AArch64InstPrinter::printSysAlias(const MCInst *MI,
   } else
     return false;
 
-  std::string Str = Ins + Name;
-  llvm::transform(Str, Str.begin(), ::tolower);
-
   StringRef Reg = getRegisterName(MI->getOperand(4).getReg());
   bool NotXZR = Reg != "xzr";
 
@@ -1069,6 +1066,9 @@ bool AArch64InstPrinter::printSysAlias(const MCInst *MI,
   // is not xzr/x31, then disassemble to a SYS alias instead.
   if (NotXZR && !NeedsReg && !OptionalReg)
     return false;
+
+  std::string Str = Ins + Name;
+  llvm::transform(Str, Str.begin(), ::tolower);
 
   O << '\t' << Str;
 
@@ -1158,11 +1158,13 @@ bool AArch64InstPrinter::printSyspAlias(const MCInst *MI,
     return false;
 
   O << "\tsysp\t";
-  markup(O, Markup::Immediate) << "#" << formatImm(MI->getOperand(0).getImm());
-  O << ", c" << MI->getOperand(1).getImm();
-  O << ", c" << MI->getOperand(2).getImm();
+  printImm(MI, 0, STI, O);
   O << ", ";
-  markup(O, Markup::Immediate) << "#" << formatImm(MI->getOperand(3).getImm());
+  printSysCROperand(MI, 1, STI, O);
+  O << ", ";
+  printSysCROperand(MI, 2, STI, O);
+  O << ", ";
+  printImm(MI, 3, STI, O);
   return true;
 }
 
