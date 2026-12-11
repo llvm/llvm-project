@@ -96,13 +96,6 @@ int main(int argc, const char **argv) {
     return reportError(createStringError(
         errc::invalid_argument,
         "for the --type option: must be specified at least once!"));
-  std::vector<std::string> InputFileNames(Opts.input.begin(), Opts.input.end());
-  std::vector<std::string> OutputFileNames(Opts.output.begin(),
-                                           Opts.output.end());
-  std::vector<std::string> TargetNames(Opts.targets.begin(),
-                                       Opts.targets.end());
-  bool Unbundle = Opts.unbundle;
-  bool ListBundleIDs = Opts.list_bundle_ids;
 
   OffloadBundlerConfig BundlerConfig;
   BundlerConfig.AllowMissingBundles = Opts.allow_missing_bundles;
@@ -120,11 +113,8 @@ int main(int argc, const char **argv) {
   if (Opts.compression_level)
     BundlerConfig.CompressionLevel = *Opts.compression_level;
 
-  BundlerConfig.TargetNames.assign(TargetNames.begin(), TargetNames.end());
-  BundlerConfig.InputFileNames.assign(InputFileNames.begin(),
-                                      InputFileNames.end());
-  BundlerConfig.OutputFileNames.assign(OutputFileNames.begin(),
-                                       OutputFileNames.end());
+  BundlerConfig.InputFileNames.assign(Opts.input.begin(), Opts.input.end());
+  BundlerConfig.OutputFileNames.assign(Opts.output.begin(), Opts.output.end());
 
   /// The index of the host input in the list of inputs.
   BundlerConfig.HostInputIndex = ~0u;
@@ -170,12 +160,8 @@ int main(int argc, const char **argv) {
 
   if (!Opts.inputs.empty()) {
     warningOS() << "-inputs is deprecated, use -input instead\n";
-    // temporary hack to support -inputs
-    std::vector<std::string> &s = InputFileNames;
-    s.insert(s.end(), Opts.inputs.begin(), Opts.inputs.end());
+    BundlerConfig.InputFileNames.append(Opts.inputs.begin(), Opts.inputs.end());
   }
-  BundlerConfig.InputFileNames.assign(InputFileNames.begin(),
-                                      InputFileNames.end());
 
   if (!Opts.output.empty() && !Opts.outputs.empty()) {
     return reportError(createStringError(errc::invalid_argument,
@@ -185,52 +171,49 @@ int main(int argc, const char **argv) {
 
   if (!Opts.outputs.empty()) {
     warningOS() << "-outputs is deprecated, use -output instead\n";
-    // temporary hack to support -outputs
-    std::vector<std::string> &s = OutputFileNames;
-    s.insert(s.end(), Opts.outputs.begin(), Opts.outputs.end());
+    BundlerConfig.OutputFileNames.append(Opts.outputs.begin(),
+                                         Opts.outputs.end());
   }
-  BundlerConfig.OutputFileNames.assign(OutputFileNames.begin(),
-                                       OutputFileNames.end());
 
-  if (ListBundleIDs) {
-    if (Unbundle) {
+  if (Opts.list_bundle_ids) {
+    if (Opts.unbundle) {
       return reportError(
           createStringError(errc::invalid_argument,
                             "-unbundle and -list cannot be used together"));
     }
-    if (InputFileNames.size() != 1) {
+    if (BundlerConfig.InputFileNames.size() != 1) {
       return reportError(createStringError(
           errc::invalid_argument, "only one input file supported for -list"));
     }
-    if (OutputFileNames.size()) {
+    if (BundlerConfig.OutputFileNames.size()) {
       return reportError(createStringError(
           errc::invalid_argument, "-outputs option is invalid for -list"));
     }
-    if (TargetNames.size()) {
+    if (Opts.targets.size()) {
       return reportError(createStringError(
           errc::invalid_argument, "-targets option is invalid for -list"));
     }
 
     return doWork([&]() {
-      return OffloadBundler::ListBundleIDsInFile(InputFileNames.front(),
-                                                 BundlerConfig);
+      return OffloadBundler::ListBundleIDsInFile(
+          BundlerConfig.InputFileNames.front(), BundlerConfig);
     });
   }
 
   if (BundlerConfig.CheckInputArchive) {
-    if (!Unbundle) {
+    if (!Opts.unbundle) {
       return reportError(createStringError(
           errc::invalid_argument, "-check-input-archive cannot be used while "
                                   "bundling"));
     }
-    if (Unbundle && BundlerConfig.FilesType != "a") {
+    if (Opts.unbundle && BundlerConfig.FilesType != "a") {
       return reportError(createStringError(
           errc::invalid_argument, "-check-input-archive can only be used for "
                                   "unbundling archives (-type=a)"));
     }
   }
 
-  if (OutputFileNames.size() == 0) {
+  if (BundlerConfig.OutputFileNames.size() == 0) {
     return reportError(
         createStringError(errc::invalid_argument, "no output file specified!"));
   }
@@ -241,13 +224,13 @@ int main(int argc, const char **argv) {
         "for the --targets option: must be specified at least once!"));
   }
 
-  if (Unbundle) {
-    if (InputFileNames.size() != 1) {
+  if (Opts.unbundle) {
+    if (BundlerConfig.InputFileNames.size() != 1) {
       return reportError(createStringError(
           errc::invalid_argument,
           "only one input file supported in unbundling mode"));
     }
-    if (OutputFileNames.size() != TargetNames.size()) {
+    if (BundlerConfig.OutputFileNames.size() != Opts.targets.size()) {
       return reportError(createStringError(
           errc::invalid_argument, "number of output files and targets should "
                                   "match in unbundling mode"));
@@ -258,12 +241,12 @@ int main(int argc, const char **argv) {
                                            "Archive files are only supported "
                                            "for unbundling"));
     }
-    if (OutputFileNames.size() != 1) {
+    if (BundlerConfig.OutputFileNames.size() != 1) {
       return reportError(
           createStringError(errc::invalid_argument,
                             "only one output file supported in bundling mode"));
     }
-    if (InputFileNames.size() != TargetNames.size()) {
+    if (BundlerConfig.InputFileNames.size() != Opts.targets.size()) {
       return reportError(createStringError(
           errc::invalid_argument,
           "number of input files and targets should match in bundling mode"));
@@ -280,7 +263,7 @@ int main(int argc, const char **argv) {
   std::map<std::string, std::set<StringRef>> TargetIDs;
   // Standardize target names to include env field
   std::vector<std::string> StandardizedTargetNames;
-  for (StringRef Target : TargetNames) {
+  for (StringRef Target : Opts.targets) {
     if (!ParsedTargets.insert(Target).second) {
       return reportError(createStringError(
           errc::invalid_argument, "Duplicate targets are not allowed"));
@@ -348,8 +331,8 @@ int main(int argc, const char **argv) {
 
   // Host triple is not really needed for unbundling operation, so do not
   // treat missing host triple as error if we do unbundling.
-  if ((Unbundle && HostTargetNum > 1) ||
-      (!Unbundle && HostTargetNum != 1 && !BundlerConfig.AllowNoHost)) {
+  if ((Opts.unbundle && HostTargetNum > 1) ||
+      (!Opts.unbundle && HostTargetNum != 1 && !BundlerConfig.AllowNoHost)) {
     return reportError(createStringError(
         errc::invalid_argument,
         "expecting exactly one host target but got " + Twine(HostTargetNum)));
@@ -358,7 +341,7 @@ int main(int argc, const char **argv) {
   OffloadBundler Bundler(BundlerConfig);
 
   return doWork([&]() {
-    if (Unbundle)
+    if (Opts.unbundle)
       return (BundlerConfig.FilesType == "a") ? Bundler.UnbundleArchive()
                                               : Bundler.UnbundleFiles();
     return Bundler.BundleFiles();
