@@ -167,7 +167,7 @@ module attributes {transform.with_named_sequence} {
 
 func.func private @make_vector() -> vector<7x9xf32>
 
-// CHECK-LABEL:   func.func @negative_pad_and_transfer_write_static_low_and_high_with_mask(
+// CHECK-LABEL:   func.func @negative_pad_and_transfer_write_static_low_and_high_masked(
 // CHECK-SAME:      %[[ARG0:.*]]: tensor<5x6xf32>,
 // CHECK-SAME:      %[[ARG1:.*]]: vector<7x9xi1>) -> tensor<5x6xf32> {
 // CHECK:           %[[PAD_0:.*]] = tensor.pad %[[ARG0]] low[0, 0] high[5, 7] {
@@ -175,7 +175,7 @@ func.func private @make_vector() -> vector<7x9xf32>
 // CHECK:           %[[TRANSFER_WRITE_0:.*]] = vector.mask {{.*}} { vector.transfer_write %[[VAL_2]], %[[PAD_0]]
 // CHECK:           %[[EXTRACT_SLICE_0:.*]] = tensor.extract_slice %[[TRANSFER_WRITE_0]]
 // CHECK:           return %[[EXTRACT_SLICE_0]] : tensor<5x6xf32>
-func.func @negative_pad_and_transfer_write_static_low_and_high_with_mask(
+func.func @negative_pad_and_transfer_write_static_low_and_high_masked(
     %arg0: tensor<5x6xf32>, %mask: vector<7x9xi1>) -> tensor<5x6xf32> {
   %c0 = arith.constant 0 : index
   %c5 = arith.constant 5.0 : f32
