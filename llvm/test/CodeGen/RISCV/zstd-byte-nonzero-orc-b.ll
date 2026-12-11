@@ -2,6 +2,7 @@
 ; RUN: llc -mtriple=riscv64 -mattr=+zbb -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV64ZBB
 ; RUN: llc -mtriple=riscv64 -mattr=-zbb -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV64NOZBB
 ; RUN: llc -mtriple=riscv32 -mattr=+zbb -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV32ZBB
+; RUN: llc -mtriple=riscv32 -mattr=-zbb -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV32NOZBB
 
 define i64 @byte_nonzero(i64 %x) {
 ; RV64ZBB-LABEL: byte_nonzero:
@@ -44,6 +45,25 @@ define i64 @byte_nonzero(i64 %x) {
 ; RV32ZBB-NEXT:    and a1, a1, a2
 ; RV32ZBB-NEXT:    and a0, a0, a2
 ; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: byte_nonzero:
+; RV32NOZBB:       # %bb.0:
+; RV32NOZBB-NEXT:    lui a2, 526344
+; RV32NOZBB-NEXT:    addi a2, a2, 128
+; RV32NOZBB-NEXT:    lui a3, 1044464
+; RV32NOZBB-NEXT:    or a4, a1, a2
+; RV32NOZBB-NEXT:    or a5, a0, a2
+; RV32NOZBB-NEXT:    addi a6, a3, -257
+; RV32NOZBB-NEXT:    add a6, a5, a6
+; RV32NOZBB-NEXT:    addi a3, a3, -258
+; RV32NOZBB-NEXT:    sltu a5, a6, a5
+; RV32NOZBB-NEXT:    add a3, a4, a3
+; RV32NOZBB-NEXT:    add a3, a3, a5
+; RV32NOZBB-NEXT:    or a1, a3, a1
+; RV32NOZBB-NEXT:    or a0, a6, a0
+; RV32NOZBB-NEXT:    and a1, a1, a2
+; RV32NOZBB-NEXT:    and a0, a0, a2
+; RV32NOZBB-NEXT:    ret
   %hi = or i64 %x, -9187201950435737472
   %decrement = add i64 %hi, -72340172838076673
   %restore = or i64 %decrement, %x
@@ -83,6 +103,18 @@ define i32 @byte_nonzero_i32(i32 %x) {
 ; RV32ZBB-NEXT:    addi a1, a1, 128
 ; RV32ZBB-NEXT:    and a0, a0, a1
 ; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: byte_nonzero_i32:
+; RV32NOZBB:       # %bb.0:
+; RV32NOZBB-NEXT:    lui a1, 526344
+; RV32NOZBB-NEXT:    addi a1, a1, 128
+; RV32NOZBB-NEXT:    lui a2, 1044464
+; RV32NOZBB-NEXT:    or a3, a0, a1
+; RV32NOZBB-NEXT:    addi a2, a2, -257
+; RV32NOZBB-NEXT:    add a2, a3, a2
+; RV32NOZBB-NEXT:    or a0, a2, a0
+; RV32NOZBB-NEXT:    and a0, a0, a1
+; RV32NOZBB-NEXT:    ret
   %hi = or i32 %x, -2139062144
   %decrement = add i32 %hi, -16843009
   %restore = or i32 %decrement, %x
@@ -137,6 +169,25 @@ define i64 @different_input(i64 %x, i64 %y) {
 ; RV32ZBB-NEXT:    and a1, a0, a4
 ; RV32ZBB-NEXT:    and a0, a2, a4
 ; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: different_input:
+; RV32NOZBB:       # %bb.0:
+; RV32NOZBB-NEXT:    lui a4, 526344
+; RV32NOZBB-NEXT:    addi a4, a4, 128
+; RV32NOZBB-NEXT:    or a1, a1, a4
+; RV32NOZBB-NEXT:    lui a5, 1044464
+; RV32NOZBB-NEXT:    or a0, a0, a4
+; RV32NOZBB-NEXT:    addi a6, a5, -257
+; RV32NOZBB-NEXT:    add a6, a0, a6
+; RV32NOZBB-NEXT:    addi a5, a5, -258
+; RV32NOZBB-NEXT:    sltu a0, a6, a0
+; RV32NOZBB-NEXT:    add a1, a1, a5
+; RV32NOZBB-NEXT:    add a0, a1, a0
+; RV32NOZBB-NEXT:    or a0, a0, a3
+; RV32NOZBB-NEXT:    or a2, a6, a2
+; RV32NOZBB-NEXT:    and a1, a0, a4
+; RV32NOZBB-NEXT:    and a0, a2, a4
+; RV32NOZBB-NEXT:    ret
   %hi = or i64 %x, -9187201950435737472
   %decrement = add i64 %hi, -72340172838076673
   %restore = or i64 %decrement, %y
@@ -186,6 +237,24 @@ define i64 @different_constant(i64 %x) {
 ; RV32ZBB-NEXT:    and a1, a1, a2
 ; RV32ZBB-NEXT:    and a0, a0, a2
 ; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: different_constant:
+; RV32NOZBB:       # %bb.0:
+; RV32NOZBB-NEXT:    lui a2, 526344
+; RV32NOZBB-NEXT:    addi a2, a2, 128
+; RV32NOZBB-NEXT:    lui a3, 1044464
+; RV32NOZBB-NEXT:    or a4, a0, a2
+; RV32NOZBB-NEXT:    addi a3, a3, -258
+; RV32NOZBB-NEXT:    or a5, a1, a2
+; RV32NOZBB-NEXT:    add a6, a4, a3
+; RV32NOZBB-NEXT:    sltu a4, a6, a4
+; RV32NOZBB-NEXT:    add a3, a5, a3
+; RV32NOZBB-NEXT:    add a3, a3, a4
+; RV32NOZBB-NEXT:    or a1, a3, a1
+; RV32NOZBB-NEXT:    or a0, a6, a0
+; RV32NOZBB-NEXT:    and a1, a1, a2
+; RV32NOZBB-NEXT:    and a0, a0, a2
+; RV32NOZBB-NEXT:    ret
   %hi = or i64 %x, -9187201950435737472
   %decrement = add i64 %hi, -72340172838076674
   %restore = or i64 %decrement, %x
@@ -244,6 +313,27 @@ define i64 @shared_intermediate(i64 %x, ptr %out) {
 ; RV32ZBB-NEXT:    sw a7, 0(a2)
 ; RV32ZBB-NEXT:    sw a4, 4(a2)
 ; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: shared_intermediate:
+; RV32NOZBB:       # %bb.0:
+; RV32NOZBB-NEXT:    lui a3, 526344
+; RV32NOZBB-NEXT:    addi a3, a3, 128
+; RV32NOZBB-NEXT:    or a4, a1, a3
+; RV32NOZBB-NEXT:    lui a5, 1044464
+; RV32NOZBB-NEXT:    or a6, a0, a3
+; RV32NOZBB-NEXT:    addi a7, a5, -257
+; RV32NOZBB-NEXT:    add a7, a6, a7
+; RV32NOZBB-NEXT:    addi a5, a5, -258
+; RV32NOZBB-NEXT:    sltu a6, a7, a6
+; RV32NOZBB-NEXT:    add a4, a4, a5
+; RV32NOZBB-NEXT:    add a4, a4, a6
+; RV32NOZBB-NEXT:    or a1, a4, a1
+; RV32NOZBB-NEXT:    or a0, a7, a0
+; RV32NOZBB-NEXT:    and a1, a1, a3
+; RV32NOZBB-NEXT:    and a0, a0, a3
+; RV32NOZBB-NEXT:    sw a7, 0(a2)
+; RV32NOZBB-NEXT:    sw a4, 4(a2)
+; RV32NOZBB-NEXT:    ret
   %hi = or i64 %x, -9187201950435737472
   %decrement = add i64 %hi, -72340172838076673
   store i64 %decrement, ptr %out
@@ -338,6 +428,50 @@ define i64 @loop_byte_nonzero(ptr %data, i64 %count) {
 ; RV32ZBB-NEXT:    mv a0, a4
 ; RV32ZBB-NEXT:    mv a1, a3
 ; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: loop_byte_nonzero:
+; RV32NOZBB:       # %bb.0: # %entry
+; RV32NOZBB-NEXT:    li a5, 0
+; RV32NOZBB-NEXT:    li a6, 0
+; RV32NOZBB-NEXT:    li a4, 0
+; RV32NOZBB-NEXT:    li a3, 0
+; RV32NOZBB-NEXT:    lui a7, 526344
+; RV32NOZBB-NEXT:    addi a7, a7, 128
+; RV32NOZBB-NEXT:    lui t1, 1044464
+; RV32NOZBB-NEXT:    addi t0, t1, -257
+; RV32NOZBB-NEXT:    addi t1, t1, -258
+; RV32NOZBB-NEXT:  .LBB5_1: # %loop
+; RV32NOZBB-NEXT:    # =>This Inner Loop Header: Depth=1
+; RV32NOZBB-NEXT:    slli t2, a5, 3
+; RV32NOZBB-NEXT:    add t2, a0, t2
+; RV32NOZBB-NEXT:    lw t3, 0(t2)
+; RV32NOZBB-NEXT:    lw t2, 4(t2)
+; RV32NOZBB-NEXT:    addi a5, a5, 1
+; RV32NOZBB-NEXT:    seqz t4, a5
+; RV32NOZBB-NEXT:    mv t5, a4
+; RV32NOZBB-NEXT:    add a6, a6, t4
+; RV32NOZBB-NEXT:    or a4, t2, a7
+; RV32NOZBB-NEXT:    or t4, t3, a7
+; RV32NOZBB-NEXT:    add t6, t4, t0
+; RV32NOZBB-NEXT:    add a4, a4, t1
+; RV32NOZBB-NEXT:    sltu t4, t6, t4
+; RV32NOZBB-NEXT:    or t3, t3, t6
+; RV32NOZBB-NEXT:    add a4, a4, t4
+; RV32NOZBB-NEXT:    and t3, t3, a7
+; RV32NOZBB-NEXT:    or t2, t2, a4
+; RV32NOZBB-NEXT:    add a4, t5, t3
+; RV32NOZBB-NEXT:    and t2, t2, a7
+; RV32NOZBB-NEXT:    sltu t3, a4, t5
+; RV32NOZBB-NEXT:    xor t4, a5, a1
+; RV32NOZBB-NEXT:    xor t5, a6, a2
+; RV32NOZBB-NEXT:    add a3, a3, t2
+; RV32NOZBB-NEXT:    or t2, t4, t5
+; RV32NOZBB-NEXT:    add a3, a3, t3
+; RV32NOZBB-NEXT:    bnez t2, .LBB5_1
+; RV32NOZBB-NEXT:  # %bb.2: # %exit
+; RV32NOZBB-NEXT:    mv a0, a4
+; RV32NOZBB-NEXT:    mv a1, a3
+; RV32NOZBB-NEXT:    ret
 entry:
   br label %loop
 
@@ -357,4 +491,116 @@ loop:
 
 exit:
   ret i64 %total
+}
+
+define i32 @loop_byte_nonzero_i32(ptr %data, i32 %count) {
+;
+; RV64ZBB-LABEL: loop_byte_nonzero_i32:
+; RV64ZBB:       # %bb.0: # %entry
+; RV64ZBB-NEXT:    li a3, 0
+; RV64ZBB-NEXT:    li a2, 0
+; RV64ZBB-NEXT:    lui a4, 526344
+; RV64ZBB-NEXT:    addi a4, a4, 128
+; RV64ZBB-NEXT:    lui a5, 1044464
+; RV64ZBB-NEXT:    addi a5, a5, -257
+; RV64ZBB-NEXT:    sext.w a1, a1
+; RV64ZBB-NEXT:  .LBB6_1: # %loop
+; RV64ZBB-NEXT:    # =>This Inner Loop Header: Depth=1
+; RV64ZBB-NEXT:    slli a6, a3, 2
+; RV64ZBB-NEXT:    addiw a3, a3, 1
+; RV64ZBB-NEXT:    add a6, a0, a6
+; RV64ZBB-NEXT:    lw a6, 0(a6)
+; RV64ZBB-NEXT:    or a7, a6, a4
+; RV64ZBB-NEXT:    add a7, a7, a5
+; RV64ZBB-NEXT:    or a6, a6, a7
+; RV64ZBB-NEXT:    and a6, a6, a4
+; RV64ZBB-NEXT:    addw a2, a2, a6
+; RV64ZBB-NEXT:    bne a1, a3, .LBB6_1
+; RV64ZBB-NEXT:  # %bb.2: # %exit
+; RV64ZBB-NEXT:    mv a0, a2
+; RV64ZBB-NEXT:    ret
+;
+; RV64NOZBB-LABEL: loop_byte_nonzero_i32:
+; RV64NOZBB:       # %bb.0: # %entry
+; RV64NOZBB-NEXT:    li a3, 0
+; RV64NOZBB-NEXT:    li a2, 0
+; RV64NOZBB-NEXT:    lui a4, 526344
+; RV64NOZBB-NEXT:    addi a4, a4, 128
+; RV64NOZBB-NEXT:    lui a5, 1044464
+; RV64NOZBB-NEXT:    addi a5, a5, -257
+; RV64NOZBB-NEXT:    sext.w a1, a1
+; RV64NOZBB-NEXT:  .LBB6_1: # %loop
+; RV64NOZBB-NEXT:    # =>This Inner Loop Header: Depth=1
+; RV64NOZBB-NEXT:    slli a6, a3, 2
+; RV64NOZBB-NEXT:    addiw a3, a3, 1
+; RV64NOZBB-NEXT:    add a6, a0, a6
+; RV64NOZBB-NEXT:    lw a6, 0(a6)
+; RV64NOZBB-NEXT:    or a7, a6, a4
+; RV64NOZBB-NEXT:    add a7, a7, a5
+; RV64NOZBB-NEXT:    or a6, a6, a7
+; RV64NOZBB-NEXT:    and a6, a6, a4
+; RV64NOZBB-NEXT:    addw a2, a2, a6
+; RV64NOZBB-NEXT:    bne a1, a3, .LBB6_1
+; RV64NOZBB-NEXT:  # %bb.2: # %exit
+; RV64NOZBB-NEXT:    mv a0, a2
+; RV64NOZBB-NEXT:    ret
+;
+; RV32ZBB-LABEL: loop_byte_nonzero_i32:
+; RV32ZBB:       # %bb.0: # %entry
+; RV32ZBB-NEXT:    mv a2, a0
+; RV32ZBB-NEXT:    li a0, 0
+; RV32ZBB-NEXT:    lui a3, 526344
+; RV32ZBB-NEXT:    addi a3, a3, 128
+; RV32ZBB-NEXT:  .LBB6_1: # %loop
+; RV32ZBB-NEXT:    # =>This Inner Loop Header: Depth=1
+; RV32ZBB-NEXT:    lw a4, 0(a2)
+; RV32ZBB-NEXT:    orc.b a4, a4
+; RV32ZBB-NEXT:    and a4, a4, a3
+; RV32ZBB-NEXT:    addi a1, a1, -1
+; RV32ZBB-NEXT:    add a0, a0, a4
+; RV32ZBB-NEXT:    addi a2, a2, 4
+; RV32ZBB-NEXT:    bnez a1, .LBB6_1
+; RV32ZBB-NEXT:  # %bb.2: # %exit
+; RV32ZBB-NEXT:    ret
+;
+; RV32NOZBB-LABEL: loop_byte_nonzero_i32:
+; RV32NOZBB:       # %bb.0: # %entry
+; RV32NOZBB-NEXT:    mv a2, a0
+; RV32NOZBB-NEXT:    li a0, 0
+; RV32NOZBB-NEXT:    lui a3, 526344
+; RV32NOZBB-NEXT:    lui a4, 1044464
+; RV32NOZBB-NEXT:    addi a3, a3, 128
+; RV32NOZBB-NEXT:    addi a4, a4, -257
+; RV32NOZBB-NEXT:  .LBB6_1: # %loop
+; RV32NOZBB-NEXT:    # =>This Inner Loop Header: Depth=1
+; RV32NOZBB-NEXT:    lw a5, 0(a2)
+; RV32NOZBB-NEXT:    or a6, a5, a3
+; RV32NOZBB-NEXT:    add a6, a6, a4
+; RV32NOZBB-NEXT:    or a5, a5, a6
+; RV32NOZBB-NEXT:    and a5, a5, a3
+; RV32NOZBB-NEXT:    addi a1, a1, -1
+; RV32NOZBB-NEXT:    add a0, a0, a5
+; RV32NOZBB-NEXT:    addi a2, a2, 4
+; RV32NOZBB-NEXT:    bnez a1, .LBB6_1
+; RV32NOZBB-NEXT:  # %bb.2: # %exit
+; RV32NOZBB-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %next, %loop ]
+  %sum = phi i32 [ 0, %entry ], [ %total, %loop ]
+  %address = getelementptr i32, ptr %data, i32 %i
+  %x = load i32, ptr %address, align 4
+  %hi = or i32 %x, -2139062144
+  %decrement = add i32 %hi, -16843009
+  %restore = or i32 %x, %decrement
+  %mask = and i32 %restore, -2139062144
+  %total = add i32 %sum, %mask
+  %next = add i32 %i, 1
+  %done = icmp eq i32 %next, %count
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret i32 %total
 }
