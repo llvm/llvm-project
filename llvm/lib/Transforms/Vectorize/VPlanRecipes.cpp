@@ -95,6 +95,7 @@ bool VPRecipeBase::mayWriteToMemory() const {
   case VPWidenStoreEVLSC:
   case VPWidenStoreSC:
     return true;
+  case VPReplicateSegmentSC:
   case VPReplicateSC:
     return cast<Instruction>(getVPSingleValue()->getUnderlyingValue())
         ->mayWriteToMemory();
@@ -156,6 +157,7 @@ bool VPRecipeBase::mayReadFromMemory() const {
   case VPWidenLoadEVLSC:
   case VPWidenLoadSC:
     return true;
+  case VPReplicateSegmentSC:
   case VPReplicateSC:
     return cast<Instruction>(getVPSingleValue()->getUnderlyingValue())
         ->mayReadFromMemory();
@@ -271,9 +273,10 @@ bool VPRecipeBase::mayHaveSideEffects() const {
         "mayHaveSideffects result for ingredient differs from this "
         "implementation");
     return mayWriteToMemory();
+  case VPReplicateSegmentSC:
   case VPReplicateSC: {
-    auto *R = cast<VPReplicateRecipe>(this);
-    return R->getUnderlyingInstr()->mayHaveSideEffects();
+    return cast<Instruction>(getVPSingleValue()->getUnderlyingValue())
+        ->mayHaveSideEffects();
   }
   default:
     return true;
@@ -296,6 +299,8 @@ bool VPRecipeBase::isSafeToSpeculativelyExecute() const {
     case Instruction::Sub:
     case Instruction::Mul:
     case Instruction::GetElementPtr:
+    case VPInstruction::ExtractLastSegment:
+    case VPInstruction::RepeatSegment:
       return true;
     case Instruction::Call:
     case VPInstruction::Intrinsic:
@@ -355,6 +360,12 @@ InstructionCost VPRecipeBase::cost(ElementCount VF, VPCostContext &Ctx) {
     UI = IG->getInsertPos();
   else if (auto *WidenMem = dyn_cast<VPWidenMemoryRecipe>(this))
     UI = &WidenMem->getIngredient();
+
+  // Don't skip unsupported replication, even when its underlying instruction
+  // is ignored by the legacy cost model.
+  auto *SegmentR = dyn_cast<VPReplicateSegmentRecipe>(this);
+  if (SegmentR && !SegmentR->isSupported(VF))
+    return InstructionCost::getInvalid();
 
   // Replicating per lane is invalid for scalable VFs. Don't skip such recipes
   // even if the legacy cost model ignores UI, e.g. as an address of an
@@ -590,13 +601,6 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
     return Op1Ty;
   }
   case Instruction::GetElementPtr:
-    if (Op0Ty->isVectorTy())
-      return Op0Ty;
-    // getelementptr semantics guarantee that all vectors of indices (if any)
-    // have the same element count.
-    for (VPValue *Index : drop_begin(Operands))
-      if (auto *IndexTy = dyn_cast<VectorType>(Index->getScalarType()))
-        return VectorType::get(Op0Ty, IndexTy->getElementCount());
     return Op0Ty;
   case VPInstruction::PtrAdd:
   case VPInstruction::WidePtrAdd:
@@ -609,6 +613,8 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
     return ExtractValueInst::getIndexedType(Op0Ty,
                                             getExtractValueIndices(Operands));
   case VPInstruction::WideVectorLoad:
+  case VPInstruction::ExtractLastSegment:
+  case VPInstruction::RepeatSegment:
   case VPInstruction::FirstActiveLane:
   case VPInstruction::LastActiveLane:
   case VPInstruction::NumActiveLanes:
@@ -643,6 +649,34 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
   return Op0Ty;
 }
 
+Type *llvm::computeResultTypeForInstruction(unsigned Opcode,
+                                            ArrayRef<VPValue *> Operands) {
+  unsigned DataIdx = Opcode == Instruction::Select ? 1 : 0;
+  if (Instruction::isBinaryOp(Opcode) ||
+      is_contained(
+          ArrayRef<unsigned>(
+              {Instruction::ICmp, Instruction::FCmp, Instruction::Select,
+               Instruction::Freeze, Instruction::PHI,
+               VPInstruction::ResumeForEpilogue, VPInstruction::Reverse,
+               VPInstruction::Not, VPInstruction::ExtractLastPart}),
+          Opcode))
+    if (auto *VTy = dyn_cast<VectorType>(Operands[DataIdx]->getResultType())) {
+      if (Opcode == Instruction::ICmp || Opcode == Instruction::FCmp)
+        return CmpInst::makeCmpResultType(VTy);
+      return VTy;
+    }
+  if (Opcode == Instruction::GetElementPtr) {
+    // Vector pointer and index operands have the same element count.
+    for (VPValue *Op : Operands)
+      if (auto *VTy = dyn_cast<VectorType>(Op->getResultType()))
+        return VectorType::get(Operands[0]->getResultType()->getScalarType(),
+                               VTy->getElementCount());
+  }
+  if (Opcode == Instruction::ExtractElement)
+    return Operands[0]->getResultType()->getScalarType();
+  return computeScalarTypeForInstruction(Opcode, Operands);
+}
+
 Type *VPReplicateRecipe::computeScalarType(const Instruction *I,
                                            ArrayRef<VPValue *> Operands) {
   unsigned Opcode = I->getOpcode();
@@ -653,9 +687,11 @@ Type *VPReplicateRecipe::computeScalarType(const Instruction *I,
   return computeScalarTypeForInstruction(Opcode, Operands);
 }
 
-/// Returns true if VPInstructions with \p Opcode always generate a single
-/// scalar.
-static bool alwaysGeneratesSingleScalar(unsigned Opcode) {
+/// Returns true if VPInstructions with \p Opcode and \p ResultTy always
+/// generate a single scalar.
+static bool alwaysGeneratesSingleScalar(unsigned Opcode, Type *ResultTy) {
+  if (ResultTy->isVectorTy())
+    return false;
   switch (Opcode) {
   case Instruction::Load:
   case Instruction::PHI:
@@ -676,15 +712,39 @@ VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
     : VPRecipeWithIRFlags(
           VPRecipeBase::VPInstructionSC, Operands,
           ResultTy ? ResultTy
-                   : computeScalarTypeForInstruction(Opcode, Operands),
+                   : computeResultTypeForInstruction(Opcode, Operands),
           Flags, DL),
       VPIRMetadata(MD), VPIRAttributes(Attrs), Opcode(Opcode), Name(Name.str()),
-      GeneratesSingleScalar(
-          GeneratesSingleScalar.value_or(alwaysGeneratesSingleScalar(Opcode))) {
-  assert(
-      (!alwaysGeneratesSingleScalar(Opcode) || this->GeneratesSingleScalar) &&
-      "GeneratesSingleScalar must be set for opcodes that always generate "
-      "a single scalar");
+      GeneratesSingleScalar(GeneratesSingleScalar.value_or(
+          alwaysGeneratesSingleScalar(Opcode, getResultType()))) {
+  assert((!alwaysGeneratesSingleScalar(Opcode, getResultType()) ||
+          this->GeneratesSingleScalar) &&
+         "GeneratesSingleScalar must be set for opcodes that always "
+         "generate a single scalar");
+  assert((!this->GeneratesSingleScalar || !hasConcreteResultType()) &&
+         "concrete vector results cannot be single scalars");
+  assert((!isVectorToScalar() || !getResultType()->isVectorTy()) &&
+         "vector-to-scalar instructions must produce a scalar");
+  assert((Opcode != VPInstruction::Broadcast ||
+          !getOperand(0)->getResultType()->isVectorTy()) &&
+         "use RepeatSegment for vector segments");
+  assert((Opcode != VPInstruction::ExtractLastSegment ||
+          isa<FixedVectorType>(getResultType())) &&
+         "ExtractLastSegment requires an explicit fixed-vector result type");
+#ifndef NDEBUG
+  if (Opcode == VPInstruction::RepeatSegment) {
+    auto *SegmentTy = dyn_cast<FixedVectorType>(getOperand(0)->getResultType());
+    auto *Length = dyn_cast<VPConstantInt>(getOperand(1));
+    auto *WideTy = dyn_cast<VectorType>(getResultType());
+    assert(SegmentTy && Length && WideTy &&
+           Length->getZExtValue() == SegmentTy->getNumElements() &&
+           WideTy->getElementType() == SegmentTy->getElementType() &&
+           WideTy->getElementCount().getKnownMinValue() %
+                   SegmentTy->getNumElements() ==
+               0 &&
+           "RepeatSegment requires matching segment types and length");
+  }
+#endif
   assert(flagsValidForOpcode(getOpcode()) &&
          "Set flags not supported for the provided opcode");
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
@@ -714,6 +774,7 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
   case VPInstruction::ExitingIVValue:
   case VPInstruction::ExplicitVectorLength:
   case VPInstruction::ExtractLastLane:
+  case VPInstruction::ExtractLastSegment:
   case VPInstruction::ExtractLastPart:
   case VPInstruction::ExtractPenultimateElement:
   case VPInstruction::MaskedCond:
@@ -726,6 +787,7 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
   case Instruction::FCmp:
   case Instruction::ExtractElement:
   case Instruction::Store:
+  case VPInstruction::RepeatSegment:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::BranchOnCount:
   case VPInstruction::BranchOnTwoConds:
@@ -777,6 +839,8 @@ bool VPInstruction::doesGeneratePerAllLanes() const {
 }
 
 bool VPInstruction::inferGeneratesSingleScalar() const {
+  if (hasConcreteResultType())
+    return false;
   if (doesGenerateSingleScalar() || isVectorToScalar())
     return true;
   switch (Opcode) {
@@ -818,9 +882,10 @@ Value *VPInstruction::generate(VPTransformState &State,
     return Res;
   }
   if (Instruction::isCast(getOpcode())) {
-    Value *Op = State.get(getOperand(0), VPLane(0));
+    Value *Op =
+        State.get(getOperand(0), !getOperand(0)->hasConcreteResultType());
     Value *Res = State.Builder.CreateCast(Instruction::CastOps(getOpcode()), Op,
-                                          getScalarType());
+                                          getResultType());
     if (auto *CastOp = dyn_cast<Instruction>(Res)) {
       applyFlags(*CastOp);
       applyMetadata(*CastOp);
@@ -849,8 +914,9 @@ Value *VPInstruction::generate(VPTransformState &State,
     assert(GenerateSingleScalar &&
            "Can only generate first lane for ExtractElement");
     assert(State.VF.isVector() && "Only extract elements from vectors");
-    if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
-      return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
+    if (!getOperand(0)->getResultType()->isVectorTy())
+      if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
+        return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
     Value *Vec = State.get(getOperand(0));
     Value *Idx = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
     return Builder.CreateExtractElement(Vec, Idx, Name);
@@ -988,9 +1054,21 @@ Value *VPInstruction::generate(VPTransformState &State,
   case VPInstruction::Broadcast: {
     assert(!GenerateSingleScalar &&
            "Cannot generate scalar value for Broadcast");
-    return broadcastOrRepeatValue(
-        Builder, State.get(getOperand(0), /*NeedsSingleScalar=*/true),
-        State.VF);
+    Value *V = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
+    assert(!V->getType()->isVectorTy() &&
+           "use RepeatSegment for vector segments");
+    return Builder.CreateVectorSplat(getWideningVF(State.VF), V, "broadcast");
+  }
+  case VPInstruction::RepeatSegment: {
+    unsigned Length = cast<VPConstantInt>(getOperand(1))->getZExtValue();
+    ElementCount Factor = cast<VectorType>(getResultType())
+                              ->getElementCount()
+                              .divideCoefficientBy(Length);
+    Value *Segment = State.get(getOperand(0));
+    assert(Segment->getType() ==
+               FixedVectorType::get(getScalarType(), Length) &&
+           "RepeatSegment input must match the expected segment type");
+    return Factor.isScalar() ? Segment : repeatVector(Builder, Segment, Factor);
   }
   case VPInstruction::BuildVector: {
     assert(!GenerateSingleScalar &&
@@ -1075,6 +1153,19 @@ Value *VPInstruction::generate(VPTransformState &State,
     }
 
     return ReducedPartRdx;
+  }
+  case VPInstruction::ExtractLastSegment: {
+    Value *Vector = State.get(getOperand(0));
+    if (State.VF.isScalar())
+      return Vector;
+    auto *SegmentTy = cast<FixedVectorType>(getResultType());
+    auto [Shift, Index] =
+        VPLane::getLastLaneForVF(State.VF).getAsPreShiftAndExtract(
+            SegmentTy->getNumElements(), State.VF);
+    if (Shift)
+      Vector = Builder.CreateVectorSpliceRight(
+          Vector, PoisonValue::get(Vector->getType()), Shift);
+    return Builder.CreateExtractVector(SegmentTy, Vector, Index, Name);
   }
   case VPInstruction::ExtractLastLane:
   case VPInstruction::ExtractPenultimateElement: {
@@ -1288,8 +1379,7 @@ Value *VPInstruction::generate(VPTransformState &State,
 
 InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
     unsigned Opcode, ElementCount VF, VPCostContext &Ctx) const {
-  Type *ScalarTy = this->getScalarType();
-  Type *ResultTy = VF.isVector() ? toVectorTy(ScalarTy, VF) : ScalarTy;
+  Type *ResultTy = getWideType(VF);
   switch (Opcode) {
   case Instruction::FNeg:
     return Ctx.TTI.getArithmeticInstrCost(Opcode, ResultTy, Ctx.CostKind);
@@ -1341,8 +1431,7 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
                                              Ctx.CostKind);
   case Instruction::ICmp:
   case Instruction::FCmp: {
-    Type *ScalarOpTy = getOperand(0)->getScalarType();
-    Type *OpTy = VF.isVector() ? toVectorTy(ScalarOpTy, VF) : ScalarOpTy;
+    Type *OpTy = getOperand(0)->getWideType(VF);
     Instruction *CtxI = dyn_cast_or_null<Instruction>(getUnderlyingValue());
     return Ctx.TTI.getCmpSelInstrCost(
         Opcode, OpTy, CmpInst::makeCmpResultType(OpTy), getPredicate(),
@@ -1430,8 +1519,7 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
     if (IsReverse && CCH != TTI::CastContextHint::None)
       CCH = TTI::CastContextHint::Reversed;
 
-    auto *ScalarSrcTy = Operand->getScalarType();
-    Type *SrcTy = VF.isVector() ? toVectorTy(ScalarSrcTy, VF) : ScalarSrcTy;
+    Type *SrcTy = Operand->getWideType(VF);
     // Arm TTI will use the underlying instruction to determine the cost.
     return Ctx.TTI.getCastInstrCost(
         Opcode, ResultTy, SrcTy, CCH, Ctx.CostKind,
@@ -1439,15 +1527,15 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
   }
   case Instruction::Select: {
     SelectInst *SI = cast_or_null<SelectInst>(getUnderlyingValue());
-    Type *InitialCondTy = getOperand(0)->getScalarType();
+    Type *InitialCondTy = getOperand(0)->getResultType();
     Type *ScalarTy = this->getScalarType();
     bool IsScalarCond = InitialCondTy->isIntegerTy(1) &&
                         getOperand(0)->isDefinedOutsideLoopRegions();
 
     // TODO-REVEC: Support all kinds of InitialCondTy
-    if (ScalarTy->isVectorTy() &&
-        (!IsScalarCond &&
-         getElementCount(ScalarTy) != getElementCount(InitialCondTy)))
+    if (getWideningVF(VF) != VF && !IsScalarCond &&
+        getElementCount(getWideType(VF)) !=
+            getElementCount(getOperand(0)->getWideType(VF)))
       return InstructionCost::getInvalid();
 
     VPValue *Op0, *Op1;
@@ -1479,14 +1567,15 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
           Ctx.CostKind, {Op1VK, Op1VP}, {Op2VK, Op2VP}, Operands, SI);
     }
 
-    Type *CondTy = IsScalarCond ? InitialCondTy : toVectorTy(InitialCondTy, VF);
+    Type *CondTy = IsScalarCond ? getOperand(0)->getScalarType()
+                                : getOperand(0)->getWideType(VF);
 
     llvm::CmpPredicate Pred;
     if (!match(getOperand(0), m_Cmp(Pred, m_VPValue(), m_VPValue())))
       if (auto *CondIRV = dyn_cast<VPIRValue>(getOperand(0)))
         if (auto *Cmp = dyn_cast<CmpInst>(CondIRV->getValue()))
           Pred = Cmp->getPredicate();
-    Type *VectorTy = toVectorTy(this->getScalarType(), VF);
+    Type *VectorTy = getWideType(VF);
     return Ctx.TTI.getCmpSelInstrCost(
         Instruction::Select, VectorTy, CondTy, Pred, Ctx.CostKind,
         {TTI::OK_AnyValue, TTI::OP_None}, {TTI::OK_AnyValue, TTI::OP_None}, SI);
@@ -1526,6 +1615,8 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   }
 
   switch (getOpcode()) {
+  case VPInstruction::RepeatSegment:
+    return 0;
   case Instruction::Select: {
     llvm::CmpPredicate Pred = CmpInst::BAD_ICMP_PREDICATE;
     match(getOperand(0), m_Cmp(Pred, m_VPValue(), m_VPValue()));
@@ -1549,12 +1640,12 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     }
 
     // Add on the cost of extracting the element.
-    auto *VecTy = toVectorTy(getScalarType(), VF);
+    auto *VecTy = getWideType(VF);
     return Ctx.TTI.getVectorInstrCost(Instruction::ExtractElement, VecTy,
                                       Ctx.CostKind);
   }
   case VPInstruction::AnyOf: {
-    auto *VecTy = toVectorTy(this->getScalarType(), VF);
+    auto *VecTy = getWideType(VF);
     return Ctx.TTI.getArithmeticReductionCost(
         Instruction::Or, cast<VectorType>(VecTy), std::nullopt, Ctx.CostKind);
   }
@@ -1604,7 +1695,7 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   }
   case VPInstruction::FirstOrderRecurrenceSplice: {
     assert(VF.isVector() && "Scalar FirstOrderRecurrenceSplice?");
-    Type *VectorTy = toVectorTy(this->getScalarType(), VF);
+    Type *VectorTy = getWideType(VF);
     return Ctx.TTI.getShuffleCost(
         TargetTransformInfo::SK_Splice, cast<VectorType>(VectorTy),
         cast<VectorType>(VectorTy), Ctx.CostKind, {}, -1);
@@ -1632,10 +1723,6 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   case VPInstruction::Reverse: {
     assert(VF.isVector() && "Reverse operation must be vector type");
     Type *EltTy = this->getScalarType();
-    // TODO-REVEC: Reversing vector segments instead of elements is not yet
-    // supported.
-    if (EltTy->isVectorTy())
-      return InstructionCost::getInvalid();
     // Skip the reverse operation cost for the mask.
     // FIXME: Remove this once redundant mask reverse operations can be
     // eliminated by VPlanTransforms::cse before cost computation.
@@ -1646,9 +1733,24 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
                                   VectorTy, Ctx.CostKind, /*Mask=*/{},
                                   /*Index=*/0);
   }
+  case VPInstruction::ExtractLastSegment: {
+    if (VF.isScalar())
+      return 0;
+    auto *SegmentTy = cast<FixedVectorType>(getResultType());
+    auto *SrcTy = cast<VectorType>(getOperand(0)->getWideType(VF));
+    auto [Shift, Index] = VPLane::getLastLaneForVF(VF).getAsPreShiftAndExtract(
+        SegmentTy->getNumElements(), VF);
+    InstructionCost Cost =
+        Ctx.TTI.getShuffleCost(TargetTransformInfo::SK_ExtractSubvector,
+                               SegmentTy, SrcTy, Ctx.CostKind, {}, Index);
+    if (Shift)
+      Cost += Ctx.TTI.getShuffleCost(TargetTransformInfo::SK_Splice, SrcTy,
+                                     SrcTy, Ctx.CostKind, {}, -int(Shift));
+    return Cost;
+  }
   case VPInstruction::ExtractLastLane: {
     // Add on the cost of extracting the element.
-    auto *VecTy = toVectorTy(getOperand(0)->getScalarType(), VF);
+    auto *VecTy = getOperand(0)->getWideType(VF);
     return Ctx.TTI.getIndexedVectorInstrCostFromEnd(Instruction::ExtractElement,
                                                     VecTy, Ctx.CostKind, 0);
   }
@@ -1787,7 +1889,8 @@ void VPInstruction::execute(VPTransformState &State) {
          "Opcode requires specific flags to be set");
   State.Builder.setFastMathFlags(getFastMathFlagsOrNone());
   bool GenerateSingleScalar =
-      State.VF.isScalar() || inferGeneratesSingleScalar();
+      !hasConcreteResultType() &&
+      (State.VF.isScalar() || inferGeneratesSingleScalar());
   Value *GeneratedValue = generate(State, GenerateSingleScalar);
   if (!hasResult())
     return;
@@ -1803,7 +1906,8 @@ void VPInstruction::execute(VPTransformState &State) {
   bool GotWidened = ElementCount::isKnownGT(NewEC, InitialEC) ||
                     (NewEC.isScalable() && !InitialEC.isScalable()) ||
                     (NewTy->isVectorTy() && !InitialTy->isVectorTy());
-  assert((GotWidened == !GenerateSingleScalar) &&
+  // Concrete result types do not retain the original type for this check.
+  assert((hasConcreteResultType() || GotWidened == !GenerateSingleScalar) &&
          "scalar value but not only first lane defined");
   State.set(this, GeneratedValue, GenerateSingleScalar);
   if (getOpcode() == VPInstruction::ResumeForEpilogue ||
@@ -1835,12 +1939,14 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
   case VPInstruction::BranchOnTwoConds:
   case VPInstruction::BranchOnCount:
   case VPInstruction::Broadcast:
+  case VPInstruction::RepeatSegment:
   case VPInstruction::BuildVector:
   case VPInstruction::ConcatVectors:
   case VPInstruction::CanonicalIVIncrementForPart:
   case VPInstruction::ComputeReductionResult:
   case VPInstruction::ExtractLane:
   case VPInstruction::ExtractLastLane:
+  case VPInstruction::ExtractLastSegment:
   case VPInstruction::ExtractLastPart:
   case VPInstruction::ExtractPenultimateElement:
   case VPInstruction::ActiveLaneMask:
@@ -1889,6 +1995,8 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   case VPInstruction::ExtractLastActive:
     return Op == getOperand(0);
   case Instruction::PHI:
+  case VPInstruction::ResumeForEpilogue:
+    return doesGenerateSingleScalar();
   case Instruction::Load:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::WideActiveLaneMask:
@@ -1900,7 +2008,6 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   case VPInstruction::Broadcast:
   case VPInstruction::Intrinsic:
   case VPInstruction::ReductionStartVector:
-  case VPInstruction::ResumeForEpilogue:
   case VPInstruction::BuildVector:
     return true;
   case VPInstruction::WideVectorLoad:
@@ -1983,6 +2090,9 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
   case VPInstruction::Broadcast:
     O << "broadcast";
     break;
+  case VPInstruction::RepeatSegment:
+    O << "repeat-segment";
+    break;
   case VPInstruction::BuildVector:
     O << "buildvector";
     break;
@@ -1997,6 +2107,9 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
     break;
   case VPInstruction::ExtractLastLane:
     O << "extract-last-lane";
+    break;
+  case VPInstruction::ExtractLastSegment:
+    O << "extract-last-segment";
     break;
   case VPInstruction::ExtractLastPart:
     O << "extract-last-part";
@@ -2097,6 +2210,9 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
   }
   if (Instruction::isCast(getOpcode()))
     O << " to " << *getScalarType();
+  if (getOpcode() == VPInstruction::ExtractLastSegment ||
+      getOpcode() == VPInstruction::RepeatSegment)
+    O << " to " << *getResultType();
 }
 #endif
 
@@ -2121,7 +2237,8 @@ static void executePhiRecipe(VPSingleDefRecipe *R, VPPhiAccessors &Phi,
 }
 
 void VPPhi::execute(VPTransformState &State) {
-  executePhiRecipe(this, *this, State, /*IsScalar=*/true, getName());
+  executePhiRecipe(this, *this, State,
+                   /*IsScalar=*/!hasConcreteResultType(), getName());
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -2167,16 +2284,18 @@ void VPIRPhi::execute(VPTransformState &State) {
   PHINode *Phi = &getIRPhi();
   for (const auto &[Idx, Op] : enumerate(operands())) {
     VPValue *ExitValue = Op;
-    auto Lane = vputils::isSingleScalar(ExitValue)
-                    ? VPLane::getFirstLane()
-                    : VPLane::getLastLaneForVF(State.VF);
+    assert((ExitValue->hasConcreteResultType() ||
+            vputils::isSingleScalar(ExitValue)) &&
+           "vector loop live-out must be a scalar or a concrete vector");
     VPBlockBase *Pred = getParent()->getPredecessors()[Idx];
     auto *PredVPBB = Pred->getExitingBasicBlock();
     BasicBlock *PredBB = State.CFG.VPBB2IRBB[PredVPBB];
-    // Set insertion point in PredBB in case an extract needs to be generated.
-    // TODO: Model extracts explicitly.
     State.Builder.SetInsertPoint(PredBB->getTerminator());
-    Value *V = State.get(ExitValue, VPLane(Lane));
+    // Vector loop live-out extraction is explicit, so consume the complete value.
+    const bool IsScalar = !ExitValue->hasConcreteResultType();
+    Value *V = State.get(ExitValue, IsScalar);
+    assert(V->getType() == Phi->getType() &&
+           "vector loop live-out value must match its PHI type");
     // If there is no existing block for PredBB in the phi, add a new incoming
     // value. Otherwise update the existing incoming value for PredBB.
     if (Phi->getBasicBlockIndex(PredBB) == -1)
@@ -2506,7 +2625,7 @@ CallInst *VPWidenIntrinsicRecipe::createVectorCall(VPTransformState &State) {
   // Add return type if intrinsic is overloaded on it.
   if (isVectorIntrinsicWithOverloadTypeAtArg(VectorIntrinsicID, -1,
                                              State.TTI)) {
-    Type *RetTy = toVectorizedTy(getScalarType(), State.VF);
+    Type *RetTy = getWideType(State.VF);
     ArrayRef<Type *> ContainedTys = getContainedTypes(RetTy);
     for (auto [Idx, Ty] : enumerate(ContainedTys)) {
       if (isVectorIntrinsicWithStructReturnOverloadAtField(VectorIntrinsicID,
@@ -2580,11 +2699,9 @@ InstructionCost VPWidenIntrinsicRecipe::computeCallCost(
     Arguments.push_back(V);
   }
 
-  Type *RetTy = VF.isVector() ? toVectorizedTy(ScalarRetTy, VF) : ScalarRetTy;
-  SmallVector<Type *> ParamTys =
-      map_to_vector(Operands, [&](const VPValue *Op) {
-        return toVectorTy(Op->getScalarType(), VF);
-      });
+  Type *RetTy = R.getWideType(VF);
+  SmallVector<Type *> ParamTys = map_to_vector(
+      Operands, [&](const VPValue *Op) { return Op->getWideType(VF); });
 
   VectorInstrContext VIC = VectorInstrContext::None;
   for (const VPValue *Op : Operands) {
@@ -2669,13 +2786,13 @@ unsigned VPWidenMemIntrinsicRecipe::getAddrOpIdx() const {
 }
 
 Type *VPWidenMemIntrinsicRecipe::getAccessType(ElementCount VF) const {
-  Type *DataTy;
+  Type *Ty;
   if (auto DataPos = getVectorStoreIntrinsicDataArgIdx(getVectorIntrinsicID()))
-    DataTy = getOperand(*DataPos)->getScalarType();
+    Ty = getOperand(*DataPos)->getWideType(VF);
   else
-    DataTy = getScalarType();
-  assert(!DataTy->isVoidTy() && "Expected a non-void data type");
-  return toVectorTy(DataTy, VF);
+    Ty = getWideType(VF);
+  assert(!Ty->isVoidTy() && "Expected a non-void data type");
+  return Ty;
 }
 
 InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
@@ -3151,12 +3268,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
   }
   case Instruction::Select: {
     VPValue *CondOp = getOperand(0);
-    Type *InitialCondTy = CondOp->getScalarType();
-    // REVEC: The initial CondOp might be a vector, so be sure we either
-    // generate a single i1 condition, or an i1 vector with the same EC as the
-    // data inputs.
-    bool BuildScalarCond =
-        vputils::isSingleScalar(CondOp) && InitialCondTy->isIntegerTy(1);
+    bool BuildScalarCond = vputils::isSingleScalar(CondOp);
     Value *Cond = State.get(CondOp, BuildScalarCond);
     Value *Op0 = State.get(getOperand(1));
     Value *Op1 = State.get(getOperand(2));
@@ -3179,8 +3291,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
 #if !defined(NDEBUG)
   // Verify that VPlan type inference results agree with the type of the
   // generated values.
-  assert(toVectorTy(this->getScalarType(), State.VF) ==
-             State.get(this)->getType() &&
+  assert(getWideType(State.VF) == State.get(this)->getType() &&
          "inferred type and type from generated instructions do not match");
 #endif
 }
@@ -3237,7 +3348,7 @@ void VPWidenCastRecipe::execute(VPTransformState &State) {
   auto &Builder = State.Builder;
   /// Vectorize casts.
   assert(State.VF.isVector() && "Not vectorizing?");
-  Type *DestTy = toVectorTy(getScalarType(), State.VF);
+  Type *DestTy = getWideType(State.VF);
   VPValue *Op = getOperand(0);
   Value *A = State.get(Op);
   Value *Cast = Builder.CreateCast(Instruction::CastOps(Opcode), A, DestTy);
@@ -3566,8 +3677,8 @@ InstructionCost VPWidenGEPRecipe::computeCost(ElementCount VF,
   // across the original vector's elements.
   // TODO-REVEC: Create vector-stretch recipes during VPlan construction to
   // ensure all types are the same, as needed for select recipes too.
-  if (getScalarType()->isVectorTy() && any_of(operands(), [](VPValue *Op) {
-        return !Op->getScalarType()->isVectorTy() &&
+  if (getWideningVF(VF) != VF && any_of(operands(), [&](VPValue *Op) {
+        return getElementCount(Op->getWideType(VF)) != getWideningVF(VF) &&
                !Op->isDefinedOutsideLoopRegions();
       }))
     return InstructionCost::getInvalid();
@@ -3687,7 +3798,7 @@ InstructionCost VPBlendRecipe::computeCost(ElementCount VF,
   if (vputils::onlyFirstLaneUsed(this))
     VF = ElementCount::getFixed(1);
 
-  Type *ResultTy = toVectorTy(this->getScalarType(), VF);
+  Type *ResultTy = getWideType(VF);
   Type *CmpTy = toVectorTy(Type::getInt1Ty(Ctx.LLVMCtx), VF);
 
   InstructionCost Cost = 0;
@@ -3858,8 +3969,7 @@ InstructionCost VPReductionRecipe::computeCost(ElementCount VF,
     InstructionCost CondCost = 0;
     if (isConditional()) {
       CmpInst::Predicate Pred = CmpInst::BAD_ICMP_PREDICATE;
-      auto *CondTy =
-          cast<VectorType>(toVectorTy(getCondOp()->getScalarType(), VF));
+      auto *CondTy = cast<VectorType>(getCondOp()->getWideType(VF));
       CondCost = Ctx.TTI.getCmpSelInstrCost(Instruction::Select, VectorTy,
                                             CondTy, Pred, Ctx.CostKind);
     }
@@ -3994,8 +4104,7 @@ InstructionCost VPExpressionRecipe::computeCost(ElementCount VF,
   }
 
   Type *RedTy = this->getScalarType();
-  auto *SrcVecTy =
-      cast<VectorType>(toVectorTy(getOperand(0)->getScalarType(), VF));
+  auto *SrcVecTy = cast<VectorType>(getOperand(0)->getWideType(VF));
   unsigned Opcode = RecurrenceDescriptor::getOpcode(
       cast<VPReductionRecipe>(ExpressionRecipes.back())->getRecurrenceKind());
   switch (ExpressionType) {
@@ -4317,6 +4426,27 @@ void VPReplicateRecipe::execute(VPTransformState &State) {
     State.AC->registerAssumption(II);
 }
 
+void VPReplicateSegmentRecipe::execute(VPTransformState &State) {
+  assert(isSupported(State.VF) && "unsupported segment replication");
+  auto *I = getUnderlyingInstr()->clone();
+  if (!getResultType()->isVoidTy())
+    I->setName(getUnderlyingInstr()->getName() + ".cloned");
+  I->dropUBImplyingAttrsAndUnknownMetadata();
+  I->dropPoisonGeneratingAttributes();
+  I->dropPoisonGeneratingFlags();
+  applyFlags(*I);
+  applyMetadata(*I);
+  if (hasPredicate())
+    cast<CmpInst>(I)->setPredicate(getPredicate());
+  for (unsigned Idx : seq(I->getNumOperands()))
+    I->setOperand(Idx, State.get(getOperand(Idx),
+                                 !getOperand(Idx)->hasConcreteResultType()));
+  State.Builder.Insert(I);
+  State.set(this, I, !hasConcreteResultType());
+  if (auto *Assume = dyn_cast<AssumeInst>(I))
+    State.AC->registerAssumption(Assume);
+}
+
 /// Returns a SCEV expression for \p Ptr if it is a pointer computation for
 /// which the legacy cost model computes a SCEV expression when computing the
 /// address cost. Computing SCEVs for VPValues is incomplete and returns
@@ -4330,6 +4460,18 @@ static const SCEV *getAddressAccessSCEV(const VPValue *Ptr,
     return Addr;
 
   return vputils::isAddressSCEVForCost(Addr, *PSE.getSE(), L) ? Addr : nullptr;
+}
+
+InstructionCost
+VPReplicateSegmentRecipe::computeCost(ElementCount VF,
+                                      VPCostContext &Ctx) const {
+  if (!isSupported(VF))
+    return InstructionCost::getInvalid();
+  // At VF=1 this is the original vector instruction, including its full segment
+  // type. Element-wise replication costs would instead cost individual scalars.
+  auto *I = cast<Instruction>(getUnderlyingValue());
+  Ctx.SkipCostComputation.insert(I);
+  return Ctx.TTI.getInstructionCost(I, Ctx.CostKind);
 }
 
 InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
@@ -4558,6 +4700,18 @@ InstructionCost VPReplicateRecipe::computeCallCost(
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+void VPReplicateSegmentRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
+                                           VPSlotTracker &SlotTracker) const {
+  O << Indent << "REPLICATE-SEGMENT ";
+  if (!getResultType()->isVoidTy()) {
+    printAsOperand(O, SlotTracker);
+    O << " = ";
+  }
+  O << Instruction::getOpcodeName(getOpcode());
+  printFlags(O);
+  printOperands(O, SlotTracker);
+}
+
 void VPReplicateRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
                                     VPSlotTracker &SlotTracker) const {
   O << Indent << (IsSingleScalar ? "CLONE " : "REPLICATE ");
@@ -4638,9 +4792,8 @@ InstructionCost VPWidenMemoryRecipe::computeCost(ElementCount VF,
                                                  VPCostContext &Ctx) const {
   const VPRecipeBase *R = getAsRecipe();
   bool IsLoad = isa<VPWidenLoadRecipe, VPWidenLoadEVLRecipe>(R);
-  Type *ScalarTy = IsLoad ? cast<VPSingleDefRecipe>(R)->getScalarType()
-                          : R->getOperand(1)->getScalarType();
-  Type *Ty = toVectorTy(ScalarTy, VF);
+  Type *Ty = IsLoad ? cast<VPSingleDefRecipe>(R)->getWideType(VF)
+                    : R->getOperand(1)->getWideType(VF);
   unsigned AS =
       cast<PointerType>(getAddr()->getScalarType())->getAddressSpace();
   unsigned Opcode = IsLoad ? Instruction::Load : Instruction::Store;
@@ -4686,8 +4839,7 @@ InstructionCost VPWidenMemoryRecipe::computeCost(ElementCount VF,
 }
 
 void VPWidenLoadRecipe::execute(VPTransformState &State) {
-  Type *ScalarDataTy = getScalarType();
-  auto *DataTy = toVectorTy(ScalarDataTy, State.VF);
+  Type *DataTy = getWideType(State.VF);
   bool CreateGather = !isConsecutive();
 
   auto &Builder = State.Builder;
@@ -4761,7 +4913,7 @@ InstructionCost VPWidenLoadEVLRecipe::computeCost(ElementCount VF,
   // legacy model, it will always calculate the cost of mask.
   // TODO: Using getMemoryOpCost() instead of getMemIntrinsicInstrCost  when we
   // don't need to compare to the legacy cost model.
-  Type *Ty = toVectorTy(getScalarType(), VF);
+  Type *Ty = getWideType(VF);
   unsigned AS =
       cast<PointerType>(getAddr()->getScalarType())->getAddressSpace();
   return Ctx.TTI.getMemIntrinsicInstrCost(
@@ -4851,7 +5003,7 @@ InstructionCost VPWidenStoreEVLRecipe::computeCost(ElementCount VF,
   // legacy model, it will always calculate the cost of mask.
   // TODO: Using getMemoryOpCost() instead of getMemIntrinsicInstrCost when we
   // don't need to compare to the legacy cost model.
-  Type *Ty = toVectorTy(getStoredValue()->getScalarType(), VF);
+  Type *Ty = getStoredValue()->getWideType(VF);
   unsigned AS =
       cast<PointerType>(getAddr()->getScalarType())->getAddressSpace();
   return Ctx.TTI.getMemIntrinsicInstrCost(

@@ -2341,7 +2341,7 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
   static unsigned getHashValue(const VPSingleDefRecipe *Def) {
     hash_code Result = hash_combine(
         Def->getVPRecipeID(), vputils::getOpcodeOrIntrinsicID(Def),
-        getGEPSourceElementType(Def), Def->getScalarType(),
+        getGEPSourceElementType(Def), Def->getResultType(),
         vputils::isSingleScalar(Def), hash_combine_range(Def->operands()));
     if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(Def))
       if (RFlags->hasPredicate())
@@ -2408,7 +2408,7 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
          (RegionR && RegionR->isReplicator())) &&
         L->getParent() != R->getParent())
       return false;
-    return L->getScalarType() == R->getScalarType();
+    return L->getResultType() == R->getResultType();
   }
 };
 } // end anonymous namespace
@@ -4619,7 +4619,8 @@ static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
     auto *LI = cast<LoadInst>(IG->getInsertPos());
     auto *L = VPBuilder(LoadGroup).createWidenLoad(
         *LI, LoadGroup->getAddr(), LoadGroup->getMask(), /*Consecutive=*/true,
-        IG->getAlign(), *LoadGroup, LoadGroup->getDebugLoc());
+        IG->getAlign(), *LoadGroup, LoadGroup->getDebugLoc(),
+        V->getResultType());
     NarrowedOps.insert(L);
     return L;
   }
@@ -6051,6 +6052,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
           Instruction *I = VPI->getUnderlyingInstr();
           bool IsLoad = VPI->getOpcode() == Instruction::Load;
           if (RecipeBuilder.isPredicatedInst(I) || !IsLoad ||
+              I->getType()->isVectorTy() ||
               !vputils::isUsedByLoadStoreAddress(VPI))
             return false;
 
@@ -6080,18 +6082,23 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         Instruction *I = VPI->getUnderlyingInstr();
         bool IsLoad = VPI->getOpcode() == Instruction::Load;
         VPValue *Ptr = VPI->getOperand(!IsLoad);
-        Type *ScalarTy =
-            IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
+        Type *ScalarTy = getLoadStoreType(I);
         std::optional<int64_t> Stride =
             vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
         if (Stride != 1 && Stride != -1)
           return false;
         bool Reverse = Stride == -1;
+        // TODO-REVEC: Reversing sub-vectors requires ReverseSegments.
+        if (Reverse && ScalarTy->isVectorTy())
+          return false;
 
         // A predicated access can only be widened (rather than scalarized) if
         // the target supports a masked load/store for it.
         // TODO: Determine if a load/store needs predication directly in VPlan.
         bool IsPredicated = RecipeBuilder.isPredicatedInst(I);
+        // TODO-REVEC: Support segment-predicated operations
+        if (ScalarTy->isVectorTy() && IsPredicated)
+          return false;
         Align Alignment = getLoadStoreAlignment(I);
         if (IsPredicated &&
             !CostCtx.Config.isLegalMaskedLoadOrStore(
@@ -6109,9 +6116,10 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
                                       VPI->getDebugLoc());
 
         if (IsLoad) {
-          VPSingleDefRecipe *Load = Builder.createWidenLoad(
-              *cast<LoadInst>(I), VectorPtr, Mask,
-              /*Consecutive=*/true, Alignment, *VPI, VPI->getDebugLoc());
+          VPSingleDefRecipe *Load =
+              Builder.createWidenLoad(*cast<LoadInst>(I), VectorPtr, Mask,
+                                      /*Consecutive=*/true, Alignment, *VPI,
+                                      VPI->getDebugLoc(), VPI->getResultType());
           // Reverse the loaded values back into program order.
           if (Reverse)
             Load = Builder.createNaryOp(VPInstruction::Reverse, Load,
@@ -6175,7 +6183,7 @@ void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan, VFRange &Range) {
 
       auto *Recipe = VPBuilder::createSingleScalarOp(
           VPI.getOpcode(), VPI.operandsWithoutMask(), /*Mask=*/nullptr, VPI,
-          VPI, VPI.getDebugLoc(), VPI.getScalarType(), I);
+          VPI, VPI.getDebugLoc(), VPI.getResultType(), I);
       Recipe->insertBefore(&VPI);
       VPI.replaceAllUsesWith(Recipe);
       VPI.eraseFromParent();

@@ -534,8 +534,13 @@ static void createExtractsForLiveOuts(VPlan &Plan, VPBasicBlock *MiddleVPBB) {
       VPValue *Exiting = ExitIRI.getIncomingValueForBlock(MiddleVPBB);
       if (isa<VPIRValue>(Exiting))
         continue;
+      auto *SegmentTy = dyn_cast<FixedVectorType>(Exiting->getResultType());
       Exiting = B.createNaryOp(VPInstruction::ExtractLastPart, Exiting);
-      Exiting = B.createNaryOp(VPInstruction::ExtractLastLane, Exiting);
+      if (SegmentTy)
+        Exiting = B.createNaryOp(VPInstruction::ExtractLastSegment, Exiting,
+                                 SegmentTy);
+      else
+        Exiting = B.createNaryOp(VPInstruction::ExtractLastLane, Exiting);
       ExitIRI.setIncomingValueForBlock(MiddleVPBB, Exiting);
     }
   }

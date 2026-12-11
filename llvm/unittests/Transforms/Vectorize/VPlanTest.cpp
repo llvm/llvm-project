@@ -38,6 +38,116 @@ namespace {
 using VPInstructionTest = VPlanTestBase;
 using VPlanSCEVTest = VPlanTestIRBase;
 
+// Extract the final segment for fixed and scalable VFs, including <1 x T>.
+TEST_F(VPInstructionTest, ExtractLastSegment) {
+  VPlan &Plan = getPlan();
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  AssumptionCache AC(*F);
+  IRBuilder<> Builder(ScalarHeader->getTerminator());
+  for (unsigned Width : {1u, 4u}) {
+    auto *SegmentTy = FixedVectorType::get(Type::getInt32Ty(C), Width);
+    for (ElementCount VF :
+         {ElementCount::getFixed(1), ElementCount::getFixed(2),
+          ElementCount::getScalable(1), ElementCount::getScalable(2)}) {
+      auto *WideTy = cast<VectorType>(toVectorizedTy(SegmentTy, VF));
+      VPInstruction Wide(Instruction::Freeze, {Plan.getPoison(WideTy)}, {}, {},
+                         {}, "", WideTy);
+      VPInstruction Extract(VPInstruction::ExtractLastSegment, {&Wide}, {}, {},
+                            {}, "", SegmentTy);
+      VPTransformState State(nullptr, VF, &LI, &DT, &AC, Builder, &Plan,
+                             nullptr);
+      Value *Input = Builder.CreateFreeze(PoisonValue::get(WideTy));
+      State.set(&Wide, Input);
+      Extract.execute(State);
+      Value *Result = State.get(&Extract);
+      EXPECT_EQ(SegmentTy, Result->getType());
+      if (VF.isScalar()) {
+        EXPECT_EQ(Input, Result);
+      } else {
+        auto *ExtractCall = cast<IntrinsicInst>(Result);
+        EXPECT_EQ(Intrinsic::vector_extract, ExtractCall->getIntrinsicID());
+        EXPECT_EQ(WideTy, ExtractCall->getArgOperand(0)->getType());
+        auto *Index = cast<ConstantInt>(ExtractCall->getArgOperand(1));
+        EXPECT_EQ(VF.isScalable() ? 0u : Width, Index->getZExtValue());
+        if (VF.isScalable()) {
+          auto *Splice = cast<IntrinsicInst>(ExtractCall->getArgOperand(0));
+          EXPECT_EQ(Intrinsic::vector_splice_right, Splice->getIntrinsicID());
+        }
+      }
+    }
+  }
+}
+
+// Repeat whole segments for fixed/scalable VFs, including VF=1.
+TEST_F(VPInstructionTest, RepeatSegment) {
+  VPlan &Plan = getPlan();
+  Type *Int32Ty = Type::getInt32Ty(C);
+  Constant *Segment =
+      ConstantDataVector::get(C, ArrayRef<uint32_t>{0, 1, 2, 3});
+  Constant *Repeated =
+      ConstantDataVector::get(C, ArrayRef<uint32_t>{0, 1, 2, 3, 0, 1, 2, 3});
+  VPValue *Vector = Plan.getOrAddLiveIn(Segment);
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+  AssumptionCache AC(*F);
+  IRBuilder<> Builder(ScalarHeader->getTerminator());
+
+  VPValue *Length = Plan.getConstantInt(32, 4);
+  for (ElementCount VF :
+       {ElementCount::getFixed(1), ElementCount::getFixed(2),
+        ElementCount::getScalable(1), ElementCount::getScalable(2)}) {
+    auto *ResultTy = VectorType::get(Int32Ty, VF * 4);
+    VPInstruction Repeat(VPInstruction::RepeatSegment, {Vector, Length}, {}, {},
+                         {}, "", ResultTy);
+    VPTransformState State(nullptr, VF, &LI, &DT, &AC, Builder, &Plan, nullptr);
+    Repeat.execute(State);
+    Value *Result = State.get(&Repeat);
+    EXPECT_EQ(ResultTy, Result->getType());
+    if (VF.isScalable()) {
+      auto *RepeatCall = cast<IntrinsicInst>(Result);
+      EXPECT_EQ(Intrinsic::vector_repeat, RepeatCall->getIntrinsicID());
+      Result = RepeatCall->getArgOperand(0);
+    }
+    EXPECT_EQ(VF.getKnownMinValue() == 1 ? Segment : Repeated, Result);
+  }
+}
+
+// Preserve concrete vector types through cloning and result type inference.
+TEST_F(VPInstructionTest, ConcreteVectorResultTypes) {
+  Type *Int32Ty = Type::getInt32Ty(C);
+  VPValue *One = getPlan().getConstantInt(32, 1);
+  EXPECT_FALSE(One->hasConcreteResultType());
+  for (ElementCount VF :
+       {ElementCount::getFixed(2), ElementCount::getScalable(2)}) {
+    auto *ResultTy = VectorType::get(Int32Ty, VF * 4);
+    VPWidenRecipe Add(Instruction::Add, {One, One},
+                      VPIRFlags::getDefaultFlags(Instruction::Add), {}, {},
+                      ResultTy);
+    EXPECT_EQ(Int32Ty, Add.getScalarType());
+    EXPECT_EQ(ResultTy, Add.getResultType());
+    EXPECT_TRUE(Add.hasConcreteResultType());
+    EXPECT_EQ(ResultTy, Add.getWideType(VF));
+    EXPECT_EQ(VF * 4, Add.getWideningVF(VF));
+
+    VPValue *LiveIn = getPlan().getPoison(ResultTy);
+    EXPECT_EQ(Int32Ty, LiveIn->getScalarType());
+    EXPECT_EQ(ResultTy, LiveIn->getResultType());
+    EXPECT_TRUE(LiveIn->hasConcreteResultType());
+    VPInstruction MixedAdd(Instruction::Add, {LiveIn, &Add},
+                           VPIRFlags::getDefaultFlags(Instruction::Add));
+    EXPECT_EQ(ResultTy, MixedAdd.getResultType());
+
+    std::unique_ptr<VPWidenRecipe> Clone(Add.clone());
+    EXPECT_EQ(ResultTy, Clone->getResultType());
+    VPInstruction Reverse(VPInstruction::Reverse, {Clone.get()});
+    EXPECT_EQ(ResultTy, Reverse.getResultType());
+    VPInstruction Cmp(Instruction::ICmp, {Clone.get(), Clone.get()},
+                      VPIRFlags(CmpInst::ICMP_EQ));
+    EXPECT_EQ(VectorType::get(Type::getInt1Ty(C), VF * 4), Cmp.getResultType());
+  }
+}
+
 TEST_F(VPInstructionTest, ReductionStartVectorWithScaleEqualToVF) {
   VPlan &Plan = getPlan();
   Type *Int64Ty = Type::getInt64Ty(C);
@@ -57,35 +167,33 @@ TEST_F(VPInstructionTest, ReductionStartVectorWithScaleEqualToVF) {
   EXPECT_EQ(FixedVectorType::get(Int64Ty, 1), State.get(&Start)->getType());
 }
 
-/// Test recipe execution for REVEC.
-TEST_F(VPInstructionTest, ExecuteWithVectorLaneTypes) {
+// Concrete vectors use vector storage; scalar results keep lane storage.
+TEST_F(VPInstructionTest, ScalarAndConcreteVectorStorage) {
   VPlan &Plan = getPlan();
-  Type *Int32Ty = Type::getInt32Ty(C);
-  auto *InitialTy = FixedVectorType::get(Int32Ty, 4);
-  VPValue *One = Plan.getOrAddLiveIn(ConstantInt::get(InitialTy, 1));
-
   DominatorTree DT(*F);
   LoopInfo LI(DT);
   AssumptionCache AC(*F);
   IRBuilder<> Builder(ScalarHeader->getTerminator());
-  VPTransformState State(nullptr, ElementCount::getScalable(1), &LI, &DT, &AC,
-                         Builder, &Plan, nullptr);
+  Type *Int32Ty = Type::getInt32Ty(C);
+  Type *ResultTypes[] = {Int32Ty, FixedVectorType::get(Int32Ty, 1),
+                         FixedVectorType::get(Int32Ty, 4),
+                         ScalableVectorType::get(Int32Ty, 4)};
+  for (Type *ResultTy : ResultTypes) {
+    bool IsScalar = !ResultTy->isVectorTy();
+    VPValue *Val = Plan.getPoison(ResultTy);
+    VPInstruction Single(Instruction::Freeze, {Val}, {}, {}, {}, "", ResultTy,
+                         {}, /*GeneratesSingleScalar=*/IsScalar);
+    EXPECT_EQ(IsScalar, Single.doesGenerateSingleScalar());
+    EXPECT_EQ(IsScalar, vputils::isSingleScalar(&Single));
+    EXPECT_EQ(IsScalar, vputils::isSingleScalar(Val));
 
-  // Create an instruction widened by VF, along with a user for all lanes.
-  VPInstruction Wide(Instruction::Add, {One, One},
-                     VPIRFlags::getDefaultFlags(Instruction::Add));
-  VPInstruction AllLanesUser(VPInstruction::Reverse, {&Wide});
-  EXPECT_FALSE(vputils::onlyFirstLaneUsed(&Wide));
-  Wide.execute(State);
-  EXPECT_EQ(toVectorTy(InitialTy, State.VF), State.get(&Wide)->getType());
-
-  // Create an instruction for which only the first "lane" (of type InitialTy)
-  // is used, so it isn't widened.
-  VPInstruction FirstLaneOnly(Instruction::Freeze, {One});
-  VPInstruction Broadcast(VPInstruction::Broadcast, {&FirstLaneOnly});
-  EXPECT_TRUE(vputils::onlyFirstLaneUsed(&FirstLaneOnly));
-  FirstLaneOnly.execute(State);
-  EXPECT_EQ(InitialTy, State.get(&FirstLaneOnly, true)->getType());
+    VPTransformState State(nullptr, ElementCount::getScalable(2), &LI, &DT, &AC,
+                           Builder, &Plan, nullptr);
+    Single.execute(State);
+    EXPECT_EQ(IsScalar, State.hasScalarValue(&Single, VPLane::getFirstLane()));
+    EXPECT_EQ(!IsScalar, State.hasVectorValue(&Single));
+    EXPECT_EQ(ResultTy, State.get(&Single, IsScalar)->getType());
+  }
 }
 
 TEST_F(VPlanSCEVTest, GetSCEVExprForVPValueAbs) {
@@ -122,6 +230,13 @@ loop:
                                      X->getType());
   EXPECT_EQ(SE->getAbsExpr(XSCEV, /*IsNSW=*/false),
             vputils::getSCEVExprForVPValue(&WrappingAbs, PSE, L));
+
+  // A concrete vector result cannot be represented by a scalar SCEV.
+  VPInstruction Wide(Instruction::Add, {Op, Op},
+                     VPIRFlags::getDefaultFlags(Instruction::Add), {}, {}, "",
+                     FixedVectorType::get(X->getType(), 4));
+  EXPECT_EQ(SE->getCouldNotCompute(),
+            vputils::getSCEVExprForVPValue(&Wide, PSE, L));
 }
 
 TEST_F(VPInstructionTest, insertBefore) {
@@ -1911,6 +2026,52 @@ TEST_F(VPInstructionTest, VPSymbolicValueMaterialization) {
 }
 
 using VPUtilsTest = VPlanTestBase;
+
+// SSA joins retain whole vector segments and do not claim scalar operand uses.
+TEST_F(VPUtilsTest, ReconstructSSAWithVectorSegments) {
+  VPlan &Plan = getPlan();
+  VPBasicBlock *Other = Plan.createVPBasicBlock("other");
+  VPBasicBlock *Merge = Plan.createVPBasicBlock("merge");
+  VPBlockUtils::connectBlocks(Plan.getEntry(), Other);
+  VPBlockUtils::connectBlocks(Plan.getEntry(), Merge);
+  VPBlockUtils::connectBlocks(Other, Merge);
+  auto *Ty = FixedVectorType::get(Type::getInt32Ty(C), 4);
+  VPValue *A = Plan.getOrAddLiveIn(ConstantInt::get(Ty, 1));
+  VPValue *B = Plan.getOrAddLiveIn(ConstantInt::get(Ty, 2));
+  DenseMap<VPBasicBlock *, VPValue *> Defs = {{Plan.getEntry(), A}, {Other, B}};
+  auto *Phi = cast<VPPhi>(vputils::reconstructSSA(Merge, Defs));
+  EXPECT_EQ(Ty, Phi->getResultType());
+  EXPECT_FALSE(Phi->doesGenerateSingleScalar());
+  EXPECT_FALSE(Phi->usesScalars(A));
+  EXPECT_FALSE(Phi->usesFirstLaneOnly(B));
+}
+
+// Fold vector constants using their complete types and actual extracted lane.
+TEST_F(VPUtilsTest, FoldVectorLiveIns) {
+  VPlan &Plan = getPlan();
+  VPValue *Input = Plan.getOrAddLiveIn(
+      ConstantDataVector::get(C, ArrayRef<uint32_t>{1, 2, 3, 4}));
+  auto *WideTy = FixedVectorType::get(Type::getInt64Ty(C), 4);
+  auto *Cast = new VPInstruction(Instruction::ZExt, {Input},
+                                 VPIRFlags::getDefaultFlags(Instruction::ZExt),
+                                 {}, {}, "", WideTy);
+  auto *PopCount = new VPWidenIntrinsicRecipe(Intrinsic::ctpop, {Input},
+                                              Input->getResultType());
+  auto *Extract = new VPInstruction(Instruction::ExtractElement,
+                                    {Input, Plan.getConstantInt(32, 2)});
+  VPSingleDefRecipe *Recipes[] = {Cast, PopCount, Extract};
+  for (VPSingleDefRecipe *R : Recipes) {
+    Plan.getEntry()->appendRecipe(R);
+    VPIRValue *Folded =
+        vputils::tryToFoldLiveIns(*R, R->operands(), M->getDataLayout());
+    ASSERT_NE(nullptr, Folded);
+    EXPECT_EQ(R->getResultType(), Folded->getResultType());
+    if (R == Extract)
+      EXPECT_EQ(Plan.getConstantInt(32, 3), Folded);
+  }
+  std::unique_ptr<VPWidenIntrinsicRecipe> Clone(PopCount->clone());
+  EXPECT_EQ(PopCount->getResultType(), Clone->getResultType());
+}
 
 TEST_F(VPUtilsTest, IsUniformAcrossVFsAndUFsWithSharedOperands) {
   VPlan &Plan = getPlan();

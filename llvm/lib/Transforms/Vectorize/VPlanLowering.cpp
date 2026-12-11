@@ -744,7 +744,7 @@ void VPlanTransforms::convertToConcreteRecipes(VPlan &Plan) {
   }
 }
 
-void VPlanTransforms::materializeBroadcasts(VPlan &Plan) {
+void VPlanTransforms::materializeBroadcasts(VPlan &Plan, bool OnlySegments) {
   if (Plan.hasScalarVFOnly())
     return;
 
@@ -759,13 +759,31 @@ void VPlanTransforms::materializeBroadcasts(VPlan &Plan) {
 
   auto *VectorPreheader = Plan.getVectorPreheader();
   for (VPValue *VPV : VPValues) {
-    if (vputils::onlyScalarValuesUsed(VPV) || isa<VPConstant>(VPV))
+    // TODO: Scalar IR constants are still broadcasted at codegen-time by
+    // VPTransformState::get().
+    if (isa<VPConstant>(VPV) && !VPV->getResultType()->isVectorTy())
+      continue;
+
+    // TODO: Drop OnlySegments and the RepeatSegment exclusion below once this
+    // pass runs only once, for all types.
+    if (OnlySegments && !VPV->getResultType()->isVectorTy())
+      continue;
+    // These users consume the original value, including whole vector segments.
+    auto NeedsBroadcast = [VPV](VPUser *U) {
+      return !isa<VPIRInstruction, VPReplicateSegmentRecipe, VPPhi>(U) &&
+             !U->usesScalars(VPV) &&
+             !match(U,
+                    m_CombineOr(
+                        m_VPInstruction<VPInstruction::RepeatSegment>(),
+                        m_VPInstruction<VPInstruction::ResumeForEpilogue>()));
+    };
+    if (none_of(VPV->users(), NeedsBroadcast))
       continue;
 
     // Add explicit broadcast at the insert point that dominates all users.
     VPBasicBlock::iterator HoistPoint = VectorPreheader->end();
     for (VPUser *User : VPV->users()) {
-      if (User->usesScalars(VPV))
+      if (!NeedsBroadcast(User))
         continue;
       if (cast<VPRecipeBase>(User)->getParent() == VectorPreheader)
         HoistPoint = VectorPreheader->getFirstNonPhi();
@@ -776,9 +794,16 @@ void VPlanTransforms::materializeBroadcasts(VPlan &Plan) {
     }
 
     VPBuilder Builder(HoistPoint);
-    auto *Broadcast = Builder.createNaryOp(VPInstruction::Broadcast, {VPV});
-    VPV->replaceUsesWithIf(Broadcast, [VPV, Broadcast](VPUser *U) {
-      return Broadcast != U && !U->usesScalars(VPV);
+    VPSingleDefRecipe *Broadcast;
+    if (auto *SegmentTy = dyn_cast<FixedVectorType>(VPV->getResultType()))
+      Broadcast = Builder.createNaryOp(
+          VPInstruction::RepeatSegment,
+          {VPV, Plan.getConstantInt(32, SegmentTy->getNumElements())},
+          toVectorizedTy(SegmentTy, Plan.getSingleVF()));
+    else
+      Broadcast = Builder.createNaryOp(VPInstruction::Broadcast, {VPV});
+    VPV->replaceUsesWithIf(Broadcast, [Broadcast, &NeedsBroadcast](VPUser *U) {
+      return Broadcast != U && NeedsBroadcast(U);
     });
   }
 }

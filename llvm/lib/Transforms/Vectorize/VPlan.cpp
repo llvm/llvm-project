@@ -153,7 +153,7 @@ Type *VPIRValue::getType() const { return getUnderlyingValue()->getType(); }
 Type *VPValue::getScalarType() const {
   switch (getVPValueID()) {
   case VPVIRValueSC:
-    return cast<VPIRValue>(this)->getType();
+    return cast<VPIRValue>(this)->getType()->getScalarType();
   case VPRegionValueSC:
     return cast<VPRegionValue>(this)->getType();
   case VPVSymbolicSC:
@@ -163,6 +163,25 @@ Type *VPValue::getScalarType() const {
     return cast<VPRecipeValue>(this)->getScalarType();
   }
   llvm_unreachable("Unhandled VPValue subclass");
+}
+
+Type *VPValue::getResultType() const {
+  if (const auto *IRV = dyn_cast<VPIRValue>(this))
+    return IRV->getType();
+  if (const auto *RV = dyn_cast<VPRecipeValue>(this))
+    return RV->getResultType();
+  return getScalarType();
+}
+
+Type *VPValue::getWideType(ElementCount VF) const {
+  return toVectorizedTy(getScalarType(), getWideningVF(VF));
+}
+
+ElementCount VPValue::getWideningVF(ElementCount VF) const {
+  if (const auto *RV = dyn_cast<VPRecipeValue>(this))
+    if (auto *VecTy = dyn_cast_if_present<VectorType>(RV->getResultType()))
+      return VecTy->getElementCount();
+  return VF;
 }
 
 VPRecipeValue::~VPRecipeValue() {
@@ -254,6 +273,8 @@ VPTransformState::VPTransformState(const TargetTransformInfo *TTI,
 Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
+  assert(!Def->hasConcreteResultType() &&
+         "concrete vectors require an explicit extraction recipe");
   if (isa<VPIRValue, VPSymbolicValue>(Def))
     return Def->getUnderlyingValue();
 
@@ -267,25 +288,9 @@ Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
 
   assert(hasVectorValue(Def));
   auto *VecPart = Data.VPV2Vector[Def];
-  // If VecPart's type is the same as the initial pre-vectorisation type,
-  // Def hasn't been vectorised. We are done.
-  Type *InitialTy = Def->getScalarType();
-  if (VecPart->getType() == InitialTy) {
+  if (!VecPart->getType()->isVectorTy()) {
     assert(Lane.isFirstLane() && "cannot get lane > 0 for scalar");
     return VecPart;
-  }
-
-  // Last case: Extract a lane of type InitialTy from a vectorised value.
-  // TODO: Cache created scalar values.
-  if (auto *InitVTy = dyn_cast<VectorType>(InitialTy)) {
-    assert(!InitialTy->isScalableTy() && "REVEC: Unexpected scalable vector");
-    unsigned EC = InitVTy->getElementCount().getFixedValue();
-    auto [PreShiftRightAmount, ExtractIdx] =
-        Lane.getAsPreShiftAndExtract(EC, VF);
-    if (PreShiftRightAmount)
-      VecPart = Builder.CreateVectorSpliceRight(
-          VecPart, PoisonValue::get(VecPart->getType()), PreShiftRightAmount);
-    return Builder.CreateExtractVector(InitialTy, VecPart, ExtractIdx);
   }
 
   Value *LaneV = Lane.getAsRuntimeExpr(Builder, VF);
@@ -297,6 +302,8 @@ Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
 Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
+  assert((!Def->hasConcreteResultType() || !NeedsSingleScalar) &&
+         "concrete vectors cannot be requested as scalar lanes");
   if (NeedsSingleScalar) {
     assert((VF.isScalar() || isa<VPIRValue, VPSymbolicValue>(Def) ||
             hasVectorValue(Def) || !vputils::onlyFirstLaneUsed(Def) ||
@@ -307,15 +314,24 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
     return get(Def, VPLane(0));
   }
 
+  // Concrete vector live-ins already have their final type. Repetition is
+  // modelled explicitly by RepeatSegment.
+  if (Def->hasConcreteResultType() && isa<VPIRValue>(Def))
+    return Def->getUnderlyingValue();
+
   // If Values have been set for this Def return the one relevant for \p Part.
   if (hasVectorValue(Def))
     return Data.VPV2Vector[Def];
 
+  assert(!Def->hasConcreteResultType() &&
+         "concrete vectors must be generated explicitly");
   auto GetBroadcastInstrs = [this](Value *V) {
     if (VF.isScalar())
       return V;
     // Broadcast the value into all locations in the vector.
-    return broadcastOrRepeatValue(Builder, V, VF);
+    assert(!V->getType()->isVectorTy() &&
+           "vector segments require an explicit RepeatSegment instruction");
+    return Builder.CreateVectorSplat(VF, V, "broadcast");
   };
 
   Value *ScalarValue = get(Def, VPLane(0));
@@ -368,6 +384,8 @@ void VPTransformState::fixupHeaderPhis() {
           isa<VPPhi, VPConditionalInductionPHIRecipe>(PhiR) ||
           (isa<VPReductionPHIRecipe>(PhiR) &&
            cast<VPReductionPHIRecipe>(PhiR).isInLoop());
+      assert((!NeedsSingleScalar || !PhiR.hasConcreteResultType()) &&
+             "scalar header PHIs cannot have concrete vector result types");
 
       Value *Phi = get(&PhiR, NeedsSingleScalar);
       Value *Val = get(PhiR.getOperand(1), NeedsSingleScalar);
@@ -1910,7 +1928,7 @@ InstructionCost VPCostContext::getScalarizationOverhead(
          cast<VPReplicateRecipe>(Op)->getOpcode() == Instruction::Load) ||
         !UniqueOperands.insert(Op).second)
       continue;
-    Tys.push_back(toVectorizedTy(Op->getScalarType(), VF));
+    Tys.push_back(Op->getWideType(VF));
   }
   return ScalarizationCost +
          TTI.getOperandsScalarizationOverhead(Tys, CostKind, VIC);

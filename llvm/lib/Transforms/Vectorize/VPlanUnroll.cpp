@@ -487,6 +487,7 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
     }
     // For vector VF, the penultimate element is always extracted from the last part.
     if (match(&R, m_ExtractLastLaneOfLastPart(m_VPValue(Op0))) ||
+        match(&R, m_ExtractLastSegmentOfLastPart(m_VPValue(Op0))) ||
         match(&R, m_ExtractPenultimateElement(m_VPValue(Op0)))) {
       addUniformForAllParts(cast<VPSingleDefRecipe>(&R));
       R.setOperand(0, getValueForPart(Op0, UF - 1));

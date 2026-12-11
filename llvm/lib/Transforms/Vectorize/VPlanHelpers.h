@@ -225,8 +225,8 @@ struct VPTransformState {
     return CacheIdx < I->second.size() && I->second[CacheIdx];
   }
 
-  /// Set the generated vector Value for a given VPValue, if \p
-  /// IsScalar is false. If \p IsScalar is true, set the scalar in lane 0.
+  /// Set the generated vector Value if \p IsScalar is false, otherwise set
+  /// the scalar in lane 0. Concrete vector results must use vector storage.
   void set(const VPValue *Def, Value *V, bool IsScalar = false) {
     if (IsScalar) {
       set(Def, V, VPLane(0));
@@ -234,11 +234,21 @@ struct VPTransformState {
     }
     assert((VF.isScalar() || isVectorizedTy(V->getType())) &&
            "scalar values must be stored as (0, 0)");
+    if (Def->hasConcreteResultType()) {
+      assert(V->getType() == Def->getResultType() &&
+             "generated value must match its concrete vector type");
+      assert(!Data.VPV2Scalars.contains(Def) &&
+             "concrete vectors cannot have scalar lane values");
+    }
     Data.VPV2Vector[Def] = V;
   }
 
   /// Set the generated scalar \p V for \p Def and the given \p Lane.
   void set(const VPValue *Def, Value *V, const VPLane &Lane) {
+    assert(!Def->hasConcreteResultType() &&
+           "concrete vectors must be stored as vector values");
+    assert(!V->getType()->isVectorTy() &&
+           "vector values cannot be stored as scalar lanes");
     auto &Scalars = Data.VPV2Scalars[Def];
     unsigned CacheIdx = Lane.mapToCacheIndex(VF);
     if (Scalars.size() <= CacheIdx)

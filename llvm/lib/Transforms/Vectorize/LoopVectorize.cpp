@@ -66,6 +66,7 @@
 #include "VPlanUtils.h"
 #include "VPlanVerifier.h"
 #include "VectorizeOptions.h"
+#include "VectorizeUtils.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -2815,7 +2816,7 @@ void LoopVectorizationPlanner::emitInvalidCostRemarks(
             .Case<VPWidenCallRecipe, VPWidenIntrinsicRecipe>(
                 [](const auto *R) { return Instruction::Call; })
             .Case<VPInstruction, VPWidenRecipe, VPReplicateRecipe,
-                  VPWidenCastRecipe>(
+                  VPReplicateSegmentRecipe, VPWidenCastRecipe>(
                 [](const auto *R) { return R->getOpcode(); })
             .Case([](const VPInterleaveRecipe *R) {
               return R->getStoredValues().empty() ? Instruction::Load
@@ -2887,6 +2888,7 @@ static bool willGenerateVectors(VPlan &Plan, ElementCount VF,
       switch (R.getVPRecipeID()) {
       case VPRecipeBase::VPDerivedIVSC:
       case VPRecipeBase::VPScalarIVStepsSC:
+      case VPRecipeBase::VPReplicateSegmentSC:
       case VPRecipeBase::VPReplicateSC:
       case VPRecipeBase::VPInstructionSC:
       case VPRecipeBase::VPCurrentIterationPHISC:
@@ -5602,7 +5604,8 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   // cost model is complete for better cost estimates.
   RUN_VPLAN_PASS(VPlanTransforms::unrollByUF, BestVPlan, BestUF);
   RUN_VPLAN_PASS(VPlanTransforms::materializeUnpacks, BestVPlan);
-  RUN_VPLAN_PASS(VPlanTransforms::materializeBroadcasts, BestVPlan);
+  RUN_VPLAN_PASS(VPlanTransforms::materializeBroadcasts, BestVPlan,
+                 /*OnlySegments=*/false);
   RUN_VPLAN_PASS(VPlanTransforms::replicateByVF, BestVPlan, BestVF);
   bool HasBranchWeights =
       hasBranchWeightMD(*OrigLoop->getLoopLatch()->getTerminator());
@@ -5807,6 +5810,11 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
   assert((VPI->getOpcode() == Instruction::Load ||
           VPI->getOpcode() == Instruction::Store) &&
          "Must be called with either a load or store");
+  // REVEC: Skip the legacy model and build memory recipes only through
+  // the VPlan-based decisions.
+  if (Legal->LoopContainsVectors)
+    return nullptr;
+
   Instruction *I = VPI->getUnderlyingInstr();
 
   auto WillWiden = [&](ElementCount VF) -> bool {
@@ -5850,9 +5858,9 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
 
   if (VPI->getOpcode() == Instruction::Load) {
     auto *Load = cast<LoadInst>(I);
-    auto *LoadR =
-        Builder.createWidenLoad(*Load, Ptr, Mask, Consecutive, Load->getAlign(),
-                                *VPI, Load->getDebugLoc());
+    auto *LoadR = Builder.createWidenLoad(
+        *Load, Ptr, Mask, Consecutive, Load->getAlign(), *VPI,
+        Load->getDebugLoc(), VPI->getResultType());
     if (Reverse)
       return Builder.createNaryOp(VPInstruction::Reverse, LoadR,
                                   LoadR->getDebugLoc());
@@ -5919,7 +5927,7 @@ VPRecipeWithIRFlags *VPRecipeBuilder::tryToWiden(VPInstruction *VPI) {
   case Instruction::Freeze:
   case Instruction::ExtractValue:
     return new VPWidenRecipe(*I, VPI->operandsWithoutMask(), *VPI, *VPI,
-                             VPI->getDebugLoc());
+                             VPI->getDebugLoc(), VPI->getResultType());
   };
 }
 
@@ -6016,6 +6024,13 @@ bool VPRecipeBuilder::replaceWithFinalIfReductionStore(
 VPSingleDefRecipe *VPRecipeBuilder::handleReplication(VPInstruction *VPI,
                                                       VFRange &Range) {
   auto *I = VPI->getUnderlyingInstr();
+  if (operatesOnVectors(*I))
+    // TODO-REVEC: Support uniform vector operations.
+    return new VPReplicateSegmentRecipe(
+        I, VPI->operandsWithoutMask(), *VPI, *VPI, VPI->getDebugLoc(),
+        VPI->getResultType(),
+        CM.isPredicatedInst(I) ? VPI->getMask() : nullptr);
+
   bool IsUniform = LoopVectorizationPlanner::getDecisionAndClampRange(
       [&](ElementCount VF) { return CM.isUniformAfterVectorization(I, VF); },
       Range);
@@ -6074,7 +6089,7 @@ VPSingleDefRecipe *VPRecipeBuilder::handleReplication(VPInstruction *VPI,
   if (IsUniform) {
     return VPBuilder::createSingleScalarOp(
         VPI->getOpcode(), VPI->operandsWithoutMask(), BlockInMask, *VPI, *VPI,
-        VPI->getDebugLoc(), VPI->getScalarType(), I);
+        VPI->getDebugLoc(), VPI->getResultType(), I);
   }
   auto *Recipe = new VPReplicateRecipe(I, VPI->operandsWithoutMask(),
                                        /*IsSingleScalar=*/false, BlockInMask,
@@ -6107,6 +6122,9 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
     if (VPRecipeBase *OpR = VPI->getOperand(0)->getDefiningRecipe())
       if (!vputils::doesGeneratePerAllLanes(OpR))
         return tryToWiden(VPI);
+  if (VPI->getOpcode() == Instruction::ExtractValue &&
+      Instr->getType()->isVectorTy())
+    return nullptr;
   if (VPI->getOpcode() == Instruction::ExtractValue)
     return new VPReplicateRecipe(Instr, VPI->operandsWithoutMask(),
                                  vputils::isSingleScalar(VPI->getOperand(0)),
@@ -6120,13 +6138,13 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
     auto *GEP = cast<GetElementPtrInst>(Instr);
     return new VPWidenGEPRecipe(GEP->getSourceElementType(),
                                 VPI->operandsWithoutMask(), *VPI,
-                                VPI->getDebugLoc(), GEP);
+                                VPI->getDebugLoc(), GEP, VPI->getResultType());
   }
 
   if (Instruction::isCast(VPI->getOpcode())) {
     auto *CI = cast<CastInst>(Instr);
     return new VPWidenCastRecipe(CI->getOpcode(), VPI->getOperand(0),
-                                 VPI->getScalarType(), CI, *VPI, *VPI,
+                                 VPI->getResultType(), CI, *VPI, *VPI,
                                  VPI->getDebugLoc());
   }
 
@@ -6313,6 +6331,11 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
   auto MaxVFTimes2 = MaxVF * 2;
   for (ElementCount VF = MinVF; ElementCount::isKnownLT(VF, MaxVFTimes2);) {
     VFRange SubRange = {VF, MaxVFTimes2};
+    if (Legal->LoopContainsVectors) {
+      // REVEC needs one VF per plan for concrete result types. VFRange is
+      // half-open with power-of-two steps, so [VF, 2 * VF) contains only VF.
+      SubRange.End = VF * 2;
+    }
     auto Plan = tryToBuildVPlan(std::unique_ptr<VPlan>(VPlan1.duplicate()),
                                 SubRange, PlanCM);
     VF = SubRange.End;
@@ -6366,6 +6389,21 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
+  }
+
+  if (Legal->LoopContainsVectors) {
+    Plan->addVF(Range.Start);
+    // Give the original instructions their planned types before replacing
+    // them, so users also have concrete types during recipe conversion.
+    for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+             vp_depth_first_deep(Plan->getEntry())))
+      for (VPInstruction &VPI : make_isa_range<VPInstruction>(*VPBB)) {
+        if (auto *I = dyn_cast_or_null<Instruction>(VPI.getUnderlyingValue());
+            I && I->getType()->isVectorTy())
+          VPI.setResultType(toVectorizedTy(I->getType(), Range.Start));
+        else if (VPI.getOpcode() == VPInstruction::ExtractLastPart)
+          VPI.setResultType(VPI.getOperand(0)->getResultType());
+      }
   }
 
   using namespace llvm::VPlanPatternMatch;
@@ -6485,10 +6523,11 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
         all_of(
             make_range(VPBB->getFirstNonPhi(), VPBB->end()),
             IsaPred<VPWidenCanonicalIVRecipe, VPBlendRecipe, VPReductionRecipe,
-                    VPReplicateRecipe, VPWidenLoadRecipe, VPWidenStoreRecipe,
-                    VPWidenCallRecipe, VPWidenIntrinsicRecipe,
-                    VPVectorPointerRecipe, VPVectorEndPointerRecipe,
-                    VPHistogramRecipe, VPInterleaveRecipe, VPInstruction>) &&
+                    VPReplicateRecipe, VPReplicateSegmentRecipe,
+                    VPWidenLoadRecipe, VPWidenStoreRecipe, VPWidenCallRecipe,
+                    VPWidenIntrinsicRecipe, VPVectorPointerRecipe,
+                    VPVectorEndPointerRecipe, VPHistogramRecipe,
+                    VPInterleaveRecipe, VPInstruction>) &&
         "Unexpected recipe");
     for (VPInstruction &VPI :
          make_early_inc_range(make_isa_range<VPInstruction>(*VPBB))) {
@@ -6580,6 +6619,12 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   for (ElementCount VF : Range)
     Plan->addVF(VF);
   Plan->setName("Initial VPlan");
+
+  // TODO: Materialize broadcasts early for all types. For now only REVEC does
+  // this, preserving the mainline behavior.
+  if (Legal->LoopContainsVectors)
+    RUN_VPLAN_PASS(VPlanTransforms::materializeBroadcasts, *Plan,
+                   /*OnlySegments=*/true);
 
   RUN_VPLAN_PASS(VPlanTransforms::dropPoisonGeneratingRecipes, *Plan);
 

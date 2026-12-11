@@ -17,6 +17,7 @@
 #include "llvm/Transforms/Vectorize/LoopVectorizationLegality.h"
 #include "LoopVectorizationPlanner.h"
 #include "VectorizeOptions.h"
+#include "VectorizeUtils.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -1036,9 +1037,7 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
     VecCallVariantsFound = true;
 
   // REVEC: Remember that a vector instruction was found for later checks.
-  if (I.getType()->isVectorTy() ||
-      any_of(I.operand_values(),
-             [](const Value *V) { return V->getType()->isVectorTy(); }))
+  if (operatesOnVectors(I))
     LoopContainsVectors = true;
 
   // Check that the instruction return and stored types are vectorizable.

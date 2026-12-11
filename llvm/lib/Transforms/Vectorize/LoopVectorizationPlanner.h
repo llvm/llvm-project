@@ -25,6 +25,7 @@
 
 #include "VPlan.h"
 #include "VPlanUtils.h"
+#include "VectorizeUtils.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Support/InstructionCost.h"
@@ -498,6 +499,8 @@ public:
                        VPValue *Mask, const VPIRFlags &Flags,
                        const VPIRMetadata &Metadata, DebugLoc DL,
                        Type *ResultTy, Instruction *UV) {
+    assert(!operatesOnVectors(*UV) &&
+           "segment replication must be handled separately");
     if (Instruction::isCast(Opcode)) {
       assert(!Mask && "Cast cannot be predicated");
       auto *VPI = new VPInstruction(Opcode, Operands, Flags, Metadata, DL,
@@ -508,7 +511,7 @@ public:
     }
     auto *RepR = new VPReplicateRecipe(UV, Operands, /*IsSingleScalar=*/true,
                                        Mask, Flags, Metadata, DL);
-    assert(RepR->getScalarType() == ResultTy && "unexpected result type");
+    assert(RepR->getResultType() == ResultTy && "unexpected result type");
     return RepR;
   }
 
@@ -573,14 +576,15 @@ public:
   }
 
   /// Create a recipe widening \p Load, loading from \p Addr with \p Mask (may
-  /// be null).
+  /// be null), with result type \p ResultTy.
   VPWidenLoadRecipe *createWidenLoad(LoadInst &Load, VPValue *Addr,
                                      VPValue *Mask, bool Consecutive,
                                      Align Alignment,
-                                     const VPIRMetadata &Metadata,
-                                     DebugLoc DL) {
+                                     const VPIRMetadata &Metadata, DebugLoc DL,
+                                     Type *ResultTy) {
+    assert(ResultTy && "load result type must be provided");
     return tryInsertInstruction(new VPWidenLoadRecipe(
-        Load, Addr, Mask, Consecutive, Alignment, Metadata, DL));
+        Load, Addr, Mask, Consecutive, Alignment, Metadata, DL, ResultTy));
   }
 
   /// Create a recipe widening \p Store, storing \p StoredVal to \p Addr with

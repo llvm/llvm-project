@@ -25,6 +25,7 @@
 #define LLVM_TRANSFORMS_VECTORIZE_VPLAN_H
 
 #include "VPlanValue.h"
+#include "VectorizeUtils.h"
 #include "llvm/ADT/Bitfields.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
@@ -68,6 +69,7 @@ class VPDominatorTree;
 class VPRegionBlock;
 class VPlan;
 class VPReplicateRecipe;
+class VPReplicateSegmentRecipe;
 class Value;
 class LoopVectorizationCostModel;
 
@@ -423,6 +425,7 @@ public:
     VPReductionEVLSC,
     VPReductionSC,
     VPReplicateSC,
+    VPReplicateSegmentSC,
     VPScalarIVStepsSC,
     VPVectorPointerSC,
     VPVectorEndPointerSC,
@@ -598,6 +601,10 @@ protected:
 LLVM_ABI Type *computeScalarTypeForInstruction(unsigned Opcode,
                                                ArrayRef<VPValue *> Operands);
 
+/// Infer a result type, preserving concrete vector shapes of data operands.
+LLVM_ABI Type *computeResultTypeForInstruction(unsigned Opcode,
+                                               ArrayRef<VPValue *> Operands);
+
 /// VPSingleDefRecipe is a base class for recipes that model a sequence of one
 /// or more output IR that define a single result VPValue. Note that
 /// VPSingleDefRecipe must inherit from VPRecipeBase before VPSingleDefValue.
@@ -617,6 +624,7 @@ public:
     case VPRecipeBase::VPReductionEVLSC:
     case VPRecipeBase::VPReductionSC:
     case VPRecipeBase::VPReplicateSC:
+    case VPRecipeBase::VPReplicateSegmentSC:
     case VPRecipeBase::VPScalarIVStepsSC:
     case VPRecipeBase::VPVectorPointerSC:
     case VPRecipeBase::VPVectorEndPointerSC:
@@ -1105,6 +1113,7 @@ struct VPRecipeWithIRFlags : public VPSingleDefRecipe, public VPIRFlags {
            R->getVPRecipeID() == VPRecipeBase::VPReductionSC ||
            R->getVPRecipeID() == VPRecipeBase::VPReductionEVLSC ||
            R->getVPRecipeID() == VPRecipeBase::VPReplicateSC ||
+           R->getVPRecipeID() == VPRecipeBase::VPReplicateSegmentSC ||
            R->getVPRecipeID() == VPRecipeBase::VPVectorEndPointerSC ||
            R->getVPRecipeID() == VPRecipeBase::VPVectorPointerSC ||
            R->getVPRecipeID() == VPRecipeBase::VPWidenCanonicalIVSC ||
@@ -1368,6 +1377,9 @@ public:
     // 0 or successor 1 based on condition 0.
     BranchOnTwoConds,
     Broadcast,
+    // Repeats the fixed-vector segment in operand 0 to fill the explicit result
+    // type. Operand 1 is the constant segment length in elements.
+    RepeatSegment,
     /// Creates a fixed-width vector containing all operands. The number of
     /// operands matches the vector element count.
     BuildVector,
@@ -1383,6 +1395,9 @@ public:
     ExtractLastPart,
     // Extracts the last lane of its vector operand, per part.
     ExtractLastLane,
+    // Extracts the last fixed-vector segment from its vector operand, per part.
+    // The segment type is the explicit result type, including for <1 x T>.
+    ExtractLastSegment,
     // Extracts the second-to-last lane from its operand or the second-to-last
     // part if it is scalar. In the latter case, the recipe will be removed
     // during unrolling.
@@ -1474,9 +1489,8 @@ private:
   /// TODO: Replace remaining inferred cases with GeneratesSingleScalar.
   bool inferGeneratesSingleScalar() const;
 
-  /// Utility method serving execute: Generates either a single-scalar or vector
-  /// value. \p GenerateSingleScalar determines whether to generate a
-  /// single-scalar value.
+  /// Utility method serving execute. Generate a scalar if
+  /// \p GenerateSingleScalar is true, otherwise generate a vector.
   Value *generate(VPTransformState &State, bool GenerateSingleScalar);
 
   /// Returns true if the VPInstruction does not need masking.
@@ -1515,7 +1529,7 @@ public:
   VP_CLASSOF_IMPL(VPRecipeBase::VPInstructionSC)
 
   VPInstruction *clone() override {
-    return cloneWithOperands(operands(), getScalarType());
+    return cloneWithOperands(operands(), getResultType());
   }
 
   VPInstruction *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
@@ -1607,7 +1621,9 @@ public:
   bool isVectorToScalar() const;
 
   /// Returns true if the recipe produces a single scalar value.
-  bool doesGenerateSingleScalar() const { return GeneratesSingleScalar; }
+  bool doesGenerateSingleScalar() const {
+    return GeneratesSingleScalar && !hasConcreteResultType();
+  }
 
   /// Returns the symbolic name assigned to the VPInstruction.
   StringRef getName() const { return Name; }
@@ -1720,7 +1736,8 @@ struct LLVM_ABI_FOR_TEST VPPhi : public VPInstruction, public VPPhiAccessors {
   }
 
   VPPhi *clone() override {
-    auto *PhiR = new VPPhi(operands(), *this, getDebugLoc(), getName());
+    auto *PhiR =
+        new VPPhi(operands(), *this, getDebugLoc(), getName(), getResultType());
     PhiR->setUnderlyingValue(getUnderlyingValue());
     return PhiR;
   }
@@ -1773,19 +1790,13 @@ public:
 
   Instruction &getInstruction() const { return I; }
 
-  bool usesScalars(const VPValue *Op) const override {
-    assert(is_contained(operands(), Op) &&
-           "Op must be an operand of the recipe");
-    return true;
-  }
-
   /// Returns true if the recipe only uses the first part of all operands.
   bool usesFirstPartOnly() const override { return true; }
 
   bool usesFirstLaneOnly(const VPValue *Op) const override {
     assert(is_contained(operands(), Op) &&
            "Op must be an operand of the recipe");
-    return true;
+    return !I.getType()->isVectorTy();
   }
 
 protected:
@@ -1839,17 +1850,19 @@ class LLVM_ABI_FOR_TEST VPWidenRecipe : public VPRecipeWithIRFlags,
 public:
   VPWidenRecipe(Instruction &I, ArrayRef<VPValue *> Operands,
                 const VPIRFlags &Flags = {}, const VPIRMetadata &Metadata = {},
-                DebugLoc DL = {})
-      : VPWidenRecipe(I.getOpcode(), Operands, Flags, Metadata, DL) {
+                DebugLoc DL = {}, Type *ResultTy = nullptr)
+      : VPWidenRecipe(I.getOpcode(), Operands, Flags, Metadata, DL, ResultTy) {
     setUnderlyingValue(&I);
   }
 
   VPWidenRecipe(unsigned Opcode, ArrayRef<VPValue *> Operands,
                 const VPIRFlags &Flags = {}, const VPIRMetadata &Metadata = {},
-                DebugLoc DL = {})
-      : VPRecipeWithIRFlags(VPRecipeBase::VPWidenSC, Operands,
-                            computeScalarTypeForInstruction(Opcode, Operands),
-                            Flags, DL),
+                DebugLoc DL = {}, Type *ResultTy = nullptr)
+      : VPRecipeWithIRFlags(
+            VPRecipeBase::VPWidenSC, Operands,
+            ResultTy ? ResultTy
+                     : computeResultTypeForInstruction(Opcode, Operands),
+            Flags, DL),
         VPIRMetadata(Metadata), Opcode(Opcode) {
     assert(flagsValidForOpcode(Opcode) &&
            "Set flags not supported for the provided opcode");
@@ -1859,13 +1872,17 @@ public:
 
   ~VPWidenRecipe() override = default;
 
-  VPWidenRecipe *clone() override { return cloneWithOperands(operands()); }
+  VPWidenRecipe *clone() override {
+    return cloneWithOperands(operands(), getResultType());
+  }
 
-  VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands) {
+  VPWidenRecipe *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
+                                   Type *ResultTy = nullptr) {
     if (auto *UV = getUnderlyingValue())
       return new VPWidenRecipe(*cast<Instruction>(UV), NewOperands, *this,
-                               *this, getDebugLoc());
-    return new VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc());
+                               *this, getDebugLoc(), ResultTy);
+    return new VPWidenRecipe(Opcode, NewOperands, *this, *this, getDebugLoc(),
+                             ResultTy);
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenSC)
@@ -1892,7 +1909,7 @@ protected:
     assert(is_contained(operands(), Op) &&
            "Op must be an operand of the recipe");
     return Opcode == Instruction::Select && Op == getOperand(0) &&
-           isa<VPIRValue>(Op);
+           isa<VPIRValue>(Op) && !Op->hasConcreteResultType();
   }
 };
 
@@ -1922,7 +1939,7 @@ public:
   ~VPWidenCastRecipe() override = default;
 
   VPWidenCastRecipe *clone() override {
-    return new VPWidenCastRecipe(Opcode, getOperand(0), getScalarType(),
+    return new VPWidenCastRecipe(Opcode, getOperand(0), getResultType(),
                                  cast_or_null<CastInst>(getUnderlyingValue()),
                                  *this, *this, getDebugLoc());
   }
@@ -2011,10 +2028,10 @@ public:
   VPWidenIntrinsicRecipe *clone() override {
     if (Value *CI = getUnderlyingValue())
       return new VPWidenIntrinsicRecipe(*cast<CallInst>(CI), VectorIntrinsicID,
-                                        operands(), getScalarType(), *this,
+                                        operands(), getResultType(), *this,
                                         *this, getDebugLoc());
     return new VPWidenIntrinsicRecipe(VectorIntrinsicID, operands(),
-                                      getScalarType(), *this, *this,
+                                      getResultType(), *this, *this,
                                       getDebugLoc());
   }
 
@@ -2265,10 +2282,12 @@ public:
   VPWidenGEPRecipe(Type *SourceElementTy, ArrayRef<VPValue *> Operands,
                    const VPIRFlags &Flags = {},
                    DebugLoc DL = DebugLoc::getUnknown(),
-                   GetElementPtrInst *UV = nullptr)
+                   GetElementPtrInst *UV = nullptr, Type *ResultTy = nullptr)
       : VPRecipeWithIRFlags(VPRecipeBase::VPWidenGEPSC, Operands,
-                            computeScalarTypeForInstruction(
-                                Instruction::GetElementPtr, Operands),
+                            ResultTy
+                                ? ResultTy
+                                : computeResultTypeForInstruction(
+                                      Instruction::GetElementPtr, Operands),
                             Flags, DL),
         SourceElementTy(SourceElementTy) {
     if (UV) {
@@ -2284,7 +2303,7 @@ public:
   VPWidenGEPRecipe *clone() override {
     return new VPWidenGEPRecipe(
         getSourceElementType(), operands(), *this, getDebugLoc(),
-        cast_or_null<GetElementPtrInst>(getUnderlyingValue()));
+        cast_or_null<GetElementPtrInst>(getUnderlyingValue()), getResultType());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenGEPSC)
@@ -3486,6 +3505,57 @@ protected:
 #endif
 };
 
+/// Replicate an original vector instruction. Only unpredicated VF=1 execution
+/// is implemented; other forms have invalid costs.
+class LLVM_ABI_FOR_TEST VPReplicateSegmentRecipe final
+    : public VPRecipeWithIRFlags,
+      public VPIRMetadata {
+  bool IsPredicated;
+
+public:
+  VPReplicateSegmentRecipe(Instruction *I, ArrayRef<VPValue *> Operands,
+                           const VPIRFlags &Flags = {},
+                           VPIRMetadata Metadata = {},
+                           DebugLoc DL = DebugLoc::getUnknown(),
+                           Type *ResultTy = nullptr, VPValue *Mask = nullptr)
+      : VPRecipeWithIRFlags(VPReplicateSegmentSC, Operands,
+                            ResultTy ? ResultTy : I->getType(), Flags, DL),
+        VPIRMetadata(Metadata), IsPredicated(Mask) {
+    assert(operatesOnVectors(*I) && "expected vector segments");
+    setUnderlyingValue(I);
+    if (Mask)
+      addOperand(Mask);
+  }
+
+  VP_CLASSOF_IMPL(VPRecipeBase::VPReplicateSegmentSC)
+
+  VPReplicateSegmentRecipe *clone() override {
+    return new VPReplicateSegmentRecipe(
+        getUnderlyingInstr(), drop_end(operands(), IsPredicated ? 1 : 0), *this,
+        *this, getDebugLoc(), getResultType(), getMask());
+  }
+
+  unsigned getOpcode() const { return getUnderlyingInstr()->getOpcode(); }
+
+  VPValue *getMask() const { return IsPredicated ? getLastOperand() : nullptr; }
+
+  bool isSupported(ElementCount VF) const {
+    return VF.isScalar() && !IsPredicated;
+  }
+
+  bool usesScalars(const VPValue *Op) const override { return false; }
+
+  void execute(VPTransformState &State) override;
+  InstructionCost computeCost(ElementCount VF,
+                              VPCostContext &Ctx) const override;
+
+protected:
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  void printRecipe(raw_ostream &O, const Twine &Indent,
+                   VPSlotTracker &SlotTracker) const override;
+#endif
+};
+
 /// VPReplicateRecipe replicates a given instruction producing multiple scalar
 /// copies of the original scalar type, one per lane, instead of producing a
 /// single copy of widened type for all lanes. If the instruction is known to be
@@ -3507,6 +3577,8 @@ public:
                             computeScalarType(I, Operands), Flags, DL),
         VPIRMetadata(Metadata), IsSingleScalar(IsSingleScalar),
         IsPredicated(Mask) {
+    assert(!operatesOnVectors(*I) &&
+           "use ReplicateSegment for vector segments");
     assert((!IsSingleScalar || !I->isCast()) &&
            "Single-scalar casts should use VPInstruction");
     setUnderlyingValue(I);
@@ -3923,17 +3995,20 @@ struct LLVM_ABI_FOR_TEST VPWidenLoadRecipe final : public VPSingleDefRecipe,
                                                    public VPWidenMemoryRecipe {
   VPWidenLoadRecipe(LoadInst &Load, VPValue *Addr, VPValue *Mask,
                     bool Consecutive, Align Alignment,
-                    const VPIRMetadata &Metadata, DebugLoc DL)
-      : VPSingleDefRecipe(VPRecipeBase::VPWidenLoadSC, {Addr}, Load.getType(),
-                          &Load, DL),
+                    const VPIRMetadata &Metadata, DebugLoc DL,
+                    Type *ResultTy = nullptr)
+      : VPSingleDefRecipe(VPRecipeBase::VPWidenLoadSC, {Addr},
+                          ResultTy ? ResultTy : Load.getType(), &Load, DL),
         VPWidenMemoryRecipe(Load, Alignment, Consecutive, Metadata) {
+    assert((!Load.getType()->isVectorTy() || (Consecutive && !Mask)) &&
+           "segmented gathers and masked loads need WidenSegmentLoad");
     setMask(Mask);
   }
 
   VPWidenLoadRecipe *clone() override {
     return new VPWidenLoadRecipe(cast<LoadInst>(Ingredient), getAddr(),
                                  getMask(), Consecutive, getAlign(), *this,
-                                 getDebugLoc());
+                                 getDebugLoc(), getResultType());
   }
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPWidenLoadSC);
@@ -4034,6 +4109,9 @@ struct LLVM_ABI_FOR_TEST VPWidenStoreRecipe final : public VPRecipeBase,
                      const VPIRMetadata &Metadata, DebugLoc DL)
       : VPRecipeBase(VPRecipeBase::VPWidenStoreSC, {Addr, StoredVal}, DL),
         VPWidenMemoryRecipe(Store, Alignment, Consecutive, Metadata) {
+    assert((!Store.getValueOperand()->getType()->isVectorTy() ||
+            (Consecutive && !Mask)) &&
+           "segmented scatters and masked stores need WidenSegmentStore");
     setMask(Mask);
   }
 
@@ -4513,10 +4591,10 @@ struct CastInfo<VPWidenMemoryRecipe, const VPSingleDefRecipe *>
 /// Support casting from VPRecipeBase -> VPIRMetadata.
 template <>
 struct CastInfo<VPIRMetadata, VPRecipeBase *>
-    : vpdetail::CastInfoMixinImpl<VPIRMetadata, VPInstruction, VPWidenRecipe,
-                                  VPWidenCastRecipe, VPWidenIntrinsicRecipe,
-                                  VPWidenCallRecipe, VPReplicateRecipe,
-                                  VPInterleaveBase, VPWidenMemoryRecipe,
+    : vpdetail::CastInfoMixinImpl<
+          VPIRMetadata, VPInstruction, VPWidenRecipe, VPWidenCastRecipe,
+          VPWidenIntrinsicRecipe, VPWidenCallRecipe, VPReplicateRecipe,
+          VPReplicateSegmentRecipe, VPInterleaveBase, VPWidenMemoryRecipe,
                                   VPHistogramRecipe, VPBranchOnMaskRecipe> {};
 
 template <>
