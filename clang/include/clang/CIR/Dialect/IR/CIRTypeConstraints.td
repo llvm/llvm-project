@@ -335,6 +335,9 @@ def CIR_PtrToArray : CIR_PtrToType<CIR_AnyArrayType>;
 
 def CIR_AnyVectorType : CIR_TypeBase<"::cir::VectorType", "vector type">;
 
+def CIR_AnySveTupleType
+    : CIR_TypeBase<"::cir::SveTupleType", "SVE tuple type">;
+
 def CIR_VectorElementType
     : AnyTypeOf<[CIR_AnyBoolType, CIR_AnyIntOrFloatType,
                  CIR_AnyOpaqueFloatType],

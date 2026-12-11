@@ -4656,6 +4656,76 @@ def CIR_InsertMemberOp : CIR_Op<"insert_member", [
 }
 
 //===----------------------------------------------------------------------===//
+// TupleExtractOp
+//===----------------------------------------------------------------------===//
+
+def CIR_TupleExtractOp : CIR_Op<"tuple.extract", [
+  Pure,
+  TypesMatchWith<"type of 'result' matches vector type of 'tuple'",
+                 "tuple", "result",
+                 "mlir::cast<cir::SveTupleType>($_self).getVectorType()">
+]> {
+  let summary = "Extract a vector from an SVE tuple value";
+  let description = [{
+    The `cir.tuple.extract` operation returns the vector at position `index`
+    of an SVE tuple value. The index must be less than the number of vectors
+    in the tuple.
+
+    Example:
+
+    ```
+    !tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+    %1 = cir.tuple.extract %0[1] : !tuple
+    ```
+  }];
+
+  let arguments = (ins CIR_AnySveTupleType:$tuple, I64Attr:$index);
+  let results = (outs CIR_AnyVectorType:$result);
+
+  let assemblyFormat = [{
+    $tuple `[` $index `]` attr-dict `:` qualified(type($tuple))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// TupleInsertOp
+//===----------------------------------------------------------------------===//
+
+def CIR_TupleInsertOp : CIR_Op<"tuple.insert", [
+  Pure,
+  AllTypesMatch<["tuple", "result"]>,
+  TypesMatchWith<"type of 'value' matches vector type of 'tuple'",
+                 "tuple", "value",
+                 "mlir::cast<cir::SveTupleType>($_self).getVectorType()">
+]> {
+  let summary = "Replace a vector in an SVE tuple value";
+  let description = [{
+    The `cir.tuple.insert` operation returns a copy of an SVE tuple value with
+    the vector at position `index` replaced by `value`. The index must be less
+    than the number of vectors in the tuple.
+
+    Example:
+
+    ```
+    !tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+    %2 = cir.tuple.insert %0[1], %1 : !tuple
+    ```
+  }];
+
+  let arguments = (ins CIR_AnySveTupleType:$tuple, I64Attr:$index,
+                       CIR_AnyVectorType:$value);
+  let results = (outs CIR_AnySveTupleType:$result);
+
+  let assemblyFormat = [{
+    $tuple `[` $index `]` `,` $value attr-dict `:` qualified(type($tuple))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // GetElementOp
 //===----------------------------------------------------------------------===//
 
