@@ -188,12 +188,16 @@ struct LocalStackValueTracker {
         // beyond the lifetime of the current frame.
         if (CB.isArgOperand(U) && CB.isByValArgument(CB.getArgOperandNo(U)))
           continue;
-        bool IsNocapture =
-            CB.isDataOperand(U) && CB.doesNotCapture(CB.getDataOperandNo(U));
-        callUsesLocalStack(CB, IsNocapture);
-        if (IsNocapture) {
-          // If the alloca-derived argument is passed in as nocapture, then it
-          // can't propagate to the call's return. That would be capturing.
+        // Capturing only the address of the alloca does not let a later call
+        // access it: that requires capturing its provenance.
+        bool IsNoProvenanceCapture =
+            CB.isDataOperand(U) &&
+            !capturesAnyProvenance(CB.getCaptureInfo(CB.getDataOperandNo(U)));
+        callUsesLocalStack(CB, IsNoProvenanceCapture);
+        if (IsNoProvenanceCapture) {
+          // If the provenance of the alloca-derived argument is not captured,
+          // then a pointer returned by the call cannot be used to access the
+          // alloca either.
           continue;
         }
         break;
@@ -223,12 +227,12 @@ struct LocalStackValueTracker {
     }
   }
 
-  void callUsesLocalStack(CallBase &CB, bool IsNocapture) {
+  void callUsesLocalStack(CallBase &CB, bool IsNoProvenanceCapture) {
     // Add it to the list of calls that use the local stack.
     LocalStackUsers.insert(&CB);
 
-    // If it's nocapture then it can't capture this alloca.
-    if (IsNocapture)
+    // If the provenance is not captured, the call cannot leak this alloca.
+    if (IsNoProvenanceCapture)
       return;
 
     // If it can write to memory, it can leak the alloca value.
