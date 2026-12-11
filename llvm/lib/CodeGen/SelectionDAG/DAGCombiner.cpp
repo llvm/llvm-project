@@ -19553,14 +19553,12 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   }
 
   // fold (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), (fneg z))
-  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, PreferredFusedOpcode,
-                                      AllowFusionGlobally, Aggressive,
+  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, HasFMAD, Aggressive,
                                       /*NegMul=*/false, /*NegAcc=*/true))
     return R;
 
   // fold (fsub z, (fabs (fmul x, y))) -> (fma (fneg (fabs x)), (fabs y), z)
-  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, PreferredFusedOpcode,
-                                      AllowFusionGlobally, Aggressive,
+  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, HasFMAD, Aggressive,
                                       /*NegMul=*/true, /*NegAcc=*/false))
     return R;
 
