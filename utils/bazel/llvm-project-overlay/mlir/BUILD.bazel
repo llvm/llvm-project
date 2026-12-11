@@ -3499,6 +3499,7 @@ cc_library(
         ":ShardIncGen",
         ":SideEffectInterfaces",
         ":Support",
+        ":UBDialect",
         ":ViewLikeInterface",
         "//llvm:Support",
     ],
