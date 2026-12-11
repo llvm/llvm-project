@@ -16,6 +16,7 @@
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclBase.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
@@ -50,8 +51,10 @@
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -59,6 +62,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -620,17 +624,14 @@ PathDiagnosticLocation PathDiagnosticBuilder::ExecutionContinues(
 PathDiagnosticLocation PathDiagnosticBuilder::ExecutionContinues(
     llvm::raw_string_ostream &os, const PathDiagnosticConstruct &C) const {
   // Slow, but probably doesn't matter.
-  if (os.str().empty())
-    os << ' ';
-
+  os << (os.str().empty() ? "Execution " : "execution ");
   const PathDiagnosticLocation &Loc = ExecutionContinues(C);
 
-  if (Loc.asStmt())
-    os << "Execution continues on line "
-       << getSourceManager().getExpansionLineNumber(Loc.asLocation())
-       << '.';
-  else {
-    os << "Execution jumps to the end of the ";
+  if (Loc.asStmt()) {
+    os << "continues on line "
+       << getSourceManager().getExpansionLineNumber(Loc.asLocation());
+  } else {
+    os << "jumps to the end of the ";
     const Decl *D = C.getCurrStackFrame()->getDecl();
     if (isa<ObjCMethodDecl>(D))
       os << "method";
@@ -640,7 +641,6 @@ PathDiagnosticLocation PathDiagnosticBuilder::ExecutionContinues(
       assert(isa<BlockDecl>(D));
       os << "anonymous block";
     }
-    os << '.';
   }
 
   return Loc;
@@ -785,9 +785,9 @@ PathDiagnosticPieceRef PathDiagnosticBuilder::generateDiagForSwitchOP(
 
     switch (S->getStmtClass()) {
     default:
-      os << "No cases match in the switch statement. "
-        "Control jumps to line "
-        << End.asLocation().getExpansionLineNumber();
+      os << "No cases match in the switch statement; "
+            "control jumps to line "
+         << End.asLocation().getExpansionLineNumber();
       break;
     case Stmt::DefaultStmtClass:
       os << "Control jumps to the 'default' case at line "
@@ -821,7 +821,7 @@ PathDiagnosticPieceRef PathDiagnosticBuilder::generateDiagForSwitchOP(
     }
     }
   } else {
-    os << "'Default' branch taken. ";
+    os << "'Default' branch taken; ";
     End = ExecutionContinues(os, C);
   }
   return std::make_shared<PathDiagnosticControlFlowPiece>(Start, End, sbuf);
@@ -956,7 +956,7 @@ void PathDiagnosticBuilder::generateMinimalDiagForBlockEdge(
       std::string sbuf;
       llvm::raw_string_ostream os(sbuf);
 
-      os << "Loop condition is true. ";
+      os << "Loop condition is true; ";
       PathDiagnosticLocation End = ExecutionContinues(os, C);
 
       if (const Stmt *S = End.asStmt())
@@ -972,7 +972,7 @@ void PathDiagnosticBuilder::generateMinimalDiagForBlockEdge(
 
       C.getActivePath().push_front(
           std::make_shared<PathDiagnosticControlFlowPiece>(
-              Start, End, "Loop condition is false.  Exiting loop"));
+              Start, End, "Loop condition is false; exiting loop"));
     }
     break;
 
@@ -982,7 +982,7 @@ void PathDiagnosticBuilder::generateMinimalDiagForBlockEdge(
       std::string sbuf;
       llvm::raw_string_ostream os(sbuf);
 
-      os << "Loop condition is false. ";
+      os << "Loop condition is false; ";
       PathDiagnosticLocation End = ExecutionContinues(os, C);
       if (const Stmt *S = End.asStmt())
         End = getEnclosingStmtLocation(S, C.getCurrStackFrame());
@@ -996,7 +996,7 @@ void PathDiagnosticBuilder::generateMinimalDiagForBlockEdge(
 
       C.getActivePath().push_front(
           std::make_shared<PathDiagnosticControlFlowPiece>(
-              Start, End, "Loop condition is true.  Entering loop body"));
+              Start, End, "Loop condition is true; entering loop body"));
     }
 
     break;
@@ -2135,11 +2135,7 @@ void BugType::anchor() {}
 
 LLVM_ATTRIBUTE_USED static bool
 isDependency(const CheckerRegistryData &Registry, StringRef CheckerName) {
-  for (const std::pair<StringRef, StringRef> &Pair : Registry.Dependencies) {
-    if (Pair.second == CheckerName)
-      return true;
-  }
-  return false;
+  return is_contained(make_second_range(Registry.Dependencies), CheckerName);
 }
 
 LLVM_ATTRIBUTE_USED static bool isHidden(const CheckerRegistryData &Registry,
@@ -2180,18 +2176,34 @@ PathSensitiveBugReport::PathSensitiveBugReport(
          "non-user facing!");
 }
 
+void PathSensitiveBugReport::markInvalid(const void *Tag, const void *Data) {
+  Invalidations.insert(std::make_pair(Tag, Data));
+}
+
+void PathSensitiveBugReport::addCallStackHint(
+    PathDiagnosticPieceRef Piece,
+    std::unique_ptr<StackHintGenerator> StackHint) {
+  StackHints[Piece] = std::move(StackHint);
+}
+
+bool PathSensitiveBugReport::hasCallStackHint(
+    PathDiagnosticPieceRef Piece) const {
+  return StackHints.count(Piece) > 0;
+}
+
+std::string
+PathSensitiveBugReport::getCallStackMessage(PathDiagnosticPieceRef Piece,
+                                            const ExplodedNode *N) const {
+  auto I = StackHints.find(Piece);
+  if (I != StackHints.end())
+    return I->second->getMessage(N);
+  return "";
+}
+
 void PathSensitiveBugReport::addVisitor(
     std::unique_ptr<BugReporterVisitor> visitor) {
   if (!visitor)
     return;
-
-  llvm::FoldingSetNodeID ID;
-  visitor->Profile(ID);
-
-  llvm::FoldingSetInsertToken InsertToken;
-  if (CallbacksSet.lookup(ID, InsertToken)) {
-    return;
-  }
 
   Callbacks.push_back(std::move(visitor));
 }
@@ -2718,8 +2730,7 @@ BugPathInfo *BugPathGetter::getNextBugPath() {
 
     // Find the next predeccessor node.  We choose the node that is marked
     // with the lowest BFS number.
-    OrigN = *std::min_element(OrigN->pred_begin(), OrigN->pred_end(),
-                              PriorityCompare<false>(PriorityMap));
+    OrigN = *min_element(OrigN->preds(), PriorityCompare<false>(PriorityMap));
   }
 
   CurrentBugPath.BugPath = std::move(GNew);
@@ -2739,10 +2750,7 @@ static void CompactMacroExpandedPieces(PathPieces &path,
   MacroStackTy MacroStack;
   PiecesTy Pieces;
 
-  for (PathPieces::const_iterator I = path.begin(), E = path.end();
-       I != E; ++I) {
-    const auto &piece = *I;
-
+  for (const auto &piece : path) {
     // Recursively compact calls.
     if (auto *call = dyn_cast<PathDiagnosticCallPiece>(&*piece)) {
       CompactMacroExpandedPieces(call->path, SM);
@@ -2820,6 +2828,79 @@ static void CompactMacroExpandedPieces(PathPieces &path,
   llvm::append_range(path, Pieces);
 }
 
+/// Checks common false positive patterns based on the error node of a report.
+static bool
+shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
+                                   const BugReporterContext &BRC,
+                                   const PathSensitiveBugReport &BR) {
+  // Skip reports within the sys/queue.h macros as we do not have the ability to
+  // reason about data structure shapes.
+  const SourceManager &SM = BRC.getSourceManager();
+  FullSourceLoc Loc = BR.getLocation().asLocation();
+  while (Loc.isMacroID()) {
+    Loc = Loc.getSpellingLoc();
+    if (SM.getFilename(Loc).ends_with("sys/queue.h"))
+      return true;
+  }
+
+  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
+  const Decl *D = N->getStackFrame()->getDecl();
+
+  if (!AnalysisDeclContext::isInStdNamespace(D))
+    return false;
+
+  // The rest suppresses known false positives within the 'std' namespace.
+
+  // Skip reports within the 'std' namespace. Although these can sometimes be
+  // the user's fault, we currently don't report them very well, and
+  // Note that this will not help for any other data structure libraries, like
+  // TR1, Boost, or llvm/ADT.
+  if (Options.ShouldSuppressFromCXXStandardLibrary)
+    return true;
+
+  // If the complete 'std' suppression is not enabled, suppress reports
+  // from the 'std' namespace that are known to produce false positives.
+
+  // The analyzer issues a false use-after-free when std::list::pop_front
+  // or std::list::pop_back are called multiple times because we cannot
+  // reason about the internal invariants of the data structure.
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
+    if (MD->getParent()->getName() == "list")
+      return true;
+  }
+
+  // The analyzer issues a false positive when the constructor of
+  // std::__independent_bits_engine from algorithms is used.
+  if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
+    if (MD->getParent()->getName() == "__independent_bits_engine")
+      return true;
+  }
+
+  auto MethodFrames = make_isa_range<CXXMethodDecl>(
+      map_range(N->stackframes(), std::mem_fn(&StackFrame::getDecl)));
+
+  for (const CXXMethodDecl *MD : MethodFrames) {
+    const CXXRecordDecl *CD = MD->getParent();
+
+    // The analyzer issues a false positive on
+    //   std::basic_string<uint8_t> v; v.push_back(1);
+    // and
+    //   std::u16string s; s += u'a';
+    // because we cannot reason about the internal invariants of the
+    // data structure.
+    if (CD->getName() == "basic_string")
+      return true;
+
+    // The analyzer issues a false positive on
+    //    std::shared_ptr<int> p(new int(1)); p = nullptr;
+    // because it does not reason properly about temporary destructors.
+    if (CD->getName() == "shared_ptr")
+      return true;
+  }
+
+  return false;
+}
+
 /// Generate notes from all visitors.
 /// Notes associated with @c ErrorNode are generated using
 /// @c getEndPath, and the rest are generated with @c VisitNode.
@@ -2831,18 +2912,30 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
       std::make_unique<VisitorsDiagnosticsTy>();
   PathSensitiveBugReport::VisitorList visitors;
 
+  // Visitors that are equivalent (by their Profile()) and start tracking at the
+  // same node, do the exact same work, so run only one of them.
+  llvm::BumpPtrAllocator ProfileAllocator;
+  llvm::SmallSet<std::pair<llvm::FoldingSetNodeIDRef, const ExplodedNode *>, 32>
+      VisitorProfiles;
+
   // Run visitors on all nodes starting from the node *before* the last one.
   // The last node is reserved for notes generated with @c getEndPath.
   const ExplodedNode *NextNode = ErrorNode->getFirstPred();
+  // The visitors added by the checkers start at the error node, the others
+  // start at the node being visited when they get added.
+  const ExplodedNode *StartNode = ErrorNode;
   while (NextNode) {
 
-    // At each iteration, move all visitors from report to visitor list. This is
-    // important, because the Profile() functions of the visitors make sure that
-    // a visitor isn't added multiple times for the same node, but it's fine
-    // to add the a visitor with Profile() for different nodes (e.g. tracking
-    // a region at different points of the symbolic execution).
-    for (std::unique_ptr<BugReporterVisitor> &Visitor : R->visitors())
-      visitors.push_back(std::move(Visitor));
+    // At each iteration, move all visitors from report to visitor list, unless
+    // an equivalent visitor has already started at the same node.
+    for (std::unique_ptr<BugReporterVisitor> &Visitor : R->visitors()) {
+      llvm::FoldingSetNodeID ID;
+      Visitor->Profile(ID);
+      if (VisitorProfiles.insert({ID.Intern(ProfileAllocator), StartNode})
+              .second) {
+        visitors.push_back(std::move(Visitor));
+      }
+    }
 
     R->clearVisitors();
 
@@ -2873,6 +2966,7 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
     if (!R->isValid())
       break;
 
+    StartNode = NextNode;
     NextNode = Pred;
   }
 
@@ -2893,16 +2987,19 @@ std::optional<PathDiagnosticBuilder> PathDiagnosticBuilder::findValidReport(
     assert(R->isValid() && "Report selected by trimmed graph marked invalid.");
     const ExplodedNode *ErrorNode = BugPath->ErrorNode;
 
-    // Register refutation visitors first, if they mark the bug invalid no
-    // further analysis is required
-    R->addVisitor<LikelyFalsePositiveSuppressionBRVisitor>();
+    BugReporterContext BRC(Reporter);
+
+    // Suppress the report before walking the path if possible.
+    if (shouldSuppressLikelyFalsePositives(ErrorNode, BRC, *R)) {
+      static int FalsePositiveSuppressionTag;
+      R->markInvalid(&FalsePositiveSuppressionTag, nullptr);
+      continue;
+    }
 
     // Register additional node visitors.
     R->addVisitor<NilReceiverBRVisitor>();
     R->addVisitor<ConditionBRVisitor>();
     R->addVisitor<TagVisitor>();
-
-    BugReporterContext BRC(Reporter);
 
     // Run all visitors on a given graph, once.
     std::unique_ptr<VisitorsDiagnosticsTy> visitorNotes =
@@ -3301,18 +3398,18 @@ BugReporter::generateDiagnosticForConsumerMap(
 
 static PathDiagnosticCallPiece *
 getFirstStackedCallToHeaderFile(PathDiagnosticCallPiece *CP,
-                                const SourceManager &SMgr) {
+                                const AnalysisManager &AMgr) {
   SourceLocation CallLoc = CP->callEnter.asLocation();
 
   // If the call is within a macro, don't do anything (for now).
   if (CallLoc.isMacroID())
     return nullptr;
 
-  assert(AnalysisManager::isInCodeFile(CallLoc, SMgr) &&
+  assert(AMgr.isInCodeFile(CallLoc) &&
          "The call piece should not be in a header file.");
 
   // Check if CP represents a path through a function outside of the main file.
-  if (!AnalysisManager::isInCodeFile(CP->callEnterWithin.asLocation(), SMgr))
+  if (!AMgr.isInCodeFile(CP->callEnterWithin.asLocation()))
     return CP;
 
   const PathPieces &Path = CP->path;
@@ -3322,24 +3419,24 @@ getFirstStackedCallToHeaderFile(PathDiagnosticCallPiece *CP,
   // Check if the last piece in the callee path is a call to a function outside
   // of the main file.
   if (auto *CPInner = dyn_cast<PathDiagnosticCallPiece>(Path.back().get()))
-    return getFirstStackedCallToHeaderFile(CPInner, SMgr);
+    return getFirstStackedCallToHeaderFile(CPInner, AMgr);
 
   // Otherwise, the last piece is in the main file.
   return nullptr;
 }
 
-static void resetDiagnosticLocationToMainFile(PathDiagnostic &PD) {
+static void resetDiagnosticLocationToMainFile(PathDiagnostic &PD,
+                                              const AnalysisManager &AMgr) {
   if (PD.path.empty())
     return;
 
   PathDiagnosticPiece *LastP = PD.path.back().get();
   assert(LastP);
-  const SourceManager &SMgr = LastP->getLocation().getManager();
 
   // We only need to check if the report ends inside headers, if the last piece
   // is a call piece.
   if (auto *CP = dyn_cast<PathDiagnosticCallPiece>(LastP)) {
-    CP = getFirstStackedCallToHeaderFile(CP, SMgr);
+    CP = getFirstStackedCallToHeaderFile(CP, AMgr);
     if (CP) {
       // Mark the piece.
        CP->setAsLastInMainSourceFile();
@@ -3395,7 +3492,7 @@ PathSensitiveBugReporter::generateDiagnosticForConsumerMap(
   const AnalyzerOptions &Opts = getAnalyzerOptions();
   for (auto const &P : *Out)
     if (Opts.ShouldReportIssuesInMainSourceFile && !Opts.AnalyzeAll)
-      resetDiagnosticLocationToMainFile(*P.second);
+      resetDiagnosticLocationToMainFile(*P.second, Eng.getAnalysisManager());
 
   return Out;
 }

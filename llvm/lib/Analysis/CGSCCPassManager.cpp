@@ -19,7 +19,9 @@
 #include "llvm/Analysis/LazyCallGraph.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/InstIterator.h"
+#include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/PassManagerImpl.h"
 #include "llvm/IR/ValueHandle.h"
@@ -384,21 +386,19 @@ PreservedAnalyses DevirtSCCRepeatedPass::run(LazyCallGraph::SCC &InitialC,
                     SmallMapVector<Value *, WeakTrackingVH, 16> &CallHandles) {
     assert(CallHandles.empty() && "Must start with a clear set of handles.");
 
-    SmallDenseMap<Function *, CallCount> CallCounts;
+    SmallDenseMap<LazyCallGraph::Node *, CallCount> CallCounts;
     CallCount CountLocal = {0, 0};
     for (LazyCallGraph::Node &N : C) {
       CallCount &Count =
-          CallCounts.insert(std::make_pair(&N.getFunction(), CountLocal))
-              .first->second;
-      for (Instruction &I : instructions(N.getFunction()))
-        if (auto *CB = dyn_cast<CallBase>(&I)) {
-          if (CB->getCalledFunction()) {
-            ++Count.Direct;
-          } else {
-            ++Count.Indirect;
-            CallHandles.insert({CB, WeakTrackingVH(CB)});
-          }
+          CallCounts.insert(std::make_pair(&N, CountLocal)).first->second;
+      for (auto &CB : make_isa_range<CallBase>(instructions(N.getFunction()))) {
+        if (CB.getCalledFunction()) {
+          ++Count.Direct;
+        } else {
+          ++Count.Indirect;
+          CallHandles.insert({&CB, WeakTrackingVH(&CB)});
         }
+      }
     }
 
     return CallCounts;
@@ -462,7 +462,7 @@ PreservedAnalyses DevirtSCCRepeatedPass::run(LazyCallGraph::SCC &InitialC,
     // manner of transformations such as DCE and other things, but seems to
     // work well in practice.
     if (!Devirt)
-      // Iterate over the keys in NewCallCounts, if Function also exists in
+      // Iterate over the keys in NewCallCounts, if the node also exists in
       // CallCounts, make the check below.
       for (auto &Pair : NewCallCounts) {
         auto &CallCountNew = Pair.second;
@@ -935,10 +935,9 @@ static LazyCallGraph::SCC &updateCGAndAnalysisManagerForPass(
 
   // Now walk all references.
   for (Instruction &I : instructions(F))
-    for (Value *Op : I.operand_values())
-      if (auto *OpC = dyn_cast<Constant>(Op))
-        if (Visited.insert(OpC).second)
-          Worklist.push_back(OpC);
+    for (auto *OpC : make_isa_range<Constant>(I.operand_values()))
+      if (Visited.insert(OpC).second)
+        Worklist.push_back(OpC);
 
   auto VisitRef = [&](Function &Referee) {
     Node *RefereeN = G.lookup(Referee);

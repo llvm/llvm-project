@@ -9,7 +9,6 @@ add_mlir_dialect_library(MLIRShardTransforms
 
   DEPENDS
   MLIRShardPassIncGen
-  MLIRShardingInterface
 
   LINK_LIBS PUBLIC
   MLIRAffineDialect
@@ -22,9 +21,9 @@ add_mlir_dialect_library(MLIRShardTransforms
   MLIRFunctionInterfaces
   MLIRIR
   MLIRShardDialect
+  MLIRShardingInterface
   MLIRPass
   MLIRSupport
   MLIRTensorDialect
-  MLIRTosaShardingInterfaceImpl
   MLIRTransformUtils
 )

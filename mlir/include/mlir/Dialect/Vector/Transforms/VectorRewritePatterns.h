@@ -75,6 +75,14 @@ struct UnrollVectorOptions {
     traversalOrderCallback = std::move(traversalOrderFn);
     return *this;
   }
+
+  /// Unrolling order for ContractionOp. In general, this could be used by
+  /// any other Op, but in practice it isn't and the name reflects that.
+  /// The user is responsible for making sure that the number of indices
+  /// matches the number of loops to be unrolled.
+  SmallVector<int64_t> unrollOrderForContractOp = {};
+  /// Controls whether to reverse the unrolling order.
+  bool reverseDefaultTraversalOrder = false;
 };
 
 /// Canonicalization of a `vector.contract %a, %b, %c` with row-major matmul
@@ -126,7 +134,7 @@ void populateVectorReductionToContractPatterns(
 ///      memref.cast %A: memref<A...> to compatibleMemRefType
 ///      scf.yield %view : compatibleMemRefType, index, index
 ///    } else {
-///      // slow path, not in-bounds vector.transfer or linalg.copy.
+///      // slow path, not in-bounds vector.transfer or memref.copy.
 ///      memref.cast %alloc: memref<B...> to compatibleMemRefType
 ///      scf.yield %4 : compatibleMemRefType, index, index
 //     }
@@ -396,6 +404,13 @@ void populateFlattenVectorTransferPatterns(
 /// vectors and there are more chances to share extract/insert ops.
 void populateBubbleVectorBitCastOpPatterns(RewritePatternSet &patterns,
                                            PatternBenefit benefit = 1);
+
+/// Patterns that remove masks from arithmetic/compute Vector Ops (e.g.
+/// vector.contract). To be used when targeting ISAs for which the
+/// corresponding operations (e.g. FMLA) are mask-free and instead the memory
+/// operations (read/write) are masked.
+void populateVectorRemoveMaskFromComputeOpsPatterns(RewritePatternSet &patterns,
+                                                    PatternBenefit benefit = 1);
 
 /// These patterns materialize masks for various vector ops such as transfers.
 void populateVectorMaskMaterializationPatterns(RewritePatternSet &patterns,

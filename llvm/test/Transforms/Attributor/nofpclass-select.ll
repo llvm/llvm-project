@@ -201,7 +201,7 @@ define float @isfinite_select_fabs_val_1(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %not.is.finite = fcmp uge float %fabs, 0x3810000000000000
+  %not.is.finite = fcmp uge float %fabs, f0x00800000
   %select = select i1 %not.is.finite, float 1024.0, float %fabs
   ret float %select
 }
@@ -215,7 +215,7 @@ define float @clamp_denormal_to_poszero(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %select = select i1 %is.denorm.or.zero, float 0.0, float %arg
   ret float %select
 }
@@ -229,7 +229,7 @@ define float @clamp_denormal_to_negzero(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %select = select i1 %is.denorm.or.zero, float -0.0, float %arg
   ret float %select
 }
@@ -244,7 +244,7 @@ define float @clamp_denormal_to_zero_copysign(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %zero = call float @llvm.copysign.f32(float 0.0, float %arg)
   %select = select i1 %is.denorm.or.zero, float %zero, float %arg
   ret float %select
@@ -259,7 +259,7 @@ define float @clamp_only_denormal_or_zero(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %select = select i1 %is.denorm.or.zero, float %arg, float 0.0
   ret float %select
 }
@@ -398,7 +398,7 @@ define float @clamp_is_denorm_or_zero_to_fneg(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %neg.arg = fneg float %arg
   %select = select i1 %is.denorm.or.zero, float %neg.arg, float %arg
   ret float %select
@@ -414,7 +414,7 @@ define float @select_is_denorm_or_zero_to_fneg_or_fabs(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %neg.arg = fneg float %arg
   %select = select i1 %is.denorm.or.zero, float %neg.arg, float %fabs
   ret float %select
@@ -430,7 +430,7 @@ define float @select_is_denorm_or_zero_to_fabs_or_fneg(float %arg) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs = call float @llvm.fabs.f32(float %arg)
-  %is.denorm.or.zero = fcmp olt float %fabs, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs, f0x00800000
   %neg.arg = fneg float %arg
   %select = select i1 %is.denorm.or.zero, float %fabs, float %neg.arg
   ret float %select

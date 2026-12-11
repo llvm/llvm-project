@@ -90,6 +90,7 @@ if(LLVM_BUILD_LLVM_DYLIB)
   endif()
 
   target_link_libraries(LLVM PRIVATE ${LIB_NAMES})
+  llvm_republish_generated_headers(LLVM)
 
   if(LLVM_ENABLE_THREADS AND NOT HAVE_CXX_ATOMICS64_WITHOUT_LIB)
     target_link_libraries(LLVM PUBLIC atomic)
@@ -201,7 +202,9 @@ if(LLVM_BUILD_LLVM_C_DYLIB AND MSVC)
     VERBATIM )
 
   # Finally link the target.
-  add_llvm_library(LLVM-C SHARED INSTALL_WITH_TOOLCHAIN ${SOURCES} DEPENDS intrinsics_gen)
+  add_llvm_library(LLVM-C SHARED INSTALL_WITH_TOOLCHAIN
+    FILE_DESCRIPTION "LLVM C interface library"
+    ${SOURCES} DEPENDS intrinsics_gen)
 
   if (LLVM_INTEGRATED_CRT_ALLOC AND MSVC)
     # Make sure we search LLVMSupport first, before the CRT libs

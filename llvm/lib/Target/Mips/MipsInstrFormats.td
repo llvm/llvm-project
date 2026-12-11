@@ -99,12 +99,15 @@ class MipsInst<dag outs, dag ins, string asmstr, list<dag> pattern,
   bit hasForbiddenSlot = 0; // Instruction has a forbidden slot.
   bit hasFCCRegOperand = 0; // Instruction uses $fcc<X> register and is
                             // present in MIPS-I to MIPS-III.
+  bit isCopMove        = 0; // Instruction moves between a GPR and a
+                            // coprocessor register.
 
   // TSFlags layout should be kept in sync with MCTargetDesc/MipsBaseInfo.h.
   let TSFlags{3-0}   = FormBits;
   let TSFlags{4}     = isCTI;
   let TSFlags{5}     = hasForbiddenSlot;
   let TSFlags{6}     = hasFCCRegOperand;
+  let TSFlags{7}     = isCopMove;
 
   let DecoderNamespace = "Mips";
 }
@@ -195,6 +198,13 @@ class MFC3OP_FM<bits<6> op, bits<5> mfmt, bits<3> guest> : StdArch {
   let Inst{10-8}  = guest;
   let Inst{7-3}   = 0;
   let Inst{2-0}   = sel;
+}
+
+class MFC0OP_FM<bits<5> mfmt, bits<3> guest>
+    : MFC3OP_FM<0x10, mfmt, guest> {
+  bits<10> cop0;
+  let rd = cop0{9-5};
+  let sel = cop0{2-0};
 }
 
 class MFC2OP_FM<bits<6> op, bits<5> mfmt> : StdArch {
@@ -700,6 +710,21 @@ class ABSS_FM<bits<6> funct, bits<5> fmt> : StdArch {
   let Inst{15-11} = fs;
   let Inst{10-6}  = fd;
   let Inst{5-0}   = funct;
+}
+
+// The R5900 sqrt.s has its operand in the ft field and fs = 0.
+class SQRT_S_R5900_FM : StdArch {
+  bits<5> fd;
+  bits<5> fs;
+
+  bits<32> Inst;
+
+  let Inst{31-26} = 0x11;
+  let Inst{25-21} = 16;
+  let Inst{20-16} = fs;
+  let Inst{15-11} = 0;
+  let Inst{10-6}  = fd;
+  let Inst{5-0}   = 0x4;
 }
 
 class MFC1_FM<bits<5> funct> : StdArch {

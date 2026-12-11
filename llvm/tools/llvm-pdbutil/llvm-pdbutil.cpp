@@ -15,7 +15,6 @@
 #include "BytesOutputStyle.h"
 #include "DumpOutputStyle.h"
 #include "ExplainOutputStyle.h"
-#include "OutputStyle.h"
 #include "PrettyClassDefinitionDumper.h"
 #include "PrettyCompilandDumper.h"
 #include "PrettyEnumDumper.h"
@@ -33,9 +32,7 @@
 #include "llvm/Config/config.h"
 #include "llvm/DebugInfo/CodeView/AppendingTypeTableBuilder.h"
 #include "llvm/DebugInfo/CodeView/DebugChecksumsSubsection.h"
-#include "llvm/DebugInfo/CodeView/DebugInlineeLinesSubsection.h"
 #include "llvm/DebugInfo/CodeView/DebugLinesSubsection.h"
-#include "llvm/DebugInfo/CodeView/LazyRandomTypeCollection.h"
 #include "llvm/DebugInfo/CodeView/MergingTypeTableBuilder.h"
 #include "llvm/DebugInfo/CodeView/StringsAndChecksums.h"
 #include "llvm/DebugInfo/CodeView/SymbolDeserializer.h"
@@ -45,7 +42,6 @@
 #include "llvm/DebugInfo/PDB/ConcreteSymbolEnumerator.h"
 #include "llvm/DebugInfo/PDB/IPDBEnumChildren.h"
 #include "llvm/DebugInfo/PDB/IPDBInjectedSource.h"
-#include "llvm/DebugInfo/PDB/IPDBLineNumber.h"
 #include "llvm/DebugInfo/PDB/IPDBRawSymbol.h"
 #include "llvm/DebugInfo/PDB/IPDBSession.h"
 #include "llvm/DebugInfo/PDB/Native/DbiModuleDescriptorBuilder.h"
@@ -59,7 +55,7 @@
 #include "llvm/DebugInfo/PDB/Native/PDBFileBuilder.h"
 #include "llvm/DebugInfo/PDB/Native/PDBStringTableBuilder.h"
 #include "llvm/DebugInfo/PDB/Native/RawConstants.h"
-#include "llvm/DebugInfo/PDB/Native/RawError.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/DebugInfo/PDB/Native/TpiHashing.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStreamBuilder.h"
@@ -70,9 +66,7 @@
 #include "llvm/DebugInfo/PDB/PDBSymbolFunc.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolPublicSymbol.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolThunk.h"
-#include "llvm/DebugInfo/PDB/PDBSymbolTypeBuiltin.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolTypeEnum.h"
-#include "llvm/DebugInfo/PDB/PDBSymbolTypeFunctionArg.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolTypeFunctionSig.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolTypeTypedef.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolTypeUDT.h"
@@ -84,7 +78,6 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/FileSystem.h"
-#include "llvm/Support/Format.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -92,7 +85,6 @@
 #include "llvm/Support/PrettyStackTrace.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Regex.h"
-#include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -568,6 +560,9 @@ cl::opt<bool>
 cl::opt<bool> DumpFpo("fpo", cl::desc("dump FPO records"),
                       cl::cat(SymbolOptions), cl::sub(DumpSubcommand));
 
+cl::opt<bool> DumpFixups("fixups", cl::desc("dump PDB FIXUP records"),
+                         cl::cat(SymbolOptions), cl::sub(DumpSubcommand));
+
 cl::opt<uint32_t> DumpSymbolOffset(
     "symbol-offset",
     cl::desc("only dump symbol record with the specified symbol offset"),
@@ -738,6 +733,8 @@ cl::opt<bool> DumpSectionContribs("section-contribs",
                                   cl::desc("dump section contributions"),
                                   cl::cat(FileOptions),
                                   cl::sub(PdbToYamlSubcommand));
+cl::opt<bool> DumpFixups("fixups", cl::desc("dump the PDB FIXUP stream"),
+                         cl::cat(FileOptions), cl::sub(PdbToYamlSubcommand));
 
 cl::list<std::string> InputFilename(cl::Positional,
                                     cl::desc("<input PDB file>"), cl::Required,
@@ -967,6 +964,22 @@ static void yamlToPdb(StringRef Path, unsigned DocNum) {
         // function in LLVM
         ArrayRef<uint8_t>{(const uint8_t *)Sections.data(),
                           Sections.size() * sizeof(object::coff_section)}));
+  }
+
+  std::vector<FixupRecord> Fixups;
+  SmallVector<char, 0> FixupData;
+  if (Dbi.Fixups) {
+    Fixups.reserve(Dbi.Fixups->size());
+    for (const auto &F : *Dbi.Fixups)
+      Fixups.emplace_back(F.Type, F.Flags, F.Rva, F.RvaTarget);
+    ExitOnErr(DbiBuilder.addDbgStream(
+        DbgHeaderType::Fixup, {reinterpret_cast<const uint8_t *>(Fixups.data()),
+                               Fixups.size() * sizeof(FixupRecord)}));
+  } else if (Dbi.FixupData) {
+    raw_svector_ostream OS(FixupData);
+    Dbi.FixupData->writeAsBinary(OS);
+    ExitOnErr(DbiBuilder.addDbgStream(DbgHeaderType::Fixup,
+                                      arrayRefFromStringRef(OS.str())));
   }
 
   auto &TpiBuilder = Builder.getTpiBuilder();
@@ -1635,6 +1648,7 @@ int main(int Argc, const char **Argv) {
       opts::dump::DumpDXContainer = true;
       opts::dump::DumpGlobals = true;
       opts::dump::DumpFpo = true;
+      opts::dump::DumpFixups = true;
       opts::dump::DumpInlineeLines = true;
       opts::dump::DumpIds = true;
       opts::dump::DumpIdExtras = true;
@@ -1675,6 +1689,7 @@ int main(int Argc, const char **Argv) {
       opts::pdb2yaml::DumpModuleSyms = true;
       opts::pdb2yaml::DumpSectionHeaders = true;
       opts::pdb2yaml::DumpSectionContribs = true;
+      opts::pdb2yaml::DumpFixups = true;
       opts::pdb2yaml::DumpModuleSubsections.push_back(
           opts::ModuleSubsection::All);
     }
@@ -1684,7 +1699,7 @@ int main(int Argc, const char **Argv) {
       opts::pdb2yaml::DumpModules = true;
 
     if (opts::pdb2yaml::DumpModules || opts::pdb2yaml::DumpSectionHeaders ||
-        opts::pdb2yaml::DumpSectionContribs)
+        opts::pdb2yaml::DumpSectionContribs || opts::pdb2yaml::DumpFixups)
       opts::pdb2yaml::DbiStream = true;
   }
 

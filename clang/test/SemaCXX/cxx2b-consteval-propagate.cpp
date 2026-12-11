@@ -611,24 +611,45 @@ namespace GH135281 {
   }
   void (*ff)() = f2<B>; // expected-note {{instantiation of function template specialization}}
 }
-#endif
 
-#if __cplusplus >= 202302L
-namespace GH157092 {
-  struct B {
-    const void* p;
-    consteval B() : p{this} {}
-  };
-  // Manifestly constant-evaluated, like a namespace-scope variable.
-  struct S {
-    inline static B b;
-    inline static B b2{};
-    inline static B b3 = {};
-    static constexpr B b4{};
-    static const B b5;
-  };
-  const B S::b5{};
-}
+namespace static_data_member {
+consteval int plus1(int x) { return x + 1; } // #plus1
+consteval auto plus1_ptr() { return &plus1; }
+
+struct B {
+  const void *p;
+  consteval B() : p{this} {}
+};
+
+struct S {
+  static constexpr int a = plus1_ptr()(1);
+  static const int b = plus1_ptr()(1);
+  static inline int c = plus1_ptr()(1);
+  template <typename T> static constexpr int d = plus1_ptr()(1);
+  static inline B e;
+  static constexpr B f{};
+};
+static_assert(S::a == 2 && S::b == 2 && S::d<int> == 2);
+
+template <typename T> struct X {
+  static constexpr int a = plus1_ptr()(1);
+  static inline B b;
+};
+static_assert(X<int>::a == 2);
+const void *p = &X<int>::b;
+
+int n = 1;
+struct NotConstant {
+  static inline int g = plus1_ptr()(n); // expected-error {{call to consteval function 'static_data_member::plus1_ptr' is not a constant expression}} \
+                                        // expected-note {{pointer to a consteval declaration is not a constant expression}} \
+                                        // expected-note@#plus1 {{declared here}}
+};
+
+struct Other { static int x; };
+struct Invalid {
+  static constexpr int Other::x = plus1(1); // expected-error {{non-friend class member 'x' cannot have a qualified name}}
+};
+} // namespace static_data_member
 #endif
 
 namespace GH145776 {
