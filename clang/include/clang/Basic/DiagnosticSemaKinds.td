@@ -4244,7 +4244,7 @@ def err_safecxx_uninitialized_use : Error<
 def note_safecxx_uninitialized_declared : Note<
   "'%0' declared here">;
 def err_safecxx_borrow_conflict : Error<
-  "cannot %select{read|write to|move out of|borrow|mutably borrow|"
+  "cannot %select{read|write to|relocate|borrow|mutably borrow|"
   "take a mutable address of|drop}0 %select{'%2'|a temporary}1 while it is "
   "%select{mutably borrowed|borrowed}3">;
 def err_safecxx_borrow_out_of_scope : Error<
@@ -4295,6 +4295,9 @@ def err_safecxx_rel_pinned : Error<
 def note_safecxx_pinned : Note<
   "%select{its relocation constructor is deleted here|"
   "member %1 has pinned type %2|base class %2 is pinned}0">;
+def note_safecxx_rel_move : Note<
+  "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
+  "and destroys the original">;
 def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<

@@ -8964,6 +8964,12 @@ public:
   SafeCxxRelocation getSafeCxxRelocation(QualType T,
                                          const Decl **Pinned = nullptr);
 
+  /// Check that the relocation of an object of type \p T at \p Loc can use
+  /// the move constructors it needs: the type's own when it is moved and
+  /// destroyed, and its subobjects' when it is relocated member-wise.
+  /// Returns true on error.
+  bool CheckSafeCxxRelocationMoves(QualType T, SourceLocation Loc);
+
   /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
   /// requested (ParenExpr::isSafeCxxCpy).
   ExprResult BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E);
