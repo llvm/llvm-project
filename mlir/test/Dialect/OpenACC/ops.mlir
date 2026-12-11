@@ -2602,6 +2602,50 @@ acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operat
 
 // CHECK-LABEL: acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operator <minnumf>
 
+acc.reduction.recipe @reduction_maxs_memref_i32 : memref<i32> reduction_operator <maxs> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_maxs_memref_i32 : memref<i32> reduction_operator <maxs>
+
+acc.reduction.recipe @reduction_maxu_memref_i32 : memref<i32> reduction_operator <maxu> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_maxu_memref_i32 : memref<i32> reduction_operator <maxu>
+
+acc.reduction.recipe @reduction_mins_memref_i32 : memref<i32> reduction_operator <mins> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_mins_memref_i32 : memref<i32> reduction_operator <mins>
+
+acc.reduction.recipe @reduction_minu_memref_i32 : memref<i32> reduction_operator <minu> init {
+^bb0(%arg0: memref<i32>):
+  %alloca = memref.alloca() : memref<i32>
+  acc.yield %alloca : memref<i32>
+} combiner {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  acc.yield %arg0 : memref<i32>
+}
+
+// CHECK-LABEL: acc.reduction.recipe @reduction_minu_memref_i32 : memref<i32> reduction_operator <minu>
+
 // -----
 
 func.func @testloopstaticunroll(%lb : index, %ub : index, %st : index) -> () {

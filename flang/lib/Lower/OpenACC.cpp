@@ -1282,7 +1282,9 @@ getReductionOperator(const Fortran::parser::ReductionOperator &op,
       else if (maxminMode == Fortran::common::FPMaxminBehavior::ExtremeNum)
         return mlir::acc::ReductionOperator::AccMaxnumf;
     }
-    return mlir::acc::ReductionOperator::AccMax;
+    if (reductionTy.isUnsignedInteger())
+      return mlir::acc::ReductionOperator::AccMaxU;
+    return mlir::acc::ReductionOperator::AccMaxS;
   case Fortran::parser::ReductionOperator::Operator::Min:
     if (fir::isa_real(reductionTy)) {
       if (maxminMode == Fortran::common::FPMaxminBehavior::Extremum)
@@ -1290,7 +1292,9 @@ getReductionOperator(const Fortran::parser::ReductionOperator &op,
       else if (maxminMode == Fortran::common::FPMaxminBehavior::ExtremeNum)
         return mlir::acc::ReductionOperator::AccMinnumf;
     }
-    return mlir::acc::ReductionOperator::AccMin;
+    if (reductionTy.isUnsignedInteger())
+      return mlir::acc::ReductionOperator::AccMinU;
+    return mlir::acc::ReductionOperator::AccMinS;
   case Fortran::parser::ReductionOperator::Operator::Iand:
     return mlir::acc::ReductionOperator::AccIand;
   case Fortran::parser::ReductionOperator::Operator::Ior:

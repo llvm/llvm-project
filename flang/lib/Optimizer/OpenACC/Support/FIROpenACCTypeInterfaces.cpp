@@ -1280,7 +1280,8 @@ static mlir::Value genScalarCombiner(fir::FirOpBuilder &builder,
     TODO(loc, "reduction mul type");
   }
 
-  if (op == mlir::acc::ReductionOperator::AccMin ||
+  if (op == mlir::acc::ReductionOperator::AccMinS ||
+      op == mlir::acc::ReductionOperator::AccMinU ||
       op == mlir::acc::ReductionOperator::AccMinimumf ||
       op == mlir::acc::ReductionOperator::AccMinnumf) {
     Fortran::common::FPMaxminBehavior savedMode = builder.getFPMaxminBehavior();
@@ -1295,7 +1296,8 @@ static mlir::Value genScalarCombiner(fir::FirOpBuilder &builder,
     return result;
   }
 
-  if (op == mlir::acc::ReductionOperator::AccMax ||
+  if (op == mlir::acc::ReductionOperator::AccMaxS ||
+      op == mlir::acc::ReductionOperator::AccMaxU ||
       op == mlir::acc::ReductionOperator::AccMaximumf ||
       op == mlir::acc::ReductionOperator::AccMaxnumf) {
     Fortran::common::FPMaxminBehavior savedMode = builder.getFPMaxminBehavior();
@@ -1351,8 +1353,10 @@ static bool useAccReductionCombineOp(mlir::Type elementType,
   // a reduction (e.g. to emit an atomic update).
   if (llvm::isa<mlir::IntegerType>(elementType))
     return true;
-  return op != mlir::acc::ReductionOperator::AccMax &&
-         op != mlir::acc::ReductionOperator::AccMin;
+  return op != mlir::acc::ReductionOperator::AccMaxS &&
+         op != mlir::acc::ReductionOperator::AccMaxU &&
+         op != mlir::acc::ReductionOperator::AccMinS &&
+         op != mlir::acc::ReductionOperator::AccMinU;
 }
 
 template <typename Ty>

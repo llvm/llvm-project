@@ -33,24 +33,24 @@ subroutine acc_array_reduction_min(a)
   !$acc end parallel
 end subroutine acc_array_reduction_min
 
-! LEGACY-LABEL:   acc.reduction.recipe @reduction_min_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <min> init {
+! LEGACY-LABEL:   acc.reduction.recipe @reduction_mins_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <mins> init {
 ! LEGACY:         } combiner {
 ! LEGACY:           fir.do_loop
 ! LEGACY:             %[[CMPF_0:.*]] = arith.cmpf olt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<contract> : f32
 ! LEGACY:             %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
 
-! LEGACY-LABEL:   acc.reduction.recipe @reduction_min_ref_f32 : !fir.ref<f32> reduction_operator <min> init {
+! LEGACY-LABEL:   acc.reduction.recipe @reduction_mins_ref_f32 : !fir.ref<f32> reduction_operator <mins> init {
 ! LEGACY:         } combiner {
 ! LEGACY:           %[[CMPF_0:.*]] = arith.cmpf olt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<contract> : f32
 ! LEGACY:           %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
 
-! LEGACY-LABEL:   acc.reduction.recipe @reduction_max_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <max> init {
+! LEGACY-LABEL:   acc.reduction.recipe @reduction_maxs_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <maxs> init {
 ! LEGACY:         } combiner {
 ! LEGACY:           fir.do_loop
 ! LEGACY:             %[[CMPF_0:.*]] = arith.cmpf ogt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<contract> : f32
 ! LEGACY:             %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
 
-! LEGACY-LABEL:   acc.reduction.recipe @reduction_max_ref_f32 : !fir.ref<f32> reduction_operator <max> init {
+! LEGACY-LABEL:   acc.reduction.recipe @reduction_maxs_ref_f32 : !fir.ref<f32> reduction_operator <maxs> init {
 ! LEGACY:         } combiner {
 ! LEGACY:           %[[CMPF_0:.*]] = arith.cmpf ogt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<contract> : f32
 ! LEGACY:           %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
@@ -93,24 +93,24 @@ end subroutine acc_array_reduction_min
 ! EXTREMENUM-LABEL:   } combiner {
 ! EXTREMENUM:           acc.reduction_combine %{{.*}} into %{{.*}} <maxnumf> : !fir.ref<f32>
 
-! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_min_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <min> init {
+! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_mins_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <mins> init {
 ! PORTABLE-NANNSZ:         } combiner {
 ! PORTABLE-NANNSZ:           fir.do_loop
 ! PORTABLE-NANNSZ:             %[[CMPF_0:.*]] = arith.cmpf olt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<nnan,nsz,contract> : f32
 ! PORTABLE-NANNSZ:             %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
 
-! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_min_ref_f32 : !fir.ref<f32> reduction_operator <min> init {
+! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_mins_ref_f32 : !fir.ref<f32> reduction_operator <mins> init {
 ! PORTABLE-NANNSZ:         } combiner {
 ! PORTABLE-NANNSZ:           %[[CMPF_0:.*]] = arith.cmpf olt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<nnan,nsz,contract> : f32
 ! PORTABLE-NANNSZ:           %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
 
-! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_max_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <max> init {
+! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_maxs_ref_10xf32 : !fir.ref<!fir.array<10xf32>> reduction_operator <maxs> init {
 ! PORTABLE-NANNSZ:         } combiner {
 ! PORTABLE-NANNSZ:           fir.do_loop
 ! PORTABLE-NANNSZ:             %[[CMPF_0:.*]] = arith.cmpf ogt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<nnan,nsz,contract> : f32
 ! PORTABLE-NANNSZ:             %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32
 
-! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_max_ref_f32 : !fir.ref<f32> reduction_operator <max> init {
+! PORTABLE-NANNSZ-LABEL:   acc.reduction.recipe @reduction_maxs_ref_f32 : !fir.ref<f32> reduction_operator <maxs> init {
 ! PORTABLE-NANNSZ:         } combiner {
 ! PORTABLE-NANNSZ:           %[[CMPF_0:.*]] = arith.cmpf ogt, %[[LOAD_1:.*]], %[[LOAD_0:.*]] fastmath<nnan,nsz,contract> : f32
 ! PORTABLE-NANNSZ:           %[[SELECT_0:.*]] = arith.select %[[CMPF_0]], %[[LOAD_1]], %[[LOAD_0]] : f32

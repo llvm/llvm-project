@@ -314,16 +314,20 @@ getAtomicRMWKindForIdentity(mlir::acc::ReductionOperator op, mlir::Type ty) {
   case mlir::acc::ReductionOperator::AccMul:
     return isFloat ? mlir::arith::AtomicRMWKind::mulf
                    : mlir::arith::AtomicRMWKind::muli;
-  case mlir::acc::ReductionOperator::AccMin:
+  case mlir::acc::ReductionOperator::AccMinS:
   case mlir::acc::ReductionOperator::AccMinnumf:
   case mlir::acc::ReductionOperator::AccMinimumf:
     return isFloat ? mlir::arith::AtomicRMWKind::minimumf
                    : mlir::arith::AtomicRMWKind::mins;
-  case mlir::acc::ReductionOperator::AccMax:
+  case mlir::acc::ReductionOperator::AccMinU:
+    return mlir::arith::AtomicRMWKind::minu;
+  case mlir::acc::ReductionOperator::AccMaxS:
   case mlir::acc::ReductionOperator::AccMaxnumf:
   case mlir::acc::ReductionOperator::AccMaximumf:
     return isFloat ? mlir::arith::AtomicRMWKind::maximumf
                    : mlir::arith::AtomicRMWKind::maxs;
+  case mlir::acc::ReductionOperator::AccMaxU:
+    return mlir::arith::AtomicRMWKind::maxu;
   case mlir::acc::ReductionOperator::AccIand:
     return mlir::arith::AtomicRMWKind::andi;
   case mlir::acc::ReductionOperator::AccIor:

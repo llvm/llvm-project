@@ -3,7 +3,7 @@
 
 // CHECK: acc.firstprivate.recipe @firstprivatization__ZTSi : !cir.ptr<!s32i> init {
 // CHECK: acc.private.recipe @privatization__ZTSi : !cir.ptr<!s32i> init {
-// CHECK: acc.reduction.recipe @reduction_max__ZTSi : !cir.ptr<!s32i> reduction_operator <max> init {
+// CHECK: acc.reduction.recipe @reduction_max__ZTSi : !cir.ptr<!s32i> reduction_operator <maxs> init {
 
 void in_while(int c, int x) {
   // CHECK-LABEL: cir.func{{.*}} @_Z8in_whileii(
