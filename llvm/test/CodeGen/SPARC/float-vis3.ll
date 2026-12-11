@@ -128,11 +128,27 @@ entry:
 define <4 x float> @vec_fnadds(<4 x float> %a, <4 x float> %b) nounwind {
 ; CHECK-LABEL: vec_fnadds:
 ; CHECK:       ! %bb.0: ! %entry
-; CHECK-NEXT:    fnadds %f1, %f9, %f0
-; CHECK-NEXT:    fnadds %f3, %f11, %f1
-; CHECK-NEXT:    fnadds %f5, %f13, %f2
+; CHECK-NEXT:    movdtox %f4, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f4
+; CHECK-NEXT:    movdtox %f0, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f5
+; CHECK-NEXT:    movwtos %o0, %f0
+; CHECK-NEXT:    movwtos %o1, %f1
+; CHECK-NEXT:    movdtox %f6, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f6
+; CHECK-NEXT:    movdtox %f2, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f7
+; CHECK-NEXT:    movwtos %o0, %f2
+; CHECK-NEXT:    movwtos %o1, %f3
+; CHECK-NEXT:    fnadds %f3, %f2, %f3
+; CHECK-NEXT:    fnadds %f7, %f6, %f2
+; CHECK-NEXT:    fnadds %f1, %f0, %f1
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    fnadds %f7, %f15, %f3
+; CHECK-NEXT:    fnadds %f5, %f4, %f0
 entry:
   %add = fadd <4 x float> %a, %b
   %fneg = fneg <4 x float> %add
@@ -156,11 +172,27 @@ entry:
 define <4 x float> @vec_fnmuls(<4 x float> %a, <4 x float> %b) nounwind {
 ; CHECK-LABEL: vec_fnmuls:
 ; CHECK:       ! %bb.0: ! %entry
-; CHECK-NEXT:    fnmuls %f1, %f9, %f0
-; CHECK-NEXT:    fnmuls %f3, %f11, %f1
-; CHECK-NEXT:    fnmuls %f5, %f13, %f2
+; CHECK-NEXT:    movdtox %f4, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f4
+; CHECK-NEXT:    movdtox %f0, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f5
+; CHECK-NEXT:    movwtos %o0, %f0
+; CHECK-NEXT:    movwtos %o1, %f1
+; CHECK-NEXT:    movdtox %f6, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f6
+; CHECK-NEXT:    movdtox %f2, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f7
+; CHECK-NEXT:    movwtos %o0, %f2
+; CHECK-NEXT:    movwtos %o1, %f3
+; CHECK-NEXT:    fnmuls %f3, %f2, %f3
+; CHECK-NEXT:    fnmuls %f7, %f6, %f2
+; CHECK-NEXT:    fnmuls %f1, %f0, %f1
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    fnmuls %f7, %f15, %f3
+; CHECK-NEXT:    fnmuls %f5, %f4, %f0
 entry:
   %mul = fmul <4 x float> %a, %b
   %fneg = fneg <4 x float> %mul
@@ -184,11 +216,27 @@ entry:
 define <4 x double> @vec_fnsmuld(<4 x float> %a, <4 x float> %b) nounwind {
 ; CHECK-LABEL: vec_fnsmuld:
 ; CHECK:       ! %bb.0: ! %entry
-; CHECK-NEXT:    fnsmuld %f1, %f9, %f0
-; CHECK-NEXT:    fnsmuld %f3, %f11, %f2
-; CHECK-NEXT:    fnsmuld %f5, %f13, %f4
+; CHECK-NEXT:    movdtox %f6, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f8
+; CHECK-NEXT:    movdtox %f2, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f9
+; CHECK-NEXT:    movdtox %f4, %o2
+; CHECK-NEXT:    srlx %o2, 32, %o3
+; CHECK-NEXT:    movwtos %o3, %f4
+; CHECK-NEXT:    movdtox %f0, %o3
+; CHECK-NEXT:    srlx %o3, 32, %o4
+; CHECK-NEXT:    movwtos %o4, %f0
+; CHECK-NEXT:    movwtos %o0, %f1
+; CHECK-NEXT:    movwtos %o1, %f5
+; CHECK-NEXT:    movwtos %o2, %f2
+; CHECK-NEXT:    movwtos %o3, %f3
+; CHECK-NEXT:    fnsmuld %f3, %f2, %f2
+; CHECK-NEXT:    fnsmuld %f5, %f1, %f6
+; CHECK-NEXT:    fnsmuld %f0, %f4, %f0
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    fnsmuld %f7, %f15, %f6
+; CHECK-NEXT:    fnsmuld %f9, %f8, %f4
 entry:
   %da = fpext <4 x float> %a to <4 x double>
   %db = fpext <4 x float> %b to <4 x double>
@@ -200,11 +248,27 @@ entry:
 define <4 x float> @vec_fhadds(<4 x float> %a, <4 x float> %b) nounwind {
 ; CHECK-LABEL: vec_fhadds:
 ; CHECK:       ! %bb.0: ! %entry
-; CHECK-NEXT:    fhadds %f1, %f9, %f0
-; CHECK-NEXT:    fhadds %f3, %f11, %f1
-; CHECK-NEXT:    fhadds %f5, %f13, %f2
+; CHECK-NEXT:    movdtox %f4, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f4
+; CHECK-NEXT:    movdtox %f0, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f5
+; CHECK-NEXT:    movwtos %o0, %f0
+; CHECK-NEXT:    movwtos %o1, %f1
+; CHECK-NEXT:    movdtox %f6, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f6
+; CHECK-NEXT:    movdtox %f2, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f7
+; CHECK-NEXT:    movwtos %o0, %f2
+; CHECK-NEXT:    movwtos %o1, %f3
+; CHECK-NEXT:    fhadds %f3, %f2, %f3
+; CHECK-NEXT:    fhadds %f7, %f6, %f2
+; CHECK-NEXT:    fhadds %f1, %f0, %f1
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    fhadds %f7, %f15, %f3
+; CHECK-NEXT:    fhadds %f5, %f4, %f0
 entry:
   %add = fadd <4 x float> %a, %b
   %div = fmul <4 x float> %add, <float 5.000000e-01, float 5.000000e-01, float 5.000000e-01, float 5.000000e-01>
@@ -228,11 +292,27 @@ entry:
 define <4 x float> @vec_fhsubs(<4 x float> %a, <4 x float> %b) nounwind {
 ; CHECK-LABEL: vec_fhsubs:
 ; CHECK:       ! %bb.0: ! %entry
-; CHECK-NEXT:    fhsubs %f1, %f9, %f0
-; CHECK-NEXT:    fhsubs %f3, %f11, %f1
-; CHECK-NEXT:    fhsubs %f5, %f13, %f2
+; CHECK-NEXT:    movdtox %f4, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f4
+; CHECK-NEXT:    movdtox %f0, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f5
+; CHECK-NEXT:    movwtos %o0, %f0
+; CHECK-NEXT:    movwtos %o1, %f1
+; CHECK-NEXT:    movdtox %f6, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f6
+; CHECK-NEXT:    movdtox %f2, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f7
+; CHECK-NEXT:    movwtos %o0, %f2
+; CHECK-NEXT:    movwtos %o1, %f3
+; CHECK-NEXT:    fhsubs %f3, %f2, %f3
+; CHECK-NEXT:    fhsubs %f7, %f6, %f2
+; CHECK-NEXT:    fhsubs %f1, %f0, %f1
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    fhsubs %f7, %f15, %f3
+; CHECK-NEXT:    fhsubs %f5, %f4, %f0
 entry:
   %sub = fsub <4 x float> %a, %b
   %div = fmul <4 x float> %sub, <float 5.000000e-01, float 5.000000e-01, float 5.000000e-01, float 5.000000e-01>
@@ -256,11 +336,27 @@ entry:
 define <4 x float> @vec_fnhadds(<4 x float> %a, <4 x float> %b) nounwind {
 ; CHECK-LABEL: vec_fnhadds:
 ; CHECK:       ! %bb.0: ! %entry
-; CHECK-NEXT:    fnhadds %f1, %f9, %f0
-; CHECK-NEXT:    fnhadds %f3, %f11, %f1
-; CHECK-NEXT:    fnhadds %f5, %f13, %f2
+; CHECK-NEXT:    movdtox %f4, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f4
+; CHECK-NEXT:    movdtox %f0, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f5
+; CHECK-NEXT:    movwtos %o0, %f0
+; CHECK-NEXT:    movwtos %o1, %f1
+; CHECK-NEXT:    movdtox %f6, %o0
+; CHECK-NEXT:    srlx %o0, 32, %o1
+; CHECK-NEXT:    movwtos %o1, %f6
+; CHECK-NEXT:    movdtox %f2, %o1
+; CHECK-NEXT:    srlx %o1, 32, %o2
+; CHECK-NEXT:    movwtos %o2, %f7
+; CHECK-NEXT:    movwtos %o0, %f2
+; CHECK-NEXT:    movwtos %o1, %f3
+; CHECK-NEXT:    fnhadds %f3, %f2, %f3
+; CHECK-NEXT:    fnhadds %f7, %f6, %f2
+; CHECK-NEXT:    fnhadds %f1, %f0, %f1
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    fnhadds %f7, %f15, %f3
+; CHECK-NEXT:    fnhadds %f5, %f4, %f0
 entry:
   %add.i = fadd <4 x float> %a, %b
   %fneg = fmul <4 x float> %add.i, <float -5.000000e-01, float -5.000000e-01, float -5.000000e-01, float -5.000000e-01>

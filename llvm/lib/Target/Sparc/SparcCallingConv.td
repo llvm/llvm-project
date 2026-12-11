@@ -117,6 +117,12 @@ def CC_Sparc64 : CallingConv<[
   // be assigned to integer and float registers.
   CCIfInReg<CCIfType<[i32, f32], CCCustom<"CC_Sparc64_Half">>>,
 
+  // A 4-byte floating-point vector goes in the left half of its FP register
+  // pair, as in GCC.
+  CCIf<"isa<FixedVectorType>(OrigTy) && OrigTy->getScalarType()->isFloatTy() "
+       "&& cast<FixedVectorType>(OrigTy)->getNumElements() == 1",
+       CCIfType<[f32], CCCustom<"CC_Sparc64_FloatVector">>>,
+
   // All integers are promoted to i64 by the caller.
   CCIfType<[i32], CCPromoteToType<i64>>,
 
