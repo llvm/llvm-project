@@ -109,6 +109,28 @@ def CIRFlattenCFG : CIRPass<"cir-flatten-cfg"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
+def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
+  let summary = "Replace symbolic gotos with control-flow edges";
+  let description = [{
+    Rewrites `cir.goto` into control flow that the CFG and region-branch
+    interfaces describe. A goto whose `cir.label` is in the same region becomes
+    a `cir.br` to the label's block.
+
+    Gotos this cannot route yet are left for `cir-goto-solver`. A label that no
+    remaining goto names and whose address is not taken is erased. A label's
+    address is taken by a `cir.block_address` op, or by a block address
+    attribute of a `cir.global` or `cir.const` anywhere in the module.
+  }];
+  let constructor = "mlir::createGotoEliminationPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+  let statistics = [
+    Statistic<"numSameRegionGotos", "same-region-gotos",
+              "Gotos replaced with a branch in the same region">,
+    Statistic<"numErasedLabels", "erased-labels",
+              "Labels erased because nothing refers to them">,
+  ];
+}
+
 def GotoSolver : CIRPass<"cir-goto-solver", "mlir::ModuleOp"> {
   let summary = "Replaces goto operations with branches";
   let description = [{

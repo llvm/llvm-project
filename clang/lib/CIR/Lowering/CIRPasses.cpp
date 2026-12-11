@@ -117,6 +117,7 @@ runCIRToCIRPasses(mlir::ModuleOp theModule, mlir::MLIRContext &mlirContext,
            << "' attribute";
 
   mlir::PassManager pm(&mlirContext);
+  pm.addPass(mlir::createGotoEliminationPass());
   pm.addPass(mlir::createCIRCanonicalizePass());
 
   if (enableCIRSimplify)
@@ -180,6 +181,7 @@ runCIRToCIRPasses(mlir::ModuleOp theModule, mlir::MLIRContext &mlirContext,
 namespace mlir {
 
 void populateCIRPreLoweringPasses(OpPassManager &pm) {
+  pm.addPass(createGotoEliminationPass());
   pm.addPass(createHoistAllocasPass());
   pm.addPass(createCIRFlattenCFGPass());
   pm.addPass(createCIREHABILoweringPass());
