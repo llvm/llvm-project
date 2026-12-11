@@ -5894,10 +5894,11 @@ ScalarEvolution::createNodeForPHIWithIdenticalOperands(PHINode *PN) {
           simplifyPHINode(PN, IncomingValues,
                           {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
                            /*UseInstrInfo=*/true, /*CanUseUndef=*/false},
-                          /*CanCSE=*/true)) {
-    // With CanCSE, V is only one of several identical incoming instructions,
-    // which need not dominate the phi, and need not compute the same value
-    // (e.g. loads). Only use it if all of them have the same SCEV.
+                          /*FoldIdenticalOperands=*/true)) {
+    // With FoldIdenticalOperands, V is only one of several identical incoming
+    // instructions, which need not dominate the phi, and need not compute the
+    // same value (in the case of memory instructions). Only use V if all
+    // incoming values have identical SCEV.
     const SCEV *S = getSCEV(V);
     if (!isa<Instruction>(V) || all_of(IncomingValues, [&](Value *Op) {
           return Op == PN || isa<PoisonValue>(Op) || getSCEV(Op) == S;
@@ -7594,8 +7595,7 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
     // getNodeForPHI has three ways to turn a PHI into a SCEV; retrieve the
     // relevant nodes for each of them.
     //
-    // The first is a call to simplifyPHINode with CSE of identical incoming
-    // instructions.
+    // The first is a call to simplifyPHINode with FoldIdenticalOperands.
     {
       auto *PN = cast<PHINode>(U);
       auto IncomingValues = map_to_vector(PN->incoming_values(), CastTo<Value>);
@@ -7603,8 +7603,9 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
               PN, IncomingValues,
               {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
                /*UseInstrInfo=*/true, /*CanUseUndef=*/false},
-              /*CanCSE=*/true)) {
+              /*FoldIdenticalOperands=*/true)) {
         Ops.push_back(V);
+
         // Enqueue identical-but-not-equal operands with the exact inverse
         // condition of createNodeForPHIWithIdenticalOperands.
         if (isa<Instruction>(V))
@@ -7612,6 +7613,7 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
                        make_filter_range(IncomingValues, [PN, V](Value *Op) {
                          return Op != PN && !isa<PoisonValue>(Op) && Op != V;
                        }));
+
         return nullptr;
       }
     }
