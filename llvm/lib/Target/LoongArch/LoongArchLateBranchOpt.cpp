@@ -17,6 +17,7 @@
 #include "LoongArchSubtarget.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -46,7 +47,9 @@ INITIALIZE_PASS(LoongArchLateBranchOptLegacy, "loongarch-late-branch-opt",
                 LOONGARCH_LATE_BRANCH_OPT_NAME, false, false)
 
 static bool runOnBasicBlock(MachineBasicBlock &MBB,
-                            const LoongArchInstrInfo *TII) {
+                            const LoongArchSubtarget &ST) {
+  const LoongArchInstrInfo *TII = ST.getInstrInfo();
+
   MachineBasicBlock *TBB, *FBB;
   SmallVector<MachineOperand, 4> Cond;
   if (TII->analyzeBranch(MBB, TBB, FBB, Cond, /*AllowModify=*/false))
@@ -58,6 +61,7 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
   // Try and convert a tautological or contradictory (collectively "degenerate")
   // conditional branch into an unconditional branch.
   bool IsBccZ;
+  std::optional<unsigned> EquivBccZOpc;
   MachineBasicBlock *Folded;
   switch (Cond[0].getImm()) {
   case LoongArch::BEQZ:
@@ -69,12 +73,16 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
     Folded = FBB;
     break;
   case LoongArch::BEQ:
+    EquivBccZOpc = LoongArch::BEQZ;
+    [[fallthrough]];
   case LoongArch::BGE:
   case LoongArch::BGEU:
     IsBccZ = false;
     Folded = TBB;
     break;
   case LoongArch::BNE:
+    EquivBccZOpc = LoongArch::BNEZ;
+    [[fallthrough]];
   case LoongArch::BLT:
   case LoongArch::BLTU:
     IsBccZ = false;
@@ -83,8 +91,25 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
   default:
     return false;
   }
+  const bool NonCanon =
+      ST.has32S() && EquivBccZOpc &&
+      (Cond[1].getReg() == LoongArch::R0 || Cond[2].getReg() == LoongArch::R0);
   const bool Degenerate = IsBccZ ? (Cond[1].getReg() == LoongArch::R0)
                                  : (Cond[1].getReg() == Cond[2].getReg());
+
+  // Canonicalize "B{EQ,NE} NewRj, $zero" and "B{EQ,NE} $zero, NewRj".
+  if (NonCanon && !Degenerate) {
+    const MachineOperand &NewRj =
+        Cond[1].getReg() == LoongArch::R0 ? Cond[2] : Cond[1];
+    MachineBasicBlock *NewFBB =
+        (FBB && MBB.isLayoutSuccessor(FBB)) ? nullptr : FBB;
+    DebugLoc DL = MBB.findBranchDebugLoc();
+    TII->removeBranch(MBB);
+    TII->insertBranch(MBB, TBB, NewFBB,
+                      {MachineOperand::CreateImm(*EquivBccZOpc), NewRj}, DL);
+    return true;
+  }
+
   if (!Degenerate)
     return false;
 
@@ -114,11 +139,10 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
 
 static bool runLateBranchOpt(MachineFunction &MF) {
   auto &ST = MF.getSubtarget<LoongArchSubtarget>();
-  const LoongArchInstrInfo *TII = ST.getInstrInfo();
 
   bool Changed = false;
   for (MachineBasicBlock &MBB : MF)
-    Changed |= runOnBasicBlock(MBB, TII);
+    Changed |= runOnBasicBlock(MBB, ST);
   return Changed;
 }
 
