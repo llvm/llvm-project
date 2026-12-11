@@ -13,6 +13,7 @@ add_mlir_dialect_library(MLIRTosaTransforms
   TosaOptionalDecompositions.cpp
   TosaReduceReshapes.cpp
   TosaReduceTransposes.cpp
+  TosaSinkMatmulReshapes.cpp
   TosaTypeConverters.cpp
   TosaProfileCompliance.cpp
   TosaValidation.cpp

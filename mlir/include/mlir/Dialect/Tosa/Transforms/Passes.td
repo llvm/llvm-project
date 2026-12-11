@@ -134,6 +134,29 @@ def TosaReduceReshapes
   }];
 }
 
+def TosaSinkMatmulReshapes
+    : TosaPass<"tosa-sink-matmul-reshapes", "func::FuncOp"> {
+  let summary = "Sink matmul result reshapes through elementwise operations";
+  let description = [{
+    Keep supported elementwise consumers of a matmul in its flattened
+    [1, rows, channels] shape, moving the reshape that restores the batch
+    dimensions to the end of the elementwise chain. This can expose matmul
+    epilogues to fusion in downstream TOSA consumers.
+
+    Only static, nonempty tensors are supported. The reshape must preserve
+    the last dimension. Other data operands must have matching flattened
+    views, or broadcast independently of the batch and row coordinates.
+    Scalar parameter operands, operation attributes, and observable result
+    shapes are preserved. Other users retain their original reshaped views.
+
+    This is an optional layout optimization, rather than a canonicalization.
+    Unlike tosa-reduce-reshapes, it propagates reshapes forward and handles
+    same-rank reshapes. Run it after passes that expand elementwise layouts
+    when the flattened matmul layout is preferred by the target.
+  }];
+  let dependentDialects = ["mlir::tosa::TosaDialect"];
+}
+
 def TosaArithConstantToTosaConstPass
     : TosaPass<"tosa-arith-const-to-tosa-const", "func::FuncOp"> {
   let summary = "Convert tensor arith.constant operations into tosa.const";
