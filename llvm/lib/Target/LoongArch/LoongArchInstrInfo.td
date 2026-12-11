@@ -877,8 +877,10 @@ class IOCSRWR<bits<32> op>
 //===----------------------------------------------------------------------===//
 
 // Arithmetic Operation Instructions
+let isCommutable = 1 in {
 def ADD_W : ALU_3R<0x00100000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
+}
 def SUB_W : ALU_3R<0x00110000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 def ADDI_W : ALU_2RI12<0x02800000, simm12_addlike>,
@@ -897,6 +899,7 @@ def SLTUI : ALU_2RI12<0x02400000, simm12>,
             Sched<[WriteIALU, ReadIALU]>;
 def PCADDU12I : ALU_1RI20<0x1c000000, simm20_pcaddu12i>,
                 Sched<[WriteIPCAdd]>;
+let isCommutable = 1 in {
 def AND  : ALU_3R<0x00148000>,
            Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 def OR   : ALU_3R<0x00150000>,
@@ -905,6 +908,7 @@ def NOR  : ALU_3R<0x00140000>,
            Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 def XOR  : ALU_3R<0x00158000>,
            Sched<[WriteIALU, ReadIALU, ReadIALU]>;
+}
 def ANDI : ALU_2RI12<0x03400000, uimm12>,
            Sched<[WriteIALU, ReadIALU]>;
 // See LoongArchInstrInfo::isAsCheapAsAMove for more details.
@@ -914,12 +918,14 @@ def ORI  : ALU_2RI12<0x03800000, uimm12_ori>,
 def XORI : ALU_2RI12<0x03c00000, uimm12>,
            Sched<[WriteIALU, ReadIALU]>;
 }
+let isCommutable = 1 in {
 def MUL_W   : ALU_3R<0x001c0000>,
               Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULH_W  : ALU_3R<0x001c8000>,
               Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULH_WU : ALU_3R<0x001d0000>,
               Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
+}
 let usesCustomInserter = true in {
 def DIV_W   : ALU_3R<0x00200000>,
               Sched<[WriteIDIV32, ReadIDIV32, ReadIDIV32]>;
@@ -1072,8 +1078,10 @@ def BNEZ : BrCCZ_1RI21<0x44000000>;
 let Predicates = [IsLA64] in {
 
 // Arithmetic Operation Instructions for 64-bits
+let isCommutable = 1 in {
 def ADD_D : ALU_3R<0x00108000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
+}
 def SUB_D : ALU_3R<0x00118000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 // ADDI_D isn't always rematerializable, but isReMaterializable will be used as
@@ -1103,6 +1111,7 @@ def LU52I_D : ALU_2RI12<0x03000000, simm12_lu52id>,
 }
 def PCADDU18I : ALU_1RI20<0x1e000000, simm20_pcaddu18i>,
                 Sched<[WriteIPCAdd]>;
+let isCommutable = 1 in {
 def MUL_D     : ALU_3R<0x001d8000>,
                 Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULH_D    : ALU_3R<0x001e0000>,
@@ -1113,6 +1122,7 @@ def MULW_D_W  : ALU_3R<0x001f0000>,
                 Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULW_D_WU : ALU_3R<0x001f8000>,
                 Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
+}
 let usesCustomInserter = true in {
 def DIV_D     : ALU_3R<0x00220000>,
                 Sched<[WriteIDIV, ReadIDIV, ReadIDIV]>;
@@ -1736,7 +1746,37 @@ multiclass SelectCC_GPR_rrirr<DAGOperand valty, ValueType vt> {
 
 defm Select_GPR : SelectCC_GPR_rrirr<GPR, GRLenVT>;
 
+// The mask instructions test the whole condition register for zero, so an
+// integer equality comparison against zero need not produce a boolean first.
+// Only do this when every remaining user of the comparison is the condition of
+// a select. Otherwise the boolean is still materialized for the other users,
+// and using the original operand may extend its live range.
+class SelectCondZeroCmp<PatFrag cmp>
+    : PatFrag<(ops node:$x), (cmp node:$x, 0), [{
+  return llvm::all_of(N->uses(), [](const SDUse &U) {
+    return U.getUser()->getOpcode() == ISD::SELECT && U.getOperandNo() == 0;
+  });
+}]>;
+def setne_zero_selcond : SelectCondZeroCmp<setne>;
+def seteq_zero_selcond : SelectCondZeroCmp<seteq>;
+
 let Predicates = [Has32S] in {
+// Prefer these patterns over the generic select patterns below.
+let AddedComplexity = 20 in {
+def : Pat<(select (GRLenVT (setne_zero_selcond GPR:$cond)), GPR:$t, 0),
+          (MASKEQZ GPR:$t, GPR:$cond)>;
+def : Pat<(select (GRLenVT (seteq_zero_selcond GPR:$cond)), GPR:$t, 0),
+          (MASKNEZ GPR:$t, GPR:$cond)>;
+def : Pat<(select (GRLenVT (setne_zero_selcond GPR:$cond)), 0, GPR:$f),
+          (MASKNEZ GPR:$f, GPR:$cond)>;
+def : Pat<(select (GRLenVT (seteq_zero_selcond GPR:$cond)), 0, GPR:$f),
+          (MASKEQZ GPR:$f, GPR:$cond)>;
+def : Pat<(select (GRLenVT (setne_zero_selcond GPR:$cond)), GPR:$t, GPR:$f),
+          (OR (MASKEQZ GPR:$t, GPR:$cond), (MASKNEZ GPR:$f, GPR:$cond))>;
+def : Pat<(select (GRLenVT (seteq_zero_selcond GPR:$cond)), GPR:$t, GPR:$f),
+          (OR (MASKNEZ GPR:$t, GPR:$cond), (MASKEQZ GPR:$f, GPR:$cond))>;
+} // AddedComplexity = 20
+
 def : Pat<(select GPR:$cond, GPR:$t, 0), (MASKEQZ GPR:$t, GPR:$cond)>;
 def : Pat<(select GPR:$cond, 0, GPR:$f), (MASKNEZ GPR:$f, GPR:$cond)>;
 def : Pat<(select GPR:$cond, GPR:$t, GPR:$f),
@@ -2108,10 +2148,15 @@ defm : LdPat<zextloadi32, LD_WU, i64>;
 defm : LdPat<load, LD_D, i64>;
 } // Predicates = [IsLA64]
 
+// The address of a register-register-addressed load or store.
+def AddRegReg : PatFrag<(ops node:$A, node:$B), (add node:$A, node:$B), [{
+  return isRegRegAddrProfitable(N);
+}]>;
+
 // LA64 register-register-addressed loads
 let Predicates = [IsLA64] in {
 class RegRegLdPat<PatFrag LoadOp, LAInst Inst, ValueType vt>
-  : Pat<(vt (LoadOp (add NonFIBaseAddr:$rj, GPR:$rk))),
+  : Pat<(vt (LoadOp (AddRegReg NonFIBaseAddr:$rj, GPR:$rk))),
         (Inst NonFIBaseAddr:$rj, GPR:$rk)>;
 
 def : RegRegLdPat<extloadi8, LDX_B, i64>;
@@ -2147,6 +2192,10 @@ defm : StPat<store, ST_D, GPR, i64>;
 } // Predicates = [IsLA64]
 
 let Predicates = [IsLA64] in {
+// The sign-extension of LDPTR.W is also valid for an any-extending load.
+// Prefer LD.W for offsets that fit its signed 12-bit immediate.
+def : Pat<(i64 (extloadi32 (AddLike BaseAddr:$rj, simm14_lsl2:$imm14))),
+          (LDPTR_W BaseAddr:$rj, simm14_lsl2:$imm14)>;
 def : Pat<(i64 (sextloadi32 (AddLike BaseAddr:$rj, simm14_lsl2:$imm14))),
           (LDPTR_W BaseAddr:$rj, simm14_lsl2:$imm14)>;
 def : Pat<(i64 (load (AddLike BaseAddr:$rj, simm14_lsl2:$imm14))),
@@ -2162,7 +2211,7 @@ def : Pat<(store (i64 GPR:$rd), (AddLike BaseAddr:$rj, simm14_lsl2:$imm14)),
 let Predicates = [IsLA64] in {
 class RegRegStPat<PatFrag StoreOp, LAInst Inst, RegisterClass StTy,
                   ValueType vt>
-  : Pat<(StoreOp (vt StTy:$rd), (add NonFIBaseAddr:$rj, GPR:$rk)),
+  : Pat<(StoreOp (vt StTy:$rd), (AddRegReg NonFIBaseAddr:$rj, GPR:$rk)),
         (Inst StTy:$rd, NonFIBaseAddr:$rj, GPR:$rk)>;
 
 def : RegRegStPat<truncstorei8, STX_B, GPR, i64>;

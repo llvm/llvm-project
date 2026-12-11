@@ -12,7 +12,7 @@
 ; CHECK: %[[#arg1:]] = OpFunctionParameter
 ; CHECK: %[[#arg2:]] = OpFunctionParameter
 ; CHECK: %[[#addr:]] = OpInBoundsPtrAccessChain
-; CHECK: %[[#img:]] = OpSampledImage %[[#typesampled:]] %[[#arg1]] %[[#arg2]]
+; CHECK: %[[#img:]] = OpSampledImage %[[#typesampled]] %[[#arg1]] %[[#arg2]]
 ; CHECK: %[[#sample:]] = OpImageSampleExplicitLod %[[#v4i32]] %[[#img]] %[[#const0]] Lod %[[#const0]]
 ; CHECK: %[[#casted:]] = OpBitcast %[[#ptrv4i32]] %[[#addr]]
 ; CHECK: OpStore %[[#casted]] %[[#sample]] Aligned 16

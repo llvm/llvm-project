@@ -97,24 +97,21 @@ define void @deinterleave4(ptr %src, ptr %dst0, ptr %dst1, ptr %dst2,
 define void @wide_deinterleave3(ptr %src, ptr %dst0, ptr %dst1, ptr %dst2) {
 ; CHECK-LABEL: wide_deinterleave3:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldp x9, x12, [x0, #8]
-; CHECK-NEXT:    ldr x11, [x0, #40]
-; CHECK-NEXT:    ldp x8, x10, [x0, #24]
-; CHECK-NEXT:    ldr x13, [x0]
-; CHECK-NEXT:    lsr x15, x9, #32
-; CHECK-NEXT:    str w13, [x1]
-; CHECK-NEXT:    lsr x13, x13, #32
-; CHECK-NEXT:    lsr x14, x10, #32
-; CHECK-NEXT:    stp w15, w8, [x1, #4]
-; CHECK-NEXT:    lsr x8, x8, #32
-; CHECK-NEXT:    str w14, [x1, #12]
-; CHECK-NEXT:    stp w12, w8, [x2, #4]
-; CHECK-NEXT:    lsr x8, x12, #32
-; CHECK-NEXT:    str w13, [x2]
-; CHECK-NEXT:    str w11, [x2, #12]
-; CHECK-NEXT:    stp w9, w8, [x3]
-; CHECK-NEXT:    lsr x9, x11, #32
-; CHECK-NEXT:    stp w10, w9, [x3, #8]
+; CHECK-NEXT:    ldp x9, x8, [x0]
+; CHECK-NEXT:    ldp x11, x10, [x0, #32]
+; CHECK-NEXT:    ldp x13, x14, [x0, #16]
+; CHECK-NEXT:    lsr x12, x8, #32
+; CHECK-NEXT:    lsr x15, x11, #32
+; CHECK-NEXT:    stp w9, w12, [x1]
+; CHECK-NEXT:    lsr x9, x9, #32
+; CHECK-NEXT:    lsr x12, x14, #32
+; CHECK-NEXT:    stp w14, w15, [x1, #8]
+; CHECK-NEXT:    stp w9, w13, [x2]
+; CHECK-NEXT:    lsr x9, x13, #32
+; CHECK-NEXT:    stp w12, w10, [x2, #8]
+; CHECK-NEXT:    stp w8, w9, [x3]
+; CHECK-NEXT:    lsr x8, x10, #32
+; CHECK-NEXT:    stp w11, w8, [x3, #8]
 ; CHECK-NEXT:    ret
   %wide = load <12 x i32>, ptr %src
   %deinterleaved = call { <4 x i32>, <4 x i32>, <4 x i32> } @llvm.vector.deinterleave3.v12i32(<12 x i32> %wide)
@@ -257,37 +254,37 @@ define void @wide_interleave3(ptr %dst, ptr %src0, ptr %src1, ptr %src2) {
 ; CHECK-NEXT:    .cfi_offset w19, -8
 ; CHECK-NEXT:    .cfi_offset w20, -16
 ; CHECK-NEXT:    .cfi_offset w21, -32
-; CHECK-NEXT:    ldp w10, w16, [x1, #24]
+; CHECK-NEXT:    ldp w8, w16, [x1, #24]
 ; CHECK-NEXT:    ldp w13, w12, [x2, #24]
-; CHECK-NEXT:    ldp w9, w8, [x2]
+; CHECK-NEXT:    ldp w11, w10, [x2]
 ; CHECK-NEXT:    ldp w17, w18, [x3]
-; CHECK-NEXT:    orr x10, x10, x13, lsl #32
-; CHECK-NEXT:    ldp w11, w13, [x3, #24]
+; CHECK-NEXT:    orr x8, x8, x13, lsl #32
+; CHECK-NEXT:    ldp w9, w13, [x3, #24]
 ; CHECK-NEXT:    ldp w6, w7, [x3, #8]
 ; CHECK-NEXT:    ldp w20, w3, [x3, #16]
-; CHECK-NEXT:    orr x11, x11, x16, lsl #32
+; CHECK-NEXT:    orr x9, x9, x16, lsl #32
 ; CHECK-NEXT:    orr x12, x12, x13, lsl #32
-; CHECK-NEXT:    orr x8, x8, x18, lsl #32
+; CHECK-NEXT:    orr x10, x10, x18, lsl #32
 ; CHECK-NEXT:    ldp w4, w16, [x2, #8]
 ; CHECK-NEXT:    ldp w2, w19, [x2, #16]
 ; CHECK-NEXT:    ldp w14, w15, [x1]
 ; CHECK-NEXT:    ldp w13, w5, [x1, #8]
 ; CHECK-NEXT:    ldp w21, w1, [x1, #16]
-; CHECK-NEXT:    stp x11, x12, [x0, #80]
+; CHECK-NEXT:    stp x9, x12, [x0, #80]
 ; CHECK-NEXT:    orr x12, x19, x3, lsl #32
-; CHECK-NEXT:    orr x9, x14, x9, lsl #32
-; CHECK-NEXT:    orr x11, x20, x1, lsl #32
-; CHECK-NEXT:    stp x12, x10, [x0, #64]
-; CHECK-NEXT:    orr x10, x21, x2, lsl #32
+; CHECK-NEXT:    orr x9, x20, x1, lsl #32
+; CHECK-NEXT:    stp x12, x8, [x0, #64]
+; CHECK-NEXT:    orr x8, x21, x2, lsl #32
 ; CHECK-NEXT:    orr x12, x16, x7, lsl #32
 ; CHECK-NEXT:    ldp x20, x19, [sp, #16] // 16-byte Folded Reload
-; CHECK-NEXT:    stp x10, x11, [x0, #48]
-; CHECK-NEXT:    orr x11, x6, x5, lsl #32
-; CHECK-NEXT:    orr x10, x13, x4, lsl #32
-; CHECK-NEXT:    stp x11, x12, [x0, #32]
-; CHECK-NEXT:    orr x11, x17, x15, lsl #32
-; CHECK-NEXT:    stp x8, x10, [x0, #16]
-; CHECK-NEXT:    stp x9, x11, [x0]
+; CHECK-NEXT:    stp x8, x9, [x0, #48]
+; CHECK-NEXT:    orr x9, x6, x5, lsl #32
+; CHECK-NEXT:    orr x8, x13, x4, lsl #32
+; CHECK-NEXT:    stp x9, x12, [x0, #32]
+; CHECK-NEXT:    orr x9, x17, x15, lsl #32
+; CHECK-NEXT:    stp x10, x8, [x0, #16]
+; CHECK-NEXT:    orr x8, x14, x11, lsl #32
+; CHECK-NEXT:    stp x8, x9, [x0]
 ; CHECK-NEXT:    ldr x21, [sp], #32 // 8-byte Folded Reload
 ; CHECK-NEXT:    ret
   %v0 = load <8 x i32>, ptr %src0

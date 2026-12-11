@@ -17,7 +17,6 @@ namespace Fortran::parser {
 struct DataStmtRepeat;
 struct DataStmtObject;
 struct DataIDoObject;
-class DataStmtImpliedDo;
 struct DataStmtSet;
 } // namespace Fortran::parser
 

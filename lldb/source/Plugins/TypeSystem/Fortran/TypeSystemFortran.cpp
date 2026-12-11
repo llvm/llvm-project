@@ -9,8 +9,6 @@
 #include "TypeSystemFortran.h"
 #include "FortranTypes.h"
 
-#include "Plugins/SymbolFile/DWARF/DWARFASTParserFortran.h"
-
 #include "lldb/Core/DumpDataExtractor.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Symbol/SymbolFile.h"
@@ -20,7 +18,6 @@
 using namespace lldb;
 using namespace lldb_private;
 using namespace llvm;
-using namespace lldb_private::plugin::dwarf;
 using namespace lldb_private::plugin::fortran;
 
 LLDB_PLUGIN_DEFINE(TypeSystemFortran)
@@ -38,12 +35,6 @@ void TypeSystemFortran::Initialize() {
 
 void TypeSystemFortran::Terminate() {
   PluginManager::UnregisterPlugin(CreateInstance);
-}
-
-plugin::dwarf::DWARFASTParser *TypeSystemFortran::GetDWARFParser() {
-  if (!m_dwarf_ast_parser_up)
-    m_dwarf_ast_parser_up = std::make_unique<DWARFASTParserFortran>(*this);
-  return m_dwarf_ast_parser_up.get();
 }
 
 TypeSystemSP TypeSystemFortran::CreateInstance(LanguageType language,
@@ -137,10 +128,10 @@ bool TypeSystemFortran::SupportsLanguage(lldb::LanguageType language) {
 }
 
 /// Returns the type name upper-cased to follow Fortran's general style.
-ConstString TypeSystemFortran::GetTypeName(opaque_compiler_type_t type,
+std::string TypeSystemFortran::GetTypeName(opaque_compiler_type_t type,
                                            bool base_only) {
   if (!type)
-    return ConstString();
+    return {};
 
   FortranType *fortran_type = static_cast<FortranType *>(type);
   switch (fortran_type->GetKind()) {
@@ -149,13 +140,15 @@ ConstString TypeSystemFortran::GetTypeName(opaque_compiler_type_t type,
   case FortranType::KIND_REAL:
   case FortranType::KIND_COMPLEX:
   case FortranType::KIND_UNSIGNED:
-    return fortran_type->GetName();
+    return fortran_type->GetName().GetString();
   case FortranType::KIND_FUNCTION:
-    return static_cast<FortranFunction *>(fortran_type)->GetSignature();
+    return static_cast<FortranFunction *>(fortran_type)
+        ->GetSignature()
+        .GetString();
   case FortranType::KIND_UNKNOWN:
-    return ConstString("Unsupported");
+    return "Unsupported";
   }
-  return ConstString("Unsupported");
+  return "Unsupported";
 }
 
 CompilerType

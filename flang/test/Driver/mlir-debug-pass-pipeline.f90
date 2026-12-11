@@ -29,22 +29,27 @@ end program
 ! ALL: Fortran::lower::VerifierPass
 ! ALL-NEXT: Pipeline Collection : ['fir.global', 'func.func', 'omp.declare_mapper', 'omp.declare_reduction', 'omp.private']
 ! ALL-NEXT: 'fir.global' Pipeline
+! ALL-NEXT:   SimplifyHLFIRIntrinsics
 ! ALL-NEXT:   InlineElementals
 ! ALL-NEXT:   SeparateAllocatableAssign
 ! ALL-NEXT:   InlineHLFIRAssign
 ! ALL-NEXT: 'func.func' Pipeline
+! ALL-NEXT:   SimplifyHLFIRIntrinsics
 ! ALL-NEXT:   InlineElementals
 ! ALL-NEXT:   SeparateAllocatableAssign
 ! ALL-NEXT:   InlineHLFIRAssign
 ! ALL-NEXT: 'omp.declare_mapper' Pipeline
+! ALL-NEXT:   SimplifyHLFIRIntrinsics
 ! ALL-NEXT:   InlineElementals
 ! ALL-NEXT:   SeparateAllocatableAssign
 ! ALL-NEXT:   InlineHLFIRAssign
 ! ALL-NEXT: 'omp.declare_reduction' Pipeline
+! ALL-NEXT:   SimplifyHLFIRIntrinsics
 ! ALL-NEXT:   InlineElementals
 ! ALL-NEXT:   SeparateAllocatableAssign
 ! ALL-NEXT:   InlineHLFIRAssign
 ! ALL-NEXT: 'omp.private' Pipeline
+! ALL-NEXT:   SimplifyHLFIRIntrinsics
 ! ALL-NEXT:   InlineElementals
 ! ALL-NEXT:   SeparateAllocatableAssign
 ! ALL-NEXT:   InlineHLFIRAssign
@@ -80,7 +85,7 @@ end program
 
 ! ALL-NEXT: 'func.func' Pipeline
 ! ALL-NEXT:   CudaHeapAllocPromotion
-! ALL-NEXT:   MemoryAllocationOpt
+! ALL-NEXT:   AllocationPlacement
 
 ! ALL-NEXT: Inliner
 ! ALL-NEXT: SimplifyRegionLite
@@ -128,7 +133,9 @@ end program
 ! ALL-NEXT:     AbstractResultOpt
 ! ALL-NEXT:     RematerializeFIRBoxOpsPass
 ! ALL-NEXT:   'gpu.module' Pipeline
-! ALL-NEXT:   Pipeline Collection : ['func.func', 'gpu.func']
+! ALL-NEXT:   Pipeline Collection : ['fir.global', 'func.func', 'gpu.func']
+! ALL-NEXT:   'fir.global' Pipeline
+! ALL-NEXT:   AbstractResultOpt
 ! ALL-NEXT:   'func.func' Pipeline
 ! ALL-NEXT:   AbstractResultOpt
 ! ALL-NEXT:   'gpu.func' Pipeline

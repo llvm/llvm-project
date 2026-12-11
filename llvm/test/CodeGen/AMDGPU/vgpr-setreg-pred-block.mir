@@ -4,11 +4,10 @@
 # All S_SETREG_IMM32_B32(MODE) in the file have size=4(<12) and imm32[12:19]=0.
 # This ensures they do not cause the insertion of a S_NOP by default. All
 # V_MOV_B32_e32 use src0/dst VGPRs with MSB=1 which triggers the check for a
-# S_SETREG_IMM32_B32(MODE) in their block predecessors.
+# S_SETREG(MODE) in their block predecessors.
 
 ---
 name:            implicit_fallthrough_insert_nop
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: implicit_fallthrough_insert_nop
   ; CHECK: bb.0:
@@ -30,8 +29,32 @@ body:             |
 ...
 
 ---
+name:            implicit_fallthrough_setreg_b32_insert_nop
+body:             |
+  ; CHECK-LABEL: name: implicit_fallthrough_setreg_b32_insert_nop
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $sgpr0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   S_SETREG_B32 $sgpr0, 6145, implicit-def $mode, implicit $mode
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   S_NOP 0
+  ; CHECK-NEXT:   S_SET_VGPR_MSB 65, implicit-def $mode
+  ; CHECK-NEXT:   $vgpr256 = V_MOV_B32_e32 $vgpr257, implicit $exec
+  ; CHECK-NEXT:   S_ENDPGM 0
+  bb.0:
+    liveins: $sgpr0
+
+    S_SETREG_B32 $sgpr0, 6145, implicit-def $mode, implicit $mode
+
+  bb.1:
+    $vgpr256 = V_MOV_B32_e32 $vgpr257, implicit $exec
+    S_ENDPGM 0
+...
+
+---
 name:            explicit_fallthrough_dont_insert_nop
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: explicit_fallthrough_dont_insert_nop
   ; CHECK: bb.0:
@@ -55,7 +78,6 @@ body:             |
 
 ---
 name:            vgpr_instr_in_second_position_dont_insert_nop
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: vgpr_instr_in_second_position_dont_insert_nop
   ; CHECK: bb.0:
@@ -79,7 +101,6 @@ body:             |
 
 ---
 name:            empty_pred_block_insert_nop
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: empty_pred_block_insert_nop
   ; CHECK: bb.0:
@@ -110,7 +131,6 @@ body:             |
 
 ---
 name:            setreg_on_any_pred_insert_nop
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: setreg_on_any_pred_insert_nop
   ; CHECK: bb.0:
@@ -141,7 +161,6 @@ body:             |
 
 ---
 name:            implicit_fallthrough_coissue_opt_insert_nop
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: implicit_fallthrough_coissue_opt_insert_nop
   ; CHECK: bb.0:

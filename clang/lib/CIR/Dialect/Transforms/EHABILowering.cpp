@@ -74,6 +74,11 @@ static cir::FuncOp getOrCreateRuntimeFuncDecl(mlir::ModuleOp mod,
   auto funcOp = cir::FuncOp::create(builder, loc, name, funcTy);
   funcOp.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
   funcOp.setPrivate();
+  funcOp->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
+                  builder.getUnitAttr());
+  // This pass runs after CallConvLowering and builds the declaration in its
+  // target ABI form already.
+  funcOp.setRequiresCallConvLowering(false);
   return funcOp;
 }
 
@@ -121,6 +126,7 @@ private:
 
   cir::VoidType voidType;
   cir::PointerType voidPtrType;
+  cir::PointerType programVoidPtrType;
   cir::PointerType u8PtrType;
   cir::IntType u32Type;
   cir::IntType s32Type;
@@ -170,6 +176,8 @@ mlir::LogicalResult ItaniumEHLowering::run() {
   // TODO(cir): Move these to the base class if they are also needed for MSVC.
   voidType = cir::VoidType::get(ctx);
   voidPtrType = cir::PointerType::get(voidType);
+  programVoidPtrType = cir::PointerType::get(
+      voidType, cir::CIRDataLayout(mod).getProgramAddrSpace(ctx));
   auto u8Type = cir::IntType::get(ctx, 8, /*isSigned=*/false);
   u8PtrType = cir::PointerType::get(u8Type);
   u32Type = cir::IntType::get(ctx, 32, /*isSigned=*/false);
@@ -249,6 +257,9 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
       cir::FuncOp::create(builder, loc, "__clang_call_terminate", funcTy);
   funcOp.setLinkage(cir::GlobalLinkageKind::LinkOnceODRLinkage);
   funcOp.setGlobalVisibility(cir::VisibilityKind::Hidden);
+  // This pass runs after CallConvLowering and builds the function in its
+  // target ABI form already.
+  funcOp.setRequiresCallConvLowering(false);
 
   mlir::Block *entryBlock = funcOp.addEntryBlock();
   builder.setInsertionPointToStart(entryBlock);
@@ -281,11 +292,14 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
 /// Ensure the __cxa_throw runtime function is declared in the module.
 ///
 ///   void __cxa_throw(void *exception, void *type_info, void *dtor);
+///
+/// The destructor pointer uses the program address space.
 void ItaniumEHLowering::ensureCxaThrowDecl(mlir::Location loc) {
   if (cxaThrowFunc)
     return;
-  auto throwFuncTy = cir::FuncType::get({voidPtrType, voidPtrType, voidPtrType},
-                                        voidType, /*isVarArg=*/false);
+  auto throwFuncTy =
+      cir::FuncType::get({voidPtrType, voidPtrType, programVoidPtrType},
+                         voidType, /*isVarArg=*/false);
   cxaThrowFunc =
       getOrCreateRuntimeFuncDecl(mod, loc, "__cxa_throw", throwFuncTy);
 }
@@ -880,7 +894,7 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
     mlir::Value casted =
         cir::CastOp::create(builder, loc, paramAddrType.getPointee(),
                             cir::CastKind::bitcast, exnObj);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     op.erase();
     return success();
   }
@@ -992,16 +1006,18 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
     auto dtorFunc = mod.lookupSymbol<cir::FuncOp>(dtorAttr);
     if (!dtorFunc)
       return op.emitError("dtor symbol not found in module");
-    auto dtorPtrTy = cir::PointerType::get(dtorFunc.getFunctionType());
+    auto dtorPtrTy = cir::PointerType::get(dtorFunc.getFunctionType(),
+                                           programVoidPtrType.getAddrSpace());
     dtor =
         cir::GetGlobalOp::create(builder, loc, dtorPtrTy, dtorAttr.getValue());
-    if (dtor.getType() != voidPtrType)
-      dtor = cir::CastOp::create(builder, loc, voidPtrType,
+    if (dtor.getType() != programVoidPtrType)
+      dtor = cir::CastOp::create(builder, loc, programVoidPtrType,
                                  cir::CastKind::bitcast, dtor);
   } else {
     dtor = cir::ConstantOp::create(
         builder, loc,
-        cir::ConstPtrAttr::get(voidPtrType, builder.getI64IntegerAttr(0)));
+        cir::ConstPtrAttr::get(programVoidPtrType,
+                               builder.getI64IntegerAttr(0)));
   }
 
   cir::TryCallOp::create(
@@ -1049,7 +1065,7 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
   case InitCatchKind::Reference: {
     mlir::Value casted = cir::CastOp::create(builder, loc, elementType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     break;
   }
   case InitCatchKind::ReferenceToPointer:
@@ -1078,8 +1094,8 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
     }
     mlir::Value casted = cir::CastOp::create(builder, loc, caughtType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, byRefTmp, {}, {}, {}, {}, {});
-    cir::StoreOp::create(builder, loc, byRefTmp, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, byRefTmp);
+    cir::StoreOp::create(builder, loc, byRefTmp, paramAddr);
     break;
   }
   case InitCatchKind::TrivialCopy: {
@@ -1099,14 +1115,13 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
     mlir::Value srcPtr = cir::CastOp::create(builder, loc, paramAddrType,
                                              cir::CastKind::bitcast, exnPtr);
     auto loadOp = cir::LoadOp::create(builder, loc, elementType, srcPtr);
-    cir::StoreOp::create(builder, loc, loadOp.getResult(), paramAddr, {}, {},
-                         {}, {}, {});
+    cir::StoreOp::create(builder, loc, loadOp.getResult(), paramAddr);
     break;
   }
   case InitCatchKind::Pointer: {
     mlir::Value casted = cir::CastOp::create(builder, loc, elementType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     break;
   }
   case InitCatchKind::Objc:
@@ -1144,28 +1159,45 @@ static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
   }
 }
 
+/// Return an op that needs ABI-specific lowering, or null if there is none.
+static mlir::Operation *findEHOpToLower(mlir::ModuleOp mod) {
+  mlir::Operation *ehOp = nullptr;
+  mod.walk([&](mlir::Operation *op) {
+    if (!mlir::isa<cir::EhInitiateOp, cir::InitCatchParamOp, cir::TryThrowOp>(
+            op))
+      return mlir::WalkResult::advance();
+    ehOp = op;
+    return mlir::WalkResult::interrupt();
+  });
+  return ehOp;
+}
+
 void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
-  // The target triple is attached to the module as the "cir.triple"
-  // attribute. If it is absent (e.g. a CIR module parsed from text without a
-  // triple) we cannot determine the ABI and must skip the pass.
-  auto tripleAttr = mlir::dyn_cast_if_present<mlir::StringAttr>(
-      mod->getAttr(cir::CIRDialect::getTripleAttrName()));
-  if (!tripleAttr) {
-    mod.emitError("Module has no target triple");
+  // The triple selects the ABI, so it is only needed if there is EH to lower.
+  std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
+  if (!triple) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitOpError() << "requires a '"
+                          << cir::CIRDialect::getTripleAttrName()
+                          << "' module attribute";
+      signalPassFailure();
+    }
     return;
   }
 
   // Select the ABI-specific lowering handler from the triple. The Microsoft
   // C++ ABI targets a Windows MSVC environment; everything else uses Itanium.
   // Extend this when Microsoft ABI lowering is added.
-  llvm::Triple triple(tripleAttr.getValue());
   std::unique_ptr<EHABILowering> lowering;
-  if (triple.isWindowsMSVCEnvironment()) {
-    mod.emitError(
-        "EH ABI lowering is not yet implemented for the Microsoft ABI");
-    return signalPassFailure();
+  if (triple->isWindowsMSVCEnvironment()) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitError(
+          "EH ABI lowering is not yet implemented for the Microsoft ABI");
+      signalPassFailure();
+    }
+    return;
   } else {
     lowering = std::make_unique<ItaniumEHLowering>(mod);
   }

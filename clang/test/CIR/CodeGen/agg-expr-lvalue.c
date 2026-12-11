@@ -20,11 +20,11 @@ void test_member_in_array(void) {
   struct Point arr[1] = {line.start};
 }
 
-// CIR-DAG: cir.global "private" constant cir_private @[[LINE_CONST:.*]] = #cir.const_record<{#cir.const_record<{#cir.int<1> : !s32i, #cir.int<2> : !s32i}> : !rec_Point, #cir.const_record<{#cir.int<3> : !s32i, #cir.int<4> : !s32i}> : !rec_Point}> : !rec_Line
-// CIR-DAG: cir.global "private" constant cir_private @[[MATRIX_CONST:.*]] = #cir.const_array<[#cir.const_array<[#cir.int<104> : !s8i, #cir.int<101> : !s8i, #cir.int<108> : !s8i, #cir.int<108> : !s8i, #cir.int<111> : !s8i], trailing_zeros> : !cir.array<!s8i x 6>, #cir.const_array<[#cir.int<119> : !s8i, #cir.int<111> : !s8i, #cir.int<114> : !s8i, #cir.int<108> : !s8i, #cir.int<100> : !s8i], trailing_zeros> : !cir.array<!s8i x 6>]>
+// CIR-DAG: cir.global "private" constant cir_private unnamed_addr @[[LINE_CONST:.*]] = #cir.const_record<{#cir.const_record<{#cir.int<1> : !s32i, #cir.int<2> : !s32i}> : !rec_Point, #cir.const_record<{#cir.int<3> : !s32i, #cir.int<4> : !s32i}> : !rec_Point}> : !rec_Line
+// CIR-DAG: cir.global "private" constant cir_private unnamed_addr @[[MATRIX_CONST:.*]] = #cir.const_array<[#cir.const_array<[#cir.int<104> : !s8i, #cir.int<101> : !s8i, #cir.int<108> : !s8i, #cir.int<108> : !s8i, #cir.int<111> : !s8i], trailing_zeros> : !cir.array<!s8i x 6>, #cir.const_array<[#cir.int<119> : !s8i, #cir.int<111> : !s8i, #cir.int<114> : !s8i, #cir.int<108> : !s8i, #cir.int<100> : !s8i], trailing_zeros> : !cir.array<!s8i x 6>]>
 
-// LLVM-DAG: @[[LINE_CONST:.*]] = private constant %struct.Line { %struct.Point { i32 1, i32 2 }, %struct.Point { i32 3, i32 4 } }
-// LLVM-DAG: @[[MATRIX_CONST:.*]] = private constant [2 x [6 x i8]] {{.*}}
+// LLVM-DAG: @[[LINE_CONST:.*]] = private unnamed_addr constant %struct.Line { %struct.Point { i32 1, i32 2 }, %struct.Point { i32 3, i32 4 } }
+// LLVM-DAG: @[[MATRIX_CONST:.*]] = private unnamed_addr constant [2 x [6 x i8]] {{.*}}
 
 // CIR-LABEL: cir.func{{.*}} @test_member_in_array
 // CIR:   %[[LINE:.*]] = cir.alloca "line" {{.*}} init : !cir.ptr<!rec_Line>
@@ -38,14 +38,14 @@ void test_member_in_array(void) {
 // LLVM:   %[[LINE:.*]] = alloca %struct.Line
 // LLVM:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // LLVM:   call void @llvm.memcpy{{.*}}(ptr align 4 %[[LINE]], ptr align 4 @[[LINE_CONST]]
-// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LINE]]{{.*}}i32 0, i32 0
+// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LINE]]{{.*}}i64 0
 // LLVM:   call void @llvm.memcpy
 
 // OGCG-LABEL: define{{.*}} @test_member_in_array
 // OGCG:   %[[LINE:.*]] = alloca %struct.Line
 // OGCG:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // OGCG:   call void @llvm.memcpy{{.*}}(ptr{{.*}} %[[LINE]], ptr{{.*}} @__const.test_member_in_array.line
-// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LINE]]{{.*}}i32 0, i32 0
+// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LINE]]{{.*}}i64 0
 // OGCG:   call void @llvm.memcpy
 
 // AggExprEmitter::VisitMemberExpr
@@ -65,14 +65,14 @@ void test_member_arrow_in_array(void) {
 // LLVM:   %[[PTR:.*]] = alloca ptr
 // LLVM:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // LLVM:   %[[LOADED:.*]] = load ptr{{.*}}%[[PTR]]
-// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LOADED]]{{.*}}i32 0, i32 0
+// LLVM:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LOADED]]{{.*}}i64 0
 // LLVM:   call void @llvm.memcpy
 
 // OGCG-LABEL: define{{.*}} @test_member_arrow_in_array
 // OGCG:   %[[PTR:.*]] = alloca ptr
 // OGCG:   %[[ARR:.*]] = alloca [1 x %struct.Point]
 // OGCG:   %[[LOADED:.*]] = load ptr{{.*}}%[[PTR]]
-// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}%struct.Line{{.*}}%[[LOADED]]{{.*}}i32 0, i32 0
+// OGCG:   %[[MEMBER:.*]] = getelementptr{{.*}}i8{{.*}}%[[LOADED]]{{.*}}i64 0
 // OGCG:   call void @llvm.memcpy
 
 // AggExprEmitter::VisitUnaryDeref

@@ -94,7 +94,7 @@ exit:
   ret void
 }
 
-; CHECK: loop not vectorized: We can vectorize this loop with a compressstore or expandload, but vectorization support is not implemented yet.
+; CHECK: vectorization is not possible
 
 ; Negative test: In this case the %idx is incremented when %cond.val != 0,
 ; but the store occurs when %cond.val > 100. The store mask does not match the
@@ -139,7 +139,7 @@ exit:
   ret void
 }
 
-; CHECK: loop not vectorized: We can vectorize this loop with a compressstore or expandload, but vectorization support is not implemented yet.
+; CHECK: vectorization is not possible
 
 ; Negative test: Simple early exit loop with a compressstore. This fails in VPlan handling for early exits.
 ; Note: The conditional induction is legal (this loop is rejected in early exit VPlan transforms).
@@ -208,38 +208,6 @@ exit:
   ret i64 %idx
 }
 
-; CHECK: loop not vectorized: Unsupported user of conditional induction found
-
-; Negative test: Matching an extended conditional induction index is not supported yet.
-; Note: We should be able to support this case by using the no-wrap flags on %idx.next.
-define void @test_compress_store_with_extended_index_with_nsw(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
-entry:
-  br label %for.body
-
-for.body:
-  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
-  %idx = phi i32 [ 0, %entry ], [ %idx.1, %for.inc ]
-  %src.ptr = getelementptr inbounds i32, ptr %src, i64 %iv
-  %load.src = load i32, ptr %src.ptr, align 4
-  %cmp = icmp slt i32 %load.src, %c
-  br i1 %cmp, label %if.then, label %for.inc
-
-if.then:
-  %dst.idx = sext i32 %idx to i64
-  %dst.ptr = getelementptr inbounds i32, ptr %dst, i64 %dst.idx
-  store i32 %load.src, ptr %dst.ptr, align 4
-  %idx.next = add nsw i32 %idx, 1
-  br label %for.inc
-
-for.inc:
-  %idx.1 = phi i32 [ %idx.next, %if.then ], [ %idx, %for.body ]
-  %iv.next = add nuw nsw i64 %iv, 1
-  %exitcond.not = icmp eq i64 %iv.next, %n
-  br i1 %exitcond.not, label %exit, label %for.body
-
-exit:
-  ret void
-}
 
 ; CHECK: loop not vectorized: Unsupported user of conditional induction found
 
@@ -272,10 +240,9 @@ exit:
   ret void
 }
 
-; CHECK: loop not vectorized: We can vectorize this loop with a compressstore or expandload, but vectorization support is not implemented yet.
+; CHECK: vectorization is not possible
 
 ; Negative test: Lowering unpredicated loads/stores to compresstore/expandload is not supported yet.
-; Note: This passes basic legality checks, but is rejected in early VPlan transforms.
 define void @unpredicated_load_of_conditional_induction(ptr noalias %tab, ptr noalias %cond, ptr noalias %out, ptr noalias %flag, i64 %n) {
 entry:
   br label %for.body
@@ -492,6 +459,70 @@ latch:
   %iv.next = add i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
   br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; CHECK: loop not vectorized: Unsupported user of conditional induction found
+
+; Negative test: Unsigned conditional increment requires zext that won't fold away with only `nsw`.
+define void @test_compress_store_with_zero_extended_index_with_nsw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %idx = phi i32 [ 0, %entry ], [ %idx.1, %for.inc ]
+  %src.ptr = getelementptr inbounds i32, ptr %src, i64 %iv
+  %load.src = load i32, ptr %src.ptr, align 4
+  %cmp = icmp slt i32 %load.src, %c
+  br i1 %cmp, label %if.then, label %for.inc
+
+if.then:
+  %dst.idx = zext i32 %idx to i64
+  %dst.ptr = getelementptr inbounds i32, ptr %dst, i64 %dst.idx
+  store i32 %load.src, ptr %dst.ptr, align 4
+  %idx.next = add nsw i32 %idx, 1
+  br label %for.inc
+
+for.inc:
+  %idx.1 = phi i32 [ %idx.next, %if.then ], [ %idx, %for.body ]
+  %iv.next = add nuw nsw i64 %iv, 1
+  %exitcond.not = icmp eq i64 %iv.next, %n
+  br i1 %exitcond.not, label %exit, label %for.body
+
+exit:
+  ret void
+}
+
+; CHECK: loop not vectorized: Unsupported user of conditional induction found
+
+; Negative test: Signed conditional increment requires sext that won't fold away with only `nuw`.
+define void @test_compress_store_with_sign_extended_index_with_nuw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %idx = phi i32 [ 0, %entry ], [ %idx.1, %for.inc ]
+  %src.ptr = getelementptr inbounds i32, ptr %src, i64 %iv
+  %load.src = load i32, ptr %src.ptr, align 4
+  %cmp = icmp slt i32 %load.src, %c
+  br i1 %cmp, label %if.then, label %for.inc
+
+if.then:
+  %dst.idx = sext i32 %idx to i64
+  %dst.ptr = getelementptr inbounds i32, ptr %dst, i64 %dst.idx
+  store i32 %load.src, ptr %dst.ptr, align 4
+  %idx.next = add nuw i32 %idx, 1
+  br label %for.inc
+
+for.inc:
+  %idx.1 = phi i32 [ %idx.next, %if.then ], [ %idx, %for.body ]
+  %iv.next = add nuw nsw i64 %iv, 1
+  %exitcond.not = icmp eq i64 %iv.next, %n
+  br i1 %exitcond.not, label %exit, label %for.body
 
 exit:
   ret void

@@ -288,6 +288,13 @@ def XOrINotCmpI :
           (ConstantLikeMatcher ConstantAttr<I1Attr, "1">)),
         (Arith_CmpIOp (InvertPredicate $pred), $a, $b)>;
 
+// not(cmpf(pred, a, b)) -> cmpf(~pred, a, b), where not(x) is xori(x, 1)
+def XOrINotCmpF :
+    Pat<(Arith_XOrIOp
+          (Arith_CmpFOp $pred, $a, $b, $fastmath),
+          (ConstantLikeMatcher ConstantAttr<I1Attr, "1">)),
+        (Arith_CmpFOp (InvertPredicate $pred), $a, $b, $fastmath)>;
+
 // xor extui(x), extui(y) -> extui(xor(x,y))
 // XOR preserves nneg only if both operands are non-negative: xor of two values
 // with sign bit 0 has sign bit 0.
@@ -521,17 +528,27 @@ def TruncIShrSIToTrunciShrUI :
 // TruncFOp
 //===----------------------------------------------------------------------===//
 
-// truncf(sitofp(x)) -> sitofp(x) if default rounding mode.
+// An inexact intermediate conversion rounds twice and may change the result.
+def IsExactSIToFP :
+    Constraint<CPred<"isExactIntToFPCast($0, $1, /*isSigned=*/true)">,
+               "exact sitofp">;
+def IsExactUIToFP :
+    Constraint<CPred<"isExactIntToFPCast($0, $1, /*isSigned=*/false)">,
+               "exact uitofp">;
+
+// truncf(sitofp(x)) -> sitofp(x) if default rounding mode and sitofp is exact.
 def TruncFSIToFPToSIToFP :
     Pat<(Arith_TruncFOp:$tr (Arith_SIToFPOp:$fp $x), $rmf, $fmf),
         (Arith_SIToFPOp $x),
-        [(Constraint<CPred<"$0 == nullptr">, "default rounding mode"> $rmf)]>;
+        [(Constraint<CPred<"$0 == nullptr">, "default rounding mode"> $rmf),
+         (IsExactSIToFP $x, $fp)]>;
 
-// truncf(uitofp(x)) -> uitofp(x) if default rounding mode.
+// truncf(uitofp(x)) -> uitofp(x) if default rounding mode and uitofp is exact.
 def TruncFUIToFPToUIToFP :
     Pat<(Arith_TruncFOp:$tr (Arith_UIToFPOp:$fp $x, $nneg), $rmf, $fmf),
         (Arith_UIToFPOp $x, $nneg),
-        [(Constraint<CPred<"$0 == nullptr">, "default rounding mode"> $rmf)]>;
+        [(Constraint<CPred<"$0 == nullptr">, "default rounding mode"> $rmf),
+         (IsExactUIToFP $x, $fp)]>;
 
 //===----------------------------------------------------------------------===//
 // SIToFPOp

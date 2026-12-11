@@ -338,6 +338,13 @@ td_library(
     includes = ["include"],
 )
 
+td_library(
+    name = "BuiltinsHexagonDepTdFiles",
+    srcs = ["include/clang/Basic/BuiltinsHexagonDep.td"],
+    includes = ["include"],
+    deps = [":BuiltinsBaseTdFiles"],
+)
+
 gentbl_cc_library(
     name = "basic_builtins_aarch64_gen",
     tbl_outs = {"include/clang/Basic/BuiltinsAArch64.inc": ["-gen-clang-builtins"]},
@@ -392,7 +399,10 @@ gentbl_cc_library(
     tbl_outs = {"include/clang/Basic/BuiltinsHexagon.inc": ["-gen-clang-builtins"]},
     tblgen = ":clang-tblgen",
     td_file = "include/clang/Basic/BuiltinsHexagon.td",
-    deps = [":BuiltinsBaseTdFiles"],
+    deps = [
+        ":BuiltinsBaseTdFiles",
+        ":BuiltinsHexagonDepTdFiles",
+    ],
 )
 
 gentbl_cc_library(
@@ -868,6 +878,7 @@ cc_library(
     name = "config",
     hdrs = [
         "include/clang/Basic/Version.inc",
+        "include/clang/Config/clang-config.h",
         "include/clang/Config/config.h",
     ],
     defines = select({
@@ -1493,7 +1504,7 @@ cc_library(
 
 cc_library(
     name = "testing",
-    testonly = 1,
+    testonly = True,
     srcs = glob([
         "lib/Testing/*.cpp",
     ]),
@@ -2195,6 +2206,15 @@ cc_library(
     ],
 )
 
+gentbl_cc_library(
+    name = "codegen_cl_options_gen",
+    strip_include_prefix = "lib/CodeGen",
+    tbl_outs = {"lib/CodeGen/CodeGenCLOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "lib/CodeGen/CodeGenCLOptions.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_library(
     name = "codegen",
     srcs = glob(
@@ -2222,6 +2242,7 @@ cc_library(
         ":basic_riscv_andes_vector_builtin_cg_gen",
         ":basic_riscv_sifive_vector_builtin_cg_gen",
         ":basic_riscv_vector_builtin_cg_gen",
+        ":codegen_cl_options_gen",
         ":codegen_utils",
         ":driver",
         ":frontend",
@@ -2257,6 +2278,7 @@ cc_library(
         "//llvm:MC",
         "//llvm:ObjCARC",
         "//llvm:Object",
+        "//llvm:Option",
         "//llvm:Passes",
         "//llvm:Plugins",
         "//llvm:ProfileData",
@@ -2316,6 +2338,7 @@ cc_library(
     ]),
     includes = ["include"],
     deps = [
+        ":config",
         "//llvm:Support",
     ],
 )
@@ -2521,15 +2544,21 @@ filegroup(
     ],
 )
 
+gentbl_cc_library(
+    name = "CIndexTestOptsTableGen",
+    strip_include_prefix = "tools/c-index-test",
+    tbl_outs = {"tools/c-index-test/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/c-index-test/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "c-index-test",
-    testonly = 1,
+    testonly = True,
     srcs = [
         "tools/c-index-test/c-index-test.c",
         "tools/c-index-test/core_main.cpp",
-    ],
-    copts = [
-        "-Wno-uninitialized",
     ],
     local_defines = select({
         "//third-party:llvm_libxml2_enabled": ["CLANG_HAVE_LIBXML=1"],
@@ -2537,6 +2566,7 @@ cc_binary(
     }),
     stamp = 0,
     deps = [
+        ":CIndexTestOptsTableGen",
         ":ast",
         ":basic",
         ":codegen",
@@ -2550,6 +2580,7 @@ cc_binary(
         ":unified_symbol_resolution",
         "//llvm:Core",
         "//llvm:MC",
+        "//llvm:Option",
         "//llvm:Support",
         "//third-party:libxml2",
     ],
@@ -2571,25 +2602,46 @@ cc_library(
     ],
 )
 
+gentbl_cc_library(
+    name = "APINotesTestOptsTableGen",
+    strip_include_prefix = "tools/apinotes-test",
+    tbl_outs = {"tools/apinotes-test/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/apinotes-test/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "apinotes-test",
-    testonly = 1,
+    testonly = True,
     srcs = ["tools/apinotes-test/APINotesTest.cpp"],
     stamp = 0,
     deps = [
+        ":APINotesTestOptsTableGen",
         ":apinotes",
+        "//llvm:Option",
         "//llvm:Support",
     ],
 )
 
+gentbl_cc_library(
+    name = "ClangImportTestOptsTableGen",
+    strip_include_prefix = "tools/clang-import-test",
+    tbl_outs = {"tools/clang-import-test/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-import-test/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-import-test",
-    testonly = 1,
+    testonly = True,
     srcs = glob([
         "tools/clang-import-test/*.cpp",
     ]),
     stamp = 0,
     deps = [
+        ":ClangImportTestOptsTableGen",
         ":ast",
         ":basic",
         ":codegen",
@@ -2598,6 +2650,7 @@ cc_binary(
         ":lex",
         ":parse",
         "//llvm:Core",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
     ],
@@ -2672,19 +2725,19 @@ cc_binary(
 
 filegroup(
     name = "exploded_graph_rewriter",
-    testonly = 1,
+    testonly = True,
     data = ["utils/analyzer/exploded-graph-rewriter.py"],
 )
 
 filegroup(
     name = "module-deps-to-rsp",
-    testonly = 1,
+    testonly = True,
     data = ["utils/module-deps-to-rsp.py"],
 )
 
 filegroup(
     name = "hmaptool",
-    testonly = 1,
+    testonly = True,
     data = ["utils/hmaptool/hmaptool"],
 )
 
@@ -2734,13 +2787,24 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "ClangDiffOptsTableGen",
+    strip_include_prefix = "tools/clang-diff",
+    tbl_outs = {"tools/clang-diff/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-diff/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-diff",
     srcs = glob(["tools/clang-diff/*.cpp"]),
     stamp = 0,
     deps = [
+        ":ClangDiffOptsTableGen",
         ":ast-diff",
         ":tooling",
+        "//llvm:Option",
         "//llvm:Support",
     ],
 )
@@ -2862,6 +2926,7 @@ cc_binary(
     deps = [
         ":basic",
         ":config",
+        ":driver",
         ":frontend",
         ":interpreter",
         ":lex",
@@ -3132,6 +3197,7 @@ cc_library(
         "//llvm:Support",
         "//mlir:CallOpInterfaces",
         "//mlir:ControlFlowInterfaces",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:LoopLikeInterface",
         "//mlir:Support",
@@ -3171,6 +3237,7 @@ cc_library(
         ":cir_interfaces",
         "//llvm:Core",
         "//llvm:Support",
+        "//llvm:TargetParser",
         "//mlir:BytecodeOpInterface",
         "//mlir:CallOpInterfaces",
         "//mlir:ControlFlowInterfaces",
@@ -3196,9 +3263,12 @@ cc_library(
     deps = [
         ":MLIRCIRTypeConstraintsIncGen",
         ":cir_dialect",
+        "//llvm:Support",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:OpenACCDialect",
         "//mlir:OpenACCOpsIncGen",
+        "//mlir:OpenACCUtils",
     ],
 )
 
@@ -3243,6 +3313,7 @@ cc_library(
         ":cir_dialect",
         "//llvm:Support",
         "//mlir:Analysis",
+        "//mlir:ControlFlowInterfaces",
         "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:SideEffectInterfaces",
@@ -3441,6 +3512,7 @@ cc_library(
         ":cir_target_lowering",
         ":cir_transforms",
         "//llvm:Core",
+        "//llvm:FrontendOffloading",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//llvm:TransformUtils",
@@ -3452,6 +3524,7 @@ cc_library(
         "//mlir:IR",
         "//mlir:LLVMCommonConversion",
         "//mlir:LLVMDialect",
+        "//mlir:LLVMIRTransforms",
         "//mlir:LLVMToLLVMIRTranslation",
         "//mlir:OpenMPDialect",
         "//mlir:OpenMPToLLVM",

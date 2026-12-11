@@ -12,9 +12,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Lower/MultiImageFortran.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Lower/AbstractConverter.h"
+#include "flang/Lower/ConvertExprToHLFIR.h"
 #include "flang/Lower/Support/Utils.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
+#include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Parser/parse-tree.h"
@@ -476,12 +479,58 @@ mlir::Value Fortran::lower::genAllocateCoarray(
     uniqName = converter.mangleName(sym);
   mif::AllocCoarrayOp::create(builder, loc, addr, uniqName, lcobounds,
                               ucobounds, stat, errmsg);
+  if (const auto *details =
+          sym.GetUltimate()
+              .detailsIf<Fortran::semantics::ObjectEntityDetails>()) {
+    if (details->init()) {
+      Fortran::lower::SymMap symMap;
+      Fortran::lower::StatementContext stmtCtx;
+      hlfir::Entity initVal = Fortran::lower::convertExprToHLFIR(
+          loc, converter, *details->init(), symMap, stmtCtx);
+      hlfir::Entity base{addr};
+      base = hlfir::derefPointersAndAllocatables(loc, builder, base);
+      hlfir::AssignOp::create(builder, loc, initVal, base);
+      stmtCtx.finalizeAndPop();
+      // Insert post-init synchronization to prevent data races
+      // on subsequent cross-image coindexed access.
+      // TODO: Post-init synchronization for nonallocatable save coarrays can
+      //       and should easily be factored into a single synchronization at
+      //       startup.
+      mif::SyncAllOp::create(builder, loc, /*stat=*/mlir::Value{},
+                             /*errmsg=*/mlir::Value{});
+    }
+  }
+  if (hasStat)
+    return fir::LoadOp::create(builder, loc, stat);
   return stat;
+}
+
+/// Does any cobound of \p sym reference a variable or a function? Such
+/// cobounds are determined on entry to the procedure or BLOCK construct
+/// (F2023 8.5.6.3 p3) and cannot be evaluated at program startup.
+static bool
+hasCoboundsReferencingSymbols(const Fortran::semantics::Symbol &sym) {
+  const auto *object =
+      sym.GetUltimate().detailsIf<Fortran::semantics::ObjectEntityDetails>();
+  if (!object)
+    return false;
+  auto referencesSymbols = [](const Fortran::semantics::Bound &bound) {
+    const auto &expr = bound.GetExplicit();
+    return expr && !Fortran::evaluate::CollectSymbols(*expr).empty();
+  };
+  return llvm::any_of(object->coshape(),
+                      [&](const Fortran::semantics::ShapeSpec &spec) {
+                        return referencesSymbols(spec.lbound()) ||
+                               referencesSymbols(spec.ubound());
+                      });
 }
 
 void Fortran::lower::genAllocateNonAllocatableSaveCoarray(
     Fortran::lower::AbstractConverter &converter, mlir::Location loc,
     const semantics::Symbol &sym, mlir::Value addr) {
+  if (hasCoboundsReferencingSymbols(sym))
+    TODO(loc, "coarray: SAVE coarray with cobounds referencing variables or "
+              "functions");
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   mlir::ModuleOp mod = builder.getModule();
   mlir::IRMapping mapping;
