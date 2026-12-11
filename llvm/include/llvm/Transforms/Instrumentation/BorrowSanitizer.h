@@ -18,20 +18,10 @@
 
 namespace llvm {
 
-struct BorrowSanitizerOptions {
-  BorrowSanitizerOptions() = default;
-};
-
 /// Module pass that instruments functions with BorrowSanitizer provenance
 /// tracking and aliasing checks.
 struct BorrowSanitizerPass : public RequiredPassInfoMixin<BorrowSanitizerPass> {
-  BorrowSanitizerPass(BorrowSanitizerOptions Options = BorrowSanitizerOptions())
-      : Options(Options) {}
-
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
-
-private:
-  BorrowSanitizerOptions Options;
 };
 
 } // namespace llvm
