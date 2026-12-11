@@ -24,6 +24,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/BinaryFormat/COFF.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/MC/StringTableBuilder.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileOutputBuffer.h"
@@ -112,6 +113,22 @@ public:
       // lowest 4 bytes usually being the timestamp in little-endian order).
       // Consider storing the full 8 bytes computed by xxh3_64bits here.
       fillEntry(d, COFF::IMAGE_DEBUG_TYPE_REPRO, 0, 0, 0);
+    }
+  }
+
+  void getFixups(const COFFLinkerContext &linkerCtx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    uint32_t entryRVA = getRVA();
+    for (auto [type, payload] : records) {
+      if (type == COFF::IMAGE_DEBUG_TYPE_CODEVIEW) {
+        // FIXUP records describe image addresses, so record AddressOfRawData
+        // rather than PointerToRawData, which is a file offset.
+        uint32_t siteRVA =
+            entryRVA + offsetof(debug_directory, AddressOfRawData);
+        out.emplace_back(getAddr32NBRelocType(linkerCtx.config.machine), 0,
+                         siteRVA, payload->getRVA());
+      }
+      entryRVA += sizeof(debug_directory);
     }
   }
 
@@ -260,7 +277,8 @@ private:
   void writeBuildId();
   void writePEChecksum();
   void sortSections();
-  template <typename T> void sortExceptionTable(ChunkRange &exceptionTable);
+  template <typename T>
+  void sortExceptionTable(const ChunkRange &exceptionTable);
   void sortExceptionTables();
   void sortCRTSectionChunks(std::vector<Chunk *> &chunks);
   void addSyntheticIdata();
@@ -1599,11 +1617,21 @@ void Writer::createSymbolAndStringTable() {
   // solution where discardable sections have long names preserved and
   // non-discardable sections have their names truncated, to ensure that any
   // section which is mapped at runtime also has its name mapped at runtime.
+
+  // LLVM offloading sections are an exception: sections prefixed with ".llvm."
+  // or "llvm_" contain LLVM-specific metadata and bitcode that are only
+  // consumed by LLVM tools and libraries. These consumers resolve a loaded
+  // DLL handle to its corresponding file on disk and use LLVM's COFF reader to
+  // locate and read the sections by their full names. Since these sections are
+  // never consumed directly from the mapped image or by standard Windows
+  // tooling, their full names are preserved in the string table.
   SmallVector<OutputSection *> longNameSections;
   for (OutputSection *sec : ctx.outputSections) {
     if (sec->name.size() <= COFF::NameSize)
       continue;
-    if ((sec->header.Characteristics & IMAGE_SCN_MEM_DISCARDABLE) == 0)
+    if ((sec->header.Characteristics & IMAGE_SCN_MEM_DISCARDABLE) == 0 &&
+        !((sec->name).starts_with(".llvm.") ||
+          (sec->name).starts_with("llvm_")))
       continue;
     if (ctx.config.warnLongSectionNames) {
       Warn(ctx)
@@ -2734,7 +2762,7 @@ void Writer::writeBuildId() {
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.
 template <typename T>
-void Writer::sortExceptionTable(ChunkRange &exceptionTable) {
+void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   if (!exceptionTable.first)
     return;
 
@@ -2751,9 +2779,45 @@ void Writer::sortExceptionTable(ChunkRange &exceptionTable) {
                << " is not a multiple of " << sizeof(T);
   }
 
-  parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
-                                  reinterpret_cast<T *>(end)),
-               [](const T &a, const T &b) { return a.begin < b.begin; });
+  auto compareByBegin = [](const T &a, const T &b) {
+    return a.begin < b.begin;
+  };
+
+  // If the FIXUP stream isn't requested, sort in place to avoid allocating
+  // a copy and a permutation map. The FIXUP stream needs that map to describe
+  // the final RVAs of relocations within .pdata entries.
+  if (!ctx.config.emitFixupStream()) {
+    parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
+                                    reinterpret_cast<T *>(end)),
+                 compareByBegin);
+    return;
+  }
+
+  // Entries can share a begin address, so carry their identities through
+  // the sort rather than matching them by address afterward.
+  MutableArrayRef<T> entries(reinterpret_cast<T *>(begin),
+                             (end - begin) / sizeof(T));
+  struct IndexedEntry {
+    T entry;
+    uint32_t oldIndex;
+  };
+  std::vector<IndexedEntry> sorted;
+  sorted.reserve(entries.size());
+  for (auto [i, entry] : llvm::enumerate(entries))
+    sorted.push_back({entry, static_cast<uint32_t>(i)});
+
+  parallelSort(sorted.begin(), sorted.end(),
+               [&](const IndexedEntry &a, const IndexedEntry &b) {
+                 return compareByBegin(a.entry, b.entry);
+               });
+
+  COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
+                                      std::vector<uint32_t>(entries.size())};
+  for (auto [i, entry] : llvm::enumerate(sorted)) {
+    entries[i] = entry.entry;
+    map.oldToNew[entry.oldIndex] = static_cast<uint32_t>(i);
+  }
+  ctx.pdataSortMaps.push_back(std::move(map));
 }
 
 // Sort .pdata section contents according to PE/COFF spec 5.5.

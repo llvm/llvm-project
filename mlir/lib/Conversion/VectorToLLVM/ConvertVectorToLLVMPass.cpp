@@ -73,7 +73,7 @@ void ConvertVectorToLLVMPass::runOnOperation() {
       // the Vector dialect (and should not depend on LLVM).
       populateVectorContractToMatrixMultiply(patterns);
     }
-    populateVectorMaskOpLoweringPatterns(patterns);
+    populateVectorCreateMaskAndConstantMaskOpLoweringPatterns(patterns);
     populateVectorShapeCastLoweringPatterns(patterns);
     populateVectorInterleaveLoweringPatterns(patterns);
     populateVectorTransposeLoweringPatterns(patterns, vectorTransposeLowering);

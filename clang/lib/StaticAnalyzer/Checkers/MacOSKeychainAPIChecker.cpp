@@ -571,7 +571,7 @@ ProgramStateRef MacOSKeychainAPIChecker::checkPointerEscape(
 
   for (auto I : State->get<AllocatedData>()) {
     SymbolRef Sym = I.first;
-    if (Escaped.count(Sym))
+    if (Escaped.contains(Sym))
       State = State->remove<AllocatedData>(Sym);
 
     // This checker is special. Most checkers in fact only track symbols of
@@ -592,7 +592,7 @@ ProgramStateRef MacOSKeychainAPIChecker::checkPointerEscape(
     //
     if (const auto *SD = dyn_cast<SymbolDerived>(Sym)) {
       SymbolRef ParentSym = SD->getParentSymbol();
-      if (Escaped.count(ParentSym))
+      if (Escaped.contains(ParentSym))
         State = State->remove<AllocatedData>(Sym);
     }
   }

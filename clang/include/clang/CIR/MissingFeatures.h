@@ -46,7 +46,6 @@ struct MissingFeatures {
   // Load/store attributes
   static bool opLoadEmitScalarRangeCheck() { return false; }
   static bool opLoadRangeNoundefMetadata() { return false; }
-  static bool opLoadStoreTbaa() { return false; }
   static bool opLoadStoreAtomic() { return false; }
   static bool opLoadStoreObjC() { return false; }
 
@@ -72,8 +71,6 @@ struct MissingFeatures {
   static bool opFuncMultiVersioning() { return false; }
   static bool opFuncOperandBundles() { return false; }
   static bool opFuncParameterAttributes() { return false; }
-  static bool opFuncReadOnly() { return false; }
-  static bool opFuncWillReturn() { return false; }
   static bool opFuncPreferredAlignment() { return false; }
   static bool setLLVMFunctionFEnvAttributes() { return false; }
 
@@ -82,7 +79,6 @@ struct MissingFeatures {
   static bool opCallBitcastArg() { return false; }
   static bool opCallReturn() { return false; }
   static bool opCallCallConv() { return false; }
-  static bool opCallThunkTailHint() { return false; }
   static bool opCallInAlloca() { return false; }
   static bool opCallAttrs() { return false; }
   static bool opCallInvokeAttrs() { return false; }
@@ -166,7 +162,6 @@ struct MissingFeatures {
   static bool aarch64SIMDIntrinsics() { return false; }
   static bool aarch64SMEIntrinsics() { return false; }
   static bool aarch64SVEIntrinsics() { return false; }
-  static bool aarch64TblBuiltinExpr() { return false; }
   static bool abiArgInfo() { return false; }
   static bool addAutoInitAnnotation() { return false; }
   static bool addHeapAllocSiteMetadata() { return false; }
@@ -251,6 +246,7 @@ struct MissingFeatures {
   static bool intrinsicElementTypeSupport() { return false; }
   static bool isTrivialCtorOrDtor() { return false; }
   static bool loopInfoStack() { return false; }
+  static bool loopParallelAccesses() { return false; }
   static bool lowerAggregateLoadStore() { return false; }
   static bool lowerModeOptLevel() { return false; }
   static bool makeTripleAlwaysPresent() { return false; }
@@ -273,6 +269,7 @@ struct MissingFeatures {
   static bool openMPRequiresUnifiedSharedMemory() { return false; }
   static bool sycl() { return false; }
   static bool opTBAA() { return false; }
+  static bool tbaaNewStructPath() { return false; }
   static bool peepholeProtection() { return false; }
   static bool pgoUse() { return false; }
   static bool pointerAuthentication() { return false; }
@@ -281,7 +278,8 @@ struct MissingFeatures {
   static bool returnValueSlotFeatures() { return false; }
   static bool riscvVectorKinds() { return false; }
   static bool runCleanupsScope() { return false; }
-  static bool s390xVisibleVectorABI() { return false; }
+  static bool s390xVectorABIVaArg() { return false; }
+  static bool s390xVectorABIVarArgs() { return false; }
   static bool sanitizers() { return false; }
   static bool setDLLStorageClass() { return false; }
   static bool setNonGC() { return false; }
@@ -304,8 +302,8 @@ struct MissingFeatures {
   static bool vectorConstants() { return false; }
   static bool vlas() { return false; }
   static bool vtableEmitMetadata() { return false; }
-  static bool vtableRelativeLayout() { return false; }
   static bool writebacks() { return false; }
+  static bool zosTargetCIRGenInfo() { return false; }
   static bool msvcCXXPersonality() { return false; }
   static bool functionUsesSEHTry() { return false; }
   static bool nothrowAttr() { return false; }

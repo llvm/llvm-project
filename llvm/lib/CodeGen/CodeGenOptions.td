@@ -680,6 +680,12 @@ defm : BoolField<"enable-implicit-null-checks", "false",
   "Fold null checks into faulting memory operations">;
 defm : OptionalBoolField<"enable-ipra",
   "Enable interprocedural register allocation to reduce load/store at procedure calls">;
+defm : FlagOrEnumField<"enable-machine-outliner", "RunOutliner", "",
+  "always,optimistic-pgo,conservative-pgo,never",
+  ["RunOutliner::AlwaysOutline", "RunOutliner::OptimisticPGO",
+   "RunOutliner::ConservativePGO", "RunOutliner::NeverOutline"],
+  "RunOutliner::AlwaysOutline",
+  "Enable the machine outliner: =always for all functions, =optimistic-pgo or =conservative-pgo for cold code only, assuming code without profile data is cold or hot, =never to disable">;
 defm : OptionalBoolField<"enable-pipeliner",
   "Enable the MachinePipeliner (overrides the target's default)">;
 defm : EnumField<"function-splitting", "std::optional<FunctionSplittingMode>", "std::nullopt",

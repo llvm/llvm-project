@@ -931,7 +931,8 @@ collectThrowingCalls(mlir::Region &region,
     // A musttail call is never an invoke. LLVM has no musttail invoke, and
     // the tail call replaces the frame the cleanup would have run in, so
     // there is nothing left to unwind through.
-    if (!callOp.getNothrow() && !callOp.getMusttail())
+    if (!callOp.getNothrow() &&
+        callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       callsToRewrite.push_back(callOp);
   });
 }
@@ -1078,7 +1079,7 @@ public:
       if (!isa<cir::ReturnOp>(op))
         return false;
       auto callOp = dyn_cast_if_present<cir::CallOp>(op->getPrevNode());
-      return !callOp || !callOp.getMusttail();
+      return !callOp || callOp.getTailCallKind() != cir::TailCallKind::MustTail;
     };
 
     // Lambda to walk a loop and collect only returns and gotos.
@@ -1287,21 +1288,12 @@ public:
         {
           mlir::OpBuilder::InsertionGuard guard(rewriter);
           rewriter.setInsertionPoint(exitOp);
-          cir::StoreOp::create(rewriter, loc, operand, alloca,
-                               /*isVolatile=*/false,
-                               /*isNontemporal=*/false,
-                               /*alignment=*/mlir::IntegerAttr(),
-                               cir::SyncScopeKindAttr(), cir::MemOrderAttr());
+          cir::StoreOp::create(rewriter, loc, operand, alloca);
         }
 
         // Reload the value from the temporary alloca in the destination block.
         rewriter.setInsertionPointToEnd(destBlock);
-        auto loaded =
-            cir::LoadOp::create(rewriter, loc, alloca, /*isDeref=*/false,
-                                /*isVolatile=*/false, /*isNontemporal=*/false,
-                                /*alignment=*/mlir::IntegerAttr(),
-                                cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-                                /*invariant=*/false);
+        auto loaded = cir::LoadOp::create(rewriter, loc, alloca);
         returnValues.push_back(loaded);
       }
     }
@@ -1645,12 +1637,7 @@ public:
         rewriter.setInsertionPointToEnd(exitBlock);
 
         // Load the destination slot value.
-        auto slotValue =
-            cir::LoadOp::create(rewriter, loc, destSlot, /*isDeref=*/false,
-                                /*isVolatile=*/false, /*isNontemporal=*/false,
-                                /*alignment=*/mlir::IntegerAttr(),
-                                cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-                                /*invariant=*/false);
+        auto slotValue = cir::LoadOp::create(rewriter, loc, destSlot);
 
         // Create destination blocks for each exit and collect switch case info.
         llvm::SmallVector<mlir::APInt, 8> caseValues;
@@ -1677,11 +1664,7 @@ public:
           rewriter.setInsertionPoint(exit.exitOp);
           auto destIdConst = cir::ConstantOp::create(
               rewriter, loc, cir::IntAttr::get(s32Type, exit.destinationId));
-          cir::StoreOp::create(rewriter, loc, destIdConst, destSlot,
-                               /*isVolatile=*/false,
-                               /*isNontemporal=*/false,
-                               /*alignment=*/mlir::IntegerAttr(),
-                               cir::SyncScopeKindAttr(), cir::MemOrderAttr());
+          cir::StoreOp::create(rewriter, loc, destIdConst, destSlot);
           rewriter.replaceOpWithNewOp<cir::BrOp>(exit.exitOp, cleanupEntry);
 
           // If the exit terminator creation failed, we're going to end up with
@@ -1832,8 +1815,10 @@ public:
     // A body with no exits at all only happens when every path out of it is a
     // musttail return, which leaves the function without running the cleanup.
     bool hasMustTailCall = false;
-    cleanupOp.getBodyRegion().walk(
-        [&](cir::CallOp callOp) { hasMustTailCall |= callOp.getMusttail(); });
+    cleanupOp.getBodyRegion().walk([&](cir::CallOp callOp) {
+      hasMustTailCall |=
+          callOp.getTailCallKind() == cir::TailCallKind::MustTail;
+    });
     assert((!exits.empty() || hasMustTailCall) &&
            "cleanup scope body has no exit");
 #endif

@@ -190,12 +190,17 @@ struct GPULaunchKernelConversion
                                     ? RTNAME_STRING(CUFLaunchCooperativeKernel)
                                     : RTNAME_STRING(CUFLaunchKernel);
       auto funcOp = mod.lookupSymbol<mlir::LLVM::LLVMFuncOp>(fctName);
-      auto funcTy = mlir::LLVM::LLVMFunctionType::get(
-          voidTy,
-          {ptrTy, llvmIntPtrType, llvmIntPtrType, llvmIntPtrType,
-           llvmIntPtrType, llvmIntPtrType, llvmIntPtrType, ptrTy, i32Ty, ptrTy,
-           ptrTy},
-          /*isVarArg=*/false);
+      llvm::SmallVector<mlir::Type> argTypes{
+          ptrTy,          llvmIntPtrType, llvmIntPtrType, llvmIntPtrType,
+          llvmIntPtrType, llvmIntPtrType, llvmIntPtrType, ptrTy,
+          i32Ty,          ptrTy,          ptrTy};
+      // CUFLaunchKernel is told whether the kernel comes from a CUF kernel
+      // directive or is a kernel subroutine, so that the runtime can wait for
+      // each kind on request.
+      if (!isGridGlobal)
+        argTypes.push_back(i32Ty);
+      auto funcTy = mlir::LLVM::LLVMFunctionType::get(voidTy, argTypes,
+                                                      /*isVarArg=*/false);
       auto cufLaunchKernel =
           mlir::SymbolRefAttr::get(mod.getContext(), fctName);
       if (!funcOp) {
@@ -215,13 +220,25 @@ struct GPULaunchKernelConversion
         stream = adaptor.getAsyncDependencies().front();
       }
 
-      mlir::LLVM::CallOp::create(
-          rewriter, loc, funcTy, cufLaunchKernel,
-          mlir::ValueRange{kernelPtr, adaptor.getGridSizeX(),
-                           adaptor.getGridSizeY(), adaptor.getGridSizeZ(),
-                           adaptor.getBlockSizeX(), adaptor.getBlockSizeY(),
-                           adaptor.getBlockSizeZ(), stream, dynamicMemorySize,
-                           kernelArgs, nullPtr});
+      llvm::SmallVector<mlir::Value> args{kernelPtr,
+                                          adaptor.getGridSizeX(),
+                                          adaptor.getGridSizeY(),
+                                          adaptor.getGridSizeZ(),
+                                          adaptor.getBlockSizeX(),
+                                          adaptor.getBlockSizeY(),
+                                          adaptor.getBlockSizeZ(),
+                                          stream,
+                                          dynamicMemorySize,
+                                          kernelArgs,
+                                          nullPtr};
+      if (!isGridGlobal) {
+        bool isCUFKernel =
+            op.getKernelName().getValue().contains(cudaKernelInfix);
+        args.push_back(mlir::LLVM::ConstantOp::create(
+            rewriter, loc, i32Ty,
+            rewriter.getIntegerAttr(i32Ty, isCUFKernel ? 1 : 0)));
+      }
+      mlir::LLVM::CallOp::create(rewriter, loc, funcTy, cufLaunchKernel, args);
       rewriter.eraseOp(op);
     }
 

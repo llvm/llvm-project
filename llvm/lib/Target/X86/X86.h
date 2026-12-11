@@ -253,7 +253,8 @@ FunctionPass *createX86LowerTileCopyLegacyPass();
 /// Return a pass that inserts int3 at the end of the function if it ends with a
 /// CALL instruction. The pass does the same for each funclet as well. This
 /// ensures that the open interval of function start and end PCs contains all
-/// return addresses for the benefit of the Windows x64 unwinder.
+/// return addresses for the benefit of the Windows x64 unwinder. Also inserts
+/// padding where a call's return address would cross an EH boundary.
 class X86AvoidTrailingCallPass
     : public RequiredPassInfoMixin<X86AvoidTrailingCallPass> {
 public:
@@ -455,7 +456,14 @@ public:
 FunctionPass *createX86LowerAMXIntrinsicsLegacyPass();
 
 /// Capacity check and sub-fragment splitting for Win x64 Unwind V3.
-FunctionPass *createX86WinEHUnwindV3Pass();
+class X86WinEHUnwindV3Pass
+    : public RequiredPassInfoMixin<X86WinEHUnwindV3Pass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createX86WinEHUnwindV3LegacyPass();
 
 /// Returns true when \p MF must use Windows x64 Unwind V3: the module is in V3
 /// mode, or the function needs an unwind table and may use EGPR (R16-R31),
@@ -571,7 +579,7 @@ void initializeX86TileConfigLegacyPass(PassRegistry &);
 void initializeX86WinEHUnwindV2LegacyPass(PassRegistry &);
 void initializeX86PreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeX86PostLegalizerCombinerLegacyPass(PassRegistry &);
-void initializeX86WinEHUnwindV3Pass(PassRegistry &);
+void initializeX86WinEHUnwindV3LegacyPass(PassRegistry &);
 
 namespace X86AS {
 enum : unsigned {

@@ -434,7 +434,7 @@ public:
   /// using a callback. If the callback returns true, keep iterating, else abort
   /// the iteration.
   void ForEachEnumerator(
-      std::function<bool(const CompilerType &integer_type, ConstString name,
+      std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                          const llvm::APSInt &value)> const &callback) const;
 
   uint32_t GetNumFields() const;

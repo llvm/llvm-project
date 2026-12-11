@@ -236,7 +236,9 @@ add_fp_unittest(
   DEPENDS
     libc.src.stdio.sprintf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
     libc.src.__support.printf_core.printf_config
+    libc.src.__support.sign
     libc.include.inttypes
     ${wchar_deps}
   COMPILE_OPTIONS
@@ -623,6 +625,34 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       libc.src.unistd.unlink
       libc.test.UnitTest.ErrnoCheckingTest
       libc.test.UnitTest.ErrnoSetterMatcher
+  )
+
+  add_libc_test(
+    renameat2_test
+    SUITE
+      libc-stdio-tests
+    SRCS
+      renameat2_test.cpp
+    DEPENDS
+      libc.hdr.errno_macros
+      libc.hdr.fcntl_macros
+      libc.hdr.stdio_macros
+      libc.hdr.sys_stat_macros
+      libc.hdr.types.size_t
+      libc.hdr.types.ssize_t
+      libc.hdr.unistd_macros
+      libc.src.__support.CPP.scope
+      libc.src.__support.libc_errno
+      libc.src.fcntl.open
+      libc.src.stdio.renameat2
+      libc.src.unistd.access
+      libc.src.unistd.close
+      libc.src.unistd.read
+      libc.src.unistd.unlink
+      libc.src.unistd.write
+      libc.test.UnitTest.ErrnoCheckingTest
+      libc.test.UnitTest.ErrnoSetterMatcher
+      libc.test.UnitTest.MemoryMatcher
   )
 
   add_libc_test(

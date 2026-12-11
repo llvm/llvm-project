@@ -828,10 +828,8 @@ std::optional<CompilerType> DILParser::ParseBuiltinType() {
     lldb::TargetSP target_sp = m_exe_ctx.GetTargetSP();
     if (!target_sp)
       return {};
-    ConstString const_type_name(type_name);
     for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-      if (auto compiler_type =
-              type_system_sp->GetBuiltinTypeByName(const_type_name))
+      if (auto compiler_type = type_system_sp->GetBuiltinTypeByName(type_name))
         return compiler_type;
   }
 

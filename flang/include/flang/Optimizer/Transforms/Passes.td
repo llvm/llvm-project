@@ -215,6 +215,14 @@ def FIRToMemRef : Pass<"fir-to-memref", "::mlir::func::FuncOp"> {
   }];
   let dependentDialects = ["fir::FIROpsDialect", "mlir::arith::ArithDialect",
                            "mlir::memref::MemRefDialect"];
+  let options = [
+    Option<"preserveLogicalOps", "preserve-logical-ops", "bool",
+           /*default=*/"false",
+           "Leave fir.logical_and, fir.logical_or, fir.eqv and fir.neqv on "
+           "!fir.logical operands in the logical type instead of rebuilding "
+           "them with the integer type that FIRToMemRef uses for logical "
+           "memory accesses">
+  ];
 }
 
 // This needs to be a "mlir::ModuleOp" pass, because we are creating debug for
@@ -298,7 +306,11 @@ def SimplifyIntrinsics : Pass<"simplify-intrinsics", "mlir::ModuleOp"> {
   let options = [
     Option<"enableExperimental", "enable-experimental", "bool",
            /*default=*/"false",
-           "Enable experimental code that may not always work correctly">
+           "Enable experimental code that may not always work correctly">,
+    Option<"compensatedSum", "compensated-sum", "bool",
+           /*default=*/"false",
+           "Preserve runtime calls that use compensated summation for "
+           "floating-point SUM">
   ];
 }
 
@@ -473,9 +485,19 @@ def AlgebraicSimplification : Pass<"flang-algebraic-simplification"> {
     the rewrite patterns specifically for Fortran (e.g. increase
     the limit for constant exponent value that defines the cases
     when pow(x, constant) is transformed into a set of multiplications, etc.).
+
+    A complex power with a negative constant exponent is not simplified.
+    The simplification would turn it into an inline complex division, whose
+    intermediate results can overflow although the power is representable.
   }];
   let dependentDialects = [ "mlir::math::MathDialect" ];
   let constructor = "::fir::createAlgebraicSimplificationPass()";
+  let options = [
+    Option<"keepNegativeComplexPowi", "keep-negative-complex-powi", "bool",
+           /*default=*/"true",
+           "Do not simplify a complex power with a negative constant "
+           "exponent.">
+  ];
 }
 
 def PolymorphicOpConversion : Pass<"fir-polymorphic-op", "mlir::ModuleOp"> {

@@ -107,6 +107,14 @@ void SparcTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("_SOFT_FLOAT");
 }
 
+void SparcV8TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+                               const TargetInfo *Aux) {
+  TargetInfo::adjust(Diags, Opts, Aux);
+  // The SPARC V8 ABI aligns a 128-bit long double to 64 bits.
+  if (Opts.LongDoubleSize == 128)
+    LongDoubleAlign = 64;
+}
+
 void SparcV8TargetInfo::getTargetDefines(const LangOptions &Opts,
                                          MacroBuilder &Builder) const {
   SparcTargetInfo::getTargetDefines(Opts, Builder);
@@ -122,6 +130,16 @@ void SparcV8TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__sparcv8__");
     Builder.defineMacro("__sparc_v8__");
   }
+  // As with GCC, name some of the CPUs.
+  StringRef CPUMacro = llvm::StringSwitch<StringRef>(CPU)
+                           .Cases({"sparclite", "f934"}, "__sparclite__")
+                           .Case("sparclite86x", "__sparclite86x__")
+                           .Cases({"sparclet", "tsc701"}, "__sparclet__")
+                           .Case("supersparc", "__supersparc__")
+                           .Case("hypersparc", "__hypersparc__")
+                           .Default("");
+  if (!CPUMacro.empty())
+    Builder.defineMacro(CPUMacro);
   if (IsLeon)
     Builder.defineMacro("__leon__");
   if (IsV9 || HasLeonCASA) {

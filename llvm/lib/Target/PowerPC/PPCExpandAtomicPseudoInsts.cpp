@@ -22,30 +22,22 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "ppc-atomic-expand"
+#define DEBUG_TYPE "ppc-expand-atomic-pseudo"
 
 namespace {
 
-class PPCExpandAtomicPseudo : public MachineFunctionPass {
+class PPCExpandAtomicPseudoLegacy : public MachineFunctionPass {
 public:
-  const PPCInstrInfo *TII;
-  const PPCRegisterInfo *TRI;
   static char ID;
 
-  PPCExpandAtomicPseudo() : MachineFunctionPass(ID) {}
+  PPCExpandAtomicPseudoLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
-
-private:
-  bool expandMI(MachineBasicBlock &MBB, MachineInstr &MI,
-                MachineBasicBlock::iterator &NMBBI);
-  bool expandAtomicRMW128(MachineBasicBlock &MBB, MachineInstr &MI,
-                          MachineBasicBlock::iterator &NMBBI);
-  bool expandAtomicCmpSwap128(MachineBasicBlock &MBB, MachineInstr &MI,
-                              MachineBasicBlock::iterator &NMBBI);
 };
 
-static void PairedCopy(const PPCInstrInfo *TII, MachineBasicBlock &MBB,
+} // namespace
+
+static void pairedCopy(const PPCInstrInfo *TII, MachineBasicBlock &MBB,
                        MachineBasicBlock::iterator MBBI, const DebugLoc &DL,
                        Register Dest0, Register Dest1, Register Src0,
                        Register Src1) {
@@ -67,55 +59,10 @@ static void PairedCopy(const PPCInstrInfo *TII, MachineBasicBlock &MBB,
   }
 }
 
-bool PPCExpandAtomicPseudo::runOnMachineFunction(MachineFunction &MF) {
-  bool Changed = false;
-  TII = static_cast<const PPCInstrInfo *>(MF.getSubtarget().getInstrInfo());
-  TRI = &TII->getRegisterInfo();
-  for (MachineBasicBlock &MBB : MF) {
-    for (MachineBasicBlock::iterator MBBI = MBB.begin(), MBBE = MBB.end();
-         MBBI != MBBE;) {
-      MachineInstr &MI = *MBBI;
-      MachineBasicBlock::iterator NMBBI = std::next(MBBI);
-      Changed |= expandMI(MBB, MI, NMBBI);
-      MBBI = NMBBI;
-    }
-  }
-  if (Changed)
-    MF.RenumberBlocks();
-  return Changed;
-}
-
-bool PPCExpandAtomicPseudo::expandMI(MachineBasicBlock &MBB, MachineInstr &MI,
-                                     MachineBasicBlock::iterator &NMBBI) {
-  switch (MI.getOpcode()) {
-  case PPC::ATOMIC_SWAP_I128:
-  case PPC::ATOMIC_LOAD_ADD_I128:
-  case PPC::ATOMIC_LOAD_SUB_I128:
-  case PPC::ATOMIC_LOAD_XOR_I128:
-  case PPC::ATOMIC_LOAD_NAND_I128:
-  case PPC::ATOMIC_LOAD_AND_I128:
-  case PPC::ATOMIC_LOAD_OR_I128:
-    return expandAtomicRMW128(MBB, MI, NMBBI);
-  case PPC::ATOMIC_CMP_SWAP_I128:
-    return expandAtomicCmpSwap128(MBB, MI, NMBBI);
-  case PPC::BUILD_QUADWORD: {
-    Register Dst = MI.getOperand(0).getReg();
-    Register DstHi = TRI->getSubReg(Dst, PPC::sub_gp8_x0);
-    Register DstLo = TRI->getSubReg(Dst, PPC::sub_gp8_x1);
-    Register Lo = MI.getOperand(1).getReg();
-    Register Hi = MI.getOperand(2).getReg();
-    PairedCopy(TII, MBB, MI, MI.getDebugLoc(), DstHi, DstLo, Hi, Lo);
-    MI.eraseFromParent();
-    return true;
-  }
-  default:
-    return false;
-  }
-}
-
-bool PPCExpandAtomicPseudo::expandAtomicRMW128(
-    MachineBasicBlock &MBB, MachineInstr &MI,
-    MachineBasicBlock::iterator &NMBBI) {
+static bool expandAtomicRMW128(MachineBasicBlock &MBB, MachineInstr &MI,
+                               MachineBasicBlock::iterator &NMBBI,
+                               const PPCInstrInfo *TII) {
+  const PPCRegisterInfo *TRI = &TII->getRegisterInfo();
   const MCInstrDesc &LL = TII->get(PPC::LQARX);
   const MCInstrDesc &SC = TII->get(PPC::STQCX);
   DebugLoc DL = MI.getDebugLoc();
@@ -160,7 +107,7 @@ bool PPCExpandAtomicPseudo::expandAtomicRMW128(
 
   switch (RMWOpcode) {
   case PPC::ATOMIC_SWAP_I128:
-    PairedCopy(TII, *CurrentMBB, CurrentMBB->end(), DL, ScratchHi, ScratchLo,
+    pairedCopy(TII, *CurrentMBB, CurrentMBB->end(), DL, ScratchHi, ScratchLo,
                IncrHi, IncrLo);
     break;
   case PPC::ATOMIC_LOAD_ADD_I128:
@@ -211,9 +158,10 @@ bool PPCExpandAtomicPseudo::expandAtomicRMW128(
   return true;
 }
 
-bool PPCExpandAtomicPseudo::expandAtomicCmpSwap128(
-    MachineBasicBlock &MBB, MachineInstr &MI,
-    MachineBasicBlock::iterator &NMBBI) {
+static bool expandAtomicCmpSwap128(MachineBasicBlock &MBB, MachineInstr &MI,
+                                   MachineBasicBlock::iterator &NMBBI,
+                                   const PPCInstrInfo *TII) {
+  const PPCRegisterInfo *TRI = &TII->getRegisterInfo();
   const MCInstrDesc &LL = TII->get(PPC::LQARX);
   const MCInstrDesc &SC = TII->get(PPC::STQCX);
   DebugLoc DL = MI.getDebugLoc();
@@ -272,7 +220,7 @@ bool PPCExpandAtomicPseudo::expandAtomicCmpSwap128(
   CurrentMBB->addSuccessor(ExitMBB);
   // Build succ.
   CurrentMBB = CmpSuccMBB;
-  PairedCopy(TII, *CurrentMBB, CurrentMBB->end(), DL, ScratchHi, ScratchLo,
+  pairedCopy(TII, *CurrentMBB, CurrentMBB->end(), DL, ScratchHi, ScratchLo,
              NewHi, NewLo);
   BuildMI(CurrentMBB, DL, SC).addReg(Scratch).addReg(RA).addReg(RB);
   BuildMI(CurrentMBB, DL, TII->get(PPC::BCC))
@@ -288,12 +236,70 @@ bool PPCExpandAtomicPseudo::expandAtomicCmpSwap128(
   return true;
 }
 
-} // namespace
+static bool expandMI(MachineBasicBlock &MBB, MachineInstr &MI,
+                     MachineBasicBlock::iterator &NMBBI,
+                     const PPCInstrInfo *TII) {
+  switch (MI.getOpcode()) {
+  case PPC::ATOMIC_SWAP_I128:
+  case PPC::ATOMIC_LOAD_ADD_I128:
+  case PPC::ATOMIC_LOAD_SUB_I128:
+  case PPC::ATOMIC_LOAD_XOR_I128:
+  case PPC::ATOMIC_LOAD_NAND_I128:
+  case PPC::ATOMIC_LOAD_AND_I128:
+  case PPC::ATOMIC_LOAD_OR_I128:
+    return expandAtomicRMW128(MBB, MI, NMBBI, TII);
+  case PPC::ATOMIC_CMP_SWAP_I128:
+    return expandAtomicCmpSwap128(MBB, MI, NMBBI, TII);
+  case PPC::BUILD_QUADWORD: {
+    const PPCRegisterInfo *TRI = &TII->getRegisterInfo();
+    Register Dst = MI.getOperand(0).getReg();
+    Register DstHi = TRI->getSubReg(Dst, PPC::sub_gp8_x0);
+    Register DstLo = TRI->getSubReg(Dst, PPC::sub_gp8_x1);
+    Register Lo = MI.getOperand(1).getReg();
+    Register Hi = MI.getOperand(2).getReg();
+    pairedCopy(TII, MBB, MI, MI.getDebugLoc(), DstHi, DstLo, Hi, Lo);
+    MI.eraseFromParent();
+    return true;
+  }
+  default:
+    return false;
+  }
+}
 
-INITIALIZE_PASS(PPCExpandAtomicPseudo, DEBUG_TYPE, "PowerPC Expand Atomic",
-                false, false)
+INITIALIZE_PASS(PPCExpandAtomicPseudoLegacy, DEBUG_TYPE,
+                "PowerPC Expand Atomic", false, false)
 
-char PPCExpandAtomicPseudo::ID = 0;
-FunctionPass *llvm::createPPCExpandAtomicPseudoPass() {
-  return new PPCExpandAtomicPseudo();
+char PPCExpandAtomicPseudoLegacy::ID = 0;
+FunctionPass *llvm::createPPCExpandAtomicPseudoLegacyPass() {
+  return new PPCExpandAtomicPseudoLegacy();
+}
+
+static bool expandAtomicPseudoInstruction(MachineFunction &MF) {
+  bool Changed = false;
+  const PPCInstrInfo *TII =
+      static_cast<const PPCInstrInfo *>(MF.getSubtarget().getInstrInfo());
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineBasicBlock::iterator MBBI = MBB.begin(), MBBE = MBB.end();
+         MBBI != MBBE;) {
+      MachineInstr &MI = *MBBI;
+      MachineBasicBlock::iterator NMBBI = std::next(MBBI);
+      Changed |= expandMI(MBB, MI, NMBBI, TII);
+      MBBI = NMBBI;
+    }
+  }
+  if (Changed)
+    MF.RenumberBlocks();
+  return Changed;
+}
+
+bool PPCExpandAtomicPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return expandAtomicPseudoInstruction(MF);
+}
+
+PreservedAnalyses
+PPCExpandAtomicPseudoPass::run(MachineFunction &MF,
+                               MachineFunctionAnalysisManager &MFAM) {
+  if (!expandAtomicPseudoInstruction(MF))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses();
 }

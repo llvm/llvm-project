@@ -759,15 +759,13 @@ static bool getFSqrtDivOptPattern(Instruction *Div,
   Value *A;
   if (match(Div, m_FDiv(m_FPOne(), m_Sqrt(m_Value(A)))) ||
       match(Div, m_FDiv(m_SpecificFP(-1.0), m_Sqrt(m_Value(A))))) {
-    for (User *U : Div->users()) {
-      Instruction *I = cast<Instruction>(U);
+    for (Instruction *I : Div->users()) {
       if (match(I, m_FMul(m_Specific(Div), m_Specific(Div))))
         R1.insert(I);
     }
 
     CallInst *CI = cast<CallInst>(Div->getOperand(1));
-    for (User *U : CI->users()) {
-      Instruction *I = cast<Instruction>(U);
+    for (Instruction *I : CI->users()) {
       if (match(I, m_FDiv(m_Specific(A), m_Sqrt(m_Specific(A)))))
         R2.insert(I);
     }
@@ -2043,18 +2041,26 @@ Instruction *InstCombinerImpl::visitSDiv(BinaryOperator &I) {
   }
 
   Value *Y;
-  // -X / -Y --> X / Y, unless X == INT_MIN and Y == -1.
+  // -X / -Y --> X / Y
   if (Value *NegOp0 = dyn_castNegVal(Op0))
-    if (Value *NegOp1 = dyn_castNegVal(Op1))
-      if (!computeKnownBits(NegOp0, &I)
-               .getSignedMinValue()
-               .isMinSignedValue() ||
-          (match(Op0, m_NSWNeg(m_Value())) &&
-           !computeKnownBits(NegOp1, &I).Zero.isZero())) {
+    if (Value *NegOp1 = dyn_castNegVal(Op1)) {
+      // -X has the wrong sign if X is INT_MIN, unless -X is nsw (then the
+      // source is poison).
+      bool XNotIntMin =
+          !computeKnownBits(NegOp0, &I).getSignedMinValue().isMinSignedValue();
+      bool SignOK = XNotIntMin || match(Op0, m_NSWNeg(m_Value()));
+      // X / Y is UB if Y is -1 and X is INT_MIN or poison, so known bits rule
+      // out INT_MIN here only if X is not poison.
+      bool YNotMinusOne = !computeKnownBits(NegOp1, &I).Zero.isZero();
+      bool NoUB =
+          YNotMinusOne ||
+          (XNotIntMin && isGuaranteedNotToBePoison(NegOp0, SQ.AC, &I, SQ.DT));
+      if (SignOK && NoUB) {
         auto *BO = BinaryOperator::CreateSDiv(NegOp0, NegOp1);
         BO->setIsExact(I.isExact());
         return BO;
       }
+    }
 
   // -X / Y --> -(X / Y)
   if (match(&I, m_SDiv(m_OneUse(m_NSWNeg(m_Value(X))), m_Value(Y))))

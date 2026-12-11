@@ -362,6 +362,14 @@ static bool runIPSCCP(
   return MadeChanges;
 }
 
+void IPSCCPPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<IPSCCPPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (!Options.AllowFuncSpec)
+    OS << "<no-func-spec>";
+}
+
 PreservedAnalyses IPSCCPPass::run(Module &M, ModuleAnalysisManager &AM) {
   const DataLayout &DL = M.getDataLayout();
   auto &FAM = AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();

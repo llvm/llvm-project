@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "flang/Optimizer/Builder/CUFCommon.h"
 #include "flang/Optimizer/Dialect/CUF/Attributes/CUFAttr.h"
 #include "flang/Optimizer/Dialect/CUF/CUFDialect.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
@@ -19,8 +20,6 @@ namespace fir {
 using namespace mlir;
 
 namespace {
-
-static constexpr llvm::StringRef cudaKernelInfix = "_cufk_";
 
 struct CUFLaunchAttachAttr
     : public fir::impl::CUFLaunchAttachAttrBase<CUFLaunchAttachAttr> {

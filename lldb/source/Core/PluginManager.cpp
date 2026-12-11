@@ -27,6 +27,7 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include <atomic>
 #include <cassert>
 #include <map>
 #include <memory>
@@ -981,6 +982,11 @@ public:
   void Invalidate() {
     std::lock_guard<std::mutex> guard(m_mutex);
     m_active.clear();
+    m_generation.fetch_add(1, std::memory_order_release);
+  }
+
+  uint64_t GetGeneration() const {
+    return m_generation.load(std::memory_order_acquire);
   }
 
 private:
@@ -1003,6 +1009,8 @@ private:
   }
 
   std::mutex m_mutex;
+  /// Incremented whenever the list of language plugins changes.
+  std::atomic<uint64_t> m_generation{0};
   /// The instance of the first enabled plugin that supports each language,
   /// or nullptr if none does.
   std::map<lldb::LanguageType, Language *> m_active;
@@ -1047,6 +1055,10 @@ std::vector<Language *> PluginManager::GetAllLanguageInstances() {
   return GetLanguageInstanceCache().GetAll();
 }
 
+uint64_t PluginManager::GetLanguagePluginsGeneration() {
+  return GetLanguageInstanceCache().GetGeneration();
+}
+
 #pragma mark LanguageRuntime
 
 struct LanguageRuntimeInstance
@@ -1073,19 +1085,35 @@ static LanguageRuntimeInstances &GetLanguageRuntimeInstances() {
   return g_instances;
 }
 
+/// Changes whenever a language runtime plugin is registered, unregistered,
+/// enabled or disabled, so that a process that cached a missing language
+/// runtime knows to search again.
+static std::atomic<uint32_t> g_language_runtime_plugin_generation = 0;
+
 bool PluginManager::RegisterPlugin(
     llvm::StringRef name, llvm::StringRef description,
     LanguageRuntimeCreateInstance create_callback,
     LanguageRuntimeGetCommandObject command_callback,
     LanguageRuntimeGetExceptionPrecondition precondition_callback) {
-  return GetLanguageRuntimeInstances().RegisterPlugin(
+  bool registered = GetLanguageRuntimeInstances().RegisterPlugin(
       name, description, create_callback, nullptr, command_callback,
       precondition_callback);
+  if (registered)
+    ++g_language_runtime_plugin_generation;
+  return registered;
 }
 
 bool PluginManager::UnregisterPlugin(
     LanguageRuntimeCreateInstance create_callback) {
-  return GetLanguageRuntimeInstances().UnregisterPlugin(create_callback);
+  bool unregistered =
+      GetLanguageRuntimeInstances().UnregisterPlugin(create_callback);
+  if (unregistered)
+    ++g_language_runtime_plugin_generation;
+  return unregistered;
+}
+
+uint32_t PluginManager::GetLanguageRuntimePluginGeneration() {
+  return g_language_runtime_plugin_generation;
 }
 
 llvm::SmallVector<LanguageRuntimeCallbacks>
@@ -2755,7 +2783,10 @@ PluginManager::GetLanguageRuntimePluginInfo() {
 }
 bool PluginManager::SetLanguageRuntimePluginEnabled(llvm::StringRef name,
                                                     bool enable) {
-  return GetLanguageRuntimeInstances().SetInstanceEnabled(name, enable);
+  bool found = GetLanguageRuntimeInstances().SetInstanceEnabled(name, enable);
+  if (found)
+    ++g_language_runtime_plugin_generation;
+  return found;
 }
 
 llvm::SmallVector<RegisteredPluginInfo>

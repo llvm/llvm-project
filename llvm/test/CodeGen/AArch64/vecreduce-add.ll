@@ -185,13 +185,8 @@ entry:
 define i64 @add_v8i16_v8i64_zext(<8 x i16> %x) {
 ; CHECK-SD-LABEL: add_v8i16_v8i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.8h
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v8i16_v8i64_zext:
@@ -206,22 +201,11 @@ entry:
 }
 
 define i64 @add_v8i16_v8i64_sext(<8 x i16> %x) {
-; CHECK-SD-LABEL: add_v8i16_v8i64_sext:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: add_v8i16_v8i64_sext:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    saddlv s0, v0.8h
-; CHECK-GI-NEXT:    smov x0, v0.s[0]
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: add_v8i16_v8i64_sext:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    saddlv s0, v0.8h
+; CHECK-NEXT:    smov x0, v0.s[0]
+; CHECK-NEXT:    ret
 entry:
   %xx = sext <8 x i16> %x to <8 x i64>
   %z = call i64 @llvm.vector.reduce.add.v8i64(<8 x i64> %xx)
@@ -231,9 +215,8 @@ entry:
 define i64 @add_v4i16_v4i64_zext(<4 x i16> %x) {
 ; CHECK-SD-LABEL: add_v4i16_v4i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddlv d0, v0.4s
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.4h
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v4i16_v4i64_zext:
@@ -248,18 +231,11 @@ entry:
 }
 
 define i64 @add_v4i16_v4i64_sext(<4 x i16> %x) {
-; CHECK-SD-LABEL: add_v4i16_v4i64_sext:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddlv d0, v0.4s
-; CHECK-SD-NEXT:    fmov x0, d0
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: add_v4i16_v4i64_sext:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    saddlv s0, v0.4h
-; CHECK-GI-NEXT:    smov x0, v0.s[0]
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: add_v4i16_v4i64_sext:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    saddlv s0, v0.4h
+; CHECK-NEXT:    smov x0, v0.s[0]
+; CHECK-NEXT:    ret
 entry:
   %xx = sext <4 x i16> %x to <4 x i64>
   %z = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> %xx)
@@ -611,21 +587,8 @@ entry:
 define i64 @add_v16i8_v16i64_zext(<16 x i8> %x) {
 ; CHECK-SD-LABEL: add_v16i8_v16i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll2 v1.8h, v0.16b, #0
-; CHECK-SD-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    ushll2 v2.4s, v1.8h, #0
-; CHECK-SD-NEXT:    ushll2 v3.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v4.2d, v3.4s, v2.4s
-; CHECK-SD-NEXT:    uaddl v2.2d, v3.2s, v2.2s
-; CHECK-SD-NEXT:    uaddl2 v5.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v1.2d, v5.2d, v4.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv h0, v0.16b
+; CHECK-SD-NEXT:    umov w0, v0.h[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v16i8_v16i64_zext:
@@ -643,21 +606,8 @@ entry:
 define i64 @add_v16i8_v16i64_sext(<16 x i8> %x) {
 ; CHECK-SD-LABEL: add_v16i8_v16i64_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll2 v1.8h, v0.16b, #0
-; CHECK-SD-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    sshll2 v2.4s, v1.8h, #0
-; CHECK-SD-NEXT:    sshll2 v3.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddl2 v4.2d, v3.4s, v2.4s
-; CHECK-SD-NEXT:    saddl v2.2d, v3.2s, v2.2s
-; CHECK-SD-NEXT:    saddl2 v5.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v1.2d, v5.2d, v4.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    saddlv h0, v0.16b
+; CHECK-SD-NEXT:    smov x0, v0.h[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v16i8_v16i64_sext:
@@ -675,14 +625,8 @@ entry:
 define i64 @add_v8i8_v8i64_zext(<8 x i8> %x) {
 ; CHECK-SD-LABEL: add_v8i8_v8i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    ushll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv h0, v0.8b
+; CHECK-SD-NEXT:    umov w0, v0.h[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v8i8_v8i64_zext:
@@ -700,14 +644,8 @@ entry:
 define i64 @add_v8i8_v8i64_sext(<8 x i8> %x) {
 ; CHECK-SD-LABEL: add_v8i8_v8i64_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    sshll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    saddlv h0, v0.8b
+; CHECK-SD-NEXT:    smov x0, v0.h[0]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v8i8_v8i64_sext:
@@ -726,9 +664,8 @@ define i64 @add_v4i8_v4i64_zext(<4 x i8> %x) {
 ; CHECK-SD-LABEL: add_v4i8_v4i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    bic v0.4h, #255, lsl #8
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddlv d0, v0.4s
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.4h
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v4i8_v4i64_zext:
@@ -975,13 +912,8 @@ entry:
 define i64 @add_v8i16_v8i64_acc_zext(<8 x i16> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v8i16_v8i64_acc_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.8h
+; CHECK-SD-NEXT:    fmov w8, s0
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1001,13 +933,8 @@ entry:
 define i64 @add_v8i16_v8i64_acc_sext(<8 x i16> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v8i16_v8i64_acc_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    saddlv s0, v0.8h
+; CHECK-SD-NEXT:    smov x8, v0.s[0]
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1027,9 +954,8 @@ entry:
 define i64 @add_v4i16_v4i64_acc_zext(<4 x i16> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v4i16_v4i64_acc_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddlv d0, v0.4s
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.4h
+; CHECK-SD-NEXT:    fmov w8, s0
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1049,9 +975,8 @@ entry:
 define i64 @add_v4i16_v4i64_acc_sext(<4 x i16> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v4i16_v4i64_acc_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddlv d0, v0.4s
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    saddlv s0, v0.4h
+; CHECK-SD-NEXT:    smov x8, v0.s[0]
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1423,22 +1348,9 @@ entry:
 define i64 @add_v16i8_v16i64_acc_zext(<16 x i8> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v16i8_v16i64_acc_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll2 v1.8h, v0.16b, #0
-; CHECK-SD-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    ushll2 v2.4s, v1.8h, #0
-; CHECK-SD-NEXT:    ushll2 v3.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v4.2d, v3.4s, v2.4s
-; CHECK-SD-NEXT:    uaddl v2.2d, v3.2s, v2.2s
-; CHECK-SD-NEXT:    uaddl2 v5.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v1.2d, v5.2d, v4.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x8, d0
-; CHECK-SD-NEXT:    add x0, x8, x0
+; CHECK-SD-NEXT:    uaddlv h0, v0.16b
+; CHECK-SD-NEXT:    umov w8, v0.h[0]
+; CHECK-SD-NEXT:    add x0, x0, w8, uxth
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v16i8_v16i64_acc_zext:
@@ -1457,21 +1369,8 @@ entry:
 define i64 @add_v16i8_v16i64_acc_sext(<16 x i8> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v16i8_v16i64_acc_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll2 v1.8h, v0.16b, #0
-; CHECK-SD-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    sshll2 v2.4s, v1.8h, #0
-; CHECK-SD-NEXT:    sshll2 v3.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddl2 v4.2d, v3.4s, v2.4s
-; CHECK-SD-NEXT:    saddl v2.2d, v3.2s, v2.2s
-; CHECK-SD-NEXT:    saddl2 v5.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v1.2d, v5.2d, v4.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    saddlv h0, v0.16b
+; CHECK-SD-NEXT:    smov x8, v0.h[0]
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1491,15 +1390,9 @@ entry:
 define i64 @add_v8i8_v8i64_acc_zext(<8 x i8> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v8i8_v8i64_acc_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    ushll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x8, d0
-; CHECK-SD-NEXT:    add x0, x8, x0
+; CHECK-SD-NEXT:    uaddlv h0, v0.8b
+; CHECK-SD-NEXT:    umov w8, v0.h[0]
+; CHECK-SD-NEXT:    add x0, x0, w8, uxth
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_v8i8_v8i64_acc_zext:
@@ -1518,14 +1411,8 @@ entry:
 define i64 @add_v8i8_v8i64_acc_sext(<8 x i8> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v8i8_v8i64_acc_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    sshll2 v1.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddl2 v2.2d, v0.4s, v1.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    saddlv h0, v0.8b
+; CHECK-SD-NEXT:    smov x8, v0.h[0]
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1546,9 +1433,8 @@ define i64 @add_v4i8_v4i64_acc_zext(<4 x i8> %x, i64 %a) {
 ; CHECK-SD-LABEL: add_v4i8_v4i64_acc_zext:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    bic v0.4h, #255, lsl #8
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddlv d0, v0.4s
-; CHECK-SD-NEXT:    fmov x8, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.4h
+; CHECK-SD-NEXT:    fmov w8, s0
 ; CHECK-SD-NEXT:    add x0, x8, x0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -2507,19 +2393,11 @@ entry:
 define i64 @add_pair_v8i16_v8i64_zext(<8 x i16> %x, <8 x i16> %y) {
 ; CHECK-SD-LABEL: add_pair_v8i16_v8i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll2 v2.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    ushll2 v3.4s, v1.8h, #0
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v4.2d, v0.4s, v2.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v2.2s
-; CHECK-SD-NEXT:    uaddl2 v2.2d, v1.4s, v3.4s
-; CHECK-SD-NEXT:    uaddl v1.2d, v1.2s, v3.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v4.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.8h
+; CHECK-SD-NEXT:    uaddlv s1, v1.8h
+; CHECK-SD-NEXT:    fmov w8, s0
+; CHECK-SD-NEXT:    fmov w9, s1
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v8i16_v8i64_zext:
@@ -2542,19 +2420,11 @@ entry:
 define i64 @add_pair_v8i16_v8i64_sext(<8 x i16> %x, <8 x i16> %y) {
 ; CHECK-SD-LABEL: add_pair_v8i16_v8i64_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll2 v2.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    sshll2 v3.4s, v1.8h, #0
-; CHECK-SD-NEXT:    sshll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    saddl2 v4.2d, v0.4s, v2.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v2.2s
-; CHECK-SD-NEXT:    saddl2 v2.2d, v1.4s, v3.4s
-; CHECK-SD-NEXT:    saddl v1.2d, v1.2s, v3.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v4.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    saddlv s0, v0.8h
+; CHECK-SD-NEXT:    saddlv s1, v1.8h
+; CHECK-SD-NEXT:    smov x8, v0.s[0]
+; CHECK-SD-NEXT:    smov x9, v1.s[0]
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v8i16_v8i64_sext:
@@ -2577,12 +2447,11 @@ entry:
 define i64 @add_pair_v4i16_v4i64_zext(<4 x i16> %x, <4 x i16> %y) {
 ; CHECK-SD-LABEL: add_pair_v4i16_v4i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddlp v1.2d, v1.4s
-; CHECK-SD-NEXT:    uadalp v1.2d, v0.4s
-; CHECK-SD-NEXT:    addp d0, v1.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv s0, v0.4h
+; CHECK-SD-NEXT:    uaddlv s1, v1.4h
+; CHECK-SD-NEXT:    fmov w8, s0
+; CHECK-SD-NEXT:    fmov w9, s1
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v4i16_v4i64_zext:
@@ -2605,12 +2474,11 @@ entry:
 define i64 @add_pair_v4i16_v4i64_sext(<4 x i16> %x, <4 x i16> %y) {
 ; CHECK-SD-LABEL: add_pair_v4i16_v4i64_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    saddlp v1.2d, v1.4s
-; CHECK-SD-NEXT:    sadalp v1.2d, v0.4s
-; CHECK-SD-NEXT:    addp d0, v1.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    saddlv s0, v0.4h
+; CHECK-SD-NEXT:    saddlv s1, v1.4h
+; CHECK-SD-NEXT:    smov x8, v0.s[0]
+; CHECK-SD-NEXT:    smov x9, v1.s[0]
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v4i16_v4i64_sext:
@@ -3129,35 +2997,11 @@ entry:
 define i64 @add_pair_v16i8_v16i64_zext(<16 x i8> %x, <16 x i8> %y) {
 ; CHECK-SD-LABEL: add_pair_v16i8_v16i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll2 v2.8h, v0.16b, #0
-; CHECK-SD-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    ushll2 v3.8h, v1.16b, #0
-; CHECK-SD-NEXT:    ushll v1.8h, v1.8b, #0
-; CHECK-SD-NEXT:    ushll v4.4s, v2.4h, #0
-; CHECK-SD-NEXT:    ushll2 v2.4s, v2.8h, #0
-; CHECK-SD-NEXT:    ushll2 v5.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    ushll2 v6.4s, v3.8h, #0
-; CHECK-SD-NEXT:    ushll2 v7.4s, v1.8h, #0
-; CHECK-SD-NEXT:    ushll v3.4s, v3.4h, #0
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v16.2d, v5.4s, v2.4s
-; CHECK-SD-NEXT:    uaddl v2.2d, v5.2s, v2.2s
-; CHECK-SD-NEXT:    uaddl2 v5.2d, v0.4s, v4.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v4.2s
-; CHECK-SD-NEXT:    uaddl2 v4.2d, v7.4s, v6.4s
-; CHECK-SD-NEXT:    uaddl v6.2d, v7.2s, v6.2s
-; CHECK-SD-NEXT:    uaddl2 v7.2d, v1.4s, v3.4s
-; CHECK-SD-NEXT:    uaddl v1.2d, v1.2s, v3.2s
-; CHECK-SD-NEXT:    add v3.2d, v5.2d, v16.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    add v2.2d, v7.2d, v4.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v6.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v3.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv h0, v0.16b
+; CHECK-SD-NEXT:    uaddlv h1, v1.16b
+; CHECK-SD-NEXT:    umov w8, v0.h[0]
+; CHECK-SD-NEXT:    umov w9, v1.h[0]
+; CHECK-SD-NEXT:    add x0, x8, w9, uxth
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v16i8_v16i64_zext:
@@ -3181,35 +3025,11 @@ entry:
 define i64 @add_pair_v16i8_v16i64_sext(<16 x i8> %x, <16 x i8> %y) {
 ; CHECK-SD-LABEL: add_pair_v16i8_v16i64_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll2 v2.8h, v0.16b, #0
-; CHECK-SD-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    sshll2 v3.8h, v1.16b, #0
-; CHECK-SD-NEXT:    sshll v1.8h, v1.8b, #0
-; CHECK-SD-NEXT:    sshll v4.4s, v2.4h, #0
-; CHECK-SD-NEXT:    sshll2 v2.4s, v2.8h, #0
-; CHECK-SD-NEXT:    sshll2 v5.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    sshll2 v6.4s, v3.8h, #0
-; CHECK-SD-NEXT:    sshll2 v7.4s, v1.8h, #0
-; CHECK-SD-NEXT:    sshll v3.4s, v3.4h, #0
-; CHECK-SD-NEXT:    sshll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    saddl2 v16.2d, v5.4s, v2.4s
-; CHECK-SD-NEXT:    saddl v2.2d, v5.2s, v2.2s
-; CHECK-SD-NEXT:    saddl2 v5.2d, v0.4s, v4.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v4.2s
-; CHECK-SD-NEXT:    saddl2 v4.2d, v7.4s, v6.4s
-; CHECK-SD-NEXT:    saddl v6.2d, v7.2s, v6.2s
-; CHECK-SD-NEXT:    saddl2 v7.2d, v1.4s, v3.4s
-; CHECK-SD-NEXT:    saddl v1.2d, v1.2s, v3.2s
-; CHECK-SD-NEXT:    add v3.2d, v5.2d, v16.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v2.2d
-; CHECK-SD-NEXT:    add v2.2d, v7.2d, v4.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v6.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v3.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    saddlv h0, v0.16b
+; CHECK-SD-NEXT:    saddlv h1, v1.16b
+; CHECK-SD-NEXT:    smov x8, v0.h[0]
+; CHECK-SD-NEXT:    smov x9, v1.h[0]
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v16i8_v16i64_sext:
@@ -3233,21 +3053,11 @@ entry:
 define i64 @add_pair_v8i8_v8i64_zext(<8 x i8> %x, <8 x i8> %y) {
 ; CHECK-SD-LABEL: add_pair_v8i8_v8i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    ushll v1.8h, v1.8b, #0
-; CHECK-SD-NEXT:    ushll2 v2.4s, v0.8h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    ushll2 v3.4s, v1.8h, #0
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    uaddl2 v4.2d, v0.4s, v2.4s
-; CHECK-SD-NEXT:    uaddl v0.2d, v0.2s, v2.2s
-; CHECK-SD-NEXT:    uaddl2 v2.2d, v1.4s, v3.4s
-; CHECK-SD-NEXT:    uaddl v1.2d, v1.2s, v3.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v4.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    uaddlv h0, v0.8b
+; CHECK-SD-NEXT:    uaddlv h1, v1.8b
+; CHECK-SD-NEXT:    umov w8, v0.h[0]
+; CHECK-SD-NEXT:    umov w9, v1.h[0]
+; CHECK-SD-NEXT:    add x0, x8, w9, uxth
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v8i8_v8i64_zext:
@@ -3271,21 +3081,11 @@ entry:
 define i64 @add_pair_v8i8_v8i64_sext(<8 x i8> %x, <8 x i8> %y) {
 ; CHECK-SD-LABEL: add_pair_v8i8_v8i64_sext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    sshll v0.8h, v0.8b, #0
-; CHECK-SD-NEXT:    sshll v1.8h, v1.8b, #0
-; CHECK-SD-NEXT:    sshll2 v2.4s, v0.8h, #0
-; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    sshll2 v3.4s, v1.8h, #0
-; CHECK-SD-NEXT:    sshll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    saddl2 v4.2d, v0.4s, v2.4s
-; CHECK-SD-NEXT:    saddl v0.2d, v0.2s, v2.2s
-; CHECK-SD-NEXT:    saddl2 v2.2d, v1.4s, v3.4s
-; CHECK-SD-NEXT:    saddl v1.2d, v1.2s, v3.2s
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v4.2d
-; CHECK-SD-NEXT:    add v1.2d, v1.2d, v2.2d
-; CHECK-SD-NEXT:    add v0.2d, v0.2d, v1.2d
-; CHECK-SD-NEXT:    addp d0, v0.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    saddlv h0, v0.8b
+; CHECK-SD-NEXT:    saddlv h1, v1.8b
+; CHECK-SD-NEXT:    smov x8, v0.h[0]
+; CHECK-SD-NEXT:    smov x9, v1.h[0]
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v8i8_v8i64_sext:
@@ -3309,14 +3109,13 @@ entry:
 define i64 @add_pair_v4i8_v4i64_zext(<4 x i8> %x, <4 x i8> %y) {
 ; CHECK-SD-LABEL: add_pair_v4i8_v4i64_zext:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    bic v1.4h, #255, lsl #8
 ; CHECK-SD-NEXT:    bic v0.4h, #255, lsl #8
-; CHECK-SD-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-SD-NEXT:    uaddlp v1.2d, v1.4s
-; CHECK-SD-NEXT:    uadalp v1.2d, v0.4s
-; CHECK-SD-NEXT:    addp d0, v1.2d
-; CHECK-SD-NEXT:    fmov x0, d0
+; CHECK-SD-NEXT:    bic v1.4h, #255, lsl #8
+; CHECK-SD-NEXT:    uaddlv s0, v0.4h
+; CHECK-SD-NEXT:    uaddlv s1, v1.4h
+; CHECK-SD-NEXT:    fmov w8, s0
+; CHECK-SD-NEXT:    fmov w9, s1
+; CHECK-SD-NEXT:    add x0, x8, x9
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: add_pair_v4i8_v4i64_zext:
@@ -4530,97 +4329,97 @@ define i32 @full(ptr %p1, i32 noundef %s1, ptr %p2, i32 noundef %s2) {
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    // kill: def $w1 killed $w1 def $x1
 ; CHECK-GI-NEXT:    // kill: def $w3 killed $w3 def $x3
-; CHECK-GI-NEXT:    sxtw x9, w1
-; CHECK-GI-NEXT:    sxtw x8, w3
+; CHECK-GI-NEXT:    sxtw x8, w1
+; CHECK-GI-NEXT:    sxtw x9, w3
 ; CHECK-GI-NEXT:    ldr d0, [x0]
 ; CHECK-GI-NEXT:    ldr d1, [x2]
-; CHECK-GI-NEXT:    add x10, x0, x9
-; CHECK-GI-NEXT:    add x11, x2, x8
-; CHECK-GI-NEXT:    usubl v2.8h, v0.8b, v1.8b
+; CHECK-GI-NEXT:    movi v3.2d, #0000000000000000
+; CHECK-GI-NEXT:    add x10, x0, x8
+; CHECK-GI-NEXT:    add x11, x2, x9
+; CHECK-GI-NEXT:    usubl v0.8h, v0.8b, v1.8b
 ; CHECK-GI-NEXT:    ldr d1, [x10]
-; CHECK-GI-NEXT:    ldr d3, [x11]
-; CHECK-GI-NEXT:    add x10, x10, x9
-; CHECK-GI-NEXT:    add x11, x11, x8
-; CHECK-GI-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-GI-NEXT:    usubl v3.8h, v1.8b, v3.8b
+; CHECK-GI-NEXT:    ldr d2, [x11]
+; CHECK-GI-NEXT:    add x10, x10, x8
+; CHECK-GI-NEXT:    add x11, x11, x9
+; CHECK-GI-NEXT:    usubl v1.8h, v1.8b, v2.8b
 ; CHECK-GI-NEXT:    ldr d4, [x10]
 ; CHECK-GI-NEXT:    ldr d5, [x11]
-; CHECK-GI-NEXT:    add x10, x10, x9
-; CHECK-GI-NEXT:    add x11, x11, x8
-; CHECK-GI-NEXT:    sshll v1.4s, v2.4h, #0
-; CHECK-GI-NEXT:    sshll2 v2.4s, v2.8h, #0
+; CHECK-GI-NEXT:    add x10, x10, x8
+; CHECK-GI-NEXT:    add x11, x11, x9
+; CHECK-GI-NEXT:    sshll v2.4s, v0.4h, #0
+; CHECK-GI-NEXT:    sshll2 v0.4s, v0.8h, #0
 ; CHECK-GI-NEXT:    ldr d6, [x10]
 ; CHECK-GI-NEXT:    ldr d7, [x11]
-; CHECK-GI-NEXT:    add x10, x10, x9
-; CHECK-GI-NEXT:    add x11, x11, x8
-; CHECK-GI-NEXT:    sshll2 v16.4s, v3.8h, #0
+; CHECK-GI-NEXT:    add x10, x10, x8
+; CHECK-GI-NEXT:    add x11, x11, x9
+; CHECK-GI-NEXT:    sshll2 v16.4s, v1.8h, #0
 ; CHECK-GI-NEXT:    usubl v4.8h, v4.8b, v5.8b
 ; CHECK-GI-NEXT:    ldr d5, [x10]
 ; CHECK-GI-NEXT:    ldr d17, [x11]
-; CHECK-GI-NEXT:    add x10, x10, x9
-; CHECK-GI-NEXT:    add x11, x11, x8
+; CHECK-GI-NEXT:    add x10, x10, x8
+; CHECK-GI-NEXT:    add x11, x11, x9
 ; CHECK-GI-NEXT:    usubl v6.8h, v6.8b, v7.8b
 ; CHECK-GI-NEXT:    ldr d7, [x10]
 ; CHECK-GI-NEXT:    ldr d19, [x11]
-; CHECK-GI-NEXT:    abs v2.4s, v2.4s
-; CHECK-GI-NEXT:    sshll v3.4s, v3.4h, #0
+; CHECK-GI-NEXT:    abs v0.4s, v0.4s
+; CHECK-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-GI-NEXT:    abs v16.4s, v16.4s
-; CHECK-GI-NEXT:    add x10, x10, x9
-; CHECK-GI-NEXT:    add x11, x11, x8
+; CHECK-GI-NEXT:    add x10, x10, x8
+; CHECK-GI-NEXT:    add x11, x11, x9
 ; CHECK-GI-NEXT:    usubl v5.8h, v5.8b, v17.8b
 ; CHECK-GI-NEXT:    ldr d17, [x10]
 ; CHECK-GI-NEXT:    ldr d20, [x11]
 ; CHECK-GI-NEXT:    usubl v7.8h, v7.8b, v19.8b
-; CHECK-GI-NEXT:    ldr d19, [x10, x9]
-; CHECK-GI-NEXT:    ldr d21, [x11, x8]
+; CHECK-GI-NEXT:    ldr d19, [x10, x8]
+; CHECK-GI-NEXT:    ldr d21, [x11, x9]
 ; CHECK-GI-NEXT:    sshll2 v18.4s, v4.8h, #0
-; CHECK-GI-NEXT:    saba v2.4s, v1.4s, v0.4s
-; CHECK-GI-NEXT:    sshll2 v1.4s, v6.8h, #0
+; CHECK-GI-NEXT:    saba v0.4s, v2.4s, v3.4s
+; CHECK-GI-NEXT:    sshll2 v2.4s, v6.8h, #0
 ; CHECK-GI-NEXT:    usubl v17.8h, v17.8b, v20.8b
-; CHECK-GI-NEXT:    saba v16.4s, v3.4s, v0.4s
-; CHECK-GI-NEXT:    sshll2 v3.4s, v5.8h, #0
+; CHECK-GI-NEXT:    saba v16.4s, v1.4s, v3.4s
+; CHECK-GI-NEXT:    sshll2 v1.4s, v5.8h, #0
 ; CHECK-GI-NEXT:    usubl v19.8h, v19.8b, v21.8b
 ; CHECK-GI-NEXT:    sshll v4.4s, v4.4h, #0
 ; CHECK-GI-NEXT:    abs v18.4s, v18.4s
 ; CHECK-GI-NEXT:    sshll2 v20.4s, v7.8h, #0
 ; CHECK-GI-NEXT:    sshll v6.4s, v6.4h, #0
-; CHECK-GI-NEXT:    abs v1.4s, v1.4s
+; CHECK-GI-NEXT:    abs v2.4s, v2.4s
 ; CHECK-GI-NEXT:    sshll2 v21.4s, v17.8h, #0
 ; CHECK-GI-NEXT:    sshll v5.4s, v5.4h, #0
-; CHECK-GI-NEXT:    abs v3.4s, v3.4s
+; CHECK-GI-NEXT:    abs v1.4s, v1.4s
 ; CHECK-GI-NEXT:    sshll2 v22.4s, v19.8h, #0
-; CHECK-GI-NEXT:    saba v18.4s, v4.4s, v0.4s
+; CHECK-GI-NEXT:    saba v18.4s, v4.4s, v3.4s
 ; CHECK-GI-NEXT:    sshll v4.4s, v7.4h, #0
 ; CHECK-GI-NEXT:    abs v7.4s, v20.4s
-; CHECK-GI-NEXT:    saba v1.4s, v6.4s, v0.4s
+; CHECK-GI-NEXT:    saba v2.4s, v6.4s, v3.4s
 ; CHECK-GI-NEXT:    sshll v6.4s, v17.4h, #0
 ; CHECK-GI-NEXT:    abs v17.4s, v21.4s
-; CHECK-GI-NEXT:    saba v3.4s, v5.4s, v0.4s
+; CHECK-GI-NEXT:    saba v1.4s, v5.4s, v3.4s
 ; CHECK-GI-NEXT:    sshll v5.4s, v19.4h, #0
 ; CHECK-GI-NEXT:    abs v19.4s, v22.4s
-; CHECK-GI-NEXT:    saba v7.4s, v4.4s, v0.4s
-; CHECK-GI-NEXT:    saba v17.4s, v6.4s, v0.4s
-; CHECK-GI-NEXT:    saba v19.4s, v5.4s, v0.4s
-; CHECK-GI-NEXT:    addv s0, v2.4s
-; CHECK-GI-NEXT:    addv s2, v16.4s
+; CHECK-GI-NEXT:    saba v7.4s, v4.4s, v3.4s
+; CHECK-GI-NEXT:    addv s0, v0.4s
+; CHECK-GI-NEXT:    saba v17.4s, v6.4s, v3.4s
+; CHECK-GI-NEXT:    saba v19.4s, v5.4s, v3.4s
+; CHECK-GI-NEXT:    addv s3, v16.4s
 ; CHECK-GI-NEXT:    addv s4, v18.4s
-; CHECK-GI-NEXT:    addv s1, v1.4s
-; CHECK-GI-NEXT:    fmov w8, s2
 ; CHECK-GI-NEXT:    fmov w9, s0
-; CHECK-GI-NEXT:    addv s0, v3.4s
+; CHECK-GI-NEXT:    addv s2, v2.4s
+; CHECK-GI-NEXT:    fmov w8, s3
+; CHECK-GI-NEXT:    addv s0, v1.4s
 ; CHECK-GI-NEXT:    fmov w10, s4
-; CHECK-GI-NEXT:    addv s2, v7.4s
+; CHECK-GI-NEXT:    addv s1, v7.4s
 ; CHECK-GI-NEXT:    add w8, w8, w9
-; CHECK-GI-NEXT:    fmov w9, s1
-; CHECK-GI-NEXT:    addv s1, v17.4s
+; CHECK-GI-NEXT:    fmov w9, s2
+; CHECK-GI-NEXT:    addv s2, v17.4s
 ; CHECK-GI-NEXT:    add w8, w10, w8
 ; CHECK-GI-NEXT:    add w8, w9, w8
 ; CHECK-GI-NEXT:    fmov w9, s0
 ; CHECK-GI-NEXT:    addv s0, v19.4s
 ; CHECK-GI-NEXT:    add w8, w9, w8
-; CHECK-GI-NEXT:    fmov w9, s2
-; CHECK-GI-NEXT:    add w8, w9, w8
 ; CHECK-GI-NEXT:    fmov w9, s1
+; CHECK-GI-NEXT:    add w8, w9, w8
+; CHECK-GI-NEXT:    fmov w9, s2
 ; CHECK-GI-NEXT:    add w8, w9, w8
 ; CHECK-GI-NEXT:    fmov w9, s0
 ; CHECK-GI-NEXT:    add w0, w9, w8

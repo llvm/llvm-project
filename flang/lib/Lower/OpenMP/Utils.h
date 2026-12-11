@@ -15,6 +15,7 @@
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Value.h"
+#include "mlir/Support/StateStack.h"
 #include "llvm/Frontend/OpenMP/OMPContext.h"
 #include "llvm/Support/CommandLine.h"
 #include <cstdint>
@@ -50,6 +51,30 @@ struct Evaluation;
 class AbstractConverter;
 
 namespace omp {
+
+class OpenMPContextFrame
+    : public mlir::StateStackFrameBase<OpenMPContextFrame> {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(OpenMPContextFrame)
+
+  /// Tag for a frame that starts an empty context, for code that belongs to a
+  /// declaration outside any construct but is lowered elsewhere.
+  struct Reset {};
+
+  OpenMPContextFrame(const pft::Evaluation &evaluation,
+                     llvm::omp::Directive directive, bool isReplacement = false)
+      : evaluation{&evaluation}, directive{directive},
+        isReplacement{isReplacement} {}
+  explicit OpenMPContextFrame(Reset) {}
+
+  bool isReset() const { return !evaluation; }
+
+  const pft::Evaluation *evaluation = nullptr;
+  llvm::omp::Directive directive = llvm::omp::Directive::OMPD_unknown;
+  // A replacement records the selected directive for nested evaluations.
+  // Other frames record constructs whose regions have already been entered.
+  bool isReplacement = false;
+};
 
 struct DeclareTargetCaptureInfo {
   mlir::omp::DeclareTargetCaptureClause clause;
@@ -285,16 +310,14 @@ IteratorMapInfo genIteratorMapInfo(
     Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
     const evaluate::ArrayRef &arrayRef, mlir::Location loc);
 
-/// Walk the already-emitted MLIR parent operations starting from \p op and
-/// collect the implied OpenMP construct traits in outermost-to-innermost
-/// order. Used by metadirective lowering and declare-variant call resolution
-/// to build the `ConstructTraits` of an `OMPContext`. When
-/// \p excludeNearestDispatch is set, the innermost enclosing `dispatch`
-/// construct is omitted (used to implement the `nocontext` clause).
+/// Collect the source OpenMP constructs enclosing \p evaluation in
+/// outermost-to-innermost order. Active metadirective replacements substitute
+/// for their METADIRECTIVE source constructs. A null evaluation uses only
+/// active context frames. While a reset frame is active, only the frames pushed
+/// after it contribute.
 void collectEnclosingConstructTraits(
-    mlir::Operation *op,
-    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits,
-    bool excludeNearestDispatch = false);
+    AbstractConverter &converter, const pft::Evaluation *evaluation,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits);
 
 /// Return true when \p module is being compiled for an AMDGPU device or all of
 /// its offload targets are AMDGPU devices.
