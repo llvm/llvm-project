@@ -3202,6 +3202,59 @@ mlir::ValueRange TargetOp::getSuccessorInputs(RegionSuccessor successor) {
       .getHostEvalBlockArgs();
 }
 
+/// Add arbitrary read, write, allocate, and free effects.
+static void addUnknownMemoryEffects(
+    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  effects.emplace_back(MemoryEffects::Read::get());
+  effects.emplace_back(MemoryEffects::Write::get());
+  effects.emplace_back(MemoryEffects::Allocate::get());
+  effects.emplace_back(MemoryEffects::Free::get());
+}
+
+/// Privatisation may read the original as a mold or firstprivate copy source.
+/// Any lastprivate copy-back is explicit in the nested operations.
+static void getPrivatisationEffects(
+    Operation *op, SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  auto iface = dyn_cast<BlockArgOpenMPOpInterface>(op);
+
+  OperandRange sourceVars = iface.getPrivateVars();
+  for (OpOperand &source :
+       MutableArrayRef(sourceVars.getBase(), sourceVars.size()))
+    effects.emplace_back(MemoryEffects::Read::get(), &source);
+  for (BlockArgument priv : iface.getPrivateBlockArgs()) {
+    effects.emplace_back(MemoryEffects::Write::get(), priv);
+    effects.emplace_back(MemoryEffects::Allocate::get(), priv);
+    effects.emplace_back(MemoryEffects::Free::get(), priv);
+  }
+}
+
+/// Reductions initialise private accumulators and combine them into the
+/// original variables.
+static void
+getReductionEffects(Operation *op,
+                    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  auto iface = dyn_cast<BlockArgOpenMPOpInterface>(op);
+
+  auto addEffects = [&](OperandRange sourceVars,
+                        ArrayRef<BlockArgument> privateArgs) {
+    for (OpOperand &source :
+         MutableArrayRef(sourceVars.getBase(), sourceVars.size())) {
+      effects.emplace_back(MemoryEffects::Read::get(), &source);
+      effects.emplace_back(MemoryEffects::Write::get(), &source);
+    }
+
+    for (BlockArgument priv : privateArgs) {
+      effects.emplace_back(MemoryEffects::Allocate::get(), priv);
+      effects.emplace_back(MemoryEffects::Free::get(), priv);
+      effects.emplace_back(MemoryEffects::Read::get(), priv);
+      effects.emplace_back(MemoryEffects::Write::get(), priv);
+    }
+  };
+
+  addEffects(iface.getReductionVars(), iface.getReductionBlockArgs());
+  addEffects(iface.getInReductionVars(), iface.getInReductionBlockArgs());
+}
+
 //===----------------------------------------------------------------------===//
 // ParallelOp
 //===----------------------------------------------------------------------===//
@@ -3215,26 +3268,45 @@ void ParallelOp::build(OpBuilder &builder, OperationState &state,
                     /*num_threads_vars=*/ValueRange(),
                     /*private_vars=*/ValueRange(),
                     /*private_syms=*/nullptr, /*private_needs_barrier=*/false,
+                    /*private_assume_bounded_recipe_effects=*/false,
                     /*proc_bind_kind=*/nullptr,
                     /*reduction_mods =*/nullptr,
                     /*reduction_vars=*/ValueRange(),
-                    /*reduction_byref=*/nullptr, /*reduction_syms=*/nullptr);
+                    /*reduction_byref=*/nullptr, /*reduction_syms=*/nullptr,
+                    /*reduction_assume_bounded_recipe_effects=*/false);
   state.addAttributes(attributes);
 }
 
 void ParallelOp::build(OpBuilder &builder, OperationState &state,
                        const ParallelOperands &clauses) {
   MLIRContext *ctx = builder.getContext();
-  ParallelOp::build(builder, state, clauses.allocateVars, clauses.allocatorVars,
-                    makeDenseI64ArrayAttr(ctx, clauses.allocateAlignments),
-                    makeDenseI64ArrayAttr(ctx, clauses.allocatePrivateIndices),
-                    clauses.ifExpr, clauses.numThreadsVars, clauses.privateVars,
-                    makeArrayAttr(ctx, clauses.privateSyms),
-                    clauses.privateNeedsBarrier, clauses.procBindKind,
-                    makeArrayAttr(ctx, clauses.reductionMods),
-                    clauses.reductionVars,
-                    makeDenseBoolArrayAttr(ctx, clauses.reductionByref),
-                    makeArrayAttr(ctx, clauses.reductionSyms));
+  ParallelOp::build(
+      builder, state, clauses.allocateVars, clauses.allocatorVars,
+      makeDenseI64ArrayAttr(ctx, clauses.allocateAlignments),
+      makeDenseI64ArrayAttr(ctx, clauses.allocatePrivateIndices),
+      clauses.ifExpr, clauses.numThreadsVars, clauses.privateVars,
+      makeArrayAttr(ctx, clauses.privateSyms), clauses.privateNeedsBarrier,
+      /*private_assume_bounded_recipe_effects=*/nullptr, clauses.procBindKind,
+      makeArrayAttr(ctx, clauses.reductionMods), clauses.reductionVars,
+      makeDenseBoolArrayAttr(ctx, clauses.reductionByref),
+      makeArrayAttr(ctx, clauses.reductionSyms),
+      /*reduction_assume_bounded_recipe_effects=*/nullptr);
+}
+
+void ParallelOp::getEffects(
+    llvm::SmallVectorImpl<SideEffects::EffectInstance<MemoryEffects::Effect>>
+        &effects) {
+  bool hasUnknownRecipeEffects =
+      (!getPrivateVars().empty() && !getPrivateAssumeBoundedRecipeEffects()) ||
+      (!getReductionVars().empty() &&
+       !getReductionAssumeBoundedRecipeEffects());
+
+  if (hasUnknownRecipeEffects) {
+    addUnknownMemoryEffects(effects);
+  } else {
+    getPrivatisationEffects(*this, effects);
+    getReductionEffects(*this, effects);
+  }
 }
 
 template <typename OpType>
@@ -3500,59 +3572,6 @@ LogicalResult SectionsOp::verifyRegions() {
   }
 
   return success();
-}
-
-/// Add arbitrary read, write, allocate, and free effects.
-static void addUnknownMemoryEffects(
-    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
-  effects.emplace_back(MemoryEffects::Read::get());
-  effects.emplace_back(MemoryEffects::Write::get());
-  effects.emplace_back(MemoryEffects::Allocate::get());
-  effects.emplace_back(MemoryEffects::Free::get());
-}
-
-/// Privatisation may read the original as a mold or firstprivate copy source.
-/// Any lastprivate copy-back is explicit in the nested operations.
-static void getPrivatisationEffects(
-    Operation *op, SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
-  auto iface = dyn_cast<BlockArgOpenMPOpInterface>(op);
-
-  OperandRange sourceVars = iface.getPrivateVars();
-  for (OpOperand &source :
-       MutableArrayRef(sourceVars.getBase(), sourceVars.size()))
-    effects.emplace_back(MemoryEffects::Read::get(), &source);
-  for (BlockArgument priv : iface.getPrivateBlockArgs()) {
-    effects.emplace_back(MemoryEffects::Write::get(), priv);
-    effects.emplace_back(MemoryEffects::Allocate::get(), priv);
-    effects.emplace_back(MemoryEffects::Free::get(), priv);
-  }
-}
-
-/// Reductions initialise private accumulators and combine them into the
-/// original variables.
-static void
-getReductionEffects(Operation *op,
-                    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
-  auto iface = dyn_cast<BlockArgOpenMPOpInterface>(op);
-
-  auto addEffects = [&](OperandRange sourceVars,
-                        ArrayRef<BlockArgument> privateArgs) {
-    for (OpOperand &source :
-         MutableArrayRef(sourceVars.getBase(), sourceVars.size())) {
-      effects.emplace_back(MemoryEffects::Read::get(), &source);
-      effects.emplace_back(MemoryEffects::Write::get(), &source);
-    }
-
-    for (BlockArgument priv : privateArgs) {
-      effects.emplace_back(MemoryEffects::Allocate::get(), priv);
-      effects.emplace_back(MemoryEffects::Free::get(), priv);
-      effects.emplace_back(MemoryEffects::Read::get(), priv);
-      effects.emplace_back(MemoryEffects::Write::get(), priv);
-    }
-  };
-
-  addEffects(iface.getReductionVars(), iface.getReductionBlockArgs());
-  addEffects(iface.getInReductionVars(), iface.getInReductionBlockArgs());
 }
 
 static void getBarrierEffects(

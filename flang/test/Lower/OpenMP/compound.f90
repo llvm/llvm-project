@@ -30,7 +30,7 @@ end subroutine
 ! CHECK-NEXT:        } {{{.*}}omp.composite{{.*}}}
 ! CHECK-NEXT:      } {{{.*}}omp.composite{{.*}}}
 ! CHECK:           omp.terminator
-! CHECK-NEXT:    } {{{.*}}omp.composite{{.*}}}
+! CHECK-NEXT:    } {{<.*>}} {{{.*}}omp.composite{{.*}}}
 
 subroutine distribute_parallel_do_simd()
   implicit none

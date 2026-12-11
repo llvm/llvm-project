@@ -204,3 +204,70 @@ subroutine task_user_add_reduction(i, r)
     !$omp end task
   !$omp end taskgroup
 end subroutine
+
+! A renamed user reduction may violate the terms of the bounded memory effect
+! contract.
+! CHECK-LABEL: func.func @_QPparallel_named_user_reduction(
+! CHECK: omp.parallel{{.*}} reduction(
+! CHECK-NOT: reduction_assume_bounded_recipe_effects
+! CHECK: } <private_assume_bounded_recipe_effects>
+! CHECK-NOT: reduction_assume_bounded_recipe_effects
+! CHECK: return
+subroutine parallel_named_user_reduction(x, y, z)
+  use user_recipes, only: renamed_sum => sum
+  integer :: x, y, z, p
+  !$omp parallel reduction(renamed_sum:x) reduction(+:y) &
+  !$omp & private(z,p)
+    p = 1
+    x = x + p
+    y = y + p
+    z = p
+  !$omp end parallel
+end subroutine
+
+! A renamed user-defined operator may violate the terms of the bounded memory
+! effect contract.
+! CHECK-LABEL: func.func @_QPparallel_operator_user_reduction(
+! CHECK: omp.parallel{{.*}} reduction(
+! CHECK-NOT: reduction_assume_bounded_recipe_effects
+! CHECK: return
+subroutine parallel_operator_user_reduction(i, r)
+  use user_recipes, only: operator(.local.) => operator(.combine.)
+  integer :: i
+  real :: r
+  !$omp parallel reduction(.local.:i,r)
+    i = i + 1
+    r = r + 1.0
+  !$omp end parallel
+end subroutine
+
+! MAX is user-defined for INTEGER but built-in for REAL. A MAX INTEGER
+! reduction must not be labelled with the assumption.
+! CHECK-LABEL: func.func @_QPparallel_shadowed_intrinsic_reduction(
+! CHECK: omp.parallel{{.*}} reduction(
+! CHECK-NOT: reduction_assume_bounded_recipe_effects
+! CHECK: omp.parallel{{.*}} reduction(
+! CHECK-NOT: reduction_assume_bounded_recipe_effects
+! CHECK: omp.parallel{{.*}} reduction(
+! CHECK: } <reduction_assume_bounded_recipe_effects>
+! CHECK: return
+subroutine parallel_shadowed_intrinsic_reduction(i, r)
+  integer :: i
+  real :: r
+  !$omp declare reduction(max : integer : omp_out = omp_out + omp_in) &
+  !$omp & initializer(omp_priv = 0)
+
+  !$omp parallel reduction(max:r,i)
+    i = i + 1
+    r = max(r, 1.0)
+  !$omp end parallel
+
+  !$omp parallel reduction(max:i,r)
+    i = i + 1
+    r = max(r, 1.0)
+  !$omp end parallel
+
+  !$omp parallel reduction(max:r)
+    r = max(r, 1.0)
+  !$omp end parallel
+end subroutine

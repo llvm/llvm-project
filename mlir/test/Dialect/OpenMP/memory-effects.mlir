@@ -168,6 +168,64 @@ func.func @sections_bounded_private_bounded_reduction(%x: memref<i32>, %y: memre
   return
 }
 
+func.func @parallel_effects() {
+  // Check the parallel operation independently of its body and recipes.
+  // expected-remark@below {{recursive memory effects}}
+  // expected-remark@below {{operation has no memory effects}}
+  omp.parallel {
+    omp.terminator
+  }
+  return
+}
+
+func.func @parallel_bounded_private_unbounded_reduction(%x: memref<i32>, %y: memref<f32>) {
+  // A bounded private clause does not constrain an unbounded reduction clause.
+  // expected-remark@below {{recursive memory effects}}
+  // expected-remark@below {{found an instance of 'read' on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'write' on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'allocate' on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'free' on resource '<Default>'}}
+  omp.parallel private(@private_i32 %x -> %px : memref<i32>)
+      reduction(@add_f32 %y -> %py : memref<f32>) {
+    omp.terminator
+  } <{private_assume_bounded_recipe_effects}>
+  return
+}
+
+func.func @parallel_unbounded_private_bounded_reduction(%x: memref<i32>, %y: memref<f32>) {
+  // A bounded reduction clause does not constrain an unbounded private clause.
+  // expected-remark@below {{recursive memory effects}}
+  // expected-remark@below {{found an instance of 'read' on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'write' on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'allocate' on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'free' on resource '<Default>'}}
+  omp.parallel private(@private_i32 %x -> %px : memref<i32>)
+      reduction(@add_f32 %y -> %py : memref<f32>) {
+    omp.terminator
+  } <{reduction_assume_bounded_recipe_effects}>
+  return
+}
+
+func.func @parallel_bounded_private_bounded_reduction(%x: memref<i32>, %y: memref<f32>) {
+  // The private and reduction clauses make independent assumptions.
+  // expected-remark@below {{recursive memory effects}}
+  // expected-remark@below {{found an instance of 'read' on op operand 0, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'allocate' on block argument 0, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'write' on block argument 0, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'free' on block argument 0, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'read' on op operand 1, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'write' on op operand 1, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'allocate' on block argument 1, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'free' on block argument 1, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'read' on block argument 1, on resource '<Default>'}}
+  // expected-remark@below {{found an instance of 'write' on block argument 1, on resource '<Default>'}}
+  omp.parallel private(@private_i32 %x -> %px : memref<i32>)
+      reduction(@add_f32 %y -> %py : memref<f32>) {
+    omp.terminator
+  } <{private_assume_bounded_recipe_effects, reduction_assume_bounded_recipe_effects}>
+  return
+}
+
 func.func private @copy_i32(memref<i32>, memref<i32>)
 func.func private @copy_ptr(!llvm.ptr, !llvm.ptr)
 
