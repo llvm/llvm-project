@@ -62,19 +62,15 @@ public:
   auto laneOperands() { return operands(); }
 
   /// The same operation computing only lane \p Idx.
-  Instruction *scalarize(Value *Idx, IRBuilderBase &Builder) {
-    SmallVector<Value *, 2> Lanes;
-    for (Value *LaneOp : laneOperands())
-      Lanes.push_back(Builder.CreateExtractElement(LaneOp, Idx));
-    if (auto *UO = dyn_cast<UnaryOperator>(this))
-      return UnaryOperator::CreateWithCopiedFlags(UO->getOpcode(), Lanes[0],
-                                                  UO);
-    if (auto *BO = dyn_cast<BinaryOperator>(this))
-      return BinaryOperator::CreateWithCopiedFlags(BO->getOpcode(), Lanes[0],
-                                                   Lanes[1], BO);
-    auto *Cmp = cast<CmpInst>(this);
-    return CmpInst::CreateWithCopiedFlags(Cmp->getOpcode(), Cmp->getPredicate(),
-                                          Lanes[0], Lanes[1], Cmp);
+  Value *scalarize(Value *Idx, IRBuilderBase &Builder) {
+    Instruction *Scalar = clone();
+
+    for (Use &U : laneOperands())
+      Scalar->setOperand(U.getOperandNo(),
+                         Builder.CreateExtractElement(U.get(), Idx));
+
+    Scalar->mutateType(getType()->getScalarType());
+    return Builder.Insert(Scalar);
   }
 };
 } // namespace
@@ -155,8 +151,8 @@ static bool canHoistExtract(ExtractElementInst &EI, LaneWiseOperator &Op) {
 }
 
 // extelt (op X, Y, ...), Idx --> op (extelt X, Idx), (extelt Y, Idx), ...
-static Instruction *foldExtractOfLaneWiseOp(ExtractElementInst &EI,
-                                            InstCombiner::BuilderTy &Builder) {
+static Value *foldExtractOfLaneWiseOp(ExtractElementInst &EI,
+                                      InstCombiner::BuilderTy &Builder) {
   LaneWiseOperator *LWO;
   if (!match(EI.getVectorOperand(), m_OneUse(m_LaneWiseOp(LWO))) ||
       !canHoistExtract(EI, *LWO) ||
@@ -623,8 +619,8 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
             m_Intrinsic<Intrinsic::vector_extract>(m_Value(V), m_Zero())))
     return ExtractElementInst::Create(V, Index);
 
-  if (Instruction *I = foldExtractOfLaneWiseOp(EI, Builder))
-    return I;
+  if (Value *Scalar = foldExtractOfLaneWiseOp(EI, Builder))
+    return replaceInstUsesWith(EI, Scalar);
 
   if (auto *I = dyn_cast<Instruction>(SrcVec)) {
     if (auto *IE = dyn_cast<InsertElementInst>(I)) {

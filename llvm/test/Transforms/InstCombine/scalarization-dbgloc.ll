@@ -17,7 +17,7 @@ define float @extelt_fadd_dbg_no_extract_loc(<4 x float> %x) !dbg !10 {
 ; CHECK-LABEL: define float @extelt_fadd_dbg_no_extract_loc(
 ; CHECK-SAME: <4 x float> [[X:%.*]]) !dbg [[DBG7:![0-9]+]] {
 ; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <4 x float> [[X]], i64 0
-; CHECK-NEXT:    [[E:%.*]] = fadd float [[TMP1]], 1.000000e+00
+; CHECK-NEXT:    [[E:%.*]] = fadd float [[TMP1]], 1.000000e+00, !dbg [[DBG8:![0-9]+]]
 ; CHECK-NEXT:    ret float [[E]]
 ;
   %a = fadd <4 x float> %x, splat (float 1.0), !dbg !11
@@ -46,4 +46,5 @@ define float @extelt_fadd_dbg_no_extract_loc(<4 x float> %x) !dbg !10 {
 ; CHECK: [[META5]] = !{}
 ; CHECK: [[DBG6]] = !DILocation(line: 3, scope: [[DBG3]])
 ; CHECK: [[DBG7]] = distinct !DISubprogram(name: "extelt_fadd_dbg_no_extract_loc", scope: [[META1]], file: [[META1]], line: 5, type: [[META4]], spFlags: DISPFlagDefinition, unit: [[META0]])
+; CHECK: [[DBG8]] = !DILocation(line: 6, scope: [[DBG7]])
 ;.
