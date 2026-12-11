@@ -31,6 +31,12 @@ let MetaVarName = "<filename>" in
 defm : ValueField<"sample-profile-supplement-remapping-file", "StringRef", "",
   "Symbol remapping file for -sample-profile-supplement">;
 
+// BasicBlockSections.cpp
+defm : BoolField<"align-blocks-in-bbsections", "false",
+  "Defer basic block alignment from MachineBlockPlacement to BasicBlockSections. "
+  "Only has an effect when the BasicBlockSections pass runs (i.e., with -basic-block-sections or -function-splitting=all); "
+  "otherwise MachineBlockPlacement aligns blocks as usual">;
+
 // BranchFolding.cpp
 defm : OptionalBoolField<"branch-folder-hoist-common-code",
   "Override common-code hoisting in the BranchFolding pass">;
@@ -193,6 +199,15 @@ defm : ValueField<"mir-canonicalizer-nth-function", "unsigned", "~0u",
 // MIRVRegNamerUtils.cpp
 defm : BoolField<"mir-vreg-namer-use-stable-hash", "false",
   "Use Stable Hashing for MIR VReg Renaming">;
+
+// MachineBlockAlignment.cpp
+defm : ValueField<"align-all-blocks", "unsigned", "0",
+  "Force the alignment of all blocks in the function in log2 format (e.g 4 means align on 16B boundaries).">;
+defm : ValueField<"align-all-nofallthru-blocks", "unsigned", "0",
+  "Force the alignment of all blocks that have no fall-through predecessors (i.e. don't add nops that are executed). "
+  "In log2 format (e.g 4 means align on 16B boundaries).">;
+defm : OptionalValueField<"max-bytes-for-alignment", "unsigned",
+  "Forces the maximum bytes allowed to be emitted when padding for alignment">;
 
 // MachineCSE.cpp
 defm : BoolField<"machine-cse-aggressive", "false",
@@ -680,6 +695,12 @@ defm : BoolField<"enable-implicit-null-checks", "false",
   "Fold null checks into faulting memory operations">;
 defm : OptionalBoolField<"enable-ipra",
   "Enable interprocedural register allocation to reduce load/store at procedure calls">;
+defm : FlagOrEnumField<"enable-machine-outliner", "RunOutliner", "",
+  "always,optimistic-pgo,conservative-pgo,never",
+  ["RunOutliner::AlwaysOutline", "RunOutliner::OptimisticPGO",
+   "RunOutliner::ConservativePGO", "RunOutliner::NeverOutline"],
+  "RunOutliner::AlwaysOutline",
+  "Enable the machine outliner: =always for all functions, =optimistic-pgo or =conservative-pgo for cold code only, assuming code without profile data is cold or hot, =never to disable">;
 defm : OptionalBoolField<"enable-pipeliner",
   "Enable the MachinePipeliner (overrides the target's default)">;
 defm : EnumField<"function-splitting", "std::optional<FunctionSplittingMode>", "std::nullopt",

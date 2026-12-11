@@ -338,3 +338,32 @@ if:
 else:
   ret i32 -1
 }
+
+define ptr @nested_select_no_drop_flags(ptr %p) {
+; CHECK-LABEL: @nested_select_no_drop_flags(
+; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[P:%.*]], null
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C]], ptr null, ptr [[G]]
+; CHECK-NEXT:    ret ptr [[S1]]
+;
+  %c = icmp eq ptr %p, null
+  %g = getelementptr inbounds nuw i8, ptr %p, i64 8
+  %s1 = select i1 %c, ptr null, ptr %g
+  %s2 = select i1 %c, ptr null, ptr %s1
+  ret ptr %s2
+}
+
+define ptr @nested_select_no_drop_flags2(ptr %p) {
+; CHECK-LABEL: @nested_select_no_drop_flags2(
+; CHECK-NEXT:    [[C2:%.*]] = icmp ne ptr [[P:%.*]], null
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C2]], ptr [[G]], ptr null
+; CHECK-NEXT:    ret ptr [[S1]]
+;
+  %c = icmp eq ptr %p, null
+  %c2 = icmp ne ptr %p, null
+  %g = getelementptr inbounds nuw i8, ptr %p, i64 8
+  %s1 = select i1 %c2, ptr %g, ptr null
+  %s2 = select i1 %c, ptr null, ptr %s1
+  ret ptr %s2
+}

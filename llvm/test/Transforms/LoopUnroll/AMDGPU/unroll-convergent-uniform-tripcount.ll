@@ -179,6 +179,332 @@ for.end:
   ret void
 }
 
+; The trip count of this loop is the induction variable of an earlier loop with
+; a divergent exit. Threads leave the earlier loop in different iterations, so
+; the trip count is divergent, although its SCEV is an AddRec of the earlier
+; loop with constant operands. Runtime unrolling with a remainder must be
+; blocked.
+;
+define amdgpu_kernel void @runtime_unroll_trip_count_from_divergent_exit_loop(ptr addrspace(1) %data) {
+; CHECK-LABEL: define amdgpu_kernel void @runtime_unroll_trip_count_from_divergent_exit_loop(ptr addrspace(1) %data) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    %tid = call i32 @llvm.amdgcn.workitem.id.x()
+; CHECK-NEXT:    br label %count
+; CHECK:       count:
+; CHECK-NEXT:    %n = phi i32 [ 0, %entry ], [ %n.next, %count ]
+; CHECK-NEXT:    %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %n
+; CHECK-NEXT:    %d = load i32, ptr addrspace(1) %p, align 4
+; CHECK-NEXT:    %n.next = add nuw nsw i32 %n, 1
+; CHECK-NEXT:    %stop = icmp sgt i32 %d, %tid
+; CHECK-NEXT:    br i1 %stop, label %loop.ph, label %count
+; CHECK:       loop.ph:
+; CHECK-NEXT:    %n.lcssa = phi i32 [ %n.next, %count ]
+; CHECK-NEXT:    br label %loop
+; CHECK:       loop:
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    %i.next = add nuw nsw i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %n.lcssa
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %count
+
+count:
+  %n = phi i32 [ 0, %entry ], [ %n.next, %count ]
+  %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %n
+  %d = load i32, ptr addrspace(1) %p
+  %n.next = add nuw nsw i32 %n, 1
+  %stop = icmp sgt i32 %d, %tid
+  br i1 %stop, label %loop.ph, label %count
+
+loop.ph:
+  %n.lcssa = phi i32 [ %n.next, %count ]
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+  call void @llvm.amdgcn.s.barrier()
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, %n.lcssa
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The trip count of this loop is loaded from a uniform address in an earlier
+; loop with a divergent exit. The load is uniform where it is defined, but
+; threads leave the earlier loop with different values. Runtime unrolling with
+; a remainder must be blocked.
+;
+define amdgpu_kernel void @runtime_unroll_trip_count_loaded_in_divergent_exit_loop(ptr addrspace(1) %data) {
+; CHECK-LABEL: define amdgpu_kernel void @runtime_unroll_trip_count_loaded_in_divergent_exit_loop(ptr addrspace(1) %data) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    %tid = call i32 @llvm.amdgcn.workitem.id.x()
+; CHECK-NEXT:    br label %search
+; CHECK:       search:
+; CHECK-NEXT:    %k = phi i32 [ 0, %entry ], [ %k.next, %search ]
+; CHECK-NEXT:    %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %k
+; CHECK-NEXT:    %x = load i32, ptr addrspace(1) %p, align 4
+; CHECK-NEXT:    %k.next = add nuw nsw i32 %k, 1
+; CHECK-NEXT:    %found = icmp sgt i32 %x, %tid
+; CHECK-NEXT:    br i1 %found, label %loop.ph, label %search
+; CHECK:       loop.ph:
+; CHECK-NEXT:    %x.lcssa = phi i32 [ %x, %search ]
+; CHECK-NEXT:    br label %loop
+; CHECK:       loop:
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    %i.next = add nuw nsw i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %x.lcssa
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %search
+
+search:
+  %k = phi i32 [ 0, %entry ], [ %k.next, %search ]
+  %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %k
+  %x = load i32, ptr addrspace(1) %p
+  %k.next = add nuw nsw i32 %k, 1
+  %found = icmp sgt i32 %x, %tid
+  br i1 %found, label %loop.ph, label %search
+
+loop.ph:
+  %x.lcssa = phi i32 [ %x, %search ]
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+  call void @llvm.amdgcn.s.barrier()
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, %x.lcssa
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The trip count of this loop is computed in an irreducible cycle with a
+; divergent exit, so there is no LCSSA phi. %k is uniform where it is defined,
+; but threads leave the cycle with different values. Runtime unrolling with a
+; remainder must be blocked.
+;
+define amdgpu_kernel void @runtime_unroll_trip_count_from_irreducible_divergent_exit(i1 %u) {
+; CHECK-LABEL: define amdgpu_kernel void @runtime_unroll_trip_count_from_irreducible_divergent_exit(i1 %u) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    %tid = call i32 @llvm.amdgcn.workitem.id.x()
+; CHECK-NEXT:    br i1 %u, label %A, label %B
+; CHECK:       A:
+; CHECK-NEXT:    %a = phi i32 [ 0, %entry ], [ %k, %B ]
+; CHECK-NEXT:    br label %B
+; CHECK:       B:
+; CHECK-NEXT:    %b = phi i32 [ 0, %entry ], [ %a, %A ]
+; CHECK-NEXT:    %k = add i32 %b, 1
+; CHECK-NEXT:    %again = icmp ult i32 %k, %tid
+; CHECK-NEXT:    br i1 %again, label %A, label %loop.ph
+; CHECK:       loop.ph:
+; CHECK-NEXT:    br label %loop
+; CHECK:       loop:
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    %i.next = add i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %k
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br i1 %u, label %A, label %B
+
+A:
+  %a = phi i32 [ 0, %entry ], [ %k, %B ]
+  br label %B
+
+B:
+  %b = phi i32 [ 0, %entry ], [ %a, %A ]
+  %k = add i32 %b, 1
+  %again = icmp ult i32 %k, %tid
+  br i1 %again, label %A, label %loop.ph
+
+loop.ph:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+  call void @llvm.amdgcn.s.barrier()
+  %i.next = add i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, %k
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The earlier loop exits through a block that is reached from a divergent
+; branch in its header, so threads leave it in different iterations and the
+; trip count of this loop is divergent. Runtime unrolling with a remainder must
+; be blocked.
+;
+define amdgpu_kernel void @runtime_unroll_trip_count_from_header_divergent_exit_loop(ptr addrspace(1) %data, i32 %m) {
+; CHECK-LABEL: define amdgpu_kernel void @runtime_unroll_trip_count_from_header_divergent_exit_loop(ptr addrspace(1) %data, i32 %m) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    %tid = call i32 @llvm.amdgcn.workitem.id.x()
+; CHECK-NEXT:    br label %count
+; CHECK:       count:
+; CHECK-NEXT:    %n = phi i32 [ 0, %entry ], [ %n.next, %count.latch ]
+; CHECK-NEXT:    %n.next = add nuw nsw i32 %n, 1
+; CHECK-NEXT:    %skip = icmp ult i32 %n, %tid
+; CHECK-NEXT:    br i1 %skip, label %count.latch, label %count.exiting
+; CHECK:       count.exiting:
+; CHECK-NEXT:    %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %n
+; CHECK-NEXT:    %d = load i32, ptr addrspace(1) %p, align 4
+; CHECK-NEXT:    %stop = icmp sgt i32 %d, %m
+; CHECK-NEXT:    br i1 %stop, label %loop.ph, label %count.latch
+; CHECK:       count.latch:
+; CHECK-NEXT:    br label %count
+; CHECK:       loop.ph:
+; CHECK-NEXT:    %n.lcssa = phi i32 [ %n.next, %count.exiting ]
+; CHECK-NEXT:    br label %loop
+; CHECK:       loop:
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    %i.next = add nuw nsw i32 %i, 1
+; CHECK-NEXT:    %exitcond = icmp eq i32 %i.next, %n.lcssa
+; CHECK-NEXT:    br i1 %exitcond, label %exit, label %loop
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %count
+
+count:
+  %n = phi i32 [ 0, %entry ], [ %n.next, %count.latch ]
+  %n.next = add nuw nsw i32 %n, 1
+  %skip = icmp ult i32 %n, %tid
+  br i1 %skip, label %count.latch, label %count.exiting
+
+count.exiting:
+  %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %n
+  %d = load i32, ptr addrspace(1) %p
+  %stop = icmp sgt i32 %d, %m
+  br i1 %stop, label %loop.ph, label %count.latch
+
+count.latch:
+  br label %count
+
+loop.ph:
+  %n.lcssa = phi i32 [ %n.next, %count.exiting ]
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+  call void @llvm.amdgcn.s.barrier()
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, %n.lcssa
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The trip count of this loop comes out of an earlier loop with a uniform exit,
+; so it is uniform. Runtime unrolling with a remainder is safe and should be
+; performed.
+;
+define amdgpu_kernel void @runtime_unroll_trip_count_from_uniform_exit_loop(ptr addrspace(1) %data, i32 %m) {
+; CHECK-LABEL: define amdgpu_kernel void @runtime_unroll_trip_count_from_uniform_exit_loop(ptr addrspace(1) %data, i32 %m) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label %count
+; CHECK:       count:
+; CHECK-NEXT:    %n = phi i32 [ 0, %entry ], [ %n.next, %count ]
+; CHECK-NEXT:    %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %n
+; CHECK-NEXT:    %d = load i32, ptr addrspace(1) %p, align 4
+; CHECK-NEXT:    %n.next = add nuw nsw i32 %n, 1
+; CHECK-NEXT:    %stop = icmp sgt i32 %d, %m
+; CHECK-NEXT:    br i1 %stop, label %loop.ph, label %count
+; CHECK:       loop.ph:
+; CHECK-NEXT:    %n.lcssa = phi i32 [ %n.next, %count ]
+; CHECK-NEXT:    %0 = add i32 %n.lcssa, -1
+; CHECK-NEXT:    %xtraiter = and i32 %n.lcssa, 7
+; CHECK-NEXT:    %1 = icmp ult i32 %0, 7
+; CHECK-NEXT:    br i1 %1, label %loop.epil.preheader, label %loop.ph.new
+; CHECK:       loop.ph.new:
+; CHECK-NEXT:    %unroll_iter = sub i32 %n.lcssa, %xtraiter
+; CHECK-NEXT:    br label %loop
+; CHECK:       loop:
+; CHECK-NEXT:    %i = phi i32 [ 0, %loop.ph.new ], [ %i.next.7, %loop ]
+; CHECK-NEXT:    %niter = phi i32 [ 0, %loop.ph.new ], [ %niter.next.7, %loop ]
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    %i.next.7 = add nuw nsw i32 %i, 8
+; CHECK-NEXT:    %niter.next.7 = add i32 %niter, 8
+; CHECK-NEXT:    %niter.ncmp.7 = icmp eq i32 %niter.next.7, %unroll_iter
+; CHECK-NEXT:    br i1 %niter.ncmp.7, label %exit.unr-lcssa, label %loop
+; CHECK:       exit.unr-lcssa:
+; CHECK-NEXT:    %i.unr = phi i32 [ %i.next.7, %loop ]
+; CHECK-NEXT:    %lcmp.mod = icmp ne i32 %xtraiter, 0
+; CHECK-NEXT:    br i1 %lcmp.mod, label %loop.epil.preheader, label %exit
+; CHECK:       loop.epil.preheader:
+; CHECK-NEXT:    %i.epil.init = phi i32 [ 0, %loop.ph ], [ %i.unr, %exit.unr-lcssa ]
+; CHECK-NEXT:    %lcmp.mod1 = icmp ne i32 %xtraiter, 0
+; CHECK-NEXT:    call void @llvm.assume(i1 %lcmp.mod1)
+; CHECK-NEXT:    br label %loop.epil
+; CHECK:       loop.epil:
+; CHECK-NEXT:    %i.epil = phi i32 [ %i.epil.init, %loop.epil.preheader ], [ %i.next.epil, %loop.epil ]
+; CHECK-NEXT:    %epil.iter = phi i32 [ 0, %loop.epil.preheader ], [ %epil.iter.next, %loop.epil ]
+; CHECK-NEXT:    call void @llvm.amdgcn.s.barrier()
+; CHECK-NEXT:    %i.next.epil = add nuw nsw i32 %i.epil, 1
+; CHECK-NEXT:    %exitcond.epil = icmp eq i32 %i.next.epil, %n.lcssa
+; CHECK-NEXT:    %epil.iter.next = add i32 %epil.iter, 1
+; CHECK-NEXT:    %epil.iter.cmp = icmp ne i32 %epil.iter.next, %xtraiter
+; CHECK-NEXT:    br i1 %epil.iter.cmp, label %loop.epil, label %exit.epilog-lcssa, !llvm.loop !2
+; CHECK:       exit.epilog-lcssa:
+; CHECK-NEXT:    br label %exit
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %count
+
+count:
+  %n = phi i32 [ 0, %entry ], [ %n.next, %count ]
+  %p = getelementptr inbounds i32, ptr addrspace(1) %data, i32 %n
+  %d = load i32, ptr addrspace(1) %p
+  %n.next = add nuw nsw i32 %n, 1
+  %stop = icmp sgt i32 %d, %m
+  br i1 %stop, label %loop.ph, label %count
+
+loop.ph:
+  %n.lcssa = phi i32 [ %n.next, %count ]
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %loop.ph ], [ %i.next, %loop ]
+  call void @llvm.amdgcn.s.barrier()
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, %n.lcssa
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 declare i32 @llvm.amdgcn.workitem.id.x() #2
 
 attributes #0 = { nounwind convergent }

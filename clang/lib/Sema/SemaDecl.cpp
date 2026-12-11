@@ -2239,7 +2239,8 @@ void Sema::DiagnoseUnusedButSetDecl(const VarDecl *VD,
     return;
 
   //  In C++, `_` variables behave as if they were maybe_unused
-  if (VD->hasAttr<UnusedAttr>() || VD->isPlaceholderVar(getLangOpts()))
+  if (VD->hasAttr<UnusedAttr>() || VD->hasAttr<UsedAttr>() ||
+      VD->isPlaceholderVar(getLangOpts()))
     return;
 
   const auto *Ty = VD->getType().getTypePtr()->getBaseElementTypeUnsafe();
@@ -19147,6 +19148,10 @@ CreateNewDecl:
       New = RecordDecl::Create(Context, Kind, SearchDC, KWLoc, Loc, Name,
                                cast_or_null<RecordDecl>(PrevDecl));
   }
+
+  // Impossible to declare struct/union/class in enum.
+  if (TUK == TagUseKind::Declaration && DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
 
   // Only C23 and later allow defining new types in 'offsetof()'.
   if (OOK != OffsetOfKind::Outside && TUK == TagUseKind::Definition &&

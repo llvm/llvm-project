@@ -316,6 +316,15 @@ Makes programs 10x faster by doing Special New Thing.
 - The IR Outliner has been removed, due to lack of a maintainer and the presence
   of correctness issues.
 
+- Added `-pgo-treat-zero-mismatch-as-cold` (off by default) to opt in to
+  marking functions with hash mismatches whose recorded profile counters are
+  all zero as cold (`entry_count = 0` and `cold` attribute) during PGO profile
+  use.
+
+- Added `-pgo-treat-missing-func={none,cold,hot}` (default `none`) to control
+  how PGO profile use annotates instrumentable functions missing from the
+  profile (`cold` sets `entry_count = 0` and `cold`; `hot` sets `hot`).
+
 ### Changes to Vectorizers
 
 ### Changes to the AArch64 Backend
@@ -401,7 +410,7 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added `-mcpu=v5`, which includes the v4 instruction set and enables unsigned
   and signed high-half multiply instructions (`UHMUL` and `SHMUL`). Use
-  `-disable-hmul` to disable their generation.
+  `-bpf-hmul=false` to disable their generation.
 
 * Added `-mattr=+func-table`: a pointer to a function is an index into
   a read-only table of functions, and an indirect call is `callx` through
@@ -416,19 +425,28 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the LoongArch Backend
 
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring R4 and R5 in the epilogue could clobber the return
+  value.
+
 ### Changes to the MIPS Backend
 
 ### Changes to the PowerPC Backend
 
 ### Changes to the RISC-V Backend
 
-* Added experimental MC support for the ACLIC v0.20 extensions: `Smidctrl`,
+* Added support for processor aliases.
+* Added `-mcpu=xt-c9501fdvt` and `-mcpu=xt-c9501fdvkt` for the XuanTie C950 processor.
+* Added `-mcpu=xt-c9101fdt`, `-mcpu=xt-c9202fdt`, `-mcpu=xt-c9202fdvt`, `-mcpu=xt-c9203fd`, `-mcpu=xt-c9203fdt`, `-mcpu=xt-c9203fdv` and `-mcpu=xt-c9203fdvt` for the XuanTie C910/C920 processor.
+* `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
+* Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
 * Adds experimental assembler/CodeGen support for the `Zilx` (Indexed Integer
   Load) extension.
 * Bump Svukte extension to 1.0.
 * Remove experimental from Zicfiss.
+* Remove experimental from Zibi and bump it to 1.0.
 * Added support for `Sspmp`, `Sspmpen` and `Smpmpdeleg` extensions.
 * Removed veyron-v1 processor definition and tuning model.
 * Removed support for the `Ventana Conditional Operations` extension.
@@ -444,6 +462,9 @@ Makes programs 10x faster by doing Special New Thing.
   global variant of Ascalon X without `Zvkng` and with reduced vector FP64
   throughput.
 * Removed X5 from the preserve_most register list.
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring X10 and X11 in the epilogue could clobber the
+  return value.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
@@ -474,6 +495,7 @@ Makes programs 10x faster by doing Special New Thing.
   and the memory operations access only memory through their pointer
   argument. Before, each one could read and write any memory, so loads of
   loop-invariant values weren't hoisted out of loops of tile operations.
+* `-mcpu=razorlake` is now supported.
 
 * Non-temporal stores (`!nontemporal` metadata) now have the same
   memory-ordering semantics as normal stores, as is required by the LLVM IR
@@ -487,6 +509,8 @@ Makes programs 10x faster by doing Special New Thing.
   typical block-copy loops will not be impacted.
 
 ### Changes to the OCaml bindings
+
+* The minimum supported OCaml version is now 4.08.0.
 
 * Removed the `size_of` and `align_of` functions. Create a constant based on
   the result of `DataLayout.abi_size` or `DataLayout.abi_align` instead.
@@ -571,6 +595,11 @@ Makes programs 10x faster by doing Special New Thing.
   pointer and an integer selector (for example `{}`). Such a landingpad is now
   rejected with a clean "unsupported" diagnostic instead of an assertion
   failure.
+* SelectionDAG and GlobalISel now emit optimization remarks for tail calls.
+  Calls lowered as tail calls get a `TailCall` remark (`-pass-remarks=sdagisel`
+  or `-pass-remarks=gisel-ir-translator`; `-Rpass=isel` in Clang). Calls
+  marked `tail` that are in tail position but could not be lowered as tail
+  calls get a `NoTailCall` missed-optimization remark.
 
 ### Changes to the Metadata Info
 
@@ -640,6 +669,10 @@ Makes programs 10x faster by doing Special New Thing.
   memory-backed files rather than shm_open. This means subprocess mode now
   requires Linux 3.17 or newer.
 
+* `llvm-profgen` now supports ARM Instrumentation Trace Macrocell (ITM) data
+  trace decoding using the OpenCSD library. The minimum required OpenCSD version
+  has been updated from 1.5.4 to 1.8.4.
+
 ### Changes to LLDB
 
 * `platform.plugin.wasm.runtime-args` now precede the port argument on the Wasm
@@ -672,6 +705,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Python 3.11 or later is now required for building LLDB 24 on Windows.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
+* The DIA PDB symbol file reader has been removed. All PDBs now use the native 
+  reader, which became the default in LLDB 22. With this, support for
+  `LLDB_USE_NATIVE_PDB_READER` and `plugin.symbol-file.pdb.reader` has been 
+  removed.
 
 ### Changes to BOLT
 

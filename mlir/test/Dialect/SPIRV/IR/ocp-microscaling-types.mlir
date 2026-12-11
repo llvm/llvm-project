@@ -5,8 +5,9 @@
 // CHECK-SAME: f6E2M3FN
 // CHECK-SAME: f6E3M2FN
 // CHECK-SAME: f8E8M0FNU
+// CHECK-SAME: mxi8
 func.func private @all_microscaling_types(f4E2M1FN, f6E2M3FN, f6E3M2FN,
-                                          f8E8M0FNU)
+                                          f8E8M0FNU, mxi8)
 
 // CHECK-LABEL: func.func @valid
 // CHECK: spirv.BitcastExtractEXT %{{.*}}, %{{.*}} : i32, i32 to f4E2M1FN
@@ -41,10 +42,12 @@ func.func @valid_vector(%base: vector<2xi32>, %offset: i32) -> (vector<2xf4E2M1F
 // CHECK-SAME: !spirv.ptr<f6E2M3FN, Function>
 // CHECK-SAME: !spirv.ptr<f6E3M2FN, Private>
 // CHECK-SAME: !spirv.ptr<f8E8M0FNU, StorageBuffer>
+// CHECK-SAME: !spirv.ptr<mxi8, StorageBuffer>
 func.func @allowed_storage(%private: !spirv.ptr<!spirv.array<4xf4E2M1FN>, Private>,
                            %fp6a: !spirv.ptr<f6E2M3FN, Function>,
                            %fp6b: !spirv.ptr<f6E3M2FN, Private>,
-                           %scale: !spirv.ptr<f8E8M0FNU, StorageBuffer>) {
+                           %scale: !spirv.ptr<f8E8M0FNU, StorageBuffer>,
+                           %buffer: !spirv.ptr<mxi8, StorageBuffer>) {
   return
 }
 

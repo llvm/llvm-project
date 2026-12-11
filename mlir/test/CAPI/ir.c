@@ -3472,6 +3472,116 @@ int testParseUnterminated(MlirContext ctx) {
   return mlirModuleIsNull(module) || mlirOperationIsNull(op);
 }
 
+typedef struct {
+  intptr_t constructCount;
+  intptr_t destructCount;
+  intptr_t callCount;
+} FallbackModelUserData;
+
+static void fallbackModelConstruct(void *userData) {
+  ++((FallbackModelUserData *)userData)->constructCount;
+}
+
+static void fallbackModelDestruct(void *userData) {
+  ++((FallbackModelUserData *)userData)->destructCount;
+}
+
+static MlirSpeculatability fallbackModelGetSpeculatability(MlirOperation op,
+                                                           void *userData) {
+  ++((FallbackModelUserData *)userData)->callCount;
+  return MlirSpeculatabilitySpeculatable;
+}
+
+static void fallbackModelGetEffects(MlirOperation op,
+                                    MlirMemoryEffectInstancesCallback callback,
+                                    void *callbackUserData, void *userData) {
+  ++((FallbackModelUserData *)userData)->callCount;
+  callback(0, NULL, callbackUserData);
+}
+
+static void ignoreMemoryEffects(intptr_t numEffects,
+                                MlirMemoryEffectInstance *effects,
+                                void *userData) {}
+
+static void printFallbackModelUserData(const char *label,
+                                       const FallbackModelUserData *data) {
+  fprintf(stderr,
+          "%s: construct %" PRIdPTR ", destruct %" PRIdPTR ", calls %" PRIdPTR
+          "\n",
+          label, data->constructCount, data->destructCount, data->callCount);
+}
+
+/// Checks that the fallback models run `construct` on their user data when
+/// attached and `destruct` when the context is destroyed.
+int testFallbackModelUserData(void) {
+  // CHECK-LABEL: @testFallbackModelUserData
+  fprintf(stderr, "@testFallbackModelUserData\n");
+
+  MlirContext ctx = mlirContextCreate();
+  registerAllUpstreamDialects(ctx);
+  mlirContextGetOrLoadDialect(ctx, mlirStringRefCreateFromCString("func"));
+  mlirContextGetOrLoadDialect(ctx, mlirStringRefCreateFromCString("memref"));
+
+  MlirStringRef storeName = mlirStringRefCreateFromCString("memref.store");
+  MlirStringRef callName = mlirStringRefCreateFromCString("func.call");
+  if (mlirOperationImplementsInterfaceStatic(
+          storeName, ctx, mlirConditionallySpeculatableOpInterfaceTypeID()) ||
+      mlirOperationImplementsInterfaceStatic(
+          callName, ctx, mlirMemoryEffectsOpInterfaceTypeID())) {
+    fprintf(stderr, "ERROR: Expected memref.store and func.call to not "
+                    "implement the interfaces before attach\n");
+    return 1;
+  }
+
+  FallbackModelUserData speculatableData = {0};
+  MlirConditionallySpeculatableOpInterfaceCallbacks speculatableCallbacks = {
+      .construct = fallbackModelConstruct,
+      .destruct = fallbackModelDestruct,
+      .getSpeculatability = fallbackModelGetSpeculatability,
+      .userData = &speculatableData,
+  };
+  mlirConditionallySpeculatableOpInterfaceAttachFallbackModel(
+      ctx, storeName, speculatableCallbacks);
+
+  FallbackModelUserData memoryEffectsData = {0};
+  MlirMemoryEffectsOpInterfaceCallbacks memoryEffectsCallbacks = {
+      .construct = fallbackModelConstruct,
+      .destruct = fallbackModelDestruct,
+      .getEffects = fallbackModelGetEffects,
+      .userData = &memoryEffectsData,
+  };
+  mlirMemoryEffectsOpInterfaceAttachFallbackModel(ctx, callName,
+                                                  memoryEffectsCallbacks);
+
+  // Each model calls the callbacks attached to its operation.
+  MlirLocation loc = mlirLocationUnknownGet(ctx);
+  MlirOperationState storeState = mlirOperationStateGet(storeName, loc);
+  MlirOperation storeOp = mlirOperationCreate(&storeState);
+  mlirConditionallySpeculatableOpInterfaceGetSpeculatability(storeOp);
+  mlirOperationDestroy(storeOp);
+  MlirOperationState callState = mlirOperationStateGet(callName, loc);
+  MlirOperation callOp = mlirOperationCreate(&callState);
+  mlirMemoryEffectsOpInterfaceGetEffects(callOp, ignoreMemoryEffects, NULL);
+  mlirOperationDestroy(callOp);
+
+  fprintf(stderr, "after attach\n");
+  printFallbackModelUserData("ConditionallySpeculatable", &speculatableData);
+  printFallbackModelUserData("MemoryEffectsOpInterface", &memoryEffectsData);
+  // CHECK: after attach
+  // CHECK-NEXT: ConditionallySpeculatable: construct 1, destruct 0, calls 1
+  // CHECK-NEXT: MemoryEffectsOpInterface: construct 1, destruct 0, calls 1
+
+  mlirContextDestroy(ctx);
+  fprintf(stderr, "after context destroy\n");
+  printFallbackModelUserData("ConditionallySpeculatable", &speculatableData);
+  printFallbackModelUserData("MemoryEffectsOpInterface", &memoryEffectsData);
+  // CHECK: after context destroy
+  // CHECK-NEXT: ConditionallySpeculatable: construct 1, destruct 1, calls 1
+  // CHECK-NEXT: MemoryEffectsOpInterface: construct 1, destruct 1, calls 1
+
+  return 0;
+}
+
 int main(void) {
   MlirContext ctx = mlirContextCreate();
   registerAllUpstreamDialects(ctx);
@@ -3536,6 +3646,8 @@ int main(void) {
     return 23;
   if (testParseUnterminated(ctx))
     return 24;
+  if (testFallbackModelUserData())
+    return 25;
 
   // CHECK: DESTROY MAIN CONTEXT
   // CHECK: reportResourceDelete: resource_i64_blob

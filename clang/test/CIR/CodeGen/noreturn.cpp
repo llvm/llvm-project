@@ -25,13 +25,17 @@ int foo() { }
 
 void caller() {
   // CIR: cir.call @bar() {noreturn} : () -> !s32i
+  // CIR-NEXT: cir.unreachable
   // LLVM: call i32 @bar() #[[CALL_ATTR:.*]]
+  // LLVM-NEXT: unreachable
   bar();
 }
 
 void caller2() {
   // CIR: cir.call @foo() {noreturn} : () -> !s32i
+  // CIR-NEXT: cir.unreachable
   // LLVM: call i32 @foo() #[[CALL_ATTR]]
+  // LLVM-NEXT: unreachable
   foo();
 }
 

@@ -70,8 +70,6 @@ let TargetPrefix = "r600" in {
                                                      ExtraAttrs>;
   }
 
-defm int_r600_read_global_size : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
-                                 <"__builtin_r600_read_global_size">;
 defm int_r600_read_ngroups : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
                              <"__builtin_r600_read_ngroups">;
 defm int_r600_read_tgid : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
@@ -81,88 +79,6 @@ defm int_r600_read_local_size : AMDGPUReadPreloadRegisterIntrinsic_xyz;
 defm int_r600_read_tidig
     : AMDGPUReadPreloadRegisterIntrinsic_xyz_named<
           "__builtin_r600_read_tidig", [Range<RetIndex, 0, 1024>]>;
-
-def int_r600_group_barrier : ClangBuiltin<"__builtin_r600_group_barrier">,
-  Intrinsic<[], [], [IntrConvergent, IntrWillReturn]>;
-
-// AS 7 is PARAM_I_ADDRESS, used for kernel arguments
-def int_r600_implicitarg_ptr :
-  ClangBuiltin<"__builtin_r600_implicitarg_ptr">,
-  DefaultAttrsIntrinsic<[LLVMQualPointerType<7>], [],
-  [NoUndef<RetIndex>, IntrNoMem, IntrSpeculatable]>;
-
-def int_r600_rat_store_typed :
-  // 1st parameter: Data
-  // 2nd parameter: Index
-  // 3rd parameter: Constant RAT ID
-  DefaultAttrsIntrinsic<[], [llvm_v4i32_ty, llvm_v4i32_ty, llvm_i32_ty], []>,
-  ClangBuiltin<"__builtin_r600_rat_store_typed">;
-
-def int_r600_recipsqrt_ieee :  DefaultAttrsIntrinsic<
-  [llvm_anyfloat_ty], [LLVMMatchType<0>], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_recipsqrt_clamped : DefaultAttrsIntrinsic<
-  [llvm_anyfloat_ty], [LLVMMatchType<0>], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_cube : DefaultAttrsIntrinsic<
-  [llvm_v4f32_ty], [llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_store_stream_output : DefaultAttrsIntrinsic<
-  [], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i32_ty], []
->;
-
-class TextureIntrinsicFloatInput : DefaultAttrsIntrinsic<[llvm_v4f32_ty], [
-  llvm_v4f32_ty, // Coord
-  llvm_i32_ty,   // offset_x
-  llvm_i32_ty,   // offset_y,
-  llvm_i32_ty,   // offset_z,
-  llvm_i32_ty,   // resource_id
-  llvm_i32_ty,   // samplerid
-  llvm_i32_ty,   // coord_type_x
-  llvm_i32_ty,   // coord_type_y
-  llvm_i32_ty,   // coord_type_z
-  llvm_i32_ty],  // coord_type_w
-  [IntrNoMem]
->;
-
-class TextureIntrinsicInt32Input : DefaultAttrsIntrinsic<[llvm_v4i32_ty], [
-    llvm_v4i32_ty, // Coord
-    llvm_i32_ty,   // offset_x
-    llvm_i32_ty,   // offset_y,
-    llvm_i32_ty,   // offset_z,
-    llvm_i32_ty,   // resource_id
-    llvm_i32_ty,   // samplerid
-    llvm_i32_ty,   // coord_type_x
-    llvm_i32_ty,   // coord_type_y
-    llvm_i32_ty,   // coord_type_z
-    llvm_i32_ty],  // coord_type_w
-    [IntrNoMem]
->;
-
-def int_r600_store_swizzle :
-  Intrinsic<[], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty], [IntrWillReturn, IntrNoCallback, IntrNoFree]
->;
-
-def int_r600_tex : TextureIntrinsicFloatInput;
-def int_r600_texc : TextureIntrinsicFloatInput;
-def int_r600_txl : TextureIntrinsicFloatInput;
-def int_r600_txlc : TextureIntrinsicFloatInput;
-def int_r600_txb : TextureIntrinsicFloatInput;
-def int_r600_txbc : TextureIntrinsicFloatInput;
-def int_r600_txf : TextureIntrinsicInt32Input;
-def int_r600_txq : TextureIntrinsicInt32Input;
-def int_r600_ddx : TextureIntrinsicFloatInput;
-def int_r600_ddy : TextureIntrinsicFloatInput;
-
-def int_r600_dot4 : DefaultAttrsIntrinsic<[llvm_float_ty],
-  [llvm_v4f32_ty, llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
->;
-
-def int_r600_kill : DefaultAttrsIntrinsic<[], [llvm_float_ty], []>;
-
 } // End TargetPrefix = "r600"
 
 let TargetPrefix = "amdgcn" in {
@@ -3089,9 +3005,22 @@ def int_amdgcn_ds_read_tr6_b96     : AMDGPULoadIntrinsic<local_ptr_ty>;
 def int_amdgcn_ds_read_tr8_b64     : AMDGPULoadIntrinsic<local_ptr_ty>;
 def int_amdgcn_ds_read_tr16_b64    : AMDGPULoadIntrinsic<local_ptr_ty>;
 
-// i32 @llvm.amdgcn.wave.id()
+// gfx12+ dispatch info builtins/intrinsics.
+let TargetFeatures = "architected-sgprs" in {
+// i32 @llvm.amdgcn.wave.id(). Returns the ID of the wave within the workgroup.
+// In compute ABIs and shaders, it's guaranteed that lane_id + waveSize * wave.id
+// is equal to
+// workitem.id.x + workgroup.size.x * (workitem.id.y + workgroup.size.y * workitem.id.z).
 def int_amdgcn_wave_id :
-  DefaultAttrsIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>, IntrNoMem, IntrSpeculatable]>;
+  ClangBuiltin<"__builtin_amdgcn_wave_id">,
+  PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
+
+// i32 @llvm.amdgcn.dispatch.index(). Returns the hardware dispatch index
+// for this execution on architectures that provide it (gfx12 and newer).
+def int_amdgcn_dispatch_index :
+  ClangBuiltin<"__builtin_amdgcn_dispatch_index">,
+  PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
+} // end TargetFeatures = "architected-sgprs"
 
 def int_amdgcn_s_prefetch_data :
   DefaultAttrsIntrinsic<[],

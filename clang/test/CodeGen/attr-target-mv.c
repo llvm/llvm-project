@@ -48,6 +48,7 @@ int __attribute__((target("arch=skylake"))) foo(void) {return 42;}
 int __attribute__((target("arch=skylake-avx512"))) foo(void) {return 43;}
 int __attribute__((target("arch=cannonlake"))) foo(void) {return 44;}
 int __attribute__((target("arch=cascadelake"))) foo(void) {return 45;}
+int __attribute__((target("arch=razorlake"))) foo(void) {return 47;}
 int __attribute__((target("default"))) foo(void) { return 2; }
 
 int bar(void) {
@@ -263,6 +264,8 @@ int bar_avx10_3(void) { return avx10_3_mv(); }
 // ITANIUM: ret i32 44
 // ITANIUM: define{{.*}} i32 @foo.arch_cascadelake()
 // ITANIUM: ret i32 45
+// ITANIUM: define{{.*}} i32 @foo.arch_razorlake()
+// ITANIUM: ret i32 47
 // ITANIUM: define{{.*}} i32 @foo()
 // ITANIUM: ret i32 2
 // ITANIUM: define{{.*}} i32 @bar()
@@ -358,6 +361,8 @@ int bar_avx10_3(void) { return avx10_3_mv(); }
 // WINDOWS: ret i32 44
 // WINDOWS: define dso_local i32 @foo.arch_cascadelake()
 // WINDOWS: ret i32 45
+// WINDOWS: define dso_local i32 @foo.arch_razorlake()
+// WINDOWS: ret i32 47
 // WINDOWS: define dso_local i32 @foo()
 // WINDOWS: ret i32 2
 // WINDOWS: define dso_local i32 @bar()
@@ -394,6 +399,7 @@ int bar_avx10_3(void) { return avx10_3_mv(); }
 // ITANIUM: ret ptr @foo.arch_haswell
 // ITANIUM: ret ptr @foo.arch_broadwell
 // ITANIUM: ret ptr @foo.arch_skylake
+// ITANIUM: ret ptr @foo.arch_razorlake
 // ITANIUM: ret ptr @foo.arch_sandybridge
 // ITANIUM: ret ptr @foo.arch_ivybridge
 // ITANIUM: ret ptr @foo.arch_westmere
@@ -444,6 +450,7 @@ int bar_avx10_3(void) { return avx10_3_mv(); }
 // WINDOWS: call i32 @foo.arch_haswell
 // WINDOWS: call i32 @foo.arch_broadwell
 // WINDOWS: call i32 @foo.arch_skylake
+// WINDOWS: call i32 @foo.arch_razorlake
 // WINDOWS: call i32 @foo.arch_sandybridge
 // WINDOWS: call i32 @foo.arch_ivybridge
 // WINDOWS: call i32 @foo.arch_westmere

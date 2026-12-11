@@ -77,6 +77,10 @@ static bool isOpLoopInvariant(Operation &op, AffineForOp loop,
     if (!areAllOpsInTheBlockListInvariant(parOp.getRegion(), loop, opsWithUsers,
                                           opsToHoist))
       return false;
+  } else if (isMemoryEffectFree(&op) && !isSpeculatable(&op)) {
+    // Memory-effect-free but non-speculatable ops (e.g. arith.divsi with an
+    // unknown divisor) may introduce UB if hoisted, so they stay in the loop.
+    return false;
   } else if (!isMemoryEffectFree(&op) &&
              !isa<AffineReadOpInterface, AffineWriteOpInterface>(&op)) {
     // Check for side-effecting ops. Affine read/write ops are handled
@@ -178,7 +182,7 @@ void LoopInvariantCodeMotion::runOnAffineForOp(AffineForOp forOp) {
   // Only hoist side-effectful ops when the loop is statically known to execute
   // at least once. For unknown (dynamic) or zero trip counts we cannot prove
   // the body executes, so hoisting a side-effectful op would change observable
-  // program semantics. Pure (side-effect-free) ops may always be hoisted.
+  // program semantics.
   auto tripCount = forOp.getStaticTripCount();
   bool guaranteedToExecute =
       tripCount.has_value() && tripCount->getZExtValue() > 0;

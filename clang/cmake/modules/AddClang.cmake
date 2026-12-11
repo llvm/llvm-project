@@ -4,7 +4,7 @@ include(LLVMDistributionSupport)
 function(clang_tablegen)
   # Syntax:
   # clang_tablegen output-file [tablegen-arg ...] SOURCE source-file
-  # [[TARGET cmake-target-name] [DEPENDS extra-dependency ...]]
+  # [[TARGET | PRIVATE_TARGET cmake-target-name] [DEPENDS extra-dependency ...]]
   #
   # Generates a custom command for invoking tblgen as
   #
@@ -14,7 +14,11 @@ function(clang_tablegen)
   # executing the custom command depending on output-file. It is
   # possible to list more files to depend after DEPENDS.
 
-  cmake_parse_arguments(CTG "" "SOURCE;TARGET" "" ${ARGN})
+  cmake_parse_arguments(CTG "" "SOURCE;TARGET;PRIVATE_TARGET" "" ${ARGN})
+  if(CTG_TARGET AND CTG_PRIVATE_TARGET)
+    message(FATAL_ERROR
+      "clang_tablegen: TARGET and PRIVATE_TARGET are exclusive")
+  endif()
 
   if( NOT CTG_SOURCE )
     message(FATAL_ERROR "SOURCE source-file required by clang_tablegen")
@@ -22,11 +26,16 @@ function(clang_tablegen)
 
   set( CLANG_TABLEGEN_ARGUMENTS "" )
   set( LLVM_TARGET_DEFINITIONS ${CTG_SOURCE} )
+  if(CTG_PRIVATE_TARGET)
+    set(TABLEGEN_OUTPUT "")
+  endif()
   tablegen_internal(CLANG ${CTG_UNPARSED_ARGUMENTS} ${CLANG_TABLEGEN_ARGUMENTS})
 
   if(CTG_TARGET)
     add_public_tablegen_target(${CTG_TARGET})
     set_property(GLOBAL APPEND PROPERTY CLANG_TABLEGEN_TARGETS ${CTG_TARGET})
+  elseif(CTG_PRIVATE_TARGET)
+    add_private_tablegen_target(${CTG_PRIVATE_TARGET})
   endif()
 endfunction(clang_tablegen)
 

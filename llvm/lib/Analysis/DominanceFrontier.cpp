@@ -8,12 +8,9 @@
 
 #include "llvm/Analysis/DominanceFrontier.h"
 #include "llvm/Analysis/DominanceFrontierImpl.h"
-#include "llvm/Config/llvm-config.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/PassManager.h"
-#include "llvm/InitializePasses.h"
-#include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -25,42 +22,6 @@ template class LLVM_EXPORT_TEMPLATE DominanceFrontierBase<BasicBlock, false>;
 template class LLVM_EXPORT_TEMPLATE DominanceFrontierBase<BasicBlock, true>;
 
 } // end namespace llvm
-
-char DominanceFrontierWrapperPass::ID = 0;
-
-INITIALIZE_PASS_BEGIN(DominanceFrontierWrapperPass, "domfrontier",
-                "Dominance Frontier Construction", true, true)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
-INITIALIZE_PASS_END(DominanceFrontierWrapperPass, "domfrontier",
-                "Dominance Frontier Construction", true, true)
-
-DominanceFrontierWrapperPass::DominanceFrontierWrapperPass()
-    : FunctionPass(ID) {}
-
-void DominanceFrontierWrapperPass::releaseMemory() {
-  DF.releaseMemory();
-}
-
-bool DominanceFrontierWrapperPass::runOnFunction(Function &) {
-  releaseMemory();
-  DF.analyze(getAnalysis<DominatorTreeWrapperPass>().getDomTree());
-  return false;
-}
-
-void DominanceFrontierWrapperPass::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.setPreservesAll();
-  AU.addRequired<DominatorTreeWrapperPass>();
-}
-
-void DominanceFrontierWrapperPass::print(raw_ostream &OS, const Module *) const {
-  DF.print(OS);
-}
-
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-LLVM_DUMP_METHOD void DominanceFrontierWrapperPass::dump() const {
-  print(dbgs());
-}
-#endif
 
 /// Handle invalidation explicitly.
 bool DominanceFrontier::invalidate(Function &F, const PreservedAnalyses &PA,

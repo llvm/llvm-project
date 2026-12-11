@@ -435,22 +435,22 @@ define { i128, i8 } @i128_checked_mul(i128 %x, i128 %y) {
 ; CHECK-NEXT:    mul x14, x0, x3
 ; CHECK-NEXT:    umulh x12, x0, x3
 ; CHECK-NEXT:    adc x8, x8, x9
-; CHECK-NEXT:    mov x9, x1
 ; CHECK-NEXT:    mul x13, x0, x13
 ; CHECK-NEXT:    asr x11, x8, #63
+; CHECK-NEXT:    adds x9, x14, x10
 ; CHECK-NEXT:    mul x15, x1, x3
-; CHECK-NEXT:    adds x1, x14, x10
-; CHECK-NEXT:    smulh x9, x9, x3
-; CHECK-NEXT:    adc x10, x12, x13
-; CHECK-NEXT:    asr x12, x10, #63
-; CHECK-NEXT:    adds x8, x8, x10
-; CHECK-NEXT:    asr x10, x1, #63
+; CHECK-NEXT:    smulh x10, x1, x3
+; CHECK-NEXT:    mov x1, x9
+; CHECK-NEXT:    adc x9, x12, x13
+; CHECK-NEXT:    asr x12, x9, #63
+; CHECK-NEXT:    adds x8, x8, x9
+; CHECK-NEXT:    asr x9, x1, #63
 ; CHECK-NEXT:    mul x0, x0, x2
 ; CHECK-NEXT:    adc x11, x11, x12
 ; CHECK-NEXT:    adds x8, x15, x8
-; CHECK-NEXT:    adc x9, x9, x11
-; CHECK-NEXT:    cmp x8, x10
-; CHECK-NEXT:    ccmp x9, x10, #0, eq
+; CHECK-NEXT:    adc x10, x10, x11
+; CHECK-NEXT:    cmp x8, x9
+; CHECK-NEXT:    ccmp x10, x9, #0, eq
 ; CHECK-NEXT:    cset w8, ne
 ; CHECK-NEXT:    eor w2, w8, #0x1
 ; CHECK-NEXT:    ret
@@ -487,22 +487,22 @@ define { i128, i8 } @i128_overflowing_mul(i128 %x, i128 %y) {
 ; CHECK-NEXT:    mul x14, x0, x3
 ; CHECK-NEXT:    umulh x12, x0, x3
 ; CHECK-NEXT:    adc x8, x8, x9
-; CHECK-NEXT:    mov x9, x1
 ; CHECK-NEXT:    mul x13, x0, x13
 ; CHECK-NEXT:    asr x11, x8, #63
+; CHECK-NEXT:    adds x9, x14, x10
 ; CHECK-NEXT:    mul x15, x1, x3
-; CHECK-NEXT:    adds x1, x14, x10
-; CHECK-NEXT:    smulh x9, x9, x3
-; CHECK-NEXT:    adc x10, x12, x13
-; CHECK-NEXT:    asr x12, x10, #63
-; CHECK-NEXT:    adds x8, x8, x10
-; CHECK-NEXT:    asr x10, x1, #63
+; CHECK-NEXT:    smulh x10, x1, x3
+; CHECK-NEXT:    mov x1, x9
+; CHECK-NEXT:    adc x9, x12, x13
+; CHECK-NEXT:    asr x12, x9, #63
+; CHECK-NEXT:    adds x8, x8, x9
+; CHECK-NEXT:    asr x9, x1, #63
 ; CHECK-NEXT:    mul x0, x0, x2
 ; CHECK-NEXT:    adc x11, x11, x12
 ; CHECK-NEXT:    adds x8, x15, x8
-; CHECK-NEXT:    adc x9, x9, x11
-; CHECK-NEXT:    cmp x8, x10
-; CHECK-NEXT:    ccmp x9, x10, #0, eq
+; CHECK-NEXT:    adc x10, x10, x11
+; CHECK-NEXT:    cmp x8, x9
+; CHECK-NEXT:    ccmp x10, x9, #0, eq
 ; CHECK-NEXT:    cset w2, ne
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB22_2: // %overflow.no

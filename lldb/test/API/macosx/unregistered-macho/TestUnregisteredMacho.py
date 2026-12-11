@@ -72,7 +72,7 @@ class TestUnregisteredMacho(TestBase):
     def image_address(self, target, name):
         value = target.FindFirstGlobalVariable(name)
         self.assertTrue(value.IsValid(), name)
-        return value.GetValueAsUnsigned()
+        return self.process().FixAddress(value.GetValueAsUnsigned())
 
     def image_info(self, address):
         request = "jGetLoadedDynamicLibrariesInfos:" + json.dumps(

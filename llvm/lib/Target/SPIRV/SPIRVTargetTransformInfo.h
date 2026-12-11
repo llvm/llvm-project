@@ -60,6 +60,15 @@ public:
 
   bool allowVectorElementIndexingUsingGEP() const override { return false; }
 
+  unsigned getNumberOfRegisters(unsigned ClassID) const override {
+    // Turn off the vectorizer for logical SPIR-V. It cannot express loads that
+    // span several struct members.
+    if (ST->isLogicalSPIRV() &&
+        ClassID == getRegisterClassForType(/*Vector=*/true))
+      return 0;
+    return BaseT::getNumberOfRegisters(ClassID);
+  }
+
   InstructionCost
   getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
                         TTI::TargetCostKind CostKind) const override;

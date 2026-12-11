@@ -270,24 +270,24 @@ define i64 @rol_i64(i64 %a, i64 %b) nounwind {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    slli a5, a2, 26
 ; CHECK-NEXT:    srli a5, a5, 31
-; CHECK-NEXT:    mv a3, a1
+; CHECK-NEXT:    mv a4, a1
 ; CHECK-NEXT:    bnez a5, .LBB13_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    mv a3, a0
+; CHECK-NEXT:    mv a4, a0
 ; CHECK-NEXT:  .LBB13_2:
-; CHECK-NEXT:    sll a4, a3, a2
+; CHECK-NEXT:    sll a3, a4, a2
 ; CHECK-NEXT:    bnez a5, .LBB13_4
 ; CHECK-NEXT:  # %bb.3:
 ; CHECK-NEXT:    mv a0, a1
 ; CHECK-NEXT:  .LBB13_4:
 ; CHECK-NEXT:    srli a1, a0, 1
 ; CHECK-NEXT:    not a5, a2
-; CHECK-NEXT:    srli a3, a3, 1
+; CHECK-NEXT:    srli a4, a4, 1
 ; CHECK-NEXT:    srl a1, a1, a5
 ; CHECK-NEXT:    sll a2, a0, a2
-; CHECK-NEXT:    srl a3, a3, a5
-; CHECK-NEXT:    or a0, a4, a1
-; CHECK-NEXT:    or a1, a2, a3
+; CHECK-NEXT:    srl a4, a4, a5
+; CHECK-NEXT:    or a0, a3, a1
+; CHECK-NEXT:    or a1, a2, a4
 ; CHECK-NEXT:    ret
   %or = tail call i64 @llvm.fshl.i64(i64 %a, i64 %a, i64 %b)
   ret i64 %or
@@ -317,23 +317,23 @@ define i64 @ror_i64(i64 %a, i64 %b) nounwind {
 ; CHECK-LABEL: ror_i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a5, a2, 32
-; CHECK-NEXT:    mv a3, a0
+; CHECK-NEXT:    mv a4, a0
 ; CHECK-NEXT:    beqz a5, .LBB15_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    mv a3, a1
+; CHECK-NEXT:    mv a4, a1
 ; CHECK-NEXT:  .LBB15_2:
-; CHECK-NEXT:    srl a4, a3, a2
+; CHECK-NEXT:    srl a3, a4, a2
 ; CHECK-NEXT:    beqz a5, .LBB15_4
 ; CHECK-NEXT:  # %bb.3:
 ; CHECK-NEXT:    mv a1, a0
 ; CHECK-NEXT:  .LBB15_4:
 ; CHECK-NEXT:    slli a0, a1, 1
 ; CHECK-NEXT:    not a5, a2
-; CHECK-NEXT:    slli a3, a3, 1
+; CHECK-NEXT:    slli a4, a4, 1
 ; CHECK-NEXT:    sll a0, a0, a5
 ; CHECK-NEXT:    srl a1, a1, a2
-; CHECK-NEXT:    sll a2, a3, a5
-; CHECK-NEXT:    or a0, a0, a4
+; CHECK-NEXT:    sll a2, a4, a5
+; CHECK-NEXT:    or a0, a0, a3
 ; CHECK-NEXT:    or a1, a2, a1
 ; CHECK-NEXT:    ret
   %or = tail call i64 @llvm.fshr.i64(i64 %a, i64 %a, i64 %b)
