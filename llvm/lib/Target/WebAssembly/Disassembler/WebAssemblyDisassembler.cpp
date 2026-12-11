@@ -38,8 +38,6 @@ using DecodeStatus = MCDisassembler::DecodeStatus;
 
 #include "WebAssemblyGenDisassemblerTables.inc"
 
-static constexpr int WebAssemblyInstructionTableSize = 256;
-
 namespace {
 class WebAssemblyDisassembler final : public MCDisassembler {
   std::unique_ptr<const MCInstrInfo> MCII;
@@ -170,22 +168,23 @@ MCDisassembler::DecodeStatus WebAssemblyDisassembler::getInstruction(
   const auto *WasmInst = &InstructionTable0[Opc];
   // If this is a prefix byte, indirect to another table.
   if (WasmInst->ET == ET_Prefix) {
-    WasmInst = nullptr;
-    // Linear search, so far only 4 entries.
+    ArrayRef<WebAssemblyInstruction> InstTable;
+    // Linear search, so far only 5 entries.
     for (const auto &[Prefix, Table] : PrefixTable) {
       if (Prefix == Opc) {
-        WasmInst = Table;
+        InstTable = Table;
         break;
       }
     }
-    if (!WasmInst)
+    if (InstTable.empty())
       return MCDisassembler::Fail;
     int64_t PrefixedOpc;
     if (!nextLEB(PrefixedOpc, Bytes, Size, false))
       return MCDisassembler::Fail;
-    if (PrefixedOpc < 0 || PrefixedOpc >= WebAssemblyInstructionTableSize)
+    if (PrefixedOpc < 0 ||
+        static_cast<uint64_t>(PrefixedOpc) >= InstTable.size())
       return MCDisassembler::Fail;
-    WasmInst += PrefixedOpc;
+    WasmInst = &InstTable[PrefixedOpc];
   }
   if (WasmInst->ET == ET_Unused)
     return MCDisassembler::Fail;
