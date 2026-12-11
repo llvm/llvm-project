@@ -25357,6 +25357,7 @@ static SDValue performNeonFCMLACombine(SDNode *N,
     return SDValue();
 
   int FirstRotation = getNeonFCMLARotation(getIntrinsicID(First.getNode()));
+  // rotation pairs [0,1] and [2,3] generate a commutative operation.
   if (FirstRotation < 0 || FirstRotation / 2 != SecondRotation / 2 ||
       FirstRotation == SecondRotation)
     return SDValue();
@@ -25368,16 +25369,11 @@ static SDValue performNeonFCMLACombine(SDNode *N,
     return SDValue();
 
   SelectionDAG &DAG = DCI.DAG;
-  SDValue NewFirst =
-      DAG.getNode(ISD::INTRINSIC_WO_CHAIN, SDLoc(First), First.getValueType(),
-                  First.getOperand(0), First.getOperand(1), RHS, LHS);
-  NewFirst->setFlags(First->getFlags());
-
-  SDValue Result =
-      DAG.getNode(ISD::INTRINSIC_WO_CHAIN, SDLoc(N), N->getValueType(0),
-                  N->getOperand(0), NewFirst, RHS, LHS);
-  Result->setFlags(N->getFlags());
-  return Result;
+  SDValue NewFirst = DAG.getNode(
+      ISD::INTRINSIC_WO_CHAIN, SDLoc(First), First.getValueType(),
+      {First.getOperand(0), First.getOperand(1), RHS, LHS}, First->getFlags());
+  return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, SDLoc(N), N->getValueType(0),
+                    {N->getOperand(0), NewFirst, RHS, LHS}, N->getFlags());
 }
 
 static SDValue performIntrinsicCombine(SDNode *N,
