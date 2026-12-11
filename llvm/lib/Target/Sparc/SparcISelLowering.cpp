@@ -2048,7 +2048,8 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::ATOMIC_SWAP, MVT::i32, Legal);
 
-  setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, Legal);
+  setOperationAction(ISD::ATOMIC_FENCE, MVT::Other,
+                     Subtarget->isLeon() ? Custom : Legal);
 
   // Custom Lower Atomic LOAD/STORE
   setOperationAction(ISD::ATOMIC_LOAD, MVT::i32, Custom);
@@ -3859,6 +3860,16 @@ static SDValue LowerATOMIC_LOAD_STORE(SDValue Op, SelectionDAG &DAG) {
   return Op;
 }
 
+static SDValue LowerATOMIC_FENCE(SDValue Op, SelectionDAG &DAG) {
+  auto Ordering = static_cast<AtomicOrdering>(Op.getConstantOperandVal(1));
+  // Under TSO only sequentially consistent fences need an instruction.
+  if (Ordering == AtomicOrdering::SequentiallyConsistent)
+    return Op;
+
+  // MEMBARRIER is a compiler barrier; it codegens to a no-op.
+  return DAG.getNode(ISD::MEMBARRIER, SDLoc(Op), MVT::Other, Op.getOperand(0));
+}
+
 static SDValue LowerEXTRACT_VECTOR_ELT(SDValue Op, SelectionDAG &DAG) {
   SDLoc DL(Op);
   SDValue Vec = Op.getOperand(0);
@@ -3998,6 +4009,8 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerF128_FPROUND(Op, DAG, *this);
   case ISD::ATOMIC_LOAD:
   case ISD::ATOMIC_STORE:       return LowerATOMIC_LOAD_STORE(Op, DAG);
+  case ISD::ATOMIC_FENCE:
+    return LowerATOMIC_FENCE(Op, DAG);
   case ISD::EXTRACT_VECTOR_ELT:
     return LowerEXTRACT_VECTOR_ELT(Op, DAG);
   case ISD::INTRINSIC_WO_CHAIN: return LowerINTRINSIC_WO_CHAIN(Op, DAG);
@@ -4798,6 +4811,10 @@ void SparcTargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
 Instruction *SparcTargetLowering::emitLeadingFence(IRBuilderBase &Builder,
                                                    Instruction *Inst,
                                                    AtomicOrdering Ord) const {
+  // LEON only implements TSO.
+  if (Subtarget->isLeon())
+    return nullptr;
+
   bool HasStoreSemantics =
       isa<AtomicCmpXchgInst, AtomicRMWInst, StoreInst>(Inst);
   if (HasStoreSemantics && isReleaseOrStronger(Ord))

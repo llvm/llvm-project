@@ -11664,8 +11664,8 @@ TargetLowering::LowerCallTo(TargetLowering::CallLoweringInfo &CLI) const {
     // FIXME: equivalent assert?
     // assert(!CS.hasInAllocaArgument() &&
     //        "sret demotion is incompatible with inalloca");
-    uint64_t TySize = DL.getTypeAllocSize(CLI.RetTy);
-    Align Alignment = DL.getPrefTypeAlign(CLI.RetTy);
+    uint64_t TySize = DL.getTypeAllocSize(CLI.OrigRetTy);
+    Align Alignment = DL.getPrefTypeAlign(CLI.OrigRetTy);
     MachineFunction &MF = CLI.DAG.getMachineFunction();
     DemoteStackIdx =
         MF.getFrameInfo().CreateStackObject(TySize, Alignment, false);

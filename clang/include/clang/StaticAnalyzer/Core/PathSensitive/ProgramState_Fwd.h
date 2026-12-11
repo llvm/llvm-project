@@ -32,7 +32,7 @@ namespace llvm {
 
 namespace clang {
 namespace ento {
-  typedef IntrusiveRefCntPtr<const ProgramState> ProgramStateRef;
+using ProgramStateRef = IntrusiveRefCntPtr<const ProgramState>;
 }
 }
 
