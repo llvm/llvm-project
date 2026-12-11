@@ -129,8 +129,7 @@ define i16 @rotr_i16(i16 %x, i16 %z) {
 ; CHECK-LABEL: rotr_i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    bfi w0, w0, #16, #16
-; CHECK-NEXT:    and w8, w1, #0xf
-; CHECK-NEXT:    lsr w0, w0, w8
+; CHECK-NEXT:    ror w0, w0, w1
 ; CHECK-NEXT:    ret
   %f = call i16 @llvm.fshr.i16(i16 %x, i16 %x, i16 %z)
   ret i16 %f
