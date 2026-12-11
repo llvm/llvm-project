@@ -39,7 +39,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // CIR-AFTER-CXXABI-NOT:     nothrow
 // CIR-AFTER-CXXABI:       }
 // CIR-AFTER-CXXABI:     } cleanup all {
-// CIR-AFTER-CXXABI:       cir.call @_ZdaPvm({{.*}}) nothrow
+// CIR-AFTER-CXXABI:       cir.call @_ZdaPvm({{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-CXXABI:     }
 // CIR-AFTER-CXXABI:   }
 
@@ -99,7 +99,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // CIR:       %[[ARRAY_SIZE:.*]] = cir.mul %[[ELEM_SIZE]], %[[NUM_ELEM]]
 // CIR:       %[[COOKIE_SIZE:.*]] = cir.const #cir.int<8> : !u64i
 // CIR:       %[[TOTAL_SIZE:.*]] = cir.add %[[ARRAY_SIZE]], %[[COOKIE_SIZE]]
-// CIR:       cir.call @_ZdaPvm(%[[VOID_PTR]], %[[TOTAL_SIZE]]) nothrow
+// CIR:       cir.call @_ZdaPvm(%[[VOID_PTR]], %[[TOTAL_SIZE]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:       cir.yield
 // CIR:     }
 // CIR:   }
@@ -190,7 +190,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // LLVM: [[CALL_DELETE_NORMAL]]:
 // LLVM:   %[[NORMAL_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // LLVM:   %[[NORMAL_TOTAL_SIZE:.*]] = add i64 %[[NORMAL_ARRAY_SIZE]], 8
-// LLVM:   call void @_ZdaPvm(ptr %[[ALLOC_PTR]], i64 %[[NORMAL_TOTAL_SIZE]])
+// LLVM:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[NORMAL_TOTAL_SIZE]])
 //
 // EH-side delete + resume: the exn/sel are PHI'd one more time as
 // FlattenCFG joins the cleanup-loop exit blocks; then total size is
@@ -200,7 +200,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // LLVM:   %[[RESUME_SEL:.*]] = phi i32 [ %{{.*}}, %{{.*}} ]
 // LLVM:   %[[EH_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // LLVM:   %[[EH_TOTAL_SIZE:.*]] = add i64 %[[EH_ARRAY_SIZE]], 8
-// LLVM:   call void @_ZdaPvm(ptr %[[ALLOC_PTR]], i64 %[[EH_TOTAL_SIZE]])
+// LLVM:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[EH_TOTAL_SIZE]])
 // LLVM:   %[[RESUME_VAL:.*]] = insertvalue { ptr, i32 } poison, ptr %[[RESUME_EXN]], 0
 // LLVM:   %[[RESUME_VAL2:.*]] = insertvalue { ptr, i32 } %[[RESUME_VAL]], i32 %[[RESUME_SEL]], 1
 // LLVM:   resume { ptr, i32 } %[[RESUME_VAL2]]
@@ -235,7 +235,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG: [[DONE8]]:
 // OGCG:   %[[NORMAL_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // OGCG:   %[[NORMAL_TOTAL_SIZE:.*]] = add i64 %[[NORMAL_ARRAY_SIZE]], 8
-// OGCG:   call void @_ZdaPvm(ptr {{.*}}%[[ALLOC_PTR]], i64 {{.*}}%[[NORMAL_TOTAL_SIZE]])
+// OGCG:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[NORMAL_TOTAL_SIZE]])
 // OGCG:   br label %[[DELETE_END]]
 //
 // OGCG: [[DELETE_END]]:
@@ -266,7 +266,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG: [[DONE6]]:
 // OGCG:   %[[EH_ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // OGCG:   %[[EH_TOTAL_SIZE:.*]] = add i64 %[[EH_ARRAY_SIZE]], 8
-// OGCG:   call void @_ZdaPvm(ptr {{.*}}%[[ALLOC_PTR]], i64 {{.*}}%[[EH_TOTAL_SIZE]])
+// OGCG:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[EH_TOTAL_SIZE]])
 // OGCG:   br label %[[EH_RESUME:[^ ]+]]
 //
 // OGCG: [[EH_RESUME]]:

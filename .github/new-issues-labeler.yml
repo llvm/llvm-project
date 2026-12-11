@@ -1,20 +1,104 @@
+'backend:AArch64':
+  - '\[AArch64\]'
+
+'backend:AMDGPU':
+  - '/((?<!\[mlir\]))\[AMDGPU\]/i'
+
+'backend:ARM':
+  - '\[ARM\]'
+
+'backend:AVR':
+  - '\[AVR\]'
+
+'backend:BPF':
+  - '\[BPF\]'
+
+'backend:DirectX':
+  - '\[DirectX\]'
+
+'backend:Hexagon':
+  - '/\[Hexagon\]/i'
+
+'backend:loongarch':
+  - '\[LoongArch\]'
+
+'backend:m68k':
+  - '/\[m68k\]/i'
+
+'backend:MIPS':
+  - '/\[MIPS\]/i'
+
+'backend:NVPTX':
+  - '\[NVPTX\]'
+
+'backend:PowerPC':
+  - '\[PowerPC\]'
+
+'backend:RISC-V':
+  - '\[RISCV\]'
+
+'backend:Sparc':
+  - '/\[Sparc\]/i'
+
+'backend:SystemZ':
+  - '\[SystemZ\]'
+
+'backend:WebAssembly':
+  - '/((?<!\[lld\]))\[WebAssembly\]/i'
+
+'backend:X86':
+  - '\[X86\]'
+
 'bolt':
   - '/\bbolt(?!\-)\b/i'
 
 'clang':
-  - '/\bclang(?!\-)\b/i'
+  - '/\[clang\]\s/i'
+
+'clangd':
+  - '\[clangd\]'
+
+'ClangIR':
+  - '\[(CIR|ClangIR)\]'
+
+'clang-doc':
+  - '\[clang\-doc\]'
 
 'clang-format':
-  - '/\bclang-format/i'
+  - '/\bclang\-format\b/i'
 
-'clang-tidy':
-  - '/\bclang-tidy/i'
+'clang-include-cleaner':
+  - '\[include\-cleaner\]'
 
 'clang-repl':
-  - '/\bclang-repl/i'
+  - '/\bclang-repl\b/i'
+
+'clang-tidy':
+  - '/\bclang-tidy\b/i'
+
+'clang:bytecode':
+  - '/\[clang\]\[bytecode\]/i'
+
+'clang:codegen':
+  - '/\[clang\]\[codegen\]/i'
+
+'clang:modules':
+  - '/\[clang\]\[modules\]/i'
+
+'clang:openacc':
+  - '/\[clang\]\[openacc\]/i'
+
+'clang:openmp':
+  - '/\[clang\]\[openmp\]/i'
+
+'clang:static analyzer':
+  - '\[(analyzer|CSA)\]'
 
 'clang:temporal-safety':
   - '/LifetimeSafety/i'
+
+'coverage':
+  - '\b[Cc]overage\b'
 
 'crash':
   - '/\b(aborts?|assertion|asserts?|crash(?:es)?|ICE|segfaults?)\b/i'
@@ -23,7 +107,14 @@
   - '\[DebugInfo\]'
 
 'flang':
-  - '/\bflang(?!\-)\b/i'
+  - '/\[flang\]\s/i'
+
+'flang:openmp':
+  - '/\[flang\]\[openmp\]/i'
+
+'flang:runtime':
+  - '/\[flang\]\[(flang-rt|runtime)\]/i'
+  - '^\[flang-rt\]'
 
 'mlir':
   - '/\bmlir(?!\-)\b/i'
@@ -101,10 +192,13 @@
   - '\b(LTO|ThinLTO)\b'
 
 'miscompilation':
-  - '/(miscompilation|miscompiles?)/i'
+  - '/(miscompilation|miscompiles?)/i'
+
+'missed-optimization':
+  - '/\bmissed optimization\b/i'
 
 'PGO':
-  - '\bPGO\b'
+  - '\bPGO\b'
 
 'platform:android':
   - '/\bAndroid\b/i'
@@ -125,5 +219,7 @@
   - '/\bWindows\b\i'
 
 'tools:llubi':
- - '\bllubi\b'
+  - '\bllubi\b'
  
+'tools:llvm-mca':
+  - '\[llvm\-mca\]'

@@ -494,3 +494,37 @@ gpu.module @cluster_wait_sm80 [#nvvm.target<chip = "sm_80">] {
     return
   }
 }
+
+//===----------------------------------------------------------------------===//
+// Locality domain special registers
+//===----------------------------------------------------------------------===//
+
+// -----
+
+gpu.module @locality_domain_id_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @locality_domain_id_sm90() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.locality.domain.id' op is not supported on sm_90}}
+    %0 = nvvm.read.ptx.sreg.locality.domain.id : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @locality_domain_supplemental_sm_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @locality_domain_supplemental_sm_sm90() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.locality.domain.supplemental.sm' op is not supported on sm_90}}
+    %0 = nvvm.read.ptx.sreg.locality.domain.supplemental.sm : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @locality_domain_sm100 [#nvvm.target<chip = "sm_100">] {
+  func.func @locality_domain_sm100() {
+    %0 = nvvm.read.ptx.sreg.locality.domain.id : i32
+    %1 = nvvm.read.ptx.sreg.locality.domain.supplemental.sm : i32
+    return
+  }
+}

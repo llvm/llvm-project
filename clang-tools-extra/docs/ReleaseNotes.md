@@ -414,6 +414,11 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed incorrect fix-its for raw pointers to containers.
 
+- Improved {doc}`modernize-use-using
+  <clang-tidy/checks/modernize/use-using>` check by preserving leading
+  qualifiers, such as `const` in `typedef const int *P;`, which were dropped
+  from the aliased type.
+
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer
   produce a fix with the container or the searched-for value missing, such as
@@ -445,6 +450,10 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/performance/unnecessary-copy-initialization>` check to
   no longer suggest removing unused variables marked `[[maybe_unused]]`. It
   suggests a const reference instead.
+
+- Improved {doc}`readability-braces-around-statements
+  <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
+  crash when a line splice precedes whitespace after a statement.
 
 - Improved {doc}`readability-convert-member-functions-to-static
   <clang-tidy/checks/readability/convert-member-functions-to-static>` check by

@@ -48,14 +48,11 @@ void implicit_maps_variable_length_array (int a){
 
 // CK13-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK13-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK13-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK13-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
 // CK13-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK13-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
+// CK13-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
 // CK13-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CK13-DAG: store ptr [[SGEP:%.+]], ptr [[SARG]]
-// CK13-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK13-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK13-DAG: [[SGEP]] = getelementptr inbounds {{.+}}[[SS:%[^,]+]], i32 0, i32 0
+// CK13-DAG: store ptr [[SS:%[^,]+]], ptr [[SARG]]
 
 // CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
 // CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0

@@ -42,10 +42,8 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 
-namespace fir {
 #define GEN_PASS_DEF_ADDDEBUGINFO
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-add-debug-info"
 

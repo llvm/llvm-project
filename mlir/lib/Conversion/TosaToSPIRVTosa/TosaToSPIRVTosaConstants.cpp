@@ -17,10 +17,10 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_TOSATOSPIRVTOSAMARKGRAPHCONSTANTS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 namespace {
 

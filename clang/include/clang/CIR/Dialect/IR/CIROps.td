@@ -1020,10 +1020,7 @@ def CIR_LoadOp : CIR_Op<"load", [
 // MaskLoadOp
 //===----------------------------------------------------------------------===//
 
-def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
-  TypesMatchWith<"type of 'result' must match pointee type of 'addr'",
-    "addr", "result", "mlir::cast<cir::PointerType>($_self).getPointee()">
-]> {
+def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load"> {
   let summary = "Masked vector load from memory";
   let description = [{
     `cir.masked_load` conditionally loads elements from memory based on a mask.
@@ -1059,6 +1056,8 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
     `->` type($result)
     attr-dict
   }];
+
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3758,6 +3757,10 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
     The `sanitizer_metadata` attribute controls sanitizer instrumentation of
     the global, see `SanitizerMetadataAttr`.
+
+    The `partition` attribute contains the ELF linking partition that can be
+    used later byt he linker to split some global variables into separate
+    outputs.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3788,7 +3791,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
-                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata,
+                       OptionalAttr<StrAttr>:$partition
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3819,6 +3823,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
+    (`partition` `(` $partition^ `)`)?
     attr-dict
   }];
 
@@ -4803,6 +4808,10 @@ def CIR_FuncOp : CIR_Op<"func", [
     This attribute includes an optional 'group' name, which if not provided,
     results in the function's symbol name being used.
 
+    The `partition` attribute contains the ELF linking partition that can be
+    used later byt he linker to split some global variables into separate
+    outputs.
+
     Example:
 
     ```
@@ -4873,7 +4882,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
     OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
-    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range,
+    OptionalAttr<StrAttr>:$partition
   );
 
   let regions = (region AnyRegion:$body);
@@ -5134,7 +5144,8 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
 
     The `element_align` attribute gives the element type's preferred
     alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie.
+    uses to size its array cookie. It is required when the operation has
+    an `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins
@@ -5143,20 +5154,17 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    I64Attr:$element_align
+    OptionalAttr<I64Attr>:$element_align
   );
 
-  let builders = [
-    OpBuilder<(ins "mlir::Value":$address,
-                   "mlir::FlatSymbolRefAttr":$delete_fn,
-                   "cir::UsualDeleteParamsAttr":$delete_params,
-                   "uint64_t":$element_align), [{
-      build($_builder, $_state, address, delete_fn, delete_params,
-            /*element_dtor=*/mlir::FlatSymbolRefAttr{},
-            /*dtor_may_throw=*/false,
-            $_builder.getI64IntegerAttr(element_align));
-    }]>
-  ];
+  let extraClassDeclaration = [{
+    /// Whether this operation reads an array cookie, which requires
+    /// 'element_align'.
+    bool hasArrayCookie() {
+      return getElementDtorAttr() ||
+             (getDeleteParamsAttr() && getDeleteParamsAttr().getSize());
+    }
+  }];
 
   let assemblyFormat = [{
     $address `:` qualified(type($address))
@@ -5164,7 +5172,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     (`delete_params` `` $delete_params^)?
     (`element_dtor` `(` $element_dtor^ `)`)?
     (`dtor_may_throw` $dtor_may_throw^)?
-    `element_align` `(` $element_align `)`
+    (`element_align` `(` $element_align^ `)`)?
     attr-dict
   }];
 

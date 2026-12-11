@@ -15,15 +15,15 @@ class Proc<string Name, list<SubtargetFeature> Features,
  : Processor<Name, NoItineraries, Features, TuneFeatures>;
 
 def : Proc<"generic",         [FeatureV8]>;
-def : Proc<"v7",              [FeatureSoftMulDiv, FeatureNoFSMULD]>;
+def : Proc<"v7",              []>;
 def : Proc<"v8",              [FeatureV8]>;
 def : Proc<"supersparc",      [FeatureV8]>;
-def : Proc<"sparclite",       [FeatureSoftMulDiv, FeatureNoFSMULD]>;
-def : Proc<"f934",            [FeatureSoftMulDiv, FeatureNoFSMULD]>;
+def : Proc<"sparclite",       [FeatureMul]>;
+def : Proc<"f934",            [FeatureMul]>;
 def : Proc<"hypersparc",      [FeatureV8]>;
-def : Proc<"sparclite86x",    [FeatureSoftMulDiv, FeatureNoFSMULD]>;
-def : Proc<"sparclet",        [FeatureSoftMulDiv, FeatureNoFSMULD]>;
-def : Proc<"tsc701",          [FeatureSoftMulDiv, FeatureNoFSMULD]>;
+def : Proc<"sparclite86x",    [FeatureMul]>;
+def : Proc<"sparclet",        [FeatureMul]>;
+def : Proc<"tsc701",          [FeatureMul]>;
 def : Proc<"myriad2",         [FeatureV8, FeatureLeon, LeonCASA]>;
 def : Proc<"myriad2.1",       [FeatureV8, FeatureLeon, LeonCASA]>;
 def : Proc<"myriad2.2",       [FeatureV8, FeatureLeon, LeonCASA]>;

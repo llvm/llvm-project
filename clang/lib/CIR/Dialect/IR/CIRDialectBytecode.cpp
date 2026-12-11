@@ -52,14 +52,38 @@ readAPFloatWithKnownSemantics(DialectBytecodeReader &reader, Type type,
   return success(succeeded(val));
 }
 
+// A varint narrowed to a fixed-width integer; out-of-range values fail
+// instead of truncating.
+template <typename IntTy>
+static LogicalResult readCheckedInt(DialectBytecodeReader &reader,
+                                    IntTy &result) {
+  static_assert(std::is_integral_v<IntTy> && !std::is_same_v<IntTy, bool>);
+  if constexpr (std::is_signed_v<IntTy>) {
+    int64_t value = 0;
+    if (failed(reader.readSignedVarInt(value)))
+      return failure();
+    if (value > static_cast<int64_t>(std::numeric_limits<IntTy>::max()) ||
+        value < static_cast<int64_t>(std::numeric_limits<IntTy>::min()))
+      return reader.emitError() << "integer value " << value
+                                << " does not fit in destination type";
+    result = static_cast<IntTy>(value);
+  } else {
+    uint64_t value = 0;
+    if (failed(reader.readVarInt(value)))
+      return failure();
+    if (value > static_cast<uint64_t>(std::numeric_limits<IntTy>::max()))
+      return reader.emitError() << "integer value " << value
+                                << " does not fit in destination type";
+    result = static_cast<IntTy>(value);
+  }
+  return success();
+}
+
 // std::optional<T> parameters carry presence as a varint of its own ahead of
 // the value, so the full width survives.
 template <typename EntryTy>
 static LogicalResult readOptionalInt(DialectBytecodeReader &reader,
                                      std::optional<EntryTy> &storage) {
-  static_assert(std::is_unsigned_v<EntryTy>,
-                "EntryTy must be unsigned: only unsigned varints are "
-                "supported here, so a negative value cannot be represented");
   uint64_t present = 0;
   if (failed(reader.readVarInt(present)))
     return failure();
@@ -70,25 +94,22 @@ static LogicalResult readOptionalInt(DialectBytecodeReader &reader,
   if (present != 1)
     return reader.emitError() << "optional integer presence flag " << present
                               << " is neither 0 nor 1";
-  uint64_t value = 0;
-  if (failed(reader.readVarInt(value)))
+  EntryTy value = 0;
+  if (failed(readCheckedInt(reader, value)))
     return failure();
-  // Out-of-range values fail rather than truncating into a plausible index.
-  if (value > static_cast<uint64_t>(std::numeric_limits<EntryTy>::max()))
-    return reader.emitError() << "optional integer value " << value
-                              << " does not fit in destination type";
-  storage = static_cast<EntryTy>(value);
+  storage = value;
   return success();
 }
 
 template <typename EntryTy>
 static void writeOptionalInt(DialectBytecodeWriter &writer,
                              std::optional<EntryTy> storage) {
-  static_assert(std::is_unsigned_v<EntryTy>,
-                "EntryTy must be unsigned: only unsigned varints are "
-                "supported here, so a negative value cannot be represented");
   writer.writeVarInt(storage.has_value() ? 1 : 0);
-  if (storage)
+  if (!storage)
+    return;
+  if constexpr (std::is_signed_v<EntryTy>)
+    writer.writeSignedVarInt(*storage);
+  else
     writer.writeVarInt(*storage);
 }
 
@@ -150,6 +171,33 @@ static LogicalResult readEnum(DialectBytecodeReader &reader, EnumTy &result,
     return reader.emitError() << "invalid " << enumName << " value " << value;
   result = *kind;
   return success();
+}
+
+template <typename EnumTy>
+static LogicalResult
+readOptionalEnum(DialectBytecodeReader &reader, std::optional<EnumTy> &result,
+                 std::optional<EnumTy> (*symbolize)(uint32_t),
+                 llvm::StringRef enumName) {
+  bool present = false;
+  if (failed(reader.readBool(present)))
+    return failure();
+  if (!present) {
+    result = std::nullopt;
+    return success();
+  }
+  EnumTy value{};
+  if (failed(readEnum(reader, value, symbolize, enumName)))
+    return failure();
+  result = value;
+  return success();
+}
+
+template <typename EnumTy>
+static void writeOptionalEnum(DialectBytecodeWriter &writer,
+                              std::optional<EnumTy> value) {
+  writer.writeOwnedBool(value.has_value());
+  if (value)
+    writer.writeVarInt(static_cast<uint64_t>(*value));
 }
 
 // A named record may refer to itself, so it is published incomplete before its
@@ -216,33 +264,6 @@ static UnionType buildUnion(DialectBytecodeReader &reader, MLIRContext *context,
                                                     padding, memberKinds)))
     return {};
   return partial;
-}
-
-// A varint narrowed to a fixed-width integer; out-of-range values fail
-// instead of truncating.
-template <typename IntTy>
-static LogicalResult readCheckedInt(DialectBytecodeReader &reader,
-                                    IntTy &result) {
-  static_assert(std::is_integral_v<IntTy> && !std::is_same_v<IntTy, bool>);
-  if constexpr (std::is_signed_v<IntTy>) {
-    int64_t value = 0;
-    if (failed(reader.readSignedVarInt(value)))
-      return failure();
-    if (value > static_cast<int64_t>(std::numeric_limits<IntTy>::max()) ||
-        value < static_cast<int64_t>(std::numeric_limits<IntTy>::min()))
-      return reader.emitError() << "integer value " << value
-                                << " does not fit in destination type";
-    result = static_cast<IntTy>(value);
-  } else {
-    uint64_t value = 0;
-    if (failed(reader.readVarInt(value)))
-      return failure();
-    if (value > static_cast<uint64_t>(std::numeric_limits<IntTy>::max()))
-      return reader.emitError() << "integer value " << value
-                                << " does not fit in destination type";
-    result = static_cast<IntTy>(value);
-  }
-  return success();
 }
 
 } // namespace

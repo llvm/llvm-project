@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def LowerQuantOps : Pass<"lower-quant-ops", "func::FuncOp"> {
+class QuantPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::quant";
+}
+
+def LowerQuantOps : QuantPass<"lower-quant-ops", "func::FuncOp"> {
   let summary = "Lower quant.dcast and quant.qcast ops";
   let description = [{
     Lower quantization (`quant.qcast`) and dequantization (`quant.dcast`) ops
@@ -30,7 +35,7 @@ def LowerQuantOps : Pass<"lower-quant-ops", "func::FuncOp"> {
   ];
 }
 
-def NormalizeQuantTypes : Pass<"normalize-quant-types", "func::FuncOp"> {
+def NormalizeQuantTypes : QuantPass<"normalize-quant-types", "func::FuncOp"> {
   let summary = "Normalize generic quantized types to specific quantized types";
   let description = [{
     This pass converts generic quantized types in the `quant` dialect to more
@@ -68,7 +73,7 @@ def NormalizeQuantTypes : Pass<"normalize-quant-types", "func::FuncOp"> {
   let dependentDialects = ["func::FuncDialect"];
 }
 
-def StripFuncQuantTypes : Pass<"strip-func-quant-types"> {
+def StripFuncQuantTypes : QuantPass<"strip-func-quant-types"> {
   let summary = "Strip quantized types from function headers";
   let description = [{
     Identify occurrences of function arguments using a quantized type and

@@ -634,11 +634,19 @@ function(set_windows_version_resource_properties name resource_file)
                "RC_PRODUCT_VERSION=\"${ARG_VERSION_STRING}\"")
 endfunction(set_windows_version_resource_properties)
 
-# Create <name>.headers, the bridge: a target that depends on the generated
-# headers in <name>'s link closure and that <name>'s compilation (obj.<name>
-# when it exists) waits for. llvm_add_library and add_llvm_executable set up
-# ordering for their consumers. Raw CMake targets which use this mechanism
-# can call this helper once. It does nothing when ordering already exists.
+# Create a <name>.headers utility target that depends on the generators in
+# <name>'s link closure. Make obj.<name> wait for it before compilation if
+# that target exists. Otherwise make <name> wait for it. Any PCH variants
+# also wait for <name>.headers.
+#
+# llvm_add_library uses the bridge for libraries with an object target,
+# PCH variants, or explicit COMPILE_ONLY links, and for Xcode builds. Other
+# directly compiled libraries use a stamp if their link closure contains
+# generated headers. add_llvm_executable uses the bridge when obj.<name>
+# exists.
+#
+# Call this helper for a raw CMake target that needs this ordering. If a
+# bridge or stamp rule is already set up, the helper returns immediately.
 function(llvm_add_generated_header_bridge name)
   get_property(has_header_source TARGET ${name} PROPERTY LLVM_GENERATED_HEADER_SOURCE)
   if(TARGET ${name}.headers OR has_header_source)
