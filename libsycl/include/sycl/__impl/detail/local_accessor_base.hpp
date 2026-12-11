@@ -18,6 +18,7 @@
 
 #include <sycl/__impl/detail/config.hpp>
 #include <sycl/__impl/detail/linearization.hpp>
+#include <sycl/__impl/detail/property_interface.hpp>
 #include <sycl/__impl/exception.hpp>
 #include <sycl/__impl/index_space_classes.hpp>
 #include <sycl/__impl/property_list.hpp>
@@ -184,7 +185,8 @@ private:
 /// The base is parameterized on DataT and Dimensions only, so that both
 /// sycl::local_accessor and the deprecated sycl::accessor specialization for
 /// access::target::local share a single instantiation.
-template <typename DataT, int Dimensions> class LocalAccessorBase {
+template <typename DataT, int Dimensions>
+class LocalAccessorBase : private detail::NoPropertiesInterface {
   static_assert(Dimensions >= 0 && Dimensions <= 3,
                 "A local accessor can only be 0-, 1-, 2-, or 3-dimensional.");
 
@@ -236,20 +238,8 @@ public:
     return MRange;
   }
 
-  /// \return false, as a local accessor has no properties.
-  template <typename Property>
-  enable_if_property_t<Property, bool> has_property() const noexcept {
-    return false;
-  }
-
-  /// Reports that a local accessor has no properties.
-  ///
-  /// \throw sycl::exception with sycl::errc::invalid for any Property.
-  template <typename Property>
-  enable_if_property_t<Property, Property> get_property() const {
-    throw sycl::exception(sycl::make_error_code(sycl::errc::invalid),
-                          "local accessors don't support any properties");
-  }
+  using detail::NoPropertiesInterface::get_property;
+  using detail::NoPropertiesInterface::has_property;
 
   // The following functions may only be called from within a command.
 
