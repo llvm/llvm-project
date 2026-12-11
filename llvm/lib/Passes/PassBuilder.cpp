@@ -946,6 +946,33 @@ Expected<LoopUnrollOptions> parseLoopUnrollOptions(StringRef Params) {
   return UnrollOpts;
 }
 
+Expected<LoopFullUnrollOptions> parseLoopFullUnrollOptions(StringRef Params) {
+  LoopFullUnrollOptions UnrollOpts;
+  while (!Params.empty()) {
+    StringRef ParamName;
+    std::tie(ParamName, Params) = Params.split(';');
+    std::optional<OptimizationLevel> OptLevel = parseOptLevel(ParamName);
+    if (OptLevel) {
+      UnrollOpts.setOptLevel(static_cast<int>(*OptLevel));
+      continue;
+    }
+
+    bool Enable = !ParamName.consume_front("no-");
+    if (ParamName == "prepare-for-lto") {
+      UnrollOpts.setPrepareForLTO(Enable);
+    } else if (ParamName == "only-when-forced") {
+      UnrollOpts.setOnlyWhenForced(Enable);
+    } else if (ParamName == "forget-scev") {
+      UnrollOpts.setForgetSCEV(Enable);
+    } else {
+      return make_error<StringError>(
+          formatv("invalid LoopFullUnrollPass parameter '{}'", ParamName).str(),
+          inconvertibleErrorCode());
+    }
+  }
+  return UnrollOpts;
+}
+
 Expected<bool> parseGlobalDCEPassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(
       Params, "vfe-linkage-unit-visibility", "GlobalDCE");
