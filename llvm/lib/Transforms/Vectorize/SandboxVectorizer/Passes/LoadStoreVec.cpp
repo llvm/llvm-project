@@ -33,7 +33,7 @@ static bool isNonIntegralPtr(Type *Ty, const DataLayout &DL) {
          DL.isNonIntegralAddressSpace(ScalarTy->getPointerAddressSpace());
 }
 
-std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Instruction *> Bndl) {
+std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Value *> Bndl) {
   LLVM_DEBUG(dbgs() << DEBUG_PREFIX << "canVectorize() Bundle:\n";
              VecUtils::dump(Bndl));
   const auto &LegalityRes = Legality->canVectorizeLSV(Bndl);
@@ -333,7 +333,9 @@ Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Constants) {
 }
 
 bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
-  if (!canVectorize(Stores))
+  // TODO: Remove this copy.
+  SmallVector<Value *> StoresVals(Stores.begin(), Stores.end());
+  if (!canVectorize(StoresVals))
     return false;
   SmallVector<Value *, 4> Operands;
   Operands.reserve(Stores.size());
@@ -367,21 +369,18 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
       TypeVec.push_back(Op->getType());
     }
 
-    std::optional<Type *> LoadsVecTy = canVectorize(Loads);
-
-    if (!LoadsVecTy) {
-      // TODO: Add an optimization remark
-      Ctx->accept();
-      return false;
+    if (std::optional<Type *> LoadsVecTy = canVectorize(Operands)) {
+      // TODO: This is a legality check that should be moved to Legality.
+      if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
+        Ctx->accept();
+        return false;
+      }
+      VecOp = createVectorLoad(Loads);
+      assert(VecOp != nullptr && "Expected vector value!");
+    } else {
+      VecOp = VecUtils::createPack(Operands, BB, *IMaps);
     }
-    if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
-      // TODO: Add an optimization remark
-      Ctx->accept();
-      return false;
-    }
 
-    VecOp = createVectorLoad(Loads);
-    assert(VecOp != nullptr && "Expected vector value!");
   } else if (AllConstants) {
     SmallVector<Constant *, 8> Constants;
     Constants.reserve(Operands.size());
@@ -389,6 +388,10 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
       Constants.push_back(cast<Constant>(Op));
     VecOp = createConstantVector(Constants);
     if (VecOp == nullptr) {
+      LLVM_DEBUG(
+          dbgs()
+          << DEBUG_PREFIX_LOCAL
+          << "Can't pack constants, giving up vectorizing the stores.\n");
       Ctx->accept();
       return false;
     }
@@ -403,8 +406,10 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
 
   if (AllLoadsInSameBB) {
     // The scalar stores are about to be erased, so only unpack the loads for
-    // their other users.
-    unpackIfNeeded(cast<LoadInst>(VecOp), Loads, Stores);
+    // their other users. If the loads are packed then VecOp won't be a
+    // LoadInst, in which case we don't need to unpack.
+    if (isa<LoadInst>(VecOp))
+      unpackIfNeeded(cast<LoadInst>(VecOp), Loads, Stores);
     DeadInstrMorgue.collectPotentiallyDeadInstrs<Instruction>(Loads);
   }
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
@@ -415,7 +420,9 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
 
 LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
                                        Region &Rgn) {
-  auto VecTy = canVectorize(Loads);
+  // TODO: Remove this copy.
+  SmallVector<Value *> LoadsVals(Loads.begin(), Loads.end());
+  auto VecTy = canVectorize(LoadsVals);
   if (!VecTy)
     return nullptr;
 
@@ -447,7 +454,8 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
   DL = &F.getParent()->getDataLayout();
   Ctx = &F.getContext();
   A = &RegionAnalyses;
-  InstrMaps IMaps;
+  InstrMaps InstrMaps;
+  IMaps = &InstrMaps;
   auto Opc = Bndl[0]->getOpcode();
   assert(
       all_of(Bndl, [Opc](Instruction *I) { return I->getOpcode() == Opc; }) &&
@@ -467,7 +475,7 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
 
   LegalityAnalysis L(A->getAA(), A->getScalarEvolution(),
                      F.getParent()->getDataLayout(), A->getTTI(),
-                     F.getContext(), IMaps, Dir);
+                     F.getContext(), *IMaps, Dir);
   Legality = &L;
 
   // Save state for the top-level roll-back if not Changed (below).

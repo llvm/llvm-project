@@ -1867,6 +1867,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>

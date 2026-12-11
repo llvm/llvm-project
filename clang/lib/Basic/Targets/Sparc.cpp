@@ -66,8 +66,10 @@ bool SparcTargetInfo::hasFeature(StringRef Feature) const {
 bool SparcTargetInfo::initFeatureMap(
     llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags, StringRef CPU,
     const std::vector<std::string> &FeaturesVec) const {
+  // As in the backend, no CPU means the default one for the triple.
   if (std::optional<llvm::StringMap<bool>> CPUFeatures =
-          llvm::Sparc::getSparcDefaultTargetFeatures(CPU))
+          llvm::Sparc::getSparcDefaultTargetFeatures(
+              llvm::Sparc::getNormalizedSparcTargetCPU(getTriple(), CPU)))
     Features = std::move(*CPUFeatures);
   return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
 }
@@ -77,14 +79,14 @@ bool SparcTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
   for (const std::string &Feature : Features) {
     if (Feature == "+soft-float")
       SoftFloat = true;
+    else if (Feature == "+v8")
+      IsV8 = true;
     else if (Feature == "+v9")
       IsV9 = true;
     else if (Feature == "+leon")
       IsLeon = true;
     else if (Feature == "+hasleoncasa")
       HasLeonCASA = true;
-    else if (Feature == "+soft-mul-div")
-      SoftMulDiv = true;
   }
   return true;
 }
@@ -118,14 +120,13 @@ void SparcV8TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
 void SparcV8TargetInfo::getTargetDefines(const LangOptions &Opts,
                                          MacroBuilder &Builder) const {
   SparcTargetInfo::getTargetDefines(Opts, Builder);
-  // As with GCC, V7 gets none of the V8 macros, since it lacks the integer
-  // multiply and divide instructions.
+  // As with GCC, V7 gets none of the V8 macros.
   if (getTriple().isOSSolaris()) {
-    if (!SoftMulDiv)
+    if (IsV8)
       Builder.defineMacro("__sparcv8");
   } else if (IsV9) {
     Builder.defineMacro("__sparc_v9__");
-  } else if (!SoftMulDiv) {
+  } else if (IsV8) {
     Builder.defineMacro("__sparcv8");
     Builder.defineMacro("__sparcv8__");
     Builder.defineMacro("__sparc_v8__");

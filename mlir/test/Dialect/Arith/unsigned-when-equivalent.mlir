@@ -39,7 +39,7 @@ func.func @not_with_maybe_overflow(%arg0 : i32) -> (i32, i32, i32, i32, i32, i32
 // CHECK: arith.remui
 // CHECK: arith.minui
 // CHECK: arith.maxui
-// CHECK: arith.extui
+// CHECK: arith.extui %{{.*}} nneg : i32 to i64
 // CHECK: arith.cmpi ule
 // CHECK: arith.cmpi ult
 // CHECK: arith.cmpi uge
@@ -169,4 +169,58 @@ func.func @unsigned_parallel_dynamic_ub(%ub: index) -> index {
     }
   }
   return %res : index
+}
+
+// CHECK-LABEL: func @extsi_nneg_scalar_with_attr
+// CHECK: arith.extui %{{.*}} nneg {test.marker} : i32 to i64
+func.func @extsi_nneg_scalar_with_attr(%arg0 : i32) -> i64 {
+  %c0 = arith.constant 0 : i32
+  %0 = arith.maxsi %arg0, %c0 : i32
+  %1 = arith.extsi %0 {test.marker} : i32 to i64
+  return %1 : i64
+}
+
+// CHECK-LABEL: func @extsi_nneg_vector
+// CHECK: arith.extui %{{.*}} nneg : vector<4xi32> to vector<4xi64>
+func.func @extsi_nneg_vector(%arg0 : vector<4xi32>) -> vector<4xi64> {
+  %cst_smax = arith.constant dense<0x7fffffff> : vector<4xi32>
+  %0 = arith.minui %arg0, %cst_smax : vector<4xi32>
+  %1 = arith.extsi %0 : vector<4xi32> to vector<4xi64>
+  return %1 : vector<4xi64>
+}
+
+// CHECK-LABEL: func @extsi_nneg_tensor
+// CHECK: arith.extui %{{.*}} nneg : tensor<4xi32> to tensor<4xi64>
+func.func @extsi_nneg_tensor(%arg0 : tensor<4xi32>) -> tensor<4xi64> {
+  %cst_smax = arith.constant dense<0x7fffffff> : tensor<4xi32>
+  %0 = arith.minui %arg0, %cst_smax : tensor<4xi32>
+  %1 = arith.extsi %0 : tensor<4xi32> to tensor<4xi64>
+  return %1 : tensor<4xi64>
+}
+
+// CHECK-LABEL: func @extsi_nneg_i1_zero
+// CHECK: arith.extui %{{.*}} nneg : i1 to i32
+func.func @extsi_nneg_i1_zero() -> i32 {
+  %false = arith.constant false
+  %0 = arith.extsi %false : i1 to i32
+  return %0 : i32
+}
+
+// CHECK-LABEL: func @extsi_negative_or_unknown_not_converted
+// CHECK-SAME: (%[[ARG0:.*]]: i32, %[[ARG1:.*]]: i1)
+// CHECK: %[[E0:.*]] = arith.extsi %[[ARG0]] : i32 to i64
+// CHECK: %[[CST:.*]] = arith.constant dense<[0, -1, 2, 3]> : vector<4xi32>
+// CHECK: %[[E1:.*]] = arith.extsi %[[CST]] : vector<4xi32> to vector<4xi64>
+// CHECK: %[[TRUE:.*]] = arith.constant true
+// CHECK: %[[E2:.*]] = arith.extsi %[[TRUE]] : i1 to i32
+// CHECK: %[[E3:.*]] = arith.extsi %[[ARG1]] : i1 to i32
+// CHECK: return %[[E0]], %[[E1]], %[[E2]], %[[E3]]
+func.func @extsi_negative_or_unknown_not_converted(%arg0 : i32, %arg1 : i1) -> (i64, vector<4xi64>, i32, i32) {
+  %0 = arith.extsi %arg0 : i32 to i64
+  %cst_neg = arith.constant dense<[0, -1, 2, 3]> : vector<4xi32>
+  %1 = arith.extsi %cst_neg : vector<4xi32> to vector<4xi64>
+  %true = arith.constant true
+  %2 = arith.extsi %true : i1 to i32
+  %3 = arith.extsi %arg1 : i1 to i32
+  return %0, %1, %2, %3 : i64, vector<4xi64>, i32, i32
 }

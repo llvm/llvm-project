@@ -128,6 +128,7 @@ Symbol *Scope::CopySymbol(const Symbol &symbol) {
     Symbol &result{*pair.first->second};
     result.flags() = symbol.flags();
     result.set_details(common::Clone(symbol.details()));
+    context_.CopySymbolDirectives(result, symbol);
     return &result;
   }
 }

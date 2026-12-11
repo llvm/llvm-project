@@ -9866,12 +9866,12 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
   const auto *LFT = ltrans->getAs<FunctionType>();
   const auto *RFT = rtrans->getAs<FunctionType>();
   if (!S.getLangOpts().CPlusPlus && LFT && RFT) {
-    // The invocation of IsFunctionConversion below will try to transform rtrans
-    // to obtain an exact match for ltrans. This should not fail because of
-    // mismatches in result type and parameter types, they were already checked
-    // by typesAreCompatible above. So we will recreate rtrans (or where
-    // appropriate ltrans) using the result type and parameter types from ltrans
-    // (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
+    // The invocation of ASTContext::isFunctionConversion() below will try to
+    // transform rtrans to obtain an exact match for ltrans. This should not
+    // fail because of mismatches in result type and parameter types, they were
+    // already checked by typesAreCompatible above. So we will recreate rtrans
+    // (or where appropriate ltrans) using the result type and parameter types
+    // from ltrans (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
     const auto *LFPT = dyn_cast<FunctionProtoType>(LFT);
     const auto *RFPT = dyn_cast<FunctionProtoType>(RFT);
     if (LFPT && RFPT) {
@@ -9895,7 +9895,7 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
                                                 RFT->getExtInfo());
     }
     if (!S.Context.hasSameUnqualifiedType(rtrans, ltrans) &&
-        !S.IsFunctionConversion(rtrans, ltrans))
+        !S.Context.isFunctionConversion(rtrans, ltrans))
       return AssignConvertType::IncompatibleFunctionPointer;
   }
   return ConvTy;

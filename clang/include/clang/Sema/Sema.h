@@ -6883,7 +6883,6 @@ public:
                                     SourceLocation OldLoc,
                                     const FunctionProtoType *New,
                                     SourceLocation NewLoc);
-  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
 
   /// CheckExceptionSpecSubset - Check whether the second function type's
   /// exception specification is a subset (or equivalent) of the first function
@@ -10543,26 +10542,8 @@ public:
       CXXCastPath &BasePath, SourceLocation CheckLoc, SourceRange OpRange,
       bool IgnoreBaseAccess, MemberPointerConversionDirection Direction);
 
-  /// IsQualificationConversion - Determines whether the conversion from
-  /// an rvalue of type FromType to ToType is a qualification conversion
-  /// (C++ 4.4).
-  ///
-  /// \param ObjCLifetimeConversion Output parameter that will be set to
-  /// indicate when the qualification conversion involves a change in the
-  /// Objective-C object lifetime.
-  bool IsQualificationConversion(QualType FromType, QualType ToType,
-                                 bool CStyle, bool &ObjCLifetimeConversion);
-
-  /// Determine whether the conversion from FromType to ToType is a valid
-  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
-  /// More precisely, this method checks whether FromType can be transformed
-  /// into an exact match for ToType, by transforming its extended function
-  /// type information in legal manner (e.g. by strictly stripping "noreturn"
-  /// or "noexcept", or by stripping "noescape" for arguments).
-  bool IsFunctionConversion(QualType FromType, QualType ToType) const;
-
-  /// Same as `IsFunctionConversion`, but if this would return true, it sets
-  /// `ResultTy` to `ToType`.
+  /// Same as `ASTContext::isFunctionConversion()`, but if this would return
+  /// true, it sets `ResultTy` to `ToType`.
   bool TryFunctionConversion(QualType FromType, QualType ToType,
                              QualType &ResultTy) const;
 

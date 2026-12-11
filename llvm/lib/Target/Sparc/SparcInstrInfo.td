@@ -126,6 +126,14 @@ def ptr_op : RegisterOperand<sparc_ptr_rc> {
   let DecoderMethod = "DecodeIntRegsRegisterClass";
 }
 
+def sparc_tailcall_ptr_rc : RegClassByHwMode<
+  [SPARC32, SPARC64],
+  [TailCallRegs, TailCallI64Regs]>;
+
+def tailcall_ptr_op : RegisterOperand<sparc_tailcall_ptr_rc> {
+  let DecoderMethod = "DecodeIntRegsRegisterClass";
+}
+
 // FIXME these should have AsmOperandClass.
 def uimm3 : PatLeaf<(imm), [{ return isUInt<3>(N->getZExtValue()); }]>;
 
@@ -237,6 +245,11 @@ def MEMrr : Operand<iPTR> {
 def MEMri : Operand<iPTR> {
   let PrintMethod = "printMemOperand";
   let MIOperandInfo = (ops ptr_op, simm13Op);
+  let ParserMatchClass = SparcMEMriAsmOperand;
+}
+def TailCallMEMri : Operand<iPTR> {
+  let PrintMethod = "printMemOperand";
+  let MIOperandInfo = (ops tailcall_ptr_op, simm13Op);
   let ParserMatchClass = SparcMEMriAsmOperand;
 }
 
@@ -1802,7 +1815,8 @@ def : Pat<(tailcall (iPTR texternalsym:$dst)),
 let isCodeGenOnly = 1, isReturn = 1, hasDelaySlot = 1, isTerminator = 1,
     isBarrier = 1, isCall = 1, rd = 0 in {
   def TAIL_CALLri : F3_2<2, 0b111000,
-                         (outs), (ins (MEMri $rs1, $simm13):$addr, variable_ops),
+                         (outs),
+                         (ins (TailCallMEMri $rs1, $simm13):$addr, variable_ops),
                          "jmp $addr",
                          [(tailcall ADDRri:$addr)],
                          IIC_jmp>;

@@ -4668,9 +4668,15 @@ SelectionDAG::computeOverflowForSignedAdd(SDValue N0, SDValue N1) const {
   if (isNullConstant(N1))
     return OFK_Never;
 
+  EVT N0VT = N0.getValueType();
+  EVT N1VT = N1.getValueType();
+  bool ExtendN0 = N1VT.bitsGT(N0VT);
+  bool ExtendN1 = N0VT.bitsGT(N1VT);
+
   // If both operands each have at least two sign bits, the addition
   // cannot overflow.
-  if (ComputeNumSignBits(N0) > 1 && ComputeNumSignBits(N1) > 1)
+  if ((ExtendN0 || ComputeNumSignBits(N0) > 1) &&
+      (ExtendN1 || ComputeNumSignBits(N1) > 1))
     return OFK_Never;
 
   // TODO: Add ConstantRange::signedAddMayOverflow handling.
@@ -4697,6 +4703,16 @@ SelectionDAG::computeOverflowForUnsignedAdd(SDValue N0, SDValue N1) const {
   // Fallback to ConstantRange::unsignedAddMayOverflow handling.
   ConstantRange N0Range = ConstantRange::fromKnownBits(N0Known, false);
   ConstantRange N1Range = ConstantRange::fromKnownBits(N1Known, false);
+
+  EVT N0VT = N0.getValueType();
+  EVT N1VT = N1.getValueType();
+  bool ExtendN0 = N1VT.bitsGT(N0VT);
+  bool ExtendN1 = N0VT.bitsGT(N1VT);
+  if (ExtendN0)
+    N0Range = N0Range.zeroExtend(N1VT.getScalarSizeInBits());
+  if (ExtendN1)
+    N1Range = N1Range.zeroExtend(N0VT.getScalarSizeInBits());
+
   return mapOverflowResult(N0Range.unsignedAddMayOverflow(N1Range));
 }
 
