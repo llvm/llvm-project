@@ -17614,7 +17614,8 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
 }
 
 InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
-  if (!TE.hasState() || TE.getOpcode() != Instruction::PHI)
+  if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
+      TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
     return InstructionCost::getInvalid();
   const Loop *L = LI->getLoopFor(TE.getMainOp()->getParent());
   BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
@@ -17631,9 +17632,9 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
     auto IsVectorized = [&](Value *V) {
       return !isa<PoisonValue>(V) && isVectorized(V);
     };
-    if (any_of(TE.Scalars, IsVectorized) || none_of(TE.Scalars, [&](Value *V) {
-          auto *PN = dyn_cast<PHINode>(V);
-          return PN && IsVectorized(PN->getIncomingValueForBlock(Latch));
+    if (any_of(make_isa_range<Instruction>(TE.Scalars), IsVectorized) ||
+        none_of(make_isa_range<PHINode>(TE.Scalars), [&](PHINode *PN) {
+          return IsVectorized(PN->getIncomingValueForBlock(Latch));
         }))
       return InstructionCost::getInvalid();
   }
