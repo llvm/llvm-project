@@ -123,6 +123,61 @@ define i8 @load_two_regs(i32 %i, i32 %j) {
   ret i8 %v
 }
 
+; The same address with the ADD commuted (reg + FI): the frame object's
+; address must still be the base, not the index.
+define i32 @load_commuted(i32 %i) {
+; CHECK-LABEL: load_commuted:
+; CHECK:         .cfi_startproc
+; CHECK-NEXT:  ; %bb.0:
+; CHECK-NEXT:    suba.l #44, %sp
+; CHECK-NEXT:    .cfi_def_cfa_offset -48
+; CHECK-NEXT:    movem.l %a2, (40,%sp) ; 8-byte Folded Spill
+; CHECK-NEXT:    lea (8,%sp), %a2
+; CHECK-NEXT:    move.l %a2, (%sp)
+; CHECK-NEXT:    jsr use
+; CHECK-NEXT:    move.l (48,%sp), %d0
+; CHECK-NEXT:    lsl.l #2, %d0
+; CHECK-NEXT:    move.l (0,%a2,%d0), %d0
+; CHECK-NEXT:    movem.l (40,%sp), %a2 ; 8-byte Folded Reload
+; CHECK-NEXT:    adda.l #44, %sp
+; CHECK-NEXT:    rts
+  %buf = alloca [8 x i32], align 4
+  call void @use(ptr %buf)
+  %a = ptrtoint ptr %buf to i32
+  %o = shl i32 %i, 2
+  %s = add i32 %o, %a
+  %p = inttoptr i32 %s to ptr
+  %v = load i32, ptr %p, align 4
+  ret i32 %v
+}
+
+define i32 @load_commuted_disp(i32 %i) {
+; CHECK-LABEL: load_commuted_disp:
+; CHECK:         .cfi_startproc
+; CHECK-NEXT:  ; %bb.0:
+; CHECK-NEXT:    suba.l #44, %sp
+; CHECK-NEXT:    .cfi_def_cfa_offset -48
+; CHECK-NEXT:    movem.l %a2, (40,%sp) ; 8-byte Folded Spill
+; CHECK-NEXT:    lea (8,%sp), %a2
+; CHECK-NEXT:    move.l %a2, (%sp)
+; CHECK-NEXT:    jsr use
+; CHECK-NEXT:    move.l (48,%sp), %d0
+; CHECK-NEXT:    lsl.l #2, %d0
+; CHECK-NEXT:    move.l (8,%a2,%d0), %d0
+; CHECK-NEXT:    movem.l (40,%sp), %a2 ; 8-byte Folded Reload
+; CHECK-NEXT:    adda.l #44, %sp
+; CHECK-NEXT:    rts
+  %buf = alloca [8 x i32], align 4
+  call void @use(ptr %buf)
+  %a = ptrtoint ptr %buf to i32
+  %o = shl i32 %i, 2
+  %s = add i32 %o, %a
+  %s2 = add i32 %s, 8
+  %p = inttoptr i32 %s2 to ptr
+  %v = load i32, ptr %p, align 4
+  ret i32 %v
+}
+
 ; The reproducer from #187279, as Clang -O0 IR: the loop stores through arr[i].
 define zeroext i8 @fill() {
 ; CHECK-LABEL: fill:
@@ -133,16 +188,16 @@ define zeroext i8 @fill() {
 ; CHECK-NEXT:    clr.l (4,%sp)
 ; CHECK-NEXT:    lea (9,%sp), %a0
 ; CHECK-NEXT:    cmpi.l #2, (4,%sp)
-; CHECK-NEXT:    bhi .LBB5_3
-; CHECK-NEXT:  .LBB5_2: ; %for.body
+; CHECK-NEXT:    bhi .LBB7_3
+; CHECK-NEXT:  .LBB7_2: ; %for.body
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    move.l (4,%sp), %d0
 ; CHECK-NEXT:    move.b #123, (0,%a0,%d0)
 ; CHECK-NEXT:    add.l #1, %d0
 ; CHECK-NEXT:    move.l %d0, (4,%sp)
 ; CHECK-NEXT:    cmpi.l #2, (4,%sp)
-; CHECK-NEXT:    bls .LBB5_2
-; CHECK-NEXT:  .LBB5_3: ; %for.end
+; CHECK-NEXT:    bls .LBB7_2
+; CHECK-NEXT:  .LBB7_3: ; %for.end
 ; CHECK-NEXT:    move.l %a0, (%sp)
 ; CHECK-NEXT:    jsr use
 ; CHECK-NEXT:    moveq #0, %d0

@@ -923,7 +923,12 @@ bool M68kDAGToDAGISel::SelectARII(SDNode *Parent, SDValue N, SDValue &Disp,
     return false;
   }
 
-  if (!isAddressBase(AM.BaseReg) && isAddressBase(AM.IndexReg)) {
+  // A frame index that ended up as the index (reg + FI) becomes an address
+  // register when it's materialized, so make it the base. Only a bare frame
+  // index counts: an ADD containing one is usually a data register already.
+  if (!isAddressBase(AM.BaseReg) &&
+      (isAddressBase(AM.IndexReg) ||
+       AM.IndexReg.getOpcode() == ISD::FrameIndex)) {
     Base = AM.IndexReg;
     Index = AM.BaseReg;
   } else {
