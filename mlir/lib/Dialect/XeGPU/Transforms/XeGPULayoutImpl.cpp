@@ -826,6 +826,22 @@ xegpu::inferExtractSourceLayout(xegpu::DistributeLayoutAttr resLayout,
   int resShapeSize = resShape.size();
   int dimDiff = srcShapeSize - resShapeSize;
   auto context = resLayout.getContext();
+  // For a slice, add the leading dims to its parent and shift the slice dims.
+  // Rebuilding a plain layout from the sliced fields would lose the position
+  // of the sliced dims in the order.
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(resLayout);
+      slice && dimDiff > 0) {
+    xegpu::SliceAttr flattened = slice.flatten();
+    xegpu::DistributeLayoutAttr parent = flattened.getParent();
+    SmallVector<int64_t> parentShape(parent.getRank(), 1);
+    SmallVector<int64_t> srcParentShape(parent.getRank() + dimDiff, 1);
+    SmallVector<int64_t> dims(flattened.getDims().asArrayRef());
+    for (int64_t &dim : dims)
+      dim += dimDiff;
+    return xegpu::SliceAttr::get(
+        context, inferExtractSourceLayout(parent, parentShape, srcParentShape),
+        DenseI64ArrayAttr::get(context, dims));
+  }
   // construct the source layout by adding unit dimensions to the front of
   // result layout
   if (dimDiff > 0) {

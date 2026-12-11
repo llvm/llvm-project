@@ -166,6 +166,31 @@ static bool compareDistributedCoords(xegpu::DistributeLayoutAttr self,
   return true;
 }
 
+/// Returns the number of ids `layout` distributes over at `level`: the product
+/// of the sg_layout (Subgroup) or lane_layout (Lane) of `layout`, or of its
+/// flattened parent for a SliceAttr, so that the ids replicated over the sliced
+/// dims are counted too.
+static int64_t getDistributionIdCount(xegpu::DistributeLayoutAttr layout,
+                                      xegpu::LayoutKind level) {
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(layout))
+    layout = slice.flatten().getParent();
+  if (level == xegpu::LayoutKind::Subgroup)
+    return computeProduct(layout.getEffectiveSgLayoutAsInt());
+  if (level == xegpu::LayoutKind::Lane)
+    return computeProduct(layout.getEffectiveLaneLayoutAsInt());
+  return 1;
+}
+
+/// Compares the coordinates `self` and `other` assign to every id that either
+/// of them distributes over at `level`.
+static bool compareDistributedCoordsForAllIds(
+    xegpu::DistributeLayoutAttr self, const xegpu::DistributeLayoutAttr &other,
+    ArrayRef<int64_t> shape, xegpu::LayoutKind level) {
+  int64_t size = std::max(getDistributionIdCount(self, level),
+                          getDistributionIdCount(other, level));
+  return compareDistributedCoords(self, other, shape, level, size);
+}
+
 // Checks if the given memref type represents shared local memory (SLM).
 bool XeGPUDialect::isSharedMemory(const MemRefType &memrefTy) {
   Attribute attr = memrefTy.getMemorySpace();
@@ -933,6 +958,25 @@ DistributeLayoutAttr LayoutAttr::transposeDims(ArrayRef<int64_t> permutation) {
                                 toAttr(laneData), toAttr(order));
 }
 
+SmallVector<int64_t> LayoutAttr::getIdStrides(xegpu::LayoutKind kind) const {
+  SmallVector<int64_t> layout;
+  if (kind == xegpu::LayoutKind::Subgroup)
+    layout = getEffectiveSgLayoutAsInt();
+  else if (kind == xegpu::LayoutKind::Lane)
+    layout = getEffectiveLaneLayoutAsInt();
+  if (layout.empty())
+    return {};
+  // The fastest dim, order[0], has stride 1; each next dim's stride is the
+  // previous stride times the previous dim's extent.
+  SmallVector<int64_t> strides(layout.size());
+  int64_t stride = 1;
+  for (int64_t dim : getEffectiveOrderAsInt()) {
+    strides[dim] = stride;
+    stride *= layout[dim];
+  }
+  return strides;
+}
+
 /// Check if this layout is a transpose of another layout.
 bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
                                ArrayRef<int64_t> perm,
@@ -955,30 +999,12 @@ bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
     }
     return true;
   };
-  // `order` is different: its *values* are dimension indices, so a transpose
-  // relabels them through the inverse permutation rather than reindexing by
-  // position. `this` (= dst) is a transpose of `other` (= src) iff
-  // dst.order[i] == inversePerm[src.order[i]] for all i. This matches the
-  // convention produced by `transposeDims`.
-  auto checkOrderTranspose = [](ArrayRef<int64_t> dstOrder,
-                                ArrayRef<int64_t> srcOrder,
-                                ArrayRef<int64_t> perm) {
-    if (dstOrder.size() != srcOrder.size())
-      return false;
-    SmallVector<int64_t> inversePerm = invertPermutationVector(perm);
-    for (auto [d, s] : llvm::zip_equal(dstOrder, srcOrder)) {
-      if (d != inversePerm[s])
-        return false;
-    }
-    return true;
-  };
   if (kind == xegpu::LayoutKind::Subgroup)
     return checkTranspose(getEffectiveSgLayoutAsInt(),
                           other.getEffectiveSgLayoutAsInt(), perm) &&
            checkTranspose(getEffectiveSgDataAsInt(),
                           other.getEffectiveSgDataAsInt(), perm) &&
-           checkOrderTranspose(getEffectiveOrderAsInt(),
-                               other.getEffectiveOrderAsInt(), perm);
+           checkTranspose(getIdStrides(kind), other.getIdStrides(kind), perm);
   if (kind == xegpu::LayoutKind::InstData)
     return checkTranspose(getEffectiveInstDataAsInt(),
                           other.getEffectiveInstDataAsInt(), perm);
@@ -987,8 +1013,7 @@ bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
                           other.getEffectiveLaneLayoutAsInt(), perm) &&
            checkTranspose(getEffectiveLaneDataAsInt(),
                           other.getEffectiveLaneDataAsInt(), perm) &&
-           checkOrderTranspose(getEffectiveOrderAsInt(),
-                               other.getEffectiveOrderAsInt(), perm);
+           checkTranspose(getIdStrides(kind), other.getIdStrides(kind), perm);
 
   return false;
 }
@@ -998,8 +1023,10 @@ bool LayoutAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
                                   xegpu::LayoutKind level) {
   if (!other)
     return false;
-  if (getEffectiveOrderAsInt() == other.getEffectiveOrderAsInt()) {
-    // short cut when order is the same, no need to compute coords and compare
+  // Short cut when the effective fields and id strides are the same, no need
+  // to compute coords and compare. The id strides, unlike the effective order
+  // of a SliceAttr, account for the sliced dims.
+  if (getIdStrides(level) == other.getIdStrides(level)) {
     if (level == xegpu::LayoutKind::Subgroup)
       if (getEffectiveSgLayoutAsInt() == other.getEffectiveSgLayoutAsInt() &&
           getEffectiveSgDataAsInt() == other.getEffectiveSgDataAsInt())
@@ -1011,21 +1038,10 @@ bool LayoutAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
         return true;
   }
 
-  auto compareCoordsForAllIds = [&](int64_t size) {
-    return compareDistributedCoords(*this, other, shape, level, size);
-  };
-
-  if (level == xegpu::LayoutKind::Subgroup) {
-    int64_t wgSize = computeProduct(getEffectiveSgLayoutAsInt());
-    return compareCoordsForAllIds(wgSize);
-  }
-  if (level == xegpu::LayoutKind::InstData) {
+  if (level == xegpu::LayoutKind::InstData)
     return (getEffectiveInstDataAsInt() == other.getEffectiveInstDataAsInt());
-  }
-  if (level == xegpu::LayoutKind::Lane) {
-    int64_t subgroupSize = computeProduct(getEffectiveLaneLayoutAsInt());
-    return compareCoordsForAllIds(subgroupSize);
-  }
+  if (level == xegpu::LayoutKind::Subgroup || level == xegpu::LayoutKind::Lane)
+    return compareDistributedCoordsForAllIds(*this, other, shape, level);
   return true;
 }
 
@@ -1177,6 +1193,16 @@ SliceAttr::computeStaticDistributedCoords(int64_t linearId,
   return genStaticCoordinates(canonicalIds, layout, subShape, shape);
 }
 
+SmallVector<int64_t> SliceAttr::getIdStrides(xegpu::LayoutKind kind) const {
+  SliceAttr flattened = flatten();
+  SmallVector<int64_t> parentStrides =
+      cast<LayoutAttr>(flattened.getParent()).getIdStrides(kind);
+  if (parentStrides.empty())
+    return {};
+  return XeGPUDialect::slice(ArrayRef<int64_t>(parentStrides),
+                             flattened.getDims().asArrayRef());
+}
+
 bool SliceAttr::isSliceOf(const xegpu::DistributeLayoutAttr &other) {
   auto flattenedThis = flatten();
   // If other is a LayoutAttr, just compare directly with parent of
@@ -1213,8 +1239,10 @@ bool SliceAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
                                  xegpu::LayoutKind level) {
   if (!other)
     return false;
-  if (getEffectiveOrderAsInt() == other.getEffectiveOrderAsInt()) {
-    // short cut when order is the same, no need to compute coords and compare
+  // Short cut when the effective fields and id strides are the same, no need
+  // to compute coords and compare. The id strides, unlike the effective order
+  // of a SliceAttr, account for the sliced dims.
+  if (getIdStrides(level) == other.getIdStrides(level)) {
     if (level == xegpu::LayoutKind::Subgroup)
       if (getEffectiveSgLayoutAsInt() == other.getEffectiveSgLayoutAsInt() &&
           getEffectiveSgDataAsInt() == other.getEffectiveSgDataAsInt())
@@ -1226,23 +1254,10 @@ bool SliceAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
         return true;
   }
 
-  auto compareCoordsForAllIds = [&](int64_t size) {
-    return compareDistributedCoords(*this, other, shape, level, size);
-  };
-
-  auto flattenedThis = flatten();
-  auto parent = dyn_cast<LayoutAttr>(flattenedThis.getParent());
-  if (level == xegpu::LayoutKind::Subgroup) {
-    int64_t wgSize = computeProduct(parent.getEffectiveSgLayoutAsInt());
-    return compareCoordsForAllIds(wgSize);
-  }
-  if (level == xegpu::LayoutKind::InstData) {
+  if (level == xegpu::LayoutKind::InstData)
     return (getEffectiveInstDataAsInt() == other.getEffectiveInstDataAsInt());
-  }
-  if (level == xegpu::LayoutKind::Lane) {
-    int64_t subgroupSize = computeProduct(parent.getEffectiveLaneLayoutAsInt());
-    return compareCoordsForAllIds(subgroupSize);
-  }
+  if (level == xegpu::LayoutKind::Subgroup || level == xegpu::LayoutKind::Lane)
+    return compareDistributedCoordsForAllIds(*this, other, shape, level);
   return true;
 }
 
