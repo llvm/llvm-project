@@ -16,19 +16,26 @@ define void @main() {
   %valid = load ptr, ptr @valid_fp
   call void %valid(), !callees !0
   %invalid = load ptr, ptr @invalid_fp
+  ; Invalid !callees metadata is ignored.
+  call void %invalid(), !callees !1
   call void %invalid(), !callees !0
   ret void
 }
 
 !0 = !{ptr @f}
+!1 = !{ptr @f, ptr poison}
 ; CHECK: Entering function: main
 ; CHECK-NEXT:   %valid = load ptr, ptr @valid_fp, align 8 => ptr 0x8 [@f]
 ; CHECK-NEXT: Entering function: f
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: f
-; CHECK-NEXT:   call void %valid(), !callees !1
+; CHECK-NEXT:   call void %valid(), !callees !2
 ; CHECK-NEXT:   %invalid = load ptr, ptr @invalid_fp, align 8 => ptr 0xA [@g]
+; CHECK-NEXT: Entering function: g
+; CHECK-NEXT:   ret void
+; CHECK-NEXT: Exiting function: g
+; CHECK-NEXT:   call void %invalid(), !callees !3
 ; CHECK-NEXT: Stacktrace:
-; CHECK-NEXT: #0   call void %invalid(), !callees !1 at @main <stdin>:19
-; CHECK-NEXT: Immediate UB detected: The callee @g is not listed in the !callees metadata !1 = !{ptr @f}
+; CHECK-NEXT: #0   call void %invalid(), !callees !2 at @main <stdin>:21
+; CHECK-NEXT: Immediate UB detected: The callee @g is not listed in the !callees metadata !2 = !{ptr @f}
 ; CHECK-NEXT: error: Execution of function 'main' failed.

@@ -2650,15 +2650,13 @@ public:
       return;
     }
 
-    if (const MDNode *Callees = CB.getMetadata(LLVMContext::MD_callees)) {
-      if (all_of(Callees->operands(), [Callee](const MDOperand &Op) {
-            return mdconst::extract_or_null<Function>(Op) != Callee;
-          })) {
-        reportImmediateUB()
-            << "The callee @" << Callee->getName()
-            << " is not listed in the !callees metadata " << *Callees;
-        return;
-      }
+    SmallVector<Function *, 4> CallCallees;
+    if (CB.getCalleesMetadata(CallCallees) &&
+        !is_contained(CallCallees, Callee)) {
+      reportImmediateUB() << "The callee @" << Callee->getName()
+                          << " is not listed in the !callees metadata "
+                          << *CB.getMetadata(LLVMContext::MD_callees);
+      return;
     }
 
     // Copy byval arguments before marking caller stack objects inaccessible on
