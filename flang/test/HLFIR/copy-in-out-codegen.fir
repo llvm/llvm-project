@@ -7,6 +7,7 @@ func.func @test_copy_in(%box: !fir.box<!fir.array<?xf64>>, %temp: !fir.ref<!fir.
   return
 }
 // CHECK-LABEL: func.func @test_copy_in(
+// CHECK:         fir.is_contiguous_box %{{.*}} whole : (!fir.box<!fir.array<?xf64>>) -> i1
 // CHECK:         fir.allocmem !fir.array<?xf64>
 // CHECK:         fir.embox
 // CHECK:         fir.call @_FortranAShallowCopyDirect

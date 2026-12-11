@@ -23,7 +23,7 @@
 ; CHECK-DAG: %[[#Num2i64:]] = OpConstant %[[#typeInt64]] 2
 ; CHECK-DAG: %[[#Num4i64:]] = OpConstant %[[#typeInt64]] 4
 
-; CHECK-DAG: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64:]] %[[#Num3i32]]
+; CHECK-DAG: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64]] %[[#Num3i32]]
 ; CHECK-DAG: %[[#TypeNDRangeStruct:]] = OpTypeStruct %[[#typeInt32]] %[[#Array3x64]] %[[#Array3x64]] %[[#Array3x64]]
 
 ; CHECK-DAG: %[[#pointerInt8:]] = OpTypePointer Generic %[[#typeInt8]]

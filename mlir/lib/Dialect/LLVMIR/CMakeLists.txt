@@ -1,9 +1,5 @@
 add_subdirectory(Transforms)
 
-set(LLVM_OPTIONAL_SOURCES
-  IR/ROCDLOps.cpp
-  )
-
 add_mlir_dialect_library(MLIRLLVMDialect
   IR/FunctionCallUtils.cpp
   IR/LLVMAttrs.cpp
@@ -47,7 +43,6 @@ add_mlir_dialect_library(MLIRLLVMDialect
   MLIRLLVMOpsIncGen
   MLIRLLVMTranslationDialectInterfaceIncGen
   MLIRLLVMTypesIncGen
-  MLIROpenMPOpsIncGen
   intrinsics_gen
   MLIRLLVMConversionsIncGen
   MLIRLLVMIntrinsicConversionsIncGen
@@ -56,7 +51,13 @@ add_mlir_dialect_library(MLIRLLVMDialect
   BinaryFormat
   Core
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRPtrDialect>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
+  # LLVMMemoryOps.h.inc includes ViewLikeInterface.h.
+  "$<COMPILE_ONLY:MLIRViewLikeInterface>"
   MLIRCallInterfaces
   MLIRControlFlowInterfaces
   MLIRDataLayoutInterfaces
@@ -99,7 +100,6 @@ add_mlir_dialect_library(MLIRNVVMDialect
   [["mlir/Dialect/LLVMIR/NVVMDialect.h"]]
 
   DEPENDS
-  MLIRGPUCompilationAttrInterfacesIncGen
   MLIRNVVMOpsIncGen
   MLIRNVVMConversionsIncGen
   MLIRBasicPtxBuilderInterfaceIncGen
@@ -111,7 +111,11 @@ add_mlir_dialect_library(MLIRNVVMDialect
   Core
   TargetParser
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRIR
   MLIRLLVMDialect
   MLIRGPUDialect
@@ -119,34 +123,31 @@ add_mlir_dialect_library(MLIRNVVMDialect
   MLIRInferIntRangeInterface
   )
 
-set(LLVM_TARGET_DEFINITIONS IR/ROCDLOps.cpp)
-foreach(index RANGE 7)
-  set(ROCDL_SHARDED_SRC ROCDLOps.${index}.cpp)
-  list(APPEND ROCDL_SHARDED_SRCS ${ROCDL_SHARDED_SRC})
-  mlir_src_sharder(${ROCDL_SHARDED_SRC}
-    -op-shard-index=${index})
-endforeach()
-add_public_tablegen_target(MLIRROCDLOpsShardGen)
-
 add_mlir_dialect_library(MLIRROCDLDialect
   IR/ROCDLDialect.cpp
-  ${ROCDL_SHARDED_SRCS}
   IR/ROCDLTargetInfo.cpp
+  IR/ROCDLBufferOps.cpp
+  IR/ROCDLConvertOps.cpp
+  IR/ROCDLDeprecatedOps.cpp
+  IR/ROCDLDotOps.cpp
+  IR/ROCDLIndexOps.cpp
+  IR/ROCDLLDSDMAOps.cpp
+  IR/ROCDLLaneOps.cpp
+  IR/ROCDLMathOps.cpp
+  IR/ROCDLMemoryOps.cpp
+  IR/ROCDLMfmaOps.cpp
+  IR/ROCDLSchedOps.cpp
+  IR/ROCDLSyncOps.cpp
+  IR/ROCDLWmmaOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
 
-  # Cache the operation declarations shared by all source shards. Keep this
-  # specialized PCH local rather than making downstream libraries reuse it.
-  DISABLE_PCH_REUSE
   PRECOMPILE_HEADERS
   [["mlir/Dialect/LLVMIR/pch.h"]]
-  [["mlir/Dialect/LLVMIR/ROCDLDialect.h"]]
 
   DEPENDS
-  MLIRGPUCompilationAttrInterfacesIncGen
   MLIRROCDLOpsIncGen
-  MLIRROCDLOpsShardGen
   MLIRROCDLConversionsIncGen
   intrinsics_gen
 
@@ -155,7 +156,11 @@ add_mlir_dialect_library(MLIRROCDLDialect
   Core
   TargetParser
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRGPUBase>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRIR
   MLIRLLVMDialect
   MLIRSideEffectInterfaces
@@ -189,7 +194,6 @@ add_mlir_dialect_library(MLIRXeVMDialect
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
 
   DEPENDS
-  MLIRGPUCompilationAttrInterfacesIncGen
   MLIRXeVMOpsIncGen
   MLIRXeVMConversionsIncGen
   intrinsics_gen
@@ -199,7 +203,10 @@ add_mlir_dialect_library(MLIRXeVMDialect
   Core
   TargetParser
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRGPUBase>"
+  PUBLIC
   MLIRDialectUtils
   MLIRIR
   MLIRLLVMDialect

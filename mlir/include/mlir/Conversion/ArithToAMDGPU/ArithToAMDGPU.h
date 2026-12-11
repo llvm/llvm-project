@@ -18,10 +18,12 @@ namespace mlir {
 
 class RewritePatternSet;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_ARITHTOAMDGPUCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace arith {
 /// Add patterns for rewriting `arith.extf` and `arith.truncf` on FP8 types
 /// to wrappers around AMDGPU--specific intrinsics. If `saturateFP8TruncF`

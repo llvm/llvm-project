@@ -179,9 +179,10 @@ struct CopyOpMemOpModel
   Value getStored(Operation *op, const MemorySlot &slot, OpBuilder &builder,
                   Value /*reachingDef*/, const DataLayout &dataLayout) const {
     auto copyOp = cast<memref::CopyOp>(op);
-    return vector::createReadOrMaskedRead(builder, op->getLoc(),
-                                          copyOp.getSource(),
-                                          cast<VectorType>(slot.valueType));
+    return vector::createReadOrMaskedRead(
+        builder, op->getLoc(), copyOp.getSource(),
+        cast<VectorType>(slot.valueType), {},
+        /*useInBoundsInsteadOfMasking=*/false);
   }
 
   bool canUsesBeRemoved(Operation *op, const MemorySlot &slot,
@@ -212,8 +213,9 @@ struct CopyOpMemOpModel
                      const DataLayout &dataLayout) const {
     auto copyOp = cast<memref::CopyOp>(op);
     if (copyOp.getSource() == slot.ptr)
-      vector::createWriteOrMaskedWrite(builder, op->getLoc(),
-                                       reachingDefinition, copyOp.getTarget());
+      vector::createWriteOrMaskedWrite(
+          builder, op->getLoc(), reachingDefinition, copyOp.getTarget(), {},
+          /*useInBoundsInsteadOfMasking=*/false);
     return DeletionKind::Delete;
   }
 };

@@ -306,6 +306,17 @@ public:
   const CIRGenFunctionInfo *curFnInfo = nullptr;
   QualType fnRetTy;
 
+  /// Whether loads and stores in this function get TBAA access tags.
+  bool emitTBAATags = true;
+
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, unless this
+  /// function does not emit TBAA access tags.
+  template <typename OpTy>
+  void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
+    if (emitTBAATags)
+      cgm.decorateOperationWithTBAA(op, tbaaInfo);
+  }
+
   /// The current function or global initializer that is generated code for.
   /// This is usually a cir::FuncOp, but it can also be a cir::GlobalOp for
   /// global initializers.
@@ -939,6 +950,18 @@ public:
     return needsEHCleanup(kind) ? NormalAndEHCleanup : NormalCleanup;
   }
 
+  /// Returns whether EH cleanups should be emitted at the current point.
+  bool shouldEmitEHCleanup() const {
+    return getLangOpts().Exceptions && !ehStack.inTerminateScope();
+  }
+
+  /// Returns the CIR cleanup kind for a normal cleanup that also runs on EH
+  /// paths when EH cleanups are emitted.
+  cir::CleanupKind getNormalAndEHCleanupKind() const {
+    return shouldEmitEHCleanup() ? cir::CleanupKind::All
+                                 : cir::CleanupKind::Normal;
+  }
+
   void pushStackRestore(CleanupKind kind, Address spMem);
 
   /// Set the address of a local variable.
@@ -962,6 +985,7 @@ public:
   // localDeclMap. This is used in cases where things are being inserted into
   // the variable list but don't follow normal lookup/search rules, like in
   // OpenACC recipe generation.
+  // A nullptr VarDecl signals that the object is dead and should not revert.
   class DeclMapRevertingRAII {
     CIRGenFunction &cgf;
     const VarDecl *vd;
@@ -979,7 +1003,18 @@ public:
         shouldDelete = true;
     }
 
+    // Define move constructor that invalidates the original object.
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
+
+    // Copy constructor is deleted to avoid accidentally creating multiple
+    // instances of this RAII object for the same variable.
+    DeclMapRevertingRAII(const DeclMapRevertingRAII &) = delete;
+
     ~DeclMapRevertingRAII() {
+      if (!vd)
+        return;
       if (shouldDelete)
         cgf.localDeclMap.erase(vd);
       else
@@ -1111,9 +1146,10 @@ public:
   Address makeNaturalAddressForPointer(mlir::Value ptr, QualType t,
                                        CharUnits alignment,
                                        bool forPointeeType = false,
-                                       LValueBaseInfo *baseInfo = nullptr) {
+                                       LValueBaseInfo *baseInfo = nullptr,
+                                       TBAAAccessInfo *tbaaInfo = nullptr) {
     if (alignment.isZero())
-      alignment = cgm.getNaturalTypeAlignment(t, baseInfo);
+      alignment = cgm.getNaturalTypeAlignment(t, baseInfo, tbaaInfo);
     return Address(ptr, convertTypeForMem(t), alignment);
   }
 
@@ -1140,7 +1176,12 @@ public:
   }
 
   LValue makeAddrLValue(Address addr, QualType ty, LValueBaseInfo baseInfo) {
-    return LValue::makeAddr(addr, ty, baseInfo);
+    return makeAddrLValue(addr, ty, baseInfo, cgm.getTBAAAccessInfo(ty));
+  }
+
+  LValue makeAddrLValue(Address addr, QualType ty, LValueBaseInfo baseInfo,
+                        TBAAAccessInfo tbaaInfo) {
+    return LValue::makeAddr(addr, ty, baseInfo, tbaaInfo);
   }
 
   void initializeVTablePointers(mlir::Location loc,
@@ -1838,6 +1879,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>
@@ -1872,8 +1916,8 @@ private:
 
 public:
   Address emitAddrOfFieldStorage(Address base, const FieldDecl *field,
-                                 llvm::StringRef fieldName,
-                                 unsigned fieldIndex);
+                                 llvm::StringRef fieldName, unsigned fieldIndex,
+                                 bool isInBounds = true);
 
   mlir::Value emitAlloca(llvm::StringRef name, mlir::Type ty,
                          mlir::Location loc, clang::CharUnits alignment,
@@ -1933,10 +1977,12 @@ public:
 
   LValue emitExtVectorElementExpr(const ExtVectorElementExpr *e);
 
+  mlir::Value emitMatrixIndexExpr(const Expr *e);
   LValue emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e);
 
   Address emitArrayToPointerDecay(const Expr *e,
-                                  LValueBaseInfo *baseInfo = nullptr);
+                                  LValueBaseInfo *baseInfo = nullptr,
+                                  TBAAAccessInfo *tbaaInfo = nullptr);
 
   std::pair<mlir::Value, mlir::Type>
   emitAsmInputLValue(const TargetInfo::ConstraintInfo &info, LValue inputValue,
@@ -2487,7 +2533,8 @@ public:
   RValue emitLoadOfLValue(LValue lv, SourceLocation loc);
 
   Address emitLoadOfReference(LValue refLVal, mlir::Location loc,
-                              LValueBaseInfo *pointeeBaseInfo);
+                              LValueBaseInfo *pointeeBaseInfo,
+                              TBAAAccessInfo *pointeeTBAAInfo = nullptr);
   LValue emitLoadOfReferenceLValue(Address refAddr, mlir::Location loc,
                                    QualType refTy, AlignmentSource source);
 
@@ -2498,6 +2545,7 @@ public:
   mlir::Value emitLoadOfScalar(LValue lvalue, SourceLocation loc);
   mlir::Value emitLoadOfScalar(Address addr, bool isVolatile, QualType ty,
                                SourceLocation loc, LValueBaseInfo baseInfo,
+                               TBAAAccessInfo tbaaInfo,
                                bool isNontemporal = false);
 
   /// Emit code to compute a designator that specifies the location
@@ -2505,7 +2553,11 @@ public:
   /// FIXME: document this function better.
   LValue emitLValue(const clang::Expr *e);
   LValue emitLValueForBitField(LValue base, const FieldDecl *field);
-  LValue emitLValueForField(LValue base, const clang::FieldDecl *field);
+  LValue emitLValueForField(LValue base, const clang::FieldDecl *field,
+                            bool isInBounds = true);
+
+  /// Check whether the underlying base pointer of \p e is a constant null.
+  bool isUnderlyingBasePointerConstantNull(const clang::Expr *e);
 
   /// Annotate the address of `field`; accesses must use the result.
   Address emitFieldAnnotations(const clang::FieldDecl *field, Address addr);
@@ -2557,6 +2609,20 @@ public:
 
   LValue emitConditionalOperatorLValue(const AbstractConditionalOperator *expr);
 
+  /// Return the no-wrap flags for offsetting \p ptr by an index, as classic
+  /// codegen sets on its inbounds GEPs: none when pointer overflow is defined,
+  /// otherwise inbounds unless \p ptr may come from an OpenMP section map, plus
+  /// nuw unless \p signedIndices or \p isSubtraction.
+  cir::PtrOffsetFlags getPtrOffsetFlags(mlir::Value ptr, bool signedIndices,
+                                        bool isSubtraction = false);
+
+  /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
+  mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
+                                    const Expr *pointerOperand,
+                                    mlir::Value pointer,
+                                    const Expr *indexOperand, mlir::Value index,
+                                    bool isSubtraction);
+
   /// Given an expression with a pointer type, emit the value and compute our
   /// best estimate of the alignment of the pointee.
   ///
@@ -2568,7 +2634,8 @@ public:
   /// reasonable to just ignore the returned alignment when it isn't from an
   /// explicit source.
   Address emitPointerWithAlignment(const clang::Expr *expr,
-                                   LValueBaseInfo *baseInfo = nullptr);
+                                   LValueBaseInfo *baseInfo = nullptr,
+                                   TBAAAccessInfo *tbaaInfo = nullptr);
 
   /// Emits a reference binding to the passed in expression.
   RValue emitReferenceBindingToExpr(const Expr *e);
@@ -2602,7 +2669,8 @@ public:
 
   void emitStoreOfScalar(mlir::Value value, Address addr, bool isVolatile,
                          clang::QualType ty, LValueBaseInfo baseInfo,
-                         bool isInit = false, bool isNontemporal = false);
+                         TBAAAccessInfo tbaaInfo, bool isInit = false,
+                         bool isNontemporal = false);
   void emitStoreOfScalar(mlir::Value value, LValue lvalue, bool isInit);
 
   void emitStoreThroughExtVectorComponentLValue(RValue src, LValue dst);
@@ -2690,6 +2758,31 @@ public:
   cir::LoopHintAttr getLoopHints(llvm::ArrayRef<const Attr *> attrs,
                                  bool mustProgress);
 
+  /// Keeps track of a loop while its body is emitted. A loop that is unrolled
+  /// and jammed by the loop around it only has the hints for what happens
+  /// before the jam. What happens after it is kept by the outer loop.
+  class LoopHintsScope {
+    CIRGenFunction &cgf;
+    LoopHintsScope *parent;
+    cir::LoopHintAttr hints;
+    cir::LoopHintAttr unrollAndJamInnerHints;
+    mlir::DistinctAttr loopId;
+    bool unrollAndJams = false;
+
+  public:
+    LoopHintsScope(CIRGenFunction &cgf, llvm::ArrayRef<const Attr *> attrs,
+                   bool mustProgress);
+    ~LoopHintsScope() { cgf.currentLoopHintsScope = parent; }
+    LoopHintsScope(const LoopHintsScope &) = delete;
+    LoopHintsScope &operator=(const LoopHintsScope &) = delete;
+
+    /// Attaches the hints, and the id that identifies the loop, to the loop
+    /// once its body has been emitted. The loop doesn't get anything if it has
+    /// no hints.
+    void setLoopHints(cir::LoopOpInterface loopOp) const;
+  };
+  LoopHintsScope *currentLoopHintsScope = nullptr;
+
   std::optional<mlir::Value> emitRISCVBuiltinExpr(unsigned builtinID,
                                                   const CallExpr *expr);
   cir::GetGlobalOp createGetCpuModel(mlir::Location loc);
@@ -2734,11 +2827,8 @@ public:
       // active to close it. When nothing is deferred into it the cleanup
       // region stays trivial and canonicalization inlines the scope away.
       if (cgf.currentFullExprCleanupScope && !cgf.isInConditionalBranch()) {
-        cir::CleanupKind cleanupKind = cgf.getLangOpts().Exceptions
-                                           ? cir::CleanupKind::All
-                                           : cir::CleanupKind::Normal;
         cir::CleanupScopeOp scope = cir::CleanupScopeOp::create(
-            cgf.builder, loc, cleanupKind,
+            cgf.builder, loc, cgf.getNormalAndEHCleanupKind(),
             /*bodyBuilder=*/[](mlir::OpBuilder &, mlir::Location) {},
             /*cleanupBuilder=*/[](mlir::OpBuilder &, mlir::Location) {});
         cgf.conditionalCleanupScopes.push_back(
@@ -2930,6 +3020,32 @@ public:
   //                         OpenMP Emission
   //===--------------------------------------------------------------------===//
 public:
+  /// The enclosing omp.target's host-evaluated loop bounds -- a normalized
+  /// [0, tripCount) range matching emitOMPLoopNest's convention -- forwarded
+  /// as host_eval block arguments and consumed once by the nested
+  /// omp.wsloop.
+  struct OMPHostEvalBounds {
+    mlir::Value zero;
+    mlir::Value tripCount;
+    mlir::Value one;
+    bool applied = false;
+  };
+  std::optional<OMPHostEvalBounds> ompHostEvalBounds;
+
+  /// An RAII object to set (and then restore) ompHostEvalBounds for the
+  /// extent of a nested loop directive's emission.
+  struct OMPHostEvalBoundsRAII {
+    CIRGenFunction &cgf;
+    std::optional<OMPHostEvalBounds> oldBounds;
+
+    OMPHostEvalBoundsRAII(CIRGenFunction &cgf,
+                          std::optional<OMPHostEvalBounds> newBounds)
+        : cgf(cgf), oldBounds(std::move(cgf.ompHostEvalBounds)) {
+      cgf.ompHostEvalBounds = std::move(newBounds);
+    }
+    ~OMPHostEvalBoundsRAII() { cgf.ompHostEvalBounds = std::move(oldBounds); }
+  };
+
   /// Emits a Sema-synthesized OpenMP helper variable (loop counter, iteration
   /// variable or pre-init capture) without lifetime markers. These variables
   /// are emitted between nested combined/composite OpenMP ops, which must be
@@ -3155,8 +3271,16 @@ public:
   // construct variable reference.
   OpenACCDataOperandInfo getOpenACCDataOperandInfo(const Expr *e);
   // Helper function to emit the integer expressions as required by an OpenACC
-  // clause/construct.
+  // clause/construct. Produces a signed/unsigned MLIR integer to match the
+  // expression's type.
   mlir::Value emitOpenACCIntExpr(const Expr *intExpr);
+  // Helper function to emit the integer expressions as required by an OpenACC
+  // clause/construct. Produces a signless MLIR integer.
+  mlir::Value emitOpenACCSignlessIntExpr(const Expr *intExpr);
+  // Shared implementation of the two above: emits the integer expression and
+  // casts it to an MLIR integer of the same width with the given signedness.
+  mlir::Value emitOpenACCIntExprWithSemantics(
+      const Expr *intExpr, mlir::IntegerType::SignednessSemantics semantics);
   // Helper function to emit an integer constant as an mlir int type, used for
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,

@@ -12,8 +12,7 @@ struct ObjCBlockMember {
   int (^bp)(int);
 };
 
-// CHECK: %[[STRUCT_CONTAINSWEAK:.*]] = type { %[[STRUCT_WEAK:.*]] }
-// CHECK: %[[STRUCT_WEAK]] = type { ptr }
+// CHECK: %[[STRUCT_WEAK:.*]] = type { ptr }
 
 // The Weak object that is passed is destructed in this constructor.
 
@@ -152,10 +151,10 @@ void test_ObjCBlockMember_copy_assign(ObjCBlockMember m1, ObjCBlockMember m2) {
 
 // Implicitly-generated copy assignment operator for ObjCBlockMember
 // CHECK:    define linkonce_odr noundef nonnull align {{[0-9]+}} dereferenceable({{[0-9]+}}) ptr @_ZN15ObjCBlockMemberaSERKS_(
-// CHECK:      [[T0:%.*]] = getelementptr inbounds nuw [[T:%.*]], ptr {{%.*}}, i32 0, i32 0
+// CHECK:      [[T0:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 0
 // CHECK-NEXT: [[T1:%.*]] = load ptr, ptr [[T0]], align 8
 // CHECK-NEXT: [[T3:%.*]] = call ptr @llvm.objc.retainBlock(ptr [[T1]])
-// CHECK-NEXT: [[T5:%.*]] = getelementptr inbounds nuw [[T]], ptr {{%.*}}, i32 0, i32 0
+// CHECK-NEXT: [[T5:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 0
 // CHECK-NEXT: [[T6:%.*]] = load ptr, ptr [[T5]], align 8
 // CHECK-NEXT: store ptr [[T3]], ptr [[T5]]
 // CHECK-NEXT: call void @llvm.objc.release(ptr [[T6]])
@@ -193,11 +192,11 @@ void test_ObjCBlockMember_copy_assign(ObjCBlockMember m1, ObjCBlockMember m2) {
 
 // Implicitly-generated destructor for ObjCArrayMember
 // CHECK-LABEL:    define linkonce_odr void @_ZN15ObjCArrayMemberD2Ev
-// CHECK:      [[BEGIN:%.*]] = getelementptr inbounds [2 x [3 x ptr]], ptr
-// CHECK-NEXT: [[END:%.*]] = getelementptr inbounds ptr, ptr [[BEGIN]], i64 6
+// CHECK:      [[BEGIN:%.*]] = getelementptr inbounds i8, ptr
+// CHECK-NEXT: [[END:%.*]] = getelementptr inbounds i8, ptr [[BEGIN]], i64 48
 // CHECK-NEXT: br label
 // CHECK:      [[PAST:%.*]] = phi ptr [ [[END]], {{%.*}} ], [ [[CUR:%.*]], {{%.*}} ]
-// CHECK-NEXT: [[CUR]] = getelementptr inbounds ptr, ptr [[PAST]], i64 -1
+// CHECK-NEXT: [[CUR]] = getelementptr inbounds i8, ptr [[PAST]], i64 -8
 // CHECK-NEXT: call void @llvm.objc.storeStrong(ptr [[CUR]], ptr null)
 // CHECK-NEXT: [[T1:%.*]] = icmp eq ptr [[CUR]], [[BEGIN]]
 // CHECK-NEXT: br i1 [[T1]],

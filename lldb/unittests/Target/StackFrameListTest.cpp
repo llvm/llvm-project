@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "lldb/Target/StackFrameList.h"
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/Platform/Linux/PlatformLinux.h"
 #include "Plugins/Process/Utility/HistoryThread.h"
@@ -41,6 +42,20 @@ public:
   }
   bool DoUpdateThreadList(ThreadList &, ThreadList &) override { return false; }
   llvm::StringRef GetPluginName() override { return "Dummy"; }
+};
+
+class TestStackFrameList : public StackFrameList {
+public:
+  using StackFrameList::StackFrameList;
+
+  void AddFrame(StackFrameSP frame_sp) {
+    SetFrameAtIndex(frame_sp->GetFrameIndex(), frame_sp);
+  }
+
+  void FinishFrames() {
+    llvm::sys::ScopedWriter guard(m_list_mutex);
+    SetAllFramesFetched();
+  }
 };
 
 class StackFrameListTest : public ::testing::Test {
@@ -84,6 +99,21 @@ protected:
   std::optional<TestFile> m_file;
   TargetSP m_target_sp;
 };
+
+lldb::addr_t GetCFA(StackFrameList &frames, uint32_t idx) {
+  return frames.GetFrameAtIndex(idx)
+      ->GetStackID()
+      .GetCallFrameAddressWithoutMetadata();
+}
+
+void ExpectFramesFoundByStackID(StackFrameList &frames) {
+  for (uint32_t i = 0; i < frames.GetNumFrames(); ++i) {
+    StackFrameSP frame_sp = frames.GetFrameAtIndex(i);
+    ASSERT_TRUE(frame_sp);
+    EXPECT_EQ(frames.GetFrameWithStackID(frame_sp->GetStackID()), frame_sp)
+        << "frame " << i;
+  }
+}
 
 // Frames synthesized for an inlined scope share the concrete frame's PC, they
 // should also share its "behaves like frame zero" behavior.
@@ -169,50 +199,113 @@ TEST_F(StackFrameListTest, GetFrameWithConcreteFrameIndex) {
   frame_sp = unfetched_thread_sp->GetFrameWithConcreteFrameIndex(1);
   ASSERT_TRUE(frame_sp);
   EXPECT_EQ(frame_sp->GetFrameIndex(), 2u);
+
+  // Frames 0 and 1 differ only in their scope.
+  StackFrameList &frames = *thread_sp->GetStackFrameList();
+  ASSERT_EQ(GetCFA(frames, 0), GetCFA(frames, 1));
+  ExpectFramesFoundByStackID(frames);
 }
 
-// The artificial frames for a tail call have the concrete frame index of the
-// next unwound frame and come before it.
+// Artificial tail-call frames share the concrete frame index of the next
+// unwound frame and come before it, so they should be skipped. Synthetic
+// frames can be artificial too, but they own their concrete frame index and
+// should still match.
 TEST_F(StackFrameListTest,
        GetFrameWithConcreteFrameIndexSkipsArtificialFrames) {
-  llvm::Expected<TestFile> file = TestFile::fromYamlFile("tail-call.yaml");
-  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
-  ModuleSP module_sp = std::make_shared<Module>(file->moduleSpec());
-  ASSERT_TRUE(module_sp);
-  m_target_sp->GetImages().Append(module_sp);
-  // Load the module clear of the one that SetUp() loaded.
-  const addr_t load_addr = 0x1000;
-  bool changed = false;
-  ASSERT_TRUE(module_sp->SetLoadAddress(*m_target_sp, load_addr,
-                                        /*value_is_offset=*/true, changed));
-
-  // The first PC is in sink(), which tail() calls with a tail call. The second
-  // is the return address of main()'s call to tail(). The generation recipe is
-  // in Inputs/tail-call.yaml.
-  const addr_t sink_pc = load_addr + 0x0;
-  const addr_t main_return_pc = load_addr + 0x26;
-
   ListenerSP listener_sp(Listener::MakeListener("dummy"));
   ProcessSP process_sp =
       std::make_shared<DummyProcess>(m_target_sp, listener_sp);
   ASSERT_TRUE(process_sp);
   ThreadSP thread_sp = std::make_shared<HistoryThread>(
-      *process_sp, /*tid=*/0x1234,
-      std::vector<addr_t>{sink_pc, main_return_pc});
+      *process_sp, /*tid=*/0x1234, std::vector<addr_t>{});
 
-  // The YAML object file creates a backtrace like this:
-  //   frame #0: 0x0000000000001000 sink() at tail.cpp:3:42
-  //   frame #1: 0x0000000000001015 tail() at tail.cpp:5:41 [artificial]
-  //   frame #2: 0x0000000000001026 main at tail.cpp:8:3
-  ASSERT_EQ(thread_sp->GetStackFrameCount(), 3u);
-  StackFrameSP artificial_frame_sp = thread_sp->GetStackFrameAtIndex(1);
-  ASSERT_TRUE(artificial_frame_sp);
-  ASSERT_TRUE(artificial_frame_sp->IsArtificial());
-  ASSERT_EQ(artificial_frame_sp->GetConcreteFrameIndex(), 1u);
+  auto make_frame = [&](uint32_t frame_idx, uint32_t concrete_idx,
+                        StackFrame::Kind kind, bool artificial) {
+    return std::make_shared<StackFrame>(
+        thread_sp, frame_idx, concrete_idx, /*cfa=*/0x1000,
+        /*cfa_is_valid=*/!artificial, /*pc=*/0x100 + frame_idx * 0x10, kind,
+        artificial, /*behaves_like_zeroth_frame=*/frame_idx == 0,
+        /*sc_ptr=*/nullptr);
+  };
 
-  StackFrameSP frame_sp = thread_sp->GetFrameWithConcreteFrameIndex(1);
+  auto frame_list_sp = std::make_shared<TestStackFrameList>(
+      *thread_sp, nullptr, /*show_inline_frames=*/true);
+  frame_list_sp->AddFrame(
+      make_frame(0, 0, StackFrame::Kind::Regular, /*artificial=*/false));
+  frame_list_sp->AddFrame(
+      make_frame(1, 1, StackFrame::Kind::Regular, /*artificial=*/true));
+  frame_list_sp->AddFrame(
+      make_frame(2, 1, StackFrame::Kind::Regular, /*artificial=*/false));
+  frame_list_sp->AddFrame(
+      make_frame(3, 2, StackFrame::Kind::Synthetic, /*artificial=*/true));
+  frame_list_sp->FinishFrames();
+
+  StackFrameSP frame_sp = frame_list_sp->GetFrameWithConcreteFrameIndex(1);
   ASSERT_TRUE(frame_sp);
   EXPECT_EQ(frame_sp->GetFrameIndex(), 2u);
   EXPECT_FALSE(frame_sp->IsArtificial());
+
+  frame_sp = frame_list_sp->GetFrameWithConcreteFrameIndex(2);
+  ASSERT_TRUE(frame_sp);
+  EXPECT_EQ(frame_sp->GetFrameIndex(), 3u);
+  EXPECT_TRUE(frame_sp->IsSynthetic());
+  EXPECT_TRUE(frame_sp->IsArtificial());
+
+  EXPECT_FALSE(frame_list_sp->GetFrameWithConcreteFrameIndex(3));
+
+  // All frames share a call frame address.
+  ExpectFramesFoundByStackID(*frame_list_sp);
+}
+
+TEST_F(StackFrameListTest, StackFrameCollection) {
+  ListenerSP listener_sp(Listener::MakeListener("dummy"));
+  ProcessSP process_sp =
+      std::make_shared<DummyProcess>(m_target_sp, listener_sp);
+  ASSERT_TRUE(process_sp);
+  ThreadSP thread_sp = std::make_shared<HistoryThread>(
+      *process_sp, /*tid=*/0x1234, std::vector<addr_t>{0});
+
+  // The PCs are outside of all modules, so StackIDs with equal call frame
+  // addresses differ in their PCs.
+  auto make_frame = [&](addr_t cfa, addr_t pc) {
+    return std::make_shared<StackFrame>(
+        thread_sp, /*frame_idx=*/0, /*unwind_frame_index=*/0, cfa,
+        /*cfa_is_valid=*/true, pc, StackFrame::Kind::Regular,
+        /*artificial=*/false, /*behaves_like_zeroth_frame=*/false,
+        /*sc_ptr=*/nullptr);
+  };
+  StackFrameSP a = make_frame(0x100, 0x100000);
+  StackFrameSP b = make_frame(0x100, 0x100004);
+  StackFrameSP c = make_frame(0x200, 0x100008);
+  StackFrameSP a_copy = make_frame(0x100, 0x100000);
+  StackFrameSP absent = make_frame(0x300, 0x10000c);
+
+  StackFrameCollection frames;
+  for (const StackFrameSP &frame_sp : {a, b, c, a_copy})
+    frames.push_back(frame_sp);
+  EXPECT_EQ(frames.Find(a->GetStackID()), a);
+  EXPECT_EQ(frames.Find(b->GetStackID()), b);
+  EXPECT_EQ(frames.Find(c->GetStackID()), c);
+  EXPECT_FALSE(frames.Find(absent->GetStackID()));
+
+  frames.Replace(0, absent);
+  EXPECT_EQ(frames.Find(absent->GetStackID()), absent);
+  EXPECT_EQ(frames.Find(a->GetStackID()), a_copy);
+
+  frames.Replace(0, a);
+  EXPECT_EQ(frames.Find(a->GetStackID()), a);
+
+  frames.resize(2);
+  EXPECT_EQ(frames.Find(b->GetStackID()), b);
+  EXPECT_FALSE(frames.Find(c->GetStackID()));
+
+  frames.resize(3);
+  EXPECT_FALSE(frames[2]);
+  frames.Replace(2, c);
+  EXPECT_EQ(frames.Find(c->GetStackID()), c);
+
+  frames.clear();
+  EXPECT_TRUE(frames.empty());
+  EXPECT_FALSE(frames.Find(b->GetStackID()));
 }
 } // namespace

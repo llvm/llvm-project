@@ -81,8 +81,6 @@ static void printSpecifierExpr(const MCAsmInfo &MAI, raw_ostream &OS,
     OS << ')';
 }
 
-void ARMMCAsmInfoDarwin::anchor() { }
-
 ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
                                        const MCTargetOptions &Options)
     : MCAsmInfoDarwin(Options) {
@@ -102,10 +100,9 @@ ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
   initializeAtSpecifiers(atSpecifiers);
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
-
-void ARMELFMCAsmInfo::anchor() { }
 
 ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
                                  const MCTargetOptions &Options)
@@ -113,6 +110,8 @@ ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
   if ((TheTriple.getArch() == Triple::armeb) ||
       (TheTriple.getArch() == Triple::thumbeb))
     IsLittleEndian = false;
+  // Thumb encoding uses compressed instruction byte-order
+  CompInstByteOrderFeature = ARM::ModeThumb;
 
   // ".comm align is in bytes but .align is pow-2."
   AlignmentIsInBytes = false;
@@ -142,15 +141,9 @@ ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
   SectionDirectives.insert(".bss");
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
-
-bool ARMELFMCAsmInfo::usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
-  // Thumb encoding uses compressed instruction byte-order
-  return STI.hasFeature(ARM::ModeThumb);
-}
-
-void ARMCOFFMCAsmInfoMicrosoft::anchor() { }
 
 ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
     const MCTargetOptions &Options)
@@ -167,10 +160,9 @@ ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
   initializeAtSpecifiers(atSpecifiers);
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
-
-void ARMCOFFMCAsmInfoGNU::anchor() { }
 
 ARMCOFFMCAsmInfoGNU::ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options)
     : MCAsmInfoGNUCOFF(Options) {
@@ -192,7 +184,8 @@ ARMCOFFMCAsmInfoGNU::ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options)
   UseParensForSpecifier = true;
 
   SpecifierExprPrintFn = printSpecifierExpr;
-  SpecifierExprEvaluateFn = [](auto...) { return false; };
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &E, MCValue &Res,
+                               const MCAssembler *Asm) { return false; };
 }
 
 const MCSpecifierExpr *ARM::createUpper16(const MCExpr *Expr, MCContext &Ctx) {

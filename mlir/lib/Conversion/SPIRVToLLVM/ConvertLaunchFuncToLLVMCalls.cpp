@@ -34,10 +34,8 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/FormatVariadic.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_LOWERHOSTCODETOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -218,9 +216,10 @@ class GPULaunchLowering : public ConvertOpToLLVMPattern<gpu::LaunchFuncOp> {
       // the kernel operand. Construct its new name and create a corresponding
       // LLVM dialect global variable.
       spirv::GlobalVariableOp spirvGlobal = globalVariableMap[operand.index()];
-      auto pointeeType =
-          cast<spirv::PointerType>(spirvGlobal.getType()).getPointeeType();
-      auto dstGlobalType = typeConverter->convertType(pointeeType);
+      auto ptrType = dyn_cast<spirv::PointerType>(spirvGlobal.getType());
+      if (!ptrType)
+        return failure();
+      auto dstGlobalType = typeConverter->convertType(ptrType.getPointeeType());
       if (!dstGlobalType)
         return failure();
       std::string name =

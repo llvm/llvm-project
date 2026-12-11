@@ -280,9 +280,21 @@ MemDepResult MemoryDependenceResults::getPointerDependencyFrom(
 MemDepResult
 MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
                                                             BasicBlock *BB) {
-
-  if (!LI->hasMetadata(LLVMContext::MD_invariant_group))
+  Instruction *ClosestDependency = getInvariantGroupDependencyInst(LI);
+  if (!ClosestDependency)
     return MemDepResult::getUnknown();
+  if (ClosestDependency->getParent() == BB)
+    return MemDepResult::getDef(ClosestDependency);
+  // Def(U) can't be returned here because it is non-local. If local
+  // dependency won't be found then return nonLocal counting that the
+  // user will call getNonLocalPointerDependency, which recomputes it.
+  return MemDepResult::getNonLocal();
+}
+
+Instruction *
+MemoryDependenceResults::getInvariantGroupDependencyInst(LoadInst *LI) {
+  if (!LI->hasMetadata(LLVMContext::MD_invariant_group))
+    return nullptr;
 
   // Take the ptr operand after all casts and geps 0. This way we can search
   // cast graph down only.
@@ -293,18 +305,11 @@ MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
   // FIXME: this could be fixed by filtering instructions from outside
   // of current function.
   if (isa<Constant>(LoadOperand))
-    return MemDepResult::getUnknown();
+    return nullptr;
 
   Instruction *ClosestDependency = nullptr;
   // Order of instructions in uses list is unpredictible. In order to always
   // get the same result, we will look for the closest dominance.
-  auto GetClosestDependency = [this](Instruction *Best, Instruction *Other) {
-    assert(Other && "Must call it with not null instruction");
-    if (Best == nullptr || DT.dominates(Best, Other))
-      return Other;
-    return Best;
-  };
-
   for (const Use &Us : LoadOperand->uses()) {
     auto *U = dyn_cast<Instruction>(Us.getUser());
     if (!U || U == LI || !DT.dominates(U, LI))
@@ -316,23 +321,12 @@ MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
     if ((isa<LoadInst>(U) ||
          (isa<StoreInst>(U) &&
           cast<StoreInst>(U)->getPointerOperand() == LoadOperand)) &&
-        U->hasMetadata(LLVMContext::MD_invariant_group))
-      ClosestDependency = GetClosestDependency(ClosestDependency, U);
+        U->hasMetadata(LLVMContext::MD_invariant_group) &&
+        (!ClosestDependency || DT.dominates(ClosestDependency, U)))
+      ClosestDependency = U;
   }
 
-  if (!ClosestDependency)
-    return MemDepResult::getUnknown();
-  if (ClosestDependency->getParent() == BB)
-    return MemDepResult::getDef(ClosestDependency);
-  // Def(U) can't be returned here because it is non-local. If local
-  // dependency won't be found then return nonLocal counting that the
-  // user will call getNonLocalPointerDependency, which will return cached
-  // result.
-  NonLocalDefsCache.try_emplace(
-      LI, NonLocalDepResult(ClosestDependency->getParent(),
-                            MemDepResult::getDef(ClosestDependency), nullptr));
-  ReverseNonLocalDefsCache[ClosestDependency].insert(LI);
-  return MemDepResult::getNonLocal();
+  return ClosestDependency;
 }
 
 MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
@@ -412,13 +406,13 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
       Intrinsic::ID ID = II->getIntrinsicID();
       switch (ID) {
       case Intrinsic::lifetime_start: {
-        MemoryLocation ArgLoc = MemoryLocation::getAfter(II->getArgOperand(0));
+        MemoryLocation ArgLoc = MemoryLocation::getForArgument(II, 0, TLI);
         AliasResult R = BatchAA.alias(ArgLoc, MemLoc);
-        if (R == AliasResult::MustAlias)
+        if (R == AliasResult::MustAlias || R == AliasResult::PartialAlias)
           return MemDepResult::getDef(II);
         if (R == AliasResult::NoAlias)
           continue;
-        // A partial overlap must act as a barrier.
+        // A possible overlap must act as a barrier.
         return MemDepResult::getClobber(II);
       }
       case Intrinsic::masked_load:
@@ -813,15 +807,11 @@ void MemoryDependenceResults::getNonLocalPointerDependency(
   assert(Loc.Ptr->getType()->isPointerTy() &&
          "Can't get pointer deps of a non-pointer!");
   Result.clear();
-  {
-    // Check if there is cached Def with invariant.group.
-    auto NonLocalDefIt = NonLocalDefsCache.find(QueryInst);
-    if (NonLocalDefIt != NonLocalDefsCache.end()) {
-      Result.push_back(NonLocalDefIt->second);
-      RemoveFromReverseMap<const Value *>(
-          ReverseNonLocalDefsCache, NonLocalDefIt->second.getResult().getInst(),
-          QueryInst);
-      NonLocalDefsCache.erase(NonLocalDefIt);
+  if (auto *LI = dyn_cast<LoadInst>(QueryInst)) {
+    Instruction *Dep = getInvariantGroupDependencyInst(LI);
+    if (Dep && Dep->getParent() != FromBB) {
+      Result.push_back(NonLocalDepResult(Dep->getParent(),
+                                         MemDepResult::getDef(Dep), nullptr));
       return;
     }
   }
@@ -848,6 +838,7 @@ void MemoryDependenceResults::getNonLocalPointerDependency(
   }
   const DataLayout &DL = FromBB->getDataLayout();
   PHITransAddr Address(const_cast<Value *>(Loc.Ptr), DL, &AC);
+  NonLocalPointerDepSelects.clear();
 
   // NonLocalPointerDepVisited is the set of blocks we've inspected, and the
   // pointer we consider in each block.  Because of critical edges, we currently
@@ -923,8 +914,8 @@ MemDepResult MemoryDependenceResults::getNonLocalInfoForBlock(
   }
 
   // Scan the block for the dependency.
-  MemDepResult Dep = getPointerDependencyFrom(Loc, isLoad, ScanPos, BB,
-                                              QueryInst, nullptr, BatchAA);
+  MemDepResult Dep = getSimplePointerDependencyFrom(
+      Loc, isLoad, ScanPos, BB, QueryInst, nullptr, BatchAA);
 
   // Don't cache results for invariant load.
   if (isInvariantLoad)
@@ -1025,10 +1016,9 @@ MemoryDependenceResults::lookupNonLocalPointerDepVisited(BasicBlock *BB) const {
 /// not compute dependence information for some reason.  This should be treated
 /// as a clobber dependence on the first instruction in the predecessor block.
 bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
-    Instruction *QueryInst, const PHITransAddr &Pointer,
-    const MemoryLocation &Loc, bool isLoad, BasicBlock *StartBB,
-    SmallVectorImpl<NonLocalDepResult> &Result, bool SkipFirstBlock,
-    bool IsIncomplete) {
+    Instruction *QueryInst, const PHITransAddr &Pointer, MemoryLocation Loc,
+    bool isLoad, BasicBlock *StartBB,
+    SmallVectorImpl<NonLocalDepResult> &Result, bool SkipFirstBlock) {
   // Look up the cached info for Pointer.
   ValueIsLoadPair CacheKey(Pointer.getAddr(), isLoad);
 
@@ -1053,42 +1043,32 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // If we already have a cache entry for this CacheKey, we may need to do some
   // work to reconcile the cache entry and the current query.
   // Invariant loads don't participate in caching. Thus no need to reconcile.
+  bool ClearCache = false;
   if (!isInvariantLoad && !Pair.second) {
     if (CacheInfo->Size != Loc.Size) {
       // The query's Size is not equal to the cached one. Throw out the cached
-      // data and proceed with the query with the new size.
-      CacheInfo->Pair = BBSkipFirstBlockPair();
+      // data and proceed with the query with the new size and tags.
       CacheInfo->Size = Loc.Size;
+      CacheInfo->AATags = Loc.AATags;
+      ClearCache = true;
+    } else if (CacheInfo->AATags != Loc.AATags) {
+      // If the query's AATags are inconsistent with the cached one,
+      // conservatively intersect the tags and throw out the cached data if the
+      // cached tags change.
+      AAMDNodes CommonAATags = CacheInfo->AATags.intersect(Loc.AATags);
+      if (CacheInfo->AATags != CommonAATags) {
+        CacheInfo->AATags = CommonAATags;
+        ClearCache = true;
+      }
+      Loc.AATags = CommonAATags;
+    }
+
+    if (ClearCache) {
+      CacheInfo->Pair = BBSkipFirstBlockPair();
       for (auto &Entry : CacheInfo->NonLocalDeps)
         if (Instruction *Inst = Entry.getResult().getInst())
           RemoveFromReverseMap(ReverseNonLocalPtrDeps, Inst, CacheKey);
       CacheInfo->NonLocalDeps.clear();
-      // The cache is cleared (in the above line) so we will have lost
-      // information about blocks we have already visited. We therefore must
-      // assume that the cache information is incomplete.
-      IsIncomplete = true;
-    }
-
-    // If the query's AATags are inconsistent with the cached one,
-    // conservatively throw out the cached data and restart the query with
-    // no tag if needed.
-    if (CacheInfo->AATags != Loc.AATags) {
-      if (CacheInfo->AATags) {
-        CacheInfo->Pair = BBSkipFirstBlockPair();
-        CacheInfo->AATags = AAMDNodes();
-        for (auto &Entry : CacheInfo->NonLocalDeps)
-          if (Instruction *Inst = Entry.getResult().getInst())
-            RemoveFromReverseMap(ReverseNonLocalPtrDeps, Inst, CacheKey);
-        CacheInfo->NonLocalDeps.clear();
-        // The cache is cleared (in the above line) so we will have lost
-        // information about blocks we have already visited. We therefore must
-        // assume that the cache information is incomplete.
-        IsIncomplete = true;
-      }
-      if (Loc.AATags)
-        return getNonLocalPointerDepFromBB(
-            QueryInst, Pointer, Loc.getWithoutAATags(), isLoad, StartBB, Result,
-            SkipFirstBlock, IsIncomplete);
     }
   }
 
@@ -1098,7 +1078,7 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // investigating, just return it with no recomputation.
   // Don't use cached information for invariant loads since it is valid for
   // non-invariant loads only.
-  if (!IsIncomplete && !isInvariantLoad &&
+  if (!isInvariantLoad &&
       CacheInfo->Pair == BBSkipFirstBlockPair(StartBB, SkipFirstBlock)) {
     // We have a fully cached result for this query then we can just return the
     // cached results and populate the visited set.  However, we have to verify
@@ -1140,13 +1120,14 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
 
   // Otherwise, either this is a new block, a block with an invalid cache
   // pointer or one that we're about to invalidate by putting more info into
-  // it than its valid cache info.  If empty and not explicitly indicated as
-  // incomplete, the result will be valid cache info, otherwise it isn't.
+  // it than its valid cache info.  If empty and not cleared above (which loses
+  // information about blocks we have already visited), the result will be valid
+  // cache info, otherwise it isn't.
   //
   // Invariant loads don't affect cache in any way thus no need to update
   // CacheInfo as well.
   if (!isInvariantLoad) {
-    if (!IsIncomplete && Cache->empty())
+    if (!ClearCache && Cache->empty())
       CacheInfo->Pair = BBSkipFirstBlockPair(StartBB, SkipFirstBlock);
     else
       CacheInfo->Pair = BBSkipFirstBlockPair();
@@ -1277,6 +1258,20 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       Value *PredPtrVal =
           PredPointer.translateValue(BB, Pred, &DT, /*MustDominate=*/false);
 
+      // If the translation failed because the address may depend on a select,
+      // try to translate the address for each arm. If both arm addresses are
+      // found, this is the select dependency of the predecessor. We will need
+      // it to tell whether a predecessor reached again has the same select.
+      std::optional<SelectAddr> PredSelect;
+      if (!PredPtrVal) {
+        if (SelectInst *Select = PredPointer.getSelect()) {
+          auto SelectAddresses = PHITransAddr(Pointer).translateValue(
+              BB, Pred, &DT, Select->getCondition());
+          if (SelectAddresses.first && SelectAddresses.second)
+            PredSelect.emplace(Select, SelectAddresses);
+        }
+      }
+
       // Check to see if we have already visited this pred block with another
       // pointer.  If so, we can't do this lookup.  This failure can occur
       // with PHI translation when a critical edge exists and the PHI node in
@@ -1284,6 +1279,8 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       // pointer the block was first analyzed with.
       if (!isNonLocalPointerDepVisited(Pred)) {
         setNonLocalPointerDepVisited(Pred, PredPtrVal);
+        if (PredSelect)
+          NonLocalPointerDepSelects.insert({Pred, *PredSelect});
         continue;
       }
       Value *PrevVal = lookupNonLocalPointerDepVisited(Pred);
@@ -1293,8 +1290,20 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
 
       // If the predecessor was visited with PredPtr, then we already did
       // the analysis and can ignore it.
-      if (PrevVal == PredPtrVal)
-        continue;
+      if (PrevVal == PredPtrVal) {
+        // The two addresses compared equal but may be unknown (null), meaning
+        // that phi-translation failed through both of their basic blocks.
+        // If a select dependency was previously found, make sure this happens
+        // to be the same for both of them.
+        auto PrevSelect = NonLocalPointerDepSelects.find(Pred);
+        if (PrevSelect == NonLocalPointerDepSelects.end())
+          continue;
+        bool IsSameSelect =
+            PredSelect && PredSelect->getSelectAndAddrs() ==
+                              PrevSelect->second.getSelectAndAddrs();
+        if (IsSameSelect)
+          continue;
+      }
 
       // Otherwise, the block was previously analyzed with a different
       // pointer.  We can't represent the result of this case, so we just
@@ -1324,23 +1333,15 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       // that predecessor.  We can still do PRE of the load, which would insert
       // a computation of the pointer in this predecessor.
       if (!PredPtrVal) {
-        // If translation failed but the (partially) translated address
-        // expression depends on a select instruction, try to translate both
-        // sides of that select.  The select instruction is recovered from the
-        // failed `PredPointer` (the phi has already been resolved to the
-        // select there), but the two sides must be translated from the
-        // original, untranslated `Pointer`.
-        if (SelectInst *Sel = PredPointer.getSelect()) {
-          SelectAddr::SelectAddrs SelAddrs =
-              PHITransAddr(Pointer).translateValue(BB, Pred, &DT,
-                                                   Sel->getCondition());
-          if (SelAddrs.first && SelAddrs.second) {
-            Result.push_back(NonLocalDepResult(Pred, MemDepResult::getSelect(),
-                                               SelectAddr(Sel, SelAddrs)));
-            NonLocalPointerInfo &NLPI = NonLocalPointerDeps[CacheKey];
-            NLPI.Pair = BBSkipFirstBlockPair();
-            continue;
-          }
+        // If the translation failed, but both sides of a select the address
+        // depends upon could be translated above, report a select dependency.
+        auto PredSelect = NonLocalPointerDepSelects.find(Pred);
+        if (PredSelect != NonLocalPointerDepSelects.end()) {
+          Result.push_back(NonLocalDepResult(Pred, MemDepResult::getSelect(),
+                                             PredSelect->second));
+          NonLocalPointerInfo &NLPI = NonLocalPointerDeps[CacheKey];
+          NLPI.Pair = BBSkipFirstBlockPair();
+          continue;
         }
         CanTranslate = false;
       }
@@ -1440,30 +1441,9 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   return true;
 }
 
-/// If P exists in CachedNonLocalPointerInfo or NonLocalDefsCache, remove it.
+/// If P exists in CachedNonLocalPointerInfo, remove it.
 void MemoryDependenceResults::removeCachedNonLocalPointerDependencies(
     ValueIsLoadPair P) {
-
-  // Most of the time this cache is empty.
-  if (!NonLocalDefsCache.empty()) {
-    auto it = NonLocalDefsCache.find(P.getPointer());
-    if (it != NonLocalDefsCache.end()) {
-      RemoveFromReverseMap(ReverseNonLocalDefsCache,
-                           it->second.getResult().getInst(), P.getPointer());
-      NonLocalDefsCache.erase(it);
-    }
-
-    if (auto *I = dyn_cast<Instruction>(P.getPointer())) {
-      auto toRemoveIt = ReverseNonLocalDefsCache.find(I);
-      if (toRemoveIt != ReverseNonLocalDefsCache.end()) {
-        for (const auto *Entry : toRemoveIt->second) {
-          [[maybe_unused]] bool Removed = NonLocalDefsCache.erase(Entry);
-          assert(Removed && "Reverse non-local def map out of sync?");
-        }
-        ReverseNonLocalDefsCache.erase(toRemoveIt);
-      }
-    }
-  }
 
   CachedNonLocalPointerInfo::iterator It = NonLocalPointerDeps.find(P);
   if (It == NonLocalPointerDeps.end())
@@ -1534,27 +1514,6 @@ void MemoryDependenceResults::removeInstruction(Instruction *RemInst) {
   if (RemInst->getType()->isPointerTy()) {
     removeCachedNonLocalPointerDependencies(ValueIsLoadPair(RemInst, false));
     removeCachedNonLocalPointerDependencies(ValueIsLoadPair(RemInst, true));
-  } else {
-    // Otherwise, if the instructions is in the map directly, it must be a load.
-    // Remove it.
-    auto toRemoveIt = NonLocalDefsCache.find(RemInst);
-    if (toRemoveIt != NonLocalDefsCache.end()) {
-      assert(isa<LoadInst>(RemInst) &&
-             "only load instructions should be added directly");
-      Instruction *DepV = toRemoveIt->second.getResult().getInst();
-      RemoveFromReverseMap<const Value *>(ReverseNonLocalDefsCache, DepV,
-                                          RemInst);
-      NonLocalDefsCache.erase(toRemoveIt);
-    }
-  }
-
-  auto ReverseNonLocalDefIt = ReverseNonLocalDefsCache.find(RemInst);
-  if (ReverseNonLocalDefIt != ReverseNonLocalDefsCache.end()) {
-    for (const Value *QueryInst : ReverseNonLocalDefIt->second) {
-      [[maybe_unused]] bool Removed = NonLocalDefsCache.erase(QueryInst);
-      assert(Removed && "Reverse non-local def map out of sync?");
-    }
-    ReverseNonLocalDefsCache.erase(ReverseNonLocalDefIt);
   }
 
   // Loop over all of the things that depend on the instruction we're removing.

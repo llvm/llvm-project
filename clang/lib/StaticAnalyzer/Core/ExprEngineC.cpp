@@ -88,7 +88,7 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
         State = escapeValues(State, RightV, PSK_EscapeOther);
       }
 
-      Tmp2.insert(Engine.makePostStmtNode(B, State.get(), N));
+      Tmp2.insert(Engine.makePostStmtNode(B, State, N));
       continue;
     }
 
@@ -160,8 +160,15 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
     }
   }
 
+  ExplodedNodeSet AssumedSet;
+  if (AMgr.options.ShouldEagerlyAssume &&
+      (B->isRelationalOp() || B->isEqualityOp())) {
+    evalEagerlyAssumeBifurcation(AssumedSet, Tmp2, B);
+  } else {
+    AssumedSet.insert(Tmp2);
+  }
   // FIXME: postvisits eventually go in ::Visit()
-  getCheckerManager().runCheckersForPostStmt(Dst, Tmp2, B, *this);
+  getCheckerManager().runCheckersForPostStmt(Dst, AssumedSet, B, *this);
 }
 
 void ExprEngine::VisitBlockExpr(const BlockExpr *BE, ExplodedNode *Pred,
@@ -241,7 +248,7 @@ void ExprEngine::handleLValueBitCast(ProgramStateRef state, const Expr *Ex,
   if (V.isUnknown() && !OrigV.isUnknown()) {
     state = escapeValues(state, OrigV, PSK_EscapeOther);
   }
-  Dst.insert(Engine.makePostStmtNode(CastE, state.get(), Pred));
+  Dst.insert(Engine.makePostStmtNode(CastE, state, Pred));
 }
 
 void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
@@ -420,7 +427,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
       if (T->isReferenceType()) {
         // A bad_cast exception is thrown if input value is a reference.
         // Currently, we model this, by generating a sink.
-        Engine.makePostStmtNode(CastE, State.get(), Pred, /*MarkAsSink=*/true);
+        Engine.makePostStmtNode(CastE, State, Pred, /*MarkAsSink=*/true);
         return;
       } else {
         // If the cast fails on a pointer, bind to 0.
@@ -438,7 +445,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
         // Else, bind to the derived region value.
         State = State->BindExpr(CastE, SF, val);
     }
-    Dst.insert(Engine.makePostStmtNode(CastE, State.get(), Pred));
+    Dst.insert(Engine.makePostStmtNode(CastE, State, Pred));
     return;
   }
   case CK_BaseToDerived: {
@@ -488,6 +495,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
   // Various C++ casts that are not handled yet.
   case CK_ToUnion:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_VectorSplat:
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
@@ -530,23 +538,10 @@ void ExprEngine::VisitCompoundLiteralExpr(const CompoundLiteralExpr *CL,
 
 void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
                                ExplodedNodeSet &Dst) {
-  if (isa<TypedefNameDecl>(*DS->decl_begin())) {
-    // C99 6.7.7 "Any array size expressions associated with variable length
-    // array declarators are evaluated each time the declaration of the typedef
-    // name is reached in the order of execution."
-    // The checkers should know about typedef to be able to handle VLA size
-    // expressions.
-    ExplodedNodeSet DstPre;
-    getCheckerManager().runCheckersForPreStmt(DstPre, Pred, DS, *this);
-    getCheckerManager().runCheckersForPostStmt(Dst, DstPre, DS, *this);
-    return;
-  }
-
   // Assumption: The CFG has one DeclStmt per Decl.
   const VarDecl *VD = dyn_cast_or_null<VarDecl>(*DS->decl_begin());
 
   if (!VD) {
-    //TODO:AZ: remove explicit insertion after refactoring is done.
     Dst.insert(Pred);
     return;
   }
@@ -572,54 +567,40 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     }
   }
 
-  // FIXME: all pre/post visits should eventually be handled by ::Visit().
-  ExplodedNodeSet dstPreVisit;
-  getCheckerManager().runCheckersForPreStmt(dstPreVisit, Pred, DS, *this);
+  ProgramStateRef State = Pred->getState();
+  const StackFrame *SF = Pred->getStackFrame();
 
-  ExplodedNodeSet dstEvaluated;
-  for (ExplodedNodeSet::iterator I = dstPreVisit.begin(), E = dstPreVisit.end();
-       I!=E; ++I) {
-    ExplodedNode *N = *I;
-    ProgramStateRef state = N->getState();
-    const StackFrame *SF = N->getStackFrame();
-
+  const Expr *InitEx = VD->getInit();
+  if (!InitEx) {
     // Decls without InitExpr are not initialized explicitly.
-    if (const Expr *InitEx = VD->getInit()) {
-
-      // Note in the state that the initialization has occurred.
-      ExplodedNode *UpdatedN = N;
-      SVal InitVal = state->getSVal(InitEx, SF);
-
-      assert(DS->isSingleDecl());
-      if (getObjectUnderConstruction(state, DS, SF)) {
-        state = finishObjectConstruction(state, DS, SF);
-        // We constructed the object directly in the variable.
-        // No need to bind anything.
-        dstEvaluated.insert(Engine.makePostStmtNode(DS, state.get(), UpdatedN));
-      } else {
-        // Recover some path-sensitivity if a scalar value evaluated to
-        // UnknownVal.
-        if (InitVal.isUnknown()) {
-          QualType Ty = InitEx->getType();
-          if (InitEx->isGLValue()) {
-            Ty = getContext().getPointerType(Ty);
-          }
-
-          InitVal = svalBuilder.conjureSymbolVal(
-              /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-              getNumVisitedCurrent());
-        }
-
-        evalBind(dstEvaluated, DS, UpdatedN, state->getLValue(VD, SF), InitVal,
-                 true);
-      }
-    }
-    else {
-      dstEvaluated.insert(Engine.makePostStmtNode(DS, state.get(), N));
-    }
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
   }
 
-  getCheckerManager().runCheckersForPostStmt(Dst, dstEvaluated, DS, *this);
+  SVal InitVal = State->getSVal(InitEx, SF);
+
+  assert(DS->isSingleDecl());
+  if (getObjectUnderConstruction(State, DS, SF)) {
+    State = finishObjectConstruction(State, DS, SF);
+    // We constructed the object directly in the variable.
+    // No need to bind anything.
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
+  }
+
+  // Recover some path-sensitivity if a scalar value evaluated to UnknownVal.
+  if (InitVal.isUnknown()) {
+    QualType Ty = InitEx->getType();
+    if (InitEx->isGLValue()) {
+      Ty = getContext().getPointerType(Ty);
+    }
+
+    InitVal = svalBuilder.conjureSymbolVal(
+        /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
+        getNumVisitedCurrent());
+  }
+
+  evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
 }
 
 void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
@@ -650,7 +631,7 @@ void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
     // logical operators on vectors are not short-circuit. Currently they are
     // modeled as short-circuit in Clang CFG but this is incorrect.
     // Do not set the value for the expression. It'd be UnknownVal by default.
-    Dst.insert(Engine.makePostStmtNode(B, state.get(), Pred));
+    Dst.insert(Engine.makePostStmtNode(B, state, Pred));
     return;
   }
 
@@ -662,7 +643,7 @@ void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
     (void) P;
     if (N->pred_size() != 1) {
       // We failed to track back where we came from.
-      Dst.insert(Engine.makePostStmtNode(B, state.get(), Pred));
+      Dst.insert(Engine.makePostStmtNode(B, state, Pred));
       return;
     }
     N = *N->pred_begin();
@@ -670,7 +651,7 @@ void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
 
   if (N->pred_size() != 1) {
     // We failed to track back where we came from.
-    Dst.insert(Engine.makePostStmtNode(B, state.get(), Pred));
+    Dst.insert(Engine.makePostStmtNode(B, state, Pred));
     return;
   }
 
@@ -963,13 +944,19 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
           state = state->BindExpr(U, SF, Result);
           break;
       }
-      EvalSet.insert(Engine.makePostStmtNode(U, state.get(), N));
+      EvalSet.insert(Engine.makePostStmtNode(U, state, N));
       break;
     }
     }
   }
 
-  getCheckerManager().runCheckersForPostStmt(Dst, EvalSet, U, *this);
+  ExplodedNodeSet AssumedSet;
+  if (AMgr.options.ShouldEagerlyAssume && (U->getOpcode() == UO_LNot)) {
+    evalEagerlyAssumeBifurcation(AssumedSet, EvalSet, U);
+  } else {
+    AssumedSet.insert(EvalSet);
+  }
+  getCheckerManager().runCheckersForPostStmt(Dst, AssumedSet, U, *this);
 }
 
 void ExprEngine::VisitPseudoObjectExpr(const PseudoObjectExpr *PE,

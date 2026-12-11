@@ -112,21 +112,21 @@ define i64 @pr150117(<31 x i8> %a0) nounwind {
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %edi
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    shll $8, %edx
-; X86-NEXT:    orl %ebx, %edx
-; X86-NEXT:    shll $8, %edi
-; X86-NEXT:    orl %esi, %edi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ebx
+; X86-NEXT:    shll $8, %ebx
+; X86-NEXT:    orl %edi, %ebx
+; X86-NEXT:    shll $8, %esi
+; X86-NEXT:    orl %edx, %esi
 ; X86-NEXT:    shll $16, %ecx
-; X86-NEXT:    orl %edi, %ecx
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
-; X86-NEXT:    shll $24, %esi
-; X86-NEXT:    orl %ecx, %esi
-; X86-NEXT:    movd %esi, %xmm0
-; X86-NEXT:    pinsrw $2, %edx, %xmm0
+; X86-NEXT:    orl %esi, %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    shll $24, %edx
+; X86-NEXT:    orl %ecx, %edx
+; X86-NEXT:    movd %edx, %xmm0
+; X86-NEXT:    pinsrw $2, %ebx, %xmm0
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    shll $8, %ecx
 ; X86-NEXT:    orl %eax, %ecx
@@ -168,6 +168,36 @@ define i64 @pr150117(<31 x i8> %a0) nounwind {
   %bitcast = bitcast <32 x i8> %shuffle to <4 x i64>
   %elt = extractelement <4 x i64> %bitcast, i64 0
   ret i64 %elt
+}
+
+; FIXME: Ensure upper bits of a wider extraction are frozen to prevent poison propagation.
+define i16 @PR247134(ptr %p) nounwind {
+; X86-LABEL: PR247134:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X86-NEXT:    movdqa %xmm0, %xmm1
+; X86-NEXT:    psrlw $8, %xmm1
+; X86-NEXT:    psubb %xmm0, %xmm1
+; X86-NEXT:    movd %xmm1, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR247134:
+; X64:       # %bb.0:
+; X64-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $8, %xmm1
+; X64-NEXT:    psubb %xmm0, %xmm1
+; X64-NEXT:    movd %xmm1, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+  %src = load <2 x i8>, ptr %p, align 4
+  %rev = shufflevector <2 x i8> %src, <2 x i8> zeroinitializer, <2 x i32> <i32 1, i32 poison>
+  %diff = sub nuw <2 x i8> %rev, %src
+  %elt = extractelement <2 x i8> %diff, i64 0
+  %ext = zext i8 %elt to i16
+  ret i16 %ext
 }
 
 ; OSS-Fuzz #15662

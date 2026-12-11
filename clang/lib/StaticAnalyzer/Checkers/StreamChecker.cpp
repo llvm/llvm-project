@@ -812,14 +812,13 @@ protected:
     using namespace clang::ast_matchers;
 
     auto Matches = match(findAll(callExpr().bind("call")), *Body, ACtx);
-    for (BoundNodes Match : Matches) {
-      if (const auto *Call = Match.getNodeAs<CallExpr>("call"))
-        if (isClosingCallAsWritten(*Call))
-          return true;
-    }
+    auto IsClosingCallAsWritten = [this](const BoundNodes &Match) {
+      const auto *Call = Match.getNodeAs<CallExpr>("call");
+      return Call && isClosingCallAsWritten(*Call);
+    };
     // TODO: Ownership might change with an attempt to store stream object, not
     // only through closing it. Check for attempted stores as well.
-    return false;
+    return llvm::any_of(Matches, IsClosingCallAsWritten);
   }
 
   bool hasResourceStateChanged(ProgramStateRef CallEnterState,
@@ -1440,9 +1439,7 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
 
     if (auto const *Callee = Call.getCalleeIdentifier();
         !Callee || Callee->getName() != "vfscanf") {
-      SmallVector<unsigned int> EscArgs;
-      for (auto EscArg : llvm::seq(2u, Call.getNumArgs()))
-        EscArgs.push_back(EscArg);
+      auto EscArgs = llvm::to_vector(llvm::seq(2u, Call.getNumArgs()));
       StateNotFailed = escapeArgs(StateNotFailed, C, Call, EscArgs);
     }
 

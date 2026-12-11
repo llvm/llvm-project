@@ -1962,6 +1962,14 @@ let TargetPrefix = "nvvm" in {
       PureIntrinsic<[llvm_i32_ty], [llvm_i32_ty, llvm_i32_ty]>;
 
   //
+  // Compare and set intrinsics.
+  //
+  def int_nvvm_compare_and_set :
+      PureIntrinsic<[llvm_any_vector_int_ty], [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
+                    [ImmArg<ArgIndex<2>>, Range<ArgIndex<2>, 0, 12>,
+                     ArgInfo<ArgIndex<2>, [ArgName<"cmpOp">, ImmArgPrinter<"printCompareAndSetOp">]>]>;
+
+  //
   // FNS - Find the n-th set bit
   //
   def int_nvvm_fns : NVVMBuiltin,
@@ -2924,6 +2932,13 @@ def int_nvvm_read_ptx_sreg_aggr_smem_size :
 def int_nvvm_read_ptx_sreg_dynamic_smem_size :
     PTXReadSRegIntrinsicNB_r32<name = "dynamic_smem_size">;
 
+// sm100+, PTX9.5+
+def int_nvvm_read_ptx_sreg_locality_domain_id :
+    PTXReadSRegIntrinsicNB_r32<name = "locality_domain_id">;
+def int_nvvm_read_ptx_sreg_locality_domain_supplemental_sm :
+    PTXReadSRegIntrinsicNB_r32<[Range<RetIndex, 0, 2>],
+                               name = "locality_domain_supplemental_sm">;
+
 //
 // SHUFFLE
 //
@@ -3080,7 +3095,7 @@ foreach layout = ["row", "col"] in {
 class NVVM_MMA<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
   : Intrinsic<D.regs,
               !listconcat(A.regs, B.regs, C.regs),
-              [IntrNoMem, IntrNoCallback]>;
+              [IntrNoMem, IntrNoCallback, IntrConvergent]>;
 
 foreach layout_a = ["row", "col"] in {
   foreach layout_b = ["row", "col"] in {
@@ -3126,7 +3141,7 @@ class NVVM_MMA_BLOCK_SCALE<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
                 llvm_i32_ty,              // scale-b-data,
                 llvm_i16_ty, llvm_i16_ty, // byte-id-b, thread-id-b
               ]),
-              [IntrNoMem, IntrNoCallback]>;
+              [IntrNoMem, IntrNoCallback, IntrConvergent]>;
 
 foreach kind = ["mxf4", "mxf4nvf4", "mxf8f6f4"] in {
   foreach scale_vec_size = ["", ".scale_1x", ".scale_2x", ".scale_4x"] in {
@@ -3171,7 +3186,8 @@ class NVVM_MMA_SP<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
                                        !or(!eq(A.ptx_elt_type, "s4"),
                                            !eq(A.ptx_elt_type, "u4"))),
                                   1, 4)));
-    let IntrProperties = [IntrNoMem, IntrNoCallback, ImmArg<ArgIndex<pos>>,
+    let IntrProperties = [IntrNoMem, IntrNoCallback, IntrConvergent,
+                          ImmArg<ArgIndex<pos>>,
                           Range<ArgIndex<pos>, 0, num_threads>];
 }
 
@@ -3208,7 +3224,8 @@ class NVVM_MMA_SP_BLOCK_SCALE<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D
     // According to PTX ISA 9.0, the sparsity selector is always 0
     // for sparse MMA block scale instructions
     int num_threads = 1;
-    let IntrProperties = [IntrNoMem, IntrNoCallback, ImmArg<ArgIndex<pos>>,
+    let IntrProperties = [IntrNoMem, IntrNoCallback, IntrConvergent,
+                          ImmArg<ArgIndex<pos>>,
                           Range<ArgIndex<pos>, 0, num_threads>];
 }
 
@@ -3784,6 +3801,34 @@ def int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask
       [IntrConvergent, IntrArgMemOnly,
        WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
        ImmArg<ArgIndex<4>>]>;
+
+// From Shared CTA to Global memory (relaxed memory ordering semantics)
+def int_nvvm_cp_async_bulk_shared_cta_to_global_relaxed
+  : DefaultAttrsIntrinsicFlags<[],
+      [llvm_global_ptr_ty, // dst_gmem_ptr
+       llvm_shared_ptr_ty, // src_smem_ptr
+       llvm_i32_ty,        // copy_size
+       llvm_i64_ty],       // cache_hint
+      [llvm_i1_ty,         // Flag for cache_hint
+       llvm_i32_ty],       // flag_scope (cta/cluster/gpu/sys)
+      !listconcat([IntrConvergent, IntrArgMemOnly,
+                   WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>],
+                   NVVM_MEM_SCOPE_ARGPROP<5>.Prop)>;
+
+// From Shared CTA to Global memory with bytemask (relaxed memory ordering semantics)
+def int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask_relaxed
+  : DefaultAttrsIntrinsic<[],
+      [llvm_global_ptr_ty, // dst_gmem_ptr
+       llvm_shared_ptr_ty, // src_smem_ptr
+       llvm_i32_ty,        // copy_size
+       llvm_i64_ty,        // cache_hint
+       llvm_i1_ty,         // Flag for cache_hint
+       llvm_i16_ty,        // byte_mask
+       llvm_i32_ty],       // flag_scope (cta/cluster/gpu/sys)
+      !listconcat([IntrConvergent, IntrArgMemOnly,
+                   WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
+                   ImmArg<ArgIndex<4>>, ImmArg<ArgIndex<6>>],
+                   NVVM_MEM_SCOPE_ARGPROP<6>.Prop)>;
 
 // Intrinsics for Bulk Copy Prefetch L2
 def int_nvvm_cp_async_bulk_prefetch_L2

@@ -12,10 +12,8 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir::amdgpu {
 #define GEN_PASS_DEF_AMDGPURESOLVESTRIDEDMETADATAPASS
 #include "mlir/Dialect/AMDGPU/Transforms/Passes.h.inc"
-} // namespace mlir::amdgpu
 
 using namespace mlir;
 using namespace mlir::amdgpu;

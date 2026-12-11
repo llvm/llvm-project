@@ -47,6 +47,7 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Support/TypeSize.h"
+#include <functional>
 #include <optional>
 
 namespace llvm {
@@ -245,7 +246,10 @@ struct QualTypeBoolInfo {
 class ASTContext : public RefCountedBase<ASTContext> {
   friend class NestedNameSpecifier;
 
-  mutable SmallVector<Type *, 0> Types;
+  /// The number of types created so far, per type class.
+  mutable unsigned NumTypes[Type::TypeLast + 1] = {};
+  /// All RecordType and InjectedClassNameType nodes, in creation order.
+  mutable SmallVector<Type *, 0> RecordTypes;
   mutable llvm::FoldingSet<ExtQuals> ExtQualNodes;
   mutable llvm::UniquingSet<ComplexType> ComplexTypes;
   mutable llvm::UniquingSet<PointerType> PointerTypes{GeneralTypesLog2InitSize};
@@ -270,6 +274,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::ContextualFoldingSet<DependentVectorType, ASTContext &>
       DependentVectorTypes;
   mutable llvm::FoldingSet<ConstantMatrixType> MatrixTypes;
+  mutable llvm::FoldingSet<CooperativeMatrixType> CooperativeMatrixTypes;
   mutable llvm::ContextualFoldingSet<DependentSizedMatrixType, ASTContext &>
       DependentSizedMatrixTypes;
   mutable llvm::FoldingSet<FunctionNoProtoType> FunctionNoProtoTypes;
@@ -850,6 +855,8 @@ private:
 
   /// Keeps track of the deallocated DeclListNodes for future reuse.
   DeclListNode *ListNodeFreeList = nullptr;
+
+  std::function<bool(const NamedDecl *)> DeclVisibilityCallback;
 
 public:
   IdentifierTable &Idents;
@@ -1495,6 +1502,15 @@ public:
     return ExternalSource;
   }
 
+  /// Set the callback that isDeclVisible() uses for declarations that are not
+  /// unconditionally visible.
+  void
+  setDeclVisibilityCallback(std::function<bool(const NamedDecl *)> Callback) {
+    DeclVisibilityCallback = std::move(Callback);
+  }
+
+  bool isDeclVisible(const NamedDecl *D) const;
+
   /// Attach an AST mutation listener to the AST context.
   ///
   /// The AST mutation listener provides the ability to track modifications to
@@ -1509,7 +1525,11 @@ public:
   ASTMutationListener *getASTMutationListener() const { return Listener; }
 
   void PrintStats() const;
-  const SmallVectorImpl<Type *>& getTypes() const { return Types; }
+
+  /// Retrieve all RecordType and InjectedClassNameType nodes created so far,
+  /// in creation order. Every other type whose canonical type is one of these
+  /// is created after it.
+  const SmallVectorImpl<Type *> &getRecordTypes() const { return RecordTypes; }
 
   BuiltinTemplateDecl *buildBuiltinTemplateDecl(BuiltinTemplateKind BTK,
                                                 const IdentifierInfo *II) const;
@@ -1912,6 +1932,15 @@ public:
       QualType ElementType, unsigned NumRows, unsigned NumColumns,
       std::optional<MatrixType::LayoutKind> Layout = std::nullopt) const;
 
+  /// Return the unique reference to the cooperative matrix type of the
+  /// specified element type and size.
+  ///
+  /// \pre \p ElementType must be a valid matrix element type (see
+  /// MatrixType::isValidElementType).
+  QualType getCooperativeMatrixType(QualType ElementType, unsigned Scope,
+                                    unsigned NumRows, unsigned NumColumns,
+                                    unsigned Use) const;
+
   /// Return the unique reference to the matrix type of the specified element
   /// type and size
   QualType getDependentSizedMatrixType(QualType ElementType, Expr *RowExpr,
@@ -1998,6 +2027,9 @@ public:
                       bool OwnsTag) const;
 
 private:
+  /// Record a newly created type for statistics and getRecordTypes().
+  void addType(Type *T) const;
+
   UnresolvedUsingType *getUnresolvedUsingTypeInternal(
       ElaboratedTypeKeyword Keyword, NestedNameSpecifier Qualifier,
       const UnresolvedUsingTypenameDecl *D, llvm::FoldingSetInsertToken Token,
@@ -3183,6 +3215,39 @@ public:
 
   /// Determine if two types are similar, ignoring only CVR qualifiers.
   bool hasCvrSimilarType(QualType T1, QualType T2);
+
+  /// Perform a single iteration of the loop for checking if a qualification
+  /// conversion is valid.
+  ///
+  /// Specifically, check whether any change between the qualifiers of
+  /// \p FromType and \p ToType is permissible, given knowledge about
+  /// whether every outer layer is const-qualified.
+  bool isQualificationConversionStep(QualType FromType, QualType ToType,
+                                     bool CStyle, bool IsTopLevel,
+                                     bool &PreviousToQualsIncludeConst,
+                                     bool &ObjCLifetimeConversion) const;
+
+  /// Determines whether the conversion from
+  /// an rvalue of type FromType to ToType is a qualification conversion
+  /// (C++ 4.4).
+  ///
+  /// \param ObjCLifetimeConversion Output parameter that will be set to
+  /// indicate when the qualification conversion involves a change in the
+  /// Objective-C object lifetime.
+  bool isQualificationConversion(QualType FromType, QualType ToType,
+                                 bool CStyle, bool &ObjCLifetimeConversion);
+
+  /// Determine whether the conversion from FromType to ToType is a valid
+  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
+  /// More precisely, this method checks whether FromType can be transformed
+  /// into an exact match for ToType, by transforming its extended function
+  /// type information in legal manner (e.g. by strictly stripping "noreturn"
+  /// or "noexcept", or by stripping "noescape" for arguments).
+  bool isFunctionConversion(QualType FromType, QualType ToType);
+
+  /// Determine whether a handler of type \p HandlerType matches an exception
+  /// object of type \p ExceptionType (C++ [except.handle]p3).
+  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
 
   /// Retrieves the default calling convention for the current context.
   ///

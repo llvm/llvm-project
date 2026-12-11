@@ -29,7 +29,7 @@ func.func private @split(!fir.box<!fir.array<?xf32>>, complex<f64>, !fir.box<!fi
 func.func private @sret(!fir.box<!fir.array<?xf32>>) -> !fir.type<t{a:!fir.array<5xf64>}>
 
 func.func @shifted(%b0: !fir.box<!fir.array<?xf32>>, %c: complex<f64>, %b1: !fir.box<!fir.array<?xf32>>, %ch: !fir.boxchar<1>, %b2: !fir.box<!fir.array<?xf32>>) {
-  fir.call @split(%b0, %c, %b1, %ch, %b2) proc_attrs<bind_c> : (!fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<device>}, complex<f64>, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<managed>}, !fir.boxchar<1>, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<unified>}) -> ()
+  fir.call @split(%b0, %c, %b1, %ch, %b2) proc_attrs<bind_c> {default_func_attrs = {llvm.assume = "omp_no_openmp"}} : (!fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<device>}, complex<f64>, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<managed>}, !fir.boxchar<1>, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<unified>}) -> ()
   return
 }
 
@@ -39,7 +39,7 @@ func.func @hidden_result(%b0: !fir.box<!fir.array<?xf32>>) {
 }
 
 // CHECK-LABEL: func.func @shifted(
-// CHECK: fir.call @split(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) proc_attrs<bind_c> : (!fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<device>}, f64, f64, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<managed>}, !fir.ref<!fir.char<1,?>>, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<unified>}, i64) -> ()
+// CHECK: fir.call @split(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) proc_attrs<bind_c> {default_func_attrs = {llvm.assume = "omp_no_openmp"}} : (!fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<device>}, f64, f64, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<managed>}, !fir.ref<!fir.char<1,?>>, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<unified>}, i64) -> ()
 
 // CHECK-LABEL: func.func @hidden_result(
 // CHECK: fir.call @sret(%{{.*}}, %{{.*}}) proc_attrs<bind_c> : (!fir.ref<!fir.type<t{a:!fir.array<5xf64>}>> {llvm.align = 8 : i32, llvm.sret = !fir.type<t{a:!fir.array<5xf64>}>}, !fir.box<!fir.array<?xf32>> {cuf.data_attr = #cuf.cuda<device>}) -> ()

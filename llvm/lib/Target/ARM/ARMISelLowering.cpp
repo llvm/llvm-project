@@ -93,7 +93,6 @@
 #include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CodeGen.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -124,35 +123,6 @@ STATISTIC(NumMovwMovt, "Number of GAs materialized with movw + movt");
 STATISTIC(NumLoopByVals, "Number of loops generated for byval arguments");
 STATISTIC(NumConstpoolPromoted,
   "Number of constants with their storage promoted into constant pools");
-
-static cl::opt<bool>
-ARMInterworking("arm-interworking", cl::Hidden,
-  cl::desc("Enable / disable ARM interworking (for debugging only)"),
-  cl::init(true));
-
-static cl::opt<bool> EnableConstpoolPromotion(
-    "arm-promote-constant", cl::Hidden,
-    cl::desc("Enable / disable promotion of unnamed_addr constants into "
-             "constant pools"),
-    cl::init(false)); // FIXME: set to true by default once PR32780 is fixed
-static cl::opt<unsigned> ConstpoolPromotionMaxSize(
-    "arm-promote-constant-max-size", cl::Hidden,
-    cl::desc("Maximum size of constant to promote into a constant pool"),
-    cl::init(64));
-static cl::opt<unsigned> ConstpoolPromotionMaxTotal(
-    "arm-promote-constant-max-total", cl::Hidden,
-    cl::desc("Maximum size of ALL constants to promote into a constant pool"),
-    cl::init(128));
-
-cl::opt<unsigned>
-MVEMaxSupportedInterleaveFactor("mve-max-interleave-factor", cl::Hidden,
-  cl::desc("Maximum interleave factor for MVE VLDn to generate."),
-  cl::init(2));
-
-cl::opt<unsigned> ArmMaxBaseUpdatesToCheck(
-    "arm-max-base-updates-to-check", cl::Hidden,
-    cl::desc("Maximum number of base-updates to check generating postindex."),
-    cl::init(64));
 
 /// Value type used for "flags" operands / results (either CPSR or FPSCR_NZCV).
 constexpr MVT FlagsVT = MVT::i32;
@@ -477,6 +447,7 @@ void ARMTargetLowering::addMVEVectorTypes(bool HasMVEFP) {
     setOperationAction(ISD::VSELECT, VT, Expand);
     setOperationAction(ISD::SELECT, VT, Expand);
     setOperationAction(ISD::SELECT_CC, VT, Expand);
+    setOperationAction(ISD::INSERT_SUBVECTOR, VT, Expand);
 
     if (!HasMVEFP) {
       setOperationAction(ISD::SINT_TO_FP, VT, Expand);
@@ -781,6 +752,13 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction(ISD::FP_TO_UINT, MVT::v8i16, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::v4i16, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::v8i16, Custom);
+
+    // VQMOVN / VQMOVUN. As on AArch64, the action is keyed on the source type.
+    for (MVT VT : {MVT::v8i16, MVT::v4i32, MVT::v2i64}) {
+      setOperationAction(ISD::TRUNCATE_SSAT_S, VT, Legal);
+      setOperationAction(ISD::TRUNCATE_SSAT_U, VT, Legal);
+      setOperationAction(ISD::TRUNCATE_USAT_U, VT, Legal);
+    }
 
     setOperationAction(ISD::FP_ROUND,   MVT::v2f32, Expand);
     setOperationAction(ISD::FP_EXTEND,  MVT::v2f64, Expand);
@@ -2564,7 +2542,8 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       bool isDef = GVal->isStrongDefinitionForLinker();
 
       // ARM call to a local ARM function is predicable.
-      isLocalARMFunc = !Subtarget->isThumb() && (isDef || !ARMInterworking);
+      isLocalARMFunc = !Subtarget->isThumb() &&
+                       (isDef || !Subtarget->getCLOpts().interworking);
       // tBX takes a register source operand.
       if (isStub && Subtarget->isThumb1Only() && !Subtarget->hasV5TOps()) {
         assert(TT.isOSBinFormatMachO() && "WrapperPIC use on non-MachO?");
@@ -3603,6 +3582,7 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   // need to be duplicated) or duplicating the constant wouldn't increase code
   // size (implying the constant is no larger than 4 bytes).
   const Function &F = DAG.getMachineFunction().getFunction();
+  const ARMOptions &CLOpts = DAG.getSubtarget<ARMSubtarget>().getCLOpts();
 
   // We rely on this decision to inline being idempotent and unrelated to the
   // use-site. We know that if we inline a variable at one use site, we'll
@@ -3610,9 +3590,9 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   // doesn't know about this optimization, so bail out if it's enabled else
   // we could decide to inline here (and thus never emit the GV) but require
   // the GV from fast-isel generated code.
-  if (!EnableConstpoolPromotion ||
+  if (!CLOpts.promote_constant ||
       DAG.getMachineFunction().getTarget().Options.EnableFastISel)
-      return SDValue();
+    return SDValue();
 
   auto *GVar = dyn_cast<GlobalVariable>(GV);
   if (!GVar || !GVar->hasInitializer() ||
@@ -3639,8 +3619,8 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   unsigned RequiredPadding = 4 - (Size % 4);
   bool PaddingPossible =
     RequiredPadding == 4 || (CDAInit && CDAInit->isString());
-  if (!PaddingPossible || PrefAlign > 4 || Size > ConstpoolPromotionMaxSize ||
-      Size == 0)
+  if (!PaddingPossible || PrefAlign > 4 ||
+      Size > CLOpts.promote_constant_max_size || Size == 0)
     return SDValue();
 
   unsigned PaddedSize = Size + ((RequiredPadding == 4) ? 0 : RequiredPadding);
@@ -3653,7 +3633,7 @@ static SDValue promoteToConstantPool(const ARMTargetLowering *TLI,
   // > 4), ensure we have space to do so up to MaxTotal.
   if (!AFI->getGlobalsPromotedToConstantPool().count(GVar) && Size > 4)
     if (AFI->getPromotedConstpoolIncrease() + PaddedSize - 4 >=
-        ConstpoolPromotionMaxTotal)
+        CLOpts.promote_constant_max_total)
       return SDValue();
 
   // This is only valid if all users are in a single function; we can't clone
@@ -3905,6 +3885,15 @@ ARMTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op, SelectionDAG &DAG,
   SDLoc dl(Op);
   switch (IntNo) {
   default: return SDValue();    // Don't custom lower most intrinsics.
+  case Intrinsic::arm_neon_vqmovns:
+    return DAG.getNode(ISD::TRUNCATE_SSAT_S, dl, Op.getValueType(),
+                       Op.getOperand(1));
+  case Intrinsic::arm_neon_vqmovnu:
+    return DAG.getNode(ISD::TRUNCATE_USAT_U, dl, Op.getValueType(),
+                       Op.getOperand(1));
+  case Intrinsic::arm_neon_vqmovnsu:
+    return DAG.getNode(ISD::TRUNCATE_SSAT_U, dl, Op.getValueType(),
+                       Op.getOperand(1));
   case Intrinsic::localaddress: {
     const MachineFunction &MF = DAG.getMachineFunction();
     const auto *RegInfo = Subtarget->getRegisterInfo();
@@ -7403,11 +7392,11 @@ static SDValue LowerBuildVectorOfFPTrunc(SDValue BV, SelectionDAG &DAG,
   // properly in the loop below).
   if (BV.getOperand(0).getOpcode() != ISD::FP_ROUND ||
       BV.getOperand(0).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
-      BV.getOperand(0).getOperand(0).getConstantOperandVal(1) != 0)
+      !isNullConstant(BV.getOperand(0).getOperand(0).getOperand(1)))
     return SDValue();
   if (BV.getOperand(1).getOpcode() != ISD::FP_ROUND ||
       BV.getOperand(1).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
-      BV.getOperand(1).getOperand(0).getConstantOperandVal(1) != 0)
+      !isNullConstant(BV.getOperand(1).getOperand(0).getOperand(1)))
     return SDValue();
   SDValue Op0 = BV.getOperand(0).getOperand(0).getOperand(0);
   SDValue Op1 = BV.getOperand(1).getOperand(0).getOperand(0);
@@ -7420,6 +7409,7 @@ static SDValue LowerBuildVectorOfFPTrunc(SDValue BV, SelectionDAG &DAG,
       return Trunc.getOpcode() == ISD::FP_ROUND &&
              Trunc.getOperand(0).getOpcode() == ISD::EXTRACT_VECTOR_ELT &&
              Trunc.getOperand(0).getOperand(0) == Op &&
+             isa<ConstantSDNode>(Trunc.getOperand(0).getOperand(1)) &&
              Trunc.getOperand(0).getConstantOperandVal(1) == Idx;
     };
     if (!Check(BV.getOperand(i * 2 + 0), Op0, i))
@@ -7455,7 +7445,8 @@ static SDValue LowerBuildVectorOfFPExt(SDValue BV, SelectionDAG &DAG,
   // or <1,3,5,7>. Check the first two items are valid enough and extract some
   // info from them (they are checked properly in the loop below).
   if (BV.getOperand(0).getOpcode() != ISD::FP_EXTEND ||
-      BV.getOperand(0).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT)
+      BV.getOperand(0).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
+      !isa<ConstantSDNode>(BV.getOperand(0).getOperand(0).getOperand(1)))
     return SDValue();
   SDValue Op0 = BV.getOperand(0).getOperand(0).getOperand(0);
   int Offset = BV.getOperand(0).getOperand(0).getConstantOperandVal(1);
@@ -7468,6 +7459,7 @@ static SDValue LowerBuildVectorOfFPExt(SDValue BV, SelectionDAG &DAG,
       return Trunc.getOpcode() == ISD::FP_EXTEND &&
              Trunc.getOperand(0).getOpcode() == ISD::EXTRACT_VECTOR_ELT &&
              Trunc.getOperand(0).getOperand(0) == Op &&
+             isa<ConstantSDNode>(Trunc.getOperand(0).getOperand(1)) &&
              Trunc.getOperand(0).getConstantOperandVal(1) == Idx;
     };
     if (!Check(BV.getOperand(i), Op0, 2 * i + Offset))
@@ -9572,10 +9564,7 @@ static SDValue LowerUDIV(SDValue Op, SelectionDAG &DAG,
     N0 = DAG.getNode(ISD::CONCAT_VECTORS, dl, MVT::v8i16, N0, N2);
     N0 = LowerCONCAT_VECTORS(N0, DAG, ST);
 
-    N0 = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, dl, MVT::v8i8,
-                     DAG.getConstant(Intrinsic::arm_neon_vqmovnsu, dl,
-                                     MVT::i32),
-                     N0);
+    N0 = DAG.getNode(ISD::TRUNCATE_SSAT_U, dl, MVT::v8i8, N0);
     return N0;
   }
 
@@ -15866,7 +15855,8 @@ static SDValue PerformExtractEltCombine(SDNode *N,
     return R;
 
   // extract (MVETrunc(x)) -> extract x
-  if (Op0->getOpcode() == ARMISD::MVETRUNC) {
+  if (Op0->getOpcode() == ARMISD::MVETRUNC &&
+      isa<ConstantSDNode>(N->getOperand(1))) {
     unsigned Idx = N->getConstantOperandVal(1);
     unsigned Vec =
         Idx / Op0->getOperand(0).getValueType().getVectorNumElements();
@@ -16443,7 +16433,9 @@ static SDValue CombineBaseUpdate(SDNode *N,
 
   // Limit the number of possible base-updates we look at to prevent degenerate
   // cases.
-  unsigned MaxBaseUpdates = ArmMaxBaseUpdatesToCheck;
+  unsigned MaxBaseUpdates = DCI.DAG.getSubtarget<ARMSubtarget>()
+                                .getCLOpts()
+                                .max_base_updates_to_check;
 
   SDValue Addr = N->getOperand(AddrOpIdx);
 
@@ -22332,7 +22324,7 @@ unsigned ARMTargetLowering::getMaxSupportedInterleaveFactor() const {
   if (Subtarget->hasNEON())
     return 4;
   if (Subtarget->hasMVEIntegerOps())
-    return MVEMaxSupportedInterleaveFactor;
+    return Subtarget->getCLOpts().mve_max_interleave_factor;
   return TargetLoweringBase::getMaxSupportedInterleaveFactor();
 }
 
@@ -22381,7 +22373,6 @@ bool ARMTargetLowering::lowerInterleavedLoad(
     VecTy = FixedVectorType::get(DL.getIntPtrType(EltTy), VecTy);
 
   IRBuilder<> Builder(LI);
-  Builder.disableGEPCanonicalization();
 
   // The base address of the load.
   Value *BaseAddr = LI->getPointerOperand();
@@ -22530,7 +22521,6 @@ bool ARMTargetLowering::lowerInterleavedStore(Instruction *Store,
   Value *Op0 = SVI->getOperand(0);
   Value *Op1 = SVI->getOperand(1);
   IRBuilder<> Builder(SI);
-  Builder.disableGEPCanonicalization();
 
   // StN intrinsics don't support pointer vectors as arguments. Convert pointer
   // vectors to integer vectors.
