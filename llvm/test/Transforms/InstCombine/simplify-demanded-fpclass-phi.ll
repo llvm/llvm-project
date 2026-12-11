@@ -662,7 +662,7 @@ entry:
 
 loop:
   %value = phi float [ 0.0, %entry ], [ %mul, %back ]
-  %select = select i1 %condition, float 0x7FF8000000000000, float %value
+  %select = select i1 %condition, float +qnan, float %value
   %mul = fmul nnan nsz float %select, %factor
   br label %back
 

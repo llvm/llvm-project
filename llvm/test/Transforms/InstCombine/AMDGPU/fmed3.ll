@@ -200,7 +200,7 @@ define float @fmed3_qnan1_x_y_f32(float %x, float %y) #1 {
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF8000100000000, float %x, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +nan(0x8), float %x, float %y)
   ret float %med3
 }
 
@@ -210,7 +210,7 @@ define float @fmed3_qnan0_qnan1_qnan2_f32(float %x, float %y) #1 {
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float +nan(0x1800)
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF8000100000000, float 0x7FF8002000000000, float 0x7FF8030000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +nan(0x8), float +nan(0x100), float +nan(0x1800))
   ret float %med3
 }
 
@@ -333,7 +333,7 @@ define float @fmed3_x_qnan0_qnan1_f32(float %x) #1 {
 ; CHECK-SAME: float [[X:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float [[X]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float 0x7FF8001000000000, float 0x7FF8002000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float +nan(0x80), float +nan(0x100))
   ret float %med3
 }
 
@@ -342,7 +342,7 @@ define float @fmed3_qnan0_x_qnan1_f32(float %x) #1 {
 ; CHECK-SAME: float [[X:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float [[X]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF8001000000000, float %x, float 0x7FF8002000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +nan(0x80), float %x, float +nan(0x100))
   ret float %med3
 }
 
@@ -351,7 +351,7 @@ define float @fmed3_qnan0_qnan1_x_f32(float %x) #1 {
 ; CHECK-SAME: float [[X:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float [[X]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF8001000000000, float 0x7FF8002000000000, float %x)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +nan(0x80), float +nan(0x100), float %x)
   ret float %med3
 }
 
@@ -360,7 +360,7 @@ define float @fmed3_nan_0_1_f32() #1 {
 ; CHECK-SAME: ) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF8001000000000, float 0.0, float 1.0)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +nan(0x80), float 0.0, float 1.0)
   ret float %med3
 }
 
@@ -369,7 +369,7 @@ define float @fmed3_0_nan_1_f32() #1 {
 ; CHECK-SAME: ) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %med = call float @llvm.amdgcn.fmed3.f32(float 0.0, float 0x7FF8001000000000, float 1.0)
+  %med = call float @llvm.amdgcn.fmed3.f32(float 0.0, float +nan(0x80), float 1.0)
   ret float %med
 }
 
@@ -378,7 +378,7 @@ define float @fmed3_0_1_nan_f32() #1 {
 ; CHECK-SAME: ) #[[ATTR1]] {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %med = call float @llvm.amdgcn.fmed3.f32(float 0.0, float 1.0, float 0x7FF8001000000000)
+  %med = call float @llvm.amdgcn.fmed3.f32(float 0.0, float 1.0, float +nan(0x80))
   ret float %med
 }
 
@@ -446,7 +446,7 @@ define float @fmed3_snan1_x_y_f32(float %x, float %y) #1 {
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF4000000000000, float %x, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float %x, float %y)
   ret float %med3
 }
 
@@ -460,7 +460,7 @@ define float @fmed3_x_snan1_y_f32(float %x, float %y) #1 {
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float 0x7FF4000000000000, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float +snan(0x200000), float %y)
   ret float %med3
 }
 
@@ -474,7 +474,7 @@ define float @fmed3_x_y_snan1_f32(float %x, float %y) #1 {
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float 0x7FF4000000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float +snan(0x200000))
   ret float %med3
 }
 
@@ -487,7 +487,7 @@ define float @fmed3_snan1_x_snan2_f32(float %x) #1 {
 ; IEEE0-SAME: float [[X:%.*]]) #[[ATTR1]] {
 ; IEEE0-NEXT:    ret float [[X]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF0000020000000, float %x, float 0x7FF0000040000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x1), float %x, float +snan(0x2))
   ret float %med3
 }
 
@@ -500,7 +500,7 @@ define float @fmed3_x_snan1_snan2_f32(float %x) #1 {
 ; IEEE0-SAME: float [[X:%.*]]) #[[ATTR1]] {
 ; IEEE0-NEXT:    ret float [[X]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float 0x7FF0000020000000, float 0x7FF0000040000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float +snan(0x1), float +snan(0x2))
   ret float %med3
 }
 
@@ -513,7 +513,7 @@ define float @fmed3_snan1_snan2_snan3_f32(float %x) #1 {
 ; IEEE0-SAME: float [[X:%.*]]) #[[ATTR1]] {
 ; IEEE0-NEXT:    ret float +nan(0x2)
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF4000000000000, float 0x7FF0000020000000, float 0x7FF0000040000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float +snan(0x1), float +snan(0x2))
   ret float %med3
 }
 
@@ -526,7 +526,7 @@ define float @fmed3_snan1_1_2_f32(float %x, float %y) #1 {
 ; IEEE0-SAME: float [[X:%.*]], float [[Y:%.*]]) #[[ATTR1]] {
 ; IEEE0-NEXT:    ret float 1.000000e+00
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF4000000000000, float 1.0, float 2.0)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float 1.0, float 2.0)
   ret float %med3
 }
 
@@ -539,7 +539,7 @@ define float @fmed3_snan1_neg1_2_f32(float %x, float %y) #1 {
 ; IEEE0-SAME: float [[X:%.*]], float [[Y:%.*]]) #[[ATTR1]] {
 ; IEEE0-NEXT:    ret float -1.000000e+00
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float -1.0, float 0x7FF4000000000000, float 2.0)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float -1.0, float +snan(0x200000), float 2.0)
   ret float %med3
 }
 
@@ -552,7 +552,7 @@ define float @fmed3_neg2_3_snan1_f32(float %x, float %y) #1 {
 ; IEEE0-SAME: float [[X:%.*]], float [[Y:%.*]]) #[[ATTR1]] {
 ; IEEE0-NEXT:    ret float -2.000000e+00
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float -2.0, float 3.0, float 0x7FF4000000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float -2.0, float 3.0, float +snan(0x200000))
   ret float %med3
 }
 
@@ -665,7 +665,7 @@ define amdgpu_ps float @amdgpu_ps_default_fmed3_snan1_x_y_f32(float %x, float %y
 ; NO-IEEE-BIT-SAME: float [[X:%.*]], float [[Y:%.*]]) {
 ; NO-IEEE-BIT-NEXT:    ret float [[Y]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF4000000000000, float %x, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float %x, float %y)
   ret float %med3
 }
 
@@ -684,7 +684,7 @@ define amdgpu_ps float @amdgpu_ps_default_fmed3_x_snan1_y_f32(float %x, float %y
 ; NO-IEEE-BIT-SAME: float [[X:%.*]], float [[Y:%.*]]) {
 ; NO-IEEE-BIT-NEXT:    ret float [[Y]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float 0x7FF4000000000000, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float +snan(0x200000), float %y)
   ret float %med3
 }
 
@@ -703,7 +703,7 @@ define amdgpu_ps float @amdgpu_ps_default_fmed3_x_y_snan1_f32(float %x, float %y
 ; NO-IEEE-BIT-SAME: float [[X:%.*]], float [[Y:%.*]]) {
 ; NO-IEEE-BIT-NEXT:    ret float +nan(0x200000)
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float 0x7FF4000000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float +snan(0x200000))
   ret float %med3
 }
 ; --------------------------------------------------------------------
@@ -720,7 +720,7 @@ define amdgpu_ps float @amdgpu_ps_attr_fmed3_snan1_x_y_f32(float %x, float %y) #
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF4000000000000, float %x, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float %x, float %y)
   ret float %med3
 }
 
@@ -734,7 +734,7 @@ define amdgpu_ps float @amdgpu_ps_attr_fmed3_x_snan1_y_f32(float %x, float %y) #
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float 0x7FF4000000000000, float %y)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float +snan(0x200000), float %y)
   ret float %med3
 }
 
@@ -748,7 +748,7 @@ define amdgpu_ps float @amdgpu_ps_attr_fmed3_x_y_snan1_f32(float %x, float %y) #
 ; IEEE0-NEXT:    [[MED3:%.*]] = call float @llvm.minimumnum.f32(float [[X]], float [[Y]])
 ; IEEE0-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float 0x7FF4000000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float +snan(0x200000))
   ret float %med3
 }
 
@@ -792,7 +792,7 @@ define float @fmed3_snan1_x_y_f32_strictfp(float %x, float %y) #2 {
 ; CHECK-NEXT:    [[MED3:%.*]] = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float [[X]], float [[Y]]) #[[ATTR3]]
 ; CHECK-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x7FF4000000000000, float %x, float %y) strictfp
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float +snan(0x200000), float %x, float %y) strictfp
   ret float %med3
 }
 
@@ -802,7 +802,7 @@ define float @fmed3_x_snan1_y_f32_strictfp(float %x, float %y) #2 {
 ; CHECK-NEXT:    [[MED3:%.*]] = call float @llvm.amdgcn.fmed3.f32(float [[X]], float +snan(0x200000), float [[Y]]) #[[ATTR3]]
 ; CHECK-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float 0x7FF4000000000000, float %y) strictfp
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float +snan(0x200000), float %y) strictfp
   ret float %med3
 }
 
@@ -812,7 +812,7 @@ define float @fmed3_x_y_snan1_f32_strictfp(float %x, float %y) #2 {
 ; CHECK-NEXT:    [[MED3:%.*]] = call float @llvm.amdgcn.fmed3.f32(float [[X]], float [[Y]], float +snan(0x200000)) #[[ATTR3]]
 ; CHECK-NEXT:    ret float [[MED3]]
 ;
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float 0x7FF4000000000000) strictfp
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %x, float %y, float +snan(0x200000)) strictfp
   ret float %med3
 }
 

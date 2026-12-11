@@ -133,16 +133,16 @@ define void @ldexp_f32_val_nan(i32 %y) {
 ; CHECK-NEXT:    store volatile float -nan(0x3FFFFF), ptr addrspace(1) undef, align 4
 ; CHECK-NEXT:    ret void
 ;
-  %plus.qnan = call float @llvm.ldexp.f32.i32(float 0x7ff0001000000000, i32 %y)
+  %plus.qnan = call float @llvm.ldexp.f32.i32(float +snan(0x80), i32 %y)
   store volatile float %plus.qnan, ptr addrspace(1) undef
 
-  %neg.qnan = call float @llvm.ldexp.f32.i32(float 0xfff0000100000000, i32 %y)
+  %neg.qnan = call float @llvm.ldexp.f32.i32(float -snan(0x8), i32 %y)
   store volatile float %neg.qnan, ptr addrspace(1) undef
 
-  %plus.snan = call float @llvm.ldexp.f32.i32(float 0x7FF0000020000000, i32 %y)
+  %plus.snan = call float @llvm.ldexp.f32.i32(float +snan(0x1), i32 %y)
   store volatile float %plus.snan, ptr addrspace(1) undef
 
-  %neg.snan = call float @llvm.ldexp.f32.i32(float 0xFFF7FFFFE0000000, i32 %y)
+  %neg.snan = call float @llvm.ldexp.f32.i32(float -snan(0x3FFFFF), i32 %y)
   store volatile float %neg.snan, ptr addrspace(1) undef
 
   ret void
@@ -161,16 +161,16 @@ define void @ldexp_f32_val_nan_strictfp_maytrap(i32 %y) #0 {
 ; CHECK-NEXT:    store volatile float +qnan, ptr addrspace(1) undef, align 4
 ; CHECK-NEXT:    ret void
 ;
-  %plus.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x7ff0001000000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
+  %plus.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float +snan(0x80), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %plus.qnan, ptr addrspace(1) undef
 
-  %neg.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0xfff0000100000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
+  %neg.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float -snan(0x8), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %neg.qnan, ptr addrspace(1) undef
 
-  %plus.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x7FF0000020000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
+  %plus.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float +snan(0x1), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %plus.snan, ptr addrspace(1) undef
 
-  %neg.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0xFFF7FFFFE0000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
+  %neg.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float -snan(0x3FFFFF), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
   store volatile float %neg.snan, ptr addrspace(1) undef
 
   %undef = call float @llvm.experimental.constrained.ldexp.f32.i32(float undef, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.maytrap") #0
@@ -194,16 +194,16 @@ define void @ldexp_f32_val_nan_strictfp_strict(i32 %y) #0 {
 ; CHECK-NEXT:    store volatile float +qnan, ptr addrspace(1) undef, align 4
 ; CHECK-NEXT:    ret void
 ;
-  %plus.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x7ff0001000000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  %plus.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float +snan(0x80), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   store volatile float %plus.qnan, ptr addrspace(1) undef
 
-  %neg.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0xfff0000100000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  %neg.qnan = call float @llvm.experimental.constrained.ldexp.f32.i32(float -snan(0x8), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   store volatile float %neg.qnan, ptr addrspace(1) undef
 
-  %plus.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x7FF0000020000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  %plus.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float +snan(0x1), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   store volatile float %plus.snan, ptr addrspace(1) undef
 
-  %neg.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0xFFF7FFFFE0000000, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  %neg.snan = call float @llvm.experimental.constrained.ldexp.f32.i32(float -snan(0x3FFFFF), i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   store volatile float %neg.snan, ptr addrspace(1) undef
 
   %undef = call float @llvm.experimental.constrained.ldexp.f32.i32(float undef, i32 %y, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
@@ -485,10 +485,10 @@ define void @constant_fold_ldexp_f32_val_strictfp(i32 %y) #0 {
 ; CHECK-NEXT:    store volatile float [[NORMAL_DOWN]], ptr addrspace(1) undef, align 4
 ; CHECK-NEXT:    ret void
 ;
-  %snan.may.trap = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x7FF0000020000000, i32 3, metadata !"round.tonearest", metadata !"fpexcept.maytrap") #0
+  %snan.may.trap = call float @llvm.experimental.constrained.ldexp.f32.i32(float +snan(0x1), i32 3, metadata !"round.tonearest", metadata !"fpexcept.maytrap") #0
   store volatile float %snan.may.trap, ptr addrspace(1) undef
 
-  %snan.may.not.trap = call float @llvm.experimental.constrained.ldexp.f32.i32(float 0x7FF0000020000000, i32 3, metadata !"round.tonearest", metadata !"fpexcept.ignore") #0
+  %snan.may.not.trap = call float @llvm.experimental.constrained.ldexp.f32.i32(float +snan(0x1), i32 3, metadata !"round.tonearest", metadata !"fpexcept.ignore") #0
   store volatile float %snan.may.not.trap, ptr addrspace(1) undef
 
   %unknown.rounding = call float @llvm.experimental.constrained.ldexp.f32.i32(float 2.5, i32 42, metadata !"round.dynamic", metadata !"fpexcept.ignore") #0

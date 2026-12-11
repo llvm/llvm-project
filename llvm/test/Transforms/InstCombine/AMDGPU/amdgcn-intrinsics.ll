@@ -5589,7 +5589,7 @@ define float @test_constant_fold_log_f32_snan() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_snan(
 ; CHECK-NEXT:    ret float +nan(0x1)
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x7FF0000020000000)
+  %val = call float @llvm.amdgcn.log.f32(float +snan(0x1))
   ret float %val
 }
 
@@ -5834,7 +5834,7 @@ define float @test_constant_fold_exp2_f32_snan() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_snan(
 ; CHECK-NEXT:    ret float +nan(0x1)
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x7FF0000020000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float +snan(0x1))
   ret float %val
 }
 
