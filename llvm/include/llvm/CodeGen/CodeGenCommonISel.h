@@ -19,6 +19,9 @@
 namespace llvm {
 
 class BasicBlock;
+class CallBase;
+class OptimizationRemarkEmitter;
+class TargetMachine;
 enum FPClassTest : unsigned;
 
 /// Encapsulates all of the information needed to generate a stack protector
@@ -231,6 +234,14 @@ LLVM_ABI FPClassTest invertFPClassTestIfSimpler(FPClassTest Test, bool UseFCmp);
 LLVM_ABI void salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
                                           MachineInstr &MI,
                                           ArrayRef<MachineOperand *> DbgUsers);
+
+/// Emit an optimization remark if the call \p CB was lowered as a tail call,
+/// or a missed-optimization remark if it was a tail call candidate that could
+/// not be lowered as one. \p PassName identifies the instruction selector.
+LLVM_ABI void reportTailCallLowering(OptimizationRemarkEmitter &ORE,
+                                     const char *PassName, const CallBase &CB,
+                                     const TargetMachine &TM,
+                                     bool LoweredAsTailCall);
 
 } // namespace llvm
 

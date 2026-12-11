@@ -54,7 +54,7 @@ struct S {
 // NOWPD-NEXT:    call void @__ubsan_handle_cfi_check_fail(ptr @anon.f7bcfe50d3057283bb357af6240bedc0.1, i64 [[TMP3]], i64 [[TMP4]]) #[[ATTR3:[0-9]+]], !dbg [[DBG20]], !nosanitize [[META14]]
 // NOWPD-NEXT:    br label %[[CONT]], !dbg [[DBG20]], !nosanitize [[META14]]
 // NOWPD:       [[CONT]]:
-// NOWPD-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0, !dbg [[DBG19]]
+// NOWPD-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0, !dbg [[DBG19]]
 // NOWPD-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[VFN]], align 8, !dbg [[DBG19]]
 // NOWPD-NEXT:    call void [[TMP5]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]), !dbg [[DBG19]]
 // NOWPD-NEXT:    ret void, !dbg [[DBG25:![0-9]+]]
@@ -84,7 +84,7 @@ extern "C" void checked(S *s) {
 // NOWPD-NEXT:      #dbg_declare(ptr [[S_ADDR]], [[META28:![0-9]+]], !DIExpression(), [[META29:![0-9]+]])
 // NOWPD-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8, !dbg [[DBG30:![0-9]+]]
 // NOWPD-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP0]], align 8, !dbg [[DBG31:![0-9]+]]
-// NOWPD-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0, !dbg [[DBG31]]
+// NOWPD-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0, !dbg [[DBG31]]
 // NOWPD-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8, !dbg [[DBG31]]
 // NOWPD-NEXT:    call void [[TMP1]](ptr noundef nonnull align 8 dereferenceable(8) [[TMP0]]), !dbg [[DBG31]]
 // NOWPD-NEXT:    ret void, !dbg [[DBG32:![0-9]+]]

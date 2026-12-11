@@ -71,7 +71,7 @@ void from_member(struct Outer *o) { take(o->inner); }
 // CIR-NEXT:    cir.call @take(%[[TMP]])
 
 // LLVM-LABEL: define dso_local void @from_member(
-// LLVM:         %[[M:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %{{.*}}, i32 0, i32 1
+// LLVM:         %[[M:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[TMP:[^,]+]], ptr align 8 %[[M]], i64 32, i1 false)
 // LLVM-NEXT:    call void @take(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(32) %[[TMP]])
 

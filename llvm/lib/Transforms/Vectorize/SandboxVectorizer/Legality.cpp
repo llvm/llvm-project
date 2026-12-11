@@ -282,8 +282,7 @@ const LegalityResult &LegalityAnalysis::canVectorize(BndlRef<Value *> Bndl,
   return createLegalityResult<Widen>();
 }
 
-const LegalityResult &
-LegalityAnalysis::canVectorizeLSV(BndlRef<Instruction *> Bndl) {
+const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
   // Check if in the same BB.
   if (LegalityAnalysis::differentBlock(Bndl))
     return createLegalityResult<Pack>(ResultReason::DiffBBs);
@@ -299,13 +298,18 @@ LegalityAnalysis::canVectorizeLSV(BndlRef<Instruction *> Bndl) {
   // Check if the loads or stores access consecutive memory.
   bool Consecutive =
       isa<StoreInst>(Bndl[0])
-          ? VecUtils::areConsecutive<StoreInst, Instruction>(Bndl, SE, DL)
-          : VecUtils::areConsecutive<LoadInst, Instruction>(Bndl, SE, DL);
+          ? VecUtils::areConsecutive<StoreInst, Value>(Bndl, SE, DL)
+          : VecUtils::areConsecutive<LoadInst, Value>(Bndl, SE, DL);
   if (!Consecutive)
     return createLegalityResult<Pack>(ResultReason::NotConsecutive);
 
   // Check scheduling.
-  if (!Sched.trySchedule(Bndl))
+  // TODO: Try to remove the IBndl vector.
+  SmallVector<Instruction *, 8> IBndl;
+  IBndl.reserve(Bndl.size());
+  for (auto *V : Bndl)
+    IBndl.push_back(cast<Instruction>(V));
+  if (!Sched.trySchedule(IBndl))
     return createLegalityResult<Pack>(ResultReason::CantSchedule);
 
   return createLegalityResult<Widen>();

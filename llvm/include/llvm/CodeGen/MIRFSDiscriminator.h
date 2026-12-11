@@ -38,8 +38,8 @@ public:
   MIRAddFSDiscriminatorsPass(FSDiscriminatorPass P = FSDiscriminatorPass::Pass1)
       : Stage(P) {}
 
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MF, MachineFunctionAnalysisManager &MachineFunctionAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 };
 
 class LLVM_ABI MIRAddFSDiscriminatorsLegacy : public MachineFunctionPass {

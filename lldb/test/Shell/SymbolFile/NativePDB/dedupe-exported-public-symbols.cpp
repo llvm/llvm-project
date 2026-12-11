@@ -6,7 +6,7 @@
 // to resolve to exactly one symbol stop finding it.
 
 // RUN: %build --compiler=clang-cl --arch=64 --nodefaultlib -o %t.exe -- %s
-// RUN: env LLDB_USE_NATIVE_PDB_READER=1 lldb-test symtab %t.exe \
+// RUN: lldb-test symtab %t.exe \
 // RUN:   --find-symbols-by-regex="exported_" | FileCheck %s
 
 extern "C" {

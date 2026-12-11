@@ -14,18 +14,43 @@
 #include "lldb/Symbol/CompilerType.h"
 #include "lldb/lldb-types.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/ExtensibleRTTI.h"
 
 #include "PdbSymUid.h"
 
+#include <memory>
 #include <string>
 
 namespace lldb_private {
 class Stream;
+class TypeSystem;
 
 namespace npdb {
 
-class PdbAstBuilder {
+/// Builds the types of a type system from PDB. Plugins provide a builder for
+/// their type system with RegisterPlugin(), and each type system has one
+/// builder, which GetBuilder() creates on first use.
+class PdbAstBuilder : public llvm::RTTIExtends<PdbAstBuilder, llvm::RTTIRoot> {
 public:
+  /// LLVM RTTI support
+  static char ID;
+
+  /// Returns a new builder for \p type_system, or nullptr if the plugin
+  /// doesn't build the types of \p type_system.
+  typedef std::unique_ptr<PdbAstBuilder> (*CreateInstanceCallback)(
+      TypeSystem &type_system);
+
+  static void RegisterPlugin(CreateInstanceCallback create_callback);
+
+  /// Undoes one RegisterPlugin() of \p create_callback.
+  static void UnregisterPlugin(CreateInstanceCallback create_callback);
+
+  /// Returns the builder of \p type_system, or nullptr if no plugin builds
+  /// the types of \p type_system. The first plugin that supports
+  /// \p type_system creates the builder on first use, and may ask for the
+  /// builder of another type system while it does.
+  static PdbAstBuilder *GetBuilder(TypeSystem &type_system);
+
   virtual ~PdbAstBuilder() = default;
 
   virtual CompilerDecl GetOrCreateDeclForUid(PdbSymUid uid) = 0;
