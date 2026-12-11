@@ -90,3 +90,99 @@ exit:
   %result = phi <4 x i32> [ %v, %loop ]
   ret <4 x i32> %result
 }
+
+; %inv.shift is uniform per <4 x i32> segment.
+; For liveout extraction, LV should prefer extracting the first segment.
+define <4 x i32> @uniform_vector_liveout(ptr noalias %dst, <4 x i32> %x) vscale_range(1, 16) {
+; UF2-LABEL: define <4 x i32> @uniform_vector_liveout(
+; UF2-SAME: ptr noalias [[DST:%.*]], <4 x i32> [[X:%.*]]) #[[ATTR0]] {
+; UF2-NEXT:  [[ENTRY:.*:]]
+; UF2-NEXT:    br label %[[VECTOR_PH:.*]]
+; UF2:       [[VECTOR_PH]]:
+; UF2-NEXT:    [[TMP0:%.*]] = add <4 x i32> [[X]], splat (i32 1)
+; UF2-NEXT:    [[TMP1:%.*]] = mul <4 x i32> [[TMP0]], [[X]]
+; UF2-NEXT:    [[TMP2:%.*]] = shl <4 x i32> [[TMP0]], splat (i32 1)
+; UF2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; UF2:       [[VECTOR_BODY]]:
+; UF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; UF2-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 1
+; UF2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds <4 x i32>, ptr [[DST]], i64 [[INDEX]]
+; UF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds <4 x i32>, ptr [[DST]], i64 [[TMP3]]
+; UF2-NEXT:    store <4 x i32> [[TMP1]], ptr [[TMP4]], align 16
+; UF2-NEXT:    store <4 x i32> [[TMP1]], ptr [[TMP5]], align 16
+; UF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; UF2-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
+; UF2-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
+; UF2:       [[MIDDLE_BLOCK]]:
+; UF2-NEXT:    br label %[[EXIT:.*]]
+; UF2:       [[EXIT]]:
+; UF2-NEXT:    ret <4 x i32> [[TMP2]]
+;
+; SVF1-LABEL: define <4 x i32> @uniform_vector_liveout(
+; SVF1-SAME: ptr noalias [[DST:%.*]], <4 x i32> [[X:%.*]]) #[[ATTR0]] {
+; SVF1-NEXT:  [[ENTRY:.*:]]
+; SVF1-NEXT:    br label %[[VECTOR_PH:.*]]
+; SVF1:       [[VECTOR_PH]]:
+; SVF1-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
+; SVF1-NEXT:    [[TMP1:%.*]] = call <vscale x 4 x i32> @llvm.vector.repeat.nxv4i32.v4i32(<4 x i32> [[X]])
+; SVF1-NEXT:    [[TMP2:%.*]] = add <vscale x 4 x i32> [[TMP1]], splat (i32 1)
+; SVF1-NEXT:    [[TMP3:%.*]] = mul <vscale x 4 x i32> [[TMP2]], [[TMP1]]
+; SVF1-NEXT:    [[TMP4:%.*]] = shl <vscale x 4 x i32> [[TMP2]], splat (i32 1)
+; SVF1-NEXT:    br label %[[VECTOR_BODY:.*]]
+; SVF1:       [[VECTOR_BODY]]:
+; SVF1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; SVF1-NEXT:    [[TMP6:%.*]] = getelementptr inbounds <4 x i32>, ptr [[DST]], i64 [[INDEX]]
+; SVF1-NEXT:    store <vscale x 4 x i32> [[TMP3]], ptr [[TMP6]], align 16
+; SVF1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP0]]
+; SVF1-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
+; SVF1-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
+; SVF1:       [[MIDDLE_BLOCK]]:
+; SVF1-NEXT:    [[TMP8:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[TMP4]], <vscale x 4 x i32> poison, i32 4)
+; SVF1-NEXT:    [[TMP5:%.*]] = call <4 x i32> @llvm.vector.extract.v4i32.nxv4i32(<vscale x 4 x i32> [[TMP8]], i64 0)
+; SVF1-NEXT:    br label %[[EXIT:.*]]
+; SVF1:       [[EXIT]]:
+; SVF1-NEXT:    ret <4 x i32> [[TMP5]]
+;
+; SVF2-LABEL: define <4 x i32> @uniform_vector_liveout(
+; SVF2-SAME: ptr noalias [[DST:%.*]], <4 x i32> [[X:%.*]]) #[[ATTR0]] {
+; SVF2-NEXT:  [[ENTRY:.*:]]
+; SVF2-NEXT:    br label %[[VECTOR_PH:.*]]
+; SVF2:       [[VECTOR_PH]]:
+; SVF2-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
+; SVF2-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
+; SVF2-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[X]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; SVF2-NEXT:    [[TMP3:%.*]] = call <vscale x 8 x i32> @llvm.vector.repeat.nxv8i32.v8i32(<8 x i32> [[TMP2]])
+; SVF2-NEXT:    [[TMP4:%.*]] = add <vscale x 8 x i32> [[TMP3]], splat (i32 1)
+; SVF2-NEXT:    [[TMP5:%.*]] = mul <vscale x 8 x i32> [[TMP4]], [[TMP3]]
+; SVF2-NEXT:    [[TMP6:%.*]] = shl <vscale x 8 x i32> [[TMP4]], splat (i32 1)
+; SVF2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; SVF2:       [[VECTOR_BODY]]:
+; SVF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; SVF2-NEXT:    [[TMP8:%.*]] = getelementptr inbounds <4 x i32>, ptr [[DST]], i64 [[INDEX]]
+; SVF2-NEXT:    store <vscale x 8 x i32> [[TMP5]], ptr [[TMP8]], align 16
+; SVF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
+; SVF2-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
+; SVF2-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
+; SVF2:       [[MIDDLE_BLOCK]]:
+; SVF2-NEXT:    [[TMP10:%.*]] = call <vscale x 8 x i32> @llvm.vector.splice.right.nxv8i32(<vscale x 8 x i32> [[TMP6]], <vscale x 8 x i32> poison, i32 4)
+; SVF2-NEXT:    [[TMP7:%.*]] = call <4 x i32> @llvm.vector.extract.v4i32.nxv8i32(<vscale x 8 x i32> [[TMP10]], i64 0)
+; SVF2-NEXT:    br label %[[EXIT:.*]]
+; SVF2:       [[EXIT]]:
+; SVF2-NEXT:    ret <4 x i32> [[TMP7]]
+;
+entry:
+  br label %loop
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %inv = add <4 x i32> %x, splat (i32 1)
+  %wide = mul <4 x i32> %inv, %x
+  %dst.gep = getelementptr inbounds <4 x i32>, ptr %dst, i64 %iv
+  store <4 x i32> %wide, ptr %dst.gep, align 16
+  %inv.shift = shl <4 x i32> %inv, splat (i32 1)
+  %iv.next = add nuw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, 1024
+  br i1 %done, label %exit, label %loop
+exit:
+  %result = phi <4 x i32> [ %inv.shift, %loop ]
+  ret <4 x i32> %result
+}
