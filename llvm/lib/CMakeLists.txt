@@ -122,7 +122,7 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMipo
       )
     if (TARGET ${lib})
-      target_compile_options(${lib} PRIVATE -Wno-global-constructors)
+      target_compile_options(${lib} PRIVATE -Wno-error=global-constructors)
     endif()
   endforeach()
 endif()
