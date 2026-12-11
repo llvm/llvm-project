@@ -30,7 +30,6 @@ add_object_library(
     libc.src.__support.File.file_impl
     libc.src.__support.File.file_io_result
     libc.src.__support.macros.attributes
-    libc.src.__support.macros.config
 )
 
 add_object_library(

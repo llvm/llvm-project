@@ -45,11 +45,14 @@ class CookieFile final : public CustomFile {
     if (size == 0)
       return 0;
     ssize_t result =
-        cf->ops.write(cf->cookie, reinterpret_cast<const char *>(data), size);
-    if (result < 0 || static_cast<size_t>(result) > size)
+        cf->ops.write(cf->cookie, static_cast<const char *>(data), size);
+    if (result < 0)
       return {0, EIO};
-    if (static_cast<size_t>(result) < size)
-      return {static_cast<size_t>(result), EIO};
+    const size_t written = static_cast<size_t>(result);
+    if (written > size)
+      return {0, EIO};
+    if (written < size)
+      return {written, EIO};
     return size;
   }
 
@@ -57,11 +60,13 @@ class CookieFile final : public CustomFile {
     auto *cf = static_cast<CookieFile *>(f);
     if (cf->ops.read == nullptr)
       return 0;
-    ssize_t result =
-        cf->ops.read(cf->cookie, reinterpret_cast<char *>(data), size);
-    if (result < 0 || static_cast<size_t>(result) > size)
+    ssize_t result = cf->ops.read(cf->cookie, static_cast<char *>(data), size);
+    if (result < 0)
       return {0, EIO};
-    return static_cast<size_t>(result);
+    const size_t bytes_read = static_cast<size_t>(result);
+    if (bytes_read > size)
+      return {0, EIO};
+    return bytes_read;
   }
 
   static ErrorOr<off_t> cookie_seek(File *f, off_t offset, int whence) {

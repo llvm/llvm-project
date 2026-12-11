@@ -399,8 +399,11 @@ TEST_F(LlvmLibcFreopenTest, ReopenFmemopenStream) {
   // Invalid mode with a non-null path must also detach and release storage.
   ::FILE *invalid_mode_mem = LIBC_NAMESPACE::fmemopen(nullptr, 16, "w+");
   ASSERT_NE(invalid_mode_mem, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_invalid_mode_mem(
+      [&] { (void)LIBC_NAMESPACE::fclose(invalid_mode_mem); });
   ASSERT_THAT(LIBC_NAMESPACE::freopen(FILENAME, "invalid", invalid_mode_mem),
               Fails(EINVAL, static_cast<void *>(nullptr)));
+  close_invalid_mode_mem.release();
   ASSERT_THAT(LIBC_NAMESPACE::fclose(invalid_mode_mem), Fails(EBADF, EOF));
 }
 
@@ -432,7 +435,7 @@ TEST_F(LlvmLibcFreopenTest, ReopenCookieStream) {
   LIBC_NAMESPACE::cpp::scope_exit close_cookie(
       [&] { (void)LIBC_NAMESPACE::fclose(cookie_file); });
 
-  // freopen(nullptr, ...) fails without flushing or closing the cookie stream.
+  // freopen(nullptr, ...) fails without closing the cookie stream.
   ASSERT_THAT(LIBC_NAMESPACE::freopen(nullptr, "invalid", cookie_file),
               Fails(EINVAL, static_cast<void *>(nullptr)));
   ASSERT_THAT(LIBC_NAMESPACE::freopen(nullptr, "r", cookie_file),
@@ -470,10 +473,13 @@ TEST_F(LlvmLibcFreopenTest, ReopenCookieStream) {
   ::FILE *fail_cookie =
       LIBC_NAMESPACE::fopencookie(&fail_state, "r+", COOKIE_FUNCS);
   ASSERT_NE(fail_cookie, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_fail_cookie(
+      [&] { (void)LIBC_NAMESPACE::fclose(fail_cookie); });
   ASSERT_THAT(LIBC_NAMESPACE::freopen(NON_EXISTENT, "r", fail_cookie),
               Fails(ENOENT, static_cast<void *>(nullptr)));
   EXPECT_EQ(fail_state.closes, static_cast<size_t>(1));
   EXPECT_THAT(LIBC_NAMESPACE::fileno(fail_cookie), Fails(EBADF, -1));
+  close_fail_cookie.release();
   ASSERT_THAT(LIBC_NAMESPACE::fclose(fail_cookie), Fails(EBADF, EOF));
   EXPECT_EQ(fail_state.closes, static_cast<size_t>(1));
 }

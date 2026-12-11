@@ -281,13 +281,13 @@ ssize_t failing_read(void *, char *, size_t) { return -1; }
 
 ssize_t failing_write(void *, const char *, size_t) { return -1; }
 
-ssize_t zero_write(void *, const char *, size_t) { return 0; }
+static ssize_t zero_write(void *, const char *, size_t) { return 0; }
 
-ssize_t oversize_read(void *, char *, size_t size) {
+static ssize_t oversize_read(void *, char *, size_t size) {
   return static_cast<ssize_t>(size + 1);
 }
 
-ssize_t oversize_write(void *, const char *, size_t size) {
+static ssize_t oversize_write(void *, const char *, size_t size) {
   return static_cast<ssize_t>(size + 1);
 }
 
@@ -378,6 +378,8 @@ TEST_F(LlvmLibcFOpenCookieTest, FailingCallbacksAreErrors) {
       &oversize_read, &oversize_write, nullptr, nullptr};
   f = LIBC_NAMESPACE::fopencookie(nullptr, "w+", OVERSIZE_FUNCS);
   ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_oversize(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
   ASSERT_EQ(size_t(0), LIBC_NAMESPACE::fread(data, 1, sizeof(data), f));
   EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
   ASSERT_ERRNO_EQ(EIO);
@@ -385,6 +387,7 @@ TEST_F(LlvmLibcFOpenCookieTest, FailingCallbacksAreErrors) {
   ASSERT_EQ(sizeof(data), LIBC_NAMESPACE::fwrite(data, 1, sizeof(data), f));
   ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
   EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  close_oversize.release();
   ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
 }
 
@@ -415,9 +418,12 @@ TEST_F(LlvmLibcFOpenCookieTest, ShortAndZeroCookieWrite) {
                                                 nullptr};
   f = LIBC_NAMESPACE::fopencookie(nullptr, "w", ZERO_FUNCS);
   ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_zero(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
   ASSERT_THAT(LIBC_NAMESPACE::fwrite("abc", 1, 3, f), Succeeds(size_t(3)));
   ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
   EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  close_zero.release();
   ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
 }
 

@@ -1598,6 +1598,7 @@ TEST(LlvmLibcFileTest, DetachForReopenSwitchesToStaticPathAndPreservesDestroy) {
   auto *f = new (ac)
       DetachableCustomFile(buf, sizeof(buf), &pw, &pr, &pc, &cw, &cc, &cd);
   ASSERT_NE(f, nullptr);
+  scope_exit close_f([&] { (void)f->close(); });
   EXPECT_EQ(f->get_dispatch_kind(), DetachBaseFile::DispatchKind::CUSTOM);
 
   ASSERT_EQ(f->write("abc", 3).value, size_t(3));
@@ -1621,6 +1622,7 @@ TEST(LlvmLibcFileTest, DetachForReopenSwitchesToStaticPathAndPreservesDestroy) {
   EXPECT_EQ(f->read(&ch, 1).value, size_t(0));
   EXPECT_EQ(pr, size_t(1));
 
+  close_f.release();
   EXPECT_EQ(f->close(), 0);
   EXPECT_EQ(cc, size_t(1));
   EXPECT_EQ(pc, size_t(1));

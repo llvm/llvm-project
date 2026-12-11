@@ -220,8 +220,6 @@ protected:
     return mode.read_allowed();
   }
 
-  LIBC_INLINE void set_detached() { kind = DispatchKind::DETACHED; }
-
   LIBC_INLINE void reset_stream_state_unlocked(FileMode new_mode) {
     mode = new_mode;
     pos = 0;
@@ -466,6 +464,14 @@ private:
     return retval;
   }
 
+  friend class CustomFileImpl<Platform>;
+
+  LIBC_INLINE void set_detached() {
+    LIBC_ASSERT(kind == DispatchKind::CUSTOM &&
+                "only CUSTOM streams can be detached");
+    kind = DispatchKind::DETACHED;
+  }
+
   FileIOResult write_unlocked_impl(const void *data, size_t len);
   FileIOResult read_unlocked_impl(void *data, size_t len);
 
@@ -553,12 +559,16 @@ public:
       : StreamBase(typename FileImpl<Platform>::CustomTag{}, buffer,
                    buffer_size, buffer_mode, owned, mode,
                    cpp::forward<Args>(base_args)...),
-        ops(fops) {}
+        ops(fops) {
+    LIBC_ASSERT(fops != nullptr);
+  }
 
   // Tears down custom backing state without deleting |this| and switches
   // dispatch to DETACHED so subsequent I/O uses Platform directly while
   // close() invokes Platform::close_handle() and ops->destroy().
   LIBC_INLINE void detach_for_reopen() {
+    LIBC_ASSERT(this->get_dispatch_kind() ==
+                FileImpl<Platform>::DispatchKind::CUSTOM);
     (void)ops->close(this);
     this->set_detached();
   }
