@@ -72,6 +72,22 @@ struct no_arrow {
     simple_iter operator++(int);
 };
 
+struct non_const_arrow {
+  typedef std::input_iterator_tag iterator_category;
+  typedef int value_type;
+  typedef std::ptrdiff_t difference_type;
+  typedef int* pointer;
+  typedef int& reference;
+
+  reference operator*() const;
+  pointer operator->(); // not const-qualified
+  friend bool operator==(const non_const_arrow&, const non_const_arrow&);
+
+  non_const_arrow& operator++();
+  non_const_arrow operator++(int);
+};
+static_assert(std::input_iterator<non_const_arrow>);
+
 struct E {};
 struct Incomplete;
 
@@ -81,3 +97,4 @@ static_assert(!std::__has_arrow<Incomplete*>); // Because it's not an input_iter
 static_assert(std::__has_arrow<simple_iter>);
 static_assert(!std::__has_arrow<no_star>);
 static_assert(!std::__has_arrow<no_arrow>);
+static_assert(!std::__has_arrow<non_const_arrow>); // LWG4112: operator-> must be const-qualified.

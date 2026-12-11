@@ -131,11 +131,11 @@ SyntheticChildrenFrontEnd::CalculateNumChildrenIgnoringErrors(uint32_t max) {
 
 lldb::ValueObjectSP
 SyntheticChildrenFrontEnd::CreateChildValueObjectFromExpression(
-    llvm::StringRef name, llvm::StringRef expression,
+    std::string name, llvm::StringRef expression,
     const ExecutionContext &exe_ctx) {
   EvaluateExpressionOptions options;
   ValueObjectSP valobj_sp = m_backend.CreateChildValueObjectFromExpression(
-      name, expression, exe_ctx, options);
+      std::move(name), expression, exe_ctx, options);
   if (valobj_sp)
     valobj_sp->SetSyntheticChildrenGenerated(true);
   return valobj_sp;
@@ -143,20 +143,20 @@ SyntheticChildrenFrontEnd::CreateChildValueObjectFromExpression(
 
 lldb::ValueObjectSP
 SyntheticChildrenFrontEnd::CreateChildValueObjectFromAddress(
-    llvm::StringRef name, uint64_t address, const ExecutionContext &exe_ctx,
+    std::string name, uint64_t address, const ExecutionContext &exe_ctx,
     CompilerType type, bool do_deref) {
   ValueObjectSP valobj_sp = m_backend.CreateChildValueObjectFromAddress(
-      name, address, exe_ctx, type, do_deref);
+      std::move(name), address, exe_ctx, type, do_deref);
   if (valobj_sp)
     valobj_sp->SetSyntheticChildrenGenerated(true);
   return valobj_sp;
 }
 
 lldb::ValueObjectSP SyntheticChildrenFrontEnd::CreateChildValueObjectFromData(
-    llvm::StringRef name, const DataExtractor &data,
+    std::string name, const DataExtractor &data,
     const ExecutionContext &exe_ctx, CompilerType type) {
-  ValueObjectSP valobj_sp =
-      m_backend.CreateChildValueObjectFromData(name, data, exe_ctx, type);
+  ValueObjectSP valobj_sp = m_backend.CreateChildValueObjectFromData(
+      std::move(name), data, exe_ctx, type);
   if (valobj_sp)
     valobj_sp->SetSyntheticChildrenGenerated(true);
   return valobj_sp;

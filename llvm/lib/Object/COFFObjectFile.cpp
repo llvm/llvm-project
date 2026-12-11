@@ -490,8 +490,10 @@ Error COFFObjectFile::getRvaPtr(uint32_t Addr, uintptr_t &Res,
         return make_error<SectionStrippedError>();
       }
       uint32_t Offset = Addr - SectionStart;
-      Res = reinterpret_cast<uintptr_t>(base()) + Section->PointerToRawData +
-            Offset;
+      uint64_t FileOffset = uint64_t(Section->PointerToRawData) + Offset;
+      if (FileOffset >= Data.getBufferSize())
+        return errorCodeToError(object_error::unexpected_eof);
+      Res = reinterpret_cast<uintptr_t>(base()) + FileOffset;
       return Error::success();
     }
   }
@@ -850,8 +852,12 @@ Error COFFObjectFile::initDynamicRelocPtr(uint32_t SectionIndex,
                                  Twine(DynamicRelocTable->Size) + ")");
 
   for (auto DynReloc : dynamic_relocs()) {
-    if (Error e = DynReloc.validate())
+    if (Error e = DynReloc.validate()) {
+      // The error may be ignored by the caller (see ignoreStrippedErrors), so
+      // don't keep relocations that failed validation.
+      DynamicRelocTable = nullptr;
       return e;
+    }
   }
 
   return Error::success();
@@ -1567,91 +1573,100 @@ std::unique_ptr<MemoryBuffer> COFFObjectFile::getHybridObjectView() const {
   return HybridView;
 }
 
-std::optional<MemoryBufferRef> COFFObjectFile::findHybridObjectSection() const {
-  if (getDOSHeader() || getMachine() != COFF::IMAGE_FILE_MACHINE_ARM64)
-    return std::nullopt;
-
-  // Search for the .obj.arm64ec section, which may be used to embed a full
-  // ARM64EC object file into an ARM64 object file.
-  for (SectionRef S : sections()) {
-    Expected<StringRef> Name = S.getName();
-    if (errorToBool(Name.takeError()) || *Name != kArm64ECSectionName)
-      continue;
-
-    Expected<StringRef> ContentsOrErr = S.getContents();
-    if (errorToBool(ContentsOrErr.takeError()) || ContentsOrErr->empty())
-      continue;
-    return MemoryBufferRef(*ContentsOrErr, getFileName());
-  }
-
-  return std::nullopt;
-}
-
-std::unique_ptr<MemoryBuffer> COFFObjectFile::stripHybridSection() const {
+// Returns the .obj.arm64ec section, which may be used to embed a full ARM64EC
+// object file into an ARM64 object file. Its contents must be within the file
+// and must not overlap the headers, which stripHybridSection() updates.
+const coff_section *COFFObjectFile::getHybridSection() const {
   if (getDOSHeader() || getMachine() != COFF::IMAGE_FILE_MACHINE_ARM64)
     return nullptr;
 
+  uint64_t HeadersEnd =
+      reinterpret_cast<const uint8_t *>(SectionTable + getNumberOfSections()) -
+      base();
   for (SectionRef S : sections()) {
     Expected<StringRef> Name = S.getName();
     if (errorToBool(Name.takeError()) || *Name != kArm64ECSectionName)
       continue;
 
-    const coff_section *HybridSec = getCOFFSection(S);
-    if (!HybridSec->SizeOfRawData)
+    const coff_section *Sec = getCOFFSection(S);
+    ArrayRef<uint8_t> Contents;
+    if (errorToBool(getSectionContents(Sec, Contents)) || Contents.empty() ||
+        Sec->PointerToRawData < HeadersEnd)
       continue;
-
-    // Copy the original buffer, skipping the hybrid section content.
-    // The section itself is still present in the COFF headers, so section
-    // indices are not affected by the change, but its size is reduced
-    // to 0.
-    std::unique_ptr<WritableMemoryBuffer> NativeView =
-        WritableMemoryBuffer::getNewUninitMemBuffer(Data.getBufferSize() -
-                                                    HybridSec->SizeOfRawData);
-    uint32_t HybridEnd = HybridSec->PointerToRawData + HybridSec->SizeOfRawData;
-    memcpy(NativeView->getBufferStart(), Data.getBufferStart(),
-           HybridSec->PointerToRawData);
-    memcpy(NativeView->getBufferStart() + HybridSec->PointerToRawData,
-           Data.getBufferStart() + HybridEnd, Data.getBufferSize() - HybridEnd);
-
-    auto getTargetPtr = [&](const void *Ptr) {
-      return NativeView->getBufferStart() +
-             (reinterpret_cast<const char *>(Ptr) - Data.getBufferStart());
-    };
-
-    // Adjust the COFF header, if necessary.
-    if (COFFHeader) {
-      auto Header =
-          reinterpret_cast<coff_file_header *>(getTargetPtr(COFFHeader));
-      if (Header->PointerToSymbolTable >= HybridEnd)
-        Header->PointerToSymbolTable -= HybridSec->SizeOfRawData;
-    } else {
-      auto Header = reinterpret_cast<coff_bigobj_file_header *>(
-          getTargetPtr(COFFBigObjHeader));
-      if (Header->PointerToSymbolTable >= HybridEnd)
-        Header->PointerToSymbolTable -= HybridSec->SizeOfRawData;
-    }
-
-    // Adjust section headers.
-    auto COFFSec = reinterpret_cast<coff_section *>(getTargetPtr(HybridSec));
-    COFFSec->VirtualSize = 0;
-    COFFSec->PointerToRawData = 0;
-    COFFSec->SizeOfRawData = 0;
-
-    for (SectionRef Sec : sections()) {
-      COFFSec =
-          reinterpret_cast<coff_section *>(getTargetPtr(getCOFFSection(Sec)));
-      if (COFFSec->PointerToRawData >= HybridEnd)
-        COFFSec->PointerToRawData -= HybridSec->SizeOfRawData;
-      if (COFFSec->PointerToRelocations >= HybridEnd)
-        COFFSec->PointerToRelocations -= HybridSec->SizeOfRawData;
-      if (COFFSec->PointerToLinenumbers >= HybridEnd)
-        COFFSec->PointerToLinenumbers -= HybridSec->SizeOfRawData;
-    }
-
-    return NativeView;
+    return Sec;
   }
 
   return nullptr;
+}
+
+std::optional<MemoryBufferRef> COFFObjectFile::findHybridObjectSection() const {
+  const coff_section *HybridSec = getHybridSection();
+  if (!HybridSec)
+    return std::nullopt;
+
+  ArrayRef<uint8_t> Contents;
+  cantFail(getSectionContents(HybridSec, Contents));
+  return MemoryBufferRef(
+      StringRef(reinterpret_cast<const char *>(Contents.data()),
+                Contents.size()),
+      getFileName());
+}
+
+std::unique_ptr<MemoryBuffer> COFFObjectFile::stripHybridSection() const {
+  const coff_section *HybridSec = getHybridSection();
+  if (!HybridSec)
+    return nullptr;
+
+  // Copy the original buffer, skipping the hybrid section content.
+  // The section itself is still present in the COFF headers, so section
+  // indices are not affected by the change, but its size is reduced
+  // to 0.
+  std::unique_ptr<WritableMemoryBuffer> NativeView =
+      WritableMemoryBuffer::getNewUninitMemBuffer(Data.getBufferSize() -
+                                                  HybridSec->SizeOfRawData);
+  uint64_t HybridEnd =
+      uint64_t(HybridSec->PointerToRawData) + HybridSec->SizeOfRawData;
+  memcpy(NativeView->getBufferStart(), Data.getBufferStart(),
+         HybridSec->PointerToRawData);
+  memcpy(NativeView->getBufferStart() + HybridSec->PointerToRawData,
+         Data.getBufferStart() + HybridEnd, Data.getBufferSize() - HybridEnd);
+
+  auto getTargetPtr = [&](const void *Ptr) {
+    return NativeView->getBufferStart() +
+           (reinterpret_cast<const char *>(Ptr) - Data.getBufferStart());
+  };
+
+  // Adjust the COFF header, if necessary.
+  if (COFFHeader) {
+    auto Header =
+        reinterpret_cast<coff_file_header *>(getTargetPtr(COFFHeader));
+    if (Header->PointerToSymbolTable >= HybridEnd)
+      Header->PointerToSymbolTable -= HybridSec->SizeOfRawData;
+  } else {
+    auto Header = reinterpret_cast<coff_bigobj_file_header *>(
+        getTargetPtr(COFFBigObjHeader));
+    if (Header->PointerToSymbolTable >= HybridEnd)
+      Header->PointerToSymbolTable -= HybridSec->SizeOfRawData;
+  }
+
+  // Adjust section headers.
+  auto COFFSec = reinterpret_cast<coff_section *>(getTargetPtr(HybridSec));
+  COFFSec->VirtualSize = 0;
+  COFFSec->PointerToRawData = 0;
+  COFFSec->SizeOfRawData = 0;
+
+  for (SectionRef Sec : sections()) {
+    COFFSec =
+        reinterpret_cast<coff_section *>(getTargetPtr(getCOFFSection(Sec)));
+    if (COFFSec->PointerToRawData >= HybridEnd)
+      COFFSec->PointerToRawData -= HybridSec->SizeOfRawData;
+    if (COFFSec->PointerToRelocations >= HybridEnd)
+      COFFSec->PointerToRelocations -= HybridSec->SizeOfRawData;
+    if (COFFSec->PointerToLinenumbers >= HybridEnd)
+      COFFSec->PointerToLinenumbers -= HybridSec->SizeOfRawData;
+  }
+
+  return NativeView;
 }
 
 bool ImportDirectoryEntryRef::
@@ -2289,7 +2304,25 @@ Error Arm64XRelocRef::validate(const COFFObjectFile *Obj) const {
                                  Twine(getRVA()) + ")");
   if (Header->PageRVA) {
     uintptr_t IntPtr;
-    return Obj->getRvaPtr(getRVA() + getSize(), IntPtr, "ARM64X reloc");
+    if (Error E =
+            Obj->getRvaPtr(getRVA() + getSize() - 1, IntPtr, "ARM64X reloc"))
+      return E;
+  }
+
+  // The fixed up bytes must be within the file. Relocations in page 0 apply to
+  // the PE headers, at file offset RVA.
+  MemoryBufferRef Buf = Obj->getMemoryBufferRef();
+  uintptr_t IntPtr =
+      reinterpret_cast<uintptr_t>(Buf.getBufferStart()) + getRVA();
+  Error E =
+      Header->PageRVA ? Obj->getRvaPtr(getRVA(), IntPtr) : Error::success();
+  if (!E)
+    E = Binary::checkOffset(Buf, IntPtr, getSize());
+  if (E) {
+    consumeError(std::move(E));
+    return createStringError(object_error::parse_failed,
+                             "Invalid ARM64X relocation RVA (" +
+                                 Twine(getRVA()) + ")");
   }
   return Error::success();
 }

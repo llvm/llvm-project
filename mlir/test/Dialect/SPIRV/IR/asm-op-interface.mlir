@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -split-input-file | FileCheck %s
+// RUN: mlir-opt %s --split-input-file | FileCheck %s
 
 func.func @const() -> () {
   // CHECK: %true

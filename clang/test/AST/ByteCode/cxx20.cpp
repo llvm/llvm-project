@@ -1618,3 +1618,32 @@ namespace BaseRedecl {
 
   constexpr D d;
 }
+
+namespace Temporary {
+  typedef decltype(sizeof(char)) size_t;
+
+  struct B0 {
+    constexpr B0() {}
+  };
+  struct B1 : B0 {
+    constexpr B1(int a = 42, const char *b = "foo") : a(a), b(b) {}
+    int a;
+    const char *b;
+  };
+  struct B2 : B0 {
+    constexpr B2(const size_t &r) : r(r) {} // both-error {{reference member 'r' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed}} \
+                                            // both-note {{temporary created here}}
+    const int &r; // both-note {{reference member declared here}}
+  };
+  struct D : B1, B2 {
+    constexpr D() : B1(76), B2(a) {}
+    int c = r; // both-note {{read of object outside its lifetime is not allowed in a constant expression}}
+  };
+
+  constexpr D d; // both-error {{must be initialized by a constant expression}} \
+                 // both-note {{in call to}} \
+                 // ref-note {{declared here}}
+  static_assert(&d.r == &d.a, ""); // ref-error {{not an integral constant expression}} \
+                                   // ref-note {{initializer of 'd' is not a constant expression}} \
+                                   // expected-error {{failed due to requirement}}
+}

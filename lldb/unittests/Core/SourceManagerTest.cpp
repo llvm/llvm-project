@@ -7,7 +7,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Core/SourceManager.h"
+#include "Plugins/Platform/MacOSX/PlatformMacOSX.h"
+#include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
+#include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/Debugger.h"
 #include "lldb/Host/FileSystem.h"
+#include "lldb/Host/HostInfo.h"
+#include "lldb/Target/Target.h"
 #include "lldb/Utility/SupportFile.h"
 #include "gtest/gtest.h"
 
@@ -75,4 +81,50 @@ TEST_F(SourceFileCache, FindSourceFileByUnresolvedPath) {
 
   // Query the resolved path.
   EXPECT_EQ(cache.FindSourceFile(FileSpec("/jonas/foo")), foo_file_sp);
+}
+
+namespace {
+class SourceManagerFileTest : public ::testing::Test {
+public:
+  void SetUp() override {
+    FileSystem::Initialize();
+    HostInfo::Initialize();
+    PlatformMacOSX::Initialize();
+    std::call_once(TestUtilities::g_debugger_initialize_flag,
+                   []() { Debugger::Initialize(nullptr); });
+    ArchSpec arch("x86_64-apple-macosx-");
+    Platform::SetHostPlatform(
+        PlatformRemoteMacOSX::CreateInstance(true, &arch));
+  }
+  void TearDown() override {
+    PlatformMacOSX::Terminate();
+    HostInfo::Terminate();
+    FileSystem::Terminate();
+  }
+};
+} // namespace
+
+TEST_F(SourceManagerFileTest, MissingFileWithModuleListLocked) {
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  ArchSpec arch("x86_64-apple-macosx-");
+  TargetSP target_sp;
+  PlatformSP platform_sp;
+  debugger_sp->GetTargetList().CreateTarget(
+      *debugger_sp, "", arch, eLoadDependentsNo, platform_sp, target_sp);
+  ASSERT_TRUE(target_sp);
+
+  {
+    // A file that isn't on disk is looked up in the target's modules. That
+    // locks the module list mutex, which the caller may already hold.
+    std::lock_guard<std::recursive_mutex> guard(
+        target_sp->GetImages().GetMutex());
+    SourceManager::File file(
+        std::make_shared<SupportFile>(FileSpec("/nonexistent/file.c")),
+        target_sp);
+    EXPECT_EQ(file.GetTimestamp(), llvm::sys::TimePoint<>());
+  }
+
+  Debugger::Destroy(debugger_sp);
 }

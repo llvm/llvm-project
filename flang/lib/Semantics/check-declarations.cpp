@@ -70,6 +70,8 @@ private:
       const Symbol &proc, const Symbol *interface, const WithPassArg &);
   void CheckProcBinding(const Symbol &, const ProcBindingDetails &);
   void CheckObjectEntity(const Symbol &, const ObjectEntityDetails &);
+  void AttachDirectiveSource(
+      parser::Message *, const Symbol &, SemanticsContext::SymbolDirective);
   void CheckPointerInitialization(const Symbol &);
   void CheckArraySpec(const Symbol &, const ArraySpec &);
   void CheckProcEntity(const Symbol &, const ProcEntityDetails &);
@@ -782,6 +784,28 @@ void CheckHelper::CheckAssumedTypeEntity( // C709
   }
 }
 
+// Attaches the location of the directive that applies to the symbol to a
+// message about that directive, which is reported at the declaration.
+void CheckHelper::AttachDirectiveSource(parser::Message *message,
+    const Symbol &symbol, SemanticsContext::SymbolDirective directive) {
+  if (!message) {
+    return; // no error was reported, or the warning is disabled
+  }
+  auto source{context_.GetSymbolDirectiveSource(symbol, directive)};
+  if (!source && directive == SemanticsContext::SymbolDirective::IgnoreTKR) {
+    // !DIR$ IGNORE_TKR without names applies to every dummy argument, and is
+    // noted on the subprogram.
+    if (const Symbol *ownerSymbol{symbol.owner().symbol()}) {
+      source = context_.GetSymbolDirectiveSource(*ownerSymbol, directive);
+    }
+  }
+  // When the directive is the only declaration of the name, the message is
+  // already at the directive.
+  if (source && source->begin() != symbol.name().begin()) {
+    message->Attach(*source, "!DIR$ IGNORE_TKR directive"_en_US);
+  }
+}
+
 void CheckHelper::CheckObjectEntity(
     const Symbol &symbol, const ObjectEntityDetails &details) {
   CheckSymbolType(symbol);
@@ -1000,14 +1024,27 @@ void CheckHelper::CheckObjectEntity(
       bool inModuleProc{ownerSymbol && IsModuleProcedure(*ownerSymbol)};
       bool inExplicitExternalInterface{
           InInterface() && !IsSeparateModuleProcedureInterface(ownerSymbol)};
+      auto atDirective{[&](parser::Message *message) {
+        AttachDirectiveSource(
+            message, symbol, SemanticsContext::SymbolDirective::IgnoreTKR);
+      }};
+      // A message about the R flag points at the directive that set it. When
+      // the directive that names the dummy argument did not, the directive
+      // without names did, and that one is noted on the subprogram.
+      auto atRankDirective{[&](parser::Message *message) {
+        bool isNamed{details.ignoreTKR().test(common::IgnoreTKR::Rank)};
+        AttachDirectiveSource(message,
+            isNamed || !ownerSymbol ? symbol : *ownerSymbol,
+            SemanticsContext::SymbolDirective::IgnoreTKR);
+      }};
       if (!InInterface() && !inModuleProc) {
-        messages_.Say(
-            "!DIR$ IGNORE_TKR may apply only in an interface or a module procedure"_err_en_US);
+        atDirective(messages_.Say(
+            "!DIR$ IGNORE_TKR may apply only in an interface or a module procedure"_err_en_US));
       }
       if (ownerSymbol && ownerSymbol->attrs().test(Attr::ELEMENTAL) &&
           details.ignoreTKR().test(common::IgnoreTKR::Rank)) {
-        messages_.Say(
-            "!DIR$ IGNORE_TKR(R) may not apply in an ELEMENTAL procedure"_err_en_US);
+        atDirective(messages_.Say(
+            "!DIR$ IGNORE_TKR(R) may not apply in an ELEMENTAL procedure"_err_en_US));
       }
       // Descriptor based dummy args passed with ignore_tkr(c) are allowed
       // to have type/kind/rank differences
@@ -1016,29 +1053,31 @@ void CheckHelper::CheckObjectEntity(
         if (IsAllocatableOrObjectPointer(&symbol) &&
             !ignoreTKR.test(common::IgnoreTKR::Pointer)) {
           if (inExplicitExternalInterface) {
-            Warn(common::UsageWarning::IgnoreTKRUsage,
-                "!DIR$ IGNORE_TKR should not apply to an allocatable or pointer"_warn_en_US);
+            atDirective(Warn(common::UsageWarning::IgnoreTKRUsage,
+                "!DIR$ IGNORE_TKR should not apply to an allocatable or pointer"_warn_en_US));
           } else {
-            messages_.Say(
-                "!DIR$ IGNORE_TKR may not apply to an allocatable or pointer"_err_en_US);
+            atDirective(messages_.Say(
+                "!DIR$ IGNORE_TKR may not apply to an allocatable or pointer"_err_en_US));
           }
         } else if (ignoreTKR.test(common::IgnoreTKR::Rank)) {
           if (ignoreTKR.count() == 1 && IsAssumedRank(symbol)) {
-            Warn(common::UsageWarning::IgnoreTKRUsage,
-                "!DIR$ IGNORE_TKR(R) is not meaningful for an assumed-rank array"_warn_en_US);
+            atDirective(Warn(common::UsageWarning::IgnoreTKRUsage,
+                "!DIR$ IGNORE_TKR(R) is not meaningful for an assumed-rank array"_warn_en_US));
           } else if (inExplicitExternalInterface) {
-            Warn(common::UsageWarning::IgnoreTKRUsage,
-                "!DIR$ IGNORE_TKR(R) should not apply to a dummy argument passed via descriptor"_warn_en_US);
+            atRankDirective(Warn(common::UsageWarning::IgnoreTKRUsage,
+                "!DIR$ IGNORE_TKR(R) should not apply to a dummy argument passed via descriptor"_warn_en_US));
           } else {
-            messages_.Say(
-                "!DIR$ IGNORE_TKR(R) may not apply to a dummy argument passed via descriptor"_err_en_US);
+            atRankDirective(messages_.Say(
+                "!DIR$ IGNORE_TKR(R) may not apply to a dummy argument passed via descriptor"_err_en_US));
           }
         }
       }
     }
   } else if (!details.ignoreTKR().empty()) {
-    messages_.Say(
-        "!DIR$ IGNORE_TKR directive may apply only to a dummy data argument"_err_en_US);
+    AttachDirectiveSource(
+        messages_.Say(
+            "!DIR$ IGNORE_TKR directive may apply only to a dummy data argument"_err_en_US),
+        symbol, SemanticsContext::SymbolDirective::IgnoreTKR);
   }
   if (InElemental()) {
     if (details.isDummy()) { // C15100

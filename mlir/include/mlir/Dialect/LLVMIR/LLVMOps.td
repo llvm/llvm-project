@@ -1492,7 +1492,8 @@ def LLVM_GlobalOp : LLVM_Op<"mlir.global",
     OptionalAttr<DIGlobalVariableExpressionArrayAttr>:$dbg_exprs,
     DefaultValuedAttr<Visibility, "mlir::LLVM::Visibility::Default">:$visibility_,
     OptionalAttr<ArrayAttr>:$target_specific_attrs,
-    OptionalAttr<StrAttr>:$sym_visibility
+    OptionalAttr<StrAttr>:$sym_visibility,
+    OptionalAttr<StrAttr>:$partition
   );
   let summary = "LLVM dialect global.";
   let description = [{
@@ -2226,7 +2227,8 @@ def LLVM_LLVMFuncOp : LLVM_Op<"func", [
     OptionalAttr<UWTableKindAttr>:$uwtable_kind,
     OptionalAttr<BoolAttr>:$use_sample_profile,
     OptionalAttr<BoolAttr>:$disable_tail_calls,
-    OptionalAttr<StrAttr>:$sample_profile_suffix_elision_policy
+    OptionalAttr<StrAttr>:$sample_profile_suffix_elision_policy,
+    OptionalAttr<StrAttr>:$partition
   );
 
   let regions = (region AnyRegion:$body);
