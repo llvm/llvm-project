@@ -122,8 +122,8 @@ clang++ -fsycl -fno-gpu-rdc -c a.cpp b.cpp
 clang++ -fsycl a.o b.o -o app
 ```
 
-`-fsycl` option passed to link stage in the example above is needed only to
-provide SYCL header paths and SYCL runtime library for linking.
+The `-fsycl` option passed to the link stage in the example above is needed only to
+provide SYCL header paths and the SYCL runtime library for linking.
 
 In this mode, device code can only call `SYCL_EXTERNAL` functions that are
 defined in the same translation unit, and `__CLANG_RDC__` is not defined.
