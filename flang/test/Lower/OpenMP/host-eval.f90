@@ -539,3 +539,24 @@ subroutine distribute_parallel_do_with_assignment()
   !$omp end distribute parallel do
   !$omp end target teams
 end subroutine distribute_parallel_do_with_assignment
+
+! BOTH-LABEL: func.func @_QPtarget_parallel_do_reduction_lastprivate
+subroutine target_parallel_do_reduction_lastprivate(n, x)
+  integer :: n, x, i
+
+  ! The lastprivate check must use the loop-entry bound and step, not the
+  ! reduction-private copy of n.
+  ! HOST: omp.target
+  ! HOST-SAME: host_eval({{[^,]*}} -> %{{[[:alnum:]_]+}}, {{[^,]*}} -> %[[UB:[[:alnum:]_]+]],
+  ! HOST-SAME: {{[^,]*}} -> %[[STEP:[[:alnum:]_]+]] : i32, i32, i32)
+  ! HOST: omp.loop_nest (%[[IV:[[:alnum:]_]+]]) : i32 = (%{{.*}}) to (%[[UB]]) inclusive step (%[[STEP]]) {
+  ! DEVICE: omp.loop_nest (%[[IV:[[:alnum:]_]+]]) : i32 = (%{{.*}}) to (%[[UB:[[:alnum:]_]+]]) inclusive step (%[[STEP:[[:alnum:]_]+]]) {
+  ! BOTH: %[[NEXT:.*]] = arith.addi %[[IV]], %[[STEP]] : i32
+  ! BOTH: arith.cmpi sgt, %[[NEXT]], %[[UB]] : i32
+  ! BOTH: fir.if
+  ! BOTH: fir.store %[[NEXT]] to
+  !$omp target parallel do reduction(min:n) lastprivate(x) map(tofrom:n,x)
+  do i = 1, n
+    x = i
+  end do
+end subroutine target_parallel_do_reduction_lastprivate

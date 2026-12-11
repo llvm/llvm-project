@@ -9856,6 +9856,10 @@ extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
             (void)found;
             assert(found && "unsupported host_eval use");
           })
+          .Case([&](arith::AddIOp) {})
+          .Case([&](arith::CmpIOp) {})
+          .Case([&](LLVM::AddOp) {})
+          .Case([&](LLVM::ICmpOp) {})
           .DefaultUnreachable("unsupported host_eval use");
     }
   }
