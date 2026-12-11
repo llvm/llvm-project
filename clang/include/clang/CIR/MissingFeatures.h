@@ -131,12 +131,10 @@ struct MissingFeatures {
   static bool addressPointerAuthInfo() { return false; }
 
   // Atomic
-  static bool atomicExpr() { return false; }
   static bool atomicInfo() { return false; }
   static bool atomicInfoGetAtomicPointer() { return false; }
   static bool atomicInfoGetAtomicAddress() { return false; }
   static bool atomicSyncScopeID() { return false; }
-  static bool atomicTypes() { return false; }
   static bool atomicUseLibCall() { return false; }
   static bool atomicMicrosoftVolatile() { return false; }
   static bool atomicOpenMP() { return false; }
@@ -236,7 +234,6 @@ struct MissingFeatures {
   static bool fpConstraints() { return false; }
   static bool generateDebugInfo() { return false; }
   static bool getRuntimeFunctionDecl() { return false; }
-  static bool globalViewIntLowering() { return false; }
   static bool handleBuiltinICEArguments() { return false; }
   static bool incrementProfileCounter() { return false; }
   static bool insertBuiltinUnpredictable() { return false; }
@@ -265,7 +262,6 @@ struct MissingFeatures {
   static bool openMPLastprivateConditional() { return false; }
   static bool openMPNontemporalDecl() { return false; }
   static bool openMPRequiresUnifiedSharedMemory() { return false; }
-  static bool sycl() { return false; }
   static bool opTBAA() { return false; }
   static bool tbaaNewStructPath() { return false; }
   static bool peepholeProtection() { return false; }
@@ -313,7 +309,6 @@ struct MissingFeatures {
   static bool methodType() { return false; }
   static bool scalableVectors() { return false; }
   static bool unsizedTypes() { return false; }
-  static bool vectorType() { return false; }
 
   // Future CIR operations
   static bool callOp() { return false; }
