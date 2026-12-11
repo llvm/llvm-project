@@ -4466,8 +4466,6 @@ static Constant *ConstantFoldScalarCall4(StringRef Name,
     if (!Op1 || !Op2)
       return nullptr;
 
-    // A contractable operation that is folded on its own is not contracted,
-    // so the contractable operand does not affect the result.
     auto RM = nvvm::GetRoundingModeFromImmArg(Operands[2]);
     FPOp Opcode = IsFAdd ? FPOp::Add : FPOp::Mul;
     return nvvm::tryFoldNVVMFPConst(Ty, Opcode,
