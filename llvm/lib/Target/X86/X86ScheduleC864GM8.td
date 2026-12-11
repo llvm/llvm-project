@@ -1419,6 +1419,8 @@ defm : C4GM8WriteResFPPair<WriteVarBlendZ, [C4GM8FPU], 1, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteShuffle256, [C4GM8FPU01], 3>;
 defm : C4GM8WriteResFPPair<WriteVPMOV256, [C4GM8FPU02], 3>;
 defm : C4GM8WriteResFPPair<WriteVarShuffle256, [C4GM8FPU3, C4GM8FPU02], 2, [2, 2], 2>;
+def : SchedAlias<WriteCompressStore, WriteVarShuffle256Ld>;
+def : SchedAlias<WriteExpandLoad, WriteVarShuffle256Ld>;
 defm : C4GM8WriteResFPPair<WritePSADBW, [C4GM8FPU02], 3, [2], 1>;
 defm : C4GM8WriteResFPPair<WritePSADBWX, [C4GM8FPU02], 3, [2], 1>;
 defm : C4GM8WriteResFPPair<WritePSADBWY, [C4GM8FPU02], 3, [2], 1>;

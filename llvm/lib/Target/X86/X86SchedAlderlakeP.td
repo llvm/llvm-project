@@ -435,6 +435,8 @@ defm : ADLPWriteResPair<WriteVarBlendY, [ADLPPort00_01_05], 3, [3], 3, 7>;
 defm : X86WriteResPairUnsupported<WriteVarBlendZ>;
 defm : ADLPWriteResPair<WriteVarShuffle, [ADLPPort00, ADLPPort05], 3, [1, 1], 2, 8>;
 defm : ADLPWriteResPair<WriteVarShuffle256, [ADLPPort05], 3, [1], 1, 8>;
+def : SchedAlias<WriteCompressStore, WriteVarShuffle256Ld>;
+def : SchedAlias<WriteExpandLoad, WriteVarShuffle256Ld>;
 defm : ADLPWriteResPair<WriteVarShuffleX, [ADLPPort01_05], 1, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteVarShuffleY, [ADLPPort01_05], 1, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteVarShuffleZ>;

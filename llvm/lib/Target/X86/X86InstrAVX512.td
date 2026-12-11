@@ -10654,14 +10654,14 @@ multiclass compress_by_vec_width_common<bits<8> opc, X86VectorVTInfo _,
               (ins _.MemOp:$dst, _.RC:$src),
               OpcodeStr # "\t{$src, $dst|$dst, $src}",
               []>, EVEX_CD8<_.EltSize, CD8VT1>,
-              Sched<[sched.Folded]>;
+              Sched<[WriteCompressStore]>;
 
   def mrk : AVX5128I<opc, MRMDestMem, (outs),
               (ins _.MemOp:$dst, _.KRCWM:$mask, _.RC:$src),
               OpcodeStr # "\t{$src, $dst {${mask}}|$dst {${mask}}, $src}",
               []>,
               EVEX_K, EVEX_CD8<_.EltSize, CD8VT1>,
-              Sched<[sched.Folded]>;
+              Sched<[WriteCompressStore]>;
 }
 
 multiclass compress_by_vec_width_lowering<X86VectorVTInfo _, string Name> {
@@ -10725,7 +10725,7 @@ multiclass expand_by_vec_width<bits<8> opc, X86VectorVTInfo _,
               (ins _.MemOp:$src1), OpcodeStr, "$src1", "$src1",
               (null_frag)>,
             AVX5128IBase, EVEX_CD8<_.EltSize, CD8VT1>,
-            Sched<[sched.Folded, sched.ReadAfterFold]>;
+            Sched<[WriteExpandLoad, sched.ReadAfterFold]>;
 }
 
 multiclass expand_by_vec_width_lowering<X86VectorVTInfo _, string Name> {

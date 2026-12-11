@@ -636,6 +636,8 @@ defm : X86WriteResPairUnsupported<WriteVarBlendZ>;
 defm : C4GM4WriteResFPPair<WriteShuffle256, [C4GM4FPU01], 3>;
 defm : C4GM4WriteResFPPair<WriteVPMOV256, [C4GM4FPU01], 1>;
 defm : C4GM4WriteResFPPair<WriteVarShuffle256, [C4GM4FPU01], 2>;
+def : SchedAlias<WriteCompressStore, WriteVarShuffle256Ld>;
+def : SchedAlias<WriteExpandLoad, WriteVarShuffle256Ld>;
 defm : C4GM4WriteResFPPair<WritePSADBW, [C4GM4FPU0], 3>;
 defm : C4GM4WriteResFPPair<WritePSADBWX, [C4GM4FPU0], 3>;
 defm : C4GM4WriteResFPPair<WritePSADBWY, [C4GM4FPU0], 3>;
