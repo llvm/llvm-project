@@ -7641,13 +7641,27 @@ static unsigned getFAddWithNegOpcode(EVT VT, Intrinsic::ID IID,
   }
 }
 
+/// Returns true if \p N is a call of the fadd or fmul intrinsic \p IID that may
+/// be contracted.
+static bool isContractableFPArith(const SDNode *N, Intrinsic::ID IID) {
+  return N->getOpcode() == ISD::INTRINSIC_WO_CHAIN &&
+         N->getConstantOperandVal(0) == IID &&
+         static_cast<APFloat::roundingMode>(N->getConstantOperandVal(3)) ==
+             APFloat::rmNearestTiesToEven &&
+         N->getConstantOperandVal(4) == 1;
+}
+
 static SDValue combineFAddWithNeg(SDNode *N, SelectionDAG &DAG,
                                   Intrinsic::ID AddIntrinsicID,
                                   APFloat::roundingMode RoundingMode) {
   const EVT VT = N->getValueType(0);
-  const unsigned Opc = getFAddWithNegOpcode(VT, AddIntrinsicID, RoundingMode);
+  unsigned Opc = getFAddWithNegOpcode(VT, AddIntrinsicID, RoundingMode);
   if (!Opc)
     return SDValue();
+  // A contractable call gets its own node, so that the patterns can print it
+  // without .rn when contraction is allowed.
+  if (isContractableFPArith(N, Intrinsic::nvvm_fadd_ftz))
+    Opc = NVPTXISD::SUB_RN_FTZ_CONTRACTABLE;
 
   SDValue Op1 = N->getOperand(1);
   SDValue Op2 = N->getOperand(2);
@@ -7664,7 +7678,7 @@ static SDValue combineFAddWithNeg(SDNode *N, SelectionDAG &DAG,
     return SDValue();
   }
 
-  return DAG.getNode(Opc, SDLoc(N), VT, SubOp1, SubOp2);
+  return DAG.getNode(Opc, SDLoc(N), VT, SubOp1, SubOp2, N->getFlags());
 }
 
 static bool isSupportedFPArith(SDNode *N, const NVPTXSubtarget &STI,
@@ -7694,16 +7708,6 @@ static SDValue diagnoseUnsupportedFPArith(SDNode *N, SelectionDAG &DAG,
           VT.getEVTString() + " is not supported on this target",
       SDLoc(N).getDebugLoc()));
   return DAG.getPOISON(VT);
-}
-
-/// Returns true if \p N is a call of the fadd or fmul intrinsic \p IID that may
-/// be contracted.
-static bool isContractableFPArith(const SDNode *N, Intrinsic::ID IID) {
-  return N->getOpcode() == ISD::INTRINSIC_WO_CHAIN &&
-         N->getConstantOperandVal(0) == IID &&
-         static_cast<APFloat::roundingMode>(N->getConstantOperandVal(3)) ==
-             APFloat::rmNearestTiesToEven &&
-         N->getConstantOperandVal(4) == 1;
 }
 
 /// Fuses a contractable fmul.ftz that feeds a contractable fadd.ftz into
@@ -7761,16 +7765,6 @@ static SDValue combineIntrinsicWOChain(SDNode *N,
       return diagnoseUnsupportedFPArith(N, DCI.DAG, IID, RoundingMode);
     if (SDValue FMA = combineContractableFAddFTZ(N, DCI, STI, OptLevel))
       return FMA;
-    // When contraction is allowed, a contractable call is selected without a
-    // rounding modifier, including when an operand is negated, so keep the
-    // fneg for the patterns if it stays legal.
-    if (isContractableFPArith(N, Intrinsic::nvvm_fadd_ftz) &&
-        DCI.DAG.getTargetLoweringInfo().isOperationLegal(ISD::FNEG,
-                                                         N->getValueType(0)) &&
-        (N->getFlags().hasAllowContract() ||
-         STI.getTargetLowering()->allowFMA(DCI.DAG.getMachineFunction(),
-                                           OptLevel)))
-      return SDValue();
     return combineFAddWithNeg(N, DCI.DAG, IID, RoundingMode);
   }
   case Intrinsic::nvvm_spcompress:

@@ -353,8 +353,7 @@ define <2 x float> @muladd_ftz_v2f32(<2 x float> %a, <2 x float> %b, <2 x float>
 }
 
 ; Unfused contractable calls of the other types are printed without a rounding
-; modifier when contraction is allowed, except a sub of f32x2, whose fneg is not
-; legal.
+; modifier when contraction is allowed.
 define half @sub_add_mul_ftz_f16(half %a, half %b, half %c) {
 ; NOFMA-LABEL: sub_add_mul_ftz_f16(
 ; NOFMA:       {
@@ -447,7 +446,7 @@ define <2 x float> @sub_add_mul_ftz_v2f32(<2 x float> %a, <2 x float> %b, <2 x f
 ; FMA-NEXT:  // %bb.0:
 ; FMA-NEXT:    ld.param::func.b64 %rd1, [sub_add_mul_ftz_v2f32_param_0];
 ; FMA-NEXT:    ld.param::func.b64 %rd2, [sub_add_mul_ftz_v2f32_param_1];
-; FMA-NEXT:    sub.rn.ftz.f32x2 %rd3, %rd1, %rd2;
+; FMA-NEXT:    sub.ftz.f32x2 %rd3, %rd1, %rd2;
 ; FMA-NEXT:    ld.param::func.b64 %rd4, [sub_add_mul_ftz_v2f32_param_2];
 ; FMA-NEXT:    add.ftz.f32x2 %rd5, %rd3, %rd4;
 ; FMA-NEXT:    mul.ftz.f32x2 %rd6, %rd5, %rd1;
@@ -457,5 +456,38 @@ define <2 x float> @sub_add_mul_ftz_v2f32(<2 x float> %a, <2 x float> %b, <2 x f
   %s = call <2 x float> @llvm.nvvm.fadd.ftz.v2f32(<2 x float> %a, <2 x float> %nb, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
   %t = call <2 x float> @llvm.nvvm.fadd.ftz.v2f32(<2 x float> %s, <2 x float> %c, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
   %r = call <2 x float> @llvm.nvvm.fmul.ftz.v2f32(<2 x float> %t, <2 x float> %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+  ret <2 x float> %r
+}
+
+; The contract flag of the call is kept on the sub.
+define <2 x half> @sub_ftz_v2f16_contract(<2 x half> %a, <2 x half> %b) {
+; CHECK-LABEL: sub_ftz_v2f16_contract(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param::func.b32 %r1, [sub_ftz_v2f16_contract_param_0];
+; CHECK-NEXT:    ld.param::func.b32 %r2, [sub_ftz_v2f16_contract_param_1];
+; CHECK-NEXT:    sub.ftz.f16x2 %r3, %r1, %r2;
+; CHECK-NEXT:    st.param::func.b32 [func_retval0], %r3;
+; CHECK-NEXT:    ret;
+  %nb = fneg <2 x half> %b
+  %r = call contract <2 x half> @llvm.nvvm.fadd.ftz.v2f16(<2 x half> %a, <2 x half> %nb, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+  ret <2 x half> %r
+}
+
+define <2 x float> @sub_ftz_v2f32_contract(<2 x float> %a, <2 x float> %b) {
+; CHECK-LABEL: sub_ftz_v2f32_contract(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b64 %rd<4>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param::func.b64 %rd1, [sub_ftz_v2f32_contract_param_0];
+; CHECK-NEXT:    ld.param::func.b64 %rd2, [sub_ftz_v2f32_contract_param_1];
+; CHECK-NEXT:    sub.ftz.f32x2 %rd3, %rd1, %rd2;
+; CHECK-NEXT:    st.param::func.b64 [func_retval0], %rd3;
+; CHECK-NEXT:    ret;
+  %nb = fneg <2 x float> %b
+  %r = call contract <2 x float> @llvm.nvvm.fadd.ftz.v2f32(<2 x float> %a, <2 x float> %nb, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
   ret <2 x float> %r
 }
