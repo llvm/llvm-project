@@ -330,7 +330,7 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    mov w28, wzr
 ; CHECK-NEXT:    mov x4, x25
 ; CHECK-NEXT:    lsl x22, x8, #1
-; CHECK-NEXT:    mov x25, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    mov w25, #2 // =0x2
 ; CHECK-NEXT:    madd x8, x8, x3, x11
 ; CHECK-NEXT:    mov w24, w30
 ; CHECK-NEXT:    mov w3, #-7680 // =0xffffe200
@@ -347,9 +347,9 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:  .LBB0_35: // %for.inc505.us
 ; CHECK-NEXT:    // in Loop: Header=BB0_36 Depth=5
 ; CHECK-NEXT:    add x14, x14, #1
-; CHECK-NEXT:    adds x25, x25, #1
+; CHECK-NEXT:    subs x25, x25, #1
 ; CHECK-NEXT:    mov w24, wzr
-; CHECK-NEXT:    b.ne .LBB0_9
+; CHECK-NEXT:    b.eq .LBB0_9
 ; CHECK-NEXT:  .LBB0_36: // %for.body380.us
 ; CHECK-NEXT:    // Parent Loop BB0_4 Depth=1
 ; CHECK-NEXT:    // Parent Loop BB0_6 Depth=2

@@ -3,23 +3,23 @@
 
 target datalayout = "e-p:64:64-p1:64:64-n32:64-ni:1"
 
-; Replace eligible index exit tests with pointer comparisons.
+; Reuse an address or its index for eligible loop exits.
 
 define void @index_exit(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @index_exit(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 1016
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV3:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 1024, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP2:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[B]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[VA:%.*]] = load volatile <8 x i8>, ptr [[LSR_IV1]], align 1
 ; CHECK-NEXT:    [[VB:%.*]] = load volatile <8 x i8>, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 8
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[SCEVGEP]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 8
 ; CHECK-NEXT:    [[SCEVGEP2]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV3]], -8
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -46,14 +46,14 @@ define void @scalar_exit(ptr %a) {
 ; CHECK-LABEL: define void @scalar_exit(
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 31
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 32, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[SCEVGEP]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV1]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -75,17 +75,18 @@ exit:
 
 @array = global [32 x i8] zeroinitializer
 
-; A constant base can fold the end address into a constant expression.
+; A global base does not need a separate end pointer.
 define void @constant_base() {
 ; CHECK-LABEL: define void @constant_base() {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 32, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ @array, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[SCEVGEP]], getelementptr inbounds (i8, ptr @array, i64 31)
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV1]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -136,7 +137,7 @@ exit:
   ret void
 }
 
-; Preserve a comparison whose true successor leaves the loop.
+; There is no backedge to optimize on this path.
 define void @true_exits(ptr %a) {
 ; CHECK-LABEL: define void @true_exits(
 ; CHECK-SAME: ptr [[A:%.*]]) {
@@ -173,14 +174,14 @@ define void @unsigned_le_exit(ptr %a) {
 ; CHECK-LABEL: define void @unsigned_le_exit(
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 31
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 32, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[SCEVGEP1]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV1]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -205,17 +206,15 @@ define void @signed_lt_exit(ptr %a) {
 ; CHECK-LABEL: define void @signed_lt_exit(
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 3
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[A]], i64 -4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[A]], i64 -3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV3:%.*]] = phi ptr [ [[SCEVGEP4:%.*]], %[[LOOP]] ], [ [[SCEVGEP2]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV2:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 8, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[LSR_IV3]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[SCEVGEP4]] = getelementptr i8, ptr [[LSR_IV3]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV2]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -239,17 +238,15 @@ define void @signed_le_exit(ptr %a) {
 ; CHECK-LABEL: define void @signed_le_exit(
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[A]], i64 -4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[A]], i64 -3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV3:%.*]] = phi ptr [ [[SCEVGEP4:%.*]], %[[LOOP]] ], [ [[SCEVGEP2]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV2:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 9, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[LSR_IV3]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[SCEVGEP4]] = getelementptr i8, ptr [[LSR_IV3]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV2]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -274,14 +271,14 @@ define void @swapped_unsigned_gt_exit(ptr %a) {
 ; CHECK-LABEL: define void @swapped_unsigned_gt_exit(
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 31
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 32, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[SCEVGEP]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV1]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -305,17 +302,15 @@ define void @swapped_signed_ge_exit(ptr %a) {
 ; CHECK-LABEL: define void @swapped_signed_ge_exit(
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 3
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[A]], i64 -4
-; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[A]], i64 -3
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV3:%.*]] = phi ptr [ [[SCEVGEP4:%.*]], %[[LOOP]] ], [ [[SCEVGEP2]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV2:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 8, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LOOP]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV]], align 1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[LSR_IV3]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 1
-; CHECK-NEXT:    [[SCEVGEP4]] = getelementptr i8, ptr [[LSR_IV3]], i64 1
+; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i64 [[LSR_IV2]], -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void

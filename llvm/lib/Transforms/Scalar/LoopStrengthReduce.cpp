@@ -2210,8 +2210,8 @@ class LSRInstance {
   ICmpInst *OptimizeLoopTermCondToEquality(ICmpInst *Cond,
                                            IVStrideUse *&CondUse,
                                            BasicBlock *ExitingBlock);
-  bool OptimizeLoopTermCondToPointer(ICmpInst *Cond, IVStrideUse *&CondUse,
-                                     BasicBlock *ExitingBlock);
+  IVStrideUse *OptimizeIndexedLoopExit(ICmpInst *Cond, IVStrideUse &CondUse,
+                                       CondBrInst *Br);
   void OptimizeLoopTermCond();
 
   void ChainInstruction(Instruction *UserInst, Instruction *IVOper,
@@ -2529,120 +2529,150 @@ ICmpInst *LSRInstance::OptimizeLoopTermCondToEquality(
   return NewCond;
 }
 
-/// Rewrite an increasing loop's relational exit test as a pointer comparison.
-/// Compare the next address with the address on the final iteration so the
-/// induction variable needs no register of its own inside the loop.
-bool LSRInstance::OptimizeLoopTermCondToPointer(ICmpInst *Cond,
-                                                IVStrideUse *&CondUse,
-                                                BasicBlock *ExitingBlock) {
-  // Match signed and unsigned < or <= with the IV on the left.
-  Value *IVOperand = CondUse->getOperandValToReplace();
-  auto Pred = Cond->getPredicate();
-  if (IVOperand == Cond->getOperand(1))
-    Pred = ICmpInst::getSwappedPredicate(Pred);
-  Pred = ICmpInst::getSignedPredicate(Pred);
+/// Rewrite the latch test to reuse an address or its index. Return the IV use
+/// to post-increment, or null when comparing the incremented pointer.
+IVStrideUse *LSRInstance::OptimizeIndexedLoopExit(ICmpInst *Cond,
+                                                  IVStrideUse &CondUse,
+                                                  CondBrInst *Br) {
+  if (!L->isInnermost() || AMK == TTI::AMK_PostIndexed ||
+      HardwareLoopProfitable || TTI.hasBranchDivergence() || !Cond->hasOneUse())
+    return &CondUse;
 
-  // Preserve post-index addressing, hardware loops and GPU exits.
-  if (AMK == TTI::AMK_PostIndexed || HardwareLoopProfitable ||
-      TTI.hasBranchDivergence())
-    return false;
+  auto ExitPred =
+      L->contains(Br->getSuccessor(0)) ? ICmpInst::ICMP_NE : ICmpInst::ICMP_EQ;
+  if (Cond->getInversePredicate() == ExitPred)
+    return &CondUse;
 
-  // Use the last address only with a single latch exit.
-  auto *TermBr = cast<CondBrInst>(ExitingBlock->getTerminator());
-  if ((Pred != ICmpInst::ICMP_SLT && Pred != ICmpInst::ICMP_SLE) ||
-      ExitingBlock != L->getLoopLatch() ||
-      L->getExitingBlock() != ExitingBlock ||
-      !L->contains(TermBr->getSuccessor(0)))
-    return false;
+  Value *Index = CondUse.getOperandValToReplace();
+  Value *Bound = Cond->getOperand(Index == Cond->getOperand(0) ? 1 : 0);
+  if (!Index->getType()->isIntegerTy() || !L->isLoopInvariant(Bound))
+    return &CondUse;
 
-  const auto *AR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(IVOperand));
+  // The comparison may use the index or its increment.
+  BasicBlock *Latch = Br->getParent();
+  auto Phis = L->getHeader()->phis();
+  auto It = find_if(Phis, [&](PHINode &P) {
+    return &P == Index || P.getIncomingValueForBlock(Latch) == Index;
+  });
+  if (It == Phis.end())
+    return &CondUse;
+  PHINode *IV = &*It;
+  auto *AR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(IV));
   if (!AR || AR->getLoop() != L || !AR->isAffine())
-    return false;
-  const auto *Step = dyn_cast<SCEVConstant>(AR->getStepRecurrence(SE));
-  if (!Step || !Step->getAPInt().isStrictlyPositive())
-    return false;
+    return &CondUse;
+  auto *Step = dyn_cast<SCEVConstant>(AR->getStepRecurrence(SE));
+  if (!Step || Step->isZero())
+    return &CondUse;
 
-  // The comparison may use the PHI or its increment.
-  PHINode *IV = nullptr;
-  for (PHINode &P : L->getHeader()->phis()) {
-    if (!P.getType()->isIntegerTy())
-      continue;
-    const auto *PhiAR = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(&P));
-    if (!PhiAR || (PhiAR != AR && PhiAR->getPostIncExpr(SE) != AR))
-      continue;
-    IV = &P;
-    AR = PhiAR;
-    break;
-  }
-  if (!IV)
-    return false;
-
-  // Require direct GEP, increment and exit uses of the index.
-  Value *Inc = IV->getIncomingValueForBlock(ExitingBlock);
-  auto IsOtherUse = [&](User *U) {
-    return U != IV && U != Inc && U != Cond && !isa<GetElementPtrInst>(U);
+  bool IsEquality = Cond->isEquality();
+  Value *Inc = IV->getIncomingValueForBlock(Latch);
+  unsigned NumGEPs = 0;
+  auto IsIndexUse = [&](User *U) {
+    if (U == IV || U == Inc || U == Cond)
+      return true;
+    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    if (!GEP)
+      return false;
+    ++NumGEPs;
+    // For equality exits, require memory users that dominate the latch.
+    return !IsEquality ||
+           (L->isLoopInvariant(GEP->getPointerOperand()) &&
+            all_of(GEP->users(), [&](User *V) {
+              auto *I = cast<Instruction>(V);
+              return I->mayReadOrWriteMemory() && DT.dominates(I, Br);
+            }));
   };
-  if (any_of(IV->users(), IsOtherUse) || any_of(Inc->users(), IsOtherUse))
-    return false;
+  if (!all_of(IV->users(), IsIndexUse) || !all_of(Inc->users(), IsIndexUse) ||
+      (IsEquality && NumGEPs < 2))
+    return &CondUse;
 
-  const SCEV *ExitCount = SE.getExitCount(L, ExitingBlock);
-  if (isa<SCEVCouldNotCompute>(ExitCount))
-    return false;
-
-  // Keep the exit count below the recurrence's period.
-  const APInt &StepValue = Step->getAPInt();
-  unsigned RecurrencePeriodLog2 =
-      StepValue.getBitWidth() - StepValue.countr_zero();
-  if (!SE.getUnsignedRangeMax(ExitCount).isIntN(RecurrencePeriodLog2))
-    return false;
-
-  // Find an inbounds byte GEP with a base available before the loop.
-  Instruction *PreheaderTerm = L->getLoopPreheader()->getTerminator();
-  GetElementPtrInst *AddrGEP = nullptr;
+  const DataLayout &DL = SE.getDataLayout();
+  Instruction *IP = L->getLoopPreheader()->getTerminator();
+  const Loop *Parent = L->getParentLoop();
+  GetElementPtrInst *Addr = nullptr;
   for (User *U : IV->users()) {
     auto *GEP = dyn_cast<GetElementPtrInst>(U);
-    if (!GEP || !GEP->isInBounds() ||
-        SE.getDataLayout().isNonIntegralPointerType(GEP->getType()) ||
-        GEP->getNumIndices() != 1 ||
-        !GEP->getSourceElementType()->isIntegerTy(8) ||
-        GEP->getOperand(1) != IV ||
-        IV->getType()->getIntegerBitWidth() !=
-            SE.getDataLayout().getIndexTypeSizeInBits(GEP->getType()) ||
-        !DT.dominates(GEP, TermBr) ||
-        !DT.dominates(GEP->getPointerOperand(), PreheaderTerm))
+    if (!GEP || GEP->getNumIndices() != 1 || GEP->getOperand(1) != IV ||
+        DL.isNonIntegralPointerType(GEP->getType()) ||
+        IV->getType() != DL.getIndexType(GEP->getType()) ||
+        DL.getTypeAllocSize(GEP->getSourceElementType()).isScalable() ||
+        !DT.dominates(GEP, Br) || !DT.dominates(GEP->getPointerOperand(), IP))
       continue;
-    AddrGEP = GEP;
+    // Avoid computing a new end pointer on each outer iteration.
+    if (IsEquality && Parent &&
+        !Parent->isLoopInvariant(GEP->getPointerOperand()))
+      continue;
+    Addr = GEP;
     break;
   }
-  if (!AddrGEP)
-    return false;
+  if (!Addr)
+    return &CondUse;
 
-  LLVM_DEBUG(dbgs() << "  Rewriting loop exit to compare " << *AddrGEP
-                    << " against its last value\n");
+  // Keep the index if the target can fold a register offset.
+  bool UseIndex =
+      TTI.isLegalAddressingMode(Type::getInt8Ty(Cond->getContext()), nullptr, 0,
+                                true, 1, Addr->getPointerAddressSpace());
+  if (UseIndex && IsEquality)
+    return &CondUse;
 
-  // Form the limit from the last iteration's inbounds GEP.
-  const SCEV *ExitIndex = AR->evaluateAtIteration(ExitCount, SE);
-  Value *ExitIndexV =
-      Rewriter.expandCodeFor(ExitIndex, IV->getType(), PreheaderTerm);
-  IRBuilder<> Builder(PreheaderTerm);
-  Type *I8Ty = AddrGEP->getSourceElementType();
-  auto *End = Builder.CreateInBoundsGEP(I8Ty, AddrGEP->getPointerOperand(),
-                                        ExitIndexV, "lsr.end");
+  Type *ElemTy = Addr->getSourceElementType();
+  uint64_t Size = DL.getTypeAllocSize(ElemTy).getFixedValue();
+  const SCEV *Count = nullptr;
+  // Odd sizes preserve equality modulo the index width. Otherwise prove that
+  // the tested value cannot repeat before the exit.
+  if (!IsEquality || !(Size & 1)) {
+    if (L->getExitingBlock() != Latch)
+      return &CondUse;
+    Count = SE.getExitCount(L, Latch);
+    APInt Stride = UseIndex ? Step->getAPInt() : Step->getAPInt() * Size;
+    unsigned PeriodBits = Stride.getBitWidth() - Stride.countr_zero();
+    if (isa<SCEVCouldNotCompute>(Count) || Count->isZero() || Stride.isZero() ||
+        !SE.getUnsignedRangeMax(Count).isIntN(PeriodBits))
+      return &CondUse;
+  }
 
-  Builder.SetInsertPoint(TermBr);
-  auto *Next = Builder.CreateGEP(
-      I8Ty, AddrGEP, ConstantInt::get(IV->getType(), StepValue), "lsr.next");
-  auto *NewCond = cast<ICmpInst>(
-      Builder.CreateICmp(ICmpInst::ICMP_ULE, Next, End, "lsr.exitcond"));
-  TermBr->setCondition(NewCond);
+  IRBuilder<> Pre(IP);
+  Value *End = Bound;
+  if (IsEquality) {
+    if (Index == IV)
+      End = Pre.CreateAdd(End, Step->getValue());
+  } else {
+    const SCEV *Limit = AR->evaluateAtIteration(Count, SE);
+    if (!UseIndex)
+      Limit = SE.getAddExpr(Limit, Step);
+    unsigned Budget = UseIndex ? 0 : SCEVCheapExpansionBudget.getValue();
+    if (!Rewriter.isSafeToExpandAt(Limit, IP) ||
+        Rewriter.isHighCostExpansion(Limit, L, Budget, &TTI, IP))
+      return &CondUse;
+    End = Rewriter.expandCodeFor(Limit, IV->getType(), IP);
+  }
 
-  // Removing the old comparison also removes its stride use.
-  if (Cond->use_empty())
-    Cond->eraseFromParent();
-  CondUse = &IU.AddUser(NewCond, Next);
-
+  Value *TestIV = IV;
+  if (!UseIndex) {
+    // Use the same concrete base even when no memory access would require it.
+    Value *Base = Addr->getPointerOperand();
+    if (!isGuaranteedNotToBeUndefOrPoison(Base, &AC, IP, &DT)) {
+      Base = Pre.CreateFreeze(Base);
+      Addr->setOperand(0, Base);
+    }
+    Addr->dropPoisonGeneratingFlags();
+    SE.forgetValue(Addr);
+    End = Pre.CreateGEP(ElemTy, Base, End, "lsr.end");
+    TestIV =
+        IRBuilder<>(Br).CreateGEP(ElemTy, Addr, Step->getValue(), "lsr.next");
+  }
+  auto *NewCond =
+      new ICmpInst(Br->getIterator(), ExitPred, TestIV, End, "lsr.exitcond");
+  NewCond->setDebugLoc(Cond->getDebugLoc());
+  Br->setCondition(NewCond);
+  Cond->eraseFromParent();
   Changed = true;
-  return true;
+  if (UseIndex)
+    return &IU.AddUser(NewCond, IV);
+
+  // Strength-reduce the address increment, not the pointer comparison.
+  IU.AddUser(cast<Instruction>(TestIV), Addr);
+  return nullptr;
 }
 
 /// Rewrite the loop's terminating condition if it uses a max computation.
@@ -2871,14 +2901,16 @@ LSRInstance::OptimizeLoopTermCond() {
     if (!DT.dominates(ExitingBlock, LatchBlock))
       continue;
 
-    if (auto *Cmp = dyn_cast<ICmpInst>(Cond))
+    if (auto *Cmp = dyn_cast<ICmpInst>(Cond)) {
       Cond = OptimizeLoopTermCondToEquality(Cmp, CondUse, ExitingBlock);
-
-    // A pointer exit comparison already uses the value of the next iteration,
-    // so there is nothing left to post-increment.
-    if (auto *Cmp = dyn_cast<ICmpInst>(Cond))
-      if (OptimizeLoopTermCondToPointer(Cmp, CondUse, ExitingBlock))
-        continue;
+      if (Cond == Cmp && ExitingBlock == LatchBlock &&
+          TermBr->getCondition() == Cmp) {
+        CondUse = OptimizeIndexedLoopExit(Cmp, *CondUse, TermBr);
+        if (!CondUse)
+          continue;
+        Cond = CondUse->getUser();
+      }
+    }
 
     // Conservatively avoid trying to use the post-inc value in non-latch
     // exits if there may be pre-inc users in intervening blocks.

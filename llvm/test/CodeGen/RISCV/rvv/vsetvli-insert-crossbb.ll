@@ -1124,7 +1124,7 @@ define i32 @pre_ratio_only_loop_m1(ptr %weights, ptr %input, i32 %bias) nounwind
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    addi a3, a1, 1016
+; CHECK-NEXT:    addi a3, a1, 1024
 ; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
 ; CHECK-NEXT:  .LBB28_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
@@ -1135,7 +1135,7 @@ define i32 @pre_ratio_only_loop_m1(ptr %weights, ptr %input, i32 %bias) nounwind
 ; CHECK-NEXT:    vwmaccsu.vv v8, v12, v10
 ; CHECK-NEXT:    addi a1, a1, 8
 ; CHECK-NEXT:    addi a0, a0, 8
-; CHECK-NEXT:    bgeu a3, a1, .LBB28_1
+; CHECK-NEXT:    bne a1, a3, .LBB28_1
 ; CHECK-NEXT:  # %bb.2: # %for.cond.cleanup
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vmv.s.x v10, a2
@@ -1172,7 +1172,7 @@ define i32 @pre_ratio_only_loop_m2(ptr %weights, ptr %input, i32 %bias) nounwind
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    addi a3, a1, 1008
+; CHECK-NEXT:    addi a3, a1, 1024
 ; CHECK-NEXT:    vsetivli zero, 16, e16, m2, ta, ma
 ; CHECK-NEXT:  .LBB29_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
@@ -1183,7 +1183,7 @@ define i32 @pre_ratio_only_loop_m2(ptr %weights, ptr %input, i32 %bias) nounwind
 ; CHECK-NEXT:    vwmaccsu.vv v8, v12, v14
 ; CHECK-NEXT:    addi a1, a1, 16
 ; CHECK-NEXT:    addi a0, a0, 16
-; CHECK-NEXT:    bgeu a3, a1, .LBB29_1
+; CHECK-NEXT:    bne a1, a3, .LBB29_1
 ; CHECK-NEXT:  # %bb.2: # %for.cond.cleanup
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m4, ta, ma
 ; CHECK-NEXT:    vmv.s.x v12, a2

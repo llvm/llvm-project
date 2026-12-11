@@ -5,16 +5,16 @@
 define void @copy_words(ptr noundef %a, ptr noundef %b) {
 ; CHECK-LABEL: copy_words:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a2, 512
+; CHECK-NEXT:    addi a2, a1, 2047
+; CHECK-NEXT:    addi a2, a2, 1
 ; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
 ; CHECK-NEXT:  .LBB0_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vle32.v v8, (a0)
-; CHECK-NEXT:    addi a2, a2, -4
 ; CHECK-NEXT:    vse32.v v8, (a1)
 ; CHECK-NEXT:    addi a1, a1, 16
 ; CHECK-NEXT:    addi a0, a0, 16
-; CHECK-NEXT:    bnez a2, .LBB0_1
+; CHECK-NEXT:    bne a1, a2, .LBB0_1
 ; CHECK-NEXT:  # %bb.2: # %exit
 ; CHECK-NEXT:    ret
 entry:

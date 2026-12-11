@@ -8,15 +8,16 @@ define void @index_exit(ptr %a, ptr %b, i64 %n) {
 ; CHECK-LABEL: define void @index_exit(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 1016
+; CHECK-NEXT:    [[TMP0:%.*]] = freeze ptr [[B]]
+; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1024
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV2:%.*]] = phi ptr [ [[SCEVGEP2:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[B]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[TMP0]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[VA:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV2]], i64 8)
 ; CHECK-NEXT:    [[VB:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV1]], i64 8)
 ; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
-; CHECK-NEXT:    [[MORE:%.*]] = icmp ule ptr [[SCEVGEP3]], [[LSR_END]]
+; CHECK-NEXT:    [[MORE:%.*]] = icmp ne ptr [[SCEVGEP3]], [[LSR_END]]
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
 ; CHECK-NEXT:    [[SCEVGEP2]] = getelementptr i8, ptr [[LSR_IV2]], i64 8
 ; CHECK-NEXT:    br i1 [[MORE]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -44,20 +45,15 @@ define void @postinc_exit(ptr %a, ptr %b, i64 %n) {
 ; CHECK-LABEL: define void @postinc_exit(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[UMAX:%.*]] = call i64 @llvm.umax.i64(i64 [[N]], i64 8)
-; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[UMAX]], -1
-; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[TMP0]], -8
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[TMP1]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP2:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[B]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = getelementptr i8, ptr [[A]], i64 [[I]]
 ; CHECK-NEXT:    [[VA:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV1]], i64 8)
+; CHECK-NEXT:    [[LSR_IV:%.*]] = getelementptr i8, ptr [[B]], i64 [[I]]
 ; CHECK-NEXT:    [[VB:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV]], i64 8)
-; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 8
-; CHECK-NEXT:    [[MORE:%.*]] = icmp ule ptr [[SCEVGEP3]], [[LSR_END]]
-; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV]], i64 8
-; CHECK-NEXT:    [[SCEVGEP2]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
+; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 8
+; CHECK-NEXT:    [[MORE:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[MORE]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -126,15 +122,18 @@ define void @no_inbounds(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @no_inbounds(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = freeze ptr [[B]]
+; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1024
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV_NEXT:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[LSR_IV2:%.*]] = getelementptr i8, ptr [[A]], i64 [[LSR_IV_NEXT]]
+; CHECK-NEXT:    [[LSR_IV2:%.*]] = phi ptr [ [[SCEVGEP2:%.*]], %[[LOOP]] ], [ [[A]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[TMP0]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[VA:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV2]], i64 8)
-; CHECK-NEXT:    [[LSR_IV1:%.*]] = getelementptr i8, ptr [[B]], i64 [[LSR_IV_NEXT]]
 ; CHECK-NEXT:    [[VB:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV1]], i64 8)
-; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[LSR_IV_NEXT]], 8
-; CHECK-NEXT:    [[MORE:%.*]] = icmp ult i64 [[LSR_IV_NEXT]], 1016
+; CHECK-NEXT:    [[LSR_NEXT:%.*]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
+; CHECK-NEXT:    [[MORE:%.*]] = icmp ne ptr [[LSR_NEXT]], [[LSR_END]]
+; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV1]], i64 8
+; CHECK-NEXT:    [[SCEVGEP2]] = getelementptr i8, ptr [[LSR_IV2]], i64 8
 ; CHECK-NEXT:    br i1 [[MORE]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -161,17 +160,19 @@ define void @signed_exit(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @signed_exit(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 24
+; CHECK-NEXT:    [[TMP0:%.*]] = freeze ptr [[B]]
+; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr i8, ptr [[TMP0]], i64 32
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[TMP0]], i64 -8
 ; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[A]], i64 -8
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV3:%.*]] = phi ptr [ [[SCEVGEP4:%.*]], %[[LOOP]] ], [ [[SCEVGEP2]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP:%.*]], %[[LOOP]] ], [ [[B]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = phi ptr [ [[SCEVGEP3:%.*]], %[[LOOP]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[VA:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[LSR_IV3]], i64 8)
-; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 -8
 ; CHECK-NEXT:    [[VB:%.*]] = call <vscale x 4 x i8> @llvm.riscv.vle.nxv4i8.p0.i64(<vscale x 4 x i8> poison, ptr [[SCEVGEP1]], i64 8)
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ule ptr [[LSR_IV]], [[LSR_END]]
-; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV]], i64 8
+; CHECK-NEXT:    [[LSR_NEXT:%.*]] = getelementptr i8, ptr [[SCEVGEP1]], i64 8
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp ne ptr [[LSR_NEXT]], [[LSR_END]]
+; CHECK-NEXT:    [[SCEVGEP3]] = getelementptr i8, ptr [[SCEVGEP1]], i64 8
 ; CHECK-NEXT:    [[SCEVGEP4]] = getelementptr i8, ptr [[LSR_IV3]], i64 8
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
@@ -199,23 +200,22 @@ define void @descending_side_exit(ptr noundef %a, ptr noundef %b, i64 %start, i6
 ; CHECK-LABEL: define void @descending_side_exit(
 ; CHECK-SAME: ptr noundef [[A:%.*]], ptr noundef [[B:%.*]], i64 [[START:%.*]], i64 [[STOP:%.*]], ptr [[FLAG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub i64 [[STOP]], [[START]]
+; CHECK-NEXT:    [[LSR_END:%.*]] = getelementptr i8, ptr [[B]], i64 [[STOP]]
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[B]], i64 [[START]]
 ; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[A]], i64 [[START]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[LSR_IV3:%.*]] = phi ptr [ [[SCEVGEP4:%.*]], %[[LATCH:.*]] ], [ [[SCEVGEP2]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP1:%.*]], %[[LATCH]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LATCH]] ], [ [[TMP0]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi ptr [ [[SCEVGEP3:%.*]], %[[LATCH]] ], [ [[SCEVGEP]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load volatile i8, ptr [[LSR_IV3]], align 1
 ; CHECK-NEXT:    store volatile i8 [[V]], ptr [[LSR_IV]], align 1
 ; CHECK-NEXT:    [[EARLY:%.*]] = load volatile i1, ptr [[FLAG]], align 1
 ; CHECK-NEXT:    br i1 [[EARLY]], label %[[EXIT:.*]], label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i64 [[LSR_IV1]], 1
-; CHECK-NEXT:    [[SCEVGEP1]] = getelementptr i8, ptr [[LSR_IV]], i64 -1
+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[LSR_IV]], i64 -1
+; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp eq ptr [[SCEVGEP1]], [[LSR_END]]
+; CHECK-NEXT:    [[SCEVGEP3]] = getelementptr i8, ptr [[LSR_IV]], i64 -1
 ; CHECK-NEXT:    [[SCEVGEP4]] = getelementptr i8, ptr [[LSR_IV3]], i64 -1
-; CHECK-NEXT:    [[LSR_EXITCOND:%.*]] = icmp eq i64 [[LSR_IV_NEXT]], 0
 ; CHECK-NEXT:    br i1 [[LSR_EXITCOND]], label %[[EXIT]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
