@@ -6,7 +6,7 @@
 
 target triple = "hexagon"
 
-define dso_local void @f0() local_unnamed_addr #0 {
+define dso_local void @f0(<64 x i32> %a0) local_unnamed_addr #0 {
 b0:
   br i1 undef, label %b2, label %b1
 
@@ -16,7 +16,7 @@ b1:                                               ; preds = %b0
   %v2 = add nsw i32 %v1, -1
   %v3 = insertelement <64 x i32> undef, i32 %v2, i32 0
   %v4 = shufflevector <64 x i32> %v3, <64 x i32> undef, <64 x i32> zeroinitializer
-  %v5 = icmp ule <64 x i32> undef, %v4
+  %v5 = icmp ule <64 x i32> %a0, %v4
   %v6 = call <64 x i8> @llvm.masked.load.v64i8.p0(ptr nonnull undef, i32 1, <64 x i1> %v5, <64 x i8> undef)
   %v7 = lshr <64 x i8> %v6, <i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4, i8 4>
   %v8 = and <64 x i8> %v7, <i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1>
