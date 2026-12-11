@@ -5590,25 +5590,12 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
                              CFP->getValueAPF().bitcastToAPInt());
       return true;
     }
-    if (auto *CDS = dyn_cast<ConstantDataSequential>(Cst)) {
-      Type *Ty = CDS->getType();
-      if (Ty->isVectorTy()) {
-        Mask = APInt::getZero(Ty->getPrimitiveSizeInBits());
-        Type *EltTy = CDS->getElementType();
-        bool IsInteger = EltTy->isIntegerTy();
-        bool IsFP =
-            EltTy->isHalfTy() || EltTy->isFloatTy() || EltTy->isDoubleTy();
-        if (!IsInteger && !IsFP)
-          return false;
-        unsigned EltBits = EltTy->getPrimitiveSizeInBits();
-        for (unsigned I = 0, E = CDS->getNumElements(); I != E; ++I)
-          if (IsInteger)
-            Mask.insertBits(CDS->getElementAsAPInt(I), I * EltBits);
-          else
-            Mask.insertBits(CDS->getElementAsAPFloat(I).bitcastToAPInt(),
-                            I * EltBits);
-        return true;
-      }
+    if (auto *CDV = dyn_cast<ConstantDataVector>(Cst)) {
+      Mask = APInt::getZero(CDV->getType()->getPrimitiveSizeInBits());
+      unsigned EltBits = CDV->getElementType()->getPrimitiveSizeInBits();
+      for (unsigned I = 0, E = CDV->getNumElements(); I != E; ++I)
+        Mask.insertBits(CDV->getElementAsAPInt(I), I * EltBits);
+      return true;
     }
     return false;
   };
