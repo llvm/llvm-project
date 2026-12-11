@@ -4731,16 +4731,15 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
   >
 >;
 
-// The enumeration cases are ordered to match `llvm::CallingConv`. The values
-// are CIR-specific and are not in sync with `llvm::CallingConv` or
-// `clang::CallingConv`.
+// Keep these values in sync with llvm::CallingConv in llvm/IR/CallingConv.h.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
-  I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
-  I32EnumCase<"SpirFunction", 2, "spir_function">,
-  I32EnumCase<"SpirKernel", 3, "spir_kernel">,
-  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">,
-  I32EnumCase<"AArch64VectorCall", 5, "aarch64_vector_pcs">,
+  I32EnumCase<"PreserveNone", 21, "preserve_none">,
+  I32EnumCase<"PTXKernel", 71, "ptx_kernel">,
+  I32EnumCase<"SpirFunction", 75, "spir_function">,
+  I32EnumCase<"SpirKernel", 76, "spir_kernel">,
+  I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
+  I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;
@@ -4873,7 +4872,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_FuncInfoAttr>:$func_info,
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
-    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer
+    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
   );
 
   let regions = (region AnyRegion:$body);
@@ -5134,7 +5134,8 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
 
     The `element_align` attribute gives the element type's preferred
     alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie.
+    uses to size its array cookie. It is required when the operation has
+    an `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins
@@ -5143,20 +5144,17 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    I64Attr:$element_align
+    OptionalAttr<I64Attr>:$element_align
   );
 
-  let builders = [
-    OpBuilder<(ins "mlir::Value":$address,
-                   "mlir::FlatSymbolRefAttr":$delete_fn,
-                   "cir::UsualDeleteParamsAttr":$delete_params,
-                   "uint64_t":$element_align), [{
-      build($_builder, $_state, address, delete_fn, delete_params,
-            /*element_dtor=*/mlir::FlatSymbolRefAttr{},
-            /*dtor_may_throw=*/false,
-            $_builder.getI64IntegerAttr(element_align));
-    }]>
-  ];
+  let extraClassDeclaration = [{
+    /// Whether this operation reads an array cookie, which requires
+    /// 'element_align'.
+    bool hasArrayCookie() {
+      return getElementDtorAttr() ||
+             (getDeleteParamsAttr() && getDeleteParamsAttr().getSize());
+    }
+  }];
 
   let assemblyFormat = [{
     $address `:` qualified(type($address))
@@ -5164,7 +5162,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     (`delete_params` `` $delete_params^)?
     (`element_dtor` `(` $element_dtor^ `)`)?
     (`dtor_may_throw` $dtor_may_throw^)?
-    `element_align` `(` $element_align `)`
+    (`element_align` `(` $element_align^ `)`)?
     attr-dict
   }];
 

@@ -9,7 +9,7 @@
 #ifndef LLDB_SOURCE_PLUGINS_EXPRESSIONPARSER_CLANG_CLANGPERSISTENTVARIABLES_H
 #define LLDB_SOURCE_PLUGINS_EXPRESSIONPARSER_CLANG_CLANGPERSISTENTVARIABLES_H
 
-#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
 
 #include "ClangExpressionVariable.h"
 #include "ClangModulesDeclVendor.h"
@@ -48,14 +48,15 @@ public:
   lldb::ExpressionVariableSP
   CreatePersistentVariable(const lldb::ValueObjectSP &valobj_sp) override;
 
-  lldb::ExpressionVariableSP CreatePersistentVariable(
-      ExecutionContextScope *exe_scope, ConstString name,
-      const CompilerType &compiler_type, lldb::ByteOrder byte_order,
-      uint32_t addr_byte_size) override;
+  lldb::ExpressionVariableSP
+  CreatePersistentVariable(ExecutionContextScope *exe_scope, std::string name,
+                           const CompilerType &compiler_type,
+                           lldb::ByteOrder byte_order,
+                           uint32_t addr_byte_size) override;
 
   void RemovePersistentVariable(lldb::ExpressionVariableSP variable) override;
 
-  ConstString GetNextPersistentVariableName(bool is_error = false) override;
+  std::string GetNextPersistentVariableName(bool is_error = false) override;
 
   /// Returns the next file name that should be used for user expressions.
   std::string GetNextExprFileName() {
@@ -67,12 +68,12 @@ public:
   }
 
   std::optional<CompilerType>
-  GetCompilerTypeFromPersistentDecl(ConstString type_name) override;
+  GetCompilerTypeFromPersistentDecl(llvm::StringRef type_name) override;
 
-  void RegisterPersistentDecl(ConstString name, clang::NamedDecl *decl,
+  void RegisterPersistentDecl(llvm::StringRef name, clang::NamedDecl *decl,
                               std::shared_ptr<TypeSystemClang> ctx);
 
-  clang::NamedDecl *GetPersistentDecl(ConstString name);
+  clang::NamedDecl *GetPersistentDecl(llvm::StringRef name);
 
   void AddHandLoadedClangModule(ClangModulesDeclVendor::ModuleID module) {
     m_hand_loaded_clang_modules.push_back(module);
@@ -101,7 +102,7 @@ private:
     lldb::TypeSystemWP m_context;
   };
 
-  typedef llvm::DenseMap<const char *, PersistentDecl> PersistentDeclMap;
+  typedef llvm::StringMap<PersistentDecl> PersistentDeclMap;
   PersistentDeclMap
       m_persistent_decls; ///< Persistent entities declared by the user.
 

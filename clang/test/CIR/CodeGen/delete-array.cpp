@@ -27,7 +27,7 @@ void test_delete_array(int *ptr) {
 // CIR:     cir.cleanup.scope {
 // CIR:       cir.yield
 // CIR:     } cleanup normal {
-// CIR:       cir.call @_ZdaPv(%[[VOID_PTR]]) nothrow
+// CIR:       cir.call @_ZdaPv(%[[VOID_PTR]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}) -> ()
 // CIR:       cir.yield
 // CIR:     }
 // CIR:   }
@@ -37,7 +37,7 @@ void test_delete_array(int *ptr) {
 // LLVM:   %[[NOT_NULL:.*]] = icmp ne ptr %[[PTR]], null
 // LLVM:   br i1 %[[NOT_NULL]], label %[[DELETE_NOTNULL:.*]], label %[[DELETE_END:.*]]
 // LLVM: [[DELETE_NOTNULL]]:
-// LLVM:   call void @_ZdaPv(ptr %[[PTR]])
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[PTR]])
 // LLVM:   br label %[[DELETE_END]]
 // LLVM: [[DELETE_END]]:
 // LLVM:   ret void
@@ -47,7 +47,7 @@ void test_delete_array(int *ptr) {
 // OGCG:   %[[IS_NULL:.*]] = icmp eq ptr %[[PTR]], null
 // OGCG:   br i1 %[[IS_NULL]], label %[[DELETE_END:.*]], label %[[DELETE_NOT_NULL:.*]]
 // OGCG: [[DELETE_NOT_NULL]]:
-// OGCG:   call void @_ZdaPv(ptr {{.*}} %[[PTR]])
+// OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[PTR]])
 // OGCG:   br label %[[DELETE_END]]
 // OGCG: [[DELETE_END]]:
 // OGCG:   ret void
@@ -87,7 +87,7 @@ void test_simple_delete_array(SimpleArrDelete *ptr) {
 // LLVM:   %[[NOT_NULL:.*]] = icmp ne ptr %[[PTR]], null
 // LLVM:   br i1 %[[NOT_NULL]], label %[[DELETE_NOTNULL:.*]], label %[[DELETE_END:.*]]
 // LLVM: [[DELETE_NOTNULL]]:
-// LLVM:   call void @_ZN15SimpleArrDeletedaEPv(ptr %[[PTR]])
+// LLVM:   call void @_ZN15SimpleArrDeletedaEPv(ptr noundef %[[PTR]])
 // LLVM:   br label %[[DELETE_END]]
 // LLVM: [[DELETE_END]]:
 // LLVM:   ret void
@@ -151,7 +151,7 @@ void test_sized_array_delete(SizedArrayDelete *ptr) {
 // LLVM:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]], align 4
 // LLVM:   %[[ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // LLVM:   %[[TOTAL_SIZE:.*]] = add i64 %[[ARRAY_SIZE]], 8
-// LLVM:   call void @_ZN16SizedArrayDeletedaEPvm(ptr %[[ALLOC_PTR]], i64 %[[TOTAL_SIZE]])
+// LLVM:   call void @_ZN16SizedArrayDeletedaEPvm(ptr noundef %[[ALLOC_PTR]], i64 noundef %[[TOTAL_SIZE]])
 // LLVM:   br label %[[DELETE_END]]
 // LLVM: [[DELETE_END]]:
 // LLVM:   ret void
@@ -228,7 +228,7 @@ void test_delete_array_destructed(Destructed *ptr) {
 // CIR:       %[[ARRAY_SIZE:.*]] = cir.mul %[[ELEM_SIZE]], %[[NUM_ELEM]] : !u64i
 // CIR:       %[[COOKIE_SIZE:.*]] = cir.const #cir.int<8> : !u64i
 // CIR:       %[[TOTAL_SIZE:.*]] = cir.add %[[ARRAY_SIZE]], %[[COOKIE_SIZE]] : !u64i
-// CIR:       cir.call @_ZdaPvm(%[[VOID_PTR]], %[[TOTAL_SIZE]]) nothrow
+// CIR:       cir.call @_ZdaPvm(%[[VOID_PTR]], %[[TOTAL_SIZE]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:       cir.yield
 // CIR:     }
 // CIR:   }
@@ -261,7 +261,7 @@ void test_delete_array_destructed(Destructed *ptr) {
 // LLVM: [[CALL_DELETE]]:
 // LLVM:   %[[ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // LLVM:   %[[TOTAL_SIZE:.*]] = add i64 %[[ARRAY_SIZE]], 8
-// LLVM:   call void @_ZdaPvm(ptr %[[ALLOC_PTR]], i64 %[[TOTAL_SIZE]])
+// LLVM:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[TOTAL_SIZE]])
 // LLVM:   br label %{{.*}}
 // LLVM:   ret void
 
@@ -284,7 +284,7 @@ void test_delete_array_destructed(Destructed *ptr) {
 // OGCG: [[ARRAY_DESTROY_DONE1]]:
 // OGCG:   %[[ARRAY_SIZE:.*]] = mul i64 4, %[[NUM_ELEM]]
 // OGCG:   %[[TOTAL_SIZE:.*]] = add i64 %[[ARRAY_SIZE]], 8
-// OGCG:   call void @_ZdaPvm(ptr {{.*}} %[[ALLOC_PTR]], i64 {{.*}} %[[TOTAL_SIZE]])
+// OGCG:   call void @_ZdaPvm(ptr allocptr noundef %[[ALLOC_PTR]], i64 noundef %[[TOTAL_SIZE]])
 // OGCG:   br label %[[DELETE_END]]
 // OGCG: [[DELETE_END]]:
 // OGCG:   ret void

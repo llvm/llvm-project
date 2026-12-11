@@ -164,6 +164,25 @@ static bool isVOPD3F64OPYSrcHazard(const SIInstrInfo &TII,
   return false;
 }
 
+// In a VOPD3 whose OPX reads a 64-bit SGPR pair s[2n:2n+1] and whose OPY reads
+// s[2n], the hardware gives both sources one scalar slot. It then misses a
+// pending write of s[2n+1] by an earlier SALU or VALU instruction, and the
+// VOPD3 reads the old value. Only src0 of an OPX can be a 64-bit SGPR.
+// The check does not depend on the distance to that write, so passes that run
+// later cannot make it wrong.
+static bool isVOPD3OPYSGPRPairHazard(const SIInstrInfo &TII,
+                                     const MachineInstr &MIX,
+                                     const MachineInstr &MIY) {
+  if (!TII.getSubtarget().hasVOPD3OPYSGPRPairHazard())
+    return false;
+  const MachineOperand *Src0X = TII.getNamedOperand(MIX, AMDGPU::OpName::src0);
+  if (!Src0X || !Src0X->isReg() ||
+      !AMDGPU::SReg_64RegClass.contains(Src0X->getReg()))
+    return false;
+  const SIRegisterInfo &TRI = TII.getRegisterInfo();
+  return MIY.readsRegister(TRI.getSubReg(Src0X->getReg(), AMDGPU::sub0), &TRI);
+}
+
 static bool canMaterializeVOPDLiterals(const MachineFunction &MF) {
   // A free register cannot be found without liveness. A move also makes the
   // code longer, so a function which asked for small code keeps its literals.
@@ -190,7 +209,8 @@ static bool checkVOPDRegConstraints(
 
   if (IsVOPD3 && !ST.hasVOPD3())
     return false;
-  if (IsVOPD3 && isVOPD3F64OPYSrcHazard(TII, MIX, MIY))
+  if (IsVOPD3 && (isVOPD3F64OPYSrcHazard(TII, MIX, MIY) ||
+                  isVOPD3OPYSGPRPairHazard(TII, MIX, MIY)))
     return false;
   // Components which only map once src0 and src1 are commuted. The checks
   // below look at their operands as they will be after the commute.

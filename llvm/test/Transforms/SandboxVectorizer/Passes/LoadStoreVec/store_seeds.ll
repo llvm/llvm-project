@@ -380,9 +380,9 @@ define void @same_operand_load(ptr %gep0) {
 ; CHECK-LABEL: define void @same_operand_load(
 ; CHECK-SAME: ptr [[GEP0:%.*]]) {
 ; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP0]], align 4
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr [[GEP0]], i32 1
-; CHECK-NEXT:    store i32 [[LD]], ptr [[GEP0]], align 4, !sandboxvec [[META19:![0-9]+]]
-; CHECK-NEXT:    store i32 [[LD]], ptr [[GEP1]], align 4, !sandboxvec [[META19]]
+; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i32> poison, i32 [[LD]], i32 0, !sandboxvec [[META19:![0-9]+]]
+; CHECK-NEXT:    [[PACK1:%.*]] = insertelement <2 x i32> [[PACK]], i32 [[LD]], i32 1, !sandboxvec [[META19]]
+; CHECK-NEXT:    store <2 x i32> [[PACK1]], ptr [[GEP0]], align 4, !sandboxvec [[META19]]
 ; CHECK-NEXT:    ret void
 ;
   %ld = load i32, ptr %gep0

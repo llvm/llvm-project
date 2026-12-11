@@ -3884,10 +3884,12 @@ private:
   /// gets reported instead of miscompiled.
   ///
   /// This uses mlir::emitWarning rather than SemanticsContext::Warn:
-  /// SemanticsContext::EmitMessages runs once, immediately after semantic
+  /// Semantics::EmitMessages runs once, immediately after semantic
   /// analysis and before lowering ever starts (see FrontendAction.cpp and
-  /// bbc.cpp), so a Warn() call made here during lowering would be buffered
-  /// into the SemanticsContext's message list and never flushed to output.
+  /// bbc.cpp), so a Warn() call made here without an explicit buffer would go
+  /// into the SemanticsContext's message list and never be flushed to output.
+  /// Use mlir::emitWarning for immediate output, or pass getLoweringMessages()
+  /// to Warn() to honor Flang's warning flags and -Werror.
   void diagnoseSkippedEvaluations(
       llvm::ArrayRef<Fortran::lower::pft::Evaluation *> skipped) {
     for (Fortran::lower::pft::Evaluation *e : skipped) {
@@ -6795,7 +6797,8 @@ private:
     }
     if (!noOpenmp && !noParallelism && absent.empty())
       return;
-    std::string assumptions = noOpenmp ? "omp_no_openmp" : "";
+    std::string assumptions =
+        noOpenmp ? Fortran::lower::omp::noOpenMPAssumption.str() : "";
     if (noParallelism) {
       if (!assumptions.empty())
         assumptions += ',';
@@ -7669,13 +7672,21 @@ Fortran::lower::LoweringBridge::createFoldingContext() {
           getLanguageFeatures(), tempNames};
 }
 
-void Fortran::lower::LoweringBridge::lower(
-    const Fortran::parser::Program &prg,
-    const Fortran::semantics::SemanticsContext &semanticsContext) {
+mlir::LogicalResult
+Fortran::lower::LoweringBridge::lower(const Fortran::parser::Program &prg,
+                                      llvm::raw_ostream &diagnostics) {
   std::unique_ptr<Fortran::lower::pft::Program> pft =
       Fortran::lower::createPFT(prg, semanticsContext, getLoweringOptions());
   FirConverter converter{*this};
   converter.run(*pft);
+
+  auto &messages = converter.getLoweringMessages();
+  const bool warningsAreErrors = semanticsContext.warningsAreErrors();
+  messages.ResolveProvenances(semanticsContext.allCookedSources());
+  messages.Emit(diagnostics, semanticsContext.allCookedSources(),
+                /*echoSourceLines=*/true, &semanticsContext.languageFeatures(),
+                semanticsContext.maxErrors(), warningsAreErrors);
+  return mlir::failure(messages.AnyFatalError(warningsAreErrors));
 }
 
 void Fortran::lower::LoweringBridge::parseSourceFile(llvm::SourceMgr &srcMgr) {

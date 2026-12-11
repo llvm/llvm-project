@@ -2,14 +2,16 @@
 Test lldb-dap attach request
 """
 
+import os
 import subprocess
 import uuid
 from pathlib import Path
 
 from lldbsuite.test import lldbutil
 from lldbsuite.test.decorators import *
-from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
+from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase, DebugAdapterOptions
 from lldbsuite.test.tools.lldb_dap.types import *
+
 
 # Often fails on Arm/AArch64 Linux, but not specifically because of the
 # architecture, something in process scheduling can cause a massive (minutes)
@@ -67,7 +69,27 @@ class TestDAP_attach(DAPTestCaseBase):
         self.assertEqual(process_event.body.systemProcessId, proc.pid)
         self.verify_pid(proc)
 
-    @skipIfWindowsAndNoLLDBServer # The in process plugin cannot support this feature.
+    def test_by_name_not_a_file(self):
+        """Tests attaching by a process name that isn't a file lldb-dap can find."""
+        program = self.build_for_attach()
+        # Run lldb-dap in a different directory from the program, so the adapter does not
+        # resolve the program when creating the target.
+        adapter_cwd = self.getBuildArtifact("adapter_cwd")
+        os.makedirs(adapter_cwd)
+        adapter = self.create_debug_adapter(DebugAdapterOptions(cwd=adapter_cwd))
+        session = self.create_session(adapter)
+
+        proc = self.spawn(program=program)
+
+        process_event = session.attach(AttachArgs(program=Path(program).name))
+        self.assertEqual(process_event.body.systemProcessId, proc.pid)
+
+        # The process has its own target.
+        response = session.run_command("target list")
+        self.assertIn(f"pid={proc.pid}", response.body.result)
+        self.verify_pid(proc)
+
+    @skipIfWindowsAndNoLLDBServer  # The in process plugin cannot support this feature.
     def test_by_name_waitFor(self):
         """
         Tests waiting for, and attaching to a process by process name that
