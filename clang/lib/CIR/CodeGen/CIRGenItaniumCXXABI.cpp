@@ -248,11 +248,11 @@ private:
   bool constructorsAndDestructorsReturnThis() const override { return true; }
 };
 
-/// In classic-codegen this inherits from ARMCXXABI which which has
+/// In classic-codegen this inherits from ARMCXXABI which has
 /// some specific customization:
-/// -array cookie reads/inits/size
-/// -return-from-thunk,
-/// -ARM MethodPtr/GuardVar ABI
+/// - array cookie reads/inits/size
+/// - return-from-thunk,
+/// - ARM MethodPtr/GuardVar ABI
 /// None of which are implemented yet in CIR.
 class CIRGenAppleARM64CXXABI final : public CIRGenItaniumCXXABI {
 public:
