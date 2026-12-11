@@ -730,6 +730,8 @@ void DataSharingProcessor::privatizeSymbol(
     const semantics::Symbol *symToPrivatize,
     mlir::omp::PrivateClauseOps *clauseOps,
     std::optional<llvm::omp::Directive> dir, bool isLinear) {
+  lower::warnAlignmentIgnoredForPrivateCopy(converter, *symToPrivatize,
+                                            getSource(eval));
   if (!useDelayedPrivatization) {
     cloneSymbol(symToPrivatize);
     copyFirstPrivateSymbol(symToPrivatize);

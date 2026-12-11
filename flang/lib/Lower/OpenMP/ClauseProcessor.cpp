@@ -16,6 +16,7 @@
 #include "flang/Evaluate/tools.h"
 #include "flang/Lower/ConvertCall.h"
 #include "flang/Lower/ConvertExprToHLFIR.h"
+#include "flang/Lower/ConvertVariable.h"
 #include "flang/Lower/OpenMP/Clauses.h"
 #include "flang/Lower/PFTBuilder.h"
 #include "flang/Lower/Support/ReductionProcessor.h"
@@ -2463,7 +2464,8 @@ bool ClauseProcessor::processReduction(
   llvm::SmallVector<mlir::Attribute> modifiers;
   bool hasExplicitModifier = false;
   bool found = findRepeatableClause<omp::clause::Reduction>(
-      [&](const omp::clause::Reduction &clause, const parser::CharBlock &) {
+      [&](const omp::clause::Reduction &clause,
+          const parser::CharBlock &source) {
         llvm::SmallVector<mlir::Value> reductionVars;
         llvm::SmallVector<bool> reduceVarByRef;
         llvm::SmallVector<mlir::Attribute> reductionDeclSymbols;
@@ -2471,6 +2473,8 @@ bool ClauseProcessor::processReduction(
         collectReductionObjects(clause, reductionObjects);
         llvm::SmallVector<const semantics::Symbol *> reductionSyms =
             getObjectsSyms(reductionObjects);
+        for (const semantics::Symbol *sym : reductionSyms)
+          lower::warnAlignmentIgnoredForPrivateCopy(converter, *sym, source);
 
         auto mod = std::get<std::optional<ReductionModifier>>(clause.t);
         hasExplicitModifier |= mod.has_value();
@@ -2505,7 +2509,8 @@ bool ClauseProcessor::processTaskReduction(
     llvm::SmallVectorImpl<Object> &outReductionObjects,
     bool *hasUserDefinedReduction) const {
   return findRepeatableClause<omp::clause::TaskReduction>(
-      [&](const omp::clause::TaskReduction &clause, const parser::CharBlock &) {
+      [&](const omp::clause::TaskReduction &clause,
+          const parser::CharBlock &source) {
         llvm::SmallVector<mlir::Value> taskReductionVars;
         llvm::SmallVector<bool> taskReduceVarByRef;
         llvm::SmallVector<mlir::Attribute> taskReductionDeclSymbols;
@@ -2513,6 +2518,8 @@ bool ClauseProcessor::processTaskReduction(
         collectReductionObjects(clause, taskReductionObjects);
         llvm::SmallVector<const semantics::Symbol *> taskReductionSyms =
             getObjectsSyms(taskReductionObjects);
+        for (const semantics::Symbol *sym : taskReductionSyms)
+          lower::warnAlignmentIgnoredForPrivateCopy(converter, *sym, source);
 
         ReductionProcessor rp;
         if (!rp.processReductionArguments<mlir::omp::DeclareReductionOp>(
