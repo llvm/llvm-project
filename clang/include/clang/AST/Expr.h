@@ -505,6 +505,10 @@ public:
     return const_cast<Expr*>(this)->getReferencedDeclOfCallee();
   }
 
+  /// If this expression designates a reflection return
+  /// that reflection.
+  std::optional<APValue> getReflection() const;
+
   /// If this expression is an l-value for an Objective C
   /// property, find the underlying property reference expression.
   const ObjCPropertyRefExpr *getObjCProperty() const;

@@ -36,6 +36,16 @@ consteval auto f6() {
   return R;
 }
 
+template <info R>
+consteval auto f7() {
+  return [](auto) { return R; }(0);
+}
+
+template <info R>
+consteval auto f8() {
+  return info{R};
+}
+
 consteval void test()
 {
     constexpr auto r = ^^int;
@@ -93,6 +103,18 @@ consteval void test()
     static_assert(f6<^^float>() != ^^int);
     static_assert(f6<^^int>() == f5<^^int>());
 
+    static_assert(f7<^^int>() == ^^int);
+    static_assert(f7<^^A>() != ^^int);
+
+    static_assert(f1<v>() == v);
+    static_assert(f3<info{}>() == v);
+    static_assert(f7<v>() == v);
+
+    static_assert(info() == info());
+    static_assert(info{info{}} == v);
+    static_assert(f8<^^int>() == ^^int);
+    static_assert(f8<v>() == v);
+
     static_assert(sizeof(info) == sizeof(void*));
     static_assert(alignof(info) == sizeof(void*));
     static_assert(sizeof(decltype(^^int)) == sizeof(decltype(^^float)));
@@ -118,3 +140,5 @@ consteval void test()
     static_assert(^^const foo == ^^const int);
     static_assert(^^const int == ^^int const);
 }
+
+auto _ = info();

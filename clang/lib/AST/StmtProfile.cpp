@@ -81,6 +81,9 @@ namespace {
 
     /// Visit a single template argument.
     void VisitTemplateArgument(const TemplateArgument &Arg);
+
+    /// Visit a reflection designated by an expression.
+    void VisitReflection(const APValue &R);
   };
 
   class StmtProfilerWithPointers : public StmtProfiler {
@@ -1459,6 +1462,11 @@ void StmtProfiler::VisitExpr(const Expr *S) {
 void StmtProfiler::VisitConstantExpr(const ConstantExpr *S) {
   // Profile exactly as the sub-expression.
   Visit(S->getSubExpr());
+  // A substituted template argument value with no source spelling.
+  if (isa<OpaqueValueExpr>(S->getSubExpr()) && S->hasAPValueResult()) {
+    VisitType(S->getType());
+    S->getAPValueResult().Profile(ID);
+  }
 }
 
 void StmtProfiler::VisitDeclRefExpr(const DeclRefExpr *S) {
@@ -2275,17 +2283,20 @@ StmtProfiler::VisitLambdaExpr(const LambdaExpr *S) {
 }
 
 void StmtProfiler::VisitCXXReflectExpr(const CXXReflectExpr *E) {
-  // TODO(Reflection): Add support for Null, TypeSourceInfo,
-  // TemplateReference and DeclRefExpr
   VisitExpr(E);
-  ID.AddInteger(static_cast<int>(E->getKind()));
-  switch (E->getKind()) {
+  VisitReflection(*E->getReflection());
+}
+
+void StmtProfiler::VisitReflection(const APValue &R) {
+  // TODO(Reflection): Add support for TemplateReference and DeclRefExpr
+  ID.AddInteger(static_cast<int>(R.getReflectionOperandKind()));
+  switch (R.getReflectionOperandKind()) {
   case ReflectionKind::Null:
-    assert(false && "null reflection can't be constructed from parsing a "
-                    "reflection operand");
     return;
   case ReflectionKind::Type: {
-    QualType QT = E->getTypeSourceInfo()->getType();
+    QualType QT =
+        static_cast<const TypeSourceInfo *>(R.getReflectionOpaqueOperand())
+            ->getType();
     if (isTypeAliasAsReflectionName(QT)) {
       if (const auto *TDT = QT->getAs<TypedefType>()) {
         ID.AddBoolean(true);
