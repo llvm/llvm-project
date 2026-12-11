@@ -33708,6 +33708,832 @@ define <vscale x 1 x i64> @clmulh_nxv1i64_vx_mask(<vscale x 1 x i64> %va, i64 %b
   %sel = select <vscale x 1 x i1> %mask, <vscale x 1 x i64> %res, <vscale x 1 x i64> %va
   ret <vscale x 1 x i64> %sel
 }
+; vclmulh.vx zero extends its scalar when SEW>XLEN, so a splat of a sign
+; extended i32 on RV32 must not use it.
+define <vscale x 1 x i64> @clmulh_nxv1i64_vx_sext_i32(<vscale x 1 x i64> %va, i32 %b) nounwind {
+; RV32V-LABEL: clmulh_nxv1i64_vx_sext_i32:
+; RV32V:       # %bb.0:
+; RV32V-NEXT:    addi sp, sp, -16
+; RV32V-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v10, a0
+; RV32V-NEXT:    li a1, 56
+; RV32V-NEXT:    vsrl.vx v11, v10, a1
+; RV32V-NEXT:    li a2, 40
+; RV32V-NEXT:    vsrl.vx v9, v10, a2
+; RV32V-NEXT:    lui a3, 16
+; RV32V-NEXT:    vsrl.vi v12, v10, 24
+; RV32V-NEXT:    lui a4, 1044480
+; RV32V-NEXT:    addi a3, a3, -256
+; RV32V-NEXT:    addi a5, sp, 8
+; RV32V-NEXT:    vand.vx v13, v9, a3
+; RV32V-NEXT:    sw zero, 12(sp)
+; RV32V-NEXT:    sw a4, 8(sp)
+; RV32V-NEXT:    vlse64.v v9, (a5), zero
+; RV32V-NEXT:    vsrl.vi v14, v10, 8
+; RV32V-NEXT:    lui a4, 4080
+; RV32V-NEXT:    vand.vx v12, v12, a4
+; RV32V-NEXT:    vand.vv v14, v14, v9
+; RV32V-NEXT:    vor.vv v11, v13, v11
+; RV32V-NEXT:    vor.vv v12, v14, v12
+; RV32V-NEXT:    vand.vx v13, v10, a3
+; RV32V-NEXT:    vsll.vx v14, v10, a1
+; RV32V-NEXT:    vsll.vx v13, v13, a2
+; RV32V-NEXT:    vand.vx v10, v10, a4
+; RV32V-NEXT:    vand.vx v15, v9, a0
+; RV32V-NEXT:    vsll.vi v10, v10, 24
+; RV32V-NEXT:    vsll.vi v15, v15, 8
+; RV32V-NEXT:    vor.vv v13, v14, v13
+; RV32V-NEXT:    vor.vv v10, v10, v15
+; RV32V-NEXT:    vor.vv v11, v12, v11
+; RV32V-NEXT:    vor.vv v10, v13, v10
+; RV32V-NEXT:    vor.vv v11, v10, v11
+; RV32V-NEXT:    lui a0, 61681
+; RV32V-NEXT:    addi a0, a0, -241
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v10, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vsrl.vi v12, v11, 4
+; RV32V-NEXT:    vand.vv v11, v11, v10
+; RV32V-NEXT:    vand.vv v12, v12, v10
+; RV32V-NEXT:    vsll.vi v11, v11, 4
+; RV32V-NEXT:    vor.vv v12, v12, v11
+; RV32V-NEXT:    lui a0, 209715
+; RV32V-NEXT:    addi a0, a0, 819
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v11, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vsrl.vi v13, v12, 2
+; RV32V-NEXT:    vand.vv v12, v12, v11
+; RV32V-NEXT:    vand.vv v13, v13, v11
+; RV32V-NEXT:    vsll.vi v12, v12, 2
+; RV32V-NEXT:    vor.vv v12, v13, v12
+; RV32V-NEXT:    vsrl.vx v13, v8, a2
+; RV32V-NEXT:    vsrl.vx v14, v8, a1
+; RV32V-NEXT:    vand.vx v13, v13, a3
+; RV32V-NEXT:    vsrl.vi v15, v8, 24
+; RV32V-NEXT:    vsrl.vi v16, v8, 8
+; RV32V-NEXT:    vand.vx v15, v15, a4
+; RV32V-NEXT:    vand.vv v16, v16, v9
+; RV32V-NEXT:    vor.vv v13, v13, v14
+; RV32V-NEXT:    vor.vv v14, v16, v15
+; RV32V-NEXT:    vand.vx v15, v8, a3
+; RV32V-NEXT:    vsll.vx v16, v8, a1
+; RV32V-NEXT:    vsll.vx v15, v15, a2
+; RV32V-NEXT:    vand.vx v17, v8, a4
+; RV32V-NEXT:    vand.vv v8, v8, v9
+; RV32V-NEXT:    vsll.vi v17, v17, 24
+; RV32V-NEXT:    vsll.vi v8, v8, 8
+; RV32V-NEXT:    vor.vv v15, v16, v15
+; RV32V-NEXT:    vor.vv v8, v17, v8
+; RV32V-NEXT:    vor.vv v13, v14, v13
+; RV32V-NEXT:    vor.vv v8, v15, v8
+; RV32V-NEXT:    vsrl.vi v14, v12, 1
+; RV32V-NEXT:    lui a0, 349525
+; RV32V-NEXT:    vor.vv v13, v8, v13
+; RV32V-NEXT:    addi a0, a0, 1365
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v8, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vsrl.vi v15, v13, 4
+; RV32V-NEXT:    vand.vv v13, v13, v10
+; RV32V-NEXT:    vand.vv v15, v15, v10
+; RV32V-NEXT:    vsll.vi v13, v13, 4
+; RV32V-NEXT:    vand.vv v14, v14, v8
+; RV32V-NEXT:    vor.vv v13, v15, v13
+; RV32V-NEXT:    vand.vv v12, v12, v8
+; RV32V-NEXT:    vsrl.vi v15, v13, 2
+; RV32V-NEXT:    vand.vv v13, v13, v11
+; RV32V-NEXT:    vand.vv v15, v15, v11
+; RV32V-NEXT:    vsll.vi v13, v13, 2
+; RV32V-NEXT:    vadd.vv v12, v12, v12
+; RV32V-NEXT:    vor.vv v13, v15, v13
+; RV32V-NEXT:    vor.vv v12, v14, v12
+; RV32V-NEXT:    vsrl.vi v14, v13, 1
+; RV32V-NEXT:    vand.vv v13, v13, v8
+; RV32V-NEXT:    vand.vv v14, v14, v8
+; RV32V-NEXT:    lui a0, 69905
+; RV32V-NEXT:    vadd.vv v13, v13, v13
+; RV32V-NEXT:    addi a0, a0, 273
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v15, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vor.vv v13, v14, v13
+; RV32V-NEXT:    lui a0, 139810
+; RV32V-NEXT:    addi a0, a0, 546
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v14, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vand.vv v16, v12, v15
+; RV32V-NEXT:    vand.vv v17, v13, v14
+; RV32V-NEXT:    vand.vv v18, v12, v14
+; RV32V-NEXT:    vand.vv v19, v13, v15
+; RV32V-NEXT:    lui a0, 559241
+; RV32V-NEXT:    addi a0, a0, -1912
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v20, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vmul.vv v21, v17, v16
+; RV32V-NEXT:    lui a0, 279620
+; RV32V-NEXT:    vmul.vv v22, v19, v18
+; RV32V-NEXT:    addi a0, a0, 1092
+; RV32V-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32V-NEXT:    vmv.v.x v23, a0
+; RV32V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32V-NEXT:    vand.vv v24, v12, v20
+; RV32V-NEXT:    vand.vv v25, v13, v23
+; RV32V-NEXT:    vxor.vv v21, v22, v21
+; RV32V-NEXT:    vmul.vv v22, v25, v24
+; RV32V-NEXT:    vand.vv v12, v12, v23
+; RV32V-NEXT:    vand.vv v13, v13, v20
+; RV32V-NEXT:    vmul.vv v26, v17, v24
+; RV32V-NEXT:    vmul.vv v27, v19, v16
+; RV32V-NEXT:    vxor.vv v21, v21, v22
+; RV32V-NEXT:    vmul.vv v22, v13, v12
+; RV32V-NEXT:    vmul.vv v28, v25, v12
+; RV32V-NEXT:    vxor.vv v26, v27, v26
+; RV32V-NEXT:    vmul.vv v27, v13, v18
+; RV32V-NEXT:    vxor.vv v21, v21, v22
+; RV32V-NEXT:    vxor.vv v22, v26, v28
+; RV32V-NEXT:    vand.vv v14, v21, v14
+; RV32V-NEXT:    vxor.vv v21, v22, v27
+; RV32V-NEXT:    vmul.vv v22, v17, v18
+; RV32V-NEXT:    vmul.vv v26, v19, v12
+; RV32V-NEXT:    vand.vv v15, v21, v15
+; RV32V-NEXT:    vmul.vv v21, v25, v16
+; RV32V-NEXT:    vor.vv v14, v15, v14
+; RV32V-NEXT:    vxor.vv v15, v26, v22
+; RV32V-NEXT:    vmul.vv v12, v17, v12
+; RV32V-NEXT:    vmul.vv v17, v19, v24
+; RV32V-NEXT:    vxor.vv v15, v15, v21
+; RV32V-NEXT:    vmul.vv v19, v13, v24
+; RV32V-NEXT:    vmul.vv v18, v25, v18
+; RV32V-NEXT:    vxor.vv v12, v17, v12
+; RV32V-NEXT:    vmul.vv v13, v13, v16
+; RV32V-NEXT:    vxor.vv v15, v15, v19
+; RV32V-NEXT:    vxor.vv v12, v12, v18
+; RV32V-NEXT:    vand.vv v15, v15, v23
+; RV32V-NEXT:    vxor.vv v12, v12, v13
+; RV32V-NEXT:    vor.vv v13, v14, v15
+; RV32V-NEXT:    vand.vv v12, v12, v20
+; RV32V-NEXT:    vor.vv v12, v13, v12
+; RV32V-NEXT:    vsrl.vx v13, v12, a2
+; RV32V-NEXT:    vsrl.vx v14, v12, a1
+; RV32V-NEXT:    vand.vx v13, v13, a3
+; RV32V-NEXT:    vsrl.vi v15, v12, 24
+; RV32V-NEXT:    vsrl.vi v16, v12, 8
+; RV32V-NEXT:    vand.vx v15, v15, a4
+; RV32V-NEXT:    vand.vv v16, v16, v9
+; RV32V-NEXT:    vor.vv v13, v13, v14
+; RV32V-NEXT:    vor.vv v14, v16, v15
+; RV32V-NEXT:    vand.vv v9, v12, v9
+; RV32V-NEXT:    vand.vx v15, v12, a4
+; RV32V-NEXT:    vsll.vi v9, v9, 8
+; RV32V-NEXT:    vsll.vi v15, v15, 24
+; RV32V-NEXT:    vand.vx v16, v12, a3
+; RV32V-NEXT:    vsll.vx v12, v12, a1
+; RV32V-NEXT:    vsll.vx v16, v16, a2
+; RV32V-NEXT:    vor.vv v9, v15, v9
+; RV32V-NEXT:    vor.vv v12, v12, v16
+; RV32V-NEXT:    vor.vv v13, v14, v13
+; RV32V-NEXT:    vor.vv v9, v12, v9
+; RV32V-NEXT:    vor.vv v9, v9, v13
+; RV32V-NEXT:    vsrl.vi v12, v9, 4
+; RV32V-NEXT:    vand.vv v9, v9, v10
+; RV32V-NEXT:    vand.vv v10, v12, v10
+; RV32V-NEXT:    vsll.vi v9, v9, 4
+; RV32V-NEXT:    vor.vv v9, v10, v9
+; RV32V-NEXT:    vsrl.vi v10, v9, 2
+; RV32V-NEXT:    vand.vv v9, v9, v11
+; RV32V-NEXT:    vand.vv v10, v10, v11
+; RV32V-NEXT:    vsll.vi v9, v9, 2
+; RV32V-NEXT:    vor.vv v9, v10, v9
+; RV32V-NEXT:    vsrl.vi v10, v9, 1
+; RV32V-NEXT:    vand.vv v9, v9, v8
+; RV32V-NEXT:    vand.vv v8, v10, v8
+; RV32V-NEXT:    vadd.vv v9, v9, v9
+; RV32V-NEXT:    vor.vv v8, v8, v9
+; RV32V-NEXT:    vsrl.vi v8, v8, 1
+; RV32V-NEXT:    addi sp, sp, 16
+; RV32V-NEXT:    ret
+;
+; RV64V-LABEL: clmulh_nxv1i64_vx_sext_i32:
+; RV64V:       # %bb.0:
+; RV64V-NEXT:    addi sp, sp, -16
+; RV64V-NEXT:    sd s0, 8(sp) # 8-byte Folded Spill
+; RV64V-NEXT:    li a1, 56
+; RV64V-NEXT:    vsetvli a2, zero, e64, m1, ta, ma
+; RV64V-NEXT:    vsrl.vx v9, v8, a1
+; RV64V-NEXT:    li a2, 40
+; RV64V-NEXT:    vsrl.vx v10, v8, a2
+; RV64V-NEXT:    lui a3, 16
+; RV64V-NEXT:    vsrl.vi v11, v8, 24
+; RV64V-NEXT:    addi a3, a3, -256
+; RV64V-NEXT:    vand.vx v10, v10, a3
+; RV64V-NEXT:    vsrl.vi v12, v8, 8
+; RV64V-NEXT:    lui a4, 4080
+; RV64V-NEXT:    vand.vx v11, v11, a4
+; RV64V-NEXT:    li a5, 255
+; RV64V-NEXT:    slli a5, a5, 24
+; RV64V-NEXT:    vand.vx v12, v12, a5
+; RV64V-NEXT:    vor.vv v9, v10, v9
+; RV64V-NEXT:    vor.vv v10, v12, v11
+; RV64V-NEXT:    vand.vx v11, v8, a4
+; RV64V-NEXT:    vand.vx v12, v8, a5
+; RV64V-NEXT:    vsll.vi v11, v11, 24
+; RV64V-NEXT:    vsll.vi v12, v12, 8
+; RV64V-NEXT:    vand.vx v13, v8, a3
+; RV64V-NEXT:    vsll.vx v8, v8, a1
+; RV64V-NEXT:    vsll.vx v13, v13, a2
+; RV64V-NEXT:    vor.vv v11, v11, v12
+; RV64V-NEXT:    vor.vv v8, v8, v13
+; RV64V-NEXT:    vor.vv v9, v10, v9
+; RV64V-NEXT:    vor.vv v8, v8, v11
+; RV64V-NEXT:    vor.vv v8, v8, v9
+; RV64V-NEXT:    lui a6, 61681
+; RV64V-NEXT:    addi a6, a6, -241
+; RV64V-NEXT:    vsrl.vi v9, v8, 4
+; RV64V-NEXT:    slli a7, a6, 32
+; RV64V-NEXT:    add a6, a6, a7
+; RV64V-NEXT:    vand.vx v8, v8, a6
+; RV64V-NEXT:    vand.vx v9, v9, a6
+; RV64V-NEXT:    vsll.vi v8, v8, 4
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    lui a7, 209715
+; RV64V-NEXT:    addi a7, a7, 819
+; RV64V-NEXT:    vsrl.vi v9, v8, 2
+; RV64V-NEXT:    slli t0, a7, 32
+; RV64V-NEXT:    add a7, a7, t0
+; RV64V-NEXT:    vand.vx v8, v8, a7
+; RV64V-NEXT:    vand.vx v9, v9, a7
+; RV64V-NEXT:    vsll.vi v8, v8, 2
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    lui t0, 349525
+; RV64V-NEXT:    addi t0, t0, 1365
+; RV64V-NEXT:    vsrl.vi v9, v8, 1
+; RV64V-NEXT:    slli t1, t0, 32
+; RV64V-NEXT:    add t0, t0, t1
+; RV64V-NEXT:    vand.vx v8, v8, t0
+; RV64V-NEXT:    vand.vx v9, v9, t0
+; RV64V-NEXT:    vadd.vv v8, v8, v8
+; RV64V-NEXT:    sext.w t1, a0
+; RV64V-NEXT:    lui t2, 139810
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    addi t2, t2, 546
+; RV64V-NEXT:    srli t3, t1, 24
+; RV64V-NEXT:    srli t4, t1, 8
+; RV64V-NEXT:    and t3, t3, a4
+; RV64V-NEXT:    and t4, t4, a5
+; RV64V-NEXT:    or t3, t4, t3
+; RV64V-NEXT:    srli t4, t1, 40
+; RV64V-NEXT:    and t4, t4, a3
+; RV64V-NEXT:    srli t5, t1, 56
+; RV64V-NEXT:    or t4, t4, t5
+; RV64V-NEXT:    and t5, t1, a4
+; RV64V-NEXT:    slli t5, t5, 24
+; RV64V-NEXT:    srliw t1, t1, 24
+; RV64V-NEXT:    slli t1, t1, 32
+; RV64V-NEXT:    and t6, a0, a3
+; RV64V-NEXT:    slli t6, t6, 40
+; RV64V-NEXT:    slli a0, a0, 56
+; RV64V-NEXT:    or t1, t5, t1
+; RV64V-NEXT:    or a0, a0, t6
+; RV64V-NEXT:    or t3, t3, t4
+; RV64V-NEXT:    or a0, a0, t1
+; RV64V-NEXT:    slli t1, t2, 32
+; RV64V-NEXT:    or a0, a0, t3
+; RV64V-NEXT:    srli t3, a0, 4
+; RV64V-NEXT:    and a0, a0, a6
+; RV64V-NEXT:    and t3, t3, a6
+; RV64V-NEXT:    slli a0, a0, 4
+; RV64V-NEXT:    add t1, t2, t1
+; RV64V-NEXT:    or a0, t3, a0
+; RV64V-NEXT:    srli t2, a0, 2
+; RV64V-NEXT:    and a0, a0, a7
+; RV64V-NEXT:    and t2, t2, a7
+; RV64V-NEXT:    slli a0, a0, 2
+; RV64V-NEXT:    vand.vx v9, v8, t1
+; RV64V-NEXT:    or a0, t2, a0
+; RV64V-NEXT:    srli t2, a0, 1
+; RV64V-NEXT:    lui t3, 69905
+; RV64V-NEXT:    and t2, t2, t0
+; RV64V-NEXT:    addi t3, t3, 273
+; RV64V-NEXT:    and a0, a0, t0
+; RV64V-NEXT:    slli t4, t3, 32
+; RV64V-NEXT:    slli a0, a0, 1
+; RV64V-NEXT:    add t3, t3, t4
+; RV64V-NEXT:    or a0, t2, a0
+; RV64V-NEXT:    vand.vx v10, v8, t3
+; RV64V-NEXT:    and t2, a0, t3
+; RV64V-NEXT:    vmul.vx v11, v9, t2
+; RV64V-NEXT:    and t4, a0, t1
+; RV64V-NEXT:    lui t5, 279620
+; RV64V-NEXT:    vmul.vx v12, v10, t4
+; RV64V-NEXT:    addi t5, t5, 1092
+; RV64V-NEXT:    slli t6, t5, 32
+; RV64V-NEXT:    lui s0, %hi(.LCPI46_0)
+; RV64V-NEXT:    add t5, t5, t6
+; RV64V-NEXT:    ld t6, %lo(.LCPI46_0)(s0)
+; RV64V-NEXT:    vand.vx v13, v8, t5
+; RV64V-NEXT:    and s0, a0, t6
+; RV64V-NEXT:    vmul.vx v14, v13, s0
+; RV64V-NEXT:    vxor.vv v11, v12, v11
+; RV64V-NEXT:    vand.vx v8, v8, t6
+; RV64V-NEXT:    vmul.vx v12, v9, s0
+; RV64V-NEXT:    vmul.vx v15, v10, t2
+; RV64V-NEXT:    vxor.vv v11, v11, v14
+; RV64V-NEXT:    and a0, a0, t5
+; RV64V-NEXT:    vmul.vx v14, v8, a0
+; RV64V-NEXT:    vmul.vx v16, v13, a0
+; RV64V-NEXT:    vxor.vv v12, v15, v12
+; RV64V-NEXT:    vmul.vx v15, v8, t4
+; RV64V-NEXT:    vxor.vv v11, v11, v14
+; RV64V-NEXT:    vxor.vv v12, v12, v16
+; RV64V-NEXT:    vand.vx v11, v11, t1
+; RV64V-NEXT:    vxor.vv v12, v12, v15
+; RV64V-NEXT:    vmul.vx v14, v9, t4
+; RV64V-NEXT:    vmul.vx v15, v10, a0
+; RV64V-NEXT:    vand.vx v12, v12, t3
+; RV64V-NEXT:    vmul.vx v16, v13, t2
+; RV64V-NEXT:    vor.vv v11, v12, v11
+; RV64V-NEXT:    vxor.vv v12, v15, v14
+; RV64V-NEXT:    vmul.vx v9, v9, a0
+; RV64V-NEXT:    vmul.vx v10, v10, s0
+; RV64V-NEXT:    vxor.vv v12, v12, v16
+; RV64V-NEXT:    vmul.vx v14, v8, s0
+; RV64V-NEXT:    vmul.vx v13, v13, t4
+; RV64V-NEXT:    vxor.vv v9, v10, v9
+; RV64V-NEXT:    vmul.vx v8, v8, t2
+; RV64V-NEXT:    vxor.vv v10, v12, v14
+; RV64V-NEXT:    vxor.vv v9, v9, v13
+; RV64V-NEXT:    vand.vx v10, v10, t5
+; RV64V-NEXT:    vxor.vv v8, v9, v8
+; RV64V-NEXT:    vor.vv v9, v11, v10
+; RV64V-NEXT:    vand.vx v8, v8, t6
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    vsrl.vx v9, v8, a2
+; RV64V-NEXT:    vsrl.vx v10, v8, a1
+; RV64V-NEXT:    vand.vx v9, v9, a3
+; RV64V-NEXT:    vsrl.vi v11, v8, 24
+; RV64V-NEXT:    vsrl.vi v12, v8, 8
+; RV64V-NEXT:    vand.vx v11, v11, a4
+; RV64V-NEXT:    vand.vx v12, v12, a5
+; RV64V-NEXT:    vor.vv v9, v9, v10
+; RV64V-NEXT:    vor.vv v10, v12, v11
+; RV64V-NEXT:    vand.vx v11, v8, a5
+; RV64V-NEXT:    vand.vx v12, v8, a4
+; RV64V-NEXT:    vsll.vi v11, v11, 8
+; RV64V-NEXT:    vsll.vi v12, v12, 24
+; RV64V-NEXT:    vand.vx v13, v8, a3
+; RV64V-NEXT:    vsll.vx v8, v8, a1
+; RV64V-NEXT:    vsll.vx v13, v13, a2
+; RV64V-NEXT:    vor.vv v11, v12, v11
+; RV64V-NEXT:    vor.vv v8, v8, v13
+; RV64V-NEXT:    vor.vv v9, v10, v9
+; RV64V-NEXT:    vor.vv v8, v8, v11
+; RV64V-NEXT:    vor.vv v8, v8, v9
+; RV64V-NEXT:    vsrl.vi v9, v8, 4
+; RV64V-NEXT:    vand.vx v8, v8, a6
+; RV64V-NEXT:    vand.vx v9, v9, a6
+; RV64V-NEXT:    vsll.vi v8, v8, 4
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    vsrl.vi v9, v8, 2
+; RV64V-NEXT:    vand.vx v8, v8, a7
+; RV64V-NEXT:    vand.vx v9, v9, a7
+; RV64V-NEXT:    vsll.vi v8, v8, 2
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    vsrl.vi v9, v8, 1
+; RV64V-NEXT:    vand.vx v8, v8, t0
+; RV64V-NEXT:    vand.vx v9, v9, t0
+; RV64V-NEXT:    vadd.vv v8, v8, v8
+; RV64V-NEXT:    vor.vv v8, v9, v8
+; RV64V-NEXT:    vsrl.vi v8, v8, 1
+; RV64V-NEXT:    ld s0, 8(sp) # 8-byte Folded Reload
+; RV64V-NEXT:    addi sp, sp, 16
+; RV64V-NEXT:    ret
+;
+; RV32ZVBC64-LABEL: clmulh_nxv1i64_vx_sext_i32:
+; RV32ZVBC64:       # %bb.0:
+; RV32ZVBC64-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
+; RV32ZVBC64-NEXT:    vclmulh.vx v8, v8, a0
+; RV32ZVBC64-NEXT:    ret
+;
+; RV64ZVBC64-LABEL: clmulh_nxv1i64_vx_sext_i32:
+; RV64ZVBC64:       # %bb.0:
+; RV64ZVBC64-NEXT:    sext.w a0, a0
+; RV64ZVBC64-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
+; RV64ZVBC64-NEXT:    vclmulh.vx v8, v8, a0
+; RV64ZVBC64-NEXT:    ret
+;
+; RV32ZVBC32-LABEL: clmulh_nxv1i64_vx_sext_i32:
+; RV32ZVBC32:       # %bb.0:
+; RV32ZVBC32-NEXT:    addi sp, sp, -16
+; RV32ZVBC32-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v10, a0
+; RV32ZVBC32-NEXT:    li a1, 56
+; RV32ZVBC32-NEXT:    vsrl.vx v11, v10, a1
+; RV32ZVBC32-NEXT:    li a2, 40
+; RV32ZVBC32-NEXT:    vsrl.vx v9, v10, a2
+; RV32ZVBC32-NEXT:    lui a3, 16
+; RV32ZVBC32-NEXT:    vsrl.vi v12, v10, 24
+; RV32ZVBC32-NEXT:    lui a4, 1044480
+; RV32ZVBC32-NEXT:    addi a3, a3, -256
+; RV32ZVBC32-NEXT:    addi a5, sp, 8
+; RV32ZVBC32-NEXT:    vand.vx v13, v9, a3
+; RV32ZVBC32-NEXT:    sw zero, 12(sp)
+; RV32ZVBC32-NEXT:    sw a4, 8(sp)
+; RV32ZVBC32-NEXT:    vlse64.v v9, (a5), zero
+; RV32ZVBC32-NEXT:    vsrl.vi v14, v10, 8
+; RV32ZVBC32-NEXT:    lui a4, 4080
+; RV32ZVBC32-NEXT:    vand.vx v12, v12, a4
+; RV32ZVBC32-NEXT:    vand.vv v14, v14, v9
+; RV32ZVBC32-NEXT:    vor.vv v11, v13, v11
+; RV32ZVBC32-NEXT:    vor.vv v12, v14, v12
+; RV32ZVBC32-NEXT:    vand.vx v13, v10, a3
+; RV32ZVBC32-NEXT:    vsll.vx v14, v10, a1
+; RV32ZVBC32-NEXT:    vsll.vx v13, v13, a2
+; RV32ZVBC32-NEXT:    vand.vx v10, v10, a4
+; RV32ZVBC32-NEXT:    vand.vx v15, v9, a0
+; RV32ZVBC32-NEXT:    vsll.vi v10, v10, 24
+; RV32ZVBC32-NEXT:    vsll.vi v15, v15, 8
+; RV32ZVBC32-NEXT:    vor.vv v13, v14, v13
+; RV32ZVBC32-NEXT:    vor.vv v10, v10, v15
+; RV32ZVBC32-NEXT:    vor.vv v11, v12, v11
+; RV32ZVBC32-NEXT:    vor.vv v10, v13, v10
+; RV32ZVBC32-NEXT:    vor.vv v11, v10, v11
+; RV32ZVBC32-NEXT:    lui a0, 61681
+; RV32ZVBC32-NEXT:    addi a0, a0, -241
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v10, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vsrl.vi v12, v11, 4
+; RV32ZVBC32-NEXT:    vand.vv v11, v11, v10
+; RV32ZVBC32-NEXT:    vand.vv v12, v12, v10
+; RV32ZVBC32-NEXT:    vsll.vi v11, v11, 4
+; RV32ZVBC32-NEXT:    vor.vv v12, v12, v11
+; RV32ZVBC32-NEXT:    lui a0, 209715
+; RV32ZVBC32-NEXT:    addi a0, a0, 819
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v11, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vsrl.vi v13, v12, 2
+; RV32ZVBC32-NEXT:    vand.vv v12, v12, v11
+; RV32ZVBC32-NEXT:    vand.vv v13, v13, v11
+; RV32ZVBC32-NEXT:    vsll.vi v12, v12, 2
+; RV32ZVBC32-NEXT:    vor.vv v12, v13, v12
+; RV32ZVBC32-NEXT:    vsrl.vx v13, v8, a2
+; RV32ZVBC32-NEXT:    vsrl.vx v14, v8, a1
+; RV32ZVBC32-NEXT:    vand.vx v13, v13, a3
+; RV32ZVBC32-NEXT:    vsrl.vi v15, v8, 24
+; RV32ZVBC32-NEXT:    vsrl.vi v16, v8, 8
+; RV32ZVBC32-NEXT:    vand.vx v15, v15, a4
+; RV32ZVBC32-NEXT:    vand.vv v16, v16, v9
+; RV32ZVBC32-NEXT:    vor.vv v13, v13, v14
+; RV32ZVBC32-NEXT:    vor.vv v14, v16, v15
+; RV32ZVBC32-NEXT:    vand.vx v15, v8, a3
+; RV32ZVBC32-NEXT:    vsll.vx v16, v8, a1
+; RV32ZVBC32-NEXT:    vsll.vx v15, v15, a2
+; RV32ZVBC32-NEXT:    vand.vx v17, v8, a4
+; RV32ZVBC32-NEXT:    vand.vv v8, v8, v9
+; RV32ZVBC32-NEXT:    vsll.vi v17, v17, 24
+; RV32ZVBC32-NEXT:    vsll.vi v8, v8, 8
+; RV32ZVBC32-NEXT:    vor.vv v15, v16, v15
+; RV32ZVBC32-NEXT:    vor.vv v8, v17, v8
+; RV32ZVBC32-NEXT:    vor.vv v13, v14, v13
+; RV32ZVBC32-NEXT:    vor.vv v8, v15, v8
+; RV32ZVBC32-NEXT:    vsrl.vi v14, v12, 1
+; RV32ZVBC32-NEXT:    lui a0, 349525
+; RV32ZVBC32-NEXT:    vor.vv v13, v8, v13
+; RV32ZVBC32-NEXT:    addi a0, a0, 1365
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v8, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vsrl.vi v15, v13, 4
+; RV32ZVBC32-NEXT:    vand.vv v13, v13, v10
+; RV32ZVBC32-NEXT:    vand.vv v15, v15, v10
+; RV32ZVBC32-NEXT:    vsll.vi v13, v13, 4
+; RV32ZVBC32-NEXT:    vand.vv v14, v14, v8
+; RV32ZVBC32-NEXT:    vor.vv v13, v15, v13
+; RV32ZVBC32-NEXT:    vand.vv v12, v12, v8
+; RV32ZVBC32-NEXT:    vsrl.vi v15, v13, 2
+; RV32ZVBC32-NEXT:    vand.vv v13, v13, v11
+; RV32ZVBC32-NEXT:    vand.vv v15, v15, v11
+; RV32ZVBC32-NEXT:    vsll.vi v13, v13, 2
+; RV32ZVBC32-NEXT:    vadd.vv v12, v12, v12
+; RV32ZVBC32-NEXT:    vor.vv v13, v15, v13
+; RV32ZVBC32-NEXT:    vor.vv v12, v14, v12
+; RV32ZVBC32-NEXT:    vsrl.vi v14, v13, 1
+; RV32ZVBC32-NEXT:    vand.vv v13, v13, v8
+; RV32ZVBC32-NEXT:    vand.vv v14, v14, v8
+; RV32ZVBC32-NEXT:    lui a0, 69905
+; RV32ZVBC32-NEXT:    vadd.vv v13, v13, v13
+; RV32ZVBC32-NEXT:    addi a0, a0, 273
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v15, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vor.vv v13, v14, v13
+; RV32ZVBC32-NEXT:    lui a0, 139810
+; RV32ZVBC32-NEXT:    addi a0, a0, 546
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v14, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vand.vv v16, v12, v15
+; RV32ZVBC32-NEXT:    vand.vv v17, v13, v14
+; RV32ZVBC32-NEXT:    vand.vv v18, v12, v14
+; RV32ZVBC32-NEXT:    vand.vv v19, v13, v15
+; RV32ZVBC32-NEXT:    lui a0, 559241
+; RV32ZVBC32-NEXT:    addi a0, a0, -1912
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v20, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmul.vv v21, v17, v16
+; RV32ZVBC32-NEXT:    lui a0, 279620
+; RV32ZVBC32-NEXT:    vmul.vv v22, v19, v18
+; RV32ZVBC32-NEXT:    addi a0, a0, 1092
+; RV32ZVBC32-NEXT:    vsetvli a5, zero, e32, m1, ta, ma
+; RV32ZVBC32-NEXT:    vmv.v.x v23, a0
+; RV32ZVBC32-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; RV32ZVBC32-NEXT:    vand.vv v24, v12, v20
+; RV32ZVBC32-NEXT:    vand.vv v25, v13, v23
+; RV32ZVBC32-NEXT:    vxor.vv v21, v22, v21
+; RV32ZVBC32-NEXT:    vmul.vv v22, v25, v24
+; RV32ZVBC32-NEXT:    vand.vv v12, v12, v23
+; RV32ZVBC32-NEXT:    vand.vv v13, v13, v20
+; RV32ZVBC32-NEXT:    vmul.vv v26, v17, v24
+; RV32ZVBC32-NEXT:    vmul.vv v27, v19, v16
+; RV32ZVBC32-NEXT:    vxor.vv v21, v21, v22
+; RV32ZVBC32-NEXT:    vmul.vv v22, v13, v12
+; RV32ZVBC32-NEXT:    vmul.vv v28, v25, v12
+; RV32ZVBC32-NEXT:    vxor.vv v26, v27, v26
+; RV32ZVBC32-NEXT:    vmul.vv v27, v13, v18
+; RV32ZVBC32-NEXT:    vxor.vv v21, v21, v22
+; RV32ZVBC32-NEXT:    vxor.vv v22, v26, v28
+; RV32ZVBC32-NEXT:    vand.vv v14, v21, v14
+; RV32ZVBC32-NEXT:    vxor.vv v21, v22, v27
+; RV32ZVBC32-NEXT:    vmul.vv v22, v17, v18
+; RV32ZVBC32-NEXT:    vmul.vv v26, v19, v12
+; RV32ZVBC32-NEXT:    vand.vv v15, v21, v15
+; RV32ZVBC32-NEXT:    vmul.vv v21, v25, v16
+; RV32ZVBC32-NEXT:    vor.vv v14, v15, v14
+; RV32ZVBC32-NEXT:    vxor.vv v15, v26, v22
+; RV32ZVBC32-NEXT:    vmul.vv v12, v17, v12
+; RV32ZVBC32-NEXT:    vmul.vv v17, v19, v24
+; RV32ZVBC32-NEXT:    vxor.vv v15, v15, v21
+; RV32ZVBC32-NEXT:    vmul.vv v19, v13, v24
+; RV32ZVBC32-NEXT:    vmul.vv v18, v25, v18
+; RV32ZVBC32-NEXT:    vxor.vv v12, v17, v12
+; RV32ZVBC32-NEXT:    vmul.vv v13, v13, v16
+; RV32ZVBC32-NEXT:    vxor.vv v15, v15, v19
+; RV32ZVBC32-NEXT:    vxor.vv v12, v12, v18
+; RV32ZVBC32-NEXT:    vand.vv v15, v15, v23
+; RV32ZVBC32-NEXT:    vxor.vv v12, v12, v13
+; RV32ZVBC32-NEXT:    vor.vv v13, v14, v15
+; RV32ZVBC32-NEXT:    vand.vv v12, v12, v20
+; RV32ZVBC32-NEXT:    vor.vv v12, v13, v12
+; RV32ZVBC32-NEXT:    vsrl.vx v13, v12, a2
+; RV32ZVBC32-NEXT:    vsrl.vx v14, v12, a1
+; RV32ZVBC32-NEXT:    vand.vx v13, v13, a3
+; RV32ZVBC32-NEXT:    vsrl.vi v15, v12, 24
+; RV32ZVBC32-NEXT:    vsrl.vi v16, v12, 8
+; RV32ZVBC32-NEXT:    vand.vx v15, v15, a4
+; RV32ZVBC32-NEXT:    vand.vv v16, v16, v9
+; RV32ZVBC32-NEXT:    vor.vv v13, v13, v14
+; RV32ZVBC32-NEXT:    vor.vv v14, v16, v15
+; RV32ZVBC32-NEXT:    vand.vv v9, v12, v9
+; RV32ZVBC32-NEXT:    vand.vx v15, v12, a4
+; RV32ZVBC32-NEXT:    vsll.vi v9, v9, 8
+; RV32ZVBC32-NEXT:    vsll.vi v15, v15, 24
+; RV32ZVBC32-NEXT:    vand.vx v16, v12, a3
+; RV32ZVBC32-NEXT:    vsll.vx v12, v12, a1
+; RV32ZVBC32-NEXT:    vsll.vx v16, v16, a2
+; RV32ZVBC32-NEXT:    vor.vv v9, v15, v9
+; RV32ZVBC32-NEXT:    vor.vv v12, v12, v16
+; RV32ZVBC32-NEXT:    vor.vv v13, v14, v13
+; RV32ZVBC32-NEXT:    vor.vv v9, v12, v9
+; RV32ZVBC32-NEXT:    vor.vv v9, v9, v13
+; RV32ZVBC32-NEXT:    vsrl.vi v12, v9, 4
+; RV32ZVBC32-NEXT:    vand.vv v9, v9, v10
+; RV32ZVBC32-NEXT:    vand.vv v10, v12, v10
+; RV32ZVBC32-NEXT:    vsll.vi v9, v9, 4
+; RV32ZVBC32-NEXT:    vor.vv v9, v10, v9
+; RV32ZVBC32-NEXT:    vsrl.vi v10, v9, 2
+; RV32ZVBC32-NEXT:    vand.vv v9, v9, v11
+; RV32ZVBC32-NEXT:    vand.vv v10, v10, v11
+; RV32ZVBC32-NEXT:    vsll.vi v9, v9, 2
+; RV32ZVBC32-NEXT:    vor.vv v9, v10, v9
+; RV32ZVBC32-NEXT:    vsrl.vi v10, v9, 1
+; RV32ZVBC32-NEXT:    vand.vv v9, v9, v8
+; RV32ZVBC32-NEXT:    vand.vv v8, v10, v8
+; RV32ZVBC32-NEXT:    vadd.vv v9, v9, v9
+; RV32ZVBC32-NEXT:    vor.vv v8, v8, v9
+; RV32ZVBC32-NEXT:    vsrl.vi v8, v8, 1
+; RV32ZVBC32-NEXT:    addi sp, sp, 16
+; RV32ZVBC32-NEXT:    ret
+;
+; RV64ZVBC32-LABEL: clmulh_nxv1i64_vx_sext_i32:
+; RV64ZVBC32:       # %bb.0:
+; RV64ZVBC32-NEXT:    addi sp, sp, -16
+; RV64ZVBC32-NEXT:    sd s0, 8(sp) # 8-byte Folded Spill
+; RV64ZVBC32-NEXT:    li a1, 56
+; RV64ZVBC32-NEXT:    vsetvli a2, zero, e64, m1, ta, ma
+; RV64ZVBC32-NEXT:    vsrl.vx v9, v8, a1
+; RV64ZVBC32-NEXT:    li a2, 40
+; RV64ZVBC32-NEXT:    vsrl.vx v10, v8, a2
+; RV64ZVBC32-NEXT:    lui a3, 16
+; RV64ZVBC32-NEXT:    vsrl.vi v11, v8, 24
+; RV64ZVBC32-NEXT:    addi a3, a3, -256
+; RV64ZVBC32-NEXT:    vand.vx v10, v10, a3
+; RV64ZVBC32-NEXT:    vsrl.vi v12, v8, 8
+; RV64ZVBC32-NEXT:    lui a4, 4080
+; RV64ZVBC32-NEXT:    vand.vx v11, v11, a4
+; RV64ZVBC32-NEXT:    li a5, 255
+; RV64ZVBC32-NEXT:    slli a5, a5, 24
+; RV64ZVBC32-NEXT:    vand.vx v12, v12, a5
+; RV64ZVBC32-NEXT:    vor.vv v9, v10, v9
+; RV64ZVBC32-NEXT:    vor.vv v10, v12, v11
+; RV64ZVBC32-NEXT:    vand.vx v11, v8, a4
+; RV64ZVBC32-NEXT:    vand.vx v12, v8, a5
+; RV64ZVBC32-NEXT:    vsll.vi v11, v11, 24
+; RV64ZVBC32-NEXT:    vsll.vi v12, v12, 8
+; RV64ZVBC32-NEXT:    vand.vx v13, v8, a3
+; RV64ZVBC32-NEXT:    vsll.vx v8, v8, a1
+; RV64ZVBC32-NEXT:    vsll.vx v13, v13, a2
+; RV64ZVBC32-NEXT:    vor.vv v11, v11, v12
+; RV64ZVBC32-NEXT:    vor.vv v8, v8, v13
+; RV64ZVBC32-NEXT:    vor.vv v9, v10, v9
+; RV64ZVBC32-NEXT:    vor.vv v8, v8, v11
+; RV64ZVBC32-NEXT:    vor.vv v8, v8, v9
+; RV64ZVBC32-NEXT:    lui a6, 61681
+; RV64ZVBC32-NEXT:    addi a6, a6, -241
+; RV64ZVBC32-NEXT:    vsrl.vi v9, v8, 4
+; RV64ZVBC32-NEXT:    slli a7, a6, 32
+; RV64ZVBC32-NEXT:    add a6, a6, a7
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, a6
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, a6
+; RV64ZVBC32-NEXT:    vsll.vi v8, v8, 4
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    lui a7, 209715
+; RV64ZVBC32-NEXT:    addi a7, a7, 819
+; RV64ZVBC32-NEXT:    vsrl.vi v9, v8, 2
+; RV64ZVBC32-NEXT:    slli t0, a7, 32
+; RV64ZVBC32-NEXT:    add a7, a7, t0
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, a7
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, a7
+; RV64ZVBC32-NEXT:    vsll.vi v8, v8, 2
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    lui t0, 349525
+; RV64ZVBC32-NEXT:    addi t0, t0, 1365
+; RV64ZVBC32-NEXT:    vsrl.vi v9, v8, 1
+; RV64ZVBC32-NEXT:    slli t1, t0, 32
+; RV64ZVBC32-NEXT:    add t0, t0, t1
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, t0
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, t0
+; RV64ZVBC32-NEXT:    vadd.vv v8, v8, v8
+; RV64ZVBC32-NEXT:    sext.w t1, a0
+; RV64ZVBC32-NEXT:    lui t2, 139810
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    addi t2, t2, 546
+; RV64ZVBC32-NEXT:    srli t3, t1, 24
+; RV64ZVBC32-NEXT:    srli t4, t1, 8
+; RV64ZVBC32-NEXT:    and t3, t3, a4
+; RV64ZVBC32-NEXT:    and t4, t4, a5
+; RV64ZVBC32-NEXT:    or t3, t4, t3
+; RV64ZVBC32-NEXT:    srli t4, t1, 40
+; RV64ZVBC32-NEXT:    and t4, t4, a3
+; RV64ZVBC32-NEXT:    srli t5, t1, 56
+; RV64ZVBC32-NEXT:    or t4, t4, t5
+; RV64ZVBC32-NEXT:    and t5, t1, a4
+; RV64ZVBC32-NEXT:    slli t5, t5, 24
+; RV64ZVBC32-NEXT:    srliw t1, t1, 24
+; RV64ZVBC32-NEXT:    slli t1, t1, 32
+; RV64ZVBC32-NEXT:    and t6, a0, a3
+; RV64ZVBC32-NEXT:    slli t6, t6, 40
+; RV64ZVBC32-NEXT:    slli a0, a0, 56
+; RV64ZVBC32-NEXT:    or t1, t5, t1
+; RV64ZVBC32-NEXT:    or a0, a0, t6
+; RV64ZVBC32-NEXT:    or t3, t3, t4
+; RV64ZVBC32-NEXT:    or a0, a0, t1
+; RV64ZVBC32-NEXT:    slli t1, t2, 32
+; RV64ZVBC32-NEXT:    or a0, a0, t3
+; RV64ZVBC32-NEXT:    srli t3, a0, 4
+; RV64ZVBC32-NEXT:    and a0, a0, a6
+; RV64ZVBC32-NEXT:    and t3, t3, a6
+; RV64ZVBC32-NEXT:    slli a0, a0, 4
+; RV64ZVBC32-NEXT:    add t1, t2, t1
+; RV64ZVBC32-NEXT:    or a0, t3, a0
+; RV64ZVBC32-NEXT:    srli t2, a0, 2
+; RV64ZVBC32-NEXT:    and a0, a0, a7
+; RV64ZVBC32-NEXT:    and t2, t2, a7
+; RV64ZVBC32-NEXT:    slli a0, a0, 2
+; RV64ZVBC32-NEXT:    vand.vx v9, v8, t1
+; RV64ZVBC32-NEXT:    or a0, t2, a0
+; RV64ZVBC32-NEXT:    srli t2, a0, 1
+; RV64ZVBC32-NEXT:    lui t3, 69905
+; RV64ZVBC32-NEXT:    and t2, t2, t0
+; RV64ZVBC32-NEXT:    addi t3, t3, 273
+; RV64ZVBC32-NEXT:    and a0, a0, t0
+; RV64ZVBC32-NEXT:    slli t4, t3, 32
+; RV64ZVBC32-NEXT:    slli a0, a0, 1
+; RV64ZVBC32-NEXT:    add t3, t3, t4
+; RV64ZVBC32-NEXT:    or a0, t2, a0
+; RV64ZVBC32-NEXT:    vand.vx v10, v8, t3
+; RV64ZVBC32-NEXT:    and t2, a0, t3
+; RV64ZVBC32-NEXT:    vmul.vx v11, v9, t2
+; RV64ZVBC32-NEXT:    and t4, a0, t1
+; RV64ZVBC32-NEXT:    lui t5, 279620
+; RV64ZVBC32-NEXT:    vmul.vx v12, v10, t4
+; RV64ZVBC32-NEXT:    addi t5, t5, 1092
+; RV64ZVBC32-NEXT:    slli t6, t5, 32
+; RV64ZVBC32-NEXT:    lui s0, %hi(.LCPI46_0)
+; RV64ZVBC32-NEXT:    add t5, t5, t6
+; RV64ZVBC32-NEXT:    ld t6, %lo(.LCPI46_0)(s0)
+; RV64ZVBC32-NEXT:    vand.vx v13, v8, t5
+; RV64ZVBC32-NEXT:    and s0, a0, t6
+; RV64ZVBC32-NEXT:    vmul.vx v14, v13, s0
+; RV64ZVBC32-NEXT:    vxor.vv v11, v12, v11
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, t6
+; RV64ZVBC32-NEXT:    vmul.vx v12, v9, s0
+; RV64ZVBC32-NEXT:    vmul.vx v15, v10, t2
+; RV64ZVBC32-NEXT:    vxor.vv v11, v11, v14
+; RV64ZVBC32-NEXT:    and a0, a0, t5
+; RV64ZVBC32-NEXT:    vmul.vx v14, v8, a0
+; RV64ZVBC32-NEXT:    vmul.vx v16, v13, a0
+; RV64ZVBC32-NEXT:    vxor.vv v12, v15, v12
+; RV64ZVBC32-NEXT:    vmul.vx v15, v8, t4
+; RV64ZVBC32-NEXT:    vxor.vv v11, v11, v14
+; RV64ZVBC32-NEXT:    vxor.vv v12, v12, v16
+; RV64ZVBC32-NEXT:    vand.vx v11, v11, t1
+; RV64ZVBC32-NEXT:    vxor.vv v12, v12, v15
+; RV64ZVBC32-NEXT:    vmul.vx v14, v9, t4
+; RV64ZVBC32-NEXT:    vmul.vx v15, v10, a0
+; RV64ZVBC32-NEXT:    vand.vx v12, v12, t3
+; RV64ZVBC32-NEXT:    vmul.vx v16, v13, t2
+; RV64ZVBC32-NEXT:    vor.vv v11, v12, v11
+; RV64ZVBC32-NEXT:    vxor.vv v12, v15, v14
+; RV64ZVBC32-NEXT:    vmul.vx v9, v9, a0
+; RV64ZVBC32-NEXT:    vmul.vx v10, v10, s0
+; RV64ZVBC32-NEXT:    vxor.vv v12, v12, v16
+; RV64ZVBC32-NEXT:    vmul.vx v14, v8, s0
+; RV64ZVBC32-NEXT:    vmul.vx v13, v13, t4
+; RV64ZVBC32-NEXT:    vxor.vv v9, v10, v9
+; RV64ZVBC32-NEXT:    vmul.vx v8, v8, t2
+; RV64ZVBC32-NEXT:    vxor.vv v10, v12, v14
+; RV64ZVBC32-NEXT:    vxor.vv v9, v9, v13
+; RV64ZVBC32-NEXT:    vand.vx v10, v10, t5
+; RV64ZVBC32-NEXT:    vxor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    vor.vv v9, v11, v10
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, t6
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    vsrl.vx v9, v8, a2
+; RV64ZVBC32-NEXT:    vsrl.vx v10, v8, a1
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, a3
+; RV64ZVBC32-NEXT:    vsrl.vi v11, v8, 24
+; RV64ZVBC32-NEXT:    vsrl.vi v12, v8, 8
+; RV64ZVBC32-NEXT:    vand.vx v11, v11, a4
+; RV64ZVBC32-NEXT:    vand.vx v12, v12, a5
+; RV64ZVBC32-NEXT:    vor.vv v9, v9, v10
+; RV64ZVBC32-NEXT:    vor.vv v10, v12, v11
+; RV64ZVBC32-NEXT:    vand.vx v11, v8, a5
+; RV64ZVBC32-NEXT:    vand.vx v12, v8, a4
+; RV64ZVBC32-NEXT:    vsll.vi v11, v11, 8
+; RV64ZVBC32-NEXT:    vsll.vi v12, v12, 24
+; RV64ZVBC32-NEXT:    vand.vx v13, v8, a3
+; RV64ZVBC32-NEXT:    vsll.vx v8, v8, a1
+; RV64ZVBC32-NEXT:    vsll.vx v13, v13, a2
+; RV64ZVBC32-NEXT:    vor.vv v11, v12, v11
+; RV64ZVBC32-NEXT:    vor.vv v8, v8, v13
+; RV64ZVBC32-NEXT:    vor.vv v9, v10, v9
+; RV64ZVBC32-NEXT:    vor.vv v8, v8, v11
+; RV64ZVBC32-NEXT:    vor.vv v8, v8, v9
+; RV64ZVBC32-NEXT:    vsrl.vi v9, v8, 4
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, a6
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, a6
+; RV64ZVBC32-NEXT:    vsll.vi v8, v8, 4
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    vsrl.vi v9, v8, 2
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, a7
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, a7
+; RV64ZVBC32-NEXT:    vsll.vi v8, v8, 2
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    vsrl.vi v9, v8, 1
+; RV64ZVBC32-NEXT:    vand.vx v8, v8, t0
+; RV64ZVBC32-NEXT:    vand.vx v9, v9, t0
+; RV64ZVBC32-NEXT:    vadd.vv v8, v8, v8
+; RV64ZVBC32-NEXT:    vor.vv v8, v9, v8
+; RV64ZVBC32-NEXT:    vsrl.vi v8, v8, 1
+; RV64ZVBC32-NEXT:    ld s0, 8(sp) # 8-byte Folded Reload
+; RV64ZVBC32-NEXT:    addi sp, sp, 16
+; RV64ZVBC32-NEXT:    ret
+  %sext = sext i32 %b to i64
+  %elt.head = insertelement <vscale x 1 x i64> poison, i64 %sext, i32 0
+  %vb = shufflevector <vscale x 1 x i64> %elt.head, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %va.ext = zext <vscale x 1 x i64> %va to <vscale x 1 x i128>
+  %vb.ext = zext <vscale x 1 x i64> %vb to <vscale x 1 x i128>
+  %clmul = call <vscale x 1 x i128> @llvm.clmul.nxv1i128(<vscale x 1 x i128> %va.ext, <vscale x 1 x i128> %vb.ext)
+  %res.ext = lshr <vscale x 1 x i128> %clmul, splat(i128 64)
+  %res = trunc <vscale x 1 x i128> %res.ext to <vscale x 1 x i64>
+  ret <vscale x 1 x i64> %res
+}
+
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; CHECK: {{.*}}
 ; RV32: {{.*}}
