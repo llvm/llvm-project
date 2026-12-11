@@ -259,7 +259,7 @@ endif()
 if(LLVM_INSTALL_UTILS)
   list(APPEND _ROCM_DISTRIBUTIONS utils)
 endif()
-set(LLVM_DISTRIBUTIONS "${_ROCM_DISTRIBUTIONS}" CACHE STRING "")
+set(LLVM_DISTRIBUTIONS "${_ROCM_DISTRIBUTIONS}" CACHE STRING "" FORCE)
 
 # The tools the HIP driver runs and the libraries they link. Linux links with
 # compiler-rt by default.
