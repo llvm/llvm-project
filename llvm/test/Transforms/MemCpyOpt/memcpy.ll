@@ -583,6 +583,26 @@ define i32 @immut_param_memcmp(ptr align 4 %val, ptr align 4 %other) {
   ret i32 %res
 }
 
+declare void @f_inalloca(ptr inalloca(i32) captures(none)) memory(argmem: read)
+
+; Can't replace an inalloca argument with a non-inalloca source.
+define void @immut_param_inalloca(i32 %v) {
+; CHECK-LABEL: @immut_param_inalloca(
+; CHECK-NEXT:    [[S:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 [[V:%.*]], ptr [[S]], align 4
+; CHECK-NEXT:    [[AI:%.*]] = alloca inalloca i32, align 4
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[AI]], ptr align 4 [[S]], i64 4, i1 false)
+; CHECK-NEXT:    call void @f_inalloca(ptr inalloca(i32) captures(none) [[AI]]) #[[ATTR6]]
+; CHECK-NEXT:    ret void
+;
+  %s = alloca i32, align 4
+  store i32 %v, ptr %s, align 4
+  %ai = alloca inalloca i32, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %ai, ptr align 4 %s, i64 4, i1 false)
+  call void @f_inalloca(ptr inalloca(i32) captures(none) %ai) memory(argmem: read)
+  ret void
+}
+
 ; Can't remove memcpy because dest may be written.
 define void @immut_param_maywrite(ptr align 4 noalias %val) {
 ; CHECK-LABEL: @immut_param_maywrite(
