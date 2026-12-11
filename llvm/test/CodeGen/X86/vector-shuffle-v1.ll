@@ -847,7 +847,7 @@ define i64 @shuf64i1_zero(i64 %a) {
 ; AVX512F-NEXT:    vpbroadcastd %xmm0, %zmm0
 ; AVX512F-NEXT:    vptestmd %zmm0, %zmm0, %k0
 ; AVX512F-NEXT:    kmovw %k0, %eax
-; AVX512F-NEXT:    kmovw %k0, %ecx
+; AVX512F-NEXT:    movl %eax, %ecx
 ; AVX512F-NEXT:    shll $16, %ecx
 ; AVX512F-NEXT:    orl %eax, %ecx
 ; AVX512F-NEXT:    movq %rcx, %rax
@@ -863,7 +863,7 @@ define i64 @shuf64i1_zero(i64 %a) {
 ; AVX512VL-NEXT:    vpbroadcastd %xmm0, %zmm0
 ; AVX512VL-NEXT:    vptestmd %zmm0, %zmm0, %k0
 ; AVX512VL-NEXT:    kmovw %k0, %eax
-; AVX512VL-NEXT:    kmovw %k0, %ecx
+; AVX512VL-NEXT:    movl %eax, %ecx
 ; AVX512VL-NEXT:    shll $16, %ecx
 ; AVX512VL-NEXT:    orl %eax, %ecx
 ; AVX512VL-NEXT:    movq %rcx, %rax

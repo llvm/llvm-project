@@ -32,12 +32,8 @@
 #include <algorithm>
 #include <optional>
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINEDATACOPYGENERATION
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 #define DEBUG_TYPE "affine-data-copy-generate"
 

@@ -52,10 +52,8 @@
 #include "../GPUCommon/OpToFuncCallLowering.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTGPUOPSTONVVMOPS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

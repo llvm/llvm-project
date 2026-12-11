@@ -84,6 +84,7 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
   const Analyses *A = nullptr;
   Context *Ctx = nullptr;
   LegalityAnalysis *Legality = nullptr;
+  InstrMaps *IMaps = nullptr;
   VecUtils::DeadInstructionMorgue DeadInstrMorgue;
 
   /// Saves the IR along with the current cost of \p Rgn, so that
@@ -96,7 +97,7 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
 
   /// Checks legality of vectorization and \returns the vector type on success,
   /// nullopt otherwise.
-  std::optional<Type *> canVectorize(BndlRef<Instruction *> Bndl);
+  std::optional<Type *> canVectorize(BndlRef<Value *> Bndl);
 
   /// Builds a single vector load out of \p Loads. \returns the new load.
   LoadInst *createVectorLoad(BndlRef<Instruction *> Loads);

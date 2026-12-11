@@ -15,7 +15,7 @@
 namespace llvm {
 class Module;
 
-extern "C" bool
+extern "C" LLVM_ABI bool
 SPIRVTranslateModule(Module *M, std::string &SpirvObj, std::string &ErrMsg,
                      const std::vector<std::string> &AllowExtNames,
                      const std::vector<std::string> &Opts);

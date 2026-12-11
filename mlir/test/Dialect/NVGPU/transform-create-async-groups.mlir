@@ -241,6 +241,86 @@ builtin.module {
 
 // -----
 
+// vector.transfer_read masked by vector.mask: same as with the mask operand.
+builtin.module {
+  // CHECK-LABEL: @read_masked_by_vector_mask(
+  // CHECK-SAME: %{{.*}}: memref<1024x1024xf32>, %[[sz:.*]]: index
+  func.func @read_masked_by_vector_mask(%a: memref<1024x1024xf32>, %sz: index) {
+    %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %c0 = arith.constant 0 : index
+    %cst_0 = arith.constant 0.000000e+00 : f32
+    // CHECK: %[[max:.*]] = arith.maxsi %[[sz]], %{{.*}} : index
+    // CHECK: %[[n:.*]] = arith.minsi %[[max]], %{{.*}} : index
+    // CHECK: nvgpu.device_async_copy {{.*}}, {{.*}}, 4, %[[n]] bypassL1 :
+    // CHECK-NOT: vector.transfer_write
+    %mask = vector.create_mask %sz : vector<4xi1>
+    %1 = vector.mask %mask { vector.transfer_read %a[%c0, %c0], %cst_0 {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    return
+  }
+
+  // A read masked by vector.mask between two copies does not split the group.
+  // CHECK-LABEL: @reads_masked_by_vector_mask_one_group(
+  func.func @reads_masked_by_vector_mask_one_group(%a: memref<1024x1024xf32>, %sz: index) {
+    %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %c0 = arith.constant 0 : index
+    %c4 = arith.constant 4 : index
+    %cst_0 = arith.constant 0.000000e+00 : f32
+    // CHECK: %[[cp0:.*]] = nvgpu.device_async_copy
+    // CHECK: %[[cp1:.*]] = nvgpu.device_async_copy
+    // CHECK: %[[g:.*]] = nvgpu.device_async_create_group %[[cp0]], %[[cp1]]
+    // CHECK: nvgpu.device_async_wait %[[g]]
+    // CHECK-NOT: nvgpu.device_async_create_group
+    %mask = vector.create_mask %sz : vector<4xi1>
+    %1 = vector.mask %mask { vector.transfer_read %a[%c0, %c0], %cst_0 {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %2 = vector.mask %mask { vector.transfer_read %a[%c0, %c4], %cst_0 {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+    vector.transfer_write %2, %0[%c0, %c0, %c4] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    return
+  }
+
+  // The async copy zero-fills the elements that it does not read, so a
+  // vector.mask with a passthru is not supported.
+  // CHECK-LABEL: @negative_read_masked_by_vector_mask_passthru(
+  func.func @negative_read_masked_by_vector_mask_passthru(%a: memref<1024x1024xf32>, %sz: index, %passthru: vector<4xf32>) {
+    %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %c0 = arith.constant 0 : index
+    %cst_0 = arith.constant 0.000000e+00 : f32
+    // CHECK-NOT: nvgpu.device_async_copy
+    //     CHECK: vector.mask
+    //     CHECK: vector.transfer_write
+    %mask = vector.create_mask %sz : vector<4xi1>
+    %1 = vector.mask %mask, %passthru { vector.transfer_read %a[%c0, %c0], %cst_0 {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    return
+  }
+
+  // The padding check applies to the mask of vector.mask too.
+  // CHECK-LABEL: @negative_read_masked_by_vector_mask_nonzero_padding(
+  func.func @negative_read_masked_by_vector_mask_nonzero_padding(%a: memref<1024x1024xf32>, %sz: index) {
+    %0 = memref.alloc() : memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    %c0 = arith.constant 0 : index
+    %pad = arith.constant 1.0 : f32
+    // CHECK-NOT: nvgpu.device_async_copy
+    //     CHECK: vector.mask
+    //     CHECK: vector.transfer_write
+    %mask = vector.create_mask %sz : vector<4xi1>
+    %1 = vector.mask %mask { vector.transfer_read %a[%c0, %c0], %pad {in_bounds = [true]} : memref<1024x1024xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+    vector.transfer_write %1, %0[%c0, %c0, %c0] {in_bounds = [true]} : vector<4xf32>, memref<4x32x16xf32, #gpu.address_space<workgroup>>
+    return
+  }
+
+  module attributes {transform.with_named_sequence} {
+    transform.named_sequence @__transform_main(%variant_op: !transform.any_op {transform.readonly}) {
+      %top_level_func = transform.structured.match ops{["func.func"]} in %variant_op : (!transform.any_op) -> !transform.any_op
+      transform.nvgpu.create_async_groups %top_level_func bypass_l1 : (!transform.any_op) -> (!transform.any_op)
+      transform.yield
+    }
+  }
+}
+
+// -----
+
 // vector.create_mask clamps its size to [0, 4]: the number of elements read
 // must be clamped the same way.
 builtin.module {

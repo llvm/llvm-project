@@ -2595,9 +2595,10 @@ static bool collectInstructionDeps(
     SmallMapVector<const Instruction *, bool, 8> *Deps, const Value *V,
     SmallMapVector<const Instruction *, bool, 8> *Necessary = nullptr,
     unsigned Depth = 0) {
-  // Return false if we have an incomplete count.
+  // Function arguments add no work; be conservative for other values at the
+  // recursion limit.
   if (Depth >= SelectionDAG::MaxRecursionDepth)
-    return false;
+    return isa<Argument>(V);
 
   auto *I = dyn_cast<Instruction>(V);
   if (I == nullptr)
@@ -11663,8 +11664,8 @@ TargetLowering::LowerCallTo(TargetLowering::CallLoweringInfo &CLI) const {
     // FIXME: equivalent assert?
     // assert(!CS.hasInAllocaArgument() &&
     //        "sret demotion is incompatible with inalloca");
-    uint64_t TySize = DL.getTypeAllocSize(CLI.RetTy);
-    Align Alignment = DL.getPrefTypeAlign(CLI.RetTy);
+    uint64_t TySize = DL.getTypeAllocSize(CLI.OrigRetTy);
+    Align Alignment = DL.getPrefTypeAlign(CLI.OrigRetTy);
     MachineFunction &MF = CLI.DAG.getMachineFunction();
     DemoteStackIdx =
         MF.getFrameInfo().CreateStackObject(TySize, Alignment, false);
