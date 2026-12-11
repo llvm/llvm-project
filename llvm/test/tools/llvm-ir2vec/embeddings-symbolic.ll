@@ -5,6 +5,8 @@
 ; RUN: llvm-ir2vec embeddings --level=bb --ir2vec-vocab-path=%ir2vec_test_vocab_dir/dummy_3D_nonzero_opc_vocab.json %s | FileCheck %s -check-prefix=CHECK-BB-LEVEL
 ; RUN: llvm-ir2vec embeddings --level=bb --function=abc_repeat --ir2vec-vocab-path=%ir2vec_test_vocab_dir/dummy_3D_nonzero_opc_vocab.json %s | FileCheck %s -check-prefix=CHECK-BB-LEVEL-ABC-REPEAT
 ; RUN: llvm-ir2vec embeddings --level=inst --function=abc_repeat --ir2vec-vocab-path=%ir2vec_test_vocab_dir/dummy_3D_nonzero_opc_vocab.json %s | FileCheck %s -check-prefix=CHECK-INST-LEVEL-ABC-REPEAT
+; RUN: llvm-ir2vec embeddings --level=inst --function=abc --ir2vec-vocab-path=%ir2vec_test_vocab_dir/dummy_2D_vocab.json \
+; RUN:   --ir2vec-opc-weight=0 --ir2vec-type-weight=1 --ir2vec-arg-weight=2 %s | FileCheck %s -check-prefix=CHECK-WEIGHTS
 
 define dso_local noundef float @abc(i32 noundef %a, float noundef %b) #0 {
 entry:
@@ -71,3 +73,6 @@ entry:
 ; CHECK-INST-LEVEL-ABC-REPEAT-NEXT: %2 = load float, ptr %b.addr, align 4 [ 94.00  95.00  96.00 ]
 ; CHECK-INST-LEVEL-ABC-REPEAT-NEXT: %add = fadd float %conv, %2 [ 40.00  41.00  42.00 ]
 ; CHECK-INST-LEVEL-ABC-REPEAT-NEXT: ret float %add [ 1.00  2.00  3.00 ]
+
+; CHECK-WEIGHTS: Function: abc
+; CHECK-WEIGHTS-NEXT: %a.addr = alloca i32, align 4 [ 27.00  30.00 ]

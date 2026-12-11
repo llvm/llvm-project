@@ -810,24 +810,24 @@ define <64 x i8> @sext_v64i1(<64 x i1> %arg) {
 ; CHECK-GI-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
 ; CHECK-GI-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-GI-NEXT:    .cfi_offset w29, -16
-; CHECK-GI-NEXT:    ldr w13, [sp, #80]
-; CHECK-GI-NEXT:    ldr w11, [sp, #208]
+; CHECK-GI-NEXT:    ldr w8, [sp, #80]
+; CHECK-GI-NEXT:    ldr w10, [sp, #208]
 ; CHECK-GI-NEXT:    fmov s0, w0
-; CHECK-GI-NEXT:    ldr w9, [sp, #336]
-; CHECK-GI-NEXT:    ldr w8, [sp, #88]
-; CHECK-GI-NEXT:    ldr w10, [sp, #216]
-; CHECK-GI-NEXT:    fmov s1, w13
-; CHECK-GI-NEXT:    fmov s2, w11
-; CHECK-GI-NEXT:    ldr w12, [sp, #344]
-; CHECK-GI-NEXT:    fmov s3, w9
+; CHECK-GI-NEXT:    ldr w11, [sp, #336]
+; CHECK-GI-NEXT:    ldr w9, [sp, #88]
+; CHECK-GI-NEXT:    ldr w12, [sp, #216]
+; CHECK-GI-NEXT:    fmov s1, w8
+; CHECK-GI-NEXT:    fmov s2, w10
+; CHECK-GI-NEXT:    ldr w13, [sp, #344]
+; CHECK-GI-NEXT:    fmov s3, w11
 ; CHECK-GI-NEXT:    mov.b v0[1], w1
-; CHECK-GI-NEXT:    ldr w9, [sp, #224]
-; CHECK-GI-NEXT:    ldr w11, [sp, #400]
-; CHECK-GI-NEXT:    mov.b v1[1], w8
-; CHECK-GI-NEXT:    mov.b v2[1], w10
 ; CHECK-GI-NEXT:    ldr w8, [sp, #96]
-; CHECK-GI-NEXT:    mov.b v3[1], w12
 ; CHECK-GI-NEXT:    ldr w10, [sp, #352]
+; CHECK-GI-NEXT:    ldr w11, [sp, #400]
+; CHECK-GI-NEXT:    mov.b v1[1], w9
+; CHECK-GI-NEXT:    mov.b v2[1], w12
+; CHECK-GI-NEXT:    ldr w9, [sp, #224]
+; CHECK-GI-NEXT:    mov.b v3[1], w13
 ; CHECK-GI-NEXT:    mov.b v0[2], w2
 ; CHECK-GI-NEXT:    mov.b v1[2], w8
 ; CHECK-GI-NEXT:    mov.b v2[2], w9

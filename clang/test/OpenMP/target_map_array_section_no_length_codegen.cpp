@@ -86,7 +86,7 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[D_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw float, ptr [[TMP2]], i32 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i32 0
 // CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
 // CHECK-NEXT:    store ptr [[TMP1]], ptr [[TMP3]], align 4
 // CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
@@ -143,7 +143,7 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP29:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[TMP30:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[TMP31:%.*]] = load ptr, ptr [[D_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds nuw float, ptr [[TMP31]], i32 2
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP31]], i32 8
 // CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS2]], i32 0, i32 0
 // CHECK-NEXT:    store ptr [[TMP30]], ptr [[TMP32]], align 4
 // CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS3]], i32 0, i32 0
@@ -203,14 +203,14 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP60:%.*]] = load i32, ptr [[INDEX_CASTED]], align 4
 // CHECK-NEXT:    [[TMP61:%.*]] = load ptr, ptr [[F]], align 4
 // CHECK-NEXT:    [[TMP62:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds ptr, ptr [[TMP61]], i32 [[TMP62]]
+// CHECK-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP61]], i32 [[TMP62]]
 // CHECK-NEXT:    [[TMP63:%.*]] = load ptr, ptr [[ARRAYIDX8]], align 4
 // CHECK-NEXT:    [[TMP64:%.*]] = load ptr, ptr [[F]], align 4
 // CHECK-NEXT:    [[TMP65:%.*]] = load ptr, ptr [[F]], align 4
 // CHECK-NEXT:    [[TMP66:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds ptr, ptr [[TMP65]], i32 [[TMP66]]
+// CHECK-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP65]], i32 [[TMP66]]
 // CHECK-NEXT:    [[TMP67:%.*]] = load ptr, ptr [[ARRAYIDX9]], align 4
-// CHECK-NEXT:    [[ARRAYIDX10:%.*]] = getelementptr inbounds nuw float, ptr [[TMP67]], i32 0
+// CHECK-NEXT:    [[ARRAYIDX10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP67]], i32 0
 // CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0, i32 0
 // CHECK-NEXT:    store ptr [[TMP58]], ptr [[TMP68]], align 4
 // CHECK-NEXT:    [[TMP69:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS12]], i32 0, i32 0
@@ -282,16 +282,16 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP102:%.*]] = load i32, ptr [[INDEX_CASTED17]], align 4
 // CHECK-NEXT:    [[TMP103:%.*]] = load ptr, ptr [[F]], align 4
 // CHECK-NEXT:    [[TMP104:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX18:%.*]] = getelementptr inbounds ptr, ptr [[TMP103]], i32 [[TMP104]]
+// CHECK-NEXT:    [[ARRAYIDX18:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP103]], i32 [[TMP104]]
 // CHECK-NEXT:    [[TMP105:%.*]] = load ptr, ptr [[ARRAYIDX18]], align 4
 // CHECK-NEXT:    [[TMP106:%.*]] = load ptr, ptr [[F]], align 4
 // CHECK-NEXT:    [[TMP107:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
 // CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[TMP107]], 1
 // CHECK-NEXT:    [[TMP108:%.*]] = load ptr, ptr [[F]], align 4
 // CHECK-NEXT:    [[TMP109:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX19:%.*]] = getelementptr inbounds ptr, ptr [[TMP108]], i32 [[TMP109]]
+// CHECK-NEXT:    [[ARRAYIDX19:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP108]], i32 [[TMP109]]
 // CHECK-NEXT:    [[TMP110:%.*]] = load ptr, ptr [[ARRAYIDX19]], align 4
-// CHECK-NEXT:    [[ARRAYIDX20:%.*]] = getelementptr inbounds nuw float, ptr [[TMP110]], i32 [[ADD]]
+// CHECK-NEXT:    [[ARRAYIDX20:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[TMP110]], i32 [[ADD]]
 // CHECK-NEXT:    [[TMP111:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
 // CHECK-NEXT:    [[ADD21:%.*]] = add nsw i32 [[TMP111]], 1
 // CHECK-NEXT:    [[TMP112:%.*]] = mul nuw i32 [[ADD21]], 4
@@ -379,7 +379,7 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    store ptr [[D]], ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[D_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds float, ptr [[TMP0]], i32 3
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 12
 // CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[ADD:%.*]] = fadd float [[TMP1]], 2.000000e+00
 // CHECK-NEXT:    store float [[ADD]], ptr [[ARRAYIDX]], align 4
@@ -394,7 +394,7 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    store ptr [[D]], ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[D_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds float, ptr [[TMP0]], i32 3
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 12
 // CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[ADD:%.*]] = fadd float [[TMP1]], 3.000000e+00
 // CHECK-NEXT:    store float [[ADD]], ptr [[ARRAYIDX]], align 4
@@ -412,9 +412,9 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[F_ADDR]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i32 [[TMP1]]
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i32 [[TMP1]]
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[ARRAYIDX]], align 4
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds float, ptr [[TMP2]], i32 2
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i32 8
 // CHECK-NEXT:    [[TMP3:%.*]] = load float, ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    [[ADD:%.*]] = fadd float [[TMP3]], 4.000000e+00
 // CHECK-NEXT:    store float [[ADD]], ptr [[ARRAYIDX1]], align 4
@@ -432,10 +432,10 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[F_ADDR]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i32 [[TMP1]]
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i32 [[TMP1]]
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds float, ptr [[TMP2]], i32 [[TMP3]]
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP2]], i32 [[TMP3]]
 // CHECK-NEXT:    [[TMP4:%.*]] = load float, ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    [[ADD:%.*]] = fadd float [[TMP4]], 5.000000e+00
 // CHECK-NEXT:    store float [[ADD]], ptr [[ARRAYIDX1]], align 4

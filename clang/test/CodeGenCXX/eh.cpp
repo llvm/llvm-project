@@ -244,7 +244,7 @@ namespace test11 {
     } catch (int**&p) {
       // CHECK:      [[EXN:%.*]] = load ptr, ptr
       // CHECK-NEXT: call ptr @__cxa_begin_catch(ptr [[EXN]]) [[NUW]]
-      // CHECK-NEXT: [[ADJ1:%.*]] = getelementptr i8, ptr [[EXN]], i32 32
+      // CHECK-NEXT: [[ADJ1:%.*]] = getelementptr i8, ptr [[EXN]], i64 32
       // CHECK-NEXT: store ptr [[ADJ1]], ptr [[P:%.*]]
       // CHECK-NEXT: call void @__cxa_end_catch() [[NUW]]
     }

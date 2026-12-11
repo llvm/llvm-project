@@ -32,10 +32,10 @@ def AllocationOpInterface : OpInterface<"AllocationOpInterface"> {
   let methods = [
     StaticInterfaceMethod<[{
         Builds a deallocation operation using the provided builder and the
-        current allocation value (which refers to the current Op implementing
-        this interface). The allocation value is a result of the current
-        operation implementing this interface. If there is no compatible
-        deallocation operation, this method can return ::std::nullopt.
+        buffer to deallocate. The buffer need not be a result of an operation
+        implementing this interface: it may be, e.g., a function argument or
+        the base buffer of a view. If there is no compatible deallocation
+        operation, this method can return ::std::nullopt.
       }],
       "::std::optional<::mlir::Operation*>", "buildDealloc",
       (ins "::mlir::OpBuilder&":$builder, "::mlir::Value":$alloc), [{}],

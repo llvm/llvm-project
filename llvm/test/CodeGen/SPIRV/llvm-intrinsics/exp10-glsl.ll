@@ -11,7 +11,7 @@
 ; CHECK-DAG: %[[#F32Ty:]] = OpTypeFloat 32
 ; CHECK-DAG: %[[#Vec4_32Ty:]] = OpTypeVector %[[#F32Ty]] 4
 ; CHECK-DAG: %[[#Constant_s16:]] = OpConstant %[[#F16Ty]] 17061
-; CHECK-DAG: %[[#Constant_s32:]] = OpConstant %[[#F32Ty:]] 3.3219280242919922
+; CHECK-DAG: %[[#Constant_s32:]] = OpConstant %[[#F32Ty]] 3.3219280242919922
 
 ; CHECK-LABEL: Begin function test_exp10_f32_scalar
 ; CHECK: %[[#s32_arg:]] = OpFunctionParameter %[[#F32Ty]]

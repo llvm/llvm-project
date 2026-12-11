@@ -100,7 +100,8 @@ static void initField(std::byte *Ptr, bool IsConst, bool IsMutable,
   auto *Desc = reinterpret_cast<InlineDescriptor *>(Ptr + FieldOffset) - 1;
   Desc->Offset = FieldOffset;
   Desc->Desc = D;
-  Desc->IsInitialized = D->IsArray;
+  Desc->IsInitialized =
+      D->IsArray || (D->isRecord() && D->ElemRecord->isEmpty());
   Desc->IsBase = false;
   Desc->IsActive = IsActive && !IsUnionField;
   Desc->InUnion = InUnion;
@@ -481,6 +482,21 @@ bool Descriptor::hasTrivialDtor() const {
     return true;
   // Composite arrays.
   return ElemDesc->hasTrivialDtor();
+}
+
+bool Descriptor::hasNothrowDtor() const {
+  if (isPrimitive() || isPrimitiveArray())
+    return true;
+
+  if (isRecord()) {
+    assert(ElemRecord);
+    return ElemRecord->hasNothrowDtor();
+  }
+
+  if (!ElemDesc)
+    return true;
+  // Composite arrays.
+  return ElemDesc->hasNothrowDtor();
 }
 
 bool Descriptor::isUnion() const { return isRecord() && ElemRecord->isUnion(); }

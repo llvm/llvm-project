@@ -364,3 +364,16 @@ define i8 @sel_umin_non_constant(i8 %x, i8 %y) {
   %sel = select i1 %cmp, i8 %umin, i8 %y
   ret i8 %sel
 }
+
+; Variant of InstSimplify test that can be folded in InstCombine by dropping
+; the range attribute.
+define i8 @eq_xy_smin_fval_range(i8 %x, i8 %y) {
+; CHECK-LABEL: @eq_xy_smin_fval_range(
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
+; CHECK-NEXT:    ret i8 [[M]]
+;
+  %i = icmp eq i8 %x, %y
+  %m = call range(i8 0, 10) i8 @llvm.smin.i8(i8 %x, i8 %y)
+  %r = select i1 %i, i8 %x, i8 %m
+  ret i8 %r
+}

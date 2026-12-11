@@ -464,143 +464,143 @@ entry:
 define <16 x half> @fma_v16f16(<16 x half> %a, <16 x half> %b, <16 x half> %c) {
 ; CHECK-SD-NOFP16-LABEL: fma_v16f16:
 ; CHECK-SD-NOFP16:       // %bb.0: // %entry
-; CHECK-SD-NOFP16-NEXT:    mov h6, v4.h[1]
+; CHECK-SD-NOFP16-NEXT:    mov v6.16b, v0.16b
+; CHECK-SD-NOFP16-NEXT:    mov h0, v4.h[1]
 ; CHECK-SD-NOFP16-NEXT:    mov h7, v2.h[1]
-; CHECK-SD-NOFP16-NEXT:    mov h16, v0.h[1]
 ; CHECK-SD-NOFP16-NEXT:    fcvt d17, h4
 ; CHECK-SD-NOFP16-NEXT:    fcvt d18, h2
-; CHECK-SD-NOFP16-NEXT:    fcvt d19, h0
 ; CHECK-SD-NOFP16-NEXT:    mov h20, v4.h[2]
 ; CHECK-SD-NOFP16-NEXT:    mov h21, v2.h[2]
-; CHECK-SD-NOFP16-NEXT:    mov h22, v0.h[2]
 ; CHECK-SD-NOFP16-NEXT:    mov h23, v4.h[3]
 ; CHECK-SD-NOFP16-NEXT:    mov h24, v2.h[3]
-; CHECK-SD-NOFP16-NEXT:    mov h25, v0.h[3]
-; CHECK-SD-NOFP16-NEXT:    fcvt d6, h6
+; CHECK-SD-NOFP16-NEXT:    mov h16, v6.h[1]
+; CHECK-SD-NOFP16-NEXT:    fcvt d19, h6
+; CHECK-SD-NOFP16-NEXT:    mov h22, v6.h[2]
+; CHECK-SD-NOFP16-NEXT:    fcvt d0, h0
 ; CHECK-SD-NOFP16-NEXT:    fcvt d7, h7
-; CHECK-SD-NOFP16-NEXT:    fcvt d16, h16
-; CHECK-SD-NOFP16-NEXT:    fmadd d17, d19, d18, d17
+; CHECK-SD-NOFP16-NEXT:    mov h25, v6.h[3]
 ; CHECK-SD-NOFP16-NEXT:    mov h26, v1.h[1]
 ; CHECK-SD-NOFP16-NEXT:    fcvt d27, h5
+; CHECK-SD-NOFP16-NEXT:    fcvt d28, h3
+; CHECK-SD-NOFP16-NEXT:    fcvt d29, h1
+; CHECK-SD-NOFP16-NEXT:    mov h30, v2.h[5]
+; CHECK-SD-NOFP16-NEXT:    mov h31, v1.h[4]
+; CHECK-SD-NOFP16-NEXT:    fmadd d17, d19, d18, d17
+; CHECK-SD-NOFP16-NEXT:    fcvt d16, h16
 ; CHECK-SD-NOFP16-NEXT:    fcvt d18, h20
 ; CHECK-SD-NOFP16-NEXT:    fcvt d19, h21
 ; CHECK-SD-NOFP16-NEXT:    fcvt d20, h22
-; CHECK-SD-NOFP16-NEXT:    fcvt d21, h23
-; CHECK-SD-NOFP16-NEXT:    fcvt d22, h24
-; CHECK-SD-NOFP16-NEXT:    fcvt d23, h25
-; CHECK-SD-NOFP16-NEXT:    fmadd d7, d16, d7, d6
+; CHECK-SD-NOFP16-NEXT:    fcvt d21, h24
+; CHECK-SD-NOFP16-NEXT:    fcvt d22, h25
 ; CHECK-SD-NOFP16-NEXT:    mov h24, v5.h[1]
 ; CHECK-SD-NOFP16-NEXT:    mov h25, v3.h[1]
-; CHECK-SD-NOFP16-NEXT:    fcvt h6, d17
-; CHECK-SD-NOFP16-NEXT:    fcvt d28, h3
-; CHECK-SD-NOFP16-NEXT:    fcvt d29, h1
-; CHECK-SD-NOFP16-NEXT:    fmadd d19, d20, d19, d18
 ; CHECK-SD-NOFP16-NEXT:    fcvt d26, h26
-; CHECK-SD-NOFP16-NEXT:    mov h16, v4.h[4]
-; CHECK-SD-NOFP16-NEXT:    fmadd d21, d23, d22, d21
-; CHECK-SD-NOFP16-NEXT:    mov h22, v3.h[2]
-; CHECK-SD-NOFP16-NEXT:    mov h23, v1.h[2]
-; CHECK-SD-NOFP16-NEXT:    fcvt h20, d7
+; CHECK-SD-NOFP16-NEXT:    fmadd d7, d16, d7, d0
+; CHECK-SD-NOFP16-NEXT:    fcvt d16, h23
+; CHECK-SD-NOFP16-NEXT:    fcvt h0, d17
+; CHECK-SD-NOFP16-NEXT:    fmadd d17, d20, d19, d18
+; CHECK-SD-NOFP16-NEXT:    mov h18, v4.h[4]
+; CHECK-SD-NOFP16-NEXT:    mov h19, v2.h[4]
 ; CHECK-SD-NOFP16-NEXT:    fcvt d24, h24
 ; CHECK-SD-NOFP16-NEXT:    fcvt d25, h25
-; CHECK-SD-NOFP16-NEXT:    mov h17, v2.h[4]
-; CHECK-SD-NOFP16-NEXT:    mov h18, v0.h[4]
-; CHECK-SD-NOFP16-NEXT:    mov h7, v4.h[5]
-; CHECK-SD-NOFP16-NEXT:    fcvt h19, d19
-; CHECK-SD-NOFP16-NEXT:    mov h30, v2.h[5]
-; CHECK-SD-NOFP16-NEXT:    fcvt d16, h16
-; CHECK-SD-NOFP16-NEXT:    fcvt h21, d21
-; CHECK-SD-NOFP16-NEXT:    mov h31, v1.h[4]
+; CHECK-SD-NOFP16-NEXT:    mov h20, v6.h[4]
+; CHECK-SD-NOFP16-NEXT:    mov h23, v4.h[5]
+; CHECK-SD-NOFP16-NEXT:    fmadd d16, d22, d21, d16
+; CHECK-SD-NOFP16-NEXT:    fcvt h7, d7
+; CHECK-SD-NOFP16-NEXT:    mov h21, v3.h[2]
+; CHECK-SD-NOFP16-NEXT:    fcvt h17, d17
+; CHECK-SD-NOFP16-NEXT:    mov h22, v1.h[2]
+; CHECK-SD-NOFP16-NEXT:    fcvt d18, h18
 ; CHECK-SD-NOFP16-NEXT:    fmadd d24, d26, d25, d24
 ; CHECK-SD-NOFP16-NEXT:    fmadd d25, d29, d28, d27
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[1], v20.h[0]
-; CHECK-SD-NOFP16-NEXT:    mov h20, v5.h[2]
 ; CHECK-SD-NOFP16-NEXT:    mov h26, v5.h[3]
 ; CHECK-SD-NOFP16-NEXT:    mov h27, v3.h[3]
 ; CHECK-SD-NOFP16-NEXT:    mov h28, v1.h[3]
-; CHECK-SD-NOFP16-NEXT:    fcvt d17, h17
-; CHECK-SD-NOFP16-NEXT:    fcvt d18, h18
-; CHECK-SD-NOFP16-NEXT:    fcvt d29, h7
-; CHECK-SD-NOFP16-NEXT:    fcvt d30, h30
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[2], v19.h[0]
+; CHECK-SD-NOFP16-NEXT:    fcvt d19, h19
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[1], v7.h[0]
+; CHECK-SD-NOFP16-NEXT:    mov h7, v5.h[2]
+; CHECK-SD-NOFP16-NEXT:    fcvt h16, d16
+; CHECK-SD-NOFP16-NEXT:    fcvt d20, h20
+; CHECK-SD-NOFP16-NEXT:    fcvt d23, h23
+; CHECK-SD-NOFP16-NEXT:    fcvt d29, h30
+; CHECK-SD-NOFP16-NEXT:    mov h30, v3.h[4]
 ; CHECK-SD-NOFP16-NEXT:    fcvt h24, d24
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[2], v17.h[0]
+; CHECK-SD-NOFP16-NEXT:    fcvt d7, h7
+; CHECK-SD-NOFP16-NEXT:    fcvt d17, h21
+; CHECK-SD-NOFP16-NEXT:    fmadd d18, d20, d19, d18
+; CHECK-SD-NOFP16-NEXT:    fcvt d21, h22
+; CHECK-SD-NOFP16-NEXT:    mov h22, v6.h[5]
+; CHECK-SD-NOFP16-NEXT:    mov h20, v4.h[6]
+; CHECK-SD-NOFP16-NEXT:    mov h4, v4.h[7]
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[3], v16.h[0]
+; CHECK-SD-NOFP16-NEXT:    fmadd d17, d21, d17, d7
+; CHECK-SD-NOFP16-NEXT:    mov h21, v5.h[4]
+; CHECK-SD-NOFP16-NEXT:    fcvt d22, h22
 ; CHECK-SD-NOFP16-NEXT:    fcvt h7, d25
-; CHECK-SD-NOFP16-NEXT:    fcvt d19, h20
-; CHECK-SD-NOFP16-NEXT:    fcvt d20, h22
-; CHECK-SD-NOFP16-NEXT:    fcvt d22, h23
-; CHECK-SD-NOFP16-NEXT:    fmadd d16, d18, d17, d16
-; CHECK-SD-NOFP16-NEXT:    mov h23, v0.h[5]
 ; CHECK-SD-NOFP16-NEXT:    fcvt d25, h26
 ; CHECK-SD-NOFP16-NEXT:    fcvt d26, h27
 ; CHECK-SD-NOFP16-NEXT:    fcvt d27, h28
-; CHECK-SD-NOFP16-NEXT:    mov h18, v4.h[6]
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[3], v21.h[0]
-; CHECK-SD-NOFP16-NEXT:    mov v7.h[1], v24.h[0]
-; CHECK-SD-NOFP16-NEXT:    mov h24, v5.h[5]
-; CHECK-SD-NOFP16-NEXT:    fmadd d19, d22, d20, d19
-; CHECK-SD-NOFP16-NEXT:    mov h20, v5.h[4]
-; CHECK-SD-NOFP16-NEXT:    mov h22, v3.h[4]
-; CHECK-SD-NOFP16-NEXT:    fcvt d23, h23
-; CHECK-SD-NOFP16-NEXT:    mov h28, v0.h[6]
-; CHECK-SD-NOFP16-NEXT:    fcvt h16, d16
-; CHECK-SD-NOFP16-NEXT:    fcvt d18, h18
-; CHECK-SD-NOFP16-NEXT:    mov h4, v4.h[7]
-; CHECK-SD-NOFP16-NEXT:    mov h0, v0.h[7]
+; CHECK-SD-NOFP16-NEXT:    fcvt d28, h31
 ; CHECK-SD-NOFP16-NEXT:    fcvt d20, h20
-; CHECK-SD-NOFP16-NEXT:    fcvt d21, h22
-; CHECK-SD-NOFP16-NEXT:    fcvt d22, h31
-; CHECK-SD-NOFP16-NEXT:    fmadd d17, d23, d30, d29
-; CHECK-SD-NOFP16-NEXT:    fmadd d23, d27, d26, d25
-; CHECK-SD-NOFP16-NEXT:    fcvt h19, d19
-; CHECK-SD-NOFP16-NEXT:    mov h25, v3.h[5]
-; CHECK-SD-NOFP16-NEXT:    mov h26, v1.h[5]
-; CHECK-SD-NOFP16-NEXT:    mov h27, v2.h[6]
+; CHECK-SD-NOFP16-NEXT:    fcvt d4, h4
+; CHECK-SD-NOFP16-NEXT:    fmadd d19, d22, d29, d23
+; CHECK-SD-NOFP16-NEXT:    fcvt d16, h21
+; CHECK-SD-NOFP16-NEXT:    fcvt d21, h30
+; CHECK-SD-NOFP16-NEXT:    mov v7.h[1], v24.h[0]
+; CHECK-SD-NOFP16-NEXT:    fcvt h17, d17
+; CHECK-SD-NOFP16-NEXT:    mov h23, v5.h[5]
+; CHECK-SD-NOFP16-NEXT:    fmadd d22, d27, d26, d25
+; CHECK-SD-NOFP16-NEXT:    mov h24, v3.h[5]
+; CHECK-SD-NOFP16-NEXT:    mov h25, v1.h[5]
+; CHECK-SD-NOFP16-NEXT:    mov h26, v2.h[6]
+; CHECK-SD-NOFP16-NEXT:    mov h27, v6.h[6]
 ; CHECK-SD-NOFP16-NEXT:    mov h29, v1.h[6]
-; CHECK-SD-NOFP16-NEXT:    mov h2, v2.h[7]
-; CHECK-SD-NOFP16-NEXT:    mov h1, v1.h[7]
-; CHECK-SD-NOFP16-NEXT:    fmadd d20, d22, d21, d20
+; CHECK-SD-NOFP16-NEXT:    fmadd d16, d28, d21, d16
 ; CHECK-SD-NOFP16-NEXT:    mov h21, v5.h[6]
-; CHECK-SD-NOFP16-NEXT:    mov h22, v3.h[6]
-; CHECK-SD-NOFP16-NEXT:    mov v7.h[2], v19.h[0]
-; CHECK-SD-NOFP16-NEXT:    fcvt h19, d23
+; CHECK-SD-NOFP16-NEXT:    mov h28, v3.h[6]
+; CHECK-SD-NOFP16-NEXT:    mov v7.h[2], v17.h[0]
+; CHECK-SD-NOFP16-NEXT:    fcvt h17, d18
+; CHECK-SD-NOFP16-NEXT:    mov h2, v2.h[7]
+; CHECK-SD-NOFP16-NEXT:    fcvt h18, d22
+; CHECK-SD-NOFP16-NEXT:    fcvt d22, h23
 ; CHECK-SD-NOFP16-NEXT:    fcvt d23, h24
 ; CHECK-SD-NOFP16-NEXT:    fcvt d24, h25
 ; CHECK-SD-NOFP16-NEXT:    fcvt d25, h26
 ; CHECK-SD-NOFP16-NEXT:    fcvt d26, h27
+; CHECK-SD-NOFP16-NEXT:    fcvt d21, h21
 ; CHECK-SD-NOFP16-NEXT:    fcvt d27, h28
 ; CHECK-SD-NOFP16-NEXT:    fcvt d28, h29
+; CHECK-SD-NOFP16-NEXT:    fcvt h16, d16
+; CHECK-SD-NOFP16-NEXT:    mov h6, v6.h[7]
 ; CHECK-SD-NOFP16-NEXT:    mov h5, v5.h[7]
-; CHECK-SD-NOFP16-NEXT:    fcvt d21, h21
-; CHECK-SD-NOFP16-NEXT:    fcvt d22, h22
+; CHECK-SD-NOFP16-NEXT:    mov v7.h[3], v18.h[0]
 ; CHECK-SD-NOFP16-NEXT:    mov h3, v3.h[7]
-; CHECK-SD-NOFP16-NEXT:    mov v7.h[3], v19.h[0]
-; CHECK-SD-NOFP16-NEXT:    fcvt h19, d20
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[4], v16.h[0]
-; CHECK-SD-NOFP16-NEXT:    fmadd d20, d25, d24, d23
-; CHECK-SD-NOFP16-NEXT:    fcvt h16, d17
-; CHECK-SD-NOFP16-NEXT:    fcvt d4, h4
-; CHECK-SD-NOFP16-NEXT:    fmadd d18, d27, d26, d18
+; CHECK-SD-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-SD-NOFP16-NEXT:    fmadd d18, d24, d23, d22
+; CHECK-SD-NOFP16-NEXT:    fmadd d20, d26, d25, d20
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[4], v17.h[0]
+; CHECK-SD-NOFP16-NEXT:    fmadd d21, d28, d27, d21
 ; CHECK-SD-NOFP16-NEXT:    fcvt d2, h2
-; CHECK-SD-NOFP16-NEXT:    fcvt d0, h0
-; CHECK-SD-NOFP16-NEXT:    fmadd d21, d28, d22, d21
+; CHECK-SD-NOFP16-NEXT:    fcvt d6, h6
 ; CHECK-SD-NOFP16-NEXT:    fcvt d5, h5
+; CHECK-SD-NOFP16-NEXT:    mov v7.h[4], v16.h[0]
 ; CHECK-SD-NOFP16-NEXT:    fcvt d3, h3
-; CHECK-SD-NOFP16-NEXT:    mov v7.h[4], v19.h[0]
 ; CHECK-SD-NOFP16-NEXT:    fcvt d1, h1
-; CHECK-SD-NOFP16-NEXT:    fcvt h17, d20
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[5], v16.h[0]
-; CHECK-SD-NOFP16-NEXT:    fmadd d0, d0, d2, d4
-; CHECK-SD-NOFP16-NEXT:    fcvt h2, d18
-; CHECK-SD-NOFP16-NEXT:    fcvt h4, d21
+; CHECK-SD-NOFP16-NEXT:    fcvt h17, d18
+; CHECK-SD-NOFP16-NEXT:    fcvt h16, d19
+; CHECK-SD-NOFP16-NEXT:    fmadd d2, d6, d2, d4
+; CHECK-SD-NOFP16-NEXT:    fcvt h6, d21
+; CHECK-SD-NOFP16-NEXT:    fcvt h4, d20
 ; CHECK-SD-NOFP16-NEXT:    fmadd d1, d1, d3, d5
 ; CHECK-SD-NOFP16-NEXT:    mov v7.h[5], v17.h[0]
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[6], v2.h[0]
-; CHECK-SD-NOFP16-NEXT:    fcvt h0, d0
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[5], v16.h[0]
+; CHECK-SD-NOFP16-NEXT:    fcvt h2, d2
 ; CHECK-SD-NOFP16-NEXT:    fcvt h1, d1
-; CHECK-SD-NOFP16-NEXT:    mov v7.h[6], v4.h[0]
-; CHECK-SD-NOFP16-NEXT:    mov v6.h[7], v0.h[0]
+; CHECK-SD-NOFP16-NEXT:    mov v7.h[6], v6.h[0]
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[6], v4.h[0]
 ; CHECK-SD-NOFP16-NEXT:    mov v7.h[7], v1.h[0]
-; CHECK-SD-NOFP16-NEXT:    mov v0.16b, v6.16b
+; CHECK-SD-NOFP16-NEXT:    mov v0.h[7], v2.h[0]
 ; CHECK-SD-NOFP16-NEXT:    mov v1.16b, v7.16b
 ; CHECK-SD-NOFP16-NEXT:    ret
 ;

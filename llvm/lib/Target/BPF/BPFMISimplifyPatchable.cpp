@@ -45,10 +45,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-simplify-patchable"
 
-static cl::opt<bool>
-    DisableCOREOptimization("disable-bpf-core-optimization", cl::Hidden,
-                            cl::desc("Disable CORE relocation optimization"));
-
 namespace {
 
 struct BPFMISimplifyPatchableImpl {
@@ -309,7 +305,7 @@ void BPFMISimplifyPatchableImpl::processInst(MachineRegisterInfo *MRI,
     return;
   }
 
-  if (DisableCOREOptimization)
+  if (!MF->getSubtarget<BPFSubtarget>().getCLOpts().core_optimization)
     return;
 
   switch (Opcode) {

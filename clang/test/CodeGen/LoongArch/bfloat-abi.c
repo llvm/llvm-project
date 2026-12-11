@@ -6,18 +6,31 @@ struct bfloat1 {
   __bf16 a;
 };
 
-// CHECK-LABEL: define dso_local bfloat @h1
-// CHECK-SAME: (bfloat noundef [[A:%.*]]) #[[ATTR0:[0-9]+]] {
-// CHECK-NEXT:  entry:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca [[STRUCT_BFLOAT1:%.*]], align 2
-// CHECK-NEXT:    [[A_ADDR:%.*]] = alloca bfloat, align 2
-// CHECK-NEXT:    store bfloat [[A]], ptr [[A_ADDR]], align 2
-// CHECK-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT1]], ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { bfloat }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[TMP1]], align 2
-// CHECK-NEXT:    ret bfloat [[TMP2]]
+// CHECK-LA64-LABEL: define dso_local bfloat @h1
+// CHECK-LA64-SAME: (bfloat noundef [[A:%.*]]) #[[ATTR0:[0-9]+]] {
+// CHECK-LA64-NEXT: entry:
+// CHECK-LA64-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_BFLOAT1:%.*]], align 2
+// CHECK-LA64-NEXT: [[A_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA64-NEXT: store bfloat [[A]], ptr [[A_ADDR]], align 2
+// CHECK-LA64-NEXT: [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
+// CHECK-LA64-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: store bfloat [[TMP0]], ptr [[A1]], align 2
+// CHECK-LA64-NEXT: [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: [[TMP2:%.*]] = load bfloat, ptr [[TMP1]], align 2
+// CHECK-LA64-NEXT: ret bfloat [[TMP2]]
+//
+// CHECK-LA32-LABEL: define dso_local bfloat @h1
+// CHECK-LA32-SAME: (bfloat noundef [[A:%.*]]) #[[ATTR0:[0-9]+]] {
+// CHECK-LA32-NEXT: entry:
+// CHECK-LA32-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_BFLOAT1:%.*]], align 2
+// CHECK-LA32-NEXT: [[A_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA32-NEXT: store bfloat [[A]], ptr [[A_ADDR]], align 2
+// CHECK-LA32-NEXT: [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
+// CHECK-LA32-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: store bfloat [[TMP0]], ptr [[A1]], align 2
+// CHECK-LA32-NEXT: [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: [[TMP2:%.*]] = load bfloat, ptr [[TMP1]], align 2
+// CHECK-LA32-NEXT: ret bfloat [[TMP2]]
 //
 struct bfloat1 h1(__bf16 a) {
   struct bfloat1 x;
@@ -30,27 +43,49 @@ struct bfloat2 {
   __bf16 b;
 };
 
-// CHECK-LABEL: define dso_local { bfloat, bfloat } @h2
-// CHECK-SAME: (bfloat noundef [[A:%.*]], bfloat noundef [[B:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  entry:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca [[STRUCT_BFLOAT2:%.*]], align 2
-// CHECK-NEXT:    [[A_ADDR:%.*]] = alloca bfloat, align 2
-// CHECK-NEXT:    [[B_ADDR:%.*]] = alloca bfloat, align 2
-// CHECK-NEXT:    store bfloat [[A]], ptr [[A_ADDR]], align 2
-// CHECK-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
-// CHECK-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2]], ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
-// CHECK-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2]], ptr [[RETVAL]], i32 0, i32 1
-// CHECK-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { bfloat, bfloat }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 2
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { bfloat, bfloat }, ptr [[RETVAL]], i32 0, i32 1
-// CHECK-NEXT:    [[TMP5:%.*]] = load bfloat, ptr [[TMP4]], align 2
-// CHECK-NEXT:    [[TMP6:%.*]] = insertvalue { bfloat, bfloat } poison, bfloat [[TMP3]], 0
-// CHECK-NEXT:    [[TMP7:%.*]] = insertvalue { bfloat, bfloat } [[TMP6]], bfloat [[TMP5]], 1
-// CHECK-NEXT:    ret { bfloat, bfloat } [[TMP7]]
+// CHECK-LA64-LABEL: define dso_local { bfloat, bfloat } @h2
+// CHECK-LA64-SAME: (bfloat noundef [[A:%.*]], bfloat noundef [[B:%.*]]) #[[ATTR0]] {
+// CHECK-LA64-NEXT: entry:
+// CHECK-LA64-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_BFLOAT2:%.*]], align 2
+// CHECK-LA64-NEXT: [[A_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA64-NEXT: [[B_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA64-NEXT: store bfloat [[A]], ptr [[A_ADDR]], align 2
+// CHECK-LA64-NEXT: store bfloat [[B]], ptr [[B_ADDR]], align 2
+// CHECK-LA64-NEXT: [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
+// CHECK-LA64-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: store bfloat [[TMP0]], ptr [[A1]], align 2
+// CHECK-LA64-NEXT: [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
+// CHECK-LA64-NEXT: [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
+// CHECK-LA64-NEXT: store bfloat [[TMP1]], ptr [[B2]], align 2
+// CHECK-LA64-NEXT: [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 2
+// CHECK-LA64-NEXT: [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
+// CHECK-LA64-NEXT: [[TMP5:%.*]] = load bfloat, ptr [[TMP4]], align 2
+// CHECK-LA64-NEXT: [[TMP6:%.*]] = insertvalue { bfloat, bfloat } poison, bfloat [[TMP3]], 0
+// CHECK-LA64-NEXT: [[TMP7:%.*]] = insertvalue { bfloat, bfloat } [[TMP6]], bfloat [[TMP5]], 1
+// CHECK-LA64-NEXT: ret { bfloat, bfloat } [[TMP7]]
+//
+// CHECK-LA32-LABEL: define dso_local { bfloat, bfloat } @h2
+// CHECK-LA32-SAME: (bfloat noundef [[A:%.*]], bfloat noundef [[B:%.*]]) #[[ATTR0]] {
+// CHECK-LA32-NEXT: entry:
+// CHECK-LA32-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_BFLOAT2:%.*]], align 2
+// CHECK-LA32-NEXT: [[A_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA32-NEXT: [[B_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA32-NEXT: store bfloat [[A]], ptr [[A_ADDR]], align 2
+// CHECK-LA32-NEXT: store bfloat [[B]], ptr [[B_ADDR]], align 2
+// CHECK-LA32-NEXT: [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
+// CHECK-LA32-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: store bfloat [[TMP0]], ptr [[A1]], align 2
+// CHECK-LA32-NEXT: [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
+// CHECK-LA32-NEXT: [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
+// CHECK-LA32-NEXT: store bfloat [[TMP1]], ptr [[B2]], align 2
+// CHECK-LA32-NEXT: [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 2
+// CHECK-LA32-NEXT: [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
+// CHECK-LA32-NEXT: [[TMP5:%.*]] = load bfloat, ptr [[TMP4]], align 2
+// CHECK-LA32-NEXT: [[TMP6:%.*]] = insertvalue { bfloat, bfloat } poison, bfloat [[TMP3]], 0
+// CHECK-LA32-NEXT: [[TMP7:%.*]] = insertvalue { bfloat, bfloat } [[TMP6]], bfloat [[TMP5]], 1
+// CHECK-LA32-NEXT: ret { bfloat, bfloat } [[TMP7]]
 //
 struct bfloat2 h2(__bf16 a, __bf16 b) {
   struct bfloat2 x;
@@ -77,13 +112,13 @@ struct bfloat3 {
 // CHECK-LA64-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
 // CHECK-LA64-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA64-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT3]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-LA64-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
 // CHECK-LA64-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT3]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // CHECK-LA64-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA64-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT3]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-LA64-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL_COERCE]], ptr align 2 [[RETVAL]], i64 6, i1 false)
 // CHECK-LA64-NEXT:    [[TMP3:%.*]] = load i64, ptr [[RETVAL_COERCE]], align 8
@@ -101,13 +136,13 @@ struct bfloat3 {
 // CHECK-LA32-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
 // CHECK-LA32-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA32-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT3]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
 // CHECK-LA32-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
 // CHECK-LA32-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT3]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // CHECK-LA32-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA32-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT3]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // CHECK-LA32-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[RETVAL_COERCE]], ptr align 2 [[RETVAL]], i32 6, i1 false)
 // CHECK-LA32-NEXT:    [[TMP3:%.*]] = load [2 x i32], ptr [[RETVAL_COERCE]], align 4
@@ -141,16 +176,16 @@ struct bfloat4 {
 // CHECK-LA64-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA64-NEXT:    store bfloat [[D]], ptr [[D_ADDR]], align 2
 // CHECK-LA64-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-LA64-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
 // CHECK-LA64-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // CHECK-LA64-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA64-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-LA64-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA64-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[D_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 3
+// CHECK-LA64-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 6
 // CHECK-LA64-NEXT:    store bfloat [[TMP3]], ptr [[D4]], align 2
 // CHECK-LA64-NEXT:    [[TMP4:%.*]] = load i64, ptr [[RETVAL]], align 2
 // CHECK-LA64-NEXT:    ret i64 [[TMP4]]
@@ -168,16 +203,16 @@ struct bfloat4 {
 // CHECK-LA32-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA32-NEXT:    store bfloat [[D]], ptr [[D_ADDR]], align 2
 // CHECK-LA32-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
 // CHECK-LA32-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
 // CHECK-LA32-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // CHECK-LA32-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA32-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // CHECK-LA32-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA32-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[D_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT4]], ptr [[RETVAL]], i32 0, i32 3
+// CHECK-LA32-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 6
 // CHECK-LA32-NEXT:    store bfloat [[TMP3]], ptr [[D4]], align 2
 // CHECK-LA32-NEXT:    [[TMP4:%.*]] = load [2 x i32], ptr [[RETVAL]], align 2
 // CHECK-LA32-NEXT:    ret [2 x i32] [[TMP4]]
@@ -196,27 +231,49 @@ struct floatbfloat {
   __bf16 b;
 };
 
-// CHECK-LABEL: define dso_local { float, bfloat } @fh
-// CHECK-SAME: (float noundef [[A:%.*]], bfloat noundef [[B:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  entry:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca [[STRUCT_FLOATBFLOAT:%.*]], align 4
-// CHECK-NEXT:    [[A_ADDR:%.*]] = alloca float, align 4
-// CHECK-NEXT:    [[B_ADDR:%.*]] = alloca bfloat, align 2
-// CHECK-NEXT:    store float [[A]], ptr [[A_ADDR]], align 4
-// CHECK-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
-// CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
-// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT]], ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    store float [[TMP0]], ptr [[A1]], align 4
-// CHECK-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT]], ptr [[RETVAL]], i32 0, i32 1
-// CHECK-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 4
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { float, bfloat }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[TMP3:%.*]] = load float, ptr [[TMP2]], align 4
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { float, bfloat }, ptr [[RETVAL]], i32 0, i32 1
-// CHECK-NEXT:    [[TMP5:%.*]] = load bfloat, ptr [[TMP4]], align 4
-// CHECK-NEXT:    [[TMP6:%.*]] = insertvalue { float, bfloat } poison, float [[TMP3]], 0
-// CHECK-NEXT:    [[TMP7:%.*]] = insertvalue { float, bfloat } [[TMP6]], bfloat [[TMP5]], 1
-// CHECK-NEXT:    ret { float, bfloat } [[TMP7]]
+// CHECK-LA64-LABEL: define dso_local { float, bfloat } @fh
+// CHECK-LA64-SAME: (float noundef [[A:%.*]], bfloat noundef [[B:%.*]]) #[[ATTR0]] {
+// CHECK-LA64-NEXT: entry:
+// CHECK-LA64-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_FLOATBFLOAT:%.*]], align 4
+// CHECK-LA64-NEXT: [[A_ADDR:%.*]] = alloca float, align 4
+// CHECK-LA64-NEXT: [[B_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA64-NEXT: store float [[A]], ptr [[A_ADDR]], align 4
+// CHECK-LA64-NEXT: store bfloat [[B]], ptr [[B_ADDR]], align 2
+// CHECK-LA64-NEXT: [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
+// CHECK-LA64-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: store float [[TMP0]], ptr [[A1]], align 4
+// CHECK-LA64-NEXT: [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
+// CHECK-LA64-NEXT: [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
+// CHECK-LA64-NEXT: store bfloat [[TMP1]], ptr [[B2]], align 4
+// CHECK-LA64-NEXT: [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: [[TMP3:%.*]] = load float, ptr [[TMP2]], align 4
+// CHECK-LA64-NEXT: [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
+// CHECK-LA64-NEXT: [[TMP5:%.*]] = load bfloat, ptr [[TMP4]], align 4
+// CHECK-LA64-NEXT: [[TMP6:%.*]] = insertvalue { float, bfloat } poison, float [[TMP3]], 0
+// CHECK-LA64-NEXT: [[TMP7:%.*]] = insertvalue { float, bfloat } [[TMP6]], bfloat [[TMP5]], 1
+// CHECK-LA64-NEXT: ret { float, bfloat } [[TMP7]]
+//
+// CHECK-LA32-LABEL: define dso_local { float, bfloat } @fh
+// CHECK-LA32-SAME: (float noundef [[A:%.*]], bfloat noundef [[B:%.*]]) #[[ATTR0]] {
+// CHECK-LA32-NEXT: entry:
+// CHECK-LA32-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_FLOATBFLOAT:%.*]], align 4
+// CHECK-LA32-NEXT: [[A_ADDR:%.*]] = alloca float, align 4
+// CHECK-LA32-NEXT: [[B_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA32-NEXT: store float [[A]], ptr [[A_ADDR]], align 4
+// CHECK-LA32-NEXT: store bfloat [[B]], ptr [[B_ADDR]], align 2
+// CHECK-LA32-NEXT: [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
+// CHECK-LA32-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: store float [[TMP0]], ptr [[A1]], align 4
+// CHECK-LA32-NEXT: [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
+// CHECK-LA32-NEXT: [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
+// CHECK-LA32-NEXT: store bfloat [[TMP1]], ptr [[B2]], align 4
+// CHECK-LA32-NEXT: [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: [[TMP3:%.*]] = load float, ptr [[TMP2]], align 4
+// CHECK-LA32-NEXT: [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
+// CHECK-LA32-NEXT: [[TMP5:%.*]] = load bfloat, ptr [[TMP4]], align 4
+// CHECK-LA32-NEXT: [[TMP6:%.*]] = insertvalue { float, bfloat } poison, float [[TMP3]], 0
+// CHECK-LA32-NEXT: [[TMP7:%.*]] = insertvalue { float, bfloat } [[TMP6]], bfloat [[TMP5]], 1
+// CHECK-LA32-NEXT: ret { float, bfloat } [[TMP7]]
 //
 struct floatbfloat fh(float a, __bf16 b) {
   struct floatbfloat x;
@@ -242,13 +299,13 @@ struct floatbfloat2 {
 // CHECK-LA64-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
 // CHECK-LA64-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA64-NEXT:    [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
-// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT2]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-LA64-NEXT:    store float [[TMP0]], ptr [[A1]], align 4
 // CHECK-LA64-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT2]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-LA64-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 4
 // CHECK-LA64-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT2]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 6
 // CHECK-LA64-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA64-NEXT:    [[TMP3:%.*]] = load i64, ptr [[RETVAL]], align 4
 // CHECK-LA64-NEXT:    ret i64 [[TMP3]]
@@ -264,13 +321,13 @@ struct floatbfloat2 {
 // CHECK-LA32-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
 // CHECK-LA32-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA32-NEXT:    [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
-// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT2]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
 // CHECK-LA32-NEXT:    store float [[TMP0]], ptr [[A1]], align 4
 // CHECK-LA32-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT2]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // CHECK-LA32-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 4
 // CHECK-LA32-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT2]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 6
 // CHECK-LA32-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA32-NEXT:    [[TMP3:%.*]] = load [2 x i32], ptr [[RETVAL]], align 4
 // CHECK-LA32-NEXT:    ret [2 x i32] [[TMP3]]
@@ -288,27 +345,49 @@ struct bfloatfloat {
   float b;
 };
 
-// CHECK-LABEL: define dso_local { bfloat, float } @hf
-// CHECK-SAME: (bfloat noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  entry:
-// CHECK-NEXT:    [[RETVAL:%.*]] = alloca [[STRUCT_BFLOATFLOAT:%.*]], align 4
-// CHECK-NEXT:    [[A_ADDR:%.*]] = alloca bfloat, align 2
-// CHECK-NEXT:    [[B_ADDR:%.*]] = alloca float, align 4
-// CHECK-NEXT:    store bfloat [[A]], ptr [[A_ADDR]], align 2
-// CHECK-NEXT:    store float [[B]], ptr [[B_ADDR]], align 4
-// CHECK-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOATFLOAT]], ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 4
-// CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[B_ADDR]], align 4
-// CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOATFLOAT]], ptr [[RETVAL]], i32 0, i32 1
-// CHECK-NEXT:    store float [[TMP1]], ptr [[B2]], align 4
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { bfloat, float }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 4
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { bfloat, float }, ptr [[RETVAL]], i32 0, i32 1
-// CHECK-NEXT:    [[TMP5:%.*]] = load float, ptr [[TMP4]], align 4
-// CHECK-NEXT:    [[TMP6:%.*]] = insertvalue { bfloat, float } poison, bfloat [[TMP3]], 0
-// CHECK-NEXT:    [[TMP7:%.*]] = insertvalue { bfloat, float } [[TMP6]], float [[TMP5]], 1
-// CHECK-NEXT:    ret { bfloat, float } [[TMP7]]
+// CHECK-LA64-LABEL: define dso_local { bfloat, float } @hf
+// CHECK-LA64-SAME: (bfloat noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
+// CHECK-LA64-NEXT: entry:
+// CHECK-LA64-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_BFLOATFLOAT:%.*]], align 4
+// CHECK-LA64-NEXT: [[A_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA64-NEXT: [[B_ADDR:%.*]] = alloca float, align 4
+// CHECK-LA64-NEXT: store bfloat [[A]], ptr [[A_ADDR]], align 2
+// CHECK-LA64-NEXT: store float [[B]], ptr [[B_ADDR]], align 4
+// CHECK-LA64-NEXT: [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
+// CHECK-LA64-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: store bfloat [[TMP0]], ptr [[A1]], align 4
+// CHECK-LA64-NEXT: [[TMP1:%.*]] = load float, ptr [[B_ADDR]], align 4
+// CHECK-LA64-NEXT: [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
+// CHECK-LA64-NEXT: store float [[TMP1]], ptr [[B2]], align 4
+// CHECK-LA64-NEXT: [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-LA64-NEXT: [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 4
+// CHECK-LA64-NEXT: [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
+// CHECK-LA64-NEXT: [[TMP5:%.*]] = load float, ptr [[TMP4]], align 4
+// CHECK-LA64-NEXT: [[TMP6:%.*]] = insertvalue { bfloat, float } poison, bfloat [[TMP3]], 0
+// CHECK-LA64-NEXT: [[TMP7:%.*]] = insertvalue { bfloat, float } [[TMP6]], float [[TMP5]], 1
+// CHECK-LA64-NEXT: ret { bfloat, float } [[TMP7]]
+//
+// CHECK-LA32-LABEL: define dso_local { bfloat, float } @hf
+// CHECK-LA32-SAME: (bfloat noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
+// CHECK-LA32-NEXT: entry:
+// CHECK-LA32-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_BFLOATFLOAT:%.*]], align 4
+// CHECK-LA32-NEXT: [[A_ADDR:%.*]] = alloca bfloat, align 2
+// CHECK-LA32-NEXT: [[B_ADDR:%.*]] = alloca float, align 4
+// CHECK-LA32-NEXT: store bfloat [[A]], ptr [[A_ADDR]], align 2
+// CHECK-LA32-NEXT: store float [[B]], ptr [[B_ADDR]], align 4
+// CHECK-LA32-NEXT: [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
+// CHECK-LA32-NEXT: [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: store bfloat [[TMP0]], ptr [[A1]], align 4
+// CHECK-LA32-NEXT: [[TMP1:%.*]] = load float, ptr [[B_ADDR]], align 4
+// CHECK-LA32-NEXT: [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
+// CHECK-LA32-NEXT: store float [[TMP1]], ptr [[B2]], align 4
+// CHECK-LA32-NEXT: [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// CHECK-LA32-NEXT: [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 4
+// CHECK-LA32-NEXT: [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
+// CHECK-LA32-NEXT: [[TMP5:%.*]] = load float, ptr [[TMP4]], align 4
+// CHECK-LA32-NEXT: [[TMP6:%.*]] = insertvalue { bfloat, float } poison, bfloat [[TMP3]], 0
+// CHECK-LA32-NEXT: [[TMP7:%.*]] = insertvalue { bfloat, float } [[TMP6]], float [[TMP5]], 1
+// CHECK-LA32-NEXT: ret { bfloat, float } [[TMP7]]
 //
 struct bfloatfloat hf(__bf16 a, float b) {
   struct bfloatfloat x;
@@ -334,13 +413,13 @@ struct bfloat2float {
 // CHECK-LA64-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
 // CHECK-LA64-NEXT:    store float [[C]], ptr [[C_ADDR]], align 4
 // CHECK-LA64-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2FLOAT]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-LA64-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 4
 // CHECK-LA64-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2FLOAT]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // CHECK-LA64-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA64-NEXT:    [[TMP2:%.*]] = load float, ptr [[C_ADDR]], align 4
-// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2FLOAT]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-LA64-NEXT:    store float [[TMP2]], ptr [[C3]], align 4
 // CHECK-LA64-NEXT:    [[TMP3:%.*]] = load i64, ptr [[RETVAL]], align 4
 // CHECK-LA64-NEXT:    ret i64 [[TMP3]]
@@ -356,13 +435,13 @@ struct bfloat2float {
 // CHECK-LA32-NEXT:    store bfloat [[B]], ptr [[B_ADDR]], align 2
 // CHECK-LA32-NEXT:    store float [[C]], ptr [[C_ADDR]], align 4
 // CHECK-LA32-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2FLOAT]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
 // CHECK-LA32-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 4
 // CHECK-LA32-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2FLOAT]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // CHECK-LA32-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA32-NEXT:    [[TMP2:%.*]] = load float, ptr [[C_ADDR]], align 4
-// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT2FLOAT]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // CHECK-LA32-NEXT:    store float [[TMP2]], ptr [[C3]], align 4
 // CHECK-LA32-NEXT:    [[TMP3:%.*]] = load [2 x i32], ptr [[RETVAL]], align 4
 // CHECK-LA32-NEXT:    ret [2 x i32] [[TMP3]]
@@ -396,16 +475,16 @@ struct floatbfloat3 {
 // CHECK-LA64-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA64-NEXT:    store bfloat [[D]], ptr [[D_ADDR]], align 2
 // CHECK-LA64-NEXT:    [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
-// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-LA64-NEXT:    store float [[TMP0]], ptr [[A1]], align 4
 // CHECK-LA64-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-LA64-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 4
 // CHECK-LA64-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 6
 // CHECK-LA64-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA64-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[D_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[RETVAL]], i32 0, i32 3
+// CHECK-LA64-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-LA64-NEXT:    store bfloat [[TMP3]], ptr [[D4]], align 4
 // CHECK-LA64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL_COERCE]], ptr align 4 [[RETVAL]], i64 12, i1 false)
 // CHECK-LA64-NEXT:    [[TMP4:%.*]] = load [2 x i64], ptr [[RETVAL_COERCE]], align 8
@@ -425,16 +504,16 @@ struct floatbfloat3 {
 // CHECK-LA32-NEXT:    store bfloat [[C]], ptr [[C_ADDR]], align 2
 // CHECK-LA32-NEXT:    store bfloat [[D]], ptr [[D_ADDR]], align 2
 // CHECK-LA32-NEXT:    [[TMP0:%.*]] = load float, ptr [[A_ADDR]], align 4
-// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[AGG_RESULT]], i32 0, i32 0
+// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // CHECK-LA32-NEXT:    store float [[TMP0]], ptr [[A1]], align 4
 // CHECK-LA32-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[AGG_RESULT]], i32 0, i32 1
+// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // CHECK-LA32-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 4
 // CHECK-LA32-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[AGG_RESULT]], i32 0, i32 2
+// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 6
 // CHECK-LA32-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA32-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[D_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw [[STRUCT_FLOATBFLOAT3]], ptr [[AGG_RESULT]], i32 0, i32 3
+// CHECK-LA32-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // CHECK-LA32-NEXT:    store bfloat [[TMP3]], ptr [[D4]], align 4
 // CHECK-LA32-NEXT:    ret void
 //
@@ -471,19 +550,19 @@ struct bfloat5 {
 // CHECK-LA64-NEXT:    store bfloat [[D]], ptr [[D_ADDR]], align 2
 // CHECK-LA64-NEXT:    store bfloat [[E]], ptr [[E_ADDR]], align 2
 // CHECK-LA64-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-LA64-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-LA64-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
 // CHECK-LA64-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[RETVAL]], i32 0, i32 1
+// CHECK-LA64-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // CHECK-LA64-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA64-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[RETVAL]], i32 0, i32 2
+// CHECK-LA64-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-LA64-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA64-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[D_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[RETVAL]], i32 0, i32 3
+// CHECK-LA64-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 6
 // CHECK-LA64-NEXT:    store bfloat [[TMP3]], ptr [[D4]], align 2
 // CHECK-LA64-NEXT:    [[TMP4:%.*]] = load bfloat, ptr [[E_ADDR]], align 2
-// CHECK-LA64-NEXT:    [[E5:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[RETVAL]], i32 0, i32 4
+// CHECK-LA64-NEXT:    [[E5:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-LA64-NEXT:    store bfloat [[TMP4]], ptr [[E5]], align 2
 // CHECK-LA64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL_COERCE]], ptr align 2 [[RETVAL]], i64 10, i1 false)
 // CHECK-LA64-NEXT:    [[TMP5:%.*]] = load [2 x i64], ptr [[RETVAL_COERCE]], align 8
@@ -505,19 +584,19 @@ struct bfloat5 {
 // CHECK-LA32-NEXT:    store bfloat [[D]], ptr [[D_ADDR]], align 2
 // CHECK-LA32-NEXT:    store bfloat [[E]], ptr [[E_ADDR]], align 2
 // CHECK-LA32-NEXT:    [[TMP0:%.*]] = load bfloat, ptr [[A_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[AGG_RESULT]], i32 0, i32 0
+// CHECK-LA32-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // CHECK-LA32-NEXT:    store bfloat [[TMP0]], ptr [[A1]], align 2
 // CHECK-LA32-NEXT:    [[TMP1:%.*]] = load bfloat, ptr [[B_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[AGG_RESULT]], i32 0, i32 1
+// CHECK-LA32-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 2
 // CHECK-LA32-NEXT:    store bfloat [[TMP1]], ptr [[B2]], align 2
 // CHECK-LA32-NEXT:    [[TMP2:%.*]] = load bfloat, ptr [[C_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[AGG_RESULT]], i32 0, i32 2
+// CHECK-LA32-NEXT:    [[C3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // CHECK-LA32-NEXT:    store bfloat [[TMP2]], ptr [[C3]], align 2
 // CHECK-LA32-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[D_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[AGG_RESULT]], i32 0, i32 3
+// CHECK-LA32-NEXT:    [[D4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 6
 // CHECK-LA32-NEXT:    store bfloat [[TMP3]], ptr [[D4]], align 2
 // CHECK-LA32-NEXT:    [[TMP4:%.*]] = load bfloat, ptr [[E_ADDR]], align 2
-// CHECK-LA32-NEXT:    [[E5:%.*]] = getelementptr inbounds nuw [[STRUCT_BFLOAT5]], ptr [[AGG_RESULT]], i32 0, i32 4
+// CHECK-LA32-NEXT:    [[E5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // CHECK-LA32-NEXT:    store bfloat [[TMP4]], ptr [[E5]], align 2
 // CHECK-LA32-NEXT:    ret void
 //
@@ -530,3 +609,5 @@ struct bfloat5 h5(__bf16 a, __bf16 b, __bf16 c, __bf16 d, __bf16 e) {
   x.e = e;
   return x;
 }
+//// NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+// CHECK: {{.*}}

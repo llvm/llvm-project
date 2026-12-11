@@ -29,6 +29,7 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
             console=Console.INTEGRATED_TERMINAL,
             args=["no_cmd"],
             env=["FOO=bar"],
+            cwd=self.getBuildDir(),
         )
         with session.configure(launch_args) as ctx:
             breakpoint_line = line_number(source, "// breakpoint")
@@ -38,6 +39,7 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
         self.assertIn(self.lldb_dap_exe, request_args.args)
         self.assertIn(program, request_args.args)
         self.assertIn("no_cmd", request_args.args)
+        self.assertEqual(request_args.cwd, self.getBuildDir())
         request_env = self.expect_not_none(request_args.env)
         self.assertIn("FOO", request_env)
         if sys.platform == "win32":
@@ -51,15 +53,41 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
 
         # We verify we were able to set the launch arguments.
         self.assertEqual(frame.locals["argc"].value_as_int, 2)
-        self.assertIn("no_cmd", frame.evaluate("argv[1]").result)
+        self.assertIn("no_cmd", frame.evaluate("argv[1]").body.result)
 
         # We verify we were able to set the environment.
-        self.assertIn("bar", frame.evaluate("foo").result)
+        self.assertIn("bar", frame.evaluate("foo").body.result)
 
         if sys.platform == "win32":
-            self.assertIn('"1"', frame.evaluate("nodebugheap").result)
+            self.assertIn('"1"', frame.evaluate("nodebugheap").body.result)
 
         session.continue_to_exit()
+
+    @skipIfAsan
+    def test_similar_target_and_adapter_options(self):
+        """
+        Tests that the program gets arguments that are similar to lldb-dap options,
+        such as "--version", instead of the runInTerminal launcher using them.
+        """
+        program = self.getBuildArtifact("a.out")
+        session = self.build_and_create_session()
+
+        echo_args = ["--launch-target", "--version", "--", "other", "--help"]
+        process_event = session.launch(
+            LaunchArgs(
+                program,
+                console=Console.INTEGRATED_TERMINAL,
+                args=["echo", *echo_args],
+            )
+        )
+        session.verify_process_exited(after=process_event)
+
+        # Verify the program echoed each argument.
+        output = session.get_stdout().splitlines()
+        self.assertEqual(len(echo_args), len(output), output)
+
+        for arg, line in zip(echo_args, output):
+            self.assertEqual(f"echoed: {arg}", line, f"for {arg=}")
 
     @skipIfAsan
     def test_launch_with_object_env(self):
@@ -73,7 +101,10 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
             LaunchArgs(program, console=Console.INTEGRATED_TERMINAL, env={"FOO": "BAR"})
         )
 
-        request_env = self.expect_not_none(self.run_in_terminal_args(session).env)
+        request_args = self.run_in_terminal_args(session)
+        self.assertEqual(request_args.cwd, "")
+
+        request_env = self.expect_not_none(request_args.env)
         self.assertIn("FOO", request_env)
         self.assertEqual("BAR", request_env["FOO"])
 

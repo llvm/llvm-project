@@ -79,10 +79,6 @@ def riscv_fcvt_x
 def riscv_fcvt_xu
     : RVSDNode<"FCVT_XU", SDT_RISCVFCVT_X>;
 
-// Floating point fmax and fmin matching the RISC-V instruction semantics.
-def riscv_fmin : RVSDNode<"FMIN", SDTFPBinOp>;
-def riscv_fmax : RVSDNode<"FMAX", SDTFPBinOp>;
-
 let IsStrictFP = true in {
   // FP to 32 bit int conversions for RV64. These are used to keep track of the
   // result being sign extended to 64 bit. These saturate out of range inputs.
@@ -113,8 +109,9 @@ def any_fma_nsz : PatFrag<(ops node:$rs1, node:$rs2, node:$rs3),
 
 def GPRAsFPR32 : AsmOperandClass {
   let Name = "GPRAsFPR32";
-  let ParserMethod = "parseGPRAsFPR";
-  let RenderMethod = "addRegOperands";
+  let PredicateMethod = "isGPRForFP";
+  let PredicateUsesSubtarget = true;
+  let RenderMethod = "addGPRAsFPR32Operands";
   let DiagnosticString = "register must be a GPR when used as an FP operand";
 }
 
@@ -659,8 +656,6 @@ foreach Ext = FExts in {
   defm : PatFprFpr_m<fmaxnum, FMAX_S, Ext>;
   defm : PatFprFpr_m<fminimumnum, FMIN_S, Ext>;
   defm : PatFprFpr_m<fmaximumnum, FMAX_S, Ext>;
-  defm : PatFprFpr_m<riscv_fmin, FMIN_S, Ext>;
-  defm : PatFprFpr_m<riscv_fmax, FMAX_S, Ext>;
   let Predicates = Ext.Predicates in {
     def : Pat<(f32 (fcanonicalize Ext.PrimaryTy:$rs1)),
               (!cast<Instruction>("FMIN_S"#Ext.Suffix) $rs1, $rs1)>;

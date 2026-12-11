@@ -28,6 +28,7 @@ cc_library(
         "//flang/include/flang/Optimizer/Dialect:DialectHeaders",
         "//flang/include/flang/Optimizer/Dialect:FIRDialectSupportHeaders",
         "//flang/include/flang/Optimizer/Support:FIRSupportHeaders",
+        "//llvm:Analysis",
         "//llvm:Core",
         "//llvm:Support",
         "//llvm:TargetParser",

@@ -666,7 +666,7 @@ llvm.func @store_load_static() {
   llvm.cond_br %11, ^bb3, ^bb4
 ^bb3:   // pred: ^bb2
 // CHECK: %{{[0-9]+}} = extractvalue { ptr } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: store float 1.000000e+00, ptr %{{[0-9]+}}
   %12 = llvm.mlir.constant(10 : i64) : i64
   %13 = llvm.extractvalue %6[0] : !llvm.struct<(ptr)>
@@ -691,7 +691,7 @@ llvm.func @store_load_static() {
   llvm.cond_br %20, ^bb7, ^bb8
 ^bb7:   // pred: ^bb6
 // CHECK:      %{{[0-9]+}} = extractvalue { ptr } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = load float, ptr %{{[0-9]+}}
   %21 = llvm.mlir.constant(10 : i64) : i64
   %22 = llvm.extractvalue %6[0] : !llvm.struct<(ptr)>
@@ -734,7 +734,7 @@ llvm.func @store_load_dynamic(%arg0: i64) {
 ^bb3:   // pred: ^bb2
 // CHECK:      %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 1
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: store float 1.000000e+00, ptr %{{[0-9]+}}
   %11 = llvm.extractvalue %6[1] : !llvm.struct<(ptr, i64)>
   %12 = llvm.extractvalue %6[0] : !llvm.struct<(ptr, i64)>
@@ -759,7 +759,7 @@ llvm.func @store_load_dynamic(%arg0: i64) {
 ^bb7:   // pred: ^bb6
 // CHECK:      %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 1
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = load float, ptr %{{[0-9]+}}
   %19 = llvm.extractvalue %6[1] : !llvm.struct<(ptr, i64)>
   %20 = llvm.extractvalue %6[0] : !llvm.struct<(ptr, i64)>
@@ -816,7 +816,7 @@ llvm.func @store_load_mixed(%arg0: i64) {
 // CHECK-NEXT: %{{[0-9]+}} = mul i64 %{{[0-9]+}}, %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = add i64 %{{[0-9]+}}, %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64, i64 } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: store float 4.200000e+01, ptr %{{[0-9]+}}
   %20 = llvm.extractvalue %13[1] : !llvm.struct<(ptr, i64, i64)>
   %21 = llvm.mlir.constant(4 : i64) : i64
@@ -839,7 +839,7 @@ llvm.func @store_load_mixed(%arg0: i64) {
 // CHECK-NEXT: %{{[0-9]+}} = mul i64 %{{[0-9]+}}, %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = add i64 %{{[0-9]+}}, 1
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64, i64 } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = load float, ptr %{{[0-9]+}}
   %31 = llvm.mlir.constant(2 : i64) : i64
   %32 = llvm.extractvalue %13[1] : !llvm.struct<(ptr, i64, i64)>
@@ -865,7 +865,7 @@ llvm.func @memref_args_rets(%arg0: !llvm.struct<(ptr)>, %arg1: !llvm.struct<(ptr
   %1 = llvm.call @get_index() : () -> i64
   %2 = llvm.mlir.constant(4.200000e+01 : f32) : f32
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 7
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr i8, ptr %{{[0-9]+}}, i64 28
 // CHECK-NEXT: store float 4.200000e+01, ptr %{{[0-9]+}}
   %3 = llvm.mlir.constant(10 : i64) : i64
   %4 = llvm.extractvalue %arg0[0] : !llvm.struct<(ptr)>
@@ -873,7 +873,7 @@ llvm.func @memref_args_rets(%arg0: !llvm.struct<(ptr)>, %arg1: !llvm.struct<(ptr
   llvm.store %2, %5 : f32, !llvm.ptr
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 1
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 7
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr i8, ptr %{{[0-9]+}}, i64 28
 // CHECK-NEXT: store float 4.200000e+01, ptr %{{[0-9]+}}
   %6 = llvm.extractvalue %arg1[1] : !llvm.struct<(ptr, i64)>
   %7 = llvm.extractvalue %arg1[0] : !llvm.struct<(ptr, i64)>
@@ -883,7 +883,7 @@ llvm.func @memref_args_rets(%arg0: !llvm.struct<(ptr)>, %arg1: !llvm.struct<(ptr
 // CHECK-NEXT: %{{[0-9]+}} = mul i64 7, %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = add i64 %{{[0-9]+}}, %{{[0-9]+}}
 // CHECK-NEXT: %{{[0-9]+}} = extractvalue { ptr, i64 } %{{[0-9]+}}, 0
-// CHECK-NEXT: %{{[0-9]+}} = getelementptr float, ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
+// CHECK-NEXT: %{{[0-9]+}} = getelementptr [4 x i8], ptr %{{[0-9]+}}, i64 %{{[0-9]+}}
 // CHECK-NEXT: store float 4.200000e+01, ptr %{{[0-9]+}}
   %9 = llvm.mlir.constant(10 : i64) : i64
   %10 = llvm.extractvalue %arg2[1] : !llvm.struct<(ptr, i64)>
@@ -1111,20 +1111,27 @@ llvm.func @ops(%arg0: f32, %arg1: f32, %arg2: i32, %arg3: i32) -> !llvm.struct<(
   llvm.return %10 : !llvm.struct<(f32, i32)>
 }
 
-// CHECK-LABEL: @gep
+// CHECK-LABEL: define void @gep(
+// CHECK-SAME: ptr %[[PTR:[0-9]+]], i64 %[[IDX:[0-9]+]], ptr %[[PTR2:[0-9]+]])
 llvm.func @gep(%ptr: !llvm.ptr, %idx: i64,
                %ptr2: !llvm.ptr) {
-  // CHECK: = getelementptr { i32, { i32, float } }, ptr %{{.*}}, i64 %{{.*}}, i32 1, i32 0
+  // CHECK-NEXT: %[[GEP1:.*]] = getelementptr [12 x i8], ptr %[[PTR]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr i8, ptr %[[GEP1]], i64 4
   llvm.getelementptr %ptr[%idx, 1, 0] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(i32, struct<(i32, f32)>)>
-  // CHECK: = getelementptr inbounds { [10 x float] }, ptr %{{.*}}, i64 %{{.*}}, i32 0, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP2:.*]] = getelementptr inbounds [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr inbounds [4 x i8], ptr %[[GEP2]], i64 %[[IDX]]
   llvm.getelementptr inbounds %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr inbounds nuw { [10 x float] }, ptr %{{.*}}, i64 %{{.*}}, i32 0, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP3:.*]] = getelementptr inbounds nuw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr inbounds nuw [4 x i8], ptr %[[GEP3]], i64 %[[IDX]]
   llvm.getelementptr inbounds | nuw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr nusw { [10 x float] }, ptr %{{.*}}, i64 %{{.*}}, i32 0, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP4:.*]] = getelementptr nusw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr nusw [4 x i8], ptr %[[GEP4]], i64 %[[IDX]]
   llvm.getelementptr nusw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr nusw nuw { [10 x float] }, ptr %{{.*}}, i64 %{{.*}}, i32 0, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP5:.*]] = getelementptr nusw nuw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr nusw nuw [4 x i8], ptr %[[GEP5]], i64 %[[IDX]]
   llvm.getelementptr nusw | nuw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
-  // CHECK: = getelementptr nuw { [10 x float] }, ptr %{{.*}}, i64 %{{.*}}, i32 0, i64 %{{.*}}
+  // CHECK-NEXT: %[[GEP6:.*]] = getelementptr nuw [40 x i8], ptr %[[PTR2]], i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr nuw [4 x i8], ptr %[[GEP6]], i64 %[[IDX]]
   llvm.getelementptr nuw %ptr2[%idx, 0, %idx] : (!llvm.ptr, i64, i64) -> !llvm.ptr, !llvm.struct<(array<10 x f32>)>
   llvm.return
 }
@@ -1252,6 +1259,9 @@ llvm.func @zeroextattr(%arg0: i1 {llvm.zeroext}) {
 // CHECK-LABEL: declare void @zeroextattr_decl(i1 zeroext)
 llvm.func @zeroextattr_decl(i1 {llvm.zeroext})
 
+// CHECK-LABEL: declare void @noextattr_decl(i32 noext)
+llvm.func @noextattr_decl(i32 {llvm.noext})
+
 // CHECK-LABEL: declare void @alignattr_decl(ptr align 64)
 llvm.func @alignattr_decl(!llvm.ptr {llvm.align = 64 : i64})
 
@@ -1340,6 +1350,9 @@ llvm.func @signextattr_ret_decl() -> (i1 {llvm.signext})
 
 // CHECK-LABEL: declare zeroext i1 @zeroextattr_ret_decl()
 llvm.func @zeroextattr_ret_decl() -> (i1 {llvm.zeroext})
+
+// CHECK-LABEL: declare noext i32 @noextattr_ret_decl()
+llvm.func @noextattr_ret_decl() -> (i32 {llvm.noext})
 
 // CHECK-LABEL: declare nonnull ptr @nonnullattr_ret_decl()
 llvm.func @nonnullattr_ret_decl() -> (!llvm.ptr {llvm.nonnull})
@@ -1926,7 +1939,7 @@ llvm.func @callFenceInst() {
 
 // CHECK-LABEL: @passthrough
 // CHECK: #[[ATTR_GROUP:[0-9]*]]
-llvm.func @passthrough() attributes {passthrough = [["alignstack", "4"], "null_pointer_is_valid", ["foo", "bar"], ["llvm.assume", "omp_no_openmp"]]} {
+llvm.func @passthrough() attributes {passthrough = [["alignstack", "4"], "null_pointer_is_valid", ["foo", "bar"], ["llvm.assume", "omp_no_openmp,omp_no_parallelism,absent(barrier),absent(critical),absent(parallel)"]]} {
   llvm.return
 }
 
@@ -1934,7 +1947,7 @@ llvm.func @passthrough() attributes {passthrough = [["alignstack", "4"], "null_p
 // CHECK-DAG: alignstack=4
 // CHECK-DAG: null_pointer_is_valid
 // CHECK-DAG: "foo"="bar"
-// CHECK-DAG: "llvm.assume"="omp_no_openmp"
+// CHECK-DAG: "llvm.assume"="omp_no_openmp,omp_no_parallelism,absent(barrier),absent(critical),absent(parallel)"
 
 // -----
 
@@ -2249,6 +2262,9 @@ llvm.func @useInlineAsm(%arg0: i32, %arg1 : !llvm.ptr) {
 
   // CHECK-NEXT:  call i8 asm "foo", "=r,r"(i32 {{.*}}) #[[$CONVERGENT:.*]]
   %9 = llvm.inline_asm convergent "foo", "=r,r" %arg0 : (i32) -> i8
+
+  // CHECK-NEXT:  call void asm "", "*m"(ptr elementtype(ptr) %1) #[[$CONVERGENT]]
+  llvm.inline_asm convergent operand_attrs = [{elementtype = !llvm.ptr}] "", "*m" %arg1 : (!llvm.ptr) -> !llvm.void
 
   llvm.return
 }
@@ -2821,6 +2837,17 @@ llvm.func @willreturn() attributes { will_return } {
 
 // -----
 
+// CHECK-LABEL: @strictfp_function
+// CHECK-SAME: #[[ATTRS:[0-9]+]]
+llvm.func @strictfp_function() attributes { strictfp } {
+  llvm.return
+}
+
+// CHECK: #[[ATTRS]]
+// CHECK-SAME: strictfp
+
+// -----
+
 // CHECK-LABEL: @noreturn
 // CHECK-SAME: #[[ATTRS:[0-9]+]]
 llvm.func @noreturn() attributes { noreturn } {
@@ -3326,6 +3353,46 @@ llvm.func @willreturn_call() {
 // -----
 
 llvm.func @f()
+llvm.func @__gxx_personality_v0(...) -> i32
+
+// CHECK-LABEL: @strictfp_calls
+// CHECK: call void @f() #[[ATTRS:[0-9]+]]
+// CHECK: call void asm sideeffect "", ""() #[[ATTRS]]
+// CHECK: call void @llvm.donothing() #[[ATTRS]]
+// CHECK: invoke void @f() #[[ATTRS]]
+llvm.func @strictfp_calls() attributes {personality = @__gxx_personality_v0, strictfp} {
+  llvm.call @f() {strictfp} : () -> ()
+  llvm.inline_asm has_side_effects strictfp "", "" : () -> ()
+  llvm.call_intrinsic "llvm.donothing"() {strictfp} : () -> ()
+  llvm.invoke @f() to ^bb2 unwind ^bb1 {strictfp} : () -> ()
+^bb1:
+  %0 = llvm.landingpad cleanup : !llvm.struct<(ptr, i32)>
+  llvm.return
+^bb2:
+  llvm.return
+}
+
+// CHECK: attributes #[[ATTRS]] = { strictfp }
+
+// -----
+
+llvm.func @f()
+
+// The call-site attribute does not depend on the enclosing function.
+// CHECK-LABEL: @strictfp_call_in_plain_function
+// CHECK: call void @f() #[[ATTRS:[0-9]+]]
+// CHECK: call void @f(){{$}}
+llvm.func @strictfp_call_in_plain_function() {
+  llvm.call @f() {strictfp} : () -> ()
+  llvm.call @f() : () -> ()
+  llvm.return
+}
+
+// CHECK: attributes #[[ATTRS]] = { strictfp }
+
+// -----
+
+llvm.func @f()
 
 // CHECK-LABEL: @noreturn_call
 // CHECK: call void @f() #[[ATTRS:[0-9]+]]
@@ -3437,14 +3504,32 @@ llvm.func @vec_type_hint_bfloat_vec() attributes {vec_type_hint = #llvm.vec_type
 // CHECK: declare !work_group_size_hint ![[#WORK_GROUP_SIZE_HINT:]] void @work_group_size_hint()
 llvm.func @work_group_size_hint() attributes {work_group_size_hint = array<i32: 128, 128, 128>}
 
+// Preserve signed i32 boundary values while keeping the dimension product within 64 bits.
+// CHECK: declare !work_group_size_hint ![[#WORK_GROUP_SIZE_HINT_SIGNED_BOUNDARY:]] void @work_group_size_hint_signed_boundary()
+llvm.func @work_group_size_hint_signed_boundary() attributes {work_group_size_hint = array<i32: 2147483647, -2147483648, 1>}
+
+// CHECK: declare !work_group_size_hint ![[#WORK_GROUP_SIZE_HINT_UNSIGNED_MAX:]] void @work_group_size_hint_unsigned_max()
+llvm.func @work_group_size_hint_unsigned_max() attributes {work_group_size_hint = array<i32: 1, 1, -1>}
+
 // CHECK: ![[#WORK_GROUP_SIZE_HINT]] = !{i32 128, i32 128, i32 128}
+// CHECK: ![[#WORK_GROUP_SIZE_HINT_SIGNED_BOUNDARY]] = !{i32 2147483647, i32 -2147483648, i32 1}
+// CHECK: ![[#WORK_GROUP_SIZE_HINT_UNSIGNED_MAX]] = !{i32 1, i32 1, i32 -1}
 
 // -----
 
 // CHECK: declare !reqd_work_group_size ![[#REQD_WORK_GROUP_SIZE:]] void @reqd_work_group_size()
 llvm.func @reqd_work_group_size() attributes {reqd_work_group_size = array<i32: 128, 256, 128>}
 
+// Preserve signed i32 boundary values while keeping the dimension product within 64 bits.
+// CHECK: declare !reqd_work_group_size ![[#REQD_WORK_GROUP_SIZE_SIGNED_BOUNDARY:]] void @reqd_work_group_size_signed_boundary()
+llvm.func @reqd_work_group_size_signed_boundary() attributes {reqd_work_group_size = array<i32: 2147483647, -2147483648, 1>}
+
+// CHECK: declare !reqd_work_group_size ![[#REQD_WORK_GROUP_SIZE_UNSIGNED_MAX:]] void @reqd_work_group_size_unsigned_max()
+llvm.func @reqd_work_group_size_unsigned_max() attributes {reqd_work_group_size = array<i32: 1, 1, -1>}
+
 // CHECK: ![[#REQD_WORK_GROUP_SIZE]] = !{i32 128, i32 256, i32 128}
+// CHECK: ![[#REQD_WORK_GROUP_SIZE_SIGNED_BOUNDARY]] = !{i32 2147483647, i32 -2147483648, i32 1}
+// CHECK: ![[#REQD_WORK_GROUP_SIZE_UNSIGNED_MAX]] = !{i32 1, i32 1, i32 -1}
 
 // -----
 

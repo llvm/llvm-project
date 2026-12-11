@@ -58,6 +58,20 @@
 # REGION-NEXT: LOAD 0x003008 0x0000000000001008 0x0000000000001018 0x000004 0x000004 R   0x1000
 # REGION-NEXT: LOAD 0x003010 0x0000000000001010 0x0000000000001020 0x000001 0x000001 R E 0x1000
 
+## An orphan section is not placed inside an OVERLAY. .text follows .small1, not
+## the equally similar .big1. .data, placed before .bss, is after the dot
+## assignment that ends the OVERLAY.
+# RUN: ld.lld a.o -T orphan.t -o orphan
+# RUN: llvm-readelf --sections orphan | FileCheck --check-prefix=ORPHAN %s
+
+# ORPHAN:      Name       Type     Address
+# ORPHAN:      .small1    PROGBITS 0000000000000000
+# ORPHAN-NEXT: .text      PROGBITS 0000000000000004
+# ORPHAN-NEXT: .big1      PROGBITS 0000000000001000
+# ORPHAN-NEXT: .end1      PROGBITS 0000000000001000
+# ORPHAN-NEXT: .data      PROGBITS 0000000000001008
+# ORPHAN-NEXT: .bss       NOBITS   000000000000100c
+
 #--- a.s
 .globl _start
 _start:
@@ -71,6 +85,9 @@ _start:
 
 .section .small3, "a"; .long 0
 .section .big3, "a"; .quad 1
+
+.data; .long 0
+.bss; .long 0
 
 #--- a.t
 SECTIONS {
@@ -106,6 +123,17 @@ SECTIONS {
     .small2 { *(.small2) }
   } >region
   .text : { *(.text) } >region
+  /DISCARD/ : { *(.big* .small*) }
+}
+
+#--- orphan.t
+SECTIONS {
+  .small1 : { *(.small1) }
+  OVERLAY 0x1000 : {
+    .big1 { *(.big1) }
+    .end1 { end1 = .; }
+  }
+  .bss : { *(.bss) }
   /DISCARD/ : { *(.big* .small*) }
 }
 

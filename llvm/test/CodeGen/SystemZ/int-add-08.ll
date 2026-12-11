@@ -110,7 +110,9 @@ define void @f7(ptr %aptr, i64 %base) {
 }
 
 ; Check that additions of spilled values can use ALG and ALCG rather than
-; ALGR and ALCGR.
+; ALGR and ALCGR.  Nine values need ten of their 64-bit halves spilled across
+; the call, one more than there are high halves, so at least one low half is
+; spilled (for ALG) whichever halves the register allocator picks.
 define void @f8(ptr %ptr0) {
 ; CHECK-LABEL: f8:
 ; CHECK: brasl %r14, foo@PLT
@@ -122,6 +124,9 @@ define void @f8(ptr %ptr0) {
   %ptr3 = getelementptr i128, ptr %ptr0, i128 6
   %ptr4 = getelementptr i128, ptr %ptr0, i128 8
   %ptr5 = getelementptr i128, ptr %ptr0, i128 10
+  %ptr6 = getelementptr i128, ptr %ptr0, i128 12
+  %ptr7 = getelementptr i128, ptr %ptr0, i128 14
+  %ptr8 = getelementptr i128, ptr %ptr0, i128 16
 
   %val0 = load i128, ptr %ptr0
   %val1 = load i128, ptr %ptr1
@@ -129,6 +134,9 @@ define void @f8(ptr %ptr0) {
   %val3 = load i128, ptr %ptr3
   %val4 = load i128, ptr %ptr4
   %val5 = load i128, ptr %ptr5
+  %val6 = load i128, ptr %ptr6
+  %val7 = load i128, ptr %ptr7
+  %val8 = load i128, ptr %ptr8
 
   %retptr = call ptr@foo()
 
@@ -139,7 +147,10 @@ define void @f8(ptr %ptr0) {
   %add3 = add i128 %add2, %val3
   %add4 = add i128 %add3, %val4
   %add5 = add i128 %add4, %val5
-  store i128 %add5, ptr %retptr
+  %add6 = add i128 %add5, %val6
+  %add7 = add i128 %add6, %val7
+  %add8 = add i128 %add7, %val8
+  store i128 %add8, ptr %retptr
 
   ret void
 }

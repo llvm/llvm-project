@@ -94,9 +94,9 @@ double test_PR8567(int n, double (*p)[n][5]) {
   // CHECK-NEXT: [[N:%.*]] = load i32, ptr [[NV]], align 4
   // CHECK-NEXT: [[P:%.*]] = load ptr, ptr [[PV]], align 4
   // CHECK-NEXT: [[T0:%.*]] = mul nsw i32 1, [[N]]
-  // CHECK-NEXT: [[T1:%.*]] = getelementptr inbounds [5 x double], ptr [[P]], i32 [[T0]]
-  // CHECK-NEXT: [[T2:%.*]] = getelementptr inbounds [5 x double], ptr [[T1]], i32 2
-  // CHECK-NEXT: [[T3:%.*]] = getelementptr inbounds [5 x double], ptr [[T2]], i32 0, i32 3
+  // CHECK-NEXT: [[T1:%.*]] = getelementptr inbounds [40 x i8], ptr [[P]], i32 [[T0]]
+  // CHECK-NEXT: [[T2:%.*]] = getelementptr inbounds i8, ptr [[T1]], i32 80
+  // CHECK-NEXT: [[T3:%.*]] = getelementptr inbounds i8, ptr [[T2]], i32 24
   // CHECK-NEXT: [[T4:%.*]] = load double, ptr [[T3]]
   // CHECK-NEXT: ret double [[T4]]
  return p[1][2][3];
@@ -156,11 +156,11 @@ void test5(void)
   // CHECK-NEXT: [[INC:%.*]]  = add nsw i32 [[Z]], 1
   // CHECK-NEXT: store i32 [[INC]], ptr [[I]], align 4
   // CHECK-NEXT: [[O:%.*]] = load i32, ptr [[I]], align 4
-  // CHECK-NEXT: [[AR:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i32 0, i32 0
+  // CHECK-NEXT: [[AR:%.*]] = getelementptr inbounds i8, ptr [[A]], i32 0
   // CHECK-NEXT: store ptr [[A]], ptr [[CL]]
   // CHECK-NEXT: [[TH:%.*]] = load ptr, ptr [[CL]]
   // CHECK-NEXT: [[VLAIX:%.*]] = mul nsw i32 0, [[O]]
-  // CHECK-NEXT: [[ADDPTR:%.*]] = getelementptr inbounds i32, ptr [[TH]], i32 [[VLAIX]]
+  // CHECK-NEXT: [[ADDPTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[TH]], i32 [[VLAIX]]
   // CHECK-NEXT: store ptr [[ADDPTR]], ptr [[CL]]
 }
 
@@ -178,11 +178,11 @@ void test6(void)
   // CHECK-NEXT: [[Z:%.*]] = load i32, ptr [[I]], align 4
   // CHECK-NEXT: store ptr [[A]], ptr [[CL]]
   // CHECK-NEXT: [[T:%.*]] = load ptr, ptr [[CL]]
-  // CHECK-NEXT: [[IX:%.*]] = getelementptr inbounds ptr, ptr [[T]], i32 0
+  // CHECK-NEXT: [[IX:%.*]] = getelementptr inbounds i8, ptr [[T]], i32 0
   // CHECK-NEXT: [[TH:%.*]] = load ptr, ptr [[IX]], align 4
   // CHECK-NEXT: [[F:%.*]] = mul nsw i32 1, [[Z]]
-  // CHECK-NEXT: [[IX1:%.*]] = getelementptr inbounds i32, ptr [[TH]], i32 [[F]]
-  // CHECK-NEXT: [[IX2:%.*]] = getelementptr inbounds i32, ptr [[IX1]], i32 5
+  // CHECK-NEXT: [[IX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[TH]], i32 [[F]]
+  // CHECK-NEXT: [[IX2:%.*]] = getelementptr inbounds i8, ptr [[IX1]], i32 20
   // CHECK-NEXT: store i32 0, ptr [[IX2]], align 4
 }
 

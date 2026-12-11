@@ -12,6 +12,7 @@
 #include "src/__support/CPP/iterator.h" // reverse_iterator
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 #include <stddef.h> // For size_t.
 
 namespace LIBC_NAMESPACE_DECL {
@@ -37,9 +38,19 @@ template <class T, size_t N> struct array {
   LIBC_INLINE constexpr T &back() { return Data[N - 1]; }
   LIBC_INLINE constexpr const T &back() const { return Data[N - 1]; }
 
-  LIBC_INLINE constexpr T &operator[](size_t Index) { return Data[Index]; }
+  LIBC_INLINE constexpr T &operator[](size_t Index) {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(Index >= N))
+      __builtin_trap();
+#endif
+    return Data[Index];
+  }
 
   LIBC_INLINE constexpr const T &operator[](size_t Index) const {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(Index >= N))
+      __builtin_trap();
+#endif
     return Data[Index];
   }
 

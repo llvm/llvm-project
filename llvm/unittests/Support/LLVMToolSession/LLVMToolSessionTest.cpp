@@ -65,6 +65,14 @@ int directMain(int Argc, char **Argv, const ToolContext &Context) {
   return 0;
 }
 
+int prependQueryMain(int, char **, const ToolContext &Context) {
+  EXPECT_FALSE(Context.needsPrependArgFor("/usr/bin/prepend-query"));
+  EXPECT_FALSE(Context.needsPrependArgFor("C:/LLVM/bin/prepend-query.exe"));
+  EXPECT_TRUE(Context.needsPrependArgFor("/usr/bin/llvm"));
+  EXPECT_TRUE(Context.needsPrependArgFor("/usr/bin/wasm-ld"));
+  return 0;
+}
+
 int fuzzyMain(int Argc, char **Argv, const ToolContext &Context) {
   EXPECT_EQ(Argc, 1);
   EXPECT_STREQ(Argv[0], "Tests");
@@ -132,6 +140,18 @@ TEST(LLVMToolSessionTest, DirectInvocationDoesNotNeedPrependArg) {
   EXPECT_EQ(*Result, 0);
 }
 
+TEST(LLVMToolSessionTest, NeedsPrependArgForOtherExecutables) {
+  const char *Args[] = {"prepend-query"};
+  ErrorOr<int> Result = Session->callTool(Args);
+  ASSERT_TRUE(Result);
+  EXPECT_EQ(*Result, 0);
+}
+
+TEST(LLVMToolSessionTest, StandaloneToolNeverNeedsPrependArg) {
+  ToolContext Context("clang", nullptr, false);
+  EXPECT_FALSE(Context.needsPrependArgFor("/usr/bin/llvm"));
+}
+
 TEST(LLVMToolSessionTest, DirectInvocationPrefersExactToolName) {
   const char *Args[] = {"Tests"};
   ErrorOr<int> Result = Session->callTool(Args);
@@ -148,6 +168,7 @@ int main(int Argc, char **Argv) {
       {sys::path::stem(Argv[0]), directMain},
       {"clang", compilerMain},
       {"clang-wrapper", clangWrapperMain},
+      {"prepend-query", prependQueryMain},
       {"reset-options", resetOptionsMain},
       {"Tests", fuzzyMain},
       {"stateful-tool",

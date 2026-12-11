@@ -201,7 +201,7 @@ static QualType getPointerTypeFromTemplateArg(const CallEvent &Call,
   if (!FD || !FD->getPrimaryTemplate())
     return {};
   const auto &TemplateArgs = FD->getTemplateSpecializationArgs()->asArray();
-  if (TemplateArgs.size() == 0)
+  if (TemplateArgs.empty())
     return {};
   auto ValueType = TemplateArgs[0].getAsType();
   return C.getASTContext().getPointerType(ValueType.getCanonicalType());

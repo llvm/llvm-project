@@ -12,9 +12,7 @@
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/TypeSwitch.h"
 
 #include <limits>
 #include <type_traits>
@@ -23,11 +21,6 @@ using namespace mlir;
 using namespace cir;
 
 namespace {
-
-// Both namespaces declare a BoolAttr, named unqualified below. This must live
-// in the inner namespace: at global scope it merges with the using-directives
-// and stays ambiguous.
-using cir::BoolAttr;
 
 //===--------------------------------------------------------------------===//
 // Helpers referenced by the generated readers
@@ -122,6 +115,24 @@ static void writeStdOptionalAttribute(DialectBytecodeWriter &writer,
   writer.writeOptionalAttribute(storage.value_or(AttrTy()));
 }
 
+static LogicalResult readOptionalType(DialectBytecodeReader &reader,
+                                      Type &result) {
+  bool present = false;
+  if (failed(reader.readBool(present)))
+    return failure();
+  if (!present) {
+    result = Type();
+    return success();
+  }
+  return reader.readType(result);
+}
+
+static void writeOptionalType(DialectBytecodeWriter &writer, Type type) {
+  writer.writeOwnedBool(static_cast<bool>(type));
+  if (type)
+    writer.writeType(type);
+}
+
 // A scoped enum validated through its symbolizer; out-of-range values fail
 // instead of casting undefined values into the enum.
 template <typename EnumTy>
@@ -139,6 +150,72 @@ static LogicalResult readEnum(DialectBytecodeReader &reader, EnumTy &result,
     return reader.emitError() << "invalid " << enumName << " value " << value;
   result = *kind;
   return success();
+}
+
+// A named record may refer to itself, so it is published incomplete before its
+// members are read. An anonymous one cannot, and is built after them.
+template <typename RecordTy, typename... KeyArgs>
+static LogicalResult startRecordRead(DialectBytecodeReader &reader,
+                                     MLIRContext *context, StringAttr name,
+                                     RecordTy &result, KeyArgs... keyArgs) {
+  result = {};
+  if (!name)
+    return success();
+  result = RecordTy::getChecked([&]() { return reader.emitError(); }, context,
+                                name, keyArgs...);
+  if (!result)
+    return failure();
+  return reader.tryStartCyclicRead(result);
+}
+
+static LogicalResult verifyRecordEntry(DialectBytecodeReader &reader,
+                                       StringAttr name, bool incomplete,
+                                       bool hasBody) {
+  if (!incomplete)
+    return success();
+  if (!name)
+    return reader.emitError() << "anonymous records must be complete";
+  if (hasBody)
+    return reader.emitError()
+           << "incomplete record '" << name.getValue() << "' has a body";
+  return success();
+}
+
+static StructType buildStruct(DialectBytecodeReader &reader,
+                              MLIRContext *context, StructType partial,
+                              StringAttr name, bool isClass, bool incomplete,
+                              bool packed, ArrayRef<Type> members,
+                              ArrayRef<RecordMemberKind> memberKinds) {
+  auto emitError = [&]() { return reader.emitError(); };
+  if (failed(verifyRecordEntry(reader, name, incomplete,
+                               packed || !members.empty() ||
+                                   !memberKinds.empty())))
+    return {};
+  if (!name)
+    return StructType::getChecked(emitError, context, members, packed, isClass,
+                                  memberKinds);
+  if (!incomplete &&
+      failed(partial.completeChecked(emitError, members, packed, memberKinds)))
+    return {};
+  return partial;
+}
+
+static UnionType buildUnion(DialectBytecodeReader &reader, MLIRContext *context,
+                            UnionType partial, StringAttr name, bool incomplete,
+                            bool packed, ArrayRef<Type> members, Type padding,
+                            ArrayRef<RecordMemberKind> memberKinds) {
+  auto emitError = [&]() { return reader.emitError(); };
+  if (failed(verifyRecordEntry(reader, name, incomplete,
+                               packed || !members.empty() || padding ||
+                                   !memberKinds.empty())))
+    return {};
+  if (!name)
+    return UnionType::getChecked(emitError, context, members, packed, padding,
+                                 memberKinds);
+  if (!incomplete && failed(partial.completeChecked(emitError, members, packed,
+                                                    padding, memberKinds)))
+    return {};
+  return partial;
 }
 
 // A varint narrowed to a fixed-width integer; out-of-range values fail
@@ -168,11 +245,15 @@ static LogicalResult readCheckedInt(DialectBytecodeReader &reader,
   return success();
 }
 
+} // namespace
+
 //===--------------------------------------------------------------------===//
 // Tablegen generated bytecode functions
 //===--------------------------------------------------------------------===//
 
 #include "clang/CIR/Dialect/IR/CIRDialectBytecode.cpp.inc"
+
+namespace {
 
 //===--------------------------------------------------------------------===//
 // CIRDialectBytecodeInterface

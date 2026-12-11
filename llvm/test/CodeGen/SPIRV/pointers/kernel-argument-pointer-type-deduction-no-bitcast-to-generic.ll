@@ -3,7 +3,7 @@
 
 ; CHECK-DAG: %[[#IMAGE:]] = OpTypeImage %2 2D 0 0 0 0 Unknown ReadOnly
 
-; CHECK: %[[#PARAM:]] = OpFunctionParameter %[[#IMAGE:]]
+; CHECK: %[[#PARAM:]] = OpFunctionParameter %[[#IMAGE]]
 ; CHECK-NOT: OpBitcast
 ; CHECK: %[[#]] = OpImageQuerySizeLod %[[#]] %[[#PARAM]] %[[#]]
 

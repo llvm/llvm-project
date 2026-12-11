@@ -43,7 +43,7 @@ void scalar_ops(S *s, int v) {
 // LLVM:   %[[G2:.*]] = load i32, ptr @[[G]]
 // LLVM:   %[[INC:.*]] = add nsw i32 %[[G2]], 1
 // LLVM:   store i32 %[[INC]], ptr @[[G]]
-// LLVM:   %[[X:.*]] = getelementptr inbounds nuw %struct.S, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[X:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:   store i32 %{{.*}}, ptr %[[X]]
 
 void complex_ops(float _Complex *c, float _Complex v) {
@@ -74,3 +74,6 @@ void complex_ops(float _Complex *c, float _Complex v) {
 // OGCG:   store float %{{.*}}, ptr %{{.*}}
 // OGCG:   %[[REAL:.*]] = load float, ptr %{{.*}}
 // OGCG:   %[[INC:.*]] = fadd float %[[REAL]], 1.000000e+00
+
+int call(int (*fp)(int)) { return fp(1); }
+// LLVM: call{{.*}}i32 %{{.*}}(i32 noundef 1)

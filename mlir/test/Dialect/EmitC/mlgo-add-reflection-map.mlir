@@ -14,11 +14,12 @@ emitc.class @foo {
 // CHECK:       emitc.class @foo {
 // CHECK-NEXT:    emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref = ["another_feature"]}
 // CHECK-NEXT:    emitc.field @fieldName1 : !emitc.array<1xf32> {emitc.field_ref = ["some_feature"]}
-// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>"> = 
-// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], reinterpret_cast<char*>(&fieldName0) }, { [[$QUOTE]]some_feature[[$QUOTE]], reinterpret_cast<char*>(&fieldName1) } }">  
+// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>"> = 
+// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } }, { [[$QUOTE]]some_feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName1), sizeof(fieldName1) } } }">  
 // CHECK-NEXT:    emitc.func @getBufferForName(%{{.*}}: !emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">> {
-// CHECK-NEXT:      %[[MAP0:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>">
-// CHECK-NEXT:      %[[VAL0:.*]] = member_call_opaque %[[MAP0]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, char*>">, (!emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">>
+// CHECK-NEXT:      %[[MAP0:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">
+// CHECK-NEXT:      %[[ENTRY0:.*]] = member_call_opaque %[[MAP0]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">, (!emitc.opaque<"std::string">) -> !emitc.opaque<"std::pair<char*, size_t>">
+// CHECK-NEXT:      %[[VAL0:.*]] = "emitc.member"(%[[ENTRY0]]) <{member = "first"}> : (!emitc.opaque<"std::pair<char*, size_t>">) -> !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:      return %[[VAL0]] : !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:    }
 // CHECK-NEXT:    emitc.func @bar() {
@@ -43,11 +44,12 @@ emitc.class @foo_mixed_attrs {
 // CHECK:       emitc.class @foo_mixed_attrs {
 // CHECK-NEXT:    emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref = ["another_feature"]}
 // CHECK-NEXT:    emitc.field @fieldName1 : !emitc.array<1xf32> {emitc.other_field = ["some_feature"]}
-// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>"> = 
-// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], reinterpret_cast<char*>(&fieldName0) } }">  
+// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>"> = 
+// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } } }">  
 // CHECK-NEXT:    emitc.func @getBufferForName(%{{.*}}: !emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">> {
-// CHECK-NEXT:      %[[MAP1:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>">
-// CHECK-NEXT:      %[[VAL1:.*]] = member_call_opaque %[[MAP1]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, char*>">, (!emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">>
+// CHECK-NEXT:      %[[MAP1:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">
+// CHECK-NEXT:      %[[ENTRY1:.*]] = member_call_opaque %[[MAP1]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">, (!emitc.opaque<"std::string">) -> !emitc.opaque<"std::pair<char*, size_t>">
+// CHECK-NEXT:      %[[VAL1:.*]] = "emitc.member"(%[[ENTRY1]]) <{member = "first"}> : (!emitc.opaque<"std::pair<char*, size_t>">) -> !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:      return %[[VAL1]] : !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:    }
 // CHECK-NEXT:    emitc.func @bar() {
@@ -124,11 +126,12 @@ emitc.class @foo_no_operator {
 
 // CHECK-LABEL: emitc.class @foo_no_operator {
 // CHECK-NEXT:    emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref = ["another_feature"]}
-// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>"> = 
-// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], reinterpret_cast<char*>(&fieldName0) } }">
+// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>"> = 
+// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } } }">
 // CHECK-NEXT:    emitc.func @getBufferForName(%{{.*}}: !emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">> {
-// CHECK-NEXT:      %[[MAP0:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>">
-// CHECK-NEXT:      %[[VAL0:.*]] = member_call_opaque %[[MAP0]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, char*>">, (!emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">>
+// CHECK-NEXT:      %[[MAP0:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">
+// CHECK-NEXT:      %[[ENTRY0:.*]] = member_call_opaque %[[MAP0]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">, (!emitc.opaque<"std::string">) -> !emitc.opaque<"std::pair<char*, size_t>">
+// CHECK-NEXT:      %[[VAL0:.*]] = "emitc.member"(%[[ENTRY0]]) <{member = "first"}> : (!emitc.opaque<"std::pair<char*, size_t>">) -> !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:      return %[[VAL0]] : !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
@@ -168,11 +171,12 @@ emitc.class @foo_multiple_attrs {
 // CHECK-LABEL: emitc.class @foo_multiple_attrs {
 // CHECK-NEXT:    emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref_2 = ["another_feature"]}
 // CHECK-NEXT:    emitc.field @fieldName1 : !emitc.array<1xf32> {emitc.field_ref = ["some_feature"]}
-// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>"> =
-// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], reinterpret_cast<char*>(&fieldName0) }, { [[$QUOTE]]some_feature[[$QUOTE]], reinterpret_cast<char*>(&fieldName1) } }">
+// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>"> =
+// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]another_feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } }, { [[$QUOTE]]some_feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName1), sizeof(fieldName1) } } }">
 // CHECK-NEXT:    emitc.func @getBufferForName(%{{.*}}: !emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">> {
-// CHECK-NEXT:      %[[MAP:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, char*>">
-// CHECK-NEXT:      %[[VAL:.*]] = member_call_opaque %[[MAP]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, char*>">, (!emitc.opaque<"std::string">) -> !emitc.ptr<!emitc.opaque<"char">>
+// CHECK-NEXT:      %[[MAP:.*]] = get_field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">
+// CHECK-NEXT:      %[[ENTRY:.*]] = member_call_opaque %[[MAP]] "at"({{.*}}) : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>">, (!emitc.opaque<"std::string">) -> !emitc.opaque<"std::pair<char*, size_t>">
+// CHECK-NEXT:      %[[VAL:.*]] = "emitc.member"(%[[ENTRY]]) <{member = "first"}> : (!emitc.opaque<"std::pair<char*, size_t>">) -> !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:      return %[[VAL]] : !emitc.ptr<!emitc.opaque<"char">>
 // CHECK-NEXT:    }
 // CHECK-NEXT:    emitc.func @bar() {

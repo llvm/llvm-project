@@ -232,3 +232,7 @@ program test
     real, intent(in) :: x
   end
 end
+
+! A directive after the last program unit is not in a program unit either.
+!ERROR: !DIR$ IGNORE_TKR directive must appear in a program unit
+!dir$ ignore_tkr

@@ -91,6 +91,9 @@ end
 * `NULL()` without `MOLD=` is not allowed to be associated as an
   actual argument corresponding to an assumed-rank dummy argument;
   its rank in the called procedure would not be well-defined.
+  The exception is an `OPTIONAL` assumed-rank dummy argument that is neither
+  `POINTER` nor `ALLOCATABLE`: there the `NULL()` simply signifies an absent
+  argument, and it is accepted in both direct references and generic resolution.
 * When an index variable of a `FORALL` or `DO CONCURRENT` is present
   in the enclosing scope, and the construct does not have an explicit
   type specification for its index variables, some weird restrictions
@@ -282,6 +285,15 @@ end
 * $ and \ edit descriptors are supported in FORMAT to suppress newline
   output on user prompts.
 * Tabs in format strings (not `FORMAT` statements) are allowed on output.
+* A tab in a numeric or logical input field is treated as a blank, so it is
+  subject to the blank interpretation mode: it is ignored by default (`BN`)
+  and read as a zero under `BZ`. A tab also separates values in
+  list-directed and namelist input. Character (`A`) input transfers a tab
+  unchanged. A tab is not a blank in standard Fortran, so this is a
+  non-conforming extension; gfortran, for example, rejects `I3` input of
+  `1<tab>2`. The tab is in the input data, not in the program, so no
+  compile-time option such as `-pedantic` can diagnose it, and the runtime
+  does not warn about it.
 * REAL and DOUBLE PRECISION variable and bounds in DO loops
 * Integer literals without explicit kind specifiers that are out of range
   for the default kind of INTEGER are assumed to have the least larger kind
@@ -370,6 +382,11 @@ end
   parameters (C1538) and, unless all are assumed-rank, the same rank
   (C1539), so the result doesn't depend on the condition. Flang accepts
   `kind(a + b)` in a constant expression on the same terms.
+  `IS_CONTIGUOUS` of a conditional argument can appear in a constant
+  expression too, when every consequent-arg is known to be contiguous or
+  every one is known not to be, so that the result can't depend on the
+  condition. In all of these cases, a condition can be any logical
+  expression, including a function reference, and it isn't evaluated.
 * OPEN(ACCESS='APPEND') is interpreted as OPEN(POSITION='APPEND')
   to ease porting from Sun Fortran.
 * Intrinsic subroutines EXIT([status]) and ABORT()
@@ -539,6 +556,12 @@ print *, is_contiguous(a(::2))                   ! prints T in Flang
 * A comma (or semicolon in `DECIMAL='COMMA'` or `DC` mode) in a
   fixed-width numeric input field terminates the field rather than
   signaling an invalid character error.
+* The `B`, `O`, and `Z` edit descriptors may be used with `CHARACTER`
+  items in formatted input and output.  The item's storage is edited as
+  an unsigned integer of `LEN` times the character kind bytes in the
+  host's byte order; on a little-endian host, `'AB'` is written by `Z4`
+  as `4241`.  F2023 13.7.2.4 p1 permits these edit descriptors only for
+  integer, real, complex, enum, and enumeration type items.
 * Arguments to the intrinsic functions `MAX` and `MIN` are converted
   when necessary to the type of the result.
   An `OPTIONAL`, `POINTER`, or `ALLOCATABLE` argument after

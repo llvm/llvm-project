@@ -91,12 +91,10 @@ static bool containsUnreachable(const Loop &L,
     if (isa<PHINode>(I))
       continue;
 
-    for (const Use &U : I->operands()) {
-      if (auto *UI = dyn_cast<Instruction>(U)) {
-        if (!L.contains(UI))
-          return true;
-        Worklist.push_back(UI);
-      }
+    for (auto *UI : make_isa_range<Instruction>(I->operands())) {
+      if (!L.contains(UI))
+        return true;
+      Worklist.push_back(UI);
     }
   }
   return Latch->size() != Visited.size();
@@ -269,10 +267,9 @@ RecurrenceInfo::digRecurrence(Instruction *V,
     }
 
     // Continue along the use-def chain.
-    for (Use &U : I->operands())
-      if (auto *UI = dyn_cast<Instruction>(U))
-        if (L.contains(UI))
-          Worklist.push_back(UI);
+    for (auto *UI : make_isa_range<Instruction>(I->operands()))
+      if (L.contains(UI))
+        Worklist.push_back(UI);
   }
   return nullptr;
 }
@@ -493,10 +490,9 @@ static bool isConditionalOnXorOfPHIs(const SelectInst *SI, const PHINode *P1,
       return true;
 
     // Continue along the use-def chain.
-    for (const Use &U : I->operands())
-      if (auto *UI = dyn_cast<Instruction>(U))
-        if (L.contains(UI))
-          Worklist.push_back(UI);
+    for (auto *UI : make_isa_range<Instruction>(I->operands()))
+      if (L.contains(UI))
+        Worklist.push_back(UI);
   }
   return false;
 }

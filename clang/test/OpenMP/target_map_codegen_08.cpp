@@ -67,6 +67,6 @@ void implicit_maps_array (int a){
 // CK9: [[ADDR:%.+]] = alloca ptr,
 // CK9: store ptr [[ARG]], ptr [[ADDR]],
 // CK9: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK9: {{.+}} = getelementptr inbounds [2 x double], ptr [[REF]], i{{64|32}} 0, i{{64|32}} 0
+// CK9: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 #endif // CK9
 #endif

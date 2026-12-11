@@ -1321,6 +1321,6 @@ ABISysV_hexagon::GetReturnValueObjectImpl(lldb_private::Thread &thread,
 
   // pack the value into a ValueObjectSP
   vObjSP = ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   return vObjSP;
 }

@@ -11,7 +11,7 @@ RWStructuredBuffer<bool4> Out : register(u1);
 // CHECK-NEXT: [[Elem:%.*]] = extractelement <4 x i32> [[Load]], i32 3
 // CHECK-NEXT: [[Bool:%.*]] = icmp ne i32 [[Elem]], 0
 // CHECK: [[Wide:%.*]] = zext i1 [[Bool]] to i32
-// CHECK: [[Ptr:%.*]] = getelementptr <4 x i32>, ptr %{{.*}}, i32 0, i32 3
+// CHECK: [[Ptr:%.*]] = getelementptr i8, ptr %{{.*}}, i32 12
 // CHECK-NEXT: store i32 [[Wide]], ptr [[Ptr]]
 [numthreads(1,1,1)]
 void main(void) {

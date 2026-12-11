@@ -30,7 +30,7 @@ void add_one(float *b, int dm)
 
   // CK1:     [[RB_1:%.*]] = load ptr, ptr [[B:%b.addr]]
   // CK1:     [[RB_2:%.*]] = load ptr, ptr [[B]]
-  // CK1:     [[RB0_1:%.*]] = getelementptr inbounds nuw float, ptr [[RB_2]], i{{.*}} 0
+  // CK1:     [[RB0_1:%.*]] = getelementptr inbounds nuw i8, ptr [[RB_2]], i{{.*}} 0
 
   // CK1:     [[BP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP:%.offload_baseptrs.*]], i32 0, i32 0
   // CK1:     store ptr [[RB_1]], ptr [[BP0]]

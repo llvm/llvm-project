@@ -130,7 +130,8 @@ llvm.func @tile_composition(%baseptr: !llvm.ptr, %tc: i32, %ts: i32, %grid_ts: i
 // CHECK-NEXT:    br label %[[OMP_LOOP_REGION:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:  [[OMP_LOOP_REGION]]:
-// CHECK-NEXT:    %[[TMP30:.+]] = getelementptr inbounds float, ptr %[[TMP0:.+]], i32 %[[TMP29:.+]]
+// CHECK-NEXT:    %[[TMP30_EXT:.+]] = sext i32 %[[TMP29:.+]] to i64
+// CHECK-NEXT:    %[[TMP30:.+]] = getelementptr inbounds [4 x i8], ptr %[[TMP0:.+]], i64 %[[TMP30_EXT]]
 // CHECK-NEXT:    store float 4.200000e+01, ptr %[[TMP30:.+]], align 4
 // CHECK-NEXT:    br label %[[OMP_REGION_CONT:.+]]
 // CHECK-EMPTY:
