@@ -1350,7 +1350,6 @@ transform::FuseIntoContainingOp::apply(transform::TransformRewriter &rewriter,
 
     // Default diagnostic, to be complemented with more failure information.
     Diagnostic diag(producerOp->getLoc(), DiagnosticSeverity::Remark);
-    diag << "could not fuse " << *producerOp << " into " << *containingOp;
 
     // TODO: If there are multiple uses of the producer in the containing op,
     // we currently tile/clone the op multiple times (once per use). In some
@@ -1397,6 +1396,7 @@ transform::FuseIntoContainingOp::apply(transform::TransformRewriter &rewriter,
       fusedOps.push_back(cloned);
       continue;
     }
+    diag << "could not fuse " << *producerOp << " into " << *containingOp;
     return DiagnosedSilenceableFailure::silenceableFailure(std::move(diag));
   }
 
