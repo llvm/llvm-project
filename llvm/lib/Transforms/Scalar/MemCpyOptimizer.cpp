@@ -398,7 +398,10 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       MemInsertPoint = CurrentAcc;
 
     if (auto *CB = dyn_cast<CallBase>(BI)) {
-      if (!isGuaranteedToTransferExecutionToSuccessor(CB))
+      // Do not insert memsets after a musttail call, which must immediately
+      // precede a ret instruction.
+      if (CB->isMustTailCall() ||
+          !isGuaranteedToTransferExecutionToSuccessor(CB))
         break;
       // Calls that only access inaccessible memory do not block merging
       // accessible stores.

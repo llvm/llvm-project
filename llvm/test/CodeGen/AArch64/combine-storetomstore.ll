@@ -387,70 +387,70 @@ define void @test_masked_store_success_v32i8(<32 x i8> %x, ptr %ptr, <32 x i1> %
 ; SVE-LABEL: test_masked_store_success_v32i8:
 ; SVE:       // %bb.0:
 ; SVE-NEXT:    ldr w8, [sp, #72]
-; SVE-NEXT:    fmov s2, w1
+; SVE-NEXT:    fmov s3, w1
 ; SVE-NEXT:    ldr w9, [sp, #80]
 ; SVE-NEXT:    ptrue p0.b, vl16
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    fmov s3, w8
+; SVE-NEXT:    fmov s2, w8
 ; SVE-NEXT:    ldr w8, [sp, #88]
-; SVE-NEXT:    mov v2.b[1], w2
-; SVE-NEXT:    mov v3.b[1], w9
+; SVE-NEXT:    mov v3.b[1], w2
+; SVE-NEXT:    mov v2.b[1], w9
 ; SVE-NEXT:    ldr w9, [sp]
-; SVE-NEXT:    mov v2.b[2], w3
-; SVE-NEXT:    mov v3.b[2], w8
+; SVE-NEXT:    mov v3.b[2], w3
+; SVE-NEXT:    mov v2.b[2], w8
 ; SVE-NEXT:    ldr w8, [sp, #96]
-; SVE-NEXT:    mov v2.b[3], w4
-; SVE-NEXT:    mov v3.b[3], w8
+; SVE-NEXT:    mov v3.b[3], w4
+; SVE-NEXT:    mov v2.b[3], w8
 ; SVE-NEXT:    ldr w8, [sp, #104]
-; SVE-NEXT:    mov v2.b[4], w5
-; SVE-NEXT:    mov v3.b[4], w8
+; SVE-NEXT:    mov v3.b[4], w5
+; SVE-NEXT:    mov v2.b[4], w8
 ; SVE-NEXT:    ldr w8, [sp, #112]
-; SVE-NEXT:    mov v2.b[5], w6
-; SVE-NEXT:    mov v3.b[5], w8
+; SVE-NEXT:    mov v3.b[5], w6
+; SVE-NEXT:    mov v2.b[5], w8
 ; SVE-NEXT:    ldr w8, [sp, #120]
-; SVE-NEXT:    mov v2.b[6], w7
-; SVE-NEXT:    mov v3.b[6], w8
+; SVE-NEXT:    mov v3.b[6], w7
+; SVE-NEXT:    mov v2.b[6], w8
 ; SVE-NEXT:    ldr w8, [sp, #128]
-; SVE-NEXT:    mov v2.b[7], w9
+; SVE-NEXT:    mov v3.b[7], w9
 ; SVE-NEXT:    ldr w9, [sp, #8]
-; SVE-NEXT:    mov v3.b[7], w8
+; SVE-NEXT:    mov v2.b[7], w8
 ; SVE-NEXT:    ldr w8, [sp, #136]
-; SVE-NEXT:    mov v2.b[8], w9
+; SVE-NEXT:    mov v3.b[8], w9
 ; SVE-NEXT:    ldr w9, [sp, #16]
-; SVE-NEXT:    mov v3.b[8], w8
+; SVE-NEXT:    mov v2.b[8], w8
 ; SVE-NEXT:    ldr w8, [sp, #144]
-; SVE-NEXT:    mov v2.b[9], w9
+; SVE-NEXT:    mov v3.b[9], w9
 ; SVE-NEXT:    ldr w9, [sp, #24]
-; SVE-NEXT:    mov v3.b[9], w8
+; SVE-NEXT:    mov v2.b[9], w8
 ; SVE-NEXT:    ldr w8, [sp, #152]
-; SVE-NEXT:    mov v2.b[10], w9
+; SVE-NEXT:    mov v3.b[10], w9
 ; SVE-NEXT:    ldr w9, [sp, #32]
-; SVE-NEXT:    mov v3.b[10], w8
+; SVE-NEXT:    mov v2.b[10], w8
 ; SVE-NEXT:    ldr w8, [sp, #160]
-; SVE-NEXT:    mov v2.b[11], w9
+; SVE-NEXT:    mov v3.b[11], w9
 ; SVE-NEXT:    ldr w9, [sp, #40]
-; SVE-NEXT:    mov v3.b[11], w8
+; SVE-NEXT:    mov v2.b[11], w8
 ; SVE-NEXT:    ldr w8, [sp, #168]
-; SVE-NEXT:    mov v2.b[12], w9
+; SVE-NEXT:    mov v3.b[12], w9
 ; SVE-NEXT:    ldr w9, [sp, #48]
-; SVE-NEXT:    mov v3.b[12], w8
+; SVE-NEXT:    mov v2.b[12], w8
 ; SVE-NEXT:    ldr w8, [sp, #176]
-; SVE-NEXT:    mov v2.b[13], w9
+; SVE-NEXT:    mov v3.b[13], w9
 ; SVE-NEXT:    ldr w9, [sp, #56]
-; SVE-NEXT:    mov v3.b[13], w8
+; SVE-NEXT:    mov v2.b[13], w8
 ; SVE-NEXT:    ldr w8, [sp, #184]
-; SVE-NEXT:    mov v2.b[14], w9
+; SVE-NEXT:    mov v3.b[14], w9
 ; SVE-NEXT:    ldr w9, [sp, #64]
-; SVE-NEXT:    mov v3.b[14], w8
+; SVE-NEXT:    mov v2.b[14], w8
 ; SVE-NEXT:    ldr w8, [sp, #192]
-; SVE-NEXT:    mov v2.b[15], w9
-; SVE-NEXT:    mov v3.b[15], w8
+; SVE-NEXT:    mov v3.b[15], w9
+; SVE-NEXT:    mov v2.b[15], w8
 ; SVE-NEXT:    mov w8, #16 // =0x10
-; SVE-NEXT:    shl v2.16b, v2.16b, #7
 ; SVE-NEXT:    shl v3.16b, v3.16b, #7
-; SVE-NEXT:    cmpne p2.b, p0/z, z2.b, #0
-; SVE-NEXT:    cmpne p1.b, p0/z, z3.b, #0
+; SVE-NEXT:    shl v2.16b, v2.16b, #7
+; SVE-NEXT:    cmpne p2.b, p0/z, z3.b, #0
+; SVE-NEXT:    cmpne p1.b, p0/z, z2.b, #0
 ; SVE-NEXT:    st1b { z1.b }, p1, [x0, x8]
 ; SVE-NEXT:    st1b { z0.b }, p2, [x0]
 ; SVE-NEXT:    ret
@@ -463,27 +463,27 @@ define void @test_masked_store_success_v32i8(<32 x i8> %x, ptr %ptr, <32 x i1> %
 define void @test_masked_store_success_v32i16(<32 x i16> %x, ptr %ptr, <32 x i1> %mask) {
 ; SVE-LABEL: test_masked_store_success_v32i16:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldr w9, [sp, #72]
-; SVE-NEXT:    ldr w11, [sp, #136]
+; SVE-NEXT:    ldr w8, [sp, #72]
+; SVE-NEXT:    ldr w10, [sp, #136]
 ; SVE-NEXT:    fmov s7, w1
-; SVE-NEXT:    ldr w8, [sp, #80]
-; SVE-NEXT:    ldr w10, [sp, #144]
+; SVE-NEXT:    ldr w9, [sp, #80]
+; SVE-NEXT:    ldr w11, [sp, #144]
 ; SVE-NEXT:    ptrue p0.h, vl8
-; SVE-NEXT:    fmov s4, w9
-; SVE-NEXT:    ldr w9, [sp, #8]
-; SVE-NEXT:    fmov s5, w11
+; SVE-NEXT:    fmov s4, w8
+; SVE-NEXT:    ldr w8, [sp, #8]
+; SVE-NEXT:    fmov s5, w10
 ; SVE-NEXT:    mov v7.b[1], w2
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    fmov s6, w9
-; SVE-NEXT:    ldr w9, [sp, #152]
-; SVE-NEXT:    mov v4.b[1], w8
-; SVE-NEXT:    ldr w8, [sp, #16]
-; SVE-NEXT:    mov v5.b[1], w10
-; SVE-NEXT:    mov v6.b[1], w8
+; SVE-NEXT:    fmov s6, w8
 ; SVE-NEXT:    ldr w8, [sp, #88]
+; SVE-NEXT:    mov v4.b[1], w9
+; SVE-NEXT:    ldr w9, [sp, #16]
+; SVE-NEXT:    mov v5.b[1], w11
+; SVE-NEXT:    mov v6.b[1], w9
+; SVE-NEXT:    ldr w9, [sp, #152]
 ; SVE-NEXT:    mov v7.b[2], w3
 ; SVE-NEXT:    mov v4.b[2], w8
 ; SVE-NEXT:    ldr w8, [sp, #24]
@@ -944,7 +944,7 @@ define void @test_masked_store_multiple_v8i32(<8 x i32> %x, <8 x i32> %y, ptr %p
 define void @test_masked_store_multiple_v8i64(<8 x i64> %x, <8 x i64> %y, ptr %ptr1, ptr %ptr2, <8 x i1> %mask, <8 x i1> %mask2) {
 ; SVE-LABEL: test_masked_store_multiple_v8i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp d16, d17, [sp]
+; SVE-NEXT:    ldp d16, d18, [sp]
 ; SVE-NEXT:    ptrue p1.d, vl2
 ; SVE-NEXT:    mov x9, #4 // =0x4
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
@@ -952,42 +952,42 @@ define void @test_masked_store_multiple_v8i64(<8 x i64> %x, <8 x i64> %y, ptr %p
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    mov x8, #6 // =0x6
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    mov b18, v16.b[0]
+; SVE-NEXT:    mov b17, v16.b[0]
 ; SVE-NEXT:    mov b19, v16.b[4]
-; SVE-NEXT:    mov b20, v17.b[4]
+; SVE-NEXT:    mov b20, v18.b[4]
 ; SVE-NEXT:    mov b21, v16.b[6]
 ; SVE-NEXT:    mov b22, v16.b[2]
-; SVE-NEXT:    mov b23, v17.b[6]
-; SVE-NEXT:    mov b24, v17.b[2]
-; SVE-NEXT:    mov b25, v17.b[0]
-; SVE-NEXT:    mov v18.b[4], v16.b[1]
+; SVE-NEXT:    mov b23, v18.b[6]
+; SVE-NEXT:    mov b24, v18.b[2]
+; SVE-NEXT:    mov b25, v18.b[0]
+; SVE-NEXT:    mov v17.b[4], v16.b[1]
 ; SVE-NEXT:    mov v19.b[4], v16.b[5]
-; SVE-NEXT:    mov v20.b[4], v17.b[5]
+; SVE-NEXT:    mov v20.b[4], v18.b[5]
 ; SVE-NEXT:    mov v21.b[4], v16.b[7]
 ; SVE-NEXT:    mov v22.b[4], v16.b[3]
-; SVE-NEXT:    mov v23.b[4], v17.b[7]
-; SVE-NEXT:    mov v24.b[4], v17.b[3]
-; SVE-NEXT:    mov v25.b[4], v17.b[1]
-; SVE-NEXT:    ushll v18.2d, v18.2s, #0
+; SVE-NEXT:    mov v23.b[4], v18.b[7]
+; SVE-NEXT:    mov v24.b[4], v18.b[3]
+; SVE-NEXT:    mov v25.b[4], v18.b[1]
+; SVE-NEXT:    ushll v17.2d, v17.2s, #0
+; SVE-NEXT:    ushll v18.2d, v20.2s, #0
+; SVE-NEXT:    ushll v20.2d, v23.2s, #0
+; SVE-NEXT:    shl v16.2d, v17.2d, #63
 ; SVE-NEXT:    ushll v17.2d, v19.2s, #0
 ; SVE-NEXT:    ushll v19.2d, v21.2s, #0
 ; SVE-NEXT:    ushll v21.2d, v25.2s, #0
-; SVE-NEXT:    shl v16.2d, v18.2d, #63
-; SVE-NEXT:    ushll v18.2d, v20.2s, #0
-; SVE-NEXT:    ushll v20.2d, v23.2s, #0
-; SVE-NEXT:    shl v17.2d, v17.2d, #63
-; SVE-NEXT:    shl v19.2d, v19.2d, #63
-; SVE-NEXT:    shl v21.2d, v21.2d, #63
+; SVE-NEXT:    shl v18.2d, v18.2d, #63
+; SVE-NEXT:    shl v20.2d, v20.2d, #63
 ; SVE-NEXT:    cmpne p0.d, p1/z, z16.d, #0
 ; SVE-NEXT:    ushll v16.2d, v22.2s, #0
-; SVE-NEXT:    shl v18.2d, v18.2d, #63
+; SVE-NEXT:    shl v17.2d, v17.2d, #63
 ; SVE-NEXT:    ushll v22.2d, v24.2s, #0
-; SVE-NEXT:    shl v20.2d, v20.2d, #63
-; SVE-NEXT:    cmpne p2.d, p1/z, z17.d, #0
-; SVE-NEXT:    cmpne p3.d, p1/z, z19.d, #0
+; SVE-NEXT:    shl v19.2d, v19.2d, #63
+; SVE-NEXT:    shl v21.2d, v21.2d, #63
 ; SVE-NEXT:    shl v16.2d, v16.2d, #63
+; SVE-NEXT:    cmpne p2.d, p1/z, z17.d, #0
 ; SVE-NEXT:    cmlt v17.2d, v18.2d, #0
 ; SVE-NEXT:    shl v18.2d, v22.2d, #63
+; SVE-NEXT:    cmpne p3.d, p1/z, z19.d, #0
 ; SVE-NEXT:    ldp q19, q22, [x1, #32]
 ; SVE-NEXT:    cmpne p4.d, p1/z, z16.d, #0
 ; SVE-NEXT:    cmlt v16.2d, v20.2d, #0
@@ -997,13 +997,13 @@ define void @test_masked_store_multiple_v8i64(<8 x i64> %x, <8 x i64> %y, ptr %p
 ; SVE-NEXT:    ldp q17, q19, [x1]
 ; SVE-NEXT:    st1d { z2.d }, p2, [x0, x9, lsl #3]
 ; SVE-NEXT:    mov x9, #2 // =0x2
-; SVE-NEXT:    st1d { z3.d }, p3, [x0, x8, lsl #3]
 ; SVE-NEXT:    mov v2.16b, v16.16b
+; SVE-NEXT:    st1d { z3.d }, p3, [x0, x8, lsl #3]
 ; SVE-NEXT:    mov v3.16b, v20.16b
 ; SVE-NEXT:    st1d { z1.d }, p4, [x0, x9, lsl #3]
 ; SVE-NEXT:    mov v1.16b, v18.16b
-; SVE-NEXT:    st1d { z0.d }, p0, [x0]
 ; SVE-NEXT:    bsl v2.16b, v7.16b, v22.16b
+; SVE-NEXT:    st1d { z0.d }, p0, [x0]
 ; SVE-NEXT:    bsl v3.16b, v4.16b, v17.16b
 ; SVE-NEXT:    bsl v1.16b, v5.16b, v19.16b
 ; SVE-NEXT:    stp q6, q2, [x1, #32]

@@ -26,8 +26,7 @@
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
-#define DEFINE_REG_NAME(reg_num) ConstString(#reg_num).GetCString()
-#define DEFINE_REG_NAME_STR(reg_name) ConstString(reg_name).GetCString()
+#define DEFINE_REG_NAME(reg_num) #reg_num
 
 // The ABI is not a source of such information as size, offset, encoding, etc.
 // of a register. Just provides correct dwarf and eh_frame numbers.
@@ -35,7 +34,7 @@
 #define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, generic_num)                   \
   {                                                                            \
       DEFINE_REG_NAME(dwarf_num),                                              \
-      DEFINE_REG_NAME_STR(nullptr),                                            \
+      nullptr,                                                                 \
       0,                                                                       \
       0,                                                                       \
       eEncodingInvalid,                                                        \

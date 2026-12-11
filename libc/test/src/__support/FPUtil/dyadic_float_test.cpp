@@ -12,6 +12,7 @@
 #include "src/__support/big_int.h"
 #include "src/__support/macros/properties/types.h"
 #include "test/UnitTest/FPMatcher.h"
+#include "test/UnitTest/RoundingModeUtils.h"
 #include "test/UnitTest/Test.h"
 #include "utils/MPFRWrapper/MPFRUtils.h"
 
@@ -253,4 +254,77 @@ TEST(LlvmLibcDyadicFloatTest, GenericAsExactDoesNotRaiseInexact) {
 #ifdef LIBC_TYPES_HAS_FLOAT16
   check_generic_as_exceptions<float16>();
 #endif
+}
+
+TEST(LlvmLibcDyadicFloatTest, RoundingDirectionDirectedLargeRShift) {
+  using LIBC_NAMESPACE::UInt;
+  using LIBC_NAMESPACE::fputil::rounding_direction;
+  using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
+  using LIBC_NAMESPACE::fputil::testing::RoundingMode;
+
+  const UInt<128> tiny = UInt<128>(1) << 127;
+  const UInt<128> minus_one = ~UInt<128>(0);
+
+  // Under FE_UPWARD, any positive nonzero value with rshift >= Bits rounds up
+  // to +1, while negative values round toward 0 (-1 direction).
+  {
+    ForceRoundingMode r(RoundingMode::Upward);
+    if (r.success) {
+      EXPECT_EQ(rounding_direction(UInt<128>(0), 128, Sign::POS), 0);
+      EXPECT_EQ(rounding_direction(UInt<128>(0), 200, Sign::NEG), 0);
+      EXPECT_EQ(rounding_direction(tiny, 128, Sign::POS), 1);
+      EXPECT_EQ(rounding_direction(tiny, 200, Sign::POS), 1);
+      EXPECT_EQ(rounding_direction(tiny, 128, Sign::NEG), -1);
+      EXPECT_EQ(rounding_direction(tiny, 200, Sign::NEG), -1);
+
+      int round_dir = 0;
+      DFloat128 pos_eq(Sign::POS, -128, tiny);
+      EXPECT_EQ(pos_eq.as_mantissa_type_rounded(&round_dir), UInt<128>(1));
+      EXPECT_EQ(round_dir, 1);
+
+      DFloat128 pos_gt(Sign::POS, -200, tiny);
+      EXPECT_EQ(pos_gt.as_mantissa_type_rounded(&round_dir), UInt<128>(1));
+      EXPECT_EQ(round_dir, 1);
+
+      DFloat128 neg_gt(Sign::NEG, -200, tiny);
+      EXPECT_EQ(neg_gt.as_mantissa_type_rounded(&round_dir), UInt<128>(0));
+      EXPECT_EQ(round_dir, -1);
+    }
+  }
+
+  // Under FE_DOWNWARD, any negative nonzero value with rshift >= Bits rounds
+  // away from 0 to -1, while positive values round toward 0 (-1 direction).
+  {
+    ForceRoundingMode r(RoundingMode::Downward);
+    if (r.success) {
+      EXPECT_EQ(rounding_direction(UInt<128>(0), 128, Sign::NEG), 0);
+      EXPECT_EQ(rounding_direction(UInt<128>(0), 200, Sign::POS), 0);
+      EXPECT_EQ(rounding_direction(tiny, 128, Sign::NEG), 1);
+      EXPECT_EQ(rounding_direction(tiny, 200, Sign::NEG), 1);
+      EXPECT_EQ(rounding_direction(tiny, 128, Sign::POS), -1);
+      EXPECT_EQ(rounding_direction(tiny, 200, Sign::POS), -1);
+
+      int round_dir = 0;
+      DFloat128 neg_eq(Sign::NEG, -128, tiny);
+      EXPECT_EQ(neg_eq.as_mantissa_type_rounded(&round_dir), minus_one);
+      EXPECT_EQ(round_dir, 1);
+
+      DFloat128 neg_gt(Sign::NEG, -200, tiny);
+      EXPECT_EQ(neg_gt.as_mantissa_type_rounded(&round_dir), minus_one);
+      EXPECT_EQ(round_dir, 1);
+
+      DFloat128 pos_gt(Sign::POS, -200, tiny);
+      EXPECT_EQ(pos_gt.as_mantissa_type_rounded(&round_dir), UInt<128>(0));
+      EXPECT_EQ(round_dir, -1);
+    }
+  }
+
+  // Under FE_TOWARDZERO, all nonzero values with rshift >= Bits truncate to 0.
+  {
+    ForceRoundingMode r(RoundingMode::TowardZero);
+    if (r.success) {
+      EXPECT_EQ(rounding_direction(tiny, 128, Sign::POS), -1);
+      EXPECT_EQ(rounding_direction(tiny, 200, Sign::NEG), -1);
+    }
+  }
 }

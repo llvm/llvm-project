@@ -1,8 +1,8 @@
-// RUN: mlir-opt -test-spirv-entry-point-abi %s | FileCheck %s -check-prefix=DEFAULT
-// RUN: mlir-opt -test-spirv-entry-point-abi="workgroup-size=32" %s | FileCheck %s -check-prefix=WG32
-// RUN: mlir-opt -test-spirv-entry-point-abi="subgroup-size=4" %s | FileCheck %s -check-prefix=SG4
-// RUN: mlir-opt -test-spirv-entry-point-abi="target-width=32" %s | FileCheck %s -check-prefix=TW32
-// RUN: mlir-opt -test-spirv-entry-point-abi="workgroup-size=32,8 subgroup-size=4 target-width=32" %s | FileCheck %s -check-prefix=WG32_8-SG4-TW32
+// RUN: mlir-opt --test-spirv-entry-point-abi %s | FileCheck %s --check-prefix=DEFAULT
+// RUN: mlir-opt --test-spirv-entry-point-abi="workgroup-size=32" %s | FileCheck %s --check-prefix=WG32
+// RUN: mlir-opt --test-spirv-entry-point-abi="subgroup-size=4" %s | FileCheck %s --check-prefix=SG4
+// RUN: mlir-opt --test-spirv-entry-point-abi="target-width=32" %s | FileCheck %s --check-prefix=TW32
+// RUN: mlir-opt --test-spirv-entry-point-abi="workgroup-size=32,8 subgroup-size=4 target-width=32" %s | FileCheck %s --check-prefix=WG32_8-SG4-TW32
 
 //      DEFAULT: gpu.func @foo()
 // DEFAULT-SAME: spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = [1, 1, 1]>

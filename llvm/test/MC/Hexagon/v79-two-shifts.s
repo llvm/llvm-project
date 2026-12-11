@@ -23,7 +23,7 @@ v4.w = vlsr(v5.w,v6.w)
 }
 # CHECK: { v1.w = vlsr(v2.w,v3.w)
 # CHECK-NEXT: v4.w = vlsr(v5.w,v6.w) }
-# V75: :[[@LINE-3]]:1: error: invalid instruction packet: slot error
+# V75: :[[@LINE-3]]:1: error: invalid instruction packet: HVX resource use violation
 
 ### A shift-resource-only instruction (prefixsum) and a regular shift: the
 ### regular shift uses the shift/permute resource in v79 and later.
@@ -33,7 +33,7 @@ v4.w = vlsr(v5.w,v6.w)
 }
 # CHECK: { v1.b = prefixsum(q0)
 # CHECK-NEXT: v4.w = vlsr(v5.w,v6.w) }
-# V75: :[[@LINE-3]]:1: error: invalid instruction packet: slot error
+# V75: :[[@LINE-3]]:1: error: invalid instruction packet: HVX resource use violation
 
 ### Two shifts and an ALU instruction: the ALU instruction uses a multiply
 ### resource.
@@ -45,7 +45,7 @@ v4.w = vadd(v5.w,v6.w)
 # CHECK: { v1.w = vlsr(v2.w,v3.w)
 # CHECK-NEXT: v7.w = vlsr(v8.w,v9.w)
 # CHECK-NEXT: v4.w = vadd(v5.w,v6.w) }
-# V75: :[[@LINE-4]]:1: error: invalid instruction packet: slot error
+# V75: :[[@LINE-4]]:1: error: invalid instruction packet: HVX resource use violation
 
 ### A shift and a permute are valid in all versions.
 {
@@ -65,7 +65,7 @@ v1.w = vlsr(v2.w,v3.w)
 v7.w = vlsr(v8.w,v9.w)
 v4.w = vlsr(v5.w,v6.w)
 }
-# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: slot error
+# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: HVX resource use violation
 
 ### Two shifts and a permute.
 {
@@ -73,14 +73,14 @@ v1.w = vlsr(v2.w,v3.w)
 v7.w = vlsr(v8.w,v9.w)
 v4 = vdelta(v5,v6)
 }
-# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: slot error
+# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: HVX resource use violation
 
 ### Two prefixsum instructions.
 {
 v1.b = prefixsum(q0)
 v4.h = prefixsum(q1)
 }
-# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: slot error
+# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: HVX resource use violation
 
 ### A prefixsum, a shift, and a permute.
 {
@@ -88,5 +88,5 @@ v1.b = prefixsum(q0)
 v7.w = vlsr(v8.w,v9.w)
 v4 = vdelta(v5,v6)
 }
-# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: slot error
+# ERR: :[[@LINE-1]]:1: error: invalid instruction packet: HVX resource use violation
 .endif

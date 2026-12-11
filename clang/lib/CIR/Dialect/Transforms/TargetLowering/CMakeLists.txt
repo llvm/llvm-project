@@ -10,10 +10,6 @@ add_clang_library(MLIRCIRTargetLowering
   Targets/NVPTX.cpp
   Targets/SPIRV.cpp
 
-  DEPENDS
-  clangBasic
-  mlir-headers
-
   LINK_COMPONENTS
   TargetParser
 

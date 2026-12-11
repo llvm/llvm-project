@@ -1,4 +1,4 @@
-// RUN: mlir-opt -test-spirv-module-combiner -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --test-spirv-module-combiner --split-input-file --verify-diagnostics %s | FileCheck %s
 
 module {
 spirv.module @Module1 Logical GLSL450 {
