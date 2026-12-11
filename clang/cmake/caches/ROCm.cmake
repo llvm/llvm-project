@@ -86,6 +86,7 @@ endif()
 #
 # Clang and LLVM tools required by the toolchain.
 set(_ROCM_LLVM_TOOLS
+  llc
   llvm-ar                # llvm-ar, llvm-ranlib, llvm-lib, llvm-dlltool
   llvm-as
   llvm-config
@@ -372,6 +373,7 @@ set(LLVM_dev_DISTRIBUTION_COMPONENTS
 set(_ROCM_TOOLS_COMPONENTS
   clang-offload-packager
   hlsl-resource-headers
+  llc
   llvm-addr2line
   llvm-ar
   llvm-as
