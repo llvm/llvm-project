@@ -38,10 +38,10 @@ static CompilerType GetBasicType(lldb::TypeSystemSP type_system,
 
 static lldb::ValueObjectSP ArrayToPointerConversion(ValueObject &valobj,
                                                     ExecutionContext &exe_ctx,
-                                                    llvm::StringRef name) {
+                                                    std::string name) {
   uint64_t addr = valobj.GetLoadAddress();
   return ValueObject::CreateValueObjectFromAddress(
-      name, addr, exe_ctx,
+      std::move(name), addr, exe_ctx,
       valobj.GetCompilerType()
           .GetArrayElementType(exe_ctx.GetBestExecutionContextScope())
           .GetPointerType(),
@@ -481,17 +481,21 @@ lldb::ValueObjectSP LookupIdentifier(llvm::StringRef name_ref,
   return nullptr;
 }
 
-lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
-                                    ExecutionContext &exe_ctx) {
+llvm::Expected<lldb::ValueObjectSP> LookupEnumValue(llvm::StringRef name_ref,
+                                                    ExecutionContext &exe_ctx) {
   if (name_ref.contains("::")) {
     llvm::StringRef enum_typename, enumerator_name;
     // FIXME: Change this to a structured binding for lambda capturing
     // once we have C++20.
     std::tie(enum_typename, enumerator_name) = name_ref.rsplit("::");
-    CompilerType enum_type = ResolveTypeByName(enum_typename.str(), exe_ctx);
+    llvm::Expected<CompilerType> type_or_err =
+        ResolveTypeByName(enum_typename.str(), exe_ctx);
+    if (!type_or_err)
+      return type_or_err.takeError();
+    CompilerType enum_type = *type_or_err;
     lldb::ValueObjectSP result;
     enum_type.ForEachEnumerator([&](const CompilerType &integer_type,
-                                    ConstString name,
+                                    llvm::StringRef name,
                                     const llvm::APSInt &value) -> bool {
       if (name == enumerator_name) {
         Scalar scalar(value);
@@ -579,8 +583,16 @@ Interpreter::Visit(const IdentifierNode &node) {
   if (!identifier && m_allow_globals)
     identifier = LookupGlobalIdentifier(node.GetName(), m_exe_ctx, use_dynamic);
 
-  if (!identifier)
-    identifier = LookupEnumValue(node.GetName(), m_exe_ctx);
+  if (!identifier) {
+    llvm::Expected<lldb::ValueObjectSP> id_or_err =
+        LookupEnumValue(node.GetName(), m_exe_ctx);
+    if (!id_or_err) {
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr, llvm::toString(id_or_err.takeError()), node.GetLocation(),
+          node.GetName().size());
+    }
+    identifier = *id_or_err;
+  }
 
   if (!identifier && node.GetName()[0] == '$') {
     auto language = GetPreferredSourceLanguage();
@@ -1108,6 +1120,10 @@ static llvm::Expected<bool> VerifyAssignmentTypes(CompilerType lhs_type,
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateAssignment(lldb::ValueObjectSP lhs,
                                 lldb::ValueObjectSP rhs, uint32_t location) {
+  if (!m_allow_var_updates)
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, "not allowed to update program variables in this case",
+        location);
 
   // Verify that lhs can accept an assignment.
   if (llvm::Error err = lhs->CanSetValue())
@@ -1893,7 +1909,7 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
     std::string message = llvm::formatv(
         "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", first_index,
         last_index, base->GetTypeName().AsCString("<invalid type>"),
-        base->GetName().GetStringRef());
+        base->GetName());
     return llvm::make_error<DILDiagnosticError>(m_expr, message,
                                                 node.GetLocation());
   }
@@ -1904,7 +1920,7 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
     std::string message = llvm::formatv(
         "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", first_index,
         last_index, base->GetTypeName().AsCString("<invalid type>"),
-        base->GetName().GetStringRef());
+        base->GetName());
     return llvm::make_error<DILDiagnosticError>(m_expr, message,
                                                 node.GetLocation());
   }
@@ -2137,8 +2153,8 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const CastNode &node) {
   if (op_type.IsReferenceType())
     op_type = op_type.GetNonReferenceType();
   if (target_type.IsScalarType() && op_type.IsArrayType()) {
-    operand = ArrayToPointerConversion(*operand, m_exe_ctx,
-                                       operand->GetName().GetStringRef());
+    operand =
+        ArrayToPointerConversion(*operand, m_exe_ctx, operand->GetName().str());
     op_type = operand->GetCompilerType();
   }
   auto type_or_err =

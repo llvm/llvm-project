@@ -76,7 +76,7 @@ protected:
   };
 
 public:
-  enum Kind { Cleanup, Terminate, Filter };
+  enum Kind { Cleanup, Catch, Terminate, Filter };
 
   EHScope(Kind kind, EHScopeStack::stable_iterator enclosingEHScope)
       : enclosingEHScope(enclosingEHScope) {
@@ -194,8 +194,33 @@ public:
   static bool classof(const EHScope *scope) {
     return (scope->getKind() == Cleanup);
   }
+};
 
-  void markEmitted() {}
+/// A catch scope representing a C++ try block on the EH stack.
+class alignas(EHScopeStack::ScopeStackAlignment) EHCatchScope : public EHScope {
+public:
+  EHCatchScope(EHScopeStack::stable_iterator enclosingEHScope)
+      : EHScope(Catch, enclosingEHScope) {}
+
+  static size_t getSize() { return sizeof(EHCatchScope); }
+
+  static bool classof(const EHScope *scope) {
+    return scope->getKind() == Catch;
+  }
+};
+
+/// A terminate scope which calls std::terminate on any escaping exception.
+class alignas(EHScopeStack::ScopeStackAlignment) EHTerminateScope
+    : public EHScope {
+public:
+  EHTerminateScope(EHScopeStack::stable_iterator enclosingEHScope)
+      : EHScope(Terminate, enclosingEHScope) {}
+
+  static size_t getSize() { return sizeof(EHTerminateScope); }
+
+  static bool classof(const EHScope *scope) {
+    return scope->getKind() == Terminate;
+  }
 };
 
 /// A non-stable pointer into the scope stack.
@@ -224,8 +249,12 @@ public:
       size = static_cast<const EHCleanupScope *>(get())->getAllocatedSize();
       break;
 
+    case EHScope::Catch:
+      size = EHCatchScope::getSize();
+      break;
+
     case EHScope::Terminate:
-      llvm_unreachable("EHScopeStack::iterator Terminate");
+      size = EHTerminateScope::getSize();
       break;
     }
     ptr += llvm::alignTo(size, ScopeStackAlignment);

@@ -30,10 +30,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTASYNCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "convert-async-to-llvm"
 

@@ -15,13 +15,14 @@ class DialectRegistry;
 class LLVMTypeConverter;
 class RewritePatternSet;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTXEGPUTOXEVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 void populateXeGPUToXeVMConversionPatterns(
     const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_XEGPUTOXEVM_XEGPUTOXEVM_H_

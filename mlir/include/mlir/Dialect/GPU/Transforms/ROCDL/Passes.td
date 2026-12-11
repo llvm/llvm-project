@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def GpuROCDLAttachTarget: Pass<"rocdl-attach-target", ""> {
+class GPUROCDLPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def GpuROCDLAttachTarget: GPUROCDLPass<"rocdl-attach-target", ""> {
   let summary = "Attaches a ROCDL target attribute to a GPU Module.";
   let description = [{
     This pass searches for all GPU Modules in the immediate regions and attaches

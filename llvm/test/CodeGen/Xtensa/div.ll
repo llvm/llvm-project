@@ -591,9 +591,8 @@ define i8 @sdiv8_pow2(i8 %a) nounwind {
 ; XTENSA-LABEL: sdiv8_pow2:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    slli a8, a2, 24
-; XTENSA-NEXT:    srai a8, a8, 31
-; XTENSA-NEXT:    movi a9, 7
-; XTENSA-NEXT:    and a8, a8, a9
+; XTENSA-NEXT:    srai a8, a8, 24
+; XTENSA-NEXT:    extui a8, a8, 29, 3
 ; XTENSA-NEXT:    add a8, a2, a8
 ; XTENSA-NEXT:    slli a8, a8, 24
 ; XTENSA-NEXT:    srai a2, a8, 27
@@ -602,9 +601,8 @@ define i8 @sdiv8_pow2(i8 %a) nounwind {
 ; XTENSA-DIV-LABEL: sdiv8_pow2:
 ; XTENSA-DIV:       # %bb.0:
 ; XTENSA-DIV-NEXT:    slli a8, a2, 24
-; XTENSA-DIV-NEXT:    srai a8, a8, 31
-; XTENSA-DIV-NEXT:    movi a9, 7
-; XTENSA-DIV-NEXT:    and a8, a8, a9
+; XTENSA-DIV-NEXT:    srai a8, a8, 24
+; XTENSA-DIV-NEXT:    extui a8, a8, 29, 3
 ; XTENSA-DIV-NEXT:    add a8, a2, a8
 ; XTENSA-DIV-NEXT:    slli a8, a8, 24
 ; XTENSA-DIV-NEXT:    srai a2, a8, 27
@@ -767,9 +765,8 @@ define i16 @sdiv16_pow2(i16 %a) nounwind {
 ; XTENSA-LABEL: sdiv16_pow2:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    slli a8, a2, 16
-; XTENSA-NEXT:    srai a8, a8, 31
-; XTENSA-NEXT:    movi a9, 7
-; XTENSA-NEXT:    and a8, a8, a9
+; XTENSA-NEXT:    srai a8, a8, 16
+; XTENSA-NEXT:    extui a8, a8, 29, 3
 ; XTENSA-NEXT:    add a8, a2, a8
 ; XTENSA-NEXT:    slli a8, a8, 16
 ; XTENSA-NEXT:    srai a2, a8, 19
@@ -778,9 +775,8 @@ define i16 @sdiv16_pow2(i16 %a) nounwind {
 ; XTENSA-DIV-LABEL: sdiv16_pow2:
 ; XTENSA-DIV:       # %bb.0:
 ; XTENSA-DIV-NEXT:    slli a8, a2, 16
-; XTENSA-DIV-NEXT:    srai a8, a8, 31
-; XTENSA-DIV-NEXT:    movi a9, 7
-; XTENSA-DIV-NEXT:    and a8, a8, a9
+; XTENSA-DIV-NEXT:    srai a8, a8, 16
+; XTENSA-DIV-NEXT:    extui a8, a8, 29, 3
 ; XTENSA-DIV-NEXT:    add a8, a2, a8
 ; XTENSA-DIV-NEXT:    slli a8, a8, 16
 ; XTENSA-DIV-NEXT:    srai a2, a8, 19

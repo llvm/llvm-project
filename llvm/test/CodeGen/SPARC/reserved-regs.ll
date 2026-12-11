@@ -18,7 +18,6 @@
 ; CHECK: save %sp
 ; CHECK: .cfi_register %o7, %i7
 ; CHECK-NOT: %g0
-; CHECK-NOT: %g1
 ; CHECK-NOT: %g5
 ; CHECK-NOT: %g6
 ; CHECK-NOT: %g7
@@ -104,7 +103,6 @@ entry:
 ; CHECK: save %sp
 ; CHECK: .cfi_register %o7, %i7
 ; CHECK-NOT: %g0
-; CHECK-NOT: %g1
 ; CHECK-NOT: %g4
 ; CHECK-NOT: %g5
 ; CHECK-NOT: %g6

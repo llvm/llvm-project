@@ -158,8 +158,10 @@ int cuf::computeElementByteSize(mlir::Location loc, mlir::Type type,
         mlir::cast<mlir::FloatType>(t.getElementType()).getWidth() / 8;
     return 2 * elemSize;
   }
-  if (auto t{mlir::dyn_cast<fir::CharacterType>(eleTy)})
-    return kindMap.getCharacterBitsize(t.getFKind()) / 8;
+  // The size of a CHARACTER with a runtime length is not known here.
+  if (auto t{mlir::dyn_cast<fir::CharacterType>(eleTy)};
+      t && t.hasConstantLen())
+    return t.getLen() * kindMap.getCharacterBitsize(t.getFKind()) / 8;
   if (emitErrorOnFailure)
     mlir::emitError(loc, "unsupported type");
   return 0;

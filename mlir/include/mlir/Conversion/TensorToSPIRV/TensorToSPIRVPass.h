@@ -17,10 +17,9 @@
 
 namespace mlir {
 class ModuleOp;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTTENSORTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_TENSORTOSPIRV_TENSORTOSPIRVPASS_H

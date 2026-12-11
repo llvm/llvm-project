@@ -15,10 +15,12 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTOROCDL
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate the given list with patterns that convert from Math to ROCDL calls.
 // `target` describes the AMDGPU target. If `std::nullopt`, none of the
 // target-dependent patterns are added.

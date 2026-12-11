@@ -451,15 +451,17 @@ void OpenACCRecipeBuilderBase::createInitRecipe(
     cgf.cgm.errorNYI(exprRange, "private/reduction default-init recipe");
   }
 
+  mlir::Value yieldedValue;
   if (!numBounds) {
     // This is an 'easy' case, we just have to use the builtin init stuff to
     // initialize this variable correctly.
     CIRGenFunction::AutoVarEmission tempDeclEmission =
         cgf.emitAutoVarAlloca(*allocaDecl, builder.saveInsertionPoint());
+    yieldedValue = tempDeclEmission.getAllocatedAddress().getPointer();
     if (emitInitExpr)
       cgf.emitAutoVarInit(tempDeclEmission);
   } else {
-    mlir::Value alloca = makeBoundsAlloca(
+    yieldedValue = makeBoundsAlloca(
         block, exprRange, loc, allocaDecl->getName(), numBounds, boundTypes);
 
     // If the initializer is trivial, there is nothing to do here, so save
@@ -468,12 +470,12 @@ void OpenACCRecipeBuilderBase::createInitRecipe(
         (!cgf.isTrivialInitializer(allocaDecl->getInit()) ||
          cgf.getContext().getLangOpts().getTrivialAutoVarInit() !=
              LangOptions::TrivialAutoVarInitKind::Uninitialized))
-      makeBoundsInit(alloca, loc, block, allocaDecl, origType,
+      makeBoundsInit(yieldedValue, loc, block, allocaDecl, origType,
                      /*isInitSection=*/true);
   }
 
   ls.forceCleanup();
-  mlir::acc::YieldOp::create(builder, locEnd);
+  mlir::acc::YieldOp::create(builder, locEnd, yieldedValue);
 }
 
 void OpenACCRecipeBuilderBase::createFirstprivateRecipeCopy(

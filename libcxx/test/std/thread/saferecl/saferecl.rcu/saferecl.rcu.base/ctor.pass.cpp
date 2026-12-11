@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 // UNSUPPORTED: no-threads
+// UNSUPPORTED: no-thread-local
 // XFAIL: libcpp-has-no-experimental-rcu
 // XFAIL: availability-rcu-missing
 // REQUIRES: std-at-least-c++26
