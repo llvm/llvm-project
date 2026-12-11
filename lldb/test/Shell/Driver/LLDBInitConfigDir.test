@@ -1,4 +1,4 @@
-# REQUIRES: python
+# REQUIRES: python && asserts
 
 # RUN: rm -rf %t.config
 # RUN: rm -rf %t.home
