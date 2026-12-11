@@ -74,7 +74,8 @@ StackFrameSP StackFrameCollection::Find(const StackID &stack_id) const {
 void StackFrameCollection::AddToIndex(uint32_t idx) {
   if (!m_frames[idx])
     return;
-  // GetStackID() would also resolve the symbol context scope.
+  // Use m_id instead of GetStackID(), as the method attempts to resolve the
+  // SymbolContext.
   addr_t cfa = m_frames[idx]->m_id.GetCallFrameAddressWithoutMetadata();
   auto &indices = m_indices_by_cfa[cfa];
   indices.insert(llvm::upper_bound(indices, idx), idx);
