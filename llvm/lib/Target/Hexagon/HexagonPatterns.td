@@ -330,6 +330,11 @@ def HLXsxth:  ComplexPattern<v1024i32, 1, "DetectUseSxth", [], []>;
 // The returned value has type v1024i32 and contains the value being extended.
 def HLXzxth:  ComplexPattern<v1024i32, 1, "DetectUseZxth", [], []>;
 
+// Sxth detects an i16->i32 sign-extension (sext_inreg, AssertSext or a
+// sign-extending load of at most 16 bits). The selected value has type i32
+// and its low halfword holds the sign-extended value.
+def Sxth:  ComplexPattern<i32, 1, "DetectUseSxth", [], []>;
+
 def Aext64: PatFrag<(ops node:$Rs), (i64 (anyext node:$Rs))>;
 def Zext64: PatFrag<(ops node:$Rs), (i64 (zext node:$Rs))>;
 def Sext64: PatLeaf<(i64 Usxtw:$Rs)>;
@@ -1193,6 +1198,26 @@ let Predicates = [HasV62] in {
 def: OpR_RR_pat<M2_vabsdiffh,  Abds, v4i16, V4I16>;
 def: OpR_RR_pat<M2_vabsdiffw,  Abds, v2i32, V2I32>;
 
+// Vector saturating add/subtract.  SADDSAT/UADDSAT are commutative; the
+// subtract forms are not, and the vsub*:sat instructions compute Rtt-Rss, so
+// the minuend must be supplied as the first (Rtt) operand.  Enabled as Legal
+// for these types in HexagonISelLowering.  (OpR_RR_pat_sat is defined later
+// in this file, so spell these as explicit Pats.)
+def: Pat<(v8i8  (uaddsat V8I8:$Rs,  V8I8:$Rt)),  (A2_vaddubs V8I8:$Rs,  V8I8:$Rt)>;
+def: Pat<(v4i16 (saddsat V4I16:$Rs, V4I16:$Rt)), (A2_vaddhs  V4I16:$Rs, V4I16:$Rt)>;
+def: Pat<(v4i16 (uaddsat V4I16:$Rs, V4I16:$Rt)), (A2_vadduhs V4I16:$Rs, V4I16:$Rt)>;
+def: Pat<(v2i32 (saddsat V2I32:$Rs, V2I32:$Rt)), (A2_vaddws  V2I32:$Rs, V2I32:$Rt)>;
+def: Pat<(v8i8  (usubsat V8I8:$Rt,  V8I8:$Rs)),  (A2_vsububs V8I8:$Rt,  V8I8:$Rs)>;
+def: Pat<(v4i16 (ssubsat V4I16:$Rt, V4I16:$Rs)), (A2_vsubhs  V4I16:$Rt, V4I16:$Rs)>;
+def: Pat<(v4i16 (usubsat V4I16:$Rt, V4I16:$Rs)), (A2_vsubuhs V4I16:$Rt, V4I16:$Rs)>;
+def: Pat<(v2i32 (ssubsat V2I32:$Rt, V2I32:$Rs)), (A2_vsubws  V2I32:$Rt, V2I32:$Rs)>;
+
+// 32-bit-wide v2i16 saturating add/subtract (A2_sv* encodings).
+def: Pat<(v2i16 (saddsat V2I16:$Rs, V2I16:$Rt)), (A2_svaddhs  V2I16:$Rs, V2I16:$Rt)>;
+def: Pat<(v2i16 (uaddsat V2I16:$Rs, V2I16:$Rt)), (A2_svadduhs V2I16:$Rs, V2I16:$Rt)>;
+def: Pat<(v2i16 (ssubsat V2I16:$Rt, V2I16:$Rs)), (A2_svsubhs  V2I16:$Rt, V2I16:$Rs)>;
+def: Pat<(v2i16 (usubsat V2I16:$Rt, V2I16:$Rs)), (A2_svsubuhs V2I16:$Rt, V2I16:$Rs)>;
+
 // --(7) Insert/extract --------------------------------------------------
 //
 
@@ -1912,6 +1937,173 @@ def: Pat<(v2i32 (mulnsw (assertsext_v2i32_i16 V2I32:$Rs),
 
 def: Pat<(add Sext64:$Rs, I64:$Rt),
          (A2_addsp (LoReg Sext64:$Rs), I64:$Rt)>;
+
+// --- Signed halfword multiplies: mpy(Rs.[LH], Rt.[LH]) ------------------
+// The dedicated 16x16->32 multiplies are cheaper than the general 32x32 mpyi
+// and can issue on more slots. Recognize the sign-extended-halfword idioms:
+//   .l reads bits [15:0]  (Sxth: any i32 value sign-extended from i16, i.e.
+//                          sext_inreg, AssertSext or a sign-extending load)
+//   .h reads bits [31:16] (sra X, 16)
+def Hsxth: PatFrag<(ops node:$R), (sra node:$R, (i32 16))>;    // Rs.h
+
+let AddedComplexity = 30 in {
+  // i32 result
+  def: Pat<(mul Sxth:$Rs, Sxth:$Rt),
+           (M2_mpy_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hsxth I32:$Rs), (Hsxth I32:$Rt)),
+           (M2_mpy_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul Sxth:$Rs, (Hsxth I32:$Rt)),
+           (M2_mpy_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hsxth I32:$Rs), Sxth:$Rt),
+           (M2_mpy_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // i32 accumulating / negating MAC forms
+  def: Pat<(add I32:$Rx, (Su<Mul> Sxth:$Rs, Sxth:$Rt)),
+           (M2_mpy_acc_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))),
+           (M2_mpy_acc_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> Sxth:$Rs, (Hsxth I32:$Rt))),
+           (M2_mpy_acc_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), Sxth:$Rt)),
+           (M2_mpy_acc_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> Sxth:$Rs, Sxth:$Rt)),
+           (M2_mpy_nac_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))),
+           (M2_mpy_nac_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> Sxth:$Rs, (Hsxth I32:$Rt))),
+           (M2_mpy_nac_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), Sxth:$Rt)),
+           (M2_mpy_nac_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+
+  // i64 (widening) result: Rdd = mpy(Rs.l, Rt.l). After type legalization the
+  // (i64 sext (i16 trunc X)) form becomes (i64 sext_inreg (i64 anyext X), i16);
+  // match that so the i64 mul selects mpyd(Rs.l,Rt.l) instead of a full dpmpyss.
+  def: Pat<(mul (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                (i64 (sext_inreg (Aext64 I32:$Rt), i16))),
+           (M2_mpyd_ll_s0 I32:$Rs, I32:$Rt)>;
+
+  // i64 mpyd(Rs.h, Rt.h): the middle-end already narrows to i32 mul then sexts
+  // (`(i64 sext (i32 mul (sra X,16), (sra Y,16)))`). Fold both to one insn.
+  def: Pat<(i64 (sext (mul (Hsxth I32:$Rs), (Hsxth I32:$Rt)))),
+           (M2_mpyd_hh_s0 I32:$Rs, I32:$Rt)>;
+
+  // i64 mpyd mixed halves: one side is (sext (sra X,16)) (kept i64 by legalizer),
+  // the other is (sext_inreg (anyext Y), i16). Handle either operand ordering.
+  def: Pat<(mul (i64 (sext (Hsxth I32:$Rs))),
+                (i64 (sext_inreg (Aext64 I32:$Rt), i16))),
+           (M2_mpyd_hl_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                (i64 (sext (Hsxth I32:$Rt)))),
+           (M2_mpyd_lh_s0 I32:$Rs, I32:$Rt)>;
+
+  // i64 accumulate / negate-accumulate.
+  def: Pat<(add I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_acc_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_nac_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx,
+                (i64 (sext (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))))),
+           (M2_mpyd_acc_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (i64 (sext (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))))),
+           (M2_mpyd_nac_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext (Hsxth I32:$Rt))))),
+           (M2_mpyd_acc_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext (Hsxth I32:$Rt))))),
+           (M2_mpyd_nac_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx,
+                (Su<Mul> (i64 (sext (Hsxth I32:$Rs))),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_acc_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (Su<Mul> (i64 (sext (Hsxth I32:$Rs))),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_nac_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+}
+
+// Unsigned halfword multiplies: mpyu(Rs.[LH], Rt.[LH]). The .l half is the
+// zero-extended low 16 bits (and X, 0xffff); .h is the logical-shifted high half.
+def Lzxth: PatFrag<(ops node:$R), (and node:$R, (i32 65535))>;  // Rs.l (unsigned)
+def Hzxth: PatFrag<(ops node:$R), (srl node:$R, (i32 16))>;     // Rs.h (unsigned)
+
+let AddedComplexity = 30 in {
+  def: Pat<(mul (Lzxth I32:$Rs), (Lzxth I32:$Rt)),
+           (M2_mpyu_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hzxth I32:$Rs), (Hzxth I32:$Rt)),
+           (M2_mpyu_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Lzxth I32:$Rs), (Hzxth I32:$Rt)),
+           (M2_mpyu_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hzxth I32:$Rs), (Lzxth I32:$Rt)),
+           (M2_mpyu_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // i32 unsigned accumulating MAC forms.
+  def: Pat<(add I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_acc_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_acc_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_acc_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_acc_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+
+  // i32 unsigned negating MAC forms.
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_nac_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_nac_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_nac_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_nac_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+}
+
+// i64 (widening) unsigned halfword multiply: Rdd = mpyu(Rs.[lh], Rt.[lh]).
+// Unlike the signed .h/.l halves (which type-legalize into two different node
+// shapes, sext vs sext_inreg), both unsigned halves reach ISel through the
+// uniform (i64 (zext ...)) shape, so a single set of patterns covers the grid:
+//   .l -> (zext (and X, 0xffff))   (low 16 bits, zero-extended)
+//   .h -> (zext (srl X, 16))       (high 16 bits, zero-extended)
+// The outer extend must be zext (not anyext): the product of two u16 values is
+// <= 0xfffe0001 and the result's bits [63:32] are zero, which mpyu produces.
+def LzxthD: PatFrag<(ops node:$R), (i64 (zext (Lzxth node:$R)))>;
+def HzxthD: PatFrag<(ops node:$R), (i64 (zext (Hzxth node:$R)))>;
+
+let AddedComplexity = 30 in {
+  def: Pat<(mul (LzxthD I32:$Rs), (LzxthD I32:$Rt)),
+           (M2_mpyud_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (HzxthD I32:$Rs), (HzxthD I32:$Rt)),
+           (M2_mpyud_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (LzxthD I32:$Rs), (HzxthD I32:$Rt)),
+           (M2_mpyud_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (HzxthD I32:$Rs), (LzxthD I32:$Rt)),
+           (M2_mpyud_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // Accumulate (+=) / negate-accumulate (-=) into a 64-bit register.
+  def: Pat<(add I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_acc_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_acc_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_acc_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_acc_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_nac_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_nac_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_nac_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_nac_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+}
 
 def: AccRRR_pat<M4_and_and,   And, Su_ni1<And>,  I32,  I32,  I32>;
 def: AccRRR_pat<M4_and_or,    And, Su_ni1<Or>,   I32,  I32,  I32>;

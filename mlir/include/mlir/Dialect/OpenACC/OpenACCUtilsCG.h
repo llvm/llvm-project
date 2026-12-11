@@ -19,7 +19,9 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Value.h"
+#include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Support/LogicalResult.h"
 #include "llvm/ADT/SmallVector.h"
 #include <optional>
@@ -141,6 +143,22 @@ bool hasGridCoversTripCountAttr(Operation *op);
 
 /// Record that this loop's trip count sized its grid dimension.
 void setGridCoversTripCountAttr(Operation *op);
+
+/// True when \p op is inside a specialized acc routine function.
+bool isInsideACCSpecializedRoutine(Operation *op);
+
+/// Returns the parallelism dimension of a specialized acc routine function.
+GPUParallelDimAttr
+getSpecializedRoutineDim(FunctionOpInterface funcOp,
+                         const ACCToGPUMappingPolicy &policy);
+
+/// Maps an acc.routine's parallelism clauses to a GPU parallel dimension.
+GPUParallelDimAttr getAccRoutineParDim(RoutineOp routineOp, MLIRContext *ctx,
+                                       const ACCToGPUMappingPolicy &policy);
+
+/// Returns the parallelism dimension of a callee acc routine, if any.
+GPUParallelDimAttr getAccRoutineCallParDim(CallOpInterface callOp,
+                                           const ACCToGPUMappingPolicy &policy);
 
 /// Clear the record that this loop's trip count sized its grid dimension.
 void removeGridCoversTripCountAttr(Operation *op);

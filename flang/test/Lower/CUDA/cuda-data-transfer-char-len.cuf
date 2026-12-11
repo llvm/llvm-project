@@ -1,8 +1,11 @@
 ! RUN: bbc -emit-hlfir -fcuda %s -o - | FileCheck %s
 
-! Test CUDA Fortran data transfers of a scalar CHARACTER whose length is only
-! known at run time. Such an operand is a fir.boxchar, and the transfer takes
-! its descriptor.
+! Test CUDA Fortran data transfers of CHARACTER. An assignment pads or
+! truncates when the lengths differ, which a transfer does not do. When the
+! lengths differ, the assignment is done on the host in a temporary that has
+! the length of the device side, and the temporary is transferred as a
+! descriptor. Lengths that are only known at runtime are compared at runtime,
+! and equal lengths are transferred as is.
 
 subroutine assumed_length_to_device_array(input)
   character(*) :: input
@@ -10,9 +13,17 @@ subroutine assumed_length_to_device_array(input)
   e = input
 end subroutine
 
+! The scalar is expanded on the host when the lengths differ.
 ! CHECK-LABEL: func.func @_QPassumed_length_to_device_array(
-! CHECK: %[[BOX:.*]] = fir.embox %{{.*}} typeparams %{{.*}} : (!fir.ref<!fir.char<1,?>>, index) -> !fir.box<!fir.char<1,?>>
-! CHECK: cuf.data_transfer %[[BOX]] to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP]]#0 : !fir.boxchar<1>, !fir.heap<!fir.array<4x!fir.char<1,3>>>
+! CHECK: %[[BOX:.*]] = fir.embox %[[TMP]]#0(%{{.*}}) : (!fir.heap<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>) -> !fir.box<!fir.array<4x!fir.char<1,3>>>
+! CHECK: cuf.data_transfer %[[BOX]] to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.array<4x!fir.char<1,3>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+! CHECK: fir.freemem
 
 subroutine device_to_host(output, c)
   character(*) :: output
@@ -21,7 +32,14 @@ subroutine device_to_host(output, c)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPdevice_to_host(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: hlfir.assign %[[TMP]]#0 to %{{.*}} : !fir.boxchar<1>, !fir.boxchar<1>
+! CHECK: fir.freemem
 
 subroutine host_to_device(c, input)
   character(*), device :: c
@@ -30,15 +48,31 @@ subroutine host_to_device(c, input)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPhost_to_device(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP]]#0 : !fir.boxchar<1>, !fir.boxchar<1>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: fir.freemem
 
 subroutine device_to_device(c1, c2)
   character(*), device :: c1, c2
   c2 = c1
 end subroutine
 
+! The right-hand side is copied to the host first when the lengths differ.
 ! CHECK-LABEL: func.func @_QPdevice_to_device(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: } else {
+! CHECK: %[[TMP1:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: %[[TMP2:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: hlfir.assign %[[TMP1]]#0 to %[[TMP2]]#0 : !fir.boxchar<1>, !fir.boxchar<1>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
 
 subroutine constant_to_device(c)
   character(*), device :: c
@@ -46,7 +80,13 @@ subroutine constant_to_device(c)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPconstant_to_device(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.char<1,3>>, !fir.box<!fir.char<1,?>>
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP]]#0 : !fir.ref<!fir.char<1,3>>, !fir.boxchar<1>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
 
 subroutine substring_destination(dc, hc, i, j)
   character(8), device :: dc
@@ -56,7 +96,13 @@ subroutine substring_destination(dc, hc, i, j)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPsubstring_destination(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.char<1,3>>, !fir.box<!fir.char<1,?>>
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP]]#0 : !fir.ref<!fir.char<1,3>>, !fir.boxchar<1>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
 
 subroutine automatic_length_source(n)
   integer :: n
@@ -67,7 +113,13 @@ subroutine automatic_length_source(n)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPautomatic_length_source(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP]]#0 : !fir.boxchar<1>, !fir.heap<!fir.array<4x!fir.char<1,3>>>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.array<4x!fir.char<1,3>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
 
 subroutine expression_to_device(c, a, b)
   character(*), device :: c
@@ -76,10 +128,15 @@ subroutine expression_to_device(c, a, b)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPexpression_to_device(
+! CHECK: %[[SAME:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME]] {
 ! CHECK: hlfir.associate %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp")
-! CHECK: %[[BOX:.*]] = fir.embox %{{.*}} typeparams %{{.*}} : (!fir.ref<!fir.char<1,?>>, index) -> !fir.box<!fir.char<1,?>>
-! CHECK: cuf.data_transfer %[[BOX]] to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
 ! CHECK: hlfir.end_associate
+! CHECK: } else {
+! CHECK: %[[TMP:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.char<1,?>>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP]]#0 : !hlfir.expr<!fir.char<1,?>>, !fir.boxchar<1>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
 
 subroutine device_in_expression(h, c, b)
   character(*) :: h, b
@@ -92,3 +149,88 @@ end subroutine
 ! CHECK: cuf.data_transfer %{{.*}} to %[[TMP]] transfer_kind(device_host) : !fir.ref<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
 ! CHECK: hlfir.concat
 ! CHECK: hlfir.assign
+
+subroutine constant_lengths_differ(h)
+  character(3) :: h(4)
+  character(10), device :: e(4)
+  e = h
+  h = e
+end subroutine
+
+! Constant lengths are not compared at runtime.
+! CHECK-LABEL: func.func @_QPconstant_lengths_differ(
+! CHECK-NOT: arith.cmpi
+! CHECK: %[[TMP1:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,10>>>, !fir.shape<1>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP1]]#0 : !fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.heap<!fir.array<4x!fir.char<1,10>>>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.array<4x!fir.char<1,10>>>, !fir.ref<!fir.array<4x!fir.char<1,10>>>
+! CHECK: %[[TMP2:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,10>>>, !fir.shape<1>, index)
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.ref<!fir.array<4x!fir.char<1,10>>>, !fir.box<!fir.array<4x!fir.char<1,10>>>
+! CHECK: hlfir.assign %[[TMP2]]#0 to %{{.*}} : !fir.heap<!fir.array<4x!fir.char<1,10>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+
+subroutine same_constant_length(h)
+  character(3) :: h(4)
+  character(3), device :: e(4)
+  e = h
+  h = e
+end subroutine
+
+! The data is transferred as is.
+! CHECK-LABEL: func.func @_QPsame_constant_length(
+! CHECK-NOT: .cuf_host_tmp
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+! CHECK-NOT: .cuf_host_tmp
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+
+subroutine explicit_length_allocatable(harr, input)
+  character(*) :: harr(4), input
+  character(10), allocatable, device :: e(:)
+  e = harr
+  e = input
+end subroutine
+
+! The allocatable keeps its length. It may be allocated by the transfer, so
+! the temporary has the shape of the right-hand side.
+! CHECK-LABEL: func.func @_QPexplicit_length_allocatable(
+! CHECK: %[[SAME1:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME1]] {
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: } else {
+! CHECK: %[[TMP1:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,10>>>, !fir.shape<1>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP1]]#0 : !fir.box<!fir.array<4x!fir.char<1,?>>>, !fir.heap<!fir.array<4x!fir.char<1,10>>>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.array<4x!fir.char<1,10>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: %[[SAME2:.*]] = arith.cmpi eq, %{{.*}}, %{{.*}} : index
+! CHECK: fir.if %[[SAME2]] {
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: } else {
+! CHECK: %[[TMP2:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.ref<!fir.char<1,10>>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP2]]#0 : !fir.boxchar<1>, !fir.ref<!fir.char<1,10>>
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,10>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+
+subroutine deferred_length_allocatable(harr)
+  character(*) :: harr(4)
+  character(:), allocatable, device :: d(:)
+  d = harr
+end subroutine
+
+! The allocatable takes the length of the right-hand side.
+! CHECK-LABEL: func.func @_QPdeferred_length_allocatable(
+! CHECK-NOT: .cuf_host_tmp
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,?>>>>>
+
+subroutine lower_bounds(h, d)
+  character(3) :: h(0:3)
+  character(3), device :: d(0:3)
+  character(10), allocatable, device :: e(:)
+  character(10), allocatable :: a(:)
+  e = h
+  a = d
+end subroutine
+
+! An allocation by the assignment takes the bounds of the right-hand side.
+! CHECK-LABEL: func.func @_QPlower_bounds(
+! CHECK: %[[TMP1:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,10>>>, !fir.shapeshift<1>, index)
+! CHECK: hlfir.assign %{{.*}} to %[[TMP1]]#0 : !fir.box<!fir.array<4x!fir.char<1,3>>>, !fir.box<!fir.array<4x!fir.char<1,10>>>
+! CHECK: cuf.data_transfer %[[TMP1]]#0 to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.array<4x!fir.char<1,10>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
+! CHECK: %[[TMP2:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} uniq_name(".cuf_host_tmp") : (!fir.heap<!fir.array<4x!fir.char<1,3>>>, !fir.shapeshift<1>, index)
+! CHECK: cuf.data_transfer %{{.*}} to %[[TMP2]]#0, %{{.*}} : !fir.shapeshift<1> transfer_kind(device_host) : !fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.box<!fir.array<4x!fir.char<1,3>>>
+! CHECK: hlfir.assign %[[TMP2]]#0 to %{{.*}} realloc keep_lhs_len : !fir.box<!fir.array<4x!fir.char<1,3>>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,10>>>>>
