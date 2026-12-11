@@ -1,5 +1,5 @@
 ! Test lowering of TRANSFER intrinsic to HLFIR
-! RUN: bbc -emit-hlfir -o - %s 2>&1 | FileCheck %s
+! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
 
 subroutine transfer_scalar_char(k8, ch)
   integer(8) :: k8
