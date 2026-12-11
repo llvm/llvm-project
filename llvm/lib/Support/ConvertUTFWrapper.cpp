@@ -11,6 +11,7 @@
 #include "llvm/ADT/bit.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/ErrorHandling.h"
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -95,16 +96,24 @@ bool convertUTF16ToUTF8String(ArrayRef<char> SrcBytes, std::string &Out) {
   const UTF16 *Src = reinterpret_cast<const UTF16 *>(SrcBytes.begin());
   const UTF16 *SrcEnd = reinterpret_cast<const UTF16 *>(SrcBytes.end());
 
-  assert((uintptr_t)Src % sizeof(UTF16) == 0);
+  // Copy the input into an aligned buffer if it isn't suitably aligned for
+  // UTF16 access.
+  std::vector<UTF16> Buffer;
+  if (reinterpret_cast<uintptr_t>(SrcBytes.data()) % alignof(UTF16) != 0) {
+    Buffer.resize(SrcBytes.size() / sizeof(UTF16));
+    std::memcpy(Buffer.data(), SrcBytes.data(), SrcBytes.size());
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
+  }
 
   // Byteswap if necessary.
-  std::vector<UTF16> ByteSwapped;
   if (Src[0] == UNI_UTF16_BYTE_ORDER_MARK_SWAPPED) {
-    ByteSwapped.insert(ByteSwapped.end(), Src, SrcEnd);
-    for (UTF16 &I : ByteSwapped)
+    if (Buffer.empty())
+      Buffer.assign(Src, SrcEnd);
+    for (UTF16 &I : Buffer)
       I = llvm::byteswap<uint16_t>(I);
-    Src = &ByteSwapped[0];
-    SrcEnd = &ByteSwapped[ByteSwapped.size() - 1] + 1;
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
   }
 
   // Skip the BOM for conversion.
@@ -153,16 +162,24 @@ bool convertUTF32ToUTF8String(ArrayRef<char> SrcBytes, std::string &Out) {
   const UTF32 *Src = reinterpret_cast<const UTF32 *>(SrcBytes.begin());
   const UTF32 *SrcEnd = reinterpret_cast<const UTF32 *>(SrcBytes.end());
 
-  assert((uintptr_t)Src % sizeof(UTF32) == 0);
+  // Copy the input into an aligned buffer if it isn't suitably aligned for
+  // UTF32 access.
+  std::vector<UTF32> Buffer;
+  if (reinterpret_cast<uintptr_t>(SrcBytes.data()) % alignof(UTF32) != 0) {
+    Buffer.resize(SrcBytes.size() / sizeof(UTF32));
+    std::memcpy(Buffer.data(), SrcBytes.data(), SrcBytes.size());
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
+  }
 
   // Byteswap if necessary.
-  std::vector<UTF32> ByteSwapped;
   if (Src[0] == UNI_UTF32_BYTE_ORDER_MARK_SWAPPED) {
-    ByteSwapped.insert(ByteSwapped.end(), Src, SrcEnd);
-    for (UTF32 &I : ByteSwapped)
+    if (Buffer.empty())
+      Buffer.assign(Src, SrcEnd);
+    for (UTF32 &I : Buffer)
       I = llvm::byteswap<uint32_t>(I);
-    Src = &ByteSwapped[0];
-    SrcEnd = &ByteSwapped[ByteSwapped.size() - 1] + 1;
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
   }
 
   // Skip the BOM for conversion.
