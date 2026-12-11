@@ -28,10 +28,12 @@ func.func @parallel_axis_from_result(%input: tensor<8x16xf32>,
 func.func @gather_normalization_axis(%input: tensor<8x16xf32>,
                                       %init: tensor<8x16xf32>) -> tensor<8x16xf32> {
   %input_layout = shard.sharding @grid split_axes = [[0], [1]] : !shard.sharding
+  %rows = shard.sharding @grid split_axes = [[0]] : !shard.sharding
   %sharded_input = shard.shard %input to %input_layout : tensor<8x16xf32>
   %result = linalg.softmax dimension(1) ins(%sharded_input : tensor<8x16xf32>)
       outs(%init : tensor<8x16xf32>) -> tensor<8x16xf32>
-  return %result : tensor<8x16xf32>
+  %out = shard.shard %result to %rows annotate_for_users : tensor<8x16xf32>
+  return %out : tensor<8x16xf32>
 }
 
 // With no independent dimension, gather before Softmax and reshard its

@@ -11,6 +11,7 @@ func.func @split_normalization_axis(%input: tensor<8x16xf32>,
   // CHECK: error: 'linalg.softmax' op requires the normalization dimension to be unsharded
   %result = linalg.softmax dimension(1) ins(%sharded_input : tensor<8x16xf32>)
       outs(%sharded_init : tensor<8x16xf32>) -> tensor<8x16xf32>
-  %out = shard.shard %result to %columns : tensor<8x16xf32>
+  %sharded_result = shard.shard %result to %columns : tensor<8x16xf32>
+  %out = shard.shard %sharded_result to %columns annotate_for_users : tensor<8x16xf32>
   return %out : tensor<8x16xf32>
 }
