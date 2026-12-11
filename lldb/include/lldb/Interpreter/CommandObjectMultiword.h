@@ -133,7 +133,6 @@ public:
   void Execute(const char *args_string, CommandReturnObject &result) override;
 
 protected:
-  // CommandInterpreter wants to iterate over the subcommand dictionary.
   friend class CommandInterpreter;
 };
 
