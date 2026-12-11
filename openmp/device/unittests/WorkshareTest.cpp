@@ -8,6 +8,7 @@
 
 #include "gtest/gtest.h"
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 #define ASSERT(Condition, Message)                                             \
@@ -32,7 +33,7 @@ MockRuntimeState State;
 // Simplified parallel launch mock: execute the region once per simulated
 // thread.
 template <typename Fn> void __kmpc_parallel_60(const Fn &Region) {
-  MockRuntimeState InitialState = State;
+  const MockRuntimeState InitialState = State;
   ++State.Level;
   ++State.ActiveLevel;
   for (State.BlockId = 0; State.BlockId < State.NumTeams; ++State.BlockId)
@@ -55,30 +56,37 @@ struct MockWorkshareRuntime {
   static uint32_t getParallelTeamSize() { return State.TeamThreads; }
 };
 
-template <typename Ty> class WorkshareTest : public testing::Test {};
+template <typename Ty>
+using TestLoopChunker = ompx::StaticLoopChunker<Ty, MockWorkshareRuntime>;
+
+template <typename Ty, std::size_t N> static void countVisit(Ty I, void *Arg) {
+  ASSERT_GE(I, Ty{0});
+  ASSERT_LT(I, N);
+  ++(*static_cast<std::array<int, N> *>(Arg))[I];
+}
+
+template <typename Ty> class WorkshareTest : public testing::Test {
+protected:
+  void SetUp() override { State = {}; }
+};
 using IVTypes = testing::Types<uint32_t, int32_t, uint64_t, int64_t>;
 TYPED_TEST_SUITE(WorkshareTest, IVTypes);
 
 TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
   static constexpr TypeParam NumIters = 4;
   static constexpr TypeParam RequestedThreads = 256;
-  State = {};
   State.TeamThreads = 2;
   State.NumTeams = 2;
 
-  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // The requested thread count exceeds the actual team size. The no-loop
   // schedule must use the actual size when calculating each team's offset.
   __kmpc_parallel_60([&] {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
-        nullptr, +Body, &Out, NumIters, RequestedThreads,
+    TestLoopChunker<TypeParam>::DistributeFor(
+        nullptr, countVisit<TypeParam, NumIters>, &Out, NumIters,
+        RequestedThreads,
         /*block_chunk=*/TypeParam{0}, /*thread_chunk=*/TypeParam{0},
         /*one_iteration_per_thread=*/1);
   });
@@ -88,22 +96,16 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
 
 TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
   static constexpr TypeParam NumIters = 4;
-  State = {};
   State.TeamThreads = 2;
 
-  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // One block chunk with one two-iteration chunk per thread isolates the
   // starting offset: thread 0 visits [0, 1], and thread 1 visits [2, 3].
   __kmpc_parallel_60([&] {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
-        nullptr, +Body, &Out, NumIters,
+    TestLoopChunker<TypeParam>::DistributeFor(
+        nullptr, countVisit<TypeParam, NumIters>, &Out, NumIters,
         static_cast<TypeParam>(State.TeamThreads),
         /*block_chunk=*/NumIters, /*thread_chunk=*/TypeParam{2},
         /*one_iteration_per_thread=*/0);
@@ -114,23 +116,18 @@ TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
 
 TYPED_TEST(WorkshareTest, ForThreadChunk) {
   static constexpr TypeParam NumIters = 4;
-  State = {};
   State.TeamThreads = 2;
 
-  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // For must provide enough space in the block chunk for both thread chunks.
   __kmpc_parallel_60([&] {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::For(
-        nullptr, +Body, &Out, NumIters,
-        static_cast<TypeParam>(State.TeamThreads),
-        /*thread_chunk=*/TypeParam{2}, /*one_iteration_per_thread=*/0);
+    TestLoopChunker<TypeParam>::For(nullptr, countVisit<TypeParam, NumIters>,
+                                    &Out, NumIters,
+                                    static_cast<TypeParam>(State.TeamThreads),
+                                    /*thread_chunk=*/TypeParam{2},
+                                    /*one_iteration_per_thread=*/0);
   });
 
   EXPECT_EQ(Out, Expected);
@@ -138,22 +135,17 @@ TYPED_TEST(WorkshareTest, ForThreadChunk) {
 
 TYPED_TEST(WorkshareTest, DistributeBlockChunk) {
   static constexpr TypeParam NumIters = 4;
-  State = {};
   State.NumTeams = 2;
 
-  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // Each team's single thread must execute its entire two-iteration block
   // chunk: team 0 visits [0, 1], and team 1 visits [2, 3].
-  auto Body = [](TypeParam I, void *Arg) {
-    ASSERT_GE(I, TypeParam{0});
-    ASSERT_LT(I, NumIters);
-    (*static_cast<decltype(Out) *>(Arg))[I]++;
-  };
   for (State.BlockId = 0; State.BlockId < State.NumTeams; ++State.BlockId)
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::Distribute(
-        nullptr, +Body, &Out, NumIters, /*block_chunk=*/TypeParam{2},
+    TestLoopChunker<TypeParam>::Distribute(
+        nullptr, countVisit<TypeParam, NumIters>, &Out, NumIters,
+        /*block_chunk=*/TypeParam{2},
         /*one_iteration_per_thread=*/0);
 
   EXPECT_EQ(Out, Expected);
@@ -161,7 +153,6 @@ TYPED_TEST(WorkshareTest, DistributeBlockChunk) {
 
 TYPED_TEST(WorkshareTest, ForThreadChunkStride) {
   static constexpr TypeParam NumIters = 9;
-  State = {};
 
   std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
@@ -170,15 +161,11 @@ TYPED_TEST(WorkshareTest, ForThreadChunkStride) {
   // The single thread must visit successive chunks [0, 1], [2, 3], [4, 5],
   // [6, 7], and the final partial chunk [8].
   __kmpc_parallel_60([&] {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::For(
-        nullptr, +Body, &Out, NumIters,
-        static_cast<TypeParam>(State.TeamThreads),
-        /*thread_chunk=*/TypeParam{2}, /*one_iteration_per_thread=*/0);
+    TestLoopChunker<TypeParam>::For(nullptr, countVisit<TypeParam, NumIters>,
+                                    &Out, NumIters,
+                                    static_cast<TypeParam>(State.TeamThreads),
+                                    /*thread_chunk=*/TypeParam{2},
+                                    /*one_iteration_per_thread=*/0);
   });
 
   EXPECT_EQ(Out, Expected);
@@ -186,7 +173,6 @@ TYPED_TEST(WorkshareTest, ForThreadChunkStride) {
 
 TYPED_TEST(WorkshareTest, DistributeBlockChunkStride) {
   static constexpr TypeParam NumIters = 9;
-  State = {};
 
   std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
@@ -194,13 +180,9 @@ TYPED_TEST(WorkshareTest, DistributeBlockChunkStride) {
 
   // The single team must execute every block chunk, including the final
   // partial chunk, without skipping iterations between chunks.
-  auto Body = [](TypeParam I, void *Arg) {
-    ASSERT_GE(I, TypeParam{0});
-    ASSERT_LT(I, NumIters);
-    (*static_cast<decltype(Out) *>(Arg))[I]++;
-  };
-  ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::Distribute(
-      nullptr, +Body, &Out, NumIters, /*block_chunk=*/TypeParam{2},
+  TestLoopChunker<TypeParam>::Distribute(
+      nullptr, countVisit<TypeParam, NumIters>, &Out, NumIters,
+      /*block_chunk=*/TypeParam{2},
       /*one_iteration_per_thread=*/0);
 
   EXPECT_EQ(Out, Expected);
@@ -208,7 +190,6 @@ TYPED_TEST(WorkshareTest, DistributeBlockChunkStride) {
 
 TYPED_TEST(WorkshareTest, DistributeForBlockChunkStride) {
   static constexpr TypeParam NumIters = 9;
-  State = {};
 
   std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
@@ -217,13 +198,8 @@ TYPED_TEST(WorkshareTest, DistributeForBlockChunkStride) {
   // One thread chunk per block chunk isolates advancement between block
   // chunks. Each next chunk must start two iterations after the previous start.
   __kmpc_parallel_60([&] {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
-        nullptr, +Body, &Out, NumIters,
+    TestLoopChunker<TypeParam>::DistributeFor(
+        nullptr, countVisit<TypeParam, NumIters>, &Out, NumIters,
         static_cast<TypeParam>(State.TeamThreads),
         /*block_chunk=*/TypeParam{2}, /*thread_chunk=*/TypeParam{2},
         /*one_iteration_per_thread=*/0);
@@ -234,21 +210,15 @@ TYPED_TEST(WorkshareTest, DistributeForBlockChunkStride) {
 
 TYPED_TEST(WorkshareTest, DistributeForMultipleThreadChunks) {
   static constexpr TypeParam NumIters = 3;
-  State = {};
 
-  std::array<int, NumIters> Out = {0, 0, 0};
+  std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1};
 
   // The single thread must execute all three one-iteration thread chunks
   // within the block chunk.
   __kmpc_parallel_60([&] {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
-        nullptr, +Body, &Out, NumIters,
+    TestLoopChunker<TypeParam>::DistributeFor(
+        nullptr, countVisit<TypeParam, NumIters>, &Out, NumIters,
         static_cast<TypeParam>(State.TeamThreads),
         /*block_chunk=*/NumIters, /*thread_chunk=*/TypeParam{1},
         /*one_iteration_per_thread=*/0);
@@ -259,7 +229,6 @@ TYPED_TEST(WorkshareTest, DistributeForMultipleThreadChunks) {
 
 TYPED_TEST(WorkshareTest, DistributeForMultipleThreadChunksPerThread) {
   static constexpr TypeParam NumIters = 7;
-  State = {};
   State.TeamThreads = 2;
 
   std::array<int, NumIters> Out = {};
@@ -269,12 +238,10 @@ TYPED_TEST(WorkshareTest, DistributeForMultipleThreadChunksPerThread) {
   // partial chunk [6].
   __kmpc_parallel_60([&] {
     auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
+      countVisit<TypeParam, NumIters>(I, Arg);
       EXPECT_EQ(State.ThreadId, (I / 2) % 2);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
     };
-    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
+    TestLoopChunker<TypeParam>::DistributeFor(
         nullptr, +Body, &Out, NumIters,
         static_cast<TypeParam>(State.TeamThreads),
         /*block_chunk=*/NumIters, /*thread_chunk=*/TypeParam{2},
