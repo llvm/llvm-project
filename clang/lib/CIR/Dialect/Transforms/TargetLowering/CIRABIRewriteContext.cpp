@@ -1660,9 +1660,9 @@ SmallVector<mlir::NamedAttribute> buildSretSlotAttrs(mlir::OpBuilder &builder,
 /// must already be shaped for the rewritten argument list (Extend slots
 /// carry signext/zeroext, Ignore slots dropped); it is shifted to slots
 /// 1..N behind the sret slot.
-void applySretSlotAttrs(cir::CIRCallOpInterface newCall, mlir::ArrayAttr argAttrs,
-                       mlir::Type retTy, uint64_t align,
-                       mlir::OpBuilder &builder) {
+void applySretSlotAttrs(cir::CIRCallOpInterface newCall,
+                        mlir::ArrayAttr argAttrs, mlir::Type retTy,
+                        uint64_t align, mlir::OpBuilder &builder) {
   mlir::MLIRContext *ctx = newCall->getContext();
   SmallVector<mlir::NamedAttribute> sretAttrs =
       buildSretSlotAttrs(builder, retTy, align, /*withNoalias=*/false);
@@ -1680,10 +1680,11 @@ void applySretSlotAttrs(cir::CIRCallOpInterface newCall, mlir::ArrayAttr argAttr
 }
 
 /// Copy the call attributes from \p source to the rebuilt \p target. The
-/// callee is already established by the call builder and may have been rewritten,
-/// so it is not copied. Existing discardable attributes on \p target take
-/// precedence over attributes from \p source.
-static void copyCallAttributes(mlir::Operation *source, mlir::Operation *target) {
+/// callee is already established by the call builder and may have been
+/// rewritten, so it is not copied. Existing discardable attributes on \p target
+/// take precedence over attributes from \p source.
+static void copyCallAttributes(mlir::Operation *source,
+                               mlir::Operation *target) {
   source->getName().walkInherentAttrs(source, [&](llvm::StringRef name,
                                                   mlir::Attribute &attr) {
     if (name != cir::CIRDialect::getCalleeAttrName())
@@ -1704,8 +1705,8 @@ static mlir::Operation *createRewrittenCall(mlir::OpBuilder &builder,
   mlir::Operation *newCall;
   if (auto tryCall = mlir::dyn_cast<cir::TryCallOp>(call.getOperation()))
     newCall = cir::TryCallOp::create(builder, call.getLoc(), callee, retTy,
-                                    tryCall.getNormalDest(),
-                                    tryCall.getUnwindDest(), args);
+                                     tryCall.getNormalDest(),
+                                     tryCall.getUnwindDest(), args);
   else
     newCall = cir::CallOp::create(builder, call.getLoc(), callee, retTy, args);
   copyCallAttributes(call.getOperation(), newCall);
@@ -1715,9 +1716,9 @@ static mlir::Operation *createRewrittenCall(mlir::OpBuilder &builder,
 /// Materialize a rewritten result on the normal edge of a try_call. The
 /// normal destination can have other predecessors, and the unwind edge
 /// never produces a result.
-static mlir::LogicalResult setCallResultInsertionPoint(
-    mlir::OpBuilder &builder, mlir::Operation *oldCall,
-    mlir::Operation *newCall) {
+static mlir::LogicalResult
+setCallResultInsertionPoint(mlir::OpBuilder &builder, mlir::Operation *oldCall,
+                            mlir::Operation *newCall) {
   auto tryCall = mlir::dyn_cast<cir::TryCallOp>(newCall);
   if (!tryCall) {
     builder.setInsertionPointAfter(newCall);
@@ -1789,14 +1790,12 @@ static void prependIndirectCallee(cir::CIRCallOpInterface call,
 /// which were passed through the callee's ellipsis.  The caller guarantees the
 /// call has a result and an indirect-return classification.  Fails, after
 /// reporting it, when rewireRecordUses does.
-mlir::LogicalResult
-rewriteIndirectReturnCall(cir::CIRCallOpInterface call,
-                          const FunctionClassification &fc,
-                          ArrayRef<mlir::Value> newArgs,
-                          unsigned numEllipsisArgs, mlir::Type origRetTy,
-                          ArrayRef<mlir::Type> origCallArgTypes,
-                          mlir::OpBuilder &builder, const mlir::DataLayout &dl,
-                          bool enableNoundefAttrs) {
+mlir::LogicalResult rewriteIndirectReturnCall(
+    cir::CIRCallOpInterface call, const FunctionClassification &fc,
+    ArrayRef<mlir::Value> newArgs, unsigned numEllipsisArgs,
+    mlir::Type origRetTy, ArrayRef<mlir::Type> origCallArgTypes,
+    mlir::OpBuilder &builder, const mlir::DataLayout &dl,
+    bool enableNoundefAttrs) {
   mlir::MLIRContext *ctx = call->getContext();
   cir::PointerType ptrTy = getIndirectPtrTy(origRetTy, fc.returnInfo);
   builder.setInsertionPoint(call);
@@ -1847,8 +1846,9 @@ rewriteIndirectReturnCall(cir::CIRCallOpInterface call,
     // temporary followed by a byte copy would change the object's identity.
     if (tryCall && !result.use_empty() &&
         passesCallerStorage(call->getParentOfType<mlir::ModuleOp>(), origRetTy))
-      return tryCall.emitOpError("cannot reuse the destination of a non-trivial "
-                                 "indirect result");
+      return tryCall.emitOpError(
+          "cannot reuse the destination of a non-trivial "
+          "indirect result");
     cir::PointerType allocaPtrTy = getAllocaPtrTy(origRetTy, dl);
     auto slot = cir::AllocaOp::create(
         builder, call.getLoc(), allocaPtrTy,
@@ -2580,10 +2580,9 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
     if (failed(setCallResultInsertionPoint(builder, callOp, newCall)))
       return mlir::failure();
     SmallPtrSet<mlir::Operation *, 4> coercionOps;
-    if (failed(emitCoercionAndReplaceUses(builder, call.getLoc(), origRetTy,
-                                          newCall->getResult(0), result,
-                                          slotBlock, dl, coercionOps,
-                                          fc.returnInfo.directOffset)))
+    if (failed(emitCoercionAndReplaceUses(
+            builder, call.getLoc(), origRetTy, newCall->getResult(0), result,
+            slotBlock, dl, coercionOps, fc.returnInfo.directOffset)))
       return mlir::failure();
   }
 
