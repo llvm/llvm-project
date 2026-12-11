@@ -1525,8 +1525,8 @@ PreservedAnalyses
 CorrelatedValuePropagationPass::run(Function &F, FunctionAnalysisManager &AM) {
   LazyValueInfo *LVI = &AM.getResult<LazyValueAnalysis>(F);
   DominatorTree *DT = &AM.getResult<DominatorTreeAnalysis>(F);
-  TargetLibraryInfo *TLI = AM.getCachedResult<TargetLibraryAnalysis>(F);
-  AssumptionCache *AC = AM.getCachedResult<AssumptionAnalysis>(F);
+  TargetLibraryInfo *TLI = &AM.getResult<TargetLibraryAnalysis>(F);
+  AssumptionCache *AC = &AM.getResult<AssumptionAnalysis>(F);
 
   CVPImpl Impl(F, LVI, DT, {F.getDataLayout(), TLI, DT, AC});
   bool Changed = Impl.run();
@@ -1543,6 +1543,8 @@ CorrelatedValuePropagationPass::run(Function &F, FunctionAnalysisManager &AM) {
 
     PA.preserve<DominatorTreeAnalysis>();
     PA.preserve<LazyValueAnalysis>();
+    PA.preserve<TargetLibraryAnalysis>();
+    PA.preserve<AssumptionAnalysis>();
   }
 
   // Keeping LVI alive is expensive, both because it uses a lot of memory, and
