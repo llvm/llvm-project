@@ -2819,7 +2819,10 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av8", {"-v8plus"})
+                .Case("-Av7", {"-v8plus", "-v8"})
+                .Case("-Av8", {"-v8plus", "-v9", "+v8"})
+                // As in GNU as, these have all of the V8 instructions.
+                .Cases({"-Asparclite", "-Asparclet"}, {"-v8plus", "-v9", "+v8"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})

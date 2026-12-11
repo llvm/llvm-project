@@ -578,6 +578,9 @@ public:
 
   virtual LazyBool ShouldPrintAsOneLiner(void *type, ValueObject *valobj);
 
+  /// Returns whether data formatters also match GetDisplayTypeName().
+  virtual bool MatchFormattersByDisplayTypeName() const { return false; }
+
   // Type systems can have types that are placeholder types, which are meant to
   // indicate the presence of a type, but offer no actual information about
   // said types, and leave the burden of actually figuring type information out

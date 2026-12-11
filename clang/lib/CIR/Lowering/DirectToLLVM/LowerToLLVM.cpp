@@ -2579,6 +2579,29 @@ static std::optional<mlir::ArrayAttr> convertTypedArgAttrs(
   return changed ? mlir::ArrayAttr::get(ctx, loweredArgAttrs) : argAttrs;
 }
 
+/// The AArch64 SME function and call attributes. Each is a unit attribute
+/// named after the LLVM IR string attribute it lowers to.
+static std::array<llvm::StringRef, 14> getAArch64SMEAttrNames() {
+  return {CIRDialect::getAArch64PStateSMEnabledAttrName(),
+          CIRDialect::getAArch64PStateSMBodyAttrName(),
+          CIRDialect::getAArch64PStateSMCompatibleAttrName(),
+          CIRDialect::getAArch64ZAStateAgnosticAttrName(),
+          CIRDialect::getAArch64NewZAAttrName(),
+          CIRDialect::getAArch64NewZT0AttrName(),
+          CIRDialect::getAArch64InZAAttrName(),
+          CIRDialect::getAArch64OutZAAttrName(),
+          CIRDialect::getAArch64InOutZAAttrName(),
+          CIRDialect::getAArch64PreservesZAAttrName(),
+          CIRDialect::getAArch64InZT0AttrName(),
+          CIRDialect::getAArch64OutZT0AttrName(),
+          CIRDialect::getAArch64InOutZT0AttrName(),
+          CIRDialect::getAArch64PreservesZT0AttrName()};
+}
+
+static bool isAArch64SMEAttr(mlir::NamedAttribute attr) {
+  return llvm::is_contained(getAArch64SMEAttrNames(), attr.getName());
+}
+
 struct LoweredCallAttributes {
   mlir::ArrayAttr argAttrs;
   mlir::ArrayAttr resAttrs;
@@ -2603,13 +2626,30 @@ static mlir::LogicalResult lowerCallAttributes(
       op->getInherentAttr(CIRDialect::getResAttrsAttrName())
           .value_or(mlir::Attribute{}));
 
+  // The call ops of the LLVM dialect have no fields for the AArch64 SME
+  // attributes, so they are added to `default_func_attrs`, which the MLIR
+  // LLVM IR translator forwards to LLVM IR as call site attributes.
+  SmallVector<mlir::NamedAttribute> defaultFuncAttrs;
   for (mlir::NamedAttribute attr : op->getDiscardableAttrs()) {
     if (attr.getName() == CIRDialect::getNoUnwindAttrName() ||
         attr.getName() == CIRDialect::getNoReturnAttrName())
       continue;
+    if (attr.getName() == CIRDialect::getDefaultFuncAttrsAttrName()) {
+      llvm::append_range(defaultFuncAttrs,
+                         mlir::cast<mlir::DictionaryAttr>(attr.getValue()));
+      continue;
+    }
+    if (isAArch64SMEAttr(attr)) {
+      defaultFuncAttrs.push_back(attr);
+      continue;
+    }
     assert(!cir::MissingFeatures::opFuncExtraAttrs());
     result.discardableAttrs.push_back(attr);
   }
+  if (!defaultFuncAttrs.empty())
+    result.discardableAttrs.emplace_back(
+        CIRDialect::getDefaultFuncAttrsAttrName(),
+        mlir::DictionaryAttr::get(op->getContext(), defaultFuncAttrs));
   return mlir::success();
 }
 
@@ -3278,6 +3318,7 @@ static bool isHandledDiscardableFuncAttr(mlir::NamedAttribute attr) {
          attr.getName() == CIRDialect::getNoBuiltinAttrName() ||
          attr.getName() == CIRDialect::getOptNoneAttrName() ||
          attr.getName() == CIRDialect::getNakedAttrName() ||
+         isAArch64SMEAttr(attr) ||
          attr.getName() == CIRDialect::getSYCLModuleIdAttrName() ||
          attr.getName() == CIRDialect::getDontCallErrorAttrName() ||
          attr.getName() == CIRDialect::getDontCallWarnAttrName() ||
@@ -3476,6 +3517,9 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
         CIRDialect::getNoBuiltinAttrName(), CIRDialect::getNakedAttrName()})
     if (op->hasAttr(flagAttr))
       passthrough.push_back(rewriter.getStringAttr(flagAttr));
+  for (llvm::StringRef smeAttr : getAArch64SMEAttrNames())
+    if (op->hasAttr(smeAttr))
+      passthrough.push_back(rewriter.getStringAttr(smeAttr));
 
   if (auto moduleId = op->getAttrOfType<mlir::StringAttr>(
           CIRDialect::getSYCLModuleIdAttrName()))

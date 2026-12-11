@@ -676,7 +676,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   if (!deleteParams)
     deleteParams = cir::UsualDeleteParamsAttr::get(op.getContext(), false,
                                                    std::nullopt, false, false);
-  bool cookieRequired = deleteParams.getSize() || op.getElementDtorAttr();
+  bool cookieRequired = op.hasArrayCookie();
 
   assert(!deleteParams.getDestroyingDelete() &&
          "destroying delete not legal on arrays");
@@ -703,7 +703,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
 
   if (cookieRequired) {
     clang::CharUnits elementAlign =
-        clang::CharUnits::fromQuantity(op.getElementAlign());
+        clang::CharUnits::fromQuantity(*op.getElementAlign());
     cxxABI.readArrayCookie(loc, loweredAddress, elementAlign, dl, cirBuilder,
                            numElements, deletePtr, cookieSize);
   } else {

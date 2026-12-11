@@ -410,6 +410,30 @@ multiclass MinMax_pats<InstHexagon PickT, InstHexagon PickS,
            (PickS CmpPred:$Vs, CmpPred:$Vt)>;
 }
 
+// PatFrags for float comparisons that are safe to use with sfmin/sfmax.
+// sfmin/sfmax implement minNum-style NaN handling (return the non-NaN
+// operand), so they are only correct when NaN is excluded.
+// When fcmp carries the nnan flag, getFCmpCodeWithoutNaN converts the
+// ordered condition codes (SETOLT, SETOGT, ...) to their non-NaN
+// equivalents (SETLT, SETGT, ...). The predicates below match those
+// converted codes and verify the nnan flag is present.
+def setlt_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETLT), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+def setle_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETLE), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+def setgt_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETGT), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+def setge_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETGE), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+
 // Bitcasts between same-size vector types are no-ops, except for the
 // actual type change.
 multiclass NopCast_pat<ValueType Ty1, ValueType Ty2, RegisterClass RC> {
@@ -1103,17 +1127,17 @@ def: OpR_RR_pat<A2_minup, Umin, i64, I64, I64>;
 def: OpR_RR_pat<A2_maxup, Umax, i64, I64, I64>;
 
 let AddedComplexity = 100 in {
-  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setogt, i1, F32>;
-  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setoge, i1, F32>;
-  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setolt, i1, F32>;
-  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setole, i1, F32>;
+  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setgt_nnan, i1, F32>;
+  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setge_nnan, i1, F32>;
+  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setlt_nnan, i1, F32>;
+  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setle_nnan, i1, F32>;
 }
 
 let AddedComplexity = 100, Predicates = [HasV67] in {
-  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setogt, i1, F64>;
-  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setoge, i1, F64>;
-  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setolt, i1, F64>;
-  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setole, i1, F64>;
+  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setgt_nnan, i1, F64>;
+  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setge_nnan, i1, F64>;
+  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setlt_nnan, i1, F64>;
+  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setle_nnan, i1, F64>;
 }
 
 def: OpR_RR_pat<A2_vminb,  Smin, v8i8,  V8I8>;
