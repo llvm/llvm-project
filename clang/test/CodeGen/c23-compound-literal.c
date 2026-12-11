@@ -46,7 +46,7 @@ int *test5(void) {
 // CHECK-LABEL: define dso_local i32 @test6()
 // CHECK: store ptr @.compoundliteral.4, ptr %a, align 8
 // CHECK-NEXT: %[[BASE:.*]] = load ptr, ptr %a, align 8
-// CHECK-NEXT: %[[MEMBER:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[BASE]], i32 0, i32 0
+// CHECK-NEXT: %[[MEMBER:.*]] = getelementptr inbounds nuw i8, ptr %[[BASE]], i64 0
 // CHECK-NEXT: %[[VALUE:.*]] = load i32, ptr %[[MEMBER]], align 4
 // CHECK-NEXT: ret i32 %[[VALUE]]
 int test6(void) {
@@ -88,7 +88,7 @@ struct S test9(void) {
 // CHECK: store i32 4
 // CHECK: store ptr %.compoundliteral, ptr %a, align 8
 // CHECK-NEXT: %[[BASE:.*]] = load ptr, ptr %a, align 8
-// CHECK-NEXT: %[[MEMBER:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[BASE]], i32 0, i32 0
+// CHECK-NEXT: %[[MEMBER:.*]] = getelementptr inbounds nuw i8, ptr %[[BASE]], i64 0
 // CHECK-NEXT: %[[VALUE:.*]] = load i32, ptr %[[MEMBER]], align 4
 // CHECK-NEXT: ret i32 %[[VALUE]]
 int test10(void) {
@@ -106,7 +106,7 @@ int test11(void) {
 // CHECK-LABEL: define dso_local i32 @test12()
 // CHECK: %.compoundliteral = alloca [3 x i32]
 // CHECK: store [3 x i32] [i32 8, i32 9, i32 10], ptr %.compoundliteral
-// CHECK: %[[ELEMENT:.*]] = getelementptr inbounds [3 x i32], ptr %.compoundliteral, i64 0, i64 0
+// CHECK: %[[ELEMENT:.*]] = getelementptr inbounds i8, ptr %.compoundliteral, i64 0
 // CHECK-NEXT: %[[VALUE:.*]] = load i32, ptr %[[ELEMENT]], align 4
 // CHECK-NEXT: ret i32 %[[VALUE]]
 int test12(void) {

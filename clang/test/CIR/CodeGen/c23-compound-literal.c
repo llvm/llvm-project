@@ -47,7 +47,7 @@ int test2(void) {
 // CIR-LABEL: @test3()
 // CIR: cir.get_global @".compoundliteral.2" : !cir.ptr<!s32i>
 // LLVM-LABEL: @test3()
-// LLVM: store ptr @.compoundliteral.2, ptr
+// LLVM: ret ptr @.compoundliteral.2
 const int *test3(void) {
   return &(static constexpr int){3};
 }
