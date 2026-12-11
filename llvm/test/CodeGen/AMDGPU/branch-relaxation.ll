@@ -1278,6 +1278,7 @@ define amdgpu_kernel void @long_branch_hang(ptr addrspace(1) nocapture %arg, i32
 ; GFX11-NEXT:    s_load_b128 s[0:3], s[4:5], 0x2c
 ; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_cselect_b64 s[6:7], -1, 0
 ; GFX11-NEXT:    s_cmp_lt_i32 s3, 6
 ; GFX11-NEXT:    s_cbranch_scc0 .LBB10_1
@@ -1322,6 +1323,7 @@ define amdgpu_kernel void @long_branch_hang(ptr addrspace(1) nocapture %arg, i32
 ; GFX11-NEXT:    s_cbranch_vccnz .LBB10_4
 ; GFX11-NEXT:  .LBB10_3: ; %bb14
 ; GFX11-NEXT:    s_cmp_lt_i32 s1, 9
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; GFX11-NEXT:    s_cmp_lt_i32 s2, s3
 ; GFX11-NEXT:    s_cselect_b64 s[2:3], -1, 0
@@ -1353,6 +1355,7 @@ define amdgpu_kernel void @long_branch_hang(ptr addrspace(1) nocapture %arg, i32
 ; GFX12-NEXT:    s_load_b128 s[0:3], s[4:5], 0x2c
 ; GFX12-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-NEXT:    s_cselect_b32 s0, -1, 0
 ; GFX12-NEXT:    s_cmp_lt_i32 s3, 6
 ; GFX12-NEXT:    s_cbranch_scc0 .LBB10_1
@@ -1397,6 +1400,7 @@ define amdgpu_kernel void @long_branch_hang(ptr addrspace(1) nocapture %arg, i32
 ; GFX12-NEXT:    s_cbranch_vccnz .LBB10_4
 ; GFX12-NEXT:  .LBB10_3: ; %bb14
 ; GFX12-NEXT:    s_cmp_lt_i32 s1, 9
+; GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
 ; GFX12-NEXT:    s_cselect_b32 s1, -1, 0
 ; GFX12-NEXT:    s_cmp_lt_i32 s2, s3
 ; GFX12-NEXT:    s_cselect_b32 s2, -1, 0

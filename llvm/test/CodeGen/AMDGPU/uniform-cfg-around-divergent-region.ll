@@ -29,6 +29,7 @@ define amdgpu_cs void @uniform_unstructured_around_nonuniform_subregion(i32 inre
 ; CHECK-NEXT:  .LBB0_5: ; %Flow
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; CHECK-NEXT:  .LBB0_6: ; %A.end
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 3
 ; CHECK-NEXT:    global_store_b32 v[1:2], v0, off
 ; CHECK-NEXT:    s_endpgm
@@ -228,6 +229,7 @@ define amdgpu_cs void @uniform_around_nonuniform_if_else(i32 inreg %u1, i32 inre
 ; CHECK-NEXT:  .LBB3_7: ; %Flow1
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; CHECK-NEXT:  .LBB3_8: ; %A.end
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 3
 ; CHECK-NEXT:    global_store_b32 v[1:2], v0, off
 ; CHECK-NEXT:    s_endpgm
@@ -285,6 +287,7 @@ define amdgpu_cs void @nonuniform_subregion_exit_is_uniform_loop_header(i32 inre
 ; CHECK-NEXT:    global_store_b32 v[1:2], v0, off
 ; CHECK-NEXT:  .LBB4_5: ; %H.preheader
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v3, 3
 ; CHECK-NEXT:  .LBB4_6: ; %H
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1

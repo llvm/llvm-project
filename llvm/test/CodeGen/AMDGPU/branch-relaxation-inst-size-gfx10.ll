@@ -15,6 +15,7 @@
 ; GFX10: s_add_u32
 ; GFX10: s_addc_u32
 ; GFX10: s_setpc_b64
+
 define amdgpu_kernel void @long_forward_branch_gfx10only(ptr addrspace(1) %arg, i32 %cnd) #0 {
 bb0:
   %cmp = icmp eq i32 %cnd, 0

@@ -13,12 +13,13 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, s24
 ; GFX1250-NEXT:    s_cmp_eq_u32 s25, 15
 ; GFX1250-NEXT:    s_mov_b32 s25, 0xffff0000
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
 ; GFX1250-NEXT:    s_cselect_b32 s25, s25, 0xffff7fff
 ; GFX1250-NEXT:    s_and_b32 s26, s4, 0xffff
 ; GFX1250-NEXT:    s_and_b32 s25, s25, s4
 ; GFX1250-NEXT:    s_cmp_eq_u32 s26, 0xffff
 ; GFX1250-NEXT:    s_cselect_b32 s4, s25, s4
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
