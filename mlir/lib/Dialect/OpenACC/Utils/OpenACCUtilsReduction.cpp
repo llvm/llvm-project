@@ -50,15 +50,17 @@ ReductionOperator translateAtomicRMWKind(arith::AtomicRMWKind kind) {
   case arith::AtomicRMWKind::muli:
     return ReductionOperator::AccMul;
   case arith::AtomicRMWKind::maxs:
+    return ReductionOperator::AccMaxS;
   case arith::AtomicRMWKind::maxu:
-    return ReductionOperator::AccMax;
+    return ReductionOperator::AccMaxU;
   case arith::AtomicRMWKind::maximumf:
     return ReductionOperator::AccMaximumf;
   case arith::AtomicRMWKind::maxnumf:
     return ReductionOperator::AccMaxnumf;
   case arith::AtomicRMWKind::minu:
+    return ReductionOperator::AccMinU;
   case arith::AtomicRMWKind::mins:
-    return ReductionOperator::AccMin;
+    return ReductionOperator::AccMinS;
   case arith::AtomicRMWKind::minimumf:
     return ReductionOperator::AccMinimumf;
   case arith::AtomicRMWKind::minnumf:
@@ -101,20 +103,32 @@ translateACCReductionOperator(ReductionOperator redOp, Type type) {
       return arith::AtomicRMWKind::mulf;
     break;
   case ReductionOperator::AccMax:
-    if (type.isInteger())
-      return arith::AtomicRMWKind::maxs;
     if (type.isFloat())
       return arith::AtomicRMWKind::maxnumf;
+    break;
+  case ReductionOperator::AccMaxS:
+    if (type.isInteger())
+      return arith::AtomicRMWKind::maxs;
+    break;
+  case ReductionOperator::AccMaxU:
+    if (type.isInteger())
+      return arith::AtomicRMWKind::maxu;
     break;
   case ReductionOperator::AccMaximumf:
     return arith::AtomicRMWKind::maximumf;
   case ReductionOperator::AccMaxnumf:
     return arith::AtomicRMWKind::maxnumf;
   case ReductionOperator::AccMin:
-    if (type.isInteger())
-      return arith::AtomicRMWKind::mins;
     if (type.isFloat())
       return arith::AtomicRMWKind::minnumf;
+    break;
+  case ReductionOperator::AccMinS:
+    if (type.isInteger())
+      return arith::AtomicRMWKind::mins;
+    break;
+  case ReductionOperator::AccMinU:
+    if (type.isInteger())
+      return arith::AtomicRMWKind::minu;
     break;
   case ReductionOperator::AccMinimumf:
     return arith::AtomicRMWKind::minimumf;

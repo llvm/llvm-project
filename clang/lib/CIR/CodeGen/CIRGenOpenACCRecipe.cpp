@@ -320,16 +320,29 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
 }
 
 mlir::acc::ReductionOperator
-OpenACCRecipeBuilderBase::convertReductionOp(OpenACCReductionOperator op) {
+OpenACCRecipeBuilderBase::convertReductionOp(OpenACCReductionOperator op,
+                                             QualType baseType) {
   switch (op) {
   case OpenACCReductionOperator::Addition:
     return mlir::acc::ReductionOperator::AccAdd;
   case OpenACCReductionOperator::Multiplication:
     return mlir::acc::ReductionOperator::AccMul;
-  case OpenACCReductionOperator::Max:
+  case OpenACCReductionOperator::Max: {
+    QualType elemTy = cgf.getContext().getBaseElementType(baseType);
+    if (elemTy->isUnsignedIntegerType())
+      return mlir::acc::ReductionOperator::AccMaxU;
+    if (elemTy->isSignedIntegerType())
+      return mlir::acc::ReductionOperator::AccMaxS;
     return mlir::acc::ReductionOperator::AccMax;
-  case OpenACCReductionOperator::Min:
+  }
+  case OpenACCReductionOperator::Min: {
+    QualType elemTy = cgf.getContext().getBaseElementType(baseType);
+    if (elemTy->isUnsignedIntegerType())
+      return mlir::acc::ReductionOperator::AccMinU;
+    if (elemTy->isSignedIntegerType())
+      return mlir::acc::ReductionOperator::AccMinS;
     return mlir::acc::ReductionOperator::AccMin;
+  }
   case OpenACCReductionOperator::BitwiseAnd:
     return mlir::acc::ReductionOperator::AccIand;
   case OpenACCReductionOperator::BitwiseOr:
