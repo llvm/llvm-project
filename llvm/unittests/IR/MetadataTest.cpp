@@ -1741,7 +1741,7 @@ TEST_F(DILocationTest, discriminatorSpecialCases) {
   EXPECT_EQ(0xfffU, L6.getBaseDiscriminator());
   EXPECT_EQ(
       0xfffU,
-      *L6.cloneByMultiplyingDuplicationFactor(0xfff)->getDuplicationFactor());
+      (*L6.cloneByMultiplyingDuplicationFactor(0xfff))->getDuplicationFactor());
 
   // Check we return std::nullopt for unencodable cases.
   EXPECT_EQ(std::nullopt, L4->cloneWithBaseDiscriminator(0x1000));
