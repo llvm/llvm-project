@@ -561,13 +561,13 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; LE-LABEL: shuffle_v64i8:
 ; LE:       // %bb.0:
 ; LE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
-; LE-NEXT:    movi v16.16b, #48
-; LE-NEXT:    movi v17.16b, #32
+; LE-NEXT:    movi v16.16b, #32
+; LE-NEXT:    movi v17.16b, #48
 ; LE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; LE-NEXT:    movi v18.16b, #16
 ; LE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
 ; LE-NEXT:    tbl v24.16b, { v0.16b }, v4.16b
-; LE-NEXT:    tbl v30.16b, { v0.16b }, v5.16b
+; LE-NEXT:    tbl v8.16b, { v0.16b }, v5.16b
 ; LE-NEXT:    sub v19.16b, v4.16b, v16.16b
 ; LE-NEXT:    sub v20.16b, v4.16b, v17.16b
 ; LE-NEXT:    sub v22.16b, v5.16b, v16.16b
@@ -576,57 +576,57 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; LE-NEXT:    cmhi v25.16b, v18.16b, v4.16b
 ; LE-NEXT:    sub v29.16b, v6.16b, v16.16b
 ; LE-NEXT:    sub v31.16b, v6.16b, v17.16b
-; LE-NEXT:    sub v16.16b, v7.16b, v16.16b
-; LE-NEXT:    tbl v19.16b, { v3.16b }, v19.16b
-; LE-NEXT:    tbl v26.16b, { v2.16b }, v20.16b
-; LE-NEXT:    cmhi v20.16b, v18.16b, v20.16b
-; LE-NEXT:    sub v11.16b, v7.16b, v17.16b
+; LE-NEXT:    sub v17.16b, v7.16b, v17.16b
+; LE-NEXT:    cmhi v26.16b, v18.16b, v19.16b
+; LE-NEXT:    tbl v20.16b, { v3.16b }, v20.16b
+; LE-NEXT:    tbl v19.16b, { v2.16b }, v19.16b
+; LE-NEXT:    sub v12.16b, v7.16b, v16.16b
 ; LE-NEXT:    sub v28.16b, v5.16b, v18.16b
 ; LE-NEXT:    sub v9.16b, v6.16b, v18.16b
 ; LE-NEXT:    sub v10.16b, v7.16b, v18.16b
 ; LE-NEXT:    tbl v21.16b, { v1.16b }, v21.16b
-; LE-NEXT:    tbl v22.16b, { v3.16b }, v22.16b
-; LE-NEXT:    tbl v27.16b, { v2.16b }, v23.16b
-; LE-NEXT:    cmhi v23.16b, v18.16b, v23.16b
-; LE-NEXT:    tbl v29.16b, { v3.16b }, v29.16b
-; LE-NEXT:    tbl v12.16b, { v2.16b }, v31.16b
-; LE-NEXT:    tbl v3.16b, { v3.16b }, v16.16b
-; LE-NEXT:    tbl v2.16b, { v2.16b }, v11.16b
-; LE-NEXT:    bit v19.16b, v26.16b, v20.16b
+; LE-NEXT:    cmhi v27.16b, v18.16b, v22.16b
+; LE-NEXT:    tbl v23.16b, { v3.16b }, v23.16b
+; LE-NEXT:    tbl v22.16b, { v2.16b }, v22.16b
+; LE-NEXT:    cmhi v11.16b, v18.16b, v29.16b
+; LE-NEXT:    tbl v31.16b, { v3.16b }, v31.16b
+; LE-NEXT:    tbl v29.16b, { v2.16b }, v29.16b
+; LE-NEXT:    tbl v3.16b, { v3.16b }, v17.16b
+; LE-NEXT:    tbl v2.16b, { v2.16b }, v12.16b
+; LE-NEXT:    bif v19.16b, v20.16b, v26.16b
 ; LE-NEXT:    mov v20.16b, v25.16b
-; LE-NEXT:    cmhi v8.16b, v18.16b, v5.16b
+; LE-NEXT:    cmhi v30.16b, v18.16b, v5.16b
 ; LE-NEXT:    tbl v28.16b, { v1.16b }, v28.16b
-; LE-NEXT:    cmhi v31.16b, v18.16b, v31.16b
 ; LE-NEXT:    tbl v9.16b, { v1.16b }, v9.16b
 ; LE-NEXT:    tbl v1.16b, { v1.16b }, v10.16b
 ; LE-NEXT:    cmhi v10.16b, v18.16b, v6.16b
-; LE-NEXT:    cmhi v11.16b, v18.16b, v11.16b
+; LE-NEXT:    cmhi v12.16b, v18.16b, v12.16b
 ; LE-NEXT:    cmhi v18.16b, v18.16b, v7.16b
-; LE-NEXT:    tbl v16.16b, { v0.16b }, v6.16b
+; LE-NEXT:    tbl v17.16b, { v0.16b }, v6.16b
 ; LE-NEXT:    tbl v0.16b, { v0.16b }, v7.16b
 ; LE-NEXT:    bsl v20.16b, v24.16b, v21.16b
-; LE-NEXT:    mov v21.16b, v23.16b
-; LE-NEXT:    mov v23.16b, v31.16b
-; LE-NEXT:    bit v3.16b, v2.16b, v11.16b
-; LE-NEXT:    cmhi v2.16b, v17.16b, v4.16b
+; LE-NEXT:    mov v21.16b, v27.16b
+; LE-NEXT:    bit v3.16b, v2.16b, v12.16b
+; LE-NEXT:    cmhi v2.16b, v16.16b, v4.16b
 ; LE-NEXT:    mov v4.16b, v18.16b
-; LE-NEXT:    bsl v21.16b, v27.16b, v22.16b
-; LE-NEXT:    mov v22.16b, v8.16b
-; LE-NEXT:    bsl v23.16b, v12.16b, v29.16b
-; LE-NEXT:    bif v16.16b, v9.16b, v10.16b
-; LE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; LE-NEXT:    bsl v21.16b, v22.16b, v23.16b
+; LE-NEXT:    mov v22.16b, v30.16b
+; LE-NEXT:    mov v23.16b, v11.16b
+; LE-NEXT:    bif v17.16b, v9.16b, v10.16b
 ; LE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
 ; LE-NEXT:    bsl v4.16b, v0.16b, v1.16b
-; LE-NEXT:    cmhi v1.16b, v17.16b, v5.16b
-; LE-NEXT:    cmhi v5.16b, v17.16b, v6.16b
-; LE-NEXT:    bsl v22.16b, v30.16b, v28.16b
-; LE-NEXT:    cmhi v6.16b, v17.16b, v7.16b
+; LE-NEXT:    cmhi v1.16b, v16.16b, v5.16b
+; LE-NEXT:    cmhi v5.16b, v16.16b, v6.16b
+; LE-NEXT:    bsl v22.16b, v8.16b, v28.16b
+; LE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; LE-NEXT:    bsl v23.16b, v29.16b, v31.16b
+; LE-NEXT:    cmhi v6.16b, v16.16b, v7.16b
 ; LE-NEXT:    mov v0.16b, v2.16b
 ; LE-NEXT:    mov v2.16b, v5.16b
 ; LE-NEXT:    bsl v0.16b, v20.16b, v19.16b
 ; LE-NEXT:    bsl v1.16b, v22.16b, v21.16b
 ; LE-NEXT:    bit v3.16b, v4.16b, v6.16b
-; LE-NEXT:    bsl v2.16b, v16.16b, v23.16b
+; LE-NEXT:    bsl v2.16b, v17.16b, v23.16b
 ; LE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; LE-NEXT:    ret
 ;
@@ -634,21 +634,21 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; BE:       // %bb.0:
 ; BE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
 ; BE-NEXT:    rev64 v7.16b, v7.16b
-; BE-NEXT:    rev64 v2.16b, v2.16b
-; BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; BE-NEXT:    rev64 v3.16b, v3.16b
+; BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; BE-NEXT:    rev64 v2.16b, v2.16b
 ; BE-NEXT:    rev64 v6.16b, v6.16b
 ; BE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; BE-NEXT:    movi v16.16b, #48
-; BE-NEXT:    movi v17.16b, #32
+; BE-NEXT:    movi v16.16b, #32
+; BE-NEXT:    movi v17.16b, #48
 ; BE-NEXT:    rev64 v0.16b, v0.16b
 ; BE-NEXT:    rev64 v5.16b, v5.16b
 ; BE-NEXT:    rev64 v1.16b, v1.16b
 ; BE-NEXT:    rev64 v4.16b, v4.16b
 ; BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
 ; BE-NEXT:    movi v18.16b, #16
-; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
+; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
 ; BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
@@ -657,59 +657,59 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; BE-NEXT:    sub v19.16b, v7.16b, v16.16b
 ; BE-NEXT:    sub v20.16b, v7.16b, v17.16b
 ; BE-NEXT:    sub v21.16b, v7.16b, v18.16b
-; BE-NEXT:    sub v23.16b, v6.16b, v17.16b
-; BE-NEXT:    cmhi v26.16b, v18.16b, v7.16b
 ; BE-NEXT:    sub v22.16b, v6.16b, v16.16b
-; BE-NEXT:    tbl v25.16b, { v0.16b }, v7.16b
+; BE-NEXT:    cmhi v25.16b, v18.16b, v7.16b
+; BE-NEXT:    sub v23.16b, v6.16b, v17.16b
+; BE-NEXT:    tbl v26.16b, { v0.16b }, v7.16b
 ; BE-NEXT:    sub v28.16b, v6.16b, v18.16b
-; BE-NEXT:    tbl v30.16b, { v0.16b }, v6.16b
-; BE-NEXT:    tbl v19.16b, { v3.16b }, v19.16b
-; BE-NEXT:    tbl v24.16b, { v2.16b }, v20.16b
-; BE-NEXT:    cmhi v20.16b, v18.16b, v20.16b
+; BE-NEXT:    tbl v8.16b, { v0.16b }, v6.16b
+; BE-NEXT:    cmhi v24.16b, v18.16b, v19.16b
+; BE-NEXT:    tbl v20.16b, { v3.16b }, v20.16b
+; BE-NEXT:    tbl v19.16b, { v2.16b }, v19.16b
 ; BE-NEXT:    tbl v21.16b, { v1.16b }, v21.16b
-; BE-NEXT:    sub v29.16b, v5.16b, v16.16b
-; BE-NEXT:    sub v31.16b, v5.16b, v17.16b
-; BE-NEXT:    sub v16.16b, v4.16b, v16.16b
-; BE-NEXT:    sub v9.16b, v4.16b, v17.16b
+; BE-NEXT:    sub v29.16b, v5.16b, v17.16b
+; BE-NEXT:    sub v31.16b, v5.16b, v16.16b
+; BE-NEXT:    sub v17.16b, v4.16b, v17.16b
+; BE-NEXT:    sub v9.16b, v4.16b, v16.16b
 ; BE-NEXT:    sub v10.16b, v4.16b, v18.16b
-; BE-NEXT:    tbl v27.16b, { v2.16b }, v23.16b
-; BE-NEXT:    cmhi v23.16b, v18.16b, v23.16b
+; BE-NEXT:    cmhi v27.16b, v18.16b, v22.16b
 ; BE-NEXT:    sub v11.16b, v5.16b, v18.16b
-; BE-NEXT:    bit v19.16b, v24.16b, v20.16b
-; BE-NEXT:    mov v20.16b, v26.16b
-; BE-NEXT:    tbl v22.16b, { v3.16b }, v22.16b
+; BE-NEXT:    tbl v23.16b, { v3.16b }, v23.16b
+; BE-NEXT:    bif v19.16b, v20.16b, v24.16b
+; BE-NEXT:    mov v20.16b, v25.16b
+; BE-NEXT:    tbl v22.16b, { v2.16b }, v22.16b
 ; BE-NEXT:    tbl v29.16b, { v3.16b }, v29.16b
 ; BE-NEXT:    tbl v12.16b, { v2.16b }, v31.16b
-; BE-NEXT:    tbl v3.16b, { v3.16b }, v16.16b
-; BE-NEXT:    tbl v16.16b, { v0.16b }, v5.16b
+; BE-NEXT:    tbl v3.16b, { v3.16b }, v17.16b
+; BE-NEXT:    tbl v17.16b, { v0.16b }, v5.16b
 ; BE-NEXT:    tbl v2.16b, { v2.16b }, v9.16b
 ; BE-NEXT:    tbl v0.16b, { v0.16b }, v4.16b
 ; BE-NEXT:    tbl v10.16b, { v1.16b }, v10.16b
-; BE-NEXT:    cmhi v8.16b, v18.16b, v6.16b
+; BE-NEXT:    cmhi v30.16b, v18.16b, v6.16b
 ; BE-NEXT:    tbl v28.16b, { v1.16b }, v28.16b
 ; BE-NEXT:    tbl v1.16b, { v1.16b }, v11.16b
 ; BE-NEXT:    cmhi v9.16b, v18.16b, v9.16b
 ; BE-NEXT:    cmhi v11.16b, v18.16b, v4.16b
 ; BE-NEXT:    cmhi v31.16b, v18.16b, v31.16b
-; BE-NEXT:    bsl v20.16b, v25.16b, v21.16b
-; BE-NEXT:    mov v21.16b, v23.16b
+; BE-NEXT:    bsl v20.16b, v26.16b, v21.16b
+; BE-NEXT:    mov v21.16b, v27.16b
 ; BE-NEXT:    cmhi v18.16b, v18.16b, v5.16b
-; BE-NEXT:    cmhi v4.16b, v17.16b, v4.16b
-; BE-NEXT:    cmhi v7.16b, v17.16b, v7.16b
+; BE-NEXT:    cmhi v4.16b, v16.16b, v4.16b
+; BE-NEXT:    cmhi v7.16b, v16.16b, v7.16b
 ; BE-NEXT:    bif v2.16b, v3.16b, v9.16b
 ; BE-NEXT:    bif v0.16b, v10.16b, v11.16b
-; BE-NEXT:    cmhi v6.16b, v17.16b, v6.16b
+; BE-NEXT:    cmhi v6.16b, v16.16b, v6.16b
 ; BE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; BE-NEXT:    bsl v21.16b, v27.16b, v22.16b
-; BE-NEXT:    mov v22.16b, v8.16b
-; BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; BE-NEXT:    bsl v21.16b, v22.16b, v23.16b
+; BE-NEXT:    mov v22.16b, v30.16b
 ; BE-NEXT:    mov v3.16b, v31.16b
-; BE-NEXT:    bit v1.16b, v16.16b, v18.16b
-; BE-NEXT:    cmhi v5.16b, v17.16b, v5.16b
+; BE-NEXT:    bit v1.16b, v17.16b, v18.16b
+; BE-NEXT:    cmhi v5.16b, v16.16b, v5.16b
 ; BE-NEXT:    bif v0.16b, v2.16b, v4.16b
 ; BE-NEXT:    mov v2.16b, v7.16b
 ; BE-NEXT:    mov v4.16b, v6.16b
-; BE-NEXT:    bsl v22.16b, v30.16b, v28.16b
+; BE-NEXT:    bsl v22.16b, v8.16b, v28.16b
+; BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
 ; BE-NEXT:    bsl v3.16b, v12.16b, v29.16b
 ; BE-NEXT:    bsl v2.16b, v20.16b, v19.16b
 ; BE-NEXT:    rev64 v0.16b, v0.16b

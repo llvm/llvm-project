@@ -155,17 +155,21 @@ define <8 x i32> @compress_v8i32(<8 x i32> %vec, <8 x i1> %mask, <8 x i32> %pass
 ; CHECK-NEXT:   [[DEF12:%[0-9]+]]:fpr64 = IMPLICIT_DEF
 ; CHECK-NEXT:   [[ZIP1v8i8_:%[0-9]+]]:fpr64 = ZIP1v8i8 [[CMHIv8i8_]], [[DEF12]]
 ; CHECK-NEXT:   [[USHLLv4i16_shift:%[0-9]+]]:fpr128 = USHLLv4i16_shift [[ZIP1v8i8_]], 0
-; CHECK-NEXT:   [[SHLv4i32_shift:%[0-9]+]]:fpr128 = SHLv4i32_shift [[USHLLv4i16_shift]], 31
+; CHECK-NEXT:   [[COPY18:%[0-9]+]]:fpr128 = COPY [[USHLLv4i16_shift]]
+; CHECK-NEXT:   [[SHLv4i32_shift:%[0-9]+]]:fpr128 = SHLv4i32_shift [[COPY18]], 31
 ; CHECK-NEXT:   [[CMLTv4i32rz:%[0-9]+]]:fpr128 = CMLTv4i32rz [[SHLv4i32_shift]]
 ; CHECK-NEXT:   [[LDRQui:%[0-9]+]]:fpr128 = LDRQui %stack.0, 0 :: (load (s128) from %stack.0)
-; CHECK-NEXT:   [[BSPv16i8_:%[0-9]+]]:fpr128 = BSPv16i8 [[CMLTv4i32rz]], [[LDRQui]], [[COPY1]]
+; CHECK-NEXT:   [[COPY19:%[0-9]+]]:fpr128 = COPY [[LDRQui]]
+; CHECK-NEXT:   [[BSPv16i8_:%[0-9]+]]:fpr128 = BSPv16i8 [[CMLTv4i32rz]], [[COPY19]], [[COPY1]]
 ; CHECK-NEXT:   [[DEF13:%[0-9]+]]:fpr64 = IMPLICIT_DEF
 ; CHECK-NEXT:   [[ZIP2v8i8_:%[0-9]+]]:fpr64 = ZIP2v8i8 [[CMHIv8i8_]], [[DEF13]]
 ; CHECK-NEXT:   [[USHLLv4i16_shift1:%[0-9]+]]:fpr128 = USHLLv4i16_shift [[ZIP2v8i8_]], 0
-; CHECK-NEXT:   [[SHLv4i32_shift1:%[0-9]+]]:fpr128 = SHLv4i32_shift [[USHLLv4i16_shift1]], 31
+; CHECK-NEXT:   [[COPY20:%[0-9]+]]:fpr128 = COPY [[USHLLv4i16_shift1]]
+; CHECK-NEXT:   [[SHLv4i32_shift1:%[0-9]+]]:fpr128 = SHLv4i32_shift [[COPY20]], 31
 ; CHECK-NEXT:   [[CMLTv4i32rz1:%[0-9]+]]:fpr128 = CMLTv4i32rz [[SHLv4i32_shift1]]
 ; CHECK-NEXT:   [[LDRQui1:%[0-9]+]]:fpr128 = LDRQui %stack.0, 1 :: (load (s128) from %stack.0 + 16)
-; CHECK-NEXT:   [[BSPv16i8_1:%[0-9]+]]:fpr128 = BSPv16i8 [[CMLTv4i32rz1]], [[LDRQui1]], [[COPY]]
+; CHECK-NEXT:   [[COPY21:%[0-9]+]]:fpr128 = COPY [[LDRQui1]]
+; CHECK-NEXT:   [[BSPv16i8_1:%[0-9]+]]:fpr128 = BSPv16i8 [[CMLTv4i32rz1]], [[COPY21]], [[COPY]]
 ; CHECK-NEXT:   $q0 = COPY [[BSPv16i8_]]
 ; CHECK-NEXT:   $q1 = COPY [[BSPv16i8_1]]
 ; CHECK-NEXT:   RET_ReallyLR implicit $q0, implicit $q1
