@@ -1340,4 +1340,39 @@ TEST(MinimizeSourceToDependencyDirectivesTest, CXX20ModuleUnitKind) {
             scanInputForCXX20ModuleUnit("#pragma once\nexport module M;"));
 }
 
+TEST(MinimizeSourceToDependencyDirectivesTest, Embed) {
+  SmallVector<char, 128> Out;
+  SmallVector<dependency_directives_scan::Token, 16> Tokens;
+  SmallVector<Directive, 4> Directives;
+
+  ASSERT_FALSE(minimizeSourceToDependencyDirectives(
+      "const char x[] = {\n#embed \"A\"\n};\n", Out, Tokens, Directives));
+  EXPECT_STREQ("#embed \"A\"\n;/*TokBeforeEOF*/\n", Out.data());
+  ASSERT_EQ(3u, Directives.size());
+  EXPECT_EQ(pp_embed, Directives[0].Kind);
+
+  ASSERT_FALSE(minimizeSourceToDependencyDirectives("#embed <A//A.bin>\n", Out,
+                                                    Tokens, Directives));
+  EXPECT_STREQ("#embed <A//A.bin>\n", Out.data());
+  ASSERT_EQ(2u, Directives.size());
+  EXPECT_EQ(pp_embed, Directives[0].Kind);
+  ASSERT_EQ(4u, Directives[0].Tokens.size());
+  EXPECT_TRUE(Directives[0].Tokens[2].is(tok::header_name));
+
+  ASSERT_FALSE(minimizeSourceToDependencyDirectives(
+      "#embed <A> limit(1) clang::offset(2) prefix(3,) suffix(,4) "
+      "if_empty(5)\n",
+      Out));
+  EXPECT_STREQ("#embed <A>limit(1) clang::offset(2) prefix(3,) suffix(,4) "
+               "if_empty(5)\n",
+               Out.data());
+
+  ASSERT_FALSE(minimizeSourceToDependencyDirectives("#embed MACRO\n", Out));
+  EXPECT_STREQ("#embed MACRO\n", Out.data());
+
+  // Like #include, an #embed without a filename is dropped.
+  ASSERT_FALSE(minimizeSourceToDependencyDirectives("#embed\n", Out));
+  EXPECT_STREQ(";/*TokBeforeEOF*/\n", Out.data());
+}
+
 } // end anonymous namespace

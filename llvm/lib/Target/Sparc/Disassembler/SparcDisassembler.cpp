@@ -18,6 +18,7 @@
 #include "llvm/MC/MCDecoderOps.h"
 #include "llvm/MC/MCDisassembler/MCDisassembler.h"
 #include "llvm/MC/MCInst.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Endian.h"
@@ -207,6 +208,9 @@ static DecodeStatus DecodeFCCRegsRegisterClass(MCInst &Inst, unsigned RegNo,
                                                const MCDisassembler *Decoder) {
   if (RegNo >= std::size(FCCRegDecoderTable))
     return MCDisassembler::Fail;
+  // V8 has only %fcc0, and the field is reserved there.
+  if (RegNo != 0 && !Decoder->getSubtargetInfo().hasFeature(Sparc::FeatureV9))
+    return MCDisassembler::Fail;
   Inst.addOperand(MCOperand::createReg(FCCRegDecoderTable[RegNo]));
   return MCDisassembler::Success;
 }
@@ -275,17 +279,11 @@ static DecodeStatus DecodeCall(MCInst &MI, unsigned insn, uint64_t Address,
   return MCDisassembler::Success;
 }
 
-static DecodeStatus DecodeSIMM5(MCInst &MI, unsigned insn, uint64_t Address,
-                                const MCDisassembler *Decoder) {
-  assert(isUInt<5>(insn));
-  MI.addOperand(MCOperand::createImm(SignExtend64<5>(insn)));
-  return MCDisassembler::Success;
-}
-
-static DecodeStatus DecodeSIMM13(MCInst &MI, unsigned insn, uint64_t Address,
-                                 const MCDisassembler *Decoder) {
-  assert(isUInt<13>(insn));
-  MI.addOperand(MCOperand::createImm(SignExtend64<13>(insn)));
+template <unsigned N>
+static DecodeStatus DecodeSIMM(MCInst &MI, unsigned insn, uint64_t Address,
+                               const MCDisassembler *Decoder) {
+  assert(isUInt<N>(insn));
+  MI.addOperand(MCOperand::createImm(SignExtend64<N>(insn)));
   return MCDisassembler::Success;
 }
 
@@ -296,6 +294,16 @@ static DecodeStatus DecodeDisp(MCInst &MI, uint32_t ImmVal, uint64_t Address,
   if (!tryAddingSymbolicOperand(Address + BranchOffset, true, Address, 0, N, MI,
                                 Decoder))
     MI.addOperand(MCOperand::createImm(BranchOffset));
+  return MCDisassembler::Success;
+}
+
+// The register condition of movr, fmovr and the branches on a register.
+static DecodeStatus DecodeRegCC(MCInst &MI, unsigned RCond, uint64_t Address,
+                                const MCDisassembler *Decoder) {
+  // 0 and 4 are reserved.
+  if ((RCond & 3) == 0)
+    return MCDisassembler::Fail;
+  MI.addOperand(MCOperand::createImm(RCond));
   return MCDisassembler::Success;
 }
 

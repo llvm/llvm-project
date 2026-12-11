@@ -194,6 +194,18 @@ TEST(TripleTest, ParsedIDs) {
   EXPECT_EQ(Triple::ZOS, T.getOS());
   EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
 
+  T = Triple("s390-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.getArch());
+  EXPECT_EQ(Triple::IBM, T.getVendor());
+  EXPECT_EQ(Triple::ZOS, T.getOS());
+  EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
+
+  T = Triple("systemz32-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.getArch());
+  EXPECT_EQ(Triple::IBM, T.getVendor());
+  EXPECT_EQ(Triple::ZOS, T.getOS());
+  EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
+
   T = Triple("systemz-ibm-zos");
   EXPECT_EQ(Triple::systemz, T.getArch());
   EXPECT_EQ(Triple::IBM, T.getVendor());
@@ -1164,6 +1176,13 @@ TEST(TripleTest, ParsedIDs) {
   EXPECT_EQ(Triple::Musl, T.getEnvironment());
   EXPECT_EQ(Triple::MipsSubArch_r6, T.getSubArch());
 
+  T = Triple("nanomips-unknown-elf");
+  EXPECT_EQ(Triple::nanomips, T.getArch());
+  EXPECT_EQ(Triple::UnknownVendor, T.getVendor());
+  EXPECT_EQ(Triple::UnknownOS, T.getOS());
+  EXPECT_EQ(Triple::UnknownEnvironment, T.getEnvironment());
+  EXPECT_EQ(Triple::ELF, T.getObjectFormat());
+
   T = Triple("arm-oe-linux-gnueabi");
   EXPECT_EQ(Triple::arm, T.getArch());
   EXPECT_EQ(Triple::OpenEmbedded, T.getVendor());
@@ -1788,10 +1807,10 @@ TEST(TripleTest, DefaultLongDoubleFormat) {
   EXPECT_EQ(
       LongDoubleFormat::IEEEquad,
       Triple("aarch64_32-unknown-linux-gnu").getDefaultLongDoubleFormat());
-  // ... except on Windows and Darwin, which use IEEE double.
+  // ... except on Windows, UEFI and Darwin, which use IEEE double.
   EXPECT_EQ(LongDoubleFormat::IEEEdouble,
             Triple("aarch64-pc-windows-msvc").getDefaultLongDoubleFormat());
-  EXPECT_EQ(LongDoubleFormat::IEEEquad,
+  EXPECT_EQ(LongDoubleFormat::IEEEdouble,
             Triple("aarch64-unknown-uefi").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::IEEEdouble,
             Triple("arm64-apple-macosx").getDefaultLongDoubleFormat());
@@ -1852,14 +1871,20 @@ TEST(TripleTest, DefaultLongDoubleFormat) {
   EXPECT_EQ(LongDoubleFormat::IEEEquad,
             Triple("wasm64-unknown-unknown").getDefaultLongDoubleFormat());
 
-  // 64-bit MIPS uses IEEE quad; 32-bit MIPS uses IEEE double. Both are
-  // independent of the environment.
+  // 64-bit MIPS uses IEEE quad, except on FreeBSD; 32-bit MIPS uses IEEE
+  // double. Both are independent of the environment.
   EXPECT_EQ(LongDoubleFormat::IEEEquad,
             Triple("mips64-unknown-linux-gnu").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::IEEEquad,
             Triple("mips64-unknown-linux").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::IEEEquad,
             Triple("mips64el-unknown-linux-gnu").getDefaultLongDoubleFormat());
+  EXPECT_EQ(LongDoubleFormat::IEEEdouble,
+            Triple("mips64-unknown-freebsd").getDefaultLongDoubleFormat());
+  EXPECT_EQ(LongDoubleFormat::IEEEdouble,
+            Triple("mips64el-unknown-freebsd").getDefaultLongDoubleFormat());
+  EXPECT_EQ(LongDoubleFormat::IEEEdouble,
+            Triple("mipsisa64r6-unknown-freebsd").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::IEEEdouble,
             Triple("mips-unknown-linux-gnu").getDefaultLongDoubleFormat());
   EXPECT_EQ(LongDoubleFormat::IEEEdouble,
@@ -2432,6 +2457,17 @@ TEST(TripleTest, BitWidthChecks) {
   EXPECT_FALSE(T.isArch16Bit());
   EXPECT_TRUE(T.isArch32Bit());
   EXPECT_FALSE(T.isArch64Bit());
+
+  T.setArch(Triple::nanomips);
+  EXPECT_FALSE(T.isArch16Bit());
+  EXPECT_TRUE(T.isArch32Bit());
+  EXPECT_FALSE(T.isArch64Bit());
+}
+
+TEST(TripleTest, PISAIsGPU) {
+  Triple T("pisa");
+  EXPECT_TRUE(T.isPISA());
+  EXPECT_TRUE(T.isGPU());
 }
 
 TEST(TripleTest, BitWidthArchVariants) {
@@ -2619,8 +2655,16 @@ TEST(TripleTest, BitWidthArchVariants) {
   EXPECT_EQ(Triple::arm, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::aarch64, T.get64BitArchVariant().getArch());
 
-  T.setArch(Triple::systemz);
+  T = Triple("s390x-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.get32BitArchVariant().getArch());
+  EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
+
+  T = Triple("s390x-ibm-linux");
   EXPECT_EQ(Triple::UnknownArch, T.get32BitArchVariant().getArch());
+  EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
+
+  T = Triple("s390-ibm-zos");
+  EXPECT_EQ(Triple::systemz32, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::systemz, T.get64BitArchVariant().getArch());
 
   T.setArch(Triple::xcore);
@@ -2633,6 +2677,10 @@ TEST(TripleTest, BitWidthArchVariants) {
 
   T.setArch(Triple::xtensa);
   EXPECT_EQ(Triple::xtensa, T.get32BitArchVariant().getArch());
+  EXPECT_EQ(Triple::UnknownArch, T.get64BitArchVariant().getArch());
+
+  T.setArch(Triple::nanomips);
+  EXPECT_EQ(Triple::nanomips, T.get32BitArchVariant().getArch());
   EXPECT_EQ(Triple::UnknownArch, T.get64BitArchVariant().getArch());
 }
 
@@ -2728,6 +2776,10 @@ TEST(TripleTest, EndianArchVariants) {
   EXPECT_EQ(Triple::mipsel, T.getLittleEndianArchVariant().getArch());
   EXPECT_EQ(Triple::MipsSubArch_r6,
             T.getLittleEndianArchVariant().getSubArch());
+
+  T.setArch(Triple::nanomips);
+  EXPECT_EQ(Triple::UnknownArch, T.getBigEndianArchVariant().getArch());
+  EXPECT_EQ(Triple::nanomips, T.getLittleEndianArchVariant().getArch());
 
   T.setArch(Triple::ppc);
   EXPECT_EQ(Triple::ppc, T.getBigEndianArchVariant().getArch());
@@ -3240,6 +3292,7 @@ TEST(TripleTest, FileFormat) {
   EXPECT_EQ(Triple::MachO, Triple("i686-apple-ios").getObjectFormat());
   EXPECT_EQ(Triple::MachO, Triple("i686---macho").getObjectFormat());
   EXPECT_EQ(Triple::MachO, Triple("powerpc-apple-macosx").getObjectFormat());
+  EXPECT_EQ(Triple::MachO, Triple("riscv32-apple-firmware").getObjectFormat());
 
   EXPECT_EQ(Triple::COFF, Triple("i686--win32").getObjectFormat());
 
@@ -3254,6 +3307,13 @@ TEST(TripleTest, FileFormat) {
   EXPECT_EQ(Triple::GOFF, Triple("s390x-ibm-zos-goff").getObjectFormat());
   EXPECT_EQ(Triple::GOFF, Triple("s390x-unknown-zos-goff").getObjectFormat());
   EXPECT_EQ(Triple::GOFF, Triple("s390x---goff").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390-ibm-zos").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("systemz32-ibm-zos").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390-ibm-zos-goff").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390-unknown-zos-goff").getObjectFormat());
+  EXPECT_EQ(Triple::GOFF, Triple("s390---goff").getObjectFormat());
+  EXPECT_EQ(Triple::UnknownObjectFormat,
+            Triple("s390-unknown-linux").getObjectFormat());
 
   EXPECT_EQ(Triple::Wasm, Triple("wasm32-unknown-unknown").getObjectFormat());
   EXPECT_EQ(Triple::Wasm, Triple("wasm64-unknown-unknown").getObjectFormat());
@@ -3333,7 +3393,6 @@ TEST(TripleTest, FileFormat) {
 
   EXPECT_EQ(Triple::ELF, Triple("amdgcn-apple-macosx").getObjectFormat());
   EXPECT_EQ(Triple::ELF, Triple("amdgpu-apple-macosx").getObjectFormat());
-  EXPECT_EQ(Triple::ELF, Triple("r600-apple-macosx").getObjectFormat());
   EXPECT_EQ(Triple::SPIRV, Triple("spirv-apple-macosx").getObjectFormat());
   EXPECT_EQ(Triple::SPIRV, Triple("spirv32-apple-macosx").getObjectFormat());
   EXPECT_EQ(Triple::SPIRV, Triple("spirv64-apple-macosx").getObjectFormat());
@@ -3362,6 +3421,45 @@ TEST(TripleTest, SupportsDebugEntryValues) {
       Triple("powerpc64le-unknown-linux-gnu").supportsDebugEntryValues());
   EXPECT_FALSE(Triple("s390x-unknown-linux-gnu").supportsDebugEntryValues());
   EXPECT_FALSE(Triple("").supportsDebugEntryValues());
+}
+
+TEST(TripleTest, SupportsMathErrno) {
+  EXPECT_TRUE(Triple("x86_64-unknown-linux-gnu").supportsMathErrno());
+  EXPECT_TRUE(Triple("aarch64-unknown-linux-gnu").supportsMathErrno());
+  EXPECT_TRUE(Triple("x86_64-pc-windows-msvc").supportsMathErrno());
+  EXPECT_TRUE(Triple("x86_64-w64-windows-gnu").supportsMathErrno());
+  EXPECT_TRUE(Triple("powerpc64-ibm-aix").supportsMathErrno());
+  EXPECT_TRUE(Triple("s390x-ibm-zos").supportsMathErrno());
+  EXPECT_TRUE(Triple("x86_64-unknown-netbsd").supportsMathErrno());
+  EXPECT_TRUE(Triple("x86_64-unknown-dragonfly").supportsMathErrno());
+  EXPECT_TRUE(Triple("x86_64-unknown-haiku").supportsMathErrno());
+  EXPECT_TRUE(Triple("x86_64-scei-ps4").supportsMathErrno());
+  EXPECT_TRUE(Triple("armv7-none-eabi").supportsMathErrno());
+  EXPECT_TRUE(Triple("wasm32-unknown-unknown").supportsMathErrno());
+  EXPECT_TRUE(Triple("").supportsMathErrno());
+
+  EXPECT_FALSE(Triple("x86_64-apple-macosx").supportsMathErrno());
+  EXPECT_FALSE(Triple("arm64-apple-ios").supportsMathErrno());
+  EXPECT_FALSE(Triple("aarch64-unknown-linux-android").supportsMathErrno());
+  EXPECT_FALSE(Triple("x86_64-unknown-linux-musl").supportsMathErrno());
+  EXPECT_FALSE(Triple("armv7-unknown-linux-musleabihf").supportsMathErrno());
+  EXPECT_FALSE(Triple("aarch64-unknown-linux-ohos").supportsMathErrno());
+  EXPECT_FALSE(Triple("x86_64-unknown-fuchsia").supportsMathErrno());
+  EXPECT_FALSE(Triple("x86_64-unknown-freebsd").supportsMathErrno());
+  EXPECT_FALSE(Triple("x86_64-unknown-openbsd").supportsMathErrno());
+  EXPECT_FALSE(Triple("wasm32-unknown-wasip1").supportsMathErrno());
+  EXPECT_FALSE(Triple("wasm32-unknown-wasi").supportsMathErrno());
+  EXPECT_FALSE(Triple("wasm32-unknown-wasip2").supportsMathErrno());
+  EXPECT_FALSE(Triple("wasm32-unknown-wasip3").supportsMathErrno());
+  EXPECT_FALSE(Triple("wasm32-unknown-emscripten").supportsMathErrno());
+  EXPECT_FALSE(Triple("amdgpu-amd-amdhsa").supportsMathErrno());
+  EXPECT_FALSE(Triple("nvptx64-nvidia-cuda").supportsMathErrno());
+  EXPECT_FALSE(Triple("nvptx-nvidia-cuda").supportsMathErrno());
+  EXPECT_FALSE(Triple("spirv64-unknown-unknown").supportsMathErrno());
+  EXPECT_FALSE(Triple("spir64-unknown-unknown").supportsMathErrno());
+  EXPECT_FALSE(Triple("spir-unknown-unknown").supportsMathErrno());
+  EXPECT_FALSE(Triple("spirv-unknown-unknown").supportsMathErrno());
+  EXPECT_FALSE(Triple("spirv32-unknown-unknown").supportsMathErrno());
 }
 
 TEST(TripleTest, DefaultExceptionHandling) {
@@ -4030,9 +4128,6 @@ TEST(TripleTest, Merge) {
 
   // The subarch merge does not fire when only the receiver is amdgcn but the
   // other triple is a different.
-  EXPECT_EQ("r600-amd-amdhsa",
-            Triple(Triple::normalize("amdgpu9-amd-amdhsa"))
-                .merge(Triple(Triple::normalize("r600-amd-amdhsa"))));
   EXPECT_EQ("x86_64-amd-amdhsa",
             Triple(Triple::normalize("amdgpu9-amd-amdhsa"))
                 .merge(Triple(Triple::normalize("x86_64-amd-amdhsa"))));
@@ -4109,6 +4204,26 @@ TEST(DataLayoutTest, NVPTX) {
                                    "p6:32:32", "p7:32:32", "p101:32:32"));
 }
 
+TEST(DataLayoutTest, PowerPC64FreeBSD) {
+  // FreeBSD uses the ELFv2 ABI on both big- and little-endian powerpc64 and
+  // shares the 16-byte stack alignment and the vector alignment of Linux.
+  EXPECT_EQ(Triple("powerpc64le-unknown-freebsd").computeDataLayout(),
+            Triple("powerpc64le-unknown-linux-gnu").computeDataLayout());
+  EXPECT_EQ(Triple("powerpc64le-unknown-freebsd").computeDataLayout(),
+            "e-m:e-Fn32-i64:64-i128:128-n32:64-S128-v256:256:256-v512:512:512");
+  EXPECT_EQ(Triple("powerpc64-unknown-freebsd").computeDataLayout(),
+            "E-m:e-Fn32-i64:64-i128:128-n32:64-S128-v256:256:256-v512:512:512");
+}
+
+TEST(DataLayoutTest, PowerPC64OpenBSD) {
+  // OpenBSD uses the ELFv2 ABI on big-endian powerpc64 and shares the
+  // 16-byte stack alignment and the vector alignment of Linux.
+  EXPECT_EQ(Triple("powerpc64-unknown-openbsd").computeDataLayout(),
+            Triple("powerpc64-unknown-freebsd").computeDataLayout());
+  EXPECT_EQ(Triple("powerpc64-unknown-openbsd").computeDataLayout(),
+            "E-m:e-Fn32-i64:64-i128:128-n32:64-S128-v256:256:256-v512:512:512");
+}
+
 TEST(DataLayoutTest, CheriRISCV32) {
   Triple TT = Triple("riscv32-unknown-unknown");
 
@@ -4120,6 +4235,20 @@ TEST(DataLayoutTest, CheriRISCV32) {
               testing::HasSubstr("pe200:64:64:64:32"));
   EXPECT_THAT(TT.computeDataLayout("cheriot"),
               testing::HasSubstr("A200-P200-G200"));
+}
+
+TEST(DataLayoutTest, SystemZZOS) {
+  // 64-bit z/OS keeps the ptr32 address space and the default 64-bit pointer.
+  Triple TT64 = Triple("s390x-ibm-zos");
+  EXPECT_THAT(TT64.computeDataLayout(), testing::HasSubstr("-p1:32:32"));
+  EXPECT_THAT(TT64.computeDataLayout(),
+              testing::Not(testing::HasSubstr("-p:32:32")));
+
+  // 32-bit z/OS uses 32-bit pointers and has no separate ptr32 address space.
+  Triple TT32 = Triple("s390-ibm-zos");
+  EXPECT_THAT(TT32.computeDataLayout(), testing::HasSubstr("-p:32:32"));
+  EXPECT_THAT(TT32.computeDataLayout(),
+              testing::Not(testing::HasSubstr("-p1:32:32")));
 }
 
 } // end anonymous namespace

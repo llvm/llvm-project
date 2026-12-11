@@ -1,9 +1,14 @@
-//===-- Unittests for high_precision_decimal ------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for HighPrecisionDecimal.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/high_precision_decimal.h"
@@ -433,4 +438,25 @@ TEST(LlvmLibcHighPrecisionDecimalTest, NumLenDigitsTest) {
 
   // With 10 characters it should see the e, but not actually act on it.
   EXPECT_EQ(longer_hpd.round_to_integer_type<uint64_t>(), uint64_t(123456789));
+}
+
+TEST(LlvmLibcHighPrecisionDecimalTest, TrailingExponentMarker) {
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_exp("1e9", 2);
+  EXPECT_EQ(trailing_exp.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_exp.get_decimal_point(), 1);
+
+  constexpr char UPPER_EXP[2] = {'1', 'E'};
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_upper(UPPER_EXP, 2);
+  EXPECT_EQ(trailing_upper.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_upper.get_decimal_point(), 1);
+
+  constexpr char SIGN_ONLY[3] = {'1', 'e', '+'};
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_sign(SIGN_ONLY, 3);
+  EXPECT_EQ(trailing_sign.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_sign.get_decimal_point(), 1);
+
+  constexpr wchar_t WIDE_EXP[2] = {L'1', L'e'};
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_wide(WIDE_EXP, 2);
+  EXPECT_EQ(trailing_wide.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_wide.get_decimal_point(), 1);
 }

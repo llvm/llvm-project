@@ -17,6 +17,7 @@ add_object_library(
     file.cpp
   HDRS
     file.h
+    file_mode.h
   DEPENDS
     .file_io_result
     libc.hdr.errno_macros
@@ -30,15 +31,37 @@ add_object_library(
     libc.hdr.types.wint_t
     libc.hdr.wchar_macros
     libc.src.__support.alloc_checker
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.optional
     libc.src.__support.CPP.span
     libc.src.__support.error_or
+    libc.src.__support.libc_assert
     libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
     libc.src.__support.threads.mutex
     libc.src.__support.wchar.character_converter
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.wcrtomb
     libc.src.string.memory_utils.inline_memcpy
+)
+
+add_header_library(
+  line_reader
+  HDRS
+    line_reader.h
+  DEPENDS
+    .file
+    libc.hdr.errno_macros
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.span
+    libc.src.__support.dynamic_buffer
+    libc.src.__support.error_or
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(

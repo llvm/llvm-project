@@ -31,10 +31,8 @@ struct MissingFeatures {
 
   // Unhandled global/linkage information.
   static bool opGlobalThreadLocal() { return false; }
-  static bool opGlobalUnnamedAddr() { return false; }
   static bool opGlobalVisibility() { return false; }
   static bool opGlobalDLLImportExport() { return false; }
-  static bool opGlobalPartition() { return false; }
   static bool opGlobalPragmaClangSection() { return false; }
   static bool opGlobalAnnotations() { return false; }
   static bool opGlobalCtorPriority() { return false; }
@@ -47,7 +45,6 @@ struct MissingFeatures {
   // Load/store attributes
   static bool opLoadEmitScalarRangeCheck() { return false; }
   static bool opLoadRangeNoundefMetadata() { return false; }
-  static bool opLoadStoreTbaa() { return false; }
   static bool opLoadStoreAtomic() { return false; }
   static bool opLoadStoreObjC() { return false; }
 
@@ -62,8 +59,6 @@ struct MissingFeatures {
   static bool opAllocaCaptureByInit() { return false; }
 
   // FuncOp handling
-  static bool opFuncArmNewAttr() { return false; }
-  static bool opFuncArmStreamingAttr() { return false; }
   static bool opFuncAstDeclAttr() { return false; }
   static bool opFuncExceptions() { return false; }
   static bool opFuncExtraAttrs() { return false; }
@@ -73,8 +68,6 @@ struct MissingFeatures {
   static bool opFuncMultiVersioning() { return false; }
   static bool opFuncOperandBundles() { return false; }
   static bool opFuncParameterAttributes() { return false; }
-  static bool opFuncReadOnly() { return false; }
-  static bool opFuncWillReturn() { return false; }
   static bool opFuncPreferredAlignment() { return false; }
   static bool setLLVMFunctionFEnvAttributes() { return false; }
 
@@ -83,7 +76,6 @@ struct MissingFeatures {
   static bool opCallBitcastArg() { return false; }
   static bool opCallReturn() { return false; }
   static bool opCallCallConv() { return false; }
-  static bool opCallThunkTailHint() { return false; }
   static bool opCallInAlloca() { return false; }
   static bool opCallAttrs() { return false; }
   static bool opCallInvokeAttrs() { return false; }
@@ -138,12 +130,10 @@ struct MissingFeatures {
   static bool addressPointerAuthInfo() { return false; }
 
   // Atomic
-  static bool atomicExpr() { return false; }
   static bool atomicInfo() { return false; }
   static bool atomicInfoGetAtomicPointer() { return false; }
   static bool atomicInfoGetAtomicAddress() { return false; }
   static bool atomicSyncScopeID() { return false; }
-  static bool atomicTypes() { return false; }
   static bool atomicUseLibCall() { return false; }
   static bool atomicMicrosoftVolatile() { return false; }
   static bool atomicOpenMP() { return false; }
@@ -167,7 +157,6 @@ struct MissingFeatures {
   static bool aarch64SIMDIntrinsics() { return false; }
   static bool aarch64SMEIntrinsics() { return false; }
   static bool aarch64SVEIntrinsics() { return false; }
-  static bool aarch64TblBuiltinExpr() { return false; }
   static bool abiArgInfo() { return false; }
   static bool addAutoInitAnnotation() { return false; }
   static bool addHeapAllocSiteMetadata() { return false; }
@@ -179,6 +168,7 @@ struct MissingFeatures {
   static bool aggValueSlotMayOverlap() { return false; }
   static bool aggValueSlotVolatile() { return false; }
   static bool allocToken() { return false; }
+  static bool smallIntABICompatOption() { return false; }
   static bool appleArm64CXXABI() { return false; }
   static bool appleKext() { return false; }
   static bool asmGoto() { return false; }
@@ -187,7 +177,6 @@ struct MissingFeatures {
   static bool asmNoConvergent() { return false; }
   static bool asmUnwindClobber() { return false; }
   static bool asmVectorType() { return false; }
-  static bool assignMemcpyizer() { return false; }
   static bool astVarDeclInterface() { return false; }
   static bool attributeNoBuiltin() { return false; }
   static bool branchProtection() { return false; }
@@ -244,7 +233,6 @@ struct MissingFeatures {
   static bool fpConstraints() { return false; }
   static bool generateDebugInfo() { return false; }
   static bool getRuntimeFunctionDecl() { return false; }
-  static bool globalViewIntLowering() { return false; }
   static bool handleBuiltinICEArguments() { return false; }
   static bool incrementProfileCounter() { return false; }
   static bool insertBuiltinUnpredictable() { return false; }
@@ -252,6 +240,7 @@ struct MissingFeatures {
   static bool intrinsicElementTypeSupport() { return false; }
   static bool isTrivialCtorOrDtor() { return false; }
   static bool loopInfoStack() { return false; }
+  static bool loopParallelAccesses() { return false; }
   static bool lowerAggregateLoadStore() { return false; }
   static bool lowerModeOptLevel() { return false; }
   static bool makeTripleAlwaysPresent() { return false; }
@@ -272,14 +261,18 @@ struct MissingFeatures {
   static bool openMPLastprivateConditional() { return false; }
   static bool openMPNontemporalDecl() { return false; }
   static bool openMPRequiresUnifiedSharedMemory() { return false; }
-  static bool sycl() { return false; }
   static bool opTBAA() { return false; }
+  static bool tbaaNewStructPath() { return false; }
   static bool peepholeProtection() { return false; }
   static bool pgoUse() { return false; }
   static bool pointerAuthentication() { return false; }
+  static bool pointerFieldProtection() { return false; }
   static bool preservedAccessIndexRegion() { return false; }
   static bool returnValueSlotFeatures() { return false; }
+  static bool riscvVectorKinds() { return false; }
   static bool runCleanupsScope() { return false; }
+  static bool s390xVectorABIVaArg() { return false; }
+  static bool s390xVectorABIVarArgs() { return false; }
   static bool sanitizers() { return false; }
   static bool setDLLStorageClass() { return false; }
   static bool setNonGC() { return false; }
@@ -302,8 +295,8 @@ struct MissingFeatures {
   static bool vectorConstants() { return false; }
   static bool vlas() { return false; }
   static bool vtableEmitMetadata() { return false; }
-  static bool vtableRelativeLayout() { return false; }
   static bool writebacks() { return false; }
+  static bool zosTargetCIRGenInfo() { return false; }
   static bool msvcCXXPersonality() { return false; }
   static bool functionUsesSEHTry() { return false; }
   static bool nothrowAttr() { return false; }
@@ -315,7 +308,6 @@ struct MissingFeatures {
   static bool methodType() { return false; }
   static bool scalableVectors() { return false; }
   static bool unsizedTypes() { return false; }
-  static bool vectorType() { return false; }
 
   // Future CIR operations
   static bool callOp() { return false; }

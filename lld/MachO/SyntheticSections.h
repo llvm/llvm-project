@@ -520,7 +520,7 @@ public:
 private:
   void emitBeginSourceStab(StringRef);
   void emitEndSourceStab();
-  void emitObjectFileStab(ObjFile *);
+  void emitObjectFileStab(ObjFile *, StringRef cwd);
   void emitEndFunStab(Defined *);
   Defined *getFuncBodySym(Defined *);
   void emitStabs();

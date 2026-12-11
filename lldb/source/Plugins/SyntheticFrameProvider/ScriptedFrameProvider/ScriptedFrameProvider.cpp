@@ -146,15 +146,15 @@ ScriptedFrameProvider::GetFrameAtIndex(uint32_t idx) {
   };
 
   auto create_frame_from_script_object =
-      [this](
-          StructuredData::ObjectSP object_sp) -> llvm::Expected<StackFrameSP> {
+      [this](StructuredData::ObjectSP object_sp,
+             uint32_t index) -> llvm::Expected<StackFrameSP> {
     Status error;
     if (!object_sp || !object_sp->GetAsGeneric())
       return llvm::createStringError("invalid script object");
 
     ThreadSP thread_sp = GetThread().shared_from_this();
-    auto frame_or_error = ScriptedFrame::Create(thread_sp, nullptr, nullptr,
-                                                object_sp->GetAsGeneric());
+    auto frame_or_error = ScriptedFrame::Create(
+        thread_sp, index, nullptr, nullptr, object_sp->GetAsGeneric());
 
     if (!frame_or_error) {
       ScriptedInterface::ErrorWithMessage<bool>(
@@ -198,7 +198,8 @@ ScriptedFrameProvider::GetFrameAtIndex(uint32_t idx) {
     synth_frame_sp = *frame_from_dict_or_err;
   } else if (obj_sp->GetAsGeneric()) {
     // It's a ScriptedFrame object.
-    auto frame_from_script_obj_or_err = create_frame_from_script_object(obj_sp);
+    auto frame_from_script_obj_or_err =
+        create_frame_from_script_object(obj_sp, idx);
     if (!frame_from_script_obj_or_err) {
       return llvm::createStringError(
           llvm::Twine("couldn't create frame from script object at index " +

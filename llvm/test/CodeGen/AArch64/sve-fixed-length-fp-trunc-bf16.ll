@@ -316,29 +316,29 @@ define void @fcvt_v64f32_v64bf16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-BASE-LABEL: fcvt_v64f32_v64bf16:
 ; CHECK-BASE:       // %bb.0:
 ; CHECK-BASE-NEXT:    ptrue p0.s, vl64
-; CHECK-BASE-NEXT:    mov z2.s, #32767 // =0x7fff
+; CHECK-BASE-NEXT:    mov z4.s, #32767 // =0x7fff
 ; CHECK-BASE-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-BASE-NEXT:    ptrue p0.s
 ; CHECK-BASE-NEXT:    movprfx z1, z0
 ; CHECK-BASE-NEXT:    ext z1.b, z1.b, z0.b, #128
+; CHECK-BASE-NEXT:    movprfx z2, z0
+; CHECK-BASE-NEXT:    ext z2.b, z2.b, z0.b, #32
 ; CHECK-BASE-NEXT:    movprfx z3, z0
-; CHECK-BASE-NEXT:    ext z3.b, z3.b, z0.b, #32
-; CHECK-BASE-NEXT:    movprfx z4, z0
-; CHECK-BASE-NEXT:    ext z4.b, z4.b, z0.b, #64
+; CHECK-BASE-NEXT:    ext z3.b, z3.b, z0.b, #64
 ; CHECK-BASE-NEXT:    lsr z16.s, z0.s, #16
 ; CHECK-BASE-NEXT:    fcmuo p5.s, p0/z, z0.s, z0.s
 ; CHECK-BASE-NEXT:    lsr z22.s, z1.s, #16
 ; CHECK-BASE-NEXT:    movprfx z5, z1
 ; CHECK-BASE-NEXT:    ext z5.b, z5.b, z1.b, #32
-; CHECK-BASE-NEXT:    lsr z6.s, z3.s, #16
-; CHECK-BASE-NEXT:    lsr z7.s, z4.s, #16
+; CHECK-BASE-NEXT:    lsr z6.s, z2.s, #16
+; CHECK-BASE-NEXT:    lsr z7.s, z3.s, #16
 ; CHECK-BASE-NEXT:    movprfx z17, z1
 ; CHECK-BASE-NEXT:    ext z17.b, z17.b, z1.b, #64
-; CHECK-BASE-NEXT:    add z23.s, z1.s, z2.s
-; CHECK-BASE-NEXT:    movprfx z18, z4
-; CHECK-BASE-NEXT:    ext z18.b, z18.b, z4.b, #32
-; CHECK-BASE-NEXT:    add z19.s, z3.s, z2.s
-; CHECK-BASE-NEXT:    add z21.s, z4.s, z2.s
+; CHECK-BASE-NEXT:    add z23.s, z1.s, z4.s
+; CHECK-BASE-NEXT:    movprfx z18, z3
+; CHECK-BASE-NEXT:    ext z18.b, z18.b, z3.b, #32
+; CHECK-BASE-NEXT:    add z19.s, z2.s, z4.s
+; CHECK-BASE-NEXT:    add z21.s, z3.s, z4.s
 ; CHECK-BASE-NEXT:    and z22.s, z22.s, #0x1
 ; CHECK-BASE-NEXT:    lsr z20.s, z5.s, #16
 ; CHECK-BASE-NEXT:    and z6.s, z6.s, #0x1
@@ -346,52 +346,53 @@ define void @fcvt_v64f32_v64bf16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-BASE-NEXT:    movprfx z24, z17
 ; CHECK-BASE-NEXT:    ext z24.b, z24.b, z17.b, #32
 ; CHECK-BASE-NEXT:    and z16.s, z16.s, #0x1
-; CHECK-BASE-NEXT:    add z26.s, z5.s, z2.s
+; CHECK-BASE-NEXT:    add z26.s, z5.s, z4.s
 ; CHECK-BASE-NEXT:    lsr z25.s, z18.s, #16
 ; CHECK-BASE-NEXT:    add z22.s, z22.s, z23.s
-; CHECK-BASE-NEXT:    add z23.s, z0.s, z2.s
+; CHECK-BASE-NEXT:    add z23.s, z0.s, z4.s
 ; CHECK-BASE-NEXT:    and z20.s, z20.s, #0x1
-; CHECK-BASE-NEXT:    fcmuo p2.s, p0/z, z3.s, z3.s
+; CHECK-BASE-NEXT:    fcmuo p2.s, p0/z, z2.s, z2.s
 ; CHECK-BASE-NEXT:    add z6.s, z6.s, z19.s
 ; CHECK-BASE-NEXT:    add z7.s, z7.s, z21.s
 ; CHECK-BASE-NEXT:    lsr z21.s, z17.s, #16
-; CHECK-BASE-NEXT:    orr z3.s, z3.s, #0x400000
+; CHECK-BASE-NEXT:    orr z2.s, z2.s, #0x400000
 ; CHECK-BASE-NEXT:    orr z0.s, z0.s, #0x400000
 ; CHECK-BASE-NEXT:    add z16.s, z16.s, z23.s
 ; CHECK-BASE-NEXT:    lsr z23.s, z24.s, #16
 ; CHECK-BASE-NEXT:    add z20.s, z20.s, z26.s
 ; CHECK-BASE-NEXT:    fcmuo p1.s, p0/z, z5.s, z5.s
 ; CHECK-BASE-NEXT:    orr z5.s, z5.s, #0x400000
-; CHECK-BASE-NEXT:    add z19.s, z18.s, z2.s
-; CHECK-BASE-NEXT:    fcmuo p3.s, p0/z, z4.s, z4.s
-; CHECK-BASE-NEXT:    add z26.s, z17.s, z2.s
+; CHECK-BASE-NEXT:    add z19.s, z18.s, z4.s
+; CHECK-BASE-NEXT:    fcmuo p3.s, p0/z, z3.s, z3.s
+; CHECK-BASE-NEXT:    add z26.s, z17.s, z4.s
 ; CHECK-BASE-NEXT:    and z25.s, z25.s, #0x1
 ; CHECK-BASE-NEXT:    fcmuo p4.s, p0/z, z1.s, z1.s
 ; CHECK-BASE-NEXT:    and z21.s, z21.s, #0x1
-; CHECK-BASE-NEXT:    orr z4.s, z4.s, #0x400000
+; CHECK-BASE-NEXT:    orr z3.s, z3.s, #0x400000
 ; CHECK-BASE-NEXT:    orr z1.s, z1.s, #0x400000
-; CHECK-BASE-NEXT:    sel z3.s, p2, z3.s, z6.s
+; CHECK-BASE-NEXT:    sel z2.s, p2, z2.s, z6.s
 ; CHECK-BASE-NEXT:    sel z0.s, p5, z0.s, z16.s
 ; CHECK-BASE-NEXT:    and z23.s, z23.s, #0x1
-; CHECK-BASE-NEXT:    add z2.s, z24.s, z2.s
+; CHECK-BASE-NEXT:    add z4.s, z24.s, z4.s
 ; CHECK-BASE-NEXT:    sel z5.s, p1, z5.s, z20.s
-; CHECK-BASE-NEXT:    sel z4.s, p3, z4.s, z7.s
+; CHECK-BASE-NEXT:    sel z3.s, p3, z3.s, z7.s
 ; CHECK-BASE-NEXT:    add z6.s, z25.s, z19.s
 ; CHECK-BASE-NEXT:    add z7.s, z21.s, z26.s
 ; CHECK-BASE-NEXT:    sel z1.s, p4, z1.s, z22.s
 ; CHECK-BASE-NEXT:    lsr z0.s, z0.s, #16
-; CHECK-BASE-NEXT:    lsr z3.s, z3.s, #16
-; CHECK-BASE-NEXT:    add z2.s, z23.s, z2.s
+; CHECK-BASE-NEXT:    lsr z2.s, z2.s, #16
+; CHECK-BASE-NEXT:    add z4.s, z23.s, z4.s
 ; CHECK-BASE-NEXT:    lsr z5.s, z5.s, #16
-; CHECK-BASE-NEXT:    lsr z4.s, z4.s, #16
+; CHECK-BASE-NEXT:    lsr z3.s, z3.s, #16
 ; CHECK-BASE-NEXT:    lsr z1.s, z1.s, #16
 ; CHECK-BASE-NEXT:    uzp1 z0.h, z0.h, z0.h
-; CHECK-BASE-NEXT:    uzp1 z3.h, z3.h, z3.h
+; CHECK-BASE-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-BASE-NEXT:    uzp1 z5.h, z5.h, z5.h
 ; CHECK-BASE-NEXT:    fcmuo p1.s, p0/z, z18.s, z18.s
 ; CHECK-BASE-NEXT:    orr z18.s, z18.s, #0x400000
-; CHECK-BASE-NEXT:    stp q0, q3, [x1]
+; CHECK-BASE-NEXT:    stp q0, q2, [x1]
 ; CHECK-BASE-NEXT:    uzp1 z1.h, z1.h, z1.h
+; CHECK-BASE-NEXT:    uzp1 z2.h, z3.h, z3.h
 ; CHECK-BASE-NEXT:    fcmuo p2.s, p0/z, z17.s, z17.s
 ; CHECK-BASE-NEXT:    orr z17.s, z17.s, #0x400000
 ; CHECK-BASE-NEXT:    fcmuo p0.s, p0/z, z24.s, z24.s
@@ -399,11 +400,10 @@ define void @fcvt_v64f32_v64bf16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-BASE-NEXT:    stp q1, q5, [x1, #64]
 ; CHECK-BASE-NEXT:    mov z6.s, p1/m, z18.s
 ; CHECK-BASE-NEXT:    mov z7.s, p2/m, z17.s
-; CHECK-BASE-NEXT:    mov z2.s, p0/m, z24.s
+; CHECK-BASE-NEXT:    mov z4.s, p0/m, z24.s
 ; CHECK-BASE-NEXT:    lsr z6.s, z6.s, #16
 ; CHECK-BASE-NEXT:    lsr z7.s, z7.s, #16
-; CHECK-BASE-NEXT:    lsr z0.s, z2.s, #16
-; CHECK-BASE-NEXT:    uzp1 z2.h, z4.h, z4.h
+; CHECK-BASE-NEXT:    lsr z0.s, z4.s, #16
 ; CHECK-BASE-NEXT:    uzp1 z3.h, z6.h, z6.h
 ; CHECK-BASE-NEXT:    uzp1 z1.h, z7.h, z7.h
 ; CHECK-BASE-NEXT:    uzp1 z0.h, z0.h, z0.h
@@ -564,28 +564,28 @@ define void @fcvt_v4f64_v4bf16(ptr %a, ptr %b) vscale_range(2,0) #0 {
 define void @fcvt_v8f64_v8bf16(ptr %a, ptr %b) #0 {
 ; CHECK_BASE_GE_256-LABEL: fcvt_v8f64_v8bf16:
 ; CHECK_BASE_GE_256:       // %bb.0:
-; CHECK_BASE_GE_256-NEXT:    ptrue p1.d, vl4
+; CHECK_BASE_GE_256-NEXT:    ptrue p0.d, vl4
 ; CHECK_BASE_GE_256-NEXT:    mov x8, #4 // =0x4
 ; CHECK_BASE_GE_256-NEXT:    mov z2.s, #32767 // =0x7fff
-; CHECK_BASE_GE_256-NEXT:    ptrue p0.d
-; CHECK_BASE_GE_256-NEXT:    ld1d { z0.d }, p1/z, [x0, x8, lsl #3]
-; CHECK_BASE_GE_256-NEXT:    ld1d { z1.d }, p1/z, [x0]
-; CHECK_BASE_GE_256-NEXT:    fcvtx z0.s, p0/m, z0.d
-; CHECK_BASE_GE_256-NEXT:    fcvtx z1.s, p0/m, z1.d
+; CHECK_BASE_GE_256-NEXT:    ptrue p1.d
+; CHECK_BASE_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x0, x8, lsl #3]
+; CHECK_BASE_GE_256-NEXT:    ld1d { z1.d }, p0/z, [x0]
+; CHECK_BASE_GE_256-NEXT:    fcvtx z0.s, p1/m, z0.d
+; CHECK_BASE_GE_256-NEXT:    fcvtx z1.s, p1/m, z1.d
 ; CHECK_BASE_GE_256-NEXT:    lsr z3.s, z0.s, #16
 ; CHECK_BASE_GE_256-NEXT:    lsr z5.s, z1.s, #16
 ; CHECK_BASE_GE_256-NEXT:    add z4.s, z0.s, z2.s
 ; CHECK_BASE_GE_256-NEXT:    add z2.s, z1.s, z2.s
-; CHECK_BASE_GE_256-NEXT:    fcmuo p1.s, p0/z, z0.s, z0.s
+; CHECK_BASE_GE_256-NEXT:    fcmuo p0.s, p1/z, z0.s, z0.s
 ; CHECK_BASE_GE_256-NEXT:    orr z0.s, z0.s, #0x400000
 ; CHECK_BASE_GE_256-NEXT:    and z3.s, z3.s, #0x1
 ; CHECK_BASE_GE_256-NEXT:    and z5.s, z5.s, #0x1
-; CHECK_BASE_GE_256-NEXT:    fcmuo p0.s, p0/z, z1.s, z1.s
+; CHECK_BASE_GE_256-NEXT:    fcmuo p1.s, p1/z, z1.s, z1.s
 ; CHECK_BASE_GE_256-NEXT:    orr z1.s, z1.s, #0x400000
 ; CHECK_BASE_GE_256-NEXT:    add z3.s, z3.s, z4.s
 ; CHECK_BASE_GE_256-NEXT:    add z2.s, z5.s, z2.s
-; CHECK_BASE_GE_256-NEXT:    sel z0.s, p1, z0.s, z3.s
-; CHECK_BASE_GE_256-NEXT:    sel z1.s, p0, z1.s, z2.s
+; CHECK_BASE_GE_256-NEXT:    sel z0.s, p0, z0.s, z3.s
+; CHECK_BASE_GE_256-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK_BASE_GE_256-NEXT:    lsr z0.s, z0.s, #16
 ; CHECK_BASE_GE_256-NEXT:    lsr z1.s, z1.s, #16
 ; CHECK_BASE_GE_256-NEXT:    uzp1 z0.s, z0.s, z0.s

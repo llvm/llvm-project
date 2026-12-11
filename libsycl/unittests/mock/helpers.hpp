@@ -90,7 +90,7 @@ public:
               (ol_device_iterate_cb_t Callback, void *UserData));
   MOCK_METHOD(ol_result_t, olDestroyProgram, (ol_program_handle_t Program));
   MOCK_METHOD(ol_result_t, olCreateContext,
-              (size_t NumDevices, ol_device_handle_t *Devices,
+              (size_t NumDevices, const ol_device_handle_t *Devices,
                ol_context_handle_t *Context));
   MOCK_METHOD(ol_result_t, olDestroyContext, (ol_context_handle_t Context));
   MOCK_METHOD(ol_result_t, olCreateQueue,
@@ -111,7 +111,7 @@ public:
               (ol_device_handle_t Device, const void *ProgData,
                size_t ProgDataSize, bool *Valid));
   MOCK_METHOD(ol_result_t, olWaitEvents,
-              (ol_queue_handle_t Queue, ol_event_handle_t *Events,
+              (ol_queue_handle_t Queue, const ol_event_handle_t *Events,
                size_t NumEvents));
   MOCK_METHOD(ol_result_t, olSyncEvent, (ol_event_handle_t Event));
   MOCK_METHOD(ol_result_t, olCreateEvent,

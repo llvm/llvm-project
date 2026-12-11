@@ -13,6 +13,7 @@
 #include "mlir/Conversion/TosaToLinalg/TosaToLinalg.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/ControlFlow/IR/ControlFlow.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Linalg/IR/LinalgDialect.h"
 #include "mlir/Dialect/Math/IR/Math.h"
@@ -24,10 +25,8 @@
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_TOSATOLINALGNAMED
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -39,9 +38,9 @@ public:
       : impl::TosaToLinalgNamedBase<TosaToLinalgNamed>(options) {}
 
   void getDependentDialects(DialectRegistry &registry) const override {
-    registry
-        .insert<arith::ArithDialect, linalg::LinalgDialect, math::MathDialect,
-                tensor::TensorDialect, scf::SCFDialect>();
+    registry.insert<arith::ArithDialect, cf::ControlFlowDialect,
+                    linalg::LinalgDialect, math::MathDialect,
+                    tensor::TensorDialect, scf::SCFDialect>();
   }
 
   void runOnOperation() override {
@@ -50,8 +49,9 @@ public:
 
     RewritePatternSet patterns(&getContext());
     ConversionTarget target(getContext());
-    target.addLegalDialect<linalg::LinalgDialect, tosa::TosaDialect,
-                           tensor::TensorDialect, scf::SCFDialect>();
+    target.addLegalDialect<cf::ControlFlowDialect, linalg::LinalgDialect,
+                           tosa::TosaDialect, tensor::TensorDialect,
+                           scf::SCFDialect>();
 
     // Not every TOSA op can be legalized to linalg.
     target.addIllegalOp<tosa::Conv2DOp>();

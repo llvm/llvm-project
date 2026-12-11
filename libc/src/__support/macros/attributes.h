@@ -198,6 +198,12 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_NO_UNIQUE_ADDRESS
 #endif
 
+#if __has_cpp_attribute(clang::lifetimebound)
+#define LIBC_LIFETIMEBOUND [[clang::lifetimebound]]
+#else
+#define LIBC_LIFETIMEBOUND
+#endif
+
 #if __has_attribute(trivial_abi)
 #define LIBC_TRIVIAL_ABI [[clang::trivial_abi]]
 #else
@@ -214,9 +220,16 @@ LIBC_THREAD_MODE_EXTERNAL.
 #if __has_attribute(no_sanitize)
 // Disable regular and hardware-supported ASan for functions that may
 // intentionally make out-of-bounds access. Disable TSan as well, as it detects
-// out-of-bounds accesses to heap memory.
+// out-of-bounds accesses to heap memory. Disable MSan on Clang, as over-reads
+// past the end of an object may load uninitialized bytes (GCC does not support
+// MSan and rejects "memory" under -Werror=attributes).
+#ifdef LIBC_COMPILER_IS_CLANG
+#define LIBC_NO_SANITIZE_OOB_ACCESS                                            \
+  __attribute__((no_sanitize("address", "hwaddress", "thread", "memory")))
+#else
 #define LIBC_NO_SANITIZE_OOB_ACCESS                                            \
   __attribute__((no_sanitize("address", "hwaddress", "thread")))
+#endif // LIBC_COMPILER_IS_CLANG
 #else
 #define LIBC_NO_SANITIZE_OOB_ACCESS
 #endif

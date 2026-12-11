@@ -23,12 +23,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include <type_traits>
 
-namespace mlir {
-namespace tensor {
 #define GEN_PASS_DEF_FOLDTENSORSUBSETOPSPASS
 #include "mlir/Dialect/Tensor/Transforms/Passes.h.inc"
-} // namespace tensor
-} // namespace mlir
 
 using namespace mlir;
 
@@ -121,7 +117,8 @@ TransferReadOfExtractSliceOpFolder::matchAndRewriteMaskableOp(
       readOp.getPadding(),
       /*mask=*/Value(), readOp.getInBoundsAttr());
   if (maskOp)
-    newOp = mlir::vector::maskOperation(rewriter, newOp, maskOp.getMask());
+    newOp = mlir::vector::maskOperation(rewriter, newOp, maskOp.getMask(),
+                                        maskOp.getPassthru());
   return newOp->getResults()[0];
 }
 

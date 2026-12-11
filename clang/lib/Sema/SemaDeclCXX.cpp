@@ -2668,7 +2668,9 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       ShouldVisitLambdaBody = false;
     }
 
-    void Diag(const Expr *E, const FunctionDecl *Fn, bool IsCall) {
+    enum Reason { AddressOf, NonConstantCall };
+
+    void Diag(const Expr *E, const FunctionDecl *Fn, Reason R) {
       SourceLocation Loc = E->getBeginLoc();
       SourceRange Range = E->getSourceRange();
       if (CurrentConstructor && CurrentInit) {
@@ -2680,31 +2682,26 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       FieldDecl* InitializedField = CurrentInit ? CurrentInit->getAnyMember() : nullptr;
 
       SemaRef.Diag(Loc, diag::note_immediate_function_reason)
-          << ImmediateFn << Fn << Fn->isConsteval() << IsCall
+          << ImmediateFn << Fn << Fn->isConsteval() << R
           << isa<CXXConstructorDecl>(Fn) << ImmediateFnIsConstructor
           << (InitializedField != nullptr)
-          << (CurrentInit && !CurrentInit->isWritten())
-          << InitializedField << Range;
+          << (CurrentInit && !CurrentInit->isWritten()) << InitializedField
+          << Range;
     }
     bool TraverseCallExpr(CallExpr *E) override {
       if (const auto *DR =
               dyn_cast<DeclRefExpr>(E->getCallee()->IgnoreImplicit());
           DR && DR->isImmediateEscalating()) {
-        Diag(E, E->getDirectCallee(), /*IsCall=*/true);
+        Diag(E, E->getDirectCallee(), NonConstantCall);
         return false;
       }
-
-      for (Expr *A : E->arguments())
-        if (!TraverseStmt(A))
-          return false;
-
-      return true;
+      return DynamicRecursiveASTVisitor::TraverseCallExpr(E);
     }
 
     bool VisitDeclRefExpr(DeclRefExpr *E) override {
       if (const auto *ReferencedFn = dyn_cast<FunctionDecl>(E->getDecl());
           ReferencedFn && E->isImmediateEscalating()) {
-        Diag(E, ReferencedFn, /*IsCall=*/false);
+        Diag(E, ReferencedFn, AddressOf);
         return false;
       }
 
@@ -2714,7 +2711,7 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
     bool VisitCXXConstructExpr(CXXConstructExpr *E) override {
       CXXConstructorDecl *D = E->getConstructor();
       if (E->isImmediateEscalating()) {
-        Diag(E, D, /*IsCall=*/true);
+        Diag(E, D, NonConstantCall);
         return false;
       }
       return true;
@@ -3003,6 +3000,14 @@ bool Sema::AttachBaseSpecifiers(CXXRecordDecl *Class,
   // Copy non-redundant base specifiers into permanent storage.
   unsigned NumGoodBases = 0;
   bool Invalid = false;
+
+  if (getLangOpts().HLSL && Bases.size() > 1) {
+    Diag(Bases[1]->getBeginLoc(), diag::err_hlsl_mult_inheritance);
+    // To prevent producing error messages about the additional base classes
+    Bases = Bases.take_front();
+    Invalid = true;
+  }
+
   for (unsigned idx = 0; idx < Bases.size(); ++idx) {
     QualType NewBaseType
       = Context.getCanonicalType(Bases[idx]->getType());
@@ -3407,6 +3412,15 @@ bool Sema::CheckIfOverriddenFunctionIsMarkedFinal(const CXXMethodDecl *New,
   return true;
 }
 
+static bool InitializationHasSideEffects(const FieldDecl &FD) {
+  const Type *T = FD.getType()->getBaseElementTypeUnsafe();
+  // FIXME: Destruction of ObjC lifetime types has side-effects.
+  if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl())
+    return !RD->isCompleteDefinition() || !RD->hasTrivialDefaultConstructor() ||
+           !RD->hasTrivialDestructor();
+  return false;
+}
+
 void Sema::CheckShadowInheritedFields(const SourceLocation &Loc,
                                       DeclarationName FieldName,
                                       const CXXRecordDecl *RD,
@@ -3455,6 +3469,29 @@ void Sema::CheckShadowInheritedFields(const SourceLocation &Loc,
       Bases.erase(It);
     }
   }
+}
+
+template <typename AttrType>
+inline static bool HasAttribute(const QualType &T) {
+  if (const TagDecl *TD = T->getAsTagDecl())
+    return TD->hasAttr<AttrType>();
+  if (const TypedefType *TDT = T->getAs<TypedefType>())
+    return TDT->getDecl()->hasAttr<AttrType>();
+  return false;
+}
+
+static bool IsUnusedPrivateField(const FieldDecl *FD) {
+  if (FD->getAccess() == AS_private && FD->getDeclName()) {
+    QualType FieldType = FD->getType();
+    if (HasAttribute<WarnUnusedAttr>(FieldType))
+      return true;
+
+    return !FD->isImplicit() && !FD->hasAttr<UnusedAttr>() &&
+           !FD->getParent()->isDependentContext() &&
+           !HasAttribute<UnusedAttr>(FieldType) &&
+           !InitializationHasSideEffects(*FD);
+  }
+  return false;
 }
 
 NamedDecl *
@@ -3750,7 +3787,7 @@ Sema::ActOnCXXMemberDeclarator(Scope *S, AccessSpecifier AS, Declarator &D,
     FieldCollector->Add(FD);
 
     if (!Diags.isIgnored(diag::warn_unused_private_field, FD->getLocation()) &&
-        FD->isUnusedPrivateField()) {
+        IsUnusedPrivateField(FD)) {
       // Remember all explicit private FieldDecls that have a name, no side
       // effects and are not part of a dependent type declaration.
       UnusedPrivateFields.insert(FD);
@@ -4119,7 +4156,7 @@ namespace {
     llvm::SmallPtrSet<ValueDecl*, 4> UninitializedFields;
 
     // At the beginning, all fields are uninitialized.
-    for (auto *I : RD->decls()) {
+    for (auto *I : RD->direct_or_indirect_fields()) {
       if (auto *FD = dyn_cast<FieldDecl>(I)) {
         UninitializedFields.insert(FD);
       } else if (auto *IFD = dyn_cast<IndirectFieldDecl>(I)) {
@@ -5593,7 +5630,7 @@ bool Sema::SetCtorInitializers(CXXConstructorDecl *Constructor, bool AnyErrors,
   }
 
   // Fields.
-  for (auto *Mem : ClassDecl->decls()) {
+  for (auto *Mem : ClassDecl->direct_or_indirect_fields()) {
     if (auto *F = dyn_cast<FieldDecl>(Mem)) {
       // C++ [class.bit]p2:
       //   A declaration for a bit-field that omits the identifier declares an
@@ -11350,7 +11387,8 @@ void Sema::ActOnFinishCXXMemberSpecification(
   AdjustDeclIfTemplate(TagDecl);
 
   for (const ParsedAttr &AL : AttrList) {
-    if (AL.getKind() != ParsedAttr::AT_Visibility)
+    if (AL.getKind() != ParsedAttr::AT_Visibility &&
+        AL.getKind() != ParsedAttr::AT_StructuralType)
       continue;
     AL.setInvalid();
     Diag(AL.getLoc(), diag::warn_attribute_after_definition_ignored) << AL;
@@ -19542,15 +19580,24 @@ void Sema::SetDeclDefaulted(Decl *Dcl, SourceLocation DefaultLoc, Scope *S) {
 
   // Defer checking functions that are defaulted in a dependent context.
   if (FD->isDependentContext()) {
-    // The unqualified lookup of the prefix operator for a postfix operator
-    // defaulted outside its class can only be performed now, while we have the
-    // scope of the function-body. Instantiation reuses its result. (When it is
-    // defaulted in its class, the lookup is performed once the class is
-    // complete.)
-    if (DefKind.isPostfixOperator() &&
-        !isa<CXXRecordDecl>(FD->getLexicalDeclContext()))
-      CheckExplicitlyDefaultedPostfixOperator(S, FD,
-                                              DefKind.asPostfixOperator());
+    // A function defaulted outside its class is not defaulted when its
+    // declaration is instantiated, so record what the instantiation of its
+    // definition needs from here: the floating-point features in effect and,
+    // for a postfix operator, the unqualified lookup of the prefix operator,
+    // which can only be performed now, while we have the scope of the
+    // function-body. The info is recorded even for default floating-point
+    // features, so that the instantiation does not take those in effect at its
+    // point of instantiation. (When the function is defaulted in its class,
+    // the lookup is performed once the class is complete.)
+    if (!isa<CXXRecordDecl>(FD->getLexicalDeclContext())) {
+      if (DefKind.isPostfixOperator())
+        CheckExplicitlyDefaultedPostfixOperator(S, FD,
+                                                DefKind.asPostfixOperator());
+      else if (!FD->getDefaultedOrDeletedInfo())
+        FD->setDefaultedOrDeletedInfo(
+            FunctionDecl::DefaultedOrDeletedFunctionInfo::Create(
+                Context, /*Lookups=*/{}, CurFPFeatureOverrides()));
+    }
     return;
   }
 
@@ -19582,8 +19629,10 @@ void Sema::SetDeclDefaulted(Decl *Dcl, SourceLocation DefaultLoc, Scope *S) {
 
   // Only allocate DefaultedOrDeletedFunctionInfo if we actually have
   // non-default FP features to stash. This avoids memory overhead for
-  // the vast majority of defaulted functions.
-  if (!FD->getDefaultedOrDeletedInfo() &&
+  // the vast majority of defaulted functions. A postfix operator defaulted
+  // with a scope gets its info, which includes these features, when the
+  // lookup of its prefix operator is performed below.
+  if (!FD->getDefaultedOrDeletedInfo() && !(DefKind.isPostfixOperator() && S) &&
       CurFPFeatureOverrides().requiresTrailingStorage()) {
     FD->setDefaultedOrDeletedInfo(
         FunctionDecl::DefaultedOrDeletedFunctionInfo::Create(

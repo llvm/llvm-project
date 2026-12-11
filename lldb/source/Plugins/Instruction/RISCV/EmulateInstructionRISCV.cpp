@@ -7,12 +7,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "EmulateInstructionRISCV.h"
-#include "Register/RegisterInfoInterface.h"
-#include "Register/Common/RegisterInfo_riscv32.h"
-#include "Register/Common/RegisterInfo_riscv64.h"
-#include "Register/Arch/lldb-riscv-register-enums.h"
 #include "RISCVCInstructions.h"
 #include "RISCVInstructions.h"
+#include "Register/Arch/lldb-riscv-register-enums.h"
+#include "Register/Common/RegisterInfo_riscv32.h"
+#include "Register/Common/RegisterInfo_riscv64.h"
+#include "Register/RegisterInfoInterface.h"
+#include "Utility/RISCV_DWARF_Registers.h"
 
 #include "lldb/Core/Address.h"
 #include "lldb/Core/PluginManager.h"
@@ -1245,12 +1246,11 @@ public:
   // RV32A & RV64A (The standard atomic instruction extension) //
   bool operator()(LR_W) { return AtomicSequence(m_emu); }
   bool operator()(LR_D) { return AtomicSequence(m_emu); }
-  bool operator()(SC_W) {
-    llvm_unreachable("should be handled in AtomicSequence");
-  }
-  bool operator()(SC_D) {
-    llvm_unreachable("should be handled in AtomicSequence");
-  }
+  // A store-conditional is only emulated as part of an LR/SC sequence by
+  // AtomicSequence. One reached on its own (e.g. a trap handler clearing a
+  // reservation, or linear instruction-emulation unwinding) is not emulated.
+  bool operator()(SC_W) { return false; }
+  bool operator()(SC_D) { return false; }
   bool operator()(AMOSWAP_W inst) {
     return AtomicSwap<AMOSWAP_W, uint32_t>(m_emu, inst, 4, SextW);
   }
@@ -1858,6 +1858,9 @@ EmulateInstructionRISCV::GetRegisterInfo(RegisterKind reg_kind,
   const RegisterInfo *array = reg_info->GetRegisterInfo();
   const uint32_t length = reg_info->GetRegisterCount();
 
+  if (reg_kind == eRegisterKindDWARF)
+    return FindRegisterInfo(llvm::ArrayRef(array, length), reg_kind, reg_index);
+
   if (reg_index >= length || reg_kind != eRegisterKindLLDB)
     return {};
 
@@ -1902,20 +1905,23 @@ bool EmulateInstructionRISCV::SetInstruction(const Opcode &opcode,
 bool EmulateInstructionRISCV::CreateFunctionEntryUnwind(
     UnwindPlan &unwind_plan) {
   unwind_plan.Clear();
-  unwind_plan.SetRegisterKind(eRegisterKindLLDB);
+  // eRegisterKindLLDB numbers index this emulator's table, not the thread's.
+  unwind_plan.SetRegisterKind(eRegisterKindDWARF);
 
   UnwindPlan::Row row;
 
-  row.GetCFAValue().SetIsRegisterPlusOffset(gpr_sp_riscv, 0);
-  row.SetRegisterLocationToSame(gpr_ra_riscv, /*must_replace=*/false);
-  row.SetRegisterLocationToSame(gpr_fp_riscv, /*must_replace=*/false);
+  row.GetCFAValue().SetIsRegisterPlusOffset(riscv_dwarf::dwarf_gpr_sp, 0);
+  row.SetRegisterLocationToSame(riscv_dwarf::dwarf_gpr_ra,
+                                /*must_replace=*/false);
+  row.SetRegisterLocationToSame(riscv_dwarf::dwarf_gpr_fp,
+                                /*must_replace=*/false);
 
   unwind_plan.AppendRow(std::move(row));
   unwind_plan.SetSourceName("EmulateInstructionRISCV");
   unwind_plan.SetSourcedFromCompiler(eLazyBoolNo);
   unwind_plan.SetUnwindPlanValidAtAllInstructions(eLazyBoolYes);
   unwind_plan.SetUnwindPlanForSignalTrap(eLazyBoolNo);
-  unwind_plan.SetReturnAddressRegister(gpr_ra_riscv);
+  unwind_plan.SetReturnAddressRegister(riscv_dwarf::dwarf_gpr_ra);
   return true;
 }
 

@@ -121,7 +121,10 @@ void MipsAsmPrinter::emitPseudoIndirectBranch(MCStreamer &OutStreamer,
   } else if (Subtarget->inMicroMipsMode())
     // microMIPS should use (JR_MM $rs)
     TmpInst0.setOpcode(Mips::JR_MM);
-  else {
+  else if (Subtarget->hasNanoMips()) {
+    // nanoMIPS should use (JRC_NM $rs)
+    TmpInst0.setOpcode(Mips::JRC_NM);
+  } else {
     // Everything else should use (JR $rs)
     TmpInst0.setOpcode(Mips::JR);
   }
@@ -387,6 +390,8 @@ static const char *getABIString(const MipsABIInfo &ABI) {
   case MipsABIInfo::ABI::O32:  return "abi32";
   case MipsABIInfo::ABI::N32:  return "abiN32";
   case MipsABIInfo::ABI::N64:  return "abi64";
+  case MipsABIInfo::ABI::P32:
+    return "abiP32";
   default: llvm_unreachable("Unknown Mips ABI");
   }
 }
@@ -471,6 +476,12 @@ bool MipsAsmPrinter::PrintAsmOperand(const MachineInstr *MI, unsigned OpNum,
     switch (ExtraCode[0]) {
     default:
       // See if this is a generic print operand
+      return AsmPrinter::PrintAsmOperand(MI, OpNum, ExtraCode, O);
+    case 'a': // Print a register as a memory address with a zero offset.
+      if (MO.isReg()) {
+        O << "0($" << MipsInstPrinter::getRegisterName(MO.getReg()) << ")";
+        return false;
+      }
       return AsmPrinter::PrintAsmOperand(MI, OpNum, ExtraCode, O);
     case 'X': // hex const int
       if (!MO.isImm())
@@ -1257,6 +1268,7 @@ LLVMInitializeMipsAsmPrinter() {
   RegisterAsmPrinter<MipsAsmPrinter> Y(getTheMipselTarget());
   RegisterAsmPrinter<MipsAsmPrinter> A(getTheMips64Target());
   RegisterAsmPrinter<MipsAsmPrinter> B(getTheMips64elTarget());
+  RegisterAsmPrinter<MipsAsmPrinter> C(getTheNanoMipsTarget());
 }
 
 PreservedAnalyses MipsAsmPrinterBeginPass::run(Module &M,

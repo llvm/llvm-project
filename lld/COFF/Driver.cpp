@@ -25,6 +25,7 @@
 #include "lld/Common/Version.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Config/llvm-config.h"
@@ -205,6 +206,26 @@ static bool compatibleMachineType(COFFLinkerContext &ctx, MachineTypes mt) {
   }
 }
 
+static llvm::SmallVector<std::string, 3>
+perTargetRuntimeDirForMachineType(MachineTypes mt) {
+  switch (mt) {
+  case ARM64:
+  case ARM64X:
+    return {"aarch64-pc-windows-msvc"};
+  case ARM64EC:
+    return {"arm64ec-pc-windows-msvc", "aarch64-pc-windows-msvc"};
+  case ARMNT:
+    return {"armv7-pc-windows-msvc", "arm-pc-windows-msvc",
+            "thumbv7-pc-windows-msvc"};
+  case AMD64:
+    return {"x86_64-pc-windows-msvc"};
+  case I386:
+    return {"i686-pc-windows-msvc", "i386-pc-windows-msvc"};
+  default:
+    return {};
+  }
+}
+
 void LinkerDriver::addFile(InputFile *file) {
   Log(ctx) << "Reading " << toString(file);
   if (file->lazy) {
@@ -268,7 +289,11 @@ InputFile *LinkerDriver::addObjectFile(COFFLinkerContext &ctx,
                                        MemoryBufferRef mb,
                                        StringRef archiveName,
                                        uint64_t offsetInArchive, bool lazy) {
-  std::unique_ptr<COFFObjectFile> coffObj = ObjFile::createCOFFObject(ctx, mb);
+  std::unique_ptr<COFFObjectFile> coffObj;
+  {
+    ScopedTimer t(ctx.parseObjSectionsTimer);
+    coffObj = ObjFile::createCOFFObject(ctx, mb);
+  }
   InputFile *obj = nullptr;
 
   // On ARM64EC, check for a hybrid object section and use it for the EC object.
@@ -312,8 +337,12 @@ void LinkerDriver::addBuffer(std::unique_ptr<MemoryBuffer> mb,
     resources.push_back(mbref);
     break;
   case file_magic::archive: {
-    std::unique_ptr<Archive> file =
-        CHECK(Archive::create(mbref), filename + ": failed to parse archive");
+    std::unique_ptr<Archive> file;
+    {
+      ScopedTimer t(ctx.parseArchivesTimer);
+      file =
+          CHECK(Archive::create(mbref), filename + ": failed to parse archive");
+    }
 
     // On ARM64EC/ARM64X, the archive may contain both, potentially conflicting,
     // native and EC symbols in the symbol table. Regular archives handle this
@@ -412,8 +441,13 @@ void LinkerDriver::enqueuePath(StringRef path, bool lazy, InputOpt inputOpt) {
       createFutureForFile(std::string(path), ctx.config.prefetchInputs));
   std::string pathStr = std::string(path);
   enqueueTask([=]() {
-    llvm::TimeTraceScope timeScope("File: ", path);
-    auto [mb, ec] = future->get();
+    llvm::TimeTraceScope timeScope("File: ", pathStr);
+    MBErrPair mbErr;
+    {
+      ScopedTimer t(ctx.openBuffersTimer);
+      mbErr = future->get();
+    }
+    auto &[mb, ec] = mbErr;
     if (ec) {
       // Retry reading pathStr directly before consulting findFileIfNew: if the
       // file already existed when findFileIfNew/findLibIfNew ran prior to
@@ -544,7 +578,11 @@ void LinkerDriver::enqueueArchiveMember(const Archive::Child &c,
   auto future = std::make_shared<std::future<MBErrPair>>(
       createFutureForFile(childName, ctx.config.prefetchInputs));
   enqueueTask([=]() {
-    auto mbOrErr = future->get();
+    MBErrPair mbOrErr;
+    {
+      ScopedTimer t(ctx.openBuffersTimer);
+      mbOrErr = future->get();
+    }
     if (mbOrErr.second)
       reportBufferError(errorCodeToError(mbOrErr.second));
     llvm::TimeTraceScope timeScope("Archive: ",
@@ -565,6 +603,7 @@ void LinkerDriver::parseDirectives(InputFile *file) {
   StringRef s = file->getDirectives();
   if (s.empty())
     return;
+  ScopedTimer t(ctx.parseDirectivesTimer);
 
   Log(ctx) << "Directives: " << file << ": " << s;
 
@@ -797,6 +836,9 @@ void LinkerDriver::setMachine(MachineTypes machine) {
     ctx.hybridSymtab.emplace(ctx, ARM64);
   }
 
+  if (!ctx.config.mingw)
+    addClangPerTargetRuntimeDirSearchPaths();
+
   addWinSysRootLibSearchPaths();
 }
 
@@ -881,6 +923,7 @@ void LinkerDriver::addClangLibSearchPaths(const std::string &argv0) {
   SmallString<128> runtimeLibDir(rootDir);
   sys::path::append(runtimeLibDir, "lib", "clang",
                     std::to_string(LLVM_VERSION_MAJOR), "lib");
+  clangRuntimeLibDir = runtimeLibDir.str();
   // Resource dir + osname, which is hardcoded to windows since we are in the
   // COFF driver.
   SmallString<128> runtimeLibDirWithOS(runtimeLibDir);
@@ -889,6 +932,16 @@ void LinkerDriver::addClangLibSearchPaths(const std::string &argv0) {
   searchPaths.push_back(saver().save(runtimeLibDirWithOS.str()));
   searchPaths.push_back(saver().save(runtimeLibDir.str()));
   searchPaths.push_back(saver().save(libDir.str()));
+}
+
+void LinkerDriver::addClangPerTargetRuntimeDirSearchPaths() {
+  auto machineDirs = perTargetRuntimeDirForMachineType(ctx.config.machine);
+  // Add per-target resource dir library path
+  for (std::string machineDir : machineDirs) {
+    SmallString<128> targetRuntimeDir(clangRuntimeLibDir);
+    sys::path::append(targetRuntimeDir, machineDir);
+    searchPaths.push_back(saver().save(targetRuntimeDir.str()));
+  }
 }
 
 void LinkerDriver::addWinSysRootLibSearchPaths() {
@@ -1656,7 +1709,6 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
   }
   {
     llvm::TimeTraceScope timeScope2("Parse cl::opt");
-    cl::ResetAllOptionOccurrences();
     cl::parseCommandLineOptions(config->libraryOptions, getToolOptions(), v);
   }
 
@@ -2380,6 +2432,11 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
   auto isWholeArchive = [&](StringRef path) -> bool {
     if (args.hasArg(OPT_wholearchive_flag))
       return true;
+    // Without /wholearchive:<file> no path can match, so do not ask the file
+    // system for the file's ID. That is one more round trip per input, and on
+    // Windows it opens the file a second time.
+    if (wholeArchives.empty())
+      return false;
     if (std::optional<sys::fs::UniqueID> id = getUniqueID(path))
       return wholeArchives.contains(*id);
     return false;
@@ -2390,6 +2447,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
   // and OPT_end_lib.
   {
     llvm::TimeTraceScope timeScope2("Parse & queue inputs");
+    ScopedTimer t(ctx.inputQueueTimer);
     bool inLib = false;
     for (auto *arg : args) {
       switch (arg->getOption().getID()) {
@@ -2449,9 +2507,12 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
 
   // Process files specified as /defaultlib. These must be processed after
   // addWinSysRootLibSearchPaths(), which is why they are in a separate loop.
-  for (auto *arg : args.filtered(OPT_defaultlib))
-    if (std::optional<StringRef> path = findLibIfNew(arg->getValue()))
-      enqueuePath(*path, false, InputOpt::DefaultLib);
+  {
+    ScopedTimer t(ctx.inputQueueTimer);
+    for (auto *arg : args.filtered(OPT_defaultlib))
+      if (std::optional<StringRef> path = findLibIfNew(arg->getValue()))
+        enqueuePath(*path, false, InputOpt::DefaultLib);
+  }
   run();
   if (errorCount())
     return;

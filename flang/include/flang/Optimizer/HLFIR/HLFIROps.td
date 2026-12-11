@@ -154,7 +154,10 @@ def hlfir_DeclareOp
   let hasVerifier = 1;
 }
 
-def fir_AssignOp : hlfir_Op<"assign", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def fir_AssignOp : hlfir_Op<"assign", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "Assign an expression or variable value to a Fortran variable";
 
   let description = [{
@@ -379,6 +382,7 @@ def hlfir_ConcatOp : hlfir_Op<"concat",
 
   let builders = [OpBuilder<(ins "mlir::ValueRange":$strings,"mlir::Value":$len)>];
 
+  let hasCanonicalizer = 1;
   let hasVerifier = 1;
 }
 
@@ -864,6 +868,44 @@ def hlfir_ReshapeOp
   let hasVerifier = 1;
 }
 
+def hlfir_TransferOp
+    : hlfir_Op<"transfer",
+               [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "TRANSFER transformational intrinsic";
+  let description = [{
+    Returns a value of the type and type parameters of MOLD that has the
+    physical representation of SOURCE.
+    If MOLD is a scalar and SIZE is absent, the result is a scalar.
+    Otherwise, the result is an array of rank one whose size is SIZE if
+    present, or the smallest size such that its physical representation is
+    not shorter than the one of SOURCE.
+
+    Only the type and type parameters of MOLD are used, including its
+    dynamic type when it is polymorphic. The result is polymorphic if and
+    only if MOLD is polymorphic.
+
+    POINTER and ALLOCATABLE arguments must be dereferenced, and logical
+    values must be given their Fortran kind: SOURCE and MOLD must not be
+    descriptor addresses or i1 values.
+
+    Example:
+    ```
+      %res = hlfir.transfer %source, %mold : (!fir.ref<i64>, !fir.ref<!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
+    ```
+  }];
+
+  let arguments = (ins AnyFortranEntity:$source, AnyFortranEntity:$mold,
+      Optional<AnyIntegerType>:$size);
+
+  let results = (outs AnyFortranValue);
+
+  let assemblyFormat = [{
+    $source `,` $mold (`size` $size^)? attr-dict `:` functional-type(operands, results)
+  }];
+
+  let hasVerifier = 1;
+}
+
 // An allocation effect is needed because the value produced by the associate
 // is "deallocated" by hlfir.end_associate (the end_associate must not be
 // removed, and there must be only one hlfir.end_associate).
@@ -1128,7 +1170,7 @@ def hlfir_ElementalOp : hlfir_Op<"elemental",
 
       mlir::Region& getElementalRegion() { return getRegion(); }
       mlir::Value getElementEntity();
-      mlir::Region* getElementCleanup() { return nullptr; }
+      mlir::Region* getElementCleanup();
 
       /// Must this elemental be evaluated in order?
       bool isOrdered() { return !getUnordered(); }
@@ -1145,17 +1187,28 @@ def hlfir_ElementalOp : hlfir_Op<"elemental",
   let hasVerifier = 1;
 }
 
-def hlfir_YieldElementOp : hlfir_Op<"yield_element", [Terminator, HasParent<"ElementalOp">, Pure]> {
+def hlfir_YieldElementOp : hlfir_Op<"yield_element", [Terminator,
+    HasParent<"ElementalOp">,
+    SingleBlockImplicitTerminator<"fir::FirEndOp">,
+    RecursiveMemoryEffects]> {
   let summary = "Yield the elemental value in an ElementalOp";
   let description = [{
     Yield the element value of the current elemental expression iteration
     in an hlfir.elemental region. See hlfir.elemental description for an
-    example.
+    example. The optional cleanup region is executed after the element value
+    has been consumed. It explicitly describes the cleanup of temporaries
+    created by this iteration, including the yielded expression itself. There
+    is no implicit destruction of the yielded value.
+
+    When an elemental is inlined, this cleanup must follow the consumption of
+    its scalar result. When inlined into another elemental, it can be appended
+    to that elemental's yield cleanup.
   }];
 
   let arguments = (ins AnyType:$element_value);
+  let regions = (region MaxSizedRegion<1>:$cleanup);
 
-  let assemblyFormat = "$element_value attr-dict `:` type($element_value)";
+  let assemblyFormat = "$element_value attr-dict `:` type($element_value) custom<YieldOpCleanup>($cleanup)";
 }
 
 def hlfir_ApplyOp : hlfir_Op<"apply", [NoMemoryEffect, AttrSizedOperandSegments]> {
@@ -1230,10 +1283,9 @@ def hlfir_DestroyOp : hlfir_Op<"destroy", [MemoryEffects<[MemFree]>]> {
     is placed into a memory buffer, so that the library runtime
     can be called on it. The element type of the hlfir.expr must be
     derived type in this case.
-    It is not required to create an hlfir.destroy operation for and hlfir.expr
-    created inside an hlfir.elemental and returned in the hlfir.yield_element.
-    The last use of such expression is implicit and an hlfir.destroy could
-    not be emitted after the hlfir.yield_element since it is a terminator.
+    An expression created inside an hlfir.elemental and returned by its
+    hlfir.yield_element is destroyed in the yield's cleanup region, after
+    the element value has been consumed.
 
     Note that hlfir.destroy are currently generated by Fortran lowering that
     has a good view of the expression use contexts, but this will need to be
@@ -1260,9 +1312,13 @@ def hlfir_DestroyOp : hlfir_Op<"destroy", [MemoryEffects<[MemFree]>]> {
   }];
 
   let hasVerifier = 1;
+  let hasCanonicalizeMethod = 1;
 }
 
-def hlfir_CopyInOp : hlfir_Op<"copy_in", [MemoryEffects<[MemAlloc]>]> {
+def hlfir_CopyInOp : hlfir_Op<"copy_in", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  MemoryEffects<[MemAlloc]>
+]> {
   let summary = "copy a variable into a contiguous temporary if it is not contiguous";
   let description = [{
     Copy a variable into a contiguous temporary if the variable is not
@@ -1331,7 +1387,10 @@ def hlfir_CopyInOp : hlfir_Op<"copy_in", [MemoryEffects<[MemAlloc]>]> {
   }];
 }
 
-def hlfir_CopyOutOp : hlfir_Op<"copy_out", [MemoryEffects<[MemFree]>]> {
+def hlfir_CopyOutOp : hlfir_Op<"copy_out", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  MemoryEffects<[MemFree]>
+]> {
   let summary = "copy out a variable after a copy in";
   let description = [{
     If the variable was copied in a temporary in the related hlfir.copy_in,

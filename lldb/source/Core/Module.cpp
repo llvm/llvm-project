@@ -615,11 +615,12 @@ uint32_t Module::ResolveSymbolContextsForFileSpec(
   return sc_list.GetSize() - initial_count;
 }
 
-void Module::FindGlobalVariables(ConstString name,
+void Module::FindGlobalVariables(llvm::StringRef name,
                                  const CompilerDeclContext &parent_decl_ctx,
                                  size_t max_matches, VariableList &variables) {
   if (SymbolFile *symbols = GetSymbolFile())
-    symbols->FindGlobalVariables(name, parent_decl_ctx, max_matches, variables);
+    symbols->FindGlobalVariables(ConstString(name), parent_decl_ctx,
+                                 max_matches, variables);
 }
 
 void Module::FindGlobalVariables(const RegularExpression &regex,
@@ -864,13 +865,13 @@ void Module::FindFunctions(llvm::ArrayRef<Module::LookupInfo> lookup_infos,
   }
 }
 
-void Module::FindFunctions(ConstString name,
+void Module::FindFunctions(llvm::StringRef name,
                            const CompilerDeclContext &parent_decl_ctx,
                            FunctionNameType name_type_mask,
                            const ModuleFunctionSearchOptions &options,
                            SymbolContextList &sc_list) {
-  std::vector<LookupInfo> lookup_infos =
-      LookupInfo::MakeLookupInfos(name, name_type_mask, eLanguageTypeUnknown);
+  std::vector<LookupInfo> lookup_infos = LookupInfo::MakeLookupInfos(
+      ConstString(name), name_type_mask, eLanguageTypeUnknown);
   for (auto &lookup_info : lookup_infos) {
     const size_t old_size = sc_list.GetSize();
     FindFunctions(lookup_info, parent_decl_ctx, options, sc_list);
@@ -1048,6 +1049,10 @@ Symtab *Module::GetSymtab(bool can_create) {
 }
 
 uint32_t Module::GetSymtabState() {
+  // An object file that hasn't been loaded has no symbol table, so don't load
+  // it.
+  if (!m_did_load_objfile.load())
+    return eSymtabStateNone;
   if (ObjectFile *objfile = GetObjectFile())
     if (Symtab *symtab = objfile->GetSymtab(/*can_create=*/false))
       return symtab->GetState();
@@ -1296,6 +1301,12 @@ LockedPtr<ObjectFile> Module::GetObjectFileLocked() {
   return LockedPtr<ObjectFile>(m_mutex, GetObjectFile());
 }
 
+Address Module::GetObjectFileEntryPointAddress() {
+  if (ObjectFile *object_file = GetObjectFile())
+    return object_file->GetEntryPointAddress();
+  return Address();
+}
+
 LockedPtr<SectionList> Module::GetSectionListLocked() {
   return LockedPtr<SectionList>(m_mutex, GetSectionList());
 }
@@ -1330,16 +1341,18 @@ SectionList *Module::GetUnifiedSectionList() {
   return m_sections_up.get();
 }
 
-const Symbol *Module::FindFirstSymbolWithNameAndType(ConstString name,
+const Symbol *Module::FindFirstSymbolWithNameAndType(llvm::StringRef name,
                                                      SymbolType symbol_type) {
-  LLDB_SCOPED_TIMERF(
-      "Module::FindFirstSymbolWithNameAndType (name = %s, type = %i)",
-      name.AsCString(""), symbol_type);
+  LLDB_SCOPED_TIMERV(
+      "Module::FindFirstSymbolWithNameAndType (name = {0}, type = {1})", name,
+      symbol_type);
   if (Symtab *symtab = GetSymtab())
     return symtab->FindFirstSymbolWithNameAndType(
-        name, symbol_type, Symtab::eDebugAny, Symtab::eVisibilityAny);
+        ConstString(name), symbol_type, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
   return nullptr;
 }
+
 void Module::SymbolIndicesToSymbolContextList(
     Symtab *symtab, std::vector<uint32_t> &symbol_indexes,
     SymbolContextList &sc_list) {
@@ -1358,22 +1371,24 @@ void Module::SymbolIndicesToSymbolContextList(
   }
 }
 
-void Module::FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
+void Module::FindFunctionSymbols(llvm::StringRef name, uint32_t name_type_mask,
                                  SymbolContextList &sc_list) {
-  LLDB_SCOPED_TIMERF("Module::FindSymbolsFunctions (name = %s, mask = 0x%8.8x)",
-                     name.AsCString(""), name_type_mask);
+  LLDB_SCOPED_TIMERV(
+      "Module::FindSymbolsFunctions (name = {0}, mask = {1:x+8})", name,
+      name_type_mask);
   if (Symtab *symtab = GetSymtab())
-    symtab->FindFunctionSymbols(name, name_type_mask, sc_list);
+    symtab->FindFunctionSymbols(ConstString(name), name_type_mask, sc_list);
 }
 
-void Module::FindSymbolsWithNameAndType(ConstString name,
+void Module::FindSymbolsWithNameAndType(llvm::StringRef name,
                                         SymbolType symbol_type,
                                         SymbolContextList &sc_list) {
   // No need to protect this call using m_mutex all other method calls are
   // already thread safe.
   if (Symtab *symtab = GetSymtab()) {
     std::vector<uint32_t> symbol_indexes;
-    symtab->FindAllSymbolsWithNameAndType(name, symbol_type, symbol_indexes);
+    symtab->FindAllSymbolsWithNameAndType(ConstString(name), symbol_type,
+                                          symbol_indexes);
     SymbolIndicesToSymbolContextList(symtab, symbol_indexes, sc_list);
   }
 }
@@ -1404,7 +1419,7 @@ void Module::PreloadSymbols() {
     return;
 
   // Load the object file symbol table and any symbols from the SymbolFile that
-  // get appended using SymbolFile::AddSymbols(...).
+  // get appended using SymbolFile::AddOrModifySymbols(...).
   if (Symtab *symtab = sym_file->GetSymtab())
     symtab->PreloadSymbols();
 
@@ -1724,22 +1739,33 @@ std::string Module::GetCacheKey() {
 }
 
 DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  if (properties.GetLLDBIndexCacheForceDisable())
+    return nullptr;
   bool lldb_index_enabled = false;
-  if (ModuleList::GetGlobalModuleListProperties().GetEnableLLDBIndexCache() &&
-      (type == eLLDBIndexTypeSymtab || type == eLLDBIndexTypeDwarfIndex))
-    lldb_index_enabled = true;
-  if (ModuleList::GetGlobalModuleListProperties()
-          .GetEnableLLDBIndexCacheMemoryModules() &&
-      type == eLLDBIndexTypeMemoryModuleSymtab)
-    lldb_index_enabled = true;
+  switch (type) {
+  case eLLDBIndexTypeSymtab:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeSymtab();
+    break;
+  case eLLDBIndexTypeDwarfIndex:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeDwarfIndex();
+    break;
+  case eLLDBIndexTypeMemoryModuleSymtab:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeMemoryModuleSymtab();
+    break;
+  case eLLDBIndexTypeMemoryModuleHeaderBytes:
+    lldb_index_enabled =
+        properties.GetLLDBIndexCacheTypeMemoryModuleHeaderBytes();
+    break;
+  }
+
   if (!lldb_index_enabled)
     return nullptr;
   // NOTE: intentional leak so we don't crash if global destructor chain gets
   // called as other threads still use the result of this function
   static DataFileCache *g_data_file_cache =
-      new DataFileCache(ModuleList::GetGlobalModuleListProperties()
-                            .GetLLDBIndexCachePath()
-                            .GetPath());
+      new DataFileCache(properties.GetLLDBIndexCachePath().GetPath());
   return g_data_file_cache;
 }
 

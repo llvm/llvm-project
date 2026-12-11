@@ -21,9 +21,13 @@
 #include "hdr/types/off_t.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
+#include "src/__support/CPP/limits.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/error_or.h"
+#include "src/__support/libc_assert.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 #include "src/__support/threads/mutex.h"
 #include "src/__support/wchar/mbstate.h"
 
@@ -48,6 +52,8 @@ public:
   LIBC_INLINE File *get_next() const { return next; }
 
   static constexpr size_t DEFAULT_BUFFER_SIZE = 1024;
+  LIBC_INLINE_VAR static constexpr uint32_t MAX_BUFFER_SIZE =
+      static_cast<uint32_t>(cpp::numeric_limits<int32_t>::max());
 
   enum class Orientation : uint8_t { UNORIENTED, BYTE, WIDE };
 
@@ -60,6 +66,15 @@ public:
   // file position indicator.
   using SeekFunc = ErrorOr<off_t>(File *, off_t, int);
   using CloseFunc = int(File *);
+
+  // Exposes the platform I/O callbacks so a platform backend can positively
+  // identify which concrete File subclass an object is (e.g. distinguishing
+  // a LinuxFile from a CookieFile/MemoryFile) without needing RTTI. See
+  // is_linux_file() in the Linux backend for the concrete use.
+  LIBC_INLINE ReadFunc *get_read_func() const { return platform_read; }
+  LIBC_INLINE WriteFunc *get_write_func() const { return platform_write; }
+  LIBC_INLINE SeekFunc *get_seek_func() const { return platform_seek; }
+  LIBC_INLINE CloseFunc *get_close_func() const { return platform_close; }
 
   // This is a convenience RAII class to lock and unlock file objects.
   class FileLock {
@@ -74,6 +89,11 @@ public:
     LIBC_INLINE FileLock(FileLock &&) = delete;
   };
 
+protected:
+  // Compact 2-bit encoding of _IOFBF, _IOLBF, and _IONBF, independent of the
+  // integer values a host C library assigns to those macros.
+  enum class BufMode : uint8_t { FULL, LINE, NONE };
+
 private:
   enum class FileOp : uint8_t { NONE, READ, WRITE, SEEK };
 
@@ -85,15 +105,15 @@ private:
   SeekFunc *platform_seek;
   CloseFunc *platform_close;
 
-  uint8_t *buf;   // Pointer to the stream buffer for buffered streams
-  size_t bufsize; // Size of the buffer pointed to by |buf|.
+  uint8_t *buf;     // Pointer to the stream buffer for buffered streams
+  uint32_t bufsize; // Size of the buffer pointed to by |buf|.
 
   // Current read or write pointer.
-  size_t pos;
+  uint32_t pos;
 
   // When the buffer is used as a read buffer, read_limit is the upper limit
   // of the index to which the buffer can be read until.
-  size_t read_limit;
+  uint32_t read_limit;
 
   File *prev;
   File *next;
@@ -111,8 +131,8 @@ private:
 
   Mutex mutex;
 
-  // Buffering mode to used to buffer.
-  int8_t bufmode;
+  // Buffering mode used to buffer the stream.
+  BufMode bufmode : 2;
 
   // Represents the previous operation that was performed.
   FileOp prev_op : 2;
@@ -121,6 +141,10 @@ private:
   // If own_buf is true, the |buf| is owned by the stream and will be
   // free-ed when close method is called on the stream.
   bool own_buf : 1;
+  // If own_file is true, the File object itself is heap-allocated and will be
+  // deleted when close() runs. Static streams (stdin/stdout/stderr) set this
+  // to false.
+  bool own_file : 1;
   bool eof : 1;
   bool err : 1;
 
@@ -145,6 +169,25 @@ protected:
     adjust_buf();
   }
 
+  LIBC_INLINE constexpr bool owns_file() const { return own_file; }
+  LIBC_INLINE constexpr uint32_t get_bufsize() const { return bufsize; }
+
+  LIBC_INLINE constexpr BufMode get_bufmode() const { return bufmode; }
+
+  LIBC_INLINE static constexpr cpp::optional<BufMode>
+  parse_bufmode(int buffer_mode) {
+    switch (buffer_mode) {
+    case _IOFBF:
+      return BufMode::FULL;
+    case _IOLBF:
+      return BufMode::LINE;
+    case _IONBF:
+      return BufMode::NONE;
+    default:
+      return cpp::nullopt;
+    }
+  }
+
 public:
   // We want this constructor to be constexpr so that global file objects
   // like stdout do not require invocation of the constructor which can
@@ -152,18 +195,23 @@ public:
   // we will assume that the |buffer| and |buffer_size| argument are
   // meaningful - that is, |buffer| is nullptr if and only if |buffer_size|
   // is zero. This way, we will not have to employ the semantics of
-  // the set_buffer method and allocate a buffer.
+  // the set_buffer method and allocate a buffer. Usable |buffer_size| is
+  // clamped to MAX_BUFFER_SIZE, and |buffer_mode| must be one of _IOFBF,
+  // _IOLBF, or _IONBF (asserted when assertions are enabled, falling back to
+  // unbuffered otherwise).
   LIBC_INLINE constexpr File(WriteFunc *wf, ReadFunc *rf, SeekFunc *sf,
                              CloseFunc *cf, uint8_t *buffer, size_t buffer_size,
-                             int buffer_mode, bool owned, FileMode mode)
+                             int buffer_mode, bool owned, FileMode mode,
+                             bool owned_file = true)
       : platform_write(wf), platform_read(rf), platform_seek(sf),
-        platform_close(cf), buf(buffer), bufsize(buffer_size), pos(0),
-        read_limit(0), prev(nullptr), next(nullptr), mbstate(), mode(mode),
-        ungetc_buf{}, mutex(/*timed=*/false, /*recursive=*/false,
-                            /*robust=*/false, /*pshared=*/false),
-        bufmode(static_cast<int8_t>(buffer_mode)), prev_op(FileOp::NONE),
-        orientation(Orientation::UNORIENTED), own_buf(owned), eof(false),
-        err(false) {
+        platform_close(cf), buf(buffer),
+        bufsize(clamp_buffer_size(buffer_size)), pos(0), read_limit(0),
+        prev(nullptr), next(nullptr), mbstate(), mode(mode), ungetc_buf{},
+        mutex(/*timed=*/false, /*recursive=*/true,
+              /*robust=*/false, /*pshared=*/false),
+        bufmode(init_bufmode(buffer_mode)), prev_op(FileOp::NONE),
+        orientation(Orientation::UNORIENTED), own_buf(owned),
+        own_file(owned_file), eof(false), err(false) {
     adjust_buf();
   }
 
@@ -260,24 +308,22 @@ public:
   // Closes the file stream and frees up all resources owned by it.
   int close();
 
-  // Sets the internal buffer to |buffer| with buffering mode |mode|.
-  // |size| is the size of |buffer|. If |size| is non-zero, but |buffer|
-  // is nullptr, then a buffer owned by this file will be allocated.
-  // Else, |buffer| will not be owned by this file.
+  // Sets the internal buffer to |buffer| with buffering mode |buffer_mode|.
+  // |size| is the size of |buffer|. If |size| is non-zero and |buffer| is
+  // nullptr, a buffer owned by this file will be allocated; otherwise |buffer|
+  // is caller-owned and its usable size is clamped to MAX_BUFFER_SIZE.
   //
-  // Will return zero on success, or an error value on failure. Will fail
-  // if:
-  //   1. |buffer| is not a nullptr but |size| is zero.
-  //   2. |buffer_mode| is not one of _IOLBF, IOFBF or _IONBF.
-  //   3. If an allocation was required but the allocation failed.
-  // For cases 1 and 2, the error returned in EINVAL. For case 3, error returned
-  // is ENOMEM.
+  // Returns 0 on success, EINVAL if |buffer| is non-null with zero |size| or
+  // |buffer_mode| is not one of _IOLBF, _IOFBF, or _IONBF, or ENOMEM if an
+  // allocation is required and |size| exceeds MAX_BUFFER_SIZE or fails.
   int set_buffer(void *buffer, size_t size, int buffer_mode);
 
   LIBC_INLINE void lock() { mutex.lock(); }
   LIBC_INLINE void unlock() { mutex.unlock(); }
 
   LIBC_INLINE bool error_unlocked() const { return err; }
+
+  LIBC_INLINE void set_error_unlocked() { err = true; }
 
   LIBC_INLINE bool error() {
     FileLock l(this);
@@ -336,7 +382,25 @@ private:
 
   FileIOResult read_unlocked_fbf(uint8_t *data, size_t len);
   FileIOResult read_unlocked_nbf(uint8_t *data, size_t len);
+  FileIOResult read_from_platform(uint8_t *dst, size_t min_bytes,
+                                  size_t max_bytes);
   size_t copy_data_from_buf(uint8_t *data, size_t len);
+
+  LIBC_INLINE static constexpr BufMode init_bufmode(int buffer_mode) {
+    cpp::optional<BufMode> parsed = parse_bufmode(buffer_mode);
+    LIBC_ASSERT(parsed.has_value() && "invalid buffer mode");
+    return parsed.value_or(BufMode::NONE);
+  }
+
+  LIBC_INLINE static constexpr bool exceeds_max_buffer_size(size_t size) {
+    return size > MAX_BUFFER_SIZE;
+  }
+
+  LIBC_INLINE static constexpr uint32_t clamp_buffer_size(size_t size) {
+    if (LIBC_UNLIKELY(exceeds_max_buffer_size(size)))
+      return MAX_BUFFER_SIZE;
+    return static_cast<uint32_t>(size);
+  }
 
   LIBC_INLINE constexpr void adjust_buf() {
     if (read_allowed() && (buf == nullptr || bufsize == 0)) {
@@ -355,7 +419,7 @@ private:
       // So, all of the above cases, having a single ungetc buffer does not
       // affect the behavior experienced by the user.
       buf = ungetc_buf;
-      bufsize = sizeof(ungetc_buf);
+      bufsize = static_cast<uint32_t>(sizeof(ungetc_buf));
       own_buf = false; // We shouldn't call free on |buf| when closing the file.
     }
   }
@@ -376,7 +440,7 @@ int reopenfile_unlocked(File *f, const char *path, const char *mode);
 
 // The platform_file library should implement it if it relevant for that
 // platform.
-int get_fileno(File *f);
+ErrorOr<int> get_fileno(File *f);
 
 } // namespace LIBC_NAMESPACE_DECL
 

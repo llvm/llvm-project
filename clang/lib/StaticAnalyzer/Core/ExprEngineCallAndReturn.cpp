@@ -15,6 +15,7 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/Analysis/Analyses/LiveVariables.h"
 #include "clang/Analysis/ConstructionContext.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
@@ -370,7 +371,8 @@ void ExprEngine::processCallExit(ExplodedNode *CEBNode) {
   // stay the same within a single call to dispatchWorkItem.
   resetCurrStackFrameAndBlock();
   setCurrStackFrameAndBlock(CallerSF, CalleeSF->getCallSiteBlock());
-  SaveAndRestore CBISave(currStmtIdx, CalleeSF->getIndex());
+  SaveAndRestore CalleeStmtIDSave{CurrStmtIdx,
+                                  std::optional(CalleeSF->getIndex())};
 
   for (ExplodedNode *N : CleanedNodes) {
     // Step 4: Generate the CallExitEnd node.
@@ -533,7 +535,7 @@ void ExprEngine::inlineCall(WorkList *WList, const CallEvent &Call,
   AnalysisDeclContext *CalleeADC = AMgr.getAnalysisDeclContext(D);
   const StackFrame *CalleeSF = CalleeADC->getStackFrame(
       CallerSF, BlockInvocationData, CallE, getCurrBlock(),
-      getNumVisitedCurrent(), currStmtIdx);
+      getNumVisitedCurrent(), *CurrStmtIdx);
 
   CallEnter Loc(CallE, CalleeSF, CallerSF);
 
