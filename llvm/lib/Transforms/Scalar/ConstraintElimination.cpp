@@ -2198,7 +2198,7 @@ static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
 /// same signedness as \p Pred across their respective operands.
 static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
                                  ConstraintInfo &Info) {
-  if (!A->getType()->isIntegerTy())
+  if (!A->getType()->isIntOrPtrTy())
     return false;
 
   // Canonicalize to "<" and "<=".

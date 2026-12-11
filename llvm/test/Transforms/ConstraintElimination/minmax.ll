@@ -1876,3 +1876,24 @@ entry:
   %r = icmp sle i32 %s4, %e
   ret i1 %r
 }
+
+define i1 @umin_gep_idx_ult_ptr(ptr %p, i64 %x, i64 %y, ptr %e) {
+; CHECK-LABEL: define i1 @umin_gep_idx_ult_ptr
+; CHECK-SAME: (ptr [[P:%.*]], i64 [[X:%.*]], i64 [[Y:%.*]], ptr [[E:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CX:%.*]] = getelementptr nuw i8, ptr [[P]], i64 [[X]]
+; CHECK-NEXT:    [[C_X:%.*]] = icmp ule ptr [[CX]], [[E]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C_X]])
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.umin.i64(i64 [[X]], i64 [[Y]])
+; CHECK-NEXT:    [[G:%.*]] = getelementptr nuw i8, ptr [[P]], i64 [[M]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %cx = getelementptr nuw i8, ptr %p, i64 %x
+  %c.x = icmp ule ptr %cx, %e
+  call void @llvm.assume(i1 %c.x)
+  %m = call i64 @llvm.umin.i64(i64 %x, i64 %y)
+  %g = getelementptr nuw i8, ptr %p, i64 %m
+  %r = icmp ule ptr %g, %e
+  ret i1 %r
+}
