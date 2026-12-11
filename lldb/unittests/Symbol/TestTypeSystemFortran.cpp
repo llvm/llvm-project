@@ -344,13 +344,13 @@ TEST_F(TestTypeSystemFortran, TestFortranFunctions) {
 }
 TEST_F(TestTypeSystemFortran, TestEncodingAndFormat) {
   CompilerType logical_type =
-      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_boolean, 32, ConstString());
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_boolean, 32, "");
   CompilerType int_type =
-      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_signed, 32, ConstString());
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_signed, 32, "");
   CompilerType real_type =
-      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, ConstString());
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, "");
   CompilerType complex_type = m_ast->CreateBaseType(
-      llvm::dwarf::DW_ATE_complex_float, 64, ConstString());
+      llvm::dwarf::DW_ATE_complex_float, 64, "");
 
   EXPECT_EQ(logical_type.GetEncoding(), eEncodingUint);
   EXPECT_EQ(int_type.GetEncoding(), eEncodingSint);
@@ -365,17 +365,17 @@ TEST_F(TestTypeSystemFortran, TestEncodingAndFormat) {
 
 TEST_F(TestTypeSystemFortran, TestGetTypeInfo) {
   CompilerType int_type =
-      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_signed, 32, ConstString());
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_signed, 32, "");
   CompilerType real_type =
-      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, ConstString());
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, "");
   CompilerType complex_type = m_ast->CreateBaseType(
-      llvm::dwarf::DW_ATE_complex_float, 64, ConstString());
+      llvm::dwarf::DW_ATE_complex_float, 64, "");
   CompilerType logical_type =
-      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_boolean, 32, ConstString());
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_boolean, 32, "");
   llvm::SmallVector<CompilerType, 0> parameters;
   llvm::SmallVector<llvm::StringRef, 0> parameter_names;
   CompilerType function_type = m_ast->CreateFortranFunction(
-      ConstString("test_func"), parameters, parameter_names, complex_type);
+      "test_func", parameters, parameter_names, complex_type);
   uint32_t int_flags = int_type.GetTypeInfo();
   EXPECT_TRUE(int_flags & eTypeIsBuiltIn);
   EXPECT_TRUE(int_flags & eTypeHasValue);

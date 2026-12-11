@@ -7,7 +7,7 @@ program frameVariable
   complex(KIND=8)  :: num_complex
 
   num_int    = 152
-  num_real   = 2.718281828459045
+  num_real   = 2.71828
   num_logical = .TRUE.
   num_complex = (1.3_8, 2.25_8)
 

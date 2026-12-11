@@ -90,7 +90,7 @@ static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
   // We check the least significant bit because:
   // ifx treats odd numbers as true and even numbers as false.
   // gfortran and Flang emit 0 for false and 1 for true.
-  s << ((val & 1) != 0 ? ".TRUE." : ".FALSE.");
+  s << ((val & 1) ? ".TRUE." : ".FALSE.");
   return true;
 }
 

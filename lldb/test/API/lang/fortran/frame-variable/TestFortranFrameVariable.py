@@ -9,7 +9,7 @@ from lldbsuite.test.lldbtest import *
 import lldb
 
 
-@skipIfNoFortranCompiler
+@requiresFortranCompiler
 class FortranTestFrameVariable(TestBase):
     def test_fortran_frame_variable(self):
         """Tests if frame variable outputs the expected results."""
