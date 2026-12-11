@@ -1122,8 +1122,8 @@ entry:
   ret i1 %r
 }
 
-define i1 @smax_unsigned_query_not_split(i32 %a, i32 %b, i32 %c) {
-; CHECK-LABEL: define i1 @smax_unsigned_query_not_split
+define i1 @smax_unsigned_query_all_operands(i32 %a, i32 %b, i32 %c) {
+; CHECK-LABEL: define i1 @smax_unsigned_query_all_operands
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[AC:%.*]] = icmp ule i32 [[A]], [[C]]
@@ -1131,8 +1131,7 @@ define i1 @smax_unsigned_query_not_split(i32 %a, i32 %b, i32 %c) {
 ; CHECK-NEXT:    [[BC:%.*]] = icmp ule i32 [[B]], [[C]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[BC]])
 ; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[A]], i32 [[B]])
-; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[M]], [[C]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 true
 ;
 entry:
   %ac = icmp ule i32 %a, %c
@@ -1534,10 +1533,8 @@ entry:
   ret i1 %r
 }
 
-; An smax is not the maximum in the unsigned order, so an unsigned query must
-; not split it.
-define i1 @smax_plus_umax_unsigned_query_not_split(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
-; CHECK-LABEL: define i1 @smax_plus_umax_unsigned_query_not_split
+define i1 @smax_plus_umax_unsigned_query_all_operands(i32 noundef %a, i32 noundef %b, i32 noundef %c, i32 noundef %d, i32 noundef %e) {
+; CHECK-LABEL: define i1 @smax_plus_umax_unsigned_query_all_operands
 ; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[C:%.*]], i32 noundef [[D:%.*]], i32 noundef [[E:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[M1:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 [[B]])
@@ -1549,8 +1546,7 @@ define i1 @smax_plus_umax_unsigned_query_not_split(i32 noundef %a, i32 noundef %
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[DM_E]])
 ; CHECK-NEXT:    [[M2:%.*]] = call i32 @llvm.smax.i32(i32 [[C]], i32 [[D]])
 ; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M1]], [[M2]]
-; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[S]], [[E]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 true
 ;
 entry:
   %m1 = call i32 @llvm.umax.i32(i32 %a, i32 %b)

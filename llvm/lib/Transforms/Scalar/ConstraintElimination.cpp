@@ -2194,8 +2194,8 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
 /// expression.
 static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
 
-/// Checks the relation \p A \p Pred \p B, splitting min/max results of the
-/// same signedness as \p Pred across their respective operands.
+/// Checks the relation \p A \p Pred \p B, splitting min/max results across
+/// their respective operands.
 static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
                                  ConstraintInfo &Info) {
   if (!A->getType()->isIntOrPtrTy())
@@ -2222,7 +2222,7 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
   SmallPtrSet<Value *, 4> TriedMinMax;
   for (const DecompEntry &E : D.Vars) {
     auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
-    if (!MM || MM->isSigned() != IsSigned || !TriedMinMax.insert(MM).second)
+    if (!MM || !TriedMinMax.insert(MM).second)
       continue;
     if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
       return false;
@@ -2246,8 +2246,14 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
       return !R.empty() && R.back().Id <= Value2Index.size() &&
              Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
     };
-    if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
-                                           : any_of(MM->args(), IsKnown))
+    // The intrinsic's result is always one of the operands: if the min/max is
+    // ordered like the query and its smaller/larger operand (respectively)
+    // is the one that helps prove the relation, then that one operand suffices.
+    // Otherwise the result cold be any operand, thus every operand must satisfy
+    // the relation.
+    if ((MM->isSigned() != IsSigned || MM->isMax() == (Coefficient > 0))
+            ? all_of(MM->args(), IsKnown)
+            : any_of(MM->args(), IsKnown))
       return true;
   }
 
