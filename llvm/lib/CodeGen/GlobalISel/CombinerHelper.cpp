@@ -2076,6 +2076,7 @@ void CombinerHelper::applyShiftOfShiftedLogic(
   // build shift2. So, if we erase MatchInfo.Shift2 at the end, actually we
   // remove old shift1. And it will cause crash later. So erase it earlier to
   // avoid the crash.
+  salvageDebugInfo(MRI, *MatchInfo.Shift2);
   MatchInfo.Shift2->eraseFromParent();
 
   Register Shift2Const = MI.getOperand(2).getReg();
@@ -2088,6 +2089,7 @@ void CombinerHelper::applyShiftOfShiftedLogic(
   Builder.buildInstr(MatchInfo.Logic->getOpcode(), {Dest}, {Shift1, Shift2});
 
   // This was one use so it's safe to remove it.
+  salvageDebugInfo(MRI, *MatchInfo.Logic);
   MatchInfo.Logic->eraseFromParent();
 
   MI.eraseFromParent();
