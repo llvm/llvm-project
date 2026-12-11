@@ -23,7 +23,7 @@ There is no distinction made between support in the Parser/Semantics and the MLI
 Note: The two major missing features in Flang at present are coarrays and parameterized derived types (PDTs) with length type parameters.
 
 Note: While the `-std=` flag accepts `f2018`, `f2023`, and `f2028` as
-arugments, these standard flags are not strict, and do not disable any
+arguments, these standard flags are not strict, and do not disable any
 features.  These standard flags will, on a best-effort basis, issue warnings
 when features not in the specified standard are used.  For example, the first
 implemented difference between the standard flags is that `-std=f2018` will
