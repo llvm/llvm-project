@@ -14,8 +14,6 @@
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Value.h"
 #include "clang/Basic/Cuda.h"
-#include "clang/Basic/SourceManager.h"
-#include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TargetCXXABI.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/Dialect/Builder/CIRBaseBuilder.h"
@@ -26,7 +24,6 @@
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/Interfaces/ASTAttrInterfaces.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -42,10 +39,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_LOWERINGPREPARE
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 static SmallString<128> getTransformedFileName(mlir::ModuleOp mlirModule) {
   SmallString<128> fileName;
@@ -176,10 +171,12 @@ struct LoweringPreparePass
   /// Materialize global ctor/dtor list
   void buildGlobalCtorDtorList();
 
+  /// Init and cleanup functions pass \p hasDefaultFuncAttrs true.
   cir::FuncOp buildRuntimeFunction(
       mlir::OpBuilder &builder, llvm::StringRef name, mlir::Location loc,
       cir::FuncType type,
-      cir::GlobalLinkageKind linkage = cir::GlobalLinkageKind::ExternalLinkage);
+      cir::GlobalLinkageKind linkage = cir::GlobalLinkageKind::ExternalLinkage,
+      bool hasDefaultFuncAttrs = false);
 
   cir::GlobalOp getOrCreateRuntimeVariable(
       mlir::OpBuilder &builder, llvm::StringRef name, mlir::Location loc,
@@ -656,7 +653,8 @@ cir::GlobalOp LoweringPreparePass::getOrCreateRuntimeVariable(
 
 cir::FuncOp LoweringPreparePass::buildRuntimeFunction(
     mlir::OpBuilder &builder, llvm::StringRef name, mlir::Location loc,
-    cir::FuncType type, cir::GlobalLinkageKind linkage) {
+    cir::FuncType type, cir::GlobalLinkageKind linkage,
+    bool hasDefaultFuncAttrs) {
   cir::FuncOp f = dyn_cast_or_null<FuncOp>(SymbolTable::lookupNearestSymbolFrom(
       mlirModule, StringAttr::get(mlirModule->getContext(), name)));
   if (!f) {
@@ -665,6 +663,19 @@ cir::FuncOp LoweringPreparePass::buildRuntimeFunction(
         cir::GlobalLinkageKindAttr::get(builder.getContext(), linkage));
     mlir::SymbolTable::setSymbolVisibility(
         f, mlir::SymbolTable::Visibility::Private);
+    if (!hasDefaultFuncAttrs) {
+      f->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
+                 builder.getUnitAttr());
+    } else {
+      // Give the function the TU-wide target-cpu/target-features that CIRGen
+      // recorded on the module, as classic codegen does for every function.
+      for (llvm::StringRef name :
+           {cir::CIRDialect::getTargetCPUAttrName(),
+            cir::CIRDialect::getTuneCPUAttrName(),
+            cir::CIRDialect::getTargetFeaturesAttrName()})
+        if (mlir::Attribute attr = mlirModule->getAttr(name))
+          f->setAttr(name, attr);
+    }
 
     assert(!cir::MissingFeatures::opFuncExtraAttrs());
   }
@@ -1014,6 +1025,7 @@ static mlir::Value lowerComplexFDiv(LoweringPreparePass &pass,
                                     mlir::Value rhsReal, mlir::Value rhsImag,
                                     mlir::MLIRContext &mlirCx,
                                     const clang::TargetInfo &targetInfo) {
+  assert(!cir::MissingFeatures::fpConstraints());
   cir::ComplexType complexTy = op.getType();
   cir::ComplexRangeKind range = op.getRange();
   switch (range) {
@@ -1147,6 +1159,7 @@ static mlir::Value lowerComplexFMul(LoweringPreparePass &pass,
     return algebraicResult;
 
   assert(!cir::MissingFeatures::fastMathFlags());
+  assert(!cir::MissingFeatures::fpConstraints());
 
   // Check whether the real part and the imaginary part of the result are both
   // NaN. If so, emit a library call to compute the multiplication instead.
@@ -1247,7 +1260,8 @@ LoweringPreparePass::buildGlobalArrayDtorFunc(CIRBaseBuilderTy &builder,
       cir::FuncType::get({builder.getVoidPtrTy()}, builder.getVoidTy());
   cir::FuncOp dtorFunc =
       buildRuntimeFunction(builder, fnName, op->getLoc(), fnType,
-                           cir::GlobalLinkageKind::InternalLinkage);
+                           cir::GlobalLinkageKind::InternalLinkage,
+                           /*hasDefaultFuncAttrs=*/true);
 
   SmallVector<mlir::NamedAttribute> paramAttrs;
   paramAttrs.push_back(
@@ -1416,7 +1430,8 @@ LoweringPreparePass::buildCXXGlobalVarDeclInitFunc(cir::GlobalOp op) {
   cir::VoidType voidTy = builder.getVoidTy();
   auto fnType = cir::FuncType::get({}, voidTy);
   FuncOp f = buildRuntimeFunction(builder, fnName, op.getLoc(), fnType,
-                                  cir::GlobalLinkageKind::InternalLinkage);
+                                  cir::GlobalLinkageKind::InternalLinkage,
+                                  /*hasDefaultFuncAttrs=*/true);
 
   // Forward the constrained floating-point marker recorded on the global by
   // CodeGen onto the generated initializer function. The marker on the global
@@ -1555,7 +1570,8 @@ cir::FuncOp LoweringPreparePass::getTlsInitFn() {
   mlir::Location loc = mlirModule.getLoc();
   auto fnType = builder.getVoidFnTy();
   return buildRuntimeFunction(builder, "__tls_init", loc, fnType,
-                              cir::GlobalLinkageKind::InternalLinkage);
+                              cir::GlobalLinkageKind::InternalLinkage,
+                              /*hasDefaultFuncAttrs=*/true);
 }
 
 cir::GlobalOp LoweringPreparePass::createGuardGlobalOp(
@@ -2250,8 +2266,9 @@ cir::FuncOp LoweringPreparePass::buildGlobalInitCallerFunc(
   CIRBaseBuilderTy builder(getContext());
   builder.setInsertionPointToEnd(&mlirModule.getBodyRegion().back());
   auto fnType = cir::FuncType::get({}, builder.getVoidTy());
-  cir::FuncOp fn = buildRuntimeFunction(builder, fnName, mlirModule.getLoc(),
-                                        fnType, linkage);
+  cir::FuncOp fn =
+      buildRuntimeFunction(builder, fnName, mlirModule.getLoc(), fnType,
+                           linkage, /*hasDefaultFuncAttrs=*/true);
   builder.setInsertionPointToStart(fn.addEntryBlock());
   mlir::Location loc = fn.getLoc();
   auto emitCalls = [&] {
@@ -2395,13 +2412,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
   mlir::Value begin, end;
   if (isDynamic) {
     begin = addr;
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements,
+                                   /*in_bounds=*/true);
   } else {
     mlir::Value endOffsetVal =
         builder.getUnsignedInt(loc, arrayLen, sizeTypeSize);
     begin = cir::CastOp::create(builder, loc, eltTy,
                                 cir::CastKind::array_to_ptrdecay, addr);
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal,
+                                   /*in_bounds=*/true);
   }
 
   mlir::Value start = isCtor ? begin : end;
@@ -2485,13 +2504,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
           if (isCtor) {
             cloneRegionBodyInto(bodyBlock, currentElement);
             mlir::Value stride = builder.getUnsignedInt(loc, 1, sizeTypeSize);
-            auto nextElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto nextElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, nextElement, tmpAddr);
           } else {
             mlir::Value stride = builder.getSignedInt(loc, -1, sizeTypeSize);
-            auto prevElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto prevElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, prevElement, tmpAddr);
             cloneRegionBodyInto(bodyBlock, prevElement);
           }
@@ -2530,8 +2551,8 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
                       auto el = cir::LoadOp::create(b, loc, eltTy, tmpAddr);
                       mlir::Value negOne =
                           builder.getSignedInt(loc, -1, sizeTypeSize);
-                      auto prev = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                           el, negOne);
+                      auto prev = cir::PtrStrideOp::create(
+                          builder, loc, eltTy, el, negOne, /*in_bounds=*/true);
                       builder.createStore(loc, prev, tmpAddr);
                       cloneRegionBodyInto(partialDtorBlock, prev);
                       builder.createYield(loc);
@@ -2702,6 +2723,13 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
 
   mlir::TypedAttr constant = constOp.getValue();
 
+  // A poison or undef aggregate has no bytes to copy, so there is nothing to
+  // materialize in a global. CallConvLowering emits such stores for ignored
+  // and empty-record arguments after this pass has run; leaving them alone
+  // keeps a rerun of the pipeline from rewriting them into a copy.
+  if (mlir::isa<cir::PoisonAttr, cir::UndefAttr>(constant))
+    return;
+
   // OG implements several optimization tiers for constant aggregate
   // initialization. For now we always create a global constant + memcpy
   // (shouldCreateMemCpyFromGlobal). Future work can add the intermediate
@@ -2716,8 +2744,10 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
     return;
   llvm::StringRef funcName = func.getSymName();
 
-  // Get variable name from the alloca.
-  llvm::StringRef varName = alloca.getName();
+  // Get variable name from the alloca. The unnamed return slot keeps the
+  // `__retval` name it had before it was marked.
+  llvm::StringRef varName =
+      alloca.getReturnSlot() ? llvm::StringRef("__retval") : alloca.getName();
 
   // Build base name: __const.<func>.<var>
   std::string baseName = ("__const." + funcName + "." + varName).str();
@@ -2739,7 +2769,7 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
   cir::CopyOp copyOp = builder.createCopy(op.getAddr(), globalPtr);
 
   cir::CIRDataLayout dataLayout(mlirModule);
-  uint64_t naturalAlign = dataLayout.getABITypeAlign(ty).value();
+  uint64_t naturalAlign = dataLayout.getTypeLanguageAlignment(ty);
   if (alloca.getAlignment() != naturalAlign)
     copyOp.setDstAlignment(alloca.getAlignment());
   uint64_t srcAlign = gv.getAlignment().value_or(naturalAlign);
@@ -2853,6 +2883,17 @@ static std::string addUnderscoredPrefix(llvm::StringRef prefix,
   return ("__" + prefix + name).str();
 }
 
+/// Exclude a compiler-generated global from sanitizer instrumentation.
+static void disableSanitizerForGlobal(cir::GlobalOp gv,
+                                      const clang::SanitizerSet &sanitize) {
+  bool noAddress = sanitize.hasOneOf(clang::SanitizerKind::Address |
+                                     clang::SanitizerKind::KernelAddress);
+  bool noHWAddress = sanitize.has(clang::SanitizerKind::HWAddress);
+  if (noAddress || noHWAddress)
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        gv.getContext(), noAddress, noHWAddress));
+}
+
 /// Creates a global constructor function for the module:
 ///
 /// For CUDA:
@@ -2947,6 +2988,7 @@ void LoweringPreparePass::buildCUDAModuleCtor() {
       builder, loc, fatbinWrapperName, fatbinWrapperType,
       /*isConstant=*/true, {}, GlobalLinkageKind::PrivateLinkage);
   fatbinWrapper.setSection(fatbinSectionName);
+  disableSanitizerForGlobal(fatbinWrapper, getLangOpts().Sanitize);
 
   constexpr unsigned cudaFatMagic = 0x466243b1;
   constexpr unsigned hipFatMagic = 0x48495046;

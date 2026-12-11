@@ -24,14 +24,17 @@ namespace cir {
 namespace direct {
 
 struct LLVMBlockAddressInfo;
+struct LLVMAnnotationGlobals;
+struct LLVMTBAALowering;
 
 /// Convert a CIR attribute to an LLVM value, or return null on failure.
 /// May use the datalayout for lowering attributes to-be-stored in memory. When
 /// the attribute may contain block address attributes, `blockInfoAddr` is used
-/// to resolve them.
+/// to resolve them. Symbol references are resolved in the nearest symbol table
+/// of `symbolScope`.
 mlir::Value
 lowerCirAttrAsValue(mlir::Location parentLoc, mlir::ModuleOp parentModule,
-                    mlir::Attribute attr,
+                    mlir::Operation *symbolScope, mlir::Attribute attr,
                     mlir::ConversionPatternRewriter &rewriter,
                     mlir::SymbolTableCollection &symbolTables,
                     const mlir::TypeConverter *converter,
@@ -98,11 +101,29 @@ mlir::LogicalResult lowerToConstrainedFPIntrinsic(
     mlir::LLVM::FastmathFlags fastmathFlags = {});
 
 template <typename LLVMOp>
+mlir::LogicalResult lowerFPOp(mlir::Operation *op, mlir::ValueRange operands,
+                              cir::FastMathFlagsAttr fastmath,
+                              const mlir::TypeConverter &typeConverter,
+                              mlir::ConversionPatternRewriter &rewriter);
+
+template <typename LLVMOp>
 mlir::LogicalResult lowerConstrainableFPOp(
     mlir::Operation *op, mlir::ValueRange operands, cir::FenvAttr fenv,
     cir::FastMathFlagsAttr fastmath, const mlir::TypeConverter &typeConverter,
     mlir::ConversionPatternRewriter &rewriter,
     llvm::StringRef constrainedMnemonic, bool hasRoundingMode);
+
+// Convert the value of a CIR attribute or property to the LLVM property that
+// a generated lowering forwards it to (`llvmOpProps`). The overload is picked
+// by the C++ type of the CIR value.
+mlir::LLVM::IntegerOverflowFlags
+convertToLLVMProperty(mlir::MLIRContext *ctx, cir::OverflowFlags flags);
+mlir::LLVM::FastmathFlagsAttr
+convertToLLVMProperty(mlir::MLIRContext *ctx,
+                      std::optional<cir::FastMathFlags> flags);
+mlir::IntegerAttr convertToLLVMProperty(mlir::MLIRContext *ctx,
+                                        cir::FPClassTest flags);
+mlir::IntegerAttr convertToLLVMProperty(mlir::MLIRContext *ctx, bool flag);
 
 #define GET_LLVM_LOWERING_PATTERNS
 #include "clang/CIR/Dialect/IR/CIRLowering.inc"

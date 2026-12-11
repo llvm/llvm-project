@@ -17,7 +17,7 @@
 #include "csan_defs.h"
 #include "sanitizer_common/sanitizer_internal_defs.h"
 
-#if !defined(__has_builtin) || !__has_builtin(__scoped_atomic_load_n)
+#if !__has_builtin(__scoped_atomic_load_n)
 #define CSAN_DEFINED_SCOPED_ATOMICS
 #define __scoped_atomic_load_n(P, Order, Scope) __atomic_load_n(P, Order)
 #define __scoped_atomic_store_n(P, V, Order, Scope)                            \
@@ -138,7 +138,7 @@ public:
                u32 &PeerSize) const {
     u64 Old = __scoped_atomic_exchange_n(
         Watchpoint, ConsumedMask, __ATOMIC_RELAXED, __MEMORY_SCOPE_DEVICE);
-    Peer = reinterpret_cast<void *>(Old & AddressMask);
+    Peer = reinterpret_cast<void *>(static_cast<uptr>(Old & AddressMask));
     PeerAccess = (Old & WriteMask) ? CSAN_ACCESS_WRITE : 0;
     PeerSize = (Old & SizeMask) >> AddressBits;
     return !(Old & ConsumedMask);

@@ -435,14 +435,14 @@ static void addDependentLibrary(Ctx &ctx, StringRef specifier,
 // Record the membership of a section group so that in the garbage collection
 // pass, section group members are kept or discarded as a unit.
 template <class ELFT>
-static void handleSectionGroup(ArrayRef<InputSectionBase *> sections,
+static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSectionBase *> sections,
                                ArrayRef<typename ELFT::Word> entries) {
   bool hasAlloc = false;
   for (uint32_t index : entries.slice(1)) {
     if (index >= sections.size())
       return;
     if (InputSectionBase *s = sections[index])
-      if (s != &InputSection::discarded && s->flags & SHF_ALLOC)
+      if (s != ctx.discardedSec && s->flags & SHF_ALLOC)
         hasAlloc = true;
   }
 
@@ -458,7 +458,7 @@ static void handleSectionGroup(ArrayRef<InputSectionBase *> sections,
   InputSectionBase *prev = nullptr;
   for (uint32_t index : entries.slice(1)) {
     InputSectionBase *s = sections[index];
-    if (!s || s == &InputSection::discarded)
+    if (!s || s == ctx.discardedSec)
       continue;
     if (prev)
       prev->nextInSectionGroup = s;
@@ -663,15 +663,15 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
       if (keepGroup) {
         keptGroups.push_back(i);
         if (!ctx.arg.resolveGroups)
-          sections[i] = createInputSection(
-              i, sec, check(obj.getSectionName(sec, shstrtab)));
+          sections[i] = makeThreadLocal<InputSection>(
+              *this, sec, check(obj.getSectionName(sec, shstrtab)));
       } else {
         // Otherwise, discard group members.
         for (uint32_t secIndex : entries.slice(1)) {
           if (secIndex >= size)
             Fatal(ctx) << this
                        << ": invalid section index in group: " << secIndex;
-          sections[secIndex] = &InputSection::discarded;
+          sections[secIndex] = ctx.discardedSec;
         }
       }
       continue;
@@ -693,13 +693,13 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
           d += s.size() + 1;
         }
       }
-      sections[i] = &InputSection::discarded;
+      sections[i] = ctx.discardedSec;
       continue;
     }
 
     if (sec.sh_type == SHT_LLVM_DYNDBG_ELF) {
       if (check(obj.getSectionName(sec, shstrtab)) == dynDbgSecName) {
-        sections[i] = &InputSection::discarded;
+        sections[i] = ctx.discardedSec;
         dynDbgSec = std::make_unique<InputSection>(*this, sec, dynDbgSecName);
         ctx.hasDynDbg = true;
       }
@@ -713,7 +713,7 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
         ArrayRef<uint8_t> contents =
             check(this->getObj().getSectionContents(sec));
         StringRef name = check(obj.getSectionName(sec, shstrtab));
-        sections[i] = &InputSection::discarded;
+        sections[i] = ctx.discardedSec;
         if (Error e = attributes.parse(contents, ekind == ELF32LEKind
                                                      ? llvm::endianness::little
                                                      : llvm::endianness::big)) {
@@ -742,7 +742,7 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
       // static executables.
       if (sec.sh_type == SHT_AARCH64_MEMTAG_GLOBALS_STATIC &&
           !canHaveMemtagGlobals(ctx))
-        sections[i] = &InputSection::discarded;
+        sections[i] = ctx.discardedSec;
       break;
     }
   }
@@ -830,8 +830,7 @@ static bool isKnownSpecificSectionType(uint32_t t, uint32_t flags) {
 }
 
 template <class ELFT>
-void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
-                                       const llvm::object::ELFFile<ELFT> &obj) {
+void ObjFile<ELFT>::initializeSections(const llvm::object::ELFFile<ELFT> &obj) {
   ArrayRef<Elf_Shdr> objSections = getELFShdrs<ELFT>();
   StringRef shstrtab = CHECK2(obj.getSectionStringTable(objSections), this);
   uint64_t size = objSections.size();
@@ -841,7 +840,7 @@ void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
   AArch64BuildAttrSubsections aarch64BAsubSections;
   bool hasAArch64BuildAttributes = false;
   for (size_t i = 0; i != size; ++i) {
-    if (this->sections[i] == &InputSection::discarded)
+    if (this->sections[i] == ctx.discardedSec)
       continue;
     const Elf_Shdr &sec = objSections[i];
     const uint32_t type = sec.sh_type;
@@ -867,7 +866,7 @@ void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
                     << "] with sh_link=0 "
                        "(likely created using objcopy or ld -r)";
       }
-      this->sections[i] = &InputSection::discarded;
+      this->sections[i] = ctx.discardedSec;
       continue;
     }
 
@@ -888,13 +887,13 @@ void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
         aarch64BAsubSections = extractBuildAttributesSubsections(attributes);
         hasAArch64BuildAttributes = true;
       }
-      this->sections[i] = &InputSection::discarded;
+      this->sections[i] = ctx.discardedSec;
       continue;
     }
     switch (type) {
     case SHT_GROUP: {
       if (!ctx.arg.relocatable)
-        sections[i] = &InputSection::discarded;
+        sections[i] = ctx.discardedSec;
       // Use the verdict parse() recorded for this group instead of repeating
       // the signature hashing and comdatGroups lookup.
       while (keptIdx != keptGroups.size() && keptGroups[keptIdx] < i)
@@ -929,7 +928,7 @@ void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
       // semantics. In addition, since we do not use the bitcode wrapper format,
       // the concatenated raw bitcode would be invalid.
       if (ctx.arg.relocatable && !ctx.arg.fatLTOObjects) {
-        sections[i] = &InputSection::discarded;
+        sections[i] = ctx.discardedSec;
         break;
       }
       [[fallthrough]];
@@ -952,7 +951,7 @@ void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
   //    section that has not yet been created. For simplicity, delay creation of
   //    relocation sections until now.
   for (size_t i = 0; i != size; ++i) {
-    if (this->sections[i] == &InputSection::discarded)
+    if (this->sections[i] == ctx.discardedSec)
       continue;
     const Elf_Shdr &sec = objSections[i];
 
@@ -1032,7 +1031,7 @@ void ObjFile<ELFT>::initializeSections(bool ignoreComdats,
     handleAArch64BAAndGnuProperties<ELFT>(this, ctx, aarch64BAsubSections);
 
   for (ArrayRef<Elf_Word> entries : selectedGroups)
-    handleSectionGroup<ELFT>(this->sections, entries);
+    handleSectionGroup<ELFT>(ctx, this->sections, entries);
 }
 
 template <typename ELFT>
@@ -1054,7 +1053,7 @@ static void parseGnuPropertyNote(Ctx &ctx, ELFFileBase &f,
     uint32_t type = read32<ELFT::Endianness>(desc.data());
     uint32_t size = read32<ELFT::Endianness>(desc.data() + 4);
     desc = desc.slice(8);
-    if (desc.size() < size)
+    if (desc.size() < alignTo<(ELFT::Is64Bits ? 8 : 4)>(size))
       return void(err(place) << "program property is too short");
 
     if (type == featureAndType) {
@@ -1152,7 +1151,7 @@ InputSectionBase *ObjFile<ELFT>::getRelocTarget(uint32_t idx, uint32_t info) {
     // Strictly speaking, a relocation section must be included in the
     // group of the section it relocates. However, LLVM 3.3 and earlier
     // would fail to do so, so we gracefully handle that case.
-    if (target == &InputSection::discarded)
+    if (target == ctx.discardedSec)
       return nullptr;
 
     if (target != nullptr)
@@ -1193,7 +1192,7 @@ InputSectionBase *ObjFile<ELFT>::createInputSection(uint32_t idx,
                  << ": requires an executable stack, but -z execstack is not "
                     "specified";
       }
-      return &InputSection::discarded;
+      return ctx.discardedSec;
     }
 
     // Object files that use processor features such as Intel Control-Flow
@@ -1206,7 +1205,7 @@ InputSectionBase *ObjFile<ELFT>::createInputSection(uint32_t idx,
     // file's .note.gnu.property section.
     if (name == ".note.gnu.property") {
       readGnuProperty<ELFT>(ctx, InputSection(*this, sec, name), *this);
-      return &InputSection::discarded;
+      return ctx.discardedSec;
     }
 
     // Split stacks is a feature to support a discontiguous stack,
@@ -1217,10 +1216,10 @@ InputSectionBase *ObjFile<ELFT>::createInputSection(uint32_t idx,
       if (ctx.arg.relocatable) {
         ErrAlways(ctx) << "cannot mix split-stack and non-split-stack in a "
                           "relocatable link";
-        return &InputSection::discarded;
+        return ctx.discardedSec;
       }
       this->splitStack = true;
-      return &InputSection::discarded;
+      return ctx.discardedSec;
     }
 
     // An object file compiled for split stack, but where some of the
@@ -1228,7 +1227,7 @@ InputSectionBase *ObjFile<ELFT>::createInputSection(uint32_t idx,
     // include a .note.GNU-no-split-stack section.
     if (name == ".note.GNU-no-split-stack") {
       this->someNoSplitStack = true;
-      return &InputSection::discarded;
+      return ctx.discardedSec;
     }
 
     // Strip existing .note.gnu.build-id sections so that the output won't have
@@ -1237,7 +1236,7 @@ InputSectionBase *ObjFile<ELFT>::createInputSection(uint32_t idx,
     // such files by "ld.{bfd,gold,lld} -r --build-id", and we want to guard
     // against it.
     if (name == ".note.gnu.build-id")
-      return &InputSection::discarded;
+      return ctx.discardedSec;
   }
 
   // The linker merges EH (exception handling) frames and creates a
@@ -1292,14 +1291,14 @@ void ObjFile<ELFT>::initializeSymbols(const object::ELFFile<ELFT> &obj) {
         Err(ctx) << this << ": common symbol '" << sym->getName()
                  << "' has invalid alignment: " << value;
       hasCommonSyms = true;
-      sym->resolve(ctx, CommonSymbol{ctx, this, StringRef(), binding, stOther,
-                                     type, value, size});
+      sym->resolve(ctx, CommonSymbol{this, StringRef(), binding, stOther, type,
+                                     value, size});
       continue;
     }
 
     // Handle global defined symbols. Defined::section will be set in postParse.
-    sym->resolve(ctx, Defined{ctx, this, StringRef(), binding, stOther, type,
-                              value, size, nullptr});
+    sym->resolve(ctx, Defined{this, StringRef(), binding, stOther, type, value,
+                              size, nullptr});
   }
 
   // Undefined symbols (excluding those defined relative to non-prevailing
@@ -1383,15 +1382,15 @@ template <class ELFT> void ObjFile<ELFT>::initDynDbgSymbols() {
   }
 }
 
-template <class ELFT>
-void ObjFile<ELFT>::initSectionsAndLocalSyms(bool ignoreComdats) {
+template <class ELFT> void ObjFile<ELFT>::initSectionsAndLocalSyms() {
   if (!justSymbols)
-    initializeSections(ignoreComdats, getObj());
+    initializeSections(getObj());
 
   if (!firstGlobal)
     return;
   SymbolUnion *locals = makeThreadLocalN<SymbolUnion>(firstGlobal);
 
+  InputSection *discarded = ctx.discardedSec;
   ArrayRef<Elf_Sym> eSyms = this->getELFSyms<ELFT>();
   for (size_t i = 0, end = firstGlobal; i != end; ++i) {
     const Elf_Sym &eSym = eSyms[i];
@@ -1420,11 +1419,11 @@ void ObjFile<ELFT>::initSectionsAndLocalSyms(bool ignoreComdats) {
     StringRef name(stringTable.data() + stName);
 
     symbols[i] = reinterpret_cast<Symbol *>(locals + i);
-    if (eSym.st_shndx == SHN_UNDEF || sec == &InputSection::discarded)
+    if (eSym.st_shndx == SHN_UNDEF || sec == discarded)
       new (symbols[i]) Undefined(this, name, STB_LOCAL, eSym.st_other, type,
                                  /*discardedSecIdx=*/secIdx);
     else
-      new (symbols[i]) Defined(ctx, this, name, STB_LOCAL, eSym.st_other, type,
+      new (symbols[i]) Defined(this, name, STB_LOCAL, eSym.st_other, type,
                                eSym.st_value, eSym.st_size, sec);
     symbols[i]->isUsedInRegularObj = true;
   }
@@ -1434,6 +1433,7 @@ void ObjFile<ELFT>::initSectionsAndLocalSyms(bool ignoreComdats) {
 // duplicate symbols and may do symbol property merge in the future.
 template <class ELFT> void ObjFile<ELFT>::postParse() {
   static std::mutex mu;
+  InputSection *discarded = ctx.discardedSec;
   ArrayRef<Elf_Sym> eSyms = this->getELFSyms<ELFT>();
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
     const Elf_Sym &eSym = eSyms[i];
@@ -1474,7 +1474,7 @@ template <class ELFT> void ObjFile<ELFT>::postParse() {
       continue;
     }
     InputSectionBase *sec = sections[secIdx];
-    if (sec == &InputSection::discarded) {
+    if (sec == discarded) {
       if (sym.traced) {
         printTraceSymbol(Undefined{this, sym.getName(), sym.binding,
                                    sym.stOther, sym.type, secIdx},
@@ -1817,7 +1817,6 @@ static uint16_t getBitcodeMachineKind(Ctx &ctx, StringRef path,
   case Triple::aarch64_be:
     return EM_AARCH64;
   case Triple::amdgpu:
-  case Triple::r600:
     return EM_AMDGPU;
   case Triple::arm:
   case Triple::armeb:
@@ -1949,12 +1948,11 @@ static void createBitcodeSymbol(Ctx &ctx, Symbol *&sym,
   }
 
   if (objSym.isCommon()) {
-    sym->resolve(ctx, CommonSymbol{ctx, &f, StringRef(), binding, visibility,
+    sym->resolve(ctx, CommonSymbol{&f, StringRef(), binding, visibility,
                                    STT_OBJECT, objSym.getCommonAlignment(),
                                    objSym.getCommonSize()});
   } else {
-    Defined newSym(ctx, &f, StringRef(), binding, visibility, type, 0, 0,
-                   nullptr);
+    Defined newSym(&f, StringRef(), binding, visibility, type, 0, 0, nullptr);
     // The definition can be omitted if all bitcode definitions satisfy
     // `canBeOmittedFromSymbolTable()` and isUsedInRegularObj is false.
     // The latter condition is tested in parseVersionAndComputeIsPreemptible.
@@ -2037,15 +2035,15 @@ void BinaryFile::parse() {
       c = '_';
 
   llvm::StringSaver &ss = ctx.saver;
-  ctx.symtab->addAndCheckDuplicate(
-      ctx, Defined{ctx, this, ss.save(s + "_start"), STB_GLOBAL, STV_DEFAULT,
-                   STT_OBJECT, 0, 0, section});
-  ctx.symtab->addAndCheckDuplicate(
-      ctx, Defined{ctx, this, ss.save(s + "_end"), STB_GLOBAL, STV_DEFAULT,
-                   STT_OBJECT, data.size(), 0, section});
-  ctx.symtab->addAndCheckDuplicate(
-      ctx, Defined{ctx, this, ss.save(s + "_size"), STB_GLOBAL, STV_DEFAULT,
-                   STT_OBJECT, data.size(), 0, nullptr});
+  ctx.symtab->addAndCheckDuplicate(Defined{this, ss.save(s + "_start"),
+                                           STB_GLOBAL, STV_DEFAULT, STT_OBJECT,
+                                           0, 0, section});
+  ctx.symtab->addAndCheckDuplicate(Defined{this, ss.save(s + "_end"),
+                                           STB_GLOBAL, STV_DEFAULT, STT_OBJECT,
+                                           data.size(), 0, section});
+  ctx.symtab->addAndCheckDuplicate(Defined{this, ss.save(s + "_size"),
+                                           STB_GLOBAL, STV_DEFAULT, STT_OBJECT,
+                                           data.size(), 0, nullptr});
 }
 
 InputFile *elf::createInternalFile(Ctx &ctx, StringRef name) {
@@ -2084,7 +2082,6 @@ std::unique_ptr<ELFFileBase> elf::createObjFile(Ctx &ctx, MemoryBufferRef mb,
 
 template <class ELFT> void ObjFile<ELFT>::parseLazy() {
   const ArrayRef<typename ELFT::Sym> eSyms = this->getELFSyms<ELFT>();
-  numSymbols = eSyms.size();
   if (!symbols)
     symbols = std::make_unique<Symbol *[]>(numSymbols);
 

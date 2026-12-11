@@ -62,6 +62,25 @@ func.func @aligned_copy_in(%arg0: !fir.box<!fir.array<?x?xf64>>, %arg1: !fir.ref
   return
 }
 
+// A copy-in whose padding alone exceeds the per-function stack budget (4 MiB
+// by default): the 64 byte object passes the size threshold, but the worst-case
+// padding of an 8 MiB alignment is charged against the budget, so the buffer
+// stays on the heap and keeps its alignment there.
+func.func @aligned_copy_in_padding(%arg0: !fir.box<!fir.array<?x?xf64>>, %arg1: !fir.ref<i32>) {
+  %tmpBox = fir.alloca !fir.box<!fir.array<8xf64>>
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %1 = fir.load %arg1 : !fir.ref<i32>
+  %2 = fir.convert %1 : (i32) -> i64
+  %3 = fir.shape %c8 : (index) -> !fir.shape<1>
+  %4 = hlfir.designate %arg0 (%2, %c1:%c8:%c1)  shape %3 : (!fir.box<!fir.array<?x?xf64>>, i64, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<8xf64>>
+  %5:3 = hlfir.copy_in %4 to %tmpBox alignment(8388608) : (!fir.box<!fir.array<8xf64>>, !fir.ref<!fir.box<!fir.array<8xf64>>>) -> (!fir.box<!fir.array<8xf64>>, i1, i1)
+  %6 = fir.box_addr %5#0 : (!fir.box<!fir.array<8xf64>>) -> !fir.ref<!fir.array<8xf64>>
+  fir.call @callee8(%6) : (!fir.ref<!fir.array<8xf64>>) -> ()
+  hlfir.copy_out %tmpBox, %5#1, %5#2 : (!fir.ref<!fir.box<!fir.array<8xf64>>>, i1, i1) -> ()
+  return
+}
+
 // Runtime extent: the buffer stays on the heap whatever the threshold is,
 // because a dynamically sized fir.alloca cannot be hoisted out of the copy-in
 // branch and would grow the stack if the copy-in were inside a loop.
@@ -126,6 +145,14 @@ func.func @dynamic_buffer(%arg0: !fir.box<!fir.array<?x?xf64>>, %arg1: !fir.ref<
 // CHECK:           fir.call @callee8
 // CHECK-NOT:       fir.allocmem
 
+// The padding of the 8 MiB alignment does not fit in the stack budget: the
+// buffer stays on the heap, with its alignment, and is freed by the copy-out.
+
+// CHECK-LABEL:   func.func @aligned_copy_in_padding(
+// CHECK:           fir.allocmem !fir.array<8xf64> <{alignment = 8388608 : i64, bindc_name = ".tmp.copy_in"
+// CHECK:           fir.call @callee8
+// CHECK:           fir.freemem
+
 // A runtime extent always stays on the heap.
 
 // CHECK-LABEL:   func.func @dynamic_buffer(
@@ -150,6 +177,10 @@ func.func @dynamic_buffer(%arg0: !fir.box<!fir.array<?x?xf64>>, %arg1: !fir.ref<
 
 // BIGTHRESHOLD-LABEL:   func.func @aligned_copy_in(
 // BIGTHRESHOLD:           fir.alloca !fir.array<8xf64> <{alignment = 64 : i64, bindc_name = ".tmp.copy_in"}>
+
+// BIGTHRESHOLD-LABEL:   func.func @aligned_copy_in_padding(
+// BIGTHRESHOLD:           fir.allocmem !fir.array<8xf64> <{alignment = 8388608 : i64, bindc_name = ".tmp.copy_in"
+// BIGTHRESHOLD:           fir.freemem
 
 // BIGTHRESHOLD-LABEL:   func.func @dynamic_buffer(
 // BIGTHRESHOLD:           fir.allocmem !fir.array<?xf64>, %{{.*}} <{bindc_name = ".tmp.copy_in"

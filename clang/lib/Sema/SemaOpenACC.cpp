@@ -86,6 +86,7 @@ bool PreserveLoopRAIIDepthInAssociatedStmtRAII(OpenACCDirectiveKind DK) {
   case OpenACCDirectiveKind::Atomic:
     return true;
   case OpenACCDirectiveKind::Cache:
+  case OpenACCDirectiveKind::Prefetch:
   case OpenACCDirectiveKind::Routine:
   case OpenACCDirectiveKind::Declare:
   case OpenACCDirectiveKind::EnterData:
@@ -1224,9 +1225,10 @@ bool isValidLoopVariableType(QualType LoopVarTy) {
 
       // We can also support tag-types inherited from the
       // random_access_iterator_tag.
-      for (CXXBaseSpecifier BS : ItrCategoryDecl->bases())
-        if (IsRandomAccessIteratorTag(BS.getType()->getAsCXXRecordDecl()))
-          return true;
+      if (ItrCategoryDecl->isCompleteDefinition())
+        for (CXXBaseSpecifier BS : ItrCategoryDecl->bases())
+          if (IsRandomAccessIteratorTag(BS.getType()->getAsCXXRecordDecl()))
+            return true;
 
       return false;
     }
@@ -2169,6 +2171,8 @@ StmtResult SemaOpenACC::ActOnEndStmtDirective(
   }
   case OpenACCDirectiveKind::Routine:
     llvm_unreachable("routine shouldn't handled here");
+  case OpenACCDirectiveKind::Prefetch:
+    llvm_unreachable("prefetch shouldn't be handled here");
   case OpenACCDirectiveKind::Declare: {
     // Declare and routine arei declaration directives, but can be used here as
     // long as we wrap it in a DeclStmt.  So make sure we do that here.

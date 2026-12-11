@@ -8726,6 +8726,35 @@ static bool handleLValueToRValueBitCast(EvalInfo &Info, APValue &DestValue,
   return handleRValueToRValueBitCast(Info, DestValue, SourceRValue, BCE);
 }
 
+/// Diagnose a relocated BPF enumerator, i.e., of an enum with the
+/// preserve_access_index attribute, which is not a constant expression. Return
+/// true if diagnosed.
+static bool diagnoseBPFPreserveAIEnumerator(EvalInfo &Info,
+                                            const PseudoObjectExpr *E) {
+  const auto *DRE = dyn_cast<DeclRefExpr>(E->getSyntacticForm());
+  if (!DRE)
+    return false;
+  const auto *ECD = dyn_cast<EnumConstantDecl>(DRE->getDecl());
+  if (!ECD)
+    return false;
+  const auto *ED = dyn_cast<EnumDecl>(ECD->getDeclContext());
+  if (!ED || !ED->hasAttr<BPFPreserveAccessIndexAttr>())
+    return false;
+
+  // An anonymous enum is only relocated through its typedef name.
+  QualType EnumTy;
+  if (ED->getDeclName())
+    EnumTy = Info.Ctx.getCanonicalTagType(ED);
+  else if (const TypedefNameDecl *TD = ED->getTypedefNameForAnonDecl())
+    EnumTy = Info.Ctx.getTypeDeclType(TD);
+  else
+    return false;
+
+  Info.FFDiag(E, diag::note_constexpr_bpf_preserve_ai_enumerator)
+      << ECD << EnumTy << E->getSourceRange();
+  return true;
+}
+
 template <class Derived>
 class ExprEvaluatorBase
   : public ConstStmtVisitor<Derived, bool> {
@@ -8976,6 +9005,8 @@ public:
   }
 
   bool VisitPseudoObjectExpr(const PseudoObjectExpr *E) {
+    if (diagnoseBPFPreserveAIEnumerator(Info, E))
+      return false;
     for (const Expr *SemE : E->semantics()) {
       if (auto *OVE = dyn_cast<OpaqueValueExpr>(SemE)) {
         // FIXME: We can't handle the case where an OpaqueValueExpr is also the
@@ -10335,6 +10366,13 @@ public:
 
   bool VisitEmbedExpr(const EmbedExpr *E) {
     llvm::report_fatal_error("Not yet implemented for ExprConstant.cpp");
+    return true;
+  }
+
+  bool VisitTypeTraitExpr(const TypeTraitExpr *E) {
+    Result.setFrom(Info.Ctx, E->getAPValue());
+    Result.addArray(Info, E,
+                    cast<ConstantArrayType>(E->getStringLiteral()->getType()));
     return true;
   }
 
@@ -16661,6 +16699,7 @@ GCCTypeClass EvaluateBuiltinClassifyType(QualType T,
 
   case Type::BlockPointer:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::ObjCObject:
   case Type::ObjCInterface:
   case Type::ObjCObjectPointer:
@@ -17796,12 +17835,22 @@ bool IntExprEvaluator::VisitBuiltinCallExpr(const CallExpr *E,
   case Builtin::BI__builtin_isless:
   case Builtin::BI__builtin_islessequal:
   case Builtin::BI__builtin_islessgreater:
-  case Builtin::BI__builtin_isunordered: {
+  case Builtin::BI__builtin_isunordered:
+  case Builtin::BI__builtin_iseqsig: {
     APFloat LHS(0.0);
     APFloat RHS(0.0);
     if (!EvaluateFloat(E->getArg(0), LHS, Info) ||
         !EvaluateFloat(E->getArg(1), RHS, Info))
       return false;
+
+    // iseqsig raises "invalid" for unordered operands. As for the comparison
+    // operators, don't fold that away when FP exceptions are modeled.
+    if (BuiltinOp == Builtin::BI__builtin_iseqsig && !Info.InConstantContext &&
+        LHS.compare(RHS) == APFloat::cmpUnordered &&
+        E->getFPFeaturesInEffect(Info.Ctx.getLangOpts()).isFPConstrained()) {
+      Info.FFDiag(E, diag::note_constexpr_float_arithmetic_strict);
+      return false;
+    }
 
     return Success(
         [&] {
@@ -17821,6 +17870,8 @@ bool IntExprEvaluator::VisitBuiltinCallExpr(const CallExpr *E,
           }
           case Builtin::BI__builtin_isunordered:
             return LHS.compare(RHS) == APFloat::cmpResult::cmpUnordered;
+          case Builtin::BI__builtin_iseqsig:
+            return LHS.compare(RHS) == APFloat::cmpResult::cmpEqual;
           default:
             llvm_unreachable("Unexpected builtin ID: Should be a floating "
                              "point comparison function");
@@ -20420,6 +20471,7 @@ bool IntExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_FixedPointCast:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLAggregateSplatCast:
     llvm_unreachable("invalid cast kind for integral value");
 
@@ -21361,6 +21413,7 @@ bool ComplexExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLElementwiseCast:
@@ -22710,10 +22763,6 @@ static bool doEvaluateInitializer(const ASTContext &Ctx, SemaProxy *SProxy,
     // mem-initializer.
     // So we need to make sure temporary objects are destroyed after having
     // evaluated the expression (per C++23 [class.temporary]/p4).
-    //
-    // FIXME: Otherwise this may break test/Modules/pr68702.cpp because the
-    // serialization code calls ParmVarDecl::getDefaultArg() which strips the
-    // outermost FullExpr, such as ExprWithCleanups.
     FullExpressionRAII Scope(Info);
     if (!EvaluateInPlace(EStatus.Val, Info, LVal, E,
                          /*AllowNonLiteralTypes=*/true) ||
@@ -23096,7 +23145,6 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
   case Expr::CXXInheritedCtorInitExprClass:
   case Expr::CXXStdInitializerListExprClass:
   case Expr::CXXBindTemporaryExprClass:
-  case Expr::ExprWithCleanupsClass:
   case Expr::CXXTemporaryObjectExprClass:
   case Expr::CXXUnresolvedConstructExprClass:
   case Expr::CXXDependentScopeMemberExprClass:
@@ -23171,6 +23219,11 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
 
   case Expr::ConstantExprClass:
     return CheckICE(cast<ConstantExpr>(E)->getSubExpr(), Ctx);
+
+  case Expr::ExprWithCleanupsClass:
+    // Temporaries the operand evaluates are rejected by the operand itself;
+    // the wrapper alone, e.g. around an array bound, does not break an ICE.
+    return CheckICE(cast<ExprWithCleanups>(E)->getSubExpr(), Ctx);
 
   case Expr::ParenExprClass:
     return CheckICE(cast<ParenExpr>(E)->getSubExpr(), Ctx);

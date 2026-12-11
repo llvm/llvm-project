@@ -549,6 +549,144 @@ _Z2g2R1A.exit:                                    ; preds = %_Z2g2R1A.exit.loope
   ret void
 }
 
+define void @reconstruct_after_lifetime_start(i1 %c1, i1 %c2, i1 %c3) {
+; CHECK-LABEL: define void @reconstruct_after_lifetime_start(
+; CHECK-SAME: i1 [[C1:%.*]], i1 [[C2:%.*]], i1 [[C3:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[OBJ:%.*]] = alloca ptr, align 8
+; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[OBJ]], align 8, !invariant.group [[META0]]
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE]])
+; CHECK-NEXT:    br i1 [[C1]], label %[[REINIT:.*]], label %[[EXIT:.*]]
+; CHECK:       [[REINIT]]:
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[OBJ]])
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[OBJ]])
+; CHECK-NEXT:    br i1 [[C2]], label %[[CONSTRUCT:.*]], label %[[EXIT]]
+; CHECK:       [[CONSTRUCT]]:
+; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    br i1 [[C3]], label %[[USE:.*]], label %[[EXIT]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE]])
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %obj = alloca ptr, align 8
+  call void @_ZN1AC1Ev(ptr %obj)
+  %vtable = load ptr, ptr %obj, align 8, !invariant.group !0
+  call void @foo(ptr %vtable)
+  br i1 %c1, label %reinit, label %exit
+
+reinit:
+  call void @llvm.lifetime.end.p0(ptr %obj)
+  call void @llvm.lifetime.start.p0(ptr %obj)
+  br i1 %c2, label %construct, label %exit
+
+construct:
+  call void @_ZN1AC1Ev(ptr %obj)
+  br i1 %c3, label %use, label %exit
+
+use:
+  %vtable2 = load ptr, ptr %obj, align 8, !invariant.group !0
+  call void @foo(ptr %vtable2)
+  br label %exit
+
+exit:
+  ret void
+}
+
+define void @reconstruct_after_store(i1 %c1, i1 %c2, i1 %c3) {
+; CHECK-LABEL: define void @reconstruct_after_store(
+; CHECK-SAME: i1 [[C1:%.*]], i1 [[C2:%.*]], i1 [[C3:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[OBJ:%.*]] = alloca ptr, align 8
+; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[OBJ]], align 8, !invariant.group [[META0]]
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE]])
+; CHECK-NEXT:    br i1 [[C1]], label %[[REINIT:.*]], label %[[EXIT:.*]]
+; CHECK:       [[REINIT]]:
+; CHECK-NEXT:    store ptr null, ptr [[OBJ]], align 8
+; CHECK-NEXT:    br i1 [[C2]], label %[[CONSTRUCT:.*]], label %[[EXIT]]
+; CHECK:       [[CONSTRUCT]]:
+; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    br i1 [[C3]], label %[[USE:.*]], label %[[EXIT]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE]])
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %obj = alloca ptr, align 8
+  call void @_ZN1AC1Ev(ptr %obj)
+  %vtable = load ptr, ptr %obj, align 8, !invariant.group !0
+  call void @foo(ptr %vtable)
+  br i1 %c1, label %reinit, label %exit
+
+reinit:
+  store ptr null, ptr %obj, align 8
+  br i1 %c2, label %construct, label %exit
+
+construct:
+  call void @_ZN1AC1Ev(ptr %obj)
+  br i1 %c3, label %use, label %exit
+
+use:
+  %vtable2 = load ptr, ptr %obj, align 8, !invariant.group !0
+  call void @foo(ptr %vtable2)
+  br label %exit
+
+exit:
+  ret void
+}
+
+define void @reused_local_dep(i1 %c1, i1 %c2) {
+; CHECK-LABEL: define void @reused_local_dep(
+; CHECK-SAME: i1 [[C1:%.*]], i1 [[C2:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[OBJ:%.*]] = alloca ptr, align 8
+; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[OBJ]], align 8, !invariant.group [[META0]]
+; CHECK-NEXT:    [[VFN1:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
+; CHECK-NEXT:    call void @foo(ptr [[VFN1]])
+; CHECK-NEXT:    br i1 [[C1]], label %[[REINIT:.*]], label %[[EXIT:.*]]
+; CHECK:       [[REINIT]]:
+; CHECK-NEXT:    store atomic ptr null, ptr [[OBJ]] unordered, align 8
+; CHECK-NEXT:    br i1 [[C2]], label %[[CONSTRUCT:.*]], label %[[EXIT]]
+; CHECK:       [[CONSTRUCT]]:
+; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[OBJ]])
+; CHECK-NEXT:    [[VTABLE2:%.*]] = load atomic ptr, ptr [[OBJ]] unordered, align 8, !invariant.group [[META0]]
+; CHECK-NEXT:    call void @foo(ptr [[VFN1]])
+; CHECK-NEXT:    call void @foo(ptr [[VTABLE2]])
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %obj = alloca ptr, align 8
+  call void @_ZN1AC1Ev(ptr %obj)
+  %vtable = load ptr, ptr %obj, align 8, !invariant.group !0
+  %vfn1 = getelementptr inbounds i8, ptr %vtable, i64 8
+  call void @foo(ptr %vfn1)
+  br i1 %c1, label %reinit, label %exit
+
+reinit:
+  store atomic ptr null, ptr %obj unordered, align 8
+  br i1 %c2, label %construct, label %exit
+
+construct:
+  call void @_ZN1AC1Ev(ptr %obj)
+  %vtable2 = load atomic ptr, ptr %obj unordered, align 8, !invariant.group !0
+  %vfn2 = getelementptr inbounds i8, ptr %vtable, i64 8
+  call void @foo(ptr %vfn2)
+  call void @foo(ptr %vtable2)
+  br label %exit
+
+exit:
+  ret void
+}
+
 
 declare void @foo(ptr)
 declare void @foo2(ptr, i8)

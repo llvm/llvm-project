@@ -217,6 +217,7 @@ public:
   bool hasAVX512() const { return X86SSELevel >= AVX512; }
   bool hasInt256() const { return hasAVX2(); }
   bool hasAnyFMA() const { return hasFMA() || hasFMA4(); }
+  bool useAPXFastCC() const { return hasEGPR() && hasAVX10_1(); }
   bool hasPrefetchW() const {
     // The PREFETCHW instruction was added with 3DNow but later CPUs gave it
     // its own CPUID bit as part of deprecating 3DNow.
@@ -225,7 +226,7 @@ public:
   bool hasSSEPrefetch() const {
     // We also implicitly enable these when we have a write prefix supporting
     // cache level OR if we have prfchw.
-    return hasSSE1() || hasPRFCHW() || hasPREFETCHI();
+    return hasSSE1() || is64Bit() || hasPRFCHW() || hasPREFETCHI();
   }
   bool canUseLAHFSAHF() const { return hasLAHFSAHF64() || !is64Bit(); }
   // These are generic getters that OR together all of the thunk types

@@ -173,6 +173,10 @@ defm : EnumField<"replexitval", "ReplaceExitVal", "OnlyCheapRepl",
   ["NeverRepl", "OnlyCheapRepl", "UnusedIndVarInLoop", "NoHardUse", "AlwaysRepl"],
   "Choose the strategy to replace exit value in IndVarSimplify">;
 
+// InstSimplifyPass.cpp
+defm : BoolField<"instsimplify-drop-poison-annotations", "true",
+  "Whether to drop poison-generating annotations during simplification">;
+
 // JumpTableToSwitch.cpp
 // TODO: Consider adding a cost model for profitability analysis of this
 // transformation. Currently we replace a jump table with a switch if all the
@@ -278,6 +282,8 @@ defm : BoolField<"use-lir-code-size-heurs", "true",
   "Use loop idiom recognition code size heuristics when compiling with -Os/-Oz">;
 
 // LoopInterchange.cpp
+defm : ValueField<"loop-interchange-max-address-insts-to-hoist", "unsigned", "8",
+  "Maximum number of address instructions to hoist for an inner-loop reduction">;
 // Maximum loop depth supported.
 defm : ValueField<"loop-interchange-max-loop-nest-depth", "unsigned", "10",
   "Maximum depth of loop nest considered for the transform">;

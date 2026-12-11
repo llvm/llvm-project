@@ -41,15 +41,6 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/lldb-enumerations.h"
 
-class DWARFASTParserClang;
-class PDBASTParser;
-
-namespace lldb_private {
-namespace npdb {
-class PdbAstBuilderClang;
-} // namespace npdb
-} // namespace lldb_private
-
 namespace clang {
 class FileManager;
 class HeaderSearch;
@@ -82,15 +73,13 @@ class TypePayloadClang {
   /// bit 31 ...... IsCompleteObjCClass.
   /// \endverbatim
   /// For ptrauth types, we store the PointerAuthQualifier as an opaque value.
-  /// For pointer types, we store the address space class of the pointee.
+  /// For pointer types, we store the target address space ID of the pointee.
   Type::Payload m_payload = 0;
 
 public:
   TypePayloadClang() = default;
   explicit TypePayloadClang(OptionalClangModuleID owning_module,
                             bool is_complete_objc_class = false);
-  explicit TypePayloadClang(clang::LangAS address_space)
-      : m_payload(static_cast<uint32_t>(address_space)) {}
   explicit TypePayloadClang(uint32_t opaque_payload) : m_payload(opaque_payload) {}
   operator Type::Payload() { return m_payload; }
 
@@ -524,11 +513,6 @@ public:
   static CompilerType GetFloatTypeFromBitSize(clang::ASTContext *ast,
                                               size_t bit_size);
 
-  // TypeSystem methods
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override;
-  PDBASTParser *GetPDBParser() override;
-  npdb::PdbAstBuilder *GetNativePDBParser() override;
-
   // TypeSystemClang callbacks for external source lookups.
   void CompleteTagDecl(clang::TagDecl *);
 
@@ -553,9 +537,9 @@ public:
   }
 
   // CompilerDecl override functions
-  ConstString DeclGetName(void *opaque_decl) override;
+  std::string DeclGetName(void *opaque_decl) override;
 
-  ConstString DeclGetMangledName(void *opaque_decl) override;
+  std::string DeclGetMangledName(void *opaque_decl) override;
 
   CompilerDeclContext DeclGetDeclContext(void *opaque_decl) override;
 
@@ -586,12 +570,12 @@ public:
                               OptionalClangModuleID owning_module);
 
   std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
+  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
                             const bool ignore_using_decls) override;
 
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetName(void *opaque_decl_ctx) override;
 
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
 
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override;
 
@@ -728,7 +712,7 @@ public:
 
   bool HasPointerAuthQualifier(lldb::opaque_compiler_type_t type) override;
 
-  std::optional<uint32_t>
+  std::optional<lldb::addr_space_t>
   GetTargetAddressSpace(lldb::opaque_compiler_type_t type) const override;
 
   bool CanPassInRegisters(const CompilerType &type) override;
@@ -745,10 +729,10 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool base_only) override;
 
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
 
   uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,
                        CompilerType *pointee_or_element_compiler_type) override;
@@ -811,8 +795,9 @@ public:
   CompilerType AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
                                   uint32_t payload) override;
 
-  CompilerType AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
-                                       uint32_t address_space) override;
+  llvm::Expected<CompilerType>
+  AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
+                          lldb::addr_space_t address_space) override;
 
   CompilerType AddVolatileModifier(lldb::opaque_compiler_type_t type) override;
 
@@ -853,6 +838,9 @@ public:
   GetBitSize(lldb::opaque_compiler_type_t type,
              ExecutionContextScope *exe_scope) override;
 
+  std::optional<uint64_t>
+  GetByteStride(lldb::opaque_compiler_type_t type) override;
+
   lldb::Encoding GetEncoding(lldb::opaque_compiler_type_t type) override;
 
   lldb::Format GetFormat(lldb::opaque_compiler_type_t type) override;
@@ -866,15 +854,14 @@ public:
                  bool omit_empty_base_classes,
                  const ExecutionContext *exe_ctx) override;
 
-  CompilerType GetBuiltinTypeByName(ConstString name) override;
+  CompilerType GetBuiltinTypeByName(llvm::StringRef name) override;
 
   lldb::BasicType
   GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) override;
 
   void ForEachEnumerator(
       lldb::opaque_compiler_type_t type,
-      std::function<bool(const CompilerType &integer_type,
-                         ConstString name,
+      std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                          const llvm::APSInt &value)> const &callback) override;
 
   uint32_t GetNumFields(lldb::opaque_compiler_type_t type) override;
@@ -907,14 +894,11 @@ public:
                       uint32_t &deref_byte_size, int32_t &deref_byte_offset,
                       ValueObject *valobj, uint64_t &language_flags) override;
 
-  llvm::Expected<CompilerType> GetChildCompilerTypeAtIndex(
-      lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
-      bool transparent_pointers, bool omit_empty_base_classes,
-      bool ignore_array_bounds, std::string &child_name,
-      uint32_t &child_byte_size, int32_t &child_byte_offset,
-      uint32_t &child_bitfield_bit_size, uint32_t &child_bitfield_bit_offset,
-      bool &child_is_base_class, bool &child_is_deref_of_parent,
-      ValueObject *valobj, uint64_t &language_flags) override;
+  llvm::Expected<ChildTypeInfo>
+  GetChildAtIndex(lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx,
+                  size_t idx, bool transparent_pointers,
+                  bool omit_empty_base_classes, bool ignore_array_bounds,
+                  ValueObject *valobj) override;
 
   // Lookup a child given a name. This function will match base class names and
   // member member names in "clang_type" only, not descendants.
@@ -1232,9 +1216,6 @@ private:
   std::unique_ptr<clang::HeaderSearchOptions> m_header_search_opts_up;
   std::unique_ptr<clang::HeaderSearch> m_header_search_up;
   std::unique_ptr<clang::ModuleMap> m_module_map_up;
-  std::unique_ptr<DWARFASTParserClang> m_dwarf_ast_parser_up;
-  std::unique_ptr<PDBASTParser> m_pdb_ast_parser_up;
-  std::unique_ptr<npdb::PdbAstBuilderClang> m_native_pdb_ast_parser_up;
   std::unique_ptr<clang::MangleContext> m_mangle_ctx_up;
   uint32_t m_pointer_byte_size = 0;
   bool m_ast_owned = false;

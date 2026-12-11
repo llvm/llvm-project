@@ -298,6 +298,10 @@ void SymbolFileDWARFDebugMap::InitOSO() {
   if (!symtab)
     return;
 
+  // Avoid searching for N_OSO entries when we know none exist.
+  if (!symtab->HasDebugMap())
+    return;
+
   Log *log = GetLog(DWARFLog::DebugMap);
 
   std::vector<uint32_t> oso_indexes;
@@ -355,10 +359,8 @@ void SymbolFileDWARFDebugMap::InitOSO() {
       // The sibling index can't be less that or equal to the current index
       // "i"
       if (sibling_idx <= i || sibling_idx == UINT32_MAX) {
-        m_objfile_sp->GetModule()->ReportError(
-            "N_SO in symbol with UID {0} has invalid sibling in debug "
-            "map, "
-            "please file a bug and attach the binary listed in this error",
+        m_objfile_sp->GetModule()->ReportInternalError(
+            "N_SO in symbol with UID {0} has invalid sibling in debug map",
             so_symbol->GetID());
       } else {
         const Symbol *last_symbol = symtab->SymbolAtIndex(sibling_idx - 1);
@@ -372,27 +374,18 @@ void SymbolFileDWARFDebugMap::InitOSO() {
       }
     } else {
       if (oso_symbol == nullptr)
-        m_objfile_sp->GetModule()->ReportError(
-            "N_OSO symbol[{0}] can't be found, please file a bug and "
-            "attach "
-            "the binary listed in this error",
-            oso_idx);
+        m_objfile_sp->GetModule()->ReportInternalError(
+            "N_OSO symbol[{0}] can't be found", oso_idx);
       else if (so_symbol == nullptr)
-        m_objfile_sp->GetModule()->ReportError(
-            "N_SO not found for N_OSO symbol[{0}], please file a bug and "
-            "attach the binary listed in this error",
-            oso_idx);
+        m_objfile_sp->GetModule()->ReportInternalError(
+            "N_SO not found for N_OSO symbol[{0}]", oso_idx);
       else if (so_symbol->GetType() != eSymbolTypeSourceFile)
-        m_objfile_sp->GetModule()->ReportError(
-            "N_SO has incorrect symbol type ({0}) for N_OSO "
-            "symbol[{1}], "
-            "please file a bug and attach the binary listed in this error",
+        m_objfile_sp->GetModule()->ReportInternalError(
+            "N_SO has incorrect symbol type ({0}) for N_OSO symbol[{1}]",
             so_symbol->GetType(), oso_idx);
       else if (oso_symbol->GetType() != eSymbolTypeSourceFile)
-        m_objfile_sp->GetModule()->ReportError(
-            "N_OSO has incorrect symbol type ({0}) for N_OSO "
-            "symbol[{1}], "
-            "please file a bug and attach the binary listed in this error",
+        m_objfile_sp->GetModule()->ReportInternalError(
+            "N_OSO has incorrect symbol type ({0}) for N_OSO symbol[{1}]",
             oso_symbol->GetType(), oso_idx);
     }
   }
@@ -639,14 +632,21 @@ CompUnitSP SymbolFileDWARFDebugMap::ParseCompileUnitAtIndex(uint32_t cu_idx) {
     if (oso_module) {
       FileSpec so_file_spec;
       if (GetFileSpecForSO(cu_idx, so_file_spec)) {
-        // Apply the module's source path remappings so that compile units
-        // created from N_SO stabs (which may contain paths rewritten by
-        // -fdebug-prefix-map at build time) report their real on-disk paths.
-        // This mirrors what MakeAbsoluteAndRemap does for the dSYM case.
-        if (ModuleSP module_sp = m_objfile_sp->GetModule())
-          if (auto remapped =
-                  module_sp->RemapSourceFile(so_file_spec.GetPath()))
-            so_file_spec.SetFile(*remapped, FileSpec::Style::native);
+        // Load the symbol file before remapping: creating it registers the
+        // object file's directory for the compilation-prefix-map.json search.
+        SymbolFileDWARF *oso_symfile = GetSymbolFileByCompUnitInfo(&cu_info);
+
+        // Apply the source path remappings so that compile units created from
+        // N_SO stabs (which may contain paths rewritten by -fdebug-prefix-map
+        // at build time) report their real on-disk paths. This mirrors what
+        // MakeAbsoluteAndRemap does for the dSYM case.
+        std::optional<std::string> remapped;
+        if (oso_symfile)
+          remapped = oso_symfile->RemapSourceFile(so_file_spec.GetPath());
+        else if (ModuleSP module_sp = m_objfile_sp->GetModule())
+          remapped = module_sp->RemapSourceFile(so_file_spec.GetPath());
+        if (remapped)
+          so_file_spec.SetFile(*remapped, FileSpec::Style::native);
 
         // User zero as the ID to match the compile unit at offset zero in each
         // .o file.
@@ -658,8 +658,7 @@ CompUnitSP SymbolFileDWARFDebugMap::ParseCompileUnitAtIndex(uint32_t cu_idx) {
         cu_info.id_to_index_map.insert({0, 0});
         SetCompileUnitAtIndex(cu_idx, cu_info.compile_units_sps[0]);
         // If there's a symbol file also register all the extra compile units.
-        if (SymbolFileDWARF *oso_symfile =
-                GetSymbolFileByCompUnitInfo(&cu_info)) {
+        if (oso_symfile) {
           auto num_dwarf_units = oso_symfile->DebugInfo().GetNumUnits();
           for (size_t i = 0; i < num_dwarf_units; ++i) {
             auto *dwarf_unit = oso_symfile->DebugInfo().GetUnitAtIndex(i);

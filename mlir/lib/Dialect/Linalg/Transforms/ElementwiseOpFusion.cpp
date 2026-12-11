@@ -31,10 +31,8 @@
 #include <optional>
 #include <utility>
 
-namespace mlir {
 #define GEN_PASS_DEF_LINALGELEMENTWISEOPFUSIONPASS
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::linalg;

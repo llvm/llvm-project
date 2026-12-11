@@ -33,8 +33,6 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/ErrorHandling.h"
-#include <functional>
-#include <iterator>
 #include <optional>
 
 using namespace clang;
@@ -644,6 +642,7 @@ public:
     case CK_IntegralToFixedPoint:
     case CK_ZeroToOCLOpaqueType:
     case CK_MatrixCast:
+    case CK_CoopMatrixCast:
     case CK_HLSLArrayRValue:
     case CK_HLSLVectorTruncation:
     case CK_HLSLMatrixTruncation:
@@ -1035,7 +1034,8 @@ ConstantEmitter::tryEmitGlobalCompoundLiteral(const CompoundLiteralExpr *e) {
   mlir::Attribute initializer =
       tryEmitForInitializer(e->getInitializer(), e->getType());
   if (!initializer) {
-    assert((!e->hasGlobalStorage() || cgm.getDiags().hasErrorOccurred()) &&
+    assert(((!e->isFileScope() && !e->hasGlobalStorage()) ||
+            cgm.getDiags().hasErrorOccurred()) &&
            "global compound literal did not have constant initializer!");
     return {};
   }
@@ -1250,9 +1250,21 @@ static mlir::TypedAttr emitNullConstant(CIRGenModule &cgm, const RecordDecl *rd,
 
   // Fill in the virtual bases, if we're working with the complete object.
   if (cxxrd && asCompleteObject) {
-    for ([[maybe_unused]] const CXXBaseSpecifier &vbase : cxxrd->vbases()) {
-      cgm.errorNYI(vbase.getSourceRange(), "emitNullConstant: virtual base");
-      return {};
+    for (const CXXBaseSpecifier &vbase : cxxrd->vbases()) {
+      const auto *baseDecl = vbase.getType()->castAsCXXRecordDecl();
+      // Ignore empty bases.
+      if (CodeGenUtils::isEmptyRecordForLayout(cgm.getASTContext(),
+                                               vbase.getType()))
+        continue;
+
+      unsigned fieldIndex = layout.getVirtualBaseIndex(baseDecl);
+
+      // We might have already laid this field out.
+      if (elements[fieldIndex])
+        continue;
+
+      mlir::Type baseType = recordTy.getElementType(fieldIndex);
+      elements[fieldIndex] = emitNullConstantForBase(cgm, baseType, baseDecl);
     }
   }
 

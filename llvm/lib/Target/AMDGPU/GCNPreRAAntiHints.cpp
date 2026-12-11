@@ -28,67 +28,6 @@ using namespace llvm::AMDGPU;
 
 namespace HC = llvm::AMDGPU::HazardClass;
 
-enum class AntiHintRule {
-  None,
-  MFMAWAW,
-  MFMAWAR,
-  WMMAWARAB,
-  SWMMACWARIndex,
-  WMMAWAW,
-  TransWAR,
-  MemAddrWAR,
-  VAVdstWAR,
-  All,
-};
-
-static cl::list<AntiHintRule> AntiHintRuleSelection(
-    "amdgpu-anti-hints-rules", cl::Hidden, cl::CommaSeparated,
-    cl::desc("Anti-hints rules to select."),
-    cl::values(clEnumValN(AntiHintRule::None, "none", "Select no rules"),
-               clEnumValN(AntiHintRule::MFMAWAW, "mfma-waw",
-                          "MFMA destination write-after-write"),
-               clEnumValN(AntiHintRule::MFMAWAR, "mfma-war",
-                          "XDL MFMA src2 write-after-read"),
-               clEnumValN(AntiHintRule::WMMAWARAB, "wmma-war-ab",
-                          "XDL WMMA A/B source write-after-read"),
-               clEnumValN(AntiHintRule::SWMMACWARIndex, "swmmac-war-index",
-                          "XDL SWMMAC sparse index write-after-read"),
-               clEnumValN(AntiHintRule::WMMAWAW, "wmma-waw",
-                          "XDL WMMA destination write-after-write"),
-               clEnumValN(AntiHintRule::TransWAR, "trans-war",
-                          "TRANS source write-after-read"),
-               clEnumValN(AntiHintRule::MemAddrWAR, "mem-addr-war",
-                          "Memory address/data write-after-read (s_wait_xcnt)"),
-               clEnumValN(AntiHintRule::VAVdstWAR, "va-vdst-war",
-                          "VALU source write-after-read by a load "
-                          "(s_wait_alu va_vdst)"),
-               clEnumValN(AntiHintRule::All, "all",
-                          "Select all rules (default); per-rule "
-                          "-amdgpu-anti-hints-for-* still apply")));
-
-static cl::opt<bool>
-    EnableAntiHintsForAddr("amdgpu-anti-hints-for-addr", cl::Hidden,
-                           cl::desc("Enable Anti-Hints for memory address "
-                                    "operands and subsequent VGPR writes to "
-                                    "avoid wait xcnt."),
-                           cl::init(true));
-
-static cl::opt<bool>
-    EnableAntiHintsForVAVdst("amdgpu-anti-hints-for-va-vdst", cl::Hidden,
-                             cl::desc("Enable Anti-Hints for VA-VDST."),
-                             cl::init(false));
-
-static cl::opt<unsigned>
-    VAVDSTLookbackWindow("amdgpu-va-vdst-lookback-window", cl::Hidden,
-                         cl::desc("Lookback window for VA_VDST anti-hints."),
-                         cl::init(32));
-
-static cl::opt<unsigned>
-    AddrAntiHintWindow("amdgpu-addr-anti-hint-window", cl::Hidden,
-                       cl::desc("Number of later memory instructions an "
-                                "address anti-hint stays open."),
-                       cl::init(16));
-
 namespace {
 
 // Classify the MI into a HazardClassMask.
@@ -105,7 +44,7 @@ HazardClassMask getInstHazardClass(const MachineInstr &MI,
     Mask = HC::MFMA;
   else if (SIInstrInfo::isTRANS(MI))
     Mask = HC::TRANS;
-  else if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
+  else if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
     Mask = HC::VALU;
   else if (TII.isDS(MI))
     Mask = HC::DS;
@@ -299,6 +238,14 @@ unsigned mfmaWarWindow(const MachineInstr &P, HazardClassMask,
                        const HazardContext &Ctx) {
   return mfmaWaitStates(P, MFMAHazardKind::WAR, HC::None, Ctx);
 }
+unsigned addrAntiHintWindow(const MachineInstr &, HazardClassMask,
+                            const HazardContext &Ctx) {
+  return Ctx.ST->getCLOpts().addr_anti_hint_window;
+}
+unsigned vaVdstLookbackWindow(const MachineInstr &, HazardClassMask,
+                              const HazardContext &Ctx) {
+  return Ctx.ST->getCLOpts().va_vdst_lookback_window;
+}
 
 constexpr unsigned NumWMMAHazardCategories = 7;
 unsigned wmmaHazardCategory(const MachineInstr &Producer,
@@ -355,46 +302,47 @@ bool hasGFX1250Insts(const HazardContext &Ctx) {
   return Ctx.ST->hasGFX1250Insts();
 }
 
-bool ruleSelected(AntiHintRule Rule) {
+bool ruleSelected(const HazardContext &Ctx, AntiHintRule Rule) {
+  ArrayRef<AntiHintRule> Selection = Ctx.ST->getCLOpts().anti_hints_rules;
   // No -amdgpu-anti-hints-rules on the command line selects every rule.
-  if (AntiHintRuleSelection.empty() ||
-      is_contained(AntiHintRuleSelection, AntiHintRule::All))
+  if (Selection.empty() || is_contained(Selection, AntiHintRule::All))
     return true;
-  return is_contained(AntiHintRuleSelection, Rule);
+  return is_contained(Selection, Rule);
 }
 
 bool isMFMAWAWRuleEnabled(const HazardContext &Ctx) {
-  return hasMFMAHazard(Ctx) && ruleSelected(AntiHintRule::MFMAWAW);
+  return hasMFMAHazard(Ctx) && ruleSelected(Ctx, AntiHintRule::MFMAWAW);
 }
 
 bool isMFMAWARRuleEnabled(const HazardContext &Ctx) {
-  return hasMFMAHazard(Ctx) && ruleSelected(AntiHintRule::MFMAWAR);
+  return hasMFMAHazard(Ctx) && ruleSelected(Ctx, AntiHintRule::MFMAWAR);
 }
 
 bool isWMMAWARABRuleEnabled(const HazardContext &Ctx) {
-  return hasWMMACoexecHazard(Ctx) && ruleSelected(AntiHintRule::WMMAWARAB);
+  return hasWMMACoexecHazard(Ctx) && ruleSelected(Ctx, AntiHintRule::WMMAWARAB);
 }
 
 bool isSWMMACWARIndexRuleEnabled(const HazardContext &Ctx) {
-  return hasWMMACoexecHazard(Ctx) && ruleSelected(AntiHintRule::SWMMACWARIndex);
+  return hasWMMACoexecHazard(Ctx) &&
+         ruleSelected(Ctx, AntiHintRule::SWMMACWARIndex);
 }
 
 bool isWMMAWAWRuleEnabled(const HazardContext &Ctx) {
-  return hasWMMACoexecHazard(Ctx) && ruleSelected(AntiHintRule::WMMAWAW);
+  return hasWMMACoexecHazard(Ctx) && ruleSelected(Ctx, AntiHintRule::WMMAWAW);
 }
 
 bool isTransWARRuleEnabled(const HazardContext &Ctx) {
-  return hasTransCoexecHazard(Ctx) && ruleSelected(AntiHintRule::TransWAR);
+  return hasTransCoexecHazard(Ctx) && ruleSelected(Ctx, AntiHintRule::TransWAR);
 }
 
 bool isAddrWARRuleEnabled(const HazardContext &Ctx) {
-  return EnableAntiHintsForAddr && hasGFX1250Insts(Ctx) &&
-         ruleSelected(AntiHintRule::MemAddrWAR);
+  return Ctx.ST->getCLOpts().anti_hints_for_addr && hasGFX1250Insts(Ctx) &&
+         ruleSelected(Ctx, AntiHintRule::MemAddrWAR);
 }
 
 bool isVAVdstWARRuleEnabled(const HazardContext &Ctx) {
-  return EnableAntiHintsForVAVdst && hasGFX1250Insts(Ctx) &&
-         ruleSelected(AntiHintRule::VAVdstWAR);
+  return Ctx.ST->getCLOpts().anti_hints_for_va_vdst && hasGFX1250Insts(Ctx) &&
+         ruleSelected(Ctx, AntiHintRule::VAVdstWAR);
 }
 
 bool isXDLMFMA(const MachineInstr &MI, const HazardContext &Ctx) {
@@ -415,154 +363,127 @@ bool isDSorVMEMLoad(const MachineInstr &MI, const HazardContext &Ctx) {
 
 unsigned resolveWindow(const ConsumerTarget &CT, const MachineInstr &MI,
                        const HazardContext &Ctx) {
-  // Explicity given window length overrides the computed one.
-  if (CT.Window.OptWindowLength)
-    return *CT.Window.OptWindowLength;
   if (CT.Window.Fn)
     return CT.Window.Fn(MI, CT.Side.Match.AnyOf, Ctx);
   return CT.Window.WindowLength;
 }
 
-// Build the anti-hints rules.
-class HazardRuleSet {
-  SmallVector<HazardAntiHintRule, 0> Rules;
+// Builds one anti-hints rule in a constant expression.
+class RuleBuilder {
+  HazardAntiHintRule Rule;
 
 public:
-  class RuleBuilder {
-
-    HazardRuleSet &S;
-    unsigned Idx;
-    HazardAntiHintRule &rule() const { return S.Rules[Idx]; }
-
-  public:
-    RuleBuilder(HazardRuleSet &S, unsigned Idx) : S(S), Idx(Idx) {}
-
-    RuleBuilder &producer(ClassMatch M, HazardOperand Op,
-                          InstPredicate Predicate = nullptr) {
-      rule().Producer = {M, Op, Predicate};
-      return *this;
-    }
-
-    RuleBuilder &rawCredit(AdvanceForRawWindowFn AdvanceForRawWindow) {
-      rule().AdvanceForRawWindow = AdvanceForRawWindow;
-      return *this;
-    }
-
-    RuleBuilder &
-    consumer(ClassMatch M, HazardOperand Op, WindowSpec Window,
-             HazardClassMask CountMask = 0,
-             AntiHintDirection Direction = AntiHintDirection::OneDirectional,
-             InstPredicate Predicate = nullptr) {
-      rule().Consumers.push_back(
-          {{M, Op, Predicate}, Window, CountMask, Direction});
-      return *this;
-    }
-
-    RuleBuilder &enabledIf(RulePredicate Predicate) {
-      rule().Predicate = Predicate;
-      return *this;
-    }
-
-    RuleBuilder &lifetime(Lifetime Life) {
-      rule().Life = Life;
-      return *this;
-    }
-  };
-
-  RuleBuilder addRule() {
-    Rules.emplace_back();
-    return RuleBuilder(*this, Rules.size() - 1);
+  constexpr RuleBuilder &producer(ClassMatch M, HazardOperand Op,
+                                  InstPredicate Predicate = nullptr) {
+    Rule.Producer = {M, Op, Predicate};
+    return *this;
   }
 
-  SmallVector<HazardAntiHintRule, 0> buildRules() { return std::move(Rules); }
+  constexpr RuleBuilder &rawCredit(AdvanceForRawWindowFn AdvanceForRawWindow) {
+    Rule.AdvanceForRawWindow = AdvanceForRawWindow;
+    return *this;
+  }
+
+  constexpr RuleBuilder &
+  consumer(ClassMatch M, HazardOperand Op, WindowSpec Window,
+           HazardClassMask CountMask = 0,
+           AntiHintDirection Direction = AntiHintDirection::OneDirectional,
+           InstPredicate Predicate = nullptr) {
+    Rule.addConsumer({{M, Op, Predicate}, Window, CountMask, Direction});
+    return *this;
+  }
+
+  constexpr RuleBuilder &enabledIf(RulePredicate Predicate) {
+    Rule.Predicate = Predicate;
+    return *this;
+  }
+
+  constexpr RuleBuilder &lifetime(Lifetime Life) {
+    Rule.Life = Life;
+    return *this;
+  }
+
+  constexpr operator HazardAntiHintRule() const { return Rule; }
 };
 
+using HO = HazardOperand;
+
+// MFMA relevent windows and consumers
+constexpr WindowSpec MfmaWawWindow{0, mfmaWawWindow};
+constexpr WindowSpec MfmaWarWindow{0, mfmaWarWindow};
+constexpr ClassMatch MfmaConsumers = {HC::DS | HC::VALU | HC::VMEM | HC::TRANS |
+                                      HC::EXP};
+
+// WMMA relevent windows and consumers
+constexpr WindowSpec WmmaCoexecWindow{0, wmmaCoexecWindow};
+constexpr ClassMatch WmmaCoexecConsumers = {/*AnyOf=*/HC::VALU | HC::TRANS,
+                                            /*AllOf=*/HC::None,
+                                            /*NoneOf=*/HC::LDSDMA};
+constexpr HazardClassMask CoexecCounters = HC::VALU | HC::TRANS | HC::WMMA;
+
 // Here the anti-hints rules are inserted.
-SmallVector<HazardAntiHintRule, 0> buildAntiHintsRules() {
-  using HO = HazardOperand;
-  HazardRuleSet S;
+constexpr HazardAntiHintRule AntiHintsRules[] = {
+    // MFMA WAW rules
+    RuleBuilder()
+        .enabledIf(isMFMAWAWRuleEnabled)
+        .producer({HC::MFMA}, HO::Def)
+        .rawCredit(mfmaReaderRawWindow)
+        .consumer(MfmaConsumers, HO::Def, MfmaWawWindow, HC::None,
+                  AntiHintDirection::OneDirectional),
 
-  // MFMA relevent windows and consumers
-  const WindowSpec MfmaWawWindow{0, nullptr, mfmaWawWindow};
-  const WindowSpec MfmaWarWindow{0, nullptr, mfmaWarWindow};
-  const ClassMatch MfmaConsumers = {HC::DS | HC::VALU | HC::VMEM | HC::TRANS |
-                                    HC::EXP};
+    // MFMA WAR rules
+    RuleBuilder()
+        .enabledIf(isMFMAWARRuleEnabled)
+        .producer({HC::MFMA}, HO::Src2, isXDLMFMA)
+        .rawCredit(mfmaReaderRawWindow)
+        .consumer(MfmaConsumers, HO::Def, MfmaWarWindow, HC::None,
+                  AntiHintDirection::OneDirectional),
 
-  // WMMA relevent windows and consumers
-  const WindowSpec WmmaCoexecWindow{0, nullptr, wmmaCoexecWindow};
-  const ClassMatch WmmaCoexecConsumers = {/*AnyOf=*/HC::VALU | HC::TRANS,
-                                          /*AllOf=*/HC::None,
-                                          /*NoneOf=*/HC::LDSDMA};
-  const HazardClassMask CoexecCounters = HC::VALU | HC::TRANS | HC::WMMA;
+    // WMMA WAR.
+    RuleBuilder()
+        .enabledIf(isWMMAWARABRuleEnabled)
+        .producer({HC::WMMA}, HO::Src0Src1, isXDLWMMA)
+        .consumer(WmmaCoexecConsumers, HO::Def, WmmaCoexecWindow,
+                  CoexecCounters, AntiHintDirection::OneDirectional)
+        .consumer({HC::VMEM | HC::DS}, HO::Def, WmmaCoexecWindow,
+                  CoexecCounters, AntiHintDirection::OneDirectional),
 
-  // MFMA WAW rules
-  S.addRule()
-      .enabledIf(isMFMAWAWRuleEnabled)
-      .producer({HC::MFMA}, HO::Def)
-      .rawCredit(mfmaReaderRawWindow)
-      .consumer(MfmaConsumers, HO::Def, MfmaWawWindow, HC::None,
-                AntiHintDirection::OneDirectional);
+    // SWMMAC WAR.
+    RuleBuilder()
+        .enabledIf(isSWMMACWARIndexRuleEnabled)
+        .producer({HC::WMMA}, HO::Src2, isXDLSWMMAC)
+        .consumer(WmmaCoexecConsumers, HO::Def, WmmaCoexecWindow,
+                  CoexecCounters, AntiHintDirection::OneDirectional),
 
-  // MFMA WAR rules
-  S.addRule()
-      .enabledIf(isMFMAWARRuleEnabled)
-      .producer({HC::MFMA}, HO::Src2, isXDLMFMA)
-      .rawCredit(mfmaReaderRawWindow)
-      .consumer(MfmaConsumers, HO::Def, MfmaWarWindow, HC::None,
-                AntiHintDirection::OneDirectional);
+    // WMMA WAW.
+    RuleBuilder()
+        .enabledIf(isWMMAWAWRuleEnabled)
+        .producer({HC::WMMA}, HO::Def, isXDLWMMA)
+        .consumer(WmmaCoexecConsumers, HO::Def, WmmaCoexecWindow,
+                  CoexecCounters, AntiHintDirection::OneDirectional),
 
-  // WMMA WAR.
-  S.addRule()
-      .enabledIf(isWMMAWARABRuleEnabled)
-      .producer({HC::WMMA}, HO::Src0Src1, isXDLWMMA)
-      .consumer(WmmaCoexecConsumers, HO::Def, WmmaCoexecWindow, CoexecCounters,
-                AntiHintDirection::OneDirectional)
-      .consumer({HC::VMEM | HC::DS}, HO::Def, WmmaCoexecWindow, CoexecCounters,
-                AntiHintDirection::OneDirectional);
+    // TRANS WAR.
+    RuleBuilder()
+        .enabledIf(isTransWARRuleEnabled)
+        .producer({HC::TRANS}, HO::AnyUse)
+        .consumer({HC::VALU | HC::WMMA}, HO::Def, {/*WindowLength=*/1},
+                  CoexecCounters, AntiHintDirection::OneDirectional),
 
-  // SWMMAC WAR.
-  S.addRule()
-      .enabledIf(isSWMMACWARIndexRuleEnabled)
-      .producer({HC::WMMA}, HO::Src2, isXDLSWMMAC)
-      .consumer(WmmaCoexecConsumers, HO::Def, WmmaCoexecWindow, CoexecCounters,
-                AntiHintDirection::OneDirectional);
+    // Address WAR.
+    RuleBuilder()
+        .enabledIf(isAddrWARRuleEnabled)
+        .producer({HC::VMEM}, HO::AnyUse)
+        .consumer({HC::WritesVGPR}, HO::Def, {0, addrAntiHintWindow}, HC::VMEM,
+                  AntiHintDirection::Symmetric),
 
-  // WMMA WAW.
-  S.addRule()
-      .enabledIf(isWMMAWAWRuleEnabled)
-      .producer({HC::WMMA}, HO::Def, isXDLWMMA)
-      .consumer(WmmaCoexecConsumers, HO::Def, WmmaCoexecWindow, CoexecCounters,
-                AntiHintDirection::OneDirectional);
-
-  // TRANS WAR.
-  S.addRule()
-      .enabledIf(isTransWARRuleEnabled)
-      .producer({HC::TRANS}, HO::AnyUse)
-      .consumer({HC::VALU | HC::WMMA}, HO::Def, {/*WindowLength=*/1},
-                CoexecCounters, AntiHintDirection::OneDirectional);
-
-  // Address WAR.
-  S.addRule()
-      .enabledIf(isAddrWARRuleEnabled)
-      .producer({HC::VMEM}, HO::AnyUse)
-      .consumer({HC::WritesVGPR}, HO::Def, {0, &AddrAntiHintWindow}, HC::VMEM,
-                AntiHintDirection::Symmetric);
-
-  // VA_VDST WAR.
-  S.addRule()
-      .enabledIf(isVAVdstWARRuleEnabled)
-      .lifetime(Lifetime::RegisterCount)
-      .producer({HC::RawVALU}, HO::AnyUse)
-      .consumer({HC::Load}, HO::Def, {0, &VAVDSTLookbackWindow}, HC::None,
-                AntiHintDirection::Symmetric, isDSorVMEMLoad);
-
-  return S.buildRules();
-}
-
-ArrayRef<HazardAntiHintRule> getAntiHintsRules() {
-  static const SmallVector<HazardAntiHintRule, 0> Rules = buildAntiHintsRules();
-  return Rules;
-}
+    // VA_VDST WAR.
+    RuleBuilder()
+        .enabledIf(isVAVdstWARRuleEnabled)
+        .lifetime(Lifetime::RegisterCount)
+        .producer({HC::RawVALU}, HO::AnyUse)
+        .consumer({HC::Load}, HO::Def, {0, vaVdstLookbackWindow}, HC::None,
+                  AntiHintDirection::Symmetric, isDSorVMEMLoad),
+};
 
 struct AntiHintWindow {
   SmallVector<Register, 4> Regs;
@@ -584,7 +505,7 @@ class AntiHintEngine {
 
 public:
   AntiHintEngine(const HazardContext &Ctx)
-      : Ctx(Ctx), Rules(getAntiHintsRules()), RuleApplies(Rules.size()) {
+      : Ctx(Ctx), Rules(AntiHintsRules), RuleApplies(Rules.size()) {
     for (unsigned R = 0; R < Rules.size(); ++R) {
       const HazardAntiHintRule &Rule = Rules[R];
       RuleApplies[R] = !Rule.Predicate || Rule.Predicate(Ctx);
@@ -598,7 +519,7 @@ public:
 
     SmallVector<RuleTracking, 8> Tracking(Rules.size());
     for (unsigned R = 0; R < Rules.size(); ++R)
-      Tracking[R].resize(Rules[R].Consumers.size());
+      Tracking[R].resize(Rules[R].consumers().size());
 
     for (const MachineBasicBlock &MBB : MF) {
       for (RuleTracking &RT : Tracking) {
@@ -638,9 +559,9 @@ private:
       collectOperandRegs(MI, Rule.Producer.Op, Ctx, Regs);
       if (Regs.empty())
         continue;
-      for (unsigned ConsumerIdx = 0, E = Rule.Consumers.size();
+      for (unsigned ConsumerIdx = 0, E = Rule.consumers().size();
            ConsumerIdx != E; ++ConsumerIdx)
-        seedWindow(Rule, Rule.Consumers[ConsumerIdx], MI, Regs,
+        seedWindow(Rule, Rule.consumers()[ConsumerIdx], MI, Regs,
                    Tracking[R][ConsumerIdx]);
     }
   }
@@ -700,9 +621,9 @@ private:
       const HazardAntiHintRule &Rule = Rules[R];
       if (!RuleApplies[R])
         continue;
-      for (unsigned ConsumerIdx = 0, E = Rule.Consumers.size();
+      for (unsigned ConsumerIdx = 0, E = Rule.consumers().size();
            ConsumerIdx != E; ++ConsumerIdx) {
-        const ConsumerTarget &CT = Rule.Consumers[ConsumerIdx];
+        const ConsumerTarget &CT = Rule.consumers()[ConsumerIdx];
         ConsumerTracking &Track = Tracking[R][ConsumerIdx];
         if (Track.empty())
           continue;

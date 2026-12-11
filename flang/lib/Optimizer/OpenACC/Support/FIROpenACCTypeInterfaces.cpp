@@ -635,6 +635,50 @@ OpenACCPointerLikeModel<fir::LLVMPointerType>::getPointeeTypeCategory(
   return categorizePointee(pointer, varPtr, varType);
 }
 
+// Index of the last dimension whose extent is not known to be 1, or nullopt
+// when every extent is a constant 1. Dimensions after it hold a single index,
+// so they do not affect addressing.
+static std::optional<unsigned> getLastNonUnitDim(mlir::ValueRange extents) {
+  std::optional<unsigned> lastNonUnitDim;
+  for (unsigned dim = 0; dim < extents.size(); ++dim) {
+    std::optional<llvm::APInt> cstExtent = fir::getIntIfConstant(extents[dim]);
+    if (!cstExtent || !cstExtent->isOne())
+      lastNonUnitDim = dim;
+  }
+  return lastNonUnitDim;
+}
+
+// True when the section of the contiguous array `entity` described by
+// `triplets` and `extents` is known to be contiguous: every dimension before
+// the last non-unit one spans its whole extent, and that dimension has a unit
+// step.
+static bool isContiguousSection(hlfir::Entity entity,
+                                const hlfir::DesignateOp::Subscripts &triplets,
+                                mlir::ValueRange extents) {
+  std::optional<unsigned> lastNonUnitDim = getLastNonUnitDim(extents);
+  if (!lastNonUnitDim)
+    return true;
+  auto seqTy =
+      mlir::dyn_cast<fir::SequenceType>(entity.getElementOrSequenceType());
+  if (!seqTy)
+    return false;
+  auto isConstant = [](mlir::Value value, std::int64_t expected) {
+    std::optional<llvm::APInt> cst = fir::getIntIfConstant(value);
+    return cst && cst->trySExtValue() == expected;
+  };
+  const auto &triplet =
+      std::get<hlfir::DesignateOp::Triplet>(triplets[*lastNonUnitDim]);
+  if (!isConstant(std::get<2>(triplet), 1))
+    return false;
+  for (unsigned dim = 0; dim < *lastNonUnitDim; ++dim) {
+    std::int64_t arrayExtent = seqTy.getShape()[dim];
+    if (arrayExtent == fir::SequenceType::getUnknownExtent() ||
+        !isConstant(extents[dim], arrayExtent))
+      return false;
+  }
+  return true;
+}
+
 static hlfir::Entity
 genDesignateWithTriplets(fir::FirOpBuilder &builder, mlir::Location loc,
                          hlfir::Entity &entity,
@@ -661,8 +705,9 @@ genDesignateWithTriplets(fir::FirOpBuilder &builder, mlir::Location loc,
   mlir::Type eleTy = entity.getFortranElementType();
   auto seqTy = fir::SequenceType::get(resultTypeShape, eleTy);
   bool isVolatile = fir::isa_volatile_type(entity.getType());
-  bool resultNeedsBox =
-      llvm::isa<fir::BaseBoxType>(entity.getType()) || !shapeIsConstant;
+  bool resultNeedsBox = llvm::isa<fir::BaseBoxType>(entity.getType()) ||
+                        !shapeIsConstant ||
+                        !isContiguousSection(entity, triplets, extents);
   bool isPolymorphic = fir::isPolymorphicType(entity.getType());
   mlir::Type resultType;
   if (isPolymorphic) {
@@ -845,12 +890,19 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
       !boundsAreAllConstants(bounds);
   if (!bounds.empty() && !isDynamicSectionOfStaticSizeArray) {
     allocateSection = true;
-    hlfir::DesignateOp::Subscripts triplets;
     std::tie(tempShape, tempExtents) =
         computeSectionShapeAndExtents(builder, loc, bounds);
-    triplets = genTripletsFromAccBounds(builder, loc, bounds, dereferencedVar);
-    privatizedVar = genDesignateWithTriplets(builder, loc, dereferencedVar,
-                                             triplets, tempShape, tempExtents);
+    //  Step 4 rebuilds the descriptor with the input's extents, so the storage
+    //  must have the input's strides: keep the whole extent of every dimension
+    //  but the last, and only shrink the last non-unit one to the section.
+    unsigned lastNonUnitDim = getLastNonUnitDim(tempExtents).value_or(0);
+    // If all dims are unit, or only dim 0 is non-unit, we can use the section
+    // without inflation
+    if (lastNonUnitDim > 0) {
+      for (unsigned dim = 0; dim < lastNonUnitDim; ++dim)
+        tempExtents[dim] = hlfir::genExtent(loc, builder, dereferencedVar, dim);
+      tempShape = fir::ShapeOp::create(builder, loc, tempExtents);
+    }
   } else if (privatizedVar.getRank() > 0) {
     mlir::Value shape = hlfir::genShape(loc, builder, privatizedVar);
     tempExtents = hlfir::getExplicitExtentsFromShape(shape, builder);
@@ -859,6 +911,18 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
   llvm::SmallVector<mlir::Value> typeParams;
   hlfir::genLengthParameters(loc, builder, privatizedVar, typeParams);
   mlir::Type baseType = privatizedVar.getElementOrSequenceType();
+  if (allocateSection) {
+    fir::SequenceType::Shape allocShape;
+    for (mlir::Value extent : tempExtents) {
+      std::optional<llvm::APInt> cstExtent = fir::getIntIfConstant(extent);
+      std::optional<std::int64_t> cstExtent64 =
+          cstExtent ? cstExtent->trySExtValue() : std::nullopt;
+      allocShape.push_back(
+          cstExtent64.value_or(fir::SequenceType::getUnknownExtent()));
+    }
+    baseType = fir::SequenceType::get(allocShape,
+                                      dereferencedVar.getFortranElementType());
+  }
   // Step2: Create a temporary allocation for the privatized part.
 
   // Create a `var_name` attribute with a placeholder value to be
@@ -1282,7 +1346,11 @@ static bool useAccReductionCombineOp(mlir::Type elementType,
     return false;
   // MIN/MAX for floating point can have different edge-case behaviors (NANs).
   // Currently the mlir operator does not match the behavior implemented by
-  // flang.
+  // flang. Integer MIN/MAX have no such edge cases (arith.maxsi/minsi), so they
+  // can use the operation, which lets later lowering recognize the combine as
+  // a reduction (e.g. to emit an atomic update).
+  if (llvm::isa<mlir::IntegerType>(elementType))
+    return true;
   return op != mlir::acc::ReductionOperator::AccMax &&
          op != mlir::acc::ReductionOperator::AccMin;
 }
@@ -1877,7 +1945,8 @@ static bool underlyingStorageHasDataAttr(
   // Handle fir.embox, fir.rebox, and similar ops via
   // FortranObjectViewOpInterface to check the underlying source.
   if (auto viewOp = mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp))
-    if (mlir::Value source = viewOp.getViewSource(defOp->getResult(0)))
+    if (mlir::Value source =
+            viewOp.getViewSource(mlir::cast<mlir::OpResult>(currentVal)))
       return underlyingStorageHasDataAttr(source, matches, symbolTables);
 
   // Handle address_of - check the referenced global's data attribute.
@@ -2004,6 +2073,126 @@ OpenACCReducibleLogicalModel::getAtomicRMWKind(
   default:
     // Other reduction operators are not valid for logical types.
     return std::nullopt;
+  }
+}
+
+std::optional<mlir::acc::ReductionOperator>
+OpenACCReducibleLogicalModel::getReductionOperator(mlir::Type type,
+                                                   mlir::Operation *op) const {
+  return llvm::TypeSwitch<mlir::Operation *,
+                          std::optional<mlir::acc::ReductionOperator>>(op)
+      .Case<fir::LogicalAndOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccLand; })
+      .Case<fir::LogicalOrOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccLor; })
+      .Case<fir::EqvOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccEqv; })
+      .Case<fir::NeqvOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccNeqv; })
+      .Default([](mlir::Operation *) { return std::nullopt; });
+}
+
+mlir::Value OpenACCReducibleLogicalModel::createIdentityValue(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::acc::ReductionOperator redOp) const {
+  bool initVal;
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccIand:
+  case mlir::acc::ReductionOperator::AccEqv:
+    initVal = true;
+    break;
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccIor:
+  case mlir::acc::ReductionOperator::AccNeqv:
+  case mlir::acc::ReductionOperator::AccXor:
+    initVal = false;
+    break;
+  default:
+    return mlir::Value();
+  }
+  mlir::Value boolVal = mlir::arith::ConstantOp::create(
+      builder, loc, builder.getBoolAttr(initVal));
+  return fir::ConvertOp::create(builder, loc, type, boolVal);
+}
+
+mlir::Value OpenACCReducibleLogicalModel::createReductionCombiner(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value lhs, mlir::Value rhs,
+    mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+    return fir::LogicalAndOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccLor:
+    return fir::LogicalOrOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccEqv:
+    return fir::EqvOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return fir::NeqvOp::create(builder, loc, lhs, rhs);
+  default:
+    return mlir::Value();
+  }
+}
+
+mlir::Value OpenACCReducibleLogicalModel::convertToReductionType(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value val, mlir::acc::ReductionOperator redOp,
+    mlir::arith::AtomicRMWKind &loweredKind) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+    loweredKind = mlir::arith::AtomicRMWKind::andi;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccLor:
+    loweredKind = mlir::arith::AtomicRMWKind::ori;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccNeqv:
+    loweredKind = mlir::arith::AtomicRMWKind::xori;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccEqv: {
+    // On i1, a .eqv. b == !( (!a) ^ (!b) ) and the identity .true. maps to
+    // !true == false (the identity of xor).
+    loweredKind = mlir::arith::AtomicRMWKind::xori;
+    mlir::Value boolVal =
+        fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+    mlir::Value trueVal = mlir::arith::ConstantOp::create(
+        builder, loc, builder.getBoolAttr(true));
+    return mlir::arith::XOrIOp::create(builder, loc, boolVal, trueVal);
+  }
+  default:
+    return mlir::Value();
+  }
+}
+
+mlir::Value OpenACCReducibleLogicalModel::convertFromReductionType(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value val, mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return fir::ConvertOp::create(builder, loc, type, val);
+  case mlir::acc::ReductionOperator::AccEqv: {
+    mlir::Value trueVal = mlir::arith::ConstantOp::create(
+        builder, loc, builder.getBoolAttr(true));
+    mlir::Value inverted =
+        mlir::arith::XOrIOp::create(builder, loc, val, trueVal);
+    return fir::ConvertOp::create(builder, loc, type, inverted);
+  }
+  default:
+    return mlir::Value();
+  }
+}
+
+bool OpenACCReducibleLogicalModel::supportsReductionOperator(
+    mlir::Type type, mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccEqv:
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return true;
+  default:
+    return false;
   }
 }
 

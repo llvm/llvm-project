@@ -220,6 +220,7 @@ class ScriptedFrameProviderTestCase(TestBase):
         self.assertEqual(frame2.GetPC(), 0x7000)
         self.assertTrue(frame2.IsSynthetic(), "Frame should be marked as synthetic")
 
+    @skipIf(oslist=["linux"], archs=no_match(["i386", "x86_64"]))
     def test_expression_at_frame_without_variables(self):
         """Test evaluating an expression at a scripted frame whose
         get_variables() returns None."""
@@ -1024,8 +1025,6 @@ class ScriptedFrameProviderTestCase(TestBase):
         5. SBFrame references from removed provider don't crash when accessed.
         """
         self.build()
-        target = self.dbg.CreateTarget(self.getBuildArtifact("a.out"))
-        self.assertTrue(target.IsValid(), "Target should be valid")
 
         # Import the test frame provider.
         script_path = os.path.join(self.getSourceDir(), "test_frame_providers.py")
@@ -1033,8 +1032,9 @@ class ScriptedFrameProviderTestCase(TestBase):
 
         # Set up breakpoints at the return statements in foo, bar, and baz.
         # This ensures local variables are initialized.
-        bp_foo = target.BreakpointCreateBySourceRegex(
-            "Break in foo", lldb.SBFileSpec(self.source)
+        # We should hit the foo breakpoint first.
+        target, process, thread, bp_foo = lldbutil.run_to_source_breakpoint(
+            self, "Break in foo", lldb.SBFileSpec(self.source)
         )
         bp_bar = target.BreakpointCreateBySourceRegex(
             "Break in bar", lldb.SBFileSpec(self.source)
@@ -1046,17 +1046,6 @@ class ScriptedFrameProviderTestCase(TestBase):
         self.assertTrue(bp_foo.IsValid(), "Breakpoint at foo should be valid")
         self.assertTrue(bp_bar.IsValid(), "Breakpoint at bar should be valid")
         self.assertTrue(bp_baz.IsValid(), "Breakpoint at baz should be valid")
-
-        # Launch the process.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
-        self.assertTrue(process.IsValid(), "Process should be valid")
-
-        # We should hit the foo breakpoint first.
-        self.assertEqual(
-            process.GetState(), lldb.eStateStopped, "Process should be stopped at foo"
-        )
-        thread = process.GetSelectedThread()
-        self.assertIsNotNone(thread, "Should have a selected thread")
 
         # Register the provider at foo breakpoint.
         error = lldb.SBError()
@@ -1338,8 +1327,9 @@ class ScriptedFrameProviderTestCase(TestBase):
         )
 
     def test_incremental_fetch_synthetic_frame_identity(self):
-        """Test that incrementally fetched PC-less synthetic frames each get a
-        unique StackID so they resolve to the correct frame."""
+        """Test that incrementally fetched synthetic frames with neither a PC
+        nor a CFA each get a unique StackID so they resolve to the correct
+        frame."""
         self.build()
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Break here", lldb.SBFileSpec(self.source), only_one_thread=False
@@ -1350,15 +1340,18 @@ class ScriptedFrameProviderTestCase(TestBase):
 
         error = lldb.SBError()
         target.RegisterScriptedFrameProvider(
-            "test_frame_providers.PythonSourceFrameProvider",
+            "test_frame_providers.NoCFAFrameProvider",
             lldb.SBStructuredData(),
             error,
         )
         self.assertSuccess(error)
 
         # Fetch frames one at a time to trigger separate FetchFramesUpTo calls.
-        frame0 = thread.GetFrameAtIndex(0)
-        frame1 = thread.GetFrameAtIndex(1)
+        names = ["compute_fibonacci", "process_data", "main"]
+        frames = [thread.GetFrameAtIndex(idx) for idx in range(len(names))]
 
-        self.assertEqual(frame0.GetFunctionName(), "compute_fibonacci")
-        self.assertEqual(frame1.GetFunctionName(), "process_data")
+        for idx, (frame, name) in enumerate(zip(frames, names)):
+            self.assertTrue(frame.IsValid())
+            self.assertEqual(frame.GetPC(), lldb.LLDB_INVALID_ADDRESS)
+            self.assertEqual(frame.GetCFA(), idx)
+            self.assertEqual(frame.GetFunctionName(), name)

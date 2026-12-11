@@ -27,7 +27,6 @@ cc_library(
         "LanguageRuntime/ObjC/AppleObjCRuntime/*.cpp",
         "SymbolFile/DWARF/*.cpp",
         "SymbolFile/NativePDB/*.cpp",
-        "SymbolFile/PDB/*.cpp",
         "TypeSystem/Clang/*.cpp",
         "TypeSystem/Fortran/*.cpp",
     ]),
@@ -40,18 +39,17 @@ cc_library(
         "LanguageRuntime/ObjC/AppleObjCRuntime/*.h",
         "SymbolFile/DWARF/*.h",
         "SymbolFile/NativePDB/*.h",
-        "SymbolFile/PDB/*.h",
         "TypeSystem/Clang/*.h",
         "TypeSystem/Fortran/*.h",
     ]),
     deps = [
+        ":LanguageCPlusPlusOptions",
         ":LanguageCPlusPlusProperties",
         ":PluginHighlighterClang",
         ":PluginObjectFilePDB",
         ":PluginObjectFilePECOFF",
         ":PluginProcessUtility",
         ":SymbolFileDWARFProperties",
-        ":SymbolFilePDBProperties",
         "//clang:ast",
         "//clang:basic",
         "//clang:codegen",
@@ -175,6 +173,22 @@ cc_library(
         "//lldb:Utility",
         "//llvm:Support",
         "//llvm:TargetParser",
+    ],
+)
+
+cc_library(
+    name = "PluginTypeSystemCommon",
+    srcs = glob(["TypeSystem/common/*.cpp"]),
+    hdrs = glob(["TypeSystem/common/*.h"]),
+    includes = [".."],
+    deps = [
+        ":PluginsClang",
+        "//clang:basic",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Symbol",
+        "//lldb:Utility",
+        "//llvm:Support",
     ],
 )
 
@@ -339,23 +353,6 @@ cc_library(
 
 alias(
     name = "PluginSymbolFileNativePDB",
-    actual = ":PluginsClang",
-)
-
-gentbl_cc_library(
-    name = "SymbolFilePDBProperties",
-    strip_include_prefix = "SymbolFile/PDB",
-    tbl_outs = {
-        "SymbolFile/PDB/SymbolFilePDBProperties.inc": ["-gen-lldb-property-defs"],
-        "SymbolFile/PDB/SymbolFilePDBPropertiesEnum.inc": ["-gen-lldb-property-enum-defs"],
-    },
-    tblgen = "//lldb:lldb-tblgen",
-    td_file = "SymbolFile/PDB/SymbolFilePDBProperties.td",
-    deps = ["//lldb:CoreTdFiles"],
-)
-
-alias(
-    name = "PluginSymbolFilePDB",
     actual = ":PluginsClang",
 )
 
@@ -715,6 +712,7 @@ cc_library(
     includes = [".."],
     deps = [
         ":PluginPlatformPOSIX",
+        ":PluginProcessUtility",
         "//lldb:Breakpoint",
         "//lldb:Core",
         "//lldb:Headers",
@@ -939,6 +937,18 @@ cc_library(
         "//lldb:Utility",
         "//llvm:Demangle",
         "//llvm:Support",
+    ],
+)
+
+gentbl_cc_library(
+    name = "LanguageCPlusPlusOptions",
+    strip_include_prefix = "Language/CPlusPlus",
+    tbl_outs = {"Language/CPlusPlus/LanguageCPlusPlusOptions.inc": ["-gen-lldb-option-defs"]},
+    tblgen = "//lldb:lldb-tblgen",
+    td_file = "Language/CPlusPlus/LanguageCPlusPlusOptions.td",
+    deps = [
+        "//lldb:CommandsTdFiles",
+        "//lldb:CoreTdFiles",
     ],
 )
 
@@ -1184,6 +1194,23 @@ cc_library(
         "//lldb:Utility",
         "//llvm:Support",
         "//llvm:TargetParser",
+    ],
+)
+
+cc_library(
+    name = "PluginDynamicLoaderAcceleratorGDBRemote",
+    srcs = glob(["DynamicLoader/AcceleratorGDBRemote/*.cpp"]),
+    hdrs = glob(["DynamicLoader/AcceleratorGDBRemote/*.h"]),
+    includes = [".."],
+    deps = [
+        ":PluginProcessGDBRemote",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Symbol",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//llvm:Support",
     ],
 )
 
@@ -1930,6 +1957,7 @@ cc_library(
     includes = [".."],
     deps = [
         ":PluginProcessUtility",
+        ":PluginTypeSystemCommon",
         ":PluginsClang",
         "//lldb:Breakpoint",
         "//lldb:Core",

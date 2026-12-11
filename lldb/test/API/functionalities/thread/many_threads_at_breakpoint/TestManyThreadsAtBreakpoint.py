@@ -15,6 +15,8 @@ import lldbsuite.test.lldbutil as lldbutil
 
 @requireThreadSupport
 @skipIfWindows  # On Windows, lldb reports only some of the threads at the breakpoint.
+# Flaky on Linux AArch64 https://github.com/llvm/llvm-project/issues/251006.
+@skipIf(oslist=["linux"], archs=["aarch64"])
 class ManyThreadsAtBreakpointTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 

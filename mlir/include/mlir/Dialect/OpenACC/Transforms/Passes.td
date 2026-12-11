@@ -11,6 +11,16 @@
 
 include "mlir/Pass/PassBase.td"
 
+class OpenACCPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::acc";
+}
+
+class OpenACCInterfacePass<string passArg, string interface>
+    : InterfacePass<passArg, interface> {
+  let cppNamespace = "::mlir::acc";
+}
+
 //===----------------------------------------------------------------------===//
 // Common options shared by multiple ACC passes
 //===----------------------------------------------------------------------===//
@@ -37,7 +47,8 @@ def AccTheDeviceTypesOption : ListOption<"theDeviceTypes", "the-device-types",
 // Pass definitions
 //===----------------------------------------------------------------------===//
 
-def LegalizeDataValuesInRegion : Pass<"openacc-legalize-data-values", "mlir::func::FuncOp"> {
+def LegalizeDataValuesInRegion
+    : OpenACCInterfacePass<"openacc-legalize-data-values", "mlir::FunctionOpInterface"> {
   let summary = "Legalizes SSA values in compute regions with results from data clause operations";
   let description = [{
     This pass replace uses of the `varPtr` in compute regions (kernels,
@@ -53,7 +64,7 @@ def LegalizeDataValuesInRegion : Pass<"openacc-legalize-data-values", "mlir::fun
   ];
 }
 
-def ACCImplicitData : Pass<"acc-implicit-data", "mlir::ModuleOp"> {
+def ACCImplicitData : OpenACCPass<"acc-implicit-data", "mlir::ModuleOp"> {
   let summary = "Generate implicit data attributes for OpenACC compute constructs";
   let description = [{
     This pass implements the OpenACC specification for "Variables with
@@ -95,7 +106,7 @@ def ACCImplicitData : Pass<"acc-implicit-data", "mlir::ModuleOp"> {
   ];
 }
 
-def ACCImplicitDeclare : Pass<"acc-implicit-declare", "mlir::ModuleOp"> {
+def ACCImplicitDeclare : OpenACCPass<"acc-implicit-declare", "mlir::ModuleOp"> {
   let summary = "Applies implicit acc declare to globals referenced in compute and routine acc regions";
   let description = [{
     This pass applies implicit `acc declare` actions to global variables
@@ -122,7 +133,7 @@ def ACCImplicitDeclare : Pass<"acc-implicit-declare", "mlir::ModuleOp"> {
   }];
 }
 
-def ACCImplicitRoutine : Pass<"acc-implicit-routine", "mlir::ModuleOp"> {
+def ACCImplicitRoutine : OpenACCPass<"acc-implicit-routine", "mlir::ModuleOp"> {
   let summary = "Generate implicit acc routine for functions in acc regions";
   let description = [{
     This pass implements the implicit rules described in OpenACC specification
@@ -153,7 +164,7 @@ def ACCImplicitRoutine : Pass<"acc-implicit-routine", "mlir::ModuleOp"> {
   let options = [ AccDeviceTypeOption, AccTheDeviceTypesOption ];
 }
 
-def ACCDeclareGPUModuleInsertion : Pass<"acc-declare-gpu-module-insertion", "mlir::ModuleOp"> {
+def ACCDeclareGPUModuleInsertion : OpenACCPass<"acc-declare-gpu-module-insertion", "mlir::ModuleOp"> {
   let summary = "Copy globals with acc.declare into the GPU module";
   let description = [{
     Copies globals that have the `acc.declare` attribute into the GPU module so
@@ -167,7 +178,7 @@ def ACCDeclareGPUModuleInsertion : Pass<"acc-declare-gpu-module-insertion", "mli
 }
 
 def ACCDeclareCtorDtorConversion
-    : Pass<"acc-declare-ctor-dtor-conversion", "mlir::ModuleOp"> {
+    : OpenACCPass<"acc-declare-ctor-dtor-conversion", "mlir::ModuleOp"> {
   let summary = "Convert OpenACC declare global constructors and destructors "
                 "to LLVM functions";
   let description = [{
@@ -207,7 +218,7 @@ def ACCDeclareCtorDtorConversion
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
 
-def ACCLegalizeSerial : Pass<"acc-legalize-serial", "mlir::func::FuncOp"> {
+def ACCLegalizeSerial : OpenACCPass<"acc-legalize-serial", "mlir::func::FuncOp"> {
   let summary = "Legalize OpenACC serial constructs";
   let description = [{
     This pass converts `acc.serial` constructs into `acc.parallel` constructs
@@ -222,8 +233,7 @@ def ACCLegalizeSerial : Pass<"acc-legalize-serial", "mlir::func::FuncOp"> {
   let dependentDialects = ["mlir::arith::ArithDialect"];
 }
 
-
-def ACCEmitRemarksLoop : Pass<"acc-emit-remarks-loop", "mlir::func::FuncOp"> {
+def ACCEmitRemarksLoop : OpenACCPass<"acc-emit-remarks-loop", "mlir::func::FuncOp"> {
   let summary = "Emit OpenACC loop parallelism mapping remarks";
   let description = [{
     This pass emits optimization remarks describing how loops inside OpenACC
@@ -241,7 +251,7 @@ def ACCEmitRemarksLoop : Pass<"acc-emit-remarks-loop", "mlir::func::FuncOp"> {
 }
 
 def ACCEmitRemarksPrivate
-    : Pass<"acc-emit-remarks-private", "mlir::func::FuncOp"> {
+    : OpenACCPass<"acc-emit-remarks-private", "mlir::func::FuncOp"> {
   let summary = "Emit OpenACC private and firstprivate remarks";
   let description = [{
     This pass emits optimization remarks describing the private and firstprivate
@@ -253,7 +263,7 @@ def ACCEmitRemarksPrivate
   }];
 }
 
-def ACCEmitRemarksData : Pass<"acc-emit-remarks-data", "mlir::func::FuncOp"> {
+def ACCEmitRemarksData : OpenACCPass<"acc-emit-remarks-data", "mlir::func::FuncOp"> {
   let summary = "Emit OpenACC data-mapping remarks";
   let description = [{
     This pass emits remarks describing the data clauses associated
@@ -261,7 +271,7 @@ def ACCEmitRemarksData : Pass<"acc-emit-remarks-data", "mlir::func::FuncOp"> {
   }];
 }
 
-def ACCLoopTiling : Pass<"acc-loop-tiling", "mlir::func::FuncOp"> {
+def ACCLoopTiling : OpenACCPass<"acc-loop-tiling", "mlir::func::FuncOp"> {
   let summary = "Tile OpenACC loops with tile clauses";
   let description = [{
     This pass implements loop tiling transformations for OpenACC loops that
@@ -304,7 +314,61 @@ def ACCLoopTiling : Pass<"acc-loop-tiling", "mlir::func::FuncOp"> {
   ];
 }
 
-def ACCSpecializeForDevice : Pass<"acc-specialize-for-device", "mlir::func::FuncOp"> {
+def ACCLoopCollapse : OpenACCPass<"acc-loop-collapse", "mlir::func::FuncOp"> {
+  let summary = "Collapse multi-dimensional parallel loops";
+  let description = [{
+    This pass collapses each multi-dimensional `scf.parallel` loop inside an
+    `acc.compute_region` into a one-dimensional `scf.parallel` loop whose
+    iteration space is the product of the original ones. Loops outside an
+    `acc.compute_region` are left unchanged. The original induction variables
+    are recovered from the collapsed one with remainder and division
+    operations. Reductions of the original loop are carried over to the
+    collapsed loop.
+
+    The number of collapsed dimensions is recorded in `acc.collapse_count`.
+
+    Example:
+    ```
+    // Before:
+    scf.parallel (%i, %j) = (%c0, %c0) to (%c10, %c20) step (%c1, %c1) {
+      ...
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+
+    // After:
+    scf.parallel (%ij) = (%c0) to (%c200) step (%c1) {
+      %j = arith.remsi %ij, %c20 : index
+      %i = arith.divsi %ij, %c20 : index
+      ...
+    } {acc.collapse_count = 2 : i64, acc.par_dims = #acc<par_dims[block_x]>}
+    ```
+  }];
+  let dependentDialects = [
+    "mlir::affine::AffineDialect",
+    "mlir::arith::ArithDialect",
+    "mlir::scf::SCFDialect"
+  ];
+}
+
+def ACCPartitionKernelLoops
+    : OpenACCInterfacePass<"acc-partition-kernel-loops",
+                           "mlir::FunctionOpInterface"> {
+  let summary = "Give each OpenACC parallel loop one GPU dimension";
+  let description = [{
+    Strip-mines each `scf.parallel` in an `acc.compute_region` over the GPU
+    dimensions in its `acc.par_dims`. Each dimension becomes an outer loop
+    bounded by that dimension's launch width, and the original loop walks the
+    remaining iterations. A `gang(static:N)` loop also gets a chunk loop of
+    width N. The result is the one-dimension-per-loop form that GPU lowering
+    expects.
+  }];
+  let dependentDialects = [
+    "mlir::arith::ArithDialect",
+    "mlir::scf::SCFDialect",
+    "mlir::LLVM::LLVMDialect"
+  ];
+}
+
+def ACCSpecializeForDevice : OpenACCPass<"acc-specialize-for-device", "mlir::func::FuncOp"> {
   let summary = "Strip OpenACC constructs inside device code";
   let description = [{
     In a specialized acc routine or compute construct, many OpenACC operations
@@ -331,7 +395,7 @@ def ACCSpecializeForDevice : Pass<"acc-specialize-for-device", "mlir::func::Func
   let dependentDialects = ["mlir::scf::SCFDialect"];
 }
 
-def ACCSpecializeForHost : Pass<"acc-specialize-for-host", "mlir::func::FuncOp"> {
+def ACCSpecializeForHost : OpenACCPass<"acc-specialize-for-host", "mlir::func::FuncOp"> {
   let summary = "Convert OpenACC operations for host execution";
   let description = [{
     This pass converts OpenACC operations to host-compatible representations.
@@ -364,7 +428,7 @@ def ACCSpecializeForHost : Pass<"acc-specialize-for-host", "mlir::func::FuncOp">
   ];
 }
 
-def ACCIfClauseLowering : Pass<"acc-if-clause-lowering", "mlir::func::FuncOp"> {
+def ACCIfClauseLowering : OpenACCPass<"acc-if-clause-lowering", "mlir::func::FuncOp"> {
   let summary = "Lower if clauses in ACC compute constructs";
   let description = [{
     This pass lowers OpenACC compute constructs (parallel, kernels, serial) with
@@ -398,7 +462,9 @@ def ACCIfClauseLowering : Pass<"acc-if-clause-lowering", "mlir::func::FuncOp"> {
   let dependentDialects = ["mlir::scf::SCFDialect"];
 }
 
-def OffloadLiveInValueCanonicalization : Pass<"offload-livein-value-canonicalization", "mlir::func::FuncOp"> {
+def OffloadLiveInValueCanonicalization
+    : OpenACCInterfacePass<"offload-livein-value-canonicalization",
+                    "mlir::FunctionOpInterface"> {
   let summary = "Canonicalize live-in values for regions destined for outlining";
   let description = [{
     This pass canonicalizes live-in values for regions destined for outlining.
@@ -474,7 +540,7 @@ def OffloadLiveInValueCanonicalization : Pass<"offload-livein-value-canonicaliza
   let dependentDialects = ["mlir::acc::OpenACCDialect"];
 }
 
-def ACCRecipeMaterialization : Pass<"acc-recipe-materialization", "mlir::ModuleOp"> {
+def ACCRecipeMaterialization : OpenACCPass<"acc-recipe-materialization", "mlir::ModuleOp"> {
   let summary = "Materialize OpenACC private, firstprivate and reduction recipes";
   let description = [{
     Materializes OpenACC privatization, firstprivate and reduction recipes by
@@ -486,7 +552,7 @@ def ACCRecipeMaterialization : Pass<"acc-recipe-materialization", "mlir::ModuleO
   let dependentDialects = ["mlir::arith::ArithDialect"];
 }
 
-def OffloadTargetVerifier : Pass<"offload-target-verifier", "mlir::func::FuncOp"> {
+def OffloadTargetVerifier : OpenACCPass<"offload-target-verifier", "mlir::func::FuncOp"> {
   let summary = "Verify values and symbols live into offload regions for legality";
   let description = [{
     This pass verifies that values and symbols used within OpenACC compute
@@ -521,7 +587,8 @@ def OffloadTargetVerifier : Pass<"offload-target-verifier", "mlir::func::FuncOp"
   ];
 }
 
-def ACCComputeLowering : Pass<"acc-compute-lowering", "mlir::func::FuncOp"> {
+def ACCComputeLowering
+    : OpenACCInterfacePass<"acc-compute-lowering", "mlir::FunctionOpInterface"> {
   let summary = "Lower ACC compute constructs to acc.compute_region";
   let description = [{
     Converts ACC frontend compute constructs (`acc.parallel`, `acc.kernels`,
@@ -544,7 +611,7 @@ def ACCComputeLowering : Pass<"acc-compute-lowering", "mlir::func::FuncOp"> {
   let options = [ AccDeviceTypeOption ];
 }
 
-def ACCRoutineLowering : Pass<"acc-routine-lowering", "mlir::ModuleOp"> {
+def ACCRoutineLowering : OpenACCPass<"acc-routine-lowering", "mlir::ModuleOp"> {
   let summary = "Specialize `acc routine` functions for device";
   let description = [{
     This pass handles `acc routine` directive by creating specialized
@@ -567,7 +634,7 @@ def ACCRoutineLowering : Pass<"acc-routine-lowering", "mlir::ModuleOp"> {
   let options = [ AccDeviceTypeOption ];
 }
 
-def ACCRoutineToGPUFunc : Pass<"acc-routine-to-gpu-func", "mlir::ModuleOp"> {
+def ACCRoutineToGPUFunc : OpenACCPass<"acc-routine-to-gpu-func", "mlir::ModuleOp"> {
   let summary = "Move ACC routine functions into the GPU module as gpu.func";
   let description = [{
     This pass moves functions associated with `acc routine` (and any callees
@@ -579,7 +646,7 @@ def ACCRoutineToGPUFunc : Pass<"acc-routine-to-gpu-func", "mlir::ModuleOp"> {
 }
 
 def ACCMaterializeRoutineBindTargets
-    : Pass<"acc-materialize-routine-bind-targets"> {
+    : OpenACCPass<"acc-materialize-routine-bind-targets"> {
   let summary = "Materialize string-bound ACC routine call targets";
   let description = [{
     Materialize declarations for string-valued `acc routine bind` targets in
@@ -592,7 +659,7 @@ def ACCMaterializeRoutineBindTargets
 }
 
 def ACCBindRoutine
-    : InterfacePass<"acc-bind-routine", "mlir::FunctionOpInterface"> {
+    : OpenACCInterfacePass<"acc-bind-routine", "mlir::FunctionOpInterface"> {
   let summary = "Apply bind clause to function calls in ACC compute regions";
   let description = [{
     For calls inside offload regions that target a function with an
@@ -604,7 +671,7 @@ def ACCBindRoutine
   let options = [ AccDeviceTypeOption ];
 }
 
-def ACCCGToGPU : InterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterface"> {
+def ACCCGToGPU : OpenACCInterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterface"> {
   let summary = "Lower acc.compute_region to gpu.launch";
   let description = [{
     Generate GPU code for acc.compute_region loop nests by converting them to
