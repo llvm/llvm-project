@@ -61,11 +61,14 @@ def FeatureNoABICalls  : SubtargetFeature<"noabicalls", "NoABICalls", "true",
                                 "Disable SVR4-style position-independent code">;
 def FeaturePTR64Bit    : SubtargetFeature<"ptr64", "IsPTR64bit", "true",
                                 "Pointers are 64-bit wide">;
+// MIPS III and later default to 64-bit GPRs. They do not imply this feature,
+// since -gp64 would then turn them off as well. See
+// MIPS_MC::setDefaultRegisterSizes().
 def FeatureGP64Bit     : SubtargetFeature<"gp64", "IsGP64bit", "true",
                                 "General Purpose Registers are 64-bit wide">;
 // MIPS III and later, and MIPS32r6, default to 64-bit FP registers. They do
 // not imply this feature, since -fp64 would then turn them off as well. See
-// MIPS_MC::setDefaultFP64().
+// MIPS_MC::setDefaultRegisterSizes().
 def FeatureFP64Bit     : SubtargetFeature<"fp64", "IsFP64bit", "true",
                                 "Support 64-bit FP registers">;
 def FeatureFPXX        : SubtargetFeature<"fpxx", "IsFPXX", "true",
@@ -98,7 +101,7 @@ def FeatureMips3_32r2  : SubtargetFeature<"mips3_32r2", "HasMips3_32r2", "true",
 def FeatureMips3       : SubtargetFeature<"mips3", "MipsArchVersion", "Mips3",
                                 "MIPS III ISA Support",
                                 [FeatureMips2, FeatureMips3_32,
-                                 FeatureMips3_32r2, FeatureGP64Bit]>;
+                                 FeatureMips3_32r2]>;
 def FeatureMips4_32    : SubtargetFeature<"mips4_32", "HasMips4_32", "true",
                                 "Subset of MIPS-IV that is also in MIPS32 "
                                 "[highly experimental]">;

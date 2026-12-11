@@ -257,7 +257,8 @@ MipsSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS,
 
   // Parse features string.
   ParseSubtargetFeatures(CPUName, /*TuneCPU*/ CPUName, FS);
-  MIPS_MC::setDefaultFP64(*this, FS);
+  MIPS_MC::setDefaultRegisterSizes(*this, FS);
+  IsGP64bit = hasFeature(Mips::FeatureGP64Bit);
   IsFP64bit = hasFeature(Mips::FeatureFP64Bit);
   if (hasMips32r6() && !IsFP64bit)
     report_fatal_error(StringRef(hasMips64r6() ? "MIPS64r6" : "MIPS32r6") +
