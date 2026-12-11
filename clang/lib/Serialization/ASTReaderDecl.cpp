@@ -67,6 +67,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -4361,13 +4362,27 @@ Decl *ASTReader::ReadDeclRecord(GlobalDeclID ID) {
   case DECL_OMP_CAPTUREDEXPR:
     D = OMPCapturedExprDecl::CreateDeserialized(Context, ID);
     break;
-  case DECL_PRAGMA_COMMENT:
-    D = PragmaCommentDecl::CreateDeserialized(Context, ID, Record.readInt());
+  case DECL_PRAGMA_COMMENT: {
+    uint64_t ArgSize = Record.readInt();
+    if (ArgSize >= Record.size() ||
+        ArgSize >= std::numeric_limits<unsigned>::max()) {
+      Error("malformed pragma comment declaration in AST file");
+      return nullptr;
+    }
+    D = PragmaCommentDecl::CreateDeserialized(Context, ID, ArgSize);
     break;
-  case DECL_PRAGMA_DETECT_MISMATCH:
+  }
+  case DECL_PRAGMA_DETECT_MISMATCH: {
+    uint64_t NameValueSize = Record.readInt();
+    if (NameValueSize >= Record.size() ||
+        NameValueSize >= std::numeric_limits<unsigned>::max()) {
+      Error("malformed pragma detect_mismatch declaration in AST file");
+      return nullptr;
+    }
     D = PragmaDetectMismatchDecl::CreateDeserialized(Context, ID,
-                                                     Record.readInt());
+                                                     NameValueSize);
     break;
+  }
   case DECL_EMPTY:
     D = EmptyDecl::CreateDeserialized(Context, ID);
     break;

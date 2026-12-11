@@ -5654,8 +5654,7 @@ PragmaCommentDecl *PragmaCommentDecl::Create(const ASTContext &C,
 PragmaCommentDecl *PragmaCommentDecl::CreateDeserialized(ASTContext &C,
                                                          GlobalDeclID ID,
                                                          unsigned ArgSize) {
-  // Widen before adding 1 so UINT_MAX does not wrap to 0.
-  return new (C, ID, additionalSizeToAlloc<char>(size_t(ArgSize) + 1))
+  return new (C, ID, additionalSizeToAlloc<char>(ArgSize + 1))
       PragmaCommentDecl(nullptr, SourceLocation(), PCK_Unknown);
 }
 
@@ -5679,8 +5678,7 @@ PragmaDetectMismatchDecl::Create(const ASTContext &C, TranslationUnitDecl *DC,
 PragmaDetectMismatchDecl *
 PragmaDetectMismatchDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID,
                                              unsigned NameValueSize) {
-  // Widen before adding 1 so UINT_MAX does not wrap to 0.
-  return new (C, ID, additionalSizeToAlloc<char>(size_t(NameValueSize) + 1))
+  return new (C, ID, additionalSizeToAlloc<char>(NameValueSize + 1))
       PragmaDetectMismatchDecl(nullptr, SourceLocation(), 0);
 }
 

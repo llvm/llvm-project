@@ -468,6 +468,14 @@ TEST_F(MalformedASTFileTest, PragmaDetectMismatchLongerThanStorage) {
   expectRejected(Bytes);
 }
 
+TEST_F(MalformedASTFileTest, PragmaDetectMismatchSizeExceedsRecord) {
+  std::string Bytes = build();
+  RecordLayout L =
+      record(Bytes, DECLTYPES_BLOCK_ID, DECL_PRAGMA_DETECT_MISMATCH);
+  set(Bytes, L, 0, L.Ops.size()); // Larger than the record itself.
+  expectRejected(Bytes);
+}
+
 TEST_F(MalformedASTFileTest, ExtensionMetadataLengthsWrapAround) {
   std::string Bytes = build();
   ASSERT_EQ(Bytes.size() % 4, 0u);
