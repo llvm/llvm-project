@@ -19,6 +19,7 @@
 
 #include "llvm/ADT/Twine.h"
 #include "llvm/MC/MCContext.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCRegisterInfo.h"
@@ -244,10 +245,11 @@ bool HexagonMCChecker::check(bool FullCheck) {
   bool ChkHVXAccum = checkHVXAccum();
   bool ChkHVXRestrictions = checkHVXRestrictions();
   bool ChkHLX64BitRegUse = checkHLX64BitRegUse();
+  bool ChkValidPause = checkValidPause();
   bool chk = chkP && chkNV && chkR && chkRRO && chkS && chkSh && chkSl &&
              chkAXOK && chkCofMax1 && chkHWLoop && chkHMX && chkValidTmpDst &&
              chkLegalVecRegPair && ChkHVXAccum && ChkHVXRestrictions &&
-             ChkHLX64BitRegUse;
+             ChkHLX64BitRegUse && ChkValidPause;
 
   return chk;
 }
@@ -957,6 +959,30 @@ bool HexagonMCChecker::checkHLX64BitRegUse() {
                 "in the same packet with another HLX instruction using a "
                 "scalar register or immediate");
     return false;
+  }
+  return true;
+}
+
+// Prior to v73, pause can only have an 8-bit immediate.
+bool HexagonMCChecker::checkValidPause() {
+  if (STI.hasFeature(Hexagon::ArchV73))
+    return true;
+
+  for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+    if (I.getOpcode() != Hexagon::J2_pause)
+      continue;
+    MCOperand const &Op = I.getOperand(0);
+    int64_t Value;
+    if (Op.isImm())
+      Value = Op.getImm();
+    else if (!Op.isExpr() || !Op.getExpr()->evaluateAsAbsolute(Value))
+      continue;
+    if (!isUInt<8>(Value)) {
+      reportError("invalid operand for instruction");
+      reportNote(I.getLoc(),
+                 "'pause' has an immediate range of 8 bits on v71 and older");
+      return false;
+    }
   }
   return true;
 }
