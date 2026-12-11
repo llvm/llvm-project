@@ -1681,6 +1681,41 @@ std::optional<addr_t> ValueObject::GetStrippedPointerValue(addr_t address) {
   return std::nullopt;
 }
 
+static lldb::addr_space_t GetPointeeAddressSpace(const CompilerType &type) {
+  CompilerType pointee;
+  if (!type.IsPointerOrReferenceType(&pointee))
+    return LLDB_DEFAULT_ADDRESS_SPACE_ID;
+  return pointee.GetTargetAddressSpace().value_or(
+      LLDB_DEFAULT_ADDRESS_SPACE_ID);
+}
+
+ValueObject::AddrAndType
+ValueObject::MapPointerToLoadAddress(AddrAndType pointer) {
+  if (pointer.address == LLDB_INVALID_ADDRESS ||
+      pointer.type != eAddressTypeLoad)
+    return pointer;
+  CompilerType type = GetCompilerType();
+  if (!type.IsPointerOrReferenceType())
+    return pointer;
+  ExecutionContext exe_ctx(GetExecutionContextRef());
+  if (Process *process = exe_ctx.GetProcessPtr()) {
+    llvm::Expected<ProcessAddress> load_addr = process->PointerToLoadAddress(
+        pointer.address, GetPointeeAddressSpace(type));
+    if (load_addr) {
+      // AddrAndType only represents default-space load addresses; reject
+      // addresses in non-default spaces without a flat aperture.
+      pointer.address = load_addr->IsInDefaultAddressSpace()
+                            ? load_addr->GetValue()
+                            : LLDB_INVALID_ADDRESS;
+    } else {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Types), load_addr.takeError(),
+                     "Unable to map pointer to load address: {0}");
+      pointer.address = LLDB_INVALID_ADDRESS;
+    }
+  }
+  return pointer;
+}
+
 ValueObject::AddrAndType ValueObject::GetPointerValue() {
   if (!UpdateValueIfNeeded(false))
     return {};
@@ -1689,8 +1724,9 @@ ValueObject::AddrAndType ValueObject::GetPointerValue() {
   case Value::ValueType::Invalid:
     return {};
   case Value::ValueType::Scalar:
-    return {m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS),
-            GetAddressTypeOfChildren()};
+    return MapPointerToLoadAddress(
+        {m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS),
+         GetAddressTypeOfChildren()});
 
   case Value::ValueType::HostAddress:
   case Value::ValueType::LoadAddress:
@@ -1699,7 +1735,7 @@ ValueObject::AddrAndType ValueObject::GetPointerValue() {
     addr_t address = m_data.GetAddress(&data_offset);
     if (auto stripped = GetStrippedPointerValue(address))
       address = *stripped;
-    return {address, GetAddressTypeOfChildren()};
+    return MapPointerToLoadAddress({address, GetAddressTypeOfChildren()});
   }
   }
 
@@ -2959,6 +2995,22 @@ ValueObjectSP ValueObject::AddressOf(Status &error) {
         std::string name(1, '&');
         name += m_name;
         ExecutionContext exe_ctx(GetExecutionContextRef());
+
+        // The resulting pointer holds the target's pointer encoding of addr.
+        if (address_type == eAddressTypeLoad) {
+          if (Process *process = exe_ctx.GetProcessPtr()) {
+            llvm::Expected<ProcessAddress> ptr_addr =
+                process->LoadAddressToPointer(
+                    addr, GetCompilerType().GetTargetAddressSpace().value_or(
+                              LLDB_DEFAULT_ADDRESS_SPACE_ID));
+            if (ptr_addr)
+              addr = ptr_addr->GetValue();
+            else {
+              error = Status::FromError(ptr_addr.takeError());
+              return ValueObjectSP();
+            }
+          }
+        }
 
         lldb::DataBufferSP buffer(
             new lldb_private::DataBufferHeap(&addr, sizeof(lldb::addr_t)));
