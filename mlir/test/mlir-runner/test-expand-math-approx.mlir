@@ -280,6 +280,12 @@ func.func @func_fpowi_neg2_f32(%a : f32) {
   return
 }
 
+func.func @func_fpowi_dynamic_f32(%a : f32, %n : i32) {
+  %r = math.fpowi %a, %n : f32, i32
+  vector.print %r : f32
+  return
+}
+
 func.func @fpowi() {
   %zero = arith.constant 0.0 : f32
   %neg_zero = arith.constant -0.0 : f32
@@ -298,6 +304,31 @@ func.func @fpowi() {
   call @func_fpowi_neg2_f32(%neg_zero) : (f32) -> ()
   // CHECK-NEXT: {{^}}0.25
   call @func_fpowi_neg2_f32(%two) : (f32) -> ()
+
+  // A non-constant power takes the sign from its parity.
+  %neg_two = arith.constant -2.0 : f32
+  %neg_one = arith.constant -1.0 : f32
+  %pow_zero = arith.constant 0 : i32
+  %pow_two = arith.constant 2 : i32
+  %pow_three = arith.constant 3 : i32
+  %pow_neg_one = arith.constant -1 : i32
+  // 2^24 + 1 is odd, but rounds to an even f32.
+  %pow_large_odd = arith.constant 16777217 : i32
+
+  // CHECK-NEXT: {{^}}-8
+  call @func_fpowi_dynamic_f32(%neg_two, %pow_three) : (f32, i32) -> ()
+  // CHECK-NEXT: {{^}}4
+  call @func_fpowi_dynamic_f32(%neg_two, %pow_two) : (f32, i32) -> ()
+  // CHECK-NEXT: {{^}}-0.5
+  call @func_fpowi_dynamic_f32(%neg_two, %pow_neg_one) : (f32, i32) -> ()
+  // CHECK-NEXT: {{^}}-1
+  call @func_fpowi_dynamic_f32(%neg_one, %pow_large_odd) : (f32, i32) -> ()
+  // CHECK-NEXT: {{^}}-0
+  call @func_fpowi_dynamic_f32(%neg_zero, %pow_three) : (f32, i32) -> ()
+  // CHECK-NEXT: {{^}}-inf
+  call @func_fpowi_dynamic_f32(%neg_zero, %pow_neg_one) : (f32, i32) -> ()
+  // CHECK-NEXT: {{^}}1
+  call @func_fpowi_dynamic_f32(%zero, %pow_zero) : (f32, i32) -> ()
 
   return
 }

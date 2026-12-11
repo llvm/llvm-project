@@ -355,7 +355,9 @@ static LogicalResult convertCeilOp(math::CeilOp op, PatternRewriter &rewriter) {
 // Convert `math.fpowi` to a series of `arith.mulf` operations.
 // If the power is negative, we divide one by the result.
 // If both the base and power are zero, the result is 1.
-// In the case of non constant power, we convert the operation to `math.powf`.
+// In the case of non constant power, we convert the operation to `math.powf`
+// of the absolute value of the base, and take the sign from the parity of the
+// integer power.
 static LogicalResult convertFPowIOp(math::FPowIOp op,
                                     PatternRewriter &rewriter) {
   ImplicitLocOpBuilder b(op->getLoc(), rewriter);
@@ -363,11 +365,26 @@ static LogicalResult convertFPowIOp(math::FPowIOp op,
   Value power = op.getOperand(1);
   Type baseType = base.getType();
 
+  // `math.powf` is only defined for a non-negative base, so raise the absolute
+  // value of the base and restore the sign for odd powers. The parity is read
+  // from the integer power, as an odd power can round to an even float. A zero
+  // power gives 1 for every base, including 0, infinity and NaN.
   auto convertFPowItoPowf = [&]() -> LogicalResult {
-    Value castPowerToFp =
-        arith::SIToFPOp::create(rewriter, op.getLoc(), baseType, power);
-    Value res = math::PowFOp::create(rewriter, op.getLoc(), baseType, base,
-                                     castPowerToFp);
+    Type powerType = power.getType();
+    Value castPowerToFp = arith::SIToFPOp::create(b, baseType, power);
+    Value absBase = math::AbsFOp::create(b, base);
+    Value magnitude = math::PowFOp::create(b, baseType, absBase, castPowerToFp);
+    Value signedMagnitude = math::CopySignOp::create(b, magnitude, base);
+    Value zeroInt = createIntConst(op->getLoc(), powerType, 0, rewriter, power);
+    Value oneInt = createIntConst(op->getLoc(), powerType, 1, rewriter, power);
+    Value lowBit = arith::AndIOp::create(b, power, oneInt);
+    Value isOdd =
+        arith::CmpIOp::create(b, arith::CmpIPredicate::ne, lowBit, zeroInt);
+    Value res = arith::SelectOp::create(b, isOdd, signedMagnitude, magnitude);
+    Value isZero =
+        arith::CmpIOp::create(b, arith::CmpIPredicate::eq, power, zeroInt);
+    Value one = createFloatConst(op->getLoc(), baseType, 1.0, rewriter, base);
+    res = arith::SelectOp::create(b, isZero, one, res);
     rewriter.replaceOp(op, res);
     return success();
   };

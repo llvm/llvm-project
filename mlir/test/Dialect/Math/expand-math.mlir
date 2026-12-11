@@ -762,11 +762,21 @@ func.func @math_fpowi_to_powf_tensor(%0 : tensor<8xf32>, %1: tensor<8xi32>) -> t
   return %2 : tensor<8xf32>
 }
 // CHECK-SAME: (%[[ARG0:.*]]: tensor<8xf32>, %[[ARG1:.*]]: tensor<8xi32>) -> tensor<8xf32> {
+// CHECK-DAG: %[[ONE:.*]] = arith.constant dense<1.000000e+00> : tensor<8xf32>
+// CHECK-DAG: %[[ONEI:.*]] = arith.constant dense<1> : tensor<8xi32>
+// CHECK-DAG: %[[ZEROI:.*]] = arith.constant dense<0> : tensor<8xi32>
 // CHECK: %[[TOFP:.*]] = arith.sitofp %[[ARG1]] : tensor<8xi32> to tensor<8xf32>
-// CHECK: %[[LOGA:.*]] = math.log %[[ARG0]] : tensor<8xf32>
+// CHECK: %[[ABSA:.*]] = math.absf %[[ARG0]] : tensor<8xf32>
+// CHECK: %[[LOGA:.*]] = math.log %[[ABSA]] : tensor<8xf32>
 // CHECK: %[[MUL:.*]] = arith.mulf %[[TOFP]], %[[LOGA]] : tensor<8xf32>
 // CHECK: %[[EXP:.*]] = math.exp %[[MUL]] : tensor<8xf32>
-// CHECK: return %[[EXP]]
+// CHECK: %[[SIGNED:.*]] = math.copysign %[[EXP]], %[[ARG0]] : tensor<8xf32>
+// CHECK: %[[LOWBIT:.*]] = arith.andi %[[ARG1]], %[[ONEI]] : tensor<8xi32>
+// CHECK: %[[ODD:.*]] = arith.cmpi ne, %[[LOWBIT]], %[[ZEROI]] : tensor<8xi32>
+// CHECK: %[[SEL:.*]] = arith.select %[[ODD]], %[[SIGNED]], %[[EXP]] : tensor<8xi1>, tensor<8xf32>
+// CHECK: %[[ISZERO:.*]] = arith.cmpi eq, %[[ARG1]], %[[ZEROI]] : tensor<8xi32>
+// CHECK: %[[RES:.*]] = arith.select %[[ISZERO]], %[[ONE]], %[[SEL]] : tensor<8xi1>, tensor<8xf32>
+// CHECK: return %[[RES]]
 // -----
 
 // CHECK-LABEL:   func.func @math_fpowi_to_powf_scalar
@@ -775,11 +785,21 @@ func.func @math_fpowi_to_powf_scalar(%0 : f32, %1: i64) -> f32 {
   return %2 : f32
 }
 // CHECK-SAME: (%[[ARG0:.*]]: f32, %[[ARG1:.*]]: i64) -> f32 {
+// CHECK-DAG:    %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK-DAG:    %[[ONEI:.*]] = arith.constant 1 : i64
+// CHECK-DAG:    %[[ZEROI:.*]] = arith.constant 0 : i64
 // CHECK:        %[[TOFP:.*]] = arith.sitofp %[[ARG1]] : i64 to f32
-// CHECK:        %[[LOGA:.*]] = math.log %[[ARG0]] : f32
+// CHECK:        %[[ABSA:.*]] = math.absf %[[ARG0]] : f32
+// CHECK:        %[[LOGA:.*]] = math.log %[[ABSA]] : f32
 // CHECK:        %[[MUL:.*]] = arith.mulf %[[TOFP]], %[[LOGA]] : f32
 // CHECK:        %[[EXP:.*]] = math.exp %[[MUL]] : f32
-// CHECK:       return %[[EXP]] : f32
+// CHECK:        %[[SIGNED:.*]] = math.copysign %[[EXP]], %[[ARG0]] : f32
+// CHECK:        %[[LOWBIT:.*]] = arith.andi %[[ARG1]], %[[ONEI]] : i64
+// CHECK:        %[[ODD:.*]] = arith.cmpi ne, %[[LOWBIT]], %[[ZEROI]] : i64
+// CHECK:        %[[SEL:.*]] = arith.select %[[ODD]], %[[SIGNED]], %[[EXP]] : f32
+// CHECK:        %[[ISZERO:.*]] = arith.cmpi eq, %[[ARG1]], %[[ZEROI]] : i64
+// CHECK:        %[[RES:.*]] = arith.select %[[ISZERO]], %[[ONE]], %[[SEL]] : f32
+// CHECK:       return %[[RES]] : f32
 
 // -----
 
