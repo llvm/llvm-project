@@ -73,6 +73,41 @@ static Instruction *getContextInstForUse(Use &U) {
   return UserI;
 }
 
+/// Given an incoming value \p In of the phi \p PN, determines whether it
+/// steps \p PN by a constant.
+///
+/// \returns true if \p In is \p PN plus or minus a constant.
+static bool isConstantStep(const Use &In, PHINode *PN) {
+  Value *V = In.get();
+  return match(V, m_c_Add(m_Specific(PN), m_ConstantInt())) ||
+         match(V, m_Sub(m_Specific(PN), m_ConstantInt()));
+}
+
+/// \returns true if every read of a value \p V reads the same value up until
+/// \p UntilInst.
+static bool isStableValue(Value *V, Instruction *UntilInst, DominatorTree &DT) {
+  // A phi holds one value per iteration if each incoming value steps it by a
+  // constant or is stable at the end of its incoming block. A phi seen again
+  // is part of a cycle whose other inputs decide it.
+  SmallVector<std::pair<Value *, Instruction *>, 8> Worklist = {{V, UntilInst}};
+  SmallPtrSet<PHINode *, 8> Visited;
+  while (!Worklist.empty()) {
+    auto [Cur, Until] = Worklist.pop_back_val();
+    if (isGuaranteedNotToBeUndef(Cur, /*AC=*/nullptr, Until, &DT))
+      continue;
+    auto *PN = dyn_cast<PHINode>(Cur);
+    if (!PN)
+      return false;
+    if (!Visited.insert(PN).second)
+      continue;
+    for (const Use &In : PN->incoming_values())
+      if (!isConstantStep(In, PN))
+        Worklist.emplace_back(In.get(),
+                              PN->getIncomingBlock(In)->getTerminator());
+  }
+  return true;
+}
+
 /// Returns the closest program point dominating all uses of \p I.
 static Instruction *findCommonDominatorOfUses(Instruction &I,
                                               DominatorTree &DT) {
@@ -110,6 +145,11 @@ struct ConditionTy {
       : Pred(Pred), Op0(Op0), Op1(Op1) {}
 };
 
+/// Whether a fact holds for every read of its operands, or only for the
+/// reads that produced it, so that a later read of a possibly-undef operand
+/// may differ.
+enum class FactStability { EveryRead, PerRead };
+
 /// Represents either
 ///  * a condition that holds on entry to a block (=condition fact)
 ///  * an assume (=assume fact)
@@ -144,6 +184,9 @@ struct FactOrCheck {
   unsigned NumIn;
   unsigned NumOut;
   EntryTy Ty;
+  /// A condition fact holds for every read of its operands only if the
+  /// program has undefined behavior otherwise, as for a branch on it.
+  FactStability Stability = FactStability::PerRead;
 
   FactOrCheck(EntryTy Ty, DomTreeNode *DTN, Instruction *Inst,
               Instruction *ContextInst = nullptr)
@@ -165,8 +208,36 @@ struct FactOrCheck {
     return FactOrCheck(DTN, Pred, Op0, Op1, Precond);
   }
 
+  static FactOrCheck getWitnessedFact(DomTreeNode *DTN, CmpPredicate Pred,
+                                      Value *Op0, Value *Op1) {
+    FactOrCheck Fact(DTN, Pred, Op0, Op1);
+    Fact.Stability = FactStability::EveryRead;
+    return Fact;
+  }
+
+  /// Given an instruction \p Inst, creates the fact it implies.
+  ///
+  /// \returns the fact, FactStability::EveryRead if it holds for every read
+  /// of its operands and FactStability::PerRead otherwise.
   static FactOrCheck getInstFact(DomTreeNode *DTN, Instruction *Inst) {
-    return FactOrCheck(EntryTy::InstFact, DTN, Inst);
+    FactOrCheck Fact(EntryTy::InstFact, DTN, Inst);
+    // Check if a fact holds for every read of Inst's operands.
+    //
+    // This is true for
+    // - loads
+    // - stores
+    // - assumes
+    //
+    // Loads and stores: undefined unless every address the pointer may take
+    // is dereferenceable. So the index bound holds for every index value.
+    // Assumes: undefined if the condition is undef.
+    //
+    // Other memory accesses (atomicrmw, cmpxchg, memcpy) are undefined on a
+    // bad address too. addInfoFor takes no facts from them, so they need no
+    // case here.
+    if (isa<LoadInst, StoreInst, AssumeInst>(Inst))
+      Fact.Stability = FactStability::EveryRead;
+    return Fact;
   }
 
   static FactOrCheck getCheck(DomTreeNode *DTN, Use *U) {
@@ -516,8 +587,13 @@ public:
   /// prove either fact.
   std::optional<bool> getKnownSign(Value *V, bool StrictlyNegative);
 
+  /// Given \p A \p Pred \p B and its \p Stability, adds it to the system.
+  ///
+  /// If \p Stability is FactStability::PerRead, non-constant rewrites skip the
+  /// fact.
   void addFact(CmpInst::Predicate Pred, Value *A, Value *B, unsigned NumIn,
-               unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack);
+               unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack,
+               FactStability Stability);
 
   /// Turn a comparison of the form \p Op0 \p Pred \p Op1 into a vector of
   /// constraints, using indices from the corresponding constraint system.
@@ -541,7 +617,8 @@ public:
   /// system if \p Pred is signed/unsigned.
   void transferToOtherSystem(CmpInst::Predicate Pred, Value *A, Value *B,
                              unsigned NumIn, unsigned NumOut,
-                             SmallVectorImpl<StackEntry> &DFSInStack);
+                             SmallVectorImpl<StackEntry> &DFSInStack,
+                             FactStability Stability);
 
 private:
   /// Adds facts into constraint system. \p ForceSignedSystem can be set when
@@ -549,12 +626,24 @@ private:
   /// specified.
   void addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B, unsigned NumIn,
                    unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack,
-                   bool ForceSignedSystem);
+                   bool ForceSignedSystem, FactStability Stability);
 
   /// Try to use the inequality \p A != \p B to tighten a non-strict bound the
   /// system already implies to the corresponding strict bound.
   void tightenBoundUsingNe(Value *A, Value *B, unsigned NumIn, unsigned NumOut,
-                           SmallVectorImpl<StackEntry> &DFSInStack);
+                           SmallVectorImpl<StackEntry> &DFSInStack,
+                           FactStability Stability);
+
+  /// Given a value \p V, decomposes it with pointer casts stripped.
+  ///
+  /// \returns the decomposition's variables.
+  SmallVector<DecompEntry, 3> getDecomposedVars(Value *V, bool IsSigned);
+
+  /// Given a value \p V, determines whether its decomposition has a variable
+  /// that may read differently at each use.
+  ///
+  /// \returns true if it has one.
+  bool mayReadDifferently(Value *V, bool IsSigned);
 };
 
 // Variable and constant offsets for a chain of GEPs, with base pointer BasePtr.
@@ -1395,9 +1484,23 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
   return std::nullopt;
 }
 
+SmallVector<DecompEntry, 3> ConstraintInfo::getDecomposedVars(Value *V,
+                                                              bool IsSigned) {
+  return decompose(V->stripPointerCastsSameRepresentation(), *this, IsSigned,
+                   DL)
+      .Vars;
+}
+
+bool ConstraintInfo::mayReadDifferently(Value *V, bool IsSigned) {
+  return any_of(getDecomposedVars(V, IsSigned), [&](const DecompEntry &E) {
+    return !isStableValue(E.Variable, /*UntilInst=*/nullptr, DT);
+  });
+}
+
 void ConstraintInfo::transferToOtherSystem(
     CmpInst::Predicate Pred, Value *A, Value *B, unsigned NumIn,
-    unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack) {
+    unsigned NumOut, SmallVectorImpl<StackEntry> &DFSInStack,
+    FactStability Stability) {
   // Check if we can combine facts from the signed and unsigned systems to
   // derive additional facts.
   if (!A->getType()->isIntegerTy())
@@ -1413,9 +1516,9 @@ void ConstraintInfo::transferToOtherSystem(
     //  If B is a signed positive constant, then A >=s 0 and A <s (or <=s) B.
     if (isKnownNonNegative(B)) {
       addFact(CmpInst::ICMP_SGE, A, ConstantInt::get(B->getType(), 0), NumIn,
-              NumOut, DFSInStack);
+              NumOut, DFSInStack, Stability);
       addFact(ICmpInst::getSignedPredicate(Pred), A, B, NumIn, NumOut,
-              DFSInStack);
+              DFSInStack, Stability);
     }
     break;
   case CmpInst::ICMP_UGE:
@@ -1423,29 +1526,29 @@ void ConstraintInfo::transferToOtherSystem(
     //  If A is a signed positive constant, then B >=s 0 and A >s (or >=s) B.
     if (isKnownNonNegative(A)) {
       addFact(CmpInst::ICMP_SGE, B, ConstantInt::get(B->getType(), 0), NumIn,
-              NumOut, DFSInStack);
+              NumOut, DFSInStack, Stability);
       addFact(ICmpInst::getSignedPredicate(Pred), A, B, NumIn, NumOut,
-              DFSInStack);
+              DFSInStack, Stability);
     }
     break;
   case CmpInst::ICMP_SLT:
   case CmpInst::ICMP_SLE:
     if (isKnownNonNegative(A))
       addFact(ICmpInst::getUnsignedPredicate(Pred), A, B, NumIn, NumOut,
-              DFSInStack);
+              DFSInStack, Stability);
     break;
   case CmpInst::ICMP_SGT: {
     if (doesHold(CmpInst::ICMP_SGE, B, Constant::getAllOnesValue(B->getType())))
       addFact(CmpInst::ICMP_UGE, A, ConstantInt::get(B->getType(), 0), NumIn,
-              NumOut, DFSInStack);
+              NumOut, DFSInStack, Stability);
     if (isKnownNonNegative(B))
-      addFact(CmpInst::ICMP_UGT, A, B, NumIn, NumOut, DFSInStack);
+      addFact(CmpInst::ICMP_UGT, A, B, NumIn, NumOut, DFSInStack, Stability);
 
     break;
   }
   case CmpInst::ICMP_SGE:
     if (isKnownNonNegative(B))
-      addFact(CmpInst::ICMP_UGE, A, B, NumIn, NumOut, DFSInStack);
+      addFact(CmpInst::ICMP_UGE, A, B, NumIn, NumOut, DFSInStack, Stability);
     break;
   }
 }
@@ -1960,7 +2063,7 @@ void State::addInfoFor(BasicBlock &BB) {
                                           Pred, A, B, DL, TLI)) {
           // The memory access is guaranteed to execute when BB is entered,
           // hence the constraint holds on entry to BB.
-          WorkList.emplace_back(FactOrCheck::getConditionFact(
+          WorkList.emplace_back(FactOrCheck::getWitnessedFact(
               DT.getNode(I.getParent()), Pred, A, B));
         }
       } else {
@@ -1987,7 +2090,7 @@ void State::addInfoFor(BasicBlock &BB) {
       if (GuaranteedToExecute) {
         // The assume is guaranteed to execute when BB is entered, hence Cond
         // holds on entry to BB.
-        WorkList.emplace_back(FactOrCheck::getConditionFact(
+        WorkList.emplace_back(FactOrCheck::getWitnessedFact(
             DT.getNode(I.getParent()), Pred, A, B));
       } else {
         WorkList.emplace_back(
@@ -2065,7 +2168,7 @@ void State::addInfoFor(BasicBlock &BB) {
       Value *V = Case.getCaseValue();
       if (!canAddSuccessor(BB, Succ))
         continue;
-      WorkList.emplace_back(FactOrCheck::getConditionFact(
+      WorkList.emplace_back(FactOrCheck::getWitnessedFact(
           DT.getNode(Succ), CmpInst::ICMP_EQ, Switch->getCondition(), V));
     }
     return;
@@ -2113,7 +2216,7 @@ void State::addInfoFor(BasicBlock &BB) {
       while (!CondWorkList.empty()) {
         Value *Cur = CondWorkList.pop_back_val();
         if (match(Cur, m_ICmpLike(Pred, m_Value(A), m_Value(B)))) {
-          WorkList.emplace_back(FactOrCheck::getConditionFact(
+          WorkList.emplace_back(FactOrCheck::getWitnessedFact(
               DT.getNode(Successor),
               IsOr ? CmpPredicate::getInverse(Pred) : Pred, A, B));
           continue;
@@ -2136,10 +2239,10 @@ void State::addInfoFor(BasicBlock &BB) {
   if (!match(Br->getCondition(), m_ICmpLike(Pred, m_Value(A), m_Value(B))))
     return;
   if (canAddSuccessor(BB, Br->getSuccessor(0)))
-    WorkList.emplace_back(FactOrCheck::getConditionFact(
+    WorkList.emplace_back(FactOrCheck::getWitnessedFact(
         DT.getNode(Br->getSuccessor(0)), Pred, A, B));
   if (canAddSuccessor(BB, Br->getSuccessor(1)))
-    WorkList.emplace_back(FactOrCheck::getConditionFact(
+    WorkList.emplace_back(FactOrCheck::getWitnessedFact(
         DT.getNode(Br->getSuccessor(1)), CmpPredicate::getInverse(Pred), A, B));
 }
 
@@ -2665,7 +2768,8 @@ static bool checkOrAndOpImpliedByOther(
       if (IsOr)
         Pred = CmpInst::getInversePredicate(Pred);
       // Optimistically add fact from the other compares in the AND/OR.
-      Info.addFact(Pred, LHS, RHS, CB.NumIn, CB.NumOut, DFSInStack);
+      Info.addFact(Pred, LHS, RHS, CB.NumIn, CB.NumOut, DFSInStack,
+                   FactStability::PerRead);
       continue;
     }
     if (IsOr ? match(Val, m_LogicalOr(m_Value(LHS), m_Value(RHS)))
@@ -2698,18 +2802,19 @@ static bool checkOrAndOpImpliedByOther(
 
 void ConstraintInfo::addFact(CmpInst::Predicate Pred, Value *A, Value *B,
                              unsigned NumIn, unsigned NumOut,
-                             SmallVectorImpl<StackEntry> &DFSInStack) {
-  addFactImpl(Pred, A, B, NumIn, NumOut, DFSInStack, false);
+                             SmallVectorImpl<StackEntry> &DFSInStack,
+                             FactStability Stability) {
+  addFactImpl(Pred, A, B, NumIn, NumOut, DFSInStack, false, Stability);
   // If the Pred is eq/ne, also add the fact to signed system.
   if (CmpInst::isEquality(Pred))
-    addFactImpl(Pred, A, B, NumIn, NumOut, DFSInStack, true);
+    addFactImpl(Pred, A, B, NumIn, NumOut, DFSInStack, true, Stability);
   if (Pred == CmpInst::ICMP_NE)
-    tightenBoundUsingNe(A, B, NumIn, NumOut, DFSInStack);
+    tightenBoundUsingNe(A, B, NumIn, NumOut, DFSInStack, Stability);
 }
 
 void ConstraintInfo::tightenBoundUsingNe(
     Value *A, Value *B, unsigned NumIn, unsigned NumOut,
-    SmallVectorImpl<StackEntry> &DFSInStack) {
+    SmallVectorImpl<StackEntry> &DFSInStack, FactStability Stability) {
   if (!A->getType()->isIntOrPtrTy())
     return;
 
@@ -2742,7 +2847,7 @@ void ConstraintInfo::tightenBoundUsingNe(
                  dumpUnpackedICmp(dbgs(), Strict, A, B);
                  dbgs() << "' using inequality\n");
       addFactImpl(Strict, A, B, NumIn, NumOut, DFSInStack,
-                  /*ForceSignedSystem=*/false);
+                  /*ForceSignedSystem=*/false, Stability);
       break;
     }
   }
@@ -2751,7 +2856,8 @@ void ConstraintInfo::tightenBoundUsingNe(
 void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
                                  unsigned NumIn, unsigned NumOut,
                                  SmallVectorImpl<StackEntry> &DFSInStack,
-                                 bool ForceSignedSystem) {
+                                 bool ForceSignedSystem,
+                                 FactStability Stability) {
   SmallVector<Value *> NewVariables;
   auto R = getConstraint(Pred, A, B, NewVariables, ForceSignedSystem);
 
@@ -2760,17 +2866,21 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
     return;
 
   auto &CSToUse = getCS(R.IsSigned);
+  bool Skippable =
+      Stability == FactStability::PerRead &&
+      (mayReadDifferently(A, R.IsSigned) || mayReadDifferently(B, R.IsSigned));
   // A row implied by a single existing row adds no information. Rows in the
   // system are removed in reverse order, so the existing row outlives R. Rows
   // in the system are normalized, so normalize R before comparing.
   if (!R.isEq() && NewVariables.empty()) {
     ConstraintSystem::normalizeByGCD(R.Coefficients);
-    if (CSToUse.isImpliedBySingleRow(R.Coefficients))
+    if (CSToUse.isImpliedBySingleRow(R.Coefficients,
+                                     /*SkipSkippableRows=*/!Skippable))
       return;
   }
   LLVM_DEBUG(dbgs() << "Adding '"; dumpUnpackedICmp(dbgs(), Pred, A, B);
-             dbgs() << "'\n");
-  bool Added = CSToUse.addRow(R.Coefficients, R.NumVars);
+             dbgs() << "'" << (Skippable ? " (per-read)" : "") << "\n");
+  bool Added = CSToUse.addRow(R.Coefficients, R.NumVars, Skippable);
   if (!Added)
     return;
 
@@ -2809,7 +2919,7 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
     for (Entry &E : R.Coefficients)
       if (MulOverflow(E.Coefficient, int64_t(-1), E.Coefficient))
         return;
-    CSToUse.addRow(R.Coefficients, R.NumVars);
+    CSToUse.addRow(R.Coefficients, R.NumVars, Skippable);
 
     DFSInStack.emplace_back(NumIn, NumOut, R.IsSigned,
                             SmallVector<Value *, 2>());
@@ -3008,6 +3118,7 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       continue;
     }
 
+    FactStability Stability = CB.Stability;
     auto AddFact = [&](CmpPredicate Pred, Value *A, Value *B) {
       LLVM_DEBUG(dbgs() << "Processing fact to add to the system: ";
                  dumpUnpackedICmp(dbgs(), Pred, A, B); dbgs() << "\n");
@@ -3019,7 +3130,7 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         return;
       }
 
-      Info.addFact(Pred, A, B, CB.NumIn, CB.NumOut, DFSInStack);
+      Info.addFact(Pred, A, B, CB.NumIn, CB.NumOut, DFSInStack, Stability);
       // A fact between an integer and an overflow intrinsic (a struct) cannot
       // be materialized as an icmp; a placeholder is added below instead.
       if (ReproducerModule && DFSInStack.size() > ReproducerCondStack.size() &&
@@ -3032,7 +3143,7 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         // unsigned system, and viceversa.
         if (Pred.hasSameSign()) {
           Info.addFact(ICmpInst::getFlippedSignednessPredicate(Pred), A, B,
-                       CB.NumIn, CB.NumOut, DFSInStack);
+                       CB.NumIn, CB.NumOut, DFSInStack, Stability);
           // The operands also have the same sign: if one of them is known to
           // be non-negative (or negative), so is the other.
           if (A->getType()->isIntegerTy()) {
@@ -3045,12 +3156,12 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
               Value *OtherOp = ASign ? B : A;
               Info.addFact(IsNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SGE,
                            OtherOp, Constant::getNullValue(A->getType()),
-                           CB.NumIn, CB.NumOut, DFSInStack);
+                           CB.NumIn, CB.NumOut, DFSInStack, Stability);
             }
           }
         } else {
           Info.transferToOtherSystem(Pred, A, B, CB.NumIn, CB.NumOut,
-                                     DFSInStack);
+                                     DFSInStack, Stability);
         }
       }
 
@@ -3074,7 +3185,8 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
             if (!Seen.insert(Op).second)
               continue;
             Worklist.push_back(Op);
-            Info.addFact(Pred, Op, B, CB.NumIn, CB.NumOut, DFSInStack);
+            Info.addFact(Pred, Op, B, CB.NumIn, CB.NumOut, DFSInStack,
+                         Stability);
           }
         }
       }
