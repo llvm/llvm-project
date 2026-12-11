@@ -42,10 +42,10 @@ func.func @main() {
   // Copy the input and the accumulator to the device.
   %token = gpu.wait async
   %d0, %t0 = gpu.alloc async [%token] () : memref<16x16xf16>
-  %d22, %t1 = gpu.alloc async [%token] () : memref<16x16xf16>
-  %x = gpu.memcpy async [%token] %d0, %0 : memref<16x16xf16>, memref<16x16xf16>
-  %y = gpu.memcpy async [%token] %d22, %22 : memref<16x16xf16>, memref<16x16xf16>
-  gpu.wait [%token]
+  %d22, %t1 = gpu.alloc async [%t0] () : memref<16x16xf16>
+  %x = gpu.memcpy async [%t1] %d0, %0 : memref<16x16xf16>, memref<16x16xf16>
+  %y = gpu.memcpy async [%x] %d22, %22 : memref<16x16xf16>, memref<16x16xf16>
+  gpu.wait [%y]
 
   gpu.launch blocks(%bx, %by, %bz) in (%grid_x = %c1, %grid_y = %c1, %grid_z = %c1)
              threads(%tx, %ty, %tz) in (%block_x = %c32, %block_y = %c1, %block_z = %c1) {
@@ -62,9 +62,9 @@ func.func @main() {
   // Copy the result back to the host.
   %token2 = gpu.wait async
   %z = gpu.memcpy async [%token2] %22, %d22 : memref<16x16xf16>, memref<16x16xf16>
-  %w = gpu.dealloc async [%token2] %d0 : memref<16x16xf16>
-  %v = gpu.dealloc async [%token2] %d22 : memref<16x16xf16>
-  gpu.wait [%token2]
+  %w = gpu.dealloc async [%z] %d0 : memref<16x16xf16>
+  %v = gpu.dealloc async [%w] %d22 : memref<16x16xf16>
+  gpu.wait [%v]
 
   // Convert the results from f16 to f32 for printing.
   scf.for %arg0 = %c0 to %c16 step %c1 {
