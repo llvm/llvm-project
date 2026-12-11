@@ -35,6 +35,25 @@ Value generateInBoundsCheck(OpBuilder &builder, Location loc, Value value,
   return inBounds;
 }
 
+/// Generate a runtime check that is true if any dynamic dimension of `shape`
+/// has size zero. Returns a null value if `shape` has no dynamic dimensions.
+Value generateIsEmptyCheck(OpBuilder &builder, Location loc,
+                           ArrayRef<int64_t> shape, ValueRange sizes) {
+  Value isEmpty;
+  if (!llvm::is_contained(shape, ShapedType::kDynamic))
+    return isEmpty;
+  const Value zero = arith::ConstantIndexOp::create(builder, loc, 0);
+  for (const auto [staticSize, size] : llvm::zip_equal(shape, sizes)) {
+    if (ShapedType::isStatic(staticSize))
+      continue;
+    const Value isZero = arith::CmpIOp::create(
+        builder, loc, arith::CmpIPredicate::eq, size, zero);
+    isEmpty =
+        isEmpty ? arith::OrIOp::create(builder, loc, isEmpty, isZero) : isZero;
+  }
+  return isEmpty;
+}
+
 struct AssumeAlignmentOpInterface
     : public RuntimeVerifiableOpInterface::ExternalModel<
           AssumeAlignmentOpInterface, AssumeAlignmentOp> {
@@ -142,22 +161,89 @@ struct CastOpInterface
                            generateErrorMessage(op, "offset mismatch"));
     }
 
-    // Check strides.
-    for (const auto &it : llvm::enumerate(resultStrides)) {
-      // Static/dynamic stride -> dynamic stride does not need verification.
-      if (it.value() == ShapedType::kDynamic)
+    // Check strides. Use the static dim sizes of both types, like
+    // `CastOp::areCastCompatible`.
+    SmallVector<int64_t> combinedShape(resultType.getShape());
+    auto rankedSrcType = dyn_cast<MemRefType>(srcType);
+    if (rankedSrcType)
+      for (auto [size, srcSize] :
+           llvm::zip_equal(combinedShape, rankedSrcType.getShape()))
+        if (ShapedType::isDynamic(size))
+          size = srcSize;
+
+    // Empty memrefs contain no elements, so strides are unconstrained.
+    if (llvm::is_contained(combinedShape, 0))
+      return;
+    const bool hasDynamicDim =
+        llvm::is_contained(combinedShape, ShapedType::kDynamic);
+    const ValueRange sizes = metadataOp.getSizes();
+
+    // When casting a non-identity or unranked memref to an identity layout with
+    // dynamic inner dimensions, verify that each dynamic outer stride matches
+    // the product of the inner dimension sizes.
+    SmallVector<Value> expectedIdentityStrides(resultType.getRank());
+    if (resultType.getLayout().isIdentity() &&
+        !(rankedSrcType &&
+          rankedSrcType.areTrailingDimsContiguous(rankedSrcType.getRank()))) {
+      // Identity strides are dynamic for the outermost dimensions only.
+      // Leading size-1 dimensions need no expected stride.
+      const int64_t numDynamic =
+          llvm::count(resultStrides, ShapedType::kDynamic);
+      int64_t first = 0;
+      while (first < numDynamic && combinedShape[first] == 1)
+        ++first;
+      // A dynamic stride with a static inner dimension comes from static
+      // stride-product overflow and cannot be verified with i64 arithmetic.
+      if (first < numDynamic && resultType.isDynamicDim(numDynamic)) {
+        Value runningStride = sizes[numDynamic];
+        if (resultStrides[numDynamic] != 1) {
+          const Value innerStrideVal = arith::ConstantIndexOp::create(
+              builder, loc, resultStrides[numDynamic]);
+          runningStride = arith::MulIOp::create(builder, loc, runningStride,
+                                                innerStrideVal);
+        }
+        for (int64_t i = numDynamic - 1; i >= first; --i) {
+          expectedIdentityStrides[i] = runningStride;
+          if (i > first && combinedShape[i] != 1)
+            runningStride =
+                arith::MulIOp::create(builder, loc, runningStride, sizes[i]);
+        }
+      }
+    }
+
+    // Assert that each constrained stride matches its static or computed
+    // identity value. Skip checks when the dimension has size 1 or the memref
+    // is empty at runtime.
+    Value isEmpty;
+    for (const auto [dim, stride] : llvm::enumerate(resultStrides)) {
+      // The stride of a size-1 dimension is unconstrained.
+      if (combinedShape[dim] == 1)
+        continue;
+      Value expectedStride = expectedIdentityStrides[dim];
+      if (ShapedType::isStatic(stride))
+        expectedStride = arith::ConstantIndexOp::create(builder, loc, stride);
+      if (!expectedStride)
         continue;
 
-      Value srcStride =
-          metadataOp.getResult(2 + resultType.getRank() + it.index());
-      Value resultStrideVal =
-          arith::ConstantIndexOp::create(builder, loc, it.value());
-      Value isSameStride = arith::CmpIOp::create(
-          builder, loc, arith::CmpIPredicate::eq, srcStride, resultStrideVal);
-      cf::AssertOp::create(
-          builder, loc, isSameStride,
-          generateErrorMessage(op, "stride mismatch of dim " +
-                                       std::to_string(it.index())));
+      Value isValidStride =
+          arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq,
+                                metadataOp.getStrides()[dim], expectedStride);
+      if (ShapedType::isDynamic(combinedShape[dim])) {
+        const Value isUnitDim = arith::CmpIOp::create(
+            builder, loc, arith::CmpIPredicate::eq, sizes[dim],
+            arith::ConstantIndexOp::create(builder, loc, 1));
+        isValidStride =
+            arith::OrIOp::create(builder, loc, isValidStride, isUnitDim);
+      }
+      if (hasDynamicDim) {
+        if (!isEmpty)
+          isEmpty = generateIsEmptyCheck(builder, loc, combinedShape, sizes);
+        isValidStride =
+            arith::OrIOp::create(builder, loc, isValidStride, isEmpty);
+      }
+      cf::AssertOp::create(builder, loc, isValidStride,
+                           generateErrorMessage(op, "stride mismatch of dim " +
+                                                        std::to_string(dim)));
     }
   }
 };
