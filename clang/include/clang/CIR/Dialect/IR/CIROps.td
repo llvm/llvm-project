@@ -1020,10 +1020,7 @@ def CIR_LoadOp : CIR_Op<"load", [
 // MaskLoadOp
 //===----------------------------------------------------------------------===//
 
-def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
-  TypesMatchWith<"type of 'result' must match pointee type of 'addr'",
-    "addr", "result", "mlir::cast<cir::PointerType>($_self).getPointee()">
-]> {
+def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load"> {
   let summary = "Masked vector load from memory";
   let description = [{
     `cir.masked_load` conditionally loads elements from memory based on a mask.
@@ -1059,6 +1056,8 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
     `->` type($result)
     attr-dict
   }];
+
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
