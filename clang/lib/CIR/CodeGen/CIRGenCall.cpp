@@ -20,6 +20,7 @@
 #include "mlir/IR/Attributes.h"
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/CIR/ABIArgInfo.h"
+#include "clang/CIR/Dialect/Analysis/CIRConstantFolding.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "clang/CodeGenUtils/CallUtils.h"
 #include "llvm/ADT/FloatingPointMode.h"
@@ -1270,11 +1271,10 @@ CIRGenTypes::arrangeFreeFunctionType(CanQual<FunctionNoProtoType> fnpt) {
 
 static std::optional<uint64_t>
 getConstantPowerOfTwoAlignment(mlir::Value alignArg) {
-  auto alignConst = alignArg.getDefiningOp<cir::ConstantOp>();
-  if (!alignConst)
-    return std::nullopt;
-  auto alignInt = mlir::dyn_cast<cir::IntAttr>(alignConst.getValue());
-
+  // Classic sees the argument after IRBuilder folding, so fold the operations
+  // that compute it (e.g. `32 * 2`) rather than only accepting a literal.
+  auto alignInt = mlir::dyn_cast_if_present<cir::IntAttr>(
+      cir::ConstantFolder().fold(alignArg));
   if (!alignInt || !alignInt.getValue().isPowerOf2())
     return std::nullopt;
   return alignInt.getValue().getLimitedValue(llvm::Value::MaximumAlignment);
@@ -1449,7 +1449,9 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
             align = std::max<uint64_t>(
                 *align,
                 mlir::cast<mlir::IntegerAttr>(oldAlign->getValue()).getInt());
-          retAttrs.set(alignName, builder.getI64IntegerAttr(*align));
+
+          if (*align > 1)
+            retAttrs.set(alignName, builder.getI64IntegerAttr(*align));
         }
       }
     }

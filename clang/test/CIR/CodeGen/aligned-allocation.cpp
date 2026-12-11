@@ -45,13 +45,21 @@ void *my_alloc(unsigned long, unsigned long a) __attribute__((alloc_align(2)));
 void h(unsigned long a) {
   my_alloc(8, 64);
   my_alloc(8, a);
+  my_alloc(8, 1);
+  // Classic sees the argument after IRBuilder folding, so a constant expression
+  // is the constant 64 there. CIRGen emits the `mul`, and folds it on demand.
+  my_alloc(8, 32 * 2);
 }
 
 // CIR-LABEL: cir.func{{.*}}@_Z1hm
 // CIR:         cir.call @_Z8my_allocmm({{.*}}) : (!u64i {llvm.noundef}, !u64i {llvm.allocalign, llvm.noundef}) -> (!cir.ptr<!void> {llvm.align = 64 : i64, llvm.noundef})
 // CIR:         cir.call @_Z8my_allocmm({{.*}}) : (!u64i {llvm.noundef}, !u64i {llvm.allocalign, llvm.noundef}) -> (!cir.ptr<!void> {llvm.noundef})
+// CIR:         cir.call @_Z8my_allocmm({{.*}}) : (!u64i {llvm.noundef}, !u64i {llvm.allocalign, llvm.noundef}) -> (!cir.ptr<!void> {llvm.noundef})
+// CIR:         cir.call @_Z8my_allocmm({{.*}}) : (!u64i {llvm.noundef}, !u64i {llvm.allocalign, llvm.noundef}) -> (!cir.ptr<!void> {llvm.align = 64 : i64, llvm.noundef})
 
 // LLVM-LABEL: define{{.*}}void @_Z1hm
 // LLVM:         call noundef align 64 ptr @_Z8my_allocmm(i64 noundef 8, i64 allocalign noundef 64)
 // LLVM:         call noundef ptr @_Z8my_allocmm(i64 noundef 8, i64 allocalign noundef %{{.*}})
+// LLVM:         call noundef ptr @_Z8my_allocmm(i64 noundef 8, i64 allocalign noundef 1)
+// LLVM:         call noundef align 64 ptr @_Z8my_allocmm(i64 noundef 8, i64 allocalign noundef 64)
 // LLVM:         declare noundef ptr @_Z8my_allocmm(i64 noundef, i64 noundef)
