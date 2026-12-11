@@ -1417,8 +1417,11 @@ void CSProfileGenerator::inferCallsiteSamples() {
     FunctionSamples *FSamples = Node->getFunctionSamples();
     if (!FSamples) {
       FSamples = getOrCreateFunctionSamples(Node);
+      // The trie nodes of a probe-based profile are named after the functions
+      // of the pseudo probe descriptors.
       const auto *FuncDesc =
           Binary->getFuncDescForGUID(Node->getFuncName().getHashCode());
+      assert(FuncDesc && "Expect a pseudo probe descriptor for each trie node");
       FSamples->setFunctionHash(FuncDesc->FuncHash);
     }
 
@@ -1429,6 +1432,10 @@ void CSProfileGenerator::inferCallsiteSamples() {
       FunctionSamples *ChildSamples = Child.second.getFunctionSamples();
       if (!ChildSamples)
         continue;
+      // As populateInferredFunctionSamples does for line-based profiles, use
+      // the estimated head samples of the child. If the child's entry block
+      // has no samples, the estimate is the count of its first body record,
+      // which can be the iteration count of a loop instead of a call count.
       uint64_t ChildHeadSamples = ChildSamples->getHeadSamplesEstimate();
       if (ChildHeadSamples == 0)
         continue;
