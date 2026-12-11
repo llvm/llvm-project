@@ -198,9 +198,9 @@ void DeviceManagerTy::dumpICVs() {
        << (icv::DefaultDeviceType ? toAccDeviceType(*icv::DefaultDeviceType)
                                   : acc_device_none)
        << ", acc-current-device-num={";
-    for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes)
-      OS << (&Info == &*ConcreteDeviceTypes.begin() ? "" : ", ") << Info.AccType
-         << ":" << icv::currentDeviceNum(Info.Type);
+    for (const auto &[I, Info] : llvm::enumerate(ConcreteDeviceTypes))
+      OS << (I == 0 ? "" : ", ") << Info.AccType << ":"
+         << icv::currentDeviceNum(Info.Type);
     OS << "}";
   });
 }
