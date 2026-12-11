@@ -57,7 +57,7 @@ EmptyLow varargs_empty_low(int count, ...) {
 // CIR:   cir.copy %[[RESULT_P]] align(8) to %{{.+}} align(8) : !cir.ptr<!rec_EmptyLow>
 
 // LLVM-LABEL: define dso_local i64 @_Z17varargs_empty_lowiz(i32 noundef %{{.*}}, ...)
-// LLVM:   %[[GP_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 0
+// LLVM:   %[[GP_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // LLVMCIR: %[[GP:.+]] = load i32, ptr %[[GP_P]], align 4
 // OGCG:    %[[GP:.+]] = load i32, ptr %[[GP_P]], align 16
 // LLVM:   %[[FITS:.+]] = icmp ule i32 %[[GP]], 40
@@ -65,7 +65,8 @@ EmptyLow varargs_empty_low(int count, ...) {
 // OGCG:    %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 16
 // LLVMCIR: %[[GP64:.+]] = zext i32 %[[GP]] to i64
 // LLVMCIR: %[[SLOT:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
-// OGCG:    %[[SLOT:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[GP]]
+// OGCG:    %[[GP64:.+]] = sext i32 %[[GP]] to i64
+// OGCG:    %[[SLOT:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
 // LLVM:   %[[VAL:.+]] = load i64, ptr %[[SLOT]], align 8
 // LLVM:   %[[DST:.+]] = getelementptr i8, ptr %[[TEMP:.+]], i{{32|64}} 8
 // LLVM:   store i64 %[[VAL]], ptr %[[DST]], align 8
@@ -75,7 +76,7 @@ EmptyLow varargs_empty_low(int count, ...) {
 
 // The overflow area holds the whole record laid out normally, so the memory
 // path reads it from its base and the byte offset does not apply.
-// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 2
+// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 8
 // LLVM:   %[[OVERFLOW:.+]] = load ptr, ptr %[[OVERFLOW_P]], align 8
 // LLVM:   %[[NEXT:.+]] = getelementptr i8, ptr %[[OVERFLOW]], i{{32|64}} 16
 // LLVM:   store ptr %[[NEXT]], ptr %[[OVERFLOW_P]], align 8
@@ -120,7 +121,7 @@ double varargs_empty_low_sse(int count, ...) {
 // CIR:   cir.copy %[[RESULT_P]] align(8) to %{{.+}} align(8) : !cir.ptr<!rec_EmptyLowSse>
 
 // LLVM-LABEL: define dso_local noundef double @_Z21varargs_empty_low_sseiz(i32 noundef %{{.*}}, ...)
-// LLVM:   %[[FP_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.+}}, i32 0, i32 1
+// LLVM:   %[[FP_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // LLVM:   %[[FP:.+]] = load i32, ptr %[[FP_P]], align 4
 // LLVM:   %[[FITS:.+]] = icmp ule i32 %[[FP]], 160
 // LLVM:   %[[VAL:.+]] = load double, ptr %{{.+}}, align 8
@@ -166,7 +167,7 @@ long varargs_tail_pad(int count, ...) {
 // so no byte of the neighbouring slot reaches the result.
 // LLVM-NOT: load %struct.TailPad
 // LLVMCIR: store i64 %[[VAL]], ptr %[[TEMP:.+]], align 8
-// OGCG:    %[[DST:.+]] = getelementptr i8, ptr %[[TEMP:.+]], i32 0
+// OGCG:    %[[DST:.+]] = getelementptr i8, ptr %[[TEMP:.+]], i64 0
 // OGCG:    store i64 %[[VAL]], ptr %[[DST]], align 8
 // LLVMCIR: %[[ADDR:.+]] = phi ptr [ %{{.+}}, %{{.+}} ], [ %[[TEMP]], %{{.+}} ]
 // OGCG:    %[[ADDR:.+]] = phi ptr [ %[[TEMP]], %{{.+}} ], [ %{{.+}}, %{{.+}} ]

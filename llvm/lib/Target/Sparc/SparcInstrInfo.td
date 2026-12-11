@@ -126,6 +126,14 @@ def ptr_op : RegisterOperand<sparc_ptr_rc> {
   let DecoderMethod = "DecodeIntRegsRegisterClass";
 }
 
+def sparc_tailcall_ptr_rc : RegClassByHwMode<
+  [SPARC32, SPARC64],
+  [TailCallRegs, TailCallI64Regs]>;
+
+def tailcall_ptr_op : RegisterOperand<sparc_tailcall_ptr_rc> {
+  let DecoderMethod = "DecodeIntRegsRegisterClass";
+}
+
 // FIXME these should have AsmOperandClass.
 def uimm3 : PatLeaf<(imm), [{ return isUInt<3>(N->getZExtValue()); }]>;
 
@@ -237,6 +245,11 @@ def MEMrr : Operand<iPTR> {
 def MEMri : Operand<iPTR> {
   let PrintMethod = "printMemOperand";
   let MIOperandInfo = (ops ptr_op, simm13Op);
+  let ParserMatchClass = SparcMEMriAsmOperand;
+}
+def TailCallMEMri : Operand<iPTR> {
+  let PrintMethod = "printMemOperand";
+  let MIOperandInfo = (ops tailcall_ptr_op, simm13Op);
   let ParserMatchClass = SparcMEMriAsmOperand;
 }
 
@@ -852,6 +865,8 @@ let mayLoad = 1, isAsmParserOnly = 1 in {
 
 def : Pat<(i32 (load_gdop ADDRrr:$addr, tconstpool:$sym)),
           (GDOP_LDrr ADDRrr:$addr, tconstpool:$sym)>;
+def : Pat<(i32 (load_gdop ADDRrr:$addr, tjumptable:$sym)),
+          (GDOP_LDrr ADDRrr:$addr, tjumptable:$sym)>;
 def : Pat<(i32 (load_gdop ADDRrr:$addr, tblockaddress:$sym)),
           (GDOP_LDrr ADDRrr:$addr, tblockaddress:$sym)>;
 
@@ -1800,7 +1815,8 @@ def : Pat<(tailcall (iPTR texternalsym:$dst)),
 let isCodeGenOnly = 1, isReturn = 1, hasDelaySlot = 1, isTerminator = 1,
     isBarrier = 1, isCall = 1, rd = 0 in {
   def TAIL_CALLri : F3_2<2, 0b111000,
-                         (outs), (ins (MEMri $rs1, $simm13):$addr, variable_ops),
+                         (outs),
+                         (ins (TailCallMEMri $rs1, $simm13):$addr, variable_ops),
                          "jmp $addr",
                          [(tailcall ADDRri:$addr)],
                          IIC_jmp>;
@@ -2143,12 +2159,16 @@ def : Pat<(SPhi tglobaladdr:$in), (SETHIi tglobaladdr:$in)>;
 def : Pat<(SPlo tglobaladdr:$in), (ORri (i32 G0), tglobaladdr:$in)>;
 def : Pat<(SPhi tconstpool:$in), (SETHIi tconstpool:$in)>;
 def : Pat<(SPlo tconstpool:$in), (ORri (i32 G0), tconstpool:$in)>;
+def : Pat<(SPhi tjumptable:$in), (SETHIi tjumptable:$in)>;
+def : Pat<(SPlo tjumptable:$in), (ORri (i32 G0), tjumptable:$in)>;
 
 // GOTDATA_OP hix22/lox10 pairs.
 def : Pat<(xor (SPhi tglobaladdr:$in1), (SPlo tglobaladdr:$in2)),
           (XORri (SETHIi tglobaladdr:$in1), (tglobaladdr:$in2))>;
 def : Pat<(xor (SPhi tconstpool:$in1), (SPlo tconstpool:$in2)),
           (XORri (SETHIi tconstpool:$in1), (tconstpool:$in2))>;
+def : Pat<(xor (SPhi tjumptable:$in1), (SPlo tjumptable:$in2)),
+          (XORri (SETHIi tjumptable:$in1), (tjumptable:$in2))>;
 def : Pat<(xor (SPhi tblockaddress:$in1), (SPlo tblockaddress:$in2)),
           (XORri (SETHIi tblockaddress:$in1), (tblockaddress:$in2))>;
 
@@ -2167,6 +2187,7 @@ def : Pat<(SPlo tblockaddress:$in), (ORri (i32 G0), tblockaddress:$in)>;
 // Add reg, lo.  This is used when taking the addr of a global/constpool entry.
 def : Pat<(add iPTR:$r, (SPlo tglobaladdr:$in)), (ADDri $r, tglobaladdr:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tconstpool:$in)),  (ADDri $r, tconstpool:$in)>;
+def : Pat<(add iPTR:$r, (SPlo tjumptable:$in)),  (ADDri $r, tjumptable:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tblockaddress:$in)),
                         (ADDri $r, tblockaddress:$in)>;
 }

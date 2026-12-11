@@ -38,7 +38,23 @@ fsmuld %f0, %f1, %f2
 ! V8: stbar
 stbar
 
+!! %asr1-%asr31 are new in V8. V7 only has %y, which is %asr0.
+
+! V7: error: invalid register name
+! V8: rd %asr17, %o1
+rd %asr17, %o1
+! V7: error: invalid register name
+! V8: wr %o0, 1, %asr18
+wr %o0, 1, %asr18
+
 !! These are in V7.
+
+! V7: rd %y, %o1
+! V8: rd %y, %o1
+rd %y, %o1
+! V7: wr %o0, 1, %y
+! V8: wr %o0, 1, %y
+wr %o0, 1, %y
 
 ! V7: mulscc %o0, %o1, %o2
 ! V8: mulscc %o0, %o1, %o2

@@ -34,18 +34,18 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 }
 
 // LLVM-LABEL: define ptr @plain(
-// LLVM:         getelementptr [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @inbounds(
-// LLVM:         getelementptr inbounds [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @nuw(
-// LLVM:         getelementptr nuw [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // Both GEP indices use the pointer's index width.
 // LLVM-LABEL: define ptr @s16_index(
 // LLVM:         %[[EXT:.*]] = sext i16 %{{.*}} to i64
-// LLVM:         getelementptr inbounds [4 x i32], ptr %{{.*}}, i64 0, i64 %[[EXT]]
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[EXT]]
 
 // LLVM-LABEL: define ptr @inbounds_nuw(
-// LLVM:         getelementptr inbounds nuw [4 x i32], ptr %{{.*}}, i64 0, i64 %{{.*}}
+// LLVM:         getelementptr inbounds nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
