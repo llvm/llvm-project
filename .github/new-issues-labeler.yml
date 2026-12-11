@@ -269,6 +269,9 @@
 'platform:windows':
   - '/\bWindows\b\i'
 
+'SYCL':
+  - '\bSYCL\b'
+
 'tools:llubi':
   - '\bllubi\b'
  
