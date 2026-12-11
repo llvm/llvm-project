@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/func/free.h"
 #include "hdr/types/size_t.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/CPP/utility.h"
@@ -154,6 +155,54 @@ TEST(LlvmLibcVectorTest, IncompleteType) {
   EXPECT_EQ(p.vertices[0].y, 2);
   EXPECT_EQ(p.vertices[1].x, 3);
   EXPECT_EQ(p.vertices[1].y, 4);
+}
+
+TEST(LlvmLibcVectorTest, Release) {
+  Vector<int> empty;
+  EXPECT_EQ(empty.release(), nullptr);
+  EXPECT_TRUE(empty.empty());
+  EXPECT_EQ(empty.capacity(), size_t(0));
+  EXPECT_EQ(empty.data(), nullptr);
+
+  int *released = nullptr;
+  {
+    Vector<int> v;
+    for (int i = 0; i < 3; ++i)
+      ASSERT_TRUE(ok(v.push_back(i)));
+    int *data = v.data();
+
+    released = v.release();
+    EXPECT_EQ(released, data);
+    EXPECT_TRUE(v.empty());
+    EXPECT_EQ(v.size(), size_t(0));
+    EXPECT_EQ(v.capacity(), size_t(0));
+    EXPECT_EQ(v.data(), nullptr);
+    EXPECT_TRUE(v.begin() == v.end());
+    EXPECT_EQ(v.release(), nullptr);
+
+    // The vector can be reused after releasing its storage.
+    ASSERT_TRUE(ok(v.push_back(42)));
+    EXPECT_NE(v.data(), released);
+    expect_contents(v, {42});
+  }
+
+  // The released buffer outlives the vector and retains its elements.
+  ASSERT_NE(released, nullptr);
+  for (int i = 0; i < 3; ++i)
+    EXPECT_EQ(released[i], i);
+  ::free(released);
+
+  // Releasing a cleared vector still transfers ownership of its allocation.
+  Vector<int> cleared;
+  ASSERT_TRUE(ok(cleared.push_back(1)));
+  cleared.clear();
+  int *cleared_data = cleared.data();
+  int *released_cleared = cleared.release();
+  EXPECT_EQ(released_cleared, cleared_data);
+  EXPECT_NE(released_cleared, nullptr);
+  EXPECT_EQ(cleared.capacity(), size_t(0));
+  EXPECT_EQ(cleared.data(), nullptr);
+  ::free(released_cleared);
 }
 
 #if !defined(NDEBUG) && LIBC_TEST_SUBPROCESS_TESTS
