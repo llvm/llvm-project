@@ -1883,6 +1883,15 @@ auto HvxIdioms::processFxpMul(Instruction &In, const FxpOp &Op) const
   auto [BitsX, SignX] = getNumSignificantBits(Op.X.Val, &In);
   auto [BitsY, SignY] = getNumSignificantBits(Op.Y.Val, &In);
 
+  // The lowering below forms the exact product and extracts the shifted result
+  // out of it. That is only the value the source shifted if the product fits
+  // in the type of the multiplication: if it does not, the source truncated it
+  // before shifting, and bits that the source dropped would be shifted into
+  // the result. This does not apply without a shift, where only the low bits
+  // of the product are used anyway.
+  if (Op.Frac != 0 && BitsX + BitsY > Op.ResTy->getScalarSizeInBits())
+    return nullptr;
+
   // TODO: Add multiplication of vectors by scalar registers (up to 4 bytes).
 
   Value *X = Op.X.Val, *Y = Op.Y.Val;
@@ -3031,6 +3040,19 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
     Value *ShiftAmt = ConstantInt::get(Prod32->getType(), Op.Frac);
     Value *Shifted = Op.ArithShr ? Builder.CreateAShr(Prod32, ShiftAmt, "asr")
                                  : Builder.CreateLShr(Prod32, ShiftAmt, "lsr");
+    // The product of two Width-bit values takes 2*Width bits, so the shifted
+    // product only fits back into Width-bit elements once at least Width
+    // fraction bits have been dropped. With a shorter shift, truncating here
+    // would cut off bits that belong to the result, so keep the full-precision
+    // value instead and let the caller widen it to the type of the
+    // multiplication. If even that type cannot hold the product then the
+    // multiplication in the source truncated it before shifting, and the
+    // product computed here is not the value that was shifted, so bail out.
+    if (Op.Frac < Width) {
+      if (Op.ResTy->getScalarSizeInBits() < 2 * Width)
+        return nullptr;
+      return Shifted;
+    }
     return Builder.CreateTrunc(Shifted, InpTy, "trn");
   }
 
@@ -3070,7 +3092,7 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   for (int Dst = 0, End = WordP.size() - SkipWords; Dst != End; ++Dst) {
     int Src = Dst + SkipWords;
     Value *Lo = WordP[Src];
-    if (Src + 1 < End) {
+    if (Src + 1 < static_cast<int>(WordP.size())) {
       Value *Hi = WordP[Src + 1];
       WordP[Dst] = Builder.CreateIntrinsic(HvxWordTy, Intrinsic::fshr,
                                            {Hi, Lo, ShiftAmt},
@@ -3083,6 +3105,16 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   }
   if (SkipWords != 0)
     WordP.resize(WordP.size() - SkipWords);
+
+  // If the shift dropped whole words, the result can need more words than are
+  // left. joinVectorElements fills the missing ones with the sign of the last
+  // word, which is what an arithmetic shift needs, but a logical shift brings
+  // in zeros, so supply them here.
+  if (!Op.ArithShr) {
+    unsigned NeedWords = Op.ResTy->getScalarSizeInBits() / 32;
+    if (WordP.size() < NeedWords)
+      WordP.resize(NeedWords, Constant::getNullValue(HvxWordTy));
+  }
 
   return HVC.joinVectorElements(Builder, WordP, Op.ResTy);
 }

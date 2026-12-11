@@ -33,7 +33,7 @@ static bool isNonIntegralPtr(Type *Ty, const DataLayout &DL) {
          DL.isNonIntegralAddressSpace(ScalarTy->getPointerAddressSpace());
 }
 
-std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Instruction *> Bndl) {
+std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Value *> Bndl) {
   LLVM_DEBUG(dbgs() << DEBUG_PREFIX << "canVectorize() Bundle:\n";
              VecUtils::dump(Bndl));
   const auto &LegalityRes = Legality->canVectorizeLSV(Bndl);
@@ -91,9 +91,7 @@ bool LoadStoreVec::canUnpack(FixedVectorType *FromTy, TypeRangeT ToTypes) {
 static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
                        function_ref<Value *()> NewValBuilder) {
   Value *NewVal = nullptr;
-  for (auto It = V->use_begin(), E = V->use_end(); It != E;) {
-    Use U = *It;
-    ++It; // Advance first: U.set() unlinks U from V's use list.
+  for (Use U : make_early_inc_range(V->uses())) {
     if (!ShouldReplace(U))
       continue;
     if (NewVal == nullptr)
@@ -335,7 +333,9 @@ Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Constants) {
 }
 
 bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
-  if (!canVectorize(Stores))
+  // TODO: Remove this copy.
+  SmallVector<Value *> StoresVals(Stores.begin(), Stores.end());
+  if (!canVectorize(StoresVals))
     return false;
   SmallVector<Value *, 4> Operands;
   Operands.reserve(Stores.size());
@@ -369,7 +369,9 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
       TypeVec.push_back(Op->getType());
     }
 
-    std::optional<Type *> LoadsVecTy = canVectorize(Loads);
+    // TODO: Remove this copy.
+    SmallVector<Value *> LoadsVals(Loads.begin(), Loads.end());
+    std::optional<Type *> LoadsVecTy = canVectorize(LoadsVals);
 
     if (!LoadsVecTy) {
       // TODO: Add an optimization remark
@@ -417,7 +419,9 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
 
 LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
                                        Region &Rgn) {
-  auto VecTy = canVectorize(Loads);
+  // TODO: Remove this copy.
+  SmallVector<Value *> LoadsVals(Loads.begin(), Loads.end());
+  auto VecTy = canVectorize(LoadsVals);
   if (!VecTy)
     return nullptr;
 

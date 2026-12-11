@@ -177,6 +177,8 @@ splitBuilderAttributes(mlir::ConversionPatternRewriter &rewriter,
   Op::populateDefaultProperties(
       mlir::OperationName(Op::getOperationName(), rewriter.getContext()),
       result.properties);
+  // Call lowering relies on this step to turn the discardable FIR attribute
+  // default_func_attrs into an LLVM call property.
   mlir::LogicalResult converted = Op::setPropertiesFromAttr(
       result.properties, rewriter.getDictionaryAttr(attributes), [&]() {
         return mlir::emitError(rewriter.getUnknownLoc(),
@@ -1079,7 +1081,7 @@ struct ConvertOpConversion : public fir::FIROpConversion<fir::ConvertOp> {
     };
 
     // Handle conversions between pointer-like values and memref descriptors.
-    // These are produced by FIR-to-MemRef lowering and represent descriptor
+    // These are produced by FIRToMemRef lowering and represent descriptor
     // conversion rather than pure value conversions.
     if (toMemRefTy) {
       mlir::Value basePtr = adaptor.getValue();

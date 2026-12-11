@@ -2085,6 +2085,24 @@ defm : PatXrXrU<umin, "XVMIN">;
 defm : PatXrSimm5<smin, "XVMINI">;
 defm : PatXrUimm5<umin, "XVMINI">;
 
+// XVSAT_{B/H/W/D}[U]
+def : Pat<(v32i8 (vsat_s v32i8:$xj, uimm3:$imm)),
+          (XVSAT_B LASX256:$xj, uimm3:$imm)>;
+def : Pat<(v16i16 (vsat_s v16i16:$xj, uimm4:$imm)),
+          (XVSAT_H LASX256:$xj, uimm4:$imm)>;
+def : Pat<(v8i32 (vsat_s v8i32:$xj, uimm5:$imm)),
+          (XVSAT_W LASX256:$xj, uimm5:$imm)>;
+def : Pat<(v4i64 (vsat_s v4i64:$xj, uimm6:$imm)),
+          (XVSAT_D LASX256:$xj, uimm6:$imm)>;
+def : Pat<(v32i8 (vsat_u v32i8:$xj, uimm3:$imm)),
+          (XVSAT_BU LASX256:$xj, uimm3:$imm)>;
+def : Pat<(v16i16 (vsat_u v16i16:$xj, uimm4:$imm)),
+          (XVSAT_HU LASX256:$xj, uimm4:$imm)>;
+def : Pat<(v8i32 (vsat_u v8i32:$xj, uimm5:$imm)),
+          (XVSAT_WU LASX256:$xj, uimm5:$imm)>;
+def : Pat<(v4i64 (vsat_u v4i64:$xj, uimm6:$imm)),
+          (XVSAT_DU LASX256:$xj, uimm6:$imm)>;
+
 // XVMUL_{B/H/W/D}
 defm : PatXrXr<mul, "XVMUL">;
 
@@ -2356,6 +2374,10 @@ foreach vt = [v32i8, v16i16, v8i32, v4i64] in
 def : Pat<(v32i8 (or (and LASX256:$vd, (v32i8 (SplatPat_uimm8 uimm8:$imm))),
                      (loongarch_vandn LASX256:$vd, LASX256:$vj))),
           (XVBITSELI_B LASX256:$vd, LASX256:$vj, uimm8:$imm)>;
+foreach vt = [v16i16, v8i32, v4i64] in
+def : Pat<(vt (or (and LASX256:$vd, (vt (vsplat_i8_uimm8 grlenimm:$imm))),
+                  (loongarch_vandn LASX256:$vd, LASX256:$vj))),
+          (XVBITSELI_B LASX256:$vd, LASX256:$vj, grlenimm:$imm)>;
 
 // Vector bswaps
 def : Pat<(bswap (v16i16 LASX256:$xj)), (XVSHUF4I_B LASX256:$xj, 0b10110001)>;
@@ -2920,6 +2942,10 @@ def : Pat<(f64 (vector_extract v4f64:$xj, 0)),
 def : Pat<(v32i8 (vselect LASX256:$xd, (v32i8 (SplatPat_uimm8 uimm8:$imm)),
                           LASX256:$xj)),
           (XVBITSELI_B LASX256:$xd, LASX256:$xj, uimm8:$imm)>;
+foreach vt = [v16i16, v8i32, v4i64, v8f32, v4f64] in
+def : Pat<(vt (vselect LASX256:$xd, (vt (vsplat_i8_uimm8 grlenimm:$imm)),
+                       LASX256:$xj)),
+          (XVBITSELI_B LASX256:$xd, LASX256:$xj, grlenimm:$imm)>;
 foreach vt = [v32i8, v16i16, v8i32, v4i64, v8f32, v4f64] in
   def  : Pat<(vt (vselect LASX256:$xa, LASX256:$xk, LASX256:$xj)),
              (XVBITSEL_V LASX256:$xj, LASX256:$xk, LASX256:$xa)>;
