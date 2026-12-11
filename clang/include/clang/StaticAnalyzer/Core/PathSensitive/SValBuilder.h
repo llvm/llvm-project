@@ -193,8 +193,7 @@ public:
   DefinedOrUnknownSVal conjureSymbolVal(const void *symbolTag,
                                         ConstCFGElementRef elem,
                                         const StackFrame *SF, unsigned count);
-  DefinedOrUnknownSVal conjureSymbolVal(const void *symbolTag,
-                                        QualType type);
+  DefinedOrUnknownSVal conjureSymbolVal(QualType type, const void *symbolTag);
   DefinedOrUnknownSVal conjureSymbolVal(ConstCFGElementRef elem,
                                         const StackFrame *SF, QualType type,
                                         unsigned visitCount);

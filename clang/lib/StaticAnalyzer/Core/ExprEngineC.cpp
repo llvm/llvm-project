@@ -138,8 +138,7 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
         // The symbolic value is actually for the type of the left-hand side
         // expression, not the computation type, as this is the value the
         // LValue on the LHS will bind to.
-        StoredInLeftV = svalBuilder.conjureSymbolVal(
-            /*symbolTag=*/nullptr, LTy);
+        StoredInLeftV = svalBuilder.conjureSymbolVal(LTy, /*symbolTag=*/nullptr);
         // However, we need to convert the symbol to the computation type.
         Result = svalBuilder.evalCast(StoredInLeftV, CTy, LTy);
       } else {
@@ -436,8 +435,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
     } else {
       // If we don't know if the cast succeeded, conjure a new symbol.
       if (val.isUnknown()) {
-        DefinedOrUnknownSVal NewSym = svalBuilder.conjureSymbolVal(
-            /*symbolTag=*/nullptr, resultType);
+        DefinedOrUnknownSVal NewSym = svalBuilder.conjureSymbolVal(resultType, /*symbolTag=*/nullptr);
         State = State->BindExpr(CastE, SF, NewSym);
       } else
         // Else, bind to the derived region value.
@@ -459,7 +457,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
 
     // Failed to cast or the result is unknown, fall back to conservative.
     if (val.isUnknown())
-      val = svalBuilder.conjureSymbolVal(/*symbolTag=*/nullptr, resultType);
+      val = svalBuilder.conjureSymbolVal(resultType, /*symbolTag=*/nullptr);
     Dst.insert(Engine.makeNodeWithBinding(Pred, CastE, val));
     return;
   }
@@ -499,8 +497,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
     QualType resultType = CastE->getType();
     if (CastE->isGLValue())
       resultType = getContext().getPointerType(resultType);
-    SVal result = svalBuilder.conjureSymbolVal(
-        /*symbolTag=*/nullptr, resultType);
+    SVal result = svalBuilder.conjureSymbolVal(resultType, /*symbolTag=*/nullptr);
     Dst.insert(Engine.makeNodeWithBinding(Pred, CastE, result));
     return;
   }
@@ -589,7 +586,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
       Ty = getContext().getPointerType(Ty);
     }
 
-    InitVal = svalBuilder.conjureSymbolVal(/*symbolTag=*/nullptr, Ty);
+    InitVal = svalBuilder.conjureSymbolVal(Ty, /*symbolTag=*/nullptr);
   }
 
   evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);

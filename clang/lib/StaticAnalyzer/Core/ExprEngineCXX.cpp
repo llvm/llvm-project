@@ -235,7 +235,7 @@ SVal ExprEngine::computeObjectUnderConstruction(
         assert(RetE && "Void returns should not have a construction context");
         QualType ReturnTy = RetE->getType();
         QualType RegionTy = ACtx.getPointerType(ReturnTy);
-        return SVB.conjureSymbolVal(&TopLevelSymRegionTag, RegionTy);
+        return SVB.conjureSymbolVal(RegionTy, &TopLevelSymRegionTag);
       }
       llvm_unreachable("Unhandled return value construction context!");
     }
