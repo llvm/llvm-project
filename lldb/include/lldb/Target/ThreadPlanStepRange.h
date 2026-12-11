@@ -43,6 +43,8 @@ public:
 protected:
   bool InRange();
   lldb::FrameComparison CompareCurrentFrameToStartFrame();
+  bool IsCurrentFrameEquivalentToStartFrame();
+  void SetCurrentFrameAsStartFrame();
   bool InSymbol();
   void DumpRanges(Stream *s);
 
