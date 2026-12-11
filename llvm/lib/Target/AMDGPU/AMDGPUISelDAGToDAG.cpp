@@ -3020,7 +3020,6 @@ void AMDGPUDAGToDAGISel::SelectBRCOND(SDNode *N) {
   const SIRegisterInfo *TRI = Subtarget->getRegisterInfo();
 
   bool UseSCCBr = isCBranchSCC(N) && isUniformBr(N);
-  bool AndExec = !UseSCCBr;
   bool Negate = false;
 
   if (Cond.getOpcode() == ISD::SETCC &&
@@ -3051,32 +3050,24 @@ void AMDGPUDAGToDAGISel::SelectBRCOND(SDNode *N) {
         UseSCCBr = false;
       }
     }
-    // Cond is either V_CMP resulted from AMDGPUISD::SETCC or a combination of
-    // V_CMPs resulted from ballot or ballot has uniform condition and SCC is
-    // used.
-    AndExec = false;
   }
 
-  unsigned BrOp =
-      UseSCCBr ? (Negate ? AMDGPU::S_CBRANCH_SCC0 : AMDGPU::S_CBRANCH_SCC1)
-               : (Negate ? AMDGPU::S_CBRANCH_VCCZ : AMDGPU::S_CBRANCH_VCCNZ);
-  Register CondReg = UseSCCBr ? AMDGPU::SCC : TRI->getVCC();
+  unsigned BrOp = Negate ? AMDGPU::S_CBRANCH_SCC0 : AMDGPU::S_CBRANCH_SCC1;
+  Register CondReg = AMDGPU::SCC;
   SDLoc SL(N);
 
-  if (AndExec) {
-    // This is the case that we are selecting to S_CBRANCH_VCCNZ.  We have not
-    // analyzed what generates the vcc value, so we do not know whether vcc
-    // bits for disabled lanes are 0.  Thus we need to mask out bits for
+  if (!UseSCCBr) {
+    // This is the case that we are selecting to S_CBRANCH_VCCNZ/VCCZ. We have
+    // not analyzed what generates the vcc value, so we do not know whether vcc
+    // bits for disabled lanes are 0. Thus we need to mask out bits for
     // disabled lanes.
     //
-    // For the case that we select S_CBRANCH_SCC1 and it gets
-    // changed to S_CBRANCH_VCCNZ in SIFixSGPRCopies, SIFixSGPRCopies calls
-    // SIInstrInfo::moveToVALU which inserts the S_AND).
+    // For the case that we select S_CBRANCH_SCC1 and it gets changed to
+    // S_CBRANCH_VCCNZ in SIFixSGPRCopies, SIFixSGPRCopies calls
+    // SIInstrInfo::moveToVALU which inserts the S_AND.
     //
-    // We could add an analysis of what generates the vcc value here and omit
-    // the S_AND when is unnecessary. But it would be better to add a separate
-    // pass after SIFixSGPRCopies to do the unnecessary S_AND removal, so it
-    // catches both cases.
+    // In both cases SIFoldOperands removes the S_AND later if it can prove
+    // that the bits for disabled lanes are already 0.
     Cond = SDValue(
         CurDAG->getMachineNode(
             Subtarget->isWave32() ? AMDGPU::S_AND_B32 : AMDGPU::S_AND_B64, SL,
@@ -3086,6 +3077,9 @@ void AMDGPUDAGToDAGISel::SelectBRCOND(SDNode *N) {
                                 MVT::i1),
             Cond),
         0);
+
+    BrOp = Negate ? AMDGPU::S_CBRANCH_VCCZ : AMDGPU::S_CBRANCH_VCCNZ;
+    CondReg = TRI->getVCC();
   }
 
   SDValue VCC = CurDAG->getCopyToReg(N->getOperand(0), SL, CondReg, Cond);
