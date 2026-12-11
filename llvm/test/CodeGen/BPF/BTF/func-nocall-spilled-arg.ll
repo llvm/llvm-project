@@ -1,6 +1,7 @@
 ; RUN: llc -mtriple=bpfel -mcpu=v3 -filetype=obj -o %t1 %s
 ; RUN: llvm-objcopy --dump-section='.BTF'=%t2 %t1
 ; RUN: %python %p/print_btf.py %t2 | FileCheck -check-prefixes=CHECK %s
+; RUN: llc -mtriple=bpfel -mcpu=v3 -o - %s | FileCheck -check-prefix=SPILL %s
 
 ; DeadArgElimination on a function whose live arguments outnumber the
 ; callee-saved registers, so one of them is spilled:
@@ -18,6 +19,10 @@
 ;                                               DW_OP_deref_size, 4, ...)
 ; The second one is neither indirect nor uses a redefined register, so only
 ; taking the first DBG_VALUE keeps 'b' bound to R1.
+
+; This test checks nothing unless 'b' is the argument that is spilled. If that
+; changes, adjust the input rather than the SPILL line.
+; SPILL: *(u32 *)(r10 - [[#]]) = w1
 
 ; CHECK:      [1] INT 'int' size=4 bits_offset=0 nr_bits=32 encoding=SIGNED
 ; CHECK-NEXT: [2] INT '_Bool' size=1 bits_offset=0 nr_bits=8 encoding=BOOL
