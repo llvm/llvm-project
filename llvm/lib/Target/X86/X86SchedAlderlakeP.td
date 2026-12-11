@@ -214,6 +214,13 @@ def : WriteRes<WriteFAdd, [ADLPPort05]> {
   let Latency = 3;
 }
 defm : X86WriteRes<WriteFAddLd, [ADLPPort01_05, ADLPPort02_03_10], 10, [1, 1], 2>;
+def : WriteRes<WriteFAdd16, [ADLPPort05]> {
+  let Latency = 3;
+}
+defm : X86WriteRes<WriteFAdd16Ld, [ADLPPort01_05, ADLPPort02_03_10], 10, [1, 1], 2>;
+defm : ADLPWriteResPair<WriteFAdd16X, [ADLPPort01_05], 3, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFAdd16Y, [ADLPPort01_05], 3, [1], 1, 8>;
+defm : X86WriteResPairUnsupported<WriteFAdd16Z>;
 defm : ADLPWriteResPair<WriteFAdd64, [ADLPPort01_05], 3, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFAdd64X, [ADLPPort01_05], 3, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFAdd64Y, [ADLPPort01_05], 3, [1], 1, 8>;
@@ -226,6 +233,10 @@ defm : ADLPWriteResPair<WriteFBlendY, [ADLPPort00_01_05], 1, [1], 1, 8>;
 def : WriteRes<WriteFCMOV, [ADLPPort01]> {
   let Latency = 3;
 }
+defm : ADLPWriteResPair<WriteFCmp16, [ADLPPort00_01], 4, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFCmp16X, [ADLPPort00_01], 4, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFCmp16Y, [ADLPPort00_01], 4, [1], 1, 8>;
+defm : X86WriteResPairUnsupported<WriteFCmp16Z>;
 defm : ADLPWriteResPair<WriteFCmp, [ADLPPort00_01], 4, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFCmp64, [ADLPPort00_01], 4, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFCmp64X, [ADLPPort00_01], 4, [1], 1, 7>;
@@ -237,6 +248,10 @@ defm : X86WriteResPairUnsupported<WriteFCmpZ>;
 def : WriteRes<WriteFCom, [ADLPPort05]>;
 defm : X86WriteRes<WriteFComLd, [ADLPPort02_03, ADLPPort05], 8, [1, 1], 2>;
 defm : ADLPWriteResPair<WriteFComX, [ADLPPort00], 3, [1]>;
+defm : ADLPWriteResPair<WriteFDiv16, [ADLPPort00], 11, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFDiv16X, [ADLPPort00], 11, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFDiv16Y, [ADLPPort00], 11, [1], 1, 8>;
+defm : X86WriteResPairUnsupported<WriteFDiv16Z>;
 defm : ADLPWriteResPair<WriteFDiv, [ADLPPort00], 11, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFDiv64, [ADLPPort00], 14, [1]>;
 defm : ADLPWriteResPair<WriteFDiv64X, [ADLPPort00], 14, [1], 1, 6>;
@@ -278,6 +293,10 @@ defm : X86WriteRes<WriteFMaskedStore64Y, [ADLPPort00, ADLPPort04_09, ADLPPort07_
 defm : X86WriteRes<WriteFMoveX, [], 1, [], 0>;
 defm : X86WriteRes<WriteFMoveY, [], 1, [], 0>;
 defm : X86WriteResUnsupported<WriteFMoveZ>;
+defm : ADLPWriteResPair<WriteFMul16, [ADLPPort00_01], 4, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFMul16X, [ADLPPort00_01], 4, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFMul16Y, [ADLPPort00_01], 4, [1], 1, 8>;
+defm : X86WriteResPairUnsupported<WriteFMul16Z>;
 defm : ADLPWriteResPair<WriteFMul, [ADLPPort00_01], 4, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFMul64, [ADLPPort00_01], 4, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFMul64X, [ADLPPort00_01], 4, [1], 1, 7>;
@@ -302,6 +321,10 @@ defm : ADLPWriteResPair<WriteFShuffle256, [ADLPPort05], 3, [1], 1, 8>;
 defm : ADLPWriteResPair<WriteFShuffleY, [ADLPPort05], 1, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteFShuffleZ>;
 def : WriteRes<WriteFSign, [ADLPPort00]>;
+defm : ADLPWriteResPair<WriteFSqrt16, [ADLPPort00], 12, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFSqrt16X, [ADLPPort00], 12, [1], 1, 7>;
+defm : ADLPWriteResPair<WriteFSqrt16Y, [ADLPPort00], 12, [1], 1, 8>;
+defm : X86WriteResPairUnsupported<WriteFSqrt16Z>;
 defm : ADLPWriteResPair<WriteFSqrt, [ADLPPort00], 12, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFSqrt64, [ADLPPort00], 18, [1]>;
 defm : ADLPWriteResPair<WriteFSqrt64X, [ADLPPort00], 18, [1], 1, 6>;

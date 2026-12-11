@@ -258,6 +258,10 @@ defm : X86WriteRes<WriteFMoveY,        [BWPort5], 1, [1], 1>;
 defm : X86WriteResUnsupported<WriteFMoveZ>;
 defm : X86WriteRes<WriteEMMS,          [BWPort01,BWPort15,BWPort015,BWPort0156], 31, [8,1,21,1], 31>;
 
+defm : BWWriteResPair<WriteFAdd16,    [BWPort1],  3, [1], 1, 5>; // Floating point half add/sub.
+defm : BWWriteResPair<WriteFAdd16X,   [BWPort1],  3, [1], 1, 5>; // Floating point half add/sub (XMM).
+defm : BWWriteResPair<WriteFAdd16Y,   [BWPort1],  3, [1], 1, 6>; // Floating point half add/sub (YMM/ZMM).
+defm : X86WriteResPairUnsupported<WriteFAdd16Z>;
 defm : BWWriteResPair<WriteFAdd,    [BWPort1],  3, [1], 1, 5>; // Floating point add/sub.
 defm : BWWriteResPair<WriteFAddX,   [BWPort1],  3, [1], 1, 5>; // Floating point add/sub (XMM).
 defm : BWWriteResPair<WriteFAddY,   [BWPort1],  3, [1], 1, 6>; // Floating point add/sub (YMM/ZMM).
@@ -267,6 +271,10 @@ defm : BWWriteResPair<WriteFAdd64X, [BWPort1],  3, [1], 1, 5>; // Floating point
 defm : BWWriteResPair<WriteFAdd64Y, [BWPort1],  3, [1], 1, 6>; // Floating point double add/sub (YMM/ZMM).
 defm : X86WriteResPairUnsupported<WriteFAdd64Z>;
 
+defm : BWWriteResPair<WriteFCmp16,    [BWPort1],  3, [1], 1, 5>; // Floating point half compare.
+defm : BWWriteResPair<WriteFCmp16X,   [BWPort1],  3, [1], 1, 5>; // Floating point half compare (XMM).
+defm : BWWriteResPair<WriteFCmp16Y,   [BWPort1],  3, [1], 1, 6>; // Floating point half compare (YMM/ZMM).
+defm : X86WriteResPairUnsupported<WriteFCmp16Z>;
 defm : BWWriteResPair<WriteFCmp,    [BWPort1],  3, [1], 1, 5>; // Floating point compare.
 defm : BWWriteResPair<WriteFCmpX,   [BWPort1],  3, [1], 1, 5>; // Floating point compare (XMM).
 defm : BWWriteResPair<WriteFCmpY,   [BWPort1],  3, [1], 1, 6>; // Floating point compare (YMM/ZMM).
@@ -279,6 +287,10 @@ defm : X86WriteResPairUnsupported<WriteFCmp64Z>;
 defm : BWWriteResPair<WriteFCom,    [BWPort1],  3>; // Floating point compare to flags (X87).
 defm : BWWriteResPair<WriteFComX,   [BWPort1],  3>; // Floating point compare to flags (SSE).
 
+defm : BWWriteResPair<WriteFMul16,    [BWPort01], 3, [1], 1, 5>; // Floating point half multiply.
+defm : BWWriteResPair<WriteFMul16X,   [BWPort01], 3, [1], 1, 5>; // Floating point half multiply (XMM).
+defm : BWWriteResPair<WriteFMul16Y,   [BWPort01], 3, [1], 1, 6>; // Floating point half multiply (YMM/ZMM).
+defm : X86WriteResPairUnsupported<WriteFMul16Z>;
 defm : BWWriteResPair<WriteFMul,    [BWPort01], 3, [1], 1, 5>; // Floating point multiplication.
 defm : BWWriteResPair<WriteFMulX,   [BWPort01], 3, [1], 1, 5>; // Floating point multiplication (XMM).
 defm : BWWriteResPair<WriteFMulY,   [BWPort01], 3, [1], 1, 6>; // Floating point multiplication (YMM/ZMM).
@@ -289,6 +301,9 @@ defm : BWWriteResPair<WriteFMul64Y, [BWPort01], 3, [1], 1, 6>; // Floating point
 defm : X86WriteResPairUnsupported<WriteFMul64Z>;
 
 //defm : BWWriteResPair<WriteFDiv,     [BWPort0,BWFPDivider], 11, [1,3], 1, 5>; // Floating point division.
+defm : BWWriteResPair<WriteFDiv16X,    [BWPort0,BWFPDivider], 11, [1,5], 1, 5>; // Floating point half division (XMM).
+defm : BWWriteResPair<WriteFDiv16Y,    [BWPort0,BWPort015,BWFPDivider], 17, [2,1,10], 3, 6>; // Floating point half division (YMM).
+defm : X86WriteResPairUnsupported<WriteFDiv16Z>;
 defm : BWWriteResPair<WriteFDivX,    [BWPort0,BWFPDivider], 11, [1,5], 1, 5>; // Floating point division (XMM).
 defm : BWWriteResPair<WriteFDivY,    [BWPort0,BWPort015,BWFPDivider], 17, [2,1,10], 3, 6>; // Floating point division (YMM).
 defm : X86WriteResPairUnsupported<WriteFDivZ>;
@@ -307,6 +322,11 @@ defm : BWWriteResPair<WriteFRsqrtX,[BWPort0],  5, [1], 1, 5>; // Floating point 
 defm : BWWriteResPair<WriteFRsqrtY,[BWPort0,BWPort015], 11, [2,1], 3, 6>; // Floating point reciprocal square root estimate (YMM/ZMM).
 defm : X86WriteResPairUnsupported<WriteFRsqrtZ>;
 
+defm : X86WriteRes<WriteFSqrt16,       [BWPort0,BWFPDivider], 11, [1,4], 1>; // Floating point half square root.
+defm : X86WriteRes<WriteFSqrt16Ld,     [BWPort0,BWPort23,BWFPDivider], 16, [1,1,7], 2>;
+defm : BWWriteResPair<WriteFSqrt16X,   [BWPort0,BWFPDivider], 11, [1,7], 1, 5>; // Floating point half square root (XMM).
+defm : BWWriteResPair<WriteFSqrt16Y,   [BWPort0,BWPort015,BWFPDivider], 21, [2,1,14], 3, 6>; // Floating point half square root (YMM).
+defm : X86WriteResPairUnsupported<WriteFSqrt16Z>;
 defm : X86WriteRes<WriteFSqrt,       [BWPort0,BWFPDivider], 11, [1,4], 1>; // Floating point square root.
 defm : X86WriteRes<WriteFSqrtLd,     [BWPort0,BWPort23,BWFPDivider], 16, [1,1,7], 2>;
 defm : BWWriteResPair<WriteFSqrtX,   [BWPort0,BWFPDivider], 11, [1,7], 1, 5>; // Floating point square root (XMM).
@@ -1180,6 +1200,7 @@ def BWWriteResGroup122_1 : SchedWriteRes<[BWPort0,BWFPDivider]> {
   let ReleaseAtCycles = [1,3]; // Really 2.5 cycle throughput
 }
 def : SchedAlias<WriteFDiv, BWWriteResGroup122_1>; // TODO - convert to ZnWriteResFpuPair
+def : SchedAlias<WriteFDiv16, BWWriteResGroup122_1>;
 
 def BWWriteResGroup123 : SchedWriteRes<[BWPort0,BWPort23]> {
   let Latency = 11;
@@ -1274,6 +1295,7 @@ def BWWriteResGroup150 : SchedWriteRes<[BWPort0,BWPort23,BWFPDivider]> {
   let ReleaseAtCycles = [1,1,5];
 }
 def : SchedAlias<WriteFDivLd, BWWriteResGroup150>; // TODO - convert to ZnWriteResFpuPair
+def : SchedAlias<WriteFDiv16Ld, BWWriteResGroup150>;
 
 def BWWriteResGroup153 : SchedWriteRes<[BWPort4,BWPort23,BWPort237,BWPort06,BWPort15,BWPort0156]> {
   let Latency = 16;

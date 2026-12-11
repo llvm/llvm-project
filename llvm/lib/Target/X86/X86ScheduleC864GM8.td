@@ -465,6 +465,10 @@ defm : C4GM8WriteRes<WriteFMaskedStore32Y, [C4GM8FPSt, C4GM8AGU, C4GM8Store], C8
 defm : C4GM8WriteRes<WriteFMaskedStore64, [C4GM8FPSt, C4GM8AGU, C4GM8Store], C864GM8Model.StoreLatency>;
 defm : C4GM8WriteRes<WriteFMaskedStore64Y, [C4GM8FPSt, C4GM8AGU, C4GM8Store], C864GM8Model.StoreLatency>;
 
+defm : C4GM8WriteResFPPair<WriteFAdd16, [C4GM8FPU13], 3>;
+defm : C4GM8WriteResFPPair<WriteFAdd16X, [C4GM8FPU13], 3>;
+defm : C4GM8WriteResFPPair<WriteFAdd16Y, [C4GM8FPU13], 3>;
+defm : C4GM8WriteResFPPair<WriteFAdd16Z, [C4GM8FPU13], 3, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFAdd, [C4GM8FPU13], 3>;
 defm : C4GM8WriteResFPPair<WriteFAddX, [C4GM8FPU13], 3>;
 defm : C4GM8WriteResFPPair<WriteFAddY, [C4GM8FPU13], 3>;
@@ -480,6 +484,10 @@ defm : C4GM8WriteResFPPair<WritePHAdd, [C4GM8FPU13], 3, [8], 4, 3>;
 defm : C4GM8WriteResFPPair<WritePHAddX, [C4GM8FPU13], 3, [8], 4, 3>;
 defm : C4GM8WriteResFPPair<WritePHAddY, [C4GM8FPU13], 3, [8], 4, 3>;
 defm : X86WriteResPairUnsupported<WritePHAddZ>;
+defm : C4GM8WriteResFPPair<WriteFMul16, [C4GM8FPU02], 3>;
+defm : C4GM8WriteResFPPair<WriteFMul16X, [C4GM8FPU02], 3>;
+defm : C4GM8WriteResFPPair<WriteFMul16Y, [C4GM8FPU02], 3>;
+defm : C4GM8WriteResFPPair<WriteFMul16Z, [C4GM8FPU02], 3, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFMul, [C4GM8FPU02], 3>;
 defm : C4GM8WriteResFPPair<WriteFMulX, [C4GM8FPU02], 3>;
 defm : C4GM8WriteResFPPair<WriteFMulY, [C4GM8FPU02], 3>;
@@ -500,6 +508,10 @@ defm : C4GM8WriteResFPPair<WriteFRsqrt, [C4GM8FPU02], 5, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFRsqrtX, [C4GM8FPU02], 5, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFRsqrtY, [C4GM8FPU02], 5, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFRsqrtZ, [C4GM8FPU02], 5, [2], 1>;
+defm : C4GM8WriteResFPPair<WriteFSqrt16, [C4GM8FPU13], 8, [13]>;
+defm : C4GM8WriteResFPPair<WriteFSqrt16X, [C4GM8FPU13], 8, [13]>;
+defm : C4GM8WriteResFPPair<WriteFSqrt16Y, [C4GM8FPU13], 8, [13]>;
+defm : C4GM8WriteResFPPair<WriteFSqrt16Z, [C4GM8FPU13], 16, [13]>;
 defm : C4GM8WriteResFPPair<WriteFSqrt, [C4GM8FPU13], 8, [13]>;
 defm : C4GM8WriteResFPPair<WriteFSqrtX, [C4GM8FPU13], 8, [13]>;
 defm : C4GM8WriteResFPPair<WriteFSqrtY, [C4GM8FPU13], 8, [13]>;
@@ -509,6 +521,10 @@ defm : C4GM8WriteResFPPair<WriteFSqrt64X, [C4GM8FPU13], 8, [19]>;
 defm : C4GM8WriteResFPPair<WriteFSqrt64Y, [C4GM8FPU13], 8, [19]>;
 defm : C4GM8WriteResFPPair<WriteFSqrt64Z, [C4GM8FPU13], 16, [19]>;
 defm : C4GM8WriteResFPPair<WriteFSqrt80, [C4GM8FPU13], 22, [23]>;
+defm : C4GM8WriteResFPPair<WriteFDiv16, [C4GM8FPU13], 10, [9], 1>;
+defm : C4GM8WriteResFPPair<WriteFDiv16X, [C4GM8FPU13], 10, [9], 1>;
+defm : C4GM8WriteResFPPair<WriteFDiv16Y, [C4GM8FPU13], 10, [9], 1>;
+defm : C4GM8WriteResFPPair<WriteFDiv16Z, [C4GM8FPU13], 18, [18], 2>;
 defm : C4GM8WriteResFPPair<WriteFDiv, [C4GM8FPU13], 10, [9], 1>;
 defm : C4GM8WriteResFPPair<WriteFDivX, [C4GM8FPU13], 10, [9], 1>;
 defm : C4GM8WriteResFPPair<WriteFDivY, [C4GM8FPU13], 10, [9], 1>;
@@ -892,6 +908,10 @@ def : InstRW<[C4GM8WriteRSQRT14ZLd], (instrs VRSQRT14PDZm, VRSQRT14PDZmb, VRSQRT
                                              VRSQRT14PSZm, VRSQRT14PSZmb, VRSQRT14PSZmbk,
                                              VRSQRT14PSZmbkz, VRSQRT14PSZmk, VRSQRT14PSZmkz)>;
 
+defm : C4GM8WriteResFPPair<WriteFCmp16, [C4GM8FPU02], 1>;
+defm : C4GM8WriteResFPPair<WriteFCmp16X, [C4GM8FPU02], 1>;
+defm : C4GM8WriteResFPPair<WriteFCmp16Y, [C4GM8FPU02], 1>;
+defm : C4GM8WriteResFPPair<WriteFCmp16Z, [C4GM8FPU02], 1>;
 defm : C4GM8WriteResFPPair<WriteFCmp, [C4GM8FPU02], 1>;
 defm : C4GM8WriteResFPPair<WriteFCmpX, [C4GM8FPU02], 1>;
 defm : C4GM8WriteResFPPair<WriteFCmpY, [C4GM8FPU02], 1>;

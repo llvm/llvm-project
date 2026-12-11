@@ -214,6 +214,10 @@ defm : SPRWriteResPair<WriteDiv64, [SPRPort01], 18, [3], 3>;
 defm : X86WriteRes<WriteDiv8, [SPRPort01], 17, [3], 3>;
 defm : X86WriteRes<WriteDiv8Ld, [SPRPort01], 22, [3], 3>;
 defm : X86WriteRes<WriteEMMS, [SPRPort00, SPRPort00_05, SPRPort00_06], 10, [1, 8, 1], 10>;
+defm : SPRWriteResPair<WriteFAdd16, [SPRPort01_05], 3, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16X, [SPRPort00_01], 4, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16Y, [SPRPort00_01], 4, [1], 1, 8>;
+defm : SPRWriteResPair<WriteFAdd16Z, [SPRPort00], 4, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFAdd, [SPRPort01_05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFAdd64, [SPRPort01_05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFAdd64X, [SPRPort01_05], 3, [1], 1, 7>;
@@ -227,6 +231,13 @@ defm : SPRWriteResPair<WriteFBlendY, [SPRPort00_01_05], 1, [1], 1, 8>;
 def : WriteRes<WriteFCMOV, [SPRPort01]> {
   let Latency = 3;
 }
+defm : SPRWriteResPair<WriteFCmp16, [SPRPort00_01], 4, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFCmp16X, [SPRPort00_01], 4, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFCmp16Y, [SPRPort00_01], 4, [1], 1, 8>;
+def : WriteRes<WriteFCmp16Z, [SPRPort05]> {
+  let Latency = 3;
+}
+defm : X86WriteRes<WriteFCmp16ZLd, [SPRPort00, SPRPort02_03_10], 12, [1, 1], 2>;
 defm : SPRWriteResPair<WriteFCmp, [SPRPort00_01], 4, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFCmp64, [SPRPort00_01], 4, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFCmp64X, [SPRPort00_01], 4, [1], 1, 7>;
@@ -240,6 +251,10 @@ def : WriteRes<WriteFCmpZ, [SPRPort05]> {
 defm : X86WriteRes<WriteFCmpZLd, [SPRPort00, SPRPort02_03_10], 12, [1, 1], 2>;
 defm : SPRWriteResPair<WriteFCom, [SPRPort05], 1, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFComX, [SPRPort00], 3, [1]>;
+defm : SPRWriteResPair<WriteFDiv16, [SPRPort00], 11, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFDiv16X, [SPRPort00], 11, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFDiv16Y, [SPRPort00], 11, [1], 1, 8>;
+defm : SPRWriteResPair<WriteFDiv16Z, [SPRPort00, SPRPort00_05], 18, [2, 1], 3, 7>;
 defm : SPRWriteResPair<WriteFDiv, [SPRPort00], 11, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFDiv64, [SPRPort00], 14, [1], 1, 6>;
 defm : SPRWriteResPair<WriteFDiv64X, [SPRPort00], 14, [1], 1, 6>;
@@ -281,6 +296,10 @@ defm : X86WriteRes<WriteFMaskedStore64Y, [SPRPort00, SPRPort04_09, SPRPort07_08]
 defm : X86WriteRes<WriteFMoveX, [], 1, [], 0>;
 defm : X86WriteRes<WriteFMoveY, [], 1, [], 0>;
 def : WriteRes<WriteFMoveZ, [SPRPort00_05]>;
+defm : SPRWriteResPair<WriteFMul16, [SPRPort00_01], 4, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFMul16X, [SPRPort00_01], 4, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFMul16Y, [SPRPort00_01], 4, [1], 1, 8>;
+defm : SPRWriteResPair<WriteFMul16Z, [SPRPort00], 4, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFMul, [SPRPort00_01], 4, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFMul64, [SPRPort00_01], 4, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFMul64X, [SPRPort00_01], 4, [1], 1, 7>;
@@ -305,6 +324,10 @@ defm : SPRWriteResPair<WriteFShuffle256, [SPRPort05], 3, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFShuffleY, [SPRPort05], 1, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFShuffleZ, [SPRPort05], 1, [1], 1, 8>;
 def : WriteRes<WriteFSign, [SPRPort00]>;
+defm : SPRWriteResPair<WriteFSqrt16, [SPRPort00], 12, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFSqrt16X, [SPRPort00], 12, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFSqrt16Y, [SPRPort00], 12, [1], 1, 8>;
+defm : SPRWriteResPair<WriteFSqrt16Z, [SPRPort00, SPRPort00_05], 20, [2, 1], 3, 7>;
 defm : SPRWriteResPair<WriteFSqrt, [SPRPort00], 12, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFSqrt64, [SPRPort00], 18, [1]>;
 defm : SPRWriteResPair<WriteFSqrt64X, [SPRPort00], 18, [1], 1, 6>;

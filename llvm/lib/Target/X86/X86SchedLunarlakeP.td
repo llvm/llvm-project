@@ -307,6 +307,13 @@ defm : LNLPWriteResPair<WriteDiv64, [LNLPPort01], 18, [3], 3>;
 defm : X86WriteRes<WriteDiv8, [LNLPPort01], 17, [3], 3>;
 defm : X86WriteRes<WriteDiv8Ld, [LNLPPort01], 22, [3], 3>;
 defm : X86WriteRes<WriteEMMS, [LNLPPort01, LNLPVPort00_01, LNLPVPort02_03], 10, [1, 8, 1], 10>;
+def  : WriteRes<WriteFAdd16, [LNLPVPort02_03]> {
+  let Latency = 2;
+}
+defm : X86WriteRes<WriteFAdd16Ld, [LNLPVPort02_03, LNLPPort20_21_22], 10, [1,1], 2>;
+defm : LNLPWriteResPair<WriteFAdd16X, [LNLPVPort02_03], 3, [1], 1, 7>;
+defm : LNLPWriteResPair<WriteFAdd16Y, [LNLPVPort02_03], 3, [1], 1, 8>;
+defm : X86WriteResPairUnsupported<WriteFAdd16Z>;
 def  : WriteRes<WriteFAdd, [LNLPVPort02_03]> {
   let Latency = 2;
 }
@@ -326,6 +333,31 @@ defm : X86WriteRes<WriteFBlendYLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 8, 
 def : WriteRes<WriteFCMOV, [LNLPVPort00_01]> {
   let Latency = 3;
 }
+def : WriteRes<WriteFCmp16, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [4];
+  let Latency = 4;
+}
+def : WriteRes<WriteFCmp16Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [4, 6];
+  let Latency = 10;
+}
+def : WriteRes<WriteFCmp16X, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [4];
+  let Latency = 4;
+}
+def : WriteRes<WriteFCmp16XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [4, 6];
+  let Latency = 10;
+}
+def : WriteRes<WriteFCmp16Y, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [4];
+  let Latency = 4;
+}
+def : WriteRes<WriteFCmp16YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [4, 7];
+  let Latency = 11;
+}
+defm : X86WriteResPairUnsupported<WriteFCmp16Z>;
 def : WriteRes<WriteFCmp, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -383,6 +415,31 @@ def  : WriteRes<WriteFComX, [LNLPVPort00_01]> {
   let Latency = 3;
 }
 defm : X86WriteRes<WriteFComXLd, [LNLPVPort00_01, LNLPPort20_21_22], 9, [3, 6], 2>;
+def  : WriteRes<WriteFDiv16, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [7];
+  let Latency = 7;
+}
+def : WriteRes<WriteFDiv16Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [7, 6];
+  let Latency = 13;
+}
+def : WriteRes<WriteFDiv16X, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [7];
+  let Latency = 7;
+}
+def : WriteRes<WriteFDiv16XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [7, 6];
+  let Latency = 13;
+}
+def : WriteRes<WriteFDiv16Y, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [7];
+  let Latency = 7;
+}
+def : WriteRes<WriteFDiv16YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [7, 7];
+  let Latency = 14;
+}
+defm : X86WriteResPairUnsupported<WriteFDiv16Z>;
 def  : WriteRes<WriteFDiv, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [7];
   let Latency = 7;
@@ -502,6 +559,31 @@ defm : X86WriteRes<WriteFMaskedStore64Y, [LNLPVPort00_01, LNLPPort10_11, LNLPPor
 defm : X86WriteRes<WriteFMoveX, [], 1, [], 0>;
 defm : X86WriteRes<WriteFMoveY, [], 1, [], 0>;
 defm : X86WriteResUnsupported<WriteFMoveZ>;
+def : WriteRes<WriteFMul16, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [3];
+  let Latency = 3;
+}
+def : WriteRes<WriteFMul16Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [3, 6];
+  let Latency = 9;
+}
+def : WriteRes<WriteFMul16X, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [3];
+  let Latency = 3;
+}
+def : WriteRes<WriteFMul16XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [3, 6];
+  let Latency = 9;
+}
+def : WriteRes<WriteFMul16Y, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [3];
+  let Latency = 3;
+}
+def : WriteRes<WriteFMul16YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [3, 7];
+  let Latency = 10;
+}
+defm : X86WriteResPairUnsupported<WriteFMul16Z>;
 def : WriteRes<WriteFMul, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
   let Latency = 3;
@@ -613,6 +695,31 @@ defm : LNLPWriteResPair<WriteFShuffle256, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : LNLPWriteResPair<WriteFShuffleY, [LNLPVPort02_03], 1, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteFShuffleZ>;
 def : WriteRes<WriteFSign, [LNLPVPort00_01]>;
+def : WriteRes<WriteFSqrt16, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [10];
+  let Latency = 10;
+}
+def : WriteRes<WriteFSqrt16Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [10, 6];
+  let Latency = 16;
+}
+def : WriteRes<WriteFSqrt16X, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [10];
+  let Latency = 10;
+}
+def : WriteRes<WriteFSqrt16XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [10, 6];
+  let Latency = 16;
+}
+def : WriteRes<WriteFSqrt16Y, [LNLPVPort00_01]> {
+  let ReleaseAtCycles = [10];
+  let Latency = 10;
+}
+def : WriteRes<WriteFSqrt16YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
+  let ReleaseAtCycles = [10, 7];
+  let Latency = 17;
+}
+defm : X86WriteResPairUnsupported<WriteFSqrt16Z>;
 def : WriteRes<WriteFSqrt, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [10];
   let Latency = 10;
