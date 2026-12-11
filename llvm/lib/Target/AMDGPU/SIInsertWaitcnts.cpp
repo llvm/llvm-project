@@ -405,8 +405,17 @@ public:
 
   const AMDGPU::HardwareLimits &getLimits() const { return Limits; }
 
+  enum class SmemPrefetchInstKind { Skip, Stop, SmemLoad, ScalarInst };
+  enum class SmemOperandAccess { None, HeaderPrefetch, OutsideLoad };
+
   PreheaderFlushFlags getPreheaderFlushFlags(MachineLoop *ML,
                                              const WaitcntBrackets &Brackets);
+  SmemPrefetchInstKind classifySmemPrefetchInst(MachineInstr &MI,
+                                                bool InHeader) const;
+  SmemOperandAccess
+  checkSmemOperandAccess(const MachineInstr &MI,
+                         const WaitcntBrackets &Brackets,
+                         const DenseSet<MCRegUnit> &SgprDefSMEM) const;
   bool checkSmemPrefetch(MachineInstr &MI, bool InHeader,
                          const WaitcntBrackets &Brackets,
                          DenseSet<MCRegUnit> &SgprDefSMEM,
@@ -3402,70 +3411,101 @@ bool SIInsertWaitcnts::mayStoreIncrementingDSCNT(const MachineInstr &MI) const {
   return MI.mayStore() && SIInstrInfo::isDS(MI);
 }
 
-/// Scans one instruction \p MI of the loop header ( \p InHeader) or of an
-/// eligible successor. Header scalar loads are recorded in \p SgprDefSMEM and
-/// \p HasHeaderSmemLoad. Sets \p FlushKmCnt if \p MI accesses an sgpr with a
-/// pending scalar load from outside the loop after a header scalar load.
-/// \returns true if the scan of the block should continue.
-bool SIInsertWaitcnts::checkSmemPrefetch(MachineInstr &MI, bool InHeader,
-                                         const WaitcntBrackets &Brackets,
-                                         DenseSet<MCRegUnit> &SgprDefSMEM,
-                                         bool &HasHeaderSmemLoad,
-                                         bool &FlushKmCnt) const {
-  const HWEvents KmEvents = getWaitEvents(SmemAccessCounter);
+// Classify MI as a trackable header SMEM load, an allowed non-memory
+// SALU/branch instruction, an instruction to skip (meta or nonzero kmcnt wait),
+// or a boundary that stops the scalar-prefetch prefix scan.
+SIInsertWaitcnts::SmemPrefetchInstKind
+SIInsertWaitcnts::classifySmemPrefetchInst(MachineInstr &MI,
+                                           bool InHeader) const {
   if (MI.isBundled() || MI.isBundle())
-    return false;
+    return SmemPrefetchInstKind::Stop;
   if (isNonWaitcntMetaInst(MI))
-    return true;
+    return SmemPrefetchInstKind::Skip;
 
-  // A hard kmcnt(0) completes the outside load as well as the prefetch.
-  // Nonzero waits do not prove completion. Soft waits may be relaxed by
-  // this pass; conservatively stop at them rather than predict the result.
+  // A hard kmcnt(0) completes both the pre-loop load and any header prefetch.
+  // Nonzero waits do not prove completion, so skip them. Soft waits and other
+  // waits are stopped on below.
   if (MI.getOpcode() == AMDGPU::S_WAIT_KMCNT)
-    return MI.getOperand(0).getImm() != 0;
-  // Branches (including unconditional ones, which are barriers) only end the
-  // block; eligible successors are scanned separately.
-  if (isWaitInstr(MI) || MI.isCall() || MI.isInlineAsm() ||
-      MI.hasUnmodeledSideEffects() || (MI.isBarrier() && !MI.isBranch()))
-    return false;
+    return MI.getOperand(0).getImm() != 0 ? SmemPrefetchInstKind::Skip
+                                          : SmemPrefetchInstKind::Stop;
 
-  HWEvents Events = AMDGPU::getEventsFor(MI, ST, IsExpertMode, TgSplit);
-  bool IsSmemLoad = (Events & KmEvents) == HWEvents::SMEM_ACCESS &&
-                    TII.isSMRD(MI) && MI.mayLoad() && !MI.mayStore();
-  // Restrict memory operations to header scalar loads. In particular, do
-  // not model SMEM/VMEM WAR waits or SQ_MESSAGE/SCC_WRITE events here.
-  if ((Events & KmEvents).any() && !IsSmemLoad)
-    return false;
+  // Branches (including unconditional ones, which are barriers) only end the
+  // block, eligible successors are scanned separately.
+  bool IsNonBranchBarrier = MI.isBarrier() && !MI.isBranch();
+  if (isWaitInstr(MI) || MI.isCall() || MI.isInlineAsm() ||
+      MI.hasUnmodeledSideEffects() || IsNonBranchBarrier)
+    return SmemPrefetchInstKind::Stop;
+
+  HWEvents KmEvents = getWaitEvents(SmemAccessCounter);
+  HWEvents InstKmEvents =
+      AMDGPU::getEventsFor(MI, ST, IsExpertMode, TgSplit) & KmEvents;
+  bool IsSmemLoad = InstKmEvents == HWEvents::SMEM_ACCESS && TII.isSMRD(MI) &&
+                    MI.mayLoad() && !MI.mayStore();
   if (IsSmemLoad) {
-    // Defless operations and loads to null are outside this optimization.
-    if (!InHeader || !MI.getNumExplicitDefs() ||
-        MI.getOperand(0).getReg() == AMDGPU::SGPR_NULL)
-      return false;
-  } else if (MI.mayLoadOrStore() || (!TII.isSALU(MI) && !MI.isBranch())) {
-    return false;
+    bool DefinesRealReg = MI.getNumExplicitDefs() > 0 &&
+                          MI.getOperand(0).getReg() != AMDGPU::SGPR_NULL;
+    return (InHeader && DefinesRealReg) ? SmemPrefetchInstKind::SmemLoad
+                                        : SmemPrefetchInstKind::Stop;
   }
 
-  bool AccessesSgprLoadedOutside = false;
+  bool IsAllowedScalarInst = InstKmEvents.none() && !MI.mayLoadOrStore() &&
+                             (TII.isSALU(MI) || MI.isBranch());
+  return IsAllowedScalarInst ? SmemPrefetchInstKind::ScalarInst
+                             : SmemPrefetchInstKind::Stop;
+}
+
+// Check whether MI accesses an SGPR regunit from a header prefetch
+// (SgprDefSMEM) or a pending pre-loop scalar load (Brackets).
+SIInsertWaitcnts::SmemOperandAccess SIInsertWaitcnts::checkSmemOperandAccess(
+    const MachineInstr &MI, const WaitcntBrackets &Brackets,
+    const DenseSet<MCRegUnit> &SgprDefSMEM) const {
+  bool AccessesOutsideLoad = false;
   for (const MachineOperand &Op : MI.operands()) {
     if (!Op.isReg() || !Op.getReg().isPhysical() || Op.isDebug() ||
         !TRI.isSGPRReg(MRI, Op.getReg()))
       continue;
     if (Op.isTied() && Op.isUse() && TII.doesNotReadTiedSource(MI))
       continue;
+
     for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg())) {
-      // A use or overwrite needs kmcnt(0), completing the outside load
-      // too. No later access in this prefix can benefit from moving it.
       if (SgprDefSMEM.contains(RU))
-        return false;
-      AccessesSgprLoadedOutside |=
-          Brackets.hasPendingSGPR(RU, SmemAccessCounter);
+        return SmemOperandAccess::HeaderPrefetch;
+      AccessesOutsideLoad |= Brackets.hasPendingSGPR(RU, SmemAccessCounter);
     }
   }
-  if (AccessesSgprLoadedOutside) {
+  return AccessesOutsideLoad ? SmemOperandAccess::OutsideLoad
+                             : SmemOperandAccess::None;
+}
+
+// Inspect one instruction MI in a scalar-only prefix of the loop header
+// (InHeader) or a single-predecessor successor. Records header scalar loads in
+// SgprDefSMEM/HasHeaderSmemLoad and sets FlushKmCnt if MI accesses an SGPR with
+// a pending pre-loop load after a header load. Returns true to keep scanning.
+bool SIInsertWaitcnts::checkSmemPrefetch(MachineInstr &MI, bool InHeader,
+                                         const WaitcntBrackets &Brackets,
+                                         DenseSet<MCRegUnit> &SgprDefSMEM,
+                                         bool &HasHeaderSmemLoad,
+                                         bool &FlushKmCnt) const {
+  SmemPrefetchInstKind Kind = classifySmemPrefetchInst(MI, InHeader);
+  if (Kind == SmemPrefetchInstKind::Skip)
+    return true;
+  if (Kind == SmemPrefetchInstKind::Stop)
+    return false;
+
+  switch (checkSmemOperandAccess(MI, Brackets, SgprDefSMEM)) {
+  case SmemOperandAccess::HeaderPrefetch:
+    // Accessing a header prefetch requires kmcnt(0) here, which also drains
+    // the pre-loop load. Flushing in the preheader would not help.
+    return false;
+  case SmemOperandAccess::OutsideLoad:
+    // Only flush if a header prefetch is already in flight.
     FlushKmCnt = HasHeaderSmemLoad;
     return false;
+  case SmemOperandAccess::None:
+    break;
   }
-  if (IsSmemLoad) {
+
+  if (Kind == SmemPrefetchInstKind::SmemLoad) {
     HasHeaderSmemLoad = true;
     for (const MachineOperand &Op : MI.all_defs())
       for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg()))
