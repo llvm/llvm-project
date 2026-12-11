@@ -830,8 +830,7 @@ def SyspPairsClass   : RegisterClass<"AArch64", [untyped], 64,
 }
 
 
-let RenderMethod = "addRegOperands",
-    ParserMethod="tryParseGPRSeqPair<false>" in {
+let RenderMethod = "addRegOperands", ParserMethod="tryParseGPRSeqPair" in {
   def WSeqPairsAsmOperandClass : AsmOperandClass { let Name = "WSeqPair"; }
   def XSeqPairsAsmOperandClass : AsmOperandClass { let Name = "XSeqPair"; }
 }
@@ -852,7 +851,7 @@ def MrrsMssrPairClassOperand :
 def SyspPairOperandMatcherClass : AsmOperandClass {
   let Name = "SyspPair";
   let RenderMethod = "addRegOperands";
-  let ParserMethod = "tryParseGPRSeqPair<true>";
+  let ParserMethod = "tryParseSyspPair";
 }
 def SyspPairOperand :
     RegisterOperand<SyspPairsClass, "printGPRSeqPairsClassOperand<64>"> {
