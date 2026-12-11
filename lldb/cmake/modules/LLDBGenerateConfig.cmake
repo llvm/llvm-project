@@ -32,6 +32,11 @@ else()
   set(LLDB_ENABLE_POSIX OFF)
 endif()
 
+string(TOUPPER "${CMAKE_BUILD_TYPE}" _lldb_uppercase_build_type)
+if(_lldb_uppercase_build_type STREQUAL "DEBUG")
+  set(LLDB_CONFIGURATION_DEBUG ON)
+endif()
+
 if(NOT LLDB_CONFIG_HEADER_INPUT)
  set(LLDB_CONFIG_HEADER_INPUT ${LLDB_INCLUDE_ROOT}/lldb/Host/Config.h.cmake)
 endif()
