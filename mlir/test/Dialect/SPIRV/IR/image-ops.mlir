@@ -144,6 +144,54 @@ func.func @image_read_need_sampler(%arg0: !spirv.image<f32, Dim2D, NoDepth, NonA
 
 // -----
 
+func.func @image_read_sign_extend(%arg0: !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
+  // CHECK: {{%.*}} = spirv.ImageRead {{%.*}}, {{%.*}} ["SignExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> i32
+  %0 = spirv.ImageRead %arg0, %arg1 ["SignExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> i32
+  spirv.Return
+}
+
+// -----
+
+func.func @image_read_zero_extend(%arg0: !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
+  // CHECK: {{%.*}} = spirv.ImageRead {{%.*}}, {{%.*}} ["ZeroExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xi32>
+  %0 = spirv.ImageRead %arg0, %arg1 ["ZeroExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xi32>
+  spirv.Return
+}
+
+// -----
+
+func.func @image_read_zero_extend_unsigned_texel(%arg0: !spirv.image<ui32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
+  // CHECK: {{%.*}} = spirv.ImageRead {{%.*}}, {{%.*}} ["ZeroExtend"] : !spirv.image<ui32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xui32>
+  %0 = spirv.ImageRead %arg0, %arg1 ["ZeroExtend"] : !spirv.image<ui32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xui32>
+  spirv.Return
+}
+
+// -----
+
+func.func @image_read_zero_extend_signed_texel(%arg0: !spirv.image<si32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
+  // expected-error @+1 {{texel type must be unsigned or signless when ZeroExtend is present}}
+  %0 = spirv.ImageRead %arg0, %arg1 ["ZeroExtend"] : !spirv.image<si32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xsi32>
+  spirv.Return
+}
+
+// -----
+
+func.func @image_read_sign_extend_float_texel(%arg0: !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
+  // expected-error @+1 {{texel type must be a scalar or vector of integer type}}
+  %0 = spirv.ImageRead %arg0, %arg1 ["SignExtend"] : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xf32>
+  spirv.Return
+}
+
+// -----
+
+func.func @image_read_conflicting_extension_operands(%arg0: !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, %arg1: vector<2xsi32>) -> () {
+  // expected-error @+1 {{it is invalid to set both the sign extend and zero extend operands}}
+  %0 = spirv.ImageRead %arg0, %arg1 ["SignExtend|ZeroExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba8>, vector<2xsi32> -> vector<4xi32>
+  spirv.Return
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // spirv.ImageWrite
 //===----------------------------------------------------------------------===//
@@ -159,6 +207,22 @@ func.func @image_write(%arg0 : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, Sin
 func.func @image_write_scalar_texel(%arg0 : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, %arg1 : vector<2xsi32>, %arg2 : f32) -> () {
   // CHECK:  spirv.ImageWrite {{%.*}}, {{%.*}}, {{%.*}} : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, vector<2xsi32>, f32
   spirv.ImageWrite %arg0, %arg1, %arg2 : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, vector<2xsi32>, f32
+  spirv.Return
+}
+
+// -----
+
+func.func @image_write_zero_extend(%arg0 : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, %arg1 : vector<2xsi32>, %arg2 : vector<4xi32>) -> () {
+  // CHECK: spirv.ImageWrite {{%.*}}, {{%.*}}, {{%.*}} ["ZeroExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, vector<2xsi32>, vector<4xi32>
+  spirv.ImageWrite %arg0, %arg1, %arg2 ["ZeroExtend"] : !spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, vector<2xsi32>, vector<4xi32>
+  spirv.Return
+}
+
+// -----
+
+func.func @image_write_sign_extend_float_texel(%arg0 : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, %arg1 : vector<2xsi32>, %arg2 : f32) -> () {
+  // expected-error @+1 {{texel type must be a scalar or vector of integer type}}
+  spirv.ImageWrite %arg0, %arg1, %arg2 ["SignExtend"] : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Rgba16>, vector<2xsi32>, f32
   spirv.Return
 }
 

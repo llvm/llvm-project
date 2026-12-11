@@ -67,7 +67,7 @@ void implicit_maps_pointer (){
 // CK10: [[ADDR:%.+]] = alloca ptr,
 // CK10: store ptr [[ARG]], ptr [[ADDR]],
 // CK10: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK10: {{.+}} = getelementptr inbounds double, ptr [[REF]], i{{64|32}} 0
+// CK10: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 
 #endif // CK10
 #endif

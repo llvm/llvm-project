@@ -215,6 +215,14 @@ def FIRToMemRef : Pass<"fir-to-memref", "::mlir::func::FuncOp"> {
   }];
   let dependentDialects = ["fir::FIROpsDialect", "mlir::arith::ArithDialect",
                            "mlir::memref::MemRefDialect"];
+  let options = [
+    Option<"preserveLogicalOps", "preserve-logical-ops", "bool",
+           /*default=*/"false",
+           "Leave fir.logical_and, fir.logical_or, fir.eqv and fir.neqv on "
+           "!fir.logical operands in the logical type instead of rebuilding "
+           "them with the integer type that FIRToMemRef uses for logical "
+           "memory accesses">
+  ];
 }
 
 // This needs to be a "mlir::ModuleOp" pass, because we are creating debug for

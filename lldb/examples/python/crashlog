@@ -1,0 +1,11 @@
+#!/bin/sh
+#
+# Run crashlog.py with python3, or explain that Python 3 is needed.
+
+if ! python3 -c '' >/dev/null 2>&1; then
+  echo "error: crashlog requires Python 3, but python3 could not be run." >&2
+  echo "Install Python 3 and make sure python3 is in your PATH." >&2
+  exit 1
+fi
+
+exec python3 "$(dirname "$(realpath "$0")")/crashlog.py" "$@"

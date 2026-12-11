@@ -130,6 +130,8 @@ functions:
     extension: bsd
   strsignal:
     in-latest-posix: ''
+  strverscmp:
+    extension: gnu
 macros:
   __STDC_VERSION_STRING_H__:
     c-definition: 7.26.1
