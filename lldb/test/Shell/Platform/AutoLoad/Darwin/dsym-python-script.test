@@ -25,11 +25,13 @@
 
 # CHECK-WARN:      warning: 'TestModule' contains an untrusted debug script. To run this script in this debug session:
 # CHECK-WARN-EMPTY:
-# CHECK-WARN-NEXT:{{^}}    command script import "{{.*}}/TestModule.out.dSYM/Contents/Resources/Python/TestModule.py"
+# CHECK-WARN-NEXT:{{^}}    settings set target.auto-load-scripts-for-modules TestModule=true
 # CHECK-WARN-EMPTY:
 # CHECK-WARN-NEXT: To run all discovered debug scripts in this session:
 # CHECK-WARN-EMPTY:
 # CHECK-WARN-NEXT:{{^}}    settings set target.load-script-from-symbol-file true
+# CHECK-WARN-EMPTY:
+# CHECK-WARN-NEXT: The script is {{.*}}/TestModule.out.dSYM/Contents/Resources/Python/TestModule.py.
 
 # CHECK-LOADED: DSYM_SCRIPT
 
