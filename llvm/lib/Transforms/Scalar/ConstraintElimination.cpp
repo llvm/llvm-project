@@ -2861,6 +2861,41 @@ removeEntryFromStack(const StackEntry &E, ConstraintInfo &Info,
     ReproducerCondStack.pop_back();
 }
 
+/// Given an induction fact \p A, \p B from \p CB, checks its precondition
+/// CB.DoesHold.
+///
+/// \returns std::nullopt if the precondition does not hold, else the fact's
+/// stability.
+static std::optional<FactStability>
+checkInductionPrecondition(const FactOrCheck &CB, Value *A, Value *B,
+                           ConstraintInfo &Info) {
+  const ConditionTy &Precondition = CB.DoesHold;
+  auto PreconditionStability = Info.holdsFor([&] {
+    return Info.doesHold(Precondition.Pred, Precondition.Op0, Precondition.Op1);
+  });
+  if (!PreconditionStability)
+    return std::nullopt;
+  // Check if the fact bounds the phi by the precondition's bound.
+  // If it does, it holds for every read when the precondition does:
+  // - each read of the phi is a start value, or a value the loop's branch
+  //   checked.
+  // - the precondition bounds every start value.
+  auto BoundsPhi = [&](Value *Phi, Value *Other) {
+    auto *PN = dyn_cast<PHINode>(Phi);
+    if (!PN)
+      return false;
+    auto [Start, Bound] = std::pair(Precondition.Op0, Precondition.Op1);
+    auto Incoming = PN->incoming_values();
+    if (!is_contained(Incoming, Start))
+      std::swap(Start, Bound);
+    return is_contained(Incoming, Start) && Other == Bound;
+  };
+  if (*PreconditionStability == FactStability::EveryRead &&
+      (BoundsPhi(A, B) || BoundsPhi(B, A)))
+    return FactStability::EveryRead;
+  return CB.Stability;
+}
+
 /// Given the compares \p Conds of an AND or OR \p JoinOp, other than the one
 /// \p CB checks, adds them as facts.
 ///
@@ -3502,17 +3537,20 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       Pred = CB.Cond.Pred;
       A = CB.Cond.Op0;
       B = CB.Cond.Op1;
-      if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE &&
-          !Info.doesHold(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1)) {
-        LLVM_DEBUG({
-          dbgs() << "Not adding fact ";
-          dumpUnpackedICmp(dbgs(), Pred, A, B);
-          dbgs() << " because precondition ";
-          dumpUnpackedICmp(dbgs(), CB.DoesHold.Pred, CB.DoesHold.Op0,
-                           CB.DoesHold.Op1);
-          dbgs() << " does not hold.\n";
-        });
-        continue;
+      if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE) {
+        auto PreconditionStability = checkInductionPrecondition(CB, A, B, Info);
+        if (!PreconditionStability) {
+          LLVM_DEBUG({
+            dbgs() << "Not adding fact ";
+            dumpUnpackedICmp(dbgs(), Pred, A, B);
+            dbgs() << " because precondition ";
+            dumpUnpackedICmp(dbgs(), CB.DoesHold.Pred, CB.DoesHold.Op0,
+                             CB.DoesHold.Op1);
+            dbgs() << " does not hold.\n";
+          });
+          continue;
+        }
+        Stability = *PreconditionStability;
       }
     } else {
       [[maybe_unused]] bool Matched =
