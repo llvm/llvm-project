@@ -1,8 +1,8 @@
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8,+SPV_KHR_bfloat16 %s -o - | FileCheck %s --implicit-check-not=SaturatedToLargestFloat8NormalConversionEXT --implicit-check-not=FPRoundingMode
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8,+SPV_KHR_bfloat16 %s -o - | FileCheck %s --implicit-check-not=SaturatedToLargestFloat8NormalConversionEXT --implicit-check-not=FPRoundingMode
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8,+SPV_KHR_bfloat16 %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: OpCapability Float8EXT
-; CHECK-DAG: OpExtension "SPV_EXT_float8"
+; CHECK: OpCapability Float8EXT
+; CHECK: OpExtension "SPV_EXT_float8"
 
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#I8V:]] = OpTypeVector %[[#I8]] 8

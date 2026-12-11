@@ -605,10 +605,9 @@ lowerVectorReduceFMinimumMaximum(IntrinsicInst *II,
 }
 
 static StringRef getMDStringArg(IntrinsicInst *II, unsigned ArgNo) {
-  if (auto *MAV = dyn_cast<MetadataAsValue>(II->getArgOperand(ArgNo)))
-    if (auto *MDS = dyn_cast<MDString>(MAV->getMetadata()))
-      return MDS->getString();
-  return "";
+  return cast<MDString>(
+             cast<MetadataAsValue>(II->getArgOperand(ArgNo))->getMetadata())
+      ->getString();
 }
 
 // IRTranslator cannot lower metadata operands, so replace
@@ -617,6 +616,15 @@ static StringRef getMDStringArg(IntrinsicInst *II, unsigned ArgNo) {
 static void
 lowerConvertArbitraryFP(IntrinsicInst *II,
                         SmallVector<Instruction *> &EraseFromParent) {
+  auto DiagnoseUnsupported = [&](const Twine &Msg) {
+    const Function *F = II->getFunction();
+    F->getContext().diagnose(DiagnosticInfoUnsupported(
+        *F, Msg + " in " + II->getCalledFunction()->getName(),
+        II->getDebugLoc()));
+    II->replaceAllUsesWith(PoisonValue::get(II->getType()));
+    EraseFromParent.push_back(II);
+  };
+
   StringRef Format = getMDStringArg(II, 1);
   std::optional<SPIRV::FPEncoding::FPEncoding> Encoding =
       StringSwitch<std::optional<SPIRV::FPEncoding::FPEncoding>>(Format)
@@ -624,8 +632,8 @@ lowerConvertArbitraryFP(IntrinsicInst *II,
           .Case("Float8E5M2", SPIRV::FPEncoding::Float8E5M2EXT)
           .Default(std::nullopt);
   if (!Encoding)
-    reportFatalUsageError("unsupported floating-point format '" + Format +
-                          "' in " + II->getCalledFunction()->getName());
+    return DiagnoseUnsupported("unsupported floating-point format '" + Format +
+                               "'");
 
   IRBuilder<> B(II);
   Value *Src = II->getArgOperand(0);
@@ -645,8 +653,8 @@ lowerConvertArbitraryFP(IntrinsicInst *II,
             .Case("round.downward", SPIRV::FPRoundingMode::RTN)
             .Default(std::nullopt);
     if (!RoundingMode)
-      reportFatalUsageError("unsupported rounding mode '" + Rounding + "' in " +
-                            II->getCalledFunction()->getName());
+      return DiagnoseUnsupported("unsupported rounding mode '" + Rounding +
+                                 "'");
     Res = B.CreateIntrinsic(Intrinsic::spv_convert_to_arbitrary_fp,
                             {II->getType(), Src->getType()},
                             {Src, B.getInt32(*Encoding),

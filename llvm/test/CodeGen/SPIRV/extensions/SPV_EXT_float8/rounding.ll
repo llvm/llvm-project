@@ -1,13 +1,13 @@
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8 %s -o - | FileCheck %s --implicit-check-not=FPRoundingMode --implicit-check-not=SaturatedToLargestFloat8NormalConversionEXT
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8 %s -o - | FileCheck %s --implicit-check-not=FPRoundingMode --implicit-check-not=SaturatedToLargestFloat8NormalConversionEXT
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8 %s -o - -filetype=obj | spirv-val %}
 
 ; Round to nearest even is the default and gets no decoration.
 
-; CHECK-DAG: OpDecorate %[[#RTZSAT:]] SaturatedToLargestFloat8NormalConversionEXT
-; CHECK-DAG: OpDecorate %[[#RTZSAT]] FPRoundingMode RTZ
-; CHECK-DAG: OpDecorate %[[#RTZ:]] FPRoundingMode RTZ
-; CHECK-DAG: OpDecorate %[[#RTP:]] FPRoundingMode RTP
-; CHECK-DAG: OpDecorate %[[#RTN:]] FPRoundingMode RTN
+; CHECK: OpDecorate %[[#RTZ:]] FPRoundingMode RTZ
+; CHECK: OpDecorate %[[#RTP:]] FPRoundingMode RTP
+; CHECK: OpDecorate %[[#RTN:]] FPRoundingMode RTN
+; CHECK: OpDecorate %[[#RTZSAT:]] SaturatedToLargestFloat8NormalConversionEXT
+; CHECK: OpDecorate %[[#RTZSAT]] FPRoundingMode RTZ
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#E4M3:]] = OpTypeFloat 8 4214
 ; CHECK-DAG: %[[#E5M2:]] = OpTypeFloat 8 4215

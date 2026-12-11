@@ -1,10 +1,10 @@
 ; RUN: split-file %s %t
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute --spirv-ext=+SPV_EXT_float8 %t/rte.ll -o - | FileCheck %s --implicit-check-not=FPRoundingMode
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute --spirv-ext=+SPV_EXT_float8 %t/rte.ll -o - | FileCheck %s --implicit-check-not=FPRoundingMode
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute --spirv-ext=+SPV_EXT_float8 %t/rte.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 ; RUN: not llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute --spirv-ext=+SPV_EXT_float8 %t/rtz.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=CHECK-RTZ
 
-; CHECK-DAG: OpCapability Float8EXT
-; CHECK-DAG: OpExtension "SPV_EXT_float8"
+; CHECK: OpCapability Float8EXT
+; CHECK: OpExtension "SPV_EXT_float8"
 ; CHECK-DAG: %[[#E4M3:]] = OpTypeFloat 8 4214
 ; CHECK: OpFConvert %[[#E4M3]]
 

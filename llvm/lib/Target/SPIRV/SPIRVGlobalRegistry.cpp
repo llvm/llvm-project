@@ -2476,7 +2476,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVEncodedFloatType(
   if (const MachineInstr *MI = findMI(VectorKey, CurMF))
     return MI;
   SPIRVTypeInst VectorType =
-      getOpTypeVectorImpl(NumElements, ScalarMI, MIRBuilder);
+      getOpTypeVectorImpl(NumElements, ScalarMI, MIRBuilder,
+                          IntType->getOpcode() == SPIRV::OpTypeVectorIdEXT);
   add(VectorKey, VectorType);
   return finishCreatingSPIRVType(getTypeForSPIRVType(IntType), VectorType);
 }

@@ -11,10 +11,10 @@
 ; RUN: not llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8 %t/spv-count.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=CHECK-SPV-TYPES
 
 ; CHECK-NO-EXT: LLVM ERROR: OpTypeFloat type with an 8-bit encoding requires the following SPIR-V extension: SPV_EXT_float8
-; CHECK-E4M3: LLVM ERROR: unsupported floating-point format 'Float8E4M3' in llvm.convert.to.arbitrary.fp.i8.f16
-; CHECK-E5M2FNUZ: LLVM ERROR: unsupported floating-point format 'Float8E5M2FNUZ' in llvm.convert.from.arbitrary.fp.f16.i8
-; CHECK-E2M1: LLVM ERROR: unsupported floating-point format 'Float4E2M1FN' in llvm.convert.to.arbitrary.fp.i4.f16
-; CHECK-ROUNDING: LLVM ERROR: unsupported rounding mode 'round.tonearestaway' in llvm.convert.to.arbitrary.fp.i8.f16
+; CHECK-E4M3: error: {{.*}} unsupported floating-point format 'Float8E4M3' in llvm.convert.to.arbitrary.fp.i8.f16
+; CHECK-E5M2FNUZ: error: {{.*}} unsupported floating-point format 'Float8E5M2FNUZ' in llvm.convert.from.arbitrary.fp.f16.i8
+; CHECK-E2M1: error: {{.*}} unsupported floating-point format 'Float4E2M1FN' in llvm.convert.to.arbitrary.fp.i4.f16
+; CHECK-ROUNDING: error: {{.*}} unsupported rounding mode 'round.tonearestaway' in llvm.convert.to.arbitrary.fp.i8.f16
 ; CHECK-SPV-ENCODING: error: {{.*}} unsupported floating-point encoding 0
 ; CHECK-SPV-ROUNDING: error: {{.*}} unsupported rounding mode 7
 ; CHECK-SPV-TYPES: error: {{.*}} unsupported operand types of an 8-bit floating-point conversion

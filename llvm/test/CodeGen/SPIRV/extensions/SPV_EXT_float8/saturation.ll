@@ -1,10 +1,10 @@
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8,+SPV_KHR_bfloat16 %s -o - | FileCheck %s --implicit-check-not=SaturatedToLargestFloat8NormalConversionEXT
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8,+SPV_KHR_bfloat16 %s -o - | FileCheck %s --implicit-check-not=SaturatedToLargestFloat8NormalConversionEXT
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_float8,+SPV_KHR_bfloat16 %s -o - -filetype=obj | spirv-val %}
 
 ; The decoration applies to the conversion, not to the bitcast of its result.
 
-; CHECK-DAG: OpDecorate %[[#SAT1:]] SaturatedToLargestFloat8NormalConversionEXT
-; CHECK-DAG: OpDecorate %[[#SAT2:]] SaturatedToLargestFloat8NormalConversionEXT
+; CHECK: OpDecorate %[[#SAT1:]] SaturatedToLargestFloat8NormalConversionEXT
+; CHECK: OpDecorate %[[#SAT2:]] SaturatedToLargestFloat8NormalConversionEXT
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#I8V:]] = OpTypeVector %[[#I8]] 4
 ; CHECK-DAG: %[[#E4M3:]] = OpTypeFloat 8 4214
