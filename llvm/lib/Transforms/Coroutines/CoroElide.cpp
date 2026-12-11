@@ -260,7 +260,7 @@ bool CoroIdElider::canCoroBeginEscape(
     Visited.insert(DA->getParent());
 
   SmallPtrSet<const BasicBlock *, 32> EscapingBBs;
-  for (auto *U : CB->users()) {
+  for (const Instruction *U : CB->users()) {
     // The use from coroutine intrinsics are not a problem.
     if (isa<CoroFreeInst, CoroSubFnInst, CoroSaveInst>(U))
       continue;
@@ -276,7 +276,7 @@ bool CoroIdElider::canCoroBeginEscape(
     // The reason why we still judge it is we want to make LLVM Coroutine in
     // switch ABIs to be self contained as much as possible instead of a
     // by-product of C++20 Coroutines.
-    EscapingBBs.insert(cast<Instruction>(U)->getParent());
+    EscapingBBs.insert(U->getParent());
   }
 
   bool PotentiallyEscaped = false;

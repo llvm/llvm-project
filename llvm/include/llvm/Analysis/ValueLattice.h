@@ -417,8 +417,10 @@ public:
       assert(!RHS.isUnknown());
       if (RHS.isUndef())
         return false;
-      if (RHS.isConstant())
+      if (RHS.isConstant()) {
+        MayHaveDifferentProvenance |= RHS.mayHaveDifferentProvenance();
         return markConstant(RHS.getConstant(), true);
+      }
       if (RHS.isConstantRange())
         return markConstantRange(RHS.getConstantRange(true),
                                  Opts.setMayIncludeUndef());

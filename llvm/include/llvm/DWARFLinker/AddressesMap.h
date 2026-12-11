@@ -23,6 +23,9 @@ namespace dwarf_linker {
 /// linked address.
 using RangesTy = AddressRangesMap;
 
+/// The debug sections holding relocations which the linker can save.
+enum class RelocSectionKind : uint8_t { DebugInfo, DebugAddr };
+
 /// AddressesMap represents information about valid addresses used
 /// by debug information. Valid addresses are those which points to
 /// live code sections. i.e. relocations for these addresses point
@@ -84,17 +87,17 @@ public:
   /// Check if the linker needs to gather and save relocation info.
   virtual bool needToSaveValidRelocs() = 0;
 
-  /// Update and save relocation values to be serialized
-  virtual void updateAndSaveValidRelocs(bool IsDWARF5,
+  /// Save the valid relocations in [\p StartOffset, \p EndOffset) of
+  /// \p InSection, moved by \p LinkedOffset into \p OutSection, for the unit at
+  /// \p OriginalUnitOffset in the input.
+  ///
+  /// \returns true if any relocation was saved.
+  virtual bool updateAndSaveValidRelocs(RelocSectionKind InSection,
+                                        RelocSectionKind OutSection,
                                         uint64_t OriginalUnitOffset,
                                         int64_t LinkedOffset,
                                         uint64_t StartOffset,
                                         uint64_t EndOffset) = 0;
-
-  /// Update the valid relocations that used OriginalUnitOffset as the compile
-  /// unit offset, and update their values to reflect OutputUnitOffset.
-  virtual void updateRelocationsWithUnitOffset(uint64_t OriginalUnitOffset,
-                                               uint64_t OutputUnitOffset) = 0;
 
   /// Erases all data.
   virtual void clear() = 0;
@@ -188,6 +191,13 @@ public:
     DWARFExpression Expression(Data, U->getAddressByteSize(),
                                U->getFormParams().Format);
 
+    // The expression follows the length of its block and ends the attribute.
+    uint64_t ExprOffset = AttrOffset;
+    DWARFFormValue::skipValue(Abbrev->getFormByIndex(*LocationIdx),
+                              U->getDebugInfoExtractor(), &ExprOffset,
+                              U->getFormParams());
+    ExprOffset -= Expr->size();
+
     bool HasLocationAddress = false;
     uint64_t CurExprOffset = 0;
     for (DWARFExpression::iterator It = Expression.begin();
@@ -212,8 +222,8 @@ public:
         // Check relocation for the address.
         if (std::optional<int64_t> RelocAdjustment =
                 getExprOpAddressRelocAdjustment(
-                    *U, Op, AttrOffset + CurExprOffset,
-                    AttrOffset + Op.getEndOffset(), Verbose))
+                    *U, Op, ExprOffset + CurExprOffset,
+                    ExprOffset + Op.getEndOffset(), Verbose))
           return std::make_pair(HasLocationAddress, *RelocAdjustment);
       } break;
       case dwarf::DW_OP_constx:

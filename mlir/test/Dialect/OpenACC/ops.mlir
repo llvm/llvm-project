@@ -2601,3 +2601,26 @@ acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operat
 }
 
 // CHECK-LABEL: acc.reduction.recipe @reduction_minnum_memref_f32 : memref<f32> reduction_operator <minnumf>
+
+// -----
+
+func.func @testloopstaticunroll(%lb : index, %ub : index, %st : index) -> () {
+  acc.loop vector control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } independent vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+  acc.loop vector([#acc.device_type<none>, #acc.device_type<nvidia>]) control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } independent vectorUnroll([-1, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<nvidia>])
+  acc.loop control(%iv : index) = (%lb : index) to (%ub : index) step (%st : index) {
+    acc.yield
+  } seq seqUnroll([4]) seqUnrollDeviceType([#acc.device_type<none>])
+  return
+}
+
+// CHECK-LABEL: func @testloopstaticunroll(
+// CHECK:      acc.loop vector control(
+// CHECK:      } independent {{ *}}vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+// CHECK:      acc.loop vector([#acc.device_type<none>, #acc.device_type<nvidia>]) control(
+// CHECK:      } independent {{ *}}vectorUnroll([-1, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<nvidia>])
+// CHECK:      acc.loop control(
+// CHECK:      } seq {{ *}}seqUnroll([4]) seqUnrollDeviceType([#acc.device_type<none>])

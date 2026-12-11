@@ -176,7 +176,13 @@ int Atexit(void (*function)(void)) {
 bool CreateDir(const char *pathname) { return mkdir(pathname, 0755) == 0; }
 
 bool SupportsColoredOutput(fd_t fd) {
-  return isatty(fd) != 0;
+  // isatty() sets errno (ENOTTY) when fd is not a terminal. Reports can be
+  // printed from within user code (e.g. from an instrumentation callback), so
+  // don't let this probe clobber the program's errno.
+  int saved_errno = errno;
+  bool is_tty = isatty(fd) != 0;
+  errno = saved_errno;
+  return is_tty;
 }
 
 #if !SANITIZER_GO
@@ -270,13 +276,17 @@ bool SignalContext::IsStackOverflow() const {
   // to the precise word that was accessed.  Mask off the low bits of sp to
   // take it into account.
   bool IsStackAccess = addr >= (sp & ~0xFFF) && addr < sp + 0xFFFF;
-#else
+#    elif SANITIZER_HPPA
+  // The stack grows up and a frame is written after sp is bumped, so an
+  // overflow faults below sp, by up to the frame size.
+  bool IsStackAccess = addr + 0xFFFF > sp && addr < sp + GetPageSizeCached();
+#    else
   // Let's accept up to a page size away from top of stack. Things like stack
   // probing can trigger accesses with such large offsets.
   bool IsStackAccess = addr + GetPageSizeCached() > sp && addr < sp + 0xFFFF;
-#endif
+#    endif
 
-#if __powerpc__
+#    if __powerpc__
   // Large stack frames can be allocated with e.g.
   //   lis r0,-10000
   //   stdux r1,r1,r0 # store sp to [sp-10000] and update sp by -10000

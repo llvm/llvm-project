@@ -302,9 +302,55 @@ define void @masked_store_nxv2i32(<vscale x 2 x i32> %x, ptr %a, <vscale x 2 x i
   ret void
 }
 
+define <8 x i32> @masked_load_v8i32(<8 x i32> %x, ptr %a, <8 x i1> %mask) nounwind {
+; CHECK-LABEL: masked_load_v8i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    zip1 v0.8b, v2.8b, v0.8b
+; CHECK-NEXT:    ptrue p0.s, vl4
+; CHECK-NEXT:    mov x8, #4 // =0x4
+; CHECK-NEXT:    zip2 v1.8b, v2.8b, v0.8b
+; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NEXT:    shl v0.4s, v0.4s, #31
+; CHECK-NEXT:    ushll v1.4s, v1.4h, #0
+; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; CHECK-NEXT:    shl v1.4s, v1.4s, #31
+; CHECK-NEXT:    cmpne p2.s, p0/z, z1.s, #0
+; CHECK-NEXT:    ldnt1w { z0.s }, p1/z, [x0]
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-NEXT:    ldnt1w { z1.s }, p2/z, [x0, x8, lsl #2]
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1
+; CHECK-NEXT:    ret
+  %load = call <8 x i32> @llvm.masked.load.v8i32(ptr %a, i32 1, <8 x i1> %mask, <8 x i32> poison), !nontemporal !0
+  ret <8 x i32> %load
+}
+
+define void @masked_store_v8i32(<8 x i32> %x, ptr %a, <8 x i1> %mask) nounwind {
+; CHECK-LABEL: masked_store_v8i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-NEXT:    zip2 v3.8b, v2.8b, v0.8b
+; CHECK-NEXT:    zip1 v2.8b, v2.8b, v0.8b
+; CHECK-NEXT:    mov x8, #4 // =0x4
+; CHECK-NEXT:    ptrue p0.s, vl4
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    ushll v3.4s, v3.4h, #0
+; CHECK-NEXT:    ushll v2.4s, v2.4h, #0
+; CHECK-NEXT:    shl v3.4s, v3.4s, #31
+; CHECK-NEXT:    shl v2.4s, v2.4s, #31
+; CHECK-NEXT:    cmpne p1.s, p0/z, z3.s, #0
+; CHECK-NEXT:    cmpne p2.s, p0/z, z2.s, #0
+; CHECK-NEXT:    stnt1w { z1.s }, p1, [x0, x8, lsl #2]
+; CHECK-NEXT:    stnt1w { z0.s }, p2, [x0]
+; CHECK-NEXT:    ret
+  call void @llvm.masked.store.v8i32.p0(<8 x i32> %x, ptr %a, i32 1, <8 x i1> %mask), !nontemporal !0
+  ret void
+}
+
 declare <vscale x 4 x i32> @llvm.masked.load.nxv4i32(ptr, i32, <vscale x 4 x i1>, <vscale x 4 x i32>)
 declare void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32>, ptr, i32, <vscale x 4 x i1>)
 declare <4 x i32> @llvm.masked.load.v4i32(ptr, i32, <4 x i1>, <4 x i32>)
 declare void @llvm.masked.store.v4i32.p0(<4 x i32>, ptr, i32, <4 x i1>)
+declare <8 x i32> @llvm.masked.load.v8i32(ptr, i32, <8 x i1>, <8 x i32>)
+declare void @llvm.masked.store.v8i32.p0(<8 x i32>, ptr, i32, <8 x i1>)
 
 !0 = !{i32 1}

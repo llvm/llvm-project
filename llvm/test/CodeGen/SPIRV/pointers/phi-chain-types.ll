@@ -14,7 +14,7 @@
 ; CHECK-DAG: %[[#ShortWrkPtr:]] = OpTypePointer Workgroup %[[#Short]]
 ; CHECK-DAG: %[[#G1:]] = OpVariable %[[#ShortWrkPtr]] Workgroup
 
-; CHECK: %[[#Foo:]] = OpFunction %[[#]] None %[[#]]
+; CHECK:  %[[#Foo]] = OpFunction %[[#]] None %[[#]]
 ; CHECK: %[[#FooArgP:]] = OpFunctionParameter %[[#CharGenPtr]]
 ; CHECK: OpFunctionParameter
 ; CHECK: OpFunctionParameter
@@ -26,7 +26,7 @@
 ; CHECK: OpBitcast %[[#ShortGenPtr]] %[[#FooVal1]]
 ; CHECK: %[[#FooVal3]] = OpLoad %[[#CharGenPtr]] %[[#]]
 
-; CHECK: %[[#Bar:]] = OpFunction %[[#]] None %[[#]]
+; CHECK:  %[[#Bar]] = OpFunction %[[#]] None %[[#]]
 ; CHECK: %[[#BarArgP:]] = OpFunctionParameter %[[#CharGenPtr]]
 ; CHECK: OpFunctionParameter
 ; CHECK: OpFunctionParameter

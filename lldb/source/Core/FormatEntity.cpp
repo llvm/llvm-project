@@ -17,6 +17,7 @@
 #include "lldb/DataFormatters/DumpValueObjectOptions.h"
 #include "lldb/DataFormatters/FormatClasses.h"
 #include "lldb/DataFormatters/FormatManager.h"
+#include "lldb/DataFormatters/StringPrinter.h"
 #include "lldb/DataFormatters/TypeSummary.h"
 #include "lldb/Expression/ExpressionVariable.h"
 #include "lldb/Interpreter/CommandInterpreter.h"
@@ -618,6 +619,19 @@ static bool ScanBracketedRange(llvm::StringRef subpath,
     }
   }
   return true;
+}
+
+/// Dump a string set by the inferior. Non-printable characters are escaped so
+/// the string cannot send control sequences to the terminal.
+static void DumpEscaped(Stream &s, llvm::StringRef str) {
+  formatters::StringPrinter::ReadBufferAndDumpToStreamOptions options;
+  options.SetData(DataExtractor(str.data(), str.size(),
+                                endian::InlHostByteOrder(), sizeof(void *)));
+  options.SetSourceSize(str.size());
+  options.SetStream(&s);
+  options.SetQuote('\0');
+  formatters::StringPrinter::ReadBufferAndDumpToStream<
+      formatters::StringPrinter::StringElementType::UTF8>(options);
 }
 
 static bool DumpFile(Stream &s, const FileSpec &file, FileKind file_kind) {
@@ -1488,7 +1502,7 @@ bool FormatEntity::Formatter::Format(const Entry &entry, Stream &s,
       if (thread) {
         const char *cstr = thread->GetName();
         if (cstr && cstr[0]) {
-          s.PutCString(cstr);
+          DumpEscaped(s, cstr);
           return true;
         }
       }
@@ -1501,7 +1515,7 @@ bool FormatEntity::Formatter::Format(const Entry &entry, Stream &s,
       if (thread) {
         const char *cstr = thread->GetQueueName();
         if (cstr && cstr[0]) {
-          s.PutCString(cstr);
+          DumpEscaped(s, cstr);
           return true;
         }
       }
@@ -1538,8 +1552,13 @@ bool FormatEntity::Formatter::Format(const Entry &entry, Stream &s,
       if (thread) {
         StopInfoSP stop_info_sp = thread->GetStopInfo();
         if (stop_info_sp && stop_info_sp->IsValid()) {
-          ValueObjectSP return_valobj_sp =
-              StopInfo::GetReturnValueObject(stop_info_sp);
+          ThreadPlanReturnValue return_value =
+              StopInfo::GetReturnValue(stop_info_sp);
+          ValueObjectSP return_valobj_sp;
+          if (auto *returned = std::get_if<ReturnedValue>(&return_value))
+            return_valobj_sp = returned->valobj_sp;
+          else if (auto *thrown = std::get_if<ThrownError>(&return_value))
+            return_valobj_sp = thrown->valobj_sp;
           if (return_valobj_sp) {
             DumpValueObjectOptions options;
             if (return_valobj_sp->IsDynamic())
@@ -2674,7 +2693,11 @@ void FormatEntity::PrettyPrintFunctionArguments(
     ValueObjectSP var_value_sp(ValueObjectVariable::Create(exe_scope, var_sp));
     StreamString ss;
     llvm::StringRef var_representation;
-    const char *var_name = var_value_sp->GetName().GetCString();
+    // var_value_sp is replaced below, so keep a copy of the name. An unnamed
+    // argument prints as "(null)".
+    const std::string var_name_str = var_value_sp->GetName().str();
+    const char *var_name =
+        var_name_str.empty() ? "(null)" : var_name_str.c_str();
     if (var_value_sp->GetCompilerType().IsValid()) {
       if (exe_scope && exe_scope->CalculateTarget())
         var_value_sp = var_value_sp->GetQualifiedRepresentationIfAvailable(

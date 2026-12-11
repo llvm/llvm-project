@@ -44,6 +44,22 @@ func.func @subview_of_size_memcast(%arg : memref<4x6x16x32xi8>) ->
 
 // -----
 
+// Do not fold the cast into the subview if the subview would be statically
+// out-of-bounds on the cast source: the folded op would not verify.
+
+// CHECK-LABEL: func @negative_subview_of_memcast_out_of_bounds
+//  CHECK-SAME:   %[[ARG0:.[a-z0-9A-Z_]+]]: memref<4xf32>
+//       CHECK:   %[[C:.+]] = memref.cast %[[ARG0]] : memref<4xf32> to memref<?xf32>
+//       CHECK:   %[[S:.+]] = memref.subview %[[C]][4] [1] [1] : memref<?xf32> to memref<1xf32, strided<[1], offset: 4>>
+//       CHECK:   return %[[S]]
+func.func @negative_subview_of_memcast_out_of_bounds(%arg : memref<4xf32>) -> memref<1xf32, strided<[1], offset: 4>> {
+  %0 = memref.cast %arg : memref<4xf32> to memref<?xf32>
+  %1 = memref.subview %0[4] [1] [1] : memref<?xf32> to memref<1xf32, strided<[1], offset: 4>>
+  return %1 : memref<1xf32, strided<[1], offset: 4>>
+}
+
+// -----
+
 //       CHECK: func @subview_of_strides_memcast
 //  CHECK-SAME:   %[[ARG0:.[a-z0-9A-Z_]+]]: memref<1x1x?xf32, strided{{.*}}>
 //       CHECK:   %[[S:.+]] = memref.subview %[[ARG0]][0, 0, 0] [1, 1, 4]
@@ -1158,6 +1174,38 @@ func.func @extract_strided_metadata_of_cast_unranked(
 func.func @reinterpret_noop(%arg : memref<2x3x4xf32>) -> memref<2x3x4xf32> {
   %0 = memref.reinterpret_cast %arg to offset: [0], sizes: [2, 3, 4], strides: [12, 4, 1] : memref<2x3x4xf32> to memref<2x3x4xf32>
   return %0 : memref<2x3x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @reinterpret_noop_nonzero_offset
+//  CHECK-SAME: (%[[ARG:.*]]: memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>)
+//  CHECK-NEXT: return %[[ARG]]
+func.func @reinterpret_noop_nonzero_offset(%arg : memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>) -> memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>> {
+  %0 = memref.reinterpret_cast %arg to offset: [5], sizes: [2, 3, 4], strides: [12, 4, 1] : memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>> to memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>
+  return %0 : memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>
+}
+
+// -----
+
+// CHECK-LABEL: func @reinterpret_dynamic_stride_no_fold
+//  CHECK-SAME: (%[[ARG:.*]]: memref<4x64xf32, strided<[?, 1]>>, %[[STRIDE:.*]]: index)
+//  CHECK-NEXT: %[[RES:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [0], sizes: [4, 64], strides: [%[[STRIDE]], 1]
+//  CHECK-NEXT: return %[[RES]]
+func.func @reinterpret_dynamic_stride_no_fold(%arg : memref<4x64xf32, strided<[?, 1]>>, %stride : index) -> memref<4x64xf32, strided<[?, 1]>> {
+  %0 = memref.reinterpret_cast %arg to offset: [0], sizes: [4, 64], strides: [%stride, 1] : memref<4x64xf32, strided<[?, 1]>> to memref<4x64xf32, strided<[?, 1]>>
+  return %0 : memref<4x64xf32, strided<[?, 1]>>
+}
+
+// -----
+
+// CHECK-LABEL: func @reinterpret_dynamic_offset_no_fold
+//  CHECK-SAME: (%[[ARG:.*]]: memref<4x64xf32, strided<[64, 1], offset: ?>>, %[[OFFSET:.*]]: index)
+//  CHECK-NEXT: %[[RES:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [%[[OFFSET]]], sizes: [4, 64], strides: [64, 1]
+//  CHECK-NEXT: return %[[RES]]
+func.func @reinterpret_dynamic_offset_no_fold(%arg : memref<4x64xf32, strided<[64, 1], offset: ?>>, %offset : index) -> memref<4x64xf32, strided<[64, 1], offset: ?>> {
+  %0 = memref.reinterpret_cast %arg to offset: [%offset], sizes: [4, 64], strides: [64, 1] : memref<4x64xf32, strided<[64, 1], offset: ?>> to memref<4x64xf32, strided<[64, 1], offset: ?>>
+  return %0 : memref<4x64xf32, strided<[64, 1], offset: ?>>
 }
 
 // -----

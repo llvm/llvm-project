@@ -1268,3 +1268,84 @@ exit:
 !9 = distinct !DISubprogram(name: "foo", scope: !1, file: !1, line: 11, type: !10, unit: !0, retainedNodes: !11)
 !10 = distinct !DISubroutineType(types: !11)
 !11 = !{}
+
+define void @i32_single_iteration_uf4(ptr noalias %x) {
+; CHECK-LABEL: define void @i32_single_iteration_uf4(
+; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    [[TRIP_COUNT:%.*]] = mul nuw i64 [[VSCALE]], 16
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 4
+; CHECK-NEXT:    [[N_MOD_VF:%.*]] = urem i64 [[TRIP_COUNT]], [[TMP1]]
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[TRIP_COUNT]], [[N_MOD_VF]]
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = load <vscale x 16 x i32>, ptr [[X]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv16i32(<vscale x 16 x i32> [[TMP2]], i64 0)
+; CHECK-NEXT:    [[TMP4:%.*]] = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv16i32(<vscale x 16 x i32> [[TMP2]], i64 4)
+; CHECK-NEXT:    [[TMP5:%.*]] = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv16i32(<vscale x 16 x i32> [[TMP2]], i64 8)
+; CHECK-NEXT:    [[TMP6:%.*]] = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv16i32(<vscale x 16 x i32> [[TMP2]], i64 12)
+; CHECK-NEXT:    [[TMP7:%.*]] = add <vscale x 4 x i32> [[TMP3]], splat (i32 1)
+; CHECK-NEXT:    [[TMP8:%.*]] = add <vscale x 4 x i32> [[TMP4]], splat (i32 1)
+; CHECK-NEXT:    [[TMP9:%.*]] = add <vscale x 4 x i32> [[TMP5]], splat (i32 1)
+; CHECK-NEXT:    [[TMP10:%.*]] = add <vscale x 4 x i32> [[TMP6]], splat (i32 1)
+; CHECK-NEXT:    [[TMP11:%.*]] = call <vscale x 16 x i32> @llvm.vector.insert.nxv16i32.nxv4i32(<vscale x 16 x i32> poison, <vscale x 4 x i32> [[TMP7]], i64 0)
+; CHECK-NEXT:    [[TMP12:%.*]] = call <vscale x 16 x i32> @llvm.vector.insert.nxv16i32.nxv4i32(<vscale x 16 x i32> [[TMP11]], <vscale x 4 x i32> [[TMP8]], i64 4)
+; CHECK-NEXT:    [[TMP13:%.*]] = call <vscale x 16 x i32> @llvm.vector.insert.nxv16i32.nxv4i32(<vscale x 16 x i32> [[TMP12]], <vscale x 4 x i32> [[TMP9]], i64 8)
+; CHECK-NEXT:    [[TMP14:%.*]] = call <vscale x 16 x i32> @llvm.vector.insert.nxv16i32.nxv4i32(<vscale x 16 x i32> [[TMP13]], <vscale x 4 x i32> [[TMP10]], i64 12)
+; CHECK-NEXT:    store <vscale x 16 x i32> [[TMP14]], ptr [[X]], align 4
+; CHECK-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+;
+; CHECK-UF2-TF-LABEL: define void @i32_single_iteration_uf4(
+; CHECK-UF2-TF-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
+; CHECK-UF2-TF-NEXT:  [[ENTRY:.*:]]
+; CHECK-UF2-TF-NEXT:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-UF2-TF-NEXT:    [[TRIP_COUNT:%.*]] = mul nuw i64 [[VSCALE]], 16
+; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK-UF2-TF:       [[VECTOR_PH]]:
+; CHECK-UF2-TF-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-UF2-TF-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 3
+; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 8 x i1> @llvm.get.active.lane.mask.nxv8i1.i64(i64 0, i64 [[TRIP_COUNT]])
+; CHECK-UF2-TF-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TRIP_COUNT]], i64 [[TMP1]])
+; CHECK-UF2-TF-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-UF2-TF:       [[VECTOR_BODY]]:
+; CHECK-UF2-TF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-UF2-TF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 [[INDEX]]
+; CHECK-UF2-TF-NEXT:    [[TMP3:%.*]] = call <vscale x 8 x i32> @llvm.masked.load.nxv8i32.p0(ptr align 4 [[TMP2]], <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x i32> poison)
+; CHECK-UF2-TF-NEXT:    [[TMP4:%.*]] = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv8i32(<vscale x 8 x i32> [[TMP3]], i64 0)
+; CHECK-UF2-TF-NEXT:    [[TMP5:%.*]] = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv8i32(<vscale x 8 x i32> [[TMP3]], i64 4)
+; CHECK-UF2-TF-NEXT:    [[TMP6:%.*]] = add <vscale x 4 x i32> [[TMP4]], splat (i32 1)
+; CHECK-UF2-TF-NEXT:    [[TMP7:%.*]] = add <vscale x 4 x i32> [[TMP5]], splat (i32 1)
+; CHECK-UF2-TF-NEXT:    [[TMP8:%.*]] = call <vscale x 8 x i32> @llvm.vector.insert.nxv8i32.nxv4i32(<vscale x 8 x i32> poison, <vscale x 4 x i32> [[TMP6]], i64 0)
+; CHECK-UF2-TF-NEXT:    [[TMP9:%.*]] = call <vscale x 8 x i32> @llvm.vector.insert.nxv8i32.nxv4i32(<vscale x 8 x i32> [[TMP8]], <vscale x 4 x i32> [[TMP7]], i64 4)
+; CHECK-UF2-TF-NEXT:    call void @llvm.masked.store.nxv8i32.p0(<vscale x 8 x i32> [[TMP9]], ptr align 4 [[TMP2]], <vscale x 8 x i1> [[ACTIVE_LANE_MASK]])
+; CHECK-UF2-TF-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 8 x i1> @llvm.get.active.lane.mask.nxv8i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
+; CHECK-UF2-TF-NEXT:    [[TMP10:%.*]] = extractelement <vscale x 8 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
+; CHECK-UF2-TF-NEXT:    [[TMP11:%.*]] = xor i1 [[TMP10]], true
+; CHECK-UF2-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP1]]
+; CHECK-UF2-TF-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP28:![0-9]+]]
+; CHECK-UF2-TF:       [[MIDDLE_BLOCK]]:
+;
+entry:
+  %vscale = call i64 @llvm.vscale.i64()
+  %trip.count = mul nuw i64 %vscale, 16
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %x.ptr = getelementptr inbounds i32, ptr %x, i64 %iv
+  %x.val = load i32, ptr %x.ptr, align 4
+  %add = add i32 %x.val, 1
+  store i32 %add, ptr %x.ptr, align 4
+  %next = add nuw i64 %iv, 1
+  %cmp = icmp eq i64 %next, %trip.count
+  br i1 %cmp, label %exit, label %loop
+
+exit:
+  ret void
+}

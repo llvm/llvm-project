@@ -9,15 +9,20 @@
 #include "lldb/DataFormatters/FormatManager.h"
 
 #include "lldb/Core/Debugger.h"
+#include "lldb/Core/PluginManager.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/DataFormatters/LanguageCategory.h"
 #include "lldb/Interpreter/ScriptInterpreter.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Locked.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/ValueObject/ValueObject.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+
+#include <mutex>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -201,11 +206,15 @@ void FormatManager::GetPossibleMatches(
                        TypeImpl(compiler_type), current_flags,
                        ptr_stripped_depth});
 
-    llvm::StringRef display_type_name(compiler_type.GetTypeName());
-    if (display_type_name != type_name)
-      entries.push_back({display_type_name.str(), script_interpreter,
-                         TypeImpl(compiler_type), current_flags,
-                         ptr_stripped_depth});
+    auto type_system = compiler_type.GetTypeSystem();
+    if (type_system && type_system->MatchFormattersByDisplayTypeName()) {
+      llvm::StringRef display_type_name(
+          compiler_type.GetDisplayTypeName().GetStringRef());
+      if (display_type_name != type_name)
+        entries.push_back({display_type_name.str(), script_interpreter,
+                           TypeImpl(compiler_type), current_flags,
+                           ptr_stripped_depth});
+    }
   }
 
   for (bool is_rvalue_ref = true, j = true;
@@ -532,7 +541,7 @@ bool FormatManager::ShouldPrintAsOneLiner(ValueObject &valobj) {
         return false;
     }
 
-    total_children_name_len += child_sp->GetName().GetLength();
+    total_children_name_len += child_sp->GetName().size();
 
     // 50 itself is a "randomly" chosen number - the idea is that
     // overly long structs should not get this treatment.
@@ -575,22 +584,64 @@ FormatManager::GetTypeForCache(ValueObject &valobj,
   return llvm::StringRef();
 }
 
+namespace {
+/// A cache from language to candidate languages.
+struct CandidateLanguagesCache {
+  /// The value for GetLanguagePluginsGeneration in which this cache was
+  /// created.
+  uint64_t generation = 0;
+  /// The cached candidate language list for each language.
+  llvm::DenseMap<lldb::LanguageType, std::vector<lldb::LanguageType>> entries;
+};
+} // namespace
+
+static Guarded<CandidateLanguagesCache, std::mutex> &
+GetCandidateLanguagesCache() {
+  static Guarded<CandidateLanguagesCache, std::mutex> g_cache;
+  return g_cache;
+}
+
+static std::vector<lldb::LanguageType>
+ComputeCandidateLanguages(lldb::LanguageType lang_type) {
+  std::vector<lldb::LanguageType> candidates;
+  Language::ForEach([&](Language *language) {
+    for (lldb::LanguageType candidate :
+         language->GetFormatterLanguages(lang_type))
+      if (!llvm::is_contained(candidates, candidate))
+        candidates.push_back(candidate);
+    return IterationAction::Continue;
+  });
+  return candidates;
+}
+
 std::vector<lldb::LanguageType>
 FormatManager::GetCandidateLanguages(lldb::LanguageType lang_type) {
-  switch (lang_type) {
-  case lldb::eLanguageTypeC:
-  case lldb::eLanguageTypeC89:
-  case lldb::eLanguageTypeC99:
-  case lldb::eLanguageTypeC11:
-  case lldb::eLanguageTypeC_plus_plus:
-  case lldb::eLanguageTypeC_plus_plus_03:
-  case lldb::eLanguageTypeC_plus_plus_11:
-  case lldb::eLanguageTypeC_plus_plus_14:
-    return {lldb::eLanguageTypeC_plus_plus, lldb::eLanguageTypeObjC};
-  default:
-    return {lang_type};
+  // Read before computing so a concurrent plugin change discards our result.
+  const uint64_t generation = PluginManager::GetLanguagePluginsGeneration();
+  {
+    LockedPtr<CandidateLanguagesCache, std::mutex> cache =
+        GetCandidateLanguagesCache().Lock();
+
+    // Clear the cache if the language plugins changed, as that can change
+    // the candidate languages.
+    if (cache->generation != generation) {
+      cache->entries.clear();
+      cache->generation = generation;
+    }
+
+    auto it = cache->entries.find(lang_type);
+    if (it != cache->entries.end())
+      return it->second;
   }
-  llvm_unreachable("Fully covered switch");
+
+  std::vector<lldb::LanguageType> candidates =
+      ComputeCandidateLanguages(lang_type);
+
+  LockedPtr<CandidateLanguagesCache, std::mutex> cache =
+      GetCandidateLanguagesCache().Lock();
+  if (cache->generation == generation)
+    cache->entries.try_emplace(lang_type, candidates);
+  return candidates;
 }
 
 LanguageCategory *

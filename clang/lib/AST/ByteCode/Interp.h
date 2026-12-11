@@ -2621,12 +2621,14 @@ std::optional<Pointer> OffsetHelper(InterpState &S, CodePtr OpPC,
 std::optional<Pointer> addSubOffsetOpaque(InterpState &S, CodePtr OpPC,
                                           const Pointer &Ptr, APSInt &&Offset,
                                           ArithOp Op);
+
 template <PrimType Name, class T = typename PrimConv<Name>::T>
 bool AddOffset(InterpState &S, CodePtr OpPC) {
   const T &Offset = S.Stk.pop<T>();
   const Pointer &Ptr = S.Stk.pop<Pointer>().expand();
 
-  if (Offset.isZero()) {
+  // Adding zero to a non-array doesn't change anything.
+  if (Offset.isZero() && !Ptr.inArray()) {
     S.Stk.push<Pointer>(Ptr);
     return true;
   }
@@ -2656,6 +2658,12 @@ bool SubOffset(InterpState &S, CodePtr OpPC) {
   const T &Offset = S.Stk.pop<T>();
   const Pointer &Ptr = S.Stk.pop<Pointer>().expand();
 
+  // Subtracting zero from a non-array doesn't change anything.
+  if (Offset.isZero() && !Ptr.inArray()) {
+    S.Stk.push<Pointer>(Ptr);
+    return true;
+  }
+
   if (Ptr.isOpaquePointer()) {
     if (std::optional<Pointer> Result =
             addSubOffsetOpaque(S, OpPC, Ptr, Offset.toAPSInt(), ArithOp::Sub)) {
@@ -2663,11 +2671,6 @@ bool SubOffset(InterpState &S, CodePtr OpPC) {
       return true;
     }
     return false;
-  }
-
-  if (Offset.isZero()) {
-    S.Stk.push<Pointer>(Ptr);
-    return true;
   }
 
   if (!CheckNull(S, OpPC, Ptr, CSK_ArrayIndex) && S.getLangOpts().CPlusPlus)
@@ -3461,7 +3464,7 @@ inline bool arrayElemPtr(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (Offset.isZero()) {
     if (const Descriptor *Desc = Ptr.getFieldDesc();
-        Desc && Desc->isArray() && Ptr.getIndex() == 0) {
+        Desc && Desc->isArray() && Ptr.isIndexZero()) {
       S.Stk.push<Pointer>(Ptr.atIndex(0).narrow());
       return true;
     }
@@ -3662,6 +3665,28 @@ inline bool GetStringPtr(InterpState &S, const Expr *Base) {
   return true;
 }
 
+template <PrimType Name, class T = typename PrimConv<Name>::T>
+inline bool CopyString(InterpState &S) {
+  const Pointer Src = S.Stk.pop<Pointer>();
+  const Pointer Dst = S.Stk.peek<Pointer>();
+
+  assert(Src.isStringPointer());
+  if (!Dst.isBlockPointer() || Dst.isUnknownSizeArray())
+    return false;
+
+  unsigned SrcSize = Src.getNumElems();
+  unsigned DstStart = 0;
+  unsigned DstSize = Dst.getNumElems();
+
+  unsigned N = std::min(SrcSize, DstSize - DstStart);
+  for (unsigned I = 0; I != N; ++I) {
+    unsigned Index = DstStart + I;
+    Dst.elem<T>(Index) = Src.loadElem<T>(I);
+    Dst.initializeElement(Index);
+  }
+  return true;
+}
+
 bool GetMemberPtr(InterpState &S, const ValueDecl *D);
 bool GetMemberPtrBase(InterpState &S);
 bool GetMemberPtrDecl(InterpState &S);
@@ -3788,6 +3813,14 @@ inline bool InvalidStore(InterpState &S, CodePtr OpPC, const Type *T) {
   } else {
     S.FFDiag(S.Current->getSource(OpPC));
   }
+  return false;
+}
+
+inline bool InvalidAccessIndexAttr(InterpState &S, CodePtr OpPC,
+                                   const ValueDecl *ECD, const Type *EnumTy) {
+  const Expr *E = S.Current->getExpr(OpPC);
+  S.FFDiag(E, diag::note_constexpr_bpf_preserve_ai_enumerator)
+      << ECD << QualType(EnumTy, 0) << E->getSourceRange();
   return false;
 }
 
@@ -4076,6 +4109,12 @@ inline bool BitCastPrim(InterpState &S, CodePtr OpPC, bool TargetIsUCharOrByte,
     bool HasIndeterminateBits = false;
 
     Bits FullBitWidth(ResultBitWidth);
+
+    // FIXME: Since we support bitcasts of bitfields, we should also support
+    // this.
+    if (!FullBitWidth.isFullByte())
+      return false;
+
     Bits BitWidth = FullBitWidth;
 
     if constexpr (std::is_same_v<T, Floating>) {
