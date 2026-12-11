@@ -8915,6 +8915,40 @@ public:
   /// `mut` keyword when \p E follows it directly, else the start of \p E.
   ExprResult BuildSafeCxxMutExpr(SourceLocation Loc, Expr *E);
 
+  /// Safe C++: build `addr x` (\p IsAddr) or `&x`, with `const` after the
+  /// operator when \p IsConst. These always take the built-in address, giving
+  /// `T*` (or `const T*`); `&x` and `&const x` can also bind an lvalue
+  /// reference to `x` (see getSafeCxxReferenceOperand).
+  ExprResult BuildSafeCxxAddrOf(SourceLocation OpLoc, Expr *E, bool IsAddr,
+                                bool IsConst);
+
+  /// Safe C++: under `#feature on safety`, a mutable lvalue reference
+  /// binds to an lvalue only through an explicit request for mutation.
+  /// Returns true when binding a reference to non-const to the lvalue \p E
+  /// needs `mut`, `&` or `^`: \p E is in a file with the feature, outside the
+  /// mutable context, and names an object rather than a reference (a
+  /// reference variable, or a call or cast giving an lvalue reference).
+  bool isSafeCxxMutableBindingRestricted(const Expr *E);
+
+  /// Safe C++: set while building an assignment, compound assignment,
+  /// increment or decrement operator call, whose operands may bind mutable
+  /// references without 'mut'.
+  bool SafeCxxAllowMutableBinding = false;
+
+  /// Safe C++: whether calling a non-const member function on the object of
+  /// a member access with base \p Base (null for an implicit `this`) needs
+  /// `mut`, as for isSafeCxxMutableBindingRestricted. \p MemberExpr is the
+  /// member access itself, which `mut` marks for an implicit `this`.
+  bool isSafeCxxMutableObjectRestricted(const Expr *Base, bool IsArrow,
+                                        const Expr *MemberExpr,
+                                        SourceLocation Loc);
+
+  /// Safe C++: if \p Init is `&x` or `&const x` written in a file with the
+  /// feature, and it initializes an lvalue reference to \p RefTo, return the
+  /// operand `x` that the reference binds to, marked as in the mutable
+  /// context; else null.
+  Expr *getSafeCxxReferenceOperand(Expr *Init, QualType RefTo);
+
   /// Safe C++: return the first operation in \p E that is not allowed in a
   /// safe context, or null if there is none. Unevaluated operands are not
   /// searched. \p E must not be instantiation-dependent.

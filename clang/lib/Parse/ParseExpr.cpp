@@ -589,32 +589,44 @@ Parser::ParseRHSOfBinaryExpression(ExprResult LHS, prec::Level MinPrec) {
   }
 }
 
+/// Whether \p T can begin the operand of a Safe C++ prefix keyword (`mut`,
+/// `addr`): a name, a literal, '(', '::', 'this' or a named cast.
+static bool startsSafeCxxKeywordOperand(const Token &T) {
+  switch (T.getKind()) {
+  case tok::identifier:
+  case tok::coloncolon:
+  case tok::l_paren:
+  case tok::kw_this:
+  case tok::kw_static_cast:
+  case tok::kw_dynamic_cast:
+  case tok::kw_reinterpret_cast:
+  case tok::kw_const_cast:
+  case tok::annot_cxxscope:
+  case tok::annot_typename:
+  case tok::annot_template_id:
+  case tok::annot_primary_expr:
+  case tok::annot_non_type:
+  case tok::annot_non_type_dependent:
+  case tok::annot_non_type_undeclared:
+  case tok::annot_overload_set:
+    return true;
+  default:
+    return tok::isStringLiteral(T.getKind()) || T.isLiteral();
+  }
+}
+
+bool Parser::isSafeCxxAddrKeyword() {
+  if (!isSafeCxxKeyword(Tok, Ident_addr))
+    return false;
+  const Token &Next = NextToken();
+  return startsSafeCxxKeywordOperand(Next) ||
+         Next.isOneOf(tok::kw_const, tok::star);
+}
+
 bool Parser::isSafeCxxMutKeyword() {
   if (!isSafeCxxKeyword(Tok, Ident_mut))
     return false;
-  auto StartsOperand = [](const Token &T) {
-    switch (T.getKind()) {
-    case tok::identifier:
-    case tok::coloncolon:
-    case tok::l_paren:
-    case tok::kw_this:
-    case tok::kw_static_cast:
-    case tok::kw_dynamic_cast:
-    case tok::kw_reinterpret_cast:
-    case tok::kw_const_cast:
-    case tok::annot_cxxscope:
-    case tok::annot_typename:
-    case tok::annot_template_id:
-    case tok::annot_primary_expr:
-    case tok::annot_non_type:
-    case tok::annot_non_type_dependent:
-    case tok::annot_non_type_undeclared:
-    case tok::annot_overload_set:
-      return true;
-    default:
-      return tok::isStringLiteral(T.getKind()) || T.isLiteral();
-    }
-  };
+  auto StartsOperand = startsSafeCxxKeywordOperand;
   const Token &Next = NextToken();
   // '*' dereferences a pointer or borrow whose target is to be mutated.
   if (StartsOperand(Next) || Next.is(tok::star))
@@ -932,6 +944,24 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     // of the operand is marked when it has been parsed (see below), so that
     // the postfix and unary operators applied to it, and the conversion of
     // the result, see an object in the mutable context.
+    // Safe C++ 'addr' ['const'] cast-expression: the built-in address,
+    // always a pointer.
+    if (isSafeCxxAddrKeyword()) {
+      if (NotPrimaryExpression)
+        *NotPrimaryExpression = true;
+      SourceLocation AddrLoc = ConsumeToken();
+      bool IsConst = TryConsumeToken(tok::kw_const);
+      Res = ParseCastExpression(CastParseKind::AnyCastExpr,
+                                /*isAddressOfOperand=*/true);
+      if (!Res.isInvalid()) {
+        Expr *Arg = Res.get();
+        Res = Actions.BuildSafeCxxAddrOf(AddrLoc, Arg, /*IsAddr=*/true,
+                                         IsConst);
+        if (Res.isInvalid())
+          Res = Actions.CreateRecoveryExpr(AddrLoc, Arg->getEndLoc(), Arg);
+      }
+      return Res;
+    }
     if (isSafeCxxMutKeyword()) {
       if (NotPrimaryExpression)
         *NotPrimaryExpression = true;
@@ -1227,6 +1257,21 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
       *NotPrimaryExpression = true;
     // Special treatment because of member pointers
     SourceLocation SavedLoc = ConsumeToken();
+    // Safe C++ '&' 'const' cast-expression: a pointer to const, which also
+    // binds a const lvalue reference.
+    if (Tok.is(tok::kw_const) && isSafeCxxBorrowCaret(SavedLoc)) {
+      ConsumeToken();
+      Res = ParseCastExpression(CastParseKind::AnyCastExpr,
+                                /*isAddressOfOperand=*/true);
+      if (!Res.isInvalid()) {
+        Expr *Arg = Res.get();
+        Res = Actions.BuildSafeCxxAddrOf(SavedLoc, Arg, /*IsAddr=*/false,
+                                         /*IsConst=*/true);
+        if (Res.isInvalid())
+          Res = Actions.CreateRecoveryExpr(SavedLoc, Arg->getEndLoc(), Arg);
+      }
+      return Res;
+    }
     PreferredType.enterUnary(Actions, Tok.getLocation(), tok::amp, SavedLoc);
 
     Res = ParseCastExpression(CastParseKind::AnyCastExpr,
@@ -1787,6 +1832,15 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
   while (true) {
     // Each iteration relies on preferred type for the whole expression.
     PreferredType = SavedType;
+    // Safe C++ postfix '&' before '.' or '->': the member access sees its
+    // object in the mutable context, as '(mut x).f()' would.
+    if (Tok.is(tok::amp) && NextToken().isOneOf(tok::period, tok::arrow) &&
+        isSafeCxxBorrowCaret(Tok.getLocation())) {
+      ConsumeToken();
+      if (!LHS.isInvalid())
+        LHS = Actions.BuildSafeCxxMutExpr(LHS.get()->getBeginLoc(), LHS.get());
+      continue;
+    }
     switch (Tok.getKind()) {
     case tok::code_completion:
       if (InMessageExpression)

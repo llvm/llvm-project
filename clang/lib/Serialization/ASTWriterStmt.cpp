@@ -876,6 +876,8 @@ void ASTStmtWriter::VisitUnaryOperator(UnaryOperator *E) {
                              /*Width=*/5); // FIXME: stable encoding
   Record.AddSourceLocation(E->getOperatorLoc());
   CurrentPackingBits.addBit(E->canOverflow());
+  CurrentPackingBits.addBit(E->isSafeCxxAddr());
+  CurrentPackingBits.addBit(E->isSafeCxxConst());
 
   if (HasFPFeatures)
     Record.push_back(E->getStoredFPFeatures().getAsOpaqueInt());

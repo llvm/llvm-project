@@ -1697,6 +1697,13 @@ void StmtPrinter::VisitParenExpr(ParenExpr *Node) {
 }
 
 void StmtPrinter::VisitUnaryOperator(UnaryOperator *Node) {
+  if (Node->isSafeCxxAddr() || Node->isSafeCxxConst()) {
+    OS << (Node->isSafeCxxAddr() ? "addr " : "&");
+    if (Node->isSafeCxxConst())
+      OS << "const ";
+    PrintExpr(Node->getSubExpr());
+    return;
+  }
   if (!Node->isPostfix()) {
     OS << UnaryOperator::getOpcodeStr(Node->getOpcode());
 

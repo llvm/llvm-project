@@ -3984,6 +3984,7 @@ void InitializationSequence::Step::Destroy() {
   case SK_CastDerivedToBaseXValue:
   case SK_CastDerivedToBaseLValue:
   case SK_BindReference:
+  case SK_SafeCxxReferenceOperand:
   case SK_BindReferenceToTemporary:
   case SK_FinalCopy:
   case SK_ExtraneousCopyToTemporary:
@@ -4068,6 +4069,7 @@ bool InitializationSequence::isAmbiguous() const {
   case FK_InitListBadDestinationType:
   case FK_DefaultInitOfConst:
   case FK_BorrowUninitialized:
+  case FK_SafeCxxMutableBinding:
   case FK_Incomplete:
   case FK_ArrayTypeMismatch:
   case FK_NonConstantArrayInit:
@@ -4127,6 +4129,13 @@ void InitializationSequence::AddReferenceBindingStep(QualType T,
                                                      bool BindingTemporary) {
   Step S;
   S.Kind = BindingTemporary? SK_BindReferenceToTemporary : SK_BindReference;
+  S.Type = T;
+  Steps.push_back(S);
+}
+
+void InitializationSequence::AddSafeCxxReferenceOperandStep(QualType T) {
+  Step S;
+  S.Kind = SK_SafeCxxReferenceOperand;
   S.Type = T;
   Steps.push_back(S);
 }
@@ -5518,6 +5527,15 @@ static void TryReferenceInitialization(Sema &S, const InitializedEntity &Entity,
   Qualifiers T2Quals;
   QualType T2 = S.Context.getUnqualifiedArrayType(cv2T2, T2Quals);
 
+  // Safe C++: '&x' binds an lvalue reference to 'x', as 'mut x' would.
+  if (DestType->isLValueReferenceType())
+    if (Expr *Operand = S.getSafeCxxReferenceOperand(Initializer, cv1T1)) {
+      Sequence.AddSafeCxxReferenceOperandStep(Operand->getType());
+      TryReferenceInitialization(S, Entity, Kind, Operand, Sequence,
+                                 TopLevelOfInitList);
+      return;
+    }
+
   // If the initializer is the address of an overloaded function, try
   // to resolve the overloaded function. If all goes well, T2 is the
   // type of the resulting function.
@@ -5529,6 +5547,27 @@ static void TryReferenceInitialization(Sema &S, const InitializedEntity &Entity,
   TryReferenceInitializationCore(S, Entity, Kind, Initializer, cv1T1, T1,
                                  T1Quals, cv2T2, T2, T2Quals, Sequence,
                                  TopLevelOfInitList);
+}
+
+/// Safe C++: whether the lvalue reference \p DestType initialized for
+/// \p Entity may bind to an lvalue outside the mutable context: a forwarding
+/// reference ('T&&' or 'auto&&') deduced as an lvalue reference, a returned
+/// reference, a by-reference init-capture ('[&r = x]'), or a variable the
+/// implementation declares (like a range-for's range).
+static bool isSafeCxxExemptReferenceEntity(const InitializedEntity &Entity,
+                                           QualType DestType) {
+  if (const auto *LRT = DestType->getAs<LValueReferenceType>();
+      LRT && !LRT->isSpelledAsLValue())
+    return true;
+  // A function returning a reference declares the mutable access itself.
+  if (Entity.getKind() == InitializedEntity::EK_Result ||
+      Entity.getKind() == InitializedEntity::EK_StmtExprResult ||
+      Entity.getKind() == InitializedEntity::EK_LambdaCapture)
+    return true;
+  if (Entity.getKind() == InitializedEntity::EK_Variable)
+    if (const auto *VD = dyn_cast_or_null<VarDecl>(Entity.getDecl()))
+      return VD->isImplicit();
+  return false;
 }
 
 /// Determine whether an expression is a non-referenceable glvalue (one to
@@ -5583,6 +5622,15 @@ static void TryReferenceInitializationCore(Sema &S,
           RefRelationship == Sema::Ref_Related))) {
       //   - is an lvalue (but is not a bit-field), and "cv1 T1" is
       //     reference-compatible with "cv2 T2," or
+      if (isLValueRef && !T1Function && !cv1T1.isConstQualified() &&
+          !Kind.isExplicitCast() &&
+          !isSafeCxxExemptReferenceEntity(Entity, DestType) &&
+          S.isSafeCxxMutableBindingRestricted(Initializer)) {
+        // Safe C++: a mutable lvalue reference binds to an lvalue only in
+        // the mutable context ('mut x', '&x').
+        Sequence.SetFailed(InitializationSequence::FK_SafeCxxMutableBinding);
+        return;
+      }
       if (RefConv & (Sema::ReferenceConversions::DerivedToBase |
                      Sema::ReferenceConversions::ObjC)) {
         // If we're converting the pointee, add any qualifiers first;
@@ -8157,6 +8205,7 @@ ExprResult InitializationSequence::Perform(Sema &S,
   case SK_CastDerivedToBaseXValue:
   case SK_CastDerivedToBaseLValue:
   case SK_BindReference:
+  case SK_SafeCxxReferenceOperand:
   case SK_BindReferenceToTemporary:
   case SK_FinalCopy:
   case SK_ExtraneousCopyToTemporary:
@@ -8267,6 +8316,14 @@ ExprResult InitializationSequence::Perform(Sema &S,
       CurInit = ImplicitCastExpr::Create(S.Context, Step->Type,
                                          CK_DerivedToBase, CurInit.get(),
                                          &BasePath, VK, FPOptionsOverride());
+      break;
+    }
+
+    case SK_SafeCxxReferenceOperand: {
+      auto *UO = cast<UnaryOperator>(CurInit.get()->IgnoreParens());
+      CurInit = S.BuildSafeCxxMutExpr(UO->getOperatorLoc(), UO->getSubExpr());
+      if (CurInit.isInvalid())
+        return ExprError();
       break;
     }
 
@@ -9617,6 +9674,12 @@ bool InitializationSequence::Diagnose(Sema &S,
     break;
   }
 
+  case FK_SafeCxxMutableBinding:
+    S.Diag(Args[0]->getBeginLoc(), diag::err_safecxx_mutable_binding)
+        << DestType << Args[0]->getSourceRange()
+        << FixItHint::CreateInsertion(Args[0]->getBeginLoc(), "mut ");
+    break;
+
   case FK_Incomplete:
     S.RequireCompleteType(Kind.getLocation(), FailedIncompleteType,
                           diag::err_init_incomplete_type);
@@ -9813,6 +9876,10 @@ void InitializationSequence::dump(raw_ostream &OS) const {
       OS << "default or value initialization of a borrow";
       break;
 
+    case FK_SafeCxxMutableBinding:
+      OS << "mutable reference binding outside the mutable context";
+      break;
+
     case FK_Incomplete:
       OS << "initialization of incomplete type";
       break;
@@ -9886,6 +9953,10 @@ void InitializationSequence::dump(raw_ostream &OS) const {
 
     case SK_BindReference:
       OS << "bind reference to lvalue";
+      break;
+
+    case SK_SafeCxxReferenceOperand:
+      OS << "reference operand of '&'";
       break;
 
     case SK_BindReferenceToTemporary:

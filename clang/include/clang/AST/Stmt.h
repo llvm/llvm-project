@@ -521,6 +521,16 @@ protected:
     LLVM_PREFERRED_TYPE(bool)
     unsigned HasFPFeatures : 1;
 
+    /// Whether this address-of was written with the Safe C++ `addr` keyword,
+    /// which always forms a pointer, rather than with `&`.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxAddr : 1;
+
+    /// Whether this address-of was written `&const x` or `addr const x`,
+    /// giving a pointer to const.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxConst : 1;
+
     SourceLocation Loc;
   };
 

@@ -1788,6 +1788,10 @@ void TextNodeDumper::VisitGenericSelectionExpr(const GenericSelectionExpr *E) {
 void TextNodeDumper::VisitUnaryOperator(const UnaryOperator *Node) {
   OS << " " << (Node->isPostfix() ? "postfix" : "prefix") << " '"
      << UnaryOperator::getOpcodeStr(Node->getOpcode()) << "'";
+  if (Node->isSafeCxxAddr())
+    OS << " addr";
+  if (Node->isSafeCxxConst())
+    OS << " const";
   if (!Node->canOverflow())
     OS << " cannot overflow";
   if (Node->hasStoredFPFeatures())

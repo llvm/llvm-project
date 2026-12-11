@@ -30,6 +30,10 @@
  * elsewhere does. Code that must build with both should therefore not declare
  * names inside SAFECXX_UNSAFE blocks that are used after them.
  *
+ * Under '#feature on safety', calling a non-const member function on an
+ * object, or binding a non-const lvalue reference to one, needs 'mut':
+ * write SAFECXX_MUT before the expression ('SAFECXX_MUT v.push_back(x)').
+ *
  * The #feature line cannot come from a macro; it must be written in each file
  * that uses safe contexts, guarded as above.
  *
@@ -50,11 +54,15 @@
 /* 'unsafe' before a block, a condition or a mem-initializer. */
 #define SAFECXX_UNSAFE unsafe
 
+/* 'mut' before a cast-expression, entering the mutable context. */
+#define SAFECXX_MUT mut
+
 #else
 
 #define SAFECXX_SAFE
 #define SAFECXX_SAFE_IF(B)
 #define SAFECXX_UNSAFE
+#define SAFECXX_MUT
 
 #endif
 

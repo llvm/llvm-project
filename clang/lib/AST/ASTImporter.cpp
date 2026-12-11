@@ -8188,6 +8188,8 @@ ExpectedStmt ASTNodeImporter::VisitUnaryOperator(UnaryOperator *E) {
   UO->setOpcode(E->getOpcode());
   UO->setOperatorLoc(ToOperatorLoc);
   UO->setCanOverflow(E->canOverflow());
+  UO->setSafeCxxAddr(E->isSafeCxxAddr());
+  UO->setSafeCxxConst(E->isSafeCxxConst());
   if (E->hasStoredFPFeatures())
     UO->setStoredFPFeatures(E->getStoredFPFeatures());
 

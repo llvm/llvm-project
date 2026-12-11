@@ -873,6 +873,10 @@ public:
     /// Reference binding to an lvalue.
     SK_BindReference,
 
+    /// Safe C++: replace the initializer `&x` (or `&const x`) by `x` in the
+    /// mutable context, for an lvalue reference to bind to.
+    SK_SafeCxxReferenceOperand,
+
     /// Reference binding to a temporary.
     SK_BindReferenceToTemporary,
 
@@ -1141,6 +1145,10 @@ public:
     /// Default- or value-initialization of a borrow, which has no null state.
     FK_BorrowUninitialized,
 
+    /// Safe C++: a mutable lvalue reference binding to an lvalue outside the
+    /// mutable context.
+    FK_SafeCxxMutableBinding,
+
     /// Initialization of an incomplete type.
     FK_Incomplete,
 
@@ -1328,6 +1336,10 @@ public:
   /// object (thereby extending its lifetime); false if we are binding to an
   /// lvalue or an lvalue treated as an rvalue.
   void AddReferenceBindingStep(QualType T, bool BindingTemporary);
+
+  /// Add a new step replacing the Safe C++ initializer `&x` by `x` (of type
+  /// \p T) in the mutable context.
+  void AddSafeCxxReferenceOperandStep(QualType T);
 
   /// Add a new step that makes an extraneous copy of the input
   /// to a temporary of the same class type.

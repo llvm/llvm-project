@@ -4259,6 +4259,17 @@ def note_safecxx_loan_used : Note<
   "borrow later returned here}0">;
 def note_safecxx_loan_created : Note<
   "%select{mutable|shared}0 borrow of %select{'%2'|a temporary}1 created here">;
+def err_safecxx_mutable_binding : Error<
+  "binding a mutable reference of type %0 to an lvalue requires 'mut' or "
+  "'&'">;
+def err_safecxx_mutable_object : Error<
+  "calling non-const member function %0 requires the object in the mutable "
+  "context; write 'mut' before the expression">;
+def note_safecxx_mutable_object : Note<
+  "without 'mut', only const member functions can be called on this object">;
+def note_ovl_candidate_safecxx_mutable_binding : Note<
+  "candidate %sub{select_ovl_candidate_kind}0,1,2 not viable: binding a "
+  "mutable reference for the %ordinal3 argument requires 'mut' or '&'">;
 def err_lifetime_return_elision : Error<
   "cannot infer the lifetime of the return type: the function has "
   "%select{no lifetime parameters|%1 lifetime parameters}0; "

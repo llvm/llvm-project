@@ -45,6 +45,7 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
@@ -5641,6 +5642,14 @@ FindConversionForRefInit(Sema &S, ImplicitConversionSequence &ICS,
   llvm_unreachable("Invalid OverloadResult!");
 }
 
+/// Whether \p RefType is an lvalue reference formed by reference collapsing
+/// from an rvalue reference spelling: a forwarding reference ('T&&' or
+/// 'auto&&') deduced for an lvalue.
+static bool isSafeCxxForwardedReference(QualType RefType) {
+  const auto *LRT = RefType->getAs<LValueReferenceType>();
+  return LRT && !LRT->isSpelledAsLValue();
+}
+
 /// Compute an implicit conversion sequence for reference
 /// initialization.
 static ImplicitConversionSequence
@@ -5649,6 +5658,13 @@ TryReferenceInit(Sema &S, Expr *Init, QualType DeclType,
                  bool SuppressUserConversions,
                  bool AllowExplicit) {
   assert(DeclType->isReferenceType() && "Reference init needs a reference");
+
+  // Safe C++: '&x' binds an lvalue reference to 'x', as 'mut x' would.
+  if (!DeclType->isRValueReferenceType())
+    if (Expr *Operand = S.getSafeCxxReferenceOperand(
+            Init, DeclType->castAs<ReferenceType>()->getPointeeType()))
+      return TryReferenceInit(S, Operand, DeclType, DeclLoc,
+                              SuppressUserConversions, AllowExplicit);
 
   // Most paths end in a failed conversion.
   ImplicitConversionSequence ICS;
@@ -5721,6 +5737,16 @@ TryReferenceInit(Sema &S, Expr *Init, QualType DeclType,
     //
     // Per C++ [over.ics.ref]p4, we don't check the bit-field property here.
     if (InitCategory.isLValue() && RefRelationship == Sema::Ref_Compatible) {
+      // Safe C++: a mutable lvalue reference binds to an lvalue only in the
+      // mutable context ('mut x', '&x'). A forwarding reference deduced as
+      // an lvalue reference is exempt.
+      if (!T1.isConstQualified() && !isSafeCxxForwardedReference(DeclType) &&
+          S.isSafeCxxMutableBindingRestricted(Init)) {
+        ICS.setBad(BadConversionSequence::safecxx_mutable_binding, Init,
+                   DeclType);
+        return ICS;
+      }
+
       // C++ [over.ics.ref]p1:
       //   When a parameter of reference type binds directly (8.5.3)
       //   to an argument expression, the implicit conversion sequence
@@ -6536,6 +6562,7 @@ ExprResult Sema::PerformImplicitObjectArgumentInitialization(
 
     case BadConversionSequence::no_conversion:
     case BadConversionSequence::unrelated_class:
+    case BadConversionSequence::safecxx_mutable_binding:
       break;
 
     case BadConversionSequence::too_few_initializers:
@@ -7042,10 +7069,63 @@ static bool isSafeCxxMutObject(const Expr *Obj) {
 /// For overload resolution, give an object in the Safe C++ mutable context
 /// the type of a mutable borrow of it, so that 'self^' candidates are viable
 /// and preferred to 'const self^' ones.
+/// For overload resolution, treat the object of a member call as const when
+/// calling a non-const member function on it would need `mut` (see
+/// Sema::isSafeCxxMutableObjectRestricted), so that only const member
+/// functions are viable. \p ObjectType is the object's type, or a pointer to
+/// it for an arrow.
+static void restrictSafeCxxObjectType(Sema &S, const Expr *Base, bool IsArrow,
+                                      const Expr *MemberExpr,
+                                      SourceLocation Loc,
+                                      QualType &ObjectType) {
+  if (ObjectType.isNull() ||
+      !S.isSafeCxxMutableObjectRestricted(Base, IsArrow, MemberExpr, Loc))
+    return;
+  if (const auto *PT = ObjectType->getAs<PointerType>()) {
+    QualType Pointee = PT->getPointeeType();
+    if (!Pointee->isRecordType())
+      return;
+    Pointee.addConst();
+    ObjectType = S.Context.getPointerType(Pointee);
+  } else if (ObjectType->isRecordType()) {
+    ObjectType.addConst();
+  }
+}
+
+/// Whether \p Op is an assignment, compound assignment, increment or
+/// decrement operator.
+static bool isSafeCxxMutatingOperator(OverloadedOperatorKind Op) {
+  switch (Op) {
+  case OO_Equal:
+  case OO_PlusEqual:
+  case OO_MinusEqual:
+  case OO_StarEqual:
+  case OO_SlashEqual:
+  case OO_PercentEqual:
+  case OO_CaretEqual:
+  case OO_AmpEqual:
+  case OO_PipeEqual:
+  case OO_LessLessEqual:
+  case OO_GreaterGreaterEqual:
+  case OO_PlusPlus:
+  case OO_MinusMinus:
+    return true;
+  default:
+    return false;
+  }
+}
+
 static void adjustSafeCxxMutObjectType(Sema &S, const Expr *Obj,
                                        QualType &ObjectType) {
-  if (!ObjectType.isNull() && isSafeCxxMutObject(Obj))
+  if (ObjectType.isNull() || !Obj)
+    return;
+  if (isSafeCxxMutObject(Obj)) {
     ObjectType = S.Context.getBorrowType(ObjectType);
+    return;
+  }
+  restrictSafeCxxObjectType(S, Obj, ObjectType->isPointerType(),
+                            /*MemberExpr=*/nullptr, Obj->getExprLoc(),
+                            ObjectType);
 }
 
 static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
@@ -9287,7 +9367,12 @@ void Sema::AddMemberOperatorCandidates(OverloadedOperatorKind Op,
               *this, {Args[1], Args[0]}, Oper->getAsFunction()))
         continue;
       QualType ObjectType = Args[0]->getType();
-      adjustSafeCxxMutObjectType(*this, Args[0], ObjectType);
+      // Assignment and increment state the mutation themselves, as they do
+      // for built-in types, so they need no 'mut'.
+      if (!isSafeCxxMutatingOperator(Op))
+        adjustSafeCxxMutObjectType(*this, Args[0], ObjectType);
+      else if (isSafeCxxMutObject(Args[0]))
+        ObjectType = Context.getBorrowType(ObjectType);
       AddMethodCandidate(Oper.getPair(), ObjectType,
                          Args[0]->Classify(Context), Args.slice(1),
                          CandidateSet, /*SuppressUserConversion=*/false, PO);
@@ -12471,6 +12556,15 @@ static void DiagnoseBadConversion(Sema &S, OverloadCandidate *Cand,
     return;
   }
 
+  if (Conv.Bad.Kind == BadConversionSequence::safecxx_mutable_binding) {
+    S.Diag(Fn->getLocation(),
+           diag::note_ovl_candidate_safecxx_mutable_binding)
+        << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second << FnDesc
+        << I + 1 << ToParamRange;
+    MaybeEmitInheritedConstructorNote(S, Cand->FoundDecl);
+    return;
+  }
+
   if (Conv.Bad.Kind == BadConversionSequence::lvalue_ref_to_rvalue ||
       Conv.Bad.Kind == BadConversionSequence::rvalue_ref_to_lvalue) {
     S.Diag(Fn->getLocation(), diag::note_ovl_candidate_bad_value_category)
@@ -15587,6 +15681,10 @@ Sema::CreateOverloadedUnaryOp(SourceLocation OpLoc, UnaryOperatorKind Opc,
                               Expr *Input, bool PerformADL) {
   OverloadedOperatorKind Op = UnaryOperator::getOverloadedOperator(Opc);
   assert(Op != OO_None && "Invalid opcode for overloaded unary operator");
+  // Safe C++: increment and decrement state the mutation themselves.
+  llvm::SaveAndRestore AllowMutableBinding(
+      SafeCxxAllowMutableBinding,
+      SafeCxxAllowMutableBinding || isSafeCxxMutatingOperator(Op));
   DeclarationName OpName = Context.DeclarationNames.getCXXOperatorName(Op);
   // TODO: provide better source location info.
   DeclarationNameInfo OpNameInfo(OpName, OpLoc);
@@ -15859,6 +15957,10 @@ ExprResult Sema::CreateOverloadedBinOp(SourceLocation OpLoc,
     AllowRewrittenCandidates = false;
 
   OverloadedOperatorKind Op = BinaryOperator::getOverloadedOperator(Opc);
+  // Safe C++: assignments state the mutation themselves.
+  llvm::SaveAndRestore AllowMutableBinding(
+      SafeCxxAllowMutableBinding,
+      SafeCxxAllowMutableBinding || isSafeCxxMutatingOperator(Op));
 
   // If either side is type-dependent, create an appropriate dependent
   // expression.
@@ -16750,6 +16852,15 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
     Expr::Classification ObjectClassification
       = UnresExpr->isArrow()? Expr::Classification::makeSimpleLValue()
                             : UnresExpr->getBase()->Classify(Context);
+    const QualType UnrestrictedObjectType = ObjectType;
+    if (!isSafeCxxMutatingOperator(
+            UnresExpr->getMemberName().getCXXOverloadedOperator()))
+      restrictSafeCxxObjectType(
+          *this,
+          UnresExpr->isImplicitAccess() ? nullptr : UnresExpr->getBase(),
+          UnresExpr->isArrow(), MemExprE, UnresExpr->getMemberLoc(),
+          ObjectType);
+    const bool SafeCxxConstObject = ObjectType != UnrestrictedObjectType;
 
     // Add overload candidates
     OverloadCandidateSet CandidateSet(UnresExpr->getMemberLoc(),
@@ -16842,6 +16953,9 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
               PDiag(diag::err_ovl_no_viable_member_function_in_call)
                   << DeclName << MemExprE->getSourceRange()),
           *this, OCD_AllCandidates, Args);
+      if (SafeCxxConstObject)
+        Diag(UnresExpr->getMemberLoc(), diag::note_safecxx_mutable_object)
+            << FixItHint::CreateInsertion(MemExprE->getBeginLoc(), "mut ");
       break;
     case OR_Ambiguous:
       CandidateSet.NoteCandidates(
@@ -16874,6 +16988,20 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
     }
 
     MemExpr = cast<MemberExpr>(MemExprE->IgnoreParens());
+  }
+
+  // Safe C++: a non-const member function needs its object in the mutable
+  // context, except an assignment or increment operator.
+  if (Method->isImplicitObjectMemberFunction() && !Method->isConst() &&
+      !isa<CXXConstructorDecl, CXXDestructorDecl>(Method) &&
+      !isSafeCxxMutatingOperator(Method->getOverloadedOperator()) &&
+      isSafeCxxMutableObjectRestricted(
+          MemExpr->isImplicitAccess() ? nullptr : MemExpr->getBase(),
+          MemExpr->isArrow(), MemExprE, MemExpr->getMemberLoc())) {
+    Diag(MemExpr->getMemberLoc(), diag::err_safecxx_mutable_object)
+        << Method << MemExprE->getSourceRange()
+        << FixItHint::CreateInsertion(MemExprE->getBeginLoc(), "mut ");
+    return ExprError();
   }
 
   QualType ResultType = Method->getReturnType();
@@ -17530,8 +17658,10 @@ ExprResult Sema::FixOverloadedFunctionReference(Expr *E, DeclAccessPair Found,
     if (SubExpr.get() == PE->getSubExpr())
       return PE;
 
-    return new (Context)
+    auto *NewPE = new (Context)
         ParenExpr(PE->getLParen(), PE->getRParen(), SubExpr.get());
+    NewPE->setSafeCxxMut(PE->isSafeCxxMut());
+    return NewPE;
   }
 
   if (ImplicitCastExpr *ICE = dyn_cast<ImplicitCastExpr>(E)) {
@@ -17623,10 +17753,12 @@ ExprResult Sema::FixOverloadedFunctionReference(Expr *E, DeclAccessPair Found,
         if (Context.getTargetInfo().getCXXABI().isMicrosoft())
           (void)isCompleteType(UnOp->getOperatorLoc(), MemPtrType);
 
-        return UnaryOperator::Create(Context, SubExpr.get(), UO_AddrOf,
-                                     MemPtrType, VK_PRValue, OK_Ordinary,
-                                     UnOp->getOperatorLoc(), false,
-                                     CurFPFeatureOverrides());
+        auto *MemPtr = UnaryOperator::Create(
+            Context, SubExpr.get(), UO_AddrOf, MemPtrType, VK_PRValue,
+            OK_Ordinary, UnOp->getOperatorLoc(), false,
+            CurFPFeatureOverrides());
+        MemPtr->setSafeCxxAddr(UnOp->isSafeCxxAddr());
+        return MemPtr;
       }
     }
     ExprResult SubExpr =
@@ -17636,6 +17768,9 @@ ExprResult Sema::FixOverloadedFunctionReference(Expr *E, DeclAccessPair Found,
     if (SubExpr.get() == UnOp->getSubExpr())
       return UnOp;
 
+    if (UnOp->isSafeCxxAddr() || UnOp->isSafeCxxConst())
+      return BuildSafeCxxAddrOf(UnOp->getOperatorLoc(), SubExpr.get(),
+                                UnOp->isSafeCxxAddr(), UnOp->isSafeCxxConst());
     return CreateBuiltinUnaryOp(UnOp->getOperatorLoc(), UO_AddrOf,
                                 SubExpr.get());
   }

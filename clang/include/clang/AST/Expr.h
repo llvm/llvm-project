@@ -2353,6 +2353,8 @@ protected:
       : Expr(UnaryOperatorClass, Empty) {
     UnaryOperatorBits.Opc = UO_AddrOf;
     UnaryOperatorBits.HasFPFeatures = HasFPFeatures;
+    UnaryOperatorBits.SafeCxxAddr = false;
+    UnaryOperatorBits.SafeCxxConst = false;
   }
 
 public:
@@ -2383,6 +2385,17 @@ public:
   /// can overflow.
   bool canOverflow() const { return UnaryOperatorBits.CanOverflow; }
   void setCanOverflow(bool C) { UnaryOperatorBits.CanOverflow = C; }
+
+  /// Whether this address-of was written with the Safe C++ `addr` keyword.
+  /// Under `#feature on safety`, `&x` may also bind an lvalue reference to
+  /// `x`; `addr x` only ever forms a pointer.
+  bool isSafeCxxAddr() const { return UnaryOperatorBits.SafeCxxAddr; }
+  void setSafeCxxAddr(bool A = true) { UnaryOperatorBits.SafeCxxAddr = A; }
+
+  /// Whether this address-of was written `&const x` or `addr const x`; its
+  /// type is then a pointer to the const-qualified type of `x`.
+  bool isSafeCxxConst() const { return UnaryOperatorBits.SafeCxxConst; }
+  void setSafeCxxConst(bool C = true) { UnaryOperatorBits.SafeCxxConst = C; }
 
   /// Get the FP contractibility status of this operator. Only meaningful for
   /// operations on floating point types.

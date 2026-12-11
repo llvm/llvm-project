@@ -588,6 +588,9 @@ class Sema;
       rvalue_ref_to_lvalue,
       too_few_initializers,
       too_many_initializers,
+      /// Safe C++: a mutable lvalue reference would bind to an lvalue that
+      /// isn't in the mutable context.
+      safecxx_mutable_binding,
     };
 
     // This can be null, e.g. for implicit object arguments.

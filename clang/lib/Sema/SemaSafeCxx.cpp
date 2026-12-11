@@ -23,6 +23,7 @@
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "clang/Basic/DiagnosticSema.h"
+#include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/BitVector.h"
@@ -726,6 +727,128 @@ ExprResult Sema::BuildSafeCxxMutExpr(SourceLocation Loc, Expr *E) {
   auto *PE = new (Context) ParenExpr(Loc, E->getEndLoc(), E);
   PE->setSafeCxxMut();
   return PE;
+}
+
+ExprResult Sema::BuildSafeCxxAddrOf(SourceLocation OpLoc, Expr *E,
+                                    bool IsAddr, bool IsConst) {
+  ExprResult R = CreateBuiltinUnaryOp(OpLoc, UO_AddrOf, E);
+  if (R.isInvalid())
+    return ExprError();
+  auto *UO = dyn_cast<UnaryOperator>(R.get());
+  if (!UO || UO->getOpcode() != UO_AddrOf)
+    return R;
+  UO->setSafeCxxAddr(IsAddr);
+  UO->setSafeCxxConst(IsConst);
+  if (IsConst && !UO->isTypeDependent()) {
+    if (const auto *PT = UO->getType()->getAs<PointerType>()) {
+      QualType Pointee = PT->getPointeeType();
+      Pointee.addConst();
+      UO->setType(Context.getPointerType(Pointee));
+    }
+  }
+  return UO;
+}
+
+/// Whether the lvalue \p E refers to an object through a reference rather
+/// than by naming it: a reference variable (or one the implementation
+/// declares, like a range-for's iterators), a call or cast that gives an
+/// lvalue reference, or the dereference of a mutable borrow. Binding a
+/// mutable reference to these needs no `mut`.
+static bool isSafeCxxReferenceLvalue(const Expr *E) {
+  E = E->IgnoreParens();
+  while (const auto *ICE = dyn_cast<ImplicitCastExpr>(E)) {
+    if (!ICE->isGLValue())
+      break;
+    E = ICE->getSubExpr()->IgnoreParens();
+  }
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    const ValueDecl *D = DRE->getDecl();
+    if (const auto *VD = dyn_cast<VarDecl>(D))
+      return VD->getType()->isReferenceType() || VD->isImplicit();
+    return !isa<BindingDecl>(D);
+  }
+  // A call or cast giving a reference, or an object the implementation
+  // introduces (a coroutine's awaiter).
+  if (isa<CallExpr, ExplicitCastExpr, OpaqueValueExpr>(E))
+    return true;
+  if (const auto *UO = dyn_cast<UnaryOperator>(E);
+      UO && UO->getOpcode() == UO_Deref) {
+    if (const auto *BT = UO->getSubExpr()->getType()->getAs<BorrowType>())
+      return !BT->isShared();
+    // '*this' in a non-const member function, which holds mutable access to
+    // its object as a 'self^' parameter would.
+    if (isa<CXXThisExpr>(UO->getSubExpr()->IgnoreParenImpCasts()))
+      return true;
+    // The element a range-for's iterator points to.
+    if (const auto *DRE =
+            dyn_cast<DeclRefExpr>(UO->getSubExpr()->IgnoreParenImpCasts()))
+      if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl()))
+        return VD->isImplicit();
+  }
+  return false;
+}
+
+bool Sema::isSafeCxxMutableBindingRestricted(const Expr *E) {
+  if (SafeCxxAllowMutableBinding)
+    return false;
+  if (!getLangOpts().CPlusPlus || !E || !E->isLValue() ||
+      E->getType().isConstQualified() || E->getType()->isFunctionType())
+    return false;
+  if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                  E->getExprLoc()))
+    return false;
+  if (E->isInSafeCxxMutContext())
+    return false;
+  return !isSafeCxxReferenceLvalue(E);
+}
+
+bool Sema::isSafeCxxMutableObjectRestricted(const Expr *Base, bool IsArrow,
+                                            const Expr *MemberExpr,
+                                            SourceLocation Loc) {
+  if (!getLangOpts().CPlusPlus ||
+      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
+    return false;
+  if (MemberExpr && MemberExpr->isInSafeCxxMutContext())
+    return false;
+  // 'this' holds mutable access to its object in a non-const member
+  // function, as a 'self^' parameter would.
+  if (!Base || isa<CXXThisExpr>(Base->IgnoreParenImpCasts()))
+    return false;
+  if (Base->getType()->isBorrowType())
+    return false;
+  if (IsArrow) {
+    if (Base->isInSafeCxxMutContext())
+      return false;
+    if (const auto *PT = Base->getType()->getAs<PointerType>();
+        PT && PT->getPointeeType().isConstQualified())
+      return false;
+    // An arrow through a mutable borrow already grants mutation.
+    if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Base->IgnoreParens());
+        ICE && ICE->getSubExpr()->getType()->isBorrowType())
+      return false;
+    return true;
+  }
+  return Base->isLValue() && isSafeCxxMutableBindingRestricted(Base);
+}
+
+Expr *Sema::getSafeCxxReferenceOperand(Expr *Init, QualType RefTo) {
+  if (!getLangOpts().CPlusPlus)
+    return nullptr;
+  auto *UO = dyn_cast<UnaryOperator>(Init->IgnoreParens());
+  if (!UO || UO->getOpcode() != UO_AddrOf || UO->isSafeCxxAddr() ||
+      UO->isTypeDependent())
+    return nullptr;
+  if (UO->isSafeCxxConst() && !RefTo.isConstQualified())
+    return nullptr;
+  Expr *Operand = UO->getSubExpr();
+  if (!Operand->isLValue() || Operand->refersToBitField() ||
+      Operand->getType()->isFunctionType())
+    return nullptr;
+  if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                  UO->getOperatorLoc()))
+    return nullptr;
+  ExprResult Marked = BuildSafeCxxMutExpr(UO->getOperatorLoc(), Operand);
+  return Marked.isUsable() ? Marked.get() : nullptr;
 }
 
 ExprResult Sema::ActOnSafeExpr(SourceLocation KeyLoc, SourceLocation,

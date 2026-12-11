@@ -1554,6 +1554,12 @@ void StmtProfiler::VisitParenListExpr(const ParenListExpr *S) {
 void StmtProfiler::VisitUnaryOperator(const UnaryOperator *S) {
   VisitExpr(S);
   ID.AddInteger(S->getOpcode());
+  // Only when set, so that an ordinary operator profiles like the overloaded
+  // operator call it may become (see VisitCXXOperatorCallExpr).
+  if (S->isSafeCxxAddr() || S->isSafeCxxConst()) {
+    ID.AddBoolean(S->isSafeCxxAddr());
+    ID.AddBoolean(S->isSafeCxxConst());
+  }
 }
 
 void StmtProfiler::VisitOffsetOfExpr(const OffsetOfExpr *S) {

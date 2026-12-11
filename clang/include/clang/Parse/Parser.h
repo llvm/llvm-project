@@ -2927,6 +2927,7 @@ private:
   IdentifierInfo *Ident_unsafe = nullptr;
   IdentifierInfo *Ident_self = nullptr;
   IdentifierInfo *Ident_mut = nullptr;
+  IdentifierInfo *Ident_addr = nullptr;
 
   /// Whether the tokens from the current one spell a Safe C++ 'self'
   /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.
@@ -2938,6 +2939,11 @@ private:
   /// '::', 'this', a named cast, or '++'/'--' before one of these). Otherwise
   /// `mut` is an ordinary identifier.
   bool isSafeCxxMutKeyword();
+
+  /// Whether the current token is the Safe C++ `addr` that takes the
+  /// built-in address of its operand: `addr` where safety is on, followed by
+  /// `const` or a token that can begin an operand.
+  bool isSafeCxxAddrKeyword();
 
   /// The Safe C++ mutable context that `mut` has entered and that still has
   /// to mark its primary expression. Valid only while parsing the operand of

@@ -775,6 +775,8 @@ void ASTStmtReader::VisitUnaryOperator(UnaryOperator *E) {
       (UnaryOperator::Opcode)CurrentUnpackingBits->getNextBits(/*Width=*/5));
   E->setOperatorLoc(readSourceLocation());
   E->setCanOverflow(CurrentUnpackingBits->getNextBit());
+  E->setSafeCxxAddr(CurrentUnpackingBits->getNextBit());
+  E->setSafeCxxConst(CurrentUnpackingBits->getNextBit());
   if (hasFP_Features)
     E->setStoredFPFeatures(
         FPOptionsOverride::getFromOpaqueInt(Record.readInt()));
