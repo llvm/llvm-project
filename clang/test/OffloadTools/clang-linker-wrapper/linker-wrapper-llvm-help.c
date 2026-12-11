@@ -6,4 +6,8 @@
 
 // Look for a few options supported only after -mllvm and --offload-opt.
 //     CHECK: OPTIONS:
-// CHECK-DAG: --passes=<string>
+// CHECK-DAG: --help-list
+
+// RUN: clang-linker-wrapper --help | FileCheck %s --check-prefix=HELP
+// HELP: OPTIONS (after -mllvm or --offload-opt=):
+// HELP: --pass-remarks-output=<filename>

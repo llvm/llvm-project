@@ -19,12 +19,8 @@
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 
-namespace mlir {
-namespace omp {
 #define GEN_PASS_DEF_HOSTOPFILTERINGPASS
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h.inc"
-} // namespace omp
-} // namespace mlir
 
 using namespace mlir;
 

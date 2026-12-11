@@ -128,6 +128,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   const LLT nxv4s64 = LLT::scalable_vector(4, s64);
   const LLT nxv8s64 = LLT::scalable_vector(8, s64);
 
+  const LLT nxv1f64 = LLT::scalable_vector(1, f64);
+  const LLT nxv2f64 = LLT::scalable_vector(2, f64);
+  const LLT nxv4f64 = LLT::scalable_vector(4, f64);
+  const LLT nxv8f64 = LLT::scalable_vector(8, f64);
+
   const LLT nxv1p0 = LLT::scalable_vector(1, p0);
   const LLT nxv2p0 = LLT::scalable_vector(2, p0);
   const LLT nxv4p0 = LLT::scalable_vector(4, p0);
@@ -844,18 +849,14 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
           .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                        typeIs(1, sXLen)));
-  // Handle case of s64 element vectors on RV32. If the subtarget does not have
-  // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
-  // does have f64, then we don't know whether the type is an f64 or an i64,
-  // so mark the G_SPLAT_VECTOR as legal and decide later what to do with it,
-  // depending on how the instructions it consumes are legalized. They are not
-  // legalized yet since legalization is in reverse postorder, so we cannot
-  // make the decision at this moment.
+  // Handle case of 64-bit element vectors on RV32. f64 element splats are
+  // legal if the subtarget has f64 vectors. i64 element splats are custom
+  // lowered, since the scalar does not fit in a single GPR.
   if (XLen == 32) {
     if (ST.hasVInstructionsF64() && ST.hasStdExtD())
       SplatActions.legalIf(all(
-          typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
-    else if (ST.hasVInstructionsI64())
+          typeInSet(0, {nxv1f64, nxv2f64, nxv4f64, nxv8f64}), typeIs(1, f64)));
+    if (ST.hasVInstructionsI64())
       SplatActions.customIf(all(
           typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
   }
@@ -933,11 +934,18 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
 
-  LegalityPredicate ExtractVectorEltPred = [=](const LegalityQuery &Query) {
+  LegalityPredicate ExtractVectorEltPred = [=,
+                                            &ST](const LegalityQuery &Query) {
     LLT VecTy = Query.Types[1];
     LLT EltTy = VecTy.getElementType();
-    return VecTy.isScalableVector() && !EltTy.isFloat() &&
-           EltTy.getSizeInBits() <= XLen;
+    if (!VecTy.isScalableVector())
+      return false;
+    // vfmv.f.s needs vector support for the FP element type.
+    if (EltTy.isFloat())
+      return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+             (EltTy == f32 && ST.hasVInstructionsF32()) ||
+             (EltTy == f64 && ST.hasVInstructionsF64());
+    return EltTy.getSizeInBits() <= XLen;
   };
 
   getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
@@ -1429,6 +1437,16 @@ buildSplatSplitS64WithVL(const DstOp &Dst, const SrcOp &Passthru,
                          const SrcOp &Scalar, const SrcOp &VL,
                          MachineIRBuilder &MIB, MachineRegisterInfo &MRI) {
   assert(Scalar.getLLTTy(MRI) == LLT::scalar(64) && "Unexpected VecTy!");
+  // A constant whose value fits in 32 bits sign-extended can be splatted from
+  // its low half, since vmv.v.x sign-extends its scalar to SEW. This is
+  // equivalent to the (Lo >> 31) == Hi check in SelectionDAG's
+  // splatPartsI64WithVL.
+  std::optional<int64_t> C = getIConstantVRegSExtVal(Scalar.getReg(), MRI);
+  if (C && isInt<32>(*C))
+    return MIB.buildInstr(
+        RISCV::G_VMV_V_X_VL, {Dst},
+        {Passthru, MIB.buildConstant(LLT::integer(32), *C), VL});
+
   auto Unmerge = MIB.buildUnmerge(LLT::integer(32), Scalar);
   return buildSplatPartsS64WithVL(Dst, Passthru, Unmerge.getReg(0),
                                   Unmerge.getReg(1), VL, MIB, MRI);
@@ -1598,10 +1616,20 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
 
+  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+
+  // vfmv.f.s is selected from an FP extract of element 0 of a single vector
+  // register, so that is already legal.
+  bool IsFP = MRI.getType(Dst).isFloat();
+  LLT LMUL1Ty = getLMUL1Ty(VecTy);
+  bool IsLMUL1 =
+      !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());
+  if (IsFP && IdxC && *IdxC == 0 && IsLMUL1)
+    return true;
+
   // Slide the requested element down to element 0, using a VL of 1 to avoid
   // processing more elements than needed. If the index is 0, the element is
   // already in place.
-  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
   if (!IdxC || *IdxC != 0) {
     auto VL = MIB.buildConstant(XLenTy, 1);
     auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
@@ -1611,15 +1639,20 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
               .getReg(0);
   }
 
-  // vmv.x.s only reads element 0, and is only selected for types that fit in
-  // one vector register. For a register group, use its low LMUL=1 part.
-  LLT LMUL1Ty = getLMUL1Ty(VecTy);
-  if (TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits()))
+  // vmv.x.s and vfmv.f.s only read element 0, and are only selected for types
+  // that fit in one vector register. For a register group, use its low LMUL=1
+  // part.
+  if (!IsLMUL1)
     Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
 
-  // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
-  auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
-  MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  if (IsFP) {
+    // Extract element 0, which is selected to vfmv.f.s.
+    MIB.buildExtractVectorElement(Dst, Vec, MIB.buildConstant(XLenTy, 0));
+  } else {
+    // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
+    auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
+    MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  }
   MI.eraseFromParent();
   return true;
 }

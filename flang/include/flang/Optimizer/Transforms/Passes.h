@@ -36,6 +36,8 @@ enum class LICMNestedHoistingMode {
   Aggressive, ///< Hoist all safe invariant ops.
 };
 
+} // namespace fir
+
 //===----------------------------------------------------------------------===//
 // Passes defined in Passes.td
 //===----------------------------------------------------------------------===//
@@ -43,6 +45,8 @@ enum class LICMNestedHoistingMode {
 #define GEN_PASS_DECL
 
 #include "flang/Optimizer/Transforms/Passes.h.inc"
+
+namespace fir {
 
 /// Create the allocation-placement pass with the given options and a hook that
 /// can override the thresholds per allocation (e.g. for device routines or
@@ -87,10 +91,10 @@ void populateCfgConversionRewrites(mlir::RewritePatternSet &patterns,
 void populateSimplifyFIROperationsPatterns(mlir::RewritePatternSet &patterns,
                                            bool preferInlineImplementation);
 
+} // namespace fir
+
 // declarative passes
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-
-} // namespace fir
 
 #endif // FORTRAN_OPTIMIZER_TRANSFORMS_PASSES_H

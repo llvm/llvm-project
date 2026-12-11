@@ -2,6 +2,7 @@
 // RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
 // RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify
 // RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fdelayed-template-parsing
 
 consteval int id(int i) { return i; }
 constexpr char id(char c) { return c; }
@@ -779,3 +780,17 @@ void test() {
                                  // ok, (outer) call to a (non-immediate) function template instantiation
 }
 }
+
+namespace delayed_template_parsing {
+consteval void immediate() {}
+
+template <class T> void inner() {
+  [] {
+    if constexpr (false)
+      (void)&immediate;
+  }();
+}
+
+template <class T> void outer() { inner<T>(); }
+template void outer<int>();
+} // namespace delayed_template_parsing

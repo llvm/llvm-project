@@ -115,13 +115,15 @@ body:             |
     ; RV32: liveins: $v0
     ; RV32-NEXT: {{  $}}
     ; RV32-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 1 x i1>) = COPY $v0
-    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
-    ; RV32-NEXT: [[MV1:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C1]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR1:%[0-9]+]]:_(<vscale x 1 x i64>) = G_SPLAT_VECTOR [[MV1]](i64)
-    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 1 x i64>) = G_SELECT [[COPY]](<vscale x 1 x i1>), [[SPLAT_VECTOR1]], [[SPLAT_VECTOR]]
+    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; RV32-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 1 x i64>) = G_IMPLICIT_DEF
+    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; RV32-NEXT: [[VMV_V_X_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_V_X_VL [[DEF]], [[C1]](i32), [[C]]
+    ; RV32-NEXT: [[VMSET_VL1:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; RV32-NEXT: [[VMV_V_X_VL1:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_V_X_VL [[DEF]], [[C2]](i32), [[C]]
+    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 1 x i64>) = G_SELECT [[COPY]](<vscale x 1 x i1>), [[VMV_V_X_VL1]], [[VMV_V_X_VL]]
     ; RV32-NEXT: $v8 = COPY [[SELECT]](<vscale x 1 x i64>)
     ; RV32-NEXT: PseudoRET implicit $v8
     ;
@@ -253,13 +255,15 @@ body:             |
     ; RV32: liveins: $v0
     ; RV32-NEXT: {{  $}}
     ; RV32-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 2 x i1>) = COPY $v0
-    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
-    ; RV32-NEXT: [[MV1:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C1]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR1:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR [[MV1]](i64)
-    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SELECT [[COPY]](<vscale x 2 x i1>), [[SPLAT_VECTOR1]], [[SPLAT_VECTOR]]
+    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; RV32-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
+    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; RV32-NEXT: [[VMV_V_X_VL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_VMV_V_X_VL [[DEF]], [[C1]](i32), [[C]]
+    ; RV32-NEXT: [[VMSET_VL1:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; RV32-NEXT: [[VMV_V_X_VL1:%[0-9]+]]:_(<vscale x 2 x i64>) = G_VMV_V_X_VL [[DEF]], [[C2]](i32), [[C]]
+    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SELECT [[COPY]](<vscale x 2 x i1>), [[VMV_V_X_VL1]], [[VMV_V_X_VL]]
     ; RV32-NEXT: $v8m2 = COPY [[SELECT]](<vscale x 2 x i64>)
     ; RV32-NEXT: PseudoRET implicit $v8m2
     ;
@@ -391,13 +395,15 @@ body:             |
     ; RV32: liveins: $v0
     ; RV32-NEXT: {{  $}}
     ; RV32-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 4 x i1>) = COPY $v0
-    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 4 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
-    ; RV32-NEXT: [[MV1:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C1]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR1:%[0-9]+]]:_(<vscale x 4 x i64>) = G_SPLAT_VECTOR [[MV1]](i64)
-    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 4 x i64>) = G_SELECT [[COPY]](<vscale x 4 x i1>), [[SPLAT_VECTOR1]], [[SPLAT_VECTOR]]
+    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; RV32-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 4 x i64>) = G_IMPLICIT_DEF
+    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; RV32-NEXT: [[VMV_V_X_VL:%[0-9]+]]:_(<vscale x 4 x i64>) = G_VMV_V_X_VL [[DEF]], [[C1]](i32), [[C]]
+    ; RV32-NEXT: [[VMSET_VL1:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; RV32-NEXT: [[VMV_V_X_VL1:%[0-9]+]]:_(<vscale x 4 x i64>) = G_VMV_V_X_VL [[DEF]], [[C2]](i32), [[C]]
+    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 4 x i64>) = G_SELECT [[COPY]](<vscale x 4 x i1>), [[VMV_V_X_VL1]], [[VMV_V_X_VL]]
     ; RV32-NEXT: $v8m4 = COPY [[SELECT]](<vscale x 4 x i64>)
     ; RV32-NEXT: PseudoRET implicit $v8m4
     ;
@@ -529,13 +535,15 @@ body:             |
     ; RV32: liveins: $v0
     ; RV32-NEXT: {{  $}}
     ; RV32-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 8 x i1>) = COPY $v0
-    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 8 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
-    ; RV32-NEXT: [[MV1:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C1]](i32), [[C]](i32)
-    ; RV32-NEXT: [[SPLAT_VECTOR1:%[0-9]+]]:_(<vscale x 8 x i64>) = G_SPLAT_VECTOR [[MV1]](i64)
-    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 8 x i64>) = G_SELECT [[COPY]](<vscale x 8 x i1>), [[SPLAT_VECTOR1]], [[SPLAT_VECTOR]]
+    ; RV32-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; RV32-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 8 x i64>) = G_IMPLICIT_DEF
+    ; RV32-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; RV32-NEXT: [[VMV_V_X_VL:%[0-9]+]]:_(<vscale x 8 x i64>) = G_VMV_V_X_VL [[DEF]], [[C1]](i32), [[C]]
+    ; RV32-NEXT: [[VMSET_VL1:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; RV32-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; RV32-NEXT: [[VMV_V_X_VL1:%[0-9]+]]:_(<vscale x 8 x i64>) = G_VMV_V_X_VL [[DEF]], [[C2]](i32), [[C]]
+    ; RV32-NEXT: [[SELECT:%[0-9]+]]:_(<vscale x 8 x i64>) = G_SELECT [[COPY]](<vscale x 8 x i1>), [[VMV_V_X_VL1]], [[VMV_V_X_VL]]
     ; RV32-NEXT: $v8m8 = COPY [[SELECT]](<vscale x 8 x i64>)
     ; RV32-NEXT: PseudoRET implicit $v8m8
     ;

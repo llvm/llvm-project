@@ -1010,42 +1010,6 @@ uint64_t test_vceqd_f64(float64_t a, float64_t b) {
   return (uint64_t)vceqd_f64(a, b);
 }
 
-// UNCONSTRAINED-LABEL: define dso_local i32 @test_vceqzs_f32(
-// UNCONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp oeq float [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCEQZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// UNCONSTRAINED-NEXT:    ret i32 [[VCEQZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i32 @test_vceqzs_f32(
-// CONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f32(float [[A]], float 0.000000e+00, metadata !"oeq", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCEQZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CONSTRAINED-NEXT:    ret i32 [[VCEQZ_I]]
-//
-uint32_t test_vceqzs_f32(float32_t a) {
-  return (uint32_t)vceqzs_f32(a);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i64 @test_vceqzd_f64(
-// UNCONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp oeq double [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCEQZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// UNCONSTRAINED-NEXT:    ret i64 [[VCEQZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i64 @test_vceqzd_f64(
-// CONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f64(double [[A]], double 0.000000e+00, metadata !"oeq", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCEQZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CONSTRAINED-NEXT:    ret i64 [[VCEQZ_I]]
-//
-uint64_t test_vceqzd_f64(float64_t a) {
-  return (uint64_t)vceqzd_f64(a);
-}
-
 // UNCONSTRAINED-LABEL: define dso_local i32 @test_vcges_f32(
 // UNCONSTRAINED-SAME: float noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
 // UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
@@ -1080,42 +1044,6 @@ uint32_t test_vcges_f32(float32_t a, float32_t b) {
 //
 uint64_t test_vcged_f64(float64_t a, float64_t b) {
   return (uint64_t)vcged_f64(a, b);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i32 @test_vcgezs_f32(
-// UNCONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp oge float [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// UNCONSTRAINED-NEXT:    ret i32 [[VCGEZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i32 @test_vcgezs_f32(
-// CONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f32(float [[A]], float 0.000000e+00, metadata !"oge", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CONSTRAINED-NEXT:    ret i32 [[VCGEZ_I]]
-//
-uint32_t test_vcgezs_f32(float32_t a) {
-  return (uint32_t)vcgezs_f32(a);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i64 @test_vcgezd_f64(
-// UNCONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp oge double [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// UNCONSTRAINED-NEXT:    ret i64 [[VCGEZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i64 @test_vcgezd_f64(
-// CONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f64(double [[A]], double 0.000000e+00, metadata !"oge", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CONSTRAINED-NEXT:    ret i64 [[VCGEZ_I]]
-//
-uint64_t test_vcgezd_f64(float64_t a) {
-  return (uint64_t)vcgezd_f64(a);
 }
 
 // UNCONSTRAINED-LABEL: define dso_local i32 @test_vcgts_f32(
@@ -1154,42 +1082,6 @@ uint64_t test_vcgtd_f64(float64_t a, float64_t b) {
   return (uint64_t)vcgtd_f64(a, b);
 }
 
-// UNCONSTRAINED-LABEL: define dso_local i32 @test_vcgtzs_f32(
-// UNCONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp ogt float [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// UNCONSTRAINED-NEXT:    ret i32 [[VCGTZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i32 @test_vcgtzs_f32(
-// CONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f32(float [[A]], float 0.000000e+00, metadata !"ogt", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CONSTRAINED-NEXT:    ret i32 [[VCGTZ_I]]
-//
-uint32_t test_vcgtzs_f32(float32_t a) {
-  return (uint32_t)vcgtzs_f32(a);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i64 @test_vcgtzd_f64(
-// UNCONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp ogt double [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// UNCONSTRAINED-NEXT:    ret i64 [[VCGTZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i64 @test_vcgtzd_f64(
-// CONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f64(double [[A]], double 0.000000e+00, metadata !"ogt", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CONSTRAINED-NEXT:    ret i64 [[VCGTZ_I]]
-//
-uint64_t test_vcgtzd_f64(float64_t a) {
-  return (uint64_t)vcgtzd_f64(a);
-}
-
 // UNCONSTRAINED-LABEL: define dso_local i32 @test_vcles_f32(
 // UNCONSTRAINED-SAME: float noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
 // UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
@@ -1226,42 +1118,6 @@ uint64_t test_vcled_f64(float64_t a, float64_t b) {
   return (uint64_t)vcled_f64(a, b);
 }
 
-// UNCONSTRAINED-LABEL: define dso_local i32 @test_vclezs_f32(
-// UNCONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp ole float [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// UNCONSTRAINED-NEXT:    ret i32 [[VCLEZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i32 @test_vclezs_f32(
-// CONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f32(float [[A]], float 0.000000e+00, metadata !"ole", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CONSTRAINED-NEXT:    ret i32 [[VCLEZ_I]]
-//
-uint32_t test_vclezs_f32(float32_t a) {
-  return (uint32_t)vclezs_f32(a);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i64 @test_vclezd_f64(
-// UNCONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp ole double [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// UNCONSTRAINED-NEXT:    ret i64 [[VCLEZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i64 @test_vclezd_f64(
-// CONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f64(double [[A]], double 0.000000e+00, metadata !"ole", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CONSTRAINED-NEXT:    ret i64 [[VCLEZ_I]]
-//
-uint64_t test_vclezd_f64(float64_t a) {
-  return (uint64_t)vclezd_f64(a);
-}
-
 // UNCONSTRAINED-LABEL: define dso_local i32 @test_vclts_f32(
 // UNCONSTRAINED-SAME: float noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
 // UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
@@ -1296,42 +1152,6 @@ uint32_t test_vclts_f32(float32_t a, float32_t b) {
 //
 uint64_t test_vcltd_f64(float64_t a, float64_t b) {
   return (uint64_t)vcltd_f64(a, b);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i32 @test_vcltzs_f32(
-// UNCONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp olt float [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// UNCONSTRAINED-NEXT:    ret i32 [[VCLTZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i32 @test_vcltzs_f32(
-// CONSTRAINED-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f32(float [[A]], float 0.000000e+00, metadata !"olt", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CONSTRAINED-NEXT:    ret i32 [[VCLTZ_I]]
-//
-uint32_t test_vcltzs_f32(float32_t a) {
-  return (uint32_t)vcltzs_f32(a);
-}
-
-// UNCONSTRAINED-LABEL: define dso_local i64 @test_vcltzd_f64(
-// UNCONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// UNCONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// UNCONSTRAINED-NEXT:    [[TMP0:%.*]] = fcmp olt double [[A]], 0.000000e+00
-// UNCONSTRAINED-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// UNCONSTRAINED-NEXT:    ret i64 [[VCLTZ_I]]
-//
-// CONSTRAINED-LABEL: define dso_local i64 @test_vcltzd_f64(
-// CONSTRAINED-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CONSTRAINED-NEXT:  [[ENTRY:.*:]]
-// CONSTRAINED-NEXT:    [[TMP0:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f64(double [[A]], double 0.000000e+00, metadata !"olt", metadata !"fpexcept.strict") #[[ATTR3]]
-// CONSTRAINED-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CONSTRAINED-NEXT:    ret i64 [[VCLTZ_I]]
-//
-uint64_t test_vcltzd_f64(float64_t a) {
-  return (uint64_t)vcltzd_f64(a);
 }
 
 // UNCONSTRAINED-LABEL: define dso_local <1 x double> @test_vadd_f64(

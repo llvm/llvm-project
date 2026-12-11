@@ -23,12 +23,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/DebugLog.h"
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUUNROLL
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 #define DEBUG_TYPE "xegpu-unroll"
 

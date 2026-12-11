@@ -1866,6 +1866,20 @@ llvm.func @section_func() attributes { section = ".section.name" } {
 
 // -----
 
+// CHECK: @partitioned_var = global i32 1, partition "part1"
+llvm.mlir.global external @partitioned_var(1 : i32) {partition = "part1"} : i32
+
+// CHECK-LABEL: define void @partitioned_func()
+// CHECK-SAME: partition "part2"
+llvm.func @partitioned_func() attributes {partition = "part2"} {
+    llvm.return
+}
+
+// CHECK: declare void @partitioned_decl() partition "part3"
+llvm.func @partitioned_decl() attributes {partition = "part3"}
+
+// -----
+
 // CHECK-LABEL: @local_unnamed_addr_func
 // CHECK-SAME: local_unnamed_addr
 llvm.func local_unnamed_addr @local_unnamed_addr_func() {

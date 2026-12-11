@@ -502,10 +502,14 @@ class CpAsyncBulkStr<bits<2> mc, bit ch, bit mask = 0, bit is_relaxed = 0,
   defvar dir_c2c    = "shared::cluster.shared::cta";
   defvar completion = "mbarrier::complete_tx::bytes$flag_valid_pattern";
 
-  // Shared to Global memory
-  string S2G = prefix # "." # dir_s2g # ".bulk_group"
+  // Shared to Global memory. The relaxed form carries the "${flag_scope}"
+  // qualifier and an explicit ".b128" suffix; the weak form has neither.
+  string S2G = prefix
+               # !if(is_relaxed, ".relaxed${flag_scope}", "")
+               # "." # dir_s2g # ".bulk_group"
                # !if(ch, ".L2::cache_hint", "")
-               # !if(mask, ".cp_mask", "");
+               # !if(mask, ".cp_mask", "")
+               # !if(is_relaxed, ".b128", "");
 
   // Global to Shared cluster memory. The relaxed form carries the "${flag_scope}"
   // qualifier and an explicit ".b128" suffix; the weak form has neither.
@@ -530,28 +534,62 @@ class CpAsyncBulkStr<bits<2> mc, bit ch, bit mask = 0, bit is_relaxed = 0,
   string C2C = prefix # "." # dir_c2c # ".mbarrier::complete_tx::bytes";
 }
 
-multiclass CP_ASYNC_BULK_S2G_INTR<bit has_ch> {
-  defvar intr = int_nvvm_cp_async_bulk_shared_cta_to_global;
-  defvar intr_bm = int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask;
-
-  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$src, B32:$size),
-                        !if(has_ch, (ins B64:$ch), (ins)));
-  defvar ins_dag_bm = !con(ins_dag, (ins B16:$mask));
-  
-  defvar common_arg_asm = " [$dst], [$src], $size" # !if(has_ch, ", $ch", "");
-  defvar asm = CpAsyncBulkStr<0, has_ch>.S2G # common_arg_asm # ";";
-  defvar asm_bm = CpAsyncBulkStr<0, has_ch, 1>.S2G # common_arg_asm # ", $mask;";
-  
-  defvar pattern = !con((intr addr:$dst, addr:$src, i32:$size),
-                        !if(has_ch, (intr i64:$ch, -1), (intr (i64 srcvalue), 0)));
-  defvar pattern_bm = !setdagop(!con(pattern, (intr i16:$mask)), intr_bm);
-
-  def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<[PTX80, SM90]>;
-
-  def _BM : NVPTXInst<(outs), ins_dag_bm, asm_bm, [pattern_bm]>, Requires<[SM100]>;
+// Prints the flag_scope for relaxed memory ordering semantics.
+def MemScopeFlags : Operand<i32> {
+  let PrintMethod = "printMemScope";
 }
-defm CP_ASYNC_BULK_S2G    : CP_ASYNC_BULK_S2G_INTR<has_ch = 0>;
-defm CP_ASYNC_BULK_S2G_CH : CP_ASYNC_BULK_S2G_INTR<has_ch = 1>;
+
+// Matches flag_scope values 0-3 (cta/cluster/gpu/sys) for relaxed memory
+// ordering semantics.
+def async_bulk_scope_imm : TImmLeaf<i32, [{ return Imm >= 0 && Imm <= 3; }]>;
+
+multiclass CP_ASYNC_BULK_S2G_INTR<bit has_ch, bit is_relaxed> {
+  defvar preds = !if(is_relaxed,
+                     [hasCpAsyncBulkRelaxedSupport],
+                     [PTX80, SM90]);
+  defvar preds_bm = !if(is_relaxed,
+                        [hasCpAsyncBulkRelaxedSupport, SM100],
+                        [SM100]);
+
+  defvar Intr =
+    !cast<Intrinsic>("int_nvvm_cp_async_bulk_shared_cta_to_global" #
+                     !if(is_relaxed, "_relaxed", ""));
+  defvar IntrBM =
+    !cast<Intrinsic>("int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask" #
+                     !if(is_relaxed, "_relaxed", ""));
+
+  defvar ins_prefix = !con((ins ADDR:$dst, ADDR:$src, B32:$size),
+                           !if(has_ch, (ins B64:$ch), (ins)));
+  defvar p_prefix = !con((Intr addr:$dst, addr:$src, i32:$size),
+                         !if(has_ch, (Intr i64:$ch, -1),
+                              (Intr (i64 srcvalue), 0)));
+
+  defvar ins_scope = !if(is_relaxed, (ins MemScopeFlags:$flag_scope), (ins));
+  defvar p_scope = !if(is_relaxed, (Intr async_bulk_scope_imm:$flag_scope),
+                       (Intr));
+
+  defvar ins_dag = !con(ins_prefix, ins_scope);
+  defvar ins_dag_bm = !con(ins_prefix, (ins B16:$mask), ins_scope);
+
+  defvar common_arg_asm = " [$dst], [$src], $size" # !if(has_ch, ", $ch", "");
+  defvar asm = CpAsyncBulkStr<0, has_ch, 0, is_relaxed>.S2G
+               # common_arg_asm # ";";
+  defvar asm_bm = CpAsyncBulkStr<0, has_ch, 1, is_relaxed>.S2G
+                  # common_arg_asm # ", $mask;";
+
+  defvar pattern = !con(p_prefix, p_scope);
+  defvar pattern_bm = !setdagop(!con(p_prefix, (Intr i16:$mask), p_scope),
+                                IntrBM);
+
+  def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<preds>;
+
+  def _BM : NVPTXInst<(outs), ins_dag_bm, asm_bm, [pattern_bm]>,
+    Requires<preds_bm>;
+}
+defm CP_ASYNC_BULK_S2G            : CP_ASYNC_BULK_S2G_INTR</*has_ch=*/0, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_S2G_CH         : CP_ASYNC_BULK_S2G_INTR</*has_ch=*/1, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_S2G_RELAXED    : CP_ASYNC_BULK_S2G_INTR</*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_S2G_RELAXED_CH : CP_ASYNC_BULK_S2G_INTR</*has_ch=*/1, /*is_relaxed=*/1>;
 
 def TMAValidateDataFlags : Operand<i32> {
   let PrintMethod = "printTMAValidateDataFlags";
@@ -563,14 +601,6 @@ def tma_validate_data_imm : TImmLeaf<i32, [{
   return Imm == 0 || (Imm >= 1 && Imm <= 5 &&
                       Subtarget->hasFeature(NVPTX::SM107f));
 }]>;
-
-// Prints the flag_scope for relaxed memory ordering semantics.
-def MemScopeFlags : Operand<i32> {
-  let PrintMethod = "printMemScope";
-}
-
-// Matches flag_scope values 0-3 (cta/cluster/gpu/sys) for relaxed memory ordering semantics.
-def async_bulk_scope_imm : TImmLeaf<i32, [{ return Imm >= 0 && Imm <= 3; }]>;
 
 multiclass CP_ASYNC_BULK_G2S_INTR<bit has_mc, bit has_ch, bit is_relaxed> {
   defvar preds = !if(is_relaxed,

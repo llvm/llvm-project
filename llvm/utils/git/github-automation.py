@@ -335,7 +335,8 @@ Please reply to this message to confirm that you have read these policies, espec
 
 ---
 
-### Frequently asked questions
+<details>
+<summary>Frequently asked questions</summary>
 
 **How do I add reviewers?**
 
@@ -350,6 +351,8 @@ If you have not received any comments on your PR after a week, you can request a
 **Are any special GitHub settings required to contribute to LLVM?**
 
 We only require contributors to have a public email address associated with their GitHub commits, see this [section](https://llvm.org/docs/DeveloperPolicy.html#email-addresses) of LLVM Developer Policy for details.
+
+</details>
 
 ---
 
