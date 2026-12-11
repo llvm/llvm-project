@@ -152,6 +152,34 @@ program t
     call acc_set_device_num(0, def)
   end if
 
+  ! acc_device_not_host is the current device type if that is not the host, and
+  ! otherwise the default device type if that is not the host. There is no such
+  ! device if both are the host.
+  do i = 1, size(types)
+    if (acc_get_num_devices(types(i)) > 0) &
+      call acc_set_device_num(acc_get_num_devices(types(i)) - 1, types(i))
+  end do
+  do i = 1, size(types)
+    if (acc_get_num_devices(types(i)) == 0) cycle
+    call acc_set_device_type(types(i))
+    if (types(i) /= acc_device_host) then
+      call expect('not_host is the current type when it is not the host', &
+                  acc_get_device_num(acc_device_not_host) == &
+                  acc_get_num_devices(types(i)) - 1)
+    else if (def /= acc_device_host) then
+      call expect('not_host is the default type when the current is the host', &
+                  acc_get_device_num(acc_device_not_host) == &
+                  acc_get_num_devices(def) - 1)
+    else
+      call expect('not_host has no device if there is only the host', &
+                  acc_get_device_num(acc_device_not_host) == -1)
+    end if
+  end do
+  do i = 1, size(types)
+    if (acc_get_num_devices(types(i)) > 0) call acc_set_device_num(0, types(i))
+  end do
+  call acc_set_device_type(acc_device_default)
+
   call libacctarget_deinit()
   print '(A)', 'PASS'
 end program
