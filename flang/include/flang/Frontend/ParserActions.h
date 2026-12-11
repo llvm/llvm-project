@@ -30,10 +30,6 @@ class Parsing;
 class AllCookedSources;
 } // namespace Fortran::parser
 
-namespace lower::pft {
-class Program;
-} // namespace lower::pft
-
 //=== Frontend Parser helpers ===
 
 namespace Fortran::frontend {

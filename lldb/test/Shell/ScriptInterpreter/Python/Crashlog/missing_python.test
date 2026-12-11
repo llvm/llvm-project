@@ -1,0 +1,30 @@
+# Check that the crashlog wrapper explains that Python 3 is needed when python3
+# can't be run, and otherwise runs the crashlog.py next to it. The wrapper is
+# run through /bin/sh so the test doesn't depend on its file mode.
+
+# RUN: rm -rf %t && mkdir -p %t/empty %t/broken %t/bin %t/fw/macosx %t/usr/bin
+# RUN: printf '#!/bin/sh\nexit 1\n' > %t/broken/python3
+# RUN: printf '#!/bin/sh\necho "python3 $@"\n' > %t/bin/python3
+# RUN: chmod +x %t/broken/python3 %t/bin/python3
+
+# No python3 in PATH.
+# RUN: env PATH=%t/empty not /bin/sh %S/../../../../../examples/python/crashlog 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=MISSING
+
+# A python3 that fails to run, like the macOS /usr/bin/python3 shim when no
+# Python is installed.
+# RUN: env PATH=%t/broken not /bin/sh %S/../../../../../examples/python/crashlog 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=MISSING
+
+# MISSING: error: crashlog requires Python 3, but python3 could not be run.
+# MISSING-NEXT: Install Python 3 and make sure python3 is in your PATH.
+
+# Run through a relative symlink, like Xcode's usr/bin/crashlog, the wrapper
+# runs the crashlog.py next to it with the arguments forwarded.
+# RUN: cp %S/../../../../../examples/python/crashlog %t/fw/macosx/crashlog
+# RUN: touch %t/fw/macosx/crashlog.py
+# RUN: ln -s ../../fw/macosx/crashlog %t/usr/bin/crashlog
+# RUN: env PATH=%t/bin:/usr/bin:/bin /bin/sh %t/usr/bin/crashlog --foo 'bar baz' 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=FOUND
+
+# FOUND: python3 {{.*}}/fw/macosx/crashlog.py --foo bar baz

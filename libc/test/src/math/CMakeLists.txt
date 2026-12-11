@@ -179,6 +179,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.sin
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -207,6 +208,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.sincos
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -2095,6 +2097,18 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  rsqrtbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    rsqrtbf16_test.cpp
+  DEPENDS
+    libc.src.math.rsqrtbf16
+    libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
   sqrtf16_test
   NEED_MPFR
   SUITE
@@ -2448,6 +2462,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.tan
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -3165,6 +3180,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.atan
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -3720,7 +3736,6 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.dmulf128
     libc.src.__support.FPUtil.float128
-    libc.src.__support.FPUtil.fp_bits
     libc.src.stdlib.rand
     libc.src.stdlib.srand
 )
@@ -3781,6 +3796,21 @@ add_fp_unittest(
     DivTest.h
   DEPENDS
     libc.src.math.ddivl
+)
+
+add_fp_unittest(
+  ddivf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    ddivf128_test.cpp
+  HDRS
+    DivTest.h
+  DEPENDS
+    libc.src.math.ddivf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(

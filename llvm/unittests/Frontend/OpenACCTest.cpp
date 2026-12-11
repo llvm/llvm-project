@@ -70,6 +70,7 @@ TEST(OpenACCTest, DirectiveHelpers) {
   EXPECT_EQ(getOpenACCDirectiveKind("dummy"), ACCD_unknown);
   EXPECT_EQ(getOpenACCDirectiveKind("atomic"), ACCD_atomic);
   EXPECT_EQ(getOpenACCDirectiveKind("cache"), ACCD_cache);
+  EXPECT_EQ(getOpenACCDirectiveKind("prefetch"), ACCD_prefetch);
   EXPECT_EQ(getOpenACCDirectiveKind("data"), ACCD_data);
   EXPECT_EQ(getOpenACCDirectiveKind("declare"), ACCD_declare);
   EXPECT_EQ(getOpenACCDirectiveKind("enter data"), ACCD_enter_data);
@@ -92,6 +93,7 @@ TEST(OpenACCTest, DirectiveHelpers) {
 
   EXPECT_EQ(getOpenACCDirectiveName(ACCD_atomic), "atomic");
   EXPECT_EQ(getOpenACCDirectiveName(ACCD_cache), "cache");
+  EXPECT_EQ(getOpenACCDirectiveName(ACCD_prefetch), "prefetch");
   EXPECT_EQ(getOpenACCDirectiveName(ACCD_data), "data");
   EXPECT_EQ(getOpenACCDirectiveName(ACCD_declare), "declare");
   EXPECT_EQ(getOpenACCDirectiveName(ACCD_enter_data), "enter data");
@@ -228,6 +230,7 @@ TEST(OpenACCTest, AllowedClause) {
   using Version = directive::Version;
   expectAllowedClauses(ACCD_atomic, Version(3), {});
   expectAllowedClauses(ACCD_cache, Version(3), {});
+  expectAllowedClauses(ACCD_prefetch, Version(3), {});
   expectAllowedClauses(ACCD_unknown, Version(3), {});
   expectAllowedClauses(ACCD_parallel, Version(0), {}); // Version starts at 1
 
