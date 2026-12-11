@@ -19024,6 +19024,34 @@ void Sema::MarkExpressionAsImmediateEscalating(Expr *E) {
     FI->FoundImmediateEscalatingExpression = true;
 }
 
+/// Whether expressions in the current context can be immediate-escalating
+/// ([expr.const.imm]).
+static bool isImmediateEscalatingContext(const Sema &SemaRef) {
+  return !SemaRef.isUnevaluatedContext() &&
+         !SemaRef.isConstantEvaluatedContext() &&
+         !SemaRef.isImmediateFunctionContext() &&
+         !SemaRef.isCheckingDefaultArgumentOrInitializer() &&
+         !SemaRef.RebuildingImmediateInvocation;
+}
+
+static void recordImmediateConstantExpr(Sema &SemaRef, Expr *E) {
+  assert(isImmediateEscalatingContext(SemaRef) &&
+         "immediate constant expression cannot be immediate-escalating here");
+  SemaRef.ExprEvalContexts.back().ReferenceToConsteval.insert(E);
+}
+
+// An expression or conversion is 'manifestly constant-evaluated' if it is:
+// [...]
+// - the initializer of a variable that is usable in constant expressions or
+//   has constant initialization.
+static bool isInitializerImmediateFunctionContext(const Sema &SemaRef,
+                                                  const VarDecl *VD) {
+  if (!SemaRef.getLangOpts().CPlusPlus23)
+    return false;
+  return VD->isUsableInConstantExpressions(SemaRef.getASTContext()) ||
+         VD->hasConstantInitialization();
+}
+
 ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
   if (isUnevaluatedContext() || !E.isUsable() || !Decl ||
       !Decl->isImmediateFunction() || isAlwaysConstantEvaluatedContext() ||
@@ -19128,8 +19156,10 @@ static void EvaluateAndDiagnoseImmediateInvocation(
       return;
     SemaRef.Diag(CE->getBeginLoc(), diag::err_invalid_consteval_call)
         << FD << FD->isConsteval();
-    if (auto Context =
-            SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
+    if (std::optional<
+            Sema::ExpressionEvaluationContextRecord::InitializationContext>
+            Context =
+                SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
       SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
           << Context->Decl;
       SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
@@ -19148,11 +19178,11 @@ static void RemoveNestedImmediateInvocation(
     SmallVector<Sema::ImmediateInvocationCandidate, 4>::reverse_iterator It) {
   struct ComplexRemove : TreeTransform<ComplexRemove> {
     using Base = TreeTransform<ComplexRemove>;
-    llvm::SmallPtrSetImpl<DeclRefExpr *> &DRSet;
+    llvm::SmallPtrSetImpl<Expr *> &DRSet;
     SmallVector<Sema::ImmediateInvocationCandidate, 4> &IISet;
     SmallVector<Sema::ImmediateInvocationCandidate, 4>::reverse_iterator
         CurrentII;
-    ComplexRemove(Sema &SemaRef, llvm::SmallPtrSetImpl<DeclRefExpr *> &DR,
+    ComplexRemove(Sema &SemaRef, llvm::SmallPtrSetImpl<Expr *> &DR,
                   SmallVector<Sema::ImmediateInvocationCandidate, 4> &II,
                   SmallVector<Sema::ImmediateInvocationCandidate,
                               4>::reverse_iterator Current)
@@ -19255,6 +19285,27 @@ static void RemoveNestedImmediateInvocation(
   }
 }
 
+static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
+  auto *FD = cast<FunctionDecl>(cast<DeclRefExpr>(E)->getDecl());
+  const NamedDecl *ND = FD;
+  if (isLambdaMethod(FD))
+    ND = cast<CXXMethodDecl>(FD)->getParent();
+  SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_consteval_take_address)
+      << ND << isa<CXXRecordDecl>(ND) << FD->isConsteval();
+  if (!FD->getBuiltinID())
+    SemaRef.Diag(ND->getLocation(), diag::note_declared_at);
+  if (std::optional<
+          Sema::ExpressionEvaluationContextRecord::InitializationContext>
+          Context =
+              SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
+    SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
+        << Context->Decl;
+    SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
+  }
+  if (FD->isImmediateEscalating() && !FD->isConsteval())
+    SemaRef.DiagnoseImmediateEscalatingReason(FD);
+}
+
 static void
 HandleImmediateInvocations(Sema &SemaRef,
                            Sema::ExpressionEvaluationContextRecord &Rec) {
@@ -19263,24 +19314,12 @@ HandleImmediateInvocations(Sema &SemaRef,
       Rec.isImmediateFunctionContext() || SemaRef.RebuildingImmediateInvocation)
     return;
 
-  // An expression or conversion is 'manifestly constant-evaluated' if it is:
-  // [...]
-  // - the initializer of a variable that is usable in constant expressions or
-  //   has constant initialization.
-  if (SemaRef.getLangOpts().CPlusPlus23 &&
-      Rec.ExprContext ==
-          Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
+  if (Rec.ExprContext ==
+      Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
     // The declaration is null if the declarator was invalid.
     auto *VD = dyn_cast_if_present<VarDecl>(Rec.ManglingContextDecl);
-    if (VD && (VD->isUsableInConstantExpressions(SemaRef.Context) ||
-               VD->hasConstantInitialization())) {
-      // An expression or conversion is in an 'immediate function context' if it
-      // is potentially evaluated and either:
-      // [...]
-      // - it is a subexpression of a manifestly constant-evaluated expression
-      //   or conversion.
+    if (VD && isInitializerImmediateFunctionContext(SemaRef, VD))
       return;
-    }
   }
 
   /// When we have more than 1 ImmediateInvocationCandidates or previously
@@ -19306,8 +19345,8 @@ HandleImmediateInvocations(Sema &SemaRef,
   } else if (Rec.ImmediateInvocationCandidates.size() == 1 &&
              Rec.ReferenceToConsteval.size()) {
     struct SimpleRemove : DynamicRecursiveASTVisitor {
-      llvm::SmallPtrSetImpl<DeclRefExpr *> &DRSet;
-      SimpleRemove(llvm::SmallPtrSetImpl<DeclRefExpr *> &S) : DRSet(S) {}
+      llvm::SmallPtrSetImpl<Expr *> &DRSet;
+      SimpleRemove(llvm::SmallPtrSetImpl<Expr *> &S) : DRSet(S) {}
       bool VisitDeclRefExpr(DeclRefExpr *E) override {
         DRSet.erase(E);
         return DRSet.size();
@@ -19319,50 +19358,20 @@ HandleImmediateInvocations(Sema &SemaRef,
   for (auto CE : Rec.ImmediateInvocationCandidates)
     if (!CE.getInt())
       EvaluateAndDiagnoseImmediateInvocation(SemaRef, CE);
-  for (auto *DR : Rec.ReferenceToConsteval) {
+  for (Expr *E : Rec.ReferenceToConsteval) {
     // If the expression is immediate escalating, it is not an error;
     // The outer context itself becomes immediate and further errors,
     // if any, will be handled by DiagnoseImmediateEscalatingReason.
-    if (DR->isImmediateEscalating())
+    if (cast<DeclRefExpr>(E)->isImmediateEscalating())
       continue;
-    auto *FD = cast<FunctionDecl>(DR->getDecl());
-    const NamedDecl *ND = FD;
-    if (const auto *MD = dyn_cast<CXXMethodDecl>(ND);
-        MD && (MD->isLambdaStaticInvoker() || isLambdaCallOperator(MD)))
-      ND = MD->getParent();
 
-    // C++23 [expr.const]/p16
-    // An expression or conversion is immediate-escalating if it is not
-    // initially in an immediate function context and it is [...] a
-    // potentially-evaluated id-expression that denotes an immediate function
-    // that is not a subexpression of an immediate invocation.
-    bool ImmediateEscalating = false;
-    bool IsPotentiallyEvaluated =
-        Rec.Context ==
-            Sema::ExpressionEvaluationContext::PotentiallyEvaluated ||
-        Rec.Context ==
-            Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed;
-    if (SemaRef.inTemplateInstantiation() && IsPotentiallyEvaluated)
-      ImmediateEscalating = Rec.InImmediateEscalatingFunctionContext;
-
-    if (!Rec.InImmediateEscalatingFunctionContext ||
-        (SemaRef.inTemplateInstantiation() && !ImmediateEscalating)) {
-      SemaRef.Diag(DR->getBeginLoc(), diag::err_invalid_consteval_take_address)
-          << ND << isa<CXXRecordDecl>(ND) << FD->isConsteval();
-      if (!FD->getBuiltinID())
-        SemaRef.Diag(ND->getLocation(), diag::note_declared_at);
-      if (auto Context =
-              SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
-        SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
-            << Context->Decl;
-        SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
-      }
-      if (FD->isImmediateEscalating() && !FD->isConsteval())
-        SemaRef.DiagnoseImmediateEscalatingReason(FD);
-
-    } else {
-      SemaRef.MarkExpressionAsImmediateEscalating(DR);
-    }
+    // C++26 [expr.const.imm]p3:
+    //   An immediate-escalating expression shall appear only in an
+    //   immediate-escalating function.
+    if (Rec.InImmediateEscalatingFunctionContext)
+      SemaRef.MarkExpressionAsImmediateEscalating(E);
+    else
+      diagnoseInvalidImmediateConstantExpr(SemaRef, E);
   }
 }
 
@@ -21650,14 +21659,10 @@ void Sema::MarkDeclRefReferenced(DeclRefExpr *E, const Expr *Base) {
         !Method->getDevirtualizedMethod(Base, getLangOpts().AppleKext))
       OdrUse = false;
 
-  if (auto *FD = dyn_cast<FunctionDecl>(E->getDecl())) {
-    if (!isUnevaluatedContext() && !isConstantEvaluatedContext() &&
-        !isImmediateFunctionContext() &&
-        !isCheckingDefaultArgumentOrInitializer() &&
-        FD->isImmediateFunction() && !RebuildingImmediateInvocation &&
-        !FD->isDependentContext())
-      ExprEvalContexts.back().ReferenceToConsteval.insert(E);
-  }
+  if (auto *FD = dyn_cast<FunctionDecl>(E->getDecl());
+      FD && isImmediateEscalatingContext(*this) && FD->isImmediateFunction() &&
+      !FD->isDependentContext())
+    recordImmediateConstantExpr(*this, E);
   MarkExprReferenced(*this, E->getLocation(), E->getDecl(), E, OdrUse,
                      RefsMinusAssignments);
 }
