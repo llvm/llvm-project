@@ -810,7 +810,7 @@ define i1 @fcmp_float_ieee_in_ieee_out() #0 {
 ; CHECK-NEXT:    ret i1 true
 ;
 entry:
-  %cmp = fcmp une float 0x3800000000000000, 0x0
+  %cmp = fcmp une float 0x3800000000000000, 0.0
   ret i1 %cmp
 }
 
@@ -830,7 +830,7 @@ define i1 @fcmp_float_pz_in_pz_out() #6 {
 ; CHECK-NEXT:    ret i1 false
 ;
 entry:
-  %cmp = fcmp une float 0x3800000000000000, 0x0
+  %cmp = fcmp une float 0x3800000000000000, 0.0
   ret i1 %cmp
 }
 
@@ -850,7 +850,7 @@ define i1 @fcmp_float_ps_in_ps_out() #7 {
 ; CHECK-NEXT:    ret i1 false
 ;
 entry:
-  %cmp = fcmp une float 0x3800000000000000, 0x0
+  %cmp = fcmp une float 0x3800000000000000, 0.0
   ret i1 %cmp
 }
 

@@ -37,7 +37,7 @@ define float @fsub_nan_op1(float %x) {
 ; CHECK-LABEL: @fsub_nan_op1(
 ; CHECK-NEXT:    ret float +nan(0x80000)
 ;
-  %r = fsub float %x, 0x7FF1000000000000
+  %r = fsub float %x, +snan(0x80000)
   ret float %r
 }
 
