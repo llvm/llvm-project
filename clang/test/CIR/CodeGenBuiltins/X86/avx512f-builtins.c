@@ -1083,3 +1083,21 @@ __m512i test_mm512_shuffle_i64x2(__m512i a, __m512i b) {
   return _mm512_shuffle_i64x2(a, b, 0x4E);
 }
 
+
+__m512 test_mm512_maskz_loadu_ps(__mmask16 __U, void const *__P) {
+  // CIR-LABEL: _mm512_maskz_loadu_ps
+  // CIR: cir.vec.masked_load align(1) %{{.*}}, %{{.*}}, %{{.*}} : !cir.ptr<!cir.float>, <16 x !cir.int<s, 1>>, <16 x !cir.float> -> !cir.vector<16 x !cir.float>
+
+  // LLVM-LABEL: test_mm512_maskz_loadu_ps
+  // LLVM: @llvm.masked.load.v16f32.p0(ptr align 1 %{{.*}}, <16 x i1> %{{.*}}, <16 x float> %{{.*}})
+  return _mm512_maskz_loadu_ps(__U, __P);
+}
+
+__m512i test_mm512_mask_loadu_epi64(__m512i __W, __mmask8 __U, void const *__P) {
+  // CIR-LABEL: _mm512_mask_loadu_epi64
+  // CIR: cir.vec.masked_load align(1) %{{.*}}, %{{.*}}, %{{.*}} : !cir.ptr<!s64i>, <8 x !cir.int<s, 1>>, <8 x !s64i> -> !cir.vector<8 x !s64i>
+
+  // LLVM-LABEL: test_mm512_mask_loadu_epi64
+  // LLVM: @llvm.masked.load.v8i64.p0(ptr align 1 %{{.*}}, <8 x i1> %{{.*}}, <8 x i64> %{{.*}})
+  return _mm512_mask_loadu_epi64(__W, __U, __P);
+}

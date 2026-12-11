@@ -223,6 +223,12 @@ let cppNamespace = "::cir" in {
         return cir::isWeakForLinker($_op.getLinkage());
       }]
       >,
+      InterfaceMethod<"Assign the symbol to a linker partition.",
+      "void", "setSymbolPartition", (ins "llvm::StringRef":$val), [{}],
+      /*defaultImplementation=*/[{
+        $_op.setPartition(val);
+      }]
+      >,
       InterfaceMethod<"",
       "void", "setSection", (ins "mlir::StringAttr":$val), [{}],
       /*defaultImplementation=*/[{

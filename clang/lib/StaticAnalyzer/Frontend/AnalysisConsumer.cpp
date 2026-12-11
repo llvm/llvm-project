@@ -87,7 +87,7 @@ class AnalysisConsumer : public AnalysisASTConsumer,
     AM_Syntax = 0x1,
     AM_Path = 0x2
   };
-  typedef unsigned AnalysisMode;
+  using AnalysisMode = unsigned;
 
   /// Mode of the analyzes while recursively visiting Decls.
   AnalysisMode RecVisitorMode;
@@ -193,13 +193,15 @@ public:
     }
 
     // Create the analyzer component creators.
-    CreateStoreMgr = &CreateRegionStoreManager;
+    CreateStoreMgr = CreateRegionStoreManager;
 
     switch (Opts.AnalysisConstraintsOpt) {
     default:
       llvm_unreachable("Unknown constraint manager.");
-#define ANALYSIS_CONSTRAINTS(NAME, CMDFLAG, DESC, CREATEFN)     \
-      case NAME##Model: CreateConstraintMgr = CREATEFN; break;
+#define ANALYSIS_CONSTRAINTS(NAME, CMDFLAG, DESC, CREATEFN)                    \
+  case NAME##Model:                                                            \
+    CreateConstraintMgr = CREATEFN;                                            \
+    break;
 #include "clang/StaticAnalyzer/Core/Analyses.def"
     }
   }

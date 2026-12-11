@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def OptimizeSharedMemory : Pass<"nvgpu-optimize-shared-memory"> {
+class NVGPUPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::nvgpu";
+}
+
+def OptimizeSharedMemory : NVGPUPass<"nvgpu-optimize-shared-memory"> {
   let summary = "Optimizes accesses to shard memory memrefs in order to reduce bank conflicts.";
   let constructor = "mlir::nvgpu::createOptimizeSharedMemoryPass()";
   let dependentDialects = [

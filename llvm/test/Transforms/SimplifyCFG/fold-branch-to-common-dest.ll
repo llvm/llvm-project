@@ -1296,14 +1296,16 @@ define void @load_derefable_two_preds(i8 %v0, i8 %v1, i8 %v2, ptr dereferenceabl
 ; CHECK-NEXT:    br i1 [[C0]], label [[PRED0:%.*]], label [[PRED1:%.*]]
 ; CHECK:       pred0:
 ; CHECK-NEXT:    [[C3_OLD:%.*]] = icmp eq i8 [[V3_OLD:%.*]], 0
-; CHECK-NEXT:    br i1 [[C3_OLD]], label [[FINAL_LEFT:%.*]], label [[DISPATCH:%.*]]
+; CHECK-NEXT:    [[V3_OLD1:%.*]] = load i8, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[C3_OLD1:%.*]] = icmp eq i8 [[V3_OLD1]], 0
+; CHECK-NEXT:    [[OR_COND1:%.*]] = select i1 [[C3_OLD]], i1 true, i1 [[C3_OLD1]]
+; CHECK-NEXT:    br i1 [[OR_COND1]], label [[FINAL_LEFT:%.*]], label [[FINAL_RIGHT:%.*]]
 ; CHECK:       pred1:
 ; CHECK-NEXT:    [[C2:%.*]] = icmp eq i8 [[V2:%.*]], 0
-; CHECK-NEXT:    br i1 [[C2]], label [[DISPATCH]], label [[FINAL_RIGHT:%.*]]
-; CHECK:       dispatch:
-; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P]], align 1
 ; CHECK-NEXT:    [[C3:%.*]] = icmp eq i8 [[V3]], 0
-; CHECK-NEXT:    br i1 [[C3]], label [[FINAL_LEFT]], label [[FINAL_RIGHT]]
+; CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[C2]], i1 [[C3]], i1 false
+; CHECK-NEXT:    br i1 [[OR_COND]], label [[FINAL_LEFT]], label [[FINAL_RIGHT]]
 ; CHECK:       common.ret:
 ; CHECK-NEXT:    ret void
 ; CHECK:       final_left:
@@ -1334,7 +1336,6 @@ final_right:
   ret void
 }
 
-; Can't speculate, as assume only present in one predecessor.
 define void @load_derefable_two_preds_assume_one(i8 %v0, i8 %v1, i8 %v2, ptr %p) {
 ; CHECK-LABEL: @load_derefable_two_preds_assume_one(
 ; CHECK-NEXT:  entry:
@@ -1343,10 +1344,13 @@ define void @load_derefable_two_preds_assume_one(i8 %v0, i8 %v1, i8 %v2, ptr %p)
 ; CHECK:       pred0:
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 1) ]
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i8 [[V1:%.*]], 0
-; CHECK-NEXT:    br i1 [[C1]], label [[FINAL_LEFT:%.*]], label [[DISPATCH:%.*]]
+; CHECK-NEXT:    [[V4:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[C4:%.*]] = icmp eq i8 [[V4]], 0
+; CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[C1]], i1 true, i1 [[C4]]
+; CHECK-NEXT:    br i1 [[OR_COND]], label [[FINAL_LEFT:%.*]], label [[FINAL_RIGHT:%.*]]
 ; CHECK:       pred1:
 ; CHECK-NEXT:    [[C2:%.*]] = icmp eq i8 [[V2:%.*]], 0
-; CHECK-NEXT:    br i1 [[C2]], label [[DISPATCH]], label [[FINAL_RIGHT:%.*]]
+; CHECK-NEXT:    br i1 [[C2]], label [[DISPATCH:%.*]], label [[FINAL_RIGHT]]
 ; CHECK:       dispatch:
 ; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P]], align 1
 ; CHECK-NEXT:    [[C3:%.*]] = icmp eq i8 [[V3]], 0
@@ -1382,7 +1386,6 @@ final_right:
   ret void
 }
 
-; We should handle this case, but currently don't.
 define void @load_derefable_two_preds_assume_both(i8 %v0, i8 %v1, i8 %v2, ptr %p) {
 ; CHECK-LABEL: @load_derefable_two_preds_assume_both(
 ; CHECK-NEXT:  entry:
@@ -1391,15 +1394,17 @@ define void @load_derefable_two_preds_assume_both(i8 %v0, i8 %v1, i8 %v2, ptr %p
 ; CHECK:       pred0:
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 1) ]
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i8 [[V1:%.*]], 0
-; CHECK-NEXT:    br i1 [[C1]], label [[FINAL_LEFT:%.*]], label [[DISPATCH:%.*]]
+; CHECK-NEXT:    [[V3_OLD:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[C3_OLD:%.*]] = icmp eq i8 [[V3_OLD]], 0
+; CHECK-NEXT:    [[OR_COND1:%.*]] = select i1 [[C1]], i1 true, i1 [[C3_OLD]]
+; CHECK-NEXT:    br i1 [[OR_COND1]], label [[FINAL_LEFT:%.*]], label [[FINAL_RIGHT:%.*]]
 ; CHECK:       pred1:
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P]], i64 1) ]
 ; CHECK-NEXT:    [[C2:%.*]] = icmp eq i8 [[V2:%.*]], 0
-; CHECK-NEXT:    br i1 [[C2]], label [[DISPATCH]], label [[FINAL_RIGHT:%.*]]
-; CHECK:       dispatch:
 ; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P]], align 1
 ; CHECK-NEXT:    [[C3:%.*]] = icmp eq i8 [[V3]], 0
-; CHECK-NEXT:    br i1 [[C3]], label [[FINAL_LEFT]], label [[FINAL_RIGHT]]
+; CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[C2]], i1 [[C3]], i1 false
+; CHECK-NEXT:    br i1 [[OR_COND]], label [[FINAL_LEFT]], label [[FINAL_RIGHT]]
 ; CHECK:       common.ret:
 ; CHECK-NEXT:    ret void
 ; CHECK:       final_left:

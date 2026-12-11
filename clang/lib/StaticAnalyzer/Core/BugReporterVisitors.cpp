@@ -313,10 +313,12 @@ static bool isFunctionMacroExpansion(SourceLocation Loc,
 
 /// \return Whether \c RegionOfInterest was modified at \p N,
 /// where \p ValueAfter is \c RegionOfInterest's value at the end of the
-/// stack frame.
+/// stack frame. \p IsStoreSameAsAfter tells if the store at \p N is the same
+/// as at the end of the stack frame, so the value at \p N is \p ValueAfter.
 static bool wasRegionOfInterestModifiedAt(const SubRegion *RegionOfInterest,
                                           const ExplodedNode *N,
-                                          SVal ValueAfter) {
+                                          SVal ValueAfter,
+                                          bool IsStoreSameAsAfter) {
   ProgramStateRef State = N->getState();
   ProgramStateManager &Mgr = N->getState()->getStateManager();
 
@@ -332,7 +334,8 @@ static bool wasRegionOfInterestModifiedAt(const SubRegion *RegionOfInterest,
         return true;
 
   // SVal after the state is possibly different.
-  SVal ValueAtN = N->getState()->getSVal(RegionOfInterest);
+  SVal ValueAtN = IsStoreSameAsAfter ? ValueAfter
+                                     : N->getState()->getSVal(RegionOfInterest);
   if (!Mgr.getSValBuilder()
            .areEqual(State, ValueAtN, ValueAfter)
            .isConstrainedTrue() &&
@@ -681,9 +684,16 @@ PathDiagnosticPieceRef NoStoreFuncVisitor::maybeEmitNoteForParameters(
 
 bool NoStoreFuncVisitor::wasModifiedBeforeCallExit(
     const ExplodedNode *CurrN, const ExplodedNode *CallExitBeginN) {
-  return ::wasRegionOfInterestModifiedAt(
-      RegionOfInterest, CurrN,
-      CallExitBeginN->getState()->getSVal(RegionOfInterest));
+  // The value of the region only depends on the store, and most nodes of a
+  // stack frame share the store of the call exit, so look it up only once.
+  if (CallExitBeginN != LastCallExitBeginN) {
+    LastCallExitBeginN = CallExitBeginN;
+    ValueAtLastCallExitBegin =
+        CallExitBeginN->getState()->getSVal(RegionOfInterest);
+  }
+  return wasRegionOfInterestModifiedAt(
+      RegionOfInterest, CurrN, ValueAtLastCallExitBegin,
+      CurrN->getState()->getStore() == CallExitBeginN->getState()->getStore());
 }
 
 static llvm::StringLiteral WillBeUsedForACondition =
@@ -834,7 +844,8 @@ public:
       }
     }
 
-    if (wasRegionOfInterestModifiedAt(RegionOfInterest, N, ValueAtDereference))
+    if (wasRegionOfInterestModifiedAt(RegionOfInterest, N, ValueAtDereference,
+                                      /*IsStoreSameAsAfter=*/false))
       WasModified = true;
 
     return nullptr;
@@ -1502,6 +1513,15 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
   // (2) Succ has this binding and is a PostStore node for this region, i.e.
   //     the same binding was re-assigned here.
   if (!StoreSite) {
+    // The value of the region only depends on the store. If the store is
+    // unchanged, the value can't have been updated, so only a re-assignment of
+    // the same value could make this node a store site.
+    if (Succ->getState()->getStore() == Pred->getState()->getStore()) {
+      std::optional<PostStore> PS = Succ->getLocationAs<PostStore>();
+      if (!PS || PS->getLocationValue() != R)
+        return nullptr;
+    }
+
     if (Succ->getState()->getSVal(R) != V)
       return nullptr;
 

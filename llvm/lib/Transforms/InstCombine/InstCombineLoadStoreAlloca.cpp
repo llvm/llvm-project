@@ -1769,6 +1769,13 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
         OtherBr->getSuccessor(1) != StoreBB)
       return false;
 
+    // If StoreBB has the pointer definition, then the pointer's definition runs
+    // again between the two stores, so SI may write a different location than
+    // OtherStore.
+    if (auto *PtrI = dyn_cast<Instruction>(SI.getPointerOperand());
+        PtrI && PtrI->getParent() == StoreBB)
+      return false;
+
     // Okay, we know that OtherBr now goes to Dest and StoreBB, so this is an
     // if/then triangle. See if there is a store to the same ptr as SI that
     // lives in OtherBB.
