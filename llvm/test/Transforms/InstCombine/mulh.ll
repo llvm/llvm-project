@@ -581,3 +581,329 @@ define i16 @different_source_widths_not_half(i6 %a, i4 %b) {
   %shr = lshr i16 %mul, 8
   ret i16 %shr
 }
+
+; (ext(A) * C) and (ext(A) * splat(ext(s))) form [su]mulh like ext(A) * ext(B).
+
+define <8 x i64> @umulh_splat_const(<8 x i32> %a) {
+; CHECK-LABEL: define <8 x i64> @umulh_splat_const(
+; CHECK-SAME: <8 x i32> [[A:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw <8 x i64> [[EA]], splat (i64 3000000000)
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = zext <8 x i32> %a to <8 x i64>
+  %mul = mul <8 x i64> %ea, splat (i64 3000000000)
+  %shr = lshr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
+
+define <4 x i64> @umulh_nonsplat_const(<4 x i32> %a) {
+; CHECK-LABEL: define <4 x i64> @umulh_nonsplat_const(
+; CHECK-SAME: <4 x i32> [[A:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext <4 x i32> [[A]] to <4 x i64>
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw <4 x i64> [[EA]], <i64 3000000000, i64 5, i64 7, i64 4000000000>
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <4 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <4 x i64> [[SHR]]
+;
+  %ea = zext <4 x i32> %a to <4 x i64>
+  %mul = mul <4 x i64> %ea, <i64 3000000000, i64 5, i64 7, i64 4000000000>
+  %shr = lshr <4 x i64> %mul, splat (i64 32)
+  ret <4 x i64> %shr
+}
+
+define <8 x i64> @smulh_splat_const(<8 x i32> %a) {
+; CHECK-LABEL: define <8 x i64> @smulh_splat_const(
+; CHECK-SAME: <8 x i32> [[A:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = sext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    [[MUL:%.*]] = mul nsw <8 x i64> [[EA]], splat (i64 -1000000000)
+; CHECK-NEXT:    [[SHR:%.*]] = ashr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = sext <8 x i32> %a to <8 x i64>
+  %mul = mul <8 x i64> %ea, splat (i64 -1000000000)
+  %shr = ashr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
+
+; Negative test: the constant does not fit in 32 unsigned bits.
+define i64 @umulh_const_too_wide(i32 %a) {
+; CHECK-LABEL: define i64 @umulh_const_too_wide(
+; CHECK-SAME: i32 [[A:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext i32 [[A]] to i64
+; CHECK-NEXT:    ret i64 [[EA]]
+;
+  %ea = zext i32 %a to i64
+  %mul = mul i64 %ea, 4294967297
+  %shr = lshr i64 %mul, 32
+  ret i64 %shr
+}
+
+; Negative test: the constant does not fit in 32 signed bits.
+define i64 @smulh_const_too_wide(i32 %a) {
+; CHECK-LABEL: define i64 @smulh_const_too_wide(
+; CHECK-SAME: i32 [[A:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = sext i32 [[A]] to i64
+; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i64 [[EA]], 3000000000
+; CHECK-NEXT:    [[SHR:%.*]] = ashr i64 [[MUL]], 32
+; CHECK-NEXT:    ret i64 [[SHR]]
+;
+  %ea = sext i32 %a to i64
+  %mul = mul i64 %ea, 3000000000
+  %shr = ashr i64 %mul, 32
+  ret i64 %shr
+}
+
+define <8 x i64> @umulh_splat(<8 x i32> %a, i32 %s) {
+; CHECK-LABEL: define <8 x i64> @umulh_splat(
+; CHECK-SAME: <8 x i32> [[A:%.*]], i32 [[S:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    [[ES:%.*]] = zext i32 [[S]] to i64
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i64> poison, i64 [[ES]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i64> [[INS]], <8 x i64> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw <8 x i64> [[SPL]], [[EA]]
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = zext <8 x i32> %a to <8 x i64>
+  %es = zext i32 %s to i64
+  %ins = insertelement <8 x i64> poison, i64 %es, i64 0
+  %spl = shufflevector <8 x i64> %ins, <8 x i64> poison, <8 x i32> zeroinitializer
+  %mul = mul <8 x i64> %spl, %ea
+  %shr = lshr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
+
+define <8 x i64> @smulh_splat(<8 x i32> %a, i32 %s) {
+; CHECK-LABEL: define <8 x i64> @smulh_splat(
+; CHECK-SAME: <8 x i32> [[A:%.*]], i32 [[S:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = sext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    [[ES:%.*]] = sext i32 [[S]] to i64
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i64> poison, i64 [[ES]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i64> [[INS]], <8 x i64> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[MUL:%.*]] = mul <8 x i64> [[SPL]], [[EA]]
+; CHECK-NEXT:    [[SHR:%.*]] = ashr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = sext <8 x i32> %a to <8 x i64>
+  %es = sext i32 %s to i64
+  %ins = insertelement <8 x i64> poison, i64 %es, i64 0
+  %spl = shufflevector <8 x i64> %ins, <8 x i64> poison, <8 x i32> zeroinitializer
+  %mul = mul <8 x i64> %ea, %spl
+  %shr = ashr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
+
+; Negative test: the splat is extended differently.
+define <8 x i64> @mulh_splat_mixed_ext(<8 x i32> %a, i32 %s) {
+; CHECK-LABEL: define <8 x i64> @mulh_splat_mixed_ext(
+; CHECK-SAME: <8 x i32> [[A:%.*]], i32 [[S:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    [[ES:%.*]] = sext i32 [[S]] to i64
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i64> poison, i64 [[ES]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i64> [[INS]], <8 x i64> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[MUL:%.*]] = mul <8 x i64> [[SPL]], [[EA]]
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = zext <8 x i32> %a to <8 x i64>
+  %es = sext i32 %s to i64
+  %ins = insertelement <8 x i64> poison, i64 %es, i64 0
+  %spl = shufflevector <8 x i64> %ins, <8 x i64> poison, <8 x i32> zeroinitializer
+  %mul = mul <8 x i64> %ea, %spl
+  %shr = lshr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
+
+; The splat scalar is extended from a narrower type.
+define <8 x i64> @umulh_splat_narrow_ext(<8 x i32> %a, i16 %s) {
+; CHECK-LABEL: define <8 x i64> @umulh_splat_narrow_ext(
+; CHECK-SAME: <8 x i32> [[A:%.*]], i16 [[S:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    [[ES:%.*]] = zext i16 [[S]] to i64
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i64> poison, i64 [[ES]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i64> [[INS]], <8 x i64> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw <8 x i64> [[SPL]], [[EA]]
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = zext <8 x i32> %a to <8 x i64>
+  %es = zext i16 %s to i64
+  %ins = insertelement <8 x i64> poison, i64 %es, i64 0
+  %spl = shufflevector <8 x i64> %ins, <8 x i64> poison, <8 x i32> zeroinitializer
+  %mul = mul <8 x i64> %ea, %spl
+  %shr = lshr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
+
+; The splat of a loop-invariant extended scalar is in another block.
+define void @umulh_splat_other_block(ptr %p, i32 %s, i64 %n) {
+; CHECK-LABEL: define void @umulh_splat_other_block(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[S:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[ES:%.*]] = zext i32 [[S]] to i64
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i64> poison, i64 [[ES]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i64> [[INS]], <8 x i64> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [32 x i8], ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[V:%.*]] = load <8 x i32>, ptr [[GEP]], align 32
+; CHECK-NEXT:    [[EV:%.*]] = zext <8 x i32> [[V]] to <8 x i64>
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw <8 x i64> [[SPL]], [[EV]]
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc nuw <8 x i64> [[SHR]] to <8 x i32>
+; CHECK-NEXT:    store <8 x i32> [[TMP0]], ptr [[GEP]], align 32
+; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %es = zext i32 %s to i64
+  %ins = insertelement <8 x i64> poison, i64 %es, i64 0
+  %spl = shufflevector <8 x i64> %ins, <8 x i64> poison, <8 x i32> zeroinitializer
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %gep = getelementptr <8 x i32>, ptr %p, i64 %i
+  %v = load <8 x i32>, ptr %gep
+  %ev = zext <8 x i32> %v to <8 x i64>
+  %mul = mul <8 x i64> %spl, %ev
+  %shr = lshr <8 x i64> %mul, splat (i64 32)
+  %t = trunc <8 x i64> %shr to <8 x i32>
+  store <8 x i32> %t, ptr %gep
+  %i.next = add i64 %i, 1
+  %done = icmp eq i64 %i.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Chains of 64x64 multiply-highs: the outer multiply's operand becomes an
+; extend once the inner one is folded.
+define <8 x i64> @umulh_chain_const(<8 x i64> %a) {
+; CHECK-LABEL: define <8 x i64> @umulh_chain_const(
+; CHECK-SAME: <8 x i64> [[A:%.*]]) {
+; CHECK-NEXT:    [[AZ:%.*]] = zext <8 x i64> [[A]] to <8 x i128>
+; CHECK-NEXT:    [[M:%.*]] = mul nuw <8 x i128> [[AZ]], splat (i128 12297829382473034411)
+; CHECK-NEXT:    [[H:%.*]] = lshr <8 x i128> [[M]], splat (i128 64)
+; CHECK-NEXT:    [[M2:%.*]] = mul nuw <8 x i128> [[H]], splat (i128 14757395258967641293)
+; CHECK-NEXT:    [[H2:%.*]] = lshr <8 x i128> [[M2]], splat (i128 64)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw <8 x i128> [[H2]] to <8 x i64>
+; CHECK-NEXT:    ret <8 x i64> [[TMP2]]
+;
+  %az = zext <8 x i64> %a to <8 x i128>
+  %m = mul <8 x i128> %az, splat (i128 12297829382473034411)
+  %h = lshr <8 x i128> %m, splat (i128 64)
+  %m2 = mul <8 x i128> %h, splat (i128 14757395258967641293)
+  %h2 = lshr <8 x i128> %m2, splat (i128 64)
+  %t = trunc <8 x i128> %h2 to <8 x i64>
+  ret <8 x i64> %t
+}
+
+define <8 x i64> @umulh_chain_splat(<8 x i64> %a, i64 %s, i64 %u) {
+; CHECK-LABEL: define <8 x i64> @umulh_chain_splat(
+; CHECK-SAME: <8 x i64> [[A:%.*]], i64 [[S:%.*]], i64 [[U:%.*]]) {
+; CHECK-NEXT:    [[AZ:%.*]] = zext <8 x i64> [[A]] to <8 x i128>
+; CHECK-NEXT:    [[SZ:%.*]] = zext i64 [[S]] to i128
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i128> poison, i128 [[SZ]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i128> [[INS]], <8 x i128> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[M:%.*]] = mul nuw <8 x i128> [[SPL]], [[AZ]]
+; CHECK-NEXT:    [[H:%.*]] = lshr <8 x i128> [[M]], splat (i128 64)
+; CHECK-NEXT:    [[UZ:%.*]] = zext i64 [[U]] to i128
+; CHECK-NEXT:    [[INS2:%.*]] = insertelement <8 x i128> poison, i128 [[UZ]], i64 0
+; CHECK-NEXT:    [[SPL2:%.*]] = shufflevector <8 x i128> [[INS2]], <8 x i128> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[M2:%.*]] = mul nuw <8 x i128> [[H]], [[SPL2]]
+; CHECK-NEXT:    [[H2:%.*]] = lshr <8 x i128> [[M2]], splat (i128 64)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw <8 x i128> [[H2]] to <8 x i64>
+; CHECK-NEXT:    ret <8 x i64> [[TMP2]]
+;
+  %az = zext <8 x i64> %a to <8 x i128>
+  %sz = zext i64 %s to i128
+  %ins = insertelement <8 x i128> poison, i128 %sz, i64 0
+  %spl = shufflevector <8 x i128> %ins, <8 x i128> poison, <8 x i32> zeroinitializer
+  %m = mul <8 x i128> %az, %spl
+  %h = lshr <8 x i128> %m, splat (i128 64)
+  %uz = zext i64 %u to i128
+  %ins2 = insertelement <8 x i128> poison, i128 %uz, i64 0
+  %spl2 = shufflevector <8 x i128> %ins2, <8 x i128> poison, <8 x i32> zeroinitializer
+  %m2 = mul <8 x i128> %h, %spl2
+  %h2 = lshr <8 x i128> %m2, splat (i128 64)
+  %t = trunc <8 x i128> %h2 to <8 x i64>
+  ret <8 x i64> %t
+}
+
+; A narrower source is extended to half the multiply width first.
+define i32 @umulh_narrow_const(i8 %a) {
+; CHECK-LABEL: define i32 @umulh_narrow_const(
+; CHECK-SAME: i8 [[A:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext i8 [[A]] to i32
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw i32 [[EA]], 300
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i32 [[MUL]], 16
+; CHECK-NEXT:    ret i32 [[SHR]]
+;
+  %ea = zext i8 %a to i32
+  %mul = mul i32 %ea, 300
+  %shr = lshr i32 %mul, 16
+  ret i32 %shr
+}
+
+define i32 @smulh_narrow_first(i8 %a, i16 %b) {
+; CHECK-LABEL: define i32 @smulh_narrow_first(
+; CHECK-SAME: i8 [[A:%.*]], i16 [[B:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i8 [[A]] to i16
+; CHECK-NEXT:    [[TMP2:%.*]] = call i16 @llvm.smulh.i16(i16 [[TMP1]], i16 [[B]])
+; CHECK-NEXT:    [[SHR:%.*]] = sext i16 [[TMP2]] to i32
+; CHECK-NEXT:    ret i32 [[SHR]]
+;
+  %ea = sext i8 %a to i32
+  %eb = sext i16 %b to i32
+  %mul = mul i32 %ea, %eb
+  %shr = ashr i32 %mul, 16
+  ret i32 %shr
+}
+
+; Negative tests: the narrower source's extend has other uses.
+define i32 @umulh_narrow_const_multiuse(i8 %a, ptr %p) {
+; CHECK-LABEL: define i32 @umulh_narrow_const_multiuse(
+; CHECK-SAME: i8 [[A:%.*]], ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext i8 [[A]] to i32
+; CHECK-NEXT:    store i32 [[EA]], ptr [[P]], align 4
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw i32 [[EA]], 300
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i32 [[MUL]], 16
+; CHECK-NEXT:    ret i32 [[SHR]]
+;
+  %ea = zext i8 %a to i32
+  store i32 %ea, ptr %p
+  %mul = mul i32 %ea, 300
+  %shr = lshr i32 %mul, 16
+  ret i32 %shr
+}
+
+define <8 x i64> @umulh_splat_narrow_ext_multiuse(<8 x i32> %a, i16 %s, ptr %p, ptr %q) {
+; CHECK-LABEL: define <8 x i64> @umulh_splat_narrow_ext_multiuse(
+; CHECK-SAME: <8 x i32> [[A:%.*]], i16 [[S:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext <8 x i32> [[A]] to <8 x i64>
+; CHECK-NEXT:    store <8 x i64> [[EA]], ptr [[P]], align 64
+; CHECK-NEXT:    [[ES:%.*]] = zext i16 [[S]] to i64
+; CHECK-NEXT:    store i64 [[ES]], ptr [[Q]], align 4
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <8 x i64> poison, i64 [[ES]], i64 0
+; CHECK-NEXT:    [[SPL:%.*]] = shufflevector <8 x i64> [[INS]], <8 x i64> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw <8 x i64> [[SPL]], [[EA]]
+; CHECK-NEXT:    [[SHR:%.*]] = lshr <8 x i64> [[MUL]], splat (i64 32)
+; CHECK-NEXT:    ret <8 x i64> [[SHR]]
+;
+  %ea = zext <8 x i32> %a to <8 x i64>
+  store <8 x i64> %ea, ptr %p
+  %es = zext i16 %s to i64
+  store i64 %es, ptr %q
+  %ins = insertelement <8 x i64> poison, i64 %es, i64 0
+  %spl = shufflevector <8 x i64> %ins, <8 x i64> poison, <8 x i32> zeroinitializer
+  %mul = mul <8 x i64> %ea, %spl
+  %shr = lshr <8 x i64> %mul, splat (i64 32)
+  ret <8 x i64> %shr
+}
