@@ -778,6 +778,7 @@ bool VPInstruction::inferGeneratesSingleScalar() const {
   switch (Opcode) {
   case Instruction::Freeze:
   case Instruction::ICmp:
+  case Instruction::FCmp:
   case Instruction::Select:
   case VPInstruction::BranchOnCond:
   case VPInstruction::BranchOnTwoConds:

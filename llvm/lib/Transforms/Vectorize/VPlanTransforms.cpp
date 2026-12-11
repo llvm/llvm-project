@@ -5040,6 +5040,19 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
     return std::nullopt;
   };
 
+  auto FindCoupledReduction = [](VPValue *Cond) -> VPReductionPHIRecipe * {
+    VPValue *LHS, *RHS;
+    if (!match(Cond, m_Cmp(m_VPValue(LHS), m_VPValue(RHS))))
+      return nullptr;
+    for (VPValue *V : {LHS, RHS})
+      if (auto *Rdx = dyn_cast<VPReductionPHIRecipe>(V);
+          Rdx && Rdx->hasUsesOutsideReductionChain() &&
+          RecurrenceDescriptor::isMinMaxRecurrenceKind(
+              Rdx->getRecurrenceKind()))
+        return Rdx;
+    return nullptr;
+  };
+
   VPValue *HeaderMask = VectorLoopRegion->getHeaderMask();
   for (VPRecipeBase &Phi :
        make_early_inc_range(VectorLoopRegion->getEntryBasicBlock()->phis())) {
@@ -5075,19 +5088,13 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
 
     // Check if FindLastExpression is a simple expression of a widened IV. If
     // so, we can track the underlying IV instead and sink the expression.
+    auto *CoupledReduction = FindCoupledReduction(Cond);
     auto *IVOfExpressionToSink = getExpressionIV(FindLastExpression);
     // A coupled argmin/argmax reconstructs the selected index itself. Keep an
     // additive offset in the loop so handleMultiUseReductions can see it.
-    if (IVOfExpressionToSink &&
+    if (CoupledReduction && IVOfExpressionToSink &&
         match(FindLastExpression,
-              m_c_Add(m_Specific(IVOfExpressionToSink), m_VPValue())) &&
-        match(Cond, m_Cmp(m_VPValue(), m_VPValue())) &&
-        any_of(Cond->getDefiningRecipe()->operands(), [](VPValue *V) {
-          auto *Rdx = dyn_cast<VPReductionPHIRecipe>(V);
-          return Rdx && Rdx->hasUsesOutsideReductionChain() &&
-                 RecurrenceDescriptor::isMinMaxRecurrenceKind(
-                     Rdx->getRecurrenceKind());
-        }))
+              m_c_Add(m_Specific(IVOfExpressionToSink), m_VPValue())))
       IVOfExpressionToSink = nullptr;
     const SCEV *IVSCEV = vputils::getSCEVExprForVPValue(
         IVOfExpressionToSink ? IVOfExpressionToSink : FindLastExpression, PSE,
@@ -5141,6 +5148,12 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
         UseSigned = true;
       else if (AR->hasNoUnsignedWrap())
         UseSigned = false;
+      else if (!UseMax && AR->hasNoSelfWrap() && CoupledReduction &&
+               RecurrenceDescriptor::isFPMinMaxRecurrenceKind(
+                   CoupledReduction->getRecurrenceKind()))
+        // The coupled FP reduction tracks the canonical induction and does
+        // not depend on the signedness of the original index.
+        UseSigned = true;
       else
         continue;
     }
