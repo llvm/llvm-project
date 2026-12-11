@@ -1384,51 +1384,6 @@ bool HexagonInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
       MBB.erase(MI);
       return true;
     }
-    case Hexagon::PS_vmulw: {
-      // Expand a 64-bit vector multiply into 2 32-bit scalar multiplies.
-      Register DstReg = MI.getOperand(0).getReg();
-      Register Src1Reg = MI.getOperand(1).getReg();
-      Register Src2Reg = MI.getOperand(2).getReg();
-      Register Src1SubHi = HRI.getSubReg(Src1Reg, Hexagon::isub_hi);
-      Register Src1SubLo = HRI.getSubReg(Src1Reg, Hexagon::isub_lo);
-      Register Src2SubHi = HRI.getSubReg(Src2Reg, Hexagon::isub_hi);
-      Register Src2SubLo = HRI.getSubReg(Src2Reg, Hexagon::isub_lo);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_mpyi),
-              HRI.getSubReg(DstReg, Hexagon::isub_hi))
-          .addReg(Src1SubHi)
-          .addReg(Src2SubHi);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_mpyi),
-              HRI.getSubReg(DstReg, Hexagon::isub_lo))
-          .addReg(Src1SubLo)
-          .addReg(Src2SubLo);
-      MBB.erase(MI);
-      return true;
-    }
-    case Hexagon::PS_vmulw_acc: {
-      // Expand 64-bit vector multiply with addition into 2 scalar multiplies.
-      Register DstReg = MI.getOperand(0).getReg();
-      Register Src1Reg = MI.getOperand(1).getReg();
-      Register Src2Reg = MI.getOperand(2).getReg();
-      Register Src3Reg = MI.getOperand(3).getReg();
-      Register Src1SubHi = HRI.getSubReg(Src1Reg, Hexagon::isub_hi);
-      Register Src1SubLo = HRI.getSubReg(Src1Reg, Hexagon::isub_lo);
-      Register Src2SubHi = HRI.getSubReg(Src2Reg, Hexagon::isub_hi);
-      Register Src2SubLo = HRI.getSubReg(Src2Reg, Hexagon::isub_lo);
-      Register Src3SubHi = HRI.getSubReg(Src3Reg, Hexagon::isub_hi);
-      Register Src3SubLo = HRI.getSubReg(Src3Reg, Hexagon::isub_lo);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_maci),
-              HRI.getSubReg(DstReg, Hexagon::isub_hi))
-          .addReg(Src1SubHi)
-          .addReg(Src2SubHi)
-          .addReg(Src3SubHi);
-      BuildMI(MBB, MI, MI.getDebugLoc(), get(Hexagon::M2_maci),
-              HRI.getSubReg(DstReg, Hexagon::isub_lo))
-          .addReg(Src1SubLo)
-          .addReg(Src2SubLo)
-          .addReg(Src3SubLo);
-      MBB.erase(MI);
-      return true;
-    }
     case Hexagon::PS_pselect: {
       const MachineOperand &Op0 = MI.getOperand(0);
       const MachineOperand &Op1 = MI.getOperand(1);

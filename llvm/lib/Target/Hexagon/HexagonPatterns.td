@@ -2074,10 +2074,20 @@ def: Pat<(fma F32:$Rs, F32:$Rt, F32:$Rx),
 def: Pat<(fma (fneg F32:$Rs), F32:$Rt, F32:$Rx),
          (F2_sffms F32:$Rx, F32:$Rs, F32:$Rt)>;
 
+// v2i32 mul: Hexagon has no single-instruction v2i32 multiply, so lower a
+// v2i32 mul that did not match one of the halfword patterns (vmpyh / vmac2)
+// as two scalar M2_mpyi on the low and high words, combined back into a
+// register pair. Both can issue in the same packet. The mul-then-add form
+// becomes two M2_maci. Doing this at ISel, rather than through a pseudo
+// that is expanded after register allocation, lets the passes in between
+// see the real instructions, and lets ISel pick the immediate forms when
+// one operand is a constant.
 def: Pat<(mul V2I32:$Rs, V2I32:$Rt),
-         (PS_vmulw V2I32:$Rs, V2I32:$Rt)>;
+         (Combinew (M2_mpyi (HiReg $Rs), (HiReg $Rt)),
+                   (M2_mpyi (LoReg $Rs), (LoReg $Rt)))>;
 def: Pat<(add V2I32:$Rx, (mul V2I32:$Rs, V2I32:$Rt)),
-         (PS_vmulw_acc V2I32:$Rx, V2I32:$Rs, V2I32:$Rt)>;
+         (Combinew (M2_maci (HiReg $Rx), (HiReg $Rs), (HiReg $Rt)),
+                   (M2_maci (LoReg $Rx), (LoReg $Rs), (LoReg $Rt)))>;
 
 // Add/subtract two v4i8: Hexagon does not have an insn for this one, so
 // we use the double add v8i8, and use only the low part of the result.

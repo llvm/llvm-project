@@ -11,8 +11,6 @@ class HexagonV55PseudoItin {
   list<InstrItinData> V55PseudoItin_list = [
     InstrItinData<PSEUDO, [InstrStage<1, [SLOT0, SLOT1, SLOT2, SLOT3]>],
                           [1, 1, 1]>,
-    InstrItinData<PSEUDOM, [InstrStage<1, [SLOT2, SLOT3], 0>,
-                            InstrStage<1, [SLOT2, SLOT3]>], [1, 1, 1]>,
     InstrItinData<DUPLEX,     [InstrStage<1, [SLOT0]>], [1, 1, 1]>,
     InstrItinData<tc_ENDLOOP, [InstrStage<1, [SLOT_ENDLOOP]>], [2]>
   ];
