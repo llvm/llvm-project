@@ -51,16 +51,13 @@ void default_mapper() {
 
   // CK34-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
   // CK34-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK34-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+  // CK34-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
   // CK34-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK34-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
+  // CK34-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
   // CK34-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK34-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
+  // CK34-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
   // CK34-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 7
   // CK34-DAG: store ptr [[MF:%.+]], ptr [[MARG]]
-  // CK34-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-  // CK34-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-  // CK34-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
 
   // pass TARGET_PARAM {&s, &s, ((void*)(&s+1)-(void*)&s)}
 
@@ -152,16 +149,13 @@ void default_mapper() {
 
   // CK34-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
   // CK34-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK34-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+  // CK34-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
   // CK34-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK34-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
+  // CK34-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
   // CK34-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK34-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
+  // CK34-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
   // CK34-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 7
   // CK34-DAG: store ptr [[MF:%.+]], ptr [[MARG]]
-  // CK34-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-  // CK34-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-  // CK34-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
 
   // pass TARGET_PARAM {&s, &s, ((void*)(&s+1)-(void*)&s)}
 
