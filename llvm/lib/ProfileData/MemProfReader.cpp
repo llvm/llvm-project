@@ -10,7 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <type_traits>
 
@@ -69,20 +71,33 @@ Error checkBuffer(const MemoryBuffer &Buffer) {
   uint64_t TotalSize = 0;
   const char *Next = Buffer.getBufferStart();
   while (Next < Buffer.getBufferEnd()) {
-    const auto *H = reinterpret_cast<const Header *>(Next);
+    const size_t Remaining = static_cast<size_t>(Buffer.getBufferEnd() - Next);
+    if (Remaining < sizeof(Header))
+      return make_error<InstrProfError>(instrprof_error::truncated);
+
+    Header H;
+    std::memcpy(&H, Next, sizeof(Header));
 
     // Check if the version in header is among the supported versions.
     bool IsSupported = false;
     for (auto SupportedVersion : MEMPROF_RAW_SUPPORTED_VERSIONS) {
-      if (H->Version == SupportedVersion)
+      if (H.Version == SupportedVersion)
         IsSupported = true;
     }
     if (!IsSupported) {
       return make_error<InstrProfError>(instrprof_error::unsupported_version);
     }
 
-    TotalSize += H->TotalSize;
-    Next += H->TotalSize;
+    if (H.TotalSize < sizeof(Header) || H.TotalSize > Remaining)
+      return make_error<InstrProfError>(instrprof_error::malformed);
+
+    if (H.SegmentOffset < sizeof(Header) || H.SegmentOffset > H.TotalSize ||
+        H.MIBOffset < sizeof(Header) || H.MIBOffset > H.TotalSize ||
+        H.StackOffset < sizeof(Header) || H.StackOffset > H.TotalSize)
+      return make_error<InstrProfError>(instrprof_error::malformed);
+
+    TotalSize += H.TotalSize;
+    Next += H.TotalSize;
   }
 
   if (Buffer.getBufferSize() != TotalSize) {
@@ -91,58 +106,105 @@ Error checkBuffer(const MemoryBuffer &Buffer) {
   return Error::success();
 }
 
-llvm::SmallVector<SegmentEntry> readSegmentEntries(const char *Ptr) {
+Expected<llvm::SmallVector<SegmentEntry>> readSegmentEntries(const char *Ptr,
+                                                             const char *End) {
   using namespace support;
 
+  if (static_cast<size_t>(End - Ptr) < sizeof(uint64_t))
+    return make_error<InstrProfError>(instrprof_error::truncated);
+
   const uint64_t NumItemsToRead =
-      endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
+      endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+  static_assert(sizeof(SegmentEntry) ==
+                    4 * sizeof(uint64_t) + MEMPROF_BUILDID_MAX_SIZE,
+                "Unexpected SegmentEntry layout");
+  if (NumItemsToRead > static_cast<size_t>(End - Ptr) / sizeof(SegmentEntry))
+    return make_error<InstrProfError>(instrprof_error::truncated);
+
   llvm::SmallVector<SegmentEntry> Items;
+  Items.reserve(NumItemsToRead);
   for (uint64_t I = 0; I < NumItemsToRead; I++) {
-    Items.push_back(*reinterpret_cast<const SegmentEntry *>(
-        Ptr + I * sizeof(SegmentEntry)));
+    const uint64_t Start =
+        endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+    const uint64_t SegEnd =
+        endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+    const uint64_t Offset =
+        endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+    const uint64_t BuildIdSize =
+        endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+    if (BuildIdSize > MEMPROF_BUILDID_MAX_SIZE)
+      return make_error<InstrProfError>(instrprof_error::malformed);
+
+    SegmentEntry Entry(Start, SegEnd, Offset);
+    Entry.BuildIdSize = BuildIdSize;
+    std::memcpy(Entry.BuildId, Ptr, BuildIdSize);
+    Ptr += MEMPROF_BUILDID_MAX_SIZE;
+    Items.push_back(Entry);
   }
   return Items;
 }
 
-llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>
-readMemInfoBlocksV3(const char *Ptr) {
+Expected<llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>>
+readMemInfoBlocksV3(const char *Ptr, const char *End) {
   using namespace support;
+
+  if (static_cast<size_t>(End - Ptr) < sizeof(uint64_t))
+    return make_error<InstrProfError>(instrprof_error::truncated);
 
   const uint64_t NumItemsToRead =
       endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+  constexpr size_t V3MibSize = MEMPROF_V3_MIB_SIZE;
+  constexpr size_t EntrySize = sizeof(uint64_t) + V3MibSize;
+  static_assert(V3MibSize <= sizeof(MemInfoBlock),
+                "V3 MIB size exceeds MemInfoBlock");
+  if (NumItemsToRead > static_cast<size_t>(End - Ptr) / EntrySize)
+    return make_error<InstrProfError>(instrprof_error::truncated);
 
   llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>> Items;
+  Items.reserve(NumItemsToRead);
   for (uint64_t I = 0; I < NumItemsToRead; I++) {
     const uint64_t Id =
         endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
 
-    // We cheat a bit here and remove the const from cast to set the
-    // Histogram Pointer to newly allocated buffer. We also cheat, since V3 and
-    // V4 do not have the same fields. V3 is missing AccessHistogramSize and
-    // AccessHistogram. This means we read "dirty" data in here, but it should
-    // not segfault, since there will be callstack data placed after this in the
-    // binary format.
-    MemInfoBlock MIB = *reinterpret_cast<const MemInfoBlock *>(Ptr);
-    // Overwrite dirty data.
+    MemInfoBlock MIB;
+    std::memcpy(&MIB, Ptr, V3MibSize);
     MIB.AccessHistogramSize = 0;
     MIB.AccessHistogram = 0;
 
     Items.push_back({Id, MIB});
     // Only increment by the size of MIB in V3.
-    Ptr += MEMPROF_V3_MIB_SIZE;
+    Ptr += V3MibSize;
   }
   return Items;
 }
 
-llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>
-readMemInfoBlocksCommon(const char *Ptr, bool IsHistogramEncoded = false) {
+Expected<llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>>
+readMemInfoBlocksCommon(const char *Ptr, const char *End,
+                        bool IsHistogramEncoded = false) {
   using namespace support;
+
+  if (static_cast<size_t>(End - Ptr) < sizeof(uint64_t))
+    return make_error<InstrProfError>(instrprof_error::truncated);
 
   const uint64_t NumItemsToRead =
       endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+  constexpr size_t MinEntrySize = sizeof(uint64_t) + sizeof(MemInfoBlock);
+  if (NumItemsToRead > static_cast<size_t>(End - Ptr) / MinEntrySize)
+    return make_error<InstrProfError>(instrprof_error::truncated);
 
   llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>> Items;
+  Items.reserve(NumItemsToRead);
+  auto FreeHistograms = [&]() {
+    for (auto &[_, Item] : Items) {
+      if (Item.AccessHistogramSize > 0)
+        free((void *)Item.AccessHistogram);
+    }
+  };
   for (uint64_t I = 0; I < NumItemsToRead; I++) {
+    if (static_cast<size_t>(End - Ptr) < MinEntrySize) {
+      FreeHistograms();
+      return make_error<InstrProfError>(instrprof_error::truncated);
+    }
     const uint64_t Id =
         endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
 
@@ -181,9 +243,20 @@ readMemInfoBlocksCommon(const char *Ptr, bool IsHistogramEncoded = false) {
 #undef READ_MIB_FIELD
 
     if (MIB.AccessHistogramSize > 0) {
+      const size_t HistEntrySize =
+          IsHistogramEncoded ? sizeof(uint16_t) : sizeof(uint64_t);
+      if (MIB.AccessHistogramSize >
+          static_cast<size_t>(End - Ptr) / HistEntrySize) {
+        FreeHistograms();
+        return make_error<InstrProfError>(instrprof_error::truncated);
+      }
       // The in-memory representation uses uint64_t for histogram entries.
       MIB.AccessHistogram =
           (uintptr_t)malloc(MIB.AccessHistogramSize * sizeof(uint64_t));
+      if (!MIB.AccessHistogram) {
+        FreeHistograms();
+        return make_error<InstrProfError>(instrprof_error::malformed);
+      }
       for (uint64_t J = 0; J < MIB.AccessHistogramSize; J++) {
         if (!IsHistogramEncoded) {
           ((uint64_t *)MIB.AccessHistogram)[J] =
@@ -197,43 +270,55 @@ readMemInfoBlocksCommon(const char *Ptr, bool IsHistogramEncoded = false) {
           ((uint64_t *)MIB.AccessHistogram)[J] = decodeHistogramCount(Val);
         }
       }
+    } else {
+      // Never retain an untrusted pointer value read from the raw profile.
+      MIB.AccessHistogram = 0;
     }
     Items.push_back({Id, MIB});
   }
   return Items;
 }
 
-llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>
-readMemInfoBlocksV4(const char *Ptr) {
-  return readMemInfoBlocksCommon(Ptr);
+Expected<llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>>
+readMemInfoBlocksV4(const char *Ptr, const char *End) {
+  return readMemInfoBlocksCommon(Ptr, End);
 }
 
-llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>
-readMemInfoBlocksV5(const char *Ptr) {
-  return readMemInfoBlocksCommon(Ptr, /*IsHistogramEncoded=*/true);
+Expected<llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>>
+readMemInfoBlocksV5(const char *Ptr, const char *End) {
+  return readMemInfoBlocksCommon(Ptr, End, /*IsHistogramEncoded=*/true);
 }
 
-CallStackMap readStackInfo(const char *Ptr) {
+Expected<CallStackMap> readStackInfo(const char *Ptr, const char *End) {
   using namespace support;
 
-  const uint64_t NumItemsToRead =
-      endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
-  CallStackMap Items;
+  if (static_cast<size_t>(End - Ptr) < sizeof(uint64_t))
+    return make_error<InstrProfError>(instrprof_error::truncated);
 
+  const uint64_t NumItemsToRead =
+      endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+  if (NumItemsToRead > static_cast<size_t>(End - Ptr) / (2 * sizeof(uint64_t)))
+    return make_error<InstrProfError>(instrprof_error::truncated);
+
+  CallStackMap Items;
   for (uint64_t I = 0; I < NumItemsToRead; I++) {
+    if (static_cast<size_t>(End - Ptr) < 2 * sizeof(uint64_t))
+      return make_error<InstrProfError>(instrprof_error::truncated);
     const uint64_t StackId =
-        endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
+        endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
     const uint64_t NumPCs =
-        endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
+        endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr);
+    if (NumPCs > static_cast<size_t>(End - Ptr) / sizeof(uint64_t))
+      return make_error<InstrProfError>(instrprof_error::truncated);
 
     SmallVector<uint64_t> CallStack;
     CallStack.reserve(NumPCs);
     for (uint64_t J = 0; J < NumPCs; J++) {
       CallStack.push_back(
-          endian::readNext<uint64_t, llvm::endianness::little>(Ptr));
+          endian::readNext<uint64_t, llvm::endianness::little, unaligned>(Ptr));
     }
 
-    Items[StackId] = CallStack;
+    Items[StackId] = std::move(CallStack);
   }
   return Items;
 }
@@ -272,7 +357,9 @@ std::string getBuildIdString(const SegmentEntry &Entry) {
 
   std::string Str;
   raw_string_ostream OS(Str);
-  for (size_t I = 0; I < Entry.BuildIdSize; I++) {
+  const size_t BuildIdSize =
+      std::min<size_t>(Entry.BuildIdSize, MEMPROF_BUILDID_MAX_SIZE);
+  for (size_t I = 0; I < BuildIdSize; I++) {
     OS << format_hex_no_prefix(Entry.BuildId[I], 2);
   }
   return Str;
@@ -329,7 +416,7 @@ RawMemProfReader::create(std::unique_ptr<MemoryBuffer> Buffer,
 // freed by merge are freed here.
 RawMemProfReader::~RawMemProfReader() {
   for (auto &[_, MIB] : CallstackProfileData) {
-    if (MemprofRawVersion >= 4ULL && MIB.AccessHistogramSize > 0) {
+    if (MIB.AccessHistogramSize > 0) {
       free((void *)MIB.AccessHistogram);
     }
   }
@@ -692,15 +779,28 @@ RawMemProfReader::peekBuildIds(MemoryBuffer *DataBuffer) {
                   llvm::SmallSet<std::string, 10>>
       BuildIds;
   while (Next < DataBuffer->getBufferEnd()) {
-    const auto *Header = reinterpret_cast<const memprof::Header *>(Next);
+    const size_t Remaining =
+        static_cast<size_t>(DataBuffer->getBufferEnd() - Next);
+    if (Remaining < sizeof(memprof::Header))
+      break;
+    memprof::Header Header;
+    std::memcpy(&Header, Next, sizeof(Header));
+    if (Header.TotalSize < sizeof(Header) || Header.TotalSize > Remaining ||
+        Header.SegmentOffset < sizeof(Header) ||
+        Header.SegmentOffset > Header.TotalSize)
+      break;
 
-    const llvm::SmallVector<SegmentEntry> Entries =
-        readSegmentEntries(Next + Header->SegmentOffset);
+    auto EntriesOr = readSegmentEntries(Next + Header.SegmentOffset,
+                                        Next + Header.TotalSize);
+    if (!EntriesOr) {
+      consumeError(EntriesOr.takeError());
+      break;
+    }
 
-    for (const auto &Entry : Entries)
+    for (const auto &Entry : *EntriesOr)
       BuildIds.insert(getBuildIdString(Entry));
 
-    Next += Header->TotalSize;
+    Next += Header.TotalSize;
   }
   return BuildIds.takeVector();
 }
@@ -708,14 +808,14 @@ RawMemProfReader::peekBuildIds(MemoryBuffer *DataBuffer) {
 // FIXME: Add a schema for serializing similiar to IndexedMemprofReader. This
 // will help being able to deserialize different versions raw memprof versions
 // more easily.
-llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>
-RawMemProfReader::readMemInfoBlocks(const char *Ptr) {
+Expected<llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>>
+RawMemProfReader::readMemInfoBlocks(const char *Ptr, const char *End) {
   if (MemprofRawVersion == 3ULL)
-    return readMemInfoBlocksV3(Ptr);
+    return readMemInfoBlocksV3(Ptr, End);
   if (MemprofRawVersion == 4ULL)
-    return readMemInfoBlocksV4(Ptr);
+    return readMemInfoBlocksV4(Ptr, End);
   if (MemprofRawVersion == 5ULL)
-    return readMemInfoBlocksV5(Ptr);
+    return readMemInfoBlocksV5(Ptr, End);
   llvm_unreachable(
       "Panic: Unsupported version number when reading MemInfoBlocks");
 }
@@ -725,16 +825,28 @@ Error RawMemProfReader::readRawProfile(
   const char *Next = DataBuffer->getBufferStart();
 
   while (Next < DataBuffer->getBufferEnd()) {
-    const auto *Header = reinterpret_cast<const memprof::Header *>(Next);
+    const size_t Remaining =
+        static_cast<size_t>(DataBuffer->getBufferEnd() - Next);
+    if (Remaining < sizeof(memprof::Header))
+      return make_error<InstrProfError>(instrprof_error::truncated);
+
+    memprof::Header Header;
+    std::memcpy(&Header, Next, sizeof(Header));
+    if (Header.TotalSize < sizeof(Header) || Header.TotalSize > Remaining)
+      return make_error<InstrProfError>(instrprof_error::malformed);
+
+    const char *RecordEnd = Next + Header.TotalSize;
 
     // Set Reader version to memprof raw version of profile. Checking if version
     // is supported is checked before creating the reader.
-    MemprofRawVersion = Header->Version;
+    MemprofRawVersion = Header.Version;
 
     // Read in the segment information, check whether its the same across all
     // profiles in this binary file.
-    const llvm::SmallVector<SegmentEntry> Entries =
-        readSegmentEntries(Next + Header->SegmentOffset);
+    auto EntriesOr = readSegmentEntries(Next + Header.SegmentOffset, RecordEnd);
+    if (!EntriesOr)
+      return EntriesOr.takeError();
+    const llvm::SmallVector<SegmentEntry> &Entries = *EntriesOr;
     if (!SegmentInfo.empty() && SegmentInfo != Entries) {
       // We do not expect segment information to change when deserializing from
       // the same binary profile file. This can happen if dynamic libraries are
@@ -748,20 +860,28 @@ Error RawMemProfReader::readRawProfile(
     // Read in the MemInfoBlocks. Merge them based on stack id - we assume that
     // raw profiles in the same binary file are from the same process so the
     // stackdepot ids are the same.
-    for (const auto &[Id, MIB] : readMemInfoBlocks(Next + Header->MIBOffset)) {
+    auto MIBsOr = readMemInfoBlocks(Next + Header.MIBOffset, RecordEnd);
+    if (!MIBsOr)
+      return MIBsOr.takeError();
+    for (const auto &[Id, MIB] : *MIBsOr) {
       if (CallstackProfileData.count(Id)) {
 
         if (MemprofRawVersion >= 4ULL &&
             (CallstackProfileData[Id].AccessHistogramSize > 0 ||
              MIB.AccessHistogramSize > 0)) {
-          uintptr_t ShorterHistogram;
+          uintptr_t ShorterHistogram = 0;
+          uint32_t ShorterHistogramSize = 0;
           if (CallstackProfileData[Id].AccessHistogramSize >
-              MIB.AccessHistogramSize)
+              MIB.AccessHistogramSize) {
             ShorterHistogram = MIB.AccessHistogram;
-          else
+            ShorterHistogramSize = MIB.AccessHistogramSize;
+          } else {
             ShorterHistogram = CallstackProfileData[Id].AccessHistogram;
+            ShorterHistogramSize = CallstackProfileData[Id].AccessHistogramSize;
+          }
           CallstackProfileData[Id].Merge(MIB);
-          free((void *)ShorterHistogram);
+          if (ShorterHistogramSize > 0)
+            free((void *)ShorterHistogram);
         } else {
           CallstackProfileData[Id].Merge(MIB);
         }
@@ -772,7 +892,10 @@ Error RawMemProfReader::readRawProfile(
 
     // Read in the callstack for each ids. For multiple raw profiles in the same
     // file, we expect that the callstack is the same for a unique id.
-    const CallStackMap CSM = readStackInfo(Next + Header->StackOffset);
+    auto CSMOr = readStackInfo(Next + Header.StackOffset, RecordEnd);
+    if (!CSMOr)
+      return CSMOr.takeError();
+    const CallStackMap &CSM = *CSMOr;
     if (StackMap.empty()) {
       StackMap = CSM;
     } else {
@@ -782,7 +905,7 @@ Error RawMemProfReader::readRawProfile(
             "memprof raw profile got different call stack for same id");
     }
 
-    Next += Header->TotalSize;
+    Next += Header.TotalSize;
   }
 
   return Error::success();
