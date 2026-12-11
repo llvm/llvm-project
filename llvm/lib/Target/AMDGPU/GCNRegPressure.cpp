@@ -851,7 +851,8 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
 
 bool GCNDownwardRPTracker::reset(const MachineInstr &MI,
                                  MachineBasicBlock::const_iterator End,
-                                 const LiveRegSet *VirtLiveRegsCopy) {
+                                 const LiveRegSet *VirtLiveRegsCopy,
+                                 const MachineBasicBlock *SeedPhysMBB) {
   MBBEnd = MI.getParent()->end();
   assert((End == MBBEnd || End->getParent()->end() == MBBEnd) &&
          "end unrelated to MI block");
@@ -868,6 +869,11 @@ bool GCNDownwardRPTracker::reset(const MachineInstr &MI,
     GCNRPTracker::reset(*NextMI, /*After=*/false);
   else
     GCNRPTracker::reset(*MI.getParent(), /*End=*/true);
+
+  if (SeedPhysMBB && physRegTrackingEnabled() &&
+      MI.getMF()->getProperties().hasTracksLiveness())
+    initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveins());
+
   return NextMI != End;
 }
 
@@ -1296,9 +1302,20 @@ bool GCNRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
       if (MBB.empty()) {
         VirtLiveIn = VirtLiveOut = getVirtLiveRegs(MBBStartSlot, LIS, MRI);
         RPAtMBBEnd = getVirtRegPressure(MRI, VirtLiveIn);
+        if (isPhysRegTrackingEnabled()) {
+          const SIRegisterInfo *SRI = static_cast<const SIRegisterInfo *>(TRI);
+          BitVector SeenUnits(SRI->getNumRegUnits());
+          for (const auto &LI : MBB.liveins())
+            if (MRI.isAllocatable(LI.PhysReg))
+              for (MCRegUnit Unit : SRI->regunits(LI.PhysReg))
+                if (!SeenUnits.test(static_cast<unsigned>(Unit))) {
+                  SeenUnits.set(static_cast<unsigned>(Unit));
+                  RPAtMBBEnd.inc(Unit, *SRI);
+                }
+        }
       } else {
         GCNDownwardRPTracker RPT(LIS, MRI);
-        RPT.reset(MBB.front(), MBB.end());
+        RPT.reset(MBB.front(), MBB.end(), /*VirtLiveRegs=*/nullptr, &MBB);
 
         VirtLiveIn = RPT.getVirtLiveRegs();
 
@@ -1314,7 +1331,7 @@ bool GCNRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
       }
     } else {
       GCNUpwardRPTracker RPT(LIS, MRI);
-      RPT.reset(MRI, MBBLastSlot);
+      RPT.reset(MRI, MBBLastSlot, &MBB);
 
       VirtLiveOut = RPT.getVirtLiveRegs();
       RPAtMBBEnd = RPT.getPressure();
@@ -1393,7 +1410,8 @@ LLVM_DUMP_METHOD void llvm::dumpMaxRegPressure(MachineFunction &MF,
     NumRegs = std::max(NumRegs, RP.getNumRegs(Kind));
   });
   for (const MachineBasicBlock &MBB : MF) {
-    RPT.reset(MRI, LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot());
+    RPT.reset(MRI, LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot(),
+              &MBB);
     NumRegs = RPT.getPressure().getNumRegs(Kind);
     for (const MachineInstr &MI : reverse(MBB)) {
       RPT.recede(MI);
