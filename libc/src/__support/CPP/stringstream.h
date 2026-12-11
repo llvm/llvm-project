@@ -53,8 +53,10 @@ public:
   // null terminator was not explicitly written, then the return value
   // will not include one. In order to produce a string_view to a null
   // terminated string, write ENDS explicitly.
-  // TODO: Mark str() with LIBC_LIFETIMEBOUND once Clang no longer reports a
-  // false positive on `(StringStream({buf, n}) << "hi").str()`.
+  // TODO: Annotate str() once Clang has a lifetime annotation expressing that
+  // the returned view is bound to the underlying buffer rather than `*this`.
+  // LIBC_LIFETIMEBOUND would tie it to `*this`, which is too strict (e.g. for
+  // `(StringStream({buf, n}) << "hi").str()`).
   LIBC_INLINE constexpr string_view str() const {
     span<const char> written = data.first(write_ptr);
     return string_view(written.data(), written.size());
