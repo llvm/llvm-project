@@ -347,12 +347,17 @@ constexpr ParamRange argsFrom(unsigned I) { return {I, std::nullopt}; }
 
 enum class GuardKind {
   Any,
-  /// Parameter 0 is passed by value, such as an iterator position/hint (e.g.
-  /// vector::emplace, forward_list::emplace_after, map::emplace_hint, hinted
-  /// try_emplace/insert_or_assign) or `std::initializer_list`
-  /// (optional::emplace). Assumes the stored value/key is never passed by value
-  /// in position 0 (emplace forwards via `Args&&...` and
-  /// try_emplace/insert_or_assign take `key_type` by reference).
+  /// Parameter 0 is passed by value, used where the same method name has
+  /// variadic overloads with and without a leading non-value parameter:
+  /// - `try_emplace(key, Args&&...)` vs `try_emplace(hint, key, Args&&...)`
+  ///   (same container, overlapping arities)
+  /// - `emplace(pos, Args&&...)` (vector/deque/list) and
+  ///   `emplace(initializer_list, Args&&...)` (optional) vs
+  ///   `emplace(Args&&...)` (set/map/stack/queue/optional), needed so
+  ///   arity-sensitive `forward()` receives only the value arguments
+  /// Assumes the stored value/key is never passed by value in position 0
+  /// (emplace forwards via `Args&&...` and try_emplace takes `key_type` by
+  /// reference).
   LeadingByVal,
   /// Parameter 0 (ignoring references) is `std::<TagName>`.
   LeadingStdTag,
@@ -374,9 +379,8 @@ constexpr RuleGuard anyArgs(StringRef ReqMember = {},
                             std::optional<unsigned> Arity = std::nullopt) {
   return {GuardKind::Any, ReqMember, Arity, {}};
 }
-constexpr RuleGuard leadingByVal(StringRef ReqMember = {},
-                                 std::optional<unsigned> Arity = std::nullopt) {
-  return {GuardKind::LeadingByVal, ReqMember, Arity, {}};
+constexpr RuleGuard leadingByVal(StringRef ReqMember = {}) {
+  return {GuardKind::LeadingByVal, ReqMember, std::nullopt, {}};
 }
 constexpr RuleGuard leadingStdTag(StringRef Tag) {
   return {GuardKind::LeadingStdTag, {}, std::nullopt, Tag};
@@ -493,23 +497,23 @@ constexpr StdCaptureRule StdCaptureRules[] = {
     // V>`).
     methodRule("emplace_back", anyArgs(), forward(argsFrom(0), ValueType)),
     methodRule("emplace_front", anyArgs(), forward(argsFrom(0), ValueType)),
-    methodRule("emplace_after", leadingByVal(),
-               forward(argsFrom(1), ValueType)),
-    methodRule("emplace_after", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace_after", anyArgs(), forward(argsFrom(1), ValueType)),
     methodRule("emplace", leadingByVal(), forward(argsFrom(1), ValueType)),
     methodRule("emplace", anyArgs(), forward(argsFrom(0), ValueType)),
-    methodRule("emplace_hint", leadingByVal(), forward(argsFrom(1), ValueType)),
-    methodRule("emplace_hint", anyArgs(), forward(argsFrom(0), ValueType)),
+    methodRule("emplace_hint", anyArgs(), forward(argsFrom(1), ValueType)),
 
     // Map key + mapped forwarding methods.
+    // try_emplace is variadic in both its hinted and unhinted overloads, so
+    // arity alone cannot distinguish `(key, args...)` from `(hint, key,
+    // args...)`.
     methodRule("try_emplace", leadingByVal("mapped_type"),
                forward(arg(1), KeyType), forward(argsFrom(2), MappedType)),
     methodRule("try_emplace", anyArgs("mapped_type"), forward(arg(0), KeyType),
                forward(argsFrom(1), MappedType)),
-    methodRule("insert_or_assign", leadingByVal("mapped_type"),
-               forward(arg(1), KeyType), forward(argsFrom(2), MappedType)),
-    methodRule("insert_or_assign", anyArgs("mapped_type"),
-               forward(arg(0), KeyType), forward(argsFrom(1), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type", /*Arity=*/3),
+               forward(arg(1), KeyType), forward(arg(2), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type", /*Arity=*/2),
+               forward(arg(0), KeyType), forward(arg(1), MappedType)),
 };
 
 StringRef getStdClassName(const CXXRecordDecl *RD) {
