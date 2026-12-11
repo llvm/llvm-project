@@ -1247,6 +1247,21 @@ def Launder : Builtin {
   let Prototype = "void*(void*)";
 }
 
+// [Safe C++] __rel_read(p) relocates the object p points to into a prvalue,
+// leaving the storage uninitialized; __rel_write(p, v) relocates v into the
+// uninitialized storage p points to.
+def SafeCxxRelRead : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__rel_read"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def SafeCxxRelWrite : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__rel_write"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
 def IsConstantEvaluated : LangBuiltin<"CXX_LANG"> {
   let Spellings = ["__builtin_is_constant_evaluated"];
   let Attributes = [NoThrow, Constexpr];

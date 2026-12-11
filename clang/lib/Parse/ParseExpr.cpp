@@ -1866,6 +1866,15 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
         LHS = Actions.BuildSafeCxxMutExpr(LHS.get()->getBeginLoc(), LHS.get());
       continue;
     }
+    // Safe C++ postfix 'rel' before '.': 'x rel.f()' relocates 'x' into the
+    // object of the member access, as '(rel x).f()' would.
+    if (isSafeCxxKeyword(Tok, Ident_rel) && NextToken().is(tok::period)) {
+      SourceLocation RelLoc = ConsumeToken();
+      if (!LHS.isInvalid())
+        LHS = Actions.BuildSafeCxxRelocation(RelLoc, LHS.get(),
+                                             /*IsDrop=*/false);
+      continue;
+    }
     switch (Tok.getKind()) {
     case tok::code_completion:
       if (InMessageExpression)

@@ -4295,6 +4295,9 @@ def err_safecxx_rel_pinned : Error<
 def note_safecxx_pinned : Note<
   "%select{its relocation constructor is deleted here|"
   "member %1 has pinned type %2|base class %2 is pinned}0">;
+def err_safecxx_rel_builtin_pointer : Error<
+  "first argument to '%select{__rel_read|__rel_write}0' must be a pointer to "
+  "%select{an|a non-const}0 object type that is not an array (have %1)">;
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;

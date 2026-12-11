@@ -5735,6 +5735,33 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
     return RValue::get(nullptr);
   }
+  case Builtin::BI__rel_read: {
+    // A bitwise read: the object is relocated, not copied.
+    QualType T = E->getType();
+    Address Src = EmitPointerWithAlignment(E->getArg(0));
+    LValue SrcLV = MakeAddrLValue(Src, T);
+    switch (getEvaluationKind(T)) {
+    case TEK_Scalar:
+      return RValue::get(EmitLoadOfScalar(SrcLV, E->getExprLoc()));
+    case TEK_Complex:
+      return RValue::getComplex(EmitLoadOfComplex(SrcLV, E->getExprLoc()));
+    case TEK_Aggregate: {
+      Address Dest = ReturnValue.isNull()
+                         ? Address(CreateMemTemp(T, "rel.read"))
+                         : ReturnValue.getAddress();
+      Builder.CreateMemCpy(
+          Dest, Src, getContext().getTypeSizeInChars(T).getQuantity());
+      return RValue::getAggregate(Dest);
+    }
+    }
+    llvm_unreachable("bad evaluation kind");
+  }
+  case Builtin::BI__rel_write: {
+    // The value is built in place; nothing already there is destroyed.
+    Address Dest = EmitPointerWithAlignment(E->getArg(0));
+    EmitAnyExprToMem(E->getArg(1), Dest, Qualifiers(), /*IsInitializer=*/true);
+    return RValue::get(nullptr);
+  }
   case Builtin::BI__builtin_launder: {
     const Expr *Arg = E->getArg(0);
     QualType ArgTy = Arg->getType()->getPointeeType();

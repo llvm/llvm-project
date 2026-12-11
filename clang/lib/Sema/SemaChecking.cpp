@@ -2268,6 +2268,48 @@ static ExprResult GetVTablePointer(Sema &S, CallExpr *Call) {
   return Call;
 }
 
+/// [Safe C++] __rel_read(T* p) gives a prvalue T relocated out of *p;
+/// __rel_write(T* p, T v) relocates v into *p. The pointer must point to a
+/// complete object type that isn't an array, and for __rel_write not const.
+static ExprResult BuiltinSafeCxxRelocation(Sema &S, CallExpr *TheCall,
+                                           bool IsWrite) {
+  if (S.checkArgCount(TheCall, IsWrite ? 2 : 1))
+    return ExprError();
+  ExprResult Ptr = S.DefaultFunctionArrayLvalueConversion(TheCall->getArg(0));
+  if (Ptr.isInvalid())
+    return ExprError();
+  QualType PtrTy = Ptr.get()->getType();
+  auto Invalid = [&] {
+    S.Diag(TheCall->getArg(0)->getBeginLoc(),
+           diag::err_safecxx_rel_builtin_pointer)
+        << IsWrite << PtrTy << TheCall->getArg(0)->getSourceRange();
+    return ExprError();
+  };
+  if (!PtrTy->isPointerType())
+    return Invalid();
+  QualType T = PtrTy->getPointeeType();
+  if (!T->isObjectType() || T->isArrayType() ||
+      (IsWrite && T.isConstQualified()))
+    return Invalid();
+  if (S.RequireCompleteType(TheCall->getArg(0)->getBeginLoc(), T,
+                            diag::err_incomplete_type))
+    return ExprError();
+  TheCall->setArg(0, Ptr.get());
+  T = T.getUnqualifiedType();
+  if (!IsWrite) {
+    TheCall->setType(T);
+    return TheCall;
+  }
+  ExprResult Val = S.PerformCopyInitialization(
+      InitializedEntity::InitializeParameter(S.Context, T, false),
+      SourceLocation(), TheCall->getArg(1));
+  if (Val.isInvalid())
+    return ExprError();
+  TheCall->setArg(1, Val.get());
+  TheCall->setType(S.Context.VoidTy);
+  return TheCall;
+}
+
 static ExprResult BuiltinLaunder(Sema &S, CallExpr *TheCall) {
   if (S.checkArgCount(TheCall, 1))
     return ExprError();
@@ -3544,6 +3586,10 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
   }
   case Builtin::BI__builtin_launder:
     return BuiltinLaunder(*this, TheCall);
+  case Builtin::BI__rel_read:
+  case Builtin::BI__rel_write:
+    return BuiltinSafeCxxRelocation(*this, TheCall,
+                                    BuiltinID == Builtin::BI__rel_write);
   case Builtin::BI__builtin_is_within_lifetime:
     return BuiltinIsWithinLifetime(*this, TheCall);
   case Builtin::BI__builtin_trivially_relocate:
