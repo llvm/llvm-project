@@ -16,11 +16,12 @@
 #define MLIR_TABLEGEN_FORMAT_H_
 
 #include "mlir/Support/LLVM.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringMap.h"
-#include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/SMLoc.h"
+#include <array>
 
 namespace mlir {
 namespace tblgen {
@@ -127,9 +128,6 @@ SmallVector<FmtDiagnostic> getFmtDiagnostics(const FmtError &error);
 /// through unchanged, including non-formatting leaves in an ErrorList.
 llvm::Error addFmtOrigin(llvm::Error error, const FmtOrigin &origin);
 
-// Compatibility types remain implementation building blocks until removal.
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-
 /// Format context containing substitutions for special placeholders.
 ///
 /// Builtin placeholders have convenience setters and share storage and lookup
@@ -143,14 +141,6 @@ LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
 /// Registration and lookup names omit the leading '$'.
 class FmtContext {
 public:
-  // Placeholder kinds
-  enum class [[deprecated("use named string lookup")]] PHKind : char {
-    None,
-    Custom,  // For custom placeholders
-    Builder, // For the $_builder placeholder
-    Self,    // For the $_self placeholder
-  };
-
   FmtContext() = default;
 
   // Create a format context with a list of substitutions.
@@ -163,12 +153,7 @@ public:
   FmtContext &withBuilder(Twine subst);
   FmtContext &withSelf(Twine subst);
 
-  [[deprecated("use getSubstFor(StringRef)")]]
-  std::optional<StringRef> getSubstFor(PHKind placeholder) const;
   std::optional<StringRef> getSubstFor(StringRef placeholder) const;
-
-  [[deprecated("use named string lookup")]]
-  static PHKind getPlaceHolderKind(StringRef str);
 
   /// Sorted, owned snapshots, including builtin bindings and empty
   /// replacements.
@@ -179,145 +164,11 @@ private:
   llvm::StringMap<std::string> substMap;
 };
 
-/// Struct representing a replacement segment for the formatted string. It can
-/// be a segment of the formatting template (for `Literal`) or a replacement
-/// parameter (for `PositionalPH`, `PositionalRangePH` and `SpecialPH`).
-struct [[deprecated("use tgfmt with a context reference, or tgfmtOrFatal "
-                    "(which takes a FmtOrigin)")]] FmtReplacement {
-  enum class Type {
-    Empty,
-    Literal,
-    PositionalPH,
-    PositionalRangePH,
-    InvalidPH,
-    SpecialPH
-  };
-
-  FmtReplacement() = default;
-  explicit FmtReplacement(StringRef literal)
-      : type(Type::Literal), spec(literal) {}
-  FmtReplacement(StringRef spec, size_t index)
-      : type(Type::PositionalPH), spec(spec), index(index) {}
-  FmtReplacement(StringRef spec, size_t index, size_t end)
-      : type(Type::PositionalRangePH), spec(spec), index(index), end(end) {}
-  FmtReplacement(StringRef spec, FmtContext::PHKind placeholder)
-      : type(Type::SpecialPH), spec(spec), placeholder(placeholder) {}
-
-  Type type = Type::Empty;
-  StringRef spec;
-  size_t index = 0;
-  size_t end = kUnset;
-  FmtContext::PHKind placeholder = FmtContext::PHKind::None;
-
-  static constexpr size_t kUnset = -1;
-};
-
-class [[deprecated("use tgfmt with a context reference, or tgfmtOrFatal (which "
-                   "takes a FmtOrigin)")]] FmtObjectBase {
-private:
-  static std::pair<FmtReplacement, StringRef> splitFmtSegment(StringRef fmt);
-  static std::vector<FmtReplacement> parseFormatString(StringRef fmt);
-
-protected:
-  // The parameters are stored in a std::tuple, which does not provide runtime
-  // indexing capabilities.  In order to enable runtime indexing, we use this
-  // structure to put the parameters into a std::vector.  Since the parameters
-  // are not all the same type, we use some type-erasure by wrapping the
-  // parameters in a template class that derives from a non-template superclass.
-  // Essentially, we are converting a std::tuple<Derived<Ts...>> to a
-  // std::vector<Base*>.
-  struct CreateAdapters {
-    template <typename... Ts>
-    std::vector<llvm::support::detail::FormatFunctorRef>
-    operator()(Ts &...items) {
-      return std::vector<llvm::support::detail::FormatFunctorRef>{items...};
-    }
-  };
-
-  StringRef fmt;
-  const FmtContext *context;
-  std::vector<llvm::support::detail::FormatFunctorRef> adapters;
-  std::vector<FmtReplacement> replacements;
-
-public:
-  FmtObjectBase(StringRef fmt, const FmtContext *ctx, size_t numParams)
-      : fmt(fmt), context(ctx), replacements(parseFormatString(fmt)) {}
-
-  FmtObjectBase(const FmtObjectBase &that) = delete;
-
-  FmtObjectBase(FmtObjectBase &&that)
-      : fmt(that.fmt), context(that.context),
-        adapters(), // adapters are initialized by FmtObject
-        replacements(std::move(that.replacements)) {}
-
-  void format(llvm::raw_ostream &s) const;
-
-  /// Validate the complete invocation before rendering any positional adapter.
-  /// Unlike str(), this never encodes failure in the returned string.
-  llvm::Expected<std::string> strChecked() const;
-
-  std::string str() const {
-    std::string result;
-    llvm::raw_string_ostream s(result);
-    format(s);
-    return s.str();
-  }
-
-  template <unsigned N>
-  SmallString<N> sstr() const {
-    SmallString<N> result;
-    llvm::raw_svector_ostream s(result);
-    format(s);
-    return result;
-  }
-
-  template <unsigned N>
-  operator SmallString<N>() const {
-    return sstr<N>();
-  }
-
-  operator std::string() const { return str(); }
-};
-
-template <typename Tuple>
-class [[deprecated("use tgfmt with a context reference, or tgfmtOrFatal (which "
-                   "takes a FmtOrigin)")]] FmtObject : public FmtObjectBase {
-  // Storage for the parameter adapters.  Since the base class erases the type
-  // of the parameters, we have to own the storage for the parameters here, and
-  // have the base class store type-erased pointers into this tuple.
-  Tuple parameters;
-
-public:
-  FmtObject(StringRef fmt, const FmtContext *ctx, Tuple &&params)
-      : FmtObjectBase(fmt, ctx, std::tuple_size<Tuple>::value),
-        parameters(std::move(params)) {
-    adapters.reserve(std::tuple_size<Tuple>::value);
-    adapters = std::apply(CreateAdapters(), parameters);
-  }
-
-  FmtObject(FmtObject const &that) = delete;
-
-  FmtObject(FmtObject &&that)
-      : FmtObjectBase(std::move(that)), parameters(std::move(that.parameters)) {
-    adapters.reserve(that.adapters.size());
-    adapters = std::apply(CreateAdapters(), parameters);
-  }
-};
-
-class [[deprecated("use tgfmt with a context reference, or tgfmtOrFatal (which "
-                   "takes a FmtOrigin)")]] FmtStrVecObject
-    : public FmtObjectBase {
-public:
-  using StrFormatAdapter = llvm::support::detail::FormatFunctor<std::string>;
-
-  FmtStrVecObject(StringRef fmt, const FmtContext *ctx,
-                  ArrayRef<std::string> params);
-  FmtStrVecObject(FmtStrVecObject const &that) = delete;
-  FmtStrVecObject(FmtStrVecObject &&that);
-
-private:
-  SmallVector<StrFormatAdapter, 16> parameters;
-};
+namespace detail {
+llvm::Expected<std::string> formatWithPositionalArgs(
+    StringRef fmt, const FmtContext &ctx, size_t numArgs,
+    llvm::function_ref<void(size_t, raw_ostream &)> emitArg);
+} // namespace detail
 
 /// Formats text by substituting placeholders in format string with replacement
 /// parameters.
@@ -340,48 +191,8 @@ private:
 /// Replacement parameters for special placeholders are supplied using the `ctx`
 /// format context.
 ///
-/// The `fmt` is recorded as a `StringRef` inside the returned `FmtObject`.
-/// The caller needs to make sure the underlying data is available when the
-/// `FmtObject` is used.
-///
-/// `ctx` accepts a nullptr if there is no special placeholder is used.
-///
-/// If no substitution is provided for a placeholder or any error happens during
-/// format string parsing or replacement, the placeholder will be outputted
-/// as-is with an additional marker '<no-subst-found>', to aid debugging.
-///
 /// To print a '$' literally, escape it with '$$'.
-/// Replacement text is emitted literally, without recursive expansion.
 ///
-/// This utility function is inspired by LLVM formatv(), with modifications
-/// specially tailored for TableGen C++ generation usage:
-///
-/// 1. This utility use '$' instead of '{' and '}' for denoting the placeholder
-///    because '{' and '}' are frequently used in C++ code.
-/// 2. This utility does not support format layout because it is rarely needed
-///    in C++ code generation.
-template <typename... Ts>
-[[deprecated("use tgfmt(fmt, ctx) and handle its Expected, or tgfmtOrFatal "
-             "(which takes a FmtOrigin)")]]
-inline auto tgfmt(StringRef fmt, const FmtContext *ctx, Ts &&...vals)
-    -> FmtObject<decltype(std::make_tuple(
-        llvm::support::detail::FormatFunctor<Ts>(std::forward<Ts>(vals))...))> {
-  using ParamTuple = decltype(std::make_tuple(
-      llvm::support::detail::FormatFunctor<Ts>(std::forward<Ts>(vals))...));
-  return FmtObject<ParamTuple>(
-      fmt, ctx,
-      std::make_tuple(
-          llvm::support::detail::FormatFunctor<Ts>(std::forward<Ts>(vals))...));
-}
-
-/// Like tgfmt, but take replacement parameters as an array of strings instead.
-[[deprecated("use tgfmtv(fmt, ctx) and handle its Expected, or tgfmtvOrFatal "
-             "(which takes a FmtOrigin)")]]
-inline FmtStrVecObject tgfmtv(StringRef fmt, const FmtContext *ctx,
-                              ArrayRef<std::string> params) {
-  return FmtStrVecObject(fmt, ctx, params);
-}
-
 /// Eager formatting that validates every placeholder before invoking positional
 /// formatting providers. Returns FmtError if:
 /// - a named placeholder has no binding in ctx;
@@ -402,20 +213,22 @@ inline FmtStrVecObject tgfmtv(StringRef fmt, const FmtContext *ctx,
 template <typename... Ts>
 llvm::Expected<std::string> tgfmt(StringRef fmt, const FmtContext &ctx,
                                   Ts &&...vals) {
-  using ParamTuple = decltype(std::make_tuple(
-      llvm::support::detail::FormatFunctor<Ts>(std::forward<Ts>(vals))...));
-  return FmtObject<ParamTuple>(
-             fmt, &ctx,
-             std::make_tuple(llvm::support::detail::FormatFunctor<Ts>(
-                 std::forward<Ts>(vals))...))
-      .strChecked();
+  auto parameters = std::make_tuple(
+      llvm::support::detail::FormatFunctor<Ts>(std::forward<Ts>(vals))...);
+  auto adapters = std::apply(
+      [](auto &...params) {
+        return std::array<llvm::support::detail::FormatFunctorRef,
+                          sizeof...(Ts)>{params...};
+      },
+      parameters);
+  return detail::formatWithPositionalArgs(
+      fmt, ctx, adapters.size(),
+      [&](size_t index, raw_ostream &os) { adapters[index](os, ""); });
 }
 
 /// Checked array form, with the same validation and ownership as tgfmt.
-inline llvm::Expected<std::string> tgfmtv(StringRef fmt, const FmtContext &ctx,
-                                          ArrayRef<std::string> params) {
-  return FmtStrVecObject(fmt, &ctx, params).strChecked();
-}
+llvm::Expected<std::string> tgfmtv(StringRef fmt, const FmtContext &ctx,
+                                   ArrayRef<std::string> params);
 
 /// Alias for the reference-taking tgfmt overload, with the same placeholder
 /// validation and FmtError conditions documented above.
@@ -431,7 +244,6 @@ inline llvm::Expected<std::string> tgfmtvChecked(StringRef fmt,
                                                  ArrayRef<std::string> params) {
   return tgfmtv(fmt, ctx, params);
 }
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 } // namespace tblgen
 } // namespace mlir
 

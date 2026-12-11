@@ -88,15 +88,6 @@ TEST(FormatTest, PositionalFmtStr) {
   EXPECT_THAT(result, StrEq("a b 43 d"));
 }
 
-/// Output the placeholder if missing substitution.
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacyPositionalFmtStrMissingParams) {
-  FmtContext ctx;
-  std::string result = std::string(tgfmt("$0 %1 $2", &ctx));
-  EXPECT_THAT(result, StrEq("$0<no-subst-found> %1 $2<no-subst-found>"));
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
-
 /// Allow flexible reference of positional parameters.
 TEST(FormatTest, PositionalFmtStrFlexibleRef) {
   FmtContext ctx;
@@ -124,21 +115,6 @@ TEST(FormatTest, PlaceHolderFmtStrWithBuilder) {
   EXPECT_THAT(result, StrEq("bbb"));
 }
 
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacyPlaceHolderMissingCtx) {
-  std::string result = std::string(tgfmt("$_op", nullptr));
-  EXPECT_THAT(result, StrEq("$_op<no-subst-found>"));
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
-
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacyPlaceHolderMissingSubst) {
-  FmtContext ctx;
-  std::string result = std::string(tgfmt("$_op", &ctx.withBuilder("builder")));
-  EXPECT_THAT(result, StrEq("$_op<no-subst-found>"));
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
-
 /// Test commonly used delimiters in C++.
 TEST(FormatTest, PlaceHolderFmtStrDelimiter) {
   FmtContext ctx;
@@ -157,15 +133,6 @@ TEST(FormatTest, CustomPlaceHolderFmtStrPlaceHolderChars) {
   std::string result = llvm::cantFail(tgfmt("$m$m1$m2C$M_3", ctx));
   EXPECT_THAT(result, StrEq("0 1 2 3 "));
 }
-
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacyCustomPlaceHolderFmtStrUnregisteredPlaceHolders) {
-  FmtContext ctx;
-  std::string result = std::string(tgfmt("foo($awesome, $param)", &ctx));
-  EXPECT_THAT(result,
-              StrEq("foo($awesome<no-subst-found>, $param<no-subst-found>)"));
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 
 TEST(FormatTest, MixedFmtStr) {
   FmtContext ctx;
@@ -186,9 +153,7 @@ TEST(FormatTest, CheckedBuiltinRegistrationAndSnapshots) {
   ASSERT_TRUE(static_cast<bool>(result));
   EXPECT_EQ(*result, "builder(self)");
   ctx.withSelf("first").addSubst("_self", "second");
-  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-  EXPECT_EQ(ctx.getSubstFor(FmtContext::PHKind::Self), "second");
-  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+  EXPECT_EQ(ctx.getSubstFor("_self"), "second");
   ctx.withSelf("third");
   EXPECT_EQ(ctx.getSubstFor("_self"), "third");
   auto bindings = ctx.getBindings();
@@ -234,9 +199,6 @@ TEST(FormatTest, CheckedDecimalAndRangeBoundaries) {
   auto result = tgfmtvChecked("$00 $08 $010 $9...", FmtContext{}, values);
   ASSERT_TRUE(static_cast<bool>(result));
   EXPECT_EQ(*result, "0 8 10 9, 10");
-  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-  EXPECT_EQ(tgfmtv("$08 $010 $10...", nullptr, values).str(), "8 10 10");
-  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
   auto single = tgfmtvChecked("$10...", FmtContext{}, values);
   ASSERT_TRUE(static_cast<bool>(single));
   EXPECT_EQ(*single, "10");
@@ -249,7 +211,6 @@ TEST(FormatTest, CheckedDecimalAndRangeBoundaries) {
             FmtIssueKind::RangeStartOutOfRange);
 }
 
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
 TEST(FormatTest, CheckedInvalidIndexAndLiteralSyntax) {
   llvm::StringRef huge =
       "$999999999999999999999999999999999999999999999999999...";
@@ -257,13 +218,10 @@ TEST(FormatTest, CheckedInvalidIndexAndLiteralSyntax) {
   ASSERT_TRUE(error);
   EXPECT_EQ(error->getIssues()[0].kind, FmtIssueKind::InvalidPositionalIndex);
   EXPECT_EQ(error->getIssues()[0].placeholder, huge);
-  EXPECT_EQ(std::string(tgfmt(huge, nullptr)),
-            (huge + "<no-subst-found>").str());
   auto result = tgfmtChecked("$$ $- $? foo$0bar $0..2 $", FmtContext{}, "x");
   ASSERT_TRUE(static_cast<bool>(result));
   EXPECT_EQ(*result, "$ $- $? fooxbar x..2 $");
 }
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 
 TEST(FormatTest, CheckedInvalidIndexWithoutRange) {
   llvm::StringRef huge = "$99999999999999999999999999999999999999999999999999";
@@ -294,18 +252,13 @@ TEST(FormatTest, CheckedRangeWithSingleArgument) {
   EXPECT_EQ(*result, "a");
 }
 
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, CheckedMissingBuiltinAndNullLegacyContext) {
+TEST(FormatTest, CheckedMissingBuiltin) {
   auto missing = takeFormatError(tgfmtChecked("$_self", FmtContext{}));
   ASSERT_TRUE(missing);
   EXPECT_EQ(missing->getIssues()[0].kind, FmtIssueKind::MissingNamedBinding);
   EXPECT_EQ(missing->getIssues()[0].placeholder, "$_self");
-  auto noContext = takeFormatError(tgfmt("$_self", nullptr).strChecked());
-  ASSERT_TRUE(noContext);
-  EXPECT_EQ(noContext->getIssues()[0].kind, FmtIssueKind::MissingNamedBinding);
-  EXPECT_TRUE(noContext->getBindings().empty());
+  EXPECT_TRUE(missing->getBindings().empty());
 }
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 
 TEST(FormatTest, ErrorLogIncludesFailureAndAvailability) {
   auto result = tgfmtChecked("$_self $2", FmtContext{}, "only");
@@ -402,19 +355,6 @@ TEST(FormatTest, BindingLogsEscapeAndSort) {
   error->printBindings(snapshotStream);
   EXPECT_EQ(snapshotLog, log);
 }
-
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacyRemainsLazy) {
-  FmtContext ctx;
-  ctx.withSelf("before");
-  auto legacy = tgfmt("$_self", &ctx);
-  auto eager = tgfmtChecked("$_self", ctx);
-  ASSERT_TRUE(static_cast<bool>(eager));
-  ctx.withSelf("after");
-  EXPECT_EQ(legacy.str(), "after");
-  EXPECT_EQ(*eager, "before");
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 
 TEST(FormatTest, DiagnosticsPreserveSourceContextsAndOwnMessages) {
   const char source[] = "definition multiclass use outer";
@@ -622,13 +562,6 @@ TEST(FormatTest, SummaryErrorRetainsEscapedSegmentAndBindingSnapshot) {
   EXPECT_EQ(error->getBindings()[0].replacement, "value");
 }
 
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacySummaryRetainsMarkers) {
-  EXPECT_EQ(buildErrorStreamingString("bad {{$missing}}", FmtContext{}),
-            "bad \" << $missing<no-subst-found> << \"");
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
-
 TEST(FormatTest, CheckedSummaryReportsTheSecondExpression) {
   auto error = takeFormatError(buildErrorStreamingStringChecked(
       "first {{$_self}} then {{$missing}}", FmtContext({{"_self", "value"}})));
@@ -652,10 +585,3 @@ TEST(FormatTest, FatalVariadicFormattingUsesTheCallerOrigin) {
               "while formatting caller predicate");
 }
 #endif
-
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-TEST(FormatTest, LegacyPositionalFormattingSuccess) {
-  FmtContext ctx;
-  EXPECT_EQ(tgfmt("$1 $0 $1...", &ctx, "zero", "one").str(), "one zero one");
-}
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
