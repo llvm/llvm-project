@@ -11,6 +11,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MathExtras.h"
@@ -63,6 +64,24 @@ private:
   /// negated row has no solution.
   std::optional<bool> tryTrivialImplication(RowTy &R) const;
 
+  /// Given a row index \p Idx and the variables \p InSystem of a sub-system,
+  /// determines whether the row belongs to the sub-system.
+  ///
+  /// If \p SkipSkippableRows is set, a skippable row never belongs.
+  ///
+  /// \returns true if the row mentions a variable in \p InSystem.
+  bool rowInSubSystem(unsigned Idx, const SmallBitVector &InSystem,
+                      bool SkipSkippableRows) const;
+
+  /// Given a query \p R, determines the variables that share a row with it,
+  /// transitively.
+  ///
+  /// If \p SkipSkippableRows is set, skippable rows are not followed.
+  ///
+  /// \returns a bit per variable, set for each one in the closure.
+  SmallBitVector getSubSystemVariables(ArrayRef<Entry> R,
+                                       bool SkipSkippableRows) const;
+
   /// Number of variables in the system, not counting the constant part. The
   /// variables use the indices 1 to NumVariables.
   size_t NumVariables = 0;
@@ -71,6 +90,10 @@ private:
   /// Each entry represents a constraint like
   ///   c0 >= v0 * c1 + .... + v{n-1} * cn
   SmallVector<RowTy, 4> Constraints;
+
+  /// Rows that queries may skip, indexed like Constraints. Missing trailing
+  /// entries are unset, so copies and sub-systems may drop the bits.
+  SmallBitVector SkippableRows;
 
   /// A map of variables (IR values) to their corresponding index in the
   /// constraint system.
@@ -96,7 +119,7 @@ public:
   ConstraintSystem(const DenseMap<Value *, unsigned> &Value2Index)
       : NumVariables(Value2Index.size()), Value2Index(Value2Index) {}
 
-  bool addRow(ArrayRef<Entry> R, size_t NumVars) {
+  bool addRow(ArrayRef<Entry> R, size_t NumVars, bool Skippable = false) {
     // If all variable coefficients are 0, the constraint does not provide any
     // usable information.
     if (isConstantOnly(R))
@@ -111,6 +134,11 @@ public:
       if (E.Coefficient != 0)
         NewRow.push_back(E);
     normalizeByGCD(NewRow);
+    if (Skippable) {
+      size_t NumRows = Constraints.size();
+      SkippableRows.resize(NumRows);
+      SkippableRows.set(NumRows - 1);
+    }
     return true;
   }
 
@@ -163,25 +191,37 @@ public:
   /// Build and return a sub-system of constraints connected (transitively) to
   /// query \p R, with variables compacted to a dense index range. Also
   /// translate \p R's entries to the sub-system.
+  ///
+  /// If \p SkipSkippableRows is set, skippable rows are left out.
   LLVM_ABI std::pair<ConstraintSystem, RowTy>
-  getSubSystem(ArrayRef<Entry> R) const;
+  getSubSystem(ArrayRef<Entry> R, bool SkipSkippableRows = false) const;
 
   /// Returns true if a single row of the system implies \p R.
-  LLVM_ABI bool isImpliedBySingleRow(ArrayRef<Entry> R) const;
+  ///
+  /// If \p SkipSkippableRows is set, skippable rows are ignored.
+  LLVM_ABI bool isImpliedBySingleRow(ArrayRef<Entry> R,
+                                     bool SkipSkippableRows = false) const;
 
   LLVM_ABI bool isConditionImplied(RowTy R) const;
 
   /// Like the member overload, but solves in \p CS itself instead of in a
   /// copy. \p CS is left in an unspecified state.
   LLVM_ABI static bool isConditionImplied(ConstraintSystem &&CS, RowTy R);
-  LLVM_ABI bool isConditionImpliedInSubSystem(ArrayRef<Entry> R) const;
+  LLVM_ABI bool
+  isConditionImpliedInSubSystem(ArrayRef<Entry> R,
+                                bool SkipSkippableRows = false) const;
 
   const RowTy &getLastConstraint() const {
     assert(!Constraints.empty() && "Constraint system is empty");
     return Constraints.back();
   }
 
-  void popLastConstraint() { Constraints.pop_back(); }
+  void popLastConstraint() {
+    Constraints.pop_back();
+    size_t NumRows = Constraints.size();
+    if (SkippableRows.size() > NumRows)
+      SkippableRows.resize(NumRows);
+  }
   void popLastNVariables(unsigned N) {
     assert(NumVariables >= N);
     NumVariables -= N;
@@ -192,6 +232,18 @@ public:
 
   /// Returns the rows currently in the system.
   ArrayRef<RowTy> getConstraints() const { return Constraints; }
+
+  /// Given \p SkipSkippableRows and the index \p Idx of a row, determines
+  /// whether a query skips that row.
+  ///
+  /// \returns true if \p SkipSkippableRows is set and the row is skippable.
+  bool isRowSkipped(bool SkipSkippableRows, unsigned Idx) const {
+    return SkipSkippableRows && Idx < SkippableRows.size() &&
+           SkippableRows[Idx];
+  }
+
+  /// \returns true if the system has a skippable row.
+  bool hasSkippableRows() const { return SkippableRows.any(); }
 
   /// Print the constraints in the system.
   LLVM_ABI void dump() const;

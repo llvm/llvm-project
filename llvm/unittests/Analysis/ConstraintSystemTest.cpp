@@ -215,6 +215,35 @@ TEST(ConstraintSolverTest, EliminateUsingFMSkipsInt64MinPair) {
   EXPECT_TRUE(CS.mayHaveSolution());
 }
 
+TEST(ConstraintSolverTest, SkippableRows) {
+  ConstraintSystem CS;
+  // x - y <= 0 (skippable), y <= 5.
+  CS.addRow(toRow({0, 1, -1}), 2, /*Skippable=*/true);
+  CS.addRow(toRow({5, 0, 1}), 2);
+  EXPECT_TRUE(CS.isRowSkipped(true, 0));
+  EXPECT_FALSE(CS.isRowSkipped(false, 0));
+  EXPECT_FALSE(CS.isRowSkipped(true, 1));
+  CS.addRow(toRow({3, 1, 0}), 2, /*Skippable=*/true);
+  CS.popLastConstraint();
+  CS.addRow(toRow({3, 1, 0}), 2);
+  EXPECT_FALSE(CS.isRowSkipped(true, 2));
+
+  EXPECT_TRUE(CS.isImpliedBySingleRow(toRow({0, 1, -1})));
+  EXPECT_FALSE(
+      CS.isImpliedBySingleRow(toRow({0, 1, -1}), /*SkipSkippableRows=*/true));
+  EXPECT_TRUE(
+      CS.isImpliedBySingleRow(toRow({5, 0, 1}), /*SkipSkippableRows=*/true));
+
+  // x <= 5 needs both the skippable row and y <= 5.
+  CS.popLastConstraint();
+  EXPECT_TRUE(CS.isConditionImpliedInSubSystem(toRow({5, 1, 0})));
+  EXPECT_FALSE(CS.isConditionImpliedInSubSystem(toRow({5, 1, 0}),
+                                                /*SkipSkippableRows=*/true));
+  EXPECT_EQ(CS.getSubSystem(toRow({5, 1, 0}), /*SkipSkippableRows=*/true)
+                .first.size(),
+            0u);
+}
+
 TEST(ConstraintSolverTest, NormalizeByGCD) {
   // Normalize the row for dense coefficient vector R and convert it back.
   auto Normalize = [](ArrayRef<int64_t> R) {

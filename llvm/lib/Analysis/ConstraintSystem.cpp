@@ -212,7 +212,7 @@ void ConstraintSystem::dump() const {
   if (Constraints.empty())
     return;
   SmallVector<std::string> Names = getVarNamesList();
-  for (const auto &Row : Constraints) {
+  for (auto [Idx, Row] : enumerate(Constraints)) {
     SmallVector<std::string, 16> Parts;
     for (const Entry &E : Row) {
       if (E.Id > NumVariables)
@@ -230,6 +230,7 @@ void ConstraintSystem::dump() const {
       Parts.push_back(Coefficient + Name);
     }
     LLVM_DEBUG(dbgs() << join(Parts, " + ") << " <= " << getConstant(Row)
+                      << (isRowSkipped(true, Idx) ? " (per-read)" : "")
                       << "\n");
   }
 #endif
@@ -243,39 +244,58 @@ bool ConstraintSystem::mayHaveSolution() {
   return HasSolution;
 }
 
-std::pair<ConstraintSystem, ConstraintSystem::RowTy>
-ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
-  assert((R.empty() || R.back().Id <= NumVariables) &&
-         "query must only use variables of the system");
-  // Only constraints that share a variable (transitively) with a query R can
-  // affect whether system + !R has a solution.
-  //
+bool ConstraintSystem::rowInSubSystem(unsigned Idx,
+                                      const SmallBitVector &InSystem,
+                                      bool SkipSkippableRows) const {
+  if (isRowSkipped(SkipSkippableRows, Idx))
+    return false;
+  return any_of(Constraints[Idx], [&InSystem](const Entry &E) {
+    return E.Id != 0 && InSystem[E.Id];
+  });
+}
+
+/// Given a row \p Row, marks its variables in \p InSystem.
+///
+/// \returns true if a variable was not marked before.
+static bool markRowVariables(ArrayRef<ConstraintSystem::Entry> Row,
+                             SmallBitVector &InSystem) {
+  bool Changed = false;
+  for (const ConstraintSystem::Entry &E : Row)
+    if (E.Id != 0 && !InSystem[E.Id]) {
+      InSystem[E.Id] = true;
+      Changed = true;
+    }
+  return Changed;
+}
+
+SmallBitVector
+ConstraintSystem::getSubSystemVariables(ArrayRef<Entry> R,
+                                        bool SkipSkippableRows) const {
   // Mark variables in the query and collect to the transitive closure over
   // variables that co-occur in a constraint row.
-  ConstraintSystem SubSystem;
   SmallBitVector InSystem(NumVariables + 1, false);
   for (const Entry &E : R)
     if (E.Id != 0)
       InSystem[E.Id] = true;
-  auto SharesVariable = [&InSystem](ArrayRef<Entry> Row) {
-    return any_of(Row, [&InSystem](const Entry &E) {
-      return E.Id != 0 && InSystem[E.Id];
-    });
-  };
   bool Changed = true;
   while (Changed) {
     Changed = false;
-    for (const RowTy &Row : Constraints) {
-      // No common variables, skip.
-      if (!SharesVariable(Row))
-        continue;
-      for (const Entry &E : Row)
-        if (E.Id != 0 && !InSystem[E.Id]) {
-          InSystem[E.Id] = true;
-          Changed = true;
-        }
-    }
+    for (auto [Idx, Row] : enumerate(Constraints))
+      if (rowInSubSystem(Idx, InSystem, SkipSkippableRows))
+        Changed |= markRowVariables(Row, InSystem);
   }
+  return InSystem;
+}
+
+std::pair<ConstraintSystem, ConstraintSystem::RowTy>
+ConstraintSystem::getSubSystem(ArrayRef<Entry> R,
+                               bool SkipSkippableRows) const {
+  assert((R.empty() || R.back().Id <= NumVariables) &&
+         "query must only use variables of the system");
+  // Only constraints that share a variable (transitively) with a query R can
+  // affect whether system + !R has a solution.
+  ConstraintSystem SubSystem;
+  SmallBitVector InSystem = getSubSystemVariables(R, SkipSkippableRows);
 
   // Assign compact indices to the variables of the sub-system.
   SmallVector<unsigned, 16> OldToNew(NumVariables + 1, 0);
@@ -285,8 +305,8 @@ ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
 
   // Build new compact set of rows.
   SubSystem.NumVariables = NextIdx - 1;
-  for (const RowTy &Row : Constraints) {
-    if (!SharesVariable(Row))
+  for (auto [Idx, Row] : enumerate(Constraints)) {
+    if (!rowInSubSystem(Idx, InSystem, SkipSkippableRows))
       continue;
     RowTy NewRow;
     for (const Entry &E : Row) {
@@ -305,16 +325,19 @@ ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
   return {std::move(SubSystem), std::move(NewR)};
 }
 
-bool ConstraintSystem::isImpliedBySingleRow(ArrayRef<Entry> R) const {
+bool ConstraintSystem::isImpliedBySingleRow(ArrayRef<Entry> R,
+                                            bool SkipSkippableRows) const {
   int64_t C = getConstant(R);
   if (hasConstantEntry(R))
     R = R.drop_front();
-  return any_of(Constraints, [&](ArrayRef<Entry> Row) {
-    if (getConstant(Row) > C)
+  return any_of(enumerate(Constraints), [&](auto IdxRow) {
+    auto [Idx, Row] = IdxRow;
+    if (isRowSkipped(SkipSkippableRows, Idx) || getConstant(Row) > C)
       return false;
-    if (hasConstantEntry(Row))
-      Row = Row.drop_front();
-    return equal(Row, R, [](const Entry &A, const Entry &B) {
+    ArrayRef<Entry> Vars = Row;
+    if (hasConstantEntry(Vars))
+      Vars = Vars.drop_front();
+    return equal(Vars, R, [](const Entry &A, const Entry &B) {
       return A.Id == B.Id && A.Coefficient == B.Coefficient;
     });
   });
@@ -354,7 +377,8 @@ bool ConstraintSystem::isConditionImplied(ConstraintSystem &&CS, RowTy R) {
   return !CS.mayHaveSolution();
 }
 
-bool ConstraintSystem::isConditionImpliedInSubSystem(ArrayRef<Entry> R) const {
+bool ConstraintSystem::isConditionImpliedInSubSystem(
+    ArrayRef<Entry> R, bool SkipSkippableRows) const {
   if (R.empty())
     return false;
 
@@ -364,6 +388,6 @@ bool ConstraintSystem::isConditionImpliedInSubSystem(ArrayRef<Entry> R) const {
     return getConstant(R) >= 0;
 
   // A single query: build the component and solve it in place.
-  auto [SubCS, NewR] = getSubSystem(R);
+  auto [SubCS, NewR] = getSubSystem(R, SkipSkippableRows);
   return isConditionImplied(std::move(SubCS), std::move(NewR));
 }
