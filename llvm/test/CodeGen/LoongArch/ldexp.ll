@@ -488,22 +488,22 @@ define <2 x float> @ldexp_v2f32_v2i32(<2 x float> %x, <2 x i32> %n) nounwind {
 ; LA64D-NEXT:    addi.d $sp, $sp, -80
 ; LA64D-NEXT:    st.d $ra, $sp, 72 # 8-byte Folded Spill
 ; LA64D-NEXT:    vst $vr1, $sp, 16 # 16-byte Folded Spill
-; LA64D-NEXT:    vst $vr0, $sp, 32 # 16-byte Folded Spill
-; LA64D-NEXT:    vreplvei.w $vr0, $vr0, 1
-; LA64D-NEXT:    vpickve2gr.w $a0, $vr1, 1
-; LA64D-NEXT:    # kill: def $f0 killed $f0 killed $vr0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    # kill: def $f0 killed $f0 def $vr0
 ; LA64D-NEXT:    vst $vr0, $sp, 48 # 16-byte Folded Spill
-; LA64D-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
-; LA64D-NEXT:    vpickve2gr.w $a0, $vr0, 0
-; LA64D-NEXT:    vld $vr0, $sp, 32 # 16-byte Folded Reload
+; LA64D-NEXT:    vreplvei.w $vr0, $vr0, 1
+; LA64D-NEXT:    movfrh2gr.s $a0, $fa1
 ; LA64D-NEXT:    # kill: def $f0 killed $f0 killed $vr0
 ; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
 ; LA64D-NEXT:    jirl $ra, $ra, 0
 ; LA64D-NEXT:    # kill: def $f0 killed $f0 def $vr0
-; LA64D-NEXT:    vld $vr1, $sp, 48 # 16-byte Folded Reload
+; LA64D-NEXT:    vst $vr0, $sp, 32 # 16-byte Folded Spill
+; LA64D-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
+; LA64D-NEXT:    movfr2gr.s $a0, $fa0
+; LA64D-NEXT:    vld $vr0, $sp, 48 # 16-byte Folded Reload
+; LA64D-NEXT:    # kill: def $f0 killed $f0 killed $vr0
+; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
+; LA64D-NEXT:    jirl $ra, $ra, 0
+; LA64D-NEXT:    # kill: def $f0 killed $f0 def $vr0
+; LA64D-NEXT:    vld $vr1, $sp, 32 # 16-byte Folded Reload
 ; LA64D-NEXT:    vextrins.w $vr0, $vr1, 16
 ; LA64D-NEXT:    ld.d $ra, $sp, 72 # 8-byte Folded Reload
 ; LA64D-NEXT:    addi.d $sp, $sp, 80
