@@ -2662,7 +2662,7 @@ define void @s_shuffle_v3i16_v2i16__u_0_0() {
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; def s9
 ; GFX9-NEXT:    ;;#ASMEND
-; GFX9-NEXT:    s_pack_ll_b32_b16 s8, s9, s9
+; GFX9-NEXT:    s_lshl_b32 s8, s9, 16
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; use s[8:9]
 ; GFX9-NEXT:    ;;#ASMEND
@@ -2746,7 +2746,7 @@ define void @s_shuffle_v3i16_v2i16__2_0_0() {
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; def s9
 ; GFX9-NEXT:    ;;#ASMEND
-; GFX9-NEXT:    s_pack_ll_b32_b16 s8, s9, s9
+; GFX9-NEXT:    s_lshl_b32 s8, s9, 16
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; use s[8:9]
 ; GFX9-NEXT:    ;;#ASMEND

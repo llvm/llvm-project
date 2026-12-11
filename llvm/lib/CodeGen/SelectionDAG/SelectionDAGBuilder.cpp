@@ -10298,7 +10298,18 @@ getRegistersForValue(SelectionDAG &DAG, const SDLoc &DL,
   // Get the actual register value type.  This is important, because the user
   // may have asked for (e.g.) the AX register in i32 type.  We need to
   // remember that AX is actually i16 to get the right extension.
-  const MVT RegVT = *TRI.legalclasstypes_begin(*RC);
+  MVT RegVT = *TRI.legalclasstypes_begin(*RC);
+
+  // Prefer the operand's own type if the class can hold it, which avoids
+  // needless extensions and bitcasts. The type must be legal, since a class can
+  // list types that are legal only on some subtargets. The target's register
+  // class for the type must also overlap RC: RISC-V GPRs can hold f64, for
+  // example, but with the D extension f64 values live in FPRs, so copying them
+  // as f64 would need moves that a bitcast to RegVT can often fold away.
+  MVT VT = RefOpInfo.ConstraintVT;
+  if (TLI.isTypeLegal(VT) && TRI.isTypeLegalForClass(*RC, VT) &&
+      TRI.getCommonSubClass(TLI.getRegClassFor(VT), RC))
+    RegVT = VT;
 
   if (OpInfo.ConstraintVT != MVT::Other && RegVT != MVT::Untyped) {
     // If this is an FP operand in an integer register (or visa versa), or more

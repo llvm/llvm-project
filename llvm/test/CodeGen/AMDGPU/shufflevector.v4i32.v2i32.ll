@@ -3720,11 +3720,10 @@ define void @s_shuffle_v4i32_v2i32__u_0_0_0() {
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-NEXT:    ;;#ASMSTART
-; GFX9-NEXT:    ; def s[8:9]
+; GFX9-NEXT:    ; def s[10:11]
 ; GFX9-NEXT:    ;;#ASMEND
-; GFX9-NEXT:    s_mov_b32 s9, s8
-; GFX9-NEXT:    s_mov_b32 s10, s8
-; GFX9-NEXT:    s_mov_b32 s11, s8
+; GFX9-NEXT:    s_mov_b32 s9, s10
+; GFX9-NEXT:    s_mov_b32 s11, s10
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; use s[8:11]
 ; GFX9-NEXT:    ;;#ASMEND
@@ -3780,11 +3779,10 @@ define void @s_shuffle_v4i32_v2i32__2_0_0_0() {
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-NEXT:    ;;#ASMSTART
-; GFX9-NEXT:    ; def s[8:9]
+; GFX9-NEXT:    ; def s[10:11]
 ; GFX9-NEXT:    ;;#ASMEND
-; GFX9-NEXT:    s_mov_b32 s9, s8
-; GFX9-NEXT:    s_mov_b32 s10, s8
-; GFX9-NEXT:    s_mov_b32 s11, s8
+; GFX9-NEXT:    s_mov_b32 s9, s10
+; GFX9-NEXT:    s_mov_b32 s11, s10
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; use s[8:11]
 ; GFX9-NEXT:    ;;#ASMEND
