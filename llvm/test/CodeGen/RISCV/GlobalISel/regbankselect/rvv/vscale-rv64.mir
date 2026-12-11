@@ -9,15 +9,15 @@ legalized:       true
 body:             |
   bb.0.entry:
     ; CHECK-LABEL: name: test
-    ; CHECK: [[READ_VLENB:%[0-9]+]]:gprb(s64) = G_READ_VLENB
-    ; CHECK-NEXT: [[C:%[0-9]+]]:gprb(s64) = G_CONSTANT i64 3
-    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:gprb(s64) = G_LSHR [[READ_VLENB]], [[C]](s64)
-    ; CHECK-NEXT: $x10 = COPY [[LSHR]](s64)
+    ; CHECK: [[READ_VLENB:%[0-9]+]]:gprb(i64) = G_READ_VLENB
+    ; CHECK-NEXT: [[C:%[0-9]+]]:gprb(i64) = G_CONSTANT i64 3
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:gprb(i64) = G_LSHR [[READ_VLENB]], [[C]](i64)
+    ; CHECK-NEXT: $x10 = COPY [[LSHR]](i64)
     ; CHECK-NEXT: PseudoRET implicit $x10
-    %1:_(s64) = G_READ_VLENB
-    %2:_(s64) = G_CONSTANT i64 3
-    %0:_(s64) = G_LSHR %1, %2(s64)
-    $x10 = COPY %0(s64)
+    %1:_(i64) = G_READ_VLENB
+    %2:_(i64) = G_CONSTANT i64 3
+    %0:_(i64) = G_LSHR %1, %2(i64)
+    $x10 = COPY %0(i64)
     PseudoRET implicit $x10
 
 ...

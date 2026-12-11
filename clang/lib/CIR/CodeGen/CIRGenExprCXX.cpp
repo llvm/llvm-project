@@ -108,10 +108,14 @@ CIRGenFunction::emitCXXMemberPointerCallExpr(const CXXMemberCallExpr *ce,
   mlir::Location loc = getLoc(ce->getExprLoc());
   auto [/*mlir::Value*/ calleePtr, /*mlir::Value*/ adjustedThis] =
       builder.createGetMethod(loc, memFnPtr, thisAddr.getPointer());
+  decorateOperationWithTBAA(calleePtr.getDefiningOp<cir::GetMethodOp>(),
+                            cgm.getTBAAVTablePtrAccessInfo());
 
   // Prepare the call arguments.
   CallArgList argsList;
-  argsList.add(RValue::get(adjustedThis), getContext().VoidPtrTy);
+  QualType thisType = getContext().getPointerType(
+      getContext().getCanonicalTagType(mpt->getMostRecentCXXRecordDecl()));
+  argsList.add(RValue::get(adjustedThis), thisType);
   emitCallArgs(argsList, fpt, ce->arguments());
 
   RequiredArgs required = RequiredArgs::getFromProtoWithExtraSlots(fpt, 1);
@@ -1141,7 +1145,8 @@ void CIRGenFunction::emitNewArrayInitializer(
             initLoc, initListElements,
             getContext().getTypeSize(getContext().getSizeType()));
         curPtr = curPtr.withPointer(builder.createPtrStride(
-            initLoc, curPtr.getPointer(), initListElementsOp));
+            initLoc, curPtr.getPointer(), initListElementsOp,
+            cir::PtrOffsetFlags::InBounds));
 
         bool ok = tryMemsetInitialization();
         (void)ok;
@@ -1195,7 +1200,8 @@ void CIRGenFunction::emitNewArrayInitializer(
       mlir::Value castOp = builder.createPtrBitcast(
           curPtr.getPointer(), convertTypeForMem(allocType));
       mlir::Value offsetOp = builder.getSignedInt(loc, 1, /*width=*/32);
-      mlir::Value dataPtr = builder.createPtrStride(loc, castOp, offsetOp);
+      mlir::Value dataPtr = builder.createPtrStride(
+          loc, castOp, offsetOp, cir::PtrOffsetFlags::InBounds);
       curPtr = Address(dataPtr, curPtr.getElementType(),
                        startAlign.alignmentAtOffset((++i) * elementSize));
     }
@@ -1549,11 +1555,6 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
           builder.getContext(), udp.Size, align,
           isTypeAwareAllocation(udp.TypeAwareDelete), udp.DestroyingDelete);
 
-    // Alignment of the element, used for the 'cookie' later.
-    uint64_t elementAlign = cgm.getASTContext()
-                                .getPreferredTypeAlignInChars(deleteTy)
-                                .getQuantity();
-
     mlir::FlatSymbolRefAttr elementDtor;
     bool hasThrowingDtor = false;
     if (const auto *rd = deleteTy->getAsCXXRecordDecl()) {
@@ -1568,10 +1569,19 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
       }
     }
 
+    // The element alignment is used to read the array cookie, which is needed
+    // if the element has a destructor or the deallocation function takes the
+    // size.
+    mlir::IntegerAttr elementAlign;
+    if (udp.Size || elementDtor)
+      elementAlign =
+          builder.getI64IntegerAttr(cgm.getASTContext()
+                                        .getPreferredTypeAlignInChars(deleteTy)
+                                        .getQuantity());
+
     cir::DeleteArrayOp::create(builder, ptr.getPointer().getLoc(),
                                ptr.getPointer(), deleteFn, deleteParams,
-                               elementDtor, hasThrowingDtor,
-                               builder.getI64IntegerAttr(elementAlign));
+                               elementDtor, hasThrowingDtor, elementAlign);
   } else {
     emitObjectDelete(*this, e, ptr, deleteTy);
   }
@@ -1764,9 +1774,13 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     // LTO with different optimizations levels, we do it regardless of
     // optimization level.
     if (cgm.getCodeGenOpts().StrictVTablePointers &&
-        allocator->isReservedGlobalPlacementOperator())
-      cgm.errorNYI(e->getSourceRange(),
-                   "emitCXXNewExpr: strict vtable pointers");
+        allocator->isReservedGlobalPlacementOperator()) {
+      mlir::Value laundered =
+          cir::LaunderOp::create(builder, getLoc(e->getSourceRange()),
+                                 result.getPointer())
+              .getResult();
+      result = result.withPointer(laundered);
+    }
 
     assert(!cir::MissingFeatures::sanitizers());
 

@@ -32,6 +32,7 @@ add_llvm_target(PowerPCCodeGen
   PPCBranchSelector.cpp
   PPCBranchCoalescing.cpp
   PPCCallingConv.cpp
+  PPCCodeGenPassBuilder.cpp
   PPCCTRLoops.cpp
   PPCCTRLoopsVerify.cpp
   PPCExpandAtomicPseudoInsts.cpp
@@ -78,6 +79,7 @@ add_llvm_target(PowerPCCodeGen
   GlobalISel
   MC
   Option
+  Passes
   PowerPCDesc
   PowerPCInfo
   Scalar

@@ -6,6 +6,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace clang;
@@ -65,16 +66,15 @@ static bool isDanglingStackSource(const MemRegion *Source,
   return false;
 }
 
-std::vector<const MemRegion *> lifetime_modeling::getDanglingRegionsAfterReturn(
+SmallVector<const MemRegion *> lifetime_modeling::getDanglingRegionsAfterReturn(
     SVal Val, ProgramStateRef State, CheckerContext &C) {
-  std::vector<const MemRegion *> Regions;
-  if (auto *SourceSet = State->get<LifetimeBoundMap>(Val)) {
-    auto IsDangling = [&](const MemRegion *Region) {
-      return isDanglingStackSource(Region, State, C);
-    };
-    llvm::copy_if(*SourceSet, std::back_inserter(Regions), IsDangling);
-  }
-  return Regions;
+  const auto *SourceSet = State->get<LifetimeBoundMap>(Val);
+  if (!SourceSet)
+    return {};
+  auto IsDangling = [&](const MemRegion *Region) {
+    return isDanglingStackSource(Region, State, C);
+  };
+  return llvm::filter_to_vector(*SourceSet, IsDangling);
 }
 
 bool lifetime_modeling::isBoundToLifetimeSource(ProgramStateRef State,

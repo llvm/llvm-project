@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=hexagon -run-pass global-schedV2 -o - %s | FileCheck %s
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -run-pass global-schedV2 -o - %s | FileCheck %s
 
 # global-sched must not hoist a load from a successor block and predicate it
 # on p0.new when the predicate register is defined by a late-predicate

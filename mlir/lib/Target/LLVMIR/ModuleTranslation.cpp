@@ -1268,6 +1268,9 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
     if (alignment.has_value())
       var->setAlignment(llvm::MaybeAlign(alignment.value()));
 
+    if (op.getPartition().has_value())
+      var->setPartition(*op.getPartition());
+
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
 
     globalsMapping.try_emplace(op, var);
@@ -1785,7 +1788,6 @@ LogicalResult ModuleTranslation::convertOneFunction(LLVMFuncOp func) {
   for (Block *bb : blocks) {
     CapturingIRBuilder builder(*llvmModule,
                                llvm::TargetFolder(llvmModule->getDataLayout()));
-    builder.disableGEPCanonicalization();
     if (failed(convertBlockImpl(*bb, bb->isEntryBlock(), builder,
                                 /*recordInsertions=*/true)))
       return failure();
@@ -2200,6 +2202,9 @@ LogicalResult ModuleTranslation::convertFunctionSignatures() {
 
     if (auto alignment = function.getAlignment())
       llvmFunc->setAlignment(llvm::MaybeAlign(*alignment));
+
+    if (std::optional<StringRef> partition = function.getPartition())
+      llvmFunc->setPartition(*partition);
 
     // Translate the debug information for this function.
     debugTranslation->translate(function, *llvmFunc);

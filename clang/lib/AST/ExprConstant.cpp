@@ -10359,6 +10359,13 @@ public:
     return true;
   }
 
+  bool VisitTypeTraitExpr(const TypeTraitExpr *E) {
+    Result.setFrom(Info.Ctx, E->getAPValue());
+    Result.addArray(Info, E,
+                    cast<ConstantArrayType>(E->getStringLiteral()->getType()));
+    return true;
+  }
+
   bool VisitSYCLUniqueStableNameExpr(const SYCLUniqueStableNameExpr *E) {
     std::string ResultStr = E->ComputeName(Info.Ctx);
 
@@ -23107,7 +23114,6 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
   case Expr::CXXInheritedCtorInitExprClass:
   case Expr::CXXStdInitializerListExprClass:
   case Expr::CXXBindTemporaryExprClass:
-  case Expr::ExprWithCleanupsClass:
   case Expr::CXXTemporaryObjectExprClass:
   case Expr::CXXUnresolvedConstructExprClass:
   case Expr::CXXDependentScopeMemberExprClass:
@@ -23194,6 +23200,11 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
 
   case Expr::ConstantExprClass:
     return CheckICE(cast<ConstantExpr>(E)->getSubExpr(), Ctx);
+
+  case Expr::ExprWithCleanupsClass:
+    // Temporaries the operand evaluates are rejected by the operand itself;
+    // the wrapper alone, e.g. around an array bound, does not break an ICE.
+    return CheckICE(cast<ExprWithCleanups>(E)->getSubExpr(), Ctx);
 
   case Expr::ParenExprClass:
     return CheckICE(cast<ParenExpr>(E)->getSubExpr(), Ctx);

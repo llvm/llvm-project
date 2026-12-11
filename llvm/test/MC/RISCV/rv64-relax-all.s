@@ -10,10 +10,9 @@ NEAR:
 # INSTR:           c.beqz    a0, 0x0 <NEAR>
 # RELAX-INSTR:     c.bnez    a0, 0x6
 # RELAX-INSTR-NEXT:jal       zero, 0x0 <NEAR>
+## The skip distance is fixed, so the JAL is not linker-relaxable.
 # LINKER-RELAX:      c.bnez a0, 0x6
-# LINKER-RELAX-NEXT: jal zero, 0x2
-# LINKER-RELAX-NEXT: R_RISCV_JAL NEAR
-# LINKER-RELAX-NEXT: R_RISCV_RELAX *ABS*
+# LINKER-RELAX-NEXT: jal zero, 0x0 <NEAR>
 # LINKER-RELAX-NEXT: jal zero, 0x6
 # LINKER-RELAX-NEXT: R_RISCV_JAL NEAR
 # LINKER-RELAX-NEXT: R_RISCV_RELAX *ABS*

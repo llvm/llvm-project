@@ -30,11 +30,12 @@ OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {
 }
 
 llvm::IntelGPU::IGCATarget OffloadArch::igcaTarget() const {
-  assert(isIntelIGCA() && "cannot get IGCA target from a non-IGCA OffloadArch");
+  assert(isIntelGPUVirtualArch() &&
+         "cannot get IGCA target from a non-IGCA OffloadArch");
   return llvm::IntelGPU::IGCATarget::unpack(Kind);
 }
 
-const char *OffloadArchToString(OffloadArch A) {
+llvm::StringRef OffloadArchToString(OffloadArch A) {
   switch (A.targetArch()) {
   case OffloadArch::TargetArch::Unused:
     return "";
@@ -49,16 +50,16 @@ const char *OffloadArchToString(OffloadArch A) {
   case OffloadArch::TargetArch::IntelCPU:
     return "graniterapids";
   case OffloadArch::TargetArch::IntelGPU:
-    return llvm::IntelGPU::getArchName(A.intelGPUKind()).data();
+    return llvm::IntelGPU::getArchName(A.intelGPUKind());
   case OffloadArch::TargetArch::IntelIGCA:
-    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget()).data();
+    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget());
   case OffloadArch::TargetArch::Generic:
     return "generic";
   }
   return "unknown";
 }
 
-const char *OffloadArchToVirtualArchString(OffloadArch A) {
+llvm::StringRef OffloadArchToVirtualArchString(OffloadArch A) {
   switch (A.targetArch()) {
   case OffloadArch::TargetArch::NVPTX:
     return llvm::NVPTX::getVirtualArch(A.nvptxKind()).data();
@@ -68,11 +69,10 @@ const char *OffloadArchToVirtualArchString(OffloadArch A) {
   case OffloadArch::TargetArch::Unknown:
     return "unknown";
   case OffloadArch::TargetArch::IntelIGCA:
-    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget()).data();
+    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget());
   case OffloadArch::TargetArch::IntelGPU:
     return llvm::IntelGPU::getIGCATargetName(
-               llvm::IntelGPU::getIGCATarget(A.intelGPUKind()))
-        .data();
+        llvm::IntelGPU::getIGCATarget(A.intelGPUKind()));
   case OffloadArch::TargetArch::Unused:
   case OffloadArch::TargetArch::IntelCPU:
   case OffloadArch::TargetArch::Generic:

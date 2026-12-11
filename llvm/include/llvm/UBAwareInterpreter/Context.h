@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TOOLS_LLUBI_CONTEXT_H
-#define LLVM_TOOLS_LLUBI_CONTEXT_H
+#ifndef LLVM_UBAWAREINTERPRETER_CONTEXT_H
+#define LLVM_UBAWAREINTERPRETER_CONTEXT_H
 
 #include "Value.h"
 #include "llvm/ADT/DenseMap.h"
@@ -160,6 +160,8 @@ public:
   LLVM_ABI bool isHeapAllocated() const;
 };
 
+class ExecutorBase;
+
 /// An interface for handling events and managing outputs during interpretation.
 /// If the handler returns false from any of the methods, the interpreter will
 /// stop execution immediately.
@@ -186,6 +188,16 @@ public:
     outs() << Msg;
     outs().flush();
     return true;
+  }
+
+  /// Called when a call to an external function is about to be executed.
+  /// \p Callee is the callee declaration, including one resolved from an
+  /// indirect call. Return std::nullopt to fall back to the built-in
+  /// libcall handling.
+  virtual std::optional<AnyValue> onExternalCall(Function &Callee, CallBase &CB,
+                                                 ArrayRef<AnyValue> Args,
+                                                 ExecutorBase &Exec) {
+    return std::nullopt;
   }
 };
 
@@ -495,4 +507,4 @@ public:
 
 } // namespace llvm::ubi
 
-#endif
+#endif // LLVM_UBAWAREINTERPRETER_CONTEXT_H

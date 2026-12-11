@@ -260,3 +260,226 @@ then:
 else:
   ret i1 true
 }
+
+; The sincos call goes after all phis.
+define double @test_arg_phi(i1 %c, i1 %d, double %a, double %b) {
+; CHECK-FLOAT-IN-VEC-LABEL: @test_arg_phi(
+; CHECK-FLOAT-IN-VEC-NEXT:  entry:
+; CHECK-FLOAT-IN-VEC-NEXT:    br i1 [[C:%.*]], label [[MERGE:%.*]], label [[OTHER:%.*]]
+; CHECK-FLOAT-IN-VEC:       other:
+; CHECK-FLOAT-IN-VEC-NEXT:    br label [[MERGE]]
+; CHECK-FLOAT-IN-VEC:       merge:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[X:%.*]] = phi double [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[B:%.*]], [[OTHER]] ]
+; CHECK-FLOAT-IN-VEC-NEXT:    [[Y:%.*]] = phi double [ [[B]], [[ENTRY]] ], [ [[A]], [[OTHER]] ]
+; CHECK-FLOAT-IN-VEC-NEXT:    [[SINCOSPI:%.*]] = call { double, double } @__sincospi_stret(double [[X]])
+; CHECK-FLOAT-IN-VEC-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK-FLOAT-IN-VEC:       sin:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[SINPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 0
+; CHECK-FLOAT-IN-VEC-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-FLOAT-IN-VEC-NEXT:    [[R:%.*]] = fadd double [[SINPI]], [[Y]]
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double [[R]]
+; CHECK-FLOAT-IN-VEC:       cos:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[COSPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 1
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double [[COSPI]]
+;
+; CHECK-LABEL: @test_arg_phi(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[MERGE:%.*]], label [[OTHER:%.*]]
+; CHECK:       other:
+; CHECK-NEXT:    br label [[MERGE]]
+; CHECK:       merge:
+; CHECK-NEXT:    [[X:%.*]] = phi double [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[B:%.*]], [[OTHER]] ]
+; CHECK-NEXT:    [[Y:%.*]] = phi double [ [[B]], [[ENTRY]] ], [ [[A]], [[OTHER]] ]
+; CHECK-NEXT:    [[SINCOSPI:%.*]] = call { double, double } @__sincospi_stret(double [[X]])
+; CHECK-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK:       sin:
+; CHECK-NEXT:    [[SINPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 0
+; CHECK-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-NEXT:    [[R:%.*]] = fadd double [[SINPI]], [[Y]]
+; CHECK-NEXT:    ret double [[R]]
+; CHECK:       cos:
+; CHECK-NEXT:    [[COSPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 1
+; CHECK-NEXT:    ret double [[COSPI]]
+;
+; CHECK-NO-SINCOS-LABEL: @test_arg_phi(
+; CHECK-NO-SINCOS-NEXT:  entry:
+; CHECK-NO-SINCOS-NEXT:    br i1 [[C:%.*]], label [[MERGE:%.*]], label [[OTHER:%.*]]
+; CHECK-NO-SINCOS:       other:
+; CHECK-NO-SINCOS-NEXT:    br label [[MERGE]]
+; CHECK-NO-SINCOS:       merge:
+; CHECK-NO-SINCOS-NEXT:    [[X:%.*]] = phi double [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[B:%.*]], [[OTHER]] ]
+; CHECK-NO-SINCOS-NEXT:    [[Y:%.*]] = phi double [ [[B]], [[ENTRY]] ], [ [[A]], [[OTHER]] ]
+; CHECK-NO-SINCOS-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK-NO-SINCOS:       sin:
+; CHECK-NO-SINCOS-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-NO-SINCOS-NEXT:    [[R:%.*]] = fadd double [[S]], [[Y]]
+; CHECK-NO-SINCOS-NEXT:    ret double [[R]]
+; CHECK-NO-SINCOS:       cos:
+; CHECK-NO-SINCOS-NEXT:    [[CO:%.*]] = call double @__cospi(double [[X]]) #[[ATTR0]]
+; CHECK-NO-SINCOS-NEXT:    ret double [[CO]]
+;
+entry:
+  br i1 %c, label %merge, label %other
+
+other:
+  br label %merge
+
+merge:
+  %x = phi double [ %a, %entry ], [ %b, %other ]
+  %y = phi double [ %b, %entry ], [ %a, %other ]
+  br i1 %d, label %sin, label %cos
+
+sin:
+  %s = call double @__sinpi(double %x) #0
+  %r = fadd double %s, %y
+  ret double %r
+
+cos:
+  %co = call double @__cospi(double %x) #0
+  ret double %co
+}
+
+; The sincos call goes in the normal destination of the invoke.
+define double @test_arg_invoke(i1 %d) personality ptr null {
+; CHECK-FLOAT-IN-VEC-LABEL: @test_arg_invoke(
+; CHECK-FLOAT-IN-VEC-NEXT:  entry:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[X:%.*]] = invoke double @get_double()
+; CHECK-FLOAT-IN-VEC-NEXT:            to label [[OK:%.*]] unwind label [[LPAD:%.*]]
+; CHECK-FLOAT-IN-VEC:       ok:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[SINCOSPI:%.*]] = call { double, double } @__sincospi_stret(double [[X]])
+; CHECK-FLOAT-IN-VEC-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK-FLOAT-IN-VEC:       sin:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[SINPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 0
+; CHECK-FLOAT-IN-VEC-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double [[SINPI]]
+; CHECK-FLOAT-IN-VEC:       cos:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[COSPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 1
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double [[COSPI]]
+; CHECK-FLOAT-IN-VEC:       lpad:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-FLOAT-IN-VEC-NEXT:            cleanup
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double 0.000000e+00
+;
+; CHECK-LABEL: @test_arg_invoke(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[X:%.*]] = invoke double @get_double()
+; CHECK-NEXT:            to label [[OK:%.*]] unwind label [[LPAD:%.*]]
+; CHECK:       ok:
+; CHECK-NEXT:    [[SINCOSPI:%.*]] = call { double, double } @__sincospi_stret(double [[X]])
+; CHECK-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK:       sin:
+; CHECK-NEXT:    [[SINPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 0
+; CHECK-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-NEXT:    ret double [[SINPI]]
+; CHECK:       cos:
+; CHECK-NEXT:    [[COSPI:%.*]] = extractvalue { double, double } [[SINCOSPI]], 1
+; CHECK-NEXT:    ret double [[COSPI]]
+; CHECK:       lpad:
+; CHECK-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    ret double 0.000000e+00
+;
+; CHECK-NO-SINCOS-LABEL: @test_arg_invoke(
+; CHECK-NO-SINCOS-NEXT:  entry:
+; CHECK-NO-SINCOS-NEXT:    [[X:%.*]] = invoke double @get_double()
+; CHECK-NO-SINCOS-NEXT:            to label [[OK:%.*]] unwind label [[LPAD:%.*]]
+; CHECK-NO-SINCOS:       ok:
+; CHECK-NO-SINCOS-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK-NO-SINCOS:       sin:
+; CHECK-NO-SINCOS-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-NO-SINCOS-NEXT:    ret double [[S]]
+; CHECK-NO-SINCOS:       cos:
+; CHECK-NO-SINCOS-NEXT:    [[CO:%.*]] = call double @__cospi(double [[X]]) #[[ATTR0]]
+; CHECK-NO-SINCOS-NEXT:    ret double [[CO]]
+; CHECK-NO-SINCOS:       lpad:
+; CHECK-NO-SINCOS-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-NO-SINCOS-NEXT:            cleanup
+; CHECK-NO-SINCOS-NEXT:    ret double 0.000000e+00
+;
+entry:
+  %x = invoke double @get_double()
+  to label %ok unwind label %lpad
+
+ok:
+  br i1 %d, label %sin, label %cos
+
+sin:
+  %s = call double @__sinpi(double %x) #0
+  ret double %s
+
+cos:
+  %co = call double @__cospi(double %x) #0
+  ret double %co
+
+lpad:
+  %lp = landingpad { ptr, i32 } cleanup
+  ret double 0.0
+}
+
+; There is no single place after a callbr result, so leave the calls alone.
+define double @test_arg_callbr(i1 %d, double %a) {
+; CHECK-FLOAT-IN-VEC-LABEL: @test_arg_callbr(
+; CHECK-FLOAT-IN-VEC-NEXT:  entry:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[X:%.*]] = callbr double asm "", "=r,r,!i"(double [[A:%.*]]) #[[ATTR1:[0-9]+]]
+; CHECK-FLOAT-IN-VEC-NEXT:            to label [[OK:%.*]] [label [[INDIRECT:%.*]]]
+; CHECK-FLOAT-IN-VEC:       ok:
+; CHECK-FLOAT-IN-VEC-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK-FLOAT-IN-VEC:       sin:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double [[S]]
+; CHECK-FLOAT-IN-VEC:       cos:
+; CHECK-FLOAT-IN-VEC-NEXT:    [[CO:%.*]] = call double @__cospi(double [[X]]) #[[ATTR0]]
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double [[CO]]
+; CHECK-FLOAT-IN-VEC:       indirect:
+; CHECK-FLOAT-IN-VEC-NEXT:    ret double 0.000000e+00
+;
+; CHECK-LABEL: @test_arg_callbr(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[X:%.*]] = callbr double asm "", "=r,r,!i"(double [[A:%.*]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:            to label [[OK:%.*]] [label [[INDIRECT:%.*]]]
+; CHECK:       ok:
+; CHECK-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK:       sin:
+; CHECK-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-NEXT:    ret double [[S]]
+; CHECK:       cos:
+; CHECK-NEXT:    [[CO:%.*]] = call double @__cospi(double [[X]]) #[[ATTR0]]
+; CHECK-NEXT:    ret double [[CO]]
+; CHECK:       indirect:
+; CHECK-NEXT:    ret double 0.000000e+00
+;
+; CHECK-NO-SINCOS-LABEL: @test_arg_callbr(
+; CHECK-NO-SINCOS-NEXT:  entry:
+; CHECK-NO-SINCOS-NEXT:    [[X:%.*]] = callbr double asm "", "=r,r,!i"(double [[A:%.*]]) #[[ATTR1:[0-9]+]]
+; CHECK-NO-SINCOS-NEXT:            to label [[OK:%.*]] [label [[INDIRECT:%.*]]]
+; CHECK-NO-SINCOS:       ok:
+; CHECK-NO-SINCOS-NEXT:    br i1 [[D:%.*]], label [[SIN:%.*]], label [[COS:%.*]]
+; CHECK-NO-SINCOS:       sin:
+; CHECK-NO-SINCOS-NEXT:    [[S:%.*]] = call double @__sinpi(double [[X]]) #[[ATTR0]]
+; CHECK-NO-SINCOS-NEXT:    ret double [[S]]
+; CHECK-NO-SINCOS:       cos:
+; CHECK-NO-SINCOS-NEXT:    [[CO:%.*]] = call double @__cospi(double [[X]]) #[[ATTR0]]
+; CHECK-NO-SINCOS-NEXT:    ret double [[CO]]
+; CHECK-NO-SINCOS:       indirect:
+; CHECK-NO-SINCOS-NEXT:    ret double 0.000000e+00
+;
+entry:
+  %x = callbr double asm "", "=r,r,!i"(double %a)
+  to label %ok [label %indirect]
+
+ok:
+  br i1 %d, label %sin, label %cos
+
+sin:
+  %s = call double @__sinpi(double %x) #0
+  ret double %s
+
+cos:
+  %co = call double @__cospi(double %x) #0
+  ret double %co
+
+indirect:
+  ret double 0.0
+}
+
+declare double @get_double()
