@@ -16,10 +16,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include <type_traits>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTCOMPLEXTOSTANDARDPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

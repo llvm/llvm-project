@@ -470,7 +470,7 @@ AddressClass ObjectFile::GetAddressClass(addr_t file_addr) {
 }
 
 WritableDataBufferSP ObjectFile::ReadMemory(const ProcessSP &process_sp,
-                                            lldb::addr_t addr,
+                                            const ProcessAddress &addr,
                                             size_t byte_size) {
   WritableDataBufferSP data_sp;
   if (process_sp) {
@@ -516,9 +516,9 @@ size_t ObjectFile::ReadSectionData(Section *section,
     ProcessSP process_sp(m_process_wp.lock());
     if (process_sp) {
       Status error;
-      const addr_t base_load_addr =
-          section->GetLoadBaseAddress(&process_sp->GetTarget());
-      if (base_load_addr != LLDB_INVALID_ADDRESS)
+      const ProcessAddress base_load_addr =
+          section->GetLoadBaseProcessAddress(&process_sp->GetTarget());
+      if (base_load_addr.GetValue() != LLDB_INVALID_ADDRESS)
         return process_sp->ReadMemory(base_load_addr + section_offset, dst,
                                       dst_len, error);
     }
@@ -559,9 +559,9 @@ size_t ObjectFile::ReadSectionData(Section *section,
   if (IsInMemory()) {
     ProcessSP process_sp(m_process_wp.lock());
     if (process_sp) {
-      const addr_t base_load_addr =
-          section->GetLoadBaseAddress(&process_sp->GetTarget());
-      if (base_load_addr != LLDB_INVALID_ADDRESS) {
+      const ProcessAddress base_load_addr =
+          section->GetLoadBaseProcessAddress(&process_sp->GetTarget());
+      if (base_load_addr.GetValue() != LLDB_INVALID_ADDRESS) {
         DataBufferSP data_sp(
             ReadMemory(process_sp, base_load_addr, section->GetByteSize()));
         if (data_sp) {

@@ -19,12 +19,11 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 
-namespace mlir {
-namespace quant {
-
 #define GEN_PASS_DEF_NORMALIZEQUANTTYPES
 #include "mlir/Dialect/Quant/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace quant {
 namespace {
 
 /// Returns true if the given sub-channel quantized type is convertible to a
@@ -175,6 +174,5 @@ public:
 };
 
 } // namespace
-
 } // namespace quant
 } // namespace mlir

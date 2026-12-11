@@ -11,8 +11,18 @@
 
 include "mlir/Pass/PassBase.td"
 
+class FIROpenACCPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::fir::acc";
+}
+
+class FIROpenACCInterfacePass<string passArg, string interface>
+    : InterfacePass<passArg, interface> {
+  let cppNamespace = "::fir::acc";
+}
+
 def ACCEmitNYIFlang
-    : Pass<"acc-emit-nyi-flang", "mlir::ModuleOp"> {
+    : FIROpenACCPass<"acc-emit-nyi-flang", "mlir::ModuleOp"> {
   let summary = "Emit not-yet-implemented messages for OpenACC";
   let description = [{
     Emits not-yet-implemented messages for OpenACC directives that are not yet
@@ -21,7 +31,7 @@ def ACCEmitNYIFlang
 }
 
 def ACCInitializeFIRAnalyses
-    : Pass<"acc-initialize-fir-analyses"> {
+    : FIROpenACCPass<"acc-initialize-fir-analyses"> {
   let summary = "Initialize FIR analyses for OpenACC passes";
   let description = [{
     This pass initializes analyses that can be used by subsequent OpenACC passes
@@ -42,7 +52,7 @@ def ACCInitializeFIRAnalyses
 }
 
 def ACCRecipeBufferization
-    : Pass<"fir-acc-recipe-bufferization", "mlir::ModuleOp"> {
+    : FIROpenACCPass<"fir-acc-recipe-bufferization", "mlir::ModuleOp"> {
   let summary = "Rewrite acc.*.recipe box values to ref<box> and update uses";
   let description = [{
     Bufferizes OpenACC recipes that operate on fir.box<T> so their type and
@@ -68,7 +78,7 @@ def ACCRecipeBufferization
 }
 
 def ACCUseDeviceCanonicalizer
-    : Pass<"acc-use-device-canonicalizer", "mlir::func::FuncOp"> {
+    : FIROpenACCPass<"acc-use-device-canonicalizer", "mlir::func::FuncOp"> {
   let summary = "Canonicalize acc.use_device operations for FIR box types";
   let description = [{
     This pass canonicalizes the use_device clause on a host_data construct such
@@ -89,7 +99,7 @@ def ACCUseDeviceCanonicalizer
 }
 
 def ACCDeclareActionConversion
-    : Pass<"acc-declare-action-conversion", "mlir::ModuleOp"> {
+    : FIROpenACCPass<"acc-declare-action-conversion", "mlir::ModuleOp"> {
   let summary = "Convert acc declare action attributes to function calls";
   let description = [{
     Implements OpenACC specification (section 2.13.2 in OpenACC 3.4) for
@@ -102,7 +112,7 @@ def ACCDeclareActionConversion
 }
 
 def ACCEraseUnusedKernelAllocations
-    : Pass<"acc-erase-unused-kernel-allocations", "mlir::func::FuncOp"> {
+    : FIROpenACCPass<"acc-erase-unused-kernel-allocations", "mlir::func::FuncOp"> {
   let summary = "Erase unused allocations inside acc.compute_region";
   let description = [{
     Deletes an allocation inside an acc.compute_region when its storage is
@@ -119,7 +129,7 @@ def ACCEraseUnusedKernelAllocations
 }
 
 def ACCOptimizeFirstprivateMap
-    : Pass<"acc-optimize-firstprivate-map", "mlir::func::FuncOp"> {
+    : FIROpenACCPass<"acc-optimize-firstprivate-map", "mlir::func::FuncOp"> {
   let summary = "Optimize firstprivate mapping";
   let description = [{
     This pass optimizes acc firstprivate mapping operations by hoisting
@@ -132,7 +142,7 @@ def ACCOptimizeFirstprivateMap
 }
 
 def ACCOptimizeDataMapping
-    : Pass<"acc-optimize-data-mapping", "mlir::ModuleOp"> {
+    : FIROpenACCPass<"acc-optimize-data-mapping", "mlir::ModuleOp"> {
   let summary = "Change an implicit copy to a copyin";
   let description = [{
     Changes an implicit copy to a copyin for named constants and for
@@ -142,7 +152,7 @@ def ACCOptimizeDataMapping
 }
 
 def ACCMapInfoPrep
-    : InterfacePass<"acc-fir-map-info-prep", "mlir::FunctionOpInterface"> {
+    : FIROpenACCInterfacePass<"acc-fir-map-info-prep", "mlir::FunctionOpInterface"> {
   let summary = "Materialize acc.map_info for FIR mappings and privatization";
   let description = [{
     Replaces FIR-typed OpenACC data-entry operations, and the data-exit
@@ -160,7 +170,7 @@ def ACCMapInfoPrep
 }
 
 def ACCDevicePtrToCUFKernel
-    : Pass<"acc-device-ptr-to-cuf-kernel", "mlir::ModuleOp"> {
+    : FIROpenACCPass<"acc-device-ptr-to-cuf-kernel", "mlir::ModuleOp"> {
   let summary = "Pass device addresses to CUDA Fortran kernels launched inside "
                 "OpenACC data regions";
   let description = [{

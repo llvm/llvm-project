@@ -18,12 +18,15 @@ namespace lldb_private {
 
 /// An address in a process, qualified by an address space.
 class ProcessAddress {
-  lldb::addr_t m_value;
+  lldb::addr_t m_value = LLDB_INVALID_ADDRESS;
   lldb::addr_space_t m_addr_space = LLDB_DEFAULT_ADDRESS_SPACE_ID;
   /// If this has a value, then this is a thread specific address.
   std::optional<lldb::tid_t> m_tid;
 
 public:
+  /// An invalid address in the default address space.
+  ProcessAddress() = default;
+
   /// Implicit so existing lldb::addr_t call sites keep working.
   ProcessAddress(lldb::addr_t load_addr) : m_value(load_addr) {}
 

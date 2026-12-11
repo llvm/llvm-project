@@ -97,7 +97,6 @@ LLVM_ABI void initializeDomOnlyPrinterWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDomOnlyViewerWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDomPrinterWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDomViewerWrapperPassPass(PassRegistry &);
-LLVM_ABI void initializeDominanceFrontierWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDominatorTreeWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeDummyCGSCCPassPass(PassRegistry &);
 LLVM_ABI void initializeDwarfEHPrepareLegacyPassPass(PassRegistry &);

@@ -441,8 +441,8 @@ public:
   /// Device global variable entries info.
   class OffloadEntryInfoDeviceGlobalVar final : public OffloadEntryInfo {
     /// Type of the global variable.
-    int64_t VarSize;
-    GlobalValue::LinkageTypes Linkage;
+    int64_t VarSize = 0;
+    GlobalValue::LinkageTypes Linkage = GlobalValue::ExternalLinkage;
     const std::string VarName;
 
   public:

@@ -27,12 +27,8 @@
 #include "llvm/Support/Alignment.h"
 #include <iterator>
 
-namespace mlir {
-namespace spirv {
 #define GEN_PASS_DEF_SPIRVUNIFYALIASEDRESOURCEPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-} // namespace spirv
-} // namespace mlir
 
 using namespace mlir;
 
@@ -94,6 +90,14 @@ deduceCanonicalResource(ArrayRef<spirv::SPIRVType> types) {
   for (const auto &indexedTypes : llvm::enumerate(types)) {
     spirv::SPIRVType type = indexedTypes.value();
     assert(type.isScalarOrVector());
+    // MXINT8 resources require updates to the bit-width queries and scalar
+    // checks in the rewrite patterns. Leave these resource sets unchanged.
+    Type scalarType = type;
+    if (auto vectorType = dyn_cast<VectorType>(type))
+      scalarType = vectorType.getElementType();
+    if (!scalarType.isIntOrFloat())
+      return std::nullopt;
+
     if (auto vectorType = dyn_cast<VectorType>(type)) {
       if (vectorType.getNumElements() % 2 != 0)
         return std::nullopt; // Odd-sized vector has special layout
