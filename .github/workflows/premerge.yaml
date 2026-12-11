@@ -223,6 +223,16 @@ jobs:
       - name: Install Ninja, CMake, and sccache
         run: |
           brew install ninja cmake
+          # Homebrew picks bottles by major macOS version only, so a bottle
+          # built on a newer point release can have a minimum OS version
+          # above the runner's (e.g. a macOS 27.x cmake bottle on a 27.0
+          # runner), and xcrun then refuses to run it. Fall back to building
+          # CMake from source in that case.
+          if ! xcrun cmake --version >/dev/null 2>&1; then
+            echo "::warning::Homebrew's CMake bottle cannot run on macOS $(sw_vers -productVersion); building CMake from source."
+            brew reinstall --build-from-source cmake
+          fi
+          xcrun cmake --version
           command -v sccache >/dev/null || brew install sccache
       - name: Set up Python venv
         run: |
