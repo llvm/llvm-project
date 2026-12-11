@@ -13,6 +13,7 @@
 
 #include "llvm/Transforms/Scalar/ConstraintElimination.h"
 #include "ScalarOptions.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
@@ -94,6 +95,9 @@ static Instruction *findCommonDominatorOfUses(Instruction &I,
 namespace {
 using Entry = ConstraintSystem::Entry;
 using RowTy = ConstraintSystem::RowTy;
+/// Bits of a decomposition cache key: the system, and whether the
+/// decomposition had to avoid equating two reads of a value that may be undef.
+constexpr unsigned SignedKeyBit = 1, StableKeyBit = 2;
 
 /// Struct to express a condition of the form %Op0 Pred %Op1.
 struct ConditionTy {
@@ -369,7 +373,11 @@ public:
   /// false.
   static constexpr unsigned MaxDoesHoldDepth = 2;
 
-  using DecomposeKey = std::pair<PointerIntPair<Value *, 1, bool>, unsigned>;
+  /// A decomposition depends on the value, the system it was made for,
+  /// whether it had to avoid equating two reads of a value that may be undef,
+  /// and the doesHold depth it was made at.
+  using DecomposeKey =
+      std::pair<PointerIntPair<Value *, 2, unsigned>, unsigned>;
 
 private:
   /// Decompositions computed against the current state of the systems. Must be
@@ -379,6 +387,19 @@ private:
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
 
+  /// While set, queries must not equate two reads of a value that may be
+  /// undef, at RewrittenInst.
+  bool RequireStableCancellation = false;
+  Instruction *RewrittenInst = nullptr;
+  DenseMap<Value *, bool> IsStableMemo;
+  DominatorTree &DT;
+
+  /// Number of answers that depended on whether a value is stable at
+  /// RewrittenInst, or on the stable-cancellation mode itself.
+  unsigned NumStabilityDependencies = 0;
+  /// Stable-mode decompositions whose computation had such an answer.
+  DenseSet<DecomposeKey> DependentDecompositions;
+
 public:
   DenseMap<DecomposeKey, Decomposition> &getDecomposeCache() {
     return DecomposeCache;
@@ -386,12 +407,59 @@ public:
 
   unsigned getDoesHoldDepth() const { return DoesHoldDepth; }
 
-  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
-    return {{V, IsSigned}, Depth};
+  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, bool Stable,
+                                      unsigned Depth) {
+    return {{V, (IsSigned ? SignedKeyBit : 0) | (Stable ? StableKeyBit : 0)},
+            Depth};
   }
 
-  ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
-      : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
+  void noteStabilityDependency() { ++NumStabilityDependencies; }
+  unsigned getNumStabilityDependencies() const {
+    return NumStabilityDependencies;
+  }
+  bool isDependentDecomposition(const DecomposeKey &Key) const {
+    return DependentDecompositions.contains(Key);
+  }
+  void markDependentDecomposition(const DecomposeKey &Key) {
+    DependentDecompositions.insert(Key);
+  }
+
+  bool requiresStableCancellation() const { return RequireStableCancellation; }
+
+  /// Given the instruction \p RewrittenInst a simplification would rewrite,
+  /// stops queries from equating two reads of a value that may be undef there.
+  ///
+  /// \returns an object that restores the previous mode when destroyed.
+  [[nodiscard]] SaveAndRestore<bool>
+  requireStableCancellation(Instruction *RewrittenInst) {
+    assert(!RequireStableCancellation && "stable regions do not nest");
+    this->RewrittenInst = RewrittenInst;
+    IsStableMemo.clear();
+    // A stable decomposition that never asked whether a value is stable holds
+    // at any instruction, so it stays.
+    DecomposeCache.remove_if([&](const auto &KV) {
+      return DependentDecompositions.contains(KV.first);
+    });
+    DependentDecompositions.clear();
+    return SaveAndRestore<bool>(RequireStableCancellation, true);
+  }
+
+  /// Given a value \p V, determines whether every use reads the same value at
+  /// RewrittenInst.
+  ///
+  /// \returns true if it does.
+  bool isStable(Value *V) {
+    noteStabilityDependency();
+    auto [It, Inserted] = IsStableMemo.try_emplace(V, false);
+    if (Inserted)
+      It->second =
+          isGuaranteedNotToBeUndef(V, /*AC=*/nullptr, RewrittenInst, &DT);
+    return It->second;
+  }
+
+  ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs,
+                 DominatorTree &DT)
+      : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL), DT(DT) {
     auto &Value2Index = getValue2Index(false);
     // Add Arg > -1 constraints to unsigned system for all function arguments.
     for (Value *Arg : FunctionArgs)
@@ -711,6 +779,28 @@ static bool isKnownNoWrap(Value *V, ConstraintInfo &Info, bool Signed) {
                        BO->getNoWrapKind(), Info, Signed);
 }
 
+/// Given a decomposition \p D, determines whether it cancels terms safely.
+///
+/// If \p Info requires stable cancellation, terms of opposite sign for a value
+/// that may read differently at each use do not cancel safely.
+///
+/// \returns false if \p D has such terms.
+static bool hasStableCancellation(const Decomposition &D,
+                                  ConstraintInfo &Info) {
+  if (!Info.requiresStableCancellation())
+    return true;
+  return none_of(D.Vars, [&](const DecompEntry &A) {
+    // A is the added side, so each pair of opposite signs is found once.
+    return A.Coefficient >= 0 &&
+           any_of(D.Vars,
+                  [&](const DecompEntry &B) {
+                    return B.Variable == A.Variable && B.Coefficient < 0;
+                  }) &&
+           // Last: the first query per value runs isGuaranteedNotToBeUndef.
+           !Info.isStable(A.Variable);
+  });
+}
+
 static Decomposition decomposeGEP(GEPOperator &GEP, ConstraintInfo &Info,
                                   bool IsSigned, const DataLayout &DL) {
   // Do not reason about pointers where the index size is larger than 64 bits,
@@ -754,7 +844,7 @@ static Decomposition decomposeGEP(GEPOperator &GEP, ConstraintInfo &Info,
     auto IdxResult = decompose(Index, Info, IsSigned, DL);
     if (IdxResult.mul(Scale.getSExtValue()))
       return &GEP;
-    if (Result.add(IdxResult))
+    if (Result.add(IdxResult) || !hasStableCancellation(Result, Info))
       return &GEP;
   }
   return Result;
@@ -800,17 +890,30 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
 
   // Entries computed at a shallower doesHold depth had more nesting budget
   // available, so they are at least as precise and can be reused here.
+  bool Stable = Info.requiresStableCancellation();
   auto &Cache = Info.getDecomposeCache();
   unsigned CurDepth = Info.getDoesHoldDepth();
   for (unsigned Depth = 0; Depth <= CurDepth; ++Depth) {
-    auto It = Cache.find(ConstraintInfo::getDecomposeKey(V, IsSigned, Depth));
-    if (It != Cache.end())
-      return It->second;
+    auto Key = ConstraintInfo::getDecomposeKey(V, IsSigned, Stable, Depth);
+    auto It = Cache.find(Key);
+    if (It == Cache.end())
+      continue;
+    if (Stable && Info.isDependentDecomposition(Key))
+      Info.noteStabilityDependency();
+    return It->second;
   }
 
+  unsigned Dependencies = Info.getNumStabilityDependencies();
   Decomposition Result = decomposeImpl(V, Info, IsSigned, DL);
-  Info.getDecomposeCache().insert(
-      {ConstraintInfo::getDecomposeKey(V, IsSigned, CurDepth), Result});
+  auto Key = ConstraintInfo::getDecomposeKey(V, IsSigned, Stable, CurDepth);
+  Cache.insert({Key, Result});
+  // A stable decomposition that never asked whether a value is stable is the
+  // normal one, so queries without the requirement can reuse it.
+  if (Stable && Info.getNumStabilityDependencies() != Dependencies)
+    Info.markDependentDecomposition(Key);
+  else if (Stable)
+    Cache.insert({ConstraintInfo::getDecomposeKey(V, IsSigned, false, CurDepth),
+                  Result});
   return Result;
 }
 
@@ -822,6 +925,8 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
     auto ResA = decompose(A, Info, IsSigned, DL);
     auto ResB = decompose(B, Info, IsSignedB, DL);
     if (Opc == Instruction::Sub ? ResA.sub(ResB) : ResA.add(ResB))
+      return std::nullopt;
+    if (!hasStableCancellation(ResA, Info))
       return std::nullopt;
     return ResA;
   };
@@ -918,7 +1023,7 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
     if (isKnownNoWrap(V, Info, IsSigned)) {
       auto ResA = decompose(Op0, Info, IsSigned, DL);
       auto ResB = decompose(Op1, Info, IsSigned, DL);
-      if (!ResA.sub(ResB))
+      if (!ResA.sub(ResB) && hasStableCancellation(ResA, Info))
         return ResA;
     }
     return V;
@@ -972,6 +1077,24 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
   return V;
 }
 
+/// Given the decompositions \p ADec and \p BDec of a row 'ADec <= BDec',
+/// determines whether building it may cancel two reads of a value that may
+/// read differently at each use.
+///
+/// \returns false if \p Info does not require stable cancellation.
+static bool mayCancelUnstableReads(const Decomposition &ADec,
+                                   const Decomposition &BDec,
+                                   ConstraintInfo &Info) {
+  if (!Info.requiresStableCancellation())
+    return false;
+  Decomposition Diff = ADec;
+  if (Diff.sub(BDec)) {
+    Info.noteStabilityDependency();
+    return true;
+  }
+  return !hasStableCancellation(Diff, Info);
+}
+
 /// Build the row for 'ADec <= BDec', using the indices from \p Value2Index.
 /// Variables not in \p Value2Index are appended to \p NewVariables and get the
 /// indices following the ones in \p Value2Index. Returns an empty row if the
@@ -1021,6 +1144,19 @@ static RowTy getRowForLessEqual(const Decomposition &ADec,
   // Drop coefficients that cancelled out.
   erase_if(R, [](const Entry &E) { return E.Id != 0 && E.Coefficient == 0; });
   return R;
+}
+
+/// Like the overload above, but also returns an empty row if the row cancels
+/// terms of a value that may read differently at each use while \p Info
+/// requires stable cancellation.
+static RowTy getRowForLessEqual(const Decomposition &ADec,
+                                const Decomposition &BDec,
+                                const DenseMap<Value *, unsigned> &Value2Index,
+                                SmallVectorImpl<Value *> &NewVariables,
+                                ConstraintInfo &Info) {
+  if (mayCancelUnstableReads(ADec, BDec, Info))
+    return {};
+  return getRowForLessEqual(ADec, BDec, Value2Index, NewVariables);
 }
 
 ConstraintTy
@@ -1075,7 +1211,7 @@ ConstraintInfo::getConstraint(CmpInst::Predicate Pred, Value *Op0, Value *Op1,
                         IsSigned, DL);
   auto BDec = decompose(Op1->stripPointerCastsSameRepresentation(), *this,
                         IsSigned, DL);
-  RowTy R = getRowForLessEqual(ADec, BDec, Value2Index, NewVariables);
+  RowTy R = getRowForLessEqual(ADec, BDec, Value2Index, NewVariables, *this);
   if (R.empty())
     return {};
 
@@ -2184,7 +2320,7 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   SmallVector<Value *> NewVariables;
   RowTy Row =
       getRowForLessEqual(Decomposition(V), decompose(V, Info, C.IsSigned, DL),
-                         Value2Index, NewVariables);
+                         Value2Index, NewVariables, Info);
   return NewVariables.empty() ? Row : RowTy();
 }
 
@@ -2244,7 +2380,7 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
         return false;
       SmallVector<Value *> NewVariables;
       RowTy R = getRowForLessEqual(Side, Decomposition(IsStrict ? -1 : 0),
-                                   Value2Index, NewVariables);
+                                   Value2Index, NewVariables, Info);
       return !R.empty() && R.back().Id <= Value2Index.size() &&
              Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
     };
@@ -2413,6 +2549,11 @@ static bool checkAndReplaceMinMax(MinMaxIntrinsic *MinMax, ConstraintInfo &Info,
     ToRemove.push_back(MinMax);
     return true;
   };
+
+  // A min or max of one value is that value, even if its two reads differ.
+  // The check below would refuse it: x <= x cancels x.
+  if (MinMax->getOperand(0) == MinMax->getOperand(1))
+    return ReplaceMinMaxWithOperand(MinMax, /*UseLHS=*/true);
 
   ICmpInst::Predicate Pred =
       ICmpInst::getNonStrictPredicate(MinMax->getPredicate());
@@ -2675,16 +2816,21 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
   }
 }
 
-/// Replace the uses of \p II, which is known not to overflow, by the
-/// corresponding plain binary operation and a false overflow flag.
-static bool replaceOverflowUses(WithOverflowInst *II,
+/// Given \p II, which is known not to overflow, replaces its overflow flag's
+/// uses by false.
+///
+/// If \p ReplaceResult is set, also replaces its result's uses by the plain
+/// binary operation.
+///
+/// \returns true if anything changed.
+static bool replaceOverflowUses(WithOverflowInst *II, bool ReplaceResult,
                                 SmallVectorImpl<Instruction *> &ToRemove) {
   bool Changed = false;
   IRBuilder<> Builder(II->getIterator());
   Value *Res = nullptr;
   unsigned NumDead = 0;
   for (Instruction *I : make_early_inc_range(II->users())) {
-    if (match(I, m_ExtractValue<0>(m_Value()))) {
+    if (ReplaceResult && match(I, m_ExtractValue<0>(m_Value()))) {
       if (!Res)
         Res = Builder.CreateNoWrapBinOp(II->getBinaryOp(), II->getLHS(),
                                         II->getRHS(),
@@ -2717,9 +2863,21 @@ static bool replaceOverflowUses(WithOverflowInst *II,
 static bool
 tryToSimplifyOverflowMath(WithOverflowInst *II, ConstraintInfo &Info,
                           SmallVectorImpl<Instruction *> &ToRemove) {
-  if (!isKnownNoWrap(II, Info, II->isSigned()))
+  bool Signed = II->isSigned();
+  // Replace the result only if no-wrap holds without equating two reads.
+  // The plain sub that replaces it reads the operands again.
+  {
+    auto StableCancellationScope = Info.requireStableCancellation(II);
+    if (isKnownNoWrap(II, Info, Signed))
+      return replaceOverflowUses(II, /*ReplaceResult=*/true, ToRemove);
+  }
+  // The flag alone may still become false: each use of the call may see its
+  // own reads of the operands.
+  if (!isKnownNoWrap(II, Info, Signed))
     return false;
-  return replaceOverflowUses(II, ToRemove);
+  LLVM_DEBUG(dbgs() << "Not replacing the result of " << *II
+                    << " because only per-read facts imply no-wrap\n");
+  return replaceOverflowUses(II, /*ReplaceResult=*/false, ToRemove);
 }
 
 static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
@@ -2730,7 +2888,7 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
   bool Changed = false;
   DT.updateDFSNumbers();
   SmallVector<Value *> FunctionArgs(llvm::make_pointer_range(F.args()));
-  ConstraintInfo Info(F.getDataLayout(), FunctionArgs);
+  ConstraintInfo Info(F.getDataLayout(), FunctionArgs, DT);
   State S(DT, LI, SE, TLI);
   std::unique_ptr<Module> ReproducerModule(
       Opts.constraint_elimination_dump_reproducers
@@ -2817,6 +2975,8 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       if (!Inst)
         continue;
       if (canStrengthenFlags(Inst)) {
+        auto StableCancellationScope =
+            Info.requireStableCancellation(CB.getContextInst());
         Changed |= tryToStrengthenFlags(Inst, Info);
         continue;
       }
@@ -2836,10 +2996,12 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         }
         Changed |= Simplified;
       } else if (auto *MinMax = dyn_cast<MinMaxIntrinsic>(Inst)) {
+        auto StableCancellationScope = Info.requireStableCancellation(MinMax);
         Changed |= checkAndReplaceMinMax(MinMax, Info, ToRemove);
       } else if (auto *CmpIntr = dyn_cast<CmpIntrinsic>(Inst)) {
         Changed |= checkAndReplaceCmp(CmpIntr, Info, ToRemove);
       } else if (match(Inst, m_Intrinsic<Intrinsic::usub_sat>())) {
+        auto StableCancellationScope = Info.requireStableCancellation(Inst);
         Changed |=
             checkAndReplaceUSubSat(cast<SaturatingInst>(Inst), Info, ToRemove);
       }
