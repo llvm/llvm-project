@@ -140,9 +140,8 @@ will be equivalent to setting it to `false`.
 
 ### Requested alignment
 `fir.alloca` and `fir.allocmem` carry an optional `alignment` attribute. Lowering
-sets it for a variable with a `!dir$ align` directive, and the buffer allocated
-for an `hlfir.copy_in` of such a variable carries it too (see
-`HighLevelFIR.md`). The
+sets it for a variable with a `!dir$ align` directive and for the temporaries
+that stand in for such a variable at a call site (see `HighLevelFIR.md`). The
 attribute survives the conversions in both directions: the stack arrays pass
 copies it from the `fir.allocmem` to the `fir.alloca` it creates, and the heap
 conversion in the allocation placement passes copies it from the `fir.alloca`
