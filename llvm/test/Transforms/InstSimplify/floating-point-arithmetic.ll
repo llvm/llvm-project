@@ -1410,6 +1410,6 @@ define half @fptrunc_round_constant() {
 ; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float 1.000700e+00, metadata !"round.towardzero")
 ; CHECK-NEXT:    ret half [[R]]
 ;
-  %r = call half @llvm.fptrunc.round.f16.f32(float 0x3FF002DE00000000, metadata !"round.towardzero")
+  %r = call half @llvm.fptrunc.round.f16.f32(float f0x3F8016F0, metadata !"round.towardzero")
   ret half %r
 }

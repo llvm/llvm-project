@@ -57,17 +57,17 @@ define void @test_i32_trunc_f32_s(ptr %p) {
   store volatile i32 %t3, ptr %p
   %t4 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 1.0)
   store volatile i32 %t4, ptr %p
-  %t5 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 0x3ff19999a0000000); 0x1.19999ap+0
+  %t5 = call i32 @llvm.wasm.trunc.signed.i32.f32(float f0x3F8CCCCD); 0x1.19999ap+0
   store volatile i32 %t5, ptr %p
   %t6 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 1.5)
   store volatile i32 %t6, ptr %p
   %t7 = call i32 @llvm.wasm.trunc.signed.i32.f32(float -1.0)
   store volatile i32 %t7, ptr %p
-  %t8 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 0xbff19999a0000000); -0x1.19999ap+0
+  %t8 = call i32 @llvm.wasm.trunc.signed.i32.f32(float f0xBF8CCCCD); -0x1.19999ap+0
   store volatile i32 %t8, ptr %p
   %t9 = call i32 @llvm.wasm.trunc.signed.i32.f32(float -1.5)
   store volatile i32 %t9, ptr %p
-  %t10 = call i32 @llvm.wasm.trunc.signed.i32.f32(float 0xbffe666660000000); -1.9
+  %t10 = call i32 @llvm.wasm.trunc.signed.i32.f32(float f0xBFF33333); -1.9
   store volatile i32 %t10, ptr %p
   %t11 = call i32 @llvm.wasm.trunc.signed.i32.f32(float -2.0)
   store volatile i32 %t11, ptr %p
@@ -137,11 +137,11 @@ define void @test_i32_trunc_f32_u(ptr %p) {
   store volatile i32 %t3, ptr %p
   %t4 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 1.0)
   store volatile i32 %t4, ptr %p
-  %t5 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 0x3ff19999a0000000); 0x1.19999ap+0
+  %t5 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float f0x3F8CCCCD); 0x1.19999ap+0
   store volatile i32 %t5, ptr %p
   %t6 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 1.5)
   store volatile i32 %t6, ptr %p
-  %t7 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 0x3ffe666660000000); 1.9
+  %t7 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float f0x3FF33333); 1.9
   store volatile i32 %t7, ptr %p
   %t8 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 2.0)
   store volatile i32 %t8, ptr %p
@@ -149,9 +149,9 @@ define void @test_i32_trunc_f32_u(ptr %p) {
   store volatile i32 %t9, ptr %p
   %t10 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 4294967040.0)
   store volatile i32 %t10, ptr %p
-  %t11 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 0xbfecccccc0000000); -0x1.ccccccp-1
+  %t11 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float f0xBF666666); -0x1.ccccccp-1
   store volatile i32 %t11, ptr %p
-  %t12 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 0xbfefffffe0000000); -0x1.fffffep-1
+  %t12 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float f0xBF7FFFFF); -0x1.fffffep-1
   store volatile i32 %t12, ptr %p
   %t13 = call i32 @llvm.wasm.trunc.unsigned.i32.f32(float 4294967296.0)
   store volatile i32 %t13, ptr %p
@@ -401,17 +401,17 @@ define void @test_i64_trunc_f32_s(ptr %p) {
   store volatile i64 %t3, ptr %p
   %t4 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 1.0)
   store volatile i64 %t4, ptr %p
-  %t5 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 0x3ff19999a0000000); 0x1.19999ap+0
+  %t5 = call i64 @llvm.wasm.trunc.signed.i64.f32(float f0x3F8CCCCD); 0x1.19999ap+0
   store volatile i64 %t5, ptr %p
   %t6 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 1.5)
   store volatile i64 %t6, ptr %p
   %t7 = call i64 @llvm.wasm.trunc.signed.i64.f32(float -1.0)
   store volatile i64 %t7, ptr %p
-  %t8 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 0xbff19999a0000000); -0x1.19999ap+0
+  %t8 = call i64 @llvm.wasm.trunc.signed.i64.f32(float f0xBF8CCCCD); -0x1.19999ap+0
   store volatile i64 %t8, ptr %p
   %t9 = call i64 @llvm.wasm.trunc.signed.i64.f32(float -1.5)
   store volatile i64 %t9, ptr %p
-  %t10 = call i64 @llvm.wasm.trunc.signed.i64.f32(float 0xbffe666660000000); -1.9
+  %t10 = call i64 @llvm.wasm.trunc.signed.i64.f32(float f0xBFF33333); -1.9
   store volatile i64 %t10, ptr %p
   %t11 = call i64 @llvm.wasm.trunc.signed.i64.f32(float -2.0)
   store volatile i64 %t11, ptr %p
@@ -483,7 +483,7 @@ define void @test_i64_trunc_f32_u(ptr %p) {
   store volatile i64 %t3, ptr %p
   %t4 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 1.0)
   store volatile i64 %t4, ptr %p
-  %t5 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 0x3ff19999a0000000); 0x1.19999ap+0
+  %t5 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float f0x3F8CCCCD); 0x1.19999ap+0
   store volatile i64 %t5, ptr %p
   %t6 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 1.5)
   store volatile i64 %t6, ptr %p
@@ -491,9 +491,9 @@ define void @test_i64_trunc_f32_u(ptr %p) {
   store volatile i64 %t7, ptr %p
   %t8 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 18446742974197923840.0)
   store volatile i64 %t8, ptr %p
-  %t9 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 0xbfecccccc0000000); -0x1.ccccccp-1
+  %t9 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float f0xBF666666); -0x1.ccccccp-1
   store volatile i64 %t9, ptr %p
-  %t10 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 0xbfefffffe0000000); -0x1.fffffep-1
+  %t10 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float f0xBF7FFFFF); -0x1.fffffep-1
   store volatile i64 %t10, ptr %p
   %t11 = call i64 @llvm.wasm.trunc.unsigned.i64.f32(float 18446744073709551616.0)
   store volatile i64 %t11, ptr %p

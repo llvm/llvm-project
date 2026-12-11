@@ -5,7 +5,7 @@
 
 @X = constant i212 42
 @Y = constant [2 x { i212, float }] [ { i212, float } { i212 12, float 1.0 }, 
-                                     { i212, float } { i212 37, float 0x3FF3B2FEC0000000 } ]
+                                     { i212, float } { i212 37, float f0x3F9D97F6 } ]
 define i212 @test1() {
 	%B = load i212, ptr @X
 	ret i212 %B

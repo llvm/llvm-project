@@ -49,7 +49,7 @@ entry:
   %16 = fcmp oge float %15, 2.493000e+03
   %17 = select i1 %16, float 2.493000e+03, float %15
   %.inv = fcmp ole float %17, 0xC1E0000000000000
-  %18 = select i1 %.inv, float 0xC1E0000000000000, float %17
+  %18 = select i1 %.inv, float f0xCF000000, float %17
   %19 = fptosi float %18 to i32
   %20 = fcmp oge float %17, 0x41E0000000000000
   %21 = tail call i32 @llvm.smax.i32(i32 %19, i32 0)
@@ -65,7 +65,7 @@ entry:
   %28 = fcmp oge float %27, 1.250000e+02
   %29 = select i1 %28, float 1.250000e+02, float %27
   %.inv821 = fcmp ole float %29, 0xC1E0000000000000
-  %30 = select i1 %.inv821, float 0xC1E0000000000000, float %29
+  %30 = select i1 %.inv821, float f0xCF000000, float %29
   %31 = fptosi float %30 to i32
   %32 = fcmp oge float %29, 0x41E0000000000000
   %33 = tail call i32 @llvm.smax.i32(i32 %31, i32 0)
@@ -195,7 +195,7 @@ entry:
   %109 = fcmp oge float %108, 2.493000e+03
   %110 = select i1 %109, float 2.493000e+03, float %108
   %.inv824 = fcmp ole float %110, 0xC1E0000000000000
-  %111 = select i1 %.inv824, float 0xC1E0000000000000, float %110
+  %111 = select i1 %.inv824, float f0xCF000000, float %110
   %112 = fptosi float %111 to i32
   %113 = fcmp oge float %110, 0x41E0000000000000
   %114 = tail call i32 @llvm.smax.i32(i32 %112, i32 0)
@@ -211,7 +211,7 @@ entry:
   %121 = fcmp oge float %120, 1.250000e+02
   %122 = select i1 %121, float 1.250000e+02, float %120
   %.inv827 = fcmp ole float %122, 0xC1E0000000000000
-  %123 = select i1 %.inv827, float 0xC1E0000000000000, float %122
+  %123 = select i1 %.inv827, float f0xCF000000, float %122
   %124 = fptosi float %123 to i32
   %125 = fcmp oge float %122, 0x41E0000000000000
   %126 = tail call i32 @llvm.smax.i32(i32 %124, i32 0)

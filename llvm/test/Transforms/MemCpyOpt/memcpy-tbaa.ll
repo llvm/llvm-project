@@ -13,7 +13,7 @@ define void @test() local_unnamed_addr {
   %test_array_a = alloca [31 x float], align 4
   %test_array_b = alloca [31 x float], align 4
   %1 = getelementptr float, ptr %test_array_b, i64 1
-  store float 0x3E6AA51880000000, ptr %1, align 4, !tbaa !4
+  store float f0x335528C4, ptr %1, align 4, !tbaa !4
   call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 4 dereferenceable(124) %test_array_a, ptr noundef nonnull align 4 dereferenceable(124) %test_array_b, i64 124, i1 false)
   %2 = getelementptr float, ptr %test_array_a, i64 1
   %3 = load float, ptr %2, align 4, !tbaa !7

@@ -537,7 +537,7 @@ define <2 x i1> @i32_vec_cast_cmp_oeq_vec_int_i32imax_sitofp(<2 x i32> %i) {
 ; CHECK-NEXT:    ret <2 x i1> [[CMP]]
 ;
   %f = sitofp <2 x i32> %i to <2 x float>
-  %cmp = fcmp oeq <2 x float> %f, <float 0x41E0000000000000, float 0x41E0000000000000>
+  %cmp = fcmp oeq <2 x float> %f, <float f0x4F000000, float f0x4F000000>
   ret <2 x i1> %cmp
 }
 
@@ -546,7 +546,7 @@ define <2 x i1> @i32_vec_cast_cmp_oeq_vec_int_negi32umax_sitofp(<2 x i32> %i) {
 ; CHECK-NEXT:    ret <2 x i1> zeroinitializer
 ;
   %f = sitofp <2 x i32> %i to <2 x float>
-  %cmp = fcmp oeq <2 x float> %f, <float 0xC1F0000000000000, float 0xC1F0000000000000>
+  %cmp = fcmp oeq <2 x float> %f, <float f0xCF800000, float f0xCF800000>
   ret <2 x i1> %cmp
 }
 

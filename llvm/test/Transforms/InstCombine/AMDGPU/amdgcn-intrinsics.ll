@@ -93,7 +93,7 @@ define float @test_constant_fold_rcp_f32_denormal_result() nounwind {
 ; CHECK-LABEL: @test_constant_fold_rcp_f32_denormal_result(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %val = call float @llvm.amdgcn.rcp.f32(float 0x47E0000000000000)
+  %val = call float @llvm.amdgcn.rcp.f32(float f0x7F000000)
   ret float %val
 }
 
@@ -104,7 +104,7 @@ define float @test_constant_fold_rcp_f32_denormal_input() nounwind {
 ; CHECK-LABEL: @test_constant_fold_rcp_f32_denormal_input(
 ; CHECK-NEXT:    ret float +inf
 ;
-  %val = call float @llvm.amdgcn.rcp.f32(float 0x3800000000000000)
+  %val = call float @llvm.amdgcn.rcp.f32(float f0x00400000)
   ret float %val
 }
 

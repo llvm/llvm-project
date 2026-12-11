@@ -436,7 +436,7 @@ define float @fdiv_fadd_not_denorm(float %x) {
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %t1 = fdiv fast float f0x00800000, %x
-  %t2 = fdiv fast float 0x3800000000000000, %x
+  %t2 = fdiv fast float f0x00400000, %x
   %r = fadd fast float %t1, %t2
   ret float %r
 }
@@ -451,7 +451,7 @@ define float @fdiv_fadd_denorm(float %x) {
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %t1 = fdiv fast float f0x80800000, %x
-  %t2 = fdiv fast float 0x3800000000000000, %x
+  %t2 = fdiv fast float f0x00400000, %x
   %r = fadd fast float %t1, %t2
   ret float %r
 }
@@ -466,7 +466,7 @@ define float @fdiv_fsub_denorm(float %x) {
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %t1 = fdiv fast float f0x00800000, %x
-  %t2 = fdiv fast float 0x3800000000000000, %x
+  %t2 = fdiv fast float f0x00400000, %x
   %r = fsub fast float %t1, %t2
   ret float %r
 }
