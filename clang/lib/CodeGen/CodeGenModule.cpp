@@ -6659,7 +6659,9 @@ void CodeGenModule::EmitGlobalVarDefinition(const VarDecl *D,
   if (getLangOpts().OpenCL && ASTTy->isSamplerT())
     return;
 
-  // TODO(Reflection): add support for consteval-only types.
+  // FIXME: We likely need to filter out these variables earlier.
+  if (D->declaresOrRefersToImmediateObject())
+    return;
 
   // HLSL default buffer constants will be emitted during HLSLBufferDecl
   // codegen. Also skip emitting globals for structs or arrays of structs

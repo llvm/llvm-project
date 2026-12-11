@@ -7045,8 +7045,8 @@ public:
     llvm::SmallVector<ImmediateInvocationCandidate, 4>
         ImmediateInvocationCandidates;
 
-    /// Set of DeclRefExprs referencing a consteval function when used in a
-    /// context not already known to be immediately invoked.
+    /// Set of expressions used in a context not already known to be
+    /// immediately invoked.
     llvm::SmallPtrSet<Expr *, 4> ReferenceToConsteval;
 
     /// P2718R0 - Lifetime extension in range-based for loops.
@@ -7969,6 +7969,14 @@ public:
   ExprResult CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl);
 
   void MarkExpressionAsImmediateEscalating(Expr *E);
+
+  /// Whether expressions in the current context can be immediate-escalating
+  /// (C++26 [expr.const.imm]).
+  bool isImmediateEscalatingContext() const;
+
+  /// Diagnose \p VD if it is not constexpr but its initializer produces a
+  /// consteval-only value.
+  void CheckConstevalOnlyInitializer(const VarDecl *VD);
 
   // Check that the SME attributes for PSTATE.ZA and PSTATE.SM are compatible.
   bool IsInvalidSMECallConversion(QualType FromType, QualType ToType);

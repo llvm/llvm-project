@@ -14,9 +14,11 @@
 #include "Linkage.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/Type.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace clang;
@@ -80,6 +82,94 @@ static bool visitAPValue(const APValue &Value,
 
 void APValue::visit(llvm::function_ref<bool(const APValue &)> Visitor) const {
   visitAPValue(*this, Visitor);
+}
+
+namespace {
+/// Finds the constituent value that makes a value consteval-only
+/// (C++26 [expr.const.const]).
+class ConstevalOnlyConstituentFinder {
+  llvm::SmallPtrSet<const void *, 8> VisitedObjects;
+  // Set when the value of a variable is not known yet, such as 'b' in
+  // 'extern const S b; constexpr S a = {&b};'. It can still turn out to be
+  // consteval-only.
+  bool Incomplete = false;
+
+public:
+  bool isIncomplete() const { return Incomplete; }
+
+  const APValue *find(const APValue &Value) {
+    const APValue *Found = nullptr;
+    Value.visit([&](const APValue &V) {
+      if (isConstevalOnlyScalar(V))
+        Found = &V;
+      return !Found;
+    });
+    return Found;
+  }
+
+private:
+  bool isConstevalOnlyScalar(const APValue &V) {
+    switch (V.getKind()) {
+    case APValue::Reflection:
+      return V.getReflectionOperandKind() != ReflectionKind::Null;
+    case APValue::MemberPointer: {
+      const auto *FD =
+          dyn_cast_if_present<FunctionDecl>(V.getMemberPointerDecl());
+      return FD && FD->isImmediateFunction();
+    }
+    case APValue::LValue:
+      return designatesImmediateEntity(V.getLValueBase());
+    default:
+      return false;
+    }
+  }
+
+  bool designatesImmediateEntity(APValue::LValueBase Base) {
+    if (const ValueDecl *D = Base.dyn_cast<const ValueDecl *>()) {
+      if (const auto *FD = dyn_cast<FunctionDecl>(D))
+        return FD->isImmediateFunction();
+      if (const auto *VD = dyn_cast<VarDecl>(D))
+        return declaresOrRefersToImmediateObject(VD);
+      if (const auto *TPO = dyn_cast<TemplateParamObjectDecl>(D))
+        return isImmediateObject(TPO, TPO->getValue());
+      return false;
+    }
+    if (const auto *MTE = dyn_cast_if_present<MaterializeTemporaryExpr>(
+            Base.dyn_cast<const Expr *>()))
+      if (const LifetimeExtendedTemporaryDecl *Temp =
+              MTE->getLifetimeExtendedTemporaryDecl())
+        if (const APValue *Value = Temp->getValue())
+          return isImmediateObject(Temp, *Value);
+    return false;
+  }
+
+  bool declaresOrRefersToImmediateObject(const VarDecl *VD) {
+    const VarDecl *Def = VD->getInitializingDeclaration();
+    if (Def && !Def->isConstexpr())
+      return false;
+    const EvaluatedStmt *Eval = Def ? Def->getEvaluatedStmt() : nullptr;
+    if (Eval && Eval->CheckedForImmediate)
+      return Eval->IsImmediate;
+    if (Eval && Eval->WasEvaluated)
+      return isImmediateObject(Def, Eval->Evaluated);
+    Incomplete = true;
+    return false;
+  }
+
+  bool isImmediateObject(const void *Object, const APValue &Value) {
+    // An object that was already visited is either fully explored or being
+    // explored, and cannot make anything new reachable.
+    return VisitedObjects.insert(Object).second && find(Value);
+  }
+};
+} // namespace
+
+const APValue *APValue::getConstevalOnlyConstituent(bool *Incomplete) const {
+  ConstevalOnlyConstituentFinder Finder;
+  const APValue *Constituent = Finder.find(*this);
+  if (Incomplete)
+    *Incomplete = Finder.isIncomplete();
+  return Constituent;
 }
 
 /// The identity of a type_info object depends on the canonical unqualified

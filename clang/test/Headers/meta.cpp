@@ -98,8 +98,8 @@ bool x = meta_is_type(^^int);
 constexpr bool y = meta_is_type(^^int);
 
 auto *fp = &meta_is_type;
-// std-error@-1 {{cannot take address of consteval function 'is_type' outside of an immediate invocation}}
-// std-note@*:* {{declared here}}
+// std-error@-1 {{non-constexpr variable 'fp' cannot be initialized with a consteval-only value}}
+// std-note@*:* {{the address of consteval function 'is_type' is a consteval-only value}}
 // builtin-error@-3 {{builtin functions must be directly called}}
 // builtin-error@-4 {{cannot take address of consteval function '__builtin_meta_is_type' outside of an immediate invocation}}
 

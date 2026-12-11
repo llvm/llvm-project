@@ -13815,7 +13815,10 @@ ExprResult TreeTransform<Derived>::TransformCXXReflectExpr(CXXReflectExpr *E) {
         const_cast<TypeSourceInfo *>(E->getTypeSourceInfo()));
     if (!NewT)
       return ExprError();
-    return SemaRef.BuildCXXReflectExpr(E->getOperatorLoc(), NewT);
+    ExprResult Result = SemaRef.BuildCXXReflectExpr(E->getOperatorLoc(), NewT);
+    if (SemaRef.isImmediateEscalatingContext())
+      SemaRef.ExprEvalContexts.back().ReferenceToConsteval.insert(Result.get());
+    return Result;
   }
   case ReflectionKind::Null:
     llvm_unreachable("A null reflection should not reach here");

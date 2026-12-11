@@ -2686,6 +2686,22 @@ bool VarDecl::hasConstantInitialization() const {
   return false;
 }
 
+bool VarDecl::declaresOrRefersToImmediateObject() const {
+  const VarDecl *Def = getInitializingDeclaration();
+  if (!Def || !Def->isConstexpr())
+    return false;
+  EvaluatedStmt *Eval = Def->getEvaluatedStmt();
+  if (!Eval)
+    return false;
+  if (!Eval->CheckedForImmediate && Eval->WasEvaluated) {
+    bool Incomplete = false;
+    Eval->IsImmediate =
+        Eval->Evaluated.getConstevalOnlyConstituent(&Incomplete) != nullptr;
+    Eval->CheckedForImmediate = Eval->IsImmediate || !Incomplete;
+  }
+  return Eval->IsImmediate;
+}
+
 bool VarDecl::checkForConstantInitialization(
     SmallVectorImpl<PartialDiagnosticAt> &Notes, SemaProxy &SProxy) const {
   EvaluatedStmt *Eval = ensureEvaluatedStmt();

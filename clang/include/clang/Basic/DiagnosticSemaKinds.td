@@ -3079,6 +3079,24 @@ def err_invalid_consteval_take_address : Error<
 def err_invalid_consteval_call : Error<
   "call to %select{immediate|consteval}1 function "
   "%q0 is not a constant expression">;
+def err_invalid_consteval_call_result : Error<
+  "call to %select{immediate|consteval}1 function %q0 produces a "
+  "consteval-only value outside of an immediate function context">;
+def err_invalid_immediate_object_use : Error<
+  "cannot use %select{variable|template parameter object|template parameter}0 "
+  "%1 holding a consteval-only value outside of an immediate function "
+  "context">;
+def err_invalid_reflection_use : Error<
+  "reflection cannot be used outside of an immediate function context">;
+def err_non_constexpr_var_consteval_only_value : Error<
+  "non-constexpr variable %0 cannot be initialized with a consteval-only "
+  "value">;
+def note_consteval_only_value : Note<
+  "%enum_select<ConstevalOnlyValueKind>{%Reflection{a reflection}|"
+  "%Function{the address of %select{immediate|consteval}2 function %1}|"
+  "%Object{the address of %1}|"
+  "%Temporary{the address of this temporary object}}0 is a "
+  "consteval-only value">;
 
 def err_immediate_function_used_before_definition : Error<
   "immediate function %0 used before it is defined">;
@@ -3090,6 +3108,14 @@ def note_immediate_function_reason : Note<
   "function %1|contains a call to %select{an immediate|a consteval}2 "
   "%select{function|constructor}4 %1 and that call is not a constant "
   "expression}3">;
+def note_immediate_function_consteval_only_reason : Note<
+  "%0 is an immediate %select{function|constructor}5 because "
+  "%select{its body|the%select{| default}7 initializer of %8}6 "
+  "%enum_select<ConstevalOnlyReason>{"
+  "%Call{contains a call to %select{an immediate|a consteval}2 "
+  "%select{function|constructor}4 %1 that produces a consteval-only value}|"
+  "%ImmediateObject{uses %1, which holds a consteval-only value}|"
+  "%Reflection{contains a reflection}}3">;
 
 def note_invalid_consteval_initializer : Note<
   "in the default initializer of %0">;

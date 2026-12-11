@@ -480,6 +480,7 @@ void ASTStmtWriter::VisitCXXReflectExpr(CXXReflectExpr *E) {
   // DeclRefExpr
   VisitExpr(E);
   Record.AddSourceLocation(E->getOperatorLoc());
+  Record.push_back(E->isImmediateEscalating());
   Record.push_back(static_cast<uint64_t>(E->getKind()));
   switch (E->getKind()) {
   case ReflectionKind::Null:
@@ -2427,6 +2428,7 @@ void ASTStmtWriter::VisitSubstNonTypeTemplateParmExpr(
   Record.AddDeclRef(E->getAssociatedDecl());
   CurrentPackingBits.addBit(E->getFinal());
   CurrentPackingBits.addBits(E->getIndex(), /*Width=*/12);
+  CurrentPackingBits.addBit(E->isImmediateEscalating());
   Record.writeUnsignedOrNone(E->getPackIndex());
   Record.AddTypeRef(E->getParameterType());
 

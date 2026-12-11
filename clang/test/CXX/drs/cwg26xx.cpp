@@ -275,9 +275,8 @@ namespace cwg2656 { // cwg2656: 24 drafting 2022-11-11
 void f() {
   auto l = []() consteval { return 42; }; // #cwg2656-l
   auto x = &*l;
-  // since-cxx20-error@-1 {{call to immediate function 'cwg2656::f()::(lambda)::operator int (*)()' is not a constant expression}}
-  //   since-cxx20-note@-2 {{pointer to a consteval declaration is not a constant expression}}
-  //   since-cxx20-note@#cwg2656-l {{declared here}}
+  // since-cxx20-error@-1 {{call to immediate function 'cwg2656::f()::(lambda)::operator int (*)()' produces a consteval-only value outside of an immediate function context}}
+  //   since-cxx20-note@#cwg2656-l {{the address of consteval function '__invoke' is a consteval-only value}}
 #if __cplusplus >= 202302L
   constexpr int y = (+l)();
   static_assert(y == 42, "");

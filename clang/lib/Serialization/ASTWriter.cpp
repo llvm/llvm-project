@@ -7821,6 +7821,10 @@ void ASTRecordWriter::AddVarDeclInit(const VarDecl *VD) {
     // If the evaluated result is constant, emit it.
     if (Evaluated && (Evaluated->isInt() || Evaluated->isFloat()))
       Val |= 8;
+    if (VD->declaresOrRefersToImmediateObject())
+      Val |= 32;
+    if (ES->CheckedForImmediate)
+      Val |= 64;
   }
   push_back(Val);
   if (Val & 8) {

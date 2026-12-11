@@ -8809,7 +8809,10 @@ ExpectedStmt ASTNodeImporter::VisitCXXReflectExpr(CXXReflectExpr *E) {
   if (Err)
     return std::move(Err);
 
-  return CXXReflectExpr::Create(Importer.getToContext(), ToOperatorLoc, ToTSI);
+  auto *ToE =
+      CXXReflectExpr::Create(Importer.getToContext(), ToOperatorLoc, ToTSI);
+  ToE->setIsImmediateEscalating(E->isImmediateEscalating());
+  return ToE;
 }
 
 ExpectedStmt ASTNodeImporter::VisitMemberExpr(MemberExpr *E) {
@@ -9339,9 +9342,11 @@ ExpectedStmt ASTNodeImporter::VisitSubstNonTypeTemplateParmExpr(
   if (Err)
     return std::move(Err);
 
-  return new (Importer.getToContext()) SubstNonTypeTemplateParmExpr(
+  auto *ToE = new (Importer.getToContext()) SubstNonTypeTemplateParmExpr(
       ToType, E->getValueKind(), ToNameLoc, ToReplacement, ToAssociatedDecl,
       ToParamType, E->getIndex(), E->getPackIndex(), E->getFinal());
+  ToE->setIsImmediateEscalating(E->isImmediateEscalating());
+  return ToE;
 }
 
 ExpectedStmt ASTNodeImporter::VisitTypeTraitExpr(TypeTraitExpr *E) {

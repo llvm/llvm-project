@@ -315,12 +315,6 @@ static bool checkFunctionPtr(InterpState &S, const Pointer &Ptr,
   // E.g. ObjC block pointers.
   if (!FD)
     return true;
-  if (FD->isImmediateFunction()) {
-    S.FFDiag(Info, diag::note_consteval_address_accessible)
-        << !PtrType->isAnyPointerType();
-    S.Note(FD->getLocation(), diag::note_declared_at);
-    return false;
-  }
 
   // __declspec(dllimport) must be handled very carefully:
   // We must never initialize an expression with the thunk in C++.
@@ -633,13 +627,6 @@ bool EvaluationResult::checkMemberPointer(InterpState &S,
   const CXXMethodDecl *MD = MemberPtr.getMemberFunction();
   if (!MD)
     return true;
-
-  if (MD->isImmediateFunction()) {
-    S.FFDiag(Info, diag::note_consteval_address_accessible)
-        << /*pointer=*/false;
-    S.Note(MD->getLocation(), diag::note_declared_at);
-    return false;
-  }
 
   if (isForManglingOnly(ConstexprKind) || MD->isVirtual() ||
       !MD->hasAttr<DLLImportAttr>()) {

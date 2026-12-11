@@ -113,7 +113,7 @@
 #error "wrong value for __cpp_conditional_explicit"
 #endif
 
-#if check(consteval, 0, 0, 0, 0, 202211, 202211, 202211)
+#if check(consteval, 0, 0, 0, 0, 202211, 202606, 202606)
 #error "wrong value for __cpp_consteval"
 #endif
 

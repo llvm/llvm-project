@@ -542,6 +542,15 @@ public:
   /// Visitation stops if \p Visitor returns false.
   void visit(llvm::function_ref<bool(const APValue &)> Visitor) const;
 
+  /// Determine whether this value is consteval-only (C++26 [expr.const.const]).
+  bool isConstevalOnly() const {
+    return getConstevalOnlyConstituent() != nullptr;
+  }
+
+  /// Returns the constituent value (a reflection, lvalue or member pointer)
+  /// that makes this value consteval-only, or null if it is not.
+  const APValue *getConstevalOnlyConstituent(bool *Incomplete = nullptr) const;
+
   bool isAbsent() const { return Kind == None; }
   bool isIndeterminate() const { return Kind == Indeterminate; }
   bool hasValue() const { return Kind != None && Kind != Indeterminate; }

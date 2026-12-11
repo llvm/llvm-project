@@ -180,6 +180,9 @@ void CodeGenFunction::EmitDecl(const Decl &D, bool EvaluateConditionDecl) {
     const VarDecl &VD = cast<VarDecl>(D);
     assert(VD.isLocalVarDecl() &&
            "Should not see file-scope variables inside a function!");
+    // FIXME: We likely need to filter out these variables earlier.
+    if (VD.declaresOrRefersToImmediateObject())
+      return;
     // Record the current debug info scope for (possibly deferred) static local
     // variable emission.
     if (CGDebugInfo *DI = getDebugInfo(); DI && VD.isStaticLocal())

@@ -2690,7 +2690,8 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
 
     enum Reason { AddressOf, NonConstantCall };
 
-    void Diag(const Expr *E, const FunctionDecl *Fn, Reason R) {
+    void Diag(const Expr *E, const NamedDecl *Entity, unsigned R,
+              unsigned DiagID = diag::note_immediate_function_reason) {
       SourceLocation Loc = E->getBeginLoc();
       SourceRange Range = E->getSourceRange();
       if (CurrentConstructor && CurrentInit) {
@@ -2700,18 +2701,49 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       }
 
       FieldDecl* InitializedField = CurrentInit ? CurrentInit->getAnyMember() : nullptr;
+      const auto *Fn = dyn_cast_if_present<FunctionDecl>(Entity);
 
-      SemaRef.Diag(Loc, diag::note_immediate_function_reason)
-          << ImmediateFn << Fn << Fn->isConsteval() << R
-          << isa<CXXConstructorDecl>(Fn) << ImmediateFnIsConstructor
+      SemaRef.Diag(Loc, DiagID)
+          << ImmediateFn << Entity << (Fn && Fn->isConsteval()) << R
+          << isa_and_present<CXXConstructorDecl>(Fn) << ImmediateFnIsConstructor
           << (InitializedField != nullptr)
           << (CurrentInit && !CurrentInit->isWritten()) << InitializedField
           << Range;
     }
+
+    bool TraverseConstantExpr(ConstantExpr *E) override {
+      // An immediate invocation that is a constant expression is
+      // immediate-escalating only if it produces a consteval-only value.
+      if (E->isImmediateInvocation() && E->hasAPValueResult() &&
+          E->getAPValueResult().isConstevalOnly()) {
+        Expr *Sub = E->getSubExpr()->IgnoreImplicit();
+        if (auto *Call = dyn_cast<CallExpr>(Sub)) {
+          Diag(E, Call->getDirectCallee(), diag::ConstevalOnlyReason::Call,
+               diag::note_immediate_function_consteval_only_reason);
+          return false;
+        }
+        if (auto *Construct = dyn_cast<CXXConstructExpr>(Sub)) {
+          Diag(E, Construct->getConstructor(), diag::ConstevalOnlyReason::Call,
+               diag::note_immediate_function_consteval_only_reason);
+          return false;
+        }
+      }
+      return DynamicRecursiveASTVisitor::TraverseConstantExpr(E);
+    }
+
+    bool VisitSubstNonTypeTemplateParmExpr(
+        SubstNonTypeTemplateParmExpr *E) override {
+      if (!E->isImmediateEscalating())
+        return true;
+      Diag(E, E->getParameter(), diag::ConstevalOnlyReason::ImmediateObject,
+           diag::note_immediate_function_consteval_only_reason);
+      return false;
+    }
+
     bool TraverseCallExpr(CallExpr *E) override {
       if (const auto *DR =
               dyn_cast<DeclRefExpr>(E->getCallee()->IgnoreImplicit());
-          DR && DR->isImmediateEscalating()) {
+          DR && DR->isImmediateEscalating() && E->getDirectCallee()) {
         Diag(E, E->getDirectCallee(), NonConstantCall);
         return false;
       }
@@ -2724,8 +2756,21 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
         Diag(E, ReferencedFn, AddressOf);
         return false;
       }
+      if (E->isImmediateEscalating()) {
+        Diag(E, E->getDecl(), diag::ConstevalOnlyReason::ImmediateObject,
+             diag::note_immediate_function_consteval_only_reason);
+        return false;
+      }
 
       return true;
+    }
+
+    bool VisitCXXReflectExpr(CXXReflectExpr *E) override {
+      if (!E->isImmediateEscalating())
+        return true;
+      Diag(E, /*Entity=*/nullptr, diag::ConstevalOnlyReason::Reflection,
+           diag::note_immediate_function_consteval_only_reason);
+      return false;
     }
 
     bool VisitCXXConstructExpr(CXXConstructExpr *E) override {
