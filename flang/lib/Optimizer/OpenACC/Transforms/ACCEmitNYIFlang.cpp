@@ -15,10 +15,8 @@
 
 #include <optional>
 
-namespace fir::acc {
 #define GEN_PASS_DEF_ACCEMITNYIFLANG
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace fir::acc
 
 namespace {
 

@@ -309,3 +309,14 @@ int aliasing_ptrs_via_mutable_and_const_ptrs() {
   return 100 / (x - 1);
   // expected-warning@-1 {{Division by zero}} FIXME: We shouldn't report this.
 }
+
+namespace gh222438 {
+void opaque_cb(int *p, const int *q, void (*cb)(void));
+void cb();
+int with_callback() {
+  int x = 0, y = 0;
+  opaque_cb(&x, &y, cb);
+  int z = 10 / x; // no division by zero, x was invalidated
+  return z / y; // expected-warning {{Division by zero}}
+}
+} // namespace gh222438

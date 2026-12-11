@@ -61,6 +61,7 @@ libc_support_library(
         "//libc/src/__support/OSUtil:vdso",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:clock_gettime",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:sanitizer",
     ],
 )
 

@@ -3030,10 +3030,18 @@ static bool CheckCompatibleArgument(bool isElemental,
             if ((x.attrs.test(
                      characteristics::DummyDataObject::Attr::Pointer) ||
                     x.attrs.test(
-                        characteristics::DummyDataObject::Attr::Allocatable)) &&
+                        characteristics::DummyDataObject::Attr::Allocatable) ||
+                    x.attrs.test(
+                        characteristics::DummyDataObject::Attr::Optional)) &&
                 IsBareNullPointer(expr)) {
-              // NULL() without MOLD= is compatible with any dummy data pointer
-              // or allocatable, but cannot be allowed to lead to ambiguity.
+              // NULL() without MOLD= is compatible with any dummy data pointer,
+              // allocatable, or optional dummy (it is then treated as an
+              // absent argument), but cannot be allowed to lead to ambiguity.
+              // This includes an optional assumed-rank dummy, although
+              // F2023 16.9.155 p6 asks for MOLD= with an assumed-rank dummy:
+              // an absent argument has no meaningful rank, direct references
+              // already accept it (see check-call.cpp), and so do other
+              // compilers.
               return true;
             } else if (!isElemental && actual.Rank() != x.type.Rank() &&
                 !x.type.attrs().test(
@@ -3106,7 +3114,11 @@ static bool CheckCompatibleArguments(
 static constexpr int cudaInfMatchingValue{common::numeric_limits<int>::max()};
 
 struct CudaMatchingDistance {
+  // One distance per present actual argument, in the dummy argument order of
+  // the specific, including the passed object (at the position of its dummy).
   std::vector<int> perArg;
+  // The position in perArg of the passed object's distance (a PASS binding).
+  std::optional<std::size_t> passedObjectIndex;
   bool isInfinite{false};
 };
 
@@ -3122,6 +3134,29 @@ static int CompareCudaMatchingDistance(
   }
   if (x.isInfinite) {
     return 0;
+  }
+  if (x.passedObjectIndex.has_value() != y.passedObjectIndex.has_value()) {
+    // A PASS and a NOPASS candidate: the list of the PASS candidate has one
+    // more distance, that of the passed object. Compare the lists as they are,
+    // element by element. When the NOPASS list is a prefix of the PASS list,
+    // the last distance of the PASS list decides: if it is 0 the lists are
+    // equal, otherwise the NOPASS candidate is preferred.
+    // FIXME: the passed object shifts the positions of the dummy arguments of
+    // a PASS candidate, so this compares the distances of different arguments.
+    // Go back to comparing the sum of the distances, or compare
+    // lexicographically in the order of the actual arguments. With three or
+    // more candidates the result can also depend on the order of the specifics.
+    const CudaMatchingDistance &pass{x.passedObjectIndex ? x : y};
+    const CudaMatchingDistance &nopass{x.passedObjectIndex ? y : x};
+    int passResult{0}; // -1: PASS is better, 1: NOPASS is better
+    auto [passIter, nopassIter]{std::mismatch(pass.perArg.begin(),
+        pass.perArg.end(), nopass.perArg.begin(), nopass.perArg.end())};
+    if (nopassIter != nopass.perArg.end()) {
+      passResult = *passIter < *nopassIter ? -1 : 1;
+    } else if (pass.perArg.back() != 0) {
+      passResult = 1;
+    }
+    return x.passedObjectIndex ? passResult : -passResult;
   }
   CHECK(x.perArg.size() == y.perArg.size());
   if (std::lexicographical_compare(
@@ -3343,6 +3378,9 @@ static CudaMatchingDistance ComputeCudaMatchingDistance(
       distance.isInfinite = true;
       return distance;
     }
+    if (actual->isPassedObject()) {
+      distance.passedObjectIndex = distance.perArg.size();
+    }
     distance.perArg.push_back(d);
   }
   return distance;
@@ -3494,7 +3532,11 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
   const Symbol *nonElemental{nullptr}; // matching non-elemental specific
   const auto *genericDetails{ultimate.detailsIf<semantics::GenericDetails>()};
   if (genericDetails) {
-    std::optional<CudaMatchingDistance> crtMatchingDistance;
+    struct Match {
+      const Symbol *specific;
+      CudaMatchingDistance distance;
+    };
+    std::vector<Match> elementalMatches, nonElementalMatches;
     bool inHostCode{
         context_.languageFeatures().IsEnabled(common::LanguageFeature::CUDA) &&
         !GetContextualMessages().at().empty() &&
@@ -3535,42 +3577,63 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
                   *procedure, localActuals, foldingContext_)) {
             CudaMatchingDistance d{ComputeCudaMatchingDistance(
                 context_, *procedure, localActuals)};
-            if ((procedure->IsElemental() && elemental) ||
-                (!procedure->IsElemental() && nonElemental)) {
-              if (crtMatchingDistance) {
-                int cmp{CompareCudaMatchingDistance(d, *crtMatchingDistance)};
-                if (cmp > 0) {
-                  continue;
-                }
-                if (cmp == 0) {
-                  // 16.9.144(6): a bare NULL() is not allowed as an actual
-                  // argument to a generic procedure if the specific procedure
-                  // cannot be unambiguously distinguished
-                  // Underspecified external procedure actual arguments can
-                  // also lead to ambiguity.
-                  return {
-                      nullptr, true /* due to ambiguity */, std::move(tried)};
-                }
-                // Matching distance is smaller than the previously matched
-                // specific. Let it go through so the current procedure is
-                // picked.
-              }
-            }
-            if (!procedure->IsElemental()) {
-              // takes priority over elemental match
-              nonElemental = specific;
-            } else {
-              elemental = specific;
-            }
-            crtMatchingDistance = std::move(d);
+            auto &matches{procedure->IsElemental() ? elementalMatches
+                                                   : nonElementalMatches};
+            matches.push_back({specific, std::move(d)});
           }
         }
       }
-      if (!skipDeviceOnly || nonElemental || elemental) {
+      if (!skipDeviceOnly || !nonElementalMatches.empty() ||
+          !elementalMatches.empty()) {
         break;
       }
       skipDeviceOnly = false;
       tried.erase(tried.begin() + triedBefore, tried.end());
+    }
+    // A non-elemental specific is preferred to an elemental one (F2023 15.5.5.2
+    // and 15.5.6 p2), whatever their distances, so rank only the non-elemental
+    // matches when there are any. All the matches are collected first so that
+    // an early tie cannot hide a better match found later, and the result does
+    // not depend on the order of the specifics.
+    const auto &matches{
+        nonElementalMatches.empty() ? elementalMatches : nonElementalMatches};
+    // The best match is one that no other match beats, and the call is
+    // ambiguous when another match ties with it. Comparing every pair, rather
+    // than each match with the best so far, keeps the result independent of the
+    // order of the specifics: a PASS and a NOPASS candidate can tie without the
+    // ties being transitive.
+    const Match *best{nullptr};
+    for (const Match &match : matches) {
+      if (std::none_of(matches.begin(), matches.end(), [&](const Match &other) {
+            return CompareCudaMatchingDistance(other.distance, match.distance) <
+                0;
+          })) {
+        best = &match;
+        break;
+      }
+    }
+    // The comparison has no cycles, so there is a best match whenever there are
+    // matches.
+    CHECK(matches.empty() || best);
+    bool ambiguous{best &&
+        std::any_of(matches.begin(), matches.end(), [&](const Match &other) {
+          return &other != best &&
+              CompareCudaMatchingDistance(other.distance, best->distance) == 0;
+        })};
+    if (ambiguous) {
+      // F2023 16.9.155 p6: a bare NULL() is not allowed as an actual
+      // argument to a generic procedure if the specific procedure
+      // cannot be unambiguously distinguished
+      // Underspecified external procedure actual arguments can
+      // also lead to ambiguity.
+      return {nullptr, true /* due to ambiguity */, std::move(tried)};
+    }
+    if (best) {
+      if (nonElementalMatches.empty()) {
+        elemental = best->specific;
+      } else {
+        nonElemental = best->specific;
+      }
     }
   }
   // Is there a derived type of the same name?
@@ -6467,6 +6530,48 @@ bool CheckMisparsedArrayElement(
 }
 
 ExprChecker::ExprChecker(SemanticsContext &context) : context_{context} {}
+
+// F2023 R933: the parenthesized bounds of an allocation are either an
+// allocate-shape-spec-list of scalar bounds, or a single
+// [lower-bounds-expr :] upper-bounds-expr whose bounds are rank-1 integer
+// arrays (either of which may also be a scalar that is broadcast).  The two
+// can't be told apart without knowing the ranks of the bounds, so the parser
+// always produces an allocate-shape-spec-list.  When that list has a single
+// allocate-shape-spec with an array-valued bound, rewrite it here into an
+// AllocateShapeBoundsSpec.  This can't be left to RewriteParseTree(), which
+// runs before expressions are analyzed, and it must be done before the bounds
+// are analyzed as scalar-int-exprs, which would reject the arrays.
+bool ExprChecker::Pre(const parser::AllocateShapeSpecListOrBounds &x) {
+  const auto *shapeSpecs{
+      std::get_if<std::list<parser::AllocateShapeSpec>>(&x.u)};
+  if (shapeSpecs && shapeSpecs->size() == 1) {
+    // Analyze the bare expressions to get their ranks; the results are cached
+    // in the parse tree, and their types are checked when the bounds are
+    // visited below.
+    auto isArray{[&](const parser::BoundExpr &bound) {
+      auto expr{exprAnalyzer_.Analyze(parser::UnwrapRef<parser::Expr>(bound))};
+      return expr && expr->Rank() > 0;
+    }};
+    const auto &shapeSpec{shapeSpecs->front()};
+    const auto &lower{std::get<0>(shapeSpec.t)};
+    bool lowerIsArray{lower && isArray(*lower)};
+    bool upperIsArray{isArray(std::get<1>(shapeSpec.t))};
+    if (lowerIsArray || upperIsArray) {
+      auto &mutableX{const_cast<parser::AllocateShapeSpecListOrBounds &>(x)};
+      auto &mutableShapeSpec{
+          std::get<std::list<parser::AllocateShapeSpec>>(mutableX.u).front()};
+      std::optional<parser::IntExpr> lowerBounds;
+      if (auto &mutableLower{std::get<0>(mutableShapeSpec.t)}) {
+        lowerBounds.emplace(std::move(mutableLower->thing));
+      }
+      parser::IntExpr upperBounds{
+          std::move(std::get<1>(mutableShapeSpec.t).thing)};
+      mutableX.u = parser::AllocateShapeBoundsSpec{
+          std::move(lowerBounds), std::move(upperBounds)};
+    }
+  }
+  return true; // analyze the bounds, whichever form they have
+}
 
 bool ExprChecker::Pre(const parser::DataStmtObject &obj) {
   exprAnalyzer_.set_inDataStmtObject(true);

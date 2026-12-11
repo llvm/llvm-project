@@ -40,6 +40,7 @@ class IntType;
 class MethodType;
 class PointerType;
 class RecordType;
+class VTableEntryType;
 class VectorType;
 } // namespace cir
 
@@ -50,11 +51,6 @@ public:
   using Attribute::Attribute;
 
   static bool classof(mlir::Attribute attr);
-
-  /// Required by DenseMapInfo to create the empty key.
-  static TBAATypeDescriptorAttr getFromOpaquePointer(const void *pointer) {
-    return TBAATypeDescriptorAttr(reinterpret_cast<const ImplType *>(pointer));
-  }
 };
 } // namespace cir
 

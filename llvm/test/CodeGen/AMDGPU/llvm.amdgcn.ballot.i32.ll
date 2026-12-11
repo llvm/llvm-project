@@ -472,3 +472,33 @@ define amdgpu_cs i32 @compare_bfloats(bfloat %x, bfloat %y) {
   %ballot = call i32 @llvm.amdgcn.ballot.i32(i1 %cmp)
   ret i32 %ballot
 }
+
+; FIXME: This is a miscompile. The uniform compare is materialized as all-ones
+; or zero, so the xor can set vcc bits for inactive lanes, and the branch tests
+; vcc without masking it with exec.
+define amdgpu_cs i32 @branch_mixed_ballot_ne_zero_xor(i32 %v1, i32 inreg %v2) {
+; CHECK-LABEL: branch_mixed_ballot_ne_zero_xor:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    v_cmp_gt_u32_e32 vcc_lo, 12, v0
+; CHECK-NEXT:    s_cmp_lt_u32 s0, 34
+; CHECK-NEXT:    s_cselect_b32 s0, -1, 0
+; CHECK-NEXT:    s_xor_b32 vcc_lo, vcc_lo, s0
+; CHECK-NEXT:    s_cbranch_vccz .LBB22_2
+; CHECK-NEXT:  ; %bb.1: ; %true
+; CHECK-NEXT:    s_mov_b32 s0, 42
+; CHECK-NEXT:    s_branch .LBB22_3
+; CHECK-NEXT:  .LBB22_2: ; %false
+; CHECK-NEXT:    s_mov_b32 s0, 33
+; CHECK-NEXT:    s_branch .LBB22_3
+; CHECK-NEXT:  .LBB22_3:
+  %v1c = icmp ult i32 %v1, 12
+  %v2c = icmp ult i32 %v2, 34
+  %c = xor i1 %v1c, %v2c
+  %ballot = call i32 @llvm.amdgcn.ballot.i32(i1 %c)
+  %ballot_ne_zero = icmp ne i32 %ballot, 0
+  br i1 %ballot_ne_zero, label %true, label %false
+true:
+  ret i32 42
+false:
+  ret i32 33
+}

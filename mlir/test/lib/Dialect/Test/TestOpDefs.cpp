@@ -52,6 +52,18 @@ void OverriddenSymbolVisibilityOp::setVisibility(
 }
 
 //===----------------------------------------------------------------------===//
+// TestAllocBufferOp
+//===----------------------------------------------------------------------===//
+
+std::optional<Operation *> TestAllocBufferOp::buildDealloc(OpBuilder &builder,
+                                                           Value alloc) {
+  if (!isa<BaseMemRefType, TestMemrefType>(alloc.getType()))
+    return std::nullopt;
+  return TestDeallocBufferOp::create(builder, alloc.getLoc(), alloc)
+      .getOperation();
+}
+
+//===----------------------------------------------------------------------===//
 // TestBranchOp
 //===----------------------------------------------------------------------===//
 

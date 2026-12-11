@@ -28,10 +28,8 @@
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "flang/Runtime/io-api.h"
 
-namespace fir {
 #define GEN_PASS_DEF_GENRUNTIMECALLSFORTEST
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "gen-runtime-calls-for-test"
 

@@ -21,7 +21,6 @@
 #include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
@@ -479,7 +478,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsPointer) {
     unsigned rax_id =
         reg_ctx->GetRegisterInfoByName("rax", 0)->kinds[eRegisterKindLLDB];
@@ -488,7 +487,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
                                                                       0);
     value.SetValueType(Value::ValueType::Scalar);
     return_valobj_sp = ValueObjectConstResult::Create(
-        thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+        thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsVector) {
     std::optional<uint64_t> byte_size =
         llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
@@ -517,7 +516,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
                                        .GetArchitecture()
                                        .GetAddressByteSize());
                 return_valobj_sp = ValueObjectConstResult::Create(
-                    &thread, return_compiler_type, ConstString(""), data);
+                    &thread, return_compiler_type, "", data);
               }
             }
           }
@@ -550,7 +549,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
                                          .GetArchitecture()
                                          .GetAddressByteSize());
                   return_valobj_sp = ValueObjectConstResult::Create(
-                      &thread, return_compiler_type, ConstString(""), data);
+                      &thread, return_compiler_type, "", data);
                 }
               }
             }
@@ -823,7 +822,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectImpl(
         // The result is in our data buffer.  Let's make a variable object out
         // of it:
         return_valobj_sp = ValueObjectConstResult::Create(
-            &thread, return_compiler_type, ConstString(""), return_ext);
+            &thread, return_compiler_type, "", return_ext);
       }
     }
 

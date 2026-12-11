@@ -1,12 +1,12 @@
 # Interfaces
 
 MLIR is a generic and extensible framework, representing different dialects with
-their own attributes, operations, types, and so on. MLIR Dialects can express
+their own attributes, operations, types, and so on. MLIR dialects can express
 operations with a wide variety of semantics and different levels of abstraction.
 The downside to this is that MLIR transformations and analyses need to be able
 to account for the semantics of every operation, or be overly conservative.
-Without care, this can result in code with special-cases for each supported
-operation type. To combat this, MLIR provides a concept of `interfaces`.
+Without care, this can result in code with special cases for each supported
+operation type. To combat this, MLIR provides interfaces.
 
 [TOC]
 
@@ -19,6 +19,48 @@ makes the compiler more easily extensible by allowing the addition of new
 dialects and operations in a decoupled way with respect to the implementation of
 transformations/analyses.
 
+### Interface Methods
+
+Interfaces can be written by hand in C++ or defined in TableGen with ODS. The
+sections below show both. In ODS, every kind of interface lists its methods in
+a `methods` field, and the same rules apply to all of them.
+
+Each method consists of the following components:
+
+*   Description
+    -   A string description of the method, its invariants, example usages,
+        etc.
+*   ReturnType
+    -   A string corresponding to the C++ return type of the method.
+*   MethodName
+    -   A string corresponding to the C++ name of the method.
+*   Arguments (Optional)
+    -   A DAG specifying the C++ type and variable name of each argument.
+
+For example:
+
+```tablegen
+InterfaceMethod<"Return the type of the given input.", "::mlir::Type",
+                "getInputType", (ins "unsigned":$index)>
+```
+
+The form of the method decides who writes its C++ definition:
+
+*   With `InterfaceMethod`, TableGen generates the definition. You can supply
+    the code for it in TableGen.
+*   With `InterfaceMethodDeclaration`, TableGen only declares the method, and
+    you define it in a C++ source file. This is useful when the code uses a
+    type that is only forward-declared in the header, or calls helpers defined
+    in the source file.
+
+What the definition does depends on the kind of interface:
+
+*   For a dialect interface, it is the default implementation that a dialect
+    can override. See [Dialect Interface Methods](#dialect-interface-methods).
+*   For an attribute, operation, or type interface, it forwards the call to the
+    concrete attribute, operation, or type. See
+    [Attribute/Operation/Type Interface Methods](#attributeoperationtype-interface-methods).
+
 ### Dialect Interfaces
 
 Dialect interfaces are generally useful for transformation passes or analyses
@@ -29,8 +71,8 @@ transformations. In these cases, registering the interface directly on each
 operation is overly complex and cumbersome. The interface is not core to the
 operation, just to the specific transformation. An example of where this type of
 interface would be used is inlining. Inlining generally queries high-level
-information about the operations within a dialect, like cost modeling and
-legality, that often is not specific to one operation.
+information about the operations within a dialect, such as cost modeling and
+legality, that is often not specific to one operation.
 
 A dialect interface can be defined by inheriting from the
 [CRTP](https://en.wikipedia.org/wiki/Curiously_recurring_template_pattern) base
@@ -38,11 +80,11 @@ class `DialectInterfaceBase::Base<>`. This class provides the necessary
 utilities for registering an interface with a dialect so that it can be
 referenced later. Once the interface has been defined, dialects can override it
 using dialect-specific information. The interfaces defined by a dialect are
-registered via `addInterfaces<>`, a similar mechanism to Attributes, Operations,
-Types, etc.
+registered via `addInterfaces<>`, a mechanism similar to those used to register
+attributes, operations, and types.
 
 ```c++
-/// Define a base inlining interface class to allow for dialects to opt-in to
+/// Define a base inlining interface class to allow dialects to opt in to
 /// the inliner.
 class DialectInlinerInterface :
     public DialectInterface::Base<DialectInlinerInterface> {
@@ -50,7 +92,7 @@ public:
   /// Returns true if the given region 'src' can be inlined into the region
   /// 'dest' that is attached to an operation registered to the current dialect.
   /// 'valueMapping' contains any remapped values from within the 'src' region.
-  /// This can be used to examine what values will replace entry arguments into
+  /// This can be used to examine what values will replace entry arguments to
   /// the 'src' region, for example.
   virtual bool isLegalToInline(Region *dest, Region *src,
                                IRMapping &valueMapping) const {
@@ -92,7 +134,7 @@ the concepts described in the
 [`Operation Definition Specification`](DefiningDialects/Operations.md) documentation.
 
 MLIR also supports defining dialect interfaces directly in **TableGen**.
-This reduces boilerplate and allows authors to specify high-level interface 
+This reduces boilerplate and allows authors to specify high-level interface
 structure declaratively.
 
 For example, the above interface can be defined using ODS as follows:
@@ -100,7 +142,7 @@ For example, the above interface can be defined using ODS as follows:
 ```tablegen
 def DialectInlinerInterface : DialectInterface<"DialectInlinerInterface"> {
   let description = [{
-     Define a base inlining interface class to allow for dialects to opt-in to 
+     Define a base inlining interface class to allow dialects to opt in to
      the inliner.
   }];
 
@@ -109,7 +151,7 @@ def DialectInlinerInterface : DialectInterface<"DialectInlinerInterface"> {
         Returns true if the given region 'src' can be inlined into the region
         'dest' that is attached to an operation registered to the current dialect.
         'valueMapping' contains any remapped values from within the 'src' region.
-        This can be used to examine what values will replace entry arguments into
+        This can be used to examine what values will replace entry arguments to
         the 'src' region, for example.
       }],
       "bool", "isLegalToInline",
@@ -122,18 +164,18 @@ def DialectInlinerInterface : DialectInterface<"DialectInlinerInterface"> {
 }
 ```
 
-`DialectInterfaces` class make use of the following components:
+The `DialectInterface` class uses the following components:
 
 *   C++ Class Name (Provided via template parameter)
     -   The name of the C++ interface class.
 *   Description (`description`)
     -   A string description of the interface, its invariants, example usages,
-    etc.
+        etc.
 *   C++ Namespace (`cppNamespace`)
     -   The C++ namespace that the interface class should be generated in.
 *   Methods (`methods`)
-    -   The list of interface hook methods that are defined by the IR object.
-    -   The structure of these methods is defined [here](#dialect-interface-methods).
+    -   The list of [interface methods](#dialect-interface-methods) that a
+        dialect subclass can override.
 
 The header file can be generated via the following command:
 
@@ -148,30 +190,58 @@ set(LLVM_TARGET_DEFINITIONS DialectInlinerInterface.td)
 mlir_tablegen(DialectInlinerInterface.h.inc -gen-dialect-interface-decls)
 ```
 
-An example of this can be found in the DialectInlinerInterface implementation 
+An example of this can be found in the `DialectInlinerInterface` implementation
 and the related `CMakeLists.txt` under `mlir/include/mlir/Transforms`.
 
 ##### Dialect Interface Methods
 
-There are three types of methods that can be used with a dialect interface,
-`InterfaceMethod`, `InterfaceMethodDeclaration` and `PureVirtualInterfaceMethod`.
-They are all comprised of the same core components, with the distinction that
-`InterfaceMethod` also supports a default method body.
+Each method of a dialect interface becomes a C++ virtual method. The
+[general forms](#interface-methods) apply as follows:
 
-Interface methods are comprised of the following components:
+*   With `InterfaceMethod`, the body written in TableGen is the default
+    implementation, generated inline in the header. Omitting the body generates
+    `{}`, which is useful for a `void` method that does nothing by default.
+*   With `InterfaceMethodDeclaration`, the definition you write in C++ is the
+    default implementation. Use the generated signature, including the trailing
+    `const`.
+*   A third form, `PureVirtualInterfaceMethod`, has no default implementation:
+    concrete dialect subclasses must supply it. TableGen emits a pure virtual
+    method and makes the interface class's constructor protected, so the
+    interface can only be instantiated through a subclass.
 
-*   Description: a string description of this method, its invariants, example usages,
-etc.
-*   ReturnType: a string corresponding to the C++ return type of the method.
-*   MethodName: a string corresponding to the C++ name of the method.
-*   Arguments (Optional): a dag of strings that correspond to a C++ type and variable name
-respectively.
-*   MethodBody (Optional, only in `InterfaceMethod`): an optional explicit implementation
-of the interface method.
+For example, here is the `parseResource` entry from the `methods` list in
+`mlir/include/mlir/IR/OpAsmDialectInterface.td`, with a shortened description:
 
-`InterfaceMethodDeclaration` will only declare the class method. On the other hand,
-`PureVirtualInterfaceMethod` marks the method as pure virtual, but also makes the
-constructor of the dialect calss protected.
+```tablegen
+InterfaceMethodDeclaration<
+  "Parse a resource entry.",
+  "::llvm::LogicalResult", "parseResource",
+  (ins "::mlir::AsmParsedResourceEntry &":$entry)
+>
+```
+
+This entry generates the following member of `OpAsmDialectInterface`:
+
+```c++
+virtual ::llvm::LogicalResult
+parseResource(::mlir::AsmParsedResourceEntry &entry) const;
+```
+
+The generated header only declares the method, so `OpImplementation.h`, which
+includes the generated code, only needs a forward declaration of
+`AsmParsedResourceEntry`. The body lives in
+`mlir/lib/IR/AsmPrinter.cpp`, which includes the full definition from
+`AsmState.h`. This default implementation reports an unknown resource key; a
+subclass can override the method to parse its dialect's resources:
+
+```c++
+LogicalResult
+OpAsmDialectInterface::parseResource(AsmParsedResourceEntry &entry) const {
+  return entry.emitError() << "unknown 'resource' key '" << entry.getKey()
+                           << "' for dialect '" << getDialect()->getNamespace()
+                           << "'";
+}
+```
 
 #### DialectInterfaceCollection
 
@@ -207,13 +277,12 @@ access to derived objects by providing a virtual interface that must be
 implemented. As an example, many analyses and transformations want to reason
 about the side effects of an operation to improve performance and correctness.
 The side effects of an operation are generally tied to the semantics of a
-specific operation, for example an `affine.load` operation has a `read` effect
-(as the name may suggest).
+specific operation. For example, an `affine.load` operation has a `read` effect.
 
 These interfaces are defined by overriding the
 [CRTP](https://en.wikipedia.org/wiki/Curiously_recurring_template_pattern) class
-for the specific IR entity; `AttrInterface`, `OpInterface`, or `TypeInterface`
-respectively. These classes take, as a template parameter, a `Traits` class that
+for the specific IR entity (`AttrInterface`, `OpInterface`, or `TypeInterface`).
+These classes take, as a template parameter, a `Traits` class that
 defines a `Concept` and a `Model` class. These classes provide an implementation
 of concept-based polymorphism, where the `Concept` defines a set of virtual
 methods that are overridden by the `Model` that is templated on the concrete
@@ -292,8 +361,8 @@ public:
   static unsigned exampleStaticInterfaceHook() { return ...; }
 };
 
-/// Later, we can query if a specific operation(like 'MyOp') overrides the given
-/// interface.
+/// Later, we can query whether a specific operation (like 'MyOp') implements
+/// the interface.
 Operation *op = ...;
 if (ExampleOpInterface example = dyn_cast<ExampleOpInterface>(op))
   llvm::errs() << "hook returned = " << example.exampleInterfaceHook() << "\n";
@@ -302,9 +371,9 @@ if (ExampleOpInterface example = dyn_cast<ExampleOpInterface>(op))
 #### External Models for Attribute, Operation and Type Interfaces
 
 It may be desirable to provide an interface implementation for an IR object
-without modifying the definition of said object. Notably, this allows to
-implement interfaces for attributes, operations and types outside of the dialect
-that defines them, for example, to provide interfaces for built-in types.
+without modifying its definition. This allows you to implement interfaces for
+attributes, operations, and types outside the dialect that defines them. For
+example, you can provide interfaces for built-in types.
 
 This is achieved by extending the concept-based polymorphism model with two more
 classes derived from `Concept` as follows.
@@ -336,7 +405,7 @@ struct ExampleTypeInterfaceTraits {
   /// `ExternalModel` provides a place for default implementations of interface
   /// methods by explicitly separating the model class, which implements the
   /// interface, from the type class, for which the interface is being
-  /// implemented. Default implementations can be then defined generically
+  /// implemented. Default implementations can then be defined generically
   /// making use of `cast<ConcreteType>`. If `ConcreteType` does not provide
   /// the APIs required by the default implementation, custom implementations
   /// may use `FallbackModel` directly to override the default implementation.
@@ -354,9 +423,9 @@ struct ExampleTypeInterfaceTraits {
 ```
 
 External models can be provided for attribute, operation and type interfaces by
-deriving either `FallbackModel` or `ExternalModel` and by registering the model
-class with the relevant class in a given context. Other contexts will not see
-the interface unless registered.
+deriving from either `FallbackModel` or `ExternalModel` and registering the
+model class with the relevant class in a given context. Other contexts will not
+see the interface unless registered.
 
 ```c++
 /// External interface implementation for a concrete class. This does not
@@ -401,26 +470,36 @@ an external model implementation for an operation must eventually be provided.
   }
 ```
 
-Now attempting to use the interface, e.g in a cast, without a prior registration
-of the external model will lead to a runtime error that will look similar to
-this:
+If the interface is used, for example in a `dyn_cast`, before its external
+model is registered, a build with assertions enabled aborts with the following
+error. A build without assertions does not check, and the cast simply fails.
 
 ```
 LLVM ERROR: checking for an interface (`SomeInterface`) that was promised by dialect 'mydialect' but never implemented. This is generally an indication that the dialect extension implementing the interface was never registered.
 ```
 
-If you encounter this error for a dialect and an interface provided by MLIR, you
-may look for a method that will be named like
-`register<Dialect><Interface>ExternalModels(DialectRegistry &registry);` ; try
-to find it with `git grep 'register.*SomeInterface.*Model' mlir`.
+To find the registration function, run the following command from the
+repository root:
+
+```sh
+git grep 'register.*SomeInterface.*Model' -- mlir/include
+```
+
+Choose the function for the dialect named in the error and call it on your
+`DialectRegistry`. For example, for `BufferizableOpInterface` in the `arith`
+dialect:
+
+```c++
+arith::registerBufferizableOpInterfaceExternalModels(registry);
+```
 
 #### Dialect Fallback for OpInterface
 
 Some dialects have an open ecosystem and don't register all of the possible
 operations. In such cases it is still possible to provide support for
-implementing an `OpInterface` for these operation. When an operation isn't
+implementing an `OpInterface` for these operations. When an operation isn't
 registered or does not provide an implementation for an interface, the query
-will fallback to the dialect itself.
+will fall back to the dialect itself.
 
 A second model is used for such cases and automatically generated when using ODS
 (see below) with the name `FallbackModel`. This model can be implemented for a
@@ -438,8 +517,8 @@ struct FallbackExampleOpInterface
 };
 ```
 
-A dialect can then instantiate this implementation and returns it on specific
-operations by overriding the `getRegisteredInterfaceForOp` method :
+A dialect can then instantiate this implementation and override
+`getRegisteredInterfaceForOp` to return it for specific operations:
 
 ```c++
 void *TestDialect::getRegisteredInterfaceForOp(TypeID typeID,
@@ -457,10 +536,9 @@ void *TestDialect::getRegisteredInterfaceForOp(TypeID typeID,
 
 As detailed above, [Interfaces](#attributeoperationtype-interfaces) allow for
 attributes, operations, and types to expose method calls without requiring that
-the caller know the specific derived type. The downside to this infrastructure,
-is that it requires a bit of boiler plate to connect all of the pieces together.
-MLIR provides a mechanism with which to defines interfaces declaratively in ODS,
-and have the C++ definitions auto-generated.
+the caller know the specific derived type. This infrastructure requires
+boilerplate to connect the pieces. To avoid writing it by hand, you can define
+interfaces declaratively in ODS and let MLIR generate the C++ definitions.
 
 As an example, using the ODS framework would allow for defining the example
 interface above as:
@@ -491,7 +569,7 @@ comprised of the following components:
 *   C++ Class Name (Provided via template parameter)
     -   The name of the C++ interface class.
 *   Interface Base Classes
-    -   A set of interfaces that the interface class should derived from. See
+    -   A set of interfaces that the interface class should derive from. See
         [Interface Inheritance](#interface-inheritance) below for more details.
 *   Description (`description`)
     -   A string description of the interface, its invariants, example usages,
@@ -505,11 +583,13 @@ comprised of the following components:
         using this interface include these headers.
 *   Methods (`methods`)
     -   The list of interface hook methods that are defined by the IR object.
-    -   The structure of these methods is defined below.
+    -   The structure of these methods is defined
+        [below](#attributeoperationtype-interface-methods).
 *   Extra Class Declarations (Optional: `extraClassDeclaration`)
     -   Additional C++ code that is generated in the declaration of the
-        interface class. This allows for defining methods and more on the user
-        facing interface class, that do not need to hook into the IR entity.
+        interface class. This allows defining methods and other members on the
+        user-facing interface class that the IR entity does not need to
+        implement.
         These declarations are _not_ implicitly visible in default
         implementations of interface methods, but static declarations may be
         accessed with full name qualification.
@@ -538,11 +618,40 @@ comprised of the following components:
     -   The structure of this code block corresponds 1-1 with the structure of a
         [`Trait::verifyTrait`](Traits) method.
 
-##### Interface Methods
+##### Attribute/Operation/Type Interface Methods
 
-`InterfaceMethod` and `StaticInterfaceMethod` both define methods on an
-attr/op/type interface. `InterfaceMethod` models an instance method, while
-`StaticInterfaceMethod` models a static method in the derived IR object class.
+`InterfaceMethod` and `StaticInterfaceMethod` define instance and static
+methods, respectively, on an attribute, operation, or type interface. For each
+one, TableGen generates a method on the interface class, called the wrapper
+below, that forwards the call to the concrete attribute, operation, or type.
+Use [`InterfaceMethodDeclaration`](#declaring-an-operation-interface-method) to
+write the wrapper yourself in C++.
+
+In addition to the [common components](#interface-methods), these methods take
+two optional code bodies:
+
+*   `methodBody` (Optional)
+    -   The code that the interface runs for this method, placed in the
+        `Model` class. If omitted, the interface calls the method of the same
+        name on the concrete IR entity.
+    -   For a non-static operation interface method, a body that uses
+        `$_raw_op` without `ConcreteOp`, `$_op`, or `$_self` is instead placed in
+        a shared model callback. `$_raw_op` refers to the `Operation *` in both
+        shared and per-operation model callbacks. Fallback and external models
+        still use their own implementations.
+    -   `ConcreteAttr`/`ConcreteOp`/`ConcreteType` is an implicitly defined
+        `typename` that can be used to refer to the type of the derived IR
+        entity currently being operated on. In non-static methods, use
+        `$_attr`, `$_op`, or `$_type` as appropriate, or use `$_self`.
+*   `defaultImplementation` (Optional)
+    -   Provides a [trait method](Traits) that concrete IR entities can
+        inherit. TableGen also uses this body to provide a default for
+        [external models](#external-models-for-attribute-operation-and-type-interfaces).
+    -   `ConcreteAttr`/`ConcreteOp`/`ConcreteType` is an implicitly defined
+        `typename` that can be used to refer to the type of the derived IR
+        entity currently being operated on.
+    -   This may refer to static fields of the interface class using the
+        qualified name, e.g., `TestOpInterface::staticMethod()`.
 
 To call a static operation interface method without an instance, pass the
 operation's `OperationName` as the first argument. For example:
@@ -561,46 +670,6 @@ use `$_raw_op` in the `InterfaceMethod` body. The model callback is then
 generated once per interface rather than once per concrete operation type.
 Prefer this form when possible: it avoids generating a copy of the callback
 for every operation that implements the interface, reducing binary size.
-
-Interface methods are comprised of the following components:
-
-*   Description
-    -   A string description of this method, its invariants, example usages,
-        etc.
-*   ReturnType
-    -   A string corresponding to the C++ return type of the method.
-*   MethodName
-    -   A string corresponding to the C++ name of the method.
-*   Arguments (Optional)
-    -   A dag of strings that correspond to a C++ type and variable name
-        respectively.
-*   MethodBody (Optional)
-    -   An optional explicit implementation of the interface method.
-    -   Normally, this implementation is placed within the method defined on
-        the `Model` traits class, and is not defined by the `Trait` class that
-        is attached to the IR entity. More concretely, this body is only
-        visible by the interface class and does not affect the derived IR
-        entity.
-    -   For a non-static operation interface method, a body that uses
-        `$_raw_op` without `ConcreteOp`, `$_op`, or `$_self` is instead placed in
-        a shared model callback. `$_raw_op` refers to the `Operation *` in both
-        shared and per-operation model callbacks. Fallback and external models
-        still use their own implementations.
-    -   `ConcreteAttr`/`ConcreteOp`/`ConcreteType` is an implicitly defined
-        `typename` that can be used to refer to the type of the derived IR
-        entity currently being operated on. In non-static methods, `$_op` and
-        `$_self` may be used to refer to an instance of the derived IR entity.
-*   DefaultImplementation (Optional)
-    -   An optional explicit default implementation of the interface method.
-    -   This implementation is placed within the `Trait` class that is attached
-        to the IR entity, and does not directly affect any of the interface
-        classes. As such, this method has the same characteristics as any other
-        [`Trait`](Traits) method.
-    -   `ConcreteAttr`/`ConcreteOp`/`ConcreteType` is an implicitly defined
-        `typename` that can be used to refer to the type of the derived IR
-        entity currently being operated on.
-    -   This may refer to static fields of the interface class using the
-        qualified name, e.g., `TestOpInterface::staticMethod()`.
 
 ODS also allows for generating declarations for the `InterfaceMethod`s of an
 operation if the operation specifies the interface with
@@ -629,7 +698,7 @@ def MyInterface : OpInterface<"MyInterface"> {
   let methods = [
     InterfaceMethod<[{
       This method represents a simple non-static interface method with no
-      inputs, and a void return type. This method is required to be implemented
+      inputs and a void return type. This method is required to be implemented
       by all operations implementing this interface. This method roughly
       correlates to the following on an operation implementing this interface:
 
@@ -659,7 +728,7 @@ def MyInterface : OpInterface<"MyInterface"> {
     >,
 
     StaticInterfaceMethod<[{
-      This method represents a static interface method with no inputs, and a
+      This method represents a static interface method with no inputs and a
       void return type. This method is required to be implemented by all
       operations implementing this interface. This method roughly correlates
       to the following on an operation implementing this interface:
@@ -736,7 +805,7 @@ def MyInterface : OpInterface<"MyInterface"> {
       implementation of the method body. This means that the implementation
       defined here will be placed in the trait class that is attached to every
       operation that implements this interface. This has no effect on the
-      generated `Concept` and `Model` class. This method roughly correlates to
+      generated `Concept` and `Model` classes. This method roughly correlates to
       the following on the interface `Trait` class:
 
       ```c++
@@ -792,6 +861,40 @@ def OpWithOverrideInferTypeInterfaceOp : Op<...
     [DeclareOpInterfaceMethods<MyInterface, ["getNumWithDefault"]>]> { ... }
 ```
 
+##### Declaring an Operation Interface Method
+
+As [explained above](#interface-methods), TableGen only declares an
+`InterfaceMethodDeclaration` and you define it in C++. Here, what you define is
+the wrapper. It runs on every call and cannot be overridden, so it is the place
+for checks such as validating an argument.
+
+To also give operations a default implementation, set the `defaultBody` field
+with `let`. This is the field that the `defaultImplementation` argument
+normally sets:
+
+```tablegen
+def GetOperandCost
+    : InterfaceMethodDeclaration<"Return the cost of an operand.", "int",
+                                 "getOperandCost", (ins "unsigned":$index)> {
+  let defaultBody = [{ return 1; }];
+}
+
+def ExampleQueryOpInterface : OpInterface<"ExampleQueryOpInterface"> {
+  let cppNamespace = "::mlir";
+  let methods = [GetOperandCost];
+}
+```
+
+Define the wrapper in a C++ source file. The `return` statement is what
+TableGen would have generated; the `assert` is the custom logic:
+
+```c++
+int mlir::ExampleQueryOpInterface::getOperandCost(unsigned index) {
+  assert(index < getOperation()->getNumOperands() && "invalid operand index");
+  return getImpl()->getOperandCost(getImpl(), getOperation(), index);
+}
+```
+
 ##### Interface Inheritance
 
 Interfaces also support a limited form of inheritance, which allows for
@@ -819,17 +922,17 @@ components do not create name overlaps, as these will result in errors during
 interface generation.
 
 `MyInterface` will also implicitly inherit any base classes defined on
-`MyBaseInterface` as well. It's important to note, however, that there is only
+`MyBaseInterface`. It's important to note, however, that there is only
 ever one instance of each interface for a given attribute, operation, or type.
-Inherited interface methods simplify forward to base interface implementation.
+Inherited interface methods simply forward to the base interface implementation.
 This produces a simpler system overall, and also removes any potential problems
 surrounding "diamond inheritance". The interfaces on an attribute/op/type can be
 thought of as comprising a set, with each interface (including base interfaces)
 uniqued within this set and referenced elsewhere as necessary.
 
 When adding an interface with inheritance to an attribute, operation, or type,
-all of the base interfaces are also implicitly added as well. The user may still
-manually specify the base interfaces if they desire, such as for use with the
+all of the base interfaces are added implicitly. The user may still specify
+the base interfaces manually, such as for use with the
 `Declare<Attr|Op|Type>InterfaceMethods` helper classes.
 
 If our interface were to be specified as:
@@ -848,12 +951,12 @@ def MyInterface : OpInterface<"MyInterface", [MyBaseInterface, MyOtherBaseInterf
 }
 ```
 
-An operation with `MyInterface` attached, would have the following interfaces added:
+An operation with `MyInterface` attached would implement `MyBaseInterface`,
+`MyOtherBaseInterface`, and `MyInterface`.
 
-* MyBaseInterface, MyOtherBaseInterface, MyInterface
-
-The methods from `MyBaseInterface` in both `MyInterface` and `MyOtherBaseInterface` would
-forward to a single unique implementation for the operation.
+The methods from `MyBaseInterface` in both `MyInterface` and
+`MyOtherBaseInterface` would forward to a single implementation for the
+operation.
 
 ##### Generation
 
@@ -892,7 +995,7 @@ interface section goes as follows:
     -   `void setResAttrsAttr(ArrayAttr)`
     -   `Attribute removeArgAttrsAttr()`
     -   `Attribute removeResAttrsAttr()`
-*   `CallableOpInterface` - Used to represent the target callee of call.
+*   `CallableOpInterface` - Used to represent the target of a call.
     -   `Region * getCallableRegion()`
     -   `ArrayRef<Type> getArgumentTypes()`
     -   `ArrayRef<Type> getResultTypes()`

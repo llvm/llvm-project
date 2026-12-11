@@ -40,7 +40,7 @@
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/GPU/Transforms/Passes.h"
 #include "mlir/Dialect/GPU/Transforms/ROCDL/Passes.h"
-#include "mlir/Dialect/LLVMIR/ROCDLAttributes.h"
+#include "mlir/Dialect/LLVMIR/ROCDLDialectDecl.h"
 #include "mlir/Dialect/LLVMIR/ROCDLIndexOps.h"
 #include "mlir/Dialect/LLVMIR/ROCDLLaneOps.h"
 #include "mlir/Dialect/LLVMIR/ROCDLSyncOps.h"
@@ -54,10 +54,8 @@
 #include "../GPUCommon/GPUOpsLowering.h"
 #include "../GPUCommon/IndexIntrinsicsOpLowering.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTGPUOPSTOROCDLOPS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

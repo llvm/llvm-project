@@ -558,6 +558,19 @@ public:
     return SIInstrFlags::isSALU(get(Opcode));
   }
 
+  /// Return true if \p MI is handled by the branch and message unit of the
+  /// sequencer rather than being executed by the scalar ALU. This covers SOPP
+  /// branches, messages, s_endpgm and the named barrier instructions. Note that
+  /// s_setpc_b64, s_swappc_b64 and s_call_b64 are executed by the scalar ALU,
+  /// even though MachineInstr::isBranch or isCall is true for them.
+  static bool isBRMSG(const MachineInstr &MI);
+
+  /// Return true if \p MI is executed by the scalar ALU. Unlike isSALU, which
+  /// is true for every SOP* encoding, this excludes isBRMSG instructions and
+  /// most SOPP instructions, such as s_nop, s_wait_* and s_delay_alu, which are
+  /// handled by the sequencer itself.
+  static bool isHWSALU(const MachineInstr &MI);
+
   static bool isVALU(const MachineInstr &MI, bool AllowLDSDMA) {
     if (!AllowLDSDMA && isLDSDMA(MI))
       return false;
@@ -1399,6 +1412,25 @@ public:
     }
   }
 
+  /// \returns true if \p Opcode is any S_SETREG_B32/S_SETREG_IMM32_B32 variant.
+  static bool isSSetReg(unsigned Opcode) {
+    switch (Opcode) {
+    case AMDGPU::S_SETREG_B32:
+    case AMDGPU::S_SETREG_B32_mode:
+    case AMDGPU::S_SETREG_IMM32_B32:
+    case AMDGPU::S_SETREG_IMM32_B32_mode:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  /// \returns true if \p Opcode is any S_SETREG_IMM32_B32 variant.
+  static bool isSSetRegImm32(unsigned Opcode) {
+    return Opcode == AMDGPU::S_SETREG_IMM32_B32 ||
+           Opcode == AMDGPU::S_SETREG_IMM32_B32_mode;
+  }
+
   bool isVGPRCopy(const MachineInstr &MI) const {
     assert(isCopyInstr(MI));
     Register Dest = MI.getOperand(0).getReg();
@@ -1940,10 +1972,6 @@ public:
   // This is used if an operand is a 32 bit register but needs to be aligned
   // regardless.
   void enforceOperandRCAlignment(MachineInstr &MI, AMDGPU::OpName OpName) const;
-
-  /// Get the repeat rate for a VALU instruction from the scheduling model.
-  /// Returns 1 for regular VALU, >1 for long-latency VALU (packed, F64, etc.)
-  unsigned getRepeatRate(const MachineInstr &MI) const;
 };
 
 /// \brief Returns true if a reg:subreg pair P has a TRC class

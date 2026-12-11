@@ -705,7 +705,7 @@ lldb_private::formatters::NSDictionaryISyntheticFrontEnd::GetChildAtIndex(
     idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
     DataExtractor data(buffer_sp, m_order, m_ptr_size);
     dict_item.valobj_sp = CreateChildValueObjectFromData(
-        idx_name.GetString(), data, m_exe_ctx_ref, m_pair_type);
+        idx_name.GetString().str(), data, m_exe_ctx_ref, m_pair_type);
   }
   return dict_item.valobj_sp;
 }
@@ -835,7 +835,7 @@ lldb_private::formatters::NSCFDictionarySyntheticFrontEnd::GetChildAtIndex(
     idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
     DataExtractor data(buffer_sp, m_order, m_ptr_size);
     dict_item.valobj_sp = CreateChildValueObjectFromData(
-        idx_name.GetString(), data, m_exe_ctx_ref, m_pair_type);
+        idx_name.GetString().str(), data, m_exe_ctx_ref, m_pair_type);
   }
   return dict_item.valobj_sp;
 }
@@ -950,7 +950,7 @@ lldb::ValueObjectSP lldb_private::formatters::
     idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
     DataExtractor data(buffer_sp, m_order, m_ptr_size);
     dict_item.valobj_sp = CreateChildValueObjectFromData(
-        idx_name.GetString(), data, m_exe_ctx_ref, m_pair_type);
+        idx_name.GetString().str(), data, m_exe_ctx_ref, m_pair_type);
   }
   return dict_item.valobj_sp;
 }
@@ -1187,7 +1187,7 @@ lldb_private::formatters::GenericNSDictionaryMSyntheticFrontEnd<
     idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
     DataExtractor data(buffer_sp, m_order, m_ptr_size);
     dict_item.valobj_sp = CreateChildValueObjectFromData(
-        idx_name.GetString(), data, m_exe_ctx_ref, m_pair_type);
+        idx_name.GetString().str(), data, m_exe_ctx_ref, m_pair_type);
   }
   return dict_item.valobj_sp;
 }
@@ -1330,7 +1330,7 @@ lldb_private::formatters::Foundation1100::
     idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
     DataExtractor data(buffer_sp, m_order, m_ptr_size);
     dict_item.valobj_sp = CreateChildValueObjectFromData(
-        idx_name.GetString(), data, m_exe_ctx_ref, m_pair_type);
+        idx_name.GetString().str(), data, m_exe_ctx_ref, m_pair_type);
   }
   return dict_item.valobj_sp;
 }

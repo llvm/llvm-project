@@ -24,6 +24,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 using namespace llvm;
 using namespace PatternMatch;
 
@@ -707,7 +708,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
 
   // Fold away bit casts of the loaded value by loading the desired type.
   // Note that we should not do this for pointer<->integer casts,
-  // because that would result in type punning.
+  // because that would result in type punning. However, casts between bytes
+  // and pointers are fine, as bytes preserve provenance.
   if (Load.hasOneUse()) {
     // Don't transform when the type is x86_amx, it makes the pass that lower
     // x86_amx type happy.
@@ -721,7 +723,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
     if (auto *CastUser = dyn_cast<CastInst>(Load.user_back())) {
       Type *DestTy = CastUser->getDestTy();
       if (CastUser->isNoopCast(IC.getDataLayout()) &&
-          LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() &&
+          (LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() ||
+           LoadTy->isByteOrByteVectorTy() || DestTy->isByteOrByteVectorTy()) &&
           (!Load.isAtomic() || isSupportedAtomicType(DestTy))) {
         LoadInst *NewLoad = IC.combineLoadToNewType(Load, DestTy);
         CastUser->replaceAllUsesWith(NewLoad);
@@ -1315,6 +1318,15 @@ static Value *likeBitCastFromVector(InstCombinerImpl &IC, Value *V) {
   if (DL.getTypeStoreSizeInBits(UT) != DL.getTypeStoreSizeInBits(VT)) {
     return nullptr;
   }
+  // The lanes of the vector are bit-packed, while the elements of the
+  // aggregate are laid out with their alloc size. If the element type has
+  // padding (For example, i31 has 31 bits of data but a 32-bit alloc size), the
+  // lane stride and the element stride differ, so the layouts are not
+  // isomorphic.
+  Type *EltTy = UT->getElementType();
+  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy) &&
+      cast<FixedVectorType>(UT)->getNumElements() != 1)
+    return nullptr;
   if (auto *AT = dyn_cast<ArrayType>(VT)) {
     if (AT->getNumElements() != cast<FixedVectorType>(UT)->getNumElements())
       return nullptr;
@@ -1755,6 +1767,13 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
     // destinations is StoreBB, then we have the if/then case.
     if (OtherBr->getSuccessor(0) != StoreBB &&
         OtherBr->getSuccessor(1) != StoreBB)
+      return false;
+
+    // If StoreBB has the pointer definition, then the pointer's definition runs
+    // again between the two stores, so SI may write a different location than
+    // OtherStore.
+    if (auto *PtrI = dyn_cast<Instruction>(SI.getPointerOperand());
+        PtrI && PtrI->getParent() == StoreBB)
       return false;
 
     // Okay, we know that OtherBr now goes to Dest and StoreBB, so this is an
