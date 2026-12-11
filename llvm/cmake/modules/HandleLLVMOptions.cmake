@@ -1372,8 +1372,26 @@ if (LLVM_BUILD_INSTRUMENTED AND LLVM_BUILD_INSTRUMENTED_COVERAGE)
   message(FATAL_ERROR "LLVM_BUILD_INSTRUMENTED and LLVM_BUILD_INSTRUMENTED_COVERAGE cannot both be specified")
 endif()
 
-# This option is handled below and is defined here as it impacts the PCH status.
+# These options are handled below and are defined here as they impact the PCH status.
 set(LLVM_CCACHE_BUILD OFF CACHE BOOL "Set to ON for a ccache enabled build")
+
+set(_llvm_using_ccache_launcher FALSE)
+if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "(^|[/\\\\;])ccache($|[^A-Za-z0-9_-])" OR
+   CMAKE_C_COMPILER_LAUNCHER MATCHES "(^|[/\\\\;])ccache($|[^A-Za-z0-9_-])")
+  set(_llvm_using_ccache_launcher TRUE)
+endif()
+set(_llvm_using_other_cache_launcher FALSE)
+if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "(^|[/\\\\;])(sccache|clang-cache|kache|buildcache)($|[^A-Za-z0-9_-])" OR
+   CMAKE_C_COMPILER_LAUNCHER MATCHES "(^|[/\\\\;])(sccache|clang-cache|kache|buildcache)($|[^A-Za-z0-9_-])")
+  set(_llvm_using_other_cache_launcher TRUE)
+endif()
+set(_llvm_use_compiler_cache_default OFF)
+if(LLVM_CCACHE_BUILD OR _llvm_using_ccache_launcher OR _llvm_using_other_cache_launcher)
+  set(_llvm_use_compiler_cache_default ON)
+endif()
+option(LLVM_USE_COMPILER_CACHE
+  "Set to ON when building with a compiler cache (auto-detected for ccache, sccache, clang-cache, kache, buildcache)"
+  ${_llvm_use_compiler_cache_default})
 
 if(LLVM_CCACHE_BUILD)
   find_program(CCACHE_PROGRAM ccache)
@@ -1443,26 +1461,8 @@ if(NOT DEFINED CMAKE_DISABLE_PRECOMPILE_HEADERS)
     set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
   endif()
 
-  # Warn on possibly unintended interactions with ccache/sccache if the user
-  # sets this via CMAKE_CXX_COMPILER_LAUNCHER (and not using LLVM_CCACHE_BUILD).
-  if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache")
-    # sccache doesn't support PCH, this can lead to false-positives when only
-    # a macro definition changes. For Clang, this sometimes even works
-    # correctly, but not always, so disable by default to be safe.
-    # See: https://github.com/mozilla/sccache/issues/615
-    # See: https://github.com/mozilla/sccache/issues/2562
-    message(NOTICE "Precompiled headers are disabled by default with sccache. "
-      "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
-    set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
-  elseif(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "clang-cache")
-    # clang-cache does compilation caching through the LLVMCAS. When using PCH,
-    # there are extra build dependencies for PCH that live in the CAS which
-    # build system is not aware of. Re-using PCH might cause incremental build
-    # to fail due to missing dependencies.
-    message(NOTICE "Precompiled headers are disabled by default with clang-cache. "
-      "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
-    set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
-  elseif(LLVM_CCACHE_BUILD OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
+  # Disable PCH by default for compiler caches unless using ccache with Clang.
+  if(LLVM_CCACHE_BUILD OR _llvm_using_ccache_launcher)
     if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
       # ccache with PCH can lead to false-positives when only a macro
       # definition changes with non-Clang compilers, because macro definitions
@@ -1479,8 +1479,21 @@ if(NOT DEFINED CMAKE_DISABLE_PRECOMPILE_HEADERS)
         "not supported with ccache versions older than 4.8 "
         "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
     endif()
+  elseif(LLVM_USE_COMPILER_CACHE)
+    # Other compiler caches (such as sccache, clang-cache, kache, buildcache)
+    # can lead to macro false-positives, untracked CAS/PCH dependencies, or
+    # unsupported PCH flags, so disable PCH by default.
+    # See: https://github.com/mozilla/sccache/issues/615
+    # See: https://github.com/mozilla/sccache/issues/2562
+    message(NOTICE "Precompiled headers are disabled by default when using a compiler cache. "
+      "Pass -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF to override.")
+    set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
   endif()
 endif()
+
+unset(_llvm_using_ccache_launcher)
+unset(_llvm_using_other_cache_launcher)
+unset(_llvm_use_compiler_cache_default)
 
 if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
   message(STATUS "Precompiled headers enabled.")

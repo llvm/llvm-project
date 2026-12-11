@@ -1043,6 +1043,16 @@ sub-projects. Nearly all of these variable names begin with `LLVM_`.
     `llvm_unreachable()` is considered "undefined behavior" and optimized as
     such. When OFF it is instead replaced with a guaranteed "trap".
 
+**LLVM_USE_COMPILER_CACHE**:BOOL
+
+:   Indicates that the build is using a compiler cache. Automatically defaults
+    to ON when `LLVM_CCACHE_BUILD` is enabled or when
+    `CMAKE_C_COMPILER_LAUNCHER` or `CMAKE_CXX_COMPILER_LAUNCHER` uses
+    `ccache`, `sccache`, `clang-cache`, `kache`, or `buildcache`, and OFF
+    otherwise. Can be set explicitly to ON for shims or other compiler caches.
+    Disables precompiled headers (`CMAKE_DISABLE_PRECOMPILE_HEADERS`) by
+    default, except when using `ccache` with Clang.
+
 **LLVM_USE_INTEL_JITEVENTS**:BOOL
 
 :   Enable building support for Intel JIT Events API. Defaults to OFF.

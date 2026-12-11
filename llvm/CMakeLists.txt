@@ -352,14 +352,14 @@ mark_as_advanced(LLVM_EXTERNAL_PROJECT_BUILD_TOOL_ARGS)
 option(LLVM_DEPENDENCY_DEBUGGING "Dependency debugging mode to verify correctly expressed library dependencies (Darwin only)" OFF)
 
 # Some features of the LLVM build may be disallowed when dependency debugging is
-# enabled. In particular you cannot use ccache because we want to force compile
-# operations to always happen.
+# enabled. In particular you cannot use a compiler cache because we want to
+# force compile operations to always happen.
 if(LLVM_DEPENDENCY_DEBUGGING)
   if(NOT CMAKE_HOST_APPLE)
     message(FATAL_ERROR "Dependency debugging is only currently supported on Darwin hosts.")
   endif()
-  if(LLVM_CCACHE_BUILD)
-    message(FATAL_ERROR "Cannot enable dependency debugging while using ccache.")
+  if(LLVM_CCACHE_BUILD OR LLVM_USE_COMPILER_CACHE)
+    message(FATAL_ERROR "Cannot enable dependency debugging while using a compiler cache.")
   endif()
 endif()
 
@@ -1137,6 +1137,9 @@ if(NOT LLVM_ENABLE_NEW_PASS_MANAGER)
 endif()
 
 include(HandleLLVMOptions)
+if(LLVM_DEPENDENCY_DEBUGGING AND LLVM_USE_COMPILER_CACHE)
+  message(FATAL_ERROR "Cannot enable dependency debugging while using a compiler cache.")
+endif()
 
 ######
 
