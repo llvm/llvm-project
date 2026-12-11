@@ -126,6 +126,13 @@ def HexagonVALIGNADDR: SDNode<"HexagonISD::VALIGNADDR", SDTIntUnaryOp>;
 
 def HexagonMULHUS:     SDNode<"HexagonISD::MULHUS",     SDTIntBinOp>;
 
+// ISD::PARITY (popcount(X) & 1) has no binding in TargetSelectionDAG.td
+// because no target selects it directly -- the default action is Expand.
+// Hexagon has S4_parity / S2_parityp, so bind the node here and mark it
+// Legal in HexagonISelLowering.cpp.  The type profile matches ctpop's: an
+// integer result of the same width as the integer operand.
+def parity: SDNode<"ISD::PARITY", SDTIntBitCountUnaryOp>;
+
 def SDTSaturate:
   SDTypeProfile<1, 2, [SDTCisInt<0>, SDTCisInt<1>, SDTCisVT<2, OtherVT>]>;
 
@@ -2126,6 +2133,23 @@ def: Pat<(i64 (cttz (not I64:$Rss))),         (ToZext64 (S2_ct1p I64:$Rss))>;
 
 def: Pat<(i64 (ctpop I64:$Rss)),  (ToZext64 (S5_popcountp I64:$Rss))>;
 def: Pat<(i32 (ctpop I32:$Rs)),   (S5_popcountp (A4_combineir 0, I32:$Rs))>;
+
+// Parity.  S4_parity computes popcount(Rs & Rt) & 1 and S2_parityp does the
+// same over register pairs, so ISD::PARITY (popcount(X) & 1) is the
+// same-operand form.  Passing $Rs twice is exact: X & X == X.
+//
+// ISD::PARITY is same-width (i64 in -> i64 out), while both instructions
+// produce an i32, so the 64-bit form needs a zero-extend of the result.
+def: Pat<(i32 (parity I32:$Rs)),  (S4_parity I32:$Rs, I32:$Rs)>;
+def: Pat<(i64 (parity I64:$Rss)), (ToZext64 (S2_parityp I64:$Rss, I64:$Rss))>;
+
+// popcount(A & B) & 1 in one instruction.  Guard the `and` with Su<> so the
+// fused form is only used when the AND has no other consumer; otherwise the
+// AND would be materialized twice.
+def: Pat<(i32 (parity (i32 (Su<And> I32:$Rs, I32:$Rt)))),
+         (S4_parity I32:$Rs, I32:$Rt)>;
+def: Pat<(i64 (parity (i64 (Su<And> I64:$Rss, I64:$Rtt)))),
+         (ToZext64 (S2_parityp I64:$Rss, I64:$Rtt))>;
 
 def: Pat<(bitreverse I32:$Rs),    (S2_brev I32:$Rs)>;
 def: Pat<(bitreverse I64:$Rss),   (S2_brevp I64:$Rss)>;
