@@ -528,13 +528,6 @@ def : Pat<(XLenVT (not (shl -1, shiftMaskXLen:$rs2))),
 
 def : Pat<(XLenVT (and GPR:$rs1, BCLRMask:$mask)),
           (BCLRI GPR:$rs1, BCLRMask:$mask)>;
-let append Predicates = [IsRV64] in
-// Special case of BCLRMask, where we know the high 32 bits are all zeros
-// and only bit 31 is zero in the lower 32 bits. For another mask that also
-// fits into u32 but having a non-bit-31 as the zero bit in the lower half,
-// the BCLRMask above will cover it.
-def : Pat<(and (assertzexti32 GPR:$rs1), (XLenVT 2147483647)),
-          (BCLRI GPR:$rs1, 31)>;
 def : Pat<(XLenVT (or GPR:$rs1, SingleBitSetMask:$mask)),
           (BSETI GPR:$rs1, SingleBitSetMask:$mask)>;
 def : Pat<(XLenVT (xor GPR:$rs1, SingleBitSetMask:$mask)),
@@ -576,6 +569,13 @@ def : Pat<(binop_allwusers<or> GPR:$rs1, (XLenVT -2147483648)),
           (BSETI GPR:$rs1, 31)>;
 def : Pat<(binop_allwusers<xor> GPR:$rs1, (XLenVT -2147483648)),
           (BINVI GPR:$rs1, 31)>;
+
+// Special case of BCLRMask, where we know the high 32 bits are all zeros
+// and only bit 31 is zero in the lower 32 bits. For another mask that also
+// fits into u32 but having a non-bit-31 as the zero bit in the lower half,
+// the BCLRMask earlier will cover it.
+def : Pat<(and (assertzexti32 GPR:$rs1), (XLenVT 2147483647)),
+          (BCLRI GPR:$rs1, 31)>;
 } // append Predicates = [IsRV64]
 } // Predicates = [HasStdExtZbs]
 
