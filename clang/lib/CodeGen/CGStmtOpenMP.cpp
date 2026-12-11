@@ -996,10 +996,8 @@ llvm::Function *CodeGenFunction::GenerateOpenMPCapturedStmtFunction(
     RValue CallArg;
     auto I = LocalAddrs.find(Arg);
     if (I != LocalAddrs.end()) {
-      LValue LV = WrapperCGF.MakeAddrLValue(
-          I->second.second,
-          I->second.first ? I->second.first->getType() : Arg->getType(),
-          AlignmentSource::Decl);
+      LValue LV = WrapperCGF.MakeAddrLValue(I->second.second, ArgInfo.type,
+                                            AlignmentSource::Decl);
       assert(!hasAggregateEvaluationKind(LV.getType()) &&
              "Variables captured by copy have scalar or complex type.");
       CallArg = WrapperCGF.EmitLoadOfAnyValue(LV, AggValueSlot::ignored(),
@@ -1119,19 +1117,20 @@ llvm::Function *CodeGenFunction::GenerateOpenMPCapturedStmtFunctionAggregate(
   llvm::Align PtrAlign = CGM.getDataLayout().getPointerABIAlignment(0);
   CharUnits SlotAlign = CharUnits::fromQuantity(PtrAlign.value());
   CallArgList CallArgs;
-  for (auto [Arg, ArgInfo, SlotIdx] : llvm::zip_equal(
-           Args, FnInfo->arguments(), llvm::seq<unsigned>(Args.size()))) {
+  assert(Args.size() == FnInfo->arg_size() && "Argument count mismatch");
+  for (auto [SlotIdx, ArgInfo] : llvm::enumerate(FnInfo->arguments())) {
     llvm::Value *SlotPtr = WrapperCGF.Builder.CreateConstInBoundsGEP1_32(
         WrapperCGF.Builder.getPtrTy(), WrapperContextV, SlotIdx);
     llvm::Value *Slot = WrapperCGF.Builder.CreateAlignedLoad(
         WrapperCGF.Builder.getPtrTy(), SlotPtr, PtrAlign);
-    QualType ArgTy = Arg->getType();
+    QualType ArgTy = ArgInfo.type;
+    assert(!hasAggregateEvaluationKind(ArgTy) &&
+           "Outlined function arguments have scalar or complex type.");
     LValue LV = WrapperCGF.MakeAddrLValue(
         Address(Slot, WrapperCGF.ConvertTypeForMem(ArgTy), SlotAlign), ArgTy,
         AlignmentSource::Decl);
     CallArgs.add(
-        WrapperCGF.EmitLoadOfAnyValue(LV, AggValueSlot::ignored(), Loc),
-        ArgInfo.type);
+        WrapperCGF.EmitLoadOfAnyValue(LV, AggValueSlot::ignored(), Loc), ArgTy);
   }
 
   CGM.getOpenMPRuntime().emitOutlinedFunctionCall(WrapperCGF, Loc, F, *FnInfo,

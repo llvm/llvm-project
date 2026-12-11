@@ -6531,7 +6531,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   }
   if (callOrInvoke) {
     *callOrInvoke = CI;
-    if (CGM.getCodeGenOpts().CallGraphSection) {
+    if (CGM.getCodeGenOpts().CallGraphSection && CI->isIndirectCall()) {
       QualType CST;
       if (TargetDecl && TargetDecl->getFunctionType())
         CST = QualType(TargetDecl->getFunctionType(), 0);

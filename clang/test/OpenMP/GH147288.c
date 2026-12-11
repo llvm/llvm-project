@@ -1,6 +1,7 @@
 // RUN: %clang_cc1 -verify -fopenmp -debug-info-kind=standalone -triple powerpc64le-unknown-linux-gnu -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,PPC64
 // RUN: %clang_cc1 -verify -fopenmp -debug-info-kind=standalone -triple powerpc64-unknown-linux-gnu -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,PPC64
 // RUN: %clang_cc1 -verify -fopenmp -debug-info-kind=standalone -triple x86_64-unknown-linux-gnu -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,X86_64
+// RUN: %clang_cc1 -verify -fopenmp -debug-info-kind=standalone -triple x86_64-unknown-linux-gnu -fexperimental-call-graph-section -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,X86_64
 // RUN: %clang_cc1 -verify -fopenmp -debug-info-kind=standalone -triple s390x-unknown-linux-gnu -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,S390X
 // expected-no-diagnostics
 
