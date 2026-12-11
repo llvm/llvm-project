@@ -864,29 +864,26 @@ Error RawMemProfReader::readRawProfile(
     if (!MIBsOr)
       return MIBsOr.takeError();
     for (const auto &[Id, MIB] : *MIBsOr) {
-      if (CallstackProfileData.count(Id)) {
-
+      auto [It, Inserted] = CallstackProfileData.try_emplace(Id, MIB);
+      if (!Inserted) {
+        MemInfoBlock &Existing = It->second;
         if (MemprofRawVersion >= 4ULL &&
-            (CallstackProfileData[Id].AccessHistogramSize > 0 ||
-             MIB.AccessHistogramSize > 0)) {
+            (Existing.AccessHistogramSize > 0 || MIB.AccessHistogramSize > 0)) {
           uintptr_t ShorterHistogram = 0;
           uint32_t ShorterHistogramSize = 0;
-          if (CallstackProfileData[Id].AccessHistogramSize >
-              MIB.AccessHistogramSize) {
+          if (Existing.AccessHistogramSize > MIB.AccessHistogramSize) {
             ShorterHistogram = MIB.AccessHistogram;
             ShorterHistogramSize = MIB.AccessHistogramSize;
           } else {
-            ShorterHistogram = CallstackProfileData[Id].AccessHistogram;
-            ShorterHistogramSize = CallstackProfileData[Id].AccessHistogramSize;
+            ShorterHistogram = Existing.AccessHistogram;
+            ShorterHistogramSize = Existing.AccessHistogramSize;
           }
-          CallstackProfileData[Id].Merge(MIB);
+          Existing.Merge(MIB);
           if (ShorterHistogramSize > 0)
             free((void *)ShorterHistogram);
         } else {
-          CallstackProfileData[Id].Merge(MIB);
+          Existing.Merge(MIB);
         }
-      } else {
-        CallstackProfileData[Id] = MIB;
       }
     }
 
