@@ -40,6 +40,11 @@ static mlir::remark::RemarkOpts getRemarkOpts(llvm::StringRef name,
 /// The address `op` computes its result from, if `op` is an address
 /// computation the analysis follows, or null. The result is an address in the
 /// same object, or the same address with another type.
+///
+/// TODO: Use ViewLikeOpInterface once mlir::LocalAliasAnalysis stops reporting
+/// a view at an offset from its source as MustAlias with it. Until then,
+/// implementing the interface on these operations would change the answers of
+/// the CIR alias analysis.
 static mlir::Value getAddressSource(mlir::Operation *op) {
   return llvm::TypeSwitch<mlir::Operation *, mlir::Value>(op)
       .Case([](cir::GetMemberOp op) { return op.getAddr(); })
