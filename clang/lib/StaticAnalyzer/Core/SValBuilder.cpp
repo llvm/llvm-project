@@ -168,21 +168,18 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *SymbolTag,
   if (Ex->isGLValue())
     T = SF->getAnalysisDeclContext()->getASTContext().getPointerType(ExType);
 
-  return conjureSymbolVal(SymbolTag, elem, SF, T, Count);
+  return conjureSymbolVal(SymbolTag, T);
 }
 
 DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const void *symbolTag,
-                                                   ConstCFGElementRef elem,
-                                                   const StackFrame *SF,
-                                                   QualType type,
-                                                   unsigned count) {
+                                                   QualType type) {
   if (type->isNullPtrType())
     return makeZeroVal(type);
 
   if (!SymbolManager::canSymbolicate(type))
     return UnknownVal();
 
-  SymbolRef sym = SymMgr.conjureSymbol(elem, SF, type, count, symbolTag);
+  SymbolRef sym = SymMgr.conjureSymbol(type, symbolTag);
 
   if (Loc::isLocType(type))
     return loc::MemRegionVal(MemMgr.getSymbolicRegion(sym));
@@ -194,23 +191,20 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(ConstCFGElementRef elem,
                                                    const StackFrame *SF,
                                                    QualType type,
                                                    unsigned visitCount) {
-  return conjureSymbolVal(/*symbolTag=*/nullptr, elem, SF, type, visitCount);
+  return conjureSymbolVal(/*symbolTag=*/nullptr, type);
 }
 
 DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
                                                    unsigned visitCount,
                                                    const void *symbolTag) {
-  return conjureSymbolVal(symbolTag, call.getCFGElementRef(),
-                          call.getStackFrame(), call.getResultType(),
-                          visitCount);
+  return conjureSymbolVal(symbolTag, call.getResultType());
 }
 
 DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
                                                    QualType type,
                                                    unsigned visitCount,
                                                    const void *symbolTag) {
-  return conjureSymbolVal(symbolTag, call.getCFGElementRef(),
-                          call.getStackFrame(), type, visitCount);
+  return conjureSymbolVal(symbolTag, type);
 }
 
 DefinedSVal SValBuilder::getConjuredHeapSymbolVal(QualType type) {

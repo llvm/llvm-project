@@ -1311,7 +1311,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
     DefinedOrUnknownSVal V =
-        svalBuilder.conjureSymbolVal(baseR, Elem, SF, Ctx.IntTy, Count);
+        svalBuilder.conjureSymbolVal(baseR, Ctx.IntTy);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1333,7 +1333,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
     DefinedOrUnknownSVal V =
-        svalBuilder.conjureSymbolVal(baseR, Elem, SF, Ctx.IntTy, Count);
+        svalBuilder.conjureSymbolVal(baseR, Ctx.IntTy);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1401,13 +1401,13 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   conjure_default:
       // Set the default value of the array to conjured symbol.
       DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(
-          baseR, Elem, SF, AT->getElementType(), Count);
+          baseR, AT->getElementType());
       B = B.addBinding(baseR, BindingKey::Default, V);
       return;
   }
 
   DefinedOrUnknownSVal V =
-      svalBuilder.conjureSymbolVal(baseR, Elem, SF, T, Count);
+      svalBuilder.conjureSymbolVal(baseR, T);
   assert(SymbolManager::canSymbolicate(T) || V.isUnknown());
   B = B.addBinding(baseR, BindingKey::Direct, V);
 }
@@ -1443,8 +1443,8 @@ RegionBindingsRef RegionStoreManager::invalidateGlobalRegion(
   // the bindings for all globals.
   const GlobalsSpaceRegion *GS = MRMgr.getGlobalsRegion(K);
   SVal V = svalBuilder.conjureSymbolVal(
-      /* symbolTag = */ (const void *)GS, Elem, SF,
-      /* type does not matter */ Ctx.IntTy, Count);
+      /* symbolTag = */ (const void *)GS,
+      /* type does not matter */ Ctx.IntTy);
 
   B = B.removeBinding(GS)
        .addBinding(BindingKey::Make(GS, BindingKey::Default), V);
