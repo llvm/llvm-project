@@ -2008,16 +2008,25 @@ public:
 //
 // becomes
 //
-//   %lo = arith.andi %w, 0x0F0F0F0F
-//   %hi = arith.andi (arith.shrui %w, 4), 0x0F0F0F0F
-//   %l  = arith.extui (vector.bitcast %lo to vector<32xi8>) to vector<32xi16>
-//   %h  = arith.extui (vector.bitcast %hi to vector<32xi8>) to vector<32xi16>
-//   %e  = vector.interleave %l, %h
+//   %c4 = arith.constant dense<4> : vector<8xi32>
+//   %m = arith.constant dense<0x0F0F0F0F> : vector<8xi32>
+//   %s = arith.shrui %w, %c4 : vector<8xi32>
+//   %lo = arith.andi %w, %m : vector<8xi32>
+//   %hi = arith.andi %s, %m : vector<8xi32>
+//   %lb = vector.bitcast %lo : vector<8xi32> to vector<32xi8>
+//   %hb = vector.bitcast %hi : vector<8xi32> to vector<32xi8>
+//   %l = arith.extui %lb : vector<32xi8> to vector<32xi16>
+//   %h = arith.extui %hb : vector<32xi8> to vector<32xi16>
+//   %e = vector.interleave %l, %h : vector<32xi16> -> vector<64xi16>
 //
 // Element 2 * q of the i4 vector is the low nibble of byte q, and element
 // 2 * q + 1 is its high nibble, so the interleave restores the element order.
 // The masks and shifts handle all bytes of a wide element at once. The
 // generic rewrite first bitcasts the source to i8 and works on single bytes.
+// In this example, another generic pattern in the same set,
+// `RewriteExtOfBitCast`, then rewrites both `arith.extui` ops. It takes each
+// byte out of its i32 element with a mask and a shift, then truncates it to
+// i16, so no vector of bytes is left.
 // Signed extensions move each nibble into the high half of its byte, so that an
 // arithmetic right shift of the byte gives the signed i8 value.
 template <typename ExtOp>
