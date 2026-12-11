@@ -70,8 +70,9 @@ const unsigned ScheduleMetrics::ScaleFactor = 100;
 GCNSchedStrategy::GCNSchedStrategy(const MachineSchedContext *C)
     : GenericScheduler(C),
       CLOpts(C->MF->getSubtarget<GCNSubtarget>().getCLOpts()),
-      TargetOccupancy(0), MF(nullptr), DownwardTracker(*C->LIS),
-      UpwardTracker(*C->LIS), HasHighPressure(false) {
+      TargetOccupancy(0), MF(nullptr),
+      DownwardTracker(*C->LIS, C->MF->getRegInfo()),
+      UpwardTracker(*C->LIS, C->MF->getRegInfo()), HasHighPressure(false) {
   if (CLOpts.use_amdgpu_trackers != BoolOrDefault::Default)
     GCNTrackersOverride = CLOpts.use_amdgpu_trackers == BoolOrDefault::True;
   VGPRThresholdPercent = VGPRThresholdPercentOpt;
@@ -1066,7 +1067,7 @@ GCNRegPressure GCNScheduleDAGMILive::getRealRegPressure(
       PressureCallback(RP);
     return RP;
   }
-  GCNDownwardRPTracker RPTracker(*LIS);
+  GCNDownwardRPTracker RPTracker(*LIS, MF.getRegInfo());
   bool HasInstrs =
       RPTracker.reset(*Regions[RegionIdx].first, Regions[RegionIdx].second,
                       &VirtLiveIns[RegionIdx]);
@@ -1088,7 +1089,7 @@ static MachineInstr *getLastMIForRegion(MachineBasicBlock::iterator RegionBegin,
 
 void GCNScheduleDAGMILive::computeBlockPressure(unsigned RegionIdx,
                                                 const MachineBasicBlock *MBB) {
-  GCNDownwardRPTracker RPTracker(*LIS);
+  GCNDownwardRPTracker RPTracker(*LIS, MF.getRegInfo());
 
   // If the block has the only successor then live-ins of that successor are
   // live-outs of the current block. We can reuse calculated live set if the

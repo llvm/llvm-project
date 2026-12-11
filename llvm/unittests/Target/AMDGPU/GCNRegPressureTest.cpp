@@ -18,6 +18,7 @@
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/Passes/PassBuilder.h"
+#include "llvm/Support/CommandLine.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -60,7 +61,8 @@ body:             |
 
   // Track pressure across MBB1.
   {
-    GCNDownwardRPTracker RPTracker(LIS), RPTrackerNoLiveIns(LIS);
+    GCNDownwardRPTracker RPTracker(LIS, MF.getRegInfo()),
+        RPTrackerNoLiveIns(LIS, MF.getRegInfo());
 
     // There is a non-debug instruction in bb.1 (%2's def), so advance should
     // return true.
@@ -76,7 +78,8 @@ body:             |
   // Track pressure just across the first debug value of bb.1.
   {
     MachineBasicBlock::iterator Dbg1 = std::next(MBB1.begin());
-    GCNDownwardRPTracker RPTracker(LIS), RPTrackerNoLiveIns(LIS);
+    GCNDownwardRPTracker RPTracker(LIS, MF.getRegInfo()),
+        RPTrackerNoLiveIns(LIS, MF.getRegInfo());
 
     // The following unpacks a call to
     // advance(*MBB1.begin(), Dbg1, [MBB1LiveIns|nullptr])
@@ -126,7 +129,8 @@ body:             |
                       LIS, MF.getRegInfo());
 
   MachineBasicBlock &MBB1 = *MF.getBlockNumbered(1);
-  GCNDownwardRPTracker RPTracker(LIS), RPTrackerNoLiveIns(LIS);
+  GCNDownwardRPTracker RPTracker(LIS, MF.getRegInfo()),
+      RPTrackerNoLiveIns(LIS, MF.getRegInfo());
 
   // The following unpacks a call to
   // advance(MBB1.begin(), MBB1.end(), [MBB1LiveIns|nullptr])
@@ -179,7 +183,7 @@ body:             |
   MachineInstr *U1 = Instrs[2];
   MachineInstr *U2 = Instrs[3];
 
-  GCNManualDownwardRPTracker RPTracker(LIS);
+  GCNManualDownwardRPTracker RPTracker(LIS, MRI);
   GCNRPTracker::LiveRegSet Empty;
   RPTracker.reset(MRI, Empty);
 
@@ -229,7 +233,7 @@ body:             |
   MachineInstr *DefS0 = Instrs[0];
   MachineInstr *UseRedef = Instrs[1];
 
-  GCNManualDownwardRPTracker RPTracker(LIS);
+  GCNManualDownwardRPTracker RPTracker(LIS, MRI);
   GCNRPTracker::LiveRegSet Empty;
   RPTracker.reset(MRI, Empty);
 
@@ -241,6 +245,176 @@ body:             |
   // pressure must be unchanged.
   GCNRegPressure P = RPTracker.bumpDownwardPressure(UseRedef, TRI);
   EXPECT_EQ(P.getSGPRNum(), 1U);
+}
+
+namespace {
+/// Enables physical register tracking for the lifetime of the object.
+class PhysRegTrackingScope {
+  cl::opt<bool> *Opt;
+  bool Saved;
+
+public:
+  PhysRegTrackingScope()
+      : Opt(static_cast<cl::opt<bool> *>(cl::getRegisteredOptions().lookup(
+            "amdgpu-track-physregs-in-gcn-trackers"))),
+        Saved(*Opt) {
+    Opt->setValue(true);
+  }
+  ~PhysRegTrackingScope() { Opt->setValue(Saved); }
+};
+} // namespace
+
+// Tests bumpDownwardPressure for the last use of a physical register pair when
+// an unscheduled instruction above it still reads one register of the pair.
+TEST_F(GCNRegPressureTest, BumpDownwardPressurePhysPartialReadBetween) {
+  PhysRegTrackingScope Tracking;
+  StringRef MIR = R"(
+name:            BumpDownwardPressurePhysPartialReadBetween
+body:             |
+  bb.0:
+    $vgpr0 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 1, implicit $exec
+    S_NOP 0, implicit $vgpr1
+    S_NOP 0, implicit $vgpr0_vgpr1
+    S_ENDPGM 0
+...
+)";
+  ASSERT_TRUE(parseMIR(MIR));
+  MachineFunction &MF = getMF("BumpDownwardPressurePhysPartialReadBetween");
+  LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const SIRegisterInfo *TRI = MF.getSubtarget<GCNSubtarget>().getRegisterInfo();
+
+  MachineBasicBlock &MBB = *MF.getBlockNumbered(0);
+
+  SmallVector<MachineInstr *, 8> Instrs;
+  for (MachineInstr &MI : MBB)
+    Instrs.push_back(&MI);
+  // 0: def $vgpr0, 1: def $vgpr1, 2: ReadV1 (use $vgpr1),
+  // 3: LastUse (last use of $vgpr0_vgpr1), 4: S_ENDPGM
+  MachineInstr *DefV0 = Instrs[0];
+  MachineInstr *DefV1 = Instrs[1];
+  MachineInstr *ReadV1 = Instrs[2];
+  MachineInstr *LastUse = Instrs[3];
+
+  GCNManualDownwardRPTracker RPTracker(LIS, MRI);
+  GCNRPTracker::LiveRegSet Empty;
+  RPTracker.reset(MRI, Empty);
+
+  RPTracker.advance(*DefV0);
+  RPTracker.advance(*DefV1);
+  EXPECT_EQ(RPTracker.getPressure().getArchVGPRNum(), 2U);
+
+  // Speculate LastUse while ReadV1 is still unscheduled above it: $vgpr1 stays
+  // live for ReadV1 and only $vgpr0 dies.
+  GCNRegPressure P = RPTracker.bumpDownwardPressure(LastUse, TRI);
+  EXPECT_EQ(P.getArchVGPRNum(), 1U);
+
+  // Once ReadV1 is committed, LastUse kills both registers.
+  RPTracker.advance(*ReadV1);
+  EXPECT_EQ(RPTracker.getPressure().getArchVGPRNum(), 2U);
+  P = RPTracker.bumpDownwardPressure(LastUse, TRI);
+  EXPECT_EQ(P.getArchVGPRNum(), 0U);
+}
+
+// Tests bumpDownwardPressure for the last use of a physical register when an
+// unscheduled instruction above it reads a super-register containing it.
+TEST_F(GCNRegPressureTest, BumpDownwardPressurePhysSuperRegReadBetween) {
+  PhysRegTrackingScope Tracking;
+  StringRef MIR = R"(
+name:            BumpDownwardPressurePhysSuperRegReadBetween
+body:             |
+  bb.0:
+    $vgpr0 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 1, implicit $exec
+    S_NOP 0, implicit $vgpr0_vgpr1
+    S_NOP 0, implicit $vgpr1
+    S_NOP 0, implicit $vgpr0
+    S_ENDPGM 0
+...
+)";
+  ASSERT_TRUE(parseMIR(MIR));
+  MachineFunction &MF = getMF("BumpDownwardPressurePhysSuperRegReadBetween");
+  LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const SIRegisterInfo *TRI = MF.getSubtarget<GCNSubtarget>().getRegisterInfo();
+
+  MachineBasicBlock &MBB = *MF.getBlockNumbered(0);
+
+  SmallVector<MachineInstr *, 8> Instrs;
+  for (MachineInstr &MI : MBB)
+    Instrs.push_back(&MI);
+  // 0: def $vgpr0, 1: def $vgpr1, 2: ReadPair (use $vgpr0_vgpr1),
+  // 3: LastUseV1 (last use of $vgpr1), 4: S_NOP (last use of $vgpr0),
+  // 5: S_ENDPGM
+  MachineInstr *DefV0 = Instrs[0];
+  MachineInstr *DefV1 = Instrs[1];
+  MachineInstr *ReadPair = Instrs[2];
+  MachineInstr *LastUseV1 = Instrs[3];
+
+  GCNManualDownwardRPTracker RPTracker(LIS, MRI);
+  GCNRPTracker::LiveRegSet Empty;
+  RPTracker.reset(MRI, Empty);
+
+  RPTracker.advance(*DefV0);
+  RPTracker.advance(*DefV1);
+  EXPECT_EQ(RPTracker.getPressure().getArchVGPRNum(), 2U);
+
+  // Speculate LastUseV1 while ReadPair is still unscheduled above it: $vgpr1
+  // stays live for ReadPair.
+  GCNRegPressure P = RPTracker.bumpDownwardPressure(LastUseV1, TRI);
+  EXPECT_EQ(P.getArchVGPRNum(), 2U);
+
+  // Once ReadPair is committed, LastUseV1 kills $vgpr1.
+  RPTracker.advance(*ReadPair);
+  P = RPTracker.bumpDownwardPressure(LastUseV1, TRI);
+  EXPECT_EQ(P.getArchVGPRNum(), 1U);
+}
+
+// Tests that advance() restores the physical register state from a snapshot
+// taken by another tracker.
+TEST_F(GCNRegPressureTest, DownwardTrackerAdvanceRestoresPhysSnapshot) {
+  PhysRegTrackingScope Tracking;
+  StringRef MIR = R"(
+name:            DownwardTrackerAdvanceRestoresPhysSnapshot
+body:             |
+  bb.0:
+    $vgpr0 = V_MOV_B32_e32 0, implicit $exec
+    %0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    S_NOP 0, implicit $vgpr0, implicit %0
+    S_ENDPGM 0
+...
+)";
+  ASSERT_TRUE(parseMIR(MIR));
+  MachineFunction &MF = getMF("DownwardTrackerAdvanceRestoresPhysSnapshot");
+  LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+
+  MachineBasicBlock &MBB = *MF.getBlockNumbered(0);
+  MachineBasicBlock::const_iterator DefVirt = std::next(MBB.begin());
+
+  // Reference: track the whole block. $vgpr0 and %0 are live together.
+  GCNDownwardRPTracker Whole(LIS, MRI);
+  EXPECT_TRUE(Whole.advance(MBB.begin(), MBB.end(), nullptr));
+  EXPECT_EQ(Whole.moveMaxPressure().getArchVGPRNum(), 2U);
+
+  // Snapshot the state before the def of %0, where only $vgpr0 is live.
+  GCNDownwardRPTracker Head(LIS, MRI);
+  EXPECT_TRUE(Head.advance(MBB.begin(), DefVirt, nullptr));
+  const GCNRPTracker::LiveRegSet VirtSnapshot(Head.getVirtLiveRegs());
+  const BitVector PhysSnapshot(Head.getPhysLiveRegUnits());
+  EXPECT_TRUE(PhysSnapshot.any());
+
+  // Resuming from both snapshots matches the reference.
+  GCNDownwardRPTracker Resumed(LIS, MRI);
+  EXPECT_TRUE(
+      Resumed.advance(DefVirt, MBB.end(), &VirtSnapshot, &PhysSnapshot));
+  EXPECT_EQ(Resumed.moveMaxPressure().getArchVGPRNum(), 2U);
+
+  // Without the physical snapshot, $vgpr0 is missed.
+  GCNDownwardRPTracker VirtOnly(LIS, MRI);
+  EXPECT_TRUE(VirtOnly.advance(DefVirt, MBB.end(), &VirtSnapshot));
+  EXPECT_EQ(VirtOnly.moveMaxPressure().getArchVGPRNum(), 1U);
 }
 
 // Tests the banked pressure accounting for the av_* classes, whose values the
@@ -259,7 +433,7 @@ protected:
     MachineFunction &MF = getMF(FnName);
     LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
     MachineBasicBlock &MBB = *MF.getBlockNumbered(0);
-    GCNDownwardRPTracker RPTracker(LIS);
+    GCNDownwardRPTracker RPTracker(LIS, MF.getRegInfo());
     EXPECT_TRUE(RPTracker.advance(MBB.begin(), MBB.end(), nullptr));
     return RPTracker.moveMaxPressure();
   }
@@ -384,10 +558,10 @@ static std::pair<GCNRegPressure, GCNRegPressure>
 getMaxPressureOfBlock(MachineFunction &MF, LiveIntervals &LIS) {
   MachineBasicBlock &MBB = *MF.getBlockNumbered(0);
 
-  GCNDownwardRPTracker Down(LIS);
+  GCNDownwardRPTracker Down(LIS, MF.getRegInfo());
   Down.advance(MBB.begin(), MBB.end(), nullptr);
 
-  GCNUpwardRPTracker Up(LIS);
+  GCNUpwardRPTracker Up(LIS, MF.getRegInfo());
   Up.reset(MF.getRegInfo(),
            LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot());
   for (const MachineInstr &MI : reverse(MBB))
