@@ -93,7 +93,6 @@ static lto::Config createConfig() {
 }
 
 namespace lld::wasm {
-
 BitcodeCompiler::BitcodeCompiler() {
   // Initialize indexFile.
   if (!ctx.arg.thinLTOIndexOnlyArg.empty())
@@ -158,8 +157,17 @@ void BitcodeCompiler::add(BitcodeFile &f) {
     r.VisibleToRegularObj = ctx.arg.relocatable || sym->isUsedInRegularObj ||
                             sym->isNoStrip() ||
                             (r.Prevailing && sym->isExported());
+    // Symbols defined within the current executable or DSO (with -Bsymbolic
+    // or hidden visibility) are known to be local to this linkage unit.
+    r.FinalDefinitionInLinkageUnit = !ctx.arg.relocatable && sym->isDefined() &&
+                                     !sym->isShared() && sym->canInline &&
+                                     (!ctx.arg.shared || ctx.arg.bsymbolic ||
+                                      sym->isHidden() || sym->isLocal());
+
+    // Defer calling undefine() until compile() so subsequent bitcode files
+    // still observe the resolved symbol flags and kind.
     if (r.Prevailing)
-      undefine(sym);
+      toUndefine.push_back(sym);
 
     // We tell LTO to not apply interprocedural optimization for wrapped
     // (with --wrap) symbols because otherwise LTO would inline them while
@@ -203,6 +211,10 @@ void BitcodeCompiler::setBitcodeLibFuncs(ArrayRef<StringRef> bitcodeLibFuncs) {
 // Merge all the bitcode files we have seen, codegen the result
 // and return the resulting objects.
 SmallVector<InputFile *, 0> BitcodeCompiler::compile() {
+  for (Symbol *sym : toUndefine)
+    if (sym->isDefined())
+      undefine(sym);
+
   unsigned maxTasks = ltoObj->getMaxTasks();
   buf.resize(maxTasks);
   files.resize(maxTasks);
@@ -306,5 +318,4 @@ SmallVector<InputFile *, 0> BitcodeCompiler::compile() {
 
   return ret;
 }
-
 } // namespace lld::wasm
