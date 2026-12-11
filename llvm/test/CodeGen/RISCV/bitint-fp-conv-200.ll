@@ -1226,7 +1226,7 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    mv a2, s7
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    sw a0, 136(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 128(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv s2, a1
 ; RV32-NEXT:    li a0, 0
 ; RV32-NEXT:    li a1, 0
@@ -1242,7 +1242,7 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    add s2, a0, s2
-; RV32-NEXT:    sw s2, 132(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s2, 124(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu a0, s2, a0
 ; RV32-NEXT:    add a0, a1, a0
 ; RV32-NEXT:    add s2, s3, a0
@@ -1285,7 +1285,7 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:  # %bb.4: # %fp-to-i-if-exp.small
 ; RV32-NEXT:    sltu s4, s8, a2
 ; RV32-NEXT:  .LBB2_5: # %fp-to-i-if-exp.small
-; RV32-NEXT:    sw s8, 128(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s8, 120(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu a3, s6, s3
 ; RV32-NEXT:    sltu a0, a2, a0
 ; RV32-NEXT:    add s6, s2, a3
@@ -1354,32 +1354,32 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    add a0, a0, s6
 ; RV32-NEXT:    add a0, a0, s2
 ; RV32-NEXT:    zext.b a0, a0
-; RV32-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a3, 128(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 128(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 120(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    j .LBB2_21
 ; RV32-NEXT:  .LBB2_8: # %fp-to-i-if-exp.large
-; RV32-NEXT:    sw s10, 100(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s10, 92(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    addi a7, a0, -150
-; RV32-NEXT:    sw zero, 208(sp)
-; RV32-NEXT:    sw zero, 212(sp)
-; RV32-NEXT:    sw zero, 192(sp)
-; RV32-NEXT:    sw zero, 196(sp)
 ; RV32-NEXT:    sw zero, 200(sp)
 ; RV32-NEXT:    sw zero, 204(sp)
-; RV32-NEXT:    sw zero, 176(sp)
-; RV32-NEXT:    sw zero, 180(sp)
-; RV32-NEXT:    sw a1, 184(sp)
+; RV32-NEXT:    sw zero, 184(sp)
 ; RV32-NEXT:    sw zero, 188(sp)
-; RV32-NEXT:    srli a0, a7, 3
-; RV32-NEXT:    sw zero, 160(sp)
-; RV32-NEXT:    sw zero, 164(sp)
+; RV32-NEXT:    sw zero, 192(sp)
+; RV32-NEXT:    sw zero, 196(sp)
 ; RV32-NEXT:    sw zero, 168(sp)
 ; RV32-NEXT:    sw zero, 172(sp)
-; RV32-NEXT:    andi a0, a0, 28
-; RV32-NEXT:    addi a1, sp, 184
-; RV32-NEXT:    sw zero, 156(sp)
+; RV32-NEXT:    sw a1, 176(sp)
+; RV32-NEXT:    sw zero, 180(sp)
+; RV32-NEXT:    srli a0, a7, 3
 ; RV32-NEXT:    sw zero, 152(sp)
+; RV32-NEXT:    sw zero, 156(sp)
+; RV32-NEXT:    sw zero, 160(sp)
+; RV32-NEXT:    sw zero, 164(sp)
+; RV32-NEXT:    andi a0, a0, 28
+; RV32-NEXT:    addi a1, sp, 176
+; RV32-NEXT:    sw zero, 148(sp)
+; RV32-NEXT:    sw zero, 144(sp)
 ; RV32-NEXT:    sub a1, a1, a0
 ; RV32-NEXT:    lw a0, 16(a1)
 ; RV32-NEXT:    lw t0, 20(a1)
@@ -1390,19 +1390,19 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    lw a6, 12(a1)
 ; RV32-NEXT:    xori a2, a2, 31
 ; RV32-NEXT:    lw t1, 24(a1)
-; RV32-NEXT:    sw t1, 76(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw t1, 68(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    lw a1, 28(a1)
-; RV32-NEXT:    sw a1, 80(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 72(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    srli a1, a0, 1
-; RV32-NEXT:    sw t0, 84(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw t0, 76(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sll t0, t0, a7
-; RV32-NEXT:    sw t0, 116(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw t0, 108(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    srl s10, a1, a2
 ; RV32-NEXT:    sll a0, a0, a7
-; RV32-NEXT:    sw a0, 128(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 120(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    srli a0, a6, 1
 ; RV32-NEXT:    srl a0, a0, a2
-; RV32-NEXT:    sw a0, 124(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 116(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    srli a0, a5, 1
 ; RV32-NEXT:    sll a1, a6, a7
 ; RV32-NEXT:    srl a0, a0, a2
@@ -1413,10 +1413,10 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    or s11, a1, a0
 ; RV32-NEXT:    srli a0, a3, 1
 ; RV32-NEXT:    sll a1, a4, a7
-; RV32-NEXT:    sw a2, 88(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a2, 80(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    srl a0, a0, a2
 ; RV32-NEXT:    or s5, a1, a0
-; RV32-NEXT:    sw a7, 92(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a7, 84(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sll s6, a3, a7
 ; RV32-NEXT:    mv a0, s5
 ; RV32-NEXT:    li a1, 0
@@ -1430,23 +1430,23 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    mv a2, s7
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    sw a0, 136(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 128(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s4, s2, a1
 ; RV32-NEXT:    sltu a0, s4, s2
 ; RV32-NEXT:    add s3, s3, a0
-; RV32-NEXT:    sw s6, 140(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s6, 132(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv a0, s6
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    add s4, a0, s4
-; RV32-NEXT:    sw s4, 132(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s4, 124(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu a0, s4, a0
 ; RV32-NEXT:    add a0, a1, a0
 ; RV32-NEXT:    add s2, s3, a0
 ; RV32-NEXT:    sltu s3, s2, s3
-; RV32-NEXT:    sw s5, 148(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s5, 140(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv a0, s5
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
@@ -1463,7 +1463,7 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv s4, a0
 ; RV32-NEXT:    mv s6, a1
-; RV32-NEXT:    sw s8, 144(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s8, 136(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv a0, s8
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s7
@@ -1472,7 +1472,7 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    mv s7, a0
 ; RV32-NEXT:    mv s2, a1
 ; RV32-NEXT:    add s3, a0, s6
-; RV32-NEXT:    sw s11, 120(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s11, 112(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv a0, s11
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
@@ -1487,38 +1487,38 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:  # %bb.9: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    sltu s6, s9, a2
 ; RV32-NEXT:  .LBB2_10: # %fp-to-i-if-exp.large
-; RV32-NEXT:    lw a3, 116(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 108(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    or a3, a3, s10
-; RV32-NEXT:    sw a3, 116(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a3, 108(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu a3, s3, s7
 ; RV32-NEXT:    sltu a0, a2, a0
 ; RV32-NEXT:    add a3, s2, a3
 ; RV32-NEXT:    add a0, a1, a0
-; RV32-NEXT:    lw a1, 128(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 120(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    sw a1, 124(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a3, 112(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 116(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a3, 104(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s2, a3, a0
-; RV32-NEXT:    lw a0, 144(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 136(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    sw a1, 104(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw s2, 108(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a0, 68(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s2, 100(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 60(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s2, a0, s2
-; RV32-NEXT:    sw s2, 72(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s2, 64(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s4, s2, s6
-; RV32-NEXT:    lw a0, 148(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 140(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv s6, a0
 ; RV32-NEXT:    mv s3, a1
-; RV32-NEXT:    lw s2, 140(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s2, 132(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    mv a0, s2
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
@@ -1534,67 +1534,67 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    add s5, s8, s5
 ; RV32-NEXT:    add a2, a0, s10
 ; RV32-NEXT:    add s9, a2, s9
-; RV32-NEXT:    sw s5, 96(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s5, 88(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu s2, s5, s8
 ; RV32-NEXT:    add s9, s9, s2
 ; RV32-NEXT:    beq s9, a2, .LBB2_12
 ; RV32-NEXT:  # %bb.11: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    sltu s2, s9, a2
 ; RV32-NEXT:  .LBB2_12: # %fp-to-i-if-exp.large
-; RV32-NEXT:    sw s9, 128(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s9, 120(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu a3, s10, s6
 ; RV32-NEXT:    sltu a0, a2, a0
 ; RV32-NEXT:    add s3, s3, a3
 ; RV32-NEXT:    add a0, a1, a0
 ; RV32-NEXT:    add s8, s3, a0
-; RV32-NEXT:    lw a0, 148(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 140(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv s9, a0
-; RV32-NEXT:    sw a1, 52(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 44(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s6, a0, s8
 ; RV32-NEXT:    add s7, s6, s2
 ; RV32-NEXT:    add s5, s4, s7
-; RV32-NEXT:    lw s11, 120(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s11, 112(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    mv a0, s11
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    sw a0, 60(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a1, 56(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 52(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 48(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s10, a0, s5
 ; RV32-NEXT:    ori a0, s1, 1
 ; RV32-NEXT:    li a1, 0
-; RV32-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv s2, a0
-; RV32-NEXT:    sw a1, 40(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 32(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv a0, s1
 ; RV32-NEXT:    li a1, 0
-; RV32-NEXT:    lw a2, 140(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv a2, a0
-; RV32-NEXT:    sw a0, 28(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a1, 64(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lw a3, 72(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a0, 68(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw a0, 20(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 56(sp) # 4-byte Folded Spill
+; RV32-NEXT:    lw a3, 64(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 60(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a0, a3, a0
 ; RV32-NEXT:    add s2, a2, s2
-; RV32-NEXT:    lw a1, 112(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 108(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 100(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a1, a2, a1
 ; RV32-NEXT:    add a5, s10, s2
-; RV32-NEXT:    lw a2, 104(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 96(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a1, a2, a1
 ; RV32-NEXT:    sltu a2, s4, a3
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    sltu a2, s8, s3
-; RV32-NEXT:    lw a3, 52(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 44(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a2, a3, a2
 ; RV32-NEXT:    sltu a3, s6, s9
 ; RV32-NEXT:    sltu a4, s7, s6
@@ -1602,135 +1602,135 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    add a0, a1, a0
 ; RV32-NEXT:    add a2, a2, a4
 ; RV32-NEXT:    sltu s8, s5, s4
-; RV32-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 40(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add a2, a0, a2
-; RV32-NEXT:    sw a5, 72(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a5, 64(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sltu s7, a5, s10
-; RV32-NEXT:    sw s8, 104(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s8, 96(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s8, a2, s8
-; RV32-NEXT:    lw a0, 144(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 136(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    sw a1, 44(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a0, 36(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lw s9, 56(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw a1, 36(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 28(sp) # 4-byte Folded Spill
+; RV32-NEXT:    lw s9, 48(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add s9, a0, s9
 ; RV32-NEXT:    mv a0, s11
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw s9, 32(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a0, 12(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 8(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s9, 24(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 4(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s9, a0, s9
-; RV32-NEXT:    lw a0, 60(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 52(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu s6, s10, a0
 ; RV32-NEXT:    add s4, s9, s6
 ; RV32-NEXT:    add s4, s4, s8
 ; RV32-NEXT:    mv a0, s1
 ; RV32-NEXT:    li a1, 0
-; RV32-NEXT:    lw a2, 148(sp) # 4-byte Folded Reload
-; RV32-NEXT:    li a3, 0
-; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    mv s3, a0
-; RV32-NEXT:    sw a1, 68(sp) # 4-byte Folded Spill
-; RV32-NEXT:    mv a0, s1
-; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    lw a2, 140(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
+; RV32-NEXT:    mv s3, a0
 ; RV32-NEXT:    sw a1, 60(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a0, 56(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lw a1, 64(sp) # 4-byte Folded Reload
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    sw s3, 64(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw a0, 52(sp) # 4-byte Folded Spill
-; RV32-NEXT:    add s3, s3, a0
 ; RV32-NEXT:    mv a0, s1
 ; RV32-NEXT:    li a1, 0
-; RV32-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    mv a2, a0
-; RV32-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lw a0, 40(sp) # 4-byte Folded Reload
-; RV32-NEXT:    sw a2, 20(sp) # 4-byte Folded Spill
-; RV32-NEXT:    add s5, a2, a0
-; RV32-NEXT:    ori a0, s1, 1
+; RV32-NEXT:    sw a1, 52(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
+; RV32-NEXT:    lw a1, 56(sp) # 4-byte Folded Reload
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    sw s3, 56(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 44(sp) # 4-byte Folded Spill
+; RV32-NEXT:    add s3, s3, a0
+; RV32-NEXT:    mv a0, s1
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
+; RV32-NEXT:    mv a2, a0
+; RV32-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
+; RV32-NEXT:    lw a0, 32(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw a2, 12(sp) # 4-byte Folded Spill
+; RV32-NEXT:    add s5, a2, a0
+; RV32-NEXT:    ori a0, s1, 1
+; RV32-NEXT:    li a1, 0
+; RV32-NEXT:    lw a2, 108(sp) # 4-byte Folded Reload
+; RV32-NEXT:    li a3, 0
+; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv s10, a0
-; RV32-NEXT:    lw a0, 28(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 20(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a0, s2, a0
-; RV32-NEXT:    sw s5, 40(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s5, 32(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s2, s10, s5
 ; RV32-NEXT:    add s5, s3, s2
-; RV32-NEXT:    sw a0, 108(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 100(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s5, s5, a0
-; RV32-NEXT:    sw s7, 112(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s7, 104(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    add s7, s5, s7
 ; RV32-NEXT:    add s7, s4, s7
-; RV32-NEXT:    sw a1, 28(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a1, 20(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    beq s7, s4, .LBB2_14
 ; RV32-NEXT:  # %bb.13: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    sltu a0, s7, s4
-; RV32-NEXT:    sw a0, 112(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 104(sp) # 4-byte Folded Spill
 ; RV32-NEXT:  .LBB2_14: # %fp-to-i-if-exp.large
-; RV32-NEXT:    lw a0, 84(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 76(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    srli a0, a0, 1
-; RV32-NEXT:    lw a2, 76(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 68(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    srli a1, a2, 1
 ; RV32-NEXT:    beq s4, s9, .LBB2_16
 ; RV32-NEXT:  # %bb.15: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    sltu s6, s4, s9
 ; RV32-NEXT:  .LBB2_16: # %fp-to-i-if-exp.large
-; RV32-NEXT:    lw a4, 92(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a4, 84(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sll a2, a2, a4
-; RV32-NEXT:    lw a5, 88(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a5, 80(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    srl a3, a0, a5
-; RV32-NEXT:    lw a0, 80(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 72(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sll a0, a0, a4
 ; RV32-NEXT:    srl a1, a1, a5
-; RV32-NEXT:    lw s11, 96(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a4, 48(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s11, 88(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a4, 40(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    beq s8, a4, .LBB2_18
 ; RV32-NEXT:  # %bb.17: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    sltu a4, s8, a4
-; RV32-NEXT:    sw a4, 104(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a4, 96(sp) # 4-byte Folded Spill
 ; RV32-NEXT:  .LBB2_18: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    or s8, a2, a3
-; RV32-NEXT:    lw a2, 36(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a3, 32(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 28(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a2, a3, a2
-; RV32-NEXT:    lw a3, 12(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 4(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a3, s9, a3
-; RV32-NEXT:    lw a4, 44(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a4, 36(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a2, a4, a2
-; RV32-NEXT:    lw a4, 16(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a4, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a3, a4, a3
 ; RV32-NEXT:    or s4, a0, a1
 ; RV32-NEXT:    add s9, a2, a3
-; RV32-NEXT:    lw a0, 144(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 136(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 96(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, a0, s6
 ; RV32-NEXT:    add s9, a0, s9
 ; RV32-NEXT:    beq s5, s3, .LBB2_20
 ; RV32-NEXT:  # %bb.19: # %fp-to-i-if-exp.large
 ; RV32-NEXT:    sltu a0, s5, s3
-; RV32-NEXT:    sw a0, 108(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw a0, 100(sp) # 4-byte Folded Spill
 ; RV32-NEXT:  .LBB2_20: # %fp-to-i-if-exp.large
-; RV32-NEXT:    lw a0, 124(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s5, 116(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 116(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s5, 108(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    mv a1, s5
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    mv a3, s1
@@ -1741,13 +1741,13 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    ori a2, s1, 1
 ; RV32-NEXT:    mv a3, s1
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    lw a1, 20(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 40(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 12(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 32(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a1, a2, a1
 ; RV32-NEXT:    sltu a2, s2, s10
-; RV32-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 16(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a1, a3, a1
-; RV32-NEXT:    lw a3, 28(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 20(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a2, a3, a2
 ; RV32-NEXT:    add s6, a0, s6
 ; RV32-NEXT:    add s2, a1, a2
@@ -1758,25 +1758,25 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    add a0, a0, s6
 ; RV32-NEXT:    add s4, a0, s2
-; RV32-NEXT:    lw a0, 120(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a1, 144(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 112(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    mv a2, s1
 ; RV32-NEXT:    mv a3, s1
 ; RV32-NEXT:    call __muldi3
 ; RV32-NEXT:    mv s2, a0
-; RV32-NEXT:    lw a0, 140(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s5, 148(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a0, 132(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s5, 140(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    mv a1, s5
-; RV32-NEXT:    lw a2, 100(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 92(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    lw a1, 64(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 56(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a1, s3, a1
-; RV32-NEXT:    lw a2, 56(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a3, 52(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 48(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 44(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sltu a2, a3, a2
-; RV32-NEXT:    lw a3, 68(sp) # 4-byte Folded Reload
-; RV32-NEXT:    add a1, a3, a1
 ; RV32-NEXT:    lw a3, 60(sp) # 4-byte Folded Reload
+; RV32-NEXT:    add a1, a3, a1
+; RV32-NEXT:    lw a3, 52(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a2, a3, a2
 ; RV32-NEXT:    add s2, s2, a0
 ; RV32-NEXT:    add s3, a2, a1
@@ -1785,19 +1785,19 @@ define void @test_float_to_bitint_200(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    mv a2, s5
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    call __muldi3
-; RV32-NEXT:    lw a1, 112(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add s9, s9, a1
 ; RV32-NEXT:    add a0, a0, s2
 ; RV32-NEXT:    add a0, a0, s3
 ; RV32-NEXT:    add a0, a0, s4
-; RV32-NEXT:    lw a1, 108(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 100(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, s9, a0
 ; RV32-NEXT:    zext.b a0, a0
-; RV32-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw a3, 128(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s9, 72(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a1, 128(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw a3, 120(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s9, 64(sp) # 4-byte Folded Reload
 ; RV32-NEXT:  .LBB2_21: # %fp-to-i-cleanup
 ; RV32-NEXT:    sw a1, 0(s0)
 ; RV32-NEXT:    sw a2, 4(s0)

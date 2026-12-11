@@ -1,8 +1,8 @@
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,GCN-CG
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,GCN-CG
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -fexperimental-max-bitint-width=1024 -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,SPIRV
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -fexperimental-max-bitint-width=1024 -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,SPIRV
-// RUN: %if cir-enabled %{ %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,GCN-CIR %}
 
 // Checks how non-kernel AMDGPU functions return values.
 
@@ -77,8 +77,11 @@ _BitInt(65) ret_bitint65(void) { return 0; }
 
 _BitInt(129) ret_bitint129(void) { return 0; }
 
-// GCN: define {{.*}}void @ret_bitint129(ptr addrspace(5) dead_on_unwind noalias writable sret(i192) align 8 %{{.*}})
-// SPIRV: define {{.*}}void @ret_bitint129(ptr dead_on_unwind noalias writable sret(i192) align 8 %{{.*}})
+// ClangIR does not yet coerce to a byte array when the alloc size of the
+// integer type exceeds the size of the _BitInt.
+// GCN-CG: define {{.*}}void @ret_bitint129(ptr addrspace(5) dead_on_unwind noalias writable sret([24 x i8]) align 8 %{{.*}})
+// GCN-CIR: define {{.*}}void @ret_bitint129(ptr addrspace(5) dead_on_unwind noalias writable sret(i192) align 8 %{{.*}})
+// SPIRV: define {{.*}}void @ret_bitint129(ptr dead_on_unwind noalias writable sret([24 x i8]) align 8 %{{.*}})
 
 // An empty struct return becomes void.
 empty_t ret_empty(void) {

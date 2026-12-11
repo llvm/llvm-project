@@ -553,7 +553,7 @@ define void @constants_2xptr_i128(ptr %ptr0) {
 ; CHECK-SAME: ptr [[PTR0:%.*]]) {
 ; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i64 16
 ; CHECK-NEXT:    store <2 x ptr> splat (ptr null), ptr [[PTR0]], align 16, !sandboxvec [[META30:![0-9]+]]
-; CHECK-NEXT:    store i128 5, ptr [[PTR1]], align 4, !sandboxvec [[META30]]
+; CHECK-NEXT:    store i128 5, ptr [[PTR1]], align 16, !sandboxvec [[META30]]
 ; CHECK-NEXT:    ret void
 ;
   %ptr1 = getelementptr i8, ptr %ptr0, i64 16

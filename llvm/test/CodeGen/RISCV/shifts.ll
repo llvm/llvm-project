@@ -165,7 +165,7 @@ define i128 @lshr128(i128 %a, i128 %b) nounwind {
 ; RV32I-NEXT:    mv a4, sp
 ; RV32I-NEXT:    sw a1, 4(sp)
 ; RV32I-NEXT:    sw a5, 0(sp)
-; RV32I-NEXT:    add a3, a4, a3
+; RV32I-NEXT:    or a3, a4, a3
 ; RV32I-NEXT:    lw a1, 4(a3)
 ; RV32I-NEXT:    lw a4, 0(a3)
 ; RV32I-NEXT:    lw a5, 8(a3)
@@ -235,7 +235,7 @@ define i128 @ashr128(i128 %a, i128 %b) nounwind {
 ; RV32I-NEXT:    mv a4, sp
 ; RV32I-NEXT:    sw a1, 20(sp)
 ; RV32I-NEXT:    sw a1, 16(sp)
-; RV32I-NEXT:    add a3, a4, a3
+; RV32I-NEXT:    or a3, a4, a3
 ; RV32I-NEXT:    lw a1, 4(a3)
 ; RV32I-NEXT:    lw a4, 0(a3)
 ; RV32I-NEXT:    lw a5, 8(a3)
@@ -588,7 +588,7 @@ define i128 @lshr128_shamt32(i128 %a, i32 signext %b) nounwind {
 ; RV32I-NEXT:    mv a4, sp
 ; RV32I-NEXT:    sw a1, 4(sp)
 ; RV32I-NEXT:    sw a5, 0(sp)
-; RV32I-NEXT:    add a3, a4, a3
+; RV32I-NEXT:    or a3, a4, a3
 ; RV32I-NEXT:    lw a1, 4(a3)
 ; RV32I-NEXT:    lw a4, 0(a3)
 ; RV32I-NEXT:    lw a5, 8(a3)
@@ -658,7 +658,7 @@ define i128 @ashr128_shamt32(i128 %a, i32 signext %b) nounwind {
 ; RV32I-NEXT:    mv a3, sp
 ; RV32I-NEXT:    sw a7, 20(sp)
 ; RV32I-NEXT:    sw a7, 16(sp)
-; RV32I-NEXT:    add a1, a3, a1
+; RV32I-NEXT:    or a1, a3, a1
 ; RV32I-NEXT:    lw a3, 4(a1)
 ; RV32I-NEXT:    lw a4, 0(a1)
 ; RV32I-NEXT:    lw a5, 8(a1)

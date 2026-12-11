@@ -50,9 +50,9 @@ define void @uses(ptr %ptr, i64 %n, ptr %dst) {
 ; CHECK-LABEL: define void @uses(
 ; CHECK-SAME: ptr [[PTR:%.*]], i64 [[N:%.*]], ptr [[DST:%.*]]) {
 ; CHECK-NEXT:    [[L_1:%.*]] = call b128 (ptr, i1, ...) @llvm.speculative.load.b128.p0(ptr [[PTR]], i1 false, ptr @oracle_1, ptr [[PTR]], i64 [[N]])
-; CHECK-NEXT:    store b128 [[L_1]], ptr [[DST]], align 4
+; CHECK-NEXT:    store b128 [[L_1]], ptr [[DST]], align 16
 ; CHECK-NEXT:    [[L_2:%.*]] = call b128 (ptr, i1, ...) @llvm.speculative.load.b128.p0(ptr [[PTR]], i1 false, ptr @oracle_2, ptr [[PTR]], i64 [[N]])
-; CHECK-NEXT:    store b128 [[L_2]], ptr [[DST]], align 4
+; CHECK-NEXT:    store b128 [[L_2]], ptr [[DST]], align 16
 ; CHECK-NEXT:    [[R:%.*]] = call i64 @non_oracle(ptr [[PTR]], i64 [[N]])
 ; CHECK-NEXT:    store i64 [[R]], ptr [[DST]], align 4
 ; CHECK-NEXT:    ret void

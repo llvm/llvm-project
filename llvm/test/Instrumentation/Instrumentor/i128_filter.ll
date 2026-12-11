@@ -17,8 +17,8 @@ define i1 @compare_wide_big_inst(i128 %value) {
 ; CHECK-LABEL: define i1 @compare_wide_big_inst(
 ; CHECK-SAME: i128 [[VALUE:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = alloca i128, align 8
-; CHECK-NEXT:    store i128 18446744073709551617, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = alloca i128, align 16
+; CHECK-NEXT:    store i128 18446744073709551617, ptr [[TMP0]], align 16
 ; CHECK-NEXT:    call void @__instrumentor_pre_compare_ind(ptr [[TMP0]]) #[[ATTR0:[0-9]+]]
 ; CHECK-NEXT:    [[CMP_SKIP:%.*]] = icmp eq i128 [[VALUE]], 18446744073709551617
 ; CHECK-NEXT:    ret i1 [[CMP_SKIP]]
@@ -32,8 +32,8 @@ define i1 @compare_wide_inst(i128 %value) {
 ; CHECK-LABEL: define i1 @compare_wide_inst(
 ; CHECK-SAME: i128 [[VALUE:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = alloca i128, align 8
-; CHECK-NEXT:    store i128 5, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = alloca i128, align 16
+; CHECK-NEXT:    store i128 5, ptr [[TMP0]], align 16
 ; CHECK-NEXT:    call void @__instrumentor_pre_compare_ind(ptr [[TMP0]]) #[[ATTR0]]
 ; CHECK-NEXT:    [[CMP_INST:%.*]] = icmp eq i128 [[VALUE]], 5
 ; CHECK-NEXT:    ret i1 [[CMP_INST]]
@@ -47,8 +47,8 @@ define i1 @compare_wide_inst_neg(i128 %value) {
 ; CHECK-LABEL: define i1 @compare_wide_inst_neg(
 ; CHECK-SAME: i128 [[VALUE:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = alloca i128, align 8
-; CHECK-NEXT:    store i128 -25, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = alloca i128, align 16
+; CHECK-NEXT:    store i128 -25, ptr [[TMP0]], align 16
 ; CHECK-NEXT:    call void @__instrumentor_pre_compare_ind(ptr [[TMP0]]) #[[ATTR0]]
 ; CHECK-NEXT:    [[CMP_INST:%.*]] = icmp eq i128 [[VALUE]], -25
 ; CHECK-NEXT:    ret i1 [[CMP_INST]]
