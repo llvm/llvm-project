@@ -144,6 +144,9 @@ namespace llvm {
                         unsigned numArgs) const;
     SDValue LowerF128Compare(SDValue LHS, SDValue RHS, unsigned &SPCC,
                              const SDLoc &DL, SelectionDAG &DAG) const;
+    SDValue LowerF128StrictCompare(SDValue &Chain, SDValue LHS, SDValue RHS,
+                                   unsigned &SPCC, bool IsSignaling,
+                                   const SDLoc &DL, SelectionDAG &DAG) const;
 
     SDValue LowerBSWAP(SDValue Op, SelectionDAG &DAG) const;
 
@@ -194,7 +197,8 @@ namespace llvm {
     bool shouldInsertFencesForAtomic(const Instruction *I) const override {
       // FIXME: We insert fences for each atomics and generate
       // sub-optimal code for PSO/TSO. (Approximately nobody uses any
-      // mode but TSO, which makes this even more silly)
+      // mode but TSO, which makes this even more silly) On LEON we only
+      // insert fences after sequentially consistent stores.
       return true;
     }
 

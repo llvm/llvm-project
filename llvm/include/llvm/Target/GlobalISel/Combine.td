@@ -374,20 +374,13 @@ def shift_const_op : GICombinePatFrag<
   !foreach(op,
            [G_SHL, G_ASHR, G_LSHR],
            (pattern (op $dst, $shifted, $amt)))>;
-def shift_result_matchdata : GIDefMatchData<"std::optional<int64_t>">;
 def shifts_too_big : GICombineRule<
-  (defs root:$root, shift_result_matchdata:$matchinfo),
+  (defs root:$root, build_fn_matchinfo:$matchinfo),
   (match (shift_const_op $root):$mi,
          [{ return Helper.matchShiftsTooBig(*${mi}, ${matchinfo}); }]),
-  (apply [{
-    if (${matchinfo}) {
-      Helper.replaceInstWithConstant(*${mi}, *${matchinfo});
-    } else {
-      Helper.replaceInstWithUndef(*${mi});
-    }
-  }])>;
+  (apply [{ Helper.applyBuildFn(*${mi}, ${matchinfo}); }])>;
 
-// Shared frag for the shift-chain rules below: all shift opcodes that have a
+// Shared frag for the shift-immed-chain rule below: all shift opcodes that have a
 // (dst, base, amount) shape.
 def shift_chain_frags : GICombinePatFrag<
   (outs root:$dst), (ins),
@@ -402,20 +395,29 @@ def shift_immed_chain : GICombineRule<
          [{ return Helper.matchShiftImmedChain(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyShiftImmedChain(*${mi}, ${matchinfo}); }])>;
 
+// Plain shifts that can distribute over bitwise operations (saturating shifts
+// such as G_SSHLSAT and G_USHLSAT do not distribute over bitwise logic).
+def plain_shift_chain_frags : GICombinePatFrag<
+  (outs root:$dst), (ins),
+  !foreach(op, [G_SHL, G_ASHR, G_LSHR],
+           (pattern (op $dst, $base, $amt)))>;
+
 // Transform shift (logic (shift X, C0), Y), C1
 //        -> logic (shift X, (C0+C1)), (shift Y, C1), if shifts are same
 def shift_of_shifted_logic_matchdata : GIDefMatchData<"ShiftOfShiftedLogic">;
 def shift_of_shifted_logic_chain : GICombineRule<
   (defs root:$d, shift_of_shifted_logic_matchdata:$matchinfo),
-  (match (shift_chain_frags $d):$mi,
+  (match (plain_shift_chain_frags $d):$mi,
          [{ return Helper.matchShiftOfShiftedLogic(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyShiftOfShiftedLogic(*${mi}, ${matchinfo}); }])>;
 
-def mul_to_shl : GICombineRule<
-  (defs root:$d, unsigned_matchinfo:$matchinfo),
-  (match (G_MUL $d, $op1, $op2):$mi,
+foreach mulop = [G_MUL, G_SMULL, G_UMULL] in
+def mulop#_to_shl : GICombineRule<
+  (defs root:$dst, unsigned_matchinfo:$matchinfo),
+  (match (mulop $dst, $src1, $src2):$mi,
          [{ return Helper.matchCombineMulToShl(*${mi}, ${matchinfo}); }]),
   (apply [{ Helper.applyCombineMulToShl(*${mi}, ${matchinfo}); }])>;
+def mul_to_shl : GICombineGroup<[G_MUL_to_shl, G_SMULL_to_shl, G_UMULL_to_shl]>;
 
 // (sub x, C) -> (add x, -C)
 def sub_to_add : GICombineRule<
@@ -738,7 +740,7 @@ class commute_int_overflow_rule<Instruction op> : GICombineRule<
   (apply (op $dst, $carry, $rhs, $lhs, (MIFlags $root)))>;
 
 foreach op = [G_ADD, G_MUL, G_AND, G_OR, G_XOR, G_SMIN, G_SMAX, G_UMIN,
-              G_UMAX, G_UMULH, G_SMULH, G_UADDSAT, G_SADDSAT] in
+              G_UMAX, G_UMULH, G_SMULH, G_UMULL, G_SMULL, G_UADDSAT, G_SADDSAT] in
   def op#"_commute_constant_to_rhs" : commute_int_binop_rule<op>;
 foreach op = [G_SMULFIX, G_UMULFIX, G_SMULFIXSAT, G_UMULFIXSAT] in
   def op#"_commute_constant_to_rhs" : commute_int_mulfix_rule<op>;
@@ -897,7 +899,9 @@ def binop_with_neg : GICombineRule<
 def urem_pow2_to_mask : GICombineRule<
   (defs root:$root),
   (match (G_UREM $dst, $x, $y):$root,
-    [{ return Helper.matchOperandIsKnownToBeAPowerOfTwo(${y}); }]),
+    [{ return Helper.matchOperandIsKnownToBeAPowerOfTwo(${y},
+                                                       /*OrNegative=*/false,
+                                                       /*OrZero=*/true); }]),
   (apply [{ Helper.applySimplifyURemByPow2(*${root}); }])
 >;
 
@@ -980,9 +984,10 @@ def simplify_add_to_sub : GICombineRule <
 
 // Fold fp_op(cst) to the constant result of the floating point operation.
 class constant_fold_unary_fp_op_rule<Instruction opcode> : GICombineRule <
-  (defs root:$dst),
-  (match (opcode $dst, $src0):$root, (G_FCONSTANT $src0, $cst)),
-  (apply [{ Helper.applyCombineConstantFoldFpUnary(*${root}, ${cst}.getFPImm()); }])
+  (defs root:$dst, build_fn_matchinfo:$matchinfo),
+  (match (opcode $dst, $src0):$root,
+   [{ return Helper.matchConstantFoldFPUnary(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])
 >;
 
 def constant_fold_fneg : constant_fold_unary_fp_op_rule<G_FNEG>;
@@ -1037,30 +1042,23 @@ def p2i_to_i2p: GICombineRule<
   (apply (GIReplaceReg $dst, $x))
 >;
 
-// Fold ptr2int(int2ptr(x)) to x, extending or truncating when needed.
-def i2p_to_p2i_same_size: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() ==
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (COPY $dst, $ptr))>;
-def i2p_to_p2i_zext: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() >
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (G_ZEXT $dst, $ptr))>;
-def i2p_to_p2i_trunc: GICombineRule<
-  (defs root:$dst),
-  (match (G_INTTOPTR $t, $ptr),
-         (G_PTRTOINT $dst, $t):$mi,
-    [{ return MRI.getType(${dst}.getReg()).getSizeInBits() <
-              MRI.getType(${ptr}.getReg()).getSizeInBits(); }]),
-  (apply (G_TRUNC $dst, $ptr))>;
-def i2p_to_p2i : GICombineGroup<[
-  i2p_to_p2i_same_size, i2p_to_p2i_zext, i2p_to_p2i_trunc]>;
+// Fold ptr2int(int2ptr(x)), preserving truncation to the pointer width.
+def i2p_to_p2i: GICombineRule<
+  (defs root:$root),
+  (combine (G_INTTOPTR $t, $ptr),
+           (G_PTRTOINT $dst, $t):$root,
+    [{ unsigned PtrSize = MRI.getType(${t}.getReg()).getScalarSizeInBits();
+       Register Src = ${ptr}.getReg();
+       LLT SrcTy = MRI.getType(Src);
+       LLT DstTy = MRI.getType(${dst}.getReg());
+       if (PtrSize < SrcTy.getScalarSizeInBits() &&
+           PtrSize < DstTy.getScalarSizeInBits()) {
+         LLT TruncTy = SrcTy.changeElementSize(PtrSize);
+         Src = Helper.getBuilder().buildTrunc(TruncTy, Src).getReg(0);
+       }
+       Helper.getBuilder().buildZExtOrTrunc(${dst}.getReg(), Src);
+       ${root}->eraseFromParent();
+       return true; }])>;
 
 // Fold add ptrtoint(x), y -> ptrtoint (ptr_add x), y
 // !foreach covers both G_ADD operand orders; residue checks equal bitwidths.
@@ -1152,6 +1150,23 @@ def redundant_or: GICombineRule <
          [{ return Helper.matchRedundantOr(*${root}, ${matchinfo}); }]),
   (apply [{ Helper.replaceSingleDefInstWithReg(*${root}, ${matchinfo}); }])
 >;
+
+// Extracting the top W bits and sign-extending is an arithmetic shift.
+def sext_inreg_of_lshr_to_ashr : GICombineRule<
+  (defs root:$root),
+  (match (G_CONSTANT $amt, $shift),
+         (G_LSHR $tmp, $src, $amt),
+         (G_SEXT_INREG $dst, $tmp, $width):$root,
+         [{ LLT Ty = MRI.getType(${dst}.getReg());
+            int64_t Width = ${width}.getImm();
+            const APInt &Shift = ${shift}.getCImm()->getValue();
+            return Ty.isScalar() && Width > 0 &&
+                   Width < Ty.getScalarSizeInBits() &&
+                   Shift == Ty.getScalarSizeInBits() - Width &&
+                   Helper.isLegalOrBeforeLegalizer(
+                       {TargetOpcode::G_ASHR,
+                        {Ty, MRI.getType(${amt}.getReg())}}); }]),
+  (apply (G_ASHR $dst, $src, $amt))>;
 
 // If the input is already sign extended, just drop the extension.
 // sext_inreg x, K ->
@@ -1381,6 +1396,16 @@ def combine_build_unmerge : GICombineRule<
   (match (G_BUILD_VECTOR $dst, GIVariadic<>:$unused):$root,
          [{ return Helper.matchCombineBuildUnmerge(*${root}, MRI, ${unmergeSrc}); }]),
   (apply [{ Helper.applyCombineBuildUnmerge(*${root}, MRI, B, ${unmergeSrc}); }])
+>;
+
+// Transform build_vector(unmerge(src, 0), ... unmerge(src, n), undef, ..., undef)
+// => shuffle_vector(src, <mask>)
+def shuffle_regs_mask_matchinfo : GIDefMatchData<"ShuffleRegsAndMask">;
+def combine_build_unmerge_to_shuffle : GICombineRule<
+  (defs root:$root, shuffle_regs_mask_matchinfo:$unmergeSrc),
+  (match (G_BUILD_VECTOR $dst, GIVariadic<>:$unused):$root,
+         [{ return Helper.matchCombineBuildUnmergeToShuffle(*${root}, MRI, ${unmergeSrc}); }]),
+  (apply [{ Helper.applyCombineBuildUnmergeToShuffle(*${root}, MRI, B, ${unmergeSrc}); }])
 >;
 
 def merge_combines: GICombineGroup<[
@@ -1790,7 +1815,29 @@ def udiv_by_pow2 : GICombineRule<
    [{ return Helper.matchDivByPow2(*${root}, /*IsSigned=*/false); }]),
   (apply [{ Helper.applyUDivByPow2(*${root}); }])>;
 
-def intdiv_combines : GICombineGroup<[udiv_by_pow2, sdiv_by_pow2,
+// Fold (udiv x, (shl C, y)) -> (lshr x, (add y, log2(C))) for power-of-two C.
+def udiv_by_shifted_pow2 : GICombineRule<
+  (defs root:$root, build_fn_matchinfo:$matchinfo),
+  (match (G_UDIV $dst, $x, $y):$root,
+   [{ return Helper.matchUDivByShiftedPow2(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])>;
+
+// Convert signed division or remainder of nonnegative operands to unsigned.
+class signed_divrem_to_unsigned<Instruction signedOpcode,
+                                Instruction unsignedOpcode> : GICombineRule<
+  (defs root:$root),
+  (match (signedOpcode $dst, $x, $y):$root,
+   [{ return Helper.matchSignedDivRemToUnsigned(*${root},
+                       TargetOpcode::}] # unsignedOpcode # [{); }]),
+  (apply (unsignedOpcode $dst, $x, $y, (MIFlags $root)))>;
+
+// Fold (sdiv x, y) -> (udiv x, y) when both operands are nonnegative.
+def sdiv_to_unsigned : signed_divrem_to_unsigned<G_SDIV, G_UDIV>;
+// Fold (srem x, y) -> (urem x, y) when both operands are nonnegative.
+def srem_to_unsigned : signed_divrem_to_unsigned<G_SREM, G_UREM>;
+
+def intdiv_combines : GICombineGroup<[udiv_by_pow2, udiv_by_shifted_pow2,
+                                      sdiv_by_pow2,
                                       udiv_by_const, sdiv_by_const,]>;
 
 def urem_by_const : GICombineRule<
@@ -1839,10 +1886,10 @@ def constant_fold_binop_frags : GICombinePatFrag<
            (pattern (op $dst, $src0, $src1)))>;
 
 def constant_fold_binop : GICombineRule<
-  (defs root:$d, apint_matchinfo:$matchinfo),
+  (defs root:$d, build_fn_matchinfo:$matchinfo),
   (match (constant_fold_binop_frags $d):$mi,
    [{ return Helper.matchConstantFoldBinOp(*${mi}, ${matchinfo}); }]),
-  (apply [{ Helper.replaceInstWithConstant(*${mi}, ${matchinfo}); }])> {
+  (apply [{ Helper.applyBuildFn(*${mi}, ${matchinfo}); }])> {
   // 18 opcode alternatives exceed the default 16-permutation cap, so lift it.
   // A single frag (one rule id) keeps the rule name valid for --disable-rule.
   let MaxPermutations = -1;
@@ -1857,10 +1904,10 @@ def constant_fold_fp_binop_frags : GICombinePatFrag<
            (pattern (op $dst, $src0, $src1)))>;
 
 def constant_fold_fp_binop : GICombineRule<
-  (defs root:$d, constantfp_matchinfo:$matchinfo),
+  (defs root:$d, build_fn_matchinfo:$matchinfo),
   (match (constant_fold_fp_binop_frags $d):$mi,
    [{ return Helper.matchConstantFoldFPBinOp(*${mi}, ${matchinfo}); }]),
-  (apply [{ Helper.replaceInstWithFConstant(*${mi}, ${matchinfo}); }])>;
+  (apply [{ Helper.applyBuildFn(*${mi}, ${matchinfo}); }])>;
 
 
 def constant_fold_fma_frags : GICombinePatFrag<
@@ -1868,20 +1915,20 @@ def constant_fold_fma_frags : GICombinePatFrag<
   !foreach(op, [G_FMAD, G_FMA], (pattern (op $dst, $src0, $src1, $src2)))>;
 
 def constant_fold_fma : GICombineRule<
-  (defs root:$dst, constantfp_matchinfo:$matchinfo),
+  (defs root:$dst, build_fn_matchinfo:$matchinfo),
   (match (constant_fold_fma_frags $dst):$d,
    [{ return Helper.matchConstantFoldFMA(*${d}, ${matchinfo}); }]),
-  (apply [{ Helper.replaceInstWithFConstant(*${d}, ${matchinfo}); }])>;
+  (apply [{ Helper.applyBuildFn(*${d}, ${matchinfo}); }])>;
 
 def constant_fold_cast_op_frags : GICombinePatFrag<
   (outs root:$dst), (ins),
   !foreach(op, [G_ZEXT, G_SEXT, G_ANYEXT], (pattern (op $dst, $src)))>;
 
 def constant_fold_cast_op : GICombineRule<
-  (defs root:$dst, apint_matchinfo:$matchinfo),
+  (defs root:$dst, build_fn_matchinfo:$matchinfo),
   (match (constant_fold_cast_op_frags $dst):$d,
    [{ return Helper.matchConstantFoldCastOp(*${d}, ${matchinfo}); }]),
-  (apply [{ Helper.replaceInstWithConstant(*${d}, ${matchinfo}); }])>;
+  (apply [{ Helper.applyBuildFn(*${d}, ${matchinfo}); }])>;
 
 def unary_int_op_frags : GICombinePatFrag<
   (outs root:$dst), (ins),
@@ -1942,6 +1989,14 @@ def mulh_to_lshr : GICombineRule<
 
 def mulh_combines : GICombineGroup<[mulh_to_lshr]>;
 
+def mull_matchdata : GIDefMatchData<"std::tuple<bool, Register, Register>">;
+def extmultomull : GICombineRule<
+  (defs root:$root, mull_matchdata:$matchinfo),
+  (match (G_MUL $dst, $src1, $src2):$root,
+         [{ return Helper.matchExtMulToMULL(*${root}, MRI, VT, ${matchinfo}); }]),
+  (apply [{ Helper.applyExtMulToMULL(*${root}, MRI, B, Observer, ${matchinfo}); }])
+>;
+
 def trunc_ssats : GICombineRule<
   (defs root:$root, register_matchinfo:$matchinfo),
   (match (G_TRUNC $dst, $src):$root,
@@ -1970,6 +2025,26 @@ def truncusatu_to_fptouisat : GICombineRule<
 >;
 
 def truncsat_combines : GICombineGroup<[trunc_ssats, trunc_ssatu, trunc_usatu, truncusatu_to_fptouisat]>;
+
+// Fold (fptoui (ffloor x)) -> (fptoui x). Flooring agrees with truncation for
+// non-negative inputs. Negative inputs floor to at most -1, which makes the
+// original conversion poison.
+def fptoui_ffloor_fold : GICombineRule<
+  (defs root:$dst),
+  (match (G_FFLOOR $floor, $x),
+         (G_FPTOUI $dst, $floor)),
+  (apply (G_FPTOUI $dst, $x))>;
+
+// Fold (fptoui_sat (ffloor x)) -> (fptoui_sat x). Both forms saturate negative
+// inputs and NaN to 0.
+def fptouisat_ffloor_fold : GICombineRule<
+  (defs root:$dst),
+  (match (G_FFLOOR $floor, $x),
+         (G_FPTOUI_SAT $dst, $floor)),
+  (apply (G_FPTOUI_SAT $dst, $x))>;
+
+def fptoui_ffloor_combines : GICombineGroup<[fptoui_ffloor_fold,
+                                             fptouisat_ffloor_fold]>;
 
 // fold (fadd x, fneg(y)) -> (fsub x, y)  (G_FADD is commutative, so both
 //   operand orders are covered by two rules). The swapped-opcode legality
@@ -2494,6 +2569,13 @@ def combine_shuffle_of_buildvectors_to_buildvector : GICombineRule<
          (G_SHUFFLE_VECTOR $dst, $src1, $src2, $mask):$root),
   (apply [{ Helper.applyCombineShuffleOfBuildVector(*${root}); }])>;
 
+// Combines trunc of shuffles
+def combine_trunc_of_shuffle : GICombineRule<
+  (defs root:$root),
+  (match (G_SHUFFLE_VECTOR $tmp, $src1, $src2, $mask),
+         (G_TRUNC $dst, $tmp):$root),
+  (apply [{ Helper.applyCombineTruncOfShuffle(*${root}); }])>;
+
 // Combines buildvector operations
 def combine_build_vector_of_bitcast : GICombineRule<
   (defs root:$root, register_vector_matchinfo:$matchinfo),
@@ -2586,6 +2668,15 @@ def combine_shuffle_disjoint_mask : GICombineRule<
   (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])
 >;
 
+// Fold (mul x, <0/1...>) -> (and x, (sub 0, <0/1...>)). Negating a vector of
+// zeros and ones gives a mask of zeros and all-ones, which constant folds.
+def mul_by_zero_one_vector : GICombineRule<
+  (defs root:$dst),
+  (match (G_MUL $dst, $x, $mask),
+         [{ return Helper.isZeroOrOneVector(${mask}.getReg()); }]),
+  (apply (G_SUB $neg, 0, $mask),
+         (G_AND $dst, $x, $neg))>;
+
 // match_extract_of_element and insert_vector_elt_oob must be the first!
 def vector_ops_combines: GICombineGroup<[
 extract_vector_element_undef,
@@ -2609,6 +2700,7 @@ add_of_vscale,
 mul_of_vscale,
 shl_of_vscale,
 sub_of_vscale,
+mul_by_zero_one_vector
 ]>;
 
 // fold ((A+(B-C))-B) -> A-C
@@ -3007,11 +3099,11 @@ def narrow_binop_xor : narrow_binop_opcode<G_XOR>;
 
 // Cast of integer.
 class integer_of_opcode<Instruction castOpcode> : GICombineRule <
-  (defs root:$root, apint_matchinfo:$matchinfo),
+  (defs root:$root, build_fn_matchinfo:$matchinfo),
   (match (G_CONSTANT $int, $imm),
          (castOpcode $root, $int):$Cast,
          [{ return Helper.matchCastOfInteger(*${Cast}, ${matchinfo}); }]),
-  (apply [{ Helper.replaceInstWithConstant(*${Cast}, ${matchinfo}); }])>;
+  (apply [{ Helper.applyBuildFn(*${Cast}, ${matchinfo}); }])>;
 
 def integer_of_truncate : integer_of_opcode<G_TRUNC>;
 
@@ -3167,7 +3259,7 @@ def known_bits_simplifications : GICombineGroup<[
   redundant_sext_inreg, redundant_zext_sext_inreg, redundant_aext_sext_inreg,
   redundant_zext_unmerge_sext_inreg, redundant_aext_unmerge_sext_inreg,
   redundant_and, redundant_or, urem_pow2_to_mask, zext_trunc_fold,
-  sext_inreg_to_zext_inreg]>;
+  sext_inreg_to_zext_inreg, sdiv_to_unsigned, srem_to_unsigned]>;
 
 def width_reduction_combines : GICombineGroup<[reduce_shl_of_extend,
                                                narrow_binop_feeding_and]>;
@@ -3217,15 +3309,15 @@ def all_combines : GICombineGroup<[integer_reassoc_combines, trivial_combines,
     mulh_combines, redundant_neg_operands,
     and_or_disjoint_mask, fma_combines, fold_binop_into_select,
     intrem_combines, intdiv_combines, fdiv_repeated_divison,
-    sub_add_reg, select_to_minmax,
+    sub_add_reg, select_to_minmax, combine_trunc_of_shuffle,
     fsub_to_fneg, commute_constant_to_rhs, match_ands, match_ors,
     or_and_xor_combines, simplify_neg_minmax, combine_concat_vector,
     sext_trunc, zext_trunc, prefer_sign_combines, shuffle_combines,
     combine_use_vector_truncate, merge_combines, overflow_combines,
-    truncsat_combines, lshr_of_trunc_of_lshr, ctls_combines,
-    count_zero_poison_combines, add_shift, sub_one_from_sub,
+    truncsat_combines, fptoui_ffloor_combines, lshr_of_trunc_of_lshr,
+    ctls_combines, count_zero_poison_combines, add_shift, sub_one_from_sub,
     binop_with_neg, sub_minus_one, sub_of_mul_const, max_min_combines,
-    avgfloor_u_match, avgfloor_s_match,
+    extmultomull, avgfloor_u_match, avgfloor_s_match,
     avgceil_u_match, avgceil_s_match, combine_or_of_and]>;
 
 // A combine group used to for prelegalizer combiners at -O0. The combines in

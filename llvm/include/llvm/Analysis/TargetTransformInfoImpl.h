@@ -116,6 +116,8 @@ public:
 
   virtual uint64_t getMaxMemIntrinsicInlineSizeThreshold() const { return 64; }
 
+  virtual uint64_t getMaxBoundedMemSetInlineSize() const { return 0; }
+
   // Although this default value is arbitrary, it is not random. It is assumed
   // that a condition that evaluates the same way by a higher percentage than
   // this is best represented as control flow. Therefore, the default value N
@@ -583,11 +585,6 @@ public:
     return false;
   }
 
-  virtual TTI::PopcntSupportKind
-  getPopcntSupport(unsigned IntTyWidthInBit) const {
-    return TTI::PSK_Software;
-  }
-
   virtual bool haveFastSqrt(Type *Ty) const { return false; }
 
   virtual bool isExpensiveToSpeculativelyExecute(const Instruction *I) const {
@@ -673,8 +670,8 @@ public:
     return std::nullopt;
   }
 
-  virtual bool
-  shouldMaximizeVectorBandwidth(TargetTransformInfo::RegisterKind K) const {
+  virtual bool shouldMaximizeVectorBandwidth(TargetTransformInfo::VectorKind K,
+                                             Type *ElementTy) const {
     return false;
   }
 
@@ -749,7 +746,9 @@ public:
   virtual InstructionCost getArithmeticInstrCost(
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Opd1Info, TTI::OperandValueInfo Opd2Info,
-      ArrayRef<const Value *> Args, const Instruction *CtxI = nullptr) const {
+      ArrayRef<const Value *> Args, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const {
     // Widenable conditions will eventually lower into constants, so some
     // operations with them will be trivially optimized away.
     auto IsWidenableCondition = [](const Value *V) {
@@ -885,7 +884,7 @@ public:
   virtual InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const {
     return 1;
   }
@@ -921,6 +920,22 @@ public:
         CostKind != TTI::TCK_RecipThroughput)
       return TTI::TCC_Basic;
     return TTI::TCC_Free;
+  }
+
+  virtual InstructionCost getBitInsertCost(Type *Base, Type *Val,
+                                           TTI::TargetCostKind CostKind,
+                                           TTI::OperandValueInfo OffsetInfo,
+                                           ArrayRef<const Value *> Args,
+                                           const Instruction *CtxI) const {
+    return 1;
+  }
+
+  virtual InstructionCost getBitExtractCost(Type *Dst, Type *Src,
+                                            TTI::TargetCostKind CostKind,
+                                            TTI::OperandValueInfo OffsetInfo,
+                                            ArrayRef<const Value *> Args,
+                                            const Instruction *CtxI) const {
+    return 1;
   }
 
   virtual InstructionCost
@@ -1454,11 +1469,8 @@ public:
     // any their index is a non-const.
     // If no known dependecies between the pointers cost is calculated as a sum
     // of costs of GEP instructions.
-    for (const Value *V : Ptrs) {
-      const auto *GEP = dyn_cast<GetElementPtrInst>(V);
-      if (!GEP)
-        continue;
-      if (Info.isSameBase() && V != Base) {
+    for (const auto *GEP : make_isa_range<GetElementPtrInst>(Ptrs)) {
+      if (Info.isSameBase() && GEP != Base) {
         if (GEP->hasAllConstantIndices())
           continue;
         Cost += static_cast<const T *>(this)->getArithmeticInstrCost(
@@ -1578,6 +1590,14 @@ public:
       return TargetTTI->getCastInstrCost(
           Opcode, Ty, OpTy, TTI::getCastContextHint(I), CostKind, I);
     }
+    case Instruction::BitInsert:
+      return TargetTTI->getBitInsertCost(Ty, Operands[1]->getType(), CostKind,
+                                         TTI::getOperandInfo(Operands[2]),
+                                         Operands, I);
+    case Instruction::BitExtract:
+      return TargetTTI->getBitExtractCost(Ty, Operands[0]->getType(), CostKind,
+                                          TTI::getOperandInfo(Operands[1]),
+                                          Operands, I);
     case Instruction::Store: {
       auto *SI = cast<StoreInst>(U);
       Type *ValTy = Operands[0]->getType();

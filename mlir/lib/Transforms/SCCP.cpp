@@ -24,10 +24,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/FoldUtils.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCCPPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::dataflow;

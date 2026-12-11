@@ -54,6 +54,7 @@
 #include <__type_traits/remove_reference.h>
 #include <__type_traits/type_identity.h>
 #include <__type_traits/void_t.h>
+#include <__utility/checked_int.h>
 #include <__utility/declval.h>
 #include <__utility/exception_guard.h>
 #include <__utility/forward.h>
@@ -139,7 +140,9 @@ struct _LIBCPP_HIDE_STRUCT_FROM_ABI __shared_ptr_emplace : __shared_weak_count {
     allocator_traits<_Alloc>::construct(__alloc_, __get_elem(), std::forward<_Args>(__args)...);
   }
 
-  _LIBCPP_HIDE_FROM_ABI __value_type* __get_elem() _NOEXCEPT { return reinterpret_cast<__value_type*>(__buffer_); }
+  _LIBCPP_HIDE_FROM_ABI _LIBCPP_NO_SANITIZE("cfi-unrelated-cast") __value_type* __get_elem() _NOEXCEPT {
+    return reinterpret_cast<__value_type*>(__buffer_);
+  }
 
 private:
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL void __on_zero_shared() _NOEXCEPT override {
@@ -763,20 +766,19 @@ struct __unbounded_array_control_block<_Tp[], _Alloc> : __shared_weak_count {
     // When there's 0 elements, the control block alone is enough since it holds one element.
     // Otherwise, we allocate one fewer element than requested because the control block already
     // holds one.
-    size_t __bytes = sizeof(__unbounded_array_control_block);
-    if (__elements != 0) {
-      if (__builtin_mul_overflow(__elements - 1, sizeof(_Tp), &__bytes) ||
-          __builtin_add_overflow(__bytes, sizeof(__unbounded_array_control_block), &__bytes))
-        std::__throw_bad_array_new_length();
-    }
+    __checked_int<size_t> __bytes(sizeof(__unbounded_array_control_block));
+    if (__elements != 0)
+      __bytes = __checked_int<size_t>(__elements - 1) * sizeof(_Tp) + sizeof(__unbounded_array_control_block);
 
     // We use the bitwise formula below to ensure that we allocate enough bytes for the whole
     // allocation to be a multiple of _Tp's alignment. That formula is taken from [1].
     //
     // [1]: https://en.wikipedia.org/wiki/Data_structure_alignment#Computing_padding
-    if (__builtin_add_overflow(__bytes, __align - 1, &__bytes))
+    __bytes += __align - 1;
+    if (__bytes.__overflowed())
       std::__throw_bad_array_new_length();
-    return __bytes & ~(__align - 1);
+
+    return __bytes.__value() & ~(__align - 1);
   }
 
   _LIBCPP_HIDE_FROM_ABI_VIRTUAL
@@ -830,8 +832,8 @@ __allocate_shared_unbounded_array(const _Alloc& __a, size_t __n, _Arg&&... __arg
   using _AlignedStorage = __sp_aligned_storage<alignof(_ControlBlock)>;
   using _StorageAlloc   = __allocator_traits_rebind_t<_Alloc, _AlignedStorage>;
   __allocation_guard<_StorageAlloc> __guard(__a, _ControlBlock::__bytes_for(__n) / sizeof(_AlignedStorage));
-  _ControlBlock* __control_block = reinterpret_cast<_ControlBlock*>(std::addressof(*__guard.__get()));
-  std::__construct_at(__control_block, __a, __n, std::forward<_Arg>(__arg)...);
+  _ControlBlock* __control_block = ::new (static_cast<void*>(std::addressof(*__guard.__get())))
+      _ControlBlock(__a, __n, std::forward<_Arg>(__arg)...);
   __guard.__release_ptr();
   return shared_ptr<_Array>::__create_with_control_block(__control_block->__get_data(), __control_block);
 }
@@ -1536,7 +1538,8 @@ atomic_compare_exchange_strong(shared_ptr<_Tp>* __p, shared_ptr<_Tp>* __v, share
   shared_ptr<_Tp> __temp;
   __sp_mut& __m = std::__get_sp_mut(__p);
   __m.lock();
-  if (__p->__owner_equivalent(*__v)) {
+  // Two shared_ptrs are equivalent if they store the same pointer and either share ownership or are both empty.
+  if (__p->__owner_equivalent(*__v) && __p->get() == __v->get()) {
     std::swap(__temp, *__p);
     *__p = __w;
     __m.unlock();

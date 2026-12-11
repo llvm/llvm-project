@@ -28,3 +28,10 @@ I386: Machine: IMAGE_FILE_MACHINE_I386
 # RUN: FileCheck -check-prefix=INCOMPAT %s < %t.log
 
 INCOMPAT: .obj: machine type x64 conflicts with x86
+
+# RUN: yaml2obj %p/Inputs/machine-x64.yaml -o %t.obj
+# RUN: not lld-link /entry:main /subsystem:console /machine:mips \
+# RUN:   /out:%t.exe %t.obj >& %t.log
+# RUN: FileCheck -check-prefix=INCOMPAT-MIPS %s < %t.log
+
+INCOMPAT-MIPS: .obj: machine type x64 conflicts with mips

@@ -231,7 +231,7 @@ void PointerArithChecker::checkPostStmt(const CallExpr *CE,
     return;
   IdentifierInfo *FunI = FD->getIdentifier();
   initAllocIdentifiers(C.getASTContext());
-  if (AllocFunctions.count(FunI) == 0)
+  if (!AllocFunctions.contains(FunI))
     return;
 
   SVal SV = C.getSVal(CE);

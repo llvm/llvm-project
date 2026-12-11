@@ -127,43 +127,41 @@ int use_new_local_vars() {
 // HOST-NEXT:    store ptr null, ptr [[TMP4]], align 8
 // HOST-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // HOST-NEXT:    store ptr null, ptr [[TMP5]], align 8
-// HOST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// HOST-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// HOST-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
-// HOST-NEXT:    store i32 5, ptr [[TMP8]], align 4
-// HOST-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
-// HOST-NEXT:    store i32 2, ptr [[TMP9]], align 4
-// HOST-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
-// HOST-NEXT:    store ptr [[TMP6]], ptr [[TMP10]], align 8
-// HOST-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
-// HOST-NEXT:    store ptr [[TMP7]], ptr [[TMP11]], align 8
-// HOST-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
-// HOST-NEXT:    store ptr @.offload_sizes, ptr [[TMP12]], align 8
-// HOST-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
-// HOST-NEXT:    store ptr @.offload_maptypes, ptr [[TMP13]], align 8
-// HOST-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
-// HOST-NEXT:    store ptr null, ptr [[TMP14]], align 8
-// HOST-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
-// HOST-NEXT:    store ptr null, ptr [[TMP15]], align 8
-// HOST-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
-// HOST-NEXT:    store i64 0, ptr [[TMP16]], align 8
-// HOST-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
-// HOST-NEXT:    store i64 0, ptr [[TMP17]], align 8
-// HOST-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
-// HOST-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP18]], align 4
-// HOST-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
-// HOST-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP19]], align 4
-// HOST-NEXT:    [[TMP20:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
-// HOST-NEXT:    store i32 0, ptr [[TMP20]], align 4
-// HOST-NEXT:    [[TMP21:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z14use_local_varsv_l70.region_id, ptr [[KERNEL_ARGS]])
-// HOST-NEXT:    [[TMP22:%.*]] = icmp ne i32 [[TMP21]], 0
-// HOST-NEXT:    br i1 [[TMP22]], label [[OMP_OFFLOAD_FAILED:%.*]], label [[OMP_OFFLOAD_CONT:%.*]]
+// HOST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
+// HOST-NEXT:    store i32 5, ptr [[TMP6]], align 4
+// HOST-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
+// HOST-NEXT:    store i32 2, ptr [[TMP7]], align 4
+// HOST-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
+// HOST-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[TMP8]], align 8
+// HOST-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
+// HOST-NEXT:    store ptr [[DOTOFFLOAD_PTRS]], ptr [[TMP9]], align 8
+// HOST-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
+// HOST-NEXT:    store ptr @.offload_sizes, ptr [[TMP10]], align 8
+// HOST-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
+// HOST-NEXT:    store ptr @.offload_maptypes, ptr [[TMP11]], align 8
+// HOST-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
+// HOST-NEXT:    store ptr null, ptr [[TMP12]], align 8
+// HOST-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
+// HOST-NEXT:    store ptr null, ptr [[TMP13]], align 8
+// HOST-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
+// HOST-NEXT:    store i64 0, ptr [[TMP14]], align 8
+// HOST-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
+// HOST-NEXT:    store i64 0, ptr [[TMP15]], align 8
+// HOST-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
+// HOST-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP16]], align 4
+// HOST-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
+// HOST-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP17]], align 4
+// HOST-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
+// HOST-NEXT:    store i32 0, ptr [[TMP18]], align 4
+// HOST-NEXT:    [[TMP19:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z14use_local_varsv_l70.region_id, ptr [[KERNEL_ARGS]])
+// HOST-NEXT:    [[TMP20:%.*]] = icmp ne i32 [[TMP19]], 0
+// HOST-NEXT:    br i1 [[TMP20]], label [[OMP_OFFLOAD_FAILED:%.*]], label [[OMP_OFFLOAD_CONT:%.*]]
 // HOST:       omp_offload.failed:
-// HOST-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z14use_local_varsv_l70(ptr [[RESULT]], ptr null) #[[ATTR2:[0-9]+]]
+// HOST-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z14use_local_varsv_l70(ptr [[RESULT]], ptr null) #[[ATTR3:[0-9]+]]
 // HOST-NEXT:    br label [[OMP_OFFLOAD_CONT]]
 // HOST:       omp_offload.cont:
-// HOST-NEXT:    [[TMP23:%.*]] = load i32, ptr [[RESULT]], align 4
-// HOST-NEXT:    ret i32 [[TMP23]]
+// HOST-NEXT:    [[TMP21:%.*]] = load i32, ptr [[RESULT]], align 4
+// HOST-NEXT:    ret i32 [[TMP21]]
 //
 //
 // HOST-LABEL: define {{[^@]+}}@{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z14use_local_varsv_l70
@@ -173,7 +171,7 @@ int use_new_local_vars() {
 // HOST-NEXT:    [[DYN_PTR_ADDR:%.*]] = alloca ptr, align 8
 // HOST-NEXT:    store ptr [[RESULT]], ptr [[RESULT_ADDR]], align 8
 // HOST-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 8
-// HOST-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META8:![0-9]+]], !align [[META9:![0-9]+]]
+// HOST-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META9:![0-9]+]], !align [[META10:![0-9]+]]
 // HOST-NEXT:    store i32 42, ptr @local_scalar, align 4
 // HOST-NEXT:    store i32 1, ptr @local_array, align 4
 // HOST-NEXT:    store i32 100, ptr @_ZN12LocalStorageIiE5valueE, align 4
@@ -187,7 +185,7 @@ int use_new_local_vars() {
 //
 //
 // HOST-LABEL: define {{[^@]+}}@_Z18read_local_storageIiET_v
-// HOST-SAME: () #[[ATTR0]] comdat {
+// HOST-SAME: () #[[ATTR2:[0-9]+]] comdat {
 // HOST-NEXT:  entry:
 // HOST-NEXT:    [[TMP0:%.*]] = load i32, ptr @_ZN12LocalStorageIiE5valueE, align 4
 // HOST-NEXT:    ret i32 [[TMP0]]
@@ -214,43 +212,41 @@ int use_new_local_vars() {
 // HOST-NEXT:    store ptr null, ptr [[TMP4]], align 8
 // HOST-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // HOST-NEXT:    store ptr null, ptr [[TMP5]], align 8
-// HOST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// HOST-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// HOST-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
-// HOST-NEXT:    store i32 5, ptr [[TMP8]], align 4
-// HOST-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
-// HOST-NEXT:    store i32 2, ptr [[TMP9]], align 4
-// HOST-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
-// HOST-NEXT:    store ptr [[TMP6]], ptr [[TMP10]], align 8
-// HOST-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
-// HOST-NEXT:    store ptr [[TMP7]], ptr [[TMP11]], align 8
-// HOST-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
-// HOST-NEXT:    store ptr @.offload_sizes.1, ptr [[TMP12]], align 8
-// HOST-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
-// HOST-NEXT:    store ptr @.offload_maptypes.2, ptr [[TMP13]], align 8
-// HOST-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
-// HOST-NEXT:    store ptr null, ptr [[TMP14]], align 8
-// HOST-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
-// HOST-NEXT:    store ptr null, ptr [[TMP15]], align 8
-// HOST-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
-// HOST-NEXT:    store i64 0, ptr [[TMP16]], align 8
-// HOST-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
-// HOST-NEXT:    store i64 0, ptr [[TMP17]], align 8
-// HOST-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
-// HOST-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP18]], align 4
-// HOST-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
-// HOST-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP19]], align 4
-// HOST-NEXT:    [[TMP20:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
-// HOST-NEXT:    store i32 0, ptr [[TMP20]], align 4
-// HOST-NEXT:    [[TMP21:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z21use_nohost_local_varsv_l86.region_id, ptr [[KERNEL_ARGS]])
-// HOST-NEXT:    [[TMP22:%.*]] = icmp ne i32 [[TMP21]], 0
-// HOST-NEXT:    br i1 [[TMP22]], label [[OMP_OFFLOAD_FAILED:%.*]], label [[OMP_OFFLOAD_CONT:%.*]]
+// HOST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
+// HOST-NEXT:    store i32 5, ptr [[TMP6]], align 4
+// HOST-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
+// HOST-NEXT:    store i32 2, ptr [[TMP7]], align 4
+// HOST-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
+// HOST-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[TMP8]], align 8
+// HOST-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
+// HOST-NEXT:    store ptr [[DOTOFFLOAD_PTRS]], ptr [[TMP9]], align 8
+// HOST-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
+// HOST-NEXT:    store ptr @.offload_sizes.1, ptr [[TMP10]], align 8
+// HOST-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
+// HOST-NEXT:    store ptr @.offload_maptypes.2, ptr [[TMP11]], align 8
+// HOST-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
+// HOST-NEXT:    store ptr null, ptr [[TMP12]], align 8
+// HOST-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
+// HOST-NEXT:    store ptr null, ptr [[TMP13]], align 8
+// HOST-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
+// HOST-NEXT:    store i64 0, ptr [[TMP14]], align 8
+// HOST-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
+// HOST-NEXT:    store i64 0, ptr [[TMP15]], align 8
+// HOST-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
+// HOST-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP16]], align 4
+// HOST-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
+// HOST-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP17]], align 4
+// HOST-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
+// HOST-NEXT:    store i32 0, ptr [[TMP18]], align 4
+// HOST-NEXT:    [[TMP19:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z21use_nohost_local_varsv_l86.region_id, ptr [[KERNEL_ARGS]])
+// HOST-NEXT:    [[TMP20:%.*]] = icmp ne i32 [[TMP19]], 0
+// HOST-NEXT:    br i1 [[TMP20]], label [[OMP_OFFLOAD_FAILED:%.*]], label [[OMP_OFFLOAD_CONT:%.*]]
 // HOST:       omp_offload.failed:
-// HOST-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z21use_nohost_local_varsv_l86(ptr [[RESULT]], ptr null) #[[ATTR2]]
+// HOST-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z21use_nohost_local_varsv_l86(ptr [[RESULT]], ptr null) #[[ATTR3]]
 // HOST-NEXT:    br label [[OMP_OFFLOAD_CONT]]
 // HOST:       omp_offload.cont:
-// HOST-NEXT:    [[TMP23:%.*]] = load i32, ptr [[RESULT]], align 4
-// HOST-NEXT:    ret i32 [[TMP23]]
+// HOST-NEXT:    [[TMP21:%.*]] = load i32, ptr [[RESULT]], align 4
+// HOST-NEXT:    ret i32 [[TMP21]]
 //
 //
 // HOST-LABEL: define {{[^@]+}}@{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z21use_nohost_local_varsv_l86
@@ -260,7 +256,7 @@ int use_new_local_vars() {
 // HOST-NEXT:    [[DYN_PTR_ADDR:%.*]] = alloca ptr, align 8
 // HOST-NEXT:    store ptr [[RESULT]], ptr [[RESULT_ADDR]], align 8
 // HOST-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 8
-// HOST-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META8]], !align [[META9]]
+// HOST-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META9]], !align [[META10]]
 // HOST-NEXT:    store i32 7, ptr @local_nohost_var, align 4
 // HOST-NEXT:    [[TMP1:%.*]] = load i32, ptr @local_nohost_var, align 4
 // HOST-NEXT:    store i32 [[TMP1]], ptr [[TMP0]], align 4
@@ -288,43 +284,41 @@ int use_new_local_vars() {
 // HOST-NEXT:    store ptr null, ptr [[TMP4]], align 8
 // HOST-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // HOST-NEXT:    store ptr null, ptr [[TMP5]], align 8
-// HOST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// HOST-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// HOST-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
-// HOST-NEXT:    store i32 5, ptr [[TMP8]], align 4
-// HOST-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
-// HOST-NEXT:    store i32 2, ptr [[TMP9]], align 4
-// HOST-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
-// HOST-NEXT:    store ptr [[TMP6]], ptr [[TMP10]], align 8
-// HOST-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
-// HOST-NEXT:    store ptr [[TMP7]], ptr [[TMP11]], align 8
-// HOST-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
-// HOST-NEXT:    store ptr @.offload_sizes.3, ptr [[TMP12]], align 8
-// HOST-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
-// HOST-NEXT:    store ptr @.offload_maptypes.4, ptr [[TMP13]], align 8
-// HOST-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
-// HOST-NEXT:    store ptr null, ptr [[TMP14]], align 8
-// HOST-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
-// HOST-NEXT:    store ptr null, ptr [[TMP15]], align 8
-// HOST-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
-// HOST-NEXT:    store i64 0, ptr [[TMP16]], align 8
-// HOST-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
-// HOST-NEXT:    store i64 0, ptr [[TMP17]], align 8
-// HOST-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
-// HOST-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP18]], align 4
-// HOST-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
-// HOST-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP19]], align 4
-// HOST-NEXT:    [[TMP20:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
-// HOST-NEXT:    store i32 0, ptr [[TMP20]], align 4
-// HOST-NEXT:    [[TMP21:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z18use_new_local_varsv_l99.region_id, ptr [[KERNEL_ARGS]])
-// HOST-NEXT:    [[TMP22:%.*]] = icmp ne i32 [[TMP21]], 0
-// HOST-NEXT:    br i1 [[TMP22]], label [[OMP_OFFLOAD_FAILED:%.*]], label [[OMP_OFFLOAD_CONT:%.*]]
+// HOST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
+// HOST-NEXT:    store i32 5, ptr [[TMP6]], align 4
+// HOST-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
+// HOST-NEXT:    store i32 2, ptr [[TMP7]], align 4
+// HOST-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
+// HOST-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[TMP8]], align 8
+// HOST-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
+// HOST-NEXT:    store ptr [[DOTOFFLOAD_PTRS]], ptr [[TMP9]], align 8
+// HOST-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
+// HOST-NEXT:    store ptr @.offload_sizes.3, ptr [[TMP10]], align 8
+// HOST-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
+// HOST-NEXT:    store ptr @.offload_maptypes.4, ptr [[TMP11]], align 8
+// HOST-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
+// HOST-NEXT:    store ptr null, ptr [[TMP12]], align 8
+// HOST-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
+// HOST-NEXT:    store ptr null, ptr [[TMP13]], align 8
+// HOST-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
+// HOST-NEXT:    store i64 0, ptr [[TMP14]], align 8
+// HOST-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
+// HOST-NEXT:    store i64 0, ptr [[TMP15]], align 8
+// HOST-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
+// HOST-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP16]], align 4
+// HOST-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
+// HOST-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP17]], align 4
+// HOST-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
+// HOST-NEXT:    store i32 0, ptr [[TMP18]], align 4
+// HOST-NEXT:    [[TMP19:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z18use_new_local_varsv_l99.region_id, ptr [[KERNEL_ARGS]])
+// HOST-NEXT:    [[TMP20:%.*]] = icmp ne i32 [[TMP19]], 0
+// HOST-NEXT:    br i1 [[TMP20]], label [[OMP_OFFLOAD_FAILED:%.*]], label [[OMP_OFFLOAD_CONT:%.*]]
 // HOST:       omp_offload.failed:
-// HOST-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z18use_new_local_varsv_l99(ptr [[RESULT]], ptr null) #[[ATTR2]]
+// HOST-NEXT:    call void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z18use_new_local_varsv_l99(ptr [[RESULT]], ptr null) #[[ATTR3]]
 // HOST-NEXT:    br label [[OMP_OFFLOAD_CONT]]
 // HOST:       omp_offload.cont:
-// HOST-NEXT:    [[TMP23:%.*]] = load i32, ptr [[RESULT]], align 4
-// HOST-NEXT:    ret i32 [[TMP23]]
+// HOST-NEXT:    [[TMP21:%.*]] = load i32, ptr [[RESULT]], align 4
+// HOST-NEXT:    ret i32 [[TMP21]]
 //
 //
 // HOST-LABEL: define {{[^@]+}}@{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z18use_new_local_varsv_l99
@@ -334,7 +328,7 @@ int use_new_local_vars() {
 // HOST-NEXT:    [[DYN_PTR_ADDR:%.*]] = alloca ptr, align 8
 // HOST-NEXT:    store ptr [[RESULT]], ptr [[RESULT_ADDR]], align 8
 // HOST-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 8
-// HOST-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META8]], !align [[META9]]
+// HOST-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[RESULT_ADDR]], align 8, !nonnull [[META9]], !align [[META10]]
 // HOST-NEXT:    store i32 55, ptr @_ZN11PlainStruct8s_memberE, align 4
 // HOST-NEXT:    store i32 77, ptr @local_init_var, align 4
 // HOST-NEXT:    [[TMP1:%.*]] = load i32, ptr @_ZN11PlainStruct8s_memberE, align 4

@@ -25,14 +25,10 @@
 #include "mlir/Interfaces/LoopLikeInterface.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_BUFFERHOISTINGPASS
 #define GEN_PASS_DEF_BUFFERLOOPHOISTINGPASS
 #define GEN_PASS_DEF_PROMOTEBUFFERSTOSTACKPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::bufferization;
@@ -356,9 +352,6 @@ private:
   /// The post dominator info to move the dependent allocs in the right
   /// position.
   PostDominanceInfo postDominators;
-
-  /// The map storing the final placement blocks of a given alloc value.
-  llvm::DenseMap<Value, Block *> placementBlocks;
 
   /// The operation that this transformation is working on. It is used to also
   /// gather allocas.

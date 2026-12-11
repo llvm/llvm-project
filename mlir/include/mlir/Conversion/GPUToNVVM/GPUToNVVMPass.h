@@ -23,10 +23,12 @@ namespace gpu {
 class GPUModuleOp;
 class MMAMatrixType;
 } // namespace gpu
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTGPUOPSTONVVMOPS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 Type convertMMAToLLVMType(gpu::MMAMatrixType type);
 
 /// Configure target to convert from the GPU dialect to NVVM.

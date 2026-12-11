@@ -17,12 +17,14 @@ class ConversionTarget;
 class MLIRContext;
 class Pass;
 class RewritePatternSet;
+} // namespace mlir
 
 // MLIROpenMPToLLVMConversion provides the conversion helpers and dialect
 // interface below. MLIROpenMPToLLVM also provides the standalone pass.
 #define GEN_PASS_DECL_CONVERTOPENMPTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Configure dynamic conversion legality of regionless operations from OpenMP
 /// to LLVM.
 void configureOpenMPToLLVMConversionLegality(

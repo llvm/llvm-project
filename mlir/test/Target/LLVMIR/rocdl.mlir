@@ -42,6 +42,9 @@ llvm.func @rocdl_special_regs() -> i32 {
   // CHECK: call range(i32 32, 65) i32 @llvm.amdgcn.wavefrontsize()
   %17 = rocdl.wavefrontsize range <i32, 32, 65> : i32
 
+  // CHECK: call i32 @llvm.amdgcn.dispatch.index()
+  %18 = rocdl.dispatch.index : i32
+
   llvm.return %1 : i32
 }
 
@@ -399,15 +402,19 @@ llvm.func @rocdl.s.wait.tensorcnt() {
 
 llvm.func @rocdl.asyncmark() {
   // CHECK-LABEL: rocdl.asyncmark
-  // CHECK-NEXT: call void @llvm.amdgcn.asyncmark()
+  // CHECK-NEXT: call void @llvm.amdgcn.asyncmark(i32 0)
+  // CHECK-NEXT: call void @llvm.amdgcn.asyncmark(i32 5)
   rocdl.asyncmark
+  rocdl.asyncmark stages = tensor|global_load_async_to_lds_mcast
   llvm.return
 }
 
 llvm.func @rocdl.wait.asyncmark() {
   // CHECK-LABEL: rocdl.wait.asyncmark
-  // CHECK-NEXT: call void @llvm.amdgcn.wait.asyncmark(i16 0)
+  // CHECK-NEXT: call void @llvm.amdgcn.wait.asyncmark(i16 0, i32 0)
+  // CHECK-NEXT: call void @llvm.amdgcn.wait.asyncmark(i16 2, i32 40)
   rocdl.wait.asyncmark 0
+  rocdl.wait.asyncmark 2 stages = global_store_async_from_lds|buffer_global_load
   llvm.return
 }
 

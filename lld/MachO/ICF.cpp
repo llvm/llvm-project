@@ -30,6 +30,12 @@ static constexpr bool verboseDiagnostics = false;
 // This counter is used to generate unique thunk names.
 static uint64_t icfThunkCounter = 0;
 
+// Propagation mixes a self-referencing section's hash with itself, so mix(h, h)
+// must not be a constant.
+static uint64_t mix(uint64_t h, uint64_t v) {
+  return (h + v) * 0x9e3779b97f4a7c15;
+}
+
 class ICF {
 public:
   ICF(std::vector<ConcatInputSection *> &inputs);
@@ -47,6 +53,8 @@ public:
                       const ConcatInputSection *ib);
   bool equalsVariable(const ConcatInputSection *ia,
                       const ConcatInputSection *ib);
+  void hashRelocs(const ConcatInputSection &isec, uint64_t &h,
+                  SmallVectorImpl<uint32_t> &edges);
   void applySafeThunksToRange(size_t begin, size_t end);
 
   // ICF needs a copy of the inputs vector because its equivalence-class
@@ -93,10 +101,10 @@ ICF::ICF(std::vector<ConcatInputSection *> &inputs) {
 // FIXME(gkm): implement keep-unique attributes
 // FIXME(gkm): implement address-significance tables for MachO object files
 
-static bool isFoldableIgnoringRelocatedBytes(const ConcatInputSection *isec) {
-  return isCfStringSection(isec) || isClassRefsSection(isec) ||
-         isSelRefsSection(isec) || isEhFrameSection(isec) ||
-         isGccExceptTabSection(isec);
+static bool isFoldableIgnoringRelocatedBytes(SectionView sec) {
+  return isCfStringSection(sec) || isClassRefsSection(sec) ||
+         isSelRefsSection(sec) || isEhFrameSection(sec) ||
+         isGccExceptTabSection(sec);
 }
 
 // Make a normalized copy of a section's bytes by zeroing out the embedded
@@ -115,7 +123,7 @@ static void getNormalizedData(const ConcatInputSection *isec,
   // MC pads each FDE so that it ends at a multiple of its address size, so the
   // padding of otherwise identical FDEs depends on where they start in
   // __eh_frame. Ignore the length field and the trailing DW_CFA_nop padding.
-  if (isEhFrameSection(isec)) {
+  if (isEhFrameSection(*isec)) {
     EhReader reader(cast<ObjFile>(isec->getFile()), isec->data,
                     /*dataOff=*/0);
     size_t off = 0;
@@ -128,13 +136,13 @@ static void getNormalizedData(const ConcatInputSection *isec,
 
 static bool compareData(const ConcatInputSection *ia,
                         const ConcatInputSection *ib) {
-  if (ia->data.size() != ib->data.size() && !isEhFrameSection(ia))
+  if (ia->data.size() != ib->data.size() && !isEhFrameSection(*ia))
     return false;
   if (ia->data == ib->data)
     return true;
-  if (!isFoldableIgnoringRelocatedBytes(ia))
+  if (!isFoldableIgnoringRelocatedBytes(*ia))
     return false;
-  assert(isFoldableIgnoringRelocatedBytes(ib));
+  assert(isFoldableIgnoringRelocatedBytes(*ib));
 
   SmallVector<uint8_t, 64> bufA, bufB;
   getNormalizedData(ia, bufA);
@@ -161,6 +169,9 @@ bool ICF::equalsConstant(const ConcatInputSection *ia,
     if (ra.length != rb.length)
       return false;
     if (ra.offset != rb.offset)
+      return false;
+    // hasAuth follows from the type.
+    if (ra.hasAuth && *ra.getAuthInfo() != *rb.getAuthInfo())
       return false;
     if (isa<Symbol *>(ra.referent) != isa<Symbol *>(rb.referent))
       return false;
@@ -201,8 +212,8 @@ bool ICF::equalsConstant(const ConcatInputSection *ia,
     // relocations to reference identical `keepUnique` functions that will be
     // distinguished later via thunks - so we need to handle this case
     // explicitly.
-    if ((isecA != isecB) && ((isecA->keepUnique && isCodeSection(isecA)) ||
-                             (isecB->keepUnique && isCodeSection(isecB))))
+    if ((isecA != isecB) && ((isecA->keepUnique && isCodeSection(*isecA)) ||
+                             (isecB->keepUnique && isCodeSection(*isecB))))
       return false;
 
     if (isecA->parent != isecB->parent)
@@ -302,6 +313,78 @@ bool ICF::equalsVariable(const ConcatInputSection *ia,
          db->unwindEntry()->icfEqClass[icfPass % 2];
 }
 
+// Hash the relocations and the unwind entry of isec.
+//
+// A reference to a foldable section is recorded as an edge: that section's
+// hash is not final yet, and run() propagates it over the edges. A reference
+// to any other ConcatInputSection contributes its icfEqClass[0], which never
+// changes.
+//
+// Sections that fold must get the same hash, but sections with the same hash
+// are still compared by equalsConstant(), so this need not hash everything
+// that it compares. `parent` is left out: sections with the same contents and
+// relocations are rarely in different output sections. The hash decides the
+// order of the safe_thunks thunks, so it must not depend on pointer values.
+void ICF::hashRelocs(const ConcatInputSection &isec, uint64_t &h,
+                     SmallVectorImpl<uint32_t> &edges) {
+  auto hashSec = [&](const ConcatInputSection *sec) {
+    if (sec->icfEqClass[0] & (1u << 31))
+      edges.push_back(sec->icfEqClass[0] & ~(1u << 31));
+    else
+      h = mix(h, sec->icfEqClass[0]);
+  };
+  for (const Relocation &r : isec.relocs) {
+    h = mix(h, r.type | (r.pcrel << 8) | (r.length << 9));
+    h = mix(h, r.offset);
+    if (const AuthInfo *auth = r.getAuthInfo())
+      h = mix(h, auth->diversity | (auth->key << 16) | (auth->addrDiv << 18));
+    uint64_t addend = r.getAddend();
+
+    // Like equalsConstant(), find the section that the relocation refers to
+    // and the offset within it.
+    auto *sym = dyn_cast_if_present<Symbol *>(r.referent);
+    auto *referent = dyn_cast_if_present<InputSection *>(r.referent);
+    uint64_t value = 0;
+    if (sym) {
+      h = mix(h, sym->kind());
+      auto *d = dyn_cast<Defined>(sym);
+      if (!d) {
+        // ICF runs before Undefined diags
+        assert(isa<Undefined>(sym) || isa<DylibSymbol>(sym));
+        h = mix(h, xxh3_64bits(sym->getName()));
+        h = mix(h, addend);
+        continue;
+      }
+      if (d->isAbsolute()) {
+        h = mix(h, d->value + addend);
+        continue;
+      }
+      referent = d->isec();
+      value = d->value;
+    }
+
+    if (auto *cisec = dyn_cast_if_present<ConcatInputSection>(referent)) {
+      h = mix(h, value + addend);
+      hashSec(cisec);
+    } else if (referent) {
+      // A literal section: hash the offset in the output section. For a
+      // symbol, value + addend may not be a valid offset in the section, so
+      // the addend is hashed separately.
+      h = mix(h, referent->kind());
+      if (sym) {
+        h = mix(h, addend);
+        h = mix(h, referent->getOffset(value));
+      } else {
+        h = mix(h, referent->getOffset(addend));
+      }
+    }
+  }
+  auto hasUnwind = [](Defined *d) { return d->unwindEntry() != nullptr; };
+  const auto *it = llvm::find_if(isec.symbols, hasUnwind);
+  if (it != isec.symbols.end())
+    hashSec((*it)->unwindEntry());
+}
+
 // Find the first InputSection after BEGIN whose equivalence class differs
 size_t ICF::findBoundary(size_t begin, size_t end) {
   uint64_t beginHash = icfInputs[begin]->icfEqClass[icfPass % 2];
@@ -363,7 +446,7 @@ void ICF::applySafeThunksToRange(size_t begin, size_t end) {
     return;
 
   // Skip anything that is not a code section.
-  if (!isCodeSection(masterIsec))
+  if (!isCodeSection(*masterIsec))
     return;
 
   // If the functions we're dealing with are smaller than the thunk size, then
@@ -435,52 +518,85 @@ void ICF::forEachClass(llvm::function_ref<void(size_t, size_t)> func) {
 }
 
 void ICF::run() {
-  // Into each origin-section hash, combine all reloc referent section hashes.
-  for (icfPass = 0; icfPass < 2; ++icfPass) {
-    parallelForEach(icfInputs, [&](ConcatInputSection *isec) {
-      uint32_t hash = isec->icfEqClass[icfPass % 2];
-      for (const Relocation &r : isec->relocs) {
-        if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
-          if (auto *defined = dyn_cast<Defined>(sym)) {
-            if (defined->isec()) {
-              if (auto *referentIsec =
-                      dyn_cast<ConcatInputSection>(defined->isec()))
-                hash += defined->value + referentIsec->icfEqClass[icfPass % 2];
-              else
-                hash += defined->isec()->kind() +
-                        defined->isec()->getOffset(defined->value);
-            } else {
-              hash += defined->value;
-            }
-          } else {
-            // ICF runs before Undefined diags
-            assert(isa<Undefined>(sym) || isa<DylibSymbol>(sym));
-          }
-        }
+  // Until its hash is known, a foldable section's icfEqClass[0] holds its index
+  // in icfInputs with the MSB set. hashRelocs() uses this to tell a reference
+  // to a foldable section, which becomes an edge to that index, from a
+  // reference to any other section.
+  size_t numInputs = icfInputs.size();
+  assert(numInputs <= (1u << 31));
+  parallelFor(0, numInputs, [&](size_t i) {
+    assert(icfInputs[i]->icfEqClass[0] == 0); // don't overwrite a unique ID!
+    icfInputs[i]->icfEqClass[0] = i | (1u << 31);
+  });
+
+  // Hash sections in blocks. An edge is a relocation or unwind entry
+  // referencing a foldable section, recorded as the target's index. Each block
+  // appends its sections' edges to its own buffer; edgeEnd[i] is where
+  // section i's edges end within that buffer.
+  constexpr size_t blockSize = 1024;
+  size_t numBlocks = divideCeil(numInputs, blockSize);
+  SmallVector<uint64_t, 0> hashes(numInputs, llvm::for_overwrite);
+  SmallVector<uint32_t, 0> edgeEnd(numInputs, llvm::for_overwrite);
+  SmallVector<SmallVector<uint32_t, 0>, 0> blockEdges(numBlocks);
+  parallelFor(0, numBlocks, [&](size_t b) {
+    SmallVectorImpl<uint32_t> &edges = blockEdges[b];
+    SmallVector<uint8_t, 64> stackBuf;
+    size_t begin = b * blockSize, end = std::min(begin + blockSize, numInputs);
+    for (size_t i = begin; i != end; ++i) {
+      const ConcatInputSection *isec = icfInputs[i];
+      uint64_t h;
+      if (isFoldableIgnoringRelocatedBytes(*isec)) {
+        getNormalizedData(isec, stackBuf);
+        h = xxh3_64bits(stackBuf);
+      } else {
+        h = xxh3_64bits(isec->data);
       }
-      // Set MSB to 1 to avoid collisions with non-hashed classes.
-      isec->icfEqClass[(icfPass + 1) % 2] = hash | (1ull << 31);
+      hashRelocs(*isec, h, edges);
+      hashes[i] = h;
+      edgeEnd[i] = edges.size();
+    }
+  });
+
+  // Propagate hashes over edges for 7 rounds. Each round saves up to one
+  // segregate() pass. With 7 rounds, Chromium needs three passes.
+  SmallVector<uint64_t, 0> nextHashes(numInputs, llvm::for_overwrite);
+  for (int round = 7; round--;) {
+    parallelFor(0, numBlocks, [&](size_t b) {
+      ArrayRef<uint32_t> edges = blockEdges[b];
+      size_t begin = b * blockSize,
+             end = std::min(begin + blockSize, numInputs), j = 0;
+      for (size_t i = begin; i != end; ++i) {
+        uint64_t h = hashes[i];
+        for (size_t e = edgeEnd[i]; j != e; ++j)
+          h = mix(h, hashes[edges[j]]);
+        nextHashes[i] = h;
+      }
     });
+    std::swap(hashes, nextHashes);
   }
+
   const bool useSafeThunks = config->icfLevel == ICFLevel::safe_thunks;
   // Sort by icfEqClass so that inputs in the same equivalence class are
   // consecutive. When using safe_thunks, also sort by keepUnique (descending)
   // within a class. This guarantees that within an equivalence class, the
   // keepUnique inputs are always first. The index in the low bits keeps the
   // order stable.
-  assert(icfInputs.size() <= (1u << 31));
-  SmallVector<uint64_t, 0> keys(icfInputs.size());
-  parallelFor(0, icfInputs.size(), [&](size_t i) {
-    uint64_t key = uint64_t(icfInputs[i]->icfEqClass[0]) << 32 | i;
+  SmallVector<uint64_t, 0> keys(numInputs, llvm::for_overwrite);
+  parallelFor(0, numInputs, [&](size_t i) {
+    // mix()'s low bits depend only on the inputs' low bits. Fold the high half,
+    // and set MSB to 1 to avoid collisions with non-hash classes.
+    uint32_t h = (hashes[i] ^ hashes[i] >> 32) | (1u << 31);
+    icfInputs[i]->icfEqClass[0] = h;
+    uint64_t key = uint64_t(h) << 32 | i;
     if (useSafeThunks && !icfInputs[i]->keepUnique)
       key |= 1u << 31;
     keys[i] = key;
   });
   parallelSort(keys.begin(), keys.end());
-  std::vector<ConcatInputSection *> sorted;
-  sorted.reserve(keys.size());
-  for (uint64_t k : keys)
-    sorted.push_back(icfInputs[k & ((1u << 31) - 1)]);
+  std::vector<ConcatInputSection *> sorted(numInputs);
+  parallelFor(0, numInputs, [&](size_t i) {
+    sorted[i] = icfInputs[keys[i] & ((1u << 31) - 1)];
+  });
   icfInputs = std::move(sorted);
   forEachClass([&](size_t begin, size_t end) {
     segregate(begin, end, &ICF::equalsConstant);
@@ -517,7 +633,7 @@ void ICF::run() {
     ConcatInputSection *beginIsec = icfInputs[begin];
     for (size_t i = begin + 1; i < end; ++i) {
       // Skip keepUnique inputs when using safe_thunks (already handled above)
-      if (useSafeThunks && isCodeSection(beginIsec) &&
+      if (useSafeThunks && isCodeSection(*beginIsec) &&
           icfInputs[i]->keepUnique) {
         // Assert keepUnique sections are either small or replaced with thunks.
         assert(!icfInputs[i]->live ||
@@ -613,7 +729,7 @@ Defined *macho::getBodyForThunkFoldedSym(Defined *foldedSym) {
     // For branch extension thunks, follow relocations to get the original body
     InputSection *thunk = bodySym->isec();
     assert(thunk && !thunk->relocs.empty());
-    const Relocation &r = thunk->relocs.front();
+    const Relocation &r = thunk->relocs[0];
     assert(r.getAddend() == 0);
     bodySym = cast<Defined>(cast<Symbol *>(r.referent));
     assert(!bodySym->branchExtensionThunk);
@@ -627,8 +743,9 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
   // hashes of InputSection::data for the ConcatOutputSection::inputs and all
   // sections referenced by their relocs. We could recursively traverse the
   // relocs to find every referenced InputSection, but that precludes easy
-  // parallelization. Therefore, we hash every InputSection here where we have
-  // them all accessible as simple vectors.
+  // parallelization. Therefore, we collect every foldable InputSection here
+  // where we have them all accessible as simple vectors, and ICF::run() hashes
+  // them.
 
   // If an InputSection is ineligible for ICF, we give it a unique ID to force
   // it into an unfoldable singleton equivalence class.  Begin the unique-ID
@@ -642,15 +759,15 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
   // Reset the thunk counter for each run of ICF.
   icfThunkCounter = 0;
   for (ConcatInputSection *isec : inputSections) {
-    bool isUnconditionallyCoalescedData = isCfStringSection(isec) ||
-                                          isClassRefsSection(isec) ||
-                                          isSelRefsSection(isec);
+    bool isUnconditionallyCoalescedData = isCfStringSection(*isec) ||
+                                          isClassRefsSection(*isec) ||
+                                          isSelRefsSection(*isec);
     // NOTE: __objc_selrefs is typically marked as no_dead_strip by MC, but we
     // can still fold it.
-    bool hasFoldableFlags = (isSelRefsSection(isec) ||
+    bool hasFoldableFlags = (isSelRefsSection(*isec) ||
                              sectionType(isec->getFlags()) == MachO::S_REGULAR);
 
-    bool isCodeSec = isCodeSection(isec);
+    bool isCodeSec = isCodeSection(*isec);
 
     // Determine whether keepUnique forbids folding this section.
     //   - __cfstring / __objc_classrefs / __objc_selrefs always fold
@@ -668,14 +785,14 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
         !isec->keepUnique || isUnconditionallyCoalescedData || isSafeThunksCode;
 
     // FIXME: consider non-code __text sections as foldable?
-    bool isFoldable = (!onlyCfStrings || isCfStringSection(isec)) &&
-                      (isCodeSec || isFoldableIgnoringRelocatedBytes(isec)) &&
+    bool isFoldable = (!onlyCfStrings || isCfStringSection(*isec)) &&
+                      (isCodeSec || isFoldableIgnoringRelocatedBytes(*isec)) &&
                       keepUniqueAllowsFolding && !isec->hasAltEntry &&
                       !isec->shouldOmitFromOutput() && hasFoldableFlags;
     // Check __eh_frame before isFoldable: `ld -r` output marks it S_REGULAR
     // instead of S_COALESCED, so it can pass hasFoldableFlags, which would
     // collect its FDEs a second time.
-    if (isEhFrameSection(isec)) {
+    if (isEhFrameSection(*isec)) {
       // __eh_frame contains two types of records: FDEs and CIEs.
       // Functions point to FDEs, which are collected below via unwindEntry().
       // CIEs are shared headers and are not attached to individual functions.
@@ -694,21 +811,11 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
       isec->icfEqClass[0] = ++icfUniqueID;
     }
   }
-  parallelForEach(foldable, [](ConcatInputSection *isec) {
-    assert(isec->icfEqClass[0] == 0); // don't overwrite a unique ID!
-    uint64_t hash;
-    if (isFoldableIgnoringRelocatedBytes(isec)) {
-      SmallVector<uint8_t, 64> stackBuf;
-      getNormalizedData(isec, stackBuf);
-      hash = xxh3_64bits(stackBuf);
-    } else {
-      hash = xxh3_64bits(isec->data);
-    }
-    // Turn-on the top bit to guarantee that valid hashes have no collisions
-    // with the small-integer unique IDs for ICF-ineligible sections
-    isec->icfEqClass[0] = hash | (1ull << 31);
-  });
-  // Now that every input section is either hashed or marked as unique, run the
-  // segregation algorithm to detect foldable subsections.
+  // ICF::run() sets the MSB of a foldable section's icfEqClass[0] to keep it
+  // apart from the unique IDs.
+  assert(icfUniqueID < (1u << 31));
+  // Now that every input section is either in foldable or marked as unique,
+  // hash the foldable ones and run the segregation algorithm to detect foldable
+  // subsections.
   ICF(foldable).run();
 }

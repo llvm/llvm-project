@@ -7,8 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CodeGenUtils/TargetUtils.h"
+#include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/Expr.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/Builtins.h"
@@ -147,6 +149,48 @@ bool isAAPCS(const TargetInfo &TargetInfo) {
 }
 
 //===----------------------------------------------------------------------===//
+// X86
+//===----------------------------------------------------------------------===//
+
+// Many of MSVC builtins are on x64, ARM and AArch64; to avoid repeating code,
+// we handle them here.
+std::optional<MSVCIntrin> translateX86ToMsvcIntrin(unsigned BuiltinID) {
+  switch (BuiltinID) {
+  default:
+    return std::nullopt;
+  case clang::X86::BI_BitScanForward:
+  case clang::X86::BI_BitScanForward64:
+    return MSVCIntrin::_BitScanForward;
+  case clang::X86::BI_BitScanReverse:
+  case clang::X86::BI_BitScanReverse64:
+    return MSVCIntrin::_BitScanReverse;
+  case clang::X86::BI_InterlockedAnd64:
+    return MSVCIntrin::_InterlockedAnd;
+  case clang::X86::BI_InterlockedCompareExchange128:
+    return MSVCIntrin::_InterlockedCompareExchange128;
+  case clang::X86::BI_InterlockedExchange64:
+    return MSVCIntrin::_InterlockedExchange;
+  case clang::X86::BI_InterlockedExchangeAdd64:
+    return MSVCIntrin::_InterlockedExchangeAdd;
+  case clang::X86::BI_InterlockedExchangeSub64:
+    return MSVCIntrin::_InterlockedExchangeSub;
+  case clang::X86::BI_InterlockedOr64:
+    return MSVCIntrin::_InterlockedOr;
+  case clang::X86::BI_InterlockedXor64:
+    return MSVCIntrin::_InterlockedXor;
+  case clang::X86::BI_InterlockedDecrement64:
+    return MSVCIntrin::_InterlockedDecrement;
+  case clang::X86::BI_InterlockedIncrement64:
+    return MSVCIntrin::_InterlockedIncrement;
+  case clang::X86::BI_ReadWriteBarrier:
+  case clang::X86::BI_ReadBarrier:
+  case clang::X86::BI_WriteBarrier:
+    return MSVCIntrin::_ReadWriteBarrier;
+  }
+  llvm_unreachable("must return from switch");
+}
+
+//===----------------------------------------------------------------------===//
 // AMDGPU
 //===----------------------------------------------------------------------===//
 
@@ -181,6 +225,17 @@ bool spirNullPointerNeedsGenericCast(QualType QT, const llvm::Triple &Triple) {
   // function pointers to/from the generic AS.
   return !(Triple.isSPIRV() && isTargetAddressSpace(AS) &&
            toTargetAddressSpace(AS) == SPIRVCodeSectionINTELAddrSpace);
+}
+
+unsigned getAMDGCNSPIRVMaxWorkGroupSize(const FunctionDecl *FD) {
+  const ASTContext &Ctx = FD->getASTContext();
+  if (const auto *FlatWGS = FD->getAttr<AMDGPUFlatWorkGroupSizeAttr>())
+    return FlatWGS->getMax()->EvaluateKnownConstInt(Ctx).getExtValue();
+  if (const auto *LB = FD->getAttr<CUDALaunchBoundsAttr>())
+    if (uint64_t MaxThreads =
+            LB->getMaxThreads()->EvaluateKnownConstInt(Ctx).getExtValue())
+      return MaxThreads;
+  return Ctx.getLangOpts().GPUMaxThreadsPerBlock;
 }
 
 } // namespace clang::CodeGenUtils

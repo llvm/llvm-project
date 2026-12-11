@@ -25,10 +25,8 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/Allocator.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_REDUCTIONTREEPASS
 #include "mlir/Reducer/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

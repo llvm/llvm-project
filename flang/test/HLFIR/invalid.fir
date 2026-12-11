@@ -306,6 +306,13 @@ func.func @bad_concat_4(%arg0: !fir.ref<!fir.char<1,30>>) {
 }
 
 // -----
+func.func @bad_char_trim(%arg0: !fir.ref<!fir.box<!fir.ptr<!fir.char<1,?>>>>) {
+  // expected-error@+1 {{'hlfir.char_trim' op operand #0 must be any character scalar type, but got '!fir.ref<!fir.box<!fir.ptr<!fir.char<1,?>>>>'}}
+  %0 = hlfir.char_trim %arg0 : (!fir.ref<!fir.box<!fir.ptr<!fir.char<1,?>>>>) -> !hlfir.expr<!fir.char<1,?>>
+  return
+}
+
+// -----
 func.func @bad_cmpchar_1(%arg0: !fir.ref<!fir.char<1,10>>, %arg1: !fir.ref<!fir.char<2,10>>) {
   // expected-error@+1 {{'hlfir.cmpchar' op character arguments must have the same KIND}}
   %0 = hlfir.cmpchar ne %arg0  %arg1 : (!fir.ref<!fir.char<1,10>>, !fir.ref<!fir.char<2,10>>) -> i1
@@ -1496,6 +1503,62 @@ func.func @bad_reshape(%arg0: !hlfir.expr<?x!fir.type<whatever>?>, %arg1: !hlfir
 func.func @bad_reshape(%arg0: !hlfir.expr<?x!fir.type<whatever>>, %arg1: !hlfir.expr<1xi32>) {
   // expected-error@+1 {{'hlfir.reshape' op ARRAY must be polymorphic iff result is polymorphic}}
   %0 = hlfir.reshape %arg0 %arg1 : (!hlfir.expr<?x!fir.type<whatever>>, !hlfir.expr<1xi32>) -> !hlfir.expr<?x!fir.type<whatever>?>
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: !fir.ref<i64>, %arg1: !fir.ref<f64>) {
+  // expected-error@+1 {{'hlfir.transfer' op MOLD and the result must have the same element type}}
+  %0 = hlfir.transfer %arg0, %arg1 : (!fir.ref<i64>, !fir.ref<f64>) -> i64
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: !fir.ref<i64>, %arg1: !fir.class<!fir.type<whatever>>) {
+  // expected-error@+1 {{'hlfir.transfer' op the result must be polymorphic if and only if MOLD is polymorphic}}
+  %0 = hlfir.transfer %arg0, %arg1 : (!fir.ref<i64>, !fir.class<!fir.type<whatever>>) -> !hlfir.expr<!fir.type<whatever>>
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: !fir.ref<!fir.box<!fir.ptr<i64>>>, %arg1: !fir.ref<f64>) {
+  // expected-error@+1 {{'hlfir.transfer' op SOURCE and MOLD must not be descriptor addresses}}
+  %0 = hlfir.transfer %arg0, %arg1 : (!fir.ref<!fir.box<!fir.ptr<i64>>>, !fir.ref<f64>) -> f64
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: !fir.ref<i64>, %arg1: !fir.ref<i32>) {
+  // expected-error@+1 {{'hlfir.transfer' op result must be a scalar when MOLD is a scalar and SIZE is absent}}
+  %0 = hlfir.transfer %arg0, %arg1 : (!fir.ref<i64>, !fir.ref<i32>) -> !hlfir.expr<?xi32>
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: !fir.ref<i64>, %arg1: !fir.ref<!fir.array<2xi32>>) {
+  // expected-error@+1 {{'hlfir.transfer' op result must be an array of rank 1 when MOLD is an array or SIZE is present}}
+  %0 = hlfir.transfer %arg0, %arg1 : (!fir.ref<i64>, !fir.ref<!fir.array<2xi32>>) -> i32
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: !fir.ref<i64>, %arg1: !fir.ref<i32>, %arg2: i64) {
+  // expected-error@+1 {{'hlfir.transfer' op result must be an array of rank 1 when MOLD is an array or SIZE is present}}
+  %0 = hlfir.transfer %arg0, %arg1 size %arg2 : (!fir.ref<i64>, !fir.ref<i32>, i64) -> !hlfir.expr<?x?xi32>
+  return
+}
+
+// -----
+
+func.func @bad_transfer(%arg0: i1, %arg1: !fir.ref<f32>) {
+  // expected-error@+1 {{'hlfir.transfer' op SOURCE and MOLD must not be i1 values}}
+  %0 = hlfir.transfer %arg0, %arg1 : (i1, !fir.ref<f32>) -> f32
   return
 }
 

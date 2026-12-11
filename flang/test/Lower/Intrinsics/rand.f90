@@ -38,3 +38,15 @@ subroutine test_rand()
   ! CHECK: hlfir.assign %[[VAL_4]] to %[[VAL_1]]#0 : f32, !fir.ref<f32>
   ! CHECK: return
 end subroutine test_rand
+
+! IRAND is not simple, so SIZE takes the extent the array got and does not
+! call IRAND again.
+! CHECK-LABEL: func @_QPtest_irand_bound(
+subroutine test_irand_bound(n)
+  integer :: n
+  real :: a(mod(irand(), 1000) + 1)
+  n = size(a)
+  ! CHECK: fir.call @_FortranAIrand(
+  ! CHECK-NOT: fir.call @_FortranAIrand(
+  ! CHECK: return
+end subroutine test_irand_bound
