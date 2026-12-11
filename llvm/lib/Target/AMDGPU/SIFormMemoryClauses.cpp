@@ -94,13 +94,13 @@ static bool isSMEMClauseInst(const MachineInstr &MI) {
   return SIInstrInfo::isSMRD(MI);
 }
 
-// There no sense to create store clauses, they do not define anything,
-// thus there is nothing to set early-clobber.
+// There is no sense in creating store or prefetch clauses: they do not define
+// anything, so there is nothing to set early-clobber.
 static bool isValidClauseInst(const MachineInstr &MI, bool IsVMEMClause) {
   assert(!MI.isDebugInstr() && "debug instructions should not reach here");
   if (MI.isBundled())
     return false;
-  if (!MI.mayLoad() || MI.mayStore())
+  if (!MI.mayLoad() || MI.mayStore() || MI.getNumExplicitDefs() == 0)
     return false;
   if (SIInstrInfo::isAtomic(MI))
     return false;

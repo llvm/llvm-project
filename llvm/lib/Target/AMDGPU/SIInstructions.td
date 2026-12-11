@@ -1503,13 +1503,13 @@ def : GCNPat<
 
 let SubtargetPredicate = HasSmemPrefetchInsts in {
   def : GCNPat <
-    (int_amdgcn_s_prefetch_inst (i64 tblockaddress:$ptr), imm:$len),
+    (SIs_prefetch (i64 tblockaddress:$ptr), imm:$len, i32imm_zero),
     (S_PREFETCH_INST (SI_PC_ADD_REL_OFFSET64 tblockaddress:$ptr), 0,
                      (i32 SGPR_NULL), (as_i8timm $len))
   >;
 
   def : GCNPat <
-    (int_amdgcn_s_prefetch_inst (i64 tblockaddress:$ptr), (i32 SReg_32:$len)),
+    (SIs_prefetch (i64 tblockaddress:$ptr), (i32 SReg_32:$len), i32imm_zero),
     (S_PREFETCH_INST (SI_PC_ADD_REL_OFFSET64 tblockaddress:$ptr), 0, $len, 0)
   >;
 } // End let SubtargetPredicate = HasSmemPrefetchInsts
@@ -5090,15 +5090,22 @@ def G_AMDGPU_S_BUFFER_LOAD_UBYTE : SBufferLoadInstruction;
 def G_AMDGPU_S_BUFFER_LOAD_SSHORT : SBufferLoadInstruction;
 def G_AMDGPU_S_BUFFER_LOAD_USHORT : SBufferLoadInstruction;
 
-class SBufferPrefetchInstruction : AMDGPUGenericInstruction {
+// Like the prefetch instructions, the generic prefetches read memory and have
+// side effects, but do not store.
+class PrefetchGenericInstruction<dag ins> : AMDGPUGenericInstruction {
   let OutOperandList = (outs);
-  let InOperandList = (ins type0:$rsrc, untyped_imm_0:$offset, type1:$len);
-  let hasSideEffects = 0;
+  let InOperandList = ins;
+  let hasSideEffects = 1;
   let mayLoad = 1;
-  let mayStore = 1;
+  let mayStore = 0;
 }
 
-def G_AMDGPU_S_BUFFER_PREFETCH : SBufferPrefetchInstruction;
+def G_AMDGPU_S_BUFFER_PREFETCH : PrefetchGenericInstruction<
+  (ins type0:$rsrc, untyped_imm_0:$offset, type1:$len)>;
+def G_AMDGPU_FLAT_PREFETCH : PrefetchGenericInstruction<
+  (ins ptype0:$ptr, untyped_imm_0:$cpol)>;
+def G_AMDGPU_S_PREFETCH : PrefetchGenericInstruction<
+  (ins ptype0:$ptr, type1:$len, untyped_imm_0:$cachetype)>;
 
 def G_AMDGPU_S_MUL_U64_U32 : AMDGPUGenericInstruction {
   let OutOperandList = (outs type0:$dst);

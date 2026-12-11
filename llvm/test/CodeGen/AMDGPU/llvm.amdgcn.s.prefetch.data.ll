@@ -634,6 +634,156 @@ entry:
   ret float %ret
 }
 
+; A scalar prefetch runs even when no lane is active, so the branch around it is
+; kept.
+define amdgpu_ps void @prefetch_data_divergent_branch(ptr addrspace(4) inreg %ptr, i32 %x) {
+; GCN-LABEL: prefetch_data_divergent_branch:
+; GCN:       ; %bb.0: ; %entry
+; GCN-NEXT:    s_mov_b32 s2, exec_lo
+; GCN-NEXT:    v_cmpx_eq_u32_e32 0, v0
+; GCN-NEXT:    s_cbranch_execz .LBB14_2
+; GCN-NEXT:  ; %bb.1: ; %if
+; GCN-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
+; GCN-NEXT:  .LBB14_2: ; %end
+; GCN-NEXT:    s_endpgm
+;
+; GFX1250-SDAG-LABEL: prefetch_data_divergent_branch:
+; GFX1250-SDAG:       ; %bb.0: ; %entry
+; GFX1250-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-SDAG-NEXT:    v_cmpx_eq_u32_e32 0, v0
+; GFX1250-SDAG-NEXT:    s_cbranch_execz .LBB14_2
+; GFX1250-SDAG-NEXT:  ; %bb.1: ; %if
+; GFX1250-SDAG-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
+; GFX1250-SDAG-NEXT:  .LBB14_2: ; %end
+; GFX1250-SDAG-NEXT:    s_endpgm
+;
+; GFX1250-GISEL-LABEL: prefetch_data_divergent_branch:
+; GFX1250-GISEL:       ; %bb.0: ; %entry
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1250-GISEL-NEXT:    v_cmpx_eq_u32_e32 0, v0
+; GFX1250-GISEL-NEXT:    s_cbranch_execz .LBB14_2
+; GFX1250-GISEL-NEXT:  ; %bb.1: ; %if
+; GFX1250-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
+; GFX1250-GISEL-NEXT:  .LBB14_2: ; %end
+; GFX1250-GISEL-NEXT:    s_endpgm
+;
+; GFX1310-SDAG-LABEL: prefetch_data_divergent_branch:
+; GFX1310-SDAG:       ; %bb.0: ; %entry
+; GFX1310-SDAG-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1310-SDAG-NEXT:    v_cmpx_eq_u32_e32 0, v0
+; GFX1310-SDAG-NEXT:    s_cbranch_execz .LBB14_2
+; GFX1310-SDAG-NEXT:  ; %bb.1: ; %if
+; GFX1310-SDAG-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
+; GFX1310-SDAG-NEXT:  .LBB14_2: ; %end
+; GFX1310-SDAG-NEXT:    s_endpgm
+;
+; GFX1310-GISEL-LABEL: prefetch_data_divergent_branch:
+; GFX1310-GISEL:       ; %bb.0: ; %entry
+; GFX1310-GISEL-NEXT:    s_mov_b32 s2, exec_lo
+; GFX1310-GISEL-NEXT:    v_cmpx_eq_u32_e32 0, v0
+; GFX1310-GISEL-NEXT:    s_cbranch_execz .LBB14_2
+; GFX1310-GISEL-NEXT:  ; %bb.1: ; %if
+; GFX1310-GISEL-NEXT:    s_prefetch_data s[0:1], 0x0, null, 0
+; GFX1310-GISEL-NEXT:  .LBB14_2: ; %end
+; GFX1310-GISEL-NEXT:    s_endpgm
+entry:
+  %cond = icmp eq i32 %x, 0
+  br i1 %cond, label %if, label %end
+
+if:
+  tail call void @llvm.amdgcn.s.prefetch.data.p4(ptr addrspace(4) %ptr, i32 0)
+  br label %end
+
+end:
+  ret void
+}
+
+; A prefetch still starts a new soft clause after a load.
+define amdgpu_ps i32 @load_prefetch_data_load(ptr addrspace(4) inreg %p, ptr addrspace(4) inreg %q) {
+; SDAG-LABEL: load_prefetch_data_load:
+; SDAG:       ; %bb.0: ; %entry
+; SDAG-NEXT:    s_prefetch_data s[2:3], 0x0, null, 0
+; SDAG-NEXT:    s_clause 0x1
+; SDAG-NEXT:    s_load_b32 s2, s[0:1], 0x0
+; SDAG-NEXT:    s_load_b32 s0, s[0:1], 0x10
+; SDAG-NEXT:    s_wait_kmcnt 0x0
+; SDAG-NEXT:    s_add_co_i32 s0, s2, s0
+; SDAG-NEXT:    ; return to shader part epilog
+;
+; GISEL-LABEL: load_prefetch_data_load:
+; GISEL:       ; %bb.0: ; %entry
+; GISEL-NEXT:    s_load_b32 s4, s[0:1], 0x0
+; GISEL-NEXT:    s_prefetch_data s[2:3], 0x0, null, 0
+; GISEL-NEXT:    s_load_b32 s0, s[0:1], 0x10
+; GISEL-NEXT:    s_wait_kmcnt 0x0
+; GISEL-NEXT:    s_add_co_i32 s0, s4, s0
+; GISEL-NEXT:    ; return to shader part epilog
+;
+; GFX1250-SDAG-LABEL: load_prefetch_data_load:
+; GFX1250-SDAG:       ; %bb.0: ; %entry
+; GFX1250-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_prefetch_data s[2:3], 0x0, null, 0
+; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
+; GFX1250-SDAG-NEXT:    s_clause 0x1
+; GFX1250-SDAG-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
+; GFX1250-SDAG-NEXT:    s_load_b32 s3, s[0:1], 0x10 nv
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    s_add_co_i32 s0, s2, s3
+; GFX1250-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX1250-GISEL-LABEL: load_prefetch_data_load:
+; GFX1250-GISEL:       ; %bb.0: ; %entry
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_load_b32 s4, s[0:1], 0x0 nv
+; GFX1250-GISEL-NEXT:    s_nop 0
+; GFX1250-GISEL-NEXT:    s_prefetch_data s[2:3], 0x0, null, 0
+; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
+; GFX1250-GISEL-NEXT:    s_load_b32 s0, s[0:1], 0x10 nv
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    s_add_co_i32 s0, s4, s0
+; GFX1250-GISEL-NEXT:    ; return to shader part epilog
+;
+; GFX1310-SDAG-LABEL: load_prefetch_data_load:
+; GFX1310-SDAG:       ; %bb.0: ; %entry
+; GFX1310-SDAG-NEXT:    s_prefetch_data s[2:3], 0x0, null, 0
+; GFX1310-SDAG-NEXT:    s_clause 0x1
+; GFX1310-SDAG-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
+; GFX1310-SDAG-NEXT:    s_load_b32 s0, s[0:1], 0x10 nv
+; GFX1310-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1310-SDAG-NEXT:    s_add_co_i32 s0, s2, s0
+; GFX1310-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX1310-GISEL-LABEL: load_prefetch_data_load:
+; GFX1310-GISEL:       ; %bb.0: ; %entry
+; GFX1310-GISEL-NEXT:    s_load_b32 s4, s[0:1], 0x0 nv
+; GFX1310-GISEL-NEXT:    s_prefetch_data s[2:3], 0x0, null, 0
+; GFX1310-GISEL-NEXT:    s_load_b32 s0, s[0:1], 0x10 nv
+; GFX1310-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1310-GISEL-NEXT:    s_add_co_i32 s0, s4, s0
+; GFX1310-GISEL-NEXT:    ; return to shader part epilog
+entry:
+  %v = load i32, ptr addrspace(4) %p
+  tail call void @llvm.amdgcn.s.prefetch.data.p4(ptr addrspace(4) %q, i32 0)
+  %g = getelementptr i32, ptr addrspace(4) %p, i64 4
+  %w = load i32, ptr addrspace(4) %g
+  %s = add i32 %v, %w
+  ret i32 %s
+}
+
 declare void @llvm.amdgcn.s.prefetch.data.p4(ptr addrspace(4) %ptr, i32 %len)
 declare void @llvm.amdgcn.s.prefetch.data.p1(ptr addrspace(1) %ptr, i32 %len)
 declare void @llvm.amdgcn.s.prefetch.data.p0(ptr %ptr, i32 %len)

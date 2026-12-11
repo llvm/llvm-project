@@ -1337,8 +1337,8 @@ int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
 
   // We need to make sure not to put loads and stores in the same clause if they
   // use the same address. For now, just start a new clause whenever we see a
-  // store.
-  if (MEM->mayStore())
+  // store or a prefetch.
+  if (MEM->mayStore() || SIInstrInfo::isPrefetch(*MEM))
     return 1;
 
   addClauseInst(*MEM);
