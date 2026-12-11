@@ -137,6 +137,28 @@ Operation *cir::CIRDialect::materializeConstant(mlir::OpBuilder &builder,
                                  mlir::cast<mlir::TypedAttr>(value));
 }
 
+void cir::setUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  op->setAttr(CIRDialect::getAttrName(kind),
+              mlir::UnitAttr::get(op->getContext()));
+}
+
+void cir::setUnitAttr(mlir::NamedAttrList &attrs, mlir::MLIRContext *ctx,
+                      UnitAttrKind kind) {
+  attrs.set(CIRDialect::getAttrName(kind), mlir::UnitAttr::get(ctx));
+}
+
+bool cir::hasUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  return op->hasAttr(CIRDialect::getAttrName(kind));
+}
+
+void cir::removeUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  op->removeAttr(CIRDialect::getAttrName(kind));
+}
+
+void cir::removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind) {
+  attrs.erase(CIRDialect::getAttrName(kind));
+}
+
 static bool isOpenCLVersionAttrName(StringRef attrName) {
   return attrName == CIRDialect::getOpenCLVersionAttrName() ||
          attrName == CIRDialect::getOpenCLCXXVersionAttrName() ||
@@ -1716,16 +1738,14 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
                             *cir::symbolizeTailCallKind(tailCallKindKeyword)));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
-    result.addAttribute(CIRDialect::getNoThrowAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(), UnitAttrKind::NoThrow);
 
   if (parser.parseOptionalKeyword("nounwind").succeeded())
-    result.addAttribute(CIRDialect::getNoUnwindAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(), UnitAttrKind::NoUnwind);
 
   if (parser.parseOptionalKeyword("willreturn").succeeded())
-    result.addAttribute(CIRDialect::getWillReturnAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(),
+                UnitAttrKind::WillReturn);
 
   llvm::SMLoc attrsLoc = parser.getCurrentLocation();
   if (parser.parseOptionalAttrDict(result.attributes))
@@ -1830,10 +1850,10 @@ static void printCallCommon(mlir::Operation *op,
   if (isNothrow)
     printer << " nothrow";
 
-  if (op->hasAttr(CIRDialect::getNoUnwindAttrName()))
+  if (hasUnitAttr(op, UnitAttrKind::NoUnwind))
     printer << " nounwind";
 
-  if (op->hasAttr(CIRDialect::getWillReturnAttrName()))
+  if (hasUnitAttr(op, UnitAttrKind::WillReturn))
     printer << " willreturn";
 
   llvm::StringRef elidedAttrs[] = {
@@ -6233,7 +6253,7 @@ LogicalResult cir::ConstructCatchParamOp::verifySymbolUses(
     return emitOpError("'")
            << *getCopyFn() << "' does not reference a valid cir.func";
 
-  if (!fn->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName()))
+  if (!cir::hasUnitAttr(fn, cir::UnitAttrKind::CatchCopyThunk))
     return emitOpError("catch-init copy_fn must be tagged with the ")
            << cir::CIRDialect::getCatchCopyThunkAttrName() << " attribute";
 

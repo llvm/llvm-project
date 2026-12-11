@@ -3620,8 +3620,7 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   if (funcDecl->isReplaceableGlobalAllocationFunction()) {
     // A replaceable global allocation function does not act like a builtin by
     // default, only if it is invoked by a new-expression or delete-expression.
-    func->setAttr(cir::CIRDialect::getNoBuiltinAttrName(),
-                  mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(func, cir::UnitAttrKind::NoBuiltin);
   }
 
   if (isa<CXXConstructorDecl>(funcDecl) || isa<CXXDestructorDecl>(funcDecl))
@@ -3640,8 +3639,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   assert(!cir::MissingFeatures::stackProtector());
 
   if (!CodeGenUtils::hasUnwindExceptions(langOpts))
-    f->setAttr(cir::CIRDialect::getNoThrowAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::NoThrow);
 
   std::optional<cir::InlineKind> existingInlineKind = f.getInlineKind();
   bool isNoInline =
@@ -3665,16 +3663,13 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   // Handle SME attributes that apply to function definitions, rather than to
   // function prototypes.
   if (decl->hasAttr<ArmLocallyStreamingAttr>())
-    f->setAttr(cir::CIRDialect::getAArch64PStateSMBodyAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::AArch64PStateSMBody);
 
   if (const auto *armNew = decl->getAttr<ArmNewAttr>()) {
     if (armNew->isNewZA())
-      f->setAttr(cir::CIRDialect::getAArch64NewZAAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::AArch64NewZA);
     if (armNew->isNewZT0())
-      f->setAttr(cir::CIRDialect::getAArch64NewZT0AttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::AArch64NewZT0);
   }
   assert(!cir::MissingFeatures::hlsl());
 
@@ -3690,8 +3685,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   if ((shouldAddOptNone || decl->hasAttr<OptimizeNoneAttr>()) &&
       !isAlwaysInline) {
     // Add optnone, but do so only if the function isn't always_inline.
-    f->setAttr(cir::CIRDialect::getOptNoneAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::OptNone);
 
     // OptimizeNone implies noinline; we should not be inlining such functions.
     f.setInlineKind(cir::InlineKind::NoInline);
@@ -3699,20 +3693,17 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     // We still need to handle naked functions even though optnone subsumes
     // much of their semantics.
     if (decl->hasAttr<NakedAttr>())
-      f->setAttr(cir::CIRDialect::getNakedAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Naked);
 
     // OptimizeNone wins over OptimizeForSize and MinSize.
-    f->removeAttr(cir::CIRDialect::getOptimizeForSizeAttrName());
-    f->removeAttr(cir::CIRDialect::getMinSizeAttrName());
+    cir::removeUnitAttr(f, cir::UnitAttrKind::OptimizeForSize);
+    cir::removeUnitAttr(f, cir::UnitAttrKind::MinSize);
   } else if (decl->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
-    f->setAttr(cir::CIRDialect::getNakedAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::Naked);
     f.setInlineKind(cir::InlineKind::NoInline);
   } else if (decl->hasAttr<NoDuplicateAttr>()) {
-    f->setAttr(cir::CIRDialect::getNoDuplicatesAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::NoDuplicates);
   } else if (decl->hasAttr<NoInlineAttr>() && !isAlwaysInline) {
     // Add noinline if the function isn't always_inline.
     f.setInlineKind(cir::InlineKind::NoInline);
@@ -3759,20 +3750,16 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   if (!decl->hasAttr<OptimizeNoneAttr>()) {
     if (decl->hasAttr<ColdAttr>()) {
       if (!shouldAddOptNone)
-        f->setAttr(cir::CIRDialect::getOptimizeForSizeAttrName(),
-                   mlir::UnitAttr::get(&getMLIRContext()));
+        cir::setUnitAttr(f, cir::UnitAttrKind::OptimizeForSize);
 
-      f->setAttr(cir::CIRDialect::getColdAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Cold);
     }
 
     if (decl->hasAttr<HotAttr>())
-      f->setAttr(cir::CIRDialect::getHotAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Hot);
 
     if (decl->hasAttr<MinSizeAttr>())
-      f->setAttr(cir::CIRDialect::getMinSizeAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::MinSize);
   }
 
   // An inline function or template instantiation defined in the main source
@@ -3785,8 +3772,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     // the template's definition, not instantiation.
     bool inMainFile = sm.isInMainFile(decl->getLocation());
     if (fd && (fd->isInlined() || fd->isTemplateInstantiation()) && inMainFile)
-      f->setAttr(cir::CIRDialect::getLikelyModuleLocalAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::LikelyModuleLocal);
   }
 
   std::optional<uint64_t> explicitAlignment;
@@ -4268,8 +4254,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
   if (assumeConvergent)
     errorNYI("createRuntimeFunction: assumeConvergent");
 
-  extraAttrs.set(cir::CIRDialect::getRuntimeFuncAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+  getBuilder().setUnitAttr(extraAttrs, cir::UnitAttrKind::RuntimeFunc);
   cir::FuncOp entry = getOrCreateCIRFunction(name, ty, GlobalDecl(),
                                              /*forVtable=*/false, extraAttrs);
 

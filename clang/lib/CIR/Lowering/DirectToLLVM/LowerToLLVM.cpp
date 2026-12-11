@@ -578,9 +578,9 @@ static void convertCallEffects(mlir::Operation *callOp, bool isNothrow,
   // CIR spells two separate cannot-unwind facts, nothrow for a callee
   // declared not to throw and nounwind for one whose effects rule out
   // unwinding.  LLVM has only nounwind, so either one sets it.
-  noUnwind = isNothrow || callOp->hasAttr(CIRDialect::getNoUnwindAttrName());
-  willReturn = callOp->hasAttr(CIRDialect::getWillReturnAttrName());
-  noReturn = callOp->hasAttr(CIRDialect::getNoReturnAttrName());
+  noUnwind = isNothrow || cir::hasUnitAttr(callOp, cir::UnitAttrKind::NoUnwind);
+  willReturn = cir::hasUnitAttr(callOp, cir::UnitAttrKind::WillReturn);
+  noReturn = cir::hasUnitAttr(callOp, cir::UnitAttrKind::NoReturn);
 }
 
 static mlir::LLVM::CallIntrinsicOp
@@ -1567,23 +1567,21 @@ getLLVMSyncScope(std::optional<cir::SyncScopeKind> syncScope,
 static void forwardAMDGPUNoPrivateAddrSpace(mlir::Operation *op,
                                             mlir::Operation *llvmOp,
                                             mlir::Value llvmPtr) {
-  llvm::StringRef name = cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName();
   auto ptrTy = mlir::cast<mlir::LLVM::LLVMPointerType>(llvmPtr.getType());
-  mlir::Attribute a = op->getAttr(name);
-  if (a && ptrTy.getAddressSpace() == llvm::AMDGPUAS::FLAT_ADDRESS)
-    llvmOp->setAttr(name, a);
+  if (cir::hasUnitAttr(op, cir::UnitAttrKind::AMDGPUNoPrivateAddrSpace) &&
+      ptrTy.getAddressSpace() == llvm::AMDGPUAS::FLAT_ADDRESS)
+    cir::setUnitAttr(llvmOp, cir::UnitAttrKind::AMDGPUNoPrivateAddrSpace);
 }
 
 // CIRGen decides the metadata for a C++/HIP atomic from the atomic options
 // in effect, so those markers are simply carried across.
 static void forwardAMDGPUAtomicOptionMarkers(mlir::Operation *op,
                                              mlir::Operation *llvmOp) {
-  for (llvm::StringRef marker :
-       {cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName(),
-        cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName(),
-        cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName()})
-    if (mlir::Attribute a = op->getAttr(marker))
-      llvmOp->setAttr(marker, a);
+  for (cir::UnitAttrKind marker : {cir::UnitAttrKind::AMDGPUNoFineGrainedMemory,
+                                   cir::UnitAttrKind::AMDGPUNoRemoteMemory,
+                                   cir::UnitAttrKind::AMDGPUIgnoreDenormalMode})
+    if (cir::hasUnitAttr(op, marker))
+      cir::setUnitAttr(llvmOp, marker);
 }
 
 mlir::LogicalResult CIRToLLVMAtomicCmpXchgOpLowering::matchAndRewrite(
@@ -1840,18 +1838,15 @@ mlir::LogicalResult CIRToLLVMAtomicFetchOpLowering::matchAndRewrite(
   // The AMDGPU raw hardware atomic builtins need metadata for the backend to
   // select the native instruction. LDS atomics are always native, so the
   // metadata is only needed for the global and flat address spaces.
-  if (op->hasAttr(cir::CIRDialect::getAMDGPURawAtomicAttrName())) {
+  if (cir::hasUnitAttr(op, cir::UnitAttrKind::AMDGPURawAtomic)) {
     auto ptrTy =
         mlir::cast<mlir::LLVM::LLVMPointerType>(adaptor.getPtr().getType());
     if (ptrTy.getAddressSpace() != llvm::AMDGPUAS::LOCAL_ADDRESS) {
-      mlir::UnitAttr unit = rewriter.getUnitAttr();
-      rmwVal->setAttr(cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName(),
-                      unit);
+      cir::setUnitAttr(rmwVal, cir::UnitAttrKind::AMDGPUNoFineGrainedMemory);
       // Denormal flushing only matters for a float add.
       if (llvmBinOp == mlir::LLVM::AtomicBinOp::fadd &&
           mlir::isa<cir::SingleType>(op.getVal().getType()))
-        rmwVal->setAttr(cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName(),
-                        unit);
+        cir::setUnitAttr(rmwVal, cir::UnitAttrKind::AMDGPUIgnoreDenormalMode);
     }
   }
 
@@ -2581,25 +2576,27 @@ static std::optional<mlir::ArrayAttr> convertTypedArgAttrs(
 
 /// The AArch64 SME function and call attributes. Each is a unit attribute
 /// named after the LLVM IR string attribute it lowers to.
-static std::array<llvm::StringRef, 14> getAArch64SMEAttrNames() {
-  return {CIRDialect::getAArch64PStateSMEnabledAttrName(),
-          CIRDialect::getAArch64PStateSMBodyAttrName(),
-          CIRDialect::getAArch64PStateSMCompatibleAttrName(),
-          CIRDialect::getAArch64ZAStateAgnosticAttrName(),
-          CIRDialect::getAArch64NewZAAttrName(),
-          CIRDialect::getAArch64NewZT0AttrName(),
-          CIRDialect::getAArch64InZAAttrName(),
-          CIRDialect::getAArch64OutZAAttrName(),
-          CIRDialect::getAArch64InOutZAAttrName(),
-          CIRDialect::getAArch64PreservesZAAttrName(),
-          CIRDialect::getAArch64InZT0AttrName(),
-          CIRDialect::getAArch64OutZT0AttrName(),
-          CIRDialect::getAArch64InOutZT0AttrName(),
-          CIRDialect::getAArch64PreservesZT0AttrName()};
+static std::array<cir::UnitAttrKind, 14> getAArch64SMEAttrKinds() {
+  return {cir::UnitAttrKind::AArch64PStateSMEnabled,
+          cir::UnitAttrKind::AArch64PStateSMBody,
+          cir::UnitAttrKind::AArch64PStateSMCompatible,
+          cir::UnitAttrKind::AArch64ZAStateAgnostic,
+          cir::UnitAttrKind::AArch64NewZA,
+          cir::UnitAttrKind::AArch64NewZT0,
+          cir::UnitAttrKind::AArch64InZA,
+          cir::UnitAttrKind::AArch64OutZA,
+          cir::UnitAttrKind::AArch64InOutZA,
+          cir::UnitAttrKind::AArch64PreservesZA,
+          cir::UnitAttrKind::AArch64InZT0,
+          cir::UnitAttrKind::AArch64OutZT0,
+          cir::UnitAttrKind::AArch64InOutZT0,
+          cir::UnitAttrKind::AArch64PreservesZT0};
 }
 
 static bool isAArch64SMEAttr(mlir::NamedAttribute attr) {
-  return llvm::is_contained(getAArch64SMEAttrNames(), attr.getName());
+  std::optional<cir::UnitAttrKind> kind =
+      cir::symbolizeUnitAttrKind(attr.getName().getValue());
+  return kind && llvm::is_contained(getAArch64SMEAttrKinds(), *kind);
 }
 
 struct LoweredCallAttributes {
@@ -3488,16 +3485,16 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
     fn.setMemoryEffectsAttr(convertMemoryEffects(fn.getContext(), effects));
 
   // As for calls, either cannot-unwind fact maps to LLVM's nounwind.
-  if (op->hasAttr(CIRDialect::getNoUnwindAttrName()) ||
-      op->hasAttr(CIRDialect::getNoThrowAttrName()))
+  if (cir::hasUnitAttr(op, cir::UnitAttrKind::NoUnwind) ||
+      cir::hasUnitAttr(op, cir::UnitAttrKind::NoThrow))
     fn.setNoUnwind(true);
-  if (op->hasAttr(CIRDialect::getWillReturnAttrName()))
+  if (cir::hasUnitAttr(op, cir::UnitAttrKind::WillReturn))
     fn.setWillReturn(true);
 
-  if (op->hasAttr(CIRDialect::getNoReturnAttrName()))
+  if (cir::hasUnitAttr(op, cir::UnitAttrKind::NoReturn))
     fn.setNoreturn(true);
 
-  if (op->hasAttr(CIRDialect::getOptNoneAttrName()))
+  if (cir::hasUnitAttr(op, cir::UnitAttrKind::OptNone))
     fn.setOptimizeNone(true);
 
   if (std::optional<cir::UnwindTableKind> uwtableKind = op.getUwtable())
@@ -3519,16 +3516,18 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
   // translator forwards `passthrough` entries to LLVM IR as function
   // attributes.
   SmallVector<mlir::Attribute> passthrough;
-  for (llvm::StringRef flagAttr :
-       {CIRDialect::getStrictFPAttrName(), CIRDialect::getNoRecurseAttrName(),
-        CIRDialect::getMustProgressAttrName(),
-        CIRDialect::getLikelyModuleLocalAttrName(),
-        CIRDialect::getNoBuiltinAttrName(), CIRDialect::getNakedAttrName()})
-    if (op->hasAttr(flagAttr))
-      passthrough.push_back(rewriter.getStringAttr(flagAttr));
-  for (llvm::StringRef smeAttr : getAArch64SMEAttrNames())
-    if (op->hasAttr(smeAttr))
-      passthrough.push_back(rewriter.getStringAttr(smeAttr));
+  auto addPassthroughFlag = [&](cir::UnitAttrKind kind) {
+    if (cir::hasUnitAttr(op, kind))
+      passthrough.push_back(
+          rewriter.getStringAttr(CIRDialect::getAttrName(kind)));
+  };
+  for (cir::UnitAttrKind kind :
+       {cir::UnitAttrKind::StrictFP, cir::UnitAttrKind::NoRecurse,
+        cir::UnitAttrKind::MustProgress, cir::UnitAttrKind::LikelyModuleLocal,
+        cir::UnitAttrKind::NoBuiltin, cir::UnitAttrKind::Naked})
+    addPassthroughFlag(kind);
+  for (cir::UnitAttrKind kind : getAArch64SMEAttrKinds())
+    addPassthroughFlag(kind);
 
   if (auto moduleId = op->getAttrOfType<mlir::StringAttr>(
           CIRDialect::getSYCLModuleIdAttrName()))
@@ -3544,14 +3543,14 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
 
   // Every function but a runtime function gets the TU-wide default function
   // attributes.
-  if (!op->hasAttr(CIRDialect::getRuntimeFuncAttrName())) {
+  if (!cir::hasUnitAttr(op, cir::UnitAttrKind::RuntimeFunc)) {
     if (auto langOpts = op->getParentOfType<mlir::ModuleOp>()
                             ->getAttrOfType<cir::LoweringOptionsAttr>(
                                 CIRDialect::getLoweringOptionsAttrName())) {
       // A strictfp function may use a pragma to observe FP exceptions locally,
       // so the TU-wide default does not apply to it.
       if (langOpts.getNoTrappingMath() &&
-          !op->hasAttr(CIRDialect::getStrictFPAttrName()))
+          !cir::hasUnitAttr(op, cir::UnitAttrKind::StrictFP))
         passthrough.push_back(
             rewriter.getStrArrayAttr({"no-trapping-math", "true"}));
       passthrough.push_back(rewriter.getStrArrayAttr(
@@ -6800,14 +6799,11 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
 
   // Like classic codegen, the sanitizers are not to instrument the access to
   // the vtable.
-  mlir::UnitAttr noSanitize = rewriter.getUnitAttr();
-  llvm::StringRef noSanitizeName = cir::CIRDialect::getNoSanitizeAttrName();
-
   if (usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>())) {
     // The entry is a function pointer relative to the address point.
     mlir::Value fn = createVTableLoadRelative(
         rewriter, op.getLoc(), adaptor.getVptr(), adaptor.getOffset());
-    fn.getDefiningOp()->setAttr(noSanitizeName, noSanitize);
+    cir::setUnitAttr(fn.getDefiningOp(), cir::UnitAttrKind::NoSanitize);
     rewriter.replaceOp(op, fn);
     return mlir::success();
   }
@@ -6818,10 +6814,10 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
   mlir::Value slot = mlir::LLVM::GEPOp::create(
       rewriter, op.getLoc(), ptrTy, rewriter.getI8Type(), adaptor.getVptr(),
       llvm::ArrayRef<mlir::LLVM::GEPArg>{adaptor.getOffset()});
-  slot.getDefiningOp()->setAttr(noSanitizeName, noSanitize);
+  cir::setUnitAttr(slot.getDefiningOp(), cir::UnitAttrKind::NoSanitize);
   auto fn = mlir::LLVM::LoadOp::create(rewriter, op.getLoc(), resultType, slot,
                                        dataLayout.getTypeABIAlignment(ptrTy));
-  fn->setAttr(noSanitizeName, noSanitize);
+  cir::setUnitAttr(fn, cir::UnitAttrKind::NoSanitize);
   rewriter.replaceOp(op, fn.getResult());
   return mlir::success();
 }

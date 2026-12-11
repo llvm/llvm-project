@@ -687,7 +687,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 

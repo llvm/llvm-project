@@ -48,6 +48,11 @@ public:
       : mlir::OpBuilder(&mlirContext) {}
   CIRBaseBuilderTy(mlir::OpBuilder &builder) : mlir::OpBuilder(builder) {}
 
+  /// Add the unit attribute \p attr to \p attrs.
+  void setUnitAttr(mlir::NamedAttrList &attrs, cir::UnitAttrKind attr) {
+    cir::setUnitAttr(attrs, getContext(), attr);
+  }
+
   // mlir::Builder's float getters return builtin types, which CIR types don't
   // accept as elements. Use CIR float types, such as cir::SingleType.
   mlir::FloatType getBF16Type() = delete;
