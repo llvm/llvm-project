@@ -2092,6 +2092,67 @@ LogicalResult SubgroupMmaComputeOp::verify() {
   return success();
 }
 
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupMmaElementwiseOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult SubgroupMmaElementwiseOp::verify() {
+  MMAElementwiseOp opType = getOpType();
+  bool isConversion =
+      opType == MMAElementwiseOp::EXTF || opType == MMAElementwiseOp::TRUNCF;
+  bool isUnary = isConversion || opType == MMAElementwiseOp::NEGATEF ||
+                 opType == MMAElementwiseOp::NEGATES;
+  size_t numExpectedArgs = isUnary ? 1 : 2;
+  if (getArgs().size() != numExpectedArgs)
+    return emitOpError() << "expected " << numExpectedArgs << " operand"
+                         << (isUnary ? "" : "s") << " for '"
+                         << stringifyMMAElementwiseOp(opType) << "', but got "
+                         << getArgs().size();
+
+  auto argType = llvm::cast<MMAMatrixType>(getArgs().front().getType());
+  MMAMatrixType resType = getType();
+  bool isFloatOp =
+      !llvm::is_contained({MMAElementwiseOp::ADDI, MMAElementwiseOp::MULI,
+                           MMAElementwiseOp::SUBI, MMAElementwiseOp::DIVS,
+                           MMAElementwiseOp::DIVU, MMAElementwiseOp::NEGATES},
+                          opType);
+  if (isFloatOp != llvm::isa<FloatType>(argType.getElementType()))
+    return emitOpError() << "'" << stringifyMMAElementwiseOp(opType)
+                         << "' requires "
+                         << (isFloatOp ? "a floating-point" : "an integer")
+                         << " element type, but got "
+                         << argType.getElementType();
+
+  if (!isConversion) {
+    if (resType != argType)
+      return emitOpError() << "result type " << resType
+                           << " must match the operand type " << argType;
+    return success();
+  }
+
+  if (resType.getShape() != argType.getShape() ||
+      resType.getOperand() != argType.getOperand())
+    return emitOpError()
+           << "result and operand must have the same shape and operand kind";
+  auto resFloatType = llvm::dyn_cast<FloatType>(resType.getElementType());
+  if (!resFloatType)
+    return emitOpError() << "'" << stringifyMMAElementwiseOp(opType)
+                         << "' requires a floating-point result element type, "
+                            "but got "
+                         << resType.getElementType();
+  unsigned argWidth = argType.getElementType().getIntOrFloatBitWidth();
+  unsigned resWidth = resFloatType.getWidth();
+  if (opType == MMAElementwiseOp::EXTF ? resWidth <= argWidth
+                                       : resWidth >= argWidth)
+    return emitOpError() << "result element type " << resFloatType
+                         << " must be "
+                         << (opType == MMAElementwiseOp::EXTF ? "wider"
+                                                              : "narrower")
+                         << " than the operand element type "
+                         << argType.getElementType();
+  return success();
+}
+
 LogicalResult MemcpyOp::fold(FoldAdaptor adaptor,
                              SmallVectorImpl<::mlir::OpFoldResult> &results) {
   return memref::foldMemRefCast(*this);

@@ -846,6 +846,53 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerDerivedFromAllocation) {
   EXPECT_EQ(mlir::acc::getBaseEntity(toDerived), toDerived);
 }
 
+// The address of a global names the whole global, so a scalar global is a
+// scalar. A pointer to an element of a global is a part of it, which the
+// pointer type alone does not describe.
+TEST_F(CIROpenACCPointerLikeTest, testPointerToGlobal) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  b.setInsertionPointToStart(module->getBody());
+
+  Type i32 = cir::IntType::get(&context, 32, true);
+  Type i32Ptr = cir::PointerType::get(i32);
+  Type arrayTy = cir::ArrayType::get(i32, 4);
+  Type arrayPtr = cir::PointerType::get(arrayTy);
+
+  auto category = [&](Value ptr, Type varType) {
+    return cast<mlir::acc::PointerLikeType>(ptr.getType())
+        .getPointeeTypeCategory(
+            cast<TypedValue<mlir::acc::PointerLikeType>>(ptr), varType);
+  };
+
+  Value scalar = cir::GetGlobalOp::create(
+      b, loc, i32Ptr, mlir::FlatSymbolRefAttr::get(&context, "scalar"));
+  EXPECT_EQ(category(scalar, i32), mlir::acc::VariableTypeCategory::scalar);
+
+  Value array = cir::GetGlobalOp::create(
+      b, loc, arrayPtr, mlir::FlatSymbolRefAttr::get(&context, "array"));
+  EXPECT_EQ(category(array, arrayTy), mlir::acc::VariableTypeCategory::array);
+
+  Value index = cir::ConstantOp::create(b, loc, cir::IntAttr::get(i32, 1));
+  Value element = cir::GetElementOp::create(b, loc, i32Ptr, array, index,
+                                            /*in_bounds=*/false,
+                                            /*no_unsigned_wrap=*/false);
+  EXPECT_EQ(category(element, i32), mlir::acc::VariableTypeCategory::array);
+
+  // An element is not the whole global, so it cannot be privatized as the
+  // single value its pointer type describes, as for an element of an alloca.
+  auto allocate = [&](Value ptr) {
+    bool needsFree = true;
+    return cast<mlir::acc::PointerLikeType>(ptr.getType())
+        .genAllocate(b, loc, "var", i32, ptr, needsFree);
+  };
+  EXPECT_FALSE(allocate(element));
+
+  // The whole global is privatized as its own type.
+  Value whole = allocate(array);
+  ASSERT_TRUE(whole);
+  EXPECT_EQ(cast<cir::PointerType>(whole.getType()).getPointee(), arrayTy);
+}
+
 // A conversion that still names the whole allocation is copied as that
 // object.
 TEST_F(CIROpenACCPointerLikeTest, testCopyCoversAllocatedObject) {

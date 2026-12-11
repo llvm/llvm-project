@@ -174,6 +174,11 @@ public:
   /// perform a FewerElements action on the target.
   LLVM_ABI bool isLegalOrHasFewerElements(const LegalityQuery &Query) const;
 
+  /// \return true if \p Query is legal on the target, or if its first
+  /// legalization step narrows a scalar type into scalar pieces that evenly
+  /// divide it. Later legalization steps are not checked.
+  LLVM_ABI bool isLegalOrHasNarrowScalar(const LegalityQuery &Query) const;
+
   /// \return true if the combine is running prior to legalization, or if a
   /// scalar \p Ty G_CONSTANT is legal. For fixed vectors, also requires
   /// G_BUILD_VECTOR of those scalar constants to be legal. Scalable vectors are

@@ -2840,6 +2840,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "offload_bundler_opts_gen",
+    strip_include_prefix = "tools/clang-offload-bundler",
+    tbl_outs = {"tools/clang-offload-bundler/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-offload-bundler/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-offload-bundler",
     srcs = glob(["tools/clang-offload-bundler/*.cpp"]),
@@ -2847,10 +2856,12 @@ cc_binary(
     deps = [
         ":basic",
         ":driver",
+        ":offload_bundler_opts_gen",
         ":tooling",
         "//llvm:BitWriter",
         "//llvm:Core",
         "//llvm:Object",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
     ],

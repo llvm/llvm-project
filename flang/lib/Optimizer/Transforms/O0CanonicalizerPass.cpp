@@ -11,10 +11,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_O0CANONICALIZERPASS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 // FIR version of Canonicalizer::initialize that excludes cf dialect patterns
 // under an option and also provides a way to filter patterns for given

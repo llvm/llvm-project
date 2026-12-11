@@ -592,8 +592,7 @@ Error opts::symbols::findNamespaces(lldb_private::Module &Module) {
   CompilerDeclContext Result =
       Symfile.FindNamespace(ConstString(Name), ContextPtr);
   if (Result)
-    outs() << "Found namespace: "
-           << Result.GetScopeQualifiedName().GetStringRef() << "\n";
+    outs() << "Found namespace: " << Result.GetScopeQualifiedName() << "\n";
   else
     outs() << "Namespace not found.\n";
   return Error::success();

@@ -513,3 +513,46 @@ template <class T> struct WithField {
 WithField<int> with_field; // escape-note {{in instantiation of member function}} \
                            // escape-note {{in instantiation of template class}}
 } // namespace GH236616
+
+namespace MovedAcrossMultipleReturns {
+struct S {
+  std::string_view view; // expected-note 3 {{this field dangles}}
+
+  bool early_return_then_move(std::string s, bool cond) {
+    view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the field 'view' which will dangle. {{.*}} may have been moved}}
+    if (cond)
+      return false;
+    takeString(std::move(s)); // expected-note {{potentially moved here}}
+    return true;
+  }
+
+  bool move_then_early_return(std::string s, bool cond) {
+    view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the field 'view' which will dangle. {{.*}} may have been moved}}
+    if (!cond) {
+      takeString(std::move(s)); // expected-note {{potentially moved here}}
+      return true;
+    }
+    return false;
+  }
+
+  bool two_moves_picks_earliest(std::string s, bool cond) {
+    view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the field 'view' which will dangle. {{.*}} may have been moved}}
+    if (cond) {
+      takeString(std::move(s)); // expected-note {{potentially moved here}}
+      return true;
+    }
+    takeString(std::move(s));
+    return false;
+  }
+
+  std::string_view distinct_causing_fact_stays_unmoved(std::string s,
+                                                       bool cond) {
+    std::string_view sv = s; // expected-warning {{stack memory associated with parameter 's' is returned}}
+    if (cond)
+      return sv; // expected-note {{returned here}}
+    view = sv;
+    takeString(std::move(s));
+    return "";
+  }
+};
+} // namespace MovedAcrossMultipleReturns

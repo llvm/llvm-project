@@ -550,6 +550,10 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed a false positive on empty brace initializers of types with default
     member initializers.
 
+  - Fixed false positives on brace initializers and enums with a single
+    element that spans multiple lines, such as an expression or a concatenated
+    string literal broken across lines.
+
 - Improved {doc}`readability-use-std-min-max
   <clang-tidy/checks/readability/use-std-min-max>` check by fixing spurious
   trailing semicolons and lost comments when the `if` body has no braces.

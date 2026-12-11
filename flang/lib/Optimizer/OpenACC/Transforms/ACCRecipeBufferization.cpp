@@ -23,10 +23,8 @@
 #include "mlir/IR/Visitors.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace fir::acc {
 #define GEN_PASS_DEF_ACCRECIPEBUFFERIZATION
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace fir::acc
 
 namespace {
 

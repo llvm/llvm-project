@@ -1605,6 +1605,7 @@ foreach vti = !listconcat(NoGroupFloatVectors, NoGroupBF16Vectors) in {
   // other index will have been custom-lowered to slide the vector correctly
   // into place.
   let Predicates = GetVTypePredicates<vti>.Predicates in
-  def : Pat<(vti.Scalar (extractelt (vti.Vector vti.RegClass:$rs2), 0)),
+  def : Pat<(vti.Scalar (extractelt (vti.Vector vti.RegClass:$rs2),
+                                    (XLenVT 0))),
             (vfmv_f_s_inst vti.RegClass:$rs2, vti.Log2SEW)>;
 }

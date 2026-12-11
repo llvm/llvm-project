@@ -16,10 +16,12 @@ namespace mlir {
 class SPIRVTypeConverter;
 class RewritePatternSet;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_UBTOSPIRVCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace ub {
 void populateUBToSPIRVConversionPatterns(const SPIRVTypeConverter &converter,
                                          RewritePatternSet &patterns);

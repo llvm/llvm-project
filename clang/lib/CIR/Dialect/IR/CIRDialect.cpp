@@ -702,6 +702,10 @@ LogicalResult cir::DeleteArrayOp::verify() {
   if (getDtorMayThrow() && !getElementDtorAttr())
     return emitOpError(
         "'dtor_may_throw' requires an 'element_dtor' to be present");
+
+  if (!getElementAlignAttr() && hasArrayCookie())
+    return emitOpError("'element_align' must be present if an 'element_dtor' "
+                       "is present or 'delete_params' takes the size");
   return success();
 }
 
@@ -1890,6 +1894,71 @@ void cir::CallOp::print(mlir::OpAsmPrinter &p) {
                   getArgAttrsAttr(), getResAttrsAttr());
 }
 
+static LogicalResult verifyExtensionAttrs(Operation *op, Type type,
+                                          DictionaryAttr attrs,
+                                          StringRef valueKind) {
+  bool hasSignExt = static_cast<bool>(attrs.get("llvm.signext"));
+  bool hasZeroExt = static_cast<bool>(attrs.get("llvm.zeroext"));
+
+  if (!hasSignExt && !hasZeroExt)
+    return success();
+
+  if (hasSignExt && hasZeroExt)
+    return op->emitOpError()
+           << valueKind << " cannot have both llvm.signext and llvm.zeroext";
+
+  if (isa<cir::BoolType>(type)) {
+    if (hasSignExt)
+      return op->emitOpError() << "llvm.signext is incompatible with a boolean "
+                               << valueKind << " type";
+    return success();
+  }
+
+  auto intType = dyn_cast<cir::IntType>(type);
+  if (!intType)
+    return op->emitOpError()
+           << "extension attributes are incompatible with a non-integer "
+           << valueKind << " type";
+
+  if (hasSignExt && intType.isUnsigned())
+    return op->emitOpError() << "llvm.signext is incompatible with an unsigned "
+                             << valueKind << " type";
+
+  if (hasZeroExt && intType.isSigned())
+    return op->emitOpError() << "llvm.zeroext is incompatible with a signed "
+                             << valueKind << " type";
+
+  return success();
+}
+
+static LogicalResult verifyResultExtensionAttrs(Operation *op, Type resultType,
+                                                ArrayAttr resAttrs) {
+  if (!resAttrs || resAttrs.empty())
+    return success();
+
+  return verifyExtensionAttrs(op, resultType, cast<DictionaryAttr>(resAttrs[0]),
+                              "result");
+}
+
+static LogicalResult verifyArgumentExtensionAttrs(Operation *op,
+                                                  TypeRange argTypes,
+                                                  ArrayAttr argAttrs) {
+  if (!argAttrs)
+    return success();
+
+  if (argAttrs.size() != argTypes.size())
+    return op->emitOpError(
+        "argument attribute count does not match argument count");
+
+  for (unsigned i = 0, e = argTypes.size(); i != e; ++i) {
+    if (failed(verifyExtensionAttrs(
+            op, argTypes[i], cast<DictionaryAttr>(argAttrs[i]), "argument")))
+      return failure();
+  }
+
+  return success();
+}
+
 static LogicalResult
 verifyCallCommInSymbolUses(mlir::Operation *op,
                            SymbolTableCollection &symbolTable) {
@@ -1957,7 +2026,17 @@ verifyCallCommInSymbolUses(mlir::Operation *op,
            << op->getResult(0).getType();
   }
 
-  return mlir::success();
+  if (failed(verifyArgumentExtensionAttrs(
+          op, callIf.getArgOperands().getTypes(),
+          op->getAttrOfType<ArrayAttr>(CIRDialect::getArgAttrsAttrName()))))
+    return failure();
+
+  if (op->getNumResults() == 1)
+    return verifyResultExtensionAttrs(
+        op, op->getResult(0).getType(),
+        op->getAttrOfType<ArrayAttr>(CIRDialect::getResAttrsAttrName()));
+
+  return success();
 }
 
 LogicalResult
@@ -3149,7 +3228,8 @@ static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
          name == CIRDialect::getFramePointerAttrName() ||
-         name == CIRDialect::getVScaleRangeAttrName();
+         name == CIRDialect::getVScaleRangeAttrName() ||
+         name == CIRDialect::getPartitionAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
@@ -3677,6 +3757,15 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 }
 
 mlir::LogicalResult cir::FuncOp::verify() {
+
+  if (failed(verifyResultExtensionAttrs(getOperation(),
+                                        getFunctionType().getReturnType(),
+                                        getResAttrsAttr())))
+    return failure();
+
+  if (failed(verifyArgumentExtensionAttrs(getOperation(), getArgumentTypes(),
+                                          getArgAttrsAttr())))
+    return failure();
 
   if (!isDeclaration() && getCoroutineKind() == cir::CoroutineKind::Coroutine) {
     int coroutineOpCount = 0;
@@ -4865,6 +4954,20 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
   return cir::ConstVectorAttr::get(
       mlir::cast<cir::VectorType>(getType()),
       mlir::ArrayAttr::get(getContext(), elements));
+}
+
+LogicalResult cir::VecMaskedLoadOp::verify() {
+  mlir::Type addrPointeeTy = getAddr().getType().getPointee();
+  mlir::Type resTy = getResult().getType();
+  if (addrPointeeTy == resTy)
+    return success();
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(resTy))
+    if (addrPointeeTy == vecTy.getElementType())
+      return success();
+  return emitOpError() << "type of 'result' (" << resTy
+                       << ") must either match pointee type of 'addr' ("
+                       << addrPointeeTy
+                       << ") or be a vector of the pointee type";
 }
 
 LogicalResult cir::VecShuffleOp::verify() {
