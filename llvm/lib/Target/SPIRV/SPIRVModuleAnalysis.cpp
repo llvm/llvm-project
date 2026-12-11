@@ -22,6 +22,7 @@
 #include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "SPIRV.h"
+#include "SPIRVMetadata.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
@@ -148,12 +149,10 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
-  if (auto MemModel = M.getNamedMetadata("spirv.MemoryModel")) {
-    auto MemMD = MemModel->getOperand(0);
-    MAI.Addr = static_cast<SPIRV::AddressingModel::AddressingModel>(
-        getMetadataUInt(MemMD, 0));
-    MAI.Mem =
-        static_cast<SPIRV::MemoryModel::MemoryModel>(getMetadataUInt(MemMD, 1));
+  if (auto MemModel = getSPIRVMemoryModel(M)) {
+    MAI.Addr =
+        static_cast<SPIRV::AddressingModel::AddressingModel>(MemModel->first);
+    MAI.Mem = static_cast<SPIRV::MemoryModel::MemoryModel>(MemModel->second);
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450
@@ -195,7 +194,7 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
         MAI.SrcLang = SPIRV::SourceLanguage::CPP_for_OpenCL;
         MAI.SrcLangVersion = CxxVer;
       } else {
-        report_fatal_error(
+        M.getContext().emitError(
             "opencl cxx version is not compatible with opencl c version!");
       }
     }
@@ -1095,6 +1094,7 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   addAvailableCaps({Capability::Int64,
                     Capability::Geometry,
                     Capability::MultiViewport,
+                    Capability::CullDistance,
                     Capability::Float16,
                     Capability::Float64,
                     Capability::GroupNonUniform,
@@ -1228,6 +1228,15 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
   auto Dec = static_cast<SPIRV::Decoration::Decoration>(DecOp);
   Reqs.addRequirements(getSymbolicOperandRequirements(
       SPIRV::OperandCategory::DecorationOperand, Dec, ST, Reqs));
+
+  // The integer wrap decorations need ArithmeticPoisonKHR, see
+  // handleMIFlagDecoration.
+  if ((Dec == SPIRV::Decoration::NoSignedWrap ||
+       Dec == SPIRV::Decoration::NoUnsignedWrap) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Reqs.addExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
+    Reqs.addCapability(SPIRV::Capability::PoisonFreezeKHR);
+  }
 
   if (Dec == SPIRV::Decoration::BuiltIn) {
     int64_t BuiltInOp = MI.getOperand(DecIndex + 1).getImm();
@@ -2806,6 +2815,33 @@ void addInstrRequirements(const MachineInstr &MI,
     Reqs.addCapability(SPIRV::Capability::TernaryBitwiseFunctionINTEL);
     break;
   }
+  case SPIRV::OpFSigmoidINTEL: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_sigmoid)) {
+      reportUnsupported(MI, "OpFSigmoidINTEL instruction requires the "
+                            "following SPIR-V extension: SPV_INTEL_sigmoid");
+      break;
+    }
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    SPIRVTypeInst TypeDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+    if (ST.getSPIRVGlobalRegistry()->getSPIRVTypeForVReg(
+            MI.getOperand(2).getReg(), MI.getMF()) != TypeDef) {
+      reportUnsupported(MI, "OpFSigmoidINTEL requires the operand type to be "
+                            "the same as the result type");
+      break;
+    }
+    if (isVectorType(TypeDef))
+      TypeDef = MRI.getVRegDef(TypeDef->getOperand(1).getReg());
+    if (TypeDef->getOpcode() != SPIRV::OpTypeFloat || isBFloat16Type(TypeDef) ||
+        !is_contained({16, 32}, TypeDef->getOperand(1).getImm())) {
+      reportUnsupported(
+          MI, "OpFSigmoidINTEL requires a scalar or vector of "
+              "16-bit or 32-bit floating-point type (excluding bfloat16)");
+      break;
+    }
+    Reqs.addExtension(SPIRV::Extension::SPV_INTEL_sigmoid);
+    Reqs.addCapability(SPIRV::Capability::SigmoidINTEL);
+    break;
+  }
   case SPIRV::OpCopyMemorySized: {
     Reqs.addCapability(SPIRV::Capability::Addresses);
     // TODO: Add UntypedPointersKHR when implemented.
@@ -3176,7 +3212,13 @@ static bool handleMIFlagDecoration(
     buildOpDecorate(I.getOperand(0).getReg(), MIRBuilder, Dec, DecArgs);
     Changed = true;
   };
-  if (TII.canUseIntegerWrapDecoration(I)) {
+  // An overflow under NoSignedWrap/NoUnsignedWrap is undefined behavior unless
+  // the ArithmeticPoisonKHR execution mode makes it poison, as nsw/nuw are in
+  // LLVM IR. That execution mode needs SPV_KHR_poison_freeze, so only emit the
+  // decorations when it can be used. addOpDecorateReqs then requires
+  // PoisonFreezeKHR, which declares ArithmeticPoisonKHR on every entry point.
+  if (TII.canUseIntegerWrapDecoration(I) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
     if (I.getFlag(MachineInstr::MIFlag::NoSWrap) &&
         getSymbolicOperandRequirements(
             SPIRV::OperandCategory::DecorationOperand,

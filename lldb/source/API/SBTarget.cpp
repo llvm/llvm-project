@@ -1944,9 +1944,8 @@ lldb::SBType SBTarget::FindExpressionTypeForLanguage(
     return {};
   }
 
-  ConstString const_typename(typename_cstr);
   std::optional<CompilerType> type_op =
-      persistent->GetCompilerTypeFromPersistentDecl(const_typename);
+      persistent->GetCompilerTypeFromPersistentDecl(typename_cstr);
   if (type_op && (*type_op)) {
     return SBType(*type_op);
   }
@@ -1988,9 +1987,8 @@ SBTarget::FindExpressionVariableForLanguage(const char *varname_cstr,
             "language: {0} doesn't support expression variables.", language));
   }
 
-  ConstString const_varname(varname_cstr);
   lldb::ExpressionVariableSP expr_var_sp =
-      persistent->GetVariable(const_varname);
+      persistent->GetVariable(varname_cstr);
   if (expr_var_sp)
     return expr_var_sp->GetValueObject();
 
@@ -2025,7 +2023,8 @@ lldb::SBType SBTarget::FindFirstType(const char *typename_cstr) {
 
     // No matches, search for basic typename matches.
     for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-      if (auto type = type_system_sp->GetBuiltinTypeByName(const_typename))
+      if (auto type = type_system_sp->GetBuiltinTypeByName(
+              const_typename.GetStringRef()))
         return SBType(type);
   }
 
@@ -2072,8 +2071,8 @@ lldb::SBTypeList SBTarget::FindTypes(const char *typename_cstr) {
     if (sb_type_list.GetSize() == 0) {
       // No matches, search for basic typename matches
       for (auto type_system_sp : target_sp->GetScratchTypeSystems())
-        if (auto compiler_type =
-                type_system_sp->GetBuiltinTypeByName(const_typename))
+        if (auto compiler_type = type_system_sp->GetBuiltinTypeByName(
+                const_typename.GetStringRef()))
           sb_type_list.Append(SBType(compiler_type));
     }
   }

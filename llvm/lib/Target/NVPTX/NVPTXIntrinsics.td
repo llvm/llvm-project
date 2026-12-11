@@ -5474,6 +5474,15 @@ def INT_PTX_SREG_AGGR_SMEM_SIZE :
                       int_nvvm_read_ptx_sreg_aggr_smem_size,
                       [SM90, PTX81]>;
 
+def INT_PTX_SREG_LOCALITY_DOMAIN_ID :
+    PTX_READ_SREG_R32<"locality_domain_id",
+                      int_nvvm_read_ptx_sreg_locality_domain_id,
+                      [PTX95, SM100]>;
+def INT_PTX_SREG_LOCALITY_DOMAIN_SUPPLEMENTAL_SM :
+    PTX_READ_SREG_R32<"locality_domain_supplemental_sm",
+                      int_nvvm_read_ptx_sreg_locality_domain_supplemental_sm,
+                      [PTX95, SM100]>;
+
 def SREG_LANEID : PTX_READ_SREG_R32<"laneid", int_nvvm_read_ptx_sreg_laneid>;
 def SREG_WARPID : PTX_READ_SREG_R32<"warpid", int_nvvm_read_ptx_sreg_warpid>;
 def SREG_NWARPID : PTX_READ_SREG_R32<"nwarpid", int_nvvm_read_ptx_sreg_nwarpid>;

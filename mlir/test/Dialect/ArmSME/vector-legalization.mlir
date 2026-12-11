@@ -195,6 +195,7 @@ func.func @transfer_write_f16_scalable_16x8(%dest: memref<?x?xf16>, %vec: vector
 
 /// This is already a legal type. It should be ignored.
 
+// TODO: To be removed once https://github.com/llvm/llvm-project/issues/239511 is complete.
 // CHECK-LABEL: @transfer_write_i8_scalable_16x16_masked
 func.func @transfer_write_i8_scalable_16x16_masked(%dest: memref<?x?xi8>, %vec: vector<[16]x[16]xi8>, %dim0: index, %dim1: index)
 {
@@ -240,10 +241,39 @@ func.func @transfer_write_f32_scalable_8x8_masked(%dest: memref<?x?xf32>, %dim0:
   // CHECK-NEXT:   %[[TILE_3_SLICE:.*]] = vector.extract %[[TILE_3]][%[[I]]] : vector<[4]xf32> from vector<[4]x[4]xf32>
   // CHECK-NEXT:   vector.transfer_write %[[TILE_3_SLICE:.*]], %[[DEST]][%[[LOWER_SLICE_I]], %[[C4_VSCALE]]], %[[TILE_3_SLICE_MASK]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
   // CHECK-NEXT: }
+  // CHECK-NOT: vector.mask
   %c0 = arith.constant 0 : index
   %mask = vector.create_mask %dim0, %dim1 : vector<[8]x[8]xi1>
-  vector.transfer_write %vec, %dest[%c0, %c0], %mask {in_bounds = [true, true]} : vector<[8]x[8]xf32>, memref<?x?xf32>
+  vector.mask %mask { vector.transfer_write %vec, %dest[%c0, %c0] {in_bounds = [true, true]} : vector<[8]x[8]xf32>, memref<?x?xf32> } : vector<[8]x[8]xi1>
   return
+}
+
+// -----
+
+// Tensor semantics are not supported for the store loop lowering, so this is
+// decomposed into tile writes.
+
+// CHECK-LABEL: @transfer_write_f32_scalable_8x8_tensor_masked(
+// CHECK-SAME:                                                      %[[DEST:[a-z0-9]+]]: tensor<?x?xf32>,
+// CHECK-SAME:                                                      %[[DIM_0:[a-z0-9]+]]: index,
+// CHECK-SAME:                                                      %[[DIM_1:[a-z0-9]+]]: index,
+// CHECK-SAME:                                                      %[[TILE_0:[a-z0-9]+]]: vector<[4]x[4]xf32>,
+// CHECK-SAME:                                                      %[[TILE_1:[a-z0-9]+]]: vector<[4]x[4]xf32>,
+// CHECK-SAME:                                                      %[[TILE_2:[a-z0-9]+]]: vector<[4]x[4]xf32>,
+// CHECK-SAME:                                                      %[[TILE_3:[a-z0-9]+]]: vector<[4]x[4]xf32>)
+func.func @transfer_write_f32_scalable_8x8_tensor_masked(%dest: tensor<?x?xf32>, %dim0: index, %dim1: index, %vec: vector<[8]x[8]xf32>) -> tensor<?x?xf32> {
+  // CHECK-NOT: vector.mask
+  // CHECK: %[[MASK_0:.*]] = vector.create_mask %[[DIM_0]], %[[DIM_1]] : vector<[4]x[4]xi1>
+  // CHECK: %[[W_0:.*]] = vector.transfer_write %[[TILE_0]], %[[DEST]]{{.*}}, %[[MASK_0]] : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_1:.*]] = vector.transfer_write %[[TILE_1]], %[[W_0]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_2:.*]] = vector.transfer_write %[[TILE_2]], %[[W_1]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_3:.*]] = vector.transfer_write %[[TILE_3]], %[[W_2]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: return %[[W_3]] : tensor<?x?xf32>
+  // CHECK-NOT: vector.mask
+  %c0 = arith.constant 0 : index
+  %mask = vector.create_mask %dim0, %dim1 : vector<[8]x[8]xi1>
+  %0 = vector.mask %mask { vector.transfer_write %vec, %dest[%c0, %c0] : vector<[8]x[8]xf32>, tensor<?x?xf32> } : vector<[8]x[8]xi1> -> tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
 }
 
 // -----
@@ -265,6 +295,7 @@ func.func @negative_transfer_write_f32_scalable_8x8_tensor(%dest: tensor<?x?xf32
 
 // Transposes are not supported for the store loop lowering.
 
+// TODO: To be removed once https://github.com/llvm/llvm-project/issues/239511 is complete.
 // CHECK-LABEL: @negative_transfer_write_f32_scalable_8x8_tensor
 // CHECK-NOT: scf.for
 func.func @negative_transfer_write_f32_scalable_8x8_tensor(%dest: tensor<?x?xf32>, %dim0: index, %dim1: index, %vec: vector<[8]x[8]xf32>)
@@ -279,6 +310,7 @@ func.func @negative_transfer_write_f32_scalable_8x8_tensor(%dest: tensor<?x?xf32
 
 // Masked writes where any dimension of the mask is > 16 are not supported for the store loop lowering.
 
+// TODO: To be removed once https://github.com/llvm/llvm-project/issues/239511 is complete.
 // CHECK-LABEL: @negative_transfer_write_f32_scalable_32x32
 // CHECK-NOT: scf.for
 func.func @negative_transfer_write_f32_scalable_32x32(%dest: memref<?x?xf32>, %dim0: index, %dim1: index, %vec: vector<[32]x[32]xf32>)
@@ -554,10 +586,11 @@ func.func @transpose_store_scalable_via_za_out_of_bounds_cols(%vec: vector<2x[4]
 
 // -----
 
-// CHECK-LABEL: @transpose_store_scalable_via_za_masked(
+// TODO: To be removed once https://github.com/llvm/llvm-project/issues/239511 is complete.
+// CHECK-LABEL: @transpose_store_scalable_via_za_with_mask(
 // CHECK-SAME:                                          %[[A:[a-z0-9]+]]: index,
 // CHECK-SAME:                                          %[[B:[a-z0-9]+]]: index)
-func.func @transpose_store_scalable_via_za_masked(%vec: vector<2x[4]xf32>, %dest: memref<?x?xf32>, %a: index, %b: index) {
+func.func @transpose_store_scalable_via_za_with_mask(%vec: vector<2x[4]xf32>, %dest: memref<?x?xf32>, %a: index, %b: index) {
   // CHECK: %[[C2:.*]] = arith.constant 2 : index
   // CHECK: %[[MIN:.*]] = index.mins %[[B]], %[[C2]]
   // CHECK: %[[MASK:.*]] = vector.create_mask %[[A]], %[[MIN]] : vector<[4]x[4]xi1>
@@ -566,6 +599,25 @@ func.func @transpose_store_scalable_via_za_masked(%vec: vector<2x[4]xf32>, %dest
   %mask = vector.create_mask %a, %b : vector<[4]x2xi1>
   %tr = vector.transpose %vec, [1, 0] : vector<2x[4]xf32> to vector<[4]x2xf32>
   vector.transfer_write %tr, %dest[%c0, %c0], %mask {in_bounds = [true, true]} : vector<[4]x2xf32>,  memref<?x?xf32>
+  return
+}
+
+// -----
+
+// CHECK-LABEL: @transpose_store_scalable_via_za_masked(
+// CHECK-SAME:                                               %[[A:[a-z0-9]+]]: index,
+// CHECK-SAME:                                               %[[B:[a-z0-9]+]]: index)
+func.func @transpose_store_scalable_via_za_masked(%vec: vector<2x[4]xf32>, %dest: memref<?x?xf32>, %a: index, %b: index) {
+  // CHECK-NOT: vector.mask
+  // CHECK: %[[C2:.*]] = arith.constant 2 : index
+  // CHECK: %[[MIN:.*]] = index.mins %[[B]], %[[C2]]
+  // CHECK: %[[MASK:.*]] = vector.create_mask %[[A]], %[[MIN]] : vector<[4]x[4]xi1>
+  // CHECK: vector.transfer_write {{.*}} %[[MASK]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
+  // CHECK-NOT: vector.mask
+  %c0 = arith.constant 0 : index
+  %mask = vector.create_mask %a, %b : vector<[4]x2xi1>
+  %tr = vector.transpose %vec, [1, 0] : vector<2x[4]xf32> to vector<[4]x2xf32>
+  vector.mask %mask { vector.transfer_write %tr, %dest[%c0, %c0] : vector<[4]x2xf32>, memref<?x?xf32> } : vector<[4]x2xi1>
   return
 }
 

@@ -967,12 +967,6 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
-  /// Set the fast-math flags to \p FMFs.
-  void setFastMathFlags(FastMathFlags FMFs) {
-    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
-    getFMFsRef() = FMFs;
-  }
-
   bool hasNoUnsignedWrap() const {
     switch (OpType) {
     case OperationType::OverflowingBinOp:
@@ -3813,6 +3807,9 @@ public:
     return 0;
   }
 
+  /// Returns true if the recipe only uses scalars of operand \p Op.
+  bool usesScalars(const VPValue *Op) const override;
+
 protected:
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Print the recipe.
@@ -5151,6 +5148,11 @@ public:
   }
 
   bool hasVF(ElementCount VF) const { return VFs.count(VF); }
+
+  /// Returns the number of original iterations the vector region processes per
+  /// unrolled part for \p VF.
+  ElementCount getEffectiveVF(ElementCount VF) const;
+
   bool hasScalableVF() const {
     return any_of(VFs, [](ElementCount VF) { return VF.isScalable(); });
   }

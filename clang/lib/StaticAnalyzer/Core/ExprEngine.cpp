@@ -1197,10 +1197,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   case Stmt::DeclRefExprClass:
     return false;
 
-  // Checkers are called manually with custom logic in this case
-  case Stmt::DeclStmtClass:
-    return false;
-
   // FIXME: These do not call checkers
   // (ConstructInitList)
   case Stmt::InitListExprClass:
@@ -4027,4 +4023,16 @@ void ExprEngine::ConstructInitList(const Expr *E, ArrayRef<Expr *> Args,
     Val = S->getSVal(Args.front(), SF);
   }
   Dst.insert(Engine.makeNodeWithBinding(Pred, E, Val));
+}
+
+const StackFrame *AccessToCurrAnalysisStep::getCurrStackFrame() const {
+  return EE.getCurrStackFrame();
+}
+
+ConstCFGElementRef AccessToCurrAnalysisStep::getCFGElementRef() const {
+  return EE.getCFGElementRef();
+}
+
+unsigned AccessToCurrAnalysisStep::getNumVisitedCurrent() const {
+  return EE.getNumVisitedCurrent();
 }
