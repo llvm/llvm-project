@@ -6,8 +6,8 @@
 ; RUN: %if ptxas-sm_90 %{ llc < %s -mcpu=sm_90 -nvptx-fma-level=1 | %ptxas-verify -arch=sm_90 %}
 
 ; Contractable fadd.ftz and fmul.ftz calls are printed without a rounding
-; modifier when contraction is allowed, and a single-use fmul feeding an fadd is
-; fused. Without contraction they keep .rn, like non-contractable calls.
+; modifier when contraction is allowed, and an fmul feeding an fadd is fused
+; into fma.ftz. Without contraction they keep .rn, like non-contractable calls.
 
 target triple = "nvptx64-nvidia-cuda"
 
@@ -138,7 +138,7 @@ define float @muladd_ftz_contract(float %a, float %b, float %c) {
   ret float %r
 }
 
-; An fmul with another use is not fused.
+; An fmul whose uses are all contractable fadd.ftz calls is fused into each.
 define float @muladd_ftz_multi_use(float %a, float %b, float %c) {
 ; NOFMA-LABEL: muladd_ftz_multi_use(
 ; NOFMA:       {
@@ -156,16 +156,15 @@ define float @muladd_ftz_multi_use(float %a, float %b, float %c) {
 ;
 ; FMA-LABEL: muladd_ftz_multi_use(
 ; FMA:       {
-; FMA-NEXT:    .reg .b32 %r<7>;
+; FMA-NEXT:    .reg .b32 %r<6>;
 ; FMA-EMPTY:
 ; FMA-NEXT:  // %bb.0:
 ; FMA-NEXT:    ld.param.b32 %r1, [muladd_ftz_multi_use_param_0];
 ; FMA-NEXT:    ld.param.b32 %r2, [muladd_ftz_multi_use_param_1];
-; FMA-NEXT:    mul.ftz.f32 %r3, %r1, %r2;
-; FMA-NEXT:    ld.param.b32 %r4, [muladd_ftz_multi_use_param_2];
-; FMA-NEXT:    add.ftz.f32 %r5, %r3, %r4;
-; FMA-NEXT:    add.ftz.f32 %r6, %r5, %r3;
-; FMA-NEXT:    st.param.b32 [func_retval0], %r6;
+; FMA-NEXT:    ld.param.b32 %r3, [muladd_ftz_multi_use_param_2];
+; FMA-NEXT:    fma.rn.ftz.f32 %r4, %r1, %r2, %r3;
+; FMA-NEXT:    fma.rn.ftz.f32 %r5, %r1, %r2, %r4;
+; FMA-NEXT:    st.param.b32 [func_retval0], %r5;
 ; FMA-NEXT:    ret;
   %m = call float @llvm.nvvm.fmul.ftz.f32(float %a, float %b, i32 1, i1 true)
   %r = call float @llvm.nvvm.fadd.ftz.f32(float %m, float %c, i32 1, i1 true)
@@ -224,3 +223,101 @@ define float @muladd_ftz_mixed(float %a, float %b, float %c) {
   ret float %r
 }
 
+; An fmul with a use that is not an fadd is not fused.
+define float @muladd_ftz_non_add_use(float %a, float %b, float %c, ptr %p) {
+; NOFMA-LABEL: muladd_ftz_non_add_use(
+; NOFMA:       {
+; NOFMA-NEXT:    .reg .b32 %r<6>;
+; NOFMA-NEXT:    .reg .b64 %rd<2>;
+; NOFMA-EMPTY:
+; NOFMA-NEXT:  // %bb.0:
+; NOFMA-NEXT:    ld.param.b32 %r1, [muladd_ftz_non_add_use_param_0];
+; NOFMA-NEXT:    ld.param.b32 %r2, [muladd_ftz_non_add_use_param_1];
+; NOFMA-NEXT:    mul.rn.ftz.f32 %r3, %r1, %r2;
+; NOFMA-NEXT:    ld.param.b64 %rd1, [muladd_ftz_non_add_use_param_3];
+; NOFMA-NEXT:    st.b32 [%rd1], %r3;
+; NOFMA-NEXT:    ld.param.b32 %r4, [muladd_ftz_non_add_use_param_2];
+; NOFMA-NEXT:    add.rn.ftz.f32 %r5, %r3, %r4;
+; NOFMA-NEXT:    st.param.b32 [func_retval0], %r5;
+; NOFMA-NEXT:    ret;
+;
+; FMA-LABEL: muladd_ftz_non_add_use(
+; FMA:       {
+; FMA-NEXT:    .reg .b32 %r<6>;
+; FMA-NEXT:    .reg .b64 %rd<2>;
+; FMA-EMPTY:
+; FMA-NEXT:  // %bb.0:
+; FMA-NEXT:    ld.param.b32 %r1, [muladd_ftz_non_add_use_param_0];
+; FMA-NEXT:    ld.param.b32 %r2, [muladd_ftz_non_add_use_param_1];
+; FMA-NEXT:    mul.ftz.f32 %r3, %r1, %r2;
+; FMA-NEXT:    ld.param.b64 %rd1, [muladd_ftz_non_add_use_param_3];
+; FMA-NEXT:    st.b32 [%rd1], %r3;
+; FMA-NEXT:    ld.param.b32 %r4, [muladd_ftz_non_add_use_param_2];
+; FMA-NEXT:    add.ftz.f32 %r5, %r3, %r4;
+; FMA-NEXT:    st.param.b32 [func_retval0], %r5;
+; FMA-NEXT:    ret;
+  %m = call float @llvm.nvvm.fmul.ftz.f32(float %a, float %b, i32 1, i1 true)
+  store float %m, ptr %p
+  %r = call float @llvm.nvvm.fadd.ftz.f32(float %m, float %c, i32 1, i1 true)
+  ret float %r
+}
+
+define half @muladd_ftz_f16(half %a, half %b, half %c) {
+; NOFMA-LABEL: muladd_ftz_f16(
+; NOFMA:       {
+; NOFMA-NEXT:    .reg .b16 %rs<6>;
+; NOFMA-EMPTY:
+; NOFMA-NEXT:  // %bb.0:
+; NOFMA-NEXT:    ld.param.b16 %rs1, [muladd_ftz_f16_param_0];
+; NOFMA-NEXT:    ld.param.b16 %rs2, [muladd_ftz_f16_param_1];
+; NOFMA-NEXT:    mul.rn.ftz.f16 %rs3, %rs1, %rs2;
+; NOFMA-NEXT:    ld.param.b16 %rs4, [muladd_ftz_f16_param_2];
+; NOFMA-NEXT:    add.rn.ftz.f16 %rs5, %rs3, %rs4;
+; NOFMA-NEXT:    st.param.b16 [func_retval0], %rs5;
+; NOFMA-NEXT:    ret;
+;
+; FMA-LABEL: muladd_ftz_f16(
+; FMA:       {
+; FMA-NEXT:    .reg .b16 %rs<5>;
+; FMA-EMPTY:
+; FMA-NEXT:  // %bb.0:
+; FMA-NEXT:    ld.param.b16 %rs1, [muladd_ftz_f16_param_0];
+; FMA-NEXT:    ld.param.b16 %rs2, [muladd_ftz_f16_param_1];
+; FMA-NEXT:    ld.param.b16 %rs3, [muladd_ftz_f16_param_2];
+; FMA-NEXT:    fma.rn.ftz.f16 %rs4, %rs1, %rs2, %rs3;
+; FMA-NEXT:    st.param.b16 [func_retval0], %rs4;
+; FMA-NEXT:    ret;
+  %m = call half @llvm.nvvm.fmul.ftz.f16(half %a, half %b, i32 1, i1 true)
+  %r = call half @llvm.nvvm.fadd.ftz.f16(half %m, half %c, i32 1, i1 true)
+  ret half %r
+}
+
+define <2 x half> @muladd_ftz_v2f16(<2 x half> %a, <2 x half> %b, <2 x half> %c) {
+; NOFMA-LABEL: muladd_ftz_v2f16(
+; NOFMA:       {
+; NOFMA-NEXT:    .reg .b32 %r<6>;
+; NOFMA-EMPTY:
+; NOFMA-NEXT:  // %bb.0:
+; NOFMA-NEXT:    ld.param.b32 %r1, [muladd_ftz_v2f16_param_0];
+; NOFMA-NEXT:    ld.param.b32 %r2, [muladd_ftz_v2f16_param_1];
+; NOFMA-NEXT:    mul.rn.ftz.f16x2 %r3, %r1, %r2;
+; NOFMA-NEXT:    ld.param.b32 %r4, [muladd_ftz_v2f16_param_2];
+; NOFMA-NEXT:    add.rn.ftz.f16x2 %r5, %r3, %r4;
+; NOFMA-NEXT:    st.param.b32 [func_retval0], %r5;
+; NOFMA-NEXT:    ret;
+;
+; FMA-LABEL: muladd_ftz_v2f16(
+; FMA:       {
+; FMA-NEXT:    .reg .b32 %r<5>;
+; FMA-EMPTY:
+; FMA-NEXT:  // %bb.0:
+; FMA-NEXT:    ld.param.b32 %r1, [muladd_ftz_v2f16_param_0];
+; FMA-NEXT:    ld.param.b32 %r2, [muladd_ftz_v2f16_param_1];
+; FMA-NEXT:    ld.param.b32 %r3, [muladd_ftz_v2f16_param_2];
+; FMA-NEXT:    fma.rn.ftz.f16x2 %r4, %r1, %r2, %r3;
+; FMA-NEXT:    st.param.b32 [func_retval0], %r4;
+; FMA-NEXT:    ret;
+  %m = call <2 x half> @llvm.nvvm.fmul.ftz.v2f16(<2 x half> %a, <2 x half> %b, i32 1, i1 true)
+  %r = call <2 x half> @llvm.nvvm.fadd.ftz.v2f16(<2 x half> %m, <2 x half> %c, i32 1, i1 true)
+  ret <2 x half> %r
+}

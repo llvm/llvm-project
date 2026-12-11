@@ -6208,6 +6208,75 @@ PerformADDCombineWithOperands(SDNode *N, SDValue N0, SDValue N1,
   return SDValue();
 }
 
+/// Returns true if it is profitable to fuse the multiplication \p Mul into an
+/// FMA with its user \p Add. \p IsFusableAdd tells whether a user of \p Mul is
+/// an addition that the multiplication can also be fused into. The value
+/// operands of \p Mul start at operand \p LHSIdx.
+static bool
+isProfitableToFuseIntoFMA(const SDNode *Add, const SDNode *Mul, unsigned LHSIdx,
+                          function_ref<bool(const SDNode *)> IsFusableAdd) {
+  // For floating point:
+  // Do the fusion only when the mul has less than 5 uses and all
+  // are add.
+  // The heuristic is that if a use is not an add, then that use
+  // cannot be fused into fma, therefore mul is still needed anyway.
+  // If there are more than 4 uses, even if they are all add, fusing
+  // them will increase register pressue.
+  //
+  int numUses = 0;
+  int nonAddCount = 0;
+  for (const SDNode *User : Mul->users()) {
+    numUses++;
+    if (!IsFusableAdd(User))
+      ++nonAddCount;
+    if (numUses >= 5)
+      return false;
+  }
+  if (nonAddCount) {
+    int orderNo = Add->getIROrder();
+    int orderNo2 = Mul->getIROrder();
+    // simple heuristics here for considering potential register
+    // pressure, the logics here is that the differnce are used
+    // to measure the distance between def and use, the longer distance
+    // more likely cause register pressure.
+    if (orderNo - orderNo2 < 500)
+      return false;
+
+    // Now, check if at least one of the multiplication's operands is live
+    // beyond Add, which guarantees that the FMA will not increase register
+    // pressure at Add.
+    bool opIsLive = false;
+    const SDNode *left = Mul->getOperand(LHSIdx).getNode();
+    const SDNode *right = Mul->getOperand(LHSIdx + 1).getNode();
+
+    if (isa<ConstantSDNode>(left) || isa<ConstantSDNode>(right))
+      opIsLive = true;
+
+    if (!opIsLive)
+      for (const SDNode *User : left->users()) {
+        int orderNo3 = User->getIROrder();
+        if (orderNo3 > orderNo) {
+          opIsLive = true;
+          break;
+        }
+      }
+
+    if (!opIsLive)
+      for (const SDNode *User : right->users()) {
+        int orderNo3 = User->getIROrder();
+        if (orderNo3 > orderNo) {
+          opIsLive = true;
+          break;
+        }
+      }
+
+    if (!opIsLive)
+      return false;
+  }
+
+  return true;
+}
+
 SDValue NVPTXTargetLowering::performFADDCombineWithOperands(
     SDNode *N, SDValue N0, SDValue N1, TargetLowering::DAGCombinerInfo &DCI,
     CodeGenOptLevel OptLevel) const {
@@ -6218,64 +6287,10 @@ SDValue NVPTXTargetLowering::performFADDCombineWithOperands(
            N0->getFlags().hasAllowContract())))
       return SDValue();
 
-    // For floating point:
-    // Do the fusion only when the mul has less than 5 uses and all
-    // are add.
-    // The heuristic is that if a use is not an add, then that use
-    // cannot be fused into fma, therefore mul is still needed anyway.
-    // If there are more than 4 uses, even if they are all add, fusing
-    // them will increase register pressue.
-    //
-    int numUses = 0;
-    int nonAddCount = 0;
-    for (const SDNode *User : N0.getNode()->users()) {
-      numUses++;
-      if (User->getOpcode() != ISD::FADD)
-        ++nonAddCount;
-      if (numUses >= 5)
-        return SDValue();
-    }
-    if (nonAddCount) {
-      int orderNo = N->getIROrder();
-      int orderNo2 = N0.getNode()->getIROrder();
-      // simple heuristics here for considering potential register
-      // pressure, the logics here is that the differnce are used
-      // to measure the distance between def and use, the longer distance
-      // more likely cause register pressure.
-      if (orderNo - orderNo2 < 500)
-        return SDValue();
-
-      // Now, check if at least one of the FMUL's operands is live beyond the
-      // node N, which guarantees that the FMA will not increase register
-      // pressure at node N.
-      bool opIsLive = false;
-      const SDNode *left = N0.getOperand(0).getNode();
-      const SDNode *right = N0.getOperand(1).getNode();
-
-      if (isa<ConstantSDNode>(left) || isa<ConstantSDNode>(right))
-        opIsLive = true;
-
-      if (!opIsLive)
-        for (const SDNode *User : left->users()) {
-          int orderNo3 = User->getIROrder();
-          if (orderNo3 > orderNo) {
-            opIsLive = true;
-            break;
-          }
-        }
-
-      if (!opIsLive)
-        for (const SDNode *User : right->users()) {
-          int orderNo3 = User->getIROrder();
-          if (orderNo3 > orderNo) {
-            opIsLive = true;
-            break;
-          }
-        }
-
-      if (!opIsLive)
-        return SDValue();
-    }
+    if (!isProfitableToFuseIntoFMA(
+            N, N0.getNode(), /*LHSIdx=*/0,
+            [](const SDNode *User) { return User->getOpcode() == ISD::FADD; }))
+      return SDValue();
 
     return DCI.DAG.getNode(ISD::FMA, SDLoc(N), VT, N0.getOperand(0),
                            N0.getOperand(1), N1);
@@ -7681,9 +7696,55 @@ static SDValue diagnoseUnsupportedFPArith(SDNode *N, SelectionDAG &DAG,
   return DAG.getPOISON(VT);
 }
 
+/// Returns true if \p N is a call of the fadd or fmul intrinsic \p IID that may
+/// be contracted.
+static bool isContractableFPArith(const SDNode *N, Intrinsic::ID IID) {
+  return N->getOpcode() == ISD::INTRINSIC_WO_CHAIN &&
+         N->getConstantOperandVal(0) == IID &&
+         static_cast<APFloat::roundingMode>(N->getConstantOperandVal(3)) ==
+             APFloat::rmNearestTiesToEven &&
+         N->getConstantOperandVal(4) == 1;
+}
+
+/// Fuses a contractable fmul.ftz that feeds a contractable fadd.ftz into
+/// fma.ftz, using the same rules as the fusion of fmul and fadd instructions.
+static SDValue combineContractableFAddFTZ(SDNode *N,
+                                          TargetLowering::DAGCombinerInfo &DCI,
+                                          const NVPTXSubtarget &STI,
+                                          CodeGenOptLevel OptLevel) {
+  if (!isContractableFPArith(N, Intrinsic::nvvm_fadd_ftz) ||
+      !isSupportedFPArith(N, STI, ISD::FMA, Intrinsic::nvvm_fma_ftz))
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  const bool AllowFMA =
+      STI.getTargetLowering()->allowFMA(DAG.getMachineFunction(), OptLevel);
+  for (unsigned MulIdx : {1, 2}) {
+    SDValue Mul = N->getOperand(MulIdx);
+    if (!isContractableFPArith(Mul.getNode(), Intrinsic::nvvm_fmul_ftz))
+      continue;
+    if (!AllowFMA && !(N->getFlags().hasAllowContract() &&
+                       Mul->getFlags().hasAllowContract()))
+      continue;
+    if (!isProfitableToFuseIntoFMA(
+            N, Mul.getNode(), /*LHSIdx=*/1, [](const SDNode *User) {
+              return isContractableFPArith(User, Intrinsic::nvvm_fadd_ftz);
+            }))
+      continue;
+
+    SDLoc DL(N);
+    return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, N->getValueType(0),
+                       {DAG.getConstant(Intrinsic::nvvm_fma_ftz, DL, MVT::i32),
+                        Mul.getOperand(1), Mul.getOperand(2),
+                        N->getOperand(3 - MulIdx), N->getOperand(3)});
+  }
+  return SDValue();
+}
+
 static SDValue combineIntrinsicWOChain(SDNode *N,
                                        TargetLowering::DAGCombinerInfo &DCI,
-                                       const NVPTXSubtarget &STI) {
+                                       const NVPTXSubtarget &STI,
+                                       CodeGenOptLevel OptLevel) {
   const Intrinsic::ID IID =
       static_cast<Intrinsic::ID>(N->getConstantOperandVal(0));
 
@@ -7698,6 +7759,8 @@ static SDValue combineIntrinsicWOChain(SDNode *N,
         N->getConstantOperandAPInt(3).getSExtValue());
     if (!isSupportedFPArith(N, STI, ISD::FADD, IID))
       return diagnoseUnsupportedFPArith(N, DCI.DAG, IID, RoundingMode);
+    if (SDValue FMA = combineContractableFAddFTZ(N, DCI, STI, OptLevel))
+      return FMA;
     return combineFAddWithNeg(N, DCI.DAG, IID, RoundingMode);
   }
   case Intrinsic::nvvm_spcompress:
@@ -7798,7 +7861,7 @@ SDValue NVPTXTargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::VSELECT:
     return PerformVSELECTCombine(N, DCI);
   case ISD::INTRINSIC_WO_CHAIN:
-    return combineIntrinsicWOChain(N, DCI, STI);
+    return combineIntrinsicWOChain(N, DCI, STI, OptLevel);
   }
   return SDValue();
 }
