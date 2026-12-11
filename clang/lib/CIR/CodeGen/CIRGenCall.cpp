@@ -93,7 +93,8 @@ CIRGenCallee CIRGenCallee::prepareConcreteCallee(CIRGenFunction &cgf) const {
   return *this;
 }
 
-void CIRGenFunction::emitAggregateStore(mlir::Value value, Address dest) {
+void CIRGenFunction::emitAggregateStore(mlir::Value value, Address dest,
+                                        bool isVolatile) {
   // In classic codegen:
   // Function to store a first-class aggregate into memory. We prefer to
   // store the elements rather than the aggregate to be more friendly to
@@ -107,7 +108,7 @@ void CIRGenFunction::emitAggregateStore(mlir::Value value, Address dest) {
   // scope as the value, don't make assumptions about current insertion point.
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPointAfter(value.getDefiningOp());
-  builder.createStore(getLoc(*currSrcLoc), value, dest);
+  builder.createStore(getLoc(*currSrcLoc), value, dest, isVolatile);
 }
 
 static void addAttributesFromFunctionProtoType(CIRGenBuilderTy &builder,

@@ -1901,7 +1901,8 @@ public:
                          mlir::OpBuilder::InsertPoint ip,
                          mlir::Value arraySize = nullptr);
 
-  void emitAggregateStore(mlir::Value value, Address dest);
+  void emitAggregateStore(mlir::Value value, Address dest,
+                          bool isVolatile = false);
 
   void emitAggExpr(const clang::Expr *e, AggValueSlot slot);
 

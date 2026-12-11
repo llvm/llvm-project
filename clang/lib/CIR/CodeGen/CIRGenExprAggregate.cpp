@@ -678,7 +678,7 @@ public:
       return;
     mlir::Location loc = cgf.getLoc(e->getSourceRange());
     AggValueSlot slot = ensureSlot(loc, e->getType());
-    cgf.emitAggregateStore(vaArgValue, slot.getAddress());
+    cgf.emitAggregateStore(vaArgValue, slot.getAddress(), slot.isVolatile());
   }
 
   void VisitCXXThrowExpr(const CXXThrowExpr *e) { cgf.emitCXXThrowExpr(e); }

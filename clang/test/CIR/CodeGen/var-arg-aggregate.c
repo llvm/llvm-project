@@ -575,3 +575,16 @@ void varargs_aggregate_ignored(int count, ...) {
 // LLVM-LABEL: define dso_local void @varargs_aggregate_ignored(i32 noundef %{{.*}}, ...)
 // LLVM-NOT:     memcpy
 // LLVM:         call void @llvm.va_end.p0(
+
+void varargs_aggregate_volatile(volatile struct LongPair *dst, int count, ...) {
+  __builtin_va_list args;
+  __builtin_va_start(args, count);
+  *dst = __builtin_va_arg(args, struct LongPair);
+  __builtin_va_end(args);
+}
+
+// CIR-LABEL: cir.func {{.*}} @varargs_aggregate_volatile(
+// CIR:         cir.copy %{{.+}} align(8) to %{{.+}} align(8) volatile : !cir.ptr<!rec_LongPair>
+
+// LLVM-LABEL: define dso_local void @varargs_aggregate_volatile(ptr noundef %{{.*}}, i32 noundef %{{.*}}, ...)
+// LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.+}}, ptr align 8 %{{.+}}, i64 16, i1 true)
