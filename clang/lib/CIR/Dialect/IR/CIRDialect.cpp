@@ -3228,7 +3228,8 @@ static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
          name == CIRDialect::getFramePointerAttrName() ||
-         name == CIRDialect::getVScaleRangeAttrName();
+         name == CIRDialect::getVScaleRangeAttrName() ||
+         name == CIRDialect::getPartitionAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
