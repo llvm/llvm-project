@@ -2849,7 +2849,6 @@ struct PadOpVectorizationWithTransferWritePattern
     // Insert the new TransferWriteOp at position of the old TransferWriteOp.
     rewriter.setInsertionPoint(xferOp);
 
-    SmallVector<bool> inBounds(xferOp.getVectorType().getRank(), false);
     Operation *newXferOp = vector::createWriteOrMaskedWrite(
         rewriter, xferOp.getLoc(), xferOp.getVector(), padOp.getSource(),
         xferOp.getIndices(),
