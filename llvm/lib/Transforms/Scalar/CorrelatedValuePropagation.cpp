@@ -1543,8 +1543,6 @@ CorrelatedValuePropagationPass::run(Function &F, FunctionAnalysisManager &AM) {
 
     PA.preserve<DominatorTreeAnalysis>();
     PA.preserve<LazyValueAnalysis>();
-    PA.preserve<TargetLibraryAnalysis>();
-    PA.preserve<AssumptionAnalysis>();
   }
 
   // Keeping LVI alive is expensive, both because it uses a lot of memory, and
