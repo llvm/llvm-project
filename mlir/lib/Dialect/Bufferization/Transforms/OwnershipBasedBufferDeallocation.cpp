@@ -924,9 +924,9 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
 
       if (op->hasDiscardableAttr(BufferizationDialect::kManualDeallocation) ||
           op->getName() != state.getAllocationOp()) {
-        // This allocation will be deallocated manually, or by a run of this
-        // pass for its own allocation operation. Assign an ownership of
-        // "false", so that this run will never deallocate it.
+        // This allocation will be deallocated manually, or it was not
+        // allocated by the pass's allocation operation. Assign an ownership of
+        // "false", so that the pass will never deallocate it.
         state.resetOwnerships(res, block);
         state.updateOwnership(res, buildBoolValue(builder, op.getLoc(), false));
         continue;

@@ -393,7 +393,10 @@ operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
 buffer that operation allocates is owned, a buffer any other operation
 allocates is not owned and thus not deallocated, each clone that the ownership
 pass inserts is built by the named operation's `buildClone`, and each
-deallocation is built by the named operation's `buildDealloc`.
+deallocation is built by the named operation's `buildDealloc`. Applying the
+ownership pass to the same function more than once, e.g., once for each of
+several allocation operations, is not supported. Each application assumes that
+it owns the buffers that calls return.
 
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the
