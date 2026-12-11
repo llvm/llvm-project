@@ -233,3 +233,27 @@ func.func @foreach_dense(%t: tensor<2x3xi64>, %init: i64) -> i64 {
   }
   return %r : i64
 }
+
+// -----
+
+// Regression test for https://github.com/llvm/llvm-project/issues/251107.
+#CSR = #sparse_tensor.encoding<{
+  map = (d0, d1) -> (d0 : dense, d1 : compressed)
+}>
+
+// CHECK-LABEL: func.func @foreach_yield_block_arg(
+// CHECK-SAME:    %[[T:.*]]: tensor<2x3xi64, #{{.*}}>
+// CHECK-SAME:    %[[INIT:.*]]: i64)
+// CHECK:         scf.for
+// CHECK:           %[[VAL:.*]] = memref.load
+// CHECK:           scf.yield %[[VAL]] : i64
+// CHECK:         scf.yield
+// CHECK:         return
+func.func @foreach_yield_block_arg(%t: tensor<2x3xi64, #CSR>, %init: i64) -> i64 {
+  %r = sparse_tensor.foreach in %t init(%init)
+      : tensor<2x3xi64, #CSR>, i64 -> i64 do {
+  ^bb0(%i: index, %j: index, %v: i64, %acc: i64):
+    sparse_tensor.yield %v : i64
+  }
+  return %r : i64
+}
