@@ -60099,6 +60099,16 @@ static SDValue combineGatherScatter(SDNode *N, SelectionDAG &DAG,
         return rebuildGatherScatter(GorS, Index, Base, Mask, Scale, DAG);
       }
     }
+
+    // Convert explicit truncate of 64-bit index to 32-bit index on 32-bit
+    // targets to an implicit truncate as part of the gather/scatter.
+    if (IndexWidth == 32 && PtrVT == MVT::i32 &&
+        Index.getOpcode() == ISD::TRUNCATE &&
+        Index.getOperand(0).getScalarValueSizeInBits() == 64 &&
+        TLI.isTypeLegal(Index.getOperand(0).getValueType())) {
+      return rebuildGatherScatter(GorS, Index.getOperand(0), Base, Mask, Scale,
+                                  DAG);
+    }
   }
 
   // Try to move splat adders from the index operand to the base

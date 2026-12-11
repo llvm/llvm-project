@@ -5505,6 +5505,125 @@ define {<16 x float>, <16 x float>} @test_gather_structpt2_16f32_mask_index_pair
   ret {<16 x float>, <16 x float>} %pair2
 }
 
+define <8 x i32> @gather_trunc_i64_to_i32_index(ptr %base, <8 x i64> %ind) {
+; X64-KNL-LABEL: gather_trunc_i64_to_i32_index:
+; X64-KNL:       # %bb.0:
+; X64-KNL-NEXT:    vpmovqd %zmm0, %ymm1
+; X64-KNL-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; X64-KNL-NEXT:    movw $255, %ax
+; X64-KNL-NEXT:    kmovw %eax, %k1
+; X64-KNL-NEXT:    vpgatherdd (%rdi,%zmm1,4), %zmm0 {%k1}
+; X64-KNL-NEXT:    # kill: def $ymm0 killed $ymm0 killed $zmm0
+; X64-KNL-NEXT:    retq
+;
+; X86-KNL-LABEL: gather_trunc_i64_to_i32_index:
+; X86-KNL:       # %bb.0:
+; X86-KNL-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-KNL-NEXT:    kxnorw %k0, %k0, %k1
+; X86-KNL-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-KNL-NEXT:    vpgatherqd (%eax,%zmm0,4), %ymm1 {%k1}
+; X86-KNL-NEXT:    vmovdqa %ymm1, %ymm0
+; X86-KNL-NEXT:    retl
+;
+; X64-SKX-LABEL: gather_trunc_i64_to_i32_index:
+; X64-SKX:       # %bb.0:
+; X64-SKX-NEXT:    vpmovqd %zmm0, %ymm1
+; X64-SKX-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; X64-SKX-NEXT:    kxnorb %k0, %k0, %k1
+; X64-SKX-NEXT:    vpgatherdd (%rdi,%ymm1,4), %ymm0 {%k1}
+; X64-SKX-NEXT:    retq
+;
+; X86-SKX-LABEL: gather_trunc_i64_to_i32_index:
+; X86-SKX:       # %bb.0:
+; X86-SKX-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SKX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-SKX-NEXT:    kxnorb %k0, %k0, %k1
+; X86-SKX-NEXT:    vpgatherqd (%eax,%zmm0,4), %ymm1 {%k1}
+; X86-SKX-NEXT:    vmovdqa %ymm1, %ymm0
+; X86-SKX-NEXT:    retl
+  %trunc = trunc <8 x i64> %ind to <8 x i32>
+  %gep = getelementptr [4 x i8], ptr %base, <8 x i32> %trunc
+  %res = call <8 x i32> @llvm.masked.gather(<8 x ptr> %gep, i32 8, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>, <8 x i32> poison)
+  ret <8 x i32> %res
+}
+
+define void @scatter_trunc_i64_to_i32_index(ptr %base, <8 x i64> %ind) {
+; X64-KNL-LABEL: scatter_trunc_i64_to_i32_index:
+; X64-KNL:       # %bb.0:
+; X64-KNL-NEXT:    vpmovqd %zmm0, %ymm0
+; X64-KNL-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X64-KNL-NEXT:    movw $255, %ax
+; X64-KNL-NEXT:    kmovw %eax, %k1
+; X64-KNL-NEXT:    vpscatterdd %zmm1, (%rdi,%zmm0,4) {%k1}
+; X64-KNL-NEXT:    vzeroupper
+; X64-KNL-NEXT:    retq
+;
+; X86-KNL-LABEL: scatter_trunc_i64_to_i32_index:
+; X86-KNL:       # %bb.0:
+; X86-KNL-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-KNL-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-KNL-NEXT:    kxnorw %k0, %k0, %k1
+; X86-KNL-NEXT:    vpscatterqd %ymm1, (%eax,%zmm0,4) {%k1}
+; X86-KNL-NEXT:    vzeroupper
+; X86-KNL-NEXT:    retl
+;
+; X64-SKX-LABEL: scatter_trunc_i64_to_i32_index:
+; X64-SKX:       # %bb.0:
+; X64-SKX-NEXT:    vpmovqd %zmm0, %ymm0
+; X64-SKX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X64-SKX-NEXT:    kxnorb %k0, %k0, %k1
+; X64-SKX-NEXT:    vpscatterdd %ymm1, (%rdi,%ymm0,4) {%k1}
+; X64-SKX-NEXT:    vzeroupper
+; X64-SKX-NEXT:    retq
+;
+; X86-SKX-LABEL: scatter_trunc_i64_to_i32_index:
+; X86-SKX:       # %bb.0:
+; X86-SKX-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SKX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-SKX-NEXT:    kxnorb %k0, %k0, %k1
+; X86-SKX-NEXT:    vpscatterqd %ymm1, (%eax,%zmm0,4) {%k1}
+; X86-SKX-NEXT:    vzeroupper
+; X86-SKX-NEXT:    retl
+  %trunc = trunc <8 x i64> %ind to <8 x i32>
+  %gep = getelementptr [4 x i8], ptr %base, <8 x i32> %trunc
+  call void @llvm.masked.scatter(<8 x i32> zeroinitializer, <8 x ptr> %gep, i32 8, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>)
+  ret void
+}
+
+; Make sure we don't infinite loop between shrinking an illegal index type
+; and removing the truncate.
+define <16 x i32> @gather_trunc_i64_to_i32_index_illegal_signbits(ptr %base, <16 x i64> %ind) {
+; X64-LABEL: gather_trunc_i64_to_i32_index_illegal_signbits:
+; X64:       # %bb.0:
+; X64-NEXT:    vpsraq $40, %zmm1, %zmm1
+; X64-NEXT:    vpsraq $40, %zmm0, %zmm0
+; X64-NEXT:    vpmovqd %zmm0, %ymm0
+; X64-NEXT:    vpmovqd %zmm1, %ymm1
+; X64-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm1
+; X64-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; X64-NEXT:    kxnorw %k0, %k0, %k1
+; X64-NEXT:    vpgatherdd (%rdi,%zmm1,4), %zmm0 {%k1}
+; X64-NEXT:    retq
+;
+; X86-LABEL: gather_trunc_i64_to_i32_index_illegal_signbits:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vpsraq $40, %zmm1, %zmm1
+; X86-NEXT:    vpsraq $40, %zmm0, %zmm0
+; X86-NEXT:    vpmovqd %zmm0, %ymm0
+; X86-NEXT:    vpmovqd %zmm1, %ymm1
+; X86-NEXT:    vinserti64x4 $1, %ymm1, %zmm0, %zmm1
+; X86-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; X86-NEXT:    kxnorw %k0, %k0, %k1
+; X86-NEXT:    vpgatherdd (%eax,%zmm1,4), %zmm0 {%k1}
+; X86-NEXT:    retl
+  %ashr = ashr <16 x i64> %ind, splat (i64 40)
+  %trunc = trunc <16 x i64> %ashr to <16 x i32>
+  %gep = getelementptr [4 x i8], ptr %base, <16 x i32> %trunc
+  %res = call <16 x i32> @llvm.masked.gather.v16i32.v16p0(<16 x ptr> %gep, i32 4, <16 x i1> splat (i1 true), <16 x i32> zeroinitializer)
+  ret <16 x i32> %res
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 
 ; SCALAR:      !0 = !{!"function_entry_count", i64 1000}
