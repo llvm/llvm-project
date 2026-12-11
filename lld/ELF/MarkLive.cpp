@@ -361,20 +361,11 @@ template <class ELFT, bool TrackWhyLive>
 void MarkLive<ELFT, TrackWhyLive>::run() {
   // Add GC root symbols.
 
-  for (Symbol *sym : ctx.symtab->getSymbols()) {
-    // For now, preserve all symbols required by the embedded unoptimized part
-    // of dynamic debugging. TODO: better support for `--gc-sections`.
-    if (sym->isDynDbgRef) {
-      markSymbol(sym, "dynamic debugging");
-      sym->setFlags(USED);
-      continue;
-    }
-
-    // Preserve externally-visible symbols if the symbols defined by this
-    // file can interpose other ELF file's symbols at runtime.
+  // Preserve externally-visible symbols if the symbols defined by this
+  // file can interpose other ELF file's symbols at runtime.
+  for (Symbol *sym : ctx.symtab->getSymbols())
     if (sym->isExported)
       markSymbol(sym, "externally visible symbol");
-  }
 
   markSymbol(ctx.symtab->find(ctx.arg.entry), "entry point");
   markSymbol(ctx.symtab->find(ctx.arg.init), "initializer function");
@@ -394,9 +385,28 @@ void MarkLive<ELFT, TrackWhyLive>::run() {
   // referenced by .eh_frame sections, so we scan them for that here.
   for (EhInputSection *eh : ctx.ehInputSections)
     scanEhFrameSection(*eh);
-  // See markUsedSymbols.
+  // Embedded dynamic debugging objects are GC nodes (see initDynDbgSections).
+  // Their LSDAs may reference outer symbols. In the inner link, the roots are
+  // the embedded sections the outer link found live.
+  if (ctx.hasDynDbg) {
+    for (ELFFileBase *file : ctx.objectFiles)
+      if (file->dynDbgObj)
+        for (InputSectionBase *sec : file->dynDbgObj->getSections())
+          if (auto *eh = dyn_cast_or_null<EhInputSection>(sec))
+            scanEhFrameSection(*eh);
+  } else if (ctx.inDynDbgLink) {
+    for (auto [file, live] :
+         llvm::zip_equal(ctx.objectFiles, ctx.dynDbgLiveSections)) {
+      auto sections = file->getSections();
+      for (uint32_t i : live)
+        if (InputSectionBase *sec = sections[i]; sec && sec != ctx.discardedSec)
+          enqueue(sec, 0, nullptr, {std::nullopt, "dynamic debugging"});
+    }
+  }
+  // See markUsedSymbols. For the dynamic debugging inner link, do not mark
+  // symbols only referenced by non-SHF_ALLOC sections as used.
   bool markUsed =
-      ctx.arg.copyRelocs &&
+      ctx.arg.copyRelocs && !ctx.dynDbgRelocatable &&
       (ctx.arg.discard != DiscardPolicy::None || ctx.arg.retainSymbols);
   for (InputSectionBase *sec : ctx.inputSections) {
     if (sec->flags & SHF_GNU_RETAIN) {
