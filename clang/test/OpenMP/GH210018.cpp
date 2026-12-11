@@ -214,6 +214,24 @@ void region_in_requires_expression_in_template(T t) {
 }
 template void region_in_requires_expression_in_template<int>(int);
 
+void requires_parameter_in_region() {
+  static_assert(requires(int k) {
+    ({
+#pragma omp parallel for
+#pragma omp unroll partial(2)
+      for (int i = 0; i < k; i++)
+        g(i);
+#pragma omp parallel
+      {
+#pragma omp tile sizes(2)
+        for (int i = 0; i < k; i++)
+          g(i);
+      }
+      7;
+    });
+  });
+}
+
 #pragma omp declare reduction(cap : int : omp_out += ({ _Pragma("clang __debug captured") { omp_out++; } omp_in; }))
 #pragma omp declare reduction(req : int : omp_out += requires { ({ _Pragma("clang __debug captured") { g(__func__[0]); } 7; }); } ? omp_in : 0)
 

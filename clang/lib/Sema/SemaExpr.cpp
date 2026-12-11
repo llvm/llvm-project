@@ -20556,7 +20556,8 @@ bool Sema::tryCaptureVariable(
   // Exception: Function parameters are not tied to the function's DeclContext
   // until we enter the function definition. Capturing them anyway would result
   // in an out-of-bounds error while traversing DC and its parents.
-  if (isa<ParmVarDecl>(Var) && !VarDC->isFunctionOrMethod())
+  if (isa<ParmVarDecl>(Var) && !VarDC->isFunctionOrMethod() &&
+      !(VarDC->isRequiresExprBody() && isa<CapturedDecl>(DC)))
     return true;
 
   const auto *VD = dyn_cast<VarDecl>(Var);
