@@ -211,6 +211,26 @@ static mlir::Value asHLFIREntity(mlir::PatternRewriter &rewriter,
                                   unwrapped, getTypeParamsFromDecl(val)));
 }
 
+/// Shape to box \p val, an operand of \p op: the shape of its declaration,
+/// otherwise the constant extents of its type or the shape of the transfer.
+/// Null for a scalar.
+static mlir::Value getBoxShape(fir::FirOpBuilder &builder, mlir::Location loc,
+                               cuf::DataTransferOp op, mlir::Value val) {
+  if (mlir::Value shape = getShapeFromDecl(val))
+    return shape;
+  auto seqTy =
+      mlir::dyn_cast<fir::SequenceType>(fir::unwrapRefType(val.getType()));
+  if (!seqTy)
+    return {};
+  if (fir::sequenceWithNonConstantShape(seqTy))
+    return op.getShape();
+  llvm::SmallVector<mlir::Value> extents;
+  for (fir::SequenceType::Extent extent : seqTy.getShape())
+    extents.push_back(
+        builder.createIntegerConstant(loc, builder.getIndexType(), extent));
+  return builder.genShape(loc, extents);
+}
+
 static mlir::Value emboxSrc(mlir::PatternRewriter &rewriter,
                             cuf::DataTransferOp op,
                             const mlir::SymbolTable &symtab,
@@ -258,10 +278,10 @@ static mlir::Value emboxSrc(mlir::PatternRewriter &rewriter,
     lenParams.assign({len});
   }
   mlir::Type boxTy = fir::BoxType::get(srcTy);
-  mlir::Value box =
-      builder.createBox(loc, boxTy, addr, getShapeFromDecl(op.getSrc()),
-                        /*slice=*/nullptr, lenParams,
-                        /*tdesc=*/nullptr);
+  mlir::Value box = builder.createBox(
+      loc, boxTy, addr, getBoxShape(builder, loc, op, op.getSrc()),
+      /*slice=*/nullptr, lenParams,
+      /*tdesc=*/nullptr);
   mlir::Value src = builder.createTemporary(loc, box.getType());
   fir::StoreOp::create(builder, loc, box, src);
   return src;
@@ -277,10 +297,10 @@ static mlir::Value emboxDst(mlir::PatternRewriter &rewriter,
   mlir::Value dstAddr = op.getDst();
   mlir::Type dstBoxTy = fir::BoxType::get(dstTy);
   llvm::SmallVector<mlir::Value> lenParams = getTypeParamsFromDecl(op.getDst());
-  mlir::Value dstBox =
-      builder.createBox(loc, dstBoxTy, dstAddr, getShapeFromDecl(op.getDst()),
-                        /*slice=*/nullptr, lenParams,
-                        /*tdesc=*/nullptr);
+  mlir::Value dstBox = builder.createBox(
+      loc, dstBoxTy, dstAddr, getBoxShape(builder, loc, op, op.getDst()),
+      /*slice=*/nullptr, lenParams,
+      /*tdesc=*/nullptr);
   mlir::Value dst = builder.createTemporary(loc, dstBox.getType());
   fir::StoreOp::create(builder, loc, dstBox, dst);
   return dst;
@@ -383,6 +403,30 @@ struct CUFDataTransferOpConversion
         mlir::func::FuncOp func =
             fir::runtime::getRuntimeFunc<mkRTKey(CUFDataTransferCstDesc)>(
                 loc, builder);
+        auto fTy = func.getFunctionType();
+        mlir::Value sourceFile = fir::factory::locationToFilename(builder, loc);
+        mlir::Value sourceLine =
+            fir::factory::locationToLineNo(builder, loc, fTy.getInput(4));
+        llvm::SmallVector<mlir::Value> args{fir::runtime::createArguments(
+            builder, loc, fTy, dst, src, modeValue, sourceFile, sourceLine)};
+        fir::CallOp::create(builder, loc, func, args);
+        rewriter.eraseOp(op);
+        return mlir::success();
+      }
+
+      // CHARACTER sides that differ in length or rank, or whose length is
+      // only known at runtime, are not a plain copy of bytes. Assign them
+      // through their descriptors.
+      if (auto charTy = mlir::dyn_cast<fir::CharacterType>(
+              fir::unwrapSequenceType(dstTy));
+          charTy &&
+          (charTy.hasDynamicLen() || fir::unwrapSequenceType(srcTy) != charTy ||
+           mlir::isa<fir::SequenceType>(srcTy) !=
+               mlir::isa<fir::SequenceType>(dstTy))) {
+        mlir::Value src = emboxSrc(rewriter, op, symtab);
+        mlir::Value dst = emboxDst(rewriter, op, symtab);
+        mlir::func::FuncOp func = fir::runtime::getRuntimeFunc<mkRTKey(
+            CUFDataTransferDescDescNoRealloc)>(loc, builder);
         auto fTy = func.getFunctionType();
         mlir::Value sourceFile = fir::factory::locationToFilename(builder, loc);
         mlir::Value sourceLine =

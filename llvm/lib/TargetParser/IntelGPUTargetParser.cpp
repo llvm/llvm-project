@@ -13,6 +13,7 @@
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/ADT/Enum.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/Twine.h"
@@ -104,6 +105,17 @@ GPUKind llvm::IntelGPU::parseArch(StringRef Name) {
 #define INTEL_GPU_ALIAS(NAME, KIND) .Case(NAME, GK_##KIND)
 #include "llvm/TargetParser/IntelGPUTargetParser.def"
       .Default(GK_NONE);
+}
+
+void llvm::IntelGPU::fillValidGPUNameList(SmallVectorImpl<StringRef> &Values) {
+  static constexpr StringLiteral Names[] = {
+#define INTEL_GPU(NAME, KIND, MAJOR, MINOR, IGCA_TARGET, IGCA_FEATURE_SETS)    \
+  NAME,
+#define INTEL_GPU_COMPAT(NAME, KIND, IGCA_TARGET, IGCA_FEATURE_SETS) NAME,
+#define INTEL_GPU_ALIAS(NAME, KIND) NAME,
+#include "llvm/TargetParser/IntelGPUTargetParser.def"
+  };
+  Values.append(std::begin(Names), std::end(Names));
 }
 
 namespace {

@@ -13,7 +13,10 @@ add_mlir_dialect_library(MLIROpenMPDialect
   LINK_COMPONENTS
   TargetParser
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  PUBLIC
   MLIRIR
   MLIRLLVMDialect
   MLIRFuncDialect

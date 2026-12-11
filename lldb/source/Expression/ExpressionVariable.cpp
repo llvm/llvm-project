@@ -110,8 +110,8 @@ void ExpressionVariable::TransferAddress(bool force) {
 
 PersistentExpressionState::~PersistentExpressionState() = default;
 
-lldb::addr_t PersistentExpressionState::LookupSymbol(ConstString name) {
-  SymbolMap::iterator si = m_symbol_map.find(name.GetCString());
+lldb::addr_t PersistentExpressionState::LookupSymbol(llvm::StringRef name) {
+  SymbolMap::iterator si = m_symbol_map.find(name);
 
   if (si != m_symbol_map.end())
     return si->second;
@@ -132,7 +132,7 @@ void PersistentExpressionState::RegisterExecutionUnit(
     if (jitted_function.m_external &&
         jitted_function.m_name != execution_unit_sp->GetFunctionName() &&
         jitted_function.m_remote_addr != LLDB_INVALID_ADDRESS) {
-      m_symbol_map[jitted_function.m_name.GetCString()] =
+      m_symbol_map[jitted_function.m_name.GetStringRef()] =
           jitted_function.m_remote_addr;
       LLDB_LOGF(log, "  Function: %s at 0x%" PRIx64 ".",
                 jitted_function.m_name.GetCString(),
@@ -150,7 +150,7 @@ void PersistentExpressionState::RegisterExecutionUnit(
       // metadata pointers.)
       Mangled mangler(global_var.m_name);
       mangler.GetDemangledName();
-      m_symbol_map[global_var.m_name.GetCString()] = global_var.m_remote_addr;
+      m_symbol_map[global_var.m_name.GetStringRef()] = global_var.m_remote_addr;
       LLDB_LOGF(log, "  Symbol: %s at 0x%" PRIx64 ".",
                 global_var.m_name.GetCString(), global_var.m_remote_addr);
     }

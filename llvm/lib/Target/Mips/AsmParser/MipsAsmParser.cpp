@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -748,6 +749,12 @@ public:
   }
 
   bool isR5900() const { return (getSTI().hasFeature(Mips::FeatureR5900)); }
+  bool isLoongson2E() const {
+    return getSTI().hasFeature(Mips::FeatureLoongson2E);
+  }
+  bool isLoongson2F() const {
+    return getSTI().hasFeature(Mips::FeatureLoongson2F);
+  }
 
   bool inPicMode() {
     return IsPicEnabled;
@@ -4849,6 +4856,37 @@ bool MipsAsmParser::expandDivRem(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
       TOut.getStreamer().emitLabel(BrTarget);
   }
 
+  // Like GAS, check signed division for overflow (the most negative value
+  // divided by -1) and break or trap with code 6. This needs $at, so skip
+  // it after .set noat.
+  if (Signed && canUseATReg()) {
+    MCRegister ATReg = getATReg(IDLoc);
+    MCSymbol *OvfTarget = Context.createTempSymbol();
+    MCOperand OvfLabel =
+        MCOperand::createExpr(MCSymbolRefExpr::create(OvfTarget, Context));
+    if (loadImmediate(-1, ATReg, MCRegister(), !IsMips64, false, IDLoc, Out,
+                      STI))
+      return true;
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BNE, RtReg, ATReg, OvfLabel, IDLoc, STI);
+      TOut.emitNop(IDLoc, STI);
+    });
+    if (loadImmediate(IsMips64 ? std::numeric_limits<int64_t>::min()
+                               : std::numeric_limits<int32_t>::min(),
+                      ATReg, MCRegister(), !IsMips64, false, IDLoc, Out, STI))
+      return true;
+    if (UseTraps) {
+      TOut.emitRRI(Mips::TEQ, RsReg, ATReg, 0x6, IDLoc, STI);
+    } else {
+      emitWithFilledDelaySlot([&] {
+        TOut.emitRRX(Mips::BNE, RsReg, ATReg, OvfLabel, IDLoc, STI);
+        TOut.emitNop(IDLoc, STI);
+      });
+      TOut.emitII(Mips::BREAK, 0x6, 0, IDLoc, STI);
+    }
+    TOut.getStreamer().emitLabel(OvfTarget);
+  }
+
   TOut.emitR(isDiv ? Mips::MFLO : Mips::MFHI, RdReg, IDLoc, STI);
   return false;
 }
@@ -8006,7 +8044,12 @@ bool MipsAsmParser::parseSetArchDirective() {
           .Case("mips64r6", "mips64r6")
           .Case("octeon", "cnmips")
           .Case("octeon+", "cnmipsp")
-          .Case("r4000", "mips3") // This is an implementation of Mips3.
+          // These are implementations of Mips1, Mips2 and Mips3.
+          .Cases({"r2000", "r3000"}, "mips1")
+          .Case("r6000", "mips2")
+          .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"},
+                 "mips3")
+          .Cases({"loongson2e", "loongson2f"}, "mips3")
           .Default("");
 
   if (ArchFeatureName.empty())

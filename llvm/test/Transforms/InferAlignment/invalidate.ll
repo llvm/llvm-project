@@ -1,5 +1,5 @@
 ; RUN: opt -passes='require<demanded-bits>,require<scalar-evolution>,require<access-info>,infer-alignment' \
-; RUN:     -debug-pass-manager -disable-output < %s 2>&1 \
+; RUN:     -verify-analysis-invalidation=0 -debug-pass-manager -disable-output < %s 2>&1 \
 ; RUN:     | FileCheck %s --check-prefix=PM \
 ; RUN:     --implicit-check-not='Invalidating analysis:'
 ; RUN: opt -passes='instcombine,infer-alignment,instcombine' -S < %s \

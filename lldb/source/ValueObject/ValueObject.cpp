@@ -3832,7 +3832,7 @@ ValueObjectSP ValueObject::Persist() {
 
   ValueObjectSP const_result_sp = ValueObjectConstResult::Create(
       target_sp.get(), GetValue(),
-      persistent_state->GetNextPersistentVariableName().GetString());
+      persistent_state->GetNextPersistentVariableName());
 
   ExpressionVariableSP persistent_var_sp =
       persistent_state->CreatePersistentVariable(const_result_sp);
