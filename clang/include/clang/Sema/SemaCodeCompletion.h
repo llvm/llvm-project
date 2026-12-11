@@ -167,6 +167,11 @@ public:
   void CodeCompleteUsing(Scope *S);
   void CodeCompleteUsingDirective(Scope *S);
   void CodeCompleteNamespaceDecl(Scope *S);
+  struct NestedNamespaceComponent {
+    IdentifierInfo *Ident = nullptr;
+    bool IsInline = false;
+  };
+  void CodeCompleteNestedNamespaceName(Scope *S, SourceLocation IdentLoc, IdentifierInfo *Ident, ArrayRef<NestedNamespaceComponent> ExtraNSs, SourceLocation ColonColonLoc, bool AllowInline);
   void CodeCompleteNamespaceAliasDecl(Scope *S);
   void CodeCompleteOperatorName(Scope *S);
   void CodeCompleteConstructorInitializer(

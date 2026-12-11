@@ -1831,6 +1831,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Members inherited from a dependent base class that is named through an alias
   template are suggested by code completion when relevant.
 
+- Code completion after `::` (and `::inline`) in C++17 nested namespace
+  definitions (such as `namespace a::`) now completes child namespaces of the
+  target namespace rather than falling back to ordinary scope completion.
+
 ### Static Analyzer
 
 #### Crash and bug fixes
