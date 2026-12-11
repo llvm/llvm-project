@@ -389,7 +389,7 @@ void SymbolFileOnDemand::FindFunctions(
     const Module::LookupInfo &lookup_info,
     const CompilerDeclContext &parent_decl_ctx, bool include_inlines,
     SymbolContextList &sc_list) {
-  ConstString name = lookup_info.GetLookupName();
+  ConstString name(lookup_info.GetLookupName());
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
   if (!m_debug_info_enabled) {
     Log *log = GetLog();

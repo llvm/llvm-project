@@ -1146,8 +1146,8 @@ void SymbolFileDWARFDebugMap::FindFunctions(
     const CompilerDeclContext &parent_decl_ctx, bool include_inlines,
     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  LLDB_SCOPED_TIMERF("SymbolFileDWARFDebugMap::FindFunctions (name = %s)",
-                     lookup_info.GetLookupName().GetCString());
+  LLDB_SCOPED_TIMERV("SymbolFileDWARFDebugMap::FindFunctions (name = {0})",
+                     lookup_info.GetLookupName());
 
   ForEachSymbolFile("Looking up functions", [&](SymbolFileDWARF &oso_dwarf) {
     uint32_t sc_idx = sc_list.GetSize();
