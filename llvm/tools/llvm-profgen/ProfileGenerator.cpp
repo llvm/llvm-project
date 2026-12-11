@@ -763,7 +763,9 @@ void ProfileGenerator::populateBoundarySamplesForAllFunctions(
     // Record called target sample and its count.
     const FrameLocationStack &FrameStack =
         Binary->getCachedFrameLocationStack(SourceAddress);
-    if (!FrameStack.Frames.empty() && FrameStack.HasValidLeafLoc) {
+    if (FrameStack.HasValidLeafLoc) {
+      assert(!FrameStack.Frames.empty() &&
+             "Valid leaf location requires non-empty frame stack");
       FunctionSamples &FunctionProfile =
           getLeafProfileAndAddTotalSamples(FrameStack.Frames, 0);
       FunctionProfile.addCalledTargetSamples(
@@ -787,7 +789,9 @@ void ProfileGenerator::populateTypeSamplesForAllFunctions(
     const FrameLocationStack &FrameStack =
         Binary->getCachedFrameLocationStack(InstAddr,
                                             /* UseProbeDiscriminator= */ false);
-    if (!FrameStack.Frames.empty() && FrameStack.HasValidLeafLoc) {
+    if (FrameStack.HasValidLeafLoc) {
+      assert(!FrameStack.Frames.empty() &&
+             "Valid leaf location requires non-empty frame stack");
       FunctionSamples &FunctionProfile =
           getLeafProfileAndAddTotalSamples(FrameStack.Frames, /* Count= */ 0);
       LineLocation Loc(FrameStack.Frames.back().Location.LineOffset,

@@ -653,8 +653,10 @@ public:
 
   std::optional<SampleContextFrame> getInlineLeafFrameLoc(uint64_t Address) {
     const FrameLocationStack &Stack = getCachedFrameLocationStack(Address);
-    if (Stack.Frames.empty() || !Stack.HasValidLeafLoc)
+    if (!Stack.HasValidLeafLoc)
       return {};
+    assert(!Stack.Frames.empty() &&
+           "Valid leaf location requires non-empty frame stack");
     return Stack.Frames.back();
   }
 
