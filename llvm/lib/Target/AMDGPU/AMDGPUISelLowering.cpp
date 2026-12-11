@@ -6125,11 +6125,15 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     break;
   }
   case AMDGPUISD::BUFFER_LOAD_UBYTE:  {
-    Known.Zero.setBitsFrom(8);
+    Known.Zero.setHighBits(24);
     break;
   }
   case AMDGPUISD::BUFFER_LOAD_USHORT: {
-    Known.Zero.setBitsFrom(16);
+    Known.Zero.setHighBits(16);
+    break;
+  }
+  case AMDGPUISD::BUFFER_LOAD_UBYTE_D16: {
+    Known.Zero.setHighBits(8);
     break;
   }
   case AMDGPUISD::LDS: {
@@ -6213,13 +6217,17 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BORROW:
     return 31;
   case AMDGPUISD::BUFFER_LOAD_BYTE:
-    return Op.getValueType() == MVT::i16 ? 9 : 25;
+    return 25;
   case AMDGPUISD::BUFFER_LOAD_SHORT:
     return 17;
   case AMDGPUISD::BUFFER_LOAD_UBYTE:
-    return Op.getValueType() == MVT::i16 ? 8 : 24;
+    return 24;
   case AMDGPUISD::BUFFER_LOAD_USHORT:
-    return Op.getValueType() == MVT::i16 ? 1 : 16;
+    return 16;
+  case AMDGPUISD::BUFFER_LOAD_SBYTE_D16:
+    return 9;
+  case AMDGPUISD::BUFFER_LOAD_UBYTE_D16:
+    return 8;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
   case AMDGPUISD::SMIN3:

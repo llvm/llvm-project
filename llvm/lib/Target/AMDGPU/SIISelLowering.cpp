@@ -13332,12 +13332,16 @@ SDValue SITargetLowering::handleByteShortBufferLoads(SelectionDAG &DAG,
   unsigned Opc = LoadVT.getScalarType() == MVT::i8
                      ? AMDGPUISD::BUFFER_LOAD_UBYTE
                      : AMDGPUISD::BUFFER_LOAD_USHORT;
+  MVT ResVT = MVT::i32;
+  // With real true16, use the 16-bit result nodes, which select to D16_t16
+  // pseudos.
+  if (Subtarget->useRealTrue16Insts() && Subtarget->d16PreservesUnusedBits()) {
+    Opc = Opc == AMDGPUISD::BUFFER_LOAD_UBYTE
+              ? AMDGPUISD::BUFFER_LOAD_UBYTE_D16
+              : AMDGPUISD::BUFFER_LOAD_SHORT_D16;
+    ResVT = MVT::i16;
+  }
 
-  // With real true16, use an i16 result to select a D16_t16 pseudo.
-  MVT ResVT =
-      Subtarget->useRealTrue16Insts() && Subtarget->d16PreservesUnusedBits()
-          ? MVT::i16
-          : MVT::i32;
   SDVTList ResList = DAG.getVTList(ResVT, MVT::Other);
   SDValue BufferLoad =
       DAG.getMemIntrinsicNode(Opc, DL, ResList, Ops, IntVT, MMO);
@@ -16060,8 +16064,8 @@ SDValue SITargetLowering::performXorCombine(SDNode *N,
   return SDValue();
 }
 
-// (zext/anyext/sext i32/i64 (BUFFER_LOAD_{USHORT,UBYTE,BYTE} i16)) ->
-//   BUFFER_LOAD_{USHORT,SHORT,UBYTE,BYTE} i32
+// (zext/anyext/sext i32/i64 (BUFFER_LOAD_{SHORT,UBYTE,SBYTE}_D16)) ->
+//   BUFFER_LOAD_{USHORT,SHORT,UBYTE,BYTE}
 // A 16-bit result only helps while the value stays 16-bit. If it is extended
 // anyway, a 32-bit extending load avoids the separate extend.
 SDValue SITargetLowering::performBufferLoadD16ExtendCombine(
@@ -16071,20 +16075,17 @@ SDValue SITargetLowering::performBufferLoadD16ExtendCombine(
     return SDValue();
 
   SDValue Src = N->getOperand(0);
-  if (Src.getValueType() != MVT::i16)
-    return SDValue();
-
   unsigned ExtOpc = N->getOpcode();
   unsigned Opc;
   switch (Src.getOpcode()) {
-  case AMDGPUISD::BUFFER_LOAD_USHORT:
+  case AMDGPUISD::BUFFER_LOAD_SHORT_D16:
     Opc = ExtOpc == ISD::SIGN_EXTEND ? AMDGPUISD::BUFFER_LOAD_SHORT
                                      : AMDGPUISD::BUFFER_LOAD_USHORT;
     break;
-  case AMDGPUISD::BUFFER_LOAD_UBYTE:
+  case AMDGPUISD::BUFFER_LOAD_UBYTE_D16:
     Opc = AMDGPUISD::BUFFER_LOAD_UBYTE;
     break;
-  case AMDGPUISD::BUFFER_LOAD_BYTE:
+  case AMDGPUISD::BUFFER_LOAD_SBYTE_D16:
     // Can't fold a zext of the sign-extended byte into a 32-bit byte load.
     if (ExtOpc == ISD::ZERO_EXTEND)
       return SDValue();
@@ -16244,7 +16245,9 @@ SITargetLowering::performSignExtendInRegCombine(SDNode *N,
   if (((Src.getOpcode() == AMDGPUISD::BUFFER_LOAD_UBYTE &&
         VTSign->getVT() == MVT::i8) ||
        (Src.getOpcode() == AMDGPUISD::BUFFER_LOAD_USHORT &&
-        VTSign->getVT() == MVT::i16)) &&
+        VTSign->getVT() == MVT::i16) ||
+       (Src.getOpcode() == AMDGPUISD::BUFFER_LOAD_UBYTE_D16 &&
+        VTSign->getVT() == MVT::i8)) &&
       Src.hasOneUse()) {
     auto *M = cast<MemSDNode>(Src);
     SDValue Ops[] = {Src.getOperand(0), // Chain
@@ -16254,12 +16257,14 @@ SITargetLowering::performSignExtendInRegCombine(SDNode *N,
                      Src.getOperand(4), // soffset
                      Src.getOperand(5), // offset
                      Src.getOperand(6), Src.getOperand(7)};
-    // replace with BUFFER_LOAD_BYTE/SHORT
+    // replace with BUFFER_LOAD_BYTE/SHORT/SBYTE_D16
     SDVTList ResList =
         DCI.DAG.getVTList(Src.getValueType(), Src.getOperand(0).getValueType());
     unsigned Opc = (Src.getOpcode() == AMDGPUISD::BUFFER_LOAD_UBYTE)
                        ? AMDGPUISD::BUFFER_LOAD_BYTE
                        : AMDGPUISD::BUFFER_LOAD_SHORT;
+    if (Src.getOpcode() == AMDGPUISD::BUFFER_LOAD_UBYTE_D16)
+      Opc = AMDGPUISD::BUFFER_LOAD_SBYTE_D16;
     SDValue BufferLoadSignExt = DCI.DAG.getMemIntrinsicNode(
         Opc, SDLoc(N), ResList, Ops, M->getMemoryVT(), M->getMemOperand());
     return DCI.DAG.getMergeValues(
