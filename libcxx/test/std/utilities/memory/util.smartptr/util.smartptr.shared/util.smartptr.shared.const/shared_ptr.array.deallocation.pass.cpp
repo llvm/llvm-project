@@ -35,7 +35,6 @@ struct ElemNonTrivialDtor {
 template <typename T, std::size_t N>
 void run() {
   globalMemCounter.reset();
-#if TEST_STD_VER >= 17
   T* arr = new T[N];
   DoNotOptimize(arr);
   assert(globalMemCounter.checkOutstandingArrayNewEq(1));
@@ -48,17 +47,6 @@ void run() {
     assert(globalMemCounter.checkOutstandingNewEq(0));
     assert(globalMemCounter.outstanding_array_new == 0);
   }
-#else
-  T* p = new T;
-  DoNotOptimize(p);
-  globalMemCounter.throw_after = 0;
-  try {
-    std::shared_ptr<T> sp(p);
-    assert(false);
-  } catch (const std::bad_alloc&) {
-    assert(globalMemCounter.checkOutstandingNewEq(0));
-  }
-#endif
 }
 
 int main(int, char**) {
