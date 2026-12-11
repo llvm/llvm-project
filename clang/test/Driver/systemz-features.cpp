@@ -30,7 +30,7 @@
 // -mvx requires at least arch11 on z/OS.
 // RUN: %clang -target s390x-ibm-zos %s -mvx -### -o %t.o 2>&1 | FileCheck -check-prefix=CHECK-VX %s
 // RUN: not %clang -target s390x-ibm-zos %s -mvx -march=zEC12 -### -o %t.o 2>&1 | FileCheck -check-prefix=CHECK-VX-LOW-ARCH %s
-// RUN: not %clang -target s390-ibm-zos %s -mvx -march=arch10 -### -o %t.o 2>&1 | FileCheck -check-prefix=CHECK-VX-LOW-ARCH %s
+// RUN: not %clang -target s390x-ibm-zos %s -mvx -march=arch10 -### -o %t.o 2>&1 | FileCheck -check-prefix=CHECK-VX-LOW-ARCH %s
 // RUN: %clang -target s390x-unknown-linux-gnu %s -mvx -march=zEC12 -### -o %t.o 2>&1 | FileCheck -check-prefix=CHECK-VX %s
 // CHECK-VX-LOW-ARCH: error: '-mvx' option requires at least '-march=arch11', current '{{zEC12|arch10}}' is too low
 //
