@@ -388,6 +388,13 @@ The {doc}`CodeOfConduct` applies to all office hours.
     - Every first Friday of the month, 14:00 UK time, for 60 minutes.
     - [Google meet](https://meet.google.com/jps-twgq-ivz)
     - English, Portuguese
+  * - Chen Miao
+    - General questions about contributing to Clang, especially its lexer and
+      preprocessor.
+    - Every other Thursday at 10:00 p.m. Hong Kong time (14:00 UTC),
+      for 60 minutes.
+    - [Google Meet](https://meet.google.com/zym-racp-srb)
+    - Mandarin Chinese, English(not fluently)
 ```
 
 For event owners, our Discord bot also supports sending automated announcements

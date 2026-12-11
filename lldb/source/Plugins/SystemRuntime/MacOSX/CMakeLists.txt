@@ -17,4 +17,5 @@ add_lldb_library(lldbPluginSystemRuntimeMacOSX PLUGIN
     lldbValueObject
     lldbPluginProcessUtility
     lldbPluginTypeSystemClang
+    lldbPluginTypeSystemCommon
   )

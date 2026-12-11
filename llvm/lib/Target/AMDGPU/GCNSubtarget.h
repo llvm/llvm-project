@@ -664,6 +664,12 @@ public:
   // degradation beyond the fetch latency itself.
   bool hasLoopHeadInstSplitSensitivity() const { return HasGFX950Insts; }
 
+  // GFX9 fetches instructions in 32-byte windows, and an 8-byte instruction
+  // that crosses a window boundary delays issue.
+  bool hasFetchWindowSplitPenalty() const {
+    return getGeneration() == AMDGPUSubtarget::GFX9;
+  }
+
   bool requiresCodeObjectV6() const { return RequiresCOV6; }
 
   bool useVGPRBlockOpsForCSR() const { return UseBlockVGPROpsForCSR; }
@@ -775,9 +781,6 @@ public:
   bool hasINVWBL2WaitCntRequirement() const { return HasGFX1250Insts; }
 
   bool hasVOPD3() const { return HasGFX1250Insts; }
-
-  // \returns true if the target has V_PK_{MIN|MAX}3_{I|U}16 instructions.
-  bool hasPkMinMax3Insts() const { return HasGFX1250Insts; }
 
   // \returns ture if target has S_GET_SHADER_CYCLES_U64 instruction.
   bool hasSGetShaderCyclesInst() const { return HasGFX1250Insts; }
@@ -1034,10 +1037,10 @@ public:
     return false;
   }
 
-  // DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64 shall not be claused with anything
-  // and surronded by S_WAIT_ALU(0xFFE3).
-  bool hasDsAtomicAsyncBarrierArriveB64PipeBug() const {
-    return getGeneration() == GFX12;
+  // \returns true if a singular s_barrier_join may observe spurious barrier
+  // completions.
+  bool hasBarrierJoinCompletionBug() const {
+    return HasGFX1250Insts && getGeneration() == GFX12;
   }
 
   // Requires s_wait_alu(0) after s102/s103 write and src_flat_scratch_base

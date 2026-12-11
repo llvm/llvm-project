@@ -17,6 +17,7 @@
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/DomainSpecific/CocoaConventions.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include <optional>
 
@@ -28,11 +29,11 @@ bool hasPublicMethodInBaseClass(const CXXRecordDecl *R, StringRef NameToMatch) {
   assert(R);
   assert(R->hasDefinition());
 
-  for (const CXXMethodDecl *MD : R->methods()) {
-    const auto MethodName = safeGetName(MD);
-    if (MethodName == NameToMatch && MD->getAccess() == AS_public)
-      return true;
-  }
+  auto IsPublicMethodWithName = [&](const CXXMethodDecl *MD) {
+    return safeGetName(MD) == NameToMatch && MD->getAccess() == AS_public;
+  };
+  if (llvm::any_of(R->methods(), IsPublicMethodWithName))
+    return true;
 
   for (const Decl *D : R->decls()) {
     const auto *Shadow = dyn_cast<UsingShadowDecl>(D);
@@ -174,14 +175,14 @@ QualType borrowedType(QualType T) {
 static bool hasLifetimeBoundCtor(const clang::CXXRecordDecl *R) {
   if (!R || !R->hasDefinition())
     return false;
-  for (const CXXConstructorDecl *Ctor : R->ctors()) {
-    for (const ParmVarDecl *Param : Ctor->parameters()) {
-      if (Param->hasAttr<LifetimeBoundAttr>() ||
-          Param->hasAttr<LifetimeCaptureByAttr>())
-        return true;
-    }
-  }
-  return false;
+  auto IsLifetimeBoundParam = [](const ParmVarDecl *Param) {
+    return Param->hasAttr<LifetimeBoundAttr>() ||
+           Param->hasAttr<LifetimeCaptureByAttr>();
+  };
+  auto HasLifetimeBoundParam = [&](const CXXConstructorDecl *Ctor) {
+    return llvm::any_of(Ctor->parameters(), IsLifetimeBoundParam);
+  };
+  return llvm::any_of(R->ctors(), HasLifetimeBoundParam);
 }
 
 static bool isStdRangesViewInterface(const clang::CXXRecordDecl *R) {
@@ -200,11 +201,10 @@ static bool derivesFromViewInterface(const clang::CXXRecordDecl *R) {
     return false;
   if (isStdRangesViewInterface(R))
     return true;
-  for (const CXXBaseSpecifier &Base : R->bases()) {
-    if (derivesFromViewInterface(Base.getType()->getAsCXXRecordDecl()))
-      return true;
-  }
-  return false;
+  auto BaseDerivesFromViewInterface = [](const CXXBaseSpecifier &Base) {
+    return derivesFromViewInterface(Base.getType()->getAsCXXRecordDecl());
+  };
+  return llvm::any_of(R->bases(), BaseDerivesFromViewInterface);
 }
 
 bool isStdView(const clang::CXXRecordDecl *R) {
@@ -643,10 +643,11 @@ static WebKitAnnotation annotationType(StringRef Annotation) {
 
 static bool hasAnnotationForFunction(const FunctionDecl *FD,
                                      WebKitAnnotation TargetAnnotation) {
-  for (auto *Attr : FD->specific_attrs<AnnotateAttr>()) {
-    if (annotationType(Attr->getAnnotation()) == TargetAnnotation)
-      return true;
-  }
+  auto HasTargetAnnotation = [&](const AnnotateAttr *Attr) {
+    return annotationType(Attr->getAnnotation()) == TargetAnnotation;
+  };
+  if (llvm::any_of(FD->specific_attrs<AnnotateAttr>(), HasTargetAnnotation))
+    return true;
   auto RetType = FD->getReturnType();
   auto *Type = RetType.getTypePtrOrNull();
   if (auto *MacroQualified = dyn_cast_or_null<MacroQualifiedType>(Type))
@@ -830,34 +831,6 @@ class TrivialFunctionAnalysisVisitor
     return false; // Otherwise it's likely not trivial.
   }
 
-  // The body of an implicit or =default destructor says nothing about what it
-  // does: the calls to the base and member destructors are materialised at
-  // codegen, so the AST holds either no body at all (when the destructor is
-  // never odr-used) or an empty one. Reading the body therefore flips between
-  // blaming every such destructor and clearing every such destructor; ask the
-  // subobjects instead. Closure types depend on this -- their destructor is
-  // always implicit.
-  bool CanTriviallyRunImplicitDtor(const CXXDestructorDecl *Dtor) {
-    const CXXRecordDecl *Cls = Dtor->getParent();
-    if (!Cls->hasDefinition())
-      return false;
-    if (Cls->hasTrivialDestructor())
-      return true;
-    for (const FieldDecl *F : Cls->fields()) {
-      if (!CanTriviallyDestruct(F->getType()))
-        return false;
-    }
-    for (const CXXBaseSpecifier &B : Cls->bases()) {
-      if (!CanTriviallyDestruct(B.getType()))
-        return false;
-    }
-    for (const CXXBaseSpecifier &B : Cls->vbases()) {
-      if (!CanTriviallyDestruct(B.getType()))
-        return false;
-    }
-    return true;
-  }
-
   bool CanTriviallyConstruct(QualType Ty) {
     if (Ty.isNull())
       return false;
@@ -1001,11 +974,11 @@ public:
             return false;
         }
       }
-      // An implicit or =default special member has no body of its own to read.
-      // A constructor is covered by the inits() walk above; a destructor has
-      // to be decided from its subobjects. The synthesized body is in any case
-      // absent from the AST until codegen materialises it, which the generic
-      // null-body check below would otherwise call non-trivial.
+      // An implicit or =default special member runs no user code when it is
+      // trivial in the C++ standard sense, so it cannot delete. Such a
+      // member's synthesized body is typically absent from the AST until
+      // codegen materialises it, which the generic null-body check below
+      // would otherwise conservatively classify as non-trivial.
       if (MethodDecl && !MethodDecl->isUserProvided()) {
         if (CtorDecl) {
           const CXXRecordDecl *RD = CtorDecl->getParent();
@@ -1017,8 +990,8 @@ public:
                RD->hasTrivialMoveConstructor()))
             return true;
         }
-        if (DtorDecl)
-          return CanTriviallyRunImplicitDtor(DtorDecl);
+        if (DtorDecl && DtorDecl->getParent()->hasTrivialDestructor())
+          return true;
       }
       const Stmt *Body = D->getBody();
       if (!Body)
@@ -1422,44 +1395,6 @@ public:
         return false;
     }
     return Visit(BTE->getSubExpr());
-  }
-
-  bool VisitLambdaExpr(const LambdaExpr *LE) {
-    // Creating the closure object runs each capture's initializer here.
-    for (const Expr *Init : LE->capture_inits()) {
-      if (Init && !Visit(Init))
-        return false;
-    }
-
-    // The body does not run at this point, but a closure that could destruct
-    // an object is not safe to hand out from a nodelete function either, so
-    // check it here rather than relying on finding the call.
-    if (LE->isGenericLambda()) {
-      // A generic lambda's own body is a dependent pattern whose calls are
-      // unresolved. Only its instantiations describe code that runs; one that
-      // is never instantiated cannot destruct anything.
-      auto *CallOpTemplate =
-          LE->getLambdaClass()->getDependentLambdaCallOperator();
-      if (!CallOpTemplate)
-        return true;
-      for (const FunctionDecl *Spec : CallOpTemplate->specializations()) {
-        if (const Stmt *Body = Spec->getBody()) {
-          if (!Visit(Body))
-            return false;
-        }
-      }
-      return true;
-    }
-
-    const auto *CallOp = LE->getCallOperator();
-    if (!CallOp)
-      return true;
-    // The body is written inside the function being analyzed, so visit it
-    // directly: that keeps the blame on the offending statement itself instead
-    // of on the whole lambda. The parameters are destructed by whoever calls
-    // the closure, and that call site is checked separately.
-    const Stmt *Body = CallOp->getBody();
-    return !Body || Visit(Body);
   }
 
   bool VisitArrayInitLoopExpr(const ArrayInitLoopExpr *AILE) {

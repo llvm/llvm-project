@@ -11,6 +11,8 @@
 //===---------------------------------------------------------------------===//
 
 #include "ResourceFileWriter.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Object/WindowsResource.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/Endian.h"
@@ -230,6 +232,15 @@ static Error processString(StringRef Str, NullHandlingMethod NullHandler,
     }
 
     if (CurChar == '\\') {
+      // A backslash that ends the string has nothing to escape. rc.exe keeps
+      // it in a narrow string ("dir\" is dir\) and drops it (with an
+      // out-of-bounds read in rc.exe itself) in a wide string.
+      if (Pos == Chars.size()) {
+        if (!IsLongString)
+          RETURN_IF_ERROR(AddRes('\\'));
+        break;
+      }
+
       UTF16 TypeChar = Chars[Pos];
       ++Pos;
 
@@ -360,6 +371,34 @@ static Error processString(StringRef Str, NullHandlingMethod NullHandler,
   return Error::success();
 }
 
+// Returns the path that a file name token of a resource statement refers to.
+// Like rc.exe, a quoted file name is processed like any other string, so
+// "dir\\icon.ico" is dir\icon.ico and "dir\new.ico" contains a newline. An
+// unquoted file name is used as written.
+static Expected<std::string> processFilename(StringRef Token, int CodePage) {
+  bool IsLongString;
+  StringRef Unquoted = Token;
+  if (!stripQuotes(Unquoted, IsLongString))
+    return Token.str();
+
+  // FIXME: rc.exe decodes non-ASCII bytes using the code page. Without /C
+  // 65001, pass such file names through unchanged so UTF-8 file names keep
+  // working on POSIX hosts (where llvm-rc defaults to CpAcp and llvm-windres
+  // defaults to CpWin1252).
+  if (!isASCII(Token) && CodePage != CpUtf8)
+    return Unquoted.str();
+
+  SmallVector<UTF16, 128> Chars;
+  if (Error E = processString(Token, NullHandlingMethod::CutAtNull,
+                              IsLongString, Chars, CodePage))
+    return std::move(E);
+
+  std::string Path;
+  if (!convertUTF16ToUTF8String(Chars, Path))
+    return createError("Invalid file name: " + Token);
+  return Path;
+}
+
 uint64_t ResourceFileWriter::writeObject(const ArrayRef<uint8_t> Data) {
   uint64_t Result = tell();
   FS->write((const char *)Data.begin(), Data.size());
@@ -400,9 +439,6 @@ void ResourceFileWriter::writeRCInt(RCInt Value) {
 }
 
 Error ResourceFileWriter::appendFile(StringRef Filename) {
-  bool IsLong;
-  stripQuotes(Filename, IsLong);
-
   auto File = loadFile(Filename);
   if (!File)
     return File.takeError();
@@ -710,11 +746,7 @@ Error ResourceFileWriter::writeAcceleratorsBody(const RCResource *Base) {
 // --- BitmapResource helpers. --- //
 
 Error ResourceFileWriter::writeBitmapBody(const RCResource *Base) {
-  StringRef Filename = cast<BitmapResource>(Base)->BitmapLoc;
-  bool IsLong;
-  stripQuotes(Filename, IsLong);
-
-  auto File = loadFile(Filename);
+  auto File = loadFile(cast<BitmapResource>(Base)->BitmapLoc);
   if (!File)
     return File.takeError();
 
@@ -889,10 +921,7 @@ Error ResourceFileWriter::visitIconOrCursorResource(const RCResource *Base) {
     Type = IconCursorGroupType::Cursor;
   }
 
-  bool IsLong;
-  stripQuotes(FileStr, IsLong);
   auto File = loadFile(FileStr);
-
   if (!File)
     return File.takeError();
 
@@ -988,6 +1017,24 @@ Error ResourceFileWriter::visitIconOrCursorResource(const RCResource *Base) {
   return Error::success();
 }
 
+// Maps the six predefined Windows system dialog control class names to their
+// 16-bit DLGITEMTEMPLATE(EX) class ordinal values.
+// Ref:
+// https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-dlgitemtemplate
+static std::optional<uint16_t>
+getPredefinedControlClassOrdinal(StringRef ClassStr) {
+  bool IsLongString;
+  stripQuotes(ClassStr, IsLongString);
+  return StringSwitch<std::optional<uint16_t>>(ClassStr)
+      .CaseLower("button", Control::ClsButton)
+      .CaseLower("edit", Control::ClsEdit)
+      .CaseLower("static", Control::ClsStatic)
+      .CaseLower("listbox", Control::ClsListBox)
+      .CaseLower("scrollbar", Control::ClsScrollBar)
+      .CaseLower("combobox", Control::ClsComboBox)
+      .Default(std::nullopt);
+}
+
 // --- DialogResource helpers. --- //
 
 Error ResourceFileWriter::writeSingleDialogControl(const Control &Ctl,
@@ -1048,7 +1095,14 @@ Error ResourceFileWriter::writeSingleDialogControl(const Control &Ctl,
   }
 
   // Window class - either 0xFFFF + 16-bit integer or a string.
-  RETURN_IF_ERROR(writeIntOrString(Ctl.Class));
+  // Predefined system control class names are encoded as 16-bit ordinals.
+  IntOrString Class = Ctl.Class;
+  if (!Class.isInt()) {
+    if (std::optional<uint16_t> ClassOrdinal =
+            getPredefinedControlClassOrdinal(Class.getString()))
+      Class = IntOrString(*ClassOrdinal);
+  }
+  RETURN_IF_ERROR(writeIntOrString(Class));
 
   // Element caption/reference ID. ID is preceded by 0xFFFF.
   RETURN_IF_ERROR(checkIntOrString(Ctl.Title, "Control reference ID"));
@@ -1562,8 +1616,23 @@ Error ResourceFileWriter::writeVersionInfoBody(const RCResource *Base) {
 
 Expected<std::unique_ptr<MemoryBuffer>>
 ResourceFileWriter::loadFile(StringRef File) const {
+  auto ProcessedFile = processFilename(File, Params.CodePage);
+  if (!ProcessedFile)
+    return ProcessedFile.takeError();
+  File = *ProcessedFile;
+
   SmallString<128> Path;
   SmallString<128> Cwd;
+
+  // Resource scripts use '\' as path separator. Windows handles that natively;
+  // on other hosts, convert to '/', like clang does for #include with
+  // -fms-extensions.
+  std::string FileWithSlashes;
+  if (sys::path::is_style_posix(sys::path::Style::native)) {
+    FileWithSlashes =
+        sys::path::convert_to_slash(File, sys::path::Style::windows);
+    File = FileWithSlashes;
+  }
 
   auto Open = [&](StringRef Resolved) {
     auto Buffer = MemoryBuffer::getFile(Resolved, /*IsText=*/false,

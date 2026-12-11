@@ -327,7 +327,7 @@ private:
   /// The name of the function to translate
   lldb_private::ConstString m_func_name;
   /// The name of the result variable ($0, $1, ...)
-  lldb_private::ConstString m_result_name;
+  std::string m_result_name;
   /// The type of the result variable.
   lldb_private::TypeFromParser m_result_type;
   /// The module being processed, or NULL if that has not been determined yet.

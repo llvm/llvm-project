@@ -10,11 +10,13 @@
 #define LLVM_TOOLS_LLVM_PROFGEN_PGOINLINEADVISOR_H
 
 #include "ProfiledBinary.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ProfileData/ProfileCommon.h"
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/Transforms/IPO/ProfiledCallGraph.h"
 #include "llvm/Transforms/IPO/SampleContextTracker.h"
+#include "llvm/Transforms/IPO/SampleProfile.h"
 
 namespace llvm {
 namespace sampleprof {
@@ -81,10 +83,15 @@ private:
   void processFunction(FunctionId Name);
   bool shouldInline(ProfiledInlineCandidate &Candidate);
   uint32_t getFuncSize(const ContextTrieNode *ContextNode);
+  DenseSet<const ContextTrieNode *>
+  getICPRejectedCallees(ContextTrieNode *CallerNode,
+                        const FunctionSamples *CallerSamples);
   bool UseContextCost;
+  uint64_t HotCountThreshold;
   SampleContextTracker &ContextTracker;
   ProfiledBinary &Binary;
   ProfileSummary *Summary;
+  SampleProfileInlineOptions InlineOpts;
 };
 
 } // end namespace sampleprof

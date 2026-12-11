@@ -54,7 +54,7 @@ void shouldGenerateUnionAccess(union U u) {
 
 // OGCG: define {{.*}}shouldGenerateUnionAccess
 // OGCG:   %[[BASE:.*]] = alloca %union.U
-// OGCG:   %[[DIVE:.*]] = getelementptr inbounds nuw %union.U, ptr %[[BASE]], i32 0, i32 0
+// OGCG:   %[[DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[BASE]], i64 0
 // OGCG:   store i64 %{{.*}}, ptr %[[DIVE]]
 // OGCG:   store i8 1, ptr %[[BASE]]
 // OGCG:   store i32 1, ptr %[[BASE]]

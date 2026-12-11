@@ -45,6 +45,8 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.fcntl.posix_fadvise
     libc.src.fcntl.posix_fadvise64
     libc.src.fcntl.posix_fallocate
+    libc.src.fcntl.splice
+    libc.src.fcntl.tee
 
     # grp.h entrypoints
     libc.src.grp.endgrent
@@ -82,6 +84,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sched.sched_setparam
     libc.src.sched.sched_setscheduler
     libc.src.sched.sched_yield
+    libc.src.sched.unshare
 
     # string.h entrypoints
     libc.src.string.memccpy
@@ -124,6 +127,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.string.strstr
     libc.src.string.strtok
     libc.src.string.strtok_r
+    libc.src.string.strverscmp
     libc.src.string.strxfrm
 
     # strings.h entrypoints
@@ -272,6 +276,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdio.remove
     libc.src.stdio.rename
     libc.src.stdio.renameat
+    libc.src.stdio.renameat2
     libc.src.stdio.scanf
     libc.src.stdio.vscanf
     libc.src.stdio.snprintf
@@ -314,6 +319,9 @@ set(TARGET_LIBC_ENTRYPOINTS
 
     # sys/ioctl.h entrypoints
     libc.src.sys.ioctl.ioctl
+
+    # sys/klog.h entrypoints
+    libc.src.sys.klog.klogctl
 
     # sys/mman.h entrypoints
     libc.src.sys.mman.madvise
@@ -410,6 +418,10 @@ set(TARGET_LIBC_ENTRYPOINTS
     # sys/statvfs.h entrypoints
     libc.src.sys.statvfs.fstatvfs
     libc.src.sys.statvfs.statvfs
+
+    # sys/swap.h entrypoints
+    libc.src.sys.swap.swapoff
+    libc.src.sys.swap.swapon
 
     # sys/sysinfo.h entrypoints
     libc.src.sys.sysinfo.sysinfo
@@ -579,6 +591,8 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.uio.readv
     libc.src.sys.uio.process_vm_readv
     libc.src.sys.uio.process_vm_writev
+    libc.src.sys.uio.preadv
+    libc.src.sys.uio.pwritev
 
     # sys/time.h entrypoints
     libc.src.sys.time.setitimer
@@ -1150,6 +1164,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.hypotbf16
   libc.src.math.ilogbbf16
   libc.src.math.iscanonicalbf16
+  libc.src.math.isnanbf16
   libc.src.math.issignalingbf16
   libc.src.math.ldexpbf16
   libc.src.math.llogbbf16
@@ -1179,6 +1194,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.sinbf16
   libc.src.math.sinhbf16
   libc.src.math.sqrtbf16
+  libc.src.math.rsqrtbf16
   libc.src.math.tanbf16
   libc.src.math.truncbf16
   libc.src.math.totalorderbf16
@@ -1565,6 +1581,13 @@ if(LLVM_LIBC_FULL_BUILD)
     # sys/select.h entrypoints
     libc.src.sys.select.pselect
     libc.src.sys.select.select
+
+    # syslog.h entrypoints
+    libc.src.syslog.closelog
+    libc.src.syslog.openlog
+    libc.src.syslog.setlogmask
+    libc.src.syslog.syslog
+    libc.src.syslog.vsyslog
 
     # langinfo.h entrypoints
     libc.src.langinfo.nl_langinfo

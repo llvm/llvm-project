@@ -18,6 +18,7 @@
 #include "AMDGPUTargetTransformInfo.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
+#include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Analysis/ConstantFolding.h"
@@ -1160,10 +1161,9 @@ tryOptimizeShufflePattern(InstCombiner &IC, IntrinsicInst &II,
 }
 
 /// Try to fold an addition into the accumulator when saturation is disabled.
-static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
-                                              unsigned AccIdx,
-                                              unsigned ClampIdx,
-                                              InstCombiner &IC) {
+static Instruction *foldAddIntoAccumulator(IntrinsicInst &II, unsigned AccIdx,
+                                           unsigned ClampIdx,
+                                           InstCombiner &IC) {
   // Reassociating across a saturating accumulation is not valid.
   if (!match(II.getArgOperand(ClampIdx), m_Zero()) || !II.hasOneUse())
     return nullptr;
@@ -1174,6 +1174,11 @@ static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
 
   auto *AccumUser = dyn_cast<BinaryOperator>(II.user_back());
   if (!AccumUser)
+    return nullptr;
+
+  // The new call is inserted at the user, which must not change the control
+  // dependence of a convergent call.
+  if (II.isConvergent() && AccumUser->getParent() != II.getParent())
     return nullptr;
 
   Value *AccumDelta = nullptr;
@@ -1818,6 +1823,40 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     }
     break;
   }
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
+  case Intrinsic::amdgcn_cluster_workgroup_max_flat_id: {
+    const Function &F = *II.getFunction();
+
+    AMDGPU::ClusterDimsAttr ClusterDims = AMDGPU::ClusterDimsAttr::get(F);
+    if (!ClusterDims.isFixedDims())
+      break;
+
+    const auto &Dims = ClusterDims.getDims();
+    if (Dims[0] == 0 || Dims[1] == 0 || Dims[2] == 0)
+      break;
+
+    unsigned MaxID;
+    switch (IID) {
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
+      MaxID = Dims[0] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
+      MaxID = Dims[1] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
+      MaxID = Dims[2] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_flat_id:
+      MaxID = Dims[0] * Dims[1] * Dims[2] - 1;
+      break;
+    default:
+      llvm_unreachable("Unexpected cluster size intrinsic");
+    }
+
+    return IC.replaceInstUsesWith(II, ConstantInt::get(II.getType(), MaxID));
+  }
   case Intrinsic::amdgcn_wavefrontsize: {
     if (ST->isWaveSizeKnown())
       return IC.replaceInstUsesWith(
@@ -1867,10 +1906,17 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     Value *Old = II.getArgOperand(0);
 
     auto *BC = cast<ConstantInt>(II.getArgOperand(5));
-    auto *RM = cast<ConstantInt>(II.getArgOperand(3));
-    auto *BM = cast<ConstantInt>(II.getArgOperand(4));
-    if (BC->isNullValue() || RM->getZExtValue() != 0xF ||
-        BM->getZExtValue() != 0xF || isa<PoisonValue>(Old))
+    // Each row has 16 lanes, so wave32 has only 2 rows.
+    unsigned NumRows = ST->getWavefrontSize() / 16;
+    APInt RM =
+        cast<ConstantInt>(II.getArgOperand(3))->getValue().trunc(NumRows);
+    APInt BM = cast<ConstantInt>(II.getArgOperand(4))->getValue().trunc(4);
+    // No lanes are updated if all rows or all banks are disabled.
+    if (RM.isZero() || BM.isZero())
+      return IC.replaceInstUsesWith(II, Old);
+
+    if (BC->isNullValue() || !RM.isAllOnes() || !BM.isAllOnes() ||
+        isa<PoisonValue>(Old))
       break;
 
     // If bound_ctrl = 1, row mask = bank mask = 0xf we can omit old value.
@@ -2059,7 +2105,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(2));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 2, 3, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 2, 3, IC))
       return I;
 
     break;
@@ -2084,7 +2130,26 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 4, 5, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, 5, IC))
+      return I;
+
+    break;
+  }
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x64_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x128_iu8: {
+    // A * 0 + C == C for integer matrices. Matrix multiplication is not
+    // commutative, so check both A and B.
+    if (match(II.getArgOperand(1), m_Zero()) ||
+        match(II.getArgOperand(3), m_Zero()))
+      return IC.replaceInstUsesWith(II, II.getArgOperand(4));
+
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, II.arg_size() - 1, IC))
       return I;
 
     break;

@@ -114,14 +114,6 @@ public:
     return Error::success();
   }
 
-  bool isFast(FastMathFlags Flags) {
-    // HLSL Fast Math doesn't enable AllowContract flag; This can be
-    // removed when we enable it in the future.
-    return Flags.allowReassoc() && Flags.noNaNs() && Flags.noInfs() &&
-           Flags.noSignedZeros() && Flags.allowReciprocal() &&
-           Flags.approxFunc();
-  }
-
   void setDxPrecise(CallInst *CI) {
     const StringRef Key = "dx.precise";
     Module *M = CI->getModule();
@@ -163,8 +155,7 @@ public:
       if (Error E = OpCall.takeError())
         return E;
 
-      if (isa<FPMathOperator>(CI) &&
-          !isFast(cast<FPMathOperator>(CI)->getFastMathFlags()))
+      if (isa<FPMathOperator>(CI) && !cast<FPMathOperator>(CI)->isFast())
         setDxPrecise(*OpCall);
 
       if (isa<StructType>(CI->getType())) {
@@ -522,7 +513,7 @@ public:
       assert(OldResult->hasOneUse() &&
              isa<ExtractValueInst>(*OldResult->user_begin()) &&
              "Expected only use to be extract of first element");
-      OldResult = cast<Instruction>(*OldResult->user_begin());
+      OldResult = *OldResult->user_begin();
       OldTy = ST->getElementType(0);
     }
 
@@ -1285,9 +1276,8 @@ public:
       // It is correct to replace the ctpop with the dxil op and
       // remove all casts to i32
       bool NeedsCast = false;
-      for (User *User : make_early_inc_range(CI->users())) {
-        Instruction *I = dyn_cast<Instruction>(User);
-        if (I && (I->getOpcode() == CastOp || I->getOpcode() == CastOp2) &&
+      for (Instruction *I : make_early_inc_range(CI->users())) {
+        if ((I->getOpcode() == CastOp || I->getOpcode() == CastOp2) &&
             I->getType() == RetTy) {
           I->replaceAllUsesWith(*OpCall);
           I->eraseFromParent();
