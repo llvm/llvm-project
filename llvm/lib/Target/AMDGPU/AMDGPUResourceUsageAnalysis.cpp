@@ -166,7 +166,7 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
 
   for (const MachineBasicBlock &MBB : MF) {
     for (const MachineInstr &MI : MBB) {
-#ifdef EXPENSIVE_CHECKS
+#ifndef NDEBUG
       for (unsigned I = 0; I < MI.getNumOperands(); ++I) {
         const MachineOperand &MO = MI.getOperand(I);
 
@@ -209,8 +209,7 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
           break;
         }
 
-        [[maybe_unused]] const TargetRegisterClass *RC =
-            TRI.getPhysRegBaseClass(Reg);
+        const TargetRegisterClass *RC = TRI.getPhysRegBaseClass(Reg);
         assert((!RC || TRI.isVGPRClass(RC) || TRI.isSGPRClass(RC) ||
                 TRI.isAGPRClass(RC) || AMDGPU::TTMP_32RegClass.contains(Reg) ||
                 AMDGPU::TTMP_64RegClass.contains(Reg) ||
