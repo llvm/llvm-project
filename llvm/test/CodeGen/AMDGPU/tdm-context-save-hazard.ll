@@ -26,21 +26,9 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
-; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1250-NEXT:    ds_or_b32 v1, v1
-; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
-; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-NEXT:    tensor_store_from_lds s[12:15], s[16:23]
 ; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
-; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1250-NEXT:    ds_or_b32 v1, v1
-; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
-; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1250-NEXT:    v_nop
@@ -63,21 +51,9 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1251-NEXT:    s_wait_dscnt 0x0
 ; GFX1251-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1251-NEXT:    v_nop
-; GFX1251-NEXT:    s_mov_b32 s0, exec_lo
-; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1251-NEXT:    ds_or_b32 v1, v1
-; GFX1251-NEXT:    s_mov_b32 exec_lo, s0
-; GFX1251-NEXT:    s_wait_dscnt 0x0
 ; GFX1251-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1251-NEXT:    tensor_store_from_lds s[12:15], s[16:23]
 ; GFX1251-NEXT:    v_nop
-; GFX1251-NEXT:    s_mov_b32 s0, exec_lo
-; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1251-NEXT:    ds_or_b32 v1, v1
-; GFX1251-NEXT:    s_mov_b32 exec_lo, s0
-; GFX1251-NEXT:    s_wait_dscnt 0x0
 ; GFX1251-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1251-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1251-NEXT:    v_nop
