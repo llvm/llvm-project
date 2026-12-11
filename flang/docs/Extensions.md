@@ -1209,12 +1209,12 @@ print *, [(j,j=1,10)]
   warning (`-Wcommon-block-padding`) when it does so.
   A zero-size member, such as `real(8) :: r0(0)` or a `CHARACTER*0` variable,
   occupies no storage but is aligned in the same way.  For example, in
-```
-character(1) :: c1
-real(8) :: r0(0)
-real(8) :: r1
-common /blk/ c1, r0, r1
-```
+  ```
+      character(1) :: c1
+      real(8) :: r0(0)
+      real(8) :: r1
+      common /blk/ c1, r0, r1
+  ```
   `r0` and `r1` are both at offset 8 from `c1`, so `LOC(r0)` equals
   `LOC(r1)`.  gfortran gives the same result.  XLF does not pad the members
   of a `COMMON` block, so it places `r0` and `r1` at offset 1.  Programs

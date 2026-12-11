@@ -10,6 +10,7 @@ module m_zero_comp_offset
   end type
 end module
 ! CHECK: .c.t, {{.*}}component(name=.n.d,{{[^)]*}}offset=8_8,
+! CHECK-SAME: {{.*}}component(name=.n.r0,{{[^)]*}}offset=8_8,
 ! CHECK: .dt.t, {{.*}}sizeinbytes=16_8,
 ! CHECK: DerivedType scope: t size=16 alignment=8
 ! CHECK-NEXT: c size=1 offset=0:

@@ -1,9 +1,8 @@
 ! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
 
 ! Test that zero-size arrays in a COMMON block are aligned to the alignment of
-! their element type, so that their offsets match other compilers (gfortran
-! and XLF). A zero-size member consumes no storage, but it still starts at an
-! aligned offset.
+! their element type, so that their offsets match gfortran. A zero-size member
+! consumes no storage, but it still starts at an aligned offset.
 
 ! Zero-size member first: offset 0, the next member follows without padding.
 subroutine first
@@ -31,8 +30,8 @@ end subroutine
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][0]) uniq_name("_QFlastEc1")
 ! CHECK-DAG: hlfir.declare {{.*}} storage(%[[BASE]][8]) uniq_name("_QFlastEr0")
 
-! Zero-size integer(4) between two characters: aligned to 4, and the following
-! character starts at that same offset instead of at offset 1.
+! The zero-size integer(4) between the two characters is aligned to 4. As a
+! result, the following character is at offset 4 instead of at offset 1.
 subroutine middle4
   character(1) :: c1
   integer(4) :: i0(0)
