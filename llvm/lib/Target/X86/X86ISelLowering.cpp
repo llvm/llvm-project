@@ -5671,11 +5671,29 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     if ((SizeInBits % SrcEltSizeInBits) != 0)
       return false;
 
+    // A ConstantDataVector has no undef elements, so if no bitcast is needed,
+    // read its elements straight into EltBits.
+    auto *CDV = dyn_cast<ConstantDataVector>(Cst);
+    if (CDV && NumSrcElts == NumElts) {
+      UndefElts = APInt::getZero(NumElts);
+      EltBits.reserve(NumElts);
+      for (unsigned i = 0; i != NumElts; ++i)
+        EltBits.push_back(CDV->getElementAsAPInt(i));
+      return true;
+    }
+
     APInt UndefSrcElts(NumSrcElts, 0);
-    SmallVector<APInt, 64> SrcEltBits(NumSrcElts, APInt(SrcEltSizeInBits, 0));
-    for (unsigned i = 0; i != NumSrcElts; ++i)
-      if (!CollectElementBits(Cst, i, SrcEltBits[i], UndefSrcElts))
-        return false;
+    SmallVector<APInt, 64> SrcEltBits;
+    if (CDV) {
+      for (unsigned i = 0; i != NumSrcElts; ++i)
+        SrcEltBits.push_back(CDV->getElementAsAPInt(i));
+    } else {
+      SrcEltBits.assign(NumSrcElts, APInt(SrcEltSizeInBits, 0));
+      for (unsigned i = 0; i != NumSrcElts; ++i)
+        if (!CollectConstantBits(Cst->getAggregateElement(i), SrcEltBits[i],
+                                 UndefSrcElts, i))
+          return false;
+    }
 
     return CastBitData(UndefSrcElts, SrcEltBits);
   }
