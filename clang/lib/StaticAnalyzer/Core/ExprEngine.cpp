@@ -2158,7 +2158,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
       QualType resultType = Ex->getType();
 
       const StackFrame *SF = Pred->getStackFrame();
-      SVal result = svalBuilder.conjureSymbolVal(resultType, /*symbolTag=*/nullptr);
+      SVal result = svalBuilder.conjureSymbolVal(resultType);
       ProgramStateRef State = Pred->getState()->BindExpr(Ex, SF, result);
 
       // Escape pointers passed into the list, unless it's an ObjC boxed
