@@ -70,7 +70,7 @@ struct U {
 // CIR-NOT:      #cir.zero : !rec_Empty
 
 // LLVM-LABEL: define {{.*}} i64 @_Z19test_aggregate_initv(
-// LLVM:         %[[V3:.*]] = getelementptr inbounds nuw %struct.U, ptr %{{.+}}, i32 0, i32 0
+// LLVM:         %[[V3:.*]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // LLVM-NEXT:    store i64 39612, ptr %[[V3]], align 8
 
 unsigned long test_aggregate_init() {
@@ -97,7 +97,7 @@ unsigned long test_default_member_init() {
 // CIR-NEXT:    cir.return
 
 // LLVM-LABEL: define {{.*}} void @_ZN1SC2Em(
-// LLVM:         %[[V:.*]] = getelementptr inbounds nuw %struct.S, ptr %{{.+}}, i32 0, i32 0
+// LLVM:         %[[V:.*]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // LLVM:         %[[X:.*]] = load i64, ptr %{{.+}}, align 8
 // LLVM-NEXT:    store i64 %[[X]], ptr %[[V]], align 8
 // LLVM-NEXT:    ret void
@@ -110,7 +110,7 @@ unsigned long test_default_member_init() {
 // CIR-NEXT:    cir.return
 
 // LLVM-LABEL: define {{.*}} void @_ZN1TC2Em(
-// LLVM:         %[[V2:.*]] = getelementptr inbounds nuw %struct.T, ptr %{{.+}}, i32 0, i32 0
+// LLVM:         %[[V2:.*]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // LLVM:         %[[X2:.*]] = load i64, ptr %{{.+}}, align 8
 // LLVM-NEXT:    store i64 %[[X2]], ptr %[[V2]], align 8
 // LLVM-NEXT:    ret void
@@ -122,7 +122,7 @@ unsigned long test_default_member_init() {
 // CIR-NEXT:    cir.return
 
 // LLVM-LABEL: define {{.*}} void @_ZN1VC2Em(
-// LLVM:         %[[V4:.*]] = getelementptr inbounds nuw %struct.V, ptr %{{.+}}, i32 0, i32 0
+// LLVM:         %[[V4:.*]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // LLVM:         %[[X4:.*]] = load i64, ptr %{{.+}}, align 8
 // LLVM-NEXT:    store i64 %[[X4]], ptr %[[V4]], align 8
 // LLVM-NEXT:    ret void

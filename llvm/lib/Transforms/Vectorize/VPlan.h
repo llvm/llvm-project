@@ -5148,6 +5148,11 @@ public:
   }
 
   bool hasVF(ElementCount VF) const { return VFs.count(VF); }
+
+  /// Returns the number of original iterations the vector region processes per
+  /// unrolled part for \p VF.
+  ElementCount getEffectiveVF(ElementCount VF) const;
+
   bool hasScalableVF() const {
     return any_of(VFs, [](ElementCount VF) { return VF.isScalable(); });
   }

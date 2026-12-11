@@ -7,8 +7,8 @@
 
 ## BSR management
 
-# ATT:   bsrinit	%bsr0
-# INTEL: bsrinit	bsr0
+# ATT:   bsrinit
+# INTEL: bsrinit
 0xc4,0xe2,0xfb,0x49,0xc0
 
 ## BSRMOVF - fill both BSR halves from two ZMMs

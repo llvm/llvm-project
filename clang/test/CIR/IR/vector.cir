@@ -26,8 +26,8 @@ cir.global external @vec_c = #cir.zero : !cir.vector<2 x !s32i>
 cir.global external @vec_d = #cir.const_vector<[#cir.int<1> : !s32i, #cir.int<2>
 : !s32i, #cir.int<3> : !s32i, #cir.int<4> : !s32i]> : !cir.vector<4 x !s32i>
 
-// CIR: cir.global external @vec_d = #cir.const_vector<[#cir.int<1> : !s32i, #cir.int<2> :
-// CIR-SAME: !s32i, #cir.int<3> : !s32i, #cir.int<4> : !s32i]> : !cir.vector<4 x !s32i>
+// CHECK: cir.global external @vec_d = #cir.const_vector<[#cir.int<1> : !s32i, #cir.int<2> :
+// CHECK-SAME: !s32i, #cir.int<3> : !s32i, #cir.int<4> : !s32i]> : !cir.vector<4 x !s32i>
 
 cir.func @vec_int_test() {
   %0 = cir.alloca "a" align(16) : !cir.ptr<!cir.vector<4 x !s32i>>
@@ -339,5 +339,29 @@ cir.func @vec_sve_fixed_aggregates(
 // CHECK-SAME: %{{.*}}: !cir.array<!cir.vector<8 x !u8i, sve_predicate> x 4>,
 // CHECK-SAME: %{{.*}}: !rec_FixedSVE,
 // CHECK-SAME: %{{.*}}: !rec_FixedSVEUnion)
+
+cir.func @vec_sve_fixed_scalable_bitcast(
+    %fixed_data: !cir.vector<16 x !s32i, sve_data>,
+    %data: !cir.vector<[4] x !s32i, sve_data>,
+    %fixed_pred: !cir.vector<8 x !cir.int<u, 8>, sve_predicate>,
+    %pred: !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>,
+    %gnu_data: !cir.vector<16 x !s32i>,
+    %gnu_pred: !cir.vector<8 x !cir.int<s, 8>>) {
+  %0 = cir.cast bitcast %fixed_data : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
+  %1 = cir.cast bitcast %data : !cir.vector<[4] x !s32i, sve_data> -> !cir.vector<16 x !s32i, sve_data>
+  %2 = cir.cast bitcast %fixed_pred : !cir.vector<8 x !cir.int<u, 8>, sve_predicate> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+  %3 = cir.cast bitcast %pred : !cir.vector<[16] x !cir.int<u, 1>, sve_predicate> -> !cir.vector<8 x !cir.int<u, 8>, sve_predicate>
+  %4 = cir.cast bitcast %gnu_data : !cir.vector<16 x !s32i> -> !cir.vector<[4] x !s32i, sve_data>
+  %5 = cir.cast bitcast %gnu_pred : !cir.vector<8 x !cir.int<s, 8>> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+  cir.return
+}
+
+// CHECK: cir.func{{.*}} @vec_sve_fixed_scalable_bitcast(
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<[4] x !s32i, sve_data> -> !cir.vector<16 x !s32i, sve_data>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<8 x !u8i, sve_predicate> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<[16] x !cir.int<u, 1>, sve_predicate> -> !cir.vector<8 x !u8i, sve_predicate>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s32i> -> !cir.vector<[4] x !s32i, sve_data>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<8 x !s8i> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
 
 }

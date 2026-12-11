@@ -169,6 +169,7 @@
 ; O2-NEXT:     machine-scheduler
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
+; O2-NEXT:     regalloc-scoring
 ; O2-NEXT:     stack-slot-coloring
 ; O2-NEXT:     machine-cp
 ; O2-NEXT:     machinelicm
@@ -298,6 +299,7 @@
 ; O0-WINDOWS-NEXT:     unpack-mi-bundles
 ; O0-WINDOWS-NEXT:     x86-avoid-trailing-call
 ; O0-WINDOWS-NEXT:     x86-wineh-unwindv2
+; O0-WINDOWS-NEXT:     x86-wineh-unwindv3
 ; O0-WINDOWS-NEXT:     verify
 ; O0-WINDOWS-NEXT:     x86-asm-printer
 ; O0-WINDOWS-NEXT:   free-machine-function
@@ -387,6 +389,7 @@
 ; O3-WINDOWS-NEXT:     machine-scheduler
 ; O3-WINDOWS-NEXT:     greedy<all>
 ; O3-WINDOWS-NEXT:     virt-reg-rewriter
+; O3-WINDOWS-NEXT:     regalloc-scoring
 ; O3-WINDOWS-NEXT:     stack-slot-coloring
 ; O3-WINDOWS-NEXT:     machine-cp
 ; O3-WINDOWS-NEXT:     machinelicm
@@ -438,6 +441,7 @@
 ; O3-WINDOWS-NEXT:     unpack-mi-bundles
 ; O3-WINDOWS-NEXT:     x86-avoid-trailing-call
 ; O3-WINDOWS-NEXT:     x86-wineh-unwindv2
+; O3-WINDOWS-NEXT:     x86-wineh-unwindv3
 ; O3-WINDOWS-NEXT:     verify
 ; O3-WINDOWS-NEXT:     x86-asm-printer
 ; O3-WINDOWS-NEXT:   free-machine-function

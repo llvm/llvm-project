@@ -38,7 +38,7 @@
 "[LWG3647](https://wg21.link/LWG3647)","_`nothrow-input-iterator`_ constraints should not mention copying","2026-11 (Búzios)","","","[#247509](https://github.com/llvm/llvm-project/issues/247509)",""
 "[LWG3696](https://wg21.link/LWG3696)","""Basic integral types"" should not be used","2026-11 (Búzios)","","","[#247510](https://github.com/llvm/llvm-project/issues/247510)",""
 "[LWG3832](https://wg21.link/LWG3832)","Missing change for `element_view::`_`iterator`_ in LWG 3798","2026-11 (Búzios)","","","[#247512](https://github.com/llvm/llvm-project/issues/247512)",""
-"[LWG3889](https://wg21.link/LWG3889)","`std::(ranges::)destroy_at` should destroy array elements in the decreasing index order","2026-11 (Búzios)","","","[#247513](https://github.com/llvm/llvm-project/issues/247513)",""
+"[LWG3889](https://wg21.link/LWG3889)","`std::(ranges::)destroy_at` should destroy array elements in the decreasing index order","2026-11 (Búzios)","{{Complete}}","24","[#247513](https://github.com/llvm/llvm-project/issues/247513)",""
 "[LWG3898](https://wg21.link/LWG3898)","Possibly unintended preconditions for completion functions of `std::barrier`","2026-11 (Búzios)","","","[#247514](https://github.com/llvm/llvm-project/issues/247514)",""
 "[LWG3985](https://wg21.link/LWG3985)","`ranges::to` should _Mandates_ `C` not to be view","2026-11 (Búzios)","","","[#247515](https://github.com/llvm/llvm-project/issues/247515)",""
 "[LWG3991](https://wg21.link/LWG3991)","`variant`'s move assignment should not be guaranteed to produce a valueless by exception state","2026-11 (Búzios)","","","[#247516](https://github.com/llvm/llvm-project/issues/247516)",""

@@ -151,7 +151,7 @@ lldb_private::formatters::LibcxxStdVectorSyntheticFrontEnd::GetChildAtIndex(
   offset = offset + m_start->GetValueAsUnsigned(0);
   StreamString name;
   name.Printf("[%" PRIu64 "]", (uint64_t)idx);
-  return CreateChildValueObjectFromAddress(name.GetString(), offset,
+  return CreateChildValueObjectFromAddress(name.GetString().str(), offset,
                                            m_backend.GetExecutionContextRef(),
                                            m_element_type);
 }
@@ -265,7 +265,7 @@ lldb_private::formatters::LibcxxVectorBoolSyntheticFrontEnd::GetChildAtIndex(
   StreamString name;
   name.Printf("[%" PRIu64 "]", (uint64_t)idx);
   ValueObjectSP retval_sp = CreateChildValueObjectFromData(
-      name.GetString(),
+      name.GetString().str(),
       DataExtractor(buffer_sp, process_sp->GetByteOrder(),
                     process_sp->GetAddressByteSize()),
       m_exe_ctx_ref, m_bool_type);

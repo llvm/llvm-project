@@ -622,9 +622,8 @@ SBValue SBFrame::FindValue(const char *name, ValueType value_type,
   } break;
 
   case eValueTypeConstResult: { // constant result variables
-    ConstString const_name(name);
     Target *target = exe_ctx->GetTargetPtr();
-    ExpressionVariableSP expr_var_sp(target->GetPersistentVariable(const_name));
+    ExpressionVariableSP expr_var_sp(target->GetPersistentVariable(name));
     if (expr_var_sp) {
       value_sp = expr_var_sp->GetValueObject();
       sb_value.SetSP(value_sp, use_dynamic);

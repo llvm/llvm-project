@@ -82,42 +82,40 @@ static APFloat getAPFloatFromType(double Val, LLT Ty) {
 }
 
 struct SyncScopeInfo {
-  static const StringMap<unsigned> Name2Opcode;
+  static constexpr std::pair<StringLiteral, unsigned> Name2Opcode[] = {
+      {"workitem", PISA::fence_subgroup},
+      {"workitem-shared", PISA::fence_subgroup},
+      {"workitem-global", PISA::fence_subgroup},
+      {"workitem-generic", PISA::fence_subgroup},
+      {"subgroup", PISA::fence_subgroup},
+      {"subgroup-shared", PISA::fence_subgroup},
+      {"subgroup-global", PISA::fence_subgroup},
+      {"subgroup-generic", PISA::fence_subgroup},
+      {"workgroup", PISA::fence_generic_workgroup},
+      {"workgroup-shared", PISA::fence_shared_workgroup},
+      {"workgroup-global", PISA::fence_global_workgroup},
+      {"workgroup-generic", PISA::fence_generic_workgroup},
+      {"gpu", PISA::fence_generic_gpu},
+      {"gpu-shared", PISA::fence_shared_gpu},
+      {"gpu-global", PISA::fence_global_gpu},
+      {"gpu-generic", PISA::fence_generic_gpu},
+      {"system", PISA::fence_global_system},
+      {"system-shared", PISA::fence_shared_gpu},
+      {"system-global", PISA::fence_global_system},
+  };
   DenseMap<llvm::SyncScope::ID, unsigned> ID2Opcode;
   SyncScope::ID SystemGenericID = SyncScope::System;
 
   SyncScopeInfo() {}
   SyncScopeInfo(llvm::LLVMContext &Context) {
-    for (const StringMapEntry<unsigned> &Entry : Name2Opcode) {
-      SyncScope::ID ID = Context.getOrInsertSyncScopeID(Entry.getKey());
-      ID2Opcode.emplace_or_assign(ID, Entry.getValue());
+    for (const auto &[Name, Opcode] : Name2Opcode) {
+      SyncScope::ID ID = Context.getOrInsertSyncScopeID(Name);
+      ID2Opcode.emplace_or_assign(ID, Opcode);
     }
     ID2Opcode.emplace_or_assign(SyncScope::SingleThread, PISA::fence_subgroup);
     ID2Opcode.emplace_or_assign(SyncScope::System, PISA::fence_global_system);
     SystemGenericID = Context.getOrInsertSyncScopeID("system-generic");
   }
-};
-
-const StringMap<unsigned> SyncScopeInfo::Name2Opcode = {
-    {"workitem", PISA::fence_subgroup},
-    {"workitem-shared", PISA::fence_subgroup},
-    {"workitem-global", PISA::fence_subgroup},
-    {"workitem-generic", PISA::fence_subgroup},
-    {"subgroup", PISA::fence_subgroup},
-    {"subgroup-shared", PISA::fence_subgroup},
-    {"subgroup-global", PISA::fence_subgroup},
-    {"subgroup-generic", PISA::fence_subgroup},
-    {"workgroup", PISA::fence_generic_workgroup},
-    {"workgroup-shared", PISA::fence_shared_workgroup},
-    {"workgroup-global", PISA::fence_global_workgroup},
-    {"workgroup-generic", PISA::fence_generic_workgroup},
-    {"gpu", PISA::fence_generic_gpu},
-    {"gpu-shared", PISA::fence_shared_gpu},
-    {"gpu-global", PISA::fence_global_gpu},
-    {"gpu-generic", PISA::fence_generic_gpu},
-    {"system", PISA::fence_global_system},
-    {"system-shared", PISA::fence_shared_gpu},
-    {"system-global", PISA::fence_global_system},
 };
 
 #define GET_GLOBALISEL_PREDICATE_BITSET
