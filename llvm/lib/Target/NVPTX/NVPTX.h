@@ -438,6 +438,7 @@ enum CvtMode {
 
 /// PTXCmpMode - Comparison mode enumeration
 namespace PTXCmpMode {
+// The order matches the predicate operand of llvm.nvvm.fcmp.ftz.f32.
 enum CmpMode {
   EQ = 0,
   NE,

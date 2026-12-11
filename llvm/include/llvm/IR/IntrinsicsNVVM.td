@@ -1730,6 +1730,12 @@ let TargetPrefix = "nvvm" in {
     }
   }
 
+  // f32 division with flush-to-zero forced on. The precision follows the same
+  // policy as an fdiv instruction, so the result may be approximate.
+  def int_nvvm_fdiv_ftz_f32 :
+      DefaultAttrsIntrinsic<[llvm_float_ty], [llvm_float_ty, llvm_float_ty],
+                            [IntrNoMem, IntrNoCreateUndefOrPoison]>;
+
   //
   // Sad - Sum of Absolute Differences
   //
@@ -1960,6 +1966,15 @@ let TargetPrefix = "nvvm" in {
   foreach mode = ["wrap", "clamp"] in
     def int_nvvm_bmsk_ # mode :
       PureIntrinsic<[llvm_i32_ty], [llvm_i32_ty, llvm_i32_ty]>;
+
+  //
+  // f32 comparison with flush-to-zero: subnormal inputs are treated as zero.
+  // The i16 immediate selects the predicate: 0 oeq, 1 one, 2 olt, 3 ole,
+  // 4 ogt, 5 oge, 6 ueq, 7 une, 8 ult, 9 ule, 10 ugt, 11 uge, 12 ord, 13 uno.
+  //
+  def int_nvvm_fcmp_ftz_f32 :
+      PureIntrinsic<[llvm_i1_ty], [llvm_float_ty, llvm_float_ty, llvm_i16_ty],
+                    [ImmArg<ArgIndex<2>>, Range<ArgIndex<2>, 0, 14>]>;
 
   //
   // Compare and set intrinsics.

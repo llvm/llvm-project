@@ -2402,6 +2402,29 @@ def : Pat<(int_nvvm_div_full f32:$a, f32:$b),
 def : Pat<(int_nvvm_div_full_ftz f32:$a, f32:$b),
           (DIV_FULL_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
 
+// llvm.nvvm.fdiv.ftz.f32 picks the same precision as an f32 fdiv, but always
+// flushes subnormal inputs and results.
+class FDivFTZLevel<string level>
+    : PatFrag<(ops node:$a, node:$b), (int_nvvm_fdiv_ftz_f32 node:$a, node:$b),
+              "return getDivF32Level(N) == NVPTX::DivPrecisionLevel::" # level # ";">;
+def fdiv_ftz_approx : FDivFTZLevel<"Approx">;
+def fdiv_ftz_full : FDivFTZLevel<"Full">;
+def fdiv_ftz_ieee : FDivFTZLevel<"IEEE754">;
+
+def : Pat<(fdiv_ftz_approx fpimm_1, f32:$b),
+          (RCP_APPROX_F32 reg_or_fpimm:$b, FTZ)>;
+def : Pat<(fdiv_ftz_approx f32:$a, f32:$b),
+          (DIV_APPROX_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
+// rcp.approx gives the same result as div.full(1.0f, b) and is faster.
+def : Pat<(fdiv_ftz_full fpimm_1, f32:$b),
+          (RCP_APPROX_F32 reg_or_fpimm:$b, FTZ)>;
+def : Pat<(fdiv_ftz_full f32:$a, f32:$b),
+          (DIV_FULL_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
+def : Pat<(fdiv_ftz_ieee fpimm_1, f32:$b),
+          (RCP_RN_F32 reg_or_fpimm:$b, FTZ)>;
+def : Pat<(fdiv_ftz_ieee f32:$a, f32:$b),
+          (DIV_RN_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
+
 //
 // Sad
 //
@@ -3032,6 +3055,18 @@ let Predicates = [hasCompareAndSetSupport] in {
                               [(set vt:$dst, (int_nvvm_compare_and_set vt:$a, vt:$b, timm:$cmpOp))]>;
   }
 }
+
+//
+// f32 comparison with flush-to-zero
+//
+
+// The llvm.nvvm.fcmp.ftz.f32 predicate encoding matches PTXCmpMode::CmpMode.
+def fcmp_ftz_mode : SDNodeXForm<timm, [{
+  return CurDAG->getTargetConstant(N->getZExtValue(), SDLoc(N), MVT::i32);
+}]>;
+
+def : Pat<(int_nvvm_fcmp_ftz_f32 f32:$a, f32:$b, timm:$pred),
+          (SETP_f32 reg_or_fpimm:$a, reg_or_fpimm:$b, (fcmp_ftz_mode $pred), FTZ)>;
 
 //
 // Convert

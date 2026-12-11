@@ -2034,6 +2034,31 @@ supported combinations are:
      - None
 ```
 
+#### '`llvm.nvvm.fdiv.ftz.f32`' Intrinsic
+
+##### Syntax:
+
+```llvm
+declare float @llvm.nvvm.fdiv.ftz.f32(float %a, float %b)
+```
+
+##### Overview:
+
+The '`llvm.nvvm.fdiv.ftz.f32`' intrinsic divides `%a` by `%b` with subnormal
+inputs and results flushed to sign-preserving zero, regardless of the
+function's `denormal-fp-math-f32` mode.
+
+##### Semantics:
+
+The precision is the one the backend would use for an `fdiv` instruction with
+the same fast-math flags in the same function. Depending on
+`-nvptx-prec-divf32` and those flags, the intrinsic lowers to `div.rn.ftz.f32`,
+`div.full.ftz.f32` or `div.approx.ftz.f32`. A division of `1.0` lowers to the
+matching `rcp` instruction.
+
+Use this intrinsic, rather than '`llvm.nvvm.div.*.ftz.f`', when the division
+must flush subnormals but its precision should follow the compilation options.
+
 ### Comparison and Selection Intrinsics
 
 #### '`llvm.nvvm.compare.and.set.*`' Intrinsics
@@ -2080,6 +2105,44 @@ vector type of the operands and the result, and only the 32-bit vector types
 
 For more information, refer to the
 [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set).
+
+#### '`llvm.nvvm.fcmp.ftz.f32`' Intrinsic
+
+##### Syntax:
+
+```llvm
+declare i1 @llvm.nvvm.fcmp.ftz.f32(float %a, float %b, i16 immarg %flag_cmp)
+```
+
+##### Overview:
+
+The '`llvm.nvvm.fcmp.ftz.f32`' intrinsic compares `%a` and `%b` after flushing
+subnormal inputs to sign-preserving zero, regardless of the function's
+`denormal-fp-math-f32` mode. It returns `1` if the comparison is true and `0`
+otherwise. It lowers to `setp.<cmp>.ftz.f32`.
+
+The last argument selects the comparison and must be a compile-time constant.
+The supported values are:
+
+| Value | Name  | Comparison                                 |
+| ----- | ----- | ------------------------------------------ |
+| `0`   | `oeq` | ordered equal                              |
+| `1`   | `one` | ordered not equal                          |
+| `2`   | `olt` | ordered less than                          |
+| `3`   | `ole` | ordered less than or equal                 |
+| `4`   | `ogt` | ordered greater than                       |
+| `5`   | `oge` | ordered greater than or equal              |
+| `6`   | `ueq` | unordered or equal                         |
+| `7`   | `une` | unordered or not equal                     |
+| `8`   | `ult` | unordered or less than                     |
+| `9`   | `ule` | unordered or less than or equal            |
+| `10`  | `ugt` | unordered or greater than                  |
+| `11`  | `uge` | unordered or greater than or equal         |
+| `12`  | `ord` | true if neither operand is a NaN           |
+| `13`  | `uno` | true if either operand is a NaN            |
+
+For more information, refer to the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-setp).
 
 ### Bit Manipulation Intrinsics
 
