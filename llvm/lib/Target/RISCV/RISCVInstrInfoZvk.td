@@ -716,10 +716,23 @@ foreach vtiToWti = AllWidenableIntVectors in {
   }
 }
 
-defm : VPatBinarySDNode_VV_VX<clmul, "PseudoVCLMUL", I64IntegerVectors,
-                              ExtraPreds=[HasStdExtZvbc]>;
-defm : VPatBinarySDNode_VV_VX<clmulh, "PseudoVCLMULH", I64IntegerVectors,
-                              ExtraPreds=[HasStdExtZvbc]>;
+// vclmul.vx/vclmulh.vx zero extend the scalar to SEW when SEW > XLen, but
+// a splat of an XLenVT scalar sign extends. Only use the .vx form for i64
+// elements on RV64 where no extension is needed.
+defm : VPatBinarySDNode_VV<clmul, "PseudoVCLMUL", I64IntegerVectors,
+                           ExtraPreds=[HasStdExtZvbc]>;
+defm : VPatBinarySDNode_VV<clmulh, "PseudoVCLMULH", I64IntegerVectors,
+                           ExtraPreds=[HasStdExtZvbc]>;
+foreach vti = I64IntegerVectors in {
+  foreach p = [["clmul", "PseudoVCLMUL"], ["clmulh", "PseudoVCLMULH"]] in {
+    let Predicates = !listconcat([HasStdExtZvbc, IsRV64],
+                                 GetVTypePredicates<vti>.Predicates) in
+    def : VPatBinarySDNode_XI<!cast<SDPatternOperator>(p[0]), p[1], "VX",
+                              vti.Vector, vti.Vector, vti.Log2SEW,
+                              vti.LMul, vti.AVL, vti.RegClass,
+                              SplatPat, GPR, 0>;
+  }
+}
 
 defvar NonI64IntegerVectors = !filter(vti, AllIntegerVectors, !le(vti.SEW, 32));
 defm : VPatBinarySDNode_VV_VX<clmul, "PseudoVCLMUL", NonI64IntegerVectors,
@@ -790,8 +803,19 @@ defm : VPatUnaryVL_V<riscv_ctlz_vl, "PseudoVCLZ">;
 defm : VPatUnaryVL_V<riscv_cttz_vl, "PseudoVCTZ">;
 defm : VPatUnaryVL_V<riscv_ctpop_vl, "PseudoVCPOP">;
 
-defm : VPatBinaryVL_VV_VX<riscv_clmul_vl,  "PseudoVCLMUL",  I64IntegerVectors, ExtraPreds=[HasStdExtZvbc]>;
-defm : VPatBinaryVL_VV_VX<riscv_clmulh_vl, "PseudoVCLMULH", I64IntegerVectors, ExtraPreds=[HasStdExtZvbc]>;
+// See the comment on the SDNode patterns: no .vx form for i64 on RV32.
+defm : VPatBinaryVL_VV<riscv_clmul_vl,  "PseudoVCLMUL",  I64IntegerVectors, ExtraPreds=[HasStdExtZvbc]>;
+defm : VPatBinaryVL_VV<riscv_clmulh_vl, "PseudoVCLMULH", I64IntegerVectors, ExtraPreds=[HasStdExtZvbc]>;
+foreach vti = I64IntegerVectors in {
+  foreach p = [["riscv_clmul_vl", "PseudoVCLMUL"], ["riscv_clmulh_vl", "PseudoVCLMULH"]] in {
+    let Predicates = !listconcat([HasStdExtZvbc, IsRV64],
+                                 GetVTypePredicates<vti>.Predicates) in
+    def : VPatBinaryVL_XI<!cast<SDPatternOperator>(p[0]), p[1], "VX",
+                          vti.Vector, vti.Vector, vti.Vector, vti.Mask,
+                          vti.Log2SEW, vti.LMul, vti.RegClass, vti.RegClass,
+                          SplatPat, GPR, 0>;
+  }
+}
 
 defm : VPatBinaryVL_VV_VX<riscv_clmul_vl,  "PseudoVCLMUL",  NonI64IntegerVectors, ExtraPreds=[HasStdExtZvbc32e]>;
 defm : VPatBinaryVL_VV_VX<riscv_clmulh_vl, "PseudoVCLMULH", NonI64IntegerVectors, ExtraPreds=[HasStdExtZvbc32e]>;

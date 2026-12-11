@@ -18275,7 +18275,8 @@ define <vscale x 1 x i64> @clmul_nxv1i64_vx_sext_i32(<vscale x 1 x i64> %va, i32
 ; RV32ZVBC64-LABEL: clmul_nxv1i64_vx_sext_i32:
 ; RV32ZVBC64:       # %bb.0:
 ; RV32ZVBC64-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
-; RV32ZVBC64-NEXT:    vclmul.vx v8, v8, a0
+; RV32ZVBC64-NEXT:    vmv.v.x v9, a0
+; RV32ZVBC64-NEXT:    vclmul.vv v8, v8, v9
 ; RV32ZVBC64-NEXT:    ret
 ;
 ; RV64ZVBC64-LABEL: clmul_nxv1i64_vx_sext_i32:

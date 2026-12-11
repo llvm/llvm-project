@@ -370,8 +370,15 @@ entry:
 define <vscale x 1 x i64> @intrinsic_vclmulh_vx_sext_i32(<vscale x 1 x i64> %0, i32 %1, iXLen %2) nounwind {
 ; RV32-LABEL: intrinsic_vclmulh_vx_sext_i32:
 ; RV32:       # %bb.0: # %entry
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    srai a2, a0, 31
+; RV32-NEXT:    sw a0, 8(sp)
+; RV32-NEXT:    sw a2, 12(sp)
+; RV32-NEXT:    addi a0, sp, 8
 ; RV32-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
-; RV32-NEXT:    vclmulh.vx v8, v8, a0
+; RV32-NEXT:    vlse64.v v9, (a0), zero
+; RV32-NEXT:    vclmulh.vv v8, v8, v9
+; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: intrinsic_vclmulh_vx_sext_i32:
@@ -423,12 +430,19 @@ entry:
 }
 
 define <vscale x 1 x i64> @intrinsic_vclmulh_vx_negative_constant(<vscale x 1 x i64> %0, iXLen %2) nounwind {
-; CHECK-LABEL: intrinsic_vclmulh_vx_negative_constant:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a1, -1
-; CHECK-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
-; CHECK-NEXT:    vclmulh.vx v8, v8, a1
-; CHECK-NEXT:    ret
+; RV32-LABEL: intrinsic_vclmulh_vx_negative_constant:
+; RV32:       # %bb.0: # %entry
+; RV32-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
+; RV32-NEXT:    vmv.v.i v9, -1
+; RV32-NEXT:    vclmulh.vv v8, v8, v9
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: intrinsic_vclmulh_vx_negative_constant:
+; RV64:       # %bb.0: # %entry
+; RV64-NEXT:    li a1, -1
+; RV64-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
+; RV64-NEXT:    vclmulh.vx v8, v8, a1
+; RV64-NEXT:    ret
 entry:
   %a = call <vscale x 1 x i64> @llvm.riscv.vclmulh.nxv1i64.i64(
     <vscale x 1 x i64> poison,
@@ -440,12 +454,19 @@ entry:
 }
 
 define <vscale x 1 x i64> @intrinsic_vclmulh_vx_positive_constant(<vscale x 1 x i64> %0, iXLen %2) nounwind {
-; CHECK-LABEL: intrinsic_vclmulh_vx_positive_constant:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a1, 5
-; CHECK-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
-; CHECK-NEXT:    vclmulh.vx v8, v8, a1
-; CHECK-NEXT:    ret
+; RV32-LABEL: intrinsic_vclmulh_vx_positive_constant:
+; RV32:       # %bb.0: # %entry
+; RV32-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
+; RV32-NEXT:    vmv.v.i v9, 5
+; RV32-NEXT:    vclmulh.vv v8, v8, v9
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: intrinsic_vclmulh_vx_positive_constant:
+; RV64:       # %bb.0: # %entry
+; RV64-NEXT:    li a1, 5
+; RV64-NEXT:    vsetvli zero, a0, e64, m1, ta, ma
+; RV64-NEXT:    vclmulh.vx v8, v8, a1
+; RV64-NEXT:    ret
 entry:
   %a = call <vscale x 1 x i64> @llvm.riscv.vclmulh.nxv1i64.i64(
     <vscale x 1 x i64> poison,
@@ -459,8 +480,15 @@ entry:
 define <vscale x 1 x i64> @intrinsic_vclmulh_mask_vx_sext_i32(<vscale x 1 x i64> %0, <vscale x 1 x i64> %1, i32 %2, <vscale x 1 x i1> %3, iXLen %4) nounwind {
 ; RV32-LABEL: intrinsic_vclmulh_mask_vx_sext_i32:
 ; RV32:       # %bb.0: # %entry
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    srai a2, a0, 31
+; RV32-NEXT:    sw a0, 8(sp)
+; RV32-NEXT:    sw a2, 12(sp)
+; RV32-NEXT:    addi a0, sp, 8
 ; RV32-NEXT:    vsetvli zero, a1, e64, m1, ta, mu
-; RV32-NEXT:    vclmulh.vx v8, v9, a0, v0.t
+; RV32-NEXT:    vlse64.v v10, (a0), zero
+; RV32-NEXT:    vclmulh.vv v8, v9, v10, v0.t
+; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: intrinsic_vclmulh_mask_vx_sext_i32:
@@ -514,12 +542,19 @@ entry:
 }
 
 define <vscale x 1 x i64> @intrinsic_vclmulh_mask_vx_negative_constant(<vscale x 1 x i64> %0, <vscale x 1 x i64> %1, <vscale x 1 x i1> %2, iXLen %3) nounwind {
-; CHECK-LABEL: intrinsic_vclmulh_mask_vx_negative_constant:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a1, -1
-; CHECK-NEXT:    vsetvli zero, a0, e64, m1, ta, mu
-; CHECK-NEXT:    vclmulh.vx v8, v9, a1, v0.t
-; CHECK-NEXT:    ret
+; RV32-LABEL: intrinsic_vclmulh_mask_vx_negative_constant:
+; RV32:       # %bb.0: # %entry
+; RV32-NEXT:    vsetvli zero, a0, e64, m1, ta, mu
+; RV32-NEXT:    vmv.v.i v10, -1
+; RV32-NEXT:    vclmulh.vv v8, v9, v10, v0.t
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: intrinsic_vclmulh_mask_vx_negative_constant:
+; RV64:       # %bb.0: # %entry
+; RV64-NEXT:    li a1, -1
+; RV64-NEXT:    vsetvli zero, a0, e64, m1, ta, mu
+; RV64-NEXT:    vclmulh.vx v8, v9, a1, v0.t
+; RV64-NEXT:    ret
 entry:
   %a = call <vscale x 1 x i64> @llvm.riscv.vclmulh.mask.nxv1i64.i64(
     <vscale x 1 x i64> %0,
@@ -532,12 +567,19 @@ entry:
 }
 
 define <vscale x 1 x i64> @intrinsic_vclmulh_mask_vx_positive_constant(<vscale x 1 x i64> %0, <vscale x 1 x i64> %1, <vscale x 1 x i1> %2, iXLen %3) nounwind {
-; CHECK-LABEL: intrinsic_vclmulh_mask_vx_positive_constant:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    li a1, 5
-; CHECK-NEXT:    vsetvli zero, a0, e64, m1, ta, mu
-; CHECK-NEXT:    vclmulh.vx v8, v9, a1, v0.t
-; CHECK-NEXT:    ret
+; RV32-LABEL: intrinsic_vclmulh_mask_vx_positive_constant:
+; RV32:       # %bb.0: # %entry
+; RV32-NEXT:    vsetvli zero, a0, e64, m1, ta, mu
+; RV32-NEXT:    vmv.v.i v10, 5
+; RV32-NEXT:    vclmulh.vv v8, v9, v10, v0.t
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: intrinsic_vclmulh_mask_vx_positive_constant:
+; RV64:       # %bb.0: # %entry
+; RV64-NEXT:    li a1, 5
+; RV64-NEXT:    vsetvli zero, a0, e64, m1, ta, mu
+; RV64-NEXT:    vclmulh.vx v8, v9, a1, v0.t
+; RV64-NEXT:    ret
 entry:
   %a = call <vscale x 1 x i64> @llvm.riscv.vclmulh.mask.nxv1i64.i64(
     <vscale x 1 x i64> %0,

@@ -2246,7 +2246,8 @@ define <2 x i64> @clmul_v2i64_vx_sext_i32(<2 x i64> %a, i32 %b) nounwind {
 ; RV32ZVBC-LABEL: clmul_v2i64_vx_sext_i32:
 ; RV32ZVBC:       # %bb.0:
 ; RV32ZVBC-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
-; RV32ZVBC-NEXT:    vclmul.vx v8, v8, a0
+; RV32ZVBC-NEXT:    vmv.v.x v9, a0
+; RV32ZVBC-NEXT:    vclmul.vv v8, v8, v9
 ; RV32ZVBC-NEXT:    ret
 ;
 ; RV64ZVBC-LABEL: clmul_v2i64_vx_sext_i32:

@@ -12372,9 +12372,22 @@ static SDValue lowerVectorIntrinsicScalars(SDValue Op, SelectionDAG &DAG,
   assert(XLenVT == MVT::i32 && OpVT == MVT::i64 &&
          VT.getVectorElementType() == MVT::i64 && "Unexpected VTs!");
 
-  // If this is a sign-extended 32-bit value, we can truncate it and rely on the
-  // instruction to sign-extend since SEW>XLEN.
-  if (DAG.ComputeNumSignBits(ScalarOp) > 32) {
+  // vclmul.vx and vclmulh.vx zero extend the scalar when SEW>XLEN instead of
+  // sign extending it like most other instructions.
+  bool ZExtScalar = false;
+  switch (IntNo) {
+  case Intrinsic::riscv_vclmul:
+  case Intrinsic::riscv_vclmul_mask:
+  case Intrinsic::riscv_vclmulh:
+  case Intrinsic::riscv_vclmulh_mask:
+    ZExtScalar = true;
+    break;
+  }
+
+  // If this is a sign-extended 32-bit value and ZExtScalar is false,
+  // we can truncate it and rely on the instruction to extend since SEW>XLEN.
+  // FIXME: Check MaskedValueIsZero for ZExtScalar.
+  if (!ZExtScalar && DAG.ComputeNumSignBits(ScalarOp) > 32) {
     ScalarOp = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, ScalarOp);
     return DAG.getNode(Op->getOpcode(), DL, Op->getVTList(), Operands);
   }
