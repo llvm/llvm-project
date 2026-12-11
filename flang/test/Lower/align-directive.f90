@@ -87,6 +87,34 @@ end subroutine
 ! CHECK: fir.call @_QPf(
 ! CHECK-NOT: .tmp.aligned_copy
 
+! A VALUE dummy argument receives a copy of the actual argument: the copy of
+! an aligned array, or of a section of it, is aligned the same way.
+subroutine test_value()
+  !dir$ align(64) :: a
+  real :: a(100)
+  interface
+    subroutine g(x)
+      real, value :: x(100)
+    end subroutine
+    subroutine h(x)
+      real, value :: x(50)
+    end subroutine
+  end interface
+  call g(a)
+  call h(a(1:100:2))
+end subroutine
+! CHECK-LABEL: func.func @_QPtest_value
+! CHECK: %[[WHOLE:.*]] = fir.allocmem !fir.array<100xf32> <{alignment = 64 : i64, bindc_name = ".tmp.aligned_copy"
+! CHECK: %[[WHOLE_DECL:.*]] = fir.declare %[[WHOLE]]({{.*}}) uniq_name(".tmp.aligned_copy")
+! CHECK: hlfir.assign %{{.*}} to %[[WHOLE_DECL]] : !fir.ref<!fir.array<100xf32>>, !fir.heap<!fir.array<100xf32>>
+! CHECK: fir.call @_QPg(
+! CHECK: hlfir.end_associate %[[WHOLE_DECL]], %true
+! CHECK: %[[SECTION:.*]] = fir.allocmem !fir.array<50xf32> <{alignment = 64 : i64, bindc_name = ".tmp.aligned_copy"
+! CHECK: %[[SECTION_DECL:.*]] = fir.declare %[[SECTION]]({{.*}}) uniq_name(".tmp.aligned_copy")
+! CHECK: hlfir.assign %{{.*}} to %[[SECTION_DECL]] : !fir.box<!fir.array<50xf32>>, !fir.heap<!fir.array<50xf32>>
+! CHECK: fir.call @_QPh(
+! CHECK: hlfir.end_associate %[[SECTION_DECL]], %true
+
 ! A variable in COMMON storage keeps no alignment request: its copy-in buffer
 ! carries none either.
 subroutine test_common(n)
