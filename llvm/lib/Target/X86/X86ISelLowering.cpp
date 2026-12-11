@@ -58221,8 +58221,7 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
         Subtarget.hasSSSE3()) {
       unsigned NumElts = SrcVT.getVectorNumElements();
       SmallVector<int, 32> ReverseMask(NumElts);
-      for (unsigned I = 0; I != NumElts; ++I)
-        ReverseMask[I] = (NumElts - 1) - I;
+      std::iota(ReverseMask.rbegin(), ReverseMask.rend(), 0);
       SDValue Rev =
           DAG.getVectorShuffle(SrcVT, SDLoc(N), Src, Src, ReverseMask);
       return DAG.getBitcast(VT, Rev);
