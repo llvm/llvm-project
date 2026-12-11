@@ -241,6 +241,17 @@ func.func @memref_cast(%arg0: memref<4xf32>, %arg1 : memref<?xf32>, %arg2 : memr
   return
 }
 
+// CHECK-LABEL: func @memref_cast_identity_strided(
+func.func @memref_cast_identity_strided(
+    %arg0: memref<?x?xf32, strided<[?, 1]>>,
+    %arg1: memref<4x16xf32, strided<[16, 1]>>) {
+  // CHECK: memref.cast %{{.*}} : memref<?x?xf32, strided<[?, 1]>> to memref<?x?xf32>
+  %0 = memref.cast %arg0 : memref<?x?xf32, strided<[?, 1]>> to memref<?x?xf32>
+  // CHECK: memref.cast %{{.*}} : memref<4x16xf32, strided<[16, 1]>> to memref<4x?xf32>
+  %1 = memref.cast %arg1 : memref<4x16xf32, strided<[16, 1]>> to memref<4x?xf32>
+  return
+}
+
 // Check that unranked memrefs with non-default memory space roundtrip
 // properly.
 // CHECK-LABEL: @unranked_memref_roundtrip(memref<*xf32, 4>)
