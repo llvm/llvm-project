@@ -272,7 +272,7 @@ private:
   BuildAddressClassMap(lldb_private::Module &module);
 
   /// Adds the entry point's class if this is an executable and no symbol
-  /// contains it, see Symtab::EntryPointHasSymbol().
+  /// contains it, see Symtab::EntryPointHasNonSyntheticSymbol().
   void
   AddEntryPointAddressClass(const lldb_private::ArchSpec &arch,
                             FileAddressToAddressClassMap &address_class_map);

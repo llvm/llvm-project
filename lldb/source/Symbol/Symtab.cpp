@@ -116,24 +116,25 @@ bool Symtab::HasSourceFiles() const {
   return *m_has_source_files;
 }
 
-void Symtab::SetIsMissingFunctionStarts(bool missing_function_starts) {
+void Symtab::SetHasFunctionStarts(bool has_function_starts) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  m_missing_function_starts = missing_function_starts;
+  m_has_function_starts = has_function_starts;
 }
 
-bool Symtab::IsMissingFunctionStarts() const {
+bool Symtab::HasFunctionStarts() const {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  return m_missing_function_starts;
+  return m_has_function_starts;
 }
 
-void Symtab::SetEntryPointHasSymbol(bool entry_point_has_symbol) {
+void Symtab::SetEntryPointHasNonSyntheticSymbol(
+    bool entry_point_has_non_synthetic_symbol) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  m_entry_point_has_symbol = entry_point_has_symbol;
+  m_entry_point_has_non_synthetic_symbol = entry_point_has_non_synthetic_symbol;
 }
 
-bool Symtab::EntryPointHasSymbol() const {
+bool Symtab::EntryPointHasNonSyntheticSymbol() const {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  return m_entry_point_has_symbol;
+  return m_entry_point_has_non_synthetic_symbol;
 }
 
 void Symtab::SectionFileAddressesChanged() {
@@ -1207,8 +1208,8 @@ std::string Symtab::GetCacheKey() {
 // Flags in the encoded symbol table and in the Bloom filter cache file.
 constexpr uint32_t kSymtabFlagHasDebugMap = 1u << 0;
 constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
-constexpr uint32_t kSymtabFlagMissingFunctionStarts = 1u << 2;
-constexpr uint32_t kSymtabFlagEntryPointHasSymbol = 1u << 3;
+constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
+constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
 
 void Symtab::SaveToCache() {
   Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeSymtab;
@@ -1296,8 +1297,8 @@ static_assert(
 /// Identifier four character code: 'SYMB'
 /// uint32_t version;
 /// uint32_t flags; // kSymtabFlagHasDebugMap, kSymtabFlagHasSourceFiles,
-///                 // kSymtabFlagMissingFunctionStarts,
-///                 // kSymtabFlagEntryPointHasSymbol
+///                 // kSymtabFlagHasFunctionStarts,
+///                 // kSymtabFlagEntryPointHasNonSyntheticSymbol
 /// uint32_t num_symbols;
 /// Symbol symbols[num_symbols];
 /// uint8_t num_cstr_maps;
@@ -1327,10 +1328,10 @@ bool Symtab::Encode(DataEncoder &encoder) const {
     symtab_flags |= kSymtabFlagHasDebugMap;
   if (HasSourceFiles())
     symtab_flags |= kSymtabFlagHasSourceFiles;
-  if (m_missing_function_starts)
-    symtab_flags |= kSymtabFlagMissingFunctionStarts;
-  if (m_entry_point_has_symbol)
-    symtab_flags |= kSymtabFlagEntryPointHasSymbol;
+  if (m_has_function_starts)
+    symtab_flags |= kSymtabFlagHasFunctionStarts;
+  if (m_entry_point_has_non_synthetic_symbol)
+    symtab_flags |= kSymtabFlagEntryPointHasNonSyntheticSymbol;
   symtab_encoder.AppendU32(symtab_flags);
   // Encode the number of symbols.
   symtab_encoder.AppendU32(m_symbols.size());
@@ -1390,8 +1391,8 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
   // Only set these once the symbol table has been decoded successfully.
   bool has_debug_map = false;
   bool has_source_files = false;
-  bool missing_function_starts = false;
-  bool entry_point_has_symbol = false;
+  bool has_function_starts = false;
+  bool entry_point_has_non_synthetic_symbol = false;
   { // Scope for "elapsed" object below so it can measure the time parse.
     ElapsedTime elapsed(m_objfile->GetModule()->GetSymtabParseTime());
     uint32_t symtab_flags = 0;
@@ -1401,15 +1402,15 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
       return false;
     has_debug_map = (symtab_flags & kSymtabFlagHasDebugMap) != 0;
     has_source_files = (symtab_flags & kSymtabFlagHasSourceFiles) != 0;
-    missing_function_starts =
-        (symtab_flags & kSymtabFlagMissingFunctionStarts) != 0;
-    entry_point_has_symbol =
-        (symtab_flags & kSymtabFlagEntryPointHasSymbol) != 0;
+    has_function_starts = (symtab_flags & kSymtabFlagHasFunctionStarts) != 0;
+    entry_point_has_non_synthetic_symbol =
+        (symtab_flags & kSymtabFlagEntryPointHasNonSyntheticSymbol) != 0;
     if (num_symbols == 0) {
       m_has_debug_map = has_debug_map;
       m_has_source_files = has_source_files;
-      m_missing_function_starts = missing_function_starts;
-      m_entry_point_has_symbol = entry_point_has_symbol;
+      m_has_function_starts = has_function_starts;
+      m_entry_point_has_non_synthetic_symbol =
+          entry_point_has_non_synthetic_symbol;
       return true;
     }
     m_symbols.resize(num_symbols);
@@ -1445,8 +1446,8 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
   }
   m_has_debug_map = has_debug_map;
   m_has_source_files = has_source_files;
-  m_missing_function_starts = missing_function_starts;
-  m_entry_point_has_symbol = entry_point_has_symbol;
+  m_has_function_starts = has_function_starts;
+  m_entry_point_has_non_synthetic_symbol = entry_point_has_non_synthetic_symbol;
   return true;
 }
 

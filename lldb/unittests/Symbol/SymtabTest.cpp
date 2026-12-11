@@ -779,7 +779,7 @@ TEST_F(SymtabTest, TestMachOReExportedLibrariesDontNeedTheSymbols) {
 // binary without function starts. That is found when the symbols are parsed,
 // and saved with them, so it is known when they come from the symbol table
 // cache.
-TEST_F(SymtabTest, TestMachOMissingFunctionStartsIsSavedWithTheSymbols) {
+TEST_F(SymtabTest, TestMachOHasFunctionStartsIsSavedWithTheSymbols) {
   for (bool cache_symbol_tables : {false, true}) {
     SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "parsed");
     CachedSymbolsFile file(cache_symbol_tables);
@@ -792,8 +792,70 @@ TEST_F(SymtabTest, TestMachOMissingFunctionStartsIsSavedWithTheSymbols) {
     ASSERT_NE(symtab, nullptr);
     EXPECT_EQ((symtab->GetState() & eSymtabStateLoadedFromCache) != 0,
               cache_symbol_tables);
-    EXPECT_TRUE(symtab->IsMissingFunctionStarts());
+    EXPECT_FALSE(symtab->HasFunctionStarts());
     EXPECT_FALSE(objfile->AllowAssemblyEmulationUnwindPlans());
+  }
+}
+
+// Without LC_SYMTAB there are no symbols to parse, but the load commands still
+// say whether the binary has function starts: a nonzero size
+// LC_FUNCTION_STARTS.
+TEST_F(SymtabTest, TestMachOFunctionStartsWithoutASymbolTable) {
+  // The dylib without LC_SYMTAB, and with an LC_FUNCTION_STARTS of the given
+  // size, if any.
+  auto make_yaml = [](std::optional<unsigned> function_starts_size) {
+    std::string yaml = kMachODylibYAML.str();
+    auto replace_once = [&yaml](llvm::StringRef from, llvm::StringRef to) {
+      size_t pos = yaml.find(from.str());
+      ASSERT_NE(pos, std::string::npos) << from.str();
+      yaml.replace(pos, from.size(), to.str());
+    };
+    replace_once("  - cmd:             LC_SYMTAB\n"
+                 "    cmdsize:         24\n"
+                 "    symoff:          16384\n"
+                 "    nsyms:           4\n"
+                 "    stroff:          16448\n"
+                 "    strsize:         40\n",
+                 function_starts_size
+                     ? "  - cmd:             LC_FUNCTION_STARTS\n"
+                       "    cmdsize:         16\n"
+                       "    dataoff:         16384\n"
+                       "    datasize:        " +
+                           std::to_string(*function_starts_size) + "\n"
+                     : "");
+    // LC_SYMTAB is 24 bytes and LC_FUNCTION_STARTS 16.
+    if (function_starts_size) {
+      replace_once("sizeofcmds:      456", "sizeofcmds:      448");
+    } else {
+      replace_once("sizeofcmds:      456", "sizeofcmds:      432");
+      replace_once("ncmds:           7", "ncmds:           6");
+    }
+    return yaml;
+  };
+  struct TestCase {
+    const char *name;
+    std::string yaml;
+    bool has_function_starts;
+    bool allow_assembly_emulation;
+  };
+  const TestCase test_cases[] = {
+      {"no LC_FUNCTION_STARTS", make_yaml(std::nullopt), false, false},
+      {"an empty LC_FUNCTION_STARTS", make_yaml(0), false, false},
+      {"LC_FUNCTION_STARTS", make_yaml(8), true, true},
+  };
+  for (const TestCase &test_case : test_cases) {
+    SCOPED_TRACE(test_case.name);
+    CachedSymbolsFile file(/*cache_symbol_tables=*/false);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(test_case.yaml), llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    ASSERT_NE(objfile, nullptr);
+    Symtab *symtab = objfile->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_EQ(symtab->GetNumSymbols(), 0u);
+    EXPECT_EQ(symtab->HasFunctionStarts(), test_case.has_function_starts);
+    EXPECT_EQ(objfile->AllowAssemblyEmulationUnwindPlans(),
+              test_case.allow_assembly_emulation);
   }
 }
 
