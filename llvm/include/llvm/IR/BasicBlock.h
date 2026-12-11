@@ -68,7 +68,7 @@ private:
   friend class Function;
   /// Per-function unique number.
   unsigned Number = ~0u;
-  /// Index of the trailing marker in the context's DbgMarkers table, or 0.
+  /// Index of the trailing DbgMarker in LLVMContextImpl::DbgMarkers, or 0.
   unsigned TrailingDbgMarkerIndex = 0;
 
   friend class BlockAddress;

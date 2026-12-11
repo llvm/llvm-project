@@ -59,6 +59,7 @@ Instruction::Instruction(Type *ty, unsigned it, AllocInfo AllocInfo,
 
 Instruction::~Instruction() {
   assert(!getParent() && "Instruction still linked in the program!");
+  assert(!DbgMarkerIndex && "Instruction still has a DbgMarker!");
 
   // Replace any extant metadata uses of this instruction with poison to
   // preserve debug info accuracy. Some alternatives include:

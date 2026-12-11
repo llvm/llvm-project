@@ -112,19 +112,19 @@ private:
   /// O(1) local dominance checks between instructions.
   mutable unsigned Order = 0;
 
-  /// Index of the DbgMarker in the context's DbgMarkers table, or 0 if none.
+  /// See getNumber().
+  unsigned Number = ~0u;
+
+  /// Index of the DbgMarker in LLVMContextImpl::DbgMarkers, or 0.
   unsigned DbgMarkerIndex = 0;
 
   void setDbgMarker(DbgMarker &M);
   void clearDbgMarker();
-  // Move the marker of From to this instruction, which has none.
+  /// Move From's marker to this instruction, which has none.
   void takeDbgMarker(Instruction &From) {
     assert(!DbgMarkerIndex);
     DbgMarkerIndex = std::exchange(From.DbgMarkerIndex, 0);
   }
-
-  /// See getNumber().
-  unsigned Number = ~0u;
 
 public:
   DbgMarker *getDbgMarker() const {

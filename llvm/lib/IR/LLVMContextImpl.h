@@ -1817,13 +1817,12 @@ public:
   /// CustomMDKindNames - Map to hold the metadata string to ID mapping.
   StringMap<unsigned> CustomMDKindNames;
 
-  /// Markers of instructions and trailing markers of blocks, indexed by
-  /// Instruction::DbgMarkerIndex and BasicBlock::TrailingDbgMarkerIndex. Entry
-  /// 0 is unused.
+  /// DbgMarkers indexed by Instruction::DbgMarkerIndex and
+  /// BasicBlock::TrailingDbgMarkerIndex. Entry 0 is unused.
   SmallVector<DbgMarker *, 0> DbgMarkers;
   /// Indices of free DbgMarkers entries.
   SmallVector<unsigned, 0> FreeDbgMarkers;
-  /// Number of trailing markers, to check that they are cleaned up.
+  /// Number of blocks with a trailing marker; asserted 0 in ~LLVMContextImpl.
   unsigned NumTrailingDbgMarkers = 0;
 
   unsigned addDbgMarker(LLVMContext &Ctx, DbgMarker &M) {
