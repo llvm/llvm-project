@@ -7959,22 +7959,22 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
          CalleeFnDecl->specific_attrs<OMPDeclareVariantAttr>()) {
       Expr *VariantRef = A->getVariantFuncRef();
 
+      // OpenMP 6.0, 9.6: on a non-host device, a variant with append_args or
+      // adjust_args using need_device_ptr or need_device_addr is not a
+      // replacement candidate.
+      if (getLangOpts().OpenMPIsTargetDevice &&
+          (A->appendArgs_size() > 0 ||
+           llvm::any_of(A->adjustArgs(), [](const OMPAdjustArgsDescriptor *D) {
+             return D->AdjustOp == OMPC_ADJUST_ARGS_need_device_ptr ||
+                    D->AdjustOp == OMPC_ADJUST_ARGS_need_device_addr;
+           })))
+        continue;
+
       VariantMatchInfo VMI;
       OMPTraitInfo &TI = A->getTraitInfo();
       TI.getAsVariantMatchInfo(Context, VMI);
       if (!isVariantApplicableInContext(VMI, OMPCtx,
                                         /*DeviceSetOnly=*/false))
-        continue;
-
-      // OpenMP 6.0, 9.6: on a non-host device, a variant with adjust_args
-      // using need_device_ptr or need_device_addr is not a replacement
-      // candidate. The same applies to append_args, but such variants are not
-      // selected yet.
-      if (getLangOpts().OpenMPIsTargetDevice &&
-          llvm::any_of(A->adjustArgs(), [](const OMPAdjustArgsDescriptor *D) {
-            return D->AdjustOp == OMPC_ADJUST_ARGS_need_device_ptr ||
-                   D->AdjustOp == OMPC_ADJUST_ARGS_need_device_addr;
-          }))
         continue;
 
       VMIs.push_back(VMI);
@@ -8098,8 +8098,10 @@ SemaOpenMP::checkOpenMPDeclareVariantFunction(SemaOpenMP::DeclGroupPtrTy DG,
     return std::nullopt;
   }
 
-  // An error in the variant was already diagnosed.
-  if (VariantRef->containsErrors())
+  // Drop the directive if an expression already failed; RecoveryExpr is
+  // instantiation-dependent and would otherwise bypass validation below.
+  auto ContainsErrors = [](Expr *&E, bool) { return E && E->containsErrors(); };
+  if (VariantRef->containsErrors() || TI.anyScoreOrCondition(ContainsErrors))
     return std::nullopt;
 
   auto ShouldDelayChecks = [](Expr *&E, bool) {
