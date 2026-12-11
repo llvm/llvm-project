@@ -3838,6 +3838,12 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
   // to the same address.
   SmallPtrSet<Value *, 16> UniformStores;
 
+  SmallSet<std::tuple<Value *, Type *, MDNode *>, 16> UnpredicatedStores;
+  for (StoreInst *ST : Stores)
+    if (!blockNeedsPredication(ST->getParent(), TheLoop, DT))
+      UnpredicatedStores.insert({ST->getPointerOperand(), getLoadStoreType(ST),
+                                 ST->getMetadata(LLVMContext::MD_tbaa)});
+
   for (StoreInst *ST : Stores) {
     Value *Ptr = ST->getPointerOperand();
 
@@ -3854,8 +3860,10 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
     MemoryLocation Loc = MemoryLocation::get(ST);
     // The TBAA metadata could have a control dependency on the predication
     // condition, so we cannot rely on it when determining whether or not we
-    // need runtime pointer checks.
-    if (blockNeedsPredication(ST->getParent(), TheLoop, DT))
+    // need runtime pointer checks. An unpredicated store to the same pointer
+    // and type with the same TBAA removes that dependency.
+    if (blockNeedsPredication(ST->getParent(), TheLoop, DT) &&
+        !UnpredicatedStores.contains({Ptr, AccessTy, Loc.AATags.TBAA}))
       Loc.AATags.TBAA = nullptr;
 
     // Expand forked pointers (i.e., a phi of multiple strided pointers) into
