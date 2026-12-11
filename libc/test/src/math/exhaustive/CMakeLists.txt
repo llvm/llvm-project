@@ -392,24 +392,6 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
-  pownbf16_test
-  NEED_MPFR
-  SUITE
-    libc-math-exhaustive-tests
-  SRCS
-    pownbf16_test.cpp
-  COMPILE_OPTIONS
-    ${libc_opt_high_flag}
-  DEPENDS
-    .exhaustive_test
-    libc.src.math.pownbf16
-    libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.FPUtil.bfloat16
-  LINK_LIBRARIES
-    -lpthread
-)
-
-add_fp_unittest(
   hypotbf16_test
   NEED_MPFR
   SUITE

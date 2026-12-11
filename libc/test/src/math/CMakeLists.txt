@@ -3316,6 +3316,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  pownbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    pownbf16_test.cpp
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.math.pownbf16
+)
+
+add_fp_unittest(
   powf_test
   NEED_MPFR
   SUITE
