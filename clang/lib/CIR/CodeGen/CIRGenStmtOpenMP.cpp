@@ -53,6 +53,122 @@ checkSynthesizedClauses(CIRGenFunction &cgf, const OMPExecutableDirective &s,
   return res;
 }
 
+/// Returns \p s's nested OpenMP directive -- its body after unwrapping any
+/// single-statement compounds -- or null if the body isn't itself a single
+/// OpenMP directive.
+static const OMPExecutableDirective *
+getSingleNestedOMPDirective(const OMPExecutableDirective &s) {
+  const Stmt *body =
+      s.getInnermostCapturedStmt()->getCapturedStmt()->IgnoreContainers(
+          /*IgnoreCaptured=*/true);
+  return dyn_cast<OMPExecutableDirective>(body);
+}
+
+/// Returns true if \p dir is a leaf construct kind that participates in
+/// CIR's "combined" op marking (see hasCombinableNestedLeaf).
+static bool isCombinableLeaf(llvm::omp::Directive dir) {
+  switch (dir) {
+  case llvm::omp::OMPD_target:
+  case llvm::omp::OMPD_parallel:
+  case llvm::omp::OMPD_teams:
+  case llvm::omp::OMPD_for:
+  case llvm::omp::OMPD_distribute:
+    return true;
+  default:
+    return false;
+  }
+}
+
+/// Returns true if \p s's body is itself an OpenMP directive that combines
+/// with \p s for codegen purposes, e.g. explicitly-nested `target` +
+/// `parallel` written as separate pragmas rather than `target parallel`.
+static bool hasCombinableNestedLeaf(const OMPExecutableDirective &s) {
+  const OMPExecutableDirective *nested = getSingleNestedOMPDirective(s);
+  if (!nested)
+    return false;
+  return isCombinableLeaf(
+      llvm::omp::getLeafConstructsOrSelf(nested->getDirectiveKind()).front());
+}
+
+/// Finds the loop directive nested (possibly transitively) inside \p s.
+static const OMPLoopDirective *
+findNestedOMPLoopDirective(const OMPExecutableDirective &s) {
+  const OMPExecutableDirective *nested = getSingleNestedOMPDirective(s);
+  if (!nested)
+    return nullptr;
+  if (const auto *loopDir = dyn_cast<OMPLoopDirective>(nested))
+    return loopDir;
+  return findNestedOMPLoopDirective(*nested);
+}
+
+/// Returns true if \p s is a target SPMD construct: a combined
+/// `target parallel for` or `target teams distribute parallel for`, or the
+/// same construct written with explicitly nested directives, e.g. a `target`
+/// whose body is a `parallel` whose body is a `for`.
+static bool isTargetSPMD(const OMPExecutableDirective &s) {
+  switch (s.getDirectiveKind()) {
+  case llvm::omp::OMPD_target_parallel_for:
+  case llvm::omp::OMPD_target_teams_distribute_parallel_for:
+    return true;
+  case llvm::omp::OMPD_target: {
+    const OMPExecutableDirective *nested = getSingleNestedOMPDirective(s);
+    if (!nested)
+      return false;
+    if (nested->getDirectiveKind() == llvm::omp::OMPD_parallel_for ||
+        nested->getDirectiveKind() ==
+            llvm::omp::OMPD_teams_distribute_parallel_for)
+      return true;
+    if (nested->getDirectiveKind() == llvm::omp::OMPD_parallel) {
+      const OMPExecutableDirective *loop = getSingleNestedOMPDirective(*nested);
+      return loop && loop->getDirectiveKind() == llvm::omp::OMPD_for;
+    }
+    if (nested->getDirectiveKind() != llvm::omp::OMPD_teams)
+      return false;
+    const OMPExecutableDirective *distribute =
+        getSingleNestedOMPDirective(*nested);
+    return distribute && distribute->getDirectiveKind() ==
+                             llvm::omp::OMPD_distribute_parallel_for;
+  }
+  case llvm::omp::OMPD_target_teams: {
+    // `target teams` (combined) with a separately, explicitly nested
+    // `distribute parallel for` (composite, split off).
+    const OMPExecutableDirective *distribute = getSingleNestedOMPDirective(s);
+    return distribute && distribute->getDirectiveKind() ==
+                             llvm::omp::OMPD_distribute_parallel_for;
+  }
+  default:
+    return false;
+  }
+}
+
+/// Returns true if \p s is (or is equivalent to) a `target teams distribute`
+/// construct: the combined form, or any mix of explicit nesting and
+/// combined forms of `target`, `teams`, and `distribute`.
+static bool isTargetTeamsDistribute(const OMPExecutableDirective &s) {
+  if (s.getDirectiveKind() == llvm::omp::OMPD_target_teams_distribute)
+    return true;
+
+  const OMPExecutableDirective *teams = nullptr;
+  if (s.getDirectiveKind() == llvm::omp::OMPD_target_teams) {
+    teams = &s;
+  } else if (s.getDirectiveKind() == llvm::omp::OMPD_target) {
+    teams = getSingleNestedOMPDirective(s);
+    if (!teams)
+      return false;
+    if (teams->getDirectiveKind() == llvm::omp::OMPD_teams_distribute)
+      return true;
+    if (teams->getDirectiveKind() != llvm::omp::OMPD_teams)
+      return false;
+  } else {
+    return false;
+  }
+
+  const OMPExecutableDirective *distribute =
+      getSingleNestedOMPDirective(*teams);
+  return distribute &&
+         distribute->getDirectiveKind() == llvm::omp::OMPD_distribute;
+}
+
 static mlir::LogicalResult
 emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                     CIRGenBuilderTy &builder, mlir::Location loc,
@@ -63,11 +179,10 @@ emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
   ce.emitNumThreads(clauseOps);
   ce.emitProcBind(clauseOps);
   return ce.emitNYI</*supported=*/OMPIfClause, OMPNumThreadsClause,
-                    OMPProcBindClause>(
+                    OMPProcBindClause, OMPSharedClause>(
       /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCopyinClause,
                                   OMPDefaultClause, OMPFirstprivateClause,
-                                  OMPPrivateClause, OMPReductionClause,
-                                  OMPSharedClause>{},
+                                  OMPPrivateClause, OMPReductionClause>{},
       llvm::omp::Directive::OMPD_parallel);
 }
 
@@ -92,13 +207,19 @@ emitOMPRegionBody(CIRGenFunction &cgf, mlir::Block &block, mlir::Location begin,
   return res;
 }
 
+/// Emits an omp.parallel op. When \p isComposite is set, this omp.parallel is
+/// a leaf of a composite construct, e.g. the `parallel` in `distribute
+/// parallel for`, and gets the `composite` attribute set. \p counterMolds is
+/// only used by composite callers. Used to create privatized induction
+/// variable(s) that can be used inside the loop nest.
 template <typename DirectiveTy>
-static mlir::LogicalResult
-emitParallelOp(CIRGenFunction &cgf, const DirectiveTy &s,
-               const omp::ConstructQueue &queue,
-               omp::ConstructQueue::const_iterator item, mlir::Location begin,
-               mlir::Location end, const mlir::omp::ParallelOperands &clauseOps,
-               llvm::function_ref<mlir::LogicalResult()> emitBody) {
+static mlir::LogicalResult emitParallelOp(
+    CIRGenFunction &cgf, const DirectiveTy &s, const omp::ConstructQueue &queue,
+    omp::ConstructQueue::const_iterator item, mlir::Location begin,
+    mlir::Location end, const mlir::omp::ParallelOperands &clauseOps,
+    llvm::function_ref<mlir::LogicalResult()> emitBody,
+    bool isComposite = false,
+    llvm::ArrayRef<std::pair<const VarDecl *, Address>> counterMolds = {}) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   CIRGenModule &cgm = cgf.getCIRGenModule();
 
@@ -119,12 +240,38 @@ emitParallelOp(CIRGenFunction &cgf, const DirectiveTy &s,
          "reduction(task: ...) should already be rejected as NYI");
 
   auto parallelOp = mlir::omp::ParallelOp::create(builder, begin, clauseOps);
-  if (!omp::isLastItemInQueue(item, queue))
-    parallelOp.setCombined(true);
 
   mlir::Block &block = parallelOp.getRegion().emplaceBlock();
-  return emitOMPRegionBody<mlir::omp::TerminatorOp>(cgf, block, begin, end,
-                                                    emitBody);
+  for (auto &counterMold : counterMolds)
+    block.addArgument(counterMold.second.getPointer().getType(), begin);
+
+  mlir::LogicalResult res = emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end, [&]() -> mlir::LogicalResult {
+        // Bind each composite loop counter to its private block argument.
+        for (auto [idx, counterMold] : llvm::enumerate(counterMolds)) {
+          const VarDecl *vd = counterMold.first;
+          Address moldAddr = counterMold.second;
+          Address privAddr(block.getArgument(idx), moldAddr.getElementType(),
+                           moldAddr.getAlignment());
+          cgf.replaceAddrOfLocalVar(vd, privAddr);
+          cgf.symbolTable.insert(vd, privAddr.getPointer());
+        }
+        return emitBody();
+      });
+
+  // omp.composite/omp.combined describe the nested leaves emitted by the body
+  // above, so they are only attached once that succeeded: a body that bailed
+  // out leaves an empty region, which omp.composite's verifier rejects with
+  // an error that would mask the original diagnostic.
+  if (res.succeeded()) {
+    if (isComposite)
+      parallelOp.setComposite(true);
+    else if (!omp::isLastItemInQueue(item, queue) ||
+             hasCombinableNestedLeaf(
+                 static_cast<const OMPExecutableDirective &>(s)))
+      parallelOp.setCombined(true);
+  }
+  return res;
 }
 
 /// Checks, emits clauses for, and emits an omp.parallel for the `parallel`
@@ -146,6 +293,62 @@ static mlir::LogicalResult emitParallel(
 
   return emitParallelOp(cgf, s, queue, parallelItem, begin, end, parallelOps,
                         emitBody);
+}
+
+/// Evaluates the clauses allowed on an omp.teams leaf; none are supported
+/// yet, so every eligible clause is reported as NYI.
+static mlir::LogicalResult
+emitTeamsClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
+                 CIRGenBuilderTy &builder, mlir::Location loc,
+                 llvm::ArrayRef<const OMPClause *> clauses,
+                 mlir::omp::TeamsOperands &clauseOps) {
+  OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
+  return ce.emitNYI</*supported=*/>(
+      /*nyi=*/OpenMPNYIClauseList<
+          OMPAllocateClause, OMPDefaultClause, OMPDynGroupprivateClause,
+          OMPFirstprivateClause, OMPIfClause, OMPMessageClause,
+          OMPNumTeamsClause, OMPPrivateClause, OMPReductionClause,
+          OMPSharedClause, OMPThreadLimitClause, OMPXAttributeClause>{},
+      llvm::omp::Directive::OMPD_teams);
+}
+
+template <typename DirectiveTy>
+static mlir::LogicalResult
+emitTeamsOp(CIRGenFunction &cgf, const DirectiveTy &s,
+            const omp::ConstructQueue &queue,
+            omp::ConstructQueue::const_iterator item, mlir::Location begin,
+            mlir::Location end, const mlir::omp::TeamsOperands &clauseOps,
+            llvm::function_ref<mlir::LogicalResult()> emitBody) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+
+  auto teamsOp = mlir::omp::TeamsOp::create(builder, begin, clauseOps);
+  if (!omp::isLastItemInQueue(item, queue) ||
+      hasCombinableNestedLeaf(static_cast<const OMPExecutableDirective &>(s)))
+    teamsOp.setCombined(true);
+
+  mlir::Block &block = teamsOp.getRegion().emplaceBlock();
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(cgf, block, begin, end,
+                                                    emitBody);
+}
+
+/// Checks, emits clauses for, and emits an omp.teams for the `teams`
+/// directive at \p teamsItem, deferring to \p emitBody for the region's
+/// contents.
+template <typename DirectiveTy>
+static mlir::LogicalResult emitTeams(
+    CIRGenFunction &cgf, const DirectiveTy &s, const omp::ConstructQueue &queue,
+    omp::ConstructQueue::const_iterator teamsItem, mlir::Location begin,
+    mlir::Location end, llvm::function_ref<mlir::LogicalResult()> emitBody) {
+  if (mlir::failed(checkSynthesizedClauses(cgf, s, teamsItem)))
+    return mlir::failure();
+
+  mlir::omp::TeamsOperands teamsOps;
+  if (mlir::failed(emitTeamsClauses(cgf, cgf.getCIRGenModule(),
+                                    cgf.getBuilder(), begin, teamsItem->clauses,
+                                    teamsOps)))
+    return mlir::failure();
+
+  return emitTeamsOp(cgf, s, queue, teamsItem, begin, end, teamsOps, emitBody);
 }
 
 mlir::LogicalResult
@@ -202,6 +405,36 @@ static mlir::LogicalResult emitLoopPreInits(CIRGenFunction &cgf,
   }
 
   return emitLoopPreInit(cgf, preInits);
+}
+
+/// Emits the Sema-generated pre-init statements of \p s's clauses, which
+/// declare the `.capture_expr.` temporaries their expressions refer to.
+static mlir::LogicalResult emitClausePreInits(CIRGenFunction &cgf,
+                                              const OMPExecutableDirective &s) {
+  for (const OMPClause *c : s.clauses())
+    if (const auto *withPreInit = OMPClauseWithPreInit::get(c))
+      if (emitLoopPreInits(cgf, withPreInit->getPreInitStmt()).failed())
+        return mlir::failure();
+  return mlir::success();
+}
+
+/// Returns the variables declared by the Sema-generated pre-init statements
+/// of an OpenMP loop directive (see emitLoopPreInits).
+static llvm::SmallVector<const VarDecl *>
+getLoopPreInitVars(const Stmt *preInits) {
+  llvm::SmallVector<const VarDecl *> vars;
+  auto addVars = [&](const Stmt *stmt) {
+    if (const auto *declStmt = dyn_cast<DeclStmt>(stmt))
+      for (const Decl *d : declStmt->decls())
+        vars.push_back(cast<VarDecl>(d));
+  };
+  if (!preInits)
+    return vars;
+  if (const auto *compound = dyn_cast<CompoundStmt>(preInits))
+    llvm::for_each(compound->body(), addVars);
+  else
+    addVars(preInits);
+  return vars;
 }
 
 /// Returns the first `continue` in \p s that is not nested in an inner loop,
@@ -313,6 +546,34 @@ static Address emitLoopPrivateCounter(CIRGenFunction &cgf, CIRGenModule &cgm,
   return moldAddr;
 }
 
+/// Returns the `for` loop associated with \p s, or reports NYI and returns
+/// null if the loop can't be emitted yet. Checked before any op is created,
+/// so that a failure doesn't leave behind a loop wrapper or SPMD target
+/// without its omp.loop_nest.
+static const ForStmt *getSupportedLoopForStmt(CIRGenFunction &cgf,
+                                              const OMPLoopDirective &s) {
+  CIRGenModule &cgm = cgf.getCIRGenModule();
+  const Stmt *loopStmt = s.getInnermostCapturedStmt()->getCapturedStmt();
+  const auto *forStmt = dyn_cast<ForStmt>(loopStmt);
+  if (!forStmt) {
+    assert(isa<CXXForRangeStmt>(loopStmt) &&
+           "expected a for or range-based for loop");
+    cgm.errorNYI(loopStmt->getSourceRange(),
+                 "range-based for loop in an OpenMP loop directive");
+    return nullptr;
+  }
+
+  // A `continue` lowers to cir.continue, which must be nested in a CIR loop,
+  // and omp.loop_nest is not one.
+  if (const ContinueStmt *continueStmt =
+          findLoopBodyContinue(forStmt->getBody())) {
+    cgm.errorNYI(continueStmt->getSourceRange(),
+                 "continue in an OpenMP loop body");
+    return nullptr;
+  }
+  return forStmt;
+}
+
 /// Emits the trip count of the loop associated with \p s: Sema's iteration
 /// count if the loop's precondition holds, and zero otherwise. The iteration
 /// count is only meaningful when the loop runs at least once; e.g. for
@@ -329,44 +590,110 @@ static mlir::Value emitLoopTripCount(CIRGenFunction &cgf,
   return builder.createSelect(loc, preCond, numIterations, zero);
 }
 
-/// Lowers an OMPLoopDirective's `for` directive to an omp.wsloop +
-/// omp.loop_nest.
-static mlir::LogicalResult
-emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
-                       omp::ConstructQueue::const_iterator item) {
+/// Returns true if the trip count of the loop associated with \p s can be
+/// computed on the host and forwarded via host_eval (see
+/// emitHostEvalLoopBounds). The host evaluates the loop's bounds and step
+/// outside the omp.target, while the loop evaluates them again in its own
+/// context, e.g. inside a nested parallel region. Both only agree if none of
+/// these expressions has side effects; e.g. a step of omp_get_num_threads()
+/// differs between the two.
+static bool canHostEvalTripCount(CIRGenFunction &cgf,
+                                 const OMPLoopDirective &s) {
+  const ASTContext &ctx = cgf.getContext();
+  for (const VarDecl *vd : getLoopPreInitVars(s.getPreInits()))
+    if (const Expr *init = vd->getInit(); init && init->HasSideEffects(ctx))
+      return false;
+  return !s.getPreCond()->HasSideEffects(ctx) &&
+         !s.getNumIterations()->HasSideEffects(ctx);
+}
+
+/// Computes a target SPMD loop's normalized `[0, tripCount)` bounds at the
+/// host insertion point, as builtin-integer values for the enclosing
+/// omp.target's host_eval operands. All three are forwarded even though
+/// only the trip count is runtime-dependent, since the dialect requires an
+/// SPMD loop_nest's bounds to be host-evaluated in full.
+///
+/// The pre-init variables emitted here are only visible to the trip count
+/// computation. The loop inside the omp.target emits them again, since its
+/// isolated region can't use values defined outside of it.
+static std::optional<CIRGenFunction::OMPHostEvalBounds>
+emitHostEvalLoopBounds(CIRGenFunction &cgf, const OMPLoopDirective &s) {
+  llvm::SmallVector<const VarDecl *> preInitVars =
+      getLoopPreInitVars(s.getPreInits());
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII, 4> preInitShadows;
+  preInitShadows.reserve(preInitVars.size());
+  for (const VarDecl *vd : preInitVars)
+    preInitShadows.emplace_back(cgf, vd);
+  CIRGenFunction::SymTableScopeTy preInitScope(cgf.symbolTable);
+
+  if (emitLoopPreInits(cgf, s.getPreInits()).failed())
+    return std::nullopt;
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(s.getBeginLoc());
+  mlir::Value tripCountCir = emitLoopTripCount(cgf, s);
+  auto cirIntType = mlir::cast<cir::IntType>(tripCountCir.getType());
+  CIRGenFunction::OMPHostEvalBounds hev;
+  hev.zero = builder.createBuiltinIntCast(
+      loc, builder.getConstInt(loc, cirIntType, 0));
+  hev.tripCount = builder.createBuiltinIntCast(loc, tripCountCir);
+  hev.one = builder.createBuiltinIntCast(
+      loc, builder.getConstInt(loc, cirIntType, 1));
+  return hev;
+}
+
+/// Computes an OMPLoopDirective's normalized `[0, tripCount)` bounds, as
+/// builtin-integer values ready for an omp.loop_nest.
+///
+/// If \p consumingHostEval is true, the enclosing omp.target already
+/// host_eval'd this loop's trip count, so that value is reused here instead
+/// of re-emitting the trip-count expression. Otherwise, the caller must have
+/// already run preinits (see emitLoopPreInits) before calling this function.
+static void emitOMPLoopNestBounds(CIRGenFunction &cgf,
+                                  const OMPLoopDirective &s,
+                                  bool consumingHostEval, mlir::Value &zero,
+                                  mlir::Value &tripCount, mlir::Value &one) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(s.getBeginLoc());
+
+  if (consumingHostEval) {
+    // Consume the host_eval bounds forwarded by the enclosing omp.target.
+    cgf.ompHostEvalBounds->applied = true;
+    zero = cgf.ompHostEvalBounds->zero;
+    tripCount = cgf.ompHostEvalBounds->tripCount;
+    one = cgf.ompHostEvalBounds->one;
+  } else {
+    mlir::Value tripCountCir = emitLoopTripCount(cgf, s);
+    auto cirIntType = mlir::cast<cir::IntType>(tripCountCir.getType());
+    zero = builder.createBuiltinIntCast(
+        loc, builder.getConstInt(loc, cirIntType, 0));
+    one = builder.createBuiltinIntCast(loc,
+                                       builder.getConstInt(loc, cirIntType, 1));
+    tripCount = builder.createBuiltinIntCast(loc, tripCountCir);
+  }
+}
+
+/// Lowers an OMPLoopDirective to an omp.loop_nest wrapped by an \p OpTy
+/// (omp.wsloop or omp.distribute).
+template <typename OpTy, typename OperandsTy>
+static mlir::LogicalResult emitOMPLoop(CIRGenFunction &cgf,
+                                       const OMPLoopDirective &s,
+                                       OperandsTy &clauseOps) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   CIRGenModule &cgm = cgf.getCIRGenModule();
   mlir::Location loc = cgf.getLoc(s.getBeginLoc());
 
-  if (mlir::failed(checkSynthesizedClauses(cgf, s, item)))
+  const ForStmt *forStmt = getSupportedLoopForStmt(cgf, s);
+  if (!forStmt)
     return mlir::failure();
-
-  mlir::omp::WsloopOperands clauseOps;
-  if (emitWsloopClauses(cgf, cgm, builder, loc, item->clauses, clauseOps)
-          .failed())
-    return mlir::failure();
-
-  const CapturedStmt *capturedStmt = s.getInnermostCapturedStmt();
-  const auto *forStmt = dyn_cast<ForStmt>(capturedStmt->getCapturedStmt());
-  if (!forStmt) {
-    assert(isa<CXXForRangeStmt>(capturedStmt->getCapturedStmt()) &&
-           "expected a for or range-based for loop");
-    cgm.errorNYI(capturedStmt->getCapturedStmt()->getSourceRange(),
-                 "range-based for loop in an OpenMP loop directive");
-    return mlir::failure();
-  }
-
-  // A `continue` lowers to cir.continue, which must be nested in a CIR loop,
-  // and omp.loop_nest is not one.
-  if (const ContinueStmt *continueStmt =
-          findLoopBodyContinue(forStmt->getBody())) {
-    cgm.errorNYI(continueStmt->getSourceRange(),
-                 "continue in an OpenMP loop body");
-    return mlir::failure();
-  }
 
   if (emitLoopPreInits(cgf, s.getPreInits()).failed())
     return mlir::failure();
+
+  // True when the enclosing omp.target already computed this loop's trip
+  // count (see emitHostEvalLoopBounds) and forwarded it via
+  // cgf.ompHostEvalBounds.
+  bool consumingHostEval =
+      cgf.ompHostEvalBounds && !cgf.ompHostEvalBounds->applied;
 
   // Allocate storage for Sema's normalized 0-based loop counter.
   const auto *ivDecl =
@@ -389,21 +716,16 @@ emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
         vd, emitLoopPrivateCounter(cgf, cgm, loc, privateVd, clauseOps));
   }
 
-  mlir::Value tripCountCir = emitLoopTripCount(cgf, s);
-  auto cirIntType = mlir::cast<cir::IntType>(tripCountCir.getType());
-  mlir::Value zero = builder.createBuiltinIntCast(
-      loc, builder.getConstInt(loc, cirIntType, 0));
-  mlir::Value one = builder.createBuiltinIntCast(
-      loc, builder.getConstInt(loc, cirIntType, 1));
-  mlir::Value tripCount = builder.createBuiltinIntCast(loc, tripCountCir);
+  mlir::Value zero, tripCount, one;
+  emitOMPLoopNestBounds(cgf, s, consumingHostEval, zero, tripCount, one);
 
-  auto wsloopOp = mlir::omp::WsloopOp::create(builder, loc, clauseOps);
+  auto loopOp = OpTy::create(builder, loc, clauseOps);
   mlir::Block *innerBlock = new mlir::Block();
   // Ensures the block arguments match BlockArgOpenMPOpInterface's expected
   // order.
   for (auto &counterMold : counterMolds)
     innerBlock->addArgument(counterMold.second.getPointer().getType(), loc);
-  wsloopOp.getRegion().push_back(innerBlock);
+  loopOp.getRegion().push_back(innerBlock);
 
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPointToStart(innerBlock);
@@ -420,6 +742,213 @@ emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
 
   return emitOMPLoopNest(cgf, *forStmt, zero, tripCount, one, ivDecl,
                          s.updates()[0]);
+}
+
+/// Lowers an OMPLoopDirective's `for` directive to an omp.wsloop +
+/// omp.loop_nest.
+static mlir::LogicalResult
+emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
+                       omp::ConstructQueue::const_iterator item) {
+  if (mlir::failed(checkSynthesizedClauses(cgf, s, item)))
+    return mlir::failure();
+
+  mlir::omp::WsloopOperands clauseOps;
+  if (emitWsloopClauses(cgf, cgf.getCIRGenModule(), cgf.getBuilder(),
+                        cgf.getLoc(s.getBeginLoc()), item->clauses, clauseOps)
+          .failed())
+    return mlir::failure();
+
+  return emitOMPLoop<mlir::omp::WsloopOp>(cgf, s, clauseOps);
+}
+
+/// Evaluates the clauses allowed on the `distribute` directive; none are
+/// supported yet, so every eligible clause is reported as NYI.
+static mlir::LogicalResult
+emitDistributeClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
+                      CIRGenBuilderTy &builder, mlir::Location loc,
+                      llvm::ArrayRef<const OMPClause *> clauses,
+                      mlir::omp::DistributeOperands &clauseOps) {
+  OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
+  return ce.emitNYI</*supported=*/>(
+      /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCollapseClause,
+                                  OMPDistScheduleClause, OMPFirstprivateClause,
+                                  OMPLastprivateClause, OMPOrderClause,
+                                  OMPPrivateClause>{},
+      llvm::omp::Directive::OMPD_distribute);
+}
+
+/// Lowers an OMPLoopDirective's `distribute` directive to an omp.distribute +
+/// omp.loop_nest, sharing the canonical loop lowering with the worksharing
+/// loop (see emitOMPLoop).
+static mlir::LogicalResult
+emitOMPDistributeLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
+                      omp::ConstructQueue::const_iterator item) {
+  if (mlir::failed(checkSynthesizedClauses(cgf, s, item)))
+    return mlir::failure();
+
+  mlir::omp::DistributeOperands clauseOps;
+  if (emitDistributeClauses(cgf, cgf.getCIRGenModule(), cgf.getBuilder(),
+                            cgf.getLoc(s.getBeginLoc()), item->clauses,
+                            clauseOps)
+          .failed())
+    return mlir::failure();
+
+  return emitOMPLoop<mlir::omp::DistributeOp>(cgf, s, clauseOps);
+}
+
+/// Lowers the `distribute parallel for` composite construct's loop leaves
+/// into the stacked omp.distribute + omp.wsloop sharing a single
+/// omp.loop_nest, with both wrappers marked composite. This runs inside the
+/// composite omp.parallel created by the caller (emitOMPDistributeParallelFor
+/// below), which privatizes the shared loop counter(s) on itself (matching
+/// Flang -- see distribute-parallel-do.f90): the two loop wrappers here stay
+/// bare, consuming the same private block argument(s) already bound by the
+/// enclosing omp.parallel.
+static mlir::LogicalResult emitOMPDistributeParallelForLoop(
+    CIRGenFunction &cgf, const OMPLoopDirective &s,
+    const mlir::omp::DistributeOperands &distributeClauseOps,
+    const mlir::omp::WsloopOperands &wsloopClauseOps) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(s.getBeginLoc());
+
+  const CapturedStmt *capturedStmt = s.getInnermostCapturedStmt();
+  const auto *forStmt = cast<ForStmt>(capturedStmt->getCapturedStmt());
+
+  // Allocate storage for Sema's synthetic 0-based loop counter here, inside
+  // the composite omp.parallel's region (whose insertion point the caller
+  // has already switched to): like the real per-thread counter(s) bound by
+  // the enclosing omp.parallel, this storage must live inside the parallel
+  // region to get a per-thread copy once the region is outlined, rather
+  // than racing across threads if it were hoisted outside like the
+  // counter(s)' mold allocas are.
+  const auto *ivDecl =
+      cast<VarDecl>(cast<DeclRefExpr>(s.getIterationVariable())->getDecl());
+  cgf.emitOMPNoLifetimeVarDecl(*ivDecl);
+
+  // The counter(s) were already privatized on the enclosing omp.parallel by
+  // the caller, so unlike emitOMPLoop this never runs preinits
+  // itself: that already happened before this composite's omp.parallel was
+  // created.
+  bool consumingHostEval =
+      cgf.ompHostEvalBounds && !cgf.ompHostEvalBounds->applied;
+  mlir::Value zero, tripCount, one;
+  emitOMPLoopNestBounds(cgf, s, consumingHostEval, zero, tripCount, one);
+
+  // Stack the composite loop wrappers around a single shared omp.loop_nest:
+  // omp.distribute {composite} > omp.wsloop {composite} > omp.loop_nest.
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  auto distributeOp =
+      mlir::omp::DistributeOp::create(builder, loc, distributeClauseOps);
+  distributeOp.getRegion().push_back(new mlir::Block());
+  builder.setInsertionPointToStart(&distributeOp.getRegion().front());
+
+  auto wsloopOp = mlir::omp::WsloopOp::create(builder, loc, wsloopClauseOps);
+  wsloopOp.getRegion().push_back(new mlir::Block());
+  builder.setInsertionPointToStart(&wsloopOp.getRegion().front());
+
+  // Composite is only attached once the loop body has been emitted: a body
+  // that bailed out leaves an empty region, which omp.composite's verifier
+  // rejects with an error that would mask the original diagnostic.
+  mlir::LogicalResult res = emitOMPLoopNest(cgf, *forStmt, zero, tripCount, one,
+                                            ivDecl, s.updates()[0]);
+  if (res.succeeded()) {
+    distributeOp.setComposite(/*val=*/true);
+    wsloopOp.setComposite(/*val=*/true);
+  }
+  return res;
+}
+
+/// Emits the `distribute parallel for` composite construct's `distribute`,
+/// `parallel` and `for` leaves: \p distributeItem (the first of the three,
+/// located in \p queue) and the two leaves following it. Lowers to a
+/// composite omp.parallel wrapping the composite omp.distribute + omp.wsloop
+/// + omp.loop_nest stack (see emitOMPDistributeParallelForLoop). Shared by
+/// emitOMPDistributeParallelForDirective and its `teams`/`target teams`
+/// combinations below, which call this once they've peeled off their own
+/// (non-composite) outer wrapper(s).
+///
+/// Templated on \p DirectiveTy (rather than just taking an OMPLoopDirective,
+/// like emitOMPDistributeParallelForLoop below does) so the concrete
+/// directive type reaches emitParallelOp, which needs it: hasCancel() and
+/// getTaskReductionRefExpr() are declared per-concrete-class, not on the
+/// common OMPLoopDirective base.
+template <typename DirectiveTy>
+static mlir::LogicalResult
+emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
+                             const omp::ConstructQueue &queue,
+                             omp::ConstructQueue::const_iterator distributeItem,
+                             mlir::Location begin, mlir::Location end) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  CIRGenModule &cgm = cgf.getCIRGenModule();
+  mlir::Location loc = cgf.getLoc(s.getBeginLoc());
+
+  assert(distributeItem->id == llvm::omp::OMPD_distribute &&
+         "expected 'distribute' to be the first directive of the composite "
+         "construct");
+  omp::ConstructQueue::const_iterator parallelItem = std::next(distributeItem);
+  assert(parallelItem != queue.end() &&
+         parallelItem->id == llvm::omp::OMPD_parallel &&
+         "expected a 'parallel' directive nested in 'distribute'");
+  omp::ConstructQueue::const_iterator forItem = std::next(parallelItem);
+  assert(forItem != queue.end() && forItem->id == llvm::omp::OMPD_for &&
+         "expected a 'for' directive nested in 'parallel'");
+
+  if (mlir::failed(checkSynthesizedClauses(cgf, s, distributeItem)))
+    return mlir::failure();
+  if (mlir::failed(emitClausePreInits(cgf, s)))
+    return mlir::failure();
+  mlir::omp::DistributeOperands distributeOps;
+  if (emitDistributeClauses(cgf, cgm, builder, loc, distributeItem->clauses,
+                            distributeOps)
+          .failed())
+    return mlir::failure();
+
+  if (mlir::failed(checkSynthesizedClauses(cgf, s, parallelItem)))
+    return mlir::failure();
+  mlir::omp::ParallelOperands parallelOps;
+  if (mlir::failed(emitParallelClauses(cgf, cgm, builder, loc,
+                                       parallelItem->clauses, parallelOps)))
+    return mlir::failure();
+
+  if (mlir::failed(checkSynthesizedClauses(cgf, s, forItem)))
+    return mlir::failure();
+  mlir::omp::WsloopOperands wsloopOps;
+  if (emitWsloopClauses(cgf, cgm, builder, loc, forItem->clauses, wsloopOps)
+          .failed())
+    return mlir::failure();
+
+  if (!getSupportedLoopForStmt(cgf, s))
+    return mlir::failure();
+
+  if (emitLoopPreInits(cgf, s.getPreInits()).failed())
+    return mlir::failure();
+
+  // The composite loop's shared counter(s) are privatized on the enclosing
+  // omp.parallel (matching Flang: see distribute-parallel-do.f90), not on
+  // the omp.distribute/omp.wsloop stack below, which stays bare. (The
+  // synthetic 0-based `.omp.iv` counter is allocated separately, inside the
+  // omp.parallel region -- see emitOMPDistributeParallelForLoop.)
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII, 4> counterShadows;
+  llvm::SmallVector<std::pair<const VarDecl *, Address>, 4> counterMolds;
+  counterShadows.reserve(s.counters().size());
+  counterMolds.reserve(s.counters().size());
+  for (auto [counter, privateCounter] :
+       llvm::zip_equal(s.counters(), s.private_counters())) {
+    const auto *vd = cast<VarDecl>(cast<DeclRefExpr>(counter)->getDecl());
+    const auto *privateVd =
+        cast<VarDecl>(cast<DeclRefExpr>(privateCounter)->getDecl());
+    counterShadows.emplace_back(cgf, vd);
+    counterMolds.emplace_back(
+        vd, emitLoopPrivateCounter(cgf, cgm, loc, privateVd, parallelOps));
+  }
+
+  return emitParallelOp(
+      cgf, s, queue, parallelItem, begin, end, parallelOps,
+      [&]() -> mlir::LogicalResult {
+        return emitOMPDistributeParallelForLoop(cgf, s, distributeOps,
+                                                wsloopOps);
+      },
+      /*isComposite=*/true, counterMolds);
 }
 
 mlir::LogicalResult
@@ -521,34 +1050,21 @@ CIRGenFunction::emitOMPSingleDirective(const OMPSingleDirective &s) {
     return mlir::failure();
 
   auto singleOp = mlir::omp::SingleOp::create(builder, begin, clauseOps);
-
   mlir::Block &block = singleOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{*this, begin, builder.getInsertionBlock()};
-
   const CapturedStmt *cs = s.getInnermostCapturedStmt();
-  mlir::LogicalResult res =
-      emitStmt(cs->getCapturedStmt(), /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      *this, block, begin, end, [&] {
+        return emitStmt(cs->getCapturedStmt(), /*useCurrentScope=*/true);
+      });
 }
 static mlir::LogicalResult emitMasterOp(CIRGenFunction &cgf,
                                         mlir::Location begin,
                                         mlir::Location end, const Stmt *body) {
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-
-  auto masterOp = mlir::omp::MasterOp::create(builder, begin);
-
+  auto masterOp = mlir::omp::MasterOp::create(cgf.getBuilder(), begin);
   mlir::Block &block = masterOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{cgf, begin, builder.getInsertionBlock()};
-  mlir::LogicalResult res = cgf.emitStmt(body, /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end,
+      [&] { return cgf.emitStmt(body, /*useCurrentScope=*/true); });
 }
 
 mlir::LogicalResult
@@ -815,25 +1331,82 @@ emitTargetOp(CIRGenFunction &cgf, const DirectiveTy &s,
   if (mlir::failed(emitOMPTargetImplicitCaptures(cgf, s, mapSyms)))
     return mlir::failure();
 
-  // Use generic for now.
+  const auto &execDir = static_cast<const OMPExecutableDirective &>(s);
+  bool isSPMD = isTargetSPMD(execDir);
+  bool isTeamsDistribute = isTargetTeamsDistribute(execDir);
+
+  const OMPLoopDirective *loopDir = nullptr;
+  if (isSPMD || isTeamsDistribute) {
+    loopDir = dyn_cast<OMPLoopDirective>(&execDir);
+    if (!loopDir)
+      loopDir = findNestedOMPLoopDirective(execDir);
+    if (loopDir && !getSupportedLoopForStmt(cgf, *loopDir))
+      return mlir::failure();
+    if (loopDir && !canHostEvalTripCount(cgf, *loopDir)) {
+      // A generic kernel lets the loop compute its own trip count, except for
+      // a `distribute` loop, whose trip count is always host-evaluated.
+      if (isOpenMPDistributeDirective(loopDir->getDirectiveKind())) {
+        cgf.getCIRGenModule().errorNYI(
+            loopDir->getSourceRange(),
+            "OpenMP target distribute loop bounds with side effects");
+        return mlir::failure();
+      }
+      isSPMD = false;
+    }
+  }
+  bool needsHostEvalTripCount = isSPMD || isTeamsDistribute;
+
+  std::optional<CIRGenFunction::OMPHostEvalBounds> hostEval;
+  if (needsHostEvalTripCount &&
+      !cgf.getCIRGenModule().getLangOpts().OpenMPIsTargetDevice) {
+    if (!loopDir || !(hostEval = emitHostEvalLoopBounds(cgf, *loopDir))) {
+      cgf.getCIRGenModule().errorNYI(
+          s.getSourceRange(), "OpenMP target host-evaluated loop bounds");
+      return mlir::failure();
+    }
+    clauseOps.hostEvalVars.push_back(hostEval->zero);
+    clauseOps.hostEvalVars.push_back(hostEval->tripCount);
+    clauseOps.hostEvalVars.push_back(hostEval->one);
+  }
+
   clauseOps.kernelType = mlir::omp::TargetExecModeAttr::get(
-      &cgf.getMLIRContext(), mlir::omp::TargetExecMode::generic);
+      &cgf.getMLIRContext(), isSPMD ? mlir::omp::TargetExecMode::spmd
+                                    : mlir::omp::TargetExecMode::generic);
 
   auto targetOp = mlir::omp::TargetOp::create(builder, begin, clauseOps);
-  if (!omp::isLastItemInQueue(item, queue))
+  if (!omp::isLastItemInQueue(item, queue) || hasCombinableNestedLeaf(execDir))
     targetOp.setCombined(true);
 
+  // Block arguments must be added in the order BlockArgOpenMPOpInterface
+  // expects: host_eval arguments precede map arguments.
   mlir::Block &block = targetOp.getRegion().emplaceBlock();
+  for (mlir::Value hostEvalVar : clauseOps.hostEvalVars)
+    block.addArgument(hostEvalVar.getType(), begin);
   for (mlir::Value mapVar : clauseOps.mapVars)
     block.addArgument(mapVar.getType(), begin);
 
+  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
+  llvm::MutableArrayRef<mlir::BlockArgument> mapBlockArgs =
+      argIface.getMapBlockArgs();
   llvm::SmallVector<std::pair<const VarDecl *, Address>> savedAddrs;
   for (auto [idx, vd] : llvm::enumerate(mapSyms)) {
     Address origAddr = cgf.getAddrOfLocalVar(vd);
     savedAddrs.push_back({vd, origAddr});
-    mlir::Value blockArg = block.getArgument(idx);
-    cgf.replaceAddrOfLocalVar(vd, Address(blockArg, origAddr.getAlignment()));
+    cgf.replaceAddrOfLocalVar(
+        vd, Address(mapBlockArgs[idx], origAddr.getAlignment()));
   }
+
+  // Forward the host_eval block arguments to the nested loop's emission.
+  std::optional<CIRGenFunction::OMPHostEvalBounds> newHostEvalBounds;
+  if (hostEval) {
+    llvm::MutableArrayRef<mlir::BlockArgument> hostEvalBlockArgs =
+        argIface.getHostEvalBlockArgs();
+    newHostEvalBounds = CIRGenFunction::OMPHostEvalBounds{
+        hostEvalBlockArgs[0], hostEvalBlockArgs[1], hostEvalBlockArgs[2],
+        /*applied=*/false};
+  }
+  CIRGenFunction::OMPHostEvalBoundsRAII hostEvalGuard(
+      cgf, std::move(newHostEvalBounds));
 
   mlir::LogicalResult res = emitOMPRegionBody<mlir::omp::TerminatorOp>(
       cgf, block, begin, end, emitBody);
@@ -884,8 +1457,19 @@ CIRGenFunction::emitOMPTargetDirective(const OMPTargetDirective &s) {
 }
 mlir::LogicalResult
 CIRGenFunction::emitOMPTeamsDirective(const OMPTeamsDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPTeamsDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator item = queue.begin();
+
+  return emitTeams(
+      *this, s, queue, item, begin, end, [&]() -> mlir::LogicalResult {
+        const CapturedStmt *cs = s.getCapturedStmt(llvm::omp::OMPD_teams);
+        return emitStmt(cs->getCapturedStmt(),
+                        /*useCurrentScope=*/true);
+      });
 }
 mlir::LogicalResult CIRGenFunction::emitOMPCancellationPointDirective(
     const OMPCancellationPointDirective &s) {
@@ -1048,15 +1632,21 @@ mlir::LogicalResult CIRGenFunction::emitOMPParallelMasterTaskLoopSimdDirective(
 }
 mlir::LogicalResult
 CIRGenFunction::emitOMPDistributeDirective(const OMPDistributeDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(),
-                             "OpenMP OMPDistributeDirective");
-  return mlir::failure();
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  return emitOMPDistributeLoop(*this, s, queue.begin());
 }
 mlir::LogicalResult CIRGenFunction::emitOMPDistributeParallelForDirective(
     const OMPDistributeParallelForDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(),
-                             "OpenMP OMPDistributeParallelForDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  // `distribute parallel for` is a composite construct: a composite
+  // omp.parallel wrapping the composite omp.distribute + omp.wsloop stack.
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  return emitOMPDistributeParallelFor(*this, s, queue, queue.begin(), begin,
+                                      end);
 }
 mlir::LogicalResult CIRGenFunction::emitOMPDistributeParallelForSimdDirective(
     const OMPDistributeParallelForSimdDirective &s) {
@@ -1107,9 +1697,25 @@ mlir::LogicalResult CIRGenFunction::emitOMPTargetUpdateDirective(
 }
 mlir::LogicalResult CIRGenFunction::emitOMPTeamsDistributeDirective(
     const OMPTeamsDistributeDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(),
-                             "OpenMP OMPTeamsDistributeDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator teamsItem = queue.begin();
+  assert(teamsItem->id == llvm::omp::OMPD_teams &&
+         "expected 'teams' to be the outermost directive");
+
+  return emitTeams(*this, s, queue, teamsItem, begin, end,
+                   [&]() -> mlir::LogicalResult {
+                     omp::ConstructQueue::const_iterator distributeItem =
+                         std::next(teamsItem);
+                     assert(distributeItem != queue.end() &&
+                            distributeItem->id == llvm::omp::OMPD_distribute &&
+                            "expected a 'distribute' directive nested in "
+                            "'teams'");
+                     return emitOMPDistributeLoop(*this, s, distributeItem);
+                   });
 }
 mlir::LogicalResult CIRGenFunction::emitOMPTeamsDistributeSimdDirective(
     const OMPTeamsDistributeSimdDirective &s) {
@@ -1126,9 +1732,24 @@ CIRGenFunction::emitOMPTeamsDistributeParallelForSimdDirective(
 }
 mlir::LogicalResult CIRGenFunction::emitOMPTeamsDistributeParallelForDirective(
     const OMPTeamsDistributeParallelForDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(),
-                             "OpenMP OMPTeamsDistributeParallelForDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  // `teams distribute parallel for` nests the composite `distribute parallel
+  // for` stack inside an omp.teams.
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator teamsItem = queue.begin();
+  assert(teamsItem->id == llvm::omp::OMPD_teams &&
+         "expected 'teams' to be the outermost directive");
+
+  return emitTeams(*this, s, queue, teamsItem, begin, end,
+                   [&]() -> mlir::LogicalResult {
+                     omp::ConstructQueue::const_iterator distributeItem =
+                         std::next(teamsItem);
+                     return emitOMPDistributeParallelFor(
+                         *this, s, queue, distributeItem, begin, end);
+                   });
 }
 mlir::LogicalResult CIRGenFunction::emitOMPTeamsGenericLoopDirective(
     const OMPTeamsGenericLoopDirective &s) {
@@ -1138,23 +1759,90 @@ mlir::LogicalResult CIRGenFunction::emitOMPTeamsGenericLoopDirective(
 }
 mlir::LogicalResult
 CIRGenFunction::emitOMPTargetTeamsDirective(const OMPTargetTeamsDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(),
-                             "OpenMP OMPTargetTeamsDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator targetItem = queue.begin();
+  assert(targetItem->id == llvm::omp::OMPD_target &&
+         "expected 'target' to be the outermost directive");
+
+  return emitTarget(
+      *this, s, queue, targetItem, begin, end, [&]() -> mlir::LogicalResult {
+        omp::ConstructQueue::const_iterator teamsItem = std::next(targetItem);
+        assert(teamsItem != queue.end() &&
+               teamsItem->id == llvm::omp::OMPD_teams &&
+               "expected a 'teams' directive nested in 'target'");
+
+        return emitTeams(*this, s, queue, teamsItem, begin, end,
+                         [&]() -> mlir::LogicalResult {
+                           const CapturedStmt *cs =
+                               s.getCapturedStmt(llvm::omp::OMPD_teams);
+                           return emitStmt(cs->getCapturedStmt(),
+                                           /*useCurrentScope=*/true);
+                         });
+      });
 }
 mlir::LogicalResult CIRGenFunction::emitOMPTargetTeamsDistributeDirective(
     const OMPTargetTeamsDistributeDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(),
-                             "OpenMP OMPTargetTeamsDistributeDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator targetItem = queue.begin();
+  assert(targetItem->id == llvm::omp::OMPD_target &&
+         "expected 'target' to be the outermost directive");
+
+  return emitTarget(
+      *this, s, queue, targetItem, begin, end, [&]() -> mlir::LogicalResult {
+        omp::ConstructQueue::const_iterator teamsItem = std::next(targetItem);
+        assert(teamsItem != queue.end() &&
+               teamsItem->id == llvm::omp::OMPD_teams &&
+               "expected a 'teams' directive nested in 'target'");
+
+        return emitTeams(
+            *this, s, queue, teamsItem, begin, end,
+            [&]() -> mlir::LogicalResult {
+              omp::ConstructQueue::const_iterator distributeItem =
+                  std::next(teamsItem);
+              assert(distributeItem != queue.end() &&
+                     distributeItem->id == llvm::omp::OMPD_distribute &&
+                     "expected a 'distribute' directive nested in 'teams'");
+              return emitOMPDistributeLoop(*this, s, distributeItem);
+            });
+      });
 }
 mlir::LogicalResult
 CIRGenFunction::emitOMPTargetTeamsDistributeParallelForDirective(
     const OMPTargetTeamsDistributeParallelForDirective &s) {
-  getCIRGenModule().errorNYI(
-      s.getSourceRange(),
-      "OpenMP OMPTargetTeamsDistributeParallelForDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  // `target teams distribute parallel for` nests the composite `distribute
+  // parallel for` stack inside omp.teams inside an (SPMD) omp.target.
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator targetItem = queue.begin();
+  assert(targetItem->id == llvm::omp::OMPD_target &&
+         "expected 'target' to be the outermost directive");
+
+  return emitTarget(
+      *this, s, queue, targetItem, begin, end, [&]() -> mlir::LogicalResult {
+        omp::ConstructQueue::const_iterator teamsItem = std::next(targetItem);
+        assert(teamsItem != queue.end() &&
+               teamsItem->id == llvm::omp::OMPD_teams &&
+               "expected a 'teams' directive nested in 'target'");
+
+        return emitTeams(*this, s, queue, teamsItem, begin, end,
+                         [&]() -> mlir::LogicalResult {
+                           omp::ConstructQueue::const_iterator distributeItem =
+                               std::next(teamsItem);
+                           return emitOMPDistributeParallelFor(
+                               *this, s, queue, distributeItem, begin, end);
+                         });
+      });
 }
 mlir::LogicalResult
 CIRGenFunction::emitOMPTargetTeamsDistributeParallelForSimdDirective(

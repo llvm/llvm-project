@@ -19,7 +19,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
-#include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DroppedVariableStatsIR.h"
@@ -38,6 +37,7 @@
 
 namespace llvm {
 
+class MachineBasicBlock;
 class Module;
 class Function;
 class PassInstrumentationCallbacks;
@@ -392,34 +392,34 @@ protected:
 
 // Information that needs to be saved for a basic block in order to compare
 // before and after the pass to determine if it was changed by a pass.
-template <typename T> class BlockDataT {
+class BlockData {
 public:
-  BlockDataT(const BasicBlock &B) : Label(B.getName().str()), Data(B) {
-    raw_string_ostream SS(Body);
-    B.print(SS, nullptr, true, true);
-  }
-
-  BlockDataT(const MachineBasicBlock &B) : Label(B.getName().str()), Data(B) {
-    raw_string_ostream SS(Body);
-    B.print(SS);
-  }
-
-  bool operator==(const BlockDataT &That) const { return Body == That.Body; }
-  bool operator!=(const BlockDataT &That) const { return Body != That.Body; }
+  bool operator==(const BlockData &That) const { return Body == That.Body; }
+  bool operator!=(const BlockData &That) const { return Body != That.Body; }
 
   // Return the label of the represented basic block.
   StringRef getLabel() const { return Label; }
   // Return the string representation of the basic block.
   StringRef getBody() const { return Body; }
 
-  // Return the associated data
+protected:
+  LLVM_ABI BlockData(const BasicBlock &B);
+  LLVM_ABI BlockData(const MachineBasicBlock &B);
+
+  std::string Label;
+  std::string Body;
+};
+
+template <typename T> class BlockDataT : public BlockData {
+public:
+  BlockDataT(const BasicBlock &B) : BlockData(B), Data(B) {}
+  BlockDataT(const MachineBasicBlock &B) : BlockData(B), Data(B) {}
+
+  // Return the associated data.
   const T &getData() const { return Data; }
 
 protected:
-  std::string Label;
-  std::string Body;
-
-  // Extra data associated with a basic block
+  // Extra data associated with a basic block.
   T Data;
 };
 

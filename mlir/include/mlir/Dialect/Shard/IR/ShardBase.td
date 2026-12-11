@@ -29,7 +29,8 @@ def Shard_Dialect : Dialect {
   }];
 
   let dependentDialects = [
-    "arith::ArithDialect" // For materializeConstant()
+    "arith::ArithDialect", // For materializeConstant()
+    "ub::UBDialect" // Rewrite patterns produce ub.poison when a semantic check fails.
   ];
 
   let hasAttributes = 1;

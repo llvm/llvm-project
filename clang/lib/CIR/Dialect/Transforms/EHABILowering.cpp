@@ -49,10 +49,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CIREHABILOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 
@@ -894,7 +892,7 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
     mlir::Value casted =
         cir::CastOp::create(builder, loc, paramAddrType.getPointee(),
                             cir::CastKind::bitcast, exnObj);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     op.erase();
     return success();
   }
@@ -1065,7 +1063,7 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
   case InitCatchKind::Reference: {
     mlir::Value casted = cir::CastOp::create(builder, loc, elementType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     break;
   }
   case InitCatchKind::ReferenceToPointer:
@@ -1094,8 +1092,8 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
     }
     mlir::Value casted = cir::CastOp::create(builder, loc, caughtType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, byRefTmp, {}, {}, {}, {}, {});
-    cir::StoreOp::create(builder, loc, byRefTmp, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, byRefTmp);
+    cir::StoreOp::create(builder, loc, byRefTmp, paramAddr);
     break;
   }
   case InitCatchKind::TrivialCopy: {
@@ -1115,14 +1113,13 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
     mlir::Value srcPtr = cir::CastOp::create(builder, loc, paramAddrType,
                                              cir::CastKind::bitcast, exnPtr);
     auto loadOp = cir::LoadOp::create(builder, loc, elementType, srcPtr);
-    cir::StoreOp::create(builder, loc, loadOp.getResult(), paramAddr, {}, {},
-                         {}, {}, {});
+    cir::StoreOp::create(builder, loc, loadOp.getResult(), paramAddr);
     break;
   }
   case InitCatchKind::Pointer: {
     mlir::Value casted = cir::CastOp::create(builder, loc, elementType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     break;
   }
   case InitCatchKind::Objc:
@@ -1160,28 +1157,45 @@ static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
   }
 }
 
+/// Return an op that needs ABI-specific lowering, or null if there is none.
+static mlir::Operation *findEHOpToLower(mlir::ModuleOp mod) {
+  mlir::Operation *ehOp = nullptr;
+  mod.walk([&](mlir::Operation *op) {
+    if (!mlir::isa<cir::EhInitiateOp, cir::InitCatchParamOp, cir::TryThrowOp>(
+            op))
+      return mlir::WalkResult::advance();
+    ehOp = op;
+    return mlir::WalkResult::interrupt();
+  });
+  return ehOp;
+}
+
 void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
-  // The target triple is attached to the module as the "cir.triple"
-  // attribute. If it is absent (e.g. a CIR module parsed from text without a
-  // triple) we cannot determine the ABI and must skip the pass.
-  auto tripleAttr = mlir::dyn_cast_if_present<mlir::StringAttr>(
-      mod->getAttr(cir::CIRDialect::getTripleAttrName()));
-  if (!tripleAttr) {
-    mod.emitError("Module has no target triple");
+  // The triple selects the ABI, so it is only needed if there is EH to lower.
+  std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
+  if (!triple) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitOpError() << "requires a '"
+                          << cir::CIRDialect::getTripleAttrName()
+                          << "' module attribute";
+      signalPassFailure();
+    }
     return;
   }
 
   // Select the ABI-specific lowering handler from the triple. The Microsoft
   // C++ ABI targets a Windows MSVC environment; everything else uses Itanium.
   // Extend this when Microsoft ABI lowering is added.
-  llvm::Triple triple(tripleAttr.getValue());
   std::unique_ptr<EHABILowering> lowering;
-  if (triple.isWindowsMSVCEnvironment()) {
-    mod.emitError(
-        "EH ABI lowering is not yet implemented for the Microsoft ABI");
-    return signalPassFailure();
+  if (triple->isWindowsMSVCEnvironment()) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitError(
+          "EH ABI lowering is not yet implemented for the Microsoft ABI");
+      signalPassFailure();
+    }
+    return;
   } else {
     lowering = std::make_unique<ItaniumEHLowering>(mod);
   }

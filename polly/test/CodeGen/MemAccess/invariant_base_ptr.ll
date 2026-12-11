@@ -5,7 +5,7 @@
 ; generated when invariant load hoisting is disabled. This test case checks
 ; that in case invariant load hoisting is enabled, we generate correct code.
 
-; CHECK: %polly.access.polly.access.X.load = getelementptr float, ptr %polly.access.X.load, i64 %polly.indvar
+; CHECK: %polly.access.polly.access.X.load = getelementptr [4 x i8], ptr %polly.access.X.load, i64 %polly.indvar
 
 define void @invariant_base_ptr(ptr noalias %Array, ptr noalias %X,
                                 ptr noalias %C) {

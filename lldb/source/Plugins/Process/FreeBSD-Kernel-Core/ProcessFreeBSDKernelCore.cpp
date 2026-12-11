@@ -612,7 +612,7 @@ ProcessFreeBSDKernelCore::DoReadMemory(const ProcessAddress &process_addr,
 
 lldb::addr_t ProcessFreeBSDKernelCore::FindSymbol(const char *name) {
   ModuleSP mod_sp = GetTarget().GetExecutableModule();
-  const Symbol *sym = mod_sp->FindFirstSymbolWithNameAndType(ConstString(name));
+  const Symbol *sym = mod_sp->FindFirstSymbolWithNameAndType(name);
   return sym ? sym->GetLoadAddress(&GetTarget()) : LLDB_INVALID_ADDRESS;
 }
 
@@ -622,7 +622,7 @@ int ProcessFreeBSDKernelCore::ResolveKVMSymbol(const char *name,
     return 1;
 
   const Symbol *symbol =
-      g_kvm_kernel_module->FindFirstSymbolWithNameAndType(ConstString(name));
+      g_kvm_kernel_module->FindFirstSymbolWithNameAndType(name);
   if (!symbol)
     return 1;
 

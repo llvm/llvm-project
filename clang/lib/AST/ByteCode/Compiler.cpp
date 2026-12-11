@@ -139,11 +139,16 @@ public:
 
   /// Emit a Destroy op for this scope.
   ~LocalScope() override {
-    if (!Idx || ExplicitlyDestroyed)
-      return;
-    this->Ctx->emitDestroy(*Idx, SourceInfo{});
-    removeStoredOpaqueValues();
+    // For EvalEmitter, we need to destroy locals in any case, even without an
+    // explicit destroyLocals() call.
+    if constexpr (std::is_same_v<Emitter, EvalEmitter>) {
+      if (!Idx || ExplicitlyDestroyed)
+        return;
+      this->Ctx->emitDestroy(*Idx, SourceInfo{});
+      removeStoredOpaqueValues();
+    }
   }
+
   /// Explicit destruction of local variables.
   bool destroyLocals(const Expr *E = nullptr) override {
     if (!Idx)
@@ -178,7 +183,7 @@ public:
         continue;
 
       if (!Local.EnabledByDefault) {
-        typename Emitter::LabelTy EndLabel = this->Ctx->getLabel();
+        uint32_t EndLabel = this->Ctx->getLabel();
         if (!this->Ctx->emitGetLocalEnabled(Local.Offset, E))
           return false;
         if (!this->Ctx->jumpFalse(EndLabel, E))
@@ -305,7 +310,7 @@ public:
     Ctx->InitStack.push_back(InitLink::Decl(VD));
   }
 
-  ~DeclScope() {
+  ~DeclScope() override {
     this->Ctx->InitializingDecl = OldInitializingDecl;
     this->Ctx->InitStack.pop_back();
   }
@@ -374,12 +379,11 @@ bool InitLink::emit(Compiler<Emitter> *Ctx, const Expr *E) const {
 /// Sets the context for break/continue statements.
 template <class Emitter> class LoopScope final {
 public:
-  using LabelTy = typename Compiler<Emitter>::LabelTy;
   using OptLabelTy = typename Compiler<Emitter>::OptLabelTy;
   using LabelInfo = typename Compiler<Emitter>::LabelInfo;
 
-  LoopScope(Compiler<Emitter> *Ctx, const Stmt *Name, LabelTy BreakLabel,
-            LabelTy ContinueLabel)
+  LoopScope(Compiler<Emitter> *Ctx, const Stmt *Name, uint32_t BreakLabel,
+            uint32_t ContinueLabel)
       : Ctx(Ctx) {
 #ifndef NDEBUG
     for (const LabelInfo &LI : Ctx->LabelInfoStack)
@@ -400,13 +404,12 @@ private:
 // Sets the context for a switch scope, mapping labels.
 template <class Emitter> class SwitchScope final {
 public:
-  using LabelTy = typename Compiler<Emitter>::LabelTy;
   using OptLabelTy = typename Compiler<Emitter>::OptLabelTy;
   using CaseMap = typename Compiler<Emitter>::CaseMap;
   using LabelInfo = typename Compiler<Emitter>::LabelInfo;
 
   SwitchScope(Compiler<Emitter> *Ctx, const Stmt *Name, CaseMap &&CaseLabels,
-              LabelTy BreakLabel, OptLabelTy DefaultLabel)
+              uint32_t BreakLabel, OptLabelTy DefaultLabel)
       : Ctx(Ctx), OldCaseLabels(std::move(this->Ctx->CaseLabels)) {
 #ifndef NDEBUG
     for (const LabelInfo &LI : Ctx->LabelInfoStack)
@@ -1611,8 +1614,8 @@ bool Compiler<Emitter>::VisitLogicalBinOp(const BinaryOperator *E) {
 
   if (Op == BO_LOr) {
     // Logical OR. Visit LHS and only evaluate RHS if LHS was FALSE.
-    LabelTy LabelTrue = this->getLabel();
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelTrue = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
 
     if (!this->visitBool(LHS))
       return false;
@@ -1633,8 +1636,8 @@ bool Compiler<Emitter>::VisitLogicalBinOp(const BinaryOperator *E) {
     assert(Op == BO_LAnd);
     // Logical AND.
     // Visit LHS. Only visit RHS if LHS was TRUE.
-    LabelTy LabelFalse = this->getLabel();
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelFalse = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
 
     if (!this->visitBool(LHS))
       return false;
@@ -3160,8 +3163,8 @@ bool Compiler<Emitter>::VisitAbstractConditionalOperator(
     IsBcpCall = true;
   }
 
-  LabelTy LabelEnd = this->getLabel();   // Label after the operator.
-  LabelTy LabelFalse = this->getLabel(); // Label for the false expr.
+  uint32_t LabelEnd = this->getLabel();   // Label after the operator.
+  uint32_t LabelFalse = this->getLabel(); // Label for the false expr.
 
   if (IsBcpCall) {
     if (!this->emitPushIgnoreDiags(E))
@@ -3213,51 +3216,32 @@ bool Compiler<Emitter>::VisitStringLiteral(const StringLiteral *E) {
   if (DiscardResult)
     return true;
 
-  if (!Initializing)
-    return this->emitGetStringPtr(E, E);
+  if (!this->emitGetStringPtr(E, E))
+    return false;
 
-  // We are initializing an array on the stack.
+  // If we're not initializing, the new string pointer above is all we need.
+  if (!Initializing)
+    return true;
+
   const ConstantArrayType *CAT =
       Ctx.getASTContext().getAsConstantArrayType(E->getType());
   assert(CAT && "a string literal that's not a constant array?");
+  PrimType T = classifyPrim(CAT->getElementType());
 
   // If the initializer string is too long, a diagnostic has already been
   // emitted. Read only the array length from the string literal.
   unsigned ArraySize = CAT->getZExtSize();
   unsigned N = std::min(ArraySize, E->getLength());
-  unsigned CharWidth = E->getCharByteWidth();
 
-  for (unsigned I = 0; I != N; ++I) {
-    uint32_t CodeUnit = E->getCodeUnit(I);
-
-    if (CharWidth == 1) {
-      this->emitConstSint8(CodeUnit, E);
-      this->emitInitElemSint8(I, E);
-    } else if (CharWidth == 2) {
-      this->emitConstUint16(CodeUnit, E);
-      this->emitInitElemUint16(I, E);
-    } else if (CharWidth == 4) {
-      this->emitConstUint32(CodeUnit, E);
-      this->emitInitElemUint32(I, E);
-    } else {
-      llvm_unreachable("unsupported character width");
-    }
-  }
+  if (!this->emitCopyString(T, E))
+    return false;
 
   // Fill up the rest of the char array with NUL bytes.
   for (unsigned I = N; I != ArraySize; ++I) {
-    if (CharWidth == 1) {
-      this->emitConstSint8(0, E);
-      this->emitInitElemSint8(I, E);
-    } else if (CharWidth == 2) {
-      this->emitConstUint16(0, E);
-      this->emitInitElemUint16(I, E);
-    } else if (CharWidth == 4) {
-      this->emitConstUint32(0, E);
-      this->emitInitElemUint32(I, E);
-    } else {
-      llvm_unreachable("unsupported character width");
-    }
+    if (!this->emitConst(0, T, E))
+      return false;
+    if (!this->emitInitElem(T, I, E))
+      return false;
   }
 
   return true;
@@ -3797,6 +3781,8 @@ bool Compiler<Emitter>::VisitTypeTraitExpr(const TypeTraitExpr *E) {
       return false;
     return this->emitInitField(*Field->T, Field->Offset, E);
   }
+  if (E->isStoredAsStringLiteral())
+    return this->emitGetStringPtr(E->getStringLiteral(), E);
 
   PrimType T = classifyPrim(E->getType());
   return this->visitAPValue(E->getAPValue(), T, E);
@@ -4442,8 +4428,8 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
         } else if (!DynamicInit && !ElemT)
           DynamicInit = Init;
 
-        LabelTy EndLabel = this->getLabel();
-        LabelTy StartLabel = this->getLabel();
+        uint32_t EndLabel = this->getLabel();
+        uint32_t StartLabel = this->getLabel();
 
         // In the nothrow case, the alloc above might have returned nullptr.
         // Don't call any constructors that case.
@@ -5063,7 +5049,7 @@ bool Compiler<Emitter>::VisitStmtExpr(const StmtExpr *E) {
 
     assert(S == Result);
     if (const Expr *ResultExpr = dyn_cast<Expr>(S))
-      return this->delegate(ResultExpr);
+      return this->delegate(ResultExpr) && BS.destroyLocals();
     if (!this->visitStmt(S))
       return false;
     return this->emitUnsupported(E);
@@ -6375,7 +6361,7 @@ bool Compiler<Emitter>::VisitBuiltinCallExpr(const CallExpr *E,
 
     if (!this->emitStartSpeculation(E))
       return false;
-    LabelTy EndLabel = this->getLabel();
+    uint32_t EndLabel = this->getLabel();
     if (!this->speculate(E, EndLabel))
       return false;
     if (!this->emitEndSpeculation(E))
@@ -7112,8 +7098,8 @@ template <class Emitter> bool Compiler<Emitter>::visitIfStmt(const IfStmt *IS) {
     return false;
 
   if (const Stmt *Else = IS->getElse()) {
-    LabelTy LabelElse = this->getLabel();
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelElse = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
     if (!this->jumpFalse(LabelElse, IS))
       return false;
     if (!visitChildStmt(IS->getThen()))
@@ -7125,7 +7111,7 @@ template <class Emitter> bool Compiler<Emitter>::visitIfStmt(const IfStmt *IS) {
       return false;
     this->emitLabel(LabelEnd);
   } else {
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
     if (!this->jumpFalse(LabelEnd, IS))
       return false;
     if (!visitChildStmt(IS->getThen()))
@@ -7144,8 +7130,8 @@ bool Compiler<Emitter>::visitWhileStmt(const WhileStmt *S) {
   const Expr *Cond = S->getCond();
   const Stmt *Body = S->getBody();
 
-  LabelTy CondLabel = this->getLabel(); // Label before the condition.
-  LabelTy EndLabel = this->getLabel();  // Label after the loop.
+  uint32_t CondLabel = this->getLabel(); // Label before the condition.
+  uint32_t EndLabel = this->getLabel();  // Label after the loop.
   LocalScope<Emitter> WholeLoopScope(this);
   LoopScope<Emitter> LS(this, S, EndLabel, CondLabel);
 
@@ -7188,9 +7174,9 @@ template <class Emitter> bool Compiler<Emitter>::visitDoStmt(const DoStmt *S) {
   const Expr *Cond = S->getCond();
   const Stmt *Body = S->getBody();
 
-  LabelTy StartLabel = this->getLabel();
-  LabelTy EndLabel = this->getLabel();
-  LabelTy CondLabel = this->getLabel();
+  uint32_t StartLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
+  uint32_t CondLabel = this->getLabel();
   LocalScope<Emitter> WholeLoopScope(this);
   LoopScope<Emitter> LS(this, S, EndLabel, CondLabel);
 
@@ -7225,9 +7211,9 @@ bool Compiler<Emitter>::visitForStmt(const ForStmt *S) {
   const Expr *Inc = S->getInc();
   const Stmt *Body = S->getBody();
 
-  LabelTy EndLabel = this->getLabel();
-  LabelTy CondLabel = this->getLabel();
-  LabelTy IncLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
+  uint32_t CondLabel = this->getLabel();
+  uint32_t IncLabel = this->getLabel();
 
   LocalScope<Emitter> WholeLoopScope(this);
   if (Init && !this->visitStmt(Init))
@@ -7283,9 +7269,9 @@ bool Compiler<Emitter>::visitCXXForRangeStmt(const CXXForRangeStmt *S) {
   const Stmt *RangeStmt = S->getRangeStmt();
   const Stmt *EndStmt = S->getEndStmt();
 
-  LabelTy EndLabel = this->getLabel();
-  LabelTy CondLabel = this->getLabel();
-  LabelTy IncLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
+  uint32_t CondLabel = this->getLabel();
+  uint32_t IncLabel = this->getLabel();
   LocalScope<Emitter> WholeLoopScope(this);
   LoopScope<Emitter> LS(this, S, EndLabel, IncLabel);
 
@@ -7432,7 +7418,7 @@ bool Compiler<Emitter>::visitSwitchStmt(const SwitchStmt *S) {
   LocalScope<Emitter> LS(this);
   llvm::SaveAndRestore StmtExprSAR(this->SwitchInStmtExpr, this->InStmtExpr);
 
-  LabelTy EndLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
   UnsignedOrNone DefaultLabel = std::nullopt;
   unsigned CondVar =
       this->allocateLocalPrimitive(Cond, CondT, /*IsConst=*/true);
@@ -7462,7 +7448,7 @@ bool Compiler<Emitter>::visitSwitchStmt(const SwitchStmt *S) {
       CaseLabels[SC] = this->getLabel();
 
       if (CS->caseStmtIsGNURange()) {
-        LabelTy EndOfRangeCheck = this->getLabel();
+        uint32_t EndOfRangeCheck = this->getLabel();
         const Expr *Low = CS->getLHS();
         const Expr *High = CS->getRHS();
         if (Low->isValueDependent() || High->isValueDependent())
@@ -7551,7 +7537,7 @@ bool Compiler<Emitter>::visitDefaultStmt(const DefaultStmt *S) {
   if (LabelInfoStack.empty())
     return false;
 
-  LabelTy DefaultLabel;
+  uint32_t DefaultLabel;
   for (const LabelInfo &LI : llvm::reverse(LabelInfoStack)) {
     if (LI.DefaultLabel) {
       DefaultLabel = *LI.DefaultLabel;
@@ -7630,9 +7616,9 @@ bool Compiler<Emitter>::visitCXXExpansionStmtInstantiation(
       return false;
   }
 
-  LabelTy EndLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
   for (const Stmt *Instantiation : S->getInstantiations()) {
-    LabelTy ContinueLabel = this->getLabel();
+    uint32_t ContinueLabel = this->getLabel();
     LoopScope<Emitter> LS(this, S, EndLabel, ContinueLabel);
 
     if (!this->visitStmt(Instantiation))
@@ -7751,10 +7737,6 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
   auto emitFieldInitializer = [&](const Record::Field *F, unsigned FieldOffset,
                                   const Expr *InitExpr,
                                   bool Activate = false) -> bool {
-    // We don't know what to do with these, so just return false.
-    if (InitExpr->getType().isNull())
-      return false;
-
     if (OptPrimType T = this->classify(InitExpr)) {
       if (Activate && !this->emitActivateThisField(FieldOffset, InitExpr))
         return false;
@@ -7809,7 +7791,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
   if (R->getNumVirtualBases() > 0) {
     if (!this->emitThis(Ctor))
       return false;
-    LabelTy AfterVirtBasesLabel = this->getLabel();
+    uint32_t AfterVirtBasesLabel = this->getLabel();
 
     // If the instance pointer is a base class, skip the virtual bases.
     if (!this->emitIsBaseClass({}))
@@ -7818,6 +7800,10 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       return false;
 
     for (const auto *Init : Ctor->inits()) {
+      const Expr *InitExpr = Init->getInit();
+      if (InitExpr->containsErrors())
+        return false;
+
       LocalScope<Emitter> VirtLocalScope(this);
       if (const Type *Base = Init->getBaseClass();
           Base && Init->isBaseVirtual()) {
@@ -7828,6 +7814,8 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
         if (!this->visitInitializerPop(Init->getInit()))
           return false;
       }
+      if (!VirtLocalScope.destroyLocals())
+        return false;
     }
 
     this->fallthrough(AfterVirtBasesLabel);
@@ -7838,10 +7826,12 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
   }
 
   for (const auto *Init : Ctor->inits()) {
+    const Expr *InitExpr = Init->getInit();
+    if (InitExpr->containsErrors())
+      return false;
     // Scope needed for the initializers.
     LocalScope<Emitter> Scope(this, ScopeKind::FullExpression);
 
-    const Expr *InitExpr = Init->getInit();
     if (const FieldDecl *Member = Init->getMember()) {
       const Record::Field *F = R->getField(Member);
 
@@ -7961,7 +7951,7 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
   if (!Dtor->isTrivial() && Dtor->getBody()) {
     // If we return somewhere in the destructor body, we still need to destroy
     // the members and bases.
-    LabelTy EpilogLabel = this->getLabel();
+    uint32_t EpilogLabel = this->getLabel();
     {
       llvm::SaveAndRestore<OptLabelTy> SaveLabel(DtorEpilogLabel, EpilogLabel);
       if (!this->visitStmt(Dtor->getBody()))
@@ -8003,7 +7993,7 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
   }
 
   if (R->getNumVirtualBases() > 0) {
-    LabelTy EndLabel = this->getLabel();
+    uint32_t EndLabel = this->getLabel();
     // If this is a base class, skip the virtual bases.
     if (!this->emitIsBaseClass({}))
       return false;
@@ -8931,7 +8921,7 @@ bool Compiler<Emitter>::emitComplexBoolCast(const Expr *E) {
   }
 
   // We now have the bool value of E[0] on the stack.
-  LabelTy LabelTrue = this->getLabel();
+  uint32_t LabelTrue = this->getLabel();
   if (!this->jumpTrue(LabelTrue, E))
     return false;
 
@@ -8945,7 +8935,7 @@ bool Compiler<Emitter>::emitComplexBoolCast(const Expr *E) {
       return false;
   }
   // Leave the boolean value of E[1] on the stack.
-  LabelTy EndLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
   this->jump(EndLabel, E);
 
   this->emitLabel(LabelTrue);

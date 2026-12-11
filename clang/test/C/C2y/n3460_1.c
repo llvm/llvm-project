@@ -13,24 +13,24 @@
 // CHECK-NEXT:    [[F:%.*]] = alloca { double, double }, align 8
 // CHECK-NEXT:    [[G:%.*]] = alloca { double, double }, align 8
 // CHECK-NEXT:    [[H:%.*]] = alloca { double, double }, align 8
-// CHECK-NEXT:    [[A_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[A]], i32 0, i32 0
-// CHECK-NEXT:    [[A_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[A]], i32 0, i32 1
+// CHECK-NEXT:    [[A_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
+// CHECK-NEXT:    [[A_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // CHECK-NEXT:    store double 0.000000e+00, ptr [[A_REALP]], align 8
 // CHECK-NEXT:    store double +inf, ptr [[A_IMAGP]], align 8
-// CHECK-NEXT:    [[B_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[B]], i32 0, i32 0
-// CHECK-NEXT:    [[B_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[B]], i32 0, i32 1
+// CHECK-NEXT:    [[B_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
+// CHECK-NEXT:    [[B_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
 // CHECK-NEXT:    store double -0.000000e+00, ptr [[B_REALP]], align 8
 // CHECK-NEXT:    store double -0.000000e+00, ptr [[B_IMAGP]], align 8
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    store double 0.000000e+00, ptr [[C_REALP]], align 8
 // CHECK-NEXT:    store double +inf, ptr [[C_IMAGP]], align 8
-// CHECK-NEXT:    [[D_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[D]], i32 0, i32 0
-// CHECK-NEXT:    [[D_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[D]], i32 0, i32 1
+// CHECK-NEXT:    [[D_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 0
+// CHECK-NEXT:    [[D_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 8
 // CHECK-NEXT:    store double 4.000000e+00, ptr [[D_REALP]], align 8
 // CHECK-NEXT:    store double 6.000000e+00, ptr [[D_IMAGP]], align 8
-// CHECK-NEXT:    [[E_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[E]], i32 0, i32 0
-// CHECK-NEXT:    [[E_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[E]], i32 0, i32 1
+// CHECK-NEXT:    [[E_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[E]], i64 0
+// CHECK-NEXT:    [[E_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[E]], i64 8
 // CHECK-NEXT:    store double 1.000000e+00, ptr [[E_REALP]], align 8
 // CHECK-NEXT:    store double 2.000000e+00, ptr [[E_IMAGP]], align 8
 // CHECK-NEXT:    br i1 false, label %[[COMPLEX_MUL_IMAG_NAN:.*]], label %[[COMPLEX_MUL_CONT:.*]], !prof [[PROF2:![0-9]+]]
@@ -44,22 +44,22 @@
 // CHECK:       [[COMPLEX_MUL_CONT]]:
 // CHECK-NEXT:    [[REAL_MUL_PHI:%.*]] = phi double [ -7.000000e+00, %[[ENTRY]] ], [ -7.000000e+00, %[[COMPLEX_MUL_IMAG_NAN]] ], [ [[TMP0]], %[[COMPLEX_MUL_LIBCALL]] ]
 // CHECK-NEXT:    [[IMAG_MUL_PHI:%.*]] = phi double [ 2.200000e+01, %[[ENTRY]] ], [ 2.200000e+01, %[[COMPLEX_MUL_IMAG_NAN]] ], [ [[TMP1]], %[[COMPLEX_MUL_LIBCALL]] ]
-// CHECK-NEXT:    [[F_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[F]], i32 0, i32 0
-// CHECK-NEXT:    [[F_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[F]], i32 0, i32 1
+// CHECK-NEXT:    [[F_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 0
+// CHECK-NEXT:    [[F_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 8
 // CHECK-NEXT:    store double [[REAL_MUL_PHI]], ptr [[F_REALP]], align 8
 // CHECK-NEXT:    store double [[IMAG_MUL_PHI]], ptr [[F_IMAGP]], align 8
 // CHECK-NEXT:    [[CALL1:%.*]] = call { double, double } @__divdc3(double noundef 2.000000e+00, double noundef 3.000000e+00, double noundef 4.000000e+00, double noundef 5.000000e+00) #[[ATTR1]]
 // CHECK-NEXT:    [[TMP2:%.*]] = extractvalue { double, double } [[CALL1]], 0
 // CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { double, double } [[CALL1]], 1
-// CHECK-NEXT:    [[G_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[G]], i32 0, i32 0
-// CHECK-NEXT:    [[G_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[G]], i32 0, i32 1
+// CHECK-NEXT:    [[G_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[G]], i64 0
+// CHECK-NEXT:    [[G_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[G]], i64 8
 // CHECK-NEXT:    store double [[TMP2]], ptr [[G_REALP]], align 8
 // CHECK-NEXT:    store double [[TMP3]], ptr [[G_IMAGP]], align 8
 // CHECK-NEXT:    [[CALL2:%.*]] = call { double, double } @__divdc3(double noundef 2.000000e+00, double noundef 0.000000e+00, double noundef 2.000000e+00, double noundef 4.000000e+00) #[[ATTR1]]
 // CHECK-NEXT:    [[TMP4:%.*]] = extractvalue { double, double } [[CALL2]], 0
 // CHECK-NEXT:    [[TMP5:%.*]] = extractvalue { double, double } [[CALL2]], 1
-// CHECK-NEXT:    [[H_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[H]], i32 0, i32 0
-// CHECK-NEXT:    [[H_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[H]], i32 0, i32 1
+// CHECK-NEXT:    [[H_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[H]], i64 0
+// CHECK-NEXT:    [[H_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[H]], i64 8
 // CHECK-NEXT:    store double [[TMP4]], ptr [[H_REALP]], align 8
 // CHECK-NEXT:    store double [[TMP5]], ptr [[H_IMAGP]], align 8
 // CHECK-NEXT:    ret void

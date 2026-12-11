@@ -16,12 +16,8 @@
 
 using namespace mlir;
 
-namespace mlir {
-namespace transform {
 #define GEN_PASS_DEF_INFEREFFECTSPASS
 #include "mlir/Dialect/Transform/Transforms/Passes.h.inc"
-} // namespace transform
-} // namespace mlir
 
 static LogicalResult inferSideEffectAnnotations(Operation *op) {
   if (!isa<transform::TransformOpInterface>(op))

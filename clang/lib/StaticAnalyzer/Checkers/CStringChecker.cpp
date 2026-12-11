@@ -3191,7 +3191,7 @@ ProgramStateRef CStringChecker::checkRegionChanges(
   // Then loop over the entries in the current state.
   for (const MemRegion *MR : llvm::make_first_range(Entries)) {
     // Is this entry for a super-region of a changed region?
-    if (SuperRegions.count(MR)) {
+    if (SuperRegions.contains(MR)) {
       Entries = F.remove(Entries, MR);
       continue;
     }
@@ -3200,7 +3200,7 @@ ProgramStateRef CStringChecker::checkRegionChanges(
     const MemRegion *Super = MR;
     while (const SubRegion *SR = dyn_cast<SubRegion>(Super)) {
       Super = SR->getSuperRegion();
-      if (Invalidated.count(Super)) {
+      if (Invalidated.contains(Super)) {
         Entries = F.remove(Entries, MR);
         break;
       }

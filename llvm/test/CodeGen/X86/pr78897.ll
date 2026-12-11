@@ -18,7 +18,8 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X86-SSE2-NEXT:    pushl %esi
 ; X86-SSE2-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
 ; X86-SSE2-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
-; X86-SSE2-NEXT:    pshuflw {{.*#+}} xmm1 = xmm0[0,0,0,0,4,5,6,7]
+; X86-SSE2-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[0,0,0,0,4,5,6,7]
+; X86-SSE2-NEXT:    movq {{.*#+}} xmm1 = xmm0[0],zero
 ; X86-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1
 ; X86-SSE2-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE2-NEXT:    pcmpeqb %xmm1, %xmm0
@@ -66,7 +67,8 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X64-SSE2:       # %bb.0: # %entry
 ; X64-SSE2-NEXT:    movd %edi, %xmm0
 ; X64-SSE2-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
-; X64-SSE2-NEXT:    pshuflw {{.*#+}} xmm1 = xmm0[0,0,0,0,4,5,6,7]
+; X64-SSE2-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[0,0,0,0,4,5,6,7]
+; X64-SSE2-NEXT:    movq {{.*#+}} xmm1 = xmm0[0],zero
 ; X64-SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
 ; X64-SSE2-NEXT:    pxor %xmm0, %xmm0
 ; X64-SSE2-NEXT:    pcmpeqb %xmm1, %xmm0
@@ -94,9 +96,8 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X86-SSE42-NEXT:    pushl %ebx
 ; X86-SSE42-NEXT:    pushl %edi
 ; X86-SSE42-NEXT:    pushl %esi
-; X86-SSE42-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-SSE42-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
-; X86-SSE42-NEXT:    pshuflw {{.*#+}} xmm1 = xmm0[0,0,0,0,4,5,6,7]
+; X86-SSE42-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; X86-SSE42-NEXT:    pshufb {{.*#+}} xmm1 = xmm1[0,0,0,0,0,0,0,0],zero,zero,zero,zero,zero,zero,zero,zero
 ; X86-SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1
 ; X86-SSE42-NEXT:    pxor %xmm0, %xmm0
 ; X86-SSE42-NEXT:    pcmpeqb %xmm1, %xmm0
@@ -139,8 +140,7 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X64-SSE42-LABEL: produceShuffleVectorForByte:
 ; X64-SSE42:       # %bb.0: # %entry
 ; X64-SSE42-NEXT:    movd %edi, %xmm0
-; X64-SSE42-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
-; X64-SSE42-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[0,0,0,0,4,5,6,7]
+; X64-SSE42-NEXT:    pshufb {{.*#+}} xmm0 = xmm0[0,0,0,0,0,0,0,0],zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; X64-SSE42-NEXT:    pxor %xmm1, %xmm1
 ; X64-SSE42-NEXT:    pcmpeqb %xmm0, %xmm1
@@ -170,6 +170,7 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X86-AVX2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-AVX2-NEXT:    vmovd %eax, %xmm0
 ; X86-AVX2-NEXT:    vpbroadcastb %xmm0, %xmm0
+; X86-AVX2-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X86-AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
 ; X86-AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X86-AVX2-NEXT:    vpcmpeqb %xmm1, %xmm0, %xmm0
@@ -208,6 +209,7 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X64-AVX2:       # %bb.0: # %entry
 ; X64-AVX2-NEXT:    vmovd %edi, %xmm0
 ; X64-AVX2-NEXT:    vpbroadcastb %xmm0, %xmm0
+; X64-AVX2-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X64-AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; X64-AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; X64-AVX2-NEXT:    vpcmpeqb %xmm1, %xmm0, %xmm0
@@ -233,27 +235,28 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X86-AVX512-NEXT:    pushl %esi
 ; X86-AVX512-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-AVX512-NEXT:    vpbroadcastb %eax, %xmm0
+; X86-AVX512-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X86-AVX512-NEXT:    vptestnmb {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %k1
 ; X86-AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [17,17,17,17,17,17,17,17,u,u,u,u,u,u,u,u]
 ; X86-AVX512-NEXT:    vpextrd $1, %xmm0, %eax
 ; X86-AVX512-NEXT:    vmovd %xmm0, %edx
-; X86-AVX512-NEXT:    imull $286331153, %edx, %esi # imm = 0x11111111
-; X86-AVX512-NEXT:    movl $286331152, %ecx # imm = 0x11111110
-; X86-AVX512-NEXT:    mulxl %ecx, %edi, %ebx
-; X86-AVX512-NEXT:    addl %esi, %ebx
-; X86-AVX512-NEXT:    imull $286331152, %eax, %esi # imm = 0x11111110
-; X86-AVX512-NEXT:    addl %ebx, %esi
+; X86-AVX512-NEXT:    imull $286331153, %edx, %ecx # imm = 0x11111111
+; X86-AVX512-NEXT:    movl $286331152, %esi # imm = 0x11111110
+; X86-AVX512-NEXT:    mulxl %esi, %edi, %ebx
+; X86-AVX512-NEXT:    addl %ecx, %ebx
+; X86-AVX512-NEXT:    imull $286331152, %eax, %ecx # imm = 0x11111110
+; X86-AVX512-NEXT:    addl %ebx, %ecx
 ; X86-AVX512-NEXT:    vmovd %edi, %xmm0
-; X86-AVX512-NEXT:    vpinsrd $1, %esi, %xmm0, %xmm0
+; X86-AVX512-NEXT:    vpinsrd $1, %ecx, %xmm0, %xmm0
 ; X86-AVX512-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X86-AVX512-NEXT:    xorl $17895697, %eax # imm = 0x1111111
 ; X86-AVX512-NEXT:    xorl $286331153, %edx # imm = 0x11111111
-; X86-AVX512-NEXT:    imull $286331153, %edx, %esi # imm = 0x11111111
-; X86-AVX512-NEXT:    mulxl %ecx, %ecx, %edx
-; X86-AVX512-NEXT:    addl %esi, %edx
+; X86-AVX512-NEXT:    imull $286331153, %edx, %ecx # imm = 0x11111111
+; X86-AVX512-NEXT:    mulxl %esi, %edx, %esi
+; X86-AVX512-NEXT:    addl %ecx, %esi
 ; X86-AVX512-NEXT:    imull $286331152, %eax, %eax # imm = 0x11111110
-; X86-AVX512-NEXT:    addl %edx, %eax
-; X86-AVX512-NEXT:    vmovd %ecx, %xmm1
+; X86-AVX512-NEXT:    addl %esi, %eax
+; X86-AVX512-NEXT:    vmovd %edx, %xmm1
 ; X86-AVX512-NEXT:    vpinsrd $1, %eax, %xmm1, %xmm1
 ; X86-AVX512-NEXT:    vmovq {{.*#+}} xmm1 = xmm1[0],zero
 ; X86-AVX512-NEXT:    vmovdqu8 %xmm0, %xmm1 {%k1}
@@ -268,6 +271,7 @@ define <16 x i8> @produceShuffleVectorForByte(i8 zeroext %0) nounwind {
 ; X64-AVX512-LABEL: produceShuffleVectorForByte:
 ; X64-AVX512:       # %bb.0: # %entry
 ; X64-AVX512-NEXT:    vpbroadcastb %edi, %xmm0
+; X64-AVX512-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X64-AVX512-NEXT:    vptestnmb {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %k1
 ; X64-AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [17,17,17,17,17,17,17,17,u,u,u,u,u,u,u,u]
 ; X64-AVX512-NEXT:    vmovq %xmm0, %rax

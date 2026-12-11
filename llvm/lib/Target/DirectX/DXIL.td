@@ -1183,6 +1183,16 @@ def Coverage : DXILOp<91, coverage> {
   let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
 }
 
+def InnerCoverage : DXILOp<92, innerCoverage> {
+  let Doc = "returns underestimated coverage input from conservative "
+            "rasterization in a pixel shader";
+  let intrinsics = [IntrinSelect<int_dx_inner_coverage>];
+  let result = OverloadTy;
+  let overloads = [Overloads<DXIL1_0, [Int32Ty]>];
+  let stages = [Stages<DXIL1_0, [pixel]>];
+  let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
+}
+
 def ThreadId : DXILOp<93, threadId> {
   let Doc = "Reads the thread ID";
   let intrinsics = [IntrinSelect<int_dx_thread_id>];
@@ -1460,7 +1470,9 @@ def QuadOp : DXILOp<123, quadOp> {
   let overloads = [
     Overloads<DXIL1_0, [HalfTy, FloatTy, DoubleTy, Int16Ty, Int32Ty, Int64Ty]>
   ];
-  let stages = [Stages<DXIL1_0, [all_stages]>];
+  let stages = [
+    Stages<DXIL1_0, [library, compute, amplification, mesh, pixel, node]>
+  ];
   let attributes = [Attributes<DXIL1_0, []>];
 }
 

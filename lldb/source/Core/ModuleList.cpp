@@ -40,6 +40,8 @@
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -297,6 +299,13 @@ bool ModuleListProperties::GetLLDBIndexCacheTypeDwarfIndex() const {
 
 bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleSymtab() const {
   const uint32_t idx = ePropertyIndexCacheTypeMemoryModuleSymtab;
+  return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::GetLLDBIndexCacheTypeMemoryModuleHeaderBytes()
+    const {
+  const uint32_t idx = ePropertyIndexCacheTypeMemoryModuleHeaderBytes;
   return m_index_cache_type_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
       g_modulelist_index_cache_type_properties[idx].default_uint_value != 0);
 }
@@ -631,8 +640,8 @@ void ModuleList::FindFunctions(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctions(ConstString(name), CompilerDeclContext(),
-                               name_type_mask, options, sc_list);
+      module_sp->FindFunctions(name, CompilerDeclContext(), name_type_mask,
+                               options, sc_list);
     }
   }
 }
@@ -661,8 +670,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctionSymbols(ConstString(name), name_type_mask,
-                                     sc_list);
+      module_sp->FindFunctionSymbols(name, name_type_mask, sc_list);
     }
   }
 }
@@ -686,8 +694,8 @@ void ModuleList::FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                                      VariableList &variable_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules) {
-    module_sp->FindGlobalVariables(ConstString(name), CompilerDeclContext(),
-                                   max_matches, variable_list);
+    module_sp->FindGlobalVariables(name, CompilerDeclContext(), max_matches,
+                                   variable_list);
   }
 }
 
@@ -704,8 +712,7 @@ void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
                                             SymbolContextList &sc_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules)
-    module_sp->FindSymbolsWithNameAndType(ConstString(name), symbol_type,
-                                          sc_list);
+    module_sp->FindSymbolsWithNameAndType(name, symbol_type, sc_list);
 }
 
 void ModuleList::FindSymbolsMatchingRegExAndType(
@@ -1682,11 +1689,27 @@ void ModuleList::PreloadSymbols(bool parallelize) const {
     return;
   }
 
-  llvm::ThreadPoolTaskGroup task_group(Debugger::GetThreadPool());
-  for (const ModuleSP &module_sp : m_modules)
-    task_group.async([module_sp] {
-      if (module_sp)
-        module_sp->PreloadSymbols();
+  // Queue one task per thread rather than one per module, and let each task
+  // preload modules until none are left. Preloading a module can queue tasks of
+  // its own and wait for them, as DWARF indexing does, and a worker thread that
+  // waits runs other queued tasks meanwhile. With a task per module, those
+  // would be other modules' preloads, nested in this one, so the nesting and
+  // the stack it takes would grow with the number of modules.
+  //
+  // The tasks read m_modules without locking m_modules_mutex: this thread
+  // holds it until they finish.
+  llvm::ThreadPoolInterface &pool = Debugger::GetThreadPool();
+  llvm::ThreadPoolTaskGroup task_group(pool);
+  std::atomic<size_t> next_module_idx = 0;
+  const size_t num_tasks =
+      std::min<size_t>(pool.getMaxConcurrency(), m_modules.size());
+  for (size_t i = 0; i < num_tasks; ++i)
+    task_group.async([this, &next_module_idx] {
+      size_t module_idx;
+      while ((module_idx = next_module_idx.fetch_add(
+                  1, std::memory_order_relaxed)) < m_modules.size())
+        if (const ModuleSP &module_sp = m_modules[module_idx])
+          module_sp->PreloadSymbols();
     });
   task_group.wait();
 }

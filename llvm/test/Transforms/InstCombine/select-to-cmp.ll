@@ -288,3 +288,71 @@ define <4 x i32> @scmp_x_0_inverted_vec(<4 x i32> %x) {
   %5 = select <4 x i1> %4, <4 x i32> %3, <4 x i32> <i32 -1, i32 -2, i32 -1, i32 -1>
   ret <4 x i32> %5
 }
+
+; Don't fold a vector select with a scalar condition: scmp/ucmp would get a
+; vector result with scalar operands.
+define <4 x i32> @scmp_scalar_cond_vector_vals(i32 %x, i32 %y) {
+; CHECK-LABEL: define <4 x i32> @scmp_scalar_cond_vector_vals(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[GT:%.*]] = icmp sgt i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[GT]], <4 x i32> splat (i32 1), <4 x i32> splat (i32 -1)
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[EQ]], <4 x i32> zeroinitializer, <4 x i32> [[S1]]
+; CHECK-NEXT:    ret <4 x i32> [[R]]
+;
+  %gt = icmp sgt i32 %x, %y
+  %s1 = select i1 %gt, <4 x i32> splat (i32 1), <4 x i32> splat (i32 -1)
+  %eq = icmp eq i32 %x, %y
+  %r = select i1 %eq, <4 x i32> zeroinitializer, <4 x i32> %s1
+  ret <4 x i32> %r
+}
+
+define <vscale x 4 x i32> @ucmp_scalar_cond_scalable_vector_vals(i32 %x, i32 %y) {
+; CHECK-LABEL: define <vscale x 4 x i32> @ucmp_scalar_cond_scalable_vector_vals(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[GT:%.*]] = icmp ugt i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[GT]], <vscale x 4 x i32> splat (i32 1), <vscale x 4 x i32> splat (i32 -1)
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[EQ]], <vscale x 4 x i32> zeroinitializer, <vscale x 4 x i32> [[S1]]
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
+;
+  %gt = icmp ugt i32 %x, %y
+  %s1 = select i1 %gt, <vscale x 4 x i32> splat (i32 1), <vscale x 4 x i32> splat (i32 -1)
+  %eq = icmp eq i32 %x, %y
+  %r = select i1 %eq, <vscale x 4 x i32> zeroinitializer, <vscale x 4 x i32> %s1
+  ret <vscale x 4 x i32> %r
+}
+
+; x == C ? 0 : (x > C - 1 ? 1 : -1)
+define <4 x i32> @scmp_scalar_cond_vector_vals_const_gt(i32 %x) {
+; CHECK-LABEL: define <4 x i32> @scmp_scalar_cond_vector_vals_const_gt(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[GT:%.*]] = icmp sgt i32 [[X]], -5
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[GT]], <4 x i32> splat (i32 1), <4 x i32> splat (i32 -1)
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i32 [[X]], -4
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[EQ]], <4 x i32> zeroinitializer, <4 x i32> [[S1]]
+; CHECK-NEXT:    ret <4 x i32> [[R]]
+;
+  %gt = icmp sgt i32 %x, -5
+  %s1 = select i1 %gt, <4 x i32> splat (i32 1), <4 x i32> splat (i32 -1)
+  %eq = icmp eq i32 %x, -4
+  %r = select i1 %eq, <4 x i32> zeroinitializer, <4 x i32> %s1
+  ret <4 x i32> %r
+}
+
+; x == C ? 0 : (x < C + 1 ? -1 : 1)
+define <4 x i32> @ucmp_scalar_cond_vector_vals_const_lt(i32 %x) {
+; CHECK-LABEL: define <4 x i32> @ucmp_scalar_cond_vector_vals_const_lt(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i32 [[X]], 5
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[LT]], <4 x i32> splat (i32 -1), <4 x i32> splat (i32 1)
+; CHECK-NEXT:    [[EQ:%.*]] = icmp eq i32 [[X]], 4
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[EQ]], <4 x i32> zeroinitializer, <4 x i32> [[S1]]
+; CHECK-NEXT:    ret <4 x i32> [[R]]
+;
+  %lt = icmp ult i32 %x, 5
+  %s1 = select i1 %lt, <4 x i32> splat (i32 -1), <4 x i32> splat (i32 1)
+  %eq = icmp eq i32 %x, 4
+  %r = select i1 %eq, <4 x i32> zeroinitializer, <4 x i32> %s1
+  ret <4 x i32> %r
+}

@@ -387,12 +387,10 @@ bool InstrumentationRuntimeBoundsSafety::CheckIfRuntimeIsValid(
     const lldb::ModuleSP module_sp) {
   Log *log_category = GetLog(LLDBLog::InstrumentationRuntime);
   for (const auto &SoftTrapFunc : getBoundsSafetySoftTrapRuntimeFuncs()) {
-    ConstString test_sym(SoftTrapFunc);
-
-    if (module_sp->FindFirstSymbolWithNameAndType(test_sym,
+    if (module_sp->FindFirstSymbolWithNameAndType(SoftTrapFunc,
                                                   lldb::eSymbolTypeAny)) {
       LLDB_LOG(log_category, "found \"{0}\" in {1}",
-               test_sym.AsCString("<unknown symbol>"),
+               SoftTrapFunc.nonEmptyOr("<unknown symbol>"),
                module_sp->GetFileSpec().GetPath());
       return true;
     }
