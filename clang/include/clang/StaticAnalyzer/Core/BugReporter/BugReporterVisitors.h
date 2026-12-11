@@ -355,6 +355,7 @@ public:
       : ParentTracker(ParentTracker) {}
 
   Tracker &getParentTracker() { return *ParentTracker; }
+  const Tracker &getParentTracker() const { return *ParentTracker; }
 };
 
 /// Attempts to add visitors to track expression value back to its point of
@@ -705,6 +706,11 @@ class NoStoreFuncVisitor final : public NoStateChangeFuncVisitor {
   const SourceManager &SM;
   const PrintingPolicy &PP;
 
+  /// The value of \c RegionOfInterest in the last call exit node that
+  /// \c wasModifiedBeforeCallExit was queried with.
+  const ExplodedNode *LastCallExitBeginN = nullptr;
+  SVal ValueAtLastCallExitBegin;
+
   /// Recursion limit for dereferencing fields when looking for the
   /// region of interest.
   /// The limit of two indicates that we will dereference fields only once.
@@ -725,6 +731,7 @@ public:
     static int Tag = 0;
     ID.AddPointer(&Tag);
     ID.AddPointer(RegionOfInterest);
+    ID.AddInteger(static_cast<int>(TKind));
   }
 
 private:

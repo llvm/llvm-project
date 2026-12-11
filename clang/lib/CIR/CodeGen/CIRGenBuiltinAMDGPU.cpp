@@ -365,7 +365,7 @@ static mlir::Value emitLogbBuiltin(CIRGenFunction &cgf, const CallExpr *e,
   mlir::Value inf = builder.getConstant(loc, cir::FPAttr::get(srcTy, infVal));
 
   mlir::Value fabsNegInf =
-      builder.createCompare(loc, cir::CmpOpKind::one, fabs, inf);
+      builder.createFCompare(loc, cir::FCmpOpKind::one, fabs, inf);
 
   mlir::Value sel = builder.createSelect(loc, fabsNegInf, siToFp, fabs);
 
@@ -374,7 +374,7 @@ static mlir::Value emitLogbBuiltin(CIRGenFunction &cgf, const CallExpr *e,
       builder.getConstant(loc, cir::FPAttr::get(srcTy, zeroValue));
 
   mlir::Value srcEqZero =
-      builder.createCompare(loc, cir::CmpOpKind::eq, src0, zero);
+      builder.createFCompare(loc, cir::FCmpOpKind::oeq, src0, zero);
 
   llvm::APFloat negInfVal = llvm::APFloat::getInf(fSem, true);
   mlir::Value negInf =
@@ -689,9 +689,7 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
   case AMDGPU::BI__builtin_amdgcn_uicmp:
   case AMDGPU::BI__builtin_amdgcn_uicmpl:
   case AMDGPU::BI__builtin_amdgcn_sicmp:
-  case AMDGPU::BI__builtin_amdgcn_sicmpl:
-  case AMDGPU::BI__builtin_amdgcn_fcmp:
-  case AMDGPU::BI__builtin_amdgcn_fcmpf: {
+  case AMDGPU::BI__builtin_amdgcn_sicmpl: {
     mlir::Value lhs = emitScalarExpr(expr->getArg(0));
     mlir::Value rhs = emitScalarExpr(expr->getArg(1));
 
@@ -700,39 +698,27 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
 
     cir::CmpOpKind pred;
     switch (imm) {
-    case 0x1:  // FCMP_OEQ
     case 0x20: // ICMP_EQ
       pred = cir::CmpOpKind::eq;
       break;
-    case 0xe:  // FCMP_UNE
     case 0x21: // ICMP_NE
       pred = cir::CmpOpKind::ne;
       break;
-    case 0x2:  // FCMP_OGT
     case 0x22: // ICMP_UGT
     case 0x26: // ICMP_SGT
       pred = cir::CmpOpKind::gt;
       break;
-    case 0x3:  // FCMP_OGE
     case 0x23: // ICMP_UGE
     case 0x27: // ICMP_SGE
       pred = cir::CmpOpKind::ge;
       break;
-    case 0x4:  // FCMP_OLT
     case 0x24: // ICMP_ULT
     case 0x28: // ICMP_SLT
       pred = cir::CmpOpKind::lt;
       break;
-    case 0x5:  // FCMP_OLE
     case 0x25: // ICMP_ULE
     case 0x29: // ICMP_SLE
       pred = cir::CmpOpKind::le;
-      break;
-    case 0x6: // FCMP_ONE
-      pred = cir::CmpOpKind::one;
-      break;
-    case 0x8: // FCMP_UNO
-      pred = cir::CmpOpKind::uno;
       break;
     default:
       cgm.errorNYI(expr->getSourceRange(),
@@ -742,6 +728,61 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
 
     mlir::Location loc = getLoc(expr->getExprLoc());
     mlir::Value cmp = builder.createCompare(loc, pred, lhs, rhs);
+    return builder.emitIntrinsicCallOp(loc, "amdgcn.ballot",
+                                       convertType(expr->getType()), cmp);
+  }
+  case AMDGPU::BI__builtin_amdgcn_fcmp:
+  case AMDGPU::BI__builtin_amdgcn_fcmpf: {
+    mlir::Value lhs = emitScalarExpr(expr->getArg(0));
+    mlir::Value rhs = emitScalarExpr(expr->getArg(1));
+    uint64_t imm =
+        expr->getArg(2)->EvaluateKnownConstInt(getContext()).getZExtValue();
+
+    auto pred = [&]() -> std::optional<cir::FCmpOpKind> {
+      switch (imm) {
+      case 0x0: // FCMP_FALSE
+        return cir::FCmpOpKind::_false;
+      case 0x1: // FCMP_OEQ
+        return cir::FCmpOpKind::oeq;
+      case 0x2: // FCMP_OGT
+        return cir::FCmpOpKind::ogt;
+      case 0x3: // FCMP_OGE
+        return cir::FCmpOpKind::oge;
+      case 0x4: // FCMP_OLT
+        return cir::FCmpOpKind::olt;
+      case 0x5: // FCMP_OLE
+        return cir::FCmpOpKind::ole;
+      case 0x6: // FCMP_ONE
+        return cir::FCmpOpKind::one;
+      case 0x7: // FCMP_ORD
+        return cir::FCmpOpKind::ord;
+      case 0x8: // FCMP_UNO
+        return cir::FCmpOpKind::uno;
+      case 0x9: // FCMP_UEQ
+        return cir::FCmpOpKind::ueq;
+      case 0xa: // FCMP_UGT
+        return cir::FCmpOpKind::ugt;
+      case 0xb: // FCMP_UGE
+        return cir::FCmpOpKind::uge;
+      case 0xc: // FCMP_ULT
+        return cir::FCmpOpKind::ult;
+      case 0xd: // FCMP_ULE
+        return cir::FCmpOpKind::ule;
+      case 0xe: // FCMP_UNE
+        return cir::FCmpOpKind::une;
+      case 0xf: // FCMP_TRUE
+        return cir::FCmpOpKind::_true;
+      default:
+        cgm.errorUnsupported(expr, "__builtin_amdgcn_fcmp predicate");
+        return std::nullopt;
+      }
+    }();
+
+    if (!pred)
+      return {};
+
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    mlir::Value cmp = builder.createFCompare(loc, *pred, lhs, rhs);
     return builder.emitIntrinsicCallOp(loc, "amdgcn.ballot",
                                        convertType(expr->getType()), cmp);
   }

@@ -43,6 +43,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "CIRGenFunctionInfo.h"
@@ -64,11 +65,11 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::GenericAArch64:
   case TargetCXXABI::AppleARM64:
   case TargetCXXABI::GenericARM:
+  case TargetCXXABI::Fuchsia:
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::Fuchsia:
   case TargetCXXABI::iOS:
   case TargetCXXABI::WatchOS:
   case TargetCXXABI::GenericMIPS:
@@ -91,6 +92,9 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
       theModule{mlir::ModuleOp::create(mlir::UnknownLoc::get(&mlirContext))},
       diags(diags), target(astContext.getTargetInfo()),
       abi(createCXXABI(*this)), genTypes(*this), vtables(*this) {
+
+  functionPtrAlign =
+      llvm::DataLayout(target.getDataLayoutString()).getFunctionPtrAlign();
 
   // Classic CodeGen's CXX20ModuleInits: C++20 named modules get an
   // initializer function of their own only under the Itanium mangler, since
@@ -488,7 +492,7 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
     // z/OS XPLINK target info is not implemented yet.
     // We just default to SystemZ ELF Target for now.
     if (triple.isOSzOS())
-      assert(!cir::MissingFeatures::targetCIRGenInfoOS());
+      assert(!cir::MissingFeatures::zosTargetCIRGenInfo());
     theTargetCIRGenInfo = createSystemZTargetCIRGenInfo(genTypes);
     return *theTargetCIRGenInfo;
   }
@@ -1068,10 +1072,12 @@ bool CIRGenModule::getCPUAndFeaturesAttributes(
              "feature string must start with '+' or '-'");
       return getTarget().isReadOnlyFeature(f.substr(1));
     });
-    llvm::sort(features);
-    attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
-        llvm::join(features, ",");
-    addedAttr = true;
+    if (!features.empty()) {
+      llvm::sort(features);
+      attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
+          llvm::join(features, ",");
+      addedAttr = true;
+    }
   }
   // TODO(cir): add metadata for AArch64 Function Multi Versioning.
   assert(!cir::MissingFeatures::opFuncMultiVersioning());
@@ -3454,7 +3460,14 @@ void CIRGenModule::setGVPropertiesAux(mlir::Operation *op,
                                       const NamedDecl *d) const {
   setGlobalVisibility(cast<cir::CIRGlobalValueInterface>(op), d);
   setDSOLocal(op);
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  setPartition(op);
+}
+
+void CIRGenModule::setPartition(mlir::Operation *op) const {
+  if (getCodeGenOpts().SymbolPartition.empty())
+    return;
+  if (auto globalValue = dyn_cast<cir::CIRGlobalValueInterface>(op))
+    globalValue.setSymbolPartition(getCodeGenOpts().SymbolPartition);
 }
 
 bool CIRGenModule::lookupRepresentativeDecl(StringRef mangledName,
@@ -3590,6 +3603,10 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   // Mirrors setLinkageForGV in CodeGenModule::SetFunctionAttributes.
   setLinkageForFunction(*this, func, funcDecl);
 
+  // Only a few attributes are set on declarations; these may later be
+  // overridden by a definition.
+  setGVProperties(func, funcDecl);
+
   // If we plan on emitting this inline builtin, we can't treat it as a builtin.
   if (funcDecl->isInlineBuiltinDeclaration()) {
     const FunctionDecl *fdBody;
@@ -3645,8 +3662,20 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     return;
   }
 
-  assert(!cir::MissingFeatures::opFuncArmStreamingAttr());
-  assert(!cir::MissingFeatures::opFuncArmNewAttr());
+  // Handle SME attributes that apply to function definitions, rather than to
+  // function prototypes.
+  if (decl->hasAttr<ArmLocallyStreamingAttr>())
+    f->setAttr(cir::CIRDialect::getAArch64PStateSMBodyAttrName(),
+               mlir::UnitAttr::get(&getMLIRContext()));
+
+  if (const auto *armNew = decl->getAttr<ArmNewAttr>()) {
+    if (armNew->isNewZA())
+      f->setAttr(cir::CIRDialect::getAArch64NewZAAttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+    if (armNew->isNewZT0())
+      f->setAttr(cir::CIRDialect::getAArch64NewZT0AttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+  }
   assert(!cir::MissingFeatures::hlsl());
 
   // Track whether we need to add the optnone attribute, starting with the
@@ -3779,7 +3808,9 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   // functions. If the current target's C++ ABI requires this and this is a
   // member function, set its alignment accordingly.
   if (getTarget().getCXXABI().areMemberFunctionsAligned()) {
-    if (isa<CXXMethodDecl>(decl) && f.getAlignment().value_or(1) < 2)
+    if (isa<CXXMethodDecl>(decl) &&
+        std::max(f.getAlignment().value_or(1),
+                 functionPtrAlign.valueOrOne().value()) < 2)
       f.setAlignment(2);
   }
 
@@ -4247,7 +4278,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
     assert(!cir::MissingFeatures::setLLVMFunctionFEnvAttributes());
     assert(!cir::MissingFeatures::opFuncCallingConv());
     setWindowsItaniumDLLImport(*this, isLocal, entry, name);
-    entry.setDSOLocal(true);
+    setDSOLocal(static_cast<mlir::Operation *>(entry));
   }
 
   return entry;

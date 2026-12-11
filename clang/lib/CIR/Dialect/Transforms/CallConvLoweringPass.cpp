@@ -53,10 +53,8 @@ using namespace mlir;
 using namespace mlir::abi;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CALLCONVLOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 /// Whether \p ty, or an aggregate member/element reached by value (never
 /// through a pointer), is an incomplete record.  Such a record has no known

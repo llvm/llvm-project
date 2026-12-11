@@ -2397,7 +2397,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         return;
       }
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -2520,7 +2520,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue PolicyOp =
           CurDAG->getTargetConstant(RISCVVType::TAIL_AGNOSTIC, DL, XLenVT);
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -4926,7 +4926,7 @@ static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
                                   SelectionDAG &DAG,
                                   const RISCVSubtarget &Subtarget,
                                   std::function<bool(int64_t)> ValidateImm,
-                                  bool Decrement = false) {
+                                  bool Decrement = false, bool Negate = false) {
   SDValue Splat = findVSplat(N);
   if (!Splat || !isa<ConstantSDNode>(Splat.getOperand(1)))
     return false;
@@ -4952,6 +4952,9 @@ static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
   if (Decrement)
     SplatImm -= 1;
 
+  if (Negate)
+    SplatImm = -SplatImm;
+
   SplatVal =
       DAG.getSignedTargetConstant(SplatImm, SDLoc(N), Subtarget.getXLenVT());
   return true;
@@ -4969,11 +4972,12 @@ bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1(SDValue N, SDValue &SplatVal) {
       /*Decrement=*/true);
 }
 
-bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1NoDec(SDValue N, SDValue &SplatVal) {
+bool RISCVDAGToDAGISel::selectVSplatNegSimm5Plus1(SDValue N,
+                                                  SDValue &SplatVal) {
   return selectVSplatImmHelper(
       N, SplatVal, *CurDAG, *Subtarget,
       [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
-      /*Decrement=*/false);
+      /*Decrement=*/false, /*Negate=*/true);
 }
 
 bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1NonZero(SDValue N,

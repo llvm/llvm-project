@@ -73,9 +73,9 @@ void test_mixed_map_types_three_way() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z23test_different_map_typev.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
-// CHECK:    [[TMP1:%.*]] = getelementptr i32, ptr [[Y]], i32 1
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
+// CHECK:    [[TMP1:%.*]] = getelementptr i8, ptr [[Y]], i64 4
 // CHECK:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // CHECK:    [[TMP3:%.*]] = ptrtoaddr ptr [[X]] to i64
 // CHECK:    [[TMP4:%.*]] = sub i64 [[TMP2]], [[TMP3]]
@@ -112,10 +112,7 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr null, ptr [[TMP19]], align 8
 // CHECK:    [[TMP20:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 4
 // CHECK:    store ptr null, ptr [[TMP20]], align 8
-// CHECK:    [[TMP21:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK:    [[TMP22:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK:    [[TMP23:%.*]] = getelementptr inbounds [5 x i64], ptr [[DOTOFFLOAD_SIZES]], i32 0, i32 0
-// CHECK:    [[TMP24:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
+// CHECK:    [[TMP21:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
 //
 //
 // CHECK-LABEL: define internal void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z23test_different_map_typev_l19(
@@ -124,15 +121,15 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META10:![0-9]+]], !align [[META11:![0-9]+]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], 1
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    store i32 [[ADD]], ptr [[X1]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[TMP3]], 2
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 [[ADD2]], ptr [[Y3]], align 4
 // CHECK:    ret void
 //
@@ -142,9 +139,9 @@ void test_mixed_map_types_three_way() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z28test_same_map_type_differentv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP0]], i32 0, i32 1
-// CHECK:    [[TMP1:%.*]] = getelementptr i32, ptr [[Y]], i32 1
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
+// CHECK:    [[TMP1:%.*]] = getelementptr i8, ptr [[Y]], i64 4
 // CHECK:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // CHECK:    [[TMP3:%.*]] = ptrtoaddr ptr [[X]] to i64
 // CHECK:    [[TMP4:%.*]] = sub i64 [[TMP2]], [[TMP3]]
@@ -181,10 +178,7 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr null, ptr [[TMP19]], align 8
 // CHECK:    [[TMP20:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 4
 // CHECK:    store ptr null, ptr [[TMP20]], align 8
-// CHECK:    [[TMP21:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK:    [[TMP22:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK:    [[TMP23:%.*]] = getelementptr inbounds [5 x i64], ptr [[DOTOFFLOAD_SIZES]], i32 0, i32 0
-// CHECK:    [[TMP24:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
+// CHECK:    [[TMP21:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
 //
 //
 // CHECK-LABEL: define internal void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z28test_same_map_type_differentv_l30(
@@ -193,15 +187,15 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META10]], !align [[META11]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], 1
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    store i32 [[ADD]], ptr [[X1]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[TMP3]], 2
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 [[ADD2]], ptr [[Y3]], align 4
 // CHECK:    ret void
 //
@@ -211,7 +205,7 @@ void test_mixed_map_types_three_way() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P:%.*]], ptr align 4 @__const._Z23test_one_binding_mappedv.p, i64 8, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[P]], i64 8, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK:    [[TMP1:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP1]], align 8
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -230,9 +224,7 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr null, ptr [[TMP8]], align 8
 // CHECK:    [[TMP9:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 2
 // CHECK:    store ptr null, ptr [[TMP9]], align 8
-// CHECK:    [[TMP10:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK:    [[TMP11:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
+// CHECK:    [[TMP10:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
 //
 //
 // CHECK-LABEL: define internal void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z23test_one_binding_mappedv_l41(
@@ -241,15 +233,15 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META10]], !align [[META11]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], 1
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    store i32 [[ADD]], ptr [[X1]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[TMP3]], 2
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_POINT]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 [[ADD2]], ptr [[Y3]], align 4
 // CHECK:    ret void
 //
@@ -259,10 +251,10 @@ void test_mixed_map_types_three_way() {
 // CHECK:  [[ENTRY:.*:]]
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[T:%.*]], ptr align 4 @__const._Z30test_mixed_map_types_three_wayv.t, i64 12, i1 false)
 // CHECK:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP0:%.*]], ptr align 4 [[T]], i64 12, i1 false)
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE:%.*]], ptr [[TMP0]], i32 0, i32 0
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP0]], i32 0, i32 1
-// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP0]], i32 0, i32 2
-// CHECK:    [[TMP1:%.*]] = getelementptr i32, ptr [[Z]], i32 1
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
+// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
+// CHECK:    [[TMP1:%.*]] = getelementptr i8, ptr [[Z]], i64 4
 // CHECK:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // CHECK:    [[TMP3:%.*]] = ptrtoaddr ptr [[X]] to i64
 // CHECK:    [[TMP4:%.*]] = sub i64 [[TMP2]], [[TMP3]]
@@ -305,10 +297,7 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr null, ptr [[TMP22]], align 8
 // CHECK:    [[TMP23:%.*]] = getelementptr inbounds [6 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 5
 // CHECK:    store ptr null, ptr [[TMP23]], align 8
-// CHECK:    [[TMP24:%.*]] = getelementptr inbounds [6 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK:    [[TMP25:%.*]] = getelementptr inbounds [6 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK:    [[TMP26:%.*]] = getelementptr inbounds [6 x i64], ptr [[DOTOFFLOAD_SIZES]], i32 0, i32 0
-// CHECK:    [[TMP27:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
+// CHECK:    [[TMP24:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], ptr [[KERNEL_ARGS:%.*]], i32 0, i32 0
 //
 //
 // CHECK-LABEL: define internal void @{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z30test_mixed_map_types_three_wayv_l53(
@@ -317,20 +306,20 @@ void test_mixed_map_types_three_way() {
 // CHECK:    store ptr [[TMP0]], ptr [[DOTADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[DOTADDR]], align 8, !nonnull [[META10]], !align [[META11]]
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE:%.*]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = load i32, ptr [[X]], align 4
 // CHECK:    [[ADD:%.*]] = add nsw i32 [[TMP2]], 1
-// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP1]], i32 0, i32 0
+// CHECK:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    store i32 [[ADD]], ptr [[X1]], align 4
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    [[TMP3:%.*]] = load i32, ptr [[Y]], align 4
 // CHECK:    [[ADD2:%.*]] = add nsw i32 [[TMP3]], 2
-// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP1]], i32 0, i32 1
+// CHECK:    [[Y3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 [[ADD2]], ptr [[Y3]], align 4
-// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP1]], i32 0, i32 2
+// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 8
 // CHECK:    [[TMP4:%.*]] = load i32, ptr [[Z]], align 4
 // CHECK:    [[ADD4:%.*]] = add nsw i32 [[TMP4]], 3
-// CHECK:    [[Z5:%.*]] = getelementptr inbounds nuw [[STRUCT_TRIPLE]], ptr [[TMP1]], i32 0, i32 2
+// CHECK:    [[Z5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 8
 // CHECK:    store i32 [[ADD4]], ptr [[Z5]], align 4
 // CHECK:    ret void
 //

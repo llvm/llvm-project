@@ -193,7 +193,8 @@ def OpenACC_ReductionAccumulateOp
         par_dims(#acc<par_dims[thread_x]>) : memref<i32>
     ```
   }];
-  let arguments = (ins AnyTypeOf<[AnyInteger, AnyFloat, AnyComplex]>:$value,
+  let arguments = (ins AnyTypeOf<[AnyInteger, AnyFloat, AnyComplex,
+                                  OpenACC_ReducibleTypeInterface]>:$value,
                        Arg<OpenACC_PointerLikeType,
                            "Reduction variable to update",
                            [MemRead, MemWrite]>:$memref,

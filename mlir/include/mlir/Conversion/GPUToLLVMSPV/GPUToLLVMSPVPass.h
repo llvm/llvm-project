@@ -17,10 +17,12 @@ class LLVMTypeConverter;
 class RewritePatternSet;
 class Pass;
 class TypeConverter;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTGPUOPSTOLLVMSPVOPS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 void populateGpuToLLVMSPVConversionPatterns(const LLVMTypeConverter &converter,
                                             RewritePatternSet &patterns);
 

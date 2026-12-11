@@ -22,10 +22,8 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringRef.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTMEMREFTOEMITC
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

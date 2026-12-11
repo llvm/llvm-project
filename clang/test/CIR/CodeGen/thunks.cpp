@@ -315,7 +315,7 @@ void C::f(int x, ...) {}
 // LLVM: define {{.*}} i32 @_ZThn8_N5Test21C1gEv(ptr{{.*}})
 // LLVM:   %[[L2_THIS:.*]] = load ptr, ptr
 // LLVM:   %[[L2_ADJ:.*]] = getelementptr inbounds i8, ptr %[[L2_THIS]], i64 -8
-// LLVM:   %[[L2_RET:.*]] = call {{.*}} i32 @_ZN5Test21C1gEv(ptr{{.*}} %[[L2_ADJ]])
+// LLVM:   %[[L2_RET:.*]] = tail call {{.*}} i32 @_ZN5Test21C1gEv(ptr{{.*}} %[[L2_ADJ]])
 
 // LLVM: define {{.*}} void @_ZThn8_N5Test31DD1Ev(ptr{{.*}})
 // LLVM:   %[[L3A_THIS:.*]] = load ptr, ptr

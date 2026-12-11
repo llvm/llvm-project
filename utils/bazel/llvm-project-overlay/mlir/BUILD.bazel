@@ -550,6 +550,7 @@ mlir_c_api_cc_library(
         "include/mlir-c/Support.h",
         "include/mlir/CAPI/AffineExpr.h",
         "include/mlir/CAPI/AffineMap.h",
+        "include/mlir/CAPI/CallbackModelRegistry.h",
         "include/mlir/CAPI/Diagnostics.h",
         "include/mlir/CAPI/Dominance.h",
         "include/mlir/CAPI/IR.h",
@@ -3498,6 +3499,7 @@ cc_library(
         ":ShardIncGen",
         ":SideEffectInterfaces",
         ":Support",
+        ":UBDialect",
         ":ViewLikeInterface",
         "//llvm:Support",
     ],
@@ -6135,6 +6137,7 @@ cc_library(
         ":BufferizationDialect",
         ":BufferizationInterfaces",
         ":ControlFlowDialect",
+        ":ControlFlowInterfaces",
         ":DLTIDialect",
         ":DialectUtils",
         ":ExecutionEngineUtils",
@@ -6451,6 +6454,7 @@ cc_library(
     name = "AMDGPUToROCDL",
     srcs = glob([
         "lib/Conversion/AMDGPUToROCDL/*.cpp",
+        "lib/Conversion/AMDGPUToROCDL/*.h",
     ]) + ["include/mlir/Conversion/GPUToROCDL/Runtimes.h"],
     hdrs = glob([
         "include/mlir/Conversion/AMDGPUToROCDL/*.h",
@@ -6466,6 +6470,7 @@ cc_library(
         ":LLVMDialect",
         ":Pass",
         ":ROCDLDialect",
+        ":TransformUtils",
         "//llvm:Support",
     ],
 )

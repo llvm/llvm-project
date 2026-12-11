@@ -27,6 +27,9 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <__unsigned_integer _Tp>
 [[nodiscard]] constexpr _Tp rotl(_Tp __t, int __cnt) noexcept {
+#  if __has_builtin(__builtin_stdc_rotate_left)
+  return __builtin_stdc_rotate_left(__t, __cnt);
+#  else
   const int __n = numeric_limits<_Tp>::digits;
   int __r       = __cnt % __n;
 
@@ -37,10 +40,14 @@ template <__unsigned_integer _Tp>
     return (__t << __r) | (__t >> (__n - __r));
 
   return (__t >> -__r) | (__t << (__n + __r));
+#  endif
 }
 
 template <__unsigned_integer _Tp>
 [[nodiscard]] constexpr _Tp rotr(_Tp __t, int __cnt) noexcept {
+#  if __has_builtin(__builtin_stdc_rotate_right)
+  return __builtin_stdc_rotate_right(__t, __cnt);
+#  else
   const int __n = numeric_limits<_Tp>::digits;
   int __r       = __cnt % __n;
 
@@ -51,6 +58,7 @@ template <__unsigned_integer _Tp>
     return (__t >> __r) | (__t << (__n - __r));
 
   return (__t << -__r) | (__t >> (__n + __r));
+#  endif
 }
 
 #endif // _LIBCPP_STD_VER >= 20

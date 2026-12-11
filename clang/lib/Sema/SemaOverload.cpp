@@ -1963,134 +1963,10 @@ ExprResult Sema::PerformImplicitConversion(Expr *From, QualType ToType,
 
 bool Sema::TryFunctionConversion(QualType FromType, QualType ToType,
                                  QualType &ResultTy) const {
-  bool Changed = IsFunctionConversion(FromType, ToType);
+  bool Changed = Context.isFunctionConversion(FromType, ToType);
   if (Changed)
     ResultTy = ToType;
   return Changed;
-}
-
-bool Sema::IsFunctionConversion(QualType FromType, QualType ToType) const {
-  if (Context.hasSameUnqualifiedType(FromType, ToType))
-    return false;
-
-  // Permit the conversion F(t __attribute__((noreturn))) -> F(t)
-  //                    or F(t noexcept) -> F(t)
-  // where F adds one of the following at most once:
-  //   - a pointer
-  //   - a member pointer
-  //   - a block pointer
-  // Changes here need matching changes in FindCompositePointerType.
-  CanQualType CanTo = Context.getCanonicalType(ToType);
-  CanQualType CanFrom = Context.getCanonicalType(FromType);
-  Type::TypeClass TyClass = CanTo->getTypeClass();
-  if (TyClass != CanFrom->getTypeClass()) return false;
-  if (TyClass != Type::FunctionProto && TyClass != Type::FunctionNoProto) {
-    if (TyClass == Type::Pointer) {
-      CanTo = CanTo.castAs<PointerType>()->getPointeeType();
-      CanFrom = CanFrom.castAs<PointerType>()->getPointeeType();
-    } else if (TyClass == Type::BlockPointer) {
-      CanTo = CanTo.castAs<BlockPointerType>()->getPointeeType();
-      CanFrom = CanFrom.castAs<BlockPointerType>()->getPointeeType();
-    } else if (TyClass == Type::MemberPointer) {
-      auto ToMPT = CanTo.castAs<MemberPointerType>();
-      auto FromMPT = CanFrom.castAs<MemberPointerType>();
-      // A function pointer conversion cannot change the class of the function.
-      if (!declaresSameEntity(ToMPT->getMostRecentCXXRecordDecl(),
-                              FromMPT->getMostRecentCXXRecordDecl()))
-        return false;
-      CanTo = ToMPT->getPointeeType();
-      CanFrom = FromMPT->getPointeeType();
-    } else {
-      return false;
-    }
-
-    TyClass = CanTo->getTypeClass();
-    if (TyClass != CanFrom->getTypeClass()) return false;
-    if (TyClass != Type::FunctionProto && TyClass != Type::FunctionNoProto)
-      return false;
-  }
-
-  const auto *FromFn = cast<FunctionType>(CanFrom);
-  FunctionType::ExtInfo FromEInfo = FromFn->getExtInfo();
-
-  const auto *ToFn = cast<FunctionType>(CanTo);
-  FunctionType::ExtInfo ToEInfo = ToFn->getExtInfo();
-
-  bool Changed = false;
-
-  // Drop 'noreturn' if not present in target type.
-  if (FromEInfo.getNoReturn() && !ToEInfo.getNoReturn()) {
-    FromFn = Context.adjustFunctionType(FromFn, FromEInfo.withNoReturn(false));
-    Changed = true;
-  }
-
-  const auto *FromFPT = dyn_cast<FunctionProtoType>(FromFn);
-  const auto *ToFPT = dyn_cast<FunctionProtoType>(ToFn);
-
-  if (FromFPT && ToFPT) {
-    if (FromFPT->hasCFIUncheckedCallee() != ToFPT->hasCFIUncheckedCallee()) {
-      QualType NewTy = Context.getFunctionType(
-          FromFPT->getReturnType(), FromFPT->getParamTypes(),
-          FromFPT->getExtProtoInfo().withCFIUncheckedCallee(
-              ToFPT->hasCFIUncheckedCallee()));
-      FromFPT = cast<FunctionProtoType>(NewTy.getTypePtr());
-      FromFn = FromFPT;
-      Changed = true;
-    }
-  }
-
-  // Drop 'noexcept' if not present in target type.
-  if (FromFPT && ToFPT) {
-    if (FromFPT->isNothrow() && !ToFPT->isNothrow()) {
-      FromFn = cast<FunctionType>(
-          Context.getFunctionTypeWithExceptionSpec(QualType(FromFPT, 0),
-                                                   EST_None)
-                 .getTypePtr());
-      Changed = true;
-    }
-
-    // Convert FromFPT's ExtParameterInfo if necessary. The conversion is valid
-    // only if the ExtParameterInfo lists of the two function prototypes can be
-    // merged and the merged list is identical to ToFPT's ExtParameterInfo list.
-    SmallVector<FunctionProtoType::ExtParameterInfo, 4> NewParamInfos;
-    bool CanUseToFPT, CanUseFromFPT;
-    if (Context.mergeExtParameterInfo(ToFPT, FromFPT, CanUseToFPT,
-                                      CanUseFromFPT, NewParamInfos) &&
-        CanUseToFPT && !CanUseFromFPT) {
-      FunctionProtoType::ExtProtoInfo ExtInfo = FromFPT->getExtProtoInfo();
-      ExtInfo.ExtParameterInfos =
-          NewParamInfos.empty() ? nullptr : NewParamInfos.data();
-      QualType QT = Context.getFunctionType(FromFPT->getReturnType(),
-                                            FromFPT->getParamTypes(), ExtInfo);
-      FromFn = QT->getAs<FunctionType>();
-      Changed = true;
-    }
-
-    if (Context.hasAnyFunctionEffects()) {
-      FromFPT = cast<FunctionProtoType>(FromFn); // in case FromFn changed above
-
-      // Transparently add/drop effects; here we are concerned with
-      // language rules/canonicalization. Adding/dropping effects is a warning.
-      const auto FromFX = FromFPT->getFunctionEffects();
-      const auto ToFX = ToFPT->getFunctionEffects();
-      if (FromFX != ToFX) {
-        FunctionProtoType::ExtProtoInfo ExtInfo = FromFPT->getExtProtoInfo();
-        ExtInfo.FunctionEffects = ToFX;
-        QualType QT = Context.getFunctionType(
-            FromFPT->getReturnType(), FromFPT->getParamTypes(), ExtInfo);
-        FromFn = QT->getAs<FunctionType>();
-        Changed = true;
-      }
-    }
-  }
-
-  if (!Changed)
-    return false;
-
-  assert(QualType(FromFn, 0).isCanonical());
-  if (QualType(FromFn, 0) != CanTo) return false;
-
-  return true;
 }
 
 /// Determine whether the conversion from FromType to ToType is a valid
@@ -2444,8 +2320,8 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
       if (!S.Context.hasSameUnqualifiedType(
               S.ExtractUnqualifiedFunctionType(ToType), FromType)) {
         // if the function type matches except for [[noreturn]], it's ok
-        if (!S.IsFunctionConversion(FromType,
-                                    S.ExtractUnqualifiedFunctionType(ToType)))
+        if (!S.Context.isFunctionConversion(
+                FromType, S.ExtractUnqualifiedFunctionType(ToType)))
           // otherwise, only a boolean conversion is standard
           if (!ToType->isBooleanType())
             return false;
@@ -2709,8 +2585,8 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
     // Function pointer conversions (removing 'noexcept') including removal of
     // 'noreturn' (Clang extension).
     SCS.Third = ICK_Function_Conversion;
-  } else if (S.IsQualificationConversion(FromType, ToType, CStyle,
-                                         ObjCLifetimeConversion)) {
+  } else if (S.Context.isQualificationConversion(FromType, ToType, CStyle,
+                                                 ObjCLifetimeConversion)) {
     SCS.Third = ICK_Qualification;
     SCS.QualificationIncludesObjCLifetime = ObjCLifetimeConversion;
     FromType = ToType;
@@ -3932,137 +3808,6 @@ Sema::MemberPointerConversionResult Sema::CheckMemberPointerConversion(
   return MemberPointerConversionResult::Success;
 }
 
-/// Determine whether the lifetime conversion between the two given
-/// qualifiers sets is nontrivial.
-static bool isNonTrivialObjCLifetimeConversion(Qualifiers FromQuals,
-                                               Qualifiers ToQuals) {
-  // Converting anything to const __unsafe_unretained is trivial.
-  if (ToQuals.hasConst() &&
-      ToQuals.getObjCLifetime() == Qualifiers::OCL_ExplicitNone)
-    return false;
-
-  return true;
-}
-
-/// Perform a single iteration of the loop for checking if a qualification
-/// conversion is valid.
-///
-/// Specifically, check whether any change between the qualifiers of \p
-/// FromType and \p ToType is permissible, given knowledge about whether every
-/// outer layer is const-qualified.
-static bool isQualificationConversionStep(QualType FromType, QualType ToType,
-                                          bool CStyle, bool IsTopLevel,
-                                          bool &PreviousToQualsIncludeConst,
-                                          bool &ObjCLifetimeConversion,
-                                          const ASTContext &Ctx) {
-  Qualifiers FromQuals = FromType.getQualifiers();
-  Qualifiers ToQuals = ToType.getQualifiers();
-
-  // Ignore __unaligned qualifier.
-  FromQuals.removeUnaligned();
-
-  // Objective-C ARC:
-  //   Check Objective-C lifetime conversions.
-  if (FromQuals.getObjCLifetime() != ToQuals.getObjCLifetime()) {
-    if (ToQuals.compatiblyIncludesObjCLifetime(FromQuals)) {
-      if (isNonTrivialObjCLifetimeConversion(FromQuals, ToQuals))
-        ObjCLifetimeConversion = true;
-      FromQuals.removeObjCLifetime();
-      ToQuals.removeObjCLifetime();
-    } else {
-      // Qualification conversions cannot cast between different
-      // Objective-C lifetime qualifiers.
-      return false;
-    }
-  }
-
-  // Allow addition/removal of GC attributes but not changing GC attributes.
-  if (FromQuals.getObjCGCAttr() != ToQuals.getObjCGCAttr() &&
-      (!FromQuals.hasObjCGCAttr() || !ToQuals.hasObjCGCAttr())) {
-    FromQuals.removeObjCGCAttr();
-    ToQuals.removeObjCGCAttr();
-  }
-
-  // __ptrauth qualifiers must match exactly.
-  if (FromQuals.getPointerAuth() != ToQuals.getPointerAuth())
-    return false;
-
-  //   -- for every j > 0, if const is in cv 1,j then const is in cv
-  //      2,j, and similarly for volatile.
-  if (!CStyle && !ToQuals.compatiblyIncludes(FromQuals, Ctx))
-    return false;
-
-  // If address spaces mismatch:
-  //  - in top level it is only valid to convert to addr space that is a
-  //    superset in all cases apart from C-style casts where we allow
-  //    conversions between overlapping address spaces.
-  //  - in non-top levels it is not a valid conversion.
-  if (ToQuals.getAddressSpace() != FromQuals.getAddressSpace() &&
-      (!IsTopLevel ||
-       !(ToQuals.isAddressSpaceSupersetOf(FromQuals, Ctx) ||
-         (CStyle && FromQuals.isAddressSpaceSupersetOf(ToQuals, Ctx)))))
-    return false;
-
-  //   -- if the cv 1,j and cv 2,j are different, then const is in
-  //      every cv for 0 < k < j.
-  if (!CStyle && FromQuals.getCVRQualifiers() != ToQuals.getCVRQualifiers() &&
-      !PreviousToQualsIncludeConst)
-    return false;
-
-  // The following wording is from C++20, where the result of the conversion
-  // is T3, not T2.
-  //   -- if [...] P1,i [...] is "array of unknown bound of", P3,i is
-  //      "array of unknown bound of"
-  if (FromType->isIncompleteArrayType() && !ToType->isIncompleteArrayType())
-    return false;
-
-  //   -- if the resulting P3,i is different from P1,i [...], then const is
-  //      added to every cv 3_k for 0 < k < i.
-  if (!CStyle && FromType->isConstantArrayType() &&
-      ToType->isIncompleteArrayType() && !PreviousToQualsIncludeConst)
-    return false;
-
-  // Keep track of whether all prior cv-qualifiers in the "to" type
-  // include const.
-  PreviousToQualsIncludeConst =
-      PreviousToQualsIncludeConst && ToQuals.hasConst();
-  return true;
-}
-
-bool
-Sema::IsQualificationConversion(QualType FromType, QualType ToType,
-                                bool CStyle, bool &ObjCLifetimeConversion) {
-  FromType = Context.getCanonicalType(FromType);
-  ToType = Context.getCanonicalType(ToType);
-  ObjCLifetimeConversion = false;
-
-  // If FromType and ToType are the same type, this is not a
-  // qualification conversion.
-  if (FromType.getUnqualifiedType() == ToType.getUnqualifiedType())
-    return false;
-
-  // (C++ 4.4p4):
-  //   A conversion can add cv-qualifiers at levels other than the first
-  //   in multi-level pointers, subject to the following rules: [...]
-  bool PreviousToQualsIncludeConst = true;
-  bool UnwrappedAnyPointer = false;
-  while (Context.UnwrapSimilarTypes(FromType, ToType)) {
-    if (!isQualificationConversionStep(FromType, ToType, CStyle,
-                                       !UnwrappedAnyPointer,
-                                       PreviousToQualsIncludeConst,
-                                       ObjCLifetimeConversion, getASTContext()))
-      return false;
-    UnwrappedAnyPointer = true;
-  }
-
-  // We are left with FromType and ToType being the pointee types
-  // after unwrapping the original FromType and ToType the same number
-  // of times. If we unwrapped any pointers, and if FromType and
-  // ToType have the same unqualified type (since we checked
-  // qualifiers above), then this is a qualification conversion.
-  return UnwrappedAnyPointer && Context.hasSameUnqualifiedType(FromType,ToType);
-}
-
 /// - Determine whether this is a conversion from a scalar type to an
 /// atomic type.
 ///
@@ -5104,13 +4849,13 @@ CompareQualificationConversions(Sema &S,
     CanPick2 = false;
 
   bool ObjCLifetimeConversion;
-  if (CanPick1 &&
-      !S.IsQualificationConversion(T1, T2, false, ObjCLifetimeConversion))
+  if (CanPick1 && !S.Context.isQualificationConversion(T1, T2, false,
+                                                       ObjCLifetimeConversion))
     CanPick1 = false;
   // FIXME: In Objective-C ARC, we can have qualification conversions in both
   // directions, so we can't short-cut this second check in general.
-  if (CanPick2 &&
-      !S.IsQualificationConversion(T2, T1, false, ObjCLifetimeConversion))
+  if (CanPick2 && !S.Context.isQualificationConversion(T2, T1, false,
+                                                       ObjCLifetimeConversion))
     CanPick2 = false;
 
   if (CanPick1 != CanPick2)
@@ -5373,7 +5118,7 @@ Sema::CompareReferenceRelationship(SourceLocation Loc,
            Context.canBindObjCObjectType(UnqualT1, UnqualT2))
     Conv |= ReferenceConversions::ObjC;
   else if (UnqualT2->isFunctionType() &&
-           IsFunctionConversion(UnqualT2, UnqualT1)) {
+           Context.isFunctionConversion(UnqualT2, UnqualT1)) {
     Conv |= ReferenceConversions::Function;
     // No need to check qualifiers; function types don't have them.
     return Ref_Compatible;
@@ -5404,9 +5149,9 @@ Sema::CompareReferenceRelationship(SourceLocation Loc,
     // If we find a qualifier mismatch, the types are not reference-compatible,
     // but are still be reference-related if they're similar.
     bool ObjCLifetimeConversion = false;
-    if (!isQualificationConversionStep(T2, T1, /*CStyle=*/false, TopLevel,
-                                       PreviousToQualsIncludeConst,
-                                       ObjCLifetimeConversion, getASTContext()))
+    if (!Context.isQualificationConversionStep(
+            T2, T1, /*CStyle=*/false, TopLevel, PreviousToQualsIncludeConst,
+            ObjCLifetimeConversion))
       return (ConvertedReferent || Context.hasSimilarType(T1, T2))
                  ? Ref_Related
                  : Ref_Incompatible;
@@ -8593,8 +8338,8 @@ static bool isAllowableExplicitConversion(Sema &S,
 
   // Allow qualification conversions.
   bool ObjCLifetimeConversion;
-  if (S.IsQualificationConversion(ConvType, ToNonRefType, /*CStyle*/false,
-                                  ObjCLifetimeConversion))
+  if (S.Context.isQualificationConversion(
+          ConvType, ToNonRefType, /*CStyle*/ false, ObjCLifetimeConversion))
     return true;
 
   // If we're not allowed to consider Objective-C pointer conversions,
@@ -13937,7 +13682,7 @@ public:
 private:
   bool candidateHasExactlyCorrectType(const FunctionDecl *FD) {
     return Context.hasSameUnqualifiedType(TargetFunctionType, FD->getType()) ||
-           S.IsFunctionConversion(FD->getType(), TargetFunctionType);
+           Context.isFunctionConversion(FD->getType(), TargetFunctionType);
   }
 
   /// \return true if A is considered a better overload candidate for the

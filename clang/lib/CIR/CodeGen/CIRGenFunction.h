@@ -950,6 +950,18 @@ public:
     return needsEHCleanup(kind) ? NormalAndEHCleanup : NormalCleanup;
   }
 
+  /// Returns whether EH cleanups should be emitted at the current point.
+  bool shouldEmitEHCleanup() const {
+    return getLangOpts().Exceptions && !ehStack.inTerminateScope();
+  }
+
+  /// Returns the CIR cleanup kind for a normal cleanup that also runs on EH
+  /// paths when EH cleanups are emitted.
+  cir::CleanupKind getNormalAndEHCleanupKind() const {
+    return shouldEmitEHCleanup() ? cir::CleanupKind::All
+                                 : cir::CleanupKind::Normal;
+  }
+
   void pushStackRestore(CleanupKind kind, Address spMem);
 
   /// Set the address of a local variable.
@@ -973,6 +985,7 @@ public:
   // localDeclMap. This is used in cases where things are being inserted into
   // the variable list but don't follow normal lookup/search rules, like in
   // OpenACC recipe generation.
+  // A nullptr VarDecl signals that the object is dead and should not revert.
   class DeclMapRevertingRAII {
     CIRGenFunction &cgf;
     const VarDecl *vd;
@@ -990,7 +1003,18 @@ public:
         shouldDelete = true;
     }
 
+    // Define move constructor that invalidates the original object.
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
+
+    // Copy constructor is deleted to avoid accidentally creating multiple
+    // instances of this RAII object for the same variable.
+    DeclMapRevertingRAII(const DeclMapRevertingRAII &) = delete;
+
     ~DeclMapRevertingRAII() {
+      if (!vd)
+        return;
       if (shouldDelete)
         cgf.localDeclMap.erase(vd);
       else
@@ -1855,6 +1879,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>
@@ -2800,11 +2827,8 @@ public:
       // active to close it. When nothing is deferred into it the cleanup
       // region stays trivial and canonicalization inlines the scope away.
       if (cgf.currentFullExprCleanupScope && !cgf.isInConditionalBranch()) {
-        cir::CleanupKind cleanupKind = cgf.getLangOpts().Exceptions
-                                           ? cir::CleanupKind::All
-                                           : cir::CleanupKind::Normal;
         cir::CleanupScopeOp scope = cir::CleanupScopeOp::create(
-            cgf.builder, loc, cleanupKind,
+            cgf.builder, loc, cgf.getNormalAndEHCleanupKind(),
             /*bodyBuilder=*/[](mlir::OpBuilder &, mlir::Location) {},
             /*cleanupBuilder=*/[](mlir::OpBuilder &, mlir::Location) {});
         cgf.conditionalCleanupScopes.push_back(
@@ -3261,6 +3285,11 @@ public:
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);

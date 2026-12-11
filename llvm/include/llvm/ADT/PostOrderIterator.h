@@ -25,34 +25,6 @@
 #include <utility>
 
 namespace llvm {
-namespace po_detail {
-
-template <typename NodeRef> class NumberSet {
-  SmallVector<bool> Data;
-
-public:
-  void reserve(size_t Size) {
-    if (Size < Data.size())
-      Data.resize(Size, false);
-  }
-
-  std::pair<std::nullopt_t, bool> insert(NodeRef Node) {
-    unsigned Idx = GraphTraits<NodeRef>::getNumber(Node);
-    if (Idx >= Data.size())
-      Data.resize(Idx + 1);
-    bool Inserted = !Data[Idx];
-    Data[Idx] = true;
-    return {std::nullopt, Inserted};
-  }
-};
-
-template <typename GraphT>
-using DefaultSet =
-    std::conditional_t<GraphHasNodeNumbers<GraphT>,
-                       NumberSet<typename GraphTraits<GraphT>::NodeRef>,
-                       SmallPtrSet<typename GraphTraits<GraphT>::NodeRef, 8>>;
-
-} // namespace po_detail
 
 /// CRTP base class for post-order traversal. Storage for visited nodes must be
 /// provided by the sub-class, which must implement insertEdge(). Due to CRTP
@@ -199,7 +171,7 @@ public:
 ///   for (BasicBlock *BB : make_filter_range(POT, ...)) { ... }
 ///
 /// This class only supports a single traversal of the graph.
-template <typename GraphT, typename SetType = po_detail::DefaultSet<GraphT>>
+template <typename GraphT, typename SetType = detail::DefaultVisitedSet<GraphT>>
 class PostOrderTraversal
     : public PostOrderTraversalBase<PostOrderTraversal<GraphT, SetType>,
                                     GraphTraits<GraphT>> {

@@ -19,12 +19,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace NVVM {
 #define GEN_PASS_DEF_NVVMOPTIMIZEFORTARGETPASS
 #include "mlir/Dialect/NVVM/Transforms/Passes.h.inc"
-} // namespace NVVM
-} // namespace mlir
 
 using namespace mlir;
 

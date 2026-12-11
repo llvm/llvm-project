@@ -367,6 +367,8 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
             if (!isKernel(*PotentialCallee)) {
               for (StringRef Attr : FnAttrs)
                 PotentialCallee->removeFnAttr(Attr);
+              if (Visited.insert(PotentialCallee).second)
+                WorkList.push_back(PotentialCallee);
             }
           }
         }
