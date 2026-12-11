@@ -625,3 +625,160 @@ define i32 @and_icmp_ne_non_zero(i64 %x, i64 %y) {
   %6 = zext i1 %5 to i32
   ret i32 %6
 }
+
+; (czero_eqz y, c) -> y if c is known to be non-zero
+define i32 @select_cond_known_nonzero(i32 %x, i32 %y) {
+; RV32ZICOND-LABEL: select_cond_known_nonzero:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    ori a0, a0, 1
+; RV32ZICOND-NEXT:    czero.eqz a0, a1, a0
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: select_cond_known_nonzero:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    ori a0, a0, 1
+; RV64ZICOND-NEXT:    sext.w a0, a0
+; RV64ZICOND-NEXT:    czero.eqz a0, a1, a0
+; RV64ZICOND-NEXT:    ret
+  %or = or i32 %x, 1
+  %c = icmp ne i32 %or, 0
+  %res = select i1 %c, i32 %y, i32 0
+  ret i32 %res
+}
+
+; (czero_nez y, c) -> 0 if c is known to be non-zero
+define i32 @select_inv_cond_known_nonzero(i32 %x, i32 %y) {
+; RV32ZICOND-LABEL: select_inv_cond_known_nonzero:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    ori a0, a0, 1
+; RV32ZICOND-NEXT:    czero.nez a0, a1, a0
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: select_inv_cond_known_nonzero:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    ori a0, a0, 1
+; RV64ZICOND-NEXT:    sext.w a0, a0
+; RV64ZICOND-NEXT:    czero.nez a0, a1, a0
+; RV64ZICOND-NEXT:    ret
+  %or = or i32 %x, 1
+  %c = icmp eq i32 %or, 0
+  %res = select i1 %c, i32 %y, i32 0
+  ret i32 %res
+}
+
+; (czero_eqz x, 0) -> 0. The expansion of clmul selects on every bit of %m, and
+; only two of them can be set.
+define i32 @clmul_known_zero_bits(i32 %a, i32 %b) {
+; RV32ZICOND-LABEL: clmul_known_zero_bits:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    andi a2, a1, 2
+; RV32ZICOND-NEXT:    slli a3, a0, 1
+; RV32ZICOND-NEXT:    andi a1, a1, 1
+; RV32ZICOND-NEXT:    czero.eqz a2, a3, a2
+; RV32ZICOND-NEXT:    czero.eqz a1, a0, a1
+; RV32ZICOND-NEXT:    xor a1, a1, a2
+; RV32ZICOND-NEXT:    slli a2, a0, 2
+; RV32ZICOND-NEXT:    slli a3, a0, 3
+; RV32ZICOND-NEXT:    czero.eqz a2, a2, zero
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    slli a3, a0, 4
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 5
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    slli a5, a0, 6
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    czero.eqz a4, a5, zero
+; RV32ZICOND-NEXT:    xor a1, a1, a2
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    xor a1, a1, a3
+; RV32ZICOND-NEXT:    slli a2, a0, 7
+; RV32ZICOND-NEXT:    slli a3, a0, 8
+; RV32ZICOND-NEXT:    czero.eqz a2, a2, zero
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    slli a3, a0, 9
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 10
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    czero.eqz a3, a4, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    slli a3, a0, 11
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 12
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    slli a5, a0, 13
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    czero.eqz a4, a5, zero
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    slli a4, a0, 14
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    slli a5, a0, 15
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    czero.eqz a4, a5, zero
+; RV32ZICOND-NEXT:    xor a1, a1, a2
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    slli a2, a0, 16
+; RV32ZICOND-NEXT:    slli a4, a0, 17
+; RV32ZICOND-NEXT:    czero.eqz a2, a2, zero
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a4
+; RV32ZICOND-NEXT:    slli a4, a0, 18
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    slli a5, a0, 19
+; RV32ZICOND-NEXT:    xor a2, a2, a4
+; RV32ZICOND-NEXT:    czero.eqz a4, a5, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a4
+; RV32ZICOND-NEXT:    slli a4, a0, 20
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    slli a5, a0, 21
+; RV32ZICOND-NEXT:    xor a2, a2, a4
+; RV32ZICOND-NEXT:    czero.eqz a4, a5, zero
+; RV32ZICOND-NEXT:    xor a1, a1, a3
+; RV32ZICOND-NEXT:    xor a2, a2, a4
+; RV32ZICOND-NEXT:    xor a1, a1, a2
+; RV32ZICOND-NEXT:    slli a2, a0, 22
+; RV32ZICOND-NEXT:    czero.eqz a2, a2, zero
+; RV32ZICOND-NEXT:    slli a3, a0, 23
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 24
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    czero.eqz a3, a4, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    slli a3, a0, 25
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 26
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    czero.eqz a3, a4, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    slli a3, a0, 27
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 28
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    czero.eqz a3, a4, zero
+; RV32ZICOND-NEXT:    xor a2, a2, a3
+; RV32ZICOND-NEXT:    slli a3, a0, 29
+; RV32ZICOND-NEXT:    czero.eqz a3, a3, zero
+; RV32ZICOND-NEXT:    slli a4, a0, 30
+; RV32ZICOND-NEXT:    czero.eqz a4, a4, zero
+; RV32ZICOND-NEXT:    slli a0, a0, 31
+; RV32ZICOND-NEXT:    xor a3, a3, a4
+; RV32ZICOND-NEXT:    czero.eqz a0, a0, zero
+; RV32ZICOND-NEXT:    xor a1, a1, a2
+; RV32ZICOND-NEXT:    xor a0, a3, a0
+; RV32ZICOND-NEXT:    xor a0, a1, a0
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: clmul_known_zero_bits:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    andi a2, a1, 2
+; RV64ZICOND-NEXT:    slliw a3, a0, 1
+; RV64ZICOND-NEXT:    andi a1, a1, 1
+; RV64ZICOND-NEXT:    czero.eqz a2, a3, a2
+; RV64ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV64ZICOND-NEXT:    xor a0, a0, a2
+; RV64ZICOND-NEXT:    ret
+  %m = and i32 %b, 3
+  %res = call i32 @llvm.clmul.i32(i32 %a, i32 %m)
+  ret i32 %res
+}
