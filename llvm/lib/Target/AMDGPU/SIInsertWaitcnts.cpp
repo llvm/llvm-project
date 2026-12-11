@@ -3532,15 +3532,18 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
   bool TrackDSFlushPoint = ST.hasExtendedWaitCounts() && IsSingleBlock;
   unsigned LastDSFlushPosition = 0;
 
-  // Only consider pending scalar loads, not other events sharing KM_CNT.
+  // KM_CNT is a separate counter only on GFX12+. Only handle pending scalar
+  // loads, not other events sharing KM_CNT.
+  HWEvents PendingKmEvents =
+      Brackets.getPendingEvents() & getWaitEvents(SmemAccessCounter);
+  bool OnlySmemPending = PendingKmEvents == HWEvents::SMEM_ACCESS;
   // Forced waits would defeat the overlap this optimization aims to preserve.
-  const HWEvents KmEvents = getWaitEvents(SmemAccessCounter);
+  bool ForcedKmWaits = ST.isPreciseMemoryEnabled() ||
+                       ST.getCLOpts().waitcnt_forcezero ||
+                       ForceEmitWaitcnt[SmemAccessCounter];
   bool TrackSmemOpt =
-      ST.hasExtendedWaitCounts() &&
-      Brackets.hasPendingEvent(SmemAccessCounter) &&
-      !ST.isPreciseMemoryEnabled() && !ST.getCLOpts().waitcnt_forcezero &&
-      !ForceEmitWaitcnt[SmemAccessCounter] &&
-      (Brackets.getPendingEvents() & KmEvents) == HWEvents::SMEM_ACCESS;
+      ST.hasExtendedWaitCounts() && OnlySmemPending && !ForcedKmWaits;
+
   MachineBasicBlock *Header = ML->getHeader();
   bool HasHeaderSmemLoad = false;
   DenseSet<MCRegUnit> SgprDefSMEM;
@@ -3548,16 +3551,18 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
   // LoopInfo stores the header first. Only its state is shared with the other
   // blocks: each eligible successor starts independently at the header's exit.
   for (MachineBasicBlock *MBB : ML->blocks()) {
-    bool ScanSmemBlock =
-        TrackSmemOpt &&
-        (MBB == Header ||
-         (HasHeaderSmemLoad && MBB->getSinglePredecessor() == Header));
+    bool IsHeader = MBB == Header;
+    // For the SMEM prefetch check, a successor is only scanned if the header
+    // issued a scalar load and is its sole predecessor, so that the successor
+    // starts from the header's exit state.
+    bool IsEligibleSuccessor =
+        HasHeaderSmemLoad && MBB->getSinglePredecessor() == Header;
+    bool ScanSmemBlock = TrackSmemOpt && (IsHeader || IsEligibleSuccessor);
     for (MachineInstr &MI : *MBB) {
       if (ScanSmemBlock) {
-        ScanSmemBlock =
-            checkSmemPrefetch(MI, MBB == Header, Brackets, SgprDefSMEM,
-                              HasHeaderSmemLoad, Flags.FlushKmCnt);
-        if ((MBB == Header && !ScanSmemBlock) || Flags.FlushKmCnt)
+        ScanSmemBlock = checkSmemPrefetch(MI, IsHeader, Brackets, SgprDefSMEM,
+                                          HasHeaderSmemLoad, Flags.FlushKmCnt);
+        if ((IsHeader && !ScanSmemBlock) || Flags.FlushKmCnt)
           TrackSmemOpt = false;
       }
 
@@ -3671,7 +3676,7 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
         }
       }
     }
-    if (MBB == Header && !HasHeaderSmemLoad)
+    if (IsHeader && !HasHeaderSmemLoad)
       TrackSmemOpt = false;
   }
 
