@@ -10,20 +10,20 @@ struct Foo {
 };
 
 void unchecked_value_access(const std::expected<int, int> &e) {
-  e.value(); // no-warning
+  e.value();
 }
 
 void unchecked_deref_operator_access(const std::expected<int, int> &e) {
   *e;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value
 }
 
 void unchecked_arrow_operator_access(const std::expected<Foo, int> &e) {
   e->foo();
-  // CHECK-MESSAGES: :[[@LINE-1]]:4: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:4: warning: unchecked access to 'std::expected' value
 }
 
 void unchecked_error_access(const std::expected<int, int> &e) {
   e.error();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'std::expected' error [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'std::expected' error
 }

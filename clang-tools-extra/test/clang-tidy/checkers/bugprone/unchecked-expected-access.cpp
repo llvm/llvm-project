@@ -11,11 +11,11 @@ struct Foo {
 
 void value_and_error_access(std::expected<int, int> e) {
   e.value();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'std::expected' value
   if (e) {
     *e;
     e.error();
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: unchecked access to 'std::expected' error [bugprone-unchecked-expected-access]
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: unchecked access to 'std::expected' error
   } else {
     e.error();
   }
@@ -23,7 +23,7 @@ void value_and_error_access(std::expected<int, int> e) {
 
 void unchecked_arrow_operator_access(std::expected<Foo, int> e) {
   e->foo();
-  // CHECK-MESSAGES: :[[@LINE-1]]:4: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:4: warning: unchecked access to 'std::expected' value
 }
 
 // Comparisons.
@@ -35,7 +35,7 @@ void comparisons(std::expected<int, int> a, std::expected<int, int> b) {
     *a;
   if (a != 5)
     *a;
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'std::expected' value
   if (a == std::unexpected(1))
     a.error();
 }
@@ -49,7 +49,7 @@ void constructors_assignments_and_emplace(std::expected<int, int> a,
   *e;
   e = std::unexpected(1);
   *e;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value
   e.error();
 
   if (b) {
@@ -60,7 +60,7 @@ void constructors_assignments_and_emplace(std::expected<int, int> a,
   if (cond)
     a.emplace(1);
   *a;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value
 }
 
 // `transform`, `std::forward` and calls returning an expected.
@@ -69,7 +69,7 @@ int transform(std::expected<int, int> e) {
   auto r = e.transform([](int v) { return v + 1; });
   if (!e)
     return *r;
-  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: unchecked access to 'std::expected' value
   return *r;
 }
 
@@ -88,14 +88,14 @@ int function_pointer(std::expected<int, int> (*fp)(), bool cond) {
   if (cond)
     return *e;
   return *e;
-  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value
 }
 
 // Templates are analyzed through their instantiations.
 
 template <class Exp> int forward_without_check(Exp &&e) {
   return *std::forward<Exp>(e);
-  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value
 }
 
 int instantiate_forward_without_check(std::expected<int, int> e) {
@@ -120,7 +120,7 @@ template <class T> T uninstantiated(std::expected<T, int> e) {
 
 struct InitFromExpected {
   InitFromExpected(std::expected<int, int> e) : x(*e) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:51: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:51: warning: unchecked access to 'std::expected' value
   int x;
 };
 

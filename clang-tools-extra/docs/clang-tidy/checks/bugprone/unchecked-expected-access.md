@@ -59,10 +59,6 @@ int g(std::expected<int, Error> e) {
 
 ## Additional notes
 
-### Lambdas
-
-The check does not currently report unsafe expected accesses in lambdas.
-
 ### Limitations
 
 - `swap`, `and_then` and `or_else` are not modeled yet, so accessing their
@@ -70,6 +66,14 @@ The check does not currently report unsafe expected accesses in lambdas.
 - GoogleTest macros such as `ASSERT_TRUE(e.has_value())` are not recognized
   yet.
 - Classes derived from `std::expected` or `tl::expected` are not analyzed.
+- Unsafe accesses inside lambdas are not reported yet:
+
+  ```c++
+  void f(std::expected<int, Error> e) {
+    auto get = [&e] { return *e; }; // unsafe, but not diagnosed.
+    use(get());
+  }
+  ```
 
 ### Options
 

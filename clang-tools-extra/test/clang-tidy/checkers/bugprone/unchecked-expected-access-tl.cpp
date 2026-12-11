@@ -8,13 +8,13 @@ struct Foo {
 
 void unchecked_access(tl::expected<Foo, int> e) {
   e.value();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'tl::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'tl::expected' value
   *e;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'tl::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'tl::expected' value
   e->foo();
-  // CHECK-MESSAGES: :[[@LINE-1]]:4: warning: unchecked access to 'tl::expected' value [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:4: warning: unchecked access to 'tl::expected' value
   e.error();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'tl::expected' error [bugprone-unchecked-expected-access]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: unchecked access to 'tl::expected' error
 }
 
 void checked_access(tl::expected<int, int> e) {
