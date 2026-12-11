@@ -201,21 +201,56 @@ static LogicalResult convertTanOp(math::TanOp op, PatternRewriter &rewriter) {
   return success();
 }
 
-// asinh(float x) -> log(x + sqrt(x**2 + 1))
+// asinh(float x) -> copysign(asinh(|x|), x)
+// asinh is odd, so the formula is evaluated on a = |x|. This keeps the sign of
+// -0 and avoids the cancellation in x + sqrt(x**2 + 1) for negative x.
+//   a <= 2^(p/2 + 1): log1p(a + a**2 / (1 + sqrt(a**2 + 1)))
+//   a >  2^(p/2 + 1): log(a) + log(2)
+// where p is the precision of the type. The first form is the same value as
+// log(a + sqrt(a**2 + 1)), written so that it stays accurate for small a. In
+// the second range a**2 + 1 rounds to a**2, and the form does not overflow.
+// log1p(y) is computed from log as log(u) * y / (u - 1) with u = 1 + y.
 static LogicalResult convertAsinhOp(math::AsinhOp op,
                                     PatternRewriter &rewriter) {
   ImplicitLocOpBuilder b(op->getLoc(), rewriter);
+  Location loc = op->getLoc();
   Value operand = op.getOperand();
   Type opType = operand.getType();
 
   if (isUnrankedShaped(opType))
     return failure();
 
-  Value one = createFloatConst(op->getLoc(), opType, 1.0, rewriter, operand);
-  Value fma = math::FmaOp::create(b, operand, operand, one);
-  Value sqrt = math::SqrtOp::create(b, fma);
-  Value add = arith::AddFOp::create(b, operand, sqrt);
-  Value res = math::LogOp::create(b, add);
+  const llvm::fltSemantics &sem =
+      cast<FloatType>(getElementTypeOrSelf(opType)).getFloatSemantics();
+  APFloat largeBound =
+      scalbn(APFloat::getOne(sem), APFloat::semanticsPrecision(sem) / 2 + 1,
+             APFloat::rmNearestTiesToEven);
+
+  Value abs = math::AbsFOp::create(b, operand);
+  Value one = createFloatConst(loc, opType, 1.0, rewriter, operand);
+
+  // y = a + a**2 / (1 + sqrt(a**2 + 1)), then log1p(y).
+  Value square = arith::MulFOp::create(b, abs, abs);
+  Value root = math::SqrtOp::create(b, arith::AddFOp::create(b, square, one));
+  Value denom = arith::AddFOp::create(b, one, root);
+  Value y =
+      arith::AddFOp::create(b, abs, arith::DivFOp::create(b, square, denom));
+  Value u = arith::AddFOp::create(b, one, y);
+  Value uMinusOne = arith::SubFOp::create(b, u, one);
+  Value scaled = arith::MulFOp::create(b, math::LogOp::create(b, u),
+                                       arith::DivFOp::create(b, y, uMinusOne));
+  Value uIsOne = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, u, one);
+  Value small = arith::SelectOp::create(b, uIsOne, y, scaled);
+
+  Value ln2 =
+      createFloatConst(loc, opType, llvm::numbers::ln2, rewriter, operand);
+  Value large = arith::AddFOp::create(b, math::LogOp::create(b, abs), ln2);
+
+  Value bound = createFloatConst(loc, opType, largeBound, rewriter, operand);
+  Value isLarge =
+      arith::CmpFOp::create(b, arith::CmpFPredicate::OGT, abs, bound);
+  Value res = arith::SelectOp::create(b, isLarge, large, small);
+  res = math::CopySignOp::create(b, res, operand);
   rewriter.replaceOp(op, res);
   return success();
 }

@@ -1027,6 +1027,38 @@ func.func @unranked_tanh_op(%arg: tensor<*xf32>) -> tensor<*xf32>{
 
 // -----
 
+// CHECK-LABEL:    func.func @asinh_f32
+// CHECK-SAME:     (%[[ARG:.*]]: f32) -> f32
+// CHECK-DAG:       %[[BOUND:.*]] = arith.constant 8.192000e+03 : f32
+// CHECK-DAG:       %[[LN2:.*]] = arith.constant 0.693147182 : f32
+// CHECK-DAG:       %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK:           %[[ABS:.*]] = math.absf %[[ARG]] : f32
+// CHECK:           %[[SQ:.*]] = arith.mulf %[[ABS]], %[[ABS]] : f32
+// CHECK:           %[[SQP1:.*]] = arith.addf %[[SQ]], %[[ONE]] : f32
+// CHECK:           %[[ROOT:.*]] = math.sqrt %[[SQP1]] : f32
+// CHECK:           %[[DENOM:.*]] = arith.addf %[[ROOT]], %[[ONE]] : f32
+// CHECK:           %[[DIV:.*]] = arith.divf %[[SQ]], %[[DENOM]] : f32
+// CHECK:           %[[Y:.*]] = arith.addf %[[ABS]], %[[DIV]] : f32
+// CHECK:           %[[U:.*]] = arith.addf %[[Y]], %[[ONE]] : f32
+// CHECK:           %[[UM1:.*]] = arith.subf %[[U]], %[[ONE]] : f32
+// CHECK:           %[[LOGU:.*]] = math.log %[[U]] : f32
+// CHECK:           %[[RATIO:.*]] = arith.divf %[[Y]], %[[UM1]] : f32
+// CHECK:           %[[SCALED:.*]] = arith.mulf %[[LOGU]], %[[RATIO]] : f32
+// CHECK:           %[[UISONE:.*]] = arith.cmpf oeq, %[[U]], %[[ONE]] : f32
+// CHECK:           %[[SMALL:.*]] = arith.select %[[UISONE]], %[[Y]], %[[SCALED]] : f32
+// CHECK:           %[[LOGA:.*]] = math.log %[[ABS]] : f32
+// CHECK:           %[[LARGE:.*]] = arith.addf %[[LOGA]], %[[LN2]] : f32
+// CHECK:           %[[ISLARGE:.*]] = arith.cmpf ogt, %[[ABS]], %[[BOUND]] : f32
+// CHECK:           %[[SEL:.*]] = arith.select %[[ISLARGE]], %[[LARGE]], %[[SMALL]] : f32
+// CHECK:           %[[RES:.*]] = math.copysign %[[SEL]], %[[ARG]] : f32
+// CHECK:           return %[[RES]] : f32
+func.func @asinh_f32(%arg: f32) -> f32 {
+  %a = math.asinh %arg : f32
+  return %a : f32
+}
+
+// -----
+
 // CHECK-LABEL:    func.func @non_static_shape_asinh_op
 // CHECK-SAME:     (%[[ARG:.*]]: tensor<?xf32>)
 // CHECK-SAME:     -> tensor<?xf32>

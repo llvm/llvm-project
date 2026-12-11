@@ -807,6 +807,23 @@ func.func @asinh() {
   %vec_x = arith.constant dense<[0.25, 0.875, 2.0]> : vector<3xf32>
   call @asinh_3xf32(%vec_x) : (vector<3xf32>) -> ()
 
+  // CHECK-NEXT: {{^}}-0{{$}}
+  %neg_zero = arith.constant -0.0 : f32
+  call @asinh_f32(%neg_zero) : (f32) -> ()
+
+  // CHECK-NEXT: {{^}}1e-05{{$}}
+  %small = arith.constant 1.0e-5 : f32
+  call @asinh_f32(%small) : (f32) -> ()
+
+  // CHECK-NEXT: {{^}}-19.1138{{$}}
+  %neg_large = arith.constant -1.0e8 : f32
+  call @asinh_f32(%neg_large) : (f32) -> ()
+
+  // x * x overflows for this input.
+  // CHECK-NEXT: {{^}}69.7707{{$}}
+  %huge = arith.constant 1.0e30 : f32
+  call @asinh_f32(%huge) : (f32) -> ()
+
   return
 }
 
