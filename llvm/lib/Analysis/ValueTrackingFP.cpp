@@ -839,10 +839,17 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::trunc:
     case Intrinsic::floor:
     case Intrinsic::ceil:
+    case Intrinsic::round:
+    case Intrinsic::roundeven:
     case Intrinsic::rint:
     case Intrinsic::nearbyint:
-    case Intrinsic::round:
-    case Intrinsic::roundeven: {
+    case Intrinsic::experimental_constrained_trunc:
+    case Intrinsic::experimental_constrained_floor:
+    case Intrinsic::experimental_constrained_ceil:
+    case Intrinsic::experimental_constrained_round:
+    case Intrinsic::experimental_constrained_roundeven:
+    case Intrinsic::experimental_constrained_rint:
+    case Intrinsic::experimental_constrained_nearbyint: {
       KnownFPClass KnownSrc;
       FPClassTest InterestedSrcs = InterestedClasses;
 
@@ -867,14 +874,43 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
 
+      RoundingMode RM;
       switch (IID) {
       case Intrinsic::trunc:
-        Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
+      case Intrinsic::experimental_constrained_trunc:
+        RM = RoundingMode::TowardZero;
         break;
       case Intrinsic::floor:
-        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
+      case Intrinsic::experimental_constrained_floor:
+        RM = RoundingMode::TowardNegative;
         break;
       case Intrinsic::ceil:
+      case Intrinsic::experimental_constrained_ceil:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case Intrinsic::experimental_constrained_rint:
+      case Intrinsic::experimental_constrained_nearbyint:
+        RM = cast<ConstrainedFPIntrinsic>(II)->getRoundingMode().value_or(
+            RoundingMode::Dynamic);
+        break;
+      case Intrinsic::round:
+      case Intrinsic::experimental_constrained_round:
+        RM = RoundingMode::NearestTiesToAway;
+        break;
+      default:
+        // roundeven, rint, and nearbyint in the default environment.
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      }
+
+      switch (RM) {
+      case RoundingMode::TowardZero:
+        Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
+        break;
+      case RoundingMode::TowardNegative:
+        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
+        break;
+      case RoundingMode::TowardPositive:
         Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
         break;
       default:

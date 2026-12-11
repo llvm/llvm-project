@@ -2,9 +2,9 @@
 ; RUN: opt -S -aa-pipeline=basic-aa -passes=attributor -attributor-manifest-internal < %s | FileCheck %s
 
 define float @ret_constrained_trunc__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_trunc__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_constrained_trunc__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5:[0-9]+]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub norm) float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5:[0-9]+]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.trunc.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -12,9 +12,9 @@ define float @ret_constrained_trunc__qnan_psub(float nofpclass(snan inf zero nsu
 }
 
 define float @ret_constrained_trunc__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_trunc__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_constrained_trunc__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub norm) float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.trunc.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -22,9 +22,9 @@ define float @ret_constrained_trunc__qnan_nsub(float nofpclass(snan inf zero psu
 }
 
 define float @ret_constrained_floor__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_floor__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_constrained_floor__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.floor.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub norm) float @llvm.experimental.constrained.floor.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.floor.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -32,9 +32,9 @@ define float @ret_constrained_floor__qnan_psub(float nofpclass(snan inf zero nsu
 }
 
 define float @ret_constrained_floor__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_floor__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf zero sub pnorm) float @ret_constrained_floor__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.floor.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf zero sub pnorm) float @llvm.experimental.constrained.floor.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.floor.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -42,9 +42,9 @@ define float @ret_constrained_floor__qnan_nsub(float nofpclass(snan inf zero psu
 }
 
 define float @ret_constrained_ceil__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_ceil__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf zero sub nnorm) float @ret_constrained_ceil__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.ceil.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf zero sub nnorm) float @llvm.experimental.constrained.ceil.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.ceil.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -52,9 +52,9 @@ define float @ret_constrained_ceil__qnan_psub(float nofpclass(snan inf zero nsub
 }
 
 define float @ret_constrained_ceil__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_ceil__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_constrained_ceil__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.ceil.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub norm) float @llvm.experimental.constrained.ceil.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.ceil.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -62,9 +62,9 @@ define float @ret_constrained_ceil__qnan_nsub(float nofpclass(snan inf zero psub
 }
 
 define float @ret_constrained_round__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_round__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_constrained_round__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.round.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.experimental.constrained.round.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.round.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -72,9 +72,9 @@ define float @ret_constrained_round__qnan_psub(float nofpclass(snan inf zero nsu
 }
 
 define float @ret_constrained_round__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_round__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_round__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.round.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.round.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.round.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -82,9 +82,9 @@ define float @ret_constrained_round__qnan_nsub(float nofpclass(snan inf zero psu
 }
 
 define float @ret_constrained_roundeven__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_roundeven__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_constrained_roundeven__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.roundeven.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.experimental.constrained.roundeven.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.roundeven.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -92,9 +92,9 @@ define float @ret_constrained_roundeven__qnan_psub(float nofpclass(snan inf zero
 }
 
 define float @ret_constrained_roundeven__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_roundeven__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_roundeven__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.roundeven.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.roundeven.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.roundeven.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -102,9 +102,9 @@ define float @ret_constrained_roundeven__qnan_nsub(float nofpclass(snan inf zero
 }
 
 define float @ret_constrained_rint_towardzero__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_towardzero__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_constrained_rint_towardzero__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.towardzero", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub norm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.towardzero", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.towardzero", metadata !"fpexcept.strict") strictfp
@@ -112,9 +112,9 @@ define float @ret_constrained_rint_towardzero__qnan_psub(float nofpclass(snan in
 }
 
 define float @ret_constrained_rint_towardzero__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_towardzero__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_constrained_rint_towardzero__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.towardzero", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub norm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.towardzero", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.towardzero", metadata !"fpexcept.strict") strictfp
@@ -122,9 +122,9 @@ define float @ret_constrained_rint_towardzero__qnan_nsub(float nofpclass(snan in
 }
 
 define float @ret_constrained_rint_downward__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_downward__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_constrained_rint_downward__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub norm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -132,9 +132,9 @@ define float @ret_constrained_rint_downward__qnan_psub(float nofpclass(snan inf 
 }
 
 define float @ret_constrained_rint_downward__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_downward__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf zero sub pnorm) float @ret_constrained_rint_downward__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf zero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -142,9 +142,9 @@ define float @ret_constrained_rint_downward__qnan_nsub(float nofpclass(snan inf 
 }
 
 define float @ret_constrained_rint_upward__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_upward__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf zero sub nnorm) float @ret_constrained_rint_upward__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf zero sub nnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.upward", metadata !"fpexcept.strict") strictfp
@@ -152,9 +152,9 @@ define float @ret_constrained_rint_upward__qnan_psub(float nofpclass(snan inf ze
 }
 
 define float @ret_constrained_rint_upward__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_upward__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_constrained_rint_upward__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub norm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.upward", metadata !"fpexcept.strict") strictfp
@@ -162,9 +162,9 @@ define float @ret_constrained_rint_upward__qnan_nsub(float nofpclass(snan inf ze
 }
 
 define float @ret_constrained_rint_tonearestaway__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_tonearestaway__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_constrained_rint_tonearestaway__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.tonearestaway", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.tonearestaway", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.tonearestaway", metadata !"fpexcept.strict") strictfp
@@ -172,9 +172,9 @@ define float @ret_constrained_rint_tonearestaway__qnan_psub(float nofpclass(snan
 }
 
 define float @ret_constrained_rint_tonearestaway__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_tonearestaway__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_rint_tonearestaway__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.tonearestaway", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.tonearestaway", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.tonearestaway", metadata !"fpexcept.strict") strictfp
@@ -182,9 +182,9 @@ define float @ret_constrained_rint_tonearestaway__qnan_nsub(float nofpclass(snan
 }
 
 define float @ret_constrained_rint_tonearest__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_tonearest__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_constrained_rint_tonearest__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.tonearest", metadata !"fpexcept.strict") strictfp
@@ -192,9 +192,9 @@ define float @ret_constrained_rint_tonearest__qnan_psub(float nofpclass(snan inf
 }
 
 define float @ret_constrained_rint_tonearest__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_tonearest__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_rint_tonearest__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.tonearest", metadata !"fpexcept.strict") strictfp
@@ -202,9 +202,9 @@ define float @ret_constrained_rint_tonearest__qnan_nsub(float nofpclass(snan inf
 }
 
 define float @ret_constrained_rint_dynamic__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_constrained_rint_dynamic__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -212,9 +212,9 @@ define float @ret_constrained_rint_dynamic__qnan_psub(float nofpclass(snan inf z
 }
 
 define float @ret_constrained_rint_dynamic__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_rint_dynamic__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -222,9 +222,9 @@ define float @ret_constrained_rint_dynamic__qnan_nsub(float nofpclass(snan inf z
 }
 
 define float @ret_constrained_nearbyint_downward__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_nearbyint_downward__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_constrained_nearbyint_downward__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub norm) float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.nearbyint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -232,9 +232,9 @@ define float @ret_constrained_nearbyint_downward__qnan_psub(float nofpclass(snan
 }
 
 define float @ret_constrained_nearbyint_downward__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_nearbyint_downward__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf zero sub pnorm) float @ret_constrained_nearbyint_downward__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf zero sub pnorm) float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.nearbyint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -242,9 +242,9 @@ define float @ret_constrained_nearbyint_downward__qnan_nsub(float nofpclass(snan
 }
 
 define float @ret_constrained_nearbyint_upward__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_nearbyint_upward__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf zero sub nnorm) float @ret_constrained_nearbyint_upward__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf zero sub nnorm) float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.nearbyint.f32(float %arg, metadata !"round.upward", metadata !"fpexcept.strict") strictfp
@@ -252,9 +252,9 @@ define float @ret_constrained_nearbyint_upward__qnan_psub(float nofpclass(snan i
 }
 
 define float @ret_constrained_nearbyint_upward__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_nearbyint_upward__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_constrained_nearbyint_upward__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub norm) float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.nearbyint.f32(float %arg, metadata !"round.upward", metadata !"fpexcept.strict") strictfp
@@ -262,9 +262,9 @@ define float @ret_constrained_nearbyint_upward__qnan_nsub(float nofpclass(snan i
 }
 
 define float @ret_constrained_nearbyint_dynamic__qnan_psub(float nofpclass(snan inf zero nsub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_nearbyint_dynamic__qnan_psub(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_constrained_nearbyint_dynamic__qnan_psub(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.nearbyint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -272,9 +272,9 @@ define float @ret_constrained_nearbyint_dynamic__qnan_psub(float nofpclass(snan 
 }
 
 define float @ret_constrained_nearbyint_dynamic__qnan_nsub(float nofpclass(snan inf zero psub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_nearbyint_dynamic__qnan_nsub(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_nearbyint_dynamic__qnan_nsub(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.nearbyint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.nearbyint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -284,9 +284,9 @@ define float @ret_constrained_nearbyint_dynamic__qnan_nsub(float nofpclass(snan 
 ;-------------------------------------------------------------------------------
 
 define float @ret_constrained_trunc_nsz__qnan_pzero(float nofpclass(snan inf nzero sub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_trunc_nsz__qnan_pzero(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_constrained_trunc_nsz__qnan_pzero(
 ; CHECK-SAME: float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf nzero sub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf nzero sub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call nsz float @llvm.experimental.constrained.trunc.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -294,9 +294,9 @@ define float @ret_constrained_trunc_nsz__qnan_pzero(float nofpclass(snan inf nze
 }
 
 define float @ret_constrained_rint_dynamic_nsz__qnan_pzero(float nofpclass(snan inf nzero sub norm) %arg) strictfp {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic_nsz__qnan_pzero(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_constrained_rint_dynamic_nsz__qnan_pzero(
 ; CHECK-SAME: float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf nzero sub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf nzero sub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call nsz float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -306,9 +306,9 @@ define float @ret_constrained_rint_dynamic_nsz__qnan_pzero(float nofpclass(snan 
 ;-------------------------------------------------------------------------------
 
 define float @ret_constrained_trunc_nsz__qnan_nsub__ieee_daz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: define float @ret_constrained_trunc_nsz__qnan_nsub__ieee_daz(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_constrained_trunc_nsz__qnan_nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1:[0-9]+]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call nsz float @llvm.experimental.constrained.trunc.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -316,9 +316,9 @@ define float @ret_constrained_trunc_nsz__qnan_nsub__ieee_daz(float nofpclass(sna
 }
 
 define float @ret_constrained_rint_downward_nsz__qnan_nsub__ieee_daz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: define float @ret_constrained_rint_downward_nsz__qnan_nsub__ieee_daz(
+; CHECK-LABEL: define nofpclass(snan inf sub pnorm) float @ret_constrained_rint_downward_nsz__qnan_nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call nsz float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -326,9 +326,9 @@ define float @ret_constrained_rint_downward_nsz__qnan_nsub__ieee_daz(float nofpc
 }
 
 define float @ret_constrained_rint_upward_nsz__qnan_nsub__ieee_daz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: define float @ret_constrained_rint_upward_nsz__qnan_nsub__ieee_daz(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_constrained_rint_upward_nsz__qnan_nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call nsz float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.upward", metadata !"fpexcept.strict") strictfp
@@ -336,9 +336,9 @@ define float @ret_constrained_rint_upward_nsz__qnan_nsub__ieee_daz(float nofpcla
 }
 
 define float @ret_constrained_rint_dynamic_nsz__qnan_nsub__ieee_daz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic_nsz__qnan_nsub__ieee_daz(
+; CHECK-LABEL: define nofpclass(snan inf sub pnorm) float @ret_constrained_rint_dynamic_nsz__qnan_nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nsz nofpclass(snan inf sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call nsz float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -348,9 +348,9 @@ define float @ret_constrained_rint_dynamic_nsz__qnan_nsub__ieee_daz(float nofpcl
 ;-------------------------------------------------------------------------------
 
 define float @ret_constrained_trunc__qnan_nsub__dynamic_dynamic(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(dynamic) {
-; CHECK-LABEL: define float @ret_constrained_trunc__qnan_nsub__dynamic_dynamic(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_constrained_trunc__qnan_nsub__dynamic_dynamic(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2:[0-9]+]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf sub norm) float @llvm.experimental.constrained.trunc.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.trunc.f32(float %arg, metadata !"fpexcept.strict") strictfp
@@ -358,9 +358,9 @@ define float @ret_constrained_trunc__qnan_nsub__dynamic_dynamic(float nofpclass(
 }
 
 define float @ret_constrained_rint_dynamic__qnan_nsub__dynamic_dynamic(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(dynamic) {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic__qnan_nsub__dynamic_dynamic(
+; CHECK-LABEL: define nofpclass(snan inf sub pnorm) float @ret_constrained_rint_dynamic__qnan_nsub__dynamic_dynamic(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -368,9 +368,9 @@ define float @ret_constrained_rint_dynamic__qnan_nsub__dynamic_dynamic(float nof
 }
 
 define float @ret_constrained_rint_downward__qnan_nsub__ieee_daz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: define float @ret_constrained_rint_downward__qnan_nsub__ieee_daz(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_rint_downward__qnan_nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -378,9 +378,9 @@ define float @ret_constrained_rint_downward__qnan_nsub__ieee_daz(float nofpclass
 }
 
 define float @ret_constrained_rint_dynamic__qnan_nsub__ieee_daz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|preservesign) {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic__qnan_nsub__ieee_daz(
+; CHECK-LABEL: define nofpclass(snan inf pzero sub pnorm) float @ret_constrained_rint_dynamic__qnan_nsub__ieee_daz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf pzero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
@@ -388,9 +388,9 @@ define float @ret_constrained_rint_dynamic__qnan_nsub__ieee_daz(float nofpclass(
 }
 
 define float @ret_constrained_rint_downward__qnan_nsub__ieee_dapz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|positivezero) {
-; CHECK-LABEL: define float @ret_constrained_rint_downward__qnan_nsub__ieee_dapz(
+; CHECK-LABEL: define nofpclass(snan inf nzero sub pnorm) float @ret_constrained_rint_downward__qnan_nsub__ieee_dapz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3:[0-9]+]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf nzero sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.downward", metadata !"fpexcept.strict") strictfp
@@ -398,9 +398,9 @@ define float @ret_constrained_rint_downward__qnan_nsub__ieee_dapz(float nofpclas
 }
 
 define float @ret_constrained_rint_dynamic__qnan_nsub__ieee_dapz(float nofpclass(snan inf zero psub norm) %arg) strictfp denormal_fpenv(ieee|positivezero) {
-; CHECK-LABEL: define float @ret_constrained_rint_dynamic__qnan_nsub__ieee_dapz(
+; CHECK-LABEL: define nofpclass(snan inf sub pnorm) float @ret_constrained_rint_dynamic__qnan_nsub__ieee_dapz(
 ; CHECK-SAME: float nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
+; CHECK-NEXT:    [[RESULT:%.*]] = call nofpclass(snan inf sub pnorm) float @llvm.experimental.constrained.rint.f32(float nofpclass(snan inf zero psub norm) [[ARG]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR5]]
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %result = call float @llvm.experimental.constrained.rint.f32(float %arg, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp

@@ -623,8 +623,8 @@ public:
                                        RoundingMode RM, DenormalMode DstMode,
                                        DenormalMode SrcMode);
 
-  /// Propagate known class for rounding intrinsics (rint, nearbyint, round,
-  /// roundeven). \p IsMultiUnitFPType if this is for a multi-unit
+  /// Propagate known class for constrained rint/nearbyint with a dynamic
+  /// rounding mode. \p IsMultiUnitFPType if this is for a multi-unit
   /// floating-point type.
   LLVM_ABI static KnownFPClass roundToIntegral(const KnownFPClass &Src,
                                                bool IsMultiUnitFPType,
