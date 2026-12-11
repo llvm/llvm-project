@@ -298,3 +298,83 @@ end subroutine
 ! CHECK: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcallerEa") fortran_attrs<target>
 ! CHECK: %[[EXTENT:.*]]:2 = hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QMcall_ifaceFconsumeEextent") fortran_attrs<target>
 ! CHECK: fir.load %[[EXTENT]]#0
+
+subroutine loc_of_internal_dummy()
+  integer :: a(10), unrelated, pointee
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  a = 1
+  call set_ptr(a(5))
+  print *, a, unrelated, pointee
+contains
+  subroutine set_ptr(v)
+    integer :: v
+    ptr = loc(v)
+  end subroutine
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_internal_dummy()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_internal_dummyEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_internal_dummyEunrelated") :
+
+subroutine loc_of_statement_function_dummy()
+  integer :: a(10), unrelated, v, pointee
+  integer(8) :: ptr, addr
+  pointer(ptr, pointee)
+  addr(v) = loc(v)
+  a = 1
+  ptr = addr(a(5))
+  print *, a, unrelated, pointee
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_statement_function_dummy()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_statement_function_dummyEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_statement_function_dummyEunrelated") :
+
+subroutine loc_of_forwarded_dummy()
+  integer :: a(10), unrelated, pointee
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  a = 1
+  unrelated = 0
+  call forward(other=unrelated, v=a(5))
+  print *, a, unrelated, pointee
+contains
+  subroutine forward(v, other)
+    integer :: v, other
+    call set_ptr(v)
+    print *, other
+  end subroutine
+  subroutine set_ptr(v)
+    integer :: v
+    ptr = loc(v)
+  end subroutine
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_forwarded_dummy()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_forwarded_dummyEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_forwarded_dummyEunrelated") :
+
+subroutine loc_of_vector_subscripted_actuals()
+  integer :: a(10), b(10), pointee
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  a = 1
+  b = 2
+  call take_array(b([1, 3]))
+  call take_element(a([1, 3]))
+  print *, a, b, pointee
+contains
+  subroutine take_array(v)
+    integer, intent(in) :: v(:)
+    ptr = loc(v(1))
+  end subroutine
+  impure elemental subroutine take_element(v)
+    integer, intent(in) :: v
+    ptr = loc(v)
+  end subroutine
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_vector_subscripted_actuals()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_vector_subscripted_actualsEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_vector_subscripted_actualsEb") :
