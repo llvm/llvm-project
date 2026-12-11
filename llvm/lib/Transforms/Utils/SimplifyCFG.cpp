@@ -4308,8 +4308,6 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
           (SawVectorOp ? BranchFoldToCommonDestVectorMultiplier : 1))
     return false;
 
-  // Ok, we have the budget. Perform the transformation. Fold into a single
-  // predecessor: the caller is expected to revisit BB for the remaining ones.
   auto *PBI = cast<CondBrInst>(Preds.front()->getTerminator());
   return performBranchToCommonDestFolding(BI, PBI, MSSAU, TTI);
 }
