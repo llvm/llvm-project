@@ -311,7 +311,7 @@ define float @test_add_rn_f(float %a, float %b) #0 {
 }
 ; CHECK-LABEL: @test_add_rn_f_ftz
 define float @test_add_rn_f_ftz(float %a, float %b) #0 {
-; CHECK: call float @llvm.nvvm.fadd.ftz.f32(float %a, float %b, /* rnd=rn */ i32 1)
+; CHECK: call float @llvm.nvvm.fadd.ftz.f32(float %a, float %b, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
   %ret = call float @llvm.nvvm.fadd.ftz.f32(float %a, float %b, /* rnd=rn */ i32 1)
   ret float %ret
 }
@@ -330,7 +330,7 @@ define float @test_mul_rn_f(float %a, float %b) #0 {
 }
 ; CHECK-LABEL: @test_mul_rn_f_ftz
 define float @test_mul_rn_f_ftz(float %a, float %b) #0 {
-; CHECK: call float @llvm.nvvm.fmul.ftz.f32(float %a, float %b, /* rnd=rn */ i32 1)
+; CHECK: call float @llvm.nvvm.fmul.ftz.f32(float %a, float %b, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
   %ret = call float @llvm.nvvm.fmul.ftz.f32(float %a, float %b, /* rnd=rn */ i32 1)
   ret float %ret
 }

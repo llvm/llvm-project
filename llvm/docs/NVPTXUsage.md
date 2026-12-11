@@ -1836,20 +1836,20 @@ vectors is added to `%c` to produce the return.
 This is an overloaded intrinsic of the form:
 
 ```llvm
-declare <ty> @llvm.nvvm.fadd{.ftz}{.sat}.<suffix>(<ty> %a, <ty> %b, i32 immarg %flag_fp_rnd_mode)
+declare <ty> @llvm.nvvm.fadd{.ftz}{.sat}.<suffix>(<ty> %a, <ty> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
 ```
 
 where '`<suffix>`' is the mangled suffix of the overloaded type '`<ty>`' and the
 '`.ftz`' and '`.sat`' modifiers are optional. The supported variants are:
 
 ```llvm
-declare half         @llvm.nvvm.fadd{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %flag_fp_rnd_mode)
-declare <2 x half>   @llvm.nvvm.fadd{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %flag_fp_rnd_mode)
-declare bfloat       @llvm.nvvm.fadd.bf16(bfloat %a, bfloat %b, i32 immarg %flag_fp_rnd_mode)
-declare <2 x bfloat> @llvm.nvvm.fadd.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %flag_fp_rnd_mode)
-declare float        @llvm.nvvm.fadd{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %flag_fp_rnd_mode)
-declare <2 x float>  @llvm.nvvm.fadd{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %flag_fp_rnd_mode)
-declare double       @llvm.nvvm.fadd.f64(double %a, double %b, i32 immarg %flag_fp_rnd_mode)
+declare half         @llvm.nvvm.fadd{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare <2 x half>   @llvm.nvvm.fadd{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare bfloat       @llvm.nvvm.fadd.bf16(bfloat %a, bfloat %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare <2 x bfloat> @llvm.nvvm.fadd.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare float        @llvm.nvvm.fadd{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare <2 x float>  @llvm.nvvm.fadd{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare double       @llvm.nvvm.fadd.f64(double %a, double %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
 ```
 
 ##### Overview:
@@ -1862,6 +1862,18 @@ name. They correspond directly to the `add` PTX instruction.
 
 `%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
+
+`%contractable` may be true only with the `rn` rounding mode. A contractable
+'`llvm.nvvm.fadd.*`' call is subject to the same contraction rules as
+an `fadd` instruction: when the call has the `contract` fast-math flag, or the
+target allows floating-point contraction, it may be fused with another
+contractable '`llvm.nvvm.fadd.*`' or '`llvm.nvvm.fmul.*`' call, keeping the
+'`.ftz`' modifier. When `%contractable` is false the result is always rounded
+on its own. Calls that omit `%contractable` are upgraded with it set to false.
+When contraction is allowed, the NVPTX backend fuses a contractable
+multiplication that feeds a contractable addition into `fma`, and emits the
+remaining contractable operations without a rounding modifier so that `ptxas`
+may fuse them.
 
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
 zero.
@@ -1902,20 +1914,20 @@ PTX instruction. The supported combinations are:
 This is an overloaded intrinsic of the form:
 
 ```llvm
-declare <ty> @llvm.nvvm.fmul{.ftz}{.sat}.<suffix>(<ty> %a, <ty> %b, i32 immarg %flag_fp_rnd_mode)
+declare <ty> @llvm.nvvm.fmul{.ftz}{.sat}.<suffix>(<ty> %a, <ty> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
 ```
 
 where '`<suffix>`' is the mangled suffix of the overloaded type '`<ty>`' and the
 '`.ftz`' and '`.sat`' modifiers are optional. The supported variants are:
 
 ```llvm
-declare half         @llvm.nvvm.fmul{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %flag_fp_rnd_mode)
-declare <2 x half>   @llvm.nvvm.fmul{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %flag_fp_rnd_mode)
-declare bfloat       @llvm.nvvm.fmul.bf16(bfloat %a, bfloat %b, i32 immarg %flag_fp_rnd_mode)
-declare <2 x bfloat> @llvm.nvvm.fmul.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %flag_fp_rnd_mode)
-declare float        @llvm.nvvm.fmul{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %flag_fp_rnd_mode)
-declare <2 x float>  @llvm.nvvm.fmul{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %flag_fp_rnd_mode)
-declare double       @llvm.nvvm.fmul.f64(double %a, double %b, i32 immarg %flag_fp_rnd_mode)
+declare half         @llvm.nvvm.fmul{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare <2 x half>   @llvm.nvvm.fmul{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare bfloat       @llvm.nvvm.fmul.bf16(bfloat %a, bfloat %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare <2 x bfloat> @llvm.nvvm.fmul.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare float        @llvm.nvvm.fmul{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare <2 x float>  @llvm.nvvm.fmul{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
+declare double       @llvm.nvvm.fmul.f64(double %a, double %b, i32 immarg %flag_fp_rnd_mode, i1 immarg %contractable)
 ```
 
 ##### Overview:
@@ -1928,6 +1940,18 @@ intrinsic name. They correspond directly to the `mul` PTX instruction.
 
 `%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
+
+`%contractable` may be true only with the `rn` rounding mode. A contractable
+'`llvm.nvvm.fmul.*`' call is subject to the same contraction rules as
+an `fmul` instruction: when the call has the `contract` fast-math flag, or the
+target allows floating-point contraction, it may be fused with another
+contractable '`llvm.nvvm.fadd.*`' or '`llvm.nvvm.fmul.*`' call, keeping the
+'`.ftz`' modifier. When `%contractable` is false the result is always rounded
+on its own. Calls that omit `%contractable` are upgraded with it set to false.
+When contraction is allowed, the NVPTX backend fuses a contractable
+multiplication that feeds a contractable addition into `fma`, and emits the
+remaining contractable operations without a rounding modifier so that `ptxas`
+may fuse them.
 
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
 zero.

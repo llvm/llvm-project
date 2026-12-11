@@ -547,7 +547,7 @@ define double @test_2_times_nan_rz_d() {
 
 define float @test_2_times_nan_rm_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rm_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rm */ i32 3)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rm */ i32 3, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rm */ i32 3)
@@ -556,7 +556,7 @@ define float @test_2_times_nan_rm_f() {
 
 define float @test_2_times_nan_rn_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rn_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rn */ i32 1)
@@ -565,7 +565,7 @@ define float @test_2_times_nan_rn_f() {
 
 define float @test_2_times_nan_rp_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rp_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rp */ i32 2)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rp */ i32 2, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rp */ i32 2)
@@ -574,7 +574,7 @@ define float @test_2_times_nan_rp_f() {
 
 define float @test_2_times_nan_rz_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rz */ i32 0)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rz */ i32 0, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rz */ i32 0)
@@ -583,7 +583,7 @@ define float @test_2_times_nan_rz_f() {
 
 define float @test_2_times_nan_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rm_ftz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rm */ i32 3)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rm */ i32 3, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.ftz.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rm */ i32 3)
@@ -592,7 +592,7 @@ define float @test_2_times_nan_rm_ftz_f() {
 
 define float @test_2_times_nan_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rn_ftz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.ftz.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rn */ i32 1)
@@ -601,7 +601,7 @@ define float @test_2_times_nan_rn_ftz_f() {
 
 define float @test_2_times_nan_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rp_ftz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rp */ i32 2)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rp */ i32 2, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.ftz.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rp */ i32 2)
@@ -610,7 +610,7 @@ define float @test_2_times_nan_rp_ftz_f() {
 
 define float @test_2_times_nan_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_2_times_nan_rz_ftz_f() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rz */ i32 0)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmul.ftz.f32(float 2.000000e+00, float +nan(0x3A2220), /* rnd=rz */ i32 0, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %res = call float @llvm.nvvm.fmul.ftz.f32(float 2.0, float 0x7FFF444400000000, /* rnd=rz */ i32 0)
@@ -619,7 +619,7 @@ define float @test_2_times_nan_rz_ftz_f() {
 
 define half @test_2_times_nan_rn_f16() {
 ; CHECK-LABEL: define half @test_2_times_nan_rn_f16() {
-; CHECK-NEXT:    [[RES:%.*]] = call half @llvm.nvvm.fmul.f16(half 2.000000e+00, half +qnan, /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[RES:%.*]] = call half @llvm.nvvm.fmul.f16(half 2.000000e+00, half +qnan, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret half [[RES]]
 ;
   %res = call half @llvm.nvvm.fmul.f16(half 2.0, half 0xH7E00, /* rnd=rn */ i32 1)
@@ -628,7 +628,7 @@ define half @test_2_times_nan_rn_f16() {
 
 define bfloat @test_2_times_nan_rn_bf16() {
 ; CHECK-LABEL: define bfloat @test_2_times_nan_rn_bf16() {
-; CHECK-NEXT:    [[RES:%.*]] = call bfloat @llvm.nvvm.fmul.bf16(bfloat 2.000000e+00, bfloat +qnan, /* rnd=rn */ i32 1)
+; CHECK-NEXT:    [[RES:%.*]] = call bfloat @llvm.nvvm.fmul.bf16(bfloat 2.000000e+00, bfloat +qnan, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 ; CHECK-NEXT:    ret bfloat [[RES]]
 ;
   %res = call bfloat @llvm.nvvm.fmul.bf16(bfloat 2.0, bfloat 0xR7FC0, /* rnd=rn */ i32 1)

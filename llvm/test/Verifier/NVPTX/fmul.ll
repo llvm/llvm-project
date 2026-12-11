@@ -42,3 +42,17 @@ define void @test_fmul_unsupported(half %h, bfloat %bf, <2 x float> %v2f32, <4 x
 
   ret void
 }
+
+define void @test_fmul_contractable(float %a) {
+  ; CHECK: llvm.nvvm.fmul can only be contractable with rounding mode rn
+  call float @llvm.nvvm.fmul.f32(float %a, float %a, i32 0, i1 true)
+
+  ; CHECK: llvm.nvvm.fmul.ftz can only be contractable with rounding mode rn
+  call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, i32 3, i1 true)
+
+  ; CHECK-NOT: can only be contractable
+  call float @llvm.nvvm.fmul.f32(float %a, float %a, i32 1, i1 true)
+  call float @llvm.nvvm.fmul.f32(float %a, float %a, i32 0, i1 false)
+
+  ret void
+}

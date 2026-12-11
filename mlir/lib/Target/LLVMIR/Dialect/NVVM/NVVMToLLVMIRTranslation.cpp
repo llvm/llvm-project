@@ -511,20 +511,21 @@ static void lowerFloatBinaryOpToLLVMIR(const llvm::Intrinsic::ID (&ids)[2][2],
   llvm::Intrinsic::ID id = ids[isFTZ][isSat];
   llvm::Value *rnd = builder.getInt32(
       static_cast<int>(getLLVMRoundingModeForFPArith(rndMode)));
+  llvm::Value *contractable = builder.getFalse();
 
   // For f64 vectors, and f32 vectors with saturation, we need to scalarize
   // the intrinsic call.
   llvm::Type *scalarTypeLLVM = opTypeLLVM->getScalarType();
   if (opTypeLLVM->isVectorTy() && (scalarTypeLLVM->isDoubleTy() ||
                                    (isSat && scalarTypeLLVM->isFloatTy()))) {
-    mt.mapValue(res, createScalarizedIntrinsicCall(builder, id, opTypeLLVM,
-                                                   {argLHS, argRHS, rnd},
-                                                   scalarTypeLLVM));
+    mt.mapValue(res, createScalarizedIntrinsicCall(
+                         builder, id, opTypeLLVM,
+                         {argLHS, argRHS, rnd, contractable}, scalarTypeLLVM));
     return;
   }
 
-  mt.mapValue(
-      res, createIntrinsicCall(builder, id, opTypeLLVM, {argLHS, argRHS, rnd}));
+  mt.mapValue(res, createIntrinsicCall(builder, id, opTypeLLVM,
+                                       {argLHS, argRHS, rnd, contractable}));
 }
 
 void NVVM::AddFOp::lowerAddFToLLVMIR(llvm::Value *argLHS, llvm::Value *argRHS,

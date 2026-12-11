@@ -275,7 +275,7 @@ __device__ void nvvm_math(float f1, float f2, double d1, double d2) {
   float t3 = __nvvm_sqrt_rn_f(f1);
 // CHECK: call float @llvm.nvvm.rcp.rn.f
   float t4 = __nvvm_rcp_rn_f(f2);
-// CHECK: call float @llvm.nvvm.fadd.f32({{.*}}i32 1)
+// CHECK: call float @llvm.nvvm.fadd.f32({{.*}}i32 1, {{.*}}i1 false)
   float t5 = __nvvm_add_rn_f(f1, f2);
 
 // CHECK: call double @llvm.nvvm.fmax.d
@@ -1706,21 +1706,21 @@ __device__ void nvvm_min_max_sm86() {
 
 // CHECK-LABEL: nvvm_add_fma_f32_sat
 __device__ void nvvm_add_fma_f32_sat() {
-  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 1)
+  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_add_rn_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 1)
+  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_add_rn_ftz_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 0)
+  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 0, {{.*}}i1 false)
   __nvvm_add_rz_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 0)
+  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 0, {{.*}}i1 false)
   __nvvm_add_rz_ftz_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 3)
+  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 3, {{.*}}i1 false)
   __nvvm_add_rm_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 3)
+  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 3, {{.*}}i1 false)
   __nvvm_add_rm_ftz_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 2)
+  // CHECK: call float @llvm.nvvm.fadd.sat.f32({{.*}}i32 2, {{.*}}i1 false)
   __nvvm_add_rp_sat_f(1.0f, 2.0f);
-  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 2)
+  // CHECK: call float @llvm.nvvm.fadd.ftz.sat.f32({{.*}}i32 2, {{.*}}i1 false)
   __nvvm_add_rp_ftz_sat_f(1.0f, 2.0f);
 
   // CHECK: call float @llvm.nvvm.fma.sat.f32({{.*}}i32 1)
@@ -1750,22 +1750,22 @@ __device__ void nvvm_add_fma_f32_sat() {
 
 // CHECK-LABEL: nvvm_add_mul_f16_sat
 __device__ void nvvm_add_mul_f16_sat() {
-  // CHECK: call half @llvm.nvvm.fadd.sat.f16({{.*}}i32 1)
+  // CHECK: call half @llvm.nvvm.fadd.sat.f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_add_rn_sat_f16(F16, F16_2);
-  // CHECK: call half @llvm.nvvm.fadd.ftz.sat.f16({{.*}}i32 1)
+  // CHECK: call half @llvm.nvvm.fadd.ftz.sat.f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_add_rn_ftz_sat_f16(F16, F16_2);
-  // CHECK: call <2 x half> @llvm.nvvm.fadd.sat.v2f16({{.*}}i32 1)
+  // CHECK: call <2 x half> @llvm.nvvm.fadd.sat.v2f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_add_rn_sat_v2f16(F16X2, F16X2_2);
-  // CHECK: call <2 x half> @llvm.nvvm.fadd.ftz.sat.v2f16({{.*}}i32 1)
+  // CHECK: call <2 x half> @llvm.nvvm.fadd.ftz.sat.v2f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_add_rn_ftz_sat_v2f16(F16X2, F16X2_2);
 
-  // CHECK: call half @llvm.nvvm.fmul.sat.f16({{.*}}i32 1)
+  // CHECK: call half @llvm.nvvm.fmul.sat.f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_mul_rn_sat_f16(F16, F16_2);
-  // CHECK: call half @llvm.nvvm.fmul.ftz.sat.f16({{.*}}i32 1)
+  // CHECK: call half @llvm.nvvm.fmul.ftz.sat.f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_mul_rn_ftz_sat_f16(F16, F16_2);
-  // CHECK: call <2 x half> @llvm.nvvm.fmul.sat.v2f16({{.*}}i32 1)
+  // CHECK: call <2 x half> @llvm.nvvm.fmul.sat.v2f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_mul_rn_sat_v2f16(F16X2, F16X2_2);
-  // CHECK: call <2 x half> @llvm.nvvm.fmul.ftz.sat.v2f16({{.*}}i32 1)
+  // CHECK: call <2 x half> @llvm.nvvm.fmul.ftz.sat.v2f16({{.*}}i32 1, {{.*}}i1 false)
   __nvvm_mul_rn_ftz_sat_v2f16(F16X2, F16X2_2);
   
   // CHECK: ret void

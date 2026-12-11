@@ -2077,7 +2077,7 @@ multiclass F_MATH_2<string OpcStr, RegTyInfo t, Intrinsic IntOP, list<Predicate>
 multiclass F_MATH_2_RND_TY<string OpcStr, RegTyInfo t, Intrinsic IntOP,
                            TImmLeaf rnd, list<Predicate> Preds = []> {
   def NAME : BasicNVPTXInst<(outs t.RC:$dst), (ins t.SrcOp:$src0, t.SrcOp:$src1), OpcStr>;
-  def : Pat<(t.Ty (IntOP t.Ty:$src0, t.Ty:$src1, rnd)),
+  def : Pat<(t.Ty (IntOP t.Ty:$src0, t.Ty:$src1, rnd, timm)),
             (!cast<Instruction>(NAME) t.InOp:$src0, t.InOp:$src1)>, Requires<Preds>;
 }
 
@@ -2085,7 +2085,7 @@ multiclass F_MATH_2_RNDOP_TY<string OpcStr, RegTyInfo t, Intrinsic IntOP,
                              list<Predicate> Preds = []> {
   def NAME : BasicFlagsNVPTXInst<(outs t.RC:$dst),
         (ins t.SrcOp:$src0, t.SrcOp:$src1), (ins FPRoundingMode:$rnd), OpcStr>;
-  def : Pat<(t.Ty (IntOP t.Ty:$src0, t.Ty:$src1, timm:$rnd)),
+  def : Pat<(t.Ty (IntOP t.Ty:$src0, t.Ty:$src1, timm:$rnd, timm)),
             (!cast<Instruction>(NAME) t.InOp:$src0, t.InOp:$src1, $rnd)>, Requires<Preds>;
 }
 
@@ -2363,9 +2363,9 @@ let Predicates = [hasFP16x2MixedPrecisionSupport] in
 
     // The cvt packs its first argument into the upper half of the result.
     def : Pat<(CvtOp (extractelt_only_for_cvt
-                       (MulOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm), 1),
+                       (MulOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm, timm), 1),
                      (extractelt_only_for_cvt
-                       (MulOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm), 0),
+                       (MulOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm, timm), 0),
                      /*pzo=*/0),
               (Inst $a, $b)>;
   }
@@ -2764,7 +2764,7 @@ foreach rnd = FPRoundingModes in {
         BasicNVPTXInst<(outs B32:$dst), (ins B16:$a, B32:$b),
           StrJoin<".", ["add", rnd, sat, "f32", type.LLVMName]>.ret, [(set f32:$dst,
            (!cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fadd", sat]>.ret) (f32 (fpextend type:$a)),
-             f32:$b, rnd_imm))]>, Requires<[SM100]>;
+             f32:$b, rnd_imm, timm))]>, Requires<[SM100]>;
 
   let Predicates = [hasFP16x2MixedPrecisionSupport] in {
     foreach t = [F16X2RT, BF16X2RT] in {
@@ -2775,13 +2775,13 @@ foreach rnd = FPRoundingModes in {
       defvar Inst = !cast<Instruction>("ADD_" # !toupper(rnd # "_f32x2_" # t.PtxType # "_f32x2"));
 
       def : Pat<(v2f32 (int_nvvm_fadd (fpextend_v2f32_from_packed t.Ty:$a),
-                                      v2f32:$b, rnd_imm)),
+                                      v2f32:$b, rnd_imm, timm)),
                 (Inst $a, $b)>;
 
       def : Pat<(v2f32 (int_nvvm_fadd
                         (fpextend_v2f32_from_lanes t.Ty.ElementType:$a0,
                                                     t.Ty.ElementType:$a1),
-                        v2f32:$b, rnd_imm)),
+                        v2f32:$b, rnd_imm, timm)),
                 (Inst (t.Ty (V2I16toI32 $a0, $a1)), $b)>;
     }
   }
@@ -2827,9 +2827,9 @@ let Predicates = [hasFP16x2MixedPrecisionSupport] in
 
     // The cvt packs its first argument into the upper half of the result.
     def : Pat<(CvtOp (extractelt_only_for_cvt
-                       (AddOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm), 1),
+                       (AddOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm, timm), 1),
                      (extractelt_only_for_cvt
-                       (AddOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm), 0),
+                       (AddOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm, timm), 0),
                      /*pzo=*/0),
               (Inst $a, $b)>;
   }
@@ -2881,12 +2881,68 @@ foreach ftz = ["", "ftz"] in
     def StrJoin<"_", ["SUB", !toupper(ftz), !toupper(sat), "F32"]>.ret :
       BasicFlagsNVPTXInst<(outs B32:$dst), (ins B32:$a, B32:$b), (ins FPRoundingMode:$rnd),
         StrJoin<".", ["sub.${rnd}", ftz, sat, "f32"]>.ret, [(set f32:$dst,
-          (add_intrin f32:$a, (f32 (fneg f32:$b)), timm:$rnd))]>;
+          (add_intrin f32:$a, (f32 (fneg f32:$b)), timm:$rnd, timm))]>;
   }
 
 def SUB_F64 : BasicFlagsNVPTXInst<(outs B64:$dst), (ins B64:$a, B64:$b),
     (ins FPRoundingMode:$rnd), "sub.${rnd}.f64",
-    [(set f64:$dst, (int_nvvm_fadd f64:$a, (f64 (fneg f64:$b)), timm:$rnd))]>;
+    [(set f64:$dst, (int_nvvm_fadd f64:$a, (f64 (fneg f64:$b)), timm:$rnd, timm))]>;
+
+// Contractable fadd and fmul.
+//
+// A contractable call follows the contraction rules of an fadd or fmul
+// instruction. When contraction is allowed it is printed without a rounding
+// modifier, like those instructions, so that ptxas may fuse it, and an fmul
+// with a single use that feeds an fadd is fused into fma here. Otherwise the
+// patterns above print .rn.
+def fp_contractable : TImmLeaf<i1, [{ return Imm; }]>;
+
+class ContractableFPArith<Intrinsic intr>
+    : PatFrag<(ops node:$a, node:$b),
+              (intr node:$a, node:$b, fp_rnd_rn_imm, fp_contractable), [{
+  return allowFMA() || N->getFlags().hasAllowContract();
+}]>;
+
+class SingleUse<SDPatternOperator op>
+    : PatFrag<(ops node:$a, node:$b), (op node:$a, node:$b), [{
+  return N->hasOneUse();
+}]>;
+
+foreach ftz = ["", "_ftz"] in {
+  defvar ftz_flag = !if(!eq(ftz, ""), NoFTZ, FTZ);
+  defvar add_c = ContractableFPArith<!cast<Intrinsic>("int_nvvm_fadd" # ftz)>;
+  defvar mul_c = ContractableFPArith<!cast<Intrinsic>("int_nvvm_fmul" # ftz)>;
+
+  let AddedComplexity = 2 in {
+    def : Pat<(f32 (add_c f32:$a, f32:$b)),
+              (FADDf32 reg_or_fpimm:$a, reg_or_fpimm:$b, ftz_flag)>;
+    def : Pat<(f32 (mul_c f32:$a, f32:$b)),
+              (FMULf32 reg_or_fpimm:$a, reg_or_fpimm:$b, ftz_flag)>;
+  }
+  let AddedComplexity = 3 in
+    def : Pat<(f32 (add_c f32:$a, (fneg f32:$b))),
+              (FSUBf32 reg_or_fpimm:$a, reg_or_fpimm:$b, ftz_flag)>;
+  let AddedComplexity = 4 in
+    def : Pat<(f32 (add_c (f32 (SingleUse<mul_c> f32:$a, f32:$b)), f32:$c)),
+              (FMA_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, reg_or_fpimm:$c,
+                       ftz_flag)>;
+}
+
+defvar fadd_f64_c = ContractableFPArith<int_nvvm_fadd>;
+defvar fmul_f64_c = ContractableFPArith<int_nvvm_fmul>;
+let AddedComplexity = 2 in {
+  def : Pat<(f64 (fadd_f64_c f64:$a, f64:$b)),
+            (FADDf64 reg_or_fpimm:$a, reg_or_fpimm:$b)>;
+  def : Pat<(f64 (fmul_f64_c f64:$a, f64:$b)),
+            (FMULf64 reg_or_fpimm:$a, reg_or_fpimm:$b)>;
+}
+let AddedComplexity = 3 in
+  def : Pat<(f64 (fadd_f64_c f64:$a, (fneg f64:$b))),
+            (FSUBf64 reg_or_fpimm:$a, reg_or_fpimm:$b)>;
+let AddedComplexity = 4 in
+  def : Pat<(f64 (fadd_f64_c (f64 (SingleUse<fmul_f64_c> f64:$a, f64:$b)),
+                             f64:$c)),
+            (FMA_F64 reg_or_fpimm:$a, reg_or_fpimm:$b, reg_or_fpimm:$c)>;
 
 // Mixed Precision
 
@@ -2899,7 +2955,7 @@ foreach rnd = FPRoundingModes in {
         BasicNVPTXInst<(outs B32:$dst), (ins B16:$a, B32:$b),
           StrJoin<".", ["sub", rnd, sat, "f32", type.LLVMName]>.ret, [(set f32:$dst,
            (!cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fadd", sat]>.ret) (f32 (fpextend type:$a)),
-             (f32 (fneg f32:$b)), rnd_imm))]>, Requires<[SM100]>;
+             (f32 (fneg f32:$b)), rnd_imm, timm))]>, Requires<[SM100]>;
 
   let Predicates = [hasFP16x2MixedPrecisionSupport] in {
     foreach t = [F16X2RT, BF16X2RT] in {
