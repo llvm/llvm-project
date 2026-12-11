@@ -160,9 +160,9 @@ void Preprocessor::EnterMacro(Token &Tok, SourceLocation ILEnd,
 /// EnterTokenStream - Add a "macro" context to the top of the include stack,
 /// which will cause the lexer to start returning the specified tokens.
 ///
-/// If DisableMacroExpansion is true, tokens lexed from the token stream will
-/// not be subject to further macro expansion.  Otherwise, these tokens will
-/// be re-macro-expanded when/if expansion is enabled.
+/// If \p Mode is not TokenStreamMode::AllowMacroExpansion, tokens lexed from
+/// the token stream will not be subject to further macro expansion.  Otherwise,
+/// these tokens will be re-macro-expanded when/if expansion is enabled.
 ///
 /// If OwnsTokens is false, this method assumes that the specified stream of
 /// tokens has a permanent owner somewhere, so they do not need to be copied.
@@ -170,11 +170,11 @@ void Preprocessor::EnterMacro(Token &Tok, SourceLocation ILEnd,
 /// must be freed.
 ///
 void Preprocessor::EnterTokenStream(const Token *Toks, unsigned NumToks,
-                                    bool DisableMacroExpansion, bool OwnsTokens,
-                                    bool IsReinject) {
+                                    TokenStreamMode Mode, bool OwnsTokens) {
   if (InCachingLexMode()) {
     if (CachedLexPos < CachedTokens.size()) {
-      assert(IsReinject && "new tokens in the middle of cached stream");
+      assert(Mode == TokenStreamMode::Reinject &&
+             "new tokens in the middle of cached stream");
       // We're entering tokens into the middle of our cached token stream. We
       // can't represent that, so just insert the tokens into the buffer.
       CachedTokens.insert(CachedTokens.begin() + CachedLexPos,
@@ -187,13 +187,15 @@ void Preprocessor::EnterTokenStream(const Token *Toks, unsigned NumToks,
     // New tokens are at the end of the cached token sequnece; insert the
     // token stream underneath the caching lexer.
     ExitCachingLexMode();
-    EnterTokenStream(Toks, NumToks, DisableMacroExpansion, OwnsTokens,
-                     IsReinject);
+    EnterTokenStream(Toks, NumToks, Mode, OwnsTokens);
     EnterCachingLexMode();
     return;
   }
 
   // Create a macro expander to expand from the specified token stream.
+  const bool DisableMacroExpansion =
+      Mode != TokenStreamMode::AllowMacroExpansion;
+  const bool IsReinject = Mode == TokenStreamMode::Reinject;
   std::unique_ptr<TokenLexer> TokLexer;
   if (NumCachedTokenLexers == 0) {
     TokLexer = std::make_unique<TokenLexer>(

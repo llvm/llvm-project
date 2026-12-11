@@ -895,8 +895,7 @@ struct UnknownPragmaHandler : public PragmaHandler {
       auto Toks = std::make_unique<Token[]>(1);
       Toks[0] = PragmaTok;
       PP.EnterTokenStream(std::move(Toks), /*NumToks=*/1,
-                          /*DisableMacroExpansion=*/false,
-                          /*IsReinject=*/false);
+                          TokenStreamMode::AllowMacroExpansion);
       PP.Lex(PragmaTok);
     }
 
