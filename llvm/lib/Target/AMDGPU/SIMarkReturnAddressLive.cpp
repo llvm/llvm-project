@@ -5,6 +5,12 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Model the return address as live at returns and tail calls after prologue
+/// and epilogue insertion so late passes can avoid clobbering it.
+///
+//===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
@@ -18,8 +24,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "si-mark-return-address-live"
 
-// SI_RETURN hides the use of the ABI return address during register
-// allocation. Once PEI has finished, model the use so late passes can see it.
 static bool markReturnAddressLive(MachineFunction &MF) {
   if (MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction() ||
       !MF.getRegInfo().tracksLiveness())
@@ -33,7 +37,11 @@ static bool markReturnAddressLive(MachineFunction &MF) {
   SmallVector<MachineBasicBlock *> Worklist;
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB.terminators()) {
-      if (MI.getOpcode() != AMDGPU::SI_RETURN)
+      // A tail call passes the current return address on to the callee.
+      // Chain calls never return and do not need it.
+      unsigned Opcode = MI.getOpcode();
+      if (Opcode != AMDGPU::SI_RETURN && Opcode != AMDGPU::SI_TCRETURN &&
+          Opcode != AMDGPU::SI_TCRETURN_GFX)
         continue;
       if (!MI.readsRegister(ReturnAddr, /*TRI=*/nullptr))
         MachineInstrBuilder(MF, &MI).addReg(ReturnAddr, RegState::Implicit);
@@ -58,7 +66,7 @@ static bool markReturnAddressLive(MachineFunction &MF) {
     LiveRegs.clear();
     LiveRegs.addLiveOutsNoPristines(MBB);
     for (MachineInstr &MI : reverse(MBB)) {
-      // The restore may have been marked dead while SI_RETURN hid its use.
+      // The restore may have been marked dead before the exit used the pair.
       for (MachineOperand &MO : mi_bundle_ops(MI))
         if (MO.isReg() && MO.isDead() && IsLiveReturnAddr(MO))
           MO.setIsDead(false);
