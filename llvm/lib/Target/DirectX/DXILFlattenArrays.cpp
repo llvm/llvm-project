@@ -305,8 +305,7 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
   if (ReplaceThisGEP) {
     unsigned BytesPerElem =
         DL.getTypeAllocSize(Info.RootFlattenedArrayType->getArrayElementType());
-    assert(isPowerOf2_32(BytesPerElem) &&
-           "Bytes per element should be a power of 2");
+    assert(BytesPerElem && "Array elements must have nonzero size");
 
     // Compute the 32-bit index for this flattened GEP from the constant and
     // variable byte offsets in the GEPInfo
@@ -329,7 +328,10 @@ bool DXILFlattenArraysVisitor::visitGetElementPtrInst(GetElementPtrInst &GEP) {
         // Multiplier.
         VI = Builder.CreateMul(VarIndex,
                                Builder.getInt32(Multiplier.getZExtValue()));
-        VI = Builder.CreateLShr(VI, Builder.getInt32(Log2_32(BytesPerElem)));
+        if (isPowerOf2_32(BytesPerElem))
+          VI = Builder.CreateLShr(VI, Builder.getInt32(Log2_32(BytesPerElem)));
+        else
+          VI = Builder.CreateSDiv(VI, Builder.getInt32(BytesPerElem));
       } else
         VI = Builder.CreateMul(
             VarIndex,
