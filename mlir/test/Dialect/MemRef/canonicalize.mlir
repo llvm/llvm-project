@@ -1048,8 +1048,7 @@ func.func @scope_merge_without_terminator() {
 //
 // When we apply the transformation the resulting offset, sizes and strides
 // should come straight from the inputs of the cast.
-// Additionally the folder on extract_strided_metadata should propagate the
-// static information.
+// Canonicalization propagates the static size and stride from the cast source.
 //
 // CHECK-LABEL: func @extract_strided_metadata_of_cast
 //  CHECK-SAME: %[[ARG:.*]]: memref<3x?xi32, strided<[4, ?], offset: ?>>)
