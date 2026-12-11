@@ -15683,7 +15683,7 @@ QualType Sema::CheckAddressOfOperand(ExprResult &OrigOp, SourceLocation OpLoc) {
     // expressions here, but the result of one is always an lvalue anyway.
   }
   PrimaryObject Primary = getPrimaryObject(op);
-  ValueDecl *dcl = Primary.dyn_cast<ValueDecl *>();
+  ValueDecl *dcl = llvm::dyn_cast_if_present<ValueDecl *>(Primary);
 
   if (auto *FD = dyn_cast_or_null<FunctionDecl>(dcl))
     if (!checkAddressOfFunctionIsAvailable(FD, /*Complain=*/true,
@@ -15835,7 +15835,7 @@ QualType Sema::CheckAddressOfOperand(ExprResult &OrigOp, SourceLocation OpLoc) {
                     UnnamedGlobalConstantDecl>(dcl))
       llvm_unreachable("Unknown/unexpected decl type");
   } else if (!getLangOpts().CPlusPlus) {
-    if (auto *CLE = Primary.dyn_cast<CompoundLiteralExpr *>();
+    if (auto *CLE = llvm::dyn_cast_if_present<CompoundLiteralExpr *>(Primary);
         CLE && CLE->getStorageClass() == SC_Register)
       AddressOfError = AO_Register_Compound_Literal;
   }
