@@ -66,33 +66,33 @@ Parser::DeclGroupPtrTy Parser::ParseNamespace(DeclaratorContext Context,
   if (Tok.is(tok::identifier)) {
     Ident = Tok.getIdentifierInfo();
     IdentLoc = ConsumeToken(); // eat the identifier.
-    while (Tok.is(tok::coloncolon)) {
-      auto collectExtraNSs = [&]() {
-        SmallVector<SemaCodeCompletion::NestedNamespaceComponent, 4> Components;
-        Components.reserve(ExtraNSs.size());
-        for (const InnerNamespaceInfo &Info : ExtraNSs)
-          Components.push_back({Info.Ident, Info.InlineLoc.isValid()});
-        return Components;
-      };
 
+    auto collectExtraNSs = [&]() {
+      SmallVector<IdentifierInfo *, 4> Components;
+      Components.reserve(ExtraNSs.size());
+      for (const InnerNamespaceInfo &Info : ExtraNSs)
+        Components.push_back(Info.Ident);
+      return Components;
+    };
+
+    while (Tok.is(tok::coloncolon)) {
       if (NextToken().is(tok::code_completion)) {
-        SourceLocation ColonColonLoc = ConsumeToken();
-        auto Components = collectExtraNSs();
+        ConsumeToken(); // eat '::'
         cutOffParsing();
         Actions.CodeCompletion().CodeCompleteNestedNamespaceName(
-            getCurScope(), IdentLoc, Ident, Components, ColonColonLoc,
+            getCurScope(), IdentLoc, Ident, collectExtraNSs(),
             /*AllowInline=*/true);
         return nullptr;
       }
 
       if (NextToken().is(tok::kw_inline) &&
           GetLookAheadToken(2).is(tok::code_completion)) {
-        SourceLocation ColonColonLoc = ConsumeToken();
-        ConsumeToken();
+        ConsumeToken(); // eat '::'
+        ConsumeToken(); // eat 'inline'
         auto Components = collectExtraNSs();
         cutOffParsing();
         Actions.CodeCompletion().CodeCompleteNestedNamespaceName(
-            getCurScope(), IdentLoc, Ident, Components, ColonColonLoc,
+            getCurScope(), IdentLoc, Ident, collectExtraNSs(),
             /*AllowInline=*/false);
         return nullptr;
       }

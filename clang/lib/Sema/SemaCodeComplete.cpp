@@ -7291,8 +7291,7 @@ void SemaCodeCompletion::CodeCompleteNamespaceDecl(Scope *S) {
 
 void SemaCodeCompletion::CodeCompleteNestedNamespaceName(
     Scope *S, SourceLocation IdentLoc, IdentifierInfo *Ident,
-    ArrayRef<NestedNamespaceComponent> ExtraNSs, SourceLocation ColonColonLoc,
-    bool AllowInline) {
+    ArrayRef<IdentifierInfo *> ExtraNSs, bool AllowInline) {
   if (!CodeCompleter)
     return;
 
@@ -7313,13 +7312,13 @@ void SemaCodeCompletion::CodeCompleteNestedNamespaceName(
   if (!CurNS)
     return;
 
-  for (const NestedNamespaceComponent &Info : ExtraNSs) {
-    if (!Info.Ident)
+  for (const auto *ExtraIdent : ExtraNSs) {
+    if (!ExtraIdent)
       return;
 
     NamespaceDecl *NextNS = nullptr;
     for (NamespaceDecl *Redecl : CurNS->redecls()) {
-      DeclContextLookupResult Found = Redecl->lookup(Info.Ident);
+      DeclContextLookupResult Found = Redecl->lookup(ExtraIdent);
       for (NamedDecl *ND : Found) {
         if (auto *NS = dyn_cast<NamespaceDecl>(ND->getUnderlyingDecl())) {
           NextNS = NS;
