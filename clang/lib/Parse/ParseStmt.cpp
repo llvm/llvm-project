@@ -776,7 +776,7 @@ Parser::ParseLabeledStatement(ParsedAttributes &Attrs,
 
   // The label may have no statement following it
   if (SubStmt.isUnset() && Tok.is(tok::r_brace)) {
-    DiagnoseLabelAtEndOfCompoundStatement();
+    DiagnoseLabelFollowedByRBrace(StmtCtx, LabelKind::Identifier);
     SubStmt = Actions.ActOnNullStmt(ColonLoc);
   }
 
@@ -939,7 +939,7 @@ Parser::ParseCaseStatement(ParsedStmtContext StmtCtx, bool MissingCase,
   if (Tok.is(tok::r_brace)) {
     // "switch (X) { case 4: }", is valid and is treated as if label was
     // followed by a null statement.
-    DiagnoseLabelAtEndOfCompoundStatement();
+    DiagnoseLabelFollowedByRBrace(StmtCtx, LabelKind::Case);
     SubStmt = Actions.ActOnNullStmt(ColonLoc);
   } else {
     SubStmt =
@@ -991,7 +991,7 @@ Parser::ParseDefaultStatement(ParsedStmtContext StmtCtx,
   if (Tok.is(tok::r_brace)) {
     // "switch (X) {... default: }", is valid and is treated as if label was
     // followed by a null statement.
-    DiagnoseLabelAtEndOfCompoundStatement();
+    DiagnoseLabelFollowedByRBrace(StmtCtx, LabelKind::Default);
     SubStmt = Actions.ActOnNullStmt(ColonLoc);
   } else {
     SubStmt =
@@ -1100,7 +1100,16 @@ void Parser::ParseCompoundStatementLeadingPragmas() {
 
 }
 
-void Parser::DiagnoseLabelAtEndOfCompoundStatement() {
+void Parser::DiagnoseLabelFollowedByRBrace(ParsedStmtContext StmtCtx,
+                                           LabelKind Kind) {
+  // A label may only be followed directly by '}' at the end of a compound
+  // statement. Elsewhere, such as in 'if (x) L: }', a statement is required.
+  if ((StmtCtx & ParsedStmtContext::AllowDeclarationsInC) ==
+      ParsedStmtContext()) {
+    Diag(Tok, diag::err_label_not_followed_by_statement)
+        << static_cast<unsigned>(Kind);
+    return;
+  }
   DiagCompat(Tok, getLangOpts().CPlusPlus
                       ? diag_compat::cxx_label_at_end_of_compound_statement
                       : diag_compat::c_label_at_end_of_compound_statement);

@@ -352,6 +352,9 @@ def err_expected_lbrace_in_compound_literal : Error<
   "expected '{' in compound literal">;
 def err_expected_while : Error<"expected 'while' in do/while loop">;
 
+def err_label_not_followed_by_statement : Error<
+  "%select{label|'case' label|'default' label}0 must be followed by a "
+  "statement when it is not in a compound statement">;
 def err_expected_semi_after_stmt : Error<"expected ';' after %0 statement">;
 def err_expected_semi_after_expr : Error<"expected ';' after expression">;
 def warn_attr_in_secondary_block : ExtWarn<

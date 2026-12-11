@@ -7526,7 +7526,11 @@ public:
   /// statement in the compound, but may be intermingled with other pragmas.
   void ParseCompoundStatementLeadingPragmas();
 
-  void DiagnoseLabelAtEndOfCompoundStatement();
+  enum class LabelKind { Identifier, Case, Default };
+
+  /// Diagnose a label, 'case' label or 'default' label that is followed
+  /// directly by '}'. This is only valid at the end of a compound statement.
+  void DiagnoseLabelFollowedByRBrace(ParsedStmtContext StmtCtx, LabelKind Kind);
 
   /// Consume any extra semi-colons resulting in null statements,
   /// returning true if any tok::semi were consumed.
