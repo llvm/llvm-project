@@ -231,7 +231,7 @@ public:
   MPFRNumber log10p1() const;
   MPFRNumber log1p() const;
   MPFRNumber pow(const MPFRNumber &b);
-  MPFRNumber pow_intmax(intmax_t n) const;
+  MPFRNumber pown(intmax_t n) const;
   MPFRNumber remquo(const MPFRNumber &divisor, int &quotient);
   MPFRNumber round() const;
   MPFRNumber roundeven() const;
