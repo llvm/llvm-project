@@ -1989,6 +1989,25 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ABDU, MVT::v8i8, Legal);
   }
 
+  // Vector saturating add/subtract.  These map directly to the vadd*:sat /
+  // vsub*:sat scalar-SIMD instructions.  Enabled for the element widths that
+  // have a real instruction: signed h/w and unsigned b/h for both add and
+  // sub, plus the 32-bit-wide v2i16 (A2_sv*) forms.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::SADDSAT, VT, Legal);
+    setOperationAction(ISD::SSUBSAT, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16}) {
+    setOperationAction(ISD::UADDSAT, VT, Legal);
+    setOperationAction(ISD::USUBSAT, VT, Legal);
+  }
+  for (MVT VT : {MVT::v2i16}) {
+    setOperationAction(ISD::SADDSAT, VT, Legal);
+    setOperationAction(ISD::SSUBSAT, VT, Legal);
+    setOperationAction(ISD::UADDSAT, VT, Legal);
+    setOperationAction(ISD::USUBSAT, VT, Legal);
+  }
+
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
   // in case it is a compile-time constant. This is a usability feature to

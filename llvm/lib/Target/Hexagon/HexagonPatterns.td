@@ -1193,6 +1193,26 @@ let Predicates = [HasV62] in {
 def: OpR_RR_pat<M2_vabsdiffh,  Abds, v4i16, V4I16>;
 def: OpR_RR_pat<M2_vabsdiffw,  Abds, v2i32, V2I32>;
 
+// Vector saturating add/subtract.  SADDSAT/UADDSAT are commutative; the
+// subtract forms are not, and the vsub*:sat instructions compute Rtt-Rss, so
+// the minuend must be supplied as the first (Rtt) operand.  Enabled as Legal
+// for these types in HexagonISelLowering.  (OpR_RR_pat_sat is defined later
+// in this file, so spell these as explicit Pats.)
+def: Pat<(v8i8  (uaddsat V8I8:$Rs,  V8I8:$Rt)),  (A2_vaddubs V8I8:$Rs,  V8I8:$Rt)>;
+def: Pat<(v4i16 (saddsat V4I16:$Rs, V4I16:$Rt)), (A2_vaddhs  V4I16:$Rs, V4I16:$Rt)>;
+def: Pat<(v4i16 (uaddsat V4I16:$Rs, V4I16:$Rt)), (A2_vadduhs V4I16:$Rs, V4I16:$Rt)>;
+def: Pat<(v2i32 (saddsat V2I32:$Rs, V2I32:$Rt)), (A2_vaddws  V2I32:$Rs, V2I32:$Rt)>;
+def: Pat<(v8i8  (usubsat V8I8:$Rt,  V8I8:$Rs)),  (A2_vsububs V8I8:$Rt,  V8I8:$Rs)>;
+def: Pat<(v4i16 (ssubsat V4I16:$Rt, V4I16:$Rs)), (A2_vsubhs  V4I16:$Rt, V4I16:$Rs)>;
+def: Pat<(v4i16 (usubsat V4I16:$Rt, V4I16:$Rs)), (A2_vsubuhs V4I16:$Rt, V4I16:$Rs)>;
+def: Pat<(v2i32 (ssubsat V2I32:$Rt, V2I32:$Rs)), (A2_vsubws  V2I32:$Rt, V2I32:$Rs)>;
+
+// 32-bit-wide v2i16 saturating add/subtract (A2_sv* encodings).
+def: Pat<(v2i16 (saddsat V2I16:$Rs, V2I16:$Rt)), (A2_svaddhs  V2I16:$Rs, V2I16:$Rt)>;
+def: Pat<(v2i16 (uaddsat V2I16:$Rs, V2I16:$Rt)), (A2_svadduhs V2I16:$Rs, V2I16:$Rt)>;
+def: Pat<(v2i16 (ssubsat V2I16:$Rt, V2I16:$Rs)), (A2_svsubhs  V2I16:$Rt, V2I16:$Rs)>;
+def: Pat<(v2i16 (usubsat V2I16:$Rt, V2I16:$Rs)), (A2_svsubuhs V2I16:$Rt, V2I16:$Rs)>;
+
 // --(7) Insert/extract --------------------------------------------------
 //
 
