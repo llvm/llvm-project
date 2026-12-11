@@ -251,8 +251,7 @@ TEST(SanitizerLinux, ThreadSelfTest) {
 }
 #  endif
 
-// FIXME: internal_clone passes the wrong child_tidptr on MIPS O32 and N32.
-#  if defined(__x86_64__) || SANITIZER_MIPS64 || defined(__aarch64__) ||  \
+#  if defined(__x86_64__) || defined(__mips__) || defined(__aarch64__) || \
       defined(__powerpc64__) || defined(__s390__) || defined(__i386__) || \
       defined(__arm__) || defined(__hexagon__) || SANITIZER_RISCV64 ||    \
       SANITIZER_LOONGARCH64
