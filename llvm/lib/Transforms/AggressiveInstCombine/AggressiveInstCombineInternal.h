@@ -112,9 +112,10 @@ private:
                                   &DT);
   }
 
-  unsigned ComputeNumSignBits(const Value *V) const {
-    return llvm::ComputeNumSignBits(
-        V, DL, &AC, /*CtxI=*/cast<Instruction>(CurrentTruncInst), &DT);
+  unsigned computeNumSignBits(const Value *V) const {
+    return llvm::computeNumSignBits(
+        V, SimplifyQuery(DL, &DT, &AC,
+                         /*CtxI=*/cast<Instruction>(CurrentTruncInst)));
   }
 
   /// Given a \p V value and a \p SclTy scalar type return the generated reduced

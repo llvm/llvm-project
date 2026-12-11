@@ -45,6 +45,14 @@ lldb_plugins += [
     "DynamicLoaderWindowsDYLD",
   ],
   [
+    "//lldb/source/Plugins/Highlighter/Clang",
+    "HighlighterClang",
+  ],
+  [
+    "//lldb/source/Plugins/Highlighter/Default",
+    "HighlighterDefault",
+  ],
+  [
     "//lldb/source/Plugins/Instruction/ARM",
     "InstructionARM",
   ],
@@ -149,8 +157,8 @@ lldb_plugins += [
     "SymbolFileDWARF",
   ],
   [
-    "//lldb/source/Plugins/SymbolFile/PDB",
-    "SymbolFilePDB",
+    "//lldb/source/Plugins/SymbolFile/NativePDB",
+    "SymbolFileNativePDB",
   ],
   [
     "//lldb/source/Plugins/SymbolFile/Symtab",
@@ -192,6 +200,10 @@ lldb_plugins += [
   [
     "//lldb/source/Plugins/TypeSystem/Clang",
     "TypeSystemClang",
+  ],
+  [
+    "//lldb/source/Plugins/TypeSystem/Fortran",
+    "TypeSystemFortran",
   ],
 
   [

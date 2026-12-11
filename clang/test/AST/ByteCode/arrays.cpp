@@ -880,3 +880,14 @@ namespace ZeroNonArray {
   }
   static_assert(test(), "");
 }
+
+// An array index on 32-bit system is always less than the interpreter's limit of 33 bits.
+#if __SIZE_WIDTH__ >= 64
+namespace HugeOpaquePtrIndex {
+  struct S {
+    unsigned foo : 1;
+  } bar[100000000000000001][3];
+
+  void baz() { bar[100000000000000000][0].foo = 1; }
+}
+#endif

@@ -88,6 +88,10 @@ int single4[1] = {
   42,
 };
 int empty1[] = {};
+int scalarInit = {123 +
+                  456};
+char stringInit[] = {"abc"
+                     "def"};
 struct Nested { int a[2]; int b; };
 struct Nested nest1 = {{1}, 2};
 struct Nested nest2 = {{1,}, 2};
@@ -198,4 +202,18 @@ int bindAddr(AddrArg addr, int len);
 void transparentUnionArg(void) {
   struct Addr a;
   bindAddr(&a, 0);
+}
+
+struct Pt { int a; int b; };
+struct Line { struct Pt p; };
+struct Line nestedDesig = {.p.a = 1 +
+                                  2};
+struct Line nestedListDesig = {.p = {1,
+                                     2}};
+// CHECK-MESSAGES: :[[@LINE-1]]:39: warning: initializer list should have a trailing comma
+// CHECK-FIXES: 2,}};
+void takePt(struct Pt);
+void compoundLiteral(void) {
+  takePt((struct Pt){1 +
+                     2});
 }

@@ -10,10 +10,6 @@ class HexagonV67TPseudoItin {
   list<InstrItinData> V67TPseudoItin_list = [
     InstrItinData<PSEUDO, [InstrStage<1, [SLOT0, SLOT2, SLOT3]>], [2, 1, 1],
                           [Hex_FWD, Hex_FWD, Hex_FWD]>,
-    InstrItinData<PSEUDOM, [InstrStage<1, [SLOT2, SLOT3], 0>,
-                            InstrStage<1, [SLOT2, SLOT3]>],
-                           [2, 1, 1],
-                           [Hex_FWD, Hex_FWD, Hex_FWD]>,
     InstrItinData<DUPLEX, [InstrStage<1, [SLOT0]>],
                           [2, 1, 1]>,
     InstrItinData<tc_ENDLOOP, [InstrStage<1, [SLOT_ENDLOOP]>], [2]>

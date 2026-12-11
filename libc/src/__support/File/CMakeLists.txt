@@ -25,9 +25,12 @@ add_header_library(
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
     libc.hdr.types.wint_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.optional
     libc.src.__support.CPP.type_traits
     libc.src.__support.CPP.utility
     libc.src.__support.error_or
+    libc.src.__support.libc_assert
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -54,11 +57,14 @@ add_header_library(
     libc.hdr.types.wint_t
     libc.hdr.wchar_macros
     libc.src.__support.alloc_checker
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.optional
     libc.src.__support.CPP.span
     libc.src.__support.error_or
     libc.src.__support.libc_assert
     libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
     libc.src.__support.threads.mutex
     libc.src.__support.wchar.character_converter
     libc.src.__support.wchar.mbstate

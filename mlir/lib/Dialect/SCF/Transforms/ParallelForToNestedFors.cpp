@@ -16,10 +16,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCFPARALLELFORTONESTEDFORS
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "parallel-for-to-nested-fors"
 using namespace mlir;

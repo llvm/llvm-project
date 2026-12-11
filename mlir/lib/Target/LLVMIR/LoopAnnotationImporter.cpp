@@ -303,6 +303,9 @@ FailureOr<LoopVectorizeAttr> LoopMetadataConversion::convertVectorizeAttr() {
       lookupBooleanUnitNode("llvm.loop.vectorize.scalable.enable",
                             "llvm.loop.vectorize.scalable.disable");
   FailureOr<IntegerAttr> width = lookupIntNode("llvm.loop.vectorize.width");
+  FailureOr<BoolAttr> fpUnsafeEnable =
+      lookupBooleanUnitNode("llvm.loop.vectorize.fp_unsafe.enable",
+                            "llvm.loop.vectorize.fp_unsafe.disable");
   FailureOr<LoopAnnotationAttr> followupVec =
       lookupFollowupNode("llvm.loop.vectorize.followup_vectorized");
   FailureOr<LoopAnnotationAttr> followupEpi =
@@ -310,9 +313,9 @@ FailureOr<LoopVectorizeAttr> LoopMetadataConversion::convertVectorizeAttr() {
   FailureOr<LoopAnnotationAttr> followupAll =
       lookupFollowupNode("llvm.loop.vectorize.followup_all");
 
-  return createIfNonNull<LoopVectorizeAttr>(ctx, enable, predicateEnable,
-                                            scalableEnable, width, followupVec,
-                                            followupEpi, followupAll);
+  return createIfNonNull<LoopVectorizeAttr>(
+      ctx, enable, predicateEnable, scalableEnable, width, fpUnsafeEnable,
+      followupVec, followupEpi, followupAll);
 }
 
 FailureOr<LoopInterleaveAttr> LoopMetadataConversion::convertInterleaveAttr() {

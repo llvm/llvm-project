@@ -57,12 +57,8 @@
 #include "mlir/IR/OperationSupport.h"
 #include "mlir/IR/SymbolTable.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCDECLAREGPUMODULEINSERTION
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-declare-gpu-module-insertion"
 

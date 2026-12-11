@@ -16,6 +16,7 @@
 
 #include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/PluginManager.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Symbol/CompileUnit.h"
@@ -2022,4 +2023,78 @@ Symbols:
                                 eSymtabStateSymbolFileAddedSymbols),
               resize);
   }
+}
+
+static Language *CreateNoLanguageA(lldb::LanguageType) { return nullptr; }
+static Language *CreateNoLanguageB(lldb::LanguageType) { return nullptr; }
+
+TEST_F(SymtabTest, TestCacheKeyDependsOnLanguagePlugins) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x0000000000400180
+    AddressAlign:    0x0000000000000010
+    Content:         554889E58B042500106000890425041060005DC3
+Symbols:
+  - Name:            _start
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x0000000000400180
+    Size:            0x0000000000000014
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+
+  const std::string key = symtab->GetCacheKey();
+  EXPECT_TRUE(
+      llvm::StringRef(key).starts_with(module_sp->GetCacheKey() + "-symtab-"));
+  // The key doesn't change from one call to the next.
+  EXPECT_EQ(symtab->GetCacheKey(), key);
+
+  // An LLDB with another language plugin gets a different key.
+  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                            CreateNoLanguageA));
+  const std::string key_a = symtab->GetCacheKey();
+  EXPECT_NE(key_a, key);
+
+  // Disabled language plugins don't change the key.
+  ASSERT_TRUE(
+      PluginManager::SetLanguagePluginEnabled("symtab-test-language-a", false));
+  EXPECT_EQ(symtab->GetCacheKey(), key);
+  ASSERT_TRUE(
+      PluginManager::SetLanguagePluginEnabled("symtab-test-language-a", true));
+  EXPECT_EQ(symtab->GetCacheKey(), key_a);
+
+  // The order the plugins were registered in doesn't change the key.
+  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-b", "",
+                                            CreateNoLanguageB));
+  const std::string key_a_b = symtab->GetCacheKey();
+  EXPECT_NE(key_a_b, key);
+  EXPECT_NE(key_a_b, key_a);
+  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
+  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
+  EXPECT_EQ(symtab->GetCacheKey(), key);
+  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-b", "",
+                                            CreateNoLanguageB));
+  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                            CreateNoLanguageA));
+  EXPECT_EQ(symtab->GetCacheKey(), key_a_b);
+
+  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
+  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
+  EXPECT_EQ(symtab->GetCacheKey(), key);
 }

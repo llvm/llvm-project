@@ -138,7 +138,7 @@ bool2 HowManyBools(bool V) {
 // CHECK: store <1 x double> splat (double 1.000000e+00), ptr [[Tmp]], align 8
 // CHECK: [[vec1:%.*]] = load <1 x double>, ptr [[Tmp]], align 8
 // CHECK: [[vec3:%.*]] = shufflevector <1 x double> [[vec1]], <1 x double> poison, <3 x i32> zeroinitializer
-// CHECK: [[vec3f:%.*]] = fptrunc reassoc nnan ninf nsz arcp afn <3 x double> [[vec3]] to <3 x float>
+// CHECK: [[vec3f:%.*]] = fptrunc fast <3 x double> [[vec3]] to <3 x float>
 // CHECK: ret <3 x float> [[vec3f]]
 
 float3 AllRighty() {
@@ -238,7 +238,7 @@ bool AssignBool(bool V) {
 // CHECK-NEXT: [[B:%.*]] = load i32, ptr [[VAddr]], align 4
 // CHECK-NEXT: [[LV1:%.*]] = icmp ne i32 [[B]], 0
 // CHECK-NEXT: [[D:%.*]] = zext i1 [[LV1]] to i32
-// CHECK-NEXT: [[C:%.*]] = getelementptr <2 x i32>, ptr [[X]], i32 0, i32 1
+// CHECK-NEXT: [[C:%.*]] = getelementptr i8, ptr [[X]], i32 4
 // CHECK-NEXT: store i32 [[D]], ptr [[C]], align 4
 // CHECK-NEXT: ret void
 void AssignBool2(bool V) {
@@ -258,7 +258,7 @@ void AssignBool2(bool V) {
 // CHECK-NEXT: [[V1:%.*]] = extractelement <2 x i32> [[B]], i32 0
 // CHECK-NEXT: store i32 [[V1]], ptr [[X]], align 4
 // CHECK-NEXT: [[V2:%.*]] = extractelement <2 x i32> [[B]], i32 1
-// CHECK-NEXT: [[X2:%.*]] = getelementptr <2 x i32>, ptr [[X]], i32 0, i32 1
+// CHECK-NEXT: [[X2:%.*]] = getelementptr i8, ptr [[X]], i32 4
 // CHECK-NEXT: store i32 [[V2]], ptr [[X2]], align 4
 // CHECK-NEXT: ret void
 
@@ -297,10 +297,10 @@ bool2 AccessBools() {
 // CHECK-NEXT: [[V1:%.*]] = extractelement <3 x i32> [[L2]], i32 0
 // CHECK-NEXT: store i32 [[V1]], ptr %B, align 4
 // CHECK-NEXT: [[V2:%.*]] = extractelement <3 x i32> [[L2]], i32 1
-// CHECK-NEXT: [[B2:%.*]] = getelementptr <4 x i32>, ptr %B, i32 0, i32 1
+// CHECK-NEXT: [[B2:%.*]] = getelementptr i8, ptr %B, i32 4
 // CHECK-NEXT: store i32 [[V2]], ptr [[B2]], align 4
 // CHECK-NEXT: [[V3:%.*]] = extractelement <3 x i32> [[L2]], i32 2
-// CHECK-NEXT: [[B3:%.*]] = getelementptr <4 x i32>, ptr %B, i32 0, i32 2
+// CHECK-NEXT: [[B3:%.*]] = getelementptr i8, ptr %B, i32 8
 void BoolSizeMismatch() {
   bool4 B = {true,true,true,true};
   B.xyz = false.xxx;

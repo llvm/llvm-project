@@ -194,6 +194,9 @@ class VectorLegalizer {
 
   void PromoteVECTOR_COMPRESS(SDNode *Node, SmallVectorImpl<SDValue> &Results);
 
+  void PromoteVECTOR_SHUFFLE_VAR(SDNode *Node,
+                                 SmallVectorImpl<SDValue> &Results);
+
 public:
   VectorLegalizer(SelectionDAG& dag) :
       DAG(dag), TLI(dag.getTargetLoweringInfo()) {}
@@ -773,6 +776,19 @@ void VectorLegalizer::PromoteVECTOR_COMPRESS(
   Results.push_back(Result);
 }
 
+void VectorLegalizer::PromoteVECTOR_SHUFFLE_VAR(
+    SDNode *Node, SmallVectorImpl<SDValue> &Results) {
+  SDLoc DL(Node);
+  MVT VT = Node->getSimpleValueType(0);
+  MVT PromotedVT = TLI.getTypeToPromoteTo(Node->getOpcode(), VT);
+  // Zero-extend so the truncate back can see the high bits are clear.
+  SDValue Vec =
+      DAG.getNode(ISD::ZERO_EXTEND, DL, PromotedVT, Node->getOperand(0));
+  SDValue Result = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, PromotedVT, Vec,
+                               Node->getOperand(1));
+  Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, VT, Result));
+}
+
 void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   // For a few operations there is a specific concept for promotion based on
   // the operand's type.
@@ -828,6 +844,9 @@ void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     return;
   case ISD::VECTOR_COMPRESS:
     PromoteVECTOR_COMPRESS(Node, Results);
+    return;
+  case ISD::VECTOR_SHUFFLE_VAR:
+    PromoteVECTOR_SHUFFLE_VAR(Node, Results);
     return;
 
   case ISD::FP_ROUND:
@@ -1401,9 +1420,28 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     Results.push_back(ExpandMASK_BEFOREFIRST(Node));
     return;
 
+  case ISD::FMA:
+    // afn permits evaluating the f16 FMA in f32. Preserve scalar f16 FMA
+    // lowering that splitting can still reach.
+    if (Node->getValueType(0).getVectorElementType() == MVT::f16 &&
+        Node->getFlags().hasApproximateFuncs() &&
+        !TLI.isOperationLegalOrCustom(ISD::FMA, MVT::f16) &&
+        TLI.isOperationLegal(ISD::FMA, MVT::f32)) {
+      EVT VT = Node->getValueType(0);
+      EVT F32VT = VT.changeVectorElementType(*DAG.getContext(), MVT::f32);
+      SDLoc DL(Node);
+      SDValue A = DAG.getNode(ISD::FP_EXTEND, DL, F32VT, Node->getOperand(0));
+      SDValue B = DAG.getNode(ISD::FP_EXTEND, DL, F32VT, Node->getOperand(1));
+      SDValue C = DAG.getNode(ISD::FP_EXTEND, DL, F32VT, Node->getOperand(2));
+      SDValue FMA = DAG.getNode(ISD::FMA, DL, F32VT, A, B, C, Node->getFlags());
+      Results.push_back(
+          DAG.getNode(ISD::FP_ROUND, DL, VT, FMA,
+                      DAG.getIntPtrConstant(0, DL, /*isTarget=*/true)));
+      return;
+    }
+    [[fallthrough]];
   case ISD::FADD:
   case ISD::FMUL:
-  case ISD::FMA:
   case ISD::FDIV:
   case ISD::FCEIL:
   case ISD::FFLOOR:

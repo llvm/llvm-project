@@ -32,8 +32,8 @@ namespace cir {
 LLVM_ENABLE_BITMASK_ENUMS_IN_NAMESPACE();
 
 /// No-wrap flags of a pointer offset computation: the subset of
-/// llvm::GEPNoWrapFlags that `cir.get_element` carries as its `in_bounds` and
-/// `no_unsigned_wrap` properties.
+/// llvm::GEPNoWrapFlags that `cir.get_element` and `cir.ptr_stride` carry as
+/// their `in_bounds` and `no_unsigned_wrap` properties.
 enum class PtrOffsetFlags {
   None = 0,
   InBounds = 1 << 0,
@@ -47,6 +47,11 @@ public:
   CIRBaseBuilderTy(mlir::MLIRContext &mlirContext)
       : mlir::OpBuilder(&mlirContext) {}
   CIRBaseBuilderTy(mlir::OpBuilder &builder) : mlir::OpBuilder(builder) {}
+
+  /// Add the unit attribute \p attr to \p attrs.
+  void setUnitAttr(mlir::NamedAttrList &attrs, cir::UnitAttrKind attr) {
+    cir::setUnitAttr(attrs, getContext(), attr);
+  }
 
   // mlir::Builder's float getters return builtin types, which CIR types don't
   // accept as elements. Use CIR float types, such as cir::SingleType.
@@ -123,6 +128,8 @@ public:
       return cir::ZeroAttr::get(arrTy);
     if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
       return cir::ZeroAttr::get(vecTy);
+    if (auto tupleTy = mlir::dyn_cast<cir::SveTupleType>(ty))
+      return cir::ZeroAttr::get(tupleTy);
     if (auto matrixTy = mlir::dyn_cast<cir::MatrixType>(ty))
       return cir::ZeroAttr::get(matrixTy);
     if (auto ptrTy = mlir::dyn_cast<cir::PointerType>(ty))
@@ -309,7 +316,7 @@ public:
     }
 
     return cir::FenvAttr::get(getContext(), roundingMode, exceptMode,
-                              mlir::BoolAttr::get(getContext(), strictExcept));
+                              strictExcept);
   }
 
   mlir::Value createComplexCreate(mlir::Location loc, mlir::Value real,
@@ -610,9 +617,13 @@ public:
                                /*invariant=*/false, /*tbaa=*/{});
   }
 
-  cir::PtrStrideOp createPtrStride(mlir::Location loc, mlir::Value base,
-                                   mlir::Value stride) {
-    return cir::PtrStrideOp::create(*this, loc, base.getType(), base, stride);
+  cir::PtrStrideOp
+  createPtrStride(mlir::Location loc, mlir::Value base, mlir::Value stride,
+                  cir::PtrOffsetFlags flags = cir::PtrOffsetFlags::None) {
+    return cir::PtrStrideOp::create(
+        *this, loc, base.getType(), base, stride,
+        any(flags & cir::PtrOffsetFlags::InBounds),
+        any(flags & cir::PtrOffsetFlags::NoUnsignedWrap));
   }
 
   //===--------------------------------------------------------------------===//
@@ -1192,7 +1203,8 @@ public:
     cir::PointerType calleeTy = getPointerTo(calleeFuncTy);
 
     auto op = cir::GetMethodOp::create(*this, loc, calleeTy, adjustedThisTy,
-                                       method, objectPtr);
+                                       method, objectPtr,
+                                       /*tbaa=*/cir::TBAATagAttr());
     return {op.getCallee(), op.getAdjustedThis()};
   }
 };

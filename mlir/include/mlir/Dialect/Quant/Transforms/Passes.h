@@ -11,9 +11,6 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace quant {
-
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Quant/Transforms/Passes.h.inc"
 
@@ -21,8 +18,9 @@ namespace quant {
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Quant/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace quant {
 void populateLowerQuantOpsPatterns(RewritePatternSet &patterns);
-
 } // namespace quant
 } // namespace mlir
 

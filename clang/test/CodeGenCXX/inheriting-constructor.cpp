@@ -320,7 +320,7 @@ namespace inline_nonvirt {
   // ITANIUM: call void @_ZN1ZC2Ev(
   // ITANIUM: %[[A:.*]] = getelementptr {{.*}}, i{{32|64}} 4
   // ITANIUM: call void ({{.*}}, ...) @_ZN14inline_nonvirt1AC2E1QiS1_OS1_z(ptr {{[^,]*}} %[[A]], {{.*}}, i32 2, {{.*}}, {{.*}}, i32 5, i32 6)
-  // ITANIUM: %[[Z_MEMBER:.*]] = getelementptr {{.*}}, i32 0, i32 2
+  // ITANIUM: %[[Z_MEMBER:.*]] = getelementptr {{.*}}, {{i32|i64}} 8
   // ITANIUM: call void @_ZN1ZC1Ev({{.*}} %[[Z_MEMBER]])
   // ITANIUM: call void @_ZN1QD1Ev(
   // ITANIUM: call void @_ZN1QD1Ev(
@@ -336,7 +336,7 @@ namespace inline_nonvirt {
   // ITANIUM: call void @_ZN1ZC2Ev(
   // ITANIUM: %[[A:.*]] = getelementptr {{.*}}, i{{32|64}} 4
   // ITANIUM: call void ({{.*}}, ...) @_ZN14inline_nonvirt1AC2E1QiS1_OS1_z(ptr {{[^,]*}} %[[A]], {{.*}}, i32 2, {{.*}}, {{.*}}, i32 5, i32 6)
-  // ITANIUM: %[[Z_MEMBER:.*]] = getelementptr {{.*}} %{{.*}}, i32 0, i32 2
+  // ITANIUM: %[[Z_MEMBER:.*]] = getelementptr {{.*}} %{{.*}}, {{i32|i64}} 8
   // ITANIUM: call void @_ZN1ZC1Ev({{.*}} %[[Z_MEMBER]])
   // ITANIUM: call void @_ZN1QD1Ev(
   // ITANIUM: call void @_ZN1QD1Ev(
