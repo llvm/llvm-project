@@ -2296,6 +2296,8 @@ def GPU_SubgroupMmaElementwiseOp : GPU_Op<"subgroup_mma_elementwise",
   let assemblyFormat = [{
     enum($opType) $args attr-dict `:` functional-type($args, $res)
   }];
+
+  let hasVerifier = 1;
 }
 
 //

@@ -548,9 +548,6 @@ class HLSLBufferCopyEmitter {
   Address SrcPtr;
   llvm::Type *LayoutTy = nullptr;
 
-  SmallVector<llvm::Value *> CurStoreIndices;
-  SmallVector<llvm::Value *> CurLoadIndices;
-
   using EmitResourceFnTy = llvm::function_ref<void(AggValueSlot &)>;
 
   // Creates & returns either a structured.gep or a ptradd/gep depending on

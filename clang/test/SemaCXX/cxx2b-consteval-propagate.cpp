@@ -2,6 +2,7 @@
 // RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
 // RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify
 // RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fdelayed-template-parsing
 
 consteval int id(int i) { return i; }
 constexpr char id(char c) { return c; }
@@ -579,6 +580,22 @@ int f() {
 }
 }
 
+namespace escalation_in_callee {
+consteval int f(int x) { return x; }
+consteval int g(int x) { return x; }
+
+template <typename T> constexpr int h(bool b, T x) {
+  return (b ? f : g)(x); // #escalating-callee
+}
+
+int use(bool b, int x) { // #use-b
+  return h(b, x); // expected-error {{call to immediate function 'escalation_in_callee::h<int>' is not a constant expression}} \
+                  // expected-note@#escalating-callee {{'h<int>' is an immediate function because its body evaluates the address of a consteval function 'f'}} \
+                  // expected-note {{function parameter 'b' with unknown value cannot be used in a constant expression}} \
+                  // expected-note@#use-b {{declared here}}
+}
+} // namespace escalation_in_callee
+
 #if __cplusplus >= 202302L
 namespace GH135281 {
   struct B {
@@ -611,6 +628,45 @@ namespace GH135281 {
   }
   void (*ff)() = f2<B>; // expected-note {{instantiation of function template specialization}}
 }
+
+namespace static_data_member {
+consteval int plus1(int x) { return x + 1; } // #plus1
+consteval auto plus1_ptr() { return &plus1; }
+
+struct B {
+  const void *p;
+  consteval B() : p{this} {}
+};
+
+struct S {
+  static constexpr int a = plus1_ptr()(1);
+  static const int b = plus1_ptr()(1);
+  static inline int c = plus1_ptr()(1);
+  template <typename T> static constexpr int d = plus1_ptr()(1);
+  static inline B e;
+  static constexpr B f{};
+};
+static_assert(S::a == 2 && S::b == 2 && S::d<int> == 2);
+
+template <typename T> struct X {
+  static constexpr int a = plus1_ptr()(1);
+  static inline B b;
+};
+static_assert(X<int>::a == 2);
+const void *p = &X<int>::b;
+
+int n = 1;
+struct NotConstant {
+  static inline int g = plus1_ptr()(n); // expected-error {{call to consteval function 'static_data_member::plus1_ptr' is not a constant expression}} \
+                                        // expected-note {{pointer to a consteval declaration is not a constant expression}} \
+                                        // expected-note@#plus1 {{declared here}}
+};
+
+struct Other { static int x; };
+struct Invalid {
+  static constexpr int Other::x = plus1(1); // expected-error {{non-friend class member 'x' cannot have a qualified name}}
+};
+} // namespace static_data_member
 #endif
 
 namespace GH145776 {
@@ -724,3 +780,17 @@ void test() {
                                  // ok, (outer) call to a (non-immediate) function template instantiation
 }
 }
+
+namespace delayed_template_parsing {
+consteval void immediate() {}
+
+template <class T> void inner() {
+  [] {
+    if constexpr (false)
+      (void)&immediate;
+  }();
+}
+
+template <class T> void outer() { inner<T>(); }
+template void outer<int>();
+} // namespace delayed_template_parsing

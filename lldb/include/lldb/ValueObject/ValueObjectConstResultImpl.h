@@ -44,7 +44,7 @@ public:
   lldb::ValueObjectSP GetSyntheticChildAtOffset(uint32_t offset,
                                                 const CompilerType &type,
                                                 bool can_create,
-                                                llvm::StringRef name = {});
+                                                std::string name = {});
 
   lldb::ValueObjectSP AddressOf(Status &error);
 

@@ -321,51 +321,51 @@ define void @wide_vector_interleave_st3_i32_dreg(ptr %output, <6 x i32> %v0, <6 
 define void @wide_vector_interleave_st4_i32_dreg(ptr %output, <6 x i32> %v0, <6 x i32> %v1, <6 x i32> %v2, <6 x i32> %v3) {
 ; CHECK-LABEL: wide_vector_interleave_st4_i32_dreg:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    fmov s5, w6
-; CHECK-NEXT:    fmov s4, w5
+; CHECK-NEXT:    fmov s0, w6
+; CHECK-NEXT:    fmov s1, w5
 ; CHECK-NEXT:    add x9, sp, #32
-; CHECK-NEXT:    fmov s1, w2
-; CHECK-NEXT:    fmov s3, w4
+; CHECK-NEXT:    fmov s4, w2
+; CHECK-NEXT:    fmov s2, w4
 ; CHECK-NEXT:    mov x10, sp
-; CHECK-NEXT:    fmov s2, w3
-; CHECK-NEXT:    fmov s0, w1
+; CHECK-NEXT:    fmov s3, w3
+; CHECK-NEXT:    fmov s5, w1
 ; CHECK-NEXT:    add x11, sp, #24
-; CHECK-NEXT:    ld1 { v5.s }[1], [x9]
+; CHECK-NEXT:    ld1 { v0.s }[1], [x9]
 ; CHECK-NEXT:    add x9, sp, #16
-; CHECK-NEXT:    ld1 { v4.s }[1], [x11]
-; CHECK-NEXT:    ld1 { v1.s }[1], [x10]
+; CHECK-NEXT:    ld1 { v1.s }[1], [x11]
+; CHECK-NEXT:    ld1 { v4.s }[1], [x10]
 ; CHECK-NEXT:    add x10, sp, #8
-; CHECK-NEXT:    ld1 { v3.s }[1], [x9]
-; CHECK-NEXT:    mov v0.s[1], w7
-; CHECK-NEXT:    ld1 { v2.s }[1], [x10]
+; CHECK-NEXT:    ld1 { v2.s }[1], [x9]
+; CHECK-NEXT:    mov v5.s[1], w7
+; CHECK-NEXT:    ld1 { v3.s }[1], [x10]
 ; CHECK-NEXT:    add x10, sp, #72
 ; CHECK-NEXT:    add x9, sp, #80
 ; CHECK-NEXT:    add x11, sp, #64
-; CHECK-NEXT:    ld1 { v4.s }[2], [x10]
+; CHECK-NEXT:    ld1 { v1.s }[2], [x10]
 ; CHECK-NEXT:    add x10, sp, #56
 ; CHECK-NEXT:    add x8, sp, #40
-; CHECK-NEXT:    ld1 { v5.s }[2], [x9]
+; CHECK-NEXT:    ld1 { v0.s }[2], [x9]
 ; CHECK-NEXT:    add x9, sp, #48
-; CHECK-NEXT:    ld1 { v3.s }[2], [x11]
-; CHECK-NEXT:    ld1 { v2.s }[2], [x10]
-; CHECK-NEXT:    ld1 { v1.s }[2], [x9]
-; CHECK-NEXT:    ld1 { v0.s }[2], [x8]
+; CHECK-NEXT:    ld1 { v2.s }[2], [x11]
+; CHECK-NEXT:    ld1 { v3.s }[2], [x10]
+; CHECK-NEXT:    ld1 { v4.s }[2], [x9]
+; CHECK-NEXT:    ld1 { v5.s }[2], [x8]
 ; CHECK-NEXT:    add x9, sp, #112
 ; CHECK-NEXT:    add x8, sp, #104
 ; CHECK-NEXT:    add x11, sp, #128
 ; CHECK-NEXT:    add x10, sp, #120
-; CHECK-NEXT:    ld1 { v3.s }[3], [x9]
+; CHECK-NEXT:    ld1 { v2.s }[3], [x9]
 ; CHECK-NEXT:    add x9, sp, #96
-; CHECK-NEXT:    ld1 { v2.s }[3], [x8]
+; CHECK-NEXT:    ld1 { v3.s }[3], [x8]
 ; CHECK-NEXT:    add x8, sp, #88
-; CHECK-NEXT:    ld1 { v5.s }[3], [x11]
-; CHECK-NEXT:    ld1 { v4.s }[3], [x10]
-; CHECK-NEXT:    ld1 { v1.s }[3], [x9]
-; CHECK-NEXT:    ld1 { v0.s }[3], [x8]
-; CHECK-NEXT:    stp q2, q3, [x0, #32]
-; CHECK-NEXT:    str q5, [x0, #80]
-; CHECK-NEXT:    str q4, [x0, #64]
-; CHECK-NEXT:    stp q0, q1, [x0]
+; CHECK-NEXT:    ld1 { v0.s }[3], [x11]
+; CHECK-NEXT:    ld1 { v1.s }[3], [x10]
+; CHECK-NEXT:    ld1 { v4.s }[3], [x9]
+; CHECK-NEXT:    ld1 { v5.s }[3], [x8]
+; CHECK-NEXT:    stp q3, q2, [x0, #32]
+; CHECK-NEXT:    str q0, [x0, #80]
+; CHECK-NEXT:    str q1, [x0, #64]
+; CHECK-NEXT:    stp q5, q4, [x0]
 ; CHECK-NEXT:    ret
   %interleave = call <24 x i32> @llvm.vector.interleave4.v24i32(<6 x i32> %v0, <6 x i32> %v1, <6 x i32> %v2, <6 x i32> %v3)
   store <24 x i32> %interleave, ptr %output, align 4

@@ -16,19 +16,19 @@
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = add i32 0, [[TMP2]]
 // CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x float> [[TMP0]], i32 0
-// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr <16 x float>, ptr [[TMP1]], i32 0, i32 [[TMP3]]
+// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr [4 x i8], ptr [[TMP1]], i32 [[TMP3]]
 // CHECK-NEXT:    store float [[TMP4]], ptr [[TMP5]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = add i32 4, [[TMP2]]
 // CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x float> [[TMP0]], i32 1
-// CHECK-NEXT:    [[TMP8:%.*]] = getelementptr <16 x float>, ptr [[TMP1]], i32 0, i32 [[TMP6]]
+// CHECK-NEXT:    [[TMP8:%.*]] = getelementptr [4 x i8], ptr [[TMP1]], i32 [[TMP6]]
 // CHECK-NEXT:    store float [[TMP7]], ptr [[TMP8]], align 4
 // CHECK-NEXT:    [[TMP9:%.*]] = add i32 8, [[TMP2]]
 // CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x float> [[TMP0]], i32 2
-// CHECK-NEXT:    [[TMP11:%.*]] = getelementptr <16 x float>, ptr [[TMP1]], i32 0, i32 [[TMP9]]
+// CHECK-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr [[TMP1]], i32 [[TMP9]]
 // CHECK-NEXT:    store float [[TMP10]], ptr [[TMP11]], align 4
 // CHECK-NEXT:    [[TMP12:%.*]] = add i32 12, [[TMP2]]
 // CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x float> [[TMP0]], i32 3
-// CHECK-NEXT:    [[TMP14:%.*]] = getelementptr <16 x float>, ptr [[TMP1]], i32 0, i32 [[TMP12]]
+// CHECK-NEXT:    [[TMP14:%.*]] = getelementptr [4 x i8], ptr [[TMP1]], i32 [[TMP12]]
 // CHECK-NEXT:    store float [[TMP13]], ptr [[TMP14]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -53,7 +53,7 @@ void setMatrix(out float4x4 M, int index, float4 V) {
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = add i32 0, [[TMP2]]
 // CHECK-NEXT:    [[TMP4:%.*]] = extractelement <1 x float> [[SPLAT_SPLAT]], i32 0
-// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr <2 x float>, ptr [[TMP1]], i32 0, i32 [[TMP3]]
+// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr [4 x i8], ptr [[TMP1]], i32 [[TMP3]]
 // CHECK-NEXT:    store float [[TMP4]], ptr [[TMP5]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -79,19 +79,19 @@ void setMatrixScalar(out float2x1 M, int index, float S) {
 // CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i1> [[LOADEDV]] to <4 x i32>
 // CHECK-NEXT:    [[TMP5:%.*]] = add i32 0, [[TMP3]]
 // CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i32> [[TMP4]], i32 0
-// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr <16 x i32>, ptr [[TMP2]], i32 0, i32 [[TMP5]]
+// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[TMP2]], i32 [[TMP5]]
 // CHECK-NEXT:    store i32 [[TMP6]], ptr [[TMP7]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = add i32 4, [[TMP3]]
 // CHECK-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP4]], i32 1
-// CHECK-NEXT:    [[TMP10:%.*]] = getelementptr <16 x i32>, ptr [[TMP2]], i32 0, i32 [[TMP8]]
+// CHECK-NEXT:    [[TMP10:%.*]] = getelementptr [4 x i8], ptr [[TMP2]], i32 [[TMP8]]
 // CHECK-NEXT:    store i32 [[TMP9]], ptr [[TMP10]], align 4
 // CHECK-NEXT:    [[TMP11:%.*]] = add i32 8, [[TMP3]]
 // CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x i32> [[TMP4]], i32 2
-// CHECK-NEXT:    [[TMP13:%.*]] = getelementptr <16 x i32>, ptr [[TMP2]], i32 0, i32 [[TMP11]]
+// CHECK-NEXT:    [[TMP13:%.*]] = getelementptr [4 x i8], ptr [[TMP2]], i32 [[TMP11]]
 // CHECK-NEXT:    store i32 [[TMP12]], ptr [[TMP13]], align 4
 // CHECK-NEXT:    [[TMP14:%.*]] = add i32 12, [[TMP3]]
 // CHECK-NEXT:    [[TMP15:%.*]] = extractelement <4 x i32> [[TMP4]], i32 3
-// CHECK-NEXT:    [[TMP16:%.*]] = getelementptr <16 x i32>, ptr [[TMP2]], i32 0, i32 [[TMP14]]
+// CHECK-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[TMP2]], i32 [[TMP14]]
 // CHECK-NEXT:    store i32 [[TMP15]], ptr [[TMP16]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -119,7 +119,7 @@ void setBoolMatrix(out bool4x4 M, int index, bool4 V) {
 // CHECK-NEXT:    [[TMP3:%.*]] = zext <1 x i1> [[SPLAT_SPLAT]] to <1 x i32>
 // CHECK-NEXT:    [[TMP4:%.*]] = add i32 0, [[TMP2]]
 // CHECK-NEXT:    [[TMP5:%.*]] = extractelement <1 x i32> [[TMP3]], i32 0
-// CHECK-NEXT:    [[TMP6:%.*]] = getelementptr <2 x i32>, ptr [[TMP1]], i32 0, i32 [[TMP4]]
+// CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [4 x i8], ptr [[TMP1]], i32 [[TMP4]]
 // CHECK-NEXT:    store i32 [[TMP5]], ptr [[TMP6]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -146,16 +146,16 @@ void setBoolMatrixScalar(out bool2x1 M, int index, bool S) {
 // CHECK-NEXT:    [[MATRIX_ROW_INS6:%.*]] = insertelement <4 x i32> [[MATRIX_ROW_INS4]], i32 [[MATRIX_ELEM5]], i32 3
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[M_ADDR]], align 4, !nonnull [[META3]], !align [[META4]]
 // CHECK-NEXT:    [[TMP2:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS6]], i32 0
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr <16 x i32>, ptr [[TMP1]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP1]], i32 0
 // CHECK-NEXT:    store i32 [[TMP2]], ptr [[TMP3]], align 4
 // CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS6]], i32 1
-// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr <16 x i32>, ptr [[TMP1]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP1]], i32 16
 // CHECK-NEXT:    store i32 [[TMP4]], ptr [[TMP5]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS6]], i32 2
-// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr <16 x i32>, ptr [[TMP1]], i32 0, i32 8
+// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP1]], i32 32
 // CHECK-NEXT:    store i32 [[TMP6]], ptr [[TMP7]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS6]], i32 3
-// CHECK-NEXT:    [[TMP9:%.*]] = getelementptr <16 x i32>, ptr [[TMP1]], i32 0, i32 12
+// CHECK-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP1]], i32 48
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[TMP9]], align 4
 // CHECK-NEXT:    [[TMP10:%.*]] = load <16 x i32>, ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[MATRIX_ELEM7:%.*]] = extractelement <16 x i32> [[TMP10]], i32 2
@@ -168,16 +168,16 @@ void setBoolMatrixScalar(out bool2x1 M, int index, bool S) {
 // CHECK-NEXT:    [[MATRIX_ROW_INS14:%.*]] = insertelement <4 x i32> [[MATRIX_ROW_INS12]], i32 [[MATRIX_ELEM13]], i32 3
 // CHECK-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[M_ADDR]], align 4, !nonnull [[META3]], !align [[META4]]
 // CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS14]], i32 0
-// CHECK-NEXT:    [[TMP13:%.*]] = getelementptr <16 x i32>, ptr [[TMP11]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP11]], i32 4
 // CHECK-NEXT:    store i32 [[TMP12]], ptr [[TMP13]], align 4
 // CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS14]], i32 1
-// CHECK-NEXT:    [[TMP15:%.*]] = getelementptr <16 x i32>, ptr [[TMP11]], i32 0, i32 5
+// CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP11]], i32 20
 // CHECK-NEXT:    store i32 [[TMP14]], ptr [[TMP15]], align 4
 // CHECK-NEXT:    [[TMP16:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS14]], i32 2
-// CHECK-NEXT:    [[TMP17:%.*]] = getelementptr <16 x i32>, ptr [[TMP11]], i32 0, i32 9
+// CHECK-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP11]], i32 36
 // CHECK-NEXT:    store i32 [[TMP16]], ptr [[TMP17]], align 4
 // CHECK-NEXT:    [[TMP18:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS14]], i32 3
-// CHECK-NEXT:    [[TMP19:%.*]] = getelementptr <16 x i32>, ptr [[TMP11]], i32 0, i32 13
+// CHECK-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP11]], i32 52
 // CHECK-NEXT:    store i32 [[TMP18]], ptr [[TMP19]], align 4
 // CHECK-NEXT:    [[TMP20:%.*]] = load <16 x i32>, ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[MATRIX_ELEM15:%.*]] = extractelement <16 x i32> [[TMP20]], i32 1
@@ -190,16 +190,16 @@ void setBoolMatrixScalar(out bool2x1 M, int index, bool S) {
 // CHECK-NEXT:    [[MATRIX_ROW_INS22:%.*]] = insertelement <4 x i32> [[MATRIX_ROW_INS20]], i32 [[MATRIX_ELEM21]], i32 3
 // CHECK-NEXT:    [[TMP21:%.*]] = load ptr, ptr [[M_ADDR]], align 4, !nonnull [[META3]], !align [[META4]]
 // CHECK-NEXT:    [[TMP22:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS22]], i32 0
-// CHECK-NEXT:    [[TMP23:%.*]] = getelementptr <16 x i32>, ptr [[TMP21]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[TMP21]], i32 8
 // CHECK-NEXT:    store i32 [[TMP22]], ptr [[TMP23]], align 4
 // CHECK-NEXT:    [[TMP24:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS22]], i32 1
-// CHECK-NEXT:    [[TMP25:%.*]] = getelementptr <16 x i32>, ptr [[TMP21]], i32 0, i32 6
+// CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP21]], i32 24
 // CHECK-NEXT:    store i32 [[TMP24]], ptr [[TMP25]], align 4
 // CHECK-NEXT:    [[TMP26:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS22]], i32 2
-// CHECK-NEXT:    [[TMP27:%.*]] = getelementptr <16 x i32>, ptr [[TMP21]], i32 0, i32 10
+// CHECK-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[TMP21]], i32 40
 // CHECK-NEXT:    store i32 [[TMP26]], ptr [[TMP27]], align 4
 // CHECK-NEXT:    [[TMP28:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS22]], i32 3
-// CHECK-NEXT:    [[TMP29:%.*]] = getelementptr <16 x i32>, ptr [[TMP21]], i32 0, i32 14
+// CHECK-NEXT:    [[TMP29:%.*]] = getelementptr i8, ptr [[TMP21]], i32 56
 // CHECK-NEXT:    store i32 [[TMP28]], ptr [[TMP29]], align 4
 // CHECK-NEXT:    [[TMP30:%.*]] = load <16 x i32>, ptr [[N_ADDR]], align 4
 // CHECK-NEXT:    [[MATRIX_ELEM23:%.*]] = extractelement <16 x i32> [[TMP30]], i32 0
@@ -212,16 +212,16 @@ void setBoolMatrixScalar(out bool2x1 M, int index, bool S) {
 // CHECK-NEXT:    [[MATRIX_ROW_INS30:%.*]] = insertelement <4 x i32> [[MATRIX_ROW_INS28]], i32 [[MATRIX_ELEM29]], i32 3
 // CHECK-NEXT:    [[TMP31:%.*]] = load ptr, ptr [[M_ADDR]], align 4, !nonnull [[META3]], !align [[META4]]
 // CHECK-NEXT:    [[TMP32:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS30]], i32 0
-// CHECK-NEXT:    [[TMP33:%.*]] = getelementptr <16 x i32>, ptr [[TMP31]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP33:%.*]] = getelementptr i8, ptr [[TMP31]], i32 12
 // CHECK-NEXT:    store i32 [[TMP32]], ptr [[TMP33]], align 4
 // CHECK-NEXT:    [[TMP34:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS30]], i32 1
-// CHECK-NEXT:    [[TMP35:%.*]] = getelementptr <16 x i32>, ptr [[TMP31]], i32 0, i32 7
+// CHECK-NEXT:    [[TMP35:%.*]] = getelementptr i8, ptr [[TMP31]], i32 28
 // CHECK-NEXT:    store i32 [[TMP34]], ptr [[TMP35]], align 4
 // CHECK-NEXT:    [[TMP36:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS30]], i32 2
-// CHECK-NEXT:    [[TMP37:%.*]] = getelementptr <16 x i32>, ptr [[TMP31]], i32 0, i32 11
+// CHECK-NEXT:    [[TMP37:%.*]] = getelementptr i8, ptr [[TMP31]], i32 44
 // CHECK-NEXT:    store i32 [[TMP36]], ptr [[TMP37]], align 4
 // CHECK-NEXT:    [[TMP38:%.*]] = extractelement <4 x i32> [[MATRIX_ROW_INS30]], i32 3
-// CHECK-NEXT:    [[TMP39:%.*]] = getelementptr <16 x i32>, ptr [[TMP31]], i32 0, i32 15
+// CHECK-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP31]], i32 60
 // CHECK-NEXT:    store i32 [[TMP38]], ptr [[TMP39]], align 4
 // CHECK-NEXT:    ret void
 //

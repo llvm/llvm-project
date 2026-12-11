@@ -34,14 +34,12 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: %[[DESC0:.*]] = alloca [3 x %struct.descriptor_dim]
 // CHECK: %[[DESC1:.*]] = alloca [2 x %struct.descriptor_dim]
 // CHECK: store ptr %[[DESC1]],
-// CHECK: %[[BASES_BEGIN:.*]] = getelementptr inbounds [5 x ptr], ptr %[[BASES]], i32 0, i32 0
-// CHECK: %[[POINTERS_BEGIN:.*]] = getelementptr inbounds [5 x ptr], ptr %[[POINTERS]], i32 0, i32 0
 // CHECK: %[[TASK:.*]] = call ptr @__kmpc_omp_target_task_alloc({{.*}}i64 240, i64 0, ptr @[[PROXY:[^,]+]], i64 -1)
 // CHECK: %[[PRIVATE_DATA:.*]] = getelementptr inbounds nuw %struct.[[$TASK_TYPE]], ptr %[[TASK]], i32 0, i32 1
 // CHECK: %[[PRIVATE_BASES:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 0
-// CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_BASES]], ptr align 1 %[[BASES_BEGIN]], i64 40, i1 false)
+// CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_BASES]], ptr align 1 %[[BASES]], i64 40, i1 false)
 // CHECK: %[[PRIVATE_POINTERS:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 1
-// CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_POINTERS]], ptr align 1 %[[POINTERS_BEGIN]], i64 40, i1 false)
+// CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_POINTERS]], ptr align 1 %[[POINTERS]], i64 40, i1 false)
 // CHECK: %[[PRIVATE_DESC0:.*]] = getelementptr inbounds nuw %struct.[[$PRIVATES]], ptr %[[PRIVATE_DATA]], i32 0, i32 2
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[PRIVATE_DESC0]], ptr align 8 %[[DESC0]], i64 72, i1 false)
 // CHECK: %[[ENTRY1:.*]] = getelementptr inbounds [5 x ptr], ptr %[[PRIVATE_POINTERS]], i32 0, i32 1

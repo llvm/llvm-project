@@ -13,15 +13,13 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
 #define GEN_PASS_DECL_CONVERTTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Register the extension that will load dependent dialects for LLVM
 /// conversion. This is useful to implement a pass similar to "convert-to-llvm".
 void registerConvertToLLVMDependentDialectLoading(DialectRegistry &registry);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_CONVERTTOLLVM_TOLLVM_PASS_H

@@ -13,6 +13,7 @@
 
 #include "llvm/Transforms/IPO/SampleProfileMatcher.h"
 #include "IPOOptions.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Demangle/Demangle.h"
@@ -852,7 +853,7 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
 
   // Scan the profile NameTable for candidates whose demangled basename matches
   // a unique orphan. Use a map to track exactly one candidate per basename.
-  StringMap<FunctionId> CandidateByBaseName;
+  MapVector<std::string, FunctionId, StringMap<unsigned>> CandidateByBaseName;
   for (FunctionId ProfileFuncId : NameTable) {
     StringRef ProfName = ProfileFuncId.stringRef();
     if (ProfName.empty())
@@ -866,15 +867,17 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
       if (AmbiguousBaseNames.count(ProfBaseName))
         continue;
 
-      auto [It, Inserted] =
-          CandidateByBaseName.try_emplace(ProfBaseName, ProfileFuncId);
-      if (!Inserted) {
+      if (!CandidateByBaseName.try_emplace(ProfBaseName, ProfileFuncId)
+               .second) {
         // More than one profile entry shares this basename — mark ambiguous.
-        CandidateByBaseName.erase(It);
         AmbiguousBaseNames.insert(ProfBaseName);
       }
     }
   }
+
+  CandidateByBaseName.remove_if([&](const auto &Entry) {
+    return AmbiguousBaseNames.count(Entry.first) != 0;
+  });
 
   if (CandidateByBaseName.empty())
     return;

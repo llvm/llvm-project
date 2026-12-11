@@ -43,6 +43,8 @@ let cppNamespace = "::cir" in {
           "mlir::Value", "getIndirectCall", (ins)>,
       InterfaceMethod<"Return whether the callee is nothrow",
                       "bool", "getNothrow", (ins)>,
+      InterfaceMethod<"Return whether the callee is known not to return",
+                      "bool", "isNoReturn", (ins)>,
       InterfaceMethod<
           "Return the memory effects of the call operation, or null when the "
           "operation carries no memory-effects attribute.  Null means the "
@@ -219,6 +221,12 @@ let cppNamespace = "::cir" in {
       "bool", "isWeakForLinker", (ins), [{}],
       /*defaultImplementation=*/[{
         return cir::isWeakForLinker($_op.getLinkage());
+      }]
+      >,
+      InterfaceMethod<"Assign the symbol to a linker partition.",
+      "void", "setSymbolPartition", (ins "llvm::StringRef":$val), [{}],
+      /*defaultImplementation=*/[{
+        $_op.setPartition(val);
       }]
       >,
       InterfaceMethod<"",

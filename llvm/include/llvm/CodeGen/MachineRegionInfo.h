@@ -13,7 +13,6 @@
 #include "llvm/Analysis/RegionInfo.h"
 #include "llvm/Analysis/RegionIterator.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
-#include "llvm/CodeGen/MachineDominanceFrontier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -37,7 +36,6 @@ template <> struct RegionTraits<MachineFunction> {
   using DomTreeT = MachineDominatorTree;
   using DomTreeNodeT = MachineDomTreeNode;
   using PostDomTreeT = MachinePostDominatorTree;
-  using DomFrontierT = MachineDominanceFrontier;
   using InstT = MachineInstr;
   using LoopT = MachineLoop;
   using LoopInfoT = MachineLoopInfo;
@@ -110,9 +108,9 @@ public:
   LLVM_ABI bool invalidate(MachineFunction &F, const PreservedAnalyses &PA,
                            MachineFunctionAnalysisManager::Invalidator &);
 
+  /// Rebuild the regions using the dominator and post-dominator trees.
   LLVM_ABI void recalculate(MachineFunction &F, MachineDominatorTree *DT,
-                            MachinePostDominatorTree *PDT,
-                            MachineDominanceFrontier *DF);
+                            MachinePostDominatorTree *PDT);
 };
 
 class LLVM_ABI MachineRegionInfoAnalysis

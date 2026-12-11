@@ -33,8 +33,13 @@ LIBC_INLINE ErrorOr<int>
 sched_setaffinity(pid_t tid, cpp::span<const unsigned char> mask) {
   if (mask.size() > static_cast<size_t>(cpp::numeric_limits<int>::max()))
     return Error(EINVAL);
-  return syscall_checked<int>(SYS_sched_setaffinity, tid, mask.size(),
-                              mask.data());
+  LIBC_SANITIZER_SYSCALL_PRE(sched_setaffinity, tid, mask.size(), mask.data());
+  auto syscall_ret = syscall_checked<int>(SYS_sched_setaffinity, tid,
+                                          mask.size(), mask.data());
+  LIBC_SANITIZER_SYSCALL_POST(sched_setaffinity,
+                              syscall_result_to_long(syscall_ret), tid,
+                              mask.size(), mask.data());
+  return syscall_ret;
 }
 
 } // namespace linux_syscalls

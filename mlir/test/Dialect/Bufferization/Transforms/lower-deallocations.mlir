@@ -198,15 +198,69 @@ module @conversion_nest_module_dealloc_helper {
 
 // -----
 
-// A dealloc of a buffer-like value that is not a memref is not lowered to the
-// memref dialect.
+// A dealloc of a buffer-like value that is not a memref is not lowered:
+// `memref.alloc` builds no deallocation of it.
 
 func.func @conversion_buffer_like_dealloc(%arg0: !test.test_memref<[4], f32>,
                                           %arg1: i1,
                                           %arg2: !test.test_memref<[4], f32>)
     -> i1 {
+  // expected-error@+2 {{the allocation operation builds no deallocation of a value of type '!test.test_memref<[4], f32>'}}
   // expected-error@+1 {{failed to legalize operation 'bufferization.dealloc' that was explicitly marked illegal}}
   %0 = bufferization.dealloc (%arg0 : !test.test_memref<[4], f32>) if (%arg1)
     retain (%arg2 : !test.test_memref<[4], f32>)
+  return %0 : i1
+}
+
+// -----
+
+// The id of a retained buffer that is not a memref, retained by a dealloc of
+// one memref, is built by its type.
+
+// CHECK-LABEL: func @one_memref_buffer_like_retained
+//  CHECK-SAME: (%[[m:.*]]: memref<2xf32>, %[[c:.*]]: i1, %[[r:.*]]: !test.test_memref<[4], f32>)
+//       CHECK: %[[mid:.*]] = memref.extract_aligned_pointer_as_index %[[m]]
+//       CHECK: %[[rid:.*]] = builtin.unrealized_conversion_cast %[[r]] : !test.test_memref<[4], f32> to index
+//       CHECK: arith.cmpi ne, %[[mid]], %[[rid]]
+func.func @one_memref_buffer_like_retained(%m: memref<2xf32>, %c: i1,
+                                           %r: !test.test_memref<[4], f32>)
+    -> i1 {
+  %0 = bufferization.dealloc (%m : memref<2xf32>) if (%c)
+    retain (%r : !test.test_memref<[4], f32>)
+  return %0 : i1
+}
+
+// -----
+
+// The id of a retained buffer that is not a memref, in the general case, is
+// built by its type.
+
+// CHECK-LABEL: func @two_memrefs_buffer_like_retained
+//  CHECK-SAME: %[[r:[^:]*]]: !test.test_memref<[4], f32>)
+//       CHECK: %[[rids:.*]] = memref.alloc() : memref<1xindex>
+//       CHECK: %[[rid:.*]] = builtin.unrealized_conversion_cast %[[r]] : !test.test_memref<[4], f32> to index
+//       CHECK: memref.store %[[rid]], %[[rids]][%{{.*}}]
+//       CHECK: %[[rids_cast:.*]] = memref.cast %[[rids]]
+//       CHECK: call @dealloc_helper(%{{[^,]*}}, %[[rids_cast]],
+func.func @two_memrefs_buffer_like_retained(%m0: memref<2xf32>,
+                                            %m1: memref<2xf32>, %c: i1,
+                                            %r: !test.test_memref<[4], f32>)
+    -> i1 {
+  %0 = bufferization.dealloc (%m0, %m1 : memref<2xf32>, memref<2xf32>)
+    if (%c, %c) retain (%r : !test.test_memref<[4], f32>)
+  return %0 : i1
+}
+
+// -----
+
+// A dealloc of a buffer whose type builds no allocation id is not lowered.
+
+func.func @buffer_like_without_allocation_id(%m: memref<2xf32>, %c: i1,
+                                             %r: !test.test_unshaped<f32>)
+    -> i1 {
+  // expected-error@+2 {{the buffer type builds no allocation id of a value of type '!test.test_unshaped<f32>'}}
+  // expected-error@+1 {{failed to legalize operation 'bufferization.dealloc' that was explicitly marked illegal}}
+  %0 = bufferization.dealloc (%m : memref<2xf32>) if (%c)
+    retain (%r : !test.test_unshaped<f32>)
   return %0 : i1
 }

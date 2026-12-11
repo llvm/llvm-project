@@ -6600,7 +6600,7 @@ QualType Sema::FindCompositePointerType(SourceLocation Loc,
   //
   // We've already unwrapped down to the function types, and we want to merge
   // rather than just convert, so do this ourselves rather than calling
-  // IsFunctionConversion.
+  // ASTContext::isFunctionConversion.
   //
   // FIXME: In order to match the standard wording as closely as possible, we
   // currently only do this under a single level of pointers. Ideally, we would

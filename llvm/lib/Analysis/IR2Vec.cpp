@@ -618,6 +618,13 @@ Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
   return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab));
 }
 
+Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
+                                          const LLVMContext &C) {
+  const AnalysisOptions &Opts = getAnalysisOptions(C);
+  return fromFile(VocabFilePath, Opts.ir2vec_opc_weight,
+                  Opts.ir2vec_type_weight, Opts.ir2vec_arg_weight);
+}
+
 // ==----------------------------------------------------------------------===//
 // IR2VecVocabAnalysis
 //===----------------------------------------------------------------------===//
@@ -634,18 +641,15 @@ IR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
   if (Vocab.has_value())
     return Vocabulary(std::move(Vocab.value()));
 
-  // Otherwise, try to read from the vocabulary file specified via CLI.
-  const AnalysisOptions &Opts = getAnalysisOptions(M);
-  if (Opts.ir2vec_vocab_path.empty())
+  const LLVMContext &Context = M.getContext();
+  StringRef VocabFile = getVocabFile(Context);
+  if (VocabFile.empty())
     // FIXME: Use default vocabulary
     reportFatalUsageError(
         "IR2Vec vocabulary file path not specified; You may need to "
         "set it using --ir2vec-vocab-path");
 
-  // Use the static factory method to load the vocabulary.
-  auto VocabOrErr =
-      Vocabulary::fromFile(Opts.ir2vec_vocab_path, Opts.ir2vec_opc_weight,
-                           Opts.ir2vec_type_weight, Opts.ir2vec_arg_weight);
+  auto VocabOrErr = Vocabulary::fromFile(VocabFile, Context);
   if (!VocabOrErr)
     emitError(VocabOrErr.takeError());
 

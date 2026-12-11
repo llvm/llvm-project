@@ -24,8 +24,8 @@ add_clang_library(MLIRCIRTransforms
   CIRABIClassifierX86_64.cpp
 
   DEPENDS
+  CIRLowering
   MLIRCIRPassIncGen
-  mlir-headers
 
   LINK_COMPONENTS
   ABI

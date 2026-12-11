@@ -57,13 +57,13 @@ llvm.func @task_affinity_iterator_1d(%arr: !llvm.ptr {llvm.nocapture}) {
 //
 // Body: store into affinity_list[IV] then branch to inc
 // CHECK: omp_iterator.body:
-// CHECK: [[ENTRY:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr %{{.*affinity_list.*}}, i64 [[IV]]
+// CHECK: [[ENTRY:%.*]] = getelementptr inbounds [20 x i8], ptr %{{.*affinity_list.*}}, i64 [[IV]]
 // CHECK: [[ADDRI64:%.*]] = ptrtoint ptr %loadgep_ to i64
-// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 0
+// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 0
 // CHECK: store i64 [[ADDRI64]], ptr [[ADDRGEP]]
-// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 1
+// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 8
 // CHECK: store i64 4, ptr [[LENGEP]]
-// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 2
+// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 16
 // CHECK: store i32 0, ptr [[FLAGGEP]]
 // CHECK: br label %omp_iterator.inc
 //
@@ -122,13 +122,13 @@ llvm.func @task_affinity_iterator_3d(%arr: !llvm.ptr {llvm.nocapture}) {
 //
 // Body: store into affinity_list[IV] then branch to inc
 // CHECK: omp_iterator.body:
-// CHECK: [[ENTRY:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr %{{.*affinity_list.*}}, i64 [[IV]]
+// CHECK: [[ENTRY:%.*]] = getelementptr inbounds [20 x i8], ptr %{{.*affinity_list.*}}, i64 [[IV]]
 // CHECK: [[ADDRI64:%.*]] = ptrtoint ptr %loadgep_ to i64
-// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 0
+// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 0
 // CHECK: store i64 [[ADDRI64]], ptr [[ADDRGEP]]
-// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 1
+// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 8
 // CHECK: store i64 4, ptr [[LENGEP]]
-// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 2
+// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 16
 // CHECK: store i32 0, ptr [[FLAGGEP]]
 // CHECK: br label %omp_iterator.inc
 //
@@ -198,9 +198,9 @@ llvm.func @task_affinity_iterator_multiple(%arr: !llvm.ptr {llvm.nocapture}) {
 // CHECK: [[CMP1:%.*]] = icmp ult i64 [[IV1]], 3
 // CHECK: br i1 [[CMP1]], label %[[BODY1:.+]], label %omp_iterator.exit{{.*}}
 
-// CHECK: [[AFFINITY_LIST_1:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFINITY_LIST]], i64 0
+// CHECK: [[AFFINITY_LIST_1:%.*]] = getelementptr inbounds i8, ptr [[AFFINITY_LIST]], i64 0
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[AFFINITY_LIST_1]], ptr align 1 [[AFFLIST0]], i64 480, i1 false)
-// CHECK: [[AFFINITY_LIST_2:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFINITY_LIST]], i64 24
+// CHECK: [[AFFINITY_LIST_2:%.*]] = getelementptr inbounds i8, ptr [[AFFINITY_LIST]], i64 480
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[AFFINITY_LIST_2]], ptr align 1 [[AFFLIST1]], i64 60, i1 false)
 // CHECK: codeRepl:
 // CHECK: call ptr @__kmpc_omp_task_alloc
@@ -209,13 +209,13 @@ llvm.func @task_affinity_iterator_multiple(%arr: !llvm.ptr {llvm.nocapture}) {
 
 // Second iterator body
 // CHECK: [[BODY1]]:
-// CHECK: [[ENTRY1:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFLIST1]]
+// CHECK: [[ENTRY1:%.*]] = getelementptr inbounds [20 x i8], ptr [[AFFLIST1]]
 // CHECK: [[ADDR1:%.*]] = ptrtoint ptr %loadgep_ to i64
-// CHECK: [[ADDRGEP1:%.*]] = getelementptr inbounds{{.*}} { i64, i64, i32 }, ptr [[ENTRY1]], i32 0, i32 0
+// CHECK: [[ADDRGEP1:%.*]] = getelementptr inbounds{{.*}} i8, ptr [[ENTRY1]], i64 0
 // CHECK: store i64 [[ADDR1]], ptr [[ADDRGEP1]]
-// CHECK: [[LENGEP1:%.*]] = getelementptr inbounds{{.*}} { i64, i64, i32 }, ptr [[ENTRY1]], i32 0, i32 1
+// CHECK: [[LENGEP1:%.*]] = getelementptr inbounds{{.*}} i8, ptr [[ENTRY1]], i64 8
 // CHECK: store i64 4, ptr [[LENGEP1]]
-// CHECK: [[FLAGGEP1:%.*]] = getelementptr inbounds{{.*}} { i64, i64, i32 }, ptr [[ENTRY1]], i32 0, i32 2
+// CHECK: [[FLAGGEP1:%.*]] = getelementptr inbounds{{.*}} i8, ptr [[ENTRY1]], i64 16
 // CHECK: store i32 0, ptr [[FLAGGEP1]]
 // CHECK: br label %[[INC1]]
 // CHECK: [[INC1]]:
@@ -224,13 +224,13 @@ llvm.func @task_affinity_iterator_multiple(%arr: !llvm.ptr {llvm.nocapture}) {
 
 // First iterator body
 // CHECK: [[BODY0]]:
-// CHECK: [[ENTRY0:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFLIST0]], i64 [[IV0]]
+// CHECK: [[ENTRY0:%.*]] = getelementptr inbounds [20 x i8], ptr [[AFFLIST0]], i64 [[IV0]]
 // CHECK: [[ADDR0:%.*]] = ptrtoint ptr %loadgep_ to i64
-// CHECK: [[ADDRGEP0:%.*]] = getelementptr inbounds{{.*}} { i64, i64, i32 }, ptr [[ENTRY0]], i32 0, i32 0
+// CHECK: [[ADDRGEP0:%.*]] = getelementptr inbounds{{.*}} i8, ptr [[ENTRY0]], i64 0
 // CHECK: store i64 [[ADDR0]], ptr [[ADDRGEP0]]
-// CHECK: [[LENGEP0:%.*]] = getelementptr inbounds{{.*}} { i64, i64, i32 }, ptr [[ENTRY0]], i32 0, i32 1
+// CHECK: [[LENGEP0:%.*]] = getelementptr inbounds{{.*}} i8, ptr [[ENTRY0]], i64 8
 // CHECK: store i64 4, ptr [[LENGEP0]]
-// CHECK: [[FLAGGEP0:%.*]] = getelementptr inbounds{{.*}} { i64, i64, i32 }, ptr [[ENTRY0]], i32 0, i32 2
+// CHECK: [[FLAGGEP0:%.*]] = getelementptr inbounds{{.*}} i8, ptr [[ENTRY0]], i64 16
 // CHECK: store i32 0, ptr [[FLAGGEP0]]
 // CHECK: br label %[[INC0]]
 // CHECK: [[INC0]]:
@@ -301,8 +301,8 @@ llvm.func @task_affinity_iterator_negative_step(%arr: !llvm.ptr {llvm.nocapture}
 // CHECK: [[IDX:%.*]] = urem i64 %omp_iterator.iv, 4
 // CHECK: [[STEPMUL:%.*]] = mul i64 [[IDX]], -1
 // CHECK: [[PHYSIV:%.*]] = add i64 4, [[STEPMUL]]
-// CHECK: [[ENTRY:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFLIST]], i64 %omp_iterator.iv
-// CHECK: [[LENPTR:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 1
+// CHECK: [[ENTRY:%.*]] = getelementptr inbounds [20 x i8], ptr [[AFFLIST]], i64 %omp_iterator.iv
+// CHECK: [[LENPTR:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 8
 // CHECK: store i64 [[PHYSIV]], ptr [[LENPTR]]
 
 llvm.func @task_affinity_iterator_empty(%arr: !llvm.ptr {llvm.nocapture}) {
@@ -370,13 +370,13 @@ llvm.func @omp_task_depend_iterator_simple(%addr : !llvm.ptr) {
 // Body: store kmp_dep_info at depArray[0 + linearIV]
 // CHECK: omp_dep_iterator.body:
 // CHECK: %[[IDX:.*]] = add i64 0, %[[IV]]
-// CHECK: %[[ENTRY:.*]] = getelementptr inbounds %struct.kmp_dep_info, ptr %[[DEP_ARR]], i64 %[[IDX]]
-// CHECK: %[[BASE_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[ENTRY]], i32 0, i32 0
+// CHECK: %[[ENTRY:.*]] = getelementptr inbounds [20 x i8], ptr %[[DEP_ARR]], i64 %[[IDX]]
+// CHECK: %[[BASE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[ENTRY]], i64 0
 // CHECK: %[[PTRINT:.*]] = ptrtoint ptr %[[ADDR]] to i64
 // CHECK: store i64 %[[PTRINT]], ptr %[[BASE_GEP]]
-// CHECK: %[[LEN_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[ENTRY]], i32 0, i32 1
+// CHECK: %[[LEN_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[ENTRY]], i64 8
 // CHECK: store i64 8, ptr %[[LEN_GEP]]
-// CHECK: %[[FLAGS_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[ENTRY]], i32 0, i32 2
+// CHECK: %[[FLAGS_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[ENTRY]], i64 16
 // depKind = 1 (DepIn)
 // CHECK: store i8 1, ptr %[[FLAGS_GEP]]
 //
@@ -407,8 +407,8 @@ llvm.func @omp_task_depend_iterator_mixed(%addr : !llvm.ptr, %plain : !llvm.ptr)
 // CHECK: %[[DEP_ARR2:.*]] = tail call ptr @malloc(i64 220)
 //
 // Plain entry at index 0
-// CHECK: %[[PLAIN_ENTRY:.*]] = getelementptr inbounds %struct.kmp_dep_info, ptr %[[DEP_ARR2]], i64 0
-// CHECK: getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[PLAIN_ENTRY]], i32 0, i32 0
+// CHECK: %[[PLAIN_ENTRY:.*]] = getelementptr inbounds i8, ptr %[[DEP_ARR2]], i64 0
+// CHECK: getelementptr inbounds nuw i8, ptr %[[PLAIN_ENTRY]], i64 0
 // CHECK: %[[PLAIN_PTRINT:.*]] = ptrtoint ptr %[[PLAIN]] to i64
 // CHECK: store i64 %[[PLAIN_PTRINT]], ptr
 // depKind = 3 (DepInOut/out)
@@ -418,7 +418,7 @@ llvm.func @omp_task_depend_iterator_mixed(%addr : !llvm.ptr, %plain : !llvm.ptr)
 // CHECK: omp_dep_iterator.body:
 // startIdx(1) + linearIV
 // CHECK: add i64 1, %omp_dep_iterator.iv
-// CHECK: getelementptr inbounds %struct.kmp_dep_info, ptr %[[DEP_ARR2]]
+// CHECK: getelementptr inbounds [20 x i8], ptr %[[DEP_ARR2]]
 // depKind = 1 (DepIn)
 // CHECK: store i8 1, ptr
 //
@@ -465,7 +465,7 @@ llvm.func @omp_task_depend_iterator_dynamic(%addr : !llvm.ptr,
 // Malloc with dynamic size
 // CHECK: %[[DEP_ARR:.*]] = tail call ptr @malloc(i64 %mallocsize)
 // CHECK: omp_dep_iterator.body:
-// CHECK: getelementptr inbounds %struct.kmp_dep_info, ptr %[[DEP_ARR]]
+// CHECK: getelementptr inbounds [20 x i8], ptr %[[DEP_ARR]]
 // NumDeps is truncated to i32 for the runtime call
 // CHECK: %[[NDEPS:.*]] = trunc i64 %[[TOTAL]] to i32
 // CHECK: call i32 @__kmpc_omp_task_with_deps(ptr @{{.*}}, i32 %{{.*}}, ptr %{{.*}}, i32 %[[NDEPS]], ptr %[[DEP_ARR]], i32 0, ptr null)
@@ -513,7 +513,7 @@ llvm.func @omp_task_depend_iterator_dynamic_mixed(%addr : !llvm.ptr,
 // CHECK: %[[TOTAL2:.*]] = add i64 1, %[[TRIPS2]]
 // CHECK: %[[DEP_ARR2:.*]] = tail call ptr @malloc(i64 %mallocsize)
 // Plain entry at index 0
-// CHECK: %[[PLAIN_ENTRY:.*]] = getelementptr inbounds %struct.kmp_dep_info, ptr %[[DEP_ARR2]], i64 0
+// CHECK: %[[PLAIN_ENTRY:.*]] = getelementptr inbounds i8, ptr %[[DEP_ARR2]], i64 0
 // CHECK: store i8 3, ptr
 // Iterator loop
 // CHECK: omp_dep_iterator.body:
@@ -628,7 +628,7 @@ llvm.func @omp_taskwait_iterator_full_i8_range(%addr : !llvm.ptr) {
 // CHECK: omp_dep_iterator.cond:
 // CHECK: icmp ult i64 %omp_dep_iterator.iv, 256
 // CHECK: omp_dep_iterator.body:
-// CHECK: getelementptr i8, ptr %{{.*}}, i8 %{{.*}}
+// CHECK: getelementptr i8, ptr %{{.*}}, i64 %{{.*}}
 // CHECK: call void @__kmpc_omp_taskwait_deps_51(
 // CHECK-SAME: i32 256, ptr
 
@@ -673,13 +673,13 @@ module attributes {omp.is_target_device = false, omp.target_triples = ["amdgcn-a
 // Body: store kmp_dep_info at depArray[0 + linearIV]
 // TARGET: omp_dep_iterator.body:
 // TARGET: %[[IDX:.*]] = add i64 0, %[[IV]]
-// TARGET: %[[ENTRY:.*]] = getelementptr inbounds %struct.kmp_dep_info, ptr %[[DEP_ARR]], i64 %[[IDX]]
-// TARGET: %[[BASE_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[ENTRY]], i32 0, i32 0
+// TARGET: %[[ENTRY:.*]] = getelementptr inbounds [20 x i8], ptr %[[DEP_ARR]], i64 %[[IDX]]
+// TARGET: %[[BASE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[ENTRY]], i64 0
 // TARGET: %[[PTRINT:.*]] = ptrtoint ptr %[[ADDR]] to i64
 // TARGET: store i64 %[[PTRINT]], ptr %[[BASE_GEP]]
-// TARGET: %[[LEN_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[ENTRY]], i32 0, i32 1
+// TARGET: %[[LEN_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[ENTRY]], i64 8
 // TARGET: store i64 8, ptr %[[LEN_GEP]]
-// TARGET: %[[FLAGS_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[ENTRY]], i32 0, i32 2
+// TARGET: %[[FLAGS_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[ENTRY]], i64 16
 // depKind = 1 (DepIn)
 // TARGET: store i8 1, ptr %[[FLAGS_GEP]]
 //
