@@ -155,6 +155,22 @@ static bool Analyze_CC_Sparc64_Full(bool IsReturn, unsigned &ValNo, MVT &ValVT,
   return true;
 }
 
+// Allocate a 4-byte floating-point vector, such as <1 x float>, for the
+// 64-bit ABI. GCC passes it in the left half of its FP register pair (%f0,
+// %f2, ...), not in the right half like a float. On the stack and in integer
+// registers it is right-aligned like a float.
+static bool CC_Sparc64_FloatVector(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
+                                   CCValAssign::LocInfo &LocInfo,
+                                   ISD::ArgFlagsTy &ArgFlags, CCState &State) {
+  unsigned Offset = State.AllocateStack(8, Align(8));
+  if (Offset < 16 * 8)
+    State.addLoc(
+        CCValAssign::getReg(ValNo, ValVT, SP::F0 + Offset / 4, LocVT, LocInfo));
+  else
+    State.addLoc(CCValAssign::getMem(ValNo, ValVT, Offset + 4, LocVT, LocInfo));
+  return true;
+}
+
 // Allocate a half-sized argument for the 64-bit ABI.
 //
 // This is used when passing { float, int } structs by value in registers.
@@ -2278,6 +2294,12 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   if (!Subtarget->is64Bit())
     setTargetDAGCombine(ISD::BITCAST);
 
+  // A pair of floats is the two halves of a double register, so a bitcast
+  // between v2f32 and f64, as for floating-point vectors passed like doubles,
+  // can use the subregisters instead of the stack.
+  if (!Subtarget->useSoftFloat())
+    setOperationAction(ISD::BITCAST, MVT::v2f32, Custom);
+
   if (Subtarget->isV9())
     setTargetDAGCombine({ISD::BSWAP, ISD::STORE});
 
@@ -2348,22 +2370,32 @@ bool SparcTargetLowering::useSoftFloat() const {
 // Integer vectors are passed and returned like floating-point values of the
 // same size, as per the Sun VIS SDK and as GCC does, whether or not VIS is
 // enabled: a vector of up to 4 bytes like a float, in the low bits, and an
-// 8-byte vector like a double.
-// On 64-bit SPARC a 16-byte vector is passed like two doubles. Larger vectors,
-// and vectors larger than 8 bytes on 32-bit SPARC, are passed by reference,
-// which the frontend takes care of. With soft-float the values go in integer
+// 8-byte vector like a double. With soft-float the values go in integer
 // registers instead, like floats and doubles do.
+//
+// On 64-bit SPARC this also applies to floating-point vectors, and a 16-byte
+// vector is passed like two doubles. A vector of up to 32 bytes is returned
+// like four doubles, in %d0-%d6. Larger vectors, and vectors of more than 16
+// bytes passed as arguments, are passed by reference, which the frontend
+// takes care of. On 32-bit SPARC the frontend passes floating-point vectors
+// and vectors larger than 8 bytes by reference and returns them in memory.
 //
 // Return the register type to use for VT and set NumRegs, or return
 // INVALID_SIMPLE_VALUE_TYPE if VT is not such a vector.
-static MVT getIntVectorRegisterVT(const SparcSubtarget &Subtarget, EVT VT,
-                                  unsigned &NumRegs) {
-  if (!VT.isFixedLengthVector() || !VT.isInteger())
+static MVT getVectorRegisterVT(const SparcSubtarget &Subtarget, EVT VT,
+                               unsigned &NumRegs) {
+  if (!VT.isFixedLengthVector())
     return MVT::INVALID_SIMPLE_VALUE_TYPE;
 
-  unsigned EltSize = VT.getScalarSizeInBits();
-  if (EltSize < 8 || EltSize > 64 || !isPowerOf2_32(EltSize))
-    return MVT::INVALID_SIMPLE_VALUE_TYPE;
+  EVT EltVT = VT.getVectorElementType();
+  if (EltVT.isFloatingPoint()) {
+    if (!Subtarget.is64Bit() || (EltVT != MVT::f32 && EltVT != MVT::f64))
+      return MVT::INVALID_SIMPLE_VALUE_TYPE;
+  } else {
+    unsigned EltSize = EltVT.getSizeInBits();
+    if (EltSize < 8 || EltSize > 64 || !isPowerOf2_32(EltSize))
+      return MVT::INVALID_SIMPLE_VALUE_TYPE;
+  }
 
   bool SoftFloat = Subtarget.useSoftFloat();
   switch (VT.getFixedSizeInBits()) {
@@ -2378,9 +2410,10 @@ static MVT getIntVectorRegisterVT(const SparcSubtarget &Subtarget, EVT VT,
       return Subtarget.is64Bit() ? MVT::i64 : MVT::v2i32;
     return MVT::f64;
   case 128:
+  case 256:
     if (!Subtarget.is64Bit())
       break;
-    NumRegs = 2;
+    NumRegs = VT.getFixedSizeInBits() / 64;
     return SoftFloat ? MVT::i64 : MVT::f64;
   }
   return MVT::INVALID_SIMPLE_VALUE_TYPE;
@@ -2390,7 +2423,7 @@ MVT SparcTargetLowering::getRegisterTypeForCallingConv(LLVMContext &Context,
                                                        CallingConv::ID CC,
                                                        EVT VT) const {
   unsigned NumRegs;
-  MVT RegisterVT = getIntVectorRegisterVT(*Subtarget, VT, NumRegs);
+  MVT RegisterVT = getVectorRegisterVT(*Subtarget, VT, NumRegs);
   if (RegisterVT.isValid())
     return RegisterVT;
   return TargetLowering::getRegisterTypeForCallingConv(Context, CC, VT);
@@ -2399,7 +2432,7 @@ MVT SparcTargetLowering::getRegisterTypeForCallingConv(LLVMContext &Context,
 unsigned SparcTargetLowering::getNumRegistersForCallingConv(
     LLVMContext &Context, CallingConv::ID CC, EVT VT) const {
   unsigned NumRegs;
-  if (getIntVectorRegisterVT(*Subtarget, VT, NumRegs).isValid())
+  if (getVectorRegisterVT(*Subtarget, VT, NumRegs).isValid())
     return NumRegs;
   return TargetLowering::getNumRegistersForCallingConv(Context, CC, VT);
 }
@@ -2408,14 +2441,17 @@ unsigned SparcTargetLowering::getVectorTypeBreakdownForCallingConv(
     LLVMContext &Context, CallingConv::ID CC, EVT VT, EVT &IntermediateVT,
     unsigned &NumIntermediates, MVT &RegisterVT) const {
   unsigned NumRegs;
-  MVT RegVT = getIntVectorRegisterVT(*Subtarget, VT, NumRegs);
+  MVT RegVT = getVectorRegisterVT(*Subtarget, VT, NumRegs);
   if (!RegVT.isValid())
     return TargetLowering::getVectorTypeBreakdownForCallingConv(
         Context, CC, VT, IntermediateVT, NumIntermediates, RegisterVT);
 
   RegisterVT = RegVT;
   NumIntermediates = NumRegs;
-  IntermediateVT = NumRegs == 1 ? VT : VT.getHalfNumVectorElementsVT(Context);
+  IntermediateVT = NumRegs == 1
+                       ? VT
+                       : EVT::getVectorVT(Context, VT.getVectorElementType(),
+                                          VT.getVectorNumElements() / NumRegs);
   return NumRegs;
 }
 
@@ -4034,6 +4070,32 @@ static SDValue LowerMULO(SDValue Op, SelectionDAG &DAG,
   return DAG.getMergeValues({Lo, Overflow}, dl);
 }
 
+// Lower a bitcast from v2f32 to f64 by putting the elements in the halves of
+// the double register. Element 0 goes in the even register in either byte
+// order.
+static SDValue LowerV2F32ToF64Bitcast(SDValue Op, SelectionDAG &DAG) {
+  SDValue Src = Op.getOperand(0);
+  if (Op.getValueType() != MVT::f64 || Src.getValueType() != MVT::v2f32)
+    return SDValue();
+
+  // Leave a vector loaded from memory to the default lowering, which turns
+  // it into a single f64 load.
+  SDValue Mem =
+      Src.getOpcode() == ISD::EXTRACT_SUBVECTOR ? Src.getOperand(0) : Src;
+  if (ISD::isNormalLoad(Mem.getNode()))
+    return SDValue();
+
+  SDLoc DL(Op);
+  SDValue Elt0 = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f32, Src,
+                             DAG.getVectorIdxConstant(0, DL));
+  SDValue Elt1 = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f32, Src,
+                             DAG.getVectorIdxConstant(1, DL));
+  SDValue Pair =
+      SDValue(DAG.getMachineNode(TargetOpcode::IMPLICIT_DEF, DL, MVT::f64), 0);
+  Pair = DAG.getTargetInsertSubreg(SP::sub_even, DL, MVT::f64, Pair, Elt0);
+  return DAG.getTargetInsertSubreg(SP::sub_odd, DL, MVT::f64, Pair, Elt1);
+}
+
 SDValue SparcTargetLowering::
 LowerOperation(SDValue Op, SelectionDAG &DAG) const {
 
@@ -4043,6 +4105,9 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
 
   switch (Op.getOpcode()) {
   default: llvm_unreachable("Should not custom lower this!");
+
+  case ISD::BITCAST:
+    return LowerV2F32ToF64Bitcast(Op, DAG);
 
   case ISD::RETURNADDR:         return LowerRETURNADDR(Op, DAG, *this,
                                                        Subtarget);
@@ -4727,6 +4792,17 @@ void SparcTargetLowering::ReplaceNodeResults(SDNode *N,
   switch (N->getOpcode()) {
   default:
     llvm_unreachable("Do not know how to custom type legalize this operation!");
+
+  case ISD::BITCAST: {
+    // Split an f64 into its two halves for a bitcast to v2f32.
+    SDValue Src = N->getOperand(0);
+    if (N->getValueType(0) != MVT::v2f32 || Src.getValueType() != MVT::f64)
+      return;
+    SDValue Elt0 = DAG.getTargetExtractSubreg(SP::sub_even, dl, MVT::f32, Src);
+    SDValue Elt1 = DAG.getTargetExtractSubreg(SP::sub_odd, dl, MVT::f32, Src);
+    Results.push_back(DAG.getBuildVector(MVT::v2f32, dl, {Elt0, Elt1}));
+    return;
+  }
 
   case ISD::FP_TO_SINT:
   case ISD::FP_TO_UINT:
