@@ -17,6 +17,9 @@
 #   utils      LLVM test utilities such as FileCheck and not.
 #   multilibs  Debug and AddressSanitizer builds of the OpenMP and offload
 #              runtimes.
+#              TODO: multlibs not available when LLVM_INCLUDE_TESTS is ON.
+#              check-flang pulls in flang-rt-mod and the multilibs do not enable
+#              flang-rt.
 #
 # Options read by this file must be passed before -C:
 #   LLVM_INCLUDE_TESTS  Builds every LLVM and Clang tool which the tests need.
@@ -199,7 +202,16 @@ else()
   # Each <triple>+<name> is an extra build of that target's runtimes, installed
   # to lib/<triple>/<name>. It inherits every RUNTIMES_<triple>_* option; the
   # RUNTIMES_<triple>+<name>_* options below take precedence.
-  set(LLVM_RUNTIME_MULTILIBS "debug;asan;debug+asan" CACHE STRING "")
+  #
+  # TODO: The multilib builds do not enable flang-rt, and LLVM forwards flang-rt-mod
+  # and libomp-mod to each of them. The flang tests, which LLVM_INCLUDE_TESTS
+  # enables, build those targets, so skip the multilibs then. FORCE so a
+  # reconfigure that flips LLVM_INCLUDE_TESTS replaces the cached value.
+  if(LLVM_INCLUDE_TESTS)
+    set(LLVM_RUNTIME_MULTILIBS "" CACHE STRING "" FORCE)
+  else()
+    set(LLVM_RUNTIME_MULTILIBS "debug;asan;debug+asan" CACHE STRING "" FORCE)
+  endif()
   set(LLVM_RUNTIME_MULTILIB_debug_TARGETS "${ROCM_HOST_TRIPLE};${ROCM_DEVICE_TRIPLE}" CACHE STRING "")
   set(LLVM_RUNTIME_MULTILIB_asan_TARGETS "${ROCM_HOST_TRIPLE}" CACHE STRING "")
   set(LLVM_RUNTIME_MULTILIB_debug+asan_TARGETS "${ROCM_HOST_TRIPLE}" CACHE STRING "")
@@ -235,7 +247,12 @@ endif()
 if(CMAKE_HOST_WIN32)
   set(_ROCM_DISTRIBUTIONS "compiler;runtimes;dev;tools")
 else()
-  set(_ROCM_DISTRIBUTIONS "compiler;runtimes;dev;fortran;tools;multilibs")
+  set(_ROCM_DISTRIBUTIONS "compiler;runtimes;dev;fortran;tools")
+  # Only declared when the multilib builds are configured.
+  #TODO: This might be removed if flang-rt is added to multilib runntimes
+  if(NOT LLVM_INCLUDE_TESTS)
+    list(APPEND _ROCM_DISTRIBUTIONS multilibs)
+  endif()
 endif()
 # utils comes last and nothing depends on it. LLVM only creates its install
 # targets when LLVM_INSTALL_UTILS is ON.
