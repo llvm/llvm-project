@@ -546,6 +546,19 @@ add_libc_test(
 )
 
 add_libc_test(
+  setdomainname_test
+  SUITE
+    libc-unistd-tests
+  SRCS
+    setdomainname_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.unistd.setdomainname
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
   setegid_test
   SUITE
     libc-unistd-tests
