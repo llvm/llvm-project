@@ -66,6 +66,8 @@ void testNonPropertyQuery(const sycl::property_list &Props) {
 }
 
 void testNonPropertyQueryOnQueue(const sycl::queue &Q) {
+  // expected-error@+1 {{no matching member function for call to 'has_property'}}
+  (void)Q.has_property<float>();
   // expected-error@+1 {{no matching member function for call to 'get_property'}}
   (void)Q.get_property<float>();
 }
