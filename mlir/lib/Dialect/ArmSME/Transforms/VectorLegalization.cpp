@@ -30,10 +30,8 @@
 
 #define DEBUG_TYPE "arm-sme-vector-legalization"
 
-namespace mlir::arm_sme {
 #define GEN_PASS_DEF_VECTORLEGALIZATION
 #include "mlir/Dialect/ArmSME/Transforms/Passes.h.inc"
-} // namespace mlir::arm_sme
 
 using namespace mlir;
 using namespace mlir::arm_sme;

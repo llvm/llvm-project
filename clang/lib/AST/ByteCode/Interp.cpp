@@ -3600,6 +3600,10 @@ bool arrayElemPtrOpaque(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (ArrTy->isArrayType()) {
     unsigned IndexBits = std::max(Index.getBitWidth(), 32u) + 1;
+
+    if (!llvm::isUIntN(IndexBits, Ptr.getIndex()))
+      return false;
+
     APSInt NewIndex =
         Index.extend(IndexBits) +
         APSInt(APInt(IndexBits, Ptr.getIndex()), Index.isUnsigned());

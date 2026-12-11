@@ -61,6 +61,8 @@ defm : BoolField<"hexagon-stackovf-sanitizer", "false",
   "Enable runtime checks for stack overflow">;
 
 // HexagonSubtarget.cpp
+defm : BoolField<"enable-hexagon-scalar-vectorization", "false",
+  "Enable vectorization in general purpose registers (scalar SIMD) for Hexagon">;
 defm : OptionalBoolField<"hexagon-bsb-sched", "">;
 defm : BoolField<"hexagon-check-bank-conflict", "true",
   "Enable checking for cache bank conflicts">;
@@ -124,6 +126,10 @@ defm : ValueField<"hexagon-frame-index-reuse-limit", "unsigned", "~0U",
 defm : ValueField<"hexagon-frame-index-search-range", "unsigned", "32",
   "Limit on instruction search range in frame index elimination">;
 
+// HexagonAccVariableExpansion.cpp
+defm : ValueField<"hexagon-acc-var-max-partials", "unsigned", "4",
+  "Maximum number of partial accumulators that one accumulator is split into">;
+
 // HexagonTargetMachine.cpp
 defm : BoolField<"enable-hexagon-vector-print", "false",
   "Enable Hexagon Vector print instr pass">;
@@ -141,6 +147,8 @@ defm : BoolField<"hexagon-copy-hoist", "true",
   "Enable Hexagon copy hoisting">;
 defm : BoolField<"hexagon-eif", "true",
   "Enable early if-conversion">;
+defm : BoolField<"hexagon-expand-acc-vars", "true",
+  "Enable Hexagon accumulator variable expansion">;
 defm : BoolField<"hexagon-expand-condsets", "true",
   "Early expansion of MUX">;
 defm : BoolField<"hexagon-extract", "true",

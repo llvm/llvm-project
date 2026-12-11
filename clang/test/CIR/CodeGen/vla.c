@@ -352,7 +352,7 @@ int f5(unsigned long len) {
 // LLVM:   %[[STACK_PTR:.*]] = call ptr @llvm.stacksave.p0()
 // LLVM:   store ptr %[[STACK_PTR]], ptr %[[SAVED_STACK]]
 // LLVM:   %[[ARR:.*]] = alloca i32, i64 %[[LEN]]
-// LLVM:   %[[ARR_2:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 2
+// LLVM:   %[[ARR_2:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 8
 // LLVM:   %[[ARR_VAL:.*]] = load i32, ptr %[[ARR_2]]
 // LLVM:   store i32 %[[ARR_VAL]], ptr %[[RET_ADDR]]
 // LLVM:   %[[STACK_RESTORE_PTR:.*]] = load ptr, ptr %[[SAVED_STACK]]
@@ -372,7 +372,7 @@ int f5(unsigned long len) {
 // OGCG:   store ptr %[[STACK_PTR]], ptr %[[SAVED_STACK]]
 // OGCG:   %[[ARR:.*]] = alloca i32, i64 %[[LEN]]
 // OGCG:   store i64 %[[LEN]], ptr %[[VLA_EXPR0]]
-// OGCG:   %[[ARR_2:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 2
+// OGCG:   %[[ARR_2:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 8
 // OGCG:   %[[ARR_VAL:.*]] = load i32, ptr %[[ARR_2]]
 // OGCG:   %[[STACK_RESTORE_PTR:.*]] = load ptr, ptr %[[SAVED_STACK]]
 // OGCG:   call void @llvm.stackrestore.p0(ptr %[[STACK_RESTORE_PTR]])
@@ -411,11 +411,11 @@ void vla_subscript_expr() {
 // LLVM: %[[TMP_N:.*]] = load i64, ptr %[[N_ADDR]], align 8
 // LLVM: store ptr %[[A_ADDR]], ptr %[[COMPOUND_ADDR]], align 8
 // LLVM: %[[TMP_COMPOUND:.*]] = load ptr, ptr %[[COMPOUND_ADDR]], align 8
-// LLVM: %[[COMPOUND_PTR:.*]] = getelementptr inbounds ptr, ptr %[[TMP_COMPOUND]], i64 0
+// LLVM: %[[COMPOUND_PTR:.*]] = getelementptr inbounds i8, ptr %[[TMP_COMPOUND]], i64 0
 // LLVM: %[[TMP_COMPOUND:.*]] = load ptr, ptr %[[COMPOUND_PTR]], align 8
 // LLVM: %[[VLA_IDX:.*]] = mul nsw i64 1, %[[TMP_N]]
-// LLVM: %[[VLA_A_PTR:.*]] = getelementptr inbounds i32, ptr %[[TMP_COMPOUND]], i64 %[[VLA_IDX]]
-// LLVM: %[[ELEM_5_PTR:.*]] = getelementptr inbounds i32, ptr %[[VLA_A_PTR]], i64 5
+// LLVM: %[[VLA_A_PTR:.*]] = getelementptr inbounds [4 x i8], ptr %[[TMP_COMPOUND]], i64 %[[VLA_IDX]]
+// LLVM: %[[ELEM_5_PTR:.*]] = getelementptr inbounds i8, ptr %[[VLA_A_PTR]], i64 20
 // LLVM: store i32 0, ptr %[[ELEM_5_PTR]], align 4
 
 // OGCG: %[[A_ADDR:.*]] = alloca ptr, align 8
@@ -425,11 +425,11 @@ void vla_subscript_expr() {
 // OGCG: %[[TMP_N:.*]] = load i64, ptr %[[N_ADDR]], align 8
 // OGCG: store ptr %[[A_ADDR]], ptr %[[COMPOUND_ADDR]], align 8
 // OGCG: %[[TMP_COMPOUND:.*]] = load ptr, ptr %[[COMPOUND_ADDR]], align 8
-// OGCG: %[[COMPOUND_PTR:.*]] = getelementptr inbounds ptr, ptr %[[TMP_COMPOUND]], i64 0
+// OGCG: %[[COMPOUND_PTR:.*]] = getelementptr inbounds i8, ptr %[[TMP_COMPOUND]], i64 0
 // OGCG: %[[TMP_COMPOUND:.*]] = load ptr, ptr %[[COMPOUND_PTR]], align 8
 // OGCG: %[[VLA_IDX:.*]] = mul nsw i64 1, %[[TMP_N]]
-// OGCG: %[[VLA_A_PTR:.*]] = getelementptr inbounds i32, ptr %[[TMP_COMPOUND]], i64 %[[VLA_IDX]]
-// OGCG: %[[ELEM_5_PTR:.*]] = getelementptr inbounds i32, ptr %[[VLA_A_PTR]], i64 5
+// OGCG: %[[VLA_A_PTR:.*]] = getelementptr inbounds [4 x i8], ptr %[[TMP_COMPOUND]], i64 %[[VLA_IDX]]
+// OGCG: %[[ELEM_5_PTR:.*]] = getelementptr inbounds i8, ptr %[[VLA_A_PTR]], i64 20
 // OGCG: store i32 0, ptr %[[ELEM_5_PTR]], align 4
 
 double vla_param_2d(int n, double m[n][n], int i, int j) {
@@ -473,10 +473,10 @@ double vla_param_2d(int n, double m[n][n], int i, int j) {
 // LLVM:   %[[I:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:   %[[I_EXT:.*]] = sext i32 %[[I]] to i64
 // LLVM:   %[[ROW_OFF:.*]] = mul nsw i64 %[[I_EXT]], %[[VLA_SIZE]]
-// LLVM:   %[[ROW_PTR:.*]] = getelementptr inbounds double, ptr %[[M]], i64 %[[ROW_OFF]]
+// LLVM:   %[[ROW_PTR:.*]] = getelementptr inbounds [8 x i8], ptr %[[M]], i64 %[[ROW_OFF]]
 // LLVM:   %[[J:.*]] = load i32, ptr %[[J_ADDR]]
 // LLVM:   %[[J_EXT:.*]] = sext i32 %[[J]] to i64
-// LLVM:   %[[ELEM_PTR:.*]] = getelementptr inbounds double, ptr %[[ROW_PTR]], i64 %[[J_EXT]]
+// LLVM:   %[[ELEM_PTR:.*]] = getelementptr inbounds [8 x i8], ptr %[[ROW_PTR]], i64 %[[J_EXT]]
 // LLVM:   %[[ELEM:.*]] = load double, ptr %[[ELEM_PTR]]
 
 // OGCG: define{{.*}} double @vla_param_2d(i32 {{.*}} %[[N_ARG:.*]], ptr {{.*}} %[[M_ARG:.*]], i32 {{.*}} %[[I_ARG:.*]], i32 {{.*}} %[[J_ARG:.*]])
@@ -496,10 +496,10 @@ double vla_param_2d(int n, double m[n][n], int i, int j) {
 // OGCG:   %[[I:.*]] = load i32, ptr %[[I_ADDR]]
 // OGCG:   %[[I_EXT:.*]] = sext i32 %[[I]] to i64
 // OGCG:   %[[ROW_OFF:.*]] = mul nsw i64 %[[I_EXT]], %[[VLA_SIZE]]
-// OGCG:   %[[ROW_PTR:.*]] = getelementptr inbounds double, ptr %[[M]], i64 %[[ROW_OFF]]
+// OGCG:   %[[ROW_PTR:.*]] = getelementptr inbounds [8 x i8], ptr %[[M]], i64 %[[ROW_OFF]]
 // OGCG:   %[[J:.*]] = load i32, ptr %[[J_ADDR]]
 // OGCG:   %[[J_EXT:.*]] = sext i32 %[[J]] to i64
-// OGCG:   %[[ELEM_PTR:.*]] = getelementptr inbounds double, ptr %[[ROW_PTR]], i64 %[[J_EXT]]
+// OGCG:   %[[ELEM_PTR:.*]] = getelementptr inbounds [8 x i8], ptr %[[ROW_PTR]], i64 %[[J_EXT]]
 // OGCG:   %[[ELEM:.*]] = load double, ptr %[[ELEM_PTR]]
 
 void complex_vla_cast(int n) {

@@ -2620,6 +2620,9 @@ void DAGTypeLegalizer::SoftPromoteHalfResult(SDNode *N, unsigned ResNo) {
   case ISD::ATOMIC_LOAD:
     R = SoftPromoteHalfRes_ATOMIC_LOAD(N);
     break;
+  case ISD::MERGE_VALUES:
+    R = SoftPromoteHalfRes_MERGE_VALUES(N, ResNo);
+    break;
   case ISD::SELECT:      R = SoftPromoteHalfRes_SELECT(N); break;
   case ISD::SELECT_CC:   R = SoftPromoteHalfRes_SELECT_CC(N); break;
   case ISD::STRICT_SINT_TO_FP:
@@ -2894,6 +2897,12 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfRes_ATOMIC_LOAD(SDNode *N) {
   // new one
   ReplaceValueWith(SDValue(N, 1), NewL.getValue(1));
   return NewL;
+}
+
+SDValue DAGTypeLegalizer::SoftPromoteHalfRes_MERGE_VALUES(SDNode *N,
+                                                          unsigned ResNo) {
+  SDValue Op = DisintegrateMERGE_VALUES(N, ResNo);
+  return GetSoftPromotedHalf(Op);
 }
 
 SDValue DAGTypeLegalizer::SoftPromoteHalfRes_SELECT(SDNode *N) {

@@ -1,0 +1,38 @@
+# REQUIRES: x86-registered-target
+# RUN: llvm-ir2vec triplets --mode=mir %s -o - | FileCheck %s --check-prefix=NOLIMIT
+# RUN: llvm-ir2vec triplets --mode=mir --max-arg-index=2 %s -o - | FileCheck %s --check-prefix=MAX2
+
+# MOV32rm has six operands; the two $noreg ones emit no triplet. With
+# --max-arg-index=2, the operand at index 4 shares the relation Arg2 (3).
+
+# NOLIMIT-LABEL: MAX_RELATION=6
+# NOLIMIT:      [[MOV:[0-9]+]] [[Immediate:[0-9]+]] 3
+# NOLIMIT-NEXT: [[MOV]] [[Immediate]] 5
+
+# MAX2-LABEL: MAX_RELATION=3
+# MAX2-NEXT: [[COPY:[0-9]+]] [[VirtReg_GR64:[0-9]+]] 1
+# MAX2-NEXT: [[COPY]] [[PhyReg:[0-9]+]] 2
+# MAX2-NEXT: [[COPY]] [[MOV:[0-9]+]] 0
+# MAX2-NEXT: [[MOV]] [[VirtReg_GR32:[0-9]+]] 1
+# MAX2-NEXT: [[MOV]] [[VirtReg_GR64]] 2
+# MAX2-NEXT: [[MOV]] [[Immediate:[0-9]+]] 3
+# MAX2-NEXT: [[MOV]] [[Immediate]] 3
+# MAX2-NEXT: [[MOV]] [[RET:[0-9]+]] 0
+# MAX2-NEXT: [[RET]] [[Immediate]] 1
+# MAX2-NOT: {{.}}
+
+--- |
+  target triple = "x86_64-unknown-linux-gnu"
+
+  define i32 @many_operands(ptr %p) { ret i32 0 }
+...
+---
+name:            many_operands
+body:             |
+  bb.0:
+    liveins: $rdi
+
+    %0:gr64 = COPY $rdi
+    %1:gr32 = MOV32rm %0, 1, $noreg, 0, $noreg
+    RET 0
+...

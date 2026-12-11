@@ -1793,10 +1793,12 @@ void NamedDecl::printNestedNameSpecifier(raw_ostream &OS,
   for (const DeclContext *DC : llvm::reverse(Contexts)) {
     if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC)) {
       OS << Spec->getName();
-      const TemplateArgumentList &TemplateArgs = Spec->getTemplateArgs();
-      printTemplateArgumentList(
-          OS, TemplateArgs.asArray(), P,
-          Spec->getSpecializedTemplate()->getTemplateParameters());
+      if (!P.SuppressTemplateArgsInScope) {
+        const TemplateArgumentList &TemplateArgs = Spec->getTemplateArgs();
+        printTemplateArgumentList(
+            OS, TemplateArgs.asArray(), P,
+            Spec->getSpecializedTemplate()->getTemplateParameters());
+      }
     } else if (const auto *ND = dyn_cast<NamespaceDecl>(DC)) {
       if (ND->isAnonymousNamespace()) {
         OS << (P.MSVCFormatting ? "`anonymous namespace\'"
@@ -3442,8 +3444,11 @@ bool FunctionDecl::isImmediateFunction() const {
       P && P->isImmediateFunction())
     return true;
 
+  // CWG2656: The conversion functions of a lambda, like its static invoker, are
+  // immediate if its call operator is.
   if (const auto *MD = dyn_cast<CXXMethodDecl>(this);
-      MD && MD->isLambdaStaticInvoker())
+      MD && (MD->isLambdaStaticInvoker() ||
+             isLambdaConversionOperator(dyn_cast<CXXConversionDecl>(MD))))
     return MD->getParent()->getLambdaCallOperator()->isImmediateFunction();
 
   return false;

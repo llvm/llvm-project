@@ -13,14 +13,10 @@
 #include "mlir/Pass/Pass.h"
 #include <memory>
 
-namespace mlir {
-namespace standalone {
 #define GEN_PASS_DECL
 #include "Standalone/StandalonePasses.h.inc"
 
 #define GEN_PASS_REGISTRATION
 #include "Standalone/StandalonePasses.h.inc"
-} // namespace standalone
-} // namespace mlir
 
 #endif

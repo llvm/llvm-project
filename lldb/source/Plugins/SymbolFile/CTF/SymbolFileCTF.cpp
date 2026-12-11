@@ -349,7 +349,7 @@ SymbolFileCTF::CreateInteger(const CTFInteger &ctf_integer) {
     if (!compiler_type.IsIntegerType(compiler_type_is_signed))
       return llvm::createStringErrorV(
           "Found compiler type for '{0}' but it's not an integer type: {1}",
-          ctf_integer.name, compiler_type.GetDisplayTypeName().GetStringRef());
+          ctf_integer.name, compiler_type.GetDisplayTypeName());
 
     // Make sure the signing matches between the CTF and the compiler type.
     const bool type_is_signed = (ctf_integer.encoding & IntEncoding::eSigned);

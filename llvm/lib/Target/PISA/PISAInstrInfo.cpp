@@ -471,3 +471,25 @@ void PISAInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
       .addDef(DstOp.getReg(), Flags, DstSubreg)
       .addReg(SrcOp.getReg(), getKillRegState(KillSrc), SrcSubreg);
 }
+
+bool PISAInstrInfo::verifyInstruction(const MachineInstr &MI,
+                                      StringRef &ErrInfo) const {
+  if (!MI.isPreISelOpcode())
+    return true;
+
+  assert(LLT::getUseExtended() && "Verification only works with extended LTT");
+
+  // Verify that we do not have any scalar types.
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg())
+      continue;
+    LLT RegTy = MRI.getType(MO.getReg());
+    if (RegTy.isValid() &&
+        RegTy.getScalarType().getKind() == LLT::Kind::ANY_SCALAR) {
+      ErrInfo = "use of ANY_SCALAR types not supported with extended LLT";
+      return false;
+    }
+  }
+  return true;
+}

@@ -137,6 +137,28 @@ Operation *cir::CIRDialect::materializeConstant(mlir::OpBuilder &builder,
                                  mlir::cast<mlir::TypedAttr>(value));
 }
 
+void cir::setUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  op->setAttr(CIRDialect::getAttrName(kind),
+              mlir::UnitAttr::get(op->getContext()));
+}
+
+void cir::setUnitAttr(mlir::NamedAttrList &attrs, mlir::MLIRContext *ctx,
+                      UnitAttrKind kind) {
+  attrs.set(CIRDialect::getAttrName(kind), mlir::UnitAttr::get(ctx));
+}
+
+bool cir::hasUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  return op->hasAttr(CIRDialect::getAttrName(kind));
+}
+
+void cir::removeUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  op->removeAttr(CIRDialect::getAttrName(kind));
+}
+
+void cir::removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind) {
+  attrs.erase(CIRDialect::getAttrName(kind));
+}
+
 static bool isOpenCLVersionAttrName(StringRef attrName) {
   return attrName == CIRDialect::getOpenCLVersionAttrName() ||
          attrName == CIRDialect::getOpenCLCXXVersionAttrName() ||
@@ -702,6 +724,10 @@ LogicalResult cir::DeleteArrayOp::verify() {
   if (getDtorMayThrow() && !getElementDtorAttr())
     return emitOpError(
         "'dtor_may_throw' requires an 'element_dtor' to be present");
+
+  if (!getElementAlignAttr() && hasArrayCookie())
+    return emitOpError("'element_align' must be present if an 'element_dtor' "
+                       "is present or 'delete_params' takes the size");
   return success();
 }
 
@@ -996,11 +1022,11 @@ static LogicalResult checkConstantTypes(mlir::Operation *op, mlir::Type opType,
 
   if (isa<cir::ZeroAttr>(attrType)) {
     if (isa<cir::RecordType, cir::ArrayType, cir::MatrixType, cir::VectorType,
-            cir::ComplexType>(opType) ||
+            cir::SveTupleType, cir::ComplexType>(opType) ||
         cir::isAnyOpaqueFloatingPointType(opType))
       return success();
-    return op->emitOpError("zero expects struct, array, vector, complex, or "
-                           "opaque floating-point type");
+    return op->emitOpError("zero expects struct, array, vector, SVE tuple, "
+                           "complex, or opaque floating-point type");
   }
 
   if (mlir::isa<cir::UndefAttr>(attrType)) {
@@ -1099,6 +1125,31 @@ LogicalResult cir::CastOp::verify() {
                            << " cast require source and destination vectors to "
                               "have the same number of "
                               "elements";
+    }
+    // A bitcast converts a scalable SVE vector to and from a fixed-length
+    // vector that is either an SVE vector of the same kind or a generic
+    // vector. A data vector keeps its element type. A predicate's fixed-length
+    // form has 8-bit integer elements.
+    if (kind == cir::CastKind::bitcast &&
+        srcVTy.isScalable() != resVTy.isScalable()) {
+      cir::VectorType fixedTy = srcVTy.isScalable() ? resVTy : srcVTy;
+      cir::VectorType scalableTy = srcVTy.isScalable() ? srcVTy : resVTy;
+      if (fixedTy.getKind() != scalableTy.getKind() &&
+          fixedTy.getKind() != cir::VectorAbiKind::Generic)
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "vectors requires a fixed-length vector that "
+                                "is generic or of the same SVE kind";
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEData &&
+          fixedTy.getElementType() != scalableTy.getElementType())
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE data vectors requires the same element "
+                                "type";
+      auto fixedEltTy = mlir::dyn_cast<cir::IntType>(fixedTy.getElementType());
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEPredicate &&
+          (!fixedEltTy || fixedEltTy.getWidth() != 8))
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE predicates requires 8-bit integer "
+                                "elements in the fixed-length vector";
     }
     // Use the element type of the vector to verify the cast kind. (Except for
     // bitcast, see below.)
@@ -1610,6 +1661,13 @@ static ParseResult checkEffectAttrKinds(mlir::OpAsmParser &parser,
              << CIRDialect::getFramePointerAttrName()
              << "' must be a #cir.frame_pointer attribute";
 
+  if (mlir::Attribute vscaleRange =
+          attrs.get(CIRDialect::getVScaleRangeAttrName()))
+    if (!mlir::isa<cir::VScaleRangeAttr>(vscaleRange))
+      return parser.emitError(loc, "attribute '")
+             << CIRDialect::getVScaleRangeAttrName()
+             << "' must be a #cir.vscale_range attribute";
+
   for (llvm::StringRef name :
        {CIRDialect::getNoUnwindAttrName(), CIRDialect::getWillReturnAttrName(),
         CIRDialect::getMustProgressAttrName()})
@@ -1668,21 +1726,26 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
         cir::CallingConvAttr::get(parser.getContext(), callingConv));
   }
 
-  if (parser.parseOptionalKeyword("musttail").succeeded())
-    result.addAttribute(CIRDialect::getMustTailAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+  // The `none` kind is the default, so it is not spelled.
+  llvm::StringRef tailCallKindKeyword;
+  if (parser
+          .parseOptionalKeyword(&tailCallKindKeyword,
+                                {"tail", "musttail", "notail"})
+          .succeeded())
+    result.addAttribute(CIRDialect::getTailCallKindAttrName(),
+                        cir::TailCallKindAttr::get(
+                            parser.getContext(),
+                            *cir::symbolizeTailCallKind(tailCallKindKeyword)));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
-    result.addAttribute(CIRDialect::getNoThrowAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(), UnitAttrKind::NoThrow);
 
   if (parser.parseOptionalKeyword("nounwind").succeeded())
-    result.addAttribute(CIRDialect::getNoUnwindAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(), UnitAttrKind::NoUnwind);
 
   if (parser.parseOptionalKeyword("willreturn").succeeded())
-    result.addAttribute(CIRDialect::getWillReturnAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(),
+                UnitAttrKind::WillReturn);
 
   llvm::SMLoc attrsLoc = parser.getCurrentLocation();
   if (parser.parseOptionalAttrDict(result.attributes))
@@ -1779,22 +1842,24 @@ static void printCallCommon(mlir::Operation *op,
   if (callingConv != cir::CallingConv::C)
     printer << " cc(" << stringifyCallingConv(callingConv) << ")";
 
-  if (op->hasAttr(CIRDialect::getMustTailAttrName()))
-    printer << " musttail";
+  if (auto tailCallKind = op->getAttrOfType<cir::TailCallKindAttr>(
+          CIRDialect::getTailCallKindAttrName());
+      tailCallKind && tailCallKind.getValue() != cir::TailCallKind::None)
+    printer << " " << stringifyTailCallKind(tailCallKind.getValue());
 
   if (isNothrow)
     printer << " nothrow";
 
-  if (op->hasAttr(CIRDialect::getNoUnwindAttrName()))
+  if (hasUnitAttr(op, UnitAttrKind::NoUnwind))
     printer << " nounwind";
 
-  if (op->hasAttr(CIRDialect::getWillReturnAttrName()))
+  if (hasUnitAttr(op, UnitAttrKind::WillReturn))
     printer << " willreturn";
 
   llvm::StringRef elidedAttrs[] = {
       CIRDialect::getCalleeAttrName(),
       CIRDialect::getCallingConvAttrName(),
-      CIRDialect::getMustTailAttrName(),
+      CIRDialect::getTailCallKindAttrName(),
       CIRDialect::getNoThrowAttrName(),
       CIRDialect::getNoUnwindAttrName(),
       CIRDialect::getWillReturnAttrName(),
@@ -1847,6 +1912,71 @@ void cir::CallOp::print(mlir::OpAsmPrinter &p) {
   mlir::Value indirectCallee = isIndirect() ? getIndirectCall() : nullptr;
   printCallCommon(*this, getCalleeAttr(), indirectCallee, p, getNothrow(),
                   getArgAttrsAttr(), getResAttrsAttr());
+}
+
+static LogicalResult verifyExtensionAttrs(Operation *op, Type type,
+                                          DictionaryAttr attrs,
+                                          StringRef valueKind) {
+  bool hasSignExt = static_cast<bool>(attrs.get("llvm.signext"));
+  bool hasZeroExt = static_cast<bool>(attrs.get("llvm.zeroext"));
+
+  if (!hasSignExt && !hasZeroExt)
+    return success();
+
+  if (hasSignExt && hasZeroExt)
+    return op->emitOpError()
+           << valueKind << " cannot have both llvm.signext and llvm.zeroext";
+
+  if (isa<cir::BoolType>(type)) {
+    if (hasSignExt)
+      return op->emitOpError() << "llvm.signext is incompatible with a boolean "
+                               << valueKind << " type";
+    return success();
+  }
+
+  auto intType = dyn_cast<cir::IntType>(type);
+  if (!intType)
+    return op->emitOpError()
+           << "extension attributes are incompatible with a non-integer "
+           << valueKind << " type";
+
+  if (hasSignExt && intType.isUnsigned())
+    return op->emitOpError() << "llvm.signext is incompatible with an unsigned "
+                             << valueKind << " type";
+
+  if (hasZeroExt && intType.isSigned())
+    return op->emitOpError() << "llvm.zeroext is incompatible with a signed "
+                             << valueKind << " type";
+
+  return success();
+}
+
+static LogicalResult verifyResultExtensionAttrs(Operation *op, Type resultType,
+                                                ArrayAttr resAttrs) {
+  if (!resAttrs || resAttrs.empty())
+    return success();
+
+  return verifyExtensionAttrs(op, resultType, cast<DictionaryAttr>(resAttrs[0]),
+                              "result");
+}
+
+static LogicalResult verifyArgumentExtensionAttrs(Operation *op,
+                                                  TypeRange argTypes,
+                                                  ArrayAttr argAttrs) {
+  if (!argAttrs)
+    return success();
+
+  if (argAttrs.size() != argTypes.size())
+    return op->emitOpError(
+        "argument attribute count does not match argument count");
+
+  for (unsigned i = 0, e = argTypes.size(); i != e; ++i) {
+    if (failed(verifyExtensionAttrs(
+            op, argTypes[i], cast<DictionaryAttr>(argAttrs[i]), "argument")))
+      return failure();
+  }
+
+  return success();
 }
 
 static LogicalResult
@@ -1916,7 +2046,17 @@ verifyCallCommInSymbolUses(mlir::Operation *op,
            << op->getResult(0).getType();
   }
 
-  return mlir::success();
+  if (failed(verifyArgumentExtensionAttrs(
+          op, callIf.getArgOperands().getTypes(),
+          op->getAttrOfType<ArrayAttr>(CIRDialect::getArgAttrsAttrName()))))
+    return failure();
+
+  if (op->getNumResults() == 1)
+    return verifyResultExtensionAttrs(
+        op, op->getResult(0).getType(),
+        op->getAttrOfType<ArrayAttr>(CIRDialect::getResAttrsAttrName()));
+
+  return success();
 }
 
 LogicalResult
@@ -2260,7 +2400,7 @@ LogicalResult cir::CleanupScopeOp::verify() {
   // cleanups must never contain musttail calls.
   cir::CallOp mustTailCall;
   getBodyRegion().walk([&](cir::CallOp callOp) {
-    if (!callOp.getMusttail())
+    if (callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       return WalkResult::advance();
     mustTailCall = callOp;
     return WalkResult::interrupt();
@@ -3107,7 +3247,9 @@ static llvm::StringRef getLinkageAttrNameString() { return "linkage"; }
 static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
-         name == CIRDialect::getFramePointerAttrName();
+         name == CIRDialect::getFramePointerAttrName() ||
+         name == CIRDialect::getVScaleRangeAttrName() ||
+         name == CIRDialect::getPartitionAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
@@ -3635,6 +3777,15 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 }
 
 mlir::LogicalResult cir::FuncOp::verify() {
+
+  if (failed(verifyResultExtensionAttrs(getOperation(),
+                                        getFunctionType().getReturnType(),
+                                        getResAttrsAttr())))
+    return failure();
+
+  if (failed(verifyArgumentExtensionAttrs(getOperation(), getArgumentTypes(),
+                                          getArgAttrsAttr())))
+    return failure();
 
   if (!isDeclaration() && getCoroutineKind() == cir::CoroutineKind::Coroutine) {
     int coroutineOpCount = 0;
@@ -4823,6 +4974,20 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
   return cir::ConstVectorAttr::get(
       mlir::cast<cir::VectorType>(getType()),
       mlir::ArrayAttr::get(getContext(), elements));
+}
+
+LogicalResult cir::VecMaskedLoadOp::verify() {
+  mlir::Type addrPointeeTy = getAddr().getType().getPointee();
+  mlir::Type resTy = getResult().getType();
+  if (addrPointeeTy == resTy)
+    return success();
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(resTy))
+    if (addrPointeeTy == vecTy.getElementType())
+      return success();
+  return emitOpError() << "type of 'result' (" << resTy
+                       << ") must either match pointee type of 'addr' ("
+                       << addrPointeeTy
+                       << ") or be a vector of the pointee type";
 }
 
 LogicalResult cir::VecShuffleOp::verify() {
@@ -6088,7 +6253,7 @@ LogicalResult cir::ConstructCatchParamOp::verifySymbolUses(
     return emitOpError("'")
            << *getCopyFn() << "' does not reference a valid cir.func";
 
-  if (!fn->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName()))
+  if (!cir::hasUnitAttr(fn, cir::UnitAttrKind::CatchCopyThunk))
     return emitOpError("catch-init copy_fn must be tagged with the ")
            << cir::CIRDialect::getCatchCopyThunkAttrName() << " attribute";
 

@@ -510,13 +510,13 @@ public:
   static bool isElementTypeCompatible(Type *Ty) {
     return llvm::ConstantDataSequential::isElementTypeCompatible(Ty->LLVMTy);
   }
-  /// If this is a sequential container of integers (of any size), return the
-  /// specified element in the low bits of a uint64_t.
+  /// Return the specified element in the low bits of a uint64_t.
+  /// Floating-point elements are returned as their bit pattern.
   uint64_t getElementAsInteger(unsigned ElmIdx) const {
     return cast<llvm::ConstantDataSequential>(Val)->getElementAsInteger(ElmIdx);
   }
-  /// If this is a sequential container of integers (of any size), return the
-  /// specified element as an APInt.
+  /// Return the specified element as an APInt.
+  /// Floating-point elements are returned as their bit pattern.
   APInt getElementAsAPInt(unsigned ElmIdx) const {
     return cast<llvm::ConstantDataSequential>(Val)->getElementAsAPInt(ElmIdx);
   }

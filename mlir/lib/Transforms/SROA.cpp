@@ -14,10 +14,8 @@
 #include "mlir/Transforms/Passes.h"
 #include "llvm/Support/DebugLog.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SROA
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "sroa"
 

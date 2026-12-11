@@ -49,6 +49,9 @@ class HexagonTTIImpl final : public BasicTTIImplBase<HexagonTTIImpl> {
 
   bool useHVX() const;
   bool isHVXVectorType(Type *Ty) const;
+  // True for <2 x float> when it is a legal type and the V83 audio extension
+  // provides instructions for it on the scalar core.
+  bool isScalarSIMDFloatVectorType(Type *Ty) const;
 
   // Returns the number of vector elements of Ty, if Ty is a vector type,
   // or 1 if Ty is a scalar type. It is incorrect to call this function
@@ -79,6 +82,13 @@ public:
   // L1 cache prefetch.
   unsigned getPrefetchDistance() const override;
   unsigned getCacheLineSize() const override;
+
+  bool isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV, int64_t BaseOffset,
+                             bool HasBaseReg, int64_t Scale,
+                             unsigned AddrSpace = 0, Instruction *I = nullptr,
+                             int64_t ScalableOffset = 0) const override;
+
+  bool LSRWithInstrQueries() const override;
 
   /// @}
 

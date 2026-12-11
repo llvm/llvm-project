@@ -14,6 +14,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Option/LibraryOptions.h"
+#include "llvm/Target/CGPassBuilderOption.h"
 
 #define OPTIONS_STRUCT_DEFS
 #include "CodeGenOptions.inc"

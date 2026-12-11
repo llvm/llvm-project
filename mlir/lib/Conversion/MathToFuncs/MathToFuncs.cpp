@@ -27,10 +27,8 @@
 
 #include <tuple>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTMATHTOFUNCS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

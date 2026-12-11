@@ -1,6 +1,3 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-get_property(extension_libs GLOBAL PROPERTY MLIR_EXTENSION_LIBS)
-
 set(LLVM_LINK_COMPONENTS
   TargetParser
 )
@@ -54,26 +51,21 @@ add_flang_unittest(FlangOptimizerTests
   HLFIRExtensionPointsTest.cpp
   InternalNamesTest.cpp
   KindMappingTest.cpp
-  RTBuilder.cpp
-DEPENDS
-  CUFDialect
-  FIRDialect
-  FIRSupport
-  HLFIRDialect
-  MIFDialect)
-
-if(NOT FLANG_STANDALONE_BUILD)
-  add_dependencies(FlangOptimizerTests
-    ${dialect_libs})
-endif()
+  RTBuilder.cpp)
 
 target_link_libraries(FlangOptimizerTests
   PRIVATE
   ${LIBS})
 mlir_target_link_libraries(FlangOptimizerTests
   PRIVATE
-  ${dialect_libs}
-  ${extension_libs}
+  MLIRArithDialect
+  MLIRCallInterfaces
+  MLIRDLTIDialect
+  MLIRDataLayoutInterfaces
+  MLIRFuncDialect
+  MLIRIR
+  MLIRLLVMDialect
   MLIROpenACCDialect
   MLIROpenACCUtils
+  MLIRPass
   )

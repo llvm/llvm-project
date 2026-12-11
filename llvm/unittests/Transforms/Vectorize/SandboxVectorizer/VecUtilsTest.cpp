@@ -543,28 +543,28 @@ bb1:
   auto *C3 = cast<sandboxir::Constant>(IC->getOperand(1));
   // Check getLowest(ArrayRef<Instruction *>)
   SmallVector<sandboxir::Instruction *> A({IA});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(A), IA);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(A), IA);
   SmallVector<sandboxir::Instruction *> ABC({IA, IB, IC});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(ABC), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(ABC), IC);
   SmallVector<sandboxir::Instruction *> ACB({IA, IC, IB});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(ACB), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(ACB), IC);
   SmallVector<sandboxir::Instruction *> CAB({IC, IA, IB});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(CAB), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(CAB), IC);
   SmallVector<sandboxir::Instruction *> CBA({IC, IB, IA});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(CBA), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(CBA), IC);
 
   {
     // Check getHighest(ArrayRef<Instruction *>)
     SmallVector<sandboxir::Instruction *> A({IA});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(A), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(A), IA);
     SmallVector<sandboxir::Instruction *> ABC({IA, IB, IC});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(ABC), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(ABC), IA);
     SmallVector<sandboxir::Instruction *> ACB({IA, IC, IB});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(ACB), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(ACB), IA);
     SmallVector<sandboxir::Instruction *> CAB({IC, IA, IB});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(CAB), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(CAB), IA);
     SmallVector<sandboxir::Instruction *> CBA({IC, IB, IA});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(CBA), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(CBA), IA);
   }
 
   // Check getLowest(ArrayRef<Value *>)

@@ -796,7 +796,7 @@ AliasResult AliasAnalysis::alias(mlir::Value lhs, mlir::Value rhs) {
   // Scope-aware refinement is only meaningful after inlining, when the
   // function contains more than one fir.dummy_scope op. Skip
   // collectScopedOrigins and the scope-pair loop for non-inlined functions
-  // to avoid the per-query getDeclarationScope/DominanceInfo overhead.
+  // to avoid the per-query getDeclarationScope overhead.
   bool multiScopes = functionHasMultipleScopes(lhs);
   auto lhsSrc =
       getSource(lhs, /*getLastInstantiationPoint=*/false, multiScopes);
@@ -1467,8 +1467,6 @@ AliasAnalysis::AliasAnalysis(AliasAnalysisRecursiveEffectsCache &cacheRef)
 AliasAnalysis::AliasAnalysis(AliasAnalysis &&other) noexcept
     : symTabMap(std::move(other.symTabMap)),
       symbolLookupsDisabled(other.symbolLookupsDisabled),
-      domInfoCache(std::move(other.domInfoCache)),
-      sortedScopeCache(std::move(other.sortedScopeCache)),
       multiScopeCache(std::move(other.multiScopeCache)),
       getSourceCache(std::move(other.getSourceCache)),
       sourceCacheEnabled(other.sourceCacheEnabled),
@@ -2116,45 +2114,52 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
           // but their handling is more complex. Maybe we can find better
           // abstractions to handle them in a general fashion.
           bool isPrivateItem = false;
-          // The private/map block argument is owned by the clause-carrying op
-          // (e.g. omp.wsloop), but the declare may be nested deeper (e.g. in an
-          // omp.loop_nest). Resolve the op from the block arg's owner rather
-          // than the declare's immediate parent to handle that nesting.
-          mlir::Operation *ompParentOp = op->getParentOp();
+          // The private/map block argument is owned by the op that carries the
+          // clause (e.g. omp.wsloop) or the locality specifier
+          // (fir.do_concurrent.loop), but the declare may be nested deeper
+          // (e.g. in an omp.loop_nest). Resolve the op from the block arg's
+          // owner rather than the declare's immediate parent to handle that
+          // nesting.
+          mlir::Operation *argOwnerOp = op->getParentOp();
           if (auto blockArg =
                   mlir::dyn_cast<mlir::BlockArgument>(op.getMemref()))
-            ompParentOp = blockArg.getOwner()->getParentOp();
-          if (omp::BlockArgOpenMPOpInterface argIface =
-                  dyn_cast<omp::BlockArgOpenMPOpInterface>(ompParentOp)) {
-            Value ompValArg;
-            llvm::TypeSwitch<Operation *>(ompParentOp)
-                .Case([&](omp::TargetOp targetOp) {
-                  // If declare operation is inside omp target region,
-                  // continue alias analysis outside the target region
-                  for (auto [opArg, blockArg] : llvm::zip_equal(
-                           targetOp.getMapVars(), argIface.getMapBlockArgs())) {
-                    if (blockArg == op.getMemref()) {
-                      omp::MapInfoOp mapInfo =
-                          llvm::cast<omp::MapInfoOp>(opArg.getDefiningOp());
-                      ompValArg = mapInfo.getVarPtr();
-                      return;
-                    }
+            argOwnerOp = blockArg.getOwner()->getParentOp();
+          omp::BlockArgOpenMPOpInterface argIface =
+              dyn_cast<omp::BlockArgOpenMPOpInterface>(argOwnerOp);
+          Value ompValArg;
+          llvm::TypeSwitch<Operation *>(argOwnerOp)
+              .Case([&](omp::TargetOp targetOp) {
+                // If declare operation is inside omp target region,
+                // continue alias analysis outside the target region
+                for (auto [opArg, blockArg] : llvm::zip_equal(
+                         targetOp.getMapVars(), argIface.getMapBlockArgs())) {
+                  if (blockArg == op.getMemref()) {
+                    omp::MapInfoOp mapInfo =
+                        llvm::cast<omp::MapInfoOp>(opArg.getDefiningOp());
+                    ompValArg = mapInfo.getVarPtr();
+                    return;
                   }
-                  // If given operation does not reflect mapping item,
-                  // check private clause
-                  isPrivateItem = isPrivateArg(argIface, targetOp, op);
-                })
-                .template Case<omp::DistributeOp, omp::ParallelOp,
-                               omp::SectionsOp, omp::SimdOp, omp::SingleOp,
-                               omp::TaskloopContextOp, omp::TaskOp,
-                               omp::WsloopOp>([&](auto privateOp) {
-                  isPrivateItem = isPrivateArg(argIface, privateOp, op);
-                });
-            if (ompValArg) {
-              v = ompValArg;
-              defOp = ompValArg.getDefiningOp();
-              return;
-            }
+                }
+                // If given operation does not reflect mapping item,
+                // check private clause
+                isPrivateItem = isPrivateArg(argIface, targetOp, op);
+              })
+              .template Case<omp::DistributeOp, omp::ParallelOp,
+                             omp::SectionsOp, omp::SimdOp, omp::SingleOp,
+                             omp::TaskloopContextOp, omp::TaskOp,
+                             omp::WsloopOp>([&](auto privateOp) {
+                isPrivateItem = isPrivateArg(argIface, privateOp, op);
+              })
+              .Case([&](fir::DoConcurrentLoopOp loop) {
+                // The copy of a LOCAL or LOCAL_INIT variable is private to an
+                // iteration, like an OpenMP private variable.
+                isPrivateItem = llvm::is_contained(loop.getRegionLocalArgs(),
+                                                   op.getMemref());
+              });
+          if (ompValArg) {
+            v = ompValArg;
+            defOp = ompValArg.getDefiningOp();
+            return;
           }
           auto varIf = llvm::cast<fir::FortranVariableOpInterface>(defOp);
           // While going through a declare operation collect
@@ -2494,45 +2499,14 @@ fir::AliasAnalysis::getNearestSymbolTable(mlir::Operation *from) {
 mlir::Value
 fir::AliasAnalysis::getDeclarationScope(mlir::Operation *declareOp) {
   assert(declareOp && "expected a non-null declare op");
-  // Prefer the declare's explicit dummy_scope operand when present.
+  // The explicit scope identifies the procedure instance owning the
+  // declaration independently of where the declaration is located, so it
+  // stays correct after inlining and code motion. A declaration without one
+  // has an unknown owner: callers must treat it conservatively.
   if (auto hlfirDeclareOp = mlir::dyn_cast<hlfir::DeclareOp>(declareOp))
-    if (mlir::Value dummyScope = hlfirDeclareOp.getDummyScope())
-      return dummyScope;
+    return hlfirDeclareOp.getExplicitScope();
   if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
-    if (mlir::Value dummyScope = firDeclareOp.getDummyScope())
-      return dummyScope;
-
-  // Otherwise look up the dominating fir.dummy_scope in the parent
-  // function. Mirrors PassState::getDeclarationScope in AddAliasTags.cpp.
-  auto func = declareOp->getParentOfType<mlir::func::FuncOp>();
-  if (!func)
-    return {};
-
-  mlir::Operation *funcOp = func.getOperation();
-  auto domIt = domInfoCache.find(funcOp);
-  if (domIt == domInfoCache.end()) {
-    auto inserted = domInfoCache.try_emplace(
-        funcOp, std::make_unique<mlir::DominanceInfo>(funcOp));
-    domIt = inserted.first;
-  }
-  mlir::DominanceInfo &domInfo = *domIt->second;
-
-  auto scopeIt = sortedScopeCache.find(funcOp);
-  if (scopeIt == sortedScopeCache.end()) {
-    llvm::SmallVector<mlir::Operation *, 16> scopeOps;
-    func.walk(
-        [&](fir::DummyScopeOp op) { scopeOps.push_back(op.getOperation()); });
-    llvm::stable_sort(scopeOps, [&](mlir::Operation *a, mlir::Operation *b) {
-      return domInfo.properlyDominates(a, b);
-    });
-    scopeIt = sortedScopeCache.insert({funcOp, std::move(scopeOps)}).first;
-  }
-
-  const auto &scopeOps = scopeIt->second;
-  for (auto it = scopeOps.rbegin(), ie = scopeOps.rend(); it != ie; ++it) {
-    if (domInfo.dominates(*it, declareOp))
-      return mlir::cast<fir::DummyScopeOp>(*it).getResult();
-  }
+    return firDeclareOp.getExplicitScope();
   return {};
 }
 

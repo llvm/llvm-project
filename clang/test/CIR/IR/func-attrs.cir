@@ -158,6 +158,30 @@ cir.func no_inline dso_local @framePointerWithOthers() attributes {mustprogress,
 // CHECK:   cir.return
 // CHECK: }
 
+cir.func @vscaleRange() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>} {
+  cir.return
+}
+// CHECK: cir.func @vscaleRange() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>} {
+// CHECK:   cir.return
+// CHECK: }
+
+cir.func @vscaleRangeUnbounded() attributes {vscale_range = #cir.vscale_range<min = 2, max = 0>} {
+  cir.return
+}
+// CHECK: cir.func @vscaleRangeUnbounded() attributes {vscale_range = #cir.vscale_range<min = 2, max = 0>} {
+// CHECK:   cir.return
+// CHECK: }
+
+cir.func private @vscaleRangeDecl() attributes {vscale_range = #cir.vscale_range<min = 4, max = 4>}
+// CHECK: cir.func private @vscaleRangeDecl() attributes {vscale_range = #cir.vscale_range<min = 4, max = 4>}
+
+cir.func no_inline dso_local @vscaleRangeWithOthers() attributes {mustprogress, frame_pointer = #cir.frame_pointer<all>, vscale_range = #cir.vscale_range<min = 1, max = 16>} {
+  cir.return
+}
+// CHECK: cir.func no_inline dso_local @vscaleRangeWithOthers() attributes {mustprogress, frame_pointer = #cir.frame_pointer<all>, vscale_range = #cir.vscale_range<min = 1, max = 16>} {
+// CHECK:   cir.return
+// CHECK: }
+
 cir.func no_inline @nakedFn() attributes {naked} {
   cir.return
 }

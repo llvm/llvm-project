@@ -1695,10 +1695,15 @@ bool llvm::promoteLoopAccessesToScalars(
   // if an exception is thrown on the first iteration of the loop, the original
   // store is never executed, but the exit blocks are not executed either.
 
-  bool DereferenceableInPH = false;
   bool StoreIsGuaranteedToExecute = false;
   bool LoadIsGuaranteedToExecute = false;
   bool FoundLoadToPromote = false;
+  // The pointers in PointerMustAliases are only known to be equal where their
+  // accesses execute: a pointer used under a condition in the loop may carry
+  // poison-generating flags that only hold under that condition. Use the
+  // pointer through which dereferenceability in the preheader was proven for
+  // the accesses inserted outside the loop. Null if it has not been proven.
+  Value *DereferenceablePtr = nullptr;
 
   // Goes from Unknown to either Safe or Unsafe, but can't switch between them.
   enum {
@@ -1766,12 +1771,13 @@ bool llvm::promoteLoopAccessesToScalars(
         // sufficient alignment at the target location.  Proving it guaranteed
         // to execute does as well.  Thus we can increase our guaranteed
         // alignment as well.
-        if (!DereferenceableInPH || (InstAlignment > Alignment))
+        if (!DereferenceablePtr || (InstAlignment > Alignment))
           if (isSafeToExecuteUnconditionally(
                   *Load, &Deps.DT, &Deps.TLI, CurLoop, &Deps.SafetyInfo,
                   Deps.ORE, Preheader->getTerminator(), &Deps.AC,
                   AllowSpeculation)) {
-            DereferenceableInPH = true;
+            if (!DereferenceablePtr)
+              DereferenceablePtr = ASIV;
             Alignment = std::max(Alignment, InstAlignment);
           }
       } else if (const StoreInst *Store = dyn_cast<StoreInst>(UI)) {
@@ -1795,7 +1801,8 @@ bool llvm::promoteLoopAccessesToScalars(
             Deps.SafetyInfo.isGuaranteedToExecute(*UI, &Deps.DT);
         StoreIsGuaranteedToExecute |= GuaranteedToExecute;
         if (GuaranteedToExecute) {
-          DereferenceableInPH = true;
+          if (!DereferenceablePtr)
+            DereferenceablePtr = ASIV;
           if (StoreSafety == StoreSafetyUnknown)
             StoreSafety = StoreSafe;
           Alignment = std::max(Alignment, InstAlignment);
@@ -1815,13 +1822,13 @@ bool llvm::promoteLoopAccessesToScalars(
 
         // If the store is not guaranteed to execute, we may still get
         // deref info through it.
-        if (!DereferenceableInPH) {
-          DereferenceableInPH = isDereferenceableAndAlignedPointer(
-              Store->getPointerOperand(), Store->getValueOperand()->getType(),
-              Store->getAlign(),
-              SimplifyQuery(MDL, &Deps.TLI, &Deps.DT, &Deps.AC,
-                            Preheader->getTerminator()));
-        }
+        if (!DereferenceablePtr &&
+            isDereferenceableAndAlignedPointer(
+                Store->getPointerOperand(), Store->getValueOperand()->getType(),
+                Store->getAlign(),
+                SimplifyQuery(MDL, &Deps.TLI, &Deps.DT, &Deps.AC,
+                              Preheader->getTerminator())))
+          DereferenceablePtr = ASIV;
       } else
         continue; // Not a load or store.
 
@@ -1856,10 +1863,12 @@ bool llvm::promoteLoopAccessesToScalars(
     return false;
 
   // If we couldn't prove we can hoist the load, bail.
-  if (!DereferenceableInPH) {
+  if (!DereferenceablePtr) {
     LLVM_DEBUG(dbgs() << "Not promoting: Not dereferenceable in preheader\n");
     return false;
   }
+
+  SomePtr = DereferenceablePtr;
 
   // We know we can hoist the load, but don't have a guaranteed store.
   // Check whether the location is writable and thread-local. If it is, then we

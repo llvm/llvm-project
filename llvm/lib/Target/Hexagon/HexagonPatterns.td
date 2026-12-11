@@ -126,6 +126,13 @@ def HexagonVALIGNADDR: SDNode<"HexagonISD::VALIGNADDR", SDTIntUnaryOp>;
 
 def HexagonMULHUS:     SDNode<"HexagonISD::MULHUS",     SDTIntBinOp>;
 
+// ISD::PARITY (popcount(X) & 1) has no binding in TargetSelectionDAG.td
+// because no target selects it directly -- the default action is Expand.
+// Hexagon has S4_parity / S2_parityp, so bind the node here and mark it
+// Legal in HexagonISelLowering.cpp.  The type profile matches ctpop's: an
+// integer result of the same width as the integer operand.
+def parity: SDNode<"ISD::PARITY", SDTIntBitCountUnaryOp>;
+
 def SDTSaturate:
   SDTypeProfile<1, 2, [SDTCisInt<0>, SDTCisInt<1>, SDTCisVT<2, OtherVT>]>;
 
@@ -409,6 +416,30 @@ multiclass MinMax_pats<InstHexagon PickT, InstHexagon PickS,
                 CmpPred:$Vs, CmpPred:$Vt),
            (PickS CmpPred:$Vs, CmpPred:$Vt)>;
 }
+
+// PatFrags for float comparisons that are safe to use with sfmin/sfmax.
+// sfmin/sfmax implement minNum-style NaN handling (return the non-NaN
+// operand), so they are only correct when NaN is excluded.
+// When fcmp carries the nnan flag, getFCmpCodeWithoutNaN converts the
+// ordered condition codes (SETOLT, SETOGT, ...) to their non-NaN
+// equivalents (SETLT, SETGT, ...). The predicates below match those
+// converted codes and verify the nnan flag is present.
+def setlt_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETLT), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+def setle_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETLE), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+def setgt_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETGT), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
+def setge_nnan : PatFrag<(ops node:$lhs, node:$rhs),
+                          (setcc node:$lhs, node:$rhs, SETGE), [{
+  return N->getFlags().hasNoNaNs();
+}]>;
 
 // Bitcasts between same-size vector types are no-ops, except for the
 // actual type change.
@@ -1103,17 +1134,17 @@ def: OpR_RR_pat<A2_minup, Umin, i64, I64, I64>;
 def: OpR_RR_pat<A2_maxup, Umax, i64, I64, I64>;
 
 let AddedComplexity = 100 in {
-  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setogt, i1, F32>;
-  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setoge, i1, F32>;
-  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setolt, i1, F32>;
-  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setole, i1, F32>;
+  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setgt_nnan, i1, F32>;
+  defm: MinMax_pats<F2_sfmin, F2_sfmax, select, setge_nnan, i1, F32>;
+  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setlt_nnan, i1, F32>;
+  defm: MinMax_pats<F2_sfmax, F2_sfmin, select, setle_nnan, i1, F32>;
 }
 
 let AddedComplexity = 100, Predicates = [HasV67] in {
-  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setogt, i1, F64>;
-  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setoge, i1, F64>;
-  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setolt, i1, F64>;
-  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setole, i1, F64>;
+  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setgt_nnan, i1, F64>;
+  defm: MinMax_pats<F2_dfmin, F2_dfmax, select, setge_nnan, i1, F64>;
+  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setlt_nnan, i1, F64>;
+  defm: MinMax_pats<F2_dfmax, F2_dfmin, select, setle_nnan, i1, F64>;
 }
 
 def: OpR_RR_pat<A2_vminb,  Smin, v8i8,  V8I8>;
@@ -1130,6 +1161,37 @@ def: OpR_RR_pat<A2_vminw,  Smin, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vmaxw,  Smax, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vminuw, Umin, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vmaxuw, Umax, v2i32, V2I32>;
+
+// Vector average (halving add).  AVGFLOOR* = (a+b)>>1, AVGCEIL* = (a+b+1)>>1
+// (the ':rnd' instruction form), formed by the generic combiner and enabled
+// as Legal in HexagonISelLowering.  Signed halfword/word and unsigned
+// byte/halfword/word have scalar-SIMD instructions.
+def: OpR_RR_pat<A2_vavgub,  Avgflooru, v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavgh,   Avgfloors, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguh,  Avgflooru, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgw,   Avgfloors, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguw,  Avgflooru, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavgubr, Avgceilu,  v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavghr,  Avgceils,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguhr, Avgceilu,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgwr,  Avgceils,  v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguwr, Avgceilu,  v2i32, V2I32>;
+
+// 32-bit-wide (IntRegs) v2i16 signed average has its own A2_sv* encodings.
+def: OpR_RR_pat<A2_svavgh,  Avgfloors, v2i16, V2I16>;
+def: OpR_RR_pat<A2_svavghs, Avgceils,  v2i16, V2I16>;
+
+// Vector absolute difference.  ABDS/ABDU are formed by the generic combiner
+// from abs(sub a,b); enabled as Legal for these types in HexagonISelLowering.
+// The operands are commutative for abds/abdu, so operand order is a non-issue.
+// There is no scalar-SIMD vabsdiffuh/vabsdiffuw, so unsigned abs-diff is only
+// available for bytes.  The byte forms require V62.
+let Predicates = [HasV62] in {
+  def: OpR_RR_pat<M6_vabsdiffb,  Abds, v8i8,  V8I8>;
+  def: OpR_RR_pat<M6_vabsdiffub, Abdu, v8i8,  V8I8>;
+}
+def: OpR_RR_pat<M2_vabsdiffh,  Abds, v4i16, V4I16>;
+def: OpR_RR_pat<M2_vabsdiffw,  Abds, v2i32, V2I32>;
 
 // --(7) Insert/extract --------------------------------------------------
 //
@@ -1304,6 +1366,28 @@ let AddedComplexity = 100 in {
            (A2_combine_lh I32:$Rs, I32:$Rt)>;
   def: Pat<(fshl I64:$Rs, I64:$Rt, IsMul8_U3:$S),
            (S2_valignib I64:$Rs, I64:$Rt, (Divu64_8 $S))>;
+
+  // Rotate at a halfword boundary on i32 is a data reshuffle -- no real bit
+  // splicing is needed -- so match it to a combine (ALU32, any of 4 slots)
+  // instead of the default S6_rol_i_r (S_2op, restricted to slots 2 and 3).
+  // This frees XTYPE slots for the multiplies/shifts that typically share a
+  // packet with these swaps.  Only this exact amount qualifies: sub-halfword
+  // amounts (e.g. by 8) still need the full rol.
+  //
+  // rotl(X,16) swaps the two halfwords of X, which is combine(X.l, X.h) =
+  // A2_combine_lh(X, X).  The rotr(X,16) form (identical operation, since
+  // 32-16=16) is matched next to the fshr special cases below.
+  //
+  // No i64 analogue is worthwhile.  A rol of an i64 pair by a multiple of 8
+  // (including 16 or 32) does have single-instruction forms -- S2_valignib for
+  // byte-aligned amounts, A2_combinew for the by-32 word swap -- but both are
+  // S-class (slots 2/3), the same slot class as S6_rol_i_p, so no slot is
+  // gained (unlike the i32 combine, which is ALU32).  A2_combinew is in fact
+  // worse: it cannot rename subregs in place, so in the common same-source /
+  // same-destination case it needs an extra copy (two packets) where
+  // S6_rol_i_p rotates the pair in place in one.
+  def: Pat<(rotl I32:$Rs, (i32 16)),
+           (A2_combine_lh I32:$Rs, I32:$Rs)>;
 }
 
 let Predicates = [HasV60], AddedComplexity = 50 in {
@@ -1338,6 +1422,10 @@ def FShr64r: OutPatFrag<(ops node:$Rs, node:$Rt, node:$Ru),
 let AddedComplexity = 100 in {
   def: Pat<(fshr I32:$Rs, I32:$Rt, (i32 16)),
            (A2_combine_lh I32:$Rs, I32:$Rt)>;
+  // rotr(X,16) is the same halfword swap as rotl(X,16); see the A2_combine_lh
+  // rationale in the fshl special cases above.
+  def: Pat<(rotr I32:$Rs, (i32 16)),
+           (A2_combine_lh I32:$Rs, I32:$Rs)>;
   def: Pat<(fshr I64:$Rs, I64:$Rt, IsMul8_U3:$S),
            (S2_valignib I64:$Rs, I64:$Rt, (Divu8 $S))>;
 }
@@ -1579,6 +1667,12 @@ class OpR_RR_pat_sat<InstHexagon MI, SDNode Op, ValueType ResType,
 def: OpR_RR_pat_sat<A2_addsat,  saddsat, i32, I32>;
 def: OpR_RR_pat_sat<A2_addpsat, saddsat, i64, I64>;
 
+// A2_subsat is written "Rd = sub(Rt,Rs):sat" in the ISA, but its MI operand
+// order is (minuend, subtrahend) -- verified against the hardware -- so it
+// takes ssubsat's operands directly.  There is no 64-bit counterpart, so i64
+// ssubsat is left to the generic expansion.
+def: OpR_RR_pat_sat<A2_subsat,  ssubsat, i32, I32>;
+
 def: OpR_RR_pat<A2_add,       Add,        i32,   I32>;
 def: OpR_RR_pat<A2_sub,       Sub,        i32,   I32>;
 def: OpR_RR_pat<A2_and,       And,        i32,   I32>;
@@ -1757,19 +1851,21 @@ def Mulhsh4:
 def: Pat<(v2i16 (mulhs  V2I16:$Rs,  V2I16:$Rt)), (Mulhsh2  $Rs,  $Rt)>;
 def: Pat<(v4i16 (mulhs V4I16:$Rss, V4I16:$Rtt)), (Mulhsh4 $Rss, $Rtt)>;
 
-def: Pat<(v2i16 (mulhu V2I16:$Rs, V2I16:$Rt)),
-  (A2_svaddh
-     (Mulhsh2 $Rs, $Rt),
-     (A2_svaddh (LoReg (A2_andp (Combinew $Rt, $Rs),
-                                (S2_asr_i_vh (Combinew $Rs, $Rt), 15))),
-                (HiReg (A2_andp (Combinew $Rt, $Rs),
-                                (S2_asr_i_vh (Combinew $Rs, $Rt), 15)))))>;
+// Unsigned halfword mulh. mpyu(Rs.l,Rt.l) and mpyu(Rs.h,Rt.h) compute the
+// full unsigned 16x16->32 product of each lane, so the high halfword of each
+// product is the unsigned mulh of that lane. Read both with a single
+// combine(.h,.h); no signed multiply plus sign correction is needed.
+def Mulhuh2:
+  OutPatFrag<(ops node:$Rs, node:$Rt),
+             (A2_combine_hh (M2_mpyu_hh_s0 $Rs, $Rt),
+                            (M2_mpyu_ll_s0 $Rs, $Rt))>;
+def Mulhuh4:
+  OutPatFrag<(ops node:$Rss, node:$Rtt),
+             (Combinew (Mulhuh2 (HiReg $Rss), (HiReg $Rtt)),
+                       (Mulhuh2 (LoReg $Rss), (LoReg $Rtt)))>;
 
-def: Pat<(v4i16 (mulhu V4I16:$Rss, V4I16:$Rtt)),
-         (A2_vaddh
-           (Mulhsh4 $Rss, $Rtt),
-           (A2_vaddh (A2_andp V4I16:$Rss, (S2_asr_i_vh $Rtt, 15)),
-                     (A2_andp V4I16:$Rtt, (S2_asr_i_vh $Rss, 15))))>;
+def: Pat<(v2i16 (mulhu  V2I16:$Rs,  V2I16:$Rt)), (Mulhuh2  $Rs,  $Rt)>;
+def: Pat<(v4i16 (mulhu V4I16:$Rss, V4I16:$Rtt)), (Mulhuh4 $Rss, $Rtt)>;
 
 
 def: Pat<(ineg (mul I32:$Rs, u8_0ImmPred:$u8)),
@@ -1978,10 +2074,20 @@ def: Pat<(fma F32:$Rs, F32:$Rt, F32:$Rx),
 def: Pat<(fma (fneg F32:$Rs), F32:$Rt, F32:$Rx),
          (F2_sffms F32:$Rx, F32:$Rs, F32:$Rt)>;
 
+// v2i32 mul: Hexagon has no single-instruction v2i32 multiply, so lower a
+// v2i32 mul that did not match one of the halfword patterns (vmpyh / vmac2)
+// as two scalar M2_mpyi on the low and high words, combined back into a
+// register pair. Both can issue in the same packet. The mul-then-add form
+// becomes two M2_maci. Doing this at ISel, rather than through a pseudo
+// that is expanded after register allocation, lets the passes in between
+// see the real instructions, and lets ISel pick the immediate forms when
+// one operand is a constant.
 def: Pat<(mul V2I32:$Rs, V2I32:$Rt),
-         (PS_vmulw V2I32:$Rs, V2I32:$Rt)>;
+         (Combinew (M2_mpyi (HiReg $Rs), (HiReg $Rt)),
+                   (M2_mpyi (LoReg $Rs), (LoReg $Rt)))>;
 def: Pat<(add V2I32:$Rx, (mul V2I32:$Rs, V2I32:$Rt)),
-         (PS_vmulw_acc V2I32:$Rx, V2I32:$Rs, V2I32:$Rt)>;
+         (Combinew (M2_maci (HiReg $Rx), (HiReg $Rs), (HiReg $Rt)),
+                   (M2_maci (LoReg $Rx), (LoReg $Rs), (LoReg $Rt)))>;
 
 // Add/subtract two v4i8: Hexagon does not have an insn for this one, so
 // we use the double add v8i8, and use only the low part of the result.
@@ -2037,6 +2143,23 @@ def: Pat<(i64 (cttz (not I64:$Rss))),         (ToZext64 (S2_ct1p I64:$Rss))>;
 
 def: Pat<(i64 (ctpop I64:$Rss)),  (ToZext64 (S5_popcountp I64:$Rss))>;
 def: Pat<(i32 (ctpop I32:$Rs)),   (S5_popcountp (A4_combineir 0, I32:$Rs))>;
+
+// Parity.  S4_parity computes popcount(Rs & Rt) & 1 and S2_parityp does the
+// same over register pairs, so ISD::PARITY (popcount(X) & 1) is the
+// same-operand form.  Passing $Rs twice is exact: X & X == X.
+//
+// ISD::PARITY is same-width (i64 in -> i64 out), while both instructions
+// produce an i32, so the 64-bit form needs a zero-extend of the result.
+def: Pat<(i32 (parity I32:$Rs)),  (S4_parity I32:$Rs, I32:$Rs)>;
+def: Pat<(i64 (parity I64:$Rss)), (ToZext64 (S2_parityp I64:$Rss, I64:$Rss))>;
+
+// popcount(A & B) & 1 in one instruction.  Guard the `and` with Su<> so the
+// fused form is only used when the AND has no other consumer; otherwise the
+// AND would be materialized twice.
+def: Pat<(i32 (parity (i32 (Su<And> I32:$Rs, I32:$Rt)))),
+         (S4_parity I32:$Rs, I32:$Rt)>;
+def: Pat<(i64 (parity (i64 (Su<And> I64:$Rss, I64:$Rtt)))),
+         (ToZext64 (S2_parityp I64:$Rss, I64:$Rtt))>;
 
 def: Pat<(bitreverse I32:$Rs),    (S2_brev I32:$Rs)>;
 def: Pat<(bitreverse I64:$Rss),   (S2_brevp I64:$Rss)>;
@@ -2223,6 +2346,50 @@ def: Pat<(HexagonAtPcrel I32:$addr),
 // --(12) Load -----------------------------------------------------------
 //
 
+// Prefer to generate below sequence
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:intregs = L2_loadri_io %new:intregs, 0
+//    %b:intregs = L2_loadri_io %new:intregs, 4
+// instead of
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:intregs = L2_loadri_rr %base:intregs, %17:intregs, 3
+//    %b:intregs = L2_loadri_io %new:intregs, 4
+// This is later transformed to below load widening pass
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:doubleregs = L2_loadrd_io %new:intregs, 0
+
+def Addr_RrShl_Check : PatFrag<(ops node:$Rs, node:$Rt, node:$u2),
+                               (add node:$Rs, (shl node:$Rt, node:$u2)),
+                               [{
+  if (N->hasOneUse())
+    return true;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end();
+       UI != UE; ++UI) {
+    if (MemSDNode *M = dyn_cast<MemSDNode>(*UI)) {
+      unsigned Size = M->getMemoryVT().getSizeInBits();
+      if (M->getAlign() > Align(Size < 8 ? 1 : Size / 8))
+        return false;
+    }
+  }
+  return true;
+}]>;
+
+def Addr_Rr_Check : PatFrag<(ops node:$Rs, node:$Rt),
+                            (add node:$Rs, node:$Rt),
+                            [{
+  if (N->hasOneUse())
+    return true;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end();
+       UI != UE; ++UI) {
+    if (MemSDNode *M = dyn_cast<MemSDNode>(*UI)) {
+      unsigned Size = M->getMemoryVT().getSizeInBits();
+      if (M->getAlign() > Align(Size < 8 ? 1 : Size / 8))
+        return false;
+    }
+  }
+  return true;
+}]>;
+
 def L1toI32:  OutPatFrag<(ops node:$Rs), (A2_subri 0, (i32 $Rs))>;
 def L1toI64:  OutPatFrag<(ops node:$Rs), (ToSext64 (L1toI32 $Rs))>;
 
@@ -2308,12 +2475,12 @@ multiclass Loadxim_pat<PatFrag Load, ValueType VT, PatFrag ValueMod,
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<u2.
 class Loadxr_shl_pat<PatFrag Load, ValueType VT, InstHexagon MI>
-  : Pat<(VT (Load (add I32:$Rs, (i32 (shl I32:$Rt, u2_0ImmPred:$u2))))),
+  : Pat<(VT (Load (Addr_RrShl_Check I32:$Rs, I32:$Rt, u2_0ImmPred:$u2))),
         (VT (MI IntRegs:$Rs, IntRegs:$Rt, imm:$u2))>;
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<0.
 class Loadxr_add_pat<PatFrag Load, ValueType VT, InstHexagon MI>
-  : Pat<(VT (Load (add I32:$Rs, I32:$Rt))),
+  : Pat<(VT (Load (Addr_Rr_Check I32:$Rs, I32:$Rt))),
         (VT (MI IntRegs:$Rs, IntRegs:$Rt, 0))>;
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<u2 with value modifier.
@@ -2709,12 +2876,12 @@ class Storexu_shl_pat<PatFrag Store, PatFrag Value, PatFrag ImmPred, InstHexagon
 
 // Reg<<S + Reg
 class Storexr_shl_pat<PatFrag Store, PatFrag Value, InstHexagon MI>
-  : Pat<(Store Value:$Ru, (add I32:$Rs, (shl I32:$Rt, u2_0ImmPred:$u2))),
+  : Pat<(Store Value:$Ru, (Addr_RrShl_Check I32:$Rs, I32:$Rt, u2_0ImmPred:$u2)),
         (MI IntRegs:$Rs, IntRegs:$Rt, imm:$u2, Value:$Ru)>;
 
 // Reg + Reg
 class Storexr_add_pat<PatFrag Store, PatFrag Value, InstHexagon MI>
-  : Pat<(Store Value:$Ru, (add I32:$Rs, I32:$Rt)),
+  : Pat<(Store Value:$Ru, (Addr_Rr_Check I32:$Rs, I32:$Rt)),
         (MI IntRegs:$Rs, IntRegs:$Rt, 0, Value:$Ru)>;
 
 class Storea_pat<PatFrag Store, PatFrag Value, PatFrag Addr, InstHexagon MI>
