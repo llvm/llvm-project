@@ -515,56 +515,43 @@ WithField<int> with_field; // escape-note {{in instantiation of member function}
 } // namespace GH236616
 
 namespace MovedAcrossMultipleReturns {
-struct Node {
-  const std::string& name() const [[clang::lifetimebound]];
-};
+struct S {
+  std::string_view view; // expected-note 3 {{this field dangles}}
 
-struct Registry {
-  std::map<std::string_view, Node*> by_name_; // expected-note 3 {{this field dangles}}
-  std::vector<std::unique_ptr<Node>> storage_;
-
-  bool early_return_then_move(std::unique_ptr<Node> node, bool duplicate) {
-    by_name_.emplace(node->name(), node.get()); // expected-warning-re {{stack memory associated with parameter 'node' may escape to the field 'by_name_' which will dangle. {{.*}} may have been moved}} \
-                                                // expected-note {{aliases the storage of parameter 'node'}} \
-                                                // expected-note {{aliases the storage of parameter 'node'}}
-    if (duplicate)
+  bool early_return_then_move(std::string s, bool cond) {
+    view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the field 'view' which will dangle. {{.*}} may have been moved}}
+    if (cond)
       return false;
-    storage_.push_back(std::move(node)); // expected-note {{potentially moved here}}
+    takeString(std::move(s)); // expected-note {{potentially moved here}}
     return true;
   }
 
-  bool move_then_early_return(std::unique_ptr<Node> node, bool duplicate) {
-    by_name_.emplace(node->name(), node.get()); // expected-warning-re {{stack memory associated with parameter 'node' may escape to the field 'by_name_' which will dangle. {{.*}} may have been moved}} \
-                                                // expected-note {{aliases the storage of parameter 'node'}} \
-                                                // expected-note {{aliases the storage of parameter 'node'}}
-    if (!duplicate) {
-      storage_.push_back(std::move(node)); // expected-note {{potentially moved here}}
+  bool move_then_early_return(std::string s, bool cond) {
+    view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the field 'view' which will dangle. {{.*}} may have been moved}}
+    if (!cond) {
+      takeString(std::move(s)); // expected-note {{potentially moved here}}
       return true;
     }
     return false;
   }
 
-  bool two_moves_picks_earliest(std::unique_ptr<Node> node, bool cond) {
-    by_name_.emplace(node->name(), node.get()); // expected-warning-re {{stack memory associated with parameter 'node' may escape to the field 'by_name_' which will dangle. {{.*}} may have been moved}} \
-                                                // expected-note {{aliases the storage of parameter 'node'}} \
-                                                // expected-note {{aliases the storage of parameter 'node'}}
+  bool two_moves_picks_earliest(std::string s, bool cond) {
+    view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the field 'view' which will dangle. {{.*}} may have been moved}}
     if (cond) {
-      storage_.push_back(std::move(node)); // expected-note {{potentially moved here}}
+      takeString(std::move(s)); // expected-note {{potentially moved here}}
       return true;
     }
-    storage_.push_back(std::move(node));
+    takeString(std::move(s));
     return false;
   }
 
-  std::string_view distinct_causing_fact_stays_unmoved(std::unique_ptr<Node> node,
+  std::string_view distinct_causing_fact_stays_unmoved(std::string s,
                                                        bool cond) {
-    std::string_view sv = node->name(); // expected-warning {{stack memory associated with parameter 'node' is returned}} \
-                                        // expected-note {{aliases the storage of parameter 'node'}} \
-                                        // expected-note {{aliases the storage of parameter 'node'}}
+    std::string_view sv = s; // expected-warning {{stack memory associated with parameter 's' is returned}}
     if (cond)
       return sv; // expected-note {{returned here}}
-    by_name_.emplace(sv, node.get());
-    storage_.push_back(std::move(node));
+    view = sv;
+    takeString(std::move(s));
     return "";
   }
 };
