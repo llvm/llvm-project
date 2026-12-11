@@ -226,6 +226,22 @@ TYPED_TEST(SmallVectorMoveTest, MoveAssignRestoresInlineCapacity) {
   }
 }
 
+TYPED_TEST(SmallVectorMoveTest, ShrinkToFitRestoresInlineCapacity) {
+  SmallVector<TypeParam, 4> From(10);
+  SmallVector<TypeParam, 4> To;
+  To = std::move(static_cast<SmallVectorImpl<TypeParam> &>(From));
+  EXPECT_EQ(10u, To.size());
+  EXPECT_EQ(0u, From.capacity());
+
+  From.shrink_to_fit();
+  EXPECT_EQ(4u, From.capacity());
+  EXPECT_TRUE(From.empty());
+
+  const auto *InlineData = From.data();
+  From.emplace_back();
+  EXPECT_EQ(InlineData, From.data());
+}
+
 TYPED_TEST(SmallVectorMoveTest, SelfMovePreservesCapacity) {
   for (unsigned Size : {0u, 4u, 5u}) {
     SmallVector<TypeParam, 4> V(Size);
@@ -518,6 +534,32 @@ TYPED_TEST(SmallVectorTest, TruncateTest) {
   assertEmpty(V);
   EXPECT_EQ(6, Constructable::getNumConstructorCalls());
   EXPECT_EQ(6, Constructable::getNumDestructorCalls());
+}
+
+// Shrink to fit test.
+TYPED_TEST(SmallVectorTest, ShrinkToFitTest) {
+  auto &V = this->theVector;
+  const size_t InlineCapacity = V.capacity();
+
+  makeSequence(V, 1, 10);
+  V.resize(2);
+  V.shrink_to_fit();
+  EXPECT_EQ(InlineCapacity > 2 ? InlineCapacity : 2, V.capacity());
+  assertValuesInOrder(V, 2u, 1, 2);
+
+  V.resize(10, Constructable(7));
+  V.shrink_to_fit();
+  EXPECT_EQ(InlineCapacity > 10 ? InlineCapacity : 10, V.capacity());
+  EXPECT_EQ(10u, V.size());
+  EXPECT_EQ(1, V.front().getValue());
+  EXPECT_EQ(7, V.back().getValue());
+
+  V.clear();
+  V.shrink_to_fit();
+  assertEmpty(V);
+  EXPECT_EQ(InlineCapacity, V.capacity());
+  EXPECT_EQ(Constructable::getNumConstructorCalls(),
+            Constructable::getNumDestructorCalls());
 }
 
 // Resize bigger test.
@@ -1844,7 +1886,8 @@ struct PolymorphicDerived : PolymorphicBase {
 
 TEST(SmallVectorTest, PolymorphicTypes) {
   // Exercise inline storage, growth to heap storage, insertion, erasure,
-  // copy/move, and virtual dispatch with a polymorphic value type.
+  // shrink to fit, copy/move, and virtual dispatch with a polymorphic value
+  // type.
   alignas(SmallVector<PolymorphicBase, 2>) unsigned char
       Storage[sizeof(SmallVector<PolymorphicBase, 2>)];
   std::memset(Storage, 0x5A, sizeof(Storage));
@@ -1864,6 +1907,20 @@ TEST(SmallVectorTest, PolymorphicTypes) {
   EXPECT_EQ(5, V->back().get());
   V->erase(V->begin());
   EXPECT_EQ(1, V->front().get());
+
+  V->resize(2);
+  ASSERT_GT(V->capacity(), 2u);
+  const PolymorphicBase *HeapData = V->data();
+  V->shrink_to_fit();
+  EXPECT_NE(HeapData, V->data());
+  EXPECT_EQ(2u, V->capacity());
+  V->resize(5);
+  V->resize(7);
+  ASSERT_GT(V->capacity(), 7u);
+  HeapData = V->data();
+  V->shrink_to_fit();
+  EXPECT_NE(HeapData, V->data());
+  EXPECT_EQ(7u, V->capacity());
 
   SmallVector<PolymorphicBase, 2> Copy(*V);
   EXPECT_EQ(*V, Copy);
