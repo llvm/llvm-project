@@ -1089,11 +1089,10 @@ define i32 @sfb_lw_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) noun
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    addi a1, s1, 12
 ; CHECK-NEXT:    beq s2, zero, .LBB26_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    c.lw a0, 8(a1)
+; CHECK-NEXT:    qc.e.lw a0, 33554428(a1)
 ; CHECK-NEXT:  .LBB26_2: # %entry
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
@@ -1180,11 +1179,10 @@ define i32 @sfb_lbu_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) nou
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    addi a1, s1, 4
 ; CHECK-NEXT:    beq s2, zero, .LBB28_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    c.lbu a0, 2(a1)
+; CHECK-NEXT:    qc.e.lbu a0, 33554430(a1)
 ; CHECK-NEXT:  .LBB28_2: # %entry
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
@@ -1272,11 +1270,10 @@ define i32 @sfb_lh_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) noun
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    addi a1, s1, 4
 ; CHECK-NEXT:    beq s2, zero, .LBB30_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    c.lh a0, 2(a1)
+; CHECK-NEXT:    qc.e.lh a0, 33554430(a1)
 ; CHECK-NEXT:  .LBB30_2: # %entry
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
@@ -1364,11 +1361,10 @@ define i32 @sfb_lhu_large_beyond_simm26_bp_no_optsize(i32 %n, i1 zeroext %c) nou
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
+; CHECK-NEXT:    addi a1, s1, 4
 ; CHECK-NEXT:    beq s2, zero, .LBB32_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    c.lhu a0, 2(a1)
+; CHECK-NEXT:    qc.e.lhu a0, 33554430(a1)
 ; CHECK-NEXT:  .LBB32_2: # %entry
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload

@@ -1261,9 +1261,8 @@ define i32 @lw_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla
-; CHECK-NEXT:    lui a0, 8192
-; CHECK-NEXT:    c.add a0, s1
-; CHECK-NEXT:    c.lw a0, 8(a0)
+; CHECK-NEXT:    addi a0, s1, 12
+; CHECK-NEXT:    qc.e.lw a0, 33554428(a0)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
@@ -1336,9 +1335,8 @@ define i32 @lbu_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind #1 {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla
-; CHECK-NEXT:    lui a0, 8192
-; CHECK-NEXT:    c.add a0, s1
-; CHECK-NEXT:    c.lbu a0, 2(a0)
+; CHECK-NEXT:    addi a0, s1, 4
+; CHECK-NEXT:    qc.e.lbu a0, 33554430(a0)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
@@ -1412,9 +1410,8 @@ define i32 @lh_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind #1 {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla
-; CHECK-NEXT:    lui a0, 8192
-; CHECK-NEXT:    c.add a0, s1
-; CHECK-NEXT:    c.lh a0, 2(a0)
+; CHECK-NEXT:    addi a0, s1, 4
+; CHECK-NEXT:    qc.e.lh a0, 33554430(a0)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
@@ -1488,9 +1485,8 @@ define i32 @lhu_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind #1 {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla
-; CHECK-NEXT:    lui a0, 8192
-; CHECK-NEXT:    c.add a0, s1
-; CHECK-NEXT:    c.lhu a0, 2(a0)
+; CHECK-NEXT:    addi a0, s1, 4
+; CHECK-NEXT:    qc.e.lhu a0, 33554430(a0)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
@@ -1565,9 +1561,8 @@ define void @sw_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
-; CHECK-NEXT:    c.sw a0, 8(a1)
+; CHECK-NEXT:    addi a1, s1, 12
+; CHECK-NEXT:    qc.e.sw a0, 33554428(a1)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
@@ -1640,9 +1635,8 @@ define void @sb_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind #1 {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
-; CHECK-NEXT:    c.sb a0, 1(a1)
+; CHECK-NEXT:    addi a1, s1, 4
+; CHECK-NEXT:    qc.e.sb a0, 33554429(a1)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
@@ -1716,9 +1710,8 @@ define void @sh_wide_beyond_simm26_bp_no_optsize(i32 %n) nounwind #1 {
 ; CHECK-NEXT:    addi a0, s1, 64
 ; CHECK-NEXT:    qc.e.addi a1, s1, 33550400
 ; CHECK-NEXT:    call use_pad_obj_vla_ret
-; CHECK-NEXT:    lui a1, 8192
-; CHECK-NEXT:    c.add a1, s1
-; CHECK-NEXT:    c.sh a0, 2(a1)
+; CHECK-NEXT:    addi a1, s1, 4
+; CHECK-NEXT:    qc.e.sh a0, 33554430(a1)
 ; CHECK-NEXT:    addi sp, s0, -256
 ; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
