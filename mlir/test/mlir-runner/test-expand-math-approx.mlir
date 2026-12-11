@@ -843,6 +843,15 @@ func.func @acosh() {
   %vec_x = arith.constant dense<[1.5, 3.0, 6.0]> : vector<3xf32>
   call @acosh_3xf32(%vec_x) : (vector<3xf32>) -> ()
 
+  // CHECK-NEXT: {{^}}0.0141432{{$}}
+  %near_one = arith.constant 1.0001 : f32
+  call @acosh_f32(%near_one) : (f32) -> ()
+
+  // x * x overflows for this input.
+  // CHECK-NEXT: {{^}}69.7707{{$}}
+  %huge = arith.constant 1.0e30 : f32
+  call @acosh_f32(%huge) : (f32) -> ()
+
   return
 }
 
@@ -882,6 +891,14 @@ func.func @atanh() {
   // CHECK: 0.255413, 0.394229, 2.99448
   %vec_x = arith.constant dense<[0.25, 0.375, 0.995]> : vector<3xf32>
   call @atanh_3xf32(%vec_x) : (vector<3xf32>) -> ()
+
+  // CHECK-NEXT: {{^}}-0{{$}}
+  %neg_zero = arith.constant -0.0 : f32
+  call @atanh_f32(%neg_zero) : (f32) -> ()
+
+  // CHECK-NEXT: {{^}}1e-05{{$}}
+  %small = arith.constant 1.0e-5 : f32
+  call @atanh_f32(%small) : (f32) -> ()
 
   return
 }

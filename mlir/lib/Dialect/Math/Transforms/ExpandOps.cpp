@@ -220,44 +220,97 @@ static LogicalResult convertAsinhOp(math::AsinhOp op,
   return success();
 }
 
-// acosh(float x) -> log(x + sqrt(x**2 - 1))
+// Computes log1p(y) = log(1 + y) from log, as log(u) * y / (u - 1) with
+// u = 1 + y. The division corrects the rounding error of 1 + y, so this stays
+// accurate when y is small, unlike log(1 + y). u == 1 means y is below half an
+// ulp of 1, and log1p(y) is y. An infinite u gives infinity.
+static Value buildLog1pFromLog(ImplicitLocOpBuilder &b, Value y, Value one,
+                               Value inf) {
+  Value u = arith::AddFOp::create(b, one, y);
+  Value uMinusOne = arith::SubFOp::create(b, u, one);
+  Value logU = math::LogOp::create(b, u);
+  Value scaled =
+      arith::MulFOp::create(b, logU, arith::DivFOp::create(b, y, uMinusOne));
+  Value uIsOne = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, u, one);
+  Value res = arith::SelectOp::create(b, uIsOne, y, scaled);
+  Value uIsInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, u, inf);
+  return arith::SelectOp::create(b, uIsInf, u, res);
+}
+
+// acosh(float x) -> log(x + sqrt(x**2 - 1)), evaluated as
+//   x <= 2^(p/2 + 1): log1p(t + sqrt(2 * t + t**2)) with t = x - 1
+//   x >  2^(p/2 + 1): log(x) + log(2)
+// where p is the precision of the type. The first form keeps its digits when x
+// is close to 1. In the second range x**2 - 1 rounds to x**2, and the form does
+// not overflow.
 static LogicalResult convertAcoshOp(math::AcoshOp op,
                                     PatternRewriter &rewriter) {
   ImplicitLocOpBuilder b(op->getLoc(), rewriter);
+  Location loc = op->getLoc();
   Value operand = op.getOperand();
   Type opType = operand.getType();
 
   if (isUnrankedShaped(opType))
     return failure();
 
-  Value negOne =
-      createFloatConst(op->getLoc(), opType, -1.0, rewriter, operand);
-  Value fma = math::FmaOp::create(b, operand, operand, negOne);
-  Value sqrt = math::SqrtOp::create(b, fma);
-  Value add = arith::AddFOp::create(b, operand, sqrt);
-  Value res = math::LogOp::create(b, add);
+  const llvm::fltSemantics &sem =
+      cast<FloatType>(getElementTypeOrSelf(opType)).getFloatSemantics();
+  APFloat largeBound =
+      scalbn(APFloat::getOne(sem), APFloat::semanticsPrecision(sem) / 2 + 1,
+             APFloat::rmNearestTiesToEven);
+
+  Value one = createFloatConst(loc, opType, 1.0, rewriter, operand);
+  Value two = createFloatConst(loc, opType, 2.0, rewriter, operand);
+
+  // x < 1 gives a negative t, and sqrt returns NaN.
+  Value t = arith::SubFOp::create(b, operand, one);
+  Value radicand =
+      math::FmaOp::create(b, t, t, arith::MulFOp::create(b, two, t));
+  Value y = arith::AddFOp::create(b, t, math::SqrtOp::create(b, radicand));
+  Value inf =
+      createFloatConst(loc, opType, APFloat::getInf(sem), rewriter, operand);
+  Value small = buildLog1pFromLog(b, y, one, inf);
+
+  Value ln2 =
+      createFloatConst(loc, opType, llvm::numbers::ln2, rewriter, operand);
+  Value large = arith::AddFOp::create(b, math::LogOp::create(b, operand), ln2);
+
+  Value bound = createFloatConst(loc, opType, largeBound, rewriter, operand);
+  Value isLarge =
+      arith::CmpFOp::create(b, arith::CmpFPredicate::OGT, operand, bound);
+  Value res = arith::SelectOp::create(b, isLarge, large, small);
   rewriter.replaceOp(op, res);
   return success();
 }
 
-// atanh(float x) -> log((1 + x) / (1 - x)) / 2
+// atanh(float x) -> log((1 + x) / (1 - x)) / 2, evaluated as
+//   copysign(log1p(2 * |x| / (1 - |x|)) / 2, x)
+// atanh is odd, so working on |x| keeps the sign of -0. Writing the argument
+// of the log as 1 + 2 * |x| / (1 - |x|) keeps the digits of small x.
 static LogicalResult convertAtanhOp(math::AtanhOp op,
                                     PatternRewriter &rewriter) {
   ImplicitLocOpBuilder b(op->getLoc(), rewriter);
+  Location loc = op->getLoc();
   Value operand = op.getOperand();
   Type opType = operand.getType();
 
   if (isUnrankedShaped(opType))
     return failure();
 
-  Value one = createFloatConst(op->getLoc(), opType, 1.0, rewriter, operand);
-  Value add = arith::AddFOp::create(b, operand, one);
-  Value neg = arith::NegFOp::create(b, operand);
-  Value sub = arith::AddFOp::create(b, neg, one);
-  Value div = arith::DivFOp::create(b, add, sub);
-  Value log = math::LogOp::create(b, div);
-  Value half = createFloatConst(op->getLoc(), opType, 0.5, rewriter, operand);
-  Value res = arith::MulFOp::create(b, log, half);
+  Value one = createFloatConst(loc, opType, 1.0, rewriter, operand);
+  Value two = createFloatConst(loc, opType, 2.0, rewriter, operand);
+  Value half = createFloatConst(loc, opType, 0.5, rewriter, operand);
+
+  Value abs = math::AbsFOp::create(b, operand);
+  Value y = arith::DivFOp::create(b, arith::MulFOp::create(b, two, abs),
+                                  arith::SubFOp::create(b, one, abs));
+  const llvm::fltSemantics &sem =
+      cast<FloatType>(getElementTypeOrSelf(opType)).getFloatSemantics();
+  Value inf =
+      createFloatConst(loc, opType, APFloat::getInf(sem), rewriter, operand);
+  Value log1p = buildLog1pFromLog(b, y, one, inf);
+  Value res = arith::MulFOp::create(b, log1p, half);
+  res = math::CopySignOp::create(b, res, operand);
   rewriter.replaceOp(op, res);
   return success();
 }

@@ -1056,10 +1056,44 @@ func.func @unranked_asinh_op(%arg: tensor<*xf32>) -> tensor<*xf32>{
 
 // -----
 
+// CHECK-LABEL:    func.func @acosh_f32
+// CHECK-SAME:     (%[[ARG:.*]]: f32) -> f32
+// CHECK-DAG:       %[[BOUND:.*]] = arith.constant 8.192000e+03 : f32
+// CHECK-DAG:       %[[LN2:.*]] = arith.constant 0.693147182 : f32
+// CHECK-DAG:       %[[INF:.*]] = arith.constant 0x7F800000 : f32
+// CHECK-DAG:       %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK-DAG:       %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK:           %[[T:.*]] = arith.subf %[[ARG]], %[[ONE]] : f32
+// CHECK:           %[[TWOT:.*]] = arith.mulf %[[T]], %[[TWO]] : f32
+// CHECK:           %[[TSQ:.*]] = arith.mulf %[[T]], %[[T]] : f32
+// CHECK:           %[[RAD:.*]] = arith.addf %[[TSQ]], %[[TWOT]] : f32
+// CHECK:           %[[ROOT:.*]] = math.sqrt %[[RAD]] : f32
+// CHECK:           %[[Y:.*]] = arith.addf %[[T]], %[[ROOT]] : f32
+// CHECK:           %[[U:.*]] = arith.addf %[[Y]], %[[ONE]] : f32
+// CHECK:           %[[UM1:.*]] = arith.subf %[[U]], %[[ONE]] : f32
+// CHECK:           %[[LOGU:.*]] = math.log %[[U]] : f32
+// CHECK:           %[[RATIO:.*]] = arith.divf %[[Y]], %[[UM1]] : f32
+// CHECK:           %[[SCALED:.*]] = arith.mulf %[[LOGU]], %[[RATIO]] : f32
+// CHECK:           %[[UISONE:.*]] = arith.cmpf oeq, %[[U]], %[[ONE]] : f32
+// CHECK:           %[[SEL1:.*]] = arith.select %[[UISONE]], %[[Y]], %[[SCALED]] : f32
+// CHECK:           %[[UISINF:.*]] = arith.cmpf oeq, %[[U]], %[[INF]] : f32
+// CHECK:           %[[SMALL:.*]] = arith.select %[[UISINF]], %[[U]], %[[SEL1]] : f32
+// CHECK:           %[[LOGX:.*]] = math.log %[[ARG]] : f32
+// CHECK:           %[[LARGE:.*]] = arith.addf %[[LOGX]], %[[LN2]] : f32
+// CHECK:           %[[ISLARGE:.*]] = arith.cmpf ogt, %[[ARG]], %[[BOUND]] : f32
+// CHECK:           %[[RES:.*]] = arith.select %[[ISLARGE]], %[[LARGE]], %[[SMALL]] : f32
+// CHECK:           return %[[RES]] : f32
+func.func @acosh_f32(%arg: f32) -> f32 {
+  %a = math.acosh %arg : f32
+  return %a : f32
+}
+
+// -----
+
 // CHECK-LABEL:    func.func @non_static_shape_acosh_op
 // CHECK-SAME:     (%[[ARG:.*]]: tensor<?xf32>)
 // CHECK-SAME:     -> tensor<?xf32>
-// CHECK-DAG:       arith.constant -1.000000e+00 : f32
+// CHECK-DAG:       arith.constant 1.000000e+00 : f32
 // CHECK-DAG:       tensor.dim %[[ARG]]
 // CHECK:           tensor.splat %{{.*}}[%{{.*}}] : tensor<?xf32>
 // CHECK:           math.log %{{.*}} : tensor<?xf32>
@@ -1081,6 +1115,35 @@ func.func @non_static_shape_acosh_op(%arg: tensor<?xf32>) -> tensor<?xf32>{
 func.func @unranked_acosh_op(%arg: tensor<*xf32>) -> tensor<*xf32>{
   %a = math.acosh %arg : tensor<*xf32>
   return %a: tensor<*xf32>
+}
+
+// -----
+
+// CHECK-LABEL:    func.func @atanh_f32
+// CHECK-SAME:     (%[[ARG:.*]]: f32) -> f32
+// CHECK-DAG:       %[[INF:.*]] = arith.constant 0x7F800000 : f32
+// CHECK-DAG:       %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK-DAG:       %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK-DAG:       %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK:           %[[ABS:.*]] = math.absf %[[ARG]] : f32
+// CHECK:           %[[NUM:.*]] = arith.mulf %[[ABS]], %[[TWO]] : f32
+// CHECK:           %[[DEN:.*]] = arith.subf %[[ONE]], %[[ABS]] : f32
+// CHECK:           %[[Y:.*]] = arith.divf %[[NUM]], %[[DEN]] : f32
+// CHECK:           %[[U:.*]] = arith.addf %[[Y]], %[[ONE]] : f32
+// CHECK:           %[[UM1:.*]] = arith.subf %[[U]], %[[ONE]] : f32
+// CHECK:           %[[LOGU:.*]] = math.log %[[U]] : f32
+// CHECK:           %[[RATIO:.*]] = arith.divf %[[Y]], %[[UM1]] : f32
+// CHECK:           %[[SCALED:.*]] = arith.mulf %[[LOGU]], %[[RATIO]] : f32
+// CHECK:           %[[UISONE:.*]] = arith.cmpf oeq, %[[U]], %[[ONE]] : f32
+// CHECK:           %[[SEL1:.*]] = arith.select %[[UISONE]], %[[Y]], %[[SCALED]] : f32
+// CHECK:           %[[UISINF:.*]] = arith.cmpf oeq, %[[U]], %[[INF]] : f32
+// CHECK:           %[[LOG1P:.*]] = arith.select %[[UISINF]], %[[U]], %[[SEL1]] : f32
+// CHECK:           %[[HALFED:.*]] = arith.mulf %[[LOG1P]], %[[HALF]] : f32
+// CHECK:           %[[RES:.*]] = math.copysign %[[HALFED]], %[[ARG]] : f32
+// CHECK:           return %[[RES]] : f32
+func.func @atanh_f32(%arg: f32) -> f32 {
+  %a = math.atanh %arg : f32
+  return %a : f32
 }
 
 // -----
