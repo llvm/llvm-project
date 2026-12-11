@@ -10734,11 +10734,6 @@ poly8x8_t test_vrbit_p8(poly8x8_t a) {
 poly8x16_t test_vrbitq_p8(poly8x16_t a) {
   // CIR: cir.call @vrbitq_p8(
   // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
-  // CIR: cir.vec.shuffle(%{{.*}}, %{{.*}} : !cir.vector<16 x !u8i>) [#cir.int<8> : !s64i, #cir.int<9> : !s64i, #cir.int<10> : !s64i, #cir.int<11> : !s64i, #cir.int<12> : !s64i, #cir.int<13> : !s64i, #cir.int<14> : !s64i, #cir.int<15> : !s64i] : !cir.vector<8 x !u8i>
-  // CIR: cir.vec.shuffle(%{{.*}}, %{{.*}} : !cir.vector<4 x !cir.f16>) [#cir.int<0> : !s64i, #cir.int<1> : !s64i, #cir.int<2> : !s64i, #cir.int<3> : !s64i, #cir.int<4> : !s64i, #cir.int<5> : !s64i, #cir.int<6> : !s64i, #cir.int<7> : !s64i] : !cir.vector<8 x !cir.f16>
-  // CIR: cir.vec.shuffle(%{{.*}}, %{{.*}} : !cir.vector<2 x !cir.float>) [#cir.int<0> : !s64i, #cir.int<1> : !s64i, #cir.int<2> : !s64i, #cir.int<3> : !s64i] : !cir.vector<4 x !cir.float>
-  // CIR: cir.vec.shuffle(%{{.*}}, %{{.*}} : !cir.vector<8 x !cir.f16>) [#cir.int<4> : !s64i, #cir.int<5> : !s64i, #cir.int<6> : !s64i, #cir.int<7> : !s64i] : !cir.vector<4 x !cir.f16>
-  // CIR: cir.vec.shuffle(%{{.*}}, %{{.*}} : !cir.vector<4 x !cir.float>) [#cir.int<2> : !s64i, #cir.int<3> : !s64i] : !cir.vector<2 x !cir.float>
 
   // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
   // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
