@@ -14,6 +14,7 @@
 
 #include "AMDGPUHSAMetadataStreamer.h"
 #include "AMDGPU.h"
+#include "AMDGPUKernargLayout.h"
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUTargetStreamer.h"
 #include "SIMachineFunctionInfo.h"
@@ -24,21 +25,6 @@
 #include "llvm/Target/TargetLoweringObjectFile.h"
 
 using namespace llvm;
-
-static std::pair<Type *, Align> getArgumentTypeAlign(const Argument &Arg,
-                                                     const DataLayout &DL) {
-  Type *Ty = Arg.getType();
-  MaybeAlign ArgAlign;
-  if (Arg.hasByRefAttr()) {
-    Ty = Arg.getParamByRefType();
-    ArgAlign = Arg.getParamAlign();
-  }
-
-  if (!ArgAlign)
-    ArgAlign = DL.getABITypeAlign(Ty);
-
-  return std::pair(Ty, *ArgAlign);
-}
 
 /// Find the mangled symbol name for the runtime handle for \p EnqueuedBlock
 static std::string getEnqueuedBlockSymbolName(const AMDGPUTargetMachine &TM,
@@ -334,21 +320,16 @@ void MetadataStreamerMsgPackV4::emitKernelArg(const Argument &Arg,
     TypeQual = cast<MDString>(Node->getOperand(ArgNo))->getString();
 
   const DataLayout &DL = Func->getDataLayout();
+  auto [ArgTy, ArgAlign] = AMDGPU::getKernargTypeAlign(Arg, DL);
 
   MaybeAlign PointeeAlign;
-  Type *Ty = Arg.hasByRefAttr() ? Arg.getParamByRefType() : Arg.getType();
-
   // FIXME: Need to distinguish in memory alignment from pointer alignment.
-  if (auto *PtrTy = dyn_cast<PointerType>(Ty)) {
+  if (auto *PtrTy = dyn_cast<PointerType>(ArgTy)) {
     if (PtrTy->getAddressSpace() == AMDGPUAS::LOCAL_ADDRESS)
       PointeeAlign = Arg.getParamAlign().valueOrOne();
   }
 
   // There's no distinction between byval aggregates and raw aggregates.
-  Type *ArgTy;
-  Align ArgAlign;
-  std::tie(ArgTy, ArgAlign) = getArgumentTypeAlign(Arg, DL);
-
   emitKernelArg(DL, ArgTy, ArgAlign,
                 getValueKind(ArgTy, TypeQual, BaseTypeName), Offset, Args,
                 PointeeAlign, Name, TypeName, BaseTypeName, ActAccQual,
@@ -366,11 +347,9 @@ void MetadataStreamerMsgPackV4::emitKernelArg(
     Arg[".name"] = Arg.getDocument()->getNode(Name, /*Copy=*/true);
   if (!TypeName.empty())
     Arg[".type_name"] = Arg.getDocument()->getNode(TypeName, /*Copy=*/true);
-  auto Size = DL.getTypeAllocSize(Ty);
-  Arg[".size"] = Arg.getDocument()->getNode(Size);
-  Offset = alignTo(Offset, Alignment);
-  Arg[".offset"] = Arg.getDocument()->getNode(Offset);
-  Offset += Size;
+  uint64_t ArgOffset = AMDGPU::advanceKernargOffset(Offset, Ty, Alignment, DL);
+  Arg[".size"] = Arg.getDocument()->getNode(Offset - ArgOffset);
+  Arg[".offset"] = Arg.getDocument()->getNode(ArgOffset);
   Arg[".value_kind"] = Arg.getDocument()->getNode(ValueKind, /*Copy=*/true);
   if (PointeeAlign)
     Arg[".pointee_align"] = Arg.getDocument()->getNode(PointeeAlign->value());
