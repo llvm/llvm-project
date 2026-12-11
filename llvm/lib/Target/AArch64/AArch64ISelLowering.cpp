@@ -17271,12 +17271,13 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
   const bool IsWiderThanNEON =
       VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock;
   if (IsWiderThanNEON && !BVN->isConstant()) {
-    ArrayRef Ops(Op->op_begin(), Op->op_end());
+    ArrayRef<SDUse> Ops = Op->ops();
+    size_t Half = Ops.size() / 2;
     EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
-    ArrayRef OpsLo = Ops.take_front(Ops.size() / 2);
-    ArrayRef OpsHi = Ops.drop_front(Ops.size() / 2);
-    SDValue Lo = DAG.getBuildVector(HalfVT, DL, OpsLo);
-    SDValue Hi = DAG.getBuildVector(HalfVT, DL, OpsHi);
+    // Don't use take_front() here: MSVC 19.51 at /O2 miscompiles
+    // Ops.take_front(Ops.size() / 2) in this function to an empty ArrayRef.
+    SDValue Lo = DAG.getBuildVector(HalfVT, DL, Ops.slice(0, Half));
+    SDValue Hi = DAG.getBuildVector(HalfVT, DL, Ops.slice(Half));
 
     SDValue Pg = getPredicateForFixedLengthVector(DAG, DL, HalfVT);
     Lo = convertToScalableVector(DAG, ContainerVT, Lo);
