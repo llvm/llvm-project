@@ -1143,11 +1143,8 @@ bool AArch64InstPrinter::printSyspAlias(const MCInst *MI,
     const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByEncoding(
         getSystemEncoding(Op1, Cn, Cm, Op2));
     if (TLBIP && TLBIP->haveFeatures(STI.getFeatureBits())) {
-      std::string Str =
-          (Twine("tlbip\t") + AArch64TLBIP::getTLBIPStr(TLBIP->Name)).str();
-      llvm::transform(Str, Str.begin(), ::tolower);
-
-      O << '\t' << Str << ", ";
+      O << "\ttlbip\t" << AArch64TLBIP::getTLBIPStr(TLBIP->Name).lower()
+        << ", ";
       printGPRSeqPairsClassOperand<64>(MI, 4, STI, O);
       return true;
     }
@@ -1690,18 +1687,14 @@ void AArch64InstPrinter::printGPRSeqPairsClassOperand(const MCInst *MI,
   static_assert(size == 64 || size == 32,
                 "Template parameter must be either 32 or 64");
   MCRegister Reg = MI->getOperand(OpNum).getReg();
-  if (Reg == AArch64::DUMMY_XZR_XZR) {
-    printRegName(O, AArch64::XZR);
-    O << ", ";
-    printRegName(O, AArch64::XZR);
-    return;
-  }
 
   unsigned Sube = (size == 32) ? AArch64::sube32 : AArch64::sube64;
   unsigned Subo = (size == 32) ? AArch64::subo32 : AArch64::subo64;
 
   MCRegister Even = MRI.getSubReg(Reg, Sube);
   MCRegister Odd = MRI.getSubReg(Reg, Subo);
+  if (Even == AArch64::DUMMY_XZR)
+    Even = AArch64::XZR;
   printRegName(O, Even);
   O << ", ";
   printRegName(O, Odd);
