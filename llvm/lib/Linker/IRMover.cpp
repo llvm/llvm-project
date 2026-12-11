@@ -311,10 +311,6 @@ class IRLinker {
   /// This remapping is performed after metadata linking.
   DenseSet<GlobalObject *> UnmappedMetadata;
 
-  /// Source globals whose debug attachments still need to be merged.
-  /// The materializer cannot re-enter ValueMapper to map them.
-  SmallVector<const GlobalVariable *, 0> PendingGlobalDebugInfo;
-
   void maybeAdd(GlobalValue *GV) {
     if (ValuesToLink.insert(GV).second)
       Worklist.push_back(GV);
@@ -326,7 +322,6 @@ class IRLinker {
   /// source module. This currently causes us to not link retained types in
   /// debug info metadata and module inline asm.
   bool IsPerformingImport;
-  bool IsFullLink;
 
   /// Set to true when all global value body linking is complete (including
   /// lazy linking). Used to prevent metadata linking from creating new
@@ -400,8 +395,8 @@ class IRLinker {
   Error linkModuleFlagsMetadata();
 
   void linkGlobalVariable(GlobalVariable &Dst, GlobalVariable &Src);
-  void linkGlobalVariableDebugInfo(GlobalVariable &Dst,
-                                   const GlobalVariable &Src, bool Remap);
+  void mergeGlobalVariableDebugInfo(GlobalVariable &Dst,
+                                    const GlobalVariable &Src);
   Error linkFunctionBody(Function &Dst, Function &Src);
   void linkAliasAliasee(GlobalAlias &Dst, GlobalAlias &Src);
   void linkIFuncResolver(GlobalIFunc &Dst, GlobalIFunc &Src);
@@ -438,13 +433,12 @@ public:
   IRLinker(Module &DstM, MDMapT &SharedMDs,
            IRMover::IdentifiedStructTypeSet &Set, std::unique_ptr<Module> SrcM,
            ArrayRef<GlobalValue *> ValuesToLink,
-           IRMover::LazyCallback AddLazyFor, IRMover::MoveKind Kind,
+           IRMover::LazyCallback AddLazyFor, bool IsPerformingImport,
            IRMover::NamedMDNodesT &NamedMDNodes)
       : DstM(DstM), SrcM(std::move(SrcM)), NamedMDNodes(NamedMDNodes),
         AddLazyFor(std::move(AddLazyFor)), TypeMap(Set),
         GValMaterializer(*this), LValMaterializer(*this), SharedMDs(SharedMDs),
-        IsPerformingImport(Kind == IRMover::MoveKind::ThinLTOImport),
-        IsFullLink(Kind == IRMover::MoveKind::FullLink),
+        IsPerformingImport(IsPerformingImport),
         Mapper(ValueMap,
                RF_ReuseAndMutateDistinctMDs | RF_IgnoreMissingLocals |
                    (IsPerformingImport ? RF_Importing : RF_None),
@@ -945,11 +939,6 @@ Expected<Constant *> IRLinker::linkGlobalValueProto(GlobalValue *SGV,
   if (DGV && !ShouldLink) {
     NewGV = DGV;
 
-    if (auto *GV = dyn_cast<GlobalVariable>(SGV);
-        GV && IsFullLink && !DGV->isDeclarationForLinker() &&
-        GV->hasMetadata(LLVMContext::MD_dbg))
-      PendingGlobalDebugInfo.push_back(GV);
-
     // If the source is an exact definition, optimizations may have modified
     // its attributes, e.g. by dropping noundef attributes when replacing
     // arguments with poison. In this case, it is important for correctness
@@ -1084,9 +1073,16 @@ Error IRLinker::linkGlobalValueBody(GlobalValue &Dst, GlobalValue &Src) {
   return Error::success();
 }
 
-void IRLinker::linkGlobalVariableDebugInfo(GlobalVariable &Dst,
-                                           const GlobalVariable &Src,
-                                           bool Remap) {
+void IRLinker::mergeGlobalVariableDebugInfo(GlobalVariable &Dst,
+                                            const GlobalVariable &Src) {
+  // Skip appending globals. Each debug binding describes an input array
+  // that occupies only part of the concatenated result.
+  //
+  // Normally, there is no need to handle a bare declaration. But during
+  // ThinLTO importing, it can refer to storage emitted in another object.
+  if (Dst.hasAppendingLinkage() || (Dst.isDeclaration() && !IsPerformingImport))
+    return;
+
   SmallVector<DIGlobalVariableExpression *, 1> SrcExprs, DstExprs;
   Src.getDebugInfo(SrcExprs);
   if (SrcExprs.empty())
@@ -1095,10 +1091,17 @@ void IRLinker::linkGlobalVariableDebugInfo(GlobalVariable &Dst,
   Dst.getDebugInfo(DstExprs);
   SmallPtrSet<Metadata *, 4> Seen(DstExprs.begin(), DstExprs.end());
   for (DIGlobalVariableExpression *Expr : SrcExprs) {
-    if (Remap)
-      Expr = cast<DIGlobalVariableExpression>(Mapper.mapMDNode(*Expr));
-    if (Seen.insert(Expr).second)
-      Dst.addDebugInfo(Expr);
+    // A newly created declaration may already carry the source expression.
+    if (!Expr->getVariable()->isDefinition() || Seen.contains(Expr))
+      continue;
+
+    // For globals from SrcM, only use existing mappings to avoid pulling
+    // in dead debug scopes.
+    Metadata *Mapped = Expr;
+    if (Src.getParent() == SrcM.get())
+      Mapped = ValueMap.getMappedMD(Expr).value_or(nullptr);
+    if (Mapped && Seen.insert(Mapped).second)
+      Dst.addDebugInfo(cast<DIGlobalVariableExpression>(Mapped));
   }
 }
 
@@ -1108,10 +1111,9 @@ void IRLinker::flushRAUWWorklist() {
     Value *New;
     std::tie(Old, New) = Elem;
 
-    // Preserve the debug descriptions of the replaced definition.
-    if (auto *OldGV = dyn_cast<GlobalVariable>(Old); OldGV && IsFullLink)
+    if (auto *OldGV = dyn_cast<GlobalVariable>(Old))
       if (auto *NewGV = dyn_cast<GlobalVariable>(New->stripPointerCasts()))
-        linkGlobalVariableDebugInfo(*NewGV, *OldGV, /*Remap=*/false);
+        mergeGlobalVariableDebugInfo(*NewGV, *OldGV);
 
     Old->replaceAllUsesWith(New);
     Old->eraseFromParent();
@@ -1622,18 +1624,16 @@ Error IRLinker::run() {
       if (NewGV) {
         NewGV->removeFromParent();
         DstM.insertGlobalVariable(NewGV);
+
+        // For an alias pointing to a separate copy of the source definition,
+        // keep the debug bindings on that copy.
+        if (Value *Indirect = IndirectSymbolValueMap.lookup(&GV);
+            Indirect && Indirect->stripPointerCasts() != NewGV)
+          continue;
+        mergeGlobalVariableDebugInfo(*NewGV, GV);
       }
     }
   }
-
-  // Reordering may have queued globals with no uses in the source module.
-  for (const GlobalVariable *Src : PendingGlobalDebugInfo) {
-    Value *Mapped = ValueMap.lookup(Src);
-    if (auto *Dst = dyn_cast<GlobalVariable>(Mapped->stripPointerCasts()))
-      linkGlobalVariableDebugInfo(*Dst, *Src, /*Remap=*/true);
-  }
-  if (FoundError)
-    return std::move(*FoundError);
 
   // Merge the module flags into the DstM module.
   return linkModuleFlagsMetadata();
@@ -1728,9 +1728,9 @@ IRMover::IRMover(Module &M) : Composite(M) {
 
 Error IRMover::move(std::unique_ptr<Module> Src,
                     ArrayRef<GlobalValue *> ValuesToLink,
-                    LazyCallback AddLazyFor, MoveKind Kind) {
+                    LazyCallback AddLazyFor, bool IsPerformingImport) {
   IRLinker TheIRLinker(Composite, SharedMDs, IdentifiedStructTypes,
                        std::move(Src), ValuesToLink, std::move(AddLazyFor),
-                       Kind, NamedMDNodes);
+                       IsPerformingImport, NamedMDNodes);
   return TheIRLinker.run();
 }

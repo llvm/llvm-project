@@ -605,8 +605,7 @@ bool ModuleLinker::run() {
                          [this](GlobalValue &GV, IRMover::ValueAdder Add) {
                            addLazyFor(GV, Add);
                          }),
-                     shouldLinkOnlyNeeded() ? IRMover::MoveKind::OnlyNeeded
-                                            : IRMover::MoveKind::FullLink)) {
+                     /* IsPerformingImport */ false)) {
     handleAllErrors(std::move(E), [&](ErrorInfoBase &EIB) {
       DstM.getContext().diagnose(LinkDiagnosticInfo(DS_Error, EIB.message()));
       HasErrors = true;

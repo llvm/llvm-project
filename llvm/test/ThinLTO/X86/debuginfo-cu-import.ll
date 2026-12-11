@@ -6,14 +6,23 @@
 ; RUN: llvm-lto -thinlto-action=thinlink -o %t.index.bc %t1.bc %t2.bc
 
 ; Don't import enums, macros, retainedTypes, globals or imports lists.
-; RUN: llvm-lto -thinlto-action=import %t2.bc -thinlto-index=%t.index.bc -o - | llvm-dis -o - | FileCheck %s
+; RUN: llvm-lto -thinlto-action=import %t2.bc -thinlto-index=%t.index.bc -o - | llvm-dis -o %t.import.ll
+; RUN: FileCheck %s < %t.import.ll
+; RUN: FileCheck %s --check-prefix=LOCAL < %t.import.ll
 ; CHECK: @version = external global i32{{$}}
-; CHECK: define available_externally void @foo()
 ; CHECK-NOT: DICompileUnit{{.*}} enums:
 ; CHECK-NOT: DICompileUnit{{.*}} macros:
 ; CHECK-NOT: DICompileUnit{{.*}} retainedTypes:
 ; CHECK-NOT: DICompileUnit{{.*}} globals:
 ; CHECK-NOT: DICompileUnit{{.*}} imports:
+; LOCAL: @callee.x = external global i32, !dbg ![[X:[0-9]+]]{{$}}
+; LOCAL: define available_externally void @foo()
+; LOCAL: ret void, !dbg ![[LOC:[0-9]+]]
+; LOCAL-DAG: ![[X]] = !DIGlobalVariableExpression(var: ![[VAR:[0-9]+]],
+; LOCAL-DAG: ![[VAR]] = distinct !DIGlobalVariable(name: "x", scope: ![[CALLEE:[0-9]+]],
+; LOCAL-DAG: ![[CALLEE]] = distinct !DISubprogram(name: "callee", {{.*}}retainedNodes: ![[NODES:[0-9]+]])
+; LOCAL-DAG: ![[NODES]] = !{![[X]]}
+; LOCAL-DAG: ![[LOC]] = !DILocation({{.*}}scope: ![[CALLEE]], inlinedAt:
 
 ; ModuleID = 'debuginfo-cu-import.c'
 source_filename = "debuginfo-cu-import.c"
@@ -21,6 +30,8 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16
 target triple = "x86_64-unknown-linux-gnu"
 
 @version = global i32 2, !dbg !9
+; Keep the description of callee()::x when foo() is imported.
+@callee.x = linkonce_odr global i32 7, !dbg !34
 
 define void @foo() !dbg !28 {
 entry:
@@ -70,8 +81,13 @@ entry:
 !26 = !{i32 2, !"Debug Info Version", i32 3}
 !27 = !{!"clang version 4.0.0 (trunk 286863) (llvm/trunk 286875)"}
 !28 = distinct !DISubprogram(name: "foo", scope: !1, file: !1, line: 1, type: !14, isLocal: false, isDefinition: true, scopeLine: 2, isOptimized: false, unit: !0, retainedNodes: !5)
-!29 = !DILocation(line: 3, column: 1, scope: !28)
+!29 = !DILocation(line: 3, column: 1, scope: !37, inlinedAt: !38)
 !30 = !DILocation(line: 7, column: 12, scope: !13)
 !31 = distinct !DISubprogram(name: "b", linkageName: "_ZN1A1bEv", scope: !4, file: !1, line: 8, type: !14, isLocal: true, isDefinition: true, scopeLine: 8, flags: DIFlagPrototyped, isOptimized: false, unit: !0, retainedNodes: !5)
 !32 = !DILocation(line: 8, column: 24, scope: !31)
 !33 = !{!16}
+!34 = !DIGlobalVariableExpression(var: !35, expr: !DIExpression())
+!35 = distinct !DIGlobalVariable(name: "x", scope: !37, file: !1, line: 1, type: !36, isLocal: false, isDefinition: true)
+!36 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!37 = distinct !DISubprogram(name: "callee", scope: !1, file: !1, type: !14, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !{!34})
+!38 = !DILocation(line: 4, scope: !28)
