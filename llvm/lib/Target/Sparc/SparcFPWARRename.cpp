@@ -341,44 +341,70 @@ bool FPWARRenamer::tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
     return false;
 
   // In a single-block loop, the last queued FP read of the value moves to the
-  // new register. If that read is the one that Def follows, Def follows it in
-  // the new register as well.
-  if (LoopLength && Range.LastReadDist &&
-      lastRead(*TRI, LastRead, Reg) == Pos + Range.LastReadDist - LoopLength)
-    return false;
+  // new register and is followed by the loads at the top of the next
+  // iteration.
+  LiveRegUnits LoadedNext(*TRI);
+  if (LoopLength && Range.LastReadDist) {
+    // If that read is the one that Def follows, Def follows it in the new
+    // register as well.
+    int OwnRead = Pos + Range.LastReadDist - LoopLength;
+    if (lastRead(*TRI, LastRead, Reg) == OwnRead)
+      return false;
+    // Prefer a register that no other load writes within the window after the
+    // read.
+    int Dist = -OwnRead;
+    for (const MachineInstr &MI : *Def.getParent()) {
+      if (Dist > FPWARWindow || &MI == &Def)
+        break;
+      if (!takesPosition(MI))
+        continue;
+      if (isFPLoad(MI))
+        LoadedNext.addReg(MI.getOperand(0).getReg().asMCReg());
+      ++Dist;
+    }
+  }
 
   // Try the registers that the register allocator uses least first.
-  for (MCPhysReg NewReg : reverse(RC->getRegisters())) {
-    if (readRecently(*TRI, LastRead, NewReg, Pos) ||
-        TRI->regsOverlap(NewReg, Reg) || !MRI->isAllocatable(NewReg) ||
-        !isAvailableForRange(Def, Range.End, NewReg, LiveOuts))
+  MCRegister NewReg;
+  for (MCPhysReg Cand : reverse(RC->getRegisters())) {
+    if (readRecently(*TRI, LastRead, Cand, Pos) ||
+        TRI->regsOverlap(Cand, Reg) || !MRI->isAllocatable(Cand) ||
+        !isAvailableForRange(Def, Range.End, Cand, LiveOuts))
       continue;
     bool Fits = all_of(Range.Uses, [&](MachineOperand *MO) {
       const MachineInstr &MI = *MO->getParent();
       const TargetRegisterClass *UseRC =
           TII->getRegClass(MI.getDesc(), MO->getOperandNo());
-      return UseRC && UseRC->contains(NewReg);
+      return UseRC && UseRC->contains(Cand);
     });
     if (!Fits)
       continue;
-
-    LLVM_DEBUG(dbgs() << "Renaming " << printReg(Reg, TRI) << " to "
-                      << printReg(NewReg, TRI) << " in " << Def);
-    if (Def.getMF()->getFunction().getSubprogram())
-      dropStaleDebugValues(Def, NewReg, *TRI);
-    // setReg clears the renamable flag.
-    DefMO.setReg(NewReg);
-    DefMO.setIsRenamable();
-    for (MachineOperand *MO : Range.Uses) {
-      MO->setReg(NewReg);
-      MO->setIsRenamable();
+    // Otherwise take the first register that fits.
+    if (!NewReg)
+      NewReg = Cand;
+    if (LoadedNext.available(Cand)) {
+      NewReg = Cand;
+      break;
     }
-    // Debug locations follow the value.
-    MRI->updateDbgUsersToReg(Reg, NewReg, Range.DebugUsers);
-    ++NumRenamed;
-    return true;
   }
-  return false;
+  if (!NewReg)
+    return false;
+
+  LLVM_DEBUG(dbgs() << "Renaming " << printReg(Reg, TRI) << " to "
+                    << printReg(NewReg, TRI) << " in " << Def);
+  if (Def.getMF()->getFunction().getSubprogram())
+    dropStaleDebugValues(Def, NewReg, *TRI);
+  // setReg clears the renamable flag.
+  DefMO.setReg(NewReg);
+  DefMO.setIsRenamable();
+  for (MachineOperand *MO : Range.Uses) {
+    MO->setReg(NewReg);
+    MO->setIsRenamable();
+  }
+  // Debug locations follow the value.
+  MRI->updateDbgUsersToReg(Reg, NewReg, Range.DebugUsers);
+  ++NumRenamed;
+  return true;
 }
 
 /// Rename the FP loads in MBB that follow a queued FP read of the register

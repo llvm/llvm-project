@@ -33,6 +33,7 @@
   define void @unknown_class_use() { ret void }
   define void @loop_back_edge() { ret void }
   define void @loop_register_reused() { ret void }
+  define void @loop_two_loads() { ret void }
   define void @two_block_loop() { ret void }
   define void @predecessor_read() { ret void }
   define void @two_predecessors() { ret void }
@@ -698,6 +699,98 @@ body: |
     liveins: $f0, $f2, $o0, $o1
     renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
     renamable $f4 = FMULS renamable $f4, renamable $f2, implicit $fsr
+    renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
+    renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc
+
+  bb.2:
+    liveins: $f0
+    RETL 8, implicit $f0
+...
+---
+# The load at the top of the loop is renamed away from %f4, which the FADDS at
+# the bottom of the previous iteration read. The load of %f12 is renamed after
+# it and must not get the same register, or the FADDS that reads it stalls the
+# top load of the next iteration.
+name: loop_two_loads
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: loop_two_loads
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f31 = LDFri renamable $o0, 0 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f6 = FMULS renamable $f31, renamable $f2, implicit $fsr
+  ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f6, implicit $fsr
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   renamable $f12 = FMULS renamable $f2, renamable $f2, implicit $fsr
+  ; CHECK-NEXT:   renamable $f8 = FMULS renamable $f12, renamable $f2, implicit $fsr
+  ; CHECK-NEXT:   renamable $f30 = LDFri renamable $o0, 4 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f4 = FADDS renamable $f30, renamable $f8, implicit $fsr
+  ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
+  ; CHECK-NEXT:   renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+  ; CHECK-NEXT:   BCOND %bb.1, 9, implicit $icc
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   liveins: $f0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   RETL 8, implicit $f0
+  bb.0:
+    successors: %bb.1
+    liveins: $f0, $f2, $o0, $o1
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    liveins: $f0, $f2, $o0, $o1
+    renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+    renamable $f6 = FMULS renamable $f4, renamable $f2, implicit $fsr
+    renamable $f0 = FADDS renamable $f0, renamable $f6, implicit $fsr
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    renamable $f12 = FMULS renamable $f2, renamable $f2, implicit $fsr
+    renamable $f8 = FMULS renamable $f12, renamable $f2, implicit $fsr
+    renamable $f12 = LDFri renamable $o0, 4 :: (load (s32))
+    renamable $f4 = FADDS renamable $f12, renamable $f8, implicit $fsr
     renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
     renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
     BCOND %bb.1, 9, implicit $icc
