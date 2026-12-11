@@ -28053,6 +28053,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // run, so moving the body into the fast-path block is safe, and the
   // dominator tree is updated for the rest of the run.
   versionBlocksForRuntimeChecks();
+
   if (ReductionRoot)
     Builder.SetInsertPoint(ReductionRoot->getIterator());
   else
@@ -30875,7 +30876,8 @@ bool BoUpSLP::collectValuesToDemote(
       };
   auto TryProcessInstruction =
       [&](unsigned &BitWidth, ArrayRef<const TreeEntry *> Operands = {},
-          function_ref<bool(unsigned, unsigned)> Checker = {}) {
+          function_ref<bool(unsigned, unsigned)> Checker = {},
+          bool CanDemoteWideOperands = false) {
         if (Operands.empty()) {
           if (!IsTruncRoot)
             MaxDepthLevel = 1;
@@ -30897,12 +30899,7 @@ bool BoUpSLP::collectValuesToDemote(
             return true;
           if (!ProcessOperands(Operands, NeedToExit))
             return false;
-          if (NeedToExit) {
-            unsigned Opc = E.getOpcode();
-            // Ignore widening shuffles, this may produce worse code.
-            if (!E.isAltShuffle() &&
-                (Opc == Instruction::ZExt || Opc == Instruction::SExt))
-              ToDemote.push_back(E.Idx);
+          if (NeedToExit && !CanDemoteWideOperands) {
             return true;
           }
         }
@@ -30966,7 +30963,7 @@ bool BoUpSLP::collectValuesToDemote(
         E.UserTreeIndex.UserTE->getMainOp()->getType()->isFPOrFPVectorTy())
       return false;
     IsProfitableToDemote = true;
-    return TryProcessInstruction(BitWidth, GetOperandEntries());
+    return TryProcessInstruction(BitWidth, GetOperandEntries(), {}, !E.isAltShuffle());
 
   // Demote binary ops when all operands can be demoted (may be >2 operands).
   case Instruction::Add:
@@ -31570,8 +31567,7 @@ void BoUpSLP::computeMinimumValueSizes() {
       // Check all entries for Instruction I, because I can appear in multiple
       // TreeEntries.
       return all_of(Entries, [&](const TreeEntry *TE) {
-        auto It = Candidate.MinBWs.find(TE);
-        return It != Candidate.MinBWs.end();
+        return Candidate.MinBWs.contains(TE);
       });
     };
     // The extension of a demoted scalar, which does not fit into the demoted
