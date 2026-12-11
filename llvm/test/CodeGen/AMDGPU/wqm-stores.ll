@@ -327,8 +327,10 @@ define amdgpu_ps <4 x float> @atomic_global_ret(<8 x i32> inreg %rsrc, <4 x i32>
 ; GCN-NEXT:    s_cmp_lg_u32 s14, 0
 ; GCN-NEXT:    s_cbranch_scc1 .LBB10_2
 ; GCN-NEXT:  ; %bb.1: ; %store
+; GCN-NEXT:    s_and_saveexec_b32 s14, s15
 ; GCN-NEXT:    v_mov_b32_e32 v2, 0
 ; GCN-NEXT:    global_atomic_add_u32 v2, v2, v0, s[12:13] th:TH_ATOMIC_RETURN scope:SCOPE_DEV
+; GCN-NEXT:    s_mov_b32 exec_lo, s14
 ; GCN-NEXT:  .LBB10_2: ; %cont
 ; GCN-NEXT:    s_wait_loadcnt 0x0
 ; GCN-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
@@ -362,8 +364,10 @@ define amdgpu_ps <4 x float> @atomic_global_noret(<8 x i32> inreg %rsrc, <4 x i3
 ; GCN-NEXT:    s_cmp_lg_u32 s14, 0
 ; GCN-NEXT:    s_cbranch_scc1 .LBB11_2
 ; GCN-NEXT:  ; %bb.1: ; %store
+; GCN-NEXT:    s_and_saveexec_b32 s14, s15
 ; GCN-NEXT:    v_mov_b32_e32 v2, 0
 ; GCN-NEXT:    global_atomic_add_u32 v2, v0, s[12:13] scope:SCOPE_DEV
+; GCN-NEXT:    s_mov_b32 exec_lo, s14
 ; GCN-NEXT:  .LBB11_2: ; %cont
 ; GCN-NEXT:    v_mul_f32_e32 v0, 0x40600000, v1
 ; GCN-NEXT:    s_and_b32 exec_lo, exec_lo, s15
@@ -392,8 +396,10 @@ define amdgpu_ps <4 x float> @store_global(<8 x i32> inreg %rsrc, <4 x i32> inre
 ; GCN-NEXT:    s_cmp_lg_u32 s14, 0
 ; GCN-NEXT:    s_cbranch_scc1 .LBB12_2
 ; GCN-NEXT:  ; %bb.1: ; %store
+; GCN-NEXT:    s_and_saveexec_b32 s14, s15
 ; GCN-NEXT:    v_mov_b32_e32 v1, 0
 ; GCN-NEXT:    global_store_b32 v1, v0, s[12:13]
+; GCN-NEXT:    s_mov_b32 exec_lo, s14
 ; GCN-NEXT:  .LBB12_2: ; %cont
 ; GCN-NEXT:    v_mul_f32_e32 v0, 0x40600000, v0
 ; GCN-NEXT:    s_and_b32 exec_lo, exec_lo, s15
@@ -422,9 +428,11 @@ define amdgpu_ps <4 x float> @store_global_volatile(<8 x i32> inreg %rsrc, <4 x 
 ; GCN-NEXT:    s_cmp_lg_u32 s14, 0
 ; GCN-NEXT:    s_cbranch_scc1 .LBB13_2
 ; GCN-NEXT:  ; %bb.1: ; %store
+; GCN-NEXT:    s_and_saveexec_b32 s14, s15
 ; GCN-NEXT:    v_mov_b32_e32 v1, 0
 ; GCN-NEXT:    global_store_b32 v1, v0, s[12:13] scope:SCOPE_SYS
 ; GCN-NEXT:    s_wait_storecnt 0x0
+; GCN-NEXT:    s_mov_b32 exec_lo, s14
 ; GCN-NEXT:  .LBB13_2: ; %cont
 ; GCN-NEXT:    v_mul_f32_e32 v0, 0x40600000, v0
 ; GCN-NEXT:    s_and_b32 exec_lo, exec_lo, s15
@@ -453,8 +461,10 @@ define amdgpu_ps <4 x float> @store_global_atomic(<8 x i32> inreg %rsrc, <4 x i3
 ; GCN-NEXT:    s_cmp_lg_u32 s14, 0
 ; GCN-NEXT:    s_cbranch_scc1 .LBB14_2
 ; GCN-NEXT:  ; %bb.1: ; %store
+; GCN-NEXT:    s_and_saveexec_b32 s14, s15
 ; GCN-NEXT:    v_mov_b32_e32 v1, 0
 ; GCN-NEXT:    global_store_b32 v1, v0, s[12:13] scope:SCOPE_DEV
+; GCN-NEXT:    s_mov_b32 exec_lo, s14
 ; GCN-NEXT:  .LBB14_2: ; %cont
 ; GCN-NEXT:    v_mul_f32_e32 v0, 0x40600000, v0
 ; GCN-NEXT:    s_and_b32 exec_lo, exec_lo, s15
