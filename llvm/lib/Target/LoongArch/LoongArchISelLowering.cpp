@@ -229,7 +229,8 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     // FLDEXP is keyed by the FP type during operation legalization, but by the
     // exponent type when the type legalizer promotes or expands an illegal
     // exponent, which would otherwise emit a libcall directly.
-    setOperationAction(ISD::FLDEXP, {MVT::f32, MVT::i8, MVT::i16}, Custom);
+    setOperationAction(
+        ISD::FLDEXP, {MVT::f32, MVT::i1, MVT::i8, MVT::i16, MVT::i128}, Custom);
     setOperationAction(ISD::FLDEXP, Subtarget.is64Bit() ? MVT::i32 : MVT::i64,
                        Custom);
 

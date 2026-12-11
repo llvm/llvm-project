@@ -60,6 +60,42 @@ define float @ldexp_f32_i32_signext(float %x, i32 signext %n) nounwind {
   ret float %r
 }
 
+define float @ldexp_f32_i1(float %x, i1 %n) nounwind {
+; LA32F-LABEL: ldexp_f32_i1:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    andi $a0, $a0, 1
+; LA32F-NEXT:    sub.w $a0, $zero, $a0
+; LA32F-NEXT:    movgr2fr.w $fa1, $a0
+; LA32F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: ldexp_f32_i1:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    andi $a0, $a0, 1
+; LA32D-NEXT:    sub.w $a0, $zero, $a0
+; LA32D-NEXT:    movgr2fr.w $fa1, $a0
+; LA32D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: ldexp_f32_i1:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    andi $a0, $a0, 1
+; LA64F-NEXT:    sub.d $a0, $zero, $a0
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: ldexp_f32_i1:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    andi $a0, $a0, 1
+; LA64D-NEXT:    sub.d $a0, $zero, $a0
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %r = call float @llvm.ldexp.f32.i1(float %x, i1 %n)
+  ret float %r
+}
+
 define float @ldexp_f32_i8(float %x, i8 %n) nounwind {
 ; LA32F-LABEL: ldexp_f32_i8:
 ; LA32F:       # %bb.0:
@@ -130,6 +166,336 @@ define float @ldexp_f32_i16(float %x, i16 %n) nounwind {
 
 ; f64 with a non-i32 exponent is not tested, as soft-float ldexp only accepts
 ; an int-sized exponent.
+
+define float @ldexp_f32_i64(float %x, i64 %n) nounwind {
+; LA32F-LABEL: ldexp_f32_i64:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    lu12i.w $a2, 524287
+; LA32F-NEXT:    ori $a2, $a2, 4095
+; LA32F-NEXT:    beq $a1, $zero, .LBB5_2
+; LA32F-NEXT:  # %bb.1:
+; LA32F-NEXT:    slti $a3, $a1, 0
+; LA32F-NEXT:    beq $a3, $zero, .LBB5_3
+; LA32F-NEXT:    b .LBB5_4
+; LA32F-NEXT:  .LBB5_2:
+; LA32F-NEXT:    sltu $a3, $a0, $a2
+; LA32F-NEXT:    bne $a3, $zero, .LBB5_4
+; LA32F-NEXT:  .LBB5_3:
+; LA32F-NEXT:    move $a0, $a2
+; LA32F-NEXT:  .LBB5_4:
+; LA32F-NEXT:    sub.w $a2, $zero, $a3
+; LA32F-NEXT:    and $a2, $a2, $a1
+; LA32F-NEXT:    addi.w $a3, $zero, -1
+; LA32F-NEXT:    lu12i.w $a1, -524288
+; LA32F-NEXT:    beq $a2, $a3, .LBB5_6
+; LA32F-NEXT:  # %bb.5:
+; LA32F-NEXT:    slt $a2, $a3, $a2
+; LA32F-NEXT:    beq $a2, $zero, .LBB5_7
+; LA32F-NEXT:    b .LBB5_8
+; LA32F-NEXT:  .LBB5_6:
+; LA32F-NEXT:    sltu $a2, $a1, $a0
+; LA32F-NEXT:    bne $a2, $zero, .LBB5_8
+; LA32F-NEXT:  .LBB5_7:
+; LA32F-NEXT:    move $a0, $a1
+; LA32F-NEXT:  .LBB5_8:
+; LA32F-NEXT:    movgr2fr.w $fa1, $a0
+; LA32F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: ldexp_f32_i64:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    lu12i.w $a2, 524287
+; LA32D-NEXT:    ori $a2, $a2, 4095
+; LA32D-NEXT:    beq $a1, $zero, .LBB5_2
+; LA32D-NEXT:  # %bb.1:
+; LA32D-NEXT:    slti $a3, $a1, 0
+; LA32D-NEXT:    beq $a3, $zero, .LBB5_3
+; LA32D-NEXT:    b .LBB5_4
+; LA32D-NEXT:  .LBB5_2:
+; LA32D-NEXT:    sltu $a3, $a0, $a2
+; LA32D-NEXT:    bne $a3, $zero, .LBB5_4
+; LA32D-NEXT:  .LBB5_3:
+; LA32D-NEXT:    move $a0, $a2
+; LA32D-NEXT:  .LBB5_4:
+; LA32D-NEXT:    sub.w $a2, $zero, $a3
+; LA32D-NEXT:    and $a2, $a2, $a1
+; LA32D-NEXT:    addi.w $a3, $zero, -1
+; LA32D-NEXT:    lu12i.w $a1, -524288
+; LA32D-NEXT:    beq $a2, $a3, .LBB5_6
+; LA32D-NEXT:  # %bb.5:
+; LA32D-NEXT:    slt $a2, $a3, $a2
+; LA32D-NEXT:    beq $a2, $zero, .LBB5_7
+; LA32D-NEXT:    b .LBB5_8
+; LA32D-NEXT:  .LBB5_6:
+; LA32D-NEXT:    sltu $a2, $a1, $a0
+; LA32D-NEXT:    bne $a2, $zero, .LBB5_8
+; LA32D-NEXT:  .LBB5_7:
+; LA32D-NEXT:    move $a0, $a1
+; LA32D-NEXT:  .LBB5_8:
+; LA32D-NEXT:    movgr2fr.w $fa1, $a0
+; LA32D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: ldexp_f32_i64:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    lu12i.w $a1, 524287
+; LA64F-NEXT:    ori $a1, $a1, 4095
+; LA64F-NEXT:    slt $a2, $a0, $a1
+; LA64F-NEXT:    masknez $a1, $a1, $a2
+; LA64F-NEXT:    maskeqz $a0, $a0, $a2
+; LA64F-NEXT:    or $a0, $a0, $a1
+; LA64F-NEXT:    lu12i.w $a1, -524288
+; LA64F-NEXT:    slt $a2, $a1, $a0
+; LA64F-NEXT:    maskeqz $a0, $a0, $a2
+; LA64F-NEXT:    masknez $a1, $a1, $a2
+; LA64F-NEXT:    or $a0, $a0, $a1
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: ldexp_f32_i64:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    lu12i.w $a1, 524287
+; LA64D-NEXT:    ori $a1, $a1, 4095
+; LA64D-NEXT:    slt $a2, $a0, $a1
+; LA64D-NEXT:    masknez $a1, $a1, $a2
+; LA64D-NEXT:    maskeqz $a0, $a0, $a2
+; LA64D-NEXT:    or $a0, $a0, $a1
+; LA64D-NEXT:    lu12i.w $a1, -524288
+; LA64D-NEXT:    slt $a2, $a1, $a0
+; LA64D-NEXT:    maskeqz $a0, $a0, $a2
+; LA64D-NEXT:    masknez $a1, $a1, $a2
+; LA64D-NEXT:    or $a0, $a0, $a1
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %r = call float @llvm.ldexp.f32.i64(float %x, i64 %n)
+  ret float %r
+}
+
+define float @ldexp_f32_i128(float %x, i128 %n) nounwind {
+; LA32F-LABEL: ldexp_f32_i128:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    ld.w $a2, $a0, 12
+; LA32F-NEXT:    ld.w $a3, $a0, 8
+; LA32F-NEXT:    ld.w $a1, $a0, 4
+; LA32F-NEXT:    ld.w $a0, $a0, 0
+; LA32F-NEXT:    or $a5, $a3, $a2
+; LA32F-NEXT:    lu12i.w $a4, 524287
+; LA32F-NEXT:    ori $a4, $a4, 4095
+; LA32F-NEXT:    beq $a5, $zero, .LBB6_2
+; LA32F-NEXT:  # %bb.1:
+; LA32F-NEXT:    slti $a7, $a2, 0
+; LA32F-NEXT:    b .LBB6_3
+; LA32F-NEXT:  .LBB6_2:
+; LA32F-NEXT:    sltu $a5, $a0, $a4
+; LA32F-NEXT:    sltui $a6, $a1, 1
+; LA32F-NEXT:    and $a7, $a6, $a5
+; LA32F-NEXT:  .LBB6_3:
+; LA32F-NEXT:    sub.w $a5, $zero, $a7
+; LA32F-NEXT:    and $a6, $a5, $a2
+; LA32F-NEXT:    and $a2, $a5, $a3
+; LA32F-NEXT:    and $a3, $a2, $a6
+; LA32F-NEXT:    bne $a7, $zero, .LBB6_5
+; LA32F-NEXT:  # %bb.4:
+; LA32F-NEXT:    move $a0, $a4
+; LA32F-NEXT:  .LBB6_5:
+; LA32F-NEXT:    addi.w $a4, $zero, -1
+; LA32F-NEXT:    lu12i.w $a2, -524288
+; LA32F-NEXT:    beq $a3, $a4, .LBB6_7
+; LA32F-NEXT:  # %bb.6:
+; LA32F-NEXT:    slt $a1, $a4, $a6
+; LA32F-NEXT:    beq $a1, $zero, .LBB6_8
+; LA32F-NEXT:    b .LBB6_9
+; LA32F-NEXT:  .LBB6_7:
+; LA32F-NEXT:    sltu $a3, $a2, $a0
+; LA32F-NEXT:    and $a1, $a5, $a1
+; LA32F-NEXT:    addi.w $a1, $a1, 1
+; LA32F-NEXT:    sltui $a1, $a1, 1
+; LA32F-NEXT:    and $a1, $a1, $a3
+; LA32F-NEXT:    bne $a1, $zero, .LBB6_9
+; LA32F-NEXT:  .LBB6_8:
+; LA32F-NEXT:    move $a0, $a2
+; LA32F-NEXT:  .LBB6_9:
+; LA32F-NEXT:    movgr2fr.w $fa1, $a0
+; LA32F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: ldexp_f32_i128:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    ld.w $a2, $a0, 12
+; LA32D-NEXT:    ld.w $a3, $a0, 8
+; LA32D-NEXT:    ld.w $a1, $a0, 4
+; LA32D-NEXT:    ld.w $a0, $a0, 0
+; LA32D-NEXT:    or $a5, $a3, $a2
+; LA32D-NEXT:    lu12i.w $a4, 524287
+; LA32D-NEXT:    ori $a4, $a4, 4095
+; LA32D-NEXT:    beq $a5, $zero, .LBB6_2
+; LA32D-NEXT:  # %bb.1:
+; LA32D-NEXT:    slti $a7, $a2, 0
+; LA32D-NEXT:    b .LBB6_3
+; LA32D-NEXT:  .LBB6_2:
+; LA32D-NEXT:    sltu $a5, $a0, $a4
+; LA32D-NEXT:    sltui $a6, $a1, 1
+; LA32D-NEXT:    and $a7, $a6, $a5
+; LA32D-NEXT:  .LBB6_3:
+; LA32D-NEXT:    sub.w $a5, $zero, $a7
+; LA32D-NEXT:    and $a6, $a5, $a2
+; LA32D-NEXT:    and $a2, $a5, $a3
+; LA32D-NEXT:    and $a3, $a2, $a6
+; LA32D-NEXT:    bne $a7, $zero, .LBB6_5
+; LA32D-NEXT:  # %bb.4:
+; LA32D-NEXT:    move $a0, $a4
+; LA32D-NEXT:  .LBB6_5:
+; LA32D-NEXT:    addi.w $a4, $zero, -1
+; LA32D-NEXT:    lu12i.w $a2, -524288
+; LA32D-NEXT:    beq $a3, $a4, .LBB6_7
+; LA32D-NEXT:  # %bb.6:
+; LA32D-NEXT:    slt $a1, $a4, $a6
+; LA32D-NEXT:    beq $a1, $zero, .LBB6_8
+; LA32D-NEXT:    b .LBB6_9
+; LA32D-NEXT:  .LBB6_7:
+; LA32D-NEXT:    sltu $a3, $a2, $a0
+; LA32D-NEXT:    and $a1, $a5, $a1
+; LA32D-NEXT:    addi.w $a1, $a1, 1
+; LA32D-NEXT:    sltui $a1, $a1, 1
+; LA32D-NEXT:    and $a1, $a1, $a3
+; LA32D-NEXT:    bne $a1, $zero, .LBB6_9
+; LA32D-NEXT:  .LBB6_8:
+; LA32D-NEXT:    move $a0, $a2
+; LA32D-NEXT:  .LBB6_9:
+; LA32D-NEXT:    movgr2fr.w $fa1, $a0
+; LA32D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: ldexp_f32_i128:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    slti $a2, $a1, 0
+; LA64F-NEXT:    maskeqz $a2, $a2, $a1
+; LA64F-NEXT:    lu12i.w $a3, 524287
+; LA64F-NEXT:    ori $a3, $a3, 4095
+; LA64F-NEXT:    sltu $a4, $a0, $a3
+; LA64F-NEXT:    masknez $a4, $a4, $a1
+; LA64F-NEXT:    or $a2, $a4, $a2
+; LA64F-NEXT:    maskeqz $a1, $a1, $a2
+; LA64F-NEXT:    addi.w $a4, $zero, -1
+; LA64F-NEXT:    slt $a4, $a4, $a1
+; LA64F-NEXT:    addi.d $a1, $a1, 1
+; LA64F-NEXT:    sltui $a1, $a1, 1
+; LA64F-NEXT:    masknez $a4, $a4, $a1
+; LA64F-NEXT:    masknez $a3, $a3, $a2
+; LA64F-NEXT:    maskeqz $a0, $a0, $a2
+; LA64F-NEXT:    or $a0, $a0, $a3
+; LA64F-NEXT:    lu12i.w $a2, -524288
+; LA64F-NEXT:    sltu $a3, $a2, $a0
+; LA64F-NEXT:    maskeqz $a1, $a3, $a1
+; LA64F-NEXT:    or $a1, $a1, $a4
+; LA64F-NEXT:    masknez $a2, $a2, $a1
+; LA64F-NEXT:    maskeqz $a0, $a0, $a1
+; LA64F-NEXT:    or $a0, $a0, $a2
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: ldexp_f32_i128:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    slti $a2, $a1, 0
+; LA64D-NEXT:    maskeqz $a2, $a2, $a1
+; LA64D-NEXT:    lu12i.w $a3, 524287
+; LA64D-NEXT:    ori $a3, $a3, 4095
+; LA64D-NEXT:    sltu $a4, $a0, $a3
+; LA64D-NEXT:    masknez $a4, $a4, $a1
+; LA64D-NEXT:    or $a2, $a4, $a2
+; LA64D-NEXT:    maskeqz $a1, $a1, $a2
+; LA64D-NEXT:    addi.w $a4, $zero, -1
+; LA64D-NEXT:    slt $a4, $a4, $a1
+; LA64D-NEXT:    addi.d $a1, $a1, 1
+; LA64D-NEXT:    sltui $a1, $a1, 1
+; LA64D-NEXT:    masknez $a4, $a4, $a1
+; LA64D-NEXT:    masknez $a3, $a3, $a2
+; LA64D-NEXT:    maskeqz $a0, $a0, $a2
+; LA64D-NEXT:    or $a0, $a0, $a3
+; LA64D-NEXT:    lu12i.w $a2, -524288
+; LA64D-NEXT:    sltu $a3, $a2, $a0
+; LA64D-NEXT:    maskeqz $a1, $a3, $a1
+; LA64D-NEXT:    or $a1, $a1, $a4
+; LA64D-NEXT:    masknez $a2, $a2, $a1
+; LA64D-NEXT:    maskeqz $a0, $a0, $a1
+; LA64D-NEXT:    or $a0, $a0, $a2
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %r = call float @llvm.ldexp.f32.i128(float %x, i128 %n)
+  ret float %r
+}
+
+define float @ldexp_f32_const_above_i32_max(float %x) nounwind {
+; LA32F-LABEL: ldexp_f32_const_above_i32_max:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    lu12i.w $a0, 524287
+; LA32F-NEXT:    ori $a0, $a0, 4095
+; LA32F-NEXT:    movgr2fr.w $fa1, $a0
+; LA32F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: ldexp_f32_const_above_i32_max:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    lu12i.w $a0, 524287
+; LA32D-NEXT:    ori $a0, $a0, 4095
+; LA32D-NEXT:    movgr2fr.w $fa1, $a0
+; LA32D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: ldexp_f32_const_above_i32_max:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    lu12i.w $a0, 524287
+; LA64F-NEXT:    ori $a0, $a0, 4095
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: ldexp_f32_const_above_i32_max:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    lu12i.w $a0, 524287
+; LA64D-NEXT:    ori $a0, $a0, 4095
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %r = call float @llvm.ldexp.f32.i64(float %x, i64 2147483648)
+  ret float %r
+}
+
+define float @ldexp_f32_const_below_i32_min(float %x) nounwind {
+; LA32F-LABEL: ldexp_f32_const_below_i32_min:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    movgr2fr.w $fa1, $zero
+; LA32F-NEXT:    fneg.s $fa1, $fa1
+; LA32F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: ldexp_f32_const_below_i32_min:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    movgr2fr.w $fa1, $zero
+; LA32D-NEXT:    fneg.s $fa1, $fa1
+; LA32D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: ldexp_f32_const_below_i32_min:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    lu12i.w $a0, -524288
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: ldexp_f32_const_below_i32_min:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    lu12i.w $a0, -524288
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %r = call float @llvm.ldexp.f32.i64(float %x, i64 -2147483649)
+  ret float %r
+}
 
 define float @ldexp_f32_const(float %x) nounwind {
 ; LA32F-LABEL: ldexp_f32_const:
