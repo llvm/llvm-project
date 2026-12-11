@@ -19,6 +19,7 @@
 #include "flang/Optimizer/HLFIR/HLFIRDialect.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
+#include "flang/Optimizer/Support/AllocationPolicy.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/IR/Location.h"
 #include "mlir/Pass/Pass.h"
@@ -1472,13 +1473,27 @@ public:
       // fir.if selecting between ARRAY and BOUNDARY (or the default
       // boundary value), when they are expressions of type CHARACTER.
       // This needs more work.
-      if (mlir::isa<fir::CharacterType>(expr.getEleTy())) {
+      if (auto charTy = mlir::dyn_cast<fir::CharacterType>(expr.getEleTy())) {
         if (!hlfir::Entity{op.getArray()}.isVariable())
           return rewriter.notifyMatchFailure(
               op, "EOSHIFT with ARRAY being CHARACTER expression");
         if (op.getBoundary() && !hlfir::Entity{op.getBoundary()}.isVariable())
           return rewriter.notifyMatchFailure(
               op, "EOSHIFT with BOUNDARY being CHARACTER expression");
+        // The default boundary is a blank-filled stack buffer of LEN(ARRAY)
+        // characters. Leave dynamic or large lengths to the runtime, which
+        // allocates its result on the heap.
+        bool mayNeedDefaultBoundary =
+            !op.getBoundary() ||
+            hlfir::Entity{op.getBoundary()}.mayBeOptional();
+        if (mayNeedDefaultBoundary &&
+            (!charTy.hasConstantLen() ||
+             static_cast<std::uint64_t>(charTy.getLen()) >
+                 fir::AllocationPolicy::smallArrayThresholdBytesDefault /
+                     charTy.getFKind()))
+          return rewriter.notifyMatchFailure(
+              op, "EOSHIFT default CHARACTER boundary may be too large for "
+                  "the stack");
       }
       // TODO: selecting between ARRAY and BOUNDARY values with derived or
       // polymorphic types need more work.
@@ -1568,22 +1583,32 @@ private:
   }
 
   /// Generate the default boundary value as defined in Table 16.4 in 16.9.77
-  /// of F2023.
+  /// of F2023 for the elements of \p array.
   static mlir::Value genDefaultBoundary(mlir::Location loc,
                                         fir::FirOpBuilder &builder,
-                                        mlir::Type elementType) {
+                                        hlfir::Entity array) {
+    mlir::Type elementType = array.getFortranElementType();
     assert(getDefaultBoundaryValueType(elementType) &&
            "default boundary value cannot be computed for the given type");
     if (mlir::isa<fir::CharacterType>(elementType)) {
-      // Create an empty CHARACTER of the same kind. The assignment
-      // of this empty CHARACTER into the result will add the padding
-      // if necessary.
+      // Create a blank CHARACTER with the length of the ARRAY elements: the
+      // boundary value may be used directly by the consumers of the result
+      // elements, without being assigned into a padded result temporary.
       fir::factory::CharacterExprHelper charHelper{builder, loc};
-      mlir::Value zeroLen = builder.createIntegerConstant(
-          loc, builder.getCharacterLengthType(), 0);
-      fir::CharBoxValue emptyCharTemp =
-          charHelper.createCharacterTemp(elementType, zeroLen);
-      return charHelper.createEmbox(emptyCharTemp);
+      mlir::Value len =
+          builder.createConvert(loc, builder.getCharacterLengthType(),
+                                hlfir::genCharLength(loc, builder, array));
+      fir::CharBoxValue blankCharTemp =
+          charHelper.createCharacterTemp(elementType, len);
+      mlir::Value zero =
+          builder.createIntegerConstant(loc, builder.getIndexType(), 0);
+      mlir::Value one =
+          builder.createIntegerConstant(loc, builder.getIndexType(), 1);
+      mlir::Value lastIndex = mlir::arith::SubIOp::create(
+          builder, loc, builder.createConvert(loc, builder.getIndexType(), len),
+          one);
+      charHelper.createPadding(blankCharTemp, zero, lastIndex);
+      return charHelper.createEmbox(blankCharTemp);
     }
 
     return fir::factory::createZeroValue(builder, loc, elementType);
@@ -1626,7 +1651,7 @@ private:
 
     if (!op.getBoundary()) {
       // Boundary operand is statically absent.
-      mlir::Value defaultVal = genDefaultBoundary(loc, builder, elementType);
+      mlir::Value defaultVal = genDefaultBoundary(loc, builder, array);
       mlir::Value boundaryIsScalarPred = builder.createBool(loc, true);
       return {defaultVal, boundaryIsScalarPred};
     }
@@ -1659,7 +1684,7 @@ private:
               })
               .genElse([&]() {
                 mlir::Value defaultVal =
-                    genDefaultBoundary(loc, builder, elementType);
+                    genDefaultBoundary(loc, builder, array);
                 fir::ResultOp::create(builder, loc, defaultVal);
               })
               .getResults()[0];
@@ -1673,7 +1698,7 @@ private:
     }
 
     // Boundary is an array that may be dynamically absent.
-    mlir::Value defaultVal = genDefaultBoundary(loc, builder, elementType);
+    mlir::Value defaultVal = genDefaultBoundary(loc, builder, array);
     mlir::Value isPresentPred =
         fir::IsPresentOp::create(builder, loc, builder.getI1Type(), boundary);
     // If the array is present, then boundaryIsScalarPred must be equal
