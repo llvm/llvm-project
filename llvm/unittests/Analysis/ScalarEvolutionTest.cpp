@@ -156,47 +156,46 @@ TEST_F(ScalarEvolutionsTest, SimplifiedPHI) {
   EXPECT_EQ(S1, S2);
 }
 
-// A phi whose incoming values are identical up to poison-generating flags
-// cannot be CSE'd when the flags change the SCEV: or disjoint is an add, but a
-// plain or is a SCEVUnknown. The operands of such a phi must still be queued
-// for iterative construction.
-TEST_F(ScalarEvolutionsTest, DeepChainOfPHIsWithIdenticalOperands) {
+TEST_F(ScalarEvolutionsTest, DeepChainOfSwitchPHIsWithIdenticalOperands) {
+  const unsigned Depth = 20000;
   auto *Ty = Type::getInt32Ty(Context);
-  FunctionType *FTy = FunctionType::get(Ty, {Ty, Ty, Type::getInt1Ty(Context)},
-                                        /*isVarArg=*/false);
+  FunctionType *FTy = FunctionType::get(Ty, {Ty, Ty, Ty}, /*isVarArg=*/false);
   Function *F = Function::Create(FTy, Function::ExternalLinkage, "f", M);
+  Value *A = F->getArg(0);
   Value *B = F->getArg(1);
   Value *Cond = F->getArg(2);
 
   IRBuilder<> Builder(BasicBlock::Create(Context, "entry", F));
-  Value *Prev = F->getArg(0);
-  for (unsigned I = 0; I != 20000; ++I) {
-    BasicBlock *ThenBB = BasicBlock::Create(Context, "then", F);
-    BasicBlock *ElseBB = BasicBlock::Create(Context, "else", F);
+  Value *Prev = A;
+  for (unsigned I = 0; I != Depth; ++I) {
+    BasicBlock *Arms[3];
+    for (BasicBlock *&Arm : Arms)
+      Arm = BasicBlock::Create(Context, "arm", F);
     BasicBlock *MergeBB = BasicBlock::Create(Context, "merge", F);
-    Builder.CreateCondBr(Cond, ThenBB, ElseBB);
+    SwitchInst *SI = Builder.CreateSwitch(Cond, Arms[0], 2);
+    SI->addCase(ConstantInt::get(Ty, 0), Arms[1]);
+    SI->addCase(ConstantInt::get(Ty, 1), Arms[2]);
 
-    Builder.SetInsertPoint(ThenBB);
-    Value *Disjoint = Builder.CreateOr(Prev, B, "", /*IsDisjoint=*/true);
-    Builder.CreateBr(MergeBB);
-
-    Builder.SetInsertPoint(ElseBB);
-    Value *Or = Builder.CreateOr(Prev, B);
-    Builder.CreateBr(MergeBB);
+    Value *Adds[3];
+    for (unsigned J = 0; J != 3; ++J) {
+      Builder.SetInsertPoint(Arms[J]);
+      Adds[J] = Builder.CreateAdd(Prev, B);
+      Builder.CreateBr(MergeBB);
+    }
 
     Builder.SetInsertPoint(MergeBB);
-    PHINode *PN = Builder.CreatePHI(Ty, 2);
-    PN->addIncoming(Disjoint, ThenBB);
-    PN->addIncoming(Or, ElseBB);
+    PHINode *PN = Builder.CreatePHI(Ty, 3);
+    for (unsigned J = 0; J != 3; ++J)
+      PN->addIncoming(Adds[J], Arms[J]);
     Prev = PN;
   }
   Builder.CreateRet(Prev);
   ASSERT_FALSE(verifyFunction(*F, &errs()));
 
   ScalarEvolution SE = buildSE(*F);
-  const SCEV *S = SE.getSCEV(Prev);
-  ASSERT_TRUE(isa<SCEVUnknown>(S));
-  EXPECT_EQ(cast<SCEVUnknown>(S)->getValue(), Prev);
+  const SCEV *Expected = SE.getAddExpr(
+      SE.getMulExpr(SE.getConstant(Ty, Depth), SE.getSCEV(B)), SE.getSCEV(A));
+  EXPECT_EQ(SE.getSCEV(Prev), Expected);
 }
 
 static Instruction *getInstructionByName(Function &F, StringRef Name) {
