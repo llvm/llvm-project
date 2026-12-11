@@ -1118,20 +1118,10 @@ declare i32 @llvm.ctlz.i32(i32, i1)
 
 ; Both operands can be poison in their undemanded low lanes.
 define <8 x i16> @freeze_mulhu_high_demanded(<8 x i16> %a, <8 x i16> %b) {
-; X86-LABEL: freeze_mulhu_high_demanded:
-; X86:       # %bb.0:
-; X86-NEXT:    vpmulhuw %xmm1, %xmm0, %xmm0
-; X86-NEXT:    retl
-;
-; X64-LABEL: freeze_mulhu_high_demanded:
-; X64:       # %bb.0:
-; X64-NEXT:    vpaddw %xmm1, %xmm0, %xmm2
-; X64-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
-; X64-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
-; X64-NEXT:    vpmulhuw %ymm1, %ymm0, %ymm0
-; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-NEXT:    vzeroupper
-; X64-NEXT:    retq
+; CHECK-LABEL: freeze_mulhu_high_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmulhuw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
   %low = add nsw <8 x i16> %a, %b
   %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
   %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
@@ -1142,20 +1132,10 @@ define <8 x i16> @freeze_mulhu_high_demanded(<8 x i16> %a, <8 x i16> %b) {
 }
 
 define <8 x i16> @freeze_mulhs_high_demanded(<8 x i16> %a, <8 x i16> %b) {
-; X86-LABEL: freeze_mulhs_high_demanded:
-; X86:       # %bb.0:
-; X86-NEXT:    vpmulhw %xmm1, %xmm0, %xmm0
-; X86-NEXT:    retl
-;
-; X64-LABEL: freeze_mulhs_high_demanded:
-; X64:       # %bb.0:
-; X64-NEXT:    vpaddw %xmm1, %xmm0, %xmm2
-; X64-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
-; X64-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
-; X64-NEXT:    vpmulhw %ymm1, %ymm0, %ymm0
-; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; X64-NEXT:    vzeroupper
-; X64-NEXT:    retq
+; CHECK-LABEL: freeze_mulhs_high_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmulhw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
   %low = add nsw <8 x i16> %a, %b
   %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
   %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
