@@ -2138,6 +2138,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
+- SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
+  code of each translation unit is finalized at compile time and embedded into
+  the host object file, so no device code linking is done when the object file is
+  linked. Device code can only call functions defined in the
+  same translation unit in this mode. Only a single SYCL offload target is
+  supported currently.
 
 #### Improvements
 
