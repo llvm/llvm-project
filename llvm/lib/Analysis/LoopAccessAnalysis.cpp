@@ -261,13 +261,14 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
       return false;
   }
 
-  // Size of the accessed range in bytes.
   const SCEV *EltSizeW = SE.getNoopOrZeroExtend(EltSize, WiderTy);
-  const SCEV *AccessedBytes = addSCEVNoOverflow(DistToLastIter, EltSizeW, SE);
 
   // Exclusive upper offset of the accessed range.
   const SCEV *MaxOffset;
   if (IsKnownNonNegative) {
+    // Total length in bytes of the accessed range (from the first accessed
+    // byte through the end of the last access).
+    const SCEV *AccessedBytes = addSCEVNoOverflow(DistToLastIter, EltSizeW, SE);
     if (!AccessedBytes)
       return false;
     MaxOffset = addSCEVNoOverflow(StartOffset, AccessedBytes, SE);
