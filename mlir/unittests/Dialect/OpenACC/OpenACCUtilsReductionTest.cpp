@@ -88,11 +88,11 @@ TEST_F(OpenACCUtilsReductionTest, translateACCReductionOperator) {
   EXPECT_EQ(
       *translateACCReductionOperator(ReductionOperator::AccMul, b.getI64Type()),
       arith::AtomicRMWKind::muli);
-  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMax,
-                                           b.getF32Type()),
-            arith::AtomicRMWKind::maxnumf);
-  EXPECT_FALSE(translateACCReductionOperator(ReductionOperator::AccMax,
-                                             b.getI32Type()));
+  EXPECT_EQ(
+      *translateACCReductionOperator(ReductionOperator::AccMax, b.getF32Type()),
+      arith::AtomicRMWKind::maxnumf);
+  EXPECT_FALSE(
+      translateACCReductionOperator(ReductionOperator::AccMax, b.getI32Type()));
   EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMaxS,
                                            b.getI32Type()),
             arith::AtomicRMWKind::maxs);
@@ -103,11 +103,11 @@ TEST_F(OpenACCUtilsReductionTest, translateACCReductionOperator) {
                                              b.getF32Type()));
   EXPECT_FALSE(translateACCReductionOperator(ReductionOperator::AccMaxU,
                                              b.getF32Type()));
-  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMin,
-                                           b.getF32Type()),
-            arith::AtomicRMWKind::minnumf);
-  EXPECT_FALSE(translateACCReductionOperator(ReductionOperator::AccMin,
-                                             b.getI32Type()));
+  EXPECT_EQ(
+      *translateACCReductionOperator(ReductionOperator::AccMin, b.getF32Type()),
+      arith::AtomicRMWKind::minnumf);
+  EXPECT_FALSE(
+      translateACCReductionOperator(ReductionOperator::AccMin, b.getI32Type()));
   EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMinS,
                                            b.getI32Type()),
             arith::AtomicRMWKind::mins);
