@@ -45,20 +45,27 @@ define void @test_fmul_unsupported(half %h, bfloat %bf, <2 x float> %v2f32, <4 x
 
 define void @test_fmul_contractable(float %a) {
   ; CHECK: llvm.nvvm.fmul can only be contractable with ftz
-  call float @llvm.nvvm.fmul.f32(float %a, float %a, i32 0, i1 true)
+  call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rz */ i32 0, /* contractable= */ i1 true)
 
   ; CHECK: llvm.nvvm.fmul.ftz can only be contractable with rounding mode rn
-  call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, i32 3, i1 true)
+  call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, /* rnd=rm */ i32 3, /* contractable= */ i1 true)
 
   ; CHECK: llvm.nvvm.fmul can only be contractable with ftz
-  call float @llvm.nvvm.fmul.f32(float %a, float %a, i32 1, i1 true)
+  call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
 
   ; CHECK: llvm.nvvm.fmul can only be contractable with ftz
-  call double @llvm.nvvm.fmul.f64(double 1.0, double 1.0, i32 1, i1 true)
+  call double @llvm.nvvm.fmul.f64(double 1.0, double 1.0, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
 
-  ; CHECK-NOT: can only be contractable
-  call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, i32 1, i1 true)
-  call float @llvm.nvvm.fmul.f32(float %a, float %a, i32 0, i1 false)
+  ; CHECK: llvm.nvvm.fmul.ftz.sat cannot be contractable with sat
+  call float @llvm.nvvm.fmul.ftz.sat.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+
+  ; CHECK: llvm.nvvm.fmul.ftz.sat cannot be contractable with sat
+  call half @llvm.nvvm.fmul.ftz.sat.f16(half 1.0, half 1.0, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+
+  ; CHECK-NOT: {{can only|cannot}} be contractable
+  call float @llvm.nvvm.fmul.ftz.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 true)
+  call float @llvm.nvvm.fmul.f32(float %a, float %a, /* rnd=rz */ i32 0, /* contractable= */ i1 false)
+  call float @llvm.nvvm.fmul.ftz.sat.f32(float %a, float %a, /* rnd=rn */ i32 1, /* contractable= */ i1 false)
 
   ret void
 }

@@ -7708,6 +7708,16 @@ static SDValue combineIntrinsicWOChain(SDNode *N,
       return diagnoseUnsupportedFPArith(N, DCI.DAG, IID, RoundingMode);
     if (SDValue FMA = combineContractableFAddFTZ(N, DCI, STI, OptLevel))
       return FMA;
+    // When contraction is allowed, a contractable call is selected without a
+    // rounding modifier, including when an operand is negated, so keep the
+    // fneg for the patterns if it stays legal.
+    if (isContractableFPArith(N, Intrinsic::nvvm_fadd_ftz) &&
+        DCI.DAG.getTargetLoweringInfo().isOperationLegal(ISD::FNEG,
+                                                         N->getValueType(0)) &&
+        (N->getFlags().hasAllowContract() ||
+         STI.getTargetLowering()->allowFMA(DCI.DAG.getMachineFunction(),
+                                           OptLevel)))
+      return SDValue();
     return combineFAddWithNeg(N, DCI.DAG, IID, RoundingMode);
   }
   case Intrinsic::nvvm_spcompress:

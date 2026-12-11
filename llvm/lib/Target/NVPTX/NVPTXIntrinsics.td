@@ -2916,6 +2916,29 @@ let AddedComplexity = 3 in
   def : Pat<(f32 (fadd_ftz_c f32:$a, (fneg f32:$b))),
             (FSUBf32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
 
+// The fneg of a v2f32 is not legal, so a contractable sub of v2f32 is selected
+// as sub.rn instead.
+multiclass ContractableFPArithPats<ValueType vt, string suffix,
+                                   list<Predicate> preds, bit HasSub = true> {
+  defvar Add = !cast<Instruction>("FADD" # suffix);
+  defvar Mul = !cast<Instruction>("FMUL" # suffix);
+  defvar Sub = !cast<Instruction>("FSUB" # suffix);
+  let Predicates = preds in {
+    let AddedComplexity = 2 in {
+      def : Pat<(vt (fadd_ftz_c vt:$a, vt:$b)), (Add $a, $b, FTZ)>;
+      def : Pat<(vt (fmul_ftz_c vt:$a, vt:$b)), (Mul $a, $b, FTZ)>;
+    }
+    if HasSub then
+      let AddedComplexity = 3 in
+        def : Pat<(vt (fadd_ftz_c vt:$a, (fneg vt:$b))), (Sub $a, $b, FTZ)>;
+  }
+}
+
+defm : ContractableFPArithPats<f16, "f16", [SM53]>;
+defm : ContractableFPArithPats<v2f16, "f16x2", [SM53]>;
+defm : ContractableFPArithPats<v2f32, "f32x2", [hasF32x2Instructions],
+                               /*HasSub=*/false>;
+
 // Mixed Precision
 
 foreach rnd = FPRoundingModes in {

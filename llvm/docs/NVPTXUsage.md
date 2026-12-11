@@ -1863,13 +1863,13 @@ name. They correspond directly to the `add` PTX instruction.
 `%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
 
-`%contractable` may be true only for the '`.ftz`' variants and with the `rn`
-rounding mode; without '`.ftz`', a contractable call would be equivalent to an
-`fadd` instruction. A contractable '`llvm.nvvm.fadd.ftz.*`' call is subject to
-the same contraction rules as an `fadd` instruction: when the call has the
-`contract` fast-math flag, or the target allows floating-point contraction, it
-may be fused with another contractable '`llvm.nvvm.fadd.ftz.*`' or
-'`llvm.nvvm.fmul.ftz.*`' call, keeping the '`.ftz`' modifier. When
+`%contractable` may be true only for the '`.ftz`' variants without '`.sat`' and
+with the `rn` rounding mode; without '`.ftz`', a contractable call would be
+equivalent to an `fadd` instruction. A contractable '`llvm.nvvm.fadd.ftz.*`'
+call is subject to the same contraction rules as an `fadd` instruction: when
+the call has the `contract` fast-math flag, or the target allows floating-point
+contraction, it may be fused with another contractable '`llvm.nvvm.fadd.ftz.*`'
+or '`llvm.nvvm.fmul.ftz.*`' call, keeping the '`.ftz`' modifier. When
 `%contractable` is false the result is always rounded on its own.
 
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
@@ -1938,13 +1938,13 @@ intrinsic name. They correspond directly to the `mul` PTX instruction.
 `%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
 
-`%contractable` may be true only for the '`.ftz`' variants and with the `rn`
-rounding mode; without '`.ftz`', a contractable call would be equivalent to an
-`fmul` instruction. A contractable '`llvm.nvvm.fmul.ftz.*`' call is subject to
-the same contraction rules as an `fmul` instruction: when the call has the
-`contract` fast-math flag, or the target allows floating-point contraction, it
-may be fused with another contractable '`llvm.nvvm.fadd.ftz.*`' or
-'`llvm.nvvm.fmul.ftz.*`' call, keeping the '`.ftz`' modifier. When
+`%contractable` may be true only for the '`.ftz`' variants without '`.sat`' and
+with the `rn` rounding mode; without '`.ftz`', a contractable call would be
+equivalent to an `fmul` instruction. A contractable '`llvm.nvvm.fmul.ftz.*`'
+call is subject to the same contraction rules as an `fmul` instruction: when
+the call has the `contract` fast-math flag, or the target allows floating-point
+contraction, it may be fused with another contractable '`llvm.nvvm.fadd.ftz.*`'
+or '`llvm.nvvm.fmul.ftz.*`' call, keeping the '`.ftz`' modifier. When
 `%contractable` is false the result is always rounded on its own.
 
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
