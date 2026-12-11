@@ -698,9 +698,7 @@ getInput(const cl::LibraryOptionsContext &LibraryOptions, const ArgList &Args) {
             "s");
         if (!TempFileOrErr)
           reportError(TempFileOrErr.takeError());
-        // TempFiles is a std::list, so the returned path stays valid. Do not
-        // use Args.MakeArgString here: it is not thread safe and AddStream
-        // runs concurrently for split LTO partitions.
+        // MakeArgString is not thread safe; AddStream runs in parallel.
         TempFile = *TempFileOrErr;
       }
       if (std::error_code EC = sys::fs::openFileForWrite(TempFile, FD))
