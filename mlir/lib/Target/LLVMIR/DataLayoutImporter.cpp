@@ -380,7 +380,10 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
       if (index >= numExplicitTokens && typeEntries.count(key))
         continue;
       // LLVM also accepts a zero size before the colon for compatibility.
-      auto params = tryToParseAlignment(token.ltrim("0"));
+      token.consume_front("0");
+      if (!token.starts_with(':'))
+        return {};
+      auto params = tryToParseAlignment(token);
       if (failed(params))
         return {};
       typeEntries[key] = DataLayoutEntryAttr::get(type, *params);

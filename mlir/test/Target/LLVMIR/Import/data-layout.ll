@@ -1,4 +1,6 @@
 ; RUN: mlir-translate -import-llvm -split-input-file %s | FileCheck %s
+; RUN: echo 'target datalayout = "a00:64"' | not mlir-translate -import-llvm 2>&1 | FileCheck %s --check-prefix=INVALID
+; INVALID: error: cannot translate data layout: a00:64
 
 ; Test the default data layout import.
 
@@ -56,8 +58,8 @@ target datalayout = "A0"
 ; // -----
 
 ; The legacy zero size is optional. A zero ABI alignment means one byte.
-; CHECK: !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>
-target datalayout = "a0:0:64"
+; CHECK: !llvm.struct<()> = dense<[8, 128]> : vector<2xi64>
+target datalayout = "a0:0:128"
 
 ; // -----
 
