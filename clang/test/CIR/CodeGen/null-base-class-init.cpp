@@ -24,8 +24,8 @@ D1::D1() : B1() {}
 
 // CIR-LABEL: cir.func {{.*}}@_ZN2D1C2Ev(
 // CIR:         %[[BASE:.*]] = cir.base_class_addr nonnull %{{.*}} [0] : !cir.ptr<!rec_D1> -> !cir.ptr<!rec_B1>
-// CIR:         %[[NULL:.*]] = cir.const #cir.const_record<{#cir.int<-1> : !s64i, #cir.int<0> : !s32i}> : !rec_B12Ebase
 // CIR:         %[[DST:.*]] = cir.cast bitcast %[[BASE]] : !cir.ptr<!rec_B1> -> !cir.ptr<!rec_B12Ebase>
+// CIR:         %[[NULL:.*]] = cir.const #cir.const_record<{#cir.int<-1> : !s64i, #cir.int<0> : !s32i}> : !rec_B12Ebase
 // CIR:         cir.store align(8) %[[NULL]], %[[DST]] : !rec_B12Ebase, !cir.ptr<!rec_B12Ebase>
 // LLVM-LABEL: define {{.*}}void @_ZN2D1C2Ev(
 // LLVM:         store %struct.B1.base <{ i64 -1, i32 0 }>, ptr %{{.*}}, align 8
@@ -99,8 +99,8 @@ C5::C5() : A5(3), B5() {}
 
 // CIR-LABEL: cir.func {{.*}}@_ZN2C5C2Ev(
 // CIR:         %[[BASE:.*]] = cir.base_class_addr nonnull %{{.*}} [0] : !cir.ptr<!rec_C5> -> !cir.ptr<!rec_B5>
-// CIR:         %[[NULL:.*]] = cir.const #cir.const_record<{#cir.zero : !cir.vptr, #cir.int<0> : !s32i}> : !rec_B52Ebase
 // CIR:         %[[DST:.*]] = cir.cast bitcast %[[BASE]] : !cir.ptr<!rec_B5> -> !cir.ptr<!rec_B52Ebase>
+// CIR:         %[[NULL:.*]] = cir.const #cir.const_record<{#cir.zero : !cir.vptr, #cir.int<0> : !s32i}> : !rec_B52Ebase
 // CIR:         cir.store align(8) %[[NULL]], %[[DST]] : !rec_B52Ebase, !cir.ptr<!rec_B52Ebase>
 // LLVM-LABEL: define {{.*}}void @_ZN2C5C2Ev(
 // LLVM:         store %struct.B5.base zeroinitializer, ptr %{{.*}}, align 8

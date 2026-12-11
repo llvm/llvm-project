@@ -362,9 +362,9 @@ static void emitNullBaseClassInitialization(CIRGenFunction &cgf,
          "Expected store to begin at offset zero");
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = cgf.getLoc(base->getBeginLoc());
-  builder.createStore(
-      loc, builder.getConstant(loc, nullConstantForBase),
-      destPtr.withElementType(builder, nullConstantForBase.getType()));
+  destPtr = destPtr.withElementType(builder, nullConstantForBase.getType());
+  builder.createStore(loc, builder.getConstant(loc, nullConstantForBase),
+                      destPtr);
 }
 
 void CIRGenFunction::emitCXXConstructExpr(const CXXConstructExpr *e,
