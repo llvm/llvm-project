@@ -10,120 +10,16 @@
 define <4 x i32> @ssat_s(<4 x i64> %x) {
 ; CHECK-LE-LABEL: ssat_s:
 ; CHECK-LE:       @ %bb.0:
-; CHECK-LE-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-LE-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-LE-NEXT:    vmov r0, r4, d1
-; CHECK-LE-NEXT:    mvn r1, #-2147483648
-; CHECK-LE-NEXT:    vmov r3, lr, d0
-; CHECK-LE-NEXT:    mov r8, #-2147483648
-; CHECK-LE-NEXT:    vmov r2, r9, d2
-; CHECK-LE-NEXT:    mvn r10, #0
-; CHECK-LE-NEXT:    vmov r6, r11, d3
-; CHECK-LE-NEXT:    mov r12, #0
-; CHECK-LE-NEXT:    subs r5, r0, r1
-; CHECK-LE-NEXT:    sbcs r5, r4, #0
-; CHECK-LE-NEXT:    mov r5, #0
-; CHECK-LE-NEXT:    movge r0, r1
-; CHECK-LE-NEXT:    movwlt r5, #1
-; CHECK-LE-NEXT:    cmp r5, #0
-; CHECK-LE-NEXT:    movne r5, r4
-; CHECK-LE-NEXT:    rsbs r4, r0, #-2147483648
-; CHECK-LE-NEXT:    sbcs r4, r10, r5
-; CHECK-LE-NEXT:    movge r0, r8
-; CHECK-LE-NEXT:    subs r4, r3, r1
-; CHECK-LE-NEXT:    sbcs r4, lr, #0
-; CHECK-LE-NEXT:    mov r4, #0
-; CHECK-LE-NEXT:    movge r3, r1
-; CHECK-LE-NEXT:    movwlt r4, #1
-; CHECK-LE-NEXT:    subs r5, r2, r1
-; CHECK-LE-NEXT:    sbcs r5, r9, #0
-; CHECK-LE-NEXT:    mov r5, #0
-; CHECK-LE-NEXT:    movge r2, r1
-; CHECK-LE-NEXT:    movwlt r5, #1
-; CHECK-LE-NEXT:    subs r7, r6, r1
-; CHECK-LE-NEXT:    sbcs r7, r11, #0
-; CHECK-LE-NEXT:    movlt r1, r6
-; CHECK-LE-NEXT:    movwlt r12, #1
-; CHECK-LE-NEXT:    cmp r12, #0
-; CHECK-LE-NEXT:    movne r12, r11
-; CHECK-LE-NEXT:    cmp r5, #0
-; CHECK-LE-NEXT:    movne r5, r9
-; CHECK-LE-NEXT:    cmp r4, #0
-; CHECK-LE-NEXT:    movne r4, lr
-; CHECK-LE-NEXT:    rsbs r7, r3, #-2147483648
-; CHECK-LE-NEXT:    sbcs r7, r10, r4
-; CHECK-LE-NEXT:    movge r3, r8
-; CHECK-LE-NEXT:    rsbs r7, r2, #-2147483648
-; CHECK-LE-NEXT:    vmov.32 d0[0], r3
-; CHECK-LE-NEXT:    sbcs r3, r10, r5
-; CHECK-LE-NEXT:    movge r2, r8
-; CHECK-LE-NEXT:    vmov.32 d1[0], r2
-; CHECK-LE-NEXT:    rsbs r2, r1, #-2147483648
-; CHECK-LE-NEXT:    sbcs r2, r10, r12
-; CHECK-LE-NEXT:    vmov.32 d0[1], r0
-; CHECK-LE-NEXT:    movge r1, r8
-; CHECK-LE-NEXT:    vmov.32 d1[1], r1
-; CHECK-LE-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, r11, pc}
+; CHECK-LE-NEXT:    vqmovn.s64 d0, q0
+; CHECK-LE-NEXT:    vqmovn.s64 d1, q1
+; CHECK-LE-NEXT:    bx lr
 ;
 ; CHECK-BE-LABEL: ssat_s:
 ; CHECK-BE:       @ %bb.0:
-; CHECK-BE-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-BE-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-BE-NEXT:    vrev64.32 q8, q0
-; CHECK-BE-NEXT:    mvn r1, #-2147483648
-; CHECK-BE-NEXT:    mov r5, #0
-; CHECK-BE-NEXT:    mov r8, #-2147483648
-; CHECK-BE-NEXT:    mvn r10, #0
-; CHECK-BE-NEXT:    vmov r4, r12, d17
-; CHECK-BE-NEXT:    vmov lr, r3, d16
-; CHECK-BE-NEXT:    vrev64.32 q8, q1
-; CHECK-BE-NEXT:    vmov r9, r2, d16
-; CHECK-BE-NEXT:    vmov r11, r6, d17
-; CHECK-BE-NEXT:    subs r0, r12, r1
-; CHECK-BE-NEXT:    sbcs r0, r4, #0
-; CHECK-BE-NEXT:    movge r12, r1
-; CHECK-BE-NEXT:    movwlt r5, #1
-; CHECK-BE-NEXT:    cmp r5, #0
-; CHECK-BE-NEXT:    mov r0, #0
-; CHECK-BE-NEXT:    movne r5, r4
-; CHECK-BE-NEXT:    rsbs r4, r12, #-2147483648
-; CHECK-BE-NEXT:    sbcs r4, r10, r5
-; CHECK-BE-NEXT:    movge r12, r8
-; CHECK-BE-NEXT:    subs r4, r3, r1
-; CHECK-BE-NEXT:    sbcs r4, lr, #0
-; CHECK-BE-NEXT:    mov r4, #0
-; CHECK-BE-NEXT:    movge r3, r1
-; CHECK-BE-NEXT:    movwlt r4, #1
-; CHECK-BE-NEXT:    subs r5, r2, r1
-; CHECK-BE-NEXT:    sbcs r5, r9, #0
-; CHECK-BE-NEXT:    mov r5, #0
-; CHECK-BE-NEXT:    movge r2, r1
-; CHECK-BE-NEXT:    movwlt r5, #1
-; CHECK-BE-NEXT:    subs r7, r6, r1
-; CHECK-BE-NEXT:    sbcs r7, r11, #0
-; CHECK-BE-NEXT:    movlt r1, r6
-; CHECK-BE-NEXT:    movwlt r0, #1
-; CHECK-BE-NEXT:    cmp r0, #0
-; CHECK-BE-NEXT:    movne r0, r11
-; CHECK-BE-NEXT:    cmp r5, #0
-; CHECK-BE-NEXT:    movne r5, r9
-; CHECK-BE-NEXT:    cmp r4, #0
-; CHECK-BE-NEXT:    movne r4, lr
-; CHECK-BE-NEXT:    rsbs r7, r3, #-2147483648
-; CHECK-BE-NEXT:    sbcs r7, r10, r4
-; CHECK-BE-NEXT:    movge r3, r8
-; CHECK-BE-NEXT:    rsbs r7, r2, #-2147483648
-; CHECK-BE-NEXT:    vmov.32 d16[0], r3
-; CHECK-BE-NEXT:    sbcs r3, r10, r5
-; CHECK-BE-NEXT:    movge r2, r8
-; CHECK-BE-NEXT:    vmov.32 d17[0], r2
-; CHECK-BE-NEXT:    rsbs r2, r1, #-2147483648
-; CHECK-BE-NEXT:    sbcs r0, r10, r0
-; CHECK-BE-NEXT:    vmov.32 d16[1], r12
-; CHECK-BE-NEXT:    movge r1, r8
-; CHECK-BE-NEXT:    vmov.32 d17[1], r1
+; CHECK-BE-NEXT:    vqmovn.s64 d16, q0
+; CHECK-BE-NEXT:    vqmovn.s64 d17, q1
 ; CHECK-BE-NEXT:    vrev64.32 q0, q8
-; CHECK-BE-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, r11, pc}
+; CHECK-BE-NEXT:    bx lr
   %a = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %x, <4 x i64> splat (i64 2147483647))
   %b = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %a, <4 x i64> splat (i64 -2147483648))
   %t = trunc <4 x i64> %b to <4 x i32>
@@ -133,26 +29,15 @@ define <4 x i32> @ssat_s(<4 x i64> %x) {
 define <4 x i32> @usat_u(<4 x i64> %x) {
 ; CHECK-LE-LABEL: usat_u:
 ; CHECK-LE:       @ %bb.0:
-; CHECK-LE-NEXT:    vmov.i64 q8, #0xffffffff
-; CHECK-LE-NEXT:    vqsub.u64 q9, q0, q8
-; CHECK-LE-NEXT:    vqsub.u64 q8, q1, q8
-; CHECK-LE-NEXT:    vsub.i64 q9, q0, q9
-; CHECK-LE-NEXT:    vsub.i64 q8, q1, q8
-; CHECK-LE-NEXT:    vmovn.i64 d0, q9
-; CHECK-LE-NEXT:    vmovn.i64 d1, q8
+; CHECK-LE-NEXT:    vqmovn.u64 d0, q0
+; CHECK-LE-NEXT:    vqmovn.u64 d1, q1
 ; CHECK-LE-NEXT:    bx lr
 ;
 ; CHECK-BE-LABEL: usat_u:
 ; CHECK-BE:       @ %bb.0:
-; CHECK-BE-NEXT:    vmov.i64 q8, #0xffffffff00000000
-; CHECK-BE-NEXT:    vrev64.32 q8, q8
-; CHECK-BE-NEXT:    vqsub.u64 q9, q0, q8
-; CHECK-BE-NEXT:    vqsub.u64 q8, q1, q8
-; CHECK-BE-NEXT:    vsub.i64 q9, q0, q9
-; CHECK-BE-NEXT:    vsub.i64 q8, q1, q8
-; CHECK-BE-NEXT:    vmovn.i64 d18, q9
-; CHECK-BE-NEXT:    vmovn.i64 d19, q8
-; CHECK-BE-NEXT:    vrev64.32 q0, q9
+; CHECK-BE-NEXT:    vqmovn.u64 d16, q0
+; CHECK-BE-NEXT:    vqmovn.u64 d17, q1
+; CHECK-BE-NEXT:    vrev64.32 q0, q8
 ; CHECK-BE-NEXT:    bx lr
   %a = call <4 x i64> @llvm.umin.v4i64(<4 x i64> %x, <4 x i64> splat (i64 4294967295))
   %t = trunc <4 x i64> %a to <4 x i32>
@@ -162,116 +47,16 @@ define <4 x i32> @usat_u(<4 x i64> %x) {
 define <4 x i32> @ssat_u(<4 x i64> %x) {
 ; CHECK-LE-LABEL: ssat_u:
 ; CHECK-LE:       @ %bb.0:
-; CHECK-LE-NEXT:    .save {r4, r5, r6, lr}
-; CHECK-LE-NEXT:    push {r4, r5, r6, lr}
-; CHECK-LE-NEXT:    vmov lr, r3, d1
-; CHECK-LE-NEXT:    mov r0, #0
-; CHECK-LE-NEXT:    vmov r12, r2, d2
-; CHECK-LE-NEXT:    vmov r6, r5, d0
-; CHECK-LE-NEXT:    rsbs r1, lr, #0
-; CHECK-LE-NEXT:    rscs r1, r3, #0
-; CHECK-LE-NEXT:    mov r1, #0
-; CHECK-LE-NEXT:    movwlt r1, #1
-; CHECK-LE-NEXT:    cmp r1, #0
-; CHECK-LE-NEXT:    moveq r3, r1
-; CHECK-LE-NEXT:    movne r1, lr
-; CHECK-LE-NEXT:    mvn lr, #0
-; CHECK-LE-NEXT:    subs r4, r1, lr
-; CHECK-LE-NEXT:    sbcs r3, r3, #0
-; CHECK-LE-NEXT:    movge r1, lr
-; CHECK-LE-NEXT:    rsbs r3, r12, #0
-; CHECK-LE-NEXT:    rscs r3, r2, #0
-; CHECK-LE-NEXT:    mov r3, #0
-; CHECK-LE-NEXT:    movwlt r3, #1
-; CHECK-LE-NEXT:    cmp r3, #0
-; CHECK-LE-NEXT:    moveq r2, r3
-; CHECK-LE-NEXT:    movne r3, r12
-; CHECK-LE-NEXT:    subs r4, r3, lr
-; CHECK-LE-NEXT:    vmov r12, r4, d3
-; CHECK-LE-NEXT:    sbcs r2, r2, #0
-; CHECK-LE-NEXT:    movge r3, lr
-; CHECK-LE-NEXT:    rsbs r2, r6, #0
-; CHECK-LE-NEXT:    rscs r2, r5, #0
-; CHECK-LE-NEXT:    mov r2, #0
-; CHECK-LE-NEXT:    movwlt r2, #1
-; CHECK-LE-NEXT:    cmp r2, #0
-; CHECK-LE-NEXT:    moveq r5, r2
-; CHECK-LE-NEXT:    movne r2, r6
-; CHECK-LE-NEXT:    subs r6, r2, lr
-; CHECK-LE-NEXT:    sbcs r5, r5, #0
-; CHECK-LE-NEXT:    movge r2, lr
-; CHECK-LE-NEXT:    vmov.32 d0[0], r2
-; CHECK-LE-NEXT:    vmov.32 d1[0], r3
-; CHECK-LE-NEXT:    vmov.32 d0[1], r1
-; CHECK-LE-NEXT:    rsbs r5, r12, #0
-; CHECK-LE-NEXT:    rscs r5, r4, #0
-; CHECK-LE-NEXT:    movwlt r0, #1
-; CHECK-LE-NEXT:    cmp r0, #0
-; CHECK-LE-NEXT:    moveq r4, r0
-; CHECK-LE-NEXT:    movne r0, r12
-; CHECK-LE-NEXT:    subs r2, r0, lr
-; CHECK-LE-NEXT:    sbcs r2, r4, #0
-; CHECK-LE-NEXT:    movge r0, lr
-; CHECK-LE-NEXT:    vmov.32 d1[1], r0
-; CHECK-LE-NEXT:    pop {r4, r5, r6, pc}
+; CHECK-LE-NEXT:    vqmovun.s64 d0, q0
+; CHECK-LE-NEXT:    vqmovun.s64 d1, q1
+; CHECK-LE-NEXT:    bx lr
 ;
 ; CHECK-BE-LABEL: ssat_u:
 ; CHECK-BE:       @ %bb.0:
-; CHECK-BE-NEXT:    .save {r4, r5, r6, lr}
-; CHECK-BE-NEXT:    push {r4, r5, r6, lr}
-; CHECK-BE-NEXT:    vrev64.32 q8, q0
-; CHECK-BE-NEXT:    mov r0, #0
-; CHECK-BE-NEXT:    vrev64.32 q9, q1
-; CHECK-BE-NEXT:    vmov r3, lr, d17
-; CHECK-BE-NEXT:    vmov r5, r6, d16
-; CHECK-BE-NEXT:    vmov r2, r12, d18
-; CHECK-BE-NEXT:    rsbs r1, lr, #0
-; CHECK-BE-NEXT:    rscs r1, r3, #0
-; CHECK-BE-NEXT:    mov r1, #0
-; CHECK-BE-NEXT:    movwlt r1, #1
-; CHECK-BE-NEXT:    cmp r1, #0
-; CHECK-BE-NEXT:    moveq r3, r1
-; CHECK-BE-NEXT:    movne r1, lr
-; CHECK-BE-NEXT:    mvn lr, #0
-; CHECK-BE-NEXT:    subs r4, r1, lr
-; CHECK-BE-NEXT:    sbcs r3, r3, #0
-; CHECK-BE-NEXT:    movge r1, lr
-; CHECK-BE-NEXT:    rsbs r3, r12, #0
-; CHECK-BE-NEXT:    rscs r3, r2, #0
-; CHECK-BE-NEXT:    mov r3, #0
-; CHECK-BE-NEXT:    movwlt r3, #1
-; CHECK-BE-NEXT:    cmp r3, #0
-; CHECK-BE-NEXT:    moveq r2, r3
-; CHECK-BE-NEXT:    movne r3, r12
-; CHECK-BE-NEXT:    subs r4, r3, lr
-; CHECK-BE-NEXT:    vmov r4, r12, d19
-; CHECK-BE-NEXT:    sbcs r2, r2, #0
-; CHECK-BE-NEXT:    movge r3, lr
-; CHECK-BE-NEXT:    rsbs r2, r6, #0
-; CHECK-BE-NEXT:    rscs r2, r5, #0
-; CHECK-BE-NEXT:    mov r2, #0
-; CHECK-BE-NEXT:    movwlt r2, #1
-; CHECK-BE-NEXT:    cmp r2, #0
-; CHECK-BE-NEXT:    moveq r5, r2
-; CHECK-BE-NEXT:    movne r2, r6
-; CHECK-BE-NEXT:    subs r6, r2, lr
-; CHECK-BE-NEXT:    sbcs r5, r5, #0
-; CHECK-BE-NEXT:    movge r2, lr
-; CHECK-BE-NEXT:    vmov.32 d16[0], r2
-; CHECK-BE-NEXT:    vmov.32 d17[0], r3
-; CHECK-BE-NEXT:    vmov.32 d16[1], r1
-; CHECK-BE-NEXT:    rsbs r5, r12, #0
-; CHECK-BE-NEXT:    rscs r5, r4, #0
-; CHECK-BE-NEXT:    movwlt r0, #1
-; CHECK-BE-NEXT:    cmp r0, #0
-; CHECK-BE-NEXT:    moveq r4, r0
-; CHECK-BE-NEXT:    movne r0, r12
-; CHECK-BE-NEXT:    subs r2, r0, lr
-; CHECK-BE-NEXT:    sbcs r2, r4, #0
-; CHECK-BE-NEXT:    movge r0, lr
-; CHECK-BE-NEXT:    vmov.32 d17[1], r0
+; CHECK-BE-NEXT:    vqmovun.s64 d16, q0
+; CHECK-BE-NEXT:    vqmovun.s64 d17, q1
 ; CHECK-BE-NEXT:    vrev64.32 q0, q8
-; CHECK-BE-NEXT:    pop {r4, r5, r6, pc}
+; CHECK-BE-NEXT:    bx lr
   %a = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %x, <4 x i64> zeroinitializer)
   %b = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %a, <4 x i64> splat (i64 4294967295))
   %t = trunc <4 x i64> %b to <4 x i32>

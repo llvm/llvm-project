@@ -17949,15 +17949,46 @@ SDValue DAGCombiner::visitTRUNCATE_USAT_U(SDNode *N) {
 /// Return the source value x to be truncated or SDValue() if the pattern was
 /// not matched.
 ///
-static SDValue detectUSatUPattern(SDValue In, EVT VT) {
+namespace {
+/// Match a constant integer or splat equal to Val. Also look through a bitcast
+/// of a constant BUILD_VECTOR with narrower elements that forms the same splat:
+/// type legalization produces those for i64 splats when i64 is not legal.
+struct SatBound_match {
+  APInt Val;
+  bool IsBigEndian;
+
+  SatBound_match(APInt V, bool IsBigEndian)
+      : Val(std::move(V)), IsBigEndian(IsBigEndian) {}
+
+  bool match(SDValue N) {
+    if (sd_match(N, m_SpecificInt(Val)))
+      return true;
+    if (N.getOpcode() != ISD::BITCAST)
+      return false;
+    auto *BV = dyn_cast<BuildVectorSDNode>(peekThroughBitcasts(N));
+    if (!BV)
+      return false;
+    APInt SplatValue, SplatUndef;
+    unsigned SplatBitSize;
+    bool HasAnyUndefs;
+    return BV->isConstantSplat(SplatValue, SplatUndef, SplatBitSize,
+                               HasAnyUndefs, Val.getBitWidth(), IsBigEndian) &&
+           !HasAnyUndefs && SplatBitSize == Val.getBitWidth() &&
+           SplatValue == Val;
+  }
+};
+} // namespace
+
+static SDValue detectUSatUPattern(SDValue In, EVT VT, SelectionDAG &DAG) {
   unsigned NumDstBits = VT.getScalarSizeInBits();
   unsigned NumSrcBits = In.getScalarValueSizeInBits();
   // Saturation with truncation. We truncate from InVT to VT.
   assert(NumSrcBits > NumDstBits && "Unexpected types for truncate operation");
 
   SDValue Min;
+  bool IsBE = DAG.getDataLayout().isBigEndian();
   APInt UnsignedMax = APInt::getMaxValue(NumDstBits).zext(NumSrcBits);
-  if (sd_match(In, m_UMin(m_Value(Min), m_SpecificInt(UnsignedMax))))
+  if (sd_match(In, m_UMin(m_Value(Min), SatBound_match(UnsignedMax, IsBE))))
     return Min;
 
   return SDValue();
@@ -17972,22 +18003,23 @@ static SDValue detectUSatUPattern(SDValue In, EVT VT) {
 ///
 /// Return the source value to be truncated or SDValue() if the pattern was not
 /// matched.
-static SDValue detectSSatSPattern(SDValue In, EVT VT) {
+static SDValue detectSSatSPattern(SDValue In, EVT VT, SelectionDAG &DAG) {
   unsigned NumDstBits = VT.getScalarSizeInBits();
   unsigned NumSrcBits = In.getScalarValueSizeInBits();
   // Saturation with truncation. We truncate from InVT to VT.
   assert(NumSrcBits > NumDstBits && "Unexpected types for truncate operation");
 
   SDValue Val;
-  APInt SignedMax = APInt::getSignedMaxValue(NumDstBits).sext(NumSrcBits);
-  APInt SignedMin = APInt::getSignedMinValue(NumDstBits).sext(NumSrcBits);
+  bool IsBE = DAG.getDataLayout().isBigEndian();
+  SatBound_match SignedMax(
+      APInt::getSignedMaxValue(NumDstBits).sext(NumSrcBits), IsBE);
+  SatBound_match SignedMin(
+      APInt::getSignedMinValue(NumDstBits).sext(NumSrcBits), IsBE);
 
-  if (sd_match(In, m_SMin(m_SMax(m_Value(Val), m_SpecificInt(SignedMin)),
-                          m_SpecificInt(SignedMax))))
+  if (sd_match(In, m_SMin(m_SMax(m_Value(Val), SignedMin), SignedMax)))
     return Val;
 
-  if (sd_match(In, m_SMax(m_SMin(m_Value(Val), m_SpecificInt(SignedMax)),
-                          m_SpecificInt(SignedMin))))
+  if (sd_match(In, m_SMax(m_SMin(m_Value(Val), SignedMax), SignedMin)))
     return Val;
 
   return SDValue();
@@ -18002,18 +18034,17 @@ static SDValue detectSSatUPattern(SDValue In, EVT VT, SelectionDAG &DAG,
   assert(NumSrcBits > NumDstBits && "Unexpected types for truncate operation");
 
   SDValue Val;
-  APInt UnsignedMax = APInt::getMaxValue(NumDstBits).zext(NumSrcBits);
+  bool IsBE = DAG.getDataLayout().isBigEndian();
+  SatBound_match UnsignedMax(APInt::getMaxValue(NumDstBits).zext(NumSrcBits),
+                             IsBE);
   // Min == 0, Max is unsigned max of destination type.
-  if (sd_match(In, m_SMax(m_SMin(m_Value(Val), m_SpecificInt(UnsignedMax)),
-                          m_Zero())))
+  if (sd_match(In, m_SMax(m_SMin(m_Value(Val), UnsignedMax), m_Zero())))
     return Val;
 
-  if (sd_match(In, m_SMin(m_SMax(m_Value(Val), m_Zero()),
-                          m_SpecificInt(UnsignedMax))))
+  if (sd_match(In, m_SMin(m_SMax(m_Value(Val), m_Zero()), UnsignedMax)))
     return Val;
 
-  if (sd_match(In, m_UMin(m_SMax(m_Value(Val), m_Zero()),
-                          m_SpecificInt(UnsignedMax))))
+  if (sd_match(In, m_UMin(m_SMax(m_Value(Val), m_Zero()), UnsignedMax)))
     return Val;
 
   return SDValue();
@@ -18029,7 +18060,7 @@ static SDValue foldToSaturated(SDNode *N, EVT &VT, SDValue &Src, EVT &SrcVT,
 
   if (Src.getOpcode() == ISD::SMIN || Src.getOpcode() == ISD::SMAX) {
     if (AllowedTruncateSat(ISD::TRUNCATE_SSAT_S, SrcVT, VT))
-      if (SDValue SSatVal = detectSSatSPattern(Src, VT))
+      if (SDValue SSatVal = detectSSatSPattern(Src, VT, DAG))
         return DAG.getNode(ISD::TRUNCATE_SSAT_S, DL, VT, SSatVal);
     if (AllowedTruncateSat(ISD::TRUNCATE_SSAT_U, SrcVT, VT))
       if (SDValue SSatVal = detectSSatUPattern(Src, VT, DAG, DL))
@@ -18039,7 +18070,7 @@ static SDValue foldToSaturated(SDNode *N, EVT &VT, SDValue &Src, EVT &SrcVT,
       if (SDValue SSatVal = detectSSatUPattern(Src, VT, DAG, DL))
         return DAG.getNode(ISD::TRUNCATE_SSAT_U, DL, VT, SSatVal);
     if (AllowedTruncateSat(ISD::TRUNCATE_USAT_U, SrcVT, VT))
-      if (SDValue USatVal = detectUSatUPattern(Src, VT))
+      if (SDValue USatVal = detectUSatUPattern(Src, VT, DAG))
         return DAG.getNode(ISD::TRUNCATE_USAT_U, DL, VT, USatVal);
   }
 
