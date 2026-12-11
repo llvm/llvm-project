@@ -957,8 +957,7 @@ void ExprEngine::VisitCXXNewExpr(const CXXNewExpr *CNE, ExplodedNode *Pred,
   // a custom global allocator.
   if (symVal.isUnknown()) {
     if (IsStandardGlobalOpNewFunction)
-      symVal = svalBuilder.getConjuredHeapSymbolVal(getCFGElementRef(), SF,
-                                                    CNE->getType(), blockCount);
+      symVal = svalBuilder.getConjuredHeapSymbolVal(CNE->getType());
     else
       symVal = svalBuilder.conjureSymbolVal(
           /*symbolTag=*/nullptr, getCFGElementRef(), SF, blockCount);

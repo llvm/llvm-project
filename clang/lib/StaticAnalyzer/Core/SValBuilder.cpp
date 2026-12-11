@@ -213,10 +213,7 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
                           call.getStackFrame(), type, visitCount);
 }
 
-DefinedSVal SValBuilder::getConjuredHeapSymbolVal(ConstCFGElementRef elem,
-                                                  const StackFrame *SF,
-                                                  QualType type,
-                                                  unsigned VisitCount) {
+DefinedSVal SValBuilder::getConjuredHeapSymbolVal(QualType type) {
   assert(Loc::isLocType(type));
   assert(SymbolManager::canSymbolicate(type));
   if (type->isNullPtrType()) {
@@ -225,7 +222,7 @@ DefinedSVal SValBuilder::getConjuredHeapSymbolVal(ConstCFGElementRef elem,
     return makeZeroVal(type).castAs<DefinedSVal>();
   }
 
-  SymbolRef sym = SymMgr.conjureSymbol(elem, SF, type, VisitCount);
+  SymbolRef sym = SymMgr.conjureSymbol(type);
   return loc::MemRegionVal(MemMgr.getSymbolicHeapRegion(sym));
 }
 

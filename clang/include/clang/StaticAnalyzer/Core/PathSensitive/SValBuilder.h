@@ -208,9 +208,7 @@ public:
                                         const void *symbolTag = nullptr);
 
   /// Conjure a symbol representing heap allocated memory region.
-  DefinedSVal getConjuredHeapSymbolVal(ConstCFGElementRef elem,
-                                       const StackFrame *SF, QualType type,
-                                       unsigned Count);
+  DefinedSVal getConjuredHeapSymbolVal(QualType type);
 
   /// Create an SVal representing the result of an alloca()-like call, that is,
   /// an AllocaRegion on the stack.

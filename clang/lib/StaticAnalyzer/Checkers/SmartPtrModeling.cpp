@@ -303,8 +303,7 @@ bool SmartPtrModeling::evalCall(const CallEvent &Call,
       return false;
 
     const auto PtrVal = C.getSValBuilder().getConjuredHeapSymbolVal(
-        Call.getCFGElementRef(), C.getStackFrame(),
-        getPointerTypeFromTemplateArg(Call, C), C.blockCount());
+        getPointerTypeFromTemplateArg(Call, C));
 
     const MemRegion *ThisRegion = ThisRegionOpt->getAsRegion();
     State = State->set<TrackedRegionMap>(ThisRegion, PtrVal);
