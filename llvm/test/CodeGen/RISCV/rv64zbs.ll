@@ -596,11 +596,16 @@ define signext i32 @bclri_i32_31(i32 signext %a) nounwind {
 }
 
 define i32 @bclri_i32_31_zext(i32 zeroext %v) nounwind {
-; CHECK-LABEL: bclri_i32_31_zext:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    slli a0, a0, 33
-; CHECK-NEXT:    srli a0, a0, 33
-; CHECK-NEXT:    ret
+; RV64I-LABEL: bclri_i32_31_zext:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    slli a0, a0, 33
+; RV64I-NEXT:    srli a0, a0, 33
+; RV64I-NEXT:    ret
+;
+; RV64ZBS-LABEL: bclri_i32_31_zext:
+; RV64ZBS:       # %bb.0:
+; RV64ZBS-NEXT:    bclri a0, a0, 31
+; RV64ZBS-NEXT:    ret
   %r = and i32 %v, 2147483647
   ret i32 %r
 }
