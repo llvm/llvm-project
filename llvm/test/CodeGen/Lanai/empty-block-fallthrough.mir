@@ -1,0 +1,51 @@
+# RUN: llc -mtriple=lanai -verify-machineinstrs -start-after=lanai-delay-slot-fillter %s -o - | FileCheck %s
+#
+# Verify that an empty predecessor block falls through to its layout successor
+# without crashing AsmPrinter or emitting an unnecessary basic block label.
+
+--- |
+  target datalayout = "E-m:e-p:32:32-i64:64-a:0:32-n32-S64"
+  target triple = "lanai"
+
+  define i32 @empty_pred(i32 inreg %a, i32 inreg %b) { entry: ret i32 0 }
+...
+---
+# CHECK-LABEL: empty_pred:
+# CHECK:      beq .LBB0_3
+# CHECK-NEXT: add %r7, 0x5, %r3
+# CHECK-NEXT: ! %bb.1:
+# CHECK-NEXT: ! %bb.2:
+# CHECK-NEXT: sub %r3, %r6, %rv
+# CHECK:      .LBB0_3:
+# CHECK-NEXT: add %r3, %r6, %rv
+name:            empty_pred
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    successors: %bb.1, %bb.3
+    liveins: $r6, $r7
+    SFSUB_F_RI_LO $r6, 0, implicit-def $sr
+    BRCC %bb.3, 7, implicit $sr {
+      $r3 = ADD_I_LO $r7, 5
+    }
+
+  bb.1:
+    successors: %bb.2
+    liveins: $r3, $r6
+
+  bb.2:
+    liveins: $r3, $r6
+    $rv = SUB_R $r3, $r6, 0
+    RET implicit $rca, implicit $rv {
+      $sp = ADD_I_LO $fp, 0
+      $fp = LDW_RI $fp, -8, 0
+    }
+
+  bb.3:
+    liveins: $r3, $r6
+    $rv = ADD_R $r3, $r6, 0
+    RET implicit $rca, implicit $rv {
+      $sp = ADD_I_LO $fp, 0
+      $fp = LDW_RI $fp, -8, 0
+    }
+...
