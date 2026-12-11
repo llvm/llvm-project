@@ -1404,9 +1404,11 @@ void CSProfileGenerator::inferCallsiteSamples() {
     if (Node == &getRootContext())
       continue;
 
+    // A node needs a profile only if a child contributes samples below.
     bool HasChildWithSamples = false;
     for (auto &Child : Node->getAllChildContext()) {
-      if (Child.second.getFunctionSamples()) {
+      FunctionSamples *ChildSamples = Child.second.getFunctionSamples();
+      if (ChildSamples && ChildSamples->getHeadSamplesEstimate()) {
         HasChildWithSamples = true;
         break;
       }
