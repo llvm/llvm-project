@@ -39,6 +39,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/InitializePasses.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/FormattedStream.h"
 #include "llvm/Support/KnownBits.h"
@@ -127,22 +128,26 @@ class LazyValueInfoCache {
     // This is an extension of the above LatticeElements, caching, for each
     // Value, a ValueLatticeElement, for each predecessor of the BB tracked by
     // this entry.
-    std::optional<PredecessorValueLatticeMap> PredecessorLatticeElements;
+    std::unique_ptr<PredecessorValueLatticeMap> PredecessorLatticeElements;
   };
 
   const bool PerPredRanges;
 
+  /// Pool allocator for BlockCacheEntry objects.
+  SpecificBumpPtrAllocator<BlockCacheEntry> BlockCacheAllocator;
   /// Cached information per basic block, indexed by block number.
-  SmallVector<std::unique_ptr<BlockCacheEntry>> BlockCache;
-  /// Set of value handles used to erase values from the cache on deletion.
-  DenseSet<LVIValueHandle, DenseMapInfo<Value *>> ValueHandles;
+  SmallVector<BlockCacheEntry *> BlockCache;
+  /// Map from value handles to the block numbers caching that value, used to
+  /// erase values from the cache on deletion without scanning all blocks.
+  DenseMap<LVIValueHandle, SmallVector<unsigned, 4>, DenseMapInfo<Value *>>
+      ValueHandles;
   /// Block number epoch on construction.
   unsigned BlockNumberEpoch;
 
-  const BlockCacheEntry *getBlockEntry(BasicBlock *BB) const {
+  BlockCacheEntry *getBlockEntry(BasicBlock *BB) const {
     assert(BlockNumberEpoch == BB->getParent()->getBlockNumberEpoch());
     if (BB->getNumber() < BlockCache.size())
-      return BlockCache[BB->getNumber()].get();
+      return BlockCache[BB->getNumber()];
     return nullptr;
   }
 
@@ -152,21 +157,23 @@ class LazyValueInfoCache {
     if (Number >= BlockCache.size())
       BlockCache.resize(BB->getParent()->getMaxBlockNumber());
 
-    if (BlockCacheEntry *Entry = BlockCache[Number].get())
-      return Entry;
-
-    BlockCache[Number] = std::make_unique<BlockCacheEntry>();
-    if (PerPredRanges)
-      BlockCache[Number]->PredecessorLatticeElements =
-          std::make_optional<PredecessorValueLatticeMap>();
-
-    return BlockCache[Number].get();
+    BlockCacheEntry *&Entry = BlockCache[Number];
+    if (!Entry) {
+      Entry = new (BlockCacheAllocator.Allocate()) BlockCacheEntry();
+      if (PerPredRanges)
+        Entry->PredecessorLatticeElements =
+            std::make_unique<PredecessorValueLatticeMap>();
+    }
+    return Entry;
   }
 
-  void addValueHandle(Value *Val) {
+  void addValueHandle(Value *Val, unsigned BlockNum) {
     auto HandleIt = ValueHandles.find_as(Val);
     if (HandleIt == ValueHandles.end())
-      ValueHandles.insert({Val, this});
+      HandleIt = ValueHandles.try_emplace(LVIValueHandle(Val, this)).first;
+    auto &Blocks = HandleIt->second;
+    if (Blocks.empty() || Blocks.back() != BlockNum)
+      Blocks.push_back(BlockNum);
   }
 
 public:
@@ -185,7 +192,7 @@ public:
     else
       Entry->LatticeElements.insert({Val, Result});
 
-    addValueHandle(Val);
+    addValueHandle(Val, BB->getNumber());
   }
 
   void insertPredecessorResults(Value *Val, BasicBlock *BB,
@@ -194,7 +201,7 @@ public:
 
     Entry->PredecessorLatticeElements->insert({Val, PredLatticeElements});
 
-    addValueHandle(Val);
+    addValueHandle(Val, BB->getNumber());
   }
 
   std::optional<BBLatticeElementMap>
@@ -233,7 +240,7 @@ public:
     if (!Entry->NonNullPointers) {
       Entry->NonNullPointers = InitFn(BB);
       for (Value *V : *Entry->NonNullPointers)
-        addValueHandle(V);
+        addValueHandle(V, BB->getNumber());
     }
 
     return Entry->NonNullPointers->count(V);
@@ -242,6 +249,7 @@ public:
   /// clear - Empty the cache.
   void clear() {
     BlockCache.clear();
+    BlockCacheAllocator.DestroyAll();
     ValueHandles.clear();
   }
 
@@ -260,21 +268,23 @@ public:
 } // namespace
 
 void LazyValueInfoCache::eraseValue(Value *V) {
-  for (auto &Elem : BlockCache) {
-    if (!Elem)
-      continue;
+  auto HandleIt = ValueHandles.find_as(V);
+  if (HandleIt == ValueHandles.end())
+    return;
 
-    Elem->LatticeElements.erase(V);
-    Elem->OverDefined.erase(V);
-    if (Elem->NonNullPointers)
-      Elem->NonNullPointers->erase(V);
-    if (PerPredRanges)
-      Elem->PredecessorLatticeElements->erase(V);
+  for (unsigned BlockNum : HandleIt->second) {
+    assert(BlockNum < BlockCache.size());
+    if (BlockCacheEntry *Elem = BlockCache[BlockNum]) {
+      Elem->LatticeElements.erase(V);
+      Elem->OverDefined.erase(V);
+      if (Elem->NonNullPointers)
+        Elem->NonNullPointers->erase(V);
+      if (PerPredRanges)
+        Elem->PredecessorLatticeElements->erase(V);
+    }
   }
 
-  auto HandleIt = ValueHandles.find_as(V);
-  if (HandleIt != ValueHandles.end())
-    ValueHandles.erase(HandleIt);
+  ValueHandles.erase(HandleIt);
 }
 
 void LVIValueHandle::deleted() {
@@ -291,7 +301,10 @@ void LazyValueInfoCache::eraseBlock(BasicBlock *BB) {
       if (Elem)
         Elem->PredecessorLatticeElements->clear();
   if (BB->getNumber() < BlockCache.size())
-    BlockCache[BB->getNumber()].reset();
+    if (BlockCacheEntry *&Entry = BlockCache[BB->getNumber()]) {
+      *Entry = {};
+      Entry = nullptr;
+    }
 }
 
 void LazyValueInfoCache::threadEdgeImpl(BasicBlock *OldSucc,
@@ -327,10 +340,7 @@ void LazyValueInfoCache::threadEdgeImpl(BasicBlock *OldSucc,
     if (ToUpdate == NewSucc) continue;
 
     // If a value was marked overdefined in OldSucc, and is here too...
-    BlockCacheEntry *WorklistEntry =
-        ToUpdate->getNumber() < BlockCache.size()
-            ? BlockCache[ToUpdate->getNumber()].get()
-            : nullptr;
+    BlockCacheEntry *WorklistEntry = getBlockEntry(ToUpdate);
     if (!WorklistEntry || WorklistEntry->OverDefined.empty())
       continue;
     auto &ValueSet = WorklistEntry->OverDefined;
