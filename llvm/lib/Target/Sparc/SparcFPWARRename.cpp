@@ -18,8 +18,8 @@
 // operation that writes such a register is queued and does not hold the
 // integer pipeline.
 //
-// Reads are tracked within a basic block and across the back edge of a
-// single-block loop. A value is only renamed if it is not live out of the
+// Reads are tracked within a basic block, starting with the reads at the end
+// of its predecessors. A value is only renamed if it is not live out of the
 // block and is only referenced through the exact register, in explicit,
 // untied operands. Quad precision registers are not handled, since no LEON
 // implements them in hardware.
@@ -70,6 +70,9 @@ struct RenameRange {
   /// The instruction that redefines the old register, or else the last use,
   /// or Def itself when there is neither.
   MachineInstr *End = nullptr;
+  /// Number of instructions from Def to the last queued FP operation that
+  /// reads the value, or 0 if there is none.
+  int LastReadDist = 0;
 };
 
 /// Renames the results of FP loads that follow a queued FP read of the same
@@ -86,7 +89,7 @@ private:
 
   bool processBlock(MachineBasicBlock &MBB);
   bool tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
-                 ArrayRef<int> LastRead, int Pos);
+                 ArrayRef<int> LastRead, int Pos, int LoopLength);
   bool collectRenameRange(MachineInstr &Def, MCRegister Reg,
                           const LiveRegUnits &LiveOuts,
                           RenameRange &Range) const;
@@ -234,10 +237,13 @@ bool FPWARRenamer::collectRenameRange(MachineInstr &Def, MCRegister Reg,
                                       RenameRange &Range) const {
   bool FoundRedef = false;
   int Scanned = 0;
+  int Dist = 0;
   for (MachineBasicBlock::iterator I = std::next(Def.getIterator()),
                                    E = Def.getParent()->end();
        I != E && !FoundRedef; ++I) {
     MachineInstr &MI = *I;
+    if (takesPosition(MI))
+      ++Dist;
     if (MI.isDebugInstr()) {
       if ((MI.isDebugValue() || MI.isDebugPHI()) &&
           any_of(MI.operands(), [&](const MachineOperand &MO) {
@@ -269,6 +275,8 @@ bool FPWARRenamer::collectRenameRange(MachineInstr &Def, MCRegister Reg,
       if (!MO.isRenamable())
         return false;
       Range.Uses.push_back(&MO);
+      if (isQueuedFPOp(MI))
+        Range.LastReadDist = Dist;
     }
     FoundRedef = Redefined;
     if (FoundRedef)
@@ -310,10 +318,12 @@ static void dropStaleDebugValues(MachineInstr &Def, MCRegister NewReg,
 }
 
 /// Rename the value that the FP load Def defines to the first register of the
-/// same class that is free over its range and was not read recently. Return
-/// true if the value was renamed.
+/// same class that is free over its range and was not read recently. Pos is
+/// the position of Def, and LoopLength the number of instructions in its block
+/// if that is a single-block loop, or else 0. Return true if the value was
+/// renamed.
 bool FPWARRenamer::tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
-                             ArrayRef<int> LastRead, int Pos) {
+                             ArrayRef<int> LastRead, int Pos, int LoopLength) {
   MachineOperand &DefMO = Def.getOperand(0);
   MCRegister Reg = DefMO.getReg().asMCReg();
   const TargetRegisterClass *RC = TII->getRegClass(Def.getDesc(), 0);
@@ -328,6 +338,13 @@ bool FPWARRenamer::tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
 
   RenameRange Range;
   if (!collectRenameRange(Def, Reg, LiveOuts, Range))
+    return false;
+
+  // In a single-block loop, the last queued FP read of the value moves to the
+  // new register. If that read is the one that Def follows, Def follows it in
+  // the new register as well.
+  if (LoopLength && Range.LastReadDist &&
+      lastRead(*TRI, LastRead, Reg) == Pos + Range.LastReadDist - LoopLength)
     return false;
 
   // Try the registers that the register allocator uses least first.
@@ -365,34 +382,39 @@ bool FPWARRenamer::tryRename(MachineInstr &Def, const LiveRegUnits &LiveOuts,
 }
 
 /// Rename the FP loads in MBB that follow a queued FP read of the register
-/// they write. Return true if MBB was changed.
+/// they write, in MBB or at the end of a predecessor. Return true if MBB was
+/// changed.
 bool FPWARRenamer::processBlock(MachineBasicBlock &MBB) {
-  // Without a queued FP operation there is no read to stall a write.
-  if (none_of(MBB, isQueuedFPOp))
+  if (none_of(MBB, isFPLoad))
     return false;
 
   LiveRegUnits LiveOuts(*TRI);
   LiveOuts.addLiveOuts(MBB);
 
-  // Position of the most recent queued FP read of each register unit.
+  // Position of the most recent queued FP read of each register unit. Start
+  // with the reads at the end of the predecessors, at their negative distance
+  // from the start of the block.
   SmallVector<int, 0> LastRead(TRI->getNumRegUnits(), NoRead);
-  // In a single-block loop, start with the reads of the previous iteration,
-  // at their negative distance from the start of the block.
-  if (MBB.isSuccessor(&MBB)) {
+  for (const MachineBasicBlock *Pred : MBB.predecessors()) {
     int ReadPos = 0;
-    for (const MachineInstr &MI : MBB) {
+    for (const MachineInstr &MI : reverse(*Pred)) {
+      if (!takesPosition(MI))
+        continue;
+      if (--ReadPos < -FPWARWindow)
+        break;
       if (isQueuedFPOp(MI))
         for (const MachineOperand &MO : MI.explicit_uses())
           if (MO.isReg() && MO.getReg() && isFPReg(MO.getReg()))
-            for (MCRegUnit U : TRI->regunits(MO.getReg()))
-              LastRead[static_cast<unsigned>(U)] = ReadPos;
-      if (takesPosition(MI))
-        ++ReadPos;
+            for (MCRegUnit U : TRI->regunits(MO.getReg())) {
+              int &Read = LastRead[static_cast<unsigned>(U)];
+              Read = std::max(Read, ReadPos);
+            }
     }
-    for (int &Read : LastRead)
-      if (Read != NoRead)
-        Read -= ReadPos;
   }
+  // The number of instructions in a single-block loop.
+  int LoopLength = 0;
+  if (MBB.isSuccessor(&MBB))
+    LoopLength = count_if(MBB, takesPosition);
   bool Changed = false;
   int Pos = 0;
   for (MachineInstr &MI : MBB) {
@@ -400,7 +422,7 @@ bool FPWARRenamer::processBlock(MachineBasicBlock &MBB) {
       continue;
     if (isFPLoad(MI) &&
         readRecently(*TRI, LastRead, MI.getOperand(0).getReg().asMCReg(), Pos))
-      Changed |= tryRename(MI, LiveOuts, LastRead, Pos);
+      Changed |= tryRename(MI, LiveOuts, LastRead, Pos, LoopLength);
     // Record the reads last, since an instruction does not stall on its own.
     if (isQueuedFPOp(MI))
       for (const MachineOperand &MO : MI.explicit_uses())

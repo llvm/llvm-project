@@ -32,7 +32,11 @@
   define void @not_renamable_use() { ret void }
   define void @unknown_class_use() { ret void }
   define void @loop_back_edge() { ret void }
+  define void @loop_register_reused() { ret void }
   define void @two_block_loop() { ret void }
+  define void @predecessor_read() { ret void }
+  define void @two_predecessors() { ret void }
+  define void @predecessor_outside_window() { ret void }
   declare void @g()
 
   !llvm.dbg.cu = !{!0}
@@ -618,9 +622,8 @@ body: |
 ...
 ---
 # In a single-block loop, the load to %f4 follows the FMULS of the previous
-# iteration that read it, and is renamed. The FMULS that writes %f6 right
-# after the FADDS of the previous iteration read it is not a load and keeps
-# its register.
+# iteration that read it. That FMULS reads the loaded value itself, so it
+# would read the new register as well and the load keeps its register.
 name: loop_back_edge
 tracksRegLiveness: true
 body: |
@@ -633,8 +636,8 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $f0, $f2, $o0, $o1
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   renamable $f31 = LDFri renamable $o0, 0 :: (load (s32))
-  ; CHECK-NEXT:   renamable $f6 = FMULS renamable $f31, renamable $f2, implicit $fsr
+  ; CHECK-NEXT:   renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f6 = FMULS renamable $f4, renamable $f2, implicit $fsr
   ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f6, implicit $fsr
   ; CHECK-NEXT:   renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
   ; CHECK-NEXT:   BCOND %bb.1, 9, implicit $icc
@@ -661,8 +664,51 @@ body: |
     RETL 8, implicit $f0
 ...
 ---
-# The same loop body split over two blocks. Reads are only tracked across the
-# back edge of a single-block loop, so nothing is renamed.
+# The FMULS reads the loaded value and writes its result to %f4 as well, where
+# the FADDS reads it later. The load follows the FADDS of the previous
+# iteration and is renamed, so that it only follows the earlier FMULS.
+name: loop_register_reused
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: loop_register_reused
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f31 = LDFri renamable $o0, 0 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f4 = FMULS renamable $f31, renamable $f2, implicit $fsr
+  ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
+  ; CHECK-NEXT:   renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+  ; CHECK-NEXT:   BCOND %bb.1, 9, implicit $icc
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   liveins: $f0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   RETL 8, implicit $f0
+  bb.0:
+    successors: %bb.1
+    liveins: $f0, $f2, $o0, $o1
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    liveins: $f0, $f2, $o0, $o1
+    renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+    renamable $f4 = FMULS renamable $f4, renamable $f2, implicit $fsr
+    renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
+    renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc
+
+  bb.2:
+    liveins: $f0
+    RETL 8, implicit $f0
+...
+---
+# The same loop body split over two blocks. The load follows the FADDS at the
+# end of the other block, which read %f6, and not a read of %f4.
 name: two_block_loop
 tracksRegLiveness: true
 body: |
@@ -709,5 +755,199 @@ body: |
 
   bb.3:
     liveins: $f0
+    RETL 8, implicit $f0
+...
+---
+# The load at the top of the loop follows the FDIVS at the end of the block
+# before the loop, which read %f4.
+name: predecessor_read
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: predecessor_read
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $f4, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f2 = FDIVS renamable $f2, renamable $f4, implicit $fsr
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f31 = LDFri renamable $o0, 0 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f6 = FMULS renamable $f31, renamable $f2, implicit $fsr
+  ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f6, implicit $fsr
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+  ; CHECK-NEXT:   BCOND %bb.1, 9, implicit $icc
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   liveins: $f0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   RETL 8, implicit $f0
+  bb.0:
+    successors: %bb.1
+    liveins: $f0, $f2, $f4, $o0, $o1
+    renamable $f2 = FDIVS renamable $f2, renamable $f4, implicit $fsr
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    liveins: $f0, $f2, $o0, $o1
+    renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+    renamable $f6 = FMULS renamable $f4, renamable $f2, implicit $fsr
+    renamable $f0 = FADDS renamable $f0, renamable $f6, implicit $fsr
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc
+
+  bb.2:
+    liveins: $f0
+    RETL 8, implicit $f0
+...
+---
+# Only one of the two predecessors reads %f4. The load is renamed, and not to
+# %f31, which the other predecessor reads.
+name: two_predecessors
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: two_predecessors
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $f4, $f31, $o0, $o1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+  ; CHECK-NEXT:   BCOND %bb.2, 9, implicit $icc
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $f4, $f31, $o0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
+  ; CHECK-NEXT:   BA %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $f4, $f31, $o0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f0 = FADDS renamable $f0, renamable $f31, implicit $fsr
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3:
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f30 = LDFri renamable $o0, 0 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f0 = FMULS renamable $f0, renamable $f30, implicit $fsr
+  ; CHECK-NEXT:   RETL 8, implicit $f0
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $f0, $f2, $f4, $f31, $o0, $o1
+    renamable $o1 = SUBCCri renamable $o1, 1, implicit-def $icc
+    BCOND %bb.2, 9, implicit $icc
+
+  bb.1:
+    successors: %bb.3
+    liveins: $f0, $f2, $f4, $f31, $o0
+    renamable $f0 = FADDS renamable $f0, renamable $f4, implicit $fsr
+    BA %bb.3
+
+  bb.2:
+    successors: %bb.3
+    liveins: $f0, $f2, $f4, $f31, $o0
+    renamable $f0 = FADDS renamable $f0, renamable $f31, implicit $fsr
+
+  bb.3:
+    liveins: $f0, $f2, $o0
+    renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+    renamable $f0 = FMULS renamable $f0, renamable $f4, implicit $fsr
+    RETL 8, implicit $f0
+...
+---
+# The read of %f4 in the predecessor is too far from the load.
+name: predecessor_outside_window
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: predecessor_outside_window
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $f0, $f2, $f4, $o0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f2 = FDIVS renamable $f2, renamable $f4, implicit $fsr
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT:   NOP
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   liveins: $f0, $f2, $o0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+  ; CHECK-NEXT:   renamable $f0 = FMULS renamable $f0, renamable $f4, implicit $fsr
+  ; CHECK-NEXT:   RETL 8, implicit $f0
+  bb.0:
+    successors: %bb.1
+    liveins: $f0, $f2, $f4, $o0
+    renamable $f2 = FDIVS renamable $f2, renamable $f4, implicit $fsr
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+
+  bb.1:
+    liveins: $f0, $f2, $o0
+    renamable $f4 = LDFri renamable $o0, 0 :: (load (s32))
+    renamable $f0 = FMULS renamable $f0, renamable $f4, implicit $fsr
     RETL 8, implicit $f0
 ...
