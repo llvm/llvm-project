@@ -1407,7 +1407,7 @@ void AArch64BtiPac::writePlt(uint8_t *buf, const Symbol &sym,
       {0x30, 0x0a, 0x1f, 0xd7, 0x1f, 0x20, 0x03, 0xd5}, // braa x17, x16; nop
       {0x30, 0x0e, 0x1f, 0xd7, 0x1f, 0x20, 0x03, 0xd5}, // brab x17, x16; nop
   };
-  const uint8_t nopData[] = {0x1f, 0x20, 0x03, 0xd5}; // nop
+  const uint8_t nopData[] = { 0x1f, 0x20, 0x03, 0xd5 }; // nop
 
   // NEEDS_COPY indicates a non-ifunc canonical PLT entry whose address may
   // escape to shared objects. isInIplt indicates a non-preemptible ifunc. Its

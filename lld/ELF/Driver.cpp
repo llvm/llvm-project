@@ -3224,12 +3224,12 @@ static void readSecurityNotes(Ctx &ctx) {
 
   if (ctx.aarch64PauthAbiCoreInfo &&
       ctx.aarch64PauthAbiCoreInfo->versionEncodesKeys()) {
-    uint64_t CodeKey = ctx.aarch64PauthAbiCoreInfo->globalCodeKey();
-    if (CodeKey != 0b00 && CodeKey != 0b01)
-      Err(ctx) << "Global Code Key must be IA or IB";
-    uint64_t DataKey = ctx.aarch64PauthAbiCoreInfo->globalDataKey();
-    if (DataKey != 0b10 && DataKey != 0b11)
-      Err(ctx) << "Global Data Key must be DA or DB";
+    uint64_t codeKey = ctx.aarch64PauthAbiCoreInfo->globalCodeKey();
+    if (codeKey != 0b00 && codeKey != 0b01)
+      Err(ctx) << "global code key must be IA or IB";
+    uint64_t dataKey = ctx.aarch64PauthAbiCoreInfo->globalDataKey();
+    if (dataKey != 0b10 && dataKey != 0b11)
+      Err(ctx) << "global data key must be DA or DB";
   }
 }
 
