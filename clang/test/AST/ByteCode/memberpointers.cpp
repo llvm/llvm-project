@@ -320,3 +320,16 @@ namespace NoDecl {
   struct T : S {};
   void (T::*foo)(void *) = (void (S::*)(void *))(void (T::*)(void *))0;
 }
+
+namespace NoOffsetInMemberPointer {
+#if __cplusplus >= 202302L
+  template <auto V> struct Value {};
+  struct Base {
+    void base();
+  };
+
+  struct Foo : Base {
+    Value<static_cast<void (Foo::*)()>(&Base::base)> base;
+  };
+#endif
+}

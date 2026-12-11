@@ -22,14 +22,11 @@ std::optional<Pointer> MemberPointer::toPointer(const Context &Ctx) const {
   if (!Base.isBlockPointer())
     return std::nullopt;
 
-  if (PtrOffset >= 0) {
-    // If the resulting base would be too small, return nullopt.
-    if (Base.BS.Base < static_cast<unsigned>(PtrOffset))
-      return std::nullopt;
-  }
+  std::optional<Pointer> MaybeCastedBase = getCastedBase(Ctx);
+  if (!MaybeCastedBase)
+    return std::nullopt;
 
-  Pointer CastedBase =
-      (PtrOffset < 0 ? Base.atField(-PtrOffset) : Base.atFieldSub(PtrOffset));
+  Pointer CastedBase = *MaybeCastedBase;
 
   const Record *BaseRecord = CastedBase.getRecord();
   if (!BaseRecord)
@@ -69,6 +66,27 @@ std::optional<Pointer> MemberPointer::toPointer(const Context &Ctx) const {
 
   assert(Offset <= CastedBase.block()->getSize());
   return Pointer(const_cast<Block *>(Base.block()), Offset, Offset);
+}
+
+std::optional<Pointer> MemberPointer::getCastedBase(const Context &Ctx) const {
+  if (!Base.isBlockPointer())
+    return std::nullopt;
+
+  const Record *BaseRecord = Base.getRecord();
+  const CXXRecordDecl *RecordDecl = getRecordDecl();
+
+  if (!RecordDecl || BaseRecord->getDecl() == RecordDecl)
+    return Base;
+
+  if (cast<CXXRecordDecl>(BaseRecord->getDecl())->isDerivedFrom(RecordDecl)) {
+    unsigned Offset = Ctx.collectBaseOffset(RecordDecl, BaseRecord->getDecl());
+    return Base.atField(Offset);
+  }
+
+  unsigned Offset = Ctx.collectBaseOffset(BaseRecord->getDecl(), RecordDecl);
+  if (Offset > Base.getByteOffset())
+    return std::nullopt;
+  return Base.atFieldSub(Offset);
 }
 
 APValue MemberPointer::toAPValue(const ASTContext &ASTCtx) const {

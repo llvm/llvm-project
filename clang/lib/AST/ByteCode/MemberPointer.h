@@ -31,14 +31,12 @@ private:
   /// class (exclusive) to the class type of the member pointer (inclusive).
   /// This a allocated by the InterpState or the Program.
   const CXXRecordDecl **Path = nullptr;
-  int32_t PtrOffset = 0;
   uint8_t PathLength = 0;
 
-  MemberPointer(Pointer Base, const ValueDecl *Dcl, int32_t PtrOffset,
-                uint8_t PathLength = 0, const CXXRecordDecl **Path = nullptr,
-                bool IsDerived = false)
+  MemberPointer(Pointer Base, const ValueDecl *Dcl, uint8_t PathLength = 0,
+                const CXXRecordDecl **Path = nullptr, bool IsDerived = false)
       : Base(Base), DeclAndIsDerivedMember(Dcl, IsDerived), Path(Path),
-        PtrOffset(PtrOffset), PathLength(PathLength) {}
+        PathLength(PathLength) {}
 
 public:
   MemberPointer() = default;
@@ -100,19 +98,9 @@ public:
 
   std::optional<Pointer> toPointer(const Context &Ctx) const;
 
-  bool isBaseCastPossible() const {
-    if (!Base.isBlockPointer())
-      return false;
-    if (PtrOffset < 0)
-      return true;
-    return static_cast<uint64_t>(PtrOffset) <= Base.getByteOffset();
-  }
+  /// Apply the saved base-class cast to the base pointer.
+  std::optional<Pointer> getCastedBase(const Context &Ctx) const;
 
-  Pointer getBase() const {
-    if (PtrOffset < 0)
-      return Base.atField(-PtrOffset);
-    return Base.atFieldSub(PtrOffset);
-  }
   /// Is the base declaration a member function?
   bool isMemberFunctionPointer() const {
     return isa_and_nonnull<CXXMethodDecl>(DeclAndIsDerivedMember.getPointer());
@@ -136,34 +124,33 @@ public:
     return nullptr;
   }
 
-  MemberPointer atInstanceBase(unsigned Offset, uint8_t PathLength = 0,
+  MemberPointer atInstanceBase(uint8_t PathLength = 0,
                                const CXXRecordDecl **Path = nullptr,
                                bool NewIsDerived = false) const {
     if (Base.isZero())
-      return MemberPointer(Base, DeclAndIsDerivedMember.getPointer(), Offset,
+      return MemberPointer(Base, DeclAndIsDerivedMember.getPointer(),
                            PathLength, Path, NewIsDerived);
     return MemberPointer(this->Base, DeclAndIsDerivedMember.getPointer(),
-                         Offset + PtrOffset, PathLength, Path, NewIsDerived);
+                         PathLength, Path, NewIsDerived);
   }
 
   MemberPointer takeInstance(Pointer Instance) const {
     assert(this->Base.isZero());
     return MemberPointer(Instance, DeclAndIsDerivedMember.getPointer(),
-                         this->PtrOffset, PathLength, Path,
-                         DeclAndIsDerivedMember.getInt());
+                         PathLength, Path, DeclAndIsDerivedMember.getInt());
   }
 
   MemberPointer withPath(uint8_t PathLength, const CXXRecordDecl **Path,
                          bool IsDerived) const {
     return MemberPointer(this->Base, DeclAndIsDerivedMember.getPointer(),
-                         PtrOffset, PathLength, Path, IsDerived);
+                         PathLength, Path, IsDerived);
   }
 
   APValue toAPValue(const ASTContext &) const;
 
   void print(llvm::raw_ostream &OS) const {
-    OS << "MemberPtr(" << Base << " " << (const void *)getDecl() << " + "
-       << PtrOffset << ". PathLength: " << getPathLength()
+    OS << "MemberPtr(" << Base << " " << (const void *)getDecl()
+       << ". PathLength: " << getPathLength()
        << ". IsDerived: " << isDerivedMember() << ")";
   }
 

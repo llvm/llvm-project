@@ -259,11 +259,9 @@ bool InvalidDeclRef(InterpState &S, CodePtr OpPC, const DeclRefExpr *DR,
                     bool InitializerFailed);
 
 /// DerivedToBaseMemberPointer
-bool CastMemberPtrBasePop(InterpState &S, int32_t Off,
-                          const RecordDecl *BaseDecl);
+bool CastMemberPtrBasePop(InterpState &S, const RecordDecl *BaseDecl);
 /// BaseToDerivedMemberPointer
-bool CastMemberPtrDerivedPop(InterpState &S, int32_t Off,
-                             const RecordDecl *BaseDecl);
+bool CastMemberPtrDerivedPop(InterpState &S, const RecordDecl *BaseDecl);
 enum class ArithOp { Add, Sub };
 
 //===----------------------------------------------------------------------===//
