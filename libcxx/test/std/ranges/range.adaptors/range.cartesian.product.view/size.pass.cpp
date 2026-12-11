@@ -56,6 +56,12 @@ struct NonConstSizedView : std::ranges::view_base {
 };
 static_assert(std::ranges::sized_range<NonConstSizedView>);
 static_assert(!std::ranges::range<const NonConstSizedView>);
+static_assert(HasSize<std::ranges::cartesian_product_view<NonConstSizedView>>);
+static_assert(!HasSize<const std::ranges::cartesian_product_view<NonConstSizedView>>);
+
+// check that a single non-const-only-sized member makes the const size() disappear even when First is fine.
+static_assert(HasSize<std::ranges::cartesian_product_view<SizeTypeView, NonConstSizedView>>);
+static_assert(!HasSize<const std::ranges::cartesian_product_view<SizeTypeView, NonConstSizedView>>);
 
 constexpr bool test() {
   { // example from cppreference
