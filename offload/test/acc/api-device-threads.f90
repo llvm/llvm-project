@@ -27,6 +27,7 @@ program t
 
   call libacctarget_init_all_devices()
 
+  call test_inherit()
   call test_device_num()
   call test_device_type()
 
@@ -34,6 +35,51 @@ program t
   print '(A)', 'PASS'
 
 contains
+
+  ! Check that newly spawned thread inherit the initial thread's device selection.
+  subroutine test_inherit()
+    use omp_lib
+    integer(acc_device_kind) :: num_type, sel_type, def
+    integer :: i, n
+
+    ! The first type with two devices, whose last device is selected, and a type
+    ! with devices that is not the default one, which is selected as the device
+    ! type. The type that is current at the start is the default one.
+    def = acc_get_device_type()
+    num_type = acc_device_none
+    sel_type = acc_device_none
+    n = 0
+    do i = 1, size(all_types)
+      if (acc_get_num_devices(all_types(i)) >= 2 .and. &
+          num_type == acc_device_none) then
+        num_type = all_types(i)
+        n = acc_get_num_devices(all_types(i))
+      end if
+      if (acc_get_num_devices(all_types(i)) > 0 .and. &
+          all_types(i) /= def .and. sel_type == acc_device_none) &
+        sel_type = all_types(i)
+    end do
+    if (num_type == acc_device_none .and. sel_type == acc_device_none) then
+      print '(A)', 'SKIP: inheriting needs a type with two devices or two types'
+      return
+    end if
+
+    if (num_type /= acc_device_none) call acc_set_device_num(n - 1, num_type)
+    if (sel_type /= acc_device_none) call acc_set_device_type(sel_type)
+
+    !$omp parallel num_threads(2)
+    !$omp critical
+    if (num_type /= acc_device_none) &
+      call expect('device number is inherited', &
+                  acc_get_device_num(num_type) == n - 1)
+    if (sel_type /= acc_device_none) &
+      call expect('device type is inherited', acc_get_device_type() == sel_type)
+    !$omp end critical
+    !$omp end parallel
+
+    if (num_type /= acc_device_none) call acc_set_device_num(0, num_type)
+    call acc_set_device_type(acc_device_default)
+  end subroutine
 
   ! The first thread selects the first device of the first device type that has
   ! at least two devices, and the second thread the second one.
