@@ -580,8 +580,6 @@ public:
   // Binding values to regions.
   //===-------------------------------------------------------------------===//
   RegionBindingsRef invalidateGlobalRegion(MemRegion::Kind K,
-                                           ConstCFGElementRef Elem,
-                                           unsigned Count, const StackFrame *SF,
                                            RegionBindingsRef B,
                                            InvalidatedRegions *Invalidated);
 
@@ -1436,9 +1434,7 @@ bool InvalidateRegionsWorker::includeEntireMemorySpace(const MemRegion *Base) {
 }
 
 RegionBindingsRef RegionStoreManager::invalidateGlobalRegion(
-    MemRegion::Kind K, ConstCFGElementRef Elem, unsigned Count,
-    const StackFrame *SF, RegionBindingsRef B,
-    InvalidatedRegions *Invalidated) {
+    MemRegion::Kind K, RegionBindingsRef B, InvalidatedRegions *Invalidated) {
   // Bind the globals memory space to a new symbol that we will use to derive
   // the bindings for all globals.
   const GlobalsSpaceRegion *GS = MRMgr.getGlobalsRegion(K);
@@ -1514,12 +1510,10 @@ StoreRef RegionStoreManager::invalidateRegions(
   // TODO: This could possibly be more precise with modules.
   switch (GlobalsFilter) {
   case GFK_All:
-    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, Elem,
-                               Count, SF, B, Invalidated);
+    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, B, Invalidated);
     [[fallthrough]];
   case GFK_SystemOnly:
-    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, Elem,
-                               Count, SF, B, Invalidated);
+    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, B, Invalidated);
     [[fallthrough]];
   case GFK_None:
     break;
