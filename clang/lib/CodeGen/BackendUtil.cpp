@@ -1438,7 +1438,10 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
           /*ModuleMap=*/nullptr, Conf.CodeGenOnly, /*BitcodeLibFuncs=*/{},
           /*IRAddStream=*/nullptr, CGOpts.CmdArgs, FS)) {
     handleAllErrors(std::move(E), [&](ErrorInfoBase &EIB) {
-      errs() << "Error running ThinLTO backend: " << EIB.message() << '\n';
+      // Fail the compilation: otherwise the output is an empty object file.
+      Diags.Report(Diags.getCustomDiagID(DiagnosticsEngine::Error,
+                                         "Error running ThinLTO backend: %0"))
+          << EIB.message();
     });
   }
 }

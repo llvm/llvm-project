@@ -16,10 +16,10 @@
 
 ; Overlay of the index only, the import is still missing.
 ; RUN: echo "{'version': 0, 'use-external-names': false, 'roots': [{'type': 'file', 'name': '%/t/orig/all.thinlto.bc', 'external-contents': '%/t/remote/all.thinlto.bc'}]}" > %t/one-file.yaml
-; RUN: %clang -target x86_64-unknown-linux-gnu -O2 -c %t/remote/1.o \
+; RUN: not %clang -target x86_64-unknown-linux-gnu -O2 -c %t/remote/1.o \
 ; RUN:   -fthinlto-index=%t/orig/all.thinlto.bc -vfsoverlay %t/one-file.yaml \
 ; RUN:   -o %t/one-file.o 2>&1 | FileCheck %s --check-prefix=CHECK-ONE
-; CHECK-ONE: Error loading imported file
+; CHECK-ONE: error: Error running ThinLTO backend: Error loading imported file
 
 ; Remap the directory so f2 is imported and f1 stays for either external names.
 ; The sample profile is read through the same overlay.
