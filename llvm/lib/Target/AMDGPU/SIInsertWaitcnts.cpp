@@ -3423,8 +3423,10 @@ bool SIInsertWaitcnts::checkSmemPrefetch(MachineInstr &MI, bool InHeader,
   // this pass; conservatively stop at them rather than predict the result.
   if (MI.getOpcode() == AMDGPU::S_WAIT_KMCNT)
     return MI.getOperand(0).getImm() != 0;
+  // Branches (including unconditional ones, which are barriers) only end the
+  // block; eligible successors are scanned separately.
   if (isWaitInstr(MI) || MI.isCall() || MI.isInlineAsm() ||
-      MI.hasUnmodeledSideEffects() || MI.isBarrier())
+      MI.hasUnmodeledSideEffects() || (MI.isBarrier() && !MI.isBranch()))
     return false;
 
   HWEvents Events = AMDGPU::getEventsFor(MI, ST, IsExpertMode, TgSplit);
