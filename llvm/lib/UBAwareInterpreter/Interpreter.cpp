@@ -847,18 +847,22 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     GEPNoWrapFlags NW = GEPNoWrapFlags::none();
 
     AnyValue AccumulatedOffset = AnyValue::poison();
-    APInt Scale(IndexBitWidth, 1);
-    AnyValue OffsetAddr = Ctx.computeScaledPtrAdd(
-        Ptr, Context::canonicalizeIndex(Offset, IndexBitWidth, NW), Scale, NW,
-        AccumulatedOffset);
+    AnyValue OffsetAddr =
+        Offset.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Offset.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
 
     AnyValue Loaded =
         load(OffsetAddr, Align(4), Type::getInt32Ty(CB.getContext()),
              /*NoUndef=*/false);
 
-    return Ctx.computeScaledPtrAdd(
-        Ptr, Context::canonicalizeIndex(Loaded, IndexBitWidth, NW), Scale, NW,
-        AccumulatedOffset);
+    return Loaded.isInteger()
+               ? Ctx.computePtrAdd(
+                     Ptr, Loaded.asInteger().sextOrTrunc(IndexBitWidth), NW,
+                     AccumulatedOffset)
+               : AnyValue::poison();
   }
 
   /// Returns the oracle function if \p CB is an llvm.speculative.load in
