@@ -4,10 +4,10 @@
 
 ; Each iteration loads the value used by the next iteration with a scalar load,
 ; and uses the value loaded by the previous iteration (or, in the first
-; iteration, by the preheader). The preheader's scalar load is waited for in the
-; preheader: otherwise the loop header merges it into every iteration, and its
-; use waits for zero after the loop's own scalar load has been issued, i.e. each
-; iteration waits for the next iteration's load.
+; iteration, by the preheader). On GFX12, the use of the preheader's scalar load
+; waits for kmcnt(0) inside the loop, after the loop's own scalar load has been
+; issued, i.e. each iteration waits for the next iteration's load. Ideally, the
+; preheader's load should be waited for in the preheader instead.
 define amdgpu_kernel void @smem_prefetch_next_iteration(ptr addrspace(1) noalias readonly %offs, ptr addrspace(3) %lds, i32 %n, i32 %nsteps, ptr addrspace(1) noalias %out) {
 ;
 ;

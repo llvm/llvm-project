@@ -5,7 +5,8 @@
 # with another scalar load issued in the header. Scalar loads may
 # complete out of order, so an access to $sgpr0 inside the loop needs
 # kmcnt(0). If the loop's load is outstanding at that point, that wait drains
-# it on every iteration; flush kmcnt in the preheader instead.
+# it on every iteration; ideally, kmcnt should be flushed in the preheader
+# instead.
 
 # Single-block loop: the next value is loaded before the current one is used.
 ---
@@ -50,9 +51,6 @@ body: |
     S_ENDPGM 0
 ...
 
-# A 64-bit load defines two register units; the current-value use reads the
-# high half. The prefetched value is consumed by arithmetic in the latch,
-# rather than a copy.
 # The loop's load is issued before a branch and $sgpr0 is used on one side of
 # it, so the load is outstanding at the use on that path.
 ---
@@ -133,7 +131,8 @@ body: |
 ...
 
 # Same as above, but the header ends in an explicit unconditional branch.
-# The branch is a barrier, but only ends the header; still flush.
+# The branch is a barrier, but only ends the header; it should not prevent a
+# preheader flush.
 ---
 name: explicit_header_branch
 tracksRegLiveness: true
@@ -263,7 +262,6 @@ body: |
     S_ENDPGM 0
 ...
 
-# No scalar load in the loop: nothing to protect, no preheader flush.
 # $sgpr0 is used before the loop's load is issued; that wait drains nothing
 # issued in this iteration. No preheader flush.
 ---
@@ -309,10 +307,6 @@ body: |
     S_ENDPGM 0
 ...
 
-# Overwriting $sgpr0 before the loop's load needs the (WAW) wait, which drains
-# nothing issued in this iteration. No preheader flush.
-# The same instruction reads the loop's load and $sgpr0; one wait drains both.
-# No preheader flush.
 # An existing kmcnt wait between the loop's load and the use already drains
 # both. No preheader flush.
 ---
