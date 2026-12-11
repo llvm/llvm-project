@@ -6368,12 +6368,12 @@ void createLLVMFuncOpIfNotExist(mlir::ConversionPatternRewriter &rewriter,
                                 mlir::Operation *srcOp, llvm::StringRef fnName,
                                 mlir::Type fnTy, mlir::ArrayAttr argAttrs,
                                 mlir::ArrayAttr resAttrs) {
-  mlir::ModuleOp modOp = srcOp->getParentOfType<mlir::ModuleOp>();
+  mlir::Operation *symTabOp = mlir::SymbolTable::getNearestSymbolTable(srcOp);
   mlir::Operation *sourceSymbol = symbolTables.lookupSymbolIn(
-      modOp, mlir::StringAttr::get(fnTy.getContext(), fnName));
+      symTabOp, mlir::StringAttr::get(fnTy.getContext(), fnName));
   if (!sourceSymbol) {
     mlir::OpBuilder::InsertionGuard guard(rewriter);
-    auto enclosingFnOp = srcOp->getParentOfType<mlir::LLVM::LLVMFuncOp>();
+    auto enclosingFnOp = srcOp->getParentOfType<mlir::FunctionOpInterface>();
     rewriter.setInsertionPoint(enclosingFnOp);
     auto fn =
         mlir::LLVM::LLVMFuncOp::create(rewriter, srcOp->getLoc(), fnName, fnTy);
@@ -6382,7 +6382,7 @@ void createLLVMFuncOpIfNotExist(mlir::ConversionPatternRewriter &rewriter,
     if (resAttrs)
       fn.setResAttrsAttr(resAttrs);
     // Update the symbol table.
-    symbolTables.getSymbolTable(fn->getParentOp()).insert(fn);
+    symbolTables.getSymbolTable(symTabOp).insert(fn);
   }
 }
 
