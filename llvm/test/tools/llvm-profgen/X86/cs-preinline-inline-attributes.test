@@ -18,21 +18,17 @@
 ; NOATTR-NEXT:  10: _ZL3ordi.__uniq.{{[0-9]+}}:6
 ; NOATTR:        !Attributes: 3
 
-; By default ni stays a call and its profile is marked noinline (16), and ai is
-; marked always_inline (8 + inlined 3).
+; By default ni stays a call. The attributes are not written to the profile.
 ; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/cs-preinline-inline-attributes.perfscript --binary=%S/Inputs/cs-preinline-inline-attributes.perfbin --output=%t --profile-summary-cold-count=0
-; RUN: FileCheck %s --input-file %t --check-prefix=ATTR
+; RUN: FileCheck %s --input-file %t --check-prefix=ATTR --implicit-check-not="!Attributes: 11" --implicit-check-not="!Attributes: 16"
 
 ; ATTR:      main:4222:0
 ; ATTR:       7: 22 ni:22
 ; ATTR:       5: _ZL2aii.__uniq.{{[0-9]+}}:3996
-; ATTR:        !Attributes: 11
+; ATTR:        !Attributes: 3
 ; ATTR-NEXT:  10: _ZL3ordi.__uniq.{{[0-9]+}}:6
 ; ATTR:        !Attributes: 3
 ; ATTR:      ni:22:22
-; ATTR-NEXT:  1: 22
-; ATTR-NEXT:  !CFGChecksum:
-; ATTR-NEXT:  !Attributes: 16
 
 ; With no size budget and a size threshold of 1 byte, ai is still inlined, since
 ; the compiler inlines it anyway: neither the exhausted budget nor shouldInline()
@@ -45,7 +41,7 @@
 ; NOBUDGET-ATTR:      main:4222:0
 ; NOBUDGET-ATTR:       10: 6 _ZL3ordi.__uniq.{{[0-9]+}}:6
 ; NOBUDGET-ATTR:       5: _ZL2aii.__uniq.{{[0-9]+}}:3996
-; NOBUDGET-ATTR:        !Attributes: 11
+; NOBUDGET-ATTR:        !Attributes: 3
 ; NOBUDGET-ATTR:      _ZL3ordi.__uniq.{{[0-9]+}}:6:6
 
 ; NOBUDGET-NOATTR:      _ZL2aii.__uniq.{{[0-9]+}}:3996:34
@@ -66,7 +62,7 @@
 
 ; NOBUDGET-COLD:      main:4192:0
 ; NOBUDGET-COLD:       5: _ZL2aii.__uniq.{{[0-9]+}}:3966
-; NOBUDGET-COLD:        !Attributes: 11
+; NOBUDGET-COLD:        !Attributes: 3
 ; NOBUDGET-COLD:      ni:22:22
 ; NOBUDGET-COLD:      _ZL3ordi.__uniq.{{[0-9]+}}:6:6
 
@@ -77,6 +73,16 @@
 ; RUN: FileCheck %s --input-file %t --check-prefix=FREE
 ; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/cs-preinline-inline-attributes.perfscript --binary=%S/Inputs/cs-preinline-inline-attributes.perfbin --output=%t --profile-summary-cold-count=0 --sample-profile-inline-limit-min=250 --sample-profile-inline-limit-max=250 --preinliner-charge-always-inline-size
 ; RUN: FileCheck %s --input-file %t --check-prefix=CHARGED
+
+; This applies to -csspgo-replay-preinline too. The binary inlined ai and ord.
+; ai costs no budget, so ord is replayed. When ai's size is charged, ai uses the
+; budget up and ord is not replayed. With no budget, ai is still replayed.
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/cs-preinline-inline-attributes.perfscript --binary=%S/Inputs/cs-preinline-inline-attributes.perfbin --output=%t --profile-summary-cold-count=0 --sample-profile-inline-limit-min=250 --sample-profile-inline-limit-max=250 --csspgo-replay-preinline
+; RUN: FileCheck %s --input-file %t --check-prefix=FREE
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/cs-preinline-inline-attributes.perfscript --binary=%S/Inputs/cs-preinline-inline-attributes.perfbin --output=%t --profile-summary-cold-count=0 --sample-profile-inline-limit-min=250 --sample-profile-inline-limit-max=250 --csspgo-replay-preinline --preinliner-charge-always-inline-size
+; RUN: FileCheck %s --input-file %t --check-prefix=CHARGED
+; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/cs-preinline-inline-attributes.perfscript --binary=%S/Inputs/cs-preinline-inline-attributes.perfbin --output=%t --profile-summary-cold-count=0 --sample-profile-inline-limit-min=0 --sample-profile-inline-limit-max=0 --csspgo-replay-preinline
+; RUN: FileCheck %s --input-file %t --check-prefix=NOBUDGET-ATTR
 
 ; FREE:      main:4222:0
 ; FREE:       5: _ZL2aii.__uniq.{{[0-9]+}}:3996

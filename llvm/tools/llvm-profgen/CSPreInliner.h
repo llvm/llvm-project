@@ -10,6 +10,7 @@
 #define LLVM_TOOLS_LLVM_PROFGEN_PGOINLINEADVISOR_H
 
 #include "ProfiledBinary.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ProfileData/ProfileCommon.h"
 #include "llvm/ProfileData/SampleProf.h"
@@ -81,10 +82,14 @@ private:
   void processFunction(FunctionId Name);
   bool shouldInline(ProfiledInlineCandidate &Candidate);
   uint32_t getFuncSize(const ContextTrieNode *ContextNode);
+  bool hasInlineAttribute(const FunctionSamples *Samples,
+                          PseudoProbeDescAttributes Attribute) const;
   bool UseContextCost;
   SampleContextTracker &ContextTracker;
   ProfiledBinary &Binary;
   ProfileSummary *Summary;
+  // PseudoProbeDescAttributes of each function, from the probe descriptors.
+  DenseMap<FunctionId, uint8_t> FuncInlineAttributes;
 };
 
 } // end namespace sampleprof

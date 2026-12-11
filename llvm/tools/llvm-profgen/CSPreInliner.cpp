@@ -165,6 +165,12 @@ uint32_t CSPreInliner::getFuncSize(const ContextTrieNode *ContextNode) {
   return ContextNode->getFunctionSamples()->getBodySamples().size();
 }
 
+bool CSPreInliner::hasInlineAttribute(
+    const FunctionSamples *Samples, PseudoProbeDescAttributes Attribute) const {
+  auto It = FuncInlineAttributes.find(Samples->getFunction());
+  return It != FuncInlineAttributes.end() && (It->second & (uint8_t)Attribute);
+}
+
 bool CSPreInliner::shouldInline(ProfiledInlineCandidate &Candidate) {
   bool WasInlined =
       Candidate.CalleeSamples->getContext().hasAttribute(ContextWasInlined);
@@ -173,13 +179,15 @@ bool CSPreInliner::shouldInline(ProfiledInlineCandidate &Candidate) {
   if (SamplePreInlineReplay)
     return WasInlined;
 
-  if (Candidate.CalleeSamples->getContext().hasAttribute(ContextNoInline)) {
+  if (hasInlineAttribute(Candidate.CalleeSamples,
+                         PseudoProbeDescAttributes::NoInline)) {
     ++PreInlNumCSNotInlinedNoInline;
     LLVM_DEBUG(dbgs() << "  Noinline attribute for: "
                       << Candidate.CalleeSamples->getFunction() << "\n");
     return false;
   }
-  if (Candidate.CalleeSamples->getContext().hasAttribute(ContextAlwaysInline)) {
+  if (hasInlineAttribute(Candidate.CalleeSamples,
+                         PseudoProbeDescAttributes::AlwaysInline)) {
     ++PreInlNumCSInlinedAlwaysInline;
     LLVM_DEBUG(dbgs() << "  AlwaysInline attribute for: "
                       << Candidate.CalleeSamples->getFunction() << "\n");
@@ -246,10 +254,14 @@ void CSPreInliner::processFunction(const FunctionId Name) {
   while (!CQueue.empty()) {
     ProfiledInlineCandidate Candidate = CQueue.top();
     CQueue.pop();
-    // Inlines always_inline callees regardless of the budget.
+    // Inlines always_inline callees regardless of the budget, and they cost no
+    // budget unless -preinliner-charge-always-inline-size is on. This applies
+    // to -csspgo-replay-preinline too: the always_inline callees that the
+    // binary inlined are replayed also after the budget is spent, and they do
+    // not push out the other callees that the binary inlined.
     if (FuncFinalSize >= SizeLimit &&
-        !Candidate.CalleeSamples->getContext().hasAttribute(
-            ContextAlwaysInline)) {
+        !hasInlineAttribute(Candidate.CalleeSamples,
+                            PseudoProbeDescAttributes::AlwaysInline)) {
       OverBudget.push_back(Candidate);
       continue;
     }
@@ -261,8 +273,8 @@ void CSPreInliner::processFunction(const FunctionId Name) {
       ContextTracker.markContextSamplesInlined(Candidate.CalleeSamples);
       Candidate.CalleeSamples->getContext().setAttribute(
           ContextShouldBeInlined);
-      bool IsAlwaysInline = Candidate.CalleeSamples->getContext().hasAttribute(
-          ContextAlwaysInline);
+      bool IsAlwaysInline = hasInlineAttribute(
+          Candidate.CalleeSamples, PseudoProbeDescAttributes::AlwaysInline);
       if (ChargeAlwaysInlineSize || !IsAlwaysInline)
         FuncFinalSize += Candidate.SizeCost;
       getInlineCandidates(CQueue, Candidate.CalleeSamples);
@@ -326,26 +338,14 @@ void CSPreInliner::run() {
 
   LLVM_DEBUG(printProfileNames(ContextTracker, true));
 
-  // Stamp always_inline/noinline attributes from pseudo probe descriptors
-  // onto the corresponding FunctionSamples' contexts. A binary without
-  // pseudo probes has no descriptors, so nothing is stamped.
+  // Record the always_inline/noinline attributes from the pseudo probe
+  // descriptors. They stay in memory and are not written to the profile. A
+  // binary without pseudo probes has no descriptors, so nothing is recorded.
   if (CSPreinlUseInlineAttributes) {
-    auto &FuncProfiles = ContextTracker.getFuncToCtxtProfiles();
-    for (const MCPseudoProbeFuncDesc &FuncDesc : Binary.getGUID2FuncDescMap()) {
-      if (!FuncDesc.Attributes)
-        continue;
-      uint32_t CtxAttr = 0;
-      if (FuncDesc.Attributes &
-          (uint8_t)PseudoProbeDescAttributes::AlwaysInline)
-        CtxAttr |= ContextAlwaysInline;
-      if (FuncDesc.Attributes & (uint8_t)PseudoProbeDescAttributes::NoInline)
-        CtxAttr |= ContextNoInline;
-      FunctionId FuncId(FunctionSamples::getCanonicalFnName(FuncDesc.FuncName));
-      auto It = FuncProfiles.find(FuncId);
-      if (It != FuncProfiles.end())
-        for (auto *FSamples : It->second)
-          FSamples->getContext().setAttribute((ContextAttributeMask)CtxAttr);
-    }
+    for (const MCPseudoProbeFuncDesc &FuncDesc : Binary.getGUID2FuncDescMap())
+      if (FuncDesc.Attributes)
+        FuncInlineAttributes[FunctionId(FunctionSamples::getCanonicalFnName(
+            FuncDesc.FuncName))] |= FuncDesc.Attributes;
   }
   // Execute global pre-inliner to estimate a global top-down inline
   // decision and merge profiles accordingly. This helps with profile
