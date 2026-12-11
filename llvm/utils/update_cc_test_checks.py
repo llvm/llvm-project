@@ -264,12 +264,6 @@ def config():
     )
     # Keep this order: it is the order of the options in UTC_ARGS notes.
     cir.add_arguments(parser)
-    parser.add_argument(
-        "--normalize-local-names",
-        action="store_true",
-        help="Drop the entry label and renumber local values before generating "
-        "checks, so that IR from different pipelines can share CHECK lines",
-    )
     parser.add_argument("tests", nargs="+")
     args = common.parse_commandline_args(parser)
     infer_dependent_args(args)
@@ -335,8 +329,6 @@ def get_function_body(builder, args, clang_args, prefixes, raw_tool_output):
         )
         builder.processed_prefixes(label_prefixes)
     elif "-emit-llvm" in clang_args:
-        if args.normalize_local_names:
-            raw_tool_output = common.normalize_local_names(raw_tool_output)
         builder.process_run_line(
             common.OPT_FUNCTION_RE, common.scrub_body, raw_tool_output, prefixes
         )
@@ -475,8 +467,6 @@ def update_test(ti: common.TestInfo):
             return cir_func_dict, cir_ginfo
         return func_dict, ginfo
 
-    # Normalized IR drops lines from the real output, which rules out -NEXT.
-    is_filtered = builder.is_filtered() or ti.args.normalize_local_names
     # Global checks only exist for LLVM IR. Keeps non-FileChecked RUN lines.
     global_run_list = [i for i in run_list if not cir.emits_cir(i[1][0].args)]
     global_vars_seen_dict = {}
@@ -517,7 +507,7 @@ def update_test(ti: common.TestInfo):
                 ginfo,
                 global_vars_seen_dict,
                 global_tbaa_records_for_prefixes,
-                is_filtered=is_filtered,
+                is_filtered=builder.is_filtered(),
             )
 
         if ti.args.check_globals != "none":
@@ -620,7 +610,7 @@ def update_test(ti: common.TestInfo):
                                     group_ginfo,
                                     global_vars_seen_dict,
                                     global_tbaa_records_for_prefixes,
-                                    is_filtered=is_filtered,
+                                    is_filtered=builder.is_filtered(),
                                 )
                             )
                         if line.rstrip("\n") == "//":
