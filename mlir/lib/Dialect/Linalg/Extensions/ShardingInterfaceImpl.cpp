@@ -30,6 +30,7 @@
 #include "mlir/IR/Value.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include <numeric>
 #include <optional>
@@ -312,6 +313,96 @@ struct StructuredOpShardingInterface
     return success();
   }
 };
+struct SoftmaxShardingInterface
+    : public shard::ShardingInterface::ExternalModel<SoftmaxShardingInterface,
+                                                     SoftmaxOp> {
+  SmallVector<utils::IteratorType> getLoopIteratorTypes(Operation *op) const {
+    return cast<SoftmaxOp>(op).getLoopIteratorTypes();
+  }
+
+  SmallVector<ReductionKind> getReductionLoopIteratorKinds(Operation *) const {
+    return {ReductionKind::Generic};
+  }
+
+  SmallVector<AffineMap> getIndexingMaps(Operation *op) const {
+    auto softmax = cast<SoftmaxOp>(op);
+    AffineMap identity = AffineMap::getMultiDimIdentityMap(
+        softmax.getInputOperandRank(), op->getContext());
+    return SmallVector<AffineMap>(op->getNumOperands() + op->getNumResults(),
+                                  identity);
+  }
+
+  FailureOr<shard::ShardingOption>
+  getShardingOption(Operation *op, ArrayRef<Sharding> operandShardings,
+                    ArrayRef<Sharding> resultShardings) const {
+    auto dimension = cast<SoftmaxOp>(op).getDimension();
+    // Preserve parallel splits and let Shard reshard edges that split the
+    // normalization axis, which Softmax needs in full on each rank.
+    auto clearNormalizationSplit = [&](const Sharding &sharding) {
+      if (!hasSplitOnDimension(sharding, dimension))
+        return sharding;
+      SmallVector<shard::GridAxesAttr> splitAxes(sharding.getSplitAxes());
+      splitAxes[dimension] = shard::GridAxesAttr::get(op->getContext(), {});
+      while (!splitAxes.empty() && splitAxes.back().empty())
+        splitAxes.pop_back();
+      return Sharding::get(sharding.getGridAttr(), splitAxes);
+    };
+    auto operands =
+        llvm::map_to_vector(operandShardings, clearNormalizationSplit);
+    auto results =
+        llvm::map_to_vector(resultShardings, clearNormalizationSplit);
+    FailureOr<shard::ShardingOption> option =
+        shard::detail::defaultGetShardingOption(op, operands, results);
+    if (failed(option))
+      return failure();
+
+    // A layout whose only split was on the normalization axis still supplies
+    // a grid, even if there are no remaining splits to infer it from.
+    for (const Sharding &sharding :
+         llvm::concat<const Sharding>(operandShardings, resultShardings)) {
+      if (!sharding)
+        continue;
+      if (option->grid && option->grid != sharding.getGridAttr())
+        return failure();
+      option->grid = sharding.getGridAttr();
+    }
+    option->empty = !option->grid;
+    return option;
+  }
+
+  LogicalResult partition(Operation *op, ArrayRef<Value> partitionedOperands,
+                          ArrayRef<Sharding> operandShardings,
+                          ArrayRef<Sharding> resultShardings,
+                          IRMapping &partitionMap,
+                          SymbolTableCollection &symbolTable,
+                          OpBuilder &builder) const {
+    auto dimension = cast<SoftmaxOp>(op).getDimension();
+    auto shardings =
+        llvm::concat<const Sharding>(operandShardings, resultShardings);
+    if (llvm::any_of(shardings, [&](const Sharding &sharding) {
+          return hasSplitOnDimension(sharding, dimension);
+        }))
+      return op->emitOpError(
+          "requires the normalization dimension to be unsharded");
+    if (!resultShardings.empty() &&
+        llvm::any_of(operandShardings, [&](const Sharding &sharding) {
+          return sharding != resultShardings.front();
+        }))
+      return op->emitOpError("requires matching operand and result shardings");
+    partitionTriviallyShardableOperation(*op, partitionedOperands,
+                                         operandShardings, resultShardings,
+                                         partitionMap, symbolTable, builder);
+    return success();
+  }
+
+private:
+  static bool hasSplitOnDimension(const Sharding &sharding,
+                                  uint64_t dimension) {
+    auto splitAxes = sharding.getSplitAxes();
+    return dimension < splitAxes.size() && !splitAxes[dimension].empty();
+  }
+};
+
 } // namespace
 
 template <typename OpType>
@@ -334,6 +425,7 @@ void registerShardingInterfaceExternalModels(DialectRegistry &registry) {
     for (StringRef name : registry.getRegisteredDialectNames())
       ctx->getOrLoadDialect(name);
 
+    SoftmaxOp::attachInterface<SoftmaxShardingInterface>(*ctx);
     registerOne<linalg::GenericOp>(ctx);
     registerAll<
 #define GET_OP_LIST
