@@ -16906,6 +16906,8 @@ static bool isOverflowingIntegerType(ASTContext &Ctx, QualType T) {
 ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
                                       UnaryOperatorKind Opc, Expr *InputExpr,
                                       bool IsAfterAmp) {
+  if (Opc == UO_Rel || Opc == UO_Drp)
+    return BuildSafeCxxRelocation(OpLoc, InputExpr, Opc == UO_Drp);
   ExprResult Input = InputExpr;
   ExprValueKind VK = VK_PRValue;
   ExprObjectKind OK = OK_Ordinary;
@@ -16969,6 +16971,9 @@ ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
           CheckIndirectionOperand(*this, Input.get(), VK, OpLoc, IsAfterAmp);
       break;
     }
+    case UO_Rel:
+    case UO_Drp:
+      llvm_unreachable("relocation is built by BuildSafeCxxRelocation");
     case UO_Borrow:
     case UO_BorrowConst:
       resultType = CheckBorrowOperand(Input, OpLoc,

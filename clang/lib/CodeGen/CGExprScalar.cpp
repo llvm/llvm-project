@@ -732,6 +732,18 @@ public:
   Value *VisitUnaryBorrowConst(const UnaryOperator *E) {
     return EmitLValue(E->getSubExpr()).getPointer(CGF);
   }
+  // Relocating a scalar reads it. Ending its lifetime needs no code.
+  Value *VisitUnaryRel(const UnaryOperator *E) {
+    return EmitLoadOfLValue(E->getSubExpr());
+  }
+  // Dropping a place destroys it now, and its destructor must then be
+  // skipped at the end of its scope; that needs drop flags. A trivially
+  // destructible place needs no code.
+  Value *VisitUnaryDrp(const UnaryOperator *E) {
+    if (E->getSubExpr()->getType().isDestructedType())
+      CGF.CGM.ErrorUnsupported(E, "drop of a type with a non-trivial destructor");
+    return nullptr;
+  }
   Value *VisitUnaryDeref(const UnaryOperator *E) {
     if (E->getType()->isVoidType())
       return Visit(E->getSubExpr()); // the actual value should be unused

@@ -128,6 +128,9 @@ public:
   ComplexPairTy VisitUnaryCoawait(const UnaryOperator *E) {
     return Visit(E->getSubExpr());
   }
+  ComplexPairTy VisitUnaryRel(const UnaryOperator *E) {
+    return EmitLoadOfLValue(E->getSubExpr());
+  }
 
   ComplexPairTy emitConstant(const CodeGenFunction::ConstantEmission &Constant,
                              Expr *E) {

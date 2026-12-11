@@ -910,6 +910,15 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
   }
   case UO_Extension:
     return lower(Sub);
+  case UO_Rel:
+    // Relocation moves the place out, leaving it uninitialized.
+    return finishPrvalue(
+        UO, useOf(Operand::move(toPlace(lower(Sub), Sub)), UO));
+  case UO_Drp:
+    // Its destructor runs now; the place is uninitialized afterwards.
+    emitPlaceStatement(Statement::Drop, toPlace(lower(Sub), Sub),
+                       UO->getExprLoc(), UO);
+    return Value();
   case UO_Real:
   case UO_Imag:
   case UO_Coawait:

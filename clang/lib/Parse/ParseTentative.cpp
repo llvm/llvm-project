@@ -1121,8 +1121,10 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
   };
   switch (Tok.getKind()) {
   case tok::identifier: {
-    // Safe C++: the keywords 'mut' and 'addr' start an expression.
-    if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword())
+    // Safe C++: the keywords 'mut', 'addr', 'rel' and 'drp' start an
+    // expression.
+    if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword() ||
+        isSafeCxxRelocationKeyword())
       return TPResult::False;
 
     if (GetLookAheadToken(1).is(tok::ellipsis) &&

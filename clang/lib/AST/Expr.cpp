@@ -2717,6 +2717,8 @@ bool Expr::isUnusedResultAWarning(const Expr *&WarnE, SourceLocation &Loc,
     case UO_PostDec:
     case UO_PreInc:
     case UO_PreDec:                 // ++/--
+    case UO_Rel:                    // ends the operand's lifetime
+    case UO_Drp:
       return false;  // Not a warning.
     case UO_Real:
     case UO_Imag:
@@ -3886,7 +3888,10 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
     break;
 
   case UnaryOperatorClass:
-    if (cast<UnaryOperator>(this)->isIncrementDecrementOp())
+    // Relocating or dropping a place ends it.
+    if (cast<UnaryOperator>(this)->isIncrementDecrementOp() ||
+        cast<UnaryOperator>(this)->getOpcode() == UO_Rel ||
+        cast<UnaryOperator>(this)->getOpcode() == UO_Drp)
       return true;
     break;
 

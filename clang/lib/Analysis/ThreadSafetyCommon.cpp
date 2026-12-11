@@ -751,6 +751,11 @@ til::SExpr *SExprBuilder::translateUnaryOperator(const UnaryOperator *UO,
   case UO_BorrowConst:
     return translate(UO->getSubExpr(), Ctx);
 
+  // Relocation and drop read and end the place.
+  case UO_Rel:
+  case UO_Drp:
+    return new (Arena) til::Undefined(UO);
+
   // We treat these as no-ops
   case UO_Deref:
   case UO_Plus:

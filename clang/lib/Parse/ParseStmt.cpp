@@ -162,9 +162,10 @@ Retry:
     // Safe C++ unsafe-block: 'unsafe' '{' statement-seq? '}'
     if (isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().is(tok::l_brace))
       return ParseUnsafeBlock();
-    // Safe C++: a statement starting with the keyword 'mut' or 'addr' is an
-    // expression statement, never a declaration.
-    if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword())
+    // Safe C++: a statement starting with the keyword 'mut', 'addr', 'rel'
+    // or 'drp' is an expression statement, never a declaration.
+    if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword() ||
+        isSafeCxxRelocationKeyword())
       return ParseExprStatement(StmtCtx);
   ParseIdentifier: {
     Token Next = NextToken();

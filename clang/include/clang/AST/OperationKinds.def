@@ -462,6 +462,9 @@ UNARY_OPERATION(Coawait, "co_await")
 // [Safe C++] Mutable and shared borrow: '^x' and '^const x'
 UNARY_OPERATION(Borrow, "^")
 UNARY_OPERATION(BorrowConst, "^const")
+// [Safe C++] Relocation and drop of an owned place: 'rel x' and 'drp x'
+UNARY_OPERATION(Rel, "rel")
+UNARY_OPERATION(Drp, "drp")
 
 #undef CAST_OPERATION
 #undef BINARY_OPERATION

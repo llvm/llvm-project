@@ -540,6 +540,8 @@ void Parser::Initialize() {
     Ident_self = &PP.getIdentifierTable().get("self");
     Ident_mut = &PP.getIdentifierTable().get("mut");
     Ident_addr = &PP.getIdentifierTable().get("addr");
+    Ident_rel = &PP.getIdentifierTable().get("rel");
+    Ident_drp = &PP.getIdentifierTable().get("drp");
   }
 
   Ident_super = &PP.getIdentifierTable().get("super");

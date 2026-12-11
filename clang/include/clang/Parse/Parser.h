@@ -2928,6 +2928,8 @@ private:
   IdentifierInfo *Ident_self = nullptr;
   IdentifierInfo *Ident_mut = nullptr;
   IdentifierInfo *Ident_addr = nullptr;
+  IdentifierInfo *Ident_rel = nullptr;
+  IdentifierInfo *Ident_drp = nullptr;
 
   /// Whether the tokens from the current one spell a Safe C++ 'self'
   /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.
@@ -2944,6 +2946,11 @@ private:
   /// built-in address of its operand: `addr` where safety is on, followed by
   /// `const` or a token that can begin an operand.
   bool isSafeCxxAddrKeyword();
+
+  /// Whether the current token is the Safe C++ `rel` or `drp` that
+  /// relocates or drops its operand: the keyword where safety is on,
+  /// followed by '*' or a token that can begin an operand.
+  bool isSafeCxxRelocationKeyword();
 
   /// The Safe C++ mutable context that `mut` has entered and that still has
   /// to mark its primary expression. Valid only while parsing the operand of

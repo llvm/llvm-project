@@ -23295,6 +23295,8 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
     case UO_Coawait:
     case UO_Borrow:
     case UO_BorrowConst:
+    case UO_Rel:
+    case UO_Drp:
       // C99 6.6/3 allows increment and decrement within unevaluated
       // subexpressions of constant expressions, but they can never be ICEs
       // because an ICE cannot contain an lvalue operand.

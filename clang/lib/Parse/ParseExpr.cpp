@@ -623,6 +623,13 @@ bool Parser::isSafeCxxAddrKeyword() {
          Next.isOneOf(tok::kw_const, tok::star);
 }
 
+bool Parser::isSafeCxxRelocationKeyword() {
+  if (!isSafeCxxKeyword(Tok, Ident_rel) && !isSafeCxxKeyword(Tok, Ident_drp))
+    return false;
+  const Token &Next = NextToken();
+  return startsSafeCxxKeywordOperand(Next) || Next.is(tok::star);
+}
+
 bool Parser::isSafeCxxMutKeyword() {
   if (!isSafeCxxKeyword(Tok, Ident_mut))
     return false;
@@ -959,6 +966,21 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                                          IsConst);
         if (Res.isInvalid())
           Res = Actions.CreateRecoveryExpr(AddrLoc, Arg->getEndLoc(), Arg);
+      }
+      return Res;
+    }
+    // Safe C++ 'rel' cast-expression and 'drp' cast-expression.
+    if (isSafeCxxRelocationKeyword()) {
+      if (NotPrimaryExpression)
+        *NotPrimaryExpression = true;
+      bool IsDrop = Tok.getIdentifierInfo() == Ident_drp;
+      SourceLocation OpLoc = ConsumeToken();
+      Res = ParseCastExpression(CastParseKind::AnyCastExpr);
+      if (!Res.isInvalid()) {
+        Expr *Arg = Res.get();
+        Res = Actions.BuildSafeCxxRelocation(OpLoc, Arg, IsDrop);
+        if (Res.isInvalid())
+          Res = Actions.CreateRecoveryExpr(OpLoc, Arg->getEndLoc(), Arg);
       }
       return Res;
     }

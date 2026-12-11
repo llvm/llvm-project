@@ -129,6 +129,16 @@ public:
     CGF.EmitCoyieldExpr(*E, Dest, IsResultUnused);
   }
   void VisitUnaryCoawait(UnaryOperator *E) { Visit(E->getSubExpr()); }
+  // Relocating an object of a trivially copyable type copies its bytes.
+  // Other types need the relocation strategy and drop flags.
+  void VisitUnaryRel(UnaryOperator *E) {
+    if (!E->getType().isTriviallyCopyableType(CGF.getContext())) {
+      CGF.CGM.ErrorUnsupported(
+          E, "relocation of a type that isn't trivially copyable");
+      return;
+    }
+    EmitAggLoadOfLValue(E->getSubExpr());
+  }
   void VisitUnaryExtension(UnaryOperator *E) { Visit(E->getSubExpr()); }
   void VisitSubstNonTypeTemplateParmExpr(SubstNonTypeTemplateParmExpr *E) {
     return Visit(E->getReplacement());

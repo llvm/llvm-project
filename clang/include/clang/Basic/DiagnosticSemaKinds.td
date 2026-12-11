@@ -4267,6 +4267,25 @@ def err_safecxx_mutable_object : Error<
   "context; write 'mut' before the expression">;
 def note_safecxx_mutable_object : Note<
   "without 'mut', only const member functions can be called on this object">;
+def err_safecxx_not_owned_place : Error<
+  "%select{rel|drp}0 operand does not refer to an owned place">;
+def note_safecxx_owned_place : Note<
+  "an owned place is a local variable or parameter, or a subobject of one; "
+  "%select{"
+  "the place involves a dereference of %1|"
+  "the place involves a subscript of %1|"
+  "%1 is not a local variable|"
+  "%1 is a reference|"
+  "%1 is captured from an enclosing function|"
+  "the operand does not name a variable or a subobject of one|"
+  "the place is a member of union %1|"
+  "%1 is a structured binding|"
+  "the place involves a call returning %1}0">;
+def err_safecxx_rel_user_destructor : Error<
+  "cannot %select{relocate|drop}0 a subobject of %1, which has a "
+  "user-provided destructor">;
+def err_safecxx_rel_array : Error<
+  "relocation of an object of array type %0 is not supported">;
 def note_ovl_candidate_safecxx_mutable_binding : Note<
   "candidate %sub{select_ovl_candidate_kind}0,1,2 not viable: binding a "
   "mutable reference for the %ordinal3 argument requires 'mut' or '&'">;

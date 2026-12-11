@@ -1495,6 +1495,8 @@ LValue CIRGenFunction::emitUnaryOpLValue(const UnaryOperator *e) {
   case UO_Coawait:
   case UO_Borrow:
   case UO_BorrowConst:
+  case UO_Rel:
+  case UO_Drp:
     llvm_unreachable("UnaryOperator of non-lvalue kind!");
   }
   llvm_unreachable("Unknown unary operator kind!");

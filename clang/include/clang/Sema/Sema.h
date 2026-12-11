@@ -8922,6 +8922,18 @@ public:
   ExprResult BuildSafeCxxAddrOf(SourceLocation OpLoc, Expr *E, bool IsAddr,
                                 bool IsConst);
 
+  /// Safe C++: build `rel x`, which relocates the owned place `x` into a new
+  /// prvalue and leaves `x` uninitialized, or `drp x` (\p IsDrop), which
+  /// destroys it now. The operand must be an owned place: a local variable
+  /// or parameter that isn't a reference, or a field or base-class
+  /// subobject of one (see checkSafeCxxOwnedPlace).
+  ExprResult BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
+                                    bool IsDrop);
+  /// Diagnoses \p E unless it is an owned place that `rel` or `drp`
+  /// (\p IsDrop) can end.
+  bool checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
+                              bool IsDrop);
+
   /// Safe C++: under `#feature on safety`, a mutable lvalue reference
   /// binds to an lvalue only through an explicit request for mutation.
   /// Returns true when binding a reference to non-const to the lvalue \p E

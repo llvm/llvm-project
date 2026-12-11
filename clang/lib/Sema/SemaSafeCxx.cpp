@@ -749,6 +749,159 @@ ExprResult Sema::BuildSafeCxxAddrOf(SourceLocation OpLoc, Expr *E,
   return UO;
 }
 
+namespace {
+/// Why an operand of `rel` or `drp` isn't an owned place. The order matches
+/// the %select of note_safecxx_owned_place.
+enum class NotOwnedReason {
+  Dereference,
+  Subscript,
+  NonLocal,
+  Reference,
+  Capture,
+  NotLvalue,
+  UnionMember,
+  Binding,
+  Call,
+};
+} // namespace
+
+/// Whether the record \p RD has a destructor the user wrote, so that its
+/// subobjects can't be relocated or dropped one at a time: the destructor
+/// expects all of them.
+static bool hasUserProvidedDestructor(const CXXRecordDecl *RD) {
+  if (!RD || !RD->hasDefinition())
+    return false;
+  const CXXDestructorDecl *Dtor = RD->getDefinition()->getDestructor();
+  return Dtor && Dtor->isUserProvided();
+}
+
+bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
+                                  bool IsDrop) {
+  auto NotOwned = [&](NotOwnedReason Why, SourceLocation Loc, auto Arg) {
+    Diag(OpLoc, diag::err_safecxx_not_owned_place)
+        << IsDrop << E->getSourceRange();
+    Diag(Loc, diag::note_safecxx_owned_place) << (unsigned)Why << Arg;
+    return false;
+  };
+  const Expr *Cur = E;
+  while (true) {
+    Cur = Cur->IgnoreParens();
+    if (!Cur->isGLValue())
+      return NotOwned(NotOwnedReason::NotLvalue, Cur->getExprLoc(), 0);
+
+    if (const auto *ME = dyn_cast<MemberExpr>(Cur)) {
+      const Expr *Base = ME->getBase();
+      if (ME->isArrow())
+        return NotOwned(NotOwnedReason::Dereference, ME->getOperatorLoc(),
+                        Base->getType());
+      const ValueDecl *Member = ME->getMemberDecl();
+      if (isa<VarDecl>(Member))
+        return NotOwned(NotOwnedReason::NonLocal, ME->getMemberLoc(), Member);
+      const auto *FD = dyn_cast<FieldDecl>(Member);
+      if (!FD)
+        return NotOwned(NotOwnedReason::NotLvalue, ME->getMemberLoc(), 0);
+      if (FD->getType()->isReferenceType())
+        return NotOwned(NotOwnedReason::Reference, ME->getMemberLoc(), FD);
+      if (FD->getParent()->isUnion())
+        return NotOwned(NotOwnedReason::UnionMember, ME->getMemberLoc(),
+                        Context.getCanonicalTagType(FD->getParent()));
+      if (const auto *RD = dyn_cast<CXXRecordDecl>(FD->getParent());
+          hasUserProvidedDestructor(RD)) {
+        Diag(OpLoc, diag::err_safecxx_rel_user_destructor)
+            << IsDrop << Context.getCanonicalTagType(RD)
+            << E->getSourceRange();
+        return false;
+      }
+      Cur = Base;
+      continue;
+    }
+
+    if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Cur)) {
+      CastKind CK = ICE->getCastKind();
+      if (CK == CK_DerivedToBase || CK == CK_UncheckedDerivedToBase) {
+        if (hasUserProvidedDestructor(
+                ICE->getSubExpr()->getType()->getAsCXXRecordDecl())) {
+          Diag(OpLoc, diag::err_safecxx_rel_user_destructor)
+              << IsDrop << ICE->getSubExpr()->getType().getUnqualifiedType()
+              << E->getSourceRange();
+          return false;
+        }
+        Cur = ICE->getSubExpr();
+        continue;
+      }
+      if (CK == CK_NoOp) {
+        Cur = ICE->getSubExpr();
+        continue;
+      }
+    }
+
+    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(Cur))
+      return NotOwned(NotOwnedReason::Subscript, ASE->getExprLoc(),
+                      ASE->getBase()->IgnoreParenImpCasts()->getType());
+
+    if (const auto *UO = dyn_cast<UnaryOperator>(Cur);
+        UO && UO->getOpcode() == UO_Deref)
+      return NotOwned(NotOwnedReason::Dereference, UO->getOperatorLoc(),
+                      UO->getSubExpr()->getType());
+
+    if (isa<CallExpr>(Cur))
+      return NotOwned(NotOwnedReason::Call, Cur->getExprLoc(),
+                      cast<CallExpr>(Cur)->getCallReturnType(Context));
+
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(Cur)) {
+      const ValueDecl *D = DRE->getDecl();
+      if (isa<BindingDecl>(D))
+        return NotOwned(NotOwnedReason::Binding, DRE->getLocation(), D);
+      const auto *VD = dyn_cast<VarDecl>(D);
+      if (!VD)
+        return NotOwned(NotOwnedReason::NotLvalue, DRE->getLocation(), 0);
+      if (VD->getType()->isReferenceType())
+        return NotOwned(NotOwnedReason::Reference, DRE->getLocation(), VD);
+      if (!VD->hasLocalStorage())
+        return NotOwned(NotOwnedReason::NonLocal, VD->getLocation(), VD);
+      if (DRE->refersToEnclosingVariableOrCapture())
+        return NotOwned(NotOwnedReason::Capture, DRE->getLocation(), VD);
+      return true;
+    }
+    return NotOwned(NotOwnedReason::NotLvalue, Cur->getExprLoc(), 0);
+  }
+}
+
+ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
+                                        bool IsDrop) {
+  UnaryOperatorKind Opc = IsDrop ? UO_Drp : UO_Rel;
+  if (E->hasPlaceholderType()) {
+    ExprResult R = CheckPlaceholderExpr(E);
+    if (R.isInvalid())
+      return ExprError();
+    E = R.get();
+  }
+  if (E->isTypeDependent())
+    return UnaryOperator::Create(Context, E, Opc,
+                                 IsDrop ? Context.VoidTy : Context.DependentTy,
+                                 VK_PRValue, OK_Ordinary, OpLoc,
+                                 /*CanOverflow=*/false,
+                                 CurFPFeatureOverrides());
+  if (!checkSafeCxxOwnedPlace(E, OpLoc, IsDrop))
+    return ExprError();
+
+  QualType T = E->getType();
+  if (IsDrop)
+    return UnaryOperator::Create(Context, E, Opc, Context.VoidTy, VK_PRValue,
+                                 OK_Ordinary, OpLoc, /*CanOverflow=*/false,
+                                 CurFPFeatureOverrides());
+  if (T->isArrayType())
+    return ExprError(Diag(OpLoc, diag::err_safecxx_rel_array)
+                     << T << E->getSourceRange());
+  Expr *Res = UnaryOperator::Create(Context, E, Opc, T.getUnqualifiedType(),
+                                    VK_PRValue, OK_Ordinary, OpLoc,
+                                    /*CanOverflow=*/false,
+                                    CurFPFeatureOverrides());
+  // The relocated object is a temporary, destroyed at the end of the full
+  // expression unless something takes it over.
+  return MaybeBindToTemporary(Res);
+}
+
 /// Whether the lvalue \p E refers to an object through a reference rather
 /// than by naming it: a reference variable (or one the implementation
 /// declares, like a range-for's iterators), a call or cast that gives an

@@ -14154,6 +14154,9 @@ TreeTransform<Derived>::TransformUnaryOperator(UnaryOperator *E) {
     return getSema().BuildSafeCxxAddrOf(E->getOperatorLoc(), SubExpr.get(),
                                         E->isSafeCxxAddr(),
                                         E->isSafeCxxConst());
+  if (E->getOpcode() == UO_Rel || E->getOpcode() == UO_Drp)
+    return getSema().BuildSafeCxxRelocation(E->getOperatorLoc(), SubExpr.get(),
+                                            E->getOpcode() == UO_Drp);
 
   return getDerived().RebuildUnaryOperator(E->getOperatorLoc(),
                                            E->getOpcode(),
