@@ -97,6 +97,7 @@ add_libc_test(
     dir_scan_impl_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.func.free
     libc.hdr.types.struct_dirent
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.new

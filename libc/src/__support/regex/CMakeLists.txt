@@ -24,6 +24,8 @@ add_object_library(
     libc.src.__support.hash
     libc.src.__support.libc_assert
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.config
+    libc.src.__support.vector
 )
 
 add_header_library(
@@ -73,16 +75,15 @@ add_object_library(
     libc.hdr.regex_macros
     libc.hdr.stdint_proxy
     libc.hdr.types.size_t
-    libc.src.__support.checked_ptr
+    libc.src.__support.checked
     libc.src.__support.CPP.array
     libc.src.__support.CPP.bitset
-    libc.src.__support.CPP.new
     libc.src.__support.CPP.optional
-    libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
-    libc.src.__support.CPP.unique_ptr
     libc.src.__support.ctype_utils
     libc.src.__support.error_or
     libc.src.__support.libc_assert
     libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.vector
 )

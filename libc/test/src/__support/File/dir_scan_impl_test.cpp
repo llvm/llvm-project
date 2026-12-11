@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
+#include "hdr/func/free.h"
 #include "hdr/types/struct_dirent.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
@@ -142,7 +143,7 @@ protected:
     if (result.entries != nullptr) {
       for (struct dirent *entry : entries())
         delete[] reinterpret_cast<uint8_t *>(entry);
-      delete[] result.entries;
+      ::free(result.entries);
       result = LIBC_NAMESPACE::DirScanResult{};
     }
     LIBC_NAMESPACE::testing::Test::TearDown();

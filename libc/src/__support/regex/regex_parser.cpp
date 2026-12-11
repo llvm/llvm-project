@@ -15,12 +15,9 @@
 
 #include "hdr/limits_macros.h"
 #include "hdr/regex_macros.h"
-#include "src/__support/CPP/array.h"
 #include "src/__support/CPP/optional.h"
-#include "src/__support/CPP/span.h"
 #include "src/__support/CPP/string_view.h"
-#include "src/__support/CPP/unique_ptr.h"
-#include "src/__support/checked_ptr.h"
+#include "src/__support/checked.h"
 #include "src/__support/ctype_utils.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
@@ -28,6 +25,7 @@
 #include "src/__support/regex/regex_ast.h"
 #include "src/__support/regex/regex_charclass.h"
 #include "src/__support/regex/regex_expr_pool.h"
+#include "src/__support/vector.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace regex {
@@ -238,17 +236,15 @@ ErrorOr<ExprId> parse_repeat_bounds(cpp::string_view &rem, ExprId atom,
   return pool.make_repeat(atom, min_val, max_val);
 }
 
-struct ParsedAtomStack;
-
 ErrorOr<ExprId> parse_alt(cpp::string_view &rem, int cflags, ExprPool &pool,
                           size_t depth, size_t &re_nsub,
-                          ParsedAtomStack &stack);
+                          Vector<ExprId> &stack);
 
 // Parses a single ERE atom and an optional trailing '*', '+', '?', or '{m,n}'
 // quantifier.
 ErrorOr<ExprId> parse_quantified_atom(cpp::string_view &rem, int cflags,
                                       ExprPool &pool, size_t depth,
-                                      size_t &re_nsub, ParsedAtomStack &stack,
+                                      size_t &re_nsub, Vector<ExprId> &stack,
                                       ExprId &prefix_atom) {
   char c = rem.front();
   rem.remove_prefix(1);
@@ -375,53 +371,24 @@ ErrorOr<ExprId> parse_quantified_atom(cpp::string_view &rem, int cflags,
   return atom;
 }
 
-// Shared stack of parsed ExprId nodes across recursive parse_alt and
-// parse_concat frames.  Keeps a 64-element (256-byte) inline buffer on the
-// top-level parse_ere frame, spilling to the heap only for larger patterns.
-// TODO: Replace ParsedAtomStack with an AllocChecker-backed SmallVector once
-// available in src/__support/CPP/.
-struct ParsedAtomStack {
-  static constexpr size_t INLINE_ATOM_COUNT = 64;
-  cpp::array<ExprId, INLINE_ATOM_COUNT> inline_atoms{};
-  cpp::unique_ptr<ExprId[]> heap_atoms;
-  cpp::span<ExprId> atoms{inline_atoms};
-  size_t count = 0;
+// Pushes a parsed ExprId onto the shared parser stack, enforcing
+// ExprPool::MAX_NODE_LIMIT.
+Checked push_atom(Vector<ExprId> &stack, ExprId id) {
+  if (stack.size() >= ExprPool::MAX_NODE_LIMIT)
+    return false;
+  return stack.push_back(id);
+}
 
-  ParsedAtomStack() = default;
-  // `atoms` may point into `inline_atoms`, so the implicit move operations
-  // would leave the destination pointing into the source.
-  ParsedAtomStack(ParsedAtomStack &&) = delete;
-  ParsedAtomStack &operator=(ParsedAtomStack &&) = delete;
-
-  bool push(ExprId id) {
-    if (count >= ExprPool::MAX_NODE_LIMIT)
-      return false;
-    if (count == atoms.size()) {
-      size_t new_cap = atoms.size() * 2;
-      auto new_atoms = make_unique_for_overwrite<ExprId[]>(new_cap);
-      if (!new_atoms)
-        return false;
-      for (size_t i = 0; i < count; ++i)
-        new_atoms[i] = atoms[i];
-      heap_atoms = new_atoms.take_unique();
-      atoms = cpp::span<ExprId>(heap_atoms.get(), new_cap);
-    }
-    atoms[count] = id;
-    ++count;
-    return true;
-  }
-
-  ExprId pop() {
-    LIBC_ASSERT(count > 0);
-    --count;
-    return atoms[count];
-  }
-};
+ExprId pop_atom(Vector<ExprId> &stack) {
+  ExprId id = stack.back();
+  stack.pop_back();
+  return id;
+}
 
 // Parses a single concatenation branch (sequence of quantified atoms).
 ErrorOr<ExprId> parse_concat(cpp::string_view &rem, int cflags, ExprPool &pool,
                              size_t depth, size_t &re_nsub,
-                             ParsedAtomStack &stack) {
+                             Vector<ExprId> &stack) {
   // Collect quantified atoms for this branch on the shared stack, then fold
   // right-to-left so non-Concat atoms link in O(1) without re-association.
   size_t atom_count = 0;
@@ -433,11 +400,11 @@ ErrorOr<ExprId> parse_concat(cpp::string_view &rem, int cflags, ExprPool &pool,
     if (!atom.has_value())
       return atom;
     if (prefix_atom != INVALID_EXPR_ID) {
-      if (!stack.push(prefix_atom))
+      if (!push_atom(stack, prefix_atom))
         return Error(REG_ESPACE);
       ++atom_count;
     }
-    if (!stack.push(*atom))
+    if (!push_atom(stack, *atom))
       return Error(REG_ESPACE);
     ++atom_count;
   }
@@ -446,7 +413,7 @@ ErrorOr<ExprId> parse_concat(cpp::string_view &rem, int cflags, ExprPool &pool,
   if (!acc.has_value())
     return acc;
   for (; atom_count > 0; --atom_count) {
-    acc = pool.make_concat(stack.pop(), *acc);
+    acc = pool.make_concat(pop_atom(stack), *acc);
     if (!acc.has_value())
       return acc;
   }
@@ -456,7 +423,7 @@ ErrorOr<ExprId> parse_concat(cpp::string_view &rem, int cflags, ExprPool &pool,
 // Parses an alternation expression (branches separated by '|').
 ErrorOr<ExprId> parse_alt(cpp::string_view &rem, int cflags, ExprPool &pool,
                           size_t depth, size_t &re_nsub,
-                          ParsedAtomStack &stack) {
+                          Vector<ExprId> &stack) {
   if (rem.starts_with('|'))
     return Error(REG_BADPAT);
 
@@ -464,7 +431,7 @@ ErrorOr<ExprId> parse_alt(cpp::string_view &rem, int cflags, ExprPool &pool,
       parse_concat(rem, cflags, pool, depth, re_nsub, stack);
   if (!first.has_value() || !rem.starts_with('|'))
     return first;
-  if (!stack.push(*first))
+  if (!push_atom(stack, *first))
     return Error(REG_ESPACE);
   size_t branch_count = 1;
 
@@ -478,7 +445,7 @@ ErrorOr<ExprId> parse_alt(cpp::string_view &rem, int cflags, ExprPool &pool,
         parse_concat(rem, cflags, pool, depth, re_nsub, stack);
     if (!branch.has_value())
       return branch;
-    if (!stack.push(*branch))
+    if (!push_atom(stack, *branch))
       return Error(REG_ESPACE);
     ++branch_count;
   }
@@ -487,7 +454,7 @@ ErrorOr<ExprId> parse_alt(cpp::string_view &rem, int cflags, ExprPool &pool,
   // make_alt stays O(1) per branch without orphaned spine nodes.
   ErrorOr<ExprId> acc = EMPTY_SET_ID;
   for (; branch_count > 0; --branch_count) {
-    acc = pool.make_alt(stack.pop(), *acc);
+    acc = pool.make_alt(pop_atom(stack), *acc);
     if (!acc.has_value())
       return acc;
   }
@@ -503,7 +470,9 @@ ErrorOr<ExprId> parse_ere(cpp::string_view pattern, int cflags, ExprPool &pool,
                           size_t *out_re_nsub) {
   cpp::string_view rem = pattern;
   size_t re_nsub = 0;
-  ParsedAtomStack stack;
+  // Shared stack of parsed ExprId nodes across recursive parse_alt and
+  // parse_concat frames.
+  Vector<ExprId> stack;
   ErrorOr<ExprId> res =
       parse_alt(rem, cflags, pool, /*depth=*/0, re_nsub, stack);
   if (!res.has_value())
