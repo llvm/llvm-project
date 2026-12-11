@@ -232,25 +232,189 @@ define void @test_blend_feeding_replicated_store_2(ptr noalias %src, ptr %dst, i
 ;
 ; VPLAN-LABEL: define void @test_blend_feeding_replicated_store_2(
 ; VPLAN-SAME: ptr noalias [[SRC:%.*]], ptr [[DST:%.*]], i1 [[C_0:%.*]]) {
-; VPLAN-NEXT:  [[ENTRY:.*]]:
+; VPLAN-NEXT:  [[ENTRY:.*:]]
 ; VPLAN-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; VPLAN:       [[LOOP_HEADER]]:
-; VPLAN-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; VPLAN-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <16 x i1> poison, i1 [[C_0]], i64 0
+; VPLAN-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <16 x i1> [[BROADCAST_SPLATINSERT]], <16 x i1> poison, <16 x i32> zeroinitializer
+; VPLAN-NEXT:    [[TMP0:%.*]] = xor <16 x i1> [[BROADCAST_SPLAT]], splat (i1 true)
+; VPLAN-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VPLAN:       [[VECTOR_BODY]]:
+; VPLAN-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[LOOP_HEADER]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE30:.*]] ]
 ; VPLAN-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[IV]]
-; VPLAN-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_SRC]], align 1
+; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[GEP_SRC]], align 1
+; VPLAN-NEXT:    [[TMP2:%.*]] = icmp eq <16 x i8> [[WIDE_LOAD]], zeroinitializer
+; VPLAN-NEXT:    [[TMP3:%.*]] = xor <16 x i1> [[TMP2]], splat (i1 true)
+; VPLAN-NEXT:    [[TMP4:%.*]] = select <16 x i1> [[TMP3]], <16 x i1> [[TMP0]], <16 x i1> zeroinitializer
+; VPLAN-NEXT:    [[TMP5:%.*]] = or <16 x i1> [[TMP4]], [[TMP2]]
+; VPLAN-NEXT:    [[PREDPHI:%.*]] = select <16 x i1> [[TMP2]], <16 x i8> splat (i8 1), <16 x i8> zeroinitializer
+; VPLAN-NEXT:    [[TMP6:%.*]] = extractelement <16 x i1> [[TMP5]], i64 0
+; VPLAN-NEXT:    br i1 [[TMP6]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; VPLAN:       [[PRED_STORE_IF]]:
+; VPLAN-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[IV]]
+; VPLAN-NEXT:    [[TMP8:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 0
+; VPLAN-NEXT:    store i8 [[TMP8]], ptr [[TMP7]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE]]
+; VPLAN:       [[PRED_STORE_CONTINUE]]:
+; VPLAN-NEXT:    [[TMP9:%.*]] = extractelement <16 x i1> [[TMP5]], i64 1
+; VPLAN-NEXT:    br i1 [[TMP9]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
+; VPLAN:       [[PRED_STORE_IF1]]:
+; VPLAN-NEXT:    [[TMP10:%.*]] = add i32 [[IV]], 1
+; VPLAN-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP10]]
+; VPLAN-NEXT:    [[TMP12:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 1
+; VPLAN-NEXT:    store i8 [[TMP12]], ptr [[TMP11]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
+; VPLAN:       [[PRED_STORE_CONTINUE2]]:
+; VPLAN-NEXT:    [[TMP13:%.*]] = extractelement <16 x i1> [[TMP5]], i64 2
+; VPLAN-NEXT:    br i1 [[TMP13]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
+; VPLAN:       [[PRED_STORE_IF3]]:
+; VPLAN-NEXT:    [[TMP14:%.*]] = add i32 [[IV]], 2
+; VPLAN-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP14]]
+; VPLAN-NEXT:    [[TMP16:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 2
+; VPLAN-NEXT:    store i8 [[TMP16]], ptr [[TMP15]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
+; VPLAN:       [[PRED_STORE_CONTINUE4]]:
+; VPLAN-NEXT:    [[TMP17:%.*]] = extractelement <16 x i1> [[TMP5]], i64 3
+; VPLAN-NEXT:    br i1 [[TMP17]], label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
+; VPLAN:       [[PRED_STORE_IF5]]:
+; VPLAN-NEXT:    [[TMP18:%.*]] = add i32 [[IV]], 3
+; VPLAN-NEXT:    [[TMP19:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP18]]
+; VPLAN-NEXT:    [[TMP20:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 3
+; VPLAN-NEXT:    store i8 [[TMP20]], ptr [[TMP19]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
+; VPLAN:       [[PRED_STORE_CONTINUE6]]:
+; VPLAN-NEXT:    [[TMP21:%.*]] = extractelement <16 x i1> [[TMP5]], i64 4
+; VPLAN-NEXT:    br i1 [[TMP21]], label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8:.*]]
+; VPLAN:       [[PRED_STORE_IF7]]:
+; VPLAN-NEXT:    [[TMP22:%.*]] = add i32 [[IV]], 4
+; VPLAN-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP22]]
+; VPLAN-NEXT:    [[TMP24:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 4
+; VPLAN-NEXT:    store i8 [[TMP24]], ptr [[TMP23]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
+; VPLAN:       [[PRED_STORE_CONTINUE8]]:
+; VPLAN-NEXT:    [[TMP25:%.*]] = extractelement <16 x i1> [[TMP5]], i64 5
+; VPLAN-NEXT:    br i1 [[TMP25]], label %[[PRED_STORE_IF9:.*]], label %[[PRED_STORE_CONTINUE10:.*]]
+; VPLAN:       [[PRED_STORE_IF9]]:
+; VPLAN-NEXT:    [[TMP26:%.*]] = add i32 [[IV]], 5
+; VPLAN-NEXT:    [[TMP27:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP26]]
+; VPLAN-NEXT:    [[TMP28:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 5
+; VPLAN-NEXT:    store i8 [[TMP28]], ptr [[TMP27]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE10]]
+; VPLAN:       [[PRED_STORE_CONTINUE10]]:
+; VPLAN-NEXT:    [[TMP29:%.*]] = extractelement <16 x i1> [[TMP5]], i64 6
+; VPLAN-NEXT:    br i1 [[TMP29]], label %[[PRED_STORE_IF11:.*]], label %[[PRED_STORE_CONTINUE12:.*]]
+; VPLAN:       [[PRED_STORE_IF11]]:
+; VPLAN-NEXT:    [[TMP30:%.*]] = add i32 [[IV]], 6
+; VPLAN-NEXT:    [[TMP31:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP30]]
+; VPLAN-NEXT:    [[TMP32:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 6
+; VPLAN-NEXT:    store i8 [[TMP32]], ptr [[TMP31]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE12]]
+; VPLAN:       [[PRED_STORE_CONTINUE12]]:
+; VPLAN-NEXT:    [[TMP33:%.*]] = extractelement <16 x i1> [[TMP5]], i64 7
+; VPLAN-NEXT:    br i1 [[TMP33]], label %[[PRED_STORE_IF13:.*]], label %[[PRED_STORE_CONTINUE14:.*]]
+; VPLAN:       [[PRED_STORE_IF13]]:
+; VPLAN-NEXT:    [[TMP34:%.*]] = add i32 [[IV]], 7
+; VPLAN-NEXT:    [[TMP35:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP34]]
+; VPLAN-NEXT:    [[TMP36:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 7
+; VPLAN-NEXT:    store i8 [[TMP36]], ptr [[TMP35]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE14]]
+; VPLAN:       [[PRED_STORE_CONTINUE14]]:
+; VPLAN-NEXT:    [[TMP37:%.*]] = extractelement <16 x i1> [[TMP5]], i64 8
+; VPLAN-NEXT:    br i1 [[TMP37]], label %[[PRED_STORE_IF15:.*]], label %[[PRED_STORE_CONTINUE16:.*]]
+; VPLAN:       [[PRED_STORE_IF15]]:
+; VPLAN-NEXT:    [[TMP38:%.*]] = add i32 [[IV]], 8
+; VPLAN-NEXT:    [[TMP39:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP38]]
+; VPLAN-NEXT:    [[TMP40:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 8
+; VPLAN-NEXT:    store i8 [[TMP40]], ptr [[TMP39]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE16]]
+; VPLAN:       [[PRED_STORE_CONTINUE16]]:
+; VPLAN-NEXT:    [[TMP41:%.*]] = extractelement <16 x i1> [[TMP5]], i64 9
+; VPLAN-NEXT:    br i1 [[TMP41]], label %[[PRED_STORE_IF17:.*]], label %[[PRED_STORE_CONTINUE18:.*]]
+; VPLAN:       [[PRED_STORE_IF17]]:
+; VPLAN-NEXT:    [[TMP42:%.*]] = add i32 [[IV]], 9
+; VPLAN-NEXT:    [[TMP43:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP42]]
+; VPLAN-NEXT:    [[TMP44:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 9
+; VPLAN-NEXT:    store i8 [[TMP44]], ptr [[TMP43]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE18]]
+; VPLAN:       [[PRED_STORE_CONTINUE18]]:
+; VPLAN-NEXT:    [[TMP45:%.*]] = extractelement <16 x i1> [[TMP5]], i64 10
+; VPLAN-NEXT:    br i1 [[TMP45]], label %[[PRED_STORE_IF19:.*]], label %[[PRED_STORE_CONTINUE20:.*]]
+; VPLAN:       [[PRED_STORE_IF19]]:
+; VPLAN-NEXT:    [[TMP46:%.*]] = add i32 [[IV]], 10
+; VPLAN-NEXT:    [[TMP47:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP46]]
+; VPLAN-NEXT:    [[TMP48:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 10
+; VPLAN-NEXT:    store i8 [[TMP48]], ptr [[TMP47]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE20]]
+; VPLAN:       [[PRED_STORE_CONTINUE20]]:
+; VPLAN-NEXT:    [[TMP49:%.*]] = extractelement <16 x i1> [[TMP5]], i64 11
+; VPLAN-NEXT:    br i1 [[TMP49]], label %[[PRED_STORE_IF21:.*]], label %[[PRED_STORE_CONTINUE22:.*]]
+; VPLAN:       [[PRED_STORE_IF21]]:
+; VPLAN-NEXT:    [[TMP50:%.*]] = add i32 [[IV]], 11
+; VPLAN-NEXT:    [[TMP51:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP50]]
+; VPLAN-NEXT:    [[TMP52:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 11
+; VPLAN-NEXT:    store i8 [[TMP52]], ptr [[TMP51]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE22]]
+; VPLAN:       [[PRED_STORE_CONTINUE22]]:
+; VPLAN-NEXT:    [[TMP53:%.*]] = extractelement <16 x i1> [[TMP5]], i64 12
+; VPLAN-NEXT:    br i1 [[TMP53]], label %[[PRED_STORE_IF23:.*]], label %[[PRED_STORE_CONTINUE24:.*]]
+; VPLAN:       [[PRED_STORE_IF23]]:
+; VPLAN-NEXT:    [[TMP54:%.*]] = add i32 [[IV]], 12
+; VPLAN-NEXT:    [[TMP55:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP54]]
+; VPLAN-NEXT:    [[TMP56:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 12
+; VPLAN-NEXT:    store i8 [[TMP56]], ptr [[TMP55]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE24]]
+; VPLAN:       [[PRED_STORE_CONTINUE24]]:
+; VPLAN-NEXT:    [[TMP57:%.*]] = extractelement <16 x i1> [[TMP5]], i64 13
+; VPLAN-NEXT:    br i1 [[TMP57]], label %[[PRED_STORE_IF25:.*]], label %[[PRED_STORE_CONTINUE26:.*]]
+; VPLAN:       [[PRED_STORE_IF25]]:
+; VPLAN-NEXT:    [[TMP58:%.*]] = add i32 [[IV]], 13
+; VPLAN-NEXT:    [[TMP59:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP58]]
+; VPLAN-NEXT:    [[TMP60:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 13
+; VPLAN-NEXT:    store i8 [[TMP60]], ptr [[TMP59]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE26]]
+; VPLAN:       [[PRED_STORE_CONTINUE26]]:
+; VPLAN-NEXT:    [[TMP61:%.*]] = extractelement <16 x i1> [[TMP5]], i64 14
+; VPLAN-NEXT:    br i1 [[TMP61]], label %[[PRED_STORE_IF27:.*]], label %[[PRED_STORE_CONTINUE28:.*]]
+; VPLAN:       [[PRED_STORE_IF27]]:
+; VPLAN-NEXT:    [[TMP62:%.*]] = add i32 [[IV]], 14
+; VPLAN-NEXT:    [[TMP63:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP62]]
+; VPLAN-NEXT:    [[TMP64:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 14
+; VPLAN-NEXT:    store i8 [[TMP64]], ptr [[TMP63]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE28]]
+; VPLAN:       [[PRED_STORE_CONTINUE28]]:
+; VPLAN-NEXT:    [[TMP65:%.*]] = extractelement <16 x i1> [[TMP5]], i64 15
+; VPLAN-NEXT:    br i1 [[TMP65]], label %[[PRED_STORE_IF29:.*]], label %[[PRED_STORE_CONTINUE30]]
+; VPLAN:       [[PRED_STORE_IF29]]:
+; VPLAN-NEXT:    [[TMP66:%.*]] = add i32 [[IV]], 15
+; VPLAN-NEXT:    [[TMP67:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP66]]
+; VPLAN-NEXT:    [[TMP68:%.*]] = extractelement <16 x i8> [[PREDPHI]], i64 15
+; VPLAN-NEXT:    store i8 [[TMP68]], ptr [[TMP67]], align 1
+; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE30]]
+; VPLAN:       [[PRED_STORE_CONTINUE30]]:
+; VPLAN-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[IV]], 16
+; VPLAN-NEXT:    [[TMP69:%.*]] = icmp eq i32 [[INDEX_NEXT]], 96
+; VPLAN-NEXT:    br i1 [[TMP69]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; VPLAN:       [[MIDDLE_BLOCK]]:
+; VPLAN-NEXT:    br label %[[SCALAR_PH:.*]]
+; VPLAN:       [[SCALAR_PH]]:
+; VPLAN-NEXT:    br label %[[LOOP_HEADER1:.*]]
+; VPLAN:       [[LOOP_HEADER1]]:
+; VPLAN-NEXT:    [[IV1:%.*]] = phi i32 [ 96, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; VPLAN-NEXT:    [[GEP_SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[IV1]]
+; VPLAN-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_SRC1]], align 1
 ; VPLAN-NEXT:    [[C_1:%.*]] = icmp eq i8 [[L]], 0
 ; VPLAN-NEXT:    br i1 [[C_1]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; VPLAN:       [[ELSE]]:
 ; VPLAN-NEXT:    br i1 [[C_0]], label %[[LOOP_LATCH]], label %[[THEN]]
 ; VPLAN:       [[THEN]]:
-; VPLAN-NEXT:    [[P:%.*]] = phi i8 [ 1, %[[LOOP_HEADER]] ], [ 0, %[[ELSE]] ]
-; VPLAN-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[IV]]
+; VPLAN-NEXT:    [[P:%.*]] = phi i8 [ 1, %[[LOOP_HEADER1]] ], [ 0, %[[ELSE]] ]
+; VPLAN-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[IV1]]
 ; VPLAN-NEXT:    store i8 [[P]], ptr [[GEP_DST]], align 1
 ; VPLAN-NEXT:    br label %[[LOOP_LATCH]]
 ; VPLAN:       [[LOOP_LATCH]]:
-; VPLAN-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; VPLAN-NEXT:    [[IV_NEXT]] = add i32 [[IV1]], 1
 ; VPLAN-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], 100
-; VPLAN-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER]]
+; VPLAN-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER1]], !llvm.loop [[LOOP3:![0-9]+]]
 ; VPLAN:       [[EXIT]]:
 ; VPLAN-NEXT:    ret void
 ;
@@ -637,7 +801,7 @@ define void @only_first_lane_used(i1 %c, ptr noalias %p1, ptr noalias %p2, ptr n
 ; VPLAN-NEXT:    store <4 x double> [[TMP4]], ptr [[TMP3]], align 8
 ; VPLAN-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; VPLAN-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
-; VPLAN-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; VPLAN-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; VPLAN:       [[MIDDLE_BLOCK]]:
 ; VPLAN-NEXT:    br label %[[EXIT:.*]]
 ; VPLAN:       [[EXIT]]:

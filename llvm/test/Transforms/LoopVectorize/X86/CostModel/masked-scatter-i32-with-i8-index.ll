@@ -24,10 +24,10 @@ target triple = "x86_64-unknown-linux-gnu"
 define void @test() {
 ; VPLAN_SSE2-LABEL: 'test'
 ; VPLAN_SSE2:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
-; VPLAN_SSE2:  Cost of 14.5 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_SSE2:  Cost of 29.5 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_SSE2:  Cost of 59 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_SSE2:  Cost of 118 for VF 16: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE2:  Cost of 12.5 for VF 2: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE2:  Cost of 25.5 for VF 4: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE2:  Cost of 51 for VF 8: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE2:  Cost of 102 for VF 16: REPLICATE store ir<%valB>, ir<%out>
 ;
 ; DEFAULT_SSE2-LABEL: 'test'
 ; DEFAULT_SSE2:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
@@ -38,10 +38,10 @@ define void @test() {
 ;
 ; VPLAN_SSE42-LABEL: 'test'
 ; VPLAN_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
-; VPLAN_SSE42:  Cost of 13 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_SSE42:  Cost of 26 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_SSE42:  Cost of 52 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_SSE42:  Cost of 104 for VF 16: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE42:  Cost of 12 for VF 2: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE42:  Cost of 24 for VF 4: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE42:  Cost of 48 for VF 8: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_SSE42:  Cost of 96 for VF 16: REPLICATE store ir<%valB>, ir<%out>
 ;
 ; DEFAULT_SSE42-LABEL: 'test'
 ; DEFAULT_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
@@ -52,11 +52,11 @@ define void @test() {
 ;
 ; VPLAN_AVX1-LABEL: 'test'
 ; VPLAN_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
-; VPLAN_AVX1:  Cost of 13 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX1:  Cost of 26.5 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX1:  Cost of 53.5 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX1:  Cost of 107 for VF 16: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX1:  Cost of 214 for VF 32: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX1:  Cost of 12 for VF 2: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX1:  Cost of 24 for VF 4: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX1:  Cost of 48.5 for VF 8: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX1:  Cost of 97 for VF 16: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX1:  Cost of 194 for VF 32: REPLICATE store ir<%valB>, ir<%out>
 ;
 ; DEFAULT_AVX1-LABEL: 'test'
 ; DEFAULT_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
@@ -68,11 +68,11 @@ define void @test() {
 ;
 ; VPLAN_AVX2_SLOW_GATHER-LABEL: 'test'
 ; VPLAN_AVX2_SLOW_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 6.5 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 13.5 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 27 for VF 16: REPLICATE store ir<%valB>, ir<%out>
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 54 for VF 32: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 2 for VF 2: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 4 for VF 4: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 8.5 for VF 8: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 17 for VF 16: REPLICATE store ir<%valB>, ir<%out>
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 34 for VF 32: REPLICATE store ir<%valB>, ir<%out>
 ;
 ; DEFAULT_AVX2_SLOW_GATHER-LABEL: 'test'
 ; DEFAULT_AVX2_SLOW_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4

@@ -12,11 +12,11 @@ define void @interleave_store_factor_2(ptr noalias %src, ptr noalias %dst) {
 ; CHECK:  Cost of 0 for VF 4: forced scalar %gep.dst.0 = getelementptr inbounds i32, ptr %dst, i64 %idx.0
 ; CHECK:  Cost of 4 for VF 4: forced scalar %idx.0 = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP4]]>
-; CHECK:  Cost for VF 4: 35 (Estimated cost per lane: 8.75)
+; CHECK:  Cost for VF 4: 25 (Estimated cost per lane: 6.25)
 ; CHECK:  Cost of 0 for VF 8: forced scalar %gep.dst.0 = getelementptr inbounds i32, ptr %dst, i64 %idx.0
 ; CHECK:  Cost of 8 for VF 8: forced scalar %idx.0 = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP4]]>
-; CHECK:  Cost for VF 8: 70 (Estimated cost per lane: 8.75)
+; CHECK:  Cost for VF 8: 50 (Estimated cost per lane: 6.25)
 ;
 entry:
   br label %loop
@@ -50,11 +50,11 @@ define void @interleave_store_factor_2_reverse(ptr noalias %src, ptr noalias %ds
 ; CHECK:  Cost of 0 for VF 4: forced scalar %gep.dst.0 = getelementptr inbounds i32, ptr %dst, i64 %idx.0
 ; CHECK:  Cost of 4 for VF 4: forced scalar %idx.0 = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP6]]>
-; CHECK:  Cost for VF 4: 37 (Estimated cost per lane: 9.25)
+; CHECK:  Cost for VF 4: 27 (Estimated cost per lane: 6.75)
 ; CHECK:  Cost of 0 for VF 8: forced scalar %gep.dst.0 = getelementptr inbounds i32, ptr %dst, i64 %idx.0
 ; CHECK:  Cost of 8 for VF 8: forced scalar %idx.0 = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.src> = getelementptr inbounds ir<%src>, vp<[[VP6]]>
-; CHECK:  Cost for VF 8: 73 (Estimated cost per lane: 9.12)
+; CHECK:  Cost for VF 8: 53 (Estimated cost per lane: 6.63)
 ;
 entry:
   br label %loop

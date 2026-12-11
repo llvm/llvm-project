@@ -71,7 +71,7 @@ for.end:
 ; DEFAULT:    Precomputed costs for VF 2: 4
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
+; VPLAN: Cost of 4 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
 ;
 define void @predicated_store(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -111,7 +111,7 @@ for.end:
 ; CHECK:   Cost of 1 for VF 2: vp<[[STEPS:%.+]]> = SCALAR-STEPS vp<[[DERIVED_IV]]>, ir<4>, vp<{{.+}}>
 ; CHECK:   Cost of 0 for VF 2: EMIT vp<%next.gep> = ptradd ir<%a>, vp<[[STEPS]]>
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, vp<%next.gep>
+; VPLAN: Cost of 4 for VF 2: REPLICATE store ir<%tmp2>, vp<%next.gep>
 ;
 define void @predicated_store_phi(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -208,7 +208,7 @@ for.end:
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ; VPLAN: Cost of 3 for VF 2: REPLICATE ir<%tmp2> = add nsw ir<%tmp1>, ir<%x>
-; VPLAN: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
+; VPLAN: Cost of 4 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
 ;
 define void @predicated_store_scalarized_operand(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -269,7 +269,7 @@ for.end:
 ; VPLAN:   Precomputed costs for VF 2: 0
 ; CHECK:     Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ; VPLAN:   Cost of 1 for VF 2: REPLICATE ir<%tmp5> = sub ir<%tmp4>, ir<%x>
-; VPLAN:   Cost of 6 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
+; VPLAN:   Cost of 4 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
 ;
 define void @predication_multi_context(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -307,11 +307,11 @@ for.end:
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ; CHECK:   Cost of 0.5 for VF 2: vp<{{.+}}> = SCALAR-STEPS vp<[[CAN_IV]]>, ir<1>, vp<{{.+}}>
 ; CHECK:   Cost of 0.5 for VF 2: vp<{{.+}}> = SCALAR-STEPS vp<[[IV_TRUNC]]>, ir<1>, vp<{{.+}}>
-; VPLAN: Cost of 6 for VF 2: REPLICATE store vp<%6>, ir<%gep.dst>
+; VPLAN: Cost of 4 for VF 2: REPLICATE store vp<%6>, ir<%gep.dst>
 ; CHECK:   Cost of 1 for VF 2: EMIT branch-on-count
 ; CHECK:   Cost of 1 for VF 2: canonical IV increment
 ; DEFAULT:    Cost for VF 2: 9
-; VPLAN: Cost for VF 2: 13
+; VPLAN: Cost for VF 2: 11
 ;
 define void @predicated_store_trunc_iv(ptr %dst, i1 %c, i64 %n) {
 entry:

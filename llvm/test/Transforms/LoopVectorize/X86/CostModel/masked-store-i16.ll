@@ -23,10 +23,10 @@ target triple = "x86_64-unknown-linux-gnu"
 define void @test(ptr %C) {
 ; VPLAN_SSE2-LABEL: 'test'
 ; VPLAN_SSE2:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
-; VPLAN_SSE2:  Cost of 4 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_SSE2:  Cost of 8 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_SSE2:  Cost of 16 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_SSE2:  Cost of 32 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE2:  Cost of 2 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE2:  Cost of 4 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE2:  Cost of 8 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE2:  Cost of 16 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
 ;
 ; DEFAULT_SSE2-LABEL: 'test'
 ; DEFAULT_SSE2:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
@@ -37,10 +37,10 @@ define void @test(ptr %C) {
 ;
 ; VPLAN_SSE42-LABEL: 'test'
 ; VPLAN_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
-; VPLAN_SSE42:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_SSE42:  Cost of 6 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_SSE42:  Cost of 12 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_SSE42:  Cost of 24 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE42:  Cost of 2 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE42:  Cost of 4 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE42:  Cost of 8 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_SSE42:  Cost of 16 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
 ;
 ; DEFAULT_SSE42-LABEL: 'test'
 ; DEFAULT_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
@@ -51,11 +51,11 @@ define void @test(ptr %C) {
 ;
 ; VPLAN_AVX1-LABEL: 'test'
 ; VPLAN_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
-; VPLAN_AVX1:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX1:  Cost of 6.5 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX1:  Cost of 13 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX1:  Cost of 26.5 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX1:  Cost of 53 for VF 32: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX1:  Cost of 2 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX1:  Cost of 4 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX1:  Cost of 8 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX1:  Cost of 16.5 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX1:  Cost of 33 for VF 32: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
 ;
 ; DEFAULT_AVX1-LABEL: 'test'
 ; DEFAULT_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
@@ -67,11 +67,11 @@ define void @test(ptr %C) {
 ;
 ; VPLAN_AVX2_SLOW_GATHER-LABEL: 'test'
 ; VPLAN_AVX2_SLOW_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 6.5 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 13 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 26.5 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; VPLAN_AVX2_SLOW_GATHER:  Cost of 53 for VF 32: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 2 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 4 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 8 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 16.5 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; VPLAN_AVX2_SLOW_GATHER:  Cost of 33 for VF 32: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
 ;
 ; DEFAULT_AVX2_SLOW_GATHER-LABEL: 'test'
 ; DEFAULT_AVX2_SLOW_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %valB, ptr %out, align 2
