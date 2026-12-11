@@ -4955,6 +4955,20 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
       mlir::ArrayAttr::get(getContext(), elements));
 }
 
+LogicalResult cir::VecMaskedLoadOp::verify() {
+  mlir::Type addrPointeeTy = getAddr().getType().getPointee();
+  mlir::Type resTy = getResult().getType();
+  if (addrPointeeTy == resTy)
+    return success();
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(resTy))
+    if (addrPointeeTy == vecTy.getElementType())
+      return success();
+  return emitOpError() << "type of 'result' (" << resTy
+                       << ") must either match pointee type of 'addr' ("
+                       << addrPointeeTy
+                       << ") or be a vector of the pointee type";
+}
+
 LogicalResult cir::VecShuffleOp::verify() {
   if (!mlir::isa<cir::VectorType>(getType()))
     return success();

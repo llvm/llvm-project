@@ -4927,8 +4927,7 @@ ParsedAttributes Parser::ParseLexedAttributeTokens(LateParsedAttribute &LPA) {
   // Append the current token at the end of the new token stream so that it
   // doesn't get lost.
   LPA.Toks.push_back(Tok);
-  PP.EnterTokenStream(LPA.Toks, /*DisableMacroExpansion=*/true,
-                      /*IsReinject=*/true);
+  PP.EnterTokenStream(LPA.Toks, TokenStreamMode::Reinject);
 
   // Drop the current token and bring the first cached one. It's the same token
   // as when we entered this function.
@@ -8448,8 +8447,7 @@ TypeResult Parser::ParseTypeFromString(StringRef TypeStr, StringRef Context,
   Tokens.push_back(Tok);
 
   // Enter the tokens into the token stream.
-  PP.EnterTokenStream(Tokens, /*DisableMacroExpansion=*/false,
-                      /*IsReinject=*/false);
+  PP.EnterTokenStream(Tokens, TokenStreamMode::AllowMacroExpansion);
 
   // Consume the current token so that we'll start parsing the tokens we
   // added to the stream.
