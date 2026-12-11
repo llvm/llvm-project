@@ -428,10 +428,10 @@
 # CHECK-NEXT:  1      3     0.50                        clz	x26, x4
 # CHECK-NEXT:  1      3     0.50                        cls	w3, w5
 # CHECK-NEXT:  1      3     0.50                        cls	x20, x5
-# CHECK-NEXT:  1      4     1.00                        udiv	w0, w7, w10
-# CHECK-NEXT:  1      4     1.00                        udiv	x9, x22, x4
-# CHECK-NEXT:  1      4     1.00                        sdiv	w12, w21, w0
-# CHECK-NEXT:  1      4     1.00                        sdiv	x13, x2, x1
+# CHECK-NEXT:  1      9     8.00                        udiv	w0, w7, w10
+# CHECK-NEXT:  1      13    12.00                       udiv	x9, x22, x4
+# CHECK-NEXT:  1      9     8.00                        sdiv	w12, w21, w0
+# CHECK-NEXT:  1      13    12.00                       sdiv	x13, x2, x1
 # CHECK-NEXT:  1      2     0.50                        lsl	w11, w12, w13
 # CHECK-NEXT:  1      2     0.50                        lsl	x14, x15, x16
 # CHECK-NEXT:  1      2     0.50                        lsr	w17, w18, w19
@@ -458,30 +458,30 @@
 # CHECK-NEXT:  1      3     0.50                        crc32ch	w25, w26, w16
 # CHECK-NEXT:  1      3     0.50                        crc32cw	w27, w12, w23
 # CHECK-NEXT:  1      3     0.50                        crc32cx	w21, w28, x5
-# CHECK-NEXT:  1      4     1.00                        smulh	x30, x29, x28
-# CHECK-NEXT:  1      4     1.00                        smulh	xzr, x27, x26
-# CHECK-NEXT:  1      4     1.00                        umulh	x30, x29, x28
-# CHECK-NEXT:  1      4     1.00                        umulh	x23, x30, xzr
+# CHECK-NEXT:  1      7     4.00                        smulh	x30, x29, x28
+# CHECK-NEXT:  1      7     4.00                        smulh	xzr, x27, x26
+# CHECK-NEXT:  1      7     4.00                        umulh	x30, x29, x28
+# CHECK-NEXT:  1      7     4.00                        umulh	x23, x30, xzr
 # CHECK-NEXT:  1      4     1.00                        madd	w1, w3, w7, w4
 # CHECK-NEXT:  1      4     1.00                        madd	wzr, w0, w9, w11
 # CHECK-NEXT:  1      4     1.00                        madd	w13, wzr, w4, w4
 # CHECK-NEXT:  1      4     1.00                        madd	w19, w30, wzr, w29
 # CHECK-NEXT:  1      4     1.00                        mul	w4, w5, w6
-# CHECK-NEXT:  1      4     1.00                        madd	x1, x3, x7, x4
-# CHECK-NEXT:  1      4     1.00                        madd	xzr, x0, x9, x11
-# CHECK-NEXT:  1      4     1.00                        madd	x13, xzr, x4, x4
-# CHECK-NEXT:  1      4     1.00                        madd	x19, x30, xzr, x29
-# CHECK-NEXT:  1      4     1.00                        mul	x4, x5, x6
+# CHECK-NEXT:  1      5     2.00                        madd	x1, x3, x7, x4
+# CHECK-NEXT:  1      5     2.00                        madd	xzr, x0, x9, x11
+# CHECK-NEXT:  1      5     2.00                        madd	x13, xzr, x4, x4
+# CHECK-NEXT:  1      5     2.00                        madd	x19, x30, xzr, x29
+# CHECK-NEXT:  1      5     2.00                        mul	x4, x5, x6
 # CHECK-NEXT:  1      4     1.00                        msub	w1, w3, w7, w4
 # CHECK-NEXT:  1      4     1.00                        msub	wzr, w0, w9, w11
 # CHECK-NEXT:  1      4     1.00                        msub	w13, wzr, w4, w4
 # CHECK-NEXT:  1      4     1.00                        msub	w19, w30, wzr, w29
 # CHECK-NEXT:  1      4     1.00                        mneg	w4, w5, w6
-# CHECK-NEXT:  1      4     1.00                        msub	x1, x3, x7, x4
-# CHECK-NEXT:  1      4     1.00                        msub	xzr, x0, x9, x11
-# CHECK-NEXT:  1      4     1.00                        msub	x13, xzr, x4, x4
-# CHECK-NEXT:  1      4     1.00                        msub	x19, x30, xzr, x29
-# CHECK-NEXT:  1      4     1.00                        mneg	x4, x5, x6
+# CHECK-NEXT:  1      5     2.00                        msub	x1, x3, x7, x4
+# CHECK-NEXT:  1      5     2.00                        msub	xzr, x0, x9, x11
+# CHECK-NEXT:  1      5     2.00                        msub	x13, xzr, x4, x4
+# CHECK-NEXT:  1      5     2.00                        msub	x19, x30, xzr, x29
+# CHECK-NEXT:  1      5     2.00                        mneg	x4, x5, x6
 # CHECK-NEXT:  1      4     1.00                        smaddl	x3, w5, w2, x9
 # CHECK-NEXT:  1      4     1.00                        smaddl	xzr, w10, w11, x12
 # CHECK-NEXT:  1      4     1.00                        smaddl	x13, wzr, w14, x15
@@ -500,9 +500,9 @@
 # CHECK-NEXT:  1      4     1.00                        umsubl	x3, w5, w2, x9
 # CHECK-NEXT:  1      4     1.00                        umsubl	x16, w17, wzr, x18
 # CHECK-NEXT:  1      4     1.00                        umnegl	x19, w20, w21
-# CHECK-NEXT:  1      4     1.00                        smulh	x23, x22, xzr
-# CHECK-NEXT:  1      4     1.00                        umulh	x23, x22, xzr
-# CHECK-NEXT:  1      4     1.00                        mul	x19, x20, xzr
+# CHECK-NEXT:  1      7     4.00                        smulh	x23, x22, xzr
+# CHECK-NEXT:  1      7     4.00                        umulh	x23, x22, xzr
+# CHECK-NEXT:  1      5     2.00                        mul	x19, x20, xzr
 # CHECK-NEXT:  1      4     1.00                        mneg	w21, w22, w23
 # CHECK-NEXT:  1      4     1.00                        smull	x11, w13, w17
 # CHECK-NEXT:  1      4     1.00                        umull	x11, w13, w17
@@ -1279,7 +1279,7 @@
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]
-# CHECK-NEXT: 249.50 249.50 27.00  4.00   250.50 250.50 115.00 115.00 3.00   475.00 50.00
+# CHECK-NEXT: 249.50 249.50 27.00  40.00  250.50 250.50 115.00 115.00 3.00   475.00 119.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]    Instructions:
@@ -1701,10 +1701,10 @@
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     clz	x26, x4
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     cls	w3, w5
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     cls	x20, x5
-# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -      -      -     udiv	w0, w7, w10
-# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -      -      -     udiv	x9, x22, x4
-# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -      -      -     sdiv	w12, w21, w0
-# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -      -      -     sdiv	x13, x2, x1
+# CHECK-NEXT:  -      -      -     8.00    -      -      -      -      -      -     8.00   udiv	w0, w7, w10
+# CHECK-NEXT:  -      -      -     12.00   -      -      -      -      -      -     12.00  udiv	x9, x22, x4
+# CHECK-NEXT:  -      -      -     8.00    -      -      -      -      -      -     8.00   sdiv	w12, w21, w0
+# CHECK-NEXT:  -      -      -     12.00   -      -      -      -      -      -     12.00  sdiv	x13, x2, x1
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     lsl	w11, w12, w13
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     lsl	x14, x15, x16
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     lsr	w17, w18, w19
@@ -1731,30 +1731,30 @@
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     crc32ch	w25, w26, w16
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     crc32cw	w27, w12, w23
 # CHECK-NEXT: 0.50   0.50    -      -      -      -      -      -      -      -      -     crc32cx	w21, w28, x5
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smulh	x30, x29, x28
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smulh	xzr, x27, x26
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umulh	x30, x29, x28
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umulh	x23, x30, xzr
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     4.00   smulh	x30, x29, x28
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     4.00   smulh	xzr, x27, x26
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     4.00   umulh	x30, x29, x28
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     4.00   umulh	x23, x30, xzr
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	w1, w3, w7, w4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	wzr, w0, w9, w11
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	w13, wzr, w4, w4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	w19, w30, wzr, w29
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   mul	w4, w5, w6
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	x1, x3, x7, x4
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	xzr, x0, x9, x11
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	x13, xzr, x4, x4
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   madd	x19, x30, xzr, x29
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   mul	x4, x5, x6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   madd	x1, x3, x7, x4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   madd	xzr, x0, x9, x11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   madd	x13, xzr, x4, x4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   madd	x19, x30, xzr, x29
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   mul	x4, x5, x6
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	w1, w3, w7, w4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	wzr, w0, w9, w11
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	w13, wzr, w4, w4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	w19, w30, wzr, w29
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   mneg	w4, w5, w6
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	x1, x3, x7, x4
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	xzr, x0, x9, x11
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	x13, xzr, x4, x4
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   msub	x19, x30, xzr, x29
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   mneg	x4, x5, x6
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   msub	x1, x3, x7, x4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   msub	xzr, x0, x9, x11
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   msub	x13, xzr, x4, x4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   msub	x19, x30, xzr, x29
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   mneg	x4, x5, x6
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smaddl	x3, w5, w2, x9
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smaddl	xzr, w10, w11, x12
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smaddl	x13, wzr, w14, x15
@@ -1773,9 +1773,9 @@
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umsubl	x3, w5, w2, x9
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umsubl	x16, w17, wzr, x18
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umnegl	x19, w20, w21
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smulh	x23, x22, xzr
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umulh	x23, x22, xzr
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   mul	x19, x20, xzr
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     4.00   smulh	x23, x22, xzr
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     4.00   umulh	x23, x22, xzr
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     2.00   mul	x19, x20, xzr
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   mneg	w21, w22, w23
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   smull	x11, w13, w17
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     1.00   umull	x11, w13, w17

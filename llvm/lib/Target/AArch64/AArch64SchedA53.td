@@ -102,9 +102,33 @@ def : WriteRes<WriteExtr, [A53UnitALU]> { let Latency = 3; }
 def : WriteRes<WriteIM32, [A53UnitMAC]> { let Latency = 4; }
 def : WriteRes<WriteIM64, [A53UnitMAC]> { let Latency = 4; }
 
-// Div
-def : WriteRes<WriteID32, [A53UnitDiv]> { let Latency = 4; }
-def : WriteRes<WriteID64, [A53UnitDiv]> { let Latency = 4; }
+// 64-bit multiply (MUL/MADD/MSUB X) issues every other cycle and takes five
+// cycles to an ALU reader; the multiply-high (UMULH/SMULH) issues every four
+// cycles and takes seven. The 32-bit and the widening 32x32->64 forms stay at
+// one per cycle. Measured on Cortex-A53; a second operand wider than 32 bits
+// costs one more cycle, which is not known statically.
+def A53WriteIMulX : SchedWriteRes<[A53UnitMAC]> {
+  let Latency = 5;
+  let ReleaseAtCycles = [2];
+}
+def A53WriteIMulH : SchedWriteRes<[A53UnitMAC]> {
+  let Latency = 7;
+  let ReleaseAtCycles = [4];
+}
+
+// Div. The divider is not pipelined and shares the MAC pipeline: a multiply
+// waits for it. Its time depends on the size of the quotient, about three
+// cycles plus one per four quotient bits (3 to 19 cycles measured on
+// Cortex-A53). The model assumes a 20-bit quotient for SDIV/UDIV W and a
+// 36-bit one for SDIV/UDIV X.
+def : WriteRes<WriteID32, [A53UnitDiv, A53UnitMAC]> {
+  let Latency = 9;
+  let ReleaseAtCycles = [8, 8];
+}
+def : WriteRes<WriteID64, [A53UnitDiv, A53UnitMAC]> {
+  let Latency = 13;
+  let ReleaseAtCycles = [12, 12];
+}
 
 // Load. An integer load reaches an ALU operation or the address of another
 // load in three cycles, the second register of an LDP X in four. A 32-bit,
@@ -567,7 +591,8 @@ defvar A53R2FWrites = [WriteIS, WriteLD, WriteLDIdx, A53WriteLDN,
                        A53WriteAdr5, A53WriteAdr6, A53WriteAdr7,
                        A53WriteAdr8, A53WriteAdr9, A53WriteAdr10,
                        A53WriteAdr11, A53WriteISRegSh, WriteIEReg, WriteID32,
-                       WriteID64, WriteIM32, WriteIM64, A53WriteF2R];
+                       WriteID64, WriteIM32, WriteIM64, A53WriteF2R,
+                       A53WriteIMulX, A53WriteIMulH];
 def A53ReadR2F  : SchedReadAdvance<3, A53R2FWrites, [0, -1, -1, -1, -1, -1]>;
 // The nominal latency of WriteIS is already its latency to INS and DUP.
 def A53ReadIns  : SchedReadAdvance<1, A53R2FWrites, [-1, -1, -1, -1, -1, -1]>;
@@ -600,8 +625,8 @@ defvar A53IntWrites = [WriteImm, WriteI, WriteAdr, A53WriteISRegSh, WriteIEReg,
                        A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
                        A53WriteAdr10, A53WriteAdr11, A53WriteLDHiX,
                        WriteIS, WriteExtr, WriteLD, WriteLDIdx, WriteLDHi, A53WriteLDHiW,
-                       A53WriteLDN, WriteIM32, WriteIM64, WriteID32, WriteID64,
-                       A53WriteF2R];
+                       A53WriteLDN, WriteIM32, WriteIM64, A53WriteIMulX,
+                       A53WriteIMulH, WriteID32, WriteID64, A53WriteF2R];
 def A53ReadSTData : SchedReadAdvance<3, A53IntWrites>;
 def : SchedAlias<ReadST, A53ReadSTData>;
 
@@ -616,7 +641,8 @@ def : ReadAdvance<ReadI, 2, [WriteImm,WriteI,WriteAdr,
                              A53WriteAdr10, A53WriteAdr11,
                              A53WriteISRegSh, WriteIEReg,WriteIS,
                              WriteID32,WriteID64,
-                             WriteIM32,WriteIM64,A53WriteF2R]>;
+                             WriteIM32,WriteIM64,A53WriteF2R,
+                             A53WriteIMulX, A53WriteIMulH]>;
 def A53ReadShifted : SchedReadAdvance<1, [WriteImm,WriteI,WriteAdr,
                                           A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                           A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
@@ -624,16 +650,18 @@ def A53ReadShifted : SchedReadAdvance<1, [WriteImm,WriteI,WriteAdr,
                                           A53WriteISRegSh, WriteIEReg,WriteIS,
                                           WriteID32,WriteID64,
                                           WriteIM32,WriteIM64,A53WriteF2R,
+                                          A53WriteIMulX, A53WriteIMulH,
                                           WriteLD, WriteLDIdx, A53WriteLDN,
                                           A53WriteLDHiW],
-                                         [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,-1,-1,-1]>;
+                                         [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,-1,-1,-1]>;
 def A53ReadNotShifted : SchedReadAdvance<2, [WriteImm,WriteI,WriteAdr,
                                              A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                              A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
                                              A53WriteAdr10, A53WriteAdr11,
                                              A53WriteISRegSh, WriteIEReg,WriteIS,
                                              WriteID32,WriteID64,
-                                             WriteIM32,WriteIM64,A53WriteF2R]>;
+                                             WriteIM32,WriteIM64,A53WriteF2R,
+                                             A53WriteIMulX, A53WriteIMulH]>;
 def A53ReadISReg : SchedReadVariant<[
 	SchedVar<RegShiftedPred, [A53ReadShifted]>,
 	SchedVar<NoSchedPred, [A53ReadNotShifted]>]>;
@@ -652,14 +680,16 @@ def : ReadAdvance<ReadIM, 1, [WriteImm,WriteI,WriteAdr,
                               A53WriteAdr10, A53WriteAdr11,
                               A53WriteISRegSh, WriteIEReg,WriteIS,
                               WriteID32,WriteID64,
-                              WriteIM32,WriteIM64,A53WriteF2R]>;
+                              WriteIM32,WriteIM64,A53WriteF2R,
+                              A53WriteIMulX, A53WriteIMulH]>;
 def : ReadAdvance<ReadIMA, 2, [WriteImm,WriteI,WriteAdr,
                                A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
                                A53WriteAdr10, A53WriteAdr11,
                                A53WriteISRegSh, WriteIEReg,WriteIS,
                                WriteID32,WriteID64,
-                               WriteIM32,WriteIM64,A53WriteF2R]>;
+                               WriteIM32,WriteIM64,A53WriteF2R,
+                              A53WriteIMulX, A53WriteIMulH]>;
 
 // Div
 def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
@@ -668,7 +698,8 @@ def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
                               A53WriteAdr10, A53WriteAdr11,
                               A53WriteISRegSh, WriteIEReg,WriteIS,
                               WriteID32,WriteID64,
-                              WriteIM32,WriteIM64,A53WriteF2R]>;
+                              WriteIM32,WriteIM64,A53WriteF2R,
+                              A53WriteIMulX, A53WriteIMulH]>;
 
 //===----------------------------------------------------------------------===//
 // Subtarget-specific InstRWs.
@@ -677,6 +708,18 @@ def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
 // Miscellaneous
 //---
 def : InstRW<[WriteI], (instrs COPY)>;
+
+// The accumulator of MADD/MSUB X is read one cycle early, not two.
+def A53ReadIMAX : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteISRegSh, WriteIEReg,
+                                       A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
+                                       A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
+                                       A53WriteAdr10, A53WriteAdr11,
+                                       WriteIS, WriteID32, WriteID64,
+                                       WriteIM32, WriteIM64, A53WriteF2R,
+                                       A53WriteIMulX, A53WriteIMulH]>;
+def : InstRW<[A53WriteIMulX, ReadIM, ReadIM, A53ReadIMAX],
+      (instregex "^M(ADD|SUB)Xrrr$")>;
+def : InstRW<[A53WriteIMulH, ReadIM, ReadIM], (instregex "^[SU]MULHrr$")>;
 
 // Integer flag setting. A dependent B.cond, CCMP/CCMN, CSEL/CSET or ADC/SBC
 // reads the NZCV result in the same cycle: it can dual issue with the
