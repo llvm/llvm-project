@@ -325,7 +325,7 @@ bool CompilerType::HasPointerAuthQualifier() const {
   return false;
 }
 
-std::optional<uint32_t> CompilerType::GetTargetAddressSpace() const {
+std::optional<lldb::addr_space_t> CompilerType::GetTargetAddressSpace() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetTargetAddressSpace(m_type);
@@ -516,7 +516,7 @@ size_t CompilerType::GetPointerByteSize() const {
 ConstString CompilerType::GetTypeName(bool BaseOnly) const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetTypeName(m_type, BaseOnly);
+      return ConstString(type_system_sp->GetTypeName(m_type, BaseOnly));
   }
   return ConstString("<invalid>");
 }
@@ -524,14 +524,14 @@ ConstString CompilerType::GetTypeName(bool BaseOnly) const {
 ConstString CompilerType::GetDisplayTypeName() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetDisplayTypeName(m_type);
+      return ConstString(type_system_sp->GetDisplayTypeName(m_type));
   return ConstString("<invalid>");
 }
 
 ConstString CompilerType::GetMangledTypeName() const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetMangledTypeName(m_type);
+      return ConstString(type_system_sp->GetMangledTypeName(m_type));
   }
   return ConstString("<invalid>");
 }
@@ -688,12 +688,12 @@ CompilerType CompilerType::AddPtrAuthModifier(uint32_t payload) const {
   return CompilerType();
 }
 
-CompilerType
-CompilerType::AddAddressSpaceModifier(uint32_t address_space) const {
+llvm::Expected<CompilerType>
+CompilerType::AddAddressSpaceModifier(lldb::addr_space_t address_space) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->AddAddressSpaceModifier(m_type, address_space);
-  return CompilerType();
+  return llvm::createStringError(std::errc::invalid_argument, "invalid type");
 }
 
 CompilerType CompilerType::GetLValueReferenceType() const {
@@ -828,8 +828,7 @@ lldb::BasicType CompilerType::GetBasicTypeEnumeration() const {
 }
 
 void CompilerType::ForEachEnumerator(
-    std::function<bool(const CompilerType &integer_type,
-                       ConstString name,
+    std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                        const llvm::APSInt &value)> const &callback) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())

@@ -130,8 +130,9 @@ enum {
   // Instruction has a forbidden slot.
   HasForbiddenSlot = 1 << 5,
   //  Instruction uses an $fcc<x> register.
-  HasFCCRegOperand = 1 << 6
-
+  HasFCCRegOperand = 1 << 6,
+  // Instruction moves between a GPR and a coprocessor register.
+  IsCopMove = 1 << 7
 };
 
 enum OperandType : unsigned {

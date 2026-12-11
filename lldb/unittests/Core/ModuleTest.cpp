@@ -115,7 +115,7 @@ Symbols:
   ModuleFunctionSearchOptions function_options;
   function_options.include_symbols = true;
 
-  ConstString symbol_name("_ZNSt6vectorIiE4sizeEv");
+  static constexpr llvm::StringLiteral symbol_name("_ZNSt6vectorIiE4sizeEv");
   SymbolContextList results;
   module_sp->FindFunctions(symbol_name, CompilerDeclContext(),
                            eFunctionNameTypeAuto, function_options, results);

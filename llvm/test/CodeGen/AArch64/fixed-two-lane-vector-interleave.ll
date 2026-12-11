@@ -268,39 +268,39 @@ define void @interleave8_v4i64(ptr %out, <4 x i64> %a, <4 x i64> %b, <4 x i64> %
 ;
 ; FIXED-SVE-LABEL: interleave8_v4i64:
 ; FIXED-SVE:       // %bb.0:
-; FIXED-SVE-NEXT:    ldp q16, q17, [sp, #96]
+; FIXED-SVE-NEXT:    ldp q20, q16, [sp, #96]
 ; FIXED-SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; FIXED-SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
 ; FIXED-SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; FIXED-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; FIXED-SVE-NEXT:    trn2 z26.d, z5.d, z7.d
-; FIXED-SVE-NEXT:    ldp q21, q18, [sp, #64]
+; FIXED-SVE-NEXT:    ldp q21, q17, [sp, #64]
 ; FIXED-SVE-NEXT:    trn2 z27.d, z1.d, z3.d
-; FIXED-SVE-NEXT:    ldp q23, q19, [sp, #32]
+; FIXED-SVE-NEXT:    ldp q23, q18, [sp, #32]
 ; FIXED-SVE-NEXT:    zip1 z5.d, z5.d, z7.d
-; FIXED-SVE-NEXT:    ldp q24, q20, [sp]
+; FIXED-SVE-NEXT:    ldp q24, q19, [sp]
 ; FIXED-SVE-NEXT:    zip1 z1.d, z1.d, z3.d
-; FIXED-SVE-NEXT:    trn2 z3.d, z21.d, z16.d
+; FIXED-SVE-NEXT:    trn2 z3.d, z21.d, z20.d
 ; FIXED-SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
 ; FIXED-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; FIXED-SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
 ; FIXED-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; FIXED-SVE-NEXT:    trn2 z22.d, z18.d, z17.d
-; FIXED-SVE-NEXT:    zip1 z17.d, z18.d, z17.d
+; FIXED-SVE-NEXT:    trn2 z22.d, z17.d, z16.d
+; FIXED-SVE-NEXT:    zip1 z16.d, z17.d, z16.d
 ; FIXED-SVE-NEXT:    stp q27, q26, [x0, #192]
 ; FIXED-SVE-NEXT:    trn2 z7.d, z24.d, z23.d
-; FIXED-SVE-NEXT:    trn2 z25.d, z20.d, z19.d
-; FIXED-SVE-NEXT:    zip1 z18.d, z20.d, z19.d
+; FIXED-SVE-NEXT:    trn2 z25.d, z19.d, z18.d
+; FIXED-SVE-NEXT:    zip1 z17.d, z19.d, z18.d
 ; FIXED-SVE-NEXT:    stp q1, q5, [x0, #128]
 ; FIXED-SVE-NEXT:    trn2 z5.d, z4.d, z6.d
 ; FIXED-SVE-NEXT:    trn2 z1.d, z0.d, z2.d
 ; FIXED-SVE-NEXT:    zip1 z4.d, z4.d, z6.d
 ; FIXED-SVE-NEXT:    zip1 z0.d, z0.d, z2.d
 ; FIXED-SVE-NEXT:    stp q7, q3, [x0, #96]
-; FIXED-SVE-NEXT:    zip1 z3.d, z21.d, z16.d
+; FIXED-SVE-NEXT:    zip1 z3.d, z21.d, z20.d
 ; FIXED-SVE-NEXT:    zip1 z7.d, z24.d, z23.d
 ; FIXED-SVE-NEXT:    stp q1, q5, [x0, #64]
-; FIXED-SVE-NEXT:    stp q18, q17, [x0, #160]
+; FIXED-SVE-NEXT:    stp q17, q16, [x0, #160]
 ; FIXED-SVE-NEXT:    stp q7, q3, [x0, #32]
 ; FIXED-SVE-NEXT:    stp q25, q22, [x0, #224]
 ; FIXED-SVE-NEXT:    stp q0, q4, [x0]
@@ -411,38 +411,38 @@ define void @deinterleave8_v4i64(ptr %p, ptr %out) {
 ;
 ; FIXED-SVE-LABEL: deinterleave8_v4i64:
 ; FIXED-SVE:       // %bb.0:
-; FIXED-SVE-NEXT:    ldp q2, q4, [x0, #224]
-; FIXED-SVE-NEXT:    ldp q3, q5, [x0, #160]
-; FIXED-SVE-NEXT:    ldp q0, q6, [x0, #96]
-; FIXED-SVE-NEXT:    ldp q1, q7, [x0, #32]
-; FIXED-SVE-NEXT:    zip1 z16.d, z5.d, z4.d
-; FIXED-SVE-NEXT:    trn2 z4.d, z5.d, z4.d
+; FIXED-SVE-NEXT:    ldp q6, q0, [x0, #224]
+; FIXED-SVE-NEXT:    ldp q7, q1, [x0, #160]
+; FIXED-SVE-NEXT:    ldp q3, q2, [x0, #96]
+; FIXED-SVE-NEXT:    ldp q5, q4, [x0, #32]
+; FIXED-SVE-NEXT:    zip1 z16.d, z1.d, z0.d
+; FIXED-SVE-NEXT:    trn2 z0.d, z1.d, z0.d
 ; FIXED-SVE-NEXT:    ldp q19, q18, [x0, #64]
-; FIXED-SVE-NEXT:    trn2 z17.d, z7.d, z6.d
-; FIXED-SVE-NEXT:    ldp q20, q5, [x0]
-; FIXED-SVE-NEXT:    zip1 z6.d, z7.d, z6.d
-; FIXED-SVE-NEXT:    ldp q21, q7, [x0, #192]
+; FIXED-SVE-NEXT:    trn2 z17.d, z4.d, z2.d
+; FIXED-SVE-NEXT:    zip1 z2.d, z4.d, z2.d
+; FIXED-SVE-NEXT:    ldp q20, q1, [x0]
+; FIXED-SVE-NEXT:    ldp q21, q4, [x0, #192]
 ; FIXED-SVE-NEXT:    ldp q23, q22, [x0, #128]
-; FIXED-SVE-NEXT:    stp q17, q4, [x1, #224]
-; FIXED-SVE-NEXT:    trn2 z17.d, z1.d, z0.d
-; FIXED-SVE-NEXT:    zip1 z0.d, z1.d, z0.d
-; FIXED-SVE-NEXT:    zip1 z1.d, z3.d, z2.d
-; FIXED-SVE-NEXT:    trn2 z4.d, z3.d, z2.d
-; FIXED-SVE-NEXT:    trn2 z2.d, z5.d, z18.d
-; FIXED-SVE-NEXT:    trn2 z3.d, z22.d, z7.d
-; FIXED-SVE-NEXT:    stp q6, q16, [x1, #192]
-; FIXED-SVE-NEXT:    stp q0, q1, [x1, #128]
-; FIXED-SVE-NEXT:    zip1 z0.d, z5.d, z18.d
-; FIXED-SVE-NEXT:    zip1 z1.d, z22.d, z7.d
-; FIXED-SVE-NEXT:    stp q2, q3, [x1, #96]
-; FIXED-SVE-NEXT:    trn2 z2.d, z20.d, z19.d
-; FIXED-SVE-NEXT:    trn2 z3.d, z23.d, z21.d
-; FIXED-SVE-NEXT:    stp q17, q4, [x1, #160]
-; FIXED-SVE-NEXT:    stp q0, q1, [x1, #64]
-; FIXED-SVE-NEXT:    zip1 z0.d, z20.d, z19.d
-; FIXED-SVE-NEXT:    zip1 z1.d, z23.d, z21.d
-; FIXED-SVE-NEXT:    stp q2, q3, [x1, #32]
-; FIXED-SVE-NEXT:    stp q0, q1, [x1]
+; FIXED-SVE-NEXT:    stp q2, q16, [x1, #192]
+; FIXED-SVE-NEXT:    stp q17, q0, [x1, #224]
+; FIXED-SVE-NEXT:    trn2 z17.d, z5.d, z3.d
+; FIXED-SVE-NEXT:    trn2 z0.d, z7.d, z6.d
+; FIXED-SVE-NEXT:    zip1 z2.d, z5.d, z3.d
+; FIXED-SVE-NEXT:    zip1 z3.d, z7.d, z6.d
+; FIXED-SVE-NEXT:    trn2 z5.d, z1.d, z18.d
+; FIXED-SVE-NEXT:    zip1 z1.d, z1.d, z18.d
+; FIXED-SVE-NEXT:    stp q17, q0, [x1, #160]
+; FIXED-SVE-NEXT:    trn2 z0.d, z22.d, z4.d
+; FIXED-SVE-NEXT:    stp q2, q3, [x1, #128]
+; FIXED-SVE-NEXT:    zip1 z2.d, z22.d, z4.d
+; FIXED-SVE-NEXT:    trn2 z3.d, z20.d, z19.d
+; FIXED-SVE-NEXT:    stp q5, q0, [x1, #96]
+; FIXED-SVE-NEXT:    trn2 z0.d, z23.d, z21.d
+; FIXED-SVE-NEXT:    stp q1, q2, [x1, #64]
+; FIXED-SVE-NEXT:    zip1 z1.d, z20.d, z19.d
+; FIXED-SVE-NEXT:    zip1 z2.d, z23.d, z21.d
+; FIXED-SVE-NEXT:    stp q3, q0, [x1, #32]
+; FIXED-SVE-NEXT:    stp q1, q2, [x1]
 ; FIXED-SVE-NEXT:    ret
   %input = load <32 x i64>, ptr %p, align 16
   %result = call { <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64> } @llvm.vector.deinterleave8.v32i64(<32 x i64> %input)
@@ -669,44 +669,42 @@ define void @deinterleave5_i32(ptr %p, ptr %out) {
 ; NEON-LABEL: deinterleave5_i32:
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ldp q1, q0, [x0]
-; NEON-NEXT:    ldr x8, [x0, #32]
-; NEON-NEXT:    lsr x9, x8, #32
+; NEON-NEXT:    ldr d4, [x0, #32]
 ; NEON-NEXT:    mov d2, v0.d[1]
 ; NEON-NEXT:    mov d3, v1.d[1]
-; NEON-NEXT:    mov v4.16b, v1.16b
-; NEON-NEXT:    mov v4.s[1], v0.s[1]
-; NEON-NEXT:    mov v0.s[1], w9
-; NEON-NEXT:    ext v5.8b, v1.8b, v2.8b, #4
+; NEON-NEXT:    mov v6.16b, v1.16b
+; NEON-NEXT:    ext v5.16b, v1.16b, v4.16b, #12
+; NEON-NEXT:    mov v6.s[1], v0.s[1]
+; NEON-NEXT:    mov v0.s[1], v4.s[1]
 ; NEON-NEXT:    mov v3.s[1], v2.s[1]
-; NEON-NEXT:    fmov d2, x8
-; NEON-NEXT:    ext v1.16b, v1.16b, v2.16b, #12
-; NEON-NEXT:    stp d4, d5, [x1]
-; NEON-NEXT:    stp d1, d0, [x1, #24]
-; NEON-NEXT:    str d3, [x1, #16]
+; NEON-NEXT:    ext v1.8b, v1.8b, v2.8b, #4
+; NEON-NEXT:    str d0, [x1, #32]
+; NEON-NEXT:    stp d3, d5, [x1, #16]
+; NEON-NEXT:    stp d6, d1, [x1]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: deinterleave5_i32:
 ; FIXED-SVE:       // %bb.0:
-; FIXED-SVE-NEXT:    ldp q1, q0, [x0]
+; FIXED-SVE-NEXT:    ldp q0, q1, [x0]
 ; FIXED-SVE-NEXT:    ldr d5, [x0, #32]
-; FIXED-SVE-NEXT:    movprfx z2, z1
-; FIXED-SVE-NEXT:    ext z2.b, z2.b, z1.b, #8
-; FIXED-SVE-NEXT:    mov z4.s, z1.s[1]
-; FIXED-SVE-NEXT:    movprfx z3, z0
-; FIXED-SVE-NEXT:    ext z3.b, z3.b, z0.b, #8
-; FIXED-SVE-NEXT:    mov z7.s, z0.s[1]
+; FIXED-SVE-NEXT:    mov z7.s, z5.s[1]
+; FIXED-SVE-NEXT:    movprfx z2, z0
+; FIXED-SVE-NEXT:    ext z2.b, z2.b, z0.b, #8
+; FIXED-SVE-NEXT:    mov z4.s, z0.s[1]
+; FIXED-SVE-NEXT:    movprfx z3, z1
+; FIXED-SVE-NEXT:    ext z3.b, z3.b, z1.b, #8
 ; FIXED-SVE-NEXT:    mov z6.s, z2.s[1]
 ; FIXED-SVE-NEXT:    fmov w8, s4
 ; FIXED-SVE-NEXT:    mov z4.s, z3.s[1]
-; FIXED-SVE-NEXT:    zip1 z1.s, z1.s, z7.s
 ; FIXED-SVE-NEXT:    insr z3.s, w8
 ; FIXED-SVE-NEXT:    fmov w8, s6
-; FIXED-SVE-NEXT:    mov z6.s, z5.s[1]
+; FIXED-SVE-NEXT:    mov z6.s, z1.s[1]
+; FIXED-SVE-NEXT:    zip1 z1.s, z1.s, z7.s
 ; FIXED-SVE-NEXT:    zip1 z2.s, z2.s, z4.s
 ; FIXED-SVE-NEXT:    insr z5.s, w8
 ; FIXED-SVE-NEXT:    zip1 z0.s, z0.s, z6.s
-; FIXED-SVE-NEXT:    stp d1, d3, [x1]
-; FIXED-SVE-NEXT:    stp d5, d0, [x1, #24]
+; FIXED-SVE-NEXT:    stp d0, d3, [x1]
+; FIXED-SVE-NEXT:    stp d5, d1, [x1, #24]
 ; FIXED-SVE-NEXT:    str d2, [x1, #16]
 ; FIXED-SVE-NEXT:    ret
   %input = load <10 x i32>, ptr %p, align 8
@@ -858,58 +856,57 @@ define void @deinterleave7_i32(ptr %p, ptr %out) {
 ; NEON:       // %bb.0:
 ; NEON-NEXT:    ldp q3, q0, [x0, #16]
 ; NEON-NEXT:    ldr q2, [x0]
-; NEON-NEXT:    ldr x8, [x0, #48]
+; NEON-NEXT:    ldr d4, [x0, #48]
 ; NEON-NEXT:    mov d5, v2.d[1]
-; NEON-NEXT:    mov v7.16b, v2.16b
+; NEON-NEXT:    mov v16.16b, v2.16b
 ; NEON-NEXT:    mov d1, v0.d[1]
 ; NEON-NEXT:    mov d6, v3.d[1]
-; NEON-NEXT:    fmov d4, x8
-; NEON-NEXT:    lsr x8, x8, #32
-; NEON-NEXT:    ext v4.8b, v3.8b, v4.8b, #4
+; NEON-NEXT:    ext v7.8b, v3.8b, v4.8b, #4
 ; NEON-NEXT:    mov v5.s[1], v0.s[1]
 ; NEON-NEXT:    ext v0.8b, v2.8b, v0.8b, #4
 ; NEON-NEXT:    mov v3.s[1], v1.s[1]
 ; NEON-NEXT:    ext v1.16b, v2.16b, v1.16b, #12
-; NEON-NEXT:    mov v7.s[1], v6.s[1]
-; NEON-NEXT:    mov v6.s[1], w8
-; NEON-NEXT:    stp d3, d4, [x1, #32]
+; NEON-NEXT:    mov v16.s[1], v6.s[1]
+; NEON-NEXT:    mov v6.s[1], v4.s[1]
+; NEON-NEXT:    stp d3, d7, [x1, #32]
 ; NEON-NEXT:    stp d5, d1, [x1, #16]
 ; NEON-NEXT:    str d6, [x1, #48]
-; NEON-NEXT:    stp d7, d0, [x1]
+; NEON-NEXT:    stp d16, d0, [x1]
 ; NEON-NEXT:    ret
 ;
 ; FIXED-SVE-LABEL: deinterleave7_i32:
 ; FIXED-SVE:       // %bb.0:
-; FIXED-SVE-NEXT:    ldp q0, q1, [x0, #16]
-; FIXED-SVE-NEXT:    ldr q2, [x0]
+; FIXED-SVE-NEXT:    ldp q1, q0, [x0]
+; FIXED-SVE-NEXT:    ldr q2, [x0, #32]
 ; FIXED-SVE-NEXT:    ldr d4, [x0, #48]
-; FIXED-SVE-NEXT:    mov z16.s, z2.s[1]
 ; FIXED-SVE-NEXT:    mov z3.s, z0.s[1]
-; FIXED-SVE-NEXT:    movprfx z6, z2
-; FIXED-SVE-NEXT:    ext z6.b, z6.b, z2.b, #8
+; FIXED-SVE-NEXT:    movprfx z6, z1
+; FIXED-SVE-NEXT:    ext z6.b, z6.b, z1.b, #8
+; FIXED-SVE-NEXT:    mov z7.s, z1.s[1]
 ; FIXED-SVE-NEXT:    mov z17.s, z4.s[1]
-; FIXED-SVE-NEXT:    movprfx z5, z1
-; FIXED-SVE-NEXT:    ext z5.b, z5.b, z1.b, #8
-; FIXED-SVE-NEXT:    mov z18.s, z1.s[1]
-; FIXED-SVE-NEXT:    movprfx z7, z0
-; FIXED-SVE-NEXT:    ext z7.b, z7.b, z0.b, #8
+; FIXED-SVE-NEXT:    movprfx z5, z2
+; FIXED-SVE-NEXT:    ext z5.b, z5.b, z2.b, #8
+; FIXED-SVE-NEXT:    movprfx z16, z0
+; FIXED-SVE-NEXT:    ext z16.b, z16.b, z0.b, #8
 ; FIXED-SVE-NEXT:    fmov w8, s3
-; FIXED-SVE-NEXT:    mov z3.s, z6.s[1]
+; FIXED-SVE-NEXT:    mov z3.d, z2.d
+; FIXED-SVE-NEXT:    mov z18.s, z6.s[1]
+; FIXED-SVE-NEXT:    zip1 z17.s, z16.s, z17.s
+; FIXED-SVE-NEXT:    mov z16.s, z16.s[1]
+; FIXED-SVE-NEXT:    mov z2.s, z2.s[1]
 ; FIXED-SVE-NEXT:    insr z4.s, w8
-; FIXED-SVE-NEXT:    fmov w8, s16
-; FIXED-SVE-NEXT:    mov z16.s, z5.s[1]
-; FIXED-SVE-NEXT:    insr z1.s, w8
-; FIXED-SVE-NEXT:    fmov w8, s3
-; FIXED-SVE-NEXT:    zip1 z0.s, z0.s, z16.s
-; FIXED-SVE-NEXT:    mov z3.s, z7.s[1]
+; FIXED-SVE-NEXT:    fmov w8, s7
+; FIXED-SVE-NEXT:    mov z7.s, z5.s[1]
+; FIXED-SVE-NEXT:    zip1 z1.s, z1.s, z16.s
+; FIXED-SVE-NEXT:    zip1 z2.s, z6.s, z2.s
+; FIXED-SVE-NEXT:    insr z3.s, w8
+; FIXED-SVE-NEXT:    fmov w8, s18
+; FIXED-SVE-NEXT:    zip1 z0.s, z0.s, z7.s
 ; FIXED-SVE-NEXT:    insr z5.s, w8
-; FIXED-SVE-NEXT:    zip1 z2.s, z2.s, z3.s
-; FIXED-SVE-NEXT:    zip1 z3.s, z7.s, z17.s
-; FIXED-SVE-NEXT:    stp d0, d4, [x1, #32]
-; FIXED-SVE-NEXT:    zip1 z0.s, z6.s, z18.s
-; FIXED-SVE-NEXT:    str d3, [x1, #48]
-; FIXED-SVE-NEXT:    stp d2, d1, [x1]
-; FIXED-SVE-NEXT:    stp d0, d5, [x1, #16]
+; FIXED-SVE-NEXT:    stp d4, d17, [x1, #40]
+; FIXED-SVE-NEXT:    stp d1, d3, [x1]
+; FIXED-SVE-NEXT:    stp d5, d0, [x1, #24]
+; FIXED-SVE-NEXT:    str d2, [x1, #16]
 ; FIXED-SVE-NEXT:    ret
   %input = load <14 x i32>, ptr %p, align 8
   %result = call { <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32>, <2 x i32> } @llvm.vector.deinterleave7.v14i32(<14 x i32> %input)

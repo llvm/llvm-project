@@ -13,7 +13,6 @@
 #include "mlir/ExecutionEngine/OptUtils.h"
 #include "mlir/Target/LLVMIR/Dialect/Builtin/BuiltinToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Dialect/LLVMIR/LLVMToLLVMIRTranslation.h"
-#include "mlir/Target/LLVMIR/Dialect/OpenMP/OpenMPToLLVMIRTranslation.h"
 #include "llvm/ExecutionEngine/Orc/Mangling.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/TargetSelect.h"
@@ -35,13 +34,14 @@ mlirExecutionEngineCreate(MlirModule op, int optLevel, int numPaths,
   auto &ctx = *unwrap(op)->getContext();
   mlir::registerBuiltinDialectTranslation(ctx);
   mlir::registerLLVMDialectTranslation(ctx);
-  mlir::registerOpenMPDialectTranslation(ctx);
 
   auto tmBuilderOrError = llvm::orc::JITTargetMachineBuilder::detectHost();
   if (!tmBuilderOrError) {
     consumeError(tmBuilderOrError.takeError());
     return MlirExecutionEngine{nullptr};
   }
+  if (auto level = llvm::CodeGenOpt::getLevel(optLevel))
+    tmBuilderOrError->setCodeGenOptLevel(*level);
   if (enablePIC)
     tmBuilderOrError->setRelocationModel(llvm::Reloc::PIC_);
   tmBuilderOrError->getOptions().MCOptions.LibraryOptions =
@@ -63,7 +63,6 @@ mlirExecutionEngineCreate(MlirModule op, int optLevel, int numPaths,
   ExecutionEngineOptions jitOptions;
   jitOptions.libraryOptions = &llvm::cl::getCAPILibraryOptions();
   jitOptions.transformer = transformer;
-  jitOptions.jitCodeGenOptLevel = static_cast<llvm::CodeGenOptLevel>(optLevel);
   jitOptions.sharedLibPaths = libPaths;
   jitOptions.enableObjectDump = enableObjectDump;
   auto jitOrError = ExecutionEngine::create(unwrap(op), jitOptions,

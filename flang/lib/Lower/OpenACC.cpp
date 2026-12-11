@@ -28,6 +28,7 @@
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/IntrinsicCall.h"
+#include "flang/Optimizer/Builder/MutableBox.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCUtils.h"
@@ -459,6 +460,7 @@ static inline void genAtomicUpdateStatement(
   // Max and min intrinsics can have a list of Args. Hence we need a list
   // of nonAtomicSubExprs to hoist. Currently, only the load is hoisted.
   llvm::SmallVector<const Fortran::lower::SomeExpr *> nonAtomicSubExprs;
+  llvm::SmallPtrSet<const Fortran::lower::SomeExpr *, 4> maybeAbsentSubExprs;
   Fortran::common::visit(
       Fortran::common::visitors{
           [&](const Fortran::common::Indirection<
@@ -479,13 +481,47 @@ static inline void genAtomicUpdateStatement(
               // Add everything except the last
               endIt--;
             }
+            // As in the MIN and MAX lowering, the arguments after the second
+            // in dummy order may be absent.
+            llvm::SmallVector<const Fortran::lower::SomeExpr *> dummyOrderArgs;
+            if (const auto *procRef = Fortran::evaluate::UnwrapProcedureRef(
+                    *Fortran::semantics::GetExpr(assignmentStmtExpr)))
+              for (const auto &arg : procRef->arguments())
+                if (const auto *argExpr =
+                        Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(
+                            arg))
+                  dummyOrderArgs.push_back(argExpr);
+            auto dummyPosition = [&](const Fortran::lower::SomeExpr *subExpr) {
+              return llvm::find_if(dummyOrderArgs,
+                                   [&](const auto *arg) {
+                                     return subExpr && Fortran::lower::isEqual(
+                                                           arg, subExpr);
+                                   }) -
+                     dummyOrderArgs.begin();
+            };
             std::list<Fortran::parser::ActualArgSpec>::const_iterator it;
             for (it = beginIt; it != endIt; it++) {
               const Fortran::common::Indirection<Fortran::parser::Expr> *expr =
                   getArgExpression(it);
-              if (expr)
-                nonAtomicSubExprs.push_back(Fortran::semantics::GetExpr(*expr));
+              if (!expr)
+                continue;
+              const auto *subExpr = Fortran::semantics::GetExpr(*expr);
+              if (subExpr &&
+                  Fortran::evaluate::MayBePassedAsAbsentOptional(*subExpr) &&
+                  llvm::any_of(llvm::drop_begin(dummyOrderArgs, 2),
+                               [&](const auto *optionalArg) {
+                                 return Fortran::lower::isEqual(optionalArg,
+                                                                subExpr);
+                               }))
+                maybeAbsentSubExprs.insert(subExpr);
+              nonAtomicSubExprs.push_back(subExpr);
             }
+            // An argument that may be absent falls back to the previous
+            // argument in dummy order.
+            llvm::stable_sort(nonAtomicSubExprs,
+                              [&](const auto *lhs, const auto *rhs) {
+                                return dummyPosition(lhs) < dummyPosition(rhs);
+                              });
           },
           [&](const auto &op) -> void {
             using T = std::decay_t<decltype(op)>;
@@ -519,10 +555,45 @@ static inline void genAtomicUpdateStatement(
       // of the atomic capture operation generation.
       stmtCtxPtr = atomicCaptureStmtCtx;
     }
+    // A MIN or MAX argument that may be absent is ignored when absent, which is
+    // the same as repeating the previous argument. Resolve it here so that the
+    // atomic region has no control flow.
     mlir::Value nonAtomicVal;
     for (auto *nonAtomicSubExpr : nonAtomicSubExprs) {
-      nonAtomicVal = fir::getBase(converter.genExprValue(
-          currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+      if (!maybeAbsentSubExprs.contains(nonAtomicSubExpr)) {
+        nonAtomicVal = fir::getBase(converter.genExprValue(
+            currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+        exprValueOverrides.try_emplace(nonAtomicSubExpr, nonAtomicVal);
+        continue;
+      }
+      assert(nonAtomicVal && "expected a present MIN or MAX argument");
+      mlir::Value isPresent;
+      if (Fortran::evaluate::IsAllocatableOrPointerObject(*nonAtomicSubExpr))
+        isPresent = fir::factory::genIsAllocatedOrAssociatedTest(
+            firOpBuilder, currentLocation,
+            converter.genExprMutableBox(currentLocation, *nonAtomicSubExpr));
+      else
+        isPresent = fir::IsPresentOp::create(
+            firOpBuilder, currentLocation, firOpBuilder.getI1Type(),
+            fir::getBase(converter.genExprAddr(
+                currentLocation, *nonAtomicSubExpr, *stmtCtxPtr)));
+      mlir::Type type = converter.genType(*nonAtomicSubExpr);
+      mlir::Value previous = nonAtomicVal;
+      nonAtomicVal =
+          firOpBuilder
+              .genIfOp(currentLocation, {type}, isPresent,
+                       /*withElseRegion=*/true)
+              .genThen([&]() {
+                mlir::Value present = fir::getBase(converter.genExprValue(
+                    currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+                fir::ResultOp::create(firOpBuilder, currentLocation, present);
+              })
+              .genElse([&]() {
+                fir::ResultOp::create(firOpBuilder, currentLocation,
+                                      firOpBuilder.createConvert(
+                                          currentLocation, type, previous));
+              })
+              .getResults()[0];
       exprValueOverrides.try_emplace(nonAtomicSubExpr, nonAtomicVal);
     }
     if (atomicCaptureOp)
@@ -1995,8 +2066,7 @@ static void processDoLoopBounds(
         &ivPrivate,
     llvm::SmallVector<mlir::Type> &ivTypes,
     llvm::SmallVector<mlir::Location> &ivLocs,
-    llvm::SmallVector<bool> &inclusiveBounds,
-    llvm::SmallVector<mlir::Location> &locs, uint64_t loopsToProcess,
+    llvm::SmallVector<bool> &inclusiveBounds, uint64_t loopsToProcess,
     llvm::SmallVector<mlir::Value> &reductionOperands,
     llvm::SmallVector<mlir::Value> &firstprivateOperands, AccDataMap &dataMap,
     llvm::SmallVector<std::pair<Fortran::semantics::SymbolRef,
@@ -2006,8 +2076,6 @@ static void processDoLoopBounds(
   bool isDoConcurrent = outerDoConstruct.IsDoConcurrent();
 
   if (isDoConcurrent) {
-    locs.push_back(converter.genLocation(
-        Fortran::parser::FindSourceLocation(outerDoConstruct)));
     const Fortran::parser::LoopControl *loopControl =
         &*outerDoConstruct.GetLoopControl();
     const auto &concurrent =
@@ -2076,7 +2144,6 @@ static void processDoLoopBounds(
         [&](const Fortran::parser::DoConstruct &,
             const Fortran::parser::LoopControl::Bounds &bounds,
             mlir::Location loc) {
-          locs.push_back(loc);
           Fortran::semantics::Symbol &ivSym =
               bounds.Name().thing.symbol->GetUltimate();
           lowerbounds.push_back(genACCLoopControlValue(
@@ -2331,8 +2398,8 @@ static void privatizeInductionVariables(
     llvm::SmallVector<mlir::Value> &privateOperands,
     llvm::SmallVectorImpl<std::pair<mlir::Value, Fortran::semantics::SymbolRef>>
         &ivPrivate,
-    llvm::SmallVector<mlir::Location> &locs, uint64_t loopsToProcess) {
-  // ivTypes and locs will be ignored since no acc.loop control arguments will
+    uint64_t loopsToProcess) {
+  // ivTypes and ivLocs will be ignored since no acc.loop control arguments will
   // be created.
   llvm::SmallVector<mlir::Type> ivTypes;
   llvm::SmallVector<mlir::Location> ivLocs;
@@ -2348,15 +2415,37 @@ static void privatizeInductionVariables(
   visitLoopControl(
       converter, outerDoConstruct, loopsToProcess, eval,
       [&](const Fortran::parser::DoConstruct &doConstruct,
-          const Fortran::parser::LoopControl::Bounds &bounds,
-          mlir::Location loc) {
-        locs.push_back(loc);
+          const Fortran::parser::LoopControl::Bounds &bounds, mlir::Location) {
         Fortran::semantics::Symbol &ivSym =
             bounds.Name().thing.symbol->GetUltimate();
         privatizeIv(converter, ivSym, currentLocation, ivTypes, ivLocs,
                     privateOperands, ivPrivate);
         ivPrivatizedDoConstructs.insert(&doConstruct);
       },
+      /*markInnerCollapsed=*/false);
+}
+
+// Collect the source locations of the loops associated with an acc.loop, the
+// same whether or not the acc.loop gets bounds: one location per counted DO in
+// the nest, or the location of the DO statement of a DO CONCURRENT or DO WHILE.
+static void
+collectLoopLocations(Fortran::lower::AbstractConverter &converter,
+                     const Fortran::parser::DoConstruct &outerDoConstruct,
+                     Fortran::lower::pft::Evaluation &eval,
+                     uint64_t loopsToProcess,
+                     llvm::SmallVector<mlir::Location> &locs) {
+  if (!outerDoConstruct.IsDoNormal()) {
+    locs.push_back(converter.genLocation(
+        Fortran::parser::FindSourceLocation(outerDoConstruct)));
+    return;
+  }
+  // Only read the locations: the bounds or privatization walk of the same
+  // nest marks the inner DOs as needed.
+  visitLoopControl(
+      converter, outerDoConstruct, loopsToProcess, eval,
+      [&](const Fortran::parser::DoConstruct &,
+          const Fortran::parser::LoopControl::Bounds &,
+          mlir::Location loc) { locs.push_back(loc); },
       /*markInnerCollapsed=*/false);
 }
 
@@ -2402,7 +2491,7 @@ buildACCLoopOp(Fortran::lower::AbstractConverter &converter,
     processDoLoopBounds(converter, semanticsContext, currentLocation, stmtCtx,
                         builder, outerDoConstruct, eval, lowerbounds,
                         upperbounds, steps, privateOperands, ivPrivate, ivTypes,
-                        ivLocs, inclusiveBounds, locs, loopsToProcess,
+                        ivLocs, inclusiveBounds, loopsToProcess,
                         reductionOperands, firstprivateOperands, dataMap,
                         localSymPairs, hasDirective);
   } else {
@@ -2413,9 +2502,10 @@ buildACCLoopOp(Fortran::lower::AbstractConverter &converter,
     // CONCURRENT cannot contain early exits.
     if (outerDoConstruct.IsDoNormal())
       privatizeInductionVariables(converter, currentLocation, outerDoConstruct,
-                                  eval, privateOperands, ivPrivate, locs,
+                                  eval, privateOperands, ivPrivate,
                                   loopsToProcess);
   }
+  collectLoopLocations(converter, outerDoConstruct, eval, loopsToProcess, locs);
   llvm::SmallVector<mlir::Value> operands;
   llvm::SmallVector<int32_t> operandSegments;
   addOperands(operands, operandSegments, lowerbounds);
@@ -2538,7 +2628,8 @@ static mlir::acc::LoopOp createLoopOp(
       firstprivateOperands, reductionOperands, cacheOperands, vectorOperands,
       workerNumOperands, gangOperands;
   llvm::SmallVector<int32_t> tileOperandsSegments, gangOperandsSegments;
-  llvm::SmallVector<int64_t> collapseValues;
+  llvm::SmallVector<int64_t> collapseValues, vectorStaticValues,
+      vectorUnrollValues, seqUnrollValues;
 
   AccDataMap dataMap;
 
@@ -2546,7 +2637,8 @@ static mlir::acc::LoopOp createLoopOp(
   llvm::SmallVector<mlir::Attribute> seqDeviceTypes, independentDeviceTypes,
       autoDeviceTypes, vectorOperandsDeviceTypes, workerNumOperandsDeviceTypes,
       vectorDeviceTypes, workerNumDeviceTypes, tileOperandsDeviceTypes,
-      collapseDeviceTypes, gangDeviceTypes, gangOperandsDeviceTypes;
+      collapseDeviceTypes, gangDeviceTypes, gangOperandsDeviceTypes,
+      vectorStaticDeviceTypes, vectorUnrollDeviceTypes, seqUnrollDeviceTypes;
 
   // device_type attribute is set to `none` until a device_type clause is
   // encountered.
@@ -2554,8 +2646,26 @@ static mlir::acc::LoopOp createLoopOp(
   crtDeviceTypes.push_back(mlir::acc::DeviceTypeAttr::get(
       builder.getContext(), mlir::acc::DeviceType::None));
 
+  // Record a static or unroll size for the current device types; `*` is -1.
+  auto addSize = [&](const Fortran::parser::AccSizeExpr &sizeExpr,
+                     llvm::SmallVectorImpl<int64_t> &values,
+                     llvm::SmallVectorImpl<mlir::Attribute> &deviceTypes) {
+    int64_t value = starCst;
+    if (sizeExpr.v)
+      value = *Fortran::evaluate::ToInt64(
+          *Fortran::semantics::GetExpr(*sizeExpr.v));
+    for (auto crtDeviceTypeAttr : crtDeviceTypes) {
+      values.push_back(value);
+      deviceTypes.push_back(crtDeviceTypeAttr);
+    }
+  };
+
   for (const Fortran::parser::AccClause &clause : accClauseList.v) {
     mlir::Location clauseLocation = converter.genLocation(clause.source);
+    if (const auto *seqClause =
+            std::get_if<Fortran::parser::AccClause::Seq>(&clause.u);
+        seqClause && seqClause->v)
+      addSize(seqClause->v->v, seqUnrollValues, seqUnrollDeviceTypes);
     if (const auto *gangClause =
             std::get_if<Fortran::parser::AccClause::Gang>(&clause.u)) {
       if (gangClause->v) {
@@ -2620,9 +2730,25 @@ static mlir::acc::LoopOp createLoopOp(
       }
     } else if (const auto *vectorClause =
                    std::get_if<Fortran::parser::AccClause::Vector>(&clause.u)) {
+      const Fortran::parser::AccVectorArg::Length *length = nullptr;
       if (vectorClause->v) {
+        for (const Fortran::parser::AccVectorArg &arg : vectorClause->v->v) {
+          if (const auto *l =
+                  std::get_if<Fortran::parser::AccVectorArg::Length>(&arg.u))
+            length = l;
+          else if (const auto *s =
+                       std::get_if<Fortran::parser::AccVectorArg::Static>(
+                           &arg.u))
+            addSize(s->v, vectorStaticValues, vectorStaticDeviceTypes);
+          else if (const auto *u =
+                       std::get_if<Fortran::parser::AccVectorArg::Unroll>(
+                           &arg.u))
+            addSize(u->v, vectorUnrollValues, vectorUnrollDeviceTypes);
+        }
+      }
+      if (length) {
         mlir::Value vectorValue = fir::getBase(converter.genExprValue(
-            *Fortran::semantics::GetExpr(*vectorClause->v), stmtCtx));
+            *Fortran::semantics::GetExpr(length->v), stmtCtx));
         for (auto crtDeviceTypeAttr : crtDeviceTypes) {
           vectorOperands.push_back(vectorValue);
           vectorOperandsDeviceTypes.push_back(crtDeviceTypeAttr);
@@ -2808,6 +2934,22 @@ static mlir::acc::LoopOp createLoopOp(
     loopOp.setCollapseAttr(builder.getI64ArrayAttr(collapseValues));
   if (!collapseDeviceTypes.empty())
     loopOp.setCollapseDeviceTypeAttr(builder.getArrayAttr(collapseDeviceTypes));
+
+  if (!vectorStaticValues.empty()) {
+    loopOp.setVectorStaticAttr(builder.getI64ArrayAttr(vectorStaticValues));
+    loopOp.setVectorStaticDeviceTypeAttr(
+        builder.getArrayAttr(vectorStaticDeviceTypes));
+  }
+  if (!vectorUnrollValues.empty()) {
+    loopOp.setVectorUnrollAttr(builder.getI64ArrayAttr(vectorUnrollValues));
+    loopOp.setVectorUnrollDeviceTypeAttr(
+        builder.getArrayAttr(vectorUnrollDeviceTypes));
+  }
+  if (!seqUnrollValues.empty()) {
+    loopOp.setSeqUnrollAttr(builder.getI64ArrayAttr(seqUnrollValues));
+    loopOp.setSeqUnrollDeviceTypeAttr(
+        builder.getArrayAttr(seqUnrollDeviceTypes));
+  }
 
   if (combinedConstructs)
     loopOp.setCombinedAttr(mlir::acc::CombinedConstructsTypeAttr::get(

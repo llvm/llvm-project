@@ -20,8 +20,6 @@
 
 using namespace llvm;
 
-void SparcELFMCAsmInfo::anchor() {}
-
 SparcELFMCAsmInfo::SparcELFMCAsmInfo(const Triple &TheTriple,
                                      const MCTargetOptions &Options)
     : MCAsmInfoELF(TheTriple, Options) {

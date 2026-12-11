@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "SPIRVMetadata.h"
+#include "llvm/IR/Constants.h"
 
 using namespace llvm;
 
@@ -80,6 +81,27 @@ MDString *getOCLKernelArgName(const Function &F, unsigned ArgIdx) {
       F.getCallingConv() == CallingConv::SPIR_KERNEL &&
       "Kernel attributes are attached/belong only to OpenCL kernel functions");
   return getOCLKernelArgAttribute(F, ArgIdx, "kernel_arg_name");
+}
+
+std::optional<std::pair<uint64_t, uint64_t>>
+getSPIRVMemoryModel(const Module &M) {
+  NamedMDNode *MemModel = M.getNamedMetadata("spirv.MemoryModel");
+  if (!MemModel || MemModel->getNumOperands() == 0)
+    return std::nullopt;
+  MDNode *MemMD = MemModel->getOperand(0);
+  if (MemMD->getNumOperands() < 2)
+    return std::nullopt;
+  auto GetUInt = [MemMD](unsigned I) -> std::optional<uint64_t> {
+    if (auto *C =
+            mdconst::dyn_extract_or_null<ConstantInt>(MemMD->getOperand(I)))
+      return C->getValue().tryZExtValue();
+    return std::nullopt;
+  };
+  std::optional<uint64_t> Addr = GetUInt(0);
+  std::optional<uint64_t> Mem = GetUInt(1);
+  if (!Addr || !Mem)
+    return std::nullopt;
+  return std::make_pair(*Addr, *Mem);
 }
 
 } // namespace llvm

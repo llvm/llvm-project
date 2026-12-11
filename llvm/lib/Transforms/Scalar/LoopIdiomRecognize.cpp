@@ -433,6 +433,11 @@ static Constant *getMemSetPatternValue(Value *V, const DataLayout *DL) {
   // Convert to size in bytes.
   Size /= 8;
 
+  // memset.pattern places one copy per allocation size, and requires the
+  // allocation size to equal the store size.
+  if (DL->getTypeAllocSize(V->getType()) != TypeSize::getFixed(Size))
+    return nullptr;
+
   // TODO: If CI is larger than 16-bytes, we can try slicing it in half to see
   // if the top and bottom are the same (e.g. for vectors and large integers).
   if (Size > 16)
@@ -2194,7 +2199,6 @@ public:
   ScalarEvolution *SE;
 
   unsigned OpWidth;
-  ConstantInt *StepSizeCI;
   const SCEV *LoadBaseEv;
   Type *OperandType;
 };
@@ -2288,8 +2292,24 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
       return false;
   }
 
+  // A call in a Windows EH funclet needs the funclet bundle, or WinEHPrepare
+  // removes it and makes the rest of the funclet unreachable.
+  SmallVector<OperandBundleDef, 1> Bundles;
+  SimpleLoopSafetyInfo SafetyInfo(CurLoop);
+  const DenseMap<BasicBlock *, ColorVector> &BlockColors =
+      SafetyInfo.getBlockColors();
+  if (!BlockColors.empty()) {
+    ColorVector Colors = BlockColors.lookup(Preheader);
+    if (Colors.size() != 1)
+      return false;
+    BasicBlock::iterator EHPadIt = Colors.front()->getFirstNonPHIIt();
+    if (EHPadIt != Colors.front()->end() && EHPadIt->isEHPad())
+      Bundles.emplace_back("funclet", &*EHPadIt);
+  }
+
   IRBuilder<> Builder(Preheader->getTerminator());
   Builder.SetCurrentDebugLocation(CurLoop->getStartLoc());
+  Builder.setDefaultOperandBundles(Bundles);
   SCEVExpander Expander(*SE, "strlen_idiom");
   Value *MaterialzedBase = Expander.expandCodeFor(
       Verifier.LoadBaseEv, Verifier.LoadBaseEv->getType(),
@@ -2897,9 +2917,6 @@ bool LoopIdiomRecognize::recognizeShiftUntilLessThan() {
 /// If detected, transforms the relevant code to issue the popcount intrinsic
 /// function call, and returns true; otherwise, returns false.
 bool LoopIdiomRecognize::recognizePopcount() {
-  if (TTI->getPopcntSupport(32) != TargetTransformInfo::PSK_FastHardware)
-    return false;
-
   // Counting population are usually conducted by few arithmetic instructions.
   // Such instructions can be easily "absorbed" by vacant slots in a
   // non-compact loop. Therefore, recognizing popcount idiom only makes sense
@@ -2936,6 +2953,18 @@ bool LoopIdiomRecognize::recognizePopcount() {
   PHINode *CntPhi;
   Value *Val;
   if (!detectPopcountIdiom(CurLoop, PreCondBB, CntInst, CntPhi, Val))
+    return false;
+
+  // The loop runs at least once, so the popcount is profitable if it costs no
+  // more than one iteration of the loop.
+  constexpr auto CostKind = TargetTransformInfo::TCK_SizeAndLatency;
+  InstructionCost LoopCost = 0;
+  for (Instruction &I :
+       make_range(LoopBody->getFirstNonPHIIt(), LoopBody->end()))
+    LoopCost += TTI->getInstructionCost(&I, CostKind);
+  Type *Ty = Val->getType();
+  IntrinsicCostAttributes Attrs(Intrinsic::ctpop, Ty, {Ty});
+  if (TTI->getIntrinsicInstrCost(Attrs, CostKind) > LoopCost)
     return false;
 
   transformLoopToPopcount(PreCondBB, CntInst, CntPhi, Val);

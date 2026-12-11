@@ -312,15 +312,6 @@ static DebugLoc getDebugLocFromInstOrOperands(Instruction *I) {
 
 namespace llvm {
 
-/// Return the runtime value for VF.
-Value *getRuntimeVF(IRBuilderBase &B, Type *Ty, ElementCount VF) {
-  return B.CreateElementCount(Ty, VF);
-}
-
-} // end namespace llvm
-
-namespace llvm {
-
 // Loop vectorization cost-model hints how the epilogue/tail loop should be
 // lowered.
 enum EpilogueLowering {
@@ -1000,8 +991,8 @@ private:
   /// Collect the instructions that are uniform after vectorization. An
   /// instruction is uniform if we represent it with a single scalar value in
   /// the vectorized loop corresponding to each vector iteration. Examples of
-  /// uniform instructions include pointer operands of consecutive or
-  /// interleaved memory accesses. Note that although uniformity implies an
+  /// uniform instructions include loop exit conditions and memory accesses to
+  /// uniform addresses. Note that although uniformity implies an
   /// instruction will be scalar, the reverse is not true. In general, a
   /// scalarized instruction will be represented by VF scalar values in the
   /// vectorized loop, each corresponding to an iteration of the original
@@ -1149,7 +1140,8 @@ public:
                     TTI::TargetCostKind CostKind,
                     bool LoopUsesPartialAliasMasking)
       : Opts(Opts), DT(DT), LI(LI), TTI(TTI),
-        SCEVExp(*PSE.getSE(), "scev.check", /*PreserveLCSSA=*/false),
+        SCEVExp(*PSE.getSE(), "scev.check", /*PreserveLCSSA=*/false,
+                /*SafeDivisorMode=*/true),
         MemCheckExp(*PSE.getSE(), "scev.check", /*PreserveLCSSA=*/false),
         PSE(PSE), CostKind(CostKind),
         LoopUsesPartialAliasMasking(LoopUsesPartialAliasMasking) {}
@@ -2326,38 +2318,8 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
     return TheLoop->isLoopInvariant(cast<StoreInst>(I)->getValueOperand());
   };
 
-  auto IsUniformDecision = [&](Instruction *I, ElementCount VF) {
-    InstWidening WideningDecision = getWideningDecision(I, VF);
-    assert(WideningDecision != CM_Unknown &&
-           "Widening decision should be ready at this moment");
-
-    if (IsUniformMemOpUse(I))
-      return true;
-
-    return (WideningDecision == CM_Widen ||
-            WideningDecision == CM_Widen_Reverse ||
-            WideningDecision == CM_Interleave);
-  };
-
-  // Returns true if Ptr is the pointer operand of a memory access instruction
-  // I, I is known to not require scalarization, and the pointer is not also
-  // stored.
-  auto IsVectorizedMemAccessUse = [&](Instruction *I, Value *Ptr) -> bool {
-    if (isa<StoreInst>(I) && I->getOperand(0) == Ptr)
-      return false;
-    return getLoadStorePointerOperand(I) == Ptr &&
-           (IsUniformDecision(I, VF) || Legal->isInvariant(Ptr));
-  };
-
-  // Holds a list of values which are known to have at least one uniform use.
-  // Note that there may be other uses which aren't uniform.  A "uniform use"
-  // here is something which only demands lane 0 of the unrolled iterations;
-  // it does not imply that all lanes produce the same value (e.g. this is not
-  // the usual meaning of uniform)
-  SetVector<Value *> HasUniformUse;
-
-  // Scan the loop for instructions which are either a) known to have only
-  // lane 0 demanded or b) are uses which demand only lane 0 of their operand.
+  // Scan the loop for instructions which are known to have only lane 0
+  // demanded.
   for (auto *BB : TheLoop->blocks())
     for (auto &I : *BB) {
       if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(&I)) {
@@ -2398,25 +2360,7 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
 
       if (IsUniformMemOpUse(&I))
         AddToWorklistIfAllowed(&I);
-
-      if (IsVectorizedMemAccessUse(&I, Ptr))
-        HasUniformUse.insert(Ptr);
     }
-
-  // Add to the worklist any operands which have *only* uniform (e.g. lane 0
-  // demanding) users.  Since loops are assumed to be in LCSSA form, this
-  // disallows uses outside the loop as well.
-  for (auto *V : HasUniformUse) {
-    if (IsOutOfScope(V))
-      continue;
-    auto *I = cast<Instruction>(V);
-    bool UsersAreMemAccesses = all_of(I->users(), [&](User *U) -> bool {
-      auto *UI = cast<Instruction>(U);
-      return TheLoop->contains(UI) && IsVectorizedMemAccessUse(UI, V);
-    });
-    if (UsersAreMemAccesses)
-      AddToWorklistIfAllowed(I);
-  }
 
   // Expand Worklist in topological order: whenever a new instruction
   // is added , its users should be already inside Worklist.  It ensures
@@ -2439,7 +2383,7 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
       auto *OI = cast<Instruction>(OV);
       if (llvm::all_of(OI->users(), [&](User *U) -> bool {
             auto *J = cast<Instruction>(U);
-            return Worklist.count(J) || IsVectorizedMemAccessUse(J, OI);
+            return Worklist.count(J);
           }))
         AddToWorklistIfAllowed(OI);
     }
@@ -2459,8 +2403,7 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
     // vectorization.
     bool UniformInd = all_of(Ind->users(), [&](User *U) -> bool {
       auto *I = cast<Instruction>(U);
-      return I == IndUpdate || !TheLoop->contains(I) || Worklist.count(I) ||
-             IsVectorizedMemAccessUse(I, Ind);
+      return I == IndUpdate || !TheLoop->contains(I) || Worklist.count(I);
     });
     if (!UniformInd)
       continue;
@@ -2469,8 +2412,7 @@ void LoopVectorizationCostModel::collectLoopUniforms(ElementCount VF) {
     // uniform after vectorization.
     bool UniformIndUpdate = all_of(IndUpdate->users(), [&](User *U) -> bool {
       auto *I = cast<Instruction>(U);
-      return I == Ind || Worklist.count(I) ||
-             IsVectorizedMemAccessUse(I, IndUpdate);
+      return I == Ind || Worklist.count(I);
     });
     if (!UniformIndUpdate)
       continue;
@@ -3186,23 +3128,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     return nullptr;
   }
 
-  // Check if a plan's vector loop processes fewer iterations than VF (e.g. when
-  // interleave groups have been narrowed) narrowInterleaveGroups)  and return
-  // the adjusted, effective VF.
-  using namespace VPlanPatternMatch;
-  auto GetEffectiveVF = [](VPlan &Plan, ElementCount VF) -> ElementCount {
-    auto *Exiting = Plan.getVectorLoopRegion()->getExitingBasicBlock();
-    if (match(&Exiting->back(),
-              m_BranchOnCount(m_Add(m_CanonicalIV(), m_Specific(&Plan.getUF())),
-                              m_VPValue())))
-      return ElementCount::get(1, VF.isScalable());
-    return VF;
-  };
-
-  // Check if the main loop processes fewer than MainLoopVF elements per
-  // iteration (e.g. due to narrowing interleave groups). Adjust MainLoopVF
-  // as needed.
-  MainLoopVF = GetEffectiveVF(MainPlan, MainLoopVF);
+  MainLoopVF = MainPlan.getEffectiveVF(MainLoopVF);
 
   // If MainLoopVF = vscale x 2, and vscale is expected to be 4, then we know
   // the main loop handles 8 lanes per iteration. We could still benefit from
@@ -3259,7 +3185,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       continue;
 
     VPlan &CurrentPlan = getPlanFor(NextVF.Width);
-    ElementCount EffectiveVF = GetEffectiveVF(CurrentPlan, NextVF.Width);
+    ElementCount EffectiveVF = CurrentPlan.getEffectiveVF(NextVF.Width);
     // Skip fixed vector VFs > than the estimated runtime VF, or any VF > than
     // the VF of the main loop.
     if ((!EffectiveVF.isScalable() && MainLoopVF.isScalable() &&
@@ -3786,9 +3712,14 @@ InstructionCost LoopVectorizationCostModel::computePredInstDiscount(
     if (isScalarWithPredication(I, VF))
       return false;
 
+    // Don't scalarize accesses already decided to be widened or interleaved,
+    // e.g. masked loads.
+    if (is_contained({CM_Widen, CM_Widen_Reverse, CM_Interleave},
+                     getWideningDecision(I, VF)))
+      return false;
+
     // If any of the instruction's operands are uniform after vectorization,
-    // the instruction cannot be scalarized. This prevents, for example, a
-    // masked load from being scalarized.
+    // the instruction cannot be scalarized.
     //
     // We assume we will only emit a value for lane zero of an instruction
     // marked uniform after vectorization, rather than VF identical values.
@@ -5176,14 +5107,24 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
 
   FixedScalableVFPair MaxFactors =
       EpilogueTfCM.computeMaxVF(EpilogueVectorizationForceVF, /*UserIC*/ 1);
-  // TODO: Validate the epilogue VF against MaxFactors.
-  // That validation is ignored for now because computeMaxVF returns 0 for
-  // max safe scalable VF when UserVF is not scalable, and at that case having
-  // scalable epilogue VF is considered unsafe which is inaccurate.
   if (!MaxFactors || !EpilogueTfCM.foldTailByMasking()) {
     // Cases that should not be vectorized or tail-folded.
     reportVectorizationInfo("This case of epilogue loop can't be tail-folded",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);
+    return false;
+  }
+  ElementCount MaxSafeVF = EpilogueVectorizationForceVF.isScalable()
+                               ? MaxFactors.ScalableVF
+                               : MaxFactors.FixedVF;
+  // TODO: A forced fixed-width main VF disables scalable vectorization, so the
+  // max safe scalable VF is 0 and fixed-main/scalable-epilogue combinations are
+  // always rejected. Compute the epilogue's max safe VF independently of the
+  // forced main VF, so that a fixed-width main loop with a scalable tail-folded
+  // epilogue can still be forced.
+  if (!ElementCount::isKnownLE(EpilogueVectorizationForceVF, MaxSafeVF)) {
+    reportVectorizationInfo(
+        "EpilogueVF ignored because it may be larger than the maximal safe VF",
+        "InvalidTailFoldedEpilogue", ORE, OrigLoop);
     return false;
   }
 
@@ -5832,8 +5773,8 @@ VPRecipeBase *VPRecipeBuilder::tryToWidenMemory(VPInstruction *VPI,
                                                        : VPI->getOperand(1);
   Builder.setInsertPoint(VPI);
   if (Consecutive) {
-    Ptr = Builder.createConsecutiveVectorPointer(Ptr, getLoadStoreType(I),
-                                                 Reverse, VPI->getDebugLoc());
+    Ptr = Builder.createConsecutiveVectorPointer(
+        Ptr, vputils::getLoadStoreValueType(VPI), Reverse, VPI->getDebugLoc());
   }
 
   if (Reverse && Mask)
@@ -6093,16 +6034,14 @@ VPRecipeBuilder::tryToCreateWidenNonPhiRecipe(VPSingleDefRecipe *R,
 
   // An extractvalue takes the shape of its operand: we cannot extract a lane
   // from a widened struct, nor build a struct from replicated lanes.
-  if (VPI->getOpcode() == Instruction::ExtractValue &&
-      !vputils::isSingleScalar(VPI->getOperand(0)))
-    if (VPRecipeBase *OpR = VPI->getOperand(0)->getDefiningRecipe())
-      if (!vputils::doesGeneratePerAllLanes(OpR))
-        return tryToWiden(VPI);
-  if (VPI->getOpcode() == Instruction::ExtractValue)
-    return new VPReplicateRecipe(Instr, VPI->operandsWithoutMask(),
-                                 vputils::isSingleScalar(VPI->getOperand(0)),
-                                 /*Mask=*/nullptr, *VPI, *VPI,
-                                 VPI->getDebugLoc());
+  if (VPI->getOpcode() == Instruction::ExtractValue) {
+    bool IsSingleScalar = vputils::isSingleScalar(VPI);
+    if (IsSingleScalar || vputils::doesGeneratePerAllLanes(VPI))
+      return new VPReplicateRecipe(
+          Instr, VPI->operandsWithoutMask(), IsSingleScalar,
+          /*Mask=*/nullptr, *VPI, *VPI, VPI->getDebugLoc());
+    return tryToWiden(VPI);
+  }
 
   if (!shouldWiden(Instr, Range))
     return nullptr;
@@ -6263,8 +6202,6 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                       OptForSize, SCEVCheckThreshold, ORE, OrigLoop))
     return nullptr;
 
-  RUN_VPLAN_PASS(VPlanTransforms::addMiddleCheck, *VPlan0);
-
   // If we're vectorizing a loop with an uncountable exit, make sure that the
   // recipes are safe to handle.
   // TODO: Remove this once we can properly check the VPlan itself for the
@@ -6274,11 +6211,8 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                         OrigLoop))
       return nullptr;
 
-    // TODO: Check target preference for style.
-    UncountableExitStyle EEStyle = UncountableExitStyle::ReadOnly;
-    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableEarlyExits, *VPlan0,
-                        ORE, OrigLoop, PSE, *DT, Legal->getAssumptionCache(),
-                        EEStyle)) {
+    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableExits, *VPlan0, ORE,
+                        OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
       return nullptr;
     }
   } else {
@@ -6289,6 +6223,7 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                  getDebugLocFromInstOrOperands(Legal->getPrimaryInduction()));
   if (PlanCM.foldTailByMasking())
     RUN_VPLAN_PASS(VPlanTransforms::foldTailByMasking, *VPlan0);
+  RUN_VPLAN_PASS(VPlanTransforms::addMiddleCheck, *VPlan0);
 
   RUN_VPLAN_PASS(VPlanTransforms::introduceMasksAndLinearize, *VPlan0);
 
@@ -6357,13 +6292,6 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
-  }
-
-  // Plans for the scalar VF only contain VF=1, as required by hasScalarVFOnly.
-  // Add it up front, so VPlan transforms can check for it.
-  if (Range.Start.isScalar()) {
-    Range.End = Range.Start * 2;
-    Plan->addVF(Range.Start);
   }
 
   using namespace llvm::VPlanPatternMatch;
@@ -6543,8 +6471,8 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
                       OrigLoop))
     return nullptr;
-  // Apply mandatory transformation to handle FP min/max reductions with NaNs or
-  // signed zeros if possible, bail out otherwise.
+  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
+  // NaNs if possible, bail out otherwise.
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
     return nullptr;
 
@@ -6570,6 +6498,10 @@ LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan, VFRange &Range,
   if (Legal->hasUncountableExitWithSideEffects())
     RUN_VPLAN_PASS(VPlanTransforms::expandMaskBeforeFirst, *Plan, CostCtx,
                    Range);
+
+  // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
+  if (Range.Start.isScalar())
+    Range.End = Range.Start * 2;
 
   for (ElementCount VF : Range)
     Plan->addVF(VF);
@@ -6879,19 +6811,15 @@ void LoopVectorizationPlanner::attachRuntimeChecks(
 }
 
 void LoopVectorizationPlanner::addMinimumIterationCheck(
-    VPlan &Plan, ElementCount VF, unsigned UF,
-    ElementCount MinProfitableTripCount, bool TailFoldedEpilogue) const {
+    VPlan &Plan, const VPlan &GuardedPlan, ElementCount VF, unsigned UF,
+    ElementCount MinProfitableTripCount) const {
   const uint32_t *BranchWeights =
       hasBranchWeightMD(*OrigLoop->getLoopLatch()->getTerminator())
           ? &MinItersBypassWeights[0]
           : nullptr;
-  // If either the main vector loop or the epilogue vector loop is tail-folded,
-  // it can handle any trip count, so the min iter check never needs
-  // to branch to the scalar loop.
   RUN_VPLAN_PASS(VPlanTransforms::addMinimumIterationCheck, Plan, VF, UF,
-                 MinProfitableTripCount, Plan.requiresScalarEpilogue(),
-                 Plan.hasTailFolded() || TailFoldedEpilogue, OrigLoop,
-                 BranchWeights,
+                 MinProfitableTripCount, GuardedPlan.requiresScalarEpilogue(),
+                 GuardedPlan.hasTailFolded(), OrigLoop, BranchWeights,
                  OrigLoop->getLoopPredecessor()->getTerminator()->getDebugLoc(),
                  PSE, Plan.getEntry());
 }
@@ -7936,9 +7864,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
 
     // Add minimum iteration check for the epilogue plan, followed by runtime
     // checks for the main plan.
-    LVP.addMinimumIterationCheck(BestMainPlan, EpilogueVF, /*UF=*/1,
-                                 ElementCount::getFixed(0),
-                                 BestEpiPlan.hasTailFolded());
+    LVP.addMinimumIterationCheck(BestMainPlan, BestEpiPlan, EpilogueVF,
+                                 /*UF=*/1, ElementCount::getFixed(0));
     LVP.attachRuntimeChecks(BestMainPlan, Checks, VF.Width, IC,
                             HasBranchWeights);
     RUN_VPLAN_PASS(VPlanTransforms::addIterationCountCheckBlock, BestMainPlan,
@@ -7990,9 +7917,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
     ++LoopsEpilogueVectorized;
   } else {
-    LVP.addMinimumIterationCheck(BestPlan, VF.Width, IC,
-                                 VF.MinProfitableTripCount,
-                                 /*TailFoldedEpilogue=*/false);
+    LVP.addMinimumIterationCheck(BestPlan, BestPlan, VF.Width, IC,
+                                 VF.MinProfitableTripCount);
     LVP.attachRuntimeChecks(BestPlan, Checks, VF.Width, IC, HasBranchWeights);
 
     if (!IsInnerLoop)

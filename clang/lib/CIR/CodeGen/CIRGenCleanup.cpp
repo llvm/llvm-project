@@ -249,11 +249,8 @@ CIRGenFunction::FullExprCleanupScope::FullExprCleanupScope(CIRGenFunction &cgf,
   assert(s && "expected an AST root for a cleanup boundary");
   if (ConditionalEvaluationFinder::needsCleanupScope(s)) {
     mlir::Location loc = cgf.builder.getUnknownLoc();
-    cir::CleanupKind cleanupKind = cgf.getLangOpts().Exceptions
-                                       ? cir::CleanupKind::All
-                                       : cir::CleanupKind::Normal;
     scope = cir::CleanupScopeOp::create(
-        cgf.builder, loc, cleanupKind,
+        cgf.builder, loc, cgf.getNormalAndEHCleanupKind(),
         /*bodyBuilder=*/
         [&](mlir::OpBuilder &b, mlir::Location loc) {},
         /*cleanupBuilder=*/
@@ -543,13 +540,20 @@ void *EHScopeStack::pushCleanup(CleanupKind kind, size_t size) {
   bool isLifetimeMarker = kind & LifetimeMarker;
   bool skipCleanupScope = false;
 
+  // Per C++ [except.terminate], it is implementation-defined whether none,
+  // some, or all cleanups are called before std::terminate. When terminate is
+  // the innermost EH scope, omit the EH cleanup.
+  if (inTerminateScope())
+    isEHCleanup = false;
+
   cir::CleanupKind cleanupKind = cir::CleanupKind::All;
   if (isEHCleanup && cgf->getLangOpts().Exceptions) {
     cleanupKind =
         isNormalCleanup ? cir::CleanupKind::All : cir::CleanupKind::EH;
   } else {
-    // Exceptions are disabled (or no EH flag was requested). Drop the EH
-    // flag so the scope entry stays consistent with the op's cleanup kind.
+    // Exceptions are disabled, terminate is the innermost EH scope, or no EH
+    // flag was requested. Drop the EH flag so the scope entry stays consistent
+    // with the op's cleanup kind.
     isEHCleanup = false;
     if (isNormalCleanup)
       cleanupKind = cir::CleanupKind::Normal;
@@ -580,14 +584,6 @@ void *EHScopeStack::pushCleanup(CleanupKind kind, size_t size) {
 
     builder.setInsertionPointToEnd(&cleanupScope.getBodyRegion().back());
   }
-
-  // Per C++ [except.terminate], it is implementation-defined whether none,
-  // some, or all cleanups are called before std::terminate. Thus, when
-  // terminate is the current EH scope, we may skip adding any EH cleanup
-  // scopes.
-  if (innermostEHScope != stable_end() &&
-      find(innermostEHScope)->getKind() == EHScope::Terminate)
-    isEHCleanup = false;
 
   EHCleanupScope *scope = new (buffer)
       EHCleanupScope(isNormalCleanup, isEHCleanup, size, cleanupScope,
@@ -638,6 +634,39 @@ void EHScopeStack::popCleanup() {
 
   // Destroy the cleanup.
   cleanup.destroy();
+}
+
+void EHScopeStack::pushTerminate() {
+  char *buffer = allocate(EHTerminateScope::getSize());
+  new (buffer) EHTerminateScope(innermostEHScope);
+  innermostEHScope = stable_begin();
+}
+
+void EHScopeStack::popTerminate() {
+  assert(!empty() && "popping exception stack when not empty");
+  assert(isa<EHTerminateScope>(*begin()));
+  EHTerminateScope &scope = cast<EHTerminateScope>(*begin());
+  innermostEHScope = scope.getEnclosingEHScope();
+  deallocate(EHTerminateScope::getSize());
+}
+
+void EHScopeStack::pushCatch() {
+  char *buffer = allocate(EHCatchScope::getSize());
+  new (buffer) EHCatchScope(innermostEHScope);
+  innermostEHScope = stable_begin();
+}
+
+void EHScopeStack::popCatch() {
+  assert(!empty() && "popping exception stack when not empty");
+  assert(isa<EHCatchScope>(*begin()));
+  EHCatchScope &scope = cast<EHCatchScope>(*begin());
+  innermostEHScope = scope.getEnclosingEHScope();
+  deallocate(EHCatchScope::getSize());
+}
+
+bool EHScopeStack::inTerminateScope() const {
+  return innermostEHScope != stable_end() &&
+         find(innermostEHScope)->getKind() == EHScope::Terminate;
 }
 
 bool EHScopeStack::requiresCatchOrCleanup() const {
@@ -902,7 +931,9 @@ void CIRGenFunction::popCleanupBlock(bool forDeactivation) {
   // cir.cleanup.scope op. There is no CFG threading needed — the FlattenCFG
   // pass handles lowering the structured cleanup scope.
   ehStack.popCleanup();
-  scope.markEmitted();
+  bool emitInTerminateScope = !requiresNormalCleanup && requiresEHCleanup &&
+                              !getEHPersonality(*this).isMSVCPersonality();
+  EHScopeStack::TerminateScope terminateScope(ehStack, emitInTerminateScope);
   emitCleanup(*this, cleanupScope, cleanup.getCleanup(), cleanup.getFlags(),
               cleanupActiveFlag);
 }

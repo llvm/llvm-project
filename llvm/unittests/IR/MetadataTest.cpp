@@ -9,6 +9,7 @@
 #include "llvm/IR/Metadata.h"
 #include "../lib/IR/LLVMContextImpl.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DIBuilder.h"
@@ -19,6 +20,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/ModuleSlotTracker.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/CommandLine.h"
@@ -5609,6 +5611,25 @@ TEST_F(FunctionAttachmentTest, EntryCount) {
   auto Count = F->getEntryCount();
   EXPECT_TRUE(Count.has_value());
   EXPECT_EQ(12304u, *Count);
+}
+
+TEST_F(FunctionAttachmentTest, SelfImportHintsUnchanged) {
+  Function *F = getFunction("foo");
+  mergeSampleProfileImports(*F, *F);
+  EXPECT_EQ(nullptr, F->getMetadata(LLVMContext::MD_prof));
+
+  DenseSet<GlobalValue::GUID> Imports = {101, 102};
+  for (uint64_t Count : {uint64_t(0), uint64_t(17), uint64_t(-1)}) {
+    F->setEntryCount(Count, &Imports);
+    MDNode *Before = F->getMetadata(LLVMContext::MD_prof);
+    auto BeforeCount = F->getEntryCount();
+
+    mergeSampleProfileImports(*F, *F);
+
+    EXPECT_EQ(Before, F->getMetadata(LLVMContext::MD_prof));
+    EXPECT_EQ(BeforeCount, F->getEntryCount());
+    EXPECT_EQ(Imports, F->getImportGUIDs());
+  }
 }
 
 TEST_F(FunctionAttachmentTest, SubprogramAttachment) {

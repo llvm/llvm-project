@@ -31,8 +31,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/Option/ArgList.h"
-#include "llvm/Option/OptTable.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -51,25 +50,11 @@
 #include <utility>
 #include <vector>
 
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
+
 namespace {
-
-using namespace llvm::opt;
-enum ID {
-  OPT_INVALID = 0,
-#define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
-#include "Opts.inc"
-#undef OPTION
-};
-
-#define OPTTABLE_CODE
-#include "Opts.inc"
-
-class SrcEditMergeOptTable : public OptTable {
-public:
-  SrcEditMergeOptTable() : OptTable(optionTables()) {
-    setDashDashParsing(true);
-  }
-};
 
 //===----------------------------------------------------------------------===//
 // Error Messages
@@ -390,36 +375,32 @@ template <> struct MappingTraits<MergedReplacements> {
 int main(int argc, const char **argv) {
   llvm::InitLLVM X(argc, argv);
   llvm::BumpPtrAllocator Alloc;
-  llvm::StringSaver Saver(Alloc);
-  SrcEditMergeOptTable Tbl;
-  llvm::opt::InputArgList Args =
-      Tbl.parseArgs(argc, const_cast<char **>(argv), OPT_UNKNOWN, Saver,
-                    [](llvm::StringRef Msg) {
-                      llvm::errs() << ToolName << ": " << Msg << "\n";
-                      exit(1);
-                    });
-  if (Args.hasArg(OPT_help)) {
-    Tbl.printHelp(
+  SrcEditMergeOptions Opts;
+  llvm::SmallVector<llvm::StringRef> InputFiles;
+  if (llvm::Error E =
+          llvm::opt::parseToolArgs(Opts, argc, argv, Alloc, InputFiles)) {
+    llvm::errs() << ToolName << ": " << llvm::toString(std::move(E)) << "\n";
+    return 1;
+  }
+  if (Opts.help) {
+    SrcEditMergeOptions::optTable().printHelp(
         llvm::outs(), "clang-ssaf-src-edit-merge [options] <input.yaml>...",
         "clang-ssaf-src-edit-merge: merge per-TU TranslationUnitReplacements "
         "YAML files for one link unit into a single merged YAML. Does not "
         "write source files; the apply step is the caller's responsibility.");
     return 0;
   }
-  std::vector<std::string> InputFiles = Args.getAllArgValues(OPT_INPUT);
   if (InputFiles.empty()) {
     llvm::errs() << ToolName
                  << ": expected at least 1 positional argument <input.yaml>\n";
     return 1;
   }
-  const llvm::opt::Arg *OutputArg = Args.getLastArg(OPT_o);
-  if (!OutputArg) {
+  if (Opts.o.empty()) {
     llvm::errs() << ToolName << ": -o must be specified\n";
     return 1;
   }
-  std::string OutputFile = OutputArg->getValue();
-  std::string SarifConflictsOut =
-      Args.getLastArgValue(OPT_sarif_conflicts_out).str();
+  std::string OutputFile = Opts.o.str();
+  std::string SarifConflictsOut = Opts.sarif_conflicts_out.str();
 
   // Validate the command-line parameters that can be checked without
   // reading any input, so a bad -o or --sarif-conflicts-out path is rejected
@@ -438,7 +419,7 @@ int main(int argc, const char **argv) {
   // Read all inputs.
   std::vector<clang::tooling::TranslationUnitReplacements> TUs;
   TUs.reserve(InputFiles.size());
-  for (const std::string &Path : InputFiles) {
+  for (llvm::StringRef Path : InputFiles) {
     clang::tooling::TranslationUnitReplacements TU;
     if (!readInput(Path, TU))
       return 1;

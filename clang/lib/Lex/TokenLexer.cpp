@@ -51,11 +51,12 @@ void TokenLexer::Init(Token &Tok, SourceLocation ELEnd, MacroInfo *MI,
   AtStartOfLine = Tok.isAtStartOfLine();
   HasLeadingSpace = Tok.hasLeadingSpace();
   NextTokGetsSpace = false;
-  Tokens = &*Macro->tokens_begin();
+  ArrayRef<Token> Replacement = Macro->tokens();
+  Tokens = Replacement.data();
+  NumTokens = Replacement.size();
   OwnsTokens = false;
   DisableMacroExpansion = false;
   IsReinject = false;
-  NumTokens = Macro->tokens_end()-Macro->tokens_begin();
   MacroExpansionStart = SourceLocation();
   LexingCXXModuleDirective = false;
 

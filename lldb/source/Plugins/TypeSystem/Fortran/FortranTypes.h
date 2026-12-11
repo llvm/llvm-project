@@ -14,7 +14,6 @@
 #ifndef LLDB_SOURCE_PLUGINS_TYPESYSTEM_FORTRAN_FORTRANTYPES_H
 #define LLDB_SOURCE_PLUGINS_TYPESYSTEM_FORTRAN_FORTRANTYPES_H
 
-#include "Plugins/SymbolFile/DWARF/DWARFDIE.h"
 #include "lldb/Expression/DWARFExpressionList.h"
 #include "lldb/Symbol/CompilerType.h"
 #include "lldb/Utility/ConstString.h"

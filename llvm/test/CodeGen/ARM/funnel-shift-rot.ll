@@ -181,12 +181,9 @@ define i32 @rotr_i32_const_shift(i32 %x) {
 define i16 @rotr_i16(i16 %x, i16 %z) {
 ; CHECK-LABEL: rotr_i16:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    and r2, r1, #15
-; CHECK-NEXT:    rsb r1, r1, #0
 ; CHECK-NEXT:    and r1, r1, #15
-; CHECK-NEXT:    uxth r3, r0
-; CHECK-NEXT:    lsr r2, r3, r2
-; CHECK-NEXT:    orr r0, r2, r0, lsl r1
+; CHECK-NEXT:    pkhbt r0, r0, r0, lsl #16
+; CHECK-NEXT:    lsr r0, r0, r1
 ; CHECK-NEXT:    bx lr
   %f = call i16 @llvm.fshr.i16(i16 %x, i16 %x, i16 %z)
   ret i16 %f

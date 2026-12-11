@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def XeGPUPropagateLayout : Pass<"xegpu-propagate-layout"> {
+class XeGPUPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::xegpu";
+}
+
+def XeGPUPropagateLayout : XeGPUPass<"xegpu-propagate-layout"> {
   let summary = "Propagate and assign XeGPU layout information";
   let description = [{
     This pass propagates the XeGPU layout information accross ops. Starting
@@ -53,7 +58,7 @@ def XeGPUPropagateLayout : Pass<"xegpu-propagate-layout"> {
   ];
 }
 
-def XeGPUWgToSgDistribute : Pass<"xegpu-wg-to-sg-distribute"> {
+def XeGPUWgToSgDistribute : XeGPUPass<"xegpu-wg-to-sg-distribute"> {
   let summary = "Transform WorkGroup level XeGPU code to SubGroup level";
   let description = [{
     This transform pass distributes the workgroup level computation to
@@ -65,7 +70,7 @@ def XeGPUWgToSgDistribute : Pass<"xegpu-wg-to-sg-distribute"> {
                            "index::IndexDialect"];
 }
 
-def XeGPUBlocking: Pass<"xegpu-blocking"> {
+def XeGPUBlocking: XeGPUPass<"xegpu-blocking"> {
   let summary = "Block XeGPU ops into smaller size.";
   let description = [{
     This pass partitions operations that process large shapes into multiple
@@ -78,7 +83,7 @@ def XeGPUBlocking: Pass<"xegpu-blocking"> {
       "index::IndexDialect"];
 }
 
-def XeGPUVectorLinearize : Pass<"xegpu-vector-linearize"> {
+def XeGPUVectorLinearize : XeGPUPass<"xegpu-vector-linearize"> {
   let summary = "Linearize n-D vectors to 1-D vectors";
   let description = [{
     This pass linearizes n-D vectors to 1-D vectors for lowering to XeVM.
@@ -87,7 +92,7 @@ def XeGPUVectorLinearize : Pass<"xegpu-vector-linearize"> {
                            "scf::SCFDialect", "ub::UBDialect", "vector::VectorDialect"];
 }
 
-def XeGPUPeepHoleOptimizer : Pass<"xegpu-optimize-peephole"> {
+def XeGPUPeepHoleOptimizer : XeGPUPass<"xegpu-optimize-peephole"> {
   let summary = "Optimize XeGPU block load operations";
   let description = [{
     This pass rewrites XeGPU loadNd operations into more optimal forms
@@ -99,7 +104,7 @@ def XeGPUPeepHoleOptimizer : Pass<"xegpu-optimize-peephole"> {
                            "vector::VectorDialect"];
 }
 
-def XeGPUSgToLaneDistribute : Pass<"xegpu-sg-to-lane-distribute"> {
+def XeGPUSgToLaneDistribute : XeGPUPass<"xegpu-sg-to-lane-distribute"> {
   let summary = "Distribute XeGPU ops to lanes";
   let description = [{
     The pass distributes subgroup level XeGPU ops to lane level XeGPU ops.
@@ -107,6 +112,5 @@ def XeGPUSgToLaneDistribute : Pass<"xegpu-sg-to-lane-distribute"> {
   let dependentDialects = ["memref::MemRefDialect", "vector::VectorDialect",
                            "index::IndexDialect"];
 }
-
 
 #endif // MLIR_DIALECT_XEGPU_TRANSFORMS_PASSES_TD

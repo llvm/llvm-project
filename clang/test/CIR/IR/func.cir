@@ -241,3 +241,10 @@ cir.func comdat("some_other_symbol") @has_named_comdat() {
 // CHECK: cir.func comdat("some_other_symbol") @has_named_comdat() {
 // CHECK:   cir.return
 // CHECK: }
+
+cir.func @partitioned() attributes {partition = "part1"} {
+  cir.return
+}
+// CHECK: cir.func @partitioned() attributes {partition = "part1"} {
+// CHECK:   cir.return
+// CHECK: }

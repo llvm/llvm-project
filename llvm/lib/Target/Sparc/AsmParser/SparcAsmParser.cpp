@@ -8,6 +8,7 @@
 
 #include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
+#include "MCTargetDesc/SparcTargetStreamer.h"
 #include "TargetInfo/SparcTargetInfo.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -82,6 +83,7 @@ class SparcAsmParser : public MCTargetAsmParser {
   bool parseInstruction(ParseInstructionInfo &Info, StringRef Name,
                         SMLoc NameLoc, OperandVector &Operands) override;
   ParseStatus parseDirective(AsmToken DirectiveID) override;
+  bool parseDirectiveRegister();
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
 
@@ -89,6 +91,8 @@ class SparcAsmParser : public MCTargetAsmParser {
   ParseStatus parseMEMOperand(OperandVector &Operands);
 
   ParseStatus parseMembarTag(OperandVector &Operands);
+  ParseStatus parseLeonStbarTag(OperandVector &Operands);
+  ParseStatus parseBarrierMask(OperandVector &Operands, bool LeonStbar);
 
   ParseStatus parseASITag(OperandVector &Operands);
 
@@ -118,6 +122,7 @@ class SparcAsmParser : public MCTargetAsmParser {
 
   // Check if mnemonic is valid.
   MatchResultTy mnemonicIsValid(StringRef Mnemonic, unsigned VariantID);
+  bool mnemonicTakesBranchModifiers(StringRef Mnemonic);
 
   // returns true if Tok is matched to a register and returns register in RegNo.
   MCRegister matchRegisterName(const AsmToken &Tok, unsigned &RegKind);
@@ -125,6 +130,8 @@ class SparcAsmParser : public MCTargetAsmParser {
   ParseStatus matchSparcAsmModifiers(const MCExpr *&EVal, SMLoc &EndLoc);
 
   bool is64Bit() const { return getSTI().getTargetTriple().isSPARC64(); }
+  bool isV8() const { return getSTI().hasFeature(Sparc::FeatureV8); }
+  bool isV9() const { return getSTI().hasFeature(Sparc::FeatureV9); }
 
   bool expandSET(MCInst &Inst, SMLoc IDLoc,
                  SmallVectorImpl<MCInst> &Instructions);
@@ -232,6 +239,7 @@ public:
   bool isMEMrr() const { return Kind == k_MemoryReg; }
   bool isMEMri() const { return Kind == k_MemoryImm; }
   bool isMembarTag() const { return Kind == k_Immediate; }
+  bool isLeonStbarTag() const { return Kind == k_Immediate; }
   bool isASITag() const { return Kind == k_ASITag; }
   bool isPrefetchTag() const { return Kind == k_PrefetchTag; }
   bool isTailRelocSym() const { return Kind == k_TailRelocSym; }
@@ -416,6 +424,10 @@ public:
     addExpr(Inst, Expr);
   }
 
+  void addLeonStbarTagOperands(MCInst &Inst, unsigned N) const {
+    addMembarTagOperands(Inst, N);
+  }
+
   void addCallTargetOperands(MCInst &Inst, unsigned N) const {
     assert(N == 1 && "Invalid number of operands!");
     addExpr(Inst, getImm());
@@ -552,6 +564,17 @@ SparcAsmParser::mnemonicIsValid(StringRef Mnemonic, unsigned VariantID) {
       return Match_Success;
   }
   return Match_MissingFeature;
+}
+
+/// Return true if some form of the instruction takes branch modifiers
+/// (",a", ",pn" or ",pt") right after the mnemonic.
+bool SparcAsmParser::mnemonicTakesBranchModifiers(StringRef Mnemonic) {
+  auto MnemonicRange = std::equal_range(
+      std::begin(MatchTable0), std::end(MatchTable0), Mnemonic, LessOpcode());
+  return llvm::any_of(make_range(MnemonicRange), [](const MatchEntry &E) {
+    return E.Classes[0] == MCK_a || E.Classes[0] == MCK_pn ||
+           E.Classes[0] == MCK_pt;
+  });
 }
 
 bool SparcAsmParser::expandSET(MCInst &Inst, SMLoc IDLoc,
@@ -773,6 +796,22 @@ bool SparcAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                               MatchingInlineAsm);
   switch (MatchResult) {
   case Match_Success: {
+    // The floating-point compares that name an %fcc register, even %fcc0,
+    // are V9 only. V8 has just the form without it.
+    switch (Inst.getOpcode()) {
+    case SP::V9FCMPS:
+    case SP::V9FCMPD:
+    case SP::V9FCMPQ:
+    case SP::V9FCMPES:
+    case SP::V9FCMPED:
+    case SP::V9FCMPEQ:
+      if (!isV9() && Operands.size() == 4)
+        return Error(((SparcOperand &)*Operands[1]).getStartLoc(),
+                     "instruction requires a CPU feature not currently "
+                     "enabled");
+      break;
+    }
+
     switch (Inst.getOpcode()) {
     default:
       Inst.setLoc(IDLoc);
@@ -881,18 +920,24 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
   // apply mnemonic aliases, if any, so that we can parse operands correctly.
   applyMnemonicAliases(Name, getAvailableFeatures(), 0);
 
+  // An operand parser that fails has already reported an error. If nothing
+  // matched, report a generic one.
+  auto OperandFailed = [&](ParseStatus Res) {
+    if (Res.isFailure())
+      return true;
+    return Error(getLexer().getLoc(), "unexpected token");
+  };
+
   if (getLexer().isNot(AsmToken::EndOfStatement)) {
     // Read the first operand.
-    if (getLexer().is(AsmToken::Comma)) {
-      if (!parseBranchModifiers(Operands).isSuccess()) {
-        SMLoc Loc = getLexer().getLoc();
-        return Error(Loc, "unexpected token");
-      }
+    if (getLexer().is(AsmToken::Comma) && mnemonicTakesBranchModifiers(Name)) {
+      ParseStatus Res = parseBranchModifiers(Operands);
+      if (!Res.isSuccess())
+        return OperandFailed(Res);
     }
-    if (!parseOperand(Operands, Name).isSuccess()) {
-      SMLoc Loc = getLexer().getLoc();
-      return Error(Loc, "unexpected token");
-    }
+    ParseStatus Res = parseOperand(Operands, Name);
+    if (!Res.isSuccess())
+      return OperandFailed(Res);
 
     while (getLexer().is(AsmToken::Comma) || getLexer().is(AsmToken::Plus)) {
       if (getLexer().is(AsmToken::Plus)) {
@@ -901,10 +946,9 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
       }
       Parser.Lex(); // Eat the comma or plus.
       // Parse and remember the operand.
-      if (!parseOperand(Operands, Name).isSuccess()) {
-        SMLoc Loc = getLexer().getLoc();
-        return Error(Loc, "unexpected token");
-      }
+      Res = parseOperand(Operands, Name);
+      if (!Res.isSuccess())
+        return OperandFailed(Res);
     }
   }
   if (getLexer().isNot(AsmToken::EndOfStatement)) {
@@ -915,14 +959,70 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
   return false;
 }
 
+/// parseDirectiveRegister
+///  ::= .register %g[2367], {#scratch|#ignore|symbolname}
+bool SparcAsmParser::parseDirectiveRegister() {
+  const char *Syntax =
+      "register syntax is .register %g[2367],{#scratch|symbolname|#ignore}";
+
+  SMLoc RegLoc = getLoc();
+  MCRegister Reg;
+  SMLoc S, E;
+  if (!tryParseRegister(Reg, S, E).isSuccess() ||
+      (Reg != SP::G2 && Reg != SP::G3 && Reg != SP::G6 && Reg != SP::G7))
+    return Error(RegLoc, Syntax);
+  if (parseToken(AsmToken::Comma, Syntax))
+    return true;
+
+  SMLoc NameLoc = getLoc();
+  bool Ignore = false;
+  StringRef Name;
+  if (parseOptionalToken(AsmToken::Hash)) {
+    StringRef Kind;
+    if (Parser.parseIdentifier(Kind) || (Kind != "scratch" && Kind != "ignore"))
+      return Error(NameLoc, Syntax);
+    Ignore = Kind == "ignore";
+  } else if (Parser.parseIdentifier(Name)) {
+    return Error(NameLoc, Syntax);
+  }
+  if (parseEOL())
+    return true;
+
+  auto &TS = static_cast<SparcTargetStreamer &>(
+      *getParser().getStreamer().getTargetStreamer());
+
+  // Like GNU as, a register may be declared again only in the same way, and
+  // its symbol may not be defined elsewhere. Only 64-bit code records the
+  // declaration.
+  if (is64Bit()) {
+    unsigned RegNo = MRI.getEncodingValue(Reg);
+    switch (TS.getRegisterDeclKind(RegNo, Ignore, Name)) {
+    case SparcTargetStreamer::RegisterDeclKind::Conflict:
+      return Error(RegLoc, "redefinition of global register");
+    case SparcTargetStreamer::RegisterDeclKind::New:
+      if (!Name.empty() && getContext().lookupSymbol(Name))
+        return Error(NameLoc, "register symbol '" + Name + "' already defined");
+      TS.declareRegister(RegNo, Ignore, Name);
+      break;
+    case SparcTargetStreamer::RegisterDeclKind::Same:
+      break;
+    }
+  }
+
+  if (Ignore)
+    TS.emitSparcRegisterIgnore(Reg);
+  else if (Name.empty())
+    TS.emitSparcRegisterScratch(Reg);
+  else
+    TS.emitSparcRegisterName(Reg, Name);
+  return false;
+}
+
 ParseStatus SparcAsmParser::parseDirective(AsmToken DirectiveID) {
   StringRef IDVal = DirectiveID.getString();
 
-  if (IDVal == ".register") {
-    // For now, ignore .register directive.
-    Parser.eatToEndOfStatement();
-    return ParseStatus::Success;
-  }
+  if (IDVal == ".register")
+    return parseDirectiveRegister();
   if (IDVal == ".proc") {
     // For compatibility, ignore this directive.
     // (It's supposed to be an "optimization" in the Sun assembler)
@@ -959,8 +1059,9 @@ ParseStatus SparcAsmParser::parseMEMOperand(OperandVector &Operands) {
   SMLoc S, E;
 
   std::unique_ptr<SparcOperand> LHS;
-  if (!parseSparcAsmOperand(LHS).isSuccess())
-    return ParseStatus::NoMatch;
+  ParseStatus Res = parseSparcAsmOperand(LHS);
+  if (!Res.isSuccess())
+    return Res;
 
   // Single immediate operand
   if (LHS->isImm()) {
@@ -978,8 +1079,11 @@ ParseStatus SparcAsmParser::parseMEMOperand(OperandVector &Operands) {
     (void)Parser.parseOptionalToken(AsmToken::Plus);
 
     std::unique_ptr<SparcOperand> RHS;
-    if (!parseSparcAsmOperand(RHS).isSuccess())
-      return ParseStatus::NoMatch;
+    Res = parseSparcAsmOperand(RHS);
+    if (Res.isNoMatch())
+      return Error(getLoc(), "expected register or immediate");
+    if (Res.isFailure())
+      return Res;
 
     if (RHS->isReg() && !RHS->isIntReg())
       return Error(RHS->getStartLoc(),
@@ -1103,34 +1207,51 @@ ParseStatus SparcAsmParser::parseTailRelocSym(OperandVector &Operands) {
 }
 
 ParseStatus SparcAsmParser::parseMembarTag(OperandVector &Operands) {
+  return parseBarrierMask(Operands, /*LeonStbar=*/false);
+}
+
+ParseStatus SparcAsmParser::parseLeonStbarTag(OperandVector &Operands) {
+  return parseBarrierMask(Operands, /*LeonStbar=*/true);
+}
+
+ParseStatus SparcAsmParser::parseBarrierMask(OperandVector &Operands,
+                                             bool LeonStbar) {
   SMLoc S = Parser.getTok().getLoc();
   const MCExpr *EVal;
   int64_t ImmVal = 0;
+  const int64_t ValidMask =
+      LeonStbar ? SparcBarrier::LeonStbarMask : SparcBarrier::MembarMask;
 
   std::unique_ptr<SparcOperand> Mask;
-  if (parseSparcAsmOperand(Mask).isSuccess()) {
+  ParseStatus Res = parseSparcAsmOperand(Mask);
+  if (Res.isFailure())
+    return Res;
+  if (Res.isSuccess()) {
     if (!Mask->isImm() || !Mask->getImm()->evaluateAsAbsolute(ImmVal) ||
-        ImmVal < 0 || ImmVal > 127)
-      return Error(S, "invalid membar mask number");
+        (ImmVal & ~ValidMask))
+      return Error(S, LeonStbar ? "invalid stbar mask number"
+                                : "invalid membar mask number");
   }
 
   while (getLexer().getKind() == AsmToken::Hash) {
     SMLoc TagStart = getLexer().getLoc();
     Parser.Lex(); // Eat the '#'.
     unsigned MaskVal = StringSwitch<unsigned>(Parser.getTok().getString())
-      .Case("LoadLoad", 0x1)
-      .Case("StoreLoad", 0x2)
-      .Case("LoadStore", 0x4)
-      .Case("StoreStore", 0x8)
-      .Case("Lookaside", 0x10)
-      .Case("MemIssue", 0x20)
-      .Case("Sync", 0x40)
-      .Default(0);
+                           .Case("LoadLoad", 0x1)
+                           .Case("StoreLoad", 0x2)
+                           .Case("LoadStore", 0x4)
+                           .Case("StoreStore", 0x8)
+                           .Case("Lookaside", 0x10)
+                           .Case("MemIssue", 0x20)
+                           .Case("Sync", 0x40)
+                           .Case("WriteCombine", LeonStbar ? 0x100 : 0)
+                           .Default(0);
 
     Parser.Lex(); // Eat the identifier token.
 
     if (!MaskVal)
-      return Error(TagStart, "unknown membar tag");
+      return Error(TagStart,
+                   LeonStbar ? "unknown stbar tag" : "unknown membar tag");
 
     ImmVal |= MaskVal;
 
@@ -1233,7 +1354,7 @@ ParseStatus SparcAsmParser::parseCallTarget(OperandVector &Operands) {
 
   const MCExpr *DestValue;
   if (getParser().parseExpression(DestValue))
-    return ParseStatus::NoMatch;
+    return ParseStatus::Failure;
 
   Operands.push_back(SparcOperand::CreateImm(DestValue, S, E));
   return ParseStatus::Success;
@@ -1250,6 +1371,9 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
   if (Res.isSuccess() || Res.isFailure())
     return Res;
 
+  if (Mnemonic == "stbar" && getLexer().is(AsmToken::Hash))
+    return parseLeonStbarTag(Operands);
+
   if (getLexer().is(AsmToken::LBrac)) {
     // Memory operand
     Operands.push_back(SparcOperand::CreateToken("[",
@@ -1260,13 +1384,13 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
         Mnemonic == "casx" || Mnemonic == "casxl" || Mnemonic == "casxa") {
       SMLoc S = Parser.getTok().getLoc();
       if (getLexer().getKind() != AsmToken::Percent)
-        return ParseStatus::NoMatch;
+        return Error(getLoc(), "expected register name");
       Parser.Lex(); // eat %
 
       unsigned RegKind;
       MCRegister Reg = matchRegisterName(Parser.getTok(), RegKind);
       if (!Reg)
-        return ParseStatus::NoMatch;
+        return Error(getLoc(), "expected register name");
 
       Parser.Lex(); // Eat the identifier token.
       SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer()-1);
@@ -1274,13 +1398,15 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
       Res = ParseStatus::Success;
     } else {
       Res = parseMEMOperand(Operands);
+      if (Res.isNoMatch())
+        return Error(getLoc(), "expected register or immediate");
     }
 
     if (!Res.isSuccess())
       return Res;
 
     if (!getLexer().is(AsmToken::RBrac))
-      return ParseStatus::Failure;
+      return Error(getLoc(), "expected ']'");
 
     Operands.push_back(SparcOperand::CreateToken("]",
                                                  Parser.getTok().getLoc()));
@@ -1289,11 +1415,14 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
     // Parse an optional address-space identifier after the address.
     // This will be either an immediate constant expression, or, on 64-bit
     // processors, the %asi register.
+    StringRef MalformedASITag =
+        is64Bit() ? "malformed ASI tag, must be %asi, a constant integer "
+                    "expression, or a named tag"
+                  : "malformed ASI tag, must be a constant integer expression";
     if (getLexer().is(AsmToken::Percent)) {
       SMLoc S = Parser.getTok().getLoc();
       if (!is64Bit())
-        return Error(
-            S, "malformed ASI tag, must be a constant integer expression");
+        return Error(S, MalformedASITag);
 
       Parser.Lex(); // Eat the %.
       const AsmToken Tok = Parser.getTok();
@@ -1323,23 +1452,26 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
         return ParseStatus::Success;
       }
 
-      return Error(S, "malformed ASI tag, must be %asi, a constant integer "
-                      "expression, or a named tag");
+      return Error(S, MalformedASITag);
     }
 
     // If we're not at the end of statement and the next token is not a comma,
     // then it is an immediate ASI value.
     if (getLexer().isNot(AsmToken::EndOfStatement) &&
-        getLexer().isNot(AsmToken::Comma))
-      return parseASITag(Operands);
+        getLexer().isNot(AsmToken::Comma)) {
+      Res = parseASITag(Operands);
+      if (Res.isNoMatch())
+        return Error(getLoc(), MalformedASITag);
+      return Res;
+    }
     return ParseStatus::Success;
   }
 
   std::unique_ptr<SparcOperand> Op;
 
   Res = parseSparcAsmOperand(Op);
-  if (!Res.isSuccess() || !Op)
-    return ParseStatus::Failure;
+  if (!Res.isSuccess())
+    return Res;
 
   // Push the parsed operand into the list of operands
   Operands.push_back(std::move(Op));
@@ -1355,7 +1487,8 @@ SparcAsmParser::parseSparcAsmOperand(std::unique_ptr<SparcOperand> &Op) {
 
   Op = nullptr;
   switch (getLexer().getKind()) {
-  default:  break;
+  default:
+    return ParseStatus::NoMatch;
 
   case AsmToken::Percent: {
     Parser.Lex(); // Eat the '%'.
@@ -1372,17 +1505,17 @@ SparcAsmParser::parseSparcAsmOperand(std::unique_ptr<SparcOperand> &Op) {
         Op = SparcOperand::CreateToken("%xcc", S);
       else
         Op = SparcOperand::CreateReg(Reg, RegKind, S, E);
-      break;
+      return ParseStatus::Success;
     }
     ParseStatus Res = matchSparcAsmModifiers(EVal, E);
-    if (Res.isSuccess()) {
-      E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
-      Op = SparcOperand::CreateImm(EVal, S, E);
-    } else if (Res.isNoMatch()) {
-      // Neither a register name nor a relocation specifier.
-      Error(getLoc(), "invalid register name");
-    }
-    break;
+    // Neither a register name nor a relocation specifier.
+    if (Res.isNoMatch())
+      return Error(getLoc(), "invalid register name");
+    if (Res.isFailure())
+      return Res;
+    E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+    Op = SparcOperand::CreateImm(EVal, S, E);
+    return ParseStatus::Success;
   }
 
   case AsmToken::Plus:
@@ -1393,12 +1526,11 @@ SparcAsmParser::parseSparcAsmOperand(std::unique_ptr<SparcOperand> &Op) {
   case AsmToken::Dot:
   case AsmToken::Identifier:
     if (getParser().parseExpression(EVal, E))
-      break;
+      return ParseStatus::Failure;
 
     Op = SparcOperand::CreateImm(EVal, S, E);
-    break;
+    return ParseStatus::Success;
   }
-  return Op ? ParseStatus::Success : ParseStatus::Failure;
 }
 
 ParseStatus SparcAsmParser::parseBranchModifiers(OperandVector &Operands) {
@@ -1408,7 +1540,7 @@ ParseStatus SparcAsmParser::parseBranchModifiers(OperandVector &Operands) {
     Parser.Lex(); // Eat the comma
 
     if (!getLexer().is(AsmToken::Identifier))
-      return ParseStatus::Failure;
+      return Error(getLoc(), "expected branch modifier");
     StringRef modName = Parser.getTok().getString();
     if (modName == "a" || modName == "pn" || modName == "pt") {
       Operands.push_back(SparcOperand::CreateToken(modName,
@@ -1437,8 +1569,22 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
   StringRef Name = Tok.getString();
   // Register names are case-sensitive, as in GNU as.
   MCRegister Reg = MatchRegisterName(Name);
-  if (!Reg)
+  if (!Reg) {
     Reg = MatchRegisterAltName(Name);
+    // The alternate names of %asr2-%asr6 (%ccr, %asi, %pc and %fprs) are V9
+    // only.
+    if (Reg && !isV9())
+      return SP::NoRegister;
+  }
+
+  // %tick is V9 only. It also matches the privileged register TICK.
+  if (Reg == SP::TICK && !isV9())
+    return SP::NoRegister;
+
+  // %asr1-%asr31 are new in V8. V7 only has %y, which is %asr0.
+  if (Reg != SP::Y && !isV8() &&
+      MRI.getRegClass(SP::ASRRegsRegClassID).contains(Reg))
+    return SP::NoRegister;
 
   if (Reg) {
     // Some registers share a spelling (e.g. "f0" for F0/D0/Q0, "sp" for
@@ -1491,6 +1637,10 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
     RegKind = SparcOperand::rk_Special;
     return SP::ICC;
   }
+
+  // The remaining names are V9 only.
+  if (!isV9())
+    return SP::NoRegister;
 
   // JPS1 extension - aliases for ASRs
   // Section 5.2.11 - Ancillary State Registers (ASRs)

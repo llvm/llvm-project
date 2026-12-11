@@ -15,10 +15,12 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTOXEVM
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate the given list with patterns that convert from Math to XeVM calls.
 void populateMathToXeVMConversionPatterns(RewritePatternSet &patterns,
                                           bool convertArith,

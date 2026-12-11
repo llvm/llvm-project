@@ -557,6 +557,8 @@ void RISCVRegisterInfo::lowerSegmentSpillReload(MachineBasicBlock::iterator II,
   II->eraseFromParent();
 }
 
+// Return the 48-bit opcode for the 32-bit load/store instruction and the wide
+// predicated pseudo opcode for the plain predicated pseudos.
 static unsigned getXqciloWideOpcode(unsigned Opc) {
   switch (Opc) {
   case RISCV::LW:
@@ -575,9 +577,98 @@ static unsigned getXqciloWideOpcode(unsigned Opc) {
     return RISCV::QC_E_SB;
   case RISCV::SH:
     return RISCV::QC_E_SH;
+  case RISCV::PseudoCCLW:
+    return RISCV::PseudoCCQC_E_LW;
+  case RISCV::PseudoCCLB:
+    return RISCV::PseudoCCQC_E_LB;
+  case RISCV::PseudoCCLBU:
+    return RISCV::PseudoCCQC_E_LBU;
+  case RISCV::PseudoCCLH:
+    return RISCV::PseudoCCQC_E_LH;
+  case RISCV::PseudoCCLHU:
+    return RISCV::PseudoCCQC_E_LHU;
   default:
     return 0;
   }
+}
+
+// Checking if the 32-bit and 48-bit load/stores are compressible to the 16-bit
+// load/stores. This function's only caller is getXqciloWideOffset.
+static bool isMemoryAccessCompressible(const RISCVSubtarget &ST,
+                                       const MachineInstr &MI, int64_t Lo12) {
+  // RISCVMakeCompressible pass doesnt change the dest register for lw.
+  // Therefore, the second condition explcitly checks if the dest reg is in the
+  // GPRCRegClass.
+  if (Lo12 < 0 || !RISCV::GPRCRegClass.contains(MI.getOperand(0).getReg()))
+    return false;
+
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case RISCV::LW:
+  case RISCV::SW:
+  case RISCV::PseudoCCLW:
+  case RISCV::QC_E_LW:
+  case RISCV::QC_E_SW:
+  case RISCV::PseudoCCQC_E_LW:
+    return ST.hasStdExtZca() && isShiftedUInt<5, 2>(Lo12);
+  case RISCV::LH:
+  case RISCV::LHU:
+  case RISCV::SH:
+  case RISCV::PseudoCCLH:
+  case RISCV::PseudoCCLHU:
+  case RISCV::QC_E_LH:
+  case RISCV::QC_E_LHU:
+  case RISCV::QC_E_SH:
+  case RISCV::PseudoCCQC_E_LH:
+  case RISCV::PseudoCCQC_E_LHU:
+    return ST.hasStdExtZcb() && isShiftedUInt<1, 1>(Lo12);
+  case RISCV::LBU:
+  case RISCV::PseudoCCLBU:
+  case RISCV::QC_E_LBU:
+  case RISCV::SB:
+  case RISCV::QC_E_SB:
+  case RISCV::PseudoCCQC_E_LBU:
+    return ST.hasStdExtZcb() && isUInt<2>(Lo12);
+  }
+}
+
+// Val is beyond simm26. Return the 26-bit offset to use with a wide (48-bit)
+// load/store or predicated load, or std::nullopt to use the low 12 bits of
+// Val with the 32-bit form instead.
+static std::optional<int64_t> getXqciloWideOffset(const RISCVSubtarget &ST,
+                                                  const MachineInstr &MI,
+                                                  Register FrameReg,
+                                                  int64_t Val) {
+  assert(!isInt<26>(Val) && "Expected an offset beyond simm26 range");
+
+  // Depending on how far the offset exceeds the simm26 range, the candidates
+  // are: addi + 6-byte lw/sw [10-byte] -> c.addi4spn + 6-byte lw/sw [8-byte]
+  // lui + c.add + 4-byte lw/sw [10-byte] -> lui + c.add + 2-byte lw/sw [8-byte]
+  // The combos on the rhs are preferred over the lhs combos since they
+  // are smaller in size. And, between the combos on either side, the one
+  // with fewer instructions is preferred.
+  int64_t Imm26 = Val < 0 ? minIntN(26) : maxIntN(26);
+  int64_t Adj = Val - Imm26;
+
+  // Aligning the adjust to 4 bytes increases the chances of addi getting
+  // compressed to c.addi4spn. Here c.addi cannot be generated because
+  // one of the src registers will almost always be either fp or sp and
+  // c.addi cannot have either of them as dest register.
+  if (Adj > 0 && isInt<12>(alignTo(Adj, 4)))
+    Adj = alignTo(Adj, 4);
+
+  bool IsAddiCompressible = ST.hasStdExtZca() && FrameReg == RISCV::X2 &&
+                            Adj > 0 && isShiftedUInt<8, 2>(Adj);
+
+  if (IsAddiCompressible)
+    return Val - Adj;
+  if (isMemoryAccessCompressible(ST, MI, SignExtend64<12>(Val)))
+    return std::nullopt;
+  if (isInt<12>(Adj))
+    return Val - Adj;
+
+  return std::nullopt;
 }
 
 bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
@@ -641,14 +732,28 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
       // The resolved frame offset exceeds simm12 but the instruction is a
       // standard load/store (LW/SW/etc). Promote to the wide Xqcilo equivalent
       // so the full 26-bit offset folds directly, avoiding a separate
-      // base-adjust instruction. This runs post-RA and does not affect
-      // register allocation decisions.
-      MI.setDesc(TII->get(WideOpc));
-      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
-      Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
+      // base-adjust instruction. Or if the wide form still gives smaller code
+      // when the offset is beyond 26-bits.
+      std::optional<int64_t> Imm =
+          isInt<26>(Val) ? std::optional<int64_t>(Val)
+                         : getXqciloWideOffset(ST, MI, FrameReg, Val);
+      if (Imm.has_value())
+        MI.setDesc(TII->get(WideOpc));
+      int64_t NewImm = Imm.value_or(Lo12);
+      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(NewImm);
+      Offset = StackOffset::get((uint64_t)Val - (uint64_t)NewImm,
                                 Offset.getScalable());
-    } else if (Opc == RISCV::QC_E_ADDI || RISCVInstrInfo::isBaseQCLoad(MI) ||
-               RISCVInstrInfo::isBaseQCStore(MI)) {
+    } else if (RISCVInstrInfo::isXqciloLoad(MI) ||
+               RISCVInstrInfo::isXqciloStore(MI) ||
+               RISCVInstrInfo::isPredicatedXqciloLoad(MI)) {
+      int64_t Imm =
+          isInt<26>(Val)
+              ? Val
+              : getXqciloWideOffset(ST, MI, FrameReg, Val).value_or(Lo12);
+      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Imm);
+      Offset =
+          StackOffset::get((uint64_t)Val - (uint64_t)Imm, Offset.getScalable());
+    } else if (Opc == RISCV::QC_E_ADDI) {
       MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
       Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
                                 Offset.getScalable());
