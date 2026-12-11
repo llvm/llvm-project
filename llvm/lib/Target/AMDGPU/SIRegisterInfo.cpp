@@ -458,56 +458,27 @@ bool SIRegisterInfo::isChainScratchRegister(Register VGPR) {
 const TargetRegisterClass *
 SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                           const MachineFunction &MF) const {
-  // FIXME: Should have a helper function like getEquivalentVGPRClass to get the
-  // equivalent AV class. If used one, the verifier will crash after
-  // RegBankSelect in the GISel flow. The aligned regclasses are not fully given
-  // until Instruction selection.
-  if (ST.hasMAIInsts() && (isVGPRClass(RC) || isAGPRClass(RC))) {
-    if (RC == &AMDGPU::VGPR_32RegClass || RC == &AMDGPU::AGPR_32RegClass)
-      return &AMDGPU::AV_32RegClass;
-    if (RC == &AMDGPU::VReg_64RegClass || RC == &AMDGPU::AReg_64RegClass)
-      return &AMDGPU::AV_64RegClass;
-    if (RC == &AMDGPU::VReg_64_Align2RegClass ||
-        RC == &AMDGPU::AReg_64_Align2RegClass)
-      return &AMDGPU::AV_64_Align2RegClass;
-    if (RC == &AMDGPU::VReg_96RegClass || RC == &AMDGPU::AReg_96RegClass)
-      return &AMDGPU::AV_96RegClass;
-    if (RC == &AMDGPU::VReg_96_Align2RegClass ||
-        RC == &AMDGPU::AReg_96_Align2RegClass)
-      return &AMDGPU::AV_96_Align2RegClass;
-    if (RC == &AMDGPU::VReg_128RegClass || RC == &AMDGPU::AReg_128RegClass)
-      return &AMDGPU::AV_128RegClass;
-    if (RC == &AMDGPU::VReg_128_Align2RegClass ||
-        RC == &AMDGPU::AReg_128_Align2RegClass)
-      return &AMDGPU::AV_128_Align2RegClass;
-    if (RC == &AMDGPU::VReg_160RegClass || RC == &AMDGPU::AReg_160RegClass)
-      return &AMDGPU::AV_160RegClass;
-    if (RC == &AMDGPU::VReg_160_Align2RegClass ||
-        RC == &AMDGPU::AReg_160_Align2RegClass)
-      return &AMDGPU::AV_160_Align2RegClass;
-    if (RC == &AMDGPU::VReg_192RegClass || RC == &AMDGPU::AReg_192RegClass)
-      return &AMDGPU::AV_192RegClass;
-    if (RC == &AMDGPU::VReg_192_Align2RegClass ||
-        RC == &AMDGPU::AReg_192_Align2RegClass)
-      return &AMDGPU::AV_192_Align2RegClass;
-    if (RC == &AMDGPU::VReg_256RegClass || RC == &AMDGPU::AReg_256RegClass)
-      return &AMDGPU::AV_256RegClass;
-    if (RC == &AMDGPU::VReg_256_Align2RegClass ||
-        RC == &AMDGPU::AReg_256_Align2RegClass)
-      return &AMDGPU::AV_256_Align2RegClass;
-    if (RC == &AMDGPU::VReg_512RegClass || RC == &AMDGPU::AReg_512RegClass)
-      return &AMDGPU::AV_512RegClass;
-    if (RC == &AMDGPU::VReg_512_Align2RegClass ||
-        RC == &AMDGPU::AReg_512_Align2RegClass)
-      return &AMDGPU::AV_512_Align2RegClass;
-    if (RC == &AMDGPU::VReg_1024RegClass || RC == &AMDGPU::AReg_1024RegClass)
-      return &AMDGPU::AV_1024RegClass;
-    if (RC == &AMDGPU::VReg_1024_Align2RegClass ||
-        RC == &AMDGPU::AReg_1024_Align2RegClass)
-      return &AMDGPU::AV_1024_Align2RegClass;
+  if (!ST.hasMAIInsts() || !(isVGPRClass(RC) || isAGPRClass(RC)))
+    return RC;
+
+  const TargetRegisterClass *AVRC = nullptr;
+  for (unsigned SuperID : RC->superclasses()) {
+    const TargetRegisterClass *SuperRC = getRegClass(SuperID);
+    if (isVectorSuperClass(SuperRC) && (!AVRC || AVRC->hasSubClass(SuperRC)))
+      AVRC = SuperRC;
   }
 
-  return TargetRegisterInfo::getLargestLegalSuperClass(RC, MF);
+  if (!AVRC)
+    return RC;
+
+  for (unsigned SuperID : RC->superclasses()) {
+    const TargetRegisterClass *SuperRC = getRegClass(SuperID);
+    if ((isVGPRClass(SuperRC) || isAGPRClass(SuperRC)) &&
+        AVRC->hasSubClass(SuperRC))
+      return RC;
+  }
+
+  return AVRC;
 }
 
 Register SIRegisterInfo::getFrameRegister(const MachineFunction &MF) const {
