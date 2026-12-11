@@ -339,11 +339,6 @@ static cl::opt<bool> EnableClusterPullup(
     "enable-cluster-pullup", cl::Hidden, cl::init(true),
     cl::desc("Enable pullup for dependent instruction groups"));
 
-extern cl::opt<bool> EnableDefUseSamePacket;
-
-extern cl::opt<bool> OneFloatPerPacket;
-extern cl::opt<bool> OneComplexPerPacket;
-
 namespace {
 
 using MIIterType = MachineBasicBlock::iterator;
@@ -2739,7 +2734,7 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
       assert(UseIdx >= 0);
       // TODO: Packet can have both .cur and .new
       bool DefViaRegMask = !MO.isReg(); // regmask clobber has no def operand
-      if (!EnableDefUseSamePacket || !DepInDestBundle ||
+      if (!MI->getParent()->getParent()->getSubtarget<HexagonSubtarget>().getCLOpts().def_use_same_packet || !DepInDestBundle ||
           !QII->isSafeInBundleWAR(*MI, OpIdx, *DepMI, UseIdx, IsPullDown,
                                   DefViaRegMask)) {
         Dep |= Dependency::WAR;

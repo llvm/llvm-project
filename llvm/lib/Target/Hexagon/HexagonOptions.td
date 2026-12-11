@@ -414,6 +414,7 @@ def : AliasOf<"disable-hexagon-optszext", "hexagon-optszext=false">;
 def : AliasOf<"disable-hexagon-peephole", "hexagon-opt-peephole=false">;
 def : AliasOf<"disable-hexagon-pnotp", "hexagon-pnotp=false">;
 def : AliasOf<"disable-memcpy-idiom", "hexagon-enable-memcpy-idiom=false">;
+def : AliasOf<"disable-nvjump", "hexagon-nvjump=false">;
 def : AliasOf<"disable-packetizer", "hexagon-enable-packetizer=false">;
 def : AliasOf<"disable-pull-up", "hexagon-enable-pull-up=false">;
 def : AliasOf<"eif-limit", "hexagon-eif-limit">;
