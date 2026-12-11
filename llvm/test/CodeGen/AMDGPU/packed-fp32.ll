@@ -202,64 +202,66 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX900-LABEL: fadd_v32_vs:
 ; GFX900:       ; %bb.0:
 ; GFX900-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX900-NEXT:    v_lshlrev_b32_e32 v32, 7, v0
-; GFX900-NEXT:    s_load_dwordx16 s[36:51], s[4:5], 0xa4
+; GFX900-NEXT:    v_lshlrev_b32_e32 v16, 7, v0
 ; GFX900-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0xe4
 ; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX900-NEXT:    global_load_dwordx4 v[24:27], v32, s[0:1] offset:112
-; GFX900-NEXT:    global_load_dwordx4 v[28:31], v32, s[0:1] offset:96
-; GFX900-NEXT:    global_load_dwordx4 v[0:3], v32, s[0:1] offset:16
-; GFX900-NEXT:    global_load_dwordx4 v[4:7], v32, s[0:1]
-; GFX900-NEXT:    global_load_dwordx4 v[8:11], v32, s[0:1] offset:48
-; GFX900-NEXT:    global_load_dwordx4 v[12:15], v32, s[0:1] offset:32
-; GFX900-NEXT:    global_load_dwordx4 v[16:19], v32, s[0:1] offset:80
-; GFX900-NEXT:    global_load_dwordx4 v[20:23], v32, s[0:1] offset:64
-; GFX900-NEXT:    s_waitcnt vmcnt(5)
-; GFX900-NEXT:    v_add_f32_e32 v3, s43, v3
-; GFX900-NEXT:    v_add_f32_e32 v2, s42, v2
-; GFX900-NEXT:    v_add_f32_e32 v1, s41, v1
-; GFX900-NEXT:    v_add_f32_e32 v0, s40, v0
-; GFX900-NEXT:    v_add_f32_e32 v31, s19, v31
-; GFX900-NEXT:    v_add_f32_e32 v30, s18, v30
-; GFX900-NEXT:    v_add_f32_e32 v29, s17, v29
-; GFX900-NEXT:    v_add_f32_e32 v28, s16, v28
-; GFX900-NEXT:    s_waitcnt vmcnt(4)
-; GFX900-NEXT:    v_add_f32_e32 v7, s39, v7
-; GFX900-NEXT:    v_add_f32_e32 v6, s38, v6
-; GFX900-NEXT:    v_add_f32_e32 v5, s37, v5
-; GFX900-NEXT:    v_add_f32_e32 v4, s36, v4
+; GFX900-NEXT:    global_load_dwordx4 v[0:3], v16, s[0:1] offset:112
+; GFX900-NEXT:    global_load_dwordx4 v[4:7], v16, s[0:1] offset:96
+; GFX900-NEXT:    global_load_dwordx4 v[8:11], v16, s[0:1] offset:64
+; GFX900-NEXT:    global_load_dwordx4 v[12:15], v16, s[0:1] offset:80
 ; GFX900-NEXT:    s_waitcnt vmcnt(3)
-; GFX900-NEXT:    v_add_f32_e32 v11, s51, v11
-; GFX900-NEXT:    v_add_f32_e32 v10, s50, v10
-; GFX900-NEXT:    v_add_f32_e32 v9, s49, v9
-; GFX900-NEXT:    v_add_f32_e32 v8, s48, v8
-; GFX900-NEXT:    s_waitcnt vmcnt(2)
-; GFX900-NEXT:    v_add_f32_e32 v15, s47, v15
-; GFX900-NEXT:    v_add_f32_e32 v14, s46, v14
-; GFX900-NEXT:    v_add_f32_e32 v13, s45, v13
-; GFX900-NEXT:    v_add_f32_e32 v12, s44, v12
+; GFX900-NEXT:    v_add_f32_e32 v3, s23, v3
+; GFX900-NEXT:    v_add_f32_e32 v2, s22, v2
 ; GFX900-NEXT:    s_waitcnt vmcnt(1)
-; GFX900-NEXT:    v_add_f32_e32 v19, s15, v19
-; GFX900-NEXT:    v_add_f32_e32 v18, s14, v18
-; GFX900-NEXT:    v_add_f32_e32 v17, s13, v17
-; GFX900-NEXT:    v_add_f32_e32 v16, s12, v16
+; GFX900-NEXT:    v_add_f32_e32 v11, s11, v11
+; GFX900-NEXT:    v_add_f32_e32 v10, s10, v10
+; GFX900-NEXT:    v_add_f32_e32 v9, s9, v9
+; GFX900-NEXT:    v_add_f32_e32 v8, s8, v8
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    v_add_f32_e32 v23, s11, v23
-; GFX900-NEXT:    v_add_f32_e32 v22, s10, v22
-; GFX900-NEXT:    v_add_f32_e32 v21, s9, v21
-; GFX900-NEXT:    v_add_f32_e32 v20, s8, v20
-; GFX900-NEXT:    v_add_f32_e32 v27, s23, v27
-; GFX900-NEXT:    v_add_f32_e32 v26, s22, v26
-; GFX900-NEXT:    v_add_f32_e32 v25, s21, v25
-; GFX900-NEXT:    v_add_f32_e32 v24, s20, v24
-; GFX900-NEXT:    global_store_dwordx4 v32, v[28:31], s[0:1] offset:96
-; GFX900-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:112
-; GFX900-NEXT:    global_store_dwordx4 v32, v[20:23], s[0:1] offset:64
-; GFX900-NEXT:    global_store_dwordx4 v32, v[16:19], s[0:1] offset:80
-; GFX900-NEXT:    global_store_dwordx4 v32, v[12:15], s[0:1] offset:32
-; GFX900-NEXT:    global_store_dwordx4 v32, v[8:11], s[0:1] offset:48
-; GFX900-NEXT:    global_store_dwordx4 v32, v[4:7], s[0:1]
-; GFX900-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:16
+; GFX900-NEXT:    v_add_f32_e32 v15, s15, v15
+; GFX900-NEXT:    v_add_f32_e32 v14, s14, v14
+; GFX900-NEXT:    v_add_f32_e32 v13, s13, v13
+; GFX900-NEXT:    v_add_f32_e32 v12, s12, v12
+; GFX900-NEXT:    v_add_f32_e32 v1, s21, v1
+; GFX900-NEXT:    v_add_f32_e32 v0, s20, v0
+; GFX900-NEXT:    v_add_f32_e32 v7, s19, v7
+; GFX900-NEXT:    v_add_f32_e32 v6, s18, v6
+; GFX900-NEXT:    v_add_f32_e32 v5, s17, v5
+; GFX900-NEXT:    v_add_f32_e32 v4, s16, v4
+; GFX900-NEXT:    global_store_dwordx4 v16, v[8:11], s[0:1] offset:64
+; GFX900-NEXT:    global_load_dwordx4 v[8:11], v16, s[0:1] offset:48
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_store_dwordx4 v16, v[4:7], s[0:1] offset:96
+; GFX900-NEXT:    global_store_dwordx4 v16, v[0:3], s[0:1] offset:112
+; GFX900-NEXT:    global_store_dwordx4 v16, v[12:15], s[0:1] offset:80
+; GFX900-NEXT:    global_load_dwordx4 v[12:15], v16, s[0:1] offset:32
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_load_dwordx4 v[0:3], v16, s[0:1]
+; GFX900-NEXT:    global_load_dwordx4 v[4:7], v16, s[0:1] offset:16
+; GFX900-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0xa4
+; GFX900-NEXT:    s_waitcnt vmcnt(6) lgkmcnt(0)
+; GFX900-NEXT:    v_add_f32_e32 v11, s23, v11
+; GFX900-NEXT:    v_add_f32_e32 v10, s22, v10
+; GFX900-NEXT:    v_add_f32_e32 v9, s21, v9
+; GFX900-NEXT:    s_waitcnt vmcnt(2)
+; GFX900-NEXT:    v_add_f32_e32 v15, s19, v15
+; GFX900-NEXT:    v_add_f32_e32 v14, s18, v14
+; GFX900-NEXT:    v_add_f32_e32 v13, s17, v13
+; GFX900-NEXT:    v_add_f32_e32 v12, s16, v12
+; GFX900-NEXT:    s_waitcnt vmcnt(0)
+; GFX900-NEXT:    v_add_f32_e32 v7, s15, v7
+; GFX900-NEXT:    v_add_f32_e32 v6, s14, v6
+; GFX900-NEXT:    v_add_f32_e32 v5, s13, v5
+; GFX900-NEXT:    v_add_f32_e32 v4, s12, v4
+; GFX900-NEXT:    v_add_f32_e32 v3, s11, v3
+; GFX900-NEXT:    v_add_f32_e32 v2, s10, v2
+; GFX900-NEXT:    v_add_f32_e32 v1, s9, v1
+; GFX900-NEXT:    v_add_f32_e32 v0, s8, v0
+; GFX900-NEXT:    v_add_f32_e32 v8, s20, v8
+; GFX900-NEXT:    global_store_dwordx4 v16, v[12:15], s[0:1] offset:32
+; GFX900-NEXT:    global_store_dwordx4 v16, v[8:11], s[0:1] offset:48
+; GFX900-NEXT:    global_store_dwordx4 v16, v[0:3], s[0:1]
+; GFX900-NEXT:    global_store_dwordx4 v16, v[4:7], s[0:1] offset:16
 ; GFX900-NEXT:    s_endpgm
 ;
 ; PACKED-SDAG-LABEL: fadd_v32_vs:
@@ -371,21 +373,21 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0xa4 nv
 ; GFX1250-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0xe4 nv
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v56, 7, v0
+; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v60, 7, v0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-NEXT:    s_clause 0x7
-; GFX1250-SDAG-NEXT:    global_load_b128 v[0:3], v56, s[0:1] offset:16
-; GFX1250-SDAG-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:48
-; GFX1250-SDAG-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:32
-; GFX1250-SDAG-NEXT:    global_load_b128 v[12:15], v56, s[0:1]
-; GFX1250-SDAG-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:80
-; GFX1250-SDAG-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:96
-; GFX1250-SDAG-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:64
-; GFX1250-SDAG-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:112
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v32, s40 :: v_dual_mov_b32 v33, s41
+; GFX1250-SDAG-NEXT:    global_load_b128 v[0:3], v60, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    global_load_b128 v[4:7], v60, s[0:1]
+; GFX1250-SDAG-NEXT:    global_load_b128 v[8:11], v60, s[0:1] offset:48
+; GFX1250-SDAG-NEXT:    global_load_b128 v[12:15], v60, s[0:1] offset:32
+; GFX1250-SDAG-NEXT:    global_load_b128 v[16:19], v60, s[0:1] offset:80
+; GFX1250-SDAG-NEXT:    global_load_b128 v[20:23], v60, s[0:1] offset:64
+; GFX1250-SDAG-NEXT:    global_load_b128 v[24:27], v60, s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_load_b128 v[28:31], v60, s[0:1] offset:96
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v34, s42 :: v_dual_mov_b32 v35, s43
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v40, s50 :: v_dual_mov_b32 v41, s51
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v38, s48 :: v_dual_mov_b32 v39, s49
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v32, s40 :: v_dual_mov_b32 v33, s41
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v56, s16 :: v_dual_mov_b32 v57, s17
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v58, s18 :: v_dual_mov_b32 v59, s19
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v52, s20 :: v_dual_mov_b32 v53, s21
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v54, s22 :: v_dual_mov_b32 v55, s23
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v50, s10 :: v_dual_mov_b32 v51, s11
@@ -394,39 +396,40 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v42, s44 :: v_dual_mov_b32 v43, s45
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v44, s46 :: v_dual_mov_b32 v45, s47
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v36, s38 :: v_dual_mov_b32 v37, s39
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v38, s48 :: v_dual_mov_b32 v39, s49
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v40, s50 :: v_dual_mov_b32 v41, s51
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x7
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[32:33]
 ; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[2:3], v[2:3], v[34:35]
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v32, s16 :: v_dual_mov_b32 v33, s17
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v34, s18 :: v_dual_mov_b32 v35, s19
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[6:7], v[6:7], v[40:41]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[40:41], s[8:9]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[4:5], v[4:5], v[38:39]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[38:39], s[36:37]
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[20:21], v[20:21], v[32:33]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[22:23], v[22:23], v[34:35]
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[28:29], v[28:29], v[52:53]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[30:31], v[30:31], v[54:55]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[26:27], v[26:27], v[50:51]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[24:25], v[24:25], v[40:41]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[34:35], s[8:9]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[32:33]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x3
 ; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[16:17], v[16:17], v[46:47]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x2
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[22:23], v[22:23], v[50:51]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x1
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[24:25], v[24:25], v[52:53]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[28:29], v[28:29], v[56:57]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[30:31], v[30:31], v[58:59]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[26:27], v[26:27], v[54:55]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[20:21], v[20:21], v[34:35]
 ; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[18:19], v[18:19], v[48:49]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[8:9], v[8:9], v[42:43]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[10:11], v[10:11], v[44:45]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[14:15], v[14:15], v[36:37]
-; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[12:13], v[12:13], v[38:39]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[12:13], v[12:13], v[42:43]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[14:15], v[14:15], v[44:45]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[6:7], v[6:7], v[36:37]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[8:9], v[8:9], v[38:39]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[10:11], v[10:11], v[40:41]
+; GFX1250-SDAG-NEXT:    v_pk_add_f32 v[4:5], v[4:5], v[32:33]
 ; GFX1250-SDAG-NEXT:    s_clause 0x7
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:96
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:112
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:64
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:80
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:32
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:48
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[12:15], s[0:1]
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[0:3], s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[28:31], s[0:1] offset:96
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[24:27], s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[20:23], s[0:1] offset:64
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[16:19], s[0:1] offset:80
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[12:15], s[0:1] offset:32
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[8:11], s[0:1] offset:48
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[4:7], s[0:1]
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[0:3], s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: fadd_v32_vs:
@@ -441,17 +444,17 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    s_load_b512 s[36:51], s[4:5], 0xa4 nv
 ; GFX1250-GISEL-NEXT:    s_load_b512 s[8:23], s[4:5], 0xe4 nv
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v56, 7, v0
+; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v58, 7, v0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_clause 0x7
-; GFX1250-GISEL-NEXT:    global_load_b128 v[0:3], v56, s[0:1]
-; GFX1250-GISEL-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:16
-; GFX1250-GISEL-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:32
-; GFX1250-GISEL-NEXT:    global_load_b128 v[12:15], v56, s[0:1] offset:48
-; GFX1250-GISEL-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:64
-; GFX1250-GISEL-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:80
-; GFX1250-GISEL-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:96
-; GFX1250-GISEL-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:112
+; GFX1250-GISEL-NEXT:    global_load_b128 v[0:3], v58, s[0:1]
+; GFX1250-GISEL-NEXT:    global_load_b128 v[4:7], v58, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    global_load_b128 v[8:11], v58, s[0:1] offset:32
+; GFX1250-GISEL-NEXT:    global_load_b128 v[12:15], v58, s[0:1] offset:48
+; GFX1250-GISEL-NEXT:    global_load_b128 v[16:19], v58, s[0:1] offset:64
+; GFX1250-GISEL-NEXT:    global_load_b128 v[20:23], v58, s[0:1] offset:80
+; GFX1250-GISEL-NEXT:    global_load_b128 v[24:27], v58, s[0:1] offset:96
+; GFX1250-GISEL-NEXT:    global_load_b128 v[28:31], v58, s[0:1] offset:112
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[38:39]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[40:41]
@@ -464,16 +467,16 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[50:51], s[10:11]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[52:53], s[12:13]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[54:55], s[14:15]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[56:57], s[16:17]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x7
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[0:1], v[0:1], v[32:33]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[18:19]
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[2:3], v[2:3], v[34:35]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[16:17]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[18:19]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[20:21]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x6
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[4:5], v[4:5], v[36:37]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[22:23]
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[6:7], v[6:7], v[38:39]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[20:21]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[38:39], s[22:23]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x5
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[8:9], v[8:9], v[40:41]
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[10:11], v[10:11], v[42:43]
@@ -487,20 +490,20 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[20:21], v[20:21], v[52:53]
 ; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[22:23], v[22:23], v[54:55]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x1
-; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[24:25], v[24:25], v[32:33]
-; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[26:27], v[26:27], v[34:35]
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[24:25], v[24:25], v[56:57]
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[26:27], v[26:27], v[32:33]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[28:29], v[28:29], v[36:37]
-; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[30:31], v[30:31], v[38:39]
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[28:29], v[28:29], v[34:35]
+; GFX1250-GISEL-NEXT:    v_pk_add_f32 v[30:31], v[30:31], v[36:37]
 ; GFX1250-GISEL-NEXT:    s_clause 0x7
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[0:3], s[0:1]
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:16
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:32
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[12:15], s[0:1] offset:48
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:64
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:80
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:96
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:112
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[0:3], s[0:1]
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[4:7], s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[8:11], s[0:1] offset:32
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[12:15], s[0:1] offset:48
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[16:19], s[0:1] offset:64
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[20:23], s[0:1] offset:80
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[24:27], s[0:1] offset:96
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[28:31], s[0:1] offset:112
 ; GFX1250-GISEL-NEXT:    s_endpgm
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
   %gep = getelementptr inbounds <32 x float>, ptr addrspace(1) %a, i32 %id
@@ -1718,64 +1721,66 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX900-LABEL: fmul_v32_vs:
 ; GFX900:       ; %bb.0:
 ; GFX900-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX900-NEXT:    v_lshlrev_b32_e32 v32, 7, v0
-; GFX900-NEXT:    s_load_dwordx16 s[36:51], s[4:5], 0xa4
+; GFX900-NEXT:    v_lshlrev_b32_e32 v16, 7, v0
 ; GFX900-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0xe4
 ; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX900-NEXT:    global_load_dwordx4 v[24:27], v32, s[0:1] offset:112
-; GFX900-NEXT:    global_load_dwordx4 v[28:31], v32, s[0:1] offset:96
-; GFX900-NEXT:    global_load_dwordx4 v[0:3], v32, s[0:1] offset:16
-; GFX900-NEXT:    global_load_dwordx4 v[4:7], v32, s[0:1]
-; GFX900-NEXT:    global_load_dwordx4 v[8:11], v32, s[0:1] offset:48
-; GFX900-NEXT:    global_load_dwordx4 v[12:15], v32, s[0:1] offset:32
-; GFX900-NEXT:    global_load_dwordx4 v[16:19], v32, s[0:1] offset:80
-; GFX900-NEXT:    global_load_dwordx4 v[20:23], v32, s[0:1] offset:64
-; GFX900-NEXT:    s_waitcnt vmcnt(5)
-; GFX900-NEXT:    v_mul_f32_e32 v3, s43, v3
-; GFX900-NEXT:    v_mul_f32_e32 v2, s42, v2
-; GFX900-NEXT:    v_mul_f32_e32 v1, s41, v1
-; GFX900-NEXT:    v_mul_f32_e32 v0, s40, v0
-; GFX900-NEXT:    v_mul_f32_e32 v31, s19, v31
-; GFX900-NEXT:    v_mul_f32_e32 v30, s18, v30
-; GFX900-NEXT:    v_mul_f32_e32 v29, s17, v29
-; GFX900-NEXT:    v_mul_f32_e32 v28, s16, v28
-; GFX900-NEXT:    s_waitcnt vmcnt(4)
-; GFX900-NEXT:    v_mul_f32_e32 v7, s39, v7
-; GFX900-NEXT:    v_mul_f32_e32 v6, s38, v6
-; GFX900-NEXT:    v_mul_f32_e32 v5, s37, v5
-; GFX900-NEXT:    v_mul_f32_e32 v4, s36, v4
+; GFX900-NEXT:    global_load_dwordx4 v[0:3], v16, s[0:1] offset:112
+; GFX900-NEXT:    global_load_dwordx4 v[4:7], v16, s[0:1] offset:96
+; GFX900-NEXT:    global_load_dwordx4 v[8:11], v16, s[0:1] offset:64
+; GFX900-NEXT:    global_load_dwordx4 v[12:15], v16, s[0:1] offset:80
 ; GFX900-NEXT:    s_waitcnt vmcnt(3)
-; GFX900-NEXT:    v_mul_f32_e32 v11, s51, v11
-; GFX900-NEXT:    v_mul_f32_e32 v10, s50, v10
-; GFX900-NEXT:    v_mul_f32_e32 v9, s49, v9
-; GFX900-NEXT:    v_mul_f32_e32 v8, s48, v8
-; GFX900-NEXT:    s_waitcnt vmcnt(2)
-; GFX900-NEXT:    v_mul_f32_e32 v15, s47, v15
-; GFX900-NEXT:    v_mul_f32_e32 v14, s46, v14
-; GFX900-NEXT:    v_mul_f32_e32 v13, s45, v13
-; GFX900-NEXT:    v_mul_f32_e32 v12, s44, v12
+; GFX900-NEXT:    v_mul_f32_e32 v3, s23, v3
+; GFX900-NEXT:    v_mul_f32_e32 v2, s22, v2
 ; GFX900-NEXT:    s_waitcnt vmcnt(1)
-; GFX900-NEXT:    v_mul_f32_e32 v19, s15, v19
-; GFX900-NEXT:    v_mul_f32_e32 v18, s14, v18
-; GFX900-NEXT:    v_mul_f32_e32 v17, s13, v17
-; GFX900-NEXT:    v_mul_f32_e32 v16, s12, v16
+; GFX900-NEXT:    v_mul_f32_e32 v11, s11, v11
+; GFX900-NEXT:    v_mul_f32_e32 v10, s10, v10
+; GFX900-NEXT:    v_mul_f32_e32 v9, s9, v9
+; GFX900-NEXT:    v_mul_f32_e32 v8, s8, v8
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    v_mul_f32_e32 v23, s11, v23
-; GFX900-NEXT:    v_mul_f32_e32 v22, s10, v22
-; GFX900-NEXT:    v_mul_f32_e32 v21, s9, v21
-; GFX900-NEXT:    v_mul_f32_e32 v20, s8, v20
-; GFX900-NEXT:    v_mul_f32_e32 v27, s23, v27
-; GFX900-NEXT:    v_mul_f32_e32 v26, s22, v26
-; GFX900-NEXT:    v_mul_f32_e32 v25, s21, v25
-; GFX900-NEXT:    v_mul_f32_e32 v24, s20, v24
-; GFX900-NEXT:    global_store_dwordx4 v32, v[28:31], s[0:1] offset:96
-; GFX900-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:112
-; GFX900-NEXT:    global_store_dwordx4 v32, v[20:23], s[0:1] offset:64
-; GFX900-NEXT:    global_store_dwordx4 v32, v[16:19], s[0:1] offset:80
-; GFX900-NEXT:    global_store_dwordx4 v32, v[12:15], s[0:1] offset:32
-; GFX900-NEXT:    global_store_dwordx4 v32, v[8:11], s[0:1] offset:48
-; GFX900-NEXT:    global_store_dwordx4 v32, v[4:7], s[0:1]
-; GFX900-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:16
+; GFX900-NEXT:    v_mul_f32_e32 v15, s15, v15
+; GFX900-NEXT:    v_mul_f32_e32 v14, s14, v14
+; GFX900-NEXT:    v_mul_f32_e32 v13, s13, v13
+; GFX900-NEXT:    v_mul_f32_e32 v12, s12, v12
+; GFX900-NEXT:    v_mul_f32_e32 v1, s21, v1
+; GFX900-NEXT:    v_mul_f32_e32 v0, s20, v0
+; GFX900-NEXT:    v_mul_f32_e32 v7, s19, v7
+; GFX900-NEXT:    v_mul_f32_e32 v6, s18, v6
+; GFX900-NEXT:    v_mul_f32_e32 v5, s17, v5
+; GFX900-NEXT:    v_mul_f32_e32 v4, s16, v4
+; GFX900-NEXT:    global_store_dwordx4 v16, v[8:11], s[0:1] offset:64
+; GFX900-NEXT:    global_load_dwordx4 v[8:11], v16, s[0:1] offset:48
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_store_dwordx4 v16, v[4:7], s[0:1] offset:96
+; GFX900-NEXT:    global_store_dwordx4 v16, v[0:3], s[0:1] offset:112
+; GFX900-NEXT:    global_store_dwordx4 v16, v[12:15], s[0:1] offset:80
+; GFX900-NEXT:    global_load_dwordx4 v[12:15], v16, s[0:1] offset:32
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_load_dwordx4 v[0:3], v16, s[0:1]
+; GFX900-NEXT:    global_load_dwordx4 v[4:7], v16, s[0:1] offset:16
+; GFX900-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0xa4
+; GFX900-NEXT:    s_waitcnt vmcnt(6) lgkmcnt(0)
+; GFX900-NEXT:    v_mul_f32_e32 v11, s23, v11
+; GFX900-NEXT:    v_mul_f32_e32 v10, s22, v10
+; GFX900-NEXT:    v_mul_f32_e32 v9, s21, v9
+; GFX900-NEXT:    s_waitcnt vmcnt(2)
+; GFX900-NEXT:    v_mul_f32_e32 v15, s19, v15
+; GFX900-NEXT:    v_mul_f32_e32 v14, s18, v14
+; GFX900-NEXT:    v_mul_f32_e32 v13, s17, v13
+; GFX900-NEXT:    v_mul_f32_e32 v12, s16, v12
+; GFX900-NEXT:    s_waitcnt vmcnt(0)
+; GFX900-NEXT:    v_mul_f32_e32 v7, s15, v7
+; GFX900-NEXT:    v_mul_f32_e32 v6, s14, v6
+; GFX900-NEXT:    v_mul_f32_e32 v5, s13, v5
+; GFX900-NEXT:    v_mul_f32_e32 v4, s12, v4
+; GFX900-NEXT:    v_mul_f32_e32 v3, s11, v3
+; GFX900-NEXT:    v_mul_f32_e32 v2, s10, v2
+; GFX900-NEXT:    v_mul_f32_e32 v1, s9, v1
+; GFX900-NEXT:    v_mul_f32_e32 v0, s8, v0
+; GFX900-NEXT:    v_mul_f32_e32 v8, s20, v8
+; GFX900-NEXT:    global_store_dwordx4 v16, v[12:15], s[0:1] offset:32
+; GFX900-NEXT:    global_store_dwordx4 v16, v[8:11], s[0:1] offset:48
+; GFX900-NEXT:    global_store_dwordx4 v16, v[0:3], s[0:1]
+; GFX900-NEXT:    global_store_dwordx4 v16, v[4:7], s[0:1] offset:16
 ; GFX900-NEXT:    s_endpgm
 ;
 ; PACKED-SDAG-LABEL: fmul_v32_vs:
@@ -1887,21 +1892,21 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0xa4 nv
 ; GFX1250-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0xe4 nv
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v56, 7, v0
+; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v60, 7, v0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-NEXT:    s_clause 0x7
-; GFX1250-SDAG-NEXT:    global_load_b128 v[0:3], v56, s[0:1] offset:16
-; GFX1250-SDAG-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:48
-; GFX1250-SDAG-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:32
-; GFX1250-SDAG-NEXT:    global_load_b128 v[12:15], v56, s[0:1]
-; GFX1250-SDAG-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:80
-; GFX1250-SDAG-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:96
-; GFX1250-SDAG-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:64
-; GFX1250-SDAG-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:112
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v32, s40 :: v_dual_mov_b32 v33, s41
+; GFX1250-SDAG-NEXT:    global_load_b128 v[0:3], v60, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    global_load_b128 v[4:7], v60, s[0:1]
+; GFX1250-SDAG-NEXT:    global_load_b128 v[8:11], v60, s[0:1] offset:48
+; GFX1250-SDAG-NEXT:    global_load_b128 v[12:15], v60, s[0:1] offset:32
+; GFX1250-SDAG-NEXT:    global_load_b128 v[16:19], v60, s[0:1] offset:80
+; GFX1250-SDAG-NEXT:    global_load_b128 v[20:23], v60, s[0:1] offset:64
+; GFX1250-SDAG-NEXT:    global_load_b128 v[24:27], v60, s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_load_b128 v[28:31], v60, s[0:1] offset:96
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v34, s42 :: v_dual_mov_b32 v35, s43
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v40, s50 :: v_dual_mov_b32 v41, s51
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v38, s48 :: v_dual_mov_b32 v39, s49
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v32, s40 :: v_dual_mov_b32 v33, s41
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v56, s16 :: v_dual_mov_b32 v57, s17
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v58, s18 :: v_dual_mov_b32 v59, s19
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v52, s20 :: v_dual_mov_b32 v53, s21
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v54, s22 :: v_dual_mov_b32 v55, s23
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v50, s10 :: v_dual_mov_b32 v51, s11
@@ -1910,39 +1915,40 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v42, s44 :: v_dual_mov_b32 v43, s45
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v44, s46 :: v_dual_mov_b32 v45, s47
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v36, s38 :: v_dual_mov_b32 v37, s39
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v38, s48 :: v_dual_mov_b32 v39, s49
+; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v40, s50 :: v_dual_mov_b32 v41, s51
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x7
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[0:1], v[0:1], v[32:33]
 ; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[2:3], v[2:3], v[34:35]
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v32, s16 :: v_dual_mov_b32 v33, s17
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v34, s18 :: v_dual_mov_b32 v35, s19
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[6:7], v[6:7], v[40:41]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[40:41], s[8:9]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[4:5], v[4:5], v[38:39]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[38:39], s[36:37]
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[20:21], v[20:21], v[32:33]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[22:23], v[22:23], v[34:35]
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[28:29], v[28:29], v[52:53]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[30:31], v[30:31], v[54:55]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[26:27], v[26:27], v[50:51]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[24:25], v[24:25], v[40:41]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[34:35], s[8:9]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[0:1], v[0:1], v[32:33]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x3
 ; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[16:17], v[16:17], v[46:47]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x2
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[22:23], v[22:23], v[50:51]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x1
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[24:25], v[24:25], v[52:53]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[28:29], v[28:29], v[56:57]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[30:31], v[30:31], v[58:59]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[26:27], v[26:27], v[54:55]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[20:21], v[20:21], v[34:35]
 ; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[18:19], v[18:19], v[48:49]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[8:9], v[8:9], v[42:43]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[10:11], v[10:11], v[44:45]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[14:15], v[14:15], v[36:37]
-; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[12:13], v[12:13], v[38:39]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[12:13], v[12:13], v[42:43]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[14:15], v[14:15], v[44:45]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[6:7], v[6:7], v[36:37]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[8:9], v[8:9], v[38:39]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[10:11], v[10:11], v[40:41]
+; GFX1250-SDAG-NEXT:    v_pk_mul_f32 v[4:5], v[4:5], v[32:33]
 ; GFX1250-SDAG-NEXT:    s_clause 0x7
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:96
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:112
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:64
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:80
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:32
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:48
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[12:15], s[0:1]
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[0:3], s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[28:31], s[0:1] offset:96
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[24:27], s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[20:23], s[0:1] offset:64
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[16:19], s[0:1] offset:80
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[12:15], s[0:1] offset:32
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[8:11], s[0:1] offset:48
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[4:7], s[0:1]
+; GFX1250-SDAG-NEXT:    global_store_b128 v60, v[0:3], s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: fmul_v32_vs:
@@ -1957,17 +1963,17 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    s_load_b512 s[36:51], s[4:5], 0xa4 nv
 ; GFX1250-GISEL-NEXT:    s_load_b512 s[8:23], s[4:5], 0xe4 nv
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v56, 7, v0
+; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v58, 7, v0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_clause 0x7
-; GFX1250-GISEL-NEXT:    global_load_b128 v[0:3], v56, s[0:1]
-; GFX1250-GISEL-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:16
-; GFX1250-GISEL-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:32
-; GFX1250-GISEL-NEXT:    global_load_b128 v[12:15], v56, s[0:1] offset:48
-; GFX1250-GISEL-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:64
-; GFX1250-GISEL-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:80
-; GFX1250-GISEL-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:96
-; GFX1250-GISEL-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:112
+; GFX1250-GISEL-NEXT:    global_load_b128 v[0:3], v58, s[0:1]
+; GFX1250-GISEL-NEXT:    global_load_b128 v[4:7], v58, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    global_load_b128 v[8:11], v58, s[0:1] offset:32
+; GFX1250-GISEL-NEXT:    global_load_b128 v[12:15], v58, s[0:1] offset:48
+; GFX1250-GISEL-NEXT:    global_load_b128 v[16:19], v58, s[0:1] offset:64
+; GFX1250-GISEL-NEXT:    global_load_b128 v[20:23], v58, s[0:1] offset:80
+; GFX1250-GISEL-NEXT:    global_load_b128 v[24:27], v58, s[0:1] offset:96
+; GFX1250-GISEL-NEXT:    global_load_b128 v[28:31], v58, s[0:1] offset:112
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[38:39]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[40:41]
@@ -1980,16 +1986,16 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[50:51], s[10:11]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[52:53], s[12:13]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[54:55], s[14:15]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[56:57], s[16:17]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x7
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[0:1], v[0:1], v[32:33]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[18:19]
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[2:3], v[2:3], v[34:35]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[16:17]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[18:19]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[20:21]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x6
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[4:5], v[4:5], v[36:37]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[22:23]
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[6:7], v[6:7], v[38:39]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[20:21]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[38:39], s[22:23]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x5
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[8:9], v[8:9], v[40:41]
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[10:11], v[10:11], v[42:43]
@@ -2003,20 +2009,20 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[20:21], v[20:21], v[52:53]
 ; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[22:23], v[22:23], v[54:55]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x1
-; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[24:25], v[24:25], v[32:33]
-; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[26:27], v[26:27], v[34:35]
+; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[24:25], v[24:25], v[56:57]
+; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[26:27], v[26:27], v[32:33]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[28:29], v[28:29], v[36:37]
-; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[30:31], v[30:31], v[38:39]
+; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[28:29], v[28:29], v[34:35]
+; GFX1250-GISEL-NEXT:    v_pk_mul_f32 v[30:31], v[30:31], v[36:37]
 ; GFX1250-GISEL-NEXT:    s_clause 0x7
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[0:3], s[0:1]
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:16
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:32
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[12:15], s[0:1] offset:48
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:64
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:80
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:96
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:112
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[0:3], s[0:1]
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[4:7], s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[8:11], s[0:1] offset:32
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[12:15], s[0:1] offset:48
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[16:19], s[0:1] offset:64
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[20:23], s[0:1] offset:80
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[24:27], s[0:1] offset:96
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[28:31], s[0:1] offset:112
 ; GFX1250-GISEL-NEXT:    s_endpgm
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
   %gep = getelementptr inbounds <32 x float>, ptr addrspace(1) %a, i32 %id
@@ -2680,64 +2686,66 @@ define amdgpu_kernel void @fma_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX900-LABEL: fma_v32_vs:
 ; GFX900:       ; %bb.0:
 ; GFX900-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; GFX900-NEXT:    v_lshlrev_b32_e32 v32, 7, v0
-; GFX900-NEXT:    s_load_dwordx16 s[36:51], s[4:5], 0xa4
+; GFX900-NEXT:    v_lshlrev_b32_e32 v16, 7, v0
 ; GFX900-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0xe4
 ; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX900-NEXT:    global_load_dwordx4 v[24:27], v32, s[0:1] offset:112
-; GFX900-NEXT:    global_load_dwordx4 v[28:31], v32, s[0:1] offset:96
-; GFX900-NEXT:    global_load_dwordx4 v[0:3], v32, s[0:1] offset:16
-; GFX900-NEXT:    global_load_dwordx4 v[4:7], v32, s[0:1]
-; GFX900-NEXT:    global_load_dwordx4 v[8:11], v32, s[0:1] offset:48
-; GFX900-NEXT:    global_load_dwordx4 v[12:15], v32, s[0:1] offset:32
-; GFX900-NEXT:    global_load_dwordx4 v[16:19], v32, s[0:1] offset:80
-; GFX900-NEXT:    global_load_dwordx4 v[20:23], v32, s[0:1] offset:64
-; GFX900-NEXT:    s_waitcnt vmcnt(5)
-; GFX900-NEXT:    v_fma_f32 v3, v3, s43, s43
-; GFX900-NEXT:    v_fma_f32 v2, v2, s42, s42
-; GFX900-NEXT:    v_fma_f32 v1, v1, s41, s41
-; GFX900-NEXT:    v_fma_f32 v0, v0, s40, s40
-; GFX900-NEXT:    v_fma_f32 v31, v31, s19, s19
-; GFX900-NEXT:    v_fma_f32 v30, v30, s18, s18
-; GFX900-NEXT:    v_fma_f32 v29, v29, s17, s17
-; GFX900-NEXT:    v_fma_f32 v28, v28, s16, s16
-; GFX900-NEXT:    s_waitcnt vmcnt(4)
-; GFX900-NEXT:    v_fma_f32 v7, v7, s39, s39
-; GFX900-NEXT:    v_fma_f32 v6, v6, s38, s38
-; GFX900-NEXT:    v_fma_f32 v5, v5, s37, s37
-; GFX900-NEXT:    v_fma_f32 v4, v4, s36, s36
+; GFX900-NEXT:    global_load_dwordx4 v[0:3], v16, s[0:1] offset:112
+; GFX900-NEXT:    global_load_dwordx4 v[4:7], v16, s[0:1] offset:96
+; GFX900-NEXT:    global_load_dwordx4 v[8:11], v16, s[0:1] offset:64
+; GFX900-NEXT:    global_load_dwordx4 v[12:15], v16, s[0:1] offset:80
 ; GFX900-NEXT:    s_waitcnt vmcnt(3)
-; GFX900-NEXT:    v_fma_f32 v11, v11, s51, s51
-; GFX900-NEXT:    v_fma_f32 v10, v10, s50, s50
-; GFX900-NEXT:    v_fma_f32 v9, v9, s49, s49
-; GFX900-NEXT:    v_fma_f32 v8, v8, s48, s48
-; GFX900-NEXT:    s_waitcnt vmcnt(2)
-; GFX900-NEXT:    v_fma_f32 v15, v15, s47, s47
-; GFX900-NEXT:    v_fma_f32 v14, v14, s46, s46
-; GFX900-NEXT:    v_fma_f32 v13, v13, s45, s45
-; GFX900-NEXT:    v_fma_f32 v12, v12, s44, s44
+; GFX900-NEXT:    v_fma_f32 v3, v3, s23, s23
+; GFX900-NEXT:    v_fma_f32 v2, v2, s22, s22
 ; GFX900-NEXT:    s_waitcnt vmcnt(1)
-; GFX900-NEXT:    v_fma_f32 v19, v19, s15, s15
-; GFX900-NEXT:    v_fma_f32 v18, v18, s14, s14
-; GFX900-NEXT:    v_fma_f32 v17, v17, s13, s13
-; GFX900-NEXT:    v_fma_f32 v16, v16, s12, s12
+; GFX900-NEXT:    v_fma_f32 v11, v11, s11, s11
+; GFX900-NEXT:    v_fma_f32 v10, v10, s10, s10
+; GFX900-NEXT:    v_fma_f32 v9, v9, s9, s9
+; GFX900-NEXT:    v_fma_f32 v8, v8, s8, s8
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    v_fma_f32 v23, v23, s11, s11
-; GFX900-NEXT:    v_fma_f32 v22, v22, s10, s10
-; GFX900-NEXT:    v_fma_f32 v21, v21, s9, s9
-; GFX900-NEXT:    v_fma_f32 v20, v20, s8, s8
-; GFX900-NEXT:    v_fma_f32 v27, v27, s23, s23
-; GFX900-NEXT:    v_fma_f32 v26, v26, s22, s22
-; GFX900-NEXT:    v_fma_f32 v25, v25, s21, s21
-; GFX900-NEXT:    v_fma_f32 v24, v24, s20, s20
-; GFX900-NEXT:    global_store_dwordx4 v32, v[28:31], s[0:1] offset:96
-; GFX900-NEXT:    global_store_dwordx4 v32, v[24:27], s[0:1] offset:112
-; GFX900-NEXT:    global_store_dwordx4 v32, v[20:23], s[0:1] offset:64
-; GFX900-NEXT:    global_store_dwordx4 v32, v[16:19], s[0:1] offset:80
-; GFX900-NEXT:    global_store_dwordx4 v32, v[12:15], s[0:1] offset:32
-; GFX900-NEXT:    global_store_dwordx4 v32, v[8:11], s[0:1] offset:48
-; GFX900-NEXT:    global_store_dwordx4 v32, v[4:7], s[0:1]
-; GFX900-NEXT:    global_store_dwordx4 v32, v[0:3], s[0:1] offset:16
+; GFX900-NEXT:    v_fma_f32 v15, v15, s15, s15
+; GFX900-NEXT:    v_fma_f32 v14, v14, s14, s14
+; GFX900-NEXT:    v_fma_f32 v13, v13, s13, s13
+; GFX900-NEXT:    v_fma_f32 v12, v12, s12, s12
+; GFX900-NEXT:    v_fma_f32 v1, v1, s21, s21
+; GFX900-NEXT:    v_fma_f32 v0, v0, s20, s20
+; GFX900-NEXT:    v_fma_f32 v7, v7, s19, s19
+; GFX900-NEXT:    v_fma_f32 v6, v6, s18, s18
+; GFX900-NEXT:    v_fma_f32 v5, v5, s17, s17
+; GFX900-NEXT:    v_fma_f32 v4, v4, s16, s16
+; GFX900-NEXT:    global_store_dwordx4 v16, v[8:11], s[0:1] offset:64
+; GFX900-NEXT:    global_load_dwordx4 v[8:11], v16, s[0:1] offset:48
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_store_dwordx4 v16, v[4:7], s[0:1] offset:96
+; GFX900-NEXT:    global_store_dwordx4 v16, v[0:3], s[0:1] offset:112
+; GFX900-NEXT:    global_store_dwordx4 v16, v[12:15], s[0:1] offset:80
+; GFX900-NEXT:    global_load_dwordx4 v[12:15], v16, s[0:1] offset:32
+; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    global_load_dwordx4 v[0:3], v16, s[0:1]
+; GFX900-NEXT:    global_load_dwordx4 v[4:7], v16, s[0:1] offset:16
+; GFX900-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0xa4
+; GFX900-NEXT:    s_waitcnt vmcnt(6) lgkmcnt(0)
+; GFX900-NEXT:    v_fma_f32 v11, v11, s23, s23
+; GFX900-NEXT:    v_fma_f32 v10, v10, s22, s22
+; GFX900-NEXT:    v_fma_f32 v9, v9, s21, s21
+; GFX900-NEXT:    s_waitcnt vmcnt(2)
+; GFX900-NEXT:    v_fma_f32 v15, v15, s19, s19
+; GFX900-NEXT:    v_fma_f32 v14, v14, s18, s18
+; GFX900-NEXT:    v_fma_f32 v13, v13, s17, s17
+; GFX900-NEXT:    v_fma_f32 v12, v12, s16, s16
+; GFX900-NEXT:    s_waitcnt vmcnt(0)
+; GFX900-NEXT:    v_fma_f32 v7, v7, s15, s15
+; GFX900-NEXT:    v_fma_f32 v6, v6, s14, s14
+; GFX900-NEXT:    v_fma_f32 v5, v5, s13, s13
+; GFX900-NEXT:    v_fma_f32 v4, v4, s12, s12
+; GFX900-NEXT:    v_fma_f32 v3, v3, s11, s11
+; GFX900-NEXT:    v_fma_f32 v2, v2, s10, s10
+; GFX900-NEXT:    v_fma_f32 v1, v1, s9, s9
+; GFX900-NEXT:    v_fma_f32 v0, v0, s8, s8
+; GFX900-NEXT:    v_fma_f32 v8, v8, s20, s20
+; GFX900-NEXT:    global_store_dwordx4 v16, v[12:15], s[0:1] offset:32
+; GFX900-NEXT:    global_store_dwordx4 v16, v[8:11], s[0:1] offset:48
+; GFX900-NEXT:    global_store_dwordx4 v16, v[0:3], s[0:1]
+; GFX900-NEXT:    global_store_dwordx4 v16, v[4:7], s[0:1] offset:16
 ; GFX900-NEXT:    s_endpgm
 ;
 ; PACKED-SDAG-LABEL: fma_v32_vs:
@@ -2849,21 +2857,21 @@ define amdgpu_kernel void @fma_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0xa4 nv
 ; GFX1250-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0xe4 nv
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v56, 7, v0
+; GFX1250-SDAG-NEXT:    v_lshlrev_b32_e32 v58, 7, v0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-NEXT:    s_clause 0x7
-; GFX1250-SDAG-NEXT:    global_load_b128 v[0:3], v56, s[0:1] offset:16
-; GFX1250-SDAG-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:48
-; GFX1250-SDAG-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:32
-; GFX1250-SDAG-NEXT:    global_load_b128 v[12:15], v56, s[0:1]
-; GFX1250-SDAG-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:80
-; GFX1250-SDAG-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:96
-; GFX1250-SDAG-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:64
-; GFX1250-SDAG-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_load_b128 v[0:3], v58, s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    global_load_b128 v[4:7], v58, s[0:1]
+; GFX1250-SDAG-NEXT:    global_load_b128 v[8:11], v58, s[0:1] offset:48
+; GFX1250-SDAG-NEXT:    global_load_b128 v[12:15], v58, s[0:1] offset:32
+; GFX1250-SDAG-NEXT:    global_load_b128 v[16:19], v58, s[0:1] offset:80
+; GFX1250-SDAG-NEXT:    global_load_b128 v[20:23], v58, s[0:1] offset:64
+; GFX1250-SDAG-NEXT:    global_load_b128 v[24:27], v58, s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_load_b128 v[28:31], v58, s[0:1] offset:96
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[32:33], s[40:41]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[36:37], s[38:39]
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[34:35], s[42:43]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[40:41], s[50:51]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[38:39], s[48:49]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[56:57], s[16:17]
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[52:53], s[20:21]
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[54:55], s[22:23]
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[50:51], s[10:11]
@@ -2871,40 +2879,40 @@ define amdgpu_kernel void @fma_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[48:49], s[14:15]
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[42:43], s[44:45]
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[44:45], s[46:47]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[36:37], s[38:39]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[38:39], s[48:49]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[40:41], s[50:51]
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x7
 ; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[0:1], v[0:1], v[32:33], v[32:33]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[2:3], v[2:3], v[34:35], v[34:35]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[32:33], s[16:17]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[34:35], s[18:19]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[32:33], s[18:19]
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[6:7], v[6:7], v[40:41], v[40:41]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[40:41], s[8:9]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[4:5], v[4:5], v[38:39], v[38:39]
-; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[38:39], s[36:37]
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[20:21], v[20:21], v[32:33], v[32:33]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[22:23], v[22:23], v[34:35], v[34:35]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[6:7], v[6:7], v[36:37], v[36:37]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[36:37], s[8:9]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[2:3], v[2:3], v[34:35], v[34:35]
+; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[34:35], s[36:37]
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x1
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[24:25], v[24:25], v[52:53], v[52:53]
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[28:29], v[28:29], v[52:53], v[52:53]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[30:31], v[30:31], v[54:55], v[54:55]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[26:27], v[26:27], v[50:51], v[50:51]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[24:25], v[24:25], v[40:41], v[40:41]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[28:29], v[28:29], v[56:57], v[56:57]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[30:31], v[30:31], v[32:33], v[32:33]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[26:27], v[26:27], v[54:55], v[54:55]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[22:23], v[22:23], v[50:51], v[50:51]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[20:21], v[20:21], v[36:37], v[36:37]
 ; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[16:17], v[16:17], v[46:47], v[46:47]
 ; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[18:19], v[18:19], v[48:49], v[48:49]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[8:9], v[8:9], v[42:43], v[42:43]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[10:11], v[10:11], v[44:45], v[44:45]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[14:15], v[14:15], v[36:37], v[36:37]
-; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[12:13], v[12:13], v[38:39], v[38:39]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[12:13], v[12:13], v[42:43], v[42:43]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[14:15], v[14:15], v[44:45], v[44:45]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[8:9], v[8:9], v[38:39], v[38:39]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[10:11], v[10:11], v[40:41], v[40:41]
+; GFX1250-SDAG-NEXT:    v_pk_fma_f32 v[4:5], v[4:5], v[34:35], v[34:35]
 ; GFX1250-SDAG-NEXT:    s_clause 0x7
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:96
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:112
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:64
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:80
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:32
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:48
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[12:15], s[0:1]
-; GFX1250-SDAG-NEXT:    global_store_b128 v56, v[0:3], s[0:1] offset:16
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[28:31], s[0:1] offset:96
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[24:27], s[0:1] offset:112
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[20:23], s[0:1] offset:64
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[16:19], s[0:1] offset:80
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[12:15], s[0:1] offset:32
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[8:11], s[0:1] offset:48
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[4:7], s[0:1]
+; GFX1250-SDAG-NEXT:    global_store_b128 v58, v[0:3], s[0:1] offset:16
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: fma_v32_vs:
@@ -2919,17 +2927,17 @@ define amdgpu_kernel void @fma_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    s_load_b512 s[36:51], s[4:5], 0xa4 nv
 ; GFX1250-GISEL-NEXT:    s_load_b512 s[8:23], s[4:5], 0xe4 nv
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v56, 7, v0
+; GFX1250-GISEL-NEXT:    v_lshlrev_b32_e32 v58, 7, v0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_clause 0x7
-; GFX1250-GISEL-NEXT:    global_load_b128 v[0:3], v56, s[0:1]
-; GFX1250-GISEL-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:16
-; GFX1250-GISEL-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:32
-; GFX1250-GISEL-NEXT:    global_load_b128 v[12:15], v56, s[0:1] offset:48
-; GFX1250-GISEL-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:64
-; GFX1250-GISEL-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:80
-; GFX1250-GISEL-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:96
-; GFX1250-GISEL-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:112
+; GFX1250-GISEL-NEXT:    global_load_b128 v[0:3], v58, s[0:1]
+; GFX1250-GISEL-NEXT:    global_load_b128 v[4:7], v58, s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    global_load_b128 v[8:11], v58, s[0:1] offset:32
+; GFX1250-GISEL-NEXT:    global_load_b128 v[12:15], v58, s[0:1] offset:48
+; GFX1250-GISEL-NEXT:    global_load_b128 v[16:19], v58, s[0:1] offset:64
+; GFX1250-GISEL-NEXT:    global_load_b128 v[20:23], v58, s[0:1] offset:80
+; GFX1250-GISEL-NEXT:    global_load_b128 v[24:27], v58, s[0:1] offset:96
+; GFX1250-GISEL-NEXT:    global_load_b128 v[28:31], v58, s[0:1] offset:112
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[38:39]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[40:41]
@@ -2942,16 +2950,16 @@ define amdgpu_kernel void @fma_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[50:51], s[10:11]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[52:53], s[12:13]
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[54:55], s[14:15]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[56:57], s[16:17]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x7
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[0:1], v[0:1], v[32:33], v[32:33]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[18:19]
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[2:3], v[2:3], v[34:35], v[34:35]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[16:17]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[18:19]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[20:21]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x6
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[4:5], v[4:5], v[36:37], v[36:37]
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[22:23]
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[6:7], v[6:7], v[38:39], v[38:39]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[20:21]
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[38:39], s[22:23]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x5
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[8:9], v[8:9], v[40:41], v[40:41]
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[10:11], v[10:11], v[42:43], v[42:43]
@@ -2965,20 +2973,20 @@ define amdgpu_kernel void @fma_v32_vs(ptr addrspace(1) %a, <32 x float> %x) {
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[20:21], v[20:21], v[52:53], v[52:53]
 ; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[22:23], v[22:23], v[54:55], v[54:55]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x1
-; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[24:25], v[24:25], v[32:33], v[32:33]
-; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[26:27], v[26:27], v[34:35], v[34:35]
+; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[24:25], v[24:25], v[56:57], v[56:57]
+; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[26:27], v[26:27], v[32:33], v[32:33]
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[28:29], v[28:29], v[36:37], v[36:37]
-; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[30:31], v[30:31], v[38:39], v[38:39]
+; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[28:29], v[28:29], v[34:35], v[34:35]
+; GFX1250-GISEL-NEXT:    v_pk_fma_f32 v[30:31], v[30:31], v[36:37], v[36:37]
 ; GFX1250-GISEL-NEXT:    s_clause 0x7
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[0:3], s[0:1]
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:16
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:32
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[12:15], s[0:1] offset:48
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:64
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:80
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:96
-; GFX1250-GISEL-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:112
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[0:3], s[0:1]
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[4:7], s[0:1] offset:16
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[8:11], s[0:1] offset:32
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[12:15], s[0:1] offset:48
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[16:19], s[0:1] offset:64
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[20:23], s[0:1] offset:80
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[24:27], s[0:1] offset:96
+; GFX1250-GISEL-NEXT:    global_store_b128 v58, v[28:31], s[0:1] offset:112
 ; GFX1250-GISEL-NEXT:    s_endpgm
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
   %gep = getelementptr inbounds <32 x float>, ptr addrspace(1) %a, i32 %id

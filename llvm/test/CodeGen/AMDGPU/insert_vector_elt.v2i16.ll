@@ -3240,7 +3240,7 @@ define amdgpu_kernel void @v_insertelement_v16f16_dynamic(ptr addrspace(1) %out,
 ; CI-LABEL: v_insertelement_v16f16_dynamic:
 ; CI:       ; %bb.0:
 ; CI-NEXT:    s_load_dwordx4 s[0:3], s[8:9], 0x0
-; CI-NEXT:    s_load_dwordx2 s[6:7], s[8:9], 0x4
+; CI-NEXT:    s_load_dwordx2 s[4:5], s[8:9], 0x4
 ; CI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; CI-NEXT:    s_add_i32 s12, s12, s17
 ; CI-NEXT:    s_mov_b32 flat_scratch_lo, s13
@@ -3257,88 +3257,88 @@ define amdgpu_kernel void @v_insertelement_v16f16_dynamic(ptr addrspace(1) %out,
 ; CI-NEXT:    v_add_i32_e32 v8, vcc, s0, v8
 ; CI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v9, vcc
 ; CI-NEXT:    v_add_i32_e32 v10, vcc, 16, v8
-; CI-NEXT:    s_cmp_eq_u32 s7, 14
+; CI-NEXT:    s_cmp_eq_u32 s5, 14
 ; CI-NEXT:    v_addc_u32_e32 v11, vcc, 0, v9, vcc
-; CI-NEXT:    v_mov_b32_e32 v12, s6
+; CI-NEXT:    v_mov_b32_e32 v12, s4
 ; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 15
+; CI-NEXT:    s_cmp_eq_u32 s5, 15
 ; CI-NEXT:    s_waitcnt vmcnt(1)
 ; CI-NEXT:    v_cndmask_b32_e32 v13, v3, v12, vcc
-; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 12
-; CI-NEXT:    s_cselect_b64 s[0:1], -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 13
-; CI-NEXT:    v_lshrrev_b32_e32 v14, 16, v2
-; CI-NEXT:    v_cndmask_b32_e64 v2, v2, v12, s[0:1]
-; CI-NEXT:    s_cselect_b64 s[0:1], -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 10
-; CI-NEXT:    s_cselect_b64 s[2:3], -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 11
-; CI-NEXT:    v_lshrrev_b32_e32 v15, 16, v1
-; CI-NEXT:    v_cndmask_b32_e64 v1, v1, v12, s[2:3]
-; CI-NEXT:    s_cselect_b64 s[2:3], -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 8
 ; CI-NEXT:    v_lshrrev_b32_e32 v3, 16, v3
-; CI-NEXT:    s_cselect_b64 s[4:5], -1, 0
-; CI-NEXT:    v_cndmask_b32_e64 v15, v15, v12, s[2:3]
-; CI-NEXT:    s_cmp_eq_u32 s7, 9
-; CI-NEXT:    v_lshrrev_b32_e32 v16, 16, v0
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 12
 ; CI-NEXT:    v_cndmask_b32_e32 v3, v3, v12, vcc
-; CI-NEXT:    v_and_b32_e32 v1, 0xffff, v1
-; CI-NEXT:    v_lshlrev_b32_e32 v15, 16, v15
 ; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 6
-; CI-NEXT:    v_cndmask_b32_e64 v0, v0, v12, s[4:5]
-; CI-NEXT:    v_or_b32_e32 v1, v1, v15
-; CI-NEXT:    v_cndmask_b32_e32 v15, v16, v12, vcc
+; CI-NEXT:    s_cmp_eq_u32 s5, 13
+; CI-NEXT:    v_lshrrev_b32_e32 v14, 16, v2
+; CI-NEXT:    v_cndmask_b32_e32 v2, v2, v12, vcc
 ; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 7
-; CI-NEXT:    s_waitcnt vmcnt(0)
-; CI-NEXT:    v_lshrrev_b32_e32 v17, 16, v7
-; CI-NEXT:    v_and_b32_e32 v13, 0xffff, v13
-; CI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
-; CI-NEXT:    v_cndmask_b32_e64 v14, v14, v12, s[0:1]
-; CI-NEXT:    v_and_b32_e32 v0, 0xffff, v0
-; CI-NEXT:    v_lshlrev_b32_e32 v15, 16, v15
-; CI-NEXT:    v_cndmask_b32_e32 v7, v7, v12, vcc
-; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 4
-; CI-NEXT:    v_and_b32_e32 v2, 0xffff, v2
-; CI-NEXT:    v_or_b32_e32 v3, v13, v3
-; CI-NEXT:    v_lshlrev_b32_e32 v13, 16, v14
-; CI-NEXT:    v_or_b32_e32 v0, v0, v15
-; CI-NEXT:    v_cndmask_b32_e32 v15, v17, v12, vcc
-; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 5
-; CI-NEXT:    v_or_b32_e32 v2, v2, v13
-; CI-NEXT:    v_lshrrev_b32_e32 v13, 16, v6
-; CI-NEXT:    v_cndmask_b32_e32 v6, v6, v12, vcc
-; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 2
-; CI-NEXT:    v_cndmask_b32_e32 v13, v13, v12, vcc
-; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 3
-; CI-NEXT:    v_lshrrev_b32_e32 v14, 16, v5
-; CI-NEXT:    v_cndmask_b32_e32 v5, v5, v12, vcc
-; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 0
-; CI-NEXT:    v_and_b32_e32 v6, 0xffff, v6
-; CI-NEXT:    v_lshlrev_b32_e32 v13, 16, v13
+; CI-NEXT:    s_cmp_eq_u32 s5, 10
 ; CI-NEXT:    v_cndmask_b32_e32 v14, v14, v12, vcc
 ; CI-NEXT:    s_cselect_b64 vcc, -1, 0
-; CI-NEXT:    s_cmp_eq_u32 s7, 1
-; CI-NEXT:    v_or_b32_e32 v6, v6, v13
+; CI-NEXT:    s_cmp_eq_u32 s5, 11
+; CI-NEXT:    v_lshrrev_b32_e32 v15, 16, v1
+; CI-NEXT:    v_and_b32_e32 v2, 0xffff, v2
+; CI-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
+; CI-NEXT:    v_cndmask_b32_e32 v1, v1, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 8
+; CI-NEXT:    v_or_b32_e32 v2, v2, v14
+; CI-NEXT:    v_cndmask_b32_e32 v14, v15, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 9
+; CI-NEXT:    v_lshrrev_b32_e32 v16, 16, v0
+; CI-NEXT:    v_and_b32_e32 v1, 0xffff, v1
+; CI-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
+; CI-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 6
+; CI-NEXT:    v_or_b32_e32 v1, v1, v14
+; CI-NEXT:    v_cndmask_b32_e32 v14, v16, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 7
+; CI-NEXT:    s_waitcnt vmcnt(0)
+; CI-NEXT:    v_lshrrev_b32_e32 v17, 16, v7
+; CI-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; CI-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
+; CI-NEXT:    v_cndmask_b32_e32 v7, v7, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 4
+; CI-NEXT:    v_or_b32_e32 v0, v0, v14
+; CI-NEXT:    v_cndmask_b32_e32 v14, v17, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 5
+; CI-NEXT:    v_lshrrev_b32_e32 v18, 16, v6
+; CI-NEXT:    v_and_b32_e32 v7, 0xffff, v7
+; CI-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
+; CI-NEXT:    v_cndmask_b32_e32 v6, v6, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 2
+; CI-NEXT:    v_or_b32_e32 v7, v7, v14
+; CI-NEXT:    v_cndmask_b32_e32 v14, v18, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 3
+; CI-NEXT:    v_lshrrev_b32_e32 v19, 16, v5
+; CI-NEXT:    v_and_b32_e32 v6, 0xffff, v6
+; CI-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
+; CI-NEXT:    v_cndmask_b32_e32 v5, v5, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 0
+; CI-NEXT:    v_and_b32_e32 v13, 0xffff, v13
+; CI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
+; CI-NEXT:    v_or_b32_e32 v6, v6, v14
+; CI-NEXT:    v_cndmask_b32_e32 v14, v19, v12, vcc
+; CI-NEXT:    s_cselect_b64 vcc, -1, 0
+; CI-NEXT:    s_cmp_eq_u32 s5, 1
+; CI-NEXT:    v_or_b32_e32 v3, v13, v3
 ; CI-NEXT:    v_lshrrev_b32_e32 v13, 16, v4
 ; CI-NEXT:    v_cndmask_b32_e32 v4, v4, v12, vcc
 ; CI-NEXT:    s_cselect_b64 vcc, -1, 0
 ; CI-NEXT:    v_cndmask_b32_e32 v12, v13, v12, vcc
-; CI-NEXT:    v_and_b32_e32 v7, 0xffff, v7
-; CI-NEXT:    v_lshlrev_b32_e32 v15, 16, v15
 ; CI-NEXT:    v_and_b32_e32 v5, 0xffff, v5
 ; CI-NEXT:    v_lshlrev_b32_e32 v14, 16, v14
 ; CI-NEXT:    v_and_b32_e32 v4, 0xffff, v4
 ; CI-NEXT:    v_lshlrev_b32_e32 v12, 16, v12
-; CI-NEXT:    v_or_b32_e32 v7, v7, v15
 ; CI-NEXT:    v_or_b32_e32 v5, v5, v14
 ; CI-NEXT:    v_or_b32_e32 v4, v4, v12
 ; CI-NEXT:    flat_store_dwordx4 v[8:9], v[4:7]

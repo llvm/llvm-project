@@ -6,7 +6,7 @@
 
 # CHECK-LABEL: name: small_then_large
 # CHECK: IGLP_OPT 2, 32, 33, 1, 1, 30, 3, 1, 1{{$}}
-# CHECK: IGLP_OPT 2, 64, 97, 0, 1, 0, 6, 1, 0{{$}}
+# CHECK: IGLP_OPT 2, 64, 96, 0, 4, 4, 6, 1, 0{{$}}
 
 --- |
   define amdgpu_kernel void @small_then_large() #0 { ret void }

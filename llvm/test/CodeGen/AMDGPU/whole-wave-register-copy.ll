@@ -59,12 +59,12 @@ define void @vector_reg_liverange_split() #0 {
 ; GFX90A-NEXT:    v_readlane_b32 s8, v39, 6
 ; GFX90A-NEXT:    v_readlane_b32 s10, v39, 4
 ; GFX90A-NEXT:    v_readlane_b32 s5, v39, 11
-; GFX90A-NEXT:    v_readlane_b32 s7, v39, 9
 ; GFX90A-NEXT:    v_readlane_b32 s12, v39, 3
 ; GFX90A-NEXT:    v_readlane_b32 s13, v39, 2
 ; GFX90A-NEXT:    v_readlane_b32 s14, v39, 1
 ; GFX90A-NEXT:    v_readlane_b32 s15, v39, 0
 ; GFX90A-NEXT:    v_accvgpr_read_b32 v31, a33
+; GFX90A-NEXT:    v_readlane_b32 s7, v39, 9
 ; GFX90A-NEXT:    v_readlane_b32 s9, v39, 7
 ; GFX90A-NEXT:    v_readlane_b32 s11, v39, 5
 ; GFX90A-NEXT:    s_or_saveexec_b64 s[28:29], -1

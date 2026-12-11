@@ -163,11 +163,11 @@ define void @test_indirect_call_vgpr_ptr(ptr %fptr) #0 {
 ; GCN-NEXT:    s_mov_b64 s[4:5], s[48:49]
 ; GCN-NEXT:    s_mov_b64 s[6:7], s[38:39]
 ; GCN-NEXT:    s_mov_b64 s[8:9], s[36:37]
-; GCN-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GCN-NEXT:    s_mov_b32 s12, s53
 ; GCN-NEXT:    s_mov_b32 s13, s52
 ; GCN-NEXT:    s_mov_b32 s14, s51
 ; GCN-NEXT:    s_mov_b32 s15, s50
+; GCN-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GCN-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GCN-NEXT:    ; implicit-def: $vgpr0_vgpr1
 ; GCN-NEXT:    ; implicit-def: $vgpr31
@@ -247,11 +247,11 @@ define void @test_indirect_call_vgpr_ptr(ptr %fptr) #0 {
 ; GISEL-NEXT:    s_mov_b64 s[4:5], s[48:49]
 ; GISEL-NEXT:    s_mov_b64 s[6:7], s[38:39]
 ; GISEL-NEXT:    s_mov_b64 s[8:9], s[36:37]
-; GISEL-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GISEL-NEXT:    s_mov_b32 s12, s53
 ; GISEL-NEXT:    s_mov_b32 s13, s52
 ; GISEL-NEXT:    s_mov_b32 s14, s51
 ; GISEL-NEXT:    s_mov_b32 s15, s50
+; GISEL-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GISEL-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GISEL-NEXT:    ; implicit-def: $vgpr0
 ; GISEL-NEXT:    ; implicit-def: $vgpr31
@@ -336,12 +336,12 @@ define void @test_indirect_call_vgpr_ptr_arg(ptr %fptr) #0 {
 ; GCN-NEXT:    s_mov_b64 s[4:5], s[48:49]
 ; GCN-NEXT:    s_mov_b64 s[6:7], s[38:39]
 ; GCN-NEXT:    s_mov_b64 s[8:9], s[36:37]
-; GCN-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GCN-NEXT:    s_mov_b32 s12, s53
 ; GCN-NEXT:    s_mov_b32 s13, s52
 ; GCN-NEXT:    s_mov_b32 s14, s51
 ; GCN-NEXT:    s_mov_b32 s15, s50
 ; GCN-NEXT:    v_mov_b32_e32 v0, v2
+; GCN-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GCN-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GCN-NEXT:    ; implicit-def: $vgpr0_vgpr1
 ; GCN-NEXT:    ; implicit-def: $vgpr31
@@ -423,11 +423,11 @@ define void @test_indirect_call_vgpr_ptr_arg(ptr %fptr) #0 {
 ; GISEL-NEXT:    s_mov_b64 s[4:5], s[48:49]
 ; GISEL-NEXT:    s_mov_b64 s[6:7], s[38:39]
 ; GISEL-NEXT:    s_mov_b64 s[8:9], s[36:37]
-; GISEL-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GISEL-NEXT:    s_mov_b32 s12, s53
 ; GISEL-NEXT:    s_mov_b32 s13, s52
 ; GISEL-NEXT:    s_mov_b32 s14, s51
 ; GISEL-NEXT:    s_mov_b32 s15, s50
+; GISEL-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GISEL-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GISEL-NEXT:    ; implicit-def: $vgpr0
 ; GISEL-NEXT:    ; implicit-def: $vgpr31
@@ -511,11 +511,11 @@ define i32 @test_indirect_call_vgpr_ptr_ret(ptr %fptr) #0 {
 ; GCN-NEXT:    s_mov_b64 s[4:5], s[48:49]
 ; GCN-NEXT:    s_mov_b64 s[6:7], s[38:39]
 ; GCN-NEXT:    s_mov_b64 s[8:9], s[36:37]
-; GCN-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GCN-NEXT:    s_mov_b32 s12, s53
 ; GCN-NEXT:    s_mov_b32 s13, s52
 ; GCN-NEXT:    s_mov_b32 s14, s51
 ; GCN-NEXT:    s_mov_b32 s15, s50
+; GCN-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GCN-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GCN-NEXT:    v_mov_b32_e32 v2, v0
 ; GCN-NEXT:    ; implicit-def: $vgpr0_vgpr1
@@ -597,11 +597,11 @@ define i32 @test_indirect_call_vgpr_ptr_ret(ptr %fptr) #0 {
 ; GISEL-NEXT:    s_mov_b64 s[4:5], s[48:49]
 ; GISEL-NEXT:    s_mov_b64 s[6:7], s[38:39]
 ; GISEL-NEXT:    s_mov_b64 s[8:9], s[36:37]
-; GISEL-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GISEL-NEXT:    s_mov_b32 s12, s53
 ; GISEL-NEXT:    s_mov_b32 s13, s52
 ; GISEL-NEXT:    s_mov_b32 s14, s51
 ; GISEL-NEXT:    s_mov_b32 s15, s50
+; GISEL-NEXT:    s_mov_b64 s[10:11], s[34:35]
 ; GISEL-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GISEL-NEXT:    v_mov_b32_e32 v1, v0
 ; GISEL-NEXT:    ; implicit-def: $vgpr0
@@ -692,12 +692,12 @@ define void @test_indirect_call_vgpr_ptr_in_branch(ptr %fptr, i1 %cond) #0 {
 ; GCN-NEXT:    v_readlane_b32 s10, v41, 8
 ; GCN-NEXT:    v_readlane_b32 s5, v41, 3
 ; GCN-NEXT:    v_readlane_b32 s7, v41, 5
-; GCN-NEXT:    v_readlane_b32 s9, v41, 7
-; GCN-NEXT:    v_readlane_b32 s11, v41, 9
 ; GCN-NEXT:    v_readlane_b32 s12, v41, 10
 ; GCN-NEXT:    v_readlane_b32 s13, v41, 11
 ; GCN-NEXT:    v_readlane_b32 s14, v41, 12
 ; GCN-NEXT:    v_readlane_b32 s15, v41, 13
+; GCN-NEXT:    v_readlane_b32 s9, v41, 7
+; GCN-NEXT:    v_readlane_b32 s11, v41, 9
 ; GCN-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GCN-NEXT:    v_readlane_b32 s4, v41, 2
 ; GCN-NEXT:    v_readlane_b32 s6, v41, 4
@@ -786,12 +786,12 @@ define void @test_indirect_call_vgpr_ptr_in_branch(ptr %fptr, i1 %cond) #0 {
 ; GISEL-NEXT:    v_readlane_b32 s10, v41, 8
 ; GISEL-NEXT:    v_readlane_b32 s5, v41, 3
 ; GISEL-NEXT:    v_readlane_b32 s7, v41, 5
-; GISEL-NEXT:    v_readlane_b32 s9, v41, 7
-; GISEL-NEXT:    v_readlane_b32 s11, v41, 9
 ; GISEL-NEXT:    v_readlane_b32 s12, v41, 10
 ; GISEL-NEXT:    v_readlane_b32 s13, v41, 11
 ; GISEL-NEXT:    v_readlane_b32 s14, v41, 12
 ; GISEL-NEXT:    v_readlane_b32 s15, v41, 13
+; GISEL-NEXT:    v_readlane_b32 s9, v41, 7
+; GISEL-NEXT:    v_readlane_b32 s11, v41, 9
 ; GISEL-NEXT:    s_swappc_b64 s[30:31], s[16:17]
 ; GISEL-NEXT:    v_readlane_b32 s4, v41, 2
 ; GISEL-NEXT:    v_readlane_b32 s6, v41, 4

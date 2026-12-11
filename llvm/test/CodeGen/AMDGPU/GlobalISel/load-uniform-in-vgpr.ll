@@ -782,14 +782,14 @@ define amdgpu_ps void @load_uniform_P1_v16i32(ptr addrspace(1) inreg %ptra, ptr 
 ; GFX7-NEXT:    v_readfirstlane_b32 s7, v5
 ; GFX7-NEXT:    v_readfirstlane_b32 s8, v6
 ; GFX7-NEXT:    v_readfirstlane_b32 s9, v7
-; GFX7-NEXT:    v_readfirstlane_b32 s10, v8
-; GFX7-NEXT:    v_readfirstlane_b32 s11, v9
 ; GFX7-NEXT:    buffer_load_dwordx4 v[2:5], off, s[0:3], 0 offset:16 glc
 ; GFX7-NEXT:    s_waitcnt vmcnt(0)
-; GFX7-NEXT:    buffer_load_dwordx4 v[6:9], off, s[0:3], 0 offset:32 glc
-; GFX7-NEXT:    s_waitcnt vmcnt(0)
+; GFX7-NEXT:    v_readfirstlane_b32 s10, v8
+; GFX7-NEXT:    v_readfirstlane_b32 s11, v9
 ; GFX7-NEXT:    v_readfirstlane_b32 s12, v10
 ; GFX7-NEXT:    v_readfirstlane_b32 s13, v11
+; GFX7-NEXT:    buffer_load_dwordx4 v[6:9], off, s[0:3], 0 offset:32 glc
+; GFX7-NEXT:    s_waitcnt vmcnt(0)
 ; GFX7-NEXT:    v_readfirstlane_b32 s14, v12
 ; GFX7-NEXT:    v_readfirstlane_b32 s15, v13
 ; GFX7-NEXT:    buffer_load_dwordx4 v[10:13], off, s[0:3], 0 offset:48 glc
@@ -812,6 +812,7 @@ define amdgpu_ps void @load_uniform_P1_v16i32(ptr addrspace(1) inreg %ptra, ptr 
 ; GFX7-NEXT:    v_readfirstlane_b32 s25, v3
 ; GFX7-NEXT:    v_readfirstlane_b32 s26, v4
 ; GFX7-NEXT:    v_readfirstlane_b32 s27, v5
+; GFX7-NEXT:    s_add_i32 s8, s8, s24
 ; GFX7-NEXT:    v_readfirstlane_b32 s28, v6
 ; GFX7-NEXT:    v_readfirstlane_b32 s29, v7
 ; GFX7-NEXT:    v_readfirstlane_b32 s30, v8
@@ -820,7 +821,6 @@ define amdgpu_ps void @load_uniform_P1_v16i32(ptr addrspace(1) inreg %ptra, ptr 
 ; GFX7-NEXT:    v_readfirstlane_b32 s34, v11
 ; GFX7-NEXT:    v_readfirstlane_b32 s35, v12
 ; GFX7-NEXT:    v_readfirstlane_b32 s36, v13
-; GFX7-NEXT:    s_add_i32 s8, s8, s24
 ; GFX7-NEXT:    s_add_i32 s9, s9, s25
 ; GFX7-NEXT:    s_add_i32 s10, s10, s26
 ; GFX7-NEXT:    s_add_i32 s11, s11, s27

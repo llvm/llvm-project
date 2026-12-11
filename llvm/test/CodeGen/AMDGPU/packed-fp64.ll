@@ -186,108 +186,107 @@ define amdgpu_kernel void @fadd_v32_vs(ptr addrspace(1) %a, <32 x double> %x) {
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[52:67], s[4:5], 0x1e4 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0x124 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0x164 nv
-; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v72, 8, v0
+; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v76, 8, v0
 ; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v72, s[0:1] offset:144
-; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v72, s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v72, s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v72, s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v72, s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v72, s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v72, s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v72, s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v72, s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v72, s[0:1]
-; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v72, s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v72, s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v72, s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v72, s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_load_b128 v[56:59], v72, s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    global_load_b128 v[60:63], v72, s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v76, s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v76, s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v76, s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v76, s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v76, s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v76, s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v76, s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v76, s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v76, s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v76, s[0:1]
+; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v76, s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v76, s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v76, s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v76, s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_load_b128 v[56:59], v76, s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_load_b128 v[60:63], v76, s[0:1] offset:48
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s72 :: v_dual_mov_b32 v65, s73
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s74 :: v_dual_mov_b32 v67, s75
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s68 :: v_dual_mov_b32 v69, s69
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s70 :: v_dual_mov_b32 v71, s71
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s80 :: v_dual_mov_b32 v73, s81
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s82 :: v_dual_mov_b32 v75, s83
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xf
-; GFX1251-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3)
 ; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[0:3], v[0:3], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s80 :: v_dual_mov_b32 v65, s81
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s82 :: v_dual_mov_b32 v67, s83
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s76 :: v_dual_mov_b32 v65, s77
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s78 :: v_dual_mov_b32 v67, s79
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xe
 ; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[4:7], v[4:7], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s76 :: v_dual_mov_b32 v69, s77
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s78 :: v_dual_mov_b32 v71, s79
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s56 :: v_dual_mov_b32 v69, s57
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s58 :: v_dual_mov_b32 v71, s59
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xd
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[8:11], v[8:11], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s56 :: v_dual_mov_b32 v65, s57
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s58 :: v_dual_mov_b32 v67, s59
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[8:11], v[8:11], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s52 :: v_dual_mov_b32 v73, s53
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s54 :: v_dual_mov_b32 v75, s55
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xc
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[12:15], v[12:15], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s52 :: v_dual_mov_b32 v69, s53
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s54 :: v_dual_mov_b32 v71, s55
-; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[16:19], v[16:19], v[64:67]
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[12:15], v[12:15], v[64:67]
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s64 :: v_dual_mov_b32 v65, s65
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s66 :: v_dual_mov_b32 v67, s67
-; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xa
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[20:23], v[20:23], v[68:71]
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[16:19], v[16:19], v[68:71]
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s60 :: v_dual_mov_b32 v69, s61
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s62 :: v_dual_mov_b32 v71, s63
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xa
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[20:23], v[20:23], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s12 :: v_dual_mov_b32 v73, s13
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s14 :: v_dual_mov_b32 v75, s15
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x9
 ; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[24:27], v[24:27], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s12 :: v_dual_mov_b32 v65, s13
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s14 :: v_dual_mov_b32 v67, s15
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s8 :: v_dual_mov_b32 v65, s9
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s10 :: v_dual_mov_b32 v67, s11
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x8
 ; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[28:31], v[28:31], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s8 :: v_dual_mov_b32 v69, s9
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s10 :: v_dual_mov_b32 v71, s11
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v70, s18
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x7
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[32:35], v[32:35], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s40 :: v_dual_mov_b32 v65, s41
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s42 :: v_dual_mov_b32 v67, s43
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[32:35], v[32:35], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s40 :: v_dual_mov_b32 v73, s41
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s42 :: v_dual_mov_b32 v75, s43
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[36:39], v[36:39], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s36 :: v_dual_mov_b32 v69, s37
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s38 :: v_dual_mov_b32 v71, s39
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[36:39], v[36:39], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s36 :: v_dual_mov_b32 v65, s37
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s38 :: v_dual_mov_b32 v67, s39
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x5
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[40:43], v[40:43], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s48 :: v_dual_mov_b32 v65, s49
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s50 :: v_dual_mov_b32 v67, s51
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[40:43], v[40:43], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s48 :: v_dual_mov_b32 v73, s49
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s50 :: v_dual_mov_b32 v75, s51
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x4
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[44:47], v[44:47], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s44 :: v_dual_mov_b32 v69, s45
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s46 :: v_dual_mov_b32 v71, s47
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[44:47], v[44:47], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s44 :: v_dual_mov_b32 v65, s45
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s46 :: v_dual_mov_b32 v67, s47
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v71, s19 :: v_dual_mov_b32 v68, s16
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v69, s17
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x3
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[48:51], v[48:51], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s16 :: v_dual_mov_b32 v65, s17
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s18 :: v_dual_mov_b32 v67, s19
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[48:51], v[48:51], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s20 :: v_dual_mov_b32 v73, s21
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s22 :: v_dual_mov_b32 v75, s23
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[52:55], v[52:55], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s20 :: v_dual_mov_b32 v69, s21
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s22 :: v_dual_mov_b32 v71, s23
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[52:55], v[52:55], v[64:67]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x1
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[56:59], v[56:59], v[64:67]
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[56:59], v[56:59], v[68:71]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1251-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[60:63], v[60:63], v[68:71]
+; GFX1251-SDAG-NEXT:    v_pk_add_f64 v[60:63], v[60:63], v[72:75]
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[52:55], s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[48:51], s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[44:47], s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[40:43], s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[56:59], s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[60:63], s[0:1] offset:48
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[36:39], s[0:1]
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[32:35], s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[28:31], s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[24:27], s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[20:23], s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[16:19], s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[12:15], s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[8:11], s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[4:7], s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[0:3], s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[52:55], s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[48:51], s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[44:47], s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[40:43], s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[56:59], s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[60:63], s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[36:39], s[0:1]
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[32:35], s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[28:31], s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[24:27], s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[20:23], s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[16:19], s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[12:15], s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[8:11], s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[4:7], s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[0:3], s[0:1] offset:144
 ; GFX1251-SDAG-NEXT:    s_sendmsg sendmsg(MSG_DEALLOC_VGPRS)
 ; GFX1251-SDAG-NEXT:    s_endpgm
 ;
@@ -1117,108 +1116,107 @@ define amdgpu_kernel void @fmul_v32_vs(ptr addrspace(1) %a, <32 x double> %x) {
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[52:67], s[4:5], 0x1e4 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0x124 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0x164 nv
-; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v72, 8, v0
+; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v76, 8, v0
 ; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v72, s[0:1] offset:144
-; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v72, s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v72, s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v72, s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v72, s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v72, s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v72, s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v72, s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v72, s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v72, s[0:1]
-; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v72, s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v72, s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v72, s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v72, s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_load_b128 v[56:59], v72, s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    global_load_b128 v[60:63], v72, s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v76, s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v76, s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v76, s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v76, s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v76, s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v76, s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v76, s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v76, s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v76, s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v76, s[0:1]
+; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v76, s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v76, s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v76, s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v76, s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_load_b128 v[56:59], v76, s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_load_b128 v[60:63], v76, s[0:1] offset:48
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s72 :: v_dual_mov_b32 v65, s73
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s74 :: v_dual_mov_b32 v67, s75
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s68 :: v_dual_mov_b32 v69, s69
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s70 :: v_dual_mov_b32 v71, s71
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s80 :: v_dual_mov_b32 v73, s81
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s82 :: v_dual_mov_b32 v75, s83
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xf
-; GFX1251-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3)
 ; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[0:3], v[0:3], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s80 :: v_dual_mov_b32 v65, s81
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s82 :: v_dual_mov_b32 v67, s83
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s76 :: v_dual_mov_b32 v65, s77
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s78 :: v_dual_mov_b32 v67, s79
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xe
 ; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[4:7], v[4:7], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s76 :: v_dual_mov_b32 v69, s77
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s78 :: v_dual_mov_b32 v71, s79
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s56 :: v_dual_mov_b32 v69, s57
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s58 :: v_dual_mov_b32 v71, s59
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xd
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[8:11], v[8:11], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s56 :: v_dual_mov_b32 v65, s57
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s58 :: v_dual_mov_b32 v67, s59
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[8:11], v[8:11], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s52 :: v_dual_mov_b32 v73, s53
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s54 :: v_dual_mov_b32 v75, s55
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xc
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[12:15], v[12:15], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s52 :: v_dual_mov_b32 v69, s53
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s54 :: v_dual_mov_b32 v71, s55
-; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[16:19], v[16:19], v[64:67]
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[12:15], v[12:15], v[64:67]
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s64 :: v_dual_mov_b32 v65, s65
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s66 :: v_dual_mov_b32 v67, s67
-; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xa
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[20:23], v[20:23], v[68:71]
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[16:19], v[16:19], v[68:71]
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s60 :: v_dual_mov_b32 v69, s61
 ; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s62 :: v_dual_mov_b32 v71, s63
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xa
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[20:23], v[20:23], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s12 :: v_dual_mov_b32 v73, s13
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s14 :: v_dual_mov_b32 v75, s15
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x9
 ; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[24:27], v[24:27], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s12 :: v_dual_mov_b32 v65, s13
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s14 :: v_dual_mov_b32 v67, s15
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s8 :: v_dual_mov_b32 v65, s9
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s10 :: v_dual_mov_b32 v67, s11
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x8
 ; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[28:31], v[28:31], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s8 :: v_dual_mov_b32 v69, s9
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s10 :: v_dual_mov_b32 v71, s11
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v70, s18
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x7
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[32:35], v[32:35], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s40 :: v_dual_mov_b32 v65, s41
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s42 :: v_dual_mov_b32 v67, s43
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[32:35], v[32:35], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s40 :: v_dual_mov_b32 v73, s41
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s42 :: v_dual_mov_b32 v75, s43
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[36:39], v[36:39], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s36 :: v_dual_mov_b32 v69, s37
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s38 :: v_dual_mov_b32 v71, s39
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[36:39], v[36:39], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s36 :: v_dual_mov_b32 v65, s37
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s38 :: v_dual_mov_b32 v67, s39
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x5
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[40:43], v[40:43], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s48 :: v_dual_mov_b32 v65, s49
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s50 :: v_dual_mov_b32 v67, s51
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[40:43], v[40:43], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s48 :: v_dual_mov_b32 v73, s49
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s50 :: v_dual_mov_b32 v75, s51
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x4
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[44:47], v[44:47], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s44 :: v_dual_mov_b32 v69, s45
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s46 :: v_dual_mov_b32 v71, s47
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[44:47], v[44:47], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s44 :: v_dual_mov_b32 v65, s45
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s46 :: v_dual_mov_b32 v67, s47
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v71, s19 :: v_dual_mov_b32 v68, s16
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v69, s17
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x3
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[48:51], v[48:51], v[64:67]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s16 :: v_dual_mov_b32 v65, s17
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s18 :: v_dual_mov_b32 v67, s19
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[48:51], v[48:51], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s20 :: v_dual_mov_b32 v73, s21
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s22 :: v_dual_mov_b32 v75, s23
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[52:55], v[52:55], v[68:71]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s20 :: v_dual_mov_b32 v69, s21
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s22 :: v_dual_mov_b32 v71, s23
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[52:55], v[52:55], v[64:67]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x1
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[56:59], v[56:59], v[64:67]
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[56:59], v[56:59], v[68:71]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1251-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[60:63], v[60:63], v[68:71]
+; GFX1251-SDAG-NEXT:    v_pk_mul_f64 v[60:63], v[60:63], v[72:75]
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[52:55], s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[48:51], s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[44:47], s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[40:43], s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[56:59], s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[60:63], s[0:1] offset:48
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[36:39], s[0:1]
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[32:35], s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[28:31], s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[24:27], s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[20:23], s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[16:19], s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[12:15], s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[8:11], s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[4:7], s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_store_b128 v72, v[0:3], s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[52:55], s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[48:51], s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[44:47], s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[40:43], s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[56:59], s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[60:63], s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[36:39], s[0:1]
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[32:35], s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[28:31], s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[24:27], s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[20:23], s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[16:19], s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[12:15], s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[8:11], s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[4:7], s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[0:3], s[0:1] offset:144
 ; GFX1251-SDAG-NEXT:    s_sendmsg sendmsg(MSG_DEALLOC_VGPRS)
 ; GFX1251-SDAG-NEXT:    s_endpgm
 ;
@@ -2397,70 +2395,80 @@ define amdgpu_kernel void @fneg_v32f64_vec(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v56, 8, v0
 ; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-SDAG-NEXT:    s_clause 0xd
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V0:]]:[[#V0_END:]]{{\]}}, v56, s[0:1] offset:112{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V1:]]:[[#V1_END:]]{{\]}}, v56, s[0:1] offset:96{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V2:]]:[[#V2_END:]]{{\]}}, v56, s[0:1] offset:144{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V3:]]:[[#V3_END:]]{{\]}}, v56, s[0:1] offset:128{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V4:]]:[[#V4_END:]]{{\]}}, v56, s[0:1] offset:176{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V5:]]:[[#V5_END:]]{{\]}}, v56, s[0:1] offset:160{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V6:]]:[[#V6_END:]]{{\]}}, v56, s[0:1] offset:192{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V7:]]:[[#V7_END:]]{{\]}}, v56, s[0:1] offset:208{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V8:]]:[[#V8_END:]]{{\]}}, v56, s[0:1] offset:224{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V9:]]:[[#V9_END:]]{{\]}}, v56, s[0:1] offset:240{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V10:]]:[[#V10_END:]]{{\]}}, v56, s[0:1]{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V11:]]:[[#V11_END:]]{{\]}}, v56, s[0:1] offset:16{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V12:]]:[[#V12_END:]]{{\]}}, v56, s[0:1] offset:32{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V13:]]:[[#V13_END:]]{{\]}}, v56, s[0:1] offset:48{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V14:]]:[[#V14_END:]]{{\]}}, v56, s[0:1] offset:80{{$}}
-; GFX1251-SDAG-DAG:    global_load_b128 v{{\[}}[[#V15:]]:[[#V15_END:]]{{\]}}, v56, s[0:1] offset:64{{$}}
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V0+1]], 0x80000000, v[[#V0+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V0_END]], 0x80000000, v[[#V0_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V1+1]], 0x80000000, v[[#V1+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V1_END]], 0x80000000, v[[#V1_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V2+1]], 0x80000000, v[[#V2+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V2_END]], 0x80000000, v[[#V2_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V3+1]], 0x80000000, v[[#V3+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V3_END]], 0x80000000, v[[#V3_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V4+1]], 0x80000000, v[[#V4+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V4_END]], 0x80000000, v[[#V4_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V5+1]], 0x80000000, v[[#V5+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V5_END]], 0x80000000, v[[#V5_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V6+1]], 0x80000000, v[[#V6+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V6_END]], 0x80000000, v[[#V6_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V7+1]], 0x80000000, v[[#V7+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V7_END]], 0x80000000, v[[#V7_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V8+1]], 0x80000000, v[[#V8+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V8_END]], 0x80000000, v[[#V8_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V9+1]], 0x80000000, v[[#V9+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V9_END]], 0x80000000, v[[#V9_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V10+1]], 0x80000000, v[[#V10+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V10_END]], 0x80000000, v[[#V10_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V11+1]], 0x80000000, v[[#V11+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V11_END]], 0x80000000, v[[#V11_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V12+1]], 0x80000000, v[[#V12+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V12_END]], 0x80000000, v[[#V12_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V13+1]], 0x80000000, v[[#V13+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V13_END]], 0x80000000, v[[#V13_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V14+1]], 0x80000000, v[[#V14+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V14_END]], 0x80000000, v[[#V14_END]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V15+1]], 0x80000000, v[[#V15+1]]
-; GFX1251-SDAG-DAG:    v_xor_b32_e32 v[[#V15_END]], 0x80000000, v[[#V15_END]]
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V0]]:[[#V0_END]]{{\]}}, s[0:1] offset:112{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V1]]:[[#V1_END]]{{\]}}, s[0:1] offset:96{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V2]]:[[#V2_END]]{{\]}}, s[0:1] offset:144{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V3]]:[[#V3_END]]{{\]}}, s[0:1] offset:128{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V4]]:[[#V4_END]]{{\]}}, s[0:1] offset:176{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V5]]:[[#V5_END]]{{\]}}, s[0:1] offset:160{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V6]]:[[#V6_END]]{{\]}}, s[0:1] offset:192{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V7]]:[[#V7_END]]{{\]}}, s[0:1] offset:208{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V8]]:[[#V8_END]]{{\]}}, s[0:1] offset:224{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V9]]:[[#V9_END]]{{\]}}, s[0:1] offset:240{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V10]]:[[#V10_END]]{{\]}}, s[0:1]{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V11]]:[[#V11_END]]{{\]}}, s[0:1] offset:16{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V12]]:[[#V12_END]]{{\]}}, s[0:1] offset:32{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V13]]:[[#V13_END]]{{\]}}, s[0:1] offset:48{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V14]]:[[#V14_END]]{{\]}}, s[0:1] offset:80{{$}}
-; GFX1251-SDAG-DAG:    global_store_b128 v56, v{{\[}}[[#V15]]:[[#V15_END]]{{\]}}, s[0:1] offset:64{{$}}
+; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v56, s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v56, s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v56, s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v56, s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v56, s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v56, s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v56, s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v56, s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v56, s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v56, s[0:1]
+; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v56, s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v56, s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v56, s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xd
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v3, 0x80000000, v3
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xc
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v7, 0x80000000, v7
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v5, 0x80000000, v5
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v1, 0x80000000, v1
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v11, 0x80000000, v11
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v9, 0x80000000, v9
+; GFX1251-SDAG-NEXT:    s_clause 0x1
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[0:3], s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    s_clause 0x1
+; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v56, s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v56, s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x3
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v51, 0x80000000, v51
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v49, 0x80000000, v49
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x2
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v55, 0x80000000, v55
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v53, 0x80000000, v53
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v43, 0x80000000, v43
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v41, 0x80000000, v41
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v15, 0x80000000, v15
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v13, 0x80000000, v13
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v19, 0x80000000, v19
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v17, 0x80000000, v17
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v23, 0x80000000, v23
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v21, 0x80000000, v21
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v31, 0x80000000, v31
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v29, 0x80000000, v29
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v27, 0x80000000, v27
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v25, 0x80000000, v25
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v39, 0x80000000, v39
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v37, 0x80000000, v37
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v35, 0x80000000, v35
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v33, 0x80000000, v33
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v47, 0x80000000, v47
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v45, 0x80000000, v45
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x1
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v3, 0x80000000, v3
+; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v7, 0x80000000, v7
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v5, 0x80000000, v5
+; GFX1251-SDAG-NEXT:    v_xor_b32_e32 v1, 0x80000000, v1
+; GFX1251-SDAG-NEXT:    s_clause 0xd
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[4:7], s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[0:3], s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[48:51], s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[52:55], s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[40:43], s[0:1]
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[44:47], s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[32:35], s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[36:39], s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[24:27], s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[28:31], s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[20:23], s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[16:19], s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[12:15], s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_store_b128 v56, v[8:11], s[0:1] offset:144
 ; GFX1251-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1251-GISEL-LABEL: fneg_v32f64_vec:

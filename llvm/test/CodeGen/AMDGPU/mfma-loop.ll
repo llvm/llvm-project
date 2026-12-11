@@ -741,27 +741,27 @@ define amdgpu_kernel void @test_mfma_loop_unfoldable_seq(ptr addrspace(1) %arg) 
 ; GFX908-NEXT:    v_mov_b32_e32 v0, 0x430f0000
 ; GFX908-NEXT:    v_mov_b32_e32 v1, 0x43100000
 ; GFX908-NEXT:    v_mov_b32_e32 v2, 0x43110000
+; GFX908-NEXT:    v_mov_b32_e32 v3, 0x43120000
+; GFX908-NEXT:    v_mov_b32_e32 v4, 0x43130000
+; GFX908-NEXT:    v_mov_b32_e32 v5, 0x43140000
+; GFX908-NEXT:    v_mov_b32_e32 v6, 0x43150000
+; GFX908-NEXT:    v_mov_b32_e32 v7, 0x43160000
+; GFX908-NEXT:    v_mov_b32_e32 v8, 0x43170000
+; GFX908-NEXT:    v_mov_b32_e32 v9, 0x43180000
+; GFX908-NEXT:    v_mov_b32_e32 v10, 0x43190000
+; GFX908-NEXT:    v_mov_b32_e32 v11, 0x431a0000
 ; GFX908-NEXT:    v_accvgpr_write_b32 a20, v0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a21, v1
 ; GFX908-NEXT:    v_accvgpr_write_b32 a22, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x43120000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x43130000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x43140000
-; GFX908-NEXT:    v_accvgpr_write_b32 a23, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a24, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a25, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x43150000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x43160000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x43170000
-; GFX908-NEXT:    v_accvgpr_write_b32 a26, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a27, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a28, v2
-; GFX908-NEXT:    v_mov_b32_e32 v0, 0x43180000
-; GFX908-NEXT:    v_mov_b32_e32 v1, 0x43190000
-; GFX908-NEXT:    v_mov_b32_e32 v2, 0x431a0000
-; GFX908-NEXT:    v_accvgpr_write_b32 a29, v0
-; GFX908-NEXT:    v_accvgpr_write_b32 a30, v1
-; GFX908-NEXT:    v_accvgpr_write_b32 a31, v2
+; GFX908-NEXT:    v_accvgpr_write_b32 a23, v3
+; GFX908-NEXT:    v_accvgpr_write_b32 a24, v4
+; GFX908-NEXT:    v_accvgpr_write_b32 a25, v5
+; GFX908-NEXT:    v_accvgpr_write_b32 a26, v6
+; GFX908-NEXT:    v_accvgpr_write_b32 a27, v7
+; GFX908-NEXT:    v_accvgpr_write_b32 a28, v8
+; GFX908-NEXT:    v_accvgpr_write_b32 a29, v9
+; GFX908-NEXT:    v_accvgpr_write_b32 a30, v10
+; GFX908-NEXT:    v_accvgpr_write_b32 a31, v11
 ; GFX908-NEXT:    s_mov_b32 s0, 16
 ; GFX908-NEXT:    v_mov_b32_e32 v0, 2.0
 ; GFX908-NEXT:    v_mov_b32_e32 v1, 1.0
@@ -1718,7 +1718,7 @@ exit:
 define amdgpu_kernel void @test_mfma_loop_mfma_forward_init(ptr addrspace(1) %arg) #0 {
 ; GFX908-LABEL: test_mfma_loop_mfma_forward_init:
 ; GFX908:       ; %bb.0: ; %entry
-; GFX908-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-NEXT:    v_mov_b32_e32 v1, 1.0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a2, 0
@@ -1751,10 +1751,10 @@ define amdgpu_kernel void @test_mfma_loop_mfma_forward_init(ptr addrspace(1) %ar
 ; GFX908-NEXT:    v_accvgpr_write_b32 a29, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a30, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a31, 0
-; GFX908-NEXT:    v_mov_b32_e32 v1, 2.0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 2.0
 ; GFX908-NEXT:    s_mov_b32 s0, 16
 ; GFX908-NEXT:    s_nop 0
-; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v0, v1, a[0:31]
+; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v1, v0, a[0:31]
 ; GFX908-NEXT:    v_mov_b32_e32 v0, 1.0
 ; GFX908-NEXT:    v_mov_b32_e32 v1, 2.0
 ; GFX908-NEXT:  .LBB7_1: ; %for.cond.preheader
@@ -1889,7 +1889,7 @@ exit:
 define amdgpu_kernel void @test_mfma_loop_agpr_init(ptr addrspace(1) %arg) #0 {
 ; GFX908-LABEL: test_mfma_loop_agpr_init:
 ; GFX908:       ; %bb.0: ; %entry
-; GFX908-NEXT:    v_mov_b32_e32 v0, 1.0
+; GFX908-NEXT:    v_mov_b32_e32 v1, 1.0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a2, 0
@@ -1922,10 +1922,10 @@ define amdgpu_kernel void @test_mfma_loop_agpr_init(ptr addrspace(1) %arg) #0 {
 ; GFX908-NEXT:    v_accvgpr_write_b32 a29, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a30, 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a31, 0
-; GFX908-NEXT:    v_mov_b32_e32 v1, 2.0
+; GFX908-NEXT:    v_mov_b32_e32 v0, 2.0
 ; GFX908-NEXT:    s_mov_b32 s0, 16
 ; GFX908-NEXT:    s_nop 0
-; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v0, v1, a[0:31]
+; GFX908-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v1, v0, a[0:31]
 ; GFX908-NEXT:    v_mov_b32_e32 v1, 1.0
 ; GFX908-NEXT:    s_nop 15
 ; GFX908-NEXT:    s_nop 0
