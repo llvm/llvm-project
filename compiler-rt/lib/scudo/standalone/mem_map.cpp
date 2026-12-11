@@ -79,6 +79,15 @@ bool ReservedMemoryDefault::createImpl(uptr Addr, uptr Size, const char *Name,
   return true;
 }
 
+// Not supported by default
+bool ReservedMemoryDefault::createAlignedImpl(UNUSED uptr Addr,
+                                              UNUSED uptr Size,
+                                              UNUSED uptr Alignment,
+                                              UNUSED const char *Name,
+                                              UNUSED uptr Flags) {
+  return false;
+}
+
 ReservedMemoryDefault::MemMapT ReservedMemoryDefault::dispatchImpl(uptr Addr,
                                                                    uptr Size) {
   ReservedMemoryDefault::MemMapT NewMap(Addr, Size);

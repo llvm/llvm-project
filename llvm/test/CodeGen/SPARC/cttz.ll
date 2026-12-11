@@ -186,17 +186,17 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-NEXT:    mov %g0, %o0
 ; SPARC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-NEXT:    sethi 122669, %o2
-; SPARC-NEXT:    or %o2, 305, %o2
-; SPARC-NEXT:    sethi %hi(.LCPI2_0), %o3
+; SPARC-NEXT:    or %o2, 305, %o3
+; SPARC-NEXT:    sethi %hi(.LCPI2_0), %o2
 ; SPARC-NEXT:    cmp %o1, 0
 ; SPARC-NEXT:    bne .LBB2_4
-; SPARC-NEXT:    add %o3, %lo(.LCPI2_0), %o3
+; SPARC-NEXT:    add %o2, %lo(.LCPI2_0), %o2
 ; SPARC-NEXT:  ! %bb.2: ! %cond.false
 ; SPARC-NEXT:    sub %g0, %o0, %o1
 ; SPARC-NEXT:    and %o0, %o1, %o0
-; SPARC-NEXT:    smul %o0, %o2, %o0
+; SPARC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-NEXT:    srl %o0, 27, %o0
-; SPARC-NEXT:    ldub [%o3+%o0], %o0
+; SPARC-NEXT:    ldub [%o2+%o0], %o0
 ; SPARC-NEXT:    add %o0, 32, %o1
 ; SPARC-NEXT:    retl
 ; SPARC-NEXT:    mov %g0, %o0
@@ -206,9 +206,9 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-NEXT:  .LBB2_4:
 ; SPARC-NEXT:    sub %g0, %o1, %o0
 ; SPARC-NEXT:    and %o1, %o0, %o0
-; SPARC-NEXT:    smul %o0, %o2, %o0
+; SPARC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-NEXT:    srl %o0, 27, %o0
-; SPARC-NEXT:    ldub [%o3+%o0], %o1
+; SPARC-NEXT:    ldub [%o2+%o0], %o1
 ; SPARC-NEXT:    retl
 ; SPARC-NEXT:    mov %g0, %o0
 ;
@@ -219,17 +219,17 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC-NEXT:    mov %g0, %o0
 ; SPARC-POPC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-POPC-NEXT:    sethi 122669, %o2
-; SPARC-POPC-NEXT:    or %o2, 305, %o2
-; SPARC-POPC-NEXT:    sethi %hi(.LCPI2_0), %o3
+; SPARC-POPC-NEXT:    or %o2, 305, %o3
+; SPARC-POPC-NEXT:    sethi %hi(.LCPI2_0), %o2
 ; SPARC-POPC-NEXT:    cmp %o1, 0
 ; SPARC-POPC-NEXT:    bne .LBB2_4
-; SPARC-POPC-NEXT:    add %o3, %lo(.LCPI2_0), %o3
+; SPARC-POPC-NEXT:    add %o2, %lo(.LCPI2_0), %o2
 ; SPARC-POPC-NEXT:  ! %bb.2: ! %cond.false
 ; SPARC-POPC-NEXT:    sub %g0, %o0, %o1
 ; SPARC-POPC-NEXT:    and %o0, %o1, %o0
-; SPARC-POPC-NEXT:    smul %o0, %o2, %o0
+; SPARC-POPC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-POPC-NEXT:    srl %o0, 27, %o0
-; SPARC-POPC-NEXT:    ldub [%o3+%o0], %o0
+; SPARC-POPC-NEXT:    ldub [%o2+%o0], %o0
 ; SPARC-POPC-NEXT:    add %o0, 32, %o1
 ; SPARC-POPC-NEXT:    retl
 ; SPARC-POPC-NEXT:    mov %g0, %o0
@@ -239,9 +239,9 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC-NEXT:  .LBB2_4:
 ; SPARC-POPC-NEXT:    sub %g0, %o1, %o0
 ; SPARC-POPC-NEXT:    and %o1, %o0, %o0
-; SPARC-POPC-NEXT:    smul %o0, %o2, %o0
+; SPARC-POPC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-POPC-NEXT:    srl %o0, 27, %o0
-; SPARC-POPC-NEXT:    ldub [%o3+%o0], %o1
+; SPARC-POPC-NEXT:    ldub [%o2+%o0], %o1
 ; SPARC-POPC-NEXT:    retl
 ; SPARC-POPC-NEXT:    mov %g0, %o0
 ;
@@ -314,52 +314,52 @@ define i64 @i64_poison(i64 %x) nounwind {
 ; SPARC-LABEL: i64_poison:
 ; SPARC:       ! %bb.0:
 ; SPARC-NEXT:    sethi 122669, %o2
-; SPARC-NEXT:    or %o2, 305, %o2
-; SPARC-NEXT:    sethi %hi(.LCPI3_0), %o3
+; SPARC-NEXT:    or %o2, 305, %o3
+; SPARC-NEXT:    sethi %hi(.LCPI3_0), %o2
 ; SPARC-NEXT:    cmp %o1, 0
 ; SPARC-NEXT:    bne .LBB3_2
-; SPARC-NEXT:    add %o3, %lo(.LCPI3_0), %o3
+; SPARC-NEXT:    add %o2, %lo(.LCPI3_0), %o2
 ; SPARC-NEXT:  ! %bb.1:
 ; SPARC-NEXT:    sub %g0, %o0, %o1
 ; SPARC-NEXT:    and %o0, %o1, %o0
-; SPARC-NEXT:    smul %o0, %o2, %o0
+; SPARC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-NEXT:    srl %o0, 27, %o0
-; SPARC-NEXT:    ldub [%o3+%o0], %o0
+; SPARC-NEXT:    ldub [%o2+%o0], %o0
 ; SPARC-NEXT:    add %o0, 32, %o1
 ; SPARC-NEXT:    retl
 ; SPARC-NEXT:    mov %g0, %o0
 ; SPARC-NEXT:  .LBB3_2:
 ; SPARC-NEXT:    sub %g0, %o1, %o0
 ; SPARC-NEXT:    and %o1, %o0, %o0
-; SPARC-NEXT:    smul %o0, %o2, %o0
+; SPARC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-NEXT:    srl %o0, 27, %o0
-; SPARC-NEXT:    ldub [%o3+%o0], %o1
+; SPARC-NEXT:    ldub [%o2+%o0], %o1
 ; SPARC-NEXT:    retl
 ; SPARC-NEXT:    mov %g0, %o0
 ;
 ; SPARC-POPC-LABEL: i64_poison:
 ; SPARC-POPC:       ! %bb.0:
 ; SPARC-POPC-NEXT:    sethi 122669, %o2
-; SPARC-POPC-NEXT:    or %o2, 305, %o2
-; SPARC-POPC-NEXT:    sethi %hi(.LCPI3_0), %o3
+; SPARC-POPC-NEXT:    or %o2, 305, %o3
+; SPARC-POPC-NEXT:    sethi %hi(.LCPI3_0), %o2
 ; SPARC-POPC-NEXT:    cmp %o1, 0
 ; SPARC-POPC-NEXT:    bne .LBB3_2
-; SPARC-POPC-NEXT:    add %o3, %lo(.LCPI3_0), %o3
+; SPARC-POPC-NEXT:    add %o2, %lo(.LCPI3_0), %o2
 ; SPARC-POPC-NEXT:  ! %bb.1:
 ; SPARC-POPC-NEXT:    sub %g0, %o0, %o1
 ; SPARC-POPC-NEXT:    and %o0, %o1, %o0
-; SPARC-POPC-NEXT:    smul %o0, %o2, %o0
+; SPARC-POPC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-POPC-NEXT:    srl %o0, 27, %o0
-; SPARC-POPC-NEXT:    ldub [%o3+%o0], %o0
+; SPARC-POPC-NEXT:    ldub [%o2+%o0], %o0
 ; SPARC-POPC-NEXT:    add %o0, 32, %o1
 ; SPARC-POPC-NEXT:    retl
 ; SPARC-POPC-NEXT:    mov %g0, %o0
 ; SPARC-POPC-NEXT:  .LBB3_2:
 ; SPARC-POPC-NEXT:    sub %g0, %o1, %o0
 ; SPARC-POPC-NEXT:    and %o1, %o0, %o0
-; SPARC-POPC-NEXT:    smul %o0, %o2, %o0
+; SPARC-POPC-NEXT:    smul %o0, %o3, %o0
 ; SPARC-POPC-NEXT:    srl %o0, 27, %o0
-; SPARC-POPC-NEXT:    ldub [%o3+%o0], %o1
+; SPARC-POPC-NEXT:    ldub [%o2+%o0], %o1
 ; SPARC-POPC-NEXT:    retl
 ; SPARC-POPC-NEXT:    mov %g0, %o0
 ;

@@ -3759,7 +3759,7 @@ bool TypeSystemClang::HasPointerAuthQualifier(
   return GetCanonicalQualType(type).getPointerAuth().isPresent();
 }
 
-std::optional<uint32_t> TypeSystemClang::GetTargetAddressSpace(
+std::optional<lldb::addr_space_t> TypeSystemClang::GetTargetAddressSpace(
     lldb::opaque_compiler_type_t type) const {
   if (!type)
     return std::nullopt;
@@ -4724,15 +4724,33 @@ TypeSystemClang::AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
   return CompilerType();
 }
 
-CompilerType
+llvm::Expected<CompilerType>
 TypeSystemClang::AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
-                                         uint32_t address_space) {
-  assert(type);
-  assert(address_space <= clang::Qualifiers::MaxAddressSpace);
+                                         lldb::addr_space_t address_space) {
+  if (!type)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid compiler type");
+  // In Clang's AST, address spaces qualify the pointee type, not the pointer.
   clang::QualType qual_type = GetQualType(type);
-  auto lang_as = static_cast<clang::LangAS>(address_space);
-  if (lang_as == clang::LangAS::Default || qual_type.hasAddressSpace())
+  if (address_space == LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+    if (qual_type.hasAddressSpace())
+      return GetType(getASTContext().removeAddrSpaceQualType(qual_type));
     return GetType(qual_type);
+  }
+  constexpr lldb::addr_space_t max_target_as =
+      clang::Qualifiers::MaxAddressSpace -
+      static_cast<unsigned>(clang::LangAS::FirstTargetAddressSpace);
+  if (address_space > max_target_as)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid address space %" PRIu64,
+                                   address_space);
+  clang::LangAS lang_as =
+      clang::getLangASFromTargetAS(static_cast<unsigned>(address_space));
+  if (qual_type.hasAddressSpace()) {
+    if (qual_type.getAddressSpace() == lang_as)
+      return GetType(qual_type);
+    qual_type = getASTContext().removeAddrSpaceQualType(qual_type);
+  }
   return GetType(getASTContext().getAddrSpaceQualType(qual_type, lang_as));
 }
 
@@ -9139,13 +9157,6 @@ void TypeSystemClang::CompleteObjCInterfaceDecl(
   }
 }
 
-npdb::PdbAstBuilder *TypeSystemClang::GetNativePDBParser() {
-  if (!m_native_pdb_ast_parser_up)
-    m_native_pdb_ast_parser_up =
-        std::make_unique<npdb::PdbAstBuilderClang>(*this);
-  return m_native_pdb_ast_parser_up.get();
-}
-
 bool TypeSystemClang::LayoutRecordType(
     const clang::RecordDecl *record_decl, uint64_t &bit_size,
     uint64_t &alignment,
@@ -9158,8 +9169,10 @@ bool TypeSystemClang::LayoutRecordType(
   if (auto *dwarf_ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
           GetSymbolFileParser<DWARFASTParser>()))
     importer = &dwarf_ast_parser->GetClangASTImporter();
-  if (!importer && m_native_pdb_ast_parser_up)
-    importer = &m_native_pdb_ast_parser_up->GetClangASTImporter();
+  else if (auto *pdb_ast_builder =
+               llvm::dyn_cast_or_null<npdb::PdbAstBuilderClang>(
+                   GetSymbolFileParser<npdb::PdbAstBuilder>()))
+    importer = &pdb_ast_builder->GetClangASTImporter();
   if (!importer)
     return false;
 

@@ -985,6 +985,7 @@ public:
   // localDeclMap. This is used in cases where things are being inserted into
   // the variable list but don't follow normal lookup/search rules, like in
   // OpenACC recipe generation.
+  // A nullptr VarDecl signals that the object is dead and should not revert.
   class DeclMapRevertingRAII {
     CIRGenFunction &cgf;
     const VarDecl *vd;
@@ -1002,7 +1003,18 @@ public:
         shouldDelete = true;
     }
 
+    // Define move constructor that invalidates the original object.
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
+
+    // Copy constructor is deleted to avoid accidentally creating multiple
+    // instances of this RAII object for the same variable.
+    DeclMapRevertingRAII(const DeclMapRevertingRAII &) = delete;
+
     ~DeclMapRevertingRAII() {
+      if (!vd)
+        return;
       if (shouldDelete)
         cgf.localDeclMap.erase(vd);
       else
@@ -1867,6 +1879,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>

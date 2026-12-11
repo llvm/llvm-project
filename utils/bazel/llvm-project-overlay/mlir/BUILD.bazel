@@ -6453,6 +6453,7 @@ cc_library(
     name = "AMDGPUToROCDL",
     srcs = glob([
         "lib/Conversion/AMDGPUToROCDL/*.cpp",
+        "lib/Conversion/AMDGPUToROCDL/*.h",
     ]) + ["include/mlir/Conversion/GPUToROCDL/Runtimes.h"],
     hdrs = glob([
         "include/mlir/Conversion/AMDGPUToROCDL/*.h",
@@ -6468,6 +6469,7 @@ cc_library(
         ":LLVMDialect",
         ":Pass",
         ":ROCDLDialect",
+        ":TransformUtils",
         "//llvm:Support",
     ],
 )

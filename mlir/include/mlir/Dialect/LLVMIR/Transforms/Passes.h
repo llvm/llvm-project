@@ -16,16 +16,9 @@
 #include "mlir/Dialect/LLVMIR/Transforms/SimplifyCFG.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
-namespace LLVM {
-
 /// Generate the code for registering conversion passes.
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h.inc"
-
-} // namespace LLVM
-} // namespace mlir
 
 #endif // MLIR_DIALECT_LLVMIR_TRANSFORMS_PASSES_H

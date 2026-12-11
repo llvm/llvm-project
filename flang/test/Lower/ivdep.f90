@@ -4,7 +4,7 @@
 ! CHECK: #access_group1 = #llvm.access_group<id = distinct[1]<>>
 ! CHECK: #access_group2 = #llvm.access_group<id = distinct[2]<>>
 ! CHECK: #access_group3 = #llvm.access_group<id = distinct[3]<>>
-! CHECK: #loop_vectorize = #llvm.loop_vectorize<disable = false>
+! CHECK: #loop_vectorize = #llvm.loop_vectorize<disable = false, fpUnsafeEnable = true>
 ! CHECK: #loop_annotation = #llvm.loop_annotation<parallelAccesses = #access_group>
 ! CHECK: #loop_annotation1 = #llvm.loop_annotation<parallelAccesses = #access_group1>
 ! CHECK: #loop_annotation2 = #llvm.loop_annotation<parallelAccesses = #access_group2>

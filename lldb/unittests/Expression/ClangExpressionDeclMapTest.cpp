@@ -43,10 +43,10 @@ struct FakeClangExpressionDeclMap : public ClangExpressionDeclMap {
 protected:
   // ClangExpressionDeclMap hooks.
 
-  clang::NamedDecl *GetPersistentDecl(ConstString name) override {
+  clang::NamedDecl *GetPersistentDecl(llvm::StringRef name) override {
     // ClangExpressionDeclMap wants to know if there is a persistent decl
     // with the given name. Check the
-    return m_persistent_decls.lookup(name.GetStringRef());
+    return m_persistent_decls.lookup(name);
   }
 
 private:

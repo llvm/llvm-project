@@ -78,6 +78,7 @@
 #include "BPFCORE.h"
 #include "BPFTargetMachine.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -106,8 +107,6 @@
 #define DEBUG_TYPE "bpf-abstract-member-access"
 
 namespace llvm {
-uint32_t BPFCoreSharedInfo::SeqNum;
-
 BPFCoreSharedInfo::AmaRelocation
 BPFCoreSharedInfo::AmaRelocation::decode(StringRef Name) {
   // Type names may contain ':' and '$'. Only the suffix has a fixed format.
@@ -141,15 +140,18 @@ Instruction *BPFCoreSharedInfo::insertPassThrough(Module *M, BasicBlock *BB,
                                                   Instruction *Before) {
   Function *Fn = Intrinsic::getOrInsertDeclaration(
       M, Intrinsic::bpf_passthrough, {Input->getType(), Input->getType()});
-  // SimplifyCFG can merge passthrough calls with the same number. Start at a
-  // number of this module, so that linked modules do not share numbers.
-  static bool SeqNumInitialized;
-  if (!SeqNumInitialized) {
-    BPFCoreSharedInfo::SeqNum = MD5Hash(BPFCoreSharedInfo::getModuleId(*M));
-    SeqNumInitialized = true;
-  }
-  Constant *SeqNumVal = ConstantInt::get(Type::getInt32Ty(BB->getContext()),
-                                         BPFCoreSharedInfo::SeqNum++);
+  // SimplifyCFG can merge passthrough calls with the same number. Seed
+  // each module separately, then skip IDs already used by this overload.
+  SmallDenseSet<uint32_t, 8> UsedIDs;
+  for (const User *U : Fn->users())
+    if (const auto *Call = dyn_cast<CallBase>(U))
+      if (const auto *ID = dyn_cast<ConstantInt>(Call->getArgOperand(0)))
+        UsedIDs.insert(ID->getZExtValue());
+  uint32_t SeqNum = MD5Hash(getModuleId(*M));
+  while (UsedIDs.contains(SeqNum))
+    ++SeqNum;
+  Constant *SeqNumVal =
+      ConstantInt::get(Type::getInt32Ty(BB->getContext()), SeqNum);
 
   auto *NewInst = CallInst::Create(Fn, {SeqNumVal, Input});
   NewInst->insertBefore(Before->getIterator());

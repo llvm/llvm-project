@@ -174,6 +174,18 @@ bool CombinerHelper::isLegalOrHasFewerElements(
          Action == LegalizeActions::FewerElements;
 }
 
+bool CombinerHelper::isLegalOrHasNarrowScalar(
+    const LegalityQuery &Query) const {
+  LegalizeActionStep Step = LI->getAction(Query);
+  if (Step.Action == LegalizeActions::Legal)
+    return true;
+  if (Step.Action != LegalizeActions::NarrowScalar)
+    return false;
+  LLT Ty = Query.Types[Step.TypeIdx];
+  return Ty.isScalar() && Step.NewType.isScalar() &&
+         Ty.getSizeInBits() % Step.NewType.getSizeInBits() == 0;
+}
+
 bool CombinerHelper::isImmConstantLegalOrBeforeLegalizer(unsigned Opc,
                                                          const LLT Ty) const {
   if (!Ty.isVector())
@@ -5850,11 +5862,12 @@ bool CombinerHelper::matchSDivOrSRemByConst(MachineInstr &MI) const {
     if (!isLegalOrBeforeLegalizer({TargetOpcode::G_MUL, {DstTy, DstTy}}))
       return false;
     if (isPreLegalize()) {
-      // The legalizer can still split a vector G_SMULH, G_SMULL or lower it
-      // through a wider G_MUL.
+      // The legalizer can still split a vector G_SMULH or G_SMULL, narrow a
+      // scalar G_SMULH, or lower it through a wider G_MUL.
       if (!isLegalOrHasFewerElements({TargetOpcode::G_SMULH, {DstTy}}) &&
           !isLegalOrHasFewerElements(
               {TargetOpcode::G_SMULL, {WideTy, DstTy}}) &&
+          !isLegalOrHasNarrowScalar({TargetOpcode::G_SMULH, {DstTy}}) &&
           !isLegalOrHasWidenScalar({TargetOpcode::G_MUL, {WideTy, WideTy}}))
         return false;
     } else if (!isLegal({TargetOpcode::G_SMULH, {DstTy}})) {
