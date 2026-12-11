@@ -17,6 +17,15 @@
 
 namespace mlir {
 namespace emitc {
+/// Insert standard includes at the beginning of the module body in the order
+/// given by `headers`. Call deduplicateStandardIncludes after all insertions.
+void addStandardIncludes(ModuleOp module, ArrayRef<StringRef> headers);
+/// Use the supplied builder so pattern rewrites also track include insertion.
+void addStandardIncludes(OpBuilder &builder, ModuleOp module,
+                         ArrayRef<StringRef> headers);
+
+/// Keep the first occurrence of each standard include in the module body.
+void deduplicateStandardIncludes(ModuleOp module);
 
 //===----------------------------------------------------------------------===//
 // Expression transforms

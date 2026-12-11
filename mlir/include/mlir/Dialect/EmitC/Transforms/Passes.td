@@ -11,6 +11,19 @@
 
 include "mlir/Pass/PassBase.td"
 
+def DeduplicateIncludesPass : Pass<"deduplicate-emitc-includes", "ModuleOp"> {
+  let summary = "Remove duplicate standard includes";
+  let description = [{
+    EmitC conversions and transforms insert standard includes directly in the
+    module they run on. Run this pass on the same module before translation.
+    For each standard header name in the module body, the pass keeps the first
+    include in place and erases later duplicates. Quoted includes and includes
+    nested inside other operations are outside its scope.
+
+    The pass assumes these headers are idempotent and appear before their uses.
+  }];
+}
+
 def FormExpressionsPass : Pass<"form-expressions"> {
   let summary = "Form C-style expressions from C-operator ops";
   let description = [{
