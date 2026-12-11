@@ -1,6 +1,6 @@
 ! RUN: bbc -emit-hlfir -o - %s | FileCheck %s
-! Lowering of the !DIR$ ALIGN directive on local, automatic, SAVEd and module
-! variables.
+! Lowering of the !DIR$ ALIGN directive on local, automatic, SAVEd, module and
+! main program variables.
 
 module align_mod
   !dir$ align(128) :: modvar
@@ -91,7 +91,7 @@ subroutine test_common(n)
   call f(c(1:n:2), n / 2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPtest_common
-! CHECK: hlfir.copy_in %{{.*}} to %{{.*}} : (!fir.box<!fir.array<?xf32>>
+! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
 ! CHECK-NOT: alignment
 ! CHECK: fir.call @_QPf(
 
@@ -104,6 +104,15 @@ end subroutine
 ! CHECK-DAG: hlfir.declare {{.*}}uniq_name("_QMalign_modEmodvar")
 ! CHECK-DAG: hlfir.declare {{.*}}uniq_name("_QMalign_modEscalar_var")
 
+! An array of the main program is lowered to a global.
+program test_main
+  !dir$ align(128) :: m
+  real :: m(10)
+  call use_real(m)
+end program
+! CHECK-LABEL: func.func @_QQmain
+! CHECK: fir.address_of(@_QFEm)
+
 ! Globals are emitted after the functions. The 64-byte array default is a
 ! floor: a request above it wins, one below it does not lower it. Scalars get
 ! exactly what was requested.
@@ -112,3 +121,4 @@ end subroutine
 ! CHECK-DAG: fir.global @_QMalign_modEscalar_var <{alignment = 32 : i64}> : f64
 ! CHECK-DAG: fir.global internal @_QFtest_implicitEw <{alignment = 64 : i64}> : f32
 ! CHECK-DAG: fir.global internal @_QFtest_saveEs <{alignment = 64 : i64}> : !fir.array<4xi32>
+! CHECK-DAG: fir.global internal @_QFEm <{alignment = 128 : i64}> : !fir.array<10xf32>
