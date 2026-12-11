@@ -8596,13 +8596,12 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   const MCRegisterClass &XRegClass =
       getAArch64MCRegisterClass(AArch64::GPR64RegClassID);
 
-  bool IsXZR = FirstReg == AArch64::XZR;
   bool IsXReg = XRegClass.contains(FirstReg);
-  bool IsWReg = WRegClass.contains(FirstReg);
-  bool IsXZRPair = AllowXZRPair && IsXZR;
-  if (AllowXZRPair ? (!IsXReg && !IsXZRPair) : (!IsXReg && !IsWReg))
+  if (!IsXReg && (AllowXZRPair || !WRegClass.contains(FirstReg)))
     return Error(S, FirstRegExpected);
 
+  bool IsXZRPair = AllowXZRPair && FirstReg == AArch64::XZR;
+  const MCRegisterClass &RegClass = IsXReg ? XRegClass : WRegClass;
   const MCRegisterInfo *RI = getContext().getRegisterInfo();
   unsigned FirstEncoding = RI->getEncodingValue(FirstReg);
 
@@ -8626,12 +8625,10 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   if (IsXZRPair) {
     if (SecondReg != AArch64::XZR)
       return Error(E, "expected second xzr in xzr/xzr register pair");
-  }
-
-  if ((!IsXZRPair && RI->getEncodingValue(SecondReg) != FirstEncoding + 1) ||
-      (IsXReg && !XRegClass.contains(SecondReg)) ||
-      (IsWReg && !WRegClass.contains(SecondReg)))
+  } else if (!RegClass.contains(SecondReg) ||
+             RI->getEncodingValue(SecondReg) != FirstEncoding + 1) {
     return Error(E, SecondRegExpected);
+  }
 
   MCRegister Pair;
   if (IsXZRPair) {

@@ -1356,15 +1356,10 @@ static DecodeStatus DecodeTestAndBranch(MCInst &Inst, uint32_t insn,
   return Success;
 }
 
-template <unsigned RegClassID, bool AllowXZRPair = false>
 static DecodeStatus
-DecodeGPRSeqPairsClassRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Addr,
+DecodeGPRSeqPairsClassRegisterClass(MCInst &Inst, unsigned RegClassID,
+                                    unsigned RegNo, uint64_t Addr,
                                     const MCDisassembler *Decoder) {
-  if (AllowXZRPair && RegNo == 31) {
-    Inst.addOperand(MCOperand::createReg(AArch64::DUMMY_XZR_XZR));
-    return Success;
-  }
-
   // Register number must be even (see CASP instruction)
   if (RegNo & 0x1)
     return Fail;
@@ -1377,23 +1372,26 @@ DecodeGPRSeqPairsClassRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Addr,
 static DecodeStatus
 DecodeWSeqPairsClassRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Addr,
                                   const MCDisassembler *Decoder) {
-  return DecodeGPRSeqPairsClassRegisterClass<AArch64::WSeqPairsClassRegClassID>(
-      Inst, RegNo, Addr, Decoder);
+  return DecodeGPRSeqPairsClassRegisterClass(
+      Inst, AArch64::WSeqPairsClassRegClassID, RegNo, Addr, Decoder);
 }
 
 static DecodeStatus
 DecodeXSeqPairsClassRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Addr,
                                   const MCDisassembler *Decoder) {
-  return DecodeGPRSeqPairsClassRegisterClass<AArch64::XSeqPairsClassRegClassID>(
-      Inst, RegNo, Addr, Decoder);
+  return DecodeGPRSeqPairsClassRegisterClass(
+      Inst, AArch64::XSeqPairsClassRegClassID, RegNo, Addr, Decoder);
 }
 
 static DecodeStatus
 DecodeSyspPairsClassRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Addr,
                                   const MCDisassembler *Decoder) {
-  return DecodeGPRSeqPairsClassRegisterClass<AArch64::SyspPairsClassRegClassID,
-                                             /*AllowXZRPair=*/true>(
-      Inst, RegNo, Addr, Decoder);
+  if (RegNo == 31) {
+    Inst.addOperand(MCOperand::createReg(AArch64::DUMMY_XZR_XZR));
+    return Success;
+  }
+
+  return DecodeXSeqPairsClassRegisterClass(Inst, RegNo, Addr, Decoder);
 }
 
 static DecodeStatus
