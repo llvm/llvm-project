@@ -50,7 +50,7 @@ TEST_CONSTEXPR_CXX14 void for_each(type_list<Types...>, Functor f) {
 }
 
 template <class... Ts>
-struct ForAllPairsImpl {
+struct ForEachInCartesianProductImpl {
   template <class... Us, class Functor>
   TEST_CONSTEXPR_CXX14 void operator()(type_list<Us...> us, Functor f) const {
     swallow((impl<Ts>(us, f), 0)...);
@@ -61,16 +61,16 @@ struct ForAllPairsImpl {
   }
 };
 
-// Calls f.template operator()<T, U>() for all pairs (T, U) in the cartesian product Ts and Us.
+// Calls f.template operator()<T, U>() for all pairs (T, U) in the cartesian product of Ts and Us.
 template <class... Ts, class... Us, class Functor>
-TEST_CONSTEXPR_CXX14 void for_all_pairs(type_list<Ts...>, type_list<Us...> us, Functor f) {
-  ForAllPairsImpl<Ts...>()(us, f);
+TEST_CONSTEXPR_CXX14 void for_each_in_cartesian_product(type_list<Ts...>, type_list<Us...> us, Functor f) {
+  ForEachInCartesianProductImpl<Ts...>()(us, f);
 }
 
 // Calls f.template operator()<T, U>() for all pairs (T, U) in the cartesian product of Ts with itself.
 template <class... Ts, class Functor>
-TEST_CONSTEXPR_CXX14 void for_all_pairs(type_list<Ts...> ts, Functor f) {
-  for_all_pairs(ts, ts, f);
+TEST_CONSTEXPR_CXX14 void for_each_in_cartesian_square(type_list<Ts...> ts, Functor f) {
+  for_each_in_cartesian_product(ts, ts, f);
 }
 
 template <class T>

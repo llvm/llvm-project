@@ -145,14 +145,14 @@ TEST_CONSTEXPR_CXX20 void test_vector_bool() {
 }
 
 TEST_CONSTEXPR_CXX20 bool test() {
-  types::for_all_pairs(types::cpp17_input_iterator_list<int*>(), Test<int>());
-  types::for_all_pairs(types::cpp17_input_iterator_list<char*>(), Test<char>());
-  types::for_all_pairs(types::cpp17_input_iterator_list<AddressCompare*>(), Test<AddressCompare>());
+  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<int*>(), Test<int>());
+  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<char*>(), Test<char>());
+  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<AddressCompare*>(), Test<AddressCompare>());
 
   types::for_each(types::integral_types(), TestNarrowingEqualTo());
 
 #if TEST_STD_VER >= 20
-  types::for_all_pairs(
+  types::for_each_in_cartesian_square(
       types::cpp17_input_iterator_list<trivially_equality_comparable*>(), Test<trivially_equality_comparable>());
 #endif
 
@@ -271,9 +271,9 @@ int main(int, char**) {
   static_assert(test());
 #endif
 
-  types::for_all_pairs(types::integer_types(), TestTypes());
-  types::for_all_pairs(types::as_pointers<types::cv_qualified_versions<int> >(), Test<int>());
-  types::for_all_pairs(types::as_pointers<types::cv_qualified_versions<char> >(), Test<char>());
+  types::for_each_in_cartesian_square(types::integer_types(), TestTypes());
+  types::for_each_in_cartesian_square(types::as_pointers<types::cv_qualified_versions<int> >(), Test<int>());
+  types::for_each_in_cartesian_square(types::as_pointers<types::cv_qualified_versions<char> >(), Test<char>());
 
   {
     Derived d;
