@@ -28,6 +28,28 @@
 
 namespace lldb_private::dil {
 
+/// The error for an operator that the operand types may overload.
+static std::string OverloadedOperatorMessage(llvm::StringRef spelling,
+                                             CompilerType lhs,
+                                             CompilerType rhs) {
+  return llvm::formatv("operator{0} may be overloaded for {1} and {2}",
+                       spelling, lhs.TypeDescription(), rhs.TypeDescription());
+}
+
+/// \see OverloadedOperatorMessage, for an operator with one operand.
+static std::string OverloadedOperatorMessage(llvm::StringRef spelling,
+                                             CompilerType operand) {
+  return llvm::formatv("operator{0} may be overloaded for {1}", spelling,
+                       operand.TypeDescription());
+}
+
+/// \a language, or an unknown language if DIL cannot tell.
+static SourceLanguage
+ToSourceLanguage(llvm::Expected<lldb::LanguageType> language) {
+  return SourceLanguage(llvm::expectedToOptional(std::move(language))
+                            .value_or(lldb::eLanguageTypeUnknown));
+}
+
 static CompilerType GetBasicType(lldb::TypeSystemSP type_system,
                                  lldb::BasicType basic_type) {
   if (type_system)
@@ -98,6 +120,20 @@ Interpreter::GetTypeSystem(CompilerType compiler_type, uint32_t location) {
     return type_system_wrapper.GetSharedPointer();
   return llvm::make_error<DILDiagnosticError>(m_expr, "no type system",
                                               location);
+}
+
+llvm::Error
+Interpreter::CheckOverloadedOperator(llvm::StringRef spelling, CompilerType lhs,
+                                     std::optional<CompilerType> rhs,
+                                     uint32_t location) {
+  if (m_ignore_operator_overloading ||
+      !lhs.IsOverloadedOperator(spelling, rhs,
+                                ToSourceLanguage(GetPreferredSourceLanguage()),
+                                m_exe_ctx.GetBestExecutionContextScope()))
+    return llvm::Error::success();
+  std::string message = rhs ? OverloadedOperatorMessage(spelling, lhs, *rhs)
+                            : OverloadedOperatorMessage(spelling, lhs);
+  return llvm::make_error<DILDiagnosticError>(m_expr, message, location);
 }
 
 // DIL normally treats '.' as member access, but register names may contain
@@ -518,11 +554,15 @@ Interpreter::Interpreter(ExecutionContext &exe_ctx, llvm::StringRef expr,
       (options & StackFrame::eExpressionPathOptionsAllowVarUpdates) != 0;
   const bool disallow_globals =
       (options & StackFrame::eExpressionPathOptionsDisallowGlobals) != 0;
+  const bool ignore_operator_overloading =
+      (options & StackFrame::eExpressionPathOptionsIgnoreOperatorOverloading) !=
+      0;
 
   m_use_synthetic = !no_synth_child;
   m_check_ptr_vs_member = check_ptr_vs_member;
   m_allow_var_updates = allow_var_updates;
   m_allow_globals = !disallow_globals;
+  m_ignore_operator_overloading = ignore_operator_overloading;
 }
 
 llvm::Expected<lldb::ValueObjectSP>
@@ -664,6 +704,7 @@ Interpreter::Visit(const UnaryOpNode &node) {
       if (error.Fail())
         return error.ToError();
     }
+    CompilerType orig_type = operand->GetCompilerType();
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetOperand().GetLocation());
     if (!conv_op)
@@ -677,6 +718,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                   node.GetLocation());
     }
+    if (llvm::Error err = CheckOverloadedOperator("-", orig_type, std::nullopt,
+                                                  node.GetLocation()))
+      return err;
     Scalar scalar;
     bool resolved = operand->ResolveValue(scalar);
     if (!resolved)
@@ -694,6 +738,7 @@ Interpreter::Visit(const UnaryOpNode &node) {
       if (error.Fail())
         return error.ToError();
     }
+    CompilerType orig_type = operand->GetCompilerType();
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetOperand().GetLocation());
     if (!conv_op)
@@ -709,6 +754,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                   node.GetLocation());
     }
+    if (llvm::Error err = CheckOverloadedOperator("+", orig_type, std::nullopt,
+                                                  node.GetLocation()))
+      return err;
     return operand;
   }
   case UnaryOpKind::Not: {
@@ -717,6 +765,7 @@ Interpreter::Visit(const UnaryOpNode &node) {
       if (error.Fail())
         return error.ToError();
     }
+    CompilerType orig_type = operand->GetCompilerType();
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetLocation());
     if (!conv_op)
@@ -730,6 +779,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                   node.GetLocation());
     }
+    if (llvm::Error err = CheckOverloadedOperator("~", orig_type, std::nullopt,
+                                                  node.GetLocation()))
+      return err;
     Scalar scalar;
     bool resolved = operand->ResolveValue(scalar);
     if (!resolved) {
@@ -759,6 +811,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                   node.GetLocation());
     }
+    if (llvm::Error err = CheckOverloadedOperator(
+            "!", operand_type, std::nullopt, node.GetLocation()))
+      return err;
     llvm::Expected<lldb::TypeSystemSP> type_system =
         GetTypeSystem(operand_type, node.GetLocation());
     if (!type_system)
@@ -778,9 +833,7 @@ llvm::Expected<lldb::ValueObjectSP>
 Interpreter::PointerOffset(lldb::ValueObjectSP ptr, lldb::ValueObjectSP offset,
                            BinaryOpKind operation, uint32_t location) {
   assert(operation == BinaryOpKind::Add || operation == BinaryOpKind::Sub);
-  if (ptr->GetCompilerType().IsPointerToVoid())
-    return llvm::make_error<DILDiagnosticError>(
-        m_expr, "arithmetic on a pointer to void", location);
+  assert(!ptr->GetCompilerType().IsPointerToVoid());
   if (ptr->GetValueAsUnsigned(0) == 0 && offset != 0)
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "arithmetic on a nullptr is undefined", location);
@@ -886,8 +939,12 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinaryAddition(
     return type_or_err.takeError();
   CompilerType result_type = *type_or_err;
 
-  if (result_type.IsScalarType())
+  if (result_type.IsScalarType()) {
+    if (llvm::Error err = CheckOverloadedOperator("+", orig_lhs_type,
+                                                  orig_rhs_type, location))
+      return err;
     return EvaluateScalarOp(BinaryOpKind::Add, lhs, rhs, result_type, location);
+  }
 
   // Check for pointer arithmetics.
   // One of the operands must be a pointer and the other one an integer.
@@ -908,6 +965,13 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinaryAddition(
                                                 location);
   }
 
+  if (ptr->GetCompilerType().IsPointerToVoid())
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, "arithmetic on a pointer to void", location);
+  if (llvm::Error err =
+          CheckOverloadedOperator("+", orig_lhs_type, orig_rhs_type, location))
+    return err;
+
   return PointerOffset(ptr, offset, BinaryOpKind::Add, location);
 }
 
@@ -924,15 +988,26 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
     return type_or_err.takeError();
   CompilerType result_type = *type_or_err;
 
-  if (result_type.IsScalarType())
+  if (result_type.IsScalarType()) {
+    if (llvm::Error err = CheckOverloadedOperator("-", orig_lhs_type,
+                                                  orig_rhs_type, location))
+      return err;
     return EvaluateScalarOp(BinaryOpKind::Sub, lhs, rhs, result_type, location);
+  }
 
   auto lhs_type = lhs->GetCompilerType();
   auto rhs_type = rhs->GetCompilerType();
 
   // "pointer - integer" operation.
-  if (lhs_type.IsPointerType() && rhs_type.IsInteger())
+  if (lhs_type.IsPointerType() && rhs_type.IsInteger()) {
+    if (lhs_type.IsPointerToVoid())
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr, "arithmetic on a pointer to void", location);
+    if (llvm::Error err = CheckOverloadedOperator("-", orig_lhs_type,
+                                                  orig_rhs_type, location))
+      return err;
     return PointerOffset(lhs, rhs, BinaryOpKind::Sub, location);
+  }
 
   // "pointer - pointer" operation.
   if (lhs_type.IsPointerType() && rhs_type.IsPointerType()) {
@@ -949,6 +1024,9 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
           orig_lhs_type.GetTypeName(), orig_rhs_type.GetTypeName());
       return llvm::make_error<DILDiagnosticError>(m_expr, errMsg, location);
     }
+    if (llvm::Error err = CheckOverloadedOperator("-", orig_lhs_type,
+                                                  orig_rhs_type, location))
+      return err;
 
     llvm::Expected<uint64_t> lhs_byte_size =
         lhs_type.GetPointeeType().GetByteSize(
@@ -1008,6 +1086,10 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinaryMultiplication(
                                                 location);
   }
 
+  if (llvm::Error err =
+          CheckOverloadedOperator("*", orig_lhs_type, orig_rhs_type, location))
+    return err;
+
   return EvaluateScalarOp(BinaryOpKind::Mul, lhs, rhs, result_type, location);
 }
 
@@ -1029,6 +1111,10 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinaryDivision(
     return llvm::make_error<DILDiagnosticError>(m_expr, std::move(errMsg),
                                                 location);
   }
+
+  if (llvm::Error err =
+          CheckOverloadedOperator("/", orig_lhs_type, orig_rhs_type, location))
+    return err;
 
   // Check for zero only for integer division.
   if (result_type.IsInteger() && rhs->GetValueAsSigned(-1) == 0) {
@@ -1057,6 +1143,10 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinaryRemainder(
     return llvm::make_error<DILDiagnosticError>(m_expr, std::move(errMsg),
                                                 location);
   }
+
+  if (llvm::Error err =
+          CheckOverloadedOperator("%", orig_lhs_type, orig_rhs_type, location))
+    return err;
 
   if (rhs->GetValueAsSigned(-1) == 0) {
     return llvm::make_error<DILDiagnosticError>(
@@ -1107,7 +1197,8 @@ static llvm::Expected<bool> VerifyAssignmentTypes(CompilerType lhs_type,
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateAssignment(lldb::ValueObjectSP lhs,
-                                lldb::ValueObjectSP rhs, uint32_t location) {
+                                lldb::ValueObjectSP rhs, uint32_t location,
+                                bool check_overloaded) {
 
   // Verify that lhs can accept an assignment.
   if (llvm::Error err = lhs->CanSetValue())
@@ -1117,6 +1208,11 @@ Interpreter::EvaluateAssignment(lldb::ValueObjectSP lhs,
       VerifyAssignmentTypes(lhs->GetCompilerType(), rhs->GetCompilerType());
   if (!all_ok)
     return all_ok.takeError();
+
+  if (check_overloaded)
+    if (llvm::Error err = CheckOverloadedOperator(
+            "=", lhs->GetCompilerType(), rhs->GetCompilerType(), location))
+      return err;
 
   if (llvm::Error e = lhs->SetValueFromInteger(rhs, m_allow_var_updates))
     return e;
@@ -1274,6 +1370,70 @@ Interpreter::ValidateComparison(BinaryOpKind kind, lldb::ValueObjectSP &lhs,
   return llvm::make_error<DILDiagnosticError>(m_expr, errMsg, location);
 }
 
+static llvm::StringRef GetSpelling(BinaryOpKind kind) {
+  switch (kind) {
+  case BinaryOpKind::Assign:
+    return "=";
+  case BinaryOpKind::Add:
+    return "+";
+  case BinaryOpKind::Sub:
+    return "-";
+  case BinaryOpKind::Mul:
+    return "*";
+  case BinaryOpKind::Div:
+    return "/";
+  case BinaryOpKind::Rem:
+    return "%";
+  case BinaryOpKind::And:
+    return "&";
+  case BinaryOpKind::Xor:
+    return "^";
+  case BinaryOpKind::Or:
+    return "|";
+  case BinaryOpKind::Shl:
+    return "<<";
+  case BinaryOpKind::Shr:
+    return ">>";
+  case BinaryOpKind::AddAssign:
+    return "+=";
+  case BinaryOpKind::SubAssign:
+    return "-=";
+  case BinaryOpKind::MulAssign:
+    return "*=";
+  case BinaryOpKind::DivAssign:
+    return "/=";
+  case BinaryOpKind::RemAssign:
+    return "%=";
+  case BinaryOpKind::AndAssign:
+    return "&=";
+  case BinaryOpKind::XorAssign:
+    return "^=";
+  case BinaryOpKind::OrAssign:
+    return "|=";
+  case BinaryOpKind::ShlAssign:
+    return "<<=";
+  case BinaryOpKind::ShrAssign:
+    return ">>=";
+  case BinaryOpKind::LAnd:
+    return "&&";
+  case BinaryOpKind::LOr:
+    return "||";
+  case BinaryOpKind::LT:
+    return "<";
+  case BinaryOpKind::GT:
+    return ">";
+  case BinaryOpKind::LE:
+    return "<=";
+  case BinaryOpKind::GE:
+    return ">=";
+  case BinaryOpKind::EQ:
+    return "==";
+  case BinaryOpKind::NE:
+    return "!=";
+  }
+  llvm_unreachable("did you add an element to BinaryOpKind?");
+}
+
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateComparison(BinaryOpKind kind, lldb::ValueObjectSP lhs,
                                 lldb::ValueObjectSP rhs, bool lhs_is_literal,
@@ -1286,6 +1446,8 @@ Interpreter::EvaluateComparison(BinaryOpKind kind, lldb::ValueObjectSP lhs,
   //  pointer <-> pointer (if pointee types are compatible)
   //  pointer <-> {integer,unscoped_enum,nullptr_t}
   //  {integer,unscoped_enum,nullptr_t} <-> pointer
+  CompilerType orig_lhs_type = lhs->GetCompilerType();
+  CompilerType orig_rhs_type = rhs->GetCompilerType();
   if (auto error = ValidateComparison(kind, lhs, rhs, lhs_is_literal,
                                       rhs_is_literal, location))
     return error;
@@ -1296,7 +1458,15 @@ Interpreter::EvaluateComparison(BinaryOpKind kind, lldb::ValueObjectSP lhs,
     return type_system.takeError();
   CompilerType boolean_type = GetBasicType(*type_system, lldb::eBasicTypeBool);
 
-  return EvaluateScalarOp(kind, lhs, rhs, boolean_type, location);
+  // ValidateComparison accepts aggregate operands, so check for an overload
+  // only after EvaluateScalarOp accepts the pair.
+  auto ret_or_err = EvaluateScalarOp(kind, lhs, rhs, boolean_type, location);
+  if (!ret_or_err)
+    return ret_or_err;
+  if (llvm::Error err = CheckOverloadedOperator(
+          GetSpelling(kind), orig_lhs_type, orig_rhs_type, location))
+    return err;
+  return ret_or_err;
 }
 
 llvm::Expected<lldb::ValueObjectSP>
@@ -1317,6 +1487,10 @@ Interpreter::EvaluateBinaryBitwise(BinaryOpKind kind, lldb::ValueObjectSP lhs,
                       orig_lhs_type.GetTypeName(), orig_rhs_type.GetTypeName());
     return llvm::make_error<DILDiagnosticError>(m_expr, errMsg, location);
   }
+
+  if (llvm::Error err = CheckOverloadedOperator(
+          GetSpelling(kind), orig_lhs_type, orig_rhs_type, location))
+    return err;
 
   return EvaluateScalarOp(kind, lhs, rhs, result_type, location);
 }
@@ -1346,6 +1520,10 @@ Interpreter::EvaluateBinaryShift(BinaryOpKind kind, lldb::ValueObjectSP lhs,
     return llvm::make_error<DILDiagnosticError>(m_expr, errMsg, location);
   }
 
+  if (llvm::Error err = CheckOverloadedOperator(
+          GetSpelling(kind), orig_lhs_type, orig_rhs_type, location))
+    return err;
+
   bool success;
   uint64_t amount = rhs->GetValueAsUnsigned(0, &success);
   if (!success)
@@ -1366,8 +1544,8 @@ llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateLogical(const BinaryOpNode &node) {
   // Operations {'&&', '||'} work for:
   //  {IsContextuallyConvertibleToBool} <-> {IsContextuallyConvertibleToBool}
-  // Note: These operators will not evaluate or check the type of RHS
-  // if the result is determined after evaluating LHS.
+  // Note: These operators will not check the type of RHS if the result is
+  // determined after evaluating LHS.
   auto lhs_or_err = EvaluateAndDereference(node.GetLHS());
   if (!lhs_or_err)
     return lhs_or_err;
@@ -1392,9 +1570,19 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
     return lvalue_or_err.takeError();
   bool lhs_val = *lvalue_or_err;
   bool exit_early = node.GetKind() == BinaryOpKind::LAnd ? !lhs_val : lhs_val;
-  if (exit_early)
+  if (exit_early) {
+    if (!m_ignore_operator_overloading) {
+      auto rhs_or_err = EvaluateAndDereference(node.GetRHS());
+      if (!rhs_or_err)
+        llvm::consumeError(rhs_or_err.takeError());
+      else if (llvm::Error err = CheckOverloadedOperator(
+                   GetSpelling(node.GetKind()), lhs_type,
+                   (*rhs_or_err)->GetCompilerType(), node.GetLocation()))
+        return err;
+    }
     return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                   lhs_val, "result");
+  }
 
   // If the result is to be determined, evaluate the RHS.
   auto rhs_or_err = EvaluateAndDereference(node.GetRHS());
@@ -1409,12 +1597,33 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
     return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                 node.GetLocation());
   }
+  if (llvm::Error err = CheckOverloadedOperator(
+          GetSpelling(node.GetKind()), lhs_type, rhs_type, node.GetLocation()))
+    return err;
 
   auto rvalue_or_err = rhs->GetValueAsBool();
   if (!rvalue_or_err)
     return rvalue_or_err.takeError();
   return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                 *rvalue_or_err, "result");
+}
+
+static bool IsCompoundAssignment(BinaryOpKind kind) {
+  switch (kind) {
+  case BinaryOpKind::AddAssign:
+  case BinaryOpKind::SubAssign:
+  case BinaryOpKind::MulAssign:
+  case BinaryOpKind::DivAssign:
+  case BinaryOpKind::RemAssign:
+  case BinaryOpKind::AndAssign:
+  case BinaryOpKind::XorAssign:
+  case BinaryOpKind::OrAssign:
+  case BinaryOpKind::ShlAssign:
+  case BinaryOpKind::ShrAssign:
+    return true;
+  default:
+    return false;
+  }
 }
 
 llvm::Expected<lldb::ValueObjectSP>
@@ -1449,6 +1658,14 @@ Interpreter::Visit(const BinaryOpNode &node) {
         m_expr, "operands have different type systems", node.GetLocation());
   }
 
+  // `a @= b` calls `operator@=`, so ask about it before DIL computes `a @ b`
+  // and assigns the result.
+  if (IsCompoundAssignment(node.GetKind()))
+    if (llvm::Error err = CheckOverloadedOperator(
+            GetSpelling(node.GetKind()), lhs->GetCompilerType(),
+            rhs->GetCompilerType(), node.GetLocation()))
+      return err;
+
   switch (node.GetKind()) {
   case BinaryOpKind::Assign:
     return EvaluateAssignment(lhs, rhs, node.GetLocation());
@@ -1473,67 +1690,77 @@ Interpreter::Visit(const BinaryOpNode &node) {
     auto ret_or_err = EvaluateBinaryAddition(lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::SubAssign: {
     auto ret_or_err = EvaluateBinarySubtraction(lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::MulAssign: {
     auto ret_or_err =
         EvaluateBinaryMultiplication(lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::DivAssign: {
     auto ret_or_err = EvaluateBinaryDivision(lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::RemAssign: {
     auto ret_or_err = EvaluateBinaryRemainder(lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::AndAssign: {
     auto ret_or_err =
         EvaluateBinaryBitwise(BinaryOpKind::And, lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::XorAssign: {
     auto ret_or_err =
         EvaluateBinaryBitwise(BinaryOpKind::Xor, lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::OrAssign: {
     auto ret_or_err =
         EvaluateBinaryBitwise(BinaryOpKind::Or, lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::ShlAssign: {
     auto ret_or_err =
         EvaluateBinaryShift(BinaryOpKind::Shl, lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::ShrAssign: {
     auto ret_or_err =
         EvaluateBinaryShift(BinaryOpKind::Shr, lhs, rhs, node.GetLocation());
     if (!ret_or_err)
       return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation(),
+                              /*check_overloaded=*/false);
   }
   case BinaryOpKind::EQ:
   case BinaryOpKind::NE:

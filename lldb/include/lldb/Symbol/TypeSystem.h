@@ -458,6 +458,13 @@ public:
   virtual CompilerType
   GetPromotedIntegerType(lldb::opaque_compiler_type_t type);
 
+  /// Returns false only if \a spelling is certainly not overloaded for
+  /// \a operands.
+  virtual bool IsOverloadedOperator(llvm::StringRef spelling,
+                                    llvm::ArrayRef<CompilerType> operands,
+                                    SourceLanguage language,
+                                    ExecutionContextScope *exe_scope);
+
   // Dumping types
 
 #ifndef NDEBUG
