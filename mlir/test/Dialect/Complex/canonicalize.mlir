@@ -512,7 +512,7 @@ func.func @div_one_f128() -> complex<f128> {
 func.func @div_op_with_rhs_has_nan_real() -> complex<f32> {
   %a = complex.constant [0x7fffffff : f32, 1.0 : f32]: complex<f32>
   %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
-  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
+  %div = complex.div %a, %b : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
   return %div : complex<f32>
@@ -522,7 +522,7 @@ func.func @div_op_with_rhs_has_nan_real() -> complex<f32> {
 func.func @div_op_with_rhs_has_nan_imag() -> complex<f32> {
   %a = complex.constant [1.0 : f32, 0x7fffffff : f32]: complex<f32>
   %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
-  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
+  %div = complex.div %a, %b : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
   return %div : complex<f32>
@@ -532,19 +532,52 @@ func.func @div_op_with_rhs_has_nan_imag() -> complex<f32> {
 func.func @div_op_with_rhs_has_nan_real_imag() -> complex<f32> {
   %a = complex.constant [0x7fffffff : f32, 0x7fffffff : f32]: complex<f32>
   %b = complex.constant [1.0: f32, 0.0 : f32]: complex<f32>
-  %div = complex.div %a, %b fastmath<nnan> : complex<f32>
+  %div = complex.div %a, %b : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
   return %div : complex<f32>
 }
 
-// CHECK-LABEL: div_op_with_lhs_has_nan_without_fast_math
+// CHECK-LABEL: div_op_with_lhs_has_nan_real_imag_non_constant_rhs
+func.func @div_op_with_lhs_has_nan_real_imag_non_constant_rhs(%b: complex<f32>) -> complex<f32> {
+  // CHECK: %[[DIV:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7FFFFFFF : f32] : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
+  %a = complex.constant [0x7fffffff : f32, 0x7fffffff : f32]: complex<f32>
+  %div = complex.div %a, %b : complex<f32>
+  return %div : complex<f32>
+}
+
+// CHECK-LABEL: div_op_with_lhs_has_nan_non_constant_rhs
 // CHECK-SAME: (%[[B:.*]]: complex<f32>)
-func.func @div_op_with_lhs_has_nan_without_fast_math(%b: complex<f32>) -> complex<f32> {
+func.func @div_op_with_lhs_has_nan_non_constant_rhs(%b: complex<f32>) -> complex<f32> {
   // CHECK: %[[A:.*]] = complex.constant [0x7FFFFFFF : f32, 1.000000e+00 : f32] : complex<f32>
   // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] : complex<f32>
   // CHECK: return %[[DIV]] : complex<f32>
   %a = complex.constant [0x7fffffff : f32, 1.0 : f32]: complex<f32>
+  %div = complex.div %a, %b : complex<f32>
+  return %div : complex<f32>
+}
+
+// CHECK-LABEL: div_op_with_lhs_has_nan_zero_rhs
+func.func @div_op_with_lhs_has_nan_zero_rhs() -> complex<f32> {
+  // CHECK-DAG: %[[A:.*]] = complex.constant [0x7FFFFFFF : f32, 1.000000e+00 : f32] : complex<f32>
+  // CHECK-DAG: %[[B:.*]] = complex.constant [0.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
+  %a = complex.constant [0x7fffffff : f32, 1.0 : f32]: complex<f32>
+  %b = complex.constant [0.0 : f32, 0.0 : f32]: complex<f32>
+  %div = complex.div %a, %b : complex<f32>
+  return %div : complex<f32>
+}
+
+// CHECK-LABEL: div_op_with_lhs_has_nan_and_inf
+func.func @div_op_with_lhs_has_nan_and_inf() -> complex<f32> {
+  // CHECK-DAG: %[[A:.*]] = complex.constant [0x7FFFFFFF : f32, 0x7F800000 : f32] : complex<f32>
+  // CHECK-DAG: %[[B:.*]] = complex.constant [2.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[DIV:.*]] = complex.div %[[A]], %[[B]] : complex<f32>
+  // CHECK: return %[[DIV]] : complex<f32>
+  %a = complex.constant [0x7fffffff : f32, 0x7F800000 : f32]: complex<f32>
+  %b = complex.constant [2.0 : f32, 0.0 : f32]: complex<f32>
   %div = complex.div %a, %b : complex<f32>
   return %div : complex<f32>
 }

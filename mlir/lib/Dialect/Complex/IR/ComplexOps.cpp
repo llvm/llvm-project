@@ -401,24 +401,29 @@ OpFoldResult DivOp::fold(FoldAdaptor adaptor) {
   Attribute rhs = adaptor.getRhs();
   Attribute lhs = adaptor.getLhs();
 
-  // complex.div(complex.constant<NaN, NaN>, a) -> complex.constant<NaN, NaN>
-  // complex.div(complex.constant<NaN, a>, b) -> complex.constant<NaN, NaN>
-  // complex.div(complex.constant<a, NaN>, b) -> complex.constant<NaN, NaN>
-  // A NaN component does not always make both result components NaN: with
-  // range reduction, (NaN + 1.0i) / (0.0 + 0.0i) is NaN + infi. So this
-  // requires `nnan`.
+  // complex.div(complex.constant<NaN, NaN>, b) -> complex.constant<NaN, NaN>
+  // complex.div(complex.constant<NaN, x>, c) -> complex.constant<NaN, NaN>
+  // complex.div(complex.constant<x, NaN>, c) -> complex.constant<NaN, NaN>
+  // where x is finite and c is a non-zero constant. With range reduction,
+  // (NaN + 1.0i) / (0.0 + 0.0i) is NaN + infi, and an infinite x can give
+  // infinite components.
   ArrayAttr lhsArrayAttr = dyn_cast_if_present<ArrayAttr>(lhs);
-  if (lhsArrayAttr && lhsArrayAttr.size() == 2 &&
-      arith::bitEnumContainsAll(getFastmath(), arith::FastMathFlags::nnan)) {
+  ArrayAttr rhsArrayAttr = dyn_cast_if_present<ArrayAttr>(rhs);
+  if (lhsArrayAttr && lhsArrayAttr.size() == 2) {
     APFloat lhsReal = cast<FloatAttr>(lhsArrayAttr[0]).getValue();
     APFloat lhsImag = cast<FloatAttr>(lhsArrayAttr[1]).getValue();
-    if (lhsReal.isNaN() || lhsImag.isNaN()) {
+    bool isRhsNonZeroConstant =
+        rhsArrayAttr && rhsArrayAttr.size() == 2 &&
+        !(cast<FloatAttr>(rhsArrayAttr[0]).getValue().isZero() &&
+          cast<FloatAttr>(rhsArrayAttr[1]).getValue().isZero());
+    if ((lhsReal.isNaN() && lhsImag.isNaN()) ||
+        (isRhsNonZeroConstant && ((lhsReal.isNaN() && lhsImag.isFinite()) ||
+                                  (lhsImag.isNaN() && lhsReal.isFinite())))) {
       Attribute nanValue = lhsReal.isNaN() ? lhsArrayAttr[0] : lhsArrayAttr[1];
       return ArrayAttr::get(getContext(), {nanValue, nanValue});
     }
   }
 
-  ArrayAttr rhsArrayAttr = dyn_cast_if_present<ArrayAttr>(rhs);
   if (!rhsArrayAttr || rhsArrayAttr.size() != 2)
     return {};
 
