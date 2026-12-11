@@ -52,6 +52,50 @@ define i1 @fpext_constant_lossy(float %a) {
   ret i1 %cmp
 }
 
+define i1 @fpext_ppc_fp128_inexact(double %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_inexact(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext double [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT]], f0xBC5999999999999A3FB999999999999A
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext double %x to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, 0.1
+  ret i1 %cmp
+}
+
+define <2 x i1> @fpext_ppc_fp128_inexact_splat(<2 x double> %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_inexact_splat(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext <2 x double> [[X:%.*]] to <2 x ppc_fp128>
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt <2 x ppc_fp128> [[EXT]], splat (ppc_fp128 f0xBC5999999999999A3FB999999999999A)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+;
+  %ext = fpext <2 x double> %x to <2 x ppc_fp128>
+  %cmp = fcmp ogt <2 x ppc_fp128> %ext, splat (ppc_fp128 0.1)
+  ret <2 x i1> %cmp
+}
+
+define i1 @fpext_ppc_fp128_exact(double %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_exact(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq double [[X:%.*]], 5.000000e-01
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext double %x to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, 0.5
+  ret i1 %cmp
+}
+
+; 1 + 2^-60 is exactly representable in x86_fp80.
+define i1 @fpext_ppc_fp128_from_x86_fp80(x86_fp80 %x) {
+; CHECK-LABEL: @fpext_ppc_fp128_from_x86_fp80(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext x86_fp80 [[X:%.*]] to ppc_fp128
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq ppc_fp128 [[EXT]], f0x3C300000000000003FF0000000000000
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %ext = fpext x86_fp80 %x to ppc_fp128
+  %cmp = fcmp oeq ppc_fp128 %ext, 0xM3FF00000000000003C30000000000000
+  ret i1 %cmp
+}
+
 define i1 @fpext_constant_denorm(float %a) {
 ; CHECK-LABEL: @fpext_constant_denorm(
 ; CHECK-NEXT:    [[EXT:%.*]] = fpext float [[A:%.*]] to double
