@@ -2730,9 +2730,7 @@ MachineVerifier::visitMachineOperand(const MachineOperand *MO, unsigned MONum) {
     // FIXME: verify physreg earlyclobber uses as well, once all backends
     // are fixed.
     // Check that an early-clobber def does not clobber any untied input in the
-    // instruction. Skip those checks for physical registers, as it might be
-    // expected for the register to be clobbered. E.g. because the vreg was
-    // marked with undef/poison before regalloc.
+    // instruction.
     if (Reg.isVirtual() && MO->isEarlyClobber()) {
       for (const MachineOperand &UseMO : MI->all_uses()) {
         if (!UseMO.readsReg() || UseMO.getReg() != Reg)
