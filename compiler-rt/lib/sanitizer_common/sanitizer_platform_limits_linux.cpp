@@ -70,6 +70,10 @@ COMPILER_CHECK(struct_kernel_stat_sz == sizeof(struct stat));
 COMPILER_CHECK(struct_kernel_stat64_sz == sizeof(struct stat64));
 #endif
 
+#  if defined(STATX_TYPE)
+COMPILER_CHECK(struct_kernel_statx_sz == sizeof(struct statx));
+#  endif
+
 CHECK_TYPE_SIZE(io_event);
 CHECK_SIZE_AND_OFFSET(io_event, data);
 CHECK_SIZE_AND_OFFSET(io_event, obj);

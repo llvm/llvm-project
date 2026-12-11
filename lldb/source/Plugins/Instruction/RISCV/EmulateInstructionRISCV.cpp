@@ -13,6 +13,7 @@
 #include "Register/Common/RegisterInfo_riscv32.h"
 #include "Register/Common/RegisterInfo_riscv64.h"
 #include "Register/RegisterInfoInterface.h"
+#include "Utility/RISCV_DWARF_Registers.h"
 
 #include "lldb/Core/Address.h"
 #include "lldb/Core/PluginManager.h"
@@ -1857,6 +1858,9 @@ EmulateInstructionRISCV::GetRegisterInfo(RegisterKind reg_kind,
   const RegisterInfo *array = reg_info->GetRegisterInfo();
   const uint32_t length = reg_info->GetRegisterCount();
 
+  if (reg_kind == eRegisterKindDWARF)
+    return FindRegisterInfo(llvm::ArrayRef(array, length), reg_kind, reg_index);
+
   if (reg_index >= length || reg_kind != eRegisterKindLLDB)
     return {};
 
@@ -1901,20 +1905,23 @@ bool EmulateInstructionRISCV::SetInstruction(const Opcode &opcode,
 bool EmulateInstructionRISCV::CreateFunctionEntryUnwind(
     UnwindPlan &unwind_plan) {
   unwind_plan.Clear();
-  unwind_plan.SetRegisterKind(eRegisterKindLLDB);
+  // eRegisterKindLLDB numbers index this emulator's table, not the thread's.
+  unwind_plan.SetRegisterKind(eRegisterKindDWARF);
 
   UnwindPlan::Row row;
 
-  row.GetCFAValue().SetIsRegisterPlusOffset(gpr_sp_riscv, 0);
-  row.SetRegisterLocationToSame(gpr_ra_riscv, /*must_replace=*/false);
-  row.SetRegisterLocationToSame(gpr_fp_riscv, /*must_replace=*/false);
+  row.GetCFAValue().SetIsRegisterPlusOffset(riscv_dwarf::dwarf_gpr_sp, 0);
+  row.SetRegisterLocationToSame(riscv_dwarf::dwarf_gpr_ra,
+                                /*must_replace=*/false);
+  row.SetRegisterLocationToSame(riscv_dwarf::dwarf_gpr_fp,
+                                /*must_replace=*/false);
 
   unwind_plan.AppendRow(std::move(row));
   unwind_plan.SetSourceName("EmulateInstructionRISCV");
   unwind_plan.SetSourcedFromCompiler(eLazyBoolNo);
   unwind_plan.SetUnwindPlanValidAtAllInstructions(eLazyBoolYes);
   unwind_plan.SetUnwindPlanForSignalTrap(eLazyBoolNo);
-  unwind_plan.SetReturnAddressRegister(gpr_ra_riscv);
+  unwind_plan.SetReturnAddressRegister(riscv_dwarf::dwarf_gpr_ra);
   return true;
 }
 

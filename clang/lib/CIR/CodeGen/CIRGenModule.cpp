@@ -1072,10 +1072,12 @@ bool CIRGenModule::getCPUAndFeaturesAttributes(
              "feature string must start with '+' or '-'");
       return getTarget().isReadOnlyFeature(f.substr(1));
     });
-    llvm::sort(features);
-    attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
-        llvm::join(features, ",");
-    addedAttr = true;
+    if (!features.empty()) {
+      llvm::sort(features);
+      attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
+          llvm::join(features, ",");
+      addedAttr = true;
+    }
   }
   // TODO(cir): add metadata for AArch64 Function Multi Versioning.
   assert(!cir::MissingFeatures::opFuncMultiVersioning());
@@ -3458,7 +3460,14 @@ void CIRGenModule::setGVPropertiesAux(mlir::Operation *op,
                                       const NamedDecl *d) const {
   setGlobalVisibility(cast<cir::CIRGlobalValueInterface>(op), d);
   setDSOLocal(op);
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  setPartition(op);
+}
+
+void CIRGenModule::setPartition(mlir::Operation *op) const {
+  if (getCodeGenOpts().SymbolPartition.empty())
+    return;
+  if (auto globalValue = dyn_cast<cir::CIRGlobalValueInterface>(op))
+    globalValue.setSymbolPartition(getCodeGenOpts().SymbolPartition);
 }
 
 bool CIRGenModule::lookupRepresentativeDecl(StringRef mangledName,
@@ -3594,6 +3603,10 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   // Mirrors setLinkageForGV in CodeGenModule::SetFunctionAttributes.
   setLinkageForFunction(*this, func, funcDecl);
 
+  // Only a few attributes are set on declarations; these may later be
+  // overridden by a definition.
+  setGVProperties(func, funcDecl);
+
   // If we plan on emitting this inline builtin, we can't treat it as a builtin.
   if (funcDecl->isInlineBuiltinDeclaration()) {
     const FunctionDecl *fdBody;
@@ -3649,8 +3662,20 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     return;
   }
 
-  assert(!cir::MissingFeatures::opFuncArmStreamingAttr());
-  assert(!cir::MissingFeatures::opFuncArmNewAttr());
+  // Handle SME attributes that apply to function definitions, rather than to
+  // function prototypes.
+  if (decl->hasAttr<ArmLocallyStreamingAttr>())
+    f->setAttr(cir::CIRDialect::getAArch64PStateSMBodyAttrName(),
+               mlir::UnitAttr::get(&getMLIRContext()));
+
+  if (const auto *armNew = decl->getAttr<ArmNewAttr>()) {
+    if (armNew->isNewZA())
+      f->setAttr(cir::CIRDialect::getAArch64NewZAAttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+    if (armNew->isNewZT0())
+      f->setAttr(cir::CIRDialect::getAArch64NewZT0AttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+  }
   assert(!cir::MissingFeatures::hlsl());
 
   // Track whether we need to add the optnone attribute, starting with the

@@ -245,6 +245,17 @@ bool ModuleListProperties::SetEnableTypeSystemClike(bool new_value) {
       ePropertyEnableTypeSystemClike, new_value);
 }
 
+bool ModuleListProperties::GetTypeSystemClangThreadSafety() const {
+  const uint32_t idx = ePropertyTypeSystemClangThreadSafety;
+  return m_experimental_properties_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_experimental_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetTypeSystemClangThreadSafety(bool new_value) {
+  return m_experimental_properties_sp->SetPropertyAtIndex(
+      ePropertyTypeSystemClangThreadSafety, new_value);
+}
+
 SymbolDownload ModuleListProperties::GetSymbolAutoDownload() const {
   // Backward compatibility alias.
   if (GetPropertyAtIndexAs<bool>(ePropertyEnableBackgroundLookup, false))

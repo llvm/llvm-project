@@ -17,10 +17,9 @@
 
 namespace mlir {
 class ModuleOp;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTFUNCTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_FUNCTOSPIRV_FUNCTOSPIRVPASS_H

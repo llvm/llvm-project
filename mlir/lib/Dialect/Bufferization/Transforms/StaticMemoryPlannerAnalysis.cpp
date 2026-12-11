@@ -27,12 +27,8 @@
 
 #define DEBUG_TYPE "static-memory-planner"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_STATICMEMORYPLANNERANALYSISPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 

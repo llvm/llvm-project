@@ -31,10 +31,9 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SmallSet.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_CONVERTHLFIRTOFIR
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
+
 static llvm::cl::opt<bool> useFortranAssignOnly(
     "use-fortran-assign-only",
     llvm::cl::desc("Do not use _FortranAAssignSimple. Only _FortranAAssign"),

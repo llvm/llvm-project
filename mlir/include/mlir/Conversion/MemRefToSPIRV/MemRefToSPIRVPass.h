@@ -18,15 +18,16 @@
 
 namespace mlir {
 class ModuleOp;
+} // namespace mlir
 
 #define GEN_PASS_DECL_MAPMEMREFSTORAGECLASS
 #define GEN_PASS_DECL_CONVERTMEMREFTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Creates a pass to map numeric MemRef memory spaces to symbolic SPIR-V
 /// storage classes. The mapping is read from the command-line option.
 std::unique_ptr<OperationPass<>> createMapMemRefStorageClassPass();
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_MEMREFTOSPIRV_MEMREFTOSPIRVPASS_H

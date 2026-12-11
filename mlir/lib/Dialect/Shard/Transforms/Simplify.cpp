@@ -21,12 +21,11 @@
 #include <numeric>
 #include <type_traits>
 
-namespace mlir {
-namespace shard {
-
 #define GEN_PASS_DEF_SHARDSIMPLIFY
 #include "mlir/Dialect/Shard/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace shard {
 namespace {
 
 template <typename LhsOp, typename RhsOp>
@@ -231,6 +230,5 @@ struct ShardSimplifyPass : public impl::ShardSimplifyBase<ShardSimplifyPass> {
 };
 
 } // namespace
-
 } // namespace shard
 } // namespace mlir
