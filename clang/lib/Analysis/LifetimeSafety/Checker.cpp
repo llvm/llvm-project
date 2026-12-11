@@ -316,14 +316,31 @@ public:
           const Expr *MovedExpr = nullptr;
           if (auto *ME = MovedLoans.getMovedLoans(EF).lookup(HeldLoanID))
             MovedExpr = *ME;
-          // Skip if we already have a dominating causing fact.
-          if (CurWarning.CausingFactDominatesExpiry)
+          auto MergeMovedExpr = [&] {
+            if (MovedExpr &&
+                (!CurWarning.MovedExpr ||
+                 MovedExpr->getExprLoc() < CurWarning.MovedExpr->getExprLoc()))
+              CurWarning.MovedExpr = MovedExpr;
+          };
+          bool SameCausingFact = !CurWarning.InvalidatedByExpr &&
+                                 CurWarning.CausingFact == LiveInfo.CausingFact;
+          // Skip if we already have a dominating causing fact, except to merge
+          // moved-loan evidence for the same causing fact across multiple
+          // expiry points (e.g. separate return paths), matching
+          // MovedLoansAnalysis's may-move join policy.
+          if (CurWarning.CausingFactDominatesExpiry) {
+            if (SameCausingFact)
+              MergeMovedExpr();
             continue;
+          }
           if (causingFactDominatesExpiry(LiveInfo.Kind))
             CurWarning.CausingFactDominatesExpiry = true;
           CurWarning.CausingFact = LiveInfo.CausingFact;
           CurWarning.ExpiryLoc = EF->getExpiryLoc();
-          CurWarning.MovedExpr = MovedExpr;
+          if (SameCausingFact)
+            MergeMovedExpr();
+          else
+            CurWarning.MovedExpr = MovedExpr;
           CurWarning.InvalidatedByExpr = nullptr;
         }
       }

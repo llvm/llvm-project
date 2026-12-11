@@ -513,3 +513,59 @@ template <class T> struct WithField {
 WithField<int> with_field; // escape-note {{in instantiation of member function}} \
                            // escape-note {{in instantiation of template class}}
 } // namespace GH236616
+
+namespace MovedAcrossMultipleReturns {
+struct Node {
+  const std::string& name() const [[clang::lifetimebound]];
+};
+
+struct Registry {
+  std::map<std::string_view, Node*> by_name_; // expected-note 3 {{this field dangles}}
+  std::vector<std::unique_ptr<Node>> storage_;
+
+  bool early_return_then_move(std::unique_ptr<Node> node, bool duplicate) {
+    by_name_.emplace(node->name(), node.get()); // expected-warning-re {{stack memory associated with parameter 'node' may escape to the field 'by_name_' which will dangle. {{.*}} may have been moved}} \
+                                                // expected-note {{aliases the storage of parameter 'node'}} \
+                                                // expected-note {{aliases the storage of parameter 'node'}}
+    if (duplicate)
+      return false;
+    storage_.push_back(std::move(node)); // expected-note {{potentially moved here}}
+    return true;
+  }
+
+  bool move_then_early_return(std::unique_ptr<Node> node, bool duplicate) {
+    by_name_.emplace(node->name(), node.get()); // expected-warning-re {{stack memory associated with parameter 'node' may escape to the field 'by_name_' which will dangle. {{.*}} may have been moved}} \
+                                                // expected-note {{aliases the storage of parameter 'node'}} \
+                                                // expected-note {{aliases the storage of parameter 'node'}}
+    if (!duplicate) {
+      storage_.push_back(std::move(node)); // expected-note {{potentially moved here}}
+      return true;
+    }
+    return false;
+  }
+
+  bool two_moves_picks_earliest(std::unique_ptr<Node> node, bool cond) {
+    by_name_.emplace(node->name(), node.get()); // expected-warning-re {{stack memory associated with parameter 'node' may escape to the field 'by_name_' which will dangle. {{.*}} may have been moved}} \
+                                                // expected-note {{aliases the storage of parameter 'node'}} \
+                                                // expected-note {{aliases the storage of parameter 'node'}}
+    if (cond) {
+      storage_.push_back(std::move(node)); // expected-note {{potentially moved here}}
+      return true;
+    }
+    storage_.push_back(std::move(node));
+    return false;
+  }
+
+  std::string_view distinct_causing_fact_stays_unmoved(std::unique_ptr<Node> node,
+                                                       bool cond) {
+    std::string_view sv = node->name(); // expected-warning {{stack memory associated with parameter 'node' is returned}} \
+                                        // expected-note {{aliases the storage of parameter 'node'}} \
+                                        // expected-note {{aliases the storage of parameter 'node'}}
+    if (cond)
+      return sv; // expected-note {{returned here}}
+    by_name_.emplace(sv, node.get());
+    storage_.push_back(std::move(node));
+    return "";
+  }
+};
+} // namespace MovedAcrossMultipleReturns
