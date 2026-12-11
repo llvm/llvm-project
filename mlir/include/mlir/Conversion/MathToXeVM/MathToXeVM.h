@@ -9,7 +9,6 @@
 #define MLIR_CONVERSION_MATHTOXEVM_MATHTOXEVM_H_
 
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
 #include "mlir/IR/PatternMatch.h"
 #include <memory>
 
