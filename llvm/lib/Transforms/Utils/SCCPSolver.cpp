@@ -1763,10 +1763,6 @@ void SCCPInstVisitor::visitFreezeInst(FreezeInst &I) {
     }
   }
 
-  if (SCCPSolver::isConstant(V0State) &&
-      isGuaranteedNotToBeUndefOrPoison(getConstant(V0State, I.getType())))
-    return (void)markConstant(IV, &I, getConstant(V0State, I.getType()));
-
   markOverdefined(&I);
 }
 
