@@ -593,6 +593,13 @@ public:
   /// prove either fact.
   std::optional<bool> getKnownSign(Value *V, bool StrictlyNegative);
 
+  /// Given a predicate \p Holds, determines whether it holds and whether it
+  /// needs to equate two reads of a value that may be undef.
+  ///
+  /// \returns std::nullopt if \p Holds is false, FactStability::PerRead if it
+  /// only holds by equating such reads, and FactStability::EveryRead otherwise.
+  std::optional<FactStability> holdsFor(function_ref<bool()> Holds);
+
   /// Given \p A \p Pred \p B and its \p Stability, adds it to the system.
   ///
   /// If \p Stability is FactStability::PerRead, non-constant rewrites skip the
@@ -674,6 +681,14 @@ struct OffsetResult {
   }
 };
 } // namespace
+
+/// Given the stabilities \p A and \p B of two facts, determines the stability
+/// of a fact derived from both.
+///
+/// \returns FactStability::PerRead if either is, else FactStability::EveryRead.
+static FactStability weakest(FactStability A, FactStability B) {
+  return A == FactStability::PerRead ? A : B;
+}
 
 // Try to collect variable and constant offsets for \p GEP, partly traversing
 // nested GEPs. Returns an OffsetResult with nullptr as BasePtr of collecting
@@ -1504,6 +1519,19 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
   return std::nullopt;
 }
 
+std::optional<FactStability>
+ConstraintInfo::holdsFor(function_ref<bool()> Holds) {
+  {
+    auto StableCancellationScope =
+        requireStableCancellation(/*RewrittenInst=*/nullptr);
+    if (Holds())
+      return FactStability::EveryRead;
+  }
+  if (Holds())
+    return FactStability::PerRead;
+  return std::nullopt;
+}
+
 SmallVector<DecompEntry, 3> ConstraintInfo::getDecomposedVars(Value *V,
                                                               bool IsSigned) {
   return decompose(V->stripPointerCastsSameRepresentation(), *this, IsSigned,
@@ -1543,47 +1571,49 @@ void ConstraintInfo::transferToOtherSystem(
   // FIXME: This currently depends on the order we add facts. Ideally we
   // would first add all known facts and only then try to add additional
   // facts.
+  auto AddFactsIf = [&](function_ref<bool()> Holds,
+                        ArrayRef<ConditionTy> Facts) {
+    if (auto HoldStability = holdsFor(Holds))
+      for (const ConditionTy &F : Facts)
+        addFact(F.Pred, F.Op0, F.Op1, NumIn, NumOut, DFSInStack,
+                weakest(Stability, *HoldStability));
+  };
+  Type *Ty = B->getType();
+  Constant *Zero = ConstantInt::get(Ty, 0);
   switch (Pred) {
   default:
     break;
   case CmpInst::ICMP_ULT:
   case CmpInst::ICMP_ULE:
     //  If B is a signed positive constant, then A >=s 0 and A <s (or <=s) B.
-    if (isKnownNonNegative(B)) {
-      addFact(CmpInst::ICMP_SGE, A, ConstantInt::get(B->getType(), 0), NumIn,
-              NumOut, DFSInStack, Stability);
-      addFact(ICmpInst::getSignedPredicate(Pred), A, B, NumIn, NumOut,
-              DFSInStack, Stability);
-    }
+    AddFactsIf([&] { return isKnownNonNegative(B); },
+               {{CmpInst::ICMP_SGE, A, Zero},
+                {ICmpInst::getSignedPredicate(Pred), A, B}});
     break;
   case CmpInst::ICMP_UGE:
   case CmpInst::ICMP_UGT:
     //  If A is a signed positive constant, then B >=s 0 and A >s (or >=s) B.
-    if (isKnownNonNegative(A)) {
-      addFact(CmpInst::ICMP_SGE, B, ConstantInt::get(B->getType(), 0), NumIn,
-              NumOut, DFSInStack, Stability);
-      addFact(ICmpInst::getSignedPredicate(Pred), A, B, NumIn, NumOut,
-              DFSInStack, Stability);
-    }
+    AddFactsIf([&] { return isKnownNonNegative(A); },
+               {{CmpInst::ICMP_SGE, B, Zero},
+                {ICmpInst::getSignedPredicate(Pred), A, B}});
     break;
   case CmpInst::ICMP_SLT:
   case CmpInst::ICMP_SLE:
-    if (isKnownNonNegative(A))
-      addFact(ICmpInst::getUnsignedPredicate(Pred), A, B, NumIn, NumOut,
-              DFSInStack, Stability);
+    AddFactsIf([&] { return isKnownNonNegative(A); },
+               {{ICmpInst::getUnsignedPredicate(Pred), A, B}});
     break;
-  case CmpInst::ICMP_SGT: {
-    if (doesHold(CmpInst::ICMP_SGE, B, Constant::getAllOnesValue(B->getType())))
-      addFact(CmpInst::ICMP_UGE, A, ConstantInt::get(B->getType(), 0), NumIn,
-              NumOut, DFSInStack, Stability);
-    if (isKnownNonNegative(B))
-      addFact(CmpInst::ICMP_UGT, A, B, NumIn, NumOut, DFSInStack, Stability);
-
+  case CmpInst::ICMP_SGT:
+    AddFactsIf(
+        [&] {
+          return doesHold(CmpInst::ICMP_SGE, B, Constant::getAllOnesValue(Ty));
+        },
+        {{CmpInst::ICMP_UGE, A, Zero}});
+    AddFactsIf([&] { return isKnownNonNegative(B); },
+               {{CmpInst::ICMP_UGT, A, B}});
     break;
-  }
   case CmpInst::ICMP_SGE:
-    if (isKnownNonNegative(B))
-      addFact(CmpInst::ICMP_UGE, A, B, NumIn, NumOut, DFSInStack, Stability);
+    AddFactsIf([&] { return isKnownNonNegative(B); },
+               {{CmpInst::ICMP_UGE, A, B}});
     break;
   }
 }
@@ -2920,7 +2950,8 @@ void ConstraintInfo::tightenBoundUsingNe(
     CmpInst::Predicate LEPred =
         IsSigned ? CmpInst::ICMP_SLE : CmpInst::ICMP_ULE;
     for (CmpInst::Predicate NonStrict : {GEPred, LEPred}) {
-      if (!doesHold(NonStrict, A, B))
+      auto HoldStability = holdsFor([&] { return doesHold(NonStrict, A, B); });
+      if (!HoldStability)
         continue;
       CmpInst::Predicate Strict = CmpInst::getStrictPredicate(NonStrict);
       LLVM_DEBUG(dbgs() << "Tightening '";
@@ -2928,7 +2959,8 @@ void ConstraintInfo::tightenBoundUsingNe(
                  dumpUnpackedICmp(dbgs(), Strict, A, B);
                  dbgs() << "' using inequality\n");
       addFactImpl(Strict, A, B, NumIn, NumOut, DFSInStack,
-                  /*ForceSignedSystem=*/false, Stability);
+                  /*ForceSignedSystem=*/false,
+                  weakest(Stability, *HoldStability));
       break;
     }
   }
@@ -3228,16 +3260,22 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
           // The operands also have the same sign: if one of them is known to
           // be non-negative (or negative), so is the other.
           if (A->getType()->isIntegerTy()) {
-            std::optional<bool> ASign =
-                Info.getKnownSign(A, /*StrictlyNegative=*/true);
-            std::optional<bool> BSign =
-                Info.getKnownSign(B, /*StrictlyNegative=*/true);
+            auto KnownSigns = [&] {
+              return std::pair(Info.getKnownSign(A, /*StrictlyNegative=*/true),
+                               Info.getKnownSign(B, /*StrictlyNegative=*/true));
+            };
+            auto Signs = KnownSigns();
+            auto [ASign, BSign] = Signs;
             if (ASign.has_value() != BSign.has_value()) {
               bool IsNegative = ASign ? *ASign : *BSign;
               Value *OtherOp = ASign ? B : A;
+              FactStability SignStability =
+                  Info.holdsFor([&] { return KnownSigns() == Signs; })
+                      .value_or(FactStability::PerRead);
               Info.addFact(IsNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SGE,
                            OtherOp, Constant::getNullValue(A->getType()),
-                           CB.NumIn, CB.NumOut, DFSInStack, Stability);
+                           CB.NumIn, CB.NumOut, DFSInStack,
+                           weakest(Stability, SignStability));
             }
           }
         } else {
