@@ -85,6 +85,7 @@
 ; GCN-O0-NEXT:       remove-redundant-debug-values
 ; GCN-O0-NEXT:       fixup-statepoint-caller-saved
 ; GCN-O0-NEXT:       prolog-epilog
+; GCN-O0-NEXT:       si-mark-return-address-live
 ; GCN-O0-NEXT:       post-ra-pseudos
 ; GCN-O0-NEXT:       si-post-ra-bundler
 ; GCN-O0-NEXT:       fentry-insert
@@ -263,6 +264,7 @@
 ; GCN-O2-NEXT:       postra-machine-sink
 ; GCN-O2-NEXT:       shrink-wrap
 ; GCN-O2-NEXT:       prolog-epilog
+; GCN-O2-NEXT:       si-mark-return-address-live
 ; GCN-O2-NEXT:       machine-latecleanup
 ; GCN-O2-NEXT:       branch-folder
 ; GCN-O2-NEXT:       tailduplication
@@ -454,6 +456,7 @@
 ; GCN-O3-NEXT:       postra-machine-sink
 ; GCN-O3-NEXT:       shrink-wrap
 ; GCN-O3-NEXT:       prolog-epilog
+; GCN-O3-NEXT:       si-mark-return-address-live
 ; GCN-O3-NEXT:       machine-latecleanup
 ; GCN-O3-NEXT:       branch-folder
 ; GCN-O3-NEXT:       tailduplication

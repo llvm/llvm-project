@@ -4116,25 +4116,36 @@ bool SIRegisterInfo::opCanUseLiteralConstant(unsigned OpType) const {
          OpType <= AMDGPU::OPERAND_REG_IMM_LAST;
 }
 
-/// Returns a lowest register that is not used at any point in the function.
-///        If all registers are used, then this function will return
-///         AMDGPU::NoRegister. If \p ReserveHighestRegister = true, then return
-///         highest unused register.
-MCRegister SIRegisterInfo::findUnusedRegister(
-    const MachineRegisterInfo &MRI, const TargetRegisterClass *RC,
-    const MachineFunction &MF, bool ReserveHighestRegister) const {
-  // Never offer VCC as an unused register.
-  auto isVCC = [](MCRegister Reg) {
-    return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI;
+MCRegister SIRegisterInfo::findUnusedRegister(const MachineRegisterInfo &MRI,
+                                              const TargetRegisterClass *RC,
+                                              const MachineFunction &MF,
+                                              bool ReserveHighestRegister,
+                                              bool ExcludeCalleeSaved) const {
+  const MCPhysReg *CalleeSaved =
+      ExcludeCalleeSaved ? MRI.getCalleeSavedRegs() : nullptr;
+  MCRegister ReturnAddr;
+  if (ExcludeCalleeSaved &&
+      !MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction())
+    ReturnAddr = getReturnAddressReg(MF);
+  auto IsAvailable = [&](MCRegister Reg) {
+    if (!MRI.isAllocatable(Reg) || MRI.isPhysRegUsed(Reg) ||
+        Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI)
+      return false;
+    if (ReturnAddr && regsOverlap(Reg, ReturnAddr))
+      return false;
+    for (const MCPhysReg *CSR = CalleeSaved; CSR && *CSR; ++CSR)
+      if (regsOverlap(Reg, *CSR))
+        return false;
+    return true;
   };
 
   if (ReserveHighestRegister) {
     for (MCRegister Reg : reverse(*RC))
-      if (MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg))
+      if (IsAvailable(Reg))
         return Reg;
   } else {
     for (MCRegister Reg : *RC)
-      if (MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg))
+      if (IsAvailable(Reg))
         return Reg;
   }
   return MCRegister();

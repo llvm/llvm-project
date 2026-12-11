@@ -271,6 +271,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "SIInsertWaitcnts.cpp",
     "SIInstrInfo.cpp",
     "SILateBranchLowering.cpp",
+    "SIMarkReturnAddressLive.cpp",
     "SILoadStoreOptimizer.cpp",
     "SILowerControlFlow.cpp",
     "SILowerI1Copies.cpp",
