@@ -54,7 +54,6 @@ add_llvm_target(PISACodeGen
   PISATargetMachine.cpp
   PISAUtils.cpp
   PISAVerifier.cpp
-  PISAVerifyTypes.cpp
 
   LINK_COMPONENTS
   Analysis

@@ -3759,7 +3759,7 @@ bool TypeSystemClang::HasPointerAuthQualifier(
   return GetCanonicalQualType(type).getPointerAuth().isPresent();
 }
 
-std::optional<uint32_t> TypeSystemClang::GetTargetAddressSpace(
+std::optional<lldb::addr_space_t> TypeSystemClang::GetTargetAddressSpace(
     lldb::opaque_compiler_type_t type) const {
   if (!type)
     return std::nullopt;
@@ -3851,10 +3851,10 @@ bool TypeSystemClang::GetCompleteType(lldb::opaque_compiler_type_t type) {
   return GetCompleteQualType(&getASTContext(), GetQualType(type));
 }
 
-ConstString TypeSystemClang::GetTypeName(lldb::opaque_compiler_type_t type,
+std::string TypeSystemClang::GetTypeName(lldb::opaque_compiler_type_t type,
                                          bool base_only) {
   if (!type)
-    return ConstString();
+    return {};
 
   clang::QualType qual_type(GetQualType(type));
 
@@ -3871,22 +3871,22 @@ ConstString TypeSystemClang::GetTypeName(lldb::opaque_compiler_type_t type,
   // For a typedef just return the qualified name.
   if (const auto *typedef_type = qual_type->getAs<clang::TypedefType>()) {
     const clang::TypedefNameDecl *typedef_decl = typedef_type->getDecl();
-    return ConstString(GetTypeNameForDecl(typedef_decl));
+    return GetTypeNameForDecl(typedef_decl);
   }
 
   // For consistency, this follows the same code path that clang uses to emit
   // debug info. This also handles when we don't want any scopes preceding the
   // name.
   if (auto *named_decl = qual_type->getAsTagDecl())
-    return ConstString(GetTypeNameForDecl(named_decl, !base_only));
+    return GetTypeNameForDecl(named_decl, !base_only);
 
-  return ConstString(qual_type.getAsString(GetTypePrintingPolicy()));
+  return qual_type.getAsString(GetTypePrintingPolicy());
 }
 
-ConstString
+std::string
 TypeSystemClang::GetDisplayTypeName(lldb::opaque_compiler_type_t type) {
   if (!type)
-    return ConstString();
+    return {};
 
   clang::QualType qual_type(GetQualType(type));
   clang::PrintingPolicy printing_policy(getASTContext().getPrintingPolicy());
@@ -3895,7 +3895,7 @@ TypeSystemClang::GetDisplayTypeName(lldb::opaque_compiler_type_t type) {
   printing_policy.SuppressUnwrittenScope = true;
   printing_policy.SuppressInlineNamespace =
       llvm::to_underlying(PrintingPolicy::SuppressInlineNamespaceMode::All);
-  return ConstString(qual_type.getAsString(printing_policy));
+  return qual_type.getAsString(printing_policy);
 }
 
 uint32_t
@@ -4724,15 +4724,33 @@ TypeSystemClang::AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
   return CompilerType();
 }
 
-CompilerType
+llvm::Expected<CompilerType>
 TypeSystemClang::AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
-                                         uint32_t address_space) {
-  assert(type);
-  assert(address_space <= clang::Qualifiers::MaxAddressSpace);
+                                         lldb::addr_space_t address_space) {
+  if (!type)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid compiler type");
+  // In Clang's AST, address spaces qualify the pointee type, not the pointer.
   clang::QualType qual_type = GetQualType(type);
-  auto lang_as = static_cast<clang::LangAS>(address_space);
-  if (lang_as == clang::LangAS::Default || qual_type.hasAddressSpace())
+  if (address_space == LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+    if (qual_type.hasAddressSpace())
+      return GetType(getASTContext().removeAddrSpaceQualType(qual_type));
     return GetType(qual_type);
+  }
+  constexpr lldb::addr_space_t max_target_as =
+      clang::Qualifiers::MaxAddressSpace -
+      static_cast<unsigned>(clang::LangAS::FirstTargetAddressSpace);
+  if (address_space > max_target_as)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid address space %" PRIu64,
+                                   address_space);
+  clang::LangAS lang_as =
+      clang::getLangASFromTargetAS(static_cast<unsigned>(address_space));
+  if (qual_type.hasAddressSpace()) {
+    if (qual_type.getAddressSpace() == lang_as)
+      return GetType(qual_type);
+    qual_type = getASTContext().removeAddrSpaceQualType(qual_type);
+  }
   return GetType(getASTContext().getAddrSpaceQualType(qual_type, lang_as));
 }
 
@@ -4893,9 +4911,8 @@ TypeSystemClang::GetBitSize(lldb::opaque_compiler_type_t type,
                             ExecutionContextScope *exe_scope) {
   const bool base_name_only = true;
   if (!GetCompleteType(type))
-    return llvm::createStringError(
-        "could not complete type %s",
-        GetTypeName(type, base_name_only).AsCString(""));
+    return llvm::createStringErrorV("could not complete type {0}",
+                                    GetTypeName(type, base_name_only));
 
   clang::QualType qual_type(GetCanonicalQualType(type));
   const clang::Type::TypeClass type_class = qual_type->getTypeClass();
@@ -4921,9 +4938,8 @@ TypeSystemClang::GetBitSize(lldb::opaque_compiler_type_t type,
       return bit_size;
   }
 
-  return llvm::createStringError(
-      "could not get size of type %s",
-      GetTypeName(type, base_name_only).AsCString(""));
+  return llvm::createStringErrorV("could not get size of type {0}",
+                                  GetTypeName(type, base_name_only));
 }
 
 std::optional<uint64_t>
@@ -5493,8 +5509,8 @@ TypeSystemClang::GetNumChildren(lldb::opaque_compiler_type_t type,
       num_children += std::distance(record_decl->field_begin(),
                                record_decl->field_end());
     } else
-      return llvm::createStringError(
-          "incomplete type \"" + GetDisplayTypeName(type).GetString() + "\"");
+      return llvm::createStringError("incomplete type \"" +
+                                     GetDisplayTypeName(type) + "\"");
     break;
   case clang::Type::ObjCObject:
   case clang::Type::ObjCInterface:
@@ -5591,8 +5607,8 @@ TypeSystemClang::GetNumChildren(lldb::opaque_compiler_type_t type,
   return num_children;
 }
 
-CompilerType TypeSystemClang::GetBuiltinTypeByName(ConstString name) {
-  StringRef name_ref = name.GetStringRef();
+CompilerType TypeSystemClang::GetBuiltinTypeByName(llvm::StringRef name) {
+  StringRef name_ref = name;
   // We compile the regex only the type name fulfills certain
   // necessary conditions. Otherwise we do not bother.
   if (name_ref.consume_front("unsigned _BitInt(") ||
@@ -5604,8 +5620,8 @@ CompilerType TypeSystemClang::GetBuiltinTypeByName(ConstString name) {
     if (!name_ref.consume_front(")"))
       return {};
 
-    return GetType(getASTContext().getBitIntType(
-        name.GetStringRef().starts_with("unsigned"), bit_size));
+    return GetType(
+        getASTContext().getBitIntType(name.starts_with("unsigned"), bit_size));
   }
   return GetBasicType(GetBasicTypeEnumeration(name));
 }
@@ -5689,8 +5705,7 @@ TypeSystemClang::GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) {
 
 void TypeSystemClang::ForEachEnumerator(
     lldb::opaque_compiler_type_t type,
-    std::function<bool(const CompilerType &integer_type,
-                       ConstString name,
+    std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                        const llvm::APSInt &value)> const &callback) {
   const clang::EnumType *enum_type =
       llvm::dyn_cast<clang::EnumType>(GetCanonicalQualType(type));
@@ -5704,8 +5719,8 @@ void TypeSystemClang::ForEachEnumerator(
       for (enum_pos = enum_decl->enumerator_begin(),
           enum_end_pos = enum_decl->enumerator_end();
            enum_pos != enum_end_pos; ++enum_pos) {
-        ConstString name(enum_pos->getNameAsString());
-        if (!callback(integer_type, name, enum_pos->getInitVal()))
+        if (!callback(integer_type, enum_pos->getName(),
+                      enum_pos->getInitVal()))
           break;
       }
     }
@@ -9142,13 +9157,6 @@ void TypeSystemClang::CompleteObjCInterfaceDecl(
   }
 }
 
-npdb::PdbAstBuilder *TypeSystemClang::GetNativePDBParser() {
-  if (!m_native_pdb_ast_parser_up)
-    m_native_pdb_ast_parser_up =
-        std::make_unique<npdb::PdbAstBuilderClang>(*this);
-  return m_native_pdb_ast_parser_up.get();
-}
-
 bool TypeSystemClang::LayoutRecordType(
     const clang::RecordDecl *record_decl, uint64_t &bit_size,
     uint64_t &alignment,
@@ -9161,8 +9169,10 @@ bool TypeSystemClang::LayoutRecordType(
   if (auto *dwarf_ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
           GetSymbolFileParser<DWARFASTParser>()))
     importer = &dwarf_ast_parser->GetClangASTImporter();
-  if (!importer && m_native_pdb_ast_parser_up)
-    importer = &m_native_pdb_ast_parser_up->GetClangASTImporter();
+  else if (auto *pdb_ast_builder =
+               llvm::dyn_cast_or_null<npdb::PdbAstBuilderClang>(
+                   GetSymbolFileParser<npdb::PdbAstBuilder>()))
+    importer = &pdb_ast_builder->GetClangASTImporter();
   if (!importer)
     return false;
 
@@ -9172,17 +9182,17 @@ bool TypeSystemClang::LayoutRecordType(
 
 // CompilerDecl override functions
 
-ConstString TypeSystemClang::DeclGetName(void *opaque_decl) {
+std::string TypeSystemClang::DeclGetName(void *opaque_decl) {
   if (opaque_decl) {
     clang::NamedDecl *nd =
         llvm::dyn_cast<NamedDecl>((clang::Decl *)opaque_decl);
     if (nd != nullptr)
-      return ConstString(GetTypeNameForDecl(nd, /*qualified=*/false));
+      return GetTypeNameForDecl(nd, /*qualified=*/false);
   }
-  return ConstString();
+  return {};
 }
 
-static ConstString
+static std::string
 ExtractMangledNameFromFunctionCallLabel(llvm::StringRef label) {
   auto label_or_err = FunctionCallLabel::fromString(label);
   if (!label_or_err) {
@@ -9192,12 +9202,12 @@ ExtractMangledNameFromFunctionCallLabel(llvm::StringRef label) {
 
   llvm::StringRef mangled = label_or_err->lookup_name;
   if (Mangled::IsMangledName(mangled))
-    return ConstString(mangled);
+    return mangled.str();
 
   return {};
 }
 
-ConstString TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
+std::string TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
   clang::NamedDecl *nd = llvm::dyn_cast_or_null<clang::NamedDecl>(
       static_cast<clang::Decl *>(opaque_decl));
 
@@ -9210,10 +9220,12 @@ ConstString TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
 
   // We have an LLDB FunctionCallLabel instead of an ordinary mangled name.
   // Extract the mangled name out of this label.
-  if (const auto *label = nd->getAttr<AsmLabelAttr>())
-    if (ConstString mangled =
-            ExtractMangledNameFromFunctionCallLabel(label->getLabel()))
+  if (const auto *label = nd->getAttr<AsmLabelAttr>()) {
+    std::string mangled =
+        ExtractMangledNameFromFunctionCallLabel(label->getLabel());
+    if (!mangled.empty())
       return mangled;
+  }
 
   llvm::SmallVector<char, 1024> buf;
   llvm::raw_svector_ostream llvm_ostrm(buf);
@@ -9232,7 +9244,7 @@ ConstString TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
   }
 
   if (buf.size() > 0)
-    return ConstString(buf.data(), buf.size());
+    return std::string(buf.data(), buf.size());
 
   return {};
 }
@@ -9302,15 +9314,15 @@ InsertCompilerContext(TypeSystemClang *ts, clang::DeclContext *decl_ctx,
     return; // Stop at the translation unit.
   const CompilerContextKind compiler_kind =
       GetCompilerKind(clang_kind, decl_ctx);
-  ConstString decl_ctx_name = ts->DeclContextGetName(decl_ctx);
-  context.push_back({compiler_kind, decl_ctx_name});
+  context.push_back(
+      {compiler_kind, ConstString(ts->DeclContextGetName(decl_ctx))});
 }
 
 std::vector<lldb_private::CompilerContext>
 TypeSystemClang::DeclGetCompilerContext(void *opaque_decl) {
   std::vector<lldb_private::CompilerContext> context;
-  ConstString decl_name = DeclGetName(opaque_decl);
-  if (decl_name) {
+  std::string decl_name = DeclGetName(opaque_decl);
+  if (!decl_name.empty()) {
     clang::Decl *decl = (clang::Decl *)opaque_decl;
     // Add the entire decl context first
     clang::DeclContext *decl_ctx = decl->getDeclContext();
@@ -9318,7 +9330,7 @@ TypeSystemClang::DeclGetCompilerContext(void *opaque_decl) {
     // Now add the decl information
     auto compiler_kind =
         GetCompilerKind(decl->getKind(), dyn_cast<DeclContext>(decl));
-    context.push_back({compiler_kind, decl_name});
+    context.push_back({compiler_kind, ConstString(decl_name)});
   }
   return context;
 }
@@ -9359,8 +9371,33 @@ Scalar TypeSystemClang::DeclGetConstantValue(void *opaque_decl) {
 // CompilerDeclContext functions
 
 std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
-    void *opaque_decl_ctx, ConstString name, const bool ignore_using_decls) {
+    void *opaque_decl_ctx, llvm::StringRef name, const bool ignore_using_decls,
+    CompilerContextKind kinds) {
+  // Helper function to match NamedDecls of requested kinds.
+  auto matches = [&](clang::NamedDecl *nd) {
+    IdentifierInfo *ii = nd->getIdentifier();
+    if (ii == nullptr || ii->getName() != name)
+      return false;
+    if (kinds == CompilerContextKind::Invalid)
+      return true;
+    CompilerContextKind kind =
+        GetCompilerKind(nd->getKind(), llvm::dyn_cast<clang::DeclContext>(nd));
+    return (kind & kinds) != CompilerContextKind::Invalid;
+  };
+
   std::vector<CompilerDecl> found_decls;
+  // Helper function that checks the canonical type to see if the found type
+  // has already been added, e.g. in case of typedefs of the same name.
+  llvm::SmallDenseSet<clang::QualType> found_types;
+  auto add_found_decl = [&](clang::NamedDecl *nd) {
+    if (auto *td = llvm::dyn_cast<clang::TypeDecl>(nd)) {
+      if (!found_types.insert(getASTContext().getCanonicalTypeDeclType(td))
+               .second)
+        return;
+    }
+    found_decls.push_back(GetCompilerDecl(nd));
+  };
+
   SymbolFile *symbol_file = GetSymbolFile();
   if (opaque_decl_ctx && symbol_file) {
     DeclContext *root_decl_ctx = (DeclContext *)opaque_decl_ctx;
@@ -9372,8 +9409,8 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
          decl_context = decl_context->getParent()) {
       search_queue.insert(std::make_pair(decl_context, decl_context));
 
-      for (auto it = search_queue.find(decl_context); it != search_queue.end();
-           it++) {
+      for (auto it = search_queue.lower_bound(decl_context);
+           it != search_queue.end() && it->first == decl_context; ++it) {
         if (!searched.insert(it->second).second)
           continue;
         symbol_file->ParseDeclsForContext(
@@ -9396,16 +9433,14 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
               clang::Decl *target = usd->getTargetDecl();
               if (clang::NamedDecl *nd =
                       llvm::dyn_cast<clang::NamedDecl>(target)) {
-                IdentifierInfo *ii = nd->getIdentifier();
-                if (ii != nullptr && ii->getName() == name.AsCString(nullptr))
-                  found_decls.push_back(GetCompilerDecl(nd));
+                if (matches(nd))
+                  add_found_decl(nd);
               }
             }
           } else if (clang::NamedDecl *nd =
                          llvm::dyn_cast<clang::NamedDecl>(child)) {
-            IdentifierInfo *ii = nd->getIdentifier();
-            if (ii != nullptr && ii->getName() == name.AsCString(nullptr))
-              found_decls.push_back(GetCompilerDecl(nd));
+            if (matches(nd))
+              add_found_decl(nd);
           }
         }
       }
@@ -9536,7 +9571,7 @@ uint32_t TypeSystemClang::CountDeclLevels(clang::DeclContext *frame_decl_ctx,
   return LLDB_INVALID_DECL_LEVEL;
 }
 
-ConstString TypeSystemClang::DeclContextGetName(void *opaque_decl_ctx) {
+std::string TypeSystemClang::DeclContextGetName(void *opaque_decl_ctx) {
   if (opaque_decl_ctx) {
     clang::NamedDecl *named_decl =
         llvm::dyn_cast<clang::NamedDecl>((clang::DeclContext *)opaque_decl_ctx);
@@ -9546,21 +9581,21 @@ ConstString TypeSystemClang::DeclContextGetName(void *opaque_decl_ctx) {
       auto policy = GetTypePrintingPolicy();
       policy.AlwaysIncludeTypeForTemplateArgument = true;
       named_decl->getNameForDiagnostic(stream, policy, /*qualified=*/false);
-      return ConstString(name);
+      return name;
     }
   }
-  return ConstString();
+  return {};
 }
 
-ConstString
+std::string
 TypeSystemClang::DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) {
   if (opaque_decl_ctx) {
     clang::NamedDecl *named_decl =
         llvm::dyn_cast<clang::NamedDecl>((clang::DeclContext *)opaque_decl_ctx);
     if (named_decl)
-      return ConstString(GetTypeNameForDecl(named_decl));
+      return GetTypeNameForDecl(named_decl);
   }
-  return ConstString();
+  return {};
 }
 
 bool TypeSystemClang::DeclContextIsClassMethod(void *opaque_decl_ctx) {

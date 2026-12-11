@@ -21,12 +21,8 @@
 #include "llvm/ADT/StringExtras.h"
 #include <optional>
 
-namespace mlir {
-namespace spirv {
 #define GEN_PASS_DEF_SPIRVUPDATEVCEPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-} // namespace spirv
-} // namespace mlir
 
 using namespace mlir;
 

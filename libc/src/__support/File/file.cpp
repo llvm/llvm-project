@@ -25,12 +25,15 @@
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
 #include "hdr/wchar_macros.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 #include "src/__support/threads/mutex.h"
 #include "src/__support/wchar/character_converter.h"
 #include "src/__support/wchar/mbstate.h"
@@ -99,16 +102,19 @@ FileIOResult File::write_unlocked_impl(const void *data, size_t len) {
     prev_op = FileOp::WRITE;
   }
 
-  if (bufmode == _IONBF) { // unbuffered.
-    size_t ret_val =
-        write_unlocked_nbf(static_cast<const uint8_t *>(data), len);
+  const auto *bytes = static_cast<const uint8_t *>(data);
+  switch (bufmode) {
+  case BufMode::NONE: {
+    size_t ret_val = write_unlocked_nbf(bytes, len);
     flush_unlocked();
     return ret_val;
   }
-  if (bufmode == _IOFBF) // fully buffered
-    return write_unlocked_fbf(static_cast<const uint8_t *>(data), len);
-  return write_unlocked_lbf(static_cast<const uint8_t *>(data),
-                            len); // line buffered
+  case BufMode::FULL:
+    return write_unlocked_fbf(bytes, len);
+  case BufMode::LINE:
+    return write_unlocked_lbf(bytes, len);
+  }
+  __builtin_unreachable();
 }
 
 FileIOResult File::write_unlocked_nbf(const uint8_t *data, size_t len) {
@@ -136,7 +142,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
   const size_t bufspace = bufsize - pos;
 
   // If data is too large to be buffered at all, then just write it unbuffered.
-  if (len > bufspace + bufsize)
+  if (len > bufspace && len - bufspace > bufsize)
     return write_unlocked_nbf(data, len);
 
   // we split |data| (conceptually) using the split point. Then we handle the
@@ -159,7 +165,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
 
   // Copy the first piece into the buffer.
   inline_memcpy(bufref.data() + pos, primary.data(), primary.size());
-  pos += primary.size();
+  pos += static_cast<uint32_t>(primary.size());
 
   // If there is no remainder, we can return early, since the first piece has
   // fit completely into the buffer.
@@ -187,7 +193,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
   // flushed, meaning that pos is always 0.
   if (remainder.size() < bufsize) {
     inline_memcpy(bufref.data(), remainder.data(), remainder.size());
-    pos = remainder.size();
+    pos = static_cast<uint32_t>(remainder.size());
   } else {
 
     FileIOResult result =
@@ -274,14 +280,16 @@ FileIOResult File::read_unlocked_impl(void *data, size_t len) {
 
   prev_op = FileOp::READ;
 
-  if (bufmode == _IONBF) { // unbuffered.
-    return read_unlocked_nbf(static_cast<uint8_t *>(data), len);
-  } else if (bufmode == _IOFBF) { // fully buffered
-    return read_unlocked_fbf(static_cast<uint8_t *>(data), len);
-  } else /*if (bufmode == _IOLBF) */ { // line buffered
+  auto *bytes = static_cast<uint8_t *>(data);
+  switch (bufmode) {
+  case BufMode::NONE:
+    return read_unlocked_nbf(bytes, len);
+  case BufMode::FULL:
+  case BufMode::LINE:
     // There is no line buffered mode for read. Use fully buffered instead.
-    return read_unlocked_fbf(static_cast<uint8_t *>(data), len);
+    return read_unlocked_fbf(bytes, len);
   }
+  __builtin_unreachable();
 }
 
 size_t File::copy_data_from_buf(uint8_t *data, size_t len) {
@@ -293,7 +301,7 @@ size_t File::copy_data_from_buf(uint8_t *data, size_t len) {
   size_t available_data = read_limit - pos;
   if (len <= available_data) {
     inline_memcpy(dataref.data(), bufref.data() + pos, len);
-    pos += len;
+    pos += static_cast<uint32_t>(len);
     return len;
   }
 
@@ -345,7 +353,7 @@ FileIOResult File::read_unlocked_fbf(uint8_t *data, size_t len) {
 
   // Fetch and buffer another buffer worth of data.
   FileIOResult result = read_from_platform(buf, to_fetch, bufsize);
-  read_limit = result.value;
+  read_limit = static_cast<uint32_t>(result.value);
   pos = 0;
   available_data += copy_data_from_buf(dataref.data(), to_fetch);
   return {available_data, result.error};
@@ -426,7 +434,10 @@ ErrorOr<int> File::seek_unlocked(off_t offset, int whence) {
     // More data could have been read out from the platform file than was
     // required. So, we have to adjust the offset we pass to platform seek
     // function. Note that read_limit >= pos is always true.
-    offset -= (read_limit - pos);
+    const off_t unread = static_cast<off_t>(read_limit - pos);
+    if (LIBC_UNLIKELY(offset < cpp::numeric_limits<off_t>::min() + unread))
+      return Error(EOVERFLOW);
+    offset -= unread;
   }
   auto result = platform_seek(this, offset, whence);
   if (!result.has_value())
@@ -454,8 +465,13 @@ ErrorOr<off_t> File::tell_unlocked() {
   if (result.value() < 0)
     return Error(EOVERFLOW);
   const off_t platform_offset = result.value();
-  if (prev_op == FileOp::WRITE)
-    return platform_offset + static_cast<off_t>(pos);
+  if (prev_op == FileOp::WRITE) {
+    const off_t buffered = static_cast<off_t>(pos);
+    if (LIBC_UNLIKELY(platform_offset >
+                      cpp::numeric_limits<off_t>::max() - buffered))
+      return Error(EOVERFLOW);
+    return platform_offset + buffered;
+  }
   if (prev_op == FileOp::READ)
     return platform_offset - static_cast<off_t>(read_limit - pos);
   return platform_offset;
@@ -529,7 +545,7 @@ int File::close() {
       buf = nullptr;
       bufsize = 0;
       own_buf = false;
-      bufmode = _IONBF;
+      bufmode = BufMode::NONE;
     }
   }
 
@@ -554,23 +570,19 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
   if (buffer != nullptr && size == 0)
     return EINVAL;
 
-  switch (buffer_mode) {
-  case _IOFBF:
-  case _IOLBF:
-  case _IONBF:
-    break;
-  default:
+  cpp::optional<BufMode> parsed_mode = parse_bufmode(buffer_mode);
+  if (!parsed_mode.has_value())
     return EINVAL;
-  }
 
   // A buffer of no size cannot hold anything, so the stream is unbuffered
   // whatever mode was asked for.
-  if (size == 0)
-    buffer_mode = _IONBF;
+  BufMode new_mode = size == 0 ? BufMode::NONE : *parsed_mode;
 
-  if (buffer == nullptr && size != 0 && buffer_mode != _IONBF) {
-    // We exclude the case of buffer_mode == _IONBF in this branch
-    // because we don't need to allocate buffer in such a case.
+  if (buffer == nullptr && new_mode != BufMode::NONE) {
+    // We exclude the case of new_mode == BufMode::NONE in this branch
+    // because we don't need to allocate a buffer in such a case.
+    if (LIBC_UNLIKELY(exceeds_max_buffer_size(size)))
+      return ENOMEM;
     if (own_buf) {
       // This is one of the places where a C allocation function is used
       // as C++ does not have an equivalent of realloc.
@@ -584,14 +596,14 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
         return ENOMEM;
       own_buf = true;
     }
-    bufsize = size;
+    bufsize = static_cast<uint32_t>(size);
     // TODO: Handle allocation failures.
   } else {
     if (own_buf)
       delete buf;
-    if (buffer_mode != _IONBF) {
+    if (new_mode != BufMode::NONE) {
       buf = static_cast<uint8_t *>(buffer);
-      bufsize = size;
+      bufsize = clamp_buffer_size(size);
     } else {
       // We don't need any buffer.
       buf = nullptr;
@@ -599,7 +611,7 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
     }
     own_buf = false;
   }
-  bufmode = static_cast<int8_t>(buffer_mode);
+  bufmode = new_mode;
   adjust_buf();
   return 0;
 }
@@ -724,12 +736,12 @@ ErrorOr<wint_t> File::ungetwc_unlocked(wint_t wc) {
     for (size_t i = 0; i < n; ++i)
       buf[i] = static_cast<uint8_t>(mb_buf[i]);
 
-    read_limit = n;
+    read_limit = static_cast<uint32_t>(n);
     pos = 0;
   } else {
     if (pos < n)
       return WEOF;
-    pos -= n;
+    pos -= static_cast<uint32_t>(n);
     for (size_t i = 0; i < n; ++i)
       buf[pos + i] = static_cast<uint8_t>(mb_buf[i]);
   }

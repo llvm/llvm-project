@@ -28,10 +28,8 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include <iterator>
 
-namespace hlfir {
 #define GEN_PASS_DEF_INLINEELEMENTALS
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 /// Collects all memory values (buffers/references) that the elemental body
 /// reads from. Use MemoryEffectOpInterface for a fail-safe implementation.

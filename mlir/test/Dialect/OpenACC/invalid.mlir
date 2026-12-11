@@ -425,6 +425,36 @@ acc.private.recipe @privatization_i32 : !llvm.ptr init {
 
 // -----
 
+// expected-error@+1 {{expects init region to yield a value of the privatization type first}}
+acc.private.recipe @privatization_i32 : !llvm.ptr init {
+^bb0(%arg0 : !llvm.ptr):
+  %c1 = arith.constant 1 : i32
+  %0 = llvm.alloca %c1 x i32 : (i32) -> !llvm.ptr
+  acc.yield
+}
+
+// -----
+
+// expected-error@+1 {{expects init region to yield a value of the privatization type first}}
+acc.private.recipe @privatization_i32 : !llvm.ptr init {
+^bb0(%arg0 : !llvm.ptr):
+  %c1 = arith.constant 1 : i32
+  acc.yield %c1 : i32
+}
+
+// -----
+
+// expected-error@+1 {{expects init region to yield a value of the privatization type first}}
+acc.firstprivate.recipe @privatization_i32 : !llvm.ptr init {
+^bb0(%arg0 : !llvm.ptr):
+  acc.yield
+} copy {
+^bb0(%arg0 : !llvm.ptr, %arg1 : !llvm.ptr):
+  acc.terminator
+}
+
+// -----
+
 // expected-error@+1 {{expects destroy region first argument of the privatization type}}
 acc.private.recipe @privatization_i32 : !llvm.ptr init {
 ^bb0(%arg0 : !llvm.ptr):

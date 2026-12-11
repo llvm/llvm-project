@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "ExecutorBase.h"
 #include "Library.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -23,6 +22,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/UBAwareInterpreter/Context.h"
+#include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Value.h"
 
 #include <cassert>
@@ -427,6 +427,48 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
           APFloat Result = ScalarFn(ValidatedOperand.asFloat());
 
           return handleFMFFlags(Result, FMF, /*IsInput=*/false);
+        });
+  }
+
+  /// The unary counterpart of visitFPBinOpWithResult, for operations that
+  /// compute a new value from the operand instead of only changing its sign.
+  AnyValue
+  visitFPUnOpWithResult(Type *RetTy, const FastMathFlags &FMF,
+                        const AnyValue &Operand,
+                        function_ref<APFloat(const APFloat &)> ScalarFn) {
+    DenormalMode DenormMode = getCurrentDenormalMode(RetTy);
+
+    if (!Ctx.isDefaultFPEnv())
+      reportImmediateUB() << "Non-constrained floating-point operation assumes "
+                             "default floating-point environment";
+
+    return computeUnOp(
+        RetTy, Operand, [&](const AnyValue &OperandInner) -> AnyValue {
+          if (OperandInner.isPoison())
+            return AnyValue::poison();
+
+          AnyValue ValidatedOperand =
+              handleFMFFlags(OperandInner, FMF, /*IsInput=*/true);
+          if (ValidatedOperand.isPoison())
+            return ValidatedOperand;
+
+          // Flush input denormals.
+          APFloat FOperand = handleDenormal(ValidatedOperand.asFloat(),
+                                            DenormMode.Input, /*IsInput=*/true);
+
+          APFloat RawResult = ScalarFn(FOperand);
+
+          // Flush output denormals and handle fast-math flags.
+          AnyValue FResult = handleFMFFlags(
+              handleDenormal(RawResult, DenormMode.Output, /*IsInput=*/false),
+              FMF,
+              /*IsInput=*/false);
+
+          if (FResult.isPoison())
+            return FResult;
+
+          APFloat Result = FResult.asFloat();
+          return applyNaNPropagation(Result, {&FOperand});
         });
   }
 
@@ -2077,6 +2119,44 @@ public:
           RetTy, FMF, Args[0],
           [](const APFloat &Operand) -> APFloat { return abs(Operand); });
     }
+    case Intrinsic::floor:
+    case Intrinsic::ceil:
+    case Intrinsic::trunc:
+    case Intrinsic::rint:
+    case Intrinsic::nearbyint:
+    case Intrinsic::round:
+    case Intrinsic::roundeven: {
+      RoundingMode RM;
+      switch (IID) {
+      case Intrinsic::floor:
+        RM = RoundingMode::TowardNegative;
+        break;
+      case Intrinsic::ceil:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case Intrinsic::trunc:
+        RM = RoundingMode::TowardZero;
+        break;
+      case Intrinsic::round:
+        RM = RoundingMode::NearestTiesToAway;
+        break;
+      case Intrinsic::roundeven:
+      // rint and nearbyint round to nearest in the default floating-point
+      // environment.
+      case Intrinsic::rint:
+      case Intrinsic::nearbyint:
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      default:
+        llvm_unreachable("Unexpected FP rounding intrinsic ID");
+      }
+      return visitFPUnOpWithResult(RetTy, FMF, Args[0],
+                                   [RM](const APFloat &Operand) -> APFloat {
+                                     APFloat Res = Operand;
+                                     Res.roundToIntegral(RM);
+                                     return Res;
+                                   });
+    }
     case Intrinsic::fma: {
       return visitFPTriOpWithResult(
           RetTy, FMF, Args[0], Args[1], Args[2],
@@ -2424,22 +2504,29 @@ public:
     }
   }
 
-  AnyValue callLibFunc(CallBase &CB, Function *ResolvedCallee,
-                       ArrayRef<AnyValue> CalleeArgs) {
+  AnyValue callExternalFunction(CallBase &CB, Function *ResolvedCallee,
+                                ArrayRef<AnyValue> CalleeArgs) {
+    // The EventHandler hook runs before the built-in library and is consulted
+    // even for functions recognized by TargetLibraryInfo or calls with
+    // nobuiltin.
+    std::optional<AnyValue> ExternalResult =
+        Handler.onExternalCall(*ResolvedCallee, CB, CalleeArgs, *this);
+    if (hasProgramExited())
+      return AnyValue();
+
+    if (ExternalResult)
+      return std::move(*ExternalResult);
+
+    // Fall back to the built-in library.
     LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    // Respect nobuiltin attributes on call site.
-    if (CB.isNoBuiltin() || LF == NotLibFunc) {
-      Handler.onUnrecognizedInstruction(CB);
-      setFailed();
-      return AnyValue();
+    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
+      if (auto LibCallRes = Lib.executeLibcall(
+              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+        return *LibCallRes;
+
+      if (ExitInfo)
+        return AnyValue();
     }
-
-    if (auto LibCallRes = Lib.executeLibcall(LF, CB.getName(),
-                                             CB.getFunctionType(), CalleeArgs))
-      return *LibCallRes;
-
-    if (ExitInfo)
-      return AnyValue();
 
     Handler.onUnrecognizedInstruction(CB);
     setFailed();
@@ -2744,7 +2831,7 @@ public:
       returnFromCallee();
       return;
     } else if (Callee->isDeclaration()) {
-      CurrentFrame->CalleeRetVal = callLibFunc(CB, Callee, CalleeArgs);
+      CurrentFrame->CalleeRetVal = callExternalFunction(CB, Callee, CalleeArgs);
       returnFromCallee();
       return;
     } else {

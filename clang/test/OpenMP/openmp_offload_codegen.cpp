@@ -33,12 +33,10 @@ void target_maps_parallel_integer(int a){
 // CK1: store ptr %ParamToKernel, ptr [[GEPOBP]]
 // CK1: [[GEPOP:%.+]] = getelementptr inbounds {{.*}}
 // CK1: store ptr %ParamToKernel, ptr [[GEPOP]]
-// CK1: [[GEPOBPARG:%.+]] = getelementptr inbounds {{.*}} %.offload_baseptrs, i32 0, i32 0
-// CK1: [[GEPOPARG:%.+]] = getelementptr inbounds {{.*}} %.offload_ptrs, i32 0, i32 0
 // CK1: [[ARGBP:%.+]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %kernel_args, i32 0, i32 2
-// CK1: store ptr [[GEPOBPARG]], ptr [[ARGBP]], align 8
+// CK1: store ptr %.offload_baseptrs, ptr [[ARGBP]], align 8
 // CK1: [[ARGP:%.+]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %kernel_args, i32 0, i32 3
-// CK1: store ptr [[GEPOPARG]], ptr [[ARGP]], align 8
+// CK1: store ptr %.offload_ptrs, ptr [[ARGP]], align 8
 // CK1: call {{.*}}tgt_target_kernel({{.*}})
 
 #endif

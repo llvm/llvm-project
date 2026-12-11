@@ -12,10 +12,10 @@
 
 #include "Standalone/StandalonePasses.h"
 
-namespace mlir::standalone {
 #define GEN_PASS_DEF_STANDALONESWITCHBARFOO
 #include "Standalone/StandalonePasses.h.inc"
 
+namespace mlir::standalone {
 namespace {
 class StandaloneSwitchBarFooRewriter : public OpRewritePattern<func::FuncOp> {
 public:

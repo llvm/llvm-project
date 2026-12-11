@@ -9,9 +9,11 @@ body:             |
   bb.1:
     ; HasF64-LABEL: name: splatvector_nxv1i64
     ; HasF64: [[DEF:%[0-9]+]]:_(i32) = G_IMPLICIT_DEF
-    ; HasF64-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[DEF]](i32), [[DEF]](i32)
-    ; HasF64-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; HasF64-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x i64>)
+    ; HasF64-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; HasF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; HasF64-NEXT: [[DEF1:%[0-9]+]]:_(<vscale x 1 x i64>) = G_IMPLICIT_DEF
+    ; HasF64-NEXT: [[SPLAT_VECTOR_SPLIT_I64_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_SPLAT_VECTOR_SPLIT_I64_VL [[DEF1]], [[DEF]](i32), [[DEF]], [[C]](i32)
+    ; HasF64-NEXT: $v8 = COPY [[SPLAT_VECTOR_SPLIT_I64_VL]](<vscale x 1 x i64>)
     ; HasF64-NEXT: PseudoRET implicit $v8
     ;
     ; NoF64-LABEL: name: splatvector_nxv1i64
@@ -35,9 +37,11 @@ body:             |
   bb.1:
     ; HasF64-LABEL: name: splatvector_nxv2i64
     ; HasF64: [[DEF:%[0-9]+]]:_(i32) = G_IMPLICIT_DEF
-    ; HasF64-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[DEF]](i32), [[DEF]](i32)
-    ; HasF64-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; HasF64-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 2 x i64>)
+    ; HasF64-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; HasF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; HasF64-NEXT: [[DEF1:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
+    ; HasF64-NEXT: [[SPLAT_VECTOR_SPLIT_I64_VL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR_SPLIT_I64_VL [[DEF1]], [[DEF]](i32), [[DEF]], [[C]](i32)
+    ; HasF64-NEXT: $v8m2 = COPY [[SPLAT_VECTOR_SPLIT_I64_VL]](<vscale x 2 x i64>)
     ; HasF64-NEXT: PseudoRET implicit $v8m2
     ;
     ; NoF64-LABEL: name: splatvector_nxv2i64
@@ -61,9 +65,11 @@ body:             |
   bb.1:
     ; HasF64-LABEL: name: splatvector_nxv4i64
     ; HasF64: [[DEF:%[0-9]+]]:_(i32) = G_IMPLICIT_DEF
-    ; HasF64-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[DEF]](i32), [[DEF]](i32)
-    ; HasF64-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 4 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; HasF64-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 4 x i64>)
+    ; HasF64-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; HasF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; HasF64-NEXT: [[DEF1:%[0-9]+]]:_(<vscale x 4 x i64>) = G_IMPLICIT_DEF
+    ; HasF64-NEXT: [[SPLAT_VECTOR_SPLIT_I64_VL:%[0-9]+]]:_(<vscale x 4 x i64>) = G_SPLAT_VECTOR_SPLIT_I64_VL [[DEF1]], [[DEF]](i32), [[DEF]], [[C]](i32)
+    ; HasF64-NEXT: $v8m4 = COPY [[SPLAT_VECTOR_SPLIT_I64_VL]](<vscale x 4 x i64>)
     ; HasF64-NEXT: PseudoRET implicit $v8m4
     ;
     ; NoF64-LABEL: name: splatvector_nxv4i64
@@ -87,9 +93,11 @@ body:             |
   bb.1:
     ; HasF64-LABEL: name: splatvector_nxv8i64
     ; HasF64: [[DEF:%[0-9]+]]:_(i32) = G_IMPLICIT_DEF
-    ; HasF64-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[DEF]](i32), [[DEF]](i32)
-    ; HasF64-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 8 x i64>) = G_SPLAT_VECTOR [[MV]](i64)
-    ; HasF64-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 8 x i64>)
+    ; HasF64-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; HasF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; HasF64-NEXT: [[DEF1:%[0-9]+]]:_(<vscale x 8 x i64>) = G_IMPLICIT_DEF
+    ; HasF64-NEXT: [[SPLAT_VECTOR_SPLIT_I64_VL:%[0-9]+]]:_(<vscale x 8 x i64>) = G_SPLAT_VECTOR_SPLIT_I64_VL [[DEF1]], [[DEF]](i32), [[DEF]], [[C]](i32)
+    ; HasF64-NEXT: $v8m8 = COPY [[SPLAT_VECTOR_SPLIT_I64_VL]](<vscale x 8 x i64>)
     ; HasF64-NEXT: PseudoRET implicit $v8m8
     ;
     ; NoF64-LABEL: name: splatvector_nxv8i64
@@ -104,5 +112,63 @@ body:             |
     %1:_(<vscale x 8 x i64>) = G_SPLAT_VECTOR %0(i64)
     $v8m8 = COPY %1(<vscale x 8 x i64>)
     PseudoRET implicit $v8m8
+
+...
+---
+name:            splatvector_nxv2i64_imm
+legalized:       false
+body:             |
+  bb.1:
+    ; HasF64-LABEL: name: splatvector_nxv2i64_imm
+    ; HasF64: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; HasF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; HasF64-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
+    ; HasF64-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 5
+    ; HasF64-NEXT: [[VMV_V_X_VL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_VMV_V_X_VL [[DEF]], [[C1]](i32), [[C]]
+    ; HasF64-NEXT: $v8m2 = COPY [[VMV_V_X_VL]](<vscale x 2 x i64>)
+    ; HasF64-NEXT: PseudoRET implicit $v8m2
+    ;
+    ; NoF64-LABEL: name: splatvector_nxv2i64_imm
+    ; NoF64: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; NoF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; NoF64-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
+    ; NoF64-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 5
+    ; NoF64-NEXT: [[VMV_V_X_VL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_VMV_V_X_VL [[DEF]], [[C1]](i32), [[C]]
+    ; NoF64-NEXT: $v8m2 = COPY [[VMV_V_X_VL]](<vscale x 2 x i64>)
+    ; NoF64-NEXT: PseudoRET implicit $v8m2
+    %0:_(i64) = G_CONSTANT i64 5
+    %1:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR %0(i64)
+    $v8m2 = COPY %1(<vscale x 2 x i64>)
+    PseudoRET implicit $v8m2
+
+...
+---
+name:            splatvector_nxv2i64_imm_not_int32
+legalized:       false
+body:             |
+  bb.1:
+    ; HasF64-LABEL: name: splatvector_nxv2i64_imm_not_int32
+    ; HasF64: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -2147483648
+    ; HasF64-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; HasF64-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; HasF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C2]](i32)
+    ; HasF64-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
+    ; HasF64-NEXT: [[SPLAT_VECTOR_SPLIT_I64_VL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR_SPLIT_I64_VL [[DEF]], [[C]](i32), [[C1]], [[C2]](i32)
+    ; HasF64-NEXT: $v8m2 = COPY [[SPLAT_VECTOR_SPLIT_I64_VL]](<vscale x 2 x i64>)
+    ; HasF64-NEXT: PseudoRET implicit $v8m2
+    ;
+    ; NoF64-LABEL: name: splatvector_nxv2i64_imm_not_int32
+    ; NoF64: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -2147483648
+    ; NoF64-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; NoF64-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; NoF64-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C2]](i32)
+    ; NoF64-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
+    ; NoF64-NEXT: [[SPLAT_VECTOR_SPLIT_I64_VL:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR_SPLIT_I64_VL [[DEF]], [[C]](i32), [[C1]], [[C2]](i32)
+    ; NoF64-NEXT: $v8m2 = COPY [[SPLAT_VECTOR_SPLIT_I64_VL]](<vscale x 2 x i64>)
+    ; NoF64-NEXT: PseudoRET implicit $v8m2
+    %0:_(i64) = G_CONSTANT i64 2147483648
+    %1:_(<vscale x 2 x i64>) = G_SPLAT_VECTOR %0(i64)
+    $v8m2 = COPY %1(<vscale x 2 x i64>)
+    PseudoRET implicit $v8m2
 
 ...

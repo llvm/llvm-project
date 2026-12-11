@@ -116,9 +116,13 @@ template <typename T> struct ViewArray {
 
   iterator begin() const { return iterator(*this, Data.begin()); }
 
-  iterator end() const { return iterator(*this, Data.end()); }
+  // Only whole elements are visited: trailing bytes too short to hold another
+  // element are not part of the array.
+  iterator end() const {
+    return iterator(*this, Data.begin() + size() * Stride);
+  }
 
-  size_t size() const { return Data.size() / Stride; }
+  size_t size() const { return Stride ? Data.size() / Stride : 0; }
 
   bool isEmpty() const { return Data.empty(); }
 };

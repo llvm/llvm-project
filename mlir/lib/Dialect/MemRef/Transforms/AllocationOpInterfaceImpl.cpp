@@ -22,6 +22,8 @@ struct DefaultAllocationInterface
           DefaultAllocationInterface, memref::AllocOp> {
   static std::optional<Operation *> buildDealloc(OpBuilder &builder,
                                                  Value alloc) {
+    if (!isa<BaseMemRefType>(alloc.getType()))
+      return std::nullopt;
     return memref::DeallocOp::create(builder, alloc.getLoc(), alloc)
         .getOperation();
   }

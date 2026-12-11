@@ -21,7 +21,6 @@ class InterfaceStubFunctionsConsumer : public ASTConsumer {
   CompilerInstance &Instance;
   StringRef InFile;
   StringRef Format;
-  std::set<std::string> ParsedTemplates;
 
   enum RootDeclOrigin { TopLevel = 0, FromTU = 1, IsLate = 2 };
   struct MangledSymbol {

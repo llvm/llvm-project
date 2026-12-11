@@ -66,7 +66,7 @@ static bool BPFPreserveDITypeImpl(Function &F) {
 
   std::string BaseName =
       "llvm.btf_type_id." + BPFCoreSharedInfo::getModuleId(*M) + ".";
-  static int Count = 0;
+  unsigned Count = 0;
   for (auto *Call : PreserveDITypeCalls) {
     const ConstantInt *Flag = dyn_cast<ConstantInt>(Call->getArgOperand(1));
     assert(Flag);
@@ -95,8 +95,10 @@ static bool BPFPreserveDITypeImpl(Function &F) {
 
     BasicBlock *BB = Call->getParent();
     IntegerType *VarType = Type::getInt64Ty(BB->getContext());
-    std::string GVName =
-        BaseName + std::to_string(Count) + "$" + std::to_string(Reloc);
+    std::string GVName;
+    do {
+      GVName = BaseName + std::to_string(Count++) + "$" + std::to_string(Reloc);
+    } while (M->getNamedValue(GVName));
     GlobalVariable *GV = new GlobalVariable(
         *M, VarType, false, GlobalVariable::ExternalLinkage, nullptr, GVName);
     GV->addAttribute(BPFCoreSharedInfo::TypeIdAttr);
@@ -109,7 +111,6 @@ static bool BPFPreserveDITypeImpl(Function &F) {
         BPFCoreSharedInfo::insertPassThrough(M, BB, LDInst, Call);
     Call->replaceAllUsesWith(PassThroughInst);
     Call->eraseFromParent();
-    Count++;
   }
 
   return true;

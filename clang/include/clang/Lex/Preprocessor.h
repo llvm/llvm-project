@@ -173,6 +173,16 @@ public:
   }
 };
 
+/// Controls how the preprocessor lexes an entered token stream.
+enum class TokenStreamMode {
+  /// Allow macro expansion when enabled by the preprocessor.
+  AllowMacroExpansion,
+  /// Suppress macro expansion for this stream.
+  DisableMacroExpansion,
+  /// Disable macro expansion and mark tokens with Token::IsReinjected.
+  Reinject,
+};
+
 /// Engages in a tight little dance with the lexer to efficiently
 /// preprocess tokens.
 ///
@@ -302,6 +312,10 @@ class Preprocessor {
 
   /// True if we are currently preprocessing a #if or #elif directive
   bool ParsingIfOrElifDirective;
+
+  /// True if we are lexing an operand of a #if or #elif expression whose
+  /// value is not used, such as the right-hand side of '0 &&'.
+  bool InUnevaluatedPPOperand = false;
 
   /// True if we are pre-expanding macro arguments.
   bool InMacroArgPreExpansion;
@@ -1312,6 +1326,14 @@ public:
     return ParsingIfOrElifDirective;
   }
 
+  /// True if we are lexing an operand of a #if or #elif expression whose
+  /// value is not used.  __has_include, __has_include_next and __has_embed
+  /// do not look up the file there.
+  bool isInUnevaluatedPPOperand() const { return InUnevaluatedPPOperand; }
+  void setInUnevaluatedPPOperand(bool Unevaluated) {
+    InUnevaluatedPPOperand = Unevaluated;
+  }
+
   /// Control whether the preprocessor retains comments in output.
   void SetCommentRetentionState(bool KeepComments, bool KeepMacroComments) {
     this->KeepComments = KeepComments | KeepMacroComments;
@@ -1749,32 +1771,29 @@ private:
   /// Add a "macro" context to the top of the include stack,
   /// which will cause the lexer to start returning the specified tokens.
   ///
-  /// If \p DisableMacroExpansion is true, tokens lexed from the token stream
-  /// will not be subject to further macro expansion. Otherwise, these tokens
-  /// will be re-macro-expanded when/if expansion is enabled.
+  /// If \p Mode is not TokenStreamMode::AllowMacroExpansion, tokens lexed from
+  /// the token stream will not be subject to further macro expansion.
+  /// Otherwise, these tokens will be re-macro-expanded when/if expansion is
+  /// enabled.
   ///
   /// If \p OwnsTokens is false, this method assumes that the specified stream
   /// of tokens has a permanent owner somewhere, so they do not need to be
   /// copied. If it is true, it assumes the array of tokens is allocated with
   /// \c new[] and the Preprocessor will delete[] it.
   ///
-  /// If \p IsReinject the resulting tokens will have Token::IsReinjected flag
-  /// set, see the flag documentation for details.
+  /// If \p Mode is TokenStreamMode::Reinject, the resulting tokens will have
+  /// Token::IsReinjected flag set, see the flag documentation for details.
   void EnterTokenStream(const Token *Toks, unsigned NumToks,
-                        bool DisableMacroExpansion, bool OwnsTokens,
-                        bool IsReinject);
+                        TokenStreamMode Mode, bool OwnsTokens);
 
 public:
   void EnterTokenStream(std::unique_ptr<Token[]> Toks, unsigned NumToks,
-                        bool DisableMacroExpansion, bool IsReinject) {
-    EnterTokenStream(Toks.release(), NumToks, DisableMacroExpansion, true,
-                     IsReinject);
+                        TokenStreamMode Mode) {
+    EnterTokenStream(Toks.release(), NumToks, Mode, /*OwnsTokens=*/true);
   }
 
-  void EnterTokenStream(ArrayRef<Token> Toks, bool DisableMacroExpansion,
-                        bool IsReinject) {
-    EnterTokenStream(Toks.data(), Toks.size(), DisableMacroExpansion, false,
-                     IsReinject);
+  void EnterTokenStream(ArrayRef<Token> Toks, TokenStreamMode Mode) {
+    EnterTokenStream(Toks.data(), Toks.size(), Mode, /*OwnsTokens=*/false);
   }
 
   /// Pop the current lexer/macro exp off the top of the lexer stack.
@@ -1995,7 +2014,9 @@ public:
       // middle of a nested lexing action.
       auto TokCopy = std::make_unique<Token[]>(1);
       TokCopy[0] = Tok;
-      EnterTokenStream(std::move(TokCopy), 1, true, IsReinject);
+      auto Mode = IsReinject ? TokenStreamMode::Reinject
+                             : TokenStreamMode::DisableMacroExpansion;
+      EnterTokenStream(std::move(TokCopy), 1, Mode);
     } else {
       EnterCachingLexMode();
       assert(IsReinject && "new tokens in the middle of cached stream");

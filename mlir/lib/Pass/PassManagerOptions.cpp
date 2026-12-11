@@ -63,13 +63,21 @@ struct PassManagerOptions {
       llvm::cl::desc("When printing the IR before/after a pass, print file "
                      "tree rooted at this directory. Use in conjunction with "
                      "mlir-print-ir-* flags")};
+  /// The stdout factory shared by all the pass managers configured from the
+  /// command line, e.g. one per chunk of a split input.
+  ReproducerStreamFactory stdoutReproducer;
   llvm::cl::opt<std::string> generateReproducerFile{
       "mlir-generate-reproducer",
       llvm::cl::desc(
-          "Generate an MLIR reproducer before each pipeline run. "
-          "Use numbered files for repeat captures in this invocation "
-          "or '-' for split stdout."),
-      llvm::cl::init(""), llvm::cl::value_desc("filename")};
+          "Write an MLIR reproducer to <filename> before each pipeline run. "
+          "Later runs in the same invocation write to <filename>.<N>, "
+          "skipping existing files. Use '-' to write to stdout, with a "
+          "split marker between the reproducers."),
+      llvm::cl::value_desc("filename"),
+      llvm::cl::callback([this](const std::string &filename) {
+        if (filename == "-")
+          stdoutReproducer = makeReproducerStreamFactory(llvm::outs());
+      })};
 
   /// Add an IR printing instrumentation if enabled by any 'print-ir' flags.
   void addPrinterInstrumentation(PassManager &pm);
@@ -180,8 +188,12 @@ LogicalResult mlir::applyPassManagerCLOptions(PassManager &pm) {
   // Add the IR printing instrumentation.
   options->addPrinterInstrumentation(pm);
 
-  if (options->generateReproducerFile.getNumOccurrences())
-    pm.enableReproducerGeneration(options->generateReproducerFile);
+  if (!options->generateReproducerFile.empty()) {
+    if (options->generateReproducerFile == "-")
+      pm.enableReproducerGeneration(options->stdoutReproducer);
+    else
+      pm.enableReproducerGeneration(options->generateReproducerFile);
+  }
   return success();
 }
 
