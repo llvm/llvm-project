@@ -155,10 +155,11 @@ private:
   ComplexRendererFns
   selectVSplatImmHelper(MachineOperand &Root,
                         function_ref<bool(int64_t)> ValidateImm,
-                        bool Decrement = false) const;
+                        bool Decrement = false, bool Negate = false) const;
   ComplexRendererFns selectVSplatSimm5(MachineOperand &Root) const;
   ComplexRendererFns selectVSplatSimm5Plus1(MachineOperand &Root) const;
   ComplexRendererFns selectVSplatSimm5Plus1NonZero(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatNegSimm5Plus1(MachineOperand &Root) const;
   ComplexRendererFns selectVSplatUimm(MachineOperand &Root,
                                       unsigned Bits) const;
   template <unsigned Bits>
@@ -463,7 +464,7 @@ RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
 InstructionSelector::ComplexRendererFns
 RISCVInstructionSelector::selectVSplatImmHelper(
     MachineOperand &Root, function_ref<bool(int64_t)> ValidateImm,
-    bool Decrement) const {
+    bool Decrement, bool Negate) const {
   if (!Root.isReg())
     return std::nullopt;
 
@@ -483,6 +484,9 @@ RISCVInstructionSelector::selectVSplatImmHelper(
   // vmsle.vi with C - 1.
   if (Decrement)
     --ImmVal;
+
+  if (Negate)
+    ImmVal = -ImmVal;
 
   return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
 }
@@ -512,6 +516,14 @@ RISCVInstructionSelector::selectVSplatSimm5Plus1NonZero(
   return selectVSplatImmHelper(
       Root, [](int64_t Imm) { return Imm != 0 && Imm >= -15 && Imm <= 16; },
       /*Decrement=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatNegSimm5Plus1(
+    MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/false, /*Negate=*/true);
 }
 
 InstructionSelector::ComplexRendererFns

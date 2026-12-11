@@ -28,6 +28,7 @@
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/IntrinsicCall.h"
+#include "flang/Optimizer/Builder/MutableBox.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCUtils.h"
@@ -459,6 +460,7 @@ static inline void genAtomicUpdateStatement(
   // Max and min intrinsics can have a list of Args. Hence we need a list
   // of nonAtomicSubExprs to hoist. Currently, only the load is hoisted.
   llvm::SmallVector<const Fortran::lower::SomeExpr *> nonAtomicSubExprs;
+  llvm::SmallPtrSet<const Fortran::lower::SomeExpr *, 4> maybeAbsentSubExprs;
   Fortran::common::visit(
       Fortran::common::visitors{
           [&](const Fortran::common::Indirection<
@@ -479,13 +481,47 @@ static inline void genAtomicUpdateStatement(
               // Add everything except the last
               endIt--;
             }
+            // As in the MIN and MAX lowering, the arguments after the second
+            // in dummy order may be absent.
+            llvm::SmallVector<const Fortran::lower::SomeExpr *> dummyOrderArgs;
+            if (const auto *procRef = Fortran::evaluate::UnwrapProcedureRef(
+                    *Fortran::semantics::GetExpr(assignmentStmtExpr)))
+              for (const auto &arg : procRef->arguments())
+                if (const auto *argExpr =
+                        Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(
+                            arg))
+                  dummyOrderArgs.push_back(argExpr);
+            auto dummyPosition = [&](const Fortran::lower::SomeExpr *subExpr) {
+              return llvm::find_if(dummyOrderArgs,
+                                   [&](const auto *arg) {
+                                     return subExpr && Fortran::lower::isEqual(
+                                                           arg, subExpr);
+                                   }) -
+                     dummyOrderArgs.begin();
+            };
             std::list<Fortran::parser::ActualArgSpec>::const_iterator it;
             for (it = beginIt; it != endIt; it++) {
               const Fortran::common::Indirection<Fortran::parser::Expr> *expr =
                   getArgExpression(it);
-              if (expr)
-                nonAtomicSubExprs.push_back(Fortran::semantics::GetExpr(*expr));
+              if (!expr)
+                continue;
+              const auto *subExpr = Fortran::semantics::GetExpr(*expr);
+              if (subExpr &&
+                  Fortran::evaluate::MayBePassedAsAbsentOptional(*subExpr) &&
+                  llvm::any_of(llvm::drop_begin(dummyOrderArgs, 2),
+                               [&](const auto *optionalArg) {
+                                 return Fortran::lower::isEqual(optionalArg,
+                                                                subExpr);
+                               }))
+                maybeAbsentSubExprs.insert(subExpr);
+              nonAtomicSubExprs.push_back(subExpr);
             }
+            // An argument that may be absent falls back to the previous
+            // argument in dummy order.
+            llvm::stable_sort(nonAtomicSubExprs,
+                              [&](const auto *lhs, const auto *rhs) {
+                                return dummyPosition(lhs) < dummyPosition(rhs);
+                              });
           },
           [&](const auto &op) -> void {
             using T = std::decay_t<decltype(op)>;
@@ -519,10 +555,45 @@ static inline void genAtomicUpdateStatement(
       // of the atomic capture operation generation.
       stmtCtxPtr = atomicCaptureStmtCtx;
     }
+    // A MIN or MAX argument that may be absent is ignored when absent, which is
+    // the same as repeating the previous argument. Resolve it here so that the
+    // atomic region has no control flow.
     mlir::Value nonAtomicVal;
     for (auto *nonAtomicSubExpr : nonAtomicSubExprs) {
-      nonAtomicVal = fir::getBase(converter.genExprValue(
-          currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+      if (!maybeAbsentSubExprs.contains(nonAtomicSubExpr)) {
+        nonAtomicVal = fir::getBase(converter.genExprValue(
+            currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+        exprValueOverrides.try_emplace(nonAtomicSubExpr, nonAtomicVal);
+        continue;
+      }
+      assert(nonAtomicVal && "expected a present MIN or MAX argument");
+      mlir::Value isPresent;
+      if (Fortran::evaluate::IsAllocatableOrPointerObject(*nonAtomicSubExpr))
+        isPresent = fir::factory::genIsAllocatedOrAssociatedTest(
+            firOpBuilder, currentLocation,
+            converter.genExprMutableBox(currentLocation, *nonAtomicSubExpr));
+      else
+        isPresent = fir::IsPresentOp::create(
+            firOpBuilder, currentLocation, firOpBuilder.getI1Type(),
+            fir::getBase(converter.genExprAddr(
+                currentLocation, *nonAtomicSubExpr, *stmtCtxPtr)));
+      mlir::Type type = converter.genType(*nonAtomicSubExpr);
+      mlir::Value previous = nonAtomicVal;
+      nonAtomicVal =
+          firOpBuilder
+              .genIfOp(currentLocation, {type}, isPresent,
+                       /*withElseRegion=*/true)
+              .genThen([&]() {
+                mlir::Value present = fir::getBase(converter.genExprValue(
+                    currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
+                fir::ResultOp::create(firOpBuilder, currentLocation, present);
+              })
+              .genElse([&]() {
+                fir::ResultOp::create(firOpBuilder, currentLocation,
+                                      firOpBuilder.createConvert(
+                                          currentLocation, type, previous));
+              })
+              .getResults()[0];
       exprValueOverrides.try_emplace(nonAtomicSubExpr, nonAtomicVal);
     }
     if (atomicCaptureOp)

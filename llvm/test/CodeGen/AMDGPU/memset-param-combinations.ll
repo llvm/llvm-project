@@ -1080,49 +1080,48 @@ define void @memset_p3_sz1055_align_4_varsetval(ptr addrspace(3) align 4 %dst, i
 ; GFX942-SDAG:       ; %bb.0: ; %entry
 ; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-SDAG-NEXT:    s_mov_b32 s0, 0x4040404
-; GFX942-SDAG-NEXT:    v_perm_b32 v4, v1, v1, s0
+; GFX942-SDAG-NEXT:    v_perm_b32 v2, v1, v1, s0
 ; GFX942-SDAG-NEXT:    s_mov_b64 s[0:1], 0
-; GFX942-SDAG-NEXT:    v_mov_b64_e32 v[2:3], 0x400
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v5, v0
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v3, v0
 ; GFX942-SDAG-NEXT:  .LBB8_1: ; %static-memset-expansion-main-body
 ; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX942-SDAG-NEXT:    s_add_u32 s0, s0, 0x100
 ; GFX942-SDAG-NEXT:    s_addc_u32 s1, s1, 0
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:30 offset1:31
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:28 offset1:29
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:26 offset1:27
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:24 offset1:25
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:22 offset1:23
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:20 offset1:21
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:18 offset1:19
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:16 offset1:17
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:14 offset1:15
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:12 offset1:13
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:10 offset1:11
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:8 offset1:9
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:6 offset1:7
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:4 offset1:5
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:2 offset1:3
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset1:1
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:62 offset1:63
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:60 offset1:61
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:58 offset1:59
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:56 offset1:57
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:54 offset1:55
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:52 offset1:53
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:50 offset1:51
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:48 offset1:49
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:46 offset1:47
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:44 offset1:45
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:42 offset1:43
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:40 offset1:41
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:38 offset1:39
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:36 offset1:37
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:34 offset1:35
-; GFX942-SDAG-NEXT:    ds_write2_b32 v5, v4, v4 offset0:32 offset1:33
-; GFX942-SDAG-NEXT:    v_add_u32_e32 v5, 0x100, v5
-; GFX942-SDAG-NEXT:    v_cmp_lt_u64_e32 vcc, s[0:1], v[2:3]
-; GFX942-SDAG-NEXT:    s_cbranch_vccnz .LBB8_1
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:30 offset1:31
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:28 offset1:29
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:26 offset1:27
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:24 offset1:25
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:22 offset1:23
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:20 offset1:21
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:18 offset1:19
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:16 offset1:17
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:14 offset1:15
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:12 offset1:13
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:10 offset1:11
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:8 offset1:9
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:6 offset1:7
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:4 offset1:5
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:2 offset1:3
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset1:1
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:62 offset1:63
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:60 offset1:61
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:58 offset1:59
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:56 offset1:57
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:54 offset1:55
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:52 offset1:53
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:50 offset1:51
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:48 offset1:49
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:46 offset1:47
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:44 offset1:45
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:42 offset1:43
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:40 offset1:41
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:38 offset1:39
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:36 offset1:37
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:34 offset1:35
+; GFX942-SDAG-NEXT:    ds_write2_b32 v3, v2, v2 offset0:32 offset1:33
+; GFX942-SDAG-NEXT:    s_lshr_b64 s[2:3], s[0:1], 10
+; GFX942-SDAG-NEXT:    v_add_u32_e32 v3, 0x100, v3
+; GFX942-SDAG-NEXT:    s_cbranch_scc0 .LBB8_1
 ; GFX942-SDAG-NEXT:  ; %bb.2: ; %static-memset-post-expansion
 ; GFX942-SDAG-NEXT:    s_mov_b32 s0, 0x4040404
 ; GFX942-SDAG-NEXT:    v_add_u32_e32 v2, 0x400, v0
@@ -1210,7 +1209,6 @@ define void @memset_p3_sz2048_align_4_varsetval(ptr addrspace(3) align 4 %dst, i
 ; GFX942-SDAG-NEXT:    s_mov_b32 s0, 0x4040404
 ; GFX942-SDAG-NEXT:    v_perm_b32 v1, v1, v1, s0
 ; GFX942-SDAG-NEXT:    s_mov_b64 s[0:1], 0
-; GFX942-SDAG-NEXT:    v_mov_b64_e32 v[2:3], 0x800
 ; GFX942-SDAG-NEXT:  .LBB9_1: ; %static-memset-expansion-main-body
 ; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX942-SDAG-NEXT:    s_add_u32 s0, s0, 0x100
@@ -1247,9 +1245,9 @@ define void @memset_p3_sz2048_align_4_varsetval(ptr addrspace(3) align 4 %dst, i
 ; GFX942-SDAG-NEXT:    ds_write2_b32 v0, v1, v1 offset0:36 offset1:37
 ; GFX942-SDAG-NEXT:    ds_write2_b32 v0, v1, v1 offset0:34 offset1:35
 ; GFX942-SDAG-NEXT:    ds_write2_b32 v0, v1, v1 offset0:32 offset1:33
+; GFX942-SDAG-NEXT:    s_lshr_b64 s[2:3], s[0:1], 11
 ; GFX942-SDAG-NEXT:    v_add_u32_e32 v0, 0x100, v0
-; GFX942-SDAG-NEXT:    v_cmp_lt_u64_e32 vcc, s[0:1], v[2:3]
-; GFX942-SDAG-NEXT:    s_cbranch_vccnz .LBB9_1
+; GFX942-SDAG-NEXT:    s_cbranch_scc0 .LBB9_1
 ; GFX942-SDAG-NEXT:  ; %bb.2: ; %static-memset-post-expansion
 ; GFX942-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX942-SDAG-NEXT:    s_setpc_b64 s[30:31]
@@ -1501,6 +1499,7 @@ define void @memset_p5_sz2048_align_4_varsetval(ptr addrspace(5) align 4 %dst, i
 ; GFX942-SDAG-NEXT:    scratch_store_dwordx4 v0, v[10:13], off offset:160
 ; GFX942-SDAG-NEXT:    scratch_store_dwordx4 v0, v[6:9], off offset:144
 ; GFX942-SDAG-NEXT:    scratch_store_dwordx4 v0, v[2:5], off offset:128
+; GFX942-SDAG-NEXT:    s_lshr_b64 s[2:3], s[0:1], 11
 ; GFX942-SDAG-NEXT:    v_add_u32_e32 v0, 0x100, v0
 ; GFX942-SDAG-NEXT:    v_cmp_lt_u64_e32 vcc, s[0:1], v[34:35]
 ; GFX942-SDAG-NEXT:    s_cbranch_vccnz .LBB11_1

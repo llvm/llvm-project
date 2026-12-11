@@ -54,8 +54,8 @@ void test_complex(void *p) { new (p) int _Complex(); }
 // OGCG:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // OGCG:   store ptr %[[ARG_0]], ptr %[[P_ADDR]], align 8
 // OGCG:   %[[TMP_P:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// OGCG:   %[[P_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[TMP_P]], i32 0, i32 0
-// OGCG:   %[[P_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[TMP_P]], i32 0, i32 1
+// OGCG:   %[[P_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_P]], i64 0
+// OGCG:   %[[P_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_P]], i64 4
 // OGCG:   store i32 0, ptr %[[P_REAL_PTR]], align 4
 // OGCG:   store i32 0, ptr %[[P_IMAG_PTR]], align 4
 
@@ -98,20 +98,20 @@ void test_aggregate() {
 
 // LLVM: define {{.*}} void @_ZN3FooC2Ev(
 // LLVM:   %[[THIS:.*]] = load ptr, ptr
-// LLVM:   %[[BAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 0
+// LLVM:   %[[BAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // LLVM:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[BAR]], i8 0, i64 20, i1 false)
-// LLVM:   %[[DBAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 1
+// LLVM:   %[[DBAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 24
 // LLVM:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[DBAR]], i8 0, i64 40, i1 false)
-// LLVM:   %[[SBAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 2
+// LLVM:   %[[SBAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 64
 // LLVM:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[SBAR]], i8 0, i64 40, i1 false)
 // LLVM:   ret void
 
 // OGCG: define{{.*}} void @_ZN3FooC2Ev(
 // OGCG:   %[[THIS:.*]] = load ptr, ptr
-// OGCG:   %[[BAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[BAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[BAR]], i8 0, i64 20, i1 false)
-// OGCG:   %[[DBAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 1
+// OGCG:   %[[DBAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 24
 // OGCG:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[DBAR]], i8 0, i64 40, i1 false)
-// OGCG:   %[[SBAR:.*]] = getelementptr inbounds nuw %struct.Foo, ptr %[[THIS]], i32 0, i32 2
+// OGCG:   %[[SBAR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 64
 // OGCG:   call void @llvm.memset.p0.i64(ptr {{.*}}%[[SBAR]], i8 0, i64 40, i1 false)
 // OGCG:   ret void
