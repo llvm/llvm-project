@@ -556,30 +556,38 @@ bool CPPLanguageRuntime::GetDynamicTypeAndAddress(
 
   llvm::Expected<VTableInfoEntry> entry =
       GetVTableInfoEntry(in_value, /*check_type=*/false);
-  if (!entry) {
-    // Either the vtable pointer does not resolve to a section, or nothing
-    // claims the symbol that covers it. Some targets may have no vtable symbol
-    // at all (a WebAssembly module built without full debug info, for example)
-    // but their RTTI is still readable, so give each ABI a chance to derive the
-    // type from it.
-    llvm::consumeError(entry.takeError());
-    llvm::Expected<lldb::addr_t> vtable_ptr_or_err =
-        GetVTablePointer(in_value, /*check_type=*/false);
-    if (!vtable_ptr_or_err) {
-      llvm::consumeError(vtable_ptr_or_err.takeError());
+  if (entry) {
+    if (entry->runtime->GetDynamicTypeAndAddress(
+            in_value, use_dynamic, entry->info, class_type_or_name,
+            dynamic_address))
+      return true;
+    // The symbol led to a type, but it is the static type (or has no usable
+    // offset to the top of the object), so there is nothing more to find.
+    if (class_type_or_name)
       return false;
-    }
-    for (const auto &runtime : m_abi_runtimes) {
-      if (runtime->GetDynamicTypeAndAddressFromVTablePointer(
-              in_value, use_dynamic, *vtable_ptr_or_err, class_type_or_name,
-              dynamic_address))
-        return true;
-    }
-    return false;
+  } else {
+    llvm::consumeError(entry.takeError());
   }
 
-  return entry->runtime->GetDynamicTypeAndAddress(
-      in_value, use_dynamic, entry->info, class_type_or_name, dynamic_address);
+  // The symbol-based path found no type: the vtable pointer does not resolve to
+  // a section, no symbol covers it, nothing claims the symbol that does, or the
+  // class that symbol names is not described by any module. A target may have
+  // no vtable symbol at all (a WebAssembly module built without full debug
+  // info, for example) but its RTTI is still readable, so give each ABI a
+  // chance to derive the type from it.
+  llvm::Expected<lldb::addr_t> vtable_ptr_or_err =
+      GetVTablePointer(in_value, /*check_type=*/false);
+  if (!vtable_ptr_or_err) {
+    llvm::consumeError(vtable_ptr_or_err.takeError());
+    return false;
+  }
+  for (const auto &runtime : m_abi_runtimes) {
+    if (runtime->GetDynamicTypeAndAddressFromVTablePointer(
+            in_value, use_dynamic, *vtable_ptr_or_err, class_type_or_name,
+            dynamic_address))
+      return true;
+  }
+  return false;
 }
 
 TypeAndOrName

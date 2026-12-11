@@ -177,12 +177,12 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithDemangling(
 // instead of looking up a "vtable for X" linker symbol.
 //
 // The symbol-based path requires the vtable pointer to resolve to a section
-// and to be covered by a vtable symbol. The vtable symbol is not always
-// available: a WebAssembly module has no linker symbols for data, so it exists
-// only when the compiler emitted a DWARF variable for the vtable (Clang >= 21
-// with full debug info), not with older compilers or with -g0 or
-// -gline-tables-only. The RTTI itself is still present and readable, so derive
-// the class name from it:
+// and to be covered by a vtable symbol that names a class of the module. The
+// vtable symbol is not always available: a WebAssembly module has no linker
+// symbols for data, so it exists only when the compiler emitted a DWARF
+// variable for the vtable (Clang >= 21 with full debug info), not with older
+// compilers or with -g0 or -gline-tables-only. The RTTI itself is still present
+// and readable, so derive the class name from it:
 //
 //   vptr - 2*ptr : offset_to_top
 //   vptr - 1*ptr : std::type_info*

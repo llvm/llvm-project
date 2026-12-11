@@ -34,8 +34,9 @@ public:
   }
 
   /// Derive the dynamic type from the ABI's runtime type information, given
-  /// only the vtable pointer. This is the fallback for when no vtable symbol
-  /// covers the pointer, so the symbol-based path above cannot be used.
+  /// only the vtable pointer. This is the fallback for when the symbol-based
+  /// path above finds no type: no vtable symbol covers the pointer, or the one
+  /// that does names no class of the module.
   ///
   /// \return
   ///     True if a dynamic type was resolved, false if this ABI cannot
