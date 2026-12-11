@@ -8536,6 +8536,8 @@ static SDValue expandWideSetCCWithConstant(SDValue Op, SelectionDAG &DAG,
 
   // x <= C and x >= C start with a borrow.
   SDValue Borrow = DAG.getConstant(ISD::isTrueWhenEqual(CCCode), DL, XLenVT);
+  assert(VT.isSimple() && VT.getSizeInBits() % XLen == 0 &&
+         "Expected a type that is a multiple of XLEN wide");
   for (unsigned I = 0, N = VT.getSizeInBits() / XLen; I != N; ++I) {
     APInt C = RHSC->getAPIntValue().extractBits(XLen, XLen * I);
     bool WordSigned = Signed && I + 1 == N;
