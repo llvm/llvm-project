@@ -1378,8 +1378,7 @@ COFFObjectFile::getCOFFRelocation(const RelocationRef &Reloc) const {
 
 ArrayRef<coff_relocation>
 COFFObjectFile::getRelocations(const coff_section *Sec) const {
-  // A table that does not fit in the file has no first relocation, but its
-  // count can still be nonzero.
+  // An out-of-bounds table can still have a nonzero relocation count.
   const coff_relocation *FirstReloc = getFirstReloc(Sec, Data, base());
   if (!FirstReloc)
     return {};
