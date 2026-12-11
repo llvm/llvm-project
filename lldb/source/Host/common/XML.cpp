@@ -9,6 +9,10 @@
 #include "lldb/Host/Config.h"
 #include "lldb/Host/XML.h"
 
+#if LLDB_ENABLE_LIBXML2
+#include <libxml/xmlreader.h>
+#endif
+
 #include "llvm/ADT/StringExtras.h"
 
 using namespace lldb;
