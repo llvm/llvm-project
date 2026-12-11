@@ -2430,16 +2430,15 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     assert(!FindIVPhiR->isInLoop() && !FindIVPhiR->isOrdered() &&
            "cannot handle inloop/ordered reductions yet");
 
-    // Check if FindIVPhiR is a FindLast pattern by checking the MinMaxKind
-    // on its ComputeReductionResult. SMax/UMax indicates FindLast.
+    // FindIVPhiR must be lowered to a min/max reduction of the selected IV:
+    // SMax/UMax for an increasing IV, SMin/UMin for a decreasing one.
     VPInstruction *FindIVResult =
         findSingleUser<VPInstruction::ComputeReductionResult>(
             FindIVPhiR->getBackedgeValue());
     assert(FindIVResult &&
            "must be able to retrieve the FindIVResult VPInstruction");
-    RecurKind FindIVMinMaxKind = FindIVResult->getRecurKind();
-    if (FindIVMinMaxKind != RecurKind::SMax &&
-        FindIVMinMaxKind != RecurKind::UMax)
+    if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(
+            FindIVResult->getRecurKind()))
       return false;
 
     // TODO: Support cases where IVOp is the IV increment.
