@@ -1557,13 +1557,15 @@ static LogicalResult verifyInitLikeSingleArgRegion(
                              << regionType << " type";
 
   if (verifyYield) {
+    // The first yielded value must be of the recipe type. Further values are
+    // allowed: the init region may yield values only used for destruction.
     for (YieldOp yieldOp : region.getOps<acc::YieldOp>()) {
-      if (yieldOp.getOperands().size() != 1 ||
-          yieldOp.getOperands().getTypes()[0] != type)
+      if (yieldOp.getOperands().empty() ||
+          yieldOp.getOperands().front().getType() != type)
         return op->emitOpError() << "expects " << regionName
                                  << " region to "
                                     "yield a value of the "
-                                 << regionType << " type";
+                                 << regionType << " type first";
     }
   }
   return success();
@@ -1572,7 +1574,7 @@ static LogicalResult verifyInitLikeSingleArgRegion(
 LogicalResult acc::PrivateRecipeOp::verifyRegions() {
   if (failed(verifyInitLikeSingleArgRegion(*this, getInitRegion(),
                                            "privatization", "init", getType(),
-                                           /*verifyYield=*/false)))
+                                           /*verifyYield=*/true)))
     return failure();
   if (failed(verifyInitLikeSingleArgRegion(
           *this, getDestroyRegion(), "privatization", "destroy", getType(),
@@ -1660,7 +1662,7 @@ PrivateRecipeOp::createAndPopulate(OpBuilder &builder, Location loc,
 LogicalResult acc::FirstprivateRecipeOp::verifyRegions() {
   if (failed(verifyInitLikeSingleArgRegion(*this, getInitRegion(),
                                            "privatization", "init", getType(),
-                                           /*verifyYield=*/false)))
+                                           /*verifyYield=*/true)))
     return failure();
 
   if (getCopyRegion().empty())
