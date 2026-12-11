@@ -237,14 +237,32 @@ static void emitInterfaceMethodBody(const InterfaceMethod &method,
 static void emitInterfaceDefMethods(StringRef interfaceQualName,
                                     const Interface &interface,
                                     StringRef valueType, const Twine &baseImpl,
-                                    raw_ostream &os, bool isOpInterface) {
+                                    raw_ostream &os, bool isOpInterface,
+                                    bool isInherited = false) {
   for (auto &method : interface.getMethods()) {
+    // A declaration is defined by hand next to the interface, so nothing is
+    // emitted for the declaring interface itself. Interfaces inheriting it get
+    // a forwarding wrapper (below) so that the declaring interface's
+    // hand-written checks and dispatch also apply to them.
+    if (method.isDeclaration() && !isInherited)
+      continue;
     emitInterfaceMethodDoc(method, os);
     emitCPPType(method.getReturnType(), os);
     os << interfaceQualName << "::";
     emitMethodNameAndArgs(method, method.getName(), os, valueType,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
+    // Inherited declarations call the base wrapper so its checks also apply.
+    if (method.isDeclaration()) {
+      os << " {\n      return static_cast<" << interface.getFullyQualifiedName()
+         << ">(*this)." << method.getName() << '(';
+      llvm::interleaveComma(
+          method.getArguments(), os,
+          [&](const InterfaceMethod::Argument &arg) { os << arg.name; });
+      os << ");\n  }\n";
+      continue;
+    }
+
     emitInterfaceMethodBody(method, "getImpl()" + baseImpl, os, isOpInterface);
 
     if (isOpInterface && method.isStatic()) {
@@ -272,7 +290,8 @@ static void emitInterfaceDef(const Interface &interface, StringRef valueType,
   // Insert the method definitions for base classes.
   for (auto &base : interface.getBaseInterfaces()) {
     emitInterfaceDefMethods(interfaceQualName, base, valueType,
-                            "->impl" + base.getName(), os, isOpInterface);
+                            "->impl" + base.getName(), os, isOpInterface,
+                            /*isInherited=*/true);
   }
 }
 
