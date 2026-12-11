@@ -478,7 +478,7 @@ private:
         extents.emplace_back(ub);
       }
     }
-    // F2023 9.7.1.3: ALLOCATE of an allocated allocatable is an error.
+    // F2023 9.7.1.3: ALLOCATE of an already allocated allocatable is an error.
     if (converter.getLoweringOptions().getCheckAlreadyAllocated()) {
       // For `x%c`, the allocation symbol is the component `c`, so report it as
       // a component rather than as an object. Symbol names cannot contain
