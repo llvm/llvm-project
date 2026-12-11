@@ -658,10 +658,11 @@ void COFFPlatform::rt_lookupSymbol(SendSymbolAddressFn SendResult,
     SendSymbolAddressFn SendResult;
   };
 
-  ES.lookup(
-      LookupKind::DLSym, {{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
-      SymbolLookupSet(ES.intern(SymbolName)), SymbolState::Ready,
-      RtLookupNotifyComplete(std::move(SendResult)), NoDependenciesToRegister);
+  ES.lookup(LookupKind::DLSym,
+            {{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
+            SymbolLookupSet(ES.intern(SymbolName)), SymbolState::Ready,
+            RtLookupNotifyComplete(std::move(SendResult)),
+            /*RegisterDependencies=*/nullptr);
 }
 
 Error COFFPlatform::associateRuntimeSupportFunctions(JITDylib &PlatformJD) {

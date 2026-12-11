@@ -809,7 +809,7 @@ void MachOPlatform::rt_pushSymbols(
       [SendResult = std::move(SendResult)](Expected<SymbolMap> Result) mutable {
         SendResult(Result.takeError());
       },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 }
 
 Expected<uint64_t> MachOPlatform::createPThreadKey() {

@@ -165,7 +165,7 @@ void JITLinkReentryTrampolines::emit(ResourceTrackerSP RT,
         else
           OnTrampolinesReady(Result.takeError());
       },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 }
 
 Expected<std::unique_ptr<LazyReexportsManager>>

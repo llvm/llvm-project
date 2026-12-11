@@ -103,7 +103,7 @@ void LazyCallThroughManager::resolveTrampolineLandingAddress(
             makeJITDylibSearchOrder(Entry->SourceJD,
                                     JITDylibLookupFlags::MatchAllSymbols),
             std::move(SLS), SymbolState::Ready, std::move(Callback),
-            NoDependenciesToRegister);
+            /*RegisterDependencies=*/nullptr);
 }
 
 Expected<std::unique_ptr<LazyCallThroughManager>>
@@ -435,7 +435,7 @@ void LazyReexportsManager::resolve(ResolveSendResultFn SendResult,
           SendResult(std::move(Err));
         SendResult(BodySym);
       },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 }
 
 class SimpleLazyReexportsSpeculator::SpeculateTask : public IdleTask {
@@ -593,7 +593,7 @@ bool SimpleLazyReexportsSpeculator::doNextSpeculativeLookup() {
       {{std::move(SpeculateFn), SymbolLookupFlags::WeaklyReferencedSymbol}},
       SymbolState::Ready,
       [](Expected<SymbolMap> Result) { consumeError(Result.takeError()); },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 
   if (SpeculateAgain)
     ES.dispatchTask(std::make_unique<SpeculateTask>(WeakThis));

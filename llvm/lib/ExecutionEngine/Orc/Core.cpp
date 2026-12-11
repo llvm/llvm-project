@@ -39,9 +39,6 @@ char UnsatisfiedSymbolDependencies::ID = 0;
 char MaterializationTask::ID = 0;
 char LookupTask::ID = 0;
 
-RegisterDependenciesFunction NoDependenciesToRegister =
-    RegisterDependenciesFunction();
-
 void MaterializationUnit::anchor() {}
 
 ResourceTracker::ResourceTracker(JITDylibSP JD) {
@@ -1474,7 +1471,7 @@ Expected<DenseMap<JITDylib *, SymbolMap>> Platform::lookupInitSymbols(
           }
           CV.notify_one();
         },
-        NoDependenciesToRegister);
+        /*RegisterDependencies=*/nullptr);
   }
 
   std::unique_lock<std::mutex> Lock(LookupMutex);
@@ -1525,7 +1522,7 @@ void Platform::lookupInitSymbolsAsync(
         [TOC](Expected<SymbolMap> Result) {
           TOC->reportResult(Result.takeError());
         },
-        NoDependenciesToRegister);
+        /*RegisterDependencies=*/nullptr);
   }
 }
 
@@ -1854,8 +1851,9 @@ ExecutionSession::lookup(const JITDylibSearchOrder &SearchOrder,
                          SymbolStringPtr Name, SymbolState RequiredState) {
   SymbolLookupSet Names({Name});
 
-  if (auto ResultMap = lookup(SearchOrder, std::move(Names), LookupKind::Static,
-                              RequiredState, NoDependenciesToRegister)) {
+  if (auto ResultMap =
+          lookup(SearchOrder, std::move(Names), LookupKind::Static,
+                 RequiredState, /*RegisterDependencies=*/nullptr)) {
     assert(ResultMap->size() == 1 && "Unexpected number of results");
     assert(ResultMap->count(Name) && "Missing result for symbol");
     return std::move(ResultMap->begin()->second);

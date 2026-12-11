@@ -217,7 +217,7 @@ TEST_F(ResourceTrackerStandardTest, BasicDefineAndRemoveAllWhileMaterializing) {
         EXPECT_THAT_EXPECTED(Result, Failed<FailedToMaterialize>())
             << "Lookup failed unexpectedly";
       },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 
   cantFail(RT->remove());
   auto SymFlags = cantFail(ES.lookupFlags(
@@ -414,7 +414,7 @@ TEST_F(ResourceTrackerStandardTest,
       LookupKind::Static, makeJITDylibSearchOrder(&JD), SymbolLookupSet(Foo),
       SymbolState::Ready,
       [](Expected<SymbolMap> Result) { cantFail(Result.takeError()); },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 
   cantFail(FooMR->withResourceKeyDo([&](ResourceKey K) {
     EXPECT_EQ(FooRT->getKeyUnsafe(), K)

@@ -63,7 +63,7 @@ static bool testSetProcessAllSections(std::unique_ptr<MemoryBuffer> Obj,
   cantFail(ObjLayer.add(JD, std::move(Obj)));
   ES.lookup(LookupKind::Static, makeJITDylibSearchOrder(&JD),
             SymbolLookupSet(Foo), SymbolState::Resolved, OnResolveDoNothing,
-            NoDependenciesToRegister);
+            /*RegisterDependencies=*/nullptr);
 
   if (auto Err = ES.endSession())
     ES.reportError(std::move(Err));
@@ -166,7 +166,7 @@ TEST(RTDyldObjectLinkingLayerTest, TestOverrideObjectFlags) {
       LookupKind::Static, makeJITDylibSearchOrder(&JD), SymbolLookupSet(Foo),
       SymbolState::Resolved,
       [](Expected<SymbolMap> R) { cantFail(std::move(R)); },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 
   if (auto Err = ES.endSession())
     ES.reportError(std::move(Err));
@@ -235,7 +235,7 @@ TEST(RTDyldObjectLinkingLayerTest, TestAutoClaimResponsibilityForSymbols) {
       LookupKind::Static, makeJITDylibSearchOrder(&JD), SymbolLookupSet(Foo),
       SymbolState::Resolved,
       [](Expected<SymbolMap> R) { cantFail(std::move(R)); },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 
   if (auto Err = ES.endSession())
     ES.reportError(std::move(Err));
@@ -290,7 +290,7 @@ TEST(RTDyldObjectLinkingLayerTest, TestMemoryBufferNamePropagation) {
       LookupKind::Static, makeJITDylibSearchOrder(&JD), SymbolLookupSet(Foo),
       SymbolState::Resolved,
       [](Expected<SymbolMap> R) { cantFail(std::move(R)); },
-      NoDependenciesToRegister);
+      /*RegisterDependencies=*/nullptr);
 
   if (auto Err = ES.endSession())
     ES.reportError(std::move(Err));
