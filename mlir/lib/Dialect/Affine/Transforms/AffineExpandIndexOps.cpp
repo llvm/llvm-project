@@ -19,12 +19,8 @@
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINEEXPANDINDEXOPS
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::affine;

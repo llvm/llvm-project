@@ -59,6 +59,8 @@ public:
   constexpr ReservedMemoryFuchsia() = default;
 
   bool createImpl(uptr Addr, uptr Size, const char *Name, uptr Flags);
+  bool createAlignedImpl(uptr Addr, uptr Size, uptr Alignment, const char *Name,
+                         uptr Flags);
   void releaseImpl();
   MemMapT dispatchImpl(uptr Addr, uptr Size);
   uptr getBaseImpl() { return Base; }

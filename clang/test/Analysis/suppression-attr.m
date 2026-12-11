@@ -67,15 +67,13 @@ void dereference_suppression_2() {
 
 void dereference_suppression_2a() {
   int *x = 0;
-  // FIXME: Implement suppressing individual checkers.
-  SUPPRESS_SPECIFIC("core.NullDereference") if (*x) { // expected-warning{{Dereference of null pointer (loaded from variable 'x')}}
+  SUPPRESS_SPECIFIC("core.NullDereference") if (*x) { // no-warning
   }
 }
 
 void dereference_suppression_2b() {
   int *x = 0;
-  // This is not a MallocChecker issue so it shouldn't be suppressed. (Though the attribute
-  // doesn't really understand any of those arguments yet.)
+  // This is not a MallocChecker issue so it shouldn't be suppressed.
   SUPPRESS_SPECIFIC("unix.Malloc") if (*x) { // expected-warning{{Dereference of null pointer (loaded from variable 'x')}}
   }
 }

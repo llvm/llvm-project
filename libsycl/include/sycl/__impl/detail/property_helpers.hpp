@@ -24,7 +24,9 @@
 #define _LIBSYCL___IMPL_DETAIL_PROPERTY_HELPERS_HPP
 
 #include <sycl/__impl/detail/config.hpp>
+#include <sycl/__impl/usm_alloc_type.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <tuple>
 #include <type_traits>
@@ -34,6 +36,8 @@ _LIBSYCL_BEGIN_NAMESPACE_SYCL
 
 class context;
 class queue;
+template <typename T, usm::alloc AllocKind, std::size_t Alignment>
+class usm_allocator;
 
 namespace detail {
 
@@ -44,7 +48,8 @@ template <typename DataT, int Dimensions> class LocalAccessorBase;
 enum class ObjectKind : std::uint32_t {
   Queue = 1u << 0,
   Context = 1u << 1,
-  LocalAccessor = 1u << 2,
+  USMAllocator = 1u << 2,
+  LocalAccessor = 1u << 3,
 };
 
 inline constexpr std::uint32_t toMask(ObjectKind Kind) {
@@ -64,6 +69,11 @@ template <> struct ObjectKindOf<queue> {
 
 template <> struct ObjectKindOf<context> {
   static constexpr ObjectKind value = ObjectKind::Context;
+};
+
+template <typename T, usm::alloc AllocKind, std::size_t Alignment>
+struct ObjectKindOf<usm_allocator<T, AllocKind, Alignment>> {
+  static constexpr ObjectKind value = ObjectKind::USMAllocator;
 };
 
 template <typename DataT, int Dimensions>

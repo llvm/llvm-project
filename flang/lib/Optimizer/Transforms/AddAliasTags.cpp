@@ -30,10 +30,8 @@
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_ADDALIASTAGS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "fir-add-alias-tags"
 

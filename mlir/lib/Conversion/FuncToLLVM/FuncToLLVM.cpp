@@ -45,11 +45,9 @@
 #include "llvm/Support/FormatVariadic.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTFUNCTOLLVMPASS
 #define GEN_PASS_DEF_SETLLVMMODULEDATALAYOUTPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

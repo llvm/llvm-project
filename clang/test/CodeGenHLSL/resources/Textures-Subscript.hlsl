@@ -271,7 +271,7 @@ void main(COORD_TYPE DTid : SV_DispatchThreadID) {
 // backend later expands into a read-modify-write of the whole texel.
 // CHECK-STORE: %[[DTID_VAL2:.*]] = load [[INDEX_LLVM]], ptr %[[DTID_ADDR]]
 // CHECK-STORE: %[[CALL2:.*]] = call {{(spir_func )?}}noundef {{.*}}ptr{{.*}} @hlsl::[[TEXTURE]]<float vector[4]{{(, [0-9]+)?}}>::operator[]([[INDEX_CXX_U]]) const(ptr {{.*}} @Tex, [[INDEX_LLVM]] noundef %[[DTID_VAL2]])
-// CHECK-STORE: %[[ELEM:.*]] = getelementptr <4 x float>, ptr{{.*}} %[[CALL2]], i32 0, i32 1
+// CHECK-STORE: %[[ELEM:.*]] = getelementptr i8, ptr{{.*}} %[[CALL2]], i32 4
 // CHECK-STORE: store float 5.000000e+00, ptr{{.*}} %[[ELEM]]
 
 // Store to a scalar texture.
@@ -290,7 +290,7 @@ void main(COORD_TYPE DTid : SV_DispatchThreadID) {
 // CHECK: store ptr %[[THIS]], ptr %[[THIS_ADDR]]
 // CHECK: store [[INDEX_LLVM]] %[[INDEX]], ptr %[[INDEX_ADDR]]
 // CHECK: %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// CHECK: %[[HANDLE_PTR:.*]] = getelementptr {{.*}} %"class.hlsl::[[TEXTURE]]", ptr %[[THIS1]], i32 0, i32 0
+// CHECK: %[[HANDLE_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS1]], i32 0
 // DXIL: %[[HANDLE:.*]] = load target("[[DXIL_HANDLE]]", <4 x float>, [[RW]], [[ROV_OR_COUNT]], 0, [[DXIL_TY]]), ptr %[[HANDLE_PTR]]
 // SPIRV: %[[HANDLE:.*]] = load target("spirv.Image", float, [[SPV_DIM]], 2, [[ARRAYED]], [[MS]], [[SAMPLED]], [[FMT_FLOAT4]]), ptr %[[HANDLE_PTR]]
 // CHECK: %[[INDEX_VAL:.*]] = load [[INDEX_LLVM]], ptr %[[INDEX_ADDR]]
@@ -304,7 +304,7 @@ void main(COORD_TYPE DTid : SV_DispatchThreadID) {
 // CHECK: store ptr %[[THIS]], ptr %[[THIS_ADDR]]
 // CHECK: store [[INDEX_LLVM]] %[[INDEX]], ptr %[[INDEX_ADDR]]
 // CHECK: %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// CHECK: %[[HANDLE_PTR:.*]] = getelementptr {{.*}} %"class.hlsl::[[TEXTURE]].0", ptr %[[THIS1]], i32 0, i32 0
+// CHECK: %[[HANDLE_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS1]], i32 0
 // DXIL: %[[HANDLE:.*]] = load target("[[DXIL_HANDLE]]", float, [[RW]], [[ROV_OR_COUNT]], 0, [[DXIL_TY]]), ptr %[[HANDLE_PTR]]
 // SPIRV: %[[HANDLE:.*]] = load target("spirv.Image", float, [[SPV_DIM]], 2, [[ARRAYED]], [[MS]], [[SAMPLED]], [[FMT_FLOAT]]), ptr %[[HANDLE_PTR]]
 // CHECK: %[[INDEX_VAL:.*]] = load [[INDEX_LLVM]], ptr %[[INDEX_ADDR]]
@@ -318,7 +318,7 @@ void main(COORD_TYPE DTid : SV_DispatchThreadID) {
 // CHECK: store ptr %[[THIS]], ptr %[[THIS_ADDR]]
 // CHECK: store [[INDEX_LLVM]] %[[INDEX]], ptr %[[INDEX_ADDR]]
 // CHECK: %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// CHECK: %[[HANDLE_PTR:.*]] = getelementptr {{.*}} %"class.hlsl::[[TEXTURE]].{{[0-9]+}}", ptr %[[THIS1]], i32 0, i32 0
+// CHECK: %[[HANDLE_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS1]], i32 0
 // DXIL: %[[HANDLE:.*]] = load target("[[DXIL_HANDLE]]", <3 x i32>, [[RW]], [[ROV_OR_COUNT]], 1, [[DXIL_TY]]), ptr %[[HANDLE_PTR]]
 // SPIRV: %[[HANDLE:.*]] = load target("spirv.SignedImage", i32, [[SPV_DIM]], 2, [[ARRAYED]], [[MS]], [[SAMPLED]], [[FMT_INT3]]), ptr %[[HANDLE_PTR]]
 // CHECK: %[[INDEX_VAL:.*]] = load [[INDEX_LLVM]], ptr %[[INDEX_ADDR]]

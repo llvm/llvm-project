@@ -103,6 +103,12 @@ private:
   // DFS.
   using StackElement = std::pair<NodeRef, std::optional<ChildItTy>>;
 
+  template <typename S>
+  using has_completed_t =
+      decltype(std::declval<S &>().completed(std::declval<NodeRef>()));
+  static constexpr bool HasCompleted =
+      is_detected<has_completed_t, SetType>::value;
+
   // VisitStack - Used to maintain the ordering.  Top = current block
   SmallVector<StackElement, 8> VisitStack;
 
@@ -144,7 +150,8 @@ private:
           return;
         }
       }
-      this->Visited.completed(Node);
+      if constexpr (HasCompleted)
+        this->Visited.completed(Node);
 
       // Oops, ran out of successors... go up a level on the stack.
       VisitStack.pop_back();
@@ -218,9 +225,7 @@ public:
 /// Depth-first traversal of a graph. The traversal state is stored in this
 /// class, not in the iterators: the traversal must outlive its iterators and
 /// can only be traversed once.
-template <class GraphT,
-          class SetType =
-              df_iterator_default_set<typename GraphTraits<GraphT>::NodeRef>,
+template <class GraphT, class SetType = detail::DefaultVisitedSet<GraphT>,
           bool ExtStorage = false>
 class DepthFirstTraversal {
   using IterT = df_iterator<GraphT, SetType, ExtStorage>;

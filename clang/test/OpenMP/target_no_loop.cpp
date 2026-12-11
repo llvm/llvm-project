@@ -345,7 +345,7 @@ void promotable_after_reduction(int *array) {
 // NOLOOP: omp.loop.exit:
 // NOLOOP-NEXT: ret void
 // NOLOOP: [[SET:%.*]] = load ptr, ptr %set.addr.ascast
-// NOLOOP-NEXT: [[FIELD:%.*]] = getelementptr inbounds nuw %class.anon, ptr [[SET]], i32 0, i32 0
+// NOLOOP-NEXT: [[FIELD:%.*]] = getelementptr inbounds nuw i8, ptr [[SET]], i64 0
 // NOLOOP-NEXT: store ptr %array.addr.ascast, ptr [[FIELD]]
 // NOLOOP: @__kmpc_distribute_for_static_loop_4u({{.*}}_l95_{{.*}}, i32 0, i32 0, i8 1)
 // NOLOOP: omp_loop.after:

@@ -28,10 +28,8 @@
 #include "../GPUCommon/GPUOpsLowering.h"
 #include "../GPUCommon/OpToFuncCallLowering.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTMATHTOROCDL
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

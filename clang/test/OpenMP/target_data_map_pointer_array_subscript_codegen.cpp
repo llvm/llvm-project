@@ -43,16 +43,14 @@ int main(void) {
 //  &objects[0], &objects[1], 1 * sizeof(objects[0]), TO
 //  &objects,    &objects[1], sizeof(objects),        ATTACH
 
-// CHECK-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPGEP:%.+]], ptr [[PGEP:%.+]], ptr [[SIZES0]], ptr [[MAPS0]], ptr null, ptr null)
-// CHECK-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CHECK-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CHECK-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZES0]], ptr [[MAPS0]], ptr null, ptr null)
 
 // CHECK-DAG: [[BP0:%.+]] = getelementptr inbounds {{.*}}ptr [[BP]], i32 0, i32 0
 // CHECK-DAG: [[P0:%.+]] = getelementptr inbounds {{.*}}ptr [[P]], i32 0, i32 0
 // CHECK-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CHECK-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CHECK-DAG: [[RVAR0]] = load ptr, ptr @objects
-// CHECK-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 1
+// CHECK-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} {{4|8}}
 // CHECK-DAG: [[RVAR00]] = load ptr, ptr @objects
 
 // CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
@@ -65,22 +63,20 @@ int main(void) {
 //  &objects[1].arr[0], &objects[1].arr[/*lb=*/0], 1 * sizeof(objects[1],  arr[0:1]), TO
 //  &objects[1].arr,    &objects[1].arr[/*lb=*/0], sizeof(objects[1].arr), ATTACH
 
-// CHECK-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPGEP:%.+]], ptr [[PGEP:%.+]], ptr [[SIZES1]], ptr [[MAPS1]], ptr null, ptr null)
-// CHECK-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CHECK-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CHECK-DAG: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZES1]], ptr [[MAPS1]], ptr null, ptr null)
 
 // CHECK-DAG: [[BP0:%.+]] = getelementptr inbounds {{.*}}ptr [[BP]], i32 0, i32 0
 // CHECK-DAG: [[P0:%.+]] = getelementptr inbounds {{.*}}ptr [[P]], i32 0, i32 0
 // CHECK-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CHECK-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CHECK-DAG: [[RVAR0]] = load ptr, ptr [[RVAR00:[^,]+]]
-// CHECK-DAG: [[RVAR00]] = getelementptr inbounds nuw %struct.MyObject, ptr [[RVAR000:%[^,]+]], i32 0, i32 0
-// CHECK-DAG: [[RVAR000]] = getelementptr inbounds %struct.MyObject, ptr [[RVAR0000:%[^,]+]], i{{.*}} 1
+// CHECK-DAG: [[RVAR00]] = getelementptr inbounds nuw i8, ptr [[RVAR000:%[^,]+]], {{i32|i64}} 0
+// CHECK-DAG: [[RVAR000]] = getelementptr inbounds i8, ptr [[RVAR0000:%[^,]+]], i{{.*}} {{4|8}}
 // CHECK-DAG: [[RVAR0000]] = load ptr, ptr @objects
-// CHECK-DAG: [[SEC0]] = getelementptr inbounds nuw i32, ptr [[SEC00:%.*]], i{{.*}} 0
+// CHECK-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.*]], i{{.*}} 0
 // CHECK-DAG: [[SEC00]] = load ptr, ptr [[SEC000:[^,]+]]
-// CHECK-DAG: [[SEC000]] = getelementptr inbounds nuw %struct.MyObject, ptr [[SEC0000:%[^,]+]], i32 0, i32 0
-// CHECK-DAG: [[SEC0000]] = getelementptr inbounds %struct.MyObject, ptr [[SEC00000:%[^,]+]], i{{.*}} 1
+// CHECK-DAG: [[SEC000]] = getelementptr inbounds nuw i8, ptr [[SEC0000:%[^,]+]], {{i32|i64}} 0
+// CHECK-DAG: [[SEC0000]] = getelementptr inbounds i8, ptr [[SEC00000:%[^,]+]], i{{.*}} {{4|8}}
 // CHECK-DAG: [[SEC00000]] = load ptr, ptr @objects
 
 // CHECK-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
