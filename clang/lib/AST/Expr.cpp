@@ -3899,9 +3899,14 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
         return true;
     break;
 
-  case GenericSelectionExprClass:
-    return cast<GenericSelectionExpr>(this)->getResultExpr()->HasSideEffects(
-        Ctx, IncludePossibleEffects);
+  case GenericSelectionExprClass: {
+    const auto *GSE = cast<GenericSelectionExpr>(this);
+    // There is no result expression when the selection is result-dependent,
+    // e.g. because the controlling expression contains errors.
+    if (GSE->isResultDependent())
+      return IncludePossibleEffects;
+    return GSE->getResultExpr()->HasSideEffects(Ctx, IncludePossibleEffects);
+  }
 
   case ChooseExprClass:
     return cast<ChooseExpr>(this)->getChosenSubExpr()->HasSideEffects(

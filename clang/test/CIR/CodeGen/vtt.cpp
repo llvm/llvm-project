@@ -46,6 +46,8 @@ void f(D *d) {}
 // Trigger vtable and VTT emission for D.
 void D::y() {}
 
+// CIR-COMMON: ![[REC_D_VTABLE:.*]] = !cir.struct<{data !cir.array<!cir.vtable_entry x 5>, data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 4>}>
+// CIR-COMMON: ![[REC_B_OR_C_IN_D_VTABLE:.*]]= !cir.struct<{data !cir.array<!cir.vtable_entry x 4>, data !cir.array<!cir.vtable_entry x 4>}>
 // CIR-COMMON: !rec_A2Ebase = !cir.struct<"A.base" packed {data !cir.vptr, data !s32i}>
 // CIR-COMMON: !rec_B2Ebase = !cir.struct<"B.base" packed {data !cir.vptr, data !s32i}>
 // CIR-COMMON: !rec_C2Ebase = !cir.struct<"C.base" {data !cir.vptr, data !s64i}>
@@ -55,34 +57,32 @@ void D::y() {}
 // CIR-COMMON: !rec_D = !cir.struct<class "D" {data !rec_B2Ebase, data !rec_C2Ebase, data !s64i, data !rec_A2Ebase}>
 
 // CIR-RTTI:   ![[REC_TYPE_INFO_VTABLE:.*]]= !cir.struct<{data !cir.ptr<!u8i>, data !cir.ptr<!u8i>, data !u32i, data !u32i, data !cir.ptr<!u8i>, data !s64i, data !cir.ptr<!u8i>, data !s64i}>
-// CIR-COMMON: ![[REC_D_VTABLE:.*]] = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 5>, data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 4>}>
-// CIR-COMMON: ![[REC_B_OR_C_IN_D_VTABLE:.*]]= !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 4>, data !cir.array<!cir.ptr<!u8i> x 4>}>
 
 // Vtable for D
 
 // CIR-COMMON:       cir.global{{.*}} @_ZTV1D = #cir.vtable<{
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<40 : i64> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1D1yEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 5>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<40> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1D1yEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 5>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<24 : i64> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-16 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<24> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-16> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-40 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-40> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1D> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>
 // CIR-COMMON-SAME: }, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>, #cir.address_point<index = 2, offset = 3>]> : ![[REC_D_VTABLE]] align(8)
 
 // LLVM-NO-RTTI:     @_ZTV1D = unnamed_addr constant { [5 x ptr], [4 x ptr], [4 x ptr] } {
@@ -141,19 +141,19 @@ void D::y() {}
 
 // CIR-COMMON:      cir.global{{.*}} @_ZTC1D0_1B = #cir.vtable<{
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<40 : i64> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<40> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1B1wEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-40 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-40> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>
 // CIR-COMMON-SAME:    }, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>]> : ![[REC_B_OR_C_IN_D_VTABLE]]
 
 // LLVM-NO-RTTI:     @_ZTC1D0_1B = unnamed_addr constant { [4 x ptr], [4 x ptr] } {
@@ -182,18 +182,18 @@ void D::y() {}
 
 // CIR-COMMON:       cir.global{{.*}} @_ZTC1D16_1C = #cir.vtable<{
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<24 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:    ]> : !cir.array<!cir.ptr<!u8i> x 4>,
+// CIR-COMMON-SAME:      #cir.vtable_offset<24> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1C1xEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:    ]> : !cir.array<!cir.vtable_entry x 4>,
 // CIR-COMMON-SAME:    #cir.const_array<[
-// CIR-COMMON-SAME:      #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.ptr<-24 : i64> : !cir.ptr<!u8i>,
-// CIR-NO-RTTI-SAME:     #cir.ptr<null> : !cir.ptr<!u8i>,
-// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.ptr<!u8i>,
-// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.ptr<!u8i>
-// CIR-COMMON-SAME:  ]> : !cir.array<!cir.ptr<!u8i> x 4>}, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>]>
+// CIR-COMMON-SAME:      #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.vtable_offset<-24> : !cir.vtable_entry,
+// CIR-NO-RTTI-SAME:     #cir.vtable_offset<0> : !cir.vtable_entry,
+// CIR-RTTI-SAME:        #cir.global_view<@_ZTI1C> : !cir.vtable_entry,
+// CIR-COMMON-SAME:      #cir.global_view<@_ZN1A1vEv> : !cir.vtable_entry
+// CIR-COMMON-SAME:  ]> : !cir.array<!cir.vtable_entry x 4>}, address_points = [#cir.address_point<index = 0, offset = 3>, #cir.address_point<index = 1, offset = 3>]>
 // CIR-COMMON-SAME:  : ![[REC_B_OR_C_IN_D_VTABLE]]
 
 // LLVM-NO-RTTI:     @_ZTC1D16_1C = unnamed_addr constant { [4 x ptr], [4 x ptr] } {
@@ -214,12 +214,12 @@ void D::y() {}
 
 // RTTI class type info for D
 
-// CIR-RTTI:  cir.global{{.*}} @_ZTVN10__cxxabiv121__vmi_class_type_infoE : !cir.ptr<!cir.ptr<!u8i>>
+// CIR-RTTI:  cir.global{{.*}} @_ZTVN10__cxxabiv121__vmi_class_type_infoE : !cir.array<!cir.ptr<!u8i> x 0>
 
 // CIR-RTTI:  cir.global{{.*}} @_ZTS1D = #cir.const_array<"1D" : !cir.array<!s8i x 2>, trailing_zeros> : !cir.array<!s8i x 3>
 
 // CIR-RTTI:      cir.global{{.*}} @_ZTI1D = #cir.typeinfo<{
-// CIR-RTTI-SAME:   #cir.global_view<@_ZTVN10__cxxabiv121__vmi_class_type_infoE, [2 : i32]> : !cir.ptr<!u8i>,
+// CIR-RTTI-SAME:   #cir.global_offset<@_ZTVN10__cxxabiv121__vmi_class_type_infoE, 16, inbounds true> : !cir.ptr<!u8i>,
 // CIR-RTTI-SAME:   #cir.global_view<@_ZTS1D> : !cir.ptr<!u8i>,
 // CIR-RTTI-SAME:   #cir.int<2> : !u32i, #cir.int<2> : !u32i,
 // CIR-RTTI-SAME:   #cir.global_view<@_ZTI1B> : !cir.ptr<!u8i>,
@@ -227,13 +227,13 @@ void D::y() {}
 // CIR-RTTI-SAME:   #cir.global_view<@_ZTI1C> : !cir.ptr<!u8i>,
 // CIR-RTTI-SAME:   #cir.int<4098> : !s64i}> : !rec_anon_struct
 
-// CIR-RTTI: cir.global{{.*}} @_ZTV1A : !rec_anon_struct3
+// CIR-RTTI: cir.global{{.*}} @_ZTV1A : !rec_anon_struct2
 
-// LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global ptr
+// LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global [0 x ptr]{{$}}
 // LLVM-RTTI: @_ZTS1D = constant [3 x i8] c"1D\00", align 1
 
 // LLVM-RTTI:      @_ZTI1D = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } {
-// LLVM-RTTI-SAME:   ptr getelementptr (i8, ptr @_ZTVN10__cxxabiv121__vmi_class_type_infoE, i64 16),
+// LLVM-RTTI-SAME:   ptr getelementptr inbounds nuw (i8, ptr @_ZTVN10__cxxabiv121__vmi_class_type_infoE, i64 16),
 // LLVM-RTTI-SAME:   ptr @_ZTS1D, i32 2, i32 2, ptr @_ZTI1B, i64 2, ptr @_ZTI1C, i64 4098 }
 
 // OGCG-RTTI:      @_ZTI1D = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } {
@@ -293,23 +293,23 @@ D::D() {}
 // LLVM-COMMON:   store ptr %[[VTT_ARG]], ptr %[[VTT_ADDR]]
 // LLVM-COMMON:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // LLVM-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
-// LLVM-COMMON:   %[[B_VTT:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 1
+// LLVM-COMMON:   %[[B_VTT:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // LLVM-COMMON:   call void @_ZN1BC2Ev(ptr {{.*}} %[[THIS]], ptr {{.*}} %[[B_VTT]])
-// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i32 16
-// LLVM-COMMON:   %[[C_VTT:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 3
+// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i64 16
+// LLVM-COMMON:   %[[C_VTT:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 24
 // LLVM-COMMON:   call void @_ZN1CC2Ev(ptr {{.*}} %[[C_ADDR]], ptr {{.*}} %[[C_VTT]])
 // LLVM-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // LLVM-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// LLVM-COMMON:   %[[D_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 5
+// LLVM-COMMON:   %[[D_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 40
 // LLVM-COMMON:   %[[D_VPTR:.*]] = load ptr, ptr %[[D_VPTR_ADDR]]
 // LLVM-COMMON:   %[[D_VPTR_ADDR2:.*]] = load ptr, ptr %[[THIS]]
 // LLVM-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[D_VPTR_ADDR2]], i64 -24
 // LLVM-COMMON:   %[[BASE_OFFSET:.*]] = load i64, ptr %[[BASE_OFFSET_ADDR]]
 // LLVM-COMMON:   %[[BASE_PTR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 %[[BASE_OFFSET]]
 // LLVM-COMMON:   store ptr %[[D_VPTR]], ptr %[[BASE_PTR]]
-// LLVM-COMMON:   %[[C_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 6
+// LLVM-COMMON:   %[[C_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 48
 // LLVM-COMMON:   %[[C_VPTR:.*]] = load ptr, ptr %[[C_VPTR_ADDR]]
-// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i32 16
+// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i64 16
 // LLVM-COMMON:   store ptr %[[C_VPTR]], ptr %[[C_ADDR]]
 
 // OGCG-COMMON: define {{.*}} void @_ZN1DC2Ev(ptr {{.*}} %[[THIS_ARG:.*]], ptr {{.*}} %[[VTT_ARG:.*]])
@@ -319,21 +319,21 @@ D::D() {}
 // OGCG-COMMON:   store ptr %[[VTT_ARG]], ptr %[[VTT_ADDR]]
 // OGCG-COMMON:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // OGCG-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
-// OGCG-COMMON:   %[[B_VTT:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
+// OGCG-COMMON:   %[[B_VTT:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // OGCG-COMMON:   call void @_ZN1BC2Ev(ptr {{.*}} %[[THIS]], ptr {{.*}} %[[B_VTT]])
 // OGCG-COMMON:   %[[C_ADDR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 16
-// OGCG-COMMON:   %[[C_VTT:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 3
+// OGCG-COMMON:   %[[C_VTT:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 24
 // OGCG-COMMON:   call void @_ZN1CC2Ev(ptr {{.*}} %[[C_ADDR]], ptr {{.*}} %[[C_VTT]])
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // OGCG-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG-COMMON:   %[[D_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 5
+// OGCG-COMMON:   %[[D_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 40
 // OGCG-COMMON:   %[[D_VPTR:.*]] = load ptr, ptr %[[D_VPTR_ADDR]]
 // OGCG-COMMON:   %[[D_VPTR_ADDR2:.*]] = load ptr, ptr %[[THIS]]
 // OGCG-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[D_VPTR_ADDR2]], i64 -24
 // OGCG-COMMON:   %[[BASE_OFFSET:.*]] = load i64, ptr %[[BASE_OFFSET_ADDR]]
 // OGCG-COMMON:   %[[BASE_PTR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 %[[BASE_OFFSET]]
 // OGCG-COMMON:   store ptr %[[D_VPTR]], ptr %[[BASE_PTR]]
-// OGCG-COMMON:   %[[C_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 6
+// OGCG-COMMON:   %[[C_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 48
 // OGCG-COMMON:   %[[C_VPTR:.*]] = load ptr, ptr %[[C_VPTR_ADDR]]
 // OGCG-COMMON:   %[[C_ADDR:.*]] = getelementptr inbounds i8, ptr %[[THIS]], i64 16
 // OGCG-COMMON:   store ptr %[[C_VPTR]], ptr %[[C_ADDR]]
@@ -375,7 +375,7 @@ D::D() {}
 // LLVM-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // LLVM-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // LLVM-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// LLVM-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 1
+// LLVM-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // LLVM-COMMON:   %[[B_VPTR:.*]] = load ptr, ptr %[[B_VPTR_ADDR]]
 // LLVM-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // LLVM-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -24
@@ -392,7 +392,7 @@ D::D() {}
 // OGCG-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // OGCG-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
+// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // OGCG-COMMON:   %[[B_VPTR:.*]] = load ptr, ptr %[[B_VPTR_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // OGCG-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -24
@@ -437,7 +437,7 @@ D::D() {}
 // LLVM-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // LLVM-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // LLVM-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// LLVM-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i32 1
+// LLVM-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // LLVM-COMMON:   %[[B_VPTR:.*]] = load ptr, ptr %[[B_VPTR_ADDR]]
 // LLVM-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // LLVM-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -24
@@ -454,7 +454,7 @@ D::D() {}
 // OGCG-COMMON:   %[[VTT:.*]] = load ptr, ptr %[[VTT_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[VTT]]
 // OGCG-COMMON:   store ptr %[[VPTR]], ptr %[[THIS]]
-// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTT]], i64 1
+// OGCG-COMMON:   %[[B_VPTR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTT]], i64 8
 // OGCG-COMMON:   %[[B_VPTR:.*]] = load ptr, ptr %[[B_VPTR_ADDR]]
 // OGCG-COMMON:   %[[VPTR:.*]] = load ptr, ptr %[[THIS]]
 // OGCG-COMMON:   %[[BASE_OFFSET_ADDR:.*]] = getelementptr i8, ptr %[[VPTR]], i64 -24
@@ -493,16 +493,16 @@ D::D() {}
 // LLVM-COMMON:   %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM-COMMON:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]]
 // LLVM-COMMON:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVM-COMMON:   %[[A_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i32 40
+// LLVM-COMMON:   %[[A_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i64 40
 // LLVM-COMMON:   call void @_ZN1AC2Ev(ptr {{.*}} %[[A_ADDR]])
 // LLVM-COMMON:   call void @_ZN1BC2Ev(ptr {{.*}} %[[THIS]], ptr {{.*}} getelementptr inbounds nuw (i8, ptr @_ZTT1D, i64 8))
-// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i32 16
+// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i64 16
 // LLVM-COMMON:   call void @_ZN1CC2Ev(ptr {{.*}} %[[C_ADDR]], ptr {{.*}} getelementptr inbounds nuw (i8, ptr @_ZTT1D, i64 24))
-// LLVM-COMMON:   store ptr getelementptr inbounds nuw (i8, ptr @_ZTV1D, i64 24), ptr %[[THIS]]
-// LLVM-COMMON:   %[[A_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i32 40
-// LLVM-COMMON:   store ptr getelementptr inbounds nuw (i8, ptr @_ZTV1D, i64 96), ptr %[[A_ADDR]]
-// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i32 16
-// LLVM-COMMON:   store ptr getelementptr inbounds nuw (i8, ptr @_ZTV1D, i64 64), ptr %[[C_ADDR]]
+// LLVM-COMMON:   store ptr getelementptr inbounds nuw inrange(-24, 16) (i8, ptr @_ZTV1D, i64 24), ptr %[[THIS]]
+// LLVM-COMMON:   %[[A_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i64 40
+// LLVM-COMMON:   store ptr getelementptr inbounds nuw inrange(-24, 8) (i8, ptr @_ZTV1D, i64 96), ptr %[[A_ADDR]]
+// LLVM-COMMON:   %[[C_ADDR:.*]] = getelementptr i8, ptr %[[THIS]], i64 16
+// LLVM-COMMON:   store ptr getelementptr inbounds nuw inrange(-24, 8) (i8, ptr @_ZTV1D, i64 64), ptr %[[C_ADDR]]
 
 // OGCG-COMMON: define {{.*}} void @_ZN1DC1Ev(ptr {{.*}} %[[THIS_ARG:.*]])
 // OGCG-COMMON:   %[[THIS_ADDR:.*]] = alloca ptr
@@ -534,7 +534,7 @@ D::D() {}
 // LLVM-COMMON:   %[[THIS_ADDR:.*]] = alloca ptr, align 8
 // LLVM-COMMON:   store ptr %[[THIS_ARG]], ptr %[[THIS_ADDR]], align 8
 // LLVM-COMMON:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]], align 8
-// LLVM-COMMON:   store ptr getelementptr inbounds nuw (i8, ptr @_ZTV1A, i64 16), ptr %[[THIS]]
+// LLVM-COMMON:   store ptr getelementptr inbounds nuw inrange(-16, 8) (i8, ptr @_ZTV1A, i64 16), ptr %[[THIS]]
 
 // OGCG-COMMON: define {{.*}} void @_ZN1AC2Ev(ptr {{.*}} %[[THIS_ARG:.*]])
 // OGCG-COMMON:   %[[THIS_ADDR:.*]] = alloca ptr

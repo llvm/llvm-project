@@ -950,6 +950,18 @@ public:
     return needsEHCleanup(kind) ? NormalAndEHCleanup : NormalCleanup;
   }
 
+  /// Returns whether EH cleanups should be emitted at the current point.
+  bool shouldEmitEHCleanup() const {
+    return getLangOpts().Exceptions && !ehStack.inTerminateScope();
+  }
+
+  /// Returns the CIR cleanup kind for a normal cleanup that also runs on EH
+  /// paths when EH cleanups are emitted.
+  cir::CleanupKind getNormalAndEHCleanupKind() const {
+    return shouldEmitEHCleanup() ? cir::CleanupKind::All
+                                 : cir::CleanupKind::Normal;
+  }
+
   void pushStackRestore(CleanupKind kind, Address spMem);
 
   /// Set the address of a local variable.
@@ -2800,11 +2812,8 @@ public:
       // active to close it. When nothing is deferred into it the cleanup
       // region stays trivial and canonicalization inlines the scope away.
       if (cgf.currentFullExprCleanupScope && !cgf.isInConditionalBranch()) {
-        cir::CleanupKind cleanupKind = cgf.getLangOpts().Exceptions
-                                           ? cir::CleanupKind::All
-                                           : cir::CleanupKind::Normal;
         cir::CleanupScopeOp scope = cir::CleanupScopeOp::create(
-            cgf.builder, loc, cleanupKind,
+            cgf.builder, loc, cgf.getNormalAndEHCleanupKind(),
             /*bodyBuilder=*/[](mlir::OpBuilder &, mlir::Location) {},
             /*cleanupBuilder=*/[](mlir::OpBuilder &, mlir::Location) {});
         cgf.conditionalCleanupScopes.push_back(

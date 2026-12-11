@@ -34,7 +34,7 @@ def get_input_signature():
     """Returns the list of features for LLVM inlining."""
     # int64 features
     inputs = [
-        tf.TensorSpec(dtype=tf.int64, shape=(), name=key)
+        tf.TensorSpec(dtype=tf.int64, shape=(1,), name=key)
         for key in [
             "caller_basic_block_count",
             "caller_conditionally_executed_blocks",
@@ -79,14 +79,14 @@ def get_input_signature():
     # float32 features
     inputs.extend(
         [
-            tf.TensorSpec(dtype=tf.float32, shape=(), name=key)
+            tf.TensorSpec(dtype=tf.float32, shape=(1,), name=key)
             for key in ["discount", "reward"]
         ]
     )
 
     # int32 features
     inputs.extend(
-        [tf.TensorSpec(dtype=tf.int32, shape=(), name=key) for key in ["step_type"]]
+        [tf.TensorSpec(dtype=tf.int32, shape=(1,), name=key) for key in ["step_type"]]
     )
     return inputs
 

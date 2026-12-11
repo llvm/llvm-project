@@ -98,18 +98,22 @@ void PatternApplicator::applyCostModel(CostModel model) {
       return;
     }
 
-    // Collect the dynamic benefits for the current pattern list.
     benefits.clear();
-    for (const Pattern *pat : list)
-      benefits.try_emplace(pat, model(*pat));
 
-    // Sort patterns with highest benefit first, and remove those that are
-    // impossible to match.
+    // Filter out impossible patterns while collecting dynamic benefits.
+    llvm::erase_if(list, [&](const RewritePattern *pattern) {
+      PatternBenefit benefit = model(*pattern);
+
+      if (benefit.isImpossibleToMatch()) {
+        LLVM_DEBUG(logImpossibleToMatch(*pattern));
+        return true;
+      }
+
+      benefits.try_emplace(pattern, benefit);
+      return false;
+    });
+
     llvm::stable_sort(list, cmp);
-    while (!list.empty() && benefits[list.back()].isImpossibleToMatch()) {
-      LLVM_DEBUG(logImpossibleToMatch(*list.back()));
-      list.pop_back();
-    }
   };
   for (auto &it : patterns)
     processPatternList(it.second);

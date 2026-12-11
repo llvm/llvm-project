@@ -15,6 +15,7 @@
 #include <util.h>
 
 #include "Plugins/Process/POSIX/ProcessPOSIXLog.h"
+#include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostProcess.h"
 #include "lldb/Host/common/NativeRegisterContext.h"
 #include "lldb/Host/posix/ProcessLauncherPosixFork.h"
@@ -53,10 +54,14 @@ static Status EnsureFDFlags(int fd, int flags) {
   return Status();
 }
 
-// No architecture has a register context yet.
+// Register contexts are only implemented for these architectures.
 static llvm::Error CheckArchitectureSupported() {
+#if defined(__i386__) || defined(__x86_64__)
+  return llvm::Error::success();
+#else
   return llvm::createStringError(
       "debugging is not supported on this architecture");
+#endif
 }
 
 // Whether kern.global_ptrace allows attaching to processes that are not
@@ -158,6 +163,8 @@ NativeProcessOpenBSD::Extension
 NativeProcessOpenBSD::Manager::GetSupportedExtensions() const {
   Extension supported =
       Extension::pass_signals | Extension::auxv | Extension::libraries_svr4;
+  // OpenBSD reports fork() but not vfork().
+  supported |= Extension::multiprocess | Extension::fork;
   return supported;
 }
 
@@ -167,7 +174,8 @@ NativeProcessOpenBSD::NativeProcessOpenBSD(::pid_t pid, int terminal_fd,
                                            NativeDelegate &delegate,
                                            const ArchSpec &arch,
                                            MainLoop &mainloop)
-    : NativeProcessELF(pid, terminal_fd, delegate), m_arch(arch) {
+    : NativeProcessELF(pid, terminal_fd, delegate), m_arch(arch),
+      m_main_loop(mainloop) {
   if (m_terminal_fd != -1) {
     Status status = EnsureFDFlags(m_terminal_fd, O_NONBLOCK);
     assert(status.Success());
@@ -204,6 +212,8 @@ void NativeProcessOpenBSD::MonitorExited(lldb::pid_t pid, WaitStatus status) {
 
   /* Stop Tracking All Threads attached to Process */
   m_threads.clear();
+  m_step_breakpoints.clear();
+  m_threads_stepping_with_breakpoint.clear();
 
   SetExitStatus(status, true);
 
@@ -218,9 +228,34 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
   // being stepped.
   m_trapped_tid = GetTrappedThreadID();
 
-  const bool stepped =
+  if (::pid_t child_pid = GetForkedChildPID()) {
+    m_step_tid = LLDB_INVALID_THREAD_ID;
+    auto *parent_thread =
+        static_cast<NativeThreadOpenBSD *>(GetThreadByID(m_trapped_tid));
+    if (parent_thread)
+      return MonitorFork(child_pid, *parent_thread);
+    LLDB_LOG(GetLog(POSIXLog::Process),
+             "fork reported by pid {0} without a trapped thread", GetID());
+  }
+
+  bool stepped =
       m_step_tid != LLDB_INVALID_THREAD_ID && m_step_tid == m_trapped_tid;
   m_step_tid = LLDB_INVALID_THREAD_ID;
+  // With software single-stepping, another thread can run into one of the
+  // breakpoints put there for the stepping thread. That is not a stop of its
+  // own, so report it without a reason and let lldb step again.
+  bool hit_step_breakpoint = false;
+  auto *trapped_thread =
+      static_cast<NativeThreadOpenBSD *>(GetThreadByID(m_trapped_tid));
+  if (trapped_thread && !m_threads_stepping_with_breakpoint.empty()) {
+    if (stepped)
+      stepped = IsSoftwareStepComplete(*trapped_thread);
+    else
+      hit_step_breakpoint = m_step_breakpoints.count(
+          trapped_thread->GetRegisterContext().GetPC());
+  }
+
+  RemoveStepBreakpoints();
 
   for (const auto &thread : m_threads) {
     auto &t = static_cast<NativeThreadOpenBSD &>(*thread);
@@ -228,6 +263,8 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
       t.SetStoppedWithNoReason();
     } else if (stepped) {
       t.SetStoppedByTrace();
+    } else if (hit_step_breakpoint) {
+      t.SetStoppedWithNoReason();
     } else {
       t.SetStoppedByBreakpoint();
       FixupBreakpointPCAsNeeded(t);
@@ -242,6 +279,7 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
 void NativeProcessOpenBSD::MonitorSignal(lldb::pid_t pid, int signal) {
   m_trapped_tid = GetTrappedThreadID();
   m_step_tid = LLDB_INVALID_THREAD_ID;
+  RemoveStepBreakpoints();
 
   for (const auto &thread : m_threads) {
     auto &t = static_cast<NativeThreadOpenBSD &>(*thread);
@@ -331,23 +369,30 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
   int req;
 
   if (step_thread) {
-#ifdef PT_STEP
     if (step_thread->GetID() != m_trapped_tid)
       return Status::FromErrorStringWithFormat(
           "OpenBSD can only single-step the thread that reported the last "
           "stop (tid %" PRIu64 ")",
           m_trapped_tid);
 
+#ifdef PT_STEP
     req = PT_STEP;
+#else
+    // Without PT_STEP (e.g. on riscv64), put breakpoints on the possible next
+    // instructions and continue.
+    Status error = SetupSoftwareSingleStepping(*step_thread);
+    if (error.Fail()) {
+      RemoveStepBreakpoints();
+      return error;
+    }
+
+    req = PT_CONTINUE;
+#endif
     // With the thread ID only the stepping thread runs, which is what lldb
     // wants when the other threads are suspended (e.g. stepping over a
     // breakpoint).  With the process ID the other threads run as well.
     if (run_threads.empty())
       target = step_thread->GetID();
-#else
-    return Status::FromErrorString(
-        "NativeProcessOpenBSD stepping not supported on this platform");
-#endif
   } else if (run_threads.empty()) {
     LLDB_LOG(log, "no threads to resume for pid {0}", GetID());
     return Status();
@@ -366,8 +411,10 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
   }
 
   Status error = PtraceWrapper(req, target, (void *)1, signal);
-  if (error.Fail())
+  if (error.Fail()) {
+    RemoveStepBreakpoints();
     return error;
+  }
 
   const bool whole_process = target == GetID();
   for (const auto &abs_thread : m_threads) {
@@ -456,6 +503,112 @@ Status NativeProcessOpenBSD::Kill() {
   return error;
 }
 
+Status NativeProcessOpenBSD::GetMemoryRegionInfo(lldb::addr_t load_addr,
+                                                 MemoryRegionInfo &range_info) {
+  if (m_supports_mem_region == eLazyBoolNo)
+    return Status::FromErrorString("unsupported");
+
+  Status error = PopulateMemoryRegionCache();
+  if (error.Fail())
+    return error;
+
+  // The cache is sorted by address.
+  for (const auto &entry : m_mem_region_cache) {
+    const MemoryRegionInfo &proc_entry_info = entry.first;
+
+    // If the target address comes before this entry, indicate distance to
+    // next region.
+    if (load_addr < proc_entry_info.GetRange().GetRangeBase()) {
+      range_info.GetRange().SetRangeBase(load_addr);
+      range_info.GetRange().SetByteSize(
+          proc_entry_info.GetRange().GetRangeBase() - load_addr);
+      range_info.SetReadable(eLazyBoolNo);
+      range_info.SetWritable(eLazyBoolNo);
+      range_info.SetExecutable(eLazyBoolNo);
+      range_info.SetMapped(eLazyBoolNo);
+      return Status();
+    }
+
+    if (proc_entry_info.GetRange().Contains(load_addr)) {
+      range_info = proc_entry_info;
+      return Status();
+    }
+  }
+
+  // The address is past the last mapping.
+  range_info.GetRange().SetRangeBase(load_addr);
+  range_info.GetRange().SetRangeEnd(LLDB_INVALID_ADDRESS);
+  range_info.SetReadable(eLazyBoolNo);
+  range_info.SetWritable(eLazyBoolNo);
+  range_info.SetExecutable(eLazyBoolNo);
+  range_info.SetMapped(eLazyBoolNo);
+  return Status();
+}
+
+Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
+  Log *log = GetLog(POSIXLog::Process);
+
+  // The cache is cleared every time the process stops.
+  if (!m_mem_region_cache.empty())
+    return Status();
+
+  // KERN_PROC_VMMAP fills the buffer with the entries starting at the address
+  // passed in the first entry's kve_start.  A full buffer may mean there are
+  // more entries, so continue from the end of the last entry returned.  Only
+  // root may read the map of another process.
+  int mib[3] = {CTL_KERN, KERN_PROC_VMMAP, static_cast<int>(GetID())};
+  std::vector<struct kinfo_vmentry> entries(256);
+  u_long next_start = 0;
+  while (true) {
+    entries[0].kve_start = next_start;
+    size_t len = entries.size() * sizeof(struct kinfo_vmentry);
+
+    if (::sysctl(mib, 3, entries.data(), &len, nullptr, 0) != 0) {
+      int saved_errno = errno;
+      m_mem_region_cache.clear();
+      m_supports_mem_region = eLazyBoolNo;
+      LLDB_LOG(log, "sysctl(KERN_PROC_VMMAP) failed for pid {0}: {1}", GetID(),
+               llvm::sys::StrError(saved_errno));
+      return Status(saved_errno, eErrorTypePOSIX);
+    }
+
+    size_t count = len / sizeof(struct kinfo_vmentry);
+    for (size_t i = 0; i < count; ++i) {
+      const struct kinfo_vmentry &kve = entries[i];
+      if (kve.kve_etype & KVE_ET_HOLE)
+        continue;
+
+      MemoryRegionInfo info;
+      info.Clear();
+      info.GetRange().SetRangeBase(kve.kve_start);
+      info.GetRange().SetRangeEnd(kve.kve_end);
+      info.SetMapped(eLazyBoolYes);
+      info.SetReadable(kve.kve_protection & KVE_PROT_READ ? eLazyBoolYes
+                                                          : eLazyBoolNo);
+      info.SetWritable(kve.kve_protection & KVE_PROT_WRITE ? eLazyBoolYes
+                                                           : eLazyBoolNo);
+      info.SetExecutable(kve.kve_protection & KVE_PROT_EXEC ? eLazyBoolYes
+                                                            : eLazyBoolNo);
+      m_mem_region_cache.emplace_back(info, FileSpec());
+    }
+
+    if (count < entries.size())
+      break;
+
+    next_start = entries[count - 1].kve_end;
+  }
+
+  if (m_mem_region_cache.empty()) {
+    m_supports_mem_region = eLazyBoolNo;
+    return Status::FromErrorString("no memory map entries found");
+  }
+
+  LLDB_LOG(log, "read {0} memory region entries from process {1}",
+           m_mem_region_cache.size(), GetID());
+  m_supports_mem_region = eLazyBoolYes;
+  return Status();
+}
+
 llvm::Expected<lldb::addr_t>
 NativeProcessOpenBSD::AllocateMemory(size_t size, uint32_t permissions) {
   return llvm::make_error<UnimplementedError>();
@@ -476,15 +629,54 @@ Status NativeProcessOpenBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
     return SetSoftwareBreakpoint(addr, size);
 }
 
+// OpenBSD's memory map (KERN_PROC_VMMAP) carries no file names, so look
+// modules up in the dynamic loader's list of loaded objects instead.
 Status NativeProcessOpenBSD::GetLoadedModuleFileSpec(const char *module_path,
                                                      FileSpec &file_spec) {
-  return Status::FromErrorString("Unimplemented");
+  file_spec.Clear();
+
+  llvm::Expected<std::vector<SVR4LibraryInfo>> libraries =
+      GetLoadedSVR4Libraries();
+  if (!libraries)
+    return Status::FromError(libraries.takeError());
+
+  FileSpec module_file_spec(module_path);
+  FileSystem::Instance().Resolve(module_file_spec);
+
+  for (const SVR4LibraryInfo &library : *libraries) {
+    FileSpec library_file_spec(library.name);
+    if (library_file_spec.GetFilename() == module_file_spec.GetFilename()) {
+      file_spec = library_file_spec;
+      return Status();
+    }
+  }
+
+  return Status::FromErrorStringWithFormatv(
+      "Module file ({0}) not found in the loaded object list",
+      module_file_spec.GetFilename());
 }
 
 Status
 NativeProcessOpenBSD::GetFileLoadAddress(const llvm::StringRef &file_name,
                                          lldb::addr_t &load_addr) {
-  return Status::FromErrorString("Unimplemented");
+  load_addr = LLDB_INVALID_ADDRESS;
+
+  llvm::Expected<std::vector<SVR4LibraryInfo>> libraries =
+      GetLoadedSVR4Libraries();
+  if (!libraries)
+    return Status::FromError(libraries.takeError());
+
+  FileSpec file(file_name);
+
+  for (const SVR4LibraryInfo &library : *libraries) {
+    if (FileSpec(library.name) == file) {
+      load_addr = library.base_addr;
+      return Status();
+    }
+  }
+
+  return Status::FromErrorStringWithFormatv(
+      "No load address found for file {0}", file_name);
 }
 
 void NativeProcessOpenBSD::SigchldHandler() {
@@ -663,9 +855,25 @@ NativeProcessOpenBSD::GetAuxvData() const {
   if (io.piod_len < 1)
     return std::error_code(ECANCELED, std::generic_category());
 
-  // Return only what the kernel actually filled in.
-  return llvm::MemoryBuffer::getMemBufferCopy(
-      llvm::StringRef(buf->getBufferStart(), io.piod_len));
+  // On 64-bit platforms, each AuxInfo is two 64-bit words, but au_id is a
+  // 32-bit value in the first 4 bytes of the first word, followed by 4 bytes
+  // of padding. The auxv that LLDB parses has the id fill the whole word, like
+  // Elf64_auxv_t, so convert what the kernel filled in.
+  size_t count = io.piod_len / sizeof(AuxInfo);
+  std::unique_ptr<WritableMemoryBuffer> auxv =
+      llvm::WritableMemoryBuffer::getNewMemBuffer(count * 2 *
+                                                  sizeof(uintptr_t));
+  if (!auxv)
+    return std::make_error_code(std::errc::not_enough_memory);
+
+  const AuxInfo *in = reinterpret_cast<const AuxInfo *>(buf->getBufferStart());
+  uintptr_t *out = reinterpret_cast<uintptr_t *>(auxv->getBufferStart());
+  for (size_t i = 0; i < count; ++i) {
+    out[2 * i] = static_cast<uint32_t>(in[i].au_id);
+    out[2 * i + 1] = in[i].au_v;
+  }
+
+  return std::unique_ptr<MemoryBuffer>(std::move(auxv));
 }
 
 Status NativeProcessOpenBSD::RefreshThreads() {
@@ -716,6 +924,147 @@ Status NativeProcessOpenBSD::RefreshThreads() {
     SetCurrentThreadID(m_threads.front()->GetID());
 
   return Status();
+}
+
+void NativeProcessOpenBSD::MonitorFork(::pid_t child_pid,
+                                       NativeThreadOpenBSD &parent_thread) {
+  Log *log = GetLog(POSIXLog::Process);
+  LLDB_LOG(log, "fork, child_pid={0}", child_pid);
+
+  auto resume_parent = [&]() {
+    RemoveStepBreakpoints();
+    Status error =
+        PtraceWrapper(PT_CONTINUE, GetID(), reinterpret_cast<void *>(1), 0);
+    if (error.Fail()) {
+      LLDB_LOG(log, "unable to resume parent process {0}: {1}", GetID(), error);
+      SetState(StateType::eStateInvalid);
+    }
+  };
+
+  // The child is traced by us from the start, and stops with a SIGTRAP as
+  // soon as it runs.
+  int status;
+  ::pid_t wait_pid =
+      llvm::sys::RetryAfterSignal(-1, ::waitpid, child_pid, &status, 0);
+  if (wait_pid != child_pid || !WIFSTOPPED(status)) {
+    LLDB_LOG(log, "fork child {0} did not stop, not tracking it", child_pid);
+    return resume_parent();
+  }
+
+  std::unique_ptr<NativeProcessOpenBSD> child_process{new NativeProcessOpenBSD(
+      child_pid, m_terminal_fd, m_delegate, m_arch, m_main_loop)};
+
+  // The child's ptrace state names this process until the child forks.
+  child_process->m_last_fork_pid = GetID();
+
+  // The child has a copy of our memory, breakpoints included. Breakpoints
+  // used for software single-stepping are only meant for this process.
+  child_process->m_software_breakpoints = m_software_breakpoints;
+  for (lldb::addr_t addr : m_step_breakpoints)
+    child_process->RemoveBreakpoint(addr);
+
+  Status error = child_process->RefreshThreads();
+  if (error.Fail() || child_process->m_threads.empty() ||
+      !bool(m_enabled_extensions & Extension::fork)) {
+    LLDB_LOG(log, "not following fork child {0}: {1}", child_pid, error);
+    for (const auto &[addr, bp] : m_software_breakpoints) {
+      size_t bytes_written;
+      child_process->DoWriteMemory(addr, bp.saved_opcodes.data(),
+                                   bp.saved_opcodes.size(), bytes_written);
+    }
+
+    child_process->Detach();
+    return resume_parent();
+  }
+
+  child_process->SetEnabledExtensions(m_enabled_extensions);
+  child_process->m_trapped_tid = child_process->GetTrappedThreadID();
+  const lldb::tid_t child_tid = child_process->m_trapped_tid;
+  for (const auto &thread : child_process->m_threads)
+    static_cast<NativeThreadOpenBSD &>(*thread).SetStoppedBySignal(SIGSTOP);
+  child_process->SetState(StateType::eStateStopped, false);
+
+  m_delegate.NewSubprocess(this, std::move(child_process));
+
+  for (const auto &thread : m_threads) {
+    auto &t = static_cast<NativeThreadOpenBSD &>(*thread);
+    if (&t == &parent_thread)
+      t.SetStoppedByFork(child_pid, child_tid);
+    else
+      t.SetStoppedWithNoReason();
+  }
+
+  SetCurrentThreadID(parent_thread.GetID());
+  RemoveStepBreakpoints();
+  SetState(StateType::eStateStopped, true);
+}
+
+// With software single-stepping, the step is complete once the thread stops
+// on one of the breakpoints put on the possible next instructions; any other
+// SIGTRAP is a breakpoint or trap instruction it ran into.
+bool NativeProcessOpenBSD::IsSoftwareStepComplete(NativeThreadOpenBSD &thread) {
+  auto it = m_threads_stepping_with_breakpoint.find(thread.GetID());
+  if (it == m_threads_stepping_with_breakpoint.end())
+    return false;
+
+  return llvm::is_contained(it->second, thread.GetRegisterContext().GetPC());
+}
+
+void NativeProcessOpenBSD::RemoveStepBreakpoints() {
+  for (lldb::addr_t addr : m_step_breakpoints) {
+    Status error = RemoveBreakpoint(addr);
+    if (error.Fail())
+      LLDB_LOG(GetLog(POSIXLog::Breakpoints),
+               "pid {0}: removing stepping breakpoint at {1:x} failed: {2}",
+               GetID(), addr, error);
+  }
+
+  m_step_breakpoints.clear();
+  m_threads_stepping_with_breakpoint.clear();
+}
+
+// Returns the child of the fork() that this stop reports, or 0 if it does not
+// report one.
+::pid_t NativeProcessOpenBSD::GetForkedChildPID() {
+  struct ptrace_state state = {};
+  if (PtraceWrapper(PT_GET_PROCESS_STATE, GetID(), &state, sizeof(state))
+          .Fail())
+    return 0;
+
+  // The kernel does not clear the report once it has been read, so a fork is
+  // only new if it names another process than the last one.
+  if (state.pe_report_event != PTRACE_FORK ||
+      state.pe_other_pid == m_last_fork_pid)
+    return 0;
+
+  m_last_fork_pid = state.pe_other_pid;
+  return state.pe_other_pid;
+}
+
+Status NativeProcessOpenBSD::SetForkReporting(bool enable) {
+  ptrace_event_t events = {};
+  Status error =
+      PtraceWrapper(PT_GET_EVENT_MASK, GetID(), &events, sizeof(events));
+  if (error.Fail())
+    return error;
+
+  if (enable)
+    events.pe_set_event |= PTRACE_FORK;
+  else
+    events.pe_set_event &= ~PTRACE_FORK;
+
+  return PtraceWrapper(PT_SET_EVENT_MASK, GetID(), &events, sizeof(events));
+}
+
+void NativeProcessOpenBSD::SetEnabledExtensions(Extension flags) {
+  NativeProcessELF::SetEnabledExtensions(flags);
+
+  // Only have the kernel trace fork children when the client follows them.
+  Status error = SetForkReporting(bool(flags & Extension::fork));
+  if (error.Fail())
+    LLDB_LOG(GetLog(POSIXLog::Process),
+             "could not change fork reporting for pid {0}: {1}", GetID(),
+             error);
 }
 
 lldb::tid_t NativeProcessOpenBSD::GetTrappedThreadID() {

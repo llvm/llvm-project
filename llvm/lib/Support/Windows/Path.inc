@@ -1081,7 +1081,7 @@ static std::error_code getStatus(HANDLE FileHandle, file_status &Result) {
   // drivers, such as ImDisk. (See
   // https://github.com/rust-lang/rust/pull/86447.)
   uint64_t PathHash;
-  FileIdInfo IdInfo;
+  struct FileIdInfo IdInfo;
   if (::GetFileInformationByHandleEx(FileHandle,
                                      FILE_INFO_BY_HANDLE_CLASS(FileIdInfoClass),
                                      &IdInfo, sizeof(IdInfo)) &&
