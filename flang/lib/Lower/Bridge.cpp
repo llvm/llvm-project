@@ -5995,12 +5995,15 @@ private:
                            bool isWholeAllocatableAssignment,
                            bool keepLhsLengthInAllocatableAssignment,
                            bool sameCharacterLength = false) {
-    bool lhsIsDevice = Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs);
+    bool lhsIsDevice =
+        Fortran::evaluate::HasEffectiveCUDADeviceData(assign.lhs);
     // A managed/unified/device function result is not visible to the symbol
-    // collection used by HasCUDADeviceAttrs (a ProcedureRef contributes no
-    // symbols), so treat such a result as a device side for transfer direction.
-    bool rhsIsDevice = Fortran::evaluate::HasCUDADeviceAttrs(assign.rhs) ||
-                       isCUDAFunctionResultTransfer(assign);
+    // collection used by HasEffectiveCUDADeviceData (a ProcedureRef contributes
+    // no symbols), so treat such a result as a device side for transfer
+    // direction.
+    bool rhsIsDevice =
+        Fortran::evaluate::HasEffectiveCUDADeviceData(assign.rhs) ||
+        isCUDAFunctionResultTransfer(assign);
     mlir::UnitAttr hasManagedOrUnifedSymbols =
         (Fortran::evaluate::GetNbOfCUDAManagedOrUnifiedSymbols(assign.lhs) >
              0 ||
@@ -6367,7 +6370,7 @@ private:
             attachInlineAttributes(*lhs.getDefiningOp(), dirs);
         }
         if (isCUDATransfer && hasCUDAImplicitTransfer &&
-            Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs)) {
+            Fortran::evaluate::HasEffectiveCUDADeviceData(assign.lhs)) {
           auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, lhs);
           hlfir::AssignOp::create(builder, loc, rhs, temp,
                                   isWholeAllocatableAssignment,
