@@ -23,8 +23,8 @@ class TestDAP_launch_sourceMap(DAPTestCaseBase):
         process_event = session.launch(
             LaunchArgs(
                 program=program,
-                initCommands=[f'settings set target.source-map "/init" "{init_dir}"'],
-                sourceMap=[("/launch", launch_dir)],
+                initCommands=[f'settings set target.source-map "init" "{init_dir}"'],
+                sourceMap=[("launch", launch_dir)],
                 stopOnEntry=True,
             )
         )
@@ -33,8 +33,8 @@ class TestDAP_launch_sourceMap(DAPTestCaseBase):
         response = session.run_command("settings show target.source-map")
         self.assertRegex(
             response.body.result,
-            rf'\[0\] "/init" -> "{re.escape(init_dir)}"\s+'
-            rf'\[1\] "/launch" -> "{re.escape(launch_dir)}"',
+            rf'\[0\] "init" -> "{re.escape(init_dir)}"\s+'
+            rf'\[1\] "launch" -> "{re.escape(launch_dir)}"',
         )
 
         session.continue_to_exit()
