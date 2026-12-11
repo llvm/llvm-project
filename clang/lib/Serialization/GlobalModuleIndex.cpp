@@ -111,10 +111,10 @@ public:
     using namespace llvm::support;
 
     data_type Result;
-    while (DataLen >= 4) {
+    while (DataLen >= sizeof(uint32_t)) {
       unsigned ID = endian::readNext<uint32_t, llvm::endianness::little>(d);
       Result.push_back(ID);
-      DataLen -= 4;
+      DataLen -= sizeof(uint32_t);
     }
 
     return Result;
@@ -216,7 +216,8 @@ GlobalModuleIndex::GlobalModuleIndex(
     case MODULE: {
       // ID, size, modification time, file name length and number of
       // dependencies.
-      if (Record.size() < 5) {
+      constexpr size_t MinModuleRecordFields = 5;
+      if (Record.size() < MinModuleRecordFields) {
         Invalidate();
         return;
       }
@@ -672,7 +673,8 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
     if (State == ControlBlock && Code == IMPORT) {
       // Kind, location, module name length, standard C++ module flag and C++20
       // module or prebuilt header unit flag.
-      if (Record.size() < 5)
+      constexpr size_t NumImportHeaderFields = 5;
+      if (Record.size() < NumImportHeaderFields)
         return llvm::createStringError(std::errc::illegal_byte_sequence,
                                        "malformed IMPORT record");
       unsigned Idx = 0;
@@ -697,7 +699,8 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
 
       // Size, modification time, implicit module suffix length and file name
       // length.
-      if (Record.size() < Idx + 4)
+      constexpr size_t NumImportCachedFields = 4;
+      if (Record.size() < Idx + NumImportCachedFields)
         return llvm::createStringError(std::errc::illegal_byte_sequence,
                                        "malformed IMPORT record");
 

@@ -3280,10 +3280,20 @@ ASTReader::getModuleForRelocationChecks(ModuleFile &F, bool DirectoryCheck) {
   return {M, IgnoreError};
 }
 
-/// Whether \p Blob is large enough to hold \p Count elements of \p EltSize
-/// bytes each.
-static bool blobHoldsArray(StringRef Blob, uint64_t Count, size_t EltSize) {
-  return Count <= Blob.size() / EltSize;
+/// Whether \p Blob is large enough to hold \p Count elements of type \p T.
+template <typename T>
+static bool blobHoldsArray(StringRef Blob, uint64_t Count) {
+  return Count <= Blob.size() / sizeof(T);
+}
+
+/// If \p Blob is large enough to hold \p Count elements of type \p T, sets
+/// \p Out to point to the array and returns true.
+template <typename T>
+static bool readArrayFromBlob(StringRef Blob, uint64_t Count, const T *&Out) {
+  if (!blobHoldsArray<T>(Blob, Count))
+    return false;
+  Out = reinterpret_cast<const T *>(Blob.data());
+  return true;
 }
 
 /// Whether the header and the bucket array of an on-disk hash table with
@@ -3294,8 +3304,9 @@ static bool isValidHashTableOffset(StringRef Blob, uint64_t Offset) {
       Blob.size() - Offset < HeaderSize)
     return false;
   uint32_t NumBuckets = llvm::support::endian::read32le(Blob.data() + Offset);
-  return NumBuckets != 0 && blobHoldsArray(Blob.drop_front(Offset + HeaderSize),
-                                           NumBuckets, sizeof(uint32_t));
+  return NumBuckets != 0 &&
+         blobHoldsArray<uint32_t>(Blob.drop_front(Offset + HeaderSize),
+                                  NumBuckets);
 }
 
 ASTReader::ASTReadResult
@@ -3751,14 +3762,12 @@ ASTReader::ReadControlBlock(ModuleFile &F,
 
     case INPUT_FILE_OFFSETS:
       if (Record.size() < 2 || Record[1] > Record[0] ||
-          !blobHoldsArray(Blob, Record[0], sizeof(uint64_t))) {
+          !readArrayFromBlob(Blob, Record[0], F.InputFileOffsets)) {
         Error("malformed INPUT_FILE_OFFSETS record in AST file");
         return Failure;
       }
       NumInputs = Record[0];
       NumUserInputs = Record[1];
-      F.InputFileOffsets =
-          (const llvm::support::unaligned_uint64_t *)Blob.data();
       F.InputFilesLoaded.resize(NumInputs);
       F.InputFileInfosLoaded.resize(NumInputs);
       F.NumUserInputFiles = NumUserInputs;
@@ -3929,14 +3938,12 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
 
     case SUBMODULE_METADATA: {
       if (Record.size() < 3 ||
-          !blobHoldsArray(Blob, Record[0], sizeof(uint64_t)))
+          !readArrayFromBlob(Blob, Record[0], F.SubmoduleOffsets))
         return MalformedRecord("SUBMODULE_METADATA");
       F.BaseSubmoduleID = getTotalNumSubmodules();
       F.LocalNumSubmodules = Record[0];
       F.LocalBaseSubmoduleID = Record[1];
       F.LocalTopLevelSubmoduleID = Record[2];
-      F.SubmoduleOffsets =
-          (const llvm::support::unaligned_uint64_t *)Blob.data();
       if (F.LocalNumSubmodules > 0) {
         // Introduce the global -> local mapping for submodules within this
         // module.
@@ -3979,10 +3986,8 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
         return llvm::createStringError(
             std::errc::illegal_byte_sequence,
             "duplicate TYPE_OFFSET record in AST file");
-      if (Record.empty() ||
-          !blobHoldsArray(Blob, Record[0], sizeof(UnalignedUInt64)))
+      if (Record.empty() || !readArrayFromBlob(Blob, Record[0], F.TypeOffsets))
         return MalformedRecord("TYPE_OFFSET");
-      F.TypeOffsets = reinterpret_cast<const UnalignedUInt64 *>(Blob.data());
       F.LocalNumTypes = Record[0];
       F.BaseTypeIndex = getTotalNumTypes();
 
@@ -3997,10 +4002,8 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
         return llvm::createStringError(
             std::errc::illegal_byte_sequence,
             "duplicate DECL_OFFSET record in AST file");
-      if (Record.empty() ||
-          !blobHoldsArray(Blob, Record[0], sizeof(DeclOffset)))
+      if (Record.empty() || !readArrayFromBlob(Blob, Record[0], F.DeclOffsets))
         return MalformedRecord("DECL_OFFSET");
-      F.DeclOffsets = (const DeclOffset *)Blob.data();
       F.LocalNumDecls = Record[0];
       F.BaseDeclIndex = getTotalNumDecls();
 
@@ -4109,9 +4112,9 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
         return llvm::createStringError(
             std::errc::illegal_byte_sequence,
             "duplicate IDENTIFIER_OFFSET record in AST file");
-      if (Record.empty() || !blobHoldsArray(Blob, Record[0], sizeof(uint32_t)))
+      if (Record.empty() ||
+          !readArrayFromBlob(Blob, Record[0], F.IdentifierOffsets))
         return MalformedRecord("IDENTIFIER_OFFSET");
-      F.IdentifierOffsets = (const uint32_t *)Blob.data();
       F.LocalNumIdentifiers = Record[0];
       F.BaseIdentifierID = getTotalNumIdentifiers();
 
@@ -4226,9 +4229,8 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
 
     case SELECTOR_OFFSETS: {
       if (Record.size() < 2 ||
-          !blobHoldsArray(Blob, Record[0], sizeof(uint32_t)))
+          !readArrayFromBlob(Blob, Record[0], F.SelectorOffsets))
         return MalformedRecord("SELECTOR_OFFSETS");
-      F.SelectorOffsets = (const uint32_t *)Blob.data();
       F.LocalNumSelectors = Record[0];
       unsigned LocalBaseSelectorID = Record[1];
       F.BaseSelectorID = getTotalNumSelectors();
@@ -4327,17 +4329,15 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
 
     case FILE_SORTED_DECLS:
       if (Record.empty() ||
-          !blobHoldsArray(Blob, Record[0], sizeof(unaligned_decl_id_t)))
+          !readArrayFromBlob(Blob, Record[0], F.FileSortedDecls))
         return MalformedRecord("FILE_SORTED_DECLS");
-      F.FileSortedDecls = (const unaligned_decl_id_t *)Blob.data();
       F.NumFileSortedDecls = Record[0];
       break;
 
     case SOURCE_LOCATION_OFFSETS: {
       if (Record.size() < 3 ||
-          !blobHoldsArray(Blob, Record[0], sizeof(uint32_t)))
+          !readArrayFromBlob(Blob, Record[0], F.SLocEntryOffsets))
         return MalformedRecord("SOURCE_LOCATION_OFFSETS");
-      F.SLocEntryOffsets = (const uint32_t *)Blob.data();
       F.LocalNumSLocEntries = Record[0];
       SourceLocation::UIntTy SLocSpaceSize = Record[1];
       F.SLocEntryOffsetsBase = Record[2] + F.SourceManagerBlockStartOffset;
@@ -4535,11 +4535,10 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
             std::errc::illegal_byte_sequence,
             "duplicate OBJC_CATEGORIES_MAP record in AST file");
       if (Record.empty() ||
-          !blobHoldsArray(Blob, Record[0], sizeof(ObjCCategoriesInfo)))
+          !readArrayFromBlob(Blob, Record[0], F.ObjCCategoriesMap))
         return MalformedRecord("OBJC_CATEGORIES_MAP");
 
       F.LocalNumObjCCategoriesInMap = Record[0];
-      F.ObjCCategoriesMap = (const ObjCCategoriesInfo *)Blob.data();
       break;
 
     case OBJC_CATEGORIES:
@@ -4664,9 +4663,8 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
             std::errc::illegal_byte_sequence,
             "duplicate MACRO_OFFSET record in AST file");
       if (Record.size() < 2 ||
-          !blobHoldsArray(Blob, Record[0], sizeof(uint32_t)))
+          !readArrayFromBlob(Blob, Record[0], F.MacroOffsets))
         return MalformedRecord("MACRO_OFFSET");
-      F.MacroOffsets = (const uint32_t *)Blob.data();
       F.LocalNumMacros = Record[0];
       F.MacroOffsetsBase = Record[1] + F.ASTBlockStartOffset;
       F.BaseMacroID = getTotalNumMacros();
@@ -6337,13 +6335,12 @@ bool ASTReader::readASTFileControlBlock(
       if (!NeedsInputFiles)
         break;
 
+      const llvm::support::unaligned_uint64_t *InputFileOffs = nullptr;
       if (Record.size() < 2 ||
-          !blobHoldsArray(Blob, Record[0], sizeof(uint64_t)))
+          !readArrayFromBlob(Blob, Record[0], InputFileOffs))
         return true;
       unsigned NumInputFiles = Record[0];
       unsigned NumUserFiles = Record[1];
-      const llvm::support::unaligned_uint64_t *InputFileOffs =
-          (const llvm::support::unaligned_uint64_t *)Blob.data();
       for (unsigned I = 0; I != NumInputFiles; ++I) {
         // Go find this input file.
         bool isSystemFile = I >= NumUserFiles;
