@@ -219,22 +219,6 @@ uint32_t strLen(const char *Str) {
   return Size;
 }
 
-void *strStr(const char *const Haystack, const char *const Needle) {
-  int j = 0;
-
-  for (int i = 0; i < strLen(Haystack); i++) {
-    if (Haystack[i] == Needle[0]) {
-      for (j = 1; j < strLen(Needle); j++) {
-        if (Haystack[i + j] != Needle[j])
-          break;
-      }
-      if (j == strLen(Needle))
-        return (void *)&Haystack[i];
-    }
-  }
-  return nullptr;
-}
-
 // Diagnostic helpers allocate a large on-stack scratch buffer. Keep them
 // out of line: if inlined, the buffer is reserved in every caller frame and
 // can overflow small thread stacks even when the report is never emitted.
@@ -401,6 +385,46 @@ public:
   ~TryLock() {
     if (isLocked())
       M.release();
+  }
+};
+
+/// RAII buffered line reader for a file descriptor.
+class SmapsReader {
+  int FD;
+  char Buf[4096];
+  size_t Pos = 0;
+  size_t End = 0;
+
+public:
+  SmapsReader(int FD) : FD(FD) {}
+
+  /// Read one line (up to Cap - 1 chars) into \p Out, discarding any remainder
+  /// up to '\n'. Returns false on EOF/error when no bytes were read.
+  bool readLine(char *Out, size_t Cap) {
+    size_t Len = 0;
+    bool GotAny = false;
+    while (true) {
+      if (Pos == End) {
+        int64_t N = __read(FD, Buf, sizeof(Buf));
+        if (N <= 0)
+          break;
+        Pos = 0;
+        End = N;
+      }
+      GotAny = true;
+      char C = Buf[Pos++];
+      if (C == '\n')
+        break;
+      if (Len + 1 < Cap)
+        Out[Len++] = C;
+    }
+    Out[Len] = '\0';
+    return GotAny;
+  }
+
+  ~SmapsReader() {
+    if (FD >= 0)
+      __close(FD);
   }
 };
 
