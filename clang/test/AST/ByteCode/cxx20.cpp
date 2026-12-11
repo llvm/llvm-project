@@ -1647,3 +1647,12 @@ namespace Temporary {
                                    // ref-note {{initializer of 'd' is not a constant expression}} \
                                    // expected-error {{failed due to requirement}}
 }
+
+namespace NullExprInVistDRE {
+  template <class T> struct Storage {
+    T value;
+    constexpr ~Storage(){}
+  };
+  int test_array_destruction_order_log;
+  Storage test_array_destruction_order_storage{&test_array_destruction_order_log};
+}
