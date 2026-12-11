@@ -149,4 +149,4 @@ for.end22:                                        ; preds = %for.cond3.for.inc20
   ret void
 }
 
-attributes #0 = { "target-cpu"="oryon-1" "target-features"="+neon,+sve" }
+attributes #0 = { "target-cpu"="oryon-1" "target-features"="+neon" }
