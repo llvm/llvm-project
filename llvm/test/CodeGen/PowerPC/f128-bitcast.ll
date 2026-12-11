@@ -31,7 +31,9 @@ define i64 @getPart1(fp128 %in) local_unnamed_addr {
 ;
 ; CHECK-PPC64-LABEL: getPart1:
 ; CHECK-PPC64:       # %bb.0: # %entry
-; CHECK-PPC64-NEXT:    mr r3, r4
+; CHECK-PPC64-NEXT:    addi r3, r1, -16
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r3, -8(r1)
 ; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = bitcast fp128 %in to i128
@@ -58,6 +60,9 @@ define i64 @getPart2(fp128 %in) local_unnamed_addr {
 ;
 ; CHECK-PPC64-LABEL: getPart2:
 ; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    addi r3, r1, -16
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r3, -16(r1)
 ; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = bitcast fp128 %in to i128
@@ -93,6 +98,10 @@ define i64 @checkBitcast(fp128 %in, <2 x i64> %in2, ptr %out) local_unnamed_addr
 ;
 ; CHECK-PPC64-LABEL: checkBitcast:
 ; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    addi r3, r1, -16
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, -8(r1)
+; CHECK-PPC64-NEXT:    ld r3, -16(r1)
 ; CHECK-PPC64-NEXT:    add r4, r4, r6
 ; CHECK-PPC64-NEXT:    std r4, 8(r7)
 ; CHECK-PPC64-NEXT:    add r4, r3, r5
