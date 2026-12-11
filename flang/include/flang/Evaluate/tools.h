@@ -1223,9 +1223,7 @@ bool IsCUDADeviceOnlySymbol(const Symbol &sym);
 bool IsCUDADataAttrSymbol(const Symbol &sym, common::CUDADataAttr attr);
 
 // True for a data pointer whose managed attribute was applied implicitly
-// (-gpu=mem:managed). The attribute selects the allocator of ALLOCATE, but
-// pointer assignment can associate the pointer with any target, so the data it
-// designates is not known to be in managed memory.
+// (-gpu=mem:managed).
 bool IsCUDAImplicitManagedPointer(const Symbol &sym);
 
 inline bool IsCUDAManagedOrUnifiedSymbol(const Symbol &sym) {
