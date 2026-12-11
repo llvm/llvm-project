@@ -636,7 +636,7 @@ def : InstRW<[A53WriteLogicQ, A53ReadLate, A53ReadLate],
       (instregex "^(AND|BIC|EOR|ORN|ORR|NOT)v16i8$", "^(ORR|BIC)v(4i32|8i16)$")>;
 
 // ASIMD compare, permute and insert/select: two cycles. The integer and
-// floating-point compares, EXT/REV/DUP/INS/TBL and the bit-select family all
+// floating-point compares, EXT/REV/DUP/INS and the bit-select family all
 // measure 2 on the source-to-result path.
 def : InstRW<[A53WriteIVecD_2],
       (instregex "^CM(EQ|GE|GT|HI|HS|LE|LT)v(1i64|2i32|4i16|8i8)(rz)?$",
@@ -651,7 +651,6 @@ def : InstRW<[A53WriteIVecD_2],
                  "^(MOVI|MVNI)(D|v8b_ns|v2i32|v2s_msl|v4i16)$",
                  "^FMOVv(2f32|4f16)_ns$",
                  "^[SU](MAX|MIN)P?v(2i32|4i16|8i8)$",
-                 "^TB[LX]v8i8.*$",
                  "^(ZIP|TRN|UZP)[12]v(2i32|4i16|8i8)$")>;
 def : InstRW<[A53WriteIVecQ_2],
       (instregex "^CM(EQ|GE|GT|HI|HS|LE|LT)v(2i64|4i32|8i16|16i8)(rz)?$",
@@ -662,8 +661,60 @@ def : InstRW<[A53WriteIVecQ_2],
                  "^FMOVv(4f32|2f64|8f16)_ns$",
                  "^[SU](MAX|MIN)P?v(4i32|8i16|16i8)$",
                  "^REV(16|32|64)v(4i32|8i16|16i8)$",
-                 "^TB[LX]v16i8.*$",
                  "^(ZIP|TRN|UZP)[12]v(2i64|4i32|8i16|16i8)$")>;
+// Table lookup. TBL with N table registers holds the whole FP/ASIMD datapath
+// (both lanes) for N cycles, for the 64-bit and the 128-bit form alike, and
+// takes N+1 cycles from the index or a table register to the result. TBX holds
+// it one cycle more and takes N+2, but reads its tied destination one cycle
+// late. Measured on Cortex-A53: no FP/ASIMD instruction issues alongside.
+def A53WriteTBL1 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 2;
+  let ReleaseAtCycles = [1, 1];
+  let RetireOOO = 1;
+}
+def A53WriteTBX1 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 3;
+  let ReleaseAtCycles = [2, 2];
+  let RetireOOO = 1;
+}
+def : InstRW<[A53WriteTBL1], (instregex "^TBLv(8|16)i8One$")>;
+def : InstRW<[A53WriteTBX1, A53ReadLate], (instregex "^TBXv(8|16)i8One$")>;
+def A53WriteTBL2 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 3;
+  let ReleaseAtCycles = [2, 2];
+  let RetireOOO = 1;
+}
+def A53WriteTBX2 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 4;
+  let ReleaseAtCycles = [3, 3];
+  let RetireOOO = 1;
+}
+def : InstRW<[A53WriteTBL2], (instregex "^TBLv(8|16)i8Two$")>;
+def : InstRW<[A53WriteTBX2, A53ReadLate], (instregex "^TBXv(8|16)i8Two$")>;
+def A53WriteTBL3 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 4;
+  let ReleaseAtCycles = [3, 3];
+  let RetireOOO = 1;
+}
+def A53WriteTBX3 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 5;
+  let ReleaseAtCycles = [4, 4];
+  let RetireOOO = 1;
+}
+def : InstRW<[A53WriteTBL3], (instregex "^TBLv(8|16)i8Three$")>;
+def : InstRW<[A53WriteTBX3, A53ReadLate], (instregex "^TBXv(8|16)i8Three$")>;
+def A53WriteTBL4 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 5;
+  let ReleaseAtCycles = [4, 4];
+  let RetireOOO = 1;
+}
+def A53WriteTBX4 : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
+  let Latency = 6;
+  let ReleaseAtCycles = [5, 5];
+  let RetireOOO = 1;
+}
+def : InstRW<[A53WriteTBL4], (instregex "^TBLv(8|16)i8Four$")>;
+def : InstRW<[A53WriteTBX4, A53ReadLate], (instregex "^TBXv(8|16)i8Four$")>;
 // DUP of an element into a whole Q register only takes one lane.
 def : InstRW<[A53WriteVecRst_2],
       (instregex "^DUPv(16i8|8i16|4i32|2i64)lane$")>;
