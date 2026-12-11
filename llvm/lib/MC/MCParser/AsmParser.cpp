@@ -6530,16 +6530,10 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
     return Error(LabelLoc,
                  "Cannot have just a label for an HLASM inline asm statement");
 
-  // Record the label name so that directive handlers (e.g. GOFFAsmParser)
-  // can retrieve the column-1 name field even after we have consumed it.
-  // HLASM names are case-insensitive; keep the spelling of the first use.
-  std::string LastHLASMLabelName;
-  if (getContext().getAsmInfo().isHLASM())
-    LastHLASMLabelName = getContext().getCanonicalHLASMName(LabelVal).str();
-  else
-    LastHLASMLabelName = LabelVal.str();
-
-  MCSymbol *Sym = getContext().parseSymbol(LastHLASMLabelName);
+  MCSymbol *Sym = getContext().parseSymbol(
+      getContext().getAsmInfo().isHLASM()
+          ? getContext().getCanonicalHLASMName(LabelVal)
+          : LabelVal);
 
   // Emit the label.
   Out.emitLabel(Sym, LabelLoc);
