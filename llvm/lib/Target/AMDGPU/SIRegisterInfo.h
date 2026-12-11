@@ -503,7 +503,7 @@ public:
   /// are an example: only an IMPLICIT_DEF and the call name them. Leaving such
   /// VGPRs out is safe, because meta instructions emit no code and the callee
   /// counts every VGPR it reads or writes. A bundle counts as one instruction
-  /// that names every VGPR inside it.
+  /// that names every VGPR inside it, and as a call if it contains one.
   ///
   /// With calls this walks the whole function, so compute it once per function.
   unsigned getNumReportedVGPRs(const MachineFunction &MF) const;
