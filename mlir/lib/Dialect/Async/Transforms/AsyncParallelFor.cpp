@@ -27,10 +27,8 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include <utility>
 
-namespace mlir {
 #define GEN_PASS_DEF_ASYNCPARALLELFORPASS
 #include "mlir/Dialect/Async/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::async;

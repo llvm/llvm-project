@@ -49,6 +49,8 @@ void StackID::Dump(Stream *s) {
 }
 
 bool lldb_private::operator==(const StackID &lhs, const StackID &rhs) {
+  // Equality of IDs _must_ imply equality of CFAs (but not necessarily
+  // the other way around).
   if (lhs.GetCallFrameAddressWithoutMetadata() !=
       rhs.GetCallFrameAddressWithoutMetadata())
     return false;

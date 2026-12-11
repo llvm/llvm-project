@@ -15,12 +15,8 @@
 #include "mlir/IR/SymbolTable.h"
 #include "llvm/ADT/DenseMap.h"
 
-namespace mlir {
-namespace tensor {
 #define GEN_PASS_DEF_SCALARIZESINGLEELEMENTTENSORRETURNPASS
 #include "mlir/Dialect/Tensor/Transforms/Passes.h.inc"
-} // namespace tensor
-} // namespace mlir
 
 using namespace mlir;
 

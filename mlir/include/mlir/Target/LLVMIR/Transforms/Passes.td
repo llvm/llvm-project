@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def LLVMTargetToDataLayout : Pass<"llvm-target-to-data-layout"> {
+class TargetLLVMIRTransformsPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::LLVM";
+}
+
+def LLVMTargetToDataLayout : TargetLLVMIRTransformsPass<"llvm-target-to-data-layout"> {
   let summary = "Derive data layout attributes from LLVM target attributes";
   let dependentDialects = ["mlir::DLTIDialect"];
   let description = [{
@@ -27,7 +32,7 @@ def LLVMTargetToDataLayout : Pass<"llvm-target-to-data-layout"> {
   ];
 }
 
-def LLVMTargetToTargetFeatures : Pass<"llvm-target-to-target-features"> {
+def LLVMTargetToTargetFeatures : TargetLLVMIRTransformsPass<"llvm-target-to-target-features"> {
   let summary = "Derive and store the target's DLTI features";
   let dependentDialects = ["mlir::DLTIDialect"];
   let description = [{

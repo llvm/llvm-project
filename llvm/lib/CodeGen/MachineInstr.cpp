@@ -2326,14 +2326,37 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
   for (MachineOperand &MO : all_defs())
     if (MO.getReg() == Reg && MO.getSubReg() != 0)
       MO.setIsUndef(IsUndef);
+  if (!isBundle())
+    return;
+  // The header's flag describes the lanes of Reg live into the bundle, so only
+  // the first bundled instruction that defines Reg takes it. Later bundled defs
+  // read the lanes written inside the bundle, which makes them internal reads;
+  // the header's def already reads any lanes live into the bundle.
+  bool DefinedEarlier = false;
+  MachineBasicBlock::instr_iterator It = getIterator();
+  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It))) {
+    for (MachineOperand &MO : BundledMI.all_defs()) {
+      if (MO.getReg() != Reg || MO.getSubReg() == 0)
+        continue;
+      MO.setIsUndef(IsUndef && !DefinedEarlier);
+      if (DefinedEarlier)
+        MO.setIsInternalRead();
+    }
+    DefinedEarlier |= BundledMI.definesRegister(Reg, /*TRI=*/nullptr);
+  }
 }
 
 void MachineInstr::addRegisterDefined(Register Reg,
                                       const TargetRegisterInfo *RegInfo) {
+  // Check if the Reg is already defined by the MI. Mark defs as not Dead if so.
   if (Reg.isPhysical()) {
     MachineOperand *MO = findRegisterDefOperand(Reg, RegInfo, false, false);
     if (MO) {
       MO->setIsDead(false);
+      // Make sure all defs of the same register are not dead.
+      while (MachineOperand *MO =
+                 findRegisterDefOperand(Reg, RegInfo, true, false))
+        MO->setIsDead(false);
       return;
     }
   } else {

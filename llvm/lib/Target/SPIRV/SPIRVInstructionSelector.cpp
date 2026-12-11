@@ -696,6 +696,17 @@ static bool isConstReg(MachineRegisterInfo *MRI, MachineInstr *OpDef) {
   return true;
 }
 
+// A null pointer constant, possibly behind ASSIGN_TYPE or COPY.
+static bool isNullPtrConst(const MachineRegisterInfo *MRI, Register Reg) {
+  MachineInstr *Def = MRI->getVRegDef(Reg);
+  if (!Def)
+    return false;
+  Def = passCopy(Def, MRI);
+  return Def->getOpcode() == TargetOpcode::G_CONSTANT &&
+         MRI->getType(Def->getOperand(0).getReg()).isPointer() &&
+         Def->getOperand(1).getCImm()->isZero();
+}
+
 // Return true if the virtual register represents a constant
 static bool isConstReg(MachineRegisterInfo *MRI, Register OpReg) {
   if (MachineInstr *OpDef = MRI->getVRegDef(OpReg))
@@ -5418,6 +5429,20 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     if (!IsNull) {
       if (!wrapIntoSpecConstantOp(I, CompositeArgs))
         return false;
+      // All nulls of an address space share one constant, typed for one use.
+      // A null element takes the element type of the array or vector instead.
+      if (ResType->getOpcode() == SPIRV::OpTypeArray ||
+          ResType->getOpcode() == SPIRV::OpTypeVector) {
+        SPIRVTypeInst ElemType =
+            GR.getSPIRVTypeForVReg(ResType->getOperand(1).getReg());
+        if (ElemType && ElemType->getOpcode() == SPIRV::OpTypePointer) {
+          MachineIRBuilder MIR(I);
+          for (Register &Arg : CompositeArgs)
+            if (GR.getSPIRVTypeForVReg(Arg) != ElemType &&
+                isNullPtrConst(MRI, Arg))
+              Arg = GR.getOrCreateConstNullPtr(MIR, ElemType);
+        }
+      }
       std::function<bool(Register)> HasSpecConstOperand =
           [&](Register Reg) -> bool {
         MachineInstr *Def = MRI->getVRegDef(Reg);

@@ -55,7 +55,8 @@ static bool generateSnippetSetupCode(const ExegesisTarget &ET,
                                      const MCSubtargetInfo *const MSI,
                                      BasicBlockFiller &BBF,
                                      const BenchmarkKey &Key,
-                                     bool GenerateMemoryInstructions) {
+                                     bool GenerateMemoryInstructions,
+                                     bool WarmCaches) {
   bool IsSnippetSetupComplete = true;
   if (GenerateMemoryInstructions) {
     BBF.addInstructions(ET.generateMemoryInitialSetup());
@@ -73,6 +74,8 @@ static bool generateSnippetSetupCode(const ExegesisTarget &ET,
           ET.getAuxiliaryMemoryStartAddress() +
               sizeof(int) *
                   (MemVal.Index + SubprocessMemory::AuxiliaryMemoryOffset)));
+      if (WarmCaches)
+        BBF.addInstructions(ET.generateWarmCache(MM.Address, MemVal.SizeBytes));
     }
     BBF.addInstructions(ET.setStackRegisterToAuxMem());
   }
@@ -257,7 +260,7 @@ Error assembleToStream(const ExegesisTarget &ET,
                        std::unique_ptr<TargetMachine> TM,
                        ArrayRef<MCRegister> LiveIns, const FillFunction &Fill,
                        raw_pwrite_stream &AsmStream, const BenchmarkKey &Key,
-                       bool GenerateMemoryInstructions) {
+                       bool GenerateMemoryInstructions, bool WarmCaches) {
   auto Context = std::make_unique<LLVMContext>();
   std::unique_ptr<Module> Module = createModule(Context, *TM);
   auto MMIWP = std::make_unique<MachineModuleInfoWrapperPass>(TM.get());
@@ -302,8 +305,9 @@ Error assembleToStream(const ExegesisTarget &ET,
       Entry.MBB->addLiveIn(Reg);
   }
 
-  const bool IsSnippetSetupComplete = generateSnippetSetupCode(
-      ET, &TM->getMCSubtargetInfo(), Entry, Key, GenerateMemoryInstructions);
+  const bool IsSnippetSetupComplete =
+      generateSnippetSetupCode(ET, &TM->getMCSubtargetInfo(), Entry, Key,
+                               GenerateMemoryInstructions, WarmCaches);
 
   // If the snippet setup is not complete, we disable liveliness tracking. This
   // means that we won't know what values are in the registers.

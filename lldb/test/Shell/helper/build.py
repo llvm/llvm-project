@@ -384,8 +384,16 @@ class MsvcBuilder(Builder):
     def __init__(self, toolchain_type, args):
         Builder.__init__(self, toolchain_type, args, ".obj")
 
-        if platform.uname().machine.lower() == "arm64":
+        self.vctools_install_dir = self._get_vctools_install_dir()
+        self.is_arm64_host = platform.uname().machine.lower() == "arm64"
+        if self.is_arm64_host:
             self.msvc_arch_str = "arm" if self.arch == "32" else "arm64"
+            if self.msvc_arch_str == "arm" and not self._msvc_has_arm32():
+                # MSVC 14.50 (Visual Studio 2026) removed the ARM32 compiler,
+                # linker and libraries, and Windows 11 24H2 no longer runs ARM32
+                # programs. Build 32-bit programs for x86 instead, like on x64
+                # hosts.
+                self.msvc_arch_str = "x86"
         else:
             self.msvc_arch_str = "x86" if self.arch == "32" else "x64"
 
@@ -417,9 +425,20 @@ class MsvcBuilder(Builder):
 
         self.compile_env, self.link_env = self._get_visual_studio_environment()
 
+    def _msvc_has_arm32(self):
+        # Without an MSVC installation (clang-cl and lld alone), keep targeting
+        # ARM32, which they still support.
+        vctools = self.vctools_install_dir
+        return not vctools or os.path.isdir(os.path.join(vctools, "lib", "arm"))
+
     def _find_linker(self, name, search_paths=[]):
         compiler_dir = os.path.dirname(self.cxx_compiler)
-        linker_path = find_executable(name, [compiler_dir] + search_paths)
+        if self.toolchain_type == "msvc":
+            linker_path = shutil.which(name, path=compiler_dir)
+            if linker_path is not None:
+                linker_path = os.path.normpath(linker_path)
+        else:
+            linker_path = find_executable(name, [compiler_dir] + search_paths)
         if linker_path is None:
             raise ValueError("Could not find '{}'".format(name))
         return linker_path
@@ -616,7 +635,7 @@ class MsvcBuilder(Builder):
         return os.path.join(target_dir, host_name)
 
     def _get_visual_studio_environment(self):
-        vctools = self._get_vctools_install_dir()
+        vctools = self.vctools_install_dir
         winsdk, winsdkver = self._get_winsdk_dir()
 
         if not vctools and self.verbose:
@@ -689,6 +708,9 @@ class MsvcBuilder(Builder):
 
         if self.toolchain_type == "clang-cl":
             args.append("-m" + self.arch)
+            if self.is_arm64_host and self.msvc_arch_str == "x86":
+                # On an ARM64 host, -m32 alone means ARM32.
+                args.append("--target=i686-pc-windows-msvc")
 
         if self.opt == "none":
             args.append("/Od")

@@ -1553,7 +1553,6 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   EVT OldVT = N->getValueType(0);
   EVT VT = TLI.getTypeToTransformTo(*DAG.getContext(), OldVT);
   SDValue Amt = N->getOperand(1);
-  unsigned Opcode = N->getOpcode();
   unsigned OldBits = OldVT.getScalarSizeInBits();
   unsigned NewBits = VT.getScalarSizeInBits();
 
@@ -1564,7 +1563,6 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   // rotl(x,amt) -> (((aext(x) << bw) | zext(x)) << (amt % bw)) >> bw.
   // rotr(x,amt) -> (((aext(x) << bw) | zext(x)) >> (amt % bw)).
   if (NewBits >= (2 * OldBits) && !isa<ConstantSDNode>(Amt) &&
-      !TLI.isOperationLegalOrCustom(Opcode, VT) &&
       TLI.getOperationAction(ISD::SHL, OldVT) != TargetLowering::Custom &&
       TLI.getOperationAction(ISD::SRL, OldVT) != TargetLowering::Custom) {
     SDValue Op0 = GetPromotedInteger(N->getOperand(0));

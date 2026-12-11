@@ -13,6 +13,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "handle-cxx/handle_cxx.h"
+#include <cstddef>
+#include <cstdint>
 
 using namespace clang_fuzzer;
 

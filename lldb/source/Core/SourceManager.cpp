@@ -423,7 +423,7 @@ SourceManager::GetDefaultFileAndLine() {
       Module *executable_ptr = target_sp->GetExecutableModulePointer();
       if (executable_ptr) {
         SymbolContextList sc_list;
-        ConstString main_name("main");
+        static constexpr llvm::StringLiteral main_name("main");
 
         ModuleFunctionSearchOptions function_options;
         function_options.include_symbols =

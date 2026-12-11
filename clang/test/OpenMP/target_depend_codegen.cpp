@@ -120,8 +120,6 @@ int foo(int n) {
   // CHECK-DAG:   store ptr [[D_ADDR]], ptr [[PADDR2]]
   // CHECK-DAG:   store ptr [[MAPPER_ID:@.+]], ptr [[MADDR2]],
 
-  // CHECK-DAG:   [[BP_START:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 0
-  // CHECK-DAG:   [[P_START:%.+]] = getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 0
   // CHECK-64:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
   // CHECK-32:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8
   // CHECK:       [[DEV:%.+]] = load i32, ptr [[DEVICE_CAP]],
@@ -133,9 +131,9 @@ int foo(int n) {
   // CHECK-64:    [[BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i64 40
   // CHECK-32:    [[BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i32 20
   // CHECK-64:    [[BP_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
-  // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BP_BASE]], ptr align 8 [[BP_START]], i64 32, i1 false)
+  // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BP_BASE]], ptr align 8 [[BP]], i64 32, i1 false)
   // CHECK-64:    [[P_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 40
-  // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[P_BASE]], ptr align 8 [[P_START]], i64 32, i1 false)
+  // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[P_BASE]], ptr align 8 [[P]], i64 32, i1 false)
   // CHECK-64:    [[SZ_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 72
   // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[SZ_BASE]], ptr align 8 [[SIZET]], i64 32, i1 false)
   // CHECK-64:    [[M_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 104
@@ -143,9 +141,9 @@ int foo(int n) {
   // CHECK-32:    [[SZ_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 0
   // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[SZ_BASE]], ptr align 4 [[SIZET]], i32 32, i1 false)
   // CHECK-32:    [[BP_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 40
-  // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[BP_BASE]], ptr align 4 [[BP_START]], i32 16, i1 false)
+  // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[BP_BASE]], ptr align 4 [[BP]], i32 16, i1 false)
   // CHECK-32:    [[P_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 56
-  // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[P_BASE]], ptr align 4 [[P_START]], i32 16, i1 false)
+  // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[P_BASE]], ptr align 4 [[P]], i32 16, i1 false)
   // CHECK-32:    [[M_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 72
   // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[M_BASE]], ptr align 4 [[M]], i32 16, i1 false)
   // CHECK:       getelementptr i8, ptr [[DEP_START:%.+]], i[[SZ]] {{12|24}}

@@ -10,6 +10,7 @@
 /// common to flang and the test tools.
 
 #include "flang/Optimizer/Passes/Pipelines.h"
+#include "flang/Lower/Support/Verifier.h"
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/OpenACC/Passes.h"
@@ -587,6 +588,8 @@ void createMLIRToLLVMPassPipeline(mlir::PassManager &pm,
 /// that function creates the PassNameCLParser which snapshots the pass
 /// registry during initialization.
 void registerFlangPipelinePasses() {
+  mlir::PassRegistration<Fortran::lower::VerifierPass>();
+
   // MLIR core passes used in the pipeline.
   mlir::registerCSEPass();
   mlir::registerCanonicalizerPass();
