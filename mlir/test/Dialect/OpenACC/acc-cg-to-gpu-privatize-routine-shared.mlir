@@ -209,7 +209,6 @@ module attributes {gpu.container_module} {
   acc.routine @routine_gang func(@gang_outer) gang
 
   gpu.module @cuda_device_mod {
-    func.func private @gang_inner()
     func.func private @use(memref<f64>)
 
     // CHECK-LABEL: gpu.func @gang_outer
@@ -217,13 +216,63 @@ module attributes {gpu.container_module} {
     // CHECK-NOT:     memref.alloc
     // CHECK:         %[[MEM:.*]] = memref.memory_space_cast %[[SLOT]]
     // CHECK:         memref.store %{{.*}}, %[[MEM]][] : memref<f64>
-    // CHECK:         call @gang_inner()
+    // CHECK:         test.conversion_call_op
     // CHECK:         func.call @use(%[[MEM]])
     // CHECK:         gpu.barrier
     // CHECK-NOT:     memref.dealloc
     // CHECK:         gpu.return
     gpu.func @gang_outer()
         attributes {acc.specialized_routine = #acc.specialized_routine<@routine_gang, <gang_dim1>, "gang_outer">} {
+      %c1 = arith.constant 1 : index
+      %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
+      %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)
+      %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+          : () -> !acc.private_type<memref<f64>>
+      acc.compute_region launch(%arg0 = %bx, %arg1 = %tx) ins(%arg2 = %priv)
+          : (!acc.private_type<memref<f64>>) {
+        %cst = arith.constant 2.0 : f64
+        %local = acc.private_local %arg2
+            {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+            : (!acc.private_type<memref<f64>>) -> memref<f64>
+        acc.predicate_region {
+          memref.store %cst, %local[] : memref<f64>
+        }
+        "test.conversion_call_op"() {callee = @gang_inner} : () -> ()
+        acc.predicate_region {
+          func.call @use(%local) : (memref<f64>) -> ()
+        }
+        acc.yield
+      } <{origin = "acc.routine"}>
+      gpu.return
+    }
+
+    gpu.func @gang_inner()
+        attributes {acc.specialized_routine = #acc.specialized_routine<@routine_inner, <gang_dim1>, "gang_inner">} {
+      gpu.return
+    }
+  }
+}
+
+// -----
+
+// A gang routine defined in another file may call the routine back: the heap
+// allocation stays.
+
+module attributes {gpu.container_module} {
+  func.func private @gang_inner() attributes {acc.routine_info = #acc.routine_info<[@routine_inner]>}
+  acc.routine @routine_inner func(@gang_inner) gang
+  acc.routine @routine_gang func(@gang_extern) gang
+
+  gpu.module @cuda_device_mod {
+    func.func private @gang_inner()
+    func.func private @use(memref<f64>)
+
+    // CHECK-LABEL: gpu.func @gang_extern
+    // CHECK-NOT:     memref<f64, #gpu.address_space<workgroup>>
+    // CHECK:         memref.alloc() : memref<f64>
+    // CHECK:         gpu.return
+    gpu.func @gang_extern()
+        attributes {acc.specialized_routine = #acc.specialized_routine<@routine_gang, <gang_dim1>, "gang_extern">} {
       %c1 = arith.constant 1 : index
       %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
       %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)

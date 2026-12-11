@@ -2940,10 +2940,17 @@ Value ACCCGToGPULowering::allocateRoutineSharedSlot(
                 auto calleeFunc =
                     SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(
                         call, callee);
-                if (calleeFunc && !calleeFunc.isExternal() &&
-                    seen.insert(callee.getLeafReference()).second)
-                  worklist.push_back(calleeFunc);
-                return WalkResult::advance();
+                if (calleeFunc && !calleeFunc.isExternal()) {
+                  if (seen.insert(callee.getLeafReference()).second)
+                    worklist.push_back(calleeFunc);
+                  return WalkResult::advance();
+                }
+                // A parallel routine defined in another file may call back;
+                // a seq one can only call seq routines.
+                GPUParallelDimAttr calleeDim =
+                    getAccRoutineCallParDim(call, defaultPolicy);
+                return calleeDim && !calleeDim.isSeq() ? WalkResult::interrupt()
+                                                       : WalkResult::advance();
               })
               .wasInterrupted();
   }
