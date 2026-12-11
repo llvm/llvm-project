@@ -36,7 +36,8 @@ template <__unsigned_integer _Tp>
     _Wide __result = __builtin_elementwise_clmul(static_cast<_Wide>(__x), static_cast<_Wide>(__y));
     return wide_result<_Tp>(static_cast<_Tp>(__result >> __width), static_cast<_Tp>(__result));
   } else {
-    // This could be simplified if Clang added support for the GCC-style
+    // TODO(https://github.com/llvm/llvm-project/issues/251423): This could be
+    // simplified if Clang added support for the GCC-style
     // __builtin_clmulg(type a, type b, type *c), where the high bits of the
     // product are written to c.
     constexpr int __low_width = __width / 2;
