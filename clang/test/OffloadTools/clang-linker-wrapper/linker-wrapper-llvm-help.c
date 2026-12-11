@@ -10,4 +10,4 @@
 
 // RUN: clang-linker-wrapper --help | FileCheck %s --check-prefix=HELP
 // HELP: OPTIONS (after -mllvm or --offload-opt=):
-// HELP: --passes=<pipeline>
+// HELP: --pass-remarks-output=<filename>

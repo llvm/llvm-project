@@ -134,9 +134,6 @@ defm pass_remarks_format : LLVMEq<"pass-remarks-format", "The format used for se
 defm pass_remarks_hotness_threshold : LLVMEq<"pass-remarks-hotness-threshold", "Minimum profile count required for an optimization remark to be output. Use 'auto' to apply the threshold from profile summary.">, MetaVarName<"<N or 'auto'>">, Flags<[HelpHidden]>;
 defm pass_remarks_output : LLVMEq<"pass-remarks-output", "Output filename for pass remarks">, MetaVarName<"<filename>">;
 def pass_remarks_with_hotness : Flag<["--", "-"], "pass-remarks-with-hotness">, Flags<[HelpHidden]>, HelpText<"With PGO, include profile count in optimization remarks">;
-defm passes : LLVMEq<"passes", "A textual description of the pass pipeline. To have analysis passes available before a certain pass, add 'require<foo-analysis>'. '-passes' overrides the pass pipeline (but not all effects) from specifying '--opt-level=O?' (O2 is the default) to clang-linker-wrapper.  Be sure to include the corresponding 'default<O?>' in '-passes'.">, MetaVarName<"<pipeline>">;
-def : Joined<["-", "--"], "p=">, Alias<passes>, Flags<[HelpHidden]>, MetaVarName<"<pipeline>">, HelpText<"Alias for -passes">;
-def : Separate<["-", "--"], "p">, Alias<passes>, Flags<[HelpHidden]>, MetaVarName<"<pipeline>">, HelpText<"Alias for -passes">;
 }
 
 // Standard linker flags also used by the linker wrapper.
