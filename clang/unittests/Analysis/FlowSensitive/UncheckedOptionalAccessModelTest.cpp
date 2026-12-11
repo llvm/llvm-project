@@ -3104,6 +3104,54 @@ TEST_P(UncheckedOptionalAccessTest, OptionalWithinOptionalWithReference) {
   )cc");
 }
 
+// C++26 optional<T&> assigning through *outer engages inner
+TEST_P(UncheckedOptionalAccessTest, SetInnerOptionalThroughOptionalRef) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target() {
+      std::optional<int> inner;
+      std::optional<std::optional<int> &> outer = inner;
+      *outer = 5;
+      // FIXME(#251532): false positive. The model gives outer its own copy of
+      // the value instead of aliasing inner.
+      *inner;
+    }
+  )cc");
+}
+
+// C++26 optional<T&> setting inner also sets **outer
+TEST_P(UncheckedOptionalAccessTest, SetOptionalDerefThroughInnerOptional) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target() {
+      std::optional<int> inner;
+      std::optional<std::optional<int> &> outer = inner;
+      inner = 10;
+      // FIXME(#251532): false positive. The model gives outer its own copy of
+      // the value instead of aliasing inner.
+      **outer;
+    }
+  )cc");
+}
+
+// C++26 optional<T&> resetting inner via outer disengages inner
+TEST_P(UncheckedOptionalAccessTest, ResettingInnerOptionalThroughOptionalRef) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target() {
+      std::optional<int> inner = 1;
+      std::optional<std::optional<int> &> outer = inner;
+      (*outer).reset(); // makes inner empty
+      // FIXME(#251532): false negative. The model gives outer its own copy of
+      // the value instead of aliasing inner.
+      *inner; // [[unsafe]]
+    }
+  )cc");
+}
+
 // FIXME: Add support for:
 // - constructors (copy, move)
 // - assignment operators (default, copy, move)
