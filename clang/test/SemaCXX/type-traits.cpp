@@ -4942,13 +4942,19 @@ enum class ScopedChar : char {}; // deliberately char
 enum UnscopedUChar : unsigned char {};
 enum class ScopedUChar : unsigned char {};
 enum UnscopedLongLong : long long {};
-enum UnscopedULongLong : unsigned long long {};
 enum class ScopedLongLong : long long {};
+enum UnscopedULongLong : unsigned long long {};
 enum class ScopedULongLong : unsigned long long {};
-enum class UnscopedInt128 : __int128 {};
+enum UnscopedInt128 : __int128 {};
 enum class ScopedInt128 : __int128 {};
-enum class UnscopedUInt128 : unsigned __int128 {};
+enum UnscopedUInt128 : unsigned __int128 {};
 enum class ScopedUInt128 : unsigned __int128 {};
+enum UnscopedBitUInt1 : unsigned _BitInt(1) {};
+enum class ScopedBitUInt1 : unsigned _BitInt(1) {};
+enum UnscopedBitInt65 : _BitInt(65) {};
+enum class ScopedBitInt65 : _BitInt(65) {};
+enum UnscopedBitUInt65 : unsigned _BitInt(65) {};
+enum class ScopedBitUInt65 : unsigned _BitInt(65) {};
 
 void make_signed() {
   check_make_signed<char, signed char>();
@@ -4990,6 +4996,11 @@ void make_signed() {
   check_make_signed<ScopedInt128, __int128>();
   check_make_signed<UnscopedUInt128, __int128>();
   check_make_signed<ScopedUInt128, __int128>();
+
+  check_make_signed<UnscopedBitInt65, _BitInt(65)>();
+  check_make_signed<ScopedBitInt65, _BitInt(65)>();
+  check_make_signed<UnscopedBitUInt65, _BitInt(65)>();
+  check_make_signed<ScopedBitUInt65, _BitInt(65)>();
 
   { using ExpectedError = __make_signed(bool); }
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'bool'}}
@@ -5079,6 +5090,13 @@ void make_unsigned() {
   check_make_unsigned<ScopedInt128, unsigned __int128>();
   check_make_unsigned<UnscopedUInt128, unsigned __int128>();
   check_make_unsigned<ScopedUInt128, unsigned __int128>();
+
+  check_make_unsigned<UnscopedBitUInt1, unsigned _BitInt(1)>();
+  check_make_unsigned<ScopedBitUInt1, unsigned _BitInt(1)>();
+  check_make_unsigned<UnscopedBitInt65, unsigned _BitInt(65)>();
+  check_make_unsigned<ScopedBitInt65, unsigned _BitInt(65)>();
+  check_make_unsigned<UnscopedBitUInt65, unsigned _BitInt(65)>();
+  check_make_unsigned<ScopedBitUInt65, unsigned _BitInt(65)>();
 
   { using ExpectedError = __make_unsigned(bool); }
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'bool'}}
