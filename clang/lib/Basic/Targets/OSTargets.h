@@ -850,7 +850,6 @@ protected:
     Builder.defineMacro("__TOS_390__");
     Builder.defineMacro("__TOS_MVS__");
     Builder.defineMacro("__XPLINK__");
-    Builder.defineMacro("__static_assert", "static_assert");
     Builder.defineMacro("__CHARSET_LIB");
 
     if (this->PointerWidth == 64)
