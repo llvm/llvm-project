@@ -126,6 +126,10 @@ public:
           bool interposable = false, bool cold = false);
 
   bool isWeakDef() const override { return weakDef; }
+
+  // Adds this symbol to its section's symbol list, keeping that list in
+  // address order.
+  void registerWithIsec();
   bool isExternalWeakDef() const {
     return isWeakDef() && isExternal() && !privateExtern;
   }
@@ -140,8 +144,6 @@ public:
   // Returns the object file that this symbol was defined in. This value differs
   // from `getFile()` if the symbol originated from a bitcode file.
   ObjFile *getObjectFile() const;
-
-  std::string getSourceLocation();
 
   // Get the canonical InputSection of the symbol.
   InputSection *isec() const;
@@ -265,7 +267,7 @@ public:
   const bool privateExtern;
 };
 
-class DylibSymbol : public Symbol {
+class DylibSymbol final : public Symbol {
 public:
   DylibSymbol(DylibFile *file, StringRef name, bool isWeakDef,
               RefState refState, bool isTlv)

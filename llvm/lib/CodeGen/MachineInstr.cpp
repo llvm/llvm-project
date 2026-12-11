@@ -1510,8 +1510,25 @@ static bool MemOperandsHaveAlias(const MachineFrameInfo &MFI,
       return false;
     if (PSVb && ValA && !PSVb->mayAlias(&MFI))
       return false;
-    if (PSVa && PSVb && (PSVa == PSVb))
-      SameVal = true;
+    if (PSVa && PSVb) {
+      if (PSVa == PSVb) {
+        SameVal = true;
+      } else {
+        // A non-fixed spill slot is disjoint from every other memory object
+        // except TargetCustom ones, which are target defined and may alias.
+        auto IsSpillSlot = [&](const PseudoSourceValue *PSV) {
+          const auto *FS = dyn_cast<FixedStackPseudoSourceValue>(PSV);
+          return FS && !MFI.isFixedObjectIndex(FS->getFrameIndex()) &&
+                 MFI.isSpillSlotObjectIndex(FS->getFrameIndex());
+        };
+        auto IsDisjointFromSpillSlot = [](const PseudoSourceValue *PSV) {
+          return PSV->kind() < PseudoSourceValue::TargetCustom;
+        };
+        if ((IsSpillSlot(PSVa) && IsDisjointFromSpillSlot(PSVb)) ||
+            (IsSpillSlot(PSVb) && IsDisjointFromSpillSlot(PSVa)))
+          return false;
+      }
+    }
   }
 
   if (SameVal && BothMMONonScalable) {
@@ -2009,14 +2026,15 @@ void MachineInstr::print(raw_ostream &OS, ModuleSlotTracker &MST,
       OS << F.getKindName();
 
       unsigned RCID;
-      if (!F.isImmKind() && !F.isMemKind() && F.hasRegClassConstraint(RCID)) {
+      if (!F.isImmKind() && !F.isMemKind() && !F.isFuncKind() &&
+          F.hasRegClassConstraint(RCID)) {
         if (TRI) {
           OS << ':' << TRI->getRegClassName(TRI->getRegClass(RCID));
         } else
           OS << ":RC" << RCID;
       }
 
-      if (F.isMemKind()) {
+      if (F.isMemKind() || F.isFuncKind()) {
         const InlineAsm::ConstraintCode MCID = F.getMemoryConstraintID();
         OS << ":" << InlineAsm::getMemConstraintName(MCID);
       }
@@ -2308,18 +2326,40 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
   for (MachineOperand &MO : all_defs())
     if (MO.getReg() == Reg && MO.getSubReg() != 0)
       MO.setIsUndef(IsUndef);
+  if (!isBundle())
+    return;
+  // The header's flag describes the lanes of Reg live into the bundle, so only
+  // the first bundled instruction that defines Reg takes it. Later bundled defs
+  // read the lanes written inside the bundle, which makes them internal reads;
+  // the header's def already reads any lanes live into the bundle.
+  bool DefinedEarlier = false;
+  MachineBasicBlock::instr_iterator It = getIterator();
+  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It))) {
+    for (MachineOperand &MO : BundledMI.all_defs()) {
+      if (MO.getReg() != Reg || MO.getSubReg() == 0)
+        continue;
+      MO.setIsUndef(IsUndef && !DefinedEarlier);
+      if (DefinedEarlier)
+        MO.setIsInternalRead();
+    }
+    DefinedEarlier |= BundledMI.definesRegister(Reg, /*TRI=*/nullptr);
+  }
 }
 
 void MachineInstr::addRegisterDefined(Register Reg,
                                       const TargetRegisterInfo *RegInfo) {
   if (Reg.isPhysical()) {
     MachineOperand *MO = findRegisterDefOperand(Reg, RegInfo, false, false);
-    if (MO)
+    if (MO) {
+      MO->setIsDead(false);
       return;
+    }
   } else {
-    for (const MachineOperand &MO : all_defs()) {
-      if (MO.getReg() == Reg && MO.getSubReg() == 0)
+    for (MachineOperand &MO : all_defs()) {
+      if (MO.getReg() == Reg && MO.getSubReg() == 0) {
+        MO.setIsDead(false);
         return;
+      }
     }
   }
   addOperand(MachineOperand::CreateReg(Reg,
@@ -2354,15 +2394,31 @@ void MachineInstr::setPhysRegsDeadExcept(ArrayRef<Register> UsedRegs,
 
 unsigned
 MachineInstrExpressionTrait::getHashValue(const MachineInstr* const &MI) {
-  // Build up a buffer of hash code components.
-  SmallVector<size_t, 16> HashComponents;
-  HashComponents.reserve(MI->getNumOperands() + 1);
+  // Build up a buffer of hash code components, and hash it once at the end.
+  // Register and immediate operands (the vast majority) contribute their
+  // identifying fields directly instead of being hashed one at a time with
+  // hash_value(MachineOperand), as each hash is a call to xxh3 and this is hot
+  // in MachineCSE. These fields must stay in sync with
+  // MachineOperand::isIdenticalTo.
+  SmallVector<uint64_t, 32> HashComponents;
+  HashComponents.reserve(2 * MI->getNumOperands() + 1);
   HashComponents.push_back(MI->getOpcode());
   for (const MachineOperand &MO : MI->operands()) {
-    if (MO.isReg() && MO.isDef() && MO.getReg().isVirtual())
-      continue;  // Skip virtual register defs.
-
-    HashComponents.push_back(hash_value(MO));
+    if (MO.isReg()) {
+      if (MO.isDef() && MO.getReg().isVirtual())
+        continue; // Skip virtual register defs.
+      // Register operands don't have target flags.
+      HashComponents.push_back(uint64_t(MO.getType()) |
+                               uint64_t(MO.getSubReg()) << 8 |
+                               uint64_t(MO.isDef()) << 40);
+      HashComponents.push_back(MO.getReg().id());
+    } else if (MO.isImm()) {
+      HashComponents.push_back(uint64_t(MO.getType()) |
+                               uint64_t(MO.getTargetFlags()) << 8);
+      HashComponents.push_back(uint64_t(MO.getImm()));
+    } else {
+      HashComponents.push_back(hash_value(MO));
+    }
   }
   return hash_combine_range(HashComponents);
 }

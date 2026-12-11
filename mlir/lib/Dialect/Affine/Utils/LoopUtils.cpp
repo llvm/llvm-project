@@ -926,8 +926,12 @@ LogicalResult mlir::affine::loopUnrollUpToFactor(AffineForOp forOp,
                                                  uint64_t unrollFactor) {
   std::optional<APInt> mayBeConstantTripCount = forOp.getStaticTripCount();
   if (mayBeConstantTripCount.has_value() &&
-      mayBeConstantTripCount->ult(unrollFactor))
+      mayBeConstantTripCount->ult(unrollFactor)) {
+    // Nothing to unroll in a zero-trip loop.
+    if (mayBeConstantTripCount->isZero())
+      return success();
     return loopUnrollByFactor(forOp, mayBeConstantTripCount->getZExtValue());
+  }
   return loopUnrollByFactor(forOp, unrollFactor);
 }
 
@@ -1209,9 +1213,8 @@ LogicalResult mlir::affine::loopUnrollJamByFactor(AffineForOp forOp,
     AffineForOp newForOp =
         cast<AffineForOp>(*oldForOp.replaceWithAdditionalYields(
             rewriter, dupIterOperands, /*replaceInitOperandUsesInLoop=*/false,
-            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs) {
-              return dupYieldOperands;
-            }));
+            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs)
+                -> SmallVector<Value> { return std::move(dupYieldOperands); }));
     newLoopsWithIterArgs.push_back(newForOp);
     // `forOp` has been replaced with a new loop.
     if (forOpReplaced)

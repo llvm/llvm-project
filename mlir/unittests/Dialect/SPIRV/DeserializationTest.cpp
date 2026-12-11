@@ -73,10 +73,10 @@ protected:
     binary.append(operands.begin(), operands.end());
   }
 
-  uint32_t addDebugInfoExtInstImport() {
+  uint32_t addGraphDebugInfoExtInstImport() {
     SmallVector<uint32_t, 4> importOperands = {nextID++};
     uint32_t extInstSetID = importOperands[0];
-    spirv::encodeStringLiteralInto(importOperands, spirv::extDebugInfo);
+    spirv::encodeStringLiteralInto(importOperands, spirv::extGraphDebugInfo);
     addInstruction(spirv::Opcode::OpExtInstImport, importOperands);
     return extInstSetID;
   }
@@ -389,9 +389,9 @@ TEST_F(DeserializationTest, OpExtInstMissingOperands) {
                    "result <id>, set <id> and instruction opcode");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstMissingOperands) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstMissingOperands) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(
@@ -405,7 +405,7 @@ TEST_F(DeserializationTest, DebugInfoExtInstMissingOperands) {
 
 TEST_F(DeserializationTest, DebugOperationMissingInstructionIDs) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(
@@ -419,9 +419,9 @@ TEST_F(DeserializationTest, DebugOperationMissingInstructionIDs) {
       "DebugOperation must have graph, string and instruction IDs");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstNonVoidResultType) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstNonVoidResultType) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t boolType = addBoolType();
   addInstruction(
@@ -434,9 +434,9 @@ TEST_F(DeserializationTest, DebugInfoExtInstNonVoidResultType) {
   expectDiagnostic("DebugInfo instructions must have OpTypeVoid result type");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstUnknownOpcode) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstUnknownOpcode) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(spirv::Opcode::OpExtInst,
@@ -545,18 +545,67 @@ TEST_F(DeserializationTest, ConstantCompositeVectorMissingConstituentsFailure) {
   expectDiagnostic("OpConstantComposite must have at least 1 parameter");
 }
 
-TEST_F(DeserializationTest, ConstantCompositeUndefConstituentFailure) {
+TEST_F(DeserializationTest, ConstantCompositeTensorArmUndefConstituentFailure) {
   addHeader();
   auto int32Type = addIntType(32);
+  auto one = addIntConstant(int32Type, 1);
   auto two = addIntConstant(int32Type, 2);
-  auto arrayType = addArrayType(int32Type, two);
+  auto shape = addConstantComposite(addArrayType(int32Type, one), {two});
+  auto tensorType = nextID++;
+  addInstruction(spirv::Opcode::OpTypeTensorARM,
+                 {tensorType, int32Type, one, shape});
   auto undef = addUndef(int32Type);
-  addConstantComposite(arrayType, {two, undef});
+  addConstantComposite(tensorType, {two, undef});
 
   ASSERT_FALSE(deserialize());
   expectDiagnostic(("OpConstantComposite component #1 <id> " + Twine(undef) +
                     " is an OpUndef, which cannot be represented in "
                     "spirv.Constant")
+                       .str());
+}
+
+TEST_F(DeserializationTest, ConstantCompositeMatrixUndefColumnFailure) {
+  addHeader();
+  auto floatType = nextID++;
+  addInstruction(spirv::Opcode::OpTypeFloat, {floatType, 32});
+  auto vectorType = addVectorType(floatType, 2);
+  auto matrixType = nextID++;
+  addInstruction(spirv::Opcode::OpTypeMatrix, {matrixType, vectorType, 2});
+  auto undef = addUndef(floatType);
+  auto column = addConstantComposite(vectorType, {undef, undef});
+  addConstantComposite(matrixType, {column, column});
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic(("OpConstantComposite component #0 <id> " + Twine(column) +
+                    " has OpUndef constituents, which cannot be represented "
+                    "in spirv.Constant")
+                       .str());
+}
+
+TEST_F(DeserializationTest, VariableUndefCompositeInitializerFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto int32Type = addIntType(32);
+  auto vectorType = addVectorType(int32Type, 2);
+  auto one = addIntConstant(int32Type, 1);
+  auto undef = addUndef(int32Type);
+  auto composite = addConstantComposite(vectorType, {one, undef});
+  auto storageClass = static_cast<uint32_t>(spirv::StorageClass::Function);
+  auto ptrType = nextID++;
+  addInstruction(spirv::Opcode::OpTypePointer,
+                 {ptrType, storageClass, vectorType});
+  auto fnType = addFunctionType(voidType, {});
+  addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addInstruction(spirv::Opcode::OpVariable,
+                 {ptrType, nextID++, storageClass, composite});
+  addReturn();
+  addFunctionEnd();
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic(("OpVariable initializer <id> " + Twine(composite) +
+                    " has OpUndef constituents, which cannot be represented "
+                    "in spirv.Variable")
                        .str());
 }
 
@@ -663,6 +712,24 @@ TEST_F(DeserializationTest, FunctionMalformedLabelFailure) {
 
   ASSERT_FALSE(deserialize());
   expectDiagnostic("OpLabel should only have result <id>");
+}
+
+TEST_F(DeserializationTest, ExecutionModeIdUnknownOperandFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto fnType = addFunctionType(voidType, {});
+  auto fnID = addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addReturn();
+  addFunctionEnd();
+  addInstruction(
+      spirv::Opcode::OpExecutionModeId,
+      {fnID,
+       static_cast<uint32_t>(spirv::ExecutionMode::SubgroupsPerWorkgroupId),
+       100});
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic("unknown <id> 100 in OpExecutionModeId");
 }
 
 //===----------------------------------------------------------------------===//

@@ -11,7 +11,12 @@ add_mlir_dialect_library(MLIRSCFDialect
   MLIRSCFOpsIncGen
   MLIRDeviceMappingInterfacesIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
+  "$<COMPILE_ONLY:MLIRBufferizationDialect>"
+  "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  PUBLIC
   MLIRArithDialect
   MLIRControlFlowDialect
   MLIRDialectUtils

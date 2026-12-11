@@ -5,5 +5,6 @@ add_lldb_library(lldbPluginPlatformOpenBSD PLUGIN
     lldbBreakpoint
     lldbCore
     lldbHost
+    lldbPluginProcessUtility
     lldbTarget
   )

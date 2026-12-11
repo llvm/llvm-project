@@ -273,7 +273,7 @@ namespace test6 {
     // CHECK-NEXT: [[ISNULL:%.*]] = icmp eq ptr [[V]], null
     // CHECK-NEXT: br i1 [[ISNULL]]
     // CHECK: [[T1:%.*]] = load ptr, ptr [[V]]
-    // CHECK-NEXT: [[T2:%.*]] = getelementptr inbounds ptr, ptr [[T1]], i64 1
+    // CHECK-NEXT: [[T2:%.*]] = getelementptr inbounds i8, ptr [[T1]], i32 4
     // CHECK-NEXT: [[T3:%.*]] = load ptr, ptr [[T2]]
     // CHECK-NEXT: call void [[T3]](ptr {{[^,]*}} [[V]])
     // CHECK-NEXT: br label
@@ -380,7 +380,7 @@ namespace test9 {
 // CHECK-NEXT: [[T4:%.*]] = select i1 [[OVERFLOW]], i32 -1, i32 [[T3]]
 // CHECK-NEXT: [[ALLOC:%.*]] = call noalias nonnull ptr @_Znam(i32 [[T4]])
 // CHECK-NEXT: store i32 16, ptr [[ALLOC]]
-// CHECK-NEXT: [[T1:%.*]] = getelementptr inbounds i32, ptr [[ALLOC]], i32 1
+// CHECK-NEXT: [[T1:%.*]] = getelementptr inbounds i8, ptr [[ALLOC]], i32 4
 // CHECK-NEXT: store i32 [[N]], ptr [[T1]]
 // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds i8, ptr [[ALLOC]], i32 16
 //   Array allocation follows.
@@ -395,7 +395,7 @@ namespace test9 {
 // CHECK: [[ALLOC:%.*]] = getelementptr inbounds i8, ptr [[BEGIN]], i32 -16
 // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds i8, ptr [[ALLOC]], i32 4
 // CHECK-NEXT: [[N:%.*]] = load i32, ptr [[T0]]
-// CHECK-NEXT: [[END:%.*]] = getelementptr inbounds [[TEST9:%.*]], ptr [[BEGIN]], i32 [[N]]
+// CHECK-NEXT: [[END:%.*]] = getelementptr inbounds [16 x i8], ptr [[BEGIN]], i32 [[N]]
 // CHECK-NEXT: [[T0:%.*]] = icmp eq ptr [[BEGIN]], [[END]]
 // CHECK-NEXT: br i1 [[T0]],
 //   Array deallocation follows.
