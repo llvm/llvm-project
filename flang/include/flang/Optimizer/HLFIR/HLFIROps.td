@@ -154,7 +154,10 @@ def hlfir_DeclareOp
   let hasVerifier = 1;
 }
 
-def fir_AssignOp : hlfir_Op<"assign", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def fir_AssignOp : hlfir_Op<"assign", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "Assign an expression or variable value to a Fortran variable";
 
   let description = [{
@@ -379,6 +382,7 @@ def hlfir_ConcatOp : hlfir_Op<"concat",
 
   let builders = [OpBuilder<(ins "mlir::ValueRange":$strings,"mlir::Value":$len)>];
 
+  let hasCanonicalizer = 1;
   let hasVerifier = 1;
 }
 
@@ -864,6 +868,44 @@ def hlfir_ReshapeOp
   let hasVerifier = 1;
 }
 
+def hlfir_TransferOp
+    : hlfir_Op<"transfer",
+               [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "TRANSFER transformational intrinsic";
+  let description = [{
+    Returns a value of the type and type parameters of MOLD that has the
+    physical representation of SOURCE.
+    If MOLD is a scalar and SIZE is absent, the result is a scalar.
+    Otherwise, the result is an array of rank one whose size is SIZE if
+    present, or the smallest size such that its physical representation is
+    not shorter than the one of SOURCE.
+
+    Only the type and type parameters of MOLD are used, including its
+    dynamic type when it is polymorphic. The result is polymorphic if and
+    only if MOLD is polymorphic.
+
+    POINTER and ALLOCATABLE arguments must be dereferenced, and logical
+    values must be given their Fortran kind: SOURCE and MOLD must not be
+    descriptor addresses or i1 values.
+
+    Example:
+    ```
+      %res = hlfir.transfer %source, %mold : (!fir.ref<i64>, !fir.ref<!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
+    ```
+  }];
+
+  let arguments = (ins AnyFortranEntity:$source, AnyFortranEntity:$mold,
+      Optional<AnyIntegerType>:$size);
+
+  let results = (outs AnyFortranValue);
+
+  let assemblyFormat = [{
+    $source `,` $mold (`size` $size^)? attr-dict `:` functional-type(operands, results)
+  }];
+
+  let hasVerifier = 1;
+}
+
 // An allocation effect is needed because the value produced by the associate
 // is "deallocated" by hlfir.end_associate (the end_associate must not be
 // removed, and there must be only one hlfir.end_associate).
@@ -1273,7 +1315,10 @@ def hlfir_DestroyOp : hlfir_Op<"destroy", [MemoryEffects<[MemFree]>]> {
   let hasCanonicalizeMethod = 1;
 }
 
-def hlfir_CopyInOp : hlfir_Op<"copy_in", [MemoryEffects<[MemAlloc]>]> {
+def hlfir_CopyInOp : hlfir_Op<"copy_in", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  MemoryEffects<[MemAlloc]>
+]> {
   let summary = "copy a variable into a contiguous temporary if it is not contiguous";
   let description = [{
     Copy a variable into a contiguous temporary if the variable is not
@@ -1342,7 +1387,10 @@ def hlfir_CopyInOp : hlfir_Op<"copy_in", [MemoryEffects<[MemAlloc]>]> {
   }];
 }
 
-def hlfir_CopyOutOp : hlfir_Op<"copy_out", [MemoryEffects<[MemFree]>]> {
+def hlfir_CopyOutOp : hlfir_Op<"copy_out", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  MemoryEffects<[MemFree]>
+]> {
   let summary = "copy out a variable after a copy in";
   let description = [{
     If the variable was copied in a temporary in the related hlfir.copy_in,

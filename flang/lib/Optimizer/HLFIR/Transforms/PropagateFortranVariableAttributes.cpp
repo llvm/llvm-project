@@ -19,10 +19,8 @@
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_PROPAGATEFORTRANVARIABLEATTRIBUTES
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "propagate-fortran-attrs"
 

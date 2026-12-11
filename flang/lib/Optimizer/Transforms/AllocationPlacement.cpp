@@ -30,7 +30,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
@@ -40,10 +40,8 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_ALLOCATIONPLACEMENT
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "allocation-placement"
 

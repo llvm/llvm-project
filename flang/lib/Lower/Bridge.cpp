@@ -13,6 +13,7 @@
 #include "flang/Lower/Bridge.h"
 
 #include "flang/Evaluate/tools.h"
+#include "flang/Evaluate/traverse.h"
 #include "flang/Lower/Allocatable.h"
 #include "flang/Lower/CUDA.h"
 #include "flang/Lower/CallInterface.h"
@@ -57,6 +58,7 @@
 #include "flang/Optimizer/Support/FatalError.h"
 #include "flang/Optimizer/Support/InternalNames.h"
 #include "flang/Optimizer/Transforms/Passes.h"
+#include "flang/Parser/parse-tree-visitor.h"
 #include "flang/Parser/parse-tree.h"
 #include "flang/Parser/tools.h"
 #include "flang/Runtime/iostat-consts.h"
@@ -75,6 +77,7 @@
 #include "mlir/Parser/Parser.h"
 #include "mlir/Support/StateStack.h"
 #include "mlir/Transforms/RegionUtils.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
@@ -84,7 +87,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
-#include "llvm/Target/TargetMachine.h"
+#include "llvm/TargetParser/Triple.h"
 #include <optional>
 #include <set>
 
@@ -159,6 +162,7 @@ struct ConstructContext {
   Fortran::lower::StatementContext &stmtCtx; // construct exit code
   std::optional<hlfir::Entity> selector;     // construct selector, if any.
   bool pushedScope = false; // was a scoped pushed for this construct?
+  fir::LexicalScopeAttr lexicalScope; // scope of the current branch, if any
 };
 
 /// Helper to gather the lower bounds of array components with non deferred
@@ -546,13 +550,95 @@ private:
 };
 
 using IncrementLoopNestInfo = llvm::SmallVector<IncrementLoopInfo, 8>;
+
+/// Expression visitor that collects the symbols whose address is taken by a
+/// LOC or %LOC reference.
+struct LocArgumentSymbols
+    : public Fortran::evaluate::SetTraverse<
+          LocArgumentSymbols, Fortran::semantics::UnorderedSymbolSet> {
+  using Base =
+      Fortran::evaluate::SetTraverse<LocArgumentSymbols,
+                                     Fortran::semantics::UnorderedSymbolSet>;
+  LocArgumentSymbols() : Base{*this} {}
+  using Base::operator();
+
+  Fortran::semantics::UnorderedSymbolSet
+  operator()(const Fortran::evaluate::ProcedureRef &call) const {
+    Fortran::semantics::UnorderedSymbolSet symbols = Base::operator()(call);
+    const Fortran::evaluate::SpecificIntrinsic *intrinsic =
+        call.proc().GetSpecificIntrinsic();
+    if (!intrinsic || intrinsic->name != "loc" ||
+        call.arguments().size() != 1 || !call.arguments()[0])
+      return symbols;
+    const Fortran::evaluate::ActualArgument &arg = *call.arguments()[0];
+    const Fortran::semantics::Symbol *symbol = arg.GetAssumedTypeDummy();
+    if (const Fortran::lower::SomeExpr *expr = arg.UnwrapExpr())
+      symbol = Fortran::evaluate::GetFirstSymbol(*expr);
+    if (symbol)
+      symbols.insert(*symbol);
+    return symbols;
+  }
+};
+
+/// Parse tree visitor that collects the symbols whose address is taken by a
+/// LOC or %LOC reference.
+struct LocArgumentVisitor {
+  template <typename A>
+  bool Pre(const A &) {
+    return true;
+  }
+  template <typename A>
+  void Post(const A &) {}
+
+  bool Pre(const Fortran::parser::Expr &expr) {
+    // Some parse tree expressions may legitimately be un-analyzed after
+    // semantics. Visit their operands instead.
+    const Fortran::lower::SomeExpr *typedExpr =
+        Fortran::semantics::GetExpr(nullptr, expr);
+    if (!typedExpr)
+      return true;
+    for (const Fortran::semantics::Symbol &symbol :
+         LocArgumentSymbols{}(*typedExpr))
+      symbols.push_back(&symbol);
+    // The typed expression already covers the operands.
+    return false;
+  }
+
+  llvm::SmallVector<const Fortran::semantics::Symbol *> symbols;
+};
 } // namespace
+
+/// Return whether \p scope or one of the scopes it contains declares a Cray
+/// pointer.
+static bool declaresCrayPointer(const Fortran::semantics::Scope &scope) {
+  return !scope.crayPointers().empty() ||
+         llvm::any_of(scope.children(), declaresCrayPointer);
+}
 
 //===----------------------------------------------------------------------===//
 // FirConverter
 //===----------------------------------------------------------------------===//
 
 namespace {
+
+/// Find the first component reference of an expression that designates the
+/// given component symbol.
+struct CUDAComponentFinder
+    : public Fortran::evaluate::AnyTraverse<CUDAComponentFinder> {
+  using Base = Fortran::evaluate::AnyTraverse<CUDAComponentFinder>;
+  explicit CUDAComponentFinder(const Fortran::semantics::Symbol &sym)
+      : Base{*this}, sym{sym} {}
+  using Base::operator();
+  bool operator()(const Fortran::evaluate::Component &component) const {
+    if (&component.GetLastSymbol().GetUltimate() == &sym) {
+      found = &component;
+      return true;
+    }
+    return (*this)(component.base());
+  }
+  const Fortran::semantics::Symbol &sym;
+  mutable const Fortran::evaluate::Component *found{nullptr};
+};
 
 /// Traverse the pre-FIR tree (PFT) to generate the FIR dialect of MLIR.
 class FirConverter : public Fortran::lower::AbstractConverter {
@@ -1238,9 +1324,18 @@ public:
     return mlir::FileLineColLoc::get(&ctx, path.str(), pos.line, pos.column);
   }
 
-  /// Generate a `Location` from the `CharBlock`.
+  /// Generate a `Location` from the `CharBlock`, in the lexical scope of the
+  /// branch being lowered, if any.
   mlir::Location
   genLocation(const Fortran::parser::CharBlock &block) override final {
+    mlir::Location loc = genSourceLocation(block);
+    if (fir::LexicalScopeAttr lexicalScope = getLexicalScope())
+      return mlir::FusedLoc::get(&getMLIRContext(), {loc}, lexicalScope);
+    return loc;
+  }
+
+  /// Generate a `Location` from the `CharBlock`.
+  mlir::Location genSourceLocation(const Fortran::parser::CharBlock &block) {
     mlir::Location mainLocation = genUnknownLocation();
     if (const Fortran::parser::AllCookedSources *cooked =
             bridge.getCookedSource()) {
@@ -1287,6 +1382,10 @@ public:
 
   const Fortran::semantics::Scope &getCurrentScope() override final {
     return bridge.getSemanticsContext().FindScope(currentPosition);
+  }
+
+  Fortran::lower::pft::Evaluation *getCurrentEvaluation() override final {
+    return evalPtr;
   }
 
   fir::FirOpBuilder &getFirOpBuilder() override final {
@@ -1408,7 +1507,15 @@ public:
 
   bool isVisibleCrayPointerTarget(
       const Fortran::semantics::Symbol &sym) const override final {
-    return visibleCrayPointerTargets.contains(&sym.GetUltimate());
+    const Fortran::semantics::Symbol &ultimate = sym.GetUltimate();
+    if (visibleCrayPointerTargets.contains(&ultimate))
+      return true;
+    if (visibleCrayPointerCommonBlocks.empty())
+      return false;
+    const auto *block = Fortran::semantics::FindCommonBlockContaining(ultimate);
+    return block && visibleCrayPointerCommonBlocks.contains(
+                        Fortran::semantics::GetCommonBlockObjectName(
+                            *block, getLoweringOptions().getUnderscoring()));
   }
 
   void checkCoarrayEnabled() override final {
@@ -2064,6 +2171,29 @@ private:
     activeConstructStack.pop_back();
   }
 
+  /// Start the lexical scope of the branch of the innermost construct that
+  /// begins at the current statement. It lasts until the next branch or the
+  /// end of the construct, and lets debug information make the names that
+  /// the branch associates visible only in the branch.
+  void startLexicalScope() {
+    assert(!activeConstructStack.empty() && "must be inside a construct");
+    ConstructContext &construct = activeConstructStack.back();
+    construct.lexicalScope = {};
+    if (getLoweringOptions().getPreserveUseDebugInfo())
+      construct.lexicalScope = fir::LexicalScopeAttr::get(
+          &getMLIRContext(), genSourceLocation(currentPosition),
+          getLexicalScope());
+  }
+
+  /// Return the lexical scope of the innermost branch being lowered, if any.
+  fir::LexicalScopeAttr getLexicalScope() {
+    for (const ConstructContext &construct :
+         llvm::reverse(activeConstructStack))
+      if (construct.lexicalScope)
+        return construct.lexicalScope;
+    return {};
+  }
+
   //===--------------------------------------------------------------------===//
   // Termination of symbolically referenced execution units
   //===--------------------------------------------------------------------===//
@@ -2141,7 +2271,12 @@ private:
             load = fir::ReboxOp::create(*builder, loc, load.getType(), load,
                                         shiftOp, /*slice=*/mlir::Value{});
           }
-          return load;
+          // The function result type does not carry the volatility of the
+          // result variable, so match it before returning.
+          mlir::Type funcResultType =
+              builder->getFunction().getFunctionType().getResult(0);
+          return builder->createVolatileCast(
+              loc, fir::isa_volatile_type(funcResultType), load);
         },
         [&](const auto &) -> mlir::Value {
           mlir::Value resultRef = resultSymBox.getAddr();
@@ -3749,10 +3884,12 @@ private:
   /// gets reported instead of miscompiled.
   ///
   /// This uses mlir::emitWarning rather than SemanticsContext::Warn:
-  /// SemanticsContext::EmitMessages runs once, immediately after semantic
+  /// Semantics::EmitMessages runs once, immediately after semantic
   /// analysis and before lowering ever starts (see FrontendAction.cpp and
-  /// bbc.cpp), so a Warn() call made here during lowering would be buffered
-  /// into the SemanticsContext's message list and never flushed to output.
+  /// bbc.cpp), so a Warn() call made here without an explicit buffer would go
+  /// into the SemanticsContext's message list and never be flushed to output.
+  /// Use mlir::emitWarning for immediate output, or pass getLoweringMessages()
+  /// to Warn() to honor Flang's warning flags and -Werror.
   void diagnoseSkippedEvaluations(
       llvm::ArrayRef<Fortran::lower::pft::Evaluation *> skipped) {
     for (Fortran::lower::pft::Evaluation *e : skipped) {
@@ -3935,6 +4072,9 @@ private:
       for (Fortran::lower::pft::Evaluation &e :
            getEval().getNestedEvaluations())
         genFIR(e);
+    // An unstructured acc.loop recorded the DOs whose induction variables it
+    // privatizes; they are all lowered now.
+    Fortran::lower::clearIvPrivatizedDoConstructs(getEval());
 
     if (!isCacheConstruct)
       localSymbols.popScope();
@@ -4037,8 +4177,16 @@ private:
         }
       // The descent lands on the loop the directive takes over, and every
       // level it steps through is one. A construct whose first evaluation is
-      // not a loop takes over none.
-      if (outerDo)
+      // not a loop takes over none. Neither does a DO WHILE lowered
+      // structurally: it has no bounds, so its acc.loop does not iterate, and
+      // the whole loop, condition included, is lowered inside it. The code
+      // below lowers the evaluations nested in curEval; for a loop the
+      // directive takes over, curEval is that loop, so only its body is
+      // lowered. Resetting curEval to the construct's own evaluation lowers
+      // the DO WHILE evaluation itself instead, through genFIR(DoConstruct).
+      if (outerDo && outerDo->IsDoWhile())
+        curEval = &getEval();
+      else if (outerDo)
         absorbedLoop = curEval;
     }
 
@@ -4645,6 +4793,7 @@ private:
         if (eval.lowerAsUnstructured())
           maybeStartBlock(e.block);
         localSymbols.pushScope();
+        startLexicalScope();
         for (const Fortran::parser::Association &assoc :
              std::get<std::list<Fortran::parser::Association>>(stmt->t)) {
           Fortran::semantics::Symbol &sym =
@@ -4876,6 +5025,7 @@ private:
       localSymbols.popScope();
     localSymbols.pushScope();
     activeConstructStack.back().pushedScope = true;
+    startLexicalScope();
     const Fortran::semantics::Symbol &assocEntitySymbol =
         getAssociatingEntitySymbol(
             bridge.getSemanticsContext().FindScope(getEval().position));
@@ -4993,6 +5143,8 @@ private:
     for (Fortran::lower::pft::Evaluation &eval :
          getEval().getNestedEvaluations()) {
       setCurrentPosition(eval.position);
+      if (eval.getIf<Fortran::parser::TypeGuardStmt>())
+        startLexicalScope();
       mlir::Location loc = toLocation();
       if (auto *selectTypeStmt =
               eval.getIf<Fortran::parser::SelectTypeStmt>()) {
@@ -5645,6 +5797,16 @@ private:
            attr == Fortran::common::CUDADataAttr::Device;
   }
 
+  /// Return \p val as a cuf.data_transfer operand: a fir.boxchar is converted
+  /// to a descriptor, any other value is returned unchanged.
+  static mlir::Value genCUDATransferOperand(fir::FirOpBuilder &builder,
+                                            mlir::Location loc,
+                                            mlir::Value val) {
+    if (!mlir::isa<fir::BoxCharType>(val.getType()))
+      return val;
+    return hlfir::genVariableBox(loc, builder, hlfir::Entity{val});
+  }
+
   void genCUDADataTransfer(fir::FirOpBuilder &builder, mlir::Location loc,
                            const Fortran::evaluate::Assignment &assign,
                            hlfir::Entity &lhs, hlfir::Entity &rhs,
@@ -5688,8 +5850,10 @@ private:
       return {};
     };
 
-    mlir::Value rhsVal = getRefFromValue(rhs.getBase());
-    mlir::Value lhsVal = getRefFromValue(lhs.getBase());
+    mlir::Value rhsVal =
+        genCUDATransferOperand(builder, loc, getRefFromValue(rhs.getBase()));
+    mlir::Value lhsVal =
+        genCUDATransferOperand(builder, loc, getRefFromValue(lhs.getBase()));
     // Get shape from the rhs if available otherwise get it from lhs.
     mlir::Value shape;
     if (fir::isa_ref_type(rhsVal.getType()) ||
@@ -5717,8 +5881,10 @@ private:
         } else {
           auto associate = hlfir::genAssociateExpr(
               loc, builder, rhs, rhs.getType(), ".cuf_host_tmp");
-          cuf::DataTransferOp::create(builder, loc, associate.getBase(), lhsVal,
-                                      shape, transferKindAttr,
+          mlir::Value hostTemp =
+              genCUDATransferOperand(builder, loc, associate.getBase());
+          cuf::DataTransferOp::create(builder, loc, hostTemp, lhsVal, shape,
+                                      transferKindAttr,
                                       hasManagedOrUnifedSymbols);
           hlfir::EndAssociateOp::create(builder, loc, associate);
         }
@@ -5740,7 +5906,7 @@ private:
         builder.setInsertionPoint(firstElOp);
         // Create a temp to transfer the rhs before applying the conversion.
         hlfir::Entity entity{designateOp.getMemref()};
-        auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, entity);
+        auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, entity);
         auto transferKindAttr = cuf::DataTransferKindAttr::get(
             builder.getContext(), cuf::DataTransferKind::DeviceHost);
         cuf::DataTransferOp::create(builder, loc, designateOp.getMemref(), temp,
@@ -5751,6 +5917,7 @@ private:
         hlfir::AssignOp::create(builder, loc, elOp, lhs,
                                 isWholeAllocatableAssignment,
                                 keepLhsLengthInAllocatableAssignment);
+        hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         return;
       }
       auto transferKindAttr = cuf::DataTransferKindAttr::get(
@@ -5784,8 +5951,13 @@ private:
     auto transferKindAttr = cuf::DataTransferKindAttr::get(
         builder.getContext(), cuf::DataTransferKind::DeviceHost);
     [[maybe_unused]] unsigned nbDeviceResidentObject = 0;
+    // The attribute of a component hides the one of its base.
+    Fortran::semantics::UnorderedSymbolSet effectiveSymbols{
+        Fortran::evaluate::CollectEffectiveCudaSymbols(assign.rhs)};
     for (const Fortran::semantics::Symbol &sym :
          Fortran::evaluate::CollectSymbols(assign.rhs)) {
+      if (!effectiveSymbols.count(sym.GetUltimate()))
+        continue;
       if (const auto *details =
               sym.GetUltimate()
                   .detailsIf<Fortran::semantics::ObjectEntityDetails>()) {
@@ -5794,10 +5966,28 @@ private:
           assert(
               nbDeviceResidentObject <= 1 &&
               "Only one reference to the device resident object is supported");
-          auto addr = getSymbolAddress(sym);
+          // A component has no address of its own: lower the component
+          // reference of the expression, and later override that reference
+          // with the temporary.
+          const Fortran::evaluate::Component *component = nullptr;
+          mlir::Value addr;
+          Fortran::lower::StatementContext stmtCtx;
+          if (sym.GetUltimate().owner().IsDerivedType()) {
+            CUDAComponentFinder finder{sym.GetUltimate()};
+            finder(assign.rhs);
+            component = finder.found;
+            if (!component)
+              continue;
+            addr = Fortran::lower::convertDataRefToHLFIRVariable(
+                       loc, *this, Fortran::evaluate::DataRef{*component},
+                       localSymbols, stmtCtx)
+                       .getBase();
+          } else {
+            addr = getSymbolAddress(sym);
+          }
           mlir::Value baseValue;
-          if (auto declareOp =
-                  llvm::dyn_cast<hlfir::DeclareOp>(addr.getDefiningOp()))
+          if (auto declareOp = mlir::dyn_cast_or_null<hlfir::DeclareOp>(
+                  addr.getDefiningOp()))
             baseValue = declareOp.getBase();
           else
             baseValue = addr;
@@ -5812,12 +6002,22 @@ private:
             else
               temps.push_back(temp);
           }
-          addSymbol(sym,
-                    hlfir::translateToExtendedValue(loc, builder, temp).first,
-                    /*forced=*/true);
-          cuf::DataTransferOp::create(builder, loc, addr, temp,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          if (component) {
+            auto tempVar =
+                mlir::dyn_cast_or_null<fir::FortranVariableOpInterface>(
+                    temp.getDefiningOp());
+            assert(tempVar && "implicit data transfer of a device component");
+            localSymbols.addComponentOverride(*component, tempVar);
+          } else {
+            addSymbol(sym,
+                      hlfir::translateToExtendedValue(loc, builder, temp).first,
+                      /*forced=*/true);
+          }
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, addr),
+              genCUDATransferOperand(builder, loc, temp),
+              /*shape=*/mlir::Value{}, transferKindAttr);
+          stmtCtx.finalizeAndPop();
           ++nbDeviceResidentObject;
         }
       }
@@ -5975,15 +6175,17 @@ private:
         }
         if (isCUDATransfer && hasCUDAImplicitTransfer &&
             Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs)) {
-          auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, lhs);
+          auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, lhs);
           hlfir::AssignOp::create(builder, loc, rhs, temp,
                                   isWholeAllocatableAssignment,
                                   keepLhsLengthInAllocatableAssignment);
           auto transferKindAttr = cuf::DataTransferKindAttr::get(
               builder.getContext(), cuf::DataTransferKind::HostDevice);
-          cuf::DataTransferOp::create(builder, loc, temp, lhs,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, temp),
+              genCUDATransferOperand(builder, loc, lhs),
+              /*shape=*/mlir::Value{}, transferKindAttr);
+          hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         } else {
           hlfir::AssignOp::create(builder, loc, rhs, lhs,
                                   isWholeAllocatableAssignment,
@@ -6411,6 +6613,11 @@ private:
         localSymbols.popScope();
     });
 
+    // A parent may continue lowering after its nested evaluations, for example
+    // an ELSE IF condition, so restore the parent as the current evaluation.
+    Fortran::lower::pft::Evaluation *previousEval{evalPtr};
+    llvm::scope_exit restoreEval([&]() { evalPtr = previousEval; });
+
     // Generate evaluation specific code. Even nop calls should usually reach
     // here in case they start a new block or require generation of a generic
     // end-of-block branch. An alternative is to add special case code
@@ -6590,7 +6797,8 @@ private:
     }
     if (!noOpenmp && !noParallelism && absent.empty())
       return;
-    std::string assumptions = noOpenmp ? "omp_no_openmp" : "";
+    std::string assumptions =
+        noOpenmp ? Fortran::lower::omp::noOpenMPAssumption.str() : "";
     if (noParallelism) {
       if (!assumptions.empty())
         assumptions += ',';
@@ -6617,6 +6825,8 @@ private:
   /// Start translation of a function.
   void startNewFunction(Fortran::lower::pft::FunctionLikeUnit &funit) {
     assert(!builder && "expected nullptr");
+    // Specification expressions have no current executable evaluation.
+    evalPtr = nullptr;
     bridge.fctCtx().pushScope();
     bridge.cudaCleanupCtx().pushScope();
     bridge.openAccCtx().pushScope();
@@ -7069,56 +7279,67 @@ private:
     }
   }
 
-  /// Collect entities used in visible Cray pointer associations.
+  /// If \p host or one of its internal procedures uses a Cray pointer, collect
+  /// the entities that the Cray pointer may visibly be associated with: the
+  /// arguments of LOC and %LOC references anywhere in \p host and its internal
+  /// procedures, and the entities that share storage with them through
+  /// EQUIVALENCE or COMMON.
   void collectVisibleCrayPointerTargets(
-      Fortran::lower::pft::EvaluationList &evaluationList) {
-    for (Fortran::lower::pft::Evaluation &eval : evaluationList) {
-      eval.visit(Fortran::common::visitors{
-          [&](const Fortran::parser::AssignmentStmt &stmt) {
-            if (!stmt.typedAssignment || !stmt.typedAssignment->v)
-              return;
-            const Fortran::evaluate::Assignment &assignment =
-                *stmt.typedAssignment->v;
-            const Fortran::semantics::Symbol *pointer =
-                Fortran::evaluate::GetLastSymbol(assignment.lhs);
-            if (!pointer || !pointer->GetUltimate().test(
-                                Fortran::semantics::Symbol::Flag::CrayPointer))
-              return;
-
-            const Fortran::evaluate::ProcedureRef *procedure =
-                Fortran::evaluate::UnwrapProcedureRef(assignment.rhs);
-            const Fortran::evaluate::SpecificIntrinsic *intrinsic =
-                procedure ? procedure->proc().GetSpecificIntrinsic() : nullptr;
-            if (!intrinsic || intrinsic->name != "loc" ||
-                procedure->arguments().size() != 1 ||
-                !procedure->arguments()[0])
-              return;
-
-            const Fortran::lower::SomeExpr *targetExpr =
-                procedure->arguments()[0]->UnwrapExpr();
-            const Fortran::semantics::Symbol *target =
-                targetExpr ? Fortran::evaluate::GetFirstSymbol(*targetExpr)
-                           : nullptr;
-            if (!target)
-              return;
-
-            visibleCrayPointerTargets.insert(&target->GetUltimate());
-          },
-          [](const auto &) {}});
-      if (eval.hasNestedEvaluations())
-        collectVisibleCrayPointerTargets(eval.getNestedEvaluations());
+      const Fortran::lower::pft::FunctionLikeUnit &host) {
+    // Do not walk the symbols of every procedure nest in programs without
+    // Cray pointers.
+    if (!programDeclaresCrayPointer)
+      programDeclaresCrayPointer =
+          declaresCrayPointer(bridge.getSemanticsContext().globalScope());
+    if (!*programDeclaresCrayPointer)
+      return;
+    bool usesCrayPointer = false;
+    Fortran::lower::pft::visitAllSymbols(
+        host, [&](const Fortran::semantics::Symbol &symbol) {
+          const Fortran::semantics::Symbol &ultimate = symbol.GetUltimate();
+          usesCrayPointer =
+              usesCrayPointer ||
+              ultimate.test(Fortran::semantics::Symbol::Flag::CrayPointer) ||
+              ultimate.test(Fortran::semantics::Symbol::Flag::CrayPointee);
+        });
+    if (!usesCrayPointer)
+      return;
+    LocArgumentVisitor visitor;
+    host.visit([&](const auto &functionParserNode) {
+      Fortran::parser::Walk(functionParserNode, visitor);
+    });
+    llvm::SmallVector<const Fortran::semantics::Symbol *> worklist =
+        std::move(visitor.symbols);
+    llvm::SmallPtrSet<const Fortran::semantics::EquivalenceSet *, 4>
+        visitedEquivalenceSets;
+    while (!worklist.empty()) {
+      const Fortran::semantics::Symbol &symbol =
+          worklist.pop_back_val()->GetUltimate();
+      if (!visibleCrayPointerTargets.insert(&symbol).second)
+        continue;
+      worklist.push_back(&Fortran::semantics::GetAssociationRoot(symbol));
+      // A symbol can be in several equivalence sets, for instance an array in
+      // `equivalence (a(1), b), (a(2), c)`.
+      for (const Fortran::semantics::EquivalenceSet &equivalenceSet :
+           symbol.owner().equivalenceSets()) {
+        if (visitedEquivalenceSets.contains(&equivalenceSet) ||
+            llvm::none_of(
+                equivalenceSet,
+                [&](const Fortran::semantics::EquivalenceObject &object) {
+                  return object.symbol == symbol;
+                }))
+          continue;
+        visitedEquivalenceSets.insert(&equivalenceSet);
+        for (const Fortran::semantics::EquivalenceObject &object :
+             equivalenceSet)
+          worklist.push_back(&object.symbol);
+      }
+      if (const auto *block =
+              Fortran::semantics::FindCommonBlockContaining(symbol))
+        visibleCrayPointerCommonBlocks.insert(
+            Fortran::semantics::GetCommonBlockObjectName(
+                *block, getLoweringOptions().getUnderscoring()));
     }
-  }
-
-  /// Return whether \p scope declares or imports a Cray pointer.
-  bool hasCrayPointer(const Fortran::semantics::Scope &scope) {
-    if (!scope.crayPointers().empty())
-      return true;
-    for (Fortran::semantics::SymbolRef symbol : scope.GetSymbols())
-      if (symbol->GetUltimate().test(
-              Fortran::semantics::Symbol::Flag::CrayPointer))
-        return true;
-    return false;
   }
 
   /// Lower a procedure (nest).
@@ -7129,10 +7350,15 @@ private:
       hostAssociations.prepareGlobalBindings(funit);
     setCurrentPosition(funit.getStartingSourceLoc());
     setCurrentFunctionUnit(&funit);
-    assert(visibleCrayPointerTargets.empty() &&
-           "Cray pointer targets must not outlive a procedure");
-    if (hasCrayPointer(funit.getScope()))
-      collectVisibleCrayPointerTargets(funit.evaluationList);
+    // Internal procedures share the Cray pointer targets of their host.
+    const bool isInternalProcedure =
+        funit.parent.isA<Fortran::lower::pft::FunctionLikeUnit>();
+    if (!isInternalProcedure) {
+      assert(visibleCrayPointerTargets.empty() &&
+             visibleCrayPointerCommonBlocks.empty() &&
+             "Cray pointer targets must not outlive a procedure nest");
+      collectVisibleCrayPointerTargets(funit);
+    }
     for (int entryIndex = 0, last = funit.entryPointList.size();
          entryIndex < last; ++entryIndex) {
       funit.setActiveEntry(entryIndex);
@@ -7156,10 +7382,13 @@ private:
     }
     funit.setActiveEntry(0);
     setCurrentFunctionUnit(nullptr);
-    visibleCrayPointerTargets.clear();
     for (Fortran::lower::pft::ContainedUnit &unit : funit.containedUnitList)
       if (auto *f = std::get_if<Fortran::lower::pft::FunctionLikeUnit>(&unit))
         lowerFunc(*f); // internal procedure
+    if (!isInternalProcedure) {
+      visibleCrayPointerTargets.clear();
+      visibleCrayPointerCommonBlocks.clear();
+    }
     if (hasGlobals)
       hostAssociations.releaseGlobalBindings(funit);
   }
@@ -7340,9 +7569,17 @@ private:
   Fortran::parser::CharBlock currentPosition;
   TypeInfoConverter typeInfoConverter;
 
-  /// Symbols associated with Cray pointers in the current procedure.
+  /// Symbols associated with Cray pointers in the current procedure nest.
   llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4>
       visibleCrayPointerTargets;
+
+  /// Object names of COMMON blocks that a Cray pointer may reach in the
+  /// current procedure nest.
+  llvm::StringSet<> visibleCrayPointerCommonBlocks;
+
+  /// Whether a scope of the program declares a Cray pointer. Computed when the
+  /// first procedure nest is lowered.
+  std::optional<bool> programDeclaresCrayPointer;
 
   /// Counter of `scf.execute_region` ops created when
   /// `--wrap-unstructured-constructs-in-execute-region` is enabled for the
@@ -7435,13 +7672,21 @@ Fortran::lower::LoweringBridge::createFoldingContext() {
           getLanguageFeatures(), tempNames};
 }
 
-void Fortran::lower::LoweringBridge::lower(
-    const Fortran::parser::Program &prg,
-    const Fortran::semantics::SemanticsContext &semanticsContext) {
+mlir::LogicalResult
+Fortran::lower::LoweringBridge::lower(const Fortran::parser::Program &prg,
+                                      llvm::raw_ostream &diagnostics) {
   std::unique_ptr<Fortran::lower::pft::Program> pft =
       Fortran::lower::createPFT(prg, semanticsContext, getLoweringOptions());
   FirConverter converter{*this};
   converter.run(*pft);
+
+  auto &messages = converter.getLoweringMessages();
+  const bool warningsAreErrors = semanticsContext.warningsAreErrors();
+  messages.ResolveProvenances(semanticsContext.allCookedSources());
+  messages.Emit(diagnostics, semanticsContext.allCookedSources(),
+                /*echoSourceLines=*/true, &semanticsContext.languageFeatures(),
+                semanticsContext.maxErrors(), warningsAreErrors);
+  return mlir::failure(messages.AnyFatalError(warningsAreErrors));
 }
 
 void Fortran::lower::LoweringBridge::parseSourceFile(llvm::SourceMgr &srcMgr) {
@@ -7459,7 +7704,7 @@ Fortran::lower::LoweringBridge::LoweringBridge(
     const Fortran::lower::LoweringOptions &loweringOptions,
     const std::vector<Fortran::lower::EnvironmentDefault> &envDefaults,
     const Fortran::common::LanguageFeatureControl &languageFeatures,
-    const llvm::TargetMachine &targetMachine,
+    llvm::StringRef targetFeatures,
     const Fortran::frontend::TargetOptions &targetOpts,
     const Fortran::frontend::CodeGenOptions &cgOpts)
     : semanticsContext{semanticsContext}, defaultKinds{defaultKinds},
@@ -7520,18 +7765,17 @@ Fortran::lower::LoweringBridge::LoweringBridge(
   assert(*module && "module was not created");
   fir::setTargetTriple(*module, triple);
   fir::setKindMapping(*module, kindMap);
-  fir::setTargetCPU(*module, targetMachine.getTargetCPU());
+  fir::setTargetCPU(*module, targetOpts.cpu);
   fir::setTuneCPU(*module, targetOpts.cpuToTuneFor);
   fir::setAtomicIgnoreDenormalMode(*module,
                                    targetOpts.atomicIgnoreDenormalMode);
   fir::setAtomicFineGrainedMemory(*module, targetOpts.atomicFineGrainedMemory);
   fir::setAtomicRemoteMemory(*module, targetOpts.atomicRemoteMemory);
-  fir::setTargetFeatures(*module, targetMachine.getTargetFeatureString());
+  fir::setTargetFeatures(*module, targetFeatures);
   fir::setTargetABI(*module, targetOpts.abi);
   fir::support::setMLIRDataLayout(
       *module,
-      llvm::DataLayout(
-          targetMachine.getTargetTriple().computeDataLayout(targetOpts.abi)));
+      llvm::DataLayout(llvm::Triple(triple).computeDataLayout(targetOpts.abi)));
   fir::setIdent(*module, Fortran::common::getFlangFullVersion());
   fir::setRelocationModel(*module, cgOpts.getRelocationModel());
   fir::setIsPIE(*module, cgOpts.IsPIE);

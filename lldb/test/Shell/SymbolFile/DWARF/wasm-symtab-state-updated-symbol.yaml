@@ -1,8 +1,8 @@
-# SymbolFileWasm::AddSymbols can update an existing symbol without adding any:
-# here it attaches the DW_AT_linkage_name from the declaration DIE of `S::fn()`
-# to the code symbol the Wasm name section created with only the demangled
-# name. The symbol count does not change, but the symbol table must still be
-# marked as modified by the symbol file ('S').
+# SymbolFileWasm::AddOrModifySymbols can update an existing symbol without
+# adding any: here it attaches the DW_AT_linkage_name from the declaration DIE
+# of `S::fn()` to the code symbol the Wasm name section created with only the
+# demangled name. The symbol count does not change, but the symbol table must
+# still be marked as modified by the symbol file ('S').
 #
 # The input is wasm-declaration-mangled-name.yaml without its MEMORY section, so
 # `global_s` gets no data symbol and the update is the only change.

@@ -1373,3 +1373,56 @@ define <4 x i1> @is_fpclass_undemanded_elt(<4 x float> %a, float %x) {
   %r = shufflevector <4 x i1> %cls, <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>
   ret <4 x i1> %r
 }
+
+; noundef removed for trivially vectorizable intrinsics
+define i32 @smax_noundef_const_operand(<4 x i32> %a0) {
+; CHECK-LABEL: @smax_noundef_const_operand(
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> <i32 31, i32 poison, i32 poison, i32 poison>)
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
+; CHECK-NEXT:    ret i32 [[E]]
+;
+  %s = call <4 x i32> @llvm.smax.v4i32(<4 x i32> %a0, <4 x i32> noundef splat (i32 31))
+  %v = insertelement <4 x i32> %s, i32 42, i32 2
+  %e = extractelement <4 x i32> %v, i32 0
+  ret i32 %e
+}
+
+; noundef removed for trivially vectorizable intrinsics
+define i32 @smax_noundef_insert_extract_operand(<4 x i32> %a0, <4 x i32> %x) {
+; CHECK-LABEL: @smax_noundef_insert_extract_operand(
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> [[X:%.*]])
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
+; CHECK-NEXT:    ret i32 [[E]]
+;
+  %k0 = extractelement <4 x i32> %x, i32 0
+  %z0 = insertelement <4 x i32> splat (i32 31), i32 %k0, i32 0
+  %s = call <4 x i32> @llvm.smax.v4i32(<4 x i32> %a0, <4 x i32> noundef %z0)
+  %e = extractelement <4 x i32> %s, i32 0
+  ret i32 %e
+}
+
+; negative test: the noundef operand is not simplified, so noundef is kept
+define i32 @smax_noundef_operand_unchanged(<4 x i32> %a0, <4 x i32> %x) {
+; CHECK-LABEL: @smax_noundef_operand_unchanged(
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> noundef [[X:%.*]])
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
+; CHECK-NEXT:    ret i32 [[E]]
+;
+  %s = call <4 x i32> @llvm.smax.v4i32(<4 x i32> %a0, <4 x i32> noundef %x)
+  %e = extractelement <4 x i32> %s, i32 0
+  ret i32 %e
+}
+
+; noundef on the call's return value dropped when undemanded lanes of an
+; operand are simplified
+define i32 @smax_noundef_return_operand_changed(<4 x i32> %a0) {
+; CHECK-LABEL: @smax_noundef_return_operand_changed(
+; CHECK-NEXT:    [[S:%.*]] = call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[A0:%.*]], <4 x i32> <i32 31, i32 poison, i32 poison, i32 poison>)
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i32> [[S]], i64 0
+; CHECK-NEXT:    ret i32 [[E]]
+;
+  %s = call noundef <4 x i32> @llvm.smax.v4i32(<4 x i32> %a0, <4 x i32> splat (i32 31))
+  %v = insertelement <4 x i32> %s, i32 42, i32 2
+  %e = extractelement <4 x i32> %v, i32 0
+  ret i32 %e
+}

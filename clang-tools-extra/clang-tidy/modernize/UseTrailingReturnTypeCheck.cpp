@@ -231,7 +231,7 @@ classifyToken(const FunctionDecl &F, Preprocessor &PP, Token Tok) {
   const std::array<Token, 2> Stream{Tok, End};
 
   // FIXME: do not report these token to Preprocessor.TokenWatcher.
-  PP.EnterTokenStream(Stream, false, /*IsReinject=*/false);
+  PP.EnterTokenStream(Stream, TokenStreamMode::AllowMacroExpansion);
   while (true) {
     Token T;
     PP.Lex(T);

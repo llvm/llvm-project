@@ -2,6 +2,14 @@ include "llvm/Option/OptParser.td"
 
 def WrapperOnlyOption : OptionFlag;
 def DeviceOnlyOption : OptionFlag;
+// Each linker flavor is an option visibility, picked with '--linker-flavor='.
+// Options tagged with a flavor are parsed only for that flavor; untagged
+// options are shared. For example, MSVC-style linkers have no -l or -L, so
+// those are GNU-only; otherwise -link and -LTCG would be read as '-l ink' and
+// '-L TCG'. A new flavor needs a def here, tags on its options, and a row in
+// getFlavorVisibility().
+def GNUFlavor : OptionVisibility;
+def MSVCFlavor : OptionVisibility;
 
 def help : Flag<["--"], "help">,
   HelpText<"Display available options (--help-hidden for more)">;
@@ -16,6 +24,9 @@ def linker_path_EQ : Joined<["--"], "linker-path=">,
 def cuda_path_EQ : Joined<["--"], "cuda-path=">,
   Flags<[WrapperOnlyOption]>, MetaVarName<"<dir>">,
   HelpText<"Set the system CUDA path">;
+def linker_flavor_EQ : Joined<["--"], "linker-flavor=">,
+  Flags<[WrapperOnlyOption]>, MetaVarName<"<gnu|msvc>">,
+  HelpText<"Argument style of the host linker (default: gnu)">;
 def host_triple_EQ : Joined<["--"], "host-triple=">,
                      Flags<[WrapperOnlyOption]>,
                      MetaVarName<"<triple>">,
@@ -80,6 +91,13 @@ def arch_EQ : Joined<["--"], "arch=">,
 def triple_EQ : Joined<["--"], "triple=">,
   Flags<[DeviceOnlyOption, HelpHidden]>, MetaVarName<"<triple>">,
   HelpText<"The device target triple">;
+def code_EQ : Joined<["--"], "code=">,
+  Flags<[DeviceOnlyOption, HelpHidden]>, MetaVarName<"<device>">,
+  HelpText<"A real device to compile an image ahead of time for">;
+def no_embed_virtual_arch : Flag<["--"], "no-embed-virtual-arch">,
+  Flags<[DeviceOnlyOption, HelpHidden]>,
+  HelpText<"Drop the virtual architecture code from device code compiled "
+           "ahead of time">;
 def whole_program : Flag<["--"], "whole-program">,
   Flags<[DeviceOnlyOption, HelpHidden]>,
   HelpText<"LTO has visibility of all input files">;
@@ -100,29 +118,53 @@ def offload_opt_eq_minus : Joined<["--", "-"], "offload-opt=">, Flags<[HelpHidde
   HelpText<"Options passed to LLVM, not including the Clang invocation. Use "
            "'--offload-opt=--help' for a list of options.">;
 
+// Options accepted in -mllvm and --offload-opt= values, which are forwarded to
+// the linkers, and not on the wrapper's own command line.
+def LLVMOption : OptionVisibility;
+def grp_llvm : OptionGroup<"llvm">, HelpText<"OPTIONS (after -mllvm or --offload-opt=)">;
+
+multiclass LLVMEq<string name, string help> {
+  def NAME : Joined<["--", "-"], name # "=">, HelpText<help>;
+  def : Separate<["--", "-"], name>, Alias<!cast<Joined>(NAME)>;
+}
+
+let Group = grp_llvm, Visibility = [LLVMOption] in {
+defm pass_remarks_filter : LLVMEq<"pass-remarks-filter", "Only record optimization remarks from passes whose names match the given regular expression">, MetaVarName<"<regex>">;
+defm pass_remarks_format : LLVMEq<"pass-remarks-format", "The format used for serializing remarks (default: YAML)">, MetaVarName<"<format>">;
+defm pass_remarks_hotness_threshold : LLVMEq<"pass-remarks-hotness-threshold", "Minimum profile count required for an optimization remark to be output. Use 'auto' to apply the threshold from profile summary.">, MetaVarName<"<N or 'auto'>">, Flags<[HelpHidden]>;
+defm pass_remarks_output : LLVMEq<"pass-remarks-output", "Output filename for pass remarks">, MetaVarName<"<filename>">;
+def pass_remarks_with_hotness : Flag<["--", "-"], "pass-remarks-with-hotness">, Flags<[HelpHidden]>, HelpText<"With PGO, include profile count in optimization remarks">;
+}
+
 // Standard linker flags also used by the linker wrapper.
 def sysroot_EQ : Joined<["--"], "sysroot=">, HelpText<"Set the system root">;
 
+// GNU-only: MSVC-style linkers use '-out:', and a '-o' prefix would eat options
+// such as '-opt:ref' and '-order:@file'.
 def o : JoinedOrSeparate<["-"], "o">, MetaVarName<"<path>">,
-  HelpText<"Path to file to write output">;
+  Visibility<[GNUFlavor]>, HelpText<"Path to file to write output">;
 def output_EQ : Joined<["--"], "output=">, Alias<o>, Flags<[HelpHidden]>,
-  HelpText<"Alias for -o">;
+  Visibility<[GNUFlavor]>, HelpText<"Alias for -o">;
 def output : Separate<["--"], "output">, Alias<o>, Flags<[HelpHidden]>,
-  HelpText<"Alias for -o">;
+  Visibility<[GNUFlavor]>, HelpText<"Alias for -o">;
 
+// GNU-style library and library path options. The driver renders them as
+// 'foo.lib' and '-libpath:' for MSVC-style linkers.
 def library_path : JoinedOrSeparate<["-"], "L">, MetaVarName<"<dir>">,
+  Visibility<[GNUFlavor]>,
   HelpText<"Add <dir> to the library search path">;
-def library_path_S : Separate<["--", "-"], "library-path">, Flags<[HelpHidden]>,
-  Alias<library_path>;
-def library_path_EQ : Joined<["--", "-"], "library-path=">, Flags<[HelpHidden]>,
-  Alias<library_path>;
+def library_path_S : Separate<["--", "-"], "library-path">,
+  Flags<[HelpHidden]>, Visibility<[GNUFlavor]>, Alias<library_path>;
+def library_path_EQ : Joined<["--", "-"], "library-path=">,
+  Flags<[HelpHidden]>, Visibility<[GNUFlavor]>, Alias<library_path>;
 
 def library : JoinedOrSeparate<["-"], "l">, MetaVarName<"<libname>">,
+  Visibility<[GNUFlavor]>,
   HelpText<"Search for library <libname>">;
-def library_S : Separate<["--", "-"], "library">, Flags<[HelpHidden]>,
-  Alias<library>;
-def library_EQ : Joined<["--", "-"], "library=">, Flags<[HelpHidden]>,
-  Alias<library>;
+def library_S : Separate<["--", "-"], "library">,
+  Flags<[HelpHidden]>, Visibility<[GNUFlavor]>, Alias<library>;
+def library_EQ : Joined<["--", "-"], "library=">,
+  Flags<[HelpHidden]>, Visibility<[GNUFlavor]>, Alias<library>;
 
 def rpath : Separate<["--", "-"], "rpath">;
 def rpath_EQ : Joined<["--", "-"], "rpath=">, Flags<[HelpHidden]>, Alias<rpath>;
@@ -136,8 +178,18 @@ def relocatable : Flag<["--", "-"], "relocatable">,
     HelpText<"Link device code to create a relocatable offloading application">;
 def r : Flag<["-"], "r">, Alias<relocatable>;
 
+// ld64-style linker options.
+def syslibroot : Separate<["-"], "syslibroot">, Flags<[HelpHidden]>;
+
+// ld64-style linker options, defined so they are not parsed as -l or -o.
+def lto_library : Separate<["-"], "lto_library">, Flags<[HelpHidden]>;
+def object_path_lto : Separate<["-"], "object_path_lto">, Flags<[HelpHidden]>;
+
 // link.exe-style linker options.
 def out : Joined<["/", "-", "/?", "-?"], "out:">, Flags<[HelpHidden]>;
-def libpath : Joined<["/", "-", "/?", "-?"], "libpath:">, Flags<[HelpHidden]>;
-def wholearchive_file : Joined<["/", "-", "/?", "-?"], "wholearchive:">, Flags<[HelpHidden]>;
-def wholearchive_flag : Flag<["/", "-", "/?", "-?"], "wholearchive">, Flags<[HelpHidden]>;
+def libpath : Joined<["/", "-", "/?", "-?"], "libpath:">, Flags<[HelpHidden]>,
+  Visibility<[MSVCFlavor]>;
+def wholearchive_file : Joined<["/", "-", "/?", "-?"], "wholearchive:">,
+  Flags<[HelpHidden]>, Visibility<[MSVCFlavor]>;
+def wholearchive_flag : Flag<["/", "-", "/?", "-?"], "wholearchive">,
+  Flags<[HelpHidden]>, Visibility<[MSVCFlavor]>;

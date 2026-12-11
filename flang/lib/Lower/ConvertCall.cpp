@@ -2468,8 +2468,13 @@ genIntrinsicRefCore(Fortran::lower::PreparedActualArguments &loweredActuals,
     // Trying to retrieve the corank of a variable if this is a coarray
     unsigned corank = 0;
     if (const Fortran::lower::SomeExpr *expr =
-            callContext.procRef.UnwrapArgExpr(arg.index()))
+            callContext.procRef.UnwrapArgExpr(arg.index())) {
       corank = getCorank(*expr);
+      if (callContext.getProcedureName() == "event_query" && expr &&
+          Fortran::evaluate::ExtractCoarrayRef(*expr))
+        // The only argument that can be coindexed is COUNT.
+        TODO(loc, "coarray: EVENT_QUERY with coindexed COUNT.");
+    }
 
     if (!arg.value()) {
       operands.emplace_back(fir::getAbsentIntrinsicArgument());
@@ -3290,7 +3295,10 @@ genIsPresentIfArgMaybeAbsent(mlir::Location loc, hlfir::Entity actual,
                              const Fortran::lower::SomeExpr &expr,
                              CallContext &callContext,
                              bool passAsAllocatableOrPointer) {
-  if (!Fortran::evaluate::MayBePassedAsAbsentOptional(expr))
+  // A value given for the expression, e.g. by an expression override, is
+  // present.
+  if (!Fortran::evaluate::MayBePassedAsAbsentOptional(expr) ||
+      fir::isa_trivial(actual.getType()))
     return std::nullopt;
   fir::FirOpBuilder &builder = callContext.getBuilder();
   if (!passAsAllocatableOrPointer &&
@@ -3470,12 +3478,11 @@ genCustomIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   auto prepareOptionalArg = [&](const Fortran::lower::SomeExpr &expr) {
     hlfir::EntityWithAttributes actual = Fortran::lower::convertExprToHLFIR(
         loc, converter, expr, callContext.symMap, callContext.stmtCtx);
-    mlir::Value isPresent =
+    std::optional<mlir::Value> isPresent =
         genIsPresentIfArgMaybeAbsent(loc, actual, expr, callContext,
-                                     /*passAsAllocatableOrPointer*/ false)
-            .value();
+                                     /*passAsAllocatableOrPointer*/ false);
     loweredActuals.emplace_back(
-        Fortran::lower::PreparedActualArgument{actual, {isPresent}});
+        Fortran::lower::PreparedActualArgument{actual, isPresent});
   };
 
   // callback for non-optional arguments

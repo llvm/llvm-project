@@ -6,7 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "PassDetail.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Block.h"
 #include "mlir/IR/Dominance.h"
@@ -22,10 +21,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CIRSIMPLIFY
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Rewrite patterns

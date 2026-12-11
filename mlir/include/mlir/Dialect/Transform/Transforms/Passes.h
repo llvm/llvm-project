@@ -14,14 +14,12 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
-namespace transform {
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Transform/Transforms/Passes.h.inc"
 
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Transform/Transforms/Passes.h.inc"
-} // namespace transform
-} // namespace mlir
 
 #endif // MLIR_DIALECT_TRANSFORM_TRANSFORMS_PASSES_H

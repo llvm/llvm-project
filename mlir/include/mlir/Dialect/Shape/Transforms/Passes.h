@@ -25,11 +25,10 @@ class FuncOp;
 } // namespace func
 } // namespace mlir
 
-namespace mlir {
-
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Shape/Transforms/Passes.h.inc"
 
+namespace mlir {
 /// Collects a set of patterns to rewrite ops within the Shape dialect.
 void populateShapeRewritePatterns(RewritePatternSet &patterns);
 
@@ -40,6 +39,7 @@ void populateShapeRewritePatterns(RewritePatternSet &patterns);
 //
 // After this pass, no cstr_ operations exist.
 void populateRemoveShapeConstraintsPatterns(RewritePatternSet &patterns);
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -48,7 +48,5 @@ void populateRemoveShapeConstraintsPatterns(RewritePatternSet &patterns);
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Shape/Transforms/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_SHAPE_TRANSFORMS_PASSES_H_

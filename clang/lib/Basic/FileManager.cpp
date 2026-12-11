@@ -28,9 +28,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
-#include <climits>
 #include <cstdint>
-#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -211,10 +209,10 @@ FileManager::getDirectoryRefImpl(StringRef DirName, bool CacheFailure) {
   return DirectoryEntryRef(NamedDirEnt);
 }
 
-llvm::ErrorOr<FileEntryRef> FileManager::getFileRefImpl(StringRef Filename,
-                                                        bool openFile,
-                                                        bool CacheFailure,
-                                                        bool IsText) {
+llvm::ErrorOr<FileEntryRef> FileManager::getErrorOrFileRef(StringRef Filename,
+                                                           bool openFile,
+                                                           bool CacheFailure,
+                                                           bool IsText) {
   ++NumFileLookups;
 
   // See if there is already an entry in the map.

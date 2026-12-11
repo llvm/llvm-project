@@ -58,7 +58,9 @@ libc_support_library(
     deps = [
         ":attributes",
         ":config",
+        "//libc/src/__support/macros/properties:architectures",
         "//libc/src/__support/macros/properties:compiler",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -66,7 +68,9 @@ libc_support_library(
     name = "sanitizer",
     hdrs = ["sanitizer.h"],
     deps = [
+        ":attributes",
         ":config",
+        "//libc/src/__support/macros/properties:compiler",
     ],
 )
 

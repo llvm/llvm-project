@@ -2321,6 +2321,22 @@ void MachineVerifier::verifyPreISelGenericInstruction(const MachineInstr *MI) {
              MI);
     break;
   }
+  case TargetOpcode::G_SMULL:
+  case TargetOpcode::G_UMULL: {
+    LLT DstTy = MRI->getType(MI->getOperand(0).getReg());
+    LLT Src1Ty = MRI->getType(MI->getOperand(1).getReg());
+    LLT Src2Ty = MRI->getType(MI->getOperand(2).getReg());
+
+    if (!DstTy.isIntegerOrIntegerVector() || !Src1Ty.isIntegerOrIntegerVector())
+      report("mull must operate on integer types", MI);
+    if (Src1Ty != Src2Ty)
+      report("mull must operate on the same input types", MI);
+    verifyVectorElementMatch(DstTy, Src1Ty, MI);
+
+    if (DstTy.getScalarSizeInBits() != Src1Ty.getScalarSizeInBits() * 2)
+      report("mull must extend to twice the input size", MI);
+    break;
+  }
   default:
     break;
   }
@@ -2488,6 +2504,10 @@ void MachineVerifier::visitMachineInstrBefore(const MachineInstr *MI) {
     }
     break;
   }
+  case TargetOpcode::FREEZE:
+    if (!MI->getOperand(0).isReg() || !MI->getOperand(1).isReg())
+      report("FREEZE operands must be registers", MI);
+    break;
   case TargetOpcode::COPY_LANEMASK: {
     const MachineOperand &DstOp = MI->getOperand(0);
     const MachineOperand &SrcOp = MI->getOperand(1);
@@ -2726,6 +2746,13 @@ MachineVerifier::visitMachineOperand(const MachineOperand *MO, unsigned MONum) {
         report("Missing tie flags on tied operand", MO, MONum);
       if (MI->findTiedOperandIdx(OtherIdx) != MONum)
         report("Inconsistent tie links", MO, MONum);
+
+      if (MO->isUse() && Reg.isVirtual() && OtherMO.isReg() &&
+          OtherMO.getReg() == Reg && OtherMO.getSubReg() != MO->getSubReg()) {
+        report("Tied use and def of the same virtual register must use the "
+               "same subregister index",
+               MO, MONum);
+      }
 
       // See IsUndef in MachineOperand.h.
       if (MO->isUse() && MO->isUndef() && Reg.isVirtual() &&

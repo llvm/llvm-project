@@ -6,7 +6,10 @@
 ; in getBuildVectorConstInts.
 
 ; CHECK-LABEL: uq65656565:
-; CHECK-DAG:   vmpyh(r{{[0-9]+}},r{{[0-9]+}}):sat
+; The magic-number multiply is an unsigned mulh, selected with the native
+; unsigned halfword multiplies rather than a signed vmpyh plus sign correction.
+; CHECK-DAG:   mpyu(r{{[0-9]+}}.l,r{{[0-9]+}}.l)
+; CHECK-DAG:   mpyu(r{{[0-9]+}}.h,r{{[0-9]+}}.h)
 ; CHECK-DAG:   vlsrh(r{{[0-9]+}}:{{[0-9]+}},#2)
 ; CHECK:       jumpr r31
 define <8 x i16> @uq65656565(<8 x i16> %0) {

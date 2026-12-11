@@ -18,7 +18,7 @@
 #include "mlir/Dialect/Bufferization/Transforms/Transforms.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/SparseTensor/IR/SparseTensor.h"
@@ -28,11 +28,10 @@
 
 using namespace mlir;
 
-namespace mlir {
-
 #define GEN_PASS_DEF_SPARSIFICATIONANDBUFFERIZATION
 #include "mlir/Dialect/SparseTensor/Transforms/Passes.h.inc"
 
+namespace mlir {
 namespace sparse_tensor {
 
 /// Return `true` if one of the given types is a sparse tensor type.

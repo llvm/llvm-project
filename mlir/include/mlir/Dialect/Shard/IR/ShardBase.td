@@ -22,17 +22,19 @@ include "mlir/IR/EnumAttr.td"
 def Shard_Dialect : Dialect {
   let name = "shard";
   let cppNamespace = "::mlir::shard";
+  let useDefaultOperationRegistration = 1;
 
   let description = [{
     See [Shard dialect documentation](mlir/docs/Dialects/Shard.md).
   }];
 
   let dependentDialects = [
-    "arith::ArithDialect" // For materializeConstant()
+    "arith::ArithDialect", // For materializeConstant()
+    "ub::UBDialect" // Rewrite patterns produce ub.poison when a semantic check fails.
   ];
 
-  let useDefaultAttributePrinterParser = 1;
-  let useDefaultTypePrinterParser = 1;
+  let hasAttributes = 1;
+  let hasTypes = 1;
   let hasConstantMaterializer = 1;
 }
 

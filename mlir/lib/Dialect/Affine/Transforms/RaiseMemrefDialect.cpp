@@ -24,12 +24,8 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_RAISEMEMREFDIALECT
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 #define DEBUG_TYPE "raise-memref-to-affine"
 

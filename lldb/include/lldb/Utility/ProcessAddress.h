@@ -12,17 +12,21 @@
 #include "lldb/lldb-defines.h"
 #include "lldb/lldb-types.h"
 #include <optional>
+#include <utility>
 
 namespace lldb_private {
 
 /// An address in a process, qualified by an address space.
 class ProcessAddress {
-  lldb::addr_t m_value;
+  lldb::addr_t m_value = LLDB_INVALID_ADDRESS;
   lldb::addr_space_t m_addr_space = LLDB_DEFAULT_ADDRESS_SPACE_ID;
   /// If this has a value, then this is a thread specific address.
   std::optional<lldb::tid_t> m_tid;
 
 public:
+  /// An invalid address in the default address space.
+  ProcessAddress() = default;
+
   /// Implicit so existing lldb::addr_t call sites keep working.
   ProcessAddress(lldb::addr_t load_addr) : m_value(load_addr) {}
 
@@ -39,6 +43,26 @@ public:
   lldb::addr_space_t GetAddressSpace() const { return m_addr_space; }
 
   std::optional<lldb::tid_t> GetThreadID() const { return m_tid; }
+
+  /// The address \a offset bytes further into the same address space.
+  ProcessAddress operator+(lldb::addr_t offset) const {
+    return ProcessAddress(m_value + offset, m_addr_space, m_tid);
+  }
+
+  /// The address space and the address, without the thread. As a key, it keeps
+  /// the addresses of one address space adjacent and sorted by address.
+  std::pair<lldb::addr_space_t, lldb::addr_t> GetSpaceAndValue() const {
+    return {m_addr_space, m_value};
+  }
+
+  friend bool operator==(const ProcessAddress &lhs, const ProcessAddress &rhs) {
+    return lhs.m_value == rhs.m_value && lhs.m_addr_space == rhs.m_addr_space &&
+           lhs.m_tid == rhs.m_tid;
+  }
+
+  friend bool operator!=(const ProcessAddress &lhs, const ProcessAddress &rhs) {
+    return !(lhs == rhs);
+  }
 };
 
 } // namespace lldb_private

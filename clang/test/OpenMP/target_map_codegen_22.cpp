@@ -69,20 +69,18 @@ int explicit_maps_inside_captured(int a){
 // Region 00
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK23-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK23-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK23-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK23-DAG: store ptr [[VAR00:%.+]], ptr [[P0]]
 // CK23-DAG: [[VAR0]] = load ptr, ptr [[CAP0:%[^,]+]]
-// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw i8,
 // CK23-DAG: [[VAR00]] = load ptr, ptr [[CAP00:%[^,]+]]
-// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw i8,
 
 // CK23: call void [[CALL00:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(a)
@@ -90,20 +88,18 @@ int explicit_maps_inside_captured(int a){
 // Region 01
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK23-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK23-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK23-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK23-DAG: store ptr [[VAR00:%.+]], ptr [[P0]]
 // CK23-DAG: [[VAR0]] = load ptr, ptr [[CAP0:%[^,]+]]
-// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw i8,
 // CK23-DAG: [[VAR00]] = load ptr, ptr [[CAP00:%[^,]+]]
-// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw i8,
 
 // CK23: call void [[CALL01:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(b)
@@ -111,20 +107,18 @@ int explicit_maps_inside_captured(int a){
 // Region 02
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK23-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK23-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK23-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK23-DAG: store ptr [[VAR00:%.+]], ptr [[P0]]
 // CK23-DAG: [[VAR0]] = load ptr, ptr [[CAP0:%[^,]+]]
-// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw i8,
 // CK23-DAG: [[VAR00]] = load ptr, ptr [[CAP00:%[^,]+]]
-// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw i8,
 
 // CK23: call void [[CALL02:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(c)
@@ -133,20 +127,18 @@ int explicit_maps_inside_captured(int a){
 // Region 03
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK23-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK23-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK23-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK23-DAG: store ptr [[VAR00:%.+]], ptr [[P0]]
 // CK23-DAG: [[VAR0]] = load ptr, ptr [[CAP0:%[^,]+]]
-// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw i8,
 // CK23-DAG: [[VAR00]] = load ptr, ptr [[CAP00:%[^,]+]]
-// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw i8,
 
 // CK23: call void [[CALL03:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(d)
@@ -154,21 +146,19 @@ int explicit_maps_inside_captured(int a){
 // Region 04
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK23-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK23-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK23-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK23-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK23-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 2
+// CK23-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 8
 // CK23-DAG: [[VAR0]] = load ptr, ptr [[CAP0:%[^,]+]]
-// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw i8,
 // CK23-DAG: [[VAR00]] = load ptr, ptr [[CAP00:%[^,]+]]
-// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw i8,
 
 // CK23: call void [[CALL04:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(c [2:4])
@@ -181,34 +171,32 @@ int explicit_maps_inside_captured(int a){
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK23-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK23-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK23-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
 // CK23-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CK23-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK23-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
-// CK23-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 2
+// CK23-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 8
 // CK23-DAG: [[RVAR00]] = load ptr, ptr [[VAR00:%[^,]+]]
 // CK23-DAG: [[VAR0]] = load ptr, ptr [[CAP0:%[^,]+]]
-// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP0]] = getelementptr inbounds nuw i8,
 // CK23-DAG: [[VAR00]] = load ptr, ptr [[CAP00:%[^,]+]]
-// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP00]] = getelementptr inbounds nuw i8,
 
 // CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
 // CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
 // CK23-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK23-DAG: [[VAR1]] = load ptr, ptr [[CAP1:%[^,]+]]
-// CK23-DAG: [[CAP1]] = getelementptr inbounds nuw %class.anon,
-// CK23-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 2
+// CK23-DAG: [[CAP1]] = getelementptr inbounds nuw i8,
+// CK23-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 8
 // CK23-DAG: [[RVAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
 // CK23-DAG: [[VAR11]] = load ptr, ptr [[CAP11:%[^,]+]]
-// CK23-DAG: [[CAP11]] = getelementptr inbounds nuw %class.anon,
+// CK23-DAG: [[CAP11]] = getelementptr inbounds nuw i8,
 // CK23: call void [[CALL05:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(d [2:4])
       { d[3]+=1; }

@@ -47,7 +47,6 @@ X86RegisterInfo::X86RegisterInfo(const Triple &TT)
 
   // Cache some information.
   Is64Bit = TT.isX86_64();
-  IsTarget64BitLP64 = Is64Bit && !TT.isX32();
   IsWin64 = Is64Bit && TT.isOSWindows();
   IsUEFI64 = Is64Bit && TT.isUEFI();
 
@@ -519,6 +518,9 @@ BitVector X86RegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Set the SIMD floating point control register as reserved.
   Reserved.set(X86::MXCSR);
 
+  // Set the ACE block scale register as reserved.
+  Reserved.set(X86::BSR0);
+
   // Set the stack-pointer register and its aliases as reserved.
   for (const MCPhysReg &SubReg : subregs_inclusive(X86::RSP))
     Reserved.set(SubReg);
@@ -656,16 +658,6 @@ BitVector X86RegisterInfo::getReservedRegs(const MachineFunction &MF) const {
       Reserved.set(*AI);
   }
 
-  // Reserve registers for LFI sandboxing.
-  if (MF.getSubtarget<X86Subtarget>().isLFI()) {
-    for (MCRegAliasIterator AI(X86::R11, this, true); AI.isValid(); ++AI)
-      Reserved.set(*AI);
-    for (MCRegAliasIterator AI(X86::R14, this, true); AI.isValid(); ++AI)
-      Reserved.set(*AI);
-    for (MCRegAliasIterator AI(X86::R15, this, true); AI.isValid(); ++AI)
-      Reserved.set(*AI);
-  }
-
   assert(checkAllSuperRegsMarked(Reserved,
                                  {X86::SIL, X86::DIL, X86::BPL, X86::SPL,
                                   X86::SIH, X86::DIH, X86::BPH, X86::SPH}));
@@ -693,7 +685,7 @@ unsigned X86RegisterInfo::getNumSupportedRegs(const MachineFunction &MF) const {
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   if (ST.hasEGPR())
     return X86::NUM_TARGET_REGS;
-  if (ST.hasAMXTILE())
+  if (ST.hasAMXTILE() || ST.hasACEV1())
     return X86::TMM7 + 1;
   if (ST.hasAVX512())
     return X86::K6_K7 + 1;
@@ -718,7 +710,14 @@ bool X86RegisterInfo::isArgumentRegister(const MachineFunction &MF,
 
   CallingConv::ID CC = MF.getFunction().getCallingConv();
 
-  if (CC == CallingConv::X86_64_SysV && IsSubReg(X86::RAX, Reg))
+  if ((CC == CallingConv::X86_64_SysV || CC == CallingConv::PreserveNone) &&
+      IsSubReg(X86::RAX, Reg))
+    return true;
+
+  if (CC == CallingConv::PreserveNone &&
+      llvm::any_of(
+          ArrayRef<MCPhysReg>{X86::R11, X86::R12, X86::R13, X86::R14, X86::R15},
+          [&](MCPhysReg RegA) { return IsSubReg(RegA, Reg); }))
     return true;
 
   if (llvm::any_of(
@@ -1038,19 +1037,11 @@ X86RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   return false;
 }
 
-unsigned X86RegisterInfo::findDeadCallerSavedReg(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator &MBBI) const {
-  const MachineFunction *MF = MBB.getParent();
-  const MachineRegisterInfo &MRI = MF->getRegInfo();
-  if (MF->callsEHReturn())
-    return 0;
-
-  if (MBBI == MBB.end())
-    return 0;
-
-  switch (MBBI->getOpcode()) {
+// Return true if MI is a return or tail-call terminator.
+static bool isReturnOrTailCall(const MachineInstr &MI) {
+  switch (MI.getOpcode()) {
   default:
-    return 0;
+    return false;
   case TargetOpcode::PATCHABLE_RET:
   case X86::RET:
   case X86::RET32:
@@ -1068,18 +1059,89 @@ unsigned X86RegisterInfo::findDeadCallerSavedReg(
   case X86::TCRETURNmi64:
   case X86::TCRETURN_WINmi64:
   case X86::EH_RETURN:
-  case X86::EH_RETURN64: {
-    LiveRegUnits LRU(*this);
-    LRU.addLiveOuts(MBB);
-    LRU.stepBackward(*MBBI);
-
-    const TargetRegisterClass &RC =
-        Is64Bit ? X86::GR64_NOSPRegClass : X86::GR32_NOSPRegClass;
-    for (MCRegister Reg : RC) {
-      if (LRU.available(Reg) && !MRI.isReserved(Reg))
-        return Reg;
-    }
+  case X86::EH_RETURN64:
+    return true;
   }
+}
+
+// Return true if MI is an epilogue callee-saved POP or metadata instruction.
+static bool isEpilogueCSRPopOrMeta(const MachineInstr &MI) {
+  if (MI.isCFIInstruction() || MI.isDebugOrPseudoInstr())
+    return true;
+  if (!MI.getFlag(MachineInstr::FrameDestroy))
+    return false;
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case X86::POP32r:
+  case X86::POP64r:
+  case X86::POPP64r:
+  case X86::POP2:
+  case X86::POP2P:
+    return true;
+  }
+}
+
+// Return true if an immediately preceding call cleanup will merge with an ADD.
+static bool hasMergingCallFrameDestroy(MachineBasicBlock &MBB,
+                                       MachineBasicBlock::iterator MBBI) {
+  if (MBBI == MBB.begin())
+    return false;
+  const TargetInstrInfo &TII = *MBB.getParent()->getSubtarget().getInstrInfo();
+  auto Prev = prev_nodbg(MBBI, MBB.begin());
+  return Prev->getOpcode() == TII.getCallFrameDestroyOpcode() &&
+         TII.getSPAdjust(*Prev) < 0;
+}
+
+// Advance past epilogue callee-saved POPs to find the return instruction.
+static MachineBasicBlock::iterator
+skipEpilogueCSRPops(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI) {
+  const MachineFunction &MF = *MBB.getParent();
+  // Win64 epilogues have a fixed layout; CSR live-outs require valid CSI.
+  if (MF.usesWindowsUnwindInfo() || !MF.getFrameInfo().isCalleeSavedInfoValid())
+    return MBBI;
+
+  auto I = MBBI;
+  while (I != MBB.end() && isEpilogueCSRPopOrMeta(*I))
+    ++I;
+  if (I == MBBI || hasMergingCallFrameDestroy(MBB, MBBI))
+    return MBBI;
+
+  return I;
+}
+
+unsigned
+X86RegisterInfo::findDeadScratchReg(MachineBasicBlock &MBB,
+                                    MachineBasicBlock::iterator &MBBI) const {
+  const MachineFunction *MF = MBB.getParent();
+  if (MF->callsEHReturn())
+    return 0;
+
+  if (MBBI == MBB.end())
+    return 0;
+
+  // Under -Os/-Oz, look past callee-saved register POPs in the epilogue.
+  MachineBasicBlock::iterator Term = MBBI;
+  if (MF->getFunction().hasOptSize())
+    Term = skipEpilogueCSRPops(MBB, MBBI);
+
+  if (Term == MBB.end() || !isReturnOrTailCall(*Term))
+    return 0;
+
+  LiveRegUnits LRU(*this);
+  LRU.addLiveOuts(MBB);
+  for (auto I = std::next(Term); I != MBBI;) {
+    --I;
+    if (!I->isDebugInstr())
+      LRU.stepBackward(*I);
+  }
+
+  const TargetRegisterClass &RC =
+      Is64Bit ? X86::GR64_NOSPRegClass : X86::GR32_NOSPRegClass;
+  const MachineRegisterInfo &MRI = MF->getRegInfo();
+  for (MCRegister Reg : RC) {
+    if (LRU.available(Reg) && !MRI.isReserved(Reg))
+      return Reg;
   }
 
   return 0;
@@ -1134,6 +1196,7 @@ static ShapeT getTileShape(Register VirtReg, VirtRegMap *VRM,
   case X86::PTDPBUSDV:
   case X86::PTDPBUUDV:
   case X86::PTILEZEROV:
+  case X86::ACE_PTILEZEROV:
   case X86::PTDPBF16PSV:
   case X86::PTDPFP16PSV:
   case X86::PTCMMIMFP16PSV:
@@ -1143,7 +1206,21 @@ static ShapeT getTileShape(Register VirtReg, VirtRegMap *VRM,
   case X86::PTDPBF8PSV:
   case X86::PTDPBHF8PSV:
   case X86::PTDPHBF8PSV:
-  case X86::PTDPHF8PSV: {
+  case X86::PTDPHF8PSV:
+  case X86::PTOP2BF16PStrrV:
+  case X86::PTOP4BUUDtrrV:
+  case X86::PTOP4BUSDtrrV:
+  case X86::PTOP4BSSDtrrV:
+  case X86::PTOP4BSUDtrrV:
+  case X86::PTOP4MXHF8PStrriV:
+  case X86::PTOP4MXBHF8PStrriV:
+  case X86::PTOP4MXHBF8PStrriV:
+  case X86::PTOP4MXBF8PStrriV:
+  case X86::PTOP4MXBSSPStrriV:
+  case X86::PTILEMOVCOLtriV:
+  case X86::PTILEMOVROWtriV:
+  case X86::PTILEMOVCOLtreV:
+  case X86::PTILEMOVROWtreV: {
     MachineOperand &MO1 = MI->getOperand(1);
     MachineOperand &MO2 = MI->getOperand(2);
     ShapeT Shape(&MO1, &MO2, MRI);

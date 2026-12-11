@@ -928,8 +928,7 @@ public:
     size_t old_size = variable_list.GetSize();
     Target *target = static_cast<Target *>(baton);
     if (target)
-      target->GetImages().FindGlobalVariables(ConstString(name), UINT32_MAX,
-                                              variable_list);
+      target->GetImages().FindGlobalVariables(name, UINT32_MAX, variable_list);
     return variable_list.GetSize() - old_size;
   }
 
@@ -1795,9 +1794,8 @@ static size_t LookupFunctionInModule(CommandInterpreter &interpreter,
       RegularExpression function_name_regex((llvm::StringRef(name)));
       module->FindFunctions(function_name_regex, options, sc_list);
     } else {
-      ConstString function_name(name);
-      module->FindFunctions(function_name, CompilerDeclContext(),
-                            eFunctionNameTypeAuto, options, sc_list);
+      module->FindFunctions(name, CompilerDeclContext(), eFunctionNameTypeAuto,
+                            options, sc_list);
     }
     num_matches = sc_list.GetSize();
     if (num_matches) {
@@ -3674,11 +3672,10 @@ protected:
     SymbolContextList sc_list;
 
     if (m_options.m_type == eLookupTypeFunctionOrSymbol) {
-      ConstString function_name(m_options.m_str);
       ModuleFunctionSearchOptions function_options;
       function_options.include_symbols = true;
       function_options.include_inlines = false;
-      target->GetImages().FindFunctions(function_name, eFunctionNameTypeAuto,
+      target->GetImages().FindFunctions(m_options.m_str, eFunctionNameTypeAuto,
                                         function_options, sc_list);
     } else if (m_options.m_type == eLookupTypeAddress && target) {
       Address addr;
@@ -4955,7 +4952,7 @@ public:
       m_use_one_liner = false;
       m_one_liner.clear();
       m_auto_continue = false;
-      m_at_initial_stop = true;
+      m_at_initial_stop = false;
       m_one_shot = false;
     }
 
@@ -5585,7 +5582,7 @@ public:
       m_thread_name.clear();
       m_queue_name.clear();
       m_auto_continue = false;
-      m_at_initial_stop = true;
+      m_at_initial_stop = false;
     }
 
     std::vector<std::string> m_one_liner;
@@ -5608,7 +5605,7 @@ public:
     std::string m_thread_name;
     std::string m_queue_name;
     bool m_auto_continue = false;
-    bool m_at_initial_stop = true;
+    bool m_at_initial_stop = false;
   };
 
   CommandObjectTargetHookAdd(CommandInterpreter &interpreter)

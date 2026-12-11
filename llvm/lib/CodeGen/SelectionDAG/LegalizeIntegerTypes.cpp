@@ -1553,7 +1553,6 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   EVT OldVT = N->getValueType(0);
   EVT VT = TLI.getTypeToTransformTo(*DAG.getContext(), OldVT);
   SDValue Amt = N->getOperand(1);
-  unsigned Opcode = N->getOpcode();
   unsigned OldBits = OldVT.getScalarSizeInBits();
   unsigned NewBits = VT.getScalarSizeInBits();
 
@@ -1564,7 +1563,6 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   // rotl(x,amt) -> (((aext(x) << bw) | zext(x)) << (amt % bw)) >> bw.
   // rotr(x,amt) -> (((aext(x) << bw) | zext(x)) >> (amt % bw)).
   if (NewBits >= (2 * OldBits) && !isa<ConstantSDNode>(Amt) &&
-      !TLI.isOperationLegalOrCustom(Opcode, VT) &&
       TLI.getOperationAction(ISD::SHL, OldVT) != TargetLowering::Custom &&
       TLI.getOperationAction(ISD::SRL, OldVT) != TargetLowering::Custom) {
     SDValue Op0 = GetPromotedInteger(N->getOperand(0));
@@ -4459,13 +4457,17 @@ void DAGTypeLegalizer::ExpandIntRes_FP_TO_XINT(SDNode *N, SDValue &Lo,
   SDValue Op = N->getOperand(IsStrict ? 1 : 0);
 
   // If every finite input fits in the half-width type, convert to that type and
-  // extend. Soft-promoted inputs are left to the existing path below.
+  // extend. A soft-promoted input qualifies when f32 is legal, since it will be
+  // extended to f32 for the narrower conversion.
   EVT SrcVT = Op.getValueType();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), VT);
   // Unsigned conversions may also use FP_TO_SINT, so require the signed width.
   unsigned MinIntBits = APFloat::semanticsIntSizeInBits(SrcVT.getFltSemantics(),
                                                         /*isSigned=*/true);
-  if (TLI.isTypeLegal(SrcVT) && MinIntBits <= NVT.getSizeInBits()) {
+  bool SoftPromoted =
+      getTypeAction(SrcVT) == TargetLowering::TypeSoftPromoteHalf;
+  if (MinIntBits <= NVT.getSizeInBits() &&
+      (TLI.isTypeLegal(SrcVT) || (SoftPromoted && TLI.isTypeLegal(MVT::f32)))) {
     unsigned NewOpc = TLI.getPreferredFPToIntOpcode(N->getOpcode(), SrcVT, NVT);
     if (IsStrict) {
       Lo = DAG.getNode(NewOpc, dl, {NVT, MVT::Other}, {Chain, Op});

@@ -36,10 +36,8 @@
 
 #define DEBUG_TYPE "vector-to-nvgpu"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTONVGPUPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -220,7 +218,7 @@ static SetVector<Operation *> getOpToConvert(mlir::Operation *op) {
     if (!isa<vector::ContractionOp>(nestedOp) &&
         !elementwiseSupportsMMAMatrixType(nestedOp))
       return;
-    if (backwardSliceCache.contains(nestedOp))
+    if (opToConvert.contains(nestedOp))
       return;
 
     SetVector<Operation *> dependentOps;

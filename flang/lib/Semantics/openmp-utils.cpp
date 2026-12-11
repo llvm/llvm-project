@@ -295,8 +295,16 @@ bool IsWholeAssumedSizeArray(const parser::OmpObject &object) {
   return false;
 }
 
+bool IsCoindexedObject(const parser::OmpObject &object) {
+  const auto *designator{GetDesignatorFromObj(object)};
+  return designator && parser::GetCoindexedNamedObject(*designator);
+}
+
 bool IsExtendedListItem(
     const parser::OmpObject &object, SemanticsContext *semaCtx) {
+  if (IsCoindexedObject(object)) {
+    return false;
+  }
   if (IsVariableListItem(object, semaCtx)) {
     return true;
   }
@@ -310,6 +318,9 @@ bool IsExtendedListItem(
 
 bool IsLocatorListItem(
     const parser::OmpObject &object, SemanticsContext *semaCtx) {
+  if (IsCoindexedObject(object)) {
+    return false;
+  }
   if (IsVariableListItem(object, semaCtx) || GetLocatorFromObj(object)) {
     return true;
   }
@@ -324,6 +335,9 @@ bool IsLocatorListItem(
 
 bool IsVariableListItem(
     const parser::OmpObject &object, SemanticsContext *semaCtx) {
+  if (IsCoindexedObject(object)) {
+    return false;
+  }
   if (auto *sym{GetObjectSymbol(object, /*ultimate=*/true)}) {
     return IsVariableListItem(*sym);
   }
@@ -974,6 +988,28 @@ OmpErrorArgs GetErrorDirectiveArgs(
 
 OmpErrorArgs GetErrorDirectiveArgs(const parser::OmpErrorDirective &errDir) {
   return GetErrorDirectiveArgs(errDir.v);
+}
+
+bool IsExecutableDirective(const parser::OmpDirectiveSpecification &spec) {
+  return llvm::omp::getDirectiveCategory(spec.DirId()) ==
+      llvm::omp::Category::Executable ||
+      (spec.DirId() == llvm::omp::Directive::OMPD_error &&
+          GetErrorDirectiveArgs(spec).at ==
+              parser::OmpAtClause::ActionTime::Execution);
+}
+
+bool IsActiveNoOpenMPAssumption(
+    const parser::OmpDirectiveSpecification &spec, SemanticsContext &context) {
+  if (spec.DirId() != llvm::omp::Directive::OMPD_assume ||
+      context.langOptions().OpenMPSimd) {
+    return false;
+  }
+  const auto *clause{
+      parser::omp::FindClause(spec, llvm::omp::Clause::OMPC_no_openmp)};
+  const auto *noOpenmp{parser::Unwrap<parser::OmpClause::NoOpenmp>(clause)};
+  return noOpenmp &&
+      (!noOpenmp->v ||
+          GetLogicalArgument(noOpenmp->v, context).value_or(false));
 }
 
 static bool IsTransformableLoop(const parser::OmpDirectiveSpecification &spec) {
@@ -2429,10 +2465,8 @@ void ProcessTraitProperties(llvm::omp::VariantMatchInfo &vmi,
       vmi.addTrait(set, llvm::omp::TraitProperty::target_device_isa___ANY,
           name->v, scorePtr);
     } else {
-      // For non-ISA selectors (arch, kind, vendor, etc.), unknown properties
-      // mean the variant cannot match. Add an invalid trait to ensure it is
-      // not selected.
-      vmi.addTrait(llvm::omp::TraitProperty::invalid, name->v, scorePtr);
+      // An unknown property never matches, but its selector is still scored.
+      vmi.addUnknownTrait(selector, scorePtr);
     }
   }
 }
@@ -2541,10 +2575,17 @@ static void AddTraitPropertiesFromSelector(llvm::omp::TraitSet set,
     return;
   }
 
-  // Construct trait selector with no properties (e.g. `construct={simd}`):
-  // the selector itself implies the property.
+  // A construct selector without properties, such as `construct={parallel}`,
+  // requires the construct traits of the directive it names. SIMD is handled
+  // separately: because it may take clause properties, it is parsed as a
+  // predefined selector name rather than as a directive name.
   if (const auto *dir{std::get_if<llvm::omp::Directive>(&traitName.u)}) {
     AppendConstructTraitsForDirective(*dir, vmi);
+  } else if (const auto *value{std::get_if<parser::OmpTraitSelectorName::Value>(
+                 &traitName.u)}) {
+    if (*value == parser::OmpTraitSelectorName::Value::Simd) {
+      AppendConstructTraitsForDirective(llvm::omp::Directive::OMPD_simd, vmi);
+    }
   }
 }
 
@@ -3041,6 +3082,18 @@ OmpVariantMatchContext::OmpVariantMatchContext(const SemanticsContext &context,
               ? llvm::Triple()
               : context.langOptions().OMPTargetTriples.front(),
           context.targetFeatures(), constructTraits) {}
+
+void AppendDirectiveContextTraits(llvm::omp::Directive directive,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits) {
+  for (llvm::omp::TraitProperty trait :
+      llvm::omp::getConstructTraits(directive)) {
+    // TODO: Constructs that cannot be named in a construct selector, such as
+    // TASK, also belong to the construct trait set and count toward scores.
+    if (trait != llvm::omp::TraitProperty::invalid) {
+      constructTraits.push_back(trait);
+    }
+  }
+}
 
 bool OmpVariantMatchContext::matchesISATrait(llvm::StringRef rawString) const {
   // The target feature list is a comma-separated string such as

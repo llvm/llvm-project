@@ -47,8 +47,6 @@ class Function;
 class Instruction;
 class CmpPredicate;
 class LoadInst;
-struct LoopStandardAnalysisResults;
-class Pass;
 template <class T, unsigned n> class SmallSetVector;
 class TargetLibraryInfo;
 class Type;
@@ -165,8 +163,12 @@ LLVM_ABI Value *simplifyFCmpInst(CmpPredicate Predicate, Value *LHS, Value *RHS,
                                  FastMathFlags FMF, const SimplifyQuery &Q);
 
 /// Given operands for a SelectInst, fold the result or return null.
-LLVM_ABI Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
-                                   FastMathFlags FMF, const SimplifyQuery &Q);
+/// If \p DropAnnotations is passed, then the replacement result is only valid
+/// if poison-generating annotations on those instructions are dropped.
+LLVM_ABI Value *
+simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
+                   FastMathFlags FMF, const SimplifyQuery &Q,
+                   SmallVectorImpl<Instruction *> *DropAnnotations = nullptr);
 
 /// Given operands for a GetElementPtrInst, fold the result or return null.
 LLVM_ABI Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
@@ -270,7 +272,11 @@ LLVM_ABI Value *simplifyLoadInst(LoadInst *LI, Value *PtrOp,
 
 /// See if we can compute a simplified version of this instruction. If not,
 /// return null.
-LLVM_ABI Value *simplifyInstruction(Instruction *I, const SimplifyQuery &Q);
+/// If \p DropAnnotations is passed, then the replacement result is only valid
+/// if poison-generating annotations on those instructions are dropped.
+LLVM_ABI Value *
+simplifyInstruction(Instruction *I, const SimplifyQuery &Q,
+                    SmallVectorImpl<Instruction *> *DropAnnotations = nullptr);
 
 /// Like \p simplifyInstruction but the operands of \p I are replaced with
 /// \p NewOps. Returns a simplified value, or null if none was found.
@@ -305,16 +311,6 @@ LLVM_ABI bool replaceAndRecursivelySimplify(
     Instruction *I, Value *SimpleV, const TargetLibraryInfo *TLI = nullptr,
     const DominatorTree *DT = nullptr, AssumptionCache *AC = nullptr,
     SmallSetVector<Instruction *, 8> *UnsimplifiedUsers = nullptr);
-
-// These helper functions return a SimplifyQuery structure that contains as
-// many of the optional analysis we use as are currently valid.  This is the
-// strongly preferred way of constructing SimplifyQuery in passes.
-LLVM_ABI const SimplifyQuery getBestSimplifyQuery(Pass &, Function &);
-template <class T, class... TArgs>
-const SimplifyQuery getBestSimplifyQuery(AnalysisManager<T, TArgs...> &,
-                                         Function &);
-LLVM_ABI const SimplifyQuery getBestSimplifyQuery(LoopStandardAnalysisResults &,
-                                                  const DataLayout &);
 } // end namespace llvm
 
 #endif
