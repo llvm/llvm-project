@@ -3069,8 +3069,8 @@ vectorizeAsInsertSliceOp(RewriterBase &rewriter, tensor::InsertSliceOp sliceOp,
                               rewriter.getContext());
   }
 
-  // Mask off the lanes past the slice, which hold padding. The slice fits in
-  // the destination, so the rest is in bounds.
+  // Mask the write with the sizes of the original slice, so it writes the same
+  // elements as the insert_slice. That also keeps it inside the destination.
   Operation *write = vector::TransferWriteOp::create(
       rewriter, loc, read, sliceOp.getDest(), writeIndices, writeMap,
       SmallVector<bool>(vecType.getRank(), true));
