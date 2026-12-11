@@ -432,7 +432,7 @@ void target_split_teams_distribute() {
 // three are checked separately for each path.
 // LLVM-HOST-LABEL: define {{.*}} void @explicit_target_teams_distribute(
 // LLVM-HOST:         %[[KARGS:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST:         %[[TRIPCOUNT_GEP:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS]], i32 0, i32 8
+// LLVM-HOST:         %[[TRIPCOUNT_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS]], i64 56
 // LLVM-HOST-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP]], align 8
 // LLVM-HOST:         call i32 @__tgt_target_kernel(
 // LLVM-HOST:         br i1 %{{.*}}, label %[[FAILED:[^,]+]], label %{{.*}}
@@ -441,7 +441,7 @@ void target_split_teams_distribute() {
 
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @target_teams_distribute(
 // LLVM-HOST-CIR:         %[[KARGS2:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS2]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS2]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP2]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED2:[^,]+]], label %{{.*}}
@@ -450,7 +450,7 @@ void target_split_teams_distribute() {
 
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @target_teams_split_distribute(
 // LLVM-HOST-CIR:         %[[KARGS3:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS3]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS3]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP3]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED3:[^,]+]], label %{{.*}}
@@ -459,7 +459,7 @@ void target_split_teams_distribute() {
 
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @target_split_teams_distribute(
 // LLVM-HOST-CIR:         %[[KARGS4:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS4]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS4]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP4]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED4:[^,]+]], label %{{.*}}
@@ -508,7 +508,7 @@ void target_split_teams_distribute() {
 
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @target_teams_distribute(
 // LLVM-HOST-OGCG:         %[[KARGS2:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS2]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS2]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP2]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED2:[^,]+]], label %{{.*}}
@@ -552,7 +552,7 @@ void target_split_teams_distribute() {
 
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @target_teams_split_distribute(
 // LLVM-HOST-OGCG:         %[[KARGS3:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS3]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS3]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP3]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED3:[^,]+]], label %{{.*}}
@@ -596,7 +596,7 @@ void target_split_teams_distribute() {
 
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @target_split_teams_distribute(
 // LLVM-HOST-OGCG:         %[[KARGS4:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS4]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS4]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP4]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED4:[^,]+]], label %{{.*}}

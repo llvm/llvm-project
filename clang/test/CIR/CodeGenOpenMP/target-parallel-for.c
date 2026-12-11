@@ -232,7 +232,7 @@ void combined_target_parallel_for() {
 //
 // LLVM-HOST-LABEL: define {{.*}} void @target_parallel_for(
 // LLVM-HOST:         %[[KARGS:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST:         %[[TRIPCOUNT_GEP:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS]], i32 0, i32 8
+// LLVM-HOST:         %[[TRIPCOUNT_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS]], i64 56
 // LLVM-HOST-CIR-NEXT:  store i64 10, ptr %[[TRIPCOUNT_GEP]], align 8
 // LLVM-HOST-OGCG-NEXT: store i64 0, ptr %[[TRIPCOUNT_GEP]], align 8
 // LLVM-HOST:         call i32 @__tgt_target_kernel(
@@ -248,7 +248,7 @@ void combined_target_parallel_for() {
 // emits them (compare the LLVM-HOST-OGCG copy of this block further down).
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @combined_target_parallel_for(
 // LLVM-HOST-CIR:         %[[KARGS2:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS2]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS2]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP2]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED2:[^,]+]], label %{{.*}}
@@ -309,7 +309,7 @@ void combined_target_parallel_for() {
 // target_parallel_for's entry+outlined functions instead of before them.
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @combined_target_parallel_for(
 // LLVM-HOST-OGCG:         %[[KARGS2:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS2]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS2]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 0, ptr %[[TRIPCOUNT_GEP2]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED2:[^,]+]], label %{{.*}}

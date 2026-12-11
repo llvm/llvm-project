@@ -3299,13 +3299,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSource) {
         dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
     ASSERT_NE(DependAddrGEPIter, nullptr);
     EXPECT_EQ(DependAddrGEPIter->getPointerOperand(), AllocInst);
-    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)2);
-    auto *FirstIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
-    auto *SecondIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(2));
-    ASSERT_NE(FirstIdx, nullptr);
-    ASSERT_NE(SecondIdx, nullptr);
-    EXPECT_EQ(FirstIdx->getValue(), 0);
-    EXPECT_EQ(SecondIdx->getValue(), Iter);
+    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)1);
+    EXPECT_TRUE(DependAddrGEPIter->getSourceElementType()->isIntegerTy(8));
+    auto *Offset = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
+    ASSERT_NE(Offset, nullptr);
+    EXPECT_EQ(Offset->getValue(), Iter * 8);
     StoreInst *StoreValue =
         dyn_cast<StoreInst>(DependAddrGEPIter->getNextNode());
     ASSERT_NE(StoreValue, nullptr);
@@ -3319,13 +3317,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSource) {
       dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
   ASSERT_NE(DependBaseAddrGEP, nullptr);
   EXPECT_EQ(DependBaseAddrGEP->getPointerOperand(), AllocInst);
-  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)2);
-  auto *FirstIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
-  auto *SecondIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(2));
-  ASSERT_NE(FirstIdx, nullptr);
-  ASSERT_NE(SecondIdx, nullptr);
-  EXPECT_EQ(FirstIdx->getValue(), 0);
-  EXPECT_EQ(SecondIdx->getValue(), 0);
+  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)1);
+  EXPECT_TRUE(DependBaseAddrGEP->getSourceElementType()->isIntegerTy(8));
+  auto *Offset = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
+  ASSERT_NE(Offset, nullptr);
+  EXPECT_EQ(Offset->getValue(), 0);
 
   CallInst *GTID = dyn_cast<CallInst>(DependBaseAddrGEP->getNextNode());
   ASSERT_NE(GTID, nullptr);
@@ -3383,13 +3379,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSink) {
         dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
     ASSERT_NE(DependAddrGEPIter, nullptr);
     EXPECT_EQ(DependAddrGEPIter->getPointerOperand(), AllocInst);
-    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)2);
-    auto *FirstIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
-    auto *SecondIdx = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(2));
-    ASSERT_NE(FirstIdx, nullptr);
-    ASSERT_NE(SecondIdx, nullptr);
-    EXPECT_EQ(FirstIdx->getValue(), 0);
-    EXPECT_EQ(SecondIdx->getValue(), Iter);
+    EXPECT_EQ(DependAddrGEPIter->getNumIndices(), (unsigned)1);
+    EXPECT_TRUE(DependAddrGEPIter->getSourceElementType()->isIntegerTy(8));
+    auto *Offset = dyn_cast<ConstantInt>(DependAddrGEPIter->getOperand(1));
+    ASSERT_NE(Offset, nullptr);
+    EXPECT_EQ(Offset->getValue(), Iter * 8);
     StoreInst *StoreValue =
         dyn_cast<StoreInst>(DependAddrGEPIter->getNextNode());
     ASSERT_NE(StoreValue, nullptr);
@@ -3403,13 +3397,11 @@ TEST_F(OpenMPIRBuilderTest, OrderedDirectiveDependSink) {
       dyn_cast<GetElementPtrInst>(IterInst->getNextNode());
   ASSERT_NE(DependBaseAddrGEP, nullptr);
   EXPECT_EQ(DependBaseAddrGEP->getPointerOperand(), AllocInst);
-  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)2);
-  auto *FirstIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
-  auto *SecondIdx = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(2));
-  ASSERT_NE(FirstIdx, nullptr);
-  ASSERT_NE(SecondIdx, nullptr);
-  EXPECT_EQ(FirstIdx->getValue(), 0);
-  EXPECT_EQ(SecondIdx->getValue(), 0);
+  EXPECT_EQ(DependBaseAddrGEP->getNumIndices(), (unsigned)1);
+  EXPECT_TRUE(DependBaseAddrGEP->getSourceElementType()->isIntegerTy(8));
+  auto *Offset = dyn_cast<ConstantInt>(DependBaseAddrGEP->getOperand(1));
+  ASSERT_NE(Offset, nullptr);
+  EXPECT_EQ(Offset->getValue(), 0);
 
   CallInst *GTID = dyn_cast<CallInst>(DependBaseAddrGEP->getNextNode());
   ASSERT_NE(GTID, nullptr);
@@ -5245,28 +5237,23 @@ static bool isValueReducedToFuncArg(Value *V, BasicBlock *BB) {
          isa<Argument>(findAggregateFromValue(GlobalLoad->getPointerOperand()));
 }
 
-/// Finds among users of Ptr a pair of GEP instructions with indices [0, 0] and
-/// [0, 1], respectively, and assigns results of these instructions to Zero and
-/// One. Returns true on success, false on failure or if such instructions are
-/// not unique among the users of Ptr.
+/// Finds among users of Ptr a pair of GEP instructions addressing the first and
+/// second element of a pointer array, and assigns results of these
+/// instructions to Zero and One. Returns true on success, false on failure or
+/// if such instructions are not unique among the users of Ptr.
 static bool findGEPZeroOne(Value *Ptr, Value *&Zero, Value *&One) {
   Zero = nullptr;
   One = nullptr;
   for (User *U : Ptr->users()) {
     if (auto *GEP = dyn_cast<GetElementPtrInst>(U)) {
-      if (GEP->getNumIndices() != 2)
-        continue;
-      auto *FirstIdx = dyn_cast<ConstantInt>(GEP->getOperand(1));
-      auto *SecondIdx = dyn_cast<ConstantInt>(GEP->getOperand(2));
-      EXPECT_NE(FirstIdx, nullptr);
-      EXPECT_NE(SecondIdx, nullptr);
-
-      EXPECT_TRUE(FirstIdx->isZero());
-      if (SecondIdx->isZero()) {
+      const DataLayout &DL = GEP->getDataLayout();
+      APInt Offset(DL.getIndexTypeSizeInBits(GEP->getType()), 0);
+      EXPECT_TRUE(GEP->accumulateConstantOffset(DL, Offset));
+      if (Offset.isZero()) {
         if (Zero)
           return false;
         Zero = GEP;
-      } else if (SecondIdx->isOne()) {
+      } else if (Offset == DL.getPointerSize()) {
         if (One)
           return false;
         One = GEP;
