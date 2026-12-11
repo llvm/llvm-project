@@ -5,9 +5,9 @@
 ; RUN: %if ptxas-sm_90 %{ llc < %s -mcpu=sm_90 | %ptxas-verify -arch=sm_90 %}
 ; RUN: %if ptxas-sm_90 %{ llc < %s -mcpu=sm_90 -nvptx-fma-level=1 | %ptxas-verify -arch=sm_90 %}
 
-; Contractable fadd and fmul calls are printed without a rounding modifier
-; when contraction is allowed, and a single-use fmul feeding an fadd is fused.
-; Without contraction they keep .rn, like non-contractable calls.
+; Contractable fadd.ftz and fmul.ftz calls are printed without a rounding
+; modifier when contraction is allowed, and a single-use fmul feeding an fadd is
+; fused. Without contraction they keep .rn, like non-contractable calls.
 
 target triple = "nvptx64-nvidia-cuda"
 
@@ -120,36 +120,6 @@ define float @muladd_ftz(float %a, float %b, float %c) {
   ret float %r
 }
 
-define float @muladd(float %a, float %b, float %c) {
-; NOFMA-LABEL: muladd(
-; NOFMA:       {
-; NOFMA-NEXT:    .reg .b32 %r<6>;
-; NOFMA-EMPTY:
-; NOFMA-NEXT:  // %bb.0:
-; NOFMA-NEXT:    ld.param.b32 %r1, [muladd_param_0];
-; NOFMA-NEXT:    ld.param.b32 %r2, [muladd_param_1];
-; NOFMA-NEXT:    mul.rn.f32 %r3, %r1, %r2;
-; NOFMA-NEXT:    ld.param.b32 %r4, [muladd_param_2];
-; NOFMA-NEXT:    add.rn.f32 %r5, %r3, %r4;
-; NOFMA-NEXT:    st.param.b32 [func_retval0], %r5;
-; NOFMA-NEXT:    ret;
-;
-; FMA-LABEL: muladd(
-; FMA:       {
-; FMA-NEXT:    .reg .b32 %r<5>;
-; FMA-EMPTY:
-; FMA-NEXT:  // %bb.0:
-; FMA-NEXT:    ld.param.b32 %r1, [muladd_param_0];
-; FMA-NEXT:    ld.param.b32 %r2, [muladd_param_1];
-; FMA-NEXT:    ld.param.b32 %r3, [muladd_param_2];
-; FMA-NEXT:    fma.rn.f32 %r4, %r1, %r2, %r3;
-; FMA-NEXT:    st.param.b32 [func_retval0], %r4;
-; FMA-NEXT:    ret;
-  %m = call float @llvm.nvvm.fmul.f32(float %a, float %b, i32 1, i1 true)
-  %r = call float @llvm.nvvm.fadd.f32(float %m, float %c, i32 1, i1 true)
-  ret float %r
-}
-
 ; The contract flag allows contraction without -nvptx-fma-level.
 define float @muladd_ftz_contract(float %a, float %b, float %c) {
 ; CHECK-LABEL: muladd_ftz_contract(
@@ -254,59 +224,3 @@ define float @muladd_ftz_mixed(float %a, float %b, float %c) {
   ret float %r
 }
 
-define double @muladd_f64(double %a, double %b, double %c) {
-; NOFMA-LABEL: muladd_f64(
-; NOFMA:       {
-; NOFMA-NEXT:    .reg .b64 %rd<6>;
-; NOFMA-EMPTY:
-; NOFMA-NEXT:  // %bb.0:
-; NOFMA-NEXT:    ld.param.b64 %rd1, [muladd_f64_param_0];
-; NOFMA-NEXT:    ld.param.b64 %rd2, [muladd_f64_param_1];
-; NOFMA-NEXT:    mul.rn.f64 %rd3, %rd1, %rd2;
-; NOFMA-NEXT:    ld.param.b64 %rd4, [muladd_f64_param_2];
-; NOFMA-NEXT:    add.rn.f64 %rd5, %rd3, %rd4;
-; NOFMA-NEXT:    st.param.b64 [func_retval0], %rd5;
-; NOFMA-NEXT:    ret;
-;
-; FMA-LABEL: muladd_f64(
-; FMA:       {
-; FMA-NEXT:    .reg .b64 %rd<5>;
-; FMA-EMPTY:
-; FMA-NEXT:  // %bb.0:
-; FMA-NEXT:    ld.param.b64 %rd1, [muladd_f64_param_0];
-; FMA-NEXT:    ld.param.b64 %rd2, [muladd_f64_param_1];
-; FMA-NEXT:    ld.param.b64 %rd3, [muladd_f64_param_2];
-; FMA-NEXT:    fma.rn.f64 %rd4, %rd1, %rd2, %rd3;
-; FMA-NEXT:    st.param.b64 [func_retval0], %rd4;
-; FMA-NEXT:    ret;
-  %m = call double @llvm.nvvm.fmul.f64(double %a, double %b, i32 1, i1 true)
-  %r = call double @llvm.nvvm.fadd.f64(double %m, double %c, i32 1, i1 true)
-  ret double %r
-}
-
-define double @sub_f64(double %a, double %b) {
-; NOFMA-LABEL: sub_f64(
-; NOFMA:       {
-; NOFMA-NEXT:    .reg .b64 %rd<4>;
-; NOFMA-EMPTY:
-; NOFMA-NEXT:  // %bb.0:
-; NOFMA-NEXT:    ld.param.b64 %rd1, [sub_f64_param_0];
-; NOFMA-NEXT:    ld.param.b64 %rd2, [sub_f64_param_1];
-; NOFMA-NEXT:    sub.rn.f64 %rd3, %rd1, %rd2;
-; NOFMA-NEXT:    st.param.b64 [func_retval0], %rd3;
-; NOFMA-NEXT:    ret;
-;
-; FMA-LABEL: sub_f64(
-; FMA:       {
-; FMA-NEXT:    .reg .b64 %rd<4>;
-; FMA-EMPTY:
-; FMA-NEXT:  // %bb.0:
-; FMA-NEXT:    ld.param.b64 %rd1, [sub_f64_param_0];
-; FMA-NEXT:    ld.param.b64 %rd2, [sub_f64_param_1];
-; FMA-NEXT:    sub.f64 %rd3, %rd1, %rd2;
-; FMA-NEXT:    st.param.b64 [func_retval0], %rd3;
-; FMA-NEXT:    ret;
-  %nb = fneg double %b
-  %r = call double @llvm.nvvm.fadd.f64(double %a, double %nb, i32 1, i1 true)
-  ret double %r
-}

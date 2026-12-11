@@ -261,12 +261,18 @@ static void verifyFPArith(VerifierSupport &VS, Intrinsic::ID ID,
                 Intrinsic::getBaseName(ID),
                 nvvm::GetRoundingModeName(RoundingMode), *Ty),
         &Call);
-  if (HasContractable)
-    Check(!cast<ConstantInt>(Call.getArgOperand(3))->isOne() ||
-              RoundingMode == APFloat::rmNearestTiesToEven,
+  // Without ftz, a contractable call would be equivalent to an fadd or fmul
+  // instruction with the contract flag.
+  if (HasContractable && cast<ConstantInt>(Call.getArgOperand(3))->isOne()) {
+    Check(nvvm::FPArithShouldFTZ(ID),
+          formatv("{} can only be contractable with ftz",
+                  Intrinsic::getBaseName(ID)),
+          &Call);
+    Check(RoundingMode == APFloat::rmNearestTiesToEven,
           formatv("{} can only be contractable with rounding mode rn",
                   Intrinsic::getBaseName(ID)),
           &Call);
+  }
 }
 
 static void verifyCompareAndSet(VerifierSupport &VS, CallBase &Call) {
