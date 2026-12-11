@@ -1833,7 +1833,8 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   bool HasSideEffects = false;
   for (auto *BB : TheLoop->blocks())
     for (auto &I : *BB) {
-      if (isa<PseudoProbeInst>(I))
+      // Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (I.mayWriteToMemory()) {
         if (isa<StoreInst>(&I) && cast<StoreInst>(&I)->isSimple()) {
