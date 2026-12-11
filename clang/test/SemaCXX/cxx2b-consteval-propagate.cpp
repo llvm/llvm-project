@@ -779,3 +779,27 @@ void test() {
                                  // ok, (outer) call to a (non-immediate) function template instantiation
 }
 }
+
+namespace GH176710 {
+  consteval void trigger_defect(); // expected-note {{declared here}}
+
+  template < int > struct C {
+    public:
+      static void f() {
+        auto lambda = [](auto &&obj) -> decltype(0) { // expected-note {{'operator()<int>' defined here}}
+          trigger_defect(); // expected-note {{undefined function 'trigger_defect' cannot be used in a constant expression}}
+                            // expected-note@-1 {{'operator()<int>' is an immediate function because its body contains a call to a consteval function 'trigger_defect' and that call is not a constant expression}}
+                            // expected-note@-2 {{'operator()<int>' is an immediate function because its body contains a call to a consteval function 'trigger_defect' and that call is not a constant expression}}
+        };
+        lambda(0); // expected-error {{immediate function 'operator()<int>' used before it is defined}}
+                   // expected-error@-1 {{call to immediate function 'GH176710::C<1>::f()::(lambda)::operator()<int>' is not a constant expression}}
+                   // expected-note@-2 {{in call to 'lambda.operator()<int>(0)'}}
+                   // expected-note@-3 {{in instantiation of function template specialization 'GH176710::C<1>::f()::(lambda)::operator()<int>' requested here}}
+      }
+  };
+  
+  void test() {
+    C<1>::f(); // expected-note {{in instantiation of member function 'GH176710::C<1>::f' requested here}}
+               // expected-note@-1 {{in instantiation of member function 'GH176710::C<1>::f' requested here}}
+  }
+} // namespace GH176710
