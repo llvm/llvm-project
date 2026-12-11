@@ -8,6 +8,7 @@ add_flang_library(FIRTransforms
   AllocationPlacement.cpp
   AnnotateConstant.cpp
   AssumedRankOpConversion.cpp
+  AttachDeclareScope.cpp
   CUDA/CUFAddConstructor.cpp
   CUDA/CUFAllocationConversion.cpp
   CUDA/CUFAllocationConversion.cpp
@@ -65,12 +66,7 @@ add_flang_library(FIRTransforms
   VScaleAttr.cpp
 
   DEPENDS
-  CUFAttrs
-  CUFDialect
-  FIRDialect
   FIROptTransformsPassIncGen
-  HLFIROpsIncGen
-  MIFDialect
 
   LINK_LIBS
   CUFAttrs

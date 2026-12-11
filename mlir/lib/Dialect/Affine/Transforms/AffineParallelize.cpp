@@ -24,12 +24,8 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINEPARALLELIZE
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 #define DEBUG_TYPE "affine-parallel"
 

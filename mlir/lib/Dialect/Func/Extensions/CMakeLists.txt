@@ -10,7 +10,10 @@ add_mlir_extension_library(MLIRFuncInlinerExtension
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/Func/Extensions
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRControlFlowDialect
   MLIRInferTypeOpInterface
   MLIRIR

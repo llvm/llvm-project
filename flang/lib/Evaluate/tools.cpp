@@ -1413,31 +1413,39 @@ bool IsCUDADeviceSymbol(const Symbol &sym) {
   return false;
 }
 
-static std::optional<common::CUDADataAttr> GetDesignatedCUDADataAttr(
-    const Symbol &sym) {
+static const Symbol *GetDesignatedCUDADataSymbol(const Symbol &sym) {
   const Symbol &ultimate{sym.GetUltimate()};
   if (const auto *details{
           ultimate.detailsIf<semantics::ObjectEntityDetails>()}) {
-    return details->cudaDataAttr();
+    return details->cudaDataAttr() ? &ultimate : nullptr;
   }
   if (const auto *selector{GetVariableSelector(ultimate)}) {
     // The attribute of a component prevails over the one of its base.
     SymbolVector symbols{GetSymbolVector(*selector)};
     for (auto it{symbols.rbegin()}; it != symbols.rend(); ++it) {
-      if (auto attr{GetDesignatedCUDADataAttr(*it)}) {
-        return attr;
+      if (const Symbol *designated{GetDesignatedCUDADataSymbol(*it)}) {
+        return designated;
       }
       if (!it->get().owner().IsDerivedType()) {
         break;
       }
     }
   }
-  return std::nullopt;
+  return nullptr;
 }
 
 bool IsCUDADataAttrSymbol(const Symbol &sym, common::CUDADataAttr attr) {
-  auto symAttr{GetDesignatedCUDADataAttr(sym)};
-  return symAttr && *symAttr == attr;
+  const Symbol *designated{GetDesignatedCUDADataSymbol(sym)};
+  return designated &&
+      designated->get<semantics::ObjectEntityDetails>().cudaDataAttr() == attr;
+}
+
+bool IsCUDAImplicitManagedPointer(const Symbol &sym) {
+  const Symbol *designated{GetDesignatedCUDADataSymbol(sym)};
+  return designated && IsPointer(*designated) &&
+      designated->get<semantics::ObjectEntityDetails>()
+          .cudaDataAttrIsImplicit() &&
+      IsCUDADataAttrSymbol(*designated, common::CUDADataAttr::Managed);
 }
 
 bool IsCUDADeviceOnlySymbol(const Symbol &sym) {

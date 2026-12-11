@@ -32,7 +32,7 @@ global_load_dword v2, v[2:3], off slc
 // GFX942: :[[@LINE-1]]:35: error: invalid operand for instruction
 
 global_load_dword v[2:3], off lds
-// GFX942: :[[@LINE-1]]:27: error: invalid operand for instruction
+// GFX942: :[[@LINE-1]]:31: error: invalid operand for instruction
 
 s_getreg_b32 s1, hwreg(HW_REG_FLAT_SCR_HI)
 // GFX942: :[[@LINE-1]]:24: error: invalid hardware register: not supported on this GPU

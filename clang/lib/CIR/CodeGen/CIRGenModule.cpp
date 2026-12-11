@@ -43,6 +43,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "CIRGenFunctionInfo.h"
@@ -64,11 +65,11 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::GenericAArch64:
   case TargetCXXABI::AppleARM64:
   case TargetCXXABI::GenericARM:
+  case TargetCXXABI::Fuchsia:
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::Fuchsia:
   case TargetCXXABI::iOS:
   case TargetCXXABI::WatchOS:
   case TargetCXXABI::GenericMIPS:
@@ -91,6 +92,9 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
       theModule{mlir::ModuleOp::create(mlir::UnknownLoc::get(&mlirContext))},
       diags(diags), target(astContext.getTargetInfo()),
       abi(createCXXABI(*this)), genTypes(*this), vtables(*this) {
+
+  functionPtrAlign =
+      llvm::DataLayout(target.getDataLayoutString()).getFunctionPtrAlign();
 
   // Classic CodeGen's CXX20ModuleInits: C++20 named modules get an
   // initializer function of their own only under the Itanium mangler, since
@@ -488,7 +492,7 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
     // z/OS XPLINK target info is not implemented yet.
     // We just default to SystemZ ELF Target for now.
     if (triple.isOSzOS())
-      assert(!cir::MissingFeatures::targetCIRGenInfoOS());
+      assert(!cir::MissingFeatures::zosTargetCIRGenInfo());
     theTargetCIRGenInfo = createSystemZTargetCIRGenInfo(genTypes);
     return *theTargetCIRGenInfo;
   }
@@ -1068,10 +1072,12 @@ bool CIRGenModule::getCPUAndFeaturesAttributes(
              "feature string must start with '+' or '-'");
       return getTarget().isReadOnlyFeature(f.substr(1));
     });
-    llvm::sort(features);
-    attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
-        llvm::join(features, ",");
-    addedAttr = true;
+    if (!features.empty()) {
+      llvm::sort(features);
+      attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
+          llvm::join(features, ",");
+      addedAttr = true;
+    }
   }
   // TODO(cir): add metadata for AArch64 Function Multi Versioning.
   assert(!cir::MissingFeatures::opFuncMultiVersioning());
@@ -3454,7 +3460,14 @@ void CIRGenModule::setGVPropertiesAux(mlir::Operation *op,
                                       const NamedDecl *d) const {
   setGlobalVisibility(cast<cir::CIRGlobalValueInterface>(op), d);
   setDSOLocal(op);
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  setPartition(op);
+}
+
+void CIRGenModule::setPartition(mlir::Operation *op) const {
+  if (getCodeGenOpts().SymbolPartition.empty())
+    return;
+  if (auto globalValue = dyn_cast<cir::CIRGlobalValueInterface>(op))
+    globalValue.setSymbolPartition(getCodeGenOpts().SymbolPartition);
 }
 
 bool CIRGenModule::lookupRepresentativeDecl(StringRef mangledName,
@@ -3590,6 +3603,10 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   // Mirrors setLinkageForGV in CodeGenModule::SetFunctionAttributes.
   setLinkageForFunction(*this, func, funcDecl);
 
+  // Only a few attributes are set on declarations; these may later be
+  // overridden by a definition.
+  setGVProperties(func, funcDecl);
+
   // If we plan on emitting this inline builtin, we can't treat it as a builtin.
   if (funcDecl->isInlineBuiltinDeclaration()) {
     const FunctionDecl *fdBody;
@@ -3603,8 +3620,7 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   if (funcDecl->isReplaceableGlobalAllocationFunction()) {
     // A replaceable global allocation function does not act like a builtin by
     // default, only if it is invoked by a new-expression or delete-expression.
-    func->setAttr(cir::CIRDialect::getNoBuiltinAttrName(),
-                  mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(func, cir::UnitAttrKind::NoBuiltin);
   }
 
   if (isa<CXXConstructorDecl>(funcDecl) || isa<CXXDestructorDecl>(funcDecl))
@@ -3623,8 +3639,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   assert(!cir::MissingFeatures::stackProtector());
 
   if (!CodeGenUtils::hasUnwindExceptions(langOpts))
-    f->setAttr(cir::CIRDialect::getNoThrowAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::NoThrow);
 
   std::optional<cir::InlineKind> existingInlineKind = f.getInlineKind();
   bool isNoInline =
@@ -3645,8 +3660,17 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     return;
   }
 
-  assert(!cir::MissingFeatures::opFuncArmStreamingAttr());
-  assert(!cir::MissingFeatures::opFuncArmNewAttr());
+  // Handle SME attributes that apply to function definitions, rather than to
+  // function prototypes.
+  if (decl->hasAttr<ArmLocallyStreamingAttr>())
+    cir::setUnitAttr(f, cir::UnitAttrKind::AArch64PStateSMBody);
+
+  if (const auto *armNew = decl->getAttr<ArmNewAttr>()) {
+    if (armNew->isNewZA())
+      cir::setUnitAttr(f, cir::UnitAttrKind::AArch64NewZA);
+    if (armNew->isNewZT0())
+      cir::setUnitAttr(f, cir::UnitAttrKind::AArch64NewZT0);
+  }
   assert(!cir::MissingFeatures::hlsl());
 
   // Track whether we need to add the optnone attribute, starting with the
@@ -3661,8 +3685,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   if ((shouldAddOptNone || decl->hasAttr<OptimizeNoneAttr>()) &&
       !isAlwaysInline) {
     // Add optnone, but do so only if the function isn't always_inline.
-    f->setAttr(cir::CIRDialect::getOptNoneAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::OptNone);
 
     // OptimizeNone implies noinline; we should not be inlining such functions.
     f.setInlineKind(cir::InlineKind::NoInline);
@@ -3670,20 +3693,17 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     // We still need to handle naked functions even though optnone subsumes
     // much of their semantics.
     if (decl->hasAttr<NakedAttr>())
-      f->setAttr(cir::CIRDialect::getNakedAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Naked);
 
     // OptimizeNone wins over OptimizeForSize and MinSize.
-    f->removeAttr(cir::CIRDialect::getOptimizeForSizeAttrName());
-    f->removeAttr(cir::CIRDialect::getMinSizeAttrName());
+    cir::removeUnitAttr(f, cir::UnitAttrKind::OptimizeForSize);
+    cir::removeUnitAttr(f, cir::UnitAttrKind::MinSize);
   } else if (decl->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
-    f->setAttr(cir::CIRDialect::getNakedAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::Naked);
     f.setInlineKind(cir::InlineKind::NoInline);
   } else if (decl->hasAttr<NoDuplicateAttr>()) {
-    f->setAttr(cir::CIRDialect::getNoDuplicatesAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::NoDuplicates);
   } else if (decl->hasAttr<NoInlineAttr>() && !isAlwaysInline) {
     // Add noinline if the function isn't always_inline.
     f.setInlineKind(cir::InlineKind::NoInline);
@@ -3730,20 +3750,16 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   if (!decl->hasAttr<OptimizeNoneAttr>()) {
     if (decl->hasAttr<ColdAttr>()) {
       if (!shouldAddOptNone)
-        f->setAttr(cir::CIRDialect::getOptimizeForSizeAttrName(),
-                   mlir::UnitAttr::get(&getMLIRContext()));
+        cir::setUnitAttr(f, cir::UnitAttrKind::OptimizeForSize);
 
-      f->setAttr(cir::CIRDialect::getColdAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Cold);
     }
 
     if (decl->hasAttr<HotAttr>())
-      f->setAttr(cir::CIRDialect::getHotAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Hot);
 
     if (decl->hasAttr<MinSizeAttr>())
-      f->setAttr(cir::CIRDialect::getMinSizeAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::MinSize);
   }
 
   // An inline function or template instantiation defined in the main source
@@ -3756,8 +3772,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     // the template's definition, not instantiation.
     bool inMainFile = sm.isInMainFile(decl->getLocation());
     if (fd && (fd->isInlined() || fd->isTemplateInstantiation()) && inMainFile)
-      f->setAttr(cir::CIRDialect::getLikelyModuleLocalAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::LikelyModuleLocal);
   }
 
   std::optional<uint64_t> explicitAlignment;
@@ -3779,7 +3794,9 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   // functions. If the current target's C++ ABI requires this and this is a
   // member function, set its alignment accordingly.
   if (getTarget().getCXXABI().areMemberFunctionsAligned()) {
-    if (isa<CXXMethodDecl>(decl) && f.getAlignment().value_or(1) < 2)
+    if (isa<CXXMethodDecl>(decl) &&
+        std::max(f.getAlignment().value_or(1),
+                 functionPtrAlign.valueOrOne().value()) < 2)
       f.setAlignment(2);
   }
 
@@ -4237,8 +4254,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
   if (assumeConvergent)
     errorNYI("createRuntimeFunction: assumeConvergent");
 
-  extraAttrs.set(cir::CIRDialect::getRuntimeFuncAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+  getBuilder().setUnitAttr(extraAttrs, cir::UnitAttrKind::RuntimeFunc);
   cir::FuncOp entry = getOrCreateCIRFunction(name, ty, GlobalDecl(),
                                              /*forVtable=*/false, extraAttrs);
 
@@ -4247,7 +4263,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
     assert(!cir::MissingFeatures::setLLVMFunctionFEnvAttributes());
     assert(!cir::MissingFeatures::opFuncCallingConv());
     setWindowsItaniumDLLImport(*this, isLocal, entry, name);
-    entry.setDSOLocal(true);
+    setDSOLocal(static_cast<mlir::Operation *>(entry));
   }
 
   return entry;

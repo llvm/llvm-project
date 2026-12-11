@@ -1685,3 +1685,191 @@ TEST(DXCFile, PSVv2EntryNameNotInStringTable) {
   EXPECT_EQ(StrTab.size(), 4u);
   EXPECT_TRUE(llvm::all_of(StrTab, [](char C) { return C == '\0'; }));
 }
+
+namespace {
+// Builds little-endian test inputs. Each input is kept in a heap buffer of
+// exactly the written size, so that a read past its end is detectable.
+class BlobBuilder {
+  std::vector<uint8_t> Bytes;
+
+public:
+  BlobBuilder &u8(uint8_t V) {
+    Bytes.push_back(V);
+    return *this;
+  }
+  BlobBuilder &u16(uint16_t V) { return u8(V & 0xFF).u8(V >> 8); }
+  BlobBuilder &u32(uint32_t V) { return u16(V & 0xFFFF).u16(V >> 16); }
+  BlobBuilder &zeros(size_t N) {
+    Bytes.insert(Bytes.end(), N, 0);
+    return *this;
+  }
+  BlobBuilder &str(StringRef S) {
+    Bytes.insert(Bytes.end(), S.bytes_begin(), S.bytes_end());
+    return *this;
+  }
+  size_t size() const { return Bytes.size(); }
+  const std::vector<uint8_t> &bytes() const { return Bytes; }
+  StringRef data() {
+    Bytes.shrink_to_fit(); // No spare capacity after the last byte.
+    return StringRef(reinterpret_cast<const char *>(Bytes.data()),
+                     Bytes.size());
+  }
+};
+
+struct TestPart {
+  StringRef Name;
+  uint32_t Size; // Size recorded in the part header.
+  std::vector<uint8_t> Data;
+};
+
+// Lays out a container whose parts follow the offset table back to back.
+BlobBuilder makeContainer(ArrayRef<TestPart> Parts) {
+  size_t FileSize = sizeof(dxbc::Header) + Parts.size() * sizeof(uint32_t);
+  for (const TestPart &P : Parts)
+    FileSize += sizeof(dxbc::PartHeader) + P.Data.size();
+  BlobBuilder B;
+  B.str("DXBC").zeros(16).u16(1).u16(0).u32(FileSize).u32(Parts.size());
+  uint32_t Offset = sizeof(dxbc::Header) + Parts.size() * sizeof(uint32_t);
+  for (const TestPart &P : Parts) {
+    B.u32(Offset);
+    Offset += sizeof(dxbc::PartHeader) + P.Data.size();
+  }
+  for (const TestPart &P : Parts) {
+    B.str(P.Name).u32(P.Size);
+    for (uint8_t Byte : P.Data)
+      B.u8(Byte);
+  }
+  return B;
+}
+
+// A compute shader program header followed by BitcodeSize bytes of bitcode.
+std::vector<uint8_t> makeProgram(uint32_t BitcodeOffset, uint32_t BitcodeSize,
+                                 size_t BitcodeBytes) {
+  BlobBuilder B;
+  B.u8(0x60).u8(0).u16(5).u32((24 + BitcodeBytes + 3) / 4);
+  B.str("DXIL").u8(0).u8(1).u16(0).u32(BitcodeOffset).u32(BitcodeSize);
+  B.zeros(BitcodeBytes);
+  return B.bytes();
+}
+
+constexpr uint16_t ComputeShaderKind =
+    Triple::EnvironmentType::Compute - Triple::EnvironmentType::Pixel;
+} // namespace
+
+TEST(DXCFile, PartDataExtendsBeyondFile) {
+  // The last part claims 64 bytes, but only 4 remain in the file.
+  BlobBuilder B = makeContainer({{"FKE0", 64, {1, 2, 3, 4}}});
+  MemoryBufferRef Buffer(B.data(), "");
+
+  Expected<std::unique_ptr<DXContainerObjectFile>> Obj =
+      ObjectFile::createDXContainerObjectFile(Buffer);
+  ASSERT_THAT_EXPECTED(Obj, Succeeded());
+  for (const SectionRef &Sec : (*Obj)->sections()) {
+    Expected<StringRef> Contents = Sec.getContents();
+    ASSERT_THAT_EXPECTED(Contents, Succeeded());
+    // Copy the section the way llvm-objcopy does.
+    std::string Copy = Contents->str();
+    EXPECT_EQ(Copy, StringRef("\x01\x02\x03\x04", 4));
+    EXPECT_EQ(Sec.getSize(), 4u);
+  }
+
+  DXContainer C = cantFail(DXContainer::create(Buffer));
+  for (const auto &Part : C) {
+    EXPECT_EQ(Part.Part.Size, 64u);
+    EXPECT_EQ(Part.Data.size(), 4u);
+  }
+}
+
+TEST(DXCFile, ProgramBitcodeExtendsBeyondPart) {
+  // Bitcode size runs past the end of the part.
+  {
+    BlobBuilder B = makeContainer({{"DXIL", 28, makeProgram(16, 64, 4)}});
+    EXPECT_THAT_EXPECTED(
+        DXContainer::create(MemoryBufferRef(B.data(), "")),
+        FailedWithMessage(
+            "DXIL bitcode extends beyond the bounds of the part"));
+  }
+  // Bitcode offset points past the end of the part.
+  {
+    BlobBuilder B = makeContainer({{"ILDB", 28, makeProgram(0x1000, 0, 4)}});
+    EXPECT_THAT_EXPECTED(
+        DXContainer::create(MemoryBufferRef(B.data(), "")),
+        FailedWithMessage(
+            "ILDB bitcode extends beyond the bounds of the part"));
+  }
+  // Bitcode exactly fills the part.
+  {
+    BlobBuilder B = makeContainer({{"DXIL", 28, makeProgram(16, 4, 4)}});
+    EXPECT_THAT_EXPECTED(DXContainer::create(MemoryBufferRef(B.data(), "")),
+                         Succeeded());
+  }
+}
+
+TEST(DXCFile, PSVStringTableExtendsBeyondPart) {
+  // PSV v1 runtime info, no resources, then a string table size with no
+  // string table after it.
+  BlobBuilder B;
+  B.u32(sizeof(dxbc::PSV::v1::RuntimeInfo))
+      .zeros(sizeof(dxbc::PSV::v1::RuntimeInfo))
+      .u32(0)  // ResourceCount
+      .u32(4); // StringTableSize
+  DirectX::PSVRuntimeInfo PSV(B.data());
+  EXPECT_THAT_ERROR(
+      PSV.parse(ComputeShaderKind),
+      FailedWithMessage("String table extends beyond the bounds of the part"));
+}
+
+TEST(DXCFile, PSVAlignmentPastEndOfPart) {
+  // A 37-byte runtime info is read as v1 and leaves the part 1 byte short of
+  // the next 4-byte boundary, where the string table size would be.
+  BlobBuilder B;
+  B.u32(sizeof(dxbc::PSV::v1::RuntimeInfo) + 1)
+      .zeros(sizeof(dxbc::PSV::v1::RuntimeInfo) + 1)
+      .u32(0); // ResourceCount
+  ASSERT_EQ(B.size() % 4, 1u);
+  DirectX::PSVRuntimeInfo PSV(B.data());
+  EXPECT_THAT_ERROR(PSV.parse(ComputeShaderKind),
+                    FailedWithMessage("Reading structure out of file bounds"));
+}
+
+TEST(DXCFile, PSVSigElementsSizeOverflow) {
+  // Three signature elements with a stride whose 32-bit product wraps to 2.
+  BlobBuilder B;
+  B.u32(sizeof(dxbc::PSV::v1::RuntimeInfo)).zeros(28);
+  B.u8(1).u8(1).u8(1); // SigInputElements, SigOutputElements, SigPatchOrPrim
+  B.zeros(5);
+  B.u32(0)             // ResourceCount
+      .u32(0)          // StringTableSize
+      .u32(0)          // SemanticIndexTableSize
+      .u32(0x55555556) // Element stride
+      .zeros(2);
+  DirectX::PSVRuntimeInfo PSV(B.data());
+  EXPECT_THAT_ERROR(
+      PSV.parse(ComputeShaderKind),
+      FailedWithMessage(
+          "Signature elements extend beyond the size of the part"));
+}
+
+TEST(RootSignature, TruncatedParameterHeaders) {
+  // One 12-byte root parameter header is declared, but only 4 bytes of it are
+  // in the part.
+  BlobBuilder B;
+  B.u32(2)     // Version
+      .u32(1)  // NumParameters
+      .u32(24) // RootParametersOffset
+      .u32(0)  // NumStaticSamplers
+      .u32(0)  // StaticSamplersOffset
+      .u32(0)  // Flags
+      .u32(0);
+  DirectX::RootSignature RS(B.data());
+  ASSERT_THAT_ERROR(RS.parse(), Succeeded());
+  EXPECT_EQ(RS.getNumRootParameters(), 0u);
+  unsigned Visited = 0;
+  for (const dxbc::RTS0::v1::RootParameterHeader &Header : RS.param_headers()) {
+    EXPECT_EQ(Header.ParameterType, 0u);
+    // Bound the loop: an iterator that steps past the end never reaches it.
+    if (++Visited > 1)
+      break;
+  }
+  EXPECT_EQ(Visited, 0u);
+}

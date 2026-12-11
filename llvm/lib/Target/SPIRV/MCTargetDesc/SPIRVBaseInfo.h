@@ -20,6 +20,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringTable.h"
 #include "llvm/Support/VersionTuple.h"
+#include <optional>
 #include <string>
 
 namespace llvm {
@@ -257,6 +258,16 @@ enum InstFlags {
   INST_PRINTER_WIDTH64 = INST_PRINTER_WIDTH16 << 1,
 
 };
+
+/// Returns the addressing model encoded by \p Value, or std::nullopt if
+/// \p Value is not a known SPIR-V addressing model.
+std::optional<SPIRV::AddressingModel::AddressingModel>
+getAddressingModel(uint32_t Value);
+
+/// Returns the memory model encoded by \p Value, or std::nullopt if \p Value
+/// is not a known SPIR-V memory model.
+std::optional<SPIRV::MemoryModel::MemoryModel> getMemoryModel(uint32_t Value);
+
 } // namespace SPIRV
 
 using CapabilityList = SmallVector<SPIRV::Capability::Capability, 8>;

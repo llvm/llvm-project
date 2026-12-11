@@ -100,7 +100,7 @@ __device__ unsigned test_grid_size_x() {
 
 // OGCG-LABEL: define spir_func noundef i32 @_Z16test_grid_size_xv
 // OGCG: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
-// OGCG: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i32 12
+// OGCG: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i64 12
 // OGCG: load i32, ptr addrspace(4) [[GEP]], align 4, !range !{{.*}}, !invariant.load
 
 __device__ unsigned test_grid_size_y() {
@@ -118,7 +118,7 @@ __device__ unsigned test_grid_size_y() {
 
 // OGCG-LABEL: define spir_func noundef i32 @_Z16test_grid_size_yv
 // OGCG: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
-// OGCG: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i32 16
+// OGCG: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i64 16
 // OGCG: load i32, ptr addrspace(4) [[GEP]], align 4, !range !{{.*}}, !invariant.load
 
 __device__ unsigned test_grid_size_z() {
@@ -136,7 +136,7 @@ __device__ unsigned test_grid_size_z() {
 
 // OGCG-LABEL: define spir_func noundef i32 @_Z16test_grid_size_zv
 // OGCG: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
-// OGCG: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i32 20
+// OGCG: [[GEP:%.*]] = getelementptr i8, ptr addrspace(4) [[P]], i64 20
 // OGCG: load i32, ptr addrspace(4) [[GEP]], align 4, !range !{{.*}}, !invariant.load
 
 __device__ unsigned test_workgroup_size_x() {

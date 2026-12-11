@@ -431,6 +431,12 @@ def ACC_Cache : Directive<[Spelling<"cache">]> {
   let category = CA_Executable;
 }
 
+// TR26-1
+def ACC_Prefetch : Directive<[Spelling<"prefetch">]> {
+  let association = AS_None;
+  let category = CA_Executable;
+}
+
 // 2.14.1
 def ACC_Init : Directive<[Spelling<"init">]> {
   let allowedOnceClauses = [VersionedClause<ACCC_DeviceNum>,

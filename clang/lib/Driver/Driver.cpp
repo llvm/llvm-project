@@ -110,6 +110,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include <cstdlib> // ::getenv
 #include <map>
@@ -996,6 +997,14 @@ static llvm::Triple getSYCLDefaultTriple(const llvm::Triple &HostTriple) {
                                                : llvm::Triple::spirv32);
 }
 
+/// List the Intel GPU names --offload-arch accepts, e.g. after SYCL rejects
+/// "xe-pcv", so the user can see what to type instead.
+static void noteValidIntelGPUNames(const Driver &D) {
+  SmallVector<StringRef, 64> Names;
+  llvm::IntelGPU::fillValidGPUNameList(Names);
+  D.Diag(diag::note_drv_valid_intel_gpu_names) << llvm::join(Names, ", ");
+}
+
 // Attempts to infer the correct offloading toolchain triple by looking at the
 // requested offloading kind and architectures.
 static TripleSet inferOffloadToolchains(Compilation &C,
@@ -1051,6 +1060,11 @@ static TripleSet inferOffloadToolchains(Compilation &C,
     if (ID.isUnknown() || ID.isUnused()) {
       C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
           << "offload" << Arch;
+      // CUDA and HIP with -foffload-via-llvm also get here, e.g. for
+      // "sm_999", and a bad IGCA target, e.g. "igca_42a", is not a GPU name,
+      // so list the Intel GPU names only for a bad SYCL GPU name.
+      if (Kind == Action::OFK_SYCL && !Arch.starts_with("igca"))
+        noteValidIntelGPUNames(C.getDriver());
       return {};
     }
 
@@ -4007,6 +4021,7 @@ static StringRef getCanonicalArchString(Compilation &C,
     // than build for a device that does not exist.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "SYCL" << ArchStr;
+    noteValidIntelGPUNames(C.getDriver());
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && Triple.isSPIRV() &&
              !isPlainSPIRV(Triple) && Arch.isIntel()) {
@@ -5705,6 +5720,10 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
 
   llvm::PrettyStackTraceString CrashInfo("Computing output path");
 
+  const bool IsDeviceOffload =
+      JA.getOffloadingDeviceKind() != Action::OFK_None &&
+      JA.getOffloadingDeviceKind() != Action::OFK_Host;
+
   auto CreateTempOutputPath = [&](StringRef Prefix) {
     const char *Suffix =
         types::getTypeTempSuffix(JA.getType(), IsCLMode() || IsDXCMode());
@@ -5712,10 +5731,7 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     // file name for binaries to be deterministic, therefore it needs unique
     // directory.
     const llvm::Triple Triple(C.getDriver().getTargetTriple());
-    const bool NeedUniqueDirectory =
-        (JA.getOffloadingDeviceKind() == Action::OFK_None ||
-         JA.getOffloadingDeviceKind() == Action::OFK_Host) &&
-        Triple.isOSDarwin();
+    const bool NeedUniqueDirectory = !IsDeviceOffload && Triple.isOSDarwin();
     return CreateTempFile(C, Prefix, Suffix, MultipleArchs, BoundArchStr,
                           NeedUniqueDirectory);
   };
@@ -5822,9 +5838,14 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     return GetModuleOutputPath(C, JA, BaseInput);
   }
 
+  // /Fo and /o name a single file, so they can only name the host output or a
+  // top-level device output. Intermediate device outputs (one per offload
+  // arch) are named as if /Fo and /o were absent.
+  const bool HonorCLObjectOutput = AtTopLevel || !IsDeviceOffload;
+
   // Output to a temporary file?
   if ((!AtTopLevel && !isSaveTempsEnabled() &&
-       !C.getArgs().hasArg(options::OPT__SLASH_Fo)) ||
+       !(HonorCLObjectOutput && C.getArgs().hasArg(options::OPT__SLASH_Fo))) ||
       CCGenDiagnostics) {
     StringRef Name = llvm::sys::path::filename(BaseInput);
     return CreateTempOutputPath(Name.split('.').first);
@@ -5852,7 +5873,8 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
   // Determine what the derived output name should be.
   const char *NamedOutput;
 
-  if ((JA.getType() == types::TY_Object || JA.getType() == types::TY_LTO_BC ||
+  if (HonorCLObjectOutput &&
+      (JA.getType() == types::TY_Object || JA.getType() == types::TY_LTO_BC ||
        JA.getType() == types::TY_LLVM_BC ||
        JA.getType() == types::TY_LLVM_IR) &&
       C.getArgs().hasArg(options::OPT__SLASH_Fo, options::OPT__SLASH_o)) {

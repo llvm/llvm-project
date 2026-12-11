@@ -84,9 +84,10 @@ public:
     if (first_type.IsPointerType())
       return backend.GetChildAtNamePath({"_M_b", "_M_p"});
 
-    const auto first_typename = first_type.GetDisplayTypeName().GetStringRef();
-    if (first_typename.starts_with("std::shared_ptr<") ||
-        first_typename.starts_with("std::weak_ptr<"))
+    const std::string first_typename = first_type.GetDisplayTypeName();
+    llvm::StringRef first_typename_ref = first_typename;
+    if (first_typename_ref.starts_with("std::shared_ptr<") ||
+        first_typename_ref.starts_with("std::weak_ptr<"))
       return backend.GetChildAtNamePath({"_M_impl", "_M_ptr"});
 
     return backend.GetChildMemberWithName("_M_i");

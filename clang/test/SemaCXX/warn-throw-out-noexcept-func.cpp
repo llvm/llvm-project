@@ -354,6 +354,19 @@ namespace HandlerSpecialCases {
   struct PrivateBase {};
   struct PrivateDerived : private PrivateBase { friend void bad3() throw(); };
 
+  struct ProtectedBase {};
+  struct ProtectedDerived : protected ProtectedBase {};
+
+  struct IndirectPrivateMiddle : private PrivateBase {};
+  struct IndirectPrivateDerived : IndirectPrivateMiddle {};
+
+  // VBase is reachable via one private and one public path.
+  struct VBase {};
+  struct VPrivate : private virtual VBase {};
+  struct VPublic : virtual VBase {};
+  struct VMixed1 : VPrivate, VPublic {};
+  struct VMixed2 : VPublic, VPrivate {};
+
   void good() throw() {
     try { throw CA(); } catch (volatile A&) {}
     try { throw B(); } catch (A&) {}
@@ -369,6 +382,9 @@ namespace HandlerSpecialCases {
     try { throw (int**)0; } catch (const int * const* const&) {}
     try { throw nullptr; } catch (int*) {}
     try { throw nullptr; } catch (int* const&) {}
+    try { throw VMixed1(); } catch (VBase&) {}
+    try { throw VMixed2(); } catch (VBase&) {}
+    try { throw (VMixed1*)0; } catch (VBase*) {}
   }
 
   void bad1() throw() { // expected-note {{here}}
@@ -406,6 +422,15 @@ namespace HandlerSpecialCases {
   }
   void bad12() throw() { // expected-note {{here}}
     try { throw nullptr; } catch (int) {} // expected-warning {{still throw}}
+  }
+  void bad13() throw() { // expected-note {{here}}
+    try { throw ProtectedDerived(); } catch (const ProtectedBase&) {} // expected-warning {{still throw}}
+  }
+  void bad14() throw() { // expected-note {{here}}
+    try { throw (ProtectedDerived*)0; } catch (ProtectedBase*) {} // expected-warning {{still throw}}
+  }
+  void bad15() throw() { // expected-note {{here}}
+    try { throw IndirectPrivateDerived(); } catch (const PrivateBase&) {} // expected-warning {{still throw}}
   }
 }
 

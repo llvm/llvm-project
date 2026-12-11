@@ -18,8 +18,6 @@
 
 namespace lldb_private {
 
-struct TSState;
-
 class TreeSitterHighlighter : public Highlighter {
 public:
   TreeSitterHighlighter() = default;

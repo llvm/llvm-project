@@ -238,15 +238,23 @@ private:
   bool isVTableHidden(const CXXRecordDecl *rd) const;
 };
 
+/// The Fuchsia ABI is the Itanium ABI, except that constructors and destructors
+/// return `this`.
+class CIRGenFuchsiaCXXABI final : public CIRGenItaniumCXXABI {
+public:
+  explicit CIRGenFuchsiaCXXABI(CIRGenModule &cgm) : CIRGenItaniumCXXABI(cgm) {}
+
+private:
+  bool constructorsAndDestructorsReturnThis() const override { return true; }
+};
+
 } // namespace
 
 void CIRGenItaniumCXXABI::emitInstanceFunctionProlog(SourceLocation loc,
                                                      CIRGenFunction &cgf) {
   // Naked functions have no prolog.
-  if (cgf.curFuncDecl && cgf.curFuncDecl->hasAttr<NakedAttr>()) {
-    cgf.cgm.errorNYI(cgf.curFuncDecl->getLocation(),
-                     "emitInstanceFunctionProlog: Naked");
-  }
+  if (cgf.curFuncDecl && cgf.curFuncDecl->hasAttr<NakedAttr>())
+    return;
 
   /// Initialize the 'this' slot. In the Itanium C++ ABI, no prologue
   /// adjustments are required, because they are all handled by thunks.
@@ -572,9 +580,8 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
                  "emitVTableDefinitions: WholeProgramVTables");
   }
 
-  if (cir::usesRelativeVTables(cgm.getModule()) &&
-      cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress))
-    cgm.errorNYI(rd->getSourceRange(), "relative vtables with hwasan");
+  if (cir::usesRelativeVTables(cgm.getModule()))
+    cgvt.removeHwasanMetadata(vtable);
 }
 
 mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
@@ -954,8 +961,10 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     // classic-codegen does here: it just does a getOrInsertGlobal at the module
     // level. However, the above function does MOST of what we want, except it
     // sets the global as constant, when we don't want that.  So set it here
-    // instead.
+    // instead. The same goes for the alignment, which classic codegen does not
+    // give to a declaration.
     vTable.setConstant(false);
+    vTable.removeAlignmentAttr();
   }
 
   // The vtable address point is 2 entries into it. Whatever the type of the
@@ -1372,14 +1381,14 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
       typeName, CIRGenModule::getMLIRVisibilityFromCIRLinkage(linkage));
   typeName.setGlobalVisibility(globalVisibility);
   assert(!cir::MissingFeatures::setDLLStorageClass());
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  cgm.setPartition(typeName);
   cgm.setDSOLocal(static_cast<mlir::Operation *>(typeName));
 
   mlir::SymbolTable::setSymbolVisibility(
       gv, CIRGenModule::getMLIRVisibilityFromCIRLinkage(linkage));
   gv.setGlobalVisibility(globalVisibility);
   assert(!cir::MissingFeatures::setDLLStorageClass());
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  cgm.setPartition(gv);
   cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
 
   CIRGenModule::setInitializer(gv, init);
@@ -1396,9 +1405,15 @@ void CIRGenItaniumCXXABI::emitBadTypeidCall(CIRGenFunction &cgf,
   cir::FuncType fnTy =
       cgf.getBuilder().getFuncType({}, cgf.getBuilder().getVoidTy());
   mlir::NamedAttrList attrs;
-  attrs.set(cir::CIRDialect::getNoReturnAttrName(),
-            mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
+  cgf.getBuilder().setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
 
+  // FIXME: Classic codegen only puts the noreturn on the call or invoke, not
+  // the declaration. However, when lowering this can become an llvm.invoke,
+  // which doesn't have a noreturn attribute yet.
+  // For now, we're ALSO adding this to the declaration so that it is available
+  // to the invoke.  We should remove it from the declaration once we properly
+  // pass noreturn onto the llvm.invoke.
+  assert(!cir::MissingFeatures::opCallInvokeAttrs());
   cgf.emitRuntimeCall(
       loc, cgf.cgm.createRuntimeFunction(fnTy, "__cxa_bad_typeid", attrs), {},
       attrs);
@@ -1593,6 +1608,9 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
     // requires special handling.
     assert(!cir::MissingFeatures::cxxabiAppleARM64CXXABI());
     return new CIRGenItaniumCXXABI(cgm);
+
+  case TargetCXXABI::Fuchsia:
+    return new CIRGenFuchsiaCXXABI(cgm);
 
   default:
     llvm_unreachable("bad or NYI ABI kind");
@@ -1800,8 +1818,7 @@ static void emitCallToBadCast(CIRGenFunction &cgf, mlir::Location loc) {
   assert(!cir::MissingFeatures::opFuncCallingConv());
 
   mlir::NamedAttrList attrs;
-  attrs.set(cir::CIRDialect::getNoReturnAttrName(),
-            mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
+  cgf.getBuilder().setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
 
   cgf.emitRuntimeCall(loc, getBadCastFn(cgf), {}, attrs);
   cir::UnreachableOp::create(cgf.getBuilder(), loc);
@@ -1833,9 +1850,8 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
 
   // Mark the function as nounwind willreturn readonly.
   mlir::MLIRContext *ctx = cgf.getBuilder().getContext();
-  fn->setAttr(cir::CIRDialect::getNoThrowAttrName(), mlir::UnitAttr::get(ctx));
-  fn->setAttr(cir::CIRDialect::getWillReturnAttrName(),
-              mlir::UnitAttr::get(ctx));
+  cir::setUnitAttr(fn, cir::UnitAttrKind::NoThrow);
+  cir::setUnitAttr(fn, cir::UnitAttrKind::WillReturn);
   fn.setMemoryEffectsAttr(cir::MemoryEffectsAttr::readOnly(ctx));
   return fn;
 }

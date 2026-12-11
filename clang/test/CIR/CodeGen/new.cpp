@@ -178,8 +178,8 @@ void test_new_with_complex_type() {
 // OGCG: define{{.*}} void @_Z26test_new_with_complex_typev
 // OGCG:   %[[A_ADDR:.*]] = alloca ptr, align 8
 // OGCG:   %[[NEW_COMPLEX:.*]] = call noalias noundef nonnull ptr @_Znwm(i64 noundef 8)
-// OGCG:   %[[COMPLEX_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[NEW_COMPLEX]], i32 0, i32 0
-// OGCG:   %[[COMPLEX_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[NEW_COMPLEX]], i32 0, i32 1
+// OGCG:   %[[COMPLEX_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[NEW_COMPLEX]], i64 0
+// OGCG:   %[[COMPLEX_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[NEW_COMPLEX]], i64 4
 // OGCG:   store float 1.000000e+00, ptr %[[COMPLEX_REAL_PTR]], align 8
 // OGCG:   store float 2.000000e+00, ptr %[[COMPLEX_IMAG_PTR]], align 4
 // OGCG:   store ptr %[[NEW_COMPLEX]], ptr %[[A_ADDR]], align 8
@@ -391,21 +391,21 @@ void t_constant_size_full_init() {
 // LLVM: define {{.*}} void @_Z25t_constant_size_full_initv()
 // LLVM:   %[[P:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 16)
 // LLVM:   store i32 1, ptr %[[CALL]]
-// LLVM:   %[[ELEM_1:.*]] = getelementptr inbounds i32, ptr %[[P]], i64 1
+// LLVM:   %[[ELEM_1:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 4
 // LLVM:   store i32 2, ptr %[[ELEM_1]]
-// LLVM:   %[[ELEM_2:.*]] = getelementptr inbounds i32, ptr %[[ELEM_1]], i64 1
+// LLVM:   %[[ELEM_2:.*]] = getelementptr inbounds i8, ptr %[[ELEM_1]], i64 4
 // LLVM:   store i32 3, ptr %[[ELEM_2]]
-// LLVM:   %[[ELEM_3:.*]] = getelementptr inbounds i32, ptr %[[ELEM_2]], i64 1
+// LLVM:   %[[ELEM_3:.*]] = getelementptr inbounds i8, ptr %[[ELEM_2]], i64 4
 // LLVM:   store i32 4, ptr %[[ELEM_3]]
 
 // OGCG: define {{.*}} void @_Z25t_constant_size_full_initv()
 // OGCG:   %[[P:.*]] = call{{.*}} ptr @_Znam(i64{{.*}} 16)
 // OGCG:   store i32 1, ptr %[[P]]
-// OGCG:   %[[ELEM_1:.*]] = getelementptr inbounds i32, ptr %[[P]], i64 1
+// OGCG:   %[[ELEM_1:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 4
 // OGCG:   store i32 2, ptr %[[ELEM_1]]
-// OGCG:   %[[ELEM_2:.*]] = getelementptr inbounds i32, ptr %[[ELEM_1]], i64 1
+// OGCG:   %[[ELEM_2:.*]] = getelementptr inbounds i8, ptr %[[ELEM_1]], i64 4
 // OGCG:   store i32 3, ptr %[[ELEM_2]]
-// OGCG:   %[[ELEM_3:.*]] = getelementptr inbounds i32, ptr %[[ELEM_2]], i64 1
+// OGCG:   %[[ELEM_3:.*]] = getelementptr inbounds i8, ptr %[[ELEM_2]], i64 4
 // OGCG:   store i32 4, ptr %[[ELEM_3]]
 
 void t_constant_size_partial_init() {
@@ -437,21 +437,21 @@ void t_constant_size_partial_init() {
 // LLVM: define {{.*}} void @_Z28t_constant_size_partial_initv()
 // LLVM:   %[[P:.*]] = call noalias noundef nonnull ptr @_Znam(i64 {{.*}} 64)
 // LLVM:   store i32 1, ptr %[[P]]
-// LLVM:   %[[ELEM_1:.*]] = getelementptr inbounds i32, ptr %[[P]], i64 1
+// LLVM:   %[[ELEM_1:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 4
 // LLVM:   store i32 2, ptr %[[ELEM_1]]
-// LLVM:   %[[ELEM_2:.*]] = getelementptr inbounds i32, ptr %[[ELEM_1]], i64 1
+// LLVM:   %[[ELEM_2:.*]] = getelementptr inbounds i8, ptr %[[ELEM_1]], i64 4
 // LLVM:   store i32 3, ptr %[[ELEM_2]]
-// LLVM:   %[[ELEM_3:.*]] = getelementptr inbounds i32, ptr %[[ELEM_2]], i64 1
+// LLVM:   %[[ELEM_3:.*]] = getelementptr inbounds i8, ptr %[[ELEM_2]], i64 4
 // LLVM:   call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELEM_3]], i8 0, i64 52, i1 false)
 
 // OGCG: define {{.*}} void @_Z28t_constant_size_partial_initv()
 // OGCG:   %[[P:.*]] = call{{.*}} ptr @_Znam(i64{{.*}} 64)
 // OGCG:   store i32 1, ptr %[[P]]
-// OGCG:   %[[ELEM_1:.*]] = getelementptr inbounds i32, ptr %[[P]], i64 1
+// OGCG:   %[[ELEM_1:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 4
 // OGCG:   store i32 2, ptr %[[ELEM_1]]
-// OGCG:   %[[ELEM_2:.*]] = getelementptr inbounds i32, ptr %[[ELEM_1]], i64 1
+// OGCG:   %[[ELEM_2:.*]] = getelementptr inbounds i8, ptr %[[ELEM_1]], i64 4
 // OGCG:   store i32 3, ptr %[[ELEM_2]]
-// OGCG:   %[[ELEM_3:.*]] = getelementptr inbounds i32, ptr %[[ELEM_2]], i64 1
+// OGCG:   %[[ELEM_3:.*]] = getelementptr inbounds i8, ptr %[[ELEM_2]], i64 4
 // OGCG:   call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELEM_3]], i8 0, i64 52, i1 false)
 
 // Array size is a converted constant expression that overflows converting
@@ -646,11 +646,11 @@ void t_new_var_size6(int n) {
 // LLVM:   %[[ALLOC_SIZE:.*]] = select i1 %[[ANY_OVERFLOW]], i64 -1, i64 %[[ELEMENT_SIZE]]
 // LLVM:   %[[PTR:.*]] = call noalias noundef nonnull ptr @_Znam(i64 {{.*}} %[[ALLOC_SIZE]])
 // LLVM:   store double 1.000000e+00, ptr %[[PTR]], align 8
-// LLVM:   %[[ELEM_1:.*]] = getelementptr inbounds double, ptr %[[PTR]], i64 1
+// LLVM:   %[[ELEM_1:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 8
 // LLVM:   store double 2.000000e+00, ptr %[[ELEM_1]], align 8
-// LLVM:   %[[ELEM_2:.*]] = getelementptr inbounds double, ptr %[[ELEM_1]], i64 1
+// LLVM:   %[[ELEM_2:.*]] = getelementptr inbounds i8, ptr %[[ELEM_1]], i64 8
 // LLVM:   store double 3.000000e+00, ptr %[[ELEM_2]], align 8
-// LLVM:   %[[ELEM_3:.*]] = getelementptr inbounds double, ptr %[[ELEM_2]], i64 1
+// LLVM:   %[[ELEM_3:.*]] = getelementptr inbounds i8, ptr %[[ELEM_2]], i64 8
 // LLVM:   %[[REMAINING_SIZE:.*]] = sub i64 %[[ALLOC_SIZE]], 24
 // LLVM:   call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELEM_3]], i8 0, i64 %[[REMAINING_SIZE]], i1 false)
 
@@ -665,11 +665,11 @@ void t_new_var_size6(int n) {
 // OGCG:   %[[ALLOC_SIZE:.*]] = select i1 %[[ANY_OVERFLOW]], i64 -1, i64 %[[ELEMENT_SIZE]]
 // OGCG:   %[[PTR:.*]] = call {{.*}} ptr @_Znam(i64 {{.*}} %[[ALLOC_SIZE]])
 // OGCG:   store double 1.000000e+00, ptr %[[PTR]], align 8
-// OGCG:   %[[ELEM_1:.*]] = getelementptr inbounds double, ptr %[[PTR]], i64 1
+// OGCG:   %[[ELEM_1:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 8
 // OGCG:   store double 2.000000e+00, ptr %[[ELEM_1]], align 8
-// OGCG:   %[[ELEM_2:.*]] = getelementptr inbounds double, ptr %[[ELEM_1]], i64 1
+// OGCG:   %[[ELEM_2:.*]] = getelementptr inbounds i8, ptr %[[ELEM_1]], i64 8
 // OGCG:   store double 3.000000e+00, ptr %[[ELEM_2]], align 8
-// OGCG:   %[[ELEM_3:.*]] = getelementptr inbounds double, ptr %[[ELEM_2]], i64 1
+// OGCG:   %[[ELEM_3:.*]] = getelementptr inbounds i8, ptr %[[ELEM_2]], i64 8
 // OGCG:   %[[REMAINING_SIZE:.*]] = sub i64 %[[ALLOC_SIZE]], 24
 // OGCG:   call void @llvm.memset.p0.i64(ptr{{.*}} %[[ELEM_3]], i8 0, i64 %[[REMAINING_SIZE]], i1 false)
 
@@ -794,8 +794,8 @@ void test_array_new_with_ctor_init() {
 // LLVM: define{{.*}} void @_Z29test_array_new_with_ctor_initv
 // LLVM:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   %[[RAW_PTR:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 3)
-// LLVM:   %[[BEGIN:.*]] = getelementptr %class.F, ptr %[[RAW_PTR]], i32 0
-// LLVM:   %[[ARRAY_END:.*]] = getelementptr inbounds %class.F, ptr %[[BEGIN]], i64 3
+// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[RAW_PTR]], i64 0
+// LLVM:   %[[ARRAY_END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 3
 // LLVM:   %[[IDX_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   store ptr %[[BEGIN]], ptr %[[IDX_ADDR]], align 8
 // LLVM:   br label
@@ -804,7 +804,7 @@ void test_array_new_with_ctor_init() {
 // LLVM:   br i1 %[[CMP]], label
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[IDX_ADDR]], align 8
 // LLVM:   call void @_ZN1FC1Ev(ptr noundef nonnull align 1 dereferenceable(1) %[[CUR]])
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds %class.F, ptr %[[CUR]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // LLVM:   store ptr %[[NEXT]], ptr %[[IDX_ADDR]], align 8
 // LLVM:   br label
 // LLVM:   store ptr %[[RAW_PTR]], ptr %[[P_ADDR]], align 8
@@ -813,11 +813,11 @@ void test_array_new_with_ctor_init() {
 // OGCG: define{{.*}} void @_Z29test_array_new_with_ctor_initv
 // OGCG:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // OGCG:   %[[RAW_PTR:.*]] = call{{.*}} ptr @_Znam(i64 noundef 3)
-// OGCG:   %[[ARRAY_END:.*]] = getelementptr inbounds %class.F, ptr %[[RAW_PTR]], i64 3
+// OGCG:   %[[ARRAY_END:.*]] = getelementptr inbounds i8, ptr %[[RAW_PTR]], i64 3
 // OGCG:   br label
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[RAW_PTR]], {{.*}} ], [ %[[NEXT:.*]], {{.*}} ]
 // OGCG:   call void @_ZN1FC1Ev(ptr noundef nonnull align 1 dereferenceable(1) %[[CUR]])
-// OGCG:   %[[NEXT]] = getelementptr inbounds %class.F, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:   %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[ARRAY_END]]
 // OGCG:   br i1 %[[DONE]], label
 // OGCG:   store ptr %[[RAW_PTR]], ptr %[[P_ADDR]], align 8
@@ -914,8 +914,8 @@ void test_const_array_new_value_init() {
 //
 // LLVM: define{{.*}} void @_Z31test_const_array_new_value_initv
 // LLVM:   %[[RAW:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 3)
-// LLVM:   %[[BEGIN:.*]] = getelementptr %class.OuterZero, ptr %[[RAW]], i32 0
-// LLVM:   %[[END:.*]] = getelementptr inbounds %class.OuterZero, ptr %[[BEGIN]], i64 3
+// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[RAW]], i64 0
+// LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 3
 // LLVM:   store ptr %[[BEGIN]], ptr %[[IDX:.*]], align 8
 // LLVM:   br label %[[BODY:.*]]
 // LLVM: [[COND:.*]]:
@@ -926,7 +926,7 @@ void test_const_array_new_value_init() {
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[IDX]], align 8
 // LLVM:   call void @llvm.memset.p0.i64(ptr align 1 %[[CUR]], i8 0, i64 1, i1 false)
 // LLVM:   call void @_ZN9OuterZeroC1Ev(ptr {{.*}} %[[CUR]])
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds %class.OuterZero, ptr %[[CUR]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // LLVM:   store ptr %[[NEXT]], ptr %[[IDX]], align 8
 // LLVM:   br label %[[COND]]
 // LLVM: [[EXIT]]:
@@ -937,13 +937,13 @@ void test_const_array_new_value_init() {
 //
 // OGCG: define{{.*}} void @_Z31test_const_array_new_value_initv
 // OGCG:   %[[RAW:.*]] = call{{.*}} ptr @_Znam(i64 noundef 3)
-// OGCG:   %[[END:.*]] = getelementptr inbounds %class.OuterZero, ptr %[[RAW]], i64 3
+// OGCG:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[RAW]], i64 3
 // OGCG:   br label %[[LOOP:.*]]
 // OGCG: [[LOOP]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[RAW]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
 // OGCG:   call void @llvm.memset.p0.i64(ptr align 1 %[[CUR]], i8 0, i64 1, i1 false)
 // OGCG:   call void @_ZN9OuterZeroC1Ev(ptr {{.*}} %[[CUR]])
-// OGCG:   %[[NEXT]] = getelementptr inbounds %class.OuterZero, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:   %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG:   br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 // OGCG: [[EXIT]]:
@@ -1038,8 +1038,8 @@ void test_multidim_array_new_with_ctor() {
 
 // LLVM: define{{.*}} void @_Z33test_multidim_array_new_with_ctorv
 // LLVM:   %[[RAW:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 6)
-// LLVM:   %[[BEGIN:.*]] = getelementptr %class.F, ptr %[[RAW]], i32 0
-// LLVM:   %[[END:.*]] = getelementptr inbounds %class.F, ptr %[[BEGIN]], i64 6
+// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[RAW]], i64 0
+// LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 6
 // LLVM:   store ptr %[[BEGIN]], ptr %[[IDX:.*]], align 8
 // LLVM:   br label %[[BODY:.*]]
 // LLVM: [[COND:.*]]:
@@ -1049,7 +1049,7 @@ void test_multidim_array_new_with_ctor() {
 // LLVM: [[BODY]]:
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[IDX]], align 8
 // LLVM:   call void @_ZN1FC1Ev(ptr {{.*}} %[[CUR]])
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds %class.F, ptr %[[CUR]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // LLVM:   store ptr %[[NEXT]], ptr %[[IDX]], align 8
 // LLVM:   br label %[[COND]]
 // LLVM: [[EXIT]]:
@@ -1058,12 +1058,12 @@ void test_multidim_array_new_with_ctor() {
 
 // OGCG: define{{.*}} void @_Z33test_multidim_array_new_with_ctorv
 // OGCG:   %[[RAW:.*]] = call{{.*}} ptr @_Znam(i64 noundef 6)
-// OGCG:   %[[END:.*]] = getelementptr inbounds %class.F, ptr %[[RAW]], i64 6
+// OGCG:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[RAW]], i64 6
 // OGCG:   br label %[[LOOP:.*]]
 // OGCG: [[LOOP]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[RAW]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
 // OGCG:   call void @_ZN1FC1Ev(ptr {{.*}} %[[CUR]])
-// OGCG:   %[[NEXT]] = getelementptr inbounds %class.F, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:   %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG:   br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 // OGCG: [[EXIT]]:
@@ -1111,11 +1111,11 @@ void test_multidim_var_array_new_with_ctor(int n) {
 // LLVM:   %[[MUL:.*]] = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 %[[N64]], i64 3)
 // LLVM:   %[[TOTAL:.*]] = extractvalue { i64, i1 } %[[MUL]], 0
 // LLVM:   %[[RAW:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef %{{.*}})
-// LLVM:   %[[END:.*]] = getelementptr inbounds %class.F, ptr %[[RAW]], i64 %[[TOTAL]]
+// LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[RAW]], i64 %[[TOTAL]]
 // LLVM:   %[[CMP:.*]] = icmp ne i64 %[[TOTAL]], 0
 // LLVM:   br i1 %[[CMP]]
 // LLVM:   call void @_ZN1FC1Ev(
-// LLVM:   getelementptr inbounds %class.F, ptr %{{.*}}, i64 1
+// LLVM:   getelementptr inbounds i8, ptr %{{.*}}, i64 1
 
 // OGCG-LABEL: define{{.*}} void @_Z37test_multidim_var_array_new_with_ctori
 // OGCG:   %[[N:.*]] = load i32, ptr %{{.*}}
@@ -1123,9 +1123,9 @@ void test_multidim_var_array_new_with_ctor(int n) {
 // OGCG:   call { i64, i1 } @llvm.umul.with.overflow.i64(i64 %[[N64]], i64 3)
 // OGCG:   %[[TOTAL:.*]] = extractvalue { i64, i1 } %{{.*}}, 0
 // OGCG:   %[[RAW:.*]] = call{{.*}} ptr @_Znam(i64 noundef %{{.*}})
-// OGCG:   %[[END:.*]] = getelementptr inbounds %class.F, ptr %[[RAW]], i64 %[[TOTAL]]
+// OGCG:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[RAW]], i64 %[[TOTAL]]
 // OGCG:   call void @_ZN1FC1Ev(
-// OGCG:   getelementptr inbounds %class.F, ptr %{{.*}}, i64 1
+// OGCG:   getelementptr inbounds i8, ptr %{{.*}}, i64 1
 // OGCG:   icmp eq ptr %{{.*}}, %[[END]]
 
 class G {
@@ -1197,11 +1197,11 @@ void test_array_new_with_ctor_partial_init_list() {
 // LLVM:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   %[[RAW_PTR:.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 8)
 // LLVM:   call void @_ZN1GC1Ei(ptr noundef nonnull align 1 dereferenceable(1) %[[RAW_PTR]], i32 noundef 1)
-// LLVM:   %[[SECOND:.*]] = getelementptr inbounds %class.G, ptr %[[RAW_PTR]], i64 1
+// LLVM:   %[[SECOND:.*]] = getelementptr inbounds i8, ptr %[[RAW_PTR]], i64 1
 // LLVM:   call void @_ZN1GC1Ei(ptr noundef nonnull align 1 dereferenceable(1) %[[SECOND]], i32 noundef 2)
-// LLVM:   %[[THIRD:.*]] = getelementptr inbounds %class.G, ptr %[[SECOND]], i64 1
-// LLVM:   %[[ARRAY_BEGIN:.*]] = getelementptr %class.G, ptr %[[THIRD]], i32 0
-// LLVM:   %[[ARRAY_END:.*]] = getelementptr inbounds %class.G, ptr %[[ARRAY_BEGIN]], i64 6
+// LLVM:   %[[THIRD:.*]] = getelementptr inbounds i8, ptr %[[SECOND]], i64 1
+// LLVM:   %[[ARRAY_BEGIN:.*]] = getelementptr i8, ptr %[[THIRD]], i64 0
+// LLVM:   %[[ARRAY_END:.*]] = getelementptr inbounds i8, ptr %[[ARRAY_BEGIN]], i64 6
 // LLVM:   %[[IDX_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   store ptr %[[ARRAY_BEGIN]], ptr %[[IDX_ADDR]], align 8
 // LLVM:   br label
@@ -1210,7 +1210,7 @@ void test_array_new_with_ctor_partial_init_list() {
 // LLVM:   br i1 %[[CMP]], label
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[IDX_ADDR]], align 8
 // LLVM:   call void @_ZN1GC1Ev(ptr noundef nonnull align 1 dereferenceable(1) %[[CUR]])
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds %class.G, ptr %[[CUR]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // LLVM:   store ptr %[[NEXT]], ptr %[[IDX_ADDR]], align 8
 // LLVM:   br label
 // LLVM:   store ptr %[[RAW_PTR]], ptr %[[P_ADDR]], align 8
@@ -1220,14 +1220,14 @@ void test_array_new_with_ctor_partial_init_list() {
 // OGCG:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // OGCG:   %[[RAW_PTR:.*]] = call{{.*}} ptr @_Znam(i64 noundef 8)
 // OGCG:   call void @_ZN1GC1Ei(ptr noundef nonnull align 1 dereferenceable(1) %[[RAW_PTR]], i32 noundef 1)
-// OGCG:   %[[SECOND:.*]] = getelementptr inbounds %class.G, ptr %[[RAW_PTR]], i64 1
+// OGCG:   %[[SECOND:.*]] = getelementptr inbounds i8, ptr %[[RAW_PTR]], i64 1
 // OGCG:   call void @_ZN1GC1Ei(ptr noundef nonnull align 1 dereferenceable(1) %[[SECOND]], i32 noundef 2)
-// OGCG:   %[[THIRD:.*]] = getelementptr inbounds %class.G, ptr %[[SECOND]], i64 1
-// OGCG:   %[[ARRAY_END:.*]] = getelementptr inbounds %class.G, ptr %[[THIRD]], i64 6
+// OGCG:   %[[THIRD:.*]] = getelementptr inbounds i8, ptr %[[SECOND]], i64 1
+// OGCG:   %[[ARRAY_END:.*]] = getelementptr inbounds i8, ptr %[[THIRD]], i64 6
 // OGCG:   br label
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[THIRD]], {{.*}} ], [ %[[NEXT:.*]], {{.*}} ]
 // OGCG:   call void @_ZN1GC1Ev(ptr noundef nonnull align 1 dereferenceable(1) %[[CUR]])
-// OGCG:   %[[NEXT]] = getelementptr inbounds %class.G, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:   %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[ARRAY_END]]
 // OGCG:   br i1 %[[DONE]], label
 // OGCG:   store ptr %[[RAW_PTR]], ptr %[[P_ADDR]], align 8

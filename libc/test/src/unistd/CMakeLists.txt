@@ -348,6 +348,7 @@ add_libc_test(
     read_write_test.cpp
   DEPENDS
     libc.include.unistd
+    libc.src.__support.macros.sanitizer
     libc.src.unistd.close
     libc.src.unistd.pipe
     libc.src.unistd.read
@@ -540,6 +541,19 @@ add_libc_test(
     libc.src.unistd.symlink
     libc.src.unistd.unlink
     libc.src.__support.CPP.string_view
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
+  setdomainname_test
+  SUITE
+    libc-unistd-tests
+  SRCS
+    setdomainname_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.unistd.setdomainname
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )

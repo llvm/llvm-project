@@ -5,6 +5,7 @@ add_mlir_unittest(MLIROpenACCTests
   OpenACCExtensionsTest.cpp
   OpenACCOpsTest.cpp
   OpenACCOpsInterfacesTest.cpp
+  OpenACCParallelPlanTest.cpp
   OpenACCRuntimeUtilsTest.cpp
   OpenACCTypeInterfacesTest.cpp
   OpenACCUtilsCGTest.cpp

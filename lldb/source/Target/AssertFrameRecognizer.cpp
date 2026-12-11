@@ -44,6 +44,14 @@ bool GetAbortLocation(const llvm::Triple &triple, SymbolLocation &location) {
     location.symbols.push_back(ConstString("pthread_kill"));
     location.symbols_are_regex = true;
     break;
+  case llvm::Triple::OpenBSD:
+    // abort() calls raise(), which signals the thread with thrkill(2). The
+    // name of libc has its version in it and a static executable has libc
+    // in it, so match on the symbol only.
+    location.symbols.push_back(ConstString("thrkill"));
+    location.symbols.push_back(ConstString("_thread_sys_thrkill"));
+    location.symbols.push_back(ConstString("_libc_thrkill"));
+    break;
   case llvm::Triple::Win32:
     if (!triple.isWindowsMSVCEnvironment()) {
       Log *log = GetLog(LLDBLog::Unwind);
@@ -92,6 +100,12 @@ bool GetAssertLocation(const llvm::Triple &triple, SymbolLocation &location) {
     location.module_spec = FileSpec("libc.so.6");
     location.symbols.push_back(ConstString("__assert_fail"));
     location.symbols.push_back(ConstString("__GI___assert_fail"));
+    break;
+  case llvm::Triple::OpenBSD:
+    // See comment in GetAbortLocation for why we skip the module check.
+    location.symbols.push_back(ConstString("__assert2"));
+    location.symbols.push_back(ConstString("_libc___assert2"));
+    location.symbols.push_back(ConstString("__assert"));
     break;
   case llvm::Triple::Win32:
     if (!triple.isWindowsMSVCEnvironment()) {
@@ -185,9 +199,9 @@ AssertFrameRecognizer::RecognizeFrame(lldb::StackFrameSP frame_sp) {
 
     if (!sym_ctx.module_sp)
       continue;
-    // On Windows the abort/assert symbols may live in the executable (static
-    // CRT) or a CRT DLL, so skip the module check there.
-    if (!triple.isOSWindows() &&
+    // Some platforms match on the symbol only, because the abort/assert
+    // symbols may live in the executable or in a library whose name varies.
+    if (location.module_spec &&
         !sym_ctx.module_sp->GetFileSpec().FileEquals(location.module_spec))
       continue;
 

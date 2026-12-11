@@ -42,10 +42,8 @@
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_STACKARRAYS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "stack-arrays"
 

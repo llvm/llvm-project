@@ -123,3 +123,49 @@ body:             |
     $x10 = COPY %3(i64)
     PseudoRET implicit $x10
 ...
+---
+name:            extractelt_nxv2f32_0
+legalized:       false
+body:             |
+  bb.0.entry:
+    liveins: $v8
+    ; CHECK-LABEL: name: extractelt_nxv2f32_0
+    ; CHECK: liveins: $v8
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 2 x f32>) = COPY $v8
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
+    ; CHECK-NEXT: [[EVEC:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT [[COPY]](<vscale x 2 x f32>), [[C]](i64)
+    ; CHECK-NEXT: $f10_f = COPY [[EVEC]](f32)
+    ; CHECK-NEXT: PseudoRET implicit $f10_f
+    %0:_(<vscale x 2 x f32>) = COPY $v8
+    %1:_(i64) = G_CONSTANT i64 0
+    %2:_(f32) = G_EXTRACT_VECTOR_ELT %0(<vscale x 2 x f32>), %1(i64)
+    $f10_f = COPY %2(f32)
+    PseudoRET implicit $f10_f
+...
+---
+name:            extractelt_nxv4f32_idx
+legalized:       false
+body:             |
+  bb.0.entry:
+    liveins: $v8m2, $x10
+    ; CHECK-LABEL: name: extractelt_nxv4f32_idx
+    ; CHECK: liveins: $v8m2, $x10
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 4 x f32>) = COPY $v8m2
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY $x10
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 1
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i64)
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 4 x f32>) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[VSLIDEDOWN_VL:%[0-9]+]]:_(<vscale x 4 x f32>) = G_VSLIDEDOWN_VL [[DEF]], [[COPY]], [[COPY1]](i64), [[VMSET_VL]](<vscale x 4 x i1>), [[C]], 3
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x f32>) = G_EXTRACT_SUBVECTOR [[VSLIDEDOWN_VL]](<vscale x 4 x f32>), 0
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
+    ; CHECK-NEXT: [[EVEC:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT [[EXTRACT_SUBVECTOR]](<vscale x 2 x f32>), [[C1]](i64)
+    ; CHECK-NEXT: $f10_f = COPY [[EVEC]](f32)
+    ; CHECK-NEXT: PseudoRET implicit $f10_f
+    %0:_(<vscale x 4 x f32>) = COPY $v8m2
+    %1:_(i64) = COPY $x10
+    %2:_(f32) = G_EXTRACT_VECTOR_ELT %0(<vscale x 4 x f32>), %1(i64)
+    $f10_f = COPY %2(f32)
+    PseudoRET implicit $f10_f
+...

@@ -17,12 +17,8 @@
 #include "mlir/Dialect/MemRef/Transforms/Passes.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace memref {
 #define GEN_PASS_DEF_NORMALIZEMEMREFSPASS
 #include "mlir/Dialect/MemRef/Transforms/Passes.h.inc"
-} // namespace memref
-} // namespace mlir
 
 #define DEBUG_TYPE "normalize-memrefs"
 

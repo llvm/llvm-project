@@ -59,6 +59,7 @@ public:
   UserUseIterator() = default;
   value_type operator*() const { return Use; }
   LLVM_ABI UserUseIterator &operator++();
+  LLVM_ABI UserUseIterator operator++(int);
   bool operator==(const UserUseIterator &Other) const {
     return Use == Other.Use;
   }

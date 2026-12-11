@@ -1966,8 +1966,16 @@ public:
   public:
     CaseHandleImpl(Context &Ctx, LLVMCaseItT LLVMCaseIt)
         : Ctx(Ctx), LLVMCaseIt(LLVMCaseIt) {}
-    LLVM_ABI ConstT *getCaseValue() const;
-    LLVM_ABI BlockT *getCaseSuccessor() const;
+    ConstT *getCaseValue() const {
+      const auto &LLVMCaseHandle = *LLVMCaseIt;
+      auto *LLVMC = Ctx.getValue(LLVMCaseHandle.getCaseValue());
+      return cast<ConstT>(LLVMC);
+    }
+    BlockT *getCaseSuccessor() const {
+      const auto &LLVMCaseHandle = *LLVMCaseIt;
+      auto *LLVMBB = LLVMCaseHandle.getCaseSuccessor();
+      return cast<BlockT>(Ctx.getValue(LLVMBB));
+    }
     unsigned getCaseIndex() const {
       const auto &LLVMCaseHandle = *LLVMCaseIt;
       return LLVMCaseHandle.getCaseIndex();

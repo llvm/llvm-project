@@ -189,9 +189,23 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
     InterfaceMethod<"Get the effective LaneData of the layout attribute as integer array",
                     "SmallVector<int64_t>",
                     "getEffectiveLaneDataAsInt">,
-    InterfaceMethod<"Get the effective order of the layout attribute as integer array",
+    InterfaceMethod<[{Get the effective order of the layout attribute as integer array.
+                      For a SliceAttr this is the parent order with the sliced dims
+                      removed, which loses where the sliced dims sit in the order; see
+                      `getIdStrides`.}],
                     "SmallVector<int64_t>",
                     "getEffectiveOrderAsInt">,
+    InterfaceMethod<[{Get the stride of each dim in the linear id at `kind` level
+                      (Subgroup or Lane): the id is delinearized so that dim `d` gets
+                      coordinate `id / stride[d] % layout[d]`. For a SliceAttr these are
+                      the parent's strides on the kept dims, which, unlike the effective
+                      order, account for the sliced dims. Example:
+                      slice<lane_layout = [4, 2], dims = [1]> (default order) has stride
+                      [2], so lane `l` owns row `l / 2`, while lane_layout = [4] has
+                      stride [1]. Empty when there is no layout at `kind` level.}],
+                    "SmallVector<int64_t>",
+                    "getIdStrides",
+                    (ins "xegpu::LayoutKind": $kind)>,
     InterfaceMethod<"Derive a new layout by dropping sgLayout and sgData",
                     "xegpu::DistributeLayoutAttr",
                     "dropSgLayoutAndData">,
@@ -646,6 +660,9 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other) { return false; }
 
+    /// Get the stride of each dim in the linear id at `kind` level.
+    SmallVector<int64_t> getIdStrides(xegpu::LayoutKind kind) const;
+
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);
 
@@ -707,6 +724,9 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
       return getParent().getNumSubgroups();
     }
 
+    /// Note: returns the order of the flattened parent, whose rank is the
+    /// parent rank, not getRank(). Use getEffectiveOrderAsInt() for an order
+    /// over this layout's dims.
     DenseI32ArrayAttr getOrder() const {
       SliceAttr attr = flatten();
       auto parent = dyn_cast<LayoutAttr>(attr.getParent());
@@ -889,6 +909,10 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
 
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other);
+
+    /// Get the stride of each dim in the linear id at `kind` level: the
+    /// parent's strides on the kept dims.
+    SmallVector<int64_t> getIdStrides(xegpu::LayoutKind kind) const;
 
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);
