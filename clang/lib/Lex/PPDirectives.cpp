@@ -1506,7 +1506,7 @@ void Preprocessor::HandleDirective(Token &Result) {
 
     case tok::pp___public_macro:
       if (getLangOpts().Modules || getLangOpts().ModulesLocalVisibility)
-        return HandleMacroPublicDirective(Result);
+        return HandleMacroPublicDirective();
       break;
 
     case tok::pp___private_macro:
@@ -1877,7 +1877,7 @@ void Preprocessor::HandleIdentSCCSDirective(Token &Tok) {
 }
 
 /// Handle a #public directive.
-void Preprocessor::HandleMacroPublicDirective(Token &Tok) {
+void Preprocessor::HandleMacroPublicDirective() {
   Token MacroNameTok;
   ReadMacroName(MacroNameTok, MU_Undef);
 
@@ -2014,8 +2014,7 @@ void Preprocessor::EnterAnnotationToken(SourceRange Range,
 /// was implicitly treated as a module import.
 static void diagnoseAutoModuleImport(Preprocessor &PP, SourceLocation HashLoc,
                                      Token &IncludeTok,
-                                     ArrayRef<IdentifierLoc> Path,
-                                     SourceLocation PathEnd) {
+                                     ArrayRef<IdentifierLoc> Path) {
   SmallString<128> PathString;
   for (size_t I = 0, N = Path.size(); I != N; ++I) {
     if (I)
@@ -2514,7 +2513,7 @@ Preprocessor::ImportAction Preprocessor::HandleHeaderIncludeOrImport(
 
     // Warn that we're replacing the include/import with a module import.
     if (!IsImportDecl)
-      diagnoseAutoModuleImport(*this, StartLoc, IncludeTok, Path, CharEnd);
+      diagnoseAutoModuleImport(*this, StartLoc, IncludeTok, Path);
 
     if (PPOpts.DependencyScanningModuleMapImports &&
         ModuleToImport->Kind == Module::ModuleMapModule) {

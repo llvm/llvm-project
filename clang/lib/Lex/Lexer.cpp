@@ -1576,8 +1576,8 @@ static bool isUnicodeWhitespace(uint32_t Codepoint) {
 // The mathematical compatibility notation profile extends XID_Start and
 // XID_Continue with mathematical symbols, superscript and subscript digits.
 // https://www.unicode.org/reports/tr31/#Mathematical_Compatibility_Notation
-static bool isMathematicalExtensionID(uint32_t C, const LangOptions &LangOpts,
-                                      bool IsStart, bool &IsExtension) {
+static bool isMathematicalExtensionID(uint32_t C, bool IsStart,
+                                      bool &IsExtension) {
   static const llvm::sys::UnicodeCharSet MathStartChars(
       GeneratedMathematicalNotationProfileIDStartRanges);
   static const llvm::sys::UnicodeCharSet MathContinueChars(
@@ -1607,8 +1607,7 @@ static bool isAllowedIDChar(uint32_t C, const LangOptions &LangOpts,
         GeneratedXIDContinueRanges);
     if (C == '_' || XIDStartChars.contains(C) || XIDContinueChars.contains(C))
       return true;
-    return isMathematicalExtensionID(C, LangOpts, /*IsStart=*/false,
-                                     IsExtension);
+    return isMathematicalExtensionID(C, /*IsStart=*/false, IsExtension);
   } else if (LangOpts.C11) {
     static const llvm::sys::UnicodeCharSet C11AllowedIDChars(
         C11AllowedIDCharRanges);
@@ -1632,8 +1631,7 @@ static bool isAllowedInitiallyIDChar(uint32_t C, const LangOptions &LangOpts,
         GeneratedXIDStartRanges);
     if (XIDStartChars.contains(C))
       return true;
-    return isMathematicalExtensionID(C, LangOpts, /*IsStart=*/true,
-                                     IsExtension);
+    return isMathematicalExtensionID(C, /*IsStart=*/true, IsExtension);
   }
   if (!isAllowedIDChar(C, LangOpts, IsExtension))
     return false;
