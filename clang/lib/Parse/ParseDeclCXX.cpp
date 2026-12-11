@@ -89,7 +89,6 @@ Parser::DeclGroupPtrTy Parser::ParseNamespace(DeclaratorContext Context,
           GetLookAheadToken(2).is(tok::code_completion)) {
         ConsumeToken(); // eat '::'
         ConsumeToken(); // eat 'inline'
-        auto Components = collectExtraNSs();
         cutOffParsing();
         Actions.CodeCompletion().CodeCompleteNestedNamespaceName(
             getCurScope(), IdentLoc, Ident, collectExtraNSs(),
