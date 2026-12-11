@@ -7428,7 +7428,8 @@ static SDValue LowerBuildVectorOfFPExt(SDValue BV, SelectionDAG &DAG,
   // or <1,3,5,7>. Check the first two items are valid enough and extract some
   // info from them (they are checked properly in the loop below).
   if (BV.getOperand(0).getOpcode() != ISD::FP_EXTEND ||
-      BV.getOperand(0).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT)
+      BV.getOperand(0).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
+      !isa<ConstantSDNode>(BV.getOperand(0).getOperand(0).getOperand(1)))
     return SDValue();
   SDValue Op0 = BV.getOperand(0).getOperand(0).getOperand(0);
   int Offset = BV.getOperand(0).getOperand(0).getConstantOperandVal(1);
@@ -7441,6 +7442,7 @@ static SDValue LowerBuildVectorOfFPExt(SDValue BV, SelectionDAG &DAG,
       return Trunc.getOpcode() == ISD::FP_EXTEND &&
              Trunc.getOperand(0).getOpcode() == ISD::EXTRACT_VECTOR_ELT &&
              Trunc.getOperand(0).getOperand(0) == Op &&
+             isa<ConstantSDNode>(Trunc.getOperand(0).getOperand(1)) &&
              Trunc.getOperand(0).getConstantOperandVal(1) == Idx;
     };
     if (!Check(BV.getOperand(i), Op0, 2 * i + Offset))

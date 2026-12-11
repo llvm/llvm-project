@@ -128,6 +128,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   const LLT nxv4s64 = LLT::scalable_vector(4, s64);
   const LLT nxv8s64 = LLT::scalable_vector(8, s64);
 
+  const LLT nxv1f64 = LLT::scalable_vector(1, f64);
+  const LLT nxv2f64 = LLT::scalable_vector(2, f64);
+  const LLT nxv4f64 = LLT::scalable_vector(4, f64);
+  const LLT nxv8f64 = LLT::scalable_vector(8, f64);
+
   const LLT nxv1p0 = LLT::scalable_vector(1, p0);
   const LLT nxv2p0 = LLT::scalable_vector(2, p0);
   const LLT nxv4p0 = LLT::scalable_vector(4, p0);
@@ -844,18 +849,14 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
           .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                        typeIs(1, sXLen)));
-  // Handle case of s64 element vectors on RV32. If the subtarget does not have
-  // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
-  // does have f64, then we don't know whether the type is an f64 or an i64,
-  // so mark the G_SPLAT_VECTOR as legal and decide later what to do with it,
-  // depending on how the instructions it consumes are legalized. They are not
-  // legalized yet since legalization is in reverse postorder, so we cannot
-  // make the decision at this moment.
+  // Handle case of 64-bit element vectors on RV32. f64 element splats are
+  // legal if the subtarget has f64 vectors. i64 element splats are custom
+  // lowered, since the scalar does not fit in a single GPR.
   if (XLen == 32) {
     if (ST.hasVInstructionsF64() && ST.hasStdExtD())
       SplatActions.legalIf(all(
-          typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
-    else if (ST.hasVInstructionsI64())
+          typeInSet(0, {nxv1f64, nxv2f64, nxv4f64, nxv8f64}), typeIs(1, f64)));
+    if (ST.hasVInstructionsI64())
       SplatActions.customIf(all(
           typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
   }
@@ -1429,6 +1430,16 @@ buildSplatSplitS64WithVL(const DstOp &Dst, const SrcOp &Passthru,
                          const SrcOp &Scalar, const SrcOp &VL,
                          MachineIRBuilder &MIB, MachineRegisterInfo &MRI) {
   assert(Scalar.getLLTTy(MRI) == LLT::scalar(64) && "Unexpected VecTy!");
+  // A constant whose value fits in 32 bits sign-extended can be splatted from
+  // its low half, since vmv.v.x sign-extends its scalar to SEW. This is
+  // equivalent to the (Lo >> 31) == Hi check in SelectionDAG's
+  // splatPartsI64WithVL.
+  std::optional<int64_t> C = getIConstantVRegSExtVal(Scalar.getReg(), MRI);
+  if (C && isInt<32>(*C))
+    return MIB.buildInstr(
+        RISCV::G_VMV_V_X_VL, {Dst},
+        {Passthru, MIB.buildConstant(LLT::integer(32), *C), VL});
+
   auto Unmerge = MIB.buildUnmerge(LLT::integer(32), Scalar);
   return buildSplatPartsS64WithVL(Dst, Passthru, Unmerge.getReg(0),
                                   Unmerge.getReg(1), VL, MIB, MRI);

@@ -1,11 +1,21 @@
+from __future__ import annotations
+
 import getopt
 import os
 import platform
 import sys
 from io import StringIO
+from typing import BinaryIO, Protocol
 
 
-def convertToCaretAndMNotation(data):
+# A copy of ShellEnvironment.ByteWriter, which can't be imported when this file
+# runs as a standalone script.
+class ByteWriter(Protocol):
+    def write(self, data: bytes) -> object:
+        ...
+
+
+def convertToCaretAndMNotation(data: str | bytes) -> bytes:
     newdata = StringIO()
     if isinstance(data, str):
         data = bytearray(data.encode())
@@ -28,7 +38,13 @@ def convertToCaretAndMNotation(data):
     return newdata.getvalue().encode()
 
 
-def run(argv, stdin, stdout, stderr, cwd):
+def run(
+    argv: list[str],
+    stdin: BinaryIO,
+    stdout: ByteWriter,
+    stderr: ByteWriter,
+    cwd: str,
+) -> int:
     """In-process cat.
 
     Since it never calls sys.exit, this is safe to run inside the lit worker as well as
@@ -69,7 +85,7 @@ def run(argv, stdin, stdout, stderr, cwd):
         if not os.path.isabs(path):
             path = os.path.join(cwd, path)
 
-        contents = None
+        contents: str | bytes | None = None
         is_text = False
         if platform.system() == "OS/390":
             try:
@@ -105,7 +121,7 @@ def run(argv, stdin, stdout, stderr, cwd):
     return 0
 
 
-def main(argv):
+def main(argv: list[str]) -> None:
     out = getattr(sys.stdout, "buffer", sys.stdout)
     sys.exit(run(argv, sys.stdin.buffer, out, sys.stderr.buffer, os.getcwd()))
 

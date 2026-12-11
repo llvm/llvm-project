@@ -37,13 +37,7 @@
 #include "lldb/lldb-private.h"
 #include "lldb/lldb-types.h"
 
-class PDBASTParser;
-
 namespace lldb_private {
-
-namespace npdb {
-  class PdbAstBuilder;
-} // namespace npdb
 
 /// Interface for representing a type system.
 ///
@@ -119,8 +113,6 @@ public:
   }
   /// \}
 
-  virtual PDBASTParser *GetPDBParser() { return nullptr; }
-  virtual npdb::PdbAstBuilder *GetNativePDBParser() { return nullptr; }
 
   // CompilerDecl functions
   virtual std::string DeclGetName(void *opaque_decl) = 0;
@@ -236,9 +228,9 @@ public:
     return false;
   }
 
-  /// Returns the target address space of \p type,
-  /// or std::nullopt if it lives in the default address space.
-  virtual std::optional<uint32_t>
+  /// Return the target address space ID of \p type, or std::nullopt if it is in
+  /// the default address space.
+  virtual std::optional<lldb::addr_space_t>
   GetTargetAddressSpace(lldb::opaque_compiler_type_t type) const {
     return std::nullopt;
   }
@@ -344,9 +336,9 @@ public:
   virtual CompilerType AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
                                           uint32_t payload);
 
-  virtual CompilerType
+  virtual llvm::Expected<CompilerType>
   AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
-                          uint32_t address_space);
+                          lldb::addr_space_t address_space);
 
   /// \param opaque_payload      The m_payload field of Type, which may
   /// carry TypeSystem-specific extra information.
@@ -585,6 +577,9 @@ public:
   virtual CompilerType GetTypeForFormatters(void *type);
 
   virtual LazyBool ShouldPrintAsOneLiner(void *type, ValueObject *valobj);
+
+  /// Returns whether data formatters also match GetDisplayTypeName().
+  virtual bool MatchFormattersByDisplayTypeName() const { return false; }
 
   // Type systems can have types that are placeholder types, which are meant to
   // indicate the presence of a type, but offer no actual information about

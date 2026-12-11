@@ -26,6 +26,7 @@
 #include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/RuntimeLibcallUtil.h"
+#include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -36,6 +37,7 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include <llvm/Analysis/VectorUtils.h>
+#include <optional>
 
 using namespace llvm;
 
@@ -496,6 +498,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
   // Set DAG combine for LA32 and LA64.
   if (Subtarget.hasBasicF()) {
     setTargetDAGCombine(ISD::SINT_TO_FP);
+    setTargetDAGCombine({ISD::FP_TO_SINT, ISD::FP_TO_SINT_SAT});
   }
 
   setTargetDAGCombine(ISD::AND);
@@ -526,7 +529,6 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setTargetDAGCombine(ISD::INTRINSIC_WO_CHAIN);
     setTargetDAGCombine(ISD::BITCAST);
     setTargetDAGCombine(ISD::VSELECT);
-    setTargetDAGCombine(ISD::FP_TO_SINT);
     setTargetDAGCombine(ISD::FP_TO_UINT);
     setTargetDAGCombine(ISD::UINT_TO_FP);
     setTargetDAGCombine(ISD::ZERO_EXTEND);
@@ -7625,6 +7627,20 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
   if (!Subtarget.has32S())
     return SDValue();
 
+  if (DCI.isBeforeLegalize() && Subtarget.is64Bit() && ValTy == MVT::i32) {
+    // Match the two masked byte shifts before i32 is promoted to i64.
+    using namespace SDPatternMatch;
+    SDValue X;
+    if (sd_match(N, m_Or(m_And(m_Srl(m_Value(X), m_SpecificInt(8)),
+                               m_SpecificInt(0x00ff00ff)),
+                         m_And(m_Shl(m_Deferred(X), m_SpecificInt(8)),
+                               m_SpecificInt(0xff00ff00))))) {
+      SDValue BSwap = DAG.getNode(ISD::BSWAP, DL, MVT::i32, X);
+      return DAG.getNode(ISD::ROTR, DL, MVT::i32, BSwap,
+                         DAG.getConstant(16, DL, MVT::i32));
+    }
+  }
+
   if (DCI.isBeforeLegalizeOps())
     return SDValue();
 
@@ -9521,6 +9537,69 @@ static SDValue performUINT_TO_FPCombine(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+// Return the FTINT opcode for the rounding operation \p RoundOpc, if supported.
+static std::optional<unsigned> getRoundingFTINTOpcode(unsigned RoundOpc) {
+  switch (RoundOpc) {
+  case ISD::FFLOOR:
+    return LoongArchISD::FTINTRM;
+  case ISD::FCEIL:
+    return LoongArchISD::FTINTRP;
+  case ISD::FROUNDEVEN:
+    return LoongArchISD::FTINTRNE;
+  case ISD::FRINT:
+    return LoongArchISD::FTINT_CURRENT;
+  default:
+    return std::nullopt;
+  }
+}
+
+// Fold rounding into a scalar FP_TO_SINT or FP_TO_SINT_SAT before the rounding
+// operation can expand to a libcall or an LSX instruction. The generic DAG
+// combiner already removes FTRUNC.
+static SDValue
+performScalarFP_TO_SINTCombine(SDNode *N, SelectionDAG &DAG,
+                               TargetLowering::DAGCombinerInfo &DCI,
+                               const LoongArchSubtarget &Subtarget) {
+  if (!DCI.isBeforeLegalizeOps())
+    return SDValue();
+
+  EVT DstVT = N->getValueType(0);
+  SDValue Src = N->getOperand(0);
+  EVT SrcVT = Src.getValueType();
+  if (!DstVT.isScalarInteger() || (SrcVT != MVT::f32 && SrcVT != MVT::f64) ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(SrcVT))
+    return SDValue();
+
+  // Keep a shared rounding operation; folding would only extend the live range
+  // of its operand.
+  if (!Src.hasOneUse())
+    return SDValue();
+
+  std::optional<unsigned> Opc = getRoundingFTINTOpcode(Src.getOpcode());
+  if (!Opc)
+    return SDValue();
+
+  // Type legalization may promote the result of FP_TO_SINT_SAT while keeping
+  // its original saturation width. Narrower FP_TO_SINT results can use a
+  // 32-bit conversion because out-of-range values are poison.
+  unsigned Width = DstVT.getSizeInBits();
+  if (N->getOpcode() == ISD::FP_TO_SINT_SAT)
+    Width = cast<VTSDNode>(N->getOperand(1))->getVT().getSizeInBits();
+  else
+    Width = std::max(32u, Width);
+  if (Width != 32 &&
+      (Width != 64 || !Subtarget.is64Bit() || !Subtarget.hasBasicD()))
+    return SDValue();
+
+  SDLoc DL(N);
+  MVT IntVT = MVT::getIntegerVT(Width);
+  SDValue Conv = DAG.getNode(*Opc, DL, Width == 32 ? MVT::f32 : MVT::f64,
+                             Src.getOperand(0));
+  if (IntVT == MVT::i32 && DstVT == MVT::i64 && Subtarget.is64Bit())
+    return DAG.getNode(LoongArchISD::MOVFR2GR_S_LA64, DL, DstVT, Conv);
+  return DAG.getSExtOrTrunc(DAG.getBitcast(IntVT, Conv), DL, DstVT);
+}
+
 // Using [X]VFTINTRZ_W_D for double to signed 32-bit integer conversion.
 // For example:
 //   v4i32 = fp_to_sint (concat_vectors v2f64, v2f64)
@@ -10282,8 +10361,13 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::UINT_TO_FP:
     return performUINT_TO_FPCombine(N, DAG, DCI, Subtarget);
   case ISD::FP_TO_SINT:
+    if (!N->getValueType(0).isVector())
+      return performScalarFP_TO_SINTCombine(N, DAG, DCI, Subtarget);
+    [[fallthrough]];
   case ISD::FP_TO_UINT:
     return performFP_TO_INTCombine(N, DAG, DCI, Subtarget);
+  case ISD::FP_TO_SINT_SAT:
+    return performScalarFP_TO_SINTCombine(N, DAG, DCI, Subtarget);
   case LoongArchISD::BITREV_W:
     return performBITREV_WCombine(N, DAG, DCI, Subtarget);
   case LoongArchISD::BR_CC:
