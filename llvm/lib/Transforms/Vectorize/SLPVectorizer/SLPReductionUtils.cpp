@@ -43,6 +43,10 @@ static bool matchRdxBop(Instruction *I, Value *&V0, Value *&V1) {
     return true;
   if (match(I, m_FMinimum(m_Value(V0), m_Value(V1))))
     return true;
+  if (match(I, m_FMinimumNum(m_Value(V0), m_Value(V1))))
+    return true;
+  if (match(I, m_FMaximumNum(m_Value(V0), m_Value(V1))))
+    return true;
   if (match(I, m_Intrinsic<Intrinsic::smax>(m_Value(V0), m_Value(V1))))
     return true;
   if (match(I, m_Intrinsic<Intrinsic::smin>(m_Value(V0), m_Value(V1))))
@@ -343,6 +347,10 @@ RecurKind getRdxKind(Value *V) {
     return RecurKind::FMaximum;
   if (match(I, m_FMinimum(m_Value(), m_Value())))
     return RecurKind::FMinimum;
+  if (match(I, m_FMaximumNum(m_Value(), m_Value())))
+    return RecurKind::FMaximumNum;
+  if (match(I, m_FMinimumNum(m_Value(), m_Value())))
+    return RecurKind::FMinimumNum;
   // TODO: remove several special-case paths that deal with selects.
   if (match(I, m_SMax(m_Value(), m_Value())))
     return RecurKind::SMax;
