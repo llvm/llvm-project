@@ -79,6 +79,59 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<!llvm.ptr, dense<
     cuf.data_transfer %hc to %dst transfer_kind(host_device) : !fir.ref<!fir.char<1,3>>, !fir.box<!fir.char<1,?>>
     return
   }
+
+  // Transfers of characters without a descriptor.
+
+  // A scalar assigned to an array.
+  func.func @_QPscalar_to_array(%arg0: !fir.ref<!fir.array<4x!fir.char<1,3>>> {cuf.data_attr = #cuf.cuda<device>, fir.bindc_name = "e"}, %arg1: !fir.ref<!fir.char<1,3>> {fir.bindc_name = "s"}) {
+    %scope = fir.dummy_scope : !fir.dscope
+    %c3 = arith.constant 3 : index
+    %c4 = arith.constant 4 : index
+    %shape = fir.shape %c4 : (index) -> !fir.shape<1>
+    %e = fir.declare %arg0(%shape) typeparams %c3 dummy_scope %scope arg 1 uniq_name("_QFscalar_to_arrayEe") data_attr(#cuf.cuda<device>) : (!fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    %s = fir.declare %arg1 typeparams %c3 dummy_scope %scope arg 2 uniq_name("_QFscalar_to_arrayEs") : (!fir.ref<!fir.char<1,3>>, index, !fir.dscope) -> !fir.ref<!fir.char<1,3>>
+    cuf.data_transfer %s to %e transfer_kind(host_device) : !fir.ref<!fir.char<1,3>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    return
+  }
+
+  // Different lengths.
+  func.func @_QPdifferent_length(%arg0: !fir.ref<!fir.array<4x!fir.char<1,3>>> {cuf.data_attr = #cuf.cuda<device>, fir.bindc_name = "e"}, %arg1: !fir.ref<!fir.array<4x!fir.char<1,5>>> {fir.bindc_name = "w"}) {
+    %scope = fir.dummy_scope : !fir.dscope
+    %c3 = arith.constant 3 : index
+    %c5 = arith.constant 5 : index
+    %c4 = arith.constant 4 : index
+    %shape = fir.shape %c4 : (index) -> !fir.shape<1>
+    %e = fir.declare %arg0(%shape) typeparams %c3 dummy_scope %scope arg 1 uniq_name("_QFdifferent_lengthEe") data_attr(#cuf.cuda<device>) : (!fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    %w = fir.declare %arg1(%shape) typeparams %c5 dummy_scope %scope arg 2 uniq_name("_QFdifferent_lengthEw") : (!fir.ref<!fir.array<4x!fir.char<1,5>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,5>>>
+    cuf.data_transfer %w to %e transfer_kind(host_device) : !fir.ref<!fir.array<4x!fir.char<1,5>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    return
+  }
+
+  // Runtime lengths.
+  func.func @_QPdynamic_length(%arg0: !fir.ref<!fir.array<4x!fir.char<1,?>>> {cuf.data_attr = #cuf.cuda<device>, fir.bindc_name = "e"}, %arg1: !fir.ref<!fir.array<4x!fir.char<1,?>>> {fir.bindc_name = "h"}, %le: index, %lh: index) {
+    %scope = fir.dummy_scope : !fir.dscope
+    %c4 = arith.constant 4 : index
+    %shape = fir.shape %c4 : (index) -> !fir.shape<1>
+    %e = fir.declare %arg0(%shape) typeparams %le dummy_scope %scope arg 1 uniq_name("_QFdynamic_lengthEe") data_attr(#cuf.cuda<device>) : (!fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,?>>>
+    %h = fir.declare %arg1(%shape) typeparams %lh dummy_scope %scope arg 2 uniq_name("_QFdynamic_lengthEh") : (!fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,?>>>
+    cuf.data_transfer %h to %e, %shape : !fir.shape<1> transfer_kind(host_device) : !fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.ref<!fir.array<4x!fir.char<1,?>>>
+    return
+  }
+
+  // Same type on both sides: the bytes are copied, sized with the length.
+  func.func @_QPsame_type(%arg0: !fir.ref<!fir.array<4x!fir.char<1,3>>> {cuf.data_attr = #cuf.cuda<device>, fir.bindc_name = "e"}, %arg1: !fir.ref<!fir.array<4x!fir.char<1,3>>> {fir.bindc_name = "h"}, %arg2: !fir.ref<!fir.char<1,3>> {cuf.data_attr = #cuf.cuda<device>, fir.bindc_name = "dc"}, %arg3: !fir.ref<!fir.char<1,3>> {fir.bindc_name = "hc"}) {
+    %scope = fir.dummy_scope : !fir.dscope
+    %c3 = arith.constant 3 : index
+    %c4 = arith.constant 4 : index
+    %shape = fir.shape %c4 : (index) -> !fir.shape<1>
+    %e = fir.declare %arg0(%shape) typeparams %c3 dummy_scope %scope arg 1 uniq_name("_QFsame_typeEe") data_attr(#cuf.cuda<device>) : (!fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    %h = fir.declare %arg1(%shape) typeparams %c3 dummy_scope %scope arg 2 uniq_name("_QFsame_typeEh") : (!fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>, index, !fir.dscope) -> !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    %dc = fir.declare %arg2 typeparams %c3 dummy_scope %scope arg 3 uniq_name("_QFsame_typeEdc") data_attr(#cuf.cuda<device>) : (!fir.ref<!fir.char<1,3>>, index, !fir.dscope) -> !fir.ref<!fir.char<1,3>>
+    %hc = fir.declare %arg3 typeparams %c3 dummy_scope %scope arg 4 uniq_name("_QFsame_typeEhc") : (!fir.ref<!fir.char<1,3>>, index, !fir.dscope) -> !fir.ref<!fir.char<1,3>>
+    cuf.data_transfer %h to %e transfer_kind(host_device) : !fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+    cuf.data_transfer %dc to %hc transfer_kind(device_host) : !fir.ref<!fir.char<1,3>>, !fir.ref<!fir.char<1,3>>
+    return
+  }
 }
 
 // CHECK-LABEL: func.func @_QPs(
@@ -124,3 +177,29 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<!llvm.ptr, dense<
 // CHECK:         fir.store %[[SRC]] to %{{.*}} : !fir.ref<!fir.box<!fir.char<1,3>>>
 // CHECK:         fir.store %[[DST]] to %{{.*}} : !fir.ref<!fir.box<!fir.char<1,?>>>
 // CHECK:         fir.call @_FortranACUFDataTransferDescDesc(
+
+// CHECK-LABEL: func.func @_QPscalar_to_array(
+// CHECK:         %[[E:.*]] = fir.declare %{{.*}}(%[[SHAPE:.*]]) typeparams %{{.*}} uniq_name("_QFscalar_to_arrayEe")
+// CHECK:         %[[S:.*]] = fir.declare %{{.*}} uniq_name("_QFscalar_to_arrayEs")
+// CHECK:         %[[SRC:.*]] = fir.embox %[[S]] : (!fir.ref<!fir.char<1,3>>) -> !fir.box<!fir.char<1,3>>
+// CHECK:         %[[DST:.*]] = fir.embox %[[E]](%[[SHAPE]]) : (!fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>) -> !fir.box<!fir.array<4x!fir.char<1,3>>>
+// CHECK:         fir.call @_FortranACUFDataTransferDescDescNoRealloc(
+// CHECK-NOT:     _FortranACUFDataTransferPtrPtr
+
+// CHECK-LABEL: func.func @_QPdifferent_length(
+// CHECK:         fir.embox %{{.*}}(%{{.*}}) : (!fir.ref<!fir.array<4x!fir.char<1,5>>>, !fir.shape<1>) -> !fir.box<!fir.array<4x!fir.char<1,5>>>
+// CHECK:         fir.embox %{{.*}}(%{{.*}}) : (!fir.ref<!fir.array<4x!fir.char<1,3>>>, !fir.shape<1>) -> !fir.box<!fir.array<4x!fir.char<1,3>>>
+// CHECK:         fir.call @_FortranACUFDataTransferDescDescNoRealloc(
+// CHECK-NOT:     _FortranACUFDataTransferPtrPtr
+
+// CHECK-LABEL: func.func @_QPdynamic_length(
+// CHECK-SAME:    %{{.*}}: !fir.ref<!fir.array<4x!fir.char<1,?>>> {{.*}}, %{{.*}}: !fir.ref<!fir.array<4x!fir.char<1,?>>> {{.*}}, %[[LE:.*]]: index, %[[LH:.*]]: index)
+// CHECK:         fir.embox %{{.*}}(%{{.*}}) typeparams %[[LH]] : (!fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.shape<1>, index) -> !fir.box<!fir.array<4x!fir.char<1,?>>>
+// CHECK:         fir.embox %{{.*}}(%{{.*}}) typeparams %[[LE]] : (!fir.ref<!fir.array<4x!fir.char<1,?>>>, !fir.shape<1>, index) -> !fir.box<!fir.array<4x!fir.char<1,?>>>
+// CHECK:         fir.call @_FortranACUFDataTransferDescDescNoRealloc(
+// CHECK-NOT:     _FortranACUFDataTransferPtrPtr
+
+// CHECK-LABEL: func.func @_QPsame_type(
+// CHECK:         %[[BYTES:.*]] = arith.muli %c4_i64{{.*}}, %c3_i64{{.*}} : i64
+// CHECK:         fir.call @_FortranACUFDataTransferPtrPtr(%{{.*}}, %{{.*}}, %[[BYTES]], %{{.*}}, %{{.*}}, %{{.*}})
+// CHECK:         fir.call @_FortranACUFDataTransferPtrPtr(%{{.*}}, %{{.*}}, %c3_i64{{.*}}, %{{.*}}, %{{.*}}, %{{.*}})

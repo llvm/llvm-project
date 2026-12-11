@@ -125,6 +125,9 @@ void setDeviceAllocationPolicy(mlir::Operation *func);
 void genPointerSync(mlir::Location loc, const mlir::Value box,
                     fir::FirOpBuilder &builder);
 
+/// Return the size in bytes of an element of \p type, an intrinsic type or an
+/// array of one. A CHARACTER element is sized with its length. Return 0 when
+/// the size is not known at compile time.
 int computeElementByteSize(mlir::Location loc, mlir::Type type,
                            fir::KindMapping &kindMap,
                            bool emitErrorOnFailure = true);

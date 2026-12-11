@@ -1091,7 +1091,9 @@ ChangeStatus Attributor::updateAttrMap(const IRPosition &IRP,
 
   Value *AttrListAnchor = IRP.getAttrListAnchor();
   auto Iter = AttrsMap.find(AttrListAnchor);
-  AttributeList AL = Iter != AttrsMap.end() ? Iter->second : IRP.getAttrList();
+  AttributeList AL = Iter != AttrsMap.end()
+                         ? Iter->second
+                         : IRPosition::getAttrList(*AttrListAnchor);
 
   auto AttrIdx = IRP.getAttrIdx();
   AttributeSet AS = AL.getAttributes(AttrIdx);

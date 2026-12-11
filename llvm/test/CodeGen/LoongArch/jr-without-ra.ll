@@ -21,7 +21,7 @@ define void @jr_without_ra(ptr %rtwdev, ptr %chan, ptr %h2c, i8 %.pre, i1 %cmp.i
 ; CHECK-NEXT:    st.d $s7, $sp, 16 # 8-byte Folded Spill
 ; CHECK-NEXT:    st.d $s8, $sp, 8 # 8-byte Folded Spill
 ; CHECK-NEXT:    move $s6, $zero
-; CHECK-NEXT:    move $s1, $zero
+; CHECK-NEXT:    move $s0, $zero
 ; CHECK-NEXT:    ld.d $t0, $sp, 184
 ; CHECK-NEXT:    ld.d $t1, $sp, 176
 ; CHECK-NEXT:    ld.d $s2, $sp, 168
@@ -33,7 +33,7 @@ define void @jr_without_ra(ptr %rtwdev, ptr %chan, ptr %h2c, i8 %.pre, i1 %cmp.i
 ; CHECK-NEXT:    ld.d $t7, $sp, 120
 ; CHECK-NEXT:    ld.d $t8, $sp, 112
 ; CHECK-NEXT:    ld.d $fp, $sp, 104
-; CHECK-NEXT:    ld.d $s0, $sp, 96
+; CHECK-NEXT:    ld.d $s1, $sp, 96
 ; CHECK-NEXT:    andi $a4, $a4, 1
 ; CHECK-NEXT:    alsl.d $a6, $a6, $s2, 4
 ; CHECK-NEXT:    pcalau12i $s2, %pc_hi20(.LJTI0_0)
@@ -59,10 +59,10 @@ define void @jr_without_ra(ptr %rtwdev, ptr %chan, ptr %h2c, i8 %.pre, i1 %cmp.i
 ; CHECK-NEXT:    st.b $zero, $t7, 0
 ; CHECK-NEXT:    st.b $s8, $a0, 0
 ; CHECK-NEXT:    ori $s7, $zero, 1
-; CHECK-NEXT:    alsl.d $s8, $s1, $s1, 3
-; CHECK-NEXT:    alsl.d $s1, $s8, $s1, 1
-; CHECK-NEXT:    add.d $s1, $t0, $s1
-; CHECK-NEXT:    ldx.bu $s7, $s1, $s7
+; CHECK-NEXT:    alsl.d $s8, $s0, $s0, 3
+; CHECK-NEXT:    alsl.d $s0, $s8, $s0, 1
+; CHECK-NEXT:    add.d $s0, $t0, $s0
+; CHECK-NEXT:    ldx.bu $s7, $s0, $s7
 ; CHECK-NEXT:    st.b $zero, $t6, 0
 ; CHECK-NEXT:    st.b $s6, $t4, 0
 ; CHECK-NEXT:    st.b $zero, $fp, 0
@@ -70,7 +70,7 @@ define void @jr_without_ra(ptr %rtwdev, ptr %chan, ptr %h2c, i8 %.pre, i1 %cmp.i
 ; CHECK-NEXT:    st.b $zero, $a1, 0
 ; CHECK-NEXT:    st.b $zero, $t3, 0
 ; CHECK-NEXT:    st.b $s7, $a5, 0
-; CHECK-NEXT:    ori $s1, $zero, 1
+; CHECK-NEXT:    ori $s0, $zero, 1
 ; CHECK-NEXT:    move $s6, $a3
 ; CHECK-NEXT:  .LBB0_3: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
@@ -94,7 +94,7 @@ define void @jr_without_ra(ptr %rtwdev, ptr %chan, ptr %h2c, i8 %.pre, i1 %cmp.i
 ; CHECK-NEXT:    # in Loop: Header=BB0_3 Depth=1
 ; CHECK-NEXT:    sll.d $s6, $s4, $s6
 ; CHECK-NEXT:    and $s7, $s6, $s5
-; CHECK-NEXT:    move $s6, $s0
+; CHECK-NEXT:    move $s6, $s1
 ; CHECK-NEXT:    bnez $s7, .LBB0_2
 ; CHECK-NEXT:  .LBB0_8: # %sw.bb9.i.i
 ; CHECK-NEXT:    ld.d $s8, $sp, 8 # 8-byte Folded Reload

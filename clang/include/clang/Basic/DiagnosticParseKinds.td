@@ -1312,6 +1312,10 @@ def err_acc_unexpected_directive
 def err_acc_invalid_directive
     : Error<"invalid OpenACC directive %select{%1|'%1 %2'}0">;
 def err_acc_invalid_clause : Error<"invalid OpenACC clause %0">;
+def warn_acc_prefetch_unimplemented
+    : Warning<"OpenACC 'prefetch' directive not yet implemented, pragma "
+              "ignored">,
+      InGroup<SourceUsesOpenACC>;
 def warn_acc_unsupported_extension_clause
     : Warning<"unsupported OpenACC extension clause %0">,
       InGroup<DiagGroup<"unknown-acc-extension-clause">>;
