@@ -18963,7 +18963,7 @@ static bool isDefinedFreezeLeaf(SDValue V) {
   }
 }
 
-// Can we prove the entire result is defined by proving all operands defined?
+// Return true if defined operands guarantee a fully defined result.
 static bool canProveFreezeOperand(SDValue V, SelectionDAG &DAG) {
   if (V->getNumValues() != 1 || V->hasPoisonGeneratingFlags())
     return false;
