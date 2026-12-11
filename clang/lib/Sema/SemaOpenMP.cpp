@@ -50,7 +50,6 @@
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPVersion.h"
 #include "llvm/IR/Assumptions.h"
-#include "llvm/Support/SaveAndRestore.h"
 #include <limits>
 #include <optional>
 
@@ -7822,7 +7821,7 @@ void SemaOpenMP::ActOnStartOfFunctionDefinitionInOpenMPDeclareVariantScope(
 
     // Don't specialize constexpr/consteval functions with
     // non-constexpr/consteval functions.
-    if (UDecl->isConstexpr() && !IsConstexpr)
+    if (UDecl->isConstexprSpecified() && !IsConstexpr)
       continue;
     if (UDecl->isConsteval() && !IsConsteval)
       continue;
@@ -7894,21 +7893,11 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
                                        MultiExprArg ArgExprs,
                                        SourceLocation RParenLoc,
                                        Expr *ExecConfig) {
-  // An immediate invocation of a consteval function is already wrapped in a
-  // ConstantExpr (and maybe an ExprWithCleanups); look through them and put the
-  // specialized call back underneath so the registered candidate evaluates it.
-  FullExpr *ImmediateInvocation = nullptr;
-  if (auto *ConstE = dyn_cast<ConstantExpr>(Call.get());
-      ConstE && ConstE->isImmediateInvocation()) {
-    ImmediateInvocation = ConstE;
-    if (auto *EWC = dyn_cast<ExprWithCleanups>(ConstE->getSubExpr()))
-      ImmediateInvocation = EWC;
-  }
-
   // The common case is a regular call we do not want to specialize at all. Try
   // to make that case fast by bailing early.
-  CallExpr *CE = dyn_cast<CallExpr>(
-      ImmediateInvocation ? ImmediateInvocation->getSubExpr() : Call.get());
+  auto *BindTemp = dyn_cast<CXXBindTemporaryExpr>(Call.get());
+  CallExpr *CE =
+      dyn_cast<CallExpr>(BindTemp ? BindTemp->getSubExpr() : Call.get());
   if (!CE)
     return Call;
 
@@ -8009,13 +7998,6 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
       // defined range" we allow.
       Sema::TentativeAnalysisScope Trap(SemaRef);
 
-      // The variant call is part of the base's immediate invocation; do not
-      // register it as a candidate of its own.
-      llvm::SaveAndRestore NoNestedImmediateInvocation(
-          SemaRef.RebuildingImmediateInvocation,
-          SemaRef.RebuildingImmediateInvocation ||
-              ImmediateInvocation != nullptr);
-
       if (auto *SpecializedMethod = dyn_cast<CXXMethodDecl>(BestDecl)) {
         auto *MemberCall = dyn_cast<CXXMemberCallExpr>(CE);
         BestExpr = MemberExpr::CreateImplicit(
@@ -8026,14 +8008,20 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
       NewCall = SemaRef.BuildCallExpr(Scope, BestExpr, LParenLoc, ArgExprs,
                                       RParenLoc, ExecConfig);
       if (NewCall.isUsable()) {
-        if (CallExpr *NCE = dyn_cast<CallExpr>(NewCall.get())) {
+        Expr *NewCallE = NewCall.get();
+        if (BindTemp)
+          if (auto *NewBind = dyn_cast<CXXBindTemporaryExpr>(NewCallE))
+            NewCallE = NewBind->getSubExpr();
+        if (CallExpr *NCE = dyn_cast<CallExpr>(NewCallE)) {
           FunctionDecl *NewCalleeFnDecl = NCE->getDirectCallee();
           QualType NewType = getASTContext().mergeFunctionTypes(
               CalleeFnType, NewCalleeFnDecl->getType(),
               /*OfBlockPointer=*/false,
               /*Unqualified=*/false, /*AllowCXX=*/true);
-          if (!NewType.isNull())
+          if (!NewType.isNull()) {
+            NewCall = NewCallE;
             break;
+          }
           // Don't use the call if the function type was not compatible.
           NewCall = nullptr;
         }
@@ -8048,9 +8036,9 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
     return Call;
   Expr *Specialized =
       PseudoObjectExpr::Create(getASTContext(), CE, {NewCall.get()}, 0);
-  if (!ImmediateInvocation)
+  if (!BindTemp)
     return Specialized;
-  ImmediateInvocation->setSubExpr(Specialized);
+  BindTemp->setSubExpr(Specialized);
   return Call;
 }
 

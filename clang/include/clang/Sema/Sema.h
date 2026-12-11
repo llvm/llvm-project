@@ -8441,6 +8441,10 @@ public:
   /// functions aren't tracked when this is set.
   bool RebuildingImmediateInvocation = false;
 
+  /// Non-null during ActOnCallExpr under OpenMP so CheckForImmediateInvocation
+  /// defers wrapping declare-variant calls until after ActOnOpenMPCall.
+  FunctionDecl **DeferredOpenMPImmediateCallee = nullptr;
+
   bool isAlwaysConstantEvaluatedContext() const {
     const ExpressionEvaluationContextRecord &Ctx = currentEvaluationContext();
     return (Ctx.isConstantEvaluated() || isConstantEvaluatedOverride) &&

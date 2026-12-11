@@ -1057,21 +1057,28 @@ static void checkUndefinedButUsed(Sema &S) {
     bool IsImplicitBase = false;
     if (const auto *BaseD = dyn_cast<FunctionDecl>(VD);
         BaseD && S.getLangOpts().OpenMP) {
-      auto *DVAttr = BaseD->getAttr<OMPDeclareVariantAttr>();
-      if (DVAttr && !DVAttr->getTraitInfo().isExtensionActive(
-                        llvm::omp::TraitProperty::
-                            implementation_extension_disable_implicit_base)) {
-        const auto *Func = cast<FunctionDecl>(
-            cast<DeclRefExpr>(DVAttr->getVariantFuncRef())->getDecl());
-        const Decl *Base = BaseD;
-        if (const FunctionTemplateDecl *FTD = BaseD->getPrimaryTemplate())
-          Base = FTD;
-        IsImplicitBase = Base->isImplicit() &&
-                         Func->getIdentifier()->isMangledOpenMPVariantName();
+      const Decl *Base = BaseD->getPrimaryTemplate();
+      if (!Base)
+        Base = BaseD;
+      if (Base->isImplicit()) {
+        IsImplicitBase = llvm::any_of(
+            BaseD->specific_attrs<OMPDeclareVariantAttr>(),
+            [](OMPDeclareVariantAttr *DVAttr) {
+              if (DVAttr->getTraitInfo().isExtensionActive(
+                      llvm::omp::TraitProperty::
+                          implementation_extension_disable_implicit_base))
+                return false;
+              const auto *Func = cast<FunctionDecl>(
+                  cast<DeclRefExpr>(DVAttr->getVariantFuncRef())->getDecl());
+              const IdentifierInfo *II = Func->getIdentifier();
+              return II && II->isMangledOpenMPVariantName();
+            });
       }
     }
 
-    if (S.isExternalWithNoLinkageType(VD)) {
+    if (IsImplicitBase) {
+      continue;
+    } else if (S.isExternalWithNoLinkageType(VD)) {
       // C++ [basic.link]p8:
       //   A type without linkage shall not be used as the type of a variable
       //   or function with external linkage unless
@@ -1084,9 +1091,7 @@ static void checkUndefinedButUsed(Sema &S) {
       S.Diag(VD->getLocation(), isExternallyVisible(VD->getType()->getLinkage())
                                     ? diag::ext_undefined_internal_type
                                     : diag::err_undefined_internal_type)
-        << isa<VarDecl>(VD) << VD;
-    } else if (IsImplicitBase) {
-      continue;
+          << isa<VarDecl>(VD) << VD;
     } else if (!VD->isExternallyVisible()) {
       // FIXME: We can promote this to an error. The function or variable can't
       // be defined anywhere else, so the program must necessarily violate the

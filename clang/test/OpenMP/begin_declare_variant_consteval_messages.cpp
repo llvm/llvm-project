@@ -28,6 +28,7 @@ void baz() {
 } // namespace control
 
 consteval int declared_before();
+int plain_before();
 
 // GH231182: the region is intentionally not closed.
 #pragma omp begin declare variant match(implementation = {vendor(llvm)})
@@ -68,6 +69,12 @@ void test() {
 } // namespace nested
 
 consteval int declared_before() { return 2; }
+consteval int plain_before() { int *p = new int(1); return *p; } // expected-note {{allocation performed here was not deallocated}}
+
+namespace mixed {
+consteval int k(int x) { return x; }
+int g() { return k(plain_before()); } // expected-error {{call to consteval function 'mixed::k' is not a constant expression}}
+} // namespace mixed
 
 namespace valid {
 consteval int f() { return 1; }
@@ -81,6 +88,13 @@ struct D {
 consteval int get(const D &d) { return d.v; }
 int cleanups() { return get(D{3}); }
 
+struct L {
+  int v;
+  constexpr ~L() {}
+};
+consteval L mkl() { return {2}; }
+int class_ret() { return mkl().v; }
+
 int with_default(int x = f()) { return x; }
 struct N {
   int v = f();
@@ -91,7 +105,7 @@ int unevaluated() { return sizeof(decltype(f())) + noexcept(f()); }
 } // namespace valid
 
 #if __cplusplus >= 202302L
-namespace if_consteval {
+namespace cxx23 {
 consteval int f() { return 1; }
 constexpr int g() {
   if consteval {
@@ -101,5 +115,6 @@ constexpr int g() {
   }
 }
 static_assert(g() == 1);
-} // namespace if_consteval
+int (*p)() = +[] { return f(); };
+} // namespace cxx23
 #endif

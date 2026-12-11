@@ -7034,9 +7034,15 @@ static void DiagnosedUnqualifiedCallsToStdFunctions(Sema &S,
 ExprResult Sema::ActOnCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
                                MultiExprArg ArgExprs, SourceLocation RParenLoc,
                                Expr *ExecConfig) {
-  ExprResult Call =
-      BuildCallExpr(Scope, Fn, LParenLoc, ArgExprs, RParenLoc, ExecConfig,
-                    /*IsExecConfig=*/false, /*AllowRecovery=*/true);
+  FunctionDecl *DeferredImmediateCallee = nullptr;
+  ExprResult Call;
+  {
+    llvm::SaveAndRestore DeferII(DeferredOpenMPImmediateCallee,
+                                 LangOpts.OpenMP ? &DeferredImmediateCallee
+                                                 : nullptr);
+    Call = BuildCallExpr(Scope, Fn, LParenLoc, ArgExprs, RParenLoc, ExecConfig,
+                         /*IsExecConfig=*/false, /*AllowRecovery=*/true);
+  }
   if (Call.isInvalid())
     return Call;
 
@@ -7048,9 +7054,19 @@ ExprResult Sema::ActOnCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
         << ULE->getName();
   }
 
-  if (LangOpts.OpenMP)
+  if (LangOpts.OpenMP) {
+    llvm::SaveAndRestore NoNestedII(RebuildingImmediateInvocation,
+                                    RebuildingImmediateInvocation ||
+                                        DeferredImmediateCallee != nullptr);
     Call = OpenMP().ActOnOpenMPCall(Call, Scope, LParenLoc, ArgExprs, RParenLoc,
                                     ExecConfig);
+  }
+  if (DeferredImmediateCallee) {
+    // Do not defer into an enclosing call's slot (default argument rebuilds).
+    llvm::SaveAndRestore<FunctionDecl **> NoDefer(DeferredOpenMPImmediateCallee,
+                                                  nullptr);
+    Call = CheckForImmediateInvocation(Call, DeferredImmediateCallee);
+  }
   if (LangOpts.CPlusPlus) {
     if (const auto *CE = dyn_cast<CallExpr>(Call.get()))
       DiagnosedUnqualifiedCallsToStdFunctions(*this, CE);
@@ -19008,14 +19024,16 @@ void Sema::MarkExpressionAsImmediateEscalating(Expr *E) {
          ExprEvalContexts.back().InImmediateEscalatingFunctionContext &&
          "Cannot mark an immediate escalating expression outside of an "
          "immediate escalating context");
-  if (auto *Call = dyn_cast<CallExpr>(E->IgnoreImplicit());
-      Call && Call->getCallee()) {
+  Expr *Inner = E->IgnoreImplicit();
+  if (auto *POE = dyn_cast<PseudoObjectExpr>(Inner))
+    Inner = POE->getSyntacticForm()->IgnoreImplicit();
+  if (auto *Call = dyn_cast<CallExpr>(Inner); Call && Call->getCallee()) {
     if (auto *DeclRef =
             dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreImplicit()))
       DeclRef->setIsImmediateEscalating(true);
-  } else if (auto *Ctr = dyn_cast<CXXConstructExpr>(E->IgnoreImplicit())) {
+  } else if (auto *Ctr = dyn_cast<CXXConstructExpr>(Inner)) {
     Ctr->setIsImmediateEscalating(true);
-  } else if (auto *DeclRef = dyn_cast<DeclRefExpr>(E->IgnoreImplicit())) {
+  } else if (auto *DeclRef = dyn_cast<DeclRefExpr>(Inner)) {
     DeclRef->setIsImmediateEscalating(true);
   } else {
     assert(false && "expected an immediately escalating expression");
@@ -19030,12 +19048,21 @@ ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
       isCheckingDefaultArgumentOrInitializer() ||
       RebuildingImmediateInvocation || isImmediateFunctionContext())
     return E;
+  if (DeferredOpenMPImmediateCallee && Decl->hasAttr<OMPDeclareVariantAttr>()) {
+    assert(!*DeferredOpenMPImmediateCallee &&
+           "unexpected nested deferred immediate invocation");
+    *DeferredOpenMPImmediateCallee = Decl;
+    return E;
+  }
 
   /// Opportunistically remove the callee from ReferencesToConsteval if we can.
   /// It's OK if this fails; we'll also remove this in
   /// HandleImmediateInvocations, but catching it here allows us to avoid
   /// walking the AST looking for it in simple cases.
-  if (auto *Call = dyn_cast<CallExpr>(E.get()->IgnoreImplicit()))
+  Expr *Inner = E.get()->IgnoreImplicit();
+  if (auto *POE = dyn_cast<PseudoObjectExpr>(Inner))
+    Inner = POE->getSyntacticForm()->IgnoreImplicit();
+  if (auto *Call = dyn_cast<CallExpr>(Inner))
     if (auto *DeclRef =
             dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreImplicit()))
       ExprEvalContexts.back().ReferenceToConsteval.erase(DeclRef);
@@ -19225,22 +19252,30 @@ static void RemoveNestedImmediateInvocation(
       return E;
     }
 
-    /// An OpenMP 'declare variant' call is rebuilt from its syntactic form, so
-    /// immediate invocations in its dropped semantic form are now covered by
-    /// the enclosing one.
+    /// Call-shaped PseudoObjectExprs (e.g. OpenMP declare variant,
+    /// __builtin_dump_struct) are rebuilt from their syntactic form; drop any
+    /// nested immediate invocations from their semantic form.
     ExprResult TransformPseudoObjectExpr(PseudoObjectExpr *E) {
       if (!isa<CallExpr>(E->getSyntacticForm()))
         return Base::TransformPseudoObjectExpr(E);
+      bool RemovedImmediateSemantic = false;
+      for (Expr *Semantic : E->semantics())
+        if (auto *CE = dyn_cast<ConstantExpr>(Semantic);
+            CE && CE->isImmediateInvocation()) {
+          RemoveImmediateInvocation(CE);
+          RemovedImmediateSemantic = true;
+        }
       ExprResult Res = Base::TransformPseudoObjectExpr(E);
       if (Res.isInvalid())
         return Res;
-      // Nothing was rebuilt; keep the selected variant.
-      if (Res.get() == E->getSyntacticForm())
-        return E;
-      for (Expr *Semantic : E->semantics())
-        if (auto *CE = dyn_cast<ConstantExpr>(Semantic);
-            CE && CE->isImmediateInvocation())
-          RemoveImmediateInvocation(CE);
+      if (Res.get()->IgnoreImplicit() == E->getSyntacticForm()) {
+        if (!RemovedImmediateSemantic)
+          return SemaRef.MaybeBindToTemporary(E);
+        auto *CE = cast<CallExpr>(E->getSyntacticForm());
+        return RebuildCallExpr(CE->getCallee(), CE->getCallee()->getBeginLoc(),
+                               MultiExprArg(CE->getArgs(), CE->getNumArgs()),
+                               CE->getRParenLoc());
+      }
       return Res;
     }
 
