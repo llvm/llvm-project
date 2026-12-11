@@ -5726,13 +5726,41 @@ void DAGTypeLegalizer::ExpandIntRes_CLMUL(SDNode *N, SDValue &Lo, SDValue &Hi) {
 }
 
 void DAGTypeLegalizer::ExpandIntRes_PEXT(SDNode *N, SDValue &Lo, SDValue &Hi) {
-  SDValue Res = TLI.expandPEXT(N, DAG);
-  SplitInteger(Res, Lo, Hi);
+  SDLoc DL(N);
+  SDValue XLo, XHi, MLo, MHi;
+  GetExpandedInteger(N->getOperand(0), XLo, XHi);
+  GetExpandedInteger(N->getOperand(1), MLo, MHi);
+  EVT HalfVT = XLo.getValueType();
+  EVT CondVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), HalfVT);
+  SDValue RLo = DAG.getNode(ISD::PEXT, DL, HalfVT, XLo, MLo);
+  SDValue RHi = DAG.getNode(ISD::PEXT, DL, HalfVT, XHi, MHi);
+  SDValue Count = DAG.getNode(ISD::CTPOP, DL, HalfVT, MLo);
+  SDValue ShiftedRHi = DAG.getNode(ISD::SHL, DL, HalfVT, RHi, Count);
+  SDValue NewRLo = DAG.getNode(ISD::OR, DL, HalfVT, ShiftedRHi, RLo);
+  SDValue Zero = DAG.getConstant(0, DL, HalfVT);
+  SDValue NewRHi = DAG.getNode(ISD::FSHL, DL, HalfVT, Zero, RHi, Count);
+  SDValue BitWidth = DAG.getConstant(HalfVT.getSizeInBits(), DL, HalfVT);
+  SDValue Cond = DAG.getSetCC(DL, CondVT, Count, BitWidth, ISD::SETEQ);
+  Lo = DAG.getSelect(DL, HalfVT, Cond, RLo, NewRLo);
+  Hi = DAG.getSelect(DL, HalfVT, Cond, RHi, NewRHi);
 }
 
 void DAGTypeLegalizer::ExpandIntRes_PDEP(SDNode *N, SDValue &Lo, SDValue &Hi) {
-  SDValue Res = TLI.expandPDEP(N, DAG);
-  SplitInteger(Res, Lo, Hi);
+  SDLoc DL(N);
+  SDValue XLo, XHi, MLo, MHi;
+  GetExpandedInteger(N->getOperand(0), XLo, XHi);
+  GetExpandedInteger(N->getOperand(1), MLo, MHi);
+  EVT HalfVT = XLo.getValueType();
+  EVT CondVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), HalfVT);
+  Lo = DAG.getNode(ISD::PDEP, DL, HalfVT, XLo, MLo);
+  SDValue Count = DAG.getNode(ISD::CTPOP, DL, HalfVT, MLo);
+  SDValue NewXHi = DAG.getNode(ISD::FSHR, DL, HalfVT, XHi, XLo, Count);
+  SDValue BitWidth = DAG.getConstant(HalfVT.getSizeInBits(), DL, HalfVT);
+  SDValue Cond = DAG.getSetCC(DL, CondVT, Count, BitWidth, ISD::SETEQ);
+  SDValue CorrectXHi = DAG.getSelect(DL, HalfVT, Cond, XHi, NewXHi);
+  Hi = DAG.getNode(ISD::PDEP, DL, HalfVT, CorrectXHi, MHi);
 }
 
 void DAGTypeLegalizer::ExpandIntRes_MULH(SDNode *N, SDValue &Lo, SDValue &Hi) {
