@@ -3,18 +3,31 @@
 ## Removing the .debug$S updates the symbol section, _handler1 + 2
 ## move up from 7 & 8 -> 5 & 6
 
-# RUN: yaml2obj %s -o %t.o
-# RUN: llvm-objdump --syms --full-contents %t.o
+# RUN: yaml2obj %s -DSXDATA=0700000008000000 -o %t.o
 # RUN: llvm-objcopy --strip-debug %t.o %t.stripped.o
 # RUN: llvm-objdump --syms --full-contents %t.stripped.o | FileCheck %s
-
 
 # CHECK: [{{ *}}5]{{.*}} _handler1
 # CHECK-NEXT: [{{ *}}6]{{.*}} _handler2
 # CHECK: Contents of section .sxdata:
 # CHECK-NEXT: 0000 05000000 06000000
 
-## TODO: Add Sanity check for strip-uneeded and error-cases
+## The section size must be a multiple of 4, as each entry is a 32-bit index.
+# RUN: yaml2obj %s -DSXDATA=0200000003 -o %t.size.o
+# RUN: not llvm-objcopy --strip-unneeded %t.size.o %t.size.out 2>&1 | \
+# RUN: FileCheck %s -DFILE=%t.size.o --check-prefix=SIZE
+# SIZE: error: '[[FILE]]': section '.sxdata' has invalid size
+
+## Index 9 is out of range of the symbol table
+# RUN: yaml2obj %s -DSXDATA=09000000 -o %t.range.o
+# RUN: not llvm-objcopy --strip-unneeded %t.range.o %t.range.out 2>&1 | \
+# RUN: FileCheck %s -DFILE=%t.range.o -DIDX=9 --check-prefix=INDEX
+
+## Index 5 exists, but is the auxiliary record for sxdata, not a primary symbol
+# RUN: yaml2obj %s -DSXDATA=05000000 -o %t.aux.o
+# RUN: not llvm-objcopy --strip-unneeded %t.aux.o %t.aux.out 2>&1 | \
+# RUN: FileCheck %s -DFILE=%t.aux.o -DIDX=5 --check-prefix=INDEX
+# INDEX: error: '[[FILE]]': .sxdata symbol index [[IDX]] is invalid
 
 --- !COFF
 header:
@@ -32,7 +45,7 @@ sections:
   - Name: .sxdata
     Characteristics: [ IMAGE_SCN_LNK_INFO ]
     Alignment: 4
-    SectionData: '0700000008000000'
+    SectionData: '[[SXDATA]]'
 symbols:
   - Name: '.debug$S'
     Value: 0
