@@ -1340,6 +1340,45 @@ inline SpecificInt_match m_SpecificInt(uint64_t V) {
   return SpecificInt_match(APInt(64, V));
 }
 
+struct BitcastSplatImm_match {
+  APInt IntVal;
+  bool IsBigEndian;
+
+  BitcastSplatImm_match(APInt APV, bool IsBigEndian)
+      : IntVal(std::move(APV)), IsBigEndian(IsBigEndian) {}
+
+  bool match(SDValue N) {
+    if (SpecificInt_match(IntVal).match(N))
+      return true;
+    if (N.getOpcode() != ISD::BITCAST || !N.getValueType().isInteger() ||
+        N.getScalarValueSizeInBits() != IntVal.getBitWidth())
+      return false;
+    auto *BV = dyn_cast<BuildVectorSDNode>(peekThroughBitcasts(N));
+    if (!BV)
+      return false;
+    APInt SplatValue, SplatUndef;
+    unsigned SplatBitSize;
+    bool HasAnyUndefs;
+    return BV->isConstantSplat(SplatValue, SplatUndef, SplatBitSize,
+                               HasAnyUndefs, IntVal.getBitWidth(),
+                               IsBigEndian) &&
+           !HasAnyUndefs && SplatBitSize == IntVal.getBitWidth() &&
+           SplatValue == IntVal;
+  }
+};
+
+/// Match a specific integer constant or constant splat value, also looking
+/// through a bitcast of a constant BUILD_VECTOR whose elements form that splat.
+/// Type legalization produces such bitcasts for splats of an illegal element
+/// type, e.g. a v2i64 splat on a target without legal i64. \p IsBigEndian
+/// gives the order in which the BUILD_VECTOR's elements make up each splat
+/// element. Through a bitcast, the matched value must be an integer vector
+/// whose element width is that of \p V, and no BUILD_VECTOR element may be
+/// undef.
+inline BitcastSplatImm_match m_BitcastSplatImm(APInt V, bool IsBigEndian) {
+  return BitcastSplatImm_match(std::move(V), IsBigEndian);
+}
+
 struct SpecificFP_match {
   APFloat Val;
 
