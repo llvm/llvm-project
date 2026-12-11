@@ -736,7 +736,8 @@ define void @spill_sgpr_with_sgpr_uses() #0 {
 ; GCN-NEXT:    s_xor_b64 s[4:5], s[4:5], s[6:7]
 ; GCN-NEXT:    s_and_b64 vcc, exec, s[4:5]
 ; GCN-NEXT:    s_cbranch_vccnz .LBB3_2
-; GCN-NEXT:  ; %bb.1: ; %bb0
+; GCN-NEXT:    s_branch .LBB3_1
+; GCN-NEXT:  .LBB3_1: ; %bb0
 ; GCN-NEXT:    s_or_saveexec_b64 s[10:11], -1
 ; GCN-NEXT:    buffer_load_dword v254, off, s[0:3], s32 offset:444 ; 4-byte Folded Reload
 ; GCN-NEXT:    s_mov_b64 exec, s[10:11]
@@ -745,6 +746,7 @@ define void @spill_sgpr_with_sgpr_uses() #0 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use s4
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_branch .LBB3_2
 ; GCN-NEXT:  .LBB3_2: ; %ret
 ; GCN-NEXT:    buffer_load_dword v253, off, s[0:3], s32 ; 4-byte Folded Reload
 ; GCN-NEXT:    buffer_load_dword v252, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload

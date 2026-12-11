@@ -894,7 +894,8 @@ define amdgpu_kernel void @atomic_rmw_across_basic_blocks(ptr addrspace(1) %ptr,
 ; GFX1250-NEXT:    s_xor_b32 s0, s0, s1
 ; GFX1250-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
 ; GFX1250-NEXT:    s_cbranch_vccnz .LBB16_2
-; GFX1250-NEXT:  ; %bb.1: ; %then
+; GFX1250-NEXT:    s_branch .LBB16_1
+; GFX1250-NEXT:  .LBB16_1: ; %then
 ; GFX1250-NEXT:    s_or_saveexec_b32 s6, -1
 ; GFX1250-NEXT:    scratch_load_b32 v2, off, off nv ; 4-byte Folded Reload
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
@@ -911,6 +912,7 @@ define amdgpu_kernel void @atomic_rmw_across_basic_blocks(ptr addrspace(1) %ptr,
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    s_branch .LBB16_2
 ; GFX1250-NEXT:  .LBB16_2: ; %exit
 ; GFX1250-NEXT:    s_endpgm
 entry:
@@ -954,6 +956,7 @@ define amdgpu_kernel void @atomic_rmw_in_loop(ptr addrspace(1) %ptr, i32 %n) {
 ; GFX1250-NEXT:    scratch_store_b32 off, v2, off nv ; 4-byte Folded Spill
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s6
+; GFX1250-NEXT:    s_branch .LBB17_1
 ; GFX1250-NEXT:  .LBB17_1: ; %loop
 ; GFX1250-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX1250-NEXT:    s_or_saveexec_b32 s6, -1
@@ -991,7 +994,8 @@ define amdgpu_kernel void @atomic_rmw_in_loop(ptr addrspace(1) %ptr, i32 %n) {
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s6
 ; GFX1250-NEXT:    s_cbranch_scc1 .LBB17_1
-; GFX1250-NEXT:  ; %bb.2: ; %exit
+; GFX1250-NEXT:    s_branch .LBB17_2
+; GFX1250-NEXT:  .LBB17_2: ; %exit
 ; GFX1250-NEXT:    s_endpgm
 entry:
   br label %loop
@@ -1057,7 +1061,8 @@ define amdgpu_kernel void @atomic_rmw_with_branch(ptr addrspace(1) %ptr, i32 %co
 ; GFX1250-NEXT:    s_xor_b32 s0, s0, s1
 ; GFX1250-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
 ; GFX1250-NEXT:    s_cbranch_vccnz .LBB18_2
-; GFX1250-NEXT:  ; %bb.1: ; %bb1
+; GFX1250-NEXT:    s_branch .LBB18_1
+; GFX1250-NEXT:  .LBB18_1: ; %bb1
 ; GFX1250-NEXT:    s_or_saveexec_b32 s6, -1
 ; GFX1250-NEXT:    scratch_load_b32 v2, off, off nv ; 4-byte Folded Reload
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
@@ -1092,6 +1097,7 @@ define amdgpu_kernel void @atomic_rmw_with_branch(ptr addrspace(1) %ptr, i32 %co
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    s_branch .LBB18_3
 ; GFX1250-NEXT:  .LBB18_3: ; %merge
 ; GFX1250-NEXT:    s_or_saveexec_b32 s6, -1
 ; GFX1250-NEXT:    scratch_load_b32 v2, off, off nv ; 4-byte Folded Reload
@@ -1170,7 +1176,8 @@ define amdgpu_kernel void @atomic_rmw_fallthrough(ptr addrspace(1) %ptr) {
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:  ; %bb.1: ; %next
+; GFX1250-NEXT:    s_branch .LBB19_1
+; GFX1250-NEXT:  .LBB19_1: ; %next
 ; GFX1250-NEXT:    s_or_saveexec_b32 s6, -1
 ; GFX1250-NEXT:    scratch_load_b32 v2, off, off nv ; 4-byte Folded Reload
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
