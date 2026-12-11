@@ -1519,39 +1519,29 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
 #    elif defined(__mips__)
 uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
                     int *parent_tidptr, void *newtls, int *child_tidptr) {
-  long long res;
+  register uptr res __asm__("$2");
   if (!fn || !child_stack)
     return -EINVAL;
   CHECK_EQ(0, (uptr)child_stack % 16);
   child_stack = (char *)child_stack - 2 * sizeof(unsigned long long);
   ((unsigned long long *)child_stack)[0] = (uptr)fn;
   ((unsigned long long *)child_stack)[1] = (uptr)arg;
+  register int a0 __asm__("$4") = flags;
+  register uptr a1 __asm__("$5") = (uptr)child_stack;
+  register uptr a2 __asm__("$6") = (uptr)parent_tidptr;
   register void *a3 __asm__("$7") = newtls;
   register int *a4 __asm__("$8") = child_tidptr;
   // We don't have proper CFI directives here because it requires alot of code
   // for very marginal benefits.
+  // $v0 = syscall($v0 = __NR_clone, $a0 = flags, $a1 = child_stack,
+  //               $a2 = parent_tidptr, $a3 = new_tls, $a4 = child_tidptr)
   __asm__ __volatile__(
-      /* $v0 = syscall($v0 = __NR_clone,
-       * $a0 = flags,
-       * $a1 = child_stack,
-       * $a2 = parent_tidptr,
-       * $a3 = new_tls,
-       * $a4 = child_tidptr)
-       */
-      ".cprestore 16;\n"
-      "move $4,%1;\n"
-      "move $5,%2;\n"
-      "move $6,%3;\n"
-      "move $7,%4;\n"
-  /* Store the fifth argument on stack
-   * if we are using 32-bit abi.
-   */
-#      if SANITIZER_WORDSIZE == 32
-      "lw %5,16($29);\n"
-#      else
-      "move $8,%5;\n"
+#      if _MIPS_SIM == _ABIO32
+      /* o32 passes the fifth argument on the stack. */
+      "addiu $29,$29,-32;\n"
+      "sw %[a4],16($29);\n"
 #      endif
-      "li $2,%6;\n"
+      "li $2,%[nr_clone];\n"
       "syscall;\n"
 
       /* if ($v0 != 0)
@@ -1572,19 +1562,23 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
       "ld $25,0($29);\n"
       "ld $4,8($29);\n"
 #      endif
-      "jal $25;\n"
+      "jalr $25;\n"
 
       /* Call _exit($v0). */
       "move $4,$2;\n"
-      "li $2,%7;\n"
+      "li $2,%[nr_exit];\n"
       "syscall;\n"
 
       /* Return to parent. */
       "1:\n"
-      : "=r"(res)
-      : "r"(flags), "r"(child_stack), "r"(parent_tidptr), "r"(a3), "r"(a4),
-        "i"(__NR_clone), "i"(__NR_exit)
-      : "memory", "$29");
+#      if _MIPS_SIM == _ABIO32
+      "addiu $29,$29,32;\n"
+#      endif
+      : "=r"(res), "+r"(a3), [a4] "+r"(a4)
+      : "r"(a0), "r"(a1),
+        "r"(a2), [nr_clone] "i"(__NR_clone), [nr_exit] "i"(__NR_exit)
+      : "memory", "$1", "$3", "$9", "$10", "$11", "$12", "$13", "$14", "$15",
+        "$24", "$25", "hi", "lo");
   return res;
 }
 #    elif SANITIZER_RISCV64
