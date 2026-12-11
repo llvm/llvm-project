@@ -73,7 +73,7 @@ struct ModuleFileKeyRef {
   /// for other kinds of module files.
   StringRef ImplicitModulePathSuffix;
 
-  ModuleFileKeyRef(const void *ModuleFile) : Ptr(ModuleFile) {}
+  explicit ModuleFileKeyRef(const void *ModuleFile) : Ptr(ModuleFile) {}
 
   ModuleFileKeyRef(const void *ModuleCacheDir, StringRef PathSuffix)
       : Ptr(ModuleCacheDir), ImplicitModulePathSuffix(PathSuffix) {}
@@ -109,8 +109,6 @@ class ModuleFileKey {
   friend ModuleFileKeyRef;
 
 public:
-  ModuleFileKey(const void *ModuleFile) : Ptr(ModuleFile) {}
-
   ModuleFileKey(const void *ModuleCacheDir, StringRef PathSuffix)
       : Ptr(ModuleCacheDir), ImplicitModulePathSuffix(PathSuffix) {}
 
