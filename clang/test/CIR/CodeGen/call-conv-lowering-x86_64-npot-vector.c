@@ -3,17 +3,17 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx -fclangir -emit-cir %s -o %t-avx.cir
 // RUN: FileCheck --check-prefixes=CIR,CIR-AVX --input-file=%t-avx.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR,NOAVX,NOAVX512 --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,NOAVX,NOAVX512 --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG,NOAVX,NOAVX512 --input-file=%t.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,NOAVX,NOAVX512 --input-file=%t.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx -fclangir -emit-llvm %s -o %t-cir-avx.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR,AVX,NOAVX512 --input-file=%t-cir-avx.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,NOAVX512 --input-file=%t-cir-avx.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx -emit-llvm %s -o %t-avx.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG,AVX,NOAVX512 --input-file=%t-avx.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,NOAVX512 --input-file=%t-avx.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx512f -fclangir -emit-llvm %s -o %t-cir-avx512.ll
-// RUN: FileCheck --check-prefixes=LLVM,LLVMCIR,AVX,AVX512 --input-file=%t-cir-avx512.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,AVX512 --input-file=%t-cir-avx512.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -target-feature +avx512f -emit-llvm %s -o %t-avx512.ll
-// RUN: FileCheck --check-prefixes=LLVM,OGCG,AVX,AVX512 --input-file=%t-avx512.ll %s
+// RUN: FileCheck --check-prefixes=LLVM,AVX,AVX512 --input-file=%t-avx512.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -menable-no-nans -menable-no-infs -fclangir -emit-llvm %s -o %t-cir-finite.ll
 // RUN: FileCheck --check-prefix=FINITE --input-file=%t-cir-finite.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -menable-no-nans -menable-no-infs -emit-llvm %s -o %t-finite.ll
@@ -42,13 +42,11 @@ struct T { f3 v[4]; int x; };
 int member_after_vec3_array(struct T *t) { return t->x; }
 
 // CIR-DAG: !rec_T = !cir.struct<"T" {data !cir.array<!cir.vector<3 x !cir.float> x 4>, data !s32i}>
-// LLVM-DAG: %struct.T = type { [4 x <3 x float>], i32 }
 
 struct N { struct S s; float y; };
 float member_after_nested(struct N *n) { return n->y; }
 
 // CIR-DAG: !rec_N = !cir.struct<"N" {data !rec_S, data !cir.float}>
-// LLVM-DAG: %struct.N = type { %struct.S, float }
 
 // A union holding one is 16 bytes, and between two variants of the same
 // alignment and alloc size the first is the storage.
@@ -68,13 +66,13 @@ union UF uf;
 // CIR-LABEL: cir.func{{.*}} @member_after_nested(
 // CIR: cir.get_member %{{.+}}[1] {name = "y"} : !cir.ptr<!rec_N> -> !cir.ptr<!cir.float>
 // LLVM-LABEL: define dso_local float @member_after_vec3(
-// LLVM: getelementptr inbounds nuw %struct.S, ptr %{{.+}}, i32 0, i32 1
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.+}}, i64 16
 // LLVM-NEXT: load float, ptr %{{.+}}, align 16
 // LLVM-LABEL: define dso_local i32 @member_after_vec3_array(
-// LLVM: getelementptr inbounds nuw %struct.T, ptr %{{.+}}, i32 0, i32 1
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.+}}, i64 64
 // LLVM-NEXT: load i32, ptr %{{.+}}, align 16
 // LLVM-LABEL: define dso_local float @member_after_nested(
-// LLVM: getelementptr inbounds nuw %struct.N, ptr %{{.+}}, i32 0, i32 1
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.+}}, i64 32
 // LLVM-NEXT: load float, ptr %{{.+}}, align 16
 
 void copy_S(struct S *a, struct S *b) { *a = *b; }
@@ -262,8 +260,7 @@ f5 va_f5(int n, ...) {
 // CIR-NEXT: cir.ptr_stride %{{[0-9]+}}, %[[STRIDE]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // LLVM-LABEL: define dso_local <5 x float> @va_f5(
 // LLVM: call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
-// LLVMCIR: getelementptr i8, ptr %{{.+}}, i64 32
-// OGCG: getelementptr i8, ptr %{{.+}}, i32 32
+// LLVM: getelementptr i8, ptr %{{.+}}, i64 32
 
 s7 va_s7(int n, ...) {
   __builtin_va_list ap;
@@ -278,8 +275,7 @@ s7 va_s7(int n, ...) {
 // LLVM: icmp ule i32 %{{.+}}, 160
 // LLVM: add i32 %{{.+}}, 16
 // LLVM: call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -16)
-// LLVMCIR: getelementptr i8, ptr %{{.+}}, i64 16
-// OGCG: getelementptr i8, ptr %{{.+}}, i32 16
+// LLVM: getelementptr i8, ptr %{{.+}}, i64 16
 // LLVM: load <7 x i16>, ptr %{{.+}}, align 16
 
 // Pointer subtraction divides by the 16- and 4-byte alloc sizes.

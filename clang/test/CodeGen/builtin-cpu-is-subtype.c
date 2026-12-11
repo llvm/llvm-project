@@ -254,3 +254,8 @@ TEST_CPU_IS(lunarlake, "lunarlake")
 // CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
 // CHECK: = icmp eq i32 [[LOAD]], 34
 TEST_CPU_IS(wildcatlake, "wildcatlake")
+
+// CHECK-LABEL: define{{.*}} void @test_razorlake(
+// CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
+// CHECK: = icmp eq i32 [[LOAD]], 39
+TEST_CPU_IS(razorlake, "razorlake")

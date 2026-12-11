@@ -1822,17 +1822,6 @@ defm auto_import : BoolFOption<"auto-import",
 def offload_EQ : CommaJoined<["--"], "offload=">, Flags<[NoXarchOption]>, Alias<offload_targets_EQ>,
   HelpText<"Specify comma-separated list of offloading target triples (CUDA and HIP only)">;
 
-// This flag is only here so we can test the named loops implementation
-// in C++ mode and C language modes before C2y to make sure it actually
-// works; it should be removed once the syntax of the feature is stable
-// enough to backport it to earlier language modes (and to C++ if it ever
-// gets standardised as a C++ feature).
-defm named_loops
-    : BoolFOption<
-          "named-loops", LangOpts<"NamedLoops">, DefaultFalse,
-          PosFlag<SetTrue, [], [CC1Option], "Enable support for named loops">,
-          NegFlag<SetFalse>>;
-
 // C '_Defer' TS
 defm defer_ts : BoolFOption<"defer-ts",
   LangOpts<"DeferTS">, DefaultFalse,
@@ -1980,6 +1969,9 @@ def fprofile_remapping_file_EQ : Joined<["-"], "fprofile-remapping-file=">,
     MetaVarName<"<file>">,
     HelpText<"Use the remappings described in <file> to match the profile data against names in the program">,
     MarshallingInfoString<CodeGenOpts<"ProfileRemappingFile">>;
+def fzos_le_char_mode_EQ : Joined<["-"], "fzos-le-char-mode=">,
+    Group<f_Group>, Visibility<[ClangOption, CC1Option]>, MetaVarName<"<mode>">,
+    HelpText<"Set the default runtime character encoding mode on z/OS: 'ascii' or 'ebcdic'">;
 defm coverage_mapping : BoolFOption<"coverage-mapping",
   CodeGenOpts<"CoverageMapping">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option],
@@ -4582,7 +4574,7 @@ def fpass_plugin_EQ : Joined<["-"], "fpass-plugin=">,
   HelpText<"Load pass plugin from a dynamic shared object file (only with new pass manager).">,
   MarshallingInfoStringVector<CodeGenOpts<"PassPlugins">>;
 def fpass_plugin_arg_EQ : Joined<["-"], "fpass-plugin-arg=">,
-  Group<f_Group>, Visibility<[ClangOption, CC1Option]>,
+  Group<f_Group>, Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
   MetaVarName<"<plugin>,<arg>">, Flags<[NoArgumentUnused]>,
   HelpText<"Pass <arg> to the pass plugin named <plugin>">,
   MarshallingInfoStringVector<CodeGenOpts<"PassPluginArgs">>;
@@ -6734,7 +6726,8 @@ def modd_spreg : Flag<["-"], "modd-spreg">, Group<m_mips_Features_Group>,
   HelpText<"Enable odd single-precision floating point registers">,
   Flags<[HelpHidden]>;
 def mno_odd_spreg : Flag<["-"], "mno-odd-spreg">, Group<m_mips_Features_Group>,
-  HelpText<"Disable odd single-precision floating point registers">,
+  HelpText<"Disable odd single-precision floating point registers, except in "
+           "loads, stores and GPR moves with 32-bit FPRs">,
   Flags<[HelpHidden]>;
 def mrelax_pic_calls : Flag<["-"], "mrelax-pic-calls">,
   Group<m_mips_Features_Group>,
@@ -7474,6 +7467,12 @@ def mnvs : Flag<["-"], "mnvs">, Group<m_hexagon_Features_Group>,
 def mno_nvs : Flag<["-"], "mno-nvs">, Group<m_hexagon_Features_Group>,
   Visibility<[ClangOption, CC1Option]>,
   HelpText<"Disable generation of new-value stores">;
+def maudio : Flag<["-"], "maudio">, Group<m_hexagon_Features_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Enable generation of audio instructions">;
+def mno_audio : Flag<["-"], "mno-audio">, Group<m_hexagon_Features_Group>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Disable generation of audio instructions">;
 def mcabac: Flag<["-"], "mcabac">, Group<m_hexagon_Features_Group>,
   HelpText<"Enable CABAC instructions">;
 def mhexagon_hlx : Flag<["-"], "mhlx">, Group<m_hexagon_Features_Group>,

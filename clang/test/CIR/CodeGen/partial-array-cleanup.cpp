@@ -68,8 +68,8 @@ void test_partial_array_cleanup() {
 
 // LLVM:     define dso_local void @_Z26test_partial_array_cleanupv()
 // LLVM:       %[[ARRAY:.*]] = alloca [4 x %struct.S]
-// LLVM:       %[[BEGIN:.*]] = getelementptr %struct.S, ptr %[[ARRAY]], i32 0
-// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 4
+// LLVM:       %[[BEGIN:.*]] = getelementptr i8, ptr %[[ARRAY]], i64 0
+// LLVM:       %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 4
 // LLVM:       %[[ITER:.*]] = alloca ptr
 // LLVM:       store ptr %[[BEGIN]], ptr %[[ITER]]
 //
@@ -89,7 +89,7 @@ void test_partial_array_cleanup() {
 // LLVM:         to label %[[CTOR_CONT:.*]] unwind label %[[LPAD:.*]]
 //
 // LLVM:     [[CTOR_CONT]]:
-// LLVM:       %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 1
+// LLVM:       %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // LLVM:       store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM:       br label %[[CTOR_LOOP_COND]]
 //
@@ -114,7 +114,7 @@ void test_partial_array_cleanup() {
 //            --- partial dtor loop body ---
 // LLVM:     [[DTOR_BODY]]:
 // LLVM:       %[[DCUR:.*]] = load ptr, ptr %[[ITER]]
-// LLVM:       %[[PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[DCUR]], i64 -1
+// LLVM:       %[[PREV:.*]] = getelementptr inbounds i8, ptr %[[DCUR]], i64 -1
 // LLVM:       store ptr %[[PREV]], ptr %[[ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PREV]])
 // LLVM:       br label %[[DTOR_LOOP_COND]]
@@ -128,8 +128,8 @@ void test_partial_array_cleanup() {
 // OGCG:     define dso_local void @_Z26test_partial_array_cleanupv()
 // OGCG:     [[ENTRY:.*]]:
 // OGCG:       %[[ARRAY:.*]] = alloca [4 x %struct.S]
-// OGCG:       %[[BEGIN:.*]] = getelementptr inbounds [4 x %struct.S], ptr %[[ARRAY]], i32 0, i32 0
-// OGCG:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 4
+// OGCG:       %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARRAY]], i64 0
+// OGCG:       %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 4
 //
 //            --- ctor loop ---
 // OGCG:     [[CTOR_BODY:.*]]:
@@ -138,7 +138,7 @@ void test_partial_array_cleanup() {
 // OGCG:         to label %[[CONT]] unwind label %[[LPAD:.*]]
 //
 // OGCG:     [[CONT]]:
-// OGCG:       %[[NEXT]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 1
+// OGCG:       %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:       %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG:       br i1 %[[DONE]], label %[[CTOR_EXIT:.*]], label %[[CTOR_BODY:.*]]
 //
@@ -152,7 +152,7 @@ void test_partial_array_cleanup() {
 //            --- partial dtor loop ---
 // OGCG:     [[DTOR_LOOP]]:
 // OGCG:       %[[PAST:.*]] = phi ptr [ %[[CUR]], %[[LPAD]] ], [ %[[PREV:.*]], %[[DTOR_LOOP]] ]
-// OGCG:       %[[PREV]] = getelementptr inbounds %struct.S, ptr %[[PAST]], i64 -1
+// OGCG:       %[[PREV]] = getelementptr inbounds i8, ptr %[[PAST]], i64 -1
 // OGCG:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PREV]])
 // OGCG:       %[[DDONE:.*]] = icmp eq ptr %[[PREV]], %[[BEGIN]]
 // OGCG:       br i1 %[[DDONE]], label %[[EH_RESUME]], label %[[DTOR_LOOP]]
@@ -274,7 +274,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //
 //            --- VLA alloca + zero check ---
 // LLVM:       %[[BEGIN:.*]] = alloca %struct.S, i64 %[[N]]
-// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 %[[N]]
+// LLVM:       %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 %[[N]]
 // LLVM:       %[[IS_NONZERO:.*]] = icmp ne i64 %[[N]], 0
 // LLVM:       br i1 %[[IS_NONZERO]], label %[[CTOR_SETUP:.*]], label %[[AFTER_CTOR:.*]]
 //
@@ -299,7 +299,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 // LLVM:         to label %[[CTOR_CONT:.*]] unwind label %[[LPAD:.*]]
 //
 // LLVM:     [[CTOR_CONT]]:
-// LLVM:       %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 1
+// LLVM:       %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // LLVM:       store ptr %[[NEXT]], ptr %[[CTOR_ITER]]
 // LLVM:       br label %[[CTOR_LOOP_COND]]
 //
@@ -324,7 +324,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //            --- partial dtor loop body ---
 // LLVM:     [[PDTOR_BODY]]:
 // LLVM:       %[[PDCUR:.*]] = load ptr, ptr %[[CTOR_ITER]]
-// LLVM:       %[[PPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[PDCUR]], i64 -1
+// LLVM:       %[[PPREV:.*]] = getelementptr inbounds i8, ptr %[[PDCUR]], i64 -1
 // LLVM:       store ptr %[[PPREV]], ptr %[[CTOR_ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PPREV]])
 // LLVM:       br label %[[PDTOR_LOOP_COND]]
@@ -341,7 +341,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //
 //            --- normal dtor setup ---
 // LLVM:     [[AFTER_CTOR]]:
-// LLVM:       %[[LAST:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 %[[N]]
+// LLVM:       %[[LAST:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 %[[N]]
 // LLVM:       %[[DTOR_NE:.*]] = icmp ne ptr %[[LAST]], %[[BEGIN]]
 // LLVM:       br i1 %[[DTOR_NE]], label %[[NDTOR_ENTRY:.*]], label %[[NDTOR_DONE:.*]]
 //
@@ -358,7 +358,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //            --- normal dtor loop body ---
 // LLVM:     [[NDTOR_BODY]]:
 // LLVM:       %[[NDCUR:.*]] = load ptr, ptr %[[DTOR_ITER]]
-// LLVM:       %[[NDPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[NDCUR]], i64 -1
+// LLVM:       %[[NDPREV:.*]] = getelementptr inbounds i8, ptr %[[NDCUR]], i64 -1
 // LLVM:       store ptr %[[NDPREV]], ptr %[[DTOR_ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr{{.*}} %[[NDPREV]])
 // LLVM:       br label %[[NDTOR_LOOP_COND]]
@@ -379,7 +379,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //
 //            --- ctor loop ---
 // OGCG:     [[CTOR_LOOP_ENTRY]]:
-// OGCG:       %[[CTOR_END:.*]] = getelementptr inbounds %struct.S, ptr %[[VLA]], i64 %[[N]]
+// OGCG:       %[[CTOR_END:.*]] = getelementptr inbounds i8, ptr %[[VLA]], i64 %[[N]]
 // OGCG:       br label %[[CTOR_LOOP:.*]]
 //
 // OGCG:     [[CTOR_LOOP]]:
@@ -388,19 +388,19 @@ void test_variable_size_partial_array_cleanup(int n) {
 // OGCG:         to label %[[INVOKE_CONT]] unwind label %[[LPAD:.*]]
 //
 // OGCG:     [[INVOKE_CONT]]:
-// OGCG:       %[[NEXT]] = getelementptr inbounds %struct.S, ptr %[[CUR]], i64 1
+// OGCG:       %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:       %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[CTOR_END]]
 // OGCG:       br i1 %[[DONE]], label %[[CTOR_CONT]], label %[[CTOR_LOOP]]
 //
 //            --- normal dtor ---
 // OGCG:     [[CTOR_CONT]]:
-// OGCG:       %[[DTOR_END:.*]] = getelementptr inbounds %struct.S, ptr %[[VLA]], i64 %[[N]]
+// OGCG:       %[[DTOR_END:.*]] = getelementptr inbounds i8, ptr %[[VLA]], i64 %[[N]]
 // OGCG:       %[[DTOR_ISEMPTY:.*]] = icmp eq ptr %[[VLA]], %[[DTOR_END]]
 // OGCG:       br i1 %[[DTOR_ISEMPTY]], label %[[DTOR_DONE:.*]], label %[[DTOR_LOOP:.*]]
 //
 // OGCG:     [[DTOR_LOOP]]:
 // OGCG:       %[[PAST:.*]] = phi ptr [ %[[DTOR_END]], %[[CTOR_CONT]] ], [ %[[PREV:.*]], %[[DTOR_LOOP]] ]
-// OGCG:       %[[PREV]] = getelementptr inbounds %struct.S, ptr %[[PAST]], i64 -1
+// OGCG:       %[[PREV]] = getelementptr inbounds i8, ptr %[[PAST]], i64 -1
 // OGCG:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PREV]])
 // OGCG:       %[[DDONE:.*]] = icmp eq ptr %[[PREV]], %[[VLA]]
 // OGCG:       br i1 %[[DDONE]], label %[[DTOR_DONE]], label %[[DTOR_LOOP]]
@@ -419,7 +419,7 @@ void test_variable_size_partial_array_cleanup(int n) {
 //            --- partial dtor loop ---
 // OGCG:     [[PDTOR_LOOP]]:
 // OGCG:       %[[PPAST:.*]] = phi ptr [ %[[CUR]], %[[LPAD]] ], [ %[[PPREV:.*]], %[[PDTOR_LOOP]] ]
-// OGCG:       %[[PPREV]] = getelementptr inbounds %struct.S, ptr %[[PPAST]], i64 -1
+// OGCG:       %[[PPREV]] = getelementptr inbounds i8, ptr %[[PPAST]], i64 -1
 // OGCG:       call void @_ZN1SD1Ev(ptr{{.*}} %[[PPREV]])
 // OGCG:       %[[PDDONE:.*]] = icmp eq ptr %[[PPREV]], %[[VLA]]
 // OGCG:       br i1 %[[PDDONE]], label %[[PDTOR_DONE]], label %[[PDTOR_LOOP]]
@@ -508,7 +508,7 @@ void test_multi_dim_vla(int n, int m) {
 //
 //            --- normal dtor ---
 // LLVM:       %[[NM2:.*]] = mul nuw i64 %[[N]], %[[M]]
-// LLVM:       %[[LAST:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 %[[NM2]]
+// LLVM:       %[[LAST:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 %[[NM2]]
 // LLVM:       %[[DTOR_NE:.*]] = icmp ne ptr %[[LAST]], %[[BEGIN]]
 // LLVM:       call void @_ZN1SD1Ev
 // LLVM:       call void @llvm.stackrestore.p0
@@ -630,7 +630,7 @@ void test_vla_of_constant_array(int n) {
 // OGCG:     [[ENTRY:.*]]:
 // OGCG:       %[[N:.*]] = zext i32 %{{.*}} to i64
 // OGCG:       %[[VLA:.*]] = alloca [4 x %struct.S], i64 %[[N]]
-// OGCG:       %[[ARRAY_BEGIN:.*]] = getelementptr inbounds [4 x %struct.S], ptr %[[VLA]], i32 0, i32 0
+// OGCG:       %[[ARRAY_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[VLA]], i64 0
 // OGCG:       %[[TOTAL:.*]] = mul nuw i64 %[[N]], 4
 // OGCG:       %[[ISEMPTY:.*]] = icmp eq i64 %[[TOTAL]], 0
 // OGCG:       br i1 %[[ISEMPTY]], label %[[CTOR_CONT:.*]], label %[[CTOR_LOOP_ENTRY:.*]]
@@ -709,7 +709,7 @@ void test_init_list_partial_array_cleanup() {
 
 // LLVM-LABEL:  define dso_local void @_Z36test_init_list_partial_array_cleanupv()
 // LLVM:       %[[ARRAY:.*]] = alloca [4 x %struct.S]
-// LLVM:       %[[BEGIN:.*]] = getelementptr %struct.S, ptr %[[ARRAY]], i32 0
+// LLVM:       %[[BEGIN:.*]] = getelementptr i8, ptr %[[ARRAY]], i64 0
 // LLVM:       store ptr %[[BEGIN]], ptr %[[END_OF_INIT:.*]]
 //
 //            --- first ctor ---
@@ -718,7 +718,7 @@ void test_init_list_partial_array_cleanup() {
 //
 //            --- second ctor ---
 // LLVM:     [[CONT1]]:
-// LLVM:       %[[SECOND:.*]] = getelementptr inbounds %struct.S, ptr %[[BEGIN]], i64 1
+// LLVM:       %[[SECOND:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 1
 // LLVM:       store ptr %[[SECOND]], ptr %[[END_OF_INIT]]
 // LLVM:       invoke void @_ZN1SC1Ev(ptr {{.*}} %[[SECOND]])
 // LLVM:         to label %{{.*}} unwind label %[[LPAD]]
@@ -728,7 +728,7 @@ void test_init_list_partial_array_cleanup() {
 // LLVM:         to label %[[FILLER_CONT:.*]] unwind label %[[LPAD]]
 //
 // LLVM:     [[FILLER_CONT]]:
-// LLVM:       %[[FNEXT:.*]] = getelementptr inbounds %struct.S, ptr %{{.*}}, i64 1
+// LLVM:       %[[FNEXT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 1
 // LLVM:       store ptr %[[FNEXT]], ptr %[[END_OF_INIT]]
 //
 //            --- landing pad + cleanup guard ---
@@ -751,7 +751,7 @@ void test_init_list_partial_array_cleanup() {
 //
 // LLVM:     [[DTOR_BODY]]:
 // LLVM:       %[[DCUR:.*]] = load ptr, ptr %[[DTOR_ITER]]
-// LLVM:       %[[PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[DCUR]], i64 -1
+// LLVM:       %[[PREV:.*]] = getelementptr inbounds i8, ptr %[[DCUR]], i64 -1
 // LLVM:       store ptr %[[PREV]], ptr %[[DTOR_ITER]]
 // LLVM:       call void @_ZN1SD1Ev(ptr {{.*}} %[[PREV]])
 // LLVM:       br label %[[DTOR_LOOP_COND]]
@@ -773,16 +773,16 @@ void test_init_list_partial_array_cleanup() {
 //
 //            --- second explicit ctor ---
 // OGCG:     [[CONT1]]:
-// OGCG:       %[[EL1:.*]] = getelementptr inbounds %struct.S, ptr %[[ARR]], i64 1
+// OGCG:       %[[EL1:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 1
 // OGCG:       store ptr %[[EL1]], ptr %[[END_OF_INIT]]
 // OGCG:       invoke void @_ZN1SC1Ev(ptr {{.*}} %[[EL1]])
 // OGCG:         to label %[[CONT2:.*]] unwind label %[[LPAD]]
 //
 //            --- filler loop setup ---
 // OGCG:     [[CONT2]]:
-// OGCG:       %[[FILLER_START:.*]] = getelementptr inbounds %struct.S, ptr %[[ARR]], i64 2
+// OGCG:       %[[FILLER_START:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 2
 // OGCG:       store ptr %[[FILLER_START]], ptr %[[END_OF_INIT]]
-// OGCG:       %[[FILLER_END:.*]] = getelementptr inbounds %struct.S, ptr %[[ARR]], i64 4
+// OGCG:       %[[FILLER_END:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 4
 // OGCG:       br label %[[FILLER_BODY:.*]]
 //
 //            --- filler loop body ---
@@ -792,7 +792,7 @@ void test_init_list_partial_array_cleanup() {
 // OGCG:         to label %[[FILLER_CONT]] unwind label %[[LPAD]]
 //
 // OGCG:     [[FILLER_CONT]]:
-// OGCG:       %[[FILLER_NEXT]] = getelementptr inbounds %struct.S, ptr %[[FILLER_CUR]], i64 1
+// OGCG:       %[[FILLER_NEXT]] = getelementptr inbounds i8, ptr %[[FILLER_CUR]], i64 1
 // OGCG:       store ptr %[[FILLER_NEXT]], ptr %[[END_OF_INIT]]
 // OGCG:       %[[FILLER_DONE:.*]] = icmp eq ptr %[[FILLER_NEXT]], %[[FILLER_END]]
 // OGCG:       br i1 %[[FILLER_DONE]], label %{{.*}}, label %[[FILLER_BODY]]
@@ -807,7 +807,7 @@ void test_init_list_partial_array_cleanup() {
 //
 // OGCG:     [[DTOR_LOOP]]:
 // OGCG:       %[[DTOR_PAST:.*]] = phi ptr [ %[[PAD_END]], %[[LPAD]] ], [ %[[DTOR_PREV:.*]], %[[DTOR_LOOP]] ]
-// OGCG:       %[[DTOR_PREV]] = getelementptr inbounds %struct.S, ptr %[[DTOR_PAST]], i64 -1
+// OGCG:       %[[DTOR_PREV]] = getelementptr inbounds i8, ptr %[[DTOR_PAST]], i64 -1
 // OGCG:       call void @_ZN1SD1Ev(ptr {{.*}} %[[DTOR_PREV]])
 // OGCG:       %[[DTOR_CONT:.*]] = icmp eq ptr %[[DTOR_PREV]], %[[ARR]]
 // OGCG:       br i1 %[[DTOR_CONT]], label %[[DTOR_DONE]], label %[[DTOR_LOOP]]
@@ -992,14 +992,14 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // LLVM:      %[[ARR:.*]] = alloca [2 x [2 x %struct.S]]
 //
 //            --- row 0: element 0, element 1 ---
-// LLVM:      %[[ROW0_BEGIN:.*]] = getelementptr [2 x %struct.S], ptr %[[ARR]], i32 0
+// LLVM:      %[[ROW0_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
 // LLVM:      store ptr %[[ROW0_BEGIN]], ptr %[[OUTER_END_A:.*]]
-// LLVM:      %[[ROW0_ELT0:.*]] = getelementptr %struct.S, ptr %[[ROW0_BEGIN]], i32 0
+// LLVM:      %[[ROW0_ELT0:.*]] = getelementptr i8, ptr %[[ROW0_BEGIN]], i64 0
 // LLVM:      store ptr %[[ROW0_ELT0]], ptr %[[ROW0_END_A:.*]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW0_ELT0]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW0_LPAD:.*]]
 //
-// LLVM:      %[[ROW0_ELT1:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW0_ELT0]], i64 1
+// LLVM:      %[[ROW0_ELT1:.*]] = getelementptr inbounds i8, ptr %[[ROW0_ELT0]], i64 1
 // LLVM:      store ptr %[[ROW0_ELT1]], ptr %[[ROW0_END_A]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW0_ELT1]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW0_LPAD]]
@@ -1018,19 +1018,19 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // LLVM:      [[ROW0_DTOR_BODY]]:
 // LLVM:        %[[ROW0_DCUR:.*]] = load ptr, ptr %[[ROW0_ITER]]
-// LLVM:        %[[ROW0_DPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW0_DCUR]], i64 -1
+// LLVM:        %[[ROW0_DPREV:.*]] = getelementptr inbounds i8, ptr %[[ROW0_DCUR]], i64 -1
 // LLVM:        store ptr %[[ROW0_DPREV]], ptr %[[ROW0_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[ROW0_DPREV]])
 //
 //            --- row 1: element 0, element 1 ---
-// LLVM:      %[[ROW1_BEGIN:.*]] = getelementptr inbounds [2 x %struct.S], ptr %[[ROW0_BEGIN]], i64 1
+// LLVM:      %[[ROW1_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ROW0_BEGIN]], i64 2
 // LLVM:      store ptr %[[ROW1_BEGIN]], ptr %[[OUTER_END_A]]
-// LLVM:      %[[ROW1_ELT0:.*]] = getelementptr %struct.S, ptr %[[ROW1_BEGIN]], i32 0
+// LLVM:      %[[ROW1_ELT0:.*]] = getelementptr i8, ptr %[[ROW1_BEGIN]], i64 0
 // LLVM:      store ptr %[[ROW1_ELT0]], ptr %[[ROW1_END_A:.*]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW1_ELT0]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW1_LPAD:.*]]
 //
-// LLVM:      %[[ROW1_ELT1:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW1_ELT0]], i64 1
+// LLVM:      %[[ROW1_ELT1:.*]] = getelementptr inbounds i8, ptr %[[ROW1_ELT0]], i64 1
 // LLVM:      store ptr %[[ROW1_ELT1]], ptr %[[ROW1_END_A]]
 // LLVM:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW1_ELT1]])
 // LLVM:        to label %{{.*}} unwind label %[[ROW1_LPAD]]
@@ -1049,7 +1049,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // LLVM:      [[ROW1_DTOR_BODY]]:
 // LLVM:        %[[ROW1_DCUR:.*]] = load ptr, ptr %[[ROW1_ITER]]
-// LLVM:        %[[ROW1_DPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW1_DCUR]], i64 -1
+// LLVM:        %[[ROW1_DPREV:.*]] = getelementptr inbounds i8, ptr %[[ROW1_DCUR]], i64 -1
 // LLVM:        store ptr %[[ROW1_DPREV]], ptr %[[ROW1_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[ROW1_DPREV]])
 //
@@ -1064,20 +1064,20 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // LLVM:      [[OUTER_DTOR_BODY]]:
 // LLVM:        %[[OUTER_DCUR:.*]] = load ptr, ptr %[[OUTER_ITER]]
-// LLVM:        %[[OUTER_DPREV:.*]] = getelementptr inbounds %struct.S, ptr %[[OUTER_DCUR]], i64 -1
+// LLVM:        %[[OUTER_DPREV:.*]] = getelementptr inbounds i8, ptr %[[OUTER_DCUR]], i64 -1
 // LLVM:        store ptr %[[OUTER_DPREV]], ptr %[[OUTER_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[OUTER_DPREV]])
 // LLVM:        resume { ptr, i32 }
 //
 //            --- normal (non-EH) cleanup: destroys all 4 elements ---
-// LLVM:      %[[FLAT_BEGIN:.*]] = getelementptr %struct.S, ptr %[[ARR]], i32 0
-// LLVM:      %[[FLAT_END:.*]] = getelementptr inbounds %struct.S, ptr %[[FLAT_BEGIN]], i64 4
+// LLVM:      %[[FLAT_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
+// LLVM:      %[[FLAT_END:.*]] = getelementptr inbounds i8, ptr %[[FLAT_BEGIN]], i64 4
 // LLVM:      store ptr %[[FLAT_END]], ptr %[[NORM_ITER:.*]]
 // LLVM:      br label %[[NORM_BODY:.*]]
 //
 // LLVM:      [[NORM_BODY]]:
 // LLVM:        %[[NORM_CUR:.*]] = load ptr, ptr %[[NORM_ITER]]
-// LLVM:        %[[NORM_PREV:.*]] = getelementptr inbounds %struct.S, ptr %[[NORM_CUR]], i64 -1
+// LLVM:        %[[NORM_PREV:.*]] = getelementptr inbounds i8, ptr %[[NORM_CUR]], i64 -1
 // LLVM:        store ptr %[[NORM_PREV]], ptr %[[NORM_ITER]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[NORM_PREV]])
 // LLVM:      ret void
@@ -1093,32 +1093,32 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 // OGCG:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ARR]])
 // OGCG:        to label %{{.*}} unwind label %[[ROW0_LPAD:.*]]
 //
-// OGCG:      %[[ROW0_ELT1:.*]] = getelementptr inbounds %struct.S, ptr %[[ARR]], i64 1
+// OGCG:      %[[ROW0_ELT1:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 1
 // OGCG:      store ptr %[[ROW0_ELT1]], ptr %[[ROW0_END_A]]
 // OGCG:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW0_ELT1]])
 // OGCG:        to label %{{.*}} unwind label %[[ROW0_LPAD]]
 //
 //            --- row 1: element 0, element 1 ---
-// OGCG:      %[[ROW1_BEGIN:.*]] = getelementptr inbounds [2 x %struct.S], ptr %[[ARR]], i64 1
+// OGCG:      %[[ROW1_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 2
 // OGCG:      store ptr %[[ROW1_BEGIN]], ptr %[[OUTER_END_A]]
 // OGCG:      store ptr %[[ROW1_BEGIN]], ptr %[[ROW1_END_A:.*]]
 // OGCG:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW1_BEGIN]])
 // OGCG:        to label %{{.*}} unwind label %[[ROW1_LPAD:.*]]
 //
-// OGCG:      %[[ROW1_ELT1:.*]] = getelementptr inbounds %struct.S, ptr %[[ROW1_BEGIN]], i64 1
+// OGCG:      %[[ROW1_ELT1:.*]] = getelementptr inbounds i8, ptr %[[ROW1_BEGIN]], i64 1
 // OGCG:      store ptr %[[ROW1_ELT1]], ptr %[[ROW1_END_A]]
 // OGCG:      invoke void @_ZN1SC1Ev(ptr {{.*}} %[[ROW1_ELT1]])
 // OGCG:        to label %[[CTOR_DONE:.*]] unwind label %[[ROW1_LPAD]]
 //
 //            --- normal (non-EH) cleanup: destroys all 4 elements ---
 // OGCG:      [[CTOR_DONE]]:
-// OGCG:      %[[FLAT_BEGIN:.*]] = getelementptr inbounds [2 x [2 x %struct.S]], ptr %[[ARR]], i32 0, i32 0, i32 0
-// OGCG:      %[[FLAT_END:.*]] = getelementptr inbounds %struct.S, ptr %[[FLAT_BEGIN]], i64 4
+// OGCG:      %[[FLAT_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// OGCG:      %[[FLAT_END:.*]] = getelementptr inbounds i8, ptr %[[FLAT_BEGIN]], i64 4
 // OGCG:      br label %[[NORM_BODY:.*]]
 //
 // OGCG:      [[NORM_BODY]]:
 // OGCG:      %[[NORM_PAST:.*]] = phi ptr [ %[[FLAT_END]], %[[CTOR_DONE]] ], [ %[[NORM_PREV:.*]], %[[NORM_BODY]] ]
-// OGCG:      %[[NORM_PREV]] = getelementptr inbounds %struct.S, ptr %[[NORM_PAST]], i64 -1
+// OGCG:      %[[NORM_PREV]] = getelementptr inbounds i8, ptr %[[NORM_PAST]], i64 -1
 // OGCG:      call void @_ZN1SD1Ev(ptr {{.*}} %[[NORM_PREV]])
 // OGCG:      %[[NORM_DONE:.*]] = icmp eq ptr %[[NORM_PREV]], %[[FLAT_BEGIN]]
 // OGCG:      br i1 %[[NORM_DONE]], label %{{.*}}, label %[[NORM_BODY]]
@@ -1133,7 +1133,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // OGCG:      [[ROW0_DTOR]]:
 // OGCG:      %[[ROW0_DPAST:.*]] = phi ptr [ %[[ROW0_EH_END]], %[[ROW0_LPAD]] ], [ %[[ROW0_DPREV:.*]], %[[ROW0_DTOR]] ]
-// OGCG:      %[[ROW0_DPREV]] = getelementptr inbounds %struct.S, ptr %[[ROW0_DPAST]], i64 -1
+// OGCG:      %[[ROW0_DPREV]] = getelementptr inbounds i8, ptr %[[ROW0_DPAST]], i64 -1
 // OGCG:      call void @_ZN1SD1Ev(ptr {{.*}} %[[ROW0_DPREV]])
 // OGCG:      %[[ROW0_DDONE:.*]] = icmp eq ptr %[[ROW0_DPREV]], %[[ARR]]
 // OGCG:      br i1 %[[ROW0_DDONE]], label %[[ROW0_EH_DONE]], label %[[ROW0_DTOR]]
@@ -1151,7 +1151,7 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //
 // OGCG:      [[ROW1_DTOR]]:
 // OGCG:      %[[ROW1_DPAST:.*]] = phi ptr [ %[[ROW1_EH_END]], %[[ROW1_LPAD]] ], [ %[[ROW1_DPREV:.*]], %[[ROW1_DTOR]] ]
-// OGCG:      %[[ROW1_DPREV]] = getelementptr inbounds %struct.S, ptr %[[ROW1_DPAST]], i64 -1
+// OGCG:      %[[ROW1_DPREV]] = getelementptr inbounds i8, ptr %[[ROW1_DPAST]], i64 -1
 // OGCG:      call void @_ZN1SD1Ev(ptr {{.*}} %[[ROW1_DPREV]])
 // OGCG:      %[[ROW1_DDONE:.*]] = icmp eq ptr %[[ROW1_DPREV]], %[[ROW1_BEGIN]]
 // OGCG:      br i1 %[[ROW1_DDONE]], label %[[ROW1_EH_DONE]], label %[[ROW1_DTOR]]
@@ -1162,14 +1162,14 @@ void test_multi_dim_init_list_partial_array_cleanup() {
 //            --- Classic-codegen does this in 2 steps/2 loops vs CIR just doing it as 1 loop.
 // OGCG:      [[EHCLEANUP]]:
 // OGCG:      %[[OUTER_EH_END:.*]] = load ptr, ptr %[[OUTER_END_A]]
-// OGCG:      %[[OUTER_EH_BEGIN_BASE:.*]] = getelementptr inbounds [2 x %struct.S], ptr %[[ARR]], i64 0, i64 0
-// OGCG:      %[[OUTER_EH_END_BASE:.*]] = getelementptr inbounds [2 x %struct.S], ptr %[[OUTER_EH_END]], i64 0, i64 0
+// OGCG:      %[[OUTER_EH_BEGIN_BASE:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// OGCG:      %[[OUTER_EH_END_BASE:.*]] = getelementptr inbounds i8, ptr %[[OUTER_EH_END]], i64 0
 // OGCG:      %[[OUTER_EH_EMPTY:.*]] = icmp eq ptr %[[OUTER_EH_BEGIN_BASE]], %[[OUTER_EH_END_BASE]]
 // OGCG:      br i1 %[[OUTER_EH_EMPTY]], label %[[OUTER_EH_DONE:.*]], label %[[OUTER_DTOR:.*]]
 //
 // OGCG:      [[OUTER_DTOR]]:
 // OGCG:      %[[OUTER_DPAST:.*]] = phi ptr [ %[[OUTER_EH_END_BASE]], %[[EHCLEANUP]] ], [ %[[OUTER_DPREV:.*]], %[[OUTER_DTOR]] ]
-// OGCG:      %[[OUTER_DPREV]] = getelementptr inbounds %struct.S, ptr %[[OUTER_DPAST]], i64 -1
+// OGCG:      %[[OUTER_DPREV]] = getelementptr inbounds i8, ptr %[[OUTER_DPAST]], i64 -1
 // OGCG:      call void @_ZN1SD1Ev(ptr {{.*}} %[[OUTER_DPREV]])
 // OGCG:      %[[OUTER_DDONE:.*]] = icmp eq ptr %[[OUTER_DPREV]], %[[OUTER_EH_BEGIN_BASE]]
 // OGCG:      br i1 %[[OUTER_DDONE]], label %[[OUTER_EH_DONE]], label %[[OUTER_DTOR]]
@@ -1301,11 +1301,11 @@ void Temp2InArray() {
 // LLVM: br label %[[DTOR_TMP:.*]]
 //
 // LLVM: [[DTOR_TMP]]:
-// LLVM: %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// LLVM: %[[DTOR_ELT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
 // LLVM: call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 //
 // Array destruction:
-// LLVM: %[[GET_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// LLVM: %[[GET_ELT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
 // LLVM: call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[GET_ELT]])
 
 // OGCG-LABEL: define {{.*}}@_Z12Temp2InArrayv()
@@ -1321,7 +1321,7 @@ void Temp2InArray() {
 // OGCG-NEXT: call void @_ZN5Temp2D1Ev(ptr {{.*}}%[[TMP]])
 
 // Array destruction is before cleanups.
-// OGCG: %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// OGCG: %[[DTOR_ELT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
 // OGCG: call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 
 // OGCG: [[TMP_UNWIND]]:
@@ -1335,7 +1335,7 @@ void Temp2InArray() {
 // OGCG-NEXT: br i1 %[[IS_EMPTY]], label %{{.*}}, label %[[CLEANUP_DTOR:.*]]
 //
 // OGCG: [[CLEANUP_DTOR]]:
-// OGCG: %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// OGCG: %[[DTOR_ELT:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
 // OGCG: call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 
 struct Agg {

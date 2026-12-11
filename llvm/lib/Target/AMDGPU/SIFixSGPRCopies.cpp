@@ -1131,7 +1131,8 @@ void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
                       << " is being turned to v_readfirstlane_b32"
                       << " Score: " << C.second.Score << "\n");
     Register DstReg = MI->getOperand(0).getReg();
-    MRI->constrainRegClass(DstReg, &AMDGPU::SReg_32_XM0RegClass);
+    const TargetRegisterClass *DstRC =
+        MRI->constrainRegClass(DstReg, &AMDGPU::SReg_32_XM0RegClass);
 
     Register SrcReg = MI->getOperand(1).getReg();
     unsigned SubReg = MI->getOperand(1).getSubReg();
@@ -1142,14 +1143,24 @@ void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
       assert(MF.getSubtarget<GCNSubtarget>().useRealTrue16Insts() &&
              "We do not expect to see 16-bit copies from VGPR to SGPR unless "
              "we have 16-bit VGPRs");
-      assert(MRI->getRegClass(DstReg) == &AMDGPU::SReg_32RegClass ||
-             MRI->getRegClass(DstReg) == &AMDGPU::SReg_32_XM0RegClass);
       // There is no V_READFIRSTLANE_B16, so legalize the dst/src reg to 32 bits
-      MRI->setRegClass(DstReg, &AMDGPU::SReg_32_XM0RegClass);
+      Register ReadReg = DstReg;
+      if (!DstRC) {
+        const TargetRegisterClass *ReadRC = TRI->getMatchingSuperRegClass(
+            &AMDGPU::SReg_32_XM0RegClass, MRI->getRegClass(DstReg),
+            AMDGPU::lo16);
+        assert(ReadRC && "VGPR to SGPR copy destination cannot hold lo16");
+        ReadReg = MRI->createVirtualRegister(ReadRC);
+      }
+
       const DebugLoc &DL = MI->getDebugLoc();
       Register VReg32 = TII->buildVGPR32FromLo16(*MBB, MI, DL, SrcReg, SubReg);
-      BuildMI(*MBB, MI, DL, TII->get(AMDGPU::V_READFIRSTLANE_B32), DstReg)
+      BuildMI(*MBB, MI, DL, TII->get(AMDGPU::V_READFIRSTLANE_B32), ReadReg)
           .addReg(VReg32);
+      if (!DstRC) {
+        BuildMI(*MBB, MI, DL, TII->get(AMDGPU::COPY), DstReg)
+            .addReg(ReadReg, {}, AMDGPU::lo16);
+      }
     } else if (SrcSize == 32) {
       const MCInstrDesc &ReadFirstLaneDesc =
           TII->get(AMDGPU::V_READFIRSTLANE_B32);

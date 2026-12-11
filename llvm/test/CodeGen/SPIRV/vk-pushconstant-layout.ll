@@ -23,7 +23,7 @@
 ; CHECK-DAG: OpDecorate %[[#S_S]] Block
 ; CHECK-DAG: OpDecorate %[[#ARR]] ArrayStride 8
 
-; CHECK-DAG: %[[#PTR_PCS:]] = OpTypePointer PushConstant %[[#S_S:]]
+; CHECK-DAG: %[[#PTR_PCS:]] = OpTypePointer PushConstant %[[#S_S]]
 
 @pcs = external hidden addrspace(13) externally_initialized global %struct.S, align 1
 ; CHECK: %[[#PCS:]] = OpVariable %[[#PTR_PCS]] PushConstant

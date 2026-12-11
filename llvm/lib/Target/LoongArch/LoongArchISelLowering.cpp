@@ -26,6 +26,7 @@
 #include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/RuntimeLibcallUtil.h"
+#include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -42,38 +43,6 @@ using namespace llvm;
 #define DEBUG_TYPE "loongarch-isel-lowering"
 
 STATISTIC(NumTailCalls, "Number of tail calls");
-
-enum MaterializeFPImm {
-  NoMaterializeFPImm = 0,
-  MaterializeFPImm2Ins = 2,
-  MaterializeFPImm3Ins = 3,
-  MaterializeFPImm4Ins = 4,
-  MaterializeFPImm5Ins = 5,
-  MaterializeFPImm6Ins = 6
-};
-
-static cl::opt<MaterializeFPImm> MaterializeFPImmInsNum(
-    "loongarch-materialize-float-imm", cl::Hidden,
-    cl::desc("Maximum number of instructions used (including code sequence "
-             "to generate the value and moving the value to FPR) when "
-             "materializing floating-point immediates (default = 3)"),
-    cl::init(MaterializeFPImm3Ins),
-    cl::values(clEnumValN(NoMaterializeFPImm, "0", "Use constant pool"),
-               clEnumValN(MaterializeFPImm2Ins, "2",
-                          "Materialize FP immediate within 2 instructions"),
-               clEnumValN(MaterializeFPImm3Ins, "3",
-                          "Materialize FP immediate within 3 instructions"),
-               clEnumValN(MaterializeFPImm4Ins, "4",
-                          "Materialize FP immediate within 4 instructions"),
-               clEnumValN(MaterializeFPImm5Ins, "5",
-                          "Materialize FP immediate within 5 instructions"),
-               clEnumValN(MaterializeFPImm6Ins, "6",
-                          "Materialize FP immediate within 6 instructions "
-                          "(behaves same as 5 on loongarch64)")));
-
-static cl::opt<bool> ZeroDivCheck("loongarch-check-zero-division", cl::Hidden,
-                                  cl::desc("Trap on integer division by zero."),
-                                  cl::init(false));
 
 LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
                                                  const LoongArchSubtarget &STI)
@@ -176,6 +145,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SRA, MVT::i32, Custom);
     setOperationAction(ISD::SRL, MVT::i32, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::i32, Custom);
+    setOperationAction({ISD::LRINT, ISD::LLRINT}, MVT::i32, Custom);
     setOperationAction(ISD::BITCAST, MVT::i32, Custom);
     setOperationAction(ISD::ROTR, MVT::i32, Custom);
     setOperationAction(ISD::ROTL, MVT::i32, Custom);
@@ -225,6 +195,10 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ConstantFP, MVT::f32, Custom);
     setOperationAction(ISD::SELECT_CC, MVT::f32, Expand);
     setOperationAction(ISD::BR_CC, MVT::f32, Expand);
+    // FTINT_L_S requires D, so LA64 without D keeps the libcall for i64
+    // results. i32 results are handled in ReplaceNodeResults.
+    if (!Subtarget.is64Bit() || Subtarget.hasBasicD())
+      setOperationAction({ISD::LRINT, ISD::LLRINT}, MVT::f32, Custom);
     setOperationAction(ISD::FMA, MVT::f32, Legal);
     setOperationAction(ISD::FMINNUM_IEEE, MVT::f32, Legal);
     setOperationAction(ISD::FMINNUM, MVT::f32, Legal);
@@ -275,6 +249,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ConstantFP, MVT::f64, Custom);
     setOperationAction(ISD::SELECT_CC, MVT::f64, Expand);
     setOperationAction(ISD::BR_CC, MVT::f64, Expand);
+    setOperationAction({ISD::LRINT, ISD::LLRINT}, MVT::f64, Custom);
     setOperationAction(ISD::STRICT_FSETCCS, MVT::f64, Legal);
     setOperationAction(ISD::STRICT_FSETCC, MVT::f64, Legal);
     setOperationAction(ISD::FMA, MVT::f64, Legal);
@@ -643,6 +618,9 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
     return lowerFP_TO_UINT(Op, DAG);
   case ISD::FP_TO_SINT_SAT:
     return lowerFP_TO_SINT_SAT(Op, DAG);
+  case ISD::LRINT:
+  case ISD::LLRINT:
+    return lowerLRINT(Op, DAG);
   case ISD::BITCAST:
     return lowerBITCAST(Op, DAG);
   case ISD::UINT_TO_FP:
@@ -4810,6 +4788,21 @@ SDValue LoongArchTargetLowering::lowerFP_TO_SINT_SAT(SDValue Op,
   return SDValue();
 }
 
+// FTINT_{W,L}_{S,D} round using the current FCSR rounding mode, matching
+// lrint/llrint.
+SDValue LoongArchTargetLowering::lowerLRINT(SDValue Op,
+                                            SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  SDValue Src = Op.getOperand(0);
+
+  assert((VT == MVT::i32 || (VT == MVT::i64 && Subtarget.hasBasicD())) &&
+         "Unexpected custom legalisation");
+  MVT FVT = VT == MVT::i64 ? MVT::f64 : MVT::f32;
+  SDValue Ftint = DAG.getNode(LoongArchISD::FTINT_CURRENT, DL, FVT, Src);
+  return DAG.getBitcast(VT, Ftint);
+}
+
 SDValue LoongArchTargetLowering::lowerFP_TO_UINT(SDValue Op,
                                                  SelectionDAG &DAG) const {
   if (!Subtarget.hasExtLSX())
@@ -6090,6 +6083,20 @@ void LoongArchTargetLowering::ReplaceNodeResults(
     Results.push_back(Res);
     Results.push_back(Chain);
     break;
+  }
+  case ISD::LRINT:
+  case ISD::LLRINT: {
+    assert(VT == MVT::i32 && Subtarget.is64Bit() &&
+           "Unexpected custom legalisation");
+    SDValue Src = N->getOperand(0);
+    EVT SrcVT = Src.getValueType();
+    if (SrcVT == MVT::f16 && Subtarget.hasBasicF())
+      Src = DAG.getNode(ISD::FP_EXTEND, DL, MVT::f32, Src);
+    else if (!isTypeLegal(SrcVT) || (SrcVT != MVT::f32 && SrcVT != MVT::f64))
+      return;
+    SDValue Ftint = DAG.getNode(LoongArchISD::FTINT_CURRENT, DL, MVT::f32, Src);
+    Results.push_back(DAG.getBitcast(VT, Ftint));
+    return;
   }
   case ISD::FP_TO_SINT: {
     assert(VT == MVT::i32 && Subtarget.is64Bit() &&
@@ -7565,6 +7572,40 @@ static SDValue combineVectorBitOpOfBitcastShl(SDNode *N, SelectionDAG &DAG) {
   return SDValue();
 }
 
+// Undo the rewrites performANDCombine applies to (and X, mask), so that the
+// BSTRINS patterns in performORCombine match whether the DAG combiner visits
+// the OR or its operands first:
+//   (BSTRPICK X, msb, 0)              -> (and X, mask[msb:0])
+//   (shl (BSTRPICK X, msb, lsb), lsb) -> (and X, mask[msb:lsb])
+//   (shl (BSTRPICK X, msb, 0), c)     -> (shl (and X, mask[msb:0]), c)
+static SDValue unfoldBSTRPICK(SDValue V, SelectionDAG &DAG) {
+  SDValue Pick = V;
+  uint64_t Shamt = 0;
+  if (V.getOpcode() == ISD::SHL && isa<ConstantSDNode>(V.getOperand(1))) {
+    Pick = V.getOperand(0);
+    Shamt = V.getConstantOperandVal(1);
+  }
+  if (Pick.getOpcode() != LoongArchISD::BSTRPICK)
+    return V;
+  EVT VT = V.getValueType();
+  unsigned Bits = VT.getSizeInBits();
+  uint64_t Msb = Pick.getConstantOperandVal(1);
+  uint64_t Lsb = Pick.getConstantOperandVal(2);
+  assert(Lsb <= Msb && Msb < Bits && "Invalid BSTRPICK");
+  if (Lsb != Shamt && Lsb != 0)
+    return V;
+  SDLoc DL(V);
+  SDValue And = DAG.getNode(
+      ISD::AND, DL, VT, Pick.getOperand(0),
+      DAG.getConstant(APInt::getBitsSet(Bits, Lsb, Msb + 1), DL, VT));
+  // A full-width mask folds the AND away.
+  if (And.getOpcode() != ISD::AND)
+    return V;
+  if (Lsb == Shamt)
+    return And;
+  return DAG.getNode(ISD::SHL, DL, VT, And, V.getOperand(1));
+}
+
 static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
                                 TargetLowering::DAGCombinerInfo &DCI,
                                 const LoongArchSubtarget &Subtarget) {
@@ -7585,11 +7626,31 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
   if (!Subtarget.has32S())
     return SDValue();
 
+  if (DCI.isBeforeLegalize() && Subtarget.is64Bit() && ValTy == MVT::i32) {
+    // Match the two masked byte shifts before i32 is promoted to i64.
+    using namespace SDPatternMatch;
+    SDValue X;
+    if (sd_match(N, m_Or(m_And(m_Srl(m_Value(X), m_SpecificInt(8)),
+                               m_SpecificInt(0x00ff00ff)),
+                         m_And(m_Shl(m_Deferred(X), m_SpecificInt(8)),
+                               m_SpecificInt(0xff00ff00))))) {
+      SDValue BSwap = DAG.getNode(ISD::BSWAP, DL, MVT::i32, X);
+      return DAG.getNode(ISD::ROTR, DL, MVT::i32, BSwap,
+                         DAG.getConstant(16, DL, MVT::i32));
+    }
+  }
+
   if (DCI.isBeforeLegalizeOps())
     return SDValue();
 
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
+
+  // Match on the AND form of the operands, but build results from the
+  // original operands, so the unfolded nodes stay dead.
+  SDValue Orig0 = N0, Orig1 = N1;
+  N0 = unfoldBSTRPICK(N0, DAG);
+  N1 = unfoldBSTRPICK(N1, DAG);
 
 Retry:
   // 1st pattern to match BSTRINS:
@@ -7661,7 +7722,7 @@ Retry:
                          DAG.getConstant(0, DL, GRLenVT));
     }
     return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0.getOperand(0),
-                       DAG.getNode(ISD::SRL, DL, N1->getValueType(0), N1,
+                       DAG.getNode(ISD::SRL, DL, N1->getValueType(0), Orig1,
                                    DAG.getConstant(MaskIdx0, DL, GRLenVT)),
                        DAG.getConstant(ValBits == 32
                                            ? (MaskIdx0 + (MaskLen0 & 31) - 1)
@@ -7684,7 +7745,7 @@ Retry:
       (MaskIdx0 + MaskLen0 <= ValBits)) {
     LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 4\n");
     return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0.getOperand(0),
-                       N1.getOperand(0),
+                       Orig1.getOperand(0),
                        DAG.getConstant((ValBits - 1), DL, GRLenVT),
                        DAG.getConstant(Shamt, DL, GRLenVT));
   }
@@ -7730,7 +7791,7 @@ Retry:
     APInt ShMask(ValBits, CNMask->getZExtValue() << Shamt);
     if (ShMask.isSubsetOf(DAG.computeKnownBits(N0).Zero)) {
       LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 6\n");
-      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0,
+      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, Orig0,
                          N1.getOperand(0).getOperand(0),
                          DAG.getConstant(Shamt + MaskLen - 1, DL, GRLenVT),
                          DAG.getConstant(Shamt, DL, GRLenVT));
@@ -7754,7 +7815,7 @@ Retry:
     APInt ShMask(ValBits, CNMask->getZExtValue());
     if (ShMask.isSubsetOf(DAG.computeKnownBits(N0).Zero)) {
       LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 7\n");
-      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0,
+      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, Orig0,
                          N1.getOperand(0).getOperand(0),
                          DAG.getConstant(MaskIdx + MaskLen - 1, DL, GRLenVT),
                          DAG.getConstant(MaskIdx, DL, GRLenVT));
@@ -7764,6 +7825,7 @@ Retry:
   // (or a, b) and (or b, a) are equivalent, so swap the operands and retry.
   if (!SwapAndRetried) {
     std::swap(N0, N1);
+    std::swap(Orig0, Orig1);
     SwapAndRetried = true;
     goto Retry;
   }
@@ -7785,7 +7847,7 @@ Retry2:
     APInt ShMask(ValBits, CNMask->getZExtValue());
     if (ShMask.isSubsetOf(DAG.computeKnownBits(N0).Zero)) {
       LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 8\n");
-      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0,
+      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, Orig0,
                          DAG.getNode(ISD::SRL, DL, N1->getValueType(0),
                                      N1->getOperand(0),
                                      DAG.getConstant(MaskIdx, DL, GRLenVT)),
@@ -7796,6 +7858,7 @@ Retry2:
   // Swap N0/N1 and retry.
   if (!SwapAndRetried) {
     std::swap(N0, N1);
+    std::swap(Orig0, Orig1);
     SwapAndRetried = true;
     goto Retry2;
   }
@@ -10282,7 +10345,8 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
 
 static MachineBasicBlock *insertDivByZeroTrap(MachineInstr &MI,
                                               MachineBasicBlock *MBB) {
-  if (!ZeroDivCheck)
+  MachineFunction *MF = MBB->getParent();
+  if (!MF->getSubtarget<LoongArchSubtarget>().getCLOpts().check_zero_division)
     return MBB;
 
   // Build instructions:
@@ -10295,7 +10359,6 @@ static MachineBasicBlock *insertDivByZeroTrap(MachineInstr &MI,
   //   fallthrough
   const BasicBlock *LLVM_BB = MBB->getBasicBlock();
   MachineFunction::iterator It = ++MBB->getIterator();
-  MachineFunction *MF = MBB->getParent();
   auto BreakMBB = MF->CreateMachineBasicBlock(LLVM_BB);
   auto SinkMBB = MF->CreateMachineBasicBlock(LLVM_BB);
   MF->insert(It, BreakMBB);
@@ -11593,7 +11656,32 @@ bool LoongArchTargetLowering::isEligibleForTailCallOptimization(
     if (!TRI->regmaskSubsetEqual(CallerPreserved, CalleePreserved))
       return false;
   }
+
+  // A preserve_mostcc callee does not preserve its return registers, so
+  // only tail call it from a preserve_mostcc function with the same return
+  // type. Otherwise the callee may clobber a register the caller preserves.
+  if (CallerCC == CallingConv::PreserveMost && CalleeCC == CallerCC &&
+      CLI.RetTy != Caller.getReturnType())
+    return false;
+
   return true;
+}
+
+// Return the call preserved mask of a preserve_mostcc callee, which does not
+// preserve the registers it uses to return a value (RetLocs).
+static const uint32_t *
+getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                 ArrayRef<CCValAssign> RetLocs) {
+  const auto *TRI = MF.getSubtarget<LoongArchSubtarget>().getRegisterInfo();
+  const uint32_t *Mask =
+      TRI->getCallPreservedMask(MF, CallingConv::PreserveMost);
+  uint32_t *NewMask = MF.allocateRegMask();
+  llvm::copy(ArrayRef(Mask, MachineOperand::getRegMaskSize(TRI->getNumRegs())),
+             NewMask);
+  for (const CCValAssign &VA : RetLocs)
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
+      NewMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+  return NewMask;
 }
 
 static Align getPrefTypeAlign(EVT VT, SelectionDAG &DAG) {
@@ -11927,11 +12015,27 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
   for (auto &Reg : RegsToPass)
     Ops.push_back(DAG.getRegister(Reg.first, Reg.second.getValueType()));
 
+  // Assign locations to each value returned by this call.
+  SmallVector<CCValAssign> RVLocs;
+  CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
+  analyzeInputArgs(MF, RetCCInfo, Ins, /*IsRet=*/true, CC_LoongArch);
+
+  // LowerReturn is not called when returning through a tail call, so exclude
+  // the return registers of a preserve_mostcc function from its callee saved
+  // registers here.
+  if (IsTailCall && CallConv == CallingConv::PreserveMost &&
+      MF.getFunction().getCallingConv() == CallConv)
+    for (CCValAssign &VA : RVLocs)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
   if (!IsTailCall) {
     // Add a register mask operand representing the call-preserved registers.
     const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
     const uint32_t *Mask = TRI->getCallPreservedMask(MF, CallConv);
     assert(Mask && "Missing call preserved mask for calling convention");
+    // A preserve_mostcc callee does not preserve its return registers.
+    if (CallConv == CallingConv::PreserveMost && !RVLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
     Ops.push_back(DAG.getRegisterMask(Mask));
   }
 
@@ -11971,11 +12075,6 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Mark the end of the call, which is glued to the call itself.
   Chain = DAG.getCALLSEQ_END(Chain, NumBytes, 0, Glue, DL);
   Glue = Chain.getValue(1);
-
-  // Assign locations to each value returned by this call.
-  SmallVector<CCValAssign> RVLocs;
-  CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
-  analyzeInputArgs(MF, RetCCInfo, Ins, /*IsRet=*/true, CC_LoongArch);
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0, e = RVLocs.size(); i != e; ++i) {
@@ -12037,6 +12136,14 @@ SDValue LoongArchTargetLowering::LowerReturn(
                     nullptr, CC_LoongArch);
   if (CallConv == CallingConv::GHC && !RVLocs.empty())
     report_fatal_error("GHC functions return void only");
+
+  // A preserve_mostcc function does not preserve its return registers, as
+  // restoring them in the epilogue would clobber the return value.
+  if (CallConv == CallingConv::PreserveMost)
+    for (CCValAssign &VA : RVLocs)
+      DAG.getMachineFunction().getRegInfo().disableCalleeSavedRegister(
+          VA.getLocReg());
+
   SDValue Glue;
   SmallVector<SDValue, 4> RetOps(1, Chain);
 
@@ -12221,7 +12328,8 @@ bool LoongArchTargetLowering::isFPImmCheapInGPR(const APFloat &Imm,
   auto Seq =
       LoongArchMatInt::generateInstSeq(Imm.bitcastToAPInt().getSExtValue());
   int InsNum = Seq.size() + ((VT == MVT::f64 && !Subtarget.is64Bit()) ? 2 : 1);
-  return InsNum <= MaterializeFPImmInsNum || Imm.isOne();
+  return InsNum <= int(Subtarget.getCLOpts().materialize_float_imm) ||
+         Imm.isOne();
 }
 
 bool LoongArchTargetLowering::isCheapToSpeculateCttz(Type *) const {
@@ -12984,6 +13092,16 @@ bool LoongArchTargetLowering::isZExtFree(SDValue Val, EVT VT2) const {
   }
 
   return TargetLowering::isZExtFree(Val, VT2);
+}
+
+bool LoongArchTargetLowering::isTypeDesirableForOp(SDNode *N, EVT VT) const {
+  // Vector int to fp sources are widened to the result element size by
+  // ExtendSrcToDst. Do not narrow them back, as that would loop.
+  unsigned Opc = N->getOpcode();
+  if ((Opc == ISD::SINT_TO_FP || Opc == ISD::UINT_TO_FP) && VT.isVector() &&
+      VT.getScalarSizeInBits() < N->getValueType(0).getScalarSizeInBits())
+    return false;
+  return TargetLowering::isTypeDesirableForOp(N, VT);
 }
 
 bool LoongArchTargetLowering::isSExtCheaperThanZExt(EVT SrcVT,

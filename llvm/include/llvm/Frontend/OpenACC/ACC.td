@@ -233,16 +233,18 @@ def ACCC_Self : Clause<[Spelling<"self">]> {
 }
 
 // 2.9.5
-def ACCC_Seq : Clause<[Spelling<"seq">]> {}
+def ACCC_Seq : Clause<[Spelling<"seq">]> {
+  let flangClass = "AccSeqArg";
+  let isValueOptional = true;
+}
 
 // Non-standard extension
 def ACCC_ShortLoop : Clause<[Spelling<"shortloop">]> {}
 
 // 2.9.4
 def ACCC_Vector : Clause<[Spelling<"vector">]> {
-  let flangClass = "ScalarIntExpr";
+  let flangClass = "AccVectorArgList";
   let isValueOptional = true;
-  let prefix = "length";
 }
 
 // 2.5.12
@@ -425,6 +427,12 @@ def ACC_Loop : Directive<[Spelling<"loop">]> {
 
 // 2.10
 def ACC_Cache : Directive<[Spelling<"cache">]> {
+  let association = AS_None;
+  let category = CA_Executable;
+}
+
+// TR26-1
+def ACC_Prefetch : Directive<[Spelling<"prefetch">]> {
   let association = AS_None;
   let category = CA_Executable;
 }
