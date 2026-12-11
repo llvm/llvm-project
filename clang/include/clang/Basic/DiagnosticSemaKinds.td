@@ -1313,10 +1313,10 @@ def warn_pragma_not_applied : Warning<
   "not applied to %1">,
   InGroup<IgnoredPragmas>;
 def warn_pragma_not_applied_to_defined_symbol : Warning<
-  "'#pragma %0' can only applied before a symbol is defined">,
+  "'#pragma %0' can only be applied before a symbol is defined">,
   InGroup<IgnoredPragmas>;
 def warn_pragma_not_applied_to_used_symbol : Warning<
-  "'#pragma %0' can only applied to unused symbols">,
+  "'#pragma %0' can only be applied to unused symbols">,
   InGroup<IgnoredPragmas>;
 def err_pragma_loop_invalid_argument_type : Error<
   "invalid argument of type %0; expected an integer type">;

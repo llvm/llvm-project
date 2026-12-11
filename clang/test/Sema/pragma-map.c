@@ -37,7 +37,7 @@ int h() asm("H2"); // expected-error {{conflicting asm label}}
 
 void func_defined() {
 }
-#pragma map(func_defined, "FUNC") // expected-warning {{'#pragma map' can only applied to unused symbols}}
+#pragma map(func_defined, "FUNC") // expected-warning {{'#pragma map' can only be applied to unused symbols}}
 
 void func_used() {
 }
@@ -47,8 +47,8 @@ int func() {
   func_used();
   return var_used;
 }
-#pragma map(func_used, "FUNC1") // expected-warning {{'#pragma map' can only applied to unused symbols}}
-#pragma map(var_used, "VAR1") // expected-warning {{'#pragma map' can only applied to unused symbols}}
+#pragma map(func_used, "FUNC1") // expected-warning {{'#pragma map' can only be applied to unused symbols}}
+#pragma map(var_used, "VAR1") // expected-warning {{'#pragma map' can only be applied to unused symbols}}
 
 static int var_static;
 #pragma map(var_static,"VAR2") // expected-warning {{'#pragma map' is applicable to symbols with external linkage only; not applied to 'var_static'}}
@@ -78,4 +78,4 @@ void ov4(int);
 void use_ov4(void) {
   ov4(1);
 }
-#pragma map(ov4, "OV4") // expected-warning {{'#pragma map' can only applied to unused symbols}}
+#pragma map(ov4, "OV4") // expected-warning {{'#pragma map' can only be applied to unused symbols}}

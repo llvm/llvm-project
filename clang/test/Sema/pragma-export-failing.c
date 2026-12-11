@@ -24,10 +24,10 @@ int f2() __attribute__((visibility("hidden")));
 int hoo() __attribute__((visibility("hidden")));
 
 int foo() { return 4; }
-#pragma export(foo)  // expected-warning {{'#pragma export' can only applied before a symbol is defined}}
+#pragma export(foo)  // expected-warning {{'#pragma export' can only be applied before a symbol is defined}}
 
 int var = 4;
-#pragma export(var) // expected-warning {{'#pragma export' can only applied before a symbol is defined}}
+#pragma export(var) // expected-warning {{'#pragma export' can only be applied before a symbol is defined}}
 
 int func() {
 #pragma export(local) // expected-error{{'#pragma export' can only appear at file scope}}

@@ -26,12 +26,12 @@ void t0() {
   f4();
   double d = cos(3.14, 1.414);
 }
-#pragma map(f4, "F4") // expected-warning{{'#pragma map' can only applied to unused symbols}}
+#pragma map(f4, "F4") // expected-warning{{'#pragma map' can only be applied to unused symbols}}
 #pragma map(cos, "COS")
 
 namespace N0 {
 extern "C" void f6(void) {}
-#pragma map(f6, "N0F6") // expected-warning{{'#pragma map' can only applied to unused symbols}}
+#pragma map(f6, "N0F6") // expected-warning{{'#pragma map' can only be applied to unused symbols}}
 }
 
 
