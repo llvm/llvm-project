@@ -10,6 +10,7 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Shard/IR/ShardDialect.h"
+#include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/BuiltinAttributes.h"
@@ -646,12 +647,10 @@ public:
         return failure();
       auto result = verifyShardedDimsOffsets(staticOffs, op.getSplitAxes(),
                                              grid.getShape());
-      if (!result.isValid)
-        return b.notifyMatchFailure(op, [&](Diagnostic &diag) {
-          diag << "constant folding would produce an invalid "
-                  "sharded_dims_offsets: "
-               << result.errorMessage;
-        });
+      if (!result.isValid) {
+        b.replaceOpWithNewOp<ub::PoisonOp>(op, op.getType());
+        return success();
+      }
     }
 
     if (dynamicHalos.empty() && !staticHalos.empty()) {

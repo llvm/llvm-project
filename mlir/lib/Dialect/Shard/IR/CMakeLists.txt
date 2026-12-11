@@ -12,6 +12,7 @@ add_mlir_dialect_library(MLIRShardDialect
   MLIRDialectUtils
   MLIRIR
   MLIRSupport
+  MLIRUBDialect
   MLIRViewLikeInterface
   MLIRDestinationStyleOpInterface
 )
