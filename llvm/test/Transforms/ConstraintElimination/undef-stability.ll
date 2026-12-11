@@ -783,8 +783,7 @@ define i1 @and_replaced_by_other_operand_reading_once(i8 %u) {
 ; CHECK-NEXT:    [[X:%.*]] = and i8 [[U]], 31
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i8 [[X]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i8 [[X]], 5
-; CHECK-NEXT:    [[AND:%.*]] = and i1 [[C1]], [[C2]]
-; CHECK-NEXT:    ret i1 [[AND]]
+; CHECK-NEXT:    ret i1 [[C1]]
 ;
   %x = and i8 %u, 31       ; %u may be undef: each use of %x can see 0 to 31
   %c1 = icmp ugt i8 %x, 10 ; reads %x once

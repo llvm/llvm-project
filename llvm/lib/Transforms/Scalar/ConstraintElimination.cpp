@@ -658,12 +658,29 @@ private:
   /// \returns true if it has one.
   bool mayReadDifferently(Value *V, bool IsSigned);
 
+  /// Given a compare \p C, counts its reads of each variable in its operands'
+  /// decompositions.
+  ///
+  /// If \p C is an equality, which both systems decompose, each count is the
+  /// larger of the two systems' counts.
+  ///
+  /// \returns the count per variable.
+  SmallDenseMap<Value *, unsigned> countReads(const ConditionTy &C);
+
 public:
   /// Given the operands \p A and \p B of a query, determines whether it must
   /// skip facts that may hold for only one read.
   ///
   /// \returns true if the query must skip them.
   bool skipPerReadRows(Value *A, Value *B, bool IsSigned);
+
+  /// Given the compares \p Conds and the instruction \p ReaderInst that reads
+  /// them, determines whether together they read each value that may read
+  /// differently at each use at most once.
+  ///
+  /// \returns true if they read each such value at most once.
+  bool readEachUnstableValueOnce(ArrayRef<ConditionTy> Conds,
+                                 Instruction *ReaderInst);
 };
 
 // Variable and constant offsets for a chain of GEPs, with base pointer BasePtr.
@@ -1557,6 +1574,35 @@ bool ConstraintInfo::skipPerReadRows(Value *A, Value *B, bool IsSigned) {
 bool ConstraintInfo::mayReadDifferently(Value *V, bool IsSigned) {
   return any_of(getDecomposedVars(V, IsSigned), [&](const DecompEntry &E) {
     return !isStableValue(E.Variable, /*UntilInst=*/nullptr, DT);
+  });
+}
+
+SmallDenseMap<Value *, unsigned>
+ConstraintInfo::countReads(const ConditionTy &C) {
+  // An equality goes into both systems, but the compare reads its
+  // operands once. So take the larger of the two systems' counts.
+  SmallDenseMap<Value *, unsigned> CondReads;
+  for (bool IsSigned : {false, true}) {
+    if (!CmpInst::isEquality(C.Pred) && CmpInst::isSigned(C.Pred) != IsSigned)
+      continue;
+    SmallDenseMap<Value *, unsigned> SystemReads;
+    for (Value *Op : {C.Op0, C.Op1})
+      for (const DecompEntry &E : getDecomposedVars(Op, IsSigned))
+        ++SystemReads[E.Variable];
+    for (auto [V, NumReads] : SystemReads)
+      CondReads[V] = std::max(CondReads[V], NumReads);
+  }
+  return CondReads;
+}
+
+bool ConstraintInfo::readEachUnstableValueOnce(ArrayRef<ConditionTy> Conds,
+                                               Instruction *ReaderInst) {
+  SmallDenseMap<Value *, unsigned> Reads;
+  for (const ConditionTy &C : Conds)
+    for (auto [V, NumReads] : countReads(C))
+      Reads[V] += NumReads;
+  return all_of(Reads, [&](const auto &R) {
+    return R.second <= 1 || isStableValue(R.first, ReaderInst, DT);
   });
 }
 
@@ -2815,6 +2861,23 @@ removeEntryFromStack(const StackEntry &E, ConstraintInfo &Info,
     ReproducerCondStack.pop_back();
 }
 
+/// Given the compares \p Conds of an AND or OR \p JoinOp, other than the one
+/// \p CB checks, adds them as facts.
+///
+/// If together they read each value that may read differently at each use at
+/// most once, the facts hold for every read.
+static void addOtherCompareFacts(ArrayRef<ConditionTy> Conds,
+                                 Instruction *JoinOp, const FactOrCheck &CB,
+                                 ConstraintInfo &Info,
+                                 SmallVectorImpl<StackEntry> &DFSInStack) {
+  FactStability Stability = Info.readEachUnstableValueOnce(Conds, JoinOp)
+                                ? FactStability::EveryRead
+                                : FactStability::PerRead;
+  for (const ConditionTy &C : Conds)
+    Info.addFact(C.Pred, C.Op0, C.Op1, CB.NumIn, CB.NumOut, DFSInStack,
+                 Stability);
+}
+
 /// Given the condition \p Pred \p A \p B of \p CmpToCheck in the AND or OR
 /// \p JoinOp, which the facts imply to be \p Implied, determines whether it
 /// is implied without facts that hold for only one read.
@@ -2866,6 +2929,7 @@ static bool checkOrAndOpImpliedByOther(
   });
   bool IsOr = match(JoinOp, m_LogicalOr());
   SmallVector<Value *, 4> Worklist({JoinOp->getOperand(OtherOpIdx)});
+  SmallVector<ConditionTy, 4> Conds;
   // Do a traversal of the AND/OR tree to add facts from leaf compares.
   while (!Worklist.empty()) {
     Value *Val = Worklist.pop_back_val();
@@ -2875,9 +2939,7 @@ static bool checkOrAndOpImpliedByOther(
       // For OR, check if the negated condition implies CmpToCheck.
       if (IsOr)
         Pred = CmpInst::getInversePredicate(Pred);
-      // Optimistically add fact from the other compares in the AND/OR.
-      Info.addFact(Pred, LHS, RHS, CB.NumIn, CB.NumOut, DFSInStack,
-                   FactStability::PerRead);
+      Conds.emplace_back(Pred, LHS, RHS);
       continue;
     }
     if (IsOr ? match(Val, m_LogicalOr(m_Value(LHS), m_Value(RHS)))
@@ -2886,6 +2948,8 @@ static bool checkOrAndOpImpliedByOther(
       Worklist.push_back(RHS);
     }
   }
+  // Add the other compares as facts, optimistically.
+  addOtherCompareFacts(Conds, JoinOp, CB, Info, DFSInStack);
   if (OldSize == DFSInStack.size())
     return false;
 
