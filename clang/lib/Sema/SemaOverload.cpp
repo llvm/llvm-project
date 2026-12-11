@@ -10934,6 +10934,7 @@ void Sema::AddBuiltinOperatorCandidates(OverloadedOperatorKind Op,
   case OO_Comma:
   case OO_Arrow:
   case OO_Coawait:
+  case OO_Rel:
     // C++ [over.match.oper]p3:
     //   -- For the operator ',', the unary operator '&', the
     //      operator '->', or the operator 'co_await', the

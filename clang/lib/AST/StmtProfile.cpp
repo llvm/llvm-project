@@ -1868,6 +1868,7 @@ static Stmt::StmtClass DecodeOperatorCall(const CXXOperatorCallExpr *S,
   case OO_Array_Delete:
   case OO_Arrow:
   case OO_Conditional:
+  case OO_Rel: // Called only implicitly, never as an operator expression.
   case NUM_OVERLOADED_OPERATORS:
     llvm_unreachable("Invalid operator call kind");
 

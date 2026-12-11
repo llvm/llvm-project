@@ -3659,6 +3659,9 @@ static void AddTypedNameChunk(ASTContext &Context, const PrintingPolicy &Policy,
     case OO_Subscript:
       OperatorName = "operator[]";
       break;
+    case OO_Rel:
+      OperatorName = "operator rel";
+      break;
     }
     Result.AddTypedTextChunk(OperatorName);
     break;
