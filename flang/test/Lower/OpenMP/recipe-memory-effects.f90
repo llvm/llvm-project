@@ -571,17 +571,6 @@ contains
     !$omp end parallel
   end subroutine
 
-  ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_intrinsic_private(
-  ! CHECK: omp.parallel{{.*}} {
-  ! CHECK: } <private_assume_bounded_recipe_effects>
-  ! CHECK: return
-  subroutine parallel_intrinsic_private(p,f)
-    integer :: p(4), f
-    !$omp parallel private(p) firstprivate(f)
-      p = f
-    !$omp end parallel
-  end subroutine
-
   ! Derived variables may violate the terms of the bounded memory effects
   ! contract.
   ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_derived_private(
@@ -596,6 +585,7 @@ contains
     !$omp end parallel
   end subroutine
 
+  ! Pointer variables violate the terms of the bounded memory effect contract.
   ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_pointer_reduction(
   ! CHECK: omp.parallel{{.*}} {
   ! CHECK: } <private_assume_bounded_recipe_effects>

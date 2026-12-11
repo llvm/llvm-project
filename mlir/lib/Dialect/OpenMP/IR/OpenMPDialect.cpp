@@ -3304,6 +3304,7 @@ void ParallelOp::getEffects(
   if (hasUnknownRecipeEffects) {
     addUnknownMemoryEffects(effects);
   } else {
+    // This also covers the effects of an allocate clause.
     getPrivatisationEffects(*this, effects);
     getReductionEffects(*this, effects);
   }
