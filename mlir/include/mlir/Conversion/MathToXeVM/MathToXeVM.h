@@ -9,16 +9,17 @@
 #define MLIR_CONVERSION_MATHTOXEVM_MATHTOXEVM_H_
 
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
 #include "mlir/IR/PatternMatch.h"
 #include <memory>
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTOXEVM
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate the given list with patterns that convert from Math to XeVM calls.
 void populateMathToXeVMConversionPatterns(RewritePatternSet &patterns,
                                           bool convertArith,

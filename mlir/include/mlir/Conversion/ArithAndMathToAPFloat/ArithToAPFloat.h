@@ -13,9 +13,9 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_ARITHTOAPFLOATCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_ARITHANDMATHTOAPFLOAT_ARITHTOAPFLOAT_H

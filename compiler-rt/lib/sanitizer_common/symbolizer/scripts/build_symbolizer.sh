@@ -74,7 +74,7 @@ LINKFLAGS="-fuse-ld=lld -target $TARGET_TRIPLE"
 # Build zlib.
 if [[ ! -d ${ZLIB_BUILD} ]]; then
   if [[ -z "${ZLIB_SRC}" ]]; then
-    git clone https://github.com/madler/zlib ${ZLIB_BUILD}
+    git clone --branch master --depth 1 https://github.com/madler/zlib ${ZLIB_BUILD}
   else
     ZLIB_SRC=$(readlink -f $ZLIB_SRC)
     mkdir -p ${ZLIB_BUILD}

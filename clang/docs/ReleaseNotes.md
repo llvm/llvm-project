@@ -626,14 +626,30 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
   A requirement naming a parameter of the pointee, such as
   `void (*unlock)(struct BDev *bdev) UNLOCK_FUNCTION(bdev->lock)`, keeps
-  working. Without the flag both forward references remain errors.
+  working. Without the flag, both forward references remain errors in C, but C++
+  accepts them.
 
-- Fixed thread safety attributes on a member of a nested struct or union, named
-  or anonymous, naming a member of the enclosing struct, such as
-  `struct Dst { unsigned len GUARDED_BY(lock); } dst;` after `Mutex lock;`.
-  The requirement is resolved on the enclosing object, `s->lock` for
-  `s->dst.len`, and is reported as `dst->Scratch::lock` when no enclosing
-  object is reachable.
+- Thread safety attributes that name a member, as `mu` or `&mu`, now resolve it
+  on the right object in more cases. This fixes false warnings, but may also
+  newly warn where only another object's capability is held:
+
+  - On a function pointer field, the name refers to the object the field is
+    called through: with `void (*read)(void) REQUIRES(mu);`, calling
+    `dev->read()` requires `dev->mu`.
+
+  - On a member of a nested struct or union, named or anonymous, the name may
+    refer to the enclosing object: with
+    `struct Dst { unsigned len GUARDED_BY(lock); } dst;` after `Mutex lock;`,
+    `s->dst.len` requires `s->lock`. This is reported as `dst->Scratch::lock`
+    when no enclosing object is reachable.
+
+  - On a parameter of a C++ member function, the name refers to `this`: with
+    `void run(void (*cb)() REQUIRES(mu));`, calling `cb` requires `this->mu`.
+
+  - `&mu` no longer matches the `mu` of any object in C, where it now refers to
+    the same object as `mu`, nor in C++ where there is no `this`, as on a static
+    member function or a friend, where no capability matches it. The pointer to
+    member `&S::mu` in C++ still matches the `mu` of any object.
 
 ### Improvements to Clang's diagnostics
 
@@ -1061,6 +1077,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when a block in a default member initializer captures `this` and the class is aggregate-initialized outside of its member functions. (#GH229323)
 - Fixed a bug where a stray closing curley brace in an OpenMP/OpenACC pragma could cause pragma parsing issues when inside of a member function. (#GH214195)
 - Fixed a bug where preprocessor directives following comments were not correctly recognized when using -C. (#GH48361)
+- Fixed a bug where `clang -E -x assembler-with-cpp` added a space before
+  comments starting with `#` in column one, breaking Kconfig lines such as
+  `# CONFIG_FOO is not set`. (#GH78778)
 - Fixed a crash when declaring a member template within a local class inside an OpenMP region. (#GH216052)
 - Fixed a crash when a variably modified type whose size is evaluated in an enclosing function was used in a local class or a block. Such uses are now diagnosed, and a lambda now captures the size of such a type. (#GH55686)
 - Fixed a crash when an OpenMP `copyprivate` clause names a non-static data member that is not private in the
@@ -1113,6 +1132,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
+  file in an operand of a `#if` expression whose value is not used, such as the
+  right-hand side of `0 &&`, matching GCC. A file that is never used no longer
+  ends up in the dependency output. (#GH120891)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1159,6 +1182,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   as `_Atomic(int)`. Atomic types whose size is rounded up to a power of two
   (adding padding bits) continue to report `false`. This also fixes a false
   positive in the `bugprone-suspicious-memory-comparison` clang-tidy check.
+- `__make_unsigned(unsigned _BitInt(1))` is now valid.
 
 #### Bug Fixes to Attribute Support
 
@@ -1455,6 +1479,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an issue where Clang would allow invoking consteval functions outside
   of a manifestly constant evaluated context. (#GH183415, #GH169139)
 
+- The conversion functions of a lambda whose call operator is an immediate
+  function are now immediate functions, as proposed by CWG2656. (#GH235353)
+
 - A pack-index-specifier (`T...[N]`) is now treated as a non-deduced context,
   per C++26 [temp.deduct.type]. This fixes a crash when matching an explicit
   instantiation, explicit specialization, or call against a function template
@@ -1490,6 +1517,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - The in-class initialization of a static data member is now treated as
   manifestly constant-evaluated when appropriate.
+
+- Correctly serialize immediate functions in modules.
 
 #### Bug Fixes to AST Handling
 
@@ -1888,6 +1917,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
   a non-zero one. (#GH246175)
 
+- Fixed a false positive in the `deadcode.DeadStores` checker where dead
+  stores to the placeholder variable `_` were reported. (#GH250237)
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
@@ -2106,6 +2138,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
+- SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
+  code of each translation unit is finalized at compile time and embedded into
+  the host object file, so no device code linking is done when the object file is
+  linked. Device code can only call functions defined in the
+  same translation unit in this mode. Only a single SYCL offload target is
+  supported currently.
 
 #### Improvements
 

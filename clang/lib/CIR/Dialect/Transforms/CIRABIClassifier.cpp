@@ -810,7 +810,8 @@ CIRABIClassifierCommon::classifySignature(
 
   auto reject = [&](mlir::Type t) -> bool {
     auto vecTy = dyn_cast<cir::VectorType>(t);
-    if (((vecTy && vecTy.isScalable()) || isa<cir::SveCountType>(t)) &&
+    if (((vecTy && vecTy.isScalable()) ||
+         isa<cir::SveCountType, cir::SveTupleType>(t)) &&
         !targetSupportsScalableVectors()) {
       emitError() << "scalable vector type " << t
                   << " is not supported by the target";

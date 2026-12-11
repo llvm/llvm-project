@@ -266,6 +266,20 @@ static UnionType buildUnion(DialectBytecodeReader &reader, MLIRContext *context,
   return partial;
 }
 
+static LogicalResult readStdString(DialectBytecodeReader &reader,
+                                   std::string &result) {
+  ArrayRef<char> blob;
+  if (failed(reader.readBlob(blob)))
+    return failure();
+  result.assign(blob.begin(), blob.end());
+  return success();
+}
+
+static void writeStdString(DialectBytecodeWriter &writer,
+                           const std::string &value) {
+  writer.writeUnownedBlob(ArrayRef<char>(value.data(), value.size()));
+}
+
 } // namespace
 
 //===--------------------------------------------------------------------===//

@@ -140,11 +140,9 @@ std::string TypeSystemFortran::GetTypeName(opaque_compiler_type_t type,
   case FortranType::KIND_REAL:
   case FortranType::KIND_COMPLEX:
   case FortranType::KIND_UNSIGNED:
-    return fortran_type->GetName().GetString();
+    return fortran_type->GetName().str();
   case FortranType::KIND_FUNCTION:
-    return static_cast<FortranFunction *>(fortran_type)
-        ->GetSignature()
-        .GetString();
+    return static_cast<FortranFunction *>(fortran_type)->GetSignature().str();
   case FortranType::KIND_UNKNOWN:
     return "Unsupported";
   }
@@ -153,7 +151,7 @@ std::string TypeSystemFortran::GetTypeName(opaque_compiler_type_t type,
 
 CompilerType
 TypeSystemFortran::CreateBaseType(llvm::dwarf::TypeKind dwarf_encoding,
-                                  uint64_t bitsize, ConstString name) {
+                                  uint64_t bitsize, std::string name) {
   int underlying_kind = FortranType::KIND_UNKNOWN;
   const char *default_name = nullptr;
 
@@ -185,17 +183,17 @@ TypeSystemFortran::CreateBaseType(llvm::dwarf::TypeKind dwarf_encoding,
   }
   /// DWARFASTParserFortran provides the names it gets from DWARF, but in case
   /// it doesn't we fallback to the default name.
-  if (name.IsEmpty() && default_name)
-    name.SetCString(default_name);
+  if (name.empty() && default_name)
+    name = default_name;
 
-  return GetOrCreateFortranBaseType(underlying_kind, bitsize, name);
+  return GetOrCreateFortranBaseType(underlying_kind, bitsize, std::move(name));
 }
 
 /// Creates the type if it has not been created before, otherwise it gets it
 /// from the type map.
 CompilerType TypeSystemFortran::GetOrCreateFortranBaseType(int kind,
                                                            uint64_t bitsize,
-                                                           ConstString name) {
+                                                           std::string name) {
   FoldingSetNodeID id;
   FortranType::Profile(id, kind, bitsize);
   FoldingSetInsertToken token;
@@ -203,7 +201,8 @@ CompilerType TypeSystemFortran::GetOrCreateFortranBaseType(int kind,
   if (candidate_type)
     return CompilerType(weak_from_this(), (void *)candidate_type);
 
-  auto new_type_up = std::make_unique<FortranType>(kind, bitsize, name);
+  auto new_type_up =
+      std::make_unique<FortranType>(kind, bitsize, std::move(name));
   candidate_type = new_type_up.get();
   m_basic_types.insert(candidate_type, token);
   m_types.push_back(std::move(new_type_up));
@@ -211,7 +210,7 @@ CompilerType TypeSystemFortran::GetOrCreateFortranBaseType(int kind,
 }
 
 CompilerType TypeSystemFortran::CreateFortranFunction(
-    ConstString name, const SmallVectorImpl<CompilerType> &parameters,
+    std::string name, const SmallVectorImpl<CompilerType> &parameters,
     const SmallVectorImpl<StringRef> &parameter_names,
     CompilerType return_type) {
   llvm::FoldingSetNodeID id;
@@ -223,7 +222,7 @@ CompilerType TypeSystemFortran::CreateFortranFunction(
     return CompilerType(weak_from_this(), (void *)function_type);
 
   auto new_type_up = std::make_unique<FortranFunction>(
-      name, parameters, parameter_names, return_type);
+      std::move(name), parameters, parameter_names, return_type);
   function_type = new_type_up.get();
 
   m_functions.insert(function_type, token);
@@ -345,26 +344,22 @@ TypeSystemFortran::GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) {
 CompilerType TypeSystemFortran::GetBasicTypeFromAST(BasicType basic_type) {
   switch (basic_type) {
   case eBasicTypeInt:
-    return GetOrCreateFortranBaseType(FortranType::KIND_INTEGER, 32,
-                                      ConstString("INTEGER"));
+    return GetOrCreateFortranBaseType(FortranType::KIND_INTEGER, 32, "INTEGER");
   case eBasicTypeUnsignedInt:
     return GetOrCreateFortranBaseType(FortranType::KIND_UNSIGNED, 32,
-                                      ConstString("UNSIGNED"));
+                                      "UNSIGNED");
   case eBasicTypeFloat:
-    return GetOrCreateFortranBaseType(FortranType::KIND_REAL, 32,
-                                      ConstString("REAL"));
+    return GetOrCreateFortranBaseType(FortranType::KIND_REAL, 32, "REAL");
   case eBasicTypeDouble:
     return GetOrCreateFortranBaseType(FortranType::KIND_REAL, 64,
-                                      ConstString("REAL(KIND=8)"));
+                                      "REAL(KIND=8)");
   case eBasicTypeBool:
-    return GetOrCreateFortranBaseType(FortranType::KIND_LOGICAL, 32,
-                                      ConstString("LOGICAL"));
+    return GetOrCreateFortranBaseType(FortranType::KIND_LOGICAL, 32, "LOGICAL");
   case eBasicTypeFloatComplex:
-    return GetOrCreateFortranBaseType(FortranType::KIND_COMPLEX, 64,
-                                      ConstString("COMPLEX"));
+    return GetOrCreateFortranBaseType(FortranType::KIND_COMPLEX, 64, "COMPLEX");
   case eBasicTypeDoubleComplex:
     return GetOrCreateFortranBaseType(FortranType::KIND_COMPLEX, 128,
-                                      ConstString("COMPLEX(KIND=8)"));
+                                      "COMPLEX(KIND=8)");
   default:
     return CompilerType();
   }
@@ -376,13 +371,12 @@ TypeSystemFortran::GetBuiltinTypeForEncodingAndBitSize(Encoding encoding,
   switch (encoding) {
   case eEncodingSint:
     return GetOrCreateFortranBaseType(FortranType::KIND_INTEGER, bit_size,
-                                      ConstString("INTEGER"));
+                                      "INTEGER");
   case eEncodingUint:
     return GetOrCreateFortranBaseType(FortranType::KIND_UNSIGNED, bit_size,
-                                      ConstString("UNSIGNED"));
+                                      "UNSIGNED");
   case eEncodingIEEE754:
-    return GetOrCreateFortranBaseType(FortranType::KIND_REAL, bit_size,
-                                      ConstString("REAL"));
+    return GetOrCreateFortranBaseType(FortranType::KIND_REAL, bit_size, "REAL");
   default:
     return CompilerType();
   }

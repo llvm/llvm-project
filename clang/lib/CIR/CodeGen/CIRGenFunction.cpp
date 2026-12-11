@@ -580,8 +580,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
       ((getLangOpts().CPlusPlus && fd->isMain()) || getLangOpts().OpenCL ||
        getLangOpts().HLSL || getLangOpts().SYCLIsDevice ||
        (getLangOpts().CUDA && fd->hasAttr<CUDAGlobalAttr>())))
-    fn->setAttr(cir::CIRDialect::getNoRecurseAttrName(),
-                mlir::UnitAttr::get(fn.getContext()));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::NoRecurse);
 
   // This is an artifact of the legacy handling of constrained floating-point
   // modes. The rounding mode and exception behavior tracked in
@@ -598,8 +597,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
       (!fd && (eb != LangOptions::FPExceptionModeKind::FPE_Ignore ||
                rm != llvm::RoundingMode::NearestTiesToEven))) {
     builder.setIsFPConstrained(true);
-    fn->setAttr(cir::CIRDialect::getStrictFPAttrName(),
-                mlir::UnitAttr::get(fn.getContext()));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::StrictFP);
   }
 
   // Add the vscale_range attribute if the target bounds vscale.
@@ -868,8 +866,7 @@ cir::FuncOp CIRGenFunction::generateCode(clang::GlobalDecl gd, cir::FuncOp fn,
       llvm::append_range(fnArgs, funcDecl->parameters());
 
     if (checkIfFunctionMustProgress())
-      fn->setAttr(cir::CIRDialect::getMustProgressAttrName(),
-                  mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(fn, cir::UnitAttrKind::MustProgress);
 
     if (shouldEmitLifetimeMarkers)
       fnHasBypassStmt = functionMightHaveBypass(body);

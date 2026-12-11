@@ -94,9 +94,9 @@ lldb::ChildCacheState GenericBitsetFrontEnd::Update() {
   else {
     // PDB doesn't create template types. Instead, the type is a (non-template)
     // struct with the name "bitset<N>".
-    ConstString type_name =
+    std::string type_name =
         m_backend.GetCompilerType().GetTypeName(/*BaseOnly=*/true);
-    llvm::StringRef size_str = type_name.GetStringRef();
+    llvm::StringRef size_str = type_name;
     assert(size_str.starts_with("bitset<") && size_str.ends_with(">"));
 
     size_str.consume_front("bitset<");

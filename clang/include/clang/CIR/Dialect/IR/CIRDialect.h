@@ -134,6 +134,22 @@ bool usesRelativeVTables(mlir::ModuleOp mod);
 /// \p dataLayout is the data layout of.
 uint64_t getVTableEntrySize(mlir::MLIRContext *ctx,
                             const mlir::DataLayout &dataLayout);
+
+/// Add the unit attribute \p kind to \p op.
+void setUnitAttr(mlir::Operation *op, UnitAttrKind kind);
+
+/// Add the unit attribute \p kind to \p attrs.
+void setUnitAttr(mlir::NamedAttrList &attrs, mlir::MLIRContext *ctx,
+                 UnitAttrKind kind);
+
+/// Return true if \p op has the unit attribute \p kind.
+bool hasUnitAttr(mlir::Operation *op, UnitAttrKind kind);
+
+/// Remove the unit attribute \p kind from \p op, if present.
+void removeUnitAttr(mlir::Operation *op, UnitAttrKind kind);
+
+/// Remove the unit attribute \p kind from \p attrs, if present.
+void removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind);
 } // namespace cir
 
 #endif // CLANG_CIR_DIALECT_IR_CIRDIALECT_H

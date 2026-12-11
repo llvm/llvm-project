@@ -17,10 +17,12 @@ namespace mlir {
 class ModuleOp;
 template <typename T>
 class OperationPass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTLINALGTOSTANDARDPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace linalg {
 
 //===----------------------------------------------------------------------===//

@@ -292,11 +292,11 @@ public:
     return GetTypeSystem().dyn_cast_or_null<TypeSystemType>();
   }
 
-  ConstString GetTypeName(bool BaseOnly = false) const;
+  std::string GetTypeName(bool BaseOnly = false) const;
 
-  ConstString GetDisplayTypeName() const;
+  std::string GetDisplayTypeName() const;
 
-  ConstString GetMangledTypeName() const;
+  std::string GetMangledTypeName() const;
 
   uint32_t
   GetTypeInfo(CompilerType *pointee_or_element_compiler_type = nullptr) const;

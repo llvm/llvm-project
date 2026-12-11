@@ -1,6 +1,8 @@
 add_mlir_dialect_library(MLIROpenACCUtils
   OpenACCUtils.cpp
   OpenACCUtilsCG.cpp
+  OpenACCParallelNest.cpp
+  OpenACCParallelPlan.cpp
   OpenACCUtilsGPU.cpp
   OpenACCUtilsLoop.cpp
   OpenACCUtilsReduction.cpp

@@ -1796,3 +1796,66 @@ define i8 @subcarry_carry_in_known_bool(i64 %a, i64 %b, i8 %c) nounwind {
   %or = or i8 %ultz, %and
   ret i8 %or
 }
+
+; The nnan equality comparison lowers to SETEQ, so these floating-point
+; comparisons can match the subtract-with-borrow pattern.
+; PR249846
+define i1 @no_subcarry_soft_float(float %a, float %b, i1 %carry) nounwind "use-soft-float"="true" {
+; X64-LABEL: no_subcarry_soft_float:
+; X64:       # %bb.0:
+; X64-NEXT:    pushq %rbp
+; X64-NEXT:    pushq %r15
+; X64-NEXT:    pushq %r14
+; X64-NEXT:    pushq %rbx
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    movl %edx, %ebx
+; X64-NEXT:    movl %esi, %ebp
+; X64-NEXT:    movl %edi, %r14d
+; X64-NEXT:    callq __gesf2@PLT
+; X64-NEXT:    testl %eax, %eax
+; X64-NEXT:    sets %r15b
+; X64-NEXT:    movl %r14d, %edi
+; X64-NEXT:    movl %ebp, %esi
+; X64-NEXT:    callq __eqsf2@PLT
+; X64-NEXT:    testl %eax, %eax
+; X64-NEXT:    sete %al
+; X64-NEXT:    andb %bl, %al
+; X64-NEXT:    orb %r15b, %al
+; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rbx
+; X64-NEXT:    popq %r14
+; X64-NEXT:    popq %r15
+; X64-NEXT:    popq %rbp
+; X64-NEXT:    retq
+;
+; X86-LABEL: no_subcarry_soft_float:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl 16(%esp), %esi
+; X86-NEXT:    movl 20(%esp), %edi
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    calll __gesf2
+; X86-NEXT:    addl $8, %esp
+; X86-NEXT:    testl %eax, %eax
+; X86-NEXT:    sets %bl
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    calll __eqsf2
+; X86-NEXT:    addl $8, %esp
+; X86-NEXT:    testl %eax, %eax
+; X86-NEXT:    sete %al
+; X86-NEXT:    andb 24(%esp), %al
+; X86-NEXT:    orb %bl, %al
+; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
+; X86-NEXT:    retl
+  %ult = fcmp ult float %a, %b
+  %eq = fcmp nnan oeq float %a, %b
+  %tie = and i1 %eq, %carry
+  %res = or i1 %ult, %tie
+  ret i1 %res
+}

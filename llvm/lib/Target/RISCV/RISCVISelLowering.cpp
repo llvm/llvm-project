@@ -343,7 +343,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
 
   if (Subtarget.hasStdExtZbb() || Subtarget.hasStdExtZbkb()) {
     if (Subtarget.is64Bit())
-      setOperationAction({ISD::ROTL, ISD::ROTR}, MVT::i32, Custom);
+      setOperationAction({ISD::ROTL, ISD::ROTR}, {MVT::i16, MVT::i32}, Custom);
   } else if (Subtarget.hasVendorXTHeadBb()) {
     if (Subtarget.is64Bit())
       setOperationAction({ISD::ROTL, ISD::ROTR}, MVT::i32, Custom);
@@ -959,8 +959,10 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         ISD::VECREDUCE_UMAX, ISD::VECREDUCE_UMIN};
 
     static const unsigned FloatingPointVecReduceOps[] = {
-        ISD::VECREDUCE_FADD, ISD::VECREDUCE_SEQ_FADD, ISD::VECREDUCE_FMIN,
-        ISD::VECREDUCE_FMAX, ISD::VECREDUCE_FMINIMUM, ISD::VECREDUCE_FMAXIMUM};
+        ISD::VECREDUCE_FADD,        ISD::VECREDUCE_SEQ_FADD,
+        ISD::VECREDUCE_FMIN,        ISD::VECREDUCE_FMAX,
+        ISD::VECREDUCE_FMINIMUM,    ISD::VECREDUCE_FMAXIMUM,
+        ISD::VECREDUCE_FMINIMUMNUM, ISD::VECREDUCE_FMAXIMUMNUM};
 
     static const unsigned FloatingPointLibCallOps[] = {
         ISD::FREM,  ISD::FPOW,   ISD::FCOS, ISD::FSIN,  ISD::FSINCOS, ISD::FEXP,
@@ -1245,6 +1247,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         ISD::VECREDUCE_FMAX,
         ISD::VECREDUCE_FMINIMUM,
         ISD::VECREDUCE_FMAXIMUM,
+        ISD::VECREDUCE_FMINIMUMNUM,
+        ISD::VECREDUCE_FMAXIMUMNUM,
         ISD::FCANONICALIZE};
 
     // TODO: Make more of these ops legal.
@@ -1263,7 +1267,9 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                                                 ISD::VECREDUCE_FMIN,
                                                 ISD::VECREDUCE_FMAX,
                                                 ISD::VECREDUCE_FMINIMUM,
-                                                ISD::VECREDUCE_FMAXIMUM};
+                                                ISD::VECREDUCE_FMAXIMUM,
+                                                ISD::VECREDUCE_FMINIMUMNUM,
+                                                ISD::VECREDUCE_FMAXIMUMNUM};
 
     // TODO: support more vp ops.
     static const unsigned ZvfhminZvfbfminPromoteVPOps[] = {
@@ -1796,10 +1802,12 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           // Custom lower maximum LMUL case to split to 2 half LMUL operations.
           // TODO: Support more operations.
           if (!isTypeLegal(F32VecVT)) {
-            setOperationAction({ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
-                                ISD::VECREDUCE_FMAXIMUM,
-                                ISD::VECREDUCE_FMINIMUM, ISD::VECREDUCE_FADD},
-                               VT, Custom);
+            setOperationAction(
+                {ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
+                 ISD::VECREDUCE_FMAXIMUM, ISD::VECREDUCE_FMINIMUM,
+                 ISD::VECREDUCE_FMINIMUMNUM, ISD::VECREDUCE_FMAXIMUMNUM,
+                 ISD::VECREDUCE_FADD},
+                VT, Custom);
             setOperationAction(ISD::SETCC, VT, Custom);
             continue;
           }
@@ -1833,10 +1841,12 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           // Custom lower maximum LMUL case to split to 2 half LMUL operations.
           // TODO: Support more operations.
           if (!isTypeLegal(F32VecVT)) {
-            setOperationAction({ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
-                                ISD::VECREDUCE_FMAXIMUM,
-                                ISD::VECREDUCE_FMINIMUM, ISD::VECREDUCE_FADD},
-                               VT, Custom);
+            setOperationAction(
+                {ISD::VECREDUCE_FMIN, ISD::VECREDUCE_FMAX,
+                 ISD::VECREDUCE_FMAXIMUM, ISD::VECREDUCE_FMINIMUM,
+                 ISD::VECREDUCE_FMINIMUMNUM, ISD::VECREDUCE_FMAXIMUMNUM,
+                 ISD::VECREDUCE_FADD},
+                VT, Custom);
             setOperationAction(ISD::SETCC, VT, Custom);
             continue;
           }
@@ -9204,6 +9214,8 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
   case ISD::VECREDUCE_FMAX:
   case ISD::VECREDUCE_FMAXIMUM:
   case ISD::VECREDUCE_FMINIMUM:
+  case ISD::VECREDUCE_FMINIMUMNUM:
+  case ISD::VECREDUCE_FMAXIMUMNUM:
     if (isPromotedOpNeedingSplit(Op.getOperand(0), Subtarget, *this))
       return SplitVectorReductionOp(Op, DAG, /*IsVP*/ false);
     return lowerFPVECREDUCE(Op, DAG);
@@ -14932,10 +14944,13 @@ getRVVFPReductionOpAndOperands(SDValue Op, SelectionDAG &DAG, EVT EltVT,
   case ISD::VECREDUCE_FMINIMUM:
   case ISD::VECREDUCE_FMAXIMUM:
   case ISD::VECREDUCE_FMIN:
-  case ISD::VECREDUCE_FMAX: {
+  case ISD::VECREDUCE_FMAX:
+  case ISD::VECREDUCE_FMINIMUMNUM:
+  case ISD::VECREDUCE_FMAXIMUMNUM: {
     SDValue Front = DAG.getExtractVectorElt(DL, EltVT, Op.getOperand(0), 0);
     unsigned RVVOpc =
-        (Opcode == ISD::VECREDUCE_FMIN || Opcode == ISD::VECREDUCE_FMINIMUM)
+        (Opcode == ISD::VECREDUCE_FMIN || Opcode == ISD::VECREDUCE_FMINIMUM ||
+         Opcode == ISD::VECREDUCE_FMINIMUMNUM)
             ? RISCVISD::VECREDUCE_FMIN_VL
             : RISCVISD::VECREDUCE_FMAX_VL;
     return std::make_tuple(RVVOpc, Op.getOperand(0), Front);
@@ -18011,11 +18026,30 @@ void RISCVTargetLowering::ReplaceNodeResults(SDNode *N,
   }
   case ISD::ROTL:
   case ISD::ROTR:
-    assert(N->getValueType(0) == MVT::i32 && Subtarget.is64Bit() &&
-           "Unexpected custom legalisation");
+    assert((N->getValueType(0) == MVT::i32 || N->getValueType(0) == MVT::i16) &&
+           Subtarget.is64Bit() && "Unexpected custom legalisation");
     assert((Subtarget.hasStdExtZbb() || Subtarget.hasStdExtZbkb() ||
             Subtarget.hasVendorXTHeadBb()) &&
            "Unexpected custom legalization");
+    if (N->getValueType(0) == MVT::i16) {
+      // Only handle variable rotate amounts. Duplicate the 16-bit value into
+      // the low 32 bits and use ROLW/RORW. The rotate amount is taken modulo
+      // 32, but since the value repeats every 16 bits that is equivalent to
+      // modulo 16. The low 16 bits of the result are the rotated value.
+      if (isa<ConstantSDNode>(N->getOperand(1)))
+        return;
+      SDValue Src =
+          DAG.getNode(ISD::ZERO_EXTEND, DL, MVT::i64, N->getOperand(0));
+      SDValue Amt =
+          DAG.getNode(ISD::ANY_EXTEND, DL, MVT::i64, N->getOperand(1));
+      SDValue Hi = DAG.getNode(ISD::SHL, DL, MVT::i64, Src,
+                               DAG.getConstant(16, DL, MVT::i64));
+      SDValue Dup = DAG.getNode(ISD::OR, DL, MVT::i64, Src, Hi);
+      SDValue Res =
+          DAG.getNode(getRISCVWOpcode(N->getOpcode()), DL, MVT::i64, Dup, Amt);
+      Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, MVT::i16, Res));
+      break;
+    }
     if (!isa<ConstantSDNode>(N->getOperand(1)) &&
         !(Subtarget.hasStdExtZbb() || Subtarget.hasStdExtZbkb()))
       return;
@@ -29972,8 +30006,7 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
       } else {
         // Store the argument in a stack slot and pass its address.
         Align StackAlign =
-            std::max(getPrefTypeAlign(Outs[OutIdx].ArgVT, DAG),
-                     getPrefTypeAlign(ArgValue.getValueType(), DAG));
+            DAG.getDataLayout().getPrefTypeAlign(Outs[OutIdx].OrigTy);
         TypeSize StoredSize = ArgValue.getValueType().getStoreSize();
         // If the original argument was split (e.g. i128), we need
         // to store the required parts of it here (and pass just one address).

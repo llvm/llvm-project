@@ -350,8 +350,7 @@ static cir::FuncOp getOrCreateCopyThunk(CIRGenFunction &cgf,
   cgm.insertGlobalSymbol(thunk);
   thunk.setLinkage(cir::GlobalLinkageKind::LinkOnceODRLinkage);
   thunk.setGlobalVisibility(cir::VisibilityKind::Hidden);
-  thunk->setAttr(cir::CIRDialect::getCatchCopyThunkAttrName(),
-                 builder.getUnitAttr());
+  cir::setUnitAttr(thunk, cir::UnitAttrKind::CatchCopyThunk);
 
   mlir::Block *entry = thunk.addEntryBlock();
   builder.setInsertionPointToStart(entry);
