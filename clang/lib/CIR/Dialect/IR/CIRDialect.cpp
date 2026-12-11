@@ -3228,7 +3228,8 @@ static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
          name == CIRDialect::getFramePointerAttrName() ||
-         name == CIRDialect::getVScaleRangeAttrName();
+         name == CIRDialect::getVScaleRangeAttrName() ||
+         name == CIRDialect::getPartitionAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
@@ -4953,6 +4954,20 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
   return cir::ConstVectorAttr::get(
       mlir::cast<cir::VectorType>(getType()),
       mlir::ArrayAttr::get(getContext(), elements));
+}
+
+LogicalResult cir::VecMaskedLoadOp::verify() {
+  mlir::Type addrPointeeTy = getAddr().getType().getPointee();
+  mlir::Type resTy = getResult().getType();
+  if (addrPointeeTy == resTy)
+    return success();
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(resTy))
+    if (addrPointeeTy == vecTy.getElementType())
+      return success();
+  return emitOpError() << "type of 'result' (" << resTy
+                       << ") must either match pointee type of 'addr' ("
+                       << addrPointeeTy
+                       << ") or be a vector of the pointee type";
 }
 
 LogicalResult cir::VecShuffleOp::verify() {

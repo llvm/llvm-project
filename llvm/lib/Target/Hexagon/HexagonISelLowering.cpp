@@ -1898,6 +1898,17 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::SADDSAT, MVT::i32, Legal);
   setOperationAction(ISD::SADDSAT, MVT::i64, Legal);
+  // A2_subsat provides the saturating subtract for i32.  Without this the
+  // generic expansion produces a compare/select sequence.  There is no
+  // 64-bit saturating subtract (no A2_subpsat), so i64 is left to expand.
+  setOperationAction(ISD::SSUBSAT, MVT::i32, Legal);
+
+  // S4_parity computes popcount(Rs & Rt) & 1, so the single-operand
+  // ISD::PARITY (popcount(Rs) & 1) is S4_parity(Rs, Rs).  S2_parityp does the
+  // same over a register pair.  Marking these Legal keeps the generic
+  // expansion (a full CTPOP followed by an AND) away.
+  setOperationAction(ISD::PARITY, MVT::i32, Legal);
+  setOperationAction(ISD::PARITY, MVT::i64, Legal);
 
   // Extending loads from (native) vectors of i8 into (native) vectors of i16
   // are legal.

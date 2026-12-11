@@ -19,6 +19,7 @@
 #include "lldb/ValueObject/DILAST.h"
 #include "lldb/ValueObject/DILEval.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FormatAdapters.h"
 #include <cstdlib>
 #include <limits.h>
@@ -58,35 +59,102 @@ DILDiagnosticError::DILDiagnosticError(llvm::StringRef expr,
   m_detail.rendered = std::move(rendered_str);
 }
 
-CompilerType ResolveTypeByName(const std::string &name,
-                               ExecutionContext &exe_ctx) {
-  // Internally types don't have global scope qualifier in their names and
-  // LLDB doesn't support queries with it too.
+llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
+                                               ExecutionContext &exe_ctx) {
   llvm::StringRef name_ref(name);
 
+  // Internally types don't have global scope qualifier in their names and
+  // LLDB doesn't support queries with it too.
   if (name_ref.starts_with("::"))
     name_ref = name_ref.drop_front(2);
 
-  std::vector<CompilerType> result_type_list;
-  lldb::TargetSP target_sp = exe_ctx.GetTargetSP();
-  if (!name_ref.empty() && target_sp) {
-    ModuleList &images = target_sp->GetImages();
-    TypeQuery query{ConstString(name_ref), TypeQueryOptions::e_exact_match |
-                                               TypeQueryOptions::e_find_one};
-    TypeResults results;
-    images.FindTypes(nullptr, query, results);
-    const lldb::TypeSP &type_sp = results.GetFirstType();
-    if (type_sp)
-      result_type_list.push_back(type_sp->GetFullCompilerType());
-  }
+  if (name_ref.empty())
+    return CompilerType();
 
-  if (!result_type_list.empty()) {
-    CompilerType type = result_type_list[0];
+  lldb::TargetSP target_sp = exe_ctx.GetTargetSP();
+  if (!target_sp)
+    return llvm::createStringError("empty target");
+
+  // Search for a first exact name match.
+  ModuleList &images = target_sp->GetImages();
+  TypeQuery query{ConstString(name_ref), TypeQueryOptions::e_exact_match |
+                                             TypeQueryOptions::e_find_one};
+  TypeResults results;
+  images.FindTypes(nullptr, query, results);
+  const lldb::TypeSP &type_sp = results.GetFirstType();
+  if (type_sp) {
+    CompilerType type = type_sp->GetFullCompilerType();
     if (type.IsValid() && type.GetTypeName().GetStringRef() == name_ref)
       return type;
   }
 
-  return {};
+  // Search for a partial name match.
+  lldb::StackFrameSP frame_sp = exe_ctx.GetFrameSP();
+  if (frame_sp) {
+    const SymbolContext &symbol_context = frame_sp->GetSymbolContext(
+        lldb::eSymbolContextBlock | lldb::eSymbolContextModule);
+    if (symbol_context.block && symbol_context.module_sp) {
+      CompilerDeclContext decl_ctx = symbol_context.block->GetDeclContext();
+
+      // Get the first name in the type sequence.
+      llvm::SmallVector<llvm::StringRef> type_sequence;
+      name_ref.split(type_sequence, "::");
+
+      // If we have a type sequence, the first one can be only a context.
+      // If it's just a final type, it can only be a type.
+      constexpr auto context_kinds =
+          CompilerContextKind::Namespace | CompilerContextKind::ClassOrStruct |
+          CompilerContextKind::Union | CompilerContextKind::Enum;
+      constexpr auto type_kinds =
+          CompilerContextKind::ClassOrStruct | CompilerContextKind::Union |
+          CompilerContextKind::Enum | CompilerContextKind::Typedef;
+      auto kinds = type_sequence.size() > 1 ? context_kinds : type_kinds;
+
+      // Find a CompilerDecl of the first name of the type sequence.
+      // Note: this searches the `using` declarations and directives of all
+      // scopes enclosing the current block, but regardless of where exactly
+      // in the scope they appear.
+      std::vector<CompilerDecl> context_decls =
+          decl_ctx.FindDeclByName(ConstString(type_sequence.front()),
+                                  /*ignore_using_decls=*/false, kinds);
+      type_sequence.erase(type_sequence.begin());
+
+      if (context_decls.empty())
+        return CompilerType(); // Nothing found.
+      if (context_decls.size() > 1) {
+        return llvm::createStringErrorV("Reference to '{0}' is ambiguous",
+                                        context_decls.front().GetName());
+      }
+
+      // Form a context sequence representing the specified type sequence.
+      CompilerDecl &decl = context_decls.front();
+      auto context = decl.GetCompilerContext();
+      if (!type_sequence.empty()) {
+        for (size_t i = 0; i < type_sequence.size() - 1; ++i)
+          context.emplace_back(CompilerContextKind::AnyDeclContext,
+                               ConstString(type_sequence[i]));
+        context.emplace_back(CompilerContextKind::AnyType,
+                             ConstString(type_sequence.back()));
+      }
+
+      // Search for the exact context.
+      ModuleList &images = target_sp->GetImages();
+      TypeQuery query{llvm::ArrayRef<CompilerContext>(context),
+                      TypeQueryOptions::e_exact_match |
+                          TypeQueryOptions::e_find_one};
+      TypeResults results;
+      images.FindTypes(symbol_context.module_sp.get(), query, results);
+
+      const lldb::TypeSP &type_sp = results.GetFirstType();
+      if (type_sp) {
+        CompilerType type = type_sp->GetFullCompilerType();
+        if (type.IsValid())
+          return type;
+      }
+    }
+  }
+
+  return CompilerType();
 }
 
 llvm::Expected<ASTNodeUP> DILParser::Parse(ExecutionContext &exe_ctx,
@@ -483,6 +551,8 @@ ASTNodeUP DILParser::ParseCastExpression() {
   // Try parsing the type declaration. If the returned value is not valid,
   // then we should rollback and try parsing the expression.
   auto type_id = ParseTypeId();
+  if (m_error)
+    return std::make_unique<ErrorNode>();
   if (type_id) {
     // Successfully parsed the type declaration. Commit the backtracked
     // tokens and parse the cast_expression.
@@ -651,6 +721,8 @@ ASTNodeUP DILParser::ParsePrimaryExpression() {
         m_dil_lexer.Advance();
         uint32_t save_token_idx = m_dil_lexer.GetCurrentTokenIdx();
         auto type_id = ParseTypeId();
+        if (m_error)
+          return std::make_unique<ErrorNode>();
         if (type_id) {
           Expect(Token::r_paren);
           m_dil_lexer.Advance();
@@ -761,12 +833,20 @@ std::optional<CompilerType> DILParser::ParseTypeId() {
   } else {
     // Check to see if we have a user-defined type here.
     // First build  up the user-defined type name.
+    auto loc = CurToken().GetLocation();
+    auto len = CurToken().GetSpelling().length();
     std::string type_name;
     ParseTypeSpecifierSeq(type_name);
 
     if (type_name.empty())
       return {};
-    type = ResolveTypeByName(type_name, m_exe_ctx);
+    llvm::Expected<CompilerType> type_or_err =
+        ResolveTypeByName(type_name, m_exe_ctx);
+    if (!type_or_err) {
+      BailOut(llvm::toString(type_or_err.takeError()), loc, len);
+      return {};
+    }
+    type = *type_or_err;
     if (!type.IsValid())
       return {};
 

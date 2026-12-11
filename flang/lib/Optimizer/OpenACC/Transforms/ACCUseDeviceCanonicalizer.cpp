@@ -59,10 +59,8 @@
 #include "llvm/Support/Debug.h"
 #include <cassert>
 
-namespace fir::acc {
 #define GEN_PASS_DEF_ACCUSEDEVICECANONICALIZER
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace fir::acc
 
 #define DEBUG_TYPE "acc-use-device-canonicalizer"
 

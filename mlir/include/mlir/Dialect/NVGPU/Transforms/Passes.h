@@ -14,16 +14,15 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace nvgpu {
-
 #define GEN_PASS_DECL
 #include "mlir/Dialect/NVGPU/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace nvgpu {
 /// Create a pass to optimize shared memory reads and writes.
 std::unique_ptr<Pass> createOptimizeSharedMemoryPass();
-
 } // namespace nvgpu
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -32,7 +31,5 @@ std::unique_ptr<Pass> createOptimizeSharedMemoryPass();
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/NVGPU/Transforms/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_NVGPU_PASSES_H_

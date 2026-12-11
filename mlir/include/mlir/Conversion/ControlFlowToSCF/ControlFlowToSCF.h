@@ -70,10 +70,9 @@ public:
 
   bool isUnreachableTerminator(Operation *op) override;
 };
+} // namespace mlir
 
 #define GEN_PASS_DECL_LIFTCONTROLFLOWTOSCFPASS
 #include "mlir/Conversion/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_CONTROLFLOWTOSCF_CONTROLFLOWTOSCF_H

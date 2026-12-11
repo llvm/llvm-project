@@ -7037,7 +7037,7 @@ public:
 
     /// Set of DeclRefExprs referencing a consteval function when used in a
     /// context not already known to be immediately invoked.
-    llvm::SmallPtrSet<DeclRefExpr *, 4> ReferenceToConsteval;
+    llvm::SmallPtrSet<Expr *, 4> ReferenceToConsteval;
 
     /// P2718R0 - Lifetime extension in range-based for loops.
     /// MaterializeTemporaryExprs in for-range-init expressions which need to

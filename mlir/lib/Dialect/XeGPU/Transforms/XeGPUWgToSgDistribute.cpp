@@ -25,12 +25,8 @@
 #include "llvm/ADT/SetVector.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUWGTOSGDISTRIBUTE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 using namespace mlir;
 

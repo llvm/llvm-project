@@ -46,7 +46,6 @@ def HexagonComboFuncsV60 :
 
 // Itinerary classes.
 def PSEUDO          : InstrItinClass;
-def PSEUDOM         : InstrItinClass;
 def DUPLEX          : InstrItinClass;
 def tc_ENDLOOP      : InstrItinClass;
 

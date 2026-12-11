@@ -43,7 +43,7 @@ public:
   CookieFile(void *c, cookie_io_functions_t cops, uint8_t *buffer,
              size_t bufsize, FileMode mode)
       : File(&cookie_write, &cookie_read, &CookieFile::cookie_seek,
-             &cookie_close, buffer, bufsize, 0 /* default buffering mode */,
+             &cookie_close, buffer, bufsize, _IOFBF,
              true /* File owns buffer */, mode),
         cookie(c), ops(cops) {}
 };

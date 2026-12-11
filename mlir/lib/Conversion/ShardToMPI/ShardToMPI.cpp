@@ -41,10 +41,8 @@
 
 #define DEBUG_TYPE "shard-to-mpi"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTSHARDTOMPIPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace shard;

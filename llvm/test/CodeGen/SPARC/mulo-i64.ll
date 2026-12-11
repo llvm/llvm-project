@@ -5,25 +5,24 @@
 define i1 @umulo(i64 %a, i64 %b, ptr %p) nounwind {
 ; V9-LABEL: umulo:
 ; V9:         .register %g2, #scratch
-; V9-NEXT:    .register %g3, #scratch
 ; V9-NEXT:  ! %bb.0:
 ; V9-NEXT:    mov %g0, %o3
 ; V9-NEXT:    srl %o1, 0, %o4
 ; V9-NEXT:    srlx %o0, 32, %o5
-; V9-NEXT:    mulx %o5, %o4, %g2
+; V9-NEXT:    mulx %o5, %o4, %g1
 ; V9-NEXT:    srl %o0, 0, %o0
 ; V9-NEXT:    mulx %o0, %o4, %o4
-; V9-NEXT:    srlx %o4, 32, %g3
-; V9-NEXT:    add %g2, %g3, %g2
-; V9-NEXT:    srlx %g2, 32, %g3
-; V9-NEXT:    srl %g2, 0, %g2
+; V9-NEXT:    srlx %o4, 32, %g2
+; V9-NEXT:    add %g1, %g2, %g1
+; V9-NEXT:    srlx %g1, 32, %g2
+; V9-NEXT:    srl %g1, 0, %g1
 ; V9-NEXT:    srlx %o1, 32, %o1
 ; V9-NEXT:    mulx %o0, %o1, %o0
-; V9-NEXT:    add %o0, %g2, %o0
-; V9-NEXT:    srlx %o0, 32, %g2
-; V9-NEXT:    add %g3, %g2, %g2
+; V9-NEXT:    add %o0, %g1, %o0
+; V9-NEXT:    srlx %o0, 32, %g1
+; V9-NEXT:    add %g2, %g1, %g1
 ; V9-NEXT:    mulx %o5, %o1, %o1
-; V9-NEXT:    add %o1, %g2, %o1
+; V9-NEXT:    add %o1, %g1, %o1
 ; V9-NEXT:    movrnz %o1, 1, %o3
 ; V9-NEXT:    sllx %o0, 32, %o0
 ; V9-NEXT:    srl %o4, 0, %o1
@@ -51,25 +50,24 @@ define i1 @umulo(i64 %a, i64 %b, ptr %p) nounwind {
 define i1 @smulo(i64 %a, i64 %b, ptr %p) nounwind {
 ; V9-LABEL: smulo:
 ; V9:         .register %g2, #scratch
-; V9-NEXT:    .register %g3, #scratch
 ; V9-NEXT:  ! %bb.0:
 ; V9-NEXT:    mov %g0, %o3
 ; V9-NEXT:    srl %o1, 0, %o4
 ; V9-NEXT:    srax %o0, 32, %o5
-; V9-NEXT:    mulx %o5, %o4, %g2
+; V9-NEXT:    mulx %o5, %o4, %g1
 ; V9-NEXT:    srl %o0, 0, %o0
 ; V9-NEXT:    mulx %o0, %o4, %o4
-; V9-NEXT:    srlx %o4, 32, %g3
-; V9-NEXT:    add %g2, %g3, %g2
-; V9-NEXT:    srax %g2, 32, %g3
-; V9-NEXT:    srl %g2, 0, %g2
+; V9-NEXT:    srlx %o4, 32, %g2
+; V9-NEXT:    add %g1, %g2, %g1
+; V9-NEXT:    srax %g1, 32, %g2
+; V9-NEXT:    srl %g1, 0, %g1
 ; V9-NEXT:    srax %o1, 32, %o1
 ; V9-NEXT:    mulx %o0, %o1, %o0
-; V9-NEXT:    add %o0, %g2, %o0
-; V9-NEXT:    srax %o0, 32, %g2
-; V9-NEXT:    add %g3, %g2, %g2
+; V9-NEXT:    add %o0, %g1, %o0
+; V9-NEXT:    srax %o0, 32, %g1
+; V9-NEXT:    add %g2, %g1, %g1
 ; V9-NEXT:    mulx %o5, %o1, %o1
-; V9-NEXT:    add %o1, %g2, %o1
+; V9-NEXT:    add %o1, %g1, %o1
 ; V9-NEXT:    sllx %o0, 32, %o0
 ; V9-NEXT:    srax %o0, 63, %o5
 ; V9-NEXT:    cmp %o1, %o5
@@ -183,23 +181,22 @@ define i1 @umulo_pow2(i64 %a, ptr %p) nounwind {
 
 define i64 @umulo_select(i64 %a, i64 %b) nounwind {
 ; V9-LABEL: umulo_select:
-; V9:         .register %g2, #scratch
-; V9-NEXT:  ! %bb.0:
+; V9:       ! %bb.0:
 ; V9-NEXT:    mov %g0, %o2
 ; V9-NEXT:    srl %o1, 0, %o3
 ; V9-NEXT:    srlx %o0, 32, %o4
 ; V9-NEXT:    mulx %o4, %o3, %o5
 ; V9-NEXT:    srl %o0, 0, %o0
 ; V9-NEXT:    mulx %o0, %o3, %o3
-; V9-NEXT:    srlx %o3, 32, %g2
-; V9-NEXT:    add %o5, %g2, %o5
-; V9-NEXT:    srlx %o5, 32, %g2
+; V9-NEXT:    srlx %o3, 32, %g1
+; V9-NEXT:    add %o5, %g1, %o5
+; V9-NEXT:    srlx %o5, 32, %g1
 ; V9-NEXT:    srl %o5, 0, %o5
 ; V9-NEXT:    srlx %o1, 32, %o1
 ; V9-NEXT:    mulx %o0, %o1, %o0
 ; V9-NEXT:    add %o0, %o5, %o0
 ; V9-NEXT:    srlx %o0, 32, %o5
-; V9-NEXT:    add %g2, %o5, %o5
+; V9-NEXT:    add %g1, %o5, %o5
 ; V9-NEXT:    mulx %o4, %o1, %o1
 ; V9-NEXT:    add %o1, %o5, %o1
 ; V9-NEXT:    movrnz %o1, 1, %o2
@@ -229,23 +226,22 @@ define i64 @umulo_select(i64 %a, i64 %b) nounwind {
 
 define i64 @umul_fix_sat(i64 %a, i64 %b) nounwind {
 ; V9-LABEL: umul_fix_sat:
-; V9:         .register %g2, #scratch
-; V9-NEXT:  ! %bb.0:
+; V9:       ! %bb.0:
 ; V9-NEXT:    mov %g0, %o2
 ; V9-NEXT:    srl %o1, 0, %o3
 ; V9-NEXT:    srlx %o0, 32, %o4
 ; V9-NEXT:    mulx %o4, %o3, %o5
 ; V9-NEXT:    srl %o0, 0, %o0
 ; V9-NEXT:    mulx %o0, %o3, %o3
-; V9-NEXT:    srlx %o3, 32, %g2
-; V9-NEXT:    add %o5, %g2, %o5
-; V9-NEXT:    srlx %o5, 32, %g2
+; V9-NEXT:    srlx %o3, 32, %g1
+; V9-NEXT:    add %o5, %g1, %o5
+; V9-NEXT:    srlx %o5, 32, %g1
 ; V9-NEXT:    srl %o5, 0, %o5
 ; V9-NEXT:    srlx %o1, 32, %o1
 ; V9-NEXT:    mulx %o0, %o1, %o0
 ; V9-NEXT:    add %o0, %o5, %o0
 ; V9-NEXT:    srlx %o0, 32, %o5
-; V9-NEXT:    add %g2, %o5, %o5
+; V9-NEXT:    add %g1, %o5, %o5
 ; V9-NEXT:    mulx %o4, %o1, %o1
 ; V9-NEXT:    add %o1, %o5, %o1
 ; V9-NEXT:    movrnz %o1, 1, %o2

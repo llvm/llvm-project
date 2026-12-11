@@ -20,10 +20,8 @@
 #include "llvm/Support/DebugLog.h"
 #include "llvm/Support/MemoryBuffer.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_OPTREDUCTIONPASS
 #include "mlir/Reducer/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "mlir-reduce"
 

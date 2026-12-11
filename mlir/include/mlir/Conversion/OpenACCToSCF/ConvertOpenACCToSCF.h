@@ -16,14 +16,15 @@ class ModuleOp;
 template <typename T>
 class OperationPass;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTOPENACCTOSCFPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Collect the patterns to convert from the OpenACC dialect to OpenACC with
 /// SCF dialect.
 void populateOpenACCToSCFConversionPatterns(RewritePatternSet &patterns);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_OPENACCTOSCF_CONVERTOPENACCTOSCF_H
