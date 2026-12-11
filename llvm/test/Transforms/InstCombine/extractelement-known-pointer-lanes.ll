@@ -8,12 +8,9 @@ target datalayout = "e-p:64:64-p5:32:32-A5"
 define ptr @two_lanes(ptr %unused, ptr %lo, ptr %hi, i32 %x) {
 ; CHECK-LABEL: define ptr @two_lanes(
 ; CHECK-SAME: ptr [[UNUSED:%.*]], ptr [[LO:%.*]], ptr [[HI:%.*]], i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <4 x ptr> poison, ptr [[UNUSED]], i64 0
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x ptr> [[V0]], ptr [[LO]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <4 x ptr> [[V1]], ptr [[HI]], i64 3
 ; CHECK-NEXT:    [[BIT:%.*]] = and i32 [[X]], 1
-; CHECK-NEXT:    [[INDEX:%.*]] = xor i32 [[BIT]], 3
-; CHECK-NEXT:    [[ELT:%.*]] = extractelement <4 x ptr> [[V2]], i32 [[INDEX]]
+; CHECK-NEXT:    [[DOTNOT:%.*]] = icmp eq i32 [[BIT]], 0
+; CHECK-NEXT:    [[ELT:%.*]] = select i1 [[DOTNOT]], ptr [[HI]], ptr [[LO]]
 ; CHECK-NEXT:    ret ptr [[ELT]]
 ;
   %v0 = insertelement <4 x ptr> poison, ptr %unused, i64 0
@@ -45,15 +42,11 @@ define ptr @unknown_index(ptr %p0, ptr %p1, ptr %p2, i32 %index) {
 define i8 @revisit_alloca(i32 %x, ptr dereferenceable(1) %other) {
 ; CHECK-LABEL: define i8 @revisit_alloca(
 ; CHECK-SAME: i32 [[X:%.*]], ptr dereferenceable(1) [[OTHER:%.*]]) {
-; CHECK-NEXT:    [[BUF:%.*]] = alloca [12 x i8], align 8, addrspace(5)
-; CHECK-NEXT:    call void @llvm.memcpy.p5.p0.i64(ptr addrspace(5) noundef align 8 dereferenceable(12) [[BUF]], ptr noundef nonnull align 8 dereferenceable(12) @source, i64 12, i1 false)
-; CHECK-NEXT:    [[FLAT:%.*]] = addrspacecast ptr addrspace(5) [[BUF]] to ptr
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <4 x ptr> poison, ptr [[FLAT]], i64 2
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x ptr> [[V0]], ptr [[OTHER]], i64 3
 ; CHECK-NEXT:    [[BIT:%.*]] = and i32 [[X]], 1
-; CHECK-NEXT:    [[IDX:%.*]] = or disjoint i32 [[BIT]], 2
-; CHECK-NEXT:    [[P:%.*]] = extractelement <4 x ptr> [[V1]], i32 [[IDX]]
-; CHECK-NEXT:    [[R:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i32 [[BIT]], 0
+; CHECK-NEXT:    [[FLAT_VAL:%.*]] = load i8, ptr @source, align 1
+; CHECK-NEXT:    [[OTHER_VAL:%.*]] = load i8, ptr [[OTHER]], align 1
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[TMP1]], i8 [[FLAT_VAL]], i8 [[OTHER_VAL]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %buf = alloca [12 x i8], align 8, addrspace(5)

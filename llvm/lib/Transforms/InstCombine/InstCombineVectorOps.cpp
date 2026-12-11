@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constant.h"
@@ -35,6 +36,7 @@
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/KnownBits.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include <cassert>
 #include <cstdint>
@@ -473,6 +475,35 @@ foldExtractOfStridedPointerVector(ExtractElementInst &EI,
   return Builder.CreatePtrAdd(Ptr, ConstantInt::get(IdxTy, Offsets[0]));
 }
 
+// A variable extract from a vector of pointers can keep all of its inserted
+// pointers live, even if known bits of the index exclude most lanes. When
+// exactly two lanes can be selected, select the corresponding scalars.
+static Value *foldExtractOfTwoPointerLanes(ExtractElementInst &EI,
+                                           InstCombiner::BuilderTy &Builder,
+                                           const SimplifyQuery &SQ) {
+  auto *VecTy = dyn_cast<FixedVectorType>(EI.getVectorOperandType());
+  Value *Vec = EI.getVectorOperand();
+  if (!VecTy || !VecTy->getElementType()->isPointerTy() ||
+      !isa<InsertElementInst>(Vec))
+    return nullptr;
+
+  Value *Index = EI.getIndexOperand();
+  KnownBits Bits = computeKnownBits(Index, SQ);
+  APInt Min = Bits.getMinValue();
+  APInt Max = Bits.getMaxValue();
+  if (!(Min ^ Max).isPowerOf2() || Max.uge(VecTy->getNumElements()))
+    return nullptr;
+
+  Value *LowLane = findScalarElement(Vec, Min.getZExtValue());
+  Value *HighLane = findScalarElement(Vec, Max.getZExtValue());
+  if (!LowLane || !HighLane)
+    return nullptr;
+
+  Value *IsLow =
+      Builder.CreateICmpEQ(Index, ConstantInt::get(Index->getType(), Min));
+  return Builder.CreateSelect(IsLow, LowLane, HighLane);
+}
+
 Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
   Value *SrcVec = EI.getVectorOperand();
   Value *Index = EI.getIndexOperand();
@@ -496,9 +527,13 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
 
   // Fold a variable index into a table of pointers into one object into
   // address arithmetic
-  if (!isa<ConstantInt>(Index))
+  if (!isa<ConstantInt>(Index)) {
     if (Value *V = foldExtractOfStridedPointerVector(EI, Builder, DL))
       return replaceInstUsesWith(EI, V);
+    if (Value *V = foldExtractOfTwoPointerLanes(EI, Builder,
+                                                SQ.getWithInstruction(&EI)))
+      return replaceInstUsesWith(EI, V);
+  }
 
   // If extracting a specified index from the vector, see if we can recursively
   // find a previously computed scalar that was inserted into the vector.
