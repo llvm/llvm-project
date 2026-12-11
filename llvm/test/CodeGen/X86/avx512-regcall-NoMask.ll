@@ -968,18 +968,17 @@ define dso_local x86_regcallcc i32 @testi32_inp(i32 %a1, i32 %a2, i32 %a3, i32 %
 ; X32-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X32-NEXT:    leal (%edx,%edi), %ecx
 ; X32-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X32-NEXT:    movl %edx, %ecx
-; X32-NEXT:    subl %edi, %ecx
+; X32-NEXT:    subl %edi, %edx
 ; X32-NEXT:    movl %eax, %edi
 ; X32-NEXT:    subl %esi, %edi
-; X32-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X32-NEXT:    subl {{[0-9]+}}(%esp), %edx
-; X32-NEXT:    imull %edi, %edx
+; X32-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X32-NEXT:    subl {{[0-9]+}}(%esp), %ecx
+; X32-NEXT:    imull %edi, %ecx
 ; X32-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X32-NEXT:    movl %esi, %edi
 ; X32-NEXT:    subl {{[0-9]+}}(%esp), %edi
-; X32-NEXT:    imull %ecx, %edi
-; X32-NEXT:    addl %edx, %edi
+; X32-NEXT:    imull %edx, %edi
+; X32-NEXT:    addl %ecx, %edi
 ; X32-NEXT:    movl {{[0-9]+}}(%esp), %ebp
 ; X32-NEXT:    movl (%esp), %ebx # 4-byte Reload
 ; X32-NEXT:    subl %ebp, %ebx

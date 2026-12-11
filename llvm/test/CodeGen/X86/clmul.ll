@@ -1076,12 +1076,11 @@ define i96 @clmul_i96(i96 %x, i96 %y) nounwind {
 ; SCALAR-NEXT:    andq %rbp, %rax
 ; SCALAR-NEXT:    xorq %rcx, %rax
 ; SCALAR-NEXT:    xorq %r15, %rax
-; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Reload
-; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
 ; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
 ; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
-; SCALAR-NEXT:    xorq %r15, %rcx
-; SCALAR-NEXT:    movq %rcx, %r15
+; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Reload
+; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
+; SCALAR-NEXT:    xorq %rcx, %r15
 ; SCALAR-NEXT:    movq (%rsp), %rcx # 8-byte Reload
 ; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
 ; SCALAR-NEXT:    xorq %r15, %rcx
@@ -1150,10 +1149,9 @@ define i96 @clmul_i96(i96 %x, i96 %y) nounwind {
 ; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Folded Reload
 ; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Folded Reload
 ; SCALAR-NEXT:    xorq %rbx, %rdx
-; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Folded Reload
-; SCALAR-NEXT:    xorq %rdx, %rax
-; SCALAR-NEXT:    movq %rax, %rcx
+; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
+; SCALAR-NEXT:    xorq %rdx, %rcx
 ; SCALAR-NEXT:    movq %rdi, %rax
 ; SCALAR-NEXT:    shlq $32, %rax
 ; SCALAR-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Folded Reload
@@ -1359,32 +1357,32 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; SCALAR-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; SCALAR-NEXT:    movq %rsi, %r11
+; SCALAR-NEXT:    movq %rdi, %rax
 ; SCALAR-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; SCALAR-NEXT:    movq %rdx, %rax
-; SCALAR-NEXT:    bswapq %rax
-; SCALAR-NEXT:    movq %rax, %rcx
+; SCALAR-NEXT:    movq %rdx, %rdi
+; SCALAR-NEXT:    bswapq %rdi
+; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    shrq $4, %rcx
 ; SCALAR-NEXT:    movabsq $1085102592571150095, %rsi # imm = 0xF0F0F0F0F0F0F0F
 ; SCALAR-NEXT:    andq %rsi, %rcx
-; SCALAR-NEXT:    andq %rsi, %rax
-; SCALAR-NEXT:    shlq $4, %rax
-; SCALAR-NEXT:    orq %rcx, %rax
+; SCALAR-NEXT:    andq %rsi, %rdi
+; SCALAR-NEXT:    shlq $4, %rdi
+; SCALAR-NEXT:    orq %rcx, %rdi
 ; SCALAR-NEXT:    movabsq $3689348814741910323, %rdx # imm = 0x3333333333333333
-; SCALAR-NEXT:    movq %rax, %rcx
+; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    andq %rdx, %rcx
-; SCALAR-NEXT:    shrq $2, %rax
-; SCALAR-NEXT:    andq %rdx, %rax
-; SCALAR-NEXT:    leaq (%rax,%rcx,4), %rax
+; SCALAR-NEXT:    shrq $2, %rdi
+; SCALAR-NEXT:    andq %rdx, %rdi
+; SCALAR-NEXT:    leaq (%rdi,%rcx,4), %rdi
 ; SCALAR-NEXT:    movabsq $6148914691236517205, %rbx # imm = 0x5555555555555555
-; SCALAR-NEXT:    movq %rax, %rcx
+; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    andq %rbx, %rcx
-; SCALAR-NEXT:    shrq %rax
-; SCALAR-NEXT:    andq %rbx, %rax
-; SCALAR-NEXT:    leaq (%rax,%rcx,2), %r15
+; SCALAR-NEXT:    shrq %rdi
+; SCALAR-NEXT:    andq %rbx, %rdi
+; SCALAR-NEXT:    leaq (%rdi,%rcx,2), %r15
 ; SCALAR-NEXT:    movabsq $1229782938247303441, %r14 # imm = 0x1111111111111111
 ; SCALAR-NEXT:    movq %r15, %r10
 ; SCALAR-NEXT:    andq %r14, %r10
-; SCALAR-NEXT:    movq %rdi, %rax
 ; SCALAR-NEXT:    bswapq %rax
 ; SCALAR-NEXT:    movq %rax, %r8
 ; SCALAR-NEXT:    shrq $4, %r8
@@ -1485,51 +1483,49 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    andq %rax, %rcx
 ; SCALAR-NEXT:    leaq (%rcx,%rbx,2), %rax
 ; SCALAR-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
-; SCALAR-NEXT:    movq %r9, %rax
+; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r10 # 8-byte Reload
+; SCALAR-NEXT:    movq %r10, %rax
 ; SCALAR-NEXT:    andq %r14, %rax
 ; SCALAR-NEXT:    movq %r11, %rdi
 ; SCALAR-NEXT:    movabsq $2459565876494606882, %rbx # imm = 0x2222222222222222
 ; SCALAR-NEXT:    andq %rbx, %rdi
 ; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    imulq %rax, %rcx
-; SCALAR-NEXT:    movq %r9, %r10
-; SCALAR-NEXT:    andq %rbx, %r10
+; SCALAR-NEXT:    movq %r10, %rbp
+; SCALAR-NEXT:    andq %rbx, %rbp
 ; SCALAR-NEXT:    movq %r11, %r8
 ; SCALAR-NEXT:    andq %r14, %r8
 ; SCALAR-NEXT:    movq %r8, %rdx
-; SCALAR-NEXT:    imulq %r10, %rdx
-; SCALAR-NEXT:    movq %r10, %rbp
+; SCALAR-NEXT:    imulq %rbp, %rdx
 ; SCALAR-NEXT:    xorq %rcx, %rdx
-; SCALAR-NEXT:    movq %r9, %r15
+; SCALAR-NEXT:    movq %r10, %r15
 ; SCALAR-NEXT:    andq %r13, %r15
 ; SCALAR-NEXT:    movq %r11, %r12
-; SCALAR-NEXT:    movabsq $4919131752989213764, %r14 # imm = 0x4444444444444444
-; SCALAR-NEXT:    andq %r14, %r12
+; SCALAR-NEXT:    movabsq $4919131752989213764, %rsi # imm = 0x4444444444444444
+; SCALAR-NEXT:    andq %rsi, %r12
 ; SCALAR-NEXT:    movq %r12, %rcx
 ; SCALAR-NEXT:    imulq %r15, %rcx
-; SCALAR-NEXT:    andq %r14, %r9
+; SCALAR-NEXT:    andq %rsi, %r10
 ; SCALAR-NEXT:    andq %r13, %r11
-; SCALAR-NEXT:    movq %r11, %rsi
-; SCALAR-NEXT:    imulq %r9, %rsi
-; SCALAR-NEXT:    movq %r9, %r10
-; SCALAR-NEXT:    xorq %rcx, %rsi
-; SCALAR-NEXT:    xorq %rdx, %rsi
+; SCALAR-NEXT:    movq %r11, %r14
+; SCALAR-NEXT:    imulq %r10, %r14
+; SCALAR-NEXT:    xorq %rcx, %r14
+; SCALAR-NEXT:    xorq %rdx, %r14
 ; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    imulq %r15, %rcx
 ; SCALAR-NEXT:    movq %r8, %rdx
 ; SCALAR-NEXT:    imulq %rax, %rdx
 ; SCALAR-NEXT:    xorq %rcx, %rdx
 ; SCALAR-NEXT:    movq %r12, %rcx
-; SCALAR-NEXT:    imulq %r9, %rcx
+; SCALAR-NEXT:    imulq %r10, %rcx
 ; SCALAR-NEXT:    movq %r11, %r9
 ; SCALAR-NEXT:    imulq %rbp, %r9
 ; SCALAR-NEXT:    xorq %rcx, %r9
 ; SCALAR-NEXT:    xorq %rdx, %r9
-; SCALAR-NEXT:    andq %rbx, %rsi
+; SCALAR-NEXT:    andq %rbx, %r14
 ; SCALAR-NEXT:    movabsq $1229782938247303441, %rbx # imm = 0x1111111111111111
 ; SCALAR-NEXT:    andq %rbx, %r9
-; SCALAR-NEXT:    orq %rsi, %r9
+; SCALAR-NEXT:    orq %r14, %r9
 ; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    imulq %rbp, %rcx
 ; SCALAR-NEXT:    movq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
@@ -1539,12 +1535,12 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    xorq %rcx, %rdx
 ; SCALAR-NEXT:    movq %r12, %rcx
 ; SCALAR-NEXT:    imulq %rax, %rcx
-; SCALAR-NEXT:    movq %r11, %rsi
-; SCALAR-NEXT:    imulq %r15, %rsi
-; SCALAR-NEXT:    xorq %rcx, %rsi
-; SCALAR-NEXT:    xorq %rdx, %rsi
-; SCALAR-NEXT:    andq %r14, %rsi
-; SCALAR-NEXT:    orq %r9, %rsi
+; SCALAR-NEXT:    movq %r11, %r14
+; SCALAR-NEXT:    imulq %r15, %r14
+; SCALAR-NEXT:    xorq %rcx, %r14
+; SCALAR-NEXT:    xorq %rdx, %r14
+; SCALAR-NEXT:    andq %rsi, %r14
+; SCALAR-NEXT:    orq %r9, %r14
 ; SCALAR-NEXT:    imulq %r10, %rdi
 ; SCALAR-NEXT:    imulq %r15, %r8
 ; SCALAR-NEXT:    xorq %rdi, %r8
@@ -1552,9 +1548,9 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    imulq %rax, %r11
 ; SCALAR-NEXT:    xorq %r11, %r12
 ; SCALAR-NEXT:    xorq %r8, %r12
-; SCALAR-NEXT:    movq %r13, %rdi
+; SCALAR-NEXT:    movq %r13, %r10
 ; SCALAR-NEXT:    andq %r13, %r12
-; SCALAR-NEXT:    orq %rsi, %r12
+; SCALAR-NEXT:    orq %r14, %r12
 ; SCALAR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r11 # 8-byte Reload
 ; SCALAR-NEXT:    movq %r11, %rsi
 ; SCALAR-NEXT:    movq %rbx, %rdx
@@ -1573,8 +1569,7 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    imulq %r8, %rdx
 ; SCALAR-NEXT:    xorq %rcx, %rdx
 ; SCALAR-NEXT:    movq %r11, %r9
-; SCALAR-NEXT:    andq %rdi, %r9
-; SCALAR-NEXT:    movq %rdi, %r10
+; SCALAR-NEXT:    andq %r10, %r9
 ; SCALAR-NEXT:    movq %rbx, %rdi
 ; SCALAR-NEXT:    movabsq $4919131752989213764, %r14 # imm = 0x4444444444444444
 ; SCALAR-NEXT:    andq %r14, %rdi
@@ -1585,7 +1580,6 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    movq %rbx, %r10
 ; SCALAR-NEXT:    movq %rbx, %r14
 ; SCALAR-NEXT:    imulq %r11, %r10
-; SCALAR-NEXT:    movq %r11, %rbx
 ; SCALAR-NEXT:    xorq %rcx, %r10
 ; SCALAR-NEXT:    xorq %rdx, %r10
 ; SCALAR-NEXT:    movq %r13, %rcx
@@ -1595,19 +1589,18 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    xorq %rcx, %rdx
 ; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    imulq %r11, %rcx
-; SCALAR-NEXT:    movq %r14, %r11
-; SCALAR-NEXT:    imulq %r8, %r11
-; SCALAR-NEXT:    xorq %rcx, %r11
-; SCALAR-NEXT:    xorq %rdx, %r11
+; SCALAR-NEXT:    imulq %r8, %rbx
+; SCALAR-NEXT:    xorq %rcx, %rbx
+; SCALAR-NEXT:    xorq %rdx, %rbx
 ; SCALAR-NEXT:    movabsq $2459565876494606882, %rcx # imm = 0x2222222222222222
 ; SCALAR-NEXT:    andq %rcx, %r10
 ; SCALAR-NEXT:    movabsq $1229782938247303441, %rcx # imm = 0x1111111111111111
-; SCALAR-NEXT:    andq %rcx, %r11
-; SCALAR-NEXT:    orq %r10, %r11
+; SCALAR-NEXT:    andq %rcx, %rbx
+; SCALAR-NEXT:    orq %r10, %rbx
 ; SCALAR-NEXT:    movq %r13, %rcx
 ; SCALAR-NEXT:    imulq %r8, %rcx
 ; SCALAR-NEXT:    movq %rbp, %rdx
-; SCALAR-NEXT:    imulq %rbx, %rdx
+; SCALAR-NEXT:    imulq %r11, %rdx
 ; SCALAR-NEXT:    xorq %rcx, %rdx
 ; SCALAR-NEXT:    movq %rdi, %rcx
 ; SCALAR-NEXT:    imulq %rsi, %rcx
@@ -1617,10 +1610,10 @@ define i128 @clmul_i128(i128 %x, i128 %y) nounwind {
 ; SCALAR-NEXT:    xorq %rdx, %r10
 ; SCALAR-NEXT:    movabsq $4919131752989213764, %rcx # imm = 0x4444444444444444
 ; SCALAR-NEXT:    andq %rcx, %r10
-; SCALAR-NEXT:    orq %r11, %r10
-; SCALAR-NEXT:    imulq %r13, %rbx
+; SCALAR-NEXT:    orq %rbx, %r10
+; SCALAR-NEXT:    imulq %r13, %r11
 ; SCALAR-NEXT:    imulq %rbp, %r9
-; SCALAR-NEXT:    xorq %rbx, %r9
+; SCALAR-NEXT:    xorq %r11, %r9
 ; SCALAR-NEXT:    imulq %r14, %rsi
 ; SCALAR-NEXT:    imulq %rdi, %r8
 ; SCALAR-NEXT:    xorq %r8, %rsi
@@ -1756,9 +1749,9 @@ define i128 @clmul_i128_zext(i64 %x, i64 %y) nounwind {
 ; SCALAR-NEXT:    pushq %r13
 ; SCALAR-NEXT:    pushq %r12
 ; SCALAR-NEXT:    pushq %rbx
+; SCALAR-NEXT:    movq %rsi, %rax
 ; SCALAR-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; SCALAR-NEXT:    movq %rdi, %r10
-; SCALAR-NEXT:    movq %rsi, %rax
 ; SCALAR-NEXT:    bswapq %rax
 ; SCALAR-NEXT:    movq %rax, %rcx
 ; SCALAR-NEXT:    shrq $4, %rcx
@@ -1908,7 +1901,6 @@ define i128 @clmul_i128_zext(i64 %x, i64 %y) nounwind {
 ; SCALAR-NEXT:    andq %r12, %r10
 ; SCALAR-NEXT:    movq %r10, %r9
 ; SCALAR-NEXT:    imulq %r15, %r9
-; SCALAR-NEXT:    movq %r15, %r12
 ; SCALAR-NEXT:    xorq %rdi, %r9
 ; SCALAR-NEXT:    xorq %rsi, %r9
 ; SCALAR-NEXT:    movq %r8, %rsi
@@ -1919,27 +1911,27 @@ define i128 @clmul_i128_zext(i64 %x, i64 %y) nounwind {
 ; SCALAR-NEXT:    xorq %rdi, %rsi
 ; SCALAR-NEXT:    movq %rcx, %rdi
 ; SCALAR-NEXT:    imulq %r15, %rdi
-; SCALAR-NEXT:    movq %r10, %r15
-; SCALAR-NEXT:    imulq %rbx, %r15
-; SCALAR-NEXT:    xorq %rdi, %r15
-; SCALAR-NEXT:    xorq %rsi, %r15
+; SCALAR-NEXT:    movq %r10, %r12
+; SCALAR-NEXT:    imulq %rbx, %r12
+; SCALAR-NEXT:    xorq %rdi, %r12
+; SCALAR-NEXT:    xorq %rsi, %r12
 ; SCALAR-NEXT:    movabsq $1229782938247303441, %rsi # imm = 0x1111111111111111
-; SCALAR-NEXT:    andq %rsi, %r15
+; SCALAR-NEXT:    andq %rsi, %r12
 ; SCALAR-NEXT:    movq %rcx, %rsi
 ; SCALAR-NEXT:    imulq %rax, %rsi
 ; SCALAR-NEXT:    imulq %r10, %rax
 ; SCALAR-NEXT:    imulq %r14, %r10
 ; SCALAR-NEXT:    imulq %r8, %r14
-; SCALAR-NEXT:    orq %r9, %r15
+; SCALAR-NEXT:    orq %r9, %r12
 ; SCALAR-NEXT:    movq %r11, %rdi
 ; SCALAR-NEXT:    imulq %rbx, %rdi
-; SCALAR-NEXT:    imulq %r12, %r8
+; SCALAR-NEXT:    imulq %r15, %r8
 ; SCALAR-NEXT:    xorq %rdi, %r8
 ; SCALAR-NEXT:    xorq %rsi, %r10
 ; SCALAR-NEXT:    xorq %r8, %r10
 ; SCALAR-NEXT:    andq %rbp, %r10
-; SCALAR-NEXT:    orq %r15, %r10
-; SCALAR-NEXT:    imulq %r12, %r11
+; SCALAR-NEXT:    orq %r12, %r10
+; SCALAR-NEXT:    imulq %r15, %r11
 ; SCALAR-NEXT:    xorq %r11, %r14
 ; SCALAR-NEXT:    imulq %rbx, %rcx
 ; SCALAR-NEXT:    xorq %rcx, %rax

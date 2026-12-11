@@ -128,8 +128,8 @@ define void @test_sincos_v4f32(<4 x float> %x, ptr noalias %out_sin, ptr noalias
 ; MACOS-SINCOS-STRET-NEXT:    movaps %xmm0, (%rsp) ## 16-byte Spill
 ; MACOS-SINCOS-STRET-NEXT:    movaps 16(%rsp), %xmm0 ## 16-byte Reload
 ; MACOS-SINCOS-STRET-NEXT:    callq ___sincosf_stret
-; MACOS-SINCOS-STRET-NEXT:    movaps %xmm0, 32(%rsp) ## 16-byte Spill
 ; MACOS-SINCOS-STRET-NEXT:    movaps %xmm0, %xmm1
+; MACOS-SINCOS-STRET-NEXT:    movaps %xmm0, 32(%rsp) ## 16-byte Spill
 ; MACOS-SINCOS-STRET-NEXT:    shufps {{.*#+}} xmm1 = xmm1[1,1],xmm0[1,1]
 ; MACOS-SINCOS-STRET-NEXT:    movaps %xmm1, 48(%rsp) ## 16-byte Spill
 ; MACOS-SINCOS-STRET-NEXT:    movaps 16(%rsp), %xmm0 ## 16-byte Reload

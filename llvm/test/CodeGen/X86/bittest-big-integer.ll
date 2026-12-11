@@ -921,7 +921,6 @@ define <8 x i16> @complement_ne_i128_bitcast(ptr %word, i32 %position) nounwind 
 ; X86-NEXT:    orl %edi, %eax
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl %ebx, %eax
-; X86-NEXT:    movl %ebx, %edx
 ; X86-NEXT:    shll $16, %eax
 ; X86-NEXT:    addl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Folded Reload
 ; X86-NEXT:    movl %eax, {{[0-9]+}}(%esp)
@@ -930,16 +929,16 @@ define <8 x i16> @complement_ne_i128_bitcast(ptr %word, i32 %position) nounwind 
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl 16(%ebp), %eax
-; X86-NEXT:    movl %eax, %ebx
-; X86-NEXT:    andb $96, %bl
-; X86-NEXT:    shrb $3, %bl
-; X86-NEXT:    movzbl %bl, %ebx
-; X86-NEXT:    movl 32(%esp,%ebx), %ebx
-; X86-NEXT:    btcl %eax, %ebx
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andb $96, %cl
+; X86-NEXT:    shrb $3, %cl
+; X86-NEXT:    movzbl %cl, %ecx
+; X86-NEXT:    movl 32(%esp,%ecx), %edx
+; X86-NEXT:    btcl %eax, %edx
 ; X86-NEXT:    andl $96, %eax
 ; X86-NEXT:    shrl $3, %eax
 ; X86-NEXT:    movl 12(%ebp), %ecx
-; X86-NEXT:    movl %ebx, (%ecx,%eax)
+; X86-NEXT:    movl %edx, (%ecx,%eax)
 ; X86-NEXT:    movl 8(%ebp), %eax
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86-NEXT:    movw %cx, 14(%eax)
@@ -951,7 +950,7 @@ define <8 x i16> @complement_ne_i128_bitcast(ptr %word, i32 %position) nounwind 
 ; X86-NEXT:    movw %cx, 8(%eax)
 ; X86-NEXT:    movw %si, 6(%eax)
 ; X86-NEXT:    movw %di, 4(%eax)
-; X86-NEXT:    movw %dx, 2(%eax)
+; X86-NEXT:    movw %bx, 2(%eax)
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86-NEXT:    movw %cx, (%eax)
 ; X86-NEXT:    leal -12(%ebp), %esp
@@ -1207,8 +1206,8 @@ define i1 @sequence_i128(ptr %word, i32 %pos0, i32 %pos1, i32 %pos2) nounwind {
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    addl $-128, %esp
-; X86-NEXT:    movb 20(%ebp), %ch
-; X86-NEXT:    movb 12(%ebp), %cl
+; X86-NEXT:    movzbl 20(%ebp), %eax
+; X86-NEXT:    movzbl 12(%ebp), %ecx
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
@@ -1217,17 +1216,17 @@ define i1 @sequence_i128(ptr %word, i32 %pos0, i32 %pos1, i32 %pos2) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:    shrb $3, %al
-; X86-NEXT:    andb $12, %al
-; X86-NEXT:    negb %al
-; X86-NEXT:    movsbl %al, %eax
-; X86-NEXT:    movl 56(%esp,%eax), %esi
-; X86-NEXT:    movl 60(%esp,%eax), %edx
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    shrb $3, %dl
+; X86-NEXT:    andb $12, %dl
+; X86-NEXT:    negb %dl
+; X86-NEXT:    movsbl %dl, %ebx
+; X86-NEXT:    movl 56(%esp,%ebx), %esi
+; X86-NEXT:    movl 60(%esp,%ebx), %edx
 ; X86-NEXT:    shldl %cl, %esi, %edx
 ; X86-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl 48(%esp,%eax), %edi
-; X86-NEXT:    movl 52(%esp,%eax), %ebx
+; X86-NEXT:    movl 48(%esp,%ebx), %edi
+; X86-NEXT:    movl 52(%esp,%ebx), %ebx
 ; X86-NEXT:    shldl %cl, %ebx, %esi
 ; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    shldl %cl, %edi, %ebx
@@ -1240,7 +1239,6 @@ define i1 @sequence_i128(ptr %word, i32 %pos0, i32 %pos1, i32 %pos2) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    movb %ch, %al
 ; X86-NEXT:    shrb $3, %al
 ; X86-NEXT:    andb $12, %al
 ; X86-NEXT:    negb %al
@@ -1497,7 +1495,7 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ; X86-NEXT:    addl $32, %ebx
 ; X86-NEXT:    jmp .LBB26_5
 ; X86-NEXT:  .LBB26_1:
-; X86-NEXT:    movl $512, %edx # imm = 0x200
+; X86-NEXT:    movl $512, %ecx # imm = 0x200
 ; X86-NEXT:    jmp .LBB26_40
 ; X86-NEXT:  .LBB26_3:
 ; X86-NEXT:    rep bsfl %edx, %ebx
@@ -1629,19 +1627,18 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ; X86-NEXT:    orl %eax, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
 ; X86-NEXT:    orl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Folded Reload
-; X86-NEXT:    movl %ecx, %esi
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
-; X86-NEXT:    orl %edi, %esi
-; X86-NEXT:    orl %eax, %esi
+; X86-NEXT:    orl %edi, %ecx
+; X86-NEXT:    orl %eax, %ecx
 ; X86-NEXT:    addl $256, %ebx # imm = 0x100
-; X86-NEXT:    orl %edx, %esi
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edx # 4-byte Reload
+; X86-NEXT:    orl %edx, %ecx
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86-NEXT:    jne .LBB26_40
 ; X86-NEXT:  # %bb.39: # %cond.false
-; X86-NEXT:    movl %ebx, %edx
+; X86-NEXT:    movl %ebx, %ecx
 ; X86-NEXT:  .LBB26_40: # %cond.end
-; X86-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl %edx, %eax
+; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    shrl $3, %eax
 ; X86-NEXT:    andl $60, %eax
 ; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -1679,7 +1676,6 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    movl %edx, %ecx
 ; X86-NEXT:    andl $31, %ecx
 ; X86-NEXT:    movl 56(%esi), %eax
 ; X86-NEXT:    movl 60(%esi), %edi

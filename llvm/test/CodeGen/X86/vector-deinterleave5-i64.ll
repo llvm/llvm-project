@@ -13757,9 +13757,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqa64 464(%rdi), %xmm14
 ; AVX512BW-NEXT:    vmovdqa64 384(%rdi), %ymm8
 ; AVX512BW-NEXT:    vinserti128 $1, %xmm14, %ymm8, %ymm8
-; AVX512BW-NEXT:    vmovdqa64 352(%rdi), %xmm11
-; AVX512BW-NEXT:    vinserti32x4 $1, 432(%rdi), %ymm11, %ymm9
-; AVX512BW-NEXT:    vmovdqa64 %ymm11, %ymm26
+; AVX512BW-NEXT:    vmovdqa64 352(%rdi), %xmm26
+; AVX512BW-NEXT:    vinserti32x4 $1, 432(%rdi), %ymm26, %ymm9
 ; AVX512BW-NEXT:    vpblendd {{.*#+}} ymm8 = ymm9[0,1],ymm8[2,3],ymm9[4,5],ymm8[6,7]
 ; AVX512BW-NEXT:    vinserti64x4 $1, %ymm7, %zmm8, %zmm7
 ; AVX512BW-NEXT:    vmovdqu64 %zmm7, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -13814,9 +13813,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqa64 1424(%rdi), %xmm19
 ; AVX512BW-NEXT:    vmovdqa64 1344(%rdi), %ymm13
 ; AVX512BW-NEXT:    vinserti32x4 $1, %xmm19, %ymm13, %ymm13
-; AVX512BW-NEXT:    vmovdqa64 1312(%rdi), %xmm4
-; AVX512BW-NEXT:    vinserti32x4 $1, 1392(%rdi), %ymm4, %ymm2
-; AVX512BW-NEXT:    vmovdqa64 %ymm4, %ymm28
+; AVX512BW-NEXT:    vmovdqa64 1312(%rdi), %xmm28
+; AVX512BW-NEXT:    vinserti32x4 $1, 1392(%rdi), %ymm28, %ymm2
 ; AVX512BW-NEXT:    vpblendd {{.*#+}} ymm2 = ymm2[0,1],ymm13[2,3],ymm2[4,5],ymm13[6,7]
 ; AVX512BW-NEXT:    vinserti64x4 $1, %ymm3, %zmm2, %zmm2
 ; AVX512BW-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -14924,9 +14922,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqa64 464(%rdi), %xmm14
 ; AVX512DQ-BW-NEXT:    vmovdqa64 384(%rdi), %ymm8
 ; AVX512DQ-BW-NEXT:    vinserti128 $1, %xmm14, %ymm8, %ymm8
-; AVX512DQ-BW-NEXT:    vmovdqa64 352(%rdi), %xmm11
-; AVX512DQ-BW-NEXT:    vinserti32x4 $1, 432(%rdi), %ymm11, %ymm9
-; AVX512DQ-BW-NEXT:    vmovdqa64 %ymm11, %ymm26
+; AVX512DQ-BW-NEXT:    vmovdqa64 352(%rdi), %xmm26
+; AVX512DQ-BW-NEXT:    vinserti32x4 $1, 432(%rdi), %ymm26, %ymm9
 ; AVX512DQ-BW-NEXT:    vpblendd {{.*#+}} ymm8 = ymm9[0,1],ymm8[2,3],ymm9[4,5],ymm8[6,7]
 ; AVX512DQ-BW-NEXT:    vinserti64x4 $1, %ymm7, %zmm8, %zmm7
 ; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm7, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -14981,9 +14978,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqa64 1424(%rdi), %xmm19
 ; AVX512DQ-BW-NEXT:    vmovdqa64 1344(%rdi), %ymm13
 ; AVX512DQ-BW-NEXT:    vinserti32x4 $1, %xmm19, %ymm13, %ymm13
-; AVX512DQ-BW-NEXT:    vmovdqa64 1312(%rdi), %xmm4
-; AVX512DQ-BW-NEXT:    vinserti32x4 $1, 1392(%rdi), %ymm4, %ymm2
-; AVX512DQ-BW-NEXT:    vmovdqa64 %ymm4, %ymm28
+; AVX512DQ-BW-NEXT:    vmovdqa64 1312(%rdi), %xmm28
+; AVX512DQ-BW-NEXT:    vinserti32x4 $1, 1392(%rdi), %ymm28, %ymm2
 ; AVX512DQ-BW-NEXT:    vpblendd {{.*#+}} ymm2 = ymm2[0,1],ymm13[2,3],ymm2[4,5],ymm13[6,7]
 ; AVX512DQ-BW-NEXT:    vinserti64x4 $1, %ymm3, %zmm2, %zmm2
 ; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill

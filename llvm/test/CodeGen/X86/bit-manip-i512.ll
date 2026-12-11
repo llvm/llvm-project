@@ -149,9 +149,8 @@ define i512 @bext_i512(i512 %a0, i512 %idx, i512 %len) nounwind {
 ; AVX2-NEXT:    negl %r10d
 ; AVX2-NEXT:    movslq %r10d, %r15
 ; AVX2-NEXT:    movq 144(%rsp,%r15), %r11
-; AVX2-NEXT:    movq 152(%rsp,%r15), %rax
-; AVX2-NEXT:    shldq %cl, %r11, %rax
-; AVX2-NEXT:    movq %rax, %r10
+; AVX2-NEXT:    movq 152(%rsp,%r15), %r10
+; AVX2-NEXT:    shldq %cl, %r11, %r10
 ; AVX2-NEXT:    movq 136(%rsp,%r15), %rbx
 ; AVX2-NEXT:    shldq %cl, %rbx, %r11
 ; AVX2-NEXT:    movq 128(%rsp,%r15), %r14
@@ -2249,7 +2248,7 @@ define i512 @blsmsk_i512_vector(<8 x i64> %v0) nounwind {
 ; AVX2-NEXT:    pushq %rbx
 ; AVX2-NEXT:    movq %rdi, %rax
 ; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; AVX2-NEXT:    vmovq %xmm2, %rsi
+; AVX2-NEXT:    vmovq %xmm2, %rcx
 ; AVX2-NEXT:    vpextrq $1, %xmm1, %r13
 ; AVX2-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; AVX2-NEXT:    vmovq %xmm1, %r12
@@ -2269,13 +2268,13 @@ define i512 @blsmsk_i512_vector(<8 x i64> %v0) nounwind {
 ; AVX2-NEXT:    adcq $-1, %r15
 ; AVX2-NEXT:    adcq $-1, %r12
 ; AVX2-NEXT:    adcq $-1, %r13
-; AVX2-NEXT:    movq %rsi, %rbp
+; AVX2-NEXT:    movq %rcx, %rbp
 ; AVX2-NEXT:    adcq $-1, %rbp
 ; AVX2-NEXT:    vpextrq $1, %xmm2, %rdx
-; AVX2-NEXT:    movq %rdx, %rcx
-; AVX2-NEXT:    adcq $-1, %rcx
-; AVX2-NEXT:    xorq %rdx, %rcx
-; AVX2-NEXT:    xorq %rsi, %rbp
+; AVX2-NEXT:    movq %rdx, %rsi
+; AVX2-NEXT:    adcq $-1, %rsi
+; AVX2-NEXT:    xorq %rdx, %rsi
+; AVX2-NEXT:    xorq %rcx, %rbp
 ; AVX2-NEXT:    xorq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
 ; AVX2-NEXT:    xorq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
 ; AVX2-NEXT:    xorq %rdi, %r15
@@ -2289,7 +2288,7 @@ define i512 @blsmsk_i512_vector(<8 x i64> %v0) nounwind {
 ; AVX2-NEXT:    movq %r12, 32(%rax)
 ; AVX2-NEXT:    movq %r13, 40(%rax)
 ; AVX2-NEXT:    movq %rbp, 48(%rax)
-; AVX2-NEXT:    movq %rcx, 56(%rax)
+; AVX2-NEXT:    movq %rsi, 56(%rax)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13
@@ -2427,7 +2426,7 @@ define i512 @blsmsk_i512_load(ptr %p0) nounwind {
 ; AVX2-NEXT:    movq %rdi, %rax
 ; AVX2-NEXT:    movq 56(%rsi), %rcx
 ; AVX2-NEXT:    movq 48(%rsi), %r11
-; AVX2-NEXT:    movq 40(%rsi), %r8
+; AVX2-NEXT:    movq 40(%rsi), %rdx
 ; AVX2-NEXT:    movq 32(%rsi), %r13
 ; AVX2-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; AVX2-NEXT:    movq 24(%rsi), %r9
@@ -2443,15 +2442,15 @@ define i512 @blsmsk_i512_load(ptr %p0) nounwind {
 ; AVX2-NEXT:    movq %r9, %r12
 ; AVX2-NEXT:    adcq $-1, %r12
 ; AVX2-NEXT:    adcq $-1, %r13
-; AVX2-NEXT:    movq %r8, %rbp
+; AVX2-NEXT:    movq %rdx, %rbp
 ; AVX2-NEXT:    adcq $-1, %rbp
-; AVX2-NEXT:    movq %r11, %rdx
-; AVX2-NEXT:    adcq $-1, %rdx
+; AVX2-NEXT:    movq %r11, %r8
+; AVX2-NEXT:    adcq $-1, %r8
 ; AVX2-NEXT:    movq %rcx, %rsi
-; AVX2-NEXT:    adcq $-1, %rcx
-; AVX2-NEXT:    xorq %rsi, %rcx
-; AVX2-NEXT:    xorq %r11, %rdx
-; AVX2-NEXT:    xorq %r8, %rbp
+; AVX2-NEXT:    adcq $-1, %rsi
+; AVX2-NEXT:    xorq %rcx, %rsi
+; AVX2-NEXT:    xorq %r11, %r8
+; AVX2-NEXT:    xorq %rdx, %rbp
 ; AVX2-NEXT:    xorq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
 ; AVX2-NEXT:    xorq %r9, %r12
 ; AVX2-NEXT:    xorq %r10, %r15
@@ -2463,8 +2462,8 @@ define i512 @blsmsk_i512_load(ptr %p0) nounwind {
 ; AVX2-NEXT:    movq %r12, 24(%rax)
 ; AVX2-NEXT:    movq %r13, 32(%rax)
 ; AVX2-NEXT:    movq %rbp, 40(%rax)
-; AVX2-NEXT:    movq %rdx, 48(%rax)
-; AVX2-NEXT:    movq %rcx, 56(%rax)
+; AVX2-NEXT:    movq %r8, 48(%rax)
+; AVX2-NEXT:    movq %rsi, 56(%rax)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13
@@ -2919,7 +2918,7 @@ define i512 @blsr_i512_vector(<8 x i64> %v0) nounwind {
 ; AVX2-NEXT:    pushq %rbx
 ; AVX2-NEXT:    movq %rdi, %rax
 ; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; AVX2-NEXT:    vmovq %xmm2, %rsi
+; AVX2-NEXT:    vmovq %xmm2, %rcx
 ; AVX2-NEXT:    vpextrq $1, %xmm1, %r13
 ; AVX2-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; AVX2-NEXT:    vmovq %xmm1, %r12
@@ -2939,13 +2938,13 @@ define i512 @blsr_i512_vector(<8 x i64> %v0) nounwind {
 ; AVX2-NEXT:    adcq $-1, %r15
 ; AVX2-NEXT:    adcq $-1, %r12
 ; AVX2-NEXT:    adcq $-1, %r13
-; AVX2-NEXT:    movq %rsi, %rbp
+; AVX2-NEXT:    movq %rcx, %rbp
 ; AVX2-NEXT:    adcq $-1, %rbp
 ; AVX2-NEXT:    vpextrq $1, %xmm2, %rdx
-; AVX2-NEXT:    movq %rdx, %rcx
-; AVX2-NEXT:    adcq $-1, %rcx
-; AVX2-NEXT:    andq %rdx, %rcx
-; AVX2-NEXT:    andq %rsi, %rbp
+; AVX2-NEXT:    movq %rdx, %rsi
+; AVX2-NEXT:    adcq $-1, %rsi
+; AVX2-NEXT:    andq %rdx, %rsi
+; AVX2-NEXT:    andq %rcx, %rbp
 ; AVX2-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
 ; AVX2-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
 ; AVX2-NEXT:    andq %rdi, %r15
@@ -2959,7 +2958,7 @@ define i512 @blsr_i512_vector(<8 x i64> %v0) nounwind {
 ; AVX2-NEXT:    movq %r12, 32(%rax)
 ; AVX2-NEXT:    movq %r13, 40(%rax)
 ; AVX2-NEXT:    movq %rbp, 48(%rax)
-; AVX2-NEXT:    movq %rcx, 56(%rax)
+; AVX2-NEXT:    movq %rsi, 56(%rax)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13
@@ -3097,7 +3096,7 @@ define i512 @blsr_i512_load(ptr %p0) nounwind {
 ; AVX2-NEXT:    movq %rdi, %rax
 ; AVX2-NEXT:    movq 56(%rsi), %rcx
 ; AVX2-NEXT:    movq 48(%rsi), %r11
-; AVX2-NEXT:    movq 40(%rsi), %r8
+; AVX2-NEXT:    movq 40(%rsi), %rdx
 ; AVX2-NEXT:    movq 32(%rsi), %r13
 ; AVX2-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; AVX2-NEXT:    movq 24(%rsi), %r9
@@ -3113,15 +3112,15 @@ define i512 @blsr_i512_load(ptr %p0) nounwind {
 ; AVX2-NEXT:    movq %r9, %r12
 ; AVX2-NEXT:    adcq $-1, %r12
 ; AVX2-NEXT:    adcq $-1, %r13
-; AVX2-NEXT:    movq %r8, %rbp
+; AVX2-NEXT:    movq %rdx, %rbp
 ; AVX2-NEXT:    adcq $-1, %rbp
-; AVX2-NEXT:    movq %r11, %rdx
-; AVX2-NEXT:    adcq $-1, %rdx
+; AVX2-NEXT:    movq %r11, %r8
+; AVX2-NEXT:    adcq $-1, %r8
 ; AVX2-NEXT:    movq %rcx, %rsi
-; AVX2-NEXT:    adcq $-1, %rcx
-; AVX2-NEXT:    andq %rsi, %rcx
-; AVX2-NEXT:    andq %r11, %rdx
-; AVX2-NEXT:    andq %r8, %rbp
+; AVX2-NEXT:    adcq $-1, %rsi
+; AVX2-NEXT:    andq %rcx, %rsi
+; AVX2-NEXT:    andq %r11, %r8
+; AVX2-NEXT:    andq %rdx, %rbp
 ; AVX2-NEXT:    andq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
 ; AVX2-NEXT:    andq %r9, %r12
 ; AVX2-NEXT:    andq %r10, %r15
@@ -3133,8 +3132,8 @@ define i512 @blsr_i512_load(ptr %p0) nounwind {
 ; AVX2-NEXT:    movq %r12, 24(%rax)
 ; AVX2-NEXT:    movq %r13, 32(%rax)
 ; AVX2-NEXT:    movq %rbp, 40(%rax)
-; AVX2-NEXT:    movq %rdx, 48(%rax)
-; AVX2-NEXT:    movq %rcx, 56(%rax)
+; AVX2-NEXT:    movq %r8, 48(%rax)
+; AVX2-NEXT:    movq %rsi, 56(%rax)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13

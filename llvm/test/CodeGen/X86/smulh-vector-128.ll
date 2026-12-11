@@ -225,7 +225,7 @@ define <2 x i64> @smulh_v2i64(<2 x i64> %a0, <2 x i64> %a1) nounwind {
 ; X86-LABEL: smulh_v2i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    subl $32, %esp
-; X86-NEXT:    movdqa %xmm1, %xmm4
+; X86-NEXT:    movdqa %xmm1, %xmm6
 ; X86-NEXT:    movdqa %xmm0, %xmm2
 ; X86-NEXT:    movdqu %xmm0, {{[-0-9]+}}(%e{{[sb]}}p) # 16-byte Spill
 ; X86-NEXT:    movdqa %xmm0, %xmm7
@@ -235,46 +235,46 @@ define <2 x i64> @smulh_v2i64(<2 x i64> %a0, <2 x i64> %a1) nounwind {
 ; X86-NEXT:    pshufd {{.*#+}} xmm5 = xmm1[1,3,2,3]
 ; X86-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm5[0],xmm0[1],xmm5[1]
 ; X86-NEXT:    movdqa %xmm0, %xmm3
-; X86-NEXT:    pmuludq %xmm4, %xmm3
+; X86-NEXT:    pmuludq %xmm6, %xmm3
 ; X86-NEXT:    movdqu %xmm3, (%esp) # 16-byte Spill
 ; X86-NEXT:    psrlq $32, %xmm1
 ; X86-NEXT:    movdqa %xmm1, %xmm3
-; X86-NEXT:    pmuludq %xmm4, %xmm3
-; X86-NEXT:    pmuludq %xmm4, %xmm2
-; X86-NEXT:    pshufd {{.*#+}} xmm5 = xmm4[1,3,2,3]
-; X86-NEXT:    psrad $31, %xmm4
-; X86-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[1,3,2,3]
-; X86-NEXT:    punpckldq {{.*#+}} xmm5 = xmm5[0],xmm6[0],xmm5[1],xmm6[1]
-; X86-NEXT:    movdqu {{[-0-9]+}}(%e{{[sb]}}p), %xmm6 # 16-byte Reload
-; X86-NEXT:    pmuludq %xmm5, %xmm6
-; X86-NEXT:    psrlq $32, %xmm4
-; X86-NEXT:    pmuludq %xmm4, %xmm7
+; X86-NEXT:    pmuludq %xmm6, %xmm3
+; X86-NEXT:    pmuludq %xmm6, %xmm2
+; X86-NEXT:    pshufd {{.*#+}} xmm5 = xmm6[1,3,2,3]
+; X86-NEXT:    psrad $31, %xmm6
+; X86-NEXT:    pshufd {{.*#+}} xmm4 = xmm6[1,3,2,3]
+; X86-NEXT:    punpckldq {{.*#+}} xmm5 = xmm5[0],xmm4[0],xmm5[1],xmm4[1]
+; X86-NEXT:    movdqu {{[-0-9]+}}(%e{{[sb]}}p), %xmm4 # 16-byte Reload
+; X86-NEXT:    pmuludq %xmm5, %xmm4
+; X86-NEXT:    psrlq $32, %xmm6
+; X86-NEXT:    pmuludq %xmm6, %xmm7
 ; X86-NEXT:    psllq $32, %xmm7
-; X86-NEXT:    paddq %xmm6, %xmm7
+; X86-NEXT:    paddq %xmm4, %xmm7
 ; X86-NEXT:    psllq $32, %xmm3
-; X86-NEXT:    movdqu (%esp), %xmm6 # 16-byte Reload
-; X86-NEXT:    paddq %xmm6, %xmm3
+; X86-NEXT:    movdqu (%esp), %xmm4 # 16-byte Reload
+; X86-NEXT:    paddq %xmm4, %xmm3
 ; X86-NEXT:    psrlq $32, %xmm2
 ; X86-NEXT:    paddq %xmm3, %xmm2
-; X86-NEXT:    pshufd {{.*#+}} xmm6 = xmm2[1,3,2,3]
+; X86-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[1,3,2,3]
 ; X86-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2
 ; X86-NEXT:    paddq %xmm7, %xmm2
 ; X86-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,3,2,3]
 ; X86-NEXT:    movdqa %xmm2, %xmm3
 ; X86-NEXT:    psrad $31, %xmm3
 ; X86-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
-; X86-NEXT:    movdqa %xmm6, %xmm3
+; X86-NEXT:    movdqa %xmm4, %xmm3
 ; X86-NEXT:    psrad $31, %xmm3
-; X86-NEXT:    punpckldq {{.*#+}} xmm6 = xmm6[0],xmm3[0],xmm6[1],xmm3[1]
-; X86-NEXT:    paddq %xmm2, %xmm6
+; X86-NEXT:    punpckldq {{.*#+}} xmm4 = xmm4[0],xmm3[0],xmm4[1],xmm3[1]
+; X86-NEXT:    paddq %xmm2, %xmm4
 ; X86-NEXT:    movdqa %xmm0, %xmm2
 ; X86-NEXT:    pmuludq %xmm5, %xmm2
 ; X86-NEXT:    pmuludq %xmm5, %xmm1
-; X86-NEXT:    pmuludq %xmm4, %xmm0
+; X86-NEXT:    pmuludq %xmm6, %xmm0
 ; X86-NEXT:    paddq %xmm1, %xmm0
 ; X86-NEXT:    psllq $32, %xmm0
 ; X86-NEXT:    paddq %xmm2, %xmm0
-; X86-NEXT:    paddq %xmm6, %xmm0
+; X86-NEXT:    paddq %xmm4, %xmm0
 ; X86-NEXT:    addl $32, %esp
 ; X86-NEXT:    retl
   %res = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> %a0, <2 x i64> %a1)

@@ -472,15 +472,14 @@ define <8 x i64> @srem_v8i64(<8 x i64> %a) nounwind {
 ; AVX2-NEXT:    vpaddq %ymm1, %ymm3, %ymm1
 ; AVX2-NEXT:    vpsubq %ymm1, %ymm0, %ymm0
 ; AVX2-NEXT:    vmovdqu %ymm0, (%esp) # 32-byte Spill
-; AVX2-NEXT:    vmovdqu {{[-0-9]+}}(%e{{[sb]}}p), %ymm6 # 32-byte Reload
-; AVX2-NEXT:    vpmuludq %ymm7, %ymm6, %ymm0
+; AVX2-NEXT:    vmovdqu {{[-0-9]+}}(%e{{[sb]}}p), %ymm1 # 32-byte Reload
+; AVX2-NEXT:    vpmuludq %ymm7, %ymm1, %ymm0
 ; AVX2-NEXT:    vpsllq $32, %ymm0, %ymm0
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm6, %ymm1
-; AVX2-NEXT:    vpaddq %ymm0, %ymm1, %ymm0
+; AVX2-NEXT:    vpmuludq %ymm2, %ymm1, %ymm3
+; AVX2-NEXT:    vpaddq %ymm0, %ymm3, %ymm0
 ; AVX2-NEXT:    vmovdqu %ymm0, {{[-0-9]+}}(%e{{[sb]}}p) # 32-byte Spill
-; AVX2-NEXT:    vpsrad $31, %ymm6, %ymm0
-; AVX2-NEXT:    vpshufd {{.*#+}} ymm3 = ymm6[1,1,3,3,5,5,7,7]
-; AVX2-NEXT:    vmovdqa %ymm6, %ymm1
+; AVX2-NEXT:    vpsrad $31, %ymm1, %ymm0
+; AVX2-NEXT:    vpshufd {{.*#+}} ymm3 = ymm1[1,1,3,3,5,5,7,7]
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm7 = ymm3[0],ymm0[1],ymm3[2],ymm0[3],ymm3[4],ymm0[5],ymm3[6],ymm0[7]
 ; AVX2-NEXT:    vpsrlq $32, %ymm0, %ymm0
 ; AVX2-NEXT:    vpmuludq %ymm4, %ymm0, %ymm3

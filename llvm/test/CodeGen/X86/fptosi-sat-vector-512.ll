@@ -2488,8 +2488,8 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512F-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovbq %r12, %rax
-; AVX512F-NEXT:    movabsq $-9223372036854775808, %rbp # imm = 0x8000000000000000
-; AVX512F-NEXT:    cmovbq %rbp, %rdx
+; AVX512F-NEXT:    movabsq $-9223372036854775808, %r14 # imm = 0x8000000000000000
+; AVX512F-NEXT:    cmovbq %r14, %rdx
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    movabsq $9223372036854775807, %r15 # imm = 0x7FFFFFFFFFFFFFFF
 ; AVX512F-NEXT:    cmovaq %r15, %rdx
@@ -2510,11 +2510,11 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512F-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovbq %r12, %rax
-; AVX512F-NEXT:    cmovbq %rbp, %rdx
+; AVX512F-NEXT:    cmovbq %r14, %rdx
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovaq %r15, %rdx
 ; AVX512F-NEXT:    cmovaq %r13, %rax
-; AVX512F-NEXT:    movq $-1, %r14
+; AVX512F-NEXT:    movq $-1, %rbp
 ; AVX512F-NEXT:    vucomisd %xmm0, %xmm0
 ; AVX512F-NEXT:    cmovpq %r12, %rax
 ; AVX512F-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
@@ -2529,11 +2529,11 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512F-NEXT:    vmovapd (%rsp), %xmm0 # 16-byte Reload
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovbq %r12, %rax
-; AVX512F-NEXT:    cmovbq %rbp, %rdx
-; AVX512F-NEXT:    movq %rbp, %r13
+; AVX512F-NEXT:    cmovbq %r14, %rdx
+; AVX512F-NEXT:    movq %r14, %r13
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovaq %r15, %rdx
-; AVX512F-NEXT:    cmovaq %r14, %rax
+; AVX512F-NEXT:    cmovaq %rbp, %rax
 ; AVX512F-NEXT:    movq $-1, %r14
 ; AVX512F-NEXT:    vucomisd %xmm0, %xmm0
 ; AVX512F-NEXT:    cmovpq %r12, %rax
@@ -2549,7 +2549,7 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512F-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovbq %r12, %rax
-; AVX512F-NEXT:    cmovbq %rbp, %rdx
+; AVX512F-NEXT:    cmovbq %r13, %rdx
 ; AVX512F-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovaq %r15, %rdx
 ; AVX512F-NEXT:    cmovaq %r14, %rax
@@ -2680,8 +2680,8 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovbq %r12, %rax
-; AVX512-NEXT:    movabsq $-9223372036854775808, %rbp # imm = 0x8000000000000000
-; AVX512-NEXT:    cmovbq %rbp, %rdx
+; AVX512-NEXT:    movabsq $-9223372036854775808, %r14 # imm = 0x8000000000000000
+; AVX512-NEXT:    cmovbq %r14, %rdx
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    movabsq $9223372036854775807, %r15 # imm = 0x7FFFFFFFFFFFFFFF
 ; AVX512-NEXT:    cmovaq %r15, %rdx
@@ -2703,11 +2703,11 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovbq %r12, %rax
-; AVX512-NEXT:    cmovbq %rbp, %rdx
+; AVX512-NEXT:    cmovbq %r14, %rdx
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovaq %r15, %rdx
 ; AVX512-NEXT:    cmovaq %r13, %rax
-; AVX512-NEXT:    movq $-1, %r14
+; AVX512-NEXT:    movq $-1, %rbp
 ; AVX512-NEXT:    vucomisd %xmm0, %xmm0
 ; AVX512-NEXT:    cmovpq %r12, %rax
 ; AVX512-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
@@ -2723,11 +2723,11 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512-NEXT:    vmovapd (%rsp), %xmm0 # 16-byte Reload
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovbq %r12, %rax
-; AVX512-NEXT:    cmovbq %rbp, %rdx
-; AVX512-NEXT:    movq %rbp, %r13
+; AVX512-NEXT:    cmovbq %r14, %rdx
+; AVX512-NEXT:    movq %r14, %r13
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovaq %r15, %rdx
-; AVX512-NEXT:    cmovaq %r14, %rax
+; AVX512-NEXT:    cmovaq %rbp, %rax
 ; AVX512-NEXT:    movq $-1, %r14
 ; AVX512-NEXT:    vucomisd %xmm0, %xmm0
 ; AVX512-NEXT:    cmovpq %r12, %rax
@@ -2744,7 +2744,7 @@ define <8 x i128> @test_signed_v8i128_v8f64(<8 x double> %f) nounwind {
 ; AVX512-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovbq %r12, %rax
-; AVX512-NEXT:    cmovbq %rbp, %rdx
+; AVX512-NEXT:    cmovbq %r13, %rdx
 ; AVX512-NEXT:    vucomisd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovaq %r15, %rdx
 ; AVX512-NEXT:    cmovaq %r14, %rax
@@ -5924,6 +5924,7 @@ define <32 x i128> @test_signed_v32i128_v32f16(<32 x half> %f) nounwind {
 ; AVX512F-NEXT:    cmovbq %rbp, %rdx
 ; AVX512F-NEXT:    vucomiss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovaq %r12, %rdx
+; AVX512F-NEXT:    movq %r12, %r13
 ; AVX512F-NEXT:    cmovaq %r15, %rax
 ; AVX512F-NEXT:    movq $-1, %r15
 ; AVX512F-NEXT:    vucomiss %xmm0, %xmm0
@@ -6380,7 +6381,6 @@ define <32 x i128> @test_signed_v32i128_v32f16(<32 x half> %f) nounwind {
 ; AVX512F-NEXT:    cmovbq %rbp, %rdx
 ; AVX512F-NEXT:    vucomiss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512F-NEXT:    cmovaq %r12, %rdx
-; AVX512F-NEXT:    movq %r12, %r13
 ; AVX512F-NEXT:    cmovaq %r15, %rax
 ; AVX512F-NEXT:    vucomiss %xmm0, %xmm0
 ; AVX512F-NEXT:    cmovpq %r14, %rax
@@ -6650,6 +6650,7 @@ define <32 x i128> @test_signed_v32i128_v32f16(<32 x half> %f) nounwind {
 ; AVX512-NEXT:    cmovbq %rbp, %rdx
 ; AVX512-NEXT:    vucomiss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovaq %r12, %rdx
+; AVX512-NEXT:    movq %r12, %r13
 ; AVX512-NEXT:    cmovaq %r15, %rax
 ; AVX512-NEXT:    movq $-1, %r15
 ; AVX512-NEXT:    vucomiss %xmm0, %xmm0
@@ -7106,7 +7107,6 @@ define <32 x i128> @test_signed_v32i128_v32f16(<32 x half> %f) nounwind {
 ; AVX512-NEXT:    cmovbq %rbp, %rdx
 ; AVX512-NEXT:    vucomiss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; AVX512-NEXT:    cmovaq %r12, %rdx
-; AVX512-NEXT:    movq %r12, %r13
 ; AVX512-NEXT:    cmovaq %r15, %rax
 ; AVX512-NEXT:    vucomiss %xmm0, %xmm0
 ; AVX512-NEXT:    cmovpq %r14, %rax

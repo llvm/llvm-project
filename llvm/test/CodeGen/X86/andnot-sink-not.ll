@@ -718,15 +718,14 @@ define <8 x i8> @and_sink_not_v8i8_swapped(<8 x i8> %x, <8 x i8> %m, i1 zeroext 
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movb {{[0-9]+}}(%esp), %ch
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %dh
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %dl
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %bh
 ; X86-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    je .LBB9_2
 ; X86-NEXT:  # %bb.1: # %mask
-; X86-NEXT:    movb %ch, %dh
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-NEXT:    notb %ch
 ; X86-NEXT:    andb %ch, %dh
@@ -774,15 +773,15 @@ define <8 x i8> @and_sink_not_v8i8_swapped(<8 x i8> %x, <8 x i8> %m, i1 zeroext 
 ; X86-NEXT:  .LBB9_2: # %identity
 ; X86-NEXT:    movb %bh, (%eax)
 ; X86-NEXT:    movb %cl, 1(%eax)
-; X86-NEXT:    movb %dh, 2(%eax)
+; X86-NEXT:    movb %ch, 2(%eax)
 ; X86-NEXT:    movb %dl, 3(%eax)
-; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movb %cl, 4(%eax)
-; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movb %cl, 5(%eax)
-; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movb %cl, 6(%eax)
-; X86-NEXT:    movb %ch, 7(%eax)
+; X86-NEXT:    movb %dh, 7(%eax)
 ; X86-NEXT:  .LBB9_3: # %identity
 ; X86-NEXT:    addl $4, %esp
 ; X86-NEXT:    popl %ebx
@@ -793,15 +792,14 @@ define <8 x i8> @and_sink_not_v8i8_swapped(<8 x i8> %x, <8 x i8> %m, i1 zeroext 
 ; X86-SSE-NEXT:    pushl %ebx
 ; X86-SSE-NEXT:    pushl %eax
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %ch
-; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %dh
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %dl
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %bh
 ; X86-SSE-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-SSE-NEXT:    je .LBB9_2
 ; X86-SSE-NEXT:  # %bb.1: # %mask
-; X86-SSE-NEXT:    movb %ch, %dh
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-SSE-NEXT:    notb %ch
 ; X86-SSE-NEXT:    andb %ch, %dh
@@ -849,15 +847,15 @@ define <8 x i8> @and_sink_not_v8i8_swapped(<8 x i8> %x, <8 x i8> %m, i1 zeroext 
 ; X86-SSE-NEXT:  .LBB9_2: # %identity
 ; X86-SSE-NEXT:    movb %bh, (%eax)
 ; X86-SSE-NEXT:    movb %cl, 1(%eax)
-; X86-SSE-NEXT:    movb %dh, 2(%eax)
+; X86-SSE-NEXT:    movb %ch, 2(%eax)
 ; X86-SSE-NEXT:    movb %dl, 3(%eax)
-; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movb %cl, 4(%eax)
-; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movb %cl, 5(%eax)
-; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movb %cl, 6(%eax)
-; X86-SSE-NEXT:    movb %ch, 7(%eax)
+; X86-SSE-NEXT:    movb %dh, 7(%eax)
 ; X86-SSE-NEXT:  .LBB9_3: # %identity
 ; X86-SSE-NEXT:    addl $4, %esp
 ; X86-SSE-NEXT:    popl %ebx
@@ -878,15 +876,14 @@ define <8 x i8> @and_sink_not_v8i8_swapped(<8 x i8> %x, <8 x i8> %m, i1 zeroext 
 ; X86-BMI-NEXT:    pushl %ebx
 ; X86-BMI-NEXT:    pushl %eax
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %ch
-; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %dh
+; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %dl
+; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %bh
 ; X86-BMI-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-BMI-NEXT:    je .LBB9_2
 ; X86-BMI-NEXT:  # %bb.1: # %mask
-; X86-BMI-NEXT:    movb %ch, %dh
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-BMI-NEXT:    notb %ch
 ; X86-BMI-NEXT:    andb %ch, %dh
@@ -934,15 +931,15 @@ define <8 x i8> @and_sink_not_v8i8_swapped(<8 x i8> %x, <8 x i8> %m, i1 zeroext 
 ; X86-BMI-NEXT:  .LBB9_2: # %identity
 ; X86-BMI-NEXT:    movb %bh, (%eax)
 ; X86-BMI-NEXT:    movb %cl, 1(%eax)
-; X86-BMI-NEXT:    movb %dh, 2(%eax)
+; X86-BMI-NEXT:    movb %ch, 2(%eax)
 ; X86-BMI-NEXT:    movb %dl, 3(%eax)
-; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-BMI-NEXT:    movb %cl, 4(%eax)
-; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-BMI-NEXT:    movb %cl, 5(%eax)
-; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-BMI-NEXT:    movb %cl, 6(%eax)
-; X86-BMI-NEXT:    movb %ch, 7(%eax)
+; X86-BMI-NEXT:    movb %dh, 7(%eax)
 ; X86-BMI-NEXT:  .LBB9_3: # %identity
 ; X86-BMI-NEXT:    addl $4, %esp
 ; X86-BMI-NEXT:    popl %ebx
@@ -1503,15 +1500,14 @@ define <4 x i64> @and_sink_not_v4i64(<4 x i64> %x, <4 x i64> %m, i1 zeroext %con
 ; X86-BMI-NEXT:    pushl %esi
 ; X86-BMI-NEXT:    subl $8, %esp
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ebp
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ebx
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %edi
-; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-BMI-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-BMI-NEXT:    je .LBB12_2
 ; X86-BMI-NEXT:  # %bb.1: # %mask
-; X86-BMI-NEXT:    movl %esi, %ecx
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-BMI-NEXT:    andnl %ecx, %esi, %ecx
 ; X86-BMI-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -1539,7 +1535,6 @@ define <4 x i64> @and_sink_not_v4i64(<4 x i64> %x, <4 x i64> %m, i1 zeroext %con
 ; X86-BMI-NEXT:    movl (%esp), %ecx # 4-byte Reload
 ; X86-BMI-NEXT:    movl %ecx, 24(%eax)
 ; X86-BMI-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-BMI-NEXT:    movl %ecx, 28(%eax)
 ; X86-BMI-NEXT:    jmp .LBB12_3
 ; X86-BMI-NEXT:  .LBB12_2: # %identity
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %edx
@@ -1548,12 +1543,12 @@ define <4 x i64> @and_sink_not_v4i64(<4 x i64> %x, <4 x i64> %m, i1 zeroext %con
 ; X86-BMI-NEXT:    movl %edx, 4(%eax)
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-BMI-NEXT:    movl %edx, 8(%eax)
-; X86-BMI-NEXT:    movl %ecx, 12(%eax)
+; X86-BMI-NEXT:    movl %esi, 12(%eax)
 ; X86-BMI-NEXT:    movl %edi, 16(%eax)
 ; X86-BMI-NEXT:    movl %ebx, 20(%eax)
 ; X86-BMI-NEXT:    movl %ebp, 24(%eax)
-; X86-BMI-NEXT:    movl %esi, 28(%eax)
 ; X86-BMI-NEXT:  .LBB12_3: # %identity
+; X86-BMI-NEXT:    movl %ecx, 28(%eax)
 ; X86-BMI-NEXT:    addl $8, %esp
 ; X86-BMI-NEXT:    popl %esi
 ; X86-BMI-NEXT:    popl %edi
@@ -1601,15 +1596,14 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    subl $12, %esp
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ebp
 ; X86-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    je .LBB13_2
 ; X86-NEXT:  # %bb.1: # %mask
-; X86-NEXT:    movl %esi, %edi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    notl %esi
 ; X86-NEXT:    andl %esi, %edi
@@ -1657,14 +1651,14 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-NEXT:    movl %edx, (%eax)
 ; X86-NEXT:    movl %ecx, 4(%eax)
 ; X86-NEXT:    movl %ebp, 8(%eax)
-; X86-NEXT:    movl %edi, 12(%eax)
+; X86-NEXT:    movl %esi, 12(%eax)
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %ecx, 16(%eax)
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %ecx, 20(%eax)
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %ecx, 24(%eax)
-; X86-NEXT:    movl %esi, 28(%eax)
+; X86-NEXT:    movl %edi, 28(%eax)
 ; X86-NEXT:  .LBB13_3: # %identity
 ; X86-NEXT:    addl $12, %esp
 ; X86-NEXT:    popl %esi
@@ -1681,15 +1675,14 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-SSE-NEXT:    pushl %esi
 ; X86-SSE-NEXT:    subl $12, %esp
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %edi
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ebp
 ; X86-SSE-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-SSE-NEXT:    je .LBB13_2
 ; X86-SSE-NEXT:  # %bb.1: # %mask
-; X86-SSE-NEXT:    movl %esi, %edi
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-SSE-NEXT:    notl %esi
 ; X86-SSE-NEXT:    andl %esi, %edi
@@ -1737,14 +1730,14 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-SSE-NEXT:    movl %edx, (%eax)
 ; X86-SSE-NEXT:    movl %ecx, 4(%eax)
 ; X86-SSE-NEXT:    movl %ebp, 8(%eax)
-; X86-SSE-NEXT:    movl %edi, 12(%eax)
+; X86-SSE-NEXT:    movl %esi, 12(%eax)
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movl %ecx, 16(%eax)
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movl %ecx, 20(%eax)
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE-NEXT:    movl %ecx, 24(%eax)
-; X86-SSE-NEXT:    movl %esi, 28(%eax)
+; X86-SSE-NEXT:    movl %edi, 28(%eax)
 ; X86-SSE-NEXT:  .LBB13_3: # %identity
 ; X86-SSE-NEXT:    addl $12, %esp
 ; X86-SSE-NEXT:    popl %esi
@@ -1780,15 +1773,14 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-BMI-NEXT:    pushl %esi
 ; X86-BMI-NEXT:    subl $8, %esp
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ebp
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ebx
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %edi
-; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-BMI-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-BMI-NEXT:    je .LBB13_2
 ; X86-BMI-NEXT:  # %bb.1: # %mask
-; X86-BMI-NEXT:    movl %esi, %ecx
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-BMI-NEXT:    andnl %ecx, %esi, %ecx
 ; X86-BMI-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
@@ -1816,7 +1808,6 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-BMI-NEXT:    movl (%esp), %ecx # 4-byte Reload
 ; X86-BMI-NEXT:    movl %ecx, 24(%eax)
 ; X86-BMI-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-BMI-NEXT:    movl %ecx, 28(%eax)
 ; X86-BMI-NEXT:    jmp .LBB13_3
 ; X86-BMI-NEXT:  .LBB13_2: # %identity
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %edx
@@ -1825,12 +1816,12 @@ define <4 x i64> @and_sink_not_v4i64_swapped(<4 x i64> %x, <4 x i64> %m, i1 zero
 ; X86-BMI-NEXT:    movl %edx, 4(%eax)
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-BMI-NEXT:    movl %edx, 8(%eax)
-; X86-BMI-NEXT:    movl %ecx, 12(%eax)
+; X86-BMI-NEXT:    movl %esi, 12(%eax)
 ; X86-BMI-NEXT:    movl %edi, 16(%eax)
 ; X86-BMI-NEXT:    movl %ebx, 20(%eax)
 ; X86-BMI-NEXT:    movl %ebp, 24(%eax)
-; X86-BMI-NEXT:    movl %esi, 28(%eax)
 ; X86-BMI-NEXT:  .LBB13_3: # %identity
+; X86-BMI-NEXT:    movl %ecx, 28(%eax)
 ; X86-BMI-NEXT:    addl $8, %esp
 ; X86-BMI-NEXT:    popl %esi
 ; X86-BMI-NEXT:    popl %edi
@@ -1875,16 +1866,15 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %dh
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %bh
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movb {{[0-9]+}}(%esp), %ch
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %dl
 ; X86-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    je .LBB14_2
 ; X86-NEXT:  # %bb.1: # %mask
-; X86-NEXT:    movb %dl, %ch
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %dl
 ; X86-NEXT:    notb %dl
 ; X86-NEXT:    andb %dl, %ch
@@ -1911,16 +1901,16 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-NEXT:    movb %cl, 7(%eax)
 ; X86-NEXT:    jmp .LBB14_3
 ; X86-NEXT:  .LBB14_2: # %identity
-; X86-NEXT:    movb %ch, (%eax)
+; X86-NEXT:    movb %dl, (%eax)
 ; X86-NEXT:    movb %cl, 1(%eax)
 ; X86-NEXT:    movb %bh, 2(%eax)
 ; X86-NEXT:    movb %bl, 3(%eax)
 ; X86-NEXT:    movb %dh, 4(%eax)
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-NEXT:    movb %cl, 5(%eax)
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-NEXT:    movb %cl, 6(%eax)
-; X86-NEXT:    movb %dl, 7(%eax)
+; X86-NEXT:    movb %ch, 7(%eax)
 ; X86-NEXT:  .LBB14_3: # %identity
 ; X86-NEXT:    addl $4, %esp
 ; X86-NEXT:    popl %ebx
@@ -1931,16 +1921,15 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-SSE-NEXT:    pushl %ebx
 ; X86-SSE-NEXT:    pushl %eax
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %dh
 ; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %bh
-; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
-; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %ch
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %dl
 ; X86-SSE-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-SSE-NEXT:    je .LBB14_2
 ; X86-SSE-NEXT:  # %bb.1: # %mask
-; X86-SSE-NEXT:    movb %dl, %ch
 ; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %dl
 ; X86-SSE-NEXT:    notb %dl
 ; X86-SSE-NEXT:    andb %dl, %ch
@@ -1967,16 +1956,16 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-SSE-NEXT:    movb %cl, 7(%eax)
 ; X86-SSE-NEXT:    jmp .LBB14_3
 ; X86-SSE-NEXT:  .LBB14_2: # %identity
-; X86-SSE-NEXT:    movb %ch, (%eax)
+; X86-SSE-NEXT:    movb %dl, (%eax)
 ; X86-SSE-NEXT:    movb %cl, 1(%eax)
 ; X86-SSE-NEXT:    movb %bh, 2(%eax)
 ; X86-SSE-NEXT:    movb %bl, 3(%eax)
 ; X86-SSE-NEXT:    movb %dh, 4(%eax)
-; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-SSE-NEXT:    movb %cl, 5(%eax)
-; X86-SSE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-SSE-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-SSE-NEXT:    movb %cl, 6(%eax)
-; X86-SSE-NEXT:    movb %dl, 7(%eax)
+; X86-SSE-NEXT:    movb %ch, 7(%eax)
 ; X86-SSE-NEXT:  .LBB14_3: # %identity
 ; X86-SSE-NEXT:    addl $4, %esp
 ; X86-SSE-NEXT:    popl %ebx
@@ -2003,16 +1992,15 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-BMI-NEXT:    pushl %ebx
 ; X86-BMI-NEXT:    pushl %eax
 ; X86-BMI-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
+; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %ch
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %dh
 ; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %bh
-; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %ch
+; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %dl
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-BMI-NEXT:    cmpb $0, {{[0-9]+}}(%esp)
 ; X86-BMI-NEXT:    je .LBB14_2
 ; X86-BMI-NEXT:  # %bb.1: # %mask
-; X86-BMI-NEXT:    movb %dl, %ch
 ; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %dl
 ; X86-BMI-NEXT:    notb %dl
 ; X86-BMI-NEXT:    andb %dl, %ch
@@ -2040,15 +2028,15 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-BMI-NEXT:    jmp .LBB14_3
 ; X86-BMI-NEXT:  .LBB14_2: # %identity
 ; X86-BMI-NEXT:    movb %cl, (%eax)
-; X86-BMI-NEXT:    movb %ch, 1(%eax)
+; X86-BMI-NEXT:    movb %dl, 1(%eax)
 ; X86-BMI-NEXT:    movb %bh, 2(%eax)
 ; X86-BMI-NEXT:    movb %bl, 3(%eax)
 ; X86-BMI-NEXT:    movb %dh, 4(%eax)
-; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-BMI-NEXT:    movb %cl, 5(%eax)
-; X86-BMI-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-BMI-NEXT:    movb {{[0-9]+}}(%esp), %cl
 ; X86-BMI-NEXT:    movb %cl, 6(%eax)
-; X86-BMI-NEXT:    movb %dl, 7(%eax)
+; X86-BMI-NEXT:    movb %ch, 7(%eax)
 ; X86-BMI-NEXT:  .LBB14_3: # %identity
 ; X86-BMI-NEXT:    addl $4, %esp
 ; X86-BMI-NEXT:    popl %ebx

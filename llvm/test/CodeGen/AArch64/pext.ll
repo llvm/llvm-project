@@ -5249,6 +5249,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    movi v24.8b, #51
 ; CHECK-BASE-NEXT:    pmul v11.8b, v11.8b, v21.8b
 ; CHECK-BASE-NEXT:    ushll v30.8h, v30.8b, #0
+; CHECK-BASE-NEXT:    str q7, [sp] // 16-byte Spill
 ; CHECK-BASE-NEXT:    ushll v31.8h, v31.8b, #0
 ; CHECK-BASE-NEXT:    ushl v30.8h, v30.8h, v1.8h
 ; CHECK-BASE-NEXT:    ushl v31.8h, v31.8h, v1.8h
@@ -5330,12 +5331,10 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    and v29.8b, v29.8b, v18.8b
 ; CHECK-BASE-NEXT:    ushll v8.8h, v10.8b, #0
 ; CHECK-BASE-NEXT:    orr v0.16b, v31.16b, v0.16b
-; CHECK-BASE-NEXT:    mov v17.16b, v7.16b
 ; CHECK-BASE-NEXT:    orr v4.8b, v4.8b, v25.8b
 ; CHECK-BASE-NEXT:    orr v3.16b, v30.16b, v3.16b
 ; CHECK-BASE-NEXT:    orr v26.8b, v29.8b, v26.8b
 ; CHECK-BASE-NEXT:    orr v2.16b, v8.16b, v2.16b
-; CHECK-BASE-NEXT:    str q17, [sp] // 16-byte Spill
 ; CHECK-BASE-NEXT:    ushr v4.4h, v4.4h, #1
 ; CHECK-BASE-NEXT:    eor v3.8b, v1.8b, v3.8b
 ; CHECK-BASE-NEXT:    ushr v25.4h, v26.4h, #1
@@ -5437,7 +5436,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    rev16 v0.8b, v0.8b
 ; CHECK-BASE-NEXT:    xtn v2.4h, v2.4s
 ; CHECK-BASE-NEXT:    rev16 v1.8b, v1.8b
-; CHECK-BASE-NEXT:    xtn v7.8b, v3.8h
+; CHECK-BASE-NEXT:    xtn v17.8b, v3.8h
 ; CHECK-BASE-NEXT:    shrn v3.8b, v3.8h, #8
 ; CHECK-BASE-NEXT:    ushr v31.4h, v0.4h, #4
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v23.8b
@@ -5447,7 +5446,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    pmul v3.8b, v8.8b, v22.8b
 ; CHECK-BASE-NEXT:    ushr v9.4h, v1.4h, #4
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v23.8b
-; CHECK-BASE-NEXT:    rbit v12.8b, v7.8b
+; CHECK-BASE-NEXT:    rbit v12.8b, v17.8b
 ; CHECK-BASE-NEXT:    and v31.8b, v31.8b, v23.8b
 ; CHECK-BASE-NEXT:    shl v0.4h, v0.4h, #4
 ; CHECK-BASE-NEXT:    rbit v14.8b, v10.8b
@@ -5462,14 +5461,14 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    pmul v9.8b, v12.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v12.8b, v13.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v13.8b, v14.8b, v21.8b
-; CHECK-BASE-NEXT:    pmul v14.8b, v7.8b, v22.8b
+; CHECK-BASE-NEXT:    pmul v14.8b, v17.8b, v22.8b
 ; CHECK-BASE-NEXT:    ushr v27.4h, v0.4h, #2
 ; CHECK-BASE-NEXT:    pmul v31.8b, v31.8b, v21.8b
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v24.8b
 ; CHECK-BASE-NEXT:    eor v4.8b, v4.8b, v5.8b
 ; CHECK-BASE-NEXT:    ushr v2.4h, v1.4h, #2
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v24.8b
-; CHECK-BASE-NEXT:    pmul v7.8b, v7.8b, v16.8b
+; CHECK-BASE-NEXT:    pmul v17.8b, v17.8b, v16.8b
 ; CHECK-BASE-NEXT:    rbit v9.8b, v9.8b
 ; CHECK-BASE-NEXT:    rbit v12.8b, v12.8b
 ; CHECK-BASE-NEXT:    and v27.8b, v27.8b, v24.8b
@@ -5479,7 +5478,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    rbit v31.8b, v31.8b
 ; CHECK-BASE-NEXT:    and v2.8b, v2.8b, v24.8b
 ; CHECK-BASE-NEXT:    shl v1.4h, v1.4h, #2
-; CHECK-BASE-NEXT:    ushll v7.8h, v7.8b, #0
+; CHECK-BASE-NEXT:    ushll v17.8h, v17.8b, #0
 ; CHECK-BASE-NEXT:    ushr v5.8b, v9.8b, #1
 ; CHECK-BASE-NEXT:    ushr v9.8b, v12.8b, #1
 ; CHECK-BASE-NEXT:    orr v0.8b, v27.8b, v0.8b
@@ -5512,7 +5511,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    orr v3.16b, v28.16b, v4.16b
 ; CHECK-BASE-NEXT:    orr v1.8b, v1.8b, v31.8b
 ; CHECK-BASE-NEXT:    movi v28.8b, #85
-; CHECK-BASE-NEXT:    orr v4.16b, v7.16b, v5.16b
+; CHECK-BASE-NEXT:    orr v4.16b, v17.16b, v5.16b
 ; CHECK-BASE-NEXT:    orr v5.16b, v27.16b, v6.16b
 ; CHECK-BASE-NEXT:    movi v27.4s, #16
 ; CHECK-BASE-NEXT:    orr v0.8b, v0.8b, v8.8b
@@ -5581,7 +5580,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    xtn v1.8b, v1.8h
 ; CHECK-BASE-NEXT:    pmul v6.8b, v2.8b, v22.8b
 ; CHECK-BASE-NEXT:    rbit v5.8b, v3.8b
-; CHECK-BASE-NEXT:    pmul v7.8b, v3.8b, v22.8b
+; CHECK-BASE-NEXT:    pmul v17.8b, v3.8b, v22.8b
 ; CHECK-BASE-NEXT:    pmul v2.8b, v2.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v3.8b, v3.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v0.8b, v0.8b, v16.8b
@@ -5593,13 +5592,12 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    eor v0.8b, v6.8b, v0.8b
 ; CHECK-BASE-NEXT:    xtn v6.8b, v29.8h
 ; CHECK-BASE-NEXT:    rbit v4.8b, v4.8b
-; CHECK-BASE-NEXT:    eor v1.8b, v7.8b, v1.8b
+; CHECK-BASE-NEXT:    eor v1.8b, v17.8b, v1.8b
 ; CHECK-BASE-NEXT:    rbit v5.8b, v5.8b
 ; CHECK-BASE-NEXT:    rbit v12.8b, v6.8b
 ; CHECK-BASE-NEXT:    pmul v15.8b, v6.8b, v22.8b
 ; CHECK-BASE-NEXT:    ushl v4.8b, v4.8b, v19.8b
 ; CHECK-BASE-NEXT:    ushl v5.8b, v5.8b, v19.8b
-; CHECK-BASE-NEXT:    mov v19.16b, v17.16b
 ; CHECK-BASE-NEXT:    eor v0.8b, v4.8b, v0.8b
 ; CHECK-BASE-NEXT:    movi v4.8h, #8
 ; CHECK-BASE-NEXT:    eor v1.8b, v5.8b, v1.8b
@@ -5608,7 +5606,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushl v0.8h, v0.8h, v4.8h
 ; CHECK-BASE-NEXT:    ushl v1.8h, v1.8h, v4.8h
 ; CHECK-BASE-NEXT:    orr v0.16b, v2.16b, v0.16b
-; CHECK-BASE-NEXT:    ushl v2.4s, v8.4s, v17.4s
+; CHECK-BASE-NEXT:    ushl v2.4s, v8.4s, v7.4s
 ; CHECK-BASE-NEXT:    orr v1.16b, v3.16b, v1.16b
 ; CHECK-BASE-NEXT:    shrn v3.4h, v31.4s, #16
 ; CHECK-BASE-NEXT:    xtn v2.4h, v2.4s
@@ -5619,7 +5617,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    xtn v9.8b, v2.8h
 ; CHECK-BASE-NEXT:    ushr v5.4h, v0.4h, #4
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v23.8b
-; CHECK-BASE-NEXT:    ushr v7.4h, v1.4h, #4
+; CHECK-BASE-NEXT:    ushr v4.4h, v1.4h, #4
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v23.8b
 ; CHECK-BASE-NEXT:    rbit v11.8b, v18.8b
 ; CHECK-BASE-NEXT:    pmul v17.8b, v3.8b, v16.8b
@@ -5627,34 +5625,34 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    and v5.8b, v5.8b, v23.8b
 ; CHECK-BASE-NEXT:    shl v0.4h, v0.4h, #4
 ; CHECK-BASE-NEXT:    rbit v13.8b, v9.8b
-; CHECK-BASE-NEXT:    and v7.8b, v7.8b, v23.8b
+; CHECK-BASE-NEXT:    and v4.8b, v4.8b, v23.8b
 ; CHECK-BASE-NEXT:    shl v1.4h, v1.4h, #4
-; CHECK-BASE-NEXT:    pmul v4.8b, v2.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v3.8b, v9.8b, v22.8b
 ; CHECK-BASE-NEXT:    orr v0.8b, v5.8b, v0.8b
 ; CHECK-BASE-NEXT:    rbit v5.8b, v10.8b
-; CHECK-BASE-NEXT:    orr v1.8b, v7.8b, v1.8b
-; CHECK-BASE-NEXT:    shrn v7.8b, v29.8h, #8
+; CHECK-BASE-NEXT:    orr v1.8b, v4.8b, v1.8b
+; CHECK-BASE-NEXT:    shrn v4.8b, v29.8h, #8
 ; CHECK-BASE-NEXT:    pmul v29.8b, v11.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v11.8b, v12.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v12.8b, v13.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v13.8b, v18.8b, v22.8b
-; CHECK-BASE-NEXT:    eor v3.8b, v3.8b, v4.8b
 ; CHECK-BASE-NEXT:    pmul v5.8b, v5.8b, v21.8b
+; CHECK-BASE-NEXT:    pmul v19.8b, v4.8b, v16.8b
+; CHECK-BASE-NEXT:    pmul v4.8b, v2.8b, v16.8b
+; CHECK-BASE-NEXT:    rbit v29.8b, v29.8b
 ; CHECK-BASE-NEXT:    ushr v2.4h, v1.4h, #2
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v24.8b
-; CHECK-BASE-NEXT:    rbit v29.8b, v29.8b
-; CHECK-BASE-NEXT:    pmul v7.8b, v7.8b, v16.8b
 ; CHECK-BASE-NEXT:    rbit v11.8b, v11.8b
 ; CHECK-BASE-NEXT:    rbit v12.8b, v12.8b
 ; CHECK-BASE-NEXT:    eor v17.8b, v13.8b, v17.8b
 ; CHECK-BASE-NEXT:    ushr v13.4h, v0.4h, #2
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v24.8b
-; CHECK-BASE-NEXT:    and v2.8b, v2.8b, v24.8b
 ; CHECK-BASE-NEXT:    rbit v5.8b, v5.8b
+; CHECK-BASE-NEXT:    and v2.8b, v2.8b, v24.8b
 ; CHECK-BASE-NEXT:    shl v1.4h, v1.4h, #2
+; CHECK-BASE-NEXT:    eor v3.8b, v3.8b, v4.8b
 ; CHECK-BASE-NEXT:    ushr v4.8b, v29.8b, #1
-; CHECK-BASE-NEXT:    eor v7.8b, v15.8b, v7.8b
+; CHECK-BASE-NEXT:    eor v19.8b, v15.8b, v19.8b
 ; CHECK-BASE-NEXT:    ushr v29.8b, v11.8b, #1
 ; CHECK-BASE-NEXT:    ushr v11.8b, v12.8b, #1
 ; CHECK-BASE-NEXT:    and v12.8b, v13.8b, v24.8b
@@ -5664,7 +5662,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushr v5.8b, v5.8b, #1
 ; CHECK-BASE-NEXT:    pmul v6.8b, v9.8b, v16.8b
 ; CHECK-BASE-NEXT:    eor v4.8b, v4.8b, v17.8b
-; CHECK-BASE-NEXT:    eor v7.8b, v29.8b, v7.8b
+; CHECK-BASE-NEXT:    eor v19.8b, v29.8b, v19.8b
 ; CHECK-BASE-NEXT:    eor v3.8b, v11.8b, v3.8b
 ; CHECK-BASE-NEXT:    pmul v17.8b, v18.8b, v16.8b
 ; CHECK-BASE-NEXT:    orr v0.8b, v12.8b, v0.8b
@@ -5674,7 +5672,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    eor v5.8b, v5.8b, v30.8b
 ; CHECK-BASE-NEXT:    ushll v2.8h, v2.8b, #0
 ; CHECK-BASE-NEXT:    ushll v6.8h, v6.8b, #0
-; CHECK-BASE-NEXT:    shll v7.8h, v7.8b, #8
+; CHECK-BASE-NEXT:    shll v19.8h, v19.8b, #8
 ; CHECK-BASE-NEXT:    shll v3.8h, v3.8b, #8
 ; CHECK-BASE-NEXT:    and v30.8b, v0.8b, v28.8b
 ; CHECK-BASE-NEXT:    ushl v0.4h, v0.4h, v25.4h
@@ -5684,16 +5682,15 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushll v18.8h, v18.8b, #0
 ; CHECK-BASE-NEXT:    shll v4.8h, v4.8b, #8
 ; CHECK-BASE-NEXT:    shll v5.8h, v5.8b, #8
-; CHECK-BASE-NEXT:    orr v2.16b, v2.16b, v7.16b
+; CHECK-BASE-NEXT:    orr v2.16b, v2.16b, v19.16b
 ; CHECK-BASE-NEXT:    ushl v30.4h, v30.4h, v26.4h
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v28.8b
 ; CHECK-BASE-NEXT:    orr v3.16b, v6.16b, v3.16b
 ; CHECK-BASE-NEXT:    orr v1.8b, v1.8b, v29.8b
 ; CHECK-BASE-NEXT:    ldr d26, [sp, #248] // 8-byte Reload
-; CHECK-BASE-NEXT:    fmov d28, d25
+; CHECK-BASE-NEXT:    movi v29.4s, #16
 ; CHECK-BASE-NEXT:    orr v4.16b, v17.16b, v4.16b
 ; CHECK-BASE-NEXT:    orr v5.16b, v18.16b, v5.16b
-; CHECK-BASE-NEXT:    movi v29.4s, #16
 ; CHECK-BASE-NEXT:    orr v0.8b, v0.8b, v30.8b
 ; CHECK-BASE-NEXT:    eor v3.8b, v2.8b, v3.8b
 ; CHECK-BASE-NEXT:    ushll v2.4s, v2.4h, #0
@@ -5709,7 +5706,6 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-BASE-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BASE-NEXT:    ushl v1.4s, v1.4s, v27.4s
-; CHECK-BASE-NEXT:    mov v27.16b, v20.16b
 ; CHECK-BASE-NEXT:    orr v3.16b, v3.16b, v0.16b
 ; CHECK-BASE-NEXT:    orr v0.16b, v2.16b, v1.16b
 ; CHECK-BASE-NEXT:    bic v9.16b, v31.16b, v3.16b
@@ -5748,7 +5744,6 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushl v0.4h, v0.4h, v25.4h
 ; CHECK-BASE-NEXT:    and v3.8b, v1.8b, v4.8b
 ; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v25.4h
-; CHECK-BASE-NEXT:    movi v25.8b, #85
 ; CHECK-BASE-NEXT:    ushl v2.4h, v2.4h, v5.4h
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v4.8b
 ; CHECK-BASE-NEXT:    ushl v3.4h, v3.4h, v5.4h
@@ -5764,7 +5759,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    xtn v1.8b, v1.8h
 ; CHECK-BASE-NEXT:    pmul v6.8b, v2.8b, v22.8b
 ; CHECK-BASE-NEXT:    rbit v5.8b, v3.8b
-; CHECK-BASE-NEXT:    pmul v7.8b, v3.8b, v22.8b
+; CHECK-BASE-NEXT:    pmul v17.8b, v3.8b, v22.8b
 ; CHECK-BASE-NEXT:    pmul v2.8b, v2.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v3.8b, v3.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v0.8b, v0.8b, v16.8b
@@ -5777,7 +5772,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    xtn v6.8b, v31.8h
 ; CHECK-BASE-NEXT:    shrn v31.8b, v31.8h, #8
 ; CHECK-BASE-NEXT:    rbit v4.8b, v4.8b
-; CHECK-BASE-NEXT:    eor v1.8b, v7.8b, v1.8b
+; CHECK-BASE-NEXT:    eor v1.8b, v17.8b, v1.8b
 ; CHECK-BASE-NEXT:    rbit v5.8b, v5.8b
 ; CHECK-BASE-NEXT:    pmul v31.8b, v31.8b, v16.8b
 ; CHECK-BASE-NEXT:    rbit v12.8b, v6.8b
@@ -5794,20 +5789,20 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushl v0.8h, v0.8h, v4.8h
 ; CHECK-BASE-NEXT:    ushl v1.8h, v1.8h, v4.8h
 ; CHECK-BASE-NEXT:    orr v0.16b, v2.16b, v0.16b
-; CHECK-BASE-NEXT:    ushl v2.4s, v10.4s, v19.4s
+; CHECK-BASE-NEXT:    ushl v2.4s, v10.4s, v7.4s
 ; CHECK-BASE-NEXT:    orr v1.16b, v3.16b, v1.16b
 ; CHECK-BASE-NEXT:    shrn v3.4h, v9.4s, #16
 ; CHECK-BASE-NEXT:    xtn v2.4h, v2.4s
 ; CHECK-BASE-NEXT:    rev16 v0.8b, v0.8b
 ; CHECK-BASE-NEXT:    rev16 v1.8b, v1.8b
-; CHECK-BASE-NEXT:    xtn v20.8b, v3.8h
+; CHECK-BASE-NEXT:    xtn v27.8b, v3.8h
 ; CHECK-BASE-NEXT:    shrn v3.8b, v3.8h, #8
 ; CHECK-BASE-NEXT:    xtn v17.8b, v2.8h
 ; CHECK-BASE-NEXT:    ushr v4.4h, v0.4h, #4
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v23.8b
 ; CHECK-BASE-NEXT:    ushr v7.4h, v1.4h, #4
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v23.8b
-; CHECK-BASE-NEXT:    rbit v11.8b, v20.8b
+; CHECK-BASE-NEXT:    rbit v11.8b, v27.8b
 ; CHECK-BASE-NEXT:    pmul v5.8b, v3.8b, v16.8b
 ; CHECK-BASE-NEXT:    shrn v2.8b, v2.8h, #8
 ; CHECK-BASE-NEXT:    and v4.8b, v4.8b, v23.8b
@@ -5823,7 +5818,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    pmul v7.8b, v11.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v11.8b, v12.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v12.8b, v13.8b, v21.8b
-; CHECK-BASE-NEXT:    pmul v13.8b, v20.8b, v22.8b
+; CHECK-BASE-NEXT:    pmul v13.8b, v27.8b, v22.8b
 ; CHECK-BASE-NEXT:    pmul v19.8b, v4.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v4.8b, v2.8b, v16.8b
 ; CHECK-BASE-NEXT:    ushr v2.4h, v1.4h, #2
@@ -5852,31 +5847,31 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushr v7.8b, v19.8b, #1
 ; CHECK-BASE-NEXT:    orr v0.8b, v12.8b, v0.8b
 ; CHECK-BASE-NEXT:    eor v3.8b, v11.8b, v3.8b
-; CHECK-BASE-NEXT:    pmul v17.8b, v20.8b, v16.8b
-; CHECK-BASE-NEXT:    and v19.8b, v1.8b, v25.8b
-; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v28.4h
+; CHECK-BASE-NEXT:    pmul v17.8b, v27.8b, v16.8b
+; CHECK-BASE-NEXT:    and v19.8b, v1.8b, v28.8b
+; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v25.4h
 ; CHECK-BASE-NEXT:    movi v13.8b, #51
 ; CHECK-BASE-NEXT:    eor v7.8b, v7.8b, v8.8b
 ; CHECK-BASE-NEXT:    ushll v2.8h, v2.8b, #0
 ; CHECK-BASE-NEXT:    ushll v6.8h, v6.8b, #0
-; CHECK-BASE-NEXT:    and v20.8b, v0.8b, v25.8b
-; CHECK-BASE-NEXT:    ushl v0.4h, v0.4h, v28.4h
+; CHECK-BASE-NEXT:    and v24.8b, v0.8b, v28.8b
+; CHECK-BASE-NEXT:    ushl v0.4h, v0.4h, v25.4h
 ; CHECK-BASE-NEXT:    shll v5.8h, v5.8b, #8
 ; CHECK-BASE-NEXT:    shll v3.8h, v3.8b, #8
 ; CHECK-BASE-NEXT:    ushl v19.4h, v19.4h, v30.4h
-; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v25.8b
+; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v28.8b
 ; CHECK-BASE-NEXT:    ushll v17.8h, v17.8b, #0
 ; CHECK-BASE-NEXT:    shll v4.8h, v4.8b, #8
 ; CHECK-BASE-NEXT:    shll v7.8h, v7.8b, #8
-; CHECK-BASE-NEXT:    ushl v20.4h, v20.4h, v30.4h
-; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v25.8b
+; CHECK-BASE-NEXT:    ushl v24.4h, v24.4h, v30.4h
+; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v28.8b
 ; CHECK-BASE-NEXT:    orr v2.16b, v2.16b, v5.16b
 ; CHECK-BASE-NEXT:    orr v3.16b, v6.16b, v3.16b
 ; CHECK-BASE-NEXT:    orr v1.8b, v1.8b, v19.8b
 ; CHECK-BASE-NEXT:    orr v4.16b, v17.16b, v4.16b
 ; CHECK-BASE-NEXT:    orr v5.16b, v18.16b, v7.16b
 ; CHECK-BASE-NEXT:    ldr q18, [sp, #80] // 16-byte Reload
-; CHECK-BASE-NEXT:    orr v0.8b, v0.8b, v20.8b
+; CHECK-BASE-NEXT:    orr v0.8b, v0.8b, v24.8b
 ; CHECK-BASE-NEXT:    eor v3.8b, v2.8b, v3.8b
 ; CHECK-BASE-NEXT:    ushr v1.4h, v1.4h, #1
 ; CHECK-BASE-NEXT:    ushll v2.4s, v2.4h, #0
@@ -5885,11 +5880,11 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushr v0.4h, v0.4h, #1
 ; CHECK-BASE-NEXT:    eor v1.8b, v1.8b, v3.8b
 ; CHECK-BASE-NEXT:    ushll v3.4s, v5.4h, #0
-; CHECK-BASE-NEXT:    eor v25.16b, v15.16b, v18.16b
+; CHECK-BASE-NEXT:    eor v27.16b, v15.16b, v18.16b
 ; CHECK-BASE-NEXT:    eor v0.8b, v0.8b, v4.8b
 ; CHECK-BASE-NEXT:    movi v4.8b, #51
 ; CHECK-BASE-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-BASE-NEXT:    usra v25.4s, v18.4s, #1
+; CHECK-BASE-NEXT:    usra v27.4s, v18.4s, #1
 ; CHECK-BASE-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BASE-NEXT:    ushl v1.4s, v1.4s, v29.4s
 ; CHECK-BASE-NEXT:    movi v29.8b, #85
@@ -5902,12 +5897,9 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    rev16 v0.8b, v10.8b
 ; CHECK-BASE-NEXT:    shrn v17.8b, v10.8h, #8
 ; CHECK-BASE-NEXT:    rev16 v1.8b, v9.8b
-; CHECK-BASE-NEXT:    xtn v20.8b, v9.8h
-; CHECK-BASE-NEXT:    shrn v9.8b, v9.8h, #8
 ; CHECK-BASE-NEXT:    pmul v17.8b, v17.8b, v16.8b
 ; CHECK-BASE-NEXT:    ushr v2.4h, v0.4h, #4
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v23.8b
-; CHECK-BASE-NEXT:    pmul v9.8b, v9.8b, v16.8b
 ; CHECK-BASE-NEXT:    ushr v3.4h, v1.4h, #4
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v23.8b
 ; CHECK-BASE-NEXT:    and v2.8b, v2.8b, v23.8b
@@ -5928,9 +5920,9 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    orr v0.8b, v2.8b, v0.8b
 ; CHECK-BASE-NEXT:    orr v1.8b, v3.8b, v1.8b
 ; CHECK-BASE-NEXT:    and v2.8b, v0.8b, v4.8b
-; CHECK-BASE-NEXT:    ushl v0.4h, v0.4h, v28.4h
+; CHECK-BASE-NEXT:    ushl v0.4h, v0.4h, v25.4h
 ; CHECK-BASE-NEXT:    and v3.8b, v1.8b, v4.8b
-; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v28.4h
+; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v25.4h
 ; CHECK-BASE-NEXT:    ushl v2.4h, v2.4h, v30.4h
 ; CHECK-BASE-NEXT:    and v0.8b, v0.8b, v4.8b
 ; CHECK-BASE-NEXT:    ushl v3.4h, v3.4h, v30.4h
@@ -5938,9 +5930,11 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    orr v0.8b, v0.8b, v2.8b
 ; CHECK-BASE-NEXT:    orr v1.8b, v1.8b, v3.8b
 ; CHECK-BASE-NEXT:    xtn v2.8b, v0.8h
-; CHECK-BASE-NEXT:    ushl v0.8h, v0.8h, v27.8h
+; CHECK-BASE-NEXT:    ushl v0.8h, v0.8h, v20.8h
 ; CHECK-BASE-NEXT:    xtn v3.8b, v1.8h
-; CHECK-BASE-NEXT:    ushl v1.8h, v1.8h, v27.8h
+; CHECK-BASE-NEXT:    ushl v1.8h, v1.8h, v20.8h
+; CHECK-BASE-NEXT:    xtn v20.8b, v9.8h
+; CHECK-BASE-NEXT:    shrn v9.8b, v9.8h, #8
 ; CHECK-BASE-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BASE-NEXT:    rbit v4.8b, v2.8b
 ; CHECK-BASE-NEXT:    xtn v1.8b, v1.8h
@@ -5949,6 +5943,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    pmul v7.8b, v3.8b, v22.8b
 ; CHECK-BASE-NEXT:    pmul v2.8b, v2.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v3.8b, v3.8b, v16.8b
+; CHECK-BASE-NEXT:    pmul v9.8b, v9.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v0.8b, v0.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v4.8b, v4.8b, v21.8b
 ; CHECK-BASE-NEXT:    pmul v1.8b, v1.8b, v16.8b
@@ -6028,11 +6023,11 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    ushr v19.8b, v19.8b, #1
 ; CHECK-BASE-NEXT:    usra v10.4s, v0.4s, #1
 ; CHECK-BASE-NEXT:    shl v1.4h, v1.4h, #2
+; CHECK-BASE-NEXT:    and v17.16b, v17.16b, v27.16b
 ; CHECK-BASE-NEXT:    shl v5.4h, v5.4h, #2
-; CHECK-BASE-NEXT:    pmul v20.8b, v20.8b, v16.8b
 ; CHECK-BASE-NEXT:    ushr v7.8b, v7.8b, #1
+; CHECK-BASE-NEXT:    pmul v20.8b, v20.8b, v16.8b
 ; CHECK-BASE-NEXT:    pmul v16.8b, v24.8b, v16.8b
-; CHECK-BASE-NEXT:    and v17.16b, v17.16b, v25.16b
 ; CHECK-BASE-NEXT:    eor v3.8b, v19.8b, v3.8b
 ; CHECK-BASE-NEXT:    ldr q19, [sp, #64] // 16-byte Reload
 ; CHECK-BASE-NEXT:    eor v2.8b, v22.8b, v2.8b
@@ -6043,17 +6038,17 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    eor v23.8b, v13.8b, v9.8b
 ; CHECK-BASE-NEXT:    and v19.16b, v19.16b, v10.16b
 ; CHECK-BASE-NEXT:    orr v5.8b, v12.8b, v5.8b
+; CHECK-BASE-NEXT:    eor v28.16b, v27.16b, v17.16b
 ; CHECK-BASE-NEXT:    ushll v16.8h, v16.8b, #0
-; CHECK-BASE-NEXT:    eor v25.16b, v25.16b, v17.16b
 ; CHECK-BASE-NEXT:    eor v2.8b, v21.8b, v2.8b
 ; CHECK-BASE-NEXT:    and v27.8b, v1.8b, v29.8b
-; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v28.4h
+; CHECK-BASE-NEXT:    ushl v1.4h, v1.4h, v25.4h
 ; CHECK-BASE-NEXT:    eor v24.16b, v10.16b, v19.16b
 ; CHECK-BASE-NEXT:    eor v22.8b, v22.8b, v23.8b
 ; CHECK-BASE-NEXT:    ushll v20.8h, v20.8b, #0
 ; CHECK-BASE-NEXT:    and v26.8b, v5.8b, v29.8b
-; CHECK-BASE-NEXT:    ushl v5.4h, v5.4h, v28.4h
-; CHECK-BASE-NEXT:    usra v25.4s, v17.4s, #2
+; CHECK-BASE-NEXT:    ushl v5.4h, v5.4h, v25.4h
+; CHECK-BASE-NEXT:    usra v28.4s, v17.4s, #2
 ; CHECK-BASE-NEXT:    shll v2.8h, v2.8b, #8
 ; CHECK-BASE-NEXT:    ushl v23.4h, v27.4h, v30.4h
 ; CHECK-BASE-NEXT:    and v1.8b, v1.8b, v29.8b
@@ -6072,7 +6067,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    and v16.16b, v16.16b, v24.16b
 ; CHECK-BASE-NEXT:    orr v5.8b, v5.8b, v21.8b
 ; CHECK-BASE-NEXT:    orr v4.16b, v6.16b, v7.16b
-; CHECK-BASE-NEXT:    and v23.16b, v23.16b, v25.16b
+; CHECK-BASE-NEXT:    and v23.16b, v23.16b, v28.16b
 ; CHECK-BASE-NEXT:    ushr v1.4h, v1.4h, #1
 ; CHECK-BASE-NEXT:    movi v21.4s, #16
 ; CHECK-BASE-NEXT:    eor v2.8b, v20.8b, v2.8b
@@ -6080,7 +6075,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BASE-NEXT:    eor v7.16b, v24.16b, v16.16b
 ; CHECK-BASE-NEXT:    ushr v5.4h, v5.4h, #1
 ; CHECK-BASE-NEXT:    eor v3.8b, v4.8b, v3.8b
-; CHECK-BASE-NEXT:    eor v6.16b, v25.16b, v23.16b
+; CHECK-BASE-NEXT:    eor v6.16b, v28.16b, v23.16b
 ; CHECK-BASE-NEXT:    ushll v4.4s, v4.4h, #0
 ; CHECK-BASE-NEXT:    eor v1.8b, v1.8b, v2.8b
 ; CHECK-BASE-NEXT:    ldp d11, d10, [sp, #208] // 16-byte Folded Reload
@@ -6314,7 +6309,9 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    mvn v4.16b, v3.16b
 ; CHECK-BITPERM-NEXT:    movprfx z0, z16
 ; CHECK-BITPERM-NEXT:    sub z0.s, z0.s, #16 // =0x10
-; CHECK-BITPERM-NEXT:    sub z16.b, z16.b, #1 // =0x1
+; CHECK-BITPERM-NEXT:    movprfx z20, z16
+; CHECK-BITPERM-NEXT:    sub z20.b, z20.b, #1 // =0x1
+; CHECK-BITPERM-NEXT:    movi v16.8h, #8
 ; CHECK-BITPERM-NEXT:    xtn v17.4h, v22.4s
 ; CHECK-BITPERM-NEXT:    add v23.4s, v4.4s, v4.4s
 ; CHECK-BITPERM-NEXT:    xtn v4.8b, v5.8h
@@ -6322,9 +6319,7 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    sub z19.h, z19.h, #8 // =0x8
 ; CHECK-BITPERM-NEXT:    shrn v5.8b, v5.8h, #8
 ; CHECK-BITPERM-NEXT:    ushl v28.4s, v22.4s, v0.4s
-; CHECK-BITPERM-NEXT:    mov z1.d, z0.d
-; CHECK-BITPERM-NEXT:    movi v0.8h, #8
-; CHECK-BITPERM-NEXT:    xtn v20.4h, v23.4s
+; CHECK-BITPERM-NEXT:    xtn v2.4h, v23.4s
 ; CHECK-BITPERM-NEXT:    shrn v26.4h, v23.4s, #16
 ; CHECK-BITPERM-NEXT:    rbit z7.h, p0/m, z17.h
 ; CHECK-BITPERM-NEXT:    rbit v6.8b, v4.8b
@@ -6334,11 +6329,11 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    xtn v29.8b, v26.8h
 ; CHECK-BITPERM-NEXT:    shrn v26.8b, v26.8h, #8
 ; CHECK-BITPERM-NEXT:    xtn v21.8b, v7.8h
-; CHECK-BITPERM-NEXT:    rbit z24.h, p0/m, z20.h
+; CHECK-BITPERM-NEXT:    rbit z24.h, p0/m, z2.h
 ; CHECK-BITPERM-NEXT:    ushl v7.8h, v7.8h, v19.8h
-; CHECK-BITPERM-NEXT:    xtn v10.8b, v20.8h
+; CHECK-BITPERM-NEXT:    xtn v10.8b, v2.8h
 ; CHECK-BITPERM-NEXT:    rbit v13.8b, v31.8b
-; CHECK-BITPERM-NEXT:    shrn v20.8b, v20.8h, #8
+; CHECK-BITPERM-NEXT:    shrn v1.8b, v2.8h, #8
 ; CHECK-BITPERM-NEXT:    xtn v9.8b, v28.8h
 ; CHECK-BITPERM-NEXT:    pmul v26.8b, v26.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    shrn v28.8b, v28.8h, #8
@@ -6349,16 +6344,17 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    ushl v24.8h, v24.8h, v19.8h
 ; CHECK-BITPERM-NEXT:    pmul v11.8b, v21.8b, v5.8b
 ; CHECK-BITPERM-NEXT:    rbit v15.8b, v10.8b
+; CHECK-BITPERM-NEXT:    pmul v2.8b, v1.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    pmul v21.8b, v21.8b, v4.8b
-; CHECK-BITPERM-NEXT:    pmul v17.8b, v17.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    rbit v14.8b, v9.8b
-; CHECK-BITPERM-NEXT:    pmul v28.8b, v28.8b, v4.8b
-; CHECK-BITPERM-NEXT:    pmul v20.8b, v20.8b, v4.8b
+; CHECK-BITPERM-NEXT:    movi v1.8h, #8
+; CHECK-BITPERM-NEXT:    pmul v17.8b, v17.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    rbit v30.8b, v27.8b
 ; CHECK-BITPERM-NEXT:    pmul v12.8b, v7.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    xtn v24.8b, v24.8h
 ; CHECK-BITPERM-NEXT:    pmul v25.8b, v25.8b, v6.8b
 ; CHECK-BITPERM-NEXT:    pmul v8.8b, v8.8b, v6.8b
+; CHECK-BITPERM-NEXT:    pmul v28.8b, v28.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    pmul v15.8b, v15.8b, v6.8b
 ; CHECK-BITPERM-NEXT:    ushll v21.8h, v21.8b, #0
 ; CHECK-BITPERM-NEXT:    pmul v30.8b, v30.8b, v6.8b
@@ -6366,12 +6362,12 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    rbit v25.8b, v25.8b
 ; CHECK-BITPERM-NEXT:    rbit v8.8b, v8.8b
 ; CHECK-BITPERM-NEXT:    rbit v30.8b, v30.8b
-; CHECK-BITPERM-NEXT:    ushl v25.8b, v25.8b, v16.8b
+; CHECK-BITPERM-NEXT:    ushl v25.8b, v25.8b, v20.8b
 ; CHECK-BITPERM-NEXT:    eor3 z25.d, z25.d, z11.d, z12.d
 ; CHECK-BITPERM-NEXT:    pmul v11.8b, v27.8b, v5.8b
 ; CHECK-BITPERM-NEXT:    pmul v12.8b, v13.8b, v6.8b
 ; CHECK-BITPERM-NEXT:    pmul v13.8b, v14.8b, v6.8b
-; CHECK-BITPERM-NEXT:    ushl v30.8b, v30.8b, v16.8b
+; CHECK-BITPERM-NEXT:    ushl v30.8b, v30.8b, v20.8b
 ; CHECK-BITPERM-NEXT:    pmul v14.8b, v29.8b, v5.8b
 ; CHECK-BITPERM-NEXT:    pmul v29.8b, v29.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    rbit v12.8b, v12.8b
@@ -6388,51 +6384,49 @@ define <8 x i32> @v8i32(<8 x i32> %d, <8 x i32> %e) {
 ; CHECK-BITPERM-NEXT:    ushll v26.8h, v30.8b, #0
 ; CHECK-BITPERM-NEXT:    ushr v8.8b, v8.8b, #1
 ; CHECK-BITPERM-NEXT:    pmul v30.8b, v10.8b, v5.8b
-; CHECK-BITPERM-NEXT:    ushl v25.8h, v25.8h, v0.8h
+; CHECK-BITPERM-NEXT:    ushl v25.8h, v25.8h, v1.8h
 ; CHECK-BITPERM-NEXT:    ushr v13.8b, v13.8b, #1
 ; CHECK-BITPERM-NEXT:    ushll v24.8h, v24.8b, #0
-; CHECK-BITPERM-NEXT:    ushl v26.8h, v26.8h, v0.8h
+; CHECK-BITPERM-NEXT:    ushl v26.8h, v26.8h, v1.8h
 ; CHECK-BITPERM-NEXT:    eor3 z12.d, z12.d, z11.d, z17.d
 ; CHECK-BITPERM-NEXT:    pmul v17.8b, v31.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    eor3 z8.d, z8.d, z15.d, z28.d
 ; CHECK-BITPERM-NEXT:    pmul v28.8b, v9.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    orr v21.16b, v21.16b, v25.16b
-; CHECK-BITPERM-NEXT:    eor3 z13.d, z13.d, z30.d, z20.d
-; CHECK-BITPERM-NEXT:    pmul v20.8b, v10.8b, v4.8b
+; CHECK-BITPERM-NEXT:    eor3 z13.d, z13.d, z30.d, z2.d
+; CHECK-BITPERM-NEXT:    pmul v1.8b, v10.8b, v4.8b
 ; CHECK-BITPERM-NEXT:    shll v25.8h, v27.8b, #8
 ; CHECK-BITPERM-NEXT:    orr v24.16b, v24.16b, v26.16b
 ; CHECK-BITPERM-NEXT:    ushll v26.8h, v29.8b, #0
-; CHECK-BITPERM-NEXT:    movi v0.4s, #16
 ; CHECK-BITPERM-NEXT:    shll v27.8h, v12.8b, #8
 ; CHECK-BITPERM-NEXT:    ushll v17.8h, v17.8b, #0
 ; CHECK-BITPERM-NEXT:    rbit z21.h, p0/m, z21.h
 ; CHECK-BITPERM-NEXT:    shll v29.8h, v8.8b, #8
 ; CHECK-BITPERM-NEXT:    ushll v28.8h, v28.8b, #0
 ; CHECK-BITPERM-NEXT:    shll v30.8h, v13.8b, #8
-; CHECK-BITPERM-NEXT:    ushll v20.8h, v20.8b, #0
+; CHECK-BITPERM-NEXT:    ushll v1.8h, v1.8b, #0
 ; CHECK-BITPERM-NEXT:    rbit z24.h, p0/m, z24.h
 ; CHECK-BITPERM-NEXT:    orr v27.16b, v17.16b, v27.16b
 ; CHECK-BITPERM-NEXT:    ushr v21.4h, v21.4h, #1
 ; CHECK-BITPERM-NEXT:    orr v25.16b, v26.16b, v25.16b
 ; CHECK-BITPERM-NEXT:    orr v17.16b, v28.16b, v29.16b
-; CHECK-BITPERM-NEXT:    orr v20.16b, v20.16b, v30.16b
+; CHECK-BITPERM-NEXT:    orr v2.16b, v1.16b, v30.16b
 ; CHECK-BITPERM-NEXT:    ushr v24.4h, v24.4h, #1
+; CHECK-BITPERM-NEXT:    movi v1.4s, #16
 ; CHECK-BITPERM-NEXT:    eor3 z21.d, z21.d, z27.d, z17.d
 ; CHECK-BITPERM-NEXT:    movi v17.4s, #16
-; CHECK-BITPERM-NEXT:    eor3 z24.d, z24.d, z20.d, z25.d
-; CHECK-BITPERM-NEXT:    ushll v20.4s, v20.4h, #0
+; CHECK-BITPERM-NEXT:    eor3 z24.d, z24.d, z2.d, z25.d
+; CHECK-BITPERM-NEXT:    ushll v2.4s, v2.4h, #0
 ; CHECK-BITPERM-NEXT:    ushll v25.4s, v27.4h, #0
 ; CHECK-BITPERM-NEXT:    ushll v21.4s, v21.4h, #0
 ; CHECK-BITPERM-NEXT:    shll v24.4s, v24.4h, #16
-; CHECK-BITPERM-NEXT:    ushl v26.4s, v21.4s, v0.4s
-; CHECK-BITPERM-NEXT:    mov z21.d, z1.d
-; CHECK-BITPERM-NEXT:    orr v2.16b, v20.16b, v24.16b
-; CHECK-BITPERM-NEXT:    mov z20.d, z16.d
-; CHECK-BITPERM-NEXT:    movi v16.8h, #8
-; CHECK-BITPERM-NEXT:    orr v0.16b, v25.16b, v26.16b
+; CHECK-BITPERM-NEXT:    ushl v26.4s, v21.4s, v1.4s
+; CHECK-BITPERM-NEXT:    mov z21.d, z0.d
+; CHECK-BITPERM-NEXT:    orr v2.16b, v2.16b, v24.16b
+; CHECK-BITPERM-NEXT:    orr v1.16b, v25.16b, v26.16b
 ; CHECK-BITPERM-NEXT:    bic v25.16b, v23.16b, v2.16b
-; CHECK-BITPERM-NEXT:    bic v24.16b, v22.16b, v0.16b
-; CHECK-BITPERM-NEXT:    stp q2, q0, [sp, #48] // 32-byte Folded Spill
+; CHECK-BITPERM-NEXT:    bic v24.16b, v22.16b, v1.16b
+; CHECK-BITPERM-NEXT:    stp q2, q1, [sp, #48] // 32-byte Folded Spill
 ; CHECK-BITPERM-NEXT:    xtn v22.4h, v25.4s
 ; CHECK-BITPERM-NEXT:    shrn v27.4h, v25.4s, #16
 ; CHECK-BITPERM-NEXT:    xtn v23.4h, v24.4s
@@ -9100,47 +9094,47 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    mvn x8, x4
 ; CHECK-PMUL-NEXT:    mvn x9, x5
 ; CHECK-PMUL-NEXT:    movi d0, #0xffffffffffffffff
-; CHECK-PMUL-NEXT:    extr x10, x9, x8, #63
-; CHECK-PMUL-NEXT:    lsl x8, x8, #1
+; CHECK-PMUL-NEXT:    lsl x13, x8, #1
+; CHECK-PMUL-NEXT:    stp x0, x1, [sp, #16] // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    extr x0, x9, x8, #63
 ; CHECK-PMUL-NEXT:    mvn x9, x6
 ; CHECK-PMUL-NEXT:    mvn x11, x7
-; CHECK-PMUL-NEXT:    lsl x14, x9, #1
-; CHECK-PMUL-NEXT:    stp x0, x1, [sp, #16] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    fmov d2, x8
+; CHECK-PMUL-NEXT:    mov x10, x7
+; CHECK-PMUL-NEXT:    fmov d2, x13
 ; CHECK-PMUL-NEXT:    extr x12, x11, x9, #63
-; CHECK-PMUL-NEXT:    rbit x9, x8
-; CHECK-PMUL-NEXT:    fmov d1, x10
+; CHECK-PMUL-NEXT:    lsl x14, x9, #1
+; CHECK-PMUL-NEXT:    rbit x9, x13
+; CHECK-PMUL-NEXT:    fmov d1, x0
+; CHECK-PMUL-NEXT:    mov x8, x6
 ; CHECK-PMUL-NEXT:    rbit x11, x14
-; CHECK-PMUL-NEXT:    fmov d5, x14
-; CHECK-PMUL-NEXT:    fmov d6, x9
 ; CHECK-PMUL-NEXT:    fmov d4, x12
-; CHECK-PMUL-NEXT:    mov x0, x7
+; CHECK-PMUL-NEXT:    fmov d5, x14
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    fmov d6, x9
 ; CHECK-PMUL-NEXT:    stp x2, x3, [sp, #40] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    mov x2, x6
 ; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
 ; CHECK-PMUL-NEXT:    stp x5, x4, [sp, #64] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    pmull v6.1q, v6.1d, v0.1d
-; CHECK-PMUL-NEXT:    str x2, [sp, #8] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    str x0, [sp] // 8-byte Spill
+; CHECK-PMUL-NEXT:    str x10, [sp] // 8-byte Spill
+; CHECK-PMUL-NEXT:    pmull v6.1q, v6.1d, v0.1d
+; CHECK-PMUL-NEXT:    str x8, [sp, #8] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    fmov x15, d3
 ; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v3.8b
 ; CHECK-PMUL-NEXT:    fmov d3, x11
 ; CHECK-PMUL-NEXT:    fmov x9, d1
 ; CHECK-PMUL-NEXT:    pmull v1.1q, v5.1d, v0.1d
-; CHECK-PMUL-NEXT:    bic x16, x8, x15
-; CHECK-PMUL-NEXT:    fmov x8, d6
 ; CHECK-PMUL-NEXT:    fmov x18, d4
+; CHECK-PMUL-NEXT:    bic x16, x13, x15
+; CHECK-PMUL-NEXT:    fmov x13, d6
+; CHECK-PMUL-NEXT:    and x1, x15, x4
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
 ; CHECK-PMUL-NEXT:    eor x9, x15, x9
 ; CHECK-PMUL-NEXT:    rbit x11, x16
 ; CHECK-PMUL-NEXT:    pmull v4.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    rbit x17, x8
-; CHECK-PMUL-NEXT:    and x8, x15, x4
+; CHECK-PMUL-NEXT:    eor x19, x4, x1
+; CHECK-PMUL-NEXT:    str x1, [sp, #56] // 8-byte Spill
+; CHECK-PMUL-NEXT:    rbit x17, x13
 ; CHECK-PMUL-NEXT:    fmov x13, d1
-; CHECK-PMUL-NEXT:    eor x19, x4, x8
-; CHECK-PMUL-NEXT:    str x8, [sp, #56] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    eor x17, x9, x17, lsr #1
 ; CHECK-PMUL-NEXT:    fmov x15, d3
 ; CHECK-PMUL-NEXT:    fmov d3, x11
@@ -9148,29 +9142,28 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    eor x18, x13, x18
 ; CHECK-PMUL-NEXT:    bic v4.8b, v2.8b, v4.8b
 ; CHECK-PMUL-NEXT:    and x7, x17, x5
-; CHECK-PMUL-NEXT:    bic x17, x10, x17
+; CHECK-PMUL-NEXT:    bic x17, x0, x17
 ; CHECK-PMUL-NEXT:    bic v2.8b, v5.8b, v1.8b
 ; CHECK-PMUL-NEXT:    fmov d6, x17
 ; CHECK-PMUL-NEXT:    rbit x15, x15
-; CHECK-PMUL-NEXT:    extr x11, x7, x8, #1
+; CHECK-PMUL-NEXT:    extr x11, x7, x1, #1
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
 ; CHECK-PMUL-NEXT:    bic x16, x16, x20
-; CHECK-PMUL-NEXT:    eor x10, x5, x7
+; CHECK-PMUL-NEXT:    eor x9, x5, x7
 ; CHECK-PMUL-NEXT:    eor x15, x18, x15, lsr #1
 ; CHECK-PMUL-NEXT:    rbit x22, x16
 ; CHECK-PMUL-NEXT:    orr x19, x19, x11
 ; CHECK-PMUL-NEXT:    pmull v6.1q, v6.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x8, x20, x19
-; CHECK-PMUL-NEXT:    orr x21, x10, x7, lsr #1
+; CHECK-PMUL-NEXT:    orr x21, x9, x7, lsr #1
+; CHECK-PMUL-NEXT:    and x9, x20, x19
 ; CHECK-PMUL-NEXT:    pmull v1.1q, v4.1d, v0.1d
 ; CHECK-PMUL-NEXT:    fmov d5, x22
-; CHECK-PMUL-NEXT:    and x6, x15, x0
+; CHECK-PMUL-NEXT:    and x6, x15, x10
 ; CHECK-PMUL-NEXT:    fmov x18, d3
-; CHECK-PMUL-NEXT:    eor x19, x19, x8
-; CHECK-PMUL-NEXT:    str x8, [sp, #32] // 8-byte Spill
+; CHECK-PMUL-NEXT:    eor x19, x19, x9
+; CHECK-PMUL-NEXT:    str x9, [sp, #32] // 8-byte Spill
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x5, x13, x2
-; CHECK-PMUL-NEXT:    mov x10, x0
+; CHECK-PMUL-NEXT:    and x5, x13, x8
 ; CHECK-PMUL-NEXT:    fmov x23, d6
 ; CHECK-PMUL-NEXT:    rbit x18, x18
 ; CHECK-PMUL-NEXT:    bic v4.8b, v4.8b, v1.8b
@@ -9193,10 +9186,9 @@ define <2 x i128> @v2i128(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-PMUL-NEXT:    orr x21, x21, x3, lsr #2
 ; CHECK-PMUL-NEXT:    pmull v1.1q, v4.1d, v0.1d
 ; CHECK-PMUL-NEXT:    rbit x22, x14
-; CHECK-PMUL-NEXT:    extr x14, x3, x8, #2
+; CHECK-PMUL-NEXT:    extr x14, x3, x9, #2
 ; CHECK-PMUL-NEXT:    pmull v7.1q, v7.1d, v0.1d
 ; CHECK-PMUL-NEXT:    fmov d5, x24
-; CHECK-PMUL-NEXT:    mov x8, x2
 ; CHECK-PMUL-NEXT:    orr x19, x19, x14
 ; CHECK-PMUL-NEXT:    and x4, x15, x19
 ; CHECK-PMUL-NEXT:    bic v4.8b, v4.8b, v1.8b

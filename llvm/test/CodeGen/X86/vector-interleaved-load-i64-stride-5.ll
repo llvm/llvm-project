@@ -797,20 +797,20 @@ define void @load_i64_stride5_vf8(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr
 ;
 ; AVX-LABEL: load_i64_stride5_vf8:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vmovapd 128(%rdi), %ymm1
+; AVX-NEXT:    vmovapd 128(%rdi), %ymm3
 ; AVX-NEXT:    vmovapd 256(%rdi), %ymm0
 ; AVX-NEXT:    vmovupd %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; AVX-NEXT:    vmovapd 224(%rdi), %ymm8
 ; AVX-NEXT:    vmovapd 96(%rdi), %ymm2
 ; AVX-NEXT:    vmovupd %ymm2, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; AVX-NEXT:    vmovapd 64(%rdi), %ymm7
-; AVX-NEXT:    vblendpd {{.*#+}} ymm3 = ymm7[0,1,2],ymm2[3]
+; AVX-NEXT:    vblendpd {{.*#+}} ymm1 = ymm7[0,1,2],ymm2[3]
 ; AVX-NEXT:    vmovapd (%rdi), %xmm9
 ; AVX-NEXT:    vmovdqa 16(%rdi), %xmm10
 ; AVX-NEXT:    vmovapd 32(%rdi), %xmm4
 ; AVX-NEXT:    vmovdqa 48(%rdi), %xmm11
 ; AVX-NEXT:    vblendpd {{.*#+}} xmm5 = xmm9[0],xmm4[1]
-; AVX-NEXT:    vblendpd {{.*#+}} ymm2 = ymm5[0,1],ymm3[2,3]
+; AVX-NEXT:    vblendpd {{.*#+}} ymm2 = ymm5[0,1],ymm1[2,3]
 ; AVX-NEXT:    vmovupd %ymm2, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; AVX-NEXT:    vblendpd {{.*#+}} ymm6 = ymm8[0,1,2],ymm0[3]
 ; AVX-NEXT:    vmovapd 192(%rdi), %xmm5
@@ -832,8 +832,7 @@ define void @load_i64_stride5_vf8(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, ptr
 ; AVX-NEXT:    vblendps {{.*#+}} xmm13 = xmm12[0,1],xmm13[2,3]
 ; AVX-NEXT:    vpblendw {{.*#+}} xmm11 = xmm10[0,1,2,3],xmm11[4,5,6,7]
 ; AVX-NEXT:    vinsertf128 $1, %xmm12, %ymm0, %ymm12
-; AVX-NEXT:    vshufpd {{.*#+}} ymm12 = ymm12[0],ymm1[1],ymm12[3],ymm1[2]
-; AVX-NEXT:    vmovapd %ymm1, %ymm3
+; AVX-NEXT:    vshufpd {{.*#+}} ymm12 = ymm12[0],ymm3[1],ymm12[3],ymm3[2]
 ; AVX-NEXT:    vmovdqa 64(%rdi), %xmm15
 ; AVX-NEXT:    vpalignr {{.*#+}} xmm10 = xmm10[8,9,10,11,12,13,14,15],xmm15[0,1,2,3,4,5,6,7]
 ; AVX-NEXT:    vblendpd {{.*#+}} ymm10 = ymm10[0,1],ymm12[2,3]
@@ -2019,26 +2018,25 @@ define void @load_i64_stride5_vf16(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-NEXT:    vmovdqa 544(%rdi), %xmm6
 ; AVX2-NEXT:    vpalignr {{.*#+}} xmm12 = mem[8,9,10,11,12,13,14,15],xmm6[0,1,2,3,4,5,6,7]
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm3 = ymm12[0,1,2,3],ymm3[4,5,6,7]
-; AVX2-NEXT:    vmovdqa %ymm13, %ymm2
 ; AVX2-NEXT:    vpalignr {{.*#+}} ymm12 = ymm13[8,9,10,11,12,13,14,15],ymm4[0,1,2,3,4,5,6,7],ymm13[24,25,26,27,28,29,30,31],ymm4[16,17,18,19,20,21,22,23]
 ; AVX2-NEXT:    vpermq {{.*#+}} ymm12 = ymm12[0,1,0,3]
 ; AVX2-NEXT:    vmovdqa 64(%rdi), %xmm1
-; AVX2-NEXT:    vpalignr {{.*#+}} xmm13 = mem[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm12 = ymm13[0,1,2,3],ymm12[4,5,6,7]
-; AVX2-NEXT:    vpalignr {{.*#+}} ymm13 = ymm9[8,9,10,11,12,13,14,15],ymm7[0,1,2,3,4,5,6,7],ymm9[24,25,26,27,28,29,30,31],ymm7[16,17,18,19,20,21,22,23]
-; AVX2-NEXT:    vpermq {{.*#+}} ymm13 = ymm13[0,1,0,3]
+; AVX2-NEXT:    vpalignr {{.*#+}} xmm0 = mem[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]
+; AVX2-NEXT:    vpblendd {{.*#+}} ymm12 = ymm0[0,1,2,3],ymm12[4,5,6,7]
+; AVX2-NEXT:    vpalignr {{.*#+}} ymm0 = ymm9[8,9,10,11,12,13,14,15],ymm7[0,1,2,3,4,5,6,7],ymm9[24,25,26,27,28,29,30,31],ymm7[16,17,18,19,20,21,22,23]
+; AVX2-NEXT:    vpermq {{.*#+}} ymm2 = ymm0[0,1,0,3]
 ; AVX2-NEXT:    vmovdqa 384(%rdi), %xmm0
 ; AVX2-NEXT:    vpalignr {{.*#+}} xmm8 = mem[8,9,10,11,12,13,14,15],xmm0[0,1,2,3,4,5,6,7]
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm8 = ymm8[0,1,2,3],ymm13[4,5,6,7]
+; AVX2-NEXT:    vpblendd {{.*#+}} ymm8 = ymm8[0,1,2,3],ymm2[4,5,6,7]
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm10 = ymm10[0,1,2,3,4,5],ymm15[6,7]
-; AVX2-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm14, %xmm13 # 16-byte Folded Reload
-; AVX2-NEXT:    # xmm13 = mem[0,1],xmm14[2,3]
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm10 = ymm13[0,1,2,3],ymm10[4,5,6,7]
+; AVX2-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm14, %xmm2 # 16-byte Folded Reload
+; AVX2-NEXT:    # xmm2 = mem[0,1],xmm14[2,3]
+; AVX2-NEXT:    vpblendd {{.*#+}} ymm10 = ymm2[0,1,2,3],ymm10[4,5,6,7]
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm5 = ymm11[0,1,2,3,4,5],ymm5[6,7]
 ; AVX2-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm6, %xmm6 # 16-byte Folded Reload
 ; AVX2-NEXT:    # xmm6 = mem[0,1],xmm6[2,3]
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm5 = ymm6[0,1,2,3],ymm5[4,5,6,7]
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm4 = ymm2[0,1,2,3,4,5],ymm4[6,7]
+; AVX2-NEXT:    vpblendd {{.*#+}} ymm4 = ymm13[0,1,2,3,4,5],ymm4[6,7]
 ; AVX2-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1, %xmm1 # 16-byte Folded Reload
 ; AVX2-NEXT:    # xmm1 = mem[0,1],xmm1[2,3]
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm1 = ymm1[0,1,2,3],ymm4[4,5,6,7]
@@ -2185,26 +2183,25 @@ define void @load_i64_stride5_vf16(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-FP-NEXT:    vmovdqa 544(%rdi), %xmm6
 ; AVX2-FP-NEXT:    vpalignr {{.*#+}} xmm12 = mem[8,9,10,11,12,13,14,15],xmm6[0,1,2,3,4,5,6,7]
 ; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm3 = ymm12[0,1,2,3],ymm3[4,5,6,7]
-; AVX2-FP-NEXT:    vmovdqa %ymm13, %ymm2
 ; AVX2-FP-NEXT:    vpalignr {{.*#+}} ymm12 = ymm13[8,9,10,11,12,13,14,15],ymm4[0,1,2,3,4,5,6,7],ymm13[24,25,26,27,28,29,30,31],ymm4[16,17,18,19,20,21,22,23]
 ; AVX2-FP-NEXT:    vpermq {{.*#+}} ymm12 = ymm12[0,1,0,3]
 ; AVX2-FP-NEXT:    vmovdqa 64(%rdi), %xmm1
-; AVX2-FP-NEXT:    vpalignr {{.*#+}} xmm13 = mem[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]
-; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm12 = ymm13[0,1,2,3],ymm12[4,5,6,7]
-; AVX2-FP-NEXT:    vpalignr {{.*#+}} ymm13 = ymm9[8,9,10,11,12,13,14,15],ymm7[0,1,2,3,4,5,6,7],ymm9[24,25,26,27,28,29,30,31],ymm7[16,17,18,19,20,21,22,23]
-; AVX2-FP-NEXT:    vpermq {{.*#+}} ymm13 = ymm13[0,1,0,3]
+; AVX2-FP-NEXT:    vpalignr {{.*#+}} xmm0 = mem[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]
+; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm12 = ymm0[0,1,2,3],ymm12[4,5,6,7]
+; AVX2-FP-NEXT:    vpalignr {{.*#+}} ymm0 = ymm9[8,9,10,11,12,13,14,15],ymm7[0,1,2,3,4,5,6,7],ymm9[24,25,26,27,28,29,30,31],ymm7[16,17,18,19,20,21,22,23]
+; AVX2-FP-NEXT:    vpermq {{.*#+}} ymm2 = ymm0[0,1,0,3]
 ; AVX2-FP-NEXT:    vmovdqa 384(%rdi), %xmm0
 ; AVX2-FP-NEXT:    vpalignr {{.*#+}} xmm8 = mem[8,9,10,11,12,13,14,15],xmm0[0,1,2,3,4,5,6,7]
-; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm8 = ymm8[0,1,2,3],ymm13[4,5,6,7]
+; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm8 = ymm8[0,1,2,3],ymm2[4,5,6,7]
 ; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm10 = ymm10[0,1,2,3,4,5],ymm15[6,7]
-; AVX2-FP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm14, %xmm13 # 16-byte Folded Reload
-; AVX2-FP-NEXT:    # xmm13 = mem[0,1],xmm14[2,3]
-; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm10 = ymm13[0,1,2,3],ymm10[4,5,6,7]
+; AVX2-FP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm14, %xmm2 # 16-byte Folded Reload
+; AVX2-FP-NEXT:    # xmm2 = mem[0,1],xmm14[2,3]
+; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm10 = ymm2[0,1,2,3],ymm10[4,5,6,7]
 ; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm5 = ymm11[0,1,2,3,4,5],ymm5[6,7]
 ; AVX2-FP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm6, %xmm6 # 16-byte Folded Reload
 ; AVX2-FP-NEXT:    # xmm6 = mem[0,1],xmm6[2,3]
 ; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm5 = ymm6[0,1,2,3],ymm5[4,5,6,7]
-; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm4 = ymm2[0,1,2,3,4,5],ymm4[6,7]
+; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm4 = ymm13[0,1,2,3,4,5],ymm4[6,7]
 ; AVX2-FP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1, %xmm1 # 16-byte Folded Reload
 ; AVX2-FP-NEXT:    # xmm1 = mem[0,1],xmm1[2,3]
 ; AVX2-FP-NEXT:    vpblendd {{.*#+}} ymm1 = ymm1[0,1,2,3],ymm4[4,5,6,7]
@@ -2351,26 +2348,25 @@ define void @load_i64_stride5_vf16(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-FCP-NEXT:    vmovdqa 544(%rdi), %xmm6
 ; AVX2-FCP-NEXT:    vpalignr {{.*#+}} xmm12 = mem[8,9,10,11,12,13,14,15],xmm6[0,1,2,3,4,5,6,7]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm3 = ymm12[0,1,2,3],ymm3[4,5,6,7]
-; AVX2-FCP-NEXT:    vmovdqa %ymm13, %ymm2
 ; AVX2-FCP-NEXT:    vpalignr {{.*#+}} ymm12 = ymm13[8,9,10,11,12,13,14,15],ymm4[0,1,2,3,4,5,6,7],ymm13[24,25,26,27,28,29,30,31],ymm4[16,17,18,19,20,21,22,23]
 ; AVX2-FCP-NEXT:    vpermq {{.*#+}} ymm12 = ymm12[0,1,0,3]
 ; AVX2-FCP-NEXT:    vmovdqa 64(%rdi), %xmm1
-; AVX2-FCP-NEXT:    vpalignr {{.*#+}} xmm13 = mem[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]
-; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm12 = ymm13[0,1,2,3],ymm12[4,5,6,7]
-; AVX2-FCP-NEXT:    vpalignr {{.*#+}} ymm13 = ymm9[8,9,10,11,12,13,14,15],ymm7[0,1,2,3,4,5,6,7],ymm9[24,25,26,27,28,29,30,31],ymm7[16,17,18,19,20,21,22,23]
-; AVX2-FCP-NEXT:    vpermq {{.*#+}} ymm13 = ymm13[0,1,0,3]
+; AVX2-FCP-NEXT:    vpalignr {{.*#+}} xmm0 = mem[8,9,10,11,12,13,14,15],xmm1[0,1,2,3,4,5,6,7]
+; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm12 = ymm0[0,1,2,3],ymm12[4,5,6,7]
+; AVX2-FCP-NEXT:    vpalignr {{.*#+}} ymm0 = ymm9[8,9,10,11,12,13,14,15],ymm7[0,1,2,3,4,5,6,7],ymm9[24,25,26,27,28,29,30,31],ymm7[16,17,18,19,20,21,22,23]
+; AVX2-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm0[0,1,0,3]
 ; AVX2-FCP-NEXT:    vmovdqa 384(%rdi), %xmm0
 ; AVX2-FCP-NEXT:    vpalignr {{.*#+}} xmm8 = mem[8,9,10,11,12,13,14,15],xmm0[0,1,2,3,4,5,6,7]
-; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm8 = ymm8[0,1,2,3],ymm13[4,5,6,7]
+; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm8 = ymm8[0,1,2,3],ymm2[4,5,6,7]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm10 = ymm10[0,1,2,3,4,5],ymm15[6,7]
-; AVX2-FCP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm14, %xmm13 # 16-byte Folded Reload
-; AVX2-FCP-NEXT:    # xmm13 = mem[0,1],xmm14[2,3]
-; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm10 = ymm13[0,1,2,3],ymm10[4,5,6,7]
+; AVX2-FCP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm14, %xmm2 # 16-byte Folded Reload
+; AVX2-FCP-NEXT:    # xmm2 = mem[0,1],xmm14[2,3]
+; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm10 = ymm2[0,1,2,3],ymm10[4,5,6,7]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm5 = ymm11[0,1,2,3,4,5],ymm5[6,7]
 ; AVX2-FCP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm6, %xmm6 # 16-byte Folded Reload
 ; AVX2-FCP-NEXT:    # xmm6 = mem[0,1],xmm6[2,3]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm5 = ymm6[0,1,2,3],ymm5[4,5,6,7]
-; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm4 = ymm2[0,1,2,3,4,5],ymm4[6,7]
+; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm4 = ymm13[0,1,2,3,4,5],ymm4[6,7]
 ; AVX2-FCP-NEXT:    vpblendd $3, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1, %xmm1 # 16-byte Folded Reload
 ; AVX2-FCP-NEXT:    # xmm1 = mem[0,1],xmm1[2,3]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm1 = ymm1[0,1,2,3],ymm4[4,5,6,7]
@@ -10848,11 +10844,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -11046,35 +11041,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -11089,8 +11084,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -11115,10 +11110,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    movb $7, %al
 ; AVX512-NEXT:    kmovw %eax, %k1
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -11130,13 +11125,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -11189,9 +11184,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -11209,19 +11204,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -11288,7 +11281,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -11300,7 +11293,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
@@ -11318,11 +11311,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512-FCP-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512-FCP-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512-FCP-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512-FCP-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512-FCP-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512-FCP-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -11516,35 +11508,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512-FCP-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-FCP-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512-FCP-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512-FCP-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512-FCP-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512-FCP-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512-FCP-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512-FCP-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512-FCP-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512-FCP-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512-FCP-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512-FCP-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512-FCP-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512-FCP-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512-FCP-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512-FCP-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -11559,8 +11551,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512-FCP-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512-FCP-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-FCP-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512-FCP-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -11585,10 +11577,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    movb $7, %al
 ; AVX512-FCP-NEXT:    kmovw %eax, %k1
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -11600,13 +11592,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512-FCP-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512-FCP-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -11659,9 +11651,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -11679,19 +11671,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512-FCP-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512-FCP-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512-FCP-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512-FCP-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -11758,7 +11748,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -11770,7 +11760,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512-FCP-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512-FCP-NEXT:    vzeroupper
 ; AVX512-FCP-NEXT:    retq
@@ -11788,11 +11778,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512DQ-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512DQ-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512DQ-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512DQ-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512DQ-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512DQ-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512DQ-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512DQ-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512DQ-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512DQ-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512DQ-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -11986,35 +11975,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512DQ-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512DQ-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512DQ-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512DQ-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512DQ-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512DQ-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512DQ-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512DQ-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512DQ-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512DQ-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512DQ-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512DQ-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512DQ-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512DQ-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512DQ-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512DQ-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512DQ-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512DQ-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512DQ-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512DQ-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512DQ-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512DQ-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512DQ-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512DQ-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512DQ-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512DQ-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512DQ-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512DQ-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512DQ-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512DQ-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512DQ-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512DQ-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512DQ-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512DQ-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512DQ-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512DQ-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -12029,8 +12018,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512DQ-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512DQ-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512DQ-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512DQ-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512DQ-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512DQ-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512DQ-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -12055,10 +12044,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    movb $7, %al
 ; AVX512DQ-NEXT:    kmovw %eax, %k1
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512DQ-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512DQ-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -12070,13 +12059,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512DQ-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512DQ-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512DQ-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512DQ-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512DQ-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512DQ-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512DQ-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -12129,9 +12118,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512DQ-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -12149,19 +12138,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512DQ-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512DQ-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512DQ-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512DQ-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512DQ-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512DQ-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512DQ-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512DQ-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512DQ-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512DQ-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512DQ-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512DQ-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512DQ-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512DQ-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512DQ-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512DQ-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -12228,7 +12215,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512DQ-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -12240,7 +12227,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512DQ-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512DQ-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512DQ-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512DQ-NEXT:    vzeroupper
 ; AVX512DQ-NEXT:    retq
@@ -12258,11 +12245,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512DQ-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512DQ-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512DQ-FCP-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512DQ-FCP-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -12456,35 +12442,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512DQ-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512DQ-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512DQ-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512DQ-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512DQ-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512DQ-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512DQ-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512DQ-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-FCP-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512DQ-FCP-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512DQ-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512DQ-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512DQ-FCP-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -12499,8 +12485,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -12525,10 +12511,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    movb $7, %al
 ; AVX512DQ-FCP-NEXT:    kmovw %eax, %k1
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -12540,13 +12526,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -12599,9 +12585,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -12619,19 +12605,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512DQ-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512DQ-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -12698,7 +12682,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -12710,7 +12694,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512DQ-FCP-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512DQ-FCP-NEXT:    vzeroupper
 ; AVX512DQ-FCP-NEXT:    retq
@@ -12728,11 +12712,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512BW-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512BW-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512BW-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512BW-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512BW-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512BW-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512BW-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512BW-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512BW-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512BW-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512BW-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512BW-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -12926,35 +12909,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512BW-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512BW-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512BW-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512BW-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512BW-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512BW-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512BW-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512BW-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512BW-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512BW-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512BW-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512BW-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512BW-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512BW-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512BW-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512BW-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512BW-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512BW-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512BW-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512BW-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512BW-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512BW-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512BW-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512BW-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512BW-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512BW-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512BW-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512BW-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512BW-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512BW-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512BW-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512BW-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512BW-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512BW-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512BW-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512BW-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512BW-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512BW-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512BW-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512BW-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512BW-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512BW-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -12969,8 +12952,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512BW-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512BW-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512BW-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512BW-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512BW-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512BW-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -12995,10 +12978,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    movb $7, %al
 ; AVX512BW-NEXT:    kmovd %eax, %k1
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512BW-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512BW-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -13010,13 +12993,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512BW-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512BW-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512BW-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512BW-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512BW-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512BW-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512BW-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512BW-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -13069,9 +13052,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512BW-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -13089,19 +13072,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512BW-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512BW-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512BW-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512BW-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512BW-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512BW-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512BW-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512BW-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512BW-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512BW-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512BW-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512BW-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512BW-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512BW-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -13168,7 +13149,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512BW-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512BW-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -13180,7 +13161,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512BW-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512BW-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512BW-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512BW-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512BW-NEXT:    vzeroupper
 ; AVX512BW-NEXT:    retq
@@ -13198,11 +13179,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512BW-FCP-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512BW-FCP-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512BW-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512BW-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512BW-FCP-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512BW-FCP-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -13396,35 +13376,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512BW-FCP-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512BW-FCP-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512BW-FCP-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512BW-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512BW-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512BW-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512BW-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512BW-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512BW-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512BW-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512BW-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512BW-FCP-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512BW-FCP-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512BW-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512BW-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512BW-FCP-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -13439,8 +13419,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512BW-FCP-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-FCP-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -13465,10 +13445,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    movb $7, %al
 ; AVX512BW-FCP-NEXT:    kmovd %eax, %k1
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -13480,13 +13460,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512BW-FCP-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -13539,9 +13519,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -13559,19 +13539,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512BW-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -13638,7 +13616,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -13650,7 +13628,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512BW-FCP-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512BW-FCP-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512BW-FCP-NEXT:    vzeroupper
 ; AVX512BW-FCP-NEXT:    retq
@@ -13668,11 +13646,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512DQ-BW-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512DQ-BW-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512DQ-BW-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512DQ-BW-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512DQ-BW-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512DQ-BW-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -13866,35 +13843,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512DQ-BW-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512DQ-BW-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512DQ-BW-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512DQ-BW-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512DQ-BW-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512DQ-BW-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512DQ-BW-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512DQ-BW-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512DQ-BW-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512DQ-BW-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512DQ-BW-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-BW-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512DQ-BW-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512DQ-BW-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512DQ-BW-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512DQ-BW-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -13909,8 +13886,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512DQ-BW-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512DQ-BW-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -13935,10 +13912,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    movb $7, %al
 ; AVX512DQ-BW-NEXT:    kmovd %eax, %k1
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -13950,13 +13927,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512DQ-BW-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512DQ-BW-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -14009,9 +13986,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -14029,19 +14006,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-BW-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512DQ-BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512DQ-BW-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512DQ-BW-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512DQ-BW-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -14108,7 +14083,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -14120,7 +14095,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512DQ-BW-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512DQ-BW-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512DQ-BW-NEXT:    vzeroupper
 ; AVX512DQ-BW-NEXT:    retq
@@ -14138,11 +14113,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 448(%rdi), %zmm5
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 512(%rdi), %zmm11
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 128(%rdi), %zmm6
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm7
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 192(%rdi), %zmm12
 ; AVX512DQ-BW-FCP-NEXT:    vbroadcasti64x4 {{.*#+}} zmm2 = [12,1,6,0,12,1,6,0]
 ; AVX512DQ-BW-FCP-NEXT:    # zmm2 = mem[0,1,2,3,0,1,2,3]
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm7, %zmm14
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm7, %zmm12
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm12, %zmm14
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm6, %zmm2, %zmm14
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm7
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm5, %zmm2, %zmm7
@@ -14336,35 +14310,35 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 1280(%rdi), %zmm3
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm10
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm12, %zmm30, %zmm10
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm18
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm18
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm12, %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm12, %zmm8, %zmm0
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm3, %zmm5
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm12, %zmm24, %zmm5
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm12, %zmm5
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm3, %zmm22, %zmm5
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm5, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm3, %zmm2, %zmm12
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 1984(%rdi), %zmm9
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 1920(%rdi), %zmm11
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm3
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm9, %zmm30, %zmm3
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 2304(%rdi), %zmm5
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm30
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 2240(%rdi), %zmm18
+; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm30
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm6
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm9, %zmm8, %zmm6
-; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm8
+; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm8
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm11, %zmm17
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm9, %zmm24, %zmm17
-; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm5, %zmm0, %zmm24
+; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm5, %zmm18, %zmm24
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm9, %zmm31
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm11, %zmm22, %zmm31
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm31, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm0, %zmm5, %zmm22
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm0, %zmm2, %zmm5
+; AVX512DQ-BW-FCP-NEXT:    vpermi2q %zmm18, %zmm5, %zmm22
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm18, %zmm2, %zmm5
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm11, %zmm2, %zmm9
-; AVX512DQ-BW-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm4[0,1,2,3],zmm14[4,5,6,7]
+; AVX512DQ-BW-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm14 = zmm4[0,1,2,3],zmm14[4,5,6,7]
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vshufi64x2 $228, {{[-0-9]+}}(%r{{[sb]}}p), %zmm2, %zmm2 # 64-byte Folded Reload
 ; AVX512DQ-BW-FCP-NEXT:    # zmm2 = zmm2[0,1,2,3],mem[4,5,6,7]
@@ -14379,8 +14353,8 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vshufi64x2 {{.*#+}} zmm4 = zmm30[0,1,2,3],zmm13[4,5,6,7]
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 256(%rdi), %zmm30
 ; AVX512DQ-BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [0,1,2,3,4,5,6,11]
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm30, %zmm11, %zmm14
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm14, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 576(%rdi), %zmm13
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm13, %zmm11, %zmm2
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
@@ -14405,10 +14379,10 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    movb $7, %al
 ; AVX512DQ-BW-FCP-NEXT:    kmovd %eax, %k1
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm2 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm2 {%k1}
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm6, %zmm0 {%k1}
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm1, %zmm2 {%k1}
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm18 # 64-byte Reload
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm6, %zmm18 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm3 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm1, %zmm3 {%k1}
@@ -14420,13 +14394,13 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm25 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm26, %zmm25 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm18, %zmm6 {%k1}
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm8, %zmm19 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,6,12]
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm2
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm0
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm18
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm18, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm3
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm1
@@ -14479,9 +14453,9 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm8 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm8 {%k1}
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm20 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm4, %zmm6 {%k1}
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm4, %zmm20 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm4 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm11 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm4, %zmm11 {%k1}
@@ -14499,19 +14473,17 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,9,14]
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm25
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm15, %zmm4, %zmm8
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm6, %zmm20
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm20
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm10, %zmm4, %zmm11
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm14, %zmm4, %zmm1
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm1, %zmm6
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm31, %zmm4, %zmm2
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm16, %zmm4, %zmm3
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm7, %zmm4, %zmm22
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm1 # 64-byte Reload
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm1 {%k1}
+; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm6 # 64-byte Reload
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm6 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm4 = [0,1,2,3,4,5,10,15]
-; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm1
+; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm13, %zmm4, %zmm6
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqu64 {{[-0-9]+}}(%r{{[sb]}}p), %zmm0 # 64-byte Reload
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm0, %zmm27 {%k1}
 ; AVX512DQ-BW-FCP-NEXT:    vpermt2q %zmm30, %zmm4, %zmm27
@@ -14578,7 +14550,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm22, 448(%r8)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm3, 256(%r8)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm2, 320(%r8)
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm6, 128(%r8)
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm1, 128(%r8)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm11, 192(%r8)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm25, (%r8)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm20, 64(%r8)
@@ -14590,7 +14562,7 @@ define void @load_i64_stride5_vf64(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm21, 128(%r9)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm23, 192(%r9)
 ; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm27, (%r9)
-; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm1, 64(%r9)
+; AVX512DQ-BW-FCP-NEXT:    vmovdqa64 %zmm6, 64(%r9)
 ; AVX512DQ-BW-FCP-NEXT:    addq $3400, %rsp # imm = 0xD48
 ; AVX512DQ-BW-FCP-NEXT:    vzeroupper
 ; AVX512DQ-BW-FCP-NEXT:    retq

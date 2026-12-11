@@ -2897,8 +2897,8 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32I-NEXT:    addi a3, s3, -1
 ; RV32I-NEXT:    sw a3, 356(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    slli s2, a1, 25
-; RV32I-NEXT:    lui a4, 16384
-; RV32I-NEXT:    and s3, t5, a4
+; RV32I-NEXT:    lui t4, 16384
+; RV32I-NEXT:    and s3, t5, t4
 ; RV32I-NEXT:    and s2, a3, s2
 ; RV32I-NEXT:    seqz s3, s3
 ; RV32I-NEXT:    xor s1, s1, s2
@@ -3170,29 +3170,29 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32I-NEXT:    slli s1, t1, 25
 ; RV32I-NEXT:    sw s1, 236(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    and s0, s0, s1
-; RV32I-NEXT:    and s1, a1, a4
+; RV32I-NEXT:    and s1, a1, t4
 ; RV32I-NEXT:    xor t5, t5, s0
 ; RV32I-NEXT:    seqz s0, s1
 ; RV32I-NEXT:    addi s0, s0, -1
-; RV32I-NEXT:    slli a4, t1, 26
-; RV32I-NEXT:    sw a4, 232(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and s0, s0, a4
+; RV32I-NEXT:    slli t4, t1, 26
+; RV32I-NEXT:    sw t4, 232(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and s0, s0, t4
 ; RV32I-NEXT:    lui s1, 32768
 ; RV32I-NEXT:    and s1, a1, s1
 ; RV32I-NEXT:    xor t5, t5, s0
 ; RV32I-NEXT:    seqz s0, s1
 ; RV32I-NEXT:    addi s0, s0, -1
-; RV32I-NEXT:    slli a4, t1, 27
-; RV32I-NEXT:    sw a4, 228(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and s0, s0, a4
+; RV32I-NEXT:    slli t4, t1, 27
+; RV32I-NEXT:    sw t4, 228(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and s0, s0, t4
 ; RV32I-NEXT:    lui s1, 65536
 ; RV32I-NEXT:    and s1, a1, s1
 ; RV32I-NEXT:    xor t5, t5, s0
 ; RV32I-NEXT:    seqz s0, s1
 ; RV32I-NEXT:    addi s0, s0, -1
-; RV32I-NEXT:    slli a4, t1, 28
-; RV32I-NEXT:    sw a4, 224(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and s0, s0, a4
+; RV32I-NEXT:    slli t4, t1, 28
+; RV32I-NEXT:    sw t4, 224(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and s0, s0, t4
 ; RV32I-NEXT:    and s1, a1, s2
 ; RV32I-NEXT:    xor t5, t5, s0
 ; RV32I-NEXT:    seqz s0, s1
@@ -3279,10 +3279,10 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32I-NEXT:    or t3, t5, t3
 ; RV32I-NEXT:    and t5, s5, a6
 ; RV32I-NEXT:    slli t5, t5, 8
-; RV32I-NEXT:    slli a4, s5, 24
-; RV32I-NEXT:    sw a4, 204(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli t4, s5, 24
+; RV32I-NEXT:    sw t4, 204(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    or a3, t3, a3
-; RV32I-NEXT:    or t3, a4, t5
+; RV32I-NEXT:    or t3, t4, t5
 ; RV32I-NEXT:    srli t5, a3, 4
 ; RV32I-NEXT:    and a3, a3, a7
 ; RV32I-NEXT:    and t5, t5, a7
@@ -5785,29 +5785,28 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    srli a3, a1, 1
 ; RV32IM-NEXT:    and a1, a1, s6
 ; RV32IM-NEXT:    and a3, a3, s6
-; RV32IM-NEXT:    mv s7, s6
 ; RV32IM-NEXT:    slli a1, a1, 1
 ; RV32IM-NEXT:    and a5, a0, s2
 ; RV32IM-NEXT:    or a1, a3, a1
-; RV32IM-NEXT:    and a3, a6, t3
+; RV32IM-NEXT:    and t2, a6, t3
 ; RV32IM-NEXT:    and s3, a1, t1
 ; RV32IM-NEXT:    and t6, a6, t1
 ; RV32IM-NEXT:    and s4, a1, t3
-; RV32IM-NEXT:    and t5, a6, a7
-; RV32IM-NEXT:    and s6, a1, t0
+; RV32IM-NEXT:    and a3, a6, a7
+; RV32IM-NEXT:    and s7, a1, t0
 ; RV32IM-NEXT:    and a6, a6, t0
 ; RV32IM-NEXT:    and a1, a1, a7
-; RV32IM-NEXT:    mul t4, s3, a3
+; RV32IM-NEXT:    mul t4, s3, t2
 ; RV32IM-NEXT:    mul s8, s4, t6
-; RV32IM-NEXT:    mul s9, s6, t5
+; RV32IM-NEXT:    mul s9, s7, a3
 ; RV32IM-NEXT:    mul s10, a1, a6
 ; RV32IM-NEXT:    slli a0, a0, 24
 ; RV32IM-NEXT:    slli a5, a5, 8
 ; RV32IM-NEXT:    or a2, a2, a4
 ; RV32IM-NEXT:    or a0, a0, a5
-; RV32IM-NEXT:    mul a4, s3, t5
-; RV32IM-NEXT:    mul a5, s4, a3
-; RV32IM-NEXT:    mul s11, s6, a6
+; RV32IM-NEXT:    mul a4, s3, a3
+; RV32IM-NEXT:    mul a5, s4, t2
+; RV32IM-NEXT:    mul s11, s7, a6
 ; RV32IM-NEXT:    mul ra, a1, t6
 ; RV32IM-NEXT:    or a0, a0, a2
 ; RV32IM-NEXT:    xor a2, s8, t4
@@ -5824,12 +5823,10 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    sw t6, 56(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    sw a6, 68(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    mul s10, s4, a6
-; RV32IM-NEXT:    mv t2, a3
-; RV32IM-NEXT:    sw a3, 52(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    mul s11, s6, a3
-; RV32IM-NEXT:    mv a3, t5
-; RV32IM-NEXT:    sw t5, 64(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    mul ra, a1, t5
+; RV32IM-NEXT:    sw t2, 52(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    mul s11, s7, t2
+; RV32IM-NEXT:    sw a3, 64(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    mul ra, a1, a3
 ; RV32IM-NEXT:    xor a4, a4, a5
 ; RV32IM-NEXT:    lw a5, 40(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    lw a5, 0(a5)
@@ -5850,13 +5847,13 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    and s3, s3, s2
 ; RV32IM-NEXT:    srli s4, a5, 24
 ; RV32IM-NEXT:    or s3, s3, s4
-; RV32IM-NEXT:    mul s4, s6, t6
+; RV32IM-NEXT:    mul s4, s7, t6
 ; RV32IM-NEXT:    mul a1, a1, t2
-; RV32IM-NEXT:    and s6, a5, s2
-; RV32IM-NEXT:    slli s6, s6, 8
+; RV32IM-NEXT:    and a3, a5, s2
+; RV32IM-NEXT:    slli a3, a3, 8
 ; RV32IM-NEXT:    slli a5, a5, 24
-; RV32IM-NEXT:    or a5, a5, s6
-; RV32IM-NEXT:    and s6, a0, t0
+; RV32IM-NEXT:    or a5, a5, a3
+; RV32IM-NEXT:    and t6, a0, t0
 ; RV32IM-NEXT:    xor a2, a4, a2
 ; RV32IM-NEXT:    or a0, a5, s3
 ; RV32IM-NEXT:    srli a4, a0, 4
@@ -5872,35 +5869,33 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    xor a1, a2, a1
 ; RV32IM-NEXT:    or a0, a4, a0
 ; RV32IM-NEXT:    srli a2, a0, 1
-; RV32IM-NEXT:    mv t2, s7
-; RV32IM-NEXT:    and a0, a0, s7
-; RV32IM-NEXT:    and a2, a2, s7
+; RV32IM-NEXT:    and a0, a0, s6
+; RV32IM-NEXT:    and a2, a2, s6
+; RV32IM-NEXT:    mv t2, s6
 ; RV32IM-NEXT:    slli a0, a0, 1
 ; RV32IM-NEXT:    sw a7, 88(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    and a4, a1, a7
 ; RV32IM-NEXT:    or a0, a2, a0
 ; RV32IM-NEXT:    and s11, a0, t3
-; RV32IM-NEXT:    and a1, s5, t1
+; RV32IM-NEXT:    and s3, s5, t1
 ; RV32IM-NEXT:    and ra, a0, t1
-; RV32IM-NEXT:    mv s3, t1
 ; RV32IM-NEXT:    and t4, a0, a7
 ; RV32IM-NEXT:    sw t0, 100(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    and a5, a0, t0
 ; RV32IM-NEXT:    and a3, s5, t3
 ; RV32IM-NEXT:    and a2, s5, t0
 ; RV32IM-NEXT:    and a6, s5, a7
-; RV32IM-NEXT:    mul s5, a1, s11
+; RV32IM-NEXT:    mul s5, s3, s11
 ; RV32IM-NEXT:    mv t0, a3
 ; RV32IM-NEXT:    mul s7, a3, ra
 ; RV32IM-NEXT:    mv a7, a2
 ; RV32IM-NEXT:    mul s10, a2, t4
 ; RV32IM-NEXT:    mul s9, a6, a5
-; RV32IM-NEXT:    mul a3, a1, t4
-; RV32IM-NEXT:    mv t1, a1
+; RV32IM-NEXT:    mul a3, s3, t4
 ; RV32IM-NEXT:    mul a2, t0, s11
 ; RV32IM-NEXT:    mul a1, a7, a5
 ; RV32IM-NEXT:    mul a0, a6, ra
-; RV32IM-NEXT:    or s6, s6, a4
+; RV32IM-NEXT:    or s6, t6, a4
 ; RV32IM-NEXT:    lui a4, 349525
 ; RV32IM-NEXT:    addi t6, a4, 1364
 ; RV32IM-NEXT:    sw t6, 24(sp) # 4-byte Folded Spill
@@ -5927,12 +5922,11 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    slli s5, s5, 24
 ; RV32IM-NEXT:    or a2, a2, t5
 ; RV32IM-NEXT:    or a3, s5, a3
-; RV32IM-NEXT:    mul t5, t1, ra
-; RV32IM-NEXT:    sw t1, 36(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    mul t5, s3, ra
+; RV32IM-NEXT:    sw s3, 36(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    mul s6, t0, a5
 ; RV32IM-NEXT:    sw t0, 32(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a1, a1, s3
-; RV32IM-NEXT:    mv a4, s3
+; RV32IM-NEXT:    and a1, a1, t1
 ; RV32IM-NEXT:    and a0, a0, t3
 ; RV32IM-NEXT:    or a0, a0, a1
 ; RV32IM-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
@@ -6035,19 +6029,18 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    slli a1, a1, 1
 ; RV32IM-NEXT:    or a2, a3, a2
 ; RV32IM-NEXT:    or a1, t5, a1
-; RV32IM-NEXT:    mul s5, t1, a5
+; RV32IM-NEXT:    mul s5, s3, a5
 ; RV32IM-NEXT:    mul s3, t0, t4
 ; RV32IM-NEXT:    mul s4, a7, ra
 ; RV32IM-NEXT:    mul t6, a6, s11
 ; RV32IM-NEXT:    sw t3, 84(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    and s7, a2, t3
-; RV32IM-NEXT:    mv s1, a4
-; RV32IM-NEXT:    and s9, a2, a4
+; RV32IM-NEXT:    and s9, a2, t1
 ; RV32IM-NEXT:    lw s8, 88(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    and s11, a2, s8
 ; RV32IM-NEXT:    lw a3, 100(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    and a2, a2, a3
-; RV32IM-NEXT:    and ra, a1, a4
+; RV32IM-NEXT:    and ra, a1, t1
 ; RV32IM-NEXT:    and a0, a1, t3
 ; RV32IM-NEXT:    and a3, a1, a3
 ; RV32IM-NEXT:    and a1, a1, s8
@@ -6056,7 +6049,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    mul t5, ra, s9
 ; RV32IM-NEXT:    mul ra, ra, a2
 ; RV32IM-NEXT:    mul t0, a0, s9
-; RV32IM-NEXT:    mul t1, a3, s11
+; RV32IM-NEXT:    mul s1, a3, s11
 ; RV32IM-NEXT:    mul a7, a1, a2
 ; RV32IM-NEXT:    mul a5, a0, s7
 ; RV32IM-NEXT:    mul a6, a3, a2
@@ -6070,7 +6063,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    xor s3, s3, s5
 ; RV32IM-NEXT:    xor t6, s4, t6
 ; RV32IM-NEXT:    xor t0, t0, t3
-; RV32IM-NEXT:    xor a7, t1, a7
+; RV32IM-NEXT:    xor a7, s1, a7
 ; RV32IM-NEXT:    xor a5, a5, t4
 ; RV32IM-NEXT:    xor a4, a6, a4
 ; RV32IM-NEXT:    xor a6, t0, a7
@@ -6080,22 +6073,21 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    xor a5, t2, ra
 ; RV32IM-NEXT:    xor a1, a3, a1
 ; RV32IM-NEXT:    xor a0, a2, a0
-; RV32IM-NEXT:    xor a1, a5, a1
-; RV32IM-NEXT:    mv t4, s1
-; RV32IM-NEXT:    and a2, a6, s1
-; RV32IM-NEXT:    lw t1, 84(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a3, a4, t1
+; RV32IM-NEXT:    xor a5, a5, a1
+; RV32IM-NEXT:    and a2, a6, t1
+; RV32IM-NEXT:    lw a1, 84(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a4, a1
 ; RV32IM-NEXT:    lw ra, 100(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    and a0, a0, ra
-; RV32IM-NEXT:    and a1, a1, s8
+; RV32IM-NEXT:    and a4, a5, s8
 ; RV32IM-NEXT:    or a2, a3, a2
-; RV32IM-NEXT:    or a0, a0, a1
-; RV32IM-NEXT:    xor a1, s3, t6
+; RV32IM-NEXT:    or a0, a0, a4
+; RV32IM-NEXT:    xor a3, s3, t6
 ; RV32IM-NEXT:    or a0, a2, a0
 ; RV32IM-NEXT:    lw a2, 12(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    and a2, a2, ra
-; RV32IM-NEXT:    and a1, a1, s8
-; RV32IM-NEXT:    or a1, a2, a1
+; RV32IM-NEXT:    and a3, a3, s8
+; RV32IM-NEXT:    or a5, a2, a3
 ; RV32IM-NEXT:    srli a2, a0, 8
 ; RV32IM-NEXT:    and a2, a2, s2
 ; RV32IM-NEXT:    srli a3, a0, 24
@@ -6107,7 +6099,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    lw a3, 16(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    srli a3, a3, 1
 ; RV32IM-NEXT:    lw a4, 48(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    or a1, a4, a1
+; RV32IM-NEXT:    or a5, a4, a5
 ; RV32IM-NEXT:    or a0, a0, a2
 ; RV32IM-NEXT:    srli a2, a0, 4
 ; RV32IM-NEXT:    lw s1, 92(sp) # 4-byte Folded Reload
@@ -6115,7 +6107,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    and a2, a2, s1
 ; RV32IM-NEXT:    slli a0, a0, 4
 ; RV32IM-NEXT:    lw a4, 20(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    xor s3, a1, a4
+; RV32IM-NEXT:    xor s3, a5, a4
 ; RV32IM-NEXT:    or a0, a2, a0
 ; RV32IM-NEXT:    srli a2, a0, 2
 ; RV32IM-NEXT:    lw a6, 60(sp) # 4-byte Folded Reload
@@ -6144,73 +6136,70 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    or s9, a2, a0
 ; RV32IM-NEXT:    or a4, a5, a4
 ; RV32IM-NEXT:    srli a0, a4, 1
-; RV32IM-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a4, a1
-; RV32IM-NEXT:    and a0, a0, a1
+; RV32IM-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a2, a4, a5
+; RV32IM-NEXT:    and a4, a0, a5
 ; RV32IM-NEXT:    slli a2, a2, 1
-; RV32IM-NEXT:    mv a1, t1
-; RV32IM-NEXT:    and t6, s10, t1
-; RV32IM-NEXT:    or a0, a0, a2
-; RV32IM-NEXT:    and s4, s10, t4
+; RV32IM-NEXT:    and a0, s10, a1
+; RV32IM-NEXT:    or a4, a4, a2
+; RV32IM-NEXT:    and s4, s10, t1
 ; RV32IM-NEXT:    and s5, s10, s8
 ; RV32IM-NEXT:    sw s5, 44(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    and s11, s10, ra
 ; RV32IM-NEXT:    sw s11, 12(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a2, a0, t4
-; RV32IM-NEXT:    and a5, a0, t1
-; RV32IM-NEXT:    and a6, a0, ra
-; RV32IM-NEXT:    and a7, a0, s8
+; RV32IM-NEXT:    and a2, a4, t1
+; RV32IM-NEXT:    and a5, a4, a1
+; RV32IM-NEXT:    and a6, a4, ra
+; RV32IM-NEXT:    and a7, a4, s8
 ; RV32IM-NEXT:    mv a4, s8
 ; RV32IM-NEXT:    srli t0, s9, 1
-; RV32IM-NEXT:    mul t1, a2, t6
+; RV32IM-NEXT:    mul t4, a2, a0
 ; RV32IM-NEXT:    mul t2, a5, s4
 ; RV32IM-NEXT:    mul t3, a6, s5
 ; RV32IM-NEXT:    mul t5, a7, s11
-; RV32IM-NEXT:    xor a0, a3, s3
-; RV32IM-NEXT:    sw a0, 20(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    lw a0, 24(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a0, t0, a0
-; RV32IM-NEXT:    sw a0, 24(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a3, a3, s3
+; RV32IM-NEXT:    sw a3, 20(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, t0, a3
+; RV32IM-NEXT:    sw a3, 24(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    mul a3, a2, s5
-; RV32IM-NEXT:    mv a0, t6
-; RV32IM-NEXT:    sw t6, 48(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    mul t0, a5, t6
+; RV32IM-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    mul t0, a5, a0
 ; RV32IM-NEXT:    mul t6, a6, s11
 ; RV32IM-NEXT:    mul s0, a7, s4
 ; RV32IM-NEXT:    mul s3, a2, s4
-; RV32IM-NEXT:    mv s8, s4
 ; RV32IM-NEXT:    sw s4, 60(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    mul s4, a5, s11
+; RV32IM-NEXT:    mul s8, a5, s11
 ; RV32IM-NEXT:    mul s7, a6, a0
 ; RV32IM-NEXT:    mul s10, a7, s5
-; RV32IM-NEXT:    xor t1, t2, t1
+; RV32IM-NEXT:    xor t4, t2, t4
 ; RV32IM-NEXT:    xor t2, t3, t5
 ; RV32IM-NEXT:    mul a2, a2, s11
 ; RV32IM-NEXT:    mul a5, a5, s5
-; RV32IM-NEXT:    mul a6, a6, s8
+; RV32IM-NEXT:    mul a6, a6, s4
 ; RV32IM-NEXT:    mul a7, a7, a0
 ; RV32IM-NEXT:    xor a3, t0, a3
 ; RV32IM-NEXT:    xor t0, t6, s0
-; RV32IM-NEXT:    xor t1, t1, t2
+; RV32IM-NEXT:    xor a0, t4, t2
 ; RV32IM-NEXT:    xor a3, a3, t0
-; RV32IM-NEXT:    xor t0, s4, s3
+; RV32IM-NEXT:    xor t0, s8, s3
 ; RV32IM-NEXT:    xor t2, s7, s10
-; RV32IM-NEXT:    and t1, t1, t4
+; RV32IM-NEXT:    and a0, a0, t1
 ; RV32IM-NEXT:    and a3, a3, a1
-; RV32IM-NEXT:    or a0, a3, t1
+; RV32IM-NEXT:    or a0, a3, a0
 ; RV32IM-NEXT:    sw a0, 16(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a3, t0, t2
 ; RV32IM-NEXT:    xor a2, a5, a2
 ; RV32IM-NEXT:    xor a5, a6, a7
-; RV32IM-NEXT:    lw t1, 72(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    srli a6, t1, 8
-; RV32IM-NEXT:    and a7, t1, s2
+; RV32IM-NEXT:    lw a0, 72(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    srli a6, a0, 8
+; RV32IM-NEXT:    and a7, a0, s2
 ; RV32IM-NEXT:    and a6, a6, s2
 ; RV32IM-NEXT:    slli a7, a7, 8
-; RV32IM-NEXT:    srli t0, t1, 24
-; RV32IM-NEXT:    slli t1, t1, 24
+; RV32IM-NEXT:    srli t0, a0, 24
+; RV32IM-NEXT:    slli a0, a0, 24
 ; RV32IM-NEXT:    or a6, a6, t0
-; RV32IM-NEXT:    or a7, t1, a7
+; RV32IM-NEXT:    or a7, a0, a7
 ; RV32IM-NEXT:    xor a2, a2, a5
 ; RV32IM-NEXT:    or a5, a7, a6
 ; RV32IM-NEXT:    and a3, a3, ra
@@ -6236,20 +6225,17 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    slli a3, a3, 1
 ; RV32IM-NEXT:    or a3, a6, a3
 ; RV32IM-NEXT:    slli s9, a5, 1
-; RV32IM-NEXT:    mv t3, a1
 ; RV32IM-NEXT:    and a6, a3, a1
-; RV32IM-NEXT:    mv s1, t4
-; RV32IM-NEXT:    and a7, a3, t4
+; RV32IM-NEXT:    and a7, a3, t1
 ; RV32IM-NEXT:    mv a5, a4
 ; RV32IM-NEXT:    and t0, a3, a4
 ; RV32IM-NEXT:    and a3, a3, ra
-; RV32IM-NEXT:    and s10, s6, t4
-; RV32IM-NEXT:    sw t4, 8(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and s10, s6, t1
+; RV32IM-NEXT:    sw t1, 8(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    and s7, s6, a1
 ; RV32IM-NEXT:    and t4, s6, ra
-; RV32IM-NEXT:    mv s8, ra
 ; RV32IM-NEXT:    and s6, s6, a4
-; RV32IM-NEXT:    mul t1, s6, a3
+; RV32IM-NEXT:    mul s1, s6, a3
 ; RV32IM-NEXT:    mul t2, t4, a3
 ; RV32IM-NEXT:    mul a4, s7, a3
 ; RV32IM-NEXT:    mul s5, s10, a3
@@ -6258,11 +6244,11 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    mul s0, t4, t0
 ; RV32IM-NEXT:    mul s3, s10, t0
 ; RV32IM-NEXT:    mul s4, s7, a6
-; RV32IM-NEXT:    mul ra, s6, a7
+; RV32IM-NEXT:    mul s8, s6, a7
 ; RV32IM-NEXT:    mul a2, s6, t0
 ; RV32IM-NEXT:    mul t0, s7, t0
 ; RV32IM-NEXT:    mul a0, s10, a7
-; RV32IM-NEXT:    mul a1, t4, a6
+; RV32IM-NEXT:    mul t3, t4, a6
 ; RV32IM-NEXT:    mul a7, t4, a7
 ; RV32IM-NEXT:    mul a6, s6, a6
 ; RV32IM-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
@@ -6271,22 +6257,22 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    lw s11, 72(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    or a3, a3, s11
 ; RV32IM-NEXT:    xor t5, t6, t5
-; RV32IM-NEXT:    xor t1, s0, t1
+; RV32IM-NEXT:    xor s0, s0, s1
 ; RV32IM-NEXT:    xor t6, s4, s3
-; RV32IM-NEXT:    xor t2, t2, ra
-; RV32IM-NEXT:    xor t1, t5, t1
+; RV32IM-NEXT:    xor t2, t2, s8
+; RV32IM-NEXT:    xor t5, t5, s0
 ; RV32IM-NEXT:    xor t2, t6, t2
 ; RV32IM-NEXT:    xor a0, a4, a0
-; RV32IM-NEXT:    xor a1, a1, a2
+; RV32IM-NEXT:    xor t3, t3, a2
 ; RV32IM-NEXT:    xor a2, t0, s5
 ; RV32IM-NEXT:    xor a4, a7, a6
-; RV32IM-NEXT:    xor a0, a0, a1
+; RV32IM-NEXT:    xor a0, a0, t3
 ; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    and a1, t1, s1
-; RV32IM-NEXT:    and a4, t2, t3
-; RV32IM-NEXT:    and a0, a0, s8
+; RV32IM-NEXT:    and a6, t5, t1
+; RV32IM-NEXT:    and a4, t2, a1
+; RV32IM-NEXT:    and a0, a0, ra
 ; RV32IM-NEXT:    and a2, a2, a5
-; RV32IM-NEXT:    or a1, a4, a1
+; RV32IM-NEXT:    or a1, a4, a6
 ; RV32IM-NEXT:    or a0, a0, a2
 ; RV32IM-NEXT:    or a0, a1, a0
 ; RV32IM-NEXT:    lw a4, 20(sp) # 4-byte Folded Reload
@@ -6305,7 +6291,6 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    and a3, a4, s2
 ; RV32IM-NEXT:    srli a4, a0, 24
 ; RV32IM-NEXT:    and a5, a0, s2
-; RV32IM-NEXT:    mv s9, s2
 ; RV32IM-NEXT:    slli a0, a0, 24
 ; RV32IM-NEXT:    slli a5, a5, 8
 ; RV32IM-NEXT:    or a3, a3, a4
@@ -6343,36 +6328,34 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    and a0, a0, a4
 ; RV32IM-NEXT:    and a3, a3, a4
 ; RV32IM-NEXT:    slli a4, a0, 1
-; RV32IM-NEXT:    lw t6, 52(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw ra, 52(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    lw a1, 36(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mul s8, a1, t6
+; RV32IM-NEXT:    mul s8, a1, ra
 ; RV32IM-NEXT:    lw s0, 56(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    lw a2, 32(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    mul s5, a2, s0
 ; RV32IM-NEXT:    lw s3, 64(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    lw t5, 28(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mul s2, t5, s3
-; RV32IM-NEXT:    lw ra, 68(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    mul s9, t5, s3
+; RV32IM-NEXT:    lw a0, 68(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    lw s4, 40(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mul a7, s4, ra
+; RV32IM-NEXT:    mul a7, s4, a0
 ; RV32IM-NEXT:    mul t1, a1, s3
-; RV32IM-NEXT:    mul t2, a2, t6
-; RV32IM-NEXT:    mul t3, t5, ra
+; RV32IM-NEXT:    mul t2, a2, ra
+; RV32IM-NEXT:    mul t3, t5, a0
 ; RV32IM-NEXT:    mul t0, s4, s0
-; RV32IM-NEXT:    or a0, a6, a5
-; RV32IM-NEXT:    sw a0, 72(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    or a5, a6, a5
+; RV32IM-NEXT:    sw a5, 72(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    or a3, a3, a4
 ; RV32IM-NEXT:    sw a3, 24(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    mul s1, a1, s0
-; RV32IM-NEXT:    mul a3, a2, ra
-; RV32IM-NEXT:    mv a0, ra
-; RV32IM-NEXT:    mul a4, t5, t6
-; RV32IM-NEXT:    mv ra, t6
+; RV32IM-NEXT:    mul a3, a2, a0
+; RV32IM-NEXT:    mul a4, t5, ra
 ; RV32IM-NEXT:    mul t6, s4, s3
 ; RV32IM-NEXT:    mul a0, a1, a0
 ; RV32IM-NEXT:    mul s3, a2, s3
 ; RV32IM-NEXT:    xor a5, s5, s8
-; RV32IM-NEXT:    xor a6, s2, a7
+; RV32IM-NEXT:    xor a6, s9, a7
 ; RV32IM-NEXT:    xor a7, t2, t1
 ; RV32IM-NEXT:    xor t0, t3, t0
 ; RV32IM-NEXT:    mul t1, t5, s0
@@ -6394,8 +6377,8 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    xor t1, t1, t2
 ; RV32IM-NEXT:    lw t5, 8(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    and a5, a5, t5
-; RV32IM-NEXT:    lw s2, 84(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a6, a6, s2
+; RV32IM-NEXT:    lw s4, 84(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a6, a6, s4
 ; RV32IM-NEXT:    xor a3, a3, t1
 ; RV32IM-NEXT:    mul t1, s10, t6
 ; RV32IM-NEXT:    mul t2, s7, a1
@@ -6424,8 +6407,8 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    xor a4, a4, a5
 ; RV32IM-NEXT:    srli a5, a2, 8
 ; RV32IM-NEXT:    xor a4, a6, a4
-; RV32IM-NEXT:    and a5, a5, s9
-; RV32IM-NEXT:    and a4, a4, s2
+; RV32IM-NEXT:    and a5, a5, s2
+; RV32IM-NEXT:    and a4, a4, s4
 ; RV32IM-NEXT:    srli a6, a2, 24
 ; RV32IM-NEXT:    or a5, a5, a6
 ; RV32IM-NEXT:    or a3, a4, a3
@@ -6438,17 +6421,17 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IM-NEXT:    and a4, a4, s1
 ; RV32IM-NEXT:    and a6, a6, s0
 ; RV32IM-NEXT:    or a4, a4, a6
-; RV32IM-NEXT:    and a6, a2, s9
+; RV32IM-NEXT:    and a6, a2, s2
 ; RV32IM-NEXT:    slli a2, a2, 24
 ; RV32IM-NEXT:    slli a6, a6, 8
 ; RV32IM-NEXT:    or a2, a2, a6
 ; RV32IM-NEXT:    or a3, a3, a4
 ; RV32IM-NEXT:    or a2, a2, a5
 ; RV32IM-NEXT:    srli a4, a3, 8
-; RV32IM-NEXT:    and a4, a4, s9
+; RV32IM-NEXT:    and a4, a4, s2
 ; RV32IM-NEXT:    srli a5, a3, 24
 ; RV32IM-NEXT:    or a4, a4, a5
-; RV32IM-NEXT:    and a5, a3, s9
+; RV32IM-NEXT:    and a5, a3, s2
 ; RV32IM-NEXT:    slli a3, a3, 24
 ; RV32IM-NEXT:    slli a5, a5, 8
 ; RV32IM-NEXT:    or a3, a3, a5
@@ -7105,29 +7088,28 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    srli a3, a1, 1
 ; RV32IMZBS-NEXT:    and a1, a1, s6
 ; RV32IMZBS-NEXT:    and a3, a3, s6
-; RV32IMZBS-NEXT:    mv s7, s6
 ; RV32IMZBS-NEXT:    slli a1, a1, 1
 ; RV32IMZBS-NEXT:    and a5, a0, s2
 ; RV32IMZBS-NEXT:    or a1, a3, a1
-; RV32IMZBS-NEXT:    and a3, a6, t3
+; RV32IMZBS-NEXT:    and t2, a6, t3
 ; RV32IMZBS-NEXT:    and s3, a1, t1
 ; RV32IMZBS-NEXT:    and t6, a6, t1
 ; RV32IMZBS-NEXT:    and s4, a1, t3
-; RV32IMZBS-NEXT:    and t5, a6, a7
-; RV32IMZBS-NEXT:    and s6, a1, t0
+; RV32IMZBS-NEXT:    and a3, a6, a7
+; RV32IMZBS-NEXT:    and s7, a1, t0
 ; RV32IMZBS-NEXT:    and a6, a6, t0
 ; RV32IMZBS-NEXT:    and a1, a1, a7
-; RV32IMZBS-NEXT:    mul t4, s3, a3
+; RV32IMZBS-NEXT:    mul t4, s3, t2
 ; RV32IMZBS-NEXT:    mul s8, s4, t6
-; RV32IMZBS-NEXT:    mul s9, s6, t5
+; RV32IMZBS-NEXT:    mul s9, s7, a3
 ; RV32IMZBS-NEXT:    mul s10, a1, a6
 ; RV32IMZBS-NEXT:    slli a0, a0, 24
 ; RV32IMZBS-NEXT:    slli a5, a5, 8
 ; RV32IMZBS-NEXT:    or a2, a2, a4
 ; RV32IMZBS-NEXT:    or a0, a0, a5
-; RV32IMZBS-NEXT:    mul a4, s3, t5
-; RV32IMZBS-NEXT:    mul a5, s4, a3
-; RV32IMZBS-NEXT:    mul s11, s6, a6
+; RV32IMZBS-NEXT:    mul a4, s3, a3
+; RV32IMZBS-NEXT:    mul a5, s4, t2
+; RV32IMZBS-NEXT:    mul s11, s7, a6
 ; RV32IMZBS-NEXT:    mul ra, a1, t6
 ; RV32IMZBS-NEXT:    or a0, a0, a2
 ; RV32IMZBS-NEXT:    xor a2, s8, t4
@@ -7144,12 +7126,10 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    sw t6, 56(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    sw a6, 68(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    mul s10, s4, a6
-; RV32IMZBS-NEXT:    mv t2, a3
-; RV32IMZBS-NEXT:    sw a3, 52(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    mul s11, s6, a3
-; RV32IMZBS-NEXT:    mv a3, t5
-; RV32IMZBS-NEXT:    sw t5, 64(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    mul ra, a1, t5
+; RV32IMZBS-NEXT:    sw t2, 52(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    mul s11, s7, t2
+; RV32IMZBS-NEXT:    sw a3, 64(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    mul ra, a1, a3
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
 ; RV32IMZBS-NEXT:    lw a5, 40(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    lw a5, 0(a5)
@@ -7170,13 +7150,13 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    and s3, s3, s2
 ; RV32IMZBS-NEXT:    srli s4, a5, 24
 ; RV32IMZBS-NEXT:    or s3, s3, s4
-; RV32IMZBS-NEXT:    mul s4, s6, t6
+; RV32IMZBS-NEXT:    mul s4, s7, t6
 ; RV32IMZBS-NEXT:    mul a1, a1, t2
-; RV32IMZBS-NEXT:    and s6, a5, s2
-; RV32IMZBS-NEXT:    slli s6, s6, 8
+; RV32IMZBS-NEXT:    and a3, a5, s2
+; RV32IMZBS-NEXT:    slli a3, a3, 8
 ; RV32IMZBS-NEXT:    slli a5, a5, 24
-; RV32IMZBS-NEXT:    or a5, a5, s6
-; RV32IMZBS-NEXT:    and s6, a0, t0
+; RV32IMZBS-NEXT:    or a5, a5, a3
+; RV32IMZBS-NEXT:    and t6, a0, t0
 ; RV32IMZBS-NEXT:    xor a2, a4, a2
 ; RV32IMZBS-NEXT:    or a0, a5, s3
 ; RV32IMZBS-NEXT:    srli a4, a0, 4
@@ -7192,35 +7172,33 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    xor a1, a2, a1
 ; RV32IMZBS-NEXT:    or a0, a4, a0
 ; RV32IMZBS-NEXT:    srli a2, a0, 1
-; RV32IMZBS-NEXT:    mv t2, s7
-; RV32IMZBS-NEXT:    and a0, a0, s7
-; RV32IMZBS-NEXT:    and a2, a2, s7
+; RV32IMZBS-NEXT:    and a0, a0, s6
+; RV32IMZBS-NEXT:    and a2, a2, s6
+; RV32IMZBS-NEXT:    mv t2, s6
 ; RV32IMZBS-NEXT:    slli a0, a0, 1
 ; RV32IMZBS-NEXT:    sw a7, 88(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    and a4, a1, a7
 ; RV32IMZBS-NEXT:    or a0, a2, a0
 ; RV32IMZBS-NEXT:    and s11, a0, t3
-; RV32IMZBS-NEXT:    and a1, s5, t1
+; RV32IMZBS-NEXT:    and s3, s5, t1
 ; RV32IMZBS-NEXT:    and ra, a0, t1
-; RV32IMZBS-NEXT:    mv s3, t1
 ; RV32IMZBS-NEXT:    and t4, a0, a7
 ; RV32IMZBS-NEXT:    sw t0, 100(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    and a5, a0, t0
 ; RV32IMZBS-NEXT:    and a3, s5, t3
 ; RV32IMZBS-NEXT:    and a2, s5, t0
 ; RV32IMZBS-NEXT:    and a6, s5, a7
-; RV32IMZBS-NEXT:    mul s5, a1, s11
+; RV32IMZBS-NEXT:    mul s5, s3, s11
 ; RV32IMZBS-NEXT:    mv t0, a3
 ; RV32IMZBS-NEXT:    mul s7, a3, ra
 ; RV32IMZBS-NEXT:    mv a7, a2
 ; RV32IMZBS-NEXT:    mul s10, a2, t4
 ; RV32IMZBS-NEXT:    mul s9, a6, a5
-; RV32IMZBS-NEXT:    mul a3, a1, t4
-; RV32IMZBS-NEXT:    mv t1, a1
+; RV32IMZBS-NEXT:    mul a3, s3, t4
 ; RV32IMZBS-NEXT:    mul a2, t0, s11
 ; RV32IMZBS-NEXT:    mul a1, a7, a5
 ; RV32IMZBS-NEXT:    mul a0, a6, ra
-; RV32IMZBS-NEXT:    or s6, s6, a4
+; RV32IMZBS-NEXT:    or s6, t6, a4
 ; RV32IMZBS-NEXT:    lui a4, 349525
 ; RV32IMZBS-NEXT:    addi t6, a4, 1364
 ; RV32IMZBS-NEXT:    sw t6, 24(sp) # 4-byte Folded Spill
@@ -7247,12 +7225,11 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    slli s5, s5, 24
 ; RV32IMZBS-NEXT:    or a2, a2, t5
 ; RV32IMZBS-NEXT:    or a3, s5, a3
-; RV32IMZBS-NEXT:    mul t5, t1, ra
-; RV32IMZBS-NEXT:    sw t1, 36(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    mul t5, s3, ra
+; RV32IMZBS-NEXT:    sw s3, 36(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    mul s6, t0, a5
 ; RV32IMZBS-NEXT:    sw t0, 32(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a1, a1, s3
-; RV32IMZBS-NEXT:    mv a4, s3
+; RV32IMZBS-NEXT:    and a1, a1, t1
 ; RV32IMZBS-NEXT:    and a0, a0, t3
 ; RV32IMZBS-NEXT:    or a0, a0, a1
 ; RV32IMZBS-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
@@ -7355,19 +7332,18 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    slli a1, a1, 1
 ; RV32IMZBS-NEXT:    or a2, a3, a2
 ; RV32IMZBS-NEXT:    or a1, t5, a1
-; RV32IMZBS-NEXT:    mul s5, t1, a5
+; RV32IMZBS-NEXT:    mul s5, s3, a5
 ; RV32IMZBS-NEXT:    mul s3, t0, t4
 ; RV32IMZBS-NEXT:    mul s4, a7, ra
 ; RV32IMZBS-NEXT:    mul t6, a6, s11
 ; RV32IMZBS-NEXT:    sw t3, 84(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    and s7, a2, t3
-; RV32IMZBS-NEXT:    mv s1, a4
-; RV32IMZBS-NEXT:    and s9, a2, a4
+; RV32IMZBS-NEXT:    and s9, a2, t1
 ; RV32IMZBS-NEXT:    lw s8, 88(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    and s11, a2, s8
 ; RV32IMZBS-NEXT:    lw a3, 100(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    and a2, a2, a3
-; RV32IMZBS-NEXT:    and ra, a1, a4
+; RV32IMZBS-NEXT:    and ra, a1, t1
 ; RV32IMZBS-NEXT:    and a0, a1, t3
 ; RV32IMZBS-NEXT:    and a3, a1, a3
 ; RV32IMZBS-NEXT:    and a1, a1, s8
@@ -7376,7 +7352,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    mul t5, ra, s9
 ; RV32IMZBS-NEXT:    mul ra, ra, a2
 ; RV32IMZBS-NEXT:    mul t0, a0, s9
-; RV32IMZBS-NEXT:    mul t1, a3, s11
+; RV32IMZBS-NEXT:    mul s1, a3, s11
 ; RV32IMZBS-NEXT:    mul a7, a1, a2
 ; RV32IMZBS-NEXT:    mul a5, a0, s7
 ; RV32IMZBS-NEXT:    mul a6, a3, a2
@@ -7390,7 +7366,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    xor s3, s3, s5
 ; RV32IMZBS-NEXT:    xor t6, s4, t6
 ; RV32IMZBS-NEXT:    xor t0, t0, t3
-; RV32IMZBS-NEXT:    xor a7, t1, a7
+; RV32IMZBS-NEXT:    xor a7, s1, a7
 ; RV32IMZBS-NEXT:    xor a5, a5, t4
 ; RV32IMZBS-NEXT:    xor a4, a6, a4
 ; RV32IMZBS-NEXT:    xor a6, t0, a7
@@ -7400,22 +7376,21 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    xor a5, t2, ra
 ; RV32IMZBS-NEXT:    xor a1, a3, a1
 ; RV32IMZBS-NEXT:    xor a0, a2, a0
-; RV32IMZBS-NEXT:    xor a1, a5, a1
-; RV32IMZBS-NEXT:    mv t4, s1
-; RV32IMZBS-NEXT:    and a2, a6, s1
-; RV32IMZBS-NEXT:    lw t1, 84(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a3, a4, t1
+; RV32IMZBS-NEXT:    xor a5, a5, a1
+; RV32IMZBS-NEXT:    and a2, a6, t1
+; RV32IMZBS-NEXT:    lw a1, 84(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a4, a1
 ; RV32IMZBS-NEXT:    lw ra, 100(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    and a0, a0, ra
-; RV32IMZBS-NEXT:    and a1, a1, s8
+; RV32IMZBS-NEXT:    and a4, a5, s8
 ; RV32IMZBS-NEXT:    or a2, a3, a2
-; RV32IMZBS-NEXT:    or a0, a0, a1
-; RV32IMZBS-NEXT:    xor a1, s3, t6
+; RV32IMZBS-NEXT:    or a0, a0, a4
+; RV32IMZBS-NEXT:    xor a3, s3, t6
 ; RV32IMZBS-NEXT:    or a0, a2, a0
 ; RV32IMZBS-NEXT:    lw a2, 12(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    and a2, a2, ra
-; RV32IMZBS-NEXT:    and a1, a1, s8
-; RV32IMZBS-NEXT:    or a1, a2, a1
+; RV32IMZBS-NEXT:    and a3, a3, s8
+; RV32IMZBS-NEXT:    or a5, a2, a3
 ; RV32IMZBS-NEXT:    srli a2, a0, 8
 ; RV32IMZBS-NEXT:    and a2, a2, s2
 ; RV32IMZBS-NEXT:    srli a3, a0, 24
@@ -7427,7 +7402,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    lw a3, 16(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    srli a3, a3, 1
 ; RV32IMZBS-NEXT:    lw a4, 48(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    or a1, a4, a1
+; RV32IMZBS-NEXT:    or a5, a4, a5
 ; RV32IMZBS-NEXT:    or a0, a0, a2
 ; RV32IMZBS-NEXT:    srli a2, a0, 4
 ; RV32IMZBS-NEXT:    lw s1, 92(sp) # 4-byte Folded Reload
@@ -7435,7 +7410,7 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    and a2, a2, s1
 ; RV32IMZBS-NEXT:    slli a0, a0, 4
 ; RV32IMZBS-NEXT:    lw a4, 20(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    xor s3, a1, a4
+; RV32IMZBS-NEXT:    xor s3, a5, a4
 ; RV32IMZBS-NEXT:    or a0, a2, a0
 ; RV32IMZBS-NEXT:    srli a2, a0, 2
 ; RV32IMZBS-NEXT:    lw a6, 60(sp) # 4-byte Folded Reload
@@ -7464,73 +7439,70 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    or s9, a2, a0
 ; RV32IMZBS-NEXT:    or a4, a5, a4
 ; RV32IMZBS-NEXT:    srli a0, a4, 1
-; RV32IMZBS-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a4, a1
-; RV32IMZBS-NEXT:    and a0, a0, a1
+; RV32IMZBS-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a2, a4, a5
+; RV32IMZBS-NEXT:    and a4, a0, a5
 ; RV32IMZBS-NEXT:    slli a2, a2, 1
-; RV32IMZBS-NEXT:    mv a1, t1
-; RV32IMZBS-NEXT:    and t6, s10, t1
-; RV32IMZBS-NEXT:    or a0, a0, a2
-; RV32IMZBS-NEXT:    and s4, s10, t4
+; RV32IMZBS-NEXT:    and a0, s10, a1
+; RV32IMZBS-NEXT:    or a4, a4, a2
+; RV32IMZBS-NEXT:    and s4, s10, t1
 ; RV32IMZBS-NEXT:    and s5, s10, s8
 ; RV32IMZBS-NEXT:    sw s5, 44(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    and s11, s10, ra
 ; RV32IMZBS-NEXT:    sw s11, 12(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a2, a0, t4
-; RV32IMZBS-NEXT:    and a5, a0, t1
-; RV32IMZBS-NEXT:    and a6, a0, ra
-; RV32IMZBS-NEXT:    and a7, a0, s8
+; RV32IMZBS-NEXT:    and a2, a4, t1
+; RV32IMZBS-NEXT:    and a5, a4, a1
+; RV32IMZBS-NEXT:    and a6, a4, ra
+; RV32IMZBS-NEXT:    and a7, a4, s8
 ; RV32IMZBS-NEXT:    mv a4, s8
 ; RV32IMZBS-NEXT:    srli t0, s9, 1
-; RV32IMZBS-NEXT:    mul t1, a2, t6
+; RV32IMZBS-NEXT:    mul t4, a2, a0
 ; RV32IMZBS-NEXT:    mul t2, a5, s4
 ; RV32IMZBS-NEXT:    mul t3, a6, s5
 ; RV32IMZBS-NEXT:    mul t5, a7, s11
-; RV32IMZBS-NEXT:    xor a0, a3, s3
-; RV32IMZBS-NEXT:    sw a0, 20(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    lw a0, 24(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a0, t0, a0
-; RV32IMZBS-NEXT:    sw a0, 24(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a3, a3, s3
+; RV32IMZBS-NEXT:    sw a3, 20(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, t0, a3
+; RV32IMZBS-NEXT:    sw a3, 24(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    mul a3, a2, s5
-; RV32IMZBS-NEXT:    mv a0, t6
-; RV32IMZBS-NEXT:    sw t6, 48(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    mul t0, a5, t6
+; RV32IMZBS-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    mul t0, a5, a0
 ; RV32IMZBS-NEXT:    mul t6, a6, s11
 ; RV32IMZBS-NEXT:    mul s0, a7, s4
 ; RV32IMZBS-NEXT:    mul s3, a2, s4
-; RV32IMZBS-NEXT:    mv s8, s4
 ; RV32IMZBS-NEXT:    sw s4, 60(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    mul s4, a5, s11
+; RV32IMZBS-NEXT:    mul s8, a5, s11
 ; RV32IMZBS-NEXT:    mul s7, a6, a0
 ; RV32IMZBS-NEXT:    mul s10, a7, s5
-; RV32IMZBS-NEXT:    xor t1, t2, t1
+; RV32IMZBS-NEXT:    xor t4, t2, t4
 ; RV32IMZBS-NEXT:    xor t2, t3, t5
 ; RV32IMZBS-NEXT:    mul a2, a2, s11
 ; RV32IMZBS-NEXT:    mul a5, a5, s5
-; RV32IMZBS-NEXT:    mul a6, a6, s8
+; RV32IMZBS-NEXT:    mul a6, a6, s4
 ; RV32IMZBS-NEXT:    mul a7, a7, a0
 ; RV32IMZBS-NEXT:    xor a3, t0, a3
 ; RV32IMZBS-NEXT:    xor t0, t6, s0
-; RV32IMZBS-NEXT:    xor t1, t1, t2
+; RV32IMZBS-NEXT:    xor a0, t4, t2
 ; RV32IMZBS-NEXT:    xor a3, a3, t0
-; RV32IMZBS-NEXT:    xor t0, s4, s3
+; RV32IMZBS-NEXT:    xor t0, s8, s3
 ; RV32IMZBS-NEXT:    xor t2, s7, s10
-; RV32IMZBS-NEXT:    and t1, t1, t4
+; RV32IMZBS-NEXT:    and a0, a0, t1
 ; RV32IMZBS-NEXT:    and a3, a3, a1
-; RV32IMZBS-NEXT:    or a0, a3, t1
+; RV32IMZBS-NEXT:    or a0, a3, a0
 ; RV32IMZBS-NEXT:    sw a0, 16(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a3, t0, t2
 ; RV32IMZBS-NEXT:    xor a2, a5, a2
 ; RV32IMZBS-NEXT:    xor a5, a6, a7
-; RV32IMZBS-NEXT:    lw t1, 72(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    srli a6, t1, 8
-; RV32IMZBS-NEXT:    and a7, t1, s2
+; RV32IMZBS-NEXT:    lw a0, 72(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    srli a6, a0, 8
+; RV32IMZBS-NEXT:    and a7, a0, s2
 ; RV32IMZBS-NEXT:    and a6, a6, s2
 ; RV32IMZBS-NEXT:    slli a7, a7, 8
-; RV32IMZBS-NEXT:    srli t0, t1, 24
-; RV32IMZBS-NEXT:    slli t1, t1, 24
+; RV32IMZBS-NEXT:    srli t0, a0, 24
+; RV32IMZBS-NEXT:    slli a0, a0, 24
 ; RV32IMZBS-NEXT:    or a6, a6, t0
-; RV32IMZBS-NEXT:    or a7, t1, a7
+; RV32IMZBS-NEXT:    or a7, a0, a7
 ; RV32IMZBS-NEXT:    xor a2, a2, a5
 ; RV32IMZBS-NEXT:    or a5, a7, a6
 ; RV32IMZBS-NEXT:    and a3, a3, ra
@@ -7556,20 +7528,17 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    slli a3, a3, 1
 ; RV32IMZBS-NEXT:    or a3, a6, a3
 ; RV32IMZBS-NEXT:    slli s9, a5, 1
-; RV32IMZBS-NEXT:    mv t3, a1
 ; RV32IMZBS-NEXT:    and a6, a3, a1
-; RV32IMZBS-NEXT:    mv s1, t4
-; RV32IMZBS-NEXT:    and a7, a3, t4
+; RV32IMZBS-NEXT:    and a7, a3, t1
 ; RV32IMZBS-NEXT:    mv a5, a4
 ; RV32IMZBS-NEXT:    and t0, a3, a4
 ; RV32IMZBS-NEXT:    and a3, a3, ra
-; RV32IMZBS-NEXT:    and s10, s6, t4
-; RV32IMZBS-NEXT:    sw t4, 8(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and s10, s6, t1
+; RV32IMZBS-NEXT:    sw t1, 8(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    and s7, s6, a1
 ; RV32IMZBS-NEXT:    and t4, s6, ra
-; RV32IMZBS-NEXT:    mv s8, ra
 ; RV32IMZBS-NEXT:    and s6, s6, a4
-; RV32IMZBS-NEXT:    mul t1, s6, a3
+; RV32IMZBS-NEXT:    mul s1, s6, a3
 ; RV32IMZBS-NEXT:    mul t2, t4, a3
 ; RV32IMZBS-NEXT:    mul a4, s7, a3
 ; RV32IMZBS-NEXT:    mul s5, s10, a3
@@ -7578,11 +7547,11 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    mul s0, t4, t0
 ; RV32IMZBS-NEXT:    mul s3, s10, t0
 ; RV32IMZBS-NEXT:    mul s4, s7, a6
-; RV32IMZBS-NEXT:    mul ra, s6, a7
+; RV32IMZBS-NEXT:    mul s8, s6, a7
 ; RV32IMZBS-NEXT:    mul a2, s6, t0
 ; RV32IMZBS-NEXT:    mul t0, s7, t0
 ; RV32IMZBS-NEXT:    mul a0, s10, a7
-; RV32IMZBS-NEXT:    mul a1, t4, a6
+; RV32IMZBS-NEXT:    mul t3, t4, a6
 ; RV32IMZBS-NEXT:    mul a7, t4, a7
 ; RV32IMZBS-NEXT:    mul a6, s6, a6
 ; RV32IMZBS-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
@@ -7591,22 +7560,22 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    lw s11, 72(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    or a3, a3, s11
 ; RV32IMZBS-NEXT:    xor t5, t6, t5
-; RV32IMZBS-NEXT:    xor t1, s0, t1
+; RV32IMZBS-NEXT:    xor s0, s0, s1
 ; RV32IMZBS-NEXT:    xor t6, s4, s3
-; RV32IMZBS-NEXT:    xor t2, t2, ra
-; RV32IMZBS-NEXT:    xor t1, t5, t1
+; RV32IMZBS-NEXT:    xor t2, t2, s8
+; RV32IMZBS-NEXT:    xor t5, t5, s0
 ; RV32IMZBS-NEXT:    xor t2, t6, t2
 ; RV32IMZBS-NEXT:    xor a0, a4, a0
-; RV32IMZBS-NEXT:    xor a1, a1, a2
+; RV32IMZBS-NEXT:    xor t3, t3, a2
 ; RV32IMZBS-NEXT:    xor a2, t0, s5
 ; RV32IMZBS-NEXT:    xor a4, a7, a6
-; RV32IMZBS-NEXT:    xor a0, a0, a1
+; RV32IMZBS-NEXT:    xor a0, a0, t3
 ; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    and a1, t1, s1
-; RV32IMZBS-NEXT:    and a4, t2, t3
-; RV32IMZBS-NEXT:    and a0, a0, s8
+; RV32IMZBS-NEXT:    and a6, t5, t1
+; RV32IMZBS-NEXT:    and a4, t2, a1
+; RV32IMZBS-NEXT:    and a0, a0, ra
 ; RV32IMZBS-NEXT:    and a2, a2, a5
-; RV32IMZBS-NEXT:    or a1, a4, a1
+; RV32IMZBS-NEXT:    or a1, a4, a6
 ; RV32IMZBS-NEXT:    or a0, a0, a2
 ; RV32IMZBS-NEXT:    or a0, a1, a0
 ; RV32IMZBS-NEXT:    lw a4, 20(sp) # 4-byte Folded Reload
@@ -7625,7 +7594,6 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    and a3, a4, s2
 ; RV32IMZBS-NEXT:    srli a4, a0, 24
 ; RV32IMZBS-NEXT:    and a5, a0, s2
-; RV32IMZBS-NEXT:    mv s9, s2
 ; RV32IMZBS-NEXT:    slli a0, a0, 24
 ; RV32IMZBS-NEXT:    slli a5, a5, 8
 ; RV32IMZBS-NEXT:    or a3, a3, a4
@@ -7663,36 +7631,34 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    and a0, a0, a4
 ; RV32IMZBS-NEXT:    and a3, a3, a4
 ; RV32IMZBS-NEXT:    slli a4, a0, 1
-; RV32IMZBS-NEXT:    lw t6, 52(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw ra, 52(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    lw a1, 36(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mul s8, a1, t6
+; RV32IMZBS-NEXT:    mul s8, a1, ra
 ; RV32IMZBS-NEXT:    lw s0, 56(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    lw a2, 32(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    mul s5, a2, s0
 ; RV32IMZBS-NEXT:    lw s3, 64(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    lw t5, 28(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mul s2, t5, s3
-; RV32IMZBS-NEXT:    lw ra, 68(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    mul s9, t5, s3
+; RV32IMZBS-NEXT:    lw a0, 68(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    lw s4, 40(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mul a7, s4, ra
+; RV32IMZBS-NEXT:    mul a7, s4, a0
 ; RV32IMZBS-NEXT:    mul t1, a1, s3
-; RV32IMZBS-NEXT:    mul t2, a2, t6
-; RV32IMZBS-NEXT:    mul t3, t5, ra
+; RV32IMZBS-NEXT:    mul t2, a2, ra
+; RV32IMZBS-NEXT:    mul t3, t5, a0
 ; RV32IMZBS-NEXT:    mul t0, s4, s0
-; RV32IMZBS-NEXT:    or a0, a6, a5
-; RV32IMZBS-NEXT:    sw a0, 72(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    or a5, a6, a5
+; RV32IMZBS-NEXT:    sw a5, 72(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    or a3, a3, a4
 ; RV32IMZBS-NEXT:    sw a3, 24(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    mul s1, a1, s0
-; RV32IMZBS-NEXT:    mul a3, a2, ra
-; RV32IMZBS-NEXT:    mv a0, ra
-; RV32IMZBS-NEXT:    mul a4, t5, t6
-; RV32IMZBS-NEXT:    mv ra, t6
+; RV32IMZBS-NEXT:    mul a3, a2, a0
+; RV32IMZBS-NEXT:    mul a4, t5, ra
 ; RV32IMZBS-NEXT:    mul t6, s4, s3
 ; RV32IMZBS-NEXT:    mul a0, a1, a0
 ; RV32IMZBS-NEXT:    mul s3, a2, s3
 ; RV32IMZBS-NEXT:    xor a5, s5, s8
-; RV32IMZBS-NEXT:    xor a6, s2, a7
+; RV32IMZBS-NEXT:    xor a6, s9, a7
 ; RV32IMZBS-NEXT:    xor a7, t2, t1
 ; RV32IMZBS-NEXT:    xor t0, t3, t0
 ; RV32IMZBS-NEXT:    mul t1, t5, s0
@@ -7714,8 +7680,8 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    xor t1, t1, t2
 ; RV32IMZBS-NEXT:    lw t5, 8(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    and a5, a5, t5
-; RV32IMZBS-NEXT:    lw s2, 84(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a6, a6, s2
+; RV32IMZBS-NEXT:    lw s4, 84(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a6, a6, s4
 ; RV32IMZBS-NEXT:    xor a3, a3, t1
 ; RV32IMZBS-NEXT:    mul t1, s10, t6
 ; RV32IMZBS-NEXT:    mul t2, s7, a1
@@ -7744,8 +7710,8 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
 ; RV32IMZBS-NEXT:    srli a5, a2, 8
 ; RV32IMZBS-NEXT:    xor a4, a6, a4
-; RV32IMZBS-NEXT:    and a5, a5, s9
-; RV32IMZBS-NEXT:    and a4, a4, s2
+; RV32IMZBS-NEXT:    and a5, a5, s2
+; RV32IMZBS-NEXT:    and a4, a4, s4
 ; RV32IMZBS-NEXT:    srli a6, a2, 24
 ; RV32IMZBS-NEXT:    or a5, a5, a6
 ; RV32IMZBS-NEXT:    or a3, a4, a3
@@ -7758,17 +7724,17 @@ define void @commutative_clmulr_v2i64(<2 x i64> %x, <2 x i64> %y, ptr %p0, ptr %
 ; RV32IMZBS-NEXT:    and a4, a4, s1
 ; RV32IMZBS-NEXT:    and a6, a6, s0
 ; RV32IMZBS-NEXT:    or a4, a4, a6
-; RV32IMZBS-NEXT:    and a6, a2, s9
+; RV32IMZBS-NEXT:    and a6, a2, s2
 ; RV32IMZBS-NEXT:    slli a2, a2, 24
 ; RV32IMZBS-NEXT:    slli a6, a6, 8
 ; RV32IMZBS-NEXT:    or a2, a2, a6
 ; RV32IMZBS-NEXT:    or a3, a3, a4
 ; RV32IMZBS-NEXT:    or a2, a2, a5
 ; RV32IMZBS-NEXT:    srli a4, a3, 8
-; RV32IMZBS-NEXT:    and a4, a4, s9
+; RV32IMZBS-NEXT:    and a4, a4, s2
 ; RV32IMZBS-NEXT:    srli a5, a3, 24
 ; RV32IMZBS-NEXT:    or a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a3, s9
+; RV32IMZBS-NEXT:    and a5, a3, s2
 ; RV32IMZBS-NEXT:    slli a3, a3, 24
 ; RV32IMZBS-NEXT:    slli a5, a5, 8
 ; RV32IMZBS-NEXT:    or a3, a3, a5

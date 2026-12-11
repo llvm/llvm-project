@@ -4786,7 +4786,7 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b15, -80
 ; SVE-NEXT:    ldp q27, q10, [x0, #192]
 ; SVE-NEXT:    ldp q20, q21, [x0, #160]
-; SVE-NEXT:    ldp q16, q18, [x0, #128]
+; SVE-NEXT:    ldp q15, q18, [x0, #128]
 ; SVE-NEXT:    mov z0.b, z10.b[15]
 ; SVE-NEXT:    mov z1.b, z10.b[8]
 ; SVE-NEXT:    mov z2.b, z10.b[1]
@@ -4801,11 +4801,11 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z23.b, z18.b[2]
 ; SVE-NEXT:    zip1 z1.b, z3.b, z2.b
 ; SVE-NEXT:    zip1 z4.b, z5.b, z4.b
-; SVE-NEXT:    mov z2.b, z16.b[11]
+; SVE-NEXT:    mov z2.b, z15.b[11]
 ; SVE-NEXT:    zip1 z5.b, z7.b, z6.b
 ; SVE-NEXT:    ldp q31, q17, [x0, #96]
 ; SVE-NEXT:    ldp q8, q11, [x0, #64]
-; SVE-NEXT:    mov z3.b, z16.b[4]
+; SVE-NEXT:    mov z3.b, z15.b[4]
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
 ; SVE-NEXT:    zip1 z6.b, z20.b, z19.b
 ; SVE-NEXT:    zip1 z7.b, z23.b, z22.b
@@ -4876,20 +4876,20 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    str z0, [sp, #44, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.b, z7.b, z2.b
 ; SVE-NEXT:    zip1 z2.b, z23.b, z22.b
-; SVE-NEXT:    mov z7.b, z16.b[10]
-; SVE-NEXT:    mov z22.b, z16.b[3]
+; SVE-NEXT:    mov z7.b, z15.b[10]
+; SVE-NEXT:    mov z22.b, z15.b[3]
 ; SVE-NEXT:    mov z23.b, z17.b[12]
 ; SVE-NEXT:    zip1 z1.b, z1.b, z10.b
 ; SVE-NEXT:    zip1 z5.b, z6.b, z5.b
 ; SVE-NEXT:    mov z29.b, z11.b[2]
-; SVE-NEXT:    mov z15.b, z9.b[13]
+; SVE-NEXT:    mov z16.b, z9.b[13]
 ; SVE-NEXT:    zip1 z6.b, z22.b, z7.b
 ; SVE-NEXT:    zip1 z7.b, z24.b, z23.b
 ; SVE-NEXT:    zip1 z22.b, z28.b, z25.b
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
 ; SVE-NEXT:    zip1 z25.b, z13.b, z31.b
 ; SVE-NEXT:    zip1 z23.b, z12.b, z29.b
-; SVE-NEXT:    zip1 z24.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z24.b, z16.b, z14.b
 ; SVE-NEXT:    mov z28.b, z9.b[6]
 ; SVE-NEXT:    mov z29.b, z30.b[15]
 ; SVE-NEXT:    mov z12.b, z30.b[8]
@@ -4899,7 +4899,7 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z0.h, z3.h, z2.h
 ; SVE-NEXT:    mov z2.b, z26.b[10]
 ; SVE-NEXT:    mov z3.b, z26.b[3]
-; SVE-NEXT:    mov z15.b, z9.b[11]
+; SVE-NEXT:    mov z16.b, z9.b[11]
 ; SVE-NEXT:    zip1 z1.b, z13.b, z12.b
 ; SVE-NEXT:    mov z12.b, z18.b[7]
 ; SVE-NEXT:    mov z13.b, z27.b[7]
@@ -4931,8 +4931,8 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z0.b, z3.b, z2.b
 ; SVE-NEXT:    zip1 z2.b, z23.b, z22.b
 ; SVE-NEXT:    zip1 z3.b, z25.b, z24.b
-; SVE-NEXT:    mov z22.b, z16.b[9]
-; SVE-NEXT:    mov z23.b, z16.b[2]
+; SVE-NEXT:    mov z22.b, z15.b[9]
+; SVE-NEXT:    mov z23.b, z15.b[2]
 ; SVE-NEXT:    mov z24.b, z17.b[11]
 ; SVE-NEXT:    mov z25.b, z17.b[4]
 ; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
@@ -5001,13 +5001,13 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    str z0, [sp, #26, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.b, z29.b, z28.b
 ; SVE-NEXT:    zip1 z1.b, z13.b, z12.b
-; SVE-NEXT:    mov z23.b, z16.b[1]
+; SVE-NEXT:    mov z23.b, z15.b[1]
 ; SVE-NEXT:    zip1 z5.b, z5.b, z11.b
 ; SVE-NEXT:    mov z28.b, z9.b[4]
 ; SVE-NEXT:    str z2, [sp, #28, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z2.b, z22.b, z7.b
-; SVE-NEXT:    mov z7.b, z16.b[15]
-; SVE-NEXT:    mov z22.b, z16.b[8]
+; SVE-NEXT:    mov z7.b, z15.b[15]
+; SVE-NEXT:    mov z22.b, z15.b[8]
 ; SVE-NEXT:    mov z29.b, z30.b[13]
 ; SVE-NEXT:    zip1 z13.b, z4.b, z3.b
 ; SVE-NEXT:    mov z4.b, z30.b[6]
@@ -5021,71 +5021,71 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z4.b, z12.b, z4.b
 ; SVE-NEXT:    mov z12.d, z18.d
 ; SVE-NEXT:    str z2, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z2.b, z16.b, z14.b
 ; SVE-NEXT:    zip1 z14.b, z7.b, z6.b
-; SVE-NEXT:    mov z15.d, z16.d
 ; SVE-NEXT:    zip1 z7.b, z23.b, z22.b
 ; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
 ; SVE-NEXT:    mov z23.b, z26.b[1]
 ; SVE-NEXT:    mov z24.b, z19.b[10]
 ; SVE-NEXT:    mov z25.b, z19.b[3]
+; SVE-NEXT:    mov z6.b, z27.b[6]
 ; SVE-NEXT:    zip1 z1.h, z2.h, z5.h
 ; SVE-NEXT:    zip1 z2.b, z29.b, z28.b
 ; SVE-NEXT:    mov z5.b, z26.b[8]
 ; SVE-NEXT:    mov z28.b, z10.b[11]
 ; SVE-NEXT:    mov z29.b, z10.b[4]
-; SVE-NEXT:    mov z6.b, z27.b[6]
 ; SVE-NEXT:    zip1 z16.h, z14.h, z13.h
 ; SVE-NEXT:    zip1 z7.h, z22.h, z7.h
-; SVE-NEXT:    mov z22.b, z20.b[3]
+; SVE-NEXT:    zip1 z3.b, z6.b, z3.b
+; SVE-NEXT:    mov z6.b, z21.b[1]
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
 ; SVE-NEXT:    zip1 z1.b, z25.b, z24.b
 ; SVE-NEXT:    mov z24.b, z18.b[5]
-; SVE-NEXT:    zip1 z17.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z3.b, z6.b, z3.b
-; SVE-NEXT:    mov z25.b, z15.b[14]
 ; SVE-NEXT:    str z16, [sp, #22, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z16.b, z23.b, z5.b
-; SVE-NEXT:    mov z5.b, z21.b[8]
+; SVE-NEXT:    zip1 z17.b, z29.b, z28.b
 ; SVE-NEXT:    str z7, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z6.b, z21.b[1]
-; SVE-NEXT:    mov z7.b, z20.b[10]
+; SVE-NEXT:    mov z25.b, z15.b[14]
+; SVE-NEXT:    mov z5.b, z21.b[8]
 ; SVE-NEXT:    str z0, [sp, #23, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.h, z4.h, z2.h
 ; SVE-NEXT:    mov z4.b, z21.b[15]
+; SVE-NEXT:    mov z7.b, z20.b[10]
 ; SVE-NEXT:    zip1 z1.h, z1.h, z16.h
 ; SVE-NEXT:    zip1 z3.h, z3.h, z17.h
 ; SVE-NEXT:    zip1 z24.b, z25.b, z24.b
 ; SVE-NEXT:    ldr z25, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    mov z22.b, z20.b[3]
+; SVE-NEXT:    str z0, [sp, #20, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z23.b, z18.b[12]
 ; SVE-NEXT:    mov z2.b, z31.b[11]
-; SVE-NEXT:    str z0, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z31.b[4]
-; SVE-NEXT:    mov z16.b, z11.b[6]
 ; SVE-NEXT:    str z1, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z31.b[4]
 ; SVE-NEXT:    mov z1.b, z11.b[13]
-; SVE-NEXT:    zip1 z18.b, z5.b, z4.b
 ; SVE-NEXT:    str z3, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.b, z11.b[6]
+; SVE-NEXT:    zip1 z18.b, z5.b, z4.b
 ; SVE-NEXT:    zip1 z4.b, z7.b, z6.b
 ; SVE-NEXT:    mov z3.b, z25.b[9]
 ; SVE-NEXT:    mov z7.b, z25.b[2]
 ; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
 ; SVE-NEXT:    zip1 z23.b, z0.b, z2.b
-; SVE-NEXT:    zip1 z17.b, z16.b, z1.b
 ; SVE-NEXT:    mov z29.d, z20.d
+; SVE-NEXT:    zip1 z17.b, z16.b, z1.b
 ; SVE-NEXT:    mov z16.b, z8.b[15]
-; SVE-NEXT:    zip1 z4.h, z4.h, z18.h
 ; SVE-NEXT:    mov z2.b, z8.b[8]
-; SVE-NEXT:    mov z5.b, z8.b[1]
+; SVE-NEXT:    zip1 z4.h, z4.h, z18.h
 ; SVE-NEXT:    zip1 z3.b, z7.b, z3.b
+; SVE-NEXT:    mov z5.b, z8.b[1]
 ; SVE-NEXT:    mov z6.b, z9.b[10]
 ; SVE-NEXT:    mov z18.b, z26.b[14]
 ; SVE-NEXT:    zip1 z19.h, z24.h, z22.h
 ; SVE-NEXT:    ldr z24, [sp, #4, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    mov z28.d, z21.d
+; SVE-NEXT:    zip1 z22.b, z2.b, z16.b
 ; SVE-NEXT:    str z4, [sp, #17, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z4.b, z30.b[5]
-; SVE-NEXT:    zip1 z22.b, z2.b, z16.b
+; SVE-NEXT:    mov z7.b, z12.b[11]
 ; SVE-NEXT:    str z3, [sp, #14, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z17.h, z23.h
 ; SVE-NEXT:    zip1 z21.b, z6.b, z5.b
@@ -5093,48 +5093,47 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z19.b, z10.b[10]
 ; SVE-NEXT:    mov z5.b, z10.b[3]
 ; SVE-NEXT:    zip1 z6.b, z18.b, z4.b
-; SVE-NEXT:    mov z7.b, z12.b[11]
 ; SVE-NEXT:    mov z4.b, z29.b[9]
+; SVE-NEXT:    mov z1.b, z9.b[3]
 ; SVE-NEXT:    str z3, [sp, #15, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z3.b, z29.b[2]
-; SVE-NEXT:    mov z1.b, z9.b[3]
 ; SVE-NEXT:    mov z0.b, z30.b[12]
 ; SVE-NEXT:    mov z16.b, z27.b[12]
 ; SVE-NEXT:    mov z17.b, z27.b[5]
 ; SVE-NEXT:    zip1 z21.h, z21.h, z22.h
 ; SVE-NEXT:    zip1 z23.b, z5.b, z19.b
 ; SVE-NEXT:    zip1 z5.b, z4.b, z28.b
+; SVE-NEXT:    mov z4.b, z24.b[2]
 ; SVE-NEXT:    zip1 z22.b, z7.b, z3.b
 ; SVE-NEXT:    mov z3.b, z24.b[9]
-; SVE-NEXT:    mov z4.b, z24.b[2]
 ; SVE-NEXT:    zip1 z20.b, z0.b, z1.b
+; SVE-NEXT:    str z21, [sp, #13, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z18.b, z28.b[14]
 ; SVE-NEXT:    mov z2.b, z28.b[7]
-; SVE-NEXT:    str z21, [sp, #13, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
 ; SVE-NEXT:    mov z1.b, z12.b[4]
-; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
 ; SVE-NEXT:    mov z0.b, z15.b[13]
-; SVE-NEXT:    mov z7.b, z15.b[6]
+; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
 ; SVE-NEXT:    zip1 z6.h, z6.h, z20.h
+; SVE-NEXT:    mov z7.b, z15.b[6]
 ; SVE-NEXT:    zip1 z17.b, z2.b, z18.b
 ; SVE-NEXT:    mov z18.b, z25.b[15]
 ; SVE-NEXT:    mov z19.b, z25.b[8]
 ; SVE-NEXT:    mov z20.b, z25.b[1]
 ; SVE-NEXT:    mov z21.b, z31.b[10]
+; SVE-NEXT:    mov z2.b, z31.b[3]
 ; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z16.h, z23.h
-; SVE-NEXT:    mov z2.b, z31.b[3]
+; SVE-NEXT:    mov z23.b, z26.b[13]
 ; SVE-NEXT:    str z6, [sp, #12, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z6.b, z0.b, z1.b
 ; SVE-NEXT:    mov z1.b, z11.b[12]
 ; SVE-NEXT:    mov z0.b, z11.b[5]
-; SVE-NEXT:    mov z23.b, z26.b[13]
+; SVE-NEXT:    zip1 z4.b, z2.b, z21.b
+; SVE-NEXT:    mov z21.b, z30.b[11]
 ; SVE-NEXT:    str z3, [sp, #11, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z5.h, z17.h
-; SVE-NEXT:    zip1 z4.b, z2.b, z21.b
 ; SVE-NEXT:    mov z5.b, z10.b[9]
-; SVE-NEXT:    mov z21.b, z30.b[11]
 ; SVE-NEXT:    mov z2.b, z27.b[11]
 ; SVE-NEXT:    mov z27.b, z27.b[4]
 ; SVE-NEXT:    str z3, [sp, #10, mul vl] // 16-byte Folded Spill
@@ -5788,7 +5787,7 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    ldp q25, q8, [x0, #144]
 ; SVE-NEXT:    ldr q12, [x0, #96]
 ; SVE-NEXT:    mov z26.h, z13.h[5]
-; SVE-NEXT:    ldp q29, q5, [x0, #112]
+; SVE-NEXT:    ldp q29, q7, [x0, #112]
 ; SVE-NEXT:    mov z0.h, z11.h[1]
 ; SVE-NEXT:    mov z1.h, z10.h[2]
 ; SVE-NEXT:    mov z28.h, z11.h[6]
@@ -5796,10 +5795,10 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z3.h, z25.h[4]
 ; SVE-NEXT:    mov z22.h, z25.h[1]
 ; SVE-NEXT:    ldp q23, q9, [x0, #64]
-; SVE-NEXT:    mov z4.h, z5.h[5]
+; SVE-NEXT:    mov z4.h, z7.h[5]
 ; SVE-NEXT:    mov z6.h, z29.h[6]
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    mov z7.d, z5.d
+; SVE-NEXT:    mov z14.h, z7.h[2]
 ; SVE-NEXT:    ldp q24, q30, [x0, #32]
 ; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
 ; SVE-NEXT:    mov z16.h, z9.h[1]
@@ -5812,40 +5811,39 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z2.h, z24.h[4]
 ; SVE-NEXT:    mov z4.h, z27.h[6]
 ; SVE-NEXT:    mov z6.h, z11.h[7]
-; SVE-NEXT:    mov z14.h, z7.h[2]
+; SVE-NEXT:    mov z15.h, z29.h[3]
 ; SVE-NEXT:    str z3, [sp, #23, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z3.h, z19.h[5]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z16.h
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
 ; SVE-NEXT:    mov z2.h, z25.h[3]
 ; SVE-NEXT:    mov z16.h, z8.h[1]
-; SVE-NEXT:    mov z15.h, z29.h[3]
-; SVE-NEXT:    str z5, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    str z7, [sp] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z18.h, z9.h[6]
+; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
 ; SVE-NEXT:    str z0, [sp, #22, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z0.h, z13.h[6]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    str z1, [sp, #21, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z1.h, z8.h[2]
 ; SVE-NEXT:    mov z4.h, z29.h[5]
-; SVE-NEXT:    zip1 z7.h, z28.h, z26.h
-; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
 ; SVE-NEXT:    mov z20.h, z30.h[1]
+; SVE-NEXT:    mov z21.h, z24.h[2]
+; SVE-NEXT:    mov z17.h, z19.h[2]
 ; SVE-NEXT:    str z3, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.h, z5.h[4]
+; SVE-NEXT:    mov z3.h, z7.h[4]
 ; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
 ; SVE-NEXT:    mov z6.h, z9.h[7]
 ; SVE-NEXT:    mov z2.h, z24.h[3]
-; SVE-NEXT:    mov z21.h, z24.h[2]
-; SVE-NEXT:    str z7, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z19.h[2]
+; SVE-NEXT:    zip1 z7.h, z28.h, z26.h
 ; SVE-NEXT:    str z0, [sp, #19, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z0.h, z12.h[6]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    str z1, [sp, #18, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z1.h, z30.h[2]
 ; SVE-NEXT:    mov z4.h, z11.h[5]
+; SVE-NEXT:    str z7, [sp, #13, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    str z3, [sp, #17, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z3.h, z13.h[4]
 ; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
@@ -5888,7 +5886,6 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z5.h, z27.h[3]
 ; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z16.h, z6.h
-; SVE-NEXT:    ldr z6, [sp] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z16.h, z22.h, z21.h
 ; SVE-NEXT:    mov z21.h, z12.h[7]
 ; SVE-NEXT:    mov z22.h, z10.h[1]
@@ -5897,19 +5894,19 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z15.h, z5.h, z17.h
 ; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z20.h, z18.h
+; SVE-NEXT:    ldr z18, [sp] // 16-byte Folded Reload
 ; SVE-NEXT:    mov z17.h, z13.h[7]
-; SVE-NEXT:    mov z18.h, z13.h[2]
+; SVE-NEXT:    mov z5.h, z13.h[2]
 ; SVE-NEXT:    mov z20.h, z11.h[3]
-; SVE-NEXT:    mov z5.h, z13.h[1]
 ; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
 ; SVE-NEXT:    zip1 z4.h, z24.h, z7.h
 ; SVE-NEXT:    mov z7.h, z29.h[2]
 ; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.h, z6.h[1]
+; SVE-NEXT:    mov z1.h, z18.h[1]
 ; SVE-NEXT:    mov z0.h, z23.h[1]
-; SVE-NEXT:    zip1 z20.h, z20.h, z18.h
-; SVE-NEXT:    mov z18.d, z6.d
+; SVE-NEXT:    zip1 z20.h, z20.h, z5.h
+; SVE-NEXT:    mov z5.h, z13.h[1]
 ; SVE-NEXT:    zip1 z14.s, z2.s, z16.s
 ; SVE-NEXT:    mov z16.h, z10.h[7]
 ; SVE-NEXT:    mov z2.h, z12.h[2]
@@ -5933,14 +5930,14 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    str z1, [sp, #6, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z1.h, z22.h, z11.h
 ; SVE-NEXT:    mov z22.h, z10.h[4]
-; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z11.h, z8.h[5]
+; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z10.h, z10.h[3]
 ; SVE-NEXT:    mov z8.h, z8.h[4]
 ; SVE-NEXT:    mov z0.h, z9.h[3]
 ; SVE-NEXT:    mov z9.h, z9.h[2]
 ; SVE-NEXT:    str z1, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.h, z6.h[7]
+; SVE-NEXT:    mov z1.h, z18.h[7]
 ; SVE-NEXT:    mov z3.h, z27.h[1]
 ; SVE-NEXT:    zip1 z22.h, z11.h, z22.h
 ; SVE-NEXT:    mov z11.h, z25.h[7]
@@ -6865,7 +6862,7 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    ldp q24, q8, [x0, #144]
 ; SVE-NEXT:    ldr q12, [x0, #96]
 ; SVE-NEXT:    mov z26.h, z13.h[5]
-; SVE-NEXT:    ldp q29, q5, [x0, #112]
+; SVE-NEXT:    ldp q29, q7, [x0, #112]
 ; SVE-NEXT:    mov z0.h, z11.h[1]
 ; SVE-NEXT:    mov z1.h, z10.h[2]
 ; SVE-NEXT:    mov z28.h, z11.h[6]
@@ -6873,10 +6870,10 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z3.h, z24.h[4]
 ; SVE-NEXT:    mov z22.h, z24.h[1]
 ; SVE-NEXT:    ldp q23, q9, [x0, #64]
-; SVE-NEXT:    mov z4.h, z5.h[5]
+; SVE-NEXT:    mov z4.h, z7.h[5]
 ; SVE-NEXT:    mov z6.h, z29.h[6]
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    mov z7.d, z5.d
+; SVE-NEXT:    mov z14.h, z7.h[2]
 ; SVE-NEXT:    ldp q25, q30, [x0, #32]
 ; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
 ; SVE-NEXT:    mov z16.h, z9.h[1]
@@ -6889,40 +6886,39 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z2.h, z25.h[4]
 ; SVE-NEXT:    mov z4.h, z27.h[6]
 ; SVE-NEXT:    mov z6.h, z11.h[7]
-; SVE-NEXT:    mov z14.h, z7.h[2]
+; SVE-NEXT:    mov z15.h, z29.h[3]
 ; SVE-NEXT:    str z3, [sp, #23, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z3.h, z19.h[5]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z16.h
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
 ; SVE-NEXT:    mov z2.h, z24.h[3]
 ; SVE-NEXT:    mov z16.h, z8.h[1]
-; SVE-NEXT:    mov z15.h, z29.h[3]
-; SVE-NEXT:    str z5, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    str z7, [sp] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z17.h, z9.h[6]
+; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
 ; SVE-NEXT:    str z0, [sp, #22, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z0.h, z13.h[6]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    str z1, [sp, #21, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z1.h, z8.h[2]
 ; SVE-NEXT:    mov z4.h, z29.h[5]
-; SVE-NEXT:    zip1 z7.h, z28.h, z26.h
-; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
 ; SVE-NEXT:    mov z20.h, z30.h[1]
+; SVE-NEXT:    mov z21.h, z25.h[2]
+; SVE-NEXT:    mov z18.h, z19.h[2]
 ; SVE-NEXT:    str z3, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.h, z5.h[4]
+; SVE-NEXT:    mov z3.h, z7.h[4]
 ; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
 ; SVE-NEXT:    mov z6.h, z9.h[7]
 ; SVE-NEXT:    mov z2.h, z25.h[3]
-; SVE-NEXT:    mov z21.h, z25.h[2]
-; SVE-NEXT:    str z7, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z18.h, z19.h[2]
+; SVE-NEXT:    zip1 z7.h, z28.h, z26.h
 ; SVE-NEXT:    str z0, [sp, #19, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z0.h, z12.h[6]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    str z1, [sp, #18, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z1.h, z30.h[2]
 ; SVE-NEXT:    mov z4.h, z11.h[5]
+; SVE-NEXT:    str z7, [sp, #13, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    str z3, [sp, #17, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z3.h, z13.h[4]
 ; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
@@ -6965,7 +6961,6 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z5.h, z27.h[3]
 ; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z16.h, z6.h
-; SVE-NEXT:    ldr z6, [sp] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z16.h, z22.h, z21.h
 ; SVE-NEXT:    mov z21.h, z12.h[7]
 ; SVE-NEXT:    mov z22.h, z10.h[1]
@@ -6974,16 +6969,16 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z15.h, z5.h, z18.h
 ; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z20.h, z17.h
-; SVE-NEXT:    mov z17.h, z13.h[7]
+; SVE-NEXT:    ldr z17, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    mov z5.h, z13.h[7]
 ; SVE-NEXT:    mov z18.h, z13.h[2]
 ; SVE-NEXT:    mov z20.h, z11.h[3]
-; SVE-NEXT:    mov z5.h, z13.h[1]
 ; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
 ; SVE-NEXT:    zip1 z4.h, z25.h, z7.h
 ; SVE-NEXT:    mov z7.h, z29.h[2]
 ; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.h, z6.h[1]
+; SVE-NEXT:    mov z1.h, z17.h[1]
 ; SVE-NEXT:    mov z0.h, z23.h[1]
 ; SVE-NEXT:    zip1 z20.h, z20.h, z18.h
 ; SVE-NEXT:    mov z18.h, z11.h[2]
@@ -6991,33 +6986,33 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z16.h, z10.h[7]
 ; SVE-NEXT:    mov z2.h, z12.h[2]
 ; SVE-NEXT:    zip1 z31.h, z7.h, z1.h
-; SVE-NEXT:    zip1 z1.h, z13.h, z17.h
+; SVE-NEXT:    zip1 z1.h, z13.h, z5.h
 ; SVE-NEXT:    zip1 z28.s, z3.s, z4.s
 ; SVE-NEXT:    zip1 z0.h, z0.h, z9.h
+; SVE-NEXT:    mov z5.h, z13.h[1]
 ; SVE-NEXT:    mov z13.h, z24.h[6]
-; SVE-NEXT:    mov z17.d, z6.d
 ; SVE-NEXT:    mov z3.h, z23.h[7]
 ; SVE-NEXT:    mov z4.h, z25.h[1]
-; SVE-NEXT:    zip1 z7.h, z18.h, z5.h
 ; SVE-NEXT:    str z1, [sp, #7, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z1.h, z12.h, z21.h
 ; SVE-NEXT:    mov z12.h, z12.h[1]
 ; SVE-NEXT:    str z0, [sp, #4, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.h, z10.h, z16.h
+; SVE-NEXT:    zip1 z7.h, z18.h, z5.h
 ; SVE-NEXT:    zip1 z26.h, z23.h, z3.h
 ; SVE-NEXT:    zip1 z5.h, z4.h, z30.h
 ; SVE-NEXT:    mov z4.h, z29.h[1]
 ; SVE-NEXT:    str z1, [sp, #6, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z1.h, z22.h, z11.h
 ; SVE-NEXT:    mov z22.h, z10.h[4]
-; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z11.h, z8.h[5]
+; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z10.h, z10.h[3]
 ; SVE-NEXT:    mov z8.h, z8.h[4]
 ; SVE-NEXT:    mov z0.h, z9.h[3]
 ; SVE-NEXT:    mov z9.h, z9.h[2]
 ; SVE-NEXT:    str z1, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.h, z6.h[7]
+; SVE-NEXT:    mov z1.h, z17.h[7]
 ; SVE-NEXT:    mov z3.h, z27.h[1]
 ; SVE-NEXT:    zip1 z22.h, z11.h, z22.h
 ; SVE-NEXT:    mov z11.h, z24.h[7]

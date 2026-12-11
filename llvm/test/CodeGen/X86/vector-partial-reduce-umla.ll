@@ -449,7 +449,6 @@ define <16 x i32> @partial_reduce_umla_i8_v16i32(<16 x i32> %acc, <64 x i8> %a, 
 ; SSE42-NEXT:    pmaddwd %xmm4, %xmm6
 ; SSE42-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm4
 ; SSE42-NEXT:    paddd %xmm15, %xmm6
-; SSE42-NEXT:    movdqa %xmm10, %xmm0
 ; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm15 = xmm10[0],zero,zero,zero,xmm10[1],zero,zero,zero,xmm10[2],zero,zero,zero,xmm10[3],zero,zero,zero
 ; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm1 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
 ; SSE42-NEXT:    pmaddwd %xmm15, %xmm1
@@ -460,15 +459,15 @@ define <16 x i32> @partial_reduce_umla_i8_v16i32(<16 x i32> %acc, <64 x i8> %a, 
 ; SSE42-NEXT:    pmaddwd %xmm15, %xmm8
 ; SSE42-NEXT:    pshufd {{.*#+}} xmm15 = xmm10[2,3,2,3]
 ; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm15 = xmm15[0],zero,zero,zero,xmm15[1],zero,zero,zero,xmm15[2],zero,zero,zero,xmm15[3],zero,zero,zero
-; SSE42-NEXT:    pshufd {{.*#+}} xmm10 = xmm4[2,3,2,3]
-; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm10 = xmm10[0],zero,zero,zero,xmm10[1],zero,zero,zero,xmm10[2],zero,zero,zero,xmm10[3],zero,zero,zero
-; SSE42-NEXT:    pmaddwd %xmm15, %xmm10
-; SSE42-NEXT:    pshufd {{.*#+}} xmm15 = xmm0[3,3,3,3]
+; SSE42-NEXT:    pshufd {{.*#+}} xmm0 = xmm4[2,3,2,3]
+; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero
+; SSE42-NEXT:    pmaddwd %xmm15, %xmm0
+; SSE42-NEXT:    pshufd {{.*#+}} xmm15 = xmm10[3,3,3,3]
 ; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm15 = xmm15[0],zero,zero,zero,xmm15[1],zero,zero,zero,xmm15[2],zero,zero,zero,xmm15[3],zero,zero,zero
 ; SSE42-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[3,3,3,3]
-; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
-; SSE42-NEXT:    pmaddwd %xmm15, %xmm4
-; SSE42-NEXT:    paddd %xmm10, %xmm4
+; SSE42-NEXT:    pmovzxbd {{.*#+}} xmm10 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
+; SSE42-NEXT:    pmaddwd %xmm15, %xmm10
+; SSE42-NEXT:    paddd %xmm0, %xmm10
 ; SSE42-NEXT:    paddd {{[-0-9]+}}(%r{{[sb]}}p), %xmm2 # 16-byte Folded Reload
 ; SSE42-NEXT:    paddd {{[-0-9]+}}(%r{{[sb]}}p), %xmm2 # 16-byte Folded Reload
 ; SSE42-NEXT:    paddd %xmm9, %xmm2
@@ -478,11 +477,10 @@ define <16 x i32> @partial_reduce_umla_i8_v16i32(<16 x i32> %acc, <64 x i8> %a, 
 ; SSE42-NEXT:    paddd %xmm13, %xmm7
 ; SSE42-NEXT:    paddd %xmm14, %xmm7
 ; SSE42-NEXT:    paddd %xmm6, %xmm7
-; SSE42-NEXT:    movdqa {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
-; SSE42-NEXT:    paddd %xmm1, %xmm0
-; SSE42-NEXT:    paddd %xmm8, %xmm0
-; SSE42-NEXT:    paddd %xmm4, %xmm0
-; SSE42-NEXT:    movdqa %xmm0, %xmm4
+; SSE42-NEXT:    movdqa {{[-0-9]+}}(%r{{[sb]}}p), %xmm4 # 16-byte Reload
+; SSE42-NEXT:    paddd %xmm1, %xmm4
+; SSE42-NEXT:    paddd %xmm8, %xmm4
+; SSE42-NEXT:    paddd %xmm10, %xmm4
 ; SSE42-NEXT:    movdqa %xmm2, %xmm0
 ; SSE42-NEXT:    movdqa %xmm3, %xmm1
 ; SSE42-NEXT:    movdqa %xmm7, %xmm2

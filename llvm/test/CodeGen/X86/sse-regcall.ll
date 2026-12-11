@@ -204,18 +204,17 @@ define x86_regcallcc i32 @testi32_inp(i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a
 ; WIN32-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; WIN32-NEXT:    leal (%edx,%edi), %ecx
 ; WIN32-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; WIN32-NEXT:    movl %edx, %ecx
-; WIN32-NEXT:    subl %edi, %ecx
+; WIN32-NEXT:    subl %edi, %edx
 ; WIN32-NEXT:    movl %eax, %edi
 ; WIN32-NEXT:    subl %esi, %edi
-; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; WIN32-NEXT:    subl {{[0-9]+}}(%esp), %edx
-; WIN32-NEXT:    imull %edi, %edx
+; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; WIN32-NEXT:    subl {{[0-9]+}}(%esp), %ecx
+; WIN32-NEXT:    imull %edi, %ecx
 ; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; WIN32-NEXT:    movl %esi, %edi
 ; WIN32-NEXT:    subl {{[0-9]+}}(%esp), %edi
-; WIN32-NEXT:    imull %ecx, %edi
-; WIN32-NEXT:    addl %edx, %edi
+; WIN32-NEXT:    imull %edx, %edi
+; WIN32-NEXT:    addl %ecx, %edi
 ; WIN32-NEXT:    movl {{[0-9]+}}(%esp), %ebp
 ; WIN32-NEXT:    movl (%esp), %ebx # 4-byte Reload
 ; WIN32-NEXT:    subl %ebp, %ebx

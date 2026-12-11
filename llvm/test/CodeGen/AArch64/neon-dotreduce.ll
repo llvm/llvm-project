@@ -4776,11 +4776,11 @@ define i32 @test_sdot_v33i8_double(<33 x i8> %a, <33 x i8> %b, <33 x i8> %c, <33
 ; CHECK-GI-NEXT:    fmov s11, w8
 ; CHECK-GI-NEXT:    smov w11, v13.h[6]
 ; CHECK-GI-NEXT:    smov w8, v0.h[6]
-; CHECK-GI-NEXT:    mov v1.s[1], wzr
-; CHECK-GI-NEXT:    mov v6.s[2], wzr
+; CHECK-GI-NEXT:    add v24.4s, v24.4s, v25.4s
+; CHECK-GI-NEXT:    add v25.4s, v26.4s, v27.4s
+; CHECK-GI-NEXT:    ldr q27, [sp] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov v8.s[2], w10
 ; CHECK-GI-NEXT:    smov w10, v13.h[3]
-; CHECK-GI-NEXT:    mov v18.s[2], wzr
 ; CHECK-GI-NEXT:    mov v10.s[1], w9
 ; CHECK-GI-NEXT:    smov w9, v0.h[2]
 ; CHECK-GI-NEXT:    mov v11.s[1], w12
@@ -4797,14 +4797,14 @@ define i32 @test_sdot_v33i8_double(<33 x i8> %a, <33 x i8> %b, <33 x i8> %c, <33
 ; CHECK-GI-NEXT:    smov w9, v14.h[5]
 ; CHECK-GI-NEXT:    mov v11.s[2], w8
 ; CHECK-GI-NEXT:    smov w8, v0.h[7]
-; CHECK-GI-NEXT:    ldr q0, [sp] // 16-byte Reload
 ; CHECK-GI-NEXT:    fmov s12, w13
+; CHECK-GI-NEXT:    smov w13, v14.h[2]
 ; CHECK-GI-NEXT:    fmov s13, w14
 ; CHECK-GI-NEXT:    mov v9.s[3], w12
 ; CHECK-GI-NEXT:    ldr w12, [sp, #288]
-; CHECK-GI-NEXT:    mov v0.s[1], wzr
-; CHECK-GI-NEXT:    smov w13, v14.h[2]
-; CHECK-GI-NEXT:    mov v2.s[2], wzr
+; CHECK-GI-NEXT:    mov v1.s[1], wzr
+; CHECK-GI-NEXT:    mov v27.s[1], wzr
+; CHECK-GI-NEXT:    mov v6.s[2], wzr
 ; CHECK-GI-NEXT:    sxtb w12, w12
 ; CHECK-GI-NEXT:    mov v12.s[1], w11
 ; CHECK-GI-NEXT:    ldr w11, [sp, #552]
@@ -4815,30 +4815,30 @@ define i32 @test_sdot_v33i8_double(<33 x i8> %a, <33 x i8> %b, <33 x i8> %c, <33
 ; CHECK-GI-NEXT:    sxtb w11, w11
 ; CHECK-GI-NEXT:    mov v11.s[3], w8
 ; CHECK-GI-NEXT:    ldr w8, [sp, #1080]
+; CHECK-GI-NEXT:    mov v18.s[2], wzr
+; CHECK-GI-NEXT:    mov v2.s[2], wzr
+; CHECK-GI-NEXT:    sxtb w9, w9
 ; CHECK-GI-NEXT:    mov v5.s[2], wzr
 ; CHECK-GI-NEXT:    mov v4.s[2], wzr
-; CHECK-GI-NEXT:    sxtb w9, w9
-; CHECK-GI-NEXT:    mov v17.s[2], wzr
-; CHECK-GI-NEXT:    mov v20.s[2], wzr
 ; CHECK-GI-NEXT:    sxtb w8, w8
 ; CHECK-GI-NEXT:    mov v13.s[2], w10
 ; CHECK-GI-NEXT:    mul w10, w12, w11
+; CHECK-GI-NEXT:    mov v17.s[2], wzr
+; CHECK-GI-NEXT:    mov v20.s[2], wzr
 ; CHECK-GI-NEXT:    mov v21.s[2], wzr
+; CHECK-GI-NEXT:    mul w8, w9, w8
 ; CHECK-GI-NEXT:    mov v3.s[2], wzr
 ; CHECK-GI-NEXT:    mov v16.s[2], wzr
-; CHECK-GI-NEXT:    mul w8, w9, w8
 ; CHECK-GI-NEXT:    mov v7.s[2], wzr
 ; CHECK-GI-NEXT:    mov v19.s[2], wzr
-; CHECK-GI-NEXT:    mov v0.s[2], wzr
 ; CHECK-GI-NEXT:    add v15.4s, v22.4s, v23.4s
 ; CHECK-GI-NEXT:    fmov s23, w10
 ; CHECK-GI-NEXT:    mov v12.s[2], w13
 ; CHECK-GI-NEXT:    smov w9, v14.h[3]
-; CHECK-GI-NEXT:    mov v1.s[2], wzr
 ; CHECK-GI-NEXT:    fmov s22, w8
 ; CHECK-GI-NEXT:    smov w8, v14.h[7]
-; CHECK-GI-NEXT:    add v24.4s, v24.4s, v25.4s
-; CHECK-GI-NEXT:    add v25.4s, v26.4s, v27.4s
+; CHECK-GI-NEXT:    mov v1.s[2], wzr
+; CHECK-GI-NEXT:    mov v27.s[2], wzr
 ; CHECK-GI-NEXT:    mov v6.s[3], wzr
 ; CHECK-GI-NEXT:    mov v18.s[3], wzr
 ; CHECK-GI-NEXT:    mov v2.s[3], wzr
@@ -4847,7 +4847,6 @@ define i32 @test_sdot_v33i8_double(<33 x i8> %a, <33 x i8> %b, <33 x i8> %c, <33
 ; CHECK-GI-NEXT:    mov v17.s[3], wzr
 ; CHECK-GI-NEXT:    mov v20.s[3], wzr
 ; CHECK-GI-NEXT:    mov v21.s[3], wzr
-; CHECK-GI-NEXT:    mov v27.16b, v0.16b
 ; CHECK-GI-NEXT:    mov v3.s[3], wzr
 ; CHECK-GI-NEXT:    mov v16.s[3], wzr
 ; CHECK-GI-NEXT:    mov v7.s[3], wzr
@@ -4868,15 +4867,15 @@ define i32 @test_sdot_v33i8_double(<33 x i8> %a, <33 x i8> %b, <33 x i8> %c, <33
 ; CHECK-GI-NEXT:    mov v22.s[2], wzr
 ; CHECK-GI-NEXT:    add v26.4s, v28.4s, v29.4s
 ; CHECK-GI-NEXT:    add v0.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    add v7.4s, v10.4s, v11.4s
+; CHECK-GI-NEXT:    ldp d11, d10, [sp, #48] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v1.4s, v2.4s, v4.4s
 ; CHECK-GI-NEXT:    add v2.4s, v30.4s, v31.4s
 ; CHECK-GI-NEXT:    add v4.4s, v8.4s, v9.4s
-; CHECK-GI-NEXT:    ldp d9, d8, [sp, #64] // 16-byte Folded Reload
-; CHECK-GI-NEXT:    add v7.4s, v10.4s, v11.4s
-; CHECK-GI-NEXT:    ldp d11, d10, [sp, #48] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v16.4s, v12.4s, v13.4s
-; CHECK-GI-NEXT:    ldp d13, d12, [sp, #32] // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp d9, d8, [sp, #64] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v5.4s, v27.4s, v5.4s
+; CHECK-GI-NEXT:    ldp d13, d12, [sp, #32] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v3.4s, v3.4s, v6.4s
 ; CHECK-GI-NEXT:    mov v23.s[3], wzr
 ; CHECK-GI-NEXT:    mov v22.s[3], wzr
@@ -7195,7 +7194,7 @@ define i32 @test_usdot_v64i8_double(<64 x i8> %a, <64 x i8> %b, <64 x i8> %c, <6
 ; CHECK-GI-NEXT:    ushll v25.8h, v2.8b, #0
 ; CHECK-GI-NEXT:    smull v31.4s, v0.4h, v4.4h
 ; CHECK-GI-NEXT:    ldp q18, q19, [sp, #272]
-; CHECK-GI-NEXT:    smull v30.4s, v22.4h, v24.4h
+; CHECK-GI-NEXT:    smull v15.4s, v22.4h, v24.4h
 ; CHECK-GI-NEXT:    ushll2 v2.8h, v2.16b, #0
 ; CHECK-GI-NEXT:    ushll v27.8h, v3.8b, #0
 ; CHECK-GI-NEXT:    smull v8.4s, v23.4h, v26.4h
@@ -7206,28 +7205,28 @@ define i32 @test_usdot_v64i8_double(<64 x i8> %a, <64 x i8> %b, <64 x i8> %c, <6
 ; CHECK-GI-NEXT:    smlal2 v31.4s, v0.8h, v4.8h
 ; CHECK-GI-NEXT:    ldp q20, q21, [sp, #304]
 ; CHECK-GI-NEXT:    sshll2 v6.8h, v6.16b, #0
-; CHECK-GI-NEXT:    smlal2 v30.4s, v22.8h, v24.8h
 ; CHECK-GI-NEXT:    stp q27, q2, [sp] // 32-byte Folded Spill
+; CHECK-GI-NEXT:    smlal2 v15.4s, v22.8h, v24.8h
 ; CHECK-GI-NEXT:    smlal2 v8.4s, v23.8h, v26.8h
 ; CHECK-GI-NEXT:    stp q25, q29, [sp, #48] // 32-byte Folded Spill
-; CHECK-GI-NEXT:    ushll2 v3.8h, v3.16b, #0
-; CHECK-GI-NEXT:    smlal2 v9.4s, v1.8h, v5.8h
-; CHECK-GI-NEXT:    sshll2 v7.8h, v7.16b, #0
 ; CHECK-GI-NEXT:    smull v12.4s, v25.4h, v28.4h
+; CHECK-GI-NEXT:    smlal2 v9.4s, v1.8h, v5.8h
 ; CHECK-GI-NEXT:    smull v14.4s, v27.4h, v29.4h
+; CHECK-GI-NEXT:    ushll2 v29.8h, v16.16b, #0
 ; CHECK-GI-NEXT:    stp q28, q31, [sp, #112] // 32-byte Folded Spill
 ; CHECK-GI-NEXT:    ushll v28.8h, v16.8b, #0
-; CHECK-GI-NEXT:    ushll2 v29.8h, v16.16b, #0
-; CHECK-GI-NEXT:    str q30, [sp, #144] // 16-byte Spill
 ; CHECK-GI-NEXT:    ushll v25.8h, v17.8b, #0
 ; CHECK-GI-NEXT:    ushll2 v27.8h, v17.16b, #0
-; CHECK-GI-NEXT:    stp q6, q8, [sp, #80] // 32-byte Folded Spill
-; CHECK-GI-NEXT:    ldr q8, [sp, #112] // 16-byte Reload
+; CHECK-GI-NEXT:    str q15, [sp, #144] // 16-byte Spill
 ; CHECK-GI-NEXT:    ushll v16.8h, v18.8b, #0
 ; CHECK-GI-NEXT:    ushll2 v17.8h, v18.16b, #0
-; CHECK-GI-NEXT:    str q9, [sp, #32] // 16-byte Spill
+; CHECK-GI-NEXT:    stp q6, q8, [sp, #80] // 32-byte Folded Spill
+; CHECK-GI-NEXT:    ldr q8, [sp, #112] // 16-byte Reload
 ; CHECK-GI-NEXT:    sshll v24.8h, v10.8b, #0
 ; CHECK-GI-NEXT:    sshll2 v26.8h, v10.16b, #0
+; CHECK-GI-NEXT:    str q9, [sp, #32] // 16-byte Spill
+; CHECK-GI-NEXT:    ushll2 v30.8h, v3.16b, #0
+; CHECK-GI-NEXT:    sshll2 v7.8h, v7.16b, #0
 ; CHECK-GI-NEXT:    ldr q9, [sp, #48] // 16-byte Reload
 ; CHECK-GI-NEXT:    ushll v18.8h, v19.8b, #0
 ; CHECK-GI-NEXT:    ushll2 v19.8h, v19.16b, #0
@@ -7238,10 +7237,9 @@ define i32 @test_usdot_v64i8_double(<64 x i8> %a, <64 x i8> %b, <64 x i8> %c, <6
 ; CHECK-GI-NEXT:    sshll v10.8h, v11.8b, #0
 ; CHECK-GI-NEXT:    sshll2 v11.8h, v11.16b, #0
 ; CHECK-GI-NEXT:    smull v13.4s, v2.4h, v6.4h
-; CHECK-GI-NEXT:    smull v15.4s, v3.4h, v7.4h
-; CHECK-GI-NEXT:    mov v30.16b, v3.16b
 ; CHECK-GI-NEXT:    smull v3.4s, v16.4h, v24.4h
 ; CHECK-GI-NEXT:    smull v2.4s, v17.4h, v26.4h
+; CHECK-GI-NEXT:    smull v15.4s, v30.4h, v7.4h
 ; CHECK-GI-NEXT:    mov v31.16b, v7.16b
 ; CHECK-GI-NEXT:    smull v7.4s, v28.4h, v22.4h
 ; CHECK-GI-NEXT:    smull v6.4s, v29.4h, v20.4h
@@ -7255,29 +7253,29 @@ define i32 @test_usdot_v64i8_double(<64 x i8> %a, <64 x i8> %b, <64 x i8> %c, <6
 ; CHECK-GI-NEXT:    smlal2 v3.4s, v16.8h, v24.8h
 ; CHECK-GI-NEXT:    smlal2 v2.4s, v17.8h, v26.8h
 ; CHECK-GI-NEXT:    ldp q17, q16, [sp, #128] // 32-byte Folded Reload
+; CHECK-GI-NEXT:    smlal2 v15.4s, v30.8h, v31.8h
 ; CHECK-GI-NEXT:    smlal2 v13.4s, v9.8h, v8.8h
 ; CHECK-GI-NEXT:    ldr q8, [sp, #64] // 16-byte Reload
 ; CHECK-GI-NEXT:    ldr q9, [sp] // 16-byte Reload
-; CHECK-GI-NEXT:    smlal2 v15.4s, v30.8h, v31.8h
 ; CHECK-GI-NEXT:    smlal2 v7.4s, v28.8h, v22.8h
 ; CHECK-GI-NEXT:    smlal2 v6.4s, v29.8h, v20.8h
+; CHECK-GI-NEXT:    smlal2 v5.4s, v25.8h, v23.8h
 ; CHECK-GI-NEXT:    smlal2 v14.4s, v9.8h, v8.8h
 ; CHECK-GI-NEXT:    ldp d9, d8, [sp, #208] // 16-byte Folded Reload
-; CHECK-GI-NEXT:    smlal2 v5.4s, v25.8h, v23.8h
 ; CHECK-GI-NEXT:    smlal2 v4.4s, v27.8h, v21.8h
 ; CHECK-GI-NEXT:    smlal2 v1.4s, v18.8h, v10.8h
 ; CHECK-GI-NEXT:    ldr q18, [sp, #32] // 16-byte Reload
 ; CHECK-GI-NEXT:    smlal2 v0.4s, v19.8h, v11.8h
+; CHECK-GI-NEXT:    ldp d11, d10, [sp, #192] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v16.4s, v16.4s, v17.4s
 ; CHECK-GI-NEXT:    ldr q17, [sp, #96] // 16-byte Reload
-; CHECK-GI-NEXT:    ldp d11, d10, [sp, #192] // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add v6.4s, v7.4s, v6.4s
 ; CHECK-GI-NEXT:    add v19.4s, v14.4s, v15.4s
 ; CHECK-GI-NEXT:    ldp d15, d14, [sp, #160] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v17.4s, v17.4s, v18.4s
 ; CHECK-GI-NEXT:    add v18.4s, v12.4s, v13.4s
-; CHECK-GI-NEXT:    add v6.4s, v7.4s, v6.4s
-; CHECK-GI-NEXT:    ldp d13, d12, [sp, #176] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v4.4s, v5.4s, v4.4s
+; CHECK-GI-NEXT:    ldp d13, d12, [sp, #176] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    add v2.4s, v3.4s, v2.4s
 ; CHECK-GI-NEXT:    add v0.4s, v1.4s, v0.4s
 ; CHECK-GI-NEXT:    add v1.4s, v16.4s, v17.4s
