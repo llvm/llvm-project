@@ -377,7 +377,6 @@ private:
   friend class Module;
 
   // For DbgMarkerTable.
-  friend class BasicBlock;
   friend class Instruction;
   friend class LLVMContextImpl;
 

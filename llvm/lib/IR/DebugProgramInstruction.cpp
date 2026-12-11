@@ -665,13 +665,13 @@ void DbgMarker::removeMarker() {
     BasicBlock::iterator NextIt = std::next(Owner->getIterator());
     if (NextIt == getParent()->end()) {
       getParent()->setTrailingDbgRecords(this);
+      Owner->clearDbgMarker();
       MarkedInstr = nullptr;
     } else {
       NextIt->takeDbgMarker(*Owner);
       MarkedInstr = &*NextIt;
     }
   }
-  Owner->clearDbgMarker();
 }
 
 void DbgMarker::removeFromParent() {

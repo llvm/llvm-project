@@ -68,8 +68,6 @@ private:
   friend class Function;
   /// Per-function unique number.
   unsigned Number = ~0u;
-  /// Index of the trailing DbgMarker in LLVMContextImpl::DbgMarkers, or 0.
-  unsigned TrailingDbgMarkerIndex = 0;
 
   friend class BlockAddress;
   friend class SymbolTableListTraits<BasicBlock>;
@@ -107,11 +105,7 @@ public:
   /// Fetch the collection of DbgRecords that "trail" after the last instruction
   /// of this block, see \ref setTrailingDbgRecords. If there are none, returns
   /// nullptr.
-  DbgMarker *getTrailingDbgRecords() {
-    return TrailingDbgMarkerIndex
-               ? getType()->getContext().DbgMarkerTable[TrailingDbgMarkerIndex]
-               : nullptr;
-  }
+  LLVM_ABI DbgMarker *getTrailingDbgRecords();
 
   /// Delete any trailing DbgRecords at the end of this block, see
   /// \ref setTrailingDbgRecords.

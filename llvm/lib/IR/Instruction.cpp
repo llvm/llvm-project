@@ -336,8 +336,9 @@ void Instruction::setDbgMarker(DbgMarker &M) {
 }
 
 void Instruction::clearDbgMarker() {
-  if (DbgMarkerIndex)
-    getContext().pImpl->removeDbgMarker(std::exchange(DbgMarkerIndex, 0));
+  assert(DbgMarkerIndex && "instruction has no marker");
+  getContext().pImpl->removeDbgMarker(DbgMarkerIndex);
+  DbgMarkerIndex = 0;
 }
 
 bool Instruction::comesBefore(const Instruction *Other) const {
