@@ -226,9 +226,14 @@ static int analyzeLoadFromClobberingWrite(Type *LoadTy, Value *LoadPtr,
       StoreOffset + int64_t(StoreSize) < LoadOffset + int64_t(LoadSize))
     return -1;
 
+  // Callers carry the offset as an int; give up if it does not fit.
+  int64_t Offset = LoadOffset - StoreOffset;
+  if (Offset > std::numeric_limits<int>::max())
+    return -1;
+
   // Okay, we can do this transformation.  Return the number of bytes into the
   // store that the load is.
-  return LoadOffset - StoreOffset;
+  return Offset;
 }
 
 /// This function is called when we have a

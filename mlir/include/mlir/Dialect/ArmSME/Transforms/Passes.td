@@ -12,6 +12,11 @@
 include "mlir/Pass/PassBase.td"
 include "mlir/IR/EnumAttr.td"
 
+class ArmSMEPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::arm_sme";
+}
+
 def ArmStreamingMode : I32EnumAttr<"ArmStreamingMode", "Armv9 Streaming SVE mode",
     [
       I32EnumAttrCase<"Disabled", 0, "disabled">,
@@ -59,7 +64,7 @@ def ArmZaMode : I32EnumAttr<"ArmZaMode", "Armv9 ZA storage mode",
 }
 
 def EnableArmStreaming
-    : Pass<"enable-arm-streaming", "mlir::func::FuncOp"> {
+    : ArmSMEPass<"enable-arm-streaming", "mlir::func::FuncOp"> {
   let summary = "Enable Armv9 Streaming SVE mode";
   let description = [{
     Enables the Armv9 Streaming SVE mode [1] for func.func ops by annotating
@@ -129,7 +134,7 @@ def EnableArmStreaming
 }
 
 def TestTileAllocation
-    : Pass<"test-arm-sme-tile-allocation", "mlir::func::FuncOp"> {
+    : ArmSMEPass<"test-arm-sme-tile-allocation", "mlir::func::FuncOp"> {
   let summary = "Tests SME 'virtual tile' allocation";
   let description = [{
     This pass does tile allocation for SME "virtual tiles". It is run at the
@@ -150,7 +155,7 @@ def TestTileAllocation
 }
 
 def OuterProductFusion
-    : Pass<"arm-sme-outer-product-fusion", "mlir::func::FuncOp"> {
+    : ArmSMEPass<"arm-sme-outer-product-fusion", "mlir::func::FuncOp"> {
   let summary = "Fuse 'arm_sme.outerproduct' operations into 2-way or 4-way widening variants";
   let description = [{
     This pass fuses 'arm_sme.outerproduct' operations that are chained via the
@@ -184,7 +189,7 @@ def OuterProductFusion
 }
 
 def VectorLegalization
-  : Pass<"arm-sme-vector-legalization", "mlir::ModuleOp"> {
+  : ArmSMEPass<"arm-sme-vector-legalization", "mlir::ModuleOp"> {
   let summary = "Legalize vectors for ArmSME";
   let description = [{
     This pass legalizes vector operations so that they can be lowered to ArmSME.

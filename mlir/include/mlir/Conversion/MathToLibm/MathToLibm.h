@@ -14,15 +14,16 @@
 namespace mlir {
 template <typename T>
 class OperationPass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMATHTOLIBMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate the given list with patterns that convert from Math to Libm calls.
 /// If log1pBenefit is present, use it instead of benefit for the Log1p op.
 void populateMathToLibmConversionPatterns(RewritePatternSet &patterns,
                                           PatternBenefit benefit = 1);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_MATHTOLIBM_MATHTOLIBM_H_

@@ -2111,11 +2111,14 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::MULHS,     MVT::i32, Expand);
   setOperationAction(ISD::MUL,       MVT::i32, Expand);
 
-  // V7 has no multiply and divide instructions.
-  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
+  // V7 has no multiply and divide instructions, but SPARClite and SPARClet
+  // have the multiply ones.
+  if (Subtarget->useSoftMulDiv() || !Subtarget->hasMul()) {
     // .umul works for both signed and unsigned
     setOperationAction(ISD::SMUL_LOHI, MVT::i32, Expand);
     setOperationAction(ISD::UMUL_LOHI, MVT::i32, Expand);
+  }
+  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
     setOperationAction(ISD::SDIV, MVT::i32, Expand);
     setOperationAction(ISD::UDIV, MVT::i32, Expand);
   }

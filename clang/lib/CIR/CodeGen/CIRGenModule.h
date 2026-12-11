@@ -783,6 +783,9 @@ public:
   void setGVProperties(mlir::Operation *op, const NamedDecl *d) const;
   void setGVPropertiesAux(mlir::Operation *op, const NamedDecl *d) const;
 
+  /// Apply -fsymbol-partition to a global value, if one was requested.
+  void setPartition(mlir::Operation *op) const;
+
   /// Set TLS mode for the given operation based on the given variable
   /// declaration. If `isExtendingDecl` is true, then the operation is a
   /// temporary whose lifetime is extended by the variable declared by `d`.

@@ -47225,15 +47225,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     // contains poison/undef.
     // TODO: type size mismatch handling.
     auto *LD = cast<MemIntrinsicSDNode>(Op);
-    if (const Constant *Cst = getTargetConstantFromBasePtr(LD->getBasePtr())) {
-      // TODO: expose isGuaranteedNotToBeUndefOrPoison(UndefPoisonKind)
-      if (includesPoison(Kind) && includesUndef(Kind))
-        return ::isGuaranteedNotToBeUndefOrPoison(Cst);
-      if (includesPoison(Kind))
-        return ::isGuaranteedNotToBePoison(Cst);
-      assert(includesUndef(Kind) && "UndefOnly expected");
-      return ::isGuaranteedNotToBeUndef(Cst);
-    }
+    if (const Constant *Cst = getTargetConstantFromBasePtr(LD->getBasePtr()))
+      return ::isGuaranteedNotToBeUndefOrPoison(Cst, Kind);
     break;
   }
   }
@@ -58228,8 +58221,7 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
         Subtarget.hasSSSE3()) {
       unsigned NumElts = SrcVT.getVectorNumElements();
       SmallVector<int, 32> ReverseMask(NumElts);
-      for (unsigned I = 0; I != NumElts; ++I)
-        ReverseMask[I] = (NumElts - 1) - I;
+      std::iota(ReverseMask.rbegin(), ReverseMask.rend(), 0);
       SDValue Rev =
           DAG.getVectorShuffle(SrcVT, SDLoc(N), Src, Src, ReverseMask);
       return DAG.getBitcast(VT, Rev);

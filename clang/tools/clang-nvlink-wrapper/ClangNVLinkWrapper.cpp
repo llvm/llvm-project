@@ -670,7 +670,7 @@ getInput(const cl::LibraryOptionsContext &LibraryOptions, const ArgList &Args) {
             "s");
         if (!TempFileOrErr)
           reportError(TempFileOrErr.takeError());
-        TempFile = Args.MakeArgString(*TempFileOrErr);
+        TempFile = *TempFileOrErr;
       }
       if (std::error_code EC = sys::fs::openFileForWrite(TempFile, FD))
         reportError(errorCodeToError(EC));

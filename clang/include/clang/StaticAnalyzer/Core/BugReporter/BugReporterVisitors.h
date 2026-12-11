@@ -706,6 +706,11 @@ class NoStoreFuncVisitor final : public NoStateChangeFuncVisitor {
   const SourceManager &SM;
   const PrintingPolicy &PP;
 
+  /// The value of \c RegionOfInterest in the last call exit node that
+  /// \c wasModifiedBeforeCallExit was queried with.
+  const ExplodedNode *LastCallExitBeginN = nullptr;
+  SVal ValueAtLastCallExitBegin;
+
   /// Recursion limit for dereferencing fields when looking for the
   /// region of interest.
   /// The limit of two indicates that we will dereference fields only once.

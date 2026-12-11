@@ -23,6 +23,8 @@ struct OneShotBufferizationOptions;
 
 /// Maps from symbol table to its corresponding dealloc helper function.
 using DeallocHelperMap = llvm::DenseMap<Operation *, func::FuncOp>;
+} // namespace bufferization
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Passes
@@ -31,6 +33,8 @@ using DeallocHelperMap = llvm::DenseMap<Operation *, func::FuncOp>;
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace bufferization {
 /// Adds the conversion pattern of the `bufferization.dealloc` operation to the
 /// given pattern set for use in other transformation passes. Each buffer is
 /// freed by the operation that the `buildDealloc` of the operation named
@@ -199,6 +203,8 @@ LogicalResult dropEquivalentBufferResults(
 /// Only buffers smaller with `isSmallAlloc(alloc) == true` are promoted.
 std::unique_ptr<Pass>
 createPromoteBuffersToStackPass(std::function<bool(Value)> isSmallAlloc);
+} // namespace bufferization
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -207,8 +213,5 @@ createPromoteBuffersToStackPass(std::function<bool(Value)> isSmallAlloc);
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-
-} // namespace bufferization
-} // namespace mlir
 
 #endif // MLIR_DIALECT_BUFFERIZATION_TRANSFORMS_PASSES_H

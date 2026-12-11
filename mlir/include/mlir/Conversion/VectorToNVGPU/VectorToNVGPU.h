@@ -16,10 +16,12 @@ namespace mlir {
 class MLIRContext;
 class Pass;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTVECTORTONVGPUPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate patterns that prepare vector operations for lowering to
 /// `nvgpu.mma.sync` operations.
 void populatePrepareVectorToNVMMAPatterns(RewritePatternSet &patterns);

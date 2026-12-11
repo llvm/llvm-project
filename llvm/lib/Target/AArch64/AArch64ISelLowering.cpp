@@ -2370,9 +2370,14 @@ void AArch64TargetLowering::addTypeForNEON(MVT VT) {
   setVectorInterleaveAction({ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
                             {3, 4}, VT, Custom);
   if (Subtarget->isLittleEndian() &&
-      (VT.getScalarSizeInBits() == 8 || VT.getScalarSizeInBits() == 16))
+      (VT.getScalarSizeInBits() == 8 || VT.getScalarSizeInBits() == 16)) {
     setVectorInterleaveAction(
         {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {5, 7}, VT, Custom);
+    if (VT.is64BitVector())
+      setVectorInterleaveAction(
+          {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {6, 8}, VT,
+          Custom);
+  }
   setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
   // NEON has no 64-bit multiply to form the byte indices.
   if (VT.getScalarSizeInBits() < 64)
@@ -36141,9 +36146,10 @@ static SDValue lowerPredicateInterleaveWithPackedVectors(SDValue Op,
 static SDValue lowerInterleaveWithTBL(SDValue Op, SelectionDAG &DAG,
                                       const AArch64Subtarget &Subtarget) {
   unsigned Factor = Op->getNumOperands();
-  if (Factor != 5 && Factor != 7)
-    return SDValue();
   EVT VT = Op.getValueType();
+  if (Factor < 5 || Factor > 8 ||
+      ((Factor == 6 || Factor == 8) && !VT.is64BitVector()))
+    return SDValue();
   if (!Subtarget.isNeonAvailable() || !Subtarget.isLittleEndian() ||
       (!VT.is64BitVector() && !VT.is128BitVector()) ||
       (VT.getScalarSizeInBits() != 8 && VT.getScalarSizeInBits() != 16))
@@ -36175,21 +36181,19 @@ static SDValue lowerInterleaveWithTBL(SDValue Op, SelectionDAG &DAG,
   static constexpr Intrinsic::ID TbxIDs[] = {
       Intrinsic::aarch64_neon_tbx1, Intrinsic::aarch64_neon_tbx2,
       Intrinsic::aarch64_neon_tbx3, Intrinsic::aarch64_neon_tbx4};
-  SmallVector<int, 16> ElementsMask;
-  if (IsInterleave)
-    ElementsMask = createInterleaveMask(NumElements, Factor);
+  // Deinterleaving transposes the elements with the dimensions reversed.
+  SmallVector<int, 16> ElementsMask =
+      IsInterleave ? createInterleaveMask(NumElements, Factor)
+                   : createInterleaveMask(Factor, NumElements);
   // For 64-bit types, gather two adjacent results with one 128-bit lookup.
-  unsigned ResultsPerLookup = IsInterleave && VT.is64BitVector() ? 2 : 1;
+  unsigned ResultsPerLookup = VT.is64BitVector() ? 2 : 1;
   SmallVector<SDValue> Results;
   for (unsigned Result = 0; Result < Factor; Result += ResultsPerLookup) {
     unsigned NumResults = std::min(ResultsPerLookup, Factor - Result);
     MVT LookupVT = NumResults == 2 ? MVT::v16i8 : ByteVT;
-    if (!IsInterleave)
-      ElementsMask = createStrideMask(Result, Factor, NumElements);
-    ArrayRef<int> ResultElementsMask = ElementsMask;
-    if (IsInterleave)
-      ResultElementsMask = ResultElementsMask.slice(Result * NumElements,
-                                                    NumResults * NumElements);
+    ArrayRef<int> ResultElementsMask =
+        ArrayRef(ElementsMask)
+            .slice(Result * NumElements, NumResults * NumElements);
     SmallVector<unsigned, 16> Indices;
     // Expand element shuffle indices into byte indices for TBL.
     for (int ElementMask : ResultElementsMask)
