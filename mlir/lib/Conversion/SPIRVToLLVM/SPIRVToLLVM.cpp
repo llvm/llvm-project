@@ -2921,25 +2921,20 @@ public:
       newFuncOp.setMemoryEffectsAttr(LLVM::MemoryEffectsAttr::get(
           funcOp.getContext(), info, info, info, info, info, info));
     };
-    switch (funcOp.getFunctionControl()) {
-    case spirv::FunctionControl::Inline:
-      newFuncOp.setAlwaysInline(true);
-      break;
-    case spirv::FunctionControl::DontInline:
-      newFuncOp.setNoInline(true);
-      break;
-    case spirv::FunctionControl::Pure:
-      setMemoryEffects(LLVM::ModRefInfo::Ref);
-      break;
-    case spirv::FunctionControl::Const:
-      setMemoryEffects(LLVM::ModRefInfo::NoModRef);
-      break;
-
-    // Default: if `spirv::FunctionControl::None`, then no attributes are
-    // needed.
-    default:
-      break;
+    spirv::FunctionControl control = funcOp.getFunctionControl();
+    bool isInline =
+        spirv::bitEnumContainsAny(control, spirv::FunctionControl::Inline);
+    bool isDontInline =
+        spirv::bitEnumContainsAny(control, spirv::FunctionControl::DontInline);
+    // LLVM rejects alwaysinline together with noinline.
+    if (isInline != isDontInline) {
+      newFuncOp.setAlwaysInline(isInline);
+      newFuncOp.setNoInline(isDontInline);
     }
+    if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Const))
+      setMemoryEffects(LLVM::ModRefInfo::NoModRef);
+    else if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Pure))
+      setMemoryEffects(LLVM::ModRefInfo::Ref);
 
     rewriter.inlineRegionBefore(funcOp.getBody(), newFuncOp.getBody(),
                                 newFuncOp.end());

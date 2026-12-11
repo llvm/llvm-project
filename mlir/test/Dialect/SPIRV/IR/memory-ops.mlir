@@ -935,6 +935,43 @@ func.func @ptr_not_equal_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.PtrDiff
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @ptr_diff
+func.func @ptr_diff(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> i32 {
+  // CHECK: spirv.PtrDiff %{{.*}}, %{{.*}} : !spirv.ptr<f32, CrossWorkgroup> -> i32
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i32
+  return %0 : i32
+}
+
+// -----
+
+func.func @ptr_diff_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<i32, CrossWorkgroup>) -> i64 {
+  // expected-error @+1 {{failed to verify that all of {operand1, operand2} have same type}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<i32, CrossWorkgroup>) -> i64
+  return %0 : i64
+}
+
+// -----
+
+func.func @ptr_diff_non_ptr(%arg0: i64, %arg1: i64) -> i64 {
+  // expected-error @+1 {{operand #0 must be any SPIR-V pointer type}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (i64, i64) -> i64
+  return %0 : i64
+}
+
+// -----
+
+func.func @ptr_diff_non_integer(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> f32 {
+  // expected-error @+1 {{result #0 must be 8/16/32/64-bit integer}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<f32, CrossWorkgroup>) -> f32
+  return %0 : f32
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.ArrayLength
 //===----------------------------------------------------------------------===//
 
