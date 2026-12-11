@@ -403,12 +403,16 @@ bool MergeFunctions::doFunctionalCheck(std::vector<WeakTrackingVH> &Worklist) {
 }
 #endif
 
-/// Check whether \p F has an intrinsic which references
-/// distinct metadata as an operand. The most common
-/// instance of this would be CFI checks for function-local types.
-static bool hasDistinctMetadataIntrinsic(const Function &F) {
+/// Check whether \p F has an instruction that must not be merged: a call
+/// marked `nomerge`, or an intrinsic which references distinct metadata as an
+/// operand, most commonly a CFI check for a function-local type.
+static bool hasUnmergeableInstruction(const Function &F) {
   for (const BasicBlock &BB : F) {
     for (const Instruction &I : BB) {
+      const auto *CB = dyn_cast<CallBase>(&I);
+      if (CB && CB->cannotMerge())
+        return true;
+
       if (!isa<IntrinsicInst>(&I))
         continue;
 
@@ -429,8 +433,7 @@ static bool isEligibleForMerging(Function &F) {
   // llvm.speculative.load, so they can neither become thunks nor be called.
   return !F.isDeclaration() && !F.hasAvailableExternallyLinkage() &&
          !F.hasFnAttribute(Attribute::NoIPA) &&
-         !F.hasFnAttribute("oracle-function") &&
-         !hasDistinctMetadataIntrinsic(F);
+         !F.hasFnAttribute("oracle-function") && !hasUnmergeableInstruction(F);
 }
 
 inline Function *asPtr(Function *Fn) { return Fn; }
