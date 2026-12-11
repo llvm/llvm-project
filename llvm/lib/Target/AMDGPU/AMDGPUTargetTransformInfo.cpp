@@ -35,6 +35,12 @@ using namespace llvm;
 
 #define DEBUG_TYPE "AMDGPUtti"
 
+static cl::opt<bool> SinkDSOffsets(
+    "amdgpu-sink-ds-offsets", cl::Hidden, cl::init(true),
+    cl::desc("Sink wave shuffle and ds_(b)permute index computations whose "
+             "constant offset folds into the DS instruction into the block of "
+             "the DS instruction"));
+
 static bool dependsOnLocalPhi(const Loop *L, const Value *Cond,
                               unsigned Depth = 0) {
   const Instruction *I = dyn_cast<Instruction>(Cond);
@@ -1849,6 +1855,21 @@ InstructionCost GCNTTIImpl::getShuffleCost(
                                SubTp);
 }
 
+/// Whether \p Op, the lane index of a wave shuffle (\p Scale = 4: it is
+/// multiplied by 4 for ds_bpermute) or the byte address of a
+/// ds_bpermute/ds_permute (\p Scale = 1), is a value plus a constant that
+/// selection folds into the 16-bit DS offset when both are in the same block.
+static bool isFoldableDSPermuteIndex(Value *Op, unsigned Scale) {
+  using namespace PatternMatch;
+  const APInt *C;
+  if (!match(Op, m_CombineOr(m_Add(m_Value(), m_APInt(C)),
+                             m_DisjointOr(m_Value(), m_APInt(C)))))
+    return false;
+  // A negative constant (an unsigned compare sees a large value) does not fit
+  // the unsigned offset.
+  return C->ule(UINT16_MAX / Scale);
+}
+
 /// Whether it is profitable to sink the operands of an
 /// Instruction I to the basic block of I.
 /// This helps using several modifiers (like abs and neg) more often.
@@ -1865,6 +1886,32 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
     const Instruction *FMul = getFusedFMul(*TLI, I->getType(), I);
     if (FMul && FMul->getParent() != I->getParent())
       Ops.push_back(&I->getOperandUse(I->getOperand(0) == FMul ? 0 : 1));
+  }
+
+  // ds_bpermute/ds_permute fold a constant offset from their address, which
+  // selection only sees in the same block. Sink an index computed as
+  // "value + constant" so that the constant folds instead of the whole index
+  // occupying a VGPR, e.g. across a loop that LICM hoisted it out of.
+  if (SinkDSOffsets) {
+    if (auto *II = dyn_cast<IntrinsicInst>(I)) {
+      switch (II->getIntrinsicID()) {
+      case Intrinsic::amdgcn_wave_shuffle:
+        // Lowered to ds_bpermute with the lane index times 4 as the address,
+        // unless the wave64 lowering through permlane64 is needed.
+        if (ST->supportsWaveWideBPermute() &&
+            isFoldableDSPermuteIndex(II->getArgOperand(1), 4))
+          Ops.push_back(&II->getArgOperandUse(1));
+        break;
+      case Intrinsic::amdgcn_ds_bpermute:
+      case Intrinsic::amdgcn_ds_permute:
+      case Intrinsic::amdgcn_ds_bpermute_fi_b32:
+        if (isFoldableDSPermuteIndex(II->getArgOperand(0), 1))
+          Ops.push_back(&II->getArgOperandUse(0));
+        break;
+      default:
+        break;
+      }
+    }
   }
 
   for (auto &Op : I->operands()) {
