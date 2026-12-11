@@ -2073,9 +2073,24 @@ static Value *getAdjustedPtr(IRBuilderTy &IRB, const DataLayout &DL, Value *Ptr,
                                                  NamePrefix + "sroa_cast");
 }
 
-/// Compute the adjusted alignment for a load or store from an offset.
-static Align getAdjustedAlignment(Instruction *I, uint64_t Offset) {
-  return commonAlignment(getLoadStoreAlignment(I), Offset);
+/// Compute the adjusted alignment for a load, store, or memory transfer from an
+/// offset.
+static Align getAdjustedAlignment(Instruction *I, uint64_t Offset,
+                                  bool UseSource = true) {
+  Align A;
+  if (auto *MTI = dyn_cast<MemTransferInst>(I))
+    A = (UseSource ? MTI->getSourceAlign() : MTI->getDestAlign()).valueOrOne();
+  else
+    A = getLoadStoreAlignment(I);
+  return commonAlignment(A, Offset);
+}
+
+/// Get the address space for a load, store, or memory transfer.
+static unsigned getAddressSpace(Instruction *I, bool UseSource = true) {
+  if (auto *MTI = dyn_cast<MemTransferInst>(I))
+    return UseSource ? MTI->getSourceAddressSpace()
+                     : MTI->getDestAddressSpace();
+  return getLoadStoreAddressSpace(I);
 }
 
 /// Test whether we can convert a value from the old to the new type.
@@ -5030,16 +5045,8 @@ public:
   LoadInst *createLoad(Value *BasePtr, Iterator &It, Instruction *SplitI) {
     Type *PartTy = Type::getIntNTy(SplitI->getContext(), It.getSize() * 8);
     Type *PartPtrTy = BasePtr->getType();
-    unsigned AS;
-    Align AdjustedAlign;
-    if (auto *MTI = dyn_cast<MemTransferInst>(SplitI)) {
-      AS = MTI->getSourceAddressSpace();
-      AdjustedAlign =
-          commonAlignment(MTI->getSourceAlign().valueOrOne(), It.getOffset());
-    } else {
-      AS = getLoadStoreAddressSpace(SplitI);
-      AdjustedAlign = getAdjustedAlignment(SplitI, It.getOffset());
-    }
+    unsigned AS = getAddressSpace(SplitI, true);
+    Align AdjustedAlign = getAdjustedAlignment(SplitI, It.getOffset(), true);
     LoadInst *PLoad = IRB.CreateAlignedLoad(
         PartTy,
         getAdjustedPtr(IRB, DL, BasePtr,
@@ -5055,16 +5062,8 @@ public:
   StoreInst *createStore(Value *StoreVal, Value *BasePtr, Iterator &It,
                          Instruction *SplitI) {
     Type *PartPtrTy = BasePtr->getType();
-    unsigned AS;
-    Align AdjustedAlign;
-    if (auto *MTI = dyn_cast<MemTransferInst>(SplitI)) {
-      AS = MTI->getDestAddressSpace();
-      AdjustedAlign =
-          commonAlignment(MTI->getDestAlign().valueOrOne(), It.getOffset());
-    } else {
-      AS = getLoadStoreAddressSpace(SplitI);
-      AdjustedAlign = getAdjustedAlignment(SplitI, It.getOffset());
-    }
+    unsigned AS = getAddressSpace(SplitI, false);
+    Align AdjustedAlign = getAdjustedAlignment(SplitI, It.getOffset(), false);
     StoreInst *PStore = IRB.CreateAlignedStore(
         StoreVal,
         getAdjustedPtr(IRB, DL, BasePtr,
