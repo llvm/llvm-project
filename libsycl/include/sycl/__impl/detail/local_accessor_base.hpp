@@ -105,9 +105,8 @@ public:
 #ifdef __SYCL_DEVICE_ONLY__
     // The work-group local memory block allocated for the kernel invocation,
     // its size is ol_kernel_launch_size_args_t::DynSharedMemory.
-    unsigned char _LIBSYCL_LOCAL_AS *Block =
-        __builtin_sycl_dynamic_local_memory();
-    (bindOne(Accs, Block), ...);
+    extern unsigned char [[clang::sycl_local]] DynLocalMemory[];
+    (bindOne(Accs, DynLocalMemory), ...);
 #endif
   }
 
