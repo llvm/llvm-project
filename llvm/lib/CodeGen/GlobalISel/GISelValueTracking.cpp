@@ -1779,13 +1779,13 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Known = KnownFPClass::applyOutputDenormalMode(Known, Mode);
     break;
   }
+  case TargetOpcode::G_INTRINSIC_TRUNC:
   case TargetOpcode::G_FFLOOR:
   case TargetOpcode::G_FCEIL:
-  case TargetOpcode::G_FRINT:
-  case TargetOpcode::G_FNEARBYINT:
   case TargetOpcode::G_INTRINSIC_ROUND:
   case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
-  case TargetOpcode::G_INTRINSIC_TRUNC: {
+  case TargetOpcode::G_FRINT:
+  case TargetOpcode::G_FNEARBYINT: {
     Register Val = MI.getOperand(1).getReg();
     KnownFPClass KnownSrc;
     FPClassTest InterestedSrcs = InterestedClasses;
@@ -1807,14 +1807,34 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
 
+    RoundingMode RM;
     switch (Opcode) {
     case TargetOpcode::G_INTRINSIC_TRUNC:
-      Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
+      RM = RoundingMode::TowardZero;
       break;
     case TargetOpcode::G_FFLOOR:
-      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
+      RM = RoundingMode::TowardNegative;
       break;
     case TargetOpcode::G_FCEIL:
+      RM = RoundingMode::TowardPositive;
+      break;
+    case TargetOpcode::G_INTRINSIC_ROUND:
+      RM = RoundingMode::NearestTiesToAway;
+      break;
+    default:
+      // roundeven, rint, and nearbyint in the default environment.
+      RM = RoundingMode::NearestTiesToEven;
+      break;
+    }
+
+    switch (RM) {
+    case RoundingMode::TowardZero:
+      Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
+      break;
+    case RoundingMode::TowardNegative:
+      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
+      break;
+    case RoundingMode::TowardPositive:
       Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
       break;
     default:
