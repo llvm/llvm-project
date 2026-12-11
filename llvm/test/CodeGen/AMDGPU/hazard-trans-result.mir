@@ -5,8 +5,8 @@
 
 # trans-result-hazard: a TRANS result must be followed by 3 TRANS and then
 # 5 VALU instructions, or by s_wait_alu depctr_va_vdst(0), before it is read.
-# If the 3 TRANS are there, the hazard recognizer adds the missing VALU as
-# V_NOPs. Otherwise it adds the wait.
+# The 3 TRANS must come directly after the producer. If they do, the hazard
+# recognizer adds the missing VALU as V_NOPs. Otherwise it adds the wait.
 
 # The reader comes right after the producer: wait before it.
 ---
@@ -83,13 +83,13 @@ body: |
     S_ENDPGM 0, implicit $vgpr2
 ...
 
-# VALU before the third TRANS do not count: the reader needs 2 V_NOPs.
+# A VALU before the third TRANS breaks the sequence: the reader needs the wait.
 ---
-name: valu_before_trans_not_counted
+name: valu_breaks_trans
 body: |
   bb.0:
     liveins: $vgpr0
-    ; WAR-LABEL: name: valu_before_trans_not_counted
+    ; WAR-LABEL: name: valu_breaks_trans
     ; WAR: liveins: $vgpr0
     ; WAR-NEXT: {{  $}}
     ; WAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
@@ -101,12 +101,13 @@ body: |
     ; WAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
     ; WAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
     ; WAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
-    ; WAR-NEXT: V_NOP_e32 implicit $exec
-    ; WAR-NEXT: V_NOP_e32 implicit $exec
+    ; WAR-NEXT: $vgpr25 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr26 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
     ; WAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
     ; WAR-NEXT: S_ENDPGM 0, implicit $vgpr2
     ;
-    ; NOWAR-LABEL: name: valu_before_trans_not_counted
+    ; NOWAR-LABEL: name: valu_breaks_trans
     ; NOWAR: liveins: $vgpr0
     ; NOWAR-NEXT: {{  $}}
     ; NOWAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
@@ -118,6 +119,8 @@ body: |
     ; NOWAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
     ; NOWAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
     ; NOWAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr25 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr26 = V_MOV_B32_e32 0, implicit $exec
     ; NOWAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
     ; NOWAR-NEXT: S_ENDPGM 0, implicit $vgpr2
     $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
@@ -129,8 +132,114 @@ body: |
     $vgpr22 = V_MOV_B32_e32 0, implicit $exec
     $vgpr23 = V_MOV_B32_e32 0, implicit $exec
     $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr25 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr26 = V_MOV_B32_e32 0, implicit $exec
     $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
     S_ENDPGM 0, implicit $vgpr2
+...
+
+# An SALU before the third TRANS breaks the sequence too.
+---
+name: salu_breaks_trans
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; WAR-LABEL: name: salu_breaks_trans
+    ; WAR: liveins: $vgpr0
+    ; WAR-NEXT: {{  $}}
+    ; WAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $sgpr0 = S_MOV_B32 0
+    ; WAR-NEXT: $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; WAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; WAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $sgpr0
+    ;
+    ; NOWAR-LABEL: name: salu_breaks_trans
+    ; NOWAR: liveins: $vgpr0
+    ; NOWAR-NEXT: {{  $}}
+    ; NOWAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $sgpr0 = S_MOV_B32 0
+    ; NOWAR-NEXT: $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; NOWAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $sgpr0
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $sgpr0 = S_MOV_B32 0
+    $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr22 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr23 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2, implicit $sgpr0
+...
+
+# A pseudo-scalar TRANS writes an SGPR, so it is not one of the 3 TRANS.
+---
+name: pseudo_scalar_trans_breaks
+body: |
+  bb.0:
+    liveins: $vgpr0, $sgpr10
+    ; WAR-LABEL: name: pseudo_scalar_trans_breaks
+    ; WAR: liveins: $vgpr0, $sgpr10
+    ; WAR-NEXT: {{  $}}
+    ; WAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $sgpr4 = V_S_EXP_F32_e64 0, $sgpr10, 0, 0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; WAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; WAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $sgpr4
+    ;
+    ; NOWAR-LABEL: name: pseudo_scalar_trans_breaks
+    ; NOWAR: liveins: $vgpr0, $sgpr10
+    ; NOWAR-NEXT: {{  $}}
+    ; NOWAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $sgpr4 = V_S_EXP_F32_e64 0, $sgpr10, 0, 0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; NOWAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $sgpr4
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $sgpr4 = V_S_EXP_F32_e64 0, $sgpr10, 0, 0, implicit $mode, implicit $exec
+    $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr22 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr23 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr24 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2, implicit $sgpr4
 ...
 
 # One TRANS after the producer is not enough: the reader needs the wait.

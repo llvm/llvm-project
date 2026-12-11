@@ -2625,10 +2625,10 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
 // instruction. After the TRANS, 3 TRANS with a VGPR result of at most 32 bits
 // and then 5 VALU, or a va_vdst(0) wait, must come before any access of its
 // result. Walk forward from the producer to its first access. If the 3 TRANS
-// are there, add the missing VALU as V_NOPs. Otherwise insert the wait. The
-// V_NOPs are cheaper: the wait stalls until every VALU before it completes. A
-// walk ends at the latest after 3 more TRANS and 5 VALU, so each instruction
-// is visited by only a few walks. The fix goes after MI, so the driver still
+// come directly after the producer, add the missing VALU as V_NOPs.
+// Otherwise insert the wait. The V_NOPs are cheaper: the wait stalls until
+// every VALU before it completes. A walk also ends at a wait, or once the 3
+// TRANS and 5 VALU are complete. The fix goes after MI, so the driver still
 // checks it for the other hazards when it gets there.
 bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
   // The padding: TRANS with a VGPR result of at most 32 bits, then VALU.
@@ -2664,13 +2664,22 @@ bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
     return R && TRI.getRegSizeInBits(R, MRI) <= 32;
   };
 
+  // The 3 TRANS must come directly after the producer. Any other instruction
+  // before the third one breaks the sequence, and the producer then needs the
+  // wait. Broken is above RequiredTrans, so a broken count never changes.
+  constexpr unsigned Broken = ~0u;
+  auto StepTrans = [&](unsigned &N, bool IsTrans) {
+    if (N < RequiredTrans)
+      N = IsTrans ? N + 1 : Broken;
+  };
+
   MachineBasicBlock &MBB = *MI->getParent();
   MachineBasicBlock::iterator End = MBB.getFirstTerminator();
   MachineBasicBlock::iterator I = std::next(MI->getIterator());
   unsigned NumTrans = 0, NumVALU = 0;
 
-  // The newer TRANS producers on the way that still lack TRANS after them, with
-  // the number of TRANS after each. Where one of them is accessed, its own walk
+  // The newer TRANS producers on the way that do not have their 3 TRANS yet,
+  // with the TRANS count of each. Where one of them is accessed, its own walk
   // inserts a wait, which also resolves MI. V_NOPs for MI after that point
   // would be wasted, so MI waits there instead.
   SmallVector<std::pair<Register, unsigned>, 4> Newer;
@@ -2692,17 +2701,17 @@ bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
     }
     if (Accesses(*I))
       break;
-    if (!SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false))
-      continue;
     bool CountsAsTrans = IsSequenceTrans(*I);
     for (auto &Q : Newer)
-      Q.second += CountsAsTrans;
+      StepTrans(Q.second, CountsAsTrans);
     erase_if(Newer, [&](const auto &Q) { return Q.second == RequiredTrans; });
     if (Register R = GetTransVGPRDef(*I))
       Newer.emplace_back(R, 0);
     if (NumTrans < RequiredTrans)
-      NumTrans += CountsAsTrans;
-    else if (++NumVALU == RequiredVALU)
+      StepTrans(NumTrans, CountsAsTrans);
+    else if (NumTrans == RequiredTrans &&
+             SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false) &&
+             ++NumVALU == RequiredVALU)
       return false;
   }
 
