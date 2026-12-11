@@ -1113,6 +1113,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
+  file in an operand of a `#if` expression whose value is not used, such as the
+  right-hand side of `0 &&`, matching GCC. A file that is never used no longer
+  ends up in the dependency output. (#GH120891)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1889,6 +1893,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
   `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
   a non-zero one. (#GH246175)
+
+- Fixed a false positive in the `deadcode.DeadStores` checker where dead
+  stores to the placeholder variable `_` were reported. (#GH250237)
 
 % comment:
 % This is for the Static Analyzer.

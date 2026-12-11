@@ -36,10 +36,8 @@
 #include <mlir/Analysis/AliasAnalysis.h>
 #include <optional>
 
-namespace hlfir {
 #define GEN_PASS_DEF_OPTIMIZEDBUFFERIZATION
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "opt-bufferization"
 

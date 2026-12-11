@@ -23,6 +23,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/UndefPoison.h"
 #include <cassert>
 #include <cstdint>
 #include <optional>
@@ -819,6 +820,13 @@ isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC = nullptr,
                                  const Instruction *CtxI = nullptr,
                                  const DominatorTree *DT = nullptr,
                                  unsigned Depth = 0);
+
+/// Variant of isGuaranteedNotToBeUndefOrPoison that only checks the undef
+/// and/or poison states selected by \p Kind.
+LLVM_ABI bool isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, UndefPoisonKind Kind, AssumptionCache *AC = nullptr,
+    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
+    unsigned Depth = 0);
 
 /// Returns true if V cannot be poison, but may be undef.
 LLVM_ABI bool isGuaranteedNotToBePoison(const Value *V,

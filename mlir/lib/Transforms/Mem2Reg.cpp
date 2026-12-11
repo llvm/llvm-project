@@ -23,10 +23,8 @@
 #include "llvm/Support/DebugLog.h"
 #include "llvm/Support/GenericIteratedDominanceFrontier.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_MEM2REG
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "mem2reg"
 

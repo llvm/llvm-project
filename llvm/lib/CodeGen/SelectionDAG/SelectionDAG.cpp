@@ -6024,16 +6024,6 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
         EVT VT = Op.getValueType();
         Type *CstTy = Cst->getType();
 
-        auto IsSafe = [Kind](const Constant *C) -> bool {
-          // TODO: expose isGuaranteedNotToBeUndefOrPoison(UndefPoisonKind)
-          if (includesPoison(Kind) && includesUndef(Kind))
-            return ::isGuaranteedNotToBeUndefOrPoison(C);
-          if (includesPoison(Kind))
-            return ::isGuaranteedNotToBePoison(C);
-          assert(includesUndef(Kind) && "UndefOnly expected");
-          return ::isGuaranteedNotToBeUndef(C);
-        };
-
         // If Cst matches VT vector dimensions, then check per-element.
         if (CstTy->isVectorTy() && VT.isFixedLengthVector() &&
             VT.getSizeInBits() == CstTy->getPrimitiveSizeInBits() &&
@@ -6041,16 +6031,14 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
           for (unsigned I = 0; I != NumElts; ++I) {
             if (!DemandedElts[I])
               continue;
-            if (Constant *Elt = Cst->getAggregateElement(I)) {
-              if (IsSafe(Elt))
-                continue;
-            }
-            return false;
+            const Constant *Elt = Cst->getAggregateElement(I);
+            if (!Elt || !::isGuaranteedNotToBeUndefOrPoison(Elt, Kind))
+              return false;
           }
           return true;
         }
 
-        return IsSafe(Cst);
+        return ::isGuaranteedNotToBeUndefOrPoison(Cst, Kind);
       }
     }
     break;
