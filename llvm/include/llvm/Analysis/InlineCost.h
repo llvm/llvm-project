@@ -255,6 +255,14 @@ struct InlineParams {
 LLVM_ABI std::optional<int> getStringFnAttrAsInt(CallBase &CB,
                                                  StringRef AttrKind);
 
+/// Return true if CB is the sole call to local function Callee.
+///
+/// A linkonce_odr function marked likely_module_local counts as local too: no
+/// other module is expected to reference it, so we expect inlining the sole
+/// call to turn the original dead.
+LLVM_ABI bool isSoleCallToLocalFunction(const CallBase &CB,
+                                        const Function &Callee);
+
 /// Generate the parameters to tune the inline cost analysis based only on the
 /// commandline options.
 LLVM_ABI InlineParams getInlineParams(const LLVMContext &C);

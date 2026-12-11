@@ -73,6 +73,13 @@ std::optional<int> getStringFnAttrAsInt(Function *F, StringRef AttrKind) {
   return getStringFnAttrAsInt(F->getFnAttribute(AttrKind));
 }
 
+bool isSoleCallToLocalFunction(const CallBase &CB, const Function &Callee) {
+  bool Local = Callee.hasLocalLinkage() ||
+               (Callee.hasLinkOnceODRLinkage() &&
+                Callee.hasFnAttribute(Attribute::LikelyModuleLocal));
+  return Local && Callee.hasOneLiveUse() && &Callee == CB.getCalledFunction();
+}
+
 } // namespace llvm
 
 int llvm::InlineConstants::getInstrCost(const LLVMContext &C) {
@@ -1120,19 +1127,6 @@ public:
   bool wasDecidedByCostBenefit() const { return DecidedByCostBenefit; }
   bool wasDecidedByCostThreshold() const { return DecidedByCostThreshold; }
 };
-
-// Return true if CB is the sole call to local function Callee.
-//
-// A linkonce_odr function marked likely_module_local counts as local too: no
-// other module is expected to reference it, so we expect inlining the sole call
-// to turn the original dead.
-static bool isSoleCallToLocalFunction(const CallBase &CB,
-                                      const Function &Callee) {
-  bool Local = Callee.hasLocalLinkage() ||
-               (Callee.hasLinkOnceODRLinkage() &&
-                Callee.hasFnAttribute(Attribute::LikelyModuleLocal));
-  return Local && Callee.hasOneLiveUse() && &Callee == CB.getCalledFunction();
-}
 
 class InlineCostFeaturesAnalyzer final : public CallAnalyzer {
 private:

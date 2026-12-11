@@ -20,6 +20,8 @@
 
 namespace llvm {
 
+enum class InlinerMode { Default, OnlyMandatory, OnlySingleCall };
+
 /// The inliner pass for the new pass manager.
 ///
 /// This pass wires together the inlining utilities and the inline cost
@@ -36,9 +38,9 @@ namespace llvm {
 /// passes be composed to achieve the same end result.
 class InlinerPass : public OptionalPassInfoMixin<InlinerPass> {
 public:
-  InlinerPass(bool OnlyMandatory = false,
+  InlinerPass(InlinerMode Mode = InlinerMode::Default,
               ThinOrFullLTOPhase LTOPhase = ThinOrFullLTOPhase::None)
-      : OnlyMandatory(OnlyMandatory), LTOPhase(LTOPhase) {}
+      : Mode(Mode), LTOPhase(LTOPhase) {}
   InlinerPass(InlinerPass &&Arg) = default;
 
   LLVM_ABI PreservedAnalyses run(LazyCallGraph::SCC &C,
@@ -53,7 +55,7 @@ private:
   InlineAdvisor &getAdvisor(const ModuleAnalysisManagerCGSCCProxy::Result &MAM,
                             FunctionAnalysisManager &FAM, Module &M);
   std::unique_ptr<InlineAdvisor> OwnedAdvisor;
-  const bool OnlyMandatory;
+  const InlinerMode Mode;
   const ThinOrFullLTOPhase LTOPhase;
 };
 
