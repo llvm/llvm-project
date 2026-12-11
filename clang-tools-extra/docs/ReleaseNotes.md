@@ -233,6 +233,10 @@ infrastructure are described first, followed by tool-specific sections.
   emitting empty notes for type aliases when {option}`ModelImplicitConversions`
   is enabled.
 
+- Fixed false positives in {doc}`bugprone-exception-escape
+  <clang-tidy/checks/bugprone/exception-escape>` on deleted functions when
+  `TreatFunctionsWithoutSpecificationAsThrowing` is enabled.
+
 - Improved {doc}`bugprone-implicit-widening-of-multiplication-result
   <clang-tidy/checks/bugprone/implicit-widening-of-multiplication-result>` check
   by suggesting a wider type of the same signedness as the original operands,

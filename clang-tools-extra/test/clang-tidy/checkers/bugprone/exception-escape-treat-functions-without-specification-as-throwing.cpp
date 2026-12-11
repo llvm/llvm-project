@@ -13,6 +13,18 @@
 
 #include <string>
 
+struct DeletedMembers {
+  DeletedMembers(DeletedMembers &&) = delete;
+  DeletedMembers &operator=(DeletedMembers &&) = delete;
+  ~DeletedMembers() noexcept(false) = delete;
+};
+
+struct DeletedNothrowMembers {
+  DeletedNothrowMembers(DeletedNothrowMembers &&) noexcept = delete;
+  DeletedNothrowMembers &operator=(DeletedNothrowMembers &&) noexcept = delete;
+  ~DeletedNothrowMembers() = delete;
+};
+
 void unannotated_no_throw_body() {}
 
 void calls_unannotated() noexcept {
