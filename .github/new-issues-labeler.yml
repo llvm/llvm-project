@@ -270,7 +270,7 @@
   - '/\bWindows\b\i'
 
 'SYCL':
-  - '\bSYCL\b'
+  - '\b(libsycl|SYCL)\b'
 
 'tools:llubi':
   - '\bllubi\b'
