@@ -2245,7 +2245,6 @@ static void writeMDFunctionLocalContext(raw_ostream &Out,
   Out << ")";
 }
 
-// NOLINTBEGIN(llvm-debug-loc-*)
 static void writeDILocation(raw_ostream &Out, const DILocation *DL,
                             AsmWriterContext &WriterCtx) {
   Out << "!DILocation(";
@@ -2262,7 +2261,6 @@ static void writeDILocation(raw_ostream &Out, const DILocation *DL,
   Printer.printMetadata("irlayers", DL->getRawIRLayers());
   Out << ")";
 }
-// NOLINTEND(llvm-debug-loc-*)
 
 static void writeDILayerLoc(raw_ostream &Out, const DILayerLoc *N,
                             AsmWriterContext &WriterCtx) {
@@ -3021,7 +3019,6 @@ static void writeAsOperandInternal(raw_ostream &Out, const Metadata *MD,
     }
     int Slot = WriterCtx.Machine->getMetadataSlot(N);
     if (Slot == -1) {
-      // NOLINTNEXTLINE(llvm-debug-loc-*)
       if (const auto *Loc = dyn_cast<DILocation>(N)) {
         writeDILocation(Out, Loc, WriterCtx);
         return;
