@@ -111,6 +111,48 @@ void LoongArchDAGToDAGISel::Select(SDNode *Node) {
     ReplaceNode(Node, selectImm(CurDAG, DL, GRLenVT, Imm));
     return;
   }
+  case ISD::AND: {
+    // The bits of the mask that are known to be zero in the other operand can
+    // be set. Set the leading ones if that makes the mask cheaper, e.g. to use
+    // ADDI instead of ADDI + LU32I_D. This can't be done before the instruction
+    // selection, as the target-independent combines clear these bits.
+    SDValue N0 = Node->getOperand(0);
+    auto *C = dyn_cast<ConstantSDNode>(Node->getOperand(1));
+    if (VT != GRLenVT || !C || !C->hasOneUse())
+      break;
+    // Leave the masks for andi and bstrpick, and andn to the patterns.
+    const APInt &Mask = C->getAPIntValue();
+    if (Mask.isIntN(12) || Mask.isShiftedMask() || Mask.isNegative() ||
+        isBitwiseNot(N0))
+      break;
+    unsigned LeadingZeros = CurDAG->computeKnownBits(N0).countMinLeadingZeros();
+    APInt NewMask = Mask;
+    NewMask.setHighBits(std::min(LeadingZeros, Mask.countl_zero()));
+    if (NewMask == Mask || NewMask.isAllOnes())
+      break;
+
+    unsigned MaskIdx, MaskLen;
+    if (Subtarget->has32S() && (~NewMask).isShiftedMask(MaskIdx, MaskLen)) {
+      SDValue Ops[] = {
+          N0, CurDAG->getRegister(LoongArch::R0, GRLenVT),
+          CurDAG->getTargetConstant(MaskIdx + MaskLen - 1, DL, GRLenVT),
+          CurDAG->getTargetConstant(MaskIdx, DL, GRLenVT)};
+      ReplaceNode(Node, CurDAG->getMachineNode(Subtarget->is64Bit()
+                                                   ? LoongArch::BSTRINS_D
+                                                   : LoongArch::BSTRINS_W,
+                                               DL, GRLenVT, Ops));
+      return;
+    }
+
+    int64_t NewImm = NewMask.getSExtValue();
+    if (LoongArchMatInt::generateInstSeq(NewImm).size() >=
+        LoongArchMatInt::generateInstSeq(Mask.getSExtValue()).size())
+      break;
+    SDValue NewC(selectImm(CurDAG, DL, GRLenVT, NewImm), 0);
+    ReplaceNode(Node,
+                CurDAG->getMachineNode(LoongArch::AND, DL, GRLenVT, N0, NewC));
+    return;
+  }
   case ISD::MUL: {
     // Select (mul (bstrpick X, 31, 0), C), where C is a 32-bit unsigned
     // constant, as (MULW_D_WU X, C'). MULW_D_WU only reads the low 32 bits of
@@ -580,6 +622,66 @@ bool LoongArchDAGToDAGISel::selectVSplatUimmPow2(SDValue N,
   }
 
   return false;
+}
+
+// Match a signed clamp to [-2^imm, 2^imm - 1], with the two bounds applied in
+// either order.
+bool LoongArchDAGToDAGISel::selectVSat(SDValue N, SDValue &Src,
+                                       SDValue &SatImm) const {
+  unsigned Opc = N.getOpcode();
+  if (Opc != ISD::SMIN && Opc != ISD::SMAX)
+    return false;
+
+  SDValue Inner = N.getOperand(0);
+  if (Inner.getOpcode() != (Opc == ISD::SMIN ? ISD::SMAX : ISD::SMIN))
+    return false;
+
+  unsigned EltBitWidth = N.getScalarValueSizeInBits();
+  APInt Hi, Lo;
+  if (!selectVSplat(peekThroughBitcasts(N.getOperand(1)).getNode(), Hi,
+                    EltBitWidth) ||
+      !selectVSplat(peekThroughBitcasts(Inner.getOperand(1)).getNode(), Lo,
+                    EltBitWidth))
+    return false;
+
+  if (Opc == ISD::SMAX)
+    std::swap(Hi, Lo);
+
+  if (Hi.getBitWidth() != EltBitWidth || Lo.getBitWidth() != EltBitWidth ||
+      Lo != ~Hi)
+    return false;
+
+  // Hi may be zero, in which case the range is [-1, 0].
+  int32_t Log2 = (Hi + 1).exactLogBase2();
+  if (Log2 == -1)
+    return false;
+
+  Src = Inner.getOperand(0);
+  SatImm = CurDAG->getTargetConstant(Log2, SDLoc(N), Subtarget->getGRLenVT());
+  return true;
+}
+
+// Match an unsigned clamp to [0, 2^(imm + 1) - 1].
+bool LoongArchDAGToDAGISel::selectVSatU(SDValue N, SDValue &Src,
+                                        SDValue &SatImm) const {
+  if (N.getOpcode() != ISD::UMIN)
+    return false;
+
+  unsigned EltBitWidth = N.getScalarValueSizeInBits();
+  APInt Hi;
+  if (!selectVSplat(peekThroughBitcasts(N.getOperand(1)).getNode(), Hi,
+                    EltBitWidth) ||
+      Hi.getBitWidth() != EltBitWidth || !Hi.isMask())
+    return false;
+
+  // [X]VMINI handles small bounds, and is no slower than [X]VSAT.
+  if (Hi.isIntN(5))
+    return false;
+
+  Src = N.getOperand(0);
+  SatImm = CurDAG->getTargetConstant(Hi.countr_one() - 1, SDLoc(N),
+                                     Subtarget->getGRLenVT());
+  return true;
 }
 
 LoongArchISelDAGToDAGPass::LoongArchISelDAGToDAGPass(LoongArchTargetMachine &TM,

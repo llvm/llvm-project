@@ -9866,12 +9866,12 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
   const auto *LFT = ltrans->getAs<FunctionType>();
   const auto *RFT = rtrans->getAs<FunctionType>();
   if (!S.getLangOpts().CPlusPlus && LFT && RFT) {
-    // The invocation of IsFunctionConversion below will try to transform rtrans
-    // to obtain an exact match for ltrans. This should not fail because of
-    // mismatches in result type and parameter types, they were already checked
-    // by typesAreCompatible above. So we will recreate rtrans (or where
-    // appropriate ltrans) using the result type and parameter types from ltrans
-    // (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
+    // The invocation of ASTContext::isFunctionConversion() below will try to
+    // transform rtrans to obtain an exact match for ltrans. This should not
+    // fail because of mismatches in result type and parameter types, they were
+    // already checked by typesAreCompatible above. So we will recreate rtrans
+    // (or where appropriate ltrans) using the result type and parameter types
+    // from ltrans (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
     const auto *LFPT = dyn_cast<FunctionProtoType>(LFT);
     const auto *RFPT = dyn_cast<FunctionProtoType>(RFT);
     if (LFPT && RFPT) {
@@ -9895,7 +9895,7 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
                                                 RFT->getExtInfo());
     }
     if (!S.Context.hasSameUnqualifiedType(rtrans, ltrans) &&
-        !S.IsFunctionConversion(rtrans, ltrans))
+        !S.Context.isFunctionConversion(rtrans, ltrans))
       return AssignConvertType::IncompatibleFunctionPointer;
   }
   return ConvTy;
@@ -19270,7 +19270,8 @@ HandleImmediateInvocations(Sema &SemaRef,
   if (SemaRef.getLangOpts().CPlusPlus23 &&
       Rec.ExprContext ==
           Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
-    auto *VD = dyn_cast<VarDecl>(Rec.ManglingContextDecl);
+    // The declaration is null if the declarator was invalid.
+    auto *VD = dyn_cast_if_present<VarDecl>(Rec.ManglingContextDecl);
     if (VD && (VD->isUsableInConstantExpressions(SemaRef.Context) ||
                VD->hasConstantInitialization())) {
       // An expression or conversion is in an 'immediate function context' if it
@@ -19947,7 +19948,7 @@ MarkVarDeclODRUsed(ValueDecl *V, SourceLocation Loc, Sema &SemaRef,
                 (VarTarget == SemaCUDA::CVT_Both &&
                  Var->hasAttr<CUDADeviceAttr>() &&
                  !Var->getAttr<CUDADeviceAttr>()->isImplicit())) &&
-               !Var->hasAttr<CUDASharedAttr>() &&
+               !Var->hasAttr<CUDASharedAttr>() && !Var->isStaticLocal() &&
                (UserTarget == CUDAFunctionTarget::Host ||
                 UserTarget == CUDAFunctionTarget::HostDevice)) {
       // Record a CUDA/HIP device side variable if it is ODR-used
@@ -21261,6 +21262,14 @@ ExprResult Sema::ActOnConstantExpression(ExprResult Res) {
   // lvalue-to-rvalue conversion.  In the one case where this doesn't happen
   // (a non-type template argument), we have special handling anyway.
   return CheckLValueToRValueConversionOperand(Res.get());
+}
+
+ExprResult Sema::ActOnArrayBound(ExprResult Bound) {
+  // Wrap now, before the bound's context drops the cleanups, with the lvalue
+  // conversion inside the wrapper.
+  if (!Bound.isUsable())
+    return Bound;
+  return MaybeCreateExprWithCleanups(DefaultLvalueConversion(Bound.get()));
 }
 
 void Sema::CleanupVarDeclMarking() {
