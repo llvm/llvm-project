@@ -1719,7 +1719,7 @@ bool AMDGPUCodeGenPrepareImpl::visitSelectInst(SelectInst &I) {
   return true;
 }
 
-// sitofp ((X > 0) - (X < 0))
+// sitofp ((X > 0.0) - (X < 0.0))
 // -> select (fcmp one X, 0.0), copysign(1.0, X), +0.0
 //
 // The resulting sequence (v_bfi_b32, v_cmp_lg_f32, v_cndmask_b32) is better
@@ -1732,13 +1732,17 @@ bool AMDGPUCodeGenPrepareImpl::visitSIToFPInst(SIToFPInst &I) {
   if (!I.getType()->isFloatTy() || UA.isUniformAtDef(&I))
     return false;
 
+  // Match the canonical form of zext(Pos) - zext(Neg) in either add operand
+  // order: add(zext(Pos), sext(Neg)).
   Value *Pos, *Neg;
   if (!match(I.getOperand(0),
              m_OneUse(m_c_Add(m_OneUse(m_ZExt(m_OneUse(m_Value(Pos)))),
                               m_OneUse(m_SExt(m_OneUse(m_Value(Neg))))))))
     return false;
 
-  // Both compares must be ordered or both unordered.
+  // Pos and Neg compare X with 0.0 using (ogt, olt) or (ugt, ult). If the
+  // predicates are reversed (olt, ogt) or (ult, ugt), then negate the result
+  // of copysign.
   Value *X;
   CmpPredicate PosPred, NegPred;
   if (!match(Pos, m_FCmp(PosPred, m_Value(X), m_AnyZeroFP())) ||
