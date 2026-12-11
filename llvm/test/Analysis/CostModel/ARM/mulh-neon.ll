@@ -6,13 +6,13 @@
 
 define void @smulh() {
 ; CHECK-LABEL: 'smulh'
-; CHECK-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:5 Lat:5 SizeLat:5 for: %v8i8 = call <8 x i8> @llvm.smulh.v8i8(<8 x i8> poison, <8 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:5 Lat:5 SizeLat:5 for: %v4i16 = call <4 x i16> @llvm.smulh.v4i16(<4 x i16> poison, <4 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:9 Lat:9 SizeLat:9 for: %v2i32 = call <2 x i32> @llvm.smulh.v2i32(<2 x i32> poison, <2 x i32> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %v16i8 = call <16 x i8> @llvm.smulh.v16i8(<16 x i8> poison, <16 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %v8i16 = call <8 x i16> @llvm.smulh.v8i16(<8 x i16> poison, <8 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:8 Lat:8 SizeLat:8 for: %v4i32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> poison, <4 x i32> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:32 CodeSize:8 Lat:8 SizeLat:8 for: %v8i32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> poison, <8 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v8i8 = call <8 x i8> @llvm.smulh.v8i8(<8 x i8> poison, <8 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v4i16 = call <4 x i16> @llvm.smulh.v4i16(<4 x i16> poison, <4 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v2i32 = call <2 x i32> @llvm.smulh.v2i32(<2 x i32> poison, <2 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:176 CodeSize:80 Lat:80 SizeLat:80 for: %v16i8 = call <16 x i8> @llvm.smulh.v16i8(<16 x i8> poison, <16 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:88 CodeSize:40 Lat:40 SizeLat:40 for: %v8i16 = call <8 x i16> @llvm.smulh.v8i16(<8 x i16> poison, <8 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:40 CodeSize:16 Lat:16 SizeLat:16 for: %v4i32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> poison, <4 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:32 Lat:32 SizeLat:32 for: %v8i32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> poison, <8 x i32> poison)
 ; CHECK-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
 ;
   %v8i8 = call <8 x i8> @llvm.smulh.v8i8(<8 x i8> poison, <8 x i8> poison)
@@ -27,13 +27,13 @@ define void @smulh() {
 
 define void @umulh() {
 ; CHECK-LABEL: 'umulh'
-; CHECK-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:5 Lat:5 SizeLat:5 for: %v8i8 = call <8 x i8> @llvm.umulh.v8i8(<8 x i8> poison, <8 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:5 Lat:5 SizeLat:5 for: %v4i16 = call <4 x i16> @llvm.umulh.v4i16(<4 x i16> poison, <4 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:9 Lat:9 SizeLat:9 for: %v2i32 = call <2 x i32> @llvm.umulh.v2i32(<2 x i32> poison, <2 x i32> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %v16i8 = call <16 x i8> @llvm.umulh.v16i8(<16 x i8> poison, <16 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:5 Lat:5 SizeLat:5 for: %v8i16 = call <8 x i16> @llvm.umulh.v8i16(<8 x i16> poison, <8 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:8 Lat:8 SizeLat:8 for: %v4i32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> poison, <4 x i32> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:32 CodeSize:8 Lat:8 SizeLat:8 for: %v8i32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> poison, <8 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v8i8 = call <8 x i8> @llvm.umulh.v8i8(<8 x i8> poison, <8 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v4i16 = call <4 x i16> @llvm.umulh.v4i16(<4 x i16> poison, <4 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v2i32 = call <2 x i32> @llvm.umulh.v2i32(<2 x i32> poison, <2 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:176 CodeSize:80 Lat:80 SizeLat:80 for: %v16i8 = call <16 x i8> @llvm.umulh.v16i8(<16 x i8> poison, <16 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:88 CodeSize:40 Lat:40 SizeLat:40 for: %v8i16 = call <8 x i16> @llvm.umulh.v8i16(<8 x i16> poison, <8 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:40 CodeSize:16 Lat:16 SizeLat:16 for: %v4i32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> poison, <4 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:32 Lat:32 SizeLat:32 for: %v8i32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> poison, <8 x i32> poison)
 ; CHECK-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
 ;
   %v8i8 = call <8 x i8> @llvm.umulh.v8i8(<8 x i8> poison, <8 x i8> poison)
@@ -52,12 +52,12 @@ define void @umulh() {
 define void @smulh_small() {
 ; CHECK-LABEL: 'smulh_small'
 ; CHECK-NEXT:  Cost Model: Found costs of 1 for: %v1i32 = call <1 x i32> @llvm.smulh.v1i32(<1 x i32> poison, <1 x i32> poison)
-; CHECK-NEXT:  Cost Model: Found costs of 1 for: %v1i16 = call <1 x i16> @llvm.smulh.v1i16(<1 x i16> poison, <1 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of 1 for: %v1i8 = call <1 x i8> @llvm.smulh.v1i8(<1 x i8> poison, <1 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:4 SizeLat:4 for: %v2i16 = call <2 x i16> @llvm.smulh.v2i16(<2 x i16> poison, <2 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:4 SizeLat:4 for: %v2i8 = call <2 x i8> @llvm.smulh.v2i8(<2 x i8> poison, <2 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:4 SizeLat:4 for: %v4i8 = call <4 x i8> @llvm.smulh.v4i8(<4 x i8> poison, <4 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:72 CodeSize:9 Lat:9 SizeLat:9 for: %v3i32 = call <3 x i32> @llvm.smulh.v3i32(<3 x i32> poison, <3 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 2 for: %v1i16 = call <1 x i16> @llvm.smulh.v1i16(<1 x i16> poison, <1 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 4 for: %v1i8 = call <1 x i8> @llvm.smulh.v1i8(<1 x i8> poison, <1 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 6 for: %v2i16 = call <2 x i16> @llvm.smulh.v2i16(<2 x i16> poison, <2 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 6 for: %v2i8 = call <2 x i8> @llvm.smulh.v2i8(<2 x i8> poison, <2 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 6 for: %v4i8 = call <4 x i8> @llvm.smulh.v4i8(<4 x i8> poison, <4 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:30 CodeSize:12 Lat:12 SizeLat:12 for: %v3i32 = call <3 x i32> @llvm.smulh.v3i32(<3 x i32> poison, <3 x i32> poison)
 ; CHECK-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
 ;
   %v1i32 = call <1 x i32> @llvm.smulh.v1i32(<1 x i32> poison, <1 x i32> poison)
@@ -72,13 +72,13 @@ define void @smulh_small() {
 
 define void @umulh_small() {
 ; CHECK-LABEL: 'umulh_small'
-; CHECK-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:4 Lat:4 SizeLat:4 for: %v1i32 = call <1 x i32> @llvm.umulh.v1i32(<1 x i32> poison, <1 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 1 for: %v1i32 = call <1 x i32> @llvm.umulh.v1i32(<1 x i32> poison, <1 x i32> poison)
 ; CHECK-NEXT:  Cost Model: Found costs of 4 for: %v1i16 = call <1 x i16> @llvm.umulh.v1i16(<1 x i16> poison, <1 x i16> poison)
 ; CHECK-NEXT:  Cost Model: Found costs of 4 for: %v1i8 = call <1 x i8> @llvm.umulh.v1i8(<1 x i8> poison, <1 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:4 SizeLat:4 for: %v2i16 = call <2 x i16> @llvm.umulh.v2i16(<2 x i16> poison, <2 x i16> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:4 SizeLat:4 for: %v2i8 = call <2 x i8> @llvm.umulh.v2i8(<2 x i8> poison, <2 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:4 SizeLat:4 for: %v4i8 = call <4 x i8> @llvm.umulh.v4i8(<4 x i8> poison, <4 x i8> poison)
-; CHECK-NEXT:  Cost Model: Found costs of RThru:72 CodeSize:9 Lat:9 SizeLat:9 for: %v3i32 = call <3 x i32> @llvm.umulh.v3i32(<3 x i32> poison, <3 x i32> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 4 for: %v2i16 = call <2 x i16> @llvm.umulh.v2i16(<2 x i16> poison, <2 x i16> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 4 for: %v2i8 = call <2 x i8> @llvm.umulh.v2i8(<2 x i8> poison, <2 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of 4 for: %v4i8 = call <4 x i8> @llvm.umulh.v4i8(<4 x i8> poison, <4 x i8> poison)
+; CHECK-NEXT:  Cost Model: Found costs of RThru:30 CodeSize:12 Lat:12 SizeLat:12 for: %v3i32 = call <3 x i32> @llvm.umulh.v3i32(<3 x i32> poison, <3 x i32> poison)
 ; CHECK-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
 ;
   %v1i32 = call <1 x i32> @llvm.umulh.v1i32(<1 x i32> poison, <1 x i32> poison)
