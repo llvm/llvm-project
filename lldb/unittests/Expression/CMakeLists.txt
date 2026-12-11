@@ -1,9 +1,13 @@
+set(EXPRESSION_TESTS_PCH_OPTS)
 if ("AArch64" IN_LIST LLVM_TARGETS_TO_BUILD)
   set(LINK_COMPONENTS_AARCH AArch64)
   set(LINK_LIBS_AARCH lldbPluginABIAArch64)
+  # The test defines ARCH_AARCH64, which conflicts with the reused PCH.
+  set(EXPRESSION_TESTS_PCH_OPTS DISABLE_PCH_REUSE)
 endif()
 
 add_lldb_unittest(ExpressionTests
+  ${EXPRESSION_TESTS_PCH_OPTS}
   ClangASTSourceTest.cpp
   ClangParserTest.cpp
   ClangExpressionDeclMapTest.cpp

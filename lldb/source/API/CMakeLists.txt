@@ -40,6 +40,9 @@ add_custom_target(lldb-sbapi-dwarf-enums
 set_target_properties(lldb-sbapi-dwarf-enums PROPERTIES FOLDER "LLDB/Tablegenning")
 
 add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
+  # liblldb defines LLDB_IN_LIBLLDB, which conflicts the definitions from the PCH.
+  DISABLE_PCH_REUSE
+
   SBAddress.cpp
   SBAddressRange.cpp
   SBAddressRangeList.cpp
