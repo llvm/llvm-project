@@ -6124,7 +6124,19 @@ OpenMPIRBuilder::createCanonicalScanLoops(
     Builder.CreateBr(ContinueBlock);
     Builder.SetInsertPoint(
         ScanRedInfo->OMPBeforeScanBlock->getFirstInsertionPt());
-    return BodyGenCB(Builder.saveIP(), IV);
+    Error Err = BodyGenCB(Builder.saveIP(), IV);
+    if (ScanRedInfo->OMPScanDispatch &&
+        !ScanRedInfo->OMPScanDispatch->getParent()) {
+      Terminator->setSuccessor(0, ContinueBlock);
+      delete ScanRedInfo->OMPScanDispatch;
+      ScanRedInfo->OMPScanDispatch = nullptr;
+    }
+    if (ScanRedInfo->OMPAfterScanBlock &&
+        !ScanRedInfo->OMPAfterScanBlock->getParent()) {
+      delete ScanRedInfo->OMPAfterScanBlock;
+      ScanRedInfo->OMPAfterScanBlock = nullptr;
+    }
+    return Err;
   };
 
   const auto &&InputLoopGen = [&]() -> Error {
