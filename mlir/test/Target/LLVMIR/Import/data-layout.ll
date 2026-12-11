@@ -13,6 +13,7 @@
 ; CHECK-SAME:   f16 = dense<16> : vector<2xi64>
 ; CHECK-SAME:   f64 = dense<64> : vector<2xi64>
 ; CHECK-SAME:   f128 = dense<128> : vector<2xi64>
+; CHECK-SAME:   !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>
 ; CHECK-SAME:   "dlti.endianness" = "little"
 ; CHECK: >
 target datalayout = ""

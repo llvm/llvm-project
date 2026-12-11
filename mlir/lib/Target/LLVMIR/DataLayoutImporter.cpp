@@ -23,7 +23,7 @@ using namespace mlir::LLVM::detail;
 /// The default data layout used during the translation.
 static constexpr StringRef kDefaultDataLayout =
     "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-"
-    "f16:16:16-f64:64:64-f128:128:128";
+    "f16:16:16-f64:64:64-f128:128:128-a:0:64";
 
 FloatType mlir::LLVM::detail::getFloatType(MLIRContext *context,
                                            unsigned width) {
@@ -277,15 +277,14 @@ DataLayoutImporter::tryToEmplaceLegalIntWidthsEntry(StringRef token) {
 }
 
 DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
-  if (!dataLayoutStr.empty())
-    dataLayoutStr += "-";
-  dataLayoutStr += kDefaultDataLayout;
-
-  // Split the data layout string into tokens separated by a dash.
   SmallVector<StringRef> tokens;
-  StringRef(dataLayoutStr).split(tokens, '-');
+  if (!dataLayoutStr.empty())
+    StringRef(dataLayoutStr).split(tokens, '-');
+  size_t numExplicitTokens = tokens.size();
+  kDefaultDataLayout.split(tokens, '-');
 
-  for (StringRef token : tokens) {
+  for (size_t index = 0; index < tokens.size(); ++index) {
+    StringRef token = tokens[index];
     lastToken = token;
     FailureOr<StringRef> prefix = tryToParseAlphaPrefix(token);
     if (failed(prefix))
@@ -374,12 +373,17 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
     }
     // The empty literal struct is the layout key for all LLVM structs.
     if (*prefix == "a") {
+      auto type = LLVMStructType::getLiteral(context, {});
+      auto key = TypeAttr::get(type);
+      // The last explicit aggregate entry overrides earlier entries and the
+      // default.
+      if (index >= numExplicitTokens && typeEntries.count(key))
+        continue;
       // LLVM also accepts a zero size before the colon for compatibility.
       auto params = tryToParseAlignment(token.ltrim("0"));
       if (failed(params))
         return {};
-      auto type = LLVMStructType::getLiteral(context, {});
-      typeEntries[TypeAttr::get(type)] = DataLayoutEntryAttr::get(type, *params);
+      typeEntries[key] = DataLayoutEntryAttr::get(type, *params);
       continue;
     }
     // Parse native integer widths specifications.
