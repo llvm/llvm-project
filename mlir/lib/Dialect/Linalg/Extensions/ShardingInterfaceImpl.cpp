@@ -402,7 +402,6 @@ private:
     return dimension < splitAxes.size() && !splitAxes[dimension].empty();
   }
 };
-
 } // namespace
 
 template <typename OpType>
