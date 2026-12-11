@@ -3324,9 +3324,16 @@ static bool haveCompatibleOffsets(MemRefType t1, MemRefType t2) {
   return succeeded(res1) && succeeded(res2) && t1Offset == t2Offset;
 }
 
-/// Return true if `t1` and `t2` have equal strides (both dynamic or of same
-/// static value). Dimensions of `t1` may be dropped in `t2`; these must be
-/// marked as dropped in `droppedDims`.
+/// Return true if `t1` and `t2` have compatible strides. `t1` is the inferred
+/// strided result type of a `subview`, and `t2` is the candidate result type.
+/// Dimensions of `t1` may be dropped in `t2`; these must be marked as dropped
+/// in `droppedDims`.
+///
+/// If `t2` has an identity layout, any dynamic stride in `t2` requires the
+/// runtime stride to equal the product of the inner result dimensions. A
+/// dynamic stride in `t1` comes from the source memref and stride operands at
+/// runtime, so it may not match that product. Therefore, an identity-layout
+/// `t2` is compatible only when every result stride is static and matches `t1`.
 static bool haveCompatibleStrides(MemRefType t1, MemRefType t2,
                                   const llvm::SmallBitVector &droppedDims) {
   assert(size_t(t1.getRank()) == droppedDims.size() &&
@@ -3339,10 +3346,13 @@ static bool haveCompatibleStrides(MemRefType t1, MemRefType t2,
   auto res2 = t2.getStridesAndOffset(t2Strides, t2Offset);
   if (failed(res1) || failed(res2))
     return false;
+  bool t2IsIdentity = t2.getLayout().isIdentity();
   for (int64_t i = 0, j = 0, e = t1.getRank(); i < e; ++i) {
     if (droppedDims[i])
       continue;
     if (t1Strides[i] != t2Strides[j])
+      return false;
+    if (t2IsIdentity && ShapedType::isDynamic(t2Strides[j]))
       return false;
     ++j;
   }
