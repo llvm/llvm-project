@@ -88,9 +88,12 @@ if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
   target_link_directories(lldbStaticScriptInterpreterPython
     PUBLIC ${Python3_LIBRARY_DIRS})
 else()
+  set(python_pch_opts)
   if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API)
     if (TARGET Python3::SABIModule)
       set(python_link_libs Python3::SABIModule)
+      # Python3::SABIModule defines Py_NO_LINK_LIB.
+      set(python_pch_opts DISABLE_PCH_REUSE)
     elseif (Python3_SABI_LIBRARIES)
       # FindPython3 didn't run because the Python3_* variables were provided
       # manually (e.g. when cross compiling).
@@ -109,6 +112,7 @@ else()
     set(python_lib_dirs ${Python3_LIBRARY_DIRS})
   endif()
   add_lldb_library(lldbPluginScriptInterpreterPython PLUGIN
+    ${python_pch_opts}
     ${python_plugin_sources}
     LINK_COMPONENTS
       Support
@@ -120,9 +124,9 @@ else()
       lldbInterpreter
       lldbTarget
       lldbValueObject
-      ${python_link_libs}
       ${LLDB_LIBEDIT_LIBS}
   )
+  target_link_libraries(lldbPluginScriptInterpreterPython PRIVATE ${python_link_libs})
   target_link_directories(lldbPluginScriptInterpreterPython PUBLIC ${python_lib_dirs})
 endif()
 
