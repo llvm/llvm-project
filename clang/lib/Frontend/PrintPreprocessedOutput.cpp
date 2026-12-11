@@ -233,6 +233,7 @@ public:
                      unsigned ExtraLen=0);
   bool LineMarkersAreDisabled() const { return DisableLineMarkers; }
   void HandleNewlinesInToken(const char *TokStr, unsigned Len);
+  void WriteStringLiteral(StringRef Spelling);
 
   /// MacroDefined - This hook is called whenever a macro definition is seen.
   void MacroDefined(const Token &MacroNameTok,
@@ -840,6 +841,25 @@ void PrintPPOutputPPCallbacks::HandleWhitespaceBeforeTok(const Token &Tok,
   PrevTok = Tok;
 }
 
+void PrintPPOutputPPCallbacks::WriteStringLiteral(StringRef Spelling) {
+  if (Spelling.find_first_of("\r\n") == StringRef::npos) {
+    OS->write(Spelling.data(), Spelling.size());
+    return;
+  }
+
+  HandleNewlinesInToken(Spelling.data(), Spelling.size());
+
+  while (!Spelling.empty()) {
+    size_t Pos = Spelling.find("\r\n");
+    if (Pos == StringRef::npos) {
+      OS->write(Spelling.data(), Spelling.size());
+      break;
+    }
+    OS->write(Spelling.data(), Pos);
+    Spelling = Spelling.substr(Pos + 1);
+  }
+}
+
 void PrintPPOutputPPCallbacks::HandleNewlinesInToken(const char *TokStr,
                                                      unsigned Len) {
   unsigned NumNewlines = 0;
@@ -1044,11 +1064,18 @@ static void PrintPreprocessedTokens(Preprocessor &PP, Token &Tok,
       *Callbacks->OS << II->getName();
     } else if (Tok.isLiteral() && !Tok.needsCleaning() &&
                Tok.getLiteralData()) {
-      Callbacks->OS->write(Tok.getLiteralData(), Tok.getLength());
+      if (tok::isStringLiteral(Tok.getKind()))
+        Callbacks->WriteStringLiteral(
+            StringRef(Tok.getLiteralData(), Tok.getLength()));
+      else
+        Callbacks->OS->write(Tok.getLiteralData(), Tok.getLength());
     } else if (Tok.getLength() < std::size(Buffer)) {
       const char *TokPtr = Buffer;
       unsigned Len = PP.getSpelling(Tok, TokPtr);
-      Callbacks->OS->write(TokPtr, Len);
+      if (tok::isStringLiteral(Tok.getKind()))
+        Callbacks->WriteStringLiteral(StringRef(TokPtr, Len));
+      else
+        Callbacks->OS->write(TokPtr, Len);
 
       // Tokens that can contain embedded newlines need to adjust our current
       // line number.
