@@ -31861,8 +31861,8 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
   auto VectorizeFMACandidates = [&]() {
     R.clearReductionData();
     SmallSetVector<Instruction *, 8> Empty;
-    for (Instruction *I : make_filter_range(
-             FMACandidates, [&](Instruction *I) { return !R.isDeleted(I); }))
+    auto IsLive = [&](Instruction *I) { return !R.isDeleted(I); };
+    for (Instruction *I : make_filter_range(FMACandidates, IsLive))
       Changed |= tryToVectorize(I, R, Empty, /*AllowFMACandidates=*/true);
     assert(Empty.empty() &&
            "No new FMA candidates expected during AllowFMACandidates retry.");
