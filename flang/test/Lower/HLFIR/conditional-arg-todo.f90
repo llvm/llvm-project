@@ -15,6 +15,13 @@
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/maxloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/minloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/findloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/int.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-INT
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/max1.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-MAX1
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/cmplx.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-CMPLX
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/max-kinds.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-MAX
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/sign-kinds.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-SIGN
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/bessel-jn.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-BESSEL-JN
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/boz.f90 2>&1 | FileCheck %s --check-prefix=INTRINSIC-BOZ
 
 !--- type.f90
 subroutine test(flag, a, b)
@@ -178,3 +185,76 @@ subroutine test(flag, a, d)
   integer :: d
   print *, findloc(a, 5., (flag ? 1 : d))
 end subroutine
+
+!--- int.f90
+! Semantic analysis rewrites a reference to INT, REAL, and the like into a
+! conversion, so lowering has no handler for them. It leaves a reference that
+! has a conditional argument as it is.
+subroutine test(flag, x, y)
+  logical :: flag
+  real :: x, y
+  print *, int((flag ? x : y))
+end subroutine
+! INTRINSIC-INT: not yet implemented: conditional argument of intrinsic INT{{$}}
+
+!--- max1.f90
+! MAX1 is MAX with a conversion of the result to INTEGER.
+subroutine test(flag, x, y, z)
+  logical :: flag
+  real :: x, y, z
+  print *, max1((flag ? x : y), z)
+end subroutine
+! INTRINSIC-MAX1: not yet implemented: conditional argument of intrinsic MAX1{{$}}
+
+!--- cmplx.f90
+! CMPLX of a COMPLEX is a conversion too.
+subroutine test(flag, z, w)
+  logical :: flag
+  complex :: z, w
+  print *, cmplx((flag ? z : w), kind=8)
+end subroutine
+! INTRINSIC-CMPLX: not yet implemented: conditional argument of intrinsic CMPLX when an argument requires a type conversion
+
+!--- max-kinds.f90
+! As an extension, the arguments of MAX may have different kinds. Semantic
+! analysis converts them to the kind of the result, but not in a reference
+! that has a conditional argument.
+subroutine test(flag, x, y, d)
+  logical :: flag
+  real :: x, y
+  real(8) :: d
+  print *, max((flag ? x : y), d)
+end subroutine
+! INTRINSIC-MAX: not yet implemented: conditional argument of intrinsic MAX when an argument requires a type conversion
+
+!--- sign-kinds.f90
+! B of SIGN may have another kind than A (F2023 16.9.189). The lowering of
+! SIGN for INTEGER arguments needs both in the kind of the result.
+subroutine test(flag, i, k, l)
+  logical :: flag
+  integer :: i
+  integer(8) :: k, l
+  print *, sign(i, (flag ? k : l))
+end subroutine
+! INTRINSIC-SIGN: not yet implemented: conditional argument of intrinsic SIGN when an argument requires a type conversion
+
+!--- bessel-jn.f90
+! The order of BESSEL_JN may have any INTEGER kind (F2023 16.9.41). The
+! runtime function takes an INTEGER(4).
+subroutine test(flag, k, l, x)
+  logical :: flag
+  integer(8) :: k, l
+  real :: x
+  print *, bessel_jn((flag ? k : l), x)
+end subroutine
+! INTRINSIC-BESSEL-JN: not yet implemented: conditional argument of intrinsic BESSEL_JN when an argument requires a type conversion
+
+!--- boz.f90
+! Semantic analysis gives a BOZ literal constant the type that its dummy
+! argument needs, but not in a reference that has a conditional argument.
+subroutine test(flag, i, j, k)
+  logical :: flag
+  integer :: i, j, k
+  print *, merge_bits((flag ? i : j), z'ff', k)
+end subroutine
+! INTRINSIC-BOZ: not yet implemented: conditional argument of intrinsic MERGE_BITS when an argument requires a type conversion

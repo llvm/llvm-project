@@ -323,6 +323,21 @@ subroutine test_intrinsic(flag, x, y, r)
   ! CHECK: fir.load %[[VAR]]#0 : !fir.ref<i32>
 end subroutine
 
+! B of SIGN may have another kind than A (F2023 16.9.189). Lowering converts
+! the arguments of SIGN for REAL.
+! CHECK-LABEL: func.func @_QPtest_intrinsic_sign_kinds(
+subroutine test_intrinsic_sign_kinds(flag, x, d, e, r)
+  logical :: flag
+  real :: x, r
+  real(8) :: d, e
+
+  r = sign(x, (flag ? d : e))
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %{{.*}} uniq_name(".cond.arg") :
+  ! CHECK: %[[B:.*]] = fir.load %[[VAR]]#0 : !fir.ref<f64>
+  ! CHECK: %[[A:.*]] = fir.convert %{{.*}} : (f32) -> f64
+  ! CHECK: math.copysign %[[A]], %[[B]]
+end subroutine
+
 ! Y of CMPLX is lowered as a dynamically optional argument: an absent
 ! consequent-arg gives a zero imaginary part.
 ! CHECK-LABEL: func.func @_QPtest_intrinsic_optional(

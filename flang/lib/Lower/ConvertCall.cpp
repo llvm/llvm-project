@@ -3858,11 +3858,22 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   return result;
 }
 
+/// Does \p procRef have a conditional argument (F2023 R1526)?
+static bool hasConditionalArg(const Fortran::evaluate::ProcedureRef &procRef) {
+  return llvm::any_of(procRef.arguments(), [](const auto &arg) {
+    return arg && arg->isConditionalArg();
+  });
+}
+
 /// Stop on a reference to an intrinsic procedure whose conditional argument
 /// (F2023 R1526) lowering can't handle yet.
 static void checkConditionalArgsOfIntrinsic(
     mlir::Location loc, llvm::StringRef name,
     const Fortran::evaluate::ProcedureRef &procRef) {
+  if (!hasConditionalArg(procRef))
+    return;
+  using Fortran::common::TypeCategory;
+  using Fortran::evaluate::DynamicType;
   const Fortran::evaluate::ActualArguments &args = procRef.arguments();
   auto isConditional = [&](std::size_t index) {
     return index < args.size() && args[index] &&
@@ -3879,6 +3890,57 @@ static void checkConditionalArgsOfIntrinsic(
       isConditional(name == "findloc" ? 2 : 1) && args[0] &&
       args[0]->Rank() > 1)
     TODO(loc, "conditional argument as DIM= of MAXLOC, MINLOC or FINDLOC");
+
+  // Semantic analysis doesn't fold a reference that has a conditional
+  // argument. Folding also gives a BOZ literal constant the type that its
+  // dummy argument needs, and it converts the arguments of the functions
+  // below to the types that their lowering relies on. So such a reference
+  // can only be lowered if no argument needs a conversion.
+  // TODO: convert the arguments in lowering.
+  auto isBOZ = [](const std::optional<Fortran::evaluate::ActualArgument> &arg) {
+    const Fortran::lower::SomeExpr *expr = arg ? arg->UnwrapExpr() : nullptr;
+    return expr &&
+           std::holds_alternative<Fortran::evaluate::BOZLiteralConstant>(
+               expr->u);
+  };
+  // Does an argument have a type that \p isExpected rejects?
+  auto hasArgToConvert =
+      [&](llvm::function_ref<bool(const DynamicType &)> isExpected) {
+        return llvm::any_of(args, [&](const auto &arg) {
+          const std::optional<DynamicType> type =
+              arg ? arg->GetType() : std::nullopt;
+          return type && !isExpected(*type);
+        });
+      };
+  const std::optional<DynamicType> resultType = procRef.proc().GetType();
+  bool needsConversion = llvm::any_of(args, isBOZ);
+  if (name == "cmplx") {
+    // CMPLX of a COMPLEX becomes a conversion.
+    needsConversion |= hasArgToConvert([](const DynamicType &type) {
+      return type.category() != TypeCategory::Complex;
+    });
+  } else if (name == "bessel_jn" || name == "bessel_yn") {
+    // The orders become INTEGER(4), which the runtime functions take.
+    const DynamicType int4{TypeCategory::Integer, 4};
+    needsConversion |= hasArgToConvert([&](const DynamicType &type) {
+      return type.category() != TypeCategory::Integer ||
+             int4.IsTkCompatibleWith(type);
+    });
+  } else if (name == "dim" || name == "iand" || name == "ieor" ||
+             name == "ior" || name == "max" || name == "min" || name == "mod" ||
+             name == "modulo" ||
+             (name == "sign" && resultType &&
+              resultType->category() == TypeCategory::Integer)) {
+    // The arguments get the type and kind of the result. Their kinds may
+    // differ as an extension and, for B of SIGN, by the standard. SIGN of a
+    // REAL isn't in this list: its lowering converts the arguments.
+    needsConversion |= hasArgToConvert([&](const DynamicType &type) {
+      return resultType && resultType->IsTkCompatibleWith(type);
+    });
+  }
+  if (needsConversion)
+    TODO(loc, "conditional argument of intrinsic " + llvm::Twine(name.upper()) +
+                  " when an argument requires a type conversion");
 }
 
 static std::optional<hlfir::EntityWithAttributes>
@@ -3900,8 +3962,19 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
       fir::lookupIntrinsicHandler(callContext.getBuilder(),
                                   callContext.getProcedureName(),
                                   callContext.resultType);
-  if (!intrinsicEntry)
+  if (!intrinsicEntry) {
+    // Semantic analysis rewrites a reference to a function such as INT or
+    // AMAX1 into a conversion or into a reference to another function, so
+    // lowering has no handler for it. It leaves a reference that has a
+    // conditional argument (F2023 R1526) as it is.
+    // TODO: lower such a reference.
+    if (callContext.resultType && hasConditionalArg(callContext.procRef))
+      TODO(loc,
+           "conditional argument of intrinsic " +
+               llvm::Twine(
+                   llvm::StringRef(callContext.getProcedureName()).upper()));
     fir::crashOnMissingIntrinsic(loc, callContext.getProcedureName());
+  }
   return genIntrinsicRef(intrinsic, *intrinsicEntry, callContext);
 }
 
