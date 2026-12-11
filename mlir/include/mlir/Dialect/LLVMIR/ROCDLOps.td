@@ -3563,7 +3563,6 @@ def ROCDLTanh : ROCDL_Math_IntrOp<"tanh">;
 def ROCDLSin : ROCDL_Math_IntrOp<"sin">;
 def ROCDLCos : ROCDL_Math_IntrOp<"cos">;
 def ROCDLRcp : ROCDL_Math_IntrOp<"rcp">;
-def ROCDLExp : ROCDL_Math_IntrOp<"exp">;
 def ROCDLExp2 : ROCDL_Math_IntrOp<"exp2">;
 def ROCDLLog : ROCDL_Math_IntrOp<"log">;
 def ROCDLSqrt : ROCDL_Math_IntrOp<"sqrt">;
