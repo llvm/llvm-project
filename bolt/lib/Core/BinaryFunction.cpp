@@ -2118,13 +2118,14 @@ bool BinaryFunction::postProcessIndirectBranches(
 
   // An indirect branch to an address loaded from a GOT entry is a tail call,
   // as we don't allow internal function addresses to escape the function
-  // scope. Reject entries that point inside this function but not at one of
-  // its entry points.
+  // scope. The link register must also hold the return address, or the
+  // target can return into this function. Reject entries that point inside
+  // this function but not at one of its entry points.
   auto isGOTTailCall = [&](BinaryBasicBlock &BB,
                            BinaryBasicBlock::iterator II) {
     std::optional<uint64_t> GOTEntry =
         BC.MIB->getIndirectBranchGOTEntry(*II, BB.begin(), II);
-    if (!GOTEntry)
+    if (!GOTEntry || !BC.MIB->isReturnAddressInLR(BB, *II))
       return false;
 
     std::optional<uint64_t> Target;

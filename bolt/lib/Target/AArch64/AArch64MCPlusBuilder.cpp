@@ -1869,6 +1869,50 @@ public:
            getTargetAddend(Load.getOperand(2).getExpr());
   }
 
+  /// Check that no path from an entry point to \p Inst writes LR after the
+  /// last restore of LR from the stack. Such a write can make a branch a call
+  /// that returns into the function:
+  ///
+  ///    adr     x30, f
+  ///    add     x30, x30, #24
+  ///    br      x16
+  ///
+  /// Signing and authenticating LR keep the return address.
+  bool isReturnAddressInLR(const BinaryBasicBlock &BB,
+                           const MCInst &Inst) const override {
+    SmallVector<const BinaryBasicBlock *, 8> Worklist;
+    SmallPtrSet<const BinaryBasicBlock *, 8> Visited;
+
+    // Check the instructions of \p B before \p End. If none of them writes
+    // LR, continue with the predecessors of \p B.
+    auto checkBlock = [&](const BinaryBasicBlock &B,
+                          BinaryBasicBlock::const_iterator End) {
+      for (auto It = std::make_reverse_iterator(End); It != B.rend(); ++It) {
+        if (!hasDefOfPhysReg(*It, AArch64::LR) || isPSignOnLR(*It) ||
+            isPAuthOnLR(*It))
+          continue;
+        return isLoadFromStack(*It);
+      }
+      // A landing pad sees LR as set by the call that threw.
+      if (B.isLandingPad() || (!B.isEntryPoint() && B.pred_empty()))
+        return false;
+      for (const BinaryBasicBlock *Pred : B.predecessors())
+        if (Visited.insert(Pred).second)
+          Worklist.push_back(Pred);
+      return true;
+    };
+
+    auto End = llvm::find_if(BB, [&](const MCInst &I) { return &I == &Inst; });
+    if (!checkBlock(BB, End))
+      return false;
+    while (!Worklist.empty()) {
+      const BinaryBasicBlock *B = Worklist.pop_back_val();
+      if (!checkBlock(*B, B->end()))
+        return false;
+    }
+    return true;
+  }
+
   ///  Matches PLT entry pattern and returns the associated GOT entry address.
   ///  Typical PLT entry looks like the following:
   ///
