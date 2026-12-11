@@ -13,7 +13,7 @@
 
 #include "src/unistd/pause.h"
 
-#include "src/__support/OSUtil/linux/syscall_wrappers/pause.h"
+#include "src/__support/OSUtil/linux/syscall_wrappers/ppoll.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
@@ -21,7 +21,7 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, pause, ()) {
-  ErrorOr<int> ret = linux_syscalls::pause();
+  ErrorOr<int> ret = linux_syscalls::ppoll(nullptr, 0, nullptr, nullptr);
   if (!ret) {
     libc_errno = ret.error();
     return -1;

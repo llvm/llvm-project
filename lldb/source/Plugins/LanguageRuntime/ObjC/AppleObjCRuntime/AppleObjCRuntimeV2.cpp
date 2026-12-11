@@ -75,7 +75,7 @@ using namespace lldb_private;
 
 namespace {
 struct RuntimeGlobalSymbolSpec {
-  ConstString name;
+  llvm::StringLiteral name;
 
   /// Whether to only return the address or also the value.
   bool read_value = true;
@@ -742,7 +742,7 @@ __lldb_apple_objc_v2_get_shared_cache_class_info (void *objc_opt_ro_ptr,
 )";
 
 static uint64_t
-ExtractRuntimeGlobalSymbol(Process *process, ConstString name,
+ExtractRuntimeGlobalSymbol(Process *process, llvm::StringRef name,
                            const ModuleSP &module_sp, Status &error,
                            bool read_value = true, uint8_t byte_size = 0,
                            uint64_t default_value = LLDB_INVALID_ADDRESS,
@@ -1708,7 +1708,7 @@ lldb::addr_t AppleObjCRuntimeV2::GetTaggedPointerObfuscator() {
   if (!objc_module_sp)
     return LLDB_INVALID_ADDRESS;
 
-  static ConstString g_gdb_objc_obfuscator(
+  static constexpr llvm::StringLiteral g_gdb_objc_obfuscator(
       "objc_debug_taggedpointer_obfuscator");
 
   const Symbol *symbol = objc_module_sp->FindFirstSymbolWithNameAndType(
@@ -1740,7 +1740,8 @@ lldb::addr_t AppleObjCRuntimeV2::GetISAHashTablePointer() {
     if (!objc_module_sp)
       return LLDB_INVALID_ADDRESS;
 
-    static ConstString g_gdb_objc_realized_classes("gdb_objc_realized_classes");
+    static constexpr llvm::StringLiteral g_gdb_objc_realized_classes(
+        "gdb_objc_realized_classes");
 
     const Symbol *symbol = objc_module_sp->FindFirstSymbolWithNameAndType(
         g_gdb_objc_realized_classes, lldb::eSymbolTypeAny);
@@ -1768,7 +1769,7 @@ AppleObjCRuntimeV2::SharedCacheImageHeaders::CreateSharedCacheImageHeaders(
     return nullptr;
 
   const Symbol *symbol = objc_module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("objc_debug_headerInfoRWs"), lldb::eSymbolTypeAny);
+      "objc_debug_headerInfoRWs", lldb::eSymbolTypeAny);
   if (!symbol) {
     LLDB_LOG(log, "Symbol 'objc_debug_headerInfoRWs' unavailable. Some "
                   "information concerning the shared cache may be unavailable");
@@ -2793,9 +2794,9 @@ bool AppleObjCRuntimeV2::RealizedClassGenerationCountChanged() {
 
   Status error;
   uint64_t objc_debug_realized_class_generation_count =
-      ExtractRuntimeGlobalSymbol(
-          process, ConstString("objc_debug_realized_class_generation_count"),
-          GetObjCModule(), error);
+      ExtractRuntimeGlobalSymbol(process,
+                                 "objc_debug_realized_class_generation_count",
+                                 GetObjCModule(), error);
   if (error.Fail())
     return false;
 
@@ -2976,14 +2977,14 @@ AppleObjCRuntimeV2::NonPointerISACache::CreateInstance(
     kISASymbolCount,
   };
   llvm::SmallVector<RuntimeGlobalSymbolSpec> specs = {
-      {ConstString("objc_debug_isa_magic_mask")},
-      {ConstString("objc_debug_isa_magic_value")},
-      {ConstString("objc_debug_isa_class_mask")},
-      {ConstString("objc_debug_indexed_isa_magic_mask")},
-      {ConstString("objc_debug_indexed_isa_magic_value")},
-      {ConstString("objc_debug_indexed_isa_index_mask")},
-      {ConstString("objc_debug_indexed_isa_index_shift")},
-      {ConstString("objc_indexed_classes"), /*read_value=*/false},
+      {"objc_debug_isa_magic_mask"},
+      {"objc_debug_isa_magic_value"},
+      {"objc_debug_isa_class_mask"},
+      {"objc_debug_indexed_isa_magic_mask"},
+      {"objc_debug_indexed_isa_magic_value"},
+      {"objc_debug_indexed_isa_index_mask"},
+      {"objc_debug_indexed_isa_index_shift"},
+      {"objc_indexed_classes", /*read_value=*/false},
   };
   assert(specs.size() == kISASymbolCount);
 
@@ -3051,18 +3052,18 @@ AppleObjCRuntimeV2::TaggedPointerVendorV2::CreateInstance(
     kTaggedPtrSymbolCount,
   };
   llvm::SmallVector<RuntimeGlobalSymbolSpec> specs = {
-      {ConstString("objc_debug_taggedpointer_mask")},
-      {ConstString("objc_debug_taggedpointer_slot_shift"), true, 4},
-      {ConstString("objc_debug_taggedpointer_slot_mask"), true, 4},
-      {ConstString("objc_debug_taggedpointer_payload_lshift"), true, 4},
-      {ConstString("objc_debug_taggedpointer_payload_rshift"), true, 4},
-      {ConstString("objc_debug_taggedpointer_classes"), false},
-      {ConstString("objc_debug_taggedpointer_ext_mask")},
-      {ConstString("objc_debug_taggedpointer_ext_slot_shift"), true, 4},
-      {ConstString("objc_debug_taggedpointer_ext_slot_mask"), true, 4},
-      {ConstString("objc_debug_taggedpointer_ext_classes"), false},
-      {ConstString("objc_debug_taggedpointer_ext_payload_lshift"), true, 4},
-      {ConstString("objc_debug_taggedpointer_ext_payload_rshift"), true, 4},
+      {"objc_debug_taggedpointer_mask"},
+      {"objc_debug_taggedpointer_slot_shift", true, 4},
+      {"objc_debug_taggedpointer_slot_mask", true, 4},
+      {"objc_debug_taggedpointer_payload_lshift", true, 4},
+      {"objc_debug_taggedpointer_payload_rshift", true, 4},
+      {"objc_debug_taggedpointer_classes", false},
+      {"objc_debug_taggedpointer_ext_mask"},
+      {"objc_debug_taggedpointer_ext_slot_shift", true, 4},
+      {"objc_debug_taggedpointer_ext_slot_mask", true, 4},
+      {"objc_debug_taggedpointer_ext_classes", false},
+      {"objc_debug_taggedpointer_ext_payload_lshift", true, 4},
+      {"objc_debug_taggedpointer_ext_payload_rshift", true, 4},
   };
   assert(specs.size() == kTaggedPtrSymbolCount);
 
@@ -3441,8 +3442,7 @@ bool AppleObjCRuntimeV2::NonPointerISACache::EvaluateNonPointerISA(
 
         Status error;
         auto objc_indexed_classes_count = ExtractRuntimeGlobalSymbol(
-            process, ConstString("objc_indexed_classes_count"), objc_module_sp,
-            error);
+            process, "objc_indexed_classes_count", objc_module_sp, error);
         if (error.Fail())
           return false;
 
@@ -3523,10 +3523,12 @@ bool AppleObjCRuntimeV2::GetCFBooleanValuesIfNeeded() {
   if (m_CFBoolean_values)
     return true;
 
-  static ConstString g_dunder_kCFBooleanFalse("__kCFBooleanFalse");
-  static ConstString g_dunder_kCFBooleanTrue("__kCFBooleanTrue");
-  static ConstString g_kCFBooleanFalse("kCFBooleanFalse");
-  static ConstString g_kCFBooleanTrue("kCFBooleanTrue");
+  static constexpr llvm::StringLiteral g_dunder_kCFBooleanFalse(
+      "__kCFBooleanFalse");
+  static constexpr llvm::StringLiteral g_dunder_kCFBooleanTrue(
+      "__kCFBooleanTrue");
+  static constexpr llvm::StringLiteral g_kCFBooleanFalse("kCFBooleanFalse");
+  static constexpr llvm::StringLiteral g_kCFBooleanTrue("kCFBooleanTrue");
 
   static ModuleSpec corefoundation_module_spec(FileSpec("CoreFoundation"));
 
@@ -3538,7 +3540,8 @@ bool AppleObjCRuntimeV2::GetCFBooleanValuesIfNeeded() {
     return false;
 
   auto get_symbol = [this, &corefoundation_module_sp](
-                        ConstString sym, ConstString real_sym) -> lldb::addr_t {
+                        llvm::StringRef sym,
+                        llvm::StringRef real_sym) -> lldb::addr_t {
     const Symbol *symbol =
         corefoundation_module_sp->FindFirstSymbolWithNameAndType(
             sym, lldb::eSymbolTypeData);

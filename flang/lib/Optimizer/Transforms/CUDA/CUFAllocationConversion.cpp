@@ -197,21 +197,38 @@ struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
       // Convert scalar and known size array allocations.
       mlir::Value bytes;
       fir::KindMapping kindMap{fir::getKindMapping(mod)};
+      // Size of a CHARACTER with a runtime length, which is the type
+      // parameter of the op.
+      auto genDynamicCharSize = [&](mlir::Type ty) -> mlir::Value {
+        auto charTy = mlir::cast<fir::CharacterType>(ty);
+        assert(!op.getTypeparams().empty() && "expect a length parameter");
+        mlir::Type idxTy = builder.getIndexType();
+        mlir::Value len =
+            builder.createConvert(loc, idxTy, op.getTypeparams()[0]);
+        mlir::Value charSize = builder.createIntegerConstant(
+            loc, idxTy, kindMap.getCharacterBitsize(charTy.getFKind()) / 8);
+        return mlir::arith::MulIOp::create(rewriter, loc, len, charSize);
+      };
       if (fir::isa_trivial(op.getInType())) {
         int width = cuf::computeElementByteSize(loc, op.getInType(), kindMap);
         bytes =
             builder.createIntegerConstant(loc, builder.getIndexType(), width);
       } else if (auto seqTy = mlir::dyn_cast_or_null<fir::SequenceType>(
                      op.getInType())) {
-        std::size_t size = 0;
-        if (fir::isa_derived(seqTy.getEleTy())) {
-          mlir::Type structTy = typeConverter->convertType(seqTy.getEleTy());
-          size = dl->getTypeSizeInBits(structTy) / 8;
+        mlir::Value width;
+        if (fir::characterWithDynamicLen(seqTy.getEleTy())) {
+          width = genDynamicCharSize(seqTy.getEleTy());
         } else {
-          size = cuf::computeElementByteSize(loc, seqTy.getEleTy(), kindMap);
+          std::size_t size = 0;
+          if (fir::isa_derived(seqTy.getEleTy())) {
+            mlir::Type structTy = typeConverter->convertType(seqTy.getEleTy());
+            size = dl->getTypeSizeInBits(structTy) / 8;
+          } else {
+            size = cuf::computeElementByteSize(loc, seqTy.getEleTy(), kindMap);
+          }
+          width =
+              builder.createIntegerConstant(loc, builder.getIndexType(), size);
         }
-        mlir::Value width =
-            builder.createIntegerConstant(loc, builder.getIndexType(), size);
         mlir::Value nbElem;
         if (fir::sequenceWithNonConstantShape(seqTy)) {
           assert(!op.getShape().empty() && "expect shape with dynamic arrays");
@@ -241,6 +258,8 @@ struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
         std::size_t structSize = dl->getTypeSizeInBits(structTy) / 8;
         bytes = builder.createIntegerConstant(loc, builder.getIndexType(),
                                               structSize);
+      } else if (fir::characterWithDynamicLen(op.getInType())) {
+        bytes = genDynamicCharSize(op.getInType());
       } else if (fir::isa_char(op.getInType())) {
         mlir::Type charTy = typeConverter->convertType(op.getInType());
         std::size_t charSize = dl->getTypeSizeInBits(charTy) / 8;

@@ -696,6 +696,9 @@ class FunctionBreakpoint:
     name: str
     condition: Optional[str] = None
     hitCondition: Optional[str] = None
+    modules: Optional[List[str]] = field(
+        metadata={"alias": "$__lldb_modules"}, default=None
+    )
 
 
 @dataclass(frozen=True)
@@ -1157,11 +1160,6 @@ class LaunchArgs:
 @dataclass(frozen=True)
 @args_protocol
 class AttachArgs:
-    @dataclass(frozen=True)
-    class Session:
-        targetId: int
-        debuggerId: Optional[int] = None
-
     program: Optional[str] = None
     attachCommands: Optional[List[str]] = None
     pid: Optional[int] = None
@@ -1173,7 +1171,6 @@ class AttachArgs:
         metadata={"alias": "gdb-remote-hostname"}, default=None
     )
     coreFile: Optional[str] = None
-    session: Optional[Session] = None
     restart: Optional[Any] = field(metadata={"alias": "__restart"}, default=None)
 
     # Configurations.
