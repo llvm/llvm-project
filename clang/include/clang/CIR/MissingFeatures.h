@@ -60,8 +60,6 @@ struct MissingFeatures {
   static bool opAllocaCaptureByInit() { return false; }
 
   // FuncOp handling
-  static bool opFuncArmNewAttr() { return false; }
-  static bool opFuncArmStreamingAttr() { return false; }
   static bool opFuncAstDeclAttr() { return false; }
   static bool opFuncExceptions() { return false; }
   static bool opFuncExtraAttrs() { return false; }
@@ -71,8 +69,6 @@ struct MissingFeatures {
   static bool opFuncMultiVersioning() { return false; }
   static bool opFuncOperandBundles() { return false; }
   static bool opFuncParameterAttributes() { return false; }
-  static bool opFuncReadOnly() { return false; }
-  static bool opFuncWillReturn() { return false; }
   static bool opFuncPreferredAlignment() { return false; }
   static bool setLLVMFunctionFEnvAttributes() { return false; }
 
@@ -81,7 +77,6 @@ struct MissingFeatures {
   static bool opCallBitcastArg() { return false; }
   static bool opCallReturn() { return false; }
   static bool opCallCallConv() { return false; }
-  static bool opCallThunkTailHint() { return false; }
   static bool opCallInAlloca() { return false; }
   static bool opCallAttrs() { return false; }
   static bool opCallInvokeAttrs() { return false; }
@@ -281,7 +276,8 @@ struct MissingFeatures {
   static bool returnValueSlotFeatures() { return false; }
   static bool riscvVectorKinds() { return false; }
   static bool runCleanupsScope() { return false; }
-  static bool s390xVisibleVectorABI() { return false; }
+  static bool s390xVectorABIVaArg() { return false; }
+  static bool s390xVectorABIVarArgs() { return false; }
   static bool sanitizers() { return false; }
   static bool setDLLStorageClass() { return false; }
   static bool setNonGC() { return false; }
@@ -305,6 +301,7 @@ struct MissingFeatures {
   static bool vlas() { return false; }
   static bool vtableEmitMetadata() { return false; }
   static bool writebacks() { return false; }
+  static bool zosTargetCIRGenInfo() { return false; }
   static bool msvcCXXPersonality() { return false; }
   static bool functionUsesSEHTry() { return false; }
   static bool nothrowAttr() { return false; }

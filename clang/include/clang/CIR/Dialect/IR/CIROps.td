@@ -372,6 +372,22 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
 
     - `bool_to_float`
 
+    A `bitcast` also converts between a scalable SVE vector and a fixed-length
+    vector, in either direction. The fixed-length vector is either an SVE
+    vector of the same kind or a generic vector. This models the conversion
+    between a sizeless SVE type and a type declared with `arm_sve_vector_bits`
+    or a GNU vector of the same size, and the coercion of a fixed-length SVE
+    argument or return value to its scalable ABI type. The fixed length is the
+    vector length set by `-msve-vector-bits`, and the operation assumes the
+    runtime vector length equals it, so both values hold the same bits. The
+    result is undefined if the runtime vector length differs. A data vector
+    keeps its element type. A predicate converts between a fixed-length form
+    with 8-bit integer elements, one bit per byte of a data vector, and its
+    scalable `!cir.int<u, 1>` form. When lowered to LLVM IR, the fixed-length
+    value occupies the low lanes of the scalable value, using
+    `llvm.vector.insert` or `llvm.vector.extract` and a bitcast between `i8`
+    and `i1` elements for a predicate.
+
     The optional `fenv` attribute describes constraints on the floating-point
     handling of the operation. It is only valid for floating-point cast kinds:
     `floating`, `int_to_float`, `float_to_int`, `float_to_bool`,
@@ -387,6 +403,9 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
     %x = cir.cast array_to_ptrdecay %0 
        : !cir.ptr<!cir.array<!s32i x 10>> -> !cir.ptr<!s32i>
     %y = cir.cast floating %f : !cir.double -> !cir.float fenv<>
+    // With -msve-vector-bits=512, vscale is 4.
+    %z = cir.cast bitcast %v
+       : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
     ```
   }];
 
@@ -4095,18 +4114,24 @@ def CIR_VTableGetOffsetOp : CIR_Op<"vtable.get_offset", [
 
     The result is the value of the offset, in bytes.
 
+    The optional `inbounds` flag has the semantics of the same flag on LLVM's
+    `getelementptr` that addresses the entry: the entry is within the vtable.
+
     Example:
     ```
     %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_D> -> !cir.ptr<!cir.vptr>
     %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
     %5 = cir.vtable.get_offset %4[-4] : !cir.vptr -> !s64i
+    %6 = cir.vtable.get_offset inbounds %4[-2] : !cir.vptr -> !s64i
     ```
   }];
 
-  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index);
+  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index,
+                       UnitProp:$in_bounds);
   let results = (outs CIR_IntType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
     $vptr `[` $index `]` attr-dict
     `:` qualified(type($vptr)) `->` qualified(type($result))
   }];
@@ -4706,15 +4731,15 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
   >
 >;
 
-// The enumeration cases are ordered to match `llvm::CallingConv`. The values
-// are CIR-specific and are not in sync with `llvm::CallingConv` or
-// `clang::CallingConv`.
+// Keep these values in sync with llvm::CallingConv in llvm/IR/CallingConv.h.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
-  I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
-  I32EnumCase<"SpirFunction", 2, "spir_function">,
-  I32EnumCase<"SpirKernel", 3, "spir_kernel">,
-  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">
+  I32EnumCase<"PreserveNone", 21, "preserve_none">,
+  I32EnumCase<"PTXKernel", 71, "ptx_kernel">,
+  I32EnumCase<"SpirFunction", 75, "spir_function">,
+  I32EnumCase<"SpirKernel", 76, "spir_kernel">,
+  I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
+  I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;
@@ -4847,7 +4872,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_FuncInfoAttr>:$func_info,
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
-    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer
+    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
   );
 
   let regions = (region AnyRegion:$body);
@@ -5108,7 +5134,8 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
 
     The `element_align` attribute gives the element type's preferred
     alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie.
+    uses to size its array cookie. It is required when the operation has
+    an `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins
@@ -5117,20 +5144,17 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    I64Attr:$element_align
+    OptionalAttr<I64Attr>:$element_align
   );
 
-  let builders = [
-    OpBuilder<(ins "mlir::Value":$address,
-                   "mlir::FlatSymbolRefAttr":$delete_fn,
-                   "cir::UsualDeleteParamsAttr":$delete_params,
-                   "uint64_t":$element_align), [{
-      build($_builder, $_state, address, delete_fn, delete_params,
-            /*element_dtor=*/mlir::FlatSymbolRefAttr{},
-            /*dtor_may_throw=*/false,
-            $_builder.getI64IntegerAttr(element_align));
-    }]>
-  ];
+  let extraClassDeclaration = [{
+    /// Whether this operation reads an array cookie, which requires
+    /// 'element_align'.
+    bool hasArrayCookie() {
+      return getElementDtorAttr() ||
+             (getDeleteParamsAttr() && getDeleteParamsAttr().getSize());
+    }
+  }];
 
   let assemblyFormat = [{
     $address `:` qualified(type($address))
@@ -5138,7 +5162,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     (`delete_params` `` $delete_params^)?
     (`element_dtor` `(` $element_dtor^ `)`)?
     (`dtor_may_throw` $dtor_may_throw^)?
-    `element_align` `(` $element_align `)`
+    (`element_align` `(` $element_align^ `)`)?
     attr-dict
   }];
 
@@ -5236,7 +5260,8 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       UnitAttr:$nounwind,
       UnitAttr:$willreturn,
       OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
-      UnitAttr:$musttail,
+      DefaultValuedAttr<CIR_TailCallKindAttr, "cir::TailCallKind::None">
+        :$tail_call_kind,
       OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs,
@@ -5265,11 +5290,20 @@ def CIR_CallOp : CIR_CallOpBase<"call", [NoRegionArguments]> {
     Other calling conventions are printed as `cc(<mnemonic>)`, e.g.
     `cc(spir_function)`.
 
+    The `tail_call_kind` attribute says whether the call is a tail call, with
+    the same four states as a call in LLVM IR: `none`, which is the default and
+    is omitted when printed, `tail`, `musttail` and `notail`. A `tail` call is a
+    candidate to be a tail call, such as the call of a thunk to its target,
+    while a `musttail` call is required to be one. A call can only be one of
+    them. They are printed as a keyword after the calling convention.
+
     Example:
 
     ```
     %0 = cir.call @foo()
     cir.call @bar() cc(spir_function) : () -> ()
+    %1 = cir.call @baz() tail : () -> !s32i
+    %2 = cir.call @qux() musttail : () -> !s32i
     ```
   }];
 
@@ -7311,7 +7345,8 @@ def CIR_VecSplatOp : CIR_Op<"vec.splat", [
 def CIR_MatrixExtractOp : CIR_Op<"matrix.extract", [
   Pure,
   TypesMatchWith<"type of 'result' matches element type of 'matrix'",
-    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Extract one element from a matrix object";
   let description = [{
@@ -7390,7 +7425,8 @@ def CIR_MatrixInsertOp : CIR_Op<"matrix.insert", [
   Pure,
   AllTypesMatch<["matrix", "result"]>,
   TypesMatchWith<"type of 'value' matches element type of 'matrix'",
-    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Insert one element into a matrix object";
   let description = [{

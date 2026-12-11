@@ -82,7 +82,7 @@ void mlir::registerAllPasses() {
   registerGPUSPIRVPasses();
   registerGPUXeVMPasses();
   registerLinalgPasses();
-  registerNVGPUPasses();
+  nvgpu::registerNVGPUPasses();
   NVVM::registerNVVMPasses();
   registerSparseTensorPasses();
   LLVM::registerLLVMPasses();

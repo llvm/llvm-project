@@ -407,7 +407,7 @@ the original executable.
 
 **Token / RID Map** - `DbgStreamArray[6]`. The layout of this stream is not
 understood, but it is assumed to be a mapping from `CLR Token` to
-`CLR Record ID`. Refer to [ECMA 335](http://www.ecma-international.org/publications/standards/Ecma-335.htm)
+`CLR Record ID`. Refer to [ECMA 335](https://ecma-international.org/publications-and-standards/standards/ecma-335/)
 for more information.
 
 **Xdata** - `DbgStreamArray[7]`. A copy of the `.xdata` section from the

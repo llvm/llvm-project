@@ -172,7 +172,7 @@ void test_explicit_to_const() {
 // target update from on a const struct with no mutable members. The FROM clause
 // is ignored. Mapped as FROM = 2.
 // LABEL: define dso_local void @_Z29test_target_update_from_constv
-// CHECK:   call void @__tgt_target_data_update_mapper(ptr @1, i64 -1, i32 1, ptr %3, ptr %4, ptr @.offload_sizes.17, ptr @.offload_maptypes.18, ptr null, ptr null)
+// CHECK:   call void @__tgt_target_data_update_mapper(ptr @1, i64 -1, i32 1, ptr %.offload_baseptrs, ptr %.offload_ptrs, ptr @.offload_sizes.17, ptr @.offload_maptypes.18, ptr null, ptr null)
 void test_target_update_from_const() {
   const foo a(2);
 #pragma omp target update from(a)
@@ -180,7 +180,7 @@ void test_target_update_from_const() {
 
 // target update from on a non-const struct. Mapped as FROM = 2.
 // LABEL: define dso_local void @_Z32test_target_update_from_nonconstv
-// CHECK: call void @__tgt_target_data_update_mapper(ptr @1, i64 -1, i32 1, ptr %3, ptr %4, ptr @.offload_sizes.19, ptr @.offload_maptypes.20, ptr null, ptr null)
+// CHECK: call void @__tgt_target_data_update_mapper(ptr @1, i64 -1, i32 1, ptr %.offload_baseptrs, ptr %.offload_ptrs, ptr @.offload_sizes.19, ptr @.offload_maptypes.20, ptr null, ptr null)
 void test_target_update_from_nonconst() {
   foo a(2);
 #pragma omp target update from(a)
@@ -188,7 +188,7 @@ void test_target_update_from_nonconst() {
 
 // target update from on a const struct that has a mutable member. Mapped as FROM = 2.
 // LABEL: define dso_local void @_Z37test_target_update_from_const_mutablev
-// CHECK: call void @__tgt_target_data_update_mapper(ptr @1, i64 -1, i32 1, ptr %3, ptr %4, ptr @.offload_sizes.21, ptr @.offload_maptypes.22, ptr null, ptr null)
+// CHECK: call void @__tgt_target_data_update_mapper(ptr @1, i64 -1, i32 1, ptr %.offload_baseptrs, ptr %.offload_ptrs, ptr @.offload_sizes.21, ptr @.offload_maptypes.22, ptr null, ptr null)
 void test_target_update_from_const_mutable() {
   const foo_mutable a(2);
 #pragma omp target update from(a)

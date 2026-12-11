@@ -40,17 +40,17 @@ class AnalysisManager;
 class CallEvent;
 class CallEventManager;
 
-typedef std::unique_ptr<ConstraintManager>(*ConstraintManagerCreator)(
-    ProgramStateManager &, ExprEngine *);
-typedef std::unique_ptr<StoreManager>(*StoreManagerCreator)(
-    ProgramStateManager &);
+using ConstraintManagerCreator =
+    std::unique_ptr<ConstraintManager> (*)(ProgramStateManager &, ExprEngine *);
+using StoreManagerCreator =
+    std::unique_ptr<StoreManager> (*)(ProgramStateManager &);
 
 //===----------------------------------------------------------------------===//
 // ProgramStateTrait - Traits used by the Generic Data Map of a ProgramState.
 //===----------------------------------------------------------------------===//
 
 template <typename T> struct ProgramStateTrait {
-  typedef typename T::data_type data_type;
+  using data_type = typename T::data_type;
   static inline void *MakeVoidPtr(data_type D) { return (void*) D; }
   static inline data_type MakeData(void *const* P) {
     return P ? (data_type) *P : (data_type) 0;
@@ -71,7 +71,7 @@ template <typename T> struct ProgramStateTrait {
 ///  values will never change.
 class ProgramState : public llvm::FoldingSetNode {
 public:
-  typedef llvm::ImmutableMap<const void *, void *> GenericDataMap;
+  using GenericDataMap = llvm::ImmutableMap<const void *, void *>;
 
 private:
   void operator=(const ProgramState& R) = delete;
@@ -917,7 +917,7 @@ CB ProgramState::scanReachableSymbols(
 /// SymbolVisitor. Terminates recursive traversal when the visitor function
 /// returns false.
 class ScanReachableSymbols {
-  typedef llvm::DenseSet<const void*> VisitedItems;
+  using VisitedItems = llvm::DenseSet<const void *>;
 
   VisitedItems visited;
   ProgramStateRef state;

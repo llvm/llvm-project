@@ -18,12 +18,8 @@
 #include "llvm/Support/CommandLine.h"
 #include <optional>
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINELOOPUNROLL
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 #define DEBUG_TYPE "affine-loop-unroll"
 

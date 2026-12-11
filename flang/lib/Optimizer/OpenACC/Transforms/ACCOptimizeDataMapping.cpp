@@ -39,10 +39,8 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 
-namespace fir::acc {
 #define GEN_PASS_DEF_ACCOPTIMIZEDATAMAPPING
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace fir::acc
 
 using namespace mlir;
 

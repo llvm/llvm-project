@@ -3,8 +3,13 @@
 ; RUN:   | FileCheck -check-prefix=RV32I %s
 ; RUN: llc -mtriple=riscv64 -verify-machineinstrs < %s \
 ; RUN:   | FileCheck -check-prefix=RV64I %s
+; RUN: llc -mtriple=riscv32 -global-isel -global-isel-abort=1 \
+; RUN:   -verify-machineinstrs < %s | FileCheck -check-prefix=RV32I %s
+; RUN: llc -mtriple=riscv64 -global-isel -global-isel-abort=1 \
+; RUN:   -verify-machineinstrs < %s | FileCheck -check-prefix=RV64I %s
 
-; Verify that we lower @llvm.trap() and @llvm.debugtrap() correctly.
+; Verify that we lower @llvm.trap(), @llvm.debugtrap() and @llvm.ubsantrap()
+; correctly.
 
 define void @test_trap() nounwind {
 ; RV32I-LABEL: test_trap:
@@ -31,5 +36,19 @@ define void @test_debugtrap() nounwind {
 ; RV64I-NEXT:    ebreak
 ; RV64I-NEXT:    ret
   tail call void @llvm.debugtrap()
+  ret void
+}
+
+define void @test_ubsantrap() nounwind {
+; RV32I-LABEL: test_ubsantrap:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    unimp
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: test_ubsantrap:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    unimp
+; RV64I-NEXT:    ret
+  tail call void @llvm.ubsantrap(i8 0)
   ret void
 }

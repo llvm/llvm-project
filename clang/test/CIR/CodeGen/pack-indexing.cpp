@@ -100,24 +100,24 @@ float _Complex pack_indexing_complex() {
 // OGCG:   %[[COMPLEX_0:.*]] = alloca { float, float }, align 4
 // OGCG:   %[[COMPLEX_1:.*]] = alloca { float, float }, align 4
 // OGCG:   %[[RESULT_ADDR:.*]] = alloca { float, float }, align 4
-// OGCG:   %[[COMPLEX_0_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[COMPLEX_0]], i32 0, i32 0
-// OGCG:   %[[COMPLEX_0_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[COMPLEX_0]], i32 0, i32 1
+// OGCG:   %[[COMPLEX_0_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX_0]], i64 0
+// OGCG:   %[[COMPLEX_0_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX_0]], i64 4
 // OGCG:   store float 1.000000e+00, ptr %[[COMPLEX_0_REAL_PTR]], align 4
 // OGCG:   store float 2.000000e+00, ptr %[[COMPLEX_0_IMAG_PTR]], align 4
 // OGCG:   %[[TMP_COMPLEX_0:.*]] = load <2 x float>, ptr %[[COMPLEX_0]], align 4
-// OGCG:   %[[COMPLEX_1_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[COMPLEX_1]], i32 0, i32 0
-// OGCG:   %[[COMPLEX_1_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[COMPLEX_1]], i32 0, i32 1
+// OGCG:   %[[COMPLEX_1_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX_1]], i64 0
+// OGCG:   %[[COMPLEX_1_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX_1]], i64 4
 // OGCG:   store float 3.000000e+00, ptr %[[COMPLEX_1_REAL_PTR]], align 4
 // OGCG:   store float 4.000000e+00, ptr %[[COMPLEX_1_IMAG_PTR]], align 4
 // OGCG:   %[[TMP_COMPLEX_1:.*]] = load <2 x float>, ptr %[[COMPLEX_1]], align 4
 // OGCG:   %[[RESULT:.*]] = call noundef <2 x float> @_Z13pack_indexingIJCfS0_EEDaDpT_(<2 x float> noundef %[[TMP_COMPLEX_0]], <2 x float> noundef %[[TMP_COMPLEX_1]])
 // OGCG:   store <2 x float> %[[RESULT]], ptr %[[RESULT_ADDR]], align 4
-// OGCG:   %[[RESULT_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[RESULT_ADDR]], i32 0, i32 0
+// OGCG:   %[[RESULT_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RESULT_ADDR]], i64 0
 // OGCG:   %[[RESULT_REAL:.*]] = load float, ptr %[[RESULT_REAL_PTR]], align 4
-// OGCG:   %[[RESULT_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[RESULT_ADDR]], i32 0, i32 1
+// OGCG:   %[[RESULT_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RESULT_ADDR]], i64 4
 // OGCG:   %[[RESULT_IMAG:.*]] = load float, ptr %[[RESULT_IMAG_PTR]], align 4
-// OGCG:   %[[RET_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[RET_VAL]], i32 0, i32 0
-// OGCG:   %[[RET_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[RET_VAL]], i32 0, i32 1
+// OGCG:   %[[RET_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RET_VAL]], i64 0
+// OGCG:   %[[RET_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RET_VAL]], i64 4
 // OGCG:   store float %[[RESULT_REAL]], ptr %[[RET_REAL_PTR]], align 4
 // OGCG:   store float %[[RESULT_IMAG]], ptr %[[RET_IMAG_PTR]], align 4
 // OGCG:   %[[TMP_RET:.*]] = load <2 x float>, ptr %[[RET_VAL]], align 4
