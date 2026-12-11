@@ -48,8 +48,7 @@ void ExprEngine::populateObjCForDestinationSet(const ObjCForCollectionStmt *S,
 
       SVal V;
       if (HasElements) {
-        SymbolRef Sym = SymMgr.conjureSymbol(getCFGElementRef(), SF, T,
-                                             getNumVisitedCurrent());
+        SymbolRef Sym = SymMgr.conjureSymbol(T);
         V = svalBuilder.makeLoc(Sym);
       } else {
         V = svalBuilder.makeIntVal(0, T);
