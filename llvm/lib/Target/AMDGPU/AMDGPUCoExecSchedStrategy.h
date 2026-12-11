@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_AMDGPUCOEXECSCHEDSTRATEGY_H
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUCOEXECSCHEDSTRATEGY_H
 
+#include "AMDGPUCoExecDSBackPressure.h"
 #include "AMDGPUCoExecInfo.h"
 #include "GCNSchedStrategy.h"
 #include "llvm/CodeGen/MachineScheduler.h"
@@ -35,6 +36,7 @@ enum class AMDGPUSchedReason : uint8_t {
   MemoryPipeline,
   CritResourceBalance, // tryCriticalResource chose based on resource pressure
   CritResourceDep,     // tryCriticalResourceDependency chose based on enabling
+  DSReadRelease,       // tryDSReadRelease: DS read held or released
   NUM_REASONS
 };
 
@@ -50,6 +52,8 @@ inline StringRef getReasonName(AMDGPUSchedReason R) {
     return "CritResource";
   case AMDGPUSchedReason::CritResourceDep:
     return "CritResourceDep";
+  case AMDGPUSchedReason::DSReadRelease:
+    return "DSReadRelease";
   case AMDGPUSchedReason::NUM_REASONS:
     llvm_unreachable("Unknown AMDGPUSchedReason");
   }
@@ -132,6 +136,8 @@ public:
   void setBufferSize(unsigned Size) { BufferSize = Size; }
 
   unsigned getBufferSize() { return BufferSize; }
+
+  unsigned getBufferCycles() const { return BufferCycles; }
 
   /// \returns the next cycle where there is space in the buffer.
   unsigned getBufferAvailableCycle(unsigned CurrCycle) {
@@ -235,6 +241,9 @@ protected:
   AMDGPU::CarriedLatency RegionCarriedLatency = AMDGPU::CarriedLatency::Off;
   DenseMap<MachineInstr *, unsigned> CarriedLatencies;
 
+  /// DS-read back-pressure state of the region, if enabled.
+  const DSBackPressure *DSBP = nullptr;
+
   /// Walk over the region and collect characteristics for the various
   /// heuristics.
   void collectRegionSummary();
@@ -265,6 +274,8 @@ public:
 
   /// Update the state to reflect that \p SU is going to be scheduled.
   void updateForScheduling(SUnit *SU);
+
+  void setDSBackPressure(const DSBackPressure *BP) { DSBP = BP; }
 
   /// Given a \p Flavor , find the corresponding HardwareUnit. \returns the
   /// mapped HardwareUnit.
@@ -318,6 +329,7 @@ class AMDGPUCoExecSchedStrategy final : public GCNSchedStrategy {
 protected:
   AMDGPU::AMDGPUSchedReason LastAMDGPUReason = AMDGPU::AMDGPUSchedReason::None;
   CandidateHeuristics Heurs;
+  DSBackPressure DSBP;
 
 #ifndef NDEBUG
   void dumpPickSummary(SUnit *SU, bool IsTopNode, SchedCandidate &Cand);
@@ -329,6 +341,8 @@ protected:
                          const RegPressureTracker &RPTracker,
                          SchedCandidate &Cand, bool &PickedPending,
                          bool IsBottomUp);
+  bool tryDSReadRelease(SchedCandidate &TryCand, SchedCandidate &Cand,
+                        SchedBoundary &Zone);
 
 public:
   AMDGPUCoExecSchedStrategy(const MachineSchedContext *C);
