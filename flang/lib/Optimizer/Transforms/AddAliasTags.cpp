@@ -20,7 +20,6 @@
 #include "flang/Optimizer/Support/DataLayout.h"
 #include "flang/Optimizer/Support/Utils.h"
 #include "flang/Optimizer/Transforms/Passes.h"
-#include "mlir/IR/Dominance.h"
 #include "mlir/Pass/Pass.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -186,9 +185,8 @@ operator<<(llvm::raw_ostream &os, const IntervalSetTy &set) {
 class PassState {
 public:
   PassState(mlir::ModuleOp module, const mlir::DataLayout &dl,
-            mlir::DominanceInfo &domInfo,
             std::optional<unsigned> localAllocsThreshold)
-      : domInfo(domInfo), localAllocsThreshold(localAllocsThreshold),
+      : localAllocsThreshold(localAllocsThreshold),
         symTab(module.getOperation()),
         llvmTypeConverter(module, /*applyTBAA=*/false,
                           /*forceUnifiedTBAATree=*/false, dl) {}
@@ -212,9 +210,12 @@ public:
   }
 
   void processFunctionScopes(mlir::func::FuncOp func);
-  // For the given fir.declare returns the dominating fir.dummy_scope
-  // operation.
-  fir::DummyScopeOp getDeclarationScope(fir::DeclareOp declareOp);
+  // Returns true if the function has more than one fir.dummy_scope operation,
+  // i.e. procedures have been inlined into it. Requires processFunctionScopes.
+  bool hasMultipleScopes(mlir::func::FuncOp func) const {
+    auto it = scopeNames.find(func);
+    return it != scopeNames.end() && !it->second.empty();
+  }
   // Returns true, if the given type of a memref of a FirAliasTagOpInterface
   // operation is a descriptor or contains a descriptor
   // (e.g. !fir.ref<!fir.type<Derived{f:!fir.box<!fir.heap<f32>>}>>).
@@ -298,7 +299,6 @@ private:
   }
 
 private:
-  mlir::DominanceInfo &domInfo;
   std::optional<unsigned> localAllocsThreshold;
   // Symbol table cache for the module.
   mlir::SymbolTable symTab;
@@ -312,12 +312,6 @@ private:
   llvm::DenseMap<mlir::func::FuncOp,
                  llvm::DenseMap<fir::DummyScopeOp, std::string>>
       scopeNames;
-  // A map providing a vector of fir.dummy_scope operations
-  // for the given function. The vectors are sorted according
-  // to the dominance information.
-  llvm::DenseMap<mlir::func::FuncOp, llvm::SmallVector<fir::DummyScopeOp, 16>>
-      sortedScopeOperations;
-
   // Local pass cache for derived types that contain descriptor
   // member(s), to avoid the cost of isRecordWithDescriptorMember().
   llvm::DenseSet<mlir::Type> typesContainingDescriptors;
@@ -330,44 +324,26 @@ private:
   bool declToStorageMapComputed = false;
 };
 
-// Process fir.dummy_scope operations in the given func:
-// sort them according to the dominance information, and
-// associate a unique (within the current function) scope name
-// with each of them.
+// Process fir.dummy_scope operations in the given func: associate a unique
+// (within the current function) scope name with each of them. The first one
+// in IR order keeps the unnamed root tree of the function; the others are
+// named "Scope N". Tags are only ever compared within one scope tree, so the
+// order does not need to match the dominance order.
 void PassState::processFunctionScopes(mlir::func::FuncOp func) {
   if (scopeNames.contains(func))
     return;
 
   auto &scopeMap = scopeNames[func];
-  auto &scopeOps = sortedScopeOperations[func];
-  func.walk([&](fir::DummyScopeOp op) { scopeOps.push_back(op); });
-  llvm::stable_sort(scopeOps, [&](const fir::DummyScopeOp &op1,
-                                  const fir::DummyScopeOp &op2) {
-    return domInfo.properlyDominates(&*op1, &*op2);
-  });
   unsigned scopeId = 0;
-  for (auto scope : scopeOps) {
+  func.walk<mlir::WalkOrder::PreOrder>([&](fir::DummyScopeOp op) {
     if (scopeId != 0) {
       std::string name = (llvm::Twine("Scope ") + llvm::Twine(scopeId)).str();
       LLVM_DEBUG(llvm::dbgs() << "Creating scope '" << name << "':\n"
-                              << scope << "\n");
-      scopeMap.insert({scope, std::move(name)});
+                              << op << "\n");
+      scopeMap.insert({op, std::move(name)});
     }
     ++scopeId;
-  }
-}
-
-// For the given fir.declare returns the dominating fir.dummy_scope
-// operation.
-fir::DummyScopeOp PassState::getDeclarationScope(fir::DeclareOp declareOp) {
-  auto func = declareOp->getParentOfType<mlir::func::FuncOp>();
-  assert(func && "fir.declare does not have parent func.func");
-  auto &scopeOps = sortedScopeOperations.at(func);
-  for (auto II = scopeOps.rbegin(), IE = scopeOps.rend(); II != IE; ++II) {
-    if (domInfo.dominates(&**II, &*declareOp))
-      return *II;
-  }
-  return nullptr;
+  });
 }
 
 bool PassState::typeReferencesDescriptor(mlir::Type type) {
@@ -678,17 +654,26 @@ void AddAliasTagsPass::runOnAliasInterface(fir::FirAliasTagOpInterface op,
   // Process the scopes, if not processed yet.
   state.processFunctionScopes(func);
 
+  // The procedure instance owning the accessed declaration. It is only known
+  // from the explicit scope of the declaration (dummy_scope for a dummy
+  // argument, scope for any other declaration).
   fir::DummyScopeOp scopeOp;
   if (auto declOp = source.origin.instantiationPoint) {
-    // If the source is a dummy argument within some fir.dummy_scope,
-    // then find the corresponding innermost scope to be used for finding
-    // the right TBAA tree.
     auto declareOp = mlir::dyn_cast<fir::DeclareOp>(declOp);
     assert(declareOp && "Instantiation point must be fir.declare");
-    if (auto dummyScope = declareOp.getDummyScope())
-      scopeOp = mlir::cast<fir::DummyScopeOp>(dummyScope.getDefiningOp());
-    if (!scopeOp)
-      scopeOp = state.getDeclarationScope(declareOp);
+    if (mlir::Value explicitScope = declareOp.getExplicitScope())
+      scopeOp = mlir::dyn_cast_or_null<fir::DummyScopeOp>(
+          explicitScope.getDefiningOp());
+  }
+
+  // If the function has several procedure instances (it has been inlined
+  // into) and the owner of the access is unknown, the access may alias with
+  // accesses of any instance, which belong to different TBAA trees. Attach no
+  // tag: an untagged access may alias anything.
+  if (!scopeOp && state.hasMultipleScopes(func)) {
+    LLVM_DEBUG(llvm::dbgs().indent(2)
+               << "Unknown procedure scope, no tag for " << *op << "\n");
+    return;
   }
 
   mlir::LLVM::TBAATagAttr tag;
@@ -938,11 +923,10 @@ void AddAliasTagsPass::runOnOperation() {
   // Instead this pass stores state per mlir::ModuleOp (which is what MLIR
   // thinks the pass operates on), then the real work of the pass is done in
   // runOnAliasInterface
-  auto &domInfo = getAnalysis<mlir::DominanceInfo>();
   mlir::ModuleOp module = getOperation();
   mlir::DataLayout dl = *fir::support::getOrSetMLIRDataLayout(
       module, /*allowDefaultLayout=*/false);
-  PassState state(module, dl, domInfo,
+  PassState state(module, dl,
                   localAllocsThreshold.getPosition()
                       ? std::optional<unsigned>(localAllocsThreshold)
                       : std::nullopt);
