@@ -6208,73 +6208,18 @@ PerformADDCombineWithOperands(SDNode *N, SDValue N0, SDValue N1,
   return SDValue();
 }
 
-/// Returns true if it is profitable to fuse the multiplication \p Mul into an
-/// FMA with its user \p Add. \p IsFusableAdd tells whether a user of \p Mul is
-/// an addition that the multiplication can also be fused into. The value
-/// operands of \p Mul start at operand \p LHSIdx.
-static bool
-isProfitableToFuseIntoFMA(const SDNode *Add, const SDNode *Mul, unsigned LHSIdx,
-                          function_ref<bool(const SDNode *)> IsFusableAdd) {
-  // For floating point:
-  // Do the fusion only when the mul has less than 5 uses and all
-  // are add.
-  // The heuristic is that if a use is not an add, then that use
-  // cannot be fused into fma, therefore mul is still needed anyway.
-  // If there are more than 4 uses, even if they are all add, fusing
-  // them will increase register pressue.
-  //
-  int numUses = 0;
-  int nonAddCount = 0;
-  for (const SDNode *User : Mul->users()) {
-    numUses++;
-    if (!IsFusableAdd(User))
-      ++nonAddCount;
-    if (numUses >= 5)
-      return false;
-  }
-  if (nonAddCount) {
-    int orderNo = Add->getIROrder();
-    int orderNo2 = Mul->getIROrder();
-    // simple heuristics here for considering potential register
-    // pressure, the logics here is that the differnce are used
-    // to measure the distance between def and use, the longer distance
-    // more likely cause register pressure.
-    if (orderNo - orderNo2 < 500)
-      return false;
-
-    // Now, check if at least one of the multiplication's operands is live
-    // beyond Add, which guarantees that the FMA will not increase register
-    // pressure at Add.
-    bool opIsLive = false;
-    const SDNode *left = Mul->getOperand(LHSIdx).getNode();
-    const SDNode *right = Mul->getOperand(LHSIdx + 1).getNode();
-
-    if (isa<ConstantSDNode>(left) || isa<ConstantSDNode>(right))
-      opIsLive = true;
-
-    if (!opIsLive)
-      for (const SDNode *User : left->users()) {
-        int orderNo3 = User->getIROrder();
-        if (orderNo3 > orderNo) {
-          opIsLive = true;
-          break;
-        }
-      }
-
-    if (!opIsLive)
-      for (const SDNode *User : right->users()) {
-        int orderNo3 = User->getIROrder();
-        if (orderNo3 > orderNo) {
-          opIsLive = true;
-          break;
-        }
-      }
-
-    if (!opIsLive)
-      return false;
-  }
-
-  return true;
+/// Returns true if the multiplication \p Mul should be fused into an FMA with
+/// its users. This is done only if it can be fused into every one of its users,
+/// so that the multiplication goes away. Fusing it into only some of its users
+/// would keep the multiplication and keep its operands live until those users,
+/// without saving an instruction. Operations that are left unfused are printed
+/// without a rounding modifier when contraction is allowed, so ptxas may still
+/// fuse them, but it cannot undo a fusion.
+///
+/// \p CanFuseInto tells whether \p Mul can be fused into its user.
+static bool shouldFuseIntoFMA(const SDNode *Mul,
+                              function_ref<bool(const SDNode *)> CanFuseInto) {
+  return all_of(Mul->users(), CanFuseInto);
 }
 
 SDValue NVPTXTargetLowering::performFADDCombineWithOperands(
@@ -6282,14 +6227,16 @@ SDValue NVPTXTargetLowering::performFADDCombineWithOperands(
     CodeGenOptLevel OptLevel) const {
   EVT VT = N0.getValueType();
   if (N0.getOpcode() == ISD::FMUL) {
-    if (!(allowFMA(DCI.DAG.getMachineFunction(), OptLevel) ||
-          (N->getFlags().hasAllowContract() &&
-           N0->getFlags().hasAllowContract())))
-      return SDValue();
-
-    if (!isProfitableToFuseIntoFMA(
-            N, N0.getNode(), /*LHSIdx=*/0,
-            [](const SDNode *User) { return User->getOpcode() == ISD::FADD; }))
+    const bool AllowFMA = allowFMA(DCI.DAG.getMachineFunction(), OptLevel);
+    // Fusing the multiplication into an addition of it with itself would keep
+    // the multiplication.
+    auto CanFuseInto = [&](const SDNode *Add) {
+      return Add->getOpcode() == ISD::FADD &&
+             Add->getOperand(0) != Add->getOperand(1) &&
+             (AllowFMA || (Add->getFlags().hasAllowContract() &&
+                           N0->getFlags().hasAllowContract()));
+    };
+    if (!shouldFuseIntoFMA(N0.getNode(), CanFuseInto))
       return SDValue();
 
     return DCI.DAG.getNode(ISD::FMA, SDLoc(N), VT, N0.getOperand(0),
@@ -7723,13 +7670,13 @@ static SDValue combineContractableFAddFTZ(SDNode *N,
     SDValue Mul = N->getOperand(MulIdx);
     if (!isContractableFPArith(Mul.getNode(), Intrinsic::nvvm_fmul_ftz))
       continue;
-    if (!AllowFMA && !(N->getFlags().hasAllowContract() &&
-                       Mul->getFlags().hasAllowContract()))
-      continue;
-    if (!isProfitableToFuseIntoFMA(
-            N, Mul.getNode(), /*LHSIdx=*/1, [](const SDNode *User) {
-              return isContractableFPArith(User, Intrinsic::nvvm_fadd_ftz);
-            }))
+    auto CanFuseInto = [&](const SDNode *Add) {
+      return isContractableFPArith(Add, Intrinsic::nvvm_fadd_ftz) &&
+             Add->getOperand(1) != Add->getOperand(2) &&
+             (AllowFMA || (Add->getFlags().hasAllowContract() &&
+                           Mul->getFlags().hasAllowContract()));
+    };
+    if (!shouldFuseIntoFMA(Mul.getNode(), CanFuseInto))
       continue;
 
     SDLoc DL(N);
