@@ -142,10 +142,10 @@ contains
   constant, coarray or Cray pointee, on a name that is not a variable (a
   derived type or a procedure, for example), after an executable statement,
   and outside a program unit. The warnings belong to `-Wignored-directive`.
-  Two different alignments for one name are an error. The private
-  copies made for OpenMP data-sharing clauses, OpenACC `private` and
-  `firstprivate` clauses and `DO CONCURRENT` locality specifiers do not honor
-  the directive yet; lowering emits a warning for them. A COFF object file
+  Two different alignments for one name are an error. The directive applies to
+  the variable itself, not yet to the private copies of it that OpenMP and
+  OpenACC data-sharing and reduction clauses, OpenMP `THREADPRIVATE` and
+  `DO CONCURRENT` locality and `REDUCE` specifiers create. A COFF object file
   (Windows) cannot express a section alignment above 8192 bytes, so a larger
   alignment on a module or `SAVE`d variable is an error on such targets.
 * `!dir$ vector always` forces vectorization on the following loop regardless

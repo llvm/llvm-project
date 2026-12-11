@@ -2697,20 +2697,8 @@ private:
     llvm::SetVector<const Fortran::semantics::Symbol *> allPrivatizedSymbols;
     llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 16>
         mightHaveReadHostSym;
-    // The local copies are allocated by the privatization machinery, which
-    // does not yet honor !DIR$ ALIGN: say so rather than silently
-    // under-aligning them.
-    auto warnIfAligned = [&](const Fortran::semantics::Symbol &sym) {
-      if (std::optional<std::uint64_t> alignment =
-              Fortran::semantics::GetAlignment(sym))
-        mlir::emitWarning(genLocation(sym.name()),
-                          "the privatized copy of '" + sym.name().ToString() +
-                              "' does not honor its !DIR$ ALIGN(" +
-                              std::to_string(*alignment) + ") directive");
-    };
 
     for (const Fortran::semantics::Symbol *symToPrivatize : info.localSymList) {
-      warnIfAligned(*symToPrivatize);
       if (useDelayedPriv) {
         Fortran::lower::privatizeSymbol<fir::LocalitySpecifierOp>(
             *this, this->getFirOpBuilder(), localSymbols, allPrivatizedSymbols,
@@ -2723,7 +2711,6 @@ private:
 
     for (const Fortran::semantics::Symbol *symToPrivatize :
          info.localInitSymList) {
-      warnIfAligned(*symToPrivatize);
       if (useDelayedPriv) {
         Fortran::lower::privatizeSymbol<fir::LocalitySpecifierOp>(
             *this, this->getFirOpBuilder(), localSymbols, allPrivatizedSymbols,
