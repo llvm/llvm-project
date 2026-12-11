@@ -960,10 +960,12 @@ LanguageRuntime *AppleObjCRuntimeV2::CreateInstance(Process *process,
   if (language == eLanguageTypeObjC) {
     ModuleSP objc_module_sp;
 
-    if (AppleObjCRuntime::GetObjCVersion(process, objc_module_sp) ==
+    if (AppleObjCRuntime::GetObjCVersion(process, objc_module_sp) !=
         ObjCRuntimeVersions::eAppleObjC_V2)
-      return new AppleObjCRuntimeV2(process, objc_module_sp);
-    return nullptr;
+      return nullptr;
+    if (IsBlockedByTypeSystemClangThreadSafety(*process))
+      return nullptr;
+    return new AppleObjCRuntimeV2(process, objc_module_sp);
   }
   return nullptr;
 }

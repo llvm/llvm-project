@@ -14,6 +14,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -96,6 +97,32 @@ public:
   /// \}
 };
 
+/// The lock guarding a TypeSystemClang.
+///
+/// Can be used like a std::recursive_mutex. If thread safety is disabled for
+/// TypeSystemClang, this mutex does nothing.
+class TypeSystemClangMutex {
+public:
+  /// \param mutex The mutex to lock, or null if locking should do nothing.
+  explicit TypeSystemClangMutex(std::recursive_mutex *mutex) : m_mutex(mutex) {}
+
+  void lock() {
+    if (m_mutex)
+      m_mutex->lock();
+  }
+  void unlock() {
+    if (m_mutex)
+      m_mutex->unlock();
+  }
+  bool try_lock() { return !m_mutex || m_mutex->try_lock(); }
+
+  TypeSystemClangMutex(const TypeSystemClangMutex &) = delete;
+  TypeSystemClangMutex &operator=(const TypeSystemClangMutex &) = delete;
+
+private:
+  std::recursive_mutex *const m_mutex;
+};
+
 /// A TypeSystem implementation based on Clang.
 ///
 /// This class uses a single clang::ASTContext as the backend for storing
@@ -106,6 +133,20 @@ public:
 /// itself or it can adopt an existing clang::ASTContext (for example, when
 /// it is necessary to provide a TypeSystem interface for an existing
 /// clang::ASTContext that was created by clang::CompilerInstance).
+///
+/// Thread safety:
+///
+/// A TypeSystemClang can be used from multiple threads at the same time (e.g.,
+/// Modules and their TypeSystemClang instances are shared between all Targets
+/// in a process). All accesses to the underlying clang::ASTContext and to the
+/// state of this class are therefore guarded by the mutex returned by
+/// GetMutex().
+///
+/// This is currently experimental and only enabled if the
+/// 'symbols.experimental.typesystem-clang-thread-safety' setting is enabled
+/// when the TypeSystemClang is created. Otherwise locking GetMutex() does
+/// nothing. The setting is only read on creation, as changing it while the
+/// mutex is locked would unbalance locking and unlocking.
 class TypeSystemClang : public TypeSystem {
   // LLVM RTTI support
   static char ID;
@@ -114,6 +155,12 @@ public:
   typedef void (*CompleteTagDeclCallback)(void *baton, clang::TagDecl *);
   typedef void (*CompleteObjCInterfaceDeclCallback)(void *baton,
                                                     clang::ObjCInterfaceDecl *);
+
+  /// Returns the lock that is used to guard all accesses to this TypeSystem.
+  /// This might lock the Module's mutex if this TypeSystemClang represents
+  /// Module contents, or do nothing if thread safety is disabled. See the
+  /// class documentation for details.
+  TypeSystemClangMutex &GetMutex() const { return m_lock; }
 
   // llvm casting support
   bool isA(const void *ClassID) const override { return ClassID == &ID; }
@@ -126,7 +173,15 @@ public:
   ///               certain characteristics of the ASTContext and its types
   ///               (e.g., whether certain primitive types exist or what their
   ///               signedness is).
-  explicit TypeSystemClang(llvm::StringRef name, llvm::Triple triple);
+  /// \param shared_mutex If not null, the mutex that should guard this
+  ///                     TypeSystemClang instead of its own mutex. The mutex
+  ///                     needs to outlive this TypeSystemClang. This should
+  ///                     only be set if this TypeSystemClang represents the
+  ///                     contents of a Module, in which case it should be the
+  ///                     Module's mutex. Unused if thread safety is
+  ///                     disabled.
+  explicit TypeSystemClang(llvm::StringRef name, llvm::Triple triple,
+                           std::recursive_mutex *shared_mutex = nullptr);
 
   /// Constructs a TypeSystemClang that uses an existing ASTContext internally.
   /// Useful when having an existing ASTContext created by Clang.
@@ -1215,6 +1270,10 @@ private:
 
   // Classes that inherit from TypeSystemClang can see and modify these
   std::string m_target_triple;
+  /// The mutex of this instance. Unused if a shared mutex was passed to the
+  /// constructor or if thread safety is disabled.
+  mutable std::recursive_mutex m_mutex;
+  mutable TypeSystemClangMutex m_lock;
   std::unique_ptr<clang::ASTContext> m_ast_up;
   std::unique_ptr<clang::LangOptions> m_language_options_up;
   std::unique_ptr<clang::FileManager> m_file_manager_up;
