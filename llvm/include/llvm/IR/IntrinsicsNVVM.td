@@ -2932,6 +2932,13 @@ def int_nvvm_read_ptx_sreg_aggr_smem_size :
 def int_nvvm_read_ptx_sreg_dynamic_smem_size :
     PTXReadSRegIntrinsicNB_r32<name = "dynamic_smem_size">;
 
+// sm100+, PTX9.5+
+def int_nvvm_read_ptx_sreg_locality_domain_id :
+    PTXReadSRegIntrinsicNB_r32<name = "locality_domain_id">;
+def int_nvvm_read_ptx_sreg_locality_domain_supplemental_sm :
+    PTXReadSRegIntrinsicNB_r32<[Range<RetIndex, 0, 2>],
+                               name = "locality_domain_supplemental_sm">;
+
 //
 // SHUFFLE
 //
@@ -3794,6 +3801,34 @@ def int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask
       [IntrConvergent, IntrArgMemOnly,
        WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
        ImmArg<ArgIndex<4>>]>;
+
+// From Shared CTA to Global memory (relaxed memory ordering semantics)
+def int_nvvm_cp_async_bulk_shared_cta_to_global_relaxed
+  : DefaultAttrsIntrinsicFlags<[],
+      [llvm_global_ptr_ty, // dst_gmem_ptr
+       llvm_shared_ptr_ty, // src_smem_ptr
+       llvm_i32_ty,        // copy_size
+       llvm_i64_ty],       // cache_hint
+      [llvm_i1_ty,         // Flag for cache_hint
+       llvm_i32_ty],       // flag_scope (cta/cluster/gpu/sys)
+      !listconcat([IntrConvergent, IntrArgMemOnly,
+                   WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>],
+                   NVVM_MEM_SCOPE_ARGPROP<5>.Prop)>;
+
+// From Shared CTA to Global memory with bytemask (relaxed memory ordering semantics)
+def int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask_relaxed
+  : DefaultAttrsIntrinsic<[],
+      [llvm_global_ptr_ty, // dst_gmem_ptr
+       llvm_shared_ptr_ty, // src_smem_ptr
+       llvm_i32_ty,        // copy_size
+       llvm_i64_ty,        // cache_hint
+       llvm_i1_ty,         // Flag for cache_hint
+       llvm_i16_ty,        // byte_mask
+       llvm_i32_ty],       // flag_scope (cta/cluster/gpu/sys)
+      !listconcat([IntrConvergent, IntrArgMemOnly,
+                   WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
+                   ImmArg<ArgIndex<4>>, ImmArg<ArgIndex<6>>],
+                   NVVM_MEM_SCOPE_ARGPROP<6>.Prop)>;
 
 // Intrinsics for Bulk Copy Prefetch L2
 def int_nvvm_cp_async_bulk_prefetch_L2

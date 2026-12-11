@@ -2252,6 +2252,12 @@ public:
   void analyzedBundle(ArrayRef<Value *> VL) {
     AnalyzedBundles.insert(hash_value(VL));
   }
+  /// Returns the roots of the separate trees with their sibling loops, saved
+  /// for the operands gathered from these loops, and forgets them.
+  SmallVector<std::pair<const Loop *, SmallVector<Value *>>>
+  takeSiblingLoopRoots() {
+    return std::exchange(Shared.SiblingLoopRoots, {});
+  }
   /// Clear the list of the analyzed reduction root instructions.
   void clearReductionData() {
     AnalyzedReductionsRoots.clear();
@@ -2468,10 +2474,13 @@ private:
   /// contains the lane's defining instruction (or 1 if the lane is a
   /// constant / loop-invariant non-instruction value). This models the
   /// LICM hoisting that optimizeGatherSequence() performs after vectorization
-  /// for inserts with loop-invariant operands. Falls back to the whole-entry
-  /// scale when per-lane information is unavailable or the feature is off.
+  /// for inserts with loop-invariant operands. When \p Lanes is non-empty,
+  /// averages only those lanes instead of \p TE's scalars. Falls back to the
+  /// whole-entry scale when per-lane information is unavailable or the feature
+  /// is off.
   uint64_t getGatherNodeEffectiveScale(const TreeEntry &TE,
-                                       Instruction *U = nullptr);
+                                       Instruction *U = nullptr,
+                                       ArrayRef<Value *> Lanes = {});
 
   /// \returns the loop-nest execution scale of \p TE.
   uint64_t getEntryEffectiveScale(const TreeEntry &TE,
@@ -3549,6 +3558,13 @@ private:
     return nullptr;
   }
 
+  /// Checks if the vector node \p VTE can be a shuffle source for \p TE.
+  bool isShuffleSource(const TreeEntry *VTE, const TreeEntry *TE) const {
+    return VTE != TE && VTE->State != TreeEntry::CombinedVectorize &&
+           !VTE->hasInexactCopyables() && !Shared.DeletedNodes.contains(VTE) &&
+           !Shared.TransformedToGatherNodes.contains(VTE);
+  }
+
   /// Contains all the outputs of legality analysis for a list of values to
   /// vectorize.
   class ScalarsVectorizationLegality {
@@ -3793,6 +3809,11 @@ private:
     /// without users, consumed after the tree vectorization; must not be
     /// collected as dead operands of the erased scalars.
     SmallPtrSet<Value *, 4> ExternalUseReplacements;
+
+    /// The instructions of the operands, gathered from the sibling loops with
+    /// different trip counts, with these loops, the roots of the separate
+    /// trees. Kept across the candidates.
+    SmallVector<std::pair<const Loop *, SmallVector<Value *>>> SiblingLoopRoots;
 
     /// Clear shared observers before destroying the current candidate.
     void clear() {
@@ -13070,6 +13091,11 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         auto BailOutToGather = [&]() {
           LLVM_DEBUG(dbgs()
                      << "SLP: Sibling loops have different trip counts.\n");
+          // The PHIs are the seeds of their block, tried before the root is.
+          if (!isa<PHINode>(S.getMainOp()))
+            Shared.SiblingLoopRoots.emplace_back(
+                NewLoopNest[CommonLen],
+                make_filter_range(VL, IsaPred<Instruction>));
           newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
         };
         if (Shared.CurrentLoopNest.empty()) {
@@ -17233,7 +17259,8 @@ uint64_t BoUpSLP::getLoopNestScale(const Loop *L) {
 }
 
 uint64_t BoUpSLP::getGatherNodeEffectiveScale(const TreeEntry &TE,
-                                              Instruction *U) {
+                                              Instruction *U,
+                                              ArrayRef<Value *> Lanes) {
   // Only meaningful for gather/buildvector-like entries; the per-lane
   // insertelements that make up such an entry are LICM-hoistable by
   // optimizeGatherSequence() when their operand is loop-invariant.
@@ -17262,8 +17289,10 @@ uint64_t BoUpSLP::getGatherNodeEffectiveScale(const TreeEntry &TE,
   uint64_t Sum = 0;
   unsigned N = 0;
   bool Overflow = false;
+  if (Lanes.empty())
+    Lanes = TE.Scalars;
   for (Value *V :
-       make_filter_range(TE.Scalars, [](Value *V) { return !isConstant(V); })) {
+       make_filter_range(Lanes, [](Value *V) { return !isConstant(V); })) {
     ++N;
     uint64_t LaneScale =
         std::min(getScaleToLoopIterations(TE, V, U), BaseScale);
@@ -19918,7 +19947,8 @@ InstructionCost BoUpSLP::getSpillCost() {
         UserTE->isGather())
       continue;
     Instruction *Use;
-    if (UserTE->hasState() && UserTE->getOpcode() == Instruction::PHI)
+    if (UserTE->State == TreeEntry::Vectorize &&
+        UserTE->getOpcode() == Instruction::PHI)
       Use = cast<PHINode>(UserTE->getMainOp())
                 ->getIncomingBlock(TEPtr->UserTreeIndex.EdgeIdx)
                 ->getTerminator();
@@ -20831,7 +20861,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   using ValuesToInsertTy =
       SmallDenseMap<const TreeEntry *, SmallVector<Value *>>;
   auto GetScalarTy = [&](const TreeEntry *TE) {
-    Type *ScalarTy = TE->Scalars.front()->getType();
+    Type *ScalarTy = getValueType(TE->Scalars.front(), Opts.slp_revec);
     auto It = Candidate.MinBWs.find(TE);
     if (It != Candidate.MinBWs.end())
       ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
@@ -20851,6 +20881,14 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     }
     return DemandedElts;
   };
+  auto GetEntryScale = [&](const TreeEntry *TE) {
+    if (uint64_t Scale = EntryToScale.lookup(TE))
+      return Scale;
+    return getEntryEffectiveScale(*TE, TE->Idx == 0 ? RdxRoot : nullptr);
+  };
+  auto ScaleCost = [&](InstructionCost C, const TreeEntry *TE) {
+    return C.isValid() && C != 0 ? C * GetEntryScale(TE) : C;
+  };
   // Cost of materializing the values directly in the surviving gather nodes
   // that use them.
   auto GetGatherInsertCost = [&](Type *ScalarTy,
@@ -20865,22 +20903,20 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         BVValues[Pos] = V;
         BVDemandedElts.setBit(Pos);
       }
-      BVCost += getScalarizationOverhead(
+      InstructionCost InsertCost = getScalarizationOverhead(
           *TTI, Opts.slp_revec, ScalarTy,
           cast<VectorType>(getWidenedType(ScalarTy, BVE->getVectorFactor())),
           BVDemandedElts, /*Insert=*/true, /*Extract=*/false, CostKind,
           BVDemandedElts.isAllOnes(), BVValues);
+      if (InsertCost.isValid() && InsertCost != 0)
+        InsertCost *= getGatherNodeEffectiveScale(
+            *BVE, BVE->Idx == 0 ? RdxRoot : nullptr, BVValues);
+      BVCost += InsertCost;
     }
     return BVCost;
   };
   auto RecostEntry = [&](const TreeEntry *TE) {
-    InstructionCost C = getEntryCost(TE, VectorizedVals, CheckedExtracts);
-    if (!C.isValid() || C == 0)
-      return C;
-    uint64_t Scale = EntryToScale.lookup(TE);
-    if (!Scale)
-      Scale = getEntryEffectiveScale(*TE, TE->Idx == 0 ? RdxRoot : nullptr);
-    return C * Scale;
+    return ScaleCost(getEntryCost(TE, VectorizedVals, CheckedExtracts), TE);
   };
   // A splat subtree pays off only if some surviving gather node reuses it and
   // its price plus the extracts of its scalars used by the remaining scalar
@@ -20912,8 +20948,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         ExtractElts, /*Insert=*/false, /*Extract=*/true, CostKind);
     // Scale the extract cost to the subtree's execution frequency: the
     // subtree and gather costs it is compared against are already loop-scaled.
-    if (KeepCost.isValid() && KeepCost != 0)
-      KeepCost *= getEntryEffectiveScale(*TE);
+    KeepCost = ScaleCost(KeepCost, TE);
     // Add the cost of the subtree itself, computed before any trimming:
     // trimming of the subtree's own nodes would otherwise make it look
     // artificially cheap. The inner nodes of the subtree keep their external
@@ -21100,9 +21135,12 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     }
 
     // Calculate the gather cost of the root node.
+    const uint64_t Scale = GetEntryScale(TE);
+    const InstructionCost MinSubtreeCost =
+        InstructionCost(TE->Scalars.size()) * Scale;
     InstructionCost TotalSubtreeCost = std::get<0>(Worklist.top().second);
     InstructionCost SubtreeCost = std::get<1>(Worklist.top().second);
-    if (TotalSubtreeCost < TE->Scalars.size()) {
+    if (TotalSubtreeCost < MinSubtreeCost) {
       Worklist.pop();
       continue;
     }
@@ -21118,7 +21156,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         }
       }
     }
-    if (TotalSubtreeCost < 0 || TotalSubtreeCost < TE->Scalars.size()) {
+    if (TotalSubtreeCost < 0 || TotalSubtreeCost < MinSubtreeCost) {
       Worklist.pop();
       continue;
     }
@@ -21129,10 +21167,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         DemandedElts.setBit(Idx);
     }
 
-    Type *ScalarTy = getValueType(TE->Scalars.front(), Opts.slp_revec);
-    auto It = Candidate.MinBWs.find(TE);
-    if (It != Candidate.MinBWs.end())
-      ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
+    Type *ScalarTy = GetScalarTy(TE);
     auto *VecTy = getWidenedType(ScalarTy, EntryVF);
     InstructionCost GatherCost = getScalarizationOverhead(
         *TTI, Opts.slp_revec, ScalarTy, cast<VectorType>(VecTy), DemandedElts,
@@ -21158,18 +21193,29 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       GatherCost += getShuffleCost(*TTI, TTI::SK_PermuteSingleSrc,
                                    cast<VectorType>(VecTy), CostKind, Mask);
     // If all scalars are reused in gather node(s) or other vector nodes, there
-    // might be extra cost for inserting them.
+    // might be extra cost for inserting them. No extra cost, if a scalar can be
+    // shuffled from another surviving vector node of the same width and type.
+    ArrayRef<unsigned> Nodes = std::get<2>(Worklist.top().second);
     if ((!TE->hasState() || !TE->isAltShuffle()) &&
         all_of(TE->Scalars, [&](Value *V) {
-          return (TE->hasCopyableElements() && TE->isCopyableElement(V)) ||
-                 isConstant(V) || isGathered(V) || getTreeEntries(V).size() > 1;
+          if ((TE->hasCopyableElements() && TE->isCopyableElement(V)) ||
+              isConstant(V) || isGathered(V))
+            return true;
+          ArrayRef<TreeEntry *> Entries = getTreeEntries(V);
+          return Entries.size() > 1 &&
+                 none_of(Entries, [&](const TreeEntry *OtherTE) {
+                   return OtherTE->getVectorFactor() == EntryVF &&
+                          isShuffleSource(OtherTE, TE) &&
+                          GetScalarTy(OtherTE) == ScalarTy &&
+                          !is_contained(Nodes, OtherTE->Idx);
+                 });
         }))
       GatherCost *= 2;
     // The fmuls, priced as fused into their vectorized fadd/fsub users, stay
     // scalar and unfused in the gathered form.
     GatherCost += getUnfusedFMulsPenalty(*TE);
+    GatherCost *= Scale;
     // Erase subtree if it is non-profitable.
-    ArrayRef<unsigned> Nodes = std::get<2>(Worklist.top().second);
     // Skip, if the struct call in the subtree is still reused by the
     // extractvalue node outside of the subtree.
     if (any_of(Candidate.VectorizableTree,
@@ -21202,10 +21248,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     bool HasNonPowerOf2 = any_of(Nodes, [&](unsigned Idx) {
       return !has_single_bit(Candidate.VectorizableTree[Idx]->Scalars.size());
     });
-    InstructionCost TrimMargin = HasNonPowerOf2 ? 1 : 0;
+    InstructionCost TrimMargin = HasNonPowerOf2 ? Scale : 0;
     if (TotalSubtreeCost > GatherCost + TrimMargin ||
         IsEqualCostAltShuffleToTrim()) {
-      PreferTrimmedTree |= TotalSubtreeCost == GatherCost;
       // If the remaining tree is just a buildvector - exit, it will cause
       // endless attempts to vectorize. When the tree is already profitable,
       // skip trimming this node and let the post-loop logic (including
@@ -21222,6 +21267,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         }
         return InstructionCost::getInvalid();
       }
+
+      PreferTrimmedTree |=
+          TotalSubtreeCost == GatherCost || TotalSubtreeCost > SubtreeCost;
 
       LLVM_DEBUG(dbgs() << "SLP: Trimming unprofitable subtree at node "
                         << TE->Idx << " with cost "
@@ -21396,6 +21444,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       InstructionCost ExtractsCost = getScalarizationOverhead(
           *TTI, Opts.slp_revec, ScalarTy, cast<VectorType>(VecTy), DemandedElts,
           /*Insert=*/false, /*Extract=*/true, CostKind);
+      ExtractsCost = ScaleCost(ExtractsCost, TE);
       InstructionCost BVCost = GetGatherInsertCost(ScalarTy, ValuesToInsert);
       if (ExtractsCost < BVCost) {
         LoadsExtractsCost += ExtractsCost;
@@ -22727,11 +22776,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       bool OnlyVectorize = false;
       for (const TreeEntry *VTE : VTEs) {
         // The combined nodes have no own vector to shuffle from.
-        if (VTE == TE || VTE->State == TreeEntry::CombinedVectorize ||
-            VTE->hasInexactCopyables() ||
-            (HasDeletedNodes && Shared.DeletedNodes.contains(VTE)) ||
-            (HasTransformedGathers &&
-             Shared.TransformedToGatherNodes.contains(VTE)))
+        if (!isShuffleSource(VTE, TE))
           continue;
         IsVecEmpty = false;
         if (CheckFirst) {
@@ -31744,11 +31789,41 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
   auto IsVisitable = [](BasicBlock *BB) {
     return !BB->isEHPad() && !isa<UnreachableInst>(BB->getTerminator());
   };
-  for (BasicBlock *BB : make_filter_range(POT, IsVisitable)) {
+  // The roots, gathered from the sibling loops, are the seeds of these loops,
+  // vectorized as the separate trees after the other seeds of these loops, not
+  // to preempt their wider trees. These trees may save the new roots. Many
+  // trees gather the same values, so each root is tried once.
+  SmallDenseMap<const Loop *, unsigned> PendingLoopBlocks;
+  for (BasicBlock *BB : make_filter_range(POT, IsVisitable))
+    for (const Loop *L = LI->getLoopFor(BB); L; L = L->getParentLoop())
+      ++PendingLoopBlocks[L];
+  SmallVector<std::pair<const Loop *, SmallVector<Value *>>> SiblingLoopRoots;
+  SmallDenseSet<size_t> SavedSiblingLoopRoots;
+  auto VectorizeSiblingLoopRoots = [&]() {
+    while (true) {
+      for (auto &Root : R.takeSiblingLoopRoots())
+        if (SavedSiblingLoopRoots.insert(hash_value(ArrayRef(Root.second)))
+                .second)
+          SiblingLoopRoots.push_back(std::move(Root));
+      auto *It = find_if(SiblingLoopRoots, [&](const auto &Root) {
+        return !PendingLoopBlocks.lookup(Root.first);
+      });
+      if (It == SiblingLoopRoots.end())
+        return;
+      SmallVector<Value *> VL = std::move(It->second);
+      SiblingLoopRoots.erase(It);
+      if (none_of(VL, [&](Value *V) {
+            auto *I = cast<Instruction>(V);
+            return R.isDeleted(I) || R.isScalarFallbackBlock(I->getParent());
+          }))
+        Changed |= tryToVectorizeList(VL, R, /*MaxVFOnly=*/true);
+    }
+  };
+  auto VectorizeBlock = [&](BasicBlock *BB) {
     // Skip scalar fallback blocks created by runtime alias check versioning:
     // they duplicate the original scalar code and must not be vectorized again.
     if (R.isScalarFallbackBlock(BB))
-      continue;
+      return;
 
     // Start new block - clear the list of reduction roots.
     R.clearReductionData();
@@ -31774,19 +31849,55 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
                         << " underlying objects.\n");
       Changed |= vectorizeGEPIndices(BB, R);
     }
-  }
+    for (const Loop *L = LI->getLoopFor(BB); L; L = L->getParentLoop())
+      --PendingLoopBlocks[L];
+    VectorizeSiblingLoopRoots();
+  };
 
   // Vectorized on their own, the FMA candidates lose the fusion with their fmul
   // operands. They are retried after all the blocks, not to preempt the trees
   // of the blocks processed later, e.g. the store chains of a loop body,
   // processed after the latch PHIs reaching the same instructions.
-  R.clearReductionData();
-  SmallSetVector<Instruction *, 8> Empty;
-  for (Instruction *I : make_filter_range(
-           FMACandidates, [&](Instruction *I) { return !R.isDeleted(I); }))
-    Changed |= tryToVectorize(I, R, Empty, /*AllowFMACandidates=*/true);
-  assert(Empty.empty() &&
-         "No new FMA candidates expected during AllowFMACandidates retry.");
+  auto VectorizeFMACandidates = [&]() {
+    R.clearReductionData();
+    SmallSetVector<Instruction *, 8> Empty;
+    auto IsLive = [&](Instruction *I) { return !R.isDeleted(I); };
+    for (Instruction *I : make_filter_range(FMACandidates, IsLive))
+      Changed |= tryToVectorize(I, R, Empty, /*AllowFMACandidates=*/true);
+    assert(Empty.empty() &&
+           "No new FMA candidates expected during AllowFMACandidates retry.");
+    FMACandidates.clear();
+    VectorizeSiblingLoopRoots();
+  };
+  // The trees, which reach a sibling loop with a different trip count, gather
+  // its values. The producer region of such a loop, with its own FMA
+  // candidates, is visited before its consumer region, so these trees see the
+  // vectorized values of the producer loop.
+  SmallVector<SiblingLoopRegions> AllSiblingLoopRegions =
+      collectSiblingLoopRegions(*LI, *SE);
+  SmallPtrSet<BasicBlock *, 16> VisitedBlocks;
+  auto VisitBlock = [&](auto &Self, BasicBlock *BB) -> void {
+    if (!IsVisitable(BB) || !VisitedBlocks.insert(BB).second)
+      return;
+    for (SiblingLoopRegions &Regions : AllSiblingLoopRegions) {
+      if (Regions.Producer.empty() || !Regions.Consumer.test(BB->getNumber()))
+        continue;
+      // The producer region is visited once.
+      SmallBitVector Producer = std::exchange(Regions.Producer, {});
+      SmallSetVector<Instruction *, 8> OtherFMACandidates =
+          std::exchange(FMACandidates, {});
+      for (BasicBlock *ProducerBB : POT)
+        if (Producer.test(ProducerBB->getNumber()))
+          Self(Self, ProducerBB);
+      VectorizeFMACandidates();
+      FMACandidates = std::move(OtherFMACandidates);
+    }
+    VectorizeBlock(BB);
+  };
+  // Scan the blocks in the function in post order.
+  for (BasicBlock *BB : POT)
+    VisitBlock(VisitBlock, BB);
+  VectorizeFMACandidates();
 
   // Instructions with the single user require just one extract per lane, so
   // they are used as the seeds for the very last attempt, after all the other
@@ -31800,6 +31911,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
          })) {
       R.clearReductionData();
       Changed |= vectorizeOnceUsedSeeds(BB, R);
+      VectorizeSiblingLoopRoots();
     }
   }
 

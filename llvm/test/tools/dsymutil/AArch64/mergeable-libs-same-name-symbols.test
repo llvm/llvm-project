@@ -1,0 +1,200 @@
+Symbols of a library may share a name. libsame_name, the library of
+lib-addresses.test, has two static functions named scale, two static variables
+named count, and two variables named total, one static and one with hidden
+visibility. Check that no symbol of a binary gets the debug info of another
+symbol of the library with the same name.
+
+Instructions to reproduce
+-------------------------
+
+$ cd llvm/test/tools/dsymutil
+$ D=Inputs/mergeable-libs/dwarf5
+$ ZERO_AR_DATE=1 clang -target arm64-apple-macos15 -dynamiclib \
+    -Wl,-oso_prefix,$(pwd -P)/ -Wl,-segalign,0x1000 \
+    -Wl,-merge_library,$D/libsame_name.dylib -o $D/libsame_name_merged.dylib
+
+DEFINE: %{in} = %p/../Inputs/mergeable-libs/dwarf5
+DEFINE: %{dsymutil} = dsymutil -oso-prepend-path=%p/..
+
+Each debug map is linked with both DWARF linkers.
+
+DEFINE: %{args} =
+DEFINE: %{check} =
+DEFINE: %{link} = \
+DEFINE:   %{dsymutil} --linker classic -f %{args} -o %t/classic 2>&1 | count 0 \
+DEFINE:   && %{dsymutil} --linker parallel -f %{args} -o %t/parallel 2>&1 \
+DEFINE:     | count 0 \
+DEFINE:   && llvm-dwarfdump --debug-info %t/classic | FileCheck %s %{check} \
+DEFINE:   && llvm-dwarfdump --debug-info %t/parallel | FileCheck %s %{check}
+
+RUN: rm -rf %t && split-file %s %t
+RUN: %{dsymutil} %{in}/libsame_name.dylib -o %t/libsame_name.dylib.dSYM
+
+The stabs of the binary merging the library only have the names of its symbols.
+The source file of a symbol tells it apart from other symbols of the library
+with the same name. The variable named total of the N_GSYM entry is the one with
+hidden visibility, which the linker made a local symbol like the static one.
+
+RUN: %{dsymutil} -dump-debug-map -D %t %{in}/libsame_name_merged.dylib 2>&1 \
+RUN:   | FileCheck %s --check-prefix=MERGED-MAP --implicit-check-not=warning:
+
+MERGED-MAP:      sym: _a, objAddr: 0x3D8, binAddr: 0x3E0, size: 0x34
+MERGED-MAP-NEXT: sym: _b, objAddr: 0x414, binAddr: 0x41C, size: 0x44
+MERGED-MAP-NEXT: sym: _count, objAddr: 0x1008, binAddr: 0x1008,
+MERGED-MAP-NEXT: sym: _count, objAddr: 0x100C, binAddr: 0x100C,
+MERGED-MAP-NEXT: sym: _scale, objAddr: 0x40C, binAddr: 0x414, size: 0x8
+MERGED-MAP-NEXT: sym: _scale, objAddr: 0x458, binAddr: 0x460, size: 0x8
+MERGED-MAP-NEXT: sym: _total, objAddr: 0x1000, binAddr: 0x1000,
+MERGED-MAP-NEXT: sym: _total, objAddr: 0x1004, binAddr: 0x1004,
+
+Each symbol gets its own debug info.
+
+REDEFINE: %{args} = -D %t %{in}/libsame_name_merged.dylib
+REDEFINE: %{check} = --check-prefix=MERGED \
+REDEFINE:   --implicit-check-not=DW_AT_low_pc --implicit-check-not=DW_OP_addr
+RUN: %{link}
+
+MERGED:      DW_AT_name ("Inputs/mergeable-libs/same_name_a.c")
+MERGED:      DW_AT_low_pc (0x00000000000003e0)
+MERGED:      DW_TAG_subprogram
+MERGED-NEXT:   DW_AT_low_pc (0x00000000000003e0)
+MERGED:        DW_AT_name ("a")
+MERGED:      DW_TAG_subprogram
+MERGED-NEXT:   DW_AT_low_pc (0x0000000000000414)
+MERGED:        DW_AT_name ("scale")
+MERGED:      DW_AT_name ("total")
+MERGED:      DW_AT_location (DW_OP_addr 0x1000)
+MERGED:      DW_AT_name ("count")
+MERGED:      DW_AT_location (DW_OP_addr 0x1008)
+MERGED:      DW_AT_name ("Inputs/mergeable-libs/same_name_b.c")
+MERGED:      DW_AT_low_pc (0x000000000000041c)
+MERGED:      DW_TAG_subprogram
+MERGED-NEXT:   DW_AT_low_pc (0x000000000000041c)
+MERGED:        DW_AT_name ("b")
+MERGED:      DW_TAG_subprogram
+MERGED-NEXT:   DW_AT_low_pc (0x0000000000000460)
+MERGED:        DW_AT_name ("scale")
+MERGED:      DW_AT_name ("count")
+MERGED:      DW_AT_location (DW_OP_addr 0x100c)
+MERGED:      DW_AT_name ("total")
+MERGED:      DW_AT_location (DW_OP_addr 0x1004)
+
+A symbol that cannot be told apart from another one is left out with a warning.
+The symbol table written by hand has no N_SO entry to tell which scale function
+it has, and a second function a at another address.
+
+RUN: yaml2obj %t/symtab.yaml -o %t/symtab
+RUN: %{dsymutil} -dump-debug-map -D %t %t/symtab 2>&1 \
+RUN:   | FileCheck %s --check-prefix=AMBIGUOUS --implicit-check-not=_scale,
+
+AMBIGUOUS: warning: {{.*}}failed to insert symbol '_a' in the debug map.
+AMBIGUOUS: warning: {{.*}}could not tell apart symbols named '_scale' in '{{.*}}libsame_name.dylib'
+AMBIGUOUS: sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
+AMBIGUOUS-NOT: sym: _a,
+
+A debug map tells apart the symbols sharing a name by their object address,
+which is their address in the library. The one written by hand has both scale
+functions and both total variables, but only the count variable of
+same_name_a.c, and not the function b. Its install name makes the entry a
+library, whose symbols keep the object addresses of the debug map.
+One total variable has no object address, and its name alone stands for the one
+with hidden visibility. The symbol twice has the address of a scale function,
+which keeps its debug info.
+
+RUN: dsymutil -dump-debug-map -y %t/map.yaml -oso-prepend-path=%t 2>&1 \
+RUN:   | FileCheck %s --check-prefix=MAP --implicit-check-not=warning:
+
+MAP:      filename: {{.*}}libsame_name.dylib.dSYM{{.*}}libsame_name.dylib
+MAP:      install-name: '/path/to/libsame_name.dylib'
+MAP:      sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
+MAP-NEXT: sym: _count, objAddr: 0x1008, binAddr: 0x9004,
+MAP-NEXT: sym: _scale, objAddr: 0x40C, binAddr: 0x8044, size: 0x8
+MAP-NEXT: sym: _scale, objAddr: 0x458, binAddr: 0x8000, size: 0x8
+MAP-NEXT: sym: _total, objAddr: 0x1000, binAddr: 0x9008,
+MAP-NEXT: sym: _total, objAddr: 0x1004, binAddr: 0x9000,
+MAP-NEXT: sym: _twice, objAddr: 0x458, binAddr: 0x8000, size: 0x8
+
+Each symbol gets the debug info of the symbol of the library at its object
+address. The function b and the count variable of same_name_b.c are not in the
+debug map, and get no debug info, despite the count variable of same_name_a.c.
+
+REDEFINE: %{dsymutil} = dsymutil -oso-prepend-path=%t
+REDEFINE: %{args} = -y %t/map.yaml
+REDEFINE: %{check} = --implicit-check-not=DW_TAG_subprogram \
+REDEFINE:   --implicit-check-not=DW_TAG_variable
+RUN: %{link}
+
+CHECK:      DW_AT_name ("Inputs/mergeable-libs/same_name_a.c")
+CHECK:      DW_AT_APPLE_origin ("/path/to/libsame_name.dylib")
+CHECK:      DW_TAG_subprogram
+CHECK-NEXT:   DW_AT_low_pc (0x0000000000008010)
+CHECK:        DW_AT_name ("a")
+CHECK:      DW_TAG_subprogram
+CHECK-NEXT:   DW_AT_low_pc (0x0000000000008044)
+CHECK:        DW_AT_name ("scale")
+CHECK:      DW_TAG_variable
+CHECK-NEXT:   DW_AT_name ("total")
+CHECK:        DW_AT_location (DW_OP_addr 0x9008)
+CHECK:      DW_TAG_variable
+CHECK-NEXT:   DW_AT_name ("count")
+CHECK:        DW_AT_location (DW_OP_addr 0x9004)
+CHECK:      DW_AT_name ("Inputs/mergeable-libs/same_name_b.c")
+CHECK:      DW_AT_APPLE_origin ("/path/to/libsame_name.dylib")
+CHECK:      DW_TAG_subprogram
+CHECK-NEXT:   DW_AT_low_pc (0x0000000000008000)
+CHECK:        DW_AT_name ("scale")
+CHECK:      DW_TAG_variable
+CHECK-NEXT:   DW_AT_name ("total")
+CHECK:        DW_AT_location (DW_OP_addr 0x9000)
+
+#--- map.yaml
+---
+triple:          'arm64-apple-darwin'
+objects:
+  - filename:        'libsame_name.dylib.dSYM/Contents/Resources/DWARF/libsame_name.dylib'
+    install-name:    '/path/to/libsame_name.dylib'
+    symbols:
+      - { sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34 }
+      - { sym: _count, objAddr: 0x1008, binAddr: 0x9004, size: 0x0 }
+      - { sym: _scale, objAddr: 0x40C, binAddr: 0x8044, size: 0x8 }
+      - { sym: _scale, objAddr: 0x458, binAddr: 0x8000, size: 0x8 }
+      - { sym: _total, binAddr: 0x9008, size: 0x0 }
+      - { sym: _total, objAddr: 0x1004, binAddr: 0x9000, size: 0x0 }
+      - { sym: _twice, objAddr: 0x458, binAddr: 0x8000, size: 0x8 }
+...
+#--- symtab.yaml
+--- !mach-o
+IsLittleEndian: true
+FileHeader:
+  magic:      0xFEEDFACF
+  cputype:    0x100000C
+  cpusubtype: 0x0
+  filetype:   0x2
+  ncmds:      1
+  sizeofcmds: 24
+  flags:      0x0
+  reserved:   0x0
+LoadCommands:
+  - cmd:     LC_SYMTAB
+    cmdsize: 24
+    symoff:  56
+    nsyms:   8
+    stroff:  184
+    strsize: 82
+LinkEditData:
+  NameList:
+    - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 29, n_type: 0x66, n_sect: 0, n_desc: 1, n_value: 0x0 }
+    - { n_strx: 72, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8010 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x34 }
+    - { n_strx: 72, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8050 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x34 }
+    - { n_strx: 75, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8044 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8 }
+  StringTable:
+    - ''
+    - '/path/to/libsame_name.dylib'
+    - 'Inputs/mergeable-libs/dwarf5/same_name_a.o'
+    - '_a'
+    - '_scale'
+...

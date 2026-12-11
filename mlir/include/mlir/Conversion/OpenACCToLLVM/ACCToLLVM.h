@@ -28,10 +28,12 @@ class SymbolTable;
 namespace acc {
 class OpenACCSupport;
 } // namespace acc
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTACCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Configure conversion legality for OpenACC executable directives lowered to
 /// runtime calls.
 void configureACCExecutableDirectiveConversionLegality(
@@ -56,10 +58,11 @@ using ACCAtomicLoadAddressCallback = std::function<Value(Operation *)>;
 void configureACCAtomicConversionLegality(ConversionTarget &target);
 
 /// Populate patterns that lower OpenACC atomic operations to LLVM dialect.
-void populateACCAtomicPatterns(
-    const LLVMTypeConverter &converter, RewritePatternSet &patterns,
-    acc::OpenACCSupport &accSupport,
-    ACCAtomicLoadAddressCallback getLoadAddress = {});
+void populateACCAtomicPatterns(const LLVMTypeConverter &converter,
+                               RewritePatternSet &patterns,
+                               acc::OpenACCSupport &accSupport,
+                               ACCAtomicLoadAddressCallback getLoadAddress = {},
+                               StringRef syncScope = {});
 
 /// Configure conversion legality for OpenACC data directives.
 void configureACCDataDirectiveConversionLegality(ConversionTarget &target);
@@ -118,7 +121,6 @@ void populateACCDataClauseOpPatterns(
     LLVMTypeConverter &converter, RewritePatternSet &patterns,
     acc::OpenACCSupport &accSupport, Region &globalSymbolRegion,
     SymbolTable &symbolTable, const acc::ACCRuntimeCallConfig &config = {});
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_OPENACCTOLLVM_ACCTOLLVM_H

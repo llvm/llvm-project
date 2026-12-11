@@ -309,6 +309,12 @@ void X86Subtarget::initSubtargetFeatures(StringRef CPU, StringRef TuneCPU,
   else if (Prefer256Bit)
     PreferVectorWidth = 256;
 
+  if (isLFI()) {
+    ReservedRReg[X86::R11] = true;
+    ReservedRReg[X86::R14] = true;
+    ReservedRReg[X86::R15] = true;
+  }
+
   HasUserReservedRegisters = ReservedRReg.any();
 }
 

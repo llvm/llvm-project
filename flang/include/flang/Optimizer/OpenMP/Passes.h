@@ -21,10 +21,11 @@
 
 #include <memory>
 
-namespace flangomp {
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
+
+namespace flangomp {
 
 /// Impelements the logic specified in the 2.8.3  workshare Construct section of
 /// the OpenMP standard which specifies what statements or constructs shall be
