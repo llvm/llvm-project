@@ -47,7 +47,7 @@ module {
     cir.return %r : !s8i
   }
   // CHECK-LABEL: cir.func{{.*}} @add_nsw_overflow_s8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-56> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @add_wrap_u8() -> !u8i {
@@ -67,7 +67,7 @@ module {
     cir.return %r : !u8i
   }
   // CHECK-LABEL: cir.func{{.*}} @add_nuw_overflow_u8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<44> : !u8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @sub_s32() -> !s32i {
@@ -97,10 +97,13 @@ module {
     cir.return %r : !u8i
   }
   // CHECK-LABEL: cir.func{{.*}} @sub_nuw_overflow_u8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<255> : !u8i
   // CHECK-NEXT:    cir.return %[[R]]
 
-  // sub nsw: overflow in either direction is poison, no overflow folds.
+  // The nsw and nuw flags don't affect folding: an add/sub/mul of constants is
+  // the wrapped result, not poison, even if a flag is violated.
+  //
+  // sub nsw: overflow in either direction wraps.
   cir.func @sub_nsw_underflow_s8() -> !s8i {
     %0 = cir.const #cir.int<-128> : !s8i
     %1 = cir.const #cir.int<1> : !s8i
@@ -108,7 +111,7 @@ module {
     cir.return %r : !s8i
   }
   // CHECK-LABEL: cir.func{{.*}} @sub_nsw_underflow_s8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<127> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @sub_nsw_overflow_s8() -> !s8i {
@@ -118,7 +121,7 @@ module {
     cir.return %r : !s8i
   }
   // CHECK-LABEL: cir.func{{.*}} @sub_nsw_overflow_s8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-128> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @sub_nsw_no_overflow_s8() -> !s8i {
@@ -131,7 +134,7 @@ module {
   // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-127> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
-  // Both nuw and nsw: the result is poison if EITHER is violated. 100 + 100 only
+  // Both nuw and nsw: the result wraps whichever flag is violated. 100 + 100 only
   // overflows as signed (200 > 127), -1 + 1 only overflows as unsigned (255 + 1),
   // and -128 + -128 overflows both ways.
   cir.func @add_nuw_nsw_signed_overflow_only_s8() -> !s8i {
@@ -141,7 +144,7 @@ module {
     cir.return %r : !s8i
   }
   // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_signed_overflow_only_s8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-56> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @add_nuw_nsw_unsigned_overflow_only_s8() -> !s8i {
@@ -151,7 +154,7 @@ module {
     cir.return %r : !s8i
   }
   // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_unsigned_overflow_only_s8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<0> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @add_nuw_nsw_both_overflow_s8() -> !s8i {
@@ -161,7 +164,7 @@ module {
     cir.return %r : !s8i
   }
   // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_both_overflow_s8()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<0> : !s8i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @add_nuw_nsw_no_overflow_s8() -> !s8i {
@@ -191,7 +194,7 @@ module {
     cir.return %r : !s32i
   }
   // CHECK-LABEL: cir.func{{.*}} @mul_nsw_overflow()
-  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-2> : !s32i
   // CHECK-NEXT:    cir.return %[[R]]
 
   cir.func @mul_wrap() -> !s32i {

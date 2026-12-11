@@ -183,55 +183,6 @@ mlir::Attribute foldIntDivRemOp(mlir::Attribute lhs, mlir::Attribute rhs,
 
   return foldIntBinOp(lhs, rhs, type, functor);
 }
-
-// Helper type that is used by foldOverflowingIntBinOp that is used for overflow
-// checking, filled in by the actual users of the foldOverflowingIntBinOp.
-using OverflowCheckTy = APInt (APInt::*)(const APInt &, bool &) const;
-
-// Wrapper for foldIntBinOp for types that might overflow. Overflows result in
-// poison as well. Takes an op that fills in whether the op overflowed for each
-// side.
-mlir::Attribute foldOverflowingIntBinOp(mlir::Attribute lhs,
-                                        mlir::Attribute rhs, mlir::Type type,
-                                        cir::OverflowFlags flags,
-                                        OverflowCheckTy signedFunctor,
-                                        OverflowCheckTy unsignedFunctor) {
-
-  auto overflowCheckFunctor = [&](const APInt &l,
-                                  const APInt &r) -> std::optional<APInt> {
-    bool calculated = false;
-
-    APInt result;
-
-    auto doCheck = [&](cir::OverflowFlags kind, OverflowCheckTy functor) {
-      if (bitEnumContainsAny(flags, kind)) {
-        bool overflowed = false;
-        result = (l.*functor)(r, overflowed);
-        calculated = true;
-        return overflowed;
-      }
-      return false;
-    };
-
-    // If our operation has NSW or NUW (which aren't mutually exclusive!) and we
-    // overflow, the result is a poison value.
-    if (doCheck(cir::OverflowFlags::NoSignedWrap, signedFunctor) ||
-        doCheck(cir::OverflowFlags::NoUnsignedWrap, unsignedFunctor))
-      return std::nullopt;
-
-    // If it is NEITHER NSW nor NUW, we still have to calculate the result,
-    // since both are identical other than whether they mark 'overflow', just
-    // use unsigned as the result.
-    if (!calculated) {
-      bool overflowed = false;
-      result = (l.*unsignedFunctor)(r, overflowed);
-    }
-
-    return result;
-  };
-
-  return foldIntBinOp(lhs, rhs, type, overflowCheckFunctor);
-}
 } // namespace
 
 void cir::CIRDialect::initialize() {
@@ -4022,9 +3973,8 @@ LogicalResult cir::SelectOp::verify() {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::AddOp::fold(FoldAdaptor adaptor) {
-  return foldOverflowingIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
-                                 getOverflowFlags(), &APInt::sadd_ov,
-                                 &APInt::uadd_ov);
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l + r; });
 }
 
 //===----------------------------------------------------------------------===//
@@ -4032,9 +3982,8 @@ OpFoldResult cir::AddOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::SubOp::fold(FoldAdaptor adaptor) {
-  return foldOverflowingIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
-                                 getOverflowFlags(), &APInt::ssub_ov,
-                                 &APInt::usub_ov);
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l - r; });
 }
 
 //===----------------------------------------------------------------------===//
@@ -4042,9 +3991,8 @@ OpFoldResult cir::SubOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::MulOp::fold(FoldAdaptor adaptor) {
-  return foldOverflowingIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
-                                 getOverflowFlags(), &APInt::smul_ov,
-                                 &APInt::umul_ov);
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l * r; });
 }
 
 //===----------------------------------------------------------------------===//
