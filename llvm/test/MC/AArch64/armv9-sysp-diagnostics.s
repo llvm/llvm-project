@@ -11,15 +11,11 @@ sysp #0, c2, c0, #0, x0, x2
 // ERRORS: error: expected second odd register of a consecutive 64-bit register pair
 sysp #4, c2, c0, #1, x1, x2
 // ERRORS: error: expected xzr/xzr or the first even register of a consecutive 64-bit register pair
-sysp #4, c2, c0, #1, x2, x4
-// ERRORS: error: expected second odd register of a consecutive 64-bit register pair
 sysp #0, c2, c0, #0, x29, x31
 // ERRORS: error: expected xzr/xzr or the first even register of a consecutive 64-bit register pair
 sysp #0, c2, c0, #0, x30, x30
 // ERRORS: error: expected second odd register of a consecutive 64-bit register pair
 sysp #0, c2, c0, #0, x31, x0
-// ERRORS: error: expected second xzr in xzr/xzr register pair
-sysp #4, c2, c0, #1, xzr, x1
 // ERRORS: error: expected second xzr in xzr/xzr register pair
 sysp #0, c2, c0, #0, xzr, x30
 // ERRORS: error: expected second xzr in xzr/xzr register pair

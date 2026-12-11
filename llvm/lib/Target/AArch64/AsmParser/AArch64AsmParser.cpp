@@ -4016,9 +4016,6 @@ bool AArch64AsmParser::parseSyslAlias(StringRef Name, SMLoc NameLoc,
 /// the SYSP instruction. Parse them specially so that we create a SYSP MCInst.
 bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
                                       OperandVector &Operands) {
-  if (Name.contains('.'))
-    return TokError("invalid operand");
-
   Mnemonic = Name;
   Operands.push_back(
       AArch64Operand::CreateToken("sysp", NameLoc, getContext()));
@@ -4027,18 +4024,16 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
   StringRef Op = Tok.getString();
   SMLoc S = Tok.getLoc();
 
-  if (Mnemonic == "tlbip") {
-    const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByName(Op);
-    if (!TLBIP)
-      return TokError("invalid operand for TLBIP instruction");
+  const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByName(Op);
+  if (!TLBIP)
+    return TokError("invalid operand for TLBIP instruction");
 
-    if (!TLBIP->haveFeatures(getSTI().getFeatureBits())) {
-      std::string Str("instruction requires: ");
-      Str += TLBIP->AllowWithTLBID ? "tlbid or d128" : "d128";
-      return TokError(Str);
-    }
-    createSysAlias(TLBIP->Encoding, Operands, S);
+  if (!TLBIP->haveFeatures(getSTI().getFeatureBits())) {
+    std::string Str("instruction requires: ");
+    Str += TLBIP->AllowWithTLBID ? "tlbid or d128" : "d128";
+    return TokError(Str);
   }
+  createSysAlias(TLBIP->Encoding, Operands, S);
 
   Lex(); // Eat operand.
 
@@ -4047,12 +4042,8 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
 
   if (Tok.isNot(AsmToken::Identifier))
     return TokError("expected register identifier");
-  auto Result = tryParseSyspPair(Operands);
-  if (Result.isFailure())
+  if (!tryParseSyspPair(Operands).isSuccess())
     return true;
-  if (!Result.isSuccess())
-    return TokError("specified " + Mnemonic +
-                    " op requires a pair of registers");
 
   if (parseToken(AsmToken::EndOfStatement, "unexpected token in argument list"))
     return true;
@@ -8608,10 +8599,8 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   if (!IsXZRPair && (FirstEncoding & 0x1))
     return Error(S, FirstRegExpected);
 
-  if (getTok().isNot(AsmToken::Comma))
-    return Error(getLoc(), "expected comma");
-  // Eat the comma
-  Lex();
+  if (parseComma())
+    return ParseStatus::Failure;
 
   SMLoc E = getLoc();
   MCRegister SecondReg;
