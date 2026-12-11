@@ -109,17 +109,12 @@ define i64 @func2(i64 %x, i64 %y) nounwind {
 ; X86-NEXT:    cmovel %eax, %edi
 ; X86-NEXT:    movl $-1, %edx
 ; X86-NEXT:    cmovel %ecx, %edx
-; X86-NEXT:    cmpl $-1, %esi
-; X86-NEXT:    setl %cl
-; X86-NEXT:    sete %al
-; X86-NEXT:    cmpl $-2, %ebp
-; X86-NEXT:    setb %ch
-; X86-NEXT:    andb %al, %ch
 ; X86-NEXT:    xorl %eax, %eax
-; X86-NEXT:    orb %cl, %ch
-; X86-NEXT:    cmovel %edx, %eax
+; X86-NEXT:    cmpl $-2, %ebp
+; X86-NEXT:    sbbl $-1, %esi
+; X86-NEXT:    cmovgel %edx, %eax
 ; X86-NEXT:    movl $-2147483648, %edx # imm = 0x80000000
-; X86-NEXT:    cmovel %edi, %edx
+; X86-NEXT:    cmovgel %edi, %edx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    popl %ebx

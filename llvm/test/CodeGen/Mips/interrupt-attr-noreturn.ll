@@ -10,6 +10,7 @@ declare void @bar() noreturn
 define void @isr_noreturn() "interrupt"="sw0" nounwind {
 ; CHECK-LABEL: isr_noreturn:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    addiu $sp, $sp, -112
 ; CHECK-NEXT:    mfc0 $27, $14, 0
 ; CHECK-NEXT:    sw $27, 24($sp)
 ; CHECK-NEXT:    mfc0 $27, $12, 0
@@ -18,7 +19,6 @@ define void @isr_noreturn() "interrupt"="sw0" nounwind {
 ; CHECK-NEXT:    ins $27, $zero, 1, 4
 ; CHECK-NEXT:    ins $27, $zero, 29, 1
 ; CHECK-NEXT:    mtc0 $27, $12, 0
-; CHECK-NEXT:    addiu $sp, $sp, -112
 ; CHECK-NEXT:    sw $7, 108($sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw $6, 104($sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw $5, 100($sp) # 4-byte Folded Spill

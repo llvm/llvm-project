@@ -17,7 +17,6 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
-#include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassOptions.h"
 #include "mlir/Pass/PassRegistry.h"
@@ -30,8 +29,13 @@
 #ifdef CLANG_INCLUDE_TESTS
 namespace cir::test {
 void registerTestCIRAliasAnalysisPass();
+void registerTestCIRFunctionExitAnalysisPass();
 void registerTestCIRPointsToAnalysisPass();
 } // namespace cir::test
+
+namespace mlir::test {
+void registerTestOpenACC();
+} // namespace mlir::test
 #endif
 
 struct CIRToLLVMPipelineOptions
@@ -49,7 +53,9 @@ int main(int argc, char **argv) {
 
 #ifdef CLANG_INCLUDE_TESTS
   cir::test::registerTestCIRAliasAnalysisPass();
+  cir::test::registerTestCIRFunctionExitAnalysisPass();
   cir::test::registerTestCIRPointsToAnalysisPass();
+  mlir::test::registerTestOpenACC();
 #endif
   registry.insert<mlir::gpu::GPUDialect, mlir::memref::MemRefDialect,
                   mlir::LLVM::LLVMDialect>();
@@ -114,7 +120,7 @@ int main(int argc, char **argv) {
   });
 
   mlir::acc::registerOpenACCPasses();
-  mlir::omp::registerOpenMPPasses();
+  cir::direct::registerCIRToLLVMPasses();
   mlir::registerTransformsPasses();
 
   return mlir::asMainReturnCode(MlirOptMain(

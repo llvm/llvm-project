@@ -168,6 +168,10 @@ static Type parseAndVerifyType(SPIRVDialect const &dialect,
   if (&type.getDialect() == &dialect)
     return type;
 
+  // MXI8Type has no parameters, so no further validation is needed.
+  if (isa<MXI8Type>(type))
+    return type;
+
   // Check other allowed types.
   if (auto t = dyn_cast<FunctionType>(type); t && allowFunctionType) {
     if (t.getNumResults() > 1) {

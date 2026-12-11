@@ -1,7 +1,15 @@
+from __future__ import annotations
+
 import lit.TestRunner
 import lit.util
 
 from .base import FileBasedTest
+from typing import TYPE_CHECKING
+
+# Can't import unconditionally due to circular dependency
+if TYPE_CHECKING:
+    from lit.Test import Test, Result
+    from lit.LitConfig import LitConfig
 
 
 class ShTest(FileBasedTest):
@@ -18,27 +26,16 @@ class ShTest(FileBasedTest):
 
     def __init__(
         self,
-        execute_external=False,
-        extra_substitutions=[],
-        preamble_commands=[],
-        force_execute_external=False,
-    ):
-        if execute_external and not force_execute_external:
-            raise ValueError(
-                "execute_external=True is deprected as of LLVM-23 and the option will "
-                "be removed in LLVM-24. Please move to using the internal shell "
-                "(execute_external=False). If you still need to force external "
-                "execution to allow time for migration, set force_execute_external=True"
-            )
-        self.execute_external = execute_external
+        extra_substitutions: list[tuple[str, str]] = [],
+        preamble_commands: list[str] = [],
+    ) -> None:
         self.extra_substitutions = extra_substitutions
         self.preamble_commands = preamble_commands
 
-    def execute(self, test, litConfig):
+    def execute(self, test: Test, litConfig: LitConfig) -> Result:
         return lit.TestRunner.executeShTest(
             test,
             litConfig,
-            self.execute_external,
             self.extra_substitutions,
             self.preamble_commands,
         )

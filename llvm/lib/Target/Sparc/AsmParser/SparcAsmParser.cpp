@@ -130,6 +130,7 @@ class SparcAsmParser : public MCTargetAsmParser {
   ParseStatus matchSparcAsmModifiers(const MCExpr *&EVal, SMLoc &EndLoc);
 
   bool is64Bit() const { return getSTI().getTargetTriple().isSPARC64(); }
+  bool isV8() const { return getSTI().hasFeature(Sparc::FeatureV8); }
   bool isV9() const { return getSTI().hasFeature(Sparc::FeatureV9); }
 
   bool expandSET(MCInst &Inst, SMLoc IDLoc,
@@ -1578,6 +1579,11 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
 
   // %tick is V9 only. It also matches the privileged register TICK.
   if (Reg == SP::TICK && !isV9())
+    return SP::NoRegister;
+
+  // %asr1-%asr31 are new in V8. V7 only has %y, which is %asr0.
+  if (Reg != SP::Y && !isV8() &&
+      MRI.getRegClass(SP::ASRRegsRegClassID).contains(Reg))
     return SP::NoRegister;
 
   if (Reg) {

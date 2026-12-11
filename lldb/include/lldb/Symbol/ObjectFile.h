@@ -19,6 +19,7 @@
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/FileSpecList.h"
 #include "lldb/Utility/NonNullSharedPtr.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/StructuredData.h"
 #include "lldb/Utility/UUID.h"
 #include "lldb/lldb-private.h"
@@ -662,7 +663,7 @@ public:
   // process weak pointer. If the process weak pointer produces a valid
   // ProcessSP, then subclasses can call this function to read memory.
   static lldb::WritableDataBufferSP
-  ReadMemory(const lldb::ProcessSP &process_sp, lldb::addr_t addr,
+  ReadMemory(const lldb::ProcessSP &process_sp, const ProcessAddress &addr,
              size_t byte_size);
 
   // This function returns raw file contents. Do not use it if you want

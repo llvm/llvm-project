@@ -50,10 +50,8 @@
 
 #define DEBUG_TYPE "nvgpu-to-nvvm"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTNVGPUTONVVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

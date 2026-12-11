@@ -36,12 +36,11 @@
 #include "mlir/Dialect/Tosa/Transforms/Passes.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
-namespace tosa {
-
 #define GEN_PASS_DEF_TOSACONVERTINTEGERTYPETOSIGNLESS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace tosa {
 namespace {
 class ToSignlessTensorTypeConverter : public TypeConverter {
   static Type convertType(Type type) {
@@ -166,6 +165,5 @@ public:
 };
 
 } // namespace
-
 } // namespace tosa
 } // namespace mlir

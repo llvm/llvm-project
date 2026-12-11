@@ -9,12 +9,10 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/Passes.h"
 
-namespace mlir {
-namespace func {
 #define GEN_PASS_DEF_DUPLICATEFUNCTIONELIMINATIONPASS
 #include "mlir/Dialect/Func/Transforms/Passes.h.inc"
-} // namespace func
 
+namespace mlir {
 namespace {
 
 // Define a notion of function equivalence that allows for reuse. Ignore the

@@ -209,6 +209,42 @@ static bool bodyEmpty(const ASTContext *Context, const CompoundStmt *Body) {
   return !Invalid && Text.ltrim(" \t\r\n").empty();
 }
 
+/// Returns the source range covering a constructor's written member initializer
+/// list (from the leading ':' through the end of the last initializer).
+/// Returns std::nullopt if there are no written initializers, or an invalid
+/// SourceRange if the list cannot be safely removed.
+static std::optional<SourceRange>
+getInitializerListRange(const CXXConstructorDecl *Ctor, const SourceManager &SM,
+                        const LangOptions &LangOpts) {
+  const CXXCtorInitializer *FirstInit = nullptr;
+  const CXXCtorInitializer *LastInit = nullptr;
+  for (const auto *Init : Ctor->inits()) {
+    if (!Init->isWritten())
+      continue;
+    if (!FirstInit || Init->getSourceOrder() < FirstInit->getSourceOrder())
+      FirstInit = Init;
+    if (!LastInit || Init->getSourceOrder() > LastInit->getSourceOrder())
+      LastInit = Init;
+  }
+  if (!FirstInit)
+    return std::nullopt;
+
+  const SourceLocation FirstLoc = FirstInit->getSourceLocation();
+  if (FirstLoc.isInvalid() || FirstLoc.isMacroID())
+    return SourceRange();
+  const std::optional<Token> Colon = Lexer::findPreviousToken(
+      FirstLoc, SM, LangOpts, /*IncludeComments=*/false);
+  if (!Colon || Colon->isNot(tok::colon))
+    return SourceRange();
+
+  const SourceLocation EndLoc = LastInit->getSourceRange().getEnd();
+  if (EndLoc.isInvalid() || EndLoc.isMacroID() ||
+      !SM.isWrittenInSameFile(Colon->getLocation(), EndLoc))
+    return SourceRange();
+
+  return SourceRange(Colon->getLocation(), EndLoc);
+}
+
 UseEqualsDefaultCheck::UseEqualsDefaultCheck(StringRef Name,
                                              ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context),
@@ -308,8 +344,8 @@ void UseEqualsDefaultCheck::check(const MatchFinder::MatchResult &Result) {
     return;
 
   // If there are comments inside the body, don't do the change.
-  const bool ApplyFix = SpecialFunctionDecl->isCopyAssignmentOperator() ||
-                        bodyEmpty(Result.Context, Body);
+  bool ApplyFix = SpecialFunctionDecl->isCopyAssignmentOperator() ||
+                  bodyEmpty(Result.Context, Body);
 
   std::vector<FixItHint> RemoveInitializers;
   unsigned MemberType = 0;
@@ -321,12 +357,14 @@ void UseEqualsDefaultCheck::check(const MatchFinder::MatchResult &Result) {
         return;
       MemberType = 1;
     }
-    // If there are constructor initializers, they must be removed.
-    for (const auto *Init : Ctor->inits()) {
-      if (!Init->isWritten())
-        continue;
-      RemoveInitializers.emplace_back(
-          FixItHint::CreateRemoval(Init->getSourceRange()));
+    // If there are constructor initializers, the entire initializer list
+    // (including the leading ':' and separating commas) must be removed.
+    if (std::optional<SourceRange> InitRange = getInitializerListRange(
+            Ctor, *Result.SourceManager, Result.Context->getLangOpts())) {
+      if (InitRange->isValid())
+        RemoveInitializers.emplace_back(FixItHint::CreateRemoval(*InitRange));
+      else
+        ApplyFix = false;
     }
   } else if (isa<CXXDestructorDecl>(SpecialFunctionDecl)) {
     MemberType = 2;
