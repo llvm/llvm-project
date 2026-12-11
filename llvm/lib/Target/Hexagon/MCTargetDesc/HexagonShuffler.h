@@ -235,6 +235,7 @@ public:
   void reportError(Twine const &Msg);
   void reportResourceError(HexagonPacketSummary const &Summary, StringRef Err);
   void reportResourceUsage(HexagonPacketSummary const &Summary);
+  void reportHVXResourceUsage() const;
 };
 
 } // end namespace llvm

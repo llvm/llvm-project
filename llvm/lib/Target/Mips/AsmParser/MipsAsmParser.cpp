@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -165,6 +166,10 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
   // in .set noreorder mode, as with GNU as.
   bool InMacroExpansion = false;
   unsigned MacroInsts = 0;
+  // The odd FPR operands of the instruction being matched, when
+  // -mno-odd-spreg is in effect. Whether they are allowed depends on the
+  // instruction.
+  SmallVector<SMLoc, 2> OddFPRLocs;
   MCRegister GPReg;
   unsigned CpSaveLocation;
   /// If true, then CpSaveLocation is a register, otherwise it's an offset.
@@ -655,6 +660,9 @@ public:
     return !(getSTI().hasFeature(Mips::FeatureNoOddSPReg));
   }
 
+  void noteOddFPR(SMLoc Loc) { OddFPRLocs.push_back(Loc); }
+  bool checkOddFPRs(const MCInst &Inst);
+
   bool inMicroMipsMode() const {
     return getSTI().hasFeature(Mips::FeatureMicroMips);
   }
@@ -748,6 +756,12 @@ public:
   }
 
   bool isR5900() const { return (getSTI().hasFeature(Mips::FeatureR5900)); }
+  bool isLoongson2E() const {
+    return getSTI().hasFeature(Mips::FeatureLoongson2E);
+  }
+  bool isLoongson2F() const {
+    return getSTI().hasFeature(Mips::FeatureLoongson2F);
+  }
 
   bool inPicMode() {
     return IsPicEnabled;
@@ -1165,11 +1179,8 @@ public:
     assert(N == 1 && "Invalid number of operands!");
     Inst.addOperand(MCOperand::createReg(getFGR32Reg()));
     // FIXME: We ought to do this for -integrated-as without -via-file-asm too.
-    // FIXME: This should propagate failure up to parseStatement.
     if (!AsmParser.useOddSPReg() && RegIdx.Index & 1)
-      AsmParser.getParser().printError(
-          StartLoc, "-mno-odd-spreg prohibits the use of odd FPU "
-                    "registers");
+      AsmParser.noteOddFPR(StartLoc);
   }
 
   void addStrictlyFGR32AsmRegOperands(MCInst &Inst, unsigned N) const {
@@ -1177,8 +1188,7 @@ public:
     Inst.addOperand(MCOperand::createReg(getFGR32Reg()));
     // FIXME: We ought to do this for -integrated-as without -via-file-asm too.
     if (!AsmParser.useOddSPReg() && RegIdx.Index & 1)
-      AsmParser.Error(StartLoc, "-mno-odd-spreg prohibits the use of odd FPU "
-                                "registers");
+      AsmParser.noteOddFPR(StartLoc);
   }
 
   void addFCCAsmRegOperands(MCInst &Inst, unsigned N) const {
@@ -4849,6 +4859,37 @@ bool MipsAsmParser::expandDivRem(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
       TOut.getStreamer().emitLabel(BrTarget);
   }
 
+  // Like GAS, check signed division for overflow (the most negative value
+  // divided by -1) and break or trap with code 6. This needs $at, so skip
+  // it after .set noat.
+  if (Signed && canUseATReg()) {
+    MCRegister ATReg = getATReg(IDLoc);
+    MCSymbol *OvfTarget = Context.createTempSymbol();
+    MCOperand OvfLabel =
+        MCOperand::createExpr(MCSymbolRefExpr::create(OvfTarget, Context));
+    if (loadImmediate(-1, ATReg, MCRegister(), !IsMips64, false, IDLoc, Out,
+                      STI))
+      return true;
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BNE, RtReg, ATReg, OvfLabel, IDLoc, STI);
+      TOut.emitNop(IDLoc, STI);
+    });
+    if (loadImmediate(IsMips64 ? std::numeric_limits<int64_t>::min()
+                               : std::numeric_limits<int32_t>::min(),
+                      ATReg, MCRegister(), !IsMips64, false, IDLoc, Out, STI))
+      return true;
+    if (UseTraps) {
+      TOut.emitRRI(Mips::TEQ, RsReg, ATReg, 0x6, IDLoc, STI);
+    } else {
+      emitWithFilledDelaySlot([&] {
+        TOut.emitRRX(Mips::BNE, RsReg, ATReg, OvfLabel, IDLoc, STI);
+        TOut.emitNop(IDLoc, STI);
+      });
+      TOut.emitII(Mips::BREAK, 0x6, 0, IDLoc, STI);
+    }
+    TOut.getStreamer().emitLabel(OvfTarget);
+  }
+
   TOut.emitR(isDiv ? Mips::MFLO : Mips::MFHI, RdReg, IDLoc, STI);
   return false;
 }
@@ -6414,17 +6455,39 @@ static SMLoc RefineErrorLoc(const SMLoc Loc, const OperandVector &Operands,
   return Loc;
 }
 
+// When the FPRs are 32 bits wide, the odd FPRs hold the upper halves of
+// doubles, so like GNU as, -mno-odd-spreg still allows them in single-precision
+// loads, stores and moves between a GPR and an FPR.
+bool MipsAsmParser::checkOddFPRs(const MCInst &Inst) {
+  if (OddFPRLocs.empty())
+    return false;
+
+  const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+  if (!isFP64bit() && !isABI_FPXX() &&
+      (Desc.mayLoad() || Desc.mayStore() ||
+       (Desc.TSFlags & MipsII::IsCopMove) ||
+       Inst.getOpcode() == Mips::LoadImmSingleFGR))
+    return false;
+
+  for (SMLoc Loc : OddFPRLocs)
+    Error(Loc, "-mno-odd-spreg prohibits the use of odd FPU registers");
+  return true;
+}
+
 bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                             OperandVector &Operands,
                                             MCStreamer &Out,
                                             uint64_t &ErrorInfo,
                                             bool MatchingInlineAsm) {
   MCInst Inst;
+  OddFPRLocs.clear();
   unsigned MatchResult =
       MatchInstructionImpl(Operands, Inst, ErrorInfo, MatchingInlineAsm);
 
   switch (MatchResult) {
   case Match_Success:
+    if (checkOddFPRs(Inst))
+      return true;
     if (processInstruction(Inst, IDLoc, Out, STI))
       return true;
     return false;
@@ -8006,7 +8069,12 @@ bool MipsAsmParser::parseSetArchDirective() {
           .Case("mips64r6", "mips64r6")
           .Case("octeon", "cnmips")
           .Case("octeon+", "cnmipsp")
-          .Case("r4000", "mips3") // This is an implementation of Mips3.
+          // These are implementations of Mips1, Mips2 and Mips3.
+          .Cases({"r2000", "r3000"}, "mips1")
+          .Case("r6000", "mips2")
+          .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"},
+                 "mips3")
+          .Cases({"loongson2e", "loongson2f"}, "mips3")
           .Default("");
 
   if (ArchFeatureName.empty())

@@ -5795,6 +5795,16 @@ private:
            attr == Fortran::common::CUDADataAttr::Device;
   }
 
+  /// Return \p val as a cuf.data_transfer operand: a fir.boxchar is converted
+  /// to a descriptor, any other value is returned unchanged.
+  static mlir::Value genCUDATransferOperand(fir::FirOpBuilder &builder,
+                                            mlir::Location loc,
+                                            mlir::Value val) {
+    if (!mlir::isa<fir::BoxCharType>(val.getType()))
+      return val;
+    return hlfir::genVariableBox(loc, builder, hlfir::Entity{val});
+  }
+
   void genCUDADataTransfer(fir::FirOpBuilder &builder, mlir::Location loc,
                            const Fortran::evaluate::Assignment &assign,
                            hlfir::Entity &lhs, hlfir::Entity &rhs,
@@ -5838,8 +5848,10 @@ private:
       return {};
     };
 
-    mlir::Value rhsVal = getRefFromValue(rhs.getBase());
-    mlir::Value lhsVal = getRefFromValue(lhs.getBase());
+    mlir::Value rhsVal =
+        genCUDATransferOperand(builder, loc, getRefFromValue(rhs.getBase()));
+    mlir::Value lhsVal =
+        genCUDATransferOperand(builder, loc, getRefFromValue(lhs.getBase()));
     // Get shape from the rhs if available otherwise get it from lhs.
     mlir::Value shape;
     if (fir::isa_ref_type(rhsVal.getType()) ||
@@ -5867,8 +5879,10 @@ private:
         } else {
           auto associate = hlfir::genAssociateExpr(
               loc, builder, rhs, rhs.getType(), ".cuf_host_tmp");
-          cuf::DataTransferOp::create(builder, loc, associate.getBase(), lhsVal,
-                                      shape, transferKindAttr,
+          mlir::Value hostTemp =
+              genCUDATransferOperand(builder, loc, associate.getBase());
+          cuf::DataTransferOp::create(builder, loc, hostTemp, lhsVal, shape,
+                                      transferKindAttr,
                                       hasManagedOrUnifedSymbols);
           hlfir::EndAssociateOp::create(builder, loc, associate);
         }
@@ -5997,9 +6011,10 @@ private:
                       hlfir::translateToExtendedValue(loc, builder, temp).first,
                       /*forced=*/true);
           }
-          cuf::DataTransferOp::create(builder, loc, addr, temp,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, addr),
+              genCUDATransferOperand(builder, loc, temp),
+              /*shape=*/mlir::Value{}, transferKindAttr);
           stmtCtx.finalizeAndPop();
           ++nbDeviceResidentObject;
         }
@@ -6164,9 +6179,10 @@ private:
                                   keepLhsLengthInAllocatableAssignment);
           auto transferKindAttr = cuf::DataTransferKindAttr::get(
               builder.getContext(), cuf::DataTransferKind::HostDevice);
-          cuf::DataTransferOp::create(builder, loc, temp, lhs,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, temp),
+              genCUDATransferOperand(builder, loc, lhs),
+              /*shape=*/mlir::Value{}, transferKindAttr);
           hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         } else {
           hlfir::AssignOp::create(builder, loc, rhs, lhs,

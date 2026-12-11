@@ -1701,7 +1701,7 @@ public:
   /// This function has the same semantics of ReadMemory except that it
   /// bypasses caching.
   ///
-  /// \param[in] vm_addr
+  /// \param[in] process_addr
   ///     A virtual load address that indicates where to start reading
   ///     memory from.
   ///
@@ -1722,10 +1722,10 @@ public:
   ///     The number of bytes that were actually read into \a buf. If
   ///     the returned number is greater than zero, yet less than \a
   ///     size, then this function will get called again with \a
-  ///     vm_addr, \a buf, and \a size updated appropriately. Zero is
+  ///     process_addr, \a buf, and \a size updated appropriately. Zero is
   ///     returned in the case of an error.
-  size_t ReadMemoryFromInferior(lldb::addr_t vm_addr, void *buf, size_t size,
-                                Status &error);
+  size_t ReadMemoryFromInferior(const ProcessAddress &process_addr, void *buf,
+                                size_t size, Status &error);
 
   /// Read a null-terminated C string from memory
   ///

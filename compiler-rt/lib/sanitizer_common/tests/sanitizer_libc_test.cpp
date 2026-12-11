@@ -8,6 +8,7 @@
 // Tests for sanitizer_libc.h.
 //===----------------------------------------------------------------------===//
 #include <algorithm>
+#include <errno.h>
 #include <vector>
 #include <stdio.h>
 
@@ -361,6 +362,20 @@ TEST(SanitizerCommon, FileExists) {
   fd_t fd = OpenFile(tmpfile, WrOnly);
   ASSERT_NE(fd, kInvalidFd);
   EXPECT_TRUE(FileExists(tmpfile));
+  CloseFile(fd);
+  Unlink(tmpfile);
+}
+
+TEST(SanitizerCommon, SupportsColoredOutputPreservesErrno) {
+  char tmpfile[128];
+  temp_file_name(tmpfile, sizeof(tmpfile),
+                 "sanitizer_common.coloredoutput.tmp.");
+  fd_t fd = OpenFile(tmpfile, WrOnly);
+  ASSERT_NE(fd, kInvalidFd);
+  errno = 7;
+  // A regular file is not a terminal, so isatty() fails with ENOTTY.
+  EXPECT_FALSE(SupportsColoredOutput(fd));
+  EXPECT_EQ(errno, 7);
   CloseFile(fd);
   Unlink(tmpfile);
 }
