@@ -132,8 +132,9 @@ PassManager<LazyCallGraph::SCC, CGSCCAnalysisManager, LazyCallGraph &,
             CGSCCUpdateResult &>::run(LazyCallGraph::SCC &InitialC,
                                       CGSCCAnalysisManager &AM,
                                       LazyCallGraph &G, CGSCCUpdateResult &UR);
-extern template class PassManager<LazyCallGraph::SCC, CGSCCAnalysisManager,
-                                  LazyCallGraph &, CGSCCUpdateResult &>;
+extern template class LLVM_TEMPLATE_ABI
+    PassManager<LazyCallGraph::SCC, CGSCCAnalysisManager, LazyCallGraph &,
+                CGSCCUpdateResult &>;
 
 /// The CGSCC pass manager.
 ///
