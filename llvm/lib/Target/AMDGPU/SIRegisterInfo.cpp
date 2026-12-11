@@ -4310,7 +4310,11 @@ bool SIRegisterInfo::shouldApplyAntiHints(
 
   const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
   unsigned DynamicVGPRBlockSize = MFI->getDynamicVGPRBlockSize();
-  unsigned RecordedMaxOccupancy = MFI->getOccupancy();
+  // The recorded occupancy accounts for the attributes, the workgroup size,
+  // LDS and the scheduler. Register allocation cannot use the budget of an
+  // occupancy below the minimum waves per EU.
+  unsigned RecordedMaxOccupancy =
+      std::max(MFI->getOccupancy(), MFI->getMinWavesPerEU());
   unsigned CurrentOccupancy =
       ST.getOccupancyWithNumVGPRs(NumAllocatedVGPRs, DynamicVGPRBlockSize);
   MaxVGPRsForCurrentOccupancy =
@@ -4320,40 +4324,29 @@ bool SIRegisterInfo::shouldApplyAntiHints(
                     << ", RecordedMaxOccupancy = " << RecordedMaxOccupancy
                     << ", current occupancy = " << CurrentOccupancy << '\n');
 
-  // The maximum waves per EU (from the attributes, the workgroup size and LDS)
-  // caps the occupancy regardless of the VGPRs.
-  unsigned ReachableOccupancy =
-      std::min(CurrentOccupancy, MFI->getMaxWavesPerEU());
+  // Anti-hints only protect the recorded occupancy. A higher occupancy that
+  // the VGPRs allocated so far still allow is not protected, but registers
+  // beyond its budget are still tried last.
+  unsigned ProtectedOccupancy =
+      std::min(CurrentOccupancy, RecordedMaxOccupancy);
 
   // If we are already at lowest occupancy, then there is no need to protect
   // against occupancy regression.
-  if (ReachableOccupancy == 1)
+  if (ProtectedOccupancy == 1)
     return true;
 
-  // Do not apply anti-hints if we are reaching close to the VGPR budget. For
-  // recorded max occupancy, the 80% cutoff is a conservative: anti-hints are
+  // Do not apply anti-hints if we are reaching close to the VGPR budget of the
+  // recorded max occupancy. The 80% cutoff is conservative: anti-hints are
   // disabled early enough that later registers still have headroom to stay at
-  // recorded max occupancy. For current occupancy, the 95% cutoff margin is
-  // used to not apply anti-hints close to the limit of the current occupancy
-  // budget. Only the budget of an occupancy the function can reach is
-  // protected.
+  // recorded max occupancy.
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
       (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /
       100;
-  unsigned MaxVGPRsCutOffForCurrentOccupancy =
-      (ST.getMaxNumVGPRs(ReachableOccupancy, DynamicVGPRBlockSize) * 95) / 100;
 
   if (NumAllocatedVGPRs >= MaxVGPRsCutOffForRecordedMaxOccupancy) {
     LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
                       << MaxVGPRsCutOffForRecordedMaxOccupancy
                       << " VGPR cutoff for RecordedMaxOccupancy\n");
-    return false;
-  }
-
-  if (NumAllocatedVGPRs >= MaxVGPRsCutOffForCurrentOccupancy) {
-    LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "
-                      << MaxVGPRsCutOffForCurrentOccupancy
-                      << " VGPR cutoff for current occupancy\n");
     return false;
   }
 
