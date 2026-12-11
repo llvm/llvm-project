@@ -541,8 +541,8 @@ define double @test_div_just_below_negative_1_rz_d() {
 ;#                    Div(~4/3 , ~4/3 + epsilon)               #
 ;###############################################################
 ; Tests division of ~4/3 by a value just over 4/3
-; The exact result falls between 1.0 - 2^23 ( = 0x3FEFFFFFC0000000)
-; and 1.0 - (2^23 + 2^24)  ( = 0x3FEFFFFFA0000000).
+; The exact result falls between 1.0 - 2^23 ( = f0x3F7FFFFE)
+; and 1.0 - (2^23 + 2^24)  ( = f0x3F7FFFFD).
 ; - RN, RZ, RM round to 1.0 - 2^-23 - 2^-24 (rounding towards nearest/zero/down)
 ; - RP rounds to 1.0 - 2^-23 (rounding up)
 
@@ -655,8 +655,8 @@ define double @test_div_just_below_1_rz_d() {
 ;#                   Div(-4/3, ~4/3 + epsilon)                 #
 ;###############################################################
 ; Tests division of ~4/3 by a value just over 4/3
-; The exact result falls between 1.0 - 2^23 ( = 0x3FEFFFFFC0000000)
-; and 1.0 - (2^23 + 2^24)  ( = 0x3FEFFFFFA0000000).
+; The exact result falls between 1.0 - 2^23 ( = f0x3F7FFFFE)
+; and 1.0 - (2^23 + 2^24)  ( = f0x3F7FFFFD).
 ; - RN, RZ, RP round to -1.0 + 2^-23 + + 2^-24 (rounding towards nearest/zero/up)
 ; - RM rounds to -1.0 + 2^-23 (rounding up)
 
