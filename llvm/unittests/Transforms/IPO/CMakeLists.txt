@@ -15,4 +15,5 @@ add_llvm_unittest(IPOTests
   FunctionSpecializationTest.cpp
   ImportIDTableTests.cpp
   MergeFunctionsTest.cpp
+  SampleContextTrackerTest.cpp
   )
