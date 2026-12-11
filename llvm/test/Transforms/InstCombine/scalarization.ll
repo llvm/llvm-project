@@ -439,3 +439,50 @@ define i1 @extractelt_vector_fcmp_not_cheap_to_scalarize_multi_use(<2 x float> %
   %ext = extractelement <2 x i1> %cmp, i32 0
   ret i1 %ext
 }
+
+define float @extelt_fadd_fpmath(<4 x float> %x) {
+; CHECK-LABEL: @extelt_fadd_fpmath(
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <4 x float> [[X:%.*]], i64 0
+; CHECK-NEXT:    [[E:%.*]] = fadd float [[TMP1]], 1.000000e+00
+; CHECK-NEXT:    ret float [[E]]
+;
+  %a = fadd <4 x float> %x, splat (float 1.0), !fpmath !0
+  %e = extractelement <4 x float> %a, i64 0
+  ret float %e
+}
+
+define float @extelt_fneg_fpmath(<4 x float> %x) {
+; CHECK-LABEL: @extelt_fneg_fpmath(
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <4 x float> [[X:%.*]], i64 1
+; CHECK-NEXT:    [[E:%.*]] = fneg nnan float [[TMP1]]
+; CHECK-NEXT:    ret float [[E]]
+;
+  %a = fneg nnan <4 x float> %x, !fpmath !0
+  %e = extractelement <4 x float> %a, i64 1
+  ret float %e
+}
+
+define i1 @extelt_icmp_samesign(<4 x i32> %x) {
+; CHECK-LABEL: @extelt_icmp_samesign(
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <4 x i32> [[X:%.*]], i64 1
+; CHECK-NEXT:    [[E:%.*]] = icmp samesign ult i32 [[TMP1]], 7
+; CHECK-NEXT:    ret i1 [[E]]
+;
+  %c = icmp samesign ult <4 x i32> %x, splat (i32 7)
+  %e = extractelement <4 x i1> %c, i64 1
+  ret i1 %e
+}
+
+; Negative test: both operands need a real extract.
+define float @extelt_fadd_fpmath_not_cheap(<4 x float> %x, <4 x float> %y) {
+; CHECK-LABEL: @extelt_fadd_fpmath_not_cheap(
+; CHECK-NEXT:    [[A:%.*]] = fadd <4 x float> [[X:%.*]], [[Y:%.*]], !fpmath [[META0:![0-9]+]]
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x float> [[A]], i64 0
+; CHECK-NEXT:    ret float [[E]]
+;
+  %a = fadd <4 x float> %x, %y, !fpmath !0
+  %e = extractelement <4 x float> %a, i64 0
+  ret float %e
+}
+
+!0 = !{float 2.5}
