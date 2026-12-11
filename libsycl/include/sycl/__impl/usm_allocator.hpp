@@ -114,13 +114,16 @@ public:
       : MContext(other.MContext), MDevice(other.MDevice) {}
 
   usm_allocator(const usm_allocator &other) = default;
-  usm_allocator(usm_allocator &&other) noexcept : usm_allocator(other) {}
-  ~usm_allocator() = default;
-
   usm_allocator &operator=(const usm_allocator &other) = default;
+
+  // Moves copy, since a moved-from allocator must stay unchanged (C++ Allocator
+  // requirements).
+  usm_allocator(usm_allocator &&other) noexcept : usm_allocator(other) {}
   usm_allocator &operator=(usm_allocator &&other) noexcept {
     return *this = other;
   }
+
+  ~usm_allocator() = default;
 
   /// Allocates USM for \p count elements of type T.
   ///
