@@ -617,3 +617,148 @@ define <2 x double> @select_with_inverted_masks(<2 x double> %old, <2 x double> 
   %r1 = insertelement <2 x double> %r0, double %s1, i64 1
   ret <2 x double> %r1
 }
+
+; The load in lane 1 is both a comparison operand and a select arm. After swapping that lane's arms, the scheduler must find
+; the copied operand under its aligned arm index.
+define void @select_copyable_arm(ptr %src, ptr %dst, i32 %old) {
+; CHECK-LABEL: define void @select_copyable_arm(
+; CHECK-SAME: ptr [[SRC:%.*]], ptr [[DST:%.*]], i32 [[OLD:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[SRC]], align 4
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[P1]], align 4
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i32, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[INC:%.*]] = add i32 [[X0]], 1
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[OLD]], 0
+; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 [[INC]], i32 [[OLD]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ne i32 [[X1]], 0
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[OLD]], i32 [[X1]]
+; CHECK-NEXT:    store i32 [[S0]], ptr [[DST]], align 4
+; CHECK-NEXT:    store i32 [[S1]], ptr [[Q1]], align 4
+; CHECK-NEXT:    ret void
+;
+  %x0 = load i32, ptr %src
+  %p1 = getelementptr i32, ptr %src, i64 1
+  %x1 = load i32, ptr %p1
+  %q1 = getelementptr i32, ptr %dst, i64 1
+  %inc = add i32 %x0, 1
+  %c0 = icmp eq i32 %old, 0
+  %s0 = select i1 %c0, i32 %inc, i32 %old
+  %c1 = icmp ne i32 %x1, 0
+  %s1 = select i1 %c1, i32 %old, i32 %x1
+  store i32 %s0, ptr %dst
+  store i32 %s1, ptr %q1
+  ret void
+}
+
+; The update in lane 2 uses the update in lane 0. When SLP cancels
+; scheduling their bundle, it must look up each copied operand under
+; the same select arm that was recorded when scheduling began.
+define void @cancel_copyable_select_arm(ptr %a, ptr %r, i8 %u0, i8 %u2) {
+; CHECK-LABEL: define void @cancel_copyable_select_arm(
+; CHECK-SAME: ptr [[A:%.*]], ptr [[R:%.*]], i8 [[U0:%.*]], i8 [[U2:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[B0:%.*]] = load i8, ptr [[A]], align 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[A]], i32 1
+; CHECK-NEXT:    [[B1:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A]], i32 2
+; CHECK-NEXT:    [[B2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[A]], i32 3
+; CHECK-NEXT:    [[B3:%.*]] = load i8, ptr [[P3]], align 1
+; CHECK-NEXT:    [[C0:%.*]] = icmp slt i8 0, [[B0]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp sge i8 0, [[B1]]
+; CHECK-NEXT:    [[C2:%.*]] = icmp slt i8 0, [[B2]]
+; CHECK-NEXT:    [[C3:%.*]] = icmp sge i8 0, [[B3]]
+; CHECK-NEXT:    [[D0:%.*]] = xor i8 [[U0]], 3
+; CHECK-NEXT:    [[T0:%.*]] = add i8 [[D0]], 1
+; CHECK-NEXT:    [[D2:%.*]] = xor i8 [[U2]], [[T0]]
+; CHECK-NEXT:    [[T2:%.*]] = add i8 [[D2]], 1
+; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0]], i8 [[T0]], i8 7
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i8 7, i8 [[B1]]
+; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2]], i8 [[T2]], i8 7
+; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i8 7, i8 [[B3]]
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr i8, ptr [[R]], i64 1
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr i8, ptr [[R]], i64 2
+; CHECK-NEXT:    [[R3:%.*]] = getelementptr i8, ptr [[R]], i64 3
+; CHECK-NEXT:    store i8 [[S0]], ptr [[R]], align 1
+; CHECK-NEXT:    store i8 [[S1]], ptr [[R1]], align 1
+; CHECK-NEXT:    store i8 [[S2]], ptr [[R2]], align 1
+; CHECK-NEXT:    store i8 [[S3]], ptr [[R3]], align 1
+; CHECK-NEXT:    ret void
+;
+  %b0 = load i8, ptr %a
+  %p1 = getelementptr i8, ptr %a, i32 1
+  %b1 = load i8, ptr %p1
+  %p2 = getelementptr i8, ptr %a, i32 2
+  %b2 = load i8, ptr %p2
+  %p3 = getelementptr i8, ptr %a, i32 3
+  %b3 = load i8, ptr %p3
+  %c0 = icmp slt i8 0, %b0
+  %c1 = icmp sge i8 0, %b1
+  %c2 = icmp slt i8 0, %b2
+  %c3 = icmp sge i8 0, %b3
+  %d0 = xor i8 %u0, 3
+  %t0 = add i8 %d0, 1
+  %d2 = xor i8 %u2, %t0
+  %t2 = add i8 %d2, 1
+  %s0 = select i1 %c0, i8 %t0, i8 7
+  %s1 = select i1 %c1, i8 7, i8 %b1
+  %s2 = select i1 %c2, i8 %t2, i8 7
+  %s3 = select i1 %c3, i8 7, i8 %b3
+  %r1 = getelementptr i8, ptr %r, i64 1
+  %r2 = getelementptr i8, ptr %r, i64 2
+  %r3 = getelementptr i8, ptr %r, i64 3
+  store i8 %s0, ptr %r
+  store i8 %s1, ptr %r1
+  store i8 %s2, ptr %r2
+  store i8 %s3, ptr %r3
+  ret void
+}
+
+; Check the index before looking up its XOR bit. A 32-bit lookup
+; would truncate this index to lane 0.
+define <2 x double> @out_of_range_flip_lane(<2 x double> %a, <2 x double> %old, <2 x double> %new) {
+; CHECK-LABEL: define <2 x double> @out_of_range_flip_lane(
+; CHECK-SAME: <2 x double> [[A:%.*]], <2 x double> [[OLD:%.*]], <2 x double> [[NEW:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq <2 x double> [[A]], zeroinitializer
+; CHECK-NEXT:    [[MASK:%.*]] = xor <2 x i1> [[CMP]], <i1 false, i1 true>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x double> [[NEW]], <2 x double> [[OLD]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x double> [[OLD]], <2 x double> [[NEW]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = select <2 x i1> [[MASK]], <2 x double> [[TMP1]], <2 x double> [[TMP2]]
+; CHECK-NEXT:    ret <2 x double> [[TMP3]]
+;
+  %cmp = fcmp oeq <2 x double> %a, zeroinitializer
+  %mask = xor <2 x i1> %cmp, <i1 false, i1 true>
+  %c0 = extractelement <2 x i1> %mask, i64 4294967296
+  %o0 = extractelement <2 x double> %old, i32 0
+  %n0 = extractelement <2 x double> %new, i32 0
+  %s0 = select i1 %c0, double %n0, double %o0
+  %c1 = extractelement <2 x i1> %mask, i64 1
+  %o1 = extractelement <2 x double> %old, i32 1
+  %n1 = extractelement <2 x double> %new, i32 1
+  %s1 = select i1 %c1, double %o1, double %n1
+  %v0 = insertelement <2 x double> poison, double %s0, i32 0
+  %v1 = insertelement <2 x double> %v0, double %s1, i32 1
+  ret <2 x double> %v1
+}
+
+; The XOR mask in lane 0 has no known polarity. Lane 1 still selects
+; using the inverted comparison.
+define <2 x i64> @poison_flip_lane(<2 x i64> %a, i64 %x) {
+; CHECK-LABEL: define <2 x i64> @poison_flip_lane(
+; CHECK-SAME: <2 x i64> [[A:%.*]], i64 [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq <2 x i64> [[A]], zeroinitializer
+; CHECK-NEXT:    [[MASK:%.*]] = xor <2 x i1> [[CMP]], <i1 poison, i1 true>
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i64> <i64 poison, i64 7>, i64 [[X]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i64> [[TMP1]], <2 x i64> <i64 7, i64 poison>, <2 x i32> <i32 2, i32 0>
+; CHECK-NEXT:    [[TMP3:%.*]] = select <2 x i1> [[MASK]], <2 x i64> [[TMP1]], <2 x i64> [[TMP2]]
+; CHECK-NEXT:    ret <2 x i64> [[TMP3]]
+;
+  %cmp = icmp eq <2 x i64> %a, zeroinitializer
+  %mask = xor <2 x i1> %cmp, <i1 poison, i1 true>
+  %c0 = extractelement <2 x i1> %mask, i64 0
+  %c1 = extractelement <2 x i1> %mask, i64 1
+  %s0 = select i1 %c0, i64 %x, i64 7
+  %s1 = select i1 %c1, i64 7, i64 %x
+  %v0 = insertelement <2 x i64> poison, i64 %s0, i64 0
+  %v1 = insertelement <2 x i64> %v0, i64 %s1, i64 1
+  ret <2 x i64> %v1
+}
