@@ -667,7 +667,35 @@ struct Invalid {
   static constexpr int Other::x = plus1(1); // expected-error {{non-friend class member 'x' cannot have a qualified name}}
 };
 } // namespace static_data_member
+
+namespace GH235353 {
+consteval int id(int x) { return x; }
+
+void test() {
+  auto a = []() consteval { return 3; };
+  constexpr int b = (+a)();
+  constexpr int c = ((int (*)())a)();
+  static_assert(b == 3 && c == 3);
+
+  auto e = [](int x) { return id(x); };
+  constexpr int d = (+e)(4);
+  static_assert(d == 4);
+}
+} // namespace GH235353
 #endif
+
+namespace lambda_static_invoker {
+consteval int id(int x) { return x; }
+auto e = [](int x) { return id(x); }; // #invoker-lambda
+
+int f(int n) { // #invoker-n
+  return decltype(e)::__invoke(n); // expected-error {{'__invoke' is a private member of 'lambda_static_invoker::(lambda at}} \
+                                   // expected-note@#invoker-lambda {{implicitly declared private here}} \
+                                   // expected-error {{call to immediate function 'lambda_static_invoker::(lambda)::__invoke' is not a constant expression}} \
+                                   // expected-note {{function parameter 'n' with unknown value cannot be used in a constant expression}} \
+                                   // expected-note@#invoker-n {{declared here}}
+}
+} // namespace lambda_static_invoker
 
 namespace GH145776 {
 
