@@ -71,3 +71,43 @@ define void @select_of_ranges_preferred_signedness(i1 %c, i8 range(i8 100, 110) 
   %s = select i1 %c, i8 %a, i8 %b
   ret void
 }
+
+; %u is either 2147483647 or -1, so %end must be 99, as 2147483647 + 100
+; overflows.
+define void @btc_signed_end_or_known_bits(i32 %x) {
+; CHECK-LABEL: 'btc_signed_end_or_known_bits'
+; CHECK-NEXT:  Classifying expressions for: @btc_signed_end_or_known_bits
+; CHECK-NEXT:    %u = or i32 %x, 2147483647
+; CHECK-NEXT:    --> %u U: [2147483647,0) S: [2147483647,0)
+; CHECK-NEXT:    %end = add nsw i32 %u, 100
+; CHECK-NEXT:    --> (100 + %u)<nsw> U: [-2147483548,100) S: [-2147483548,100)
+; CHECK-NEXT:    %d = udiv i32 1, %end
+; CHECK-NEXT:    --> (1 /u (100 + %u)<nsw>) U: [0,2) S: [0,2)
+; CHECK-NEXT:    %iv = phi i32 [ 16, %entry ], [ %iv.next, %loop ]
+; CHECK-NEXT:    --> {16,+,2}<nuw><nsw><%loop> U: [16,99) S: [16,99) Exits: (16 + (2 * ((-17 + (18 smax (100 + %u)<nsw>))<nsw> /u 2))<nuw><nsw>)<nuw><nsw> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %iv.next = add nuw nsw i32 %iv, 2
+; CHECK-NEXT:    --> {18,+,2}<nuw><nsw><%loop> U: [18,101) S: [18,101) Exits: (18 + (2 * ((-17 + (18 smax (100 + %u)<nsw>))<nsw> /u 2))<nuw><nsw>)<nuw><nsw> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:  Determining loop execution counts for: @btc_signed_end_or_known_bits
+; CHECK-NEXT:  Loop %loop: backedge-taken count is ((-17 + (18 smax (100 + %u)<nsw>))<nsw> /u 2)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 41
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((-17 + (18 smax (100 + %u)<nsw>))<nsw> /u 2)
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %u = or i32 %x, 2147483647
+  %end = add nsw i32 %u, 100
+  %d = udiv i32 1, %end
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 16, %entry ], [ %iv.next, %loop ]
+  call void @clobber()
+  %iv.next = add nuw nsw i32 %iv, 2
+  %ec = icmp slt i32 %iv.next, %end
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+declare void @clobber()
