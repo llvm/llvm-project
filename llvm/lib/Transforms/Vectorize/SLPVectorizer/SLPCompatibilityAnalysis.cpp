@@ -547,6 +547,16 @@ bool isFMAOrFMulAdd(const Instruction *I) {
                               m_Intrinsic<Intrinsic::fmuladd>()));
 }
 
+bool isSatAdd(const Instruction *I) {
+  return match(I, m_CombineOr(m_Intrinsic<Intrinsic::sadd_sat>(),
+                              m_Intrinsic<Intrinsic::uadd_sat>()));
+}
+
+bool isSatSub(const Instruction *I) {
+  return match(I, m_CombineOr(m_Intrinsic<Intrinsic::ssub_sat>(),
+                              m_Intrinsic<Intrinsic::usub_sat>()));
+}
+
 bool InstructionsState::isSameOperation(const Instruction *I,
                                         const Instruction *Op) {
   if (I->getOpcode() != Op->getOpcode())
