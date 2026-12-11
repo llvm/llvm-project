@@ -180,18 +180,18 @@ exit:
 define i64 @no_hoist_i64_phi(i64 %x, ptr %q, ptr %out, i32 signext %n) nounwind {
 ; CHECK-LABEL: no_hoist_i64_phi:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    move $a4, $a0
 ; CHECK-NEXT:    move $a5, $zero
 ; CHECK-NEXT:    .p2align 4, , 16
 ; CHECK-NEXT:  .LBB3_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    move $a4, $a0
-; CHECK-NEXT:    addi.w $a0, $a0, 0
-; CHECK-NEXT:    st.d $a0, $a2, 0
-; CHECK-NEXT:    ld.w $a0, $a1, 0
+; CHECK-NEXT:    move $a0, $a4
+; CHECK-NEXT:    addi.w $a4, $a4, 0
+; CHECK-NEXT:    st.d $a4, $a2, 0
+; CHECK-NEXT:    ld.w $a4, $a1, 0
 ; CHECK-NEXT:    addi.w $a5, $a5, 1
 ; CHECK-NEXT:    blt $a5, $a3, .LBB3_1
 ; CHECK-NEXT:  # %bb.2: # %exit
-; CHECK-NEXT:    move $a0, $a4
 ; CHECK-NEXT:    ret
 entry:
   br label %loop
