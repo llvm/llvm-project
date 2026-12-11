@@ -881,6 +881,7 @@ namespace ZeroNonArray {
   static_assert(test(), "");
 }
 
+#if __LP64__
 namespace HugeOpaquePtrIndex {
   struct S {
     unsigned foo : 1;
@@ -888,3 +889,4 @@ namespace HugeOpaquePtrIndex {
 
   void baz() { bar[100000000000000000][0].foo = 1; }
 }
+#endif
