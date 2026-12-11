@@ -13,6 +13,8 @@
 
 #include "SPIRVMetadata.h"
 #include "llvm/IR/Constants.h"
+#include <cstdint>
+#include <optional>
 
 using namespace llvm;
 
@@ -83,26 +85,35 @@ MDString *getOCLKernelArgName(const Function &F, unsigned ArgIdx) {
   return getOCLKernelArgAttribute(F, ArgIdx, "kernel_arg_name");
 }
 
-std::optional<std::pair<uint32_t, uint32_t>>
-getSPIRVMemoryModel(const Module &M) {
-  NamedMDNode *MemModel = M.getNamedMetadata("spirv.MemoryModel");
-  if (!MemModel || MemModel->getNumOperands() == 0)
-    return std::nullopt;
-  MDNode *MemMD = MemModel->getOperand(0);
-  if (MemMD->getNumOperands() < 2)
-    return std::nullopt;
-  // SPIR-V operands are 32-bit words; reject values that do not fit in 32 bits.
+Expected<SPIRVMemoryModel> getSPIRVMemoryModel(const NamedMDNode &MemModel) {
+  if (MemModel.getNumOperands() == 0)
+    return createStringError("Invalid spirv.MemoryModel metadata");
+  const MDNode *MemMD = MemModel.getOperand(0);
+  if (!MemMD || MemMD->getNumOperands() < 2)
+    return createStringError("Invalid spirv.MemoryModel metadata");
+  // SPIR-V operands are 32-bit words, so reject values that do not fit.
   auto GetUInt32 = [MemMD](unsigned I) -> std::optional<uint32_t> {
-    auto *C = mdconst::dyn_extract_or_null<ConstantInt>(MemMD->getOperand(I));
+    const auto *C =
+        mdconst::dyn_extract_or_null<ConstantInt>(MemMD->getOperand(I));
     if (!C || !C->getValue().isIntN(32))
       return std::nullopt;
     return static_cast<uint32_t>(C->getZExtValue());
   };
-  std::optional<uint32_t> Addr = GetUInt32(0);
-  std::optional<uint32_t> Mem = GetUInt32(1);
-  if (!Addr || !Mem)
-    return std::nullopt;
-  return std::make_pair(*Addr, *Mem);
+  std::optional<uint32_t> AddrVal = GetUInt32(0);
+  std::optional<uint32_t> MemVal = GetUInt32(1);
+  if (!AddrVal || !MemVal)
+    return createStringError("Invalid spirv.MemoryModel metadata");
+  std::optional<SPIRV::AddressingModel::AddressingModel> Addr =
+      SPIRV::getAddressingModel(*AddrVal);
+  if (!Addr)
+    return createStringError(
+        "Unknown addressing model in spirv.MemoryModel metadata");
+  std::optional<SPIRV::MemoryModel::MemoryModel> Mem =
+      SPIRV::getMemoryModel(*MemVal);
+  if (!Mem)
+    return createStringError(
+        "Unknown memory model in spirv.MemoryModel metadata");
+  return SPIRVMemoryModel{*Addr, *Mem};
 }
 
 } // namespace llvm

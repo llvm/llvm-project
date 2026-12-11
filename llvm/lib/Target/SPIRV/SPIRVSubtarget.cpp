@@ -23,6 +23,7 @@
 
 #include "llvm/Option/LibraryOptions.h"
 #include "llvm/TargetParser/Host.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -205,17 +206,12 @@ void SPIRVSubtarget::setEnv(SPIRVEnvType E) {
 void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
   *GR = SPIRVGlobalRegistry(M.getDataLayout());
 
-  std::optional<SPIRV::MemoryModel::MemoryModel> Mem;
-  if (auto MemModel = getSPIRVMemoryModel(M)) {
-    if (!SPIRV::getAddressingModel(MemModel->first))
-      M.getContext().emitError(
-          "Unknown addressing model in spirv.MemoryModel metadata");
-    Mem = SPIRV::getMemoryModel(MemModel->second);
-    if (!Mem)
-      M.getContext().emitError(
-          "Unknown memory model in spirv.MemoryModel metadata");
-  } else if (M.getNamedMetadata("spirv.MemoryModel")) {
-    M.getContext().emitError("Invalid spirv.MemoryModel metadata");
+  std::optional<SPIRVMemoryModel> MemModel;
+  if (const NamedMDNode *MD = M.getNamedMetadata("spirv.MemoryModel")) {
+    if (Expected<SPIRVMemoryModel> Parsed = getSPIRVMemoryModel(*MD))
+      MemModel = *Parsed;
+    else
+      M.getContext().emitError(toString(Parsed.takeError()));
   }
 
   if (Env != Unknown) {
@@ -230,8 +226,8 @@ void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
   bool HasShaderAttr = any_of(
       M, [](const Function &F) { return F.hasFnAttribute("hlsl.shader"); });
 
-  if (!HasShaderAttr && Mem) {
-    switch (*Mem) {
+  if (!HasShaderAttr && MemModel) {
+    switch (MemModel->MemoryModel) {
     case SPIRV::MemoryModel::Simple:
     case SPIRV::MemoryModel::GLSL450:
       HasShaderAttr = true;
