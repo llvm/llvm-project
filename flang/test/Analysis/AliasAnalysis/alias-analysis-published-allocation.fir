@@ -653,12 +653,11 @@ func.func @_QPguarded(%arg0: !fir.ref<!fir.box<!fir.heap<i32>>> {fir.bindc_name 
 
 // -----
 
-// acc.present writes only the state of the OpenACC runtime, which no pointer
-// can address but which keeps the host address of the data present on the
-// device. So the new buffer escapes.
+// acc.present stores no address: the OpenACC runtime keeps the host address of
+// the data only to find the device copy. So the new buffer does not escape.
 
 // CHECK-LABEL: Testing : "_QPpresent"
-// CHECK-DAG: x#0 <-> new#0: MayAlias
+// CHECK-DAG: x#0 <-> new#0: NoAlias
 
 func.func @_QPpresent(%arg0: !fir.ref<i32> {fir.bindc_name = "x"}) {
   %0 = fir.dummy_scope : !fir.dscope

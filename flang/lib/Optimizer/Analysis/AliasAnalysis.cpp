@@ -1974,10 +1974,10 @@ AliasAnalysis::getAllocationPublication(mlir::OpResult allocation) {
       } else if (mlir::mightHaveEffect<mlir::MemoryEffects::Write>(user)) {
         // The operation may store any of its operands, even into a resource
         // that no pointer can address: such a resource may keep the address
-        // for a later operation to read back, e.g. the OpenACC runtime keeps
-        // the host address of the data present on the device. Only the
-        // effects of the operation itself count: the walk visits each nested
-        // operation that uses the address on its own.
+        // for a later operation to read back, e.g. the state of the Fortran
+        // runtime, which fir.assert writes. Only the effects of the operation
+        // itself count: the walk visits each nested operation that uses the
+        // address on its own.
         escapes = true;
         continue;
       }
