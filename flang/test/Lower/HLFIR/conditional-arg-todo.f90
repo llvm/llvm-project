@@ -12,6 +12,9 @@
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fcoarray -o - %t/coarray.f90 2>&1 | FileCheck %s --check-prefix=COARRAY
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -x cuda -fopenacc -o - %t/cuda-device.f90 2>&1 | FileCheck %s --check-prefix=CUDA-DEVICE
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/where.f90 2>&1 | FileCheck %s --check-prefix=WHERE
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/maxloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/minloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/findloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
 
 !--- type.f90
 subroutine test(flag, a, b)
@@ -146,3 +149,32 @@ subroutine test(flag, r, y)
   where (r > 0.) r = max(r, (flag ? sum(r) : y))
 end subroutine
 ! WHERE: not yet implemented: conditionally evaluated non-elemental function reference inside WHERE
+
+!--- maxloc-dim.f90
+! With DIM=, the result of MAXLOC, MINLOC, and FINDLOC has one dimension less
+! than ARRAY. Without it, the result is a vector with one element for each
+! dimension of ARRAY (F2023 16.9.137). Shape analysis takes a conditional DIM=
+! for an absent one.
+subroutine test(flag, a, d)
+  logical :: flag
+  real :: a(2, 3)
+  integer :: d
+  print *, maxloc(a, dim=(flag ? 1 : d))
+end subroutine
+! LOC-DIM: not yet implemented: conditional argument as DIM= of MAXLOC, MINLOC or FINDLOC
+
+!--- minloc-dim.f90
+subroutine test(flag, a, d)
+  logical :: flag
+  real :: a(2, 3)
+  integer :: d
+  print *, minloc(a, (flag ? 1 : d))
+end subroutine
+
+!--- findloc-dim.f90
+subroutine test(flag, a, d)
+  logical :: flag
+  real :: a(2, 3)
+  integer :: d
+  print *, findloc(a, 5., (flag ? 1 : d))
+end subroutine

@@ -3858,6 +3858,29 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   return result;
 }
 
+/// Stop on a reference to an intrinsic procedure whose conditional argument
+/// (F2023 R1526) lowering can't handle yet.
+static void checkConditionalArgsOfIntrinsic(
+    mlir::Location loc, llvm::StringRef name,
+    const Fortran::evaluate::ProcedureRef &procRef) {
+  const Fortran::evaluate::ActualArguments &args = procRef.arguments();
+  auto isConditional = [&](std::size_t index) {
+    return index < args.size() && args[index] &&
+           args[index]->isConditionalArg();
+  };
+
+  // With DIM=, the result has one dimension less than ARRAY. Without it, the
+  // result is a vector with one element for each dimension of ARRAY. Shape
+  // analysis takes a conditional DIM= for an absent one, so the shape that it
+  // gives for an array result is wrong. The result is a scalar if ARRAY has
+  // rank one.
+  // TODO: remove when evaluate::GetShape() handles a conditional DIM=.
+  if ((name == "maxloc" || name == "minloc" || name == "findloc") &&
+      isConditional(name == "findloc" ? 2 : 1) && args[0] &&
+      args[0]->Rank() > 1)
+    TODO(loc, "conditional argument as DIM= of MAXLOC, MINLOC or FINDLOC");
+}
+
 static std::optional<hlfir::EntityWithAttributes>
 genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
                 CallContext &callContext) {
@@ -3865,6 +3888,8 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   auto &converter = callContext.converter;
   if (intrinsic && (intrinsic->name == "next" || intrinsic->name == "previous"))
     return genEnumerationNextOrPrevious(*intrinsic, callContext);
+  if (intrinsic)
+    checkConditionalArgsOfIntrinsic(loc, intrinsic->name, callContext.procRef);
   if (intrinsic && Fortran::lower::intrinsicRequiresCustomOptionalHandling(
                        callContext.procRef, *intrinsic, converter)) {
     if (callContext.isElementalProcWithArrayArgs())
