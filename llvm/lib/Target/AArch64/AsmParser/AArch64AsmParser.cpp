@@ -8622,14 +8622,12 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   MCRegister Pair;
   if (IsXZRPair) {
     Pair = AArch64::DUMMY_XZR_XZR;
-  } else if (IsXReg) {
-    Pair = RI->getMatchingSuperReg(
-        FirstReg, AArch64::sube64,
-        &getAArch64MCRegisterClass(AArch64::XSeqPairsClassRegClassID));
   } else {
-    Pair = RI->getMatchingSuperReg(
-        FirstReg, AArch64::sube32,
-        &getAArch64MCRegisterClass(AArch64::WSeqPairsClassRegClassID));
+    unsigned SubRegIdx = IsXReg ? AArch64::sube64 : AArch64::sube32;
+    unsigned PairClassID = IsXReg ? AArch64::XSeqPairsClassRegClassID
+                                  : AArch64::WSeqPairsClassRegClassID;
+    Pair = RI->getMatchingSuperReg(FirstReg, SubRegIdx,
+                                   &getAArch64MCRegisterClass(PairClassID));
   }
 
   Operands.push_back(AArch64Operand::CreateReg(Pair, RegKind::Scalar, S,
