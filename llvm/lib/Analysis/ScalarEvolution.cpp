@@ -7594,16 +7594,24 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
     // getNodeForPHI has three ways to turn a PHI into a SCEV; retrieve the
     // relevant nodes for each of them.
     //
-    // The first is just to call simplifyPHINode. We should not CSE here.
+    // The first is a call to simplifyPHINode with CSE of identical incoming
+    // instructions.
     {
-      auto IncomingValues =
-          map_to_vector(cast<PHINode>(U)->incoming_values(), CastTo<Value>);
+      auto *PN = cast<PHINode>(U);
+      auto IncomingValues = map_to_vector(PN->incoming_values(), CastTo<Value>);
       if (Value *V = simplifyPHINode(
-              cast<PHINode>(U), IncomingValues,
+              PN, IncomingValues,
               {getDataLayout(), &TLI, &DT, &AC, /*CtxI=*/nullptr,
                /*UseInstrInfo=*/true, /*CanUseUndef=*/false},
-              /*CanCSE=*/false)) {
+              /*CanCSE=*/true)) {
         Ops.push_back(V);
+        // Enqueue identical-but-not-equal operands with the exact inverse
+        // condition of createNodeForPHIWithIdenticalOperands.
+        if (isa<Instruction>(V))
+          append_range(Ops,
+                       make_filter_range(IncomingValues, [PN, V](Value *Op) {
+                         return Op != PN && !isa<PoisonValue>(Op) && Op != V;
+                       }));
         return nullptr;
       }
     }
