@@ -165,8 +165,12 @@ subroutine trans_test(store, word)
     ! CHECK:         return
     ! CHECK:       }
     ! FIR-CHECK-LABEL: func @_QPtrans_test_seq_tail_pad(
-    ! FIR-CHECK:         fir.copy {{.*}} no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
-    ! FIR-CHECK:         fir.copy {{.*}} no_overlap : !fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>, !fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>
+    ! FIR-CHECK:         %[[rawDecl:.*]] = fir.declare {{.*}}uniq_name("_QFtrans_test_seq_tail_padEraw")
+    ! FIR-CHECK:         %[[xDecl:.*]] = fir.declare {{.*}}uniq_name("_QFtrans_test_seq_tail_padEx")
+    ! FIR-CHECK-DAG:     %[[src:.*]] = fir.convert %[[rawDecl]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+    ! FIR-CHECK-DAG:     %[[dst:.*]] = fir.convert %[[xDecl]] : (!fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>) -> !fir.ref<!fir.array<8xi8>>
+    ! FIR-CHECK:         fir.copy %[[src]] to %[[dst]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+    ! FIR-CHECK-NOT:     fir.copy
     ! FIR-CHECK-NOT:     fir.coordinate_of
     ! FIR-CHECK:         return
     ! FIR-CHECK:       }
