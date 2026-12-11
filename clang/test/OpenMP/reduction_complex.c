@@ -916,34 +916,37 @@ int foo() {
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_shuffle_and_reduce_func
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i16 noundef signext [[TMP1:%.*]], i16 noundef signext [[TMP2:%.*]], i16 noundef signext [[TMP3:%.*]]) addrspace(9) #[[ATTR4:[0-9]+]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i16 noundef signext [[TMP1:%.*]], i16 noundef signext [[TMP2:%.*]], i16 noundef signext [[TMP3:%.*]]) addrspace(9) #[[ATTR4:[0-9]+]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i16, align 2
 // SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca i16, align 2
 // SPIRV-NEXT:    [[DOTADDR3:%.*]] = alloca i16, align 2
-// SPIRV-NEXT:    [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST:%.*]] = alloca [1 x ptr], align 8
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST:%.*]] = alloca [1 x ptr addrspace(4)], align 8
 // SPIRV-NEXT:    [[DOTOMP_REDUCTION_ELEMENT:%.*]] = alloca { float, float }, align 8
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_ELEMENT_ASCAST:%.*]] = addrspacecast ptr [[DOTOMP_REDUCTION_ELEMENT]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST:%.*]] = addrspacecast ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store i16 [[TMP1]], ptr [[DOTADDR1]], align 2
 // SPIRV-NEXT:    store i16 [[TMP2]], ptr [[DOTADDR2]], align 2
 // SPIRV-NEXT:    store i16 [[TMP3]], ptr [[DOTADDR3]], align 2
-// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    [[TMP5:%.*]] = load i16, ptr [[DOTADDR1]], align 2
 // SPIRV-NEXT:    [[TMP6:%.*]] = load i16, ptr [[DOTADDR2]], align 2
 // SPIRV-NEXT:    [[TMP7:%.*]] = load i16, ptr [[DOTADDR3]], align 2
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr { float, float }, ptr [[TMP9]], i64 1
-// SPIRV-NEXT:    [[TMP12:%.*]] = load i64, ptr [[TMP9]], align 8
+// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP4]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP8]], align 8
+// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr { float, float }, ptr addrspace(4) [[TMP9]], i64 1
+// SPIRV-NEXT:    [[TMP12:%.*]] = load i64, ptr addrspace(4) [[TMP9]], align 8
 // SPIRV-NEXT:    [[TMP13:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_warp_size()
 // SPIRV-NEXT:    [[TMP14:%.*]] = trunc i32 [[TMP13]] to i16
 // SPIRV-NEXT:    [[TMP15:%.*]] = call spir_func addrspace(9) i64 @__kmpc_shuffle_int64(i64 [[TMP12]], i16 [[TMP6]], i16 [[TMP14]])
-// SPIRV-NEXT:    store i64 [[TMP15]], ptr [[DOTOMP_REDUCTION_ELEMENT]], align 8
-// SPIRV-NEXT:    [[TMP16:%.*]] = getelementptr i64, ptr [[TMP9]], i64 1
-// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i64, ptr [[DOTOMP_REDUCTION_ELEMENT]], i64 1
-// SPIRV-NEXT:    store ptr [[DOTOMP_REDUCTION_ELEMENT]], ptr [[TMP10]], align 8
+// SPIRV-NEXT:    store i64 [[TMP15]], ptr addrspace(4) [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP16:%.*]] = getelementptr i64, ptr addrspace(4) [[TMP9]], i64 1
+// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i64, ptr addrspace(4) [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], i64 1
+// SPIRV-NEXT:    store ptr addrspace(4) [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], ptr addrspace(4) [[TMP10]], align 8
 // SPIRV-NEXT:    [[TMP18:%.*]] = icmp eq i16 [[TMP7]], 0
 // SPIRV-NEXT:    [[TMP19:%.*]] = icmp eq i16 [[TMP7]], 1
 // SPIRV-NEXT:    [[TMP20:%.*]] = icmp ult i16 [[TMP5]], [[TMP6]]
@@ -958,7 +961,7 @@ int foo() {
 // SPIRV-NEXT:    [[TMP29:%.*]] = or i1 [[TMP28]], [[TMP27]]
 // SPIRV-NEXT:    br i1 [[TMP29]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // SPIRV:       then:
-// SPIRV-NEXT:    call spir_func addrspace(9) void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp_outlined_omp$reduction$reduction_func"(ptr [[TMP4]], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]]) #[[ATTR3]]
+// SPIRV-NEXT:    call spir_func addrspace(9) void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp_outlined_omp$reduction$reduction_func"(ptr addrspace(4) [[TMP4]], ptr addrspace(4) [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]]) #[[ATTR3]]
 // SPIRV-NEXT:    br label [[IFCONT:%.*]]
 // SPIRV:       else:
 // SPIRV-NEXT:    br label [[IFCONT]]
@@ -968,18 +971,18 @@ int foo() {
 // SPIRV-NEXT:    [[TMP32:%.*]] = and i1 [[TMP30]], [[TMP31]]
 // SPIRV-NEXT:    br i1 [[TMP32]], label [[THEN4:%.*]], label [[ELSE7:%.*]]
 // SPIRV:       then4:
-// SPIRV-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP34:%.*]] = load ptr, ptr [[TMP33]], align 8
-// SPIRV-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP36:%.*]] = load ptr, ptr [[TMP35]], align 8
-// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP34]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr [[DOTREALP]], align 4
-// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP34]], i32 0, i32 1
-// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr [[DOTIMAGP]], align 4
-// SPIRV-NEXT:    [[DOTREALP5:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP36]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTIMAGP6:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP36]], i32 0, i32 1
-// SPIRV-NEXT:    store float [[DOTREAL]], ptr [[DOTREALP5]], align 4
-// SPIRV-NEXT:    store float [[DOTIMAG]], ptr [[DOTIMAGP6]], align 4
+// SPIRV-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP34:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP33]], align 8
+// SPIRV-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP4]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP36:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP35]], align 8
+// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP34]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr addrspace(4) [[DOTREALP]], align 4
+// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP34]], i32 0, i32 1
+// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr addrspace(4) [[DOTIMAGP]], align 4
+// SPIRV-NEXT:    [[DOTREALP5:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP36]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTIMAGP6:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP36]], i32 0, i32 1
+// SPIRV-NEXT:    store float [[DOTREAL]], ptr addrspace(4) [[DOTREALP5]], align 4
+// SPIRV-NEXT:    store float [[DOTIMAG]], ptr addrspace(4) [[DOTIMAGP6]], align 4
 // SPIRV-NEXT:    br label [[IFCONT8:%.*]]
 // SPIRV:       else7:
 // SPIRV-NEXT:    br label [[IFCONT8]]
@@ -988,23 +991,25 @@ int foo() {
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_inter_warp_copy_func
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]]) addrspace(9) #[[ATTR4]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]]) addrspace(9) #[[ATTR4]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i32, align 4
 // SPIRV-NEXT:    [[DOTCNT_ADDR:%.*]] = alloca i32, align 4
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
+// SPIRV-NEXT:    [[DOTCNT_ADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTCNT_ADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
 // SPIRV-NEXT:    [[TMP2:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[TMP3:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[NVPTX_LANE_ID:%.*]] = and i32 [[TMP3]], 63
 // SPIRV-NEXT:    [[TMP4:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[NVPTX_WARP_ID:%.*]] = ashr i32 [[TMP4]], 6
-// SPIRV-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    store i32 0, ptr [[DOTCNT_ADDR]], align 4
+// SPIRV-NEXT:    [[TMP5:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store i32 0, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND:%.*]]
 // SPIRV:       precond:
-// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr [[DOTCNT_ADDR]], align 4
+// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    [[TMP7:%.*]] = icmp ult i32 [[TMP6]], 2
 // SPIRV-NEXT:    br i1 [[TMP7]], label [[BODY:%.*]], label [[EXIT:%.*]]
 // SPIRV:       body:
@@ -1013,11 +1018,11 @@ int foo() {
 // SPIRV-NEXT:    [[WARP_MASTER:%.*]] = icmp eq i32 [[NVPTX_LANE_ID]], 0
 // SPIRV-NEXT:    br i1 [[WARP_MASTER]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // SPIRV:       then:
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[TMP9]], i32 [[TMP6]]
+// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP5]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP8]], align 8
+// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr addrspace(4) [[TMP9]], i32 [[TMP6]]
 // SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[NVPTX_WARP_ID]]
-// SPIRV-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP10]], align 4
+// SPIRV-NEXT:    [[TMP12:%.*]] = load i32, ptr addrspace(4) [[TMP10]], align 4
 // SPIRV-NEXT:    store volatile i32 [[TMP12]], ptr addrspace(3) [[TMP11]], align 4
 // SPIRV-NEXT:    br label [[IFCONT:%.*]]
 // SPIRV:       else:
@@ -1030,51 +1035,54 @@ int foo() {
 // SPIRV-NEXT:    br i1 [[IS_ACTIVE_THREAD]], label [[THEN3:%.*]], label [[ELSE4:%.*]]
 // SPIRV:       then3:
 // SPIRV-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[TMP2]]
-// SPIRV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[TMP15]], align 8
-// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr [[TMP16]], i32 [[TMP6]]
+// SPIRV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP5]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP16:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP15]], align 8
+// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr addrspace(4) [[TMP16]], i32 [[TMP6]]
 // SPIRV-NEXT:    [[TMP18:%.*]] = load volatile i32, ptr addrspace(3) [[TMP14]], align 4
-// SPIRV-NEXT:    store i32 [[TMP18]], ptr [[TMP17]], align 4
+// SPIRV-NEXT:    store i32 [[TMP18]], ptr addrspace(4) [[TMP17]], align 4
 // SPIRV-NEXT:    br label [[IFCONT5:%.*]]
 // SPIRV:       else4:
 // SPIRV-NEXT:    br label [[IFCONT5]]
 // SPIRV:       ifcont5:
 // SPIRV-NEXT:    [[TMP19:%.*]] = add nsw i32 [[TMP6]], 1
-// SPIRV-NEXT:    store i32 [[TMP19]], ptr [[DOTCNT_ADDR]], align 4
+// SPIRV-NEXT:    store i32 [[TMP19]], ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND]]
 // SPIRV:       exit:
 // SPIRV-NEXT:    ret void
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_shuffle_and_reduce_func.1
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i16 noundef signext [[TMP1:%.*]], i16 noundef signext [[TMP2:%.*]], i16 noundef signext [[TMP3:%.*]]) addrspace(9) #[[ATTR4]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i16 noundef signext [[TMP1:%.*]], i16 noundef signext [[TMP2:%.*]], i16 noundef signext [[TMP3:%.*]]) addrspace(9) #[[ATTR4]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i16, align 2
 // SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca i16, align 2
 // SPIRV-NEXT:    [[DOTADDR3:%.*]] = alloca i16, align 2
-// SPIRV-NEXT:    [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST:%.*]] = alloca [1 x ptr], align 8
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST:%.*]] = alloca [1 x ptr addrspace(4)], align 8
 // SPIRV-NEXT:    [[DOTOMP_REDUCTION_ELEMENT:%.*]] = alloca { float, float }, align 8
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_ELEMENT_ASCAST:%.*]] = addrspacecast ptr [[DOTOMP_REDUCTION_ELEMENT]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST:%.*]] = addrspacecast ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store i16 [[TMP1]], ptr [[DOTADDR1]], align 2
 // SPIRV-NEXT:    store i16 [[TMP2]], ptr [[DOTADDR2]], align 2
 // SPIRV-NEXT:    store i16 [[TMP3]], ptr [[DOTADDR3]], align 2
-// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    [[TMP5:%.*]] = load i16, ptr [[DOTADDR1]], align 2
 // SPIRV-NEXT:    [[TMP6:%.*]] = load i16, ptr [[DOTADDR2]], align 2
 // SPIRV-NEXT:    [[TMP7:%.*]] = load i16, ptr [[DOTADDR3]], align 2
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr { float, float }, ptr [[TMP9]], i64 1
-// SPIRV-NEXT:    [[TMP12:%.*]] = load i64, ptr [[TMP9]], align 8
+// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP4]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP8]], align 8
+// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr { float, float }, ptr addrspace(4) [[TMP9]], i64 1
+// SPIRV-NEXT:    [[TMP12:%.*]] = load i64, ptr addrspace(4) [[TMP9]], align 8
 // SPIRV-NEXT:    [[TMP13:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_warp_size()
 // SPIRV-NEXT:    [[TMP14:%.*]] = trunc i32 [[TMP13]] to i16
 // SPIRV-NEXT:    [[TMP15:%.*]] = call spir_func addrspace(9) i64 @__kmpc_shuffle_int64(i64 [[TMP12]], i16 [[TMP6]], i16 [[TMP14]])
-// SPIRV-NEXT:    store i64 [[TMP15]], ptr [[DOTOMP_REDUCTION_ELEMENT]], align 8
-// SPIRV-NEXT:    [[TMP16:%.*]] = getelementptr i64, ptr [[TMP9]], i64 1
-// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i64, ptr [[DOTOMP_REDUCTION_ELEMENT]], i64 1
-// SPIRV-NEXT:    store ptr [[DOTOMP_REDUCTION_ELEMENT]], ptr [[TMP10]], align 8
+// SPIRV-NEXT:    store i64 [[TMP15]], ptr addrspace(4) [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP16:%.*]] = getelementptr i64, ptr addrspace(4) [[TMP9]], i64 1
+// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i64, ptr addrspace(4) [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], i64 1
+// SPIRV-NEXT:    store ptr addrspace(4) [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], ptr addrspace(4) [[TMP10]], align 8
 // SPIRV-NEXT:    [[TMP18:%.*]] = icmp eq i16 [[TMP7]], 0
 // SPIRV-NEXT:    [[TMP19:%.*]] = icmp eq i16 [[TMP7]], 1
 // SPIRV-NEXT:    [[TMP20:%.*]] = icmp ult i16 [[TMP5]], [[TMP6]]
@@ -1089,7 +1097,7 @@ int foo() {
 // SPIRV-NEXT:    [[TMP29:%.*]] = or i1 [[TMP28]], [[TMP27]]
 // SPIRV-NEXT:    br i1 [[TMP29]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // SPIRV:       then:
-// SPIRV-NEXT:    call spir_func addrspace(9) void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp$reduction$reduction_func"(ptr [[TMP4]], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]]) #[[ATTR3]]
+// SPIRV-NEXT:    call spir_func addrspace(9) void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp$reduction$reduction_func"(ptr addrspace(4) [[TMP4]], ptr addrspace(4) [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]]) #[[ATTR3]]
 // SPIRV-NEXT:    br label [[IFCONT:%.*]]
 // SPIRV:       else:
 // SPIRV-NEXT:    br label [[IFCONT]]
@@ -1099,18 +1107,18 @@ int foo() {
 // SPIRV-NEXT:    [[TMP32:%.*]] = and i1 [[TMP30]], [[TMP31]]
 // SPIRV-NEXT:    br i1 [[TMP32]], label [[THEN4:%.*]], label [[ELSE7:%.*]]
 // SPIRV:       then4:
-// SPIRV-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP34:%.*]] = load ptr, ptr [[TMP33]], align 8
-// SPIRV-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP36:%.*]] = load ptr, ptr [[TMP35]], align 8
-// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP34]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr [[DOTREALP]], align 4
-// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP34]], i32 0, i32 1
-// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr [[DOTIMAGP]], align 4
-// SPIRV-NEXT:    [[DOTREALP5:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP36]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTIMAGP6:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP36]], i32 0, i32 1
-// SPIRV-NEXT:    store float [[DOTREAL]], ptr [[DOTREALP5]], align 4
-// SPIRV-NEXT:    store float [[DOTIMAG]], ptr [[DOTIMAGP6]], align 4
+// SPIRV-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP34:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP33]], align 8
+// SPIRV-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP4]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP36:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP35]], align 8
+// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP34]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr addrspace(4) [[DOTREALP]], align 4
+// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP34]], i32 0, i32 1
+// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr addrspace(4) [[DOTIMAGP]], align 4
+// SPIRV-NEXT:    [[DOTREALP5:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP36]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTIMAGP6:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP36]], i32 0, i32 1
+// SPIRV-NEXT:    store float [[DOTREAL]], ptr addrspace(4) [[DOTREALP5]], align 4
+// SPIRV-NEXT:    store float [[DOTIMAG]], ptr addrspace(4) [[DOTIMAGP6]], align 4
 // SPIRV-NEXT:    br label [[IFCONT8:%.*]]
 // SPIRV:       else7:
 // SPIRV-NEXT:    br label [[IFCONT8]]
@@ -1119,23 +1127,25 @@ int foo() {
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_inter_warp_copy_func.2
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]]) addrspace(9) #[[ATTR4]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]]) addrspace(9) #[[ATTR4]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i32, align 4
 // SPIRV-NEXT:    [[DOTCNT_ADDR:%.*]] = alloca i32, align 4
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
+// SPIRV-NEXT:    [[DOTCNT_ADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTCNT_ADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
 // SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
 // SPIRV-NEXT:    [[TMP2:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[TMP3:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[NVPTX_LANE_ID:%.*]] = and i32 [[TMP3]], 63
 // SPIRV-NEXT:    [[TMP4:%.*]] = call spir_func addrspace(9) i32 @__kmpc_get_hardware_thread_id_in_block()
 // SPIRV-NEXT:    [[NVPTX_WARP_ID:%.*]] = ashr i32 [[TMP4]], 6
-// SPIRV-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    store i32 0, ptr [[DOTCNT_ADDR]], align 4
+// SPIRV-NEXT:    [[TMP5:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store i32 0, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND:%.*]]
 // SPIRV:       precond:
-// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr [[DOTCNT_ADDR]], align 4
+// SPIRV-NEXT:    [[TMP6:%.*]] = load i32, ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    [[TMP7:%.*]] = icmp ult i32 [[TMP6]], 2
 // SPIRV-NEXT:    br i1 [[TMP7]], label [[BODY:%.*]], label [[EXIT:%.*]]
 // SPIRV:       body:
@@ -1144,11 +1154,11 @@ int foo() {
 // SPIRV-NEXT:    [[WARP_MASTER:%.*]] = icmp eq i32 [[NVPTX_LANE_ID]], 0
 // SPIRV-NEXT:    br i1 [[WARP_MASTER]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // SPIRV:       then:
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[TMP9]], i32 [[TMP6]]
+// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP5]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP9:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP8]], align 8
+// SPIRV-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr addrspace(4) [[TMP9]], i32 [[TMP6]]
 // SPIRV-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[NVPTX_WARP_ID]]
-// SPIRV-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP10]], align 4
+// SPIRV-NEXT:    [[TMP12:%.*]] = load i32, ptr addrspace(4) [[TMP10]], align 4
 // SPIRV-NEXT:    store volatile i32 [[TMP12]], ptr addrspace(3) [[TMP11]], align 4
 // SPIRV-NEXT:    br label [[IFCONT:%.*]]
 // SPIRV:       else:
@@ -1161,93 +1171,103 @@ int foo() {
 // SPIRV-NEXT:    br i1 [[IS_ACTIVE_THREAD]], label [[THEN3:%.*]], label [[ELSE4:%.*]]
 // SPIRV:       then3:
 // SPIRV-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[TMP2]]
-// SPIRV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[TMP15]], align 8
-// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr [[TMP16]], i32 [[TMP6]]
+// SPIRV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP5]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP16:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP15]], align 8
+// SPIRV-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr addrspace(4) [[TMP16]], i32 [[TMP6]]
 // SPIRV-NEXT:    [[TMP18:%.*]] = load volatile i32, ptr addrspace(3) [[TMP14]], align 4
-// SPIRV-NEXT:    store i32 [[TMP18]], ptr [[TMP17]], align 4
+// SPIRV-NEXT:    store i32 [[TMP18]], ptr addrspace(4) [[TMP17]], align 4
 // SPIRV-NEXT:    br label [[IFCONT5:%.*]]
 // SPIRV:       else4:
 // SPIRV-NEXT:    br label [[IFCONT5]]
 // SPIRV:       ifcont5:
 // SPIRV-NEXT:    [[TMP19:%.*]] = add nsw i32 [[TMP6]], 1
-// SPIRV-NEXT:    store i32 [[TMP19]], ptr [[DOTCNT_ADDR]], align 4
+// SPIRV-NEXT:    store i32 [[TMP19]], ptr addrspace(4) [[DOTCNT_ADDR_ASCAST]], align 4
 // SPIRV-NEXT:    br label [[PRECOND]]
 // SPIRV:       exit:
 // SPIRV-NEXT:    ret void
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_list_to_global_copy_func
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]], ptr noundef [[TMP2:%.*]]) addrspace(9) #[[ATTR4]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]], ptr addrspace(4) noundef [[TMP2:%.*]]) addrspace(9) #[[ATTR4]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i32, align 4
-// SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca ptr, align 8
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    store ptr [[TMP2]], ptr [[DOTADDR2]], align 8
-// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
-// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    [[TMP5:%.*]] = load i32, ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr [[TMP4]], i32 [[TMP5]]
-// SPIRV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr [[TMP8]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP7]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr [[DOTREALP]], align 4
-// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP7]], i32 0, i32 1
-// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr [[DOTIMAGP]], align 4
-// SPIRV-NEXT:    [[DOTREALP3:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP9]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTIMAGP4:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP9]], i32 0, i32 1
-// SPIRV-NEXT:    store float [[DOTREAL]], ptr [[DOTREALP3]], align 4
-// SPIRV-NEXT:    store float [[DOTIMAG]], ptr [[DOTIMAGP4]], align 4
+// SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca ptr addrspace(4), align 8
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR1_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR1]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR2_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR2]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store i32 [[TMP1]], ptr addrspace(4) [[DOTADDR1_ASCAST]], align 4
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP2]], ptr addrspace(4) [[DOTADDR2_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR2_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP5:%.*]] = load i32, ptr addrspace(4) [[DOTADDR1_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP3]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP7:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP6]], align 8
+// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr addrspace(4) [[TMP4]], i32 [[TMP5]]
+// SPIRV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr addrspace(4) [[TMP8]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP7]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr addrspace(4) [[DOTREALP]], align 4
+// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP7]], i32 0, i32 1
+// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr addrspace(4) [[DOTIMAGP]], align 4
+// SPIRV-NEXT:    [[DOTREALP3:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP9]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTIMAGP4:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP9]], i32 0, i32 1
+// SPIRV-NEXT:    store float [[DOTREAL]], ptr addrspace(4) [[DOTREALP3]], align 4
+// SPIRV-NEXT:    store float [[DOTIMAG]], ptr addrspace(4) [[DOTIMAGP4]], align 4
 // SPIRV-NEXT:    ret void
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_global_to_list_copy_func
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]], ptr noundef [[TMP2:%.*]]) addrspace(9) #[[ATTR4]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]], ptr addrspace(4) noundef [[TMP2:%.*]]) addrspace(9) #[[ATTR4]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i32, align 4
-// SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca ptr, align 8
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    store ptr [[TMP2]], ptr [[DOTADDR2]], align 8
-// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
-// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    [[TMP5:%.*]] = load i32, ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr [[TMP4]], i32 [[TMP5]]
-// SPIRV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr [[TMP8]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP9]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr [[DOTREALP]], align 4
-// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP9]], i32 0, i32 1
-// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr [[DOTIMAGP]], align 4
-// SPIRV-NEXT:    [[DOTREALP3:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP7]], i32 0, i32 0
-// SPIRV-NEXT:    [[DOTIMAGP4:%.*]] = getelementptr inbounds { float, float }, ptr [[TMP7]], i32 0, i32 1
-// SPIRV-NEXT:    store float [[DOTREAL]], ptr [[DOTREALP3]], align 4
-// SPIRV-NEXT:    store float [[DOTIMAG]], ptr [[DOTIMAGP4]], align 4
+// SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca ptr addrspace(4), align 8
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR1_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR1]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR2_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR2]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store i32 [[TMP1]], ptr addrspace(4) [[DOTADDR1_ASCAST]], align 4
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP2]], ptr addrspace(4) [[DOTADDR2_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR2_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP5:%.*]] = load i32, ptr addrspace(4) [[DOTADDR1_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[TMP3]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP7:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[TMP6]], align 8
+// SPIRV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr addrspace(4) [[TMP4]], i32 [[TMP5]]
+// SPIRV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr addrspace(4) [[TMP8]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTREALP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP9]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTREAL:%.*]] = load float, ptr addrspace(4) [[DOTREALP]], align 4
+// SPIRV-NEXT:    [[DOTIMAGP:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP9]], i32 0, i32 1
+// SPIRV-NEXT:    [[DOTIMAG:%.*]] = load float, ptr addrspace(4) [[DOTIMAGP]], align 4
+// SPIRV-NEXT:    [[DOTREALP3:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP7]], i32 0, i32 0
+// SPIRV-NEXT:    [[DOTIMAGP4:%.*]] = getelementptr inbounds { float, float }, ptr addrspace(4) [[TMP7]], i32 0, i32 1
+// SPIRV-NEXT:    store float [[DOTREAL]], ptr addrspace(4) [[DOTREALP3]], align 4
+// SPIRV-NEXT:    store float [[DOTIMAG]], ptr addrspace(4) [[DOTIMAGP4]], align 4
 // SPIRV-NEXT:    ret void
 //
 //
 // SPIRV-LABEL: define {{[^@]+}}@_omp_reduction_global_to_list_reduce_func
-// SPIRV-SAME: (ptr noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]], ptr noundef [[TMP2:%.*]]) addrspace(9) #[[ATTR4]] {
+// SPIRV-SAME: (ptr addrspace(4) noundef [[TMP0:%.*]], i32 noundef [[TMP1:%.*]], ptr addrspace(4) noundef [[TMP2:%.*]]) addrspace(9) #[[ATTR4]] {
 // SPIRV-NEXT:  entry:
-// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr, align 8
+// SPIRV-NEXT:    [[DOTADDR:%.*]] = alloca ptr addrspace(4), align 8
 // SPIRV-NEXT:    [[DOTADDR1:%.*]] = alloca i32, align 4
-// SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca ptr, align 8
-// SPIRV-NEXT:    [[DOTOMP_REDUCTION_RED_LIST:%.*]] = alloca [1 x ptr], align 8
-// SPIRV-NEXT:    store ptr [[TMP0]], ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    store i32 [[TMP1]], ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    store ptr [[TMP2]], ptr [[DOTADDR2]], align 8
-// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR]], align 8
-// SPIRV-NEXT:    [[TMP4:%.*]] = load i32, ptr [[DOTADDR1]], align 4
-// SPIRV-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST]], i64 0, i64 0
-// SPIRV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr [[TMP3]], i32 [[TMP4]]
-// SPIRV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr [[TMP6]], i32 0, i32 0
-// SPIRV-NEXT:    store ptr [[TMP7]], ptr [[TMP5]], align 8
-// SPIRV-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[DOTADDR2]], align 8
-// SPIRV-NEXT:    call spir_func addrspace(9) void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp$reduction$reduction_func"(ptr [[TMP8]], ptr [[DOTOMP_REDUCTION_RED_LIST]]) #[[ATTR3]]
+// SPIRV-NEXT:    [[DOTADDR2:%.*]] = alloca ptr addrspace(4), align 8
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_RED_LIST:%.*]] = alloca [1 x ptr addrspace(4)], align 8
+// SPIRV-NEXT:    [[DOTADDR_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR1_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR1]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTADDR2_ASCAST:%.*]] = addrspacecast ptr [[DOTADDR2]] to ptr addrspace(4)
+// SPIRV-NEXT:    [[DOTOMP_REDUCTION_RED_LIST_ASCAST:%.*]] = addrspacecast ptr [[DOTOMP_REDUCTION_RED_LIST]] to ptr addrspace(4)
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP0]], ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    store i32 [[TMP1]], ptr addrspace(4) [[DOTADDR1_ASCAST]], align 4
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP2]], ptr addrspace(4) [[DOTADDR2_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP3:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR_ASCAST]], align 8
+// SPIRV-NEXT:    [[TMP4:%.*]] = load i32, ptr addrspace(4) [[DOTADDR1_ASCAST]], align 4
+// SPIRV-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [1 x ptr addrspace(4)], ptr addrspace(4) [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0, i64 0
+// SPIRV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr addrspace(4) [[TMP3]], i32 [[TMP4]]
+// SPIRV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr addrspace(4) [[TMP6]], i32 0, i32 0
+// SPIRV-NEXT:    store ptr addrspace(4) [[TMP7]], ptr addrspace(4) [[TMP5]], align 8
+// SPIRV-NEXT:    [[TMP8:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[DOTADDR2_ASCAST]], align 8
+// SPIRV-NEXT:    call spir_func addrspace(9) void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l30_omp_outlined_omp$reduction$reduction_func"(ptr addrspace(4) [[TMP8]], ptr addrspace(4) [[DOTOMP_REDUCTION_RED_LIST_ASCAST]]) #[[ATTR3]]
 // SPIRV-NEXT:    ret void
 //
