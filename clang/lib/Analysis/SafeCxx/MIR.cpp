@@ -120,7 +120,7 @@ void Printer::printRvalue(const Rvalue &RV) {
     printOperand(RV.Operands.front());
     return;
   case Rvalue::Borrow:
-    OS << "^'" << RV.LoanRegion << " ";
+    OS << "^'" << RV.LoanRegion << (RV.TwoPhase ? " two_phase " : " ");
     printPlace(RV.P);
     return;
   case Rvalue::SharedBorrow:

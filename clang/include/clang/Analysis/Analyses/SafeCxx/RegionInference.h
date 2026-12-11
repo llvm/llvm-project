@@ -99,6 +99,8 @@ struct FreeRegionError {
 struct Loan {
   Place P;
   bool Mutable = false;
+  /// A two-phase borrow (see Rvalue::TwoPhase).
+  bool TwoPhase = false;
   RegionId Region = 0;
   /// The statement that issues the loan.
   Location Where;

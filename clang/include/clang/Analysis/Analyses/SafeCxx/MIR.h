@@ -173,6 +173,11 @@ struct Rvalue {
   Place P;
   /// For borrows, the region of the loan.
   RegionId LoanRegion = 0;
+  /// For Borrow, whether it is a two-phase borrow: the mutable `self^`
+  /// object argument of a call. Until the borrow is first used (the call)
+  /// it is only reserved and acts as a shared borrow, so the other
+  /// arguments can read the object, as in `mut v.set(v.get())`.
+  bool TwoPhase = false;
   /// For AddressOf, whether the address allows writes.
   bool Mutable = false;
   /// For AddressOf, whether it is the object of a copy or move assignment

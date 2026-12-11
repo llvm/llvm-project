@@ -115,6 +115,9 @@ private:
   /// Loads of a mutable borrow that are converted straight to a shared
   /// borrow (`const int^ s = m;`): they reborrow `*m` shared.
   llvm::DenseSet<const Expr *> SharedReborrowLoads;
+  /// Mutable borrows that are the `self^` object argument of a call: they
+  /// lower to two-phase borrows.
+  llvm::DenseSet<const Expr *> TwoPhaseBorrows;
   llvm::DenseMap<const AbstractConditionalOperator *, LocalId>
       ConditionalResults;
   /// Locals whose StorageLive has been emitted.
@@ -136,6 +139,7 @@ private:
 
   // Pre-pass.
   void prepare(const Stmt *S);
+  void findTwoPhaseBorrow(const CallExpr *CE);
   void setTarget(const Expr *E, Target T);
 
   // Statements.
@@ -313,6 +317,34 @@ void Builder::setTarget(const Expr *E, Target T) {
   }
 }
 
+/// A mutable borrow made for the `self^` object argument of a call is
+/// two-phase, so the other arguments can still read the object. Only the
+/// borrow that forms the argument qualifies: `^v` for an object, or the
+/// reborrow of a borrow (`p.f(...)` with `p` a `T^`).
+void Builder::findTwoPhaseBorrow(const CallExpr *CE) {
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(CE->getDirectCallee());
+  if (!Method || !Method->isExplicitObjectMemberFunction() ||
+      CE->getNumArgs() == 0)
+    return;
+  const Expr *Obj = CE->getArg(0);
+  if (!Obj->getType()->isBorrowType() ||
+      Obj->getType()->getPointeeType().isConstQualified())
+    return;
+  Obj = Obj->IgnoreParens();
+  while (const auto *ICE = dyn_cast<ImplicitCastExpr>(Obj)) {
+    if (ICE->getCastKind() == CK_LValueToRValue) {
+      TwoPhaseBorrows.insert(ICE);
+      return;
+    }
+    if (ICE->getCastKind() != CK_NoOp)
+      return;
+    Obj = ICE->getSubExpr()->IgnoreParens();
+  }
+  if (const auto *UO = dyn_cast<UnaryOperator>(Obj);
+      UO && UO->getOpcode() == UO_Borrow)
+    TwoPhaseBorrows.insert(UO);
+}
+
 void Builder::prepare(const Stmt *S) {
   if (!S)
     return;
@@ -350,6 +382,8 @@ void Builder::prepare(const Stmt *S) {
     Target T{Target::Temporary};
     T.MTE = MTE;
     setTarget(MTE->getSubExpr(), T);
+  } else if (const auto *CE = dyn_cast<CallExpr>(S)) {
+    findTwoPhaseBorrow(CE);
   } else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S)) {
     Arms[CO->getTrueExpr()->IgnoreParens()] = CO;
     Arms[CO->getFalseExpr()->IgnoreParens()] = CO;
@@ -786,6 +820,7 @@ Value Builder::lowerCast(const CastExpr *CE) {
     Rvalue RV;
     RV.K = SharedReborrowLoads.count(CE) ? Rvalue::SharedBorrow
                                           : Rvalue::Borrow;
+    RV.TwoPhase = RV.K == Rvalue::Borrow && TwoPhaseBorrows.count(CE);
     RV.P = toPlace(lower(Sub), Sub).project(Projection::deref());
     RV.LoanRegion = B.newRegion();
     return finishPrvalue(CE, std::move(RV));
@@ -836,6 +871,7 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
   case UO_BorrowConst: {
     Rvalue RV;
     RV.K = UO->getOpcode() == UO_Borrow ? Rvalue::Borrow : Rvalue::SharedBorrow;
+    RV.TwoPhase = RV.K == Rvalue::Borrow && TwoPhaseBorrows.count(UO);
     RV.P = toPlace(lower(Sub), Sub);
     RV.LoanRegion = B.newRegion();
     return finishPrvalue(UO, std::move(RV));

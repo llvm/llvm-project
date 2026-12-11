@@ -282,6 +282,7 @@ void ConstraintBuilder::visitAssign(const Statement &S) {
     Loan L;
     L.P = RV.P;
     L.Mutable = RV.K == Rvalue::Borrow;
+    L.TwoPhase = L.Mutable && RV.TwoPhase;
     L.Region = RV.LoanRegion;
     L.Where = Where;
     L.Loc = RV.Origin ? RV.Origin->getExprLoc() : S.Loc;
@@ -1104,7 +1105,7 @@ void RegionInference::print(llvm::raw_ostream &OS,
   for (LoanId L = 0; L < Loans.size(); ++L) {
     const Loan &Ln = Loans[L];
     OS << "  loan L" << L << ": " << (Ln.Mutable ? "^'" : "^const'")
-       << Ln.Region << " ";
+       << Ln.Region << (Ln.TwoPhase ? " two_phase " : " ");
     printPlace(OS, Ln.P);
     OS << " at bb" << Ln.Where.Block << "[" << Ln.Where.Index
        << "], in scope at ";

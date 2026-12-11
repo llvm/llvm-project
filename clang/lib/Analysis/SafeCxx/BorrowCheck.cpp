@@ -21,12 +21,21 @@
 // Loans of places behind a shared borrow are not tracked, as in rustc: what
 // a shared borrow refers to can't be written, moved or ended through it.
 //
+// Two-phase borrows, as in rustc: a mutable borrow made for a `self^`
+// object argument is reserved where it is created and activated where its
+// temporary is first used (the call). The reservation is a shared borrow,
+// and until the activation the loan conflicts only with writes, so the
+// other arguments may read the object. The activation is a mutable borrow
+// of the place, checked against the other loans in scope there.
+//
 //===----------------------------------------------------------------------===//
 
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 
 using namespace clang;
 using namespace clang::safecxx::mir;
@@ -39,10 +48,13 @@ struct Access {
   const Place *P;
   Depth D;
   SourceLocation Loc;
+  /// The reservation of a two-phase borrow: a mutable borrow that conflicts
+  /// only as a shared one.
+  bool Reservation = false;
 
   bool isRead() const {
     return Kind == BorrowConflict::Read ||
-           Kind == BorrowConflict::SharedBorrow;
+           Kind == BorrowConflict::SharedBorrow || Reservation;
   }
 };
 } // namespace
@@ -123,9 +135,12 @@ public:
           llvm::function_ref<void(const BorrowConflict &)> Report)
       : RI(RI), B(RI.getBody()), Report(Report),
         Reported(RI.getLoans().size()), Ignored(RI.getLoans().size()) {
-    for (LoanId L = 0; L < RI.getLoans().size(); ++L)
+    for (LoanId L = 0; L < RI.getLoans().size(); ++L) {
       if (isBehindSharedBorrow(B, RI.getLoans()[L].P))
         Ignored.set(L);
+      else if (RI.getLoans()[L].TwoPhase)
+        findActivations(L);
+    }
   }
 
   void run();
@@ -137,7 +152,19 @@ private:
   llvm::BitVector Reported;
   llvm::BitVector Ignored;
   llvm::SmallVector<Access, 8> Accesses;
+  /// For each two-phase loan, the points in scope before its activation,
+  /// where it acts as a shared loan.
+  llvm::DenseMap<LoanId, llvm::BitVector> Reserved;
+  /// The two-phase loans activated at each point.
+  llvm::DenseMap<PointId, llvm::SmallVector<LoanId, 1>> Activations;
 
+  void findActivations(LoanId L);
+  /// Checks the activations of two-phase loans at \p P.
+  void activate(PointId P);
+  bool isReserved(LoanId L, PointId P) const {
+    auto It = Reserved.find(L);
+    return It != Reserved.end() && It->second.test(P);
+  }
   void add(BorrowConflict::AccessKind K, const Place &P, Depth D,
            SourceLocation Loc) {
     Accesses.push_back({K, &P, D, Loc});
@@ -149,10 +176,41 @@ private:
       add(BorrowConflict::Move, O.P, Depth::Deep, Loc);
   }
   void collect(const Statement &S);
-  void check(PointId P);
-  void findUse(LoanId L, PointId From, BorrowConflict &C);
+  void check(PointId P, std::optional<LoanId> Except = std::nullopt);
+  void findUse(LoanId L, PointId From, bool IncludeFrom, BorrowConflict &C);
 };
 } // namespace
+
+void Checker::findActivations(LoanId L) {
+  const Loan &Ln = RI.getLoans()[L];
+  const Statement &Issue = B.Blocks[Ln.Where.Block].Statements[Ln.Where.Index];
+  if (!Issue.Dest || !Issue.Dest->Projections.empty())
+    return;
+  LocalId Temp = Issue.Dest->Local;
+
+  // Walk forward from the reservation through the points where the loan is
+  // in scope; the first use of the temporary on each path activates it.
+  llvm::BitVector &Points = Reserved[L];
+  Points.resize(RI.getNumPoints());
+  llvm::BitVector Seen(RI.getNumPoints());
+  llvm::SmallVector<PointId, 16> Queue;
+  RI.getSuccessors(RI.point(Ln.Where), Queue);
+  llvm::SmallVector<LocalId, 4> Uses;
+  for (size_t I = 0; I < Queue.size(); ++I) {
+    PointId P = Queue[I];
+    if (Seen.test(P) || !RI.getLoansInScope(P).test(L))
+      continue;
+    Seen.set(P);
+    Uses.clear();
+    RI.getUses(P, Uses);
+    if (llvm::is_contained(Uses, Temp)) {
+      Activations[P].push_back(L);
+      continue;
+    }
+    Points.set(P);
+    RI.getSuccessors(P, Queue);
+  }
+}
 
 void Checker::collect(const Statement &S) {
   SourceLocation Loc = S.Loc;
@@ -164,6 +222,8 @@ void Checker::collect(const Statement &S) {
     switch (RV.K) {
     case Rvalue::Borrow:
       add(BorrowConflict::MutableBorrow, RV.P, Depth::Deep, Loc);
+      // A two-phase borrow is only reserved here.
+      Accesses.back().Reservation = RV.TwoPhase;
       break;
     case Rvalue::SharedBorrow:
       add(BorrowConflict::SharedBorrow, RV.P, Depth::Deep, Loc);
@@ -203,30 +263,32 @@ void Checker::collect(const Statement &S) {
   }
 }
 
-void Checker::check(PointId P) {
+void Checker::check(PointId P, std::optional<LoanId> Except) {
   const llvm::BitVector &InScope = RI.getLoansInScope(P);
   if (InScope.none())
     return;
   for (const Access &A : Accesses) {
     for (unsigned L : InScope.set_bits()) {
-      if (Ignored.test(L) || Reported.test(L))
+      if (Ignored.test(L) || Reported.test(L) || L == Except)
         continue;
       const Loan &Ln = RI.getLoans()[L];
-      if (A.isRead() && !Ln.Mutable)
+      if (A.isRead() && (!Ln.Mutable || isReserved(L, P)))
         continue;
       if (!placesConflict(Ln.P, *A.P, A.D))
         continue;
       Reported.set(L);
       BorrowConflict C{A.Kind, *A.P, A.Loc, L, SourceLocation(),
                        std::nullopt};
-      findUse(L, P, C);
+      // An activation is the call, which uses the other loan too.
+      findUse(L, P, Except.has_value(), C);
       Report(C);
       break;
     }
   }
 }
 
-void Checker::findUse(LoanId L, PointId From, BorrowConflict &C) {
+void Checker::findUse(LoanId L, PointId From, bool IncludeFrom,
+                      BorrowConflict &C) {
   const Loan &Ln = RI.getLoans()[L];
   // The regions the loan's region outlives hold the borrow; so do the
   // locals that have one of them.
@@ -251,7 +313,10 @@ void Checker::findUse(LoanId L, PointId From, BorrowConflict &C) {
   const llvm::BitVector &Region = RI.getRegionValue(Ln.Region);
   llvm::BitVector Seen(RI.getNumPoints());
   llvm::SmallVector<PointId, 16> Queue;
-  RI.getSuccessors(From, Queue);
+  if (IncludeFrom)
+    Queue.push_back(From);
+  else
+    RI.getSuccessors(From, Queue);
   llvm::SmallVector<LocalId, 4> Uses;
   llvm::SmallVector<PointId, 2> Succs;
   for (size_t I = 0; I < Queue.size(); ++I) {
@@ -284,14 +349,32 @@ void Checker::run() {
     if (!Block.Reachable)
       continue;
     for (unsigned I = 0; I < Block.Statements.size(); ++I) {
+      PointId P = RI.point({BB, I});
+      activate(P);
       Accesses.clear();
       collect(Block.Statements[I]);
-      check(RI.point({BB, I}));
+      check(P);
     }
+    PointId P = RI.point({BB, (unsigned)Block.Statements.size()});
+    activate(P);
     Accesses.clear();
     if (Block.Term.Condition)
       addOperand(*Block.Term.Condition, Block.Term.Loc);
-    check(RI.point({BB, (unsigned)Block.Statements.size()}));
+    check(P);
+  }
+}
+
+void Checker::activate(PointId P) {
+  auto It = Activations.find(P);
+  if (It == Activations.end())
+    return;
+  for (LoanId L : It->second) {
+    if (Reported.test(L))
+      continue;
+    const Loan &Ln = RI.getLoans()[L];
+    Accesses.clear();
+    add(BorrowConflict::MutableBorrow, Ln.P, Depth::Deep, Ln.Loc);
+    check(P, L);
   }
 }
 
