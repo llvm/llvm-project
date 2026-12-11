@@ -3060,6 +3060,8 @@ class CIR_BinaryOpWithOverflowFlags<string mnemonic, string llvmOpName,
     DefaultValuedEnumProp<CIR_OverflowFlags, CIR_OFNone>:$overflow_flags
   );
 
+  let hasFolder = 1;
+
   let assemblyFormat = [{
     ($overflow_flags^)? $lhs `,` $rhs `:` type($lhs) attr-dict
   }];
@@ -3217,6 +3219,8 @@ def CIR_DivOp : CIR_BinaryOp<"div", CIR_AnyIntOrVecOrMatrixOfIntType> {
     %3 = cir.div %ma, %mb : !cir.matrix<3 x 3 x !s32i>
     ```
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3238,6 +3242,8 @@ def CIR_RemOp : CIR_BinaryOp<"rem", CIR_AnyIntOrVecOfIntType> {
     %2 = cir.rem %va, %vb : !cir.vector<4 x !s32i>
     ```
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3415,6 +3421,7 @@ def CIR_AndOp : CIR_BinaryOp<"and", CIR_AnyBitwiseType, [
   }];
 
   let llvmOp = "AndOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3438,6 +3445,7 @@ def CIR_OrOp : CIR_BinaryOp<"or", CIR_AnyBitwiseType, [
   }];
 
   let llvmOp = "OrOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3459,6 +3467,7 @@ def CIR_XorOp : CIR_BinaryOp<"xor", CIR_AnyBitwiseType, [Commutative]> {
   }];
 
   let llvmOp = "XOrOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3545,6 +3554,7 @@ def CIR_ShiftOp : CIR_Op<"shift", [Pure]> {
     `)` `->` type($result) attr-dict
   }];
 
+  let hasFolder = 1;
   let hasVerifier = 1;
 }
 

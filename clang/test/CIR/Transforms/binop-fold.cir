@@ -1,0 +1,422 @@
+// RUN: cir-opt %s -cir-canonicalize -o - | FileCheck %s
+
+!s8i = !cir.int<s, 8>
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!u32i = !cir.int<u, 32>
+!u64i = !cir.int<u, 64>
+
+#true = #cir.bool<true> : !cir.bool
+#false = #cir.bool<false> : !cir.bool
+
+module {
+  cir.func @add_s32() -> !s32i {
+    %0 = cir.const #cir.int<2> : !s32i
+    %1 = cir.const #cir.int<3> : !s32i
+    %r = cir.add %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_s32()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<5> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_nsw_ok() -> !s32i {
+    %0 = cir.const #cir.int<2> : !s32i
+    %1 = cir.const #cir.int<3> : !s32i
+    %r = cir.add nsw %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nsw_ok()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<5> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_wrap_s8() -> !s8i {
+    %0 = cir.const #cir.int<100> : !s8i
+    %1 = cir.const #cir.int<100> : !s8i
+    %r = cir.add %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_wrap_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-56> : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_nsw_overflow_s8() -> !s8i {
+    %0 = cir.const #cir.int<100> : !s8i
+    %1 = cir.const #cir.int<100> : !s8i
+    %r = cir.add nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nsw_overflow_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_wrap_u8() -> !u8i {
+    %0 = cir.const #cir.int<200> : !u8i
+    %1 = cir.const #cir.int<100> : !u8i
+    %r = cir.add %0, %1 : !u8i
+    cir.return %r : !u8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_wrap_u8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<44> : !u8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_nuw_overflow_u8() -> !u8i {
+    %0 = cir.const #cir.int<200> : !u8i
+    %1 = cir.const #cir.int<100> : !u8i
+    %r = cir.add nuw %0, %1 : !u8i
+    cir.return %r : !u8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nuw_overflow_u8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @sub_s32() -> !s32i {
+    %0 = cir.const #cir.int<2> : !s32i
+    %1 = cir.const #cir.int<5> : !s32i
+    %r = cir.sub %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sub_s32()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-3> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @sub_wrap_u8() -> !u8i {
+    %0 = cir.const #cir.int<1> : !u8i
+    %1 = cir.const #cir.int<2> : !u8i
+    %r = cir.sub %0, %1 : !u8i
+    cir.return %r : !u8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sub_wrap_u8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<255> : !u8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @sub_nuw_overflow_u8() -> !u8i {
+    %0 = cir.const #cir.int<1> : !u8i
+    %1 = cir.const #cir.int<2> : !u8i
+    %r = cir.sub nuw %0, %1 : !u8i
+    cir.return %r : !u8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sub_nuw_overflow_u8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @mul_s32() -> !s32i {
+    %0 = cir.const #cir.int<32> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %r = cir.mul %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @mul_s32()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<64> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @mul_nsw_overflow() -> !s32i {
+    %0 = cir.const #cir.int<2147483647> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %r = cir.mul nsw %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @mul_nsw_overflow()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @mul_wrap() -> !s32i {
+    %0 = cir.const #cir.int<2147483647> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %r = cir.mul %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @mul_wrap()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-2> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @and_s32() -> !s32i {
+    %0 = cir.const #cir.int<12> : !s32i
+    %1 = cir.const #cir.int<10> : !s32i
+    %r = cir.and %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @and_s32()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<8> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @or_s32() -> !s32i {
+    %0 = cir.const #cir.int<12> : !s32i
+    %1 = cir.const #cir.int<10> : !s32i
+    %r = cir.or %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @or_s32()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<14> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @xor_s32() -> !s32i {
+    %0 = cir.const #cir.int<12> : !s32i
+    %1 = cir.const #cir.int<10> : !s32i
+    %r = cir.xor %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @xor_s32()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<6> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shl() -> !s32i {
+    %0 = cir.const #cir.int<1> : !s32i
+    %1 = cir.const #cir.int<4> : !s32i
+    %r = cir.shift(left, %0 : !s32i, %1 : !s32i) -> !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shl()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<16> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shl_into_sign_bit() -> !s8i {
+    %0 = cir.const #cir.int<1> : !s8i
+    %1 = cir.const #cir.int<7> : !s8i
+    %r = cir.shift(left, %0 : !s8i, %1 : !s8i) -> !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shl_into_sign_bit()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-128> : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shr_unsigned_is_logical() -> !u8i {
+    %0 = cir.const #cir.int<240> : !u8i
+    %1 = cir.const #cir.int<2> : !u8i
+    %r = cir.shift(right, %0 : !u8i, %1 : !u8i) -> !u8i
+    cir.return %r : !u8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shr_unsigned_is_logical()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<60> : !u8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shr_signed_is_arithmetic() -> !s32i {
+    %0 = cir.const #cir.int<-16> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %r = cir.shift(right, %0 : !s32i, %1 : !s32i) -> !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shr_signed_is_arithmetic()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-4> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shift_amount_other_type() -> !u64i {
+    %0 = cir.const #cir.int<1> : !u64i
+    %1 = cir.const #cir.int<40> : !s32i
+    %r = cir.shift(left, %0 : !u64i, %1 : !s32i) -> !u64i
+    cir.return %r : !u64i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shift_amount_other_type()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<1099511627776> : !u64i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shift_too_large() -> !u32i {
+    %0 = cir.const #cir.int<1> : !u32i
+    %1 = cir.const #cir.int<32> : !u32i
+    %r = cir.shift(left, %0 : !u32i, %1 : !u32i) -> !u32i
+    cir.return %r : !u32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shift_too_large()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @shift_negative_amount() -> !s32i {
+    %0 = cir.const #cir.int<1> : !s32i
+    %1 = cir.const #cir.int<-1> : !s32i
+    %r = cir.shift(left, %0 : !s32i, %1 : !s32i) -> !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @shift_negative_amount()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @and_bool() -> !cir.bool {
+    %0 = cir.const #true
+    %1 = cir.const #false
+    %r = cir.and %0, %1 : !cir.bool
+    cir.return %r : !cir.bool
+  }
+  // CHECK-LABEL: cir.func{{.*}} @and_bool()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #false
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @or_bool() -> !cir.bool {
+    %0 = cir.const #true
+    %1 = cir.const #false
+    %r = cir.or %0, %1 : !cir.bool
+    cir.return %r : !cir.bool
+  }
+  // CHECK-LABEL: cir.func{{.*}} @or_bool()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #true
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @xor_bool() -> !cir.bool {
+    %0 = cir.const #true
+    %1 = cir.const #true
+    %r = cir.xor %0, %1 : !cir.bool
+    cir.return %r : !cir.bool
+  }
+  // CHECK-LABEL: cir.func{{.*}} @xor_bool()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #false
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @poison_operand() -> !s32i {
+    %0 = cir.const #cir.poison : !s32i
+    %1 = cir.const #cir.int<1> : !s32i
+    %r = cir.add %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @poison_operand()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // A non-constant operand is not folded.
+  cir.func @not_constant(%arg0: !s32i) -> !s32i {
+    %0 = cir.const #cir.int<2> : !s32i
+    %r = cir.mul %arg0, %0 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @not_constant(
+  // CHECK:         cir.mul %{{.*}}, %{{.*}} : !s32i
+
+  // A folded result feeds the next fold.
+  cir.func @chain() -> !s32i {
+    %0 = cir.const #cir.int<32> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %2 = cir.mul %0, %1 : !s32i
+    %3 = cir.const #cir.int<1> : !s32i
+    %r = cir.add %2, %3 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @chain()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<65> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // Division and remainder: signedness comes from the type, and division
+  // truncates toward zero.
+
+  cir.func @sdiv() -> !s32i {
+    %0 = cir.const #cir.int<-7> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %r = cir.div %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sdiv()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-3> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @srem() -> !s32i {
+    %0 = cir.const #cir.int<-7> : !s32i
+    %1 = cir.const #cir.int<2> : !s32i
+    %r = cir.rem %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @srem()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-1> : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @udiv() -> !u32i {
+    %0 = cir.const #cir.int<7> : !u32i
+    %1 = cir.const #cir.int<2> : !u32i
+    %r = cir.div %0, %1 : !u32i
+    cir.return %r : !u32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @udiv()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<3> : !u32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @urem() -> !u32i {
+    %0 = cir.const #cir.int<7> : !u32i
+    %1 = cir.const #cir.int<3> : !u32i
+    %r = cir.rem %0, %1 : !u32i
+    cir.return %r : !u32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @urem()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<1> : !u32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @udiv_large_unsigned() -> !u8i {
+    %0 = cir.const #cir.int<250> : !u8i
+    %1 = cir.const #cir.int<7> : !u8i
+    %r = cir.div %0, %1 : !u8i
+    cir.return %r : !u8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @udiv_large_unsigned()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<35> : !u8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // Division and remainder by zero, and INT_MIN / -1 (and INT_MIN % -1), are
+  // undefined. Like classic codegen's IRBuilder, they fold to poison.
+
+  cir.func @div_by_zero() -> !s32i {
+    %0 = cir.const #cir.int<1> : !s32i
+    %1 = cir.const #cir.int<0> : !s32i
+    %r = cir.div %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @div_by_zero()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @rem_by_zero() -> !s32i {
+    %0 = cir.const #cir.int<1> : !s32i
+    %1 = cir.const #cir.int<0> : !s32i
+    %r = cir.rem %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @rem_by_zero()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @div_overflow() -> !s32i {
+    %0 = cir.const #cir.int<-2147483648> : !s32i
+    %1 = cir.const #cir.int<-1> : !s32i
+    %r = cir.div %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @div_overflow()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @rem_overflow() -> !s32i {
+    %0 = cir.const #cir.int<-2147483648> : !s32i
+    %1 = cir.const #cir.int<-1> : !s32i
+    %r = cir.rem %0, %1 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @rem_overflow()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @udiv_by_zero() -> !u32i {
+    %0 = cir.const #cir.int<5> : !u32i
+    %1 = cir.const #cir.int<0> : !u32i
+    %r = cir.div %0, %1 : !u32i
+    cir.return %r : !u32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @udiv_by_zero()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // INT_MIN / -1 is only an overflow for signed types: the same bits are a
+  // valid unsigned division.
+  cir.func @udiv_int_min_by_all_ones() -> !u32i {
+    %0 = cir.const #cir.int<2147483648> : !u32i
+    %1 = cir.const #cir.int<4294967295> : !u32i
+    %r = cir.div %0, %1 : !u32i
+    cir.return %r : !u32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @udiv_int_min_by_all_ones()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<0> : !u32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // Like the other operations, a division with a non-constant operand is not
+  // folded, even when the divisor is zero.
+  cir.func @div_nonconstant_by_zero(%arg0: !s32i) -> !s32i {
+    %0 = cir.const #cir.int<0> : !s32i
+    %r = cir.div %arg0, %0 : !s32i
+    cir.return %r : !s32i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @div_nonconstant_by_zero(
+  // CHECK:         cir.div %{{.*}}, %{{.*}} : !s32i
+}
