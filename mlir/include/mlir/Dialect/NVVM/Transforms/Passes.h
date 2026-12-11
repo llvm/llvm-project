@@ -12,15 +12,9 @@
 #include "mlir/Dialect/NVVM/Transforms/OptimizeForNVVM.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace NVVM {
-
 /// Generate the code for registering passes.
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/NVVM/Transforms/Passes.h.inc"
-
-} // namespace NVVM
-} // namespace mlir
 
 #endif // MLIR_DIALECT_NVVM_TRANSFORMS_PASSES_H

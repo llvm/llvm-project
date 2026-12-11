@@ -25,6 +25,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
 
 #include <iterator>
@@ -263,12 +264,28 @@ static const MemRegion *getMutexRegion(const CallEvent &Call,
   return skipStdBaseClassRegion(Desc.GetRegion(Call));
 }
 
+// The checker matches all lock methods by design choice which leads to
+// false positives because it treats std::weak_ptr::lock as std::mutex::lock.
+// With recognizing weak_ptr's record, now it doesn't open a critical section
+// for such a call.
+static bool isWeakPtr(const CXXRecordDecl *RD) {
+  assert(RD);
+  if (RD->getDeclName().isIdentifier() && RD->isInStdNamespace())
+    if (RD->getName() == "weak_ptr")
+      return true;
+  return false;
+}
+
 void BlockInCriticalSectionChecker::handleLock(
     const ThreadingCallDescription &Desc, const CallEvent &Call,
     CheckerContext &C, ProgramStateRef State) const {
   const MemRegion *MutexRegion = getMutexRegion(Call, Desc);
   if (!MutexRegion)
     return;
+
+  if (const auto *MethodDecl = dyn_cast_or_null<CXXMethodDecl>(Call.getDecl()))
+    if (isWeakPtr(MethodDecl->getParent()))
+      return;
 
   const CritSectionMarker MarkToAdd{Call.getOriginExpr(), MutexRegion};
   ProgramStateRef StateWithLockEvent =
@@ -418,10 +435,11 @@ BlockInCriticalSectionChecker::createCritSectionNote(CritSectionMarker M,
     // Get the lock events for the mutex of the current line's lock event.
     const auto CritSectionBegins =
         BR.getErrorNode()->getState()->get<ActiveCritSections>();
-    llvm::SmallVector<CritSectionMarker, 4> LocksForMutex;
-    llvm::copy_if(
-        CritSectionBegins, std::back_inserter(LocksForMutex),
-        [M](const auto &Marker) { return Marker.LockReg == M.LockReg; });
+    auto IsSameMutex = [M](const auto &Marker) {
+      return Marker.LockReg == M.LockReg;
+    };
+    auto LocksForMutex =
+        llvm::filter_to_vector<4>(CritSectionBegins, IsSameMutex);
     if (LocksForMutex.empty())
       return;
 

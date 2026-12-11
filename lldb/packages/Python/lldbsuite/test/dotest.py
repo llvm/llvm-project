@@ -994,6 +994,8 @@ def canRunWatchpointTests():
     platform = lldbplatformutil.getPlatform()
     if platform.startswith("wasi"):
         return False, "watchpoints are not supported on WebAssembly"
+    if platform == "openbsd":
+        return False, "watchpoints are not supported on OpenBSD"
     if platform == "netbsd":
         if os.geteuid() == 0:
             return True, "root can always write dbregs"

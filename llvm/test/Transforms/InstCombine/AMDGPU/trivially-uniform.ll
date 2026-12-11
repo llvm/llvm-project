@@ -160,3 +160,168 @@ define amdgpu_gfx <32 x i1> @test_callable_v32i1_negative(<32 x i1> %x) {
   %r = call <32 x i1> @llvm.amdgcn.readfirstlane(<32 x i1> %x)
   ret <32 x i1> %r
 }
+
+define i32 @test_workgroup_id_x() {
+; CHECK-LABEL: define i32 @test_workgroup_id_x() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.workgroup.id.x()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_cluster_id_x() {
+; CHECK-LABEL: define i32 @test_cluster_id_x() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.cluster.id.x()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.cluster.id.x()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_cluster_id_y() {
+; CHECK-LABEL: define i32 @test_cluster_id_y() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.cluster.id.y()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.cluster.id.y()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_cluster_id_z() {
+; CHECK-LABEL: define i32 @test_cluster_id_z() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.cluster.id.z()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.cluster.id.z()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_wave_id() {
+; CHECK-LABEL: define i32 @test_wave_id() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.wave.id()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.wave.id()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_dispatch_index() {
+; CHECK-LABEL: define i32 @test_dispatch_index() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.dispatch.index()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.dispatch.index()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_s_get_waveid_in_workgroup() {
+; CHECK-LABEL: define i32 @test_s_get_waveid_in_workgroup() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.s.get.waveid.in.workgroup()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.s.get.waveid.in.workgroup()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i64 @test_dispatch_id() {
+; CHECK-LABEL: define i64 @test_dispatch_id() {
+; CHECK-NEXT:    [[V:%.*]] = call i64 @llvm.amdgcn.dispatch.id()
+; CHECK-NEXT:    ret i64 [[V]]
+;
+  %v = call i64 @llvm.amdgcn.dispatch.id()
+  %r = call i64 @llvm.amdgcn.readfirstlane(i64 %v)
+  ret i64 %r
+}
+
+define ptr addrspace(4) @test_dispatch_ptr() {
+; CHECK-LABEL: define ptr addrspace(4) @test_dispatch_ptr() {
+; CHECK-NEXT:    [[V:%.*]] = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+; CHECK-NEXT:    ret ptr addrspace(4) [[V]]
+;
+  %v = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+  %r = call ptr addrspace(4) @llvm.amdgcn.readfirstlane(ptr addrspace(4) %v)
+  ret ptr addrspace(4) %r
+}
+
+define ptr addrspace(4) @test_queue_ptr() {
+; CHECK-LABEL: define ptr addrspace(4) @test_queue_ptr() {
+; CHECK-NEXT:    [[V:%.*]] = call ptr addrspace(4) @llvm.amdgcn.queue.ptr()
+; CHECK-NEXT:    ret ptr addrspace(4) [[V]]
+;
+  %v = call ptr addrspace(4) @llvm.amdgcn.queue.ptr()
+  %r = call ptr addrspace(4) @llvm.amdgcn.readfirstlane(ptr addrspace(4) %v)
+  ret ptr addrspace(4) %r
+}
+
+define ptr addrspace(4) @test_kernarg_segment_ptr() {
+; CHECK-LABEL: define ptr addrspace(4) @test_kernarg_segment_ptr() {
+; CHECK-NEXT:    [[V:%.*]] = call ptr addrspace(4) @llvm.amdgcn.kernarg.segment.ptr()
+; CHECK-NEXT:    ret ptr addrspace(4) [[V]]
+;
+  %v = call ptr addrspace(4) @llvm.amdgcn.kernarg.segment.ptr()
+  %r = call ptr addrspace(4) @llvm.amdgcn.readfirstlane(ptr addrspace(4) %v)
+  ret ptr addrspace(4) %r
+}
+
+define ptr addrspace(4) @test_implicitarg_ptr() {
+; CHECK-LABEL: define ptr addrspace(4) @test_implicitarg_ptr() {
+; CHECK-NEXT:    [[V:%.*]] = call dereferenceable(256) ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+; CHECK-NEXT:    ret ptr addrspace(4) [[V]]
+;
+  %v = call ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+  %r = call ptr addrspace(4) @llvm.amdgcn.readfirstlane(ptr addrspace(4) %v)
+  ret ptr addrspace(4) %r
+}
+
+define ptr addrspace(4) @test_implicit_buffer_ptr() {
+; CHECK-LABEL: define ptr addrspace(4) @test_implicit_buffer_ptr() {
+; CHECK-NEXT:    [[V:%.*]] = call ptr addrspace(4) @llvm.amdgcn.implicit.buffer.ptr()
+; CHECK-NEXT:    ret ptr addrspace(4) [[V]]
+;
+  %v = call ptr addrspace(4) @llvm.amdgcn.implicit.buffer.ptr()
+  %r = call ptr addrspace(4) @llvm.amdgcn.readfirstlane(ptr addrspace(4) %v)
+  ret ptr addrspace(4) %r
+}
+
+define i32 @test_lds_kernel_id() {
+; CHECK-LABEL: define i32 @test_lds_kernel_id() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.lds.kernel.id()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.lds.kernel.id()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_groupstaticsize() {
+; CHECK-LABEL: define i32 @test_groupstaticsize() {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.groupstaticsize()
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %v = call i32 @llvm.amdgcn.groupstaticsize()
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+define i32 @test_reloc_constant() {
+; CHECK-LABEL: define i32 @test_reloc_constant() {
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.amdgcn.reloc.constant(metadata [[META0:![0-9]+]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %v = call i32 @llvm.amdgcn.reloc.constant(metadata !0)
+  %r = call i32 @llvm.amdgcn.readfirstlane(i32 %v)
+  ret i32 %r
+}
+
+!0 = !{!"arst"}
+;.
+; CHECK: [[META0]] = !{!"arst"}
+;.

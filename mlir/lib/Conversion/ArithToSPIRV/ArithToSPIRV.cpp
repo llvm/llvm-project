@@ -26,10 +26,8 @@
 #include <cassert>
 #include <memory>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTARITHTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "arith-to-spirv-pattern"
 
