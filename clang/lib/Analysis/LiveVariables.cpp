@@ -165,7 +165,7 @@ static const VariableArrayType *FindVA(QualType Ty) {
   return nullptr;
 }
 
-/// Returns the expression that produces the value of \p E, looking through
+/// Returns the expression that produces the value of E, looking through
 /// wrappers that pass through the value of their subexpression. The set of
 /// wrappers must match ignoreTransparentExprs() in
 /// clang/lib/StaticAnalyzer/Core/Environment.cpp.
