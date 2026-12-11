@@ -53,7 +53,7 @@ __global__ void global_fn(int a) {}
 
 // OGCG-HOST: define dso_local void @_Z24__device_stub__global_fni
 // OGCG-HOST: %kernel_args = alloca ptr, i64 1, align 16
-// OGCG-HOST: getelementptr ptr, ptr %kernel_args, i32 0
+// OGCG-HOST: getelementptr i8, ptr %kernel_args, i64 0
 // OGCG-HOST: call i32 @__hipPopCallConfiguration
 // OGCG-HOST: %call = call noundef i32 @hipLaunchKernel(ptr noundef @_Z9global_fni
 // OGCG-HOST-PTH: %call = call noundef i32 @hipLaunchKernel_spt(ptr noundef @_Z9global_fni

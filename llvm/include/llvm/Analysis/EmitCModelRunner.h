@@ -44,7 +44,7 @@ private:
     void *Buffer = nullptr;
     auto It = CompiledModel.reflectionMap.find(Spec.name());
     if (It != CompiledModel.reflectionMap.end())
-      Buffer = static_cast<void *>(It->second);
+      Buffer = static_cast<void *>(It->second.first);
     setUpBufferForTensor(Pos, Spec, Buffer);
   }
 

@@ -1344,8 +1344,8 @@ define <2 x i32> @test_insert_vector_32_variable(<2 x i32> %a, i32 %val, i32 %id
 ; RV32-NEXT:    andi a3, a3, 1
 ; RV32-NEXT:    addi a4, sp, 8
 ; RV32-NEXT:    sh2add a3, a3, a4
-; RV32-NEXT:    sw a0, 8(sp)
 ; RV32-NEXT:    sw a1, 12(sp)
+; RV32-NEXT:    sw a0, 8(sp)
 ; RV32-NEXT:    sw a2, 0(a3)
 ; RV32-NEXT:    lw a0, 8(sp)
 ; RV32-NEXT:    lw a1, 12(sp)
@@ -5136,20 +5136,9 @@ define <8 x i8> @test_vselect_v8i8(<8 x i8> %a, <8 x i8> %b, <8 x i8> %c) {
 define <2 x i32> @test_vselect_v2i32(<2 x i32> %a, <2 x i32> %b, <2 x i32> %c) {
 ; RV32-LABEL: test_vselect_v2i32:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    pmslt.dw a6, a2, a0
-; RV32-NEXT:    mv a0, a4
-; RV32-NEXT:    beqz a7, .LBB275_3
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    beqz a6, .LBB275_4
-; RV32-NEXT:  .LBB275_2:
-; RV32-NEXT:    mv a1, a5
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB275_3:
-; RV32-NEXT:    mv a5, a3
-; RV32-NEXT:    bnez a6, .LBB275_2
-; RV32-NEXT:  .LBB275_4:
-; RV32-NEXT:    mv a0, a2
-; RV32-NEXT:    mv a1, a5
+; RV32-NEXT:    pmslt.dw a0, a2, a0
+; RV32-NEXT:    merge a1, a3, a5
+; RV32-NEXT:    merge a0, a2, a4
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_vselect_v2i32:
@@ -10213,4 +10202,159 @@ define <2 x i32> @merge_v2i32(<2 x i32> %m, <2 x i32> %a, <2 x i32> %b) {
   %y = and <2 x i32> %n, %a
   %r = or <2 x i32> %x, %y
   ret <2 x i32> %r
+}
+
+; The compare mask is all-ones/zero per element; make sure the unrolled select
+; uses a proper scalar condition.
+define <2 x i32> @test_select_cmp_const_v2i32(<2 x i32> %a, <2 x i32> %c) {
+; RV32-LABEL: test_select_cmp_const_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pmsltu.dw a0, a2, a0
+; RV32-NEXT:    li a1, 16
+; RV32-NEXT:    andn a0, a1, a0
+; RV32-NEXT:    li a1, 7
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_select_cmp_const_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a2, 7
+; RV64-NEXT:    pmsltu.w a0, a1, a0
+; RV64-NEXT:    li a1, 16
+; RV64-NEXT:    pack a3, zero, a2
+; RV64-NEXT:    pack a1, a1, a2
+; RV64-NEXT:    merge a0, a1, a3
+; RV64-NEXT:    ret
+  %cmp = icmp ugt <2 x i32> %a, %c
+  %res = select <2 x i1> %cmp, <2 x i32> <i32 0, i32 7>, <2 x i32> <i32 16, i32 7>
+  ret <2 x i32> %res
+}
+
+define <4 x i16> @mm_psati_8_v4i16(<4 x i16> %x) {
+; RV32-LABEL: mm_psati_8_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psati.dh a0, a0, 8
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_psati_8_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psati.h a0, a0, 8
+; RV64-NEXT:    ret
+  %a = call <4 x i16> @llvm.smin.v4i16(<4 x i16> %x, <4 x i16> splat (i16 127))
+  %b = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %a, <4 x i16> splat (i16 -128))
+  ret <4 x i16> %b
+}
+
+define <4 x i16> @mm_pusati_8_v4i16(<4 x i16> %x) {
+; RV32-LABEL: mm_pusati_8_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pusati.dh a0, a0, 8
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_pusati_8_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pusati.h a0, a0, 8
+; RV64-NEXT:    ret
+  %a = call <4 x i16> @llvm.smin.v4i16(<4 x i16> %x, <4 x i16> splat (i16 255))
+  %b = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %a, <4 x i16> zeroinitializer)
+  ret <4 x i16> %b
+}
+
+define <2 x i32> @mm_psati_16_v2i32(<2 x i32> %x) {
+; RV32-LABEL: mm_psati_16_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psati.dw a0, a0, 16
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_psati_16_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psati.w a0, a0, 16
+; RV64-NEXT:    ret
+  %a = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> splat (i32 32767))
+  %b = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %a, <2 x i32> splat (i32 -32768))
+  ret <2 x i32> %b
+}
+
+define <2 x i32> @mm_psati_31_v2i32(<2 x i32> %x) {
+; RV32-LABEL: mm_psati_31_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psati.dw a0, a0, 31
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_psati_31_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psati.w a0, a0, 31
+; RV64-NEXT:    ret
+  %a = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %x, <2 x i32> splat (i32 -1073741824))
+  %b = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %a, <2 x i32> splat (i32 1073741823))
+  ret <2 x i32> %b
+}
+
+define <2 x i32> @mm_pusati_16_v2i32(<2 x i32> %x) {
+; RV32-LABEL: mm_pusati_16_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pusati.dw a0, a0, 16
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_pusati_16_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pusati.w a0, a0, 16
+; RV64-NEXT:    ret
+  %a = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> splat (i32 65535))
+  %b = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %a, <2 x i32> zeroinitializer)
+  ret <2 x i32> %b
+}
+
+define <2 x i32> @mm_pusati_30_v2i32(<2 x i32> %x) {
+; RV32-LABEL: mm_pusati_30_v2i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pusati.dw a0, a0, 30
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_pusati_30_v2i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pusati.w a0, a0, 30
+; RV64-NEXT:    ret
+  %a = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> splat (i32 1073741823))
+  %b = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %a, <2 x i32> zeroinitializer)
+  ret <2 x i32> %b
+}
+
+define <8 x i8> @mm_psati_v8i8_neg(<8 x i8> %x) {
+; RV32-LABEL: mm_psati_v8i8_neg:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pli.db a2, 15
+; RV32-NEXT:    pmin.db a0, a0, a2
+; RV32-NEXT:    pli.db a2, -16
+; RV32-NEXT:    pmax.db a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_psati_v8i8_neg:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pli.b a1, 15
+; RV64-NEXT:    pmin.b a0, a0, a1
+; RV64-NEXT:    pli.b a1, -16
+; RV64-NEXT:    pmax.b a0, a0, a1
+; RV64-NEXT:    ret
+  %a = call <8 x i8> @llvm.smin.v8i8(<8 x i8> %x, <8 x i8> splat (i8 15))
+  %b = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %a, <8 x i8> splat (i8 -16))
+  ret <8 x i8> %b
+}
+
+define <8 x i8> @mm_pusati_v8i8_neg(<8 x i8> %x) {
+; RV32-LABEL: mm_pusati_v8i8_neg:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pli.db a2, 15
+; RV32-NEXT:    pmin.db a0, a0, a2
+; RV32-NEXT:    pmax.db a0, a0, zero
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_pusati_v8i8_neg:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pli.b a1, 15
+; RV64-NEXT:    pmin.b a0, a0, a1
+; RV64-NEXT:    pmax.b a0, a0, zero
+; RV64-NEXT:    ret
+  %a = call <8 x i8> @llvm.smin.v8i8(<8 x i8> %x, <8 x i8> splat (i8 15))
+  %b = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %a, <8 x i8> zeroinitializer)
+  ret <8 x i8> %b
 }
