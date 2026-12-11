@@ -2256,8 +2256,6 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
              HasTargetFuncName ? getMDString(Record[19 + OffsetB])
                                : nullptr, // targetFuncName
              UsesKeyInstructions));
-      MetadataList.assignValue(SP, NextMetadataNo);
-      NextMetadataNo++;
 
       if (MaybeODRUnique)
         Context.getDebugTypeODRUniquer()->addSubprogramDecl(SP);
@@ -2265,6 +2263,9 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
       if (IsDistinct)
         NewDistinctSPs.push_back(SP);
     }
+
+    MetadataList.assignValue(SP, NextMetadataNo);
+    NextMetadataNo++;
 
     // Upgrade sp->function mapping to function->sp mapping.
     if (HasFn) {
