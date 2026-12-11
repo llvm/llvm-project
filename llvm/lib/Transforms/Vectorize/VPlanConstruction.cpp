@@ -2388,8 +2388,7 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     CmpPredicate Pred;
     auto *Cmp = findSingleUser<VPRecipeWithIRFlags>(
         MinOrMaxPhiR, m_Cmp(Pred, m_VPValue(CmpOpA), m_VPValue(CmpOpB)));
-    if (!Cmp || Cmp->getNumUsers() != 1 ||
-        (CmpOpA != MinOrMaxOpValue && CmpOpB != MinOrMaxOpValue))
+    if (!Cmp || (CmpOpA != MinOrMaxOpValue && CmpOpB != MinOrMaxOpValue))
       return false;
 
     if (MinOrMaxOpValue != CmpOpB)
@@ -2409,10 +2408,19 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     assert(MinOrMaxResult &&
            "MinOrMaxResult must be a user of MinOrMaxBackedgeR");
 
-    // Cmp must be used by the select of a FindLastIV chain.
-    VPValue *Sel = dyn_cast<VPSingleDefRecipe>(Cmp->getSingleUser());
+    // Cmp must be used by the select of a FindLastIV chain. If that chain uses
+    // the AnyOf lowering, Cmp also feeds the Or tracking whether it was ever
+    // true.
+    auto *Sel = findSingleUser<VPSingleDefRecipe>(
+        Cmp, m_Select(m_Specific(Cmp), m_VPValue(), m_VPValue()));
+    if (!Sel || any_of(Cmp->users(), [&](VPUser *U) {
+          return U != Sel &&
+                 !match(U, m_c_BinaryOr(m_Specific(Cmp),
+                                        m_Isa<VPReductionPHIRecipe>()));
+        }))
+      return false;
     VPValue *IVOp, *FindIV;
-    if (!Sel || (Sel->getNumUsers() != (HeaderMask ? 1 : 2)) ||
+    if ((Sel->getNumUsers() != (HeaderMask ? 1 : 2)) ||
         !match(Sel,
                m_Select(m_Specific(Cmp), m_VPValue(IVOp), m_VPValue(FindIV))))
       return false;
@@ -2493,9 +2501,20 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
         return false;
     }
 
+    // Without a sentinel, the FindIV result is selected by an AnyOf reduction:
+    //   select(freeze(ComputeReductionResult(Or)), FindIVResult, Start).
     auto *FindIVSelect = findFindIVSelect(FindIVPhiR->getBackedgeValue());
+    bool IsAnyOf = !FindIVSelect;
+    if (IsAnyOf)
+      FindIVSelect = findSingleUser<VPInstruction>(
+          FindIVResult,
+          m_Select(m_Freeze(m_ComputeReductionResult(m_VPValue())),
+                   m_Specific(FindIVResult), m_VPValue()));
+    if (!FindIVSelect)
+      return false;
     auto *FindIVCmp = FindIVSelect->getOperand(0)->getDefiningRecipe();
-    auto *FindIVRdxResult = cast<VPInstruction>(FindIVCmp->getOperand(0));
+    auto *FindIVRdxResult =
+        IsAnyOf ? FindIVResult : cast<VPInstruction>(FindIVCmp->getOperand(0));
     assert(FindIVSelect->getParent() == MinOrMaxResult->getParent() &&
            "both results must be computed in the same block");
     // Reducing to a scalar min or max value is placed right before reducing to
@@ -2512,6 +2531,10 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
         return false;
       continue;
     }
+
+    // TODO: Support the AnyOf lowering for non-strict predicates.
+    if (IsAnyOf)
+      return false;
 
     // The reduction using MinOrMaxPhiR needs adjusting to compute the correct
     // result:
