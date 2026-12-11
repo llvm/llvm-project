@@ -110,3 +110,5 @@ add_libc_test(
     libc.src.arpa.inet.htons
     libc.src.arpa.inet.ntohs
 )
+
+add_subdirectory(exhaustive)
