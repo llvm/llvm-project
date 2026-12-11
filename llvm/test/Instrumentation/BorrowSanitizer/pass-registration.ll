@@ -5,9 +5,9 @@
 
 ; Verify "bsan" can be invoked both directly and inside an explicit module() pipeline.
 ; RUN: opt -passes=bsan -debug-pass-manager -disable-output %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=PASS-RUN
+; RUN:   | FileCheck %s --check-prefix=PASS-EXEC
 ; RUN: opt -passes='module(bsan)' -debug-pass-manager -disable-output %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=PASS-RUN
+; RUN:   | FileCheck %s --check-prefix=PASS-EXEC
 
 ; Verify BorrowSanitizerPass is a required pass (RequiredPassInfoMixin) and is
 ; not skipped under opt-bisect.
@@ -27,7 +27,7 @@ target triple = "x86_64-unknown-linux-gnu"
 ; PRINT-PASSES-NOT: Module passes with params:
 ; PRINT-PASSES: {{^}}  bsan{{$}}
 
-; PASS-RUN: Running pass: BorrowSanitizerPass
+; PASS-EXEC: Running pass: BorrowSanitizerPass
 
 ; REQUIRED-NOT: BISECT: {{.*}}BorrowSanitizerPass
 ; REQUIRED-NOT: Skipping pass: BorrowSanitizerPass
