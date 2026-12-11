@@ -1822,8 +1822,10 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
 uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
                     int *parent_tidptr, void *newtls, int *child_tidptr) {
   int res;
-  if (!fn || !child_stack)
-    return -EINVAL;
+  if (!fn || !child_stack) {
+    errno = EINVAL;
+    return -1;
+  }
   CHECK_EQ(0, (uptr)child_stack % 16);
   child_stack = (char *)child_stack - 7 * sizeof(unsigned int);
   ((unsigned int *)child_stack)[0] = (uptr)flags;
@@ -1839,10 +1841,10 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
        *                %edi = child_tidptr)
        */
 
-      /* Obtain flags */
-      "movl    (%%ecx), %%ebx\n"
       /* Do the system call */
       "pushl   %%ebx\n"
+      /* Obtain flags */
+      "movl    (%%ecx), %%ebx\n"
       "pushl   %%esi\n"
       "pushl   %%edi\n"
       /* Remember the flag value.  */
@@ -1878,6 +1880,11 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
       : "a"(SYSCALL(clone)), "i"(SYSCALL(exit)), "c"(child_stack),
         "d"(parent_tidptr), "S"(newtls), "D"(child_tidptr)
       : "memory");
+  // internal_iserror expects -1 and errno, as syscall() returns them.
+  if (res < 0) {
+    errno = -res;
+    return -1;
+  }
   return res;
 }
 #    elif defined(__arm__)
