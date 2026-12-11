@@ -1048,28 +1048,19 @@ define i64 @fold_addi_from_different_bb(i64 %k, i64 %n, ptr %a) nounwind {
 ; RV32I-NEXT:    sw s5, 20(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s6, 16(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s7, 12(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    seqz a1, a2
+; RV32I-NEXT:    blt a3, a1, .LBB20_3
+; RV32I-NEXT:  # %bb.1: # %for.body.lr.ph
 ; RV32I-NEXT:    mv s0, a4
 ; RV32I-NEXT:    mv s1, a3
 ; RV32I-NEXT:    mv s2, a2
-; RV32I-NEXT:    beqz a3, .LBB20_3
-; RV32I-NEXT:  # %bb.1: # %entry
-; RV32I-NEXT:    srli a1, s1, 31
-; RV32I-NEXT:    beqz a1, .LBB20_4
-; RV32I-NEXT:  .LBB20_2:
-; RV32I-NEXT:    li s3, 0
-; RV32I-NEXT:    li s4, 0
-; RV32I-NEXT:    j .LBB20_6
-; RV32I-NEXT:  .LBB20_3:
-; RV32I-NEXT:    seqz a1, s2
-; RV32I-NEXT:    bnez a1, .LBB20_2
-; RV32I-NEXT:  .LBB20_4: # %for.body.lr.ph
 ; RV32I-NEXT:    li s5, 0
 ; RV32I-NEXT:    li s6, 0
 ; RV32I-NEXT:    li s3, 0
 ; RV32I-NEXT:    li s4, 0
 ; RV32I-NEXT:    slli a0, a0, 4
-; RV32I-NEXT:    add s7, s0, a0
-; RV32I-NEXT:  .LBB20_5: # %for.body
+; RV32I-NEXT:    add s7, a4, a0
+; RV32I-NEXT:  .LBB20_2: # %for.body
 ; RV32I-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV32I-NEXT:    mv a0, s0
 ; RV32I-NEXT:    call f
@@ -1085,8 +1076,12 @@ define i64 @fold_addi_from_different_bb(i64 %k, i64 %n, ptr %a) nounwind {
 ; RV32I-NEXT:    or a2, a2, a3
 ; RV32I-NEXT:    sltu s4, s3, a0
 ; RV32I-NEXT:    add s4, a1, s4
-; RV32I-NEXT:    bnez a2, .LBB20_5
-; RV32I-NEXT:  .LBB20_6: # %for.cond.cleanup
+; RV32I-NEXT:    bnez a2, .LBB20_2
+; RV32I-NEXT:    j .LBB20_4
+; RV32I-NEXT:  .LBB20_3:
+; RV32I-NEXT:    li s3, 0
+; RV32I-NEXT:    li s4, 0
+; RV32I-NEXT:  .LBB20_4: # %for.cond.cleanup
 ; RV32I-NEXT:    mv a0, s3
 ; RV32I-NEXT:    mv a1, s4
 ; RV32I-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
@@ -1113,28 +1108,19 @@ define i64 @fold_addi_from_different_bb(i64 %k, i64 %n, ptr %a) nounwind {
 ; RV32IXQCILI-NEXT:    sw s5, 20(sp) # 4-byte Folded Spill
 ; RV32IXQCILI-NEXT:    sw s6, 16(sp) # 4-byte Folded Spill
 ; RV32IXQCILI-NEXT:    sw s7, 12(sp) # 4-byte Folded Spill
+; RV32IXQCILI-NEXT:    seqz a1, a2
+; RV32IXQCILI-NEXT:    blt a3, a1, .LBB20_3
+; RV32IXQCILI-NEXT:  # %bb.1: # %for.body.lr.ph
 ; RV32IXQCILI-NEXT:    mv s0, a4
 ; RV32IXQCILI-NEXT:    mv s1, a3
 ; RV32IXQCILI-NEXT:    mv s2, a2
-; RV32IXQCILI-NEXT:    beqz a3, .LBB20_3
-; RV32IXQCILI-NEXT:  # %bb.1: # %entry
-; RV32IXQCILI-NEXT:    srli a1, s1, 31
-; RV32IXQCILI-NEXT:    beqz a1, .LBB20_4
-; RV32IXQCILI-NEXT:  .LBB20_2:
-; RV32IXQCILI-NEXT:    li s3, 0
-; RV32IXQCILI-NEXT:    li s4, 0
-; RV32IXQCILI-NEXT:    j .LBB20_6
-; RV32IXQCILI-NEXT:  .LBB20_3:
-; RV32IXQCILI-NEXT:    seqz a1, s2
-; RV32IXQCILI-NEXT:    bnez a1, .LBB20_2
-; RV32IXQCILI-NEXT:  .LBB20_4: # %for.body.lr.ph
 ; RV32IXQCILI-NEXT:    li s5, 0
 ; RV32IXQCILI-NEXT:    li s6, 0
 ; RV32IXQCILI-NEXT:    li s3, 0
 ; RV32IXQCILI-NEXT:    li s4, 0
 ; RV32IXQCILI-NEXT:    slli a0, a0, 4
-; RV32IXQCILI-NEXT:    add s7, s0, a0
-; RV32IXQCILI-NEXT:  .LBB20_5: # %for.body
+; RV32IXQCILI-NEXT:    add s7, a4, a0
+; RV32IXQCILI-NEXT:  .LBB20_2: # %for.body
 ; RV32IXQCILI-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV32IXQCILI-NEXT:    mv a0, s0
 ; RV32IXQCILI-NEXT:    call f
@@ -1150,8 +1136,12 @@ define i64 @fold_addi_from_different_bb(i64 %k, i64 %n, ptr %a) nounwind {
 ; RV32IXQCILI-NEXT:    or a2, a2, a3
 ; RV32IXQCILI-NEXT:    sltu s4, s3, a0
 ; RV32IXQCILI-NEXT:    add s4, s4, a1
-; RV32IXQCILI-NEXT:    bnez a2, .LBB20_5
-; RV32IXQCILI-NEXT:  .LBB20_6: # %for.cond.cleanup
+; RV32IXQCILI-NEXT:    bnez a2, .LBB20_2
+; RV32IXQCILI-NEXT:    j .LBB20_4
+; RV32IXQCILI-NEXT:  .LBB20_3:
+; RV32IXQCILI-NEXT:    li s3, 0
+; RV32IXQCILI-NEXT:    li s4, 0
+; RV32IXQCILI-NEXT:  .LBB20_4: # %for.cond.cleanup
 ; RV32IXQCILI-NEXT:    mv a0, s3
 ; RV32IXQCILI-NEXT:    mv a1, s4
 ; RV32IXQCILI-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
@@ -1178,28 +1168,19 @@ define i64 @fold_addi_from_different_bb(i64 %k, i64 %n, ptr %a) nounwind {
 ; RV32I-MEDIUM-NEXT:    sw s5, 20(sp) # 4-byte Folded Spill
 ; RV32I-MEDIUM-NEXT:    sw s6, 16(sp) # 4-byte Folded Spill
 ; RV32I-MEDIUM-NEXT:    sw s7, 12(sp) # 4-byte Folded Spill
+; RV32I-MEDIUM-NEXT:    seqz a1, a2
+; RV32I-MEDIUM-NEXT:    blt a3, a1, .LBB20_3
+; RV32I-MEDIUM-NEXT:  # %bb.1: # %for.body.lr.ph
 ; RV32I-MEDIUM-NEXT:    mv s0, a4
 ; RV32I-MEDIUM-NEXT:    mv s1, a3
 ; RV32I-MEDIUM-NEXT:    mv s2, a2
-; RV32I-MEDIUM-NEXT:    beqz a3, .LBB20_3
-; RV32I-MEDIUM-NEXT:  # %bb.1: # %entry
-; RV32I-MEDIUM-NEXT:    srli a1, s1, 31
-; RV32I-MEDIUM-NEXT:    beqz a1, .LBB20_4
-; RV32I-MEDIUM-NEXT:  .LBB20_2:
-; RV32I-MEDIUM-NEXT:    li s3, 0
-; RV32I-MEDIUM-NEXT:    li s4, 0
-; RV32I-MEDIUM-NEXT:    j .LBB20_6
-; RV32I-MEDIUM-NEXT:  .LBB20_3:
-; RV32I-MEDIUM-NEXT:    seqz a1, s2
-; RV32I-MEDIUM-NEXT:    bnez a1, .LBB20_2
-; RV32I-MEDIUM-NEXT:  .LBB20_4: # %for.body.lr.ph
 ; RV32I-MEDIUM-NEXT:    li s5, 0
 ; RV32I-MEDIUM-NEXT:    li s6, 0
 ; RV32I-MEDIUM-NEXT:    li s3, 0
 ; RV32I-MEDIUM-NEXT:    li s4, 0
 ; RV32I-MEDIUM-NEXT:    slli a0, a0, 4
-; RV32I-MEDIUM-NEXT:    add s7, s0, a0
-; RV32I-MEDIUM-NEXT:  .LBB20_5: # %for.body
+; RV32I-MEDIUM-NEXT:    add s7, a4, a0
+; RV32I-MEDIUM-NEXT:  .LBB20_2: # %for.body
 ; RV32I-MEDIUM-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV32I-MEDIUM-NEXT:    mv a0, s0
 ; RV32I-MEDIUM-NEXT:    call f
@@ -1215,8 +1196,12 @@ define i64 @fold_addi_from_different_bb(i64 %k, i64 %n, ptr %a) nounwind {
 ; RV32I-MEDIUM-NEXT:    or a2, a2, a3
 ; RV32I-MEDIUM-NEXT:    sltu s4, s3, a0
 ; RV32I-MEDIUM-NEXT:    add s4, a1, s4
-; RV32I-MEDIUM-NEXT:    bnez a2, .LBB20_5
-; RV32I-MEDIUM-NEXT:  .LBB20_6: # %for.cond.cleanup
+; RV32I-MEDIUM-NEXT:    bnez a2, .LBB20_2
+; RV32I-MEDIUM-NEXT:    j .LBB20_4
+; RV32I-MEDIUM-NEXT:  .LBB20_3:
+; RV32I-MEDIUM-NEXT:    li s3, 0
+; RV32I-MEDIUM-NEXT:    li s4, 0
+; RV32I-MEDIUM-NEXT:  .LBB20_4: # %for.cond.cleanup
 ; RV32I-MEDIUM-NEXT:    mv a0, s3
 ; RV32I-MEDIUM-NEXT:    mv a1, s4
 ; RV32I-MEDIUM-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
@@ -1452,13 +1437,12 @@ define i1 @pr134525() nounwind {
 ; RV32I-NEXT:    lui a0, %hi(ki_end)
 ; RV32I-NEXT:    addi a0, a0, %lo(ki_end)
 ; RV32I-NEXT:    lui a1, 523776
-; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:    lui a2, 32
+; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:    addi a2, a2, 1
+; RV32I-NEXT:    sltu a2, a1, a2
 ; RV32I-NEXT:    sltu a0, a1, a0
-; RV32I-NEXT:    sltu a1, a1, a2
-; RV32I-NEXT:    not a0, a0
-; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    sltu a0, a0, a2
 ; RV32I-NEXT:    ret
 ;
 ; RV32IXQCILI-LABEL: pr134525:
@@ -1467,10 +1451,9 @@ define i1 @pr134525() nounwind {
 ; RV32IXQCILI-NEXT:    lui a1, 523776
 ; RV32IXQCILI-NEXT:    add a1, a1, a0
 ; RV32IXQCILI-NEXT:    qc.li a2, 131073
+; RV32IXQCILI-NEXT:    sltu a2, a1, a2
 ; RV32IXQCILI-NEXT:    sltu a0, a1, a0
-; RV32IXQCILI-NEXT:    sltu a1, a1, a2
-; RV32IXQCILI-NEXT:    not a0, a0
-; RV32IXQCILI-NEXT:    and a0, a0, a1
+; RV32IXQCILI-NEXT:    sltu a0, a0, a2
 ; RV32IXQCILI-NEXT:    ret
 ;
 ; RV32I-MEDIUM-LABEL: pr134525:
@@ -1479,13 +1462,12 @@ define i1 @pr134525() nounwind {
 ; RV32I-MEDIUM-NEXT:    auipc a0, %pcrel_hi(ki_end)
 ; RV32I-MEDIUM-NEXT:    addi a0, a0, %pcrel_lo(.Lpcrel_hi15)
 ; RV32I-MEDIUM-NEXT:    lui a1, 523776
-; RV32I-MEDIUM-NEXT:    add a1, a0, a1
 ; RV32I-MEDIUM-NEXT:    lui a2, 32
+; RV32I-MEDIUM-NEXT:    add a1, a0, a1
 ; RV32I-MEDIUM-NEXT:    addi a2, a2, 1
+; RV32I-MEDIUM-NEXT:    sltu a2, a1, a2
 ; RV32I-MEDIUM-NEXT:    sltu a0, a1, a0
-; RV32I-MEDIUM-NEXT:    sltu a1, a1, a2
-; RV32I-MEDIUM-NEXT:    not a0, a0
-; RV32I-MEDIUM-NEXT:    and a0, a0, a1
+; RV32I-MEDIUM-NEXT:    sltu a0, a0, a2
 ; RV32I-MEDIUM-NEXT:    ret
 ;
 ; RV64I-LABEL: pr134525:

@@ -1731,17 +1731,10 @@ define i32 @sub_if_uge_C_i32(i32 signext %x) {
 define i64 @sub_if_uge_C_i64(i64 %x) {
 ; CHECK-LABEL: sub_if_uge_C_i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a2, 1
-; CHECK-NEXT:    beq a1, a2, .LBB64_2
-; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    sltiu a2, a1, 2
-; CHECK-NEXT:    xori a2, a2, 1
-; CHECK-NEXT:    j .LBB64_3
-; CHECK-NEXT:  .LBB64_2:
 ; CHECK-NEXT:    lui a2, 172127
-; CHECK-NEXT:    addi a2, a2, 511
-; CHECK-NEXT:    sltu a2, a2, a0
-; CHECK-NEXT:  .LBB64_3:
+; CHECK-NEXT:    addi a2, a2, 512
+; CHECK-NEXT:    sltu a2, a0, a2
+; CHECK-NEXT:    sltu a2, a2, a1
 ; CHECK-NEXT:    lui a3, 876449
 ; CHECK-NEXT:    neg a2, a2
 ; CHECK-NEXT:    addi a3, a3, -512

@@ -2303,66 +2303,45 @@ define <2 x i64> @stest_f64i64(<2 x double> %x) {
 ; CHECK-NOV-NEXT:    .cfi_offset s0, -16
 ; CHECK-NOV-NEXT:    .cfi_offset s1, -24
 ; CHECK-NOV-NEXT:    .cfi_offset fs0, -32
-; CHECK-NOV-NEXT:    fmv.d fs0, fa1
+; CHECK-NOV-NEXT:    fmv.d fs0, fa0
+; CHECK-NOV-NEXT:    fmv.d fa0, fa1
 ; CHECK-NOV-NEXT:    call __fixdfti
 ; CHECK-NOV-NEXT:    mv s0, a0
 ; CHECK-NOV-NEXT:    mv s1, a1
 ; CHECK-NOV-NEXT:    fmv.d fa0, fs0
 ; CHECK-NOV-NEXT:    call __fixdfti
-; CHECK-NOV-NEXT:    mv a2, a0
-; CHECK-NOV-NEXT:    li a0, -1
-; CHECK-NOV-NEXT:    srli a3, a0, 1
-; CHECK-NOV-NEXT:    beqz a1, .LBB18_3
-; CHECK-NOV-NEXT:  # %bb.1: # %entry
-; CHECK-NOV-NEXT:    srli a4, a1, 63
-; CHECK-NOV-NEXT:    bnez s1, .LBB18_4
-; CHECK-NOV-NEXT:  .LBB18_2:
+; CHECK-NOV-NEXT:    li a2, -1
+; CHECK-NOV-NEXT:    srli a3, a2, 1
+; CHECK-NOV-NEXT:    sltu a7, a0, a3
+; CHECK-NOV-NEXT:    slt a6, a1, a7
 ; CHECK-NOV-NEXT:    sltu a5, s0, a3
-; CHECK-NOV-NEXT:    beqz a5, .LBB18_5
-; CHECK-NOV-NEXT:    j .LBB18_6
-; CHECK-NOV-NEXT:  .LBB18_3:
-; CHECK-NOV-NEXT:    sltu a4, a2, a3
-; CHECK-NOV-NEXT:    beqz s1, .LBB18_2
-; CHECK-NOV-NEXT:  .LBB18_4: # %entry
-; CHECK-NOV-NEXT:    srli a5, s1, 63
-; CHECK-NOV-NEXT:    bnez a5, .LBB18_6
-; CHECK-NOV-NEXT:  .LBB18_5: # %entry
+; CHECK-NOV-NEXT:    slt a4, s1, a5
+; CHECK-NOV-NEXT:    neg a6, a6
+; CHECK-NOV-NEXT:    blt a1, a7, .LBB18_2
+; CHECK-NOV-NEXT:  # %bb.1: # %entry
+; CHECK-NOV-NEXT:    mv a0, a3
+; CHECK-NOV-NEXT:  .LBB18_2: # %entry
+; CHECK-NOV-NEXT:    neg a4, a4
+; CHECK-NOV-NEXT:    and a1, a6, a1
+; CHECK-NOV-NEXT:    blt s1, a5, .LBB18_4
+; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    mv s0, a3
+; CHECK-NOV-NEXT:  .LBB18_4: # %entry
+; CHECK-NOV-NEXT:    slli a2, a2, 63
+; CHECK-NOV-NEXT:    sltu a3, a2, a0
+; CHECK-NOV-NEXT:    sltu a5, a2, s0
+; CHECK-NOV-NEXT:    not a6, a3
+; CHECK-NOV-NEXT:    and a4, a4, s1
+; CHECK-NOV-NEXT:    not a3, a5
+; CHECK-NOV-NEXT:    blt a6, a1, .LBB18_6
+; CHECK-NOV-NEXT:  # %bb.5: # %entry
+; CHECK-NOV-NEXT:    mv a0, a2
 ; CHECK-NOV-NEXT:  .LBB18_6: # %entry
-; CHECK-NOV-NEXT:    neg a7, a4
-; CHECK-NOV-NEXT:    neg a6, a5
-; CHECK-NOV-NEXT:    and a5, a7, a1
-; CHECK-NOV-NEXT:    bnez a4, .LBB18_8
+; CHECK-NOV-NEXT:    blt a3, a4, .LBB18_8
 ; CHECK-NOV-NEXT:  # %bb.7: # %entry
-; CHECK-NOV-NEXT:    mv a2, a3
+; CHECK-NOV-NEXT:    mv s0, a2
 ; CHECK-NOV-NEXT:  .LBB18_8: # %entry
-; CHECK-NOV-NEXT:    and a4, a6, s1
-; CHECK-NOV-NEXT:    slli a1, a0, 63
-; CHECK-NOV-NEXT:    beq a5, a0, .LBB18_11
-; CHECK-NOV-NEXT:  # %bb.9: # %entry
-; CHECK-NOV-NEXT:    srli a5, a5, 63
-; CHECK-NOV-NEXT:    xori a3, a5, 1
-; CHECK-NOV-NEXT:    bne a4, a0, .LBB18_12
-; CHECK-NOV-NEXT:  .LBB18_10:
-; CHECK-NOV-NEXT:    sltu a0, a1, s0
-; CHECK-NOV-NEXT:    beqz a0, .LBB18_13
-; CHECK-NOV-NEXT:    j .LBB18_14
-; CHECK-NOV-NEXT:  .LBB18_11:
-; CHECK-NOV-NEXT:    sltu a3, a1, a2
-; CHECK-NOV-NEXT:    beq a4, a0, .LBB18_10
-; CHECK-NOV-NEXT:  .LBB18_12: # %entry
-; CHECK-NOV-NEXT:    srli a4, a4, 63
-; CHECK-NOV-NEXT:    xori a0, a4, 1
-; CHECK-NOV-NEXT:    bnez a0, .LBB18_14
-; CHECK-NOV-NEXT:  .LBB18_13: # %entry
-; CHECK-NOV-NEXT:    mv s0, a1
-; CHECK-NOV-NEXT:  .LBB18_14: # %entry
-; CHECK-NOV-NEXT:    bnez a3, .LBB18_16
-; CHECK-NOV-NEXT:  # %bb.15: # %entry
-; CHECK-NOV-NEXT:    mv a2, a1
-; CHECK-NOV-NEXT:  .LBB18_16: # %entry
-; CHECK-NOV-NEXT:    mv a0, s0
-; CHECK-NOV-NEXT:    mv a1, a2
+; CHECK-NOV-NEXT:    mv a1, s0
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -2391,67 +2370,50 @@ define <2 x i64> @stest_f64i64(<2 x double> %x) {
 ; CHECK-V-NEXT:    addi a0, sp, 32
 ; CHECK-V-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
 ; CHECK-V-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
-; CHECK-V-NEXT:    vslidedown.vi v9, v8, 1
-; CHECK-V-NEXT:    vfmv.f.s fa0, v9
+; CHECK-V-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-V-NEXT:    call __fixdfti
 ; CHECK-V-NEXT:    mv s0, a0
 ; CHECK-V-NEXT:    mv s1, a1
-; CHECK-V-NEXT:    fld fa0, 32(sp) # 8-byte Folded Reload
+; CHECK-V-NEXT:    addi a0, sp, 32
+; CHECK-V-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
+; CHECK-V-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
+; CHECK-V-NEXT:    vslidedown.vi v8, v8, 1
+; CHECK-V-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-V-NEXT:    call __fixdfti
 ; CHECK-V-NEXT:    li a2, -1
 ; CHECK-V-NEXT:    srli a3, a2, 1
-; CHECK-V-NEXT:    beqz a1, .LBB18_3
-; CHECK-V-NEXT:  # %bb.1: # %entry
-; CHECK-V-NEXT:    srli a4, a1, 63
-; CHECK-V-NEXT:    bnez s1, .LBB18_4
-; CHECK-V-NEXT:  .LBB18_2:
+; CHECK-V-NEXT:    sltu a7, a0, a3
+; CHECK-V-NEXT:    slt a6, a1, a7
 ; CHECK-V-NEXT:    sltu a5, s0, a3
-; CHECK-V-NEXT:    beqz a5, .LBB18_5
-; CHECK-V-NEXT:    j .LBB18_6
-; CHECK-V-NEXT:  .LBB18_3:
-; CHECK-V-NEXT:    sltu a4, a0, a3
-; CHECK-V-NEXT:    beqz s1, .LBB18_2
-; CHECK-V-NEXT:  .LBB18_4: # %entry
-; CHECK-V-NEXT:    srli a5, s1, 63
-; CHECK-V-NEXT:    bnez a5, .LBB18_6
-; CHECK-V-NEXT:  .LBB18_5: # %entry
-; CHECK-V-NEXT:    mv s0, a3
-; CHECK-V-NEXT:  .LBB18_6: # %entry
-; CHECK-V-NEXT:    neg a7, a4
-; CHECK-V-NEXT:    neg a6, a5
-; CHECK-V-NEXT:    and a5, a7, a1
-; CHECK-V-NEXT:    bnez a4, .LBB18_8
-; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    slt a4, s1, a5
+; CHECK-V-NEXT:    neg a6, a6
+; CHECK-V-NEXT:    blt a1, a7, .LBB18_2
+; CHECK-V-NEXT:  # %bb.1: # %entry
 ; CHECK-V-NEXT:    mv a0, a3
+; CHECK-V-NEXT:  .LBB18_2: # %entry
+; CHECK-V-NEXT:    neg a4, a4
+; CHECK-V-NEXT:    and a1, a6, a1
+; CHECK-V-NEXT:    blt s1, a5, .LBB18_4
+; CHECK-V-NEXT:  # %bb.3: # %entry
+; CHECK-V-NEXT:    mv s0, a3
+; CHECK-V-NEXT:  .LBB18_4: # %entry
+; CHECK-V-NEXT:    slli a2, a2, 63
+; CHECK-V-NEXT:    sltu a3, a2, a0
+; CHECK-V-NEXT:    sltu a5, a2, s0
+; CHECK-V-NEXT:    not a6, a3
+; CHECK-V-NEXT:    and a4, a4, s1
+; CHECK-V-NEXT:    not a3, a5
+; CHECK-V-NEXT:    blt a6, a1, .LBB18_6
+; CHECK-V-NEXT:  # %bb.5: # %entry
+; CHECK-V-NEXT:    mv a0, a2
+; CHECK-V-NEXT:  .LBB18_6: # %entry
+; CHECK-V-NEXT:    blt a3, a4, .LBB18_8
+; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    mv s0, a2
 ; CHECK-V-NEXT:  .LBB18_8: # %entry
-; CHECK-V-NEXT:    and a4, a6, s1
-; CHECK-V-NEXT:    slli a1, a2, 63
-; CHECK-V-NEXT:    beq a5, a2, .LBB18_11
-; CHECK-V-NEXT:  # %bb.9: # %entry
-; CHECK-V-NEXT:    srli a5, a5, 63
-; CHECK-V-NEXT:    xori a3, a5, 1
-; CHECK-V-NEXT:    bne a4, a2, .LBB18_12
-; CHECK-V-NEXT:  .LBB18_10:
-; CHECK-V-NEXT:    sltu a2, a1, s0
-; CHECK-V-NEXT:    beqz a2, .LBB18_13
-; CHECK-V-NEXT:    j .LBB18_14
-; CHECK-V-NEXT:  .LBB18_11:
-; CHECK-V-NEXT:    sltu a3, a1, a0
-; CHECK-V-NEXT:    beq a4, a2, .LBB18_10
-; CHECK-V-NEXT:  .LBB18_12: # %entry
-; CHECK-V-NEXT:    srli a4, a4, 63
-; CHECK-V-NEXT:    xori a2, a4, 1
-; CHECK-V-NEXT:    bnez a2, .LBB18_14
-; CHECK-V-NEXT:  .LBB18_13: # %entry
-; CHECK-V-NEXT:    mv s0, a1
-; CHECK-V-NEXT:  .LBB18_14: # %entry
-; CHECK-V-NEXT:    bnez a3, .LBB18_16
-; CHECK-V-NEXT:  # %bb.15: # %entry
-; CHECK-V-NEXT:    mv a0, a1
-; CHECK-V-NEXT:  .LBB18_16: # %entry
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
-; CHECK-V-NEXT:    vmv.s.x v8, a0
-; CHECK-V-NEXT:    vmv.s.x v9, s0
+; CHECK-V-NEXT:    vmv.s.x v8, s0
+; CHECK-V-NEXT:    vmv.s.x v9, a0
 ; CHECK-V-NEXT:    vslideup.vi v8, v9, 1
 ; CHECK-V-NEXT:    csrr a0, vlenb
 ; CHECK-V-NEXT:    add sp, sp, a0
@@ -2596,28 +2558,20 @@ define <2 x i64> @ustest_f64i64(<2 x double> %x) {
 ; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    li a1, 1
 ; CHECK-NOV-NEXT:  .LBB20_4: # %entry
-; CHECK-NOV-NEXT:    neg a3, a3
 ; CHECK-NOV-NEXT:    neg a4, a4
+; CHECK-NOV-NEXT:    neg a3, a3
+; CHECK-NOV-NEXT:    and a4, a4, s0
 ; CHECK-NOV-NEXT:    and a3, a3, a0
-; CHECK-NOV-NEXT:    beqz a1, .LBB20_7
-; CHECK-NOV-NEXT:  # %bb.5: # %entry
-; CHECK-NOV-NEXT:    sgtz a0, a1
-; CHECK-NOV-NEXT:    and a1, a4, s0
-; CHECK-NOV-NEXT:    bnez a2, .LBB20_8
-; CHECK-NOV-NEXT:  .LBB20_6:
-; CHECK-NOV-NEXT:    snez a2, a1
-; CHECK-NOV-NEXT:    j .LBB20_9
-; CHECK-NOV-NEXT:  .LBB20_7:
-; CHECK-NOV-NEXT:    snez a0, a3
-; CHECK-NOV-NEXT:    and a1, a4, s0
-; CHECK-NOV-NEXT:    beqz a2, .LBB20_6
-; CHECK-NOV-NEXT:  .LBB20_8: # %entry
-; CHECK-NOV-NEXT:    sgtz a2, a2
-; CHECK-NOV-NEXT:  .LBB20_9: # %entry
-; CHECK-NOV-NEXT:    neg a2, a2
-; CHECK-NOV-NEXT:    neg a4, a0
-; CHECK-NOV-NEXT:    and a0, a2, a1
-; CHECK-NOV-NEXT:    and a1, a4, a3
+; CHECK-NOV-NEXT:    seqz a0, a3
+; CHECK-NOV-NEXT:    seqz a5, a4
+; CHECK-NOV-NEXT:    addi a0, a0, -1
+; CHECK-NOV-NEXT:    addi a5, a5, -1
+; CHECK-NOV-NEXT:    slt a0, a0, a1
+; CHECK-NOV-NEXT:    slt a1, a5, a2
+; CHECK-NOV-NEXT:    neg a1, a1
+; CHECK-NOV-NEXT:    neg a2, a0
+; CHECK-NOV-NEXT:    and a0, a1, a4
+; CHECK-NOV-NEXT:    and a1, a2, a3
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -2658,36 +2612,28 @@ define <2 x i64> @ustest_f64i64(<2 x double> %x) {
 ; CHECK-V-NEXT:  # %bb.1: # %entry
 ; CHECK-V-NEXT:    li a2, 1
 ; CHECK-V-NEXT:  .LBB20_2: # %entry
-; CHECK-V-NEXT:    slti a3, a1, 1
-; CHECK-V-NEXT:    slti a4, s1, 1
+; CHECK-V-NEXT:    slti a4, a1, 1
+; CHECK-V-NEXT:    slti a3, s1, 1
 ; CHECK-V-NEXT:    blez a1, .LBB20_4
 ; CHECK-V-NEXT:  # %bb.3: # %entry
 ; CHECK-V-NEXT:    li a1, 1
 ; CHECK-V-NEXT:  .LBB20_4: # %entry
-; CHECK-V-NEXT:    neg a3, a3
 ; CHECK-V-NEXT:    neg a4, a4
-; CHECK-V-NEXT:    and a0, a3, a0
-; CHECK-V-NEXT:    beqz a1, .LBB20_7
-; CHECK-V-NEXT:  # %bb.5: # %entry
-; CHECK-V-NEXT:    sgtz a3, a1
-; CHECK-V-NEXT:    and a1, a4, s0
-; CHECK-V-NEXT:    bnez a2, .LBB20_8
-; CHECK-V-NEXT:  .LBB20_6:
-; CHECK-V-NEXT:    snez a2, a1
-; CHECK-V-NEXT:    j .LBB20_9
-; CHECK-V-NEXT:  .LBB20_7:
-; CHECK-V-NEXT:    snez a3, a0
-; CHECK-V-NEXT:    and a1, a4, s0
-; CHECK-V-NEXT:    beqz a2, .LBB20_6
-; CHECK-V-NEXT:  .LBB20_8: # %entry
-; CHECK-V-NEXT:    sgtz a2, a2
-; CHECK-V-NEXT:  .LBB20_9: # %entry
+; CHECK-V-NEXT:    and a0, a4, a0
+; CHECK-V-NEXT:    seqz a4, a0
+; CHECK-V-NEXT:    addi a4, a4, -1
 ; CHECK-V-NEXT:    neg a3, a3
-; CHECK-V-NEXT:    and a0, a3, a0
+; CHECK-V-NEXT:    slt a1, a4, a1
+; CHECK-V-NEXT:    and a3, a3, s0
+; CHECK-V-NEXT:    neg a1, a1
+; CHECK-V-NEXT:    seqz a4, a3
+; CHECK-V-NEXT:    and a0, a1, a0
+; CHECK-V-NEXT:    addi a4, a4, -1
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; CHECK-V-NEXT:    vmv.s.x v8, a0
-; CHECK-V-NEXT:    neg a0, a2
-; CHECK-V-NEXT:    and a0, a0, a1
+; CHECK-V-NEXT:    slt a0, a4, a2
+; CHECK-V-NEXT:    neg a0, a0
+; CHECK-V-NEXT:    and a0, a0, a3
 ; CHECK-V-NEXT:    vmv.s.x v9, a0
 ; CHECK-V-NEXT:    vslideup.vi v8, v9, 1
 ; CHECK-V-NEXT:    csrr a0, vlenb
@@ -2725,66 +2671,45 @@ define <2 x i64> @stest_f32i64(<2 x float> %x) {
 ; CHECK-NOV-NEXT:    .cfi_offset s0, -16
 ; CHECK-NOV-NEXT:    .cfi_offset s1, -24
 ; CHECK-NOV-NEXT:    .cfi_offset fs0, -32
-; CHECK-NOV-NEXT:    fmv.s fs0, fa1
+; CHECK-NOV-NEXT:    fmv.s fs0, fa0
+; CHECK-NOV-NEXT:    fmv.s fa0, fa1
 ; CHECK-NOV-NEXT:    call __fixsfti
 ; CHECK-NOV-NEXT:    mv s0, a0
 ; CHECK-NOV-NEXT:    mv s1, a1
 ; CHECK-NOV-NEXT:    fmv.s fa0, fs0
 ; CHECK-NOV-NEXT:    call __fixsfti
-; CHECK-NOV-NEXT:    mv a2, a0
-; CHECK-NOV-NEXT:    li a0, -1
-; CHECK-NOV-NEXT:    srli a3, a0, 1
-; CHECK-NOV-NEXT:    beqz a1, .LBB21_3
-; CHECK-NOV-NEXT:  # %bb.1: # %entry
-; CHECK-NOV-NEXT:    srli a4, a1, 63
-; CHECK-NOV-NEXT:    bnez s1, .LBB21_4
-; CHECK-NOV-NEXT:  .LBB21_2:
+; CHECK-NOV-NEXT:    li a2, -1
+; CHECK-NOV-NEXT:    srli a3, a2, 1
+; CHECK-NOV-NEXT:    sltu a7, a0, a3
+; CHECK-NOV-NEXT:    slt a6, a1, a7
 ; CHECK-NOV-NEXT:    sltu a5, s0, a3
-; CHECK-NOV-NEXT:    beqz a5, .LBB21_5
-; CHECK-NOV-NEXT:    j .LBB21_6
-; CHECK-NOV-NEXT:  .LBB21_3:
-; CHECK-NOV-NEXT:    sltu a4, a2, a3
-; CHECK-NOV-NEXT:    beqz s1, .LBB21_2
-; CHECK-NOV-NEXT:  .LBB21_4: # %entry
-; CHECK-NOV-NEXT:    srli a5, s1, 63
-; CHECK-NOV-NEXT:    bnez a5, .LBB21_6
-; CHECK-NOV-NEXT:  .LBB21_5: # %entry
+; CHECK-NOV-NEXT:    slt a4, s1, a5
+; CHECK-NOV-NEXT:    neg a6, a6
+; CHECK-NOV-NEXT:    blt a1, a7, .LBB21_2
+; CHECK-NOV-NEXT:  # %bb.1: # %entry
+; CHECK-NOV-NEXT:    mv a0, a3
+; CHECK-NOV-NEXT:  .LBB21_2: # %entry
+; CHECK-NOV-NEXT:    neg a4, a4
+; CHECK-NOV-NEXT:    and a1, a6, a1
+; CHECK-NOV-NEXT:    blt s1, a5, .LBB21_4
+; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    mv s0, a3
+; CHECK-NOV-NEXT:  .LBB21_4: # %entry
+; CHECK-NOV-NEXT:    slli a2, a2, 63
+; CHECK-NOV-NEXT:    sltu a3, a2, a0
+; CHECK-NOV-NEXT:    sltu a5, a2, s0
+; CHECK-NOV-NEXT:    not a6, a3
+; CHECK-NOV-NEXT:    and a4, a4, s1
+; CHECK-NOV-NEXT:    not a3, a5
+; CHECK-NOV-NEXT:    blt a6, a1, .LBB21_6
+; CHECK-NOV-NEXT:  # %bb.5: # %entry
+; CHECK-NOV-NEXT:    mv a0, a2
 ; CHECK-NOV-NEXT:  .LBB21_6: # %entry
-; CHECK-NOV-NEXT:    neg a7, a4
-; CHECK-NOV-NEXT:    neg a6, a5
-; CHECK-NOV-NEXT:    and a5, a7, a1
-; CHECK-NOV-NEXT:    bnez a4, .LBB21_8
+; CHECK-NOV-NEXT:    blt a3, a4, .LBB21_8
 ; CHECK-NOV-NEXT:  # %bb.7: # %entry
-; CHECK-NOV-NEXT:    mv a2, a3
+; CHECK-NOV-NEXT:    mv s0, a2
 ; CHECK-NOV-NEXT:  .LBB21_8: # %entry
-; CHECK-NOV-NEXT:    and a4, a6, s1
-; CHECK-NOV-NEXT:    slli a1, a0, 63
-; CHECK-NOV-NEXT:    beq a5, a0, .LBB21_11
-; CHECK-NOV-NEXT:  # %bb.9: # %entry
-; CHECK-NOV-NEXT:    srli a5, a5, 63
-; CHECK-NOV-NEXT:    xori a3, a5, 1
-; CHECK-NOV-NEXT:    bne a4, a0, .LBB21_12
-; CHECK-NOV-NEXT:  .LBB21_10:
-; CHECK-NOV-NEXT:    sltu a0, a1, s0
-; CHECK-NOV-NEXT:    beqz a0, .LBB21_13
-; CHECK-NOV-NEXT:    j .LBB21_14
-; CHECK-NOV-NEXT:  .LBB21_11:
-; CHECK-NOV-NEXT:    sltu a3, a1, a2
-; CHECK-NOV-NEXT:    beq a4, a0, .LBB21_10
-; CHECK-NOV-NEXT:  .LBB21_12: # %entry
-; CHECK-NOV-NEXT:    srli a4, a4, 63
-; CHECK-NOV-NEXT:    xori a0, a4, 1
-; CHECK-NOV-NEXT:    bnez a0, .LBB21_14
-; CHECK-NOV-NEXT:  .LBB21_13: # %entry
-; CHECK-NOV-NEXT:    mv s0, a1
-; CHECK-NOV-NEXT:  .LBB21_14: # %entry
-; CHECK-NOV-NEXT:    bnez a3, .LBB21_16
-; CHECK-NOV-NEXT:  # %bb.15: # %entry
-; CHECK-NOV-NEXT:    mv a2, a1
-; CHECK-NOV-NEXT:  .LBB21_16: # %entry
-; CHECK-NOV-NEXT:    mv a0, s0
-; CHECK-NOV-NEXT:    mv a1, a2
+; CHECK-NOV-NEXT:    mv a1, s0
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -2812,68 +2737,51 @@ define <2 x i64> @stest_f32i64(<2 x float> %x) {
 ; CHECK-V-NEXT:    .cfi_escape 0x0f, 0x0e, 0x72, 0x00, 0x11, 0xc0, 0x00, 0x22, 0x11, 0x01, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 64 + 1 * vlenb
 ; CHECK-V-NEXT:    addi a0, sp, 32
 ; CHECK-V-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
-; CHECK-V-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
-; CHECK-V-NEXT:    vslidedown.vi v9, v8, 1
-; CHECK-V-NEXT:    vfmv.f.s fa0, v9
+; CHECK-V-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
+; CHECK-V-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-V-NEXT:    call __fixsfti
 ; CHECK-V-NEXT:    mv s0, a0
 ; CHECK-V-NEXT:    mv s1, a1
-; CHECK-V-NEXT:    flw fa0, 32(sp) # 8-byte Folded Reload
+; CHECK-V-NEXT:    addi a0, sp, 32
+; CHECK-V-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
+; CHECK-V-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
+; CHECK-V-NEXT:    vslidedown.vi v8, v8, 1
+; CHECK-V-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-V-NEXT:    call __fixsfti
 ; CHECK-V-NEXT:    li a2, -1
 ; CHECK-V-NEXT:    srli a3, a2, 1
-; CHECK-V-NEXT:    beqz a1, .LBB21_3
-; CHECK-V-NEXT:  # %bb.1: # %entry
-; CHECK-V-NEXT:    srli a4, a1, 63
-; CHECK-V-NEXT:    bnez s1, .LBB21_4
-; CHECK-V-NEXT:  .LBB21_2:
+; CHECK-V-NEXT:    sltu a7, a0, a3
+; CHECK-V-NEXT:    slt a6, a1, a7
 ; CHECK-V-NEXT:    sltu a5, s0, a3
-; CHECK-V-NEXT:    beqz a5, .LBB21_5
-; CHECK-V-NEXT:    j .LBB21_6
-; CHECK-V-NEXT:  .LBB21_3:
-; CHECK-V-NEXT:    sltu a4, a0, a3
-; CHECK-V-NEXT:    beqz s1, .LBB21_2
-; CHECK-V-NEXT:  .LBB21_4: # %entry
-; CHECK-V-NEXT:    srli a5, s1, 63
-; CHECK-V-NEXT:    bnez a5, .LBB21_6
-; CHECK-V-NEXT:  .LBB21_5: # %entry
-; CHECK-V-NEXT:    mv s0, a3
-; CHECK-V-NEXT:  .LBB21_6: # %entry
-; CHECK-V-NEXT:    neg a7, a4
-; CHECK-V-NEXT:    neg a6, a5
-; CHECK-V-NEXT:    and a5, a7, a1
-; CHECK-V-NEXT:    bnez a4, .LBB21_8
-; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    slt a4, s1, a5
+; CHECK-V-NEXT:    neg a6, a6
+; CHECK-V-NEXT:    blt a1, a7, .LBB21_2
+; CHECK-V-NEXT:  # %bb.1: # %entry
 ; CHECK-V-NEXT:    mv a0, a3
+; CHECK-V-NEXT:  .LBB21_2: # %entry
+; CHECK-V-NEXT:    neg a4, a4
+; CHECK-V-NEXT:    and a1, a6, a1
+; CHECK-V-NEXT:    blt s1, a5, .LBB21_4
+; CHECK-V-NEXT:  # %bb.3: # %entry
+; CHECK-V-NEXT:    mv s0, a3
+; CHECK-V-NEXT:  .LBB21_4: # %entry
+; CHECK-V-NEXT:    slli a2, a2, 63
+; CHECK-V-NEXT:    sltu a3, a2, a0
+; CHECK-V-NEXT:    sltu a5, a2, s0
+; CHECK-V-NEXT:    not a6, a3
+; CHECK-V-NEXT:    and a4, a4, s1
+; CHECK-V-NEXT:    not a3, a5
+; CHECK-V-NEXT:    blt a6, a1, .LBB21_6
+; CHECK-V-NEXT:  # %bb.5: # %entry
+; CHECK-V-NEXT:    mv a0, a2
+; CHECK-V-NEXT:  .LBB21_6: # %entry
+; CHECK-V-NEXT:    blt a3, a4, .LBB21_8
+; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    mv s0, a2
 ; CHECK-V-NEXT:  .LBB21_8: # %entry
-; CHECK-V-NEXT:    and a4, a6, s1
-; CHECK-V-NEXT:    slli a1, a2, 63
-; CHECK-V-NEXT:    beq a5, a2, .LBB21_11
-; CHECK-V-NEXT:  # %bb.9: # %entry
-; CHECK-V-NEXT:    srli a5, a5, 63
-; CHECK-V-NEXT:    xori a3, a5, 1
-; CHECK-V-NEXT:    bne a4, a2, .LBB21_12
-; CHECK-V-NEXT:  .LBB21_10:
-; CHECK-V-NEXT:    sltu a2, a1, s0
-; CHECK-V-NEXT:    beqz a2, .LBB21_13
-; CHECK-V-NEXT:    j .LBB21_14
-; CHECK-V-NEXT:  .LBB21_11:
-; CHECK-V-NEXT:    sltu a3, a1, a0
-; CHECK-V-NEXT:    beq a4, a2, .LBB21_10
-; CHECK-V-NEXT:  .LBB21_12: # %entry
-; CHECK-V-NEXT:    srli a4, a4, 63
-; CHECK-V-NEXT:    xori a2, a4, 1
-; CHECK-V-NEXT:    bnez a2, .LBB21_14
-; CHECK-V-NEXT:  .LBB21_13: # %entry
-; CHECK-V-NEXT:    mv s0, a1
-; CHECK-V-NEXT:  .LBB21_14: # %entry
-; CHECK-V-NEXT:    bnez a3, .LBB21_16
-; CHECK-V-NEXT:  # %bb.15: # %entry
-; CHECK-V-NEXT:    mv a0, a1
-; CHECK-V-NEXT:  .LBB21_16: # %entry
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
-; CHECK-V-NEXT:    vmv.s.x v8, a0
-; CHECK-V-NEXT:    vmv.s.x v9, s0
+; CHECK-V-NEXT:    vmv.s.x v8, s0
+; CHECK-V-NEXT:    vmv.s.x v9, a0
 ; CHECK-V-NEXT:    vslideup.vi v8, v9, 1
 ; CHECK-V-NEXT:    csrr a0, vlenb
 ; CHECK-V-NEXT:    add sp, sp, a0
@@ -3018,28 +2926,20 @@ define <2 x i64> @ustest_f32i64(<2 x float> %x) {
 ; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    li a1, 1
 ; CHECK-NOV-NEXT:  .LBB23_4: # %entry
-; CHECK-NOV-NEXT:    neg a3, a3
 ; CHECK-NOV-NEXT:    neg a4, a4
+; CHECK-NOV-NEXT:    neg a3, a3
+; CHECK-NOV-NEXT:    and a4, a4, s0
 ; CHECK-NOV-NEXT:    and a3, a3, a0
-; CHECK-NOV-NEXT:    beqz a1, .LBB23_7
-; CHECK-NOV-NEXT:  # %bb.5: # %entry
-; CHECK-NOV-NEXT:    sgtz a0, a1
-; CHECK-NOV-NEXT:    and a1, a4, s0
-; CHECK-NOV-NEXT:    bnez a2, .LBB23_8
-; CHECK-NOV-NEXT:  .LBB23_6:
-; CHECK-NOV-NEXT:    snez a2, a1
-; CHECK-NOV-NEXT:    j .LBB23_9
-; CHECK-NOV-NEXT:  .LBB23_7:
-; CHECK-NOV-NEXT:    snez a0, a3
-; CHECK-NOV-NEXT:    and a1, a4, s0
-; CHECK-NOV-NEXT:    beqz a2, .LBB23_6
-; CHECK-NOV-NEXT:  .LBB23_8: # %entry
-; CHECK-NOV-NEXT:    sgtz a2, a2
-; CHECK-NOV-NEXT:  .LBB23_9: # %entry
-; CHECK-NOV-NEXT:    neg a2, a2
-; CHECK-NOV-NEXT:    neg a4, a0
-; CHECK-NOV-NEXT:    and a0, a2, a1
-; CHECK-NOV-NEXT:    and a1, a4, a3
+; CHECK-NOV-NEXT:    seqz a0, a3
+; CHECK-NOV-NEXT:    seqz a5, a4
+; CHECK-NOV-NEXT:    addi a0, a0, -1
+; CHECK-NOV-NEXT:    addi a5, a5, -1
+; CHECK-NOV-NEXT:    slt a0, a0, a1
+; CHECK-NOV-NEXT:    slt a1, a5, a2
+; CHECK-NOV-NEXT:    neg a1, a1
+; CHECK-NOV-NEXT:    neg a2, a0
+; CHECK-NOV-NEXT:    and a0, a1, a4
+; CHECK-NOV-NEXT:    and a1, a2, a3
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -3080,36 +2980,28 @@ define <2 x i64> @ustest_f32i64(<2 x float> %x) {
 ; CHECK-V-NEXT:  # %bb.1: # %entry
 ; CHECK-V-NEXT:    li a2, 1
 ; CHECK-V-NEXT:  .LBB23_2: # %entry
-; CHECK-V-NEXT:    slti a3, a1, 1
-; CHECK-V-NEXT:    slti a4, s1, 1
+; CHECK-V-NEXT:    slti a4, a1, 1
+; CHECK-V-NEXT:    slti a3, s1, 1
 ; CHECK-V-NEXT:    blez a1, .LBB23_4
 ; CHECK-V-NEXT:  # %bb.3: # %entry
 ; CHECK-V-NEXT:    li a1, 1
 ; CHECK-V-NEXT:  .LBB23_4: # %entry
-; CHECK-V-NEXT:    neg a3, a3
 ; CHECK-V-NEXT:    neg a4, a4
-; CHECK-V-NEXT:    and a0, a3, a0
-; CHECK-V-NEXT:    beqz a1, .LBB23_7
-; CHECK-V-NEXT:  # %bb.5: # %entry
-; CHECK-V-NEXT:    sgtz a3, a1
-; CHECK-V-NEXT:    and a1, a4, s0
-; CHECK-V-NEXT:    bnez a2, .LBB23_8
-; CHECK-V-NEXT:  .LBB23_6:
-; CHECK-V-NEXT:    snez a2, a1
-; CHECK-V-NEXT:    j .LBB23_9
-; CHECK-V-NEXT:  .LBB23_7:
-; CHECK-V-NEXT:    snez a3, a0
-; CHECK-V-NEXT:    and a1, a4, s0
-; CHECK-V-NEXT:    beqz a2, .LBB23_6
-; CHECK-V-NEXT:  .LBB23_8: # %entry
-; CHECK-V-NEXT:    sgtz a2, a2
-; CHECK-V-NEXT:  .LBB23_9: # %entry
+; CHECK-V-NEXT:    and a0, a4, a0
+; CHECK-V-NEXT:    seqz a4, a0
+; CHECK-V-NEXT:    addi a4, a4, -1
 ; CHECK-V-NEXT:    neg a3, a3
-; CHECK-V-NEXT:    and a0, a3, a0
+; CHECK-V-NEXT:    slt a1, a4, a1
+; CHECK-V-NEXT:    and a3, a3, s0
+; CHECK-V-NEXT:    neg a1, a1
+; CHECK-V-NEXT:    seqz a4, a3
+; CHECK-V-NEXT:    and a0, a1, a0
+; CHECK-V-NEXT:    addi a4, a4, -1
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; CHECK-V-NEXT:    vmv.s.x v8, a0
-; CHECK-V-NEXT:    neg a0, a2
-; CHECK-V-NEXT:    and a0, a0, a1
+; CHECK-V-NEXT:    slt a0, a4, a2
+; CHECK-V-NEXT:    neg a0, a0
+; CHECK-V-NEXT:    and a0, a0, a3
 ; CHECK-V-NEXT:    vmv.s.x v9, a0
 ; CHECK-V-NEXT:    vslideup.vi v8, v9, 1
 ; CHECK-V-NEXT:    csrr a0, vlenb
@@ -3145,67 +3037,47 @@ define <2 x i64> @stest_f16i64(<2 x half> %x) {
 ; CHECK-NOV-NEXT:    .cfi_offset ra, -8
 ; CHECK-NOV-NEXT:    .cfi_offset s0, -16
 ; CHECK-NOV-NEXT:    .cfi_offset s1, -24
-; CHECK-NOV-NEXT:    mv s1, a1
-; CHECK-NOV-NEXT:    fmv.w.x fa0, a0
+; CHECK-NOV-NEXT:    mv s1, a0
+; CHECK-NOV-NEXT:    fmv.w.x fa0, a1
 ; CHECK-NOV-NEXT:    call __extendhfsf2
 ; CHECK-NOV-NEXT:    fcvt.l.s s0, fa0, rtz
 ; CHECK-NOV-NEXT:    fmv.w.x fa0, s1
 ; CHECK-NOV-NEXT:    srai s1, s0, 63
 ; CHECK-NOV-NEXT:    call __extendhfsf2
-; CHECK-NOV-NEXT:    li a0, -1
-; CHECK-NOV-NEXT:    fcvt.l.s a1, fa0, rtz
-; CHECK-NOV-NEXT:    srai a3, a1, 63
-; CHECK-NOV-NEXT:    srli a2, a0, 1
-; CHECK-NOV-NEXT:    beqz a3, .LBB24_3
-; CHECK-NOV-NEXT:  # %bb.1: # %entry
-; CHECK-NOV-NEXT:    srli a4, a3, 63
-; CHECK-NOV-NEXT:    bnez s1, .LBB24_4
-; CHECK-NOV-NEXT:  .LBB24_2:
+; CHECK-NOV-NEXT:    li a1, -1
+; CHECK-NOV-NEXT:    fcvt.l.s a0, fa0, rtz
+; CHECK-NOV-NEXT:    srli a2, a1, 1
+; CHECK-NOV-NEXT:    srai a3, a0, 63
+; CHECK-NOV-NEXT:    sltu a7, a0, a2
+; CHECK-NOV-NEXT:    slt a6, a3, a7
 ; CHECK-NOV-NEXT:    sltu a5, s0, a2
-; CHECK-NOV-NEXT:    beqz a5, .LBB24_5
-; CHECK-NOV-NEXT:    j .LBB24_6
-; CHECK-NOV-NEXT:  .LBB24_3:
-; CHECK-NOV-NEXT:    sltu a4, a1, a2
-; CHECK-NOV-NEXT:    beqz s1, .LBB24_2
-; CHECK-NOV-NEXT:  .LBB24_4: # %entry
-; CHECK-NOV-NEXT:    srli a5, s1, 63
-; CHECK-NOV-NEXT:    bnez a5, .LBB24_6
-; CHECK-NOV-NEXT:  .LBB24_5: # %entry
-; CHECK-NOV-NEXT:    mv s0, a2
-; CHECK-NOV-NEXT:  .LBB24_6: # %entry
-; CHECK-NOV-NEXT:    neg a6, a4
-; CHECK-NOV-NEXT:    neg a5, a5
+; CHECK-NOV-NEXT:    slt a4, s1, a5
+; CHECK-NOV-NEXT:    neg a6, a6
+; CHECK-NOV-NEXT:    blt a3, a7, .LBB24_2
+; CHECK-NOV-NEXT:  # %bb.1: # %entry
+; CHECK-NOV-NEXT:    mv a0, a2
+; CHECK-NOV-NEXT:  .LBB24_2: # %entry
+; CHECK-NOV-NEXT:    neg a4, a4
 ; CHECK-NOV-NEXT:    and a3, a6, a3
-; CHECK-NOV-NEXT:    bnez a4, .LBB24_8
-; CHECK-NOV-NEXT:  # %bb.7: # %entry
-; CHECK-NOV-NEXT:    mv a1, a2
-; CHECK-NOV-NEXT:  .LBB24_8: # %entry
-; CHECK-NOV-NEXT:    and a4, a5, s1
-; CHECK-NOV-NEXT:    slli a2, a0, 63
-; CHECK-NOV-NEXT:    beq a3, a0, .LBB24_11
-; CHECK-NOV-NEXT:  # %bb.9: # %entry
-; CHECK-NOV-NEXT:    srli a3, a3, 63
-; CHECK-NOV-NEXT:    xori a3, a3, 1
-; CHECK-NOV-NEXT:    bne a4, a0, .LBB24_12
-; CHECK-NOV-NEXT:  .LBB24_10:
-; CHECK-NOV-NEXT:    sltu a0, a2, s0
-; CHECK-NOV-NEXT:    beqz a0, .LBB24_13
-; CHECK-NOV-NEXT:    j .LBB24_14
-; CHECK-NOV-NEXT:  .LBB24_11:
-; CHECK-NOV-NEXT:    sltu a3, a2, a1
-; CHECK-NOV-NEXT:    beq a4, a0, .LBB24_10
-; CHECK-NOV-NEXT:  .LBB24_12: # %entry
-; CHECK-NOV-NEXT:    srli a4, a4, 63
-; CHECK-NOV-NEXT:    xori a0, a4, 1
-; CHECK-NOV-NEXT:    bnez a0, .LBB24_14
-; CHECK-NOV-NEXT:  .LBB24_13: # %entry
+; CHECK-NOV-NEXT:    blt s1, a5, .LBB24_4
+; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    mv s0, a2
-; CHECK-NOV-NEXT:  .LBB24_14: # %entry
-; CHECK-NOV-NEXT:    bnez a3, .LBB24_16
-; CHECK-NOV-NEXT:  # %bb.15: # %entry
-; CHECK-NOV-NEXT:    mv a1, a2
-; CHECK-NOV-NEXT:  .LBB24_16: # %entry
-; CHECK-NOV-NEXT:    mv a0, s0
+; CHECK-NOV-NEXT:  .LBB24_4: # %entry
+; CHECK-NOV-NEXT:    slli a1, a1, 63
+; CHECK-NOV-NEXT:    sltu a2, a1, a0
+; CHECK-NOV-NEXT:    sltu a5, a1, s0
+; CHECK-NOV-NEXT:    not a6, a2
+; CHECK-NOV-NEXT:    and a4, a4, s1
+; CHECK-NOV-NEXT:    not a2, a5
+; CHECK-NOV-NEXT:    blt a6, a3, .LBB24_6
+; CHECK-NOV-NEXT:  # %bb.5: # %entry
+; CHECK-NOV-NEXT:    mv a0, a1
+; CHECK-NOV-NEXT:  .LBB24_6: # %entry
+; CHECK-NOV-NEXT:    blt a2, a4, .LBB24_8
+; CHECK-NOV-NEXT:  # %bb.7: # %entry
+; CHECK-NOV-NEXT:    mv s0, a1
+; CHECK-NOV-NEXT:  .LBB24_8: # %entry
+; CHECK-NOV-NEXT:    mv a1, s0
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -3226,8 +3098,8 @@ define <2 x i64> @stest_f16i64(<2 x half> %x) {
 ; CHECK-V-NEXT:    .cfi_offset ra, -8
 ; CHECK-V-NEXT:    .cfi_offset s0, -16
 ; CHECK-V-NEXT:    .cfi_offset s1, -24
-; CHECK-V-NEXT:    mv s0, a1
-; CHECK-V-NEXT:    fmv.w.x fa0, a0
+; CHECK-V-NEXT:    mv s0, a0
+; CHECK-V-NEXT:    fmv.w.x fa0, a1
 ; CHECK-V-NEXT:    call __extendhfsf2
 ; CHECK-V-NEXT:    fcvt.l.s s1, fa0, rtz
 ; CHECK-V-NEXT:    fmv.w.x fa0, s0
@@ -3235,60 +3107,40 @@ define <2 x i64> @stest_f16i64(<2 x half> %x) {
 ; CHECK-V-NEXT:    call __extendhfsf2
 ; CHECK-V-NEXT:    li a1, -1
 ; CHECK-V-NEXT:    fcvt.l.s a0, fa0, rtz
-; CHECK-V-NEXT:    srai a3, a0, 63
 ; CHECK-V-NEXT:    srli a2, a1, 1
-; CHECK-V-NEXT:    beqz a3, .LBB24_3
-; CHECK-V-NEXT:  # %bb.1: # %entry
-; CHECK-V-NEXT:    srli a4, a3, 63
-; CHECK-V-NEXT:    bnez s0, .LBB24_4
-; CHECK-V-NEXT:  .LBB24_2:
+; CHECK-V-NEXT:    srai a3, a0, 63
+; CHECK-V-NEXT:    sltu a7, a0, a2
+; CHECK-V-NEXT:    slt a6, a3, a7
 ; CHECK-V-NEXT:    sltu a5, s1, a2
-; CHECK-V-NEXT:    beqz a5, .LBB24_5
-; CHECK-V-NEXT:    j .LBB24_6
-; CHECK-V-NEXT:  .LBB24_3:
-; CHECK-V-NEXT:    sltu a4, a0, a2
-; CHECK-V-NEXT:    beqz s0, .LBB24_2
-; CHECK-V-NEXT:  .LBB24_4: # %entry
-; CHECK-V-NEXT:    srli a5, s0, 63
-; CHECK-V-NEXT:    bnez a5, .LBB24_6
-; CHECK-V-NEXT:  .LBB24_5: # %entry
-; CHECK-V-NEXT:    mv s1, a2
-; CHECK-V-NEXT:  .LBB24_6: # %entry
-; CHECK-V-NEXT:    neg a6, a4
-; CHECK-V-NEXT:    neg a5, a5
+; CHECK-V-NEXT:    slt a4, s0, a5
+; CHECK-V-NEXT:    neg a6, a6
+; CHECK-V-NEXT:    blt a3, a7, .LBB24_2
+; CHECK-V-NEXT:  # %bb.1: # %entry
+; CHECK-V-NEXT:    mv a0, a2
+; CHECK-V-NEXT:  .LBB24_2: # %entry
+; CHECK-V-NEXT:    neg a4, a4
 ; CHECK-V-NEXT:    and a3, a6, a3
-; CHECK-V-NEXT:    bnez a4, .LBB24_8
-; CHECK-V-NEXT:  # %bb.7: # %entry
-; CHECK-V-NEXT:    mv a0, a2
-; CHECK-V-NEXT:  .LBB24_8: # %entry
-; CHECK-V-NEXT:    and a4, a5, s0
-; CHECK-V-NEXT:    slli a2, a1, 63
-; CHECK-V-NEXT:    beq a3, a1, .LBB24_11
-; CHECK-V-NEXT:  # %bb.9: # %entry
-; CHECK-V-NEXT:    srli a3, a3, 63
-; CHECK-V-NEXT:    xori a3, a3, 1
-; CHECK-V-NEXT:    bne a4, a1, .LBB24_12
-; CHECK-V-NEXT:  .LBB24_10:
-; CHECK-V-NEXT:    sltu a1, a2, s1
-; CHECK-V-NEXT:    beqz a1, .LBB24_13
-; CHECK-V-NEXT:    j .LBB24_14
-; CHECK-V-NEXT:  .LBB24_11:
-; CHECK-V-NEXT:    sltu a3, a2, a0
-; CHECK-V-NEXT:    beq a4, a1, .LBB24_10
-; CHECK-V-NEXT:  .LBB24_12: # %entry
-; CHECK-V-NEXT:    srli a4, a4, 63
-; CHECK-V-NEXT:    xori a1, a4, 1
-; CHECK-V-NEXT:    bnez a1, .LBB24_14
-; CHECK-V-NEXT:  .LBB24_13: # %entry
+; CHECK-V-NEXT:    blt s0, a5, .LBB24_4
+; CHECK-V-NEXT:  # %bb.3: # %entry
 ; CHECK-V-NEXT:    mv s1, a2
-; CHECK-V-NEXT:  .LBB24_14: # %entry
-; CHECK-V-NEXT:    bnez a3, .LBB24_16
-; CHECK-V-NEXT:  # %bb.15: # %entry
-; CHECK-V-NEXT:    mv a0, a2
-; CHECK-V-NEXT:  .LBB24_16: # %entry
+; CHECK-V-NEXT:  .LBB24_4: # %entry
+; CHECK-V-NEXT:    slli a1, a1, 63
+; CHECK-V-NEXT:    sltu a2, a1, a0
+; CHECK-V-NEXT:    sltu a5, a1, s1
+; CHECK-V-NEXT:    not a6, a2
+; CHECK-V-NEXT:    and a4, a4, s0
+; CHECK-V-NEXT:    not a2, a5
+; CHECK-V-NEXT:    blt a6, a3, .LBB24_6
+; CHECK-V-NEXT:  # %bb.5: # %entry
+; CHECK-V-NEXT:    mv a0, a1
+; CHECK-V-NEXT:  .LBB24_6: # %entry
+; CHECK-V-NEXT:    blt a2, a4, .LBB24_8
+; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    mv s1, a1
+; CHECK-V-NEXT:  .LBB24_8: # %entry
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
-; CHECK-V-NEXT:    vmv.s.x v9, a0
-; CHECK-V-NEXT:    vmv.s.x v8, s1
+; CHECK-V-NEXT:    vmv.s.x v9, s1
+; CHECK-V-NEXT:    vmv.s.x v8, a0
 ; CHECK-V-NEXT:    vslideup.vi v8, v9, 1
 ; CHECK-V-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-V-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
@@ -3395,40 +3247,32 @@ define <2 x i64> @ustest_f16i64(<2 x half> %x) {
 ; CHECK-NOV-NEXT:    srai s0, s1, 63
 ; CHECK-NOV-NEXT:    call __extendhfsf2
 ; CHECK-NOV-NEXT:    mv a0, s0
-; CHECK-NOV-NEXT:    fcvt.l.s a1, fa0, rtz
-; CHECK-NOV-NEXT:    srai a2, a1, 63
+; CHECK-NOV-NEXT:    fcvt.l.s a2, fa0, rtz
+; CHECK-NOV-NEXT:    srai a1, a2, 63
 ; CHECK-NOV-NEXT:    blez s0, .LBB26_2
 ; CHECK-NOV-NEXT:  # %bb.1: # %entry
 ; CHECK-NOV-NEXT:    li a0, 1
 ; CHECK-NOV-NEXT:  .LBB26_2: # %entry
-; CHECK-NOV-NEXT:    slti a3, a2, 1
+; CHECK-NOV-NEXT:    slti a3, a1, 1
 ; CHECK-NOV-NEXT:    slti a4, s0, 1
-; CHECK-NOV-NEXT:    blez a2, .LBB26_4
+; CHECK-NOV-NEXT:    blez a1, .LBB26_4
 ; CHECK-NOV-NEXT:  # %bb.3: # %entry
-; CHECK-NOV-NEXT:    li a2, 1
+; CHECK-NOV-NEXT:    li a1, 1
 ; CHECK-NOV-NEXT:  .LBB26_4: # %entry
-; CHECK-NOV-NEXT:    neg a5, a3
-; CHECK-NOV-NEXT:    neg a3, a4
-; CHECK-NOV-NEXT:    and a1, a5, a1
-; CHECK-NOV-NEXT:    beqz a2, .LBB26_7
-; CHECK-NOV-NEXT:  # %bb.5: # %entry
-; CHECK-NOV-NEXT:    sgtz a2, a2
-; CHECK-NOV-NEXT:    and a3, a3, s1
-; CHECK-NOV-NEXT:    bnez a0, .LBB26_8
-; CHECK-NOV-NEXT:  .LBB26_6:
-; CHECK-NOV-NEXT:    snez a0, a3
-; CHECK-NOV-NEXT:    j .LBB26_9
-; CHECK-NOV-NEXT:  .LBB26_7:
-; CHECK-NOV-NEXT:    snez a2, a1
-; CHECK-NOV-NEXT:    and a3, a3, s1
-; CHECK-NOV-NEXT:    beqz a0, .LBB26_6
-; CHECK-NOV-NEXT:  .LBB26_8: # %entry
-; CHECK-NOV-NEXT:    sgtz a0, a0
-; CHECK-NOV-NEXT:  .LBB26_9: # %entry
+; CHECK-NOV-NEXT:    neg a4, a4
+; CHECK-NOV-NEXT:    neg a3, a3
+; CHECK-NOV-NEXT:    and a4, a4, s1
+; CHECK-NOV-NEXT:    and a2, a3, a2
+; CHECK-NOV-NEXT:    seqz a3, a2
+; CHECK-NOV-NEXT:    seqz a5, a4
+; CHECK-NOV-NEXT:    addi a3, a3, -1
+; CHECK-NOV-NEXT:    addi a5, a5, -1
+; CHECK-NOV-NEXT:    slt a1, a3, a1
+; CHECK-NOV-NEXT:    slt a0, a5, a0
 ; CHECK-NOV-NEXT:    neg a0, a0
-; CHECK-NOV-NEXT:    neg a2, a2
-; CHECK-NOV-NEXT:    and a0, a0, a3
-; CHECK-NOV-NEXT:    and a1, a2, a1
+; CHECK-NOV-NEXT:    neg a1, a1
+; CHECK-NOV-NEXT:    and a0, a0, a4
+; CHECK-NOV-NEXT:    and a1, a1, a2
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -3457,42 +3301,34 @@ define <2 x i64> @ustest_f16i64(<2 x half> %x) {
 ; CHECK-V-NEXT:    srai s0, s1, 63
 ; CHECK-V-NEXT:    call __extendhfsf2
 ; CHECK-V-NEXT:    mv a0, s0
-; CHECK-V-NEXT:    fcvt.l.s a1, fa0, rtz
-; CHECK-V-NEXT:    srai a2, a1, 63
+; CHECK-V-NEXT:    fcvt.l.s a2, fa0, rtz
+; CHECK-V-NEXT:    srai a1, a2, 63
 ; CHECK-V-NEXT:    blez s0, .LBB26_2
 ; CHECK-V-NEXT:  # %bb.1: # %entry
 ; CHECK-V-NEXT:    li a0, 1
 ; CHECK-V-NEXT:  .LBB26_2: # %entry
-; CHECK-V-NEXT:    slti a3, a2, 1
-; CHECK-V-NEXT:    slti a4, s0, 1
-; CHECK-V-NEXT:    blez a2, .LBB26_4
+; CHECK-V-NEXT:    slti a4, a1, 1
+; CHECK-V-NEXT:    slti a3, s0, 1
+; CHECK-V-NEXT:    blez a1, .LBB26_4
 ; CHECK-V-NEXT:  # %bb.3: # %entry
-; CHECK-V-NEXT:    li a2, 1
+; CHECK-V-NEXT:    li a1, 1
 ; CHECK-V-NEXT:  .LBB26_4: # %entry
-; CHECK-V-NEXT:    neg a3, a3
 ; CHECK-V-NEXT:    neg a4, a4
-; CHECK-V-NEXT:    and a1, a3, a1
-; CHECK-V-NEXT:    beqz a2, .LBB26_7
-; CHECK-V-NEXT:  # %bb.5: # %entry
-; CHECK-V-NEXT:    sgtz a3, a2
-; CHECK-V-NEXT:    and a2, a4, s1
-; CHECK-V-NEXT:    bnez a0, .LBB26_8
-; CHECK-V-NEXT:  .LBB26_6:
-; CHECK-V-NEXT:    snez a0, a2
-; CHECK-V-NEXT:    j .LBB26_9
-; CHECK-V-NEXT:  .LBB26_7:
-; CHECK-V-NEXT:    snez a3, a1
-; CHECK-V-NEXT:    and a2, a4, s1
-; CHECK-V-NEXT:    beqz a0, .LBB26_6
-; CHECK-V-NEXT:  .LBB26_8: # %entry
-; CHECK-V-NEXT:    sgtz a0, a0
-; CHECK-V-NEXT:  .LBB26_9: # %entry
+; CHECK-V-NEXT:    and a2, a4, a2
+; CHECK-V-NEXT:    seqz a4, a2
+; CHECK-V-NEXT:    addi a4, a4, -1
 ; CHECK-V-NEXT:    neg a3, a3
-; CHECK-V-NEXT:    and a1, a3, a1
+; CHECK-V-NEXT:    slt a1, a4, a1
+; CHECK-V-NEXT:    and a3, a3, s1
+; CHECK-V-NEXT:    neg a1, a1
+; CHECK-V-NEXT:    seqz a4, a3
+; CHECK-V-NEXT:    and a1, a1, a2
+; CHECK-V-NEXT:    addi a4, a4, -1
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; CHECK-V-NEXT:    vmv.s.x v9, a1
+; CHECK-V-NEXT:    slt a0, a4, a0
 ; CHECK-V-NEXT:    neg a0, a0
-; CHECK-V-NEXT:    and a0, a0, a2
+; CHECK-V-NEXT:    and a0, a0, a3
 ; CHECK-V-NEXT:    vmv.s.x v8, a0
 ; CHECK-V-NEXT:    vslideup.vi v8, v9, 1
 ; CHECK-V-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
@@ -5787,58 +5623,35 @@ define <2 x i64> @stest_f64i64_mm(<2 x double> %x) {
 ; CHECK-NOV-NEXT:    mv a2, a0
 ; CHECK-NOV-NEXT:    li a0, -1
 ; CHECK-NOV-NEXT:    srli a3, a0, 1
-; CHECK-NOV-NEXT:    beqz a1, .LBB45_2
+; CHECK-NOV-NEXT:    sltu a5, a2, a3
+; CHECK-NOV-NEXT:    slt a4, a1, a5
+; CHECK-NOV-NEXT:    blt a1, a5, .LBB45_2
 ; CHECK-NOV-NEXT:  # %bb.1: # %entry
-; CHECK-NOV-NEXT:    srli a4, a1, 63
-; CHECK-NOV-NEXT:    beqz a4, .LBB45_3
-; CHECK-NOV-NEXT:    j .LBB45_4
-; CHECK-NOV-NEXT:  .LBB45_2:
-; CHECK-NOV-NEXT:    sltu a4, a2, a3
-; CHECK-NOV-NEXT:    bnez a4, .LBB45_4
-; CHECK-NOV-NEXT:  .LBB45_3: # %entry
 ; CHECK-NOV-NEXT:    mv a2, a3
-; CHECK-NOV-NEXT:  .LBB45_4: # %entry
-; CHECK-NOV-NEXT:    beqz s1, .LBB45_6
-; CHECK-NOV-NEXT:  # %bb.5: # %entry
-; CHECK-NOV-NEXT:    srli a6, s1, 63
-; CHECK-NOV-NEXT:    j .LBB45_7
-; CHECK-NOV-NEXT:  .LBB45_6:
+; CHECK-NOV-NEXT:  .LBB45_2: # %entry
 ; CHECK-NOV-NEXT:    sltu a6, s0, a3
-; CHECK-NOV-NEXT:  .LBB45_7: # %entry
-; CHECK-NOV-NEXT:    neg a5, a6
-; CHECK-NOV-NEXT:    and a5, a5, s1
-; CHECK-NOV-NEXT:    bnez a6, .LBB45_9
-; CHECK-NOV-NEXT:  # %bb.8: # %entry
-; CHECK-NOV-NEXT:    mv s0, a3
-; CHECK-NOV-NEXT:  .LBB45_9: # %entry
+; CHECK-NOV-NEXT:    slt a5, s1, a6
+; CHECK-NOV-NEXT:    neg a5, a5
 ; CHECK-NOV-NEXT:    neg a4, a4
-; CHECK-NOV-NEXT:    slli a3, a0, 63
-; CHECK-NOV-NEXT:    beq a5, a0, .LBB45_11
-; CHECK-NOV-NEXT:  # %bb.10: # %entry
-; CHECK-NOV-NEXT:    srli a5, a5, 63
-; CHECK-NOV-NEXT:    xori a5, a5, 1
-; CHECK-NOV-NEXT:    and a1, a4, a1
-; CHECK-NOV-NEXT:    beqz a5, .LBB45_12
-; CHECK-NOV-NEXT:    j .LBB45_13
-; CHECK-NOV-NEXT:  .LBB45_11:
-; CHECK-NOV-NEXT:    sltu a5, a3, s0
-; CHECK-NOV-NEXT:    and a1, a4, a1
-; CHECK-NOV-NEXT:    bnez a5, .LBB45_13
-; CHECK-NOV-NEXT:  .LBB45_12: # %entry
+; CHECK-NOV-NEXT:    and a5, a5, s1
+; CHECK-NOV-NEXT:    blt s1, a6, .LBB45_4
+; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    mv s0, a3
-; CHECK-NOV-NEXT:  .LBB45_13: # %entry
-; CHECK-NOV-NEXT:    beq a1, a0, .LBB45_15
-; CHECK-NOV-NEXT:  # %bb.14: # %entry
-; CHECK-NOV-NEXT:    srli a1, a1, 63
-; CHECK-NOV-NEXT:    xori a0, a1, 1
-; CHECK-NOV-NEXT:    beqz a0, .LBB45_16
-; CHECK-NOV-NEXT:    j .LBB45_17
-; CHECK-NOV-NEXT:  .LBB45_15:
-; CHECK-NOV-NEXT:    sltu a0, a3, a2
-; CHECK-NOV-NEXT:    bnez a0, .LBB45_17
-; CHECK-NOV-NEXT:  .LBB45_16: # %entry
-; CHECK-NOV-NEXT:    mv a2, a3
-; CHECK-NOV-NEXT:  .LBB45_17: # %entry
+; CHECK-NOV-NEXT:  .LBB45_4: # %entry
+; CHECK-NOV-NEXT:    slli a0, a0, 63
+; CHECK-NOV-NEXT:    sltu a3, a0, s0
+; CHECK-NOV-NEXT:    not a3, a3
+; CHECK-NOV-NEXT:    and a1, a4, a1
+; CHECK-NOV-NEXT:    blt a3, a5, .LBB45_6
+; CHECK-NOV-NEXT:  # %bb.5: # %entry
+; CHECK-NOV-NEXT:    mv s0, a0
+; CHECK-NOV-NEXT:  .LBB45_6: # %entry
+; CHECK-NOV-NEXT:    sltu a3, a0, a2
+; CHECK-NOV-NEXT:    not a3, a3
+; CHECK-NOV-NEXT:    blt a3, a1, .LBB45_8
+; CHECK-NOV-NEXT:  # %bb.7: # %entry
+; CHECK-NOV-NEXT:    mv a2, a0
+; CHECK-NOV-NEXT:  .LBB45_8: # %entry
 ; CHECK-NOV-NEXT:    mv a0, s0
 ; CHECK-NOV-NEXT:    mv a1, a2
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
@@ -5878,58 +5691,35 @@ define <2 x i64> @stest_f64i64_mm(<2 x double> %x) {
 ; CHECK-V-NEXT:    call __fixdfti
 ; CHECK-V-NEXT:    li a2, -1
 ; CHECK-V-NEXT:    srli a3, a2, 1
-; CHECK-V-NEXT:    beqz a1, .LBB45_2
+; CHECK-V-NEXT:    sltu a5, a0, a3
+; CHECK-V-NEXT:    slt a4, a1, a5
+; CHECK-V-NEXT:    blt a1, a5, .LBB45_2
 ; CHECK-V-NEXT:  # %bb.1: # %entry
-; CHECK-V-NEXT:    srli a4, a1, 63
-; CHECK-V-NEXT:    beqz a4, .LBB45_3
-; CHECK-V-NEXT:    j .LBB45_4
-; CHECK-V-NEXT:  .LBB45_2:
-; CHECK-V-NEXT:    sltu a4, a0, a3
-; CHECK-V-NEXT:    bnez a4, .LBB45_4
-; CHECK-V-NEXT:  .LBB45_3: # %entry
 ; CHECK-V-NEXT:    mv a0, a3
-; CHECK-V-NEXT:  .LBB45_4: # %entry
-; CHECK-V-NEXT:    beqz s1, .LBB45_6
-; CHECK-V-NEXT:  # %bb.5: # %entry
-; CHECK-V-NEXT:    srli a6, s1, 63
-; CHECK-V-NEXT:    j .LBB45_7
-; CHECK-V-NEXT:  .LBB45_6:
+; CHECK-V-NEXT:  .LBB45_2: # %entry
 ; CHECK-V-NEXT:    sltu a6, s0, a3
-; CHECK-V-NEXT:  .LBB45_7: # %entry
-; CHECK-V-NEXT:    neg a5, a6
-; CHECK-V-NEXT:    and a5, a5, s1
-; CHECK-V-NEXT:    bnez a6, .LBB45_9
-; CHECK-V-NEXT:  # %bb.8: # %entry
-; CHECK-V-NEXT:    mv s0, a3
-; CHECK-V-NEXT:  .LBB45_9: # %entry
+; CHECK-V-NEXT:    slt a5, s1, a6
+; CHECK-V-NEXT:    neg a5, a5
 ; CHECK-V-NEXT:    neg a4, a4
-; CHECK-V-NEXT:    slli a3, a2, 63
-; CHECK-V-NEXT:    beq a5, a2, .LBB45_11
-; CHECK-V-NEXT:  # %bb.10: # %entry
-; CHECK-V-NEXT:    srli a5, a5, 63
-; CHECK-V-NEXT:    xori a5, a5, 1
-; CHECK-V-NEXT:    and a1, a4, a1
-; CHECK-V-NEXT:    beqz a5, .LBB45_12
-; CHECK-V-NEXT:    j .LBB45_13
-; CHECK-V-NEXT:  .LBB45_11:
-; CHECK-V-NEXT:    sltu a5, a3, s0
-; CHECK-V-NEXT:    and a1, a4, a1
-; CHECK-V-NEXT:    bnez a5, .LBB45_13
-; CHECK-V-NEXT:  .LBB45_12: # %entry
+; CHECK-V-NEXT:    and a5, a5, s1
+; CHECK-V-NEXT:    blt s1, a6, .LBB45_4
+; CHECK-V-NEXT:  # %bb.3: # %entry
 ; CHECK-V-NEXT:    mv s0, a3
-; CHECK-V-NEXT:  .LBB45_13: # %entry
-; CHECK-V-NEXT:    beq a1, a2, .LBB45_15
-; CHECK-V-NEXT:  # %bb.14: # %entry
-; CHECK-V-NEXT:    srli a1, a1, 63
-; CHECK-V-NEXT:    xori a1, a1, 1
-; CHECK-V-NEXT:    beqz a1, .LBB45_16
-; CHECK-V-NEXT:    j .LBB45_17
-; CHECK-V-NEXT:  .LBB45_15:
-; CHECK-V-NEXT:    sltu a1, a3, a0
-; CHECK-V-NEXT:    bnez a1, .LBB45_17
-; CHECK-V-NEXT:  .LBB45_16: # %entry
-; CHECK-V-NEXT:    mv a0, a3
-; CHECK-V-NEXT:  .LBB45_17: # %entry
+; CHECK-V-NEXT:  .LBB45_4: # %entry
+; CHECK-V-NEXT:    slli a2, a2, 63
+; CHECK-V-NEXT:    sltu a3, a2, s0
+; CHECK-V-NEXT:    not a3, a3
+; CHECK-V-NEXT:    and a1, a4, a1
+; CHECK-V-NEXT:    blt a3, a5, .LBB45_6
+; CHECK-V-NEXT:  # %bb.5: # %entry
+; CHECK-V-NEXT:    mv s0, a2
+; CHECK-V-NEXT:  .LBB45_6: # %entry
+; CHECK-V-NEXT:    sltu a3, a2, a0
+; CHECK-V-NEXT:    not a3, a3
+; CHECK-V-NEXT:    blt a3, a1, .LBB45_8
+; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    mv a0, a2
+; CHECK-V-NEXT:  .LBB45_8: # %entry
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; CHECK-V-NEXT:    vmv.s.x v8, a0
 ; CHECK-V-NEXT:    vmv.s.x v9, s0
@@ -6191,58 +5981,35 @@ define <2 x i64> @stest_f32i64_mm(<2 x float> %x) {
 ; CHECK-NOV-NEXT:    mv a2, a0
 ; CHECK-NOV-NEXT:    li a0, -1
 ; CHECK-NOV-NEXT:    srli a3, a0, 1
-; CHECK-NOV-NEXT:    beqz a1, .LBB48_2
+; CHECK-NOV-NEXT:    sltu a5, a2, a3
+; CHECK-NOV-NEXT:    slt a4, a1, a5
+; CHECK-NOV-NEXT:    blt a1, a5, .LBB48_2
 ; CHECK-NOV-NEXT:  # %bb.1: # %entry
-; CHECK-NOV-NEXT:    srli a4, a1, 63
-; CHECK-NOV-NEXT:    beqz a4, .LBB48_3
-; CHECK-NOV-NEXT:    j .LBB48_4
-; CHECK-NOV-NEXT:  .LBB48_2:
-; CHECK-NOV-NEXT:    sltu a4, a2, a3
-; CHECK-NOV-NEXT:    bnez a4, .LBB48_4
-; CHECK-NOV-NEXT:  .LBB48_3: # %entry
 ; CHECK-NOV-NEXT:    mv a2, a3
-; CHECK-NOV-NEXT:  .LBB48_4: # %entry
-; CHECK-NOV-NEXT:    beqz s1, .LBB48_6
-; CHECK-NOV-NEXT:  # %bb.5: # %entry
-; CHECK-NOV-NEXT:    srli a6, s1, 63
-; CHECK-NOV-NEXT:    j .LBB48_7
-; CHECK-NOV-NEXT:  .LBB48_6:
+; CHECK-NOV-NEXT:  .LBB48_2: # %entry
 ; CHECK-NOV-NEXT:    sltu a6, s0, a3
-; CHECK-NOV-NEXT:  .LBB48_7: # %entry
-; CHECK-NOV-NEXT:    neg a5, a6
-; CHECK-NOV-NEXT:    and a5, a5, s1
-; CHECK-NOV-NEXT:    bnez a6, .LBB48_9
-; CHECK-NOV-NEXT:  # %bb.8: # %entry
-; CHECK-NOV-NEXT:    mv s0, a3
-; CHECK-NOV-NEXT:  .LBB48_9: # %entry
+; CHECK-NOV-NEXT:    slt a5, s1, a6
+; CHECK-NOV-NEXT:    neg a5, a5
 ; CHECK-NOV-NEXT:    neg a4, a4
-; CHECK-NOV-NEXT:    slli a3, a0, 63
-; CHECK-NOV-NEXT:    beq a5, a0, .LBB48_11
-; CHECK-NOV-NEXT:  # %bb.10: # %entry
-; CHECK-NOV-NEXT:    srli a5, a5, 63
-; CHECK-NOV-NEXT:    xori a5, a5, 1
-; CHECK-NOV-NEXT:    and a1, a4, a1
-; CHECK-NOV-NEXT:    beqz a5, .LBB48_12
-; CHECK-NOV-NEXT:    j .LBB48_13
-; CHECK-NOV-NEXT:  .LBB48_11:
-; CHECK-NOV-NEXT:    sltu a5, a3, s0
-; CHECK-NOV-NEXT:    and a1, a4, a1
-; CHECK-NOV-NEXT:    bnez a5, .LBB48_13
-; CHECK-NOV-NEXT:  .LBB48_12: # %entry
+; CHECK-NOV-NEXT:    and a5, a5, s1
+; CHECK-NOV-NEXT:    blt s1, a6, .LBB48_4
+; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    mv s0, a3
-; CHECK-NOV-NEXT:  .LBB48_13: # %entry
-; CHECK-NOV-NEXT:    beq a1, a0, .LBB48_15
-; CHECK-NOV-NEXT:  # %bb.14: # %entry
-; CHECK-NOV-NEXT:    srli a1, a1, 63
-; CHECK-NOV-NEXT:    xori a0, a1, 1
-; CHECK-NOV-NEXT:    beqz a0, .LBB48_16
-; CHECK-NOV-NEXT:    j .LBB48_17
-; CHECK-NOV-NEXT:  .LBB48_15:
-; CHECK-NOV-NEXT:    sltu a0, a3, a2
-; CHECK-NOV-NEXT:    bnez a0, .LBB48_17
-; CHECK-NOV-NEXT:  .LBB48_16: # %entry
-; CHECK-NOV-NEXT:    mv a2, a3
-; CHECK-NOV-NEXT:  .LBB48_17: # %entry
+; CHECK-NOV-NEXT:  .LBB48_4: # %entry
+; CHECK-NOV-NEXT:    slli a0, a0, 63
+; CHECK-NOV-NEXT:    sltu a3, a0, s0
+; CHECK-NOV-NEXT:    not a3, a3
+; CHECK-NOV-NEXT:    and a1, a4, a1
+; CHECK-NOV-NEXT:    blt a3, a5, .LBB48_6
+; CHECK-NOV-NEXT:  # %bb.5: # %entry
+; CHECK-NOV-NEXT:    mv s0, a0
+; CHECK-NOV-NEXT:  .LBB48_6: # %entry
+; CHECK-NOV-NEXT:    sltu a3, a0, a2
+; CHECK-NOV-NEXT:    not a3, a3
+; CHECK-NOV-NEXT:    blt a3, a1, .LBB48_8
+; CHECK-NOV-NEXT:  # %bb.7: # %entry
+; CHECK-NOV-NEXT:    mv a2, a0
+; CHECK-NOV-NEXT:  .LBB48_8: # %entry
 ; CHECK-NOV-NEXT:    mv a0, s0
 ; CHECK-NOV-NEXT:    mv a1, a2
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
@@ -6282,58 +6049,35 @@ define <2 x i64> @stest_f32i64_mm(<2 x float> %x) {
 ; CHECK-V-NEXT:    call __fixsfti
 ; CHECK-V-NEXT:    li a2, -1
 ; CHECK-V-NEXT:    srli a3, a2, 1
-; CHECK-V-NEXT:    beqz a1, .LBB48_2
+; CHECK-V-NEXT:    sltu a5, a0, a3
+; CHECK-V-NEXT:    slt a4, a1, a5
+; CHECK-V-NEXT:    blt a1, a5, .LBB48_2
 ; CHECK-V-NEXT:  # %bb.1: # %entry
-; CHECK-V-NEXT:    srli a4, a1, 63
-; CHECK-V-NEXT:    beqz a4, .LBB48_3
-; CHECK-V-NEXT:    j .LBB48_4
-; CHECK-V-NEXT:  .LBB48_2:
-; CHECK-V-NEXT:    sltu a4, a0, a3
-; CHECK-V-NEXT:    bnez a4, .LBB48_4
-; CHECK-V-NEXT:  .LBB48_3: # %entry
 ; CHECK-V-NEXT:    mv a0, a3
-; CHECK-V-NEXT:  .LBB48_4: # %entry
-; CHECK-V-NEXT:    beqz s1, .LBB48_6
-; CHECK-V-NEXT:  # %bb.5: # %entry
-; CHECK-V-NEXT:    srli a6, s1, 63
-; CHECK-V-NEXT:    j .LBB48_7
-; CHECK-V-NEXT:  .LBB48_6:
+; CHECK-V-NEXT:  .LBB48_2: # %entry
 ; CHECK-V-NEXT:    sltu a6, s0, a3
-; CHECK-V-NEXT:  .LBB48_7: # %entry
-; CHECK-V-NEXT:    neg a5, a6
-; CHECK-V-NEXT:    and a5, a5, s1
-; CHECK-V-NEXT:    bnez a6, .LBB48_9
-; CHECK-V-NEXT:  # %bb.8: # %entry
-; CHECK-V-NEXT:    mv s0, a3
-; CHECK-V-NEXT:  .LBB48_9: # %entry
+; CHECK-V-NEXT:    slt a5, s1, a6
+; CHECK-V-NEXT:    neg a5, a5
 ; CHECK-V-NEXT:    neg a4, a4
-; CHECK-V-NEXT:    slli a3, a2, 63
-; CHECK-V-NEXT:    beq a5, a2, .LBB48_11
-; CHECK-V-NEXT:  # %bb.10: # %entry
-; CHECK-V-NEXT:    srli a5, a5, 63
-; CHECK-V-NEXT:    xori a5, a5, 1
-; CHECK-V-NEXT:    and a1, a4, a1
-; CHECK-V-NEXT:    beqz a5, .LBB48_12
-; CHECK-V-NEXT:    j .LBB48_13
-; CHECK-V-NEXT:  .LBB48_11:
-; CHECK-V-NEXT:    sltu a5, a3, s0
-; CHECK-V-NEXT:    and a1, a4, a1
-; CHECK-V-NEXT:    bnez a5, .LBB48_13
-; CHECK-V-NEXT:  .LBB48_12: # %entry
+; CHECK-V-NEXT:    and a5, a5, s1
+; CHECK-V-NEXT:    blt s1, a6, .LBB48_4
+; CHECK-V-NEXT:  # %bb.3: # %entry
 ; CHECK-V-NEXT:    mv s0, a3
-; CHECK-V-NEXT:  .LBB48_13: # %entry
-; CHECK-V-NEXT:    beq a1, a2, .LBB48_15
-; CHECK-V-NEXT:  # %bb.14: # %entry
-; CHECK-V-NEXT:    srli a1, a1, 63
-; CHECK-V-NEXT:    xori a1, a1, 1
-; CHECK-V-NEXT:    beqz a1, .LBB48_16
-; CHECK-V-NEXT:    j .LBB48_17
-; CHECK-V-NEXT:  .LBB48_15:
-; CHECK-V-NEXT:    sltu a1, a3, a0
-; CHECK-V-NEXT:    bnez a1, .LBB48_17
-; CHECK-V-NEXT:  .LBB48_16: # %entry
-; CHECK-V-NEXT:    mv a0, a3
-; CHECK-V-NEXT:  .LBB48_17: # %entry
+; CHECK-V-NEXT:  .LBB48_4: # %entry
+; CHECK-V-NEXT:    slli a2, a2, 63
+; CHECK-V-NEXT:    sltu a3, a2, s0
+; CHECK-V-NEXT:    not a3, a3
+; CHECK-V-NEXT:    and a1, a4, a1
+; CHECK-V-NEXT:    blt a3, a5, .LBB48_6
+; CHECK-V-NEXT:  # %bb.5: # %entry
+; CHECK-V-NEXT:    mv s0, a2
+; CHECK-V-NEXT:  .LBB48_6: # %entry
+; CHECK-V-NEXT:    sltu a3, a2, a0
+; CHECK-V-NEXT:    not a3, a3
+; CHECK-V-NEXT:    blt a3, a1, .LBB48_8
+; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    mv a0, a2
+; CHECK-V-NEXT:  .LBB48_8: # %entry
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; CHECK-V-NEXT:    vmv.s.x v8, a0
 ; CHECK-V-NEXT:    vmv.s.x v9, s0
@@ -6589,65 +6333,41 @@ define <2 x i64> @stest_f16i64_mm(<2 x half> %x) {
 ; CHECK-NOV-NEXT:    call __extendhfsf2
 ; CHECK-NOV-NEXT:    fcvt.l.s s0, fa0, rtz
 ; CHECK-NOV-NEXT:    fmv.w.x fa0, s1
+; CHECK-NOV-NEXT:    srai s1, s0, 63
 ; CHECK-NOV-NEXT:    call __extendhfsf2
-; CHECK-NOV-NEXT:    li a0, -1
+; CHECK-NOV-NEXT:    li a2, -1
 ; CHECK-NOV-NEXT:    fcvt.l.s a1, fa0, rtz
-; CHECK-NOV-NEXT:    srai a2, a1, 63
-; CHECK-NOV-NEXT:    srli a3, a0, 1
-; CHECK-NOV-NEXT:    beqz a2, .LBB51_2
+; CHECK-NOV-NEXT:    srli a3, a2, 1
+; CHECK-NOV-NEXT:    srai a0, a1, 63
+; CHECK-NOV-NEXT:    sltu a5, a1, a3
+; CHECK-NOV-NEXT:    slt a4, a0, a5
+; CHECK-NOV-NEXT:    blt a0, a5, .LBB51_2
 ; CHECK-NOV-NEXT:  # %bb.1: # %entry
-; CHECK-NOV-NEXT:    srli a4, a2, 63
-; CHECK-NOV-NEXT:    srai a5, s0, 63
-; CHECK-NOV-NEXT:    beqz a4, .LBB51_3
-; CHECK-NOV-NEXT:    j .LBB51_4
-; CHECK-NOV-NEXT:  .LBB51_2:
-; CHECK-NOV-NEXT:    sltu a4, a1, a3
-; CHECK-NOV-NEXT:    srai a5, s0, 63
-; CHECK-NOV-NEXT:    bnez a4, .LBB51_4
-; CHECK-NOV-NEXT:  .LBB51_3: # %entry
 ; CHECK-NOV-NEXT:    mv a1, a3
-; CHECK-NOV-NEXT:  .LBB51_4: # %entry
-; CHECK-NOV-NEXT:    beqz a5, .LBB51_6
-; CHECK-NOV-NEXT:  # %bb.5: # %entry
-; CHECK-NOV-NEXT:    srli a6, a5, 63
-; CHECK-NOV-NEXT:    j .LBB51_7
-; CHECK-NOV-NEXT:  .LBB51_6:
+; CHECK-NOV-NEXT:  .LBB51_2: # %entry
 ; CHECK-NOV-NEXT:    sltu a6, s0, a3
-; CHECK-NOV-NEXT:  .LBB51_7: # %entry
-; CHECK-NOV-NEXT:    neg a7, a6
-; CHECK-NOV-NEXT:    and a5, a7, a5
-; CHECK-NOV-NEXT:    bnez a6, .LBB51_9
-; CHECK-NOV-NEXT:  # %bb.8: # %entry
-; CHECK-NOV-NEXT:    mv s0, a3
-; CHECK-NOV-NEXT:  .LBB51_9: # %entry
+; CHECK-NOV-NEXT:    slt a5, s1, a6
+; CHECK-NOV-NEXT:    neg a5, a5
 ; CHECK-NOV-NEXT:    neg a4, a4
-; CHECK-NOV-NEXT:    slli a3, a0, 63
-; CHECK-NOV-NEXT:    beq a5, a0, .LBB51_11
-; CHECK-NOV-NEXT:  # %bb.10: # %entry
-; CHECK-NOV-NEXT:    srli a5, a5, 63
-; CHECK-NOV-NEXT:    xori a5, a5, 1
-; CHECK-NOV-NEXT:    and a2, a4, a2
-; CHECK-NOV-NEXT:    beqz a5, .LBB51_12
-; CHECK-NOV-NEXT:    j .LBB51_13
-; CHECK-NOV-NEXT:  .LBB51_11:
-; CHECK-NOV-NEXT:    sltu a5, a3, s0
-; CHECK-NOV-NEXT:    and a2, a4, a2
-; CHECK-NOV-NEXT:    bnez a5, .LBB51_13
-; CHECK-NOV-NEXT:  .LBB51_12: # %entry
+; CHECK-NOV-NEXT:    and a5, a5, s1
+; CHECK-NOV-NEXT:    blt s1, a6, .LBB51_4
+; CHECK-NOV-NEXT:  # %bb.3: # %entry
 ; CHECK-NOV-NEXT:    mv s0, a3
-; CHECK-NOV-NEXT:  .LBB51_13: # %entry
-; CHECK-NOV-NEXT:    beq a2, a0, .LBB51_15
-; CHECK-NOV-NEXT:  # %bb.14: # %entry
-; CHECK-NOV-NEXT:    srli a2, a2, 63
-; CHECK-NOV-NEXT:    xori a0, a2, 1
-; CHECK-NOV-NEXT:    beqz a0, .LBB51_16
-; CHECK-NOV-NEXT:    j .LBB51_17
-; CHECK-NOV-NEXT:  .LBB51_15:
-; CHECK-NOV-NEXT:    sltu a0, a3, a1
-; CHECK-NOV-NEXT:    bnez a0, .LBB51_17
-; CHECK-NOV-NEXT:  .LBB51_16: # %entry
-; CHECK-NOV-NEXT:    mv a1, a3
-; CHECK-NOV-NEXT:  .LBB51_17: # %entry
+; CHECK-NOV-NEXT:  .LBB51_4: # %entry
+; CHECK-NOV-NEXT:    slli a2, a2, 63
+; CHECK-NOV-NEXT:    sltu a3, a2, s0
+; CHECK-NOV-NEXT:    not a3, a3
+; CHECK-NOV-NEXT:    and a0, a4, a0
+; CHECK-NOV-NEXT:    blt a3, a5, .LBB51_6
+; CHECK-NOV-NEXT:  # %bb.5: # %entry
+; CHECK-NOV-NEXT:    mv s0, a2
+; CHECK-NOV-NEXT:  .LBB51_6: # %entry
+; CHECK-NOV-NEXT:    sltu a3, a2, a1
+; CHECK-NOV-NEXT:    not a3, a3
+; CHECK-NOV-NEXT:    blt a3, a0, .LBB51_8
+; CHECK-NOV-NEXT:  # %bb.7: # %entry
+; CHECK-NOV-NEXT:    mv a1, a2
+; CHECK-NOV-NEXT:  .LBB51_8: # %entry
 ; CHECK-NOV-NEXT:    mv a0, s0
 ; CHECK-NOV-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; CHECK-NOV-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
@@ -6674,65 +6394,41 @@ define <2 x i64> @stest_f16i64_mm(<2 x half> %x) {
 ; CHECK-V-NEXT:    call __extendhfsf2
 ; CHECK-V-NEXT:    fcvt.l.s s1, fa0, rtz
 ; CHECK-V-NEXT:    fmv.w.x fa0, s0
+; CHECK-V-NEXT:    srai s0, s1, 63
 ; CHECK-V-NEXT:    call __extendhfsf2
-; CHECK-V-NEXT:    li a1, -1
+; CHECK-V-NEXT:    li a2, -1
 ; CHECK-V-NEXT:    fcvt.l.s a0, fa0, rtz
-; CHECK-V-NEXT:    srai a2, a0, 63
-; CHECK-V-NEXT:    srli a3, a1, 1
-; CHECK-V-NEXT:    beqz a2, .LBB51_2
+; CHECK-V-NEXT:    srli a3, a2, 1
+; CHECK-V-NEXT:    srai a1, a0, 63
+; CHECK-V-NEXT:    sltu a5, a0, a3
+; CHECK-V-NEXT:    slt a4, a1, a5
+; CHECK-V-NEXT:    blt a1, a5, .LBB51_2
 ; CHECK-V-NEXT:  # %bb.1: # %entry
-; CHECK-V-NEXT:    srli a4, a2, 63
-; CHECK-V-NEXT:    srai a5, s1, 63
-; CHECK-V-NEXT:    beqz a4, .LBB51_3
-; CHECK-V-NEXT:    j .LBB51_4
-; CHECK-V-NEXT:  .LBB51_2:
-; CHECK-V-NEXT:    sltu a4, a0, a3
-; CHECK-V-NEXT:    srai a5, s1, 63
-; CHECK-V-NEXT:    bnez a4, .LBB51_4
-; CHECK-V-NEXT:  .LBB51_3: # %entry
 ; CHECK-V-NEXT:    mv a0, a3
-; CHECK-V-NEXT:  .LBB51_4: # %entry
-; CHECK-V-NEXT:    beqz a5, .LBB51_6
-; CHECK-V-NEXT:  # %bb.5: # %entry
-; CHECK-V-NEXT:    srli a6, a5, 63
-; CHECK-V-NEXT:    j .LBB51_7
-; CHECK-V-NEXT:  .LBB51_6:
+; CHECK-V-NEXT:  .LBB51_2: # %entry
 ; CHECK-V-NEXT:    sltu a6, s1, a3
-; CHECK-V-NEXT:  .LBB51_7: # %entry
-; CHECK-V-NEXT:    neg a7, a6
-; CHECK-V-NEXT:    and a5, a7, a5
-; CHECK-V-NEXT:    bnez a6, .LBB51_9
-; CHECK-V-NEXT:  # %bb.8: # %entry
-; CHECK-V-NEXT:    mv s1, a3
-; CHECK-V-NEXT:  .LBB51_9: # %entry
+; CHECK-V-NEXT:    slt a5, s0, a6
+; CHECK-V-NEXT:    neg a5, a5
 ; CHECK-V-NEXT:    neg a4, a4
-; CHECK-V-NEXT:    slli a3, a1, 63
-; CHECK-V-NEXT:    beq a5, a1, .LBB51_11
-; CHECK-V-NEXT:  # %bb.10: # %entry
-; CHECK-V-NEXT:    srli a5, a5, 63
-; CHECK-V-NEXT:    xori a5, a5, 1
-; CHECK-V-NEXT:    and a2, a4, a2
-; CHECK-V-NEXT:    beqz a5, .LBB51_12
-; CHECK-V-NEXT:    j .LBB51_13
-; CHECK-V-NEXT:  .LBB51_11:
-; CHECK-V-NEXT:    sltu a5, a3, s1
-; CHECK-V-NEXT:    and a2, a4, a2
-; CHECK-V-NEXT:    bnez a5, .LBB51_13
-; CHECK-V-NEXT:  .LBB51_12: # %entry
+; CHECK-V-NEXT:    and a5, a5, s0
+; CHECK-V-NEXT:    blt s0, a6, .LBB51_4
+; CHECK-V-NEXT:  # %bb.3: # %entry
 ; CHECK-V-NEXT:    mv s1, a3
-; CHECK-V-NEXT:  .LBB51_13: # %entry
-; CHECK-V-NEXT:    beq a2, a1, .LBB51_15
-; CHECK-V-NEXT:  # %bb.14: # %entry
-; CHECK-V-NEXT:    srli a2, a2, 63
-; CHECK-V-NEXT:    xori a1, a2, 1
-; CHECK-V-NEXT:    beqz a1, .LBB51_16
-; CHECK-V-NEXT:    j .LBB51_17
-; CHECK-V-NEXT:  .LBB51_15:
-; CHECK-V-NEXT:    sltu a1, a3, a0
-; CHECK-V-NEXT:    bnez a1, .LBB51_17
-; CHECK-V-NEXT:  .LBB51_16: # %entry
-; CHECK-V-NEXT:    mv a0, a3
-; CHECK-V-NEXT:  .LBB51_17: # %entry
+; CHECK-V-NEXT:  .LBB51_4: # %entry
+; CHECK-V-NEXT:    slli a2, a2, 63
+; CHECK-V-NEXT:    sltu a3, a2, s1
+; CHECK-V-NEXT:    not a3, a3
+; CHECK-V-NEXT:    and a1, a4, a1
+; CHECK-V-NEXT:    blt a3, a5, .LBB51_6
+; CHECK-V-NEXT:  # %bb.5: # %entry
+; CHECK-V-NEXT:    mv s1, a2
+; CHECK-V-NEXT:  .LBB51_6: # %entry
+; CHECK-V-NEXT:    sltu a3, a2, a0
+; CHECK-V-NEXT:    not a3, a3
+; CHECK-V-NEXT:    blt a3, a1, .LBB51_8
+; CHECK-V-NEXT:  # %bb.7: # %entry
+; CHECK-V-NEXT:    mv a0, a2
+; CHECK-V-NEXT:  .LBB51_8: # %entry
 ; CHECK-V-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; CHECK-V-NEXT:    vmv.s.x v9, a0
 ; CHECK-V-NEXT:    vmv.s.x v8, s1

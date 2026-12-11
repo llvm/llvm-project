@@ -9,53 +9,38 @@
 define i1 @slt_small(i128 %x) nounwind {
 ; RV32-LABEL: slt_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 8(a0)
-; RV32-NEXT:    lw a1, 12(a0)
-; RV32-NEXT:    or a2, a2, a1
-; RV32-NEXT:    beqz a2, .LBB0_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srli a0, a1, 31
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB0_2:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    sltiu a1, a1, 2
-; RV32-NEXT:    and a0, a0, a1
+; RV32-NEXT:    sltu a1, a2, a1
+; RV32-NEXT:    sltu a1, a3, a1
+; RV32-NEXT:    slt a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: slt_small:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lw a1, 0(a0)
-; RV32ZICOND-NEXT:    lw a2, 8(a0)
-; RV32ZICOND-NEXT:    lw a3, 12(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
 ; RV32ZICOND-NEXT:    sltiu a1, a1, 2
-; RV32ZICOND-NEXT:    czero.nez a0, a1, a0
-; RV32ZICOND-NEXT:    srli a3, a3, 31
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV32ZICOND-NEXT:    czero.eqz a1, a3, a2
-; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    sltu a1, a2, a1
+; RV32ZICOND-NEXT:    sltu a1, a3, a1
+; RV32ZICOND-NEXT:    slt a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: slt_small:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB0_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    srli a0, a1, 63
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB0_2:
 ; RV64-NEXT:    sltiu a0, a0, 2
+; RV64-NEXT:    slt a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: slt_small:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    srli a2, a1, 63
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a2
+; RV64ZICOND-NEXT:    slt a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp slt i128 %x, 2
   ret i1 %r
@@ -64,69 +49,46 @@ define i1 @slt_small(i128 %x) nounwind {
 define i1 @sgt_small(i128 %x) nounwind {
 ; RV32-LABEL: sgt_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB1_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a1, a2
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    beqz a2, .LBB1_3
-; RV32-NEXT:    j .LBB1_4
-; RV32-NEXT:  .LBB1_2:
-; RV32-NEXT:    snez a1, a3
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB1_4
-; RV32-NEXT:  .LBB1_3:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    or a2, a2, a3
 ; RV32-NEXT:    sltiu a1, a1, 6
-; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    snez a2, a2
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB1_4:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    neg a1, a1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_small:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    sgtz a4, a2
-; RV32ZICOND-NEXT:    snez a5, a1
-; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    sltiu a3, a3, 6
-; RV32ZICOND-NEXT:    czero.eqz a4, a4, a2
-; RV32ZICOND-NEXT:    czero.nez a5, a5, a2
-; RV32ZICOND-NEXT:    xori a3, a3, 1
-; RV32ZICOND-NEXT:    or a4, a5, a4
-; RV32ZICOND-NEXT:    or a1, a1, a2
-; RV32ZICOND-NEXT:    or a0, a3, a0
-; RV32ZICOND-NEXT:    czero.eqz a2, a4, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    sltiu a1, a1, 6
+; RV32ZICOND-NEXT:    snez a2, a2
+; RV32ZICOND-NEXT:    xori a1, a1, 1
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    neg a1, a1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_small:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB1_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    sgtz a0, a1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB1_2:
 ; RV64-NEXT:    sltiu a0, a0, 6
-; RV64-NEXT:    xori a0, a0, 1
+; RV64-NEXT:    addi a0, a0, -1
+; RV64-NEXT:    slt a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sgt_small:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
-; RV64ZICOND-NEXT:    sgtz a2, a1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a2
+; RV64ZICOND-NEXT:    addi a0, a0, -1
+; RV64ZICOND-NEXT:    slt a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sgt i128 %x, 5
   ret i1 %r
@@ -135,15 +97,14 @@ define i1 @sgt_small(i128 %x) nounwind {
 define i1 @ult_small(i128 %x) nounwind {
 ; RV32-LABEL: ult_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 4(a0)
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    or a1, a3, a1
-; RV32-NEXT:    seqz a1, a1
-; RV32-NEXT:    sltiu a0, a0, 2
-; RV32-NEXT:    and a0, a1, a0
+; RV32-NEXT:    lw a1, 0(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    sltiu a1, a1, 2
+; RV32-NEXT:    sltu a1, a2, a1
+; RV32-NEXT:    sltu a1, a3, a1
+; RV32-NEXT:    sltu a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: ult_small:
@@ -153,22 +114,21 @@ define i1 @ult_small(i128 %x) nounwind {
 ; RV32ZICOND-NEXT:    lw a3, 8(a0)
 ; RV32ZICOND-NEXT:    lw a0, 12(a0)
 ; RV32ZICOND-NEXT:    sltiu a1, a1, 2
-; RV32ZICOND-NEXT:    or a0, a3, a0
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a2
-; RV32ZICOND-NEXT:    czero.nez a0, a1, a0
+; RV32ZICOND-NEXT:    sltu a1, a2, a1
+; RV32ZICOND-NEXT:    sltu a1, a3, a1
+; RV32ZICOND-NEXT:    sltu a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: ult_small:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    sltiu a0, a0, 2
-; RV64-NEXT:    seqz a1, a1
-; RV64-NEXT:    and a0, a1, a0
+; RV64-NEXT:    sltu a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: ult_small:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
+; RV64ZICOND-NEXT:    sltu a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp ult i128 %x, 2
   ret i1 %r
@@ -177,36 +137,29 @@ define i1 @ult_small(i128 %x) nounwind {
 define i1 @ugt_small(i128 %x) nounwind {
 ; RV32-LABEL: ugt_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lw a2, 12(a0)
+; RV32-NEXT:    lw a1, 4(a0)
+; RV32-NEXT:    lw a2, 8(a0)
+; RV32-NEXT:    lw a3, 0(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    beqz a1, .LBB3_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    snez a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB3_2:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    sltiu a1, a1, 6
+; RV32-NEXT:    or a0, a1, a0
+; RV32-NEXT:    sltiu a1, a3, 6
 ; RV32-NEXT:    snez a0, a0
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a0, a1, a0
+; RV32-NEXT:    or a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: ugt_small:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a1, 4(a0)
 ; RV32ZICOND-NEXT:    lw a2, 8(a0)
-; RV32ZICOND-NEXT:    lw a3, 12(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    or a2, a2, a3
-; RV32ZICOND-NEXT:    sltiu a1, a1, 6
+; RV32ZICOND-NEXT:    lw a3, 0(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    or a1, a1, a2
+; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    sltiu a1, a3, 6
 ; RV32ZICOND-NEXT:    snez a0, a0
 ; RV32ZICOND-NEXT:    xori a1, a1, 1
-; RV32ZICOND-NEXT:    snez a3, a2
-; RV32ZICOND-NEXT:    or a0, a1, a0
-; RV32ZICOND-NEXT:    czero.eqz a1, a3, a2
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a2
 ; RV32ZICOND-NEXT:    or a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
@@ -215,7 +168,7 @@ define i1 @ugt_small(i128 %x) nounwind {
 ; RV64-NEXT:    sltiu a0, a0, 6
 ; RV64-NEXT:    snez a1, a1
 ; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    or a0, a0, a1
+; RV64-NEXT:    or a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: ugt_small:
@@ -223,7 +176,7 @@ define i1 @ugt_small(i128 %x) nounwind {
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
 ; RV64ZICOND-NEXT:    snez a1, a1
 ; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    or a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp ugt i128 %x, 5
   ret i1 %r
@@ -233,53 +186,38 @@ define i1 @ugt_small(i128 %x) nounwind {
 define i1 @sle_small(i128 %x) nounwind {
 ; RV32-LABEL: sle_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 8(a0)
-; RV32-NEXT:    lw a1, 12(a0)
-; RV32-NEXT:    or a2, a2, a1
-; RV32-NEXT:    beqz a2, .LBB4_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srli a0, a1, 31
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB4_2:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    sltiu a1, a1, 6
-; RV32-NEXT:    and a0, a0, a1
+; RV32-NEXT:    sltu a1, a2, a1
+; RV32-NEXT:    sltu a1, a3, a1
+; RV32-NEXT:    slt a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sle_small:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lw a1, 0(a0)
-; RV32ZICOND-NEXT:    lw a2, 8(a0)
-; RV32ZICOND-NEXT:    lw a3, 12(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
 ; RV32ZICOND-NEXT:    sltiu a1, a1, 6
-; RV32ZICOND-NEXT:    czero.nez a0, a1, a0
-; RV32ZICOND-NEXT:    srli a3, a3, 31
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV32ZICOND-NEXT:    czero.eqz a1, a3, a2
-; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    sltu a1, a2, a1
+; RV32ZICOND-NEXT:    sltu a1, a3, a1
+; RV32ZICOND-NEXT:    slt a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sle_small:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB4_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    srli a0, a1, 63
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB4_2:
 ; RV64-NEXT:    sltiu a0, a0, 6
+; RV64-NEXT:    slt a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sle_small:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    srli a2, a1, 63
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
-; RV64ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a2
+; RV64ZICOND-NEXT:    slt a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sle i128 %x, 5
   ret i1 %r
@@ -288,69 +226,46 @@ define i1 @sle_small(i128 %x) nounwind {
 define i1 @sge_small(i128 %x) nounwind {
 ; RV32-LABEL: sge_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB5_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a1, a2
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    beqz a2, .LBB5_3
-; RV32-NEXT:    j .LBB5_4
-; RV32-NEXT:  .LBB5_2:
-; RV32-NEXT:    snez a1, a3
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB5_4
-; RV32-NEXT:  .LBB5_3:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    or a2, a2, a3
 ; RV32-NEXT:    sltiu a1, a1, 6
-; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    snez a2, a2
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB5_4:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    neg a1, a1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sge_small:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    sgtz a4, a2
-; RV32ZICOND-NEXT:    snez a5, a1
-; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    sltiu a3, a3, 6
-; RV32ZICOND-NEXT:    czero.eqz a4, a4, a2
-; RV32ZICOND-NEXT:    czero.nez a5, a5, a2
-; RV32ZICOND-NEXT:    xori a3, a3, 1
-; RV32ZICOND-NEXT:    or a4, a5, a4
-; RV32ZICOND-NEXT:    or a1, a1, a2
-; RV32ZICOND-NEXT:    or a0, a3, a0
-; RV32ZICOND-NEXT:    czero.eqz a2, a4, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    sltiu a1, a1, 6
+; RV32ZICOND-NEXT:    snez a2, a2
+; RV32ZICOND-NEXT:    xori a1, a1, 1
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    neg a1, a1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sge_small:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB5_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    sgtz a0, a1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB5_2:
 ; RV64-NEXT:    sltiu a0, a0, 6
-; RV64-NEXT:    xori a0, a0, 1
+; RV64-NEXT:    addi a0, a0, -1
+; RV64-NEXT:    slt a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sge_small:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
-; RV64ZICOND-NEXT:    sgtz a2, a1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a2
+; RV64ZICOND-NEXT:    addi a0, a0, -1
+; RV64ZICOND-NEXT:    slt a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sge i128 %x, 6
   ret i1 %r
@@ -359,15 +274,14 @@ define i1 @sge_small(i128 %x) nounwind {
 define i1 @ule_small(i128 %x) nounwind {
 ; RV32-LABEL: ule_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 4(a0)
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    or a1, a3, a1
-; RV32-NEXT:    seqz a1, a1
-; RV32-NEXT:    sltiu a0, a0, 6
-; RV32-NEXT:    and a0, a1, a0
+; RV32-NEXT:    lw a1, 0(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    sltiu a1, a1, 6
+; RV32-NEXT:    sltu a1, a2, a1
+; RV32-NEXT:    sltu a1, a3, a1
+; RV32-NEXT:    sltu a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: ule_small:
@@ -377,22 +291,21 @@ define i1 @ule_small(i128 %x) nounwind {
 ; RV32ZICOND-NEXT:    lw a3, 8(a0)
 ; RV32ZICOND-NEXT:    lw a0, 12(a0)
 ; RV32ZICOND-NEXT:    sltiu a1, a1, 6
-; RV32ZICOND-NEXT:    or a0, a3, a0
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a2
-; RV32ZICOND-NEXT:    czero.nez a0, a1, a0
+; RV32ZICOND-NEXT:    sltu a1, a2, a1
+; RV32ZICOND-NEXT:    sltu a1, a3, a1
+; RV32ZICOND-NEXT:    sltu a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: ule_small:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    sltiu a0, a0, 6
-; RV64-NEXT:    seqz a1, a1
-; RV64-NEXT:    and a0, a1, a0
+; RV64-NEXT:    sltu a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: ule_small:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
+; RV64ZICOND-NEXT:    sltu a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp ule i128 %x, 5
   ret i1 %r
@@ -401,36 +314,29 @@ define i1 @ule_small(i128 %x) nounwind {
 define i1 @uge_small(i128 %x) nounwind {
 ; RV32-LABEL: uge_small:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lw a2, 12(a0)
+; RV32-NEXT:    lw a1, 4(a0)
+; RV32-NEXT:    lw a2, 8(a0)
+; RV32-NEXT:    lw a3, 0(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    beqz a1, .LBB7_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    snez a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB7_2:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    sltiu a1, a1, 6
+; RV32-NEXT:    or a0, a1, a0
+; RV32-NEXT:    sltiu a1, a3, 6
 ; RV32-NEXT:    snez a0, a0
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a0, a1, a0
+; RV32-NEXT:    or a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: uge_small:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a1, 4(a0)
 ; RV32ZICOND-NEXT:    lw a2, 8(a0)
-; RV32ZICOND-NEXT:    lw a3, 12(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    or a2, a2, a3
-; RV32ZICOND-NEXT:    sltiu a1, a1, 6
+; RV32ZICOND-NEXT:    lw a3, 0(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    or a1, a1, a2
+; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    sltiu a1, a3, 6
 ; RV32ZICOND-NEXT:    snez a0, a0
 ; RV32ZICOND-NEXT:    xori a1, a1, 1
-; RV32ZICOND-NEXT:    snez a3, a2
-; RV32ZICOND-NEXT:    or a0, a1, a0
-; RV32ZICOND-NEXT:    czero.eqz a1, a3, a2
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a2
 ; RV32ZICOND-NEXT:    or a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
@@ -439,7 +345,7 @@ define i1 @uge_small(i128 %x) nounwind {
 ; RV64-NEXT:    sltiu a0, a0, 6
 ; RV64-NEXT:    snez a1, a1
 ; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    or a0, a0, a1
+; RV64-NEXT:    or a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: uge_small:
@@ -447,7 +353,7 @@ define i1 @uge_small(i128 %x) nounwind {
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
 ; RV64ZICOND-NEXT:    snez a1, a1
 ; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    or a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp uge i128 %x, 6
   ret i1 %r
@@ -457,66 +363,42 @@ define i1 @uge_small(i128 %x) nounwind {
 define i1 @slt_high(i128 %x) nounwind {
 ; RV32-LABEL: slt_high:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB8_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srli a1, a2, 31
-; RV32-NEXT:    j .LBB8_3
-; RV32-NEXT:  .LBB8_2:
-; RV32-NEXT:    sltiu a1, a3, 5
-; RV32-NEXT:  .LBB8_3:
-; RV32-NEXT:    xori a3, a3, 5
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB8_5
-; RV32-NEXT:  # %bb.4:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    sltiu a1, a1, 2
-; RV32-NEXT:    and a1, a0, a1
-; RV32-NEXT:  .LBB8_5:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    sltu a1, a2, a1
+; RV32-NEXT:    addi a1, a1, 5
+; RV32-NEXT:    sltu a1, a3, a1
+; RV32-NEXT:    slt a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: slt_high:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    xori a4, a1, 5
-; RV32ZICOND-NEXT:    srli a5, a2, 31
-; RV32ZICOND-NEXT:    sltiu a1, a1, 5
-; RV32ZICOND-NEXT:    or a4, a4, a2
-; RV32ZICOND-NEXT:    czero.eqz a5, a5, a2
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a2
-; RV32ZICOND-NEXT:    sltiu a2, a3, 2
-; RV32ZICOND-NEXT:    czero.nez a0, a2, a0
-; RV32ZICOND-NEXT:    or a1, a1, a5
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a4
-; RV32ZICOND-NEXT:    czero.eqz a1, a1, a4
-; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    sltiu a1, a1, 2
+; RV32ZICOND-NEXT:    sltu a1, a2, a1
+; RV32ZICOND-NEXT:    addi a1, a1, 5
+; RV32ZICOND-NEXT:    sltu a1, a3, a1
+; RV32ZICOND-NEXT:    slt a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: slt_high:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a2, 5
-; RV64-NEXT:    beq a1, a2, .LBB8_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    slti a0, a1, 5
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB8_2:
 ; RV64-NEXT:    sltiu a0, a0, 2
+; RV64-NEXT:    addi a0, a0, 5
+; RV64-NEXT:    slt a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: slt_high:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a2, a1, -5
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV64ZICOND-NEXT:    slti a1, a1, 5
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    addi a0, a0, 5
+; RV64ZICOND-NEXT:    slt a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp slt i128 %x, 92233720368547758082
   ret i1 %r
@@ -525,75 +407,48 @@ define i1 @slt_high(i128 %x) nounwind {
 define i1 @sgt_high(i128 %x) nounwind {
 ; RV32-LABEL: sgt_high:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB9_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a1, a2
-; RV32-NEXT:    j .LBB9_3
-; RV32-NEXT:  .LBB9_2:
-; RV32-NEXT:    sltiu a1, a3, 6
-; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:  .LBB9_3:
-; RV32-NEXT:    xori a3, a3, 5
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB9_5
-; RV32-NEXT:  # %bb.4:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    sltiu a1, a1, 3
-; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    snez a2, a2
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB9_5:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    xori a1, a1, 5
+; RV32-NEXT:    sltu a1, a1, a3
+; RV32-NEXT:    neg a1, a1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_high:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 4(a0)
-; RV32ZICOND-NEXT:    lw a0, 0(a0)
-; RV32ZICOND-NEXT:    sgtz a4, a2
-; RV32ZICOND-NEXT:    sltiu a5, a1, 6
+; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    sltiu a1, a1, 3
+; RV32ZICOND-NEXT:    snez a2, a2
+; RV32ZICOND-NEXT:    xori a1, a1, 1
+; RV32ZICOND-NEXT:    or a1, a2, a1
 ; RV32ZICOND-NEXT:    xori a1, a1, 5
-; RV32ZICOND-NEXT:    snez a3, a3
-; RV32ZICOND-NEXT:    sltiu a0, a0, 3
-; RV32ZICOND-NEXT:    xori a5, a5, 1
-; RV32ZICOND-NEXT:    czero.eqz a4, a4, a2
-; RV32ZICOND-NEXT:    czero.nez a5, a5, a2
-; RV32ZICOND-NEXT:    xori a0, a0, 1
-; RV32ZICOND-NEXT:    or a4, a5, a4
-; RV32ZICOND-NEXT:    or a1, a1, a2
-; RV32ZICOND-NEXT:    or a0, a0, a3
-; RV32ZICOND-NEXT:    czero.eqz a2, a4, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    sltu a1, a1, a3
+; RV32ZICOND-NEXT:    neg a1, a1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_high:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a2, 5
-; RV64-NEXT:    beq a1, a2, .LBB9_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    slti a0, a1, 6
-; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB9_2:
 ; RV64-NEXT:    sltiu a0, a0, 3
-; RV64-NEXT:    xori a0, a0, 1
+; RV64-NEXT:    addiw a0, a0, 4
+; RV64-NEXT:    slt a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sgt_high:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a2, a1, -5
-; RV64ZICOND-NEXT:    slti a1, a1, 6
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 3
-; RV64ZICOND-NEXT:    czero.eqz a1, a1, a2
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV64ZICOND-NEXT:    or a0, a0, a1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
+; RV64ZICOND-NEXT:    addiw a0, a0, 4
+; RV64ZICOND-NEXT:    slt a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sgt i128 %x, 92233720368547758082
   ret i1 %r
@@ -602,69 +457,48 @@ define i1 @sgt_high(i128 %x) nounwind {
 define i1 @uge_high(i128 %x) nounwind {
 ; RV32-LABEL: uge_high:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 8(a0)
-; RV32-NEXT:    lw a1, 12(a0)
-; RV32-NEXT:    xori a3, a2, 5
-; RV32-NEXT:    or a3, a3, a1
-; RV32-NEXT:    beqz a3, .LBB10_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sltiu a0, a2, 6
-; RV32-NEXT:    snez a1, a1
-; RV32-NEXT:    xori a0, a0, 1
-; RV32-NEXT:    or a0, a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB10_2:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    sltiu a1, a1, 2
-; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    snez a2, a2
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a0, a1, a0
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    xori a1, a1, 5
+; RV32-NEXT:    sltu a1, a1, a3
+; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    or a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: uge_high:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    xori a4, a1, 5
-; RV32ZICOND-NEXT:    or a4, a4, a2
+; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    sltiu a1, a1, 2
 ; RV32ZICOND-NEXT:    snez a2, a2
-; RV32ZICOND-NEXT:    sltiu a1, a1, 6
-; RV32ZICOND-NEXT:    sltiu a3, a3, 2
 ; RV32ZICOND-NEXT:    xori a1, a1, 1
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    xori a1, a1, 5
+; RV32ZICOND-NEXT:    sltu a1, a1, a3
 ; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    xori a3, a3, 1
-; RV32ZICOND-NEXT:    or a1, a1, a2
-; RV32ZICOND-NEXT:    or a0, a3, a0
-; RV32ZICOND-NEXT:    czero.eqz a1, a1, a4
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a4
 ; RV32ZICOND-NEXT:    or a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: uge_high:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a2, 5
-; RV64-NEXT:    beq a1, a2, .LBB10_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    sltiu a0, a1, 6
-; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB10_2:
 ; RV64-NEXT:    sltiu a0, a0, 2
-; RV64-NEXT:    xori a0, a0, 1
+; RV64-NEXT:    addiw a0, a0, 4
+; RV64-NEXT:    sltu a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: uge_high:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a2, a1, -5
-; RV64ZICOND-NEXT:    sltiu a1, a1, 6
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    czero.eqz a1, a1, a2
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV64ZICOND-NEXT:    or a0, a0, a1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
+; RV64ZICOND-NEXT:    addiw a0, a0, 4
+; RV64ZICOND-NEXT:    sltu a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp uge i128 %x, 92233720368547758082
   ret i1 %r
@@ -674,68 +508,44 @@ define i1 @uge_high(i128 %x) nounwind {
 define i1 @slt_negative(i128 %x) nounwind {
 ; RV32-LABEL: slt_negative:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    li a4, -1
-; RV32-NEXT:    beq a2, a4, .LBB11_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    slti a1, a2, -1
-; RV32-NEXT:    and a2, a3, a2
-; RV32-NEXT:    beq a2, a4, .LBB11_3
-; RV32-NEXT:    j .LBB11_4
-; RV32-NEXT:  .LBB11_2:
-; RV32-NEXT:    sltiu a1, a3, -1
-; RV32-NEXT:    and a2, a3, a2
-; RV32-NEXT:    bne a2, a4, .LBB11_4
-; RV32-NEXT:  .LBB11_3:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    sltiu a0, a0, -1
-; RV32-NEXT:    sltiu a1, a1, -3
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB11_4:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    lw a1, 4(a0)
+; RV32-NEXT:    lw a2, 8(a0)
+; RV32-NEXT:    lw a3, 0(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    and a1, a1, a2
+; RV32-NEXT:    sltiu a1, a1, -1
+; RV32-NEXT:    sltiu a2, a3, -3
+; RV32-NEXT:    or a1, a1, a2
+; RV32-NEXT:    addi a1, a1, -1
+; RV32-NEXT:    slt a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: slt_negative:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 4(a0)
-; RV32ZICOND-NEXT:    lw a0, 0(a0)
-; RV32ZICOND-NEXT:    addi a4, a2, 1
-; RV32ZICOND-NEXT:    sltiu a5, a1, -1
+; RV32ZICOND-NEXT:    lw a1, 4(a0)
+; RV32ZICOND-NEXT:    lw a2, 8(a0)
+; RV32ZICOND-NEXT:    lw a3, 0(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
 ; RV32ZICOND-NEXT:    and a1, a1, a2
-; RV32ZICOND-NEXT:    slti a2, a2, -1
-; RV32ZICOND-NEXT:    sltiu a3, a3, -1
-; RV32ZICOND-NEXT:    czero.nez a4, a5, a4
-; RV32ZICOND-NEXT:    sltiu a0, a0, -3
-; RV32ZICOND-NEXT:    or a2, a4, a2
-; RV32ZICOND-NEXT:    addi a1, a1, 1
-; RV32ZICOND-NEXT:    or a0, a0, a3
-; RV32ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    sltiu a1, a1, -1
+; RV32ZICOND-NEXT:    sltiu a2, a3, -3
+; RV32ZICOND-NEXT:    or a1, a1, a2
+; RV32ZICOND-NEXT:    addi a1, a1, -1
+; RV32ZICOND-NEXT:    slt a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: slt_negative:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a2, -1
-; RV64-NEXT:    beq a1, a2, .LBB11_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    slti a0, a1, -1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB11_2:
 ; RV64-NEXT:    sltiu a0, a0, -3
+; RV64-NEXT:    addi a0, a0, -1
+; RV64-NEXT:    slt a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: slt_negative:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a2, a1, 1
 ; RV64ZICOND-NEXT:    sltiu a0, a0, -3
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV64ZICOND-NEXT:    slti a1, a1, -1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    addi a0, a0, -1
+; RV64ZICOND-NEXT:    slt a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp slt i128 %x, -3
   ret i1 %r
@@ -744,23 +554,17 @@ define i1 @slt_negative(i128 %x) nounwind {
 define i1 @sgt_negative(i128 %x) nounwind {
 ; RV32-LABEL: sgt_negative:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, -1
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    lw a1, 12(a0)
-; RV32-NEXT:    and a3, a3, a1
-; RV32-NEXT:    beq a3, a2, .LBB12_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srli a1, a1, 31
-; RV32-NEXT:    xori a0, a1, 1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB12_2:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    addi a0, a0, 1
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
 ; RV32-NEXT:    sltiu a1, a1, -2
-; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    addi a1, a1, -2
+; RV32-NEXT:    sltu a1, a1, a2
 ; RV32-NEXT:    not a1, a1
-; RV32-NEXT:    and a0, a0, a1
+; RV32-NEXT:    sltu a1, a1, a3
+; RV32-NEXT:    not a1, a1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_negative:
@@ -769,41 +573,27 @@ define i1 @sgt_negative(i128 %x) nounwind {
 ; RV32ZICOND-NEXT:    lw a2, 4(a0)
 ; RV32ZICOND-NEXT:    lw a3, 8(a0)
 ; RV32ZICOND-NEXT:    lw a0, 12(a0)
-; RV32ZICOND-NEXT:    addi a2, a2, 1
 ; RV32ZICOND-NEXT:    sltiu a1, a1, -2
-; RV32ZICOND-NEXT:    and a3, a3, a0
-; RV32ZICOND-NEXT:    xori a1, a1, 1
-; RV32ZICOND-NEXT:    srli a0, a0, 31
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a2
-; RV32ZICOND-NEXT:    addi a3, a3, 1
-; RV32ZICOND-NEXT:    xori a0, a0, 1
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a3
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a3
-; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    addi a1, a1, -2
+; RV32ZICOND-NEXT:    sltu a1, a1, a2
+; RV32ZICOND-NEXT:    not a1, a1
+; RV32ZICOND-NEXT:    sltu a1, a1, a3
+; RV32ZICOND-NEXT:    not a1, a1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_negative:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a2, -1
-; RV64-NEXT:    beq a1, a2, .LBB12_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    srli a1, a1, 63
-; RV64-NEXT:    xori a0, a1, 1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB12_2:
-; RV64-NEXT:    sltiu a1, a0, -2
-; RV64-NEXT:    xori a0, a1, 1
+; RV64-NEXT:    sltiu a0, a0, -2
+; RV64-NEXT:    addiw a0, a0, -2
+; RV64-NEXT:    slt a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sgt_negative:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    addi a2, a1, 1
-; RV64ZICOND-NEXT:    srli a1, a1, 63
 ; RV64ZICOND-NEXT:    sltiu a0, a0, -2
-; RV64ZICOND-NEXT:    czero.eqz a1, a1, a2
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV64ZICOND-NEXT:    or a0, a0, a1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
+; RV64ZICOND-NEXT:    addiw a0, a0, -2
+; RV64ZICOND-NEXT:    slt a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sgt i128 %x, -3
   ret i1 %r
@@ -813,32 +603,20 @@ define i1 @sgt_negative(i128 %x) nounwind {
 define i1 @sgt_carry(i128 %x) nounwind {
 ; RV32-LABEL: sgt_carry:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 12(a0)
-; RV32-NEXT:    lw a0, 8(a0)
-; RV32-NEXT:    beqz a1, .LBB13_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a2, a1
-; RV32-NEXT:    j .LBB13_3
-; RV32-NEXT:  .LBB13_2:
-; RV32-NEXT:    snez a2, a0
-; RV32-NEXT:  .LBB13_3:
-; RV32-NEXT:    or a0, a0, a1
-; RV32-NEXT:    seqz a0, a0
-; RV32-NEXT:    addi a0, a0, -1
-; RV32-NEXT:    and a0, a0, a2
+; RV32-NEXT:    lw a1, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    seqz a1, a1
+; RV32-NEXT:    addi a1, a1, -1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_carry:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lw a1, 8(a0)
 ; RV32ZICOND-NEXT:    lw a0, 12(a0)
-; RV32ZICOND-NEXT:    sgtz a2, a0
-; RV32ZICOND-NEXT:    snez a3, a1
-; RV32ZICOND-NEXT:    czero.eqz a2, a2, a0
-; RV32ZICOND-NEXT:    czero.nez a3, a3, a0
-; RV32ZICOND-NEXT:    or a2, a3, a2
-; RV32ZICOND-NEXT:    or a0, a1, a0
-; RV32ZICOND-NEXT:    czero.eqz a0, a2, a0
+; RV32ZICOND-NEXT:    seqz a1, a1
+; RV32ZICOND-NEXT:    addi a1, a1, -1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_carry:
@@ -858,21 +636,14 @@ define i1 @sgt_carry(i128 %x) nounwind {
 define i1 @slt_i64(i64 %x) nounwind {
 ; RV32-LABEL: slt_i64:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    beqz a1, .LBB14_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srli a0, a1, 31
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB14_2:
 ; RV32-NEXT:    sltiu a0, a0, 2
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: slt_i64:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    srli a2, a1, 31
 ; RV32ZICOND-NEXT:    sltiu a0, a0, 2
-; RV32ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: slt_i64:
@@ -891,23 +662,16 @@ define i1 @slt_i64(i64 %x) nounwind {
 define i1 @sgt_i64(i64 %x) nounwind {
 ; RV32-LABEL: sgt_i64:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    beqz a1, .LBB15_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB15_2:
 ; RV32-NEXT:    sltiu a0, a0, 6
-; RV32-NEXT:    xori a0, a0, 1
+; RV32-NEXT:    addi a0, a0, -1
+; RV32-NEXT:    slt a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_i64:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    sltiu a0, a0, 6
-; RV32ZICOND-NEXT:    sgtz a2, a1
-; RV32ZICOND-NEXT:    xori a0, a0, 1
-; RV32ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    addi a0, a0, -1
+; RV32ZICOND-NEXT:    slt a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_i64:
@@ -929,43 +693,32 @@ define i1 @sgt_i64(i64 %x) nounwind {
 define i64 @select_slt(i128 %x, i64 %a, i64 %b) nounwind {
 ; RV32-LABEL: select_slt:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    mv a5, a0
-; RV32-NEXT:    lw a0, 8(a0)
-; RV32-NEXT:    lw a6, 12(a5)
-; RV32-NEXT:    or a7, a0, a6
+; RV32-NEXT:    lw a5, 0(a0)
+; RV32-NEXT:    lw a6, 4(a0)
+; RV32-NEXT:    lw a7, 8(a0)
+; RV32-NEXT:    lw t0, 12(a0)
+; RV32-NEXT:    sltiu a0, a5, 2
+; RV32-NEXT:    sltu a0, a6, a0
+; RV32-NEXT:    sltu a5, a7, a0
 ; RV32-NEXT:    mv a0, a1
-; RV32-NEXT:    beqz a7, .LBB16_2
+; RV32-NEXT:    blt t0, a5, .LBB16_2
 ; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srli a1, a6, 31
-; RV32-NEXT:    beqz a1, .LBB16_3
-; RV32-NEXT:    j .LBB16_4
-; RV32-NEXT:  .LBB16_2:
-; RV32-NEXT:    lw a1, 0(a5)
-; RV32-NEXT:    lw a5, 4(a5)
-; RV32-NEXT:    seqz a5, a5
-; RV32-NEXT:    sltiu a1, a1, 2
-; RV32-NEXT:    and a1, a5, a1
-; RV32-NEXT:    bnez a1, .LBB16_4
-; RV32-NEXT:  .LBB16_3:
 ; RV32-NEXT:    mv a0, a3
 ; RV32-NEXT:    mv a2, a4
-; RV32-NEXT:  .LBB16_4:
+; RV32-NEXT:  .LBB16_2:
 ; RV32-NEXT:    mv a1, a2
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: select_slt:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lw a5, 0(a0)
-; RV32ZICOND-NEXT:    lw a6, 8(a0)
-; RV32ZICOND-NEXT:    lw a7, 12(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    or a6, a6, a7
+; RV32ZICOND-NEXT:    lw a6, 4(a0)
+; RV32ZICOND-NEXT:    lw a7, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
 ; RV32ZICOND-NEXT:    sltiu a5, a5, 2
-; RV32ZICOND-NEXT:    srli a7, a7, 31
-; RV32ZICOND-NEXT:    czero.nez a0, a5, a0
-; RV32ZICOND-NEXT:    czero.eqz a5, a7, a6
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a6
-; RV32ZICOND-NEXT:    or a0, a0, a5
+; RV32ZICOND-NEXT:    sltu a5, a6, a5
+; RV32ZICOND-NEXT:    sltu a5, a7, a5
+; RV32ZICOND-NEXT:    slt a0, a0, a5
 ; RV32ZICOND-NEXT:    czero.nez a3, a3, a0
 ; RV32ZICOND-NEXT:    czero.eqz a1, a1, a0
 ; RV32ZICOND-NEXT:    czero.nez a4, a4, a0
@@ -976,27 +729,18 @@ define i64 @select_slt(i128 %x, i64 %a, i64 %b) nounwind {
 ;
 ; RV64-LABEL: select_slt:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB16_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    srli a1, a1, 63
-; RV64-NEXT:    beqz a1, .LBB16_3
-; RV64-NEXT:    j .LBB16_4
-; RV64-NEXT:  .LBB16_2:
-; RV64-NEXT:    sltiu a1, a0, 2
-; RV64-NEXT:    bnez a1, .LBB16_4
-; RV64-NEXT:  .LBB16_3:
-; RV64-NEXT:    mv a2, a3
-; RV64-NEXT:  .LBB16_4:
+; RV64-NEXT:    sltiu a4, a0, 2
 ; RV64-NEXT:    mv a0, a2
+; RV64-NEXT:    blt a1, a4, .LBB16_2
+; RV64-NEXT:  # %bb.1:
+; RV64-NEXT:    mv a0, a3
+; RV64-NEXT:  .LBB16_2:
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: select_slt:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    srli a4, a1, 63
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    czero.eqz a4, a4, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a4
+; RV64ZICOND-NEXT:    slt a0, a1, a0
 ; RV64ZICOND-NEXT:    czero.nez a1, a3, a0
 ; RV64ZICOND-NEXT:    czero.eqz a0, a2, a0
 ; RV64ZICOND-NEXT:    or a0, a0, a1
@@ -1011,52 +755,35 @@ declare void @g()
 define void @branch_slt(i128 %x) nounwind {
 ; RV32-LABEL: branch_slt:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB17_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a1, a2
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    beqz a2, .LBB17_3
-; RV32-NEXT:    j .LBB17_4
-; RV32-NEXT:  .LBB17_2:
-; RV32-NEXT:    snez a1, a3
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB17_4
-; RV32-NEXT:  .LBB17_3:
 ; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    or a2, a2, a3
 ; RV32-NEXT:    sltiu a1, a1, 2
-; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    snez a2, a2
 ; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB17_4:
-; RV32-NEXT:    bnez a1, .LBB17_6
-; RV32-NEXT:  # %bb.5: # %t
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    neg a1, a1
+; RV32-NEXT:    blt a1, a0, .LBB17_2
+; RV32-NEXT:  # %bb.1: # %t
 ; RV32-NEXT:    tail g
-; RV32-NEXT:  .LBB17_6: # %f
+; RV32-NEXT:  .LBB17_2: # %f
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: branch_slt:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    lw a1, 8(a0)
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
-; RV32ZICOND-NEXT:    lw a3, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    sgtz a4, a2
-; RV32ZICOND-NEXT:    snez a5, a1
-; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    sltiu a3, a3, 2
-; RV32ZICOND-NEXT:    czero.eqz a4, a4, a2
-; RV32ZICOND-NEXT:    czero.nez a5, a5, a2
-; RV32ZICOND-NEXT:    xori a3, a3, 1
-; RV32ZICOND-NEXT:    or a4, a5, a4
-; RV32ZICOND-NEXT:    or a1, a1, a2
-; RV32ZICOND-NEXT:    or a0, a3, a0
-; RV32ZICOND-NEXT:    czero.eqz a2, a4, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
-; RV32ZICOND-NEXT:    bnez a0, .LBB17_2
+; RV32ZICOND-NEXT:    lw a1, 0(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    sltiu a1, a1, 2
+; RV32ZICOND-NEXT:    snez a2, a2
+; RV32ZICOND-NEXT:    xori a1, a1, 1
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    neg a1, a1
+; RV32ZICOND-NEXT:    blt a1, a0, .LBB17_2
 ; RV32ZICOND-NEXT:  # %bb.1: # %t
 ; RV32ZICOND-NEXT:    tail g
 ; RV32ZICOND-NEXT:  .LBB17_2: # %f
@@ -1064,28 +791,19 @@ define void @branch_slt(i128 %x) nounwind {
 ;
 ; RV64-LABEL: branch_slt:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB17_3
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    sgtz a0, a1
-; RV64-NEXT:    beqz a0, .LBB17_4
+; RV64-NEXT:    sltiu a0, a0, 2
+; RV64-NEXT:    addi a0, a0, -1
+; RV64-NEXT:    blt a0, a1, .LBB17_2
+; RV64-NEXT:  # %bb.1: # %t
+; RV64-NEXT:    tail g
 ; RV64-NEXT:  .LBB17_2: # %f
 ; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB17_3:
-; RV64-NEXT:    sltiu a0, a0, 2
-; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    bnez a0, .LBB17_2
-; RV64-NEXT:  .LBB17_4: # %t
-; RV64-NEXT:    tail g
 ;
 ; RV64ZICOND-LABEL: branch_slt:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    sgtz a2, a1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    czero.eqz a2, a2, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a2
-; RV64ZICOND-NEXT:    bnez a0, .LBB17_2
+; RV64ZICOND-NEXT:    addi a0, a0, -1
+; RV64ZICOND-NEXT:    blt a0, a1, .LBB17_2
 ; RV64ZICOND-NEXT:  # %bb.1: # %t
 ; RV64ZICOND-NEXT:    tail g
 ; RV64ZICOND-NEXT:  .LBB17_2: # %f
@@ -1230,20 +948,16 @@ define i1 @slt_max_high(i128 %x) nounwind {
 ; RV32-NEXT:    lui a1, 524288
 ; RV32-NEXT:    lw a2, 8(a0)
 ; RV32-NEXT:    lw a3, 12(a0)
+; RV32-NEXT:    lw a4, 0(a0)
+; RV32-NEXT:    lw a0, 4(a0)
 ; RV32-NEXT:    addi a1, a1, -1
 ; RV32-NEXT:    xor a1, a3, a1
 ; RV32-NEXT:    not a2, a2
+; RV32-NEXT:    sltiu a3, a4, 2
 ; RV32-NEXT:    or a1, a2, a1
-; RV32-NEXT:    beqz a1, .LBB20_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    snez a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB20_2:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    seqz a0, a0
-; RV32-NEXT:    sltiu a1, a1, 2
-; RV32-NEXT:    and a0, a0, a1
+; RV32-NEXT:    sltu a0, a0, a3
+; RV32-NEXT:    snez a1, a1
+; RV32-NEXT:    or a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: slt_max_high:
@@ -1258,11 +972,9 @@ define i1 @slt_max_high(i128 %x) nounwind {
 ; RV32ZICOND-NEXT:    not a2, a2
 ; RV32ZICOND-NEXT:    sltiu a3, a4, 2
 ; RV32ZICOND-NEXT:    or a1, a2, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a3, a0
-; RV32ZICOND-NEXT:    snez a2, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    czero.eqz a1, a2, a1
-; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    sltu a0, a0, a3
+; RV32ZICOND-NEXT:    snez a1, a1
+; RV32ZICOND-NEXT:    or a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: slt_max_high:
@@ -1272,7 +984,7 @@ define i1 @slt_max_high(i128 %x) nounwind {
 ; RV64-NEXT:    xor a1, a1, a2
 ; RV64-NEXT:    snez a1, a1
 ; RV64-NEXT:    sltiu a0, a0, 2
-; RV64-NEXT:    or a0, a0, a1
+; RV64-NEXT:    or a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: slt_max_high:
@@ -1282,7 +994,7 @@ define i1 @slt_max_high(i128 %x) nounwind {
 ; RV64ZICOND-NEXT:    xor a1, a1, a2
 ; RV64ZICOND-NEXT:    snez a1, a1
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 2
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    or a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp slt i128 %x, 170141183460469231713240559642174554114
   ret i1 %r
@@ -1292,41 +1004,34 @@ define i1 @slt_max_high(i128 %x) nounwind {
 define i1 @sge_min_high(i128 %x) nounwind {
 ; RV32-LABEL: sge_min_high:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 12(a0)
-; RV32-NEXT:    lw a2, 8(a0)
-; RV32-NEXT:    lui a3, 524288
-; RV32-NEXT:    xor a1, a1, a3
+; RV32-NEXT:    lui a1, 524288
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a4, 12(a0)
+; RV32-NEXT:    lw a0, 0(a0)
+; RV32-NEXT:    xor a1, a4, a1
+; RV32-NEXT:    or a2, a2, a3
 ; RV32-NEXT:    or a1, a2, a1
-; RV32-NEXT:    beqz a1, .LBB21_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    snez a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB21_2:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    sltiu a1, a1, 7
-; RV32-NEXT:    snez a0, a0
-; RV32-NEXT:    xori a1, a1, 1
+; RV32-NEXT:    sltiu a0, a0, 7
+; RV32-NEXT:    snez a1, a1
+; RV32-NEXT:    xori a0, a0, 1
 ; RV32-NEXT:    or a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sge_min_high:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lui a1, 524288
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
 ; RV32ZICOND-NEXT:    lw a3, 8(a0)
-; RV32ZICOND-NEXT:    lw a4, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    xor a1, a2, a1
-; RV32ZICOND-NEXT:    sltiu a2, a4, 7
-; RV32ZICOND-NEXT:    or a1, a3, a1
-; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    xori a2, a2, 1
-; RV32ZICOND-NEXT:    snez a3, a1
-; RV32ZICOND-NEXT:    or a0, a2, a0
-; RV32ZICOND-NEXT:    czero.eqz a2, a3, a1
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV32ZICOND-NEXT:    or a0, a0, a2
+; RV32ZICOND-NEXT:    lw a4, 12(a0)
+; RV32ZICOND-NEXT:    lw a0, 0(a0)
+; RV32ZICOND-NEXT:    xor a1, a4, a1
+; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    sltiu a0, a0, 7
+; RV32ZICOND-NEXT:    snez a1, a1
+; RV32ZICOND-NEXT:    xori a0, a0, 1
+; RV32ZICOND-NEXT:    or a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sge_min_high:
@@ -1337,7 +1042,7 @@ define i1 @sge_min_high(i128 %x) nounwind {
 ; RV64-NEXT:    sltiu a0, a0, 7
 ; RV64-NEXT:    snez a1, a1
 ; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    or a0, a0, a1
+; RV64-NEXT:    or a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sge_min_high:
@@ -1348,7 +1053,7 @@ define i1 @sge_min_high(i128 %x) nounwind {
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 7
 ; RV64ZICOND-NEXT:    snez a1, a1
 ; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    or a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sge i128 %x, -170141183460469231731687303715884105721
   ret i1 %r
@@ -1362,14 +1067,14 @@ define i1 @ugt_max_high(i128 %x) nounwind {
 ; RV32-NEXT:    lw a2, 4(a0)
 ; RV32-NEXT:    lw a3, 8(a0)
 ; RV32-NEXT:    lw a0, 12(a0)
-; RV32-NEXT:    snez a2, a2
 ; RV32-NEXT:    sltiu a1, a1, 6
-; RV32-NEXT:    and a0, a3, a0
+; RV32-NEXT:    snez a2, a2
+; RV32-NEXT:    xori a1, a1, 1
+; RV32-NEXT:    or a1, a2, a1
 ; RV32-NEXT:    not a1, a1
-; RV32-NEXT:    addi a0, a0, 1
-; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    seqz a0, a0
-; RV32-NEXT:    and a0, a0, a1
+; RV32-NEXT:    sltu a1, a1, a3
+; RV32-NEXT:    not a1, a1
+; RV32-NEXT:    sltu a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: ugt_max_high:
@@ -1378,30 +1083,28 @@ define i1 @ugt_max_high(i128 %x) nounwind {
 ; RV32ZICOND-NEXT:    lw a2, 4(a0)
 ; RV32ZICOND-NEXT:    lw a3, 8(a0)
 ; RV32ZICOND-NEXT:    lw a0, 12(a0)
-; RV32ZICOND-NEXT:    snez a2, a2
 ; RV32ZICOND-NEXT:    sltiu a1, a1, 6
+; RV32ZICOND-NEXT:    snez a2, a2
 ; RV32ZICOND-NEXT:    xori a1, a1, 1
-; RV32ZICOND-NEXT:    and a0, a3, a0
-; RV32ZICOND-NEXT:    or a1, a1, a2
-; RV32ZICOND-NEXT:    addi a0, a0, 1
-; RV32ZICOND-NEXT:    czero.nez a0, a1, a0
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    not a1, a1
+; RV32ZICOND-NEXT:    sltu a1, a1, a3
+; RV32ZICOND-NEXT:    not a1, a1
+; RV32ZICOND-NEXT:    sltu a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: ugt_max_high:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    sltiu a0, a0, 6
-; RV64-NEXT:    addi a1, a1, 1
-; RV64-NEXT:    not a0, a0
-; RV64-NEXT:    seqz a1, a1
-; RV64-NEXT:    and a0, a1, a0
+; RV64-NEXT:    addiw a0, a0, -2
+; RV64-NEXT:    sltu a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: ugt_max_high:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    sltiu a0, a0, 6
-; RV64ZICOND-NEXT:    addi a1, a1, 1
-; RV64ZICOND-NEXT:    xori a0, a0, 1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
+; RV64ZICOND-NEXT:    addiw a0, a0, -2
+; RV64ZICOND-NEXT:    sltu a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp ugt i128 %x, -18446744073709551611
   ret i1 %r
@@ -1412,120 +1115,74 @@ define i1 @ugt_max_high(i128 %x) nounwind {
 define i1 @ult_i256(i256 %x) nounwind {
 ; RV32-LABEL: ult_i256:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 24(a0)
-; RV32-NEXT:    lw a2, 28(a0)
+; RV32-NEXT:    lw a1, 0(a0)
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 16(a0)
 ; RV32-NEXT:    lw a4, 20(a0)
-; RV32-NEXT:    lw a5, 16(a0)
-; RV32-NEXT:    xori a3, a1, 7
-; RV32-NEXT:    or a6, a3, a2
-; RV32-NEXT:    beqz a6, .LBB23_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    seqz a6, a2
-; RV32-NEXT:    sltiu a1, a1, 7
-; RV32-NEXT:    and a1, a6, a1
-; RV32-NEXT:    j .LBB23_3
-; RV32-NEXT:  .LBB23_2:
-; RV32-NEXT:    and a1, a5, a4
-; RV32-NEXT:    sltiu a1, a1, -1
-; RV32-NEXT:  .LBB23_3:
-; RV32-NEXT:    not a4, a4
-; RV32-NEXT:    not a5, a5
-; RV32-NEXT:    or a2, a4, a2
-; RV32-NEXT:    or a3, a5, a3
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB23_5
-; RV32-NEXT:  # %bb.4:
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 4(a0)
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    or a1, a3, a1
-; RV32-NEXT:    seqz a1, a1
-; RV32-NEXT:    sltiu a0, a0, 5
-; RV32-NEXT:    and a1, a1, a0
-; RV32-NEXT:  .LBB23_5:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    lw a5, 8(a0)
+; RV32-NEXT:    lw a6, 12(a0)
+; RV32-NEXT:    sltiu a1, a1, 5
+; RV32-NEXT:    lw a7, 24(a0)
+; RV32-NEXT:    lw a0, 28(a0)
+; RV32-NEXT:    sltu a1, a2, a1
+; RV32-NEXT:    sltu a1, a5, a1
+; RV32-NEXT:    and a3, a3, a4
+; RV32-NEXT:    sltu a1, a6, a1
+; RV32-NEXT:    sltiu a2, a3, -1
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    addi a1, a1, 7
+; RV32-NEXT:    sltu a1, a7, a1
+; RV32-NEXT:    sltu a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: ult_i256:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lw a1, 0(a0)
-; RV32ZICOND-NEXT:    lw a2, 8(a0)
-; RV32ZICOND-NEXT:    lw a3, 12(a0)
-; RV32ZICOND-NEXT:    lw a4, 4(a0)
-; RV32ZICOND-NEXT:    lw a5, 20(a0)
-; RV32ZICOND-NEXT:    lw a6, 24(a0)
-; RV32ZICOND-NEXT:    lw a7, 28(a0)
-; RV32ZICOND-NEXT:    lw a0, 16(a0)
-; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 16(a0)
+; RV32ZICOND-NEXT:    lw a4, 20(a0)
+; RV32ZICOND-NEXT:    lw a5, 8(a0)
+; RV32ZICOND-NEXT:    lw a6, 12(a0)
 ; RV32ZICOND-NEXT:    sltiu a1, a1, 5
-; RV32ZICOND-NEXT:    not a3, a5
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a4
-; RV32ZICOND-NEXT:    or a3, a3, a7
-; RV32ZICOND-NEXT:    xori a4, a6, 7
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a2
-; RV32ZICOND-NEXT:    not a2, a0
-; RV32ZICOND-NEXT:    or a2, a2, a4
-; RV32ZICOND-NEXT:    or a4, a4, a7
-; RV32ZICOND-NEXT:    sltiu a6, a6, 7
-; RV32ZICOND-NEXT:    and a0, a0, a5
-; RV32ZICOND-NEXT:    czero.nez a5, a6, a7
-; RV32ZICOND-NEXT:    sltiu a0, a0, -1
-; RV32ZICOND-NEXT:    czero.eqz a5, a5, a4
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a4
-; RV32ZICOND-NEXT:    or a2, a2, a3
-; RV32ZICOND-NEXT:    or a0, a0, a5
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a2
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a2
-; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    lw a7, 24(a0)
+; RV32ZICOND-NEXT:    lw a0, 28(a0)
+; RV32ZICOND-NEXT:    sltu a1, a2, a1
+; RV32ZICOND-NEXT:    sltu a1, a5, a1
+; RV32ZICOND-NEXT:    and a3, a3, a4
+; RV32ZICOND-NEXT:    sltu a1, a6, a1
+; RV32ZICOND-NEXT:    sltiu a2, a3, -1
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    addi a1, a1, 7
+; RV32ZICOND-NEXT:    sltu a1, a7, a1
+; RV32ZICOND-NEXT:    sltu a0, a0, a1
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: ult_i256:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    ld a3, 24(a0)
-; RV64-NEXT:    ld a2, 16(a0)
-; RV64-NEXT:    li a1, 7
-; RV64-NEXT:    beq a3, a1, .LBB23_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    sltiu a1, a3, 7
-; RV64-NEXT:    j .LBB23_3
-; RV64-NEXT:  .LBB23_2:
-; RV64-NEXT:    sltiu a1, a2, -1
-; RV64-NEXT:  .LBB23_3:
-; RV64-NEXT:    xori a3, a3, 7
-; RV64-NEXT:    not a2, a2
-; RV64-NEXT:    or a2, a2, a3
-; RV64-NEXT:    bnez a2, .LBB23_5
-; RV64-NEXT:  # %bb.4:
 ; RV64-NEXT:    ld a1, 0(a0)
-; RV64-NEXT:    ld a0, 8(a0)
-; RV64-NEXT:    seqz a0, a0
+; RV64-NEXT:    ld a2, 8(a0)
+; RV64-NEXT:    ld a3, 16(a0)
+; RV64-NEXT:    ld a0, 24(a0)
 ; RV64-NEXT:    sltiu a1, a1, 5
-; RV64-NEXT:    and a1, a0, a1
-; RV64-NEXT:  .LBB23_5:
-; RV64-NEXT:    mv a0, a1
+; RV64-NEXT:    sltu a1, a2, a1
+; RV64-NEXT:    sltiu a2, a3, -1
+; RV64-NEXT:    or a1, a2, a1
+; RV64-NEXT:    addi a1, a1, 7
+; RV64-NEXT:    sltu a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: ult_i256:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    ld a1, 16(a0)
-; RV64ZICOND-NEXT:    ld a2, 24(a0)
-; RV64ZICOND-NEXT:    ld a3, 0(a0)
-; RV64ZICOND-NEXT:    ld a0, 8(a0)
-; RV64ZICOND-NEXT:    xori a4, a2, 7
-; RV64ZICOND-NEXT:    not a5, a1
-; RV64ZICOND-NEXT:    sltiu a3, a3, 5
-; RV64ZICOND-NEXT:    or a4, a5, a4
-; RV64ZICOND-NEXT:    addi a5, a2, -7
-; RV64ZICOND-NEXT:    sltiu a1, a1, -1
-; RV64ZICOND-NEXT:    czero.nez a1, a1, a5
-; RV64ZICOND-NEXT:    sltiu a2, a2, 7
-; RV64ZICOND-NEXT:    czero.nez a0, a3, a0
-; RV64ZICOND-NEXT:    or a1, a1, a2
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a4
-; RV64ZICOND-NEXT:    czero.eqz a1, a1, a4
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    ld a1, 0(a0)
+; RV64ZICOND-NEXT:    ld a2, 8(a0)
+; RV64ZICOND-NEXT:    ld a3, 16(a0)
+; RV64ZICOND-NEXT:    ld a0, 24(a0)
+; RV64ZICOND-NEXT:    sltiu a1, a1, 5
+; RV64ZICOND-NEXT:    sltu a1, a2, a1
+; RV64ZICOND-NEXT:    sltiu a2, a3, -1
+; RV64ZICOND-NEXT:    or a1, a2, a1
+; RV64ZICOND-NEXT:    addi a1, a1, 7
+; RV64ZICOND-NEXT:    sltu a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp ult i256 %x, 50216813883093446110346033018740392865355468948280507891717
   ret i1 %r
@@ -1535,37 +1192,30 @@ define i1 @ult_i256(i256 %x) nounwind {
 define i1 @ugt_4096(i128 %x) nounwind {
 ; RV32-LABEL: ugt_4096:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a1, 8(a0)
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    beqz a1, .LBB24_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    snez a0, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB24_2:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    lui a2, 1
-; RV32-NEXT:    sltu a1, a2, a1
-; RV32-NEXT:    snez a0, a0
+; RV32-NEXT:    lui a1, 1
+; RV32-NEXT:    lw a2, 4(a0)
+; RV32-NEXT:    lw a3, 8(a0)
+; RV32-NEXT:    lw a4, 12(a0)
+; RV32-NEXT:    lw a0, 0(a0)
+; RV32-NEXT:    or a2, a2, a3
+; RV32-NEXT:    or a2, a2, a4
+; RV32-NEXT:    sltu a0, a1, a0
+; RV32-NEXT:    snez a1, a2
 ; RV32-NEXT:    or a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: ugt_4096:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lui a1, 1
-; RV32ZICOND-NEXT:    lw a2, 8(a0)
-; RV32ZICOND-NEXT:    lw a3, 12(a0)
-; RV32ZICOND-NEXT:    lw a4, 4(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
+; RV32ZICOND-NEXT:    lw a3, 8(a0)
+; RV32ZICOND-NEXT:    lw a4, 12(a0)
 ; RV32ZICOND-NEXT:    lw a0, 0(a0)
 ; RV32ZICOND-NEXT:    or a2, a2, a3
+; RV32ZICOND-NEXT:    or a2, a2, a4
 ; RV32ZICOND-NEXT:    sltu a0, a1, a0
-; RV32ZICOND-NEXT:    snez a1, a4
-; RV32ZICOND-NEXT:    snez a3, a2
-; RV32ZICOND-NEXT:    or a0, a0, a1
-; RV32ZICOND-NEXT:    czero.eqz a1, a3, a2
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    snez a1, a2
+; RV32ZICOND-NEXT:    or a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: ugt_4096:
@@ -1573,7 +1223,7 @@ define i1 @ugt_4096(i128 %x) nounwind {
 ; RV64-NEXT:    lui a2, 1
 ; RV64-NEXT:    sltu a0, a2, a0
 ; RV64-NEXT:    snez a1, a1
-; RV64-NEXT:    or a0, a0, a1
+; RV64-NEXT:    or a0, a1, a0
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: ugt_4096:
@@ -1581,7 +1231,7 @@ define i1 @ugt_4096(i128 %x) nounwind {
 ; RV64ZICOND-NEXT:    lui a2, 1
 ; RV64ZICOND-NEXT:    sltu a0, a2, a0
 ; RV64ZICOND-NEXT:    snez a1, a1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    or a0, a1, a0
 ; RV64ZICOND-NEXT:    ret
   %r = icmp ugt i128 %x, 4096
   ret i1 %r
@@ -1590,69 +1240,48 @@ define i1 @ugt_4096(i128 %x) nounwind {
 define i1 @sgt_4096(i128 %x) nounwind {
 ; RV32-LABEL: sgt_4096:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
+; RV32-NEXT:    lui a1, 1
+; RV32-NEXT:    lw a2, 4(a0)
 ; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB25_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a1, a2
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    beqz a2, .LBB25_3
-; RV32-NEXT:    j .LBB25_4
-; RV32-NEXT:  .LBB25_2:
-; RV32-NEXT:    snez a1, a3
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB25_4
-; RV32-NEXT:  .LBB25_3:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    lui a2, 1
-; RV32-NEXT:    sltu a1, a2, a1
-; RV32-NEXT:    snez a0, a0
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB25_4:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    lw a4, 0(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    or a2, a2, a3
+; RV32-NEXT:    sltu a1, a1, a4
+; RV32-NEXT:    snez a2, a2
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    neg a1, a1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_4096:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lui a1, 1
-; RV32ZICOND-NEXT:    lw a2, 12(a0)
+; RV32ZICOND-NEXT:    lw a2, 4(a0)
 ; RV32ZICOND-NEXT:    lw a3, 8(a0)
 ; RV32ZICOND-NEXT:    lw a4, 0(a0)
-; RV32ZICOND-NEXT:    lw a0, 4(a0)
-; RV32ZICOND-NEXT:    sgtz a5, a2
+; RV32ZICOND-NEXT:    lw a0, 12(a0)
+; RV32ZICOND-NEXT:    or a2, a2, a3
 ; RV32ZICOND-NEXT:    sltu a1, a1, a4
-; RV32ZICOND-NEXT:    snez a4, a3
-; RV32ZICOND-NEXT:    czero.eqz a5, a5, a2
-; RV32ZICOND-NEXT:    czero.nez a4, a4, a2
-; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    or a4, a4, a5
-; RV32ZICOND-NEXT:    or a2, a3, a2
-; RV32ZICOND-NEXT:    or a0, a1, a0
-; RV32ZICOND-NEXT:    czero.eqz a1, a4, a2
-; RV32ZICOND-NEXT:    czero.nez a0, a0, a2
-; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    snez a2, a2
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    neg a1, a1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_4096:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    beqz a1, .LBB25_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    sgtz a0, a1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB25_2:
-; RV64-NEXT:    lui a1, 1
-; RV64-NEXT:    sltu a0, a1, a0
+; RV64-NEXT:    lui a2, 1
+; RV64-NEXT:    sltu a0, a2, a0
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    slt a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sgt_4096:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    lui a2, 1
-; RV64ZICOND-NEXT:    sgtz a3, a1
 ; RV64ZICOND-NEXT:    sltu a0, a2, a0
-; RV64ZICOND-NEXT:    czero.eqz a2, a3, a1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    or a0, a0, a2
+; RV64ZICOND-NEXT:    neg a0, a0
+; RV64ZICOND-NEXT:    slt a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sgt i128 %x, 4096
   ret i1 %r
@@ -1661,76 +1290,50 @@ define i1 @sgt_4096(i128 %x) nounwind {
 define i1 @sgt_high_4096(i128 %x) nounwind {
 ; RV32-LABEL: sgt_high_4096:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 12(a0)
-; RV32-NEXT:    lw a3, 8(a0)
-; RV32-NEXT:    beqz a2, .LBB26_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    sgtz a1, a2
-; RV32-NEXT:    j .LBB26_3
-; RV32-NEXT:  .LBB26_2:
-; RV32-NEXT:    sltiu a1, a3, 6
-; RV32-NEXT:    xori a1, a1, 1
-; RV32-NEXT:  .LBB26_3:
-; RV32-NEXT:    xori a3, a3, 5
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    bnez a2, .LBB26_5
-; RV32-NEXT:  # %bb.4:
-; RV32-NEXT:    lw a1, 0(a0)
-; RV32-NEXT:    lw a0, 4(a0)
-; RV32-NEXT:    lui a2, 1
-; RV32-NEXT:    sltu a1, a2, a1
-; RV32-NEXT:    snez a0, a0
-; RV32-NEXT:    or a1, a1, a0
-; RV32-NEXT:  .LBB26_5:
-; RV32-NEXT:    mv a0, a1
+; RV32-NEXT:    lui a1, 1
+; RV32-NEXT:    lw a2, 0(a0)
+; RV32-NEXT:    lw a3, 4(a0)
+; RV32-NEXT:    lw a4, 8(a0)
+; RV32-NEXT:    lw a0, 12(a0)
+; RV32-NEXT:    sltu a1, a1, a2
+; RV32-NEXT:    snez a2, a3
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    xori a1, a1, 5
+; RV32-NEXT:    sltu a1, a1, a4
+; RV32-NEXT:    neg a1, a1
+; RV32-NEXT:    slt a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV32ZICOND-LABEL: sgt_high_4096:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    lui a1, 1
-; RV32ZICOND-NEXT:    lw a2, 8(a0)
+; RV32ZICOND-NEXT:    lw a2, 0(a0)
 ; RV32ZICOND-NEXT:    lw a3, 4(a0)
-; RV32ZICOND-NEXT:    lw a4, 0(a0)
+; RV32ZICOND-NEXT:    lw a4, 8(a0)
 ; RV32ZICOND-NEXT:    lw a0, 12(a0)
-; RV32ZICOND-NEXT:    xori a5, a2, 5
+; RV32ZICOND-NEXT:    sltu a1, a1, a2
+; RV32ZICOND-NEXT:    snez a2, a3
+; RV32ZICOND-NEXT:    or a1, a2, a1
+; RV32ZICOND-NEXT:    xori a1, a1, 5
 ; RV32ZICOND-NEXT:    sltu a1, a1, a4
-; RV32ZICOND-NEXT:    snez a3, a3
-; RV32ZICOND-NEXT:    sltiu a2, a2, 6
-; RV32ZICOND-NEXT:    or a5, a5, a0
-; RV32ZICOND-NEXT:    sgtz a4, a0
-; RV32ZICOND-NEXT:    xori a2, a2, 1
-; RV32ZICOND-NEXT:    czero.eqz a4, a4, a0
-; RV32ZICOND-NEXT:    czero.nez a0, a2, a0
-; RV32ZICOND-NEXT:    or a1, a1, a3
-; RV32ZICOND-NEXT:    or a0, a0, a4
-; RV32ZICOND-NEXT:    czero.nez a1, a1, a5
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a5
-; RV32ZICOND-NEXT:    or a0, a1, a0
+; RV32ZICOND-NEXT:    neg a1, a1
+; RV32ZICOND-NEXT:    slt a0, a1, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64-LABEL: sgt_high_4096:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a2, 5
-; RV64-NEXT:    beq a1, a2, .LBB26_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    slti a0, a1, 6
-; RV64-NEXT:    xori a0, a0, 1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB26_2:
-; RV64-NEXT:    lui a1, 1
-; RV64-NEXT:    sltu a0, a1, a0
+; RV64-NEXT:    lui a2, 1
+; RV64-NEXT:    sltu a0, a2, a0
+; RV64-NEXT:    xori a0, a0, 5
+; RV64-NEXT:    slt a0, a0, a1
 ; RV64-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: sgt_high_4096:
 ; RV64ZICOND:       # %bb.0:
 ; RV64ZICOND-NEXT:    lui a2, 1
 ; RV64ZICOND-NEXT:    sltu a0, a2, a0
-; RV64ZICOND-NEXT:    slti a2, a1, 6
-; RV64ZICOND-NEXT:    addi a1, a1, -5
-; RV64ZICOND-NEXT:    xori a2, a2, 1
-; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    czero.eqz a1, a2, a1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    xori a0, a0, 5
+; RV64ZICOND-NEXT:    slt a0, a0, a1
 ; RV64ZICOND-NEXT:    ret
   %r = icmp sgt i128 %x, 92233720368547762176
   ret i1 %r

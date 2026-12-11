@@ -112,11 +112,9 @@ define i32 @icmp_and_xy_multiple_uses(i64 %x, i64 %y) {
 define i32 @icmp_and_select(i64 %x, i64 %y, i32 %z) {
 ; RV32ZICOND-LABEL: icmp_and_select:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    sgtz a5, a3
-; RV32ZICOND-NEXT:    snez a2, a2
-; RV32ZICOND-NEXT:    czero.eqz a5, a5, a3
-; RV32ZICOND-NEXT:    czero.nez a2, a2, a3
-; RV32ZICOND-NEXT:    or a2, a2, a5
+; RV32ZICOND-NEXT:    seqz a2, a2
+; RV32ZICOND-NEXT:    addi a2, a2, -1
+; RV32ZICOND-NEXT:    slt a2, a2, a3
 ; RV32ZICOND-NEXT:    or a0, a0, a1
 ; RV32ZICOND-NEXT:    czero.eqz a0, a2, a0
 ; RV32ZICOND-NEXT:    czero.eqz a0, a4, a0

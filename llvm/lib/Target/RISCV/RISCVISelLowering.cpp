@@ -269,6 +269,12 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::BRCOND, MVT::Other, Custom);
   setOperationAction(ISD::SELECT_CC, XLenVT, Expand);
 
+  // Have the type legalizer ask before it expands a comparison of integers
+  // wider than XLEN, see expandWideSetCCWithConstant.
+  for (MVT VT : MVT::integer_valuetypes())
+    if (VT.bitsGT(XLenVT))
+      setOperationAction(ISD::SETCC, VT, Custom);
+
   setCondCodeAction(ISD::SETGT, XLenVT, Custom);
   setCondCodeAction(ISD::SETGE, XLenVT, Expand);
   setCondCodeAction(ISD::SETUGT, XLenVT, Custom);
@@ -8493,6 +8499,76 @@ static SDValue lowerCttzElts(SDValue Op, SelectionDAG &DAG,
 static SDValue lowerCONVERT_FROM_ARBITRARY_FP(SDValue Op, SelectionDAG &DAG,
                                               const RISCVSubtarget &Subtarget);
 
+/// Expand an ordering comparison of an integer wider than XLEN with a constant
+/// as a subtraction of which only the borrows are computed. Return SDValue()
+/// to leave the comparison to the generic expansion.
+///
+/// x < C holds if x - C borrows, and x > C holds if C - x borrows. Split x and
+/// C into words of XLEN bits, and let B be the borrow out of the words below
+/// word i. The borrow out of word i is
+///
+///   x[i] < C[i] + B   for x - C        and        x[i] > C[i] - B   for C - x,
+///
+/// with a signed comparison of the top word if the comparison is signed. If
+/// C[i] + B or C[i] - B does not fit in a word, C[i] is the largest or the
+/// smallest value, and the borrow is x[i] != C[i] or B. x <= C and x >= C are
+/// the same subtractions with a borrow into the lowest word.
+static SDValue expandWideSetCCWithConstant(SDValue Op, SelectionDAG &DAG,
+                                           const RISCVSubtarget &Subtarget) {
+  SDLoc DL(Op);
+  MVT XLenVT = Subtarget.getXLenVT();
+  unsigned XLen = Subtarget.getXLen();
+  SDValue LHS = Op.getOperand(0);
+  EVT VT = LHS.getValueType();
+  auto *RHSC = dyn_cast<ConstantSDNode>(Op.getOperand(1));
+  ISD::CondCode CCCode = cast<CondCodeSDNode>(Op.getOperand(2))->get();
+  if (!RHSC || ISD::isIntEqualitySetCC(CCCode) || Op.getValueType() != XLenVT)
+    return SDValue();
+  bool Signed = ISD::isSignedIntSetCC(CCCode);
+  bool Greater = CCCode == ISD::SETGT || CCCode == ISD::SETUGT ||
+                 CCCode == ISD::SETGE || CCCode == ISD::SETUGE;
+
+  // If a word of x is known, the generic expansion folds its comparison.
+  KnownBits Known = DAG.computeKnownBits(LHS);
+  for (unsigned I = 0, E = Known.getBitWidth(); I != E; I += XLen)
+    if (Known.extractBits(XLen, I).isConstant())
+      return SDValue();
+
+  // x <= C and x >= C start with a borrow.
+  SDValue Borrow = DAG.getConstant(ISD::isTrueWhenEqual(CCCode), DL, XLenVT);
+  for (unsigned I = 0, N = VT.getSizeInBits() / XLen; I != N; ++I) {
+    APInt C = RHSC->getAPIntValue().extractBits(XLen, XLen * I);
+    bool WordSigned = Signed && I + 1 == N;
+    // C + B, or C - B, does not fit in a word if C is the largest, or the
+    // smallest, value. A borrow of 1 stays 1 there. A borrow of 0 stays 0 at
+    // the other end, where no value is less, or greater, than C.
+    APInt Limit = APInt::getLowBitsSet(XLen, XLen - WordSigned);
+    if (Greater)
+      Limit = ~Limit;
+    if (isNullConstant(Borrow) ? C == ~Limit
+                               : isOneConstant(Borrow) && C == Limit)
+      continue;
+    // Word I of x.
+    SDValue X = DAG.getNode(ISD::SRL, DL, VT, LHS,
+                            DAG.getShiftAmountConstant(XLen * I, VT, DL));
+    X = DAG.getNode(ISD::TRUNCATE, DL, XLenVT, X);
+    SDValue CW = DAG.getConstant(C, DL, XLenVT);
+    if (C != Limit) {
+      // X < C + B, or X > C - B.
+      ISD::CondCode CC = Greater ? (WordSigned ? ISD::SETGT : ISD::SETUGT)
+                                 : (WordSigned ? ISD::SETLT : ISD::SETULT);
+      SDValue RHS =
+          DAG.getNode(Greater ? ISD::SUB : ISD::ADD, DL, XLenVT, CW, Borrow);
+      Borrow = DAG.getSetCC(DL, XLenVT, X, RHS, CC);
+    } else {
+      // X < C, or X > C, is X != C here, and B = 1 is enough as well.
+      SDValue NE = DAG.getSetCC(DL, XLenVT, X, CW, ISD::SETNE);
+      Borrow = DAG.getNode(ISD::OR, DL, XLenVT, NE, Borrow);
+    }
+  }
+  return Borrow;
+}
+
 SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
                                             SelectionDAG &DAG) const {
   switch (Op.getOpcode()) {
@@ -9541,6 +9617,11 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
   case ISD::SETCC: {
     MVT OpVT = Op.getOperand(0).getSimpleValueType();
     if (OpVT.isScalarInteger()) {
+      // The type legalizer is about to expand a comparison of integers wider
+      // than XLEN. SDValue() leaves that to its generic expansion.
+      if (OpVT.bitsGT(Subtarget.getXLenVT()))
+        return expandWideSetCCWithConstant(Op, DAG, Subtarget);
+
       MVT VT = Op.getSimpleValueType();
       SDValue LHS = Op.getOperand(0);
       SDValue RHS = Op.getOperand(1);
