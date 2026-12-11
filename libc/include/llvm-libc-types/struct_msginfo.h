@@ -14,7 +14,6 @@
 #ifndef LLVM_LIBC_TYPES_STRUCT_MSGINFO_H
 #define LLVM_LIBC_TYPES_STRUCT_MSGINFO_H
 
-#if defined(__linux__)
 struct msginfo {
   int msgpool;
   int msgmap;
@@ -25,8 +24,5 @@ struct msginfo {
   int msgtql;
   unsigned short msgseg;
 };
-#else
-#error "msginfo type not defined for the target platform."
-#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_MSGINFO_H

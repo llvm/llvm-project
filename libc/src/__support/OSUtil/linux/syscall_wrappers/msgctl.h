@@ -28,6 +28,8 @@ namespace linux_syscalls {
 // On LP64 Linux architectures, SYS_msgctl always uses the msqid64_ds layout
 // (ksys_msgctl(..., IPC_64)), so no IPC_64 flag is needed.
 LIBC_INLINE ErrorOr<int> msgctl(int msqid, int cmd, struct msqid_ds *buf) {
+  static_assert(sizeof(long) == 8 && sizeof(void *) == 8,
+                "SYS_msgctl wrapper assumes LP64 msqid64_ds layout");
   return syscall_checked<int>(SYS_msgctl, msqid, cmd, buf);
 }
 
