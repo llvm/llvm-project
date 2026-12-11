@@ -3713,14 +3713,17 @@ bool Compiler<Emitter>::VisitCompoundLiteralExpr(const CompoundLiteralExpr *E) {
   }
 
   OptPrimType T = classify(E->getType());
-  // A compound literal that is directly read doesn't need the global object;
-  // see getDirectlyReadCompoundLiteral.
-  if (E->isFileScope() && E != DirectlyReadCLE) {
+  if (E->isFileScope()) {
     // Avoid creating a variable if this is a primitive RValue anyway.
     if (T && !E->isLValue())
       return this->delegate(Init);
 
-    UnsignedOrNone GlobalIndex = P.createGlobal(E, E->getType());
+    // A compound literal that is read directly by an lvalue-to-rvalue
+    // conversion is treated as a constant object.
+    QualType Ty = E->getType();
+    if (E == DirectlyReadCLE)
+      Ty.addConst();
+    UnsignedOrNone GlobalIndex = P.createGlobal(E, Ty);
     if (!GlobalIndex)
       return false;
 

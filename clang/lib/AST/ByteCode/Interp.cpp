@@ -931,11 +931,12 @@ bool CheckLocalLoad(InterpState &S, CodePtr OpPC, const Block *B) {
 }
 
 /// A compound literal with static storage duration can be modified unless it
-/// is const-qualified, so its value is not known.
+/// is const-qualified, so its value is not known. A compound literal that is
+/// read directly by an lvalue-to-rvalue conversion has a const descriptor.
 static bool CheckCompoundLiteral(InterpState &S, CodePtr OpPC, const Block *B) {
-  const auto *CLE =
-      dyn_cast_if_present<CompoundLiteralExpr>(B->getDescriptor()->asExpr());
-  if (!CLE || !CLE->hasStaticStorage() ||
+  const Descriptor *Desc = B->getDescriptor();
+  const auto *CLE = dyn_cast_if_present<CompoundLiteralExpr>(Desc->asExpr());
+  if (!CLE || !CLE->hasStaticStorage() || Desc->IsConst ||
       CLE->getType().isConstant(S.getASTContext()))
     return true;
 
