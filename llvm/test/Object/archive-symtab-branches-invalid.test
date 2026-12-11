@@ -1,0 +1,141 @@
+## Check the archive symbol table branches that are not covered by
+## archive-symtab-invalid.test.  The
+## symbol count, the ranlib entries and the offset of the symbol name table are
+## all read out of the symbol table member, so a malformed member of any archive
+## kind must be rejected before any of them is used to form a pointer.  A
+## rejected table yields an empty symbol list, which is what these checks look
+## for: nothing is printed for the archive map.
+
+## A BSD __.SYMDEF member that claims one ranlib entry (a byte count of 8) but
+## holds only the byte count itself.  The ranlib entry and the string table
+## offset would be read past the end of the member.
+# RUN: yaml2obj --docnum=1 %s -o %t.bsdshort.a
+# RUN: llvm-nm --print-armap %t.bsdshort.a | count 0
+
+## A BSD __.SYMDEF member whose only ranlib entry has a string table offset that
+## is larger than the rest of the member.
+# RUN: yaml2obj --docnum=2 %s -o %t.bsdstrx.a
+# RUN: llvm-nm --print-armap %t.bsdstrx.a | count 0
+
+## A Darwin __.SYMDEF_64 member that claims one ranlib_64 entry (a byte count of
+## 16) but holds only the byte count itself.
+# RUN: yaml2obj --docnum=3 %s -o %t.darwinshort.a
+# RUN: llvm-nm --print-armap %t.darwinshort.a | count 0
+
+## A COFF second linker member that is truncated in the member count.
+# RUN: yaml2obj --docnum=4 %s -o %t.coffmembers.a
+# RUN: llvm-nm --print-armap %t.coffmembers.a | count 0
+
+## A COFF second linker member that is truncated between the member offsets and
+## the symbol count.
+# RUN: yaml2obj --docnum=5 %s -o %t.coffsymcount.a
+# RUN: llvm-nm --print-armap %t.coffsymcount.a | count 0
+
+## A COFF second linker member that claims three symbols but has room for none
+## of the indices.
+# RUN: yaml2obj --docnum=6 %s -o %t.coffindices.a
+# RUN: llvm-nm --print-armap %t.coffindices.a | count 0
+
+## A BSD __.SYMDEF member with two valid ranlib entries, the second of which
+## points outside the string table.  Walking to the second symbol adjusts the
+## string index out of the member, so the name of the second symbol has to come
+## back empty instead of being read past the end of the member.  The first
+## symbol must still be reported with its name and its member.
+# RUN: yaml2obj --docnum=7 %s -o %t.bsdnext.a
+# RUN: llvm-nm --print-armap %t.bsdnext.a | FileCheck %s --check-prefix=NEXT
+# NEXT:      Archive map
+# NEXT-NEXT: _a in a.o
+# NEXT-NEXT:  in a.o
+
+## A well-formed BSD archive must still report its symbol table and the name of
+## its symbol.
+# RUN: yaml2obj --docnum=8 %s -o %t.bsdvalid.a
+# RUN: llvm-nm --print-armap %t.bsdvalid.a | FileCheck %s --check-prefix=VALID
+# VALID:      Archive map
+# VALID-NEXT: _a in a.o
+
+## An AIX big archive whose global symbol table member holds the symbol count
+## only (eight bytes) and claims one symbol.  The member offsets and the symbol
+## name table that the count describes would both be read past the end of the
+## member.  The archive has no members of its own, so the archive map is the
+## only thing that could be printed for it.
+# RUN: printf '<bigaf>\n%020d%020d%020d%020d%020d%020d' 0 128 0 0 0 0 > %t.aixsymcount.a
+# RUN: printf '%020d%020d%020d%012d%012d%012d%012d%04d' 8 0 0 0 0 0 644 0 >> %t.aixsymcount.a
+# RUN: printf '`\n' >> %t.aixsymcount.a
+# RUN: printf '\000\000\000\000\000\000\000\001' >> %t.aixsymcount.a
+# RUN: llvm-nm --print-armap %t.aixsymcount.a | count 0
+
+--- !Arch
+Members:
+  - Name:    '#1/10'
+    Size:    '14'
+    Content: '5F5F2E53594D4445460008000000'
+  - Name:    'a.o'
+    Size:    '0'
+
+--- !Arch
+Members:
+  - Name:    '#1/10'
+    Size:    '26'
+    Content: '5F5F2E53594D4445460008000000FFFF00000000000000000000'
+  - Name:    'a.o'
+    Size:    '0'
+
+--- !Arch
+Members:
+  - Name:    '#1/12'
+    Size:    '20'
+    Content: '5F5F2E53594D4445465F36341000000000000000'
+  - Name:    'a.o'
+    Size:    '0'
+
+--- !Arch
+Members:
+  - Name:    '/'
+    Size:    '4'
+    Content: '00000000'
+  - Name:    '/'
+    Size:    '2'
+    Content: '0100'
+  - Name:    '1.o/'
+    Size:    '0'
+
+--- !Arch
+Members:
+  - Name:    '/'
+    Size:    '4'
+    Content: '00000000'
+  - Name:    '/'
+    Size:    '8'
+    Content: '0100000000000000'
+  - Name:    '1.o/'
+    Size:    '0'
+
+--- !Arch
+Members:
+  - Name:    '/'
+    Size:    '4'
+    Content: '00000000'
+  - Name:    '/'
+    Size:    '12'
+    Content: '010000000000000003000000'
+  - Name:    '1.o/'
+    Size:    '0'
+
+--- !Arch
+Members:
+  - Name:    '#1/10'
+    Size:    '36'
+    Content: '5F5F2E53594D44454600100000000000000068000000F0FF000068000000020000005F61'
+  - Name:    'a.o'
+    Size:    '0'
+
+## A well-formed BSD archive must still report its symbol table.  The ranlib
+## entry points at the member at offset 98 (8 magic + 60 header + 30 content).
+--- !Arch
+Members:
+  - Name:    '#1/10'
+    Size:    '30'
+    Content: '5F5F2E53594D44454600080000000000000062000000040000005F610000'
+  - Name:    'a.o'
+    Size:    '0'
