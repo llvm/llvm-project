@@ -73,8 +73,8 @@ genLoopVectorizeAttr(mlir::MLIRContext *context, mlir::BoolAttr disableAttr,
                                             /*disable=*/disableAttr,
                                             /*predicate=*/{},
                                             /*scalableEnable=*/scalableEnable,
-                                            /*vectorWidth=*/vectorWidth, {}, {},
-                                            {});
+                                            /*vectorWidth=*/vectorWidth,
+                                            /*fpUnsafeEnable=*/{}, {}, {}, {});
   return va;
 }
 
