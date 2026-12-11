@@ -23,9 +23,9 @@
 ; VSP-NEXT:   .cfi_offset vsp, -20
 ; NOVSP-NOT:  .cfi_offset vsp
 ; VSP:        r7 = vsp
-; VSP-NEXT:   allocframe(r29,#16):raw
+; VSP-NEXT:   allocframe(r29,#24):raw
 ; VSP:        vallocframe(#4)
-; VSP:        memw(r29+#4) = r7
+; VSP:        memw(r29+#12) = r7
 define <1024 x i16> @foo(ptr %in, i32 %n) {
 entry:
   %call = tail call i32 @bar(i32 %n)
@@ -60,9 +60,9 @@ define void @leaf(<1024 x i16> %v) {
 ; The caller's VSP is copied through R7, which does not hold an argument.
 ; CHECK-LABEL: live_args:
 ; VSP:        r7 = vsp
-; VSP-NEXT:   allocframe(r29,#8):raw
+; VSP-NEXT:   allocframe(r29,#16):raw
 ; VSP:        .cfi_offset vsp, -12
-; VSP:        memw(r29+#4) = r7
+; VSP:        memw(r29+#12) = r7
 define void @live_args(i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, <1024 x i16> %v) {
   %a = alloca <1024 x i16>, align 2048
   store volatile <1024 x i16> %v, ptr %a, align 2048

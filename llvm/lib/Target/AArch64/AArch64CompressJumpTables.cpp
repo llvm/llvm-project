@@ -161,6 +161,11 @@ bool AArch64CompressJumpTablesImpl::compressJumpTable(MachineInstr &MI,
 }
 
 bool AArch64CompressJumpTablesImpl::run(MachineFunction &MFIn) {
+  // Nothing to compress; avoid the per-instruction size scans.
+  const MachineJumpTableInfo *JTInfo = MFIn.getJumpTableInfo();
+  if (!JTInfo || JTInfo->isEmpty())
+    return false;
+
   bool Changed = false;
   MF = &MFIn;
 

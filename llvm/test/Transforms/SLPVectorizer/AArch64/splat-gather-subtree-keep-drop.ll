@@ -82,7 +82,7 @@ define i32 @int_paired_splat(ptr %p, ptr %q, i32 %a, i32 %b,
 ; CHECK-NEXT:    [[V28:%.*]] = and i32 [[V7]], 1
 ; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[V28]], 0
 ; CHECK-NEXT:    [[V26:%.*]] = select i1 [[COND]], i32 0, i32 65535
-; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <2 x i32> [[TMP9]], <2 x i32> <i32 1, i32 poison>, <2 x i32> <i32 2, i32 1>
+; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <2 x i32> [[TMP8]], <2 x i32> <i32 1, i32 poison>, <2 x i32> <i32 2, i32 1>
 ; CHECK-NEXT:    [[TMP15:%.*]] = add nsw <2 x i32> [[TMP11]], [[TMP14]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = sub nsw <2 x i32> [[TMP12]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = lshr <2 x i32> [[TMP15]], splat (i32 15)
