@@ -100,6 +100,80 @@ module {
   // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !u8i
   // CHECK-NEXT:    cir.return %[[R]]
 
+  // sub nsw: overflow in either direction is poison, no overflow folds.
+  cir.func @sub_nsw_underflow_s8() -> !s8i {
+    %0 = cir.const #cir.int<-128> : !s8i
+    %1 = cir.const #cir.int<1> : !s8i
+    %r = cir.sub nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sub_nsw_underflow_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @sub_nsw_overflow_s8() -> !s8i {
+    %0 = cir.const #cir.int<127> : !s8i
+    %1 = cir.const #cir.int<-1> : !s8i
+    %r = cir.sub nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sub_nsw_overflow_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @sub_nsw_no_overflow_s8() -> !s8i {
+    %0 = cir.const #cir.int<-128> : !s8i
+    %1 = cir.const #cir.int<-1> : !s8i
+    %r = cir.sub nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @sub_nsw_no_overflow_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<-127> : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // Both nuw and nsw: the result is poison if EITHER is violated. 100 + 100 only
+  // overflows as signed (200 > 127), -1 + 1 only overflows as unsigned (255 + 1),
+  // and -128 + -128 overflows both ways.
+  cir.func @add_nuw_nsw_signed_overflow_only_s8() -> !s8i {
+    %0 = cir.const #cir.int<100> : !s8i
+    %1 = cir.const #cir.int<100> : !s8i
+    %r = cir.add nuw nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_signed_overflow_only_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_nuw_nsw_unsigned_overflow_only_s8() -> !s8i {
+    %0 = cir.const #cir.int<-1> : !s8i
+    %1 = cir.const #cir.int<1> : !s8i
+    %r = cir.add nuw nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_unsigned_overflow_only_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_nuw_nsw_both_overflow_s8() -> !s8i {
+    %0 = cir.const #cir.int<-128> : !s8i
+    %1 = cir.const #cir.int<-128> : !s8i
+    %r = cir.add nuw nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_both_overflow_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @add_nuw_nsw_no_overflow_s8() -> !s8i {
+    %0 = cir.const #cir.int<1> : !s8i
+    %1 = cir.const #cir.int<2> : !s8i
+    %r = cir.add nuw nsw %0, %1 : !s8i
+    cir.return %r : !s8i
+  }
+  // CHECK-LABEL: cir.func{{.*}} @add_nuw_nsw_no_overflow_s8()
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.int<3> : !s8i
+  // CHECK-NEXT:    cir.return %[[R]]
+
   cir.func @mul_s32() -> !s32i {
     %0 = cir.const #cir.int<32> : !s32i
     %1 = cir.const #cir.int<2> : !s32i
@@ -268,6 +342,26 @@ module {
   }
   // CHECK-LABEL: cir.func{{.*}} @poison_operand()
   // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !s32i
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  // A poison vector operand makes the result poison, even if the other operand
+  // is not a constant.
+  cir.func @poison_vector_lhs(%arg0: !cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i> {
+    %0 = cir.const #cir.poison : !cir.vector<4 x !s32i>
+    %r = cir.add %0, %arg0 : !cir.vector<4 x !s32i>
+    cir.return %r : !cir.vector<4 x !s32i>
+  }
+  // CHECK-LABEL: cir.func{{.*}} @poison_vector_lhs(
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !cir.vector<4 x !s32i>
+  // CHECK-NEXT:    cir.return %[[R]]
+
+  cir.func @poison_vector_rhs(%arg0: !cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i> {
+    %0 = cir.const #cir.poison : !cir.vector<4 x !s32i>
+    %r = cir.sub %arg0, %0 : !cir.vector<4 x !s32i>
+    cir.return %r : !cir.vector<4 x !s32i>
+  }
+  // CHECK-LABEL: cir.func{{.*}} @poison_vector_rhs(
+  // CHECK-NEXT:    %[[R:.*]] = cir.const #cir.poison : !cir.vector<4 x !s32i>
   // CHECK-NEXT:    cir.return %[[R]]
 
   // A non-constant operand is not folded.

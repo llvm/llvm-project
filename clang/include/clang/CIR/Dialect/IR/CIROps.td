@@ -3210,6 +3210,9 @@ def CIR_DivOp : CIR_BinaryOp<"div", CIR_AnyIntOrVecOrMatrixOfIntType> {
     operands and the result must have the same integer or vector-of-integer
     or matrix-of-integer type.
 
+    When constant folded, division by zero, and `INT_MIN / -1` results in a
+    `cir.poison` value.
+
     Example:
 
     ```
@@ -3233,6 +3236,9 @@ def CIR_RemOp : CIR_BinaryOp<"rem", CIR_AnyIntOrVecOfIntType> {
     The `cir.rem` operation computes the remainder of division on integer
     operands. Both operands and the result must have the same integer or
     vector-of-integer type.
+
+    When constant folded, division by zero, and `INT_MIN % -1` results in a
+    `cir.poison` value.
 
     Example:
 
@@ -3530,6 +3536,9 @@ def CIR_ShiftOp : CIR_Op<"shift", [Pure]> {
     integer type, or all integer type. If they are vectors, each vector element of
     the shift target is shifted by the corresponding shift amount in
     the shift amount vector.
+
+    When constant folded, negative shift amounts, or amounts greater than the bit
+    width of `lhs` result in a `cir.poison` value.
 
     ```
     %res = cir.shift(left, %lhs : !u64i, %amount : !s32i) -> !u64i

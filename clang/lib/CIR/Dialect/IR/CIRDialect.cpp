@@ -140,7 +140,7 @@ mlir::Attribute makeIntOrBoolConstant(mlir::Type type, const APInt &value) {
 // Fold an integer binary operator that has constant operands, using a functor
 // to do the APInt math. If either operand is a poison, or if the functor fails
 // at converting the operations, the result is a poison.
-// If the inputs aren't constant int operands(or bool), this fails.
+// If the inputs aren't constant int operands (or bool), this fails.
 mlir::Attribute foldIntBinOp(
     mlir::Attribute lhs, mlir::Attribute rhs, mlir::Type type,
     llvm::function_ref<std::optional<APInt>(const APInt &, const APInt &)>
@@ -164,6 +164,26 @@ mlir::Attribute foldIntBinOp(
   return makeIntOrBoolConstant(type, *result);
 }
 
+using DivRemCheckTy = APInt (APInt::*)(const APInt &) const;
+mlir::Attribute foldIntDivRemOp(mlir::Attribute lhs, mlir::Attribute rhs,
+                                mlir::Type type, DivRemCheckTy signedFunctor,
+                                DivRemCheckTy unsignedFunctor) {
+  auto intTy = mlir::dyn_cast<cir::IntType>(type);
+  bool isSigned = intTy && intTy.isSigned();
+
+  auto functor = [isSigned, signedFunctor, unsignedFunctor](
+                     const APInt &l, const APInt &r) -> std::optional<APInt> {
+    // Div/rem by zero and INT_MIN / -1 are UB, and IRBuilder folds them to
+    // poison, so do the same here.
+    if (r.isZero() || (isSigned && l.isMinSignedValue() && r.isAllOnes()))
+      return std::nullopt;
+
+    return isSigned ? (l.*signedFunctor)(r) : (l.*unsignedFunctor)(r);
+  };
+
+  return foldIntBinOp(lhs, rhs, type, functor);
+}
+
 // Helper type that is used by foldOverflowingIntBinOp that is used for overflow
 // checking, filled in by the actual users of the foldOverflowingIntBinOp.
 using OverflowCheckTy = APInt (APInt::*)(const APInt &, bool &) const;
@@ -179,32 +199,33 @@ mlir::Attribute foldOverflowingIntBinOp(mlir::Attribute lhs,
 
   auto overflowCheckFunctor = [&](const APInt &l,
                                   const APInt &r) -> std::optional<APInt> {
-    bool overflowed = false;
     bool calculated = false;
 
     APInt result;
 
-    // IF our operation has NSW or NUW (which aren't mutually exclusive!) and we
-    // overflow, the result is a poison value.
-    if (bitEnumContainsAny(flags, cir::OverflowFlags::NoSignedWrap)) {
-      result = (l.*signedFunctor)(r, overflowed);
-      calculated = true;
-      if (overflowed)
-        return std::nullopt;
-    }
+    auto doCheck = [&](cir::OverflowFlags kind, OverflowCheckTy functor) {
+      if (bitEnumContainsAny(flags, kind)) {
+        bool overflowed = false;
+        result = (l.*functor)(r, overflowed);
+        calculated = true;
+        return overflowed;
+      }
+      return false;
+    };
 
-    if (bitEnumContainsAny(flags, cir::OverflowFlags::NoUnsignedWrap)) {
-      result = (l.*unsignedFunctor)(r, overflowed);
-      calculated = true;
-      if (overflowed)
-        return std::nullopt;
-    }
+    // If our operation has NSW or NUW (which aren't mutually exclusive!) and we
+    // overflow, the result is a poison value.
+    if (doCheck(cir::OverflowFlags::NoSignedWrap, signedFunctor) ||
+        doCheck(cir::OverflowFlags::NoUnsignedWrap, unsignedFunctor))
+      return std::nullopt;
 
     // If it is NEITHER NSW nor NUW, we still have to calculate the result,
     // since both are identical other than whether they mark 'overflow', just
     // use unsigned as the result.
-    if (!calculated)
+    if (!calculated) {
+      bool overflowed = false;
       result = (l.*unsignedFunctor)(r, overflowed);
+    }
 
     return result;
   };
@@ -4031,23 +4052,8 @@ OpFoldResult cir::MulOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::DivOp::fold(FoldAdaptor adaptor) {
-  auto intTy = mlir::dyn_cast<cir::IntType>(getType());
-  if (!intTy)
-    return {};
-
-  bool isSigned = intTy.isSigned();
-
-  auto functor = [isSigned](const APInt &l,
-                            const APInt &r) -> std::optional<APInt> {
-    // Div/rem by zero and INT_MIN / -1 are UB, and IRBuilder folds them to
-    // poison, so do the same here.
-    if (r.isZero() || (isSigned && l.isMinSignedValue() && r.isAllOnes()))
-      return std::nullopt;
-
-    return isSigned ? l.sdiv(r) : l.udiv(r);
-  };
-
-  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(), functor);
+  return foldIntDivRemOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                         &APInt::sdiv, &APInt::udiv);
 }
 
 //===----------------------------------------------------------------------===//
@@ -4055,23 +4061,8 @@ OpFoldResult cir::DivOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::RemOp::fold(FoldAdaptor adaptor) {
-  auto intTy = mlir::dyn_cast<cir::IntType>(getType());
-  if (!intTy)
-    return {};
-
-  bool isSigned = intTy.isSigned();
-
-  auto functor = [isSigned](const APInt &l,
-                            const APInt &r) -> std::optional<APInt> {
-    // Div/rem by zero and INT_MIN / -1 are UB, and IRBuilder folds them to
-    // poison, so do the same here.
-    if (r.isZero() || (isSigned && l.isMinSignedValue() && r.isAllOnes()))
-      return std::nullopt;
-
-    return isSigned ? l.srem(r) : l.urem(r);
-  };
-
-  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(), functor);
+  return foldIntDivRemOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                         &APInt::srem, &APInt::urem);
 }
 
 //===----------------------------------------------------------------------===//
