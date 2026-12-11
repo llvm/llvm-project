@@ -17,10 +17,12 @@ class DialectRegistry;
 class LLVMTypeConverter;
 class Pass;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTCOMPLEXTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 class ComplexStructBuilder : public StructBuilder {
 public:
   /// Construct a helper for the given complex number value.
@@ -47,7 +49,6 @@ void populateComplexToLLVMConversionPatterns(
         mlir::complex::ComplexRangeFlags::basic);
 
 void registerConvertComplexToLLVMInterface(DialectRegistry &registry);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_COMPLEXTOLLVM_COMPLEXTOLLVM_H_

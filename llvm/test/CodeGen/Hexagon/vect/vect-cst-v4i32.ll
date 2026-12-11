@@ -1,6 +1,10 @@
 ; RUN: llc -mtriple=hexagon < %s | FileCheck %s
-; This one should generate a combine with two immediates.
-; CHECK: combine(#7,#7)
+; A splat-constant multiply-add of a v4i32 vector reaches ISel as v2i32
+; operations after type legalization. The v2i32 mul-then-add is expanded at
+; ISel into two scalar M2_maci, so each lane folds the constant into the
+; immediate form Rx += mpyi(Rs,#7) and no combine(#7,#7) is needed.
+; CHECK: mpyi(r{{[0-9]+}},#7)
+; CHECK-NOT: combine(#7,#7)
 @B = common global [400 x i32] zeroinitializer, align 8
 @A = common global [400 x i32] zeroinitializer, align 8
 @C = common global [400 x i32] zeroinitializer, align 8

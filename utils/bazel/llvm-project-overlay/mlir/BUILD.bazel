@@ -3499,6 +3499,7 @@ cc_library(
         ":ShardIncGen",
         ":SideEffectInterfaces",
         ":Support",
+        ":UBDialect",
         ":ViewLikeInterface",
         "//llvm:Support",
     ],
@@ -15855,7 +15856,7 @@ cc_library(
 cc_library(
     name = "XeVMDialect",
     srcs = ["lib/Dialect/LLVMIR/IR/XeVMDialect.cpp"],
-    hdrs = ["include/mlir/Dialect/LLVMIR/XeVMDialect.h"],
+    hdrs = glob(["include/mlir/Dialect/LLVMIR/XeVM*.h"]),
     includes = ["include"],
     deps = [
         ":BytecodeOpInterface",
@@ -15863,6 +15864,7 @@ cc_library(
         ":GPUDialect",
         ":IR",
         ":LLVMDialect",
+        ":SideEffectInterfaces",
         ":ToLLVMIRTranslation",
         ":XeVMOpsIncGen",
         "//llvm:Support",
@@ -15919,6 +15921,7 @@ cc_library(
         ":GPUDialect",
         ":GPUToLLVMIRTranslation",
         ":IR",
+        ":LLVMDialect",
         ":LLVMToLLVMIRTranslation",
         ":Support",
         ":TargetLLVM",

@@ -11,10 +11,8 @@
 #include "mlir/Transforms/Passes.h"
 #include "mlir/Transforms/RegionUtils.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_TRIVIALDEADCODEELIMINATIONPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

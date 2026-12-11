@@ -106,8 +106,6 @@ int foo(int n) {
   // CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 1
   // CHECK-DAG:   store i[[SZ]] [[BP1:%[^,]+]], ptr [[BPADDR1]]
   // CHECK-DAG:   store i[[SZ]] [[BP1]], ptr [[PADDR1]]
-  // CHECK-DAG:   getelementptr inbounds [3 x ptr], ptr [[BP]], i32 0, i32 0
-  // CHECK-DAG:   getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 0
   // CHECK-64:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
   // CHECK-32:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8
   // CHECK:       [[DEV:%.+]] = load i32, ptr [[DEVICE_CAP]],

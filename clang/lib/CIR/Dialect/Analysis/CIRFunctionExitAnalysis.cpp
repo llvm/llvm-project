@@ -266,7 +266,7 @@ static bool isNoReturnFunctionAddress(mlir::Value value) {
     return false;
   auto callee = mlir::SymbolTable::lookupNearestSymbolFrom<FuncOp>(
       value.getParentRegion()->getParentOp(), symbol);
-  return callee && callee->hasAttr(CIRDialect::getNoReturnAttrName());
+  return callee && hasUnitAttr(callee, UnitAttrKind::NoReturn);
 }
 
 /// Whether the indirect `call` may call a noreturn function: its callee is a

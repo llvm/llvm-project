@@ -234,12 +234,6 @@ class Pseudo<dag outs, dag ins, string asmstr, list<dag> pattern = [],
   : InstHexagon<outs, ins, asmstr, pattern, cstr, PSEUDO, TypePSEUDO>,
     OpcodeHexagon;
 
-let isCodeGenOnly = 1, isPseudo = 1 in
-class PseudoM<dag outs, dag ins, string asmstr, list<dag> pattern = [],
-              string cstr="">
-  : InstHexagon<outs, ins, asmstr, pattern, cstr, PSEUDOM, TypePSEUDO>,
-    OpcodeHexagon;
-
 //===----------------------------------------------------------------------===//
 //                         Special Instructions -
 //===----------------------------------------------------------------------===//

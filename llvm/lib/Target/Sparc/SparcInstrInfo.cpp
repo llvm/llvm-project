@@ -994,13 +994,16 @@ bool SparcInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
 
     // Emit stbar; ldstub [%sp-1], %g0
     // The sequence acts as a full barrier on V8 systems.
-    MachineInstr &InstSTBAR =
-        *BuildMI(MBB, MI, MI.getDebugLoc(), get(SP::STBAR));
     MachineInstr &InstLDSTUB =
         *BuildMI(MBB, MI, MI.getDebugLoc(), get(SP::LDSTUBri), SP::G0)
              .addReg(SP::O6)
              .addImm(-1);
-    MIBundleBuilder(MBB, InstSTBAR, InstLDSTUB);
+    // LEON only implements TSO, so the stbar is not needed.
+    if (!Subtarget.isLeon()) {
+      MachineInstr &InstSTBAR =
+          *BuildMI(MBB, InstLDSTUB, MI.getDebugLoc(), get(SP::STBAR));
+      MIBundleBuilder(MBB, InstSTBAR, InstLDSTUB);
+    }
     MBB.erase(MI);
     return true;
   }

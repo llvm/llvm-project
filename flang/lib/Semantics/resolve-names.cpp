@@ -11653,6 +11653,9 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
       if (SubprogramDetails *
           subp{symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
         subp->set_defaultIgnoreTKR(true);
+        // The directive names no dummy argument; note it on the subprogram.
+        context().NoteSymbolDirective(
+            *symbol, SemanticsContext::SymbolDirective::IgnoreTKR, x.source);
       }
     } else {
       for (const parser::CompilerDirective::IgnoreTKR &item : *tkr) {
@@ -11715,6 +11718,8 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
           ConvertToObjectEntity(*symbol);
           if (auto *object{symbol->detailsIf<ObjectEntityDetails>()}) {
             object->set_ignoreTKR(set);
+            context().NoteSymbolDirective(*symbol,
+                SemanticsContext::SymbolDirective::IgnoreTKR, name.source);
           } else {
             SayWithDecl(name, *symbol, "'%s' must be an object"_err_en_US);
           }

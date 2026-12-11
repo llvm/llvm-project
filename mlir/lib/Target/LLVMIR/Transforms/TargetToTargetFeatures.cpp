@@ -16,12 +16,8 @@
 
 #include "llvm/MC/MCSubtargetInfo.h"
 
-namespace mlir {
-namespace LLVM {
 #define GEN_PASS_DEF_LLVMTARGETTOTARGETFEATURES
 #include "mlir/Target/LLVMIR/Transforms/Passes.h.inc"
-} // namespace LLVM
-} // namespace mlir
 
 using namespace mlir;
 

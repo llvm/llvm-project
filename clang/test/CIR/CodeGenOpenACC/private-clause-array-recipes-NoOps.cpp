@@ -36,7 +36,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: }
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT: }
   ;
 #pragma acc parallel private(OneArr[B])
@@ -62,7 +62,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: %[[COND:.*]] = cir.cmp ne %[[IDX_LOAD]], %[[ONE_PAST_LAST_ELT]] : !cir.ptr<!rec_NoOps>
 // CHECK-NEXT: cir.condition(%[[COND]])
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:}
   ;
 
@@ -123,7 +123,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: }
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:}
   ;
 #pragma acc parallel private(TwoArr[B][A:B])
@@ -152,7 +152,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: %[[COND:.*]] = cir.cmp ne %[[IDX_LOAD]], %[[ONE_PAST_LAST_ELT]] : !cir.ptr<!rec_NoOps>
 // CHECK-NEXT: cir.condition(%[[COND]])
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:}
   ;
 
@@ -233,7 +233,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: }
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:}
   ;
 #pragma acc parallel private(ThreeArr[B][B][A:B])
@@ -313,7 +313,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: }
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:}
   ;
 #pragma acc parallel private(ThreeArr[B][A:B])
@@ -342,7 +342,7 @@ void do_things(unsigned A, unsigned B) {
 // CHECK-NEXT: %[[COND:.*]] = cir.cmp ne %[[IDX_LOAD]], %[[ONE_PAST_LAST_ELT]] : !cir.ptr<!rec_NoOps>
 // CHECK-NEXT: cir.condition(%[[COND]])
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[TL_ALLOCA]]
 // CHECK-NEXT:}
   ;
 }

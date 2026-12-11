@@ -4260,11 +4260,6 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
   // each predecessor does not exceed a certain threshold.
   unsigned NumBonusInsts = 0;
   bool SawVectorOp = false;
-  const unsigned PredCount = Preds.size();
-  // Speculated instructions will be inserted before the terminator of the
-  // predecessor. Only handle the simple case of one predecessor.
-  const Instruction *CtxI =
-      PredCount == 1 ? Preds[0]->getTerminator() : nullptr;
   for (Instruction &I : *BB) {
     // Don't check the branch condition comparison itself.
     if (&I == Cond)
@@ -4275,22 +4270,6 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
     // Pseudo probes aren't speculatable but can be dropped on fold.
     if (isa<PseudoProbeInst>(I))
       continue;
-    // I must be safe to execute unconditionally.
-    if (!isSafeToSpeculativelyExecute(&I, CtxI, AC))
-      return false;
-    SawVectorOp |= isVectorOp(I);
-
-    // Account for the cost of duplicating this instruction into each
-    // predecessor. Ignore free instructions.
-    if (!TTI || TTI->getInstructionCost(&I, CostKind) !=
-                    TargetTransformInfo::TCC_Free) {
-      NumBonusInsts += PredCount;
-
-      // Early exits once we reach the limit.
-      if (NumBonusInsts >
-          BonusInstThreshold * BranchFoldToCommonDestVectorMultiplier)
-        return false;
-    }
 
     auto IsBCSSAUse = [BB, &I](Use &U) {
       auto *UI = cast<Instruction>(U.getUser());
@@ -4299,21 +4278,38 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
       return UI->getParent() == BB && I.comesBefore(UI);
     };
 
-    // Does this instruction require rewriting of uses?
+    // Abort if this instruction requires rewriting uses.
     if (!all_of(I.uses(), IsBCSSAUse))
       return false;
+
+    // I must be safe to execute unconditionally in the predecessors we fold
+    // into.
+    erase_if(Preds, [&](BasicBlock *PredBlock) {
+      return !isSafeToSpeculativelyExecute(&I, PredBlock->getTerminator(), AC);
+    });
+    if (Preds.empty())
+      return false;
+    SawVectorOp |= isVectorOp(I);
+
+    // Account for the cost of duplicating this instruction into each
+    // predecessor. Ignore free instructions.
+    if (!TTI || TTI->getInstructionCost(&I, CostKind) !=
+                    TargetTransformInfo::TCC_Free) {
+      ++NumBonusInsts;
+
+      // Early exit once we reach the limit.
+      if (NumBonusInsts >
+          BonusInstThreshold * BranchFoldToCommonDestVectorMultiplier)
+        return false;
+    }
   }
-  if (NumBonusInsts >
+  if (NumBonusInsts * Preds.size() >
       BonusInstThreshold *
           (SawVectorOp ? BranchFoldToCommonDestVectorMultiplier : 1))
     return false;
 
-  // Ok, we have the budget. Perform the transformation.
-  for (BasicBlock *PredBlock : Preds) {
-    auto *PBI = cast<CondBrInst>(PredBlock->getTerminator());
-    return performBranchToCommonDestFolding(BI, PBI, MSSAU, TTI);
-  }
-  return false;
+  auto *PBI = cast<CondBrInst>(Preds.front()->getTerminator());
+  return performBranchToCommonDestFolding(BI, PBI, MSSAU, TTI);
 }
 
 // If there is only one store in BB1 and BB2, return it, otherwise return

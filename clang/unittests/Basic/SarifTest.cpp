@@ -135,7 +135,7 @@ TEST_F(SarifDocumentWriterTest, addingResultsWillCrashIfThereIsNoRun) {
   //  SarifDocumentWriter::appendResult(...)
   // But a rule exists
   auto RuleIdx = Writer.createRule(SarifRule::create());
-  const SarifResult &EmptyResult = SarifResult::create(RuleIdx);
+  const auto EmptyResult = SarifResult::create(RuleIdx);
 
   // THEN:
   auto Matcher = ::testing::AnyOf(
@@ -173,10 +173,10 @@ TEST_F(SarifDocumentWriterTest, creatingResultWithDisabledRuleWillCrash) {
 
   // WHEN:
   // A disabled Rule is created, and a result is create referencing this rule
-  const auto &Config = SarifReportingConfiguration::create().disable();
+  const auto Config = SarifReportingConfiguration::create().disable();
   auto RuleIdx =
       Writer.createRule(SarifRule::create().setDefaultConfiguration(Config));
-  const SarifResult &Result = SarifResult::create(RuleIdx);
+  const auto Result = SarifResult::create(RuleIdx);
 
   // THEN:
   // SarifResult::create(...) will produce a crash
@@ -189,7 +189,7 @@ TEST_F(SarifDocumentWriterTest, creatingResultWithDisabledRuleWillCrash) {
 TEST_F(SarifDocumentWriterTest, addingResultWithValidRuleAndRunIsOk) {
   // GIVEN:
   SarifDocumentWriter Writer{SourceMgr};
-  const SarifRule &Rule =
+  const auto Rule =
       SarifRule::create()
           .setRuleId("clang.unittest")
           .setDescription("Example rule created during unit tests")
@@ -198,7 +198,7 @@ TEST_F(SarifDocumentWriterTest, addingResultWithValidRuleAndRunIsOk) {
   // WHEN:
   Writer.createRun("sarif test", "sarif test runner");
   unsigned RuleIdx = Writer.createRule(Rule);
-  const SarifResult &Result = SarifResult::create(RuleIdx);
+  const auto Result = SarifResult::create(RuleIdx);
 
   Writer.appendResult(Result);
   const llvm::json::Object &Doc = Writer.createDocument();
@@ -243,7 +243,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingResultsWithDefaultRuleConfig) {
       R"({"$schema":"https://docs.oasis-open.org/sarif/sarif/v2.1.0/cos02/schemas/sarif-schema-2.1.0.json","runs":[{"artifacts":[],"columnKind":"unicodeCodePoints","results":[{"level":"warning","message":{"text":""},"ruleId":"clang.unittest","ruleIndex":0}],"tool":{"driver":{"fullName":"sarif test runner","informationUri":"https://clang.llvm.org/docs/UsersManual.html","language":"en-US","name":"sarif test","rules":[{"defaultConfiguration":{"enabled":true,"level":"warning","rank":-1},"fullDescription":{"text":"Example rule created during unit tests"},"id":"clang.unittest","name":"clang unit test"}],"version":"1.0.0"}}}],"version":"2.1.0"})";
 
   SarifDocumentWriter Writer{SourceMgr};
-  const SarifRule &Rule =
+  const auto Rule =
       SarifRule::create()
           .setRuleId("clang.unittest")
           .setDescription("Example rule created during unit tests")
@@ -252,7 +252,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingResultsWithDefaultRuleConfig) {
   // WHEN: A run contains a result
   Writer.createRun("sarif test", "sarif test runner", "1.0.0");
   unsigned RuleIdx = Writer.createRule(Rule);
-  const SarifResult &Result = SarifResult::create(RuleIdx);
+  const auto Result = SarifResult::create(RuleIdx);
   Writer.appendResult(Result);
   std::string Output = serializeSarifDocument(Writer.createDocument());
 
@@ -266,7 +266,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingResultsWithCustomRuleConfig) {
       R"({"$schema":"https://docs.oasis-open.org/sarif/sarif/v2.1.0/cos02/schemas/sarif-schema-2.1.0.json","runs":[{"artifacts":[],"columnKind":"unicodeCodePoints","results":[{"level":"error","message":{"text":""},"ruleId":"clang.unittest","ruleIndex":0}],"tool":{"driver":{"fullName":"sarif test runner","informationUri":"https://clang.llvm.org/docs/UsersManual.html","language":"en-US","name":"sarif test","rules":[{"defaultConfiguration":{"enabled":true,"level":"error","rank":35.5},"fullDescription":{"text":"Example rule created during unit tests"},"id":"clang.unittest","name":"clang unit test"}],"version":"1.0.0"}}}],"version":"2.1.0"})";
 
   SarifDocumentWriter Writer{SourceMgr};
-  const SarifRule &Rule =
+  const auto Rule =
       SarifRule::create()
           .setRuleId("clang.unittest")
           .setDescription("Example rule created during unit tests")
@@ -278,7 +278,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingResultsWithCustomRuleConfig) {
   // WHEN: A run contains a result
   Writer.createRun("sarif test", "sarif test runner", "1.0.0");
   unsigned RuleIdx = Writer.createRule(Rule);
-  const SarifResult &Result = SarifResult::create(RuleIdx);
+  const auto Result = SarifResult::create(RuleIdx);
   Writer.appendResult(Result);
   std::string Output = serializeSarifDocument(Writer.createDocument());
 
@@ -293,7 +293,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingArtifacts) {
       R"({"$schema":"https://docs.oasis-open.org/sarif/sarif/v2.1.0/cos02/schemas/sarif-schema-2.1.0.json","runs":[{"artifacts":[{"length":40,"location":{"index":0,"uri":"file:///main.cpp"},"mimeType":"text/plain","roles":["resultFile"]}],"columnKind":"unicodeCodePoints","results":[{"level":"error","locations":[{"physicalLocation":{"artifactLocation":{"index":0,"uri":"file:///main.cpp"},"region":{"endColumn":14,"startColumn":14,"startLine":3}}}],"message":{"text":"expected ';' after top level declarator"},"relatedLocations":[{"id":0,"physicalLocation":{"artifactLocation":{"index":0,"uri":"file:///main.cpp"},"region":{"endColumn":14,"startColumn":14,"startLine":3}}}],"ruleId":"clang.unittest","ruleIndex":0}],"tool":{"driver":{"fullName":"sarif test runner","informationUri":"https://clang.llvm.org/docs/UsersManual.html","language":"en-US","name":"sarif test","rules":[{"defaultConfiguration":{"enabled":true,"level":"warning","rank":-1},"fullDescription":{"text":"Example rule created during unit tests"},"id":"clang.unittest","name":"clang unit test"}],"version":"1.0.0"}}}],"version":"2.1.0"})";
 
   SarifDocumentWriter Writer{SourceMgr};
-  const SarifRule &Rule =
+  const auto Rule =
       SarifRule::create()
           .setRuleId("clang.unittest")
           .setDescription("Example rule created during unit tests")
@@ -314,7 +314,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingArtifacts) {
       getFakeCharSourceRange(MainFileID, {3, 14}, {3, 14});
   DiagLocs.push_back(SourceCSR);
 
-  const SarifResult &Result =
+  const auto Result =
       SarifResult::create(RuleIdx)
           .addLocations(DiagLocs)
           .addRelatedLocations(DiagLocs)
@@ -340,7 +340,7 @@ TEST_F(SarifDocumentWriterTest, checkSerializingCodeflows) {
   CharSourceRange DiagLoc{getFakeCharSourceRange(MainFileID, {2, 5}, {2, 8})};
 
   SarifDocumentWriter Writer{SourceMgr};
-  const SarifRule &Rule =
+  const auto Rule =
       SarifRule::create()
           .setRuleId("clang.unittest")
           .setDescription("Example rule created during unit tests")
@@ -375,12 +375,11 @@ TEST_F(SarifDocumentWriterTest, checkSerializingCodeflows) {
   // WHEN: A result containing code flows and diagnostic locations is added
   Writer.createRun("sarif test", "sarif test runner", "1.0.0");
   unsigned RuleIdx = Writer.createRule(Rule);
-  const SarifResult &Result =
-      SarifResult::create(RuleIdx)
-          .addLocations({DiagLoc})
-          .setDiagnosticMessage("Redefinition of 'foo'")
-          .setThreadFlows(Threadflows)
-          .setDiagnosticLevel(SarifResultLevel::Warning);
+  const auto Result = SarifResult::create(RuleIdx)
+                          .addLocations({DiagLoc})
+                          .setDiagnosticMessage("Redefinition of 'foo'")
+                          .setThreadFlows(Threadflows)
+                          .setDiagnosticLevel(SarifResultLevel::Warning);
   Writer.appendResult(Result);
   std::string Output = serializeSarifDocument(Writer.createDocument());
 

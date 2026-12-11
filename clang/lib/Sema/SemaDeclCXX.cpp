@@ -16926,6 +16926,10 @@ void Sema::DefineImplicitLambdaToFunctionPointerConversion(
   }
 
   // Construct the body of the conversion function { return __invoke; }.
+  EnterExpressionEvaluationContext BodyContext(
+      *this, ExpressionEvaluationContext::ImmediateFunctionContext, nullptr,
+      ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/Conv->isImmediateFunction());
   Expr *FunctionRef = BuildDeclRefExpr(Invoker, Invoker->getType(), VK_LValue,
                                        Conv->getLocation());
   assert(FunctionRef && "Can't refer to __invoke function?");

@@ -300,6 +300,27 @@ body:             |
 
 ...
 ---
+name: v2p0_gpr
+legalized: true
+regBankSelected: true
+body: |
+  bb.0:
+    liveins: $q0
+    ; CHECK-LABEL: name: v2p0_gpr
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi64_:%[0-9]+]]:gpr64 = UMOVvi64 [[COPY]], 1
+    ; CHECK-NEXT: $x0 = COPY [[UMOVvi64_]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %0:fpr(<2 x p0>) = COPY $q0
+    %2:gpr(i64) = G_CONSTANT i64 1
+    %1:gpr(p0) = G_EXTRACT_VECTOR_ELT %0:fpr(<2 x p0>), %2:gpr(i64)
+    $x0 = COPY %1:gpr(p0)
+    RET_ReallyLR implicit $x0
+
+...
+---
 name:            shuffle_extract_i8
 legalized:       true
 regBankSelected: true
