@@ -46,39 +46,39 @@ define i16 @fun1(<16 x i1> %src)
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    aghi %r15, -168
 ; CHECK-NEXT:    .cfi_def_cfa_offset 328
-; CHECK-NEXT:    vlgvb %r0, %v24, 0
-; CHECK-NEXT:    vlgvb %r1, %v24, 1
-; CHECK-NEXT:    risblg %r0, %r0, 16, 144, 15
-; CHECK-NEXT:    rosbg %r0, %r1, 49, 49, 14
-; CHECK-NEXT:    vlgvb %r1, %v24, 2
-; CHECK-NEXT:    rosbg %r0, %r1, 50, 50, 13
-; CHECK-NEXT:    vlgvb %r1, %v24, 3
-; CHECK-NEXT:    rosbg %r0, %r1, 51, 51, 12
-; CHECK-NEXT:    vlgvb %r1, %v24, 4
-; CHECK-NEXT:    rosbg %r0, %r1, 52, 52, 11
-; CHECK-NEXT:    vlgvb %r1, %v24, 5
-; CHECK-NEXT:    rosbg %r0, %r1, 53, 53, 10
-; CHECK-NEXT:    vlgvb %r1, %v24, 6
-; CHECK-NEXT:    rosbg %r0, %r1, 54, 54, 9
-; CHECK-NEXT:    vlgvb %r1, %v24, 7
-; CHECK-NEXT:    rosbg %r0, %r1, 55, 55, 8
-; CHECK-NEXT:    vlgvb %r1, %v24, 8
-; CHECK-NEXT:    rosbg %r0, %r1, 56, 56, 7
-; CHECK-NEXT:    vlgvb %r1, %v24, 9
-; CHECK-NEXT:    rosbg %r0, %r1, 57, 57, 6
-; CHECK-NEXT:    vlgvb %r1, %v24, 10
-; CHECK-NEXT:    rosbg %r0, %r1, 58, 58, 5
-; CHECK-NEXT:    vlgvb %r1, %v24, 11
-; CHECK-NEXT:    rosbg %r0, %r1, 59, 59, 4
-; CHECK-NEXT:    vlgvb %r1, %v24, 12
-; CHECK-NEXT:    rosbg %r0, %r1, 60, 60, 3
-; CHECK-NEXT:    vlgvb %r1, %v24, 13
-; CHECK-NEXT:    rosbg %r0, %r1, 61, 61, 2
-; CHECK-NEXT:    vlgvb %r1, %v24, 14
-; CHECK-NEXT:    rosbg %r0, %r1, 62, 62, 1
-; CHECK-NEXT:    vlgvb %r1, %v24, 15
-; CHECK-NEXT:    rosbg %r0, %r1, 63, 63, 0
-; CHECK-NEXT:    llhr %r2, %r0
+; CHECK-NEXT:    vlgvb %r1, %v24, 0
+; CHECK-NEXT:    vlgvb %r0, %v24, 1
+; CHECK-NEXT:    risblg %r1, %r1, 16, 144, 15
+; CHECK-NEXT:    rosbg %r1, %r0, 49, 49, 14
+; CHECK-NEXT:    vlgvb %r0, %v24, 2
+; CHECK-NEXT:    rosbg %r1, %r0, 50, 50, 13
+; CHECK-NEXT:    vlgvb %r0, %v24, 3
+; CHECK-NEXT:    rosbg %r1, %r0, 51, 51, 12
+; CHECK-NEXT:    vlgvb %r0, %v24, 4
+; CHECK-NEXT:    rosbg %r1, %r0, 52, 52, 11
+; CHECK-NEXT:    vlgvb %r0, %v24, 5
+; CHECK-NEXT:    rosbg %r1, %r0, 53, 53, 10
+; CHECK-NEXT:    vlgvb %r0, %v24, 6
+; CHECK-NEXT:    rosbg %r1, %r0, 54, 54, 9
+; CHECK-NEXT:    vlgvb %r0, %v24, 7
+; CHECK-NEXT:    rosbg %r1, %r0, 55, 55, 8
+; CHECK-NEXT:    vlgvb %r0, %v24, 8
+; CHECK-NEXT:    rosbg %r1, %r0, 56, 56, 7
+; CHECK-NEXT:    vlgvb %r0, %v24, 9
+; CHECK-NEXT:    rosbg %r1, %r0, 57, 57, 6
+; CHECK-NEXT:    vlgvb %r0, %v24, 10
+; CHECK-NEXT:    rosbg %r1, %r0, 58, 58, 5
+; CHECK-NEXT:    vlgvb %r0, %v24, 11
+; CHECK-NEXT:    rosbg %r1, %r0, 59, 59, 4
+; CHECK-NEXT:    vlgvb %r0, %v24, 12
+; CHECK-NEXT:    rosbg %r1, %r0, 60, 60, 3
+; CHECK-NEXT:    vlgvb %r0, %v24, 13
+; CHECK-NEXT:    rosbg %r1, %r0, 61, 61, 2
+; CHECK-NEXT:    vlgvb %r0, %v24, 14
+; CHECK-NEXT:    rosbg %r1, %r0, 62, 62, 1
+; CHECK-NEXT:    vlgvb %r0, %v24, 15
+; CHECK-NEXT:    rosbg %r1, %r0, 63, 63, 0
+; CHECK-NEXT:    llhr %r2, %r1
 ; CHECK-NEXT:    aghi %r15, 168
 ; CHECK-NEXT:    br %r14
 {

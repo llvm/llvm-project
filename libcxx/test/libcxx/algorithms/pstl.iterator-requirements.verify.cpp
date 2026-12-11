@@ -210,6 +210,13 @@ void f(non_forward_iterator non_fwd,
   }
 
   {
+    std::inplace_merge(
+        pol, non_bidir, non_bidir, non_bidir); // expected-error@*:* {{static assertion failed: inplace_merge}}
+    std::inplace_merge(
+        pol, non_bidir, non_bidir, non_bidir, pred); // expected-error@*:* {{static assertion failed: inplace_merge}}
+  }
+
+  {
     (void)std::is_heap(pol, non_random, non_random);       // expected-error@*:* {{static assertion failed: is_heap}}
     (void)std::is_heap(pol, non_random, non_random, pred); // expected-error@*:* {{static assertion failed: is_heap}}
   }
@@ -282,6 +289,13 @@ void f(non_forward_iterator non_fwd,
   }
 
   {
+    std::nth_element(
+        pol, non_random, non_random, non_random); // expected-error@*:* {{static assertion failed: nth_element}}
+    std::nth_element(
+        pol, non_random, non_random, non_random, pred); // expected-error@*:* {{static assertion failed: nth_element}}
+  }
+
+  {
     (void)std::remove_copy(
         pol, non_fwd, non_fwd, out, val);                 // expected-error@*:* {{static assertion failed: remove_copy}}
     (void)std::remove_copy(pol, it, it, non_fwd, val);    // expected-error@*:* {{static assertion failed: remove_copy}}
@@ -293,6 +307,11 @@ void f(non_forward_iterator non_fwd,
         pol, it, it, non_fwd, pred); // expected-error@*:* {{static assertion failed: remove_copy_if}}
     (void)std::remove_copy_if(
         pol, it, it, non_output, pred); // expected-error@*:* {{static assertion failed: remove_copy_if}}
+  }
+
+  {
+    (void)std::remove(pol, non_fwd, non_fwd, val);     // expected-error@*:* {{static assertion failed: remove}}
+    (void)std::remove_if(pol, non_fwd, non_fwd, pred); // expected-error@*:* {{static assertion failed: remove_if}}
   }
 
   {
@@ -313,6 +332,10 @@ void f(non_forward_iterator non_fwd,
         pol, it, it, non_fwd, val, val); // expected-error@*:* {{static assertion failed: replace_copy}}
     (void)std::replace_copy(
         pol, it, it, non_output, val, val); // expected-error@*:* {{static assertion failed: replace_copy}}
+  }
+
+  {
+    (void)std::rotate(pol, non_fwd, non_fwd, non_fwd); // expected-error@*:* {{static assertion failed: rotate}}
   }
 
   {
@@ -396,6 +419,24 @@ void f(non_forward_iterator non_fwd,
         pol, it, it, non_fwd, non_fwd, it, pred); // expected-error@*:* {{static assertion failed: set_union}}
     (void)std::set_union(
         pol, it, it, it, it, non_output, pred); // expected-error@*:* {{static assertion failed: set_union}}
+  }
+
+  {
+    (void)std::partial_sort(
+        pol, non_random, non_random, non_random); // expected-error@*:* {{static assertion failed: partial_sort}}
+    (void)std::partial_sort(
+        pol, non_random, non_random, non_random, pred); // expected-error@*:* {{static assertion failed: partial_sort}}
+  }
+
+  {
+    (void)std::partial_sort_copy(
+        pol, non_fwd, non_fwd, it, it); // expected-error@*:* {{static assertion failed: partial_sort_copy}}
+    (void)std::partial_sort_copy(
+        pol, it, it, non_random, non_random); // expected-error@*:* {{static assertion failed: partial_sort_copy}}
+    (void)std::partial_sort_copy(
+        pol, non_fwd, non_fwd, it, it, pred); // expected-error@*:* {{static assertion failed: partial_sort_copy}}
+    (void)std::partial_sort_copy(
+        pol, it, it, non_random, non_random, pred); // expected-error@*:* {{static assertion failed: partial_sort_copy}}
   }
 
   {
@@ -540,5 +581,22 @@ void f(non_forward_iterator non_fwd,
         pol, non_fwd, n, it); // expected-error@*:* {{static assertion failed: uninitialized_move_n}}
     std::uninitialized_move_n(
         pol, it, n, non_fwd); // expected-error@*:* {{static assertion failed: uninitialized_move_n}}
+  }
+
+  {
+    (void)std::unique(pol, non_fwd, non_fwd);       // expected-error@*:* {{static assertion failed: unique}}
+    (void)std::unique(pol, non_fwd, non_fwd, pred); // expected-error@*:* {{static assertion failed: unique}}
+  }
+
+  {
+    (void)std::unique_copy(pol, non_fwd, non_fwd, out); // expected-error@*:* {{static assertion failed: unique_copy}}
+    (void)std::unique_copy(pol, it, it, non_fwd);       // expected-error@*:* {{static assertion failed: unique_copy}}
+    (void)std::unique_copy(pol, it, it, non_output);    // expected-error@*:* {{static assertion failed: unique_copy}}
+
+    (void)std::unique_copy(
+        pol, non_fwd, non_fwd, out, pred);              // expected-error@*:* {{static assertion failed: unique_copy}}
+    (void)std::unique_copy(pol, it, it, non_fwd, pred); // expected-error@*:* {{static assertion failed: unique_copy}}
+    (void)std::unique_copy(
+        pol, it, it, non_output, pred); // expected-error@*:* {{static assertion failed: unique_copy}}
   }
 }

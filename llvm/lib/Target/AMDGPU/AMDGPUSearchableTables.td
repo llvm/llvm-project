@@ -408,6 +408,7 @@ def : AlwaysUniform<int_amdgcn_readfirstlane>;
 def : AlwaysUniform<int_amdgcn_readlane>;
 def : AlwaysUniform<int_amdgcn_ballot>;
 def : AlwaysUniform<int_amdgcn_if_break>;
+// IDs.
 def : AlwaysUniform<int_amdgcn_cluster_workgroup_id_x>;
 def : AlwaysUniform<int_amdgcn_cluster_workgroup_id_y>;
 def : AlwaysUniform<int_amdgcn_cluster_workgroup_id_z>;
@@ -419,6 +420,24 @@ def : AlwaysUniform<int_amdgcn_cluster_workgroup_max_flat_id>;
 def : AlwaysUniform<int_amdgcn_workgroup_id_x>;
 def : AlwaysUniform<int_amdgcn_workgroup_id_y>;
 def : AlwaysUniform<int_amdgcn_workgroup_id_z>;
+def : AlwaysUniform<int_amdgcn_cluster_id_x>;
+def : AlwaysUniform<int_amdgcn_cluster_id_y>;
+def : AlwaysUniform<int_amdgcn_cluster_id_z>;
+def : AlwaysUniform<int_amdgcn_wave_id>;
+def : AlwaysUniform<int_amdgcn_s_get_waveid_in_workgroup>;
+// Implicit uniform arguments
+def : AlwaysUniform<int_amdgcn_dispatch_index>;
+def : AlwaysUniform<int_amdgcn_dispatch_ptr>;
+def : AlwaysUniform<int_amdgcn_dispatch_id>;
+def : AlwaysUniform<int_amdgcn_queue_ptr>;
+def : AlwaysUniform<int_amdgcn_kernarg_segment_ptr>;
+def : AlwaysUniform<int_amdgcn_implicitarg_ptr>;
+def : AlwaysUniform<int_amdgcn_implicit_buffer_ptr>;
+// LDS relocations
+def : AlwaysUniform<int_amdgcn_lds_kernel_id>;
+def : AlwaysUniform<int_amdgcn_groupstaticsize>;
+def : AlwaysUniform<int_amdgcn_reloc_constant>;
+// Other
 def : AlwaysUniform<int_amdgcn_s_alloc_vgpr>;
 def : AlwaysUniform<int_amdgcn_s_get_barrier_state>;
 def : AlwaysUniform<int_amdgcn_s_get_named_barrier_state>;

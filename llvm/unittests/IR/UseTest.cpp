@@ -7,7 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/AsmParser/Parser.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/User.h"
@@ -17,7 +19,57 @@
 
 using namespace llvm;
 
+// The uses of V in use-list order, as (user, operand number) pairs.
+static std::vector<std::pair<Instruction *, unsigned>> useListOrder(Value *V) {
+  std::vector<std::pair<Instruction *, unsigned>> Order;
+  for (const Use &U : V->uses()) {
+    auto *I = cast<Instruction>(U.getUser());
+    Order.push_back({I, U.getOperandNo()});
+  }
+  return Order;
+}
+
 namespace {
+
+// Check that growing the operand list of a `User` with hung-off uses does not
+// change use-list order.
+TEST(UseTest, GrowingSwitchKeepsUseListOrder) {
+  // Switch reserves `NumCases + 2`. With 6 the reserved operand list has
+  // capacity 8, so the switch never grows. With 0 it grows as 2 -> 6 -> 18.
+  for (unsigned NumCases : {6, 0}) {
+    LLVMContext C;
+    Module M("m", C);
+    IntegerType *I32 = Type::getInt32Ty(C);
+    Function *F =
+        Function::Create(FunctionType::get(Type::getVoidTy(C), {I32}, false),
+                         GlobalValue::ExternalLinkage, "f", M);
+    BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+    BasicBlock *D = BasicBlock::Create(C, "d", F);
+    BasicBlock *T = BasicBlock::Create(C, "t", F);
+    SwitchInst *SI = SwitchInst::Create(F->getArg(0), D, NumCases, Entry);
+    UncondBrInst *Br;
+    for (unsigned I = 0; I != 6; ++I) {
+      SI->addCase(ConstantInt::get(I32, I), I % 2 ? D : T);
+      if (I == 1)
+        Br = UncondBrInst::Create(T, D);
+    }
+
+    // The first switch operand is the condition, second is the default case.
+    // Then:
+    // - D branched in cases 1, 3, 5, which correspond to operands 3, 5, 7.
+    // - T branched in cases 0, 2, 4, which correspond to operands 2, 4, 6.
+    // So the switch operand list is:
+    // [%arg0 (condition), D (default case), T, D, T, D, T, D]
+    std::vector<std::pair<Instruction *, unsigned>> ExpectedD = {
+        {SI, 7}, {SI, 5}, {SI, 3}, {SI, 1}};
+
+    std::vector<std::pair<Instruction *, unsigned>> ExpectedT = {
+        {SI, 6}, {SI, 4}, {Br, 0}, {SI, 2}};
+
+    EXPECT_EQ(useListOrder(D), ExpectedD);
+    EXPECT_EQ(useListOrder(T), ExpectedT);
+  }
+}
 
 TEST(UseTest, sort) {
   LLVMContext C;

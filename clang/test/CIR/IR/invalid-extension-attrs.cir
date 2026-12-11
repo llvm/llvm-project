@@ -1,0 +1,111 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s8i = !cir.int<s, 8>
+module {
+  // expected-error@+1 {{llvm.zeroext is incompatible with a signed result type}}
+  cir.func private @bad_signed() -> (!s8i {llvm.zeroext})
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+module {
+  // expected-error@+1 {{llvm.signext is incompatible with an unsigned result type}}
+  cir.func private @bad_unsigned() -> (!u8i {llvm.signext})
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+module {
+  // expected-error@+1 {{result cannot have both llvm.signext and llvm.zeroext}}
+  cir.func private @both_extensions() -> (!s8i {llvm.signext, llvm.zeroext})
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+!u8i = !cir.int<u, 8>
+module {
+  cir.func private @valid_signed() -> (!s8i {llvm.signext})
+  cir.func private @valid_unsigned() -> (!u8i {llvm.zeroext})
+  cir.func private @valid_bool() -> (!cir.bool {llvm.zeroext})
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{extension attributes are incompatible with a non-integer result type}}
+  cir.func private @bad_float_result() -> (!cir.float {llvm.signext})
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{extension attributes are incompatible with a non-integer result type}}
+  cir.func private @bad_pointer_result() -> (!cir.ptr<!cir.void> {llvm.zeroext})
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{llvm.signext is incompatible with a boolean result type}}
+  cir.func private @bad_bool_result() -> (!cir.bool {llvm.signext})
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+module {
+  // expected-error@+1 {{llvm.zeroext is incompatible with a signed argument type}}
+  cir.func private @bad_signed_arg(!s8i {llvm.zeroext})
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+module {
+  // expected-error@+1 {{llvm.signext is incompatible with an unsigned argument type}}
+  cir.func private @bad_unsigned_arg(!u8i {llvm.signext})
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+module {
+  // expected-error@+1 {{argument cannot have both llvm.signext and llvm.zeroext}}
+  cir.func private @both_arg_extensions(!s8i {llvm.signext, llvm.zeroext})
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{extension attributes are incompatible with a non-integer argument type}}
+  cir.func private @bad_float_arg(!cir.float {llvm.signext})
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{extension attributes are incompatible with a non-integer argument type}}
+  cir.func private @bad_pointer_arg(!cir.ptr<!cir.void> {llvm.zeroext})
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{llvm.signext is incompatible with a boolean argument type}}
+  cir.func private @bad_bool_arg(!cir.bool {llvm.signext})
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+!u8i = !cir.int<u, 8>
+module {
+  cir.func private @valid_args(!s8i {llvm.signext},
+                               !u8i {llvm.zeroext},
+                               !cir.bool {llvm.zeroext},
+                               !cir.float,
+                               !cir.ptr<!cir.void>)
+}

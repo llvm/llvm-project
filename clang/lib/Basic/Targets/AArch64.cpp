@@ -507,8 +507,7 @@ void AArch64TargetInfo::getTargetDefines(const LangOptions &Opts,
   if (Opts.UnsafeFPMath)
     Builder.defineMacro("__ARM_FP_FAST", "1");
 
-  Builder.defineMacro("__ARM_SIZEOF_WCHAR_T",
-                      Twine(Opts.WCharSize ? Opts.WCharSize : 4));
+  Builder.defineMacro("__ARM_SIZEOF_WCHAR_T", Twine(getWCharWidth() / 8));
 
   Builder.defineMacro("__ARM_SIZEOF_MINIMAL_ENUM", Opts.ShortEnums ? "1" : "4");
 
@@ -695,7 +694,9 @@ void AArch64TargetInfo::getTargetDefines(const LangOptions &Opts,
   if (HasMatMul)
     Builder.defineMacro("__ARM_FEATURE_MATMUL_INT8", "1");
 
-  if (HasLSE)
+  if (HasLSE2)
+    Builder.defineMacro("__ARM_FEATURE_ATOMICS", "2");
+  else if (HasLSE)
     Builder.defineMacro("__ARM_FEATURE_ATOMICS", "1");
 
   if (HasLSCP)
@@ -937,6 +938,7 @@ void AArch64TargetInfo::computeFeatureLookup() {
       .Case("rdm", HasRDM)
       .Case("lse", HasLSE)
       .Case("lscp", HasLSCP)
+      .Case("lse2", HasLSE2)
       .Case("crc", HasCRC)
       .Case("cssc", HasCSSC)
       .Case("sha2", HasSHA2)
@@ -1346,6 +1348,8 @@ bool AArch64TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasLSE = true;
     if (Feature == "+lscp")
       HasLSCP = true;
+    if (Feature == "+lse2")
+      HasLSE2 = true;
     if (Feature == "+ls64")
       HasLS64 = true;
     if (Feature == "+rand")

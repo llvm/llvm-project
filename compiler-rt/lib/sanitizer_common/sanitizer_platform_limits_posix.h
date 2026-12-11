@@ -146,6 +146,7 @@ const unsigned struct_kernel_stat64_sz = 136;
 const unsigned struct_kernel_stat_sz = 104;
 const unsigned struct_kernel_stat64_sz = 104;
 #    endif
+const unsigned struct_kernel_statx_sz = 256;
 struct __sanitizer_perf_event_attr {
   unsigned type;
   unsigned size;
@@ -1645,6 +1646,10 @@ struct __sanitizer_servent {
 
 extern const int si_SEGV_MAPERR;
 extern const int si_SEGV_ACCERR;
+
+extern const int threads_mtx_plain;
+extern const int threads_mtx_recursive;
+extern const int threads_mtx_timed;
 }  // namespace __sanitizer
 
 #  define CHECK_TYPE_SIZE(TYPE) \

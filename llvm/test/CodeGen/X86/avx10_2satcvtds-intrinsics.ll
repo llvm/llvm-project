@@ -646,6 +646,33 @@ define <4 x i32> @test_int_x86_mask_vcvtt_pd2dqs_128_default(<2 x double> %x0) {
   %res = call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2dqs.128( <2 x double> %x0, <4 x i32> undef, i8 -1)
   ret <4 x i32> %res
 }
+
+define <4 x i32> @test_int_x86_mask_vcvtt_pd2dqs_128_zero_upper(<4 x i32> %src, <2 x double> %x0, i8 %mask) {
+; X64-LABEL: test_int_x86_mask_vcvtt_pd2dqs_128_zero_upper:
+; X64:       # %bb.0:
+; X64-NEXT:    kmovd %edi, %k1 # encoding: [0xc5,0xfb,0x92,0xcf]
+; X64-NEXT:    vcvttpd2dqs %xmm1, %xmm0 {%k1} # encoding: [0x62,0xf5,0xfc,0x09,0x6d,0xc1]
+; X64-NEXT:    retq # encoding: [0xc3]
+;
+; X86-LABEL: test_int_x86_mask_vcvtt_pd2dqs_128_zero_upper:
+; X86:       # %bb.0:
+; X86-NEXT:    kmovb {{[0-9]+}}(%esp), %k1 # encoding: [0xc5,0xf9,0x90,0x4c,0x24,0x04]
+; X86-NEXT:    vcvttpd2dqs %xmm1, %xmm0 {%k1} # encoding: [0x62,0xf5,0xfc,0x09,0x6d,0xc1]
+; X86-NEXT:    retl # encoding: [0xc3]
+  %c = tail call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2dqs.128(<2 x double> %x0, <4 x i32> %src, i8 %mask)
+  %r = shufflevector <4 x i32> %c, <4 x i32> <i32 0, i32 0, i32 poison, i32 poison>, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @test_int_x86_mask_vcvtt_pd2dqs_128_default_zero_upper(<2 x double> %x0) nounwind {
+; CHECK-LABEL: test_int_x86_mask_vcvtt_pd2dqs_128_default_zero_upper:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvttpd2dqs %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x6d,0xc0]
+; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
+  %c = tail call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2dqs.128(<2 x double> %x0, <4 x i32> poison, i8 -1)
+  %r = shufflevector <4 x i32> %c, <4 x i32> <i32 0, i32 0, i32 poison, i32 poison>, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+  ret <4 x i32> %r
+}
 declare <4 x i32> @llvm.x86.avx10.mask.vcvttpd2dqs.128(<2 x double>, <4 x i32>, i8)
 
 define <4 x i32> @test_int_x86_mask_vcvtt_pd2udqs_128(<2 x double> %x0, <4 x i32> %src, i8 %mask) {
@@ -706,6 +733,33 @@ define <4 x i32> @test_int_x86_mask_vcvtt_pd2udqs_128_default(<2 x double> %x0) 
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %res = call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2udqs.128( <2 x double> %x0, <4 x i32> undef, i8 -1)
   ret <4 x i32> %res
+}
+
+define <4 x i32> @test_int_x86_mask_vcvtt_pd2udqs_128_zero_upper(<4 x i32> %src, <2 x double> %x0, i8 %mask) {
+; X64-LABEL: test_int_x86_mask_vcvtt_pd2udqs_128_zero_upper:
+; X64:       # %bb.0:
+; X64-NEXT:    kmovd %edi, %k1 # encoding: [0xc5,0xfb,0x92,0xcf]
+; X64-NEXT:    vcvttpd2udqs %xmm1, %xmm0 {%k1} # encoding: [0x62,0xf5,0xfc,0x09,0x6c,0xc1]
+; X64-NEXT:    retq # encoding: [0xc3]
+;
+; X86-LABEL: test_int_x86_mask_vcvtt_pd2udqs_128_zero_upper:
+; X86:       # %bb.0:
+; X86-NEXT:    kmovb {{[0-9]+}}(%esp), %k1 # encoding: [0xc5,0xf9,0x90,0x4c,0x24,0x04]
+; X86-NEXT:    vcvttpd2udqs %xmm1, %xmm0 {%k1} # encoding: [0x62,0xf5,0xfc,0x09,0x6c,0xc1]
+; X86-NEXT:    retl # encoding: [0xc3]
+  %c = tail call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2udqs.128(<2 x double> %x0, <4 x i32> %src, i8 %mask)
+  %r = shufflevector <4 x i32> %c, <4 x i32> <i32 0, i32 0, i32 poison, i32 poison>, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @test_int_x86_mask_vcvtt_pd2udqs_128_default_zero_upper(<2 x double> %x0) nounwind {
+; CHECK-LABEL: test_int_x86_mask_vcvtt_pd2udqs_128_default_zero_upper:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvttpd2udqs %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x6c,0xc0]
+; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
+  %c = tail call <4 x i32> @llvm.x86.avx10.mask.vcvttpd2udqs.128(<2 x double> %x0, <4 x i32> poison, i8 -1)
+  %r = shufflevector <4 x i32> %c, <4 x i32> <i32 0, i32 0, i32 poison, i32 poison>, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+  ret <4 x i32> %r
 }
 declare <4 x i32> @llvm.x86.avx10.mask.vcvttpd2udqs.128(<2 x double>, <4 x i32>, i8)
 

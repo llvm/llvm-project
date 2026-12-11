@@ -12,12 +12,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace LLVM {
 #define GEN_PASS_DEF_LLVMUSEDEFAULTVISIBILITYPASS
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h.inc"
-} // namespace LLVM
-} // namespace mlir
 
 using namespace mlir;
 

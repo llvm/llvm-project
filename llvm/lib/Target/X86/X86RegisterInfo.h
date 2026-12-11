@@ -29,9 +29,6 @@ private:
   ///
   bool Is64Bit;
 
-  /// Is this x86_64 with the LP64 programming model (standard AMD64, no x32)?
-  bool IsTarget64BitLP64;
-
   /// IsWin64 - Is the target on of win64 flavours
   ///
   bool IsWin64;
@@ -145,11 +142,11 @@ public:
   /// TODO: Fix this and return true like all other targets.
   bool eliminateFrameIndicesBackwards() const override { return false; }
 
-  /// findDeadCallerSavedReg - Return a caller-saved register that isn't live
+  /// findDeadScratchReg - Return a scratch register that isn't live
   /// when it reaches the "return" instruction. We can then pop a stack object
   /// to this register without worry about clobbering it.
-  unsigned findDeadCallerSavedReg(MachineBasicBlock &MBB,
-                                  MachineBasicBlock::iterator &MBBI) const;
+  unsigned findDeadScratchReg(MachineBasicBlock &MBB,
+                              MachineBasicBlock::iterator &MBBI) const;
 
   // Debug information queries.
   Register getFrameRegister(const MachineFunction &MF) const override;
@@ -187,6 +184,10 @@ public:
   const TargetRegisterClass *
   getRegClassToMinimizeDomainCrossings() const override {
     return &X86::VR128XRegClass;
+  }
+
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
+    return true;
   }
 };
 

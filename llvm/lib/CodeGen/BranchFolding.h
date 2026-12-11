@@ -81,6 +81,7 @@ class TargetRegisterInfo;
     std::vector<MergePotentialsElt> MergePotentials;
     SmallPtrSet<const MachineBasicBlock*, 2> TriedMerging;
     DenseMap<const MachineBasicBlock *, int> EHScopeMembership;
+    DenseMap<const MachineBasicBlock *, unsigned> TailMergeBlockGroups;
 
     class SameTailElt {
       MPIterator MPIter;

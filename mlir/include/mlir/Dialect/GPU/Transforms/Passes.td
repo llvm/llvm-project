@@ -11,12 +11,17 @@
 
 include "mlir/Pass/PassBase.td"
 
+class GPUPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
 def GpuLaunchSinkIndexComputationsPass
-    : Pass<"gpu-launch-sink-index-computations"> {
+    : GPUPass<"gpu-launch-sink-index-computations"> {
   let summary = "Sink index computations into gpu.launch body";
 }
 
-def GpuKernelOutliningPass : Pass<"gpu-kernel-outlining", "ModuleOp"> {
+def GpuKernelOutliningPass : GPUPass<"gpu-kernel-outlining", "ModuleOp"> {
   let summary = "Outline gpu.launch bodies to kernel functions";
   let dependentDialects = ["mlir::DLTIDialect", "cf::ControlFlowDialect"];
   let options = [Option<"dataLayoutStr", "data-layout-str", "std::string",
@@ -24,13 +29,13 @@ def GpuKernelOutliningPass : Pass<"gpu-kernel-outlining", "ModuleOp"> {
                         "String description of the data layout">];
 }
 
-def GpuAsyncRegionPass : Pass<"gpu-async-region", "func::FuncOp"> {
+def GpuAsyncRegionPass : GPUPass<"gpu-async-region", "func::FuncOp"> {
   let summary = "Make GPU ops async";
   let dependentDialects = ["async::AsyncDialect"];
 }
 
 def GpuMapParallelLoopsPass
-    : Pass<"gpu-map-parallel-loops", "mlir::func::FuncOp"> {
+    : GPUPass<"gpu-map-parallel-loops", "mlir::func::FuncOp"> {
   let summary = "Greedily maps loops to GPU hardware dimensions.";
   let description = [{
     Maps the parallel loops found in the given function to workgroups. The first
@@ -54,7 +59,7 @@ def GpuMapParallelLoopsPass
 }
 
 def GpuEliminateBarriers
-    : Pass<"gpu-eliminate-barriers", "mlir::func::FuncOp"> {
+    : GPUPass<"gpu-eliminate-barriers", "mlir::func::FuncOp"> {
   let summary = "Erase unnecessary barriers";
   let description = [{
     Barrier elimination pass. If a barrier does not enforce any conflicting
@@ -70,7 +75,7 @@ def GpuEliminateBarriers
   ];
 }
 
-def GpuDecomposeMemrefsPass : Pass<"gpu-decompose-memrefs"> {
+def GpuDecomposeMemrefsPass : GPUPass<"gpu-decompose-memrefs"> {
   let summary = "Decomposes memref index computation into explicit ops.";
   let description = [{
     This pass decomposes memref index computation into explicit computations on
@@ -88,7 +93,7 @@ def GpuDecomposeMemrefsPass : Pass<"gpu-decompose-memrefs"> {
 }
 
 def GpuModuleToBinaryPass
-    : Pass<"gpu-module-to-binary", ""> {
+    : GPUPass<"gpu-module-to-binary", ""> {
   let summary = "Transforms a GPU module into a GPU binary.";
   let description = [{
     This pass searches for all nested GPU modules and serializes the module
@@ -112,6 +117,30 @@ def GpuModuleToBinaryPass
            "The target representation of the compilation process.">,
     Option<"elfSection", "section", "std::string", [{""}],
            "ELF section where binary is to be located.">
+  ];
+}
+
+def GpuAttachSelectObjectPass
+    : GPUPass<"gpu-attach-select-object", ""> {
+  let summary = "Attaches a select object offloading handler to GPU modules.";
+  let description = [{
+    This pass walks GPU modules and attaches a `#gpu.select_object` offloading
+    handler with the given `priority`, the priority of the global constructor
+    and destructor that load and unload the binary of the module.
+
+    Modules with no offloading handler get a handler selecting the first
+    object. Modules with a `#gpu.select_object` handler keep the target of the
+    handler. Modules with a handler that already specifies a priority, or with
+    any other offloading handler, are left unchanged.
+  }];
+  let options = [
+    Option<"moduleMatcher", "module", "std::string",
+           /*default=*/ [{""}],
+           "Regex used to identify the modules to attach the handler to.">,
+    Option<"priority", "priority", "unsigned",
+           "gpu::SelectObjectAttr::kDefaultPriority",
+           "Priority of the global constructor and destructor that load and "
+           "unload the binary.">
   ];
 }
 

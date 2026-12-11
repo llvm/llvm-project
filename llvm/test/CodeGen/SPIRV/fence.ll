@@ -26,7 +26,7 @@
 ; CHECK: OpAtomicStore %[[#]] %[[#ScopeAllSvmDevices]] %[[#RelaxedCW]] %[[#Const1]]
 ; CHECK: OpFunctionEnd
 ; CHECK: %[[#ScopeId:]] = OpFunctionCall %[[#Long]] %[[#GetScope]]
-; CHECK: OpControlBarrier %[[#Const3]] %[[#ScopeId:]] %[[#Const912]]
+; CHECK: OpControlBarrier %[[#Const3]] %[[#ScopeId]] %[[#Const912]]
 
 define spir_kernel void @fence_test_kernel1(ptr addrspace(1) noalias %s.ascast) {
   fence acquire

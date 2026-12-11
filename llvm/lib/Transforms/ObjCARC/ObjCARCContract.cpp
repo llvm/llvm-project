@@ -267,11 +267,14 @@ static StoreInst *findSafeStoreForStoreStrongContraction(LoadInst *Load,
 
     Store = dyn_cast<StoreInst>(Inst);
 
-    // If Inst can, then check if Inst is a simple store. If Inst is not a
-    // store or a store that is not simple, then we have some we do not
-    // understand writing to this memory implying we can not move the load
-    // over the write to any subsequent store that we may find.
-    if (!Store || !Store->isSimple())
+    // If Inst can, then check if Inst is a simple store of a pointer. If Inst
+    // is not a store, or is a store that is not simple or that stores
+    // something other than a pointer (such as a vector of pointers), then we
+    // have something we do not understand writing to this memory implying we
+    // can not move the load over the write to any subsequent store that we may
+    // find.
+    if (!Store || !Store->isSimple() ||
+        !Store->getValueOperand()->getType()->isPointerTy())
       return nullptr;
 
     // Then make sure that the pointer we are storing to is Ptr. If so, we

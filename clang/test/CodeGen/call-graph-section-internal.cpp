@@ -29,7 +29,7 @@ void test() {
 }
 
 // CHECK-LABEL: define {{.*}} void @{{.*}}1a1dEv
-// CHECK:   %[[VFN:.*]] = getelementptr inbounds ptr, ptr %{{.*}}, i{{[0-9]+}} 0
+// CHECK:   %[[VFN:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i{{[0-9]+}} 0
 // CHECK:   %[[FP:.*]] = load ptr, ptr %[[VFN]], align {{[0-9]+}}
 // CHECK:   call void %[[FP]]({{.*}}), !callee_type [[HEX_TYPE:![0-9]+]]
 // CHECK:   ret void

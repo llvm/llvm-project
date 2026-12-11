@@ -237,10 +237,24 @@ static unsigned toCallerWindow(unsigned Reg) {
   return Reg;
 }
 
+// The 32-bit SPARC ABI passes a long double (fp128) by reference and returns
+// it in memory. With soft-float an fp128 argument or return value reaches the
+// call lowering as i32 parts, which the calling convention would otherwise
+// put in registers. Return true if Arg is such a part. The sret argument of a
+// demoted fp128 return has the fp128 return type as its OrigTy.
+template <typename ArgT> static bool isSoftFP128Part(const ArgT &Arg) {
+  return Arg.OrigTy && Arg.OrigTy->isFP128Ty() && Arg.VT != MVT::f128 &&
+         !Arg.Flags.isSRet();
+}
+
 bool SparcTargetLowering::CanLowerReturn(
     CallingConv::ID CallConv, MachineFunction &MF, bool isVarArg,
     const SmallVectorImpl<ISD::OutputArg> &Outs, LLVMContext &Context,
     const Type *RetTy) const {
+  if (!Subtarget->is64Bit() &&
+      llvm::any_of(Outs, [](const auto &Out) { return isSoftFP128Part(Out); }))
+    return false;
+
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CallConv, isVarArg, MF, RVLocs, Context);
   return CCInfo.CheckReturn(Outs, Subtarget->is64Bit() ? RetCC_Sparc64
@@ -443,12 +457,54 @@ SDValue SparcTargetLowering::LowerFormalArguments(
 /// pass FP values in FP registers for fastcc functions.
 SDValue SparcTargetLowering::LowerFormalArguments_32(
     SDValue Chain, CallingConv::ID CallConv, bool isVarArg,
-    const SmallVectorImpl<ISD::InputArg> &Ins, const SDLoc &dl,
+    const SmallVectorImpl<ISD::InputArg> &OrigIns, const SDLoc &dl,
     SelectionDAG &DAG, SmallVectorImpl<SDValue> &InVals) const {
   MachineFunction &MF = DAG.getMachineFunction();
   MachineRegisterInfo &RegInfo = MF.getRegInfo();
   SparcMachineFunctionInfo *FuncInfo = MF.getInfo<SparcMachineFunctionInfo>();
   EVT PtrVT = getPointerTy(DAG.getDataLayout());
+
+  // With soft-float, an fp128 argument comes as i32 parts, but it is passed
+  // by reference. Lower its address as a single argument, and load the parts
+  // from it below. SoftFP128Parts holds the parts for each such argument.
+  SmallVector<ISD::InputArg, 16> CollapsedIns;
+  SmallVector<SmallVector<ISD::InputArg, 4>, 4> SoftFP128Parts;
+  SmallVector<bool, 16> IsSoftFP128Ptr;
+  bool HasSoftFP128 =
+      llvm::any_of(OrigIns, [](const auto &In) { return isSoftFP128Part(In); });
+  if (HasSoftFP128) {
+    for (unsigned i = 0, e = OrigIns.size(); i != e;) {
+      if (!isSoftFP128Part(OrigIns[i])) {
+        CollapsedIns.push_back(OrigIns[i]);
+        IsSoftFP128Ptr.push_back(false);
+        ++i;
+        continue;
+      }
+      // Each fp128 value has its own reference, also within an aggregate,
+      // so take the parts of one 16-byte value.
+      ISD::InputArg Ptr = OrigIns[i];
+      SoftFP128Parts.emplace_back();
+      for (unsigned Size = 0; Size != 16; ++i) {
+        assert(i != e && isSoftFP128Part(OrigIns[i]) &&
+               OrigIns[i].OrigArgIndex == Ptr.OrigArgIndex &&
+               "Incomplete fp128 argument");
+        SoftFP128Parts.back().push_back(OrigIns[i]);
+        Size += OrigIns[i].VT.getStoreSize();
+      }
+      ISD::ArgFlagsTy Flags;
+      Flags.setPointer();
+      Flags.setOrigAlign(Align(4));
+      Ptr.Flags = Flags;
+      Ptr.VT = MVT::i32;
+      Ptr.ArgVT = MVT::i32;
+      Ptr.OrigTy = PointerType::getUnqual(*DAG.getContext());
+      Ptr.PartOffset = 0;
+      CollapsedIns.push_back(Ptr);
+      IsSoftFP128Ptr.push_back(true);
+    }
+  }
+  const SmallVectorImpl<ISD::InputArg> &Ins =
+      HasSoftFP128 ? CollapsedIns : OrigIns;
 
   // Assign locations to all of the incoming arguments.
   SmallVector<CCValAssign, 16> ArgLocs;
@@ -589,6 +645,25 @@ SDValue SparcTargetLowering::LowerFormalArguments_32(
                                    MachinePointerInfo()));
       ++i;
       ++InIdx;
+    }
+  }
+
+  if (HasSoftFP128) {
+    SmallVector<SDValue, 16> CollapsedVals;
+    CollapsedVals.swap(InVals);
+    for (unsigned i = 0, P = 0, e = CollapsedVals.size(); i != e; ++i) {
+      if (!IsSoftFP128Ptr[i]) {
+        InVals.push_back(CollapsedVals[i]);
+        continue;
+      }
+      unsigned Offset = 0;
+      for (const ISD::InputArg &Part : SoftFP128Parts[P++]) {
+        SDValue Addr = DAG.getMemBasePlusOffset(CollapsedVals[i],
+                                                TypeSize::getFixed(Offset), dl);
+        InVals.push_back(
+            DAG.getLoad(Part.VT, dl, Chain, Addr, MachinePointerInfo()));
+        Offset += Part.VT.getStoreSize();
+      }
     }
   }
 
@@ -866,12 +941,73 @@ SparcTargetLowering::LowerCall_32(TargetLowering::CallLoweringInfo &CLI,
   LLVMContext &Ctx = *DAG.getContext();
   EVT PtrVT = getPointerTy(MF.getDataLayout());
 
+  // With soft-float, store each fp128 argument, which comes as i32 parts, in
+  // a stack slot and pass its address instead, as the ABI requires.
+  bool PassesSoftFP128 = false;
+  if (llvm::any_of(Outs,
+                   [](const auto &Out) { return isSoftFP128Part(Out); })) {
+    SmallVector<ISD::OutputArg, 16> NewOuts;
+    SmallVector<SDValue, 16> NewOutVals;
+    SmallVector<SDValue, 8> Stores;
+    for (unsigned i = 0, e = Outs.size(); i != e;) {
+      if (!isSoftFP128Part(Outs[i])) {
+        NewOuts.push_back(Outs[i]);
+        NewOutVals.push_back(OutVals[i]);
+        ++i;
+        continue;
+      }
+      SDValue Slot = DAG.CreateStackTemporary(TypeSize::getFixed(16), Align(8));
+      int FI = cast<FrameIndexSDNode>(Slot)->getIndex();
+      // Each fp128 value has its own slot, also within an aggregate, so
+      // store the parts of one 16-byte value.
+      ISD::OutputArg Ptr = Outs[i];
+      for (unsigned Offset = 0; Offset != 16; ++i) {
+        assert(i != e && isSoftFP128Part(Outs[i]) &&
+               Outs[i].OrigArgIndex == Ptr.OrigArgIndex &&
+               "Incomplete fp128 argument");
+        SDValue Addr =
+            DAG.getMemBasePlusOffset(Slot, TypeSize::getFixed(Offset), dl);
+        Stores.push_back(
+            DAG.getStore(Chain, dl, OutVals[i], Addr,
+                         MachinePointerInfo::getFixedStack(MF, FI, Offset)));
+        Offset += Outs[i].VT.getStoreSize();
+      }
+      ISD::ArgFlagsTy Flags;
+      if (Ptr.Flags.isVarArg())
+        Flags.setVarArg();
+      Flags.setPointer();
+      Flags.setOrigAlign(Align(4));
+      Ptr.Flags = Flags;
+      Ptr.VT = MVT::i32;
+      Ptr.ArgVT = MVT::i32;
+      Ptr.OrigTy = PointerType::getUnqual(Ctx);
+      Ptr.PartOffset = 0;
+      NewOuts.push_back(Ptr);
+      NewOutVals.push_back(Slot);
+    }
+    Chain = DAG.getNode(ISD::TokenFactor, dl, MVT::Other, Stores);
+    Outs.swap(NewOuts);
+    OutVals.swap(NewOutVals);
+    PassesSoftFP128 = true;
+  }
+
+  // A libcall that returns fp128 with soft-float has its result as i32 parts
+  // in Ins. It returns the value in memory like a function returning a
+  // struct, so pass the address of a stack slot for it.
+  SDValue SoftFP128RetSlot;
+  if (!Ins.empty() && isSoftFP128Part(Ins[0]))
+    SoftFP128RetSlot =
+        DAG.CreateStackTemporary(TypeSize::getFixed(16), Align(8));
+
   // Analyze operands of the call, assigning locations to each operand.
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CallConv, isVarArg, DAG.getMachineFunction(), ArgLocs,
                  *DAG.getContext());
   CCInfo.AnalyzeCallOperands(Outs, CC_Sparc32);
 
+  // The stack slots above belong to the caller's frame.
+  if (PassesSoftFP128 || SoftFP128RetSlot)
+    isTailCall = false;
   isTailCall = isTailCall && IsEligibleForTailCallOptimization(
                                  CCInfo, CLI, DAG.getMachineFunction());
   if (!isTailCall && CLI.CB && CLI.CB->isMustTailCall())
@@ -1114,6 +1250,16 @@ SparcTargetLowering::LowerCall_32(TargetLowering::CallLoweringInfo &CLI,
         DAG.getStore(Chain, dl, Arg, PtrOff, MachinePointerInfo()));
   }
 
+  if (SoftFP128RetSlot) {
+    // Store the address of the slot for the result in %sp+64.
+    SDValue StackPtr = DAG.getRegister(SP::O6, MVT::i32);
+    SDValue PtrOff = DAG.getNode(ISD::ADD, dl, MVT::i32, StackPtr,
+                                 DAG.getIntPtrConstant(64, dl));
+    MemOpChains.push_back(DAG.getStore(Chain, dl, SoftFP128RetSlot, PtrOff,
+                                       MachinePointerInfo()));
+    hasStructRetAttr = true;
+    SRetArgSize = 16;
+  }
 
   // Emit all stores, make sure the occur before any copies into physregs.
   if (!MemOpChains.empty())
@@ -1178,6 +1324,25 @@ SparcTargetLowering::LowerCall_32(TargetLowering::CallLoweringInfo &CLI,
 
   Chain = DAG.getCALLSEQ_END(Chain, ArgsSize, 0, InGlue, dl);
   InGlue = Chain.getValue(1);
+
+  if (SoftFP128RetSlot) {
+    // Load the parts of the result from the slot. The parts are in memory
+    // order, as for an argument.
+    int FI = cast<FrameIndexSDNode>(SoftFP128RetSlot)->getIndex();
+    SmallVector<SDValue, 4> LoadChains;
+    unsigned Offset = 0;
+    for (const ISD::InputArg &In : Ins) {
+      SDValue Addr = DAG.getMemBasePlusOffset(SoftFP128RetSlot,
+                                              TypeSize::getFixed(Offset), dl);
+      SDValue Load =
+          DAG.getLoad(In.VT, dl, Chain, Addr,
+                      MachinePointerInfo::getFixedStack(MF, FI, Offset));
+      InVals.push_back(Load);
+      LoadChains.push_back(Load.getValue(1));
+      Offset += In.VT.getStoreSize();
+    }
+    return DAG.getNode(ISD::TokenFactor, dl, MVT::Other, LoadChains);
+  }
 
   // Assign locations to each value returned by this call.
   SmallVector<CCValAssign, 16> RVLocs;
@@ -1764,6 +1929,7 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::GlobalTLSAddress, PtrVT, Custom);
   setOperationAction(ISD::ConstantPool, PtrVT, Custom);
   setOperationAction(ISD::BlockAddress, PtrVT, Custom);
+  setOperationAction(ISD::JumpTable, PtrVT, Custom);
 
   // Sparc doesn't have sext_inreg, replace them with shl/sra
   setOperationAction(ISD::SIGN_EXTEND_INREG, MVT::i16, Expand);
@@ -1822,7 +1988,6 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
 
   // Sparc doesn't have BRCOND either, it has BR_CC.
   setOperationAction(ISD::BRCOND, MVT::Other, Expand);
-  setOperationAction(ISD::BRIND, MVT::Other, Expand);
   setOperationAction(ISD::BR_JT, MVT::Other, Expand);
   setOperationAction(ISD::BR_CC, MVT::i32, Custom);
   setOperationAction(ISD::BR_CC, MVT::f32, Custom);
@@ -1866,10 +2031,11 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   // Atomics are supported on SparcV9. 32-bit atomics are also
   // supported by some Leon SparcV8 variants. Otherwise, atomics
   // are unsupported.
+  //
+  // 32-bit V9 code can only use 64-bit atomics under the V8+ ABI, which
+  // guarantees that the upper halves of the %g and %o registers are preserved.
   if (Subtarget->isV9()) {
-    // TODO: we _ought_ to be able to support 64-bit atomics on 32-bit sparcv9,
-    // but it hasn't been implemented in the backend yet.
-    if (Subtarget->is64Bit())
+    if (Subtarget->is64Bit() || Subtarget->isV8Plus())
       setMaxAtomicSizeInBitsSupported(64);
     else
       setMaxAtomicSizeInBitsSupported(32);
@@ -1882,7 +2048,8 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::ATOMIC_SWAP, MVT::i32, Legal);
 
-  setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, Legal);
+  setOperationAction(ISD::ATOMIC_FENCE, MVT::Other,
+                     Subtarget->isLeon() ? Custom : Legal);
 
   // Custom Lower Atomic LOAD/STORE
   setOperationAction(ISD::ATOMIC_LOAD, MVT::i32, Custom);
@@ -1891,6 +2058,13 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   if (Subtarget->is64Bit()) {
     setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i64, Legal);
     setOperationAction(ISD::ATOMIC_SWAP, MVT::i64, Legal);
+    setOperationAction(ISD::ATOMIC_LOAD, MVT::i64, Custom);
+    setOperationAction(ISD::ATOMIC_STORE, MVT::i64, Custom);
+  } else if (Subtarget->isV9() && Subtarget->isV8Plus()) {
+    // As in GCC, 64-bit atomic loads and stores use ldd/std, and 64-bit
+    // compare-and-swap uses casx on values packed into %g/%o registers.
+    // Everything else is expanded to a compare-and-swap loop.
+    setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i64, Custom);
     setOperationAction(ISD::ATOMIC_LOAD, MVT::i64, Custom);
     setOperationAction(ISD::ATOMIC_STORE, MVT::i64, Custom);
   }
@@ -1937,10 +2111,14 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::MULHS,     MVT::i32, Expand);
   setOperationAction(ISD::MUL,       MVT::i32, Expand);
 
-  if (Subtarget->useSoftMulDiv()) {
+  // V7 has no multiply and divide instructions, but SPARClite and SPARClet
+  // have the multiply ones.
+  if (Subtarget->useSoftMulDiv() || !Subtarget->hasMul()) {
     // .umul works for both signed and unsigned
     setOperationAction(ISD::SMUL_LOHI, MVT::i32, Expand);
     setOperationAction(ISD::UMUL_LOHI, MVT::i32, Expand);
+  }
+  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
     setOperationAction(ISD::SDIV, MVT::i32, Expand);
     setOperationAction(ISD::UDIV, MVT::i32, Expand);
   }
@@ -1952,6 +2130,15 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
                        Subtarget->isVIS3() ? Legal : Expand);
     setOperationAction(ISD::MULHS, MVT::i64,
                        Subtarget->isVIS3() ? Legal : Expand);
+
+    // Without VIS3 there is no instruction for the high half of a 64 x 64
+    // multiply. Expand overflow-checking and widening multiplies inline
+    // instead of calling __multi3.
+    if (!Subtarget->isVIS3()) {
+      setOperationAction(ISD::UMULO, MVT::i64, Custom);
+      setOperationAction(ISD::SMULO, MVT::i64, Custom);
+      setOperationAction(ISD::MUL, MVT::i128, Custom);
+    }
 
     setOperationAction(ISD::SHL_PARTS, MVT::i64, Expand);
     setOperationAction(ISD::SRA_PARTS, MVT::i64, Expand);
@@ -2069,6 +2256,10 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
 
   if (Subtarget->isV9())
     setTargetDAGCombine({ISD::BSWAP, ISD::STORE});
+
+  if (!Subtarget->is64Bit() && Subtarget->useSoftFloat())
+    setTargetDAGCombine({ISD::SETCC, ISD::SELECT_CC, ISD::BR_CC,
+                         ISD::STRICT_FSETCC, ISD::STRICT_FSETCCS});
 
   if (Subtarget->hasLeonCycleCounter())
     setOperationAction({ISD::READCYCLECOUNTER, ISD::READSTEADYCOUNTER},
@@ -2201,6 +2392,9 @@ SDValue SparcTargetLowering::withTargetFlags(SDValue Op, unsigned TF,
                                      0,
                                      TF);
 
+  if (const JumpTableSDNode *JT = dyn_cast<JumpTableSDNode>(Op))
+    return DAG.getTargetJumpTable(JT->getIndex(), Op.getValueType(), TF);
+
   if (const ExternalSymbolSDNode *ES = dyn_cast<ExternalSymbolSDNode>(Op))
     return DAG.getTargetExternalSymbol(ES->getSymbol(),
                                        ES->getValueType(0), TF);
@@ -2299,7 +2493,9 @@ SDValue SparcTargetLowering::makeAddress(SDValue Op, SelectionDAG &DAG) const {
     // abs64.
     SDValue Hi = makeHiLoPair(Op, ELF::R_SPARC_HH22, ELF::R_SPARC_HM10, DAG);
     Hi = DAG.getNode(ISD::SHL, DL, VT, Hi, DAG.getConstant(32, DL, MVT::i32));
-    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10, DAG);
+    // As in GCC, use %lm for the low 32 bits. %hi would fail to link for an
+    // address above 4 GiB, as R_SPARC_HI22 checks that it fits in 32 bits.
+    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10, DAG);
     return DAG.getNode(ISD::ADD, DL, VT, Hi, Lo);
   }
   }
@@ -2516,29 +2712,60 @@ SDValue SparcTargetLowering::LowerF128Op(SDValue Op, SelectionDAG &DAG,
   return Result;
 }
 
+// Return the f128 compare helper for SPCC, or nullptr if there is none. This
+// is the same choice GCC makes: _Q_feq, _Q_fne, _Q_flt, _Q_fle, _Q_fgt and
+// _Q_fge (or their _Qp_ forms) for the predicates they implement. An ult, ule,
+// ugt or uge, as produced by inverting a branch, is the inverse of an oge, ogt,
+// ole or olt, so it uses that helper with Invert set. Signaling is set to the
+// helper's exception behaviour: _Q_feq and _Q_fne are quiet like fcmp, and the
+// ordered relational helpers are signaling like fcmpe.
+static const char *getF128PredicateLibCall(unsigned SPCC, bool Is64Bit,
+                                           bool &Invert, bool &Signaling) {
+  Invert = false;
+  Signaling = true;
+  switch (SPCC) {
+  case SPCC::FCC_E:
+    Signaling = false;
+    return Is64Bit ? "_Qp_feq" : "_Q_feq";
+  case SPCC::FCC_NE:
+    Signaling = false;
+    return Is64Bit ? "_Qp_fne" : "_Q_fne";
+  case SPCC::FCC_UGE:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_L:
+    return Is64Bit ? "_Qp_flt" : "_Q_flt";
+  case SPCC::FCC_UG:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_LE:
+    return Is64Bit ? "_Qp_fle" : "_Q_fle";
+  case SPCC::FCC_ULE:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_G:
+    return Is64Bit ? "_Qp_fgt" : "_Q_fgt";
+  case SPCC::FCC_UL:
+    Invert = true;
+    [[fallthrough]];
+  case SPCC::FCC_GE:
+    return Is64Bit ? "_Qp_fge" : "_Q_fge";
+  default:
+    return nullptr;
+  }
+}
+
 SDValue SparcTargetLowering::LowerF128Compare(SDValue LHS, SDValue RHS,
                                               unsigned &SPCC, const SDLoc &DL,
                                               SelectionDAG &DAG) const {
 
-  const char *LibCall = nullptr;
   bool is64Bit = Subtarget->is64Bit();
-  switch(SPCC) {
-  default: llvm_unreachable("Unhandled conditional code!");
-  case SPCC::FCC_E  : LibCall = is64Bit? "_Qp_feq" : "_Q_feq"; break;
-  case SPCC::FCC_NE : LibCall = is64Bit? "_Qp_fne" : "_Q_fne"; break;
-  case SPCC::FCC_L  : LibCall = is64Bit? "_Qp_flt" : "_Q_flt"; break;
-  case SPCC::FCC_G  : LibCall = is64Bit? "_Qp_fgt" : "_Q_fgt"; break;
-  case SPCC::FCC_LE : LibCall = is64Bit? "_Qp_fle" : "_Q_fle"; break;
-  case SPCC::FCC_GE : LibCall = is64Bit? "_Qp_fge" : "_Q_fge"; break;
-  case SPCC::FCC_UL :
-  case SPCC::FCC_ULE:
-  case SPCC::FCC_UG :
-  case SPCC::FCC_UGE:
-  case SPCC::FCC_U  :
-  case SPCC::FCC_O  :
-  case SPCC::FCC_LG :
-  case SPCC::FCC_UE : LibCall = is64Bit? "_Qp_cmp" : "_Q_cmp"; break;
-  }
+  bool Invert, Signaling;
+  const char *LibCall =
+      getF128PredicateLibCall(SPCC, is64Bit, Invert, Signaling);
+  bool IsPredicateCall = LibCall != nullptr;
+  if (!IsPredicateCall)
+    LibCall = is64Bit ? "_Qp_cmp" : "_Q_cmp";
 
   auto PtrVT = getPointerTy(DAG.getDataLayout());
   SDValue Callee = DAG.getExternalSymbol(LibCall, PtrVT);
@@ -2557,35 +2784,16 @@ SDValue SparcTargetLowering::LowerF128Compare(SDValue LHS, SDValue RHS,
   // result is in first, and chain is in second result.
   SDValue Result =  CallInfo.first;
 
-  switch(SPCC) {
-  default: {
+  // The predicate helpers return nonzero if the predicate holds.
+  if (IsPredicateCall) {
     SDValue RHS = DAG.getConstant(0, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_UL : {
-    SDValue Mask   = DAG.getConstant(1, DL, Result.getValueType());
-    Result = DAG.getNode(ISD::AND, DL, Result.getValueType(), Result, Mask);
-    SDValue RHS    = DAG.getConstant(0, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_ULE: {
-    SDValue RHS = DAG.getConstant(2, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_UG :  {
-    SDValue RHS = DAG.getConstant(1, DL, Result.getValueType());
-    SPCC = SPCC::ICC_G;
-    return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
-  }
-  case SPCC::FCC_UGE: {
-    SDValue RHS = DAG.getConstant(1, DL, Result.getValueType());
-    SPCC = SPCC::ICC_NE;
+    SPCC = Invert ? SPCC::ICC_E : SPCC::ICC_NE;
     return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, Result, RHS);
   }
 
+  switch (SPCC) {
+  default:
+    llvm_unreachable("Unhandled conditional code!");
   case SPCC::FCC_U  :  {
     SDValue RHS = DAG.getConstant(3, DL, Result.getValueType());
     SPCC = SPCC::ICC_E;
@@ -2617,43 +2825,69 @@ SDValue SparcTargetLowering::LowerF128Compare(SDValue LHS, SDValue RHS,
   }
 }
 
-// Lower a constrained f128 compare to a call to _Q_cmp/_Qp_cmp (quiet) or
-// _Q_cmpe/_Qp_cmpe (signaling), and decode the result into an integer
-// compare. Unlike the predicate-specific helpers (_Q_flt, _Q_feq, ...), these
-// two let us pick the exception behaviour independently of the predicate.
+// Lower a constrained f128 compare to a libcall. Use the predicate-specific
+// helper when its exception behaviour matches, as GCC does. Otherwise call
+// _Q_cmp/_Qp_cmp (quiet) or _Q_cmpe/_Qp_cmpe (signaling), which let us pick
+// the exception behaviour independently of the predicate, and decode the
+// result into an integer compare.
 SDValue SparcTargetLowering::LowerF128StrictCompare(SDValue &Chain, SDValue LHS,
                                                     SDValue RHS, unsigned &SPCC,
                                                     bool IsSignaling,
                                                     const SDLoc &DL,
                                                     SelectionDAG &DAG) const {
   bool is64Bit = Subtarget->is64Bit();
-  const char *LibCall;
-  if (IsSignaling)
-    LibCall = is64Bit ? "_Qp_cmpe" : "_Q_cmpe";
-  else
-    LibCall = is64Bit ? "_Qp_cmp" : "_Q_cmp";
-
   auto PtrVT = getPointerTy(DAG.getDataLayout());
-  SDValue Callee = DAG.getExternalSymbol(LibCall, PtrVT);
   Type *RetTy = Type::getInt32Ty(*DAG.getContext());
-  ArgListTy Args;
-  Chain = LowerF128_LibCallArg(Chain, Args, LHS, DL, DAG);
-  Chain = LowerF128_LibCallArg(Chain, Args, RHS, DL, DAG);
 
-  TargetLowering::CallLoweringInfo CLI(DAG);
-  CLI.setDebugLoc(DL).setChain(Chain).setCallee(CallingConv::C, RetTy, Callee,
-                                                std::move(Args));
+  auto EmitCall = [&](const char *LibCall) {
+    SDValue Callee = DAG.getExternalSymbol(LibCall, PtrVT);
+    ArgListTy Args;
+    Chain = LowerF128_LibCallArg(Chain, Args, LHS, DL, DAG);
+    Chain = LowerF128_LibCallArg(Chain, Args, RHS, DL, DAG);
 
-  std::pair<SDValue, SDValue> CallInfo = LowerCallTo(CLI);
-  Chain = CallInfo.second;
-  SDValue Result = CallInfo.first;
-  EVT ResVT = Result.getValueType();
+    TargetLowering::CallLoweringInfo CLI(DAG);
+    CLI.setDebugLoc(DL).setChain(Chain).setCallee(CallingConv::C, RetTy, Callee,
+                                                  std::move(Args));
+
+    std::pair<SDValue, SDValue> CallInfo = LowerCallTo(CLI);
+    Chain = CallInfo.second;
+    return CallInfo.first;
+  };
 
   auto Compare = [&](SDValue V, uint64_t C, unsigned NewSPCC) {
     SPCC = NewSPCC;
     return DAG.getNode(SPISD::CMPICC, DL, MVT::Glue, V,
-                       DAG.getConstant(C, DL, ResVT));
+                       DAG.getConstant(C, DL, V.getValueType()));
   };
+
+  // There is no signaling equality helper. Like GCC does for iseqsig, test
+  // a >= b && a <= b with _Q_fge and _Q_fle, which are both signaling.
+  if (IsSignaling && (SPCC == SPCC::FCC_E || SPCC == SPCC::FCC_NE)) {
+    bool Invert = SPCC == SPCC::FCC_NE;
+    SDValue GE = EmitCall(is64Bit ? "_Qp_fge" : "_Q_fge");
+    SDValue LE = EmitCall(is64Bit ? "_Qp_fle" : "_Q_fle");
+    EVT ResVT = GE.getValueType();
+    SDValue Zero = DAG.getConstant(0, DL, ResVT);
+    SDValue Both = DAG.getNode(ISD::AND, DL, ResVT,
+                               DAG.getSetCC(DL, ResVT, GE, Zero, ISD::SETNE),
+                               DAG.getSetCC(DL, ResVT, LE, Zero, ISD::SETNE));
+    return Compare(Both, 0, Invert ? SPCC::ICC_E : SPCC::ICC_NE);
+  }
+
+  bool Invert, Signaling;
+  const char *LibCall =
+      getF128PredicateLibCall(SPCC, is64Bit, Invert, Signaling);
+  // The predicate helpers return nonzero if the predicate holds.
+  if (LibCall && Signaling == IsSignaling)
+    return Compare(EmitCall(LibCall), 0, Invert ? SPCC::ICC_E : SPCC::ICC_NE);
+
+  if (IsSignaling)
+    LibCall = is64Bit ? "_Qp_cmpe" : "_Q_cmpe";
+  else
+    LibCall = is64Bit ? "_Qp_cmp" : "_Q_cmp";
+  SDValue Result = EmitCall(LibCall);
+  EVT ResVT = Result.getValueType();
+
   auto And = [&](SDValue V, uint64_t C) {
     return DAG.getNode(ISD::AND, DL, ResVT, V, DAG.getConstant(C, DL, ResVT));
   };
@@ -2665,10 +2899,6 @@ SDValue SparcTargetLowering::LowerF128StrictCompare(SDValue &Chain, SDValue LHS,
   switch (SPCC) {
   default:
     llvm_unreachable("Unhandled conditional code!");
-  case SPCC::FCC_E: // 0
-    return Compare(Result, 0, SPCC::ICC_E);
-  case SPCC::FCC_NE: // 1, 2, 3
-    return Compare(Result, 0, SPCC::ICC_NE);
   case SPCC::FCC_L: // 1
     return Compare(Result, 1, SPCC::ICC_E);
   case SPCC::FCC_G: // 2
@@ -2826,6 +3056,51 @@ static SDValue LowerFP_TO_UINT(SDValue Op, SelectionDAG &DAG,
       VT == MVT::i32 ? RTLIB::FPTOUINT_F128_I32 : RTLIB::FPTOUINT_F128_I64, 1);
 }
 
+// Convert an unsigned i32 to f32, f64 or, with hard quad, f128 without 64-bit
+// integer registers. The generic expansion subtracts 2^52 from a constructed
+// double, which gives -0.0 for zero when rounding toward negative infinity.
+static SDValue LowerUINT32_TO_FP(SDValue Op, SelectionDAG &DAG) {
+  SDLoc dl(Op);
+  EVT VT = Op.getValueType();
+  bool IsStrict = Op->isStrictFPOpcode();
+  SDValue Chain = IsStrict ? Op.getOperand(0) : SDValue();
+  SDValue Src = Op.getOperand(IsStrict ? 1 : 0);
+
+  // Convert the value as signed to f64, and add 2^32 if the sign bit was set.
+  // Both steps are exact in f64, so the only rounding is the final one to f32
+  // (an extension to f128 is exact).
+  SDValue TwoP32 = DAG.getConstantFP(0x1p32, dl, MVT::f64);
+  SDValue Conv, Adj;
+  if (IsStrict) {
+    Conv = DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {MVT::f64, MVT::Other},
+                       {Chain, Src});
+    Adj = DAG.getNode(ISD::STRICT_FADD, dl, {MVT::f64, MVT::Other},
+                      {Conv.getValue(1), Conv, TwoP32});
+    Chain = Adj.getValue(1);
+  } else {
+    Conv = DAG.getNode(ISD::SINT_TO_FP, dl, MVT::f64, Src);
+    Adj = DAG.getNode(ISD::FADD, dl, MVT::f64, Conv, TwoP32);
+  }
+  EVT SetCCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+      DAG.getDataLayout(), *DAG.getContext(), MVT::i32);
+  SDValue IsNeg = DAG.getSetCC(dl, SetCCVT, Src,
+                               DAG.getConstant(0, dl, MVT::i32), ISD::SETLT);
+  SDValue Result = DAG.getSelect(dl, MVT::f64, IsNeg, Adj, Conv);
+  if (VT != MVT::f64) {
+    if (IsStrict) {
+      std::pair<SDValue, SDValue> Round =
+          DAG.getStrictFPExtendOrRound(Result, Chain, dl, VT);
+      Result = Round.first;
+      Chain = Round.second;
+    } else {
+      Result = DAG.getFPExtendOrRound(Result, dl, VT);
+    }
+  }
+  if (IsStrict)
+    return DAG.getMergeValues({Result, Chain}, dl);
+  return Result;
+}
+
 static SDValue LowerUINT_TO_FP(SDValue Op, SelectionDAG &DAG,
                                const SparcTargetLowering &TLI,
                                bool hasHardQuad) {
@@ -2854,6 +3129,19 @@ static SDValue LowerUINT_TO_FP(SDValue Op, SelectionDAG &DAG,
       return DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {VT, MVT::Other},
                          {Op.getOperand(0), Ext});
     return DAG.getNode(ISD::SINT_TO_FP, dl, VT, Ext);
+  }
+
+  // Without 64-bit integer registers, convert as signed and correct the
+  // result. A value known to be non-negative needs no correction. InstCombine
+  // marks such conversions nneg, also when the source was a signed conversion.
+  if (OpVT == MVT::i32) {
+    if (Op->getFlags().hasNonNeg() || DAG.SignBitIsZero(Src)) {
+      if (IsStrict)
+        return DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {VT, MVT::Other},
+                           {Op.getOperand(0), Src});
+      return DAG.getNode(ISD::SINT_TO_FP, dl, VT, Src);
+    }
+    return LowerUINT32_TO_FP(Op, DAG);
   }
 
   // For i64 to f64, the generic non-strict expansion splits the operand into
@@ -3552,13 +3840,37 @@ static SDValue LowerFNEGorFABS(SDValue Op, SelectionDAG &DAG, bool isV9) {
 }
 
 static SDValue LowerATOMIC_LOAD_STORE(SDValue Op, SelectionDAG &DAG) {
-  if (isStrongerThanMonotonic(cast<AtomicSDNode>(Op)->getSuccessOrdering())) {
+  auto *AN = cast<AtomicSDNode>(Op);
+
+  // 64-bit atomic store in 32-bit V8+ code: like GCC's atomic_storedi_1, use
+  // std, which is atomic for doubleword-aligned addresses. The load side is
+  // handled in ReplaceNodeResults.
+  if (Op.getOpcode() == ISD::ATOMIC_STORE &&
+      Op.getOperand(1).getValueType() == MVT::i64 &&
+      !DAG.getSubtarget<SparcSubtarget>().is64Bit()) {
+    SDLoc DL(Op);
+    SDValue Val = DAG.getNode(ISD::BITCAST, DL, MVT::v2i32, Op.getOperand(1));
+    return DAG.getStore(AN->getChain(), DL, Val, AN->getBasePtr(),
+                        AN->getMemOperand());
+  }
+
+  if (isStrongerThanMonotonic(AN->getSuccessOrdering())) {
     // Expand with a fence.
     return SDValue();
   }
 
   // Monotonic load/stores are legal.
   return Op;
+}
+
+static SDValue LowerATOMIC_FENCE(SDValue Op, SelectionDAG &DAG) {
+  auto Ordering = static_cast<AtomicOrdering>(Op.getConstantOperandVal(1));
+  // Under TSO only sequentially consistent fences need an instruction.
+  if (Ordering == AtomicOrdering::SequentiallyConsistent)
+    return Op;
+
+  // MEMBARRIER is a compiler barrier; it codegens to a no-op.
+  return DAG.getNode(ISD::MEMBARRIER, SDLoc(Op), MVT::Other, Op.getOperand(0));
 }
 
 static SDValue LowerEXTRACT_VECTOR_ELT(SDValue Op, SelectionDAG &DAG) {
@@ -3593,6 +3905,37 @@ SDValue SparcTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   }
 }
 
+// Without VIS3 the high half of a 64 x 64 multiply would come from a
+// __multi3 call. Compute it inline from 32-bit pieces instead, like GCC.
+static SDValue LowerMULO(SDValue Op, SelectionDAG &DAG,
+                         const SparcTargetLowering &TLI) {
+  SDValue LHS = Op.getOperand(0);
+  SDValue RHS = Op.getOperand(1);
+
+  // Leave multiplication by a power of two to the generic shift expansion.
+  if (ConstantSDNode *C = isConstOrConstSplat(RHS))
+    if (C->getAPIntValue().isPowerOf2())
+      return SDValue();
+
+  SDLoc dl(Op);
+  EVT VT = LHS.getValueType();
+  bool Signed = Op.getOpcode() == ISD::SMULO;
+  SDValue Lo, Hi;
+  TLI.forceExpandMultiply(DAG, dl, Signed, Lo, Hi, LHS, RHS);
+
+  // The product overflows if the high half is not the extension of the low
+  // half.
+  SDValue Ext = Signed ? DAG.getNode(ISD::SRA, dl, VT, Lo,
+                                     DAG.getShiftAmountConstant(
+                                         VT.getScalarSizeInBits() - 1, VT, dl))
+                       : DAG.getConstant(0, dl, VT);
+  EVT SetCCVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
+  SDValue Overflow = DAG.getSetCC(dl, SetCCVT, Hi, Ext, ISD::SETNE);
+  Overflow = DAG.getZExtOrTrunc(Overflow, dl, Op->getValueType(1));
+  return DAG.getMergeValues({Lo, Overflow}, dl);
+}
+
 SDValue SparcTargetLowering::
 LowerOperation(SDValue Op, SelectionDAG &DAG) const {
 
@@ -3610,6 +3953,8 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::GlobalTLSAddress:   return LowerGlobalTLSAddress(Op, DAG);
   case ISD::GlobalAddress:      return LowerGlobalAddress(Op, DAG);
   case ISD::BlockAddress:       return LowerBlockAddress(Op, DAG);
+  case ISD::JumpTable:
+    return makeAddress(Op, DAG);
   case ISD::ConstantPool:       return LowerConstantPool(Op, DAG);
   case ISD::FP_TO_SINT:
   case ISD::STRICT_FP_TO_SINT:
@@ -3667,9 +4012,14 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerF128_FPROUND(Op, DAG, *this);
   case ISD::ATOMIC_LOAD:
   case ISD::ATOMIC_STORE:       return LowerATOMIC_LOAD_STORE(Op, DAG);
+  case ISD::ATOMIC_FENCE:
+    return LowerATOMIC_FENCE(Op, DAG);
   case ISD::EXTRACT_VECTOR_ELT:
     return LowerEXTRACT_VECTOR_ELT(Op, DAG);
   case ISD::INTRINSIC_WO_CHAIN: return LowerINTRINSIC_WO_CHAIN(Op, DAG);
+  case ISD::UMULO:
+  case ISD::SMULO:
+    return LowerMULO(Op, DAG, *this);
   }
 }
 
@@ -3782,11 +4132,97 @@ SDValue SparcTargetLowering::PerformSTORECombine(SDNode *N,
   return SDValue();
 }
 
+// With soft-float in 32-bit mode, fp128 is softened before the compares are
+// lowered, and a softened compare calls a __*tf2 routine, which 32-bit SPARC
+// does not have. Lower fp128 compares to the _Q_* routines first, as with an
+// FPU and as GCC does.
+static SDValue
+performSoftF128CompareCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
+                              const SparcTargetLowering &TLI,
+                              const SparcSubtarget &Subtarget) {
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+  unsigned Opc = N->getOpcode();
+  bool IsStrict = Opc == ISD::STRICT_FSETCC || Opc == ISD::STRICT_FSETCCS;
+  unsigned LHSOpNo = IsStrict ? 1 : Opc == ISD::BR_CC ? 2 : 0;
+  EVT OpVT = N->getOperand(LHSOpNo).getValueType();
+  if (OpVT.getScalarType() != MVT::f128)
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  SDLoc DL(N);
+
+  // Split a vector compare into scalar compares, which are combined in turn.
+  if (OpVT.isVector()) {
+    if (!IsStrict)
+      return DAG.UnrollVectorOp(N);
+    EVT ResVT = N->getValueType(0);
+    EVT ResEltVT = ResVT.getVectorElementType();
+    SmallVector<SDValue, 4> Elts, Chains;
+    for (unsigned I = 0, E = OpVT.getVectorNumElements(); I != E; ++I) {
+      SDValue Idx = DAG.getVectorIdxConstant(I, DL);
+      SDValue LHS = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f128,
+                                N->getOperand(1), Idx);
+      SDValue RHS = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f128,
+                                N->getOperand(2), Idx);
+      SDValue Cmp = DAG.getNode(Opc, DL, {ResEltVT, MVT::Other},
+                                {N->getOperand(0), LHS, RHS, N->getOperand(3)});
+      Elts.push_back(Cmp);
+      Chains.push_back(Cmp.getValue(1));
+    }
+    SDValue Chain = DAG.getNode(ISD::TokenFactor, DL, MVT::Other, Chains);
+    return DCI.CombineTo(N, DAG.getBuildVector(ResVT, DL, Elts), Chain);
+  }
+
+  bool IsV9 = Subtarget.isV9();
+  switch (Opc) {
+  case ISD::STRICT_FSETCC:
+  case ISD::STRICT_FSETCCS: {
+    SDValue Chain = N->getOperand(0);
+    ISD::CondCode CC = cast<CondCodeSDNode>(N->getOperand(3))->get();
+    unsigned SPCC = FPCondCCodeToFCC(CC);
+    SDValue CompareFlag =
+        TLI.LowerF128StrictCompare(Chain, N->getOperand(1), N->getOperand(2),
+                                   SPCC, Opc == ISD::STRICT_FSETCCS, DL, DAG);
+    // The result may still be i1 here, so select an i32 and truncate it.
+    SDValue Res = DAG.getNode(SPISD::SELECT_ICC, DL, MVT::i32,
+                              DAG.getConstant(1, DL, MVT::i32),
+                              DAG.getConstant(0, DL, MVT::i32),
+                              DAG.getConstant(SPCC, DL, MVT::i32), CompareFlag);
+    Res = DAG.getZExtOrTrunc(Res, DL, N->getValueType(0));
+    return DCI.CombineTo(N, Res, Chain);
+  }
+  case ISD::BR_CC:
+    return LowerBR_CC(SDValue(N, 0), DAG, TLI, /*hasHardQuad=*/false, IsV9,
+                      /*is64Bit=*/false);
+  case ISD::SELECT_CC:
+    return LowerSELECT_CC(SDValue(N, 0), DAG, TLI, /*hasHardQuad=*/false, IsV9,
+                          /*is64Bit=*/false);
+  case ISD::SETCC: {
+    // The result may still be i1 here, so select an i32 and truncate it.
+    SDValue Select = DAG.getSelectCC(
+        DL, N->getOperand(0), N->getOperand(1),
+        DAG.getConstant(1, DL, MVT::i32), DAG.getConstant(0, DL, MVT::i32),
+        cast<CondCodeSDNode>(N->getOperand(2))->get());
+    Select = LowerSELECT_CC(Select, DAG, TLI, /*hasHardQuad=*/false, IsV9,
+                            /*is64Bit=*/false);
+    return DAG.getZExtOrTrunc(Select, DL, N->getValueType(0));
+  }
+  }
+  return SDValue();
+}
+
 SDValue SparcTargetLowering::PerformDAGCombine(SDNode *N,
                                                DAGCombinerInfo &DCI) const {
   switch (N->getOpcode()) {
   default:
     break;
+  case ISD::SETCC:
+  case ISD::SELECT_CC:
+  case ISD::BR_CC:
+  case ISD::STRICT_FSETCC:
+  case ISD::STRICT_FSETCCS:
+    return performSoftF128CompareCombine(N, DCI, *this, *Subtarget);
   case ISD::BITCAST:
     return PerformBITCASTCombine(N, DCI);
   case ISD::BSWAP:
@@ -4045,6 +4481,12 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, nullptr);
 
   if (Constraint.size() == 1) {
+    // With soft-float there are no floating-point registers, as in GCC.
+    // This will generate an error message.
+    if ((Constraint[0] == 'f' || Constraint[0] == 'e') &&
+        Subtarget->useSoftFloat())
+      return std::make_pair(0U, nullptr);
+
     switch (Constraint[0]) {
     case 'r':
       if (VT == MVT::v2i32)
@@ -4111,6 +4553,17 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return getRegForInlineAsmConstraint(TRI, Tmp, VT);
   }
 
+  // %f32-%f62 exist only as the double registers D16-D31, whose names are
+  // d16-d31. A clobber has no value type, so map its even %f32-%f62 names to
+  // those registers here.
+  if (VT == MVT::Other && RegName[0] == 'f' &&
+      !RegName.drop_front().getAsInteger(10, RegNo) && RegNo >= 32) {
+    if (RegNo > 62 || RegNo % 2 != 0)
+      return std::make_pair(0U, nullptr);
+    return getRegForInlineAsmConstraint(
+        TRI, StringRef("{d" + utostr(RegNo / 2) + "}"), VT);
+  }
+
   // Rewrite the fN constraint according to the value type if needed.
   if (VT != MVT::f32 && VT != MVT::Other && RegName[0] == 'f' &&
       getAsUnsignedInteger(RegName.begin() + 1, 10, RegNo)) {
@@ -4129,6 +4582,25 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
       TargetLowering::getRegForInlineAsmConstraint(TRI, Constraint, VT);
   if (!ResultPair.second)
     return std::make_pair(0U, nullptr);
+
+  // V8 has only %f0-%f31, so there is no D16-D31 or Q8-Q15.
+  if (!Subtarget->isV9()) {
+    MCRegister Reg = ResultPair.first;
+    if ((SP::DFPRegsRegClass.contains(Reg) &&
+         !SP::LowDFPRegsRegClass.contains(Reg)) ||
+        (SP::QFPRegsRegClass.contains(Reg) &&
+         !SP::LowQFPRegsRegClass.contains(Reg)))
+      return std::make_pair(0U, nullptr);
+  }
+
+  // CanonicalFPRegs exists only for the assembler, and it comes first in
+  // the register class list, so the generic lookup returns it for %f32-%f62
+  // (D16-D31). Use the allocatable class of the register instead, which has
+  // the right value type.
+  if (ResultPair.second == &SP::CanonicalFPRegsRegClass)
+    ResultPair.second = SP::DFPRegsRegClass.contains(ResultPair.first)
+                            ? &SP::DFPRegsRegClass
+                            : &SP::FPRegsRegClass;
 
   // Force the use of I64Regs over IntRegs for 64-bit values.
   if (Subtarget->is64Bit() && VT == MVT::i64) {
@@ -4176,6 +4648,29 @@ void SparcTargetLowering::ReplaceNodeResults(SDNode *N,
     Results.push_back(Res);
     if (IsStrict)
       Results.push_back(Res.getValue(1));
+    return;
+  }
+  case ISD::MUL: {
+    // Without VIS3, expand a widening 64 x 64 -> 128 multiply inline instead
+    // of calling __multi3. A full 128 x 128 multiply keeps the libcall.
+    assert(N->getValueType(0) == MVT::i128 && "Unexpected custom MUL");
+    SDValue LHS = N->getOperand(0);
+    SDValue RHS = N->getOperand(1);
+    bool Signed;
+    if (DAG.computeKnownBits(LHS).countMinLeadingZeros() >= 64 &&
+        DAG.computeKnownBits(RHS).countMinLeadingZeros() >= 64)
+      Signed = false;
+    else if (DAG.ComputeNumSignBits(LHS) > 64 &&
+             DAG.ComputeNumSignBits(RHS) > 64)
+      Signed = true;
+    else
+      return;
+
+    SDValue L = DAG.getNode(ISD::TRUNCATE, dl, MVT::i64, LHS);
+    SDValue R = DAG.getNode(ISD::TRUNCATE, dl, MVT::i64, RHS);
+    SDValue Lo, Hi;
+    forceExpandMultiply(DAG, dl, Signed, Lo, Hi, L, R);
+    Results.push_back(DAG.getNode(ISD::BUILD_PAIR, dl, MVT::i128, Lo, Hi));
     return;
   }
   case ISD::READCYCLECOUNTER:
@@ -4227,6 +4722,40 @@ void SparcTargetLowering::ReplaceNodeResults(SDNode *N,
     SDValue Res = DAG.getNode(ISD::BITCAST, dl, MVT::i64, LoadRes);
     Results.push_back(Res);
     Results.push_back(LoadRes.getValue(1));
+    return;
+  }
+  case ISD::ATOMIC_LOAD: {
+    // 64-bit atomic load in 32-bit V8+ code: like GCC's atomic_loaddi_1, use
+    // ldd, which is atomic for doubleword-aligned addresses. Ordering is
+    // handled by the fences AtomicExpand inserted around it.
+    auto *AN = cast<AtomicSDNode>(N);
+    assert(AN->getMemoryVT() == MVT::i64 && !Subtarget->is64Bit());
+    SDValue LoadRes = DAG.getLoad(MVT::v2i32, dl, AN->getChain(),
+                                  AN->getBasePtr(), AN->getMemOperand());
+    Results.push_back(DAG.getNode(ISD::BITCAST, dl, MVT::i64, LoadRes));
+    Results.push_back(LoadRes.getValue(1));
+    return;
+  }
+  case ISD::ATOMIC_CMP_SWAP: {
+    // 64-bit compare-and-swap in 32-bit V8+ code. See CASX_V8PLUS.
+    auto *AN = cast<AtomicSDNode>(N);
+    assert(AN->getMemoryVT() == MVT::i64 && !Subtarget->is64Bit());
+    auto [CmpLo, CmpHi] =
+        DAG.SplitScalar(N->getOperand(2), dl, MVT::i32, MVT::i32);
+    auto [NewLo, NewHi] =
+        DAG.SplitScalar(N->getOperand(3), dl, MVT::i32, MVT::i32);
+    SDValue Ops[] = {N->getOperand(1), CmpHi, CmpLo, NewHi, NewLo,
+                     N->getOperand(0)};
+    MachineSDNode *CAS = DAG.getMachineNode(
+        SP::CASX_V8PLUS, dl,
+        DAG.getVTList(MVT::i32, MVT::i32, MVT::i32, MVT::Other), Ops);
+    DAG.setNodeMemRefs(CAS, {AN->getMemOperand()});
+    DAG.getMachineFunction()
+        .getInfo<SparcMachineFunctionInfo>()
+        ->setUsesV8PlusRegs();
+    SDValue Hi(CAS, 0), Lo(CAS, 1);
+    Results.push_back(DAG.getNode(ISD::BUILD_PAIR, dl, MVT::i64, Lo, Hi));
+    Results.push_back(SDValue(CAS, 3));
     return;
   }
   }
@@ -4285,6 +4814,10 @@ void SparcTargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
 Instruction *SparcTargetLowering::emitLeadingFence(IRBuilderBase &Builder,
                                                    Instruction *Inst,
                                                    AtomicOrdering Ord) const {
+  // LEON only implements TSO.
+  if (Subtarget->isLeon())
+    return nullptr;
+
   bool HasStoreSemantics =
       isa<AtomicCmpXchgInst, AtomicRMWInst, StoreInst>(Inst);
   if (HasStoreSemantics && isReleaseOrStronger(Ord))

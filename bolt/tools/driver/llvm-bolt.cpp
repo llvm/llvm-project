@@ -16,6 +16,7 @@
 #include "bolt/Rewrite/MachORewriteInstance.h"
 #include "bolt/Rewrite/RewriteInstance.h"
 #include "bolt/Utils/CommandLineOpts.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Object/Binary.h"
 #include "llvm/Support/CommandLine.h"
@@ -66,6 +67,12 @@ static cl::opt<std::string>
     LogFile("log-file",
             cl::desc("redirect journaling to a file instead of stdout/stderr"),
             cl::Hidden, cl::cat(BoltCategory));
+
+static cl::opt<std::string>
+    ReportJSON("report-json",
+               cl::desc("write run statistics and resource usage as JSON to "
+                        "<file> after successful processing"),
+               cl::value_desc("file"), cl::cat(BoltCategory));
 
 static cl::opt<std::string>
 InputDataFilename2("data2",
@@ -120,6 +127,8 @@ void perf2boltMode(int argc, char **argv) {
 }
 
 void boltDiffMode(int argc, char **argv) {
+  // ResetStatistics() between the binaries only clears registered statistics.
+  EnableStatistics(/*DoPrintOnExit=*/false);
   cl::HideUnrelatedOptions(ArrayRef(opts::BoltDiffCategories));
   cl::AddExtraVersionPrinter(printBoltRevision);
   cl::parseCommandLineOptions(
@@ -161,6 +170,8 @@ void boltMode(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+  const auto StartTime = std::chrono::steady_clock::now();
+
   // Print a stack trace if we signal out.
   sys::PrintStackTraceOnErrorSignal(argv[0]);
   PrettyStackTraceProgram X(argc, argv);
@@ -188,6 +199,10 @@ int main(int argc, char **argv) {
     boltDiffMode(argc, argv);
   else
     boltMode(argc, argv);
+
+  // Statistics register only if enabled before their first update.
+  if (!opts::ReportJSON.empty())
+    EnableStatistics(/*DoPrintOnExit=*/false);
 
   if (!sys::fs::exists(opts::InputFilename))
     report_error(opts::InputFilename, errc::no_such_file_or_directory);
@@ -246,6 +261,10 @@ int main(int argc, char **argv) {
 
       if (Error E = RI.run())
         report_error(opts::InputFilename, std::move(E));
+
+      if (!opts::ReportJSON.empty())
+        if (Error E = RI.writeReportJSON(opts::ReportJSON, StartTime))
+          report_error(opts::ReportJSON, std::move(E));
     } else if (auto *O = dyn_cast<MachOObjectFile>(&Binary)) {
       auto MachORIOrErr = MachORewriteInstance::create(O, ToolPath);
       if (Error E = MachORIOrErr.takeError())

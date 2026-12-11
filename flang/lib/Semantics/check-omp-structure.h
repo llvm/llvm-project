@@ -235,6 +235,7 @@ public:
   void Enter(const parser::OmpClause::Looprange &x);
   void Enter(const parser::OmpClause::Map &x);
   void Enter(const parser::OmpClause::Message &x);
+  void Enter(const parser::OmpClause::NoOpenmp &x);
   void Enter(const parser::OmpClause::NoParallelism &clause);
   void Enter(const parser::OmpClause::NumTeams &x);
   void Enter(const parser::OmpClause::NumThreads &x);
@@ -416,6 +417,7 @@ private:
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
   void CheckDirectiveInDoConcurrent(parser::CharBlock source,
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
+  void CheckNoOpenMPAssumption(const parser::OmpDirectiveName &dirName);
   void AddClauses(llvm::iterator_range<ClauseIterator> beginClauses,
       llvm::iterator_range<ClauseIterator> endClauses);
   void CheckCoindexedArguments(const parser::OmpDirectiveSpecification &);
@@ -587,9 +589,9 @@ private:
   // directive is assumed to be listed.
   std::map<llvm::omp::Directive, parser::CharBlock> ifLeafs_;
 
-  // Track symbols with temporary stack descriptors mapped in TARGET ENTER DATA
-  // and symbols mapped in TARGET EXIT DATA within the current function scope.
-  // Used to warn about potential issues with mapping temporary descriptors.
+  // Track symbols that may leave descriptor mappings behind on TARGET ENTER
+  // DATA, and symbols mapped in TARGET EXIT DATA within the current function
+  // scope. Allocatable components require different guidance from temporaries.
   std::multimap<const Symbol *, parser::CharBlock> tempDescriptorEnterMaps_;
   std::set<const Symbol *> tempDescriptorExitMaps_;
 
@@ -617,6 +619,8 @@ private:
     const parser::OmpDirectiveSpecification *spec;
     bool checkDefaultNoneInAssociatedLoop;
   };
+  std::vector<MetadirectiveLoopVariant> TakeMetadirectiveVariants(
+      std::size_t first);
   std::vector<MetadirectiveLoopVariant> metadirectiveLoopVariants_;
   std::vector<std::size_t> metadirectiveVariantScopeStarts_;
   const parser::traits::OmpContextSelectorSpecification *currentWhenSelector_{

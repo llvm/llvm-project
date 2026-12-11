@@ -22,7 +22,6 @@
 namespace llvm {
 
 class CallGraph;
-class CallGraphSCC;
 
 /// Wrapper to unify "old style" CallGraph and "new style" LazyCallGraph. This
 /// simplifies the interface and the call sites, e.g., new and old pass manager
@@ -64,6 +63,8 @@ public:
     FAM =
         &AM.getResult<FunctionAnalysisManagerCGSCCProxy>(SCC, LCG).getManager();
   }
+
+  void initialize(FunctionAnalysisManager &FAM) { this->FAM = &FAM; }
   ///}
 
   /// Finalizer that will trigger actions like function removal from the CG.

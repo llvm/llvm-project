@@ -751,8 +751,14 @@ Constant::PossibleRelocationsTy Constant::getRelocationInfo() const {
   }
 
   PossibleRelocationsTy Result = NoRelocation;
-  for (const Value *Op : operands())
-    Result = std::max(cast<Constant>(Op)->getRelocationInfo(), Result);
+  for (const Value *Op : operands()) {
+    PossibleRelocationsTy R = cast<Constant>(Op)->getRelocationInfo();
+    if (R > Result) {
+      Result = R;
+      if (Result == GlobalRelocation) // We hit the max.
+        break;
+    }
+  }
 
   return Result;
 }
@@ -3517,9 +3523,6 @@ Constant *ConstantDataVector::getSplat(unsigned NumElts, Constant *V) {
 }
 
 uint64_t ConstantDataSequential::getElementAsInteger(uint64_t Elt) const {
-  assert(
-      (isa<IntegerType>(getElementType()) || isa<ByteType>(getElementType())) &&
-      "Accessor can only be used when element is an integer or byte");
   const char *EltPtr = getElementPointer(Elt);
 
   // The data is stored in host byte order, make sure to cast back to the right
@@ -3538,9 +3541,6 @@ uint64_t ConstantDataSequential::getElementAsInteger(uint64_t Elt) const {
 }
 
 APInt ConstantDataSequential::getElementAsAPInt(uint64_t Elt) const {
-  assert(
-      (isa<IntegerType>(getElementType()) || isa<ByteType>(getElementType())) &&
-      "Accessor can only be used when element is an integer or byte");
   const char *EltPtr = getElementPointer(Elt);
 
   // The data is stored in host byte order, make sure to cast back to the right
