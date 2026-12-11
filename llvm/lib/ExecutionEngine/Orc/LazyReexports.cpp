@@ -9,7 +9,6 @@
 #include "llvm/ExecutionEngine/Orc/LazyReexports.h"
 
 #include "llvm/ExecutionEngine/Orc/BindCallControllerHandler.h"
-#include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
 #include "llvm/ExecutionEngine/Orc/OrcABISupport.h"
 #include "llvm/ExecutionEngine/Orc/SPSHandlerSpec.h"
 #include "llvm/ExecutionEngine/Orc/Shared/SimplePackedSerialization.h"
@@ -144,6 +143,10 @@ createLocalLazyCallThroughManager(const Triple &T, ExecutionSession &ES,
     return LocalLazyCallThroughManager::Create<OrcRiscv64>(ES,
                                                            ErrorHandlerAddr);
 
+  case Triple::systemz:
+    return LocalLazyCallThroughManager::Create<OrcSystemZ>(ES,
+                                                           ErrorHandlerAddr);
+
   case Triple::x86_64:
     if (T.getOS() == Triple::OSType::Win32)
       return LocalLazyCallThroughManager::Create<OrcX86_64_Win32>(
@@ -259,24 +262,6 @@ private:
 
   LazyReexportsManager &LRMgr;
   SymbolAliasMap Reexports;
-};
-
-class LazyReexportsManager::Plugin : public ObjectLinkingLayer::Plugin {
-public:
-  void modifyPassConfig(MaterializationResponsibility &MR,
-                        jitlink::LinkGraph &G,
-                        jitlink::PassConfiguration &Config) override {}
-
-  Error notifyFailed(MaterializationResponsibility &MR) override {
-    return Error::success();
-  }
-
-  Error notifyRemovingResources(JITDylib &JD, ResourceKey K) override {
-    return Error::success();
-  }
-
-  void notifyTransferringResources(JITDylib &JD, ResourceKey DstKey,
-                                   ResourceKey SrcKey) override {}
 };
 
 LazyReexportsManager::Listener::~Listener() = default;

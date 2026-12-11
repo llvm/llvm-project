@@ -34,7 +34,7 @@ struct DerivedFromHidden : Primary, HiddenSec {
 // CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 // CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 // CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[TMP2]], align 8
-// CHECK-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 0
+// CHECK-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 0
 // CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[VFN]], align 8
 // CHECK-NEXT:    call void [[TMP3]](ptr noundef [[TMP1]])
 // CHECK-NEXT:    ret void

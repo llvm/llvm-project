@@ -130,6 +130,19 @@ bool AMDGPUMCInstLower::lowerOperand(const MachineOperand &MO,
   llvm_unreachable("unknown operand type");
 }
 
+static void addBUFModifierOperands(unsigned Opcode, MCInst &OutMI) {
+  unsigned MCOpcode = OutMI.getOpcode();
+  auto AddOperand = [&](AMDGPU::OpName Name, bool (*GetValue)(unsigned Opc)) {
+    if (AMDGPU::getNamedOperandIdx(MCOpcode, Name) >=
+        (int)OutMI.getNumOperands())
+      OutMI.addOperand(MCOperand::createImm(GetValue(Opcode)));
+  };
+  AddOperand(AMDGPU::OpName::tfe, AMDGPU::getMUBUFTfe);
+  AddOperand(AMDGPU::OpName::idxen, AMDGPU::getBUFIdxen);
+  AddOperand(AMDGPU::OpName::offen, AMDGPU::getBUFOffen);
+  AddOperand(AMDGPU::OpName::addr64, AMDGPU::getBUFAddr64);
+}
+
 // Lower true16 D16 Pseudo instruction to d16_lo/d16_hi MCInst based on
 // Dst/Data's .l/.h selection
 void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
@@ -177,11 +190,14 @@ void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
     OutMI.addOperand(MCOp);
   }
 
-  if (AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdst_in)) {
+  if (AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdst_in) ||
+      AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdata_in)) {
     MCOperand MCOp;
     lowerOperand(MIVDstOrVData, MCOp);
     OutMI.addOperand(MCOp);
   }
+
+  addBUFModifierOperands(Opcode, OutMI);
 }
 
 void AMDGPUMCInstLower::lowerT16FmaMixFP16(const MachineInstr *MI,
@@ -275,6 +291,34 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
   int FIIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::fi);
   if (FIIdx >= (int)OutMI.getNumOperands())
     OutMI.addOperand(MCOperand::createImm(0));
+
+  // The real exp instructions have an explicit operand for 'done'.
+  int DoneIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::done);
+  if (DoneIdx >= (int)OutMI.getNumOperands()) {
+    bool Done = Opcode == AMDGPU::EXP_DONE || Opcode == AMDGPU::EXP_ROW_DONE;
+    OutMI.addOperand(MCOperand::createImm(Done));
+  }
+
+  // The real exp instructions have an explicit operand for 'row_en'.
+  int RowIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::row);
+  if (RowIdx >= (int)OutMI.getNumOperands()) {
+    bool Row = Opcode == AMDGPU::EXP_ROW || Opcode == AMDGPU::EXP_ROW_DONE;
+    OutMI.addOperand(MCOperand::createImm(Row));
+  }
+
+  // The real buffer, global and scratch loads that have the lds modifier have
+  // an explicit operand for it.
+  int LDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::lds);
+  if (LDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(SIInstrInfo::isLDSDMA(*MI)));
+
+  addBUFModifierOperands(Opcode, OutMI);
+
+  // The real DS instructions that always access GDS have an explicit operand
+  // for the gds modifier.
+  int GDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::gds);
+  if (GDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(1));
 }
 
 bool AMDGPUAsmPrinter::lowerOperand(const MachineOperand &MO,
@@ -465,11 +509,11 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
                              MF->getInfo<SIMachineFunctionInfo>(),
                              *OutStreamer);
 
-    if (isVerbose() && (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
-                        (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32 &&
-                         STI.hasVGPRMSBs()))) {
+    if (isVerbose() &&
+        (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
+         (SIInstrInfo::isSSetRegImm32(MI->getOpcode()) && STI.hasVGPRMSBs()))) {
       std::optional<unsigned> V;
-      if (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32)
+      if (SIInstrInfo::isSSetRegImm32(MI->getOpcode()))
         V = AMDGPU::convertSetRegImmToVgprMSBs(*MI,
                                                STI.hasSetregVGPRMSBFixup());
       else

@@ -662,7 +662,7 @@ define i64 @test_pos_subnormal_f2ll_rm() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rm() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rm(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rm(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -670,7 +670,7 @@ define i64 @test_pos_subnormal_f2ll_rn() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rn() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rn(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rn(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -679,7 +679,7 @@ define i64 @test_pos_subnormal_f2ll_rp() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rp() {
 ; CHECK-NEXT:    ret i64 1
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rp(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rp(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -687,7 +687,7 @@ define i64 @test_pos_subnormal_f2ll_rz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -698,7 +698,7 @@ define i64 @test_pos_subnormal_f2ll_rm_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rm_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rm.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rm.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -706,7 +706,7 @@ define i64 @test_pos_subnormal_f2ll_rn_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rn_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rn.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rn.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -714,7 +714,7 @@ define i64 @test_pos_subnormal_f2ll_rp_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rp_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rp.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rp.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -722,7 +722,7 @@ define i64 @test_pos_subnormal_f2ll_rz_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ll_rz_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rz.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rz.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 ;+-------------------------------------------------------------+
@@ -768,7 +768,7 @@ define i64 @test_pos_subnormal_f2ull_rm() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rm() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rm(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rm(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -776,7 +776,7 @@ define i64 @test_pos_subnormal_f2ull_rn() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rn() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rn(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rn(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -785,7 +785,7 @@ define i64 @test_pos_subnormal_f2ull_rp() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rp() {
 ; CHECK-NEXT:    ret i64 1
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rp(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rp(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -793,7 +793,7 @@ define i64 @test_pos_subnormal_f2ull_rz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -804,7 +804,7 @@ define i64 @test_pos_subnormal_f2ull_rm_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rm_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rm.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rm.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -812,7 +812,7 @@ define i64 @test_pos_subnormal_f2ull_rn_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rn_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rn.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rn.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -820,7 +820,7 @@ define i64 @test_pos_subnormal_f2ull_rp_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rp_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rp.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rp.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 
@@ -828,7 +828,7 @@ define i64 @test_pos_subnormal_f2ull_rz_ftz() {
 ; CHECK-LABEL: define i64 @test_pos_subnormal_f2ull_rz_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rz.ftz(float 0x380FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rz.ftz(float f0x007FFFFF)
   ret i64 %res
 }
 ;+-------------------------------------------------------------+
@@ -878,7 +878,7 @@ define i64 @test_neg_subnormal_f2ll_rm() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rm() {
 ; CHECK-NEXT:    ret i64 -1
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rm(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rm(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -886,7 +886,7 @@ define i64 @test_neg_subnormal_f2ll_rn() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rn() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rn(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rn(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -895,7 +895,7 @@ define i64 @test_neg_subnormal_f2ll_rp() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rp() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rp(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rp(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -903,7 +903,7 @@ define i64 @test_neg_subnormal_f2ll_rz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -914,7 +914,7 @@ define i64 @test_neg_subnormal_f2ll_rm_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rm_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rm.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rm.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -922,7 +922,7 @@ define i64 @test_neg_subnormal_f2ll_rn_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rn_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rn.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rn.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -930,7 +930,7 @@ define i64 @test_neg_subnormal_f2ll_rp_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rp_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rp.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rp.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -938,7 +938,7 @@ define i64 @test_neg_subnormal_f2ll_rz_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ll_rz_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rz.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ll.rz.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 ;+-------------------------------------------------------------+
@@ -984,7 +984,7 @@ define i64 @test_neg_subnormal_f2ull_rm() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rm() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rm(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rm(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -992,7 +992,7 @@ define i64 @test_neg_subnormal_f2ull_rn() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rn() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rn(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rn(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -1001,7 +1001,7 @@ define i64 @test_neg_subnormal_f2ull_rp() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rp() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rp(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rp(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -1009,7 +1009,7 @@ define i64 @test_neg_subnormal_f2ull_rz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -1020,7 +1020,7 @@ define i64 @test_neg_subnormal_f2ull_rm_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rm_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rm.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rm.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -1028,7 +1028,7 @@ define i64 @test_neg_subnormal_f2ull_rn_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rn_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rn.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rn.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -1036,7 +1036,7 @@ define i64 @test_neg_subnormal_f2ull_rp_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rp_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rp.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rp.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 
@@ -1044,7 +1044,7 @@ define i64 @test_neg_subnormal_f2ull_rz_ftz() {
 ; CHECK-LABEL: define i64 @test_neg_subnormal_f2ull_rz_ftz() {
 ; CHECK-NEXT:    ret i64 0
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rz.ftz(float 0xB80FFFFFC0000000)
+  %res = call i64 @llvm.nvvm.f2ull.rz.ftz(float f0x807FFFFF)
   ret i64 %res
 }
 ;+-------------------------------------------------------------+

@@ -48,3 +48,25 @@ while.body:                                       ; preds = %while.body, %entry
 if.end:                                           ; preds = %while.body, %entry
   ret void
 }
+
+define void @normal_loop(ptr %p, i32 %x) {
+; CHECK-LABEL: normal_loop:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:  .LBB1_1: @ %loop
+; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    cmp r1, #0
+; CHECK-NEXT:    str r1, [r0]
+; CHECK-NEXT:    bne .LBB1_1
+; CHECK-NEXT:  @ %bb.2: @ %exit
+; CHECK-NEXT:    bx lr
+entry:
+  br label %loop
+
+loop:
+  store volatile i32 %x, ptr %p
+  %cmp = icmp ne i32 %x, 0
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}

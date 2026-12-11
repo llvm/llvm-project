@@ -218,6 +218,18 @@ return_two_double (struct two_double value)
   return value;
 }
 
+struct five_double {
+  double first_field;
+  double second_field;
+  double third_field;
+  double fourth_field;
+  double fifth_field;
+};
+
+struct five_double return_five_double(struct five_double value) {
+  return value;
+}
+
 struct two_float
 {
   float first_field;
@@ -535,6 +547,7 @@ main ()
   return_five_int ((struct five_int) {10, 20, 30, 40, 50});
 
   return_two_double ((struct two_double) {10.0, 20.0});
+  return_five_double((struct five_double){10.0, 20.0, 30.0, 40.0, 50.0});
   return_one_double_two_float ((struct one_double_two_float) {10.0, 20.0, 30.0});
   return_one_int_one_float_one_int ((struct one_int_one_float_one_int) {10, 20.0, 30});
 

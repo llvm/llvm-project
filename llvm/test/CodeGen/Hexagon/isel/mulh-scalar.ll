@@ -168,28 +168,13 @@ define <2 x i16> @f5(<2 x i16> %a0, <2 x i16> %a1) #0 {
 ; CHECK-LABEL: f5:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r3:2 = combine(r0,r1)
+; CHECK-NEXT:     r2 = mpyu(r0.h,r1.h)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = vasrh(r3:2,#15)
+; CHECK-NEXT:     r3 = mpyu(r0.l,r1.l)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r5:4 = vmpyh(r3,r2):sat
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = and(r3,r0)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = and(r2,r1)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r4 = combine(r5.h,r4.h)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = vaddh(r0,r1)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = vaddh(r4,r0)
+; CHECK-NEXT:     r0 = combine(r2.h,r3.h)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     jumpr r31
@@ -232,34 +217,22 @@ define <4 x i16> @f7(<4 x i16> %a0, <4 x i16> %a1) #0 {
 ; CHECK-LABEL: f7:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r7:6 = vasrh(r1:0,#15)
+; CHECK-NEXT:     r4 = mpyu(r1.h,r3.h)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r9:8 = vasrh(r3:2,#15)
+; CHECK-NEXT:     r1 = mpyu(r1.l,r3.l)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r5:4 = vmpyh(r0,r2):sat
+; CHECK-NEXT:     r5 = mpyu(r0.l,r2.l)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r7:6 = and(r3:2,r7:6)
+; CHECK-NEXT:     r0 = mpyu(r0.h,r2.h)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r3:2 = vmpyh(r1,r3):sat
+; CHECK-NEXT:     r1 = combine(r4.h,r1.h)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = and(r1:0,r9:8)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r4 = combine(r5.h,r4.h)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r5 = combine(r3.h,r2.h)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = vaddh(r1:0,r7:6)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = vaddh(r5:4,r1:0)
+; CHECK-NEXT:     r0 = combine(r0.h,r5.h)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     jumpr r31

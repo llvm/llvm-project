@@ -254,6 +254,29 @@ enum EdgeKind_x86_64 : Edge::Kind {
   ///
   BranchPCRel32ToPtrJumpStubBypassable,
 
+  /// A 32-bit PC-relative branch that is bound directly to its target.
+  ///
+  /// This edge kind has the same fixup expression as BranchPCRel32, but
+  /// indicates that the producer of the edge guarantees that the target will be
+  /// within range of the fixup, and that the branch should not be redirected
+  /// (e.g. to support interposition). Stub-building passes (e.g.
+  /// PLTTableManager) should not route edges of this kind through stubs, even
+  /// if the target is external to the graph.
+  ///
+  /// Fixup expression:
+  ///   Fixup <- Target - (Fixup + 4) + Addend : int32
+  ///
+  /// Notes:
+  ///   "Direct" refers to how the branch is bound (not via a stub), rather than
+  /// to the instruction: all BranchPCRel32 variants fix up direct (immediate)
+  /// branch instructions.
+  ///
+  /// Errors:
+  ///   - The result of the fixup expression must fit into an int32, otherwise
+  ///     an out-of-range error will be returned.
+  ///
+  BranchPCRel32Direct,
+
   /// A GOT entry getter/constructor, transformed to Delta32 pointing at the GOT
   /// entry for the original target.
   ///
@@ -491,6 +514,7 @@ inline Error applyFixup(LinkGraph &G, Block &B, const Edge &E,
   case BranchPCRel32:
   case BranchPCRel32ToPtrJumpStub:
   case BranchPCRel32ToPtrJumpStubBypassable:
+  case BranchPCRel32Direct:
   case PCRel32GOTLoadRelaxable:
   case PCRel32GOTLoadREXRelaxable:
   case PCRel32TLVPLoadREXRelaxable: {

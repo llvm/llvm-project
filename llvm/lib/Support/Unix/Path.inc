@@ -53,6 +53,8 @@ extern char **environ;
 #elif defined(__MVS__)
 #include "llvm/Support/AutoConvert.h"
 #include <sys/ps.h>
+#elif defined(__HAIKU__)
+#include <image.h>
 #endif
 
 // Both stdio.h and cstdio are included via different paths and
@@ -117,8 +119,7 @@ namespace fs {
     (defined(__OpenBSD__) && !defined(HAVE_GETEXECPATH)) ||                    \
     defined(__FreeBSD_kernel__) || defined(__linux__) ||                       \
     defined(__CYGWIN__) || defined(__DragonFly__) || defined(_AIX) ||          \
-    defined(__GNU__) ||                                                        \
-    (defined(__sun__) && defined(__svr4__) || defined(__HAIKU__)) ||           \
+    defined(__GNU__) || (defined(__sun__) && defined(__svr4__)) ||             \
     defined(__managarm__)
 static int test_dir(char ret[PATH_MAX], const char *dir, const char *bin) {
   struct stat sb;
@@ -286,10 +287,18 @@ std::string getMainExecutable(const char *argv0, void *MainAddr) {
     return exe_path;
 #endif
 #elif defined(__HAIKU__)
-  char exe_path[PATH_MAX];
-  // argv[0] only
-  if (getprogpath(exe_path, argv0) != NULL)
-    return exe_path;
+  image_info info;
+  int32 cookie = 0;
+  while (get_next_image_info(B_CURRENT_TEAM, &cookie, &info) == B_OK) {
+    if (info.type == B_APP_IMAGE) {
+      char real_path[PATH_MAX];
+      if (realpath(info.name, real_path))
+        return std::string(real_path);
+      if (info.name[0] != '\0')
+        return std::string(info.name);
+      break;
+    }
+  }
 #elif defined(__sun__) && defined(__svr4__)
   char exe_path[PATH_MAX];
   const char *aPath = "/proc/self/execname";
@@ -499,6 +508,27 @@ static bool is_local_impl(struct STATVFS &Vfs) {
 #ifndef CIFS_MAGIC_NUMBER
 #define CIFS_MAGIC_NUMBER 0xFF534D42
 #endif
+#ifndef DVS_FTYPE_MAGIC
+#define DVS_FTYPE_MAGIC 0x3E3F
+#endif
+#ifndef LUSTRE_SUPER_MAGIC
+#define LUSTRE_SUPER_MAGIC 0x0BD00BD0
+#endif
+#ifndef GPFS_SUPER_MAGIC
+#define GPFS_SUPER_MAGIC 0x47504653
+#endif
+#ifndef CEPH_SUPER_MAGIC
+#define CEPH_SUPER_MAGIC 0x00C36400
+#endif
+#ifndef AFS_SUPER_MAGIC
+#define AFS_SUPER_MAGIC 0x5346414F
+#endif
+#ifndef AFS_FS_MAGIC
+#define AFS_FS_MAGIC 0x6B414653
+#endif
+#ifndef BEEGFS_MAGIC
+#define BEEGFS_MAGIC 0x19830326
+#endif
 #if defined(__GNU__) && ((__GLIBC__ < 2) || ((__GLIBC__ == 2) && (__GLIBC_MINOR__ < 39)))
   switch ((uint32_t)Vfs.__f_type) {
 #else
@@ -507,6 +537,13 @@ static bool is_local_impl(struct STATVFS &Vfs) {
   case NFS_SUPER_MAGIC:
   case SMB_SUPER_MAGIC:
   case CIFS_MAGIC_NUMBER:
+  case DVS_FTYPE_MAGIC:
+  case LUSTRE_SUPER_MAGIC:
+  case GPFS_SUPER_MAGIC:
+  case CEPH_SUPER_MAGIC:
+  case AFS_SUPER_MAGIC:
+  case AFS_FS_MAGIC:
+  case BEEGFS_MAGIC:
     return false;
   default:
     return true;
