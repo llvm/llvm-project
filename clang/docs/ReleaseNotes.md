@@ -1642,6 +1642,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
 
+#### Hexagon Support
+
+- `-static-pie` is now handled for `hexagon-unknown-linux-musl`. It was ignored,
+  so a link with `-static-pie -nostdlib` could produce a program that required a
+  dynamic loader but crashed when run by one.
+
 #### Arm and AArch64 Support
 
 - Added support for the following Arm processors (command-line identifiers in
