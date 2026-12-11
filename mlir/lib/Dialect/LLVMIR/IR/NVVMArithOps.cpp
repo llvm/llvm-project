@@ -65,6 +65,20 @@ static LogicalResult verifyFloatBinaryOp(OpType op, StringRef opKind) {
              << opKind;
   }
 
+  if (op.getContractable()) {
+    if (!isFTZ)
+      return op.emitOpError("FTZ is required for contractable ") << opKind;
+    if (rndMode != NVVM::FPRoundingMode::RN &&
+        rndMode != NVVM::FPRoundingMode::NONE)
+      return op.emitOpError("only RN rounding mode is supported for "
+                            "contractable ")
+             << opKind;
+    // TODO: Support saturation once contractable sat calls can be fused.
+    if (satMode != NVVM::SaturationMode::NONE)
+      return op.emitOpError("saturation is not supported for contractable ")
+             << opKind;
+  }
+
   return success();
 }
 
@@ -179,7 +193,8 @@ struct ConvertFsubToFnegFadd : public OpRewritePattern<SubFOp> {
         LLVM::FNegOp::create(rewriter, loc, op.getRhs().getType(), op.getRhs());
 
     rewriter.replaceOpWithNewOp<AddFOp>(op, op.getType(), op.getLhs(), negRhs,
-                                        op.getRnd(), op.getSat(), op.getFtz());
+                                        op.getRnd(), op.getSat(), op.getFtz(),
+                                        op.getContractable());
     return success();
   }
 };

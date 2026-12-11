@@ -55,3 +55,27 @@ llvm.func @subf_invalid_bf16_sat_ftz(%a : bf16, %b : bf16) -> bf16 {
   %f1 = nvvm.subf %a, %b sat = <sat> ftz = true : bf16
   llvm.return %f1 : bf16
 }
+
+// -----
+
+llvm.func @subf_invalid_contractable_rnd_mode(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{only RN rounding mode is supported for contractable subtractions}}
+  %f1 = nvvm.subf %a, %b rnd = <rz> ftz = true contractable = true : f32
+  llvm.return %f1 : f32
+}
+
+// -----
+
+llvm.func @subf_invalid_contractable_no_ftz(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{FTZ is required for contractable subtractions}}
+  %f1 = nvvm.subf %a, %b contractable = true : f32
+  llvm.return %f1 : f32
+}
+
+// -----
+
+llvm.func @subf_invalid_contractable_sat(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{saturation is not supported for contractable subtractions}}
+  %f1 = nvvm.subf %a, %b sat = <sat> ftz = true contractable = true : f32
+  llvm.return %f1 : f32
+}
