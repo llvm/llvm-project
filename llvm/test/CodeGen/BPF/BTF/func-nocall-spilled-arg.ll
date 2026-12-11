@@ -6,11 +6,12 @@
 ; callee-saved registers, so one of them is spilled:
 ;   static __noinline int sub(int unused, _Bool b, int a1, int a2,
 ;                             int a3, int a4) {
-;     sink(a1); sink(a2); sink(a3); sink(a4);
+;     sink(a1); sink(a2); sink(a3); sink(a4); sink(0);
 ;     return b ? a1 : a2;
 ;   }
-; 'b' arrives in R1 and is spilled, and the register allocator emits a second
-; DBG_VALUE for the spill slot:
+; 'b' arrives in R1. The last sink() makes it the argument that stays live
+; longest for a single use, so it is the one spilled, and the register
+; allocator emits a second DBG_VALUE for the spill slot:
 ;   DBG_VALUE $w1, $noreg, !"b", !DIExpression(DW_OP_LLVM_convert, ...)
 ;   STW32 $w1, $r10, -8
 ;   DBG_VALUE $r10, $noreg, !"b", !DIExpression(DW_OP_constu, 8, DW_OP_minus,
@@ -38,6 +39,7 @@ define internal i32 @sub(i1 zeroext %0, i32 %1, i32 %2, i32 %3, i32 %4) #0 !dbg 
   call void @sink(i32 %2), !dbg !20
   call void @sink(i32 %3), !dbg !20
   call void @sink(i32 %4), !dbg !20
+  call void @sink(i32 0), !dbg !20
   %6 = select i1 %0, i32 %1, i32 %2, !dbg !20
   ret i32 %6, !dbg !21
 }
