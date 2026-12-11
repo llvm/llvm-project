@@ -2891,21 +2891,16 @@ def SUB_F64 : BasicFlagsNVPTXInst<(outs B64:$dst), (ins B64:$a, B64:$b),
 // Contractable fadd.ftz and fmul.ftz.
 //
 // A contractable call follows the contraction rules of an fadd or fmul
-// instruction. When contraction is allowed it is printed without a rounding
-// modifier, like those instructions, so that ptxas may fuse it, and an fmul
-// with a single use that feeds an fadd is fused into fma.ftz here. Otherwise
-// the patterns above print .rn.
+// instruction. The DAG combiner fuses an fmul that feeds an fadd into fma.ftz.
+// When contraction is allowed, the remaining calls are printed without a
+// rounding modifier, like those instructions, so that ptxas may fuse them.
+// Otherwise the patterns above print .rn.
 def fp_contractable : TImmLeaf<i1, [{ return Imm; }]>;
 
 class ContractableFPArith<Intrinsic intr>
     : PatFrag<(ops node:$a, node:$b),
               (intr node:$a, node:$b, fp_rnd_rn_imm, fp_contractable), [{
   return allowFMA() || N->getFlags().hasAllowContract();
-}]>;
-
-class SingleUse<SDPatternOperator op>
-    : PatFrag<(ops node:$a, node:$b), (op node:$a, node:$b), [{
-  return N->hasOneUse();
 }]>;
 
 defvar fadd_ftz_c = ContractableFPArith<int_nvvm_fadd_ftz>;
@@ -2920,10 +2915,6 @@ let AddedComplexity = 2 in {
 let AddedComplexity = 3 in
   def : Pat<(f32 (fadd_ftz_c f32:$a, (fneg f32:$b))),
             (FSUBf32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
-let AddedComplexity = 4 in
-  def : Pat<(f32 (fadd_ftz_c (f32 (SingleUse<fmul_ftz_c> f32:$a, f32:$b)),
-                             f32:$c)),
-            (FMA_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, reg_or_fpimm:$c, FTZ)>;
 
 // Mixed Precision
 
