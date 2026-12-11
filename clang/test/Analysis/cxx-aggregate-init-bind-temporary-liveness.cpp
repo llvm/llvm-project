@@ -1,8 +1,8 @@
 // RUN: %clang_analyze_cc1 -std=c++17 -analyzer-checker=core,cplusplus.NewDeleteLeaks -verify %s
 
 // Initialize array elements and aggregate members from prvalues of a class that
-// owns memory and has a destructor. The analyzer used to lose the values of all
-// but the last initializer, which caused false leak reports.
+// owns memory and has a destructor. The analyzer used to lose the initializer
+// values, which caused false leak reports.
 
 struct Ctrl { int refs = 1; };
 void release(Ctrl *); // opaque
@@ -26,6 +26,9 @@ void array_three()     { SP a[3]{SP(), SP(), SP()}; }
 void array_returned()  { SP a[2]{make(), make()}; }
 void member_direct()   { Agg2 a{SP(), SP()}; }
 void member_returned() { Agg1 a{make()}; }
+void nested()          { Agg2 a[2]{{SP(), SP()}, {make(), make()}}; }
+void conditional(bool b) { SP a[2]{b ? SP() : make(), SP()}; }
+void lambda_captures() { auto l = [x = SP(), y = SP()] {}; }
 
 // A real leak must still be reported.
 void real_leak() {
