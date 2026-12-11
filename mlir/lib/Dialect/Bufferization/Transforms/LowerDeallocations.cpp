@@ -35,8 +35,9 @@ namespace {
 /// the deallocations that an allocation operation's
 /// `AllocationOpInterface::buildDealloc` builds, potentially guarded by scf if
 /// operations.
-/// Additionally, memref extract_aligned_pointer_as_index and arith operations
-/// are inserted to compute the guard conditions. We distinguish multiple cases
+/// Additionally, the allocation ids that each buffer's
+/// `BufferLikeType::getAllocationIdentity` builds and arith operations are
+/// inserted to compute the guard conditions. We distinguish multiple cases
 /// to provide an overall more efficient lowering. In the general case, a helper
 /// func is created to avoid quadratic code size explosion (relative to the
 /// number of operands of the dealloc operation). For examples of each case,
@@ -107,17 +108,21 @@ class DeallocOpConversion
       ConversionPatternRewriter &rewriter) const {
     assert(adaptor.getMemrefs().size() == 1 && "expected only one memref");
 
-    // Compute the base pointer indices, compare all retained indices to the
-    // memref index to check if they alias.
+    // Compute the allocation ids, compare all retained ids to the id of the
+    // deallocated buffer to check if they alias.
     SmallVector<Value> doesNotAliasList;
-    Value memrefAsIdx = memref::ExtractAlignedPointerAsIndexOp::create(
-        rewriter, op->getLoc(), adaptor.getMemrefs()[0]);
+    FailureOr<Value> allocationId =
+        buildAllocationId(rewriter, op, adaptor.getMemrefs()[0]);
+    if (failed(allocationId))
+      return failure();
     for (Value retained : adaptor.getRetained()) {
-      Value retainedAsIdx = memref::ExtractAlignedPointerAsIndexOp::create(
-          rewriter, op->getLoc(), retained);
-      Value doesNotAlias = arith::CmpIOp::create(rewriter, op->getLoc(),
-                                                 arith::CmpIPredicate::ne,
-                                                 memrefAsIdx, retainedAsIdx);
+      FailureOr<Value> retainedAllocationId =
+          buildAllocationId(rewriter, op, retained);
+      if (failed(retainedAllocationId))
+        return failure();
+      Value doesNotAlias = arith::CmpIOp::create(
+          rewriter, op->getLoc(), arith::CmpIPredicate::ne, *allocationId,
+          *retainedAllocationId);
       doesNotAliasList.push_back(doesNotAlias);
     }
 
@@ -156,7 +161,7 @@ class DeallocOpConversion
   }
 
   /// Lowering that supports all features the dealloc operation has to offer. It
-  /// computes the base pointer of each memref (as an index), stores it in a
+  /// computes the allocation id of each buffer, stores it in a
   /// new memref helper structure and passes it to the helper function generated
   /// in 'buildDeallocationHelperFunction'. The results are stored in two lists
   /// (represented as memrefs) of booleans passed as arguments. The first list
@@ -224,7 +229,7 @@ class DeallocOpConversion
   LogicalResult rewriteGeneralCase(bufferization::DeallocOp op,
                                    OpAdaptor adaptor,
                                    ConversionPatternRewriter &rewriter) const {
-    // Allocate two memrefs holding the base pointer indices of the list of
+    // Allocate two memrefs holding the allocation ids of the list of
     // memrefs to be deallocated and the ones to be retained. These can then be
     // passed to the helper function and the for-loops can iterate over them.
     // Without storing them to memrefs, we could not use for-loops but only a
@@ -248,12 +253,14 @@ class DeallocOpConversion
                                        rewriter.getIndexAttr(value));
     };
 
-    // Extract the base pointers of the memrefs as indices to check for aliasing
-    // at runtime.
+    // Build the allocation ids of the buffers to check for aliasing at
+    // runtime.
     for (auto [i, toDealloc] : llvm::enumerate(adaptor.getMemrefs())) {
-      Value memrefAsIdx = memref::ExtractAlignedPointerAsIndexOp::create(
-          rewriter, op.getLoc(), toDealloc);
-      memref::StoreOp::create(rewriter, op.getLoc(), memrefAsIdx,
+      FailureOr<Value> allocationId =
+          buildAllocationId(rewriter, op, toDealloc);
+      if (failed(allocationId))
+        return failure();
+      memref::StoreOp::create(rewriter, op.getLoc(), *allocationId,
                               toDeallocMemref, getConstValue(i));
     }
 
@@ -262,9 +269,10 @@ class DeallocOpConversion
                               getConstValue(i));
 
     for (auto [i, toRetain] : llvm::enumerate(adaptor.getRetained())) {
-      Value memrefAsIdx = memref::ExtractAlignedPointerAsIndexOp::create(
-          rewriter, op.getLoc(), toRetain);
-      memref::StoreOp::create(rewriter, op.getLoc(), memrefAsIdx,
+      FailureOr<Value> allocationId = buildAllocationId(rewriter, op, toRetain);
+      if (failed(allocationId))
+        return failure();
+      memref::StoreOp::create(rewriter, op.getLoc(), *allocationId,
                               toRetainMemref, getConstValue(i));
     }
 
@@ -357,6 +365,23 @@ class DeallocOpConversion
     return success();
   }
 
+  /// Builds the allocation id of `buffer` with the `getAllocationIdentity` of
+  /// its type. Fails with an error on `op` if that builds none.
+  static FailureOr<Value> buildAllocationId(OpBuilder &builder,
+                                            bufferization::DeallocOp op,
+                                            Value buffer) {
+    FailureOr<Value> id =
+        cast<bufferization::BufferLikeType>(buffer.getType())
+            .getAllocationIdentity(builder, op.getLoc(), buffer);
+    if (failed(id))
+      op->emitError("the buffer type builds no allocation id of a value of "
+                    "type ")
+          << buffer.getType();
+    assert((failed(id) || id->getType().isIndex()) &&
+           "expected an allocation id of type index");
+    return id;
+  }
+
 public:
   DeallocOpConversion(
       MLIRContext *context,
@@ -386,11 +411,6 @@ public:
           op, SmallVector<Value>(adaptor.getRetained().size(), falseVal));
       return success();
     }
-
-    auto isMemref = [](Value v) { return isa<BaseMemRefType>(v.getType()); };
-    if (!llvm::all_of(adaptor.getMemrefs(), isMemref) ||
-        !llvm::all_of(adaptor.getRetained(), isMemref))
-      return rewriter.notifyMatchFailure(op, "expected memref operands");
 
     if (adaptor.getMemrefs().size() == 1 && adaptor.getRetained().empty())
       return rewriteOneMemrefNoRetainCase(op, adaptor, rewriter);
@@ -484,8 +504,8 @@ struct LowerDeallocationsPass
     target.addLegalDialect<memref::MemRefDialect, arith::ArithDialect,
                            scf::SCFDialect, func::FuncDialect>();
     target.addIllegalOp<bufferization::DeallocOp>();
-    // The allocation operation's `buildDealloc` may build an operation of any
-    // dialect.
+    // The allocation operation's `buildDealloc` and a buffer type's
+    // `getAllocationIdentity` may build an operation of any dialect.
     target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
 
     if (failed(applyPartialConversion(getOperation(), target,
