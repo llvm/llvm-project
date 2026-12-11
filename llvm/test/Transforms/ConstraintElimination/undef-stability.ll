@@ -915,9 +915,9 @@ define i8 @sub_from_header_bound_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[D:%.*]] = sub i8 [[N]], [[IV]]
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[N]], [[IV]]
 ; CHECK-NEXT:    call void @use(i8 [[D]])
-; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i8 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
@@ -951,7 +951,7 @@ define i8 @sub_from_decrement_bound_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[D:%.*]] = sub i8 [[IV]], [[N]]
+; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[IV]], [[N]]
 ; CHECK-NEXT:    call void @use(i8 [[D]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], -1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i8 [[IV_NEXT]], [[N]]
@@ -989,7 +989,7 @@ define i8 @sub_start_from_phi_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[D:%.*]] = sub i8 [[IV]], [[START]]
 ; CHECK-NEXT:    call void @use(i8 [[D]])
-; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i8 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
