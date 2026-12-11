@@ -26559,6 +26559,16 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     if (Opc == RISCVISD::CZERO_EQZ && Val == Cond)
       return Val;
 
+    KnownBits CondKnown = DAG.computeKnownBits(Cond);
+    // czero_eqz x, y -> 0 if y is known to be zero.
+    // czero_nez x, y -> x if y is known to be zero.
+    if (CondKnown.isZero())
+      return Opc == RISCVISD::CZERO_EQZ ? DAG.getConstant(0, DL, VT) : Val;
+    // czero_eqz x, y -> x if y is known to be non-zero.
+    // czero_nez x, y -> 0 if y is known to be non-zero.
+    if (CondKnown.isNonZero())
+      return Opc == RISCVISD::CZERO_EQZ ? Val : DAG.getConstant(0, DL, VT);
+
     unsigned InvOpc =
         Opc == RISCVISD::CZERO_EQZ ? RISCVISD::CZERO_NEZ : RISCVISD::CZERO_EQZ;
 
