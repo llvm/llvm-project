@@ -391,10 +391,6 @@ define i8 @usub_overflow_flag_and_result(i8 %u) {
   ret i8 %low
 }
 
-; FIXME: miscompiled. sub %x, %a gets nuw from %a <u %x (the branch on
-; %x != %a tightens %a <=u %x), but %b may be undef, so each read of %x can
-; pick either arm: %a's read can be 128 (so %a = 64) while the sub reads 1,
-; and 1 - 64 wraps: poison. Drop the nuw.
 define i8 @sub_nuw_from_lshr_fact_and_ne(i1 %b) {
 ; CHECK-LABEL: define i8 @sub_nuw_from_lshr_fact_and_ne(
 ; CHECK-SAME: i1 [[B:%.*]]) {
@@ -404,7 +400,7 @@ define i8 @sub_nuw_from_lshr_fact_and_ne(i1 %b) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne i8 [[X]], [[A]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[S:%.*]] = sub nuw i8 [[X]], [[A]]
+; CHECK-NEXT:    [[S:%.*]] = sub i8 [[X]], [[A]]
 ; CHECK-NEXT:    ret i8 [[S]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i8 0
@@ -466,7 +462,7 @@ define i8 @add_from_per_read_strict_bound(i1 %b) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne i8 [[X]], [[A]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[S:%.*]] = add nuw i8 [[A]], 1
+; CHECK-NEXT:    [[S:%.*]] = add i8 [[A]], 1
 ; CHECK-NEXT:    ret i8 [[S]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i8 0
@@ -555,7 +551,8 @@ define i8 @smax_from_per_read_sign(i8 noundef %w, i8 %u, i8 %v) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp samesign ugt i8 [[A]], [[V]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    ret i8 [[V]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smax.i8(i8 [[V]], i8 0)
+; CHECK-NEXT:    ret i8 [[M]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i8 0
 ;
@@ -626,7 +623,8 @@ define i8 @smin_from_per_read_fact_on_second_operand(i8 noundef %w, i8 noundef %
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ult i8 [[A]], [[V]]
 ; CHECK-NEXT:    br i1 [[C2]], label %[[THEN:.*]], label %[[EXIT]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    ret i8 [[A]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smin.i8(i8 [[A]], i8 [[V]])
+; CHECK-NEXT:    ret i8 [[M]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i8 0
 ;
