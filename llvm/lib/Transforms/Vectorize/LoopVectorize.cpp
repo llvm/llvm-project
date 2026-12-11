@@ -327,6 +327,11 @@ enum EpilogueLowering {
   // is the dominant cost without scalar epilogue overheads.
   CM_EpilogueNotAllowedLowTripLoop,
 
+  // Like CM_EpilogueNotAllowedLowTripLoop, but the low trip count is only a
+  // profile estimate: if the tail cannot be folded, fall back to vectorizing
+  // with an epilogue.
+  CM_EpilogueNotNeededLowTripLoop,
+
   // Loop hint indicating an epilogue is undesired, apply tail folding.
   CM_EpilogueNotNeededFoldTail,
 
@@ -2496,6 +2501,7 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
                       << "vector loop.\n");
     break;
   case CM_EpilogueNotAllowedLowTripLoop:
+  case CM_EpilogueNotNeededLowTripLoop:
     LLVM_DEBUG(dbgs() << "LV: Not allowing epilogue due to low trip "
                       << "count.\n");
     break;
@@ -2580,6 +2586,7 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
     // fixed-width VF is known to divide the trip count the fixed-width factor
     // in preference to allow the generation of a non-predicated loop.
     if ((EpilogueLoweringStatus == CM_EpilogueNotAllowedLowTripLoop ||
+         EpilogueLoweringStatus == CM_EpilogueNotNeededLowTripLoop ||
          EpilogueLoweringStatus == CM_EpilogueNotAllowedOptSize) &&
         NoScalarEpilogueNeeded(MaxFactors.FixedVF.getFixedValue())) {
       LLVM_DEBUG(dbgs() << "LV: Picking a fixed-width so that no tail will "
@@ -2657,6 +2664,15 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
                          "epilogue instead.\n");
     EpilogueLoweringStatus = CM_EpilogueAllowed;
     return MaxFactors;
+  }
+
+  // Likewise if the low trip count is only a profile estimate.
+  if (EpilogueLoweringStatus == CM_EpilogueNotNeededLowTripLoop) {
+    LLVM_DEBUG(dbgs() << "LV: Cannot fold tail by masking with estimated low "
+                         "trip count: vectorize with an epilogue instead.\n");
+    EpilogueLoweringStatus = CM_EpilogueAllowed;
+    return Config.computeFeasibleMaxVF(MaxTC, UserVF, UserIC, false,
+                                       requiresScalarEpilogue(true));
   }
 
   if (EpilogueLoweringStatus == CM_EpilogueNotAllowedFoldTail) {
@@ -7044,11 +7060,17 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   // Skip vectorization if the expected trip count is less than the minimum
   // required trip count.
   if (auto ExpectedTC = getSmallBestKnownTC(CostCtx.Opts, PSE, L)) {
-    if (ElementCount::isKnownLT(*ExpectedTC, VF.MinProfitableTripCount)) {
+    // An epilogue with a tiny expected trip count comes from the
+    // CM_EpilogueNotNeededLowTripLoop fallback. Below VF, the vector loop
+    // would never run, so require at least VF.
+    ElementCount MinExpectedTC = VF.MinProfitableTripCount;
+    if (SEL == CM_EpilogueAllowed && ExpectedTC->isFixed() &&
+        ExpectedTC->getFixedValue() < CostCtx.Opts.vectorizer_min_trip_count)
+      MinExpectedTC = ElementCount::getFixed(std::max<uint64_t>(MinTC, IntVF));
+    if (ElementCount::isKnownLT(*ExpectedTC, MinExpectedTC)) {
       LLVM_DEBUG(dbgs() << "LV: Vectorization is not beneficial: expected "
                            "trip count < minimum profitable VF ("
-                        << *ExpectedTC << " < " << VF.MinProfitableTripCount
-                        << ")\n");
+                        << *ExpectedTC << " < " << MinExpectedTC << ")\n");
 
       return false;
     }
@@ -7541,10 +7563,22 @@ bool LoopVectorizePass::processLoop(Loop *L) {
       // Overwriting it here can drop OptForSize, breaking the
       // runtimeChecksRequired() bail-out in computeMaxVF. Split
       // EpilogueLowering into separate fields instead.
-      if (SEL != CM_EpilogueNotAllowedOptSize &&
-          (SEL != CM_EpilogueNotNeededFoldTail ||
-           ExpectedTC->getFixedValue() <=
-               TTI->getMinTripCountTailFoldingThreshold()))
+      // A profile estimate is an average over all executions of the loop, so
+      // individual executions can run much longer: if the tail cannot be
+      // folded, fall back to an epilogue instead of not vectorizing.
+      std::optional<ElementCount> StaticTC = getSmallBestKnownTC(
+          Opts, PSE, L, /*CanUseConstantMax=*/true,
+          /*CanExcludeZeroTrips=*/false, /*ComputeUpperBoundOnly=*/true);
+      bool IsProfileEstimate =
+          !StaticTC || !StaticTC->isFixed() ||
+          StaticTC->getFixedValue() >= Opts.vectorizer_min_trip_count;
+      if (SEL == CM_EpilogueAllowed && IsProfileEstimate &&
+          Opts.vectorizer_min_trip_count_epilogue_fallback)
+        SEL = CM_EpilogueNotNeededLowTripLoop;
+      else if (SEL != CM_EpilogueNotAllowedOptSize &&
+               (SEL != CM_EpilogueNotNeededFoldTail ||
+                ExpectedTC->getFixedValue() <=
+                    TTI->getMinTripCountTailFoldingThreshold()))
         SEL = CM_EpilogueNotAllowedLowTripLoop;
     }
   }
@@ -7664,8 +7698,13 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     VPCostContext CostCtx(*TLI, *BestPlanPtr, LVP.getCostModel(), Config,
                           /*ReusePrintingSlotTracker=*/true);
     if (!ForceVectorization &&
-        !isOutsideLoopWorkProfitable(Checks, VF, L, PSE, CostCtx, *BestPlanPtr,
-                                     SEL, Config.getVScaleForTuning())) {
+        !isOutsideLoopWorkProfitable(
+            Checks, VF, L, PSE, CostCtx, *BestPlanPtr,
+            SEL == CM_EpilogueNotNeededLowTripLoop &&
+                    LVP.getCostModel().isEpilogueAllowed()
+                ? CM_EpilogueAllowed
+                : SEL,
+            Config.getVScaleForTuning())) {
       ORE->emit([&]() {
         return OptimizationRemarkAnalysisAliasing(
                    DEBUG_TYPE, "CantReorderMemOps", L->getStartLoc(),
