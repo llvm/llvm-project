@@ -2065,6 +2065,46 @@ let AddedComplexity = 30 in {
            (M2_mpyu_nac_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
 }
 
+// i64 (widening) unsigned halfword multiply: Rdd = mpyu(Rs.[lh], Rt.[lh]).
+// Unlike the signed .h/.l halves (which type-legalize into two different node
+// shapes, sext vs sext_inreg), both unsigned halves reach ISel through the
+// uniform (i64 (zext ...)) shape, so a single set of patterns covers the grid:
+//   .l -> (zext (and X, 0xffff))   (low 16 bits, zero-extended)
+//   .h -> (zext (srl X, 16))       (high 16 bits, zero-extended)
+// The outer extend must be zext (not anyext): the product of two u16 values is
+// <= 0xfffe0001 and the result's bits [63:32] are zero, which mpyu produces.
+def LzxthD: PatFrag<(ops node:$R), (i64 (zext (Lzxth node:$R)))>;
+def HzxthD: PatFrag<(ops node:$R), (i64 (zext (Hzxth node:$R)))>;
+
+let AddedComplexity = 30 in {
+  def: Pat<(mul (LzxthD I32:$Rs), (LzxthD I32:$Rt)),
+           (M2_mpyud_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (HzxthD I32:$Rs), (HzxthD I32:$Rt)),
+           (M2_mpyud_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (LzxthD I32:$Rs), (HzxthD I32:$Rt)),
+           (M2_mpyud_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (HzxthD I32:$Rs), (LzxthD I32:$Rt)),
+           (M2_mpyud_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // Accumulate (+=) / negate-accumulate (-=) into a 64-bit register.
+  def: Pat<(add I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_acc_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_acc_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_acc_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_acc_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_nac_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_nac_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_nac_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_nac_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+}
+
 def: AccRRR_pat<M4_and_and,   And, Su_ni1<And>,  I32,  I32,  I32>;
 def: AccRRR_pat<M4_and_or,    And, Su_ni1<Or>,   I32,  I32,  I32>;
 def: AccRRR_pat<M4_and_xor,   And, Su<Xor>,      I32,  I32,  I32>;
