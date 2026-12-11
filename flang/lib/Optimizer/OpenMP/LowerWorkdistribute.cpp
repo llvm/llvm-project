@@ -46,10 +46,8 @@
 #include <mlir/Support/LLVM.h>
 #include <optional>
 
-namespace flangomp {
 #define GEN_PASS_DEF_LOWERWORKDISTRIBUTE
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 #define DEBUG_TYPE "lower-workdistribute"
 

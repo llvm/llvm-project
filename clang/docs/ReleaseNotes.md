@@ -337,6 +337,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
+- Clang now has partial support for [P3568R4](https://wg21.link/p3568r4)
+  (`break label;` and `continue label;`). Relaxations on label semantics are not
+  implemented yet, but `break` and `continue` statements can accept labels.
+  This is available in all C++ language modes as an extension, controlled
+  by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
+
 #### C++2c Feature Support
 
 - `#embed` ([P1967R14](https://wg21.link/P1967R14)) is no longer diagnosed as
@@ -418,6 +424,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   [N3410](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3410.pdf).
   This is also diagnosed in older C language modes as the behavior was
   undefined prior to C2y. (#GH54215)
+
+- `break label;` and `continue label;` are available in older C languages modes
+  in addition to C2y, controlled by `-Wc2y-extensions` and `-Wpre-c2y-compat`.
 
 #### C23 Feature Support
 
@@ -550,9 +559,22 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-fdevirtualize-speculatively` can now also be used to enable speculative
   devirtualization when using LTO.
 
+- `-fmacro-prefix-map` (and thus `-ffile-prefix-map`) is now also applied to
+  the LLVM module's source file name, which previously leaked unmapped paths
+  into LTO bitcode and IR PGO instrumentation. As IR PGO incorporates the
+  source file name into the names of functions with internal linkage, profiles
+  collected with these flags by older compilers may no longer match such
+  functions.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang
+
+- Clang now supports `[[gnu::structural_type]]`
+  (and `__attribute__((structural_type))`), which exempt a class from the C++20
+  requirement that every base and non-static data member of a structural type
+  is public. Other structural-type rules are unchanged. This is the compiler
+  support for [P3861R1](https://wg21.link/p3861r1).
 
 - Clang now properly propagates attributes on class and variable templates to their redeclarations, which will result in redeclarations not interfering with diagnostics. (#GH209812)
 
@@ -636,7 +658,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
 
 - `-Wfortify-source` now diagnoses when `recv` or `recvfrom` is called with a
-  size argument larger than the destination buffer.
+  size argument larger than the destination buffer, or when `send` or `sendto`
+  is called with a size argument larger than the source buffer.
 
 - `-Wfortify-source` now diagnoses when `poll`, `ppoll`, or `ppoll64` is called
   with a descriptor count whose total size exceeds the `fds` array size.
@@ -791,6 +814,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Lifetime safety analysis is now enabled for C by default. The `-fexperimental-lifetime-safety-c`
   flag is renamed to `-flifetime-safety-c`. Use `-fno-lifetime-safety-c` to disable it.
 
+- Clang now infers `[[clang::lifetime_capture_by(this)]]` for standard library
+  container `emplace` methods (`emplace`, `emplace_after`, `emplace_back`,
+  `emplace_front`, `emplace_hint`, `try_emplace`) and `insert_or_assign` when
+  storing `[[gsl::Pointer]]` elements, keys, or mapped values.
+
 - Improved `-Wassign-enum` performance by caching enum enumerator values. (#GH176454)
 
 - Fixed a false negative in `-Warray-bounds` where the warning was suppressed
@@ -911,6 +939,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wc++98-compat` now diagnoses explicit conversion functions in C++20 and
   later, matching the behavior in C++11 through C++17. (#GH161689)
 
+- Fixed incorrect diagnostics for nested template parameter lists containing ``>>>`` when parsing in CUDA mode.
 - Added `-Wcounter-extension` as a diagnostic group under `-Wc2y-extensions` to
   control `__COUNTER__` being diagnosed as an extension. This allows `-pedantic`
   users to disable the diagnostic with `-Wno-counter-extension` without having
@@ -991,6 +1020,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- `-Wunused-but-set-global` can now be silenced with the `used` attribute.
+
+- Add a missing immediate-escalation diagnostic note.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1008,6 +1041,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   wide, such as an `int` typedef declared with `__attribute__((aligned(8)))`. (#GH111295)
 - Fixed an assertion failure when converting between an x87 `long double` vector and another vector type of the same size. (#GH173254), (#GH63548)
 - Fixed a constraint comparison bug in partial ordering. (#GH182671)
+- Fixed a null-dereference bug for concept template parameters.
 - Fixed a rejected-valid case that used an explicit object parameter in an out-of-line definition of a nested class member. (#GH136472)
 - Fixed an assertion on omp taskloop transparent (#GH197162)
 - Fixed a bug where `__func__`, `__PRETTY_FUNCTION__` and `__FUNCTION__` were not resolving to the proper function when inside a lambda return type (#GH211811)
@@ -1027,6 +1061,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when a block in a default member initializer captures `this` and the class is aggregate-initialized outside of its member functions. (#GH229323)
 - Fixed a bug where a stray closing curley brace in an OpenMP/OpenACC pragma could cause pragma parsing issues when inside of a member function. (#GH214195)
 - Fixed a bug where preprocessor directives following comments were not correctly recognized when using -C. (#GH48361)
+- Fixed a bug where `clang -E -x assembler-with-cpp` added a space before
+  comments starting with `#` in column one, breaking Kconfig lines such as
+  `# CONFIG_FOO is not set`. (#GH78778)
 - Fixed a crash when declaring a member template within a local class inside an OpenMP region. (#GH216052)
 - Fixed a crash when a variably modified type whose size is evaluated in an enclosing function was used in a local class or a block. Such uses are now diagnosed, and a lambda now captures the size of such a type. (#GH55686)
 - Fixed a crash when an OpenMP `copyprivate` clause names a non-static data member that is not private in the
@@ -1036,6 +1073,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `declare mapper` directive. (#GH223366)
 - Fixed an assertion failure when a variable implicitly mapped by an OpenMP `target` directive has a class type
   (such as `std::map`) whose mapper lookup instantiates a class template specialization. (#GH154704)
+- Fixed a crash when a C compound literal appears in a variable length array bound; array bounds are now full-expressions, so a temporary with a constexpr destructor can also appear in a constant array bound. (#GH237441)
 - Fixed a bug where repeated #imports of modular headers in non-modular compilation were translated to #pragma clang module import. (#GH216924)
 - Fixed an assertion when `#pragma omp declare simd` or `#pragma omp declare variant` is followed by another OpenMP declarative directive containing a qualified identifier. (#GH217204)
 - Fixed crashes on an OpenMP `target` region inside a lambda or block at namespace scope, including when the region used a global reference; such a region in a lambda is now also emitted for the offloading device. (#GH223397, #GH136652)
@@ -1074,6 +1112,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 - Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
 - Fixed `-ffile-prefix-map` and `-fmacro-prefix-map` to use the last destination when the same source prefix is specified more than once, matching GCC. (#GH157721)
+- Fixed an assertion failure when parsing an invalid or incomplete `decltype(...)` during code completion or signature help. (#GH150727, #GH200470)
+- Fixed implicit modules not being rebuilt after changes to `#embed` files.
+- Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
+  file in an operand of a `#if` expression whose value is not used, such as the
+  right-hand side of `0 &&`, matching GCC. A file that is never used no longer
+  ends up in the dependency output. (#GH120891)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1445,7 +1491,20 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
 
+- Fixed equivalent redeclarations of templates being rejected as redefinitions
+  or ambiguous overloads when they refer to the same variable template, once
+  directly and once through a using-declaration. (#GH249390)
+
+- The in-class initialization of a static data member is now treated as
+  manifestly constant-evaluated when appropriate.
+
+- Correctly serialize immediate functions in modules.
+
 #### Bug Fixes to AST Handling
+
+- `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
+  selection, such as one whose controlling expression contains errors.
+  (#GH245254)
 
 - Fixed a non-deterministic ordering of unused local typedefs that made
   serialized PCH/AST files and `-Wunused-local-typedef` diagnostics
@@ -1488,6 +1547,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   template arguments of emitted entities. (#GH232739)
 
 - Fixed crashes when `_Pragma` is used inside another pragma. (#GH225035)
+- Fixed a crash when processing Microsoft `__pragma(mark ...)` directives. (#GH246801)
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
 - Fixed a crash when recovering from a trailing comma in a vectorization width
   hint, such as `#pragma clang loop vectorize_width(4, )`.
@@ -1512,6 +1572,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   that was inherited from a different declarator, for example when
   ``__typeof__`` resolves to the type of another, already-processed
   declaration. (#GH217489)
+- Fixed a crash on nested assembler dialect alternatives (`{a{b}}`) in an inline
+  asm string. (#GH204773)
 - Fixed a crash when the constant evaluator default-constructed or copied a
   very large array, such as a local ``T s[0xFFFFFFFF][0]`` of an empty class
   ``T``. Such evaluations now fail once the element count exceeds the
@@ -1588,6 +1650,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
 
@@ -1682,16 +1745,21 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA/HIP Language Changes
 
-- HIP compilations now add the `include/libhipcxx` directory from the selected
-  ROCm installation to the header search path when it exists. This allows
-  libhipcxx headers to be included with paths such as `<cuda/std/atomic>`.
-  The `-nogpuinc` option disables this path together with the other HIP include
-  paths.
+- HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
+  ROCm installation when those directories exist. This allows headers such
+  as `<cuda/std/atomic>` to be found in either layout. Use `-nogpuinc` to omit
+  these SDK search paths.
 
 - Clang now rejects RTTI operations (`typeid` and `dynamic_cast`) in HIP and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
+
+- In CUDA and HIP, explicitly deleted functions (`= delete`) now follow the
+  usual host/device targeting rules. An unannotated deleted member can hide a
+  matching host member introduced by `using` or override a deleted host virtual
+  function. A device call can select a `__device__` overload even when an
+  unannotated deleted overload is an exact match for the arguments.
 
 #### CUDA Support
 
@@ -1829,6 +1897,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
   a non-zero one. (#GH246175)
 
+- Fixed a false positive in the `deadcode.DeadStores` checker where dead
+  stores to the placeholder variable `_` were reported. (#GH250237)
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
@@ -1854,6 +1925,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unity or jumbo builds as analysis entry points with
   `-analyzer-config unitybuild-file-extensions=<file-extensions>`.
   The default behavior is unchanged.
+
+- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the
+  named checker or checker package (for example `"core"` or
+  `"core.NullDereference"`). Previously, string arguments were ignored and had
+  no effect. Code that already passes a string that happens to match a Static
+  Analyzer checker name will now have those reports suppressed. Bare
+  `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged.
 
 - `unix.StdCLibraryFunctions` now ignores `restrict` qualifiers in C library
   declarations such as `fopen` when targeting MSVC to avoid false negatives in
@@ -1948,9 +2026,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
     another tile's intra-tile loop.
 
 - The `acquire`, `release` and `acq_rel` clauses of the `flush` directive now
-  take effect. On GPUs a flush is emitted as a fence of the requested ordering.
-  On the host, a flush other than a seq_cst flush needs an OpenMP runtime from
-  this release.
+  take effect, and the OpenMP 6.0 `memscope` clause is supported on `flush` and
+  `atomic`. On the host, a flush other than a seq_cst flush at device scope needs
+  an OpenMP runtime from this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
 - Array shaping expressions can now be the base of array sections in the `to`

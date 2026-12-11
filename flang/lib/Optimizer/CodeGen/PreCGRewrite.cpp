@@ -25,10 +25,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Debug.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CODEGENREWRITE
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 //===----------------------------------------------------------------------===//
 // Codegen rewrite: rewriting of subgraphs of ops

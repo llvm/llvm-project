@@ -90,9 +90,15 @@ public:
   bool isAMDGPU() const { return V == TargetArch::AMDGPU; }
   bool isAMDGCNSPIRV() const { return V == TargetArch::AMDGCNSPIRV; }
   bool isIntelCPU() const { return V == TargetArch::IntelCPU; }
-  bool isIntelGPU() const { return V == TargetArch::IntelGPU; }
-  bool isIntelIGCA() const { return V == TargetArch::IntelIGCA; }
-  bool isIntel() const { return isIntelCPU() || isIntelGPU() || isIntelIGCA(); }
+  /// True for a physical Intel GPU, e.g. xe-mtl-u.
+  bool isIntelGPUPhysicalDevice() const { return V == TargetArch::IntelGPU; }
+  /// True for an Intel GPU virtual architecture (an IGCA target), e.g.
+  /// igca_30r, which several physical Intel GPUs share.
+  bool isIntelGPUVirtualArch() const { return V == TargetArch::IntelIGCA; }
+  bool isIntel() const {
+    return isIntelCPU() || isIntelGPUPhysicalDevice() ||
+           isIntelGPUVirtualArch();
+  }
   bool isGeneric() const { return V == TargetArch::Generic; }
   bool isUnused() const { return V == TargetArch::Unused; }
   bool isUnknown() const { return V == TargetArch::Unknown; }
@@ -104,11 +110,11 @@ public:
   llvm::AMDGPU::GPUKind amdgpuKind() const {
     return static_cast<llvm::AMDGPU::GPUKind>(Kind);
   }
-  /// Which Intel GPU this is; only meaningful when isIntelGPU().
+  /// Which Intel GPU this is; only meaningful when isIntelGPUPhysicalDevice().
   llvm::IntelGPU::GPUKind intelGPUKind() const {
     return static_cast<llvm::IntelGPU::GPUKind>(Kind);
   }
-  /// Which IGCA target this is; only valid when isIntelIGCA().
+  /// Which IGCA target this is; only valid when isIntelGPUVirtualArch().
   llvm::IntelGPU::IGCATarget igcaTarget() const;
 
   bool operator==(const OffloadArch &Other) const {

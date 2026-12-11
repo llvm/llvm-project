@@ -22,7 +22,6 @@
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegisterValue.h"
@@ -684,7 +683,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
                           exe_ctx.GetProcessRef().GetAddressByteSize());
 
                       return_valobj_sp = ValueObjectConstResult::Create(
-                          &thread, return_compiler_type, ConstString(""), data);
+                          &thread, return_compiler_type, "", data);
                       return return_valobj_sp;
                     }
                   }
@@ -756,7 +755,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsVector && *byte_size <= 16) {
     if (*byte_size > 0) {
       const RegisterInfo *v0_info = reg_ctx->GetRegisterInfoByName("v0", 0);
@@ -774,7 +773,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
             DataExtractor data(DataBufferSP(heap_data_up.release()), byte_order,
                                exe_ctx.GetProcessRef().GetAddressByteSize());
             return_valobj_sp = ValueObjectConstResult::Create(
-                &thread, return_compiler_type, ConstString(""), data);
+                &thread, return_compiler_type, "", data);
           }
         }
       }
@@ -790,7 +789,7 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
             exe_ctx, reg_ctx, return_compiler_type, is_return_value, NGRN, NSRN,
             data)) {
       return_valobj_sp = ValueObjectConstResult::Create(
-          &thread, return_compiler_type, ConstString(""), data);
+          &thread, return_compiler_type, "", data);
     }
   }
   return return_valobj_sp;
@@ -835,12 +834,41 @@ static lldb::addr_t ReadLinuxProcessAddressMask(lldb::ProcessSP process_sp,
   return address_mask;
 }
 
+// Reads code or data address mask for the current OpenBSD process.
+static lldb::addr_t ReadOpenBSDProcessAddressMask(lldb::ProcessSP process_sp,
+                                                  llvm::StringRef reg_name) {
+  // LLDB_INVALID_ADDRESS_MASK means the mask has not been read yet; return it
+  // until there is a thread to read the PAC mask register from, so the read is
+  // retried rather than locking in an empty mask.
+  lldb::ThreadSP thread_sp = process_sp->GetThreadList().GetSelectedThread();
+  if (!thread_sp)
+    return LLDB_INVALID_ADDRESS_MASK;
+
+  lldb::RegisterContextSP reg_ctx_sp = thread_sp->GetRegisterContext();
+  if (!reg_ctx_sp)
+    return LLDB_INVALID_ADDRESS_MASK;
+
+  // Without pointer authentication there is no mask register, and no bits to
+  // strip.
+  const RegisterInfo *reg_info = reg_ctx_sp->GetRegisterInfoByName(reg_name, 0);
+  if (!reg_info)
+    return 0;
+
+  return reg_ctx_sp->ReadRegisterAsUnsigned(reg_info->kinds[eRegisterKindLLDB],
+                                            LLDB_INVALID_ADDRESS_MASK);
+}
+
 lldb::addr_t ABISysV_arm64::FixCodeAddress(lldb::addr_t pc) {
   if (lldb::ProcessSP process_sp = GetProcessSP()) {
     if (process_sp->GetTarget().GetArchitecture().GetTriple().isOSLinux() &&
         process_sp->GetCodeAddressMask() == LLDB_INVALID_ADDRESS_MASK)
       process_sp->SetCodeAddressMask(
           ReadLinuxProcessAddressMask(process_sp, "code_mask"));
+
+    if (process_sp->GetTarget().GetArchitecture().GetTriple().isOSOpenBSD() &&
+        process_sp->GetCodeAddressMask() == LLDB_INVALID_ADDRESS_MASK)
+      process_sp->SetCodeAddressMask(
+          ReadOpenBSDProcessAddressMask(process_sp, "code_mask"));
 
     // b55 is the highest bit outside TBI (if it's enabled), use
     // it to determine if the high bits are set to 0 or 1.
@@ -862,6 +890,11 @@ lldb::addr_t ABISysV_arm64::FixDataAddress(lldb::addr_t pc) {
         process_sp->GetDataAddressMask() == LLDB_INVALID_ADDRESS_MASK)
       process_sp->SetDataAddressMask(
           ReadLinuxProcessAddressMask(process_sp, "data_mask"));
+
+    if (process_sp->GetTarget().GetArchitecture().GetTriple().isOSOpenBSD() &&
+        process_sp->GetDataAddressMask() == LLDB_INVALID_ADDRESS_MASK)
+      process_sp->SetDataAddressMask(
+          ReadOpenBSDProcessAddressMask(process_sp, "data_mask"));
 
     // b55 is the highest bit outside TBI (if it's enabled), use
     // it to determine if the high bits are set to 0 or 1.

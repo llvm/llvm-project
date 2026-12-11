@@ -15,6 +15,9 @@
 
 #include "NativeThreadOpenBSD.h"
 #include "Plugins/Process/POSIX/NativeProcessELF.h"
+#include "Plugins/Process/Utility/NativeProcessSoftwareSingleStep.h"
+
+#include <map>
 
 namespace lldb_private {
 namespace process_openbsd {
@@ -25,7 +28,8 @@ namespace process_openbsd {
 /// for debugging.
 ///
 /// Changes in the inferior process state are broadcasted.
-class NativeProcessOpenBSD : public NativeProcessELF {
+class NativeProcessOpenBSD : public NativeProcessELF,
+                             private NativeProcessSoftwareSingleStep {
 public:
   class Manager : public NativeProcessProtocol::Manager {
   public:
@@ -73,6 +77,8 @@ public:
   Status SetBreakpoint(lldb::addr_t addr, uint32_t size,
                        bool hardware) override;
 
+  Status RemoveBreakpoint(lldb::addr_t addr, bool hardware = false) override;
+
   Status GetLoadedModuleFileSpec(const char *module_path,
                                  FileSpec &file_spec) override;
 
@@ -100,6 +106,12 @@ private:
   // The other process of the last fork seen. The kernel keeps reporting the
   // last fork in the ptrace state until the next one.
   ::pid_t m_last_fork_pid = 0;
+  // The ptrace request and target of the last Resume().
+  int m_last_resume_req = 0;
+  lldb::pid_t m_last_resume_target = LLDB_INVALID_PROCESS_ID;
+  // Software breakpoints that were removed, with the size of their trap
+  // opcode. A thread that hit one before it was removed can still report it.
+  std::map<lldb::addr_t, size_t> m_removed_breakpoints;
 
   // Private Instance Methods
   NativeProcessOpenBSD(::pid_t pid, int terminal_fd, NativeDelegate &delegate,
@@ -114,6 +126,11 @@ private:
   void MonitorSIGTRAP(lldb::pid_t pid);
   void MonitorSignal(lldb::pid_t pid, int signal);
   void MonitorFork(::pid_t child_pid, NativeThreadOpenBSD &parent_thread);
+  bool IsSoftwareStepComplete(NativeThreadOpenBSD &thread);
+  void RemoveStepBreakpoints();
+  bool IsStaleBreakpointTrap(NativeThreadOpenBSD &thread,
+                             lldb::addr_t &bp_addr);
+  bool ResumeAfterStaleTrap(NativeThreadOpenBSD &thread, lldb::addr_t bp_addr);
 
   Status PopulateMemoryRegionCache();
   void SigchldHandler();

@@ -51,6 +51,7 @@ if(APPLE)
   list(APPEND TSAN_UNITTEST_CFLAGS ${DARWIN_osx_CFLAGS})
 
   list(APPEND TSAN_UNITTEST_LINK_FLAGS ${DARWIN_osx_LINK_FLAGS})
+  add_weak_symbols("tsan" TSAN_UNITTEST_LINK_FLAGS)
   add_weak_symbols("ubsan" TSAN_UNITTEST_LINK_FLAGS)
   add_weak_symbols("sanitizer_common" TSAN_UNITTEST_LINK_FLAGS)
 else()
