@@ -72,6 +72,9 @@ void UseAfterFree() {
 
 }  // namespace
 
+// These death tests match across lines of the report, which gtest's simple
+// regex engine (used on Windows) can't do: '.' doesn't match '\n'.
+#if !GTEST_USES_SIMPLE_RE
 TEST(AddressSanitizer, ReportReceiverDoubleFree) {
   EXPECT_DEATH(
       DoubleFree(),
@@ -97,3 +100,4 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
       "RR: stack kind=1 order=0 tid=0 desc=Allocated size=1 frame0=0xa123.*"
       "RR: finish");
 }
+#endif  // !GTEST_USES_SIMPLE_RE
