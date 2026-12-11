@@ -172,8 +172,7 @@ public:
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
 
-    // There are no threads involved here.
-    Ty ThreadChunk = 0;
+    // Each team executes with a single thread.
     Ty NumThreads = 1;
     Ty TId = 0;
 
@@ -190,11 +189,13 @@ public:
     if (OneIterationPerThread)
       ASSERT(NumBlocks >= NumIters, "Broken assumption");
 
-    if (BlockChunk != NumThreads)
+    if (BlockChunk != NumThreads) {
+      // The single thread executes the entire block chunk.
+      Ty ThreadChunk = BlockChunk;
       NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
-    else
+    } else
       NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
 

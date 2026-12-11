@@ -18,35 +18,41 @@
 #undef ASSERT
 
 namespace {
-uint32_t TeamThreads;
-uint32_t NumTeams;
-uint32_t BlockId;
-uint32_t ThreadId;
+struct MockRuntimeState {
+  uint32_t TeamThreads = 1;
+  uint32_t NumTeams = 1;
+  uint32_t BlockId = 0;
+  uint32_t ThreadId = 0;
+  uint32_t Level = 0;
+  uint32_t ActiveLevel = 0;
+};
+
+MockRuntimeState State;
 
 // Simplified parallel launch mock: execute the region once per simulated
 // thread.
 template <typename Fn> void __kmpc_parallel_60(const Fn &Region) {
-  uint32_t InitialBlockId = BlockId;
-  uint32_t InitialThreadId = ThreadId;
-  for (BlockId = 0; BlockId < NumTeams; ++BlockId)
-    for (ThreadId = 0; ThreadId < TeamThreads; ++ThreadId)
+  MockRuntimeState InitialState = State;
+  ++State.Level;
+  ++State.ActiveLevel;
+  for (State.BlockId = 0; State.BlockId < State.NumTeams; ++State.BlockId)
+    for (State.ThreadId = 0; State.ThreadId < State.TeamThreads;
+         ++State.ThreadId)
       Region();
-  BlockId = InitialBlockId;
-  ThreadId = InitialThreadId;
+  State = InitialState;
 }
 
 struct MockWorkshareRuntime {
-  static int getThreadNum() { return ThreadId; }
-  static uint32_t getThreadIdInBlock() { return ThreadId; }
-  static uint32_t getBlockIdInKernel() { return BlockId; }
-  static uint32_t getNumberOfBlocksInKernel() { return NumTeams; }
-  static uint32_t getMaxTeamThreads() { return TeamThreads; }
+  static int getThreadNum() { return State.ThreadId; }
+  static uint32_t getThreadIdInBlock() { return State.ThreadId; }
+  static uint32_t getBlockIdInKernel() { return State.BlockId; }
+  static uint32_t getNumberOfBlocksInKernel() { return State.NumTeams; }
+  static uint32_t getMaxTeamThreads() { return State.TeamThreads; }
 
-  // Simulate an active parallel region with no pending parallel work.
-  static uint32_t getLevel() { return 1; }
-  static uint32_t getActiveLevel() { return 1; }
+  static uint32_t getLevel() { return State.Level; }
+  static uint32_t getActiveLevel() { return State.ActiveLevel; }
   static auto getParallelRegionFn() { return nullptr; }
-  static uint32_t getParallelTeamSize() { return TeamThreads; }
+  static uint32_t getParallelTeamSize() { return State.TeamThreads; }
 };
 
 template <typename Ty> class WorkshareTest : public testing::Test {};
@@ -56,8 +62,9 @@ TYPED_TEST_SUITE(WorkshareTest, IVTypes);
 TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
   static constexpr TypeParam NumIters = 4;
   static constexpr TypeParam RequestedThreads = 256;
-  TeamThreads = 2;
-  NumTeams = 2;
+  State = {};
+  State.TeamThreads = 2;
+  State.NumTeams = 2;
 
   std::array<int, NumIters> Out = {0, 0, 0, 0};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
@@ -81,8 +88,8 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
 
 TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
   static constexpr TypeParam NumIters = 4;
-  TeamThreads = 2;
-  NumTeams = 1;
+  State = {};
+  State.TeamThreads = 2;
 
   std::array<int, NumIters> Out = {0, 0, 0, 0};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
@@ -96,7 +103,8 @@ TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
       (*static_cast<decltype(Out) *>(Arg))[I]++;
     };
     ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
-        nullptr, +Body, &Out, NumIters, static_cast<TypeParam>(TeamThreads),
+        nullptr, +Body, &Out, NumIters,
+        static_cast<TypeParam>(State.TeamThreads),
         /*block_chunk=*/NumIters, /*thread_chunk=*/TypeParam{2},
         /*one_iteration_per_thread=*/0);
   });
@@ -106,8 +114,8 @@ TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
 
 TYPED_TEST(WorkshareTest, ForThreadChunk) {
   static constexpr TypeParam NumIters = 4;
-  TeamThreads = 2;
-  NumTeams = 1;
+  State = {};
+  State.TeamThreads = 2;
 
   std::array<int, NumIters> Out = {0, 0, 0, 0};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
@@ -120,9 +128,33 @@ TYPED_TEST(WorkshareTest, ForThreadChunk) {
       (*static_cast<decltype(Out) *>(Arg))[I]++;
     };
     ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::For(
-        nullptr, +Body, &Out, NumIters, static_cast<TypeParam>(TeamThreads),
+        nullptr, +Body, &Out, NumIters,
+        static_cast<TypeParam>(State.TeamThreads),
         /*thread_chunk=*/TypeParam{2}, /*one_iteration_per_thread=*/0);
   });
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeBlockChunk) {
+  static constexpr TypeParam NumIters = 4;
+  State = {};
+  State.NumTeams = 2;
+
+  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
+
+  // Each team's single thread must execute its entire two-iteration block
+  // chunk: team 0 visits [0, 1], and team 1 visits [2, 3].
+  auto Body = [](TypeParam I, void *Arg) {
+    ASSERT_GE(I, TypeParam{0});
+    ASSERT_LT(I, NumIters);
+    (*static_cast<decltype(Out) *>(Arg))[I]++;
+  };
+  for (State.BlockId = 0; State.BlockId < State.NumTeams; ++State.BlockId)
+    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::Distribute(
+        nullptr, +Body, &Out, NumIters, /*block_chunk=*/TypeParam{2},
+        /*one_iteration_per_thread=*/0);
 
   EXPECT_EQ(Out, Expected);
 }
