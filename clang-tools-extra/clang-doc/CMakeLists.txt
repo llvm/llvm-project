@@ -9,6 +9,7 @@ add_clang_library(clangDoc STATIC
   BitcodeReader.cpp
   BitcodeWriter.cpp
   ClangDoc.cpp
+  ClangDocExecutor.cpp
   Generators.cpp
   HTMLGenerator.cpp
   Mapper.cpp
@@ -31,6 +32,7 @@ clang_target_link_libraries(clangDoc
   clangBasic
   clangFrontend
   clangLex
+  clangSerialization
   clangTooling
   clangToolingCore
   clangUnifiedSymbolResolution

@@ -166,8 +166,8 @@ ExprResult Parser::ParseArrayBoundExpression() {
       break;
     Iter->InConditionallyConstantEvaluateContext = true;
   }
-  return ParseConstantExpressionInExprEvalContext(
-      TypoCorrectionTypeBehavior::AllowNonTypes);
+  return Actions.ActOnArrayBound(ParseConstantExpressionInExprEvalContext(
+      TypoCorrectionTypeBehavior::AllowNonTypes));
 }
 
 ExprResult Parser::ParseCaseExpression(SourceLocation CaseLoc) {
@@ -2704,13 +2704,14 @@ Parser::ParseParenExpression(ParenParseOption &ExprType, bool StopIfCastExpr,
 
       Actions.ActOnStartStmtExpr();
 
-      StmtResult Stmt(ParseCompoundStatement(true));
+      bool HasResult = true;
+      StmtResult Stmt(ParseCompoundStatement(true, &HasResult));
       ExprType = ParenParseOption::CompoundStmt;
 
       // If the substmt parsed correctly, build the AST node.
       if (!Stmt.isInvalid()) {
         Result = Actions.ActOnStmtExpr(getCurScope(), OpenLoc, Stmt.get(),
-                                       Tok.getLocation());
+                                       Tok.getLocation(), HasResult);
       } else {
         Actions.ActOnStmtExprError();
       }

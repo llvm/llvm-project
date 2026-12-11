@@ -776,10 +776,14 @@ static mlir::Value getZeroOffsetViewRoot(mlir::Value val) {
     auto viewOp = mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp);
     if (!viewOp)
       break;
-    auto offset = viewOp.getViewOffset(mlir::cast<mlir::OpResult>(val));
+    auto result = mlir::cast<mlir::OpResult>(val);
+    mlir::Value source = viewOp.getViewSource(result);
+    if (!source)
+      break;
+    auto offset = viewOp.getViewOffset(result);
     if (!offset || *offset != 0)
       break;
-    val = viewOp.getViewSource(mlir::cast<mlir::OpResult>(val));
+    val = source;
   }
   return val;
 }
@@ -2242,6 +2246,12 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
             return;
           }
 
+          mlir::Value source = op.getViewSource(opResult);
+          if (!source) {
+            breakFromLoop = true;
+            return;
+          }
+
           // Record component access steps for the access path.
           //
           // hlfir.designate carries the component name directly as a
@@ -2331,7 +2341,7 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
 
           // Update v to point to the operand that represents the object
           // referenced by the operation's result.
-          v = op.getViewSource(opResult);
+          v = source;
           defOp = v.getDefiningOp();
           // If the input the resulting object references are offsetted,
           // then set approximateSource.

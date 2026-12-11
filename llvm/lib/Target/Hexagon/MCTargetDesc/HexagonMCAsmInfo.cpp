@@ -33,9 +33,6 @@ constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
 };
 constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
-// Pin the vtable to this file.
-void HexagonMCAsmInfo::anchor() {}
-
 HexagonMCAsmInfo::HexagonMCAsmInfo(const Triple &TT,
                                    const MCTargetOptions &Options)
     : MCAsmInfoELF(TT, Options) {
@@ -53,7 +50,6 @@ HexagonMCAsmInfo::HexagonMCAsmInfo(const Triple &TT,
   AscizDirective = "\t.string\t";
 
   MinInstAlignment = 4;
-  UsesELFSectionDirectiveForBSS  = true;
   UseLogicalShr = false;
 
   initializeAtSpecifiers(atSpecifiers);

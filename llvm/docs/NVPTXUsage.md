@@ -337,6 +337,37 @@ read additional offsets in the reserved shared memory region.
 
 For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-reserved-smem).
 
+#### '`llvm.nvvm.read.ptx.sreg.locality_domain_*`'
+
+##### Syntax:
+
+```llvm
+declare i32 @llvm.nvvm.read.ptx.sreg.locality_domain_id()
+declare i32 @llvm.nvvm.read.ptx.sreg.locality_domain_supplemental_sm()
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.read.ptx.sreg.locality_domain_*`' intrinsics provide access
+to PTX special registers that hold information about the locality domain on
+which the calling thread is running.
+
+The '`locality_domain_id`' intrinsic reads the ID of the locality domain on
+which the calling thread's cluster was launched. All threads within a cluster
+read the same value, which is in the range `[0, N)`, where `N` is the number
+of locality domains on the device.
+
+The '`locality_domain_supplemental_sm`' intrinsic returns 0 if the SM on which
+the calling thread's CTA was launched belongs to the per-locality-domain
+guaranteed minimum set of SMs, and 1 if it is a supplemental SM outside that
+set. All threads within a CTA read the same value, but different CTAs of a
+cluster may read different values.
+
+For more information, refer PTX ISA
+[locality_domain_id](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-locality-domain-id)
+and
+[locality_domain_supplemental_sm](https://docs.nvidia.com/cuda/parallel-thread-execution/#special-registers-locality-domain-supplemental-sm).
+
 ### Barriers
 
 #### '`llvm.nvvm.barrier.cta.*`'
@@ -1939,6 +1970,53 @@ supported combinations are:
      - `rn`, `rz`, `rp`, `rm`
      - None
 ```
+
+### Comparison and Selection Intrinsics
+
+#### '`llvm.nvvm.compare.and.set.*`' Intrinsics
+
+##### Syntax:
+
+```llvm
+declare <4 x i8>  @llvm.nvvm.compare.and.set.v4i8(<4 x i8> %a, <4 x i8> %b, i32 immarg %cmp_flag)
+declare <2 x i16> @llvm.nvvm.compare.and.set.v2i16(<2 x i16> %a, <2 x i16> %b, i32 immarg %cmp_flag)
+```
+
+##### Overview:
+
+The '`llvm.nvvm.compare.and.set.*`' intrinsics compare the packed integer
+elements of `%a` and `%b` using the comparison operator selected by `%cmp_flag`.
+Each element of the result is set to all ones if the comparison is true for the
+corresponding elements of `%a` and `%b`, and to zero otherwise. These intrinsics
+require `sm_107f` and PTX 9.4 or later.
+
+The last argument to these intrinsics is an `i32` flag indicating the
+comparison operator. This flag argument must be a compile-time constant. The
+supported values are:
+
+| Value | Name  | Comparison                     |
+| ----- | ----- | ------------------------------ |
+| `0`   | `ueq` | unsigned equal                 |
+| `1`   | `une` | unsigned not equal             |
+| `2`   | `ugt` | unsigned greater than          |
+| `3`   | `uge` | unsigned greater than or equal |
+| `4`   | `ult` | unsigned less than             |
+| `5`   | `ule` | unsigned less than or equal    |
+| `6`   | `seq` | signed equal                   |
+| `7`   | `sne` | signed not equal               |
+| `8`   | `sgt` | signed greater than            |
+| `9`   | `sge` | signed greater than or equal   |
+| `10`  | `slt` | signed less than               |
+| `11`  | `sle` | signed less than or equal      |
+
+##### Semantics:
+
+These are overloaded intrinsics. The overloaded type is the packed integer
+vector type of the operands and the result, and only the 32-bit vector types
+`<4 x i8>` and `<2 x i16>` are supported.
+
+For more information, refer to the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set).
 
 ### Bit Manipulation Intrinsics
 

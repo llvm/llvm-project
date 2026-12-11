@@ -22,14 +22,17 @@
 #include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "SPIRV.h"
+#include "SPIRVMetadata.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
+#include "llvm/IR/InstIterator.h"
 
 using namespace llvm;
 
@@ -146,12 +149,10 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
-  if (auto MemModel = M.getNamedMetadata("spirv.MemoryModel")) {
-    auto MemMD = MemModel->getOperand(0);
-    MAI.Addr = static_cast<SPIRV::AddressingModel::AddressingModel>(
-        getMetadataUInt(MemMD, 0));
-    MAI.Mem =
-        static_cast<SPIRV::MemoryModel::MemoryModel>(getMetadataUInt(MemMD, 1));
+  if (auto MemModel = getSPIRVMemoryModel(M)) {
+    MAI.Addr =
+        static_cast<SPIRV::AddressingModel::AddressingModel>(MemModel->first);
+    MAI.Mem = static_cast<SPIRV::MemoryModel::MemoryModel>(MemModel->second);
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450
@@ -193,7 +194,7 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
         MAI.SrcLang = SPIRV::SourceLanguage::CPP_for_OpenCL;
         MAI.SrcLangVersion = CxxVer;
       } else {
-        report_fatal_error(
+        M.getContext().emitError(
             "opencl cxx version is not compatible with opencl c version!");
       }
     }
@@ -1092,6 +1093,8 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   // Core in Vulkan 1.1 and earlier.
   addAvailableCaps({Capability::Int64,
                     Capability::Geometry,
+                    Capability::MultiViewport,
+                    Capability::CullDistance,
                     Capability::Float16,
                     Capability::Float64,
                     Capability::GroupNonUniform,
@@ -1125,8 +1128,8 @@ void RequirementHandler::initAvailableCapabilitiesForVulkan(
   // Became core in Vulkan 1.2
   if (ST.isAtLeastSPIRVVer(VersionTuple(1, 5))) {
     addAvailableCaps(
-        {Capability::Int64Atomics, Capability::ShaderNonUniformEXT,
-         Capability::RuntimeDescriptorArrayEXT,
+        {Capability::Int64Atomics, Capability::ShaderLayer,
+         Capability::ShaderNonUniformEXT, Capability::RuntimeDescriptorArrayEXT,
          Capability::InputAttachmentArrayDynamicIndexingEXT,
          Capability::UniformTexelBufferArrayDynamicIndexingEXT,
          Capability::StorageTexelBufferArrayDynamicIndexingEXT,
@@ -1169,6 +1172,53 @@ static void addCoreInSPIRV13Capability(SPIRV::RequirementHandler &Reqs,
   Reqs.addExtension(Ext);
 }
 
+// Returns true if the target of an OpDecorate is an OpFDiv or an OpenCL.std
+// sqrt extended instruction, i.e. an instruction whose FPRoundingMode
+// decoration requires SPV_INTEL_rounded_divide_sqrt.
+static bool isRoundedDivideSqrtTarget(const MachineInstr &MI) {
+  const MachineInstr *Def =
+      MI.getMF()->getRegInfo().getVRegDef(MI.getOperand(0).getReg());
+  if (!Def)
+    return false;
+  switch (Def->getOpcode()) {
+  case SPIRV::OpFDivS:
+  case SPIRV::OpFDivV:
+  case SPIRV::OpStrictFDivS:
+  case SPIRV::OpStrictFDivV:
+    return true;
+  case SPIRV::OpExtInst:
+    return Def->getOperand(2).getImm() == SPIRV::InstructionSet::OpenCL_std &&
+           Def->getOperand(3).getImm() == SPIRV::OpenCLExtInst::sqrt;
+  default:
+    return false;
+  }
+}
+
+// Returns true if the decorated target of \p MI is an Output variable.
+static bool isDecoratingOutputVariable(const MachineInstr &MI) {
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  const MachineInstr *Def = MRI.getVRegDef(MI.getOperand(0).getReg());
+  return Def && Def->getOpcode() == SPIRV::OpVariable &&
+         static_cast<SPIRV::StorageClass::StorageClass>(
+             Def->getOperand(2).getImm()) == SPIRV::StorageClass::Output;
+}
+
+// Returns true if the module containing MI has an HLSL vertex, hull or
+// domain shader entry point. Outputs of these stages need
+// ShaderViewportIndexLayerEXT (or ShaderLayer for Layer from SPIR-V 1.5) to
+// write ViewportIndex or Layer, while a geometry shader writes them with the
+// base MultiViewport or Geometry capability.
+static bool hasVertexOrTessellationEntryPoint(const MachineInstr &MI) {
+  return llvm::any_of(
+      *MI.getMF()->getFunction().getParent(), [](const Function &F) {
+        Attribute Stage = F.getFnAttribute("hlsl.shader");
+        if (!Stage.isValid())
+          return false;
+        StringRef Name = Stage.getValueAsString();
+        return Name == "vertex" || Name == "hull" || Name == "domain";
+      });
+}
+
 // Add the required capabilities from a decoration instruction (including
 // BuiltIns).
 static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
@@ -1196,6 +1246,18 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
           "FragStencilRefEXT requires the following SPIR-V extension: "
           "SPV_EXT_shader_stencil_export",
           false);
+    if (BuiltIn == SPIRV::BuiltIn::DeviceBarrierExecutionValidINTEL &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_INTEL_device_barrier))
+      report_fatal_error(
+          "DeviceBarrierExecutionValidINTEL built-in requires the following "
+          "SPIR-V extension: SPV_INTEL_device_barrier",
+          false);
+    if (BuiltIn == SPIRV::BuiltIn::FullyCoveredEXT &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_EXT_fragment_fully_covered))
+      report_fatal_error(
+          "FullyCoveredEXT requires the following SPIR-V extension: "
+          "SPV_EXT_fragment_fully_covered",
+          false);
     switch (BuiltIn) {
     case SPIRV::BuiltIn::BaseVertex:
     case SPIRV::BuiltIn::BaseInstance:
@@ -1206,6 +1268,34 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
     case SPIRV::BuiltIn::ViewIndex:
       addCoreInSPIRV13Capability(Reqs, ST, SPIRV::Capability::MultiView,
                                  SPIRV::Extension::SPV_KHR_multiview);
+      break;
+    case SPIRV::BuiltIn::ViewportIndex:
+    case SPIRV::BuiltIn::Layer:
+      // Only vertex and tessellation outputs need the extension. Geometry
+      // outputs and fragment inputs use the base MultiViewport (ViewportIndex)
+      // or Geometry (Layer) capability.
+      if (isDecoratingOutputVariable(MI) &&
+          hasVertexOrTessellationEntryPoint(MI)) {
+        // SPIR-V 1.5 promoted writing Layer from these stages to the core
+        // ShaderLayer capability, which does not need the extension.
+        if (BuiltIn == SPIRV::BuiltIn::Layer &&
+            ST.isAtLeastSPIRVVer(VersionTuple(1, 5))) {
+          Reqs.addCapability(SPIRV::Capability::ShaderLayer);
+          break;
+        }
+        if (!ST.canUseExtension(
+                SPIRV::Extension::SPV_EXT_shader_viewport_index_layer))
+          report_fatal_error(
+              "Writing ViewportIndex or Layer requires the following SPIR-V "
+              "extension: SPV_EXT_shader_viewport_index_layer",
+              false);
+        Reqs.addCapability(SPIRV::Capability::ShaderViewportIndexLayerEXT);
+        Reqs.addExtension(
+            SPIRV::Extension::SPV_EXT_shader_viewport_index_layer);
+        break;
+      }
+      Reqs.addRequirements(getSymbolicOperandRequirements(
+          SPIRV::OperandCategory::BuiltInOperand, BuiltIn, ST, Reqs));
       break;
     default:
       Reqs.addRequirements(getSymbolicOperandRequirements(
@@ -1240,6 +1330,12 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
     if (ST.canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2)) {
       Reqs.addRequirements(SPIRV::Capability::FloatControls2);
       Reqs.addExtension(SPIRV::Extension::SPV_KHR_float_controls2);
+    }
+  } else if (Dec == SPIRV::Decoration::FPRoundingMode) {
+    if (ST.canUseExtension(SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) &&
+        isRoundedDivideSqrtTarget(MI)) {
+      Reqs.addRequirements(SPIRV::Capability::RoundedDivideSqrtINTEL);
+      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt);
     }
   }
 }
@@ -2338,6 +2434,21 @@ void addInstrRequirements(const MachineInstr &MI,
       Reqs.addCapability(SPIRV::Capability::SplitBarrierINTEL);
     }
     break;
+  case SPIRV::OpControlBarrier: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_device_barrier))
+      break;
+    // DeviceBarrierINTEL allows Device as the Execution scope. Require it
+    // unless the scope is known to be an integer OpConstant other than Device.
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    const MachineInstr *ExecScopeDef =
+        MRI.getVRegDef(MI.getOperand(0).getReg());
+    if (ExecScopeDef->getOpcode() != SPIRV::OpConstantI ||
+        ExecScopeDef->getOperand(2).getImm() == SPIRV::Scope::Device) {
+      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_device_barrier);
+      Reqs.addCapability(SPIRV::Capability::DeviceBarrierINTEL);
+    }
+    break;
+  }
   case SPIRV::OpCooperativeMatrixMulAddKHR: {
     if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_cooperative_matrix))
       report_fatal_error("Cooperative matrix instructions require the "
@@ -2350,17 +2461,6 @@ void addInstrRequirements(const MachineInstr &MI,
     if (MI.getNumOperands() != MulAddMaxSize)
       break;
     const int64_t CoopOperands = MI.getOperand(MulAddMaxSize - 1).getImm();
-    if (CoopOperands &
-        SPIRV::CooperativeMatrixOperands::MatrixAAndBTF32ComponentsINTEL) {
-      if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_joint_matrix))
-        report_fatal_error("MatrixAAndBTF32ComponentsINTEL type interpretation "
-                           "require the following SPIR-V extension: "
-                           "SPV_INTEL_joint_matrix",
-                           false);
-      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_joint_matrix);
-      Reqs.addCapability(
-          SPIRV::Capability::CooperativeMatrixTF32ComponentTypeINTEL);
-    }
     if (CoopOperands & SPIRV::CooperativeMatrixOperands::
                            MatrixAAndBBFloat16ComponentsINTEL ||
         CoopOperands &
@@ -2706,6 +2806,33 @@ void addInstrRequirements(const MachineInstr &MI,
     Reqs.addCapability(SPIRV::Capability::TernaryBitwiseFunctionINTEL);
     break;
   }
+  case SPIRV::OpFSigmoidINTEL: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_sigmoid)) {
+      reportUnsupported(MI, "OpFSigmoidINTEL instruction requires the "
+                            "following SPIR-V extension: SPV_INTEL_sigmoid");
+      break;
+    }
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    SPIRVTypeInst TypeDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+    if (ST.getSPIRVGlobalRegistry()->getSPIRVTypeForVReg(
+            MI.getOperand(2).getReg(), MI.getMF()) != TypeDef) {
+      reportUnsupported(MI, "OpFSigmoidINTEL requires the operand type to be "
+                            "the same as the result type");
+      break;
+    }
+    if (isVectorType(TypeDef))
+      TypeDef = MRI.getVRegDef(TypeDef->getOperand(1).getReg());
+    if (TypeDef->getOpcode() != SPIRV::OpTypeFloat || isBFloat16Type(TypeDef) ||
+        !is_contained({16, 32}, TypeDef->getOperand(1).getImm())) {
+      reportUnsupported(
+          MI, "OpFSigmoidINTEL requires a scalar or vector of "
+              "16-bit or 32-bit floating-point type (excluding bfloat16)");
+      break;
+    }
+    Reqs.addExtension(SPIRV::Extension::SPV_INTEL_sigmoid);
+    Reqs.addCapability(SPIRV::Capability::SigmoidINTEL);
+    break;
+  }
   case SPIRV::OpCopyMemorySized: {
     Reqs.addCapability(SPIRV::Capability::Addresses);
     // TODO: Add UntypedPointersKHR when implemented.
@@ -2816,8 +2943,66 @@ void addInstrRequirements(const MachineInstr &MI,
                           SPIRV::Capability::Shader);
 }
 
+// Returns the first instruction in MF that uses a variable decorated BuiltIn
+// PointSize, or nullptr.
+static const MachineInstr *findPointSizeUse(const MachineFunction &MF) {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB) {
+      if (MI.getOpcode() != SPIRV::OpDecorate ||
+          MI.getOperand(1).getImm() != SPIRV::Decoration::BuiltIn ||
+          MI.getOperand(2).getImm() != SPIRV::BuiltIn::PointSize)
+        continue;
+      for (const MachineInstr &User :
+           MRI.use_nodbg_instructions(MI.getOperand(0).getReg()))
+        if (User.getOpcode() != SPIRV::OpDecorate &&
+            User.getOpcode() != SPIRV::OpName)
+          return &User;
+    }
+  return nullptr;
+}
+
+// Vulkan allows BuiltIn PointSize only in the MeshEXT, MeshNV, Vertex,
+// TessellationControl, TessellationEvaluation and Geometry execution models
+// (VUID-PointSize-PointSize-04314), so the static call tree of a Fragment entry
+// point must not access it.
+static void checkFragmentPointSize(const Module &M,
+                                   MachineFunctionGetter GetMF) {
+  for (const Function &EntryF : M) {
+    // Pixel shaders become Fragment entry points.
+    if (EntryF.getFnAttribute("hlsl.shader").getValueAsString() != "pixel")
+      continue;
+
+    // Walk its static call tree and report the first use of PointSize.
+    SmallPtrSet<const Function *, 8> Visited;
+    SmallVector<const Function *, 8> Worklist = {&EntryF};
+    while (!Worklist.empty()) {
+      const Function *F = Worklist.pop_back_val();
+      if (!Visited.insert(F).second)
+        continue;
+      const MachineFunction *MF = GetMF(*F);
+      if (const MachineInstr *Use = MF ? findPointSizeUse(*MF) : nullptr) {
+        reportUnsupported(*Use,
+                          "BuiltIn PointSize cannot be used in a Fragment "
+                          "entry point (VUID-PointSize-PointSize-04314)");
+        break;
+      }
+
+      // Queue the defined functions called by F.
+      for (const Instruction &I : instructions(*F))
+        if (const auto *Call = dyn_cast<CallBase>(&I))
+          if (const Function *Callee = Call->getCalledFunction();
+              Callee && !Callee->isDeclaration())
+            Worklist.push_back(Callee);
+    }
+  }
+}
+
 static void collectReqs(const Module &M, SPIRV::ModuleAnalysisInfo &MAI,
                         MachineFunctionGetter GetMF, const SPIRVSubtarget &ST) {
+  if (ST.isShader())
+    checkFragmentPointSize(M, GetMF);
+
   // Collect requirements for existing instructions.
   for (const Function &F : M) {
     MachineFunction *MF = GetMF(F);

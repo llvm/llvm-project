@@ -39,6 +39,14 @@ using BuilderOpStateCallbackRef = llvm::function_ref<void(
 namespace cir {
 void buildTerminatedBody(mlir::OpBuilder &builder, mlir::Location loc);
 
+/// Calls `callback` with the function and label of each block address `op`
+/// holds: a `cir.block_address`, or the `#cir.block_addr_info` and
+/// `#cir.block_addr_diff` (both labels) in a `cir.global` or `cir.const`.
+void walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr func, mlir::StringAttr label)>
+        callback);
+
 /// The process floating-point environment, including its rounding mode and
 /// exception state.
 struct FloatingPointEnvironmentResource
@@ -76,8 +84,8 @@ public:
   }
 
 private:
-  FPEnvConstrainedOpInterface getFenvOp() {
-    return mlir::cast<FPEnvConstrainedOpInterface>(this->getOperation());
+  ConcreteType getFenvOp() {
+    return mlir::cast<ConcreteType>(this->getOperation());
   }
 };
 
@@ -122,10 +130,9 @@ AllocaOp getUnderlyingAlloca(mlir::Value addr);
 /// Whether the C++ vtables of \p module use the relative layout.
 bool usesRelativeVTables(mlir::ModuleOp mod);
 
-/// The size in bytes of an entry of a C++ vtable in \p module. Operations
-/// address vtable entries by index, so this is the one place that relates the
-/// index of an entry to its distance from the address point.
-uint64_t getVTableEntrySize(mlir::ModuleOp mod,
+/// The size in bytes of an entry of a C++ vtable in the module that
+/// \p dataLayout is the data layout of.
+uint64_t getVTableEntrySize(mlir::MLIRContext *ctx,
                             const mlir::DataLayout &dataLayout);
 } // namespace cir
 

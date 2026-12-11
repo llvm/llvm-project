@@ -117,6 +117,22 @@ features cannot lower the translation-unit ABI level;
   narrower than a slot, rather than left-justified the way a small struct is.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH212340)
 
+- On SPARC64, a union, or a struct with a packed field (which includes any
+  struct declared with `__attribute__((packed))`), is now passed and returned
+  in integer registers, matching GCC. So are the structs and base classes
+  nested in such a struct. Clang previously passed and returned their
+  floating-point fields in floating-point registers.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH39500) (#GH214840)
+
+- `-fpack-struct` without a value now packs every struct, union and class,
+  as if declared with `__attribute__((packed))`, and `#pragma pack` has no
+  effect, matching GCC. It was previously the same as `-fpack-struct=1`, which
+  only limits the alignment of each field. This changes the layout of a field
+  with an `aligned` attribute, and on SPARC64 how structs are passed. Taking
+  the address of a member of such a struct now triggers
+  `-Waddress-of-packed-member`, which is on by default, so builds with
+  `-Werror` can break.
+
 - On MIPS, a `_Complex` value with an integer element type is now returned packed
   into a single integer register when it fits in one, matching GCC. A `_Complex char` or
   `_Complex short`, and on N32/N64 also a `_Complex int`, is no longer returned
@@ -174,6 +190,11 @@ features cannot lower the translation-unit ABI level;
   accesses to these fields. `__attribute__((packed))` on the field or the
   enclosing record still reduces the alignment. (#GH208256)
 
+- Fixed RTTI name for internal-linkage types lacking '*', fixed breaking
+  type_info::operator== and dynamic_cast with libstdc++. Fixed libc++ NonUnique
+  implementation incorrectly comparing internal-linkage types equal via strcmp.
+  (#GH34255)
+
 - On 32-bit Arm Windows, the C++ throw information (`ThrowInfo`,
   `CatchableTypeArray` and `CatchableType`) is now image-relative, as the MSVC
   runtime expects.
@@ -206,6 +227,22 @@ features cannot lower the translation-unit ABI level;
   to generate more efficient code, if compatibility with either the platform
   ABI or old Clang-built objects is not necessary. (#GH236450)
 
+- On Windows targets using the Microsoft C++ ABI, fixed the `this` adjustment
+  of vtordispex thunks when the class of the final overrider is not at offset
+  zero inside the virtual base that contains it. The overrider was called with
+  a wrong `this` pointer. The mangled names of the affected thunks change.
+  (#GH205392)
+
+- In CUDA and HIP, the device now mangles a language address space, such as
+  `__attribute__((opencl_global))`, by its name, like the host does. Before,
+  the device mangled it by its number, so the host registered such a kernel
+  with a name that the device didn't have. This changes the device names of
+  functions and variables that have such an address space in their types, e.g.
+  `_Z6kernelPU3AS1i` becomes `_Z6kernelPU8CLglobali`. A numeric address space,
+  `__attribute__((address_space(N)))`, is still mangled by its number, and
+  `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
+  the old names.
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
@@ -224,6 +261,15 @@ features cannot lower the translation-unit ABI level;
   for module maps by default when resolving a module import. The previous
   behavior can be restored with `-fmodulemap-allow-subdirectory-search`,
   which will be removed in a future release.
+
+- Clang now prefers GCC installation directories with a matching libstdc++
+  include directory. If multiple versions of GCC are installed for the same
+  target triple within a library directory, Clang now selects the one with the
+  largest version for which a libstdc++ include directory exists. If there is
+  no such installation, the one with the largest version is selected as before.
+  Use `--gcc-install-dir=` to select a specific installation if necessary.
+  `-Wgcc-install-dir-libstdcxx` is deprecated and will be removed in a future
+  version of Clang.
 
 ### Clang Python Bindings Potentially Breaking Changes
 
@@ -268,6 +314,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - ``auto()`` casts are accepted as an extension pre-C++23.
 
+- Fixed a regression where Clang incorrectly considered a concept satisfied
+  when a private member access appeared in a nested concept-id argument.
+  (#GH246008)
+
 #### C++2d Feature Support
 
 - Clang now supports [P3658R1](https://wg21.link/p3658r1) (Adjust identifier
@@ -283,7 +333,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Clang now supports [P3668R4](https://wg21.link/p3668r4) (Defaulting postfix
   increment and decrement operations), which allows the postfix `operator++(int)`
-  and `operator--(int)` to be explicitly defaulted. 
+  and `operator--(int)` to be explicitly defaulted.
+  This is available in all C++ language modes as an extension, controlled
+  by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
+
+- Clang now has partial support for [P3568R4](https://wg21.link/p3568r4)
+  (`break label;` and `continue label;`). Relaxations on label semantics are not
+  implemented yet, but `break` and `continue` statements can accept labels.
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
@@ -369,6 +425,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   This is also diagnosed in older C language modes as the behavior was
   undefined prior to C2y. (#GH54215)
 
+- `break label;` and `continue label;` are available in older C languages modes
+  in addition to C2y, controlled by `-Wc2y-extensions` and `-Wpre-c2y-compat`.
+
 #### C23 Feature Support
 
 ### Objective-C Language Changes
@@ -408,6 +467,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   times.
 
 ### New Compiler Flags
+
+- Added `--[no-]offload-embed-virtual-arch` for device offloading, which
+  controls whether the virtual architecture code is embedded alongside native
+  code compiled for a real architecture. It is on by default for SYCL. For
+  CUDA, it is off by default and works like `--[no-]cuda-include-ptx=all`, and
+  `-Xarch_<arch>` can be used to set it for one GPU, like
+  `--[no-]cuda-include-ptx=<arch>`. As with `--cuda-include-ptx=`, PTX is only
+  included without `-fgpu-rdc`.
 
 - Added `-fpch-base-dir-is-cwd` to serialize precompiled header input paths
   relative to the current working directory. Paths resolve against the
@@ -492,9 +559,22 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-fdevirtualize-speculatively` can now also be used to enable speculative
   devirtualization when using LTO.
 
+- `-fmacro-prefix-map` (and thus `-ffile-prefix-map`) is now also applied to
+  the LLVM module's source file name, which previously leaked unmapped paths
+  into LTO bitcode and IR PGO instrumentation. As IR PGO incorporates the
+  source file name into the names of functions with internal linkage, profiles
+  collected with these flags by older compilers may no longer match such
+  functions.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang
+
+- Clang now supports `[[gnu::structural_type]]`
+  (and `__attribute__((structural_type))`), which exempt a class from the C++20
+  requirement that every base and non-static data member of a structural type
+  is public. Other structural-type rules are unchanged. This is the compiler
+  support for [P3861R1](https://wg21.link/p3861r1).
 
 - Clang now properly propagates attributes on class and variable templates to their redeclarations, which will result in redeclarations not interfering with diagnostics. (#GH209812)
 
@@ -566,7 +646,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a false-positive `-Wimplicit-fallthrough` warning when
   consecutive switch labels share a body and are annotated with
   attributes like `[[unlikely]]`. (#GH230802)
- 
+
 - Fixed missing `-Wuninitialized-explicit-init` warnings for C file-scope
   tentative definitions of structure types which contain a field marked with
   the `require_explicit_initialization` attribute. (#GH232483)
@@ -578,7 +658,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
 
 - `-Wfortify-source` now diagnoses when `recv` or `recvfrom` is called with a
-  size argument larger than the destination buffer.
+  size argument larger than the destination buffer, or when `send` or `sendto`
+  is called with a size argument larger than the source buffer.
 
 - `-Wfortify-source` now diagnoses when `poll`, `ppoll`, or `ppoll64` is called
   with a descriptor count whose total size exceeds the `fds` array size.
@@ -595,10 +676,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `fwrite_unlocked`, and `fgets_unlocked` when the requested size exceeds the
   corresponding buffer (or is negative for `fgets_unlocked`).
 
-- `-Wfortify-source` now diagnoses when `getlogin_r`, `ttyname_r`, `ptsname_r`,
-  or `confstr` is called with a size argument larger than the destination
-  buffer.
-
 - The `cannot overload a member function` diagnostic now describes the previous
   declaration first, matching the order in which the declarations appear in the
   source. (#GH219803)
@@ -614,6 +691,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   before C23. They stay in `-Wc23-extensions` and are still reported under
   `-pedantic` or when that group is enabled explicitly, matching how the `_BitInt`
   type itself is already handled.
+
+- `-Wuninitialized` no longer warns about an uninitialized variable passed to
+  `__builtin_classify_type`, `__builtin_constant_p`,
+  `__builtin_infer_alloc_token` or `__builtin_os_log_format_buffer_size`,
+  none of which depends on its arguments' values.
 
 - Fixed bug in `-Wdocumentation` so that it correctly handles explicit
   function template instantiations (#64087).
@@ -731,6 +813,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Lifetime safety analysis is now enabled for C by default. The `-fexperimental-lifetime-safety-c`
   flag is renamed to `-flifetime-safety-c`. Use `-fno-lifetime-safety-c` to disable it.
+
+- Clang now infers `[[clang::lifetime_capture_by(this)]]` for standard library
+  container `emplace` methods (`emplace`, `emplace_after`, `emplace_back`,
+  `emplace_front`, `emplace_hint`, `try_emplace`) and `insert_or_assign` when
+  storing `[[gsl::Pointer]]` elements, keys, or mapped values.
 
 - Improved `-Wassign-enum` performance by caching enum enumerator values. (#GH176454)
 
@@ -852,6 +939,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wc++98-compat` now diagnoses explicit conversion functions in C++20 and
   later, matching the behavior in C++11 through C++17. (#GH161689)
 
+- Fixed incorrect diagnostics for nested template parameter lists containing ``>>>`` when parsing in CUDA mode.
 - Added `-Wcounter-extension` as a diagnostic group under `-Wc2y-extensions` to
   control `__COUNTER__` being diagnosed as an extension. This allows `-pedantic`
   users to disable the diagnostic with `-Wno-counter-extension` without having
@@ -922,6 +1010,18 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wunsequenced` now diagnoses unsequenced volatile accesses. This can be
   disabled separately with `-Wno-unsequenced-volatile`.
 
+- `-Wunsafe-buffer-usage-in-libc-call-memory` no longer warns on
+  `memset(&x, val, sizeof(T))` (and `std::addressof(x)`) when `x` has the same
+  canonical unqualified type as `T` (ignoring top-level qualifiers, references,
+  and array element qualifiers).
+
+- `-Wpredefined-identifier-outside-function` no longer warns about `__func__`,
+  `__FUNCTION__` or `__PRETTY_FUNCTION__` outside a function when it is in an
+  unevaluated operand, such as glibc's `assert` in `decltype` at namespace
+  scope.
+
+- `-Wunused-but-set-global` can now be silenced with the `used` attribute.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -939,6 +1039,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   wide, such as an `int` typedef declared with `__attribute__((aligned(8)))`. (#GH111295)
 - Fixed an assertion failure when converting between an x87 `long double` vector and another vector type of the same size. (#GH173254), (#GH63548)
 - Fixed a constraint comparison bug in partial ordering. (#GH182671)
+- Fixed a null-dereference bug for concept template parameters.
 - Fixed a rejected-valid case that used an explicit object parameter in an out-of-line definition of a nested class member. (#GH136472)
 - Fixed an assertion on omp taskloop transparent (#GH197162)
 - Fixed a bug where `__func__`, `__PRETTY_FUNCTION__` and `__FUNCTION__` were not resolving to the proper function when inside a lambda return type (#GH211811)
@@ -950,6 +1051,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure when a global variable in a non-default address space, such as one declared with `__seg_gs`, is mapped into an OpenMP `target` region. (#GH140069)
 - Fixed an assertion crash when instantiating a nested requirement with an invalid constraint. (#GH213575)
 - Clang now defines the GCC-compatible predefined macro `__SIG_ATOMIC_TYPE__`. (#GH213895)
+- Fixed a crash when the last statement of a GNU statement expression is a declaration that declares nothing. (#GH215454)
 - Fixed IEEE f128 complex mul/div using the IBM f128 libcalls on powerpc. (#GH216820)
 - Fixed an ICE that occurred when a structured binding pack is expanded outside the lambda where it was declared. (#GH214160)
 - Fixed a crash when a statement expression in the initializer of a new-expression starts with a loop or a label. (#GH175427)
@@ -966,6 +1068,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `declare mapper` directive. (#GH223366)
 - Fixed an assertion failure when a variable implicitly mapped by an OpenMP `target` directive has a class type
   (such as `std::map`) whose mapper lookup instantiates a class template specialization. (#GH154704)
+- Fixed a crash when a C compound literal appears in a variable length array bound; array bounds are now full-expressions, so a temporary with a constexpr destructor can also appear in a constant array bound. (#GH237441)
 - Fixed a bug where repeated #imports of modular headers in non-modular compilation were translated to #pragma clang module import. (#GH216924)
 - Fixed an assertion when `#pragma omp declare simd` or `#pragma omp declare variant` is followed by another OpenMP declarative directive containing a qualified identifier. (#GH217204)
 - Fixed crashes on an OpenMP `target` region inside a lambda or block at namespace scope, including when the region used a global reference; such a region in a lambda is now also emitted for the offloading device. (#GH223397, #GH136652)
@@ -984,6 +1087,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (e.g. `({ s.b; })`) was not subject to integer promotion, unlike an ordinary
   bit-field access. (#GH221542)
 - Fixed a crash when a C++ bit-field is declared 32768 or more bits wide. (#GH119207)
+- Fixed an assertion failure and bogus warnings when a `scanf` format string
+  ends with a field width such as `%*2`; it is now diagnosed as an incomplete
+  format specifier instead of reading past the end of the literal. (#GH227616)
 - No longer crashing due to follow-on diagnostics when there is an invalid operand in a logical operator involving a vector operand. (#GH227588)
 - Fixed assertion failures caused by stale linkage information when an extern variable or function declaration is merged with a preceding static declaration. (#GH204759, #GH204754)
 - Fixed a crash due to typo correction mishandling custom keywords `_virtual_inheritance` and `_multiple_inheritance` in `-fms-compatibility` mode. (#GH228003)
@@ -997,8 +1103,22 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `-print-dependency-directives-minimized-source` output for object-like macros starting with '(' so that it is not incorrectly turned into a function-like macro.
 - Fixed an exponential time-increase bug when collecting argument dependent lookup candidates when the same type is used several times at each level.
 - Fixed conversion to a C23 enumeration with an underlying type of `bool`, which truncated the value instead of converting it like `bool` (e.g. `(enum E : bool)2` was 0 instead of 1). This also affected compound assignment and increment. (#GH241289)
+- Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
+- Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
+- Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
+- Fixed `-ffile-prefix-map` and `-fmacro-prefix-map` to use the last destination when the same source prefix is specified more than once, matching GCC. (#GH157721)
+- Fixed an assertion failure when parsing an invalid or incomplete `decltype(...)` during code completion or signature help. (#GH150727, #GH200470)
+- Fixed implicit modules not being rebuilt after changes to `#embed` files.
+- Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
 
 #### Bug Fixes to Compiler Builtins
+
+- Fixed `__arithmetic_fence` incorrectly rejecting sizeless SVE vectors of
+  floating-point elements. (#GH223145)
+- Masked vector memory builtins now reject pointer arguments such as `void *`
+  and `int **` whose pointee types are not valid extended-vector element
+  types. (#GH246852)
 
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,
@@ -1092,6 +1212,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   diagnostics. (#GH222605)
 
 - Instantiate constexpr functions as needed before they are evaluated. (#GH73232) (#GH35052) (#GH100897)
+
+- Fixed a concept bug where dependent NTTP types were not built into parameter mapping. (#GH246501)
 
 - Fixed lambdas with specifiers or attributes after the capture list being
   misparsed as function declarations in direct-initialization contexts under
@@ -1188,6 +1310,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   libstdc++15 has been extended to support preprocessed input. Previously, splitting the preprocessing and
   compilation step would result in the fix not being applied. (#GH160314)
 
+- Fixed a bogus "deduced type depends on itself" error when a variable template
+  specialization with a deduced type was first referenced in `decltype`. (#GH214477)
+
 - A defaulted copy or move assignment operator for a union was left with an
   empty body and copied nothing when the operator was actually called, for
   example through a pointer to member. Clang now synthesizes a whole-object
@@ -1203,6 +1328,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed an assertion when an invalid statement appeared in a ``switch``
   statement nested inside a C++26 expansion statement. (#GH210575)
+
+- Fixed an assertion when a C++26 expansion statement (`template for`) followed a
+  range-based `for` loop with a malformed `std::initializer_list`. (#GH245102)
 
 - Fixed an assertion when a ``matrix_type`` with constant dimensions and a
   dependent element type was instantiated with an invalid element type.
@@ -1265,6 +1393,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (#GH214128)
 - Fixed a crash when a coroutine keyword appeared inside a mem-initializer on a
   function that is not a constructor. (#GH194298)
+- Fixed an assertion when list-initializing an array of unknown bound from an empty
+  initializer list whose element type is an uninstantiated class template
+  specialization or an incomplete class. (#GH217883)
 
 - Fixed an assertion when a defaulted comparison operator was synthesized for a
   class with an invalid non-static data member, such as one qualified with an
@@ -1331,6 +1462,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   whose parameter type uses pack indexing, and makes such valid matches
   succeed instead of being rejected. (#GH232220)
 
+- Improved concept subsumption checking performance. (#GH248700)
+
 - Fixed missing destructor cleanups and incorrect initialization for lambda
   init-captures in default member initializers used during aggregate
   initialization. (#GH196469)
@@ -1352,11 +1485,26 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
 
+- Fixed equivalent redeclarations of templates being rejected as redefinitions
+  or ambiguous overloads when they refer to the same variable template, once
+  directly and once through a using-declaration. (#GH249390)
+
+- The in-class initialization of a static data member is now treated as
+  manifestly constant-evaluated when appropriate.
+
 #### Bug Fixes to AST Handling
+
+- `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
+  selection, such as one whose controlling expression contains errors.
+  (#GH245254)
 
 - Fixed a non-deterministic ordering of unused local typedefs that made
   serialized PCH/AST files and `-Wunused-local-typedef` diagnostics
   non-reproducible across runs. (#GH209639)
+
+- Fixed temporaries in a default argument being destroyed too late when the
+  default argument was instantiated in one module or PCH and used from another.
+  (#GH68702)
 
 - `FunctionDecl::getReturnTypeSourceRange()` now returns correct source
   location of a trailing return type. (#GH162649)
@@ -1375,7 +1523,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed incorrect comparisons between `ObjCProtocolLoc` nodes stored in a
   `DynTypedNode`. This subsequently fixes incorrect nodes found by
   `ASTContext::getParents()` for an `ObjCProtocolLoc`.
-  
+
 #### Miscellaneous Bug Fixes
 
 - Fixed `clang-cl` optimization options such as `/O1`, `/O2`, and
@@ -1390,7 +1538,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__type_pack_element` or `__make_integer_seq` were used as template
   template arguments of emitted entities. (#GH232739)
 
+- Fixed crashes when `_Pragma` is used inside another pragma. (#GH225035)
+- Fixed a crash when processing Microsoft `__pragma(mark ...)` directives. (#GH246801)
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
+- Fixed a crash when recovering from a trailing comma in a vectorization width
+  hint, such as `#pragma clang loop vectorize_width(4, )`.
 - Fixed a crash when Microsoft extensions were enabled and an unterminated
   `__identifier` expression reached the end of a preprocessing directive or
   source file. (#GH222310)
@@ -1412,12 +1564,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   that was inherited from a different declarator, for example when
   ``__typeof__`` resolves to the type of another, already-processed
   declaration. (#GH217489)
+- Fixed a crash on nested assembler dialect alternatives (`{a{b}}`) in an inline
+  asm string. (#GH204773)
 - Fixed a crash when the constant evaluator default-constructed or copied a
   very large array, such as a local ``T s[0xFFFFFFFF][0]`` of an empty class
   ``T``. Such evaluations now fail once the element count exceeds the
   ``-fconstexpr-steps`` limit, as they already did for ``new``. (#GH173728)
 - Fixed an assertion failure when instantiating a block that captures
   `this` via a member access through a dependent base class.
+- Fixed an assertion failure when diagnosing a constant expression that
+  accesses a vector element through a past-the-end or null pointer. (#GH220256)
 - Fixed `DiagnoseUnguardedAvailability::TraverseIfStmt` dereferencing a nullptr
   on `if consteval {}`. (#GH220004)
 - Fixed an assertion when the `dim` argument to an OpenACC `gang` clause
@@ -1431,11 +1587,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter substituted through an alias template is used as the base of an
   unresolved name, such as `TT<T>::value` in a non-type template parameter's
   type. (#GH88592)
-- Fixed an assertion failure that caused clangd to crash on preprocessor 
-  directives that contain an undefined identifier and end inside an unfinished 
+- Fixed an assertion failure that caused clangd to crash on preprocessor
+  directives that contain an undefined identifier and end inside an unfinished
   subexpression, e.g. due to unclosed parenthesis. (#GH226555)
 - Fixed an assertion when emitting base destructor as alias on targets (such
   as AVR) which have different address spaces for code and data. (#GH236285)
+- Fixed an assertion failure in the Itanium mangler when a CUDA or HIP kernel
+  is used as a template argument, or is named in an expression in a function
+  template signature.
 
 ### OpenACC Specific Changes
 
@@ -1459,6 +1618,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
 
+- Removed support for the `r600` target (TeraScale GPUs), including the
+  `__R600__` predefined macro and the `__builtin_r600_*` builtins.
+
 #### BPF Support
 
 - Added `-mcpu=v5` and the `__BPF_FEATURE_HMUL` predefined macro for unsigned
@@ -1474,6 +1636,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
+  and double are not evaluated in x87 registers: when x87 is also disabled, for
+  example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
+  matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
+  does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
+  no longer warns in these configurations. (#GH198405)
 
 #### Arm and AArch64 Support
 
@@ -1568,11 +1736,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA/HIP Language Changes
 
-- HIP compilations now add the `include/libhipcxx` directory from the selected
-  ROCm installation to the header search path when it exists. This allows
-  libhipcxx headers to be included with paths such as `<cuda/std/atomic>`.
-  The `-nogpuinc` option disables this path together with the other HIP include
-  paths.
+- HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
+  ROCm installation when those directories exist. This allows headers such
+  as `<cuda/std/atomic>` to be found in either layout. Use `-nogpuinc` to omit
+  these SDK search paths.
 
 - Clang now rejects RTTI operations (`typeid` and `dynamic_cast`) in HIP and
   CUDA device code. Previously these were silently ignored, potentially causing
@@ -1580,6 +1747,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   use RTTI.
 
 #### CUDA Support
+
+- `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like
+  `--[no-]cuda-include-ptx=all`.
 
 - Fixed argument-dependent lookup for CUDA and HIP kernel launches, including
   calls to kernels declared as hidden friends. (#GH45327)
@@ -1672,6 +1842,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Recognize `.mts` and `.cts` files as TypeScript, including in
   `git-clang-format` and `clang-format-diff.py`. The latter also now includes
   `.mjs` and `.cjs` files by default.
+- Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
+  named namespaces while leaving anonymous namespaces unindented.
 
 ### libclang
 
@@ -1700,6 +1872,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (such as `read`) via fuzzy builtin matching, and added explicit
   `CStringChecker` modeling for C23 `memset_explicit`.
 
+- Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
+  `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
+  `int64_t`. (#GH246164)
+
+- Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
+  Clang 11, where a zero return value of the XNU try-lock functions
+  (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
+  `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
+  a non-zero one. (#GH246175)
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
@@ -1726,6 +1908,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `-analyzer-config unitybuild-file-extensions=<file-extensions>`.
   The default behavior is unchanged.
 
+- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the
+  named checker or checker package (for example `"core"` or
+  `"core.NullDereference"`). Previously, string arguments were ignored and had
+  no effect. Code that already passes a string that happens to match a Static
+  Analyzer checker name will now have those reports suppressed. Bare
+  `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged.
+
 - `unix.StdCLibraryFunctions` now ignores `restrict` qualifiers in C library
   declarations such as `fopen` when targeting MSVC to avoid false negatives in
   C99 and later C standards.
@@ -1733,9 +1922,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The lock-order-reversal check in ``alpha.unix.PthreadLock`` is now disabled by default.
   It can be re-enabled with the ``WarnOnLockOrderReversal`` option.
 
+- The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
+  an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
+
 #### Moved checkers
 
 The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`.
+
+- The `alpha.core.DanglingPtrDeref` checker is now a core checker and carries a new name `core.StackUseAfterScope` (#GH233889).
 
 #### Diagnostic changes
 
@@ -1772,6 +1966,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 ### OpenMP Support
 
+- Fixed a device compilation assertion failure when compiling OpenMP `target`
+  regions for an offload target with `-fopenmp-enable-irbuilder`, caused by
+  duplicate host offload metadata. (#GH242591)
+- `atomic` constructs in target device code now use device scope instead of
+  system scope, matching the OpenMP 6.0 default when no `memscope` clause is
+  given.
 - Added the `ompx_fast_fp_atomics` (alias `ompx_unsafe_fp_atomics`) and
   `ompx_safe_fp_atomics` hints for the `atomic` construct. They override
   `-f[no-]atomic-ignore-denormal-mode` (`-m[no-]unsafe-fp-atomics`) for a
@@ -1808,9 +2008,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
     another tile's intra-tile loop.
 
 - The `acquire`, `release` and `acq_rel` clauses of the `flush` directive now
-  take effect. On GPUs a flush is emitted as a fence of the requested ordering.
-  On the host, a flush other than a seq_cst flush needs an OpenMP runtime from
-  this release.
+  take effect, and the OpenMP 6.0 `memscope` clause is supported on `flush` and
+  `atomic`. On the host, a flush other than a seq_cst flush at device scope needs
+  an OpenMP runtime from this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
 - Array shaping expressions can now be the base of array sections in the `to`
@@ -1892,6 +2092,14 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `--offload-arch` and `--no-offload-arch` must now name an Intel GPU or CPU, an
   IGCA target or `generic`. Any other value, e.g. a misspelled `xe-pcv`, is an
   error rather than a device job for a device that does not exist.
+- Added `--[no-]offload-embed-virtual-arch`. With
+  `--no-offload-embed-virtual-arch`, a SYCL device image compiled ahead of time
+  for Intel GPUs does not keep the virtual architecture code (SPIR-V) for
+  just-in-time compilation. To apply it to one IGCA target only, use
+  `-Xarch_<IGCA target>`, e.g.
+  `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
+  Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
+  if the program sets specialization constants to non-default values.
 
 #### Improvements
 

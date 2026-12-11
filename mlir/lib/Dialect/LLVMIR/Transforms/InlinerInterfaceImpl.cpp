@@ -177,7 +177,8 @@ deepCloneAliasScopes(iterator_range<Region::iterator> inlinedBlocks) {
   // uniquer.
   walker.addWalk([&](LLVM::AliasScopeDomainAttr domainAttr) {
     mapping[domainAttr] = LLVM::AliasScopeDomainAttr::get(
-        domainAttr.getContext(), domainAttr.getDescription());
+        domainAttr.getContext(), domainAttr.getDescription(),
+        domainAttr.getDisjointScopes());
   });
 
   walker.addWalk([&](LLVM::AliasScopeAttr scopeAttr) {
@@ -576,6 +577,25 @@ handleMemProfMetadata(Operation *call,
   }
 }
 
+static void
+handleInlinedLocations(Operation *call,
+                       iterator_range<Region::iterator> inlinedBlocks) {
+  if (!isa<UnknownLoc>(call->getLoc()))
+    return;
+  auto func = call->getParentOfType<FunctionOpInterface>();
+  if (!func ||
+      !func->getLoc()->findInstanceOf<FusedLocWith<LLVM::DISubprogramAttr>>())
+    return;
+
+  // LLVM requires a callsite location in the caller's debug scope.
+  Location callSiteLoc =
+      FileLineColLoc::get(call->getContext(), "<unknown>", 0, 0);
+  for (Block &block : inlinedBlocks)
+    block.walk([&](Operation *op) {
+      op->setLoc(CallSiteLoc::get(op->getLoc(), callSiteLoc));
+    });
+}
+
 /// Updates locations inside loop annotations to reflect that they were inlined.
 static void
 handleLoopAnnotations(Operation *call,
@@ -762,7 +782,7 @@ static Value handleByValArgument(OpBuilder &builder, Operation *callable,
   uint64_t targetAlignment = std::max(requestedAlignment, minimumAlignment);
   return handleByValArgumentInit(
       builder, argument.getLoc(), argument, elementType,
-      dataLayout.getTypeSize(elementType), targetAlignment);
+      dataLayout.getTypeAllocSize(elementType), targetAlignment);
 }
 
 namespace {
@@ -942,6 +962,7 @@ struct LLVMInlinerInterface : public DialectInlinerInterface {
     handleAliasScopes(call, inlinedBlocks);
     handleAccessGroups(call, inlinedBlocks);
     handleMemProfMetadata(call, inlinedBlocks);
+    handleInlinedLocations(call, inlinedBlocks);
     handleLoopAnnotations(call, inlinedBlocks);
   }
 

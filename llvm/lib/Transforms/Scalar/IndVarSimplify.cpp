@@ -180,14 +180,13 @@ struct FloatingPointIV {
   APFloat IncrValue;
   APFloat ExitValue;
   FCmpInst *Compare;
-  BinaryOperator *Add;
   bool ExitsOnTrue;
 
   FloatingPointIV(APFloat Init, APFloat Incr, APFloat Exit, FCmpInst *Compare,
-                  BinaryOperator *Add, bool ExitsOnTrue)
+                  bool ExitsOnTrue)
       : InitValue(std::move(Init)), IncrValue(std::move(Incr)),
-        ExitValue(std::move(Exit)), Compare(Compare), Add(Add),
-        ExitsOnTrue(ExitsOnTrue) {}
+        ExitValue(std::move(Exit)), Compare(Compare), ExitsOnTrue(ExitsOnTrue) {
+  }
 };
 
 /// Represents the integer values for a converted IV.
@@ -295,9 +294,9 @@ maybeFloatingPointRecurrence(Loop *L, PHINode *PN, const DominatorTree &DT) {
   if (!ExitValueVal)
     return std::nullopt;
 
-  return FloatingPointIV(
-      InitValueVal->getValueAPF(), IncValueVal->getValueAPF(),
-      ExitValueVal->getValueAPF(), Compare, Incr, ExitsOnTrue);
+  return FloatingPointIV(InitValueVal->getValueAPF(),
+                         IncValueVal->getValueAPF(),
+                         ExitValueVal->getValueAPF(), Compare, ExitsOnTrue);
 }
 
 /// Ensure that the floating-point IV can be converted to a semantics-preserving
@@ -1169,7 +1168,8 @@ linearFunctionTestReplace(Loop *L, BasicBlock *ExitingBB,
 /// exit block to reduce register pressure in the loop.
 bool IndVarSimplify::sinkUnusedInvariants(Loop *L) {
   BasicBlock *ExitBlock = L->getExitBlock();
-  if (!ExitBlock) return false;
+  if (!ExitBlock || !ExitBlock->hasInsertionPt())
+    return false;
 
   BasicBlock *Preheader = L->getLoopPreheader();
   if (!Preheader) return false;

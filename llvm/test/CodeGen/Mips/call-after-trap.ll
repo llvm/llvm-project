@@ -16,7 +16,7 @@ define hidden void @eggs() #1 {
 ; CHECK-NEXT:    lui $1, %hi(%neg(%gp_rel(eggs)))
 ; CHECK-NEXT:    daddu $1, $1, $25
 ; CHECK-NEXT:    daddiu $gp, $1, %lo(%neg(%gp_rel(eggs)))
-; CHECK-NEXT:    break
+; CHECK-NEXT:    teq $zero, $zero
 ; CHECK-NEXT:    ld $25, %call16(widget)($gp)
 ; CHECK-NEXT:    .reloc .Ltmp0, R_MIPS_JALR, widget
 ; CHECK-NEXT:  .Ltmp0:

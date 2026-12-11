@@ -135,7 +135,7 @@ define void @other_column_operand_only_match(ptr %dst, ptr %a, ptr %c, ptr %b, p
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x double> poison, double [[B0]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x double> [[TMP3]], double [[X1]], i64 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = fadd <2 x double> [[TMP2]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x double> [[TMP4]], <2 x double> [[TMP2]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <2 x double> [[TMP2]], double [[B0]], i64 0
 ; CHECK-NEXT:    [[TMP7:%.*]] = fsub <2 x double> [[TMP5]], [[TMP6]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <2 x double> [[TMP5]], i64 0
 ; CHECK-NEXT:    store double [[TMP8]], ptr [[DST]], align 8

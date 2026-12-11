@@ -1,5 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.CompositeConstruct
@@ -165,7 +165,7 @@ spirv.func @vector_shuffle_different_size(%vector1: vector<3xf32>, %vector2: vec
 }
 
 //===----------------------------------------------------------------------===//
-// spirv.EntryPoint and spirv.ExecutionMode
+// spirv.EntryPoint, spirv.ExecutionMode and spirv.ExecutionModeId
 //===----------------------------------------------------------------------===//
 
 //      CHECK: module {
@@ -175,7 +175,7 @@ spirv.func @vector_shuffle_different_size(%vector1: vector<3xf32>, %vector2: vec
 // CHECK-NEXT:     %[[RET:.*]] = llvm.insertvalue %[[VAL]], %[[UNDEF]][0] : !llvm.struct<(i32)>
 // CHECK-NEXT:     llvm.return %[[RET]] : !llvm.struct<(i32)>
 // CHECK-NEXT:   }
-// CHECK-NEXT:   llvm.func @empty
+// CHECK-NEXT:   llvm.func spir_kernelcc @empty
 // CHECK-NEXT:     llvm.return
 // CHECK-NEXT:   }
 // CHECK-NEXT: }
@@ -201,7 +201,7 @@ spirv.module Logical OpenCL {
 // CHECK-NEXT:     llvm.return %[[RET]] : !llvm.struct<(i32, array<3 x i32>)>
 // CHECK-NEXT:   }
 // CHECK-NEXT:   llvm.mlir.global external constant @{{.*}}() {addr_space = 0 : i32} : !llvm.struct<(i32)> {
-//      CHECK:   llvm.func @bar
+//      CHECK:   llvm.func spir_kernelcc @bar
 // CHECK-NEXT:     llvm.return
 // CHECK-NEXT:   }
 // CHECK-NEXT: }
@@ -212,6 +212,42 @@ spirv.module Logical OpenCL {
   spirv.EntryPoint "Kernel" @bar
   spirv.ExecutionMode @bar "ContractionOff"
   spirv.ExecutionMode @bar "LocalSizeHint", 32, 1, 1
+}
+
+//      CHECK: module {
+//      CHECK:   llvm.mlir.global external constant @__spv__baz_execution_mode_info_4459_1()
+//      CHECK:     llvm.mlir.constant(64 : i32) : i32
+//      CHECK:   llvm.mlir.global external constant @__spv__baz_execution_mode_info_4459_0()
+//      CHECK:     llvm.mlir.constant(32 : i32) : i32
+//      CHECK:   llvm.mlir.global external constant @__spv__baz_execution_mode_info_4459()
+//      CHECK:     llvm.mlir.constant(16 : i32) : i32
+//      CHECK:   llvm.func spir_kernelcc @baz
+spirv.module Logical OpenCL {
+  spirv.func @baz() "None" {
+    spirv.Return
+  }
+  spirv.EntryPoint "Kernel" @baz
+  spirv.ExecutionMode @baz "DenormPreserve", 16
+  spirv.ExecutionMode @baz "DenormPreserve", 32
+  spirv.ExecutionMode @baz "DenormPreserve", 64
+}
+
+// CHECK: module {
+// CHECK:   llvm.mlir.global external constant @__spv__baz_execution_mode_info_6028_f64() {addr_space = 0 : i32} : !llvm.struct<(i32, array<1 x i32>)> {
+// CHECK:     llvm.mlir.constant(6028 : i32) : i32
+// CHECK:     %[[MASK:.*]] = llvm.mlir.constant(458752 : i32) : i32
+// CHECK:     llvm.insertvalue %[[MASK]], %{{.*}}[1, 0] : !llvm.struct<(i32, array<1 x i32>)>
+// CHECK:   llvm.mlir.global external constant @__spv__baz_execution_mode_info_6028_f32() {addr_space = 0 : i32} : !llvm.struct<(i32, array<1 x i32>)> {
+// CHECK:     llvm.mlir.constant(6028 : i32) : i32
+// CHECK:     %[[MASK:.*]] = llvm.mlir.constant(0 : i32) : i32
+// CHECK:     llvm.insertvalue %[[MASK]], %{{.*}}[1, 0] : !llvm.struct<(i32, array<1 x i32>)>
+spirv.module Logical OpenCL {
+  spirv.func @baz() "None" {
+    spirv.Return
+  }
+  spirv.EntryPoint "Kernel" @baz
+  spirv.ExecutionModeId @baz "FPFastMathDefault" f32, 0 : i32
+  spirv.ExecutionModeId @baz "FPFastMathDefault" f64, 458752 : i32
 }
 
 //===----------------------------------------------------------------------===//

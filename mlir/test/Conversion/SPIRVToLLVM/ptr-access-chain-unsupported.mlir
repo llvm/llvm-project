@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -convert-spirv-to-llvm -verify-diagnostics -split-input-file
+// RUN: mlir-opt %s --convert-spirv-to-llvm --verify-diagnostics --split-input-file
 
 // Pointer ArrayStride decorations cannot be represented by the SPIR-V dialect.
 // Reject storage classes where the decoration may affect the element stride.
