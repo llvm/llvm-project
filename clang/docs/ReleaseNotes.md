@@ -1875,7 +1875,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   a non-zero one. (#GH246175)
 
 - Fixed a false positive in the `deadcode.DeadStores` checker where dead
-  stores to the placeholder variable `_` were reported. (#GH250241)
+  stores to the placeholder variable `_` were reported. (#GH250237)
 
 % comment:
 % This is for the Static Analyzer.
