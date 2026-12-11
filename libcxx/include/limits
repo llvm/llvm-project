@@ -106,7 +106,6 @@ template<> class numeric_limits<cv long double>;
 #  include <__cxx03/limits>
 #else
 #  include <__config>
-#  include <__cstddef/size_t.h>
 #  include <__type_traits/is_arithmetic.h>
 #  include <__type_traits/is_same.h>
 #  include <__type_traits/make_unsigned.h>
@@ -134,29 +133,6 @@ enum _LIBCPP_DEPRECATED_IN_CXX23 float_denorm_style {
   denorm_absent        = 0,
   denorm_present       = 1
 };
-
-// TODO: Merge this into __libcpp_numeric_limits and remove the partial
-// specializations once __make_unsigned(unsigned _BitInt(1)) works.
-template <class _Tp>
-struct __numeric_limits_integral_digits {
-  // Number of value bits in type. Works for most integer types, including
-  // _BitInt(N), whose sizeof(type) * CHAR_BIT may include padding,
-  // but does not work for unsigned _BitInt(1) due to __make_unsigned.
-  static _LIBCPP_CONSTEXPR const int value =
-      __builtin_popcountg(static_cast<__make_unsigned_t<_Tp> >(~__make_unsigned_t<_Tp>(0))) - (_Tp(-1) < _Tp(0));
-};
-
-#  ifdef __BITINT_MAXWIDTH__
-template <size_t __n>
-struct __numeric_limits_integral_digits<_BitInt(__n)> {
-  static _LIBCPP_CONSTEXPR const int value = __n - 1;
-};
-
-template <size_t __n>
-struct __numeric_limits_integral_digits<unsigned _BitInt(__n)> {
-  static _LIBCPP_CONSTEXPR const int value = __n;
-};
-#  endif // __BITINT_MAXWIDTH__
 
 template <class _Tp, bool = is_arithmetic<_Tp>::value>
 class __libcpp_numeric_limits {
@@ -210,7 +186,10 @@ protected:
   static _LIBCPP_CONSTEXPR const bool is_specialized = true;
 
   static _LIBCPP_CONSTEXPR const bool is_signed = type(-1) < type(0);
-  static _LIBCPP_CONSTEXPR const int digits     = __numeric_limits_integral_digits<type>::value;
+  // Number of value bits in type. Works for any integer type, including
+  // _BitInt(N), whose sizeof(type) * CHAR_BIT may include padding.
+  static _LIBCPP_CONSTEXPR const int digits =
+      __builtin_popcountg(static_cast<__make_unsigned_t<type> >(~__make_unsigned_t<type>(0))) - is_signed;
   // digits10 = floor(digits * log10(2)). 1936274/6432163 is a continued-fraction
   // convergent of log10(2) and matches floor(digits * log10(2)) exactly for every
   // digits in [1, 8388608], i.e. up to __BITINT_MAXWIDTH__ on x86.
