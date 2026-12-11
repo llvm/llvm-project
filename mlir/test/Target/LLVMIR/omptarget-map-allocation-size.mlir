@@ -72,3 +72,35 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"], llvm.target_tripl
     llvm.return
   }
 }
+
+// -----
+
+// llvm.data_layout is authoritative even when there is no DLTI specification.
+// Here f80 has four-byte ABI alignment and occupies twelve bytes. Map sizes
+// must agree with the allocations and the pointer's element stride.
+// CHECK: @.offload_sizes = private unnamed_addr constant [4 x i64] [i64 48, i64 36, i64 24, i64 12]
+// CHECK-LABEL: define void @llvm_layout_without_dlti(
+// CHECK: alloca [4 x x86_fp80]
+// CHECK: alloca [2 x x86_fp80]
+// CHECK: alloca x86_fp80
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"], llvm.data_layout = "e-f80:32"} {
+  llvm.func @llvm_layout_without_dlti(%pointer : !llvm.ptr) {
+    %zero = llvm.mlir.constant(0 : i64) : i64
+    %one = llvm.mlir.constant(1 : i64) : i64
+    %two = llvm.mlir.constant(2 : i64) : i64
+    %three = llvm.mlir.constant(3 : i64) : i64
+    %array = llvm.alloca %one x !llvm.array<4 x f80> : (i64) -> !llvm.ptr
+    %whole_array = llvm.alloca %one x !llvm.array<2 x f80> : (i64) -> !llvm.ptr
+    %scalar = llvm.alloca %one x f80 : (i64) -> !llvm.ptr
+    %array_bounds = omp.map.bounds lower_bound(%zero : i64) upper_bound(%three : i64) stride(%one : i64) start_idx(%zero : i64)
+    %pointer_bounds = omp.map.bounds lower_bound(%zero : i64) upper_bound(%two : i64) stride(%one : i64) start_idx(%zero : i64)
+    %ma = omp.map.info var_ptr(%array : !llvm.ptr, !llvm.array<4 x f80>) map_clauses(tofrom) capture(ByRef) bounds(%array_bounds) -> !llvm.ptr
+    %mp = omp.map.info var_ptr(%pointer : !llvm.ptr, f80) map_clauses(tofrom) capture(ByRef) bounds(%pointer_bounds) -> !llvm.ptr
+    %mw = omp.map.info var_ptr(%whole_array : !llvm.ptr, !llvm.array<2 x f80>) map_clauses(tofrom) capture(ByRef) -> !llvm.ptr
+    %ms = omp.map.info var_ptr(%scalar : !llvm.ptr, f80) map_clauses(tofrom) capture(ByRef) -> !llvm.ptr
+    omp.target_data map_entries(%ma, %mp, %mw, %ms : !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr) {
+      omp.terminator
+    }
+    llvm.return
+  }
+}
