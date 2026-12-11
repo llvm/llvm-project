@@ -5764,7 +5764,8 @@ Value *llvm::simplifyBitExtractInst(Type *Ty, Value *Src, Value *Offset,
 }
 
 Value *llvm::simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
-                             const SimplifyQuery &Q, bool CanCSE) {
+                             const SimplifyQuery &Q,
+                             bool FoldIdenticalOperands) {
   // If all of the PHI's incoming values are the same then replace the PHI node
   // with the common value.
   Value *CommonValue = nullptr;
@@ -5784,7 +5785,7 @@ Value *llvm::simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
       continue;
     }
     if (CommonValue) {
-      if (CanCSE) {
+      if (FoldIdenticalOperands) {
         auto *CommonI = dyn_cast<Instruction>(CommonValue);
         auto *IncomingI = dyn_cast<Instruction>(Incoming);
         if (bool(CommonI) ^ bool(IncomingI))
