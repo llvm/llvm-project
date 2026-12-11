@@ -1053,12 +1053,10 @@ define <8 x float> @fmuladd_8xf32(<8 x float> %a, <8 x float> %b, <8 x float> %c
 ; RELAXED-LABEL: fmuladd_8xf32:
 ; RELAXED:         .functype fmuladd_8xf32 (i32, v128, v128, v128, v128, v128, v128) -> ()
 ; RELAXED-NEXT:  # %bb.0:
-; RELAXED-NEXT:    f32x4.mul $push0=, $2, $4
-; RELAXED-NEXT:    f32x4.add $push1=, $pop0, $6
-; RELAXED-NEXT:    v128.store 16($0), $pop1
-; RELAXED-NEXT:    f32x4.mul $push2=, $1, $3
-; RELAXED-NEXT:    f32x4.add $push3=, $pop2, $5
-; RELAXED-NEXT:    v128.store 0($0), $pop3
+; RELAXED-NEXT:    f32x4.relaxed_madd $push0=, $2, $4, $6
+; RELAXED-NEXT:    v128.store 16($0), $pop0
+; RELAXED-NEXT:    f32x4.relaxed_madd $push1=, $1, $3, $5
+; RELAXED-NEXT:    v128.store 0($0), $pop1
 ; RELAXED-NEXT:    return
 ;
 ; STRICT-LABEL: fmuladd_8xf32:
