@@ -489,6 +489,11 @@ defm : ValueField<"matrix-split-matmul-remainder-over-threshold", "unsigned", "0
 defm : BoolField<"verify-matrix-shapes", "false",
   "Enable/disable matrix shape verification">;
 
+// MemCpyOptimizer.cpp
+defm : ValueField<"inline-memcpy-threshold", "unsigned", "0",
+  "For memcpy with statically unknown size, inline it for sizes "
+  "at or below the threshold. 0 means disabled.">;
+
 // NewGVN.cpp
 // Currently, the generation "phi of ops" can result in correctness issues.
 defm : BoolField<"enable-phi-of-ops", "true", "">;

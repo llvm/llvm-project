@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/MemCpyOptimizer.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -22,6 +23,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/CaptureTracking.h"
+#include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/Loads.h"
@@ -54,6 +56,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <algorithm>
@@ -1923,7 +1926,8 @@ static bool isZeroSize(Value *Size) {
 /// B to be a memcpy from X to Z (or potentially a memmove, depending on
 /// circumstances). This allows later passes to remove the first memcpy
 /// altogether.
-bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
+bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI,
+                                  BasicBlock::iterator &BE) {
   // We can only optimize non-volatile memcpy's.
   if (M->isVolatile())
     return false;
@@ -2037,9 +2041,8 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
   // to perform the stack-move optimization. See the comments in
   // performStackMoveOptzn() for more details.
   ConstantInt *Len = dyn_cast<ConstantInt>(M->getLength());
-  if (Len == nullptr)
-    return false;
-  if (performStackMoveOptzn(M, M, M->getDest(), M->getSource(),
+  if (Len != nullptr &&
+      performStackMoveOptzn(M, M, M->getDest(), M->getSource(),
                             TypeSize::getFixed(Len->getZExtValue()), BAA)) {
     // Avoid invalidating the iterator.
     BBI = M->getNextNode()->getIterator();
@@ -2048,6 +2051,91 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
     return true;
   }
 
+  const unsigned InlineMemCpyThreshold =
+      getScalarOptions(M->getContext()).inline_memcpy_threshold;
+  // Inline variable-length memcpy with length that are known to be small at
+  // runtime. Here memcpy is versioned into memcpy.inline which will be lowered
+  // into scalable vector load/store sequences later in
+  // PreISelIntrinsicLowering.
+  if (InlineMemCpyThreshold != 0 && !Len &&
+      M->getIntrinsicID() == Intrinsic::memcpy &&
+      !VersionedMemCpy.contains(M)) {
+    // Do not version a must-tail call since versioning would create branches
+    // after the call, which would break musttail.
+    if (M->isMustTailCall())
+      return false;
+
+    Value *Size = M->getLength();
+    auto *SizeTy = cast<IntegerType>(Size->getType());
+    Type *ArgTys[] = {M->getRawDest()->getType(), M->getRawSource()->getType(),
+                      SizeTy};
+    Function *MemCpyInline = Intrinsic::getOrInsertDeclaration(
+        M->getModule(), Intrinsic::memcpy_inline, ArgTys);
+
+    // If every possible length is within the threshold, inline unconditionally.
+    if (APInt::getMaxValue(SizeTy->getBitWidth()).ule(InlineMemCpyThreshold)) {
+      M->setCalledFunction(MemCpyInline);
+      return true;
+    }
+
+    IRBuilder<> Builder(M);
+    Value *Threshold = ConstantInt::get(SizeTy, InlineMemCpyThreshold);
+    Value *Check = Builder.CreateICmpULE(Size, Threshold, "memcpy.size.cmp");
+
+    // Version memcpy and modify the control flow as follows.
+    //        Original BB:
+    //          ...
+    //          memcpy.size.cmp = icmp ule Size, Threshold
+    //          br memcpy.size.cmp, call.memcpy.inline, call.memcpy.original
+    //               /                              \
+    //  call.memcpy.original:                call.memcpy.inline:
+    //    memcpy(dest, src, size)              memcpy.inline(dest, src, size)
+    //    br call.memcpy.merge                 br call.memcpy.merge
+    //                \                            /
+    //                       call.memcpy.merge:
+    //                         ...
+    LLVMContext &Ctx = M->getContext();
+    BasicBlock *BB = M->getParent();
+    auto PrevIter = M->getPrevNode()->getIterator();
+    DomTreeUpdater DTU(DT, PDT, DomTreeUpdater::UpdateStrategy::Eager);
+    BasicBlock *OriginalCallBB = SplitBlock(M->getParent(), M, &DTU, nullptr,
+                                            MSSAU, "call.memcpy.original");
+    BasicBlock *FollowingBB = SplitBlock(OriginalCallBB, M->getNextNode(), &DTU,
+                                         nullptr, MSSAU, "call.memcpy.merge");
+    BasicBlock *VersionedCallBB = BasicBlock::Create(
+        Ctx, "call.memcpy.inline", M->getFunction(), FollowingBB);
+    // Clear any value profile data.
+    M->setMetadata(LLVMContext::MD_prof, nullptr);
+    MemCpyInst *InlineMemcpy = cast<MemCpyInst>(M->clone());
+    InlineMemcpy->setCalledFunction(MemCpyInline);
+    InlineMemcpy->insertInto(VersionedCallBB, VersionedCallBB->begin());
+    UncondBrInst::Create(FollowingBB, VersionedCallBB);
+    CondBrInst::Create(Check, VersionedCallBB, OriginalCallBB,
+                       BB->getTerminator()->getIterator());
+    // Make sure we do not invalidate the iterator. The original memcpy is now
+    // in a new BB. Keep BBI to within the original BB.
+    BBI = PrevIter;
+    BB->getTerminator()->eraseFromParent();
+    // BE is invalidated, reset it.
+    BE = BB->end();
+
+    // Update the DT and MSSA due to CFG change.
+    SmallVector<DominatorTree::UpdateType, 2> Updates = {
+        {DominatorTree::Insert, BB, VersionedCallBB},
+        {DominatorTree::Insert, VersionedCallBB, FollowingBB}};
+    DTU.applyUpdates(Updates);
+    MSSAU->applyUpdates(Updates, *DT);
+
+    // Create new MemoryAccess for the inlined memcpy.
+    MemoryAccess *NewMemAcc = MSSAU->createMemoryAccessInBB(
+        InlineMemcpy, nullptr, InlineMemcpy->getParent(), MemorySSA::Beginning);
+    if (auto *MemDef = dyn_cast<MemoryDef>(NewMemAcc)) {
+      MSSAU->insertDef(MemDef, true);
+    }
+    // Avoid versioning the original memcpy again when revisiting its block.
+    VersionedMemCpy.insert(M);
+    return true;
+  }
   return false;
 }
 
@@ -2341,7 +2429,7 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
       else if (auto *M = dyn_cast<MemSetPatternInst>(I))
         RepeatInstruction = processMemSetPattern(M, BI);
       else if (auto *M = dyn_cast<MemCpyInst>(I))
-        RepeatInstruction = processMemCpy(M, BI);
+        RepeatInstruction = processMemCpy(M, BI, BE);
       else if (auto *M = dyn_cast<MemMoveInst>(I))
         RepeatInstruction = processMemMove(M, BI);
       else if (auto *CB = dyn_cast<CallBase>(I)) {
@@ -2380,7 +2468,8 @@ PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
-  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<DominatorTreeAnalysis>();
+  PA.preserve<PostDominatorTreeAnalysis>();
   PA.preserve<MemorySSAAnalysis>();
   return PA;
 }
@@ -2398,6 +2487,7 @@ bool MemCpyOptPass::runImpl(Function &F, AliasAnalysis *AA_,
   MSSAU = &MSSAU_;
   EarliestEscapeAnalysis EEA_(*DT);
   EEA = &EEA_;
+  VersionedMemCpy.clear();
 
   while (true) {
     if (!iterateOnFunction(F))

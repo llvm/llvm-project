@@ -28,6 +28,7 @@ class MemCpyInst;
 class MemMoveInst;
 class MemSetInst;
 class MemSetPatternInst;
+class ScalableVectorType;
 class ScalarEvolution;
 class TargetTransformInfo;
 class Value;
@@ -41,6 +42,15 @@ LLVM_ABI void createMemCpyLoopUnknownSize(
     bool CanOverlap, const TargetTransformInfo &TTI,
     std::optional<unsigned> AtomicSize = std::nullopt,
     std::optional<uint64_t> AverageTripCount = std::nullopt);
+
+/// Emit a loop implementing the semantics of a nonvolatile llvm.memcpy.inline
+/// where the size is not a compile-time constant, using scalable vectors and a
+/// masked epilogue. Loop is inserted at \p InsertBefore.
+LLVM_ABI void createMemCpyAsScalableLoop(Instruction *InsertBefore,
+                                         Value *SrcAddr, Value *DstAddr,
+                                         Value *CopyLen, Align SrcAlign,
+                                         Align DestAlign, bool CanOverlap,
+                                         ScalableVectorType *VecTy);
 
 /// Emit a loop implementing the semantics of an llvm.memcpy whose size is a
 /// compile time constant. Loop is inserted at \p InsertBefore.
