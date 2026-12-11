@@ -185,14 +185,15 @@ LLVM_ABI bool simplifyCFG(BasicBlock *BB, const TargetTransformInfo &TTI,
 /// identical statements.
 LLVM_ABI bool FlattenCFG(BasicBlock *BB, AAResults *AA = nullptr);
 
-/// If this basic block is ONLY a setcc and a branch, and if a predecessor
-/// branches to us and one of our successors, fold the setcc into the
-/// predecessor and use logical operations to pick the right destination.
-LLVM_ABI bool foldBranchToCommonDest(CondBrInst *BI,
-                                     MemorySSAUpdater *MSSAU = nullptr,
-                                     const TargetTransformInfo *TTI = nullptr,
-                                     AssumptionCache *AC = nullptr,
-                                     unsigned BonusInstThreshold = 1);
+/// If the BasicBlock corresponding to \p BI is simple enough, and if a
+/// predecessor branches to us and one of our successors, fold the branching \p
+/// BI into the predecessor, cloning any necessary instructions, and pick the
+/// right destination for the branches. Returns true on success.
+LLVM_ABI bool
+foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU = nullptr,
+                             const TargetTransformInfo *TTI = nullptr,
+                             AssumptionCache *AC = nullptr,
+                             unsigned BonusInstThreshold = 1);
 
 /// This function takes a virtual register computed by an Instruction and
 /// replaces it with a slot in the stack frame, allocated via alloca.
