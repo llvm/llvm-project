@@ -5,6 +5,8 @@ target triple = "x86_64-unknown-linux-gnu"
 
 @version = external global i32
 @version_addr = global ptr @version
+@callee.x = external global i32
+@x_addr = global ptr @callee.x
 
 ; Function Attrs: nounwind uwtable
 define i32 @main() {

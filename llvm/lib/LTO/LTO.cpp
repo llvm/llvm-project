@@ -1175,7 +1175,7 @@ Error LTO::linkRegularLTO(RegularLTOState::AddedModule Mod,
   }
 
   return RegularLTO.Mover->move(std::move(Mod.M), Keep, nullptr,
-                                IRMover::MoveKind::FullLink);
+                                /* IsPerformingImport */ false);
 }
 
 // Add a ThinLTO module to the link.
