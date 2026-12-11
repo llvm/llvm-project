@@ -4801,6 +4801,9 @@
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-sun-solaris \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-none -mlong-double-128 \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL
 // CHECK_SPARC_LDBL: #define __LONG_DOUBLE_128__ 1
 
 // RUN: %clang -E -dM %s -o - 2>&1 \
@@ -4808,6 +4811,9 @@
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL64
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-unknown-rtems \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL64
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux -mlong-double-64 \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_LDBL64
 // CHECK_SPARC_LDBL64-NOT: #define __LONG_DOUBLE_128__ 1
 // CHECK_SPARC_LDBL64: #define __SIZEOF_LONG_DOUBLE__ 8

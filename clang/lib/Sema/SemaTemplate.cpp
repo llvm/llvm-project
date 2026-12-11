@@ -1401,9 +1401,11 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
   while (const CXXRecordDecl *RD = T->getAsCXXRecordDecl()) {
     // All members are required to be public and non-mutable, and can't be of
     // rvalue reference type. Check these conditions first to prefer a "local"
-    // reason over a more distant one.
+    // reason over a more distant one. structural_type only exempts a class
+    // from access checks.
+    bool IgnoreAccess = RD->hasAttr<StructuralTypeAttr>();
     for (const FieldDecl *FD : RD->fields()) {
-      if (FD->getAccess() != AS_public) {
+      if (!IgnoreAccess && FD->getAccess() != AS_public) {
         Diag(FD->getLocation(), diag::note_not_structural_non_public) << T << 0;
         return true;
       }
@@ -1418,9 +1420,9 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
       }
     }
 
-    // All bases are required to be public.
+    // All bases are required to be public, unless structural_type is present.
     for (const auto &BaseSpec : RD->bases()) {
-      if (BaseSpec.getAccessSpecifier() != AS_public) {
+      if (!IgnoreAccess && BaseSpec.getAccessSpecifier() != AS_public) {
         Diag(BaseSpec.getBaseTypeLoc(), diag::note_not_structural_non_public)
             << T << 1;
         return true;

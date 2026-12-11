@@ -108,30 +108,6 @@ std::optional<uint64_t> getStaticMemIntrLen(MemIntr op) {
   return memIntrLen.getZExtValue();
 }
 
-/// Returns the length of the given memory intrinsic in bytes if it can be known
-/// at compile-time on a best-effort basis, nothing otherwise.
-/// Because MemcpyInlineOp has its length encoded as an attribute, this requires
-/// specialized handling.
-template <>
-std::optional<uint64_t> getStaticMemIntrLen(LLVM::MemcpyInlineOp op) {
-  APInt memIntrLen = op.getLen();
-  if (memIntrLen.getBitWidth() > 64)
-    return {};
-  return memIntrLen.getZExtValue();
-}
-
-/// Returns the length of the given memory intrinsic in bytes if it can be known
-/// at compile-time on a best-effort basis, nothing otherwise.
-/// Because MemsetInlineOp has its length encoded as an attribute, this requires
-/// specialized handling.
-template <>
-std::optional<uint64_t> getStaticMemIntrLen(LLVM::MemsetInlineOp op) {
-  APInt memIntrLen = op.getLen();
-  if (memIntrLen.getBitWidth() > 64)
-    return {};
-  return memIntrLen.getZExtValue();
-}
-
 /// Returns an integer attribute representing the length of a memset intrinsic
 template <class MemsetIntr>
 IntegerAttr createMemsetLenAttr(MemsetIntr op) {
@@ -143,25 +119,9 @@ IntegerAttr createMemsetLenAttr(MemsetIntr op) {
   return memsetLenAttr;
 }
 
-/// Returns an integer attribute representing the length of a memset intrinsic
-/// Because MemsetInlineOp has its length encoded as an attribute, this requires
-/// specialized handling.
-template <>
-IntegerAttr createMemsetLenAttr(LLVM::MemsetInlineOp op) {
-  return op.getLenAttr();
-}
-
-/// Creates a memset intrinsic of that matches the `toReplace` intrinsic
-/// using the provided parameters. There are template specializations for
-/// MemsetOp and MemsetInlineOp.
+/// Creates a memset intrinsic matching `toReplace` for the given subslot.
 template <class MemsetIntr>
 void createMemsetIntr(OpBuilder &builder, MemsetIntr toReplace,
-                      IntegerAttr memsetLenAttr, uint64_t newMemsetSize,
-                      DenseMap<Attribute, MemorySlot> &subslots,
-                      Attribute index);
-
-template <>
-void createMemsetIntr(OpBuilder &builder, LLVM::MemsetOp toReplace,
                       IntegerAttr memsetLenAttr, uint64_t newMemsetSize,
                       DenseMap<Attribute, MemorySlot> &subslots,
                       Attribute index) {
@@ -171,22 +131,9 @@ void createMemsetIntr(OpBuilder &builder, LLVM::MemsetOp toReplace,
           IntegerAttr::get(memsetLenAttr.getType(), newMemsetSize))
           .getResult();
 
-  LLVM::MemsetOp::create(builder, toReplace.getLoc(), subslots.at(index).ptr,
-                         toReplace.getVal(), newMemsetSizeValue,
-                         toReplace.getIsVolatile());
-}
-
-template <>
-void createMemsetIntr(OpBuilder &builder, LLVM::MemsetInlineOp toReplace,
-                      IntegerAttr memsetLenAttr, uint64_t newMemsetSize,
-                      DenseMap<Attribute, MemorySlot> &subslots,
-                      Attribute index) {
-  auto newMemsetSizeValue =
-      IntegerAttr::get(memsetLenAttr.getType(), newMemsetSize);
-
-  LLVM::MemsetInlineOp::create(builder, toReplace.getLoc(),
-                               subslots.at(index).ptr, toReplace.getVal(),
-                               newMemsetSizeValue, toReplace.getIsVolatile());
+  MemsetIntr::create(builder, toReplace.getLoc(), subslots.at(index).ptr,
+                     toReplace.getVal(), newMemsetSizeValue,
+                     toReplace.getIsVolatile());
 }
 } // namespace
 
@@ -544,17 +491,6 @@ void createMemcpyLikeToReplace(OpBuilder &builder, const DataLayout &layout,
                                                 layout.getTypeSize(toCpy)));
   MemcpyLike::create(builder, toReplace.getLoc(), dst, src, memcpySize,
                      isVolatile);
-}
-
-template <>
-void createMemcpyLikeToReplace(OpBuilder &builder, const DataLayout &layout,
-                               LLVM::MemcpyInlineOp toReplace, Value dst,
-                               Value src, Type toCpy, bool isVolatile) {
-  Type lenType = IntegerType::get(toReplace->getContext(),
-                                  toReplace.getLen().getBitWidth());
-  LLVM::MemcpyInlineOp::create(
-      builder, toReplace.getLoc(), dst, src,
-      IntegerAttr::get(lenType, layout.getTypeSize(toCpy)), isVolatile);
 }
 } // namespace
 

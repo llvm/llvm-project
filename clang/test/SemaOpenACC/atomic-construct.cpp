@@ -1901,3 +1901,13 @@ template <typename T> void DeclAssocStmt() {
 }
 
 void DeclAssocStmtUse() { DeclAssocStmt<int>(); }
+
+namespace gh249313 {
+template <typename T> void UndeclaredVar(T x) {
+  // expected-error@+2 {{use of undeclared identifier 'bar'}}
+#pragma acc atomic
+  bar = 42;
+}
+
+void Use() { UndeclaredVar<int>(2); }
+} // namespace gh249313
