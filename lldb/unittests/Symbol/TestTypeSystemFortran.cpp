@@ -349,8 +349,8 @@ TEST_F(TestTypeSystemFortran, TestEncodingAndFormat) {
       m_ast->CreateBaseType(llvm::dwarf::DW_ATE_signed, 32, "");
   CompilerType real_type =
       m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, "");
-  CompilerType complex_type = m_ast->CreateBaseType(
-      llvm::dwarf::DW_ATE_complex_float, 64, "");
+  CompilerType complex_type =
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_complex_float, 64, "");
 
   EXPECT_EQ(logical_type.GetEncoding(), eEncodingUint);
   EXPECT_EQ(int_type.GetEncoding(), eEncodingSint);
@@ -368,8 +368,8 @@ TEST_F(TestTypeSystemFortran, TestGetTypeInfo) {
       m_ast->CreateBaseType(llvm::dwarf::DW_ATE_signed, 32, "");
   CompilerType real_type =
       m_ast->CreateBaseType(llvm::dwarf::DW_ATE_float, 32, "");
-  CompilerType complex_type = m_ast->CreateBaseType(
-      llvm::dwarf::DW_ATE_complex_float, 64, "");
+  CompilerType complex_type =
+      m_ast->CreateBaseType(llvm::dwarf::DW_ATE_complex_float, 64, "");
   CompilerType logical_type =
       m_ast->CreateBaseType(llvm::dwarf::DW_ATE_boolean, 32, "");
   llvm::SmallVector<CompilerType, 0> parameters;
