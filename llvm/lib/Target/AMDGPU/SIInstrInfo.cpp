@@ -27,6 +27,7 @@
 #include "llvm/CodeGen/MachineCycleAnalysis.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/CodeGen/ScheduleDAG.h"
@@ -12469,6 +12470,16 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {
   if (isIGLP(*MI))
     return false;
+
+  // A prefetch's side effects only keep it alive, so they do not make it, or a
+  // bundle of prefetches, a global memory object. It is ordered against stores
+  // as a load is, and against loads by AMDGPUPrefetchOrdering.
+  bool IsPrefetchBundle =
+      MI->isBundle() && all_of(make_range(std::next(MI->getIterator()),
+                                          getBundleEnd(MI->getIterator())),
+                               isPrefetch);
+  if (isPrefetch(*MI) || IsPrefetchBundle)
+    return MI->hasOrderedMemoryRef() && !MI->isDereferenceableInvariantLoad();
 
   return TargetInstrInfo::isGlobalMemoryObject(MI);
 }
