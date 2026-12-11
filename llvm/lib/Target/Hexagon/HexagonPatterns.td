@@ -1359,6 +1359,28 @@ let AddedComplexity = 100 in {
            (A2_combine_lh I32:$Rs, I32:$Rt)>;
   def: Pat<(fshl I64:$Rs, I64:$Rt, IsMul8_U3:$S),
            (S2_valignib I64:$Rs, I64:$Rt, (Divu64_8 $S))>;
+
+  // Rotate at a halfword boundary on i32 is a data reshuffle -- no real bit
+  // splicing is needed -- so match it to a combine (ALU32, any of 4 slots)
+  // instead of the default S6_rol_i_r (S_2op, restricted to slots 2 and 3).
+  // This frees XTYPE slots for the multiplies/shifts that typically share a
+  // packet with these swaps.  Only this exact amount qualifies: sub-halfword
+  // amounts (e.g. by 8) still need the full rol.
+  //
+  // rotl(X,16) swaps the two halfwords of X, which is combine(X.l, X.h) =
+  // A2_combine_lh(X, X).  The rotr(X,16) form (identical operation, since
+  // 32-16=16) is matched next to the fshr special cases below.
+  //
+  // No i64 analogue is worthwhile.  A rol of an i64 pair by a multiple of 8
+  // (including 16 or 32) does have single-instruction forms -- S2_valignib for
+  // byte-aligned amounts, A2_combinew for the by-32 word swap -- but both are
+  // S-class (slots 2/3), the same slot class as S6_rol_i_p, so no slot is
+  // gained (unlike the i32 combine, which is ALU32).  A2_combinew is in fact
+  // worse: it cannot rename subregs in place, so in the common same-source /
+  // same-destination case it needs an extra copy (two packets) where
+  // S6_rol_i_p rotates the pair in place in one.
+  def: Pat<(rotl I32:$Rs, (i32 16)),
+           (A2_combine_lh I32:$Rs, I32:$Rs)>;
 }
 
 let Predicates = [HasV60], AddedComplexity = 50 in {
@@ -1393,6 +1415,10 @@ def FShr64r: OutPatFrag<(ops node:$Rs, node:$Rt, node:$Ru),
 let AddedComplexity = 100 in {
   def: Pat<(fshr I32:$Rs, I32:$Rt, (i32 16)),
            (A2_combine_lh I32:$Rs, I32:$Rt)>;
+  // rotr(X,16) is the same halfword swap as rotl(X,16); see the A2_combine_lh
+  // rationale in the fshl special cases above.
+  def: Pat<(rotr I32:$Rs, (i32 16)),
+           (A2_combine_lh I32:$Rs, I32:$Rs)>;
   def: Pat<(fshr I64:$Rs, I64:$Rt, IsMul8_U3:$S),
            (S2_valignib I64:$Rs, I64:$Rt, (Divu8 $S))>;
 }
