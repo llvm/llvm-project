@@ -9,7 +9,8 @@
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/associated.f90 2>&1 | FileCheck %s --check-prefix=CUSTOM
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/statement-function.f90 2>&1 | FileCheck %s --check-prefix=STMT-FUNCTION
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/enumeration.f90 2>&1 | FileCheck %s --check-prefix=ENUMERATION
-! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fcoarray -o - %t/coarray.f90 2>&1 | FileCheck %s --check-prefix=COARRAY
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fcoarray -o - %t/coindexed.f90 2>&1 | FileCheck %s --check-prefix=COINDEXED
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fcoarray -o - %t/lcobound.f90 2>&1 | FileCheck %s --check-prefix=COARRAY-DESCRIPTOR
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -x cuda -fopenacc -o - %t/cuda-device.f90 2>&1 | FileCheck %s --check-prefix=CUDA-DEVICE
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/where.f90 2>&1 | FileCheck %s --check-prefix=WHERE
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/maxloc-dim.f90 2>&1 | FileCheck %s --check-prefix=LOC-DIM
@@ -111,7 +112,8 @@ subroutine test(flag, c1, c2, r)
 end subroutine
 ! ENUMERATION: not yet implemented: conditional argument of enumeration type
 
-!--- coarray.f90
+!--- coindexed.f90
+! A coindexed object is on another image (F2023 5.4.7 p7).
 module m
   integer :: a(2)[*], b(2)[*]
 end module
@@ -123,9 +125,22 @@ subroutine test(flag)
     end subroutine
   end interface
   logical :: flag
-  call takes_int((flag ? a(1) : b(1)))
+  call takes_int((flag ? a(1)[1] : b(1)))
 end subroutine
-! COARRAY: not yet implemented: conditional argument with a coarray or coindexed consequent-arg
+! COINDEXED: not yet implemented: conditional argument with a coindexed consequent-arg
+
+!--- lcobound.f90
+! The descriptor that LCOBOUND takes gets its corank from the expression of
+! the argument, which a conditional argument doesn't have.
+module m
+  integer :: c[*], d[*]
+end module
+subroutine test(flag)
+  use m
+  logical :: flag
+  print *, lcobound((flag ? c : d))
+end subroutine
+! COARRAY-DESCRIPTOR: not yet implemented: conditional argument with a coarray consequent-arg as an argument of an intrinsic that requires a descriptor
 
 !--- cuda-device.f90
 ! Inside the data construct, an expression that denotes x is associated with a

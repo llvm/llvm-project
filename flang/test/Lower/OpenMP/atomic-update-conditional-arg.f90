@@ -1,8 +1,10 @@
 ! Test ATOMIC UPDATE with conditional arguments (F2023 R1526) in the atomic
 ! variable and in the update expression. Lowering looks up each subexpression
 ! of the statement in a map whose key is the atomic variable, which hashes and
-! compares the conditional arguments.
+! compares the conditional arguments. The second RUN line checks that the
+! passes after lowering accept the result.
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -o - %s | FileCheck %s
+! RUN: %flang_fc1 -emit-llvm -fopenmp -o /dev/null %s
 
 ! CHECK-LABEL: func.func @_QPtest_atomic_update(
 subroutine test_atomic_update(flag, a, i, j, k)

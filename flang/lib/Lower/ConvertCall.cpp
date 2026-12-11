@@ -3345,8 +3345,18 @@ static bool isVolatileDesignator(const Fortran::lower::SomeExpr &expr) {
     return false;
   // The attribute may be local to the scope that accesses the object.
   const Fortran::semantics::Symbol &symbol = dataRef->GetFirstSymbol();
-  return symbol.attrs().test(Fortran::semantics::Attr::VOLATILE) ||
-         symbol.GetUltimate().attrs().test(Fortran::semantics::Attr::VOLATILE);
+  if (symbol.attrs().test(Fortran::semantics::Attr::VOLATILE) ||
+      symbol.GetUltimate().attrs().test(Fortran::semantics::Attr::VOLATILE))
+    return true;
+  // Semantic analysis only gives an associate name the attribute if its
+  // selector is a whole object that has it. A subobject of a VOLATILE object
+  // is volatile too (F2023 8.5.20 p4).
+  if (const auto *association =
+          symbol.GetUltimate()
+              .detailsIf<Fortran::semantics::AssocEntityDetails>())
+    if (const auto &selector = association->expr())
+      return isVolatileDesignator(*selector);
+  return false;
 }
 
 /// Build the nested fir.if chain of a conditional argument (F2023 R1526),
@@ -3395,12 +3405,18 @@ static std::pair<mlir::Value, mlir::Value> buildConditionalArgIfChain(
     // The temporaries of a consequent-arg only exist in this region, so their
     // clean-up must be emitted in this region too.
     Fortran::lower::StatementContext consStmtCtx;
-    hlfir::EntityWithAttributes entity = Fortran::lower::convertExprToHLFIR(
+    hlfir::Entity entity = Fortran::lower::convertExprToHLFIR(
         loc, callContext.converter, cons->value(), callContext.symMap,
         consStmtCtx);
-    if (entity.isMutableBox())
-      TODO(loc, "conditional argument with a POINTER or ALLOCATABLE "
-                "consequent-arg");
+    if (entity.isMutableBox()) {
+      if (Fortran::evaluate::IsAllocatableOrPointerObject(cons->value()))
+        TODO(loc, "conditional argument with a POINTER or ALLOCATABLE "
+                  "consequent-arg");
+      // Lowering also keeps a descriptor for an object that is neither, such
+      // as a Cray pointee or a coarray. Such a consequent-arg denotes the
+      // object that the descriptor addresses.
+      entity = hlfir::derefPointersAndAllocatables(loc, builder, entity);
+    }
     mlir::Value addr;
     mlir::Value isPresent;
     // Pass the storage of the entity only if the consequent-arg denotes it:
@@ -3435,6 +3451,17 @@ static std::pair<mlir::Value, mlir::Value> buildConditionalArgIfChain(
     consStmtCtx.finalizeAndReset();
     if (withPresenceFlag && !isPresent)
       isPresent = builder.createBool(loc, true);
+    // Among the address types, only fir.ref can be volatile. The address of
+    // an object in an EQUIVALENCE, for example, is a fir.ptr.
+    if (!mlir::isa<fir::ReferenceType>(addr.getType()))
+      addr = builder.createConvert(
+          loc, builder.getRefType(fir::unwrapRefType(resultType)), addr);
+    // The caller chooses the result type before the consequent-args are
+    // lowered. The cast below would drop the volatility of an address whose
+    // consequent-arg it took for nonvolatile.
+    assert((!fir::isa_volatile_type(addr.getType()) ||
+            fir::isa_volatile_type(resultType)) &&
+           "result type misses the volatility of a consequent-arg");
     return {builder.createConvertWithVolatileCast(loc, resultType, addr),
             isPresent};
   };
@@ -3511,10 +3538,11 @@ static Fortran::lower::PreparedActualArgument lowerConditionalArg(
   condArg.ForEachConsequent([&](const Consequent &cons) {
     if (!cons)
       return;
-    if (Fortran::evaluate::IsCoarray(cons->value()) ||
-        Fortran::evaluate::ExtractCoarrayRef(cons->value()))
-      TODO(loc, "conditional argument with a coarray or coindexed "
-                "consequent-arg");
+    // A coarray without cosubscripts denotes the object on the executing
+    // image, like any other variable (F2023 5.4.7 p7). A coindexed object is
+    // on another image.
+    if (Fortran::evaluate::ExtractCoarrayRef(cons->value()))
+      TODO(loc, "conditional argument with a coindexed consequent-arg");
     withPresenceFlag |=
         handleDynamicOptional &&
         Fortran::evaluate::MayBePassedAsAbsentOptional(cons->value());
@@ -3539,6 +3567,16 @@ static Fortran::lower::PreparedActualArgument lowerConditionalArg(
   return Fortran::lower::PreparedActualArgument{
       hlfir::Entity{chosen},
       isPresent ? std::optional<mlir::Value>{isPresent} : std::nullopt};
+}
+
+/// Is a consequent-arg of \p condArg a coarray?
+static bool hasCoarrayConsequent(
+    const Fortran::evaluate::ActualArgument::ConditionalArg &condArg) {
+  bool found = false;
+  condArg.ForEachConsequent([&](const auto &cons) {
+    found |= cons && Fortran::evaluate::IsCoarray(cons->value());
+  });
+  return found;
 }
 
 // Lower NEXT/PREVIOUS of an enumeration type (F2023 16.9.151 and 16.9.164).
@@ -3775,14 +3813,22 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
       continue;
     }
     if (const auto *condArg = arg.value()->GetConditionalArg()) {
+      // Without lowering rules, an argument is lowered by value.
+      const fir::ArgLoweringRule argRules =
+          argLowering ? fir::lowerIntrinsicArgumentAs(*argLowering, arg.index())
+                      : fir::ArgLoweringRule{fir::LowerIntrinsicArgAs::Value,
+                                             /*handleDynamicOptional=*/false};
+      // The descriptor of an argument gets its corank from the argument's
+      // expression (see genIntrinsicRefCore), which a conditional argument
+      // doesn't have.
+      if (argRules.lowerAs == fir::LowerIntrinsicArgAs::Box &&
+          hasCoarrayConsequent(*condArg))
+        TODO(loc, "conditional argument with a coarray consequent-arg as an "
+                  "argument of an intrinsic that requires a descriptor");
       // As for an expression, a consequent-arg may only be absent at run time
       // where the intrinsic argument is lowered as dynamically optional.
-      const bool handleDynamicOptional =
-          argLowering &&
-          fir::lowerIntrinsicArgumentAs(*argLowering, arg.index())
-              .handleDynamicOptional;
-      loweredActuals.push_back(lowerConditionalArg(loc, *condArg, callContext,
-                                                   handleDynamicOptional));
+      loweredActuals.push_back(lowerConditionalArg(
+          loc, *condArg, callContext, argRules.handleDynamicOptional));
       continue;
     }
     auto *expr =

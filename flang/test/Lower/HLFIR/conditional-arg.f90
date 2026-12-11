@@ -1,6 +1,7 @@
 ! Test lowering of conditional arguments (F2023 R1526 to R1528) whose
-! consequent-args are scalars of numeric or logical type.
-! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
+! consequent-args are scalars of numeric or logical type. The strict verifier
+! rejects a conversion that changes the volatility of an address.
+! RUN: %flang_fc1 -emit-hlfir -mmlir --strict-fir-volatile-verifier -o - %s | FileCheck %s
 
 module m
   implicit none
@@ -20,8 +21,23 @@ module m
     subroutine takes_int_array(x)
       integer, intent(in) :: x(2)
     end subroutine
+    subroutine takes_logical(x)
+      logical, intent(in) :: x
+    end subroutine
+    subroutine takes_complex(x)
+      complex, intent(in) :: x
+    end subroutine
+    subroutine takes_class_star(x)
+      class(*), intent(in) :: x
+    end subroutine
+    subroutine takes_assumed_rank(x)
+      integer, intent(in) :: x(..)
+    end subroutine
     integer function int_func(x)
       integer, intent(in) :: x
+    end function
+    elemental integer function elemental_func(x, y)
+      integer, intent(in) :: x, y
     end function
   end interface
 end module
@@ -164,6 +180,46 @@ subroutine test_expression(flag, x, y)
   ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
 
+! The value of a LOGICAL expression is an i1, which is stored as a LOGICAL.
+! CHECK-LABEL: func.func @_QPtest_logical_expression(
+subroutine test_logical_expression(flag, x, y, l)
+  use m
+  logical :: flag, l
+  integer :: x, y
+  ! CHECK-DAG: %[[TMP:.*]] = fir.alloca !fir.logical<4> {{.*}}.cond.arg.tmp
+  ! CHECK-DAG: %[[L:.*]]:2 = hlfir.declare {{.*}}test_logical_expressionEl"
+
+  call takes_logical((flag ? x > y : l))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<!fir.logical<4>>) {
+  ! CHECK:   %[[COMPARE:.*]] = arith.cmpi sgt, %{{.*}}, %{{.*}} : i32
+  ! CHECK:   %[[VALUE:.*]] = fir.convert %[[COMPARE]] : (i1) -> !fir.logical<4>
+  ! CHECK:   fir.store %[[VALUE]] to %[[TMP]] : !fir.ref<!fir.logical<4>>
+  ! CHECK:   fir.result %[[TMP]] : !fir.ref<!fir.logical<4>>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[L]]#0 : !fir.ref<!fir.logical<4>>
+  ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_logical(%[[VAR]]#0)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_complex(
+subroutine test_complex(flag, z, w)
+  use m
+  logical :: flag
+  complex :: z, w
+  ! CHECK-DAG: %[[W:.*]]:2 = hlfir.declare {{.*}}test_complexEw"
+  ! CHECK-DAG: %[[Z:.*]]:2 = hlfir.declare {{.*}}test_complexEz"
+
+  call takes_complex((flag ? z : w))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<complex<f32>>) {
+  ! CHECK:   fir.result %[[Z]]#0 : !fir.ref<complex<f32>>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[W]]#0 : !fir.ref<complex<f32>>
+  ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_complex(%[[VAR]]#0)
+end subroutine
+
 ! The temporary that a consequent-arg needs is cleaned up in its region.
 ! CHECK-LABEL: func.func @_QPtest_cleanup(
 subroutine test_cleanup(flag, x, y)
@@ -213,6 +269,32 @@ subroutine test_named_constant_element(flag, i, y)
   ! CHECK: fir.call @_QPtakes_int_array(%[[ARRAY]])
 end subroutine
 
+! A Cray pointee is neither a POINTER nor an ALLOCATABLE, although lowering
+! keeps a descriptor for it. The consequent-arg is the object at the address
+! that the Cray pointer holds when the consequent is chosen.
+! CHECK-LABEL: func.func @_QPtest_cray_pointee(
+subroutine test_cray_pointee(flag, x)
+  use m
+  logical :: flag
+  integer :: x, pointee
+  pointer (ptr, pointee)
+  ! CHECK-DAG: %[[POINTEE:.*]]:2 = hlfir.declare {{.*}}test_cray_pointeeEpointee"
+  ! CHECK-DAG: %[[X:.*]]:2 = hlfir.declare {{.*}}test_cray_pointeeEx"
+
+  call takes_int_inout((flag ? pointee : x))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   fir.call @_FortranAPointerAssociateScalar(
+  ! CHECK:   %[[BOX:.*]] = fir.load %[[POINTEE]]#0 : !fir.ref<!fir.box<!fir.ptr<i32>>>
+  ! CHECK:   %[[TARGET:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.ptr<i32>>) -> !fir.ptr<i32>
+  ! CHECK:   %[[TARGET_REF:.*]] = fir.convert %[[TARGET]] : (!fir.ptr<i32>) -> !fir.ref<i32>
+  ! CHECK:   fir.result %[[TARGET_REF]] : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[X]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int_inout(%[[VAR]]#0)
+end subroutine
+
 ! A consequent-arg that is an OPTIONAL dummy argument of the caller may be
 ! absent (F2023 15.5.2.13 p4), so its presence is tested.
 ! CHECK-LABEL: func.func @_QPtest_optional_consequent_arg(
@@ -260,10 +342,39 @@ subroutine test_value(flag, x, y)
 
   call takes_int_value((flag ? x : y))
   ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
-  ! CHECK: }
   ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
   ! CHECK: %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32>
   ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
+end subroutine
+
+! A dummy argument that is passed by descriptor gets a descriptor of the
+! chosen storage.
+! CHECK-LABEL: func.func @_QPtest_class_star(
+subroutine test_class_star(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+
+  call takes_class_star((flag ? x : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[BOX:.*]] = fir.embox %[[VAR]]#0 : (!fir.ref<i32>) -> !fir.box<i32>
+  ! CHECK: %[[CLASS:.*]] = fir.rebox %[[BOX]] : (!fir.box<i32>) -> !fir.class<none>
+  ! CHECK: fir.call @_QPtakes_class_star(%[[CLASS]])
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_assumed_rank(
+subroutine test_assumed_rank(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+
+  call takes_assumed_rank((flag ? x : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[BOX:.*]] = fir.embox %[[VAR]]#0 : (!fir.ref<i32>) -> !fir.box<i32>
+  ! CHECK: %[[ASSUMED_RANK:.*]] = fir.convert %[[BOX]] : (!fir.box<i32>) -> !fir.box<!fir.array<*:i32>>
+  ! CHECK: fir.call @_QPtakes_assumed_rank(%[[ASSUMED_RANK]])
 end subroutine
 
 ! A VOLATILE consequent-arg makes the address volatile. Its declaration has no
@@ -283,6 +394,62 @@ subroutine test_volatile(flag, v, x)
   ! CHECK: } else {
   ! CHECK:   %[[X_VOLATILE:.*]] = fir.volatile_cast %[[X]]#0 : (!fir.ref<i32>) -> !fir.ref<i32, volatile>
   ! CHECK:   fir.result %[[X_VOLATILE]] : !fir.ref<i32, volatile>
+  ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32, volatile>
+  ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
+end subroutine
+
+! A subobject of a VOLATILE object is volatile too (F2023 8.5.20 p4), and so
+! is an associate name whose selector is such a subobject, although its symbol
+! doesn't have the VOLATILE attribute.
+! CHECK-LABEL: func.func @_QPtest_volatile_association(
+subroutine test_volatile_association(flag, x)
+  use m
+  type t
+    integer :: i
+  end type
+  logical :: flag
+  type(t), volatile :: d
+  integer :: x
+  ! CHECK: %[[X:.*]]:2 = hlfir.declare {{.*}}test_volatile_associationEx"
+
+  associate (a => d%i)
+    ! CHECK: %[[A:.*]]:2 = hlfir.declare {{.*}}test_volatile_associationEa"
+    call takes_int_value((flag ? a : x))
+    ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32, volatile>) {
+    ! CHECK:   fir.result %[[A]]#0 : !fir.ref<i32, volatile>
+    ! CHECK: } else {
+    ! CHECK:   %[[X_VOLATILE:.*]] = fir.volatile_cast %[[X]]#0 : (!fir.ref<i32>) -> !fir.ref<i32, volatile>
+    ! CHECK:   fir.result %[[X_VOLATILE]] : !fir.ref<i32, volatile>
+    ! CHECK: }
+    ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+    ! CHECK: %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32, volatile>
+    ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
+  end associate
+end subroutine
+
+! The address of an object in an EQUIVALENCE is a fir.ptr, which can't be
+! volatile. It is converted to a reference before the volatility is added.
+! CHECK-LABEL: func.func @_QPtest_volatile_equivalence(
+subroutine test_volatile_equivalence(flag)
+  use m
+  logical :: flag
+  integer, volatile :: v
+  integer :: n
+  equivalence (v, n)
+  ! CHECK-DAG: %[[N:.*]]:2 = hlfir.declare {{.*}}test_volatile_equivalenceEn"
+  ! CHECK-DAG: %[[V:.*]]:2 = hlfir.declare {{.*}}test_volatile_equivalenceEv"
+
+  call takes_int_value((flag ? v : n))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32, volatile>) {
+  ! CHECK:   %[[V_REF:.*]] = fir.convert %[[V]]#0 : (!fir.ptr<i32>) -> !fir.ref<i32>
+  ! CHECK:   %[[V_VOLATILE:.*]] = fir.volatile_cast %[[V_REF]] : (!fir.ref<i32>) -> !fir.ref<i32, volatile>
+  ! CHECK:   fir.result %[[V_VOLATILE]] : !fir.ref<i32, volatile>
+  ! CHECK: } else {
+  ! CHECK:   %[[N_REF:.*]] = fir.convert %[[N]]#0 : (!fir.ptr<i32>) -> !fir.ref<i32>
+  ! CHECK:   %[[N_VOLATILE:.*]] = fir.volatile_cast %[[N_REF]] : (!fir.ref<i32>) -> !fir.ref<i32, volatile>
+  ! CHECK:   fir.result %[[N_VOLATILE]] : !fir.ref<i32, volatile>
   ! CHECK: }
   ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
   ! CHECK: %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32, volatile>
@@ -311,6 +478,57 @@ recursive subroutine test_self_reference(flag, x, y, n)
   ! CHECK: fir.call @_QPtest_self_reference(%[[FLAG]]#0, %[[VAR]]#0, %[[Y]]#0, %{{.*}})
 end subroutine
 
+! In an elemental reference with an array argument, the conditional argument
+! is evaluated once, before the loop over the elements.
+! CHECK-LABEL: func.func @_QPtest_elemental(
+subroutine test_elemental(flag, x, y, a, r)
+  use m
+  logical :: flag
+  integer :: x, y, a(3), r(3)
+
+  r = elemental_func((flag ? x : y), a)
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<3xi32> {
+  ! CHECK:   %[[ELEMENT:.*]] = hlfir.designate %{{.*}} (%{{.*}})
+  ! CHECK:   fir.call @_QPelemental_func(%[[VAR]]#0, %[[ELEMENT]])
+end subroutine
+
+! Inside WHERE, the chain is in the region of the right-hand side, before the
+! loop over the elements.
+! CHECK-LABEL: func.func @_QPtest_where(
+subroutine test_where(flag, x, y, a)
+  use m
+  logical :: flag
+  integer :: x, y, a(3)
+
+  where (a > 0) a = elemental_func((flag ? x : y), a)
+  ! CHECK: hlfir.where {
+  ! CHECK: } do {
+  ! CHECK:   hlfir.region_assign {
+  ! CHECK:     %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:     %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK:     hlfir.elemental %{{.*}} unordered : (!fir.shape<1>) -> !hlfir.expr<3xi32> {
+  ! CHECK:       fir.call @_QPelemental_func(%[[VAR]]#0, %{{.*}})
+end subroutine
+
+! Inside FORALL, the chain is in the region of the right-hand side too.
+! CHECK-LABEL: func.func @_QPtest_forall(
+subroutine test_forall(flag, x, y, a)
+  use m
+  logical :: flag
+  integer :: x, y, a(3)
+  integer :: i
+
+  forall (i = 1:3) a(i) = elemental_func((flag ? x : y), i)
+  ! CHECK: hlfir.forall lb {
+  ! CHECK:   %[[I:.*]] = hlfir.forall_index "i"
+  ! CHECK:   hlfir.region_assign {
+  ! CHECK:     %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:     %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK:     fir.call @_QPelemental_func(%[[VAR]]#0, %[[I]])
+end subroutine
+
 ! CHECK-LABEL: func.func @_QPtest_intrinsic(
 subroutine test_intrinsic(flag, x, y, r)
   logical :: flag
@@ -318,9 +536,23 @@ subroutine test_intrinsic(flag, x, y, r)
 
   r = abs((flag ? x : y))
   ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
-  ! CHECK: }
   ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
   ! CHECK: fir.load %[[VAR]]#0 : !fir.ref<i32>
+end subroutine
+
+! DIM of SUM selects the dimension at run time: the extent of the result isn't
+! known at compile time.
+! CHECK-LABEL: func.func @_QPtest_reduction_dim(
+subroutine test_reduction_dim(flag, d, a, r)
+  logical :: flag
+  integer :: d, a(2, 3), r(3)
+  ! CHECK-DAG: %[[A:.*]]:2 = hlfir.declare {{.*}}test_reduction_dimEa"
+
+  r = sum(a, dim=(flag ? 1 : d))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[DIM:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32>
+  ! CHECK: hlfir.sum %[[A]]#0 dim %[[DIM]] {{.*}} -> !hlfir.expr<?xi32>
 end subroutine
 
 ! B of SIGN may have another kind than A (F2023 16.9.189). Lowering converts

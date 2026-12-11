@@ -215,10 +215,11 @@ public:
     if (const Fortran::evaluate::Symbol *sym = x.GetAssumedTypeDummy())
       return getHashValue(*sym);
     if (const auto *condArg = x.GetConditionalArg()) {
-      // Hash based on the first non-NIL consequent expression.
-      if (const auto *expr = condArg->FirstNonNilConsequent())
-        return getHashValue(*expr) * 157u;
-      return 163u;
+      // The first consequent-arg stands for the whole argument: equal
+      // conditional arguments have equal first consequent-args.
+      const Fortran::lower::SomeExpr *expr = condArg->FirstNonNilConsequent();
+      assert(expr && "conditional argument without a consequent-arg");
+      return getHashValue(*expr) * 157u;
     }
     return getHashValue(*x.UnwrapExpr());
   }
