@@ -17615,15 +17615,15 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
 
 InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
   if (!TE.hasState() || TE.getOpcode() != Instruction::PHI)
-    return TTI::TCC_Free;
+    return InstructionCost::getInvalid();
   const Loop *L = LI->getLoopFor(TE.getMainOp()->getParent());
   BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
   if (!Latch || !L->isInnermost())
-    return TTI::TCC_Free;
+    return InstructionCost::getInvalid();
   std::optional<SmallVector<int64_t>> Offsets =
       getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
   if (!Offsets)
-    return TTI::TCC_Free;
+    return InstructionCost::getInvalid();
   // A PHI node turned into a gather still loses the benefit, if its backedge
   // values are vectorized and become extracts. If the PHIs are vectorized in
   // another node, the benefit is accounted there.
@@ -17635,7 +17635,7 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE) const {
           auto *PN = dyn_cast<PHINode>(V);
           return PN && IsVectorized(PN->getIncomingValueForBlock(Latch));
         }))
-      return TTI::TCC_Free;
+      return InstructionCost::getInvalid();
   }
   InstructionCost Benefit = TTI->getConstantOffsetIVsLSRBenefit(
       TE.getMainOp()->getType(), *Offsets, CostKind);
@@ -17684,9 +17684,14 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       return InstructionCost::getInvalid();
     // The fmuls of the node turned into a gather stay scalar and lose the
     // fusion with their vectorized fadd/fsub users.
-    return SpillsReloads +
-           getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
-           getUnfusedFMulsPenalty(*E) + getLostLSRBenefit(*E);
+    InstructionCost Cost =
+        SpillsReloads +
+        getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
+        getUnfusedFMulsPenalty(*E);
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(*E);
+        LSRBenefit.isValid())
+      Cost += LSRBenefit;
+    return Cost;
   }
   if (E->State == TreeEntry::SplitVectorize) {
     assert(E->CombinedEntriesWithIndices.size() == 2 &&
@@ -17972,7 +17977,11 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                           OpTE->Scalars.size());
     }
 
-    return CommonCost - ScalarCost + SpillsReloads + getLostLSRBenefit(*E);
+    InstructionCost Cost = CommonCost - ScalarCost + SpillsReloads;
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(*E);
+        LSRBenefit.isValid())
+      Cost += LSRBenefit;
+    return Cost;
   }
   case Instruction::ExtractValue:
   case Instruction::ExtractElement: {
