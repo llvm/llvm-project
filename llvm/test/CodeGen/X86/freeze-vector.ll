@@ -1115,3 +1115,52 @@ define void @freeze_dynamic_insertelement_chain_wide_vector(ptr %vp, i32 %x, i32
 }
 
 declare i32 @llvm.ctlz.i32(i32, i1)
+
+; Both operands can be poison in their undemanded low lanes.
+define <8 x i16> @freeze_mulhu_high_demanded(<8 x i16> %a, <8 x i16> %b) {
+; X86-LABEL: freeze_mulhu_high_demanded:
+; X86:       # %bb.0:
+; X86-NEXT:    vpmulhuw %xmm1, %xmm0, %xmm0
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_mulhu_high_demanded:
+; X64:       # %bb.0:
+; X64-NEXT:    vpaddw %xmm1, %xmm0, %xmm2
+; X64-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
+; X64-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; X64-NEXT:    vpmulhuw %ymm1, %ymm0, %ymm0
+; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-NEXT:    vzeroupper
+; X64-NEXT:    retq
+  %low = add nsw <8 x i16> %a, %b
+  %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %mulh = call <16 x i16> @llvm.x86.avx2.pmulhu.w(<16 x i16> %lhs, <16 x i16> %rhs)
+  %frozen = freeze <16 x i16> %mulh
+  %high = call <8 x i16> @llvm.vector.extract.v8i16.v16i16(<16 x i16> %frozen, i64 8)
+  ret <8 x i16> %high
+}
+
+define <8 x i16> @freeze_mulhs_high_demanded(<8 x i16> %a, <8 x i16> %b) {
+; X86-LABEL: freeze_mulhs_high_demanded:
+; X86:       # %bb.0:
+; X86-NEXT:    vpmulhw %xmm1, %xmm0, %xmm0
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_mulhs_high_demanded:
+; X64:       # %bb.0:
+; X64-NEXT:    vpaddw %xmm1, %xmm0, %xmm2
+; X64-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
+; X64-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; X64-NEXT:    vpmulhw %ymm1, %ymm0, %ymm0
+; X64-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-NEXT:    vzeroupper
+; X64-NEXT:    retq
+  %low = add nsw <8 x i16> %a, %b
+  %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %mulh = call <16 x i16> @llvm.x86.avx2.pmulh.w(<16 x i16> %lhs, <16 x i16> %rhs)
+  %frozen = freeze <16 x i16> %mulh
+  %high = call <8 x i16> @llvm.vector.extract.v8i16.v16i16(<16 x i16> %frozen, i64 8)
+  ret <8 x i16> %high
+}
