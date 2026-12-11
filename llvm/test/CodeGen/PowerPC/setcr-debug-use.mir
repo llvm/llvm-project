@@ -16,6 +16,14 @@
     ret void
   }
 
+  define void @successor_debug_use() !dbg !18 {
+    ret void
+  }
+
+  define void @multi_pred_successor_debug_use() !dbg !22 {
+    ret void
+  }
+
   !llvm.dbg.cu = !{!0}
   !llvm.module.flags = !{!2}
 
@@ -37,6 +45,14 @@
   !15 = !DILocation(line: 1, column: 1, scope: !3)
   !16 = !DILocation(line: 2, column: 1, scope: !9)
   !17 = !DILocation(line: 3, column: 1, scope: !12)
+  !18 = distinct !DISubprogram(name: "successor_debug_use", scope: !1, file: !1, line: 4, type: !4, scopeLine: 4, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !19)
+  !19 = !{!20}
+  !20 = !DILocalVariable(name: "condition", scope: !18, file: !1, line: 4, type: !8)
+  !21 = !DILocation(line: 4, column: 1, scope: !18)
+  !22 = distinct !DISubprogram(name: "multi_pred_successor_debug_use", scope: !1, file: !1, line: 5, type: !4, scopeLine: 5, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !23)
+  !23 = !{!24}
+  !24 = !DILocalVariable(name: "condition", scope: !22, file: !1, line: 5, type: !8)
+  !25 = !DILocation(line: 5, column: 1, scope: !22)
 ...
 ---
 name: debug_use_false
@@ -139,5 +155,67 @@ body: |
     BLR8 implicit $lr8, implicit $rm
 
   bb.2:
+    BLR8 implicit $lr8, implicit $rm
+...
+---
+name: successor_debug_use
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: successor_debug_use
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   DBG_VALUE 0, $noreg, !17, !DIExpression(), debug-location !DILocation(line: 4, column: 1, scope: !15)
+  ; CHECK-NEXT:   DBG_VALUE $noreg, $noreg, !17, !DIExpression(), debug-location !DILocation(line: 4, column: 1, scope: !15)
+  ; CHECK-NEXT:   $cr0gt = CRSET implicit-def $cr0
+  ; CHECK-NEXT:   DBG_VALUE $cr0gt, $noreg, !17, !DIExpression(), debug-location !DILocation(line: 4, column: 1, scope: !15)
+  ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm
+  bb.0:
+    successors: %bb.1, %bb.2
+
+    $cr0gt = CRUNSET implicit-def $cr0
+    BC killed $cr0gt, %bb.2
+
+  bb.1:
+    DBG_VALUE $cr0gt, $noreg, !20, !DIExpression(), debug-location !21
+    DBG_VALUE $cr0, $noreg, !20, !DIExpression(), debug-location !21
+    $cr0gt = CRSET implicit-def $cr0
+    DBG_VALUE $cr0gt, $noreg, !20, !DIExpression(), debug-location !21
+    BLR8 implicit $lr8, implicit $rm
+
+  bb.2:
+    BLR8 implicit $lr8, implicit $rm
+...
+---
+name: multi_pred_successor_debug_use
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: multi_pred_successor_debug_use
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   DBG_VALUE $noreg, $noreg, !20, !DIExpression(), debug-location !DILocation(line: 5, column: 1, scope: !18)
+  ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm
+  bb.0:
+    successors: %bb.1, %bb.2
+
+    $cr0gt = CRSET implicit-def $cr0
+    BC killed $cr0gt, %bb.2
+
+  bb.1:
+    successors: %bb.2
+
+  bb.2:
+    DBG_VALUE $cr0gt, $noreg, !24, !DIExpression(), debug-location !25
     BLR8 implicit $lr8, implicit $rm
 ...

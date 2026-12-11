@@ -79,18 +79,23 @@ static bool hasPCRelativeForm(MachineInstr &Use) {
   }
 }
 
-/// Preserve debug uses between a CRSET/CRUNSET and its branch before the
-/// definition is erased.
+/// Rewrite debug uses of CRBit from Begin up to the next instruction that
+/// redefines it, before the CRSET/CRUNSET that defines CRBit is erased.
+/// Direct uses become KnownValue if it is set, and every other use becomes
+/// undef.
 static void
-salvageCRBitDebugUses(MachineInstr &CRSetMI, MachineInstr &Br, Register CRBit,
+salvageCRBitDebugUses(MachineBasicBlock::iterator Begin,
+                      MachineBasicBlock::iterator End, Register CRBit,
+                      std::optional<int64_t> KnownValue,
                       const TargetRegisterInfo *TRI,
                       SmallVectorImpl<MachineInstr *> &InstrsToErase) {
-  MachineBasicBlock::iterator DebugIt = CRSetMI;
-  MachineBasicBlock::iterator DebugEnd = Br;
-  int64_t KnownValue = CRSetMI.getOpcode() == PPC::CRSET ? 1 : 0;
-  for (++DebugIt; DebugIt != DebugEnd; ++DebugIt) {
-    MachineInstr &DebugUse = *DebugIt;
-    if (!DebugUse.isDebugInstr() || !DebugUse.readsRegister(CRBit, TRI))
+  for (MachineInstr &DebugUse : make_range(Begin, End)) {
+    if (!DebugUse.isDebugInstr()) {
+      if (DebugUse.modifiesRegister(CRBit, TRI))
+        break;
+      continue;
+    }
+    if (!DebugUse.readsRegister(CRBit, TRI))
       continue;
     if (DebugUse.isDebugPHI()) {
       // Erasing a DBG_PHI makes its references undef.
@@ -102,7 +107,7 @@ salvageCRBitDebugUses(MachineInstr &CRSetMI, MachineInstr &Br, Register CRBit,
     if (DebugUse.isDebugEntryValue())
       continue;
 
-    bool CanUseImmediate = !DebugUse.isIndirectDebugValue();
+    bool CanUseImmediate = KnownValue && !DebugUse.isIndirectDebugValue();
     for (MachineOperand &Op : DebugUse.debug_operands()) {
       if (!Op.isReg())
         continue;
@@ -110,7 +115,7 @@ salvageCRBitDebugUses(MachineInstr &CRSetMI, MachineInstr &Br, Register CRBit,
       if (!DebugReg || !TRI->regsOverlap(DebugReg, CRBit))
         continue;
       if (DebugReg == CRBit && !Op.getSubReg() && CanUseImmediate) {
-        Op.ChangeToImmediate(KnownValue);
+        Op.ChangeToImmediate(*KnownValue);
         continue;
       }
       // A wider or indirect location cannot be represented by the known
@@ -618,7 +623,19 @@ salvageCRBitDebugUses(MachineInstr &CRSetMI, MachineInstr &Br, Register CRBit,
             }
           if (!SeenUse) {
             // Branch erasure is deferred until after this block scan.
-            salvageCRBitDebugUses(*CRSetMI, *Br, CRBit, TRI, InstrsToErase);
+            int64_t KnownValue = CRSetOp == PPC::CRSET ? 1 : 0;
+            salvageCRBitDebugUses(std::next(CRSetMI->getIterator()),
+                                  Br->getIterator(), CRBit, KnownValue, TRI,
+                                  InstrsToErase);
+            // CRBit is not live into any successor, but a successor can still
+            // have debug uses of it. The known value only holds there if this
+            // block is its only predecessor.
+            for (MachineBasicBlock *SuccMBB : MBB.successors())
+              salvageCRBitDebugUses(SuccMBB->begin(), SuccMBB->end(), CRBit,
+                                    SuccMBB->pred_size() == 1
+                                        ? std::optional(KnownValue)
+                                        : std::nullopt,
+                                    TRI, InstrsToErase);
             InstrsToErase.push_back(CRSetMI);
           }
         }
