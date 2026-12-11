@@ -989,7 +989,13 @@ feature_test_macros = [
             "name": "__cpp_lib_hardened_shared_ptr_array",
             "values": {"c++26": 202506},
             "headers": ["memory"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || "
+            "(_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && "
+            "(_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || "
+            "_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE))",
+            "libcxx_guard": "_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && "
+            "(_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || "
+            "_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE)",
         },
         {
             "name": "__cpp_lib_hardened_span",
