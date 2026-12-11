@@ -28,6 +28,8 @@ class LLVMTypeConverter;
 
 struct NameUniquer;
 
+} // namespace fir
+
 #define GEN_PASS_DECL_FIRTOLLVMLOWERING
 #define GEN_PASS_DECL_CODEGENREWRITE
 #define GEN_PASS_DECL_REMATERIALIZEFIRBOXOPSPASS
@@ -35,6 +37,8 @@ struct NameUniquer;
 #define GEN_PASS_DECL_BOXEDPROCEDUREPASS
 #define GEN_PASS_DECL_LOWERREPACKARRAYSPASS
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
+
+namespace fir {
 
 /// FIR to LLVM translation pass options.
 struct FIRToLLVMPassOptions {
@@ -120,10 +124,10 @@ void populateFIRToLLVMConversionPatterns(
 void populatePreCGRewritePatterns(mlir::RewritePatternSet &patterns,
                                   bool preserveDeclare);
 
+} // namespace fir
+
 // declarative passes
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-
-} // namespace fir
 
 #endif // FORTRAN_OPTIMIZER_CODEGEN_CODEGEN_H

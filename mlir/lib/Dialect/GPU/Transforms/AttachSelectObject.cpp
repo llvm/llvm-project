@@ -21,10 +21,8 @@
 using namespace mlir;
 using namespace mlir::gpu;
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUATTACHSELECTOBJECTPASS
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 class GpuAttachSelectObjectPass

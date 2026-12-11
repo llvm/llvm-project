@@ -819,29 +819,19 @@ bfloat16x8x4_t test_vld4q_dup_bf16(bfloat16_t const *ptr) {
   return vld4q_dup_bf16(ptr);
 }
 
-// CHECK64-LABEL: @test_vst1_bf16(
-// CHECK64-NEXT:  entry:
-// CHECK64-NEXT:    store <4 x bfloat> [[VAL:%.*]], ptr [[PTR:%.*]], align 2
-// CHECK64-NEXT:    ret void
-//
-// CHECK32-LABEL: @test_vst1_bf16(
-// CHECK32-NEXT:  entry:
-// CHECK32-NEXT:    tail call void @llvm.arm.neon.vst1.p0.v4bf16(ptr [[PTR:%.*]], <4 x bfloat> [[VAL:%.*]], i32 2)
-// CHECK32-NEXT:    ret void
+// CHECK-LABEL: @test_vst1_bf16(
+// CHECK-NEXT:  entry:
+// CHECK-NEXT:    store <4 x bfloat> [[VAL:%.*]], ptr [[PTR:%.*]], align 2
+// CHECK-NEXT:    ret void
 //
 void test_vst1_bf16(bfloat16_t *ptr, bfloat16x4_t val) {
   vst1_bf16(ptr, val);
 }
 
-// CHECK64-LABEL: @test_vst1q_bf16(
-// CHECK64-NEXT:  entry:
-// CHECK64-NEXT:    store <8 x bfloat> [[VAL:%.*]], ptr [[PTR:%.*]], align 2
-// CHECK64-NEXT:    ret void
-//
-// CHECK32-LABEL: @test_vst1q_bf16(
-// CHECK32-NEXT:  entry:
-// CHECK32-NEXT:    tail call void @llvm.arm.neon.vst1.p0.v8bf16(ptr [[PTR:%.*]], <8 x bfloat> [[VAL:%.*]], i32 2)
-// CHECK32-NEXT:    ret void
+// CHECK-LABEL: @test_vst1q_bf16(
+// CHECK-NEXT:  entry:
+// CHECK-NEXT:    store <8 x bfloat> [[VAL:%.*]], ptr [[PTR:%.*]], align 2
+// CHECK-NEXT:    ret void
 //
 void test_vst1q_bf16(bfloat16_t *ptr, bfloat16x8_t val) {
   vst1q_bf16(ptr, val);

@@ -29,10 +29,8 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_MAPMEMREFSTORAGECLASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "mlir-map-memref-storage-class"
 

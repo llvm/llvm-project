@@ -1822,17 +1822,6 @@ defm auto_import : BoolFOption<"auto-import",
 def offload_EQ : CommaJoined<["--"], "offload=">, Flags<[NoXarchOption]>, Alias<offload_targets_EQ>,
   HelpText<"Specify comma-separated list of offloading target triples (CUDA and HIP only)">;
 
-// This flag is only here so we can test the named loops implementation
-// in C++ mode and C language modes before C2y to make sure it actually
-// works; it should be removed once the syntax of the feature is stable
-// enough to backport it to earlier language modes (and to C++ if it ever
-// gets standardised as a C++ feature).
-defm named_loops
-    : BoolFOption<
-          "named-loops", LangOpts<"NamedLoops">, DefaultFalse,
-          PosFlag<SetTrue, [], [CC1Option], "Enable support for named loops">,
-          NegFlag<SetFalse>>;
-
 // C '_Defer' TS
 defm defer_ts : BoolFOption<"defer-ts",
   LangOpts<"DeferTS">, DefaultFalse,
@@ -6737,7 +6726,8 @@ def modd_spreg : Flag<["-"], "modd-spreg">, Group<m_mips_Features_Group>,
   HelpText<"Enable odd single-precision floating point registers">,
   Flags<[HelpHidden]>;
 def mno_odd_spreg : Flag<["-"], "mno-odd-spreg">, Group<m_mips_Features_Group>,
-  HelpText<"Disable odd single-precision floating point registers">,
+  HelpText<"Disable odd single-precision floating point registers, except in "
+           "loads, stores and GPR moves with 32-bit FPRs">,
   Flags<[HelpHidden]>;
 def mrelax_pic_calls : Flag<["-"], "mrelax-pic-calls">,
   Group<m_mips_Features_Group>,

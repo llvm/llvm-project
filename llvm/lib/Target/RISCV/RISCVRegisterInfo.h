@@ -171,6 +171,10 @@ struct RISCVRegisterInfo : public RISCVGenRegisterInfo {
   void updateRegAllocHint(Register Reg, Register NewReg,
                           MachineFunction &MF) const override;
 
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
+    return true;
+  }
+
   MCRegister findVRegWithEncoding(const TargetRegisterClass &RegClass,
                                   uint16_t Encoding) const;
 

@@ -14,6 +14,7 @@
 #include "Sparc.h"
 #include "SparcSubtarget.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -32,6 +33,11 @@ using namespace llvm;
 #define DEBUG_TYPE "delay-slot-filler"
 
 STATISTIC(FilledSlots, "Number of delay slots filled");
+STATISTIC(MovedFromTarget,
+          "Number of delay slots filled by moving a branch target instruction");
+STATISTIC(
+    ClonedFromTarget,
+    "Number of delay slots filled by cloning a branch target instruction");
 
 namespace {
 struct SparcDelaySlotFillerLegacy : public MachineFunctionPass {
@@ -44,11 +50,6 @@ struct SparcDelaySlotFillerLegacy : public MachineFunctionPass {
 
   MachineFunctionProperties getRequiredProperties() const override {
     return MachineFunctionProperties().setNoVRegs();
-  }
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesCFG();
-    MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
 char SparcDelaySlotFillerLegacy::ID = 0;
@@ -555,6 +556,187 @@ static bool padV7FPBranchHazards(MachineBasicBlock &MBB,
   return Changed;
 }
 
+/// Returns the opcode to use for a branch whose delay slot is filled from the
+/// branch target, or 0 if there is none. Conditional branches get the annul
+/// bit.
+static unsigned getTargetFillOpcode(unsigned Opcode) {
+  switch (Opcode) {
+  case SP::BA:
+    return SP::BA;
+  case SP::BCOND:
+    return SP::BCONDA;
+  case SP::FBCOND:
+    return SP::FBCONDA;
+  case SP::FBCOND_V9:
+    return SP::FBCONDA_V9;
+  case SP::BPICC:
+    return SP::BPICCA;
+  case SP::BPICCNT:
+    return SP::BPICCANT;
+  case SP::BPXCC:
+    return SP::BPXCCA;
+  case SP::BPXCCNT:
+    return SP::BPXCCANT;
+  case SP::BPFCC:
+    return SP::BPFCCA;
+  case SP::BPFCCNT:
+    return SP::BPFCCANT;
+  case SP::BPR:
+    return SP::BPRA;
+  case SP::BPRNT:
+    return SP::BPRANT;
+  default:
+    return 0;
+  }
+}
+
+/// Returns true if the delay slot of Branch holds a NOP that can be replaced
+/// by an instruction from the branch target.
+static bool hasEmptyDelaySlot(const MachineInstr &Branch) {
+  unsigned Opcode = Branch.getOpcode();
+  if (!getTargetFillOpcode(Opcode) || !Branch.getOperand(0).isMBB() ||
+      !Branch.isBundledWithSucc())
+    return false;
+  // With the annul bit, a branch always never executes its delay slot.
+  if (Opcode != SP::BA) {
+    int64_t CC = Branch.getOperand(1).getImm();
+    if (CC == SPCC::ICC_A || CC == SPCC::FCC_A)
+      return false;
+  }
+  return std::next(Branch.getIterator())->getOpcode() == SP::NOP;
+}
+
+/// Replace the NOP in the delay slot of Branch with the first instruction of
+/// the branch target. The instruction is moved if the target has no other
+/// predecessor. Otherwise it is cloned and the branch is retargeted past the
+/// original.
+static bool fillSlotFromBranchTarget(MachineInstr &Branch,
+                                     const SparcInstrInfo *TII) {
+  MachineBasicBlock &MBB = *Branch.getParent();
+  MachineBasicBlock *Target = Branch.getOperand(0).getMBB();
+  if (MBB.isLayoutSuccessor(Target) || Target->hasAddressTaken() ||
+      Target->isEHPad() || Target->isInlineAsmBrIndirectTarget())
+    return false;
+
+  // Do not take an instruction from behind a label.
+  MachineBasicBlock::iterator Candidate = Target->begin();
+  while (Candidate != Target->end() && Candidate->isMetaInstruction() &&
+         !Candidate->isLabel())
+    ++Candidate;
+  if (Candidate == Target->end())
+    return false;
+
+  // The branch must be the only edge from MBB to Target.
+  unsigned TargetRefs = 0;
+  for (const MachineInstr &MI : MBB.terminators()) {
+    if (MI.isIndirectBranch())
+      return false;
+    for (const MachineOperand &MO : MI.operands())
+      TargetRefs += MO.isMBB() && MO.getMBB() == Target;
+  }
+  if (TargetRefs != 1)
+    return false;
+
+  bool MoveCandidate = Target != &MBB && Target->pred_size() == 1 &&
+                       *Target->pred_begin() == &MBB;
+  if (Candidate->isTerminator() || Candidate->isCall() ||
+      Candidate->isReturn() || Candidate->isInlineAsm() ||
+      Candidate->isPosition() || Candidate->hasUnmodeledSideEffects() ||
+      Candidate->hasDelaySlot() || Candidate->isBundled() ||
+      Candidate->getOpcode() == SP::NOP ||
+      Candidate->getFlag(MachineInstr::FrameSetup) ||
+      Candidate->getFlag(MachineInstr::FrameDestroy) ||
+      TII->getInstSizeInBytes(*Candidate) != 4 ||
+      (!MoveCandidate && Candidate->isNotDuplicable()))
+    return false;
+
+  // A cloned instruction needs a block after the original to branch to.
+  // Branching past the first instruction of an aligned block would defeat
+  // the alignment.
+  MachineBasicBlock *Tail = nullptr;
+  bool SplitTarget = false;
+  if (!MoveCandidate) {
+    if (Target->getAlignment() > Align(4))
+      return false;
+    MachineBasicBlock::iterator AfterCandidate =
+        skipMetaInstructionsForward(std::next(Candidate), Target->end());
+    SplitTarget = AfterCandidate != Target->end();
+    if (!SplitTarget) {
+      Tail = Target->getFallThrough();
+      if (!Tail)
+        return false;
+    }
+  }
+
+  MachineBasicBlock::iterator BranchI(&Branch);
+  MachineBasicBlock::iterator InsertPt = std::next(BranchI);
+  std::next(Branch.getIterator())->eraseFromBundle();
+  Branch.setDesc(TII->get(getTargetFillOpcode(Branch.getOpcode())));
+
+  if (MoveCandidate) {
+    MBB.splice(InsertPt, Target, Candidate);
+    MIBundleBuilder(MBB, BranchI, InsertPt);
+    ++MovedFromTarget;
+    return true;
+  }
+
+  TII->duplicate(MBB, InsertPt, *Candidate);
+  MIBundleBuilder(MBB, BranchI, InsertPt);
+
+  // Liveness is already invalidated. For a self-loop the split moves Branch
+  // to the new block.
+  if (SplitTarget)
+    Tail = Target->splitAt(*Candidate, /*UpdateLiveIns=*/false);
+  Branch.getOperand(0).setMBB(Tail);
+  Branch.getParent()->replaceSuccessor(Target, Tail);
+
+  ++ClonedFromTarget;
+  return true;
+}
+
+/// Fill the delay slots that are still empty after all blocks have been
+/// processed.
+static bool fillSlotsFromBranchTargets(MachineFunction &MF) {
+  const SparcSubtarget *Subtarget = &MF.getSubtarget<SparcSubtarget>();
+  const SparcInstrInfo *TII = Subtarget->getInstrInfo();
+
+  // The LEON errata workarounds run after this pass and only look at
+  // instruction sequences in layout order. The TN0011 workaround aligns
+  // instructions when they are printed, which cannot be done in a delay slot.
+  if (Subtarget->insertNOPLoad() || Subtarget->fixTN0009() ||
+      Subtarget->fixTN0010() || Subtarget->fixTN0011() ||
+      Subtarget->fixTN0012() || Subtarget->fixTN0013())
+    return false;
+
+  // Collect the branches first, since a fill can split blocks.
+  SmallVector<MachineInstr *, 16> Branches;
+  SmallVector<const MachineInstr *, 16> DirectBranches;
+  uint64_t FunctionSize = 0;
+  for (MachineBasicBlock &MBB : MF) {
+    FunctionSize += MBB.getAlignment().value();
+    for (const MachineInstr &MI : MBB.instrs())
+      FunctionSize += TII->getInstSizeInBytes(MI);
+    for (MachineInstr &MI : MBB.terminators()) {
+      if (MI.isBranch() && !MI.isIndirectBranch() && MI.getOperand(0).isMBB())
+        DirectBranches.push_back(&MI);
+      if (hasEmptyDelaySlot(MI))
+        Branches.push_back(&MI);
+    }
+  }
+  FunctionSize = alignTo(FunctionSize, 4);
+
+  // Branch relaxation has already run and filling a slot can lengthen a
+  // branch, so only fill slots when no branch can get out of range.
+  for (const MachineInstr *Branch : DirectBranches)
+    if (!TII->isBranchOffsetInRange(Branch->getOpcode(), FunctionSize))
+      return false;
+
+  bool Changed = false;
+  for (MachineInstr *Branch : Branches)
+    Changed |= fillSlotFromBranchTarget(*Branch, TII);
+  return Changed;
+}
+
 /// runOnMachineBasicBlock - Fill in delay slots for the given basic block.
 /// We assume there is only one delay slot per delayed instruction.
 ///
@@ -632,6 +814,11 @@ static bool runDelaySlotFillerOnMachineFunction(MachineFunction &MF) {
 
   for (MachineBasicBlock &MBB : MF)
     Changed |= runOnMachineBasicBlock(MBB);
+
+  const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
+  if (!Subtarget.getCLOpts().disable_sparc_delay_filler &&
+      MF.getTarget().getOptLevel() != CodeGenOptLevel::None)
+    Changed |= fillSlotsFromBranchTargets(MF);
   return Changed;
 }
 
@@ -643,8 +830,8 @@ PreservedAnalyses
 SparcDelaySlotFillerPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
   MFPropsModifier _(*this, MF);
+  // Filling a delay slot from the branch target can split blocks.
   return runDelaySlotFillerOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
-                   .preserveSet<CFGAnalyses>()
              : PreservedAnalyses::all();
 }

@@ -11,11 +11,7 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace fir {
-
 #define GEN_PASS_DECL
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-
-} // namespace fir
 
 #endif // OPTMIZER_CODEGEN_PASSDETAIL_H

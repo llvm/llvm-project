@@ -1805,7 +1805,7 @@ int64_t test_vceqzd_u64(int64_t a) {
 // CIR-LABEL: @vceqzs_f32(
 uint32_t test_vceqzs_f32(float32_t a) {
 // CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
-// CIR:   [[CMP:%.*]] = cir.cmp eq %{{.*}}, [[C_0]] : !cir.float
+// CIR:   [[CMP:%.*]] = cir.fcmp oeq %{{.*}}, [[C_0]] : !cir.float
 // CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
 // CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u32i
 
@@ -1820,7 +1820,7 @@ uint32_t test_vceqzs_f32(float32_t a) {
 // CIR-LABEL: @vceqzd_f64(
 uint64_t test_vceqzd_f64(float64_t a) {
 // CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
-// CIR:   [[CMP:%.*]] = cir.cmp eq %{{.*}}, [[C_0]] : !cir.double
+// CIR:   [[CMP:%.*]] = cir.fcmp oeq %{{.*}}, [[C_0]] : !cir.double
 // CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
 // CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
 
@@ -1830,6 +1830,186 @@ uint64_t test_vceqzd_f64(float64_t a) {
 // LLVM-NEXT:    [[VCEQZ_I:%.*]] = sext i1 [[TMP0]] to i64
 // LLVM-NEXT:    ret i64 [[VCEQZ_I]]
   return (uint64_t)vceqzd_f64(a);
+}
+
+// LLVM-LABEL: @test_vcgezd_s64(
+// CIR-LABEL: @vcgezd_s64(
+uint64_t test_vcgezd_s64(int64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.int<0>
+// CIR:   [[CMP:%.*]] = cir.cmp ge %{{.*}}, [[C_0]] : !s64i
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: i64 {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = icmp sge i64 [[A]], 0
+// LLVM-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCGEZ_I]]
+  return (uint64_t)vcgezd_s64(a);
+}
+
+// LLVM-LABEL: @test_vcgezs_f32(
+// CIR-LABEL: @vcgezs_f32(
+uint32_t test_vcgezs_f32(float32_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp oge %{{.*}}, [[C_0]] : !cir.float
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u32i
+
+// LLVM-SAME: float {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp oge float [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i32
+// LLVM-NEXT:    ret i32 [[VCGEZ_I]]
+  return (uint32_t)vcgezs_f32(a);
+}
+
+// LLVM-LABEL: @test_vcgezd_f64(
+// CIR-LABEL: @vcgezd_f64(
+uint64_t test_vcgezd_f64(float64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp oge %{{.*}}, [[C_0]] : !cir.double
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: double {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp oge double [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCGEZ_I]]
+  return (uint64_t)vcgezd_f64(a);
+}
+
+// LLVM-LABEL: @test_vclezd_s64(
+// CIR-LABEL: @vclezd_s64(
+uint64_t test_vclezd_s64(int64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.int<0>
+// CIR:   [[CMP:%.*]] = cir.cmp le %{{.*}}, [[C_0]] : !s64i
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: i64 {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = icmp sle i64 [[A]], 0
+// LLVM-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCLEZ_I]]
+  return (uint64_t)vclezd_s64(a);
+}
+
+// LLVM-LABEL: @test_vclezs_f32(
+// CIR-LABEL: @vclezs_f32(
+uint32_t test_vclezs_f32(float32_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp ole %{{.*}}, [[C_0]] : !cir.float
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u32i
+
+// LLVM-SAME: float {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp ole float [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i32
+// LLVM-NEXT:    ret i32 [[VCLEZ_I]]
+  return (uint32_t)vclezs_f32(a);
+}
+
+// LLVM-LABEL: @test_vclezd_f64(
+// CIR-LABEL: @vclezd_f64(
+uint64_t test_vclezd_f64(float64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp ole %{{.*}}, [[C_0]] : !cir.double
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: double {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp ole double [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCLEZ_I]]
+  return (uint64_t)vclezd_f64(a);
+}
+
+// LLVM-LABEL: @test_vcgtzd_s64(
+// CIR-LABEL: @vcgtzd_s64(
+uint64_t test_vcgtzd_s64(int64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.int<0>
+// CIR:   [[CMP:%.*]] = cir.cmp gt %{{.*}}, [[C_0]] : !s64i
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: i64 {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = icmp sgt i64 [[A]], 0
+// LLVM-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCGTZ_I]]
+  return (uint64_t)vcgtzd_s64(a);
+}
+
+// LLVM-LABEL: @test_vcgtzs_f32(
+// CIR-LABEL: @vcgtzs_f32(
+uint32_t test_vcgtzs_f32(float32_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp ogt %{{.*}}, [[C_0]] : !cir.float
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u32i
+
+// LLVM-SAME: float {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp ogt float [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i32
+// LLVM-NEXT:    ret i32 [[VCGTZ_I]]
+  return (uint32_t)vcgtzs_f32(a);
+}
+
+// LLVM-LABEL: @test_vcgtzd_f64(
+// CIR-LABEL: @vcgtzd_f64(
+uint64_t test_vcgtzd_f64(float64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp ogt %{{.*}}, [[C_0]] : !cir.double
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: double {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp ogt double [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCGTZ_I]]
+  return (uint64_t)vcgtzd_f64(a);
+}
+
+// LLVM-LABEL: @test_vcltzd_s64(
+// CIR-LABEL: @vcltzd_s64(
+uint64_t test_vcltzd_s64(int64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.int<0>
+// CIR:   [[CMP:%.*]] = cir.cmp lt %{{.*}}, [[C_0]] : !s64i
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: i64 {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = icmp slt i64 [[A]], 0
+// LLVM-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCLTZ_I]]
+  return (uint64_t)vcltzd_s64(a);
+}
+
+// LLVM-LABEL: @test_vcltzs_f32(
+// CIR-LABEL: @vcltzs_f32(
+uint32_t test_vcltzs_f32(float32_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp olt %{{.*}}, [[C_0]] : !cir.float
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u32i
+
+// LLVM-SAME: float {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp olt float [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i32
+// LLVM-NEXT:    ret i32 [[VCLTZ_I]]
+  return (uint32_t)vcltzs_f32(a);
+}
+
+// LLVM-LABEL: @test_vcltzd_f64(
+// CIR-LABEL: @vcltzd_f64(
+uint64_t test_vcltzd_f64(float64_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp olt %{{.*}}, [[C_0]] : !cir.double
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u64i
+
+// LLVM-SAME: double {{.*}} [[A:%.*]])
+// LLVM:    [[TMP0:%.*]] = fcmp olt double [[A]], 0.000000e+00
+// LLVM-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i64
+// LLVM-NEXT:    ret i64 [[VCLTZ_I]]
+  return (uint64_t)vcltzd_f64(a);
 }
 
 
@@ -9789,6 +9969,168 @@ uint32x4_t test_vrshrn_high_n_u64(uint32x2_t a, uint64x2_t b) {
   // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <2 x i32> [[A]], <2 x i32> [[VRSHRN_N3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
   // LLVM: ret <4 x i32> [[SHUFFLE_I]]
   return vrshrn_high_n_u64(a, b, 19);
+}
+
+//===------------------------------------------------------===//
+// 2.1.1.6.5 Absolute value
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#absolute-value
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vabs_s64(
+int64x1_t test_vabs_s64(int64x1_t a) {
+  // CIR: cir.call @vabs_s64(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<1 x !s64i>) -> !cir.vector<1 x !s64i>
+
+  // LLVM-SAME: <1 x i64> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <1 x i64> [[A]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <1 x i64>
+  // LLVM: [[VABS1_I:%.*]] = call <1 x i64> @llvm.aarch64.neon.abs.v1i64(<1 x i64> [[VABS_I]])
+  // LLVM: ret <1 x i64> [[VABS1_I]]
+  return vabs_s64(a);
+}
+
+// ALL-LABEL: @test_vabs_f64(
+float64x1_t test_vabs_f64(float64x1_t a) {
+  // CIR: cir.call @vabs_f64(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<1 x !cir.double>
+
+  // LLVM-SAME: <1 x double> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <1 x double> [[A]] to i64
+  // LLVM: [[__P0_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP0]], i64 0
+  // LLVM: [[TMP1:%.*]] = bitcast <1 x i64> [[__P0_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <1 x double>
+  // LLVM: [[VABS1_I:%.*]] = call <1 x double> @llvm.fabs.v1f64(<1 x double> [[VABS_I]])
+  // LLVM: ret <1 x double> [[VABS1_I]]
+  return vabs_f64(a);
+}
+
+// ALL-LABEL: @test_vabs_s8(
+int8x8_t test_vabs_s8(int8x8_t a) {
+  // CIR: cir.call @vabs_s8(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<8 x !s8i>) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VABS_I:%.*]] = call <8 x i8> @llvm.aarch64.neon.abs.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VABS_I]]
+  return vabs_s8(a);
+}
+
+// ALL-LABEL: @test_vabsq_s8(
+int8x16_t test_vabsq_s8(int8x16_t a) {
+  // CIR: cir.call @vabsq_s8(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VABS_I:%.*]] = call <16 x i8> @llvm.aarch64.neon.abs.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VABS_I]]
+  return vabsq_s8(a);
+}
+
+// ALL-LABEL: @test_vabs_s16(
+int16x4_t test_vabs_s16(int16x4_t a) {
+  // CIR: cir.call @vabs_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<4 x !s16i>) -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <4 x i16>
+  // LLVM: [[VABS1_I:%.*]] = call <4 x i16> @llvm.aarch64.neon.abs.v4i16(<4 x i16> [[VABS_I]])
+  // LLVM: ret <4 x i16> [[VABS1_I]]
+  return vabs_s16(a);
+}
+
+// ALL-LABEL: @test_vabsq_s16(
+int16x8_t test_vabsq_s16(int16x8_t a) {
+  // CIR: cir.call @vabsq_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<8 x !s16i>) -> !cir.vector<8 x !s16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[A]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VABS1_I:%.*]] = call <8 x i16> @llvm.aarch64.neon.abs.v8i16(<8 x i16> [[VABS_I]])
+  // LLVM: ret <8 x i16> [[VABS1_I]]
+  return vabsq_s16(a);
+}
+
+// ALL-LABEL: @test_vabs_s32(
+int32x2_t test_vabs_s32(int32x2_t a) {
+  // CIR: cir.call @vabs_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<2 x !s32i>) -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <2 x i32>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x i32> @llvm.aarch64.neon.abs.v2i32(<2 x i32> [[VABS_I]])
+  // LLVM: ret <2 x i32> [[VABS1_I]]
+  return vabs_s32(a);
+}
+
+// ALL-LABEL: @test_vabsq_s32(
+int32x4_t test_vabsq_s32(int32x4_t a) {
+  // CIR: cir.call @vabsq_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VABS1_I:%.*]] = call <4 x i32> @llvm.aarch64.neon.abs.v4i32(<4 x i32> [[VABS_I]])
+  // LLVM: ret <4 x i32> [[VABS1_I]]
+  return vabsq_s32(a);
+}
+
+// ALL-LABEL: @test_vabsq_s64(
+int64x2_t test_vabsq_s64(int64x2_t a) {
+  // CIR: cir.call @vabsq_s64(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.abs" %{{.*}} : (!cir.vector<2 x !s64i>) -> !cir.vector<2 x !s64i>
+
+  // LLVM-SAME: <2 x i64> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i64> [[A]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <2 x i64>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x i64> @llvm.aarch64.neon.abs.v2i64(<2 x i64> [[VABS_I]])
+  // LLVM: ret <2 x i64> [[VABS1_I]]
+  return vabsq_s64(a);
+}
+
+// ALL-LABEL: @test_vabs_f32(
+float32x2_t test_vabs_f32(float32x2_t a) {
+  // CIR: cir.call @vabs_f32(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<2 x !cir.float>
+
+  // LLVM-SAME: <2 x float> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x float> [[A]] to <2 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x i32> [[TMP0]] to <8 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <2 x float>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[VABS_I]])
+  // LLVM: ret <2 x float> [[VABS1_I]]
+  return vabs_f32(a);
+}
+
+// ALL-LABEL: @test_vabsq_f32(
+float32x4_t test_vabsq_f32(float32x4_t a) {
+  // CIR: cir.call @vabsq_f32(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<4 x !cir.float>
+
+  // LLVM-SAME: <4 x float> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x float> [[A]] to <4 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x i32> [[TMP0]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x float>
+  // LLVM: [[VABS1_I:%.*]] = call <4 x float> @llvm.fabs.v4f32(<4 x float> [[VABS_I]])
+  // LLVM: ret <4 x float> [[VABS1_I]]
+  return vabsq_f32(a);
+}
+
+// ALL-LABEL: @test_vabsq_f64(
+float64x2_t test_vabsq_f64(float64x2_t a) {
+  // CIR: cir.call @vabsq_f64(
+  // CIR: cir.fabs %{{.*}} : !cir.vector<2 x !cir.double>
+
+  // LLVM-SAME: <2 x double> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x double> [[A]] to <2 x i64>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x i64> [[TMP0]] to <16 x i8>
+  // LLVM: [[VABS_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x double>
+  // LLVM: [[VABS1_I:%.*]] = call <2 x double> @llvm.fabs.v2f64(<2 x double> [[VABS_I]])
+  // LLVM: ret <2 x double> [[VABS1_I]]
+  return vabsq_f64(a);
 }
 
 //===------------------------------------------------------===//

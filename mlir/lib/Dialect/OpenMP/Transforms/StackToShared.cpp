@@ -22,12 +22,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/ADT/STLExtras.h"
 
-namespace mlir {
-namespace omp {
 #define GEN_PASS_DEF_STACKTOSHAREDPASS
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h.inc"
-} // namespace omp
-} // namespace mlir
 
 using namespace mlir;
 

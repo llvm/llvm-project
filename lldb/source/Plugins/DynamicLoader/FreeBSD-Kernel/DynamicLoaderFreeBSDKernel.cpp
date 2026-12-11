@@ -689,10 +689,13 @@ bool DynamicLoaderFreeBSDKernel::ReadAllKmods(
     KModImageInfo::collection_type &kmods_list) {
 
   // Get offset of next member and load address symbol
-  static ConstString kld_off_address_symbol_name("kld_off_address");
-  static ConstString kld_off_next_symbol_name("kld_off_next");
-  static ConstString kld_off_filename_symbol_name("kld_off_filename");
-  static ConstString kld_off_pathname_symbol_name("kld_off_pathname");
+  static constexpr llvm::StringLiteral kld_off_address_symbol_name(
+      "kld_off_address");
+  static constexpr llvm::StringLiteral kld_off_next_symbol_name("kld_off_next");
+  static constexpr llvm::StringLiteral kld_off_filename_symbol_name(
+      "kld_off_filename");
+  static constexpr llvm::StringLiteral kld_off_pathname_symbol_name(
+      "kld_off_pathname");
   const Symbol *kld_off_address_symbol =
       m_kernel_image_info.GetModule()->FindFirstSymbolWithNameAndType(
           kld_off_address_symbol_name, eSymbolTypeData);
@@ -848,7 +851,7 @@ void DynamicLoaderFreeBSDKernel::LoadKernelModules() {
     return;
   }
 
-  static ConstString modlist_symbol_name("linker_files");
+  static constexpr llvm::StringLiteral modlist_symbol_name("linker_files");
 
   const Symbol *symbol =
       m_kernel_image_info.GetModule()->FindFirstSymbolWithNameAndType(

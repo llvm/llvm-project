@@ -74,8 +74,8 @@ _Complex double divf(_Complex double a, _Complex double b) {
   // NOX87: complex_div:
   // NOX87-NEXT: phi double
   // NOX87-NEXT: phi double
-  // NOX87-NEXT: getelementptr inbounds nuw { double, double }, ptr {{.*}}, i32 0, i32 0
-  // NOX87-NEXT: getelementptr inbounds nuw { double, double }, ptr {{.*}}, i32 0, i32 1
+  // NOX87-NEXT: getelementptr inbounds nuw i8, ptr {{.*}}, i64 0
+  // NOX87-NEXT: getelementptr inbounds nuw i8, ptr {{.*}}, i64 8
   // NOX87-NEXT: store double
   // NOX87-NEXT: store double
 
@@ -132,8 +132,8 @@ void DivideByComplexZero(_Complex double p) {
   // NOX87: complex_div:
   // NOX87-NEXT: phi double
   // NOX87-NEXT: phi double
-  // NOX87-NEXT: getelementptr inbounds nuw { double, double }, ptr {{.*}}, i32 0, i32 0
-  // NOX87-NEXT: getelementptr inbounds nuw { double, double }, ptr {{.*}}, i32 0, i32 1
+  // NOX87-NEXT: getelementptr inbounds nuw i8, ptr {{.*}}, i64 0
+  // NOX87-NEXT: getelementptr inbounds nuw i8, ptr {{.*}}, i64 8
   // NOX87-NEXT: store double
   // NOX87-NEXT: store double
 

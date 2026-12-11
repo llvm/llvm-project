@@ -348,8 +348,8 @@ void Preprocessor::DumpLocation(SourceLocation Loc) const {
 
 void Preprocessor::DumpMacro(const MacroInfo &MI) const {
   llvm::errs() << "MACRO: ";
-  for (unsigned i = 0, e = MI.getNumTokens(); i != e; ++i) {
-    DumpToken(MI.getReplacementToken(i));
+  for (const Token &Tok : MI.tokens()) {
+    DumpToken(Tok);
     llvm::errs() << "  ";
   }
   llvm::errs() << "\n";
@@ -422,8 +422,7 @@ size_t Preprocessor::getTotalMemory() const {
 /// Compares macro tokens with a specified token value sequence.
 static bool MacroDefinitionEquals(const MacroInfo *MI,
                                   ArrayRef<TokenValue> Tokens) {
-  return Tokens.size() == MI->getNumTokens() &&
-      std::equal(Tokens.begin(), Tokens.end(), MI->tokens_begin());
+  return llvm::equal(Tokens, MI->tokens());
 }
 
 StringRef Preprocessor::getLastMacroWithSpelling(
@@ -1516,7 +1515,7 @@ void Preprocessor::EnterModuleSuffixTokenStream(ArrayRef<Token> Toks) {
   auto ToksCopy = std::make_unique<Token[]>(Toks.size());
   std::copy(Toks.begin(), Toks.end(), ToksCopy.get());
   EnterTokenStream(std::move(ToksCopy), Toks.size(),
-                   /*DisableMacroExpansion*/ false, /*IsReinject*/ false);
+                   TokenStreamMode::AllowMacroExpansion);
   assert(CurTokenLexer && "Must have a TokenLexer");
   CurTokenLexer->setLexingCXXModuleDirective();
 }

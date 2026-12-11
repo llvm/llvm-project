@@ -30,10 +30,12 @@ class ConversionTarget;
 namespace func {
 class FuncOp;
 } // namespace func
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
 
+namespace mlir {
 /// Collect a set of patterns to rewrite GlobalIdOp op within the GPU dialect.
 void populateGpuGlobalIdPatterns(RewritePatternSet &patterns);
 
@@ -96,11 +98,10 @@ void populateGpuDecomposeMemrefsPatterns(RewritePatternSet &patterns);
 
 /// Erase barriers that do not enforce conflicting memory side effects.
 void populateGpuEliminateBarriersPatterns(RewritePatternSet &patterns);
+} // namespace mlir
 
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_GPU_TRANSFORMS_PASSES_H_

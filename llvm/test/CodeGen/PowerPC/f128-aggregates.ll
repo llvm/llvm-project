@@ -8,6 +8,9 @@
 ; RUN: llc -relocation-model=pic -mcpu=pwr8 -mtriple=powerpc64le-unknown-unknown \
 ; RUN:   -verify-machineinstrs -ppc-vsr-nums-as-vr -ppc-asm-full-reg-names < %s \
 ; RUN:   | FileCheck %s -check-prefix=CHECK-P8
+; RUN: llc -relocation-model=pic -mcpu=ppc64 -mtriple=powerpc64-unknown-unknown \
+; RUN:   -verify-machineinstrs -ppc-vsr-nums-as-vr -ppc-asm-full-reg-names < %s \
+; RUN:   | FileCheck %s -check-prefix=CHECK-PPC64
 
 ; Testing homogeneous aggregates.
 
@@ -34,6 +37,13 @@ define fp128 @testArray_01(ptr nocapture readonly %sa) {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testArray_01:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    ld r5, 32(r3)
+; CHECK-PPC64-NEXT:    ld r4, 40(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %arrayidx = getelementptr inbounds fp128, ptr %sa, i64 2
@@ -65,6 +75,14 @@ define fp128 @testArray_02() {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testArray_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    ld r3, 32(r4)
+; CHECK-PPC64-NEXT:    ld r4, 40(r4)
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %0 = load fp128, ptr getelementptr inbounds ([3 x fp128], ptr @a1,
@@ -85,6 +103,10 @@ define fp128 @testStruct_01(fp128 inreg returned %a.coerce) {
 ; CHECK-P8-LABEL: testStruct_01:
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testStruct_01:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   ret fp128 %a.coerce
@@ -106,6 +128,12 @@ define fp128 @testStruct_02([8 x fp128] %a.coerce) {
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    vmr v2, v9
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testStruct_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    ld r3, 160(r1)
+; CHECK-PPC64-NEXT:    ld r4, 168(r1)
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.7.extract = extractvalue [8 x fp128] %a.coerce, 7
@@ -157,6 +185,21 @@ define fp128 @testStruct_03(ptr byval(%struct.With9fp128params) nocapture readon
 ; CHECK-P8-NEXT:    std r10, 88(r1)
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testStruct_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    ld r11, 144(r1)
+; CHECK-PPC64-NEXT:    std r4, 56(r1)
+; CHECK-PPC64-NEXT:    ld r4, 152(r1)
+; CHECK-PPC64-NEXT:    std r3, 48(r1)
+; CHECK-PPC64-NEXT:    mr r3, r11
+; CHECK-PPC64-NEXT:    std r5, 64(r1)
+; CHECK-PPC64-NEXT:    std r6, 72(r1)
+; CHECK-PPC64-NEXT:    std r7, 80(r1)
+; CHECK-PPC64-NEXT:    std r8, 88(r1)
+; CHECK-PPC64-NEXT:    std r9, 96(r1)
+; CHECK-PPC64-NEXT:    std r10, 104(r1)
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a7 = getelementptr inbounds %struct.With9fp128params,
@@ -181,6 +224,12 @@ define fp128 @testStruct_04([8 x fp128] %a.coerce) {
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    vmr v2, v5
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testStruct_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r4, r10
+; CHECK-PPC64-NEXT:    mr r3, r9
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.3.extract = extractvalue [8 x fp128] %a.coerce, 3
@@ -200,6 +249,10 @@ define fp128 @testHUnion_01([1 x fp128] %a.coerce) {
 ; CHECK-P8-LABEL: testHUnion_01:
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testHUnion_01:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.0.extract = extractvalue [1 x fp128] %a.coerce, 0
@@ -219,6 +272,10 @@ define fp128 @testHUnion_02([3 x fp128] %a.coerce) {
 ; CHECK-P8-LABEL: testHUnion_02:
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testHUnion_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.0.extract = extractvalue [3 x fp128] %a.coerce, 0
@@ -241,6 +298,12 @@ define fp128 @testHUnion_03([3 x fp128] %a.coerce) {
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    vmr v2, v3
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testHUnion_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r4, r6
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.1.extract = extractvalue [3 x fp128] %a.coerce, 1
@@ -263,6 +326,12 @@ define fp128 @testHUnion_04([3 x fp128] %a.coerce) {
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    vmr v2, v4
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testHUnion_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r4, r8
+; CHECK-PPC64-NEXT:    mr r3, r7
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.2.extract = extractvalue [3 x fp128] %a.coerce, 2
@@ -294,6 +363,12 @@ define fp128 @testMixedAggregate([3 x i128] %a.coerce) {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testMixedAggregate:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r4, r8
+; CHECK-PPC64-NEXT:    mr r3, r7
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.2.extract = extractvalue [3 x i128] %a.coerce, 2
@@ -321,6 +396,12 @@ define fp128 @testMixedAggregate_02([4 x i128] %a.coerce) {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testMixedAggregate_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r4, r6
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.1.extract = extractvalue [4 x i128] %a.coerce, 1
@@ -392,6 +473,50 @@ define fp128 @testMixedAggregate_03([4 x i128] %sa.coerce) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testMixedAggregate_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
+; CHECK-PPC64-NEXT:    std r0, 160(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 144
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r28, -32
+; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    extsw r3, r4
+; CHECK-PPC64-NEXT:    std r28, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r28, r5
+; CHECK-PPC64-NEXT:    std r29, 120(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r29, r6
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r9
+; CHECK-PPC64-NEXT:    bl __floatsikf
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    mr r5, r3
+; CHECK-PPC64-NEXT:    mr r6, r4
+; CHECK-PPC64-NEXT:    mr r3, r28
+; CHECK-PPC64-NEXT:    mr r4, r29
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    mr r29, r3
+; CHECK-PPC64-NEXT:    mr r3, r30
+; CHECK-PPC64-NEXT:    mr r28, r4
+; CHECK-PPC64-NEXT:    bl __floatdikf
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    mr r5, r3
+; CHECK-PPC64-NEXT:    mr r6, r4
+; CHECK-PPC64-NEXT:    mr r3, r29
+; CHECK-PPC64-NEXT:    mr r4, r28
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    ld r29, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    ld r28, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 144
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %sa.coerce.fca.0.extract = extractvalue [4 x i128] %sa.coerce, 0
   %sa.sroa.0.0.extract.trunc = trunc i128 %sa.coerce.fca.0.extract to i32
@@ -451,6 +576,20 @@ define fp128 @testNestedAggregate(ptr byval(%struct.MixedC) nocapture readonly a
 ; CHECK-P8-NEXT:    std r6, 56(r1)
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testNestedAggregate:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    std r3, 48(r1)
+; CHECK-PPC64-NEXT:    mr r3, r7
+; CHECK-PPC64-NEXT:    std r4, 56(r1)
+; CHECK-PPC64-NEXT:    mr r4, r8
+; CHECK-PPC64-NEXT:    std r8, 88(r1)
+; CHECK-PPC64-NEXT:    std r7, 80(r1)
+; CHECK-PPC64-NEXT:    std r5, 64(r1)
+; CHECK-PPC64-NEXT:    std r6, 72(r1)
+; CHECK-PPC64-NEXT:    std r9, 96(r1)
+; CHECK-PPC64-NEXT:    std r10, 104(r1)
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %c = getelementptr inbounds %struct.MixedC, ptr %a, i64 0, i32 1, i32 1
@@ -478,6 +617,10 @@ define fp128 @testUnion_01([1 x i128] %a.coerce) {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testUnion_01:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.0.extract = extractvalue [1 x i128] %a.coerce, 0
@@ -505,6 +648,10 @@ define fp128 @testUnion_02([1 x i128] %a.coerce) {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testUnion_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.0.extract = extractvalue [1 x i128] %a.coerce, 0
@@ -532,6 +679,12 @@ define fp128 @testUnion_03([4 x i128] %a.coerce) {
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testUnion_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r4, r8
+; CHECK-PPC64-NEXT:    mr r3, r7
+; CHECK-PPC64-NEXT:    blr
 
 entry:
   %a.coerce.fca.2.extract = extractvalue [4 x i128] %a.coerce, 2
@@ -632,6 +785,45 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: sum_float128:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    cmpwi r3, 0
+; CHECK-PPC64-NEXT:    std r4, 184(r1)
+; CHECK-PPC64-NEXT:    std r5, 192(r1)
+; CHECK-PPC64-NEXT:    std r6, 200(r1)
+; CHECK-PPC64-NEXT:    std r7, 208(r1)
+; CHECK-PPC64-NEXT:    std r8, 216(r1)
+; CHECK-PPC64-NEXT:    std r9, 224(r1)
+; CHECK-PPC64-NEXT:    std r10, 232(r1)
+; CHECK-PPC64-NEXT:    ble cr0, .LBB17_2
+; CHECK-PPC64-NEXT:  # %bb.1: # %if.end
+; CHECK-PPC64-NEXT:    ld r3, 184(r1)
+; CHECK-PPC64-NEXT:    li r5, 0
+; CHECK-PPC64-NEXT:    li r6, 0
+; CHECK-PPC64-NEXT:    ld r4, 192(r1)
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r6, r1, 216
+; CHECK-PPC64-NEXT:    ld r5, 200(r1)
+; CHECK-PPC64-NEXT:    std r6, 120(r1)
+; CHECK-PPC64-NEXT:    ld r6, 208(r1)
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    b .LBB17_3
+; CHECK-PPC64-NEXT:  .LBB17_2:
+; CHECK-PPC64-NEXT:    li r3, 0
+; CHECK-PPC64-NEXT:    li r4, 0
+; CHECK-PPC64-NEXT:  .LBB17_3: # %cleanup
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %ap = alloca ptr, align 8
   call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %ap) #2

@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def MathUpliftToFMA : Pass<"math-uplift-to-fma"> {
+class MathPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::math";
+}
+
+def MathUpliftToFMA : MathPass<"math-uplift-to-fma"> {
   let summary = "Uplift arith ops to math.fma.";
   let description = [{
     Uplift sequence of addf and mulf ops to math.fma if fastmath flags allows it.
@@ -19,7 +24,7 @@ def MathUpliftToFMA : Pass<"math-uplift-to-fma"> {
   let dependentDialects = ["math::MathDialect"];
 }
 
-def MathExtendToSupportedTypes : Pass<"math-extend-to-supported-types"> {
+def MathExtendToSupportedTypes : MathPass<"math-extend-to-supported-types"> {
   let summary = "Legalize floating-point math ops on low-precision floats";
   let description = [{
     On many targets, the math functions are not implemented for floating-point
@@ -44,7 +49,7 @@ def MathExtendToSupportedTypes : Pass<"math-extend-to-supported-types"> {
   let dependentDialects = ["arith::ArithDialect"];
 }
 
-def MathExpandOpsPass : Pass<"math-expand-ops"> {
+def MathExpandOpsPass : MathPass<"math-expand-ops"> {
   let summary = "Expand math operations.";
   let description = [{
     Expands some math operations into more fundamental operations, allowing them
@@ -74,7 +79,7 @@ def MathExpandOpsPass : Pass<"math-expand-ops"> {
   ];
 }
 
-def MathSincosFusionPass : Pass<"math-sincos-fusion"> {
+def MathSincosFusionPass : MathPass<"math-sincos-fusion"> {
   let summary = "Fuse sin and cos operations.";
   let description = [{
     Fuse sin and cos operations into a sincos operation.

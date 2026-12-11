@@ -1711,7 +1711,8 @@ vectorizeAsTensorPackOp(RewriterBase &rewriter, linalg::PackOp packOp,
 
   // Create masked TransferReadOp.
   auto maskedRead = vector::createReadOrMaskedRead(
-      rewriter, loc, packOp.getSource(), readVecType, padValue);
+      rewriter, loc, packOp.getSource(), readVecType, padValue,
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // Create ShapeCastOp.
   auto shapeCastOp = vector::ShapeCastOp::create(
@@ -1724,7 +1725,8 @@ vectorizeAsTensorPackOp(RewriterBase &rewriter, linalg::PackOp packOp,
 
   // Create TransferWriteOp.
   Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, transposeOp.getResult(), packOp.getDest());
+      rewriter, loc, transposeOp.getResult(), packOp.getDest(), {},
+      /*useInBoundsInsteadOfMasking=*/false);
   newResults.push_back(write->getResult(0));
   return success();
 }
@@ -1797,7 +1799,8 @@ vectorizeAsTensorUnpackOp(RewriterBase &rewriter, linalg::UnPackOp unpackOp,
       VectorType::get(readVectorSizes, unpackTensorType.getElementType(),
                       readScalableVectorFlags);
   Value readResult = vector::createReadOrMaskedRead(
-      rewriter, loc, unpackOp.getSource(), readVecType, std::nullopt);
+      rewriter, loc, unpackOp.getSource(), readVecType, std::nullopt,
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // -- Generate the transpose operation --
   PackingMetadata packMetadata;
@@ -1816,7 +1819,8 @@ vectorizeAsTensorUnpackOp(RewriterBase &rewriter, linalg::UnPackOp unpackOp,
 
   // -- Generate the write operation --
   Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, shapeCastOp.getResult(), unpackOp.getDest());
+      rewriter, loc, shapeCastOp.getResult(), unpackOp.getDest(), {},
+      /*useInBoundsInsteadOfMasking=*/false);
 
   newResults.push_back(write->getResult(0));
   return success();
@@ -1851,7 +1855,8 @@ vectorizeAsTensorPadOp(RewriterBase &rewriter, tensor::PadOp padOp,
   Value dest = tensor::EmptyOp::create(rewriter, loc, reifiedReturnShapes[0],
                                        padOp.getResultType().getElementType());
   Operation *write =
-      vector::createWriteOrMaskedWrite(rewriter, loc, maskedRead, dest);
+      vector::createWriteOrMaskedWrite(rewriter, loc, maskedRead, dest, {},
+                                       /*useInBoundsInsteadOfMasking=*/false);
   newResults.push_back(write->getResult(0));
   return success();
 }
@@ -2118,7 +2123,8 @@ vectorizeAsLinalgContraction(RewriterBase &rewriter, VectorizationState &state,
 
   // Store result.
   Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, contractOp->getResult(0), outOperand->get());
+      rewriter, loc, contractOp->getResult(0), outOperand->get(), {},
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // Finalize.
   if (!write->getResults().empty())
