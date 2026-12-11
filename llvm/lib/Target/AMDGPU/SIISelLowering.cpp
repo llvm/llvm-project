@@ -9462,14 +9462,24 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
     // its own output: a wide readfirstlane is legalized to a BUILD_VECTOR of
     // 32-bit readfirstlanes, bitcast back to the original type if needed. A
     // 64-bit inreg argument is a BUILD_PAIR of live-in vregs, or a
-    // CONCAT_VECTORS of them for a vector of 16-bit elements.
-    SDValue Src = peekThroughBitcasts(SrcVal);
-    unsigned SrcOpc = Src.getOpcode();
-    bool IsAggregate = SrcOpc == ISD::BUILD_VECTOR ||
-                       SrcOpc == ISD::BUILD_PAIR ||
-                       SrcOpc == ISD::CONCAT_VECTORS;
-    bool IsKnownSGPR = IsAggregate ? all_of(Src->op_values(), IsKnownSGPRValue)
-                                   : IsKnownSGPRValue(Src);
+    // CONCAT_VECTORS of them for a vector of 16-bit elements. These can nest:
+    // an inreg i128 is a BUILD_PAIR of BUILD_PAIRs, legalized to a
+    // BUILD_VECTOR of constant index extracts from the inner pairs. A variable
+    // index extract is computed and may end up in a VGPR.
+    bool IsKnownSGPR = true;
+    SmallVector<SDValue, 8> Worklist = {SrcVal};
+    while (IsKnownSGPR && !Worklist.empty()) {
+      SDValue Src = peekThroughBitcasts(Worklist.pop_back_val());
+      unsigned SrcOpc = Src.getOpcode();
+      if (SrcOpc == ISD::BUILD_VECTOR || SrcOpc == ISD::BUILD_PAIR ||
+          SrcOpc == ISD::CONCAT_VECTORS)
+        append_range(Worklist, Src->op_values());
+      else if (SrcOpc == ISD::EXTRACT_VECTOR_ELT &&
+               isa<ConstantSDNode>(Src.getOperand(1)))
+        Worklist.push_back(Src.getOperand(0));
+      else
+        IsKnownSGPR = IsKnownSGPRValue(Src);
+    }
 
     if (SGPRInputRegs.count(Reg) && !IsKnownSGPR) {
       SDValue ReadFirstLaneID =
