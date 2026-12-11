@@ -1833,7 +1833,8 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   bool HasSideEffects = false;
   for (auto *BB : TheLoop->blocks())
     for (auto &I : *BB) {
-      if (isa<PseudoProbeInst>(I))
+      // Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (I.mayWriteToMemory()) {
         if (isa<StoreInst>(&I) && cast<StoreInst>(&I)->isSimple()) {
@@ -1863,8 +1864,10 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   if (!HasSideEffects) {
     // Read-only loop.
     Predicates.clear();
+    // Assumes are treated as not having side-effects since they are dropped
+    // during early-exit vectorization.
     if (!isReadOnlyLoop(TheLoop, PSE.getSE(), DT, AC, NonDerefLoads,
-                        &Predicates)) {
+                        &Predicates, /*IgnoreAssumes=*/true)) {
       reportVectorizationFailure(
           "Loop may fault", "Cannot vectorize non-read-only early exit loop",
           "NonReadOnlyEarlyExitLoop", ORE, TheLoop);

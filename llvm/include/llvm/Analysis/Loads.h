@@ -104,11 +104,14 @@ LLVM_ABI bool isDereferenceableAndAlignedInLoop(
 
 /// Returns true if the loop contains read-only memory accesses and doesn't
 /// throw. Puts loads that may fault into \p NonDereferenceableAndAlignedLoads.
+/// If \p IgnoreAssumes is true, llvm.assume calls are not treated as
+/// side-effecting.
 LLVM_ABI bool
 isReadOnlyLoop(Loop *L, ScalarEvolution *SE, DominatorTree *DT,
                AssumptionCache *AC,
                SmallVectorImpl<LoadInst *> &NonDereferenceableAndAlignedLoads,
-               SmallVectorImpl<const SCEVPredicate *> *Predicates = nullptr);
+               SmallVectorImpl<const SCEVPredicate *> *Predicates = nullptr,
+               bool IgnoreAssumes = false);
 
 /// Return true if we know that executing a load from this value cannot trap.
 ///
