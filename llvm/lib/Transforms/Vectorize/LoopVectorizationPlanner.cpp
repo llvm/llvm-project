@@ -784,7 +784,15 @@ bool LoopVectorizationPlanner::isMoreProfitable(const VectorizationFactor &A,
                                                 const VectorizationFactor &B,
                                                 bool HasTail,
                                                 bool IsEpilogue) const {
-  const unsigned MaxTripCount = PSE.getSmallConstantMaxTripCount();
+  // Prefer a static bound. Without one, a small profile estimate still says
+  // how many scalar remainder iterations to expect; those dominate the cost
+  // of loops below the minimum trip count.
+  unsigned MaxTripCount = PSE.getSmallConstantMaxTripCount();
+  if (!MaxTripCount && HasTail && Opts.loop_vectorize_with_block_frequency) {
+    unsigned EstimatedTC = getLoopEstimatedTripCount(OrigLoop).value_or(0);
+    if (EstimatedTC < Opts.vectorizer_min_trip_count)
+      MaxTripCount = EstimatedTC;
+  }
   return LoopVectorizationPlanner::isMoreProfitable(A, B, MaxTripCount, HasTail,
                                                     IsEpilogue);
 }
