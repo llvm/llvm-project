@@ -142,8 +142,7 @@ bool MacroArgs::invokedWithVariadicArgument(const MacroInfo *const MI,
 
 /// ArgNeedsPreexpansion - If we can prove that the argument won't be affected
 /// by pre-expansion, return false.  Otherwise, conservatively return true.
-bool MacroArgs::ArgNeedsPreexpansion(const Token *ArgTok,
-                                     Preprocessor &PP) const {
+bool MacroArgs::ArgNeedsPreexpansion(const Token *ArgTok) {
   // If there are no identifiers in the argument list, or if the identifiers are
   // known to not be macros, pre-expansion won't modify it.
   for (; ArgTok->isNot(tok::eof); ++ArgTok)

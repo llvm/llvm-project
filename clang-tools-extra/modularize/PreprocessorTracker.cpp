@@ -426,7 +426,7 @@ static std::string getMacroExpandedString(clang::Preprocessor &PP,
     // We get here if it's a function-style macro with arguments.
     const clang::Token *ResultArgToks;
     const clang::Token *ArgTok = Args->getUnexpArgument(ArgNo);
-    if (Args->ArgNeedsPreexpansion(ArgTok, PP))
+    if (clang::MacroArgs::ArgNeedsPreexpansion(ArgTok))
       ResultArgToks = &(const_cast<clang::MacroArgs *>(Args))
           ->getPreExpArgument(ArgNo, PP)[0];
     else
