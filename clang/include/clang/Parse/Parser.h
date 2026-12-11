@@ -2931,6 +2931,7 @@ private:
   IdentifierInfo *Ident_rel = nullptr;
   IdentifierInfo *Ident_drp = nullptr;
   IdentifierInfo *Ident_cpy = nullptr;
+  IdentifierInfo *Ident_trivial = nullptr;
 
   /// Whether the tokens from the current one spell a Safe C++ 'self'
   /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.

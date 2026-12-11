@@ -847,7 +847,10 @@ void DeclPrinter::VisitFunctionDecl(FunctionDecl *D) {
     if (CDecl) {
       if (!Policy.TerseOutput)
         PrintConstructorInitializers(CDecl, Proto);
-    } else if (!ConversionDecl && !isa<CXXDestructorDecl>(D)) {
+    } else if (!ConversionDecl && !isa<CXXDestructorDecl>(D) &&
+               // [Safe C++] A relocation constructor has no written return
+               // type.
+               D->getOverloadedOperator() != OO_Rel) {
       if (FT && FT->hasTrailingReturn()) {
         if (!GuideDecl)
           Out << "auto ";
@@ -887,6 +890,10 @@ void DeclPrinter::VisitFunctionDecl(FunctionDecl *D) {
     }
   } else if (D->isExplicitlyDefaulted())
     Out << " = default";
+  else if (const auto *SD = D->getAttr<SafeCxxSpecialDefinitionAttr>())
+    Out << (SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial
+                ? " = trivial"
+                : " = default");
   else if (D->doesThisDeclarationHaveABody()) {
     if (!Policy.TerseOutput) {
       if (!D->hasPrototype() && D->getNumParams()) {

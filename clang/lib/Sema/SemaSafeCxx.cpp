@@ -895,6 +895,30 @@ ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
   if (T->isArrayType())
     return ExprError(Diag(OpLoc, diag::err_safecxx_rel_array)
                      << T << E->getSourceRange());
+  const Decl *Pinned = nullptr;
+  if (getSafeCxxRelocation(T, &Pinned) == SafeCxxRelocation::Deleted) {
+    Diag(OpLoc, diag::err_safecxx_rel_pinned)
+        << T.getUnqualifiedType() << E->getSourceRange();
+    if (const auto *FD = dyn_cast_or_null<FieldDecl>(Pinned))
+      Diag(FD->getLocation(), diag::note_safecxx_pinned)
+          << 1 << FD << FD->getType();
+    else if (const auto *RD = dyn_cast_or_null<CXXRecordDecl>(Pinned)) {
+      // Point at the base specifier of the relocated class.
+      SourceLocation Loc = RD->getLocation();
+      if (const auto *Derived =
+              Context.getBaseElementType(T)->getAsCXXRecordDecl())
+        for (const CXXBaseSpecifier &B : Derived->bases())
+          if (B.getType()->getAsCXXRecordDecl() == RD) {
+            Loc = B.getBeginLoc();
+            break;
+          }
+      Diag(Loc, diag::note_safecxx_pinned)
+          << 2 << RD << Context.getCanonicalTagType(RD);
+    }
+    else if (Pinned)
+      Diag(Pinned->getLocation(), diag::note_safecxx_pinned) << 0;
+    return ExprError();
+  }
   Expr *Res = UnaryOperator::Create(Context, E, Opc, T.getUnqualifiedType(),
                                     VK_PRValue, OK_Ordinary, OpLoc,
                                     /*CanOverflow=*/false,
@@ -941,6 +965,101 @@ static bool isSafeCxxReferenceLvalue(const Expr *E) {
         return VD->isImplicit();
   }
   return false;
+}
+
+void Sema::SetSafeCxxTrivial(Decl *D, SourceLocation Loc) {
+  auto *FD = dyn_cast_or_null<FunctionDecl>(D);
+  if (!FD || !(isa<CXXDestructorDecl>(FD) ||
+               FD->getOverloadedOperator() == OO_Rel)) {
+    Diag(Loc, diag::err_safecxx_trivial_spec);
+    return;
+  }
+  if (!FD->hasAttr<SafeCxxSpecialDefinitionAttr>())
+    FD->addAttr(SafeCxxSpecialDefinitionAttr::CreateImplicit(
+        Context, SafeCxxSpecialDefinitionAttr::Trivial, Loc));
+  // A trivial destructor is never called, so the members aren't destroyed
+  // either; the class becomes trivially destructible when the destructor
+  // is selected.
+  if (isa<CXXDestructorDecl>(FD)) {
+    FD->setTrivial(true);
+    FD->setTrivialForCall(true);
+  }
+}
+
+bool Sema::CheckSafeCxxRelocationConstructor(FunctionDecl *FD) {
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  bool Valid = MD && !MD->isStatic() &&
+               !MD->isExplicitObjectMemberFunction() &&
+               FD->getNumParams() == 1 && !FD->isVariadic() &&
+               FD->getReturnType()->isVoidType();
+  if (Valid) {
+    QualType Param = FD->getParamDecl(0)->getType();
+    Valid = Param->isDependentType() ||
+            (!Param->isReferenceType() && !Param.hasQualifiers() &&
+             Context.hasSameType(Param,
+                                 Context.getCanonicalTagType(MD->getParent())));
+  }
+  if (!Valid) {
+    Diag(FD->getLocation(), diag::err_safecxx_operator_rel_decl);
+    FD->setInvalidDecl();
+    return true;
+  }
+  return false;
+}
+
+Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
+                                                  const Decl **Pinned) {
+  T = Context.getBaseElementType(T);
+  const auto *RD = T->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition() || T->isDependentType())
+    return SafeCxxRelocation::Trivial;
+  RD = RD->getDefinition();
+
+  // A declared relocation constructor decides, unless it is defaulted.
+  DeclarationName Name =
+      Context.DeclarationNames.getCXXOperatorName(OO_Rel);
+  for (NamedDecl *ND : RD->lookup(Name)) {
+    const auto *FD = dyn_cast<FunctionDecl>(ND);
+    if (!FD || FD->isInvalidDecl())
+      continue;
+    if (FD->isDeleted()) {
+      if (Pinned)
+        *Pinned = FD;
+      return SafeCxxRelocation::Deleted;
+    }
+    const auto *SD = FD->getAttr<SafeCxxSpecialDefinitionAttr>();
+    if (!SD)
+      return SafeCxxRelocation::UserDefined;
+    if (SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial)
+      return SafeCxxRelocation::Trivial;
+    break;
+  }
+
+  // A defaulted or implicit relocation constructor relocates the
+  // subobjects, so it is deleted when one of them is pinned.
+  for (const CXXBaseSpecifier &BS : RD->bases())
+    if (getSafeCxxRelocation(BS.getType()) == SafeCxxRelocation::Deleted) {
+      if (Pinned)
+        *Pinned = BS.getType()->getAsCXXRecordDecl();
+      return SafeCxxRelocation::Deleted;
+    }
+  for (const FieldDecl *F : RD->fields())
+    if (getSafeCxxRelocation(F->getType()) == SafeCxxRelocation::Deleted) {
+      if (Pinned)
+        *Pinned = F;
+      return SafeCxxRelocation::Deleted;
+    }
+
+  // Types with safe destructors are trivially relocated; aggregates are
+  // relocated member-wise; other types are moved and destroyed.
+  if (T.isTriviallyCopyableType(Context))
+    return SafeCxxRelocation::Trivial;
+  if (const CXXDestructorDecl *DD = RD->getDestructor();
+      DD && isSafeFunctionType(DD->getType()->getAs<FunctionProtoType>()))
+    return SafeCxxRelocation::Trivial;
+  if (RD->isAggregate())
+    return SafeCxxRelocation::MemberWise;
+  return SafeCxxRelocation::MoveAndDestroy;
 }
 
 ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {

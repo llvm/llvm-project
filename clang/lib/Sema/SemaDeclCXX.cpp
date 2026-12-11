@@ -17603,6 +17603,9 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
   if (Op == OO_New || Op == OO_Array_New)
     return CheckOperatorNewDeclaration(*this, FnDecl);
 
+  if (Op == OO_Rel)
+    return CheckSafeCxxRelocationConstructor(FnDecl);
+
   // C++ [over.oper]p7:
   //   An operator function shall either be a member function or
   //   be a non-member function and have at least one parameter
@@ -19563,6 +19566,14 @@ void Sema::SetDeclDefaulted(Decl *Dcl, SourceLocation DefaultLoc, Scope *S) {
     DefaultableKinds = diag::DefaultableFunctionKinds::Cxx20;
 
   auto *FD = dyn_cast<FunctionDecl>(Dcl);
+  // Safe C++: a defaulted relocation constructor has no definition to
+  // synthesize; the relocation strategy is chosen where it is used.
+  if (FD && FD->getOverloadedOperator() == OO_Rel) {
+    if (!FD->hasAttr<SafeCxxSpecialDefinitionAttr>())
+      FD->addAttr(SafeCxxSpecialDefinitionAttr::CreateImplicit(
+          Context, SafeCxxSpecialDefinitionAttr::Default, DefaultLoc));
+    return;
+  }
   if (!FD) {
     if (auto *FTD = dyn_cast<FunctionTemplateDecl>(Dcl)) {
       FunctionDecl::DefaultedFunctionKind DFK =

@@ -4287,6 +4287,16 @@ def err_safecxx_rel_user_destructor : Error<
 def err_safecxx_implicit_copy : Error<
   "implicit copy from an lvalue of type %0 is not allowed; write 'cpy' to "
   "copy it or 'rel' to relocate it">;
+def err_safecxx_operator_rel_decl : Error<
+  "'operator rel' must be a non-static member function taking one parameter "
+  "of its class type by value">;
+def err_safecxx_rel_pinned : Error<
+  "cannot relocate an object of type %0, which is pinned">;
+def note_safecxx_pinned : Note<
+  "%select{its relocation constructor is deleted here|"
+  "member %1 has pinned type %2|base class %2 is pinned}0">;
+def err_safecxx_trivial_spec : Error<
+  "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<
   "relocation of an object of array type %0 is not supported">;
 def note_ovl_candidate_safecxx_mutable_binding : Note<

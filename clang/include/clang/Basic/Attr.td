@@ -937,6 +937,19 @@ def AlignMac68k : InheritableAttr {
   let Documentation = [InternalOnly];
 }
 
+// Safe C++: a destructor or relocation constructor declared '= trivial', or
+// a relocation constructor declared '= default'. These are recorded here
+// rather than as defaulted functions: they have no definition to
+// synthesize.
+def SafeCxxSpecialDefinition : InheritableAttr {
+  // This attribute has no spellings as it is only ever created implicitly.
+  let Spellings = [];
+  let Args = [EnumArgument<"Kind", "DefinitionKind", /*is_string=*/false,
+                           ["default", "trivial"], ["Default", "Trivial"]>];
+  let SemaHandler = 0;
+  let Documentation = [InternalOnly];
+}
+
 def AlignNatural : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

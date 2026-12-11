@@ -2870,6 +2870,9 @@ CXXNameMangler::mangleOperatorName(OverloadedOperatorKind OO, unsigned Arity) {
   // Proposed in cxx-abi github issue 43.
   //              ::= ss        # <=>
   case OO_Spaceship: Out << "ss"; break;
+  // Safe C++ relocation constructor, as a vendor extended operator.
+  //              ::= v13rel    # rel
+  case OO_Rel: Out << "v13rel"; break;
 
   case OO_None:
   case NUM_OVERLOADED_OPERATORS:

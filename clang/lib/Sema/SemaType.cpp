@@ -3378,8 +3378,16 @@ static QualType GetDeclSpecTypeForDeclarator(TypeProcessingState &state,
   TagDecl *OwnedTagDecl = nullptr;
 
   switch (D.getName().getKind()) {
-  case UnqualifiedIdKind::IK_ImplicitSelfParam:
   case UnqualifiedIdKind::IK_OperatorFunctionId:
+    // Safe C++: the relocation constructor, like a constructor, has no
+    // return type.
+    if (D.getName().OperatorFunctionId.Operator == OO_Rel &&
+        D.getDeclSpec().getTypeSpecType() == DeclSpec::TST_unspecified) {
+      T = SemaRef.Context.VoidTy;
+      break;
+    }
+    [[fallthrough]];
+  case UnqualifiedIdKind::IK_ImplicitSelfParam:
   case UnqualifiedIdKind::IK_Identifier:
   case UnqualifiedIdKind::IK_LiteralOperatorId:
   case UnqualifiedIdKind::IK_TemplateId:

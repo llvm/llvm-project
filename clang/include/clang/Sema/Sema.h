@@ -8934,6 +8934,36 @@ public:
   bool checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
                               bool IsDrop);
 
+  /// Safe C++: apply '= trivial' to \p D, a destructor (which then runs no
+  /// code, not even for members, and leaves its class trivially
+  /// destructible) or a relocation constructor (which then copies bytes).
+  void SetSafeCxxTrivial(Decl *D, SourceLocation Loc);
+
+  /// Safe C++: check the declaration of a relocation constructor,
+  /// `operator rel(C)`: a non-static member function of class C with one
+  /// parameter of type C. Returns true on error.
+  bool CheckSafeCxxRelocationConstructor(FunctionDecl *FD);
+
+  /// Safe C++: how objects of type \p T are relocated.
+  enum class SafeCxxRelocation {
+    /// The bytes are copied and the source is forgotten.
+    Trivial,
+    /// Each base and member is relocated.
+    MemberWise,
+    /// Move-constructed into the new object; the source is destroyed.
+    MoveAndDestroy,
+    /// The user-defined relocation constructor runs.
+    UserDefined,
+    /// The type is pinned: its relocation constructor is deleted, or a
+    /// subobject's is.
+    Deleted,
+  };
+  /// \p Pinned, when given, is set to the declaration responsible for a
+  /// Deleted result: a deleted `operator rel`, or the member or base whose
+  /// type is pinned.
+  SafeCxxRelocation getSafeCxxRelocation(QualType T,
+                                         const Decl **Pinned = nullptr);
+
   /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
   /// requested (ParenExpr::isSafeCxxCpy).
   ExprResult BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E);

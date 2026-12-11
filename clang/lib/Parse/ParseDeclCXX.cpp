@@ -3165,6 +3165,13 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
   while (true) {
     InClassInitStyle HasInClassInit = ICIS_NoInit;
     bool HasStaticInitializer = false;
+    // Safe C++: '= trivial' on a destructor or relocation constructor.
+    SourceLocation SafeCxxTrivialLoc;
+    if (DeclaratorInfo.isDeclarationOfFunction() && Tok.is(tok::equal) &&
+        isSafeCxxKeyword(NextToken(), Ident_trivial)) {
+      ConsumeToken();
+      SafeCxxTrivialLoc = ConsumeToken();
+    }
     if (Tok.isOneOf(tok::equal, tok::l_brace) && PureSpecLoc.isInvalid()) {
       // DRXXXX: Anonymous bit-fields cannot have a brace-or-equal-initializer.
       if (BitfieldSize.isUsable() && !DeclaratorInfo.hasName()) {
@@ -3240,6 +3247,8 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
     if (PureSpecLoc.isValid() && VS.getAbstractLoc().isValid()) {
       Diag(PureSpecLoc, diag::err_duplicate_virt_specifier) << "abstract";
     }
+    if (ThisDecl && SafeCxxTrivialLoc.isValid())
+      Actions.SetSafeCxxTrivial(ThisDecl, SafeCxxTrivialLoc);
     if (ThisDecl && PureSpecLoc.isValid())
       Actions.ActOnPureSpecifier(ThisDecl, PureSpecLoc);
     else if (ThisDecl && VS.getAbstractLoc().isValid())

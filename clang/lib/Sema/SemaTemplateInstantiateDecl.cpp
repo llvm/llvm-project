@@ -3784,6 +3784,13 @@ Decl *TemplateDeclInstantiator::VisitCXXMethodDecl(
   if (D->isDeletedAsWritten())
     SemaRef.SetDeclDeleted(Method, Method->getLocation(),
                            D->getDeletedMessage());
+  // Safe C++: '= trivial' and a defaulted relocation constructor.
+  if (const auto *SD = D->getAttr<SafeCxxSpecialDefinitionAttr>()) {
+    if (SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial)
+      SemaRef.SetSafeCxxTrivial(Method, SD->getLocation());
+    else
+      SemaRef.SetDeclDefaulted(Method, SD->getLocation());
+  }
 
   // If this is an explicit specialization, mark the implicitly-instantiated
   // template specialization as being an explicit specialization too.

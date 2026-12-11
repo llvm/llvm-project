@@ -2599,6 +2599,15 @@ bool Parser::ParseUnqualifiedIdOperator(CXXScopeSpec &SS, bool EnteringContext,
       break;
     }
 
+    case tok::identifier:
+      // Safe C++ relocation constructor: 'operator' 'rel' '('. Otherwise the
+      // identifier names the type of a conversion function.
+      if (isSafeCxxKeyword(Tok, Ident_rel) && NextToken().is(tok::l_paren)) {
+        SymbolLocations[SymbolIdx++] = ConsumeToken();
+        Op = OO_Rel;
+      }
+      break;
+
     default:
       break;
   }
