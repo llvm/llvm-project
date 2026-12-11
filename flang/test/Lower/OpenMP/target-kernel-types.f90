@@ -52,6 +52,12 @@ subroutine generic(n)
   end do
   !$omp end parallel
   !$omp end target teams
+
+  ! CHECK: omp.target kernel_type(generic)
+  !$omp target teams loop
+  do i = 1, n
+    call foo()
+  end do
 end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -180,19 +186,19 @@ end subroutine
 subroutine target_teams_loop(n)
   implicit none
   integer, intent(in) :: n
-  integer :: i
+  integer :: i, x
 
   ! CHECK: omp.target kernel_type(spmd_no_loop)
   !$omp target teams loop
   do i = 1, n
-    call foo()
+    x = i
   end do
 
   ! CHECK: omp.target kernel_type(spmd_no_loop)
   !$omp target
   !$omp teams loop
   do i = 1, n
-    call foo()
+    x = i
   end do
   !$omp end target
 
@@ -208,7 +214,7 @@ subroutine target_teams_loop(n)
   !$omp teams
   !$omp loop
   do i = 1, n
-    call foo()
+    x = i
   end do
   !$omp end teams
   !$omp end target
