@@ -348,9 +348,9 @@ struct SoftmaxShardingInterface
       return Sharding::get(sharding.getGridAttr(), splitAxes);
     };
     auto operands =
-        llvm::map_to_vector(operandShardings, clearNormalizationSplit);
+        llvm::map_to_vector<2>(operandShardings, clearNormalizationSplit);
     auto results =
-        llvm::map_to_vector(resultShardings, clearNormalizationSplit);
+        llvm::map_to_vector<1>(resultShardings, clearNormalizationSplit);
     FailureOr<shard::ShardingOption> option =
         shard::detail::defaultGetShardingOption(op, operands, results);
     if (failed(option))
