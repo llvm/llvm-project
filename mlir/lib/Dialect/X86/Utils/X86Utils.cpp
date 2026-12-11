@@ -336,10 +336,15 @@ SmallVector<Value> createTileZeros(OpBuilder &builder, Location loc,
 
 void replaceContractResult(RewriterBase &rewriter, Location loc,
                            vector::ContractionOp contractOp, Value value) {
-  Value result = contractionUsersAfterYield(contractOp.getResult());
-  if (auto vecType = dyn_cast<VectorType>(result.getType()))
+  replaceContractResult(
+      rewriter, loc, contractionUsersAfterYield(contractOp.getResult()), value);
+}
+
+void replaceContractResult(RewriterBase &rewriter, Location loc,
+                           Value resultChainEnd, Value value) {
+  if (auto vecType = dyn_cast<VectorType>(resultChainEnd.getType()))
     value = vector::ShapeCastOp::create(rewriter, loc, vecType, value);
-  rewriter.replaceAllUsesWith(result, value);
+  rewriter.replaceAllUsesWith(resultChainEnd, value);
 }
 
 // This function walks backward from a value to locate its originating

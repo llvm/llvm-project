@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
@@ -24,6 +25,17 @@ using namespace mlir::vector;
 using namespace mlir::x86;
 
 namespace {
+// Supported layouts of the A and B contraction operands, named after the
+// table above VectorContractToACEOuterProduct.
+enum class OperandLayout {
+  Unsupported,
+  AVnniTrans_BVnni,
+  AFlat_BFlat,
+  AFlatTrans_BFlat,
+  AFlat_BFlatTrans,
+  AFlatTrans_BFlatTrans,
+};
+
 // Returns the write of a contraction result if it stores the whole 16x16 tile
 // to a memref with unit-stride rows, so tile rows can be stored to it directly.
 static Operation *getDirectResultWrite(vector::ContractionOp op) {
@@ -39,6 +51,39 @@ static Operation *getDirectResultWrite(vector::ContractionOp op) {
   return write;
 }
 
+// Returns true if `operand` is read from `buffer` at constant indices that are
+// zero except `offset` on the memref dim of vector dim `vecDim`.
+static bool isReadAtTileOffset(Value operand, Value buffer, unsigned vecDim,
+                               int64_t offset) {
+  Operation *defOp = operand.getDefiningOp();
+  Value base;
+  ValueRange indices;
+  if (auto read = dyn_cast_if_present<vector::TransferReadOp>(defOp)) {
+    if (!read.getPermutationMap().isMinorIdentity())
+      return false;
+    base = read.getBase();
+    indices = read.getIndices();
+  } else if (auto load = dyn_cast_if_present<vector::LoadOp>(defOp)) {
+    base = load.getBase();
+    indices = load.getIndices();
+  } else {
+    return false;
+  }
+
+  // Rank-reducing reads drop leading memref dims.
+  int64_t vecRank = cast<VectorType>(operand.getType()).getRank();
+  int64_t tileDim = indices.size() - vecRank + vecDim;
+  if (base != buffer || tileDim < 0)
+    return false;
+
+  for (auto [dim, index] : llvm::enumerate(indices)) {
+    std::optional<int64_t> cst = getConstantIntValue(index);
+    if (!cst || *cst != (static_cast<int64_t>(dim) == tileDim ? offset : 0))
+      return false;
+  }
+  return true;
+}
+
 // Checks that a contraction reads from the expected buffers, has a single
 // result chain and operates on 16x16 tiles whose only other dim is `kDim`.
 static LogicalResult validateContractOp(vector::ContractionOp contractOp,
@@ -51,15 +96,58 @@ static LogicalResult validateContractOp(vector::ContractionOp contractOp,
   return validateContractTiles(contractOp, kDim);
 }
 
-// Loads the lane-group masks @mask_1..@mask_3 as vector<16xi32>; mask_m is 1 in
-// lanes [4m, 4m+3]. transposeShuffle uses them to place rows into lane groups.
+// Returns the names of the private constant globals holding the lane-group
+// masks, where mask m (1..3) is 1 in lanes [4m, 4m+3]. Identical existing
+// globals are reused; otherwise a new global gets a unique name.
+static SmallVector<StringAttr> getOrCreateMaskGlobals(RewriterBase &rewriter,
+                                                      Operation *op,
+                                                      MemRefType memrefTy) {
+  auto module = op->getParentOfType<ModuleOp>();
+  auto tensorTy = RankedTensorType::get({16}, rewriter.getI32Type());
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPointToStart(module.getBody());
+
+  SmallVector<StringAttr> names;
+  for (int m = 1; m <= 3; m++) {
+    SmallVector<int32_t> values(16, 0);
+    std::fill_n(values.begin() + 4 * m, 4, 1);
+    auto initValue =
+        DenseIntElementsAttr::get(tensorTy, ArrayRef<int32_t>(values));
+
+    std::string base = "mask_" + std::to_string(m);
+    std::string name = base;
+    unsigned suffix = 0;
+    memref::GlobalOp global;
+    while (Operation *symbol = module.lookupSymbol(name)) {
+      auto existing = dyn_cast<memref::GlobalOp>(symbol);
+      if (existing && existing.getConstant() &&
+          existing.getType() == memrefTy &&
+          existing.getInitialValueAttr() == initValue) {
+        global = existing;
+        break;
+      }
+      name = base + "_" + std::to_string(suffix++);
+    }
+
+    if (!global)
+      global = memref::GlobalOp::create(
+          rewriter, op->getLoc(), name, rewriter.getStringAttr("private"),
+          memrefTy, initValue, /*constant=*/true, IntegerAttr());
+    names.push_back(global.getSymNameAttr());
+  }
+  return names;
+}
+
+// Loads the lane-group masks from the `names` globals as vector<16xi32>.
+// transposeShuffle uses them to place rows into lane groups.
 static SmallVector<Value> loadMasks(OpBuilder &rewriter, Location loc,
-                                    MemRefType memrefTy) {
+                                    MemRefType memrefTy,
+                                    ArrayRef<StringAttr> names) {
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
   auto vecTy = VectorType::get({16}, rewriter.getI32Type());
 
   SmallVector<Value> masks;
-  for (StringRef name : {"mask_1", "mask_2", "mask_3"}) {
+  for (StringAttr name : names) {
     Value global = memref::GetGlobalOp::create(rewriter, loc, memrefTy, name);
     masks.push_back(
         vector::LoadOp::create(rewriter, loc, vecTy, global, ValueRange{c0}));
@@ -114,6 +202,36 @@ static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
 //       : vector<32xbf16>, vector<32xbf16>
 //   ... (%k1, %k2, %k3)
 // ```
+// Returns the type of an i32 view of `type` whose elements each pack
+// `blockingFactor` elements of the innermost dim, keeping its static layout.
+// The view is built from the aligned pointer, so the layout must be static.
+static FailureOr<MemRefType> getI32ViewType(MemRefType type,
+                                            int64_t blockingFactor) {
+  SmallVector<int64_t> strides;
+  int64_t offset;
+  if (!type.hasStaticShape() ||
+      failed(type.getStridesAndOffset(strides, offset)) ||
+      ShapedType::isDynamic(offset) || offset % blockingFactor != 0 ||
+      strides.back() != 1 || type.getShape().back() % blockingFactor != 0 ||
+      llvm::any_of(ArrayRef<int64_t>(strides).drop_back(), [&](int64_t s) {
+        return ShapedType::isDynamic(s) || s % blockingFactor != 0;
+      }))
+    return failure();
+
+  SmallVector<int64_t> shape(type.getShape());
+  shape.back() /= blockingFactor;
+  Type i32Ty = IntegerType::get(type.getContext(), 32);
+  if (type.getLayout().isIdentity())
+    return MemRefType::get(shape, i32Ty);
+
+  for (int64_t &stride : MutableArrayRef<int64_t>(strides).drop_back())
+    stride /= blockingFactor;
+  return MemRefType::get(shape, i32Ty,
+                         StridedLayoutAttr::get(type.getContext(),
+                                                offset / blockingFactor,
+                                                strides));
+}
+
 static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                            Value matrix, Type ipType,
                                            Value mask1, Value mask2,
@@ -122,7 +240,6 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
   SmallVector<Value> transposedValue;
 
   auto subview = matrix.getDefiningOp<memref::SubViewOp>();
-  ValueRange offsets = subview.getOffsets();
   Value source = subview.getSource();
   Type llvmPtrType = LLVM::LLVMPointerType::get(rewriter.getContext());
 
@@ -130,16 +247,16 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
   auto castOp =
       UnrealizedConversionCastOp::create(rewriter, loc, llvmPtrType, source);
 
-  SmallVector<int64_t> newShape(cast<MemRefType>(source.getType()).getShape());
-  newShape.back() /= blockingFactor;
-  auto targetMemRefType = MemRefType::get(newShape, rewriter.getI32Type());
+  MemRefType targetMemRefType =
+      *getI32ViewType(cast<MemRefType>(source.getType()), blockingFactor);
 
   Value i32Matrix =
       UnrealizedConversionCastOp::create(rewriter, loc, targetMemRefType,
                                          ValueRange{castOp.getResult(0)})
           .getResult(0);
 
-  SmallVector<Value> loadOffsets(offsets.begin(), offsets.end());
+  SmallVector<Value> loadOffsets =
+      getValueOrCreateConstantIndexOp(rewriter, loc, subview.getMixedOffsets());
   size_t rowDim = loadOffsets.size() - 2;
   Value c1 = arith::ConstantIndexOp::create(rewriter, loc, 1);
   auto vecTy = VectorType::get({16}, rewriter.getI32Type());
@@ -293,8 +410,9 @@ static void createStridedPrefetch(bool isStrided, bool leastOffset,
 
 // Packs K rows `kOffset..` of a flat row-major [K, cols] operand into per-tile
 // VNNI vectors. Full 32 (bf16) / 64 (i8/f8) column chunks use lane-local
-// interleaves that permute columns, except the group 4 i8/f8 path, which keeps
-// natural order; see the writeback fix-up.
+// interleaves that permute columns, unless `naturalColumnOrder` is set for
+// i8/f8, which packs the K rows as (0, 2, 1, 3) across the whole chunk instead;
+// see the writeback fix-up.
 //
 // For example, one 32-column chunk of a bf16 B (two K rows per K step):
 // ```
@@ -313,7 +431,7 @@ static void createStridedPrefetch(bool isStrided, bool leastOffset,
 static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                                       Value matrix, Type ipType,
                                       int64_t upperBound, int64_t kOffset,
-                                      int group) {
+                                      bool naturalColumnOrder) {
   int loopStep = 32;
   if (!ipType.isBF16()) {
     kOffset = kOffset * 2;
@@ -409,7 +527,7 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
           leastOffset ? colIdx : kRowIdx3, rewriter, loc, matrix, loadOffsets);
 
       auto vecTy = VectorType::get({64}, ipType);
-      if (group == 4) {
+      if (naturalColumnOrder) {
         const int64_t rowsLo[] = {
             0,  64, 1,  65, 2,  66, 3,  67, 4,  68, 5,  69, 6,  70, 7,  71,
             8,  72, 9,  73, 10, 74, 11, 75, 12, 76, 13, 77, 14, 78, 15, 79,
@@ -523,8 +641,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
           vector::LoadOp::create(rewriter, loc, vecTy16, matrix, loadOffsets));
     }
 
-    // Group 4 packs the K rows as (0, 2, 1, 3); keep the same order here.
-    if (group == 4)
+    // Keep the K row order of the full chunks.
+    if (naturalColumnOrder)
       std::swap(kRows[1], kRows[2]);
 
     Value p01 = vector::ShuffleOp::create(rewriter, loc, vecTy32, kRows[0],
@@ -586,87 +704,87 @@ static Value createTileMulOutProdOp(OpBuilder &rewriter, Location loc,
   llvm_unreachable("Unsupported input type");
 }
 
-// Builds the reduction loop that replaces `innerLoop`, re-creating the A/B
-// subviews for the new induction variables and emitting the ACE outer
-// products for every 16x16 accumulator tile.
-static scf::ForOp createLoops(OpBuilder &rewriter, Location loc,
-                              Value lowerBound, Value upperBound, Value step,
-                              ValueRange loopItrArgs, Type ipType,
-                              Operation *vectorOpLhs, Operation *vectorOpRhs,
-                              vector::ContractionOp contractOp,
-                              scf::ForOp outerLoop, scf::ForOp innerLoop,
-                              Value ivOuterLoop, Value mask1, Value mask2,
-                              Value mask3, int group, unsigned blockingFactor,
-                              unsigned M, unsigned N) {
+// Packs A and B as needed by `layout` and emits the ACE outer products of every
+// 16x16 accumulator tile and K step. Returns the updated tiles.
+static SmallVector<Value>
+emitOuterProducts(OpBuilder &rewriter, Location loc, Value matA, Value matB,
+                  ValueRange tiles, Type ipType, Value mask1, Value mask2,
+                  Value mask3, OperandLayout layout, unsigned blockingFactor,
+                  unsigned M, unsigned N) {
+  unsigned numRows = M / 16;
+  unsigned numCols = N / 16;
 
-  auto newLoop = scf::ForOp::create(
-      rewriter, loc, lowerBound, upperBound, step, loopItrArgs,
-      [&](OpBuilder &rewriterNewInnerLoop, Location locNewInnerLoop,
-          Value ivNewInnerLoop, ValueRange iterArgsNewInnerLoop) {
-        Value matA = cloneOperandSource(rewriterNewInnerLoop, vectorOpLhs,
-                                        contractOp.getLhs(), outerLoop,
-                                        ivOuterLoop, innerLoop, ivNewInnerLoop);
-        Value matB = cloneOperandSource(rewriterNewInnerLoop, vectorOpRhs,
-                                        contractOp.getRhs(), outerLoop,
-                                        ivOuterLoop, innerLoop, ivNewInnerLoop);
-        unsigned numRows = M / 16;
-        unsigned numCols = N / 16;
+  // Operand vectors are indexed per 16-row/col tile; transposeShuffle
+  // returns 4 K-steps per tile (tile * 4 + kStep).
+  SmallVector<Value> matAValue, matBValue;
+  switch (layout) {
+  case OperandLayout::AVnniTrans_BVnni:
+    matAValue = loadData(rewriter, loc, matA, ipType, M);
+    matBValue = loadData(rewriter, loc, matB, ipType, N);
+    break;
+  case OperandLayout::AFlatTrans_BFlat:
+    matAValue = vnniShuffle(rewriter, loc, matA, ipType, M, 0,
+                            /*naturalColumnOrder=*/true);
+    matBValue = vnniShuffle(rewriter, loc, matB, ipType, N, 0,
+                            /*naturalColumnOrder=*/true);
+    break;
+  case OperandLayout::AFlat_BFlat:
+    matAValue = transposeShuffle(rewriter, loc, matA, ipType, mask1, mask2,
+                                 mask3, M, blockingFactor);
+    break;
+  case OperandLayout::AFlat_BFlatTrans:
+    matAValue = transposeShuffle(rewriter, loc, matA, ipType, mask1, mask2,
+                                 mask3, M, blockingFactor);
+    matBValue = transposeShuffle(rewriter, loc, matB, ipType, mask1, mask2,
+                                 mask3, N, blockingFactor);
+    break;
+  case OperandLayout::AFlatTrans_BFlatTrans:
+    matBValue = transposeShuffle(rewriter, loc, matB, ipType, mask1, mask2,
+                                 mask3, N, blockingFactor);
+    break;
+  case OperandLayout::Unsupported:
+    llvm_unreachable("Unsupported operand layout");
+  }
 
-        // Operand vectors are indexed per 16-row/col tile; transposeShuffle
-        // returns 4 K-steps per tile (tile * 4 + kStep).
-        SmallVector<Value> matAValue, matBValue;
-        if (group == 1) {
-          matAValue = loadData(rewriter, loc, matA, ipType, M);
-          matBValue = loadData(rewriter, loc, matB, ipType, N);
-        }
-        if (group == 4) {
-          matAValue = vnniShuffle(rewriter, loc, matA, ipType, M, 0, group);
-          matBValue = vnniShuffle(rewriter, loc, matB, ipType, N, 0, group);
-        }
-        if (group == 3 || group == 5)
-          matAValue = transposeShuffle(rewriter, loc, matA, ipType, mask1,
-                                       mask2, mask3, M, blockingFactor);
-        if (group == 5 || group == 6)
-          matBValue = transposeShuffle(rewriter, loc, matB, ipType, mask1,
-                                       mask2, mask3, N, blockingFactor);
+  // A (or B) packed per K step with vnniShuffle.
+  bool packAPerKStep = layout == OperandLayout::AFlatTrans_BFlatTrans;
+  bool packBPerKStep = layout == OperandLayout::AFlat_BFlat;
+  int numKSteps = (layout == OperandLayout::AVnniTrans_BVnni ||
+                   layout == OperandLayout::AFlatTrans_BFlat)
+                      ? 1
+                      : 4;
+  SmallVector<Value> ops(tiles);
 
-        int numKSteps = (group == 1 || group == 4) ? 1 : 4;
-        SmallVector<Value> ops(iterArgsNewInnerLoop.begin(),
-                               iterArgsNewInnerLoop.end());
+  for (int kStep = 0; kStep < numKSteps; kStep++) {
+    SmallVector<Value> aStep, bStep;
+    if (packBPerKStep)
+      bStep = vnniShuffle(rewriter, loc, matB, ipType, N, 2 * kStep,
+                          /*naturalColumnOrder=*/false);
+    if (packAPerKStep)
+      aStep = vnniShuffle(rewriter, loc, matA, ipType, M, 2 * kStep,
+                          /*naturalColumnOrder=*/false);
 
-        for (int kStep = 0; kStep < numKSteps; kStep++) {
-          SmallVector<Value> aStep, bStep;
-          if (group == 3)
-            bStep =
-                vnniShuffle(rewriter, loc, matB, ipType, N, 2 * kStep, group);
-          if (group == 6)
-            aStep =
-                vnniShuffle(rewriter, loc, matA, ipType, M, 2 * kStep, group);
+    for (unsigned i = 0; i < numRows; i++) {
+      for (unsigned j = 0; j < numCols; j++) {
+        Value lhs = !aStep.empty()   ? aStep[i]
+                    : numKSteps == 1 ? matAValue[i]
+                                     : matAValue[i * 4 + kStep];
+        Value rhs = !bStep.empty()   ? bStep[j]
+                    : numKSteps == 1 ? matBValue[j]
+                                     : matBValue[j * 4 + kStep];
+        unsigned k = i * numCols + j;
+        ops[k] = createTileMulOutProdOp(rewriter, loc, ipType, lhs, rhs, ops[k],
+                                        i, j);
+      }
+    }
+  }
 
-          for (unsigned i = 0; i < numRows; i++) {
-            for (unsigned j = 0; j < numCols; j++) {
-              Value lhs = !aStep.empty()   ? aStep[i]
-                          : numKSteps == 1 ? matAValue[i]
-                                           : matAValue[i * 4 + kStep];
-              Value rhs = !bStep.empty()   ? bStep[j]
-                          : numKSteps == 1 ? matBValue[j]
-                                           : matBValue[j * 4 + kStep];
-              unsigned k = i * numCols + j;
-              ops[k] = createTileMulOutProdOp(rewriter, loc, ipType, lhs, rhs,
-                                              ops[k], i, j);
-            }
-          }
-        }
-
-        scf::YieldOp::create(rewriterNewInnerLoop, locNewInnerLoop, ops);
-      });
-
-  return newLoop;
+  return ops;
 }
 
-// Classifies the operand layouts of the contraction into the cases listed in
-// the table above VectorContractToACEOuterProduct. Returns 0 if unsupported.
-static int caseValue(vector::ContractionOp contractOp) {
+// Classifies the operand layouts of the contraction into the layouts listed in
+// the table above VectorContractToACEOuterProduct.
+static OperandLayout getOperandLayout(vector::ContractionOp contractOp) {
   auto isVnniDim = [](int64_t dim) { return dim == 2 || dim == 4; };
   bool isLhsVnni = isVnniDim(contractOp.getLhsType().getShape().back());
   bool isRhsVnni = isVnniDim(contractOp.getRhsType().getShape().back());
@@ -683,38 +801,41 @@ static int caseValue(vector::ContractionOp contractOp) {
   bool isRhsTransposed =
       resAcc[resAcc.size() - 1] != resB[resB.size() - (isRhsVnni ? 2 : 1)];
 
-  // Case 1:
   if (isLhsVnni && isRhsVnni)
-    return (isLhsTransposed && !isRhsTransposed) ? 1 : 0;
+    return (isLhsTransposed && !isRhsTransposed)
+               ? OperandLayout::AVnniTrans_BVnni
+               : OperandLayout::Unsupported;
 
   if (isLhsVnni || isRhsVnni)
-    return 0;
+    return OperandLayout::Unsupported;
 
-  // Cases 3-6: flat A and B.
   if (!isLhsTransposed)
-    return isRhsTransposed ? 5 : 3;
-  return isRhsTransposed ? 6 : 4;
+    return isRhsTransposed ? OperandLayout::AFlat_BFlatTrans
+                           : OperandLayout::AFlat_BFlat;
+  return isRhsTransposed ? OperandLayout::AFlatTrans_BFlatTrans
+                         : OperandLayout::AFlatTrans_BFlat;
 }
 
 // Implements the ACE tiled outer-product for a sequence of register-blocked
 // vector.contracts (one per 16x16 accumulator tile) inside at most two
 // reduction loops. The M x N accumulator block must be a multiple of 32 in
-// both dims and K per contraction must be one VNNI group (cases 1/4) or four
-// VNNI groups (cases 3/5/6); VNNI is 2 for bf16 and 4 for i8/f8.
+// both dims and K per contraction must be one VNNI group (AVnniTrans_BVnni,
+// AFlatTrans_BFlat) or four VNNI groups (the other layouts); VNNI is 2 for
+// bf16 and 4 for i8/f8.
 //
 // Supported operand layouts:
-// ------------------------------------------------
-// Case |  A                    |  B
-// -----|-----------------------|------------------
-// 1    |  VNNI, transposed     |  VNNI
-// 2    |  flat                 |  VNNI (TODO)
-// 3    |  flat                 |  flat
-// 4    |  flat, transposed     |  flat
-// 5    |  flat                 |  flat, transposed
-// 6    |  flat, transposed     |  flat, transposed
-// ------------------------------------------------
+// --------------------------------------------------------------
+// Layout                 |  A                    |  B
+// -----------------------|-----------------------|--------------
+// AVnniTrans_BVnni       |  VNNI, transposed     |  VNNI
+// AFlat_BVnni (TODO)     |  flat                 |  VNNI
+// AFlat_BFlat            |  flat                 |  flat
+// AFlatTrans_BFlat       |  flat, transposed     |  flat
+// AFlat_BFlatTrans       |  flat                 |  flat, transposed
+// AFlatTrans_BFlatTrans  |  flat, transposed     |  flat, transposed
+// --------------------------------------------------------------
 //
-// For example, case 3 (bf16, M = N = 32, K = 8):
+// For example, AFlat_BFlat (bf16, M = N = 32, K = 8):
 // ```
 //   scf.for %k = ... iter_args(%c0..%c3) {
 //     %a0, %a1 = vector.transfer_read %A : vector<1x16x8xbf16>
@@ -734,35 +855,31 @@ static int caseValue(vector::ContractionOp contractOp) {
 //   }
 //   scf.for %row = 0 to 16 {
 //     - x86.amx.tile_mov_row each tile row, undo the B column permutation
-//       (case 3 and bf16 case 4), add the initial C row unless it is zero and
-//       store into a 16x16 buffer
+//       (AFlat_BFlat and bf16 AFlatTrans_BFlat), add the initial C row unless
+//       it is zero and store into a 16x16 buffer
 //   }
 //   - forward the buffers to the users of the original results
 // ```
 // Zero-initialized tiles without a cross-tile fix-up are instead stored row by
 // row in place of their result writes.
 //
-// The below table outlines the shuffle methods which are invoked for different
-// cases (1, 3-6) on A and B matrices:
-// --------------------------------------------
-// Case |  A                |  B
-// -----|-------------------|------------------
-// 1    |  -                | -
-// 3    |  transposeShuffle |  vnniShuffle
-// 4    |  vnniShuffle      |  vnniShuffle
-// 5    |  transposeShuffle |  transposeShuffle
-// 6    |  vnniShuffle      |  transposeShuffle
-// --------------------------------------------
-struct VectorContractToACEOuterProduct
-    : public OpRewritePattern<vector::ContractionOp> {
-  using OpRewritePattern<vector::ContractionOp>::OpRewritePattern;
+// The below table outlines the shuffle methods which are invoked for each
+// layout on A and B matrices:
+// --------------------------------------------------------------
+// Layout                 |  A                |  B
+// -----------------------|-------------------|------------------
+// AVnniTrans_BVnni       |  -                |  -
+// AFlat_BFlat            |  transposeShuffle |  vnniShuffle
+// AFlatTrans_BFlat       |  vnniShuffle      |  vnniShuffle
+// AFlat_BFlatTrans       |  transposeShuffle |  transposeShuffle
+// AFlatTrans_BFlatTrans  |  vnniShuffle      |  transposeShuffle
+// --------------------------------------------------------------
+struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
+  using Base::Base;
 
-  LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
-                                PatternRewriter &rewriter) const override {
-
-    if (contractOp.getKind() != vector::CombiningKind::ADD)
-      return rewriter.notifyMatchFailure(contractOp,
-                                         "Expects add combining kind.");
+  LogicalResult
+  matchAndRewriteAddContractOp(vector::ContractionOp contractOp,
+                               PatternRewriter &rewriter) const override {
 
     Type ipType = contractOp.getLhsType().getElementType();
     bool isF8 = ipType.isF8E5M2() || ipType.isF8E4M3FN();
@@ -779,8 +896,8 @@ struct VectorContractToACEOuterProduct
         isInVnniLayout(contractOp.getOperation(),
                        contractOp.getIndexingMapsArray(), blockingFactor);
 
-    int group = caseValue(contractOp);
-    if (group == 0)
+    OperandLayout layout = getOperandLayout(contractOp);
+    if (layout == OperandLayout::Unsupported)
       return rewriter.notifyMatchFailure(contractOp,
                                          "Unsupported operand layout.");
 
@@ -822,10 +939,11 @@ struct VectorContractToACEOuterProduct
       return rewriter.notifyMatchFailure(
           contractOp, "The accumulator read is in different block.");
 
-    // K extent of each contraction: one VNNI group for cases 1/4, four for
-    // the flat-K cases.
-    unsigned kDim =
-        (group == 1 || group == 4) ? blockingFactor : 4 * blockingFactor;
+    // K extent of each contraction: one VNNI group when K is already blocked,
+    // four for the flat-K layouts.
+    bool singleKStep = layout == OperandLayout::AVnniTrans_BVnni ||
+                       layout == OperandLayout::AFlatTrans_BFlat;
+    unsigned kDim = singleKStep ? blockingFactor : 4 * blockingFactor;
 
     SmallVector<int64_t> iterationBounds;
     contractOp.getIterationBounds(iterationBounds);
@@ -864,11 +982,32 @@ struct VectorContractToACEOuterProduct
       return rewriter.notifyMatchFailure(contractOp,
                                          "The RHS src is not a MemRef type.");
 
-    Operation *vectorOpLhs = srcBuffLhs.getDefiningOp();
-    Operation *vectorOpRhs = srcBuffRhs.getDefiningOp();
-    if (!vectorOpLhs || !vectorOpRhs)
-      return rewriter.notifyMatchFailure(
-          contractOp, "The LHS/RHS src should be defined inside the loop.");
+    // transposeShuffle reads the subview's source directly, viewed as i32.
+    bool transposeA = layout == OperandLayout::AFlat_BFlat ||
+                      layout == OperandLayout::AFlat_BFlatTrans;
+    bool transposeB = layout == OperandLayout::AFlat_BFlatTrans ||
+                      layout == OperandLayout::AFlatTrans_BFlatTrans;
+    for (auto [transpose, srcBuff] : {std::pair(transposeA, srcBuffLhs),
+                                      std::pair(transposeB, srcBuffRhs)}) {
+      if (!transpose)
+        continue;
+      auto subview = srcBuff.getDefiningOp<memref::SubViewOp>();
+      if (!subview)
+        return rewriter.notifyMatchFailure(
+            contractOp, "The flat A/B src should be a memref.subview.");
+      MemRefType sourceTy = subview.getSourceType();
+      if (!sourceTy.hasStaticShape())
+        return rewriter.notifyMatchFailure(contractOp,
+                                           "Dynamic shapes are not supported.");
+      if (failed(getI32ViewType(sourceTy, blockingFactor)))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The A/B source should have a static layout with "
+                        "unit innermost stride, and other strides, offset and "
+                        "innermost dim divisible by the VNNI factor.");
+      if (!llvm::all_of(subview.getMixedStrides(), isOneInteger))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The A/B subview should have unit strides.");
+    }
 
     // Collect all the contractions of the reduction loop body.
     SmallVector<vector::ContractionOp> ops;
@@ -953,6 +1092,53 @@ struct VectorContractToACEOuterProduct
             contractOp, "The accumulator buffer should be an MxN memref.");
     }
 
+    // The A/B packing and the writeback address the tiles by their grid
+    // position, so tile (i, j) must read A rows and B columns at 16 * i and
+    // 16 * j, and C at (16 * i, 16 * j) of the MxN buffer.
+    for (auto [k, op] : llvm::enumerate(ops)) {
+      unsigned tileRow = k / rhsTiles.size();
+      unsigned tileCol = k % rhsTiles.size();
+      SmallVector<AffineMap> maps = op.getIndexingMapsArray();
+      ArrayRef<AffineExpr> accExprs = maps[2].getResults();
+      std::optional<unsigned> lhsMDim =
+          maps[0].getResultPosition(accExprs.end()[-2]);
+      std::optional<unsigned> rhsNDim =
+          maps[1].getResultPosition(accExprs.back());
+      if (!lhsMDim || !rhsNDim ||
+          !isReadAtTileOffset(op.getLhs(), srcBuffLhs, *lhsMDim,
+                              16 * tileRow) ||
+          !isReadAtTileOffset(op.getRhs(), srcBuffRhs, *rhsNDim, 16 * tileCol))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The A/B reads should be at constant offsets that "
+                        "match the tile grid.");
+
+      if (isAccZeroVectorConstant)
+        continue;
+
+      Operation *accRead = traceToVectorReadLikeParentOperation(op.getAcc());
+      auto access = getTileAccess(accRead);
+      if (!access || access->first != srcBuffAcc)
+        return rewriter.notifyMatchFailure(
+            contractOp, "The accumulators should be 16x16 tiles of the same "
+                        "MxN buffer.");
+
+      ArrayRef<Value> indices = access->second;
+      auto sameIndex = [](Value a, Value b) {
+        std::optional<int64_t> cstA = getConstantIntValue(a);
+        return a == b || (cstA && cstA == getConstantIntValue(b));
+      };
+      if (indices.size() != indicesAcc.size() ||
+          !llvm::all_of_zip(indices.drop_back(2),
+                            ArrayRef<Value>(indicesAcc).drop_back(2),
+                            sameIndex) ||
+          getConstantIntValue(indices.end()[-2]) !=
+              static_cast<int64_t>(16 * tileRow) ||
+          getConstantIntValue(indices.back()) !=
+              static_cast<int64_t>(16 * tileCol))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The accumulator reads should match the tile grid.");
+    }
+
     if (!isVnni) {
       SmallVector<vector::ContractionOp> checkOps(ops.begin(), ops.end());
       unsigned pairCount = 0;
@@ -976,7 +1162,81 @@ struct VectorContractToACEOuterProduct
     scf::ForOp innerLoop = loopLists[0];
     // With a single reduction loop the write back is placed after it.
     scf::ForOp outerLoop = loopLists.back();
-    scf::ForOp newLoop;
+
+    // The loop bodies are moved into new loops that carry the tiles instead,
+    // so the loops may only carry the accumulators of the contractions.
+    auto isContractAcc = [&](BlockArgument arg) {
+      if (!arg.hasOneUse())
+        return false;
+      auto contract =
+          dyn_cast<vector::ContractionOp>(arg.use_begin()->getOwner());
+      return contract && contract.getAcc() == arg &&
+             llvm::is_contained(ops, contract);
+    };
+    auto isYielded = [](Value value, scf::ForOp loop) {
+      return value.hasOneUse() &&
+             *value.user_begin() == loop.getBody()->getTerminator();
+    };
+    if (innerLoop.getNumRegionIterArgs() != ops.size() ||
+        !llvm::all_of(innerLoop.getRegionIterArgs(), isContractAcc) ||
+        !llvm::all_of(ops, [&](vector::ContractionOp op) {
+          return isYielded(op.getResult(), innerLoop);
+        }))
+      return rewriter.notifyMatchFailure(
+          contractOp, "The reduction loops should only carry the "
+                      "accumulators of the contractions.");
+    if (loopLists.size() == 2 &&
+        (outerLoop.getNumRegionIterArgs() != ops.size() ||
+         !llvm::all_of(outerLoop.getRegionIterArgs(),
+                       [&](BlockArgument arg) {
+                         return arg.hasOneUse() &&
+                                arg.use_begin()->getOwner() == innerLoop;
+                       }) ||
+         !llvm::all_of(innerLoop.getResults(), [&](Value result) {
+           return isYielded(result, outerLoop);
+         })))
+      return rewriter.notifyMatchFailure(
+          contractOp, "The reduction loops should only carry the "
+                      "accumulators of the contractions.");
+
+    // AFlat_BFlat and bf16 AFlatTrans_BFlat produce B columns permuted within
+    // each 32 (bf16, tile pairs) or 64 (i8/f8, tile quads) column chunk; undo
+    // it per row.
+    bool permutedB =
+        layout == OperandLayout::AFlat_BFlat ||
+        (layout == OperandLayout::AFlatTrans_BFlat && ipType.isBF16());
+
+    // AFlatTrans_BFlatTrans and bf16 AFlatTrans_BFlat pack A with vnniShuffle,
+    // whose lane-local interleave spreads the M rows of a block of `aGroup`
+    // tiles: tile k, row 4h + q holds block row 4 * aGroup * h + 4k + q. i8/f8
+    // rows past the last full 64-row block are packed in natural order.
+    bool permutedA =
+        layout == OperandLayout::AFlatTrans_BFlatTrans ||
+        (layout == OperandLayout::AFlatTrans_BFlat && ipType.isBF16());
+    unsigned aGroup = ipType.isBF16() ? 2 : 4;
+    unsigned permutedTileRows = permutedA ? (M / (16 * aGroup)) * aGroup : 0;
+
+    // Zero-initialized tiles whose rows need no cross-tile fix-up are stored
+    // row by row in place of each result write.
+    SmallVector<Operation *> directWrites;
+    if (isAccZeroVectorConstant && !permutedB && permutedTileRows == 0) {
+      for (vector::ContractionOp op : ops) {
+        Operation *write = getDirectResultWrite(op);
+        if (!write) {
+          directWrites.clear();
+          break;
+        }
+        directWrites.push_back(write);
+      }
+    }
+
+    // The contractions are erased below, so keep the ends of their result
+    // chains for the write back.
+    SmallVector<Value> resultEnds =
+        llvm::map_to_vector(ops, [](vector::ContractionOp op) {
+          return contractionUsersAfterYield(op.getResult());
+        });
+    Location innerLoc = innerLoop.getLoc();
 
     rewriter.setInsertionPoint(outerLoop);
     // The block-scale registers are only consumed by the f8 MX outer products.
@@ -987,51 +1247,51 @@ struct VectorContractToACEOuterProduct
 
     // Lane-group masks used by transposeShuffle to gather 4 rows per vector.
     SmallVector<Value> mask(3);
-    if (group == 3 || group == 5 || group == 6) {
-      auto module = contractOp->getParentOfType<ModuleOp>();
-      OpBuilder builder(module.getBodyRegion());
-      auto memrefTy = MemRefType::get({16}, builder.getI32Type());
-      auto tensorTy = RankedTensorType::get({16}, builder.getI32Type());
-      for (int m = 1; m <= 3; m++) {
-        std::string name = "mask_" + std::to_string(m);
-        if (module.lookupSymbol(name))
-          continue;
-        SmallVector<int32_t> values(16, 0);
-        std::fill_n(values.begin() + 4 * m, 4, 1);
-        memref::GlobalOp::create(
-            builder, contractOp.getLoc(), name,
-            builder.getStringAttr("private"), memrefTy,
-            DenseIntElementsAttr::get(tensorTy, ArrayRef<int32_t>(values)),
-            /*constant=*/true, IntegerAttr());
-      }
-      mask = loadMasks(rewriter, innerLoop.getLoc(), memrefTy);
+    if (layout == OperandLayout::AFlat_BFlat ||
+        layout == OperandLayout::AFlat_BFlatTrans ||
+        layout == OperandLayout::AFlatTrans_BFlatTrans) {
+      auto memrefTy = MemRefType::get({16}, rewriter.getI32Type());
+      SmallVector<StringAttr> names =
+          getOrCreateMaskGlobals(rewriter, contractOp, memrefTy);
+      mask = loadMasks(rewriter, innerLoc, memrefTy, names);
     }
 
+    // Moves the body of `oldLoop` into a new loop that carries `tiles`. The
+    // old iter_args are replaced by their init values, which are only used by
+    // the contractions (or the inner loop) erased below.
+    auto moveIntoNewLoop = [&](scf::ForOp oldLoop, ValueRange tiles) {
+      auto loop = scf::ForOp::create(
+          rewriter, oldLoop.getLoc(), oldLoop.getLowerBound(),
+          oldLoop.getUpperBound(), oldLoop.getStep(), tiles);
+      SmallVector<Value> argValues{loop.getInductionVar()};
+      llvm::append_range(argValues, oldLoop.getInitArgs());
+      rewriter.mergeBlocks(oldLoop.getBody(), loop.getBody(), argValues);
+      return loop;
+    };
+
+    scf::ForOp newLoop = moveIntoNewLoop(outerLoop, loopItrArgs);
+    scf::ForOp newInnerLoop = newLoop;
     if (loopLists.size() == 2) {
-      // Batch-reduce matmul: rebuild both reduction loops.
-      newLoop = scf::ForOp::create(
-          rewriter, outerLoop.getLoc(), outerLoop.getLowerBound(),
-          outerLoop.getUpperBound(), outerLoop.getStep(), loopItrArgs,
-          [&](OpBuilder &rewriterOuterLoop, Location locOuterLoop,
-              Value ivOuterLoop, ValueRange iterArgsOuterLoop) {
-            auto newInnerLoop = createLoops(
-                rewriter, innerLoop.getLoc(), innerLoop.getLowerBound(),
-                innerLoop.getUpperBound(), innerLoop.getStep(),
-                iterArgsOuterLoop, ipType, vectorOpLhs, vectorOpRhs, contractOp,
-                outerLoop, innerLoop, ivOuterLoop, mask[0], mask[1], mask[2],
-                group, blockingFactor, M, N);
-
-            scf::YieldOp::create(rewriterOuterLoop, locOuterLoop,
-                                 newInnerLoop.getResults());
-          });
-    } else {
-      // Matmul and batch matmul: a single reduction loop.
-      newLoop = createLoops(
-          rewriter, innerLoop.getLoc(), innerLoop.getLowerBound(),
-          innerLoop.getUpperBound(), innerLoop.getStep(), loopItrArgs, ipType,
-          vectorOpLhs, vectorOpRhs, contractOp, nullptr, innerLoop, nullptr,
-          mask[0], mask[1], mask[2], group, blockingFactor, M, N);
+      rewriter.setInsertionPoint(innerLoop);
+      newInnerLoop = moveIntoNewLoop(innerLoop, newLoop.getRegionIterArgs());
+      Operation *outerYield = newLoop.getBody()->getTerminator();
+      rewriter.setInsertionPoint(outerYield);
+      rewriter.replaceOpWithNewOp<scf::YieldOp>(outerYield,
+                                                newInnerLoop.getResults());
+      rewriter.eraseOp(innerLoop);
     }
+
+    // Replace the contractions by the outer products at the end of the body.
+    Operation *innerYield = newInnerLoop.getBody()->getTerminator();
+    rewriter.setInsertionPoint(innerYield);
+    SmallVector<Value> tiles =
+        emitOuterProducts(rewriter, innerLoc, srcBuffLhs, srcBuffRhs,
+                          newInnerLoop.getRegionIterArgs(), ipType, mask[0],
+                          mask[1], mask[2], layout, blockingFactor, M, N);
+    rewriter.replaceOpWithNewOp<scf::YieldOp>(innerYield, tiles);
+    for (vector::ContractionOp op : ops)
+      rewriter.eraseOp(op);
+    rewriter.setInsertionPoint(outerLoop);
 
     // Write back: move each tile row out, add the initial C value (unless it
     // is zero), and either store it directly to the result write or stage it
@@ -1045,9 +1305,6 @@ struct VectorContractToACEOuterProduct
     auto c16 = arith::ConstantIndexOp::create(rewriter, loc, 16);
     auto one = arith::ConstantIndexOp::create(rewriter, loc, 1);
 
-    // Groups 3 and 4 (bf16) produce B columns permuted within each 32 (bf16,
-    // tile pairs) or 64 (i8/f8, tile quads) column chunk; undo it per row.
-    bool permutedB = group == 3 || (group == 4 && ipType.isBF16());
     unsigned numCols = N / 16;
     unsigned fullQuadCols = (numCols / 4) * 4;
     auto rowTy = VectorType::get(16, opType);
@@ -1082,29 +1339,8 @@ struct VectorContractToACEOuterProduct
       r[3] = vector::ShuffleOp::create(rewriter, loc, rowTy, a1, a3, odd);
     };
 
-    // Groups 4 (bf16) and 6 pack A with vnniShuffle, whose lane-local
-    // interleave spreads the M rows of a block of `aGroup` tiles: tile k, row
-    // 4h + q holds block row 4 * aGroup * h + 4k + q. i8/f8 rows past the last
-    // full 64-row block are packed in natural order.
-    bool permutedA = group == 6 || (group == 4 && ipType.isBF16());
-    unsigned aGroup = ipType.isBF16() ? 2 : 4;
-    unsigned permutedTileRows = permutedA ? (M / (16 * aGroup)) * aGroup : 0;
     Value c4 =
         permutedA ? arith::ConstantIndexOp::create(rewriter, loc, 4) : Value();
-
-    // Zero-initialized tiles whose rows need no cross-tile fix-up are stored
-    // row by row in place of each result write.
-    SmallVector<Operation *> directWrites;
-    if (isAccZeroVectorConstant && !permutedB && permutedTileRows == 0) {
-      for (vector::ContractionOp op : ops) {
-        Operation *write = getDirectResultWrite(op);
-        if (!write) {
-          directWrites.clear();
-          break;
-        }
-        directWrites.push_back(write);
-      }
-    }
 
     if (!directWrites.empty()) {
       for (auto [k, write] : llvm::enumerate(directWrites)) {
@@ -1130,6 +1366,7 @@ struct VectorContractToACEOuterProduct
             });
         rewriter.eraseOp(write);
       }
+      rewriter.eraseOp(outerLoop);
       return success();
     }
 
@@ -1179,7 +1416,7 @@ struct VectorContractToACEOuterProduct
         auto vec = vector::TransferReadOp::create(
             rewriter, loc, vectorType, allocas[t], ValueRange{c0, c0}, padding,
             map, inBounds);
-        replaceContractResult(rewriter, loc, ops[t], vec);
+        replaceContractResult(rewriter, loc, resultEnds[t], vec);
       }
     };
 
@@ -1265,6 +1502,7 @@ struct VectorContractToACEOuterProduct
         forwardResults((tileRow + 1 - aGroup) * numCols,
                        (tileRow + 1) * numCols);
     }
+    rewriter.eraseOp(outerLoop);
     return success();
   }
 };

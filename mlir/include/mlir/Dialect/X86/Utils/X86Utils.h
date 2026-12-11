@@ -88,6 +88,11 @@ SmallVector<Value> createTileZeros(OpBuilder &builder, Location loc,
 void replaceContractResult(RewriterBase &rewriter, Location loc,
                            vector::ContractionOp contractOp, Value value);
 
+// Replaces `resultChainEnd`, the end of a contraction result chain, with
+// `value`, reshaped to its vector type.
+void replaceContractResult(RewriterBase &rewriter, Location loc,
+                           Value resultChainEnd, Value value);
+
 // Returns true if two contraction ops form a valid pair for VNNI packing.
 // It verifies that both contractions share the appropriate operand, read from
 // the same source buffer, and use constant indices that differ by 8 or 16.
