@@ -5286,7 +5286,11 @@ bool llvm::isMathLibCallNoop(const CallBase *Call,
       case LibFunc_nexttoward:
       case LibFunc_nexttowardf:
       case LibFunc_nexttowardl: {
-        return ConstantFoldNextToward(Op0, Op1, F->getReturnType()) != nullptr;
+        auto *Res = dyn_cast_or_null<ConstantFP>(
+            ConstantFoldNextToward(Op0, Op1, F->getReturnType()));
+        // A finite argument whose result overflows to infinity is a range
+        // error (C11 7.12.11.3), which may set errno to ERANGE.
+        return Res && !(Op0.isFinite() && Res->getValueAPF().isInfinity());
       }
       default:
         break;
