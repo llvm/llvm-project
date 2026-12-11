@@ -1061,7 +1061,7 @@ protected:
               return;
             }
             DumpValueObject(result.GetOutputStream(), var_sp, valobj_sp,
-                            valobj_sp->GetName().GetCString());
+                            valobj_sp->GetName().str().c_str());
             continue;
           }
         }
