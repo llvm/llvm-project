@@ -37,6 +37,10 @@
     "publish-openvsx": "ovsx publish --baseImagesUrl https://raw.githubusercontent.com/llvm/vscode-mlir/main/",
     "git-clang-format": "git-clang-format"
   },
+  "overrides": {
+    "glob@>=9 <14.0.6": "^14.0.6",
+    "minimatch@>=7 <11.0.1": "^11.0.1"
+  },
   "dependencies": {
     "base64-js": "^1.5.1",
     "chokidar": "3.5.2",
@@ -48,11 +52,11 @@
     "@types/mocha": "^10.0.7",
     "@types/node": "^25.0.3",
     "@types/vscode": "^1.75.0",
-    "@vscode/vsce": "^3.7.1",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.9.2",
     "clang-format": "^1.8.0",
     "ovsx": "^0.10.7",
-    "typescript": "^4.9.5",
-    "vscode-test": "^1.3.0"
+    "typescript": "^4.9.5"
   },
   "repository": {
     "type": "git",
