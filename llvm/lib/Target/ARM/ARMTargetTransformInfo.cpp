@@ -1829,9 +1829,9 @@ ARMTTIImpl::getGatherScatterOpCost(const MemIntrinsicCostAttributes &MICA,
   if (ExtSize != 8 && ExtSize != 16)
     return ScalarCost;
 
-  if (const auto *BC = dyn_cast<BitCastInst>(Ptr))
+  if (const auto *BC = dyn_cast_if_present<BitCastInst>(Ptr))
     Ptr = BC->getOperand(0);
-  if (const auto *GEP = dyn_cast<GetElementPtrInst>(Ptr)) {
+  if (const auto *GEP = dyn_cast_if_present<GetElementPtrInst>(Ptr)) {
     if (GEP->getNumOperands() != 2)
       return ScalarCost;
     unsigned Scale = DL.getTypeAllocSize(GEP->getResultElementType());
