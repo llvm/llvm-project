@@ -75,7 +75,14 @@ void ExecutionContext::operator()(llvm::function_ref<void()> transform,
     depth = state->actionStack->getDepth() + 1;
   ActionActiveStack info{state->actionStack, action, depth};
   state->actionStack = &info;
-  llvm::scope_exit raii([&]() { state->actionStack = info.getParent(); });
+  llvm::scope_exit raii([&]() {
+    state->actionStack = info.getParent();
+    // current action stack is exhausted, reset the state to initial values:
+    if (state->actionStack == nullptr) {
+      state->depthToBreak = std::nullopt;
+      state->rerunControlStack.clear();
+    }
+  });
   Breakpoint *breakpoint = nullptr;
 
   // Invoke the callback here and handles control requests here.
