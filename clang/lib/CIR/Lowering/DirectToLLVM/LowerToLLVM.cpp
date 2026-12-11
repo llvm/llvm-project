@@ -3133,6 +3133,12 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     rewriter.replaceOpWithNewOp<mlir::LLVM::ZeroOp>(
         op, typeConverter->convertType(op.getType()));
     return mlir::success();
+  } else if (mlir::isa<cir::SveTupleType>(op.getType())) {
+    if (!mlir::isa<cir::ZeroAttr>(attr))
+      return op.emitError()
+             << "unsupported constant for SVE tuple type " << op.getType();
+    rewriter.replaceOpWithNewOp<mlir::LLVM::ZeroOp>(op, llvmType);
+    return mlir::success();
   } else if (mlir::isa<cir::PointerType>(op.getType())) {
     // Optimize with dedicated LLVM op for null pointers.
     if (mlir::isa<cir::ConstPtrAttr>(op.getValue())) {
@@ -5071,6 +5077,13 @@ static void prepareTypeConverter(mlir::LLVMTypeConverter &converter,
   converter.addConversion([&](cir::SveCountType type) -> mlir::Type {
     return mlir::LLVM::LLVMTargetExtType::get(type.getContext(),
                                               "aarch64.svcount", {}, {});
+  });
+  converter.addConversion([&](cir::SveTupleType type) -> mlir::Type {
+    mlir::Type vecTy = converter.convertType(type.getVectorType());
+    if (!vecTy)
+      return {};
+    llvm::SmallVector<mlir::Type, 4> members(type.getNumVectors(), vecTy);
+    return mlir::LLVM::LLVMStructType::getLiteral(type.getContext(), members);
   });
   converter.addConversion([&](cir::VectorType type) -> mlir::Type {
     // Sema and the CIR type verifier allow vectors of _BitInt where

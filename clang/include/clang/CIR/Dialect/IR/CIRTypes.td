@@ -542,8 +542,9 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
   let description = [{
     `!cir.array` represents C/C++ constant arrays.
 
-    The element type cannot be a scalable vector or `!cir.sve_count`, whose
-    sizes are not known at compile time. Fixed-length SVE vectors are allowed.
+    The element type cannot be a scalable vector, `!cir.sve_count`, or
+    `!cir.sve_tuple`, whose sizes are not known at compile time. Fixed-length
+    SVE vectors are allowed.
   }];
 
   let parameters = (ins CIR_ArrayElementType:$elementType, "uint64_t":$size);
@@ -741,6 +742,56 @@ def CIR_SveCountType : CIR_Type<"SveCount", "sve_count", [
     element width and a bit that indicates whether the generated mask should be
     inverted. It lowers to the LLVM type `target("aarch64.svcount")`.
   }];
+}
+
+//===----------------------------------------------------------------------===//
+// SveTupleType
+//===----------------------------------------------------------------------===//
+
+def CIR_SveTupleType : CIR_Type<"SveTuple", "sve_tuple", [
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>
+]> {
+  let summary = "AArch64 SVE tuple type";
+  let description = [{
+    `!cir.sve_tuple` represents an AArch64 SVE tuple type, such as
+    `svint32x2_t` or `svboolx4_t`. A tuple holds values of one scalable SVE
+    data or predicate vector type:
+
+    - A data tuple holds 2, 3, or 4 `sve_data` vectors of 128 bits per
+      vscale, such as `[4] x !cir.int<s, 32>` or `[16] x !cir.mfp8`.
+    - A predicate tuple holds 2 or 4 `[16] x !cir.int<u, 1>` `sve_predicate`
+      vectors.
+
+    A tuple's size is the number of vectors times the size of the vector, and
+    its alignment is the alignment of the vector. Like a scalable vector, a
+    tuple cannot be an array element or a record member.
+
+    A tuple lowers to an LLVM literal struct with one member per vector.
+
+    Examples:
+
+    ```
+    !cir.sve_tuple<!cir.vector<[4] x !cir.int<s, 32>, sve_data> x 2>
+    !cir.sve_tuple<!cir.vector<[16] x !cir.int<u, 1>, sve_predicate> x 4>
+    ```
+  }];
+
+  let parameters = (ins "cir::VectorType":$vectorType, "unsigned":$numVectors);
+
+  let builders = [
+    TypeBuilderWithInferredContext<(ins
+      "cir::VectorType":$vectorType, "unsigned":$numVectors
+    ), [{
+        return $_get(vectorType.getContext(), vectorType, numVectors);
+    }]>,
+  ];
+
+  let assemblyFormat = [{
+    `<` qualified($vectorType) `x` $numVectors `>`
+  }];
+
+  let genVerifyDecl = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -1193,8 +1244,8 @@ def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
     Every member has a kind, described by `CIR_RecordMemberKind`, saying what
     it holds, and every member is spelled with its mark.
 
-    A member cannot be `!cir.void`, a scalable vector, or `!cir.sve_count`.
-    Fixed-length SVE vectors are allowed.
+    A member cannot be `!cir.void`, a scalable vector, `!cir.sve_count`, or
+    `!cir.sve_tuple`. Fixed-length SVE vectors are allowed.
 
     Examples:
 
@@ -1333,8 +1384,8 @@ def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
      - Identified and incomplete: unique name and unknown body.
      - Anonymous: no name and a known body.
 
-    A member cannot be `!cir.void`, a scalable vector, or `!cir.sve_count`.
-    Fixed-length SVE vectors are allowed.
+    A member cannot be `!cir.void`, a scalable vector, `!cir.sve_count`, or
+    `!cir.sve_tuple`. Fixed-length SVE vectors are allowed.
 
     Padded unions carry an explicit tail-padding type to ensure the LLVM struct
     that models the union has the correct byte size.  The padding type is
@@ -1498,11 +1549,10 @@ def CIR_CatchTokenType : CIR_Type<"CatchToken", "catch_token"> {
 
 def CIR_AnyType : AnyTypeOf<[
   CIR_VoidType, CIR_BoolType, CIR_ArrayType, CIR_VectorType, CIR_SveCountType,
-  CIR_MatrixType, CIR_IntType, CIR_AnyFloatType, CIR_AnyOpaqueFloatType,
-  CIR_PointerType, CIR_FuncType, CIR_StructType, CIR_UnionType,
-  CIR_BitFieldType, CIR_ComplexType, CIR_VPtrType, CIR_VTableEntryType,
-  CIR_CUDADeviceSurfaceType,
-  CIR_CUDADeviceTextureType,
+  CIR_SveTupleType, CIR_MatrixType, CIR_IntType, CIR_AnyFloatType,
+  CIR_AnyOpaqueFloatType, CIR_PointerType, CIR_FuncType, CIR_StructType,
+  CIR_UnionType, CIR_BitFieldType, CIR_ComplexType, CIR_VPtrType,
+  CIR_VTableEntryType, CIR_CUDADeviceSurfaceType, CIR_CUDADeviceTextureType,
   CIR_DataMemberType, CIR_MethodType,
   CIR_EhTokenType, CIR_CleanupTokenType, CIR_CatchTokenType
 ]>;

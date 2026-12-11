@@ -427,6 +427,10 @@ def EhTokenType : DialectType<(type)>;
 def CleanupTokenType : DialectType<(type)>;
 def CatchTokenType : DialectType<(type)>;
 def SveCountType : DialectType<(type)>;
+def SveTupleType : CheckedDialectType<(type
+  Ty<"cir::VectorType">:$vectorType,
+  CheckedUnsigned:$numVectors
+)>;
 
 //===----------------------------------------------------------------------===//
 // TBAA
@@ -907,6 +911,7 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     StructType,
     UnionType,
     VTableEntryType,
+    SveTupleType,
     // APPEND ONLY, as for the attributes.
   ];
 }
