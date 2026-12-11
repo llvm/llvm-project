@@ -171,7 +171,7 @@ float_int_operation(Operation op,
   MPFRNumber mpfrInput(input.x, precision, rounding);
   switch (op) {
   case Operation::Pown:
-    return mpfrInput.pow_intmax(input.n);
+    return mpfrInput.pown(input.n);
   default:
     __builtin_unreachable();
   }
