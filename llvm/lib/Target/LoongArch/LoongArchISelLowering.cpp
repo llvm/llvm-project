@@ -37,6 +37,7 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include <llvm/Analysis/VectorUtils.h>
+#include <optional>
 
 using namespace llvm;
 
@@ -9536,8 +9537,8 @@ static SDValue performUINT_TO_FPCombine(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
-// Return the FTINT node that converts with the rounding of \p RoundOpc, or 0.
-static unsigned getRoundingFTINTOpcode(unsigned RoundOpc) {
+// Return the FTINT opcode for the rounding operation \p RoundOpc, if supported.
+static std::optional<unsigned> getRoundingFTINTOpcode(unsigned RoundOpc) {
   switch (RoundOpc) {
   case ISD::FFLOOR:
     return LoongArchISD::FTINTRM;
@@ -9548,7 +9549,7 @@ static unsigned getRoundingFTINTOpcode(unsigned RoundOpc) {
   case ISD::FRINT:
     return LoongArchISD::FTINT_CURRENT;
   default:
-    return 0;
+    return std::nullopt;
   }
 }
 
@@ -9574,7 +9575,7 @@ performScalarFP_TO_SINTCombine(SDNode *N, SelectionDAG &DAG,
   if (!Src.hasOneUse())
     return SDValue();
 
-  unsigned Opc = getRoundingFTINTOpcode(Src.getOpcode());
+  std::optional<unsigned> Opc = getRoundingFTINTOpcode(Src.getOpcode());
   if (!Opc)
     return SDValue();
 
@@ -9592,7 +9593,7 @@ performScalarFP_TO_SINTCombine(SDNode *N, SelectionDAG &DAG,
 
   SDLoc DL(N);
   MVT IntVT = MVT::getIntegerVT(Width);
-  SDValue Conv = DAG.getNode(Opc, DL, Width == 32 ? MVT::f32 : MVT::f64,
+  SDValue Conv = DAG.getNode(*Opc, DL, Width == 32 ? MVT::f32 : MVT::f64,
                              Src.getOperand(0));
   if (IntVT == MVT::i32 && DstVT == MVT::i64 && Subtarget.is64Bit())
     return DAG.getNode(LoongArchISD::MOVFR2GR_S_LA64, DL, DstVT, Conv);
