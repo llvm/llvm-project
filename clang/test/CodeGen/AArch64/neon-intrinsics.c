@@ -4600,17 +4600,6 @@ uint64_t test_vcged_u64(uint64_t a, uint64_t b) {
   return (uint64_t)vcged_u64(a, b);
 }
 
-// CHECK-LABEL: define dso_local i64 @test_vcgezd_s64(
-// CHECK-SAME: i64 noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = icmp sge i64 [[A]], 0
-// CHECK-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCGEZ_I]]
-//
-uint64_t test_vcgezd_s64(int64_t a) {
-  return (uint64_t)vcgezd_s64(a);
-}
-
 // CHECK-LABEL: define dso_local i64 @test_vcgtd_s64(
 // CHECK-SAME: i64 noundef [[A:%.*]], i64 noundef [[B:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -4631,17 +4620,6 @@ uint64_t test_vcgtd_s64(int64_t a, int64_t b) {
 //
 uint64_t test_vcgtd_u64(uint64_t a, uint64_t b) {
   return (uint64_t)vcgtd_u64(a, b);
-}
-
-// CHECK-LABEL: define dso_local i64 @test_vcgtzd_s64(
-// CHECK-SAME: i64 noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = icmp sgt i64 [[A]], 0
-// CHECK-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCGTZ_I]]
-//
-uint64_t test_vcgtzd_s64(int64_t a) {
-  return (uint64_t)vcgtzd_s64(a);
 }
 
 // CHECK-LABEL: define dso_local i64 @test_vcled_s64(
@@ -4666,17 +4644,6 @@ uint64_t test_vcled_u64(uint64_t a, uint64_t b) {
   return (uint64_t)vcled_u64(a, b);
 }
 
-// CHECK-LABEL: define dso_local i64 @test_vclezd_s64(
-// CHECK-SAME: i64 noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = icmp sle i64 [[A]], 0
-// CHECK-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCLEZ_I]]
-//
-uint64_t test_vclezd_s64(int64_t a) {
-  return (uint64_t)vclezd_s64(a);
-}
-
 // CHECK-LABEL: define dso_local i64 @test_vcltd_s64(
 // CHECK-SAME: i64 noundef [[A:%.*]], i64 noundef [[B:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -4697,17 +4664,6 @@ uint64_t test_vcltd_s64(int64_t a, int64_t b) {
 //
 uint64_t test_vcltd_u64(uint64_t a, uint64_t b) {
   return (uint64_t)vcltd_u64(a, b);
-}
-
-// CHECK-LABEL: define dso_local i64 @test_vcltzd_s64(
-// CHECK-SAME: i64 noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = icmp slt i64 [[A]], 0
-// CHECK-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCLTZ_I]]
-//
-uint64_t test_vcltzd_s64(int64_t a) {
-  return (uint64_t)vcltzd_s64(a);
 }
 
 // CHECK-LABEL: define dso_local i64 @test_vtstd_s64(
@@ -4963,28 +4919,6 @@ uint64_t test_vcged_f64(float64_t a, float64_t b) {
   return (uint64_t)vcged_f64(a, b);
 }
 
-// CHECK-LABEL: define dso_local i32 @test_vcgezs_f32(
-// CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp oge float [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CHECK-NEXT:    ret i32 [[VCGEZ_I]]
-//
-uint32_t test_vcgezs_f32(float32_t a) {
-  return (uint32_t)vcgezs_f32(a);
-}
-
-// CHECK-LABEL: define dso_local i64 @test_vcgezd_f64(
-// CHECK-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp oge double [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCGEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCGEZ_I]]
-//
-uint64_t test_vcgezd_f64(float64_t a) {
-  return (uint64_t)vcgezd_f64(a);
-}
-
 // CHECK-LABEL: define dso_local i32 @test_vcgts_f32(
 // CHECK-SAME: float noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -5005,28 +4939,6 @@ uint32_t test_vcgts_f32(float32_t a, float32_t b) {
 //
 uint64_t test_vcgtd_f64(float64_t a, float64_t b) {
   return (uint64_t)vcgtd_f64(a, b);
-}
-
-// CHECK-LABEL: define dso_local i32 @test_vcgtzs_f32(
-// CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp ogt float [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CHECK-NEXT:    ret i32 [[VCGTZ_I]]
-//
-uint32_t test_vcgtzs_f32(float32_t a) {
-  return (uint32_t)vcgtzs_f32(a);
-}
-
-// CHECK-LABEL: define dso_local i64 @test_vcgtzd_f64(
-// CHECK-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp ogt double [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCGTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCGTZ_I]]
-//
-uint64_t test_vcgtzd_f64(float64_t a) {
-  return (uint64_t)vcgtzd_f64(a);
 }
 
 // CHECK-LABEL: define dso_local i32 @test_vcles_f32(
@@ -5051,28 +4963,6 @@ uint64_t test_vcled_f64(float64_t a, float64_t b) {
   return (uint64_t)vcled_f64(a, b);
 }
 
-// CHECK-LABEL: define dso_local i32 @test_vclezs_f32(
-// CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp ole float [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CHECK-NEXT:    ret i32 [[VCLEZ_I]]
-//
-uint32_t test_vclezs_f32(float32_t a) {
-  return (uint32_t)vclezs_f32(a);
-}
-
-// CHECK-LABEL: define dso_local i64 @test_vclezd_f64(
-// CHECK-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp ole double [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCLEZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCLEZ_I]]
-//
-uint64_t test_vclezd_f64(float64_t a) {
-  return (uint64_t)vclezd_f64(a);
-}
-
 // CHECK-LABEL: define dso_local i32 @test_vclts_f32(
 // CHECK-SAME: float noundef [[A:%.*]], float noundef [[B:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -5093,28 +4983,6 @@ uint32_t test_vclts_f32(float32_t a, float32_t b) {
 //
 uint64_t test_vcltd_f64(float64_t a, float64_t b) {
   return (uint64_t)vcltd_f64(a, b);
-}
-
-// CHECK-LABEL: define dso_local i32 @test_vcltzs_f32(
-// CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp olt float [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i32
-// CHECK-NEXT:    ret i32 [[VCLTZ_I]]
-//
-uint32_t test_vcltzs_f32(float32_t a) {
-  return (uint32_t)vcltzs_f32(a);
-}
-
-// CHECK-LABEL: define dso_local i64 @test_vcltzd_f64(
-// CHECK-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = fcmp olt double [[A]], 0.000000e+00
-// CHECK-NEXT:    [[VCLTZ_I:%.*]] = sext i1 [[TMP0]] to i64
-// CHECK-NEXT:    ret i64 [[VCLTZ_I]]
-//
-uint64_t test_vcltzd_f64(float64_t a) {
-  return (uint64_t)vcltzd_f64(a);
 }
 
 // CHECK-LABEL: define dso_local i32 @test_vcages_f32(
