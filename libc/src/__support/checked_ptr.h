@@ -89,7 +89,7 @@ public:
 /// In NDEBUG builds, nothing is tracked and CheckedPtr behaves like
 /// cpp::unique_ptr.
 template <typename T, typename Deleter = cpp::default_delete<T>>
-class [[nodiscard]] LIBC_TRIVIAL_ABI LIBC_GSL_OWNER CheckedPtr {
+class [[nodiscard]] LIBC_TRIVIAL_ABI CheckedPtr {
   using PtrType = cpp::unique_ptr<T, Deleter>;
   LIBC_NO_UNIQUE_ADDRESS detail::CheckedState state;
   PtrType ptr;
@@ -147,14 +147,13 @@ public:
   }
 
   template <typename U = T, cpp::enable_if_t<!cpp::is_array_v<U>, int> = 0>
-  LIBC_INLINE constexpr cpp::add_lvalue_reference_t<U>
-  operator*() const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr cpp::add_lvalue_reference_t<U> operator*() const {
     state.assert_checked();
     return *ptr;
   }
 
   template <typename U = T, cpp::enable_if_t<!cpp::is_array_v<U>, int> = 0>
-  LIBC_INLINE constexpr pointer operator->() const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr pointer operator->() const {
     state.assert_checked();
     return ptr.get();
   }
@@ -162,15 +161,14 @@ public:
   // The return type depends on U (rather than using element_type) so that it is
   // not formed for non-array types, e.g. CheckedPtr<void, D>.
   template <typename U = T, cpp::enable_if_t<cpp::is_array_v<U>, int> = 0>
-  LIBC_INLINE constexpr cpp::remove_extent_t<U> &
-  operator[](size_t i) const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr cpp::remove_extent_t<U> &operator[](size_t i) const {
     state.assert_checked();
     return ptr[i];
   }
 
   /// Returns the owned pointer without releasing ownership. Asserts that the
   /// pointer has been checked.
-  LIBC_INLINE constexpr pointer get() const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr pointer get() const {
     state.assert_checked();
     return ptr.get();
   }
