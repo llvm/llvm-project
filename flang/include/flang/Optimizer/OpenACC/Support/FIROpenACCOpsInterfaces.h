@@ -210,6 +210,24 @@ struct ReductionCombineStoreModel
                        llvm::SmallVectorImpl<fir::StoredValue> &stored) const;
 };
 
+namespace detail {
+void getAccStoredValues(mlir::Operation *op,
+                        llvm::SmallVectorImpl<fir::StoredValue> &stored);
+}
+
+/// External model for the other OpenACC operations that may use an address.
+/// The data clause operations copy data between a variable and its device or
+/// private copy, and a construct performs the mappings that the acc.map_info
+/// operations among its operands describe.
+template <typename Op>
+struct AccStoreModel : public fir::FortranObjectStoreOpInterface::ExternalModel<
+                           AccStoreModel<Op>, Op> {
+  void getStoredValues(mlir::Operation *op,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) const {
+    detail::getAccStoredValues(op, stored);
+  }
+};
+
 } // namespace fir::acc
 
 #endif // FLANG_OPTIMIZER_OPENACC_FIROPENACC_OPS_INTERFACES_H_

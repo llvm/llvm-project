@@ -47225,15 +47225,8 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     // contains poison/undef.
     // TODO: type size mismatch handling.
     auto *LD = cast<MemIntrinsicSDNode>(Op);
-    if (const Constant *Cst = getTargetConstantFromBasePtr(LD->getBasePtr())) {
-      // TODO: expose isGuaranteedNotToBeUndefOrPoison(UndefPoisonKind)
-      if (includesPoison(Kind) && includesUndef(Kind))
-        return ::isGuaranteedNotToBeUndefOrPoison(Cst);
-      if (includesPoison(Kind))
-        return ::isGuaranteedNotToBePoison(Cst);
-      assert(includesUndef(Kind) && "UndefOnly expected");
-      return ::isGuaranteedNotToBeUndef(Cst);
-    }
+    if (const Constant *Cst = getTargetConstantFromBasePtr(LD->getBasePtr()))
+      return ::isGuaranteedNotToBeUndefOrPoison(Cst, Kind);
     break;
   }
   }
@@ -52031,7 +52024,6 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   // i64 needs the qq converts which is AVX512DQ only.
   bool NarrowI64 = EltBits == 64 && Subtarget.hasDQI() &&
-                   Subtarget.useAVX512Regs() &&
                    BothFitFP(APFloat::IEEEdouble());
 
   // i8/i16/i32 and narrow value i64 take one exact float divide.
@@ -58219,7 +58211,8 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
   EVT VT = N->getValueType(0);
 
   // Convert a (iX bitreverse(bitcast(vXi1 X))) -> (iX bitcast(shuffle(X)))
-  if (VT.isInteger() && N0.getOpcode() == ISD::BITCAST && N0.hasOneUse()) {
+  if (VT.isScalarInteger() && N0.getOpcode() == ISD::BITCAST &&
+      N0.hasOneUse()) {
     SDValue Src = N0.getOperand(0);
     EVT SrcVT = Src.getValueType();
     if (SrcVT.isVectorOf(MVT::i1) &&

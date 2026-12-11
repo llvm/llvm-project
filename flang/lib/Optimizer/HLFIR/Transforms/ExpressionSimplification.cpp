@@ -11,10 +11,8 @@
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_EXPRESSIONSIMPLIFICATION
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 // Get the first user of `op`.
 // Note that we consider the first user to be the one on the lowest line of

@@ -18,4 +18,5 @@
 #endif
 MACHINE_FUNCTION_PASS("ppc-expand-atomic-pseudo", PPCExpandAtomicPseudoPass())
 MACHINE_FUNCTION_PASS("ppc-isel", PPCISelDAGToDAGPass(*this, getOptLevel()))
+MACHINE_FUNCTION_PASS("ppc-toc-reg-deps", PPCTOCRegDepsPass())
 #undef MACHINE_FUNCTION_PASS

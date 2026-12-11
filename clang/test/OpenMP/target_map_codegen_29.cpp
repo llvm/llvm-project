@@ -61,11 +61,9 @@ typedef struct StructWithPtrTag : public Base {
 
 // CK30-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK30-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK30-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK30-DAG: store ptr [[BASES:%.+]], ptr [[BPARG]]
 // CK30-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK30-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK30-DAG: [[PGEP]] = getelementptr inbounds [6 x ptr], ptr [[PTRS:%.+]], i32 0, i32 0
-// CK30-DAG: [[BPGEP]] = getelementptr inbounds [6 x ptr], ptr [[BASES:%.+]], i32 0, i32 0
+// CK30-DAG: store ptr [[PTRS:%.+]], ptr [[PARG]]
 
 // CK30-DAG: [[BASE_PTR:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASES]], i32 0, i32 0
 // CK30-DAG: store ptr [[S:%.+]], ptr [[BASE_PTR]],

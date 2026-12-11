@@ -41,6 +41,9 @@ def loongarch_movfr2gr_s_la64
     : SDNode<"LoongArchISD::MOVFR2GR_S_LA64", SDT_LoongArchMOVFR2GR_S_LA64>;
 
 def loongarch_ftint : SDNode<"LoongArchISD::FTINT", SDT_LoongArchFTINT>;
+def loongarch_ftintrm : SDNode<"LoongArchISD::FTINTRM", SDT_LoongArchFTINT>;
+def loongarch_ftintrp : SDNode<"LoongArchISD::FTINTRP", SDT_LoongArchFTINT>;
+def loongarch_ftintrne : SDNode<"LoongArchISD::FTINTRNE", SDT_LoongArchFTINT>;
 // Convert to an integer using the current rounding mode in FCSR.
 def loongarch_ftint_current
     : SDNode<"LoongArchISD::FTINT_CURRENT", SDT_LoongArchFTINT>;
@@ -394,6 +397,9 @@ def : Pat<(f32 fpimm1), (FFINT_S_W (MOVGR2FR_W (ADDI_W R0, 1)))>;
 
 // FP Conversion
 def : Pat<(loongarch_ftint FPR32:$src), (FTINTRZ_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrm FPR32:$src), (FTINTRM_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrp FPR32:$src), (FTINTRP_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrne FPR32:$src), (FTINTRNE_W_S FPR32:$src)>;
 def : Pat<(loongarch_ftint_current FPR32:$src), (FTINT_W_S FPR32:$src)>;
 
 // FP reciprocal operation

@@ -361,7 +361,7 @@ static void printModule(mlir::ModuleOp mlirModule, llvm::raw_ostream &out) {
 
 static void registerAllPasses() {
   fir::support::registerMLIRPassesForFortranTools();
-  fir::registerOptTransformPasses();
+  fir::registerFlangPipelinePasses();
 }
 
 /// Create a target machine that is at least sufficient to get data-layout
@@ -603,7 +603,10 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
     if (!integerWrapAround)
       mlir::omp::setOpenMPIntegerWrapAround(mlirModule, false);
   }
-  burnside.lower(parseTree, semanticsContext);
+  if (mlir::failed(burnside.lower(parseTree, llvm::errs()))) {
+    llvm::errs() << programPrefix << "lowering errors in " << path << '\n';
+    return mlir::failure();
+  }
   std::error_code ec;
   std::string outputName = outputFilename;
   if (!outputName.size())
@@ -628,7 +631,6 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
   (void)mlir::applyPassManagerCLOptions(pm);
   if (passPipeline.hasAnyOccurrences()) {
     // run the command-line specified pipeline
-    hlfir::registerHLFIRPasses();
     (void)passPipeline.addToPipeline(pm, [&](const llvm::Twine &msg) {
       mlir::emitError(mlir::UnknownLoc::get(&ctx)) << msg;
       return mlir::failure();
