@@ -3016,8 +3016,9 @@ bool Preprocessor::ReadMacroParameterList(MacroInfo *MI, Token &Tok) {
 
 static bool isConfigurationPattern(Token &MacroName, MacroInfo *MI,
                                    const LangOptions &LOptions) {
-  if (MI->getNumTokens() == 1) {
-    const Token &Value = MI->getReplacementToken(0);
+  ArrayRef<Token> Replacement = MI->tokens();
+  if (Replacement.size() == 1) {
+    const Token &Value = Replacement.front();
 
     // Macro that is identity, like '#define inline inline' is a valid pattern.
     if (MacroName.getKind() == Value.getKind())
@@ -3053,7 +3054,7 @@ static bool isConfigurationPattern(Token &MacroName, MacroInfo *MI,
   // #define inline
   return MacroName.isOneOf(tok::kw_extern, tok::kw_inline, tok::kw_static,
                            tok::kw_const) &&
-         MI->getNumTokens() == 0;
+         Replacement.empty();
 }
 
 // ReadOptionalMacroParameterListAndBody - This consumes all (i.e. the
@@ -3335,14 +3336,14 @@ void Preprocessor::HandleDefineDirective(
   }
   // Check that there is no paste (##) operator at the beginning or end of the
   // replacement list.
-  unsigned NumTokens = MI->getNumTokens();
-  if (NumTokens != 0) {
-    if (MI->getReplacementToken(0).is(tok::hashhash)) {
-      Diag(MI->getReplacementToken(0), diag::err_paste_at_start);
+  ArrayRef<Token> Replacement = MI->tokens();
+  if (!Replacement.empty()) {
+    if (Replacement.front().is(tok::hashhash)) {
+      Diag(Replacement.front(), diag::err_paste_at_start);
       return;
     }
-    if (MI->getReplacementToken(NumTokens-1).is(tok::hashhash)) {
-      Diag(MI->getReplacementToken(NumTokens-1), diag::err_paste_at_end);
+    if (Replacement.back().is(tok::hashhash)) {
+      Diag(Replacement.back(), diag::err_paste_at_end);
       return;
     }
   }

@@ -144,6 +144,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SRA, MVT::i32, Custom);
     setOperationAction(ISD::SRL, MVT::i32, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::i32, Custom);
+    setOperationAction({ISD::LRINT, ISD::LLRINT}, MVT::i32, Custom);
     setOperationAction(ISD::BITCAST, MVT::i32, Custom);
     setOperationAction(ISD::ROTR, MVT::i32, Custom);
     setOperationAction(ISD::ROTL, MVT::i32, Custom);
@@ -193,6 +194,10 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ConstantFP, MVT::f32, Custom);
     setOperationAction(ISD::SELECT_CC, MVT::f32, Expand);
     setOperationAction(ISD::BR_CC, MVT::f32, Expand);
+    // FTINT_L_S requires D, so LA64 without D keeps the libcall for i64
+    // results. i32 results are handled in ReplaceNodeResults.
+    if (!Subtarget.is64Bit() || Subtarget.hasBasicD())
+      setOperationAction({ISD::LRINT, ISD::LLRINT}, MVT::f32, Custom);
     setOperationAction(ISD::FMA, MVT::f32, Legal);
     setOperationAction(ISD::FMINNUM_IEEE, MVT::f32, Legal);
     setOperationAction(ISD::FMINNUM, MVT::f32, Legal);
@@ -243,6 +248,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ConstantFP, MVT::f64, Custom);
     setOperationAction(ISD::SELECT_CC, MVT::f64, Expand);
     setOperationAction(ISD::BR_CC, MVT::f64, Expand);
+    setOperationAction({ISD::LRINT, ISD::LLRINT}, MVT::f64, Custom);
     setOperationAction(ISD::STRICT_FSETCCS, MVT::f64, Legal);
     setOperationAction(ISD::STRICT_FSETCC, MVT::f64, Legal);
     setOperationAction(ISD::FMA, MVT::f64, Legal);
@@ -611,6 +617,9 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
     return lowerFP_TO_UINT(Op, DAG);
   case ISD::FP_TO_SINT_SAT:
     return lowerFP_TO_SINT_SAT(Op, DAG);
+  case ISD::LRINT:
+  case ISD::LLRINT:
+    return lowerLRINT(Op, DAG);
   case ISD::BITCAST:
     return lowerBITCAST(Op, DAG);
   case ISD::UINT_TO_FP:
@@ -4778,6 +4787,21 @@ SDValue LoongArchTargetLowering::lowerFP_TO_SINT_SAT(SDValue Op,
   return SDValue();
 }
 
+// FTINT_{W,L}_{S,D} round using the current FCSR rounding mode, matching
+// lrint/llrint.
+SDValue LoongArchTargetLowering::lowerLRINT(SDValue Op,
+                                            SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  SDValue Src = Op.getOperand(0);
+
+  assert((VT == MVT::i32 || (VT == MVT::i64 && Subtarget.hasBasicD())) &&
+         "Unexpected custom legalisation");
+  MVT FVT = VT == MVT::i64 ? MVT::f64 : MVT::f32;
+  SDValue Ftint = DAG.getNode(LoongArchISD::FTINT_CURRENT, DL, FVT, Src);
+  return DAG.getBitcast(VT, Ftint);
+}
+
 SDValue LoongArchTargetLowering::lowerFP_TO_UINT(SDValue Op,
                                                  SelectionDAG &DAG) const {
   if (!Subtarget.hasExtLSX())
@@ -6058,6 +6082,20 @@ void LoongArchTargetLowering::ReplaceNodeResults(
     Results.push_back(Res);
     Results.push_back(Chain);
     break;
+  }
+  case ISD::LRINT:
+  case ISD::LLRINT: {
+    assert(VT == MVT::i32 && Subtarget.is64Bit() &&
+           "Unexpected custom legalisation");
+    SDValue Src = N->getOperand(0);
+    EVT SrcVT = Src.getValueType();
+    if (SrcVT == MVT::f16 && Subtarget.hasBasicF())
+      Src = DAG.getNode(ISD::FP_EXTEND, DL, MVT::f32, Src);
+    else if (!isTypeLegal(SrcVT) || (SrcVT != MVT::f32 && SrcVT != MVT::f64))
+      return;
+    SDValue Ftint = DAG.getNode(LoongArchISD::FTINT_CURRENT, DL, MVT::f32, Src);
+    Results.push_back(DAG.getBitcast(VT, Ftint));
+    return;
   }
   case ISD::FP_TO_SINT: {
     assert(VT == MVT::i32 && Subtarget.is64Bit() &&
@@ -11603,7 +11641,32 @@ bool LoongArchTargetLowering::isEligibleForTailCallOptimization(
     if (!TRI->regmaskSubsetEqual(CallerPreserved, CalleePreserved))
       return false;
   }
+
+  // A preserve_mostcc callee does not preserve its return registers, so
+  // only tail call it from a preserve_mostcc function with the same return
+  // type. Otherwise the callee may clobber a register the caller preserves.
+  if (CallerCC == CallingConv::PreserveMost && CalleeCC == CallerCC &&
+      CLI.RetTy != Caller.getReturnType())
+    return false;
+
   return true;
+}
+
+// Return the call preserved mask of a preserve_mostcc callee, which does not
+// preserve the registers it uses to return a value (RetLocs).
+static const uint32_t *
+getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                 ArrayRef<CCValAssign> RetLocs) {
+  const auto *TRI = MF.getSubtarget<LoongArchSubtarget>().getRegisterInfo();
+  const uint32_t *Mask =
+      TRI->getCallPreservedMask(MF, CallingConv::PreserveMost);
+  uint32_t *NewMask = MF.allocateRegMask();
+  llvm::copy(ArrayRef(Mask, MachineOperand::getRegMaskSize(TRI->getNumRegs())),
+             NewMask);
+  for (const CCValAssign &VA : RetLocs)
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
+      NewMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+  return NewMask;
 }
 
 static Align getPrefTypeAlign(EVT VT, SelectionDAG &DAG) {
@@ -11937,11 +12000,27 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
   for (auto &Reg : RegsToPass)
     Ops.push_back(DAG.getRegister(Reg.first, Reg.second.getValueType()));
 
+  // Assign locations to each value returned by this call.
+  SmallVector<CCValAssign> RVLocs;
+  CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
+  analyzeInputArgs(MF, RetCCInfo, Ins, /*IsRet=*/true, CC_LoongArch);
+
+  // LowerReturn is not called when returning through a tail call, so exclude
+  // the return registers of a preserve_mostcc function from its callee saved
+  // registers here.
+  if (IsTailCall && CallConv == CallingConv::PreserveMost &&
+      MF.getFunction().getCallingConv() == CallConv)
+    for (CCValAssign &VA : RVLocs)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
   if (!IsTailCall) {
     // Add a register mask operand representing the call-preserved registers.
     const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
     const uint32_t *Mask = TRI->getCallPreservedMask(MF, CallConv);
     assert(Mask && "Missing call preserved mask for calling convention");
+    // A preserve_mostcc callee does not preserve its return registers.
+    if (CallConv == CallingConv::PreserveMost && !RVLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
     Ops.push_back(DAG.getRegisterMask(Mask));
   }
 
@@ -11981,11 +12060,6 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Mark the end of the call, which is glued to the call itself.
   Chain = DAG.getCALLSEQ_END(Chain, NumBytes, 0, Glue, DL);
   Glue = Chain.getValue(1);
-
-  // Assign locations to each value returned by this call.
-  SmallVector<CCValAssign> RVLocs;
-  CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
-  analyzeInputArgs(MF, RetCCInfo, Ins, /*IsRet=*/true, CC_LoongArch);
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0, e = RVLocs.size(); i != e; ++i) {
@@ -12047,6 +12121,14 @@ SDValue LoongArchTargetLowering::LowerReturn(
                     nullptr, CC_LoongArch);
   if (CallConv == CallingConv::GHC && !RVLocs.empty())
     report_fatal_error("GHC functions return void only");
+
+  // A preserve_mostcc function does not preserve its return registers, as
+  // restoring them in the epilogue would clobber the return value.
+  if (CallConv == CallingConv::PreserveMost)
+    for (CCValAssign &VA : RVLocs)
+      DAG.getMachineFunction().getRegInfo().disableCalleeSavedRegister(
+          VA.getLocReg());
+
   SDValue Glue;
   SmallVector<SDValue, 4> RetOps(1, Chain);
 

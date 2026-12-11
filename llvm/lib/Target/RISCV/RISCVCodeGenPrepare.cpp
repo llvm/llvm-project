@@ -371,12 +371,25 @@ bool RISCVCodeGenPrepareImpl::expandMulReduction(IntrinsicInst &II) {
   if (II.getIntrinsicID() != Intrinsic::vector_reduce_mul)
     return false;
 
-  if (!ST->hasVInstructions())
+  if (!ST->hasVInstructions() || ST->hasStdExtP())
     return false;
 
   Value *TmpVec = II.getArgOperand(0);
   auto *VecTy = cast<VectorType>(TmpVec->getType());
-  unsigned EltSize = VecTy->getScalarSizeInBits();
+
+  // Type legalization may widen to a power-of-two element count.
+  unsigned NumElts = VecTy->getElementCount().getKnownMinValue();
+  if (!isUInt<32>(PowerOf2Ceil(NumElts)))
+    return false;
+
+  const auto *TLI = ST->getTargetLowering();
+  EVT VT = TLI->getValueType(*DL, VecTy);
+  EVT LegalVT = TLI->getLegalTypeToTransformTo(II.getContext(), VT);
+  if (!LegalVT.isVector() ||
+      !TLI->isLegalElementTypeForRVV(LegalVT.getVectorElementType()))
+    return false;
+
+  unsigned EltSize = LegalVT.getScalarSizeInBits();
 
   if (auto *ScalTy = dyn_cast<ScalableVectorType>(VecTy)) {
     unsigned MinElts = ScalTy->getMinNumElements();
@@ -399,7 +412,8 @@ bool RISCVCodeGenPrepareImpl::expandMulReduction(IntrinsicInst &II) {
     }
 
     unsigned M1MinElts = RISCV::RVVBitsPerBlock / EltSize;
-    if (MinElts <= M1MinElts || !isPowerOf2_32(MinElts / M1MinElts))
+    if (MinElts <= M1MinElts || MinElts % M1MinElts != 0 ||
+        !isPowerOf2_32(MinElts / M1MinElts))
       return false;
 
     IRBuilder<> Builder(&II);

@@ -3094,7 +3094,7 @@ ExpressionResults Target::EvaluateExpression(
   return execution_results;
 }
 
-lldb::ExpressionVariableSP Target::GetPersistentVariable(ConstString name) {
+lldb::ExpressionVariableSP Target::GetPersistentVariable(llvm::StringRef name) {
   lldb::ExpressionVariableSP variable_sp;
   m_scratch_type_system_map.ForEach(
       [name, &variable_sp](TypeSystemSP type_system) -> bool {
@@ -3113,7 +3113,7 @@ lldb::ExpressionVariableSP Target::GetPersistentVariable(ConstString name) {
   return variable_sp;
 }
 
-lldb::addr_t Target::GetPersistentSymbol(ConstString name) {
+lldb::addr_t Target::GetPersistentSymbol(llvm::StringRef name) {
   lldb::addr_t address = LLDB_INVALID_ADDRESS;
 
   m_scratch_type_system_map.ForEach(
