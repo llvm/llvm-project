@@ -515,22 +515,20 @@ define <16 x i32> @test_compress_v16i32(<16 x i32> %vec, <16 x i1> %mask, <16 x 
 ; AVX2-NEXT:    vextractps $1, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrb $1, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vextractps $2, %xmm0, (%rsp,%rcx,4)
 ; AVX2-NEXT:    vpextrb $2, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vextractps $3, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrb $3, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
+; AVX2-NEXT:    vextractf128 $1, %ymm0, %xmm0
+; AVX2-NEXT:    vmovss %xmm0, (%rsp,%rcx,4)
 ; AVX2-NEXT:    vpextrb $4, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
-; AVX2-NEXT:    # kill: def $ecx killed $ecx killed $rcx def $rcx
-; AVX2-NEXT:    andl $15, %ecx
-; AVX2-NEXT:    vextractf128 $1, %ymm0, %xmm0
-; AVX2-NEXT:    vmovss %xmm0, (%rsp,%rcx,4)
 ; AVX2-NEXT:    vpextrb $5, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
 ; AVX2-NEXT:    addl %eax, %ecx
@@ -659,22 +657,20 @@ define <16 x float> @test_compress_v16f32(<16 x float> %vec, <16 x i1> %mask, <1
 ; AVX2-NEXT:    vextractps $1, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrb $1, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vextractps $2, %xmm0, (%rsp,%rcx,4)
 ; AVX2-NEXT:    vpextrb $2, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vextractps $3, %xmm0, (%rsp,%rax,4)
 ; AVX2-NEXT:    vpextrb $3, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
+; AVX2-NEXT:    vextractf128 $1, %ymm0, %xmm0
+; AVX2-NEXT:    vmovss %xmm0, (%rsp,%rcx,4)
 ; AVX2-NEXT:    vpextrb $4, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
-; AVX2-NEXT:    # kill: def $ecx killed $ecx killed $rcx def $rcx
-; AVX2-NEXT:    andl $15, %ecx
-; AVX2-NEXT:    vextractf128 $1, %ymm0, %xmm0
-; AVX2-NEXT:    vmovss %xmm0, (%rsp,%rcx,4)
 ; AVX2-NEXT:    vpextrb $5, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
 ; AVX2-NEXT:    addl %eax, %ecx
@@ -803,20 +799,20 @@ define <8 x i64> @test_compress_v8i64(<8 x i64> %vec, <8 x i1> %mask, <8 x i64> 
 ; AVX2-NEXT:    vpextrq $1, %xmm0, (%rsp,%rax,8)
 ; AVX2-NEXT:    vpextrw $1, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
 ; AVX2-NEXT:    vmovq %xmm0, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpextrw $2, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vpextrq $1, %xmm0, (%rsp,%rax,8)
 ; AVX2-NEXT:    vpextrw $3, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vpextrw $4, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
-; AVX2-NEXT:    # kill: def $ecx killed $ecx killed $rcx def $rcx
+; AVX2-NEXT:    # kill: def $ecx killed $ecx def $rcx
 ; AVX2-NEXT:    andl $7, %ecx
 ; AVX2-NEXT:    vmovq %xmm1, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpextrw $5, %xmm2, %ecx
@@ -897,16 +893,16 @@ define <8 x double> @test_compress_v8f64(<8 x double> %vec, <8 x i1> %mask, <8 x
 ; AVX2-NEXT:    vmovhps %xmm0, (%rsp,%rax,8)
 ; AVX2-NEXT:    vpextrw $1, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vextractf128 $1, %ymm0, %xmm0
 ; AVX2-NEXT:    vmovlps %xmm0, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpextrw $2, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vmovhps %xmm0, (%rsp,%rax,8)
 ; AVX2-NEXT:    vpextrw $3, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    movl %ecx, %eax
 ; AVX2-NEXT:    andl $7, %eax
 ; AVX2-NEXT:    vmovlps %xmm1, (%rsp,%rax,8)
@@ -986,28 +982,28 @@ define <16 x i8> @test_compress_v16i8(<16 x i8> %vec, <16 x i1> %mask, <16 x i8>
 ; AVX2-NEXT:    vpcmpgtb %xmm1, %xmm3, %xmm1
 ; AVX2-NEXT:    vpextrb $0, %xmm0, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    vmovd %xmm1, %eax
-; AVX2-NEXT:    movl %eax, %ecx
-; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    vpextrb $1, %xmm0, -24(%rsp,%rcx)
-; AVX2-NEXT:    vpextrb $1, %xmm1, %edx
-; AVX2-NEXT:    movl %edx, %edi
+; AVX2-NEXT:    movl %eax, %edx
+; AVX2-NEXT:    andl $1, %edx
+; AVX2-NEXT:    vpextrb $1, %xmm0, -24(%rsp,%rdx)
+; AVX2-NEXT:    vpextrb $1, %xmm1, %ecx
+; AVX2-NEXT:    movl %ecx, %edi
 ; AVX2-NEXT:    andl $1, %edi
-; AVX2-NEXT:    addq %rcx, %rdi
+; AVX2-NEXT:    addq %rdx, %rdi
 ; AVX2-NEXT:    vpextrb $2, %xmm0, -24(%rsp,%rdi)
-; AVX2-NEXT:    vpextrb $2, %xmm1, %ecx
-; AVX2-NEXT:    movl %ecx, %esi
+; AVX2-NEXT:    vpextrb $2, %xmm1, %edx
+; AVX2-NEXT:    movl %edx, %esi
 ; AVX2-NEXT:    andl $1, %esi
 ; AVX2-NEXT:    addq %rdi, %rsi
 ; AVX2-NEXT:    vpextrb $3, %xmm0, -24(%rsp,%rsi)
 ; AVX2-NEXT:    andb $1, %al
-; AVX2-NEXT:    subb %dl, %al
-; AVX2-NEXT:    vpextrb $3, %xmm1, %edx
-; AVX2-NEXT:    movl %edx, %edi
+; AVX2-NEXT:    subb %cl, %al
+; AVX2-NEXT:    vpextrb $3, %xmm1, %ecx
+; AVX2-NEXT:    movl %ecx, %edi
 ; AVX2-NEXT:    andl $1, %edi
 ; AVX2-NEXT:    addq %rsi, %rdi
 ; AVX2-NEXT:    vpextrb $4, %xmm0, -24(%rsp,%rdi)
-; AVX2-NEXT:    subb %cl, %al
 ; AVX2-NEXT:    subb %dl, %al
+; AVX2-NEXT:    subb %cl, %al
 ; AVX2-NEXT:    vpextrb $4, %xmm1, %ecx
 ; AVX2-NEXT:    subb %cl, %al
 ; AVX2-NEXT:    # kill: def $ecx killed $ecx def $rcx
@@ -1143,40 +1139,41 @@ define <8 x i16> @test_compress_v8i16(<8 x i16> %vec, <8 x i1> %mask, <8 x i16> 
 ; AVX2-LABEL: test_compress_v8i16:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpsllw $15, %xmm1, %xmm3
-; AVX2-NEXT:    vpextrw $0, %xmm0, -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    vmovd %xmm1, %eax
-; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    vpextrw $1, %xmm0, -24(%rsp,%rax,2)
-; AVX2-NEXT:    vpextrw $1, %xmm1, %ecx
-; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    leaq (%rcx,%rax), %rsi
-; AVX2-NEXT:    movzwl %si, %edx
-; AVX2-NEXT:    vpextrw $2, %xmm0, -24(%rsp,%rdx,2)
 ; AVX2-NEXT:    vpsraw $15, %xmm3, %xmm3
-; AVX2-NEXT:    vpextrw $2, %xmm3, %edx
-; AVX2-NEXT:    movl %edx, %r8d
+; AVX2-NEXT:    vpextrw $0, %xmm0, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    vmovd %xmm3, %eax
+; AVX2-NEXT:    movl %eax, %ecx
+; AVX2-NEXT:    andl $1, %ecx
+; AVX2-NEXT:    vpextrw $1, %xmm0, -24(%rsp,%rcx,2)
+; AVX2-NEXT:    vpextrw $1, %xmm3, %edx
+; AVX2-NEXT:    movl %edx, %edi
+; AVX2-NEXT:    andl $1, %edi
+; AVX2-NEXT:    addl %ecx, %edi
+; AVX2-NEXT:    vpextrw $2, %xmm0, -24(%rsp,%rdi,2)
+; AVX2-NEXT:    vpextrw $2, %xmm3, %esi
+; AVX2-NEXT:    movl %esi, %r8d
 ; AVX2-NEXT:    andl $1, %r8d
-; AVX2-NEXT:    addl %esi, %r8d
+; AVX2-NEXT:    addl %edi, %r8d
 ; AVX2-NEXT:    vpextrw $3, %xmm0, -24(%rsp,%r8,2)
-; AVX2-NEXT:    vpextrw $3, %xmm3, %edi
-; AVX2-NEXT:    movl %edi, %r9d
+; AVX2-NEXT:    vpextrw $3, %xmm3, %ecx
+; AVX2-NEXT:    movl %ecx, %r9d
 ; AVX2-NEXT:    andl $1, %r9d
 ; AVX2-NEXT:    addl %r8d, %r9d
-; AVX2-NEXT:    vpextrw $4, %xmm3, %esi
-; AVX2-NEXT:    movl %esi, %r10d
+; AVX2-NEXT:    vpextrw $4, %xmm3, %edi
+; AVX2-NEXT:    movl %edi, %r10d
 ; AVX2-NEXT:    andl $1, %r10d
 ; AVX2-NEXT:    addl %r9d, %r10d
 ; AVX2-NEXT:    movl %r9d, %r8d
 ; AVX2-NEXT:    andl $7, %r8d
 ; AVX2-NEXT:    vpextrw $4, %xmm0, -24(%rsp,%r8,2)
+; AVX2-NEXT:    movl %r10d, %r8d
+; AVX2-NEXT:    andl $7, %r8d
+; AVX2-NEXT:    vpextrw $5, %xmm0, -24(%rsp,%r8,2)
 ; AVX2-NEXT:    vpextrw $5, %xmm3, %r8d
 ; AVX2-NEXT:    movl %r8d, %r11d
 ; AVX2-NEXT:    andl $1, %r11d
-; AVX2-NEXT:    addl %r10d, %r11d
-; AVX2-NEXT:    movl %r10d, %r9d
-; AVX2-NEXT:    andl $7, %r9d
-; AVX2-NEXT:    vpextrw $5, %xmm0, -24(%rsp,%r9,2)
 ; AVX2-NEXT:    vpextrw $6, %xmm3, %r9d
+; AVX2-NEXT:    addl %r10d, %r11d
 ; AVX2-NEXT:    movl %r9d, %r10d
 ; AVX2-NEXT:    andl $1, %r10d
 ; AVX2-NEXT:    addl %r11d, %r10d
@@ -1185,20 +1182,22 @@ define <8 x i16> @test_compress_v8i16(<8 x i16> %vec, <8 x i1> %mask, <8 x i16> 
 ; AVX2-NEXT:    vpextrw $6, %xmm0, -24(%rsp,%r11,2)
 ; AVX2-NEXT:    andl $7, %r10d
 ; AVX2-NEXT:    vpextrw $7, %xmm0, -24(%rsp,%r10,2)
-; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    andl $1, %edx
-; AVX2-NEXT:    addl %ecx, %edx
-; AVX2-NEXT:    andl $1, %edi
+; AVX2-NEXT:    andl $1, %eax
+; AVX2-NEXT:    addl %edx, %eax
 ; AVX2-NEXT:    andl $1, %esi
-; AVX2-NEXT:    addl %edi, %esi
-; AVX2-NEXT:    addl %edx, %esi
+; AVX2-NEXT:    andl $1, %ecx
+; AVX2-NEXT:    addl %esi, %ecx
+; AVX2-NEXT:    addl %eax, %ecx
+; AVX2-NEXT:    andl $1, %edi
 ; AVX2-NEXT:    andl $1, %r8d
+; AVX2-NEXT:    addl %edi, %r8d
 ; AVX2-NEXT:    andl $1, %r9d
-; AVX2-NEXT:    vpextrw $7, %xmm1, %eax
 ; AVX2-NEXT:    addl %r8d, %r9d
+; AVX2-NEXT:    addl %ecx, %r9d
+; AVX2-NEXT:    vpextrw $7, %xmm1, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %r9d, %eax
-; AVX2-NEXT:    addl %esi, %eax
 ; AVX2-NEXT:    vmovd %eax, %xmm0
 ; AVX2-NEXT:    vpbroadcastw %xmm0, %xmm0
 ; AVX2-NEXT:    vmovdqa {{.*#+}} xmm1 = [0,1,2,3,4,5,6,7]
@@ -1526,9 +1525,10 @@ define <32 x i8> @test_compress_v32i8(<32 x i8> %vec, <32 x i1> %mask, <32 x i8>
 ; AVX512VL-ONLY-NEXT:    kshiftrd $28, %k1, %k3
 ; AVX512VL-ONLY-NEXT:    kshiftrd $27, %k1, %k4
 ; AVX512VL-ONLY-NEXT:    kshiftrd $26, %k1, %k5
-; AVX512VL-ONLY-NEXT:    kshiftrd $2, %k1, %k6
+; AVX512VL-ONLY-NEXT:    kshiftrd $25, %k1, %k6
 ; AVX512VL-ONLY-NEXT:    kshiftrd $1, %k1, %k7
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %eax
+; AVX512VL-ONLY-NEXT:    kshiftrd $2, %k1, %k7
 ; AVX512VL-ONLY-NEXT:    vpextrb $0, %xmm0, (%rsp)
 ; AVX512VL-ONLY-NEXT:    kmovd %k1, %ecx
 ; AVX512VL-ONLY-NEXT:    movzbl %cl, %ecx
@@ -1537,31 +1537,26 @@ define <32 x i8> @test_compress_v32i8(<32 x i8> %vec, <32 x i1> %mask, <32 x i8>
 ; AVX512VL-ONLY-NEXT:    movzbl %al, %eax
 ; AVX512VL-ONLY-NEXT:    andl $1, %eax
 ; AVX512VL-ONLY-NEXT:    addq %rcx, %rax
-; AVX512VL-ONLY-NEXT:    movl %eax, %ecx
-; AVX512VL-ONLY-NEXT:    vpextrb $2, %xmm0, (%rsp,%rcx)
-; AVX512VL-ONLY-NEXT:    kmovd %k6, %ecx
+; AVX512VL-ONLY-NEXT:    kmovd %k7, %ecx
+; AVX512VL-ONLY-NEXT:    kshiftrd $3, %k1, %k7
+; AVX512VL-ONLY-NEXT:    vpextrb $2, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    movzbl %cl, %ecx
 ; AVX512VL-ONLY-NEXT:    andl $1, %ecx
 ; AVX512VL-ONLY-NEXT:    addq %rax, %rcx
-; AVX512VL-ONLY-NEXT:    movl %ecx, %eax
-; AVX512VL-ONLY-NEXT:    vpextrb $3, %xmm0, (%rsp,%rax)
-; AVX512VL-ONLY-NEXT:    kshiftrd $25, %k1, %k6
-; AVX512VL-ONLY-NEXT:    kshiftrd $3, %k1, %k7
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %eax
 ; AVX512VL-ONLY-NEXT:    kshiftrd $4, %k1, %k7
+; AVX512VL-ONLY-NEXT:    vpextrb $3, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    movzbl %al, %eax
 ; AVX512VL-ONLY-NEXT:    andl $1, %eax
 ; AVX512VL-ONLY-NEXT:    addq %rcx, %rax
-; AVX512VL-ONLY-NEXT:    movl %eax, %ecx
-; AVX512VL-ONLY-NEXT:    vpextrb $4, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %ecx
 ; AVX512VL-ONLY-NEXT:    kshiftrd $5, %k1, %k7
+; AVX512VL-ONLY-NEXT:    vpextrb $4, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    movzbl %cl, %ecx
 ; AVX512VL-ONLY-NEXT:    andl $1, %ecx
 ; AVX512VL-ONLY-NEXT:    addq %rax, %rcx
-; AVX512VL-ONLY-NEXT:    movl %ecx, %eax
-; AVX512VL-ONLY-NEXT:    vpextrb $5, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %eax
+; AVX512VL-ONLY-NEXT:    vpextrb $5, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    kshiftrd $6, %k1, %k7
 ; AVX512VL-ONLY-NEXT:    movzbl %al, %eax
 ; AVX512VL-ONLY-NEXT:    andl $1, %eax
@@ -1808,23 +1803,23 @@ define <16 x i16> @test_compress_v16i16(<16 x i16> %vec, <16 x i1> %mask, <16 x 
 ; AVX2-NEXT:    vpextrw $1, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    vpextrw $1, %xmm3, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vpextrw $2, %xmm0, (%rsp,%rcx,2)
 ; AVX2-NEXT:    vpextrw $2, %xmm3, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vpextrw $3, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    vpextrw $3, %xmm3, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vpextrw $4, %xmm0, (%rsp,%rcx,2)
 ; AVX2-NEXT:    vpextrw $4, %xmm3, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vpextrw $5, %xmm3, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
-; AVX2-NEXT:    # kill: def $eax killed $eax killed $rax def $rax
+; AVX2-NEXT:    addl %eax, %ecx
+; AVX2-NEXT:    # kill: def $eax killed $eax def $rax
 ; AVX2-NEXT:    andl $15, %eax
 ; AVX2-NEXT:    vpextrw $5, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    movl %ecx, %eax
@@ -2593,35 +2588,30 @@ define <64 x i8> @test_compress_v64i8(<64 x i8> %vec, <64 x i1> %mask, <64 x i8>
 ; AVX512VL-ONLY-NEXT:    movzbl %al, %eax
 ; AVX512VL-ONLY-NEXT:    andl $1, %eax
 ; AVX512VL-ONLY-NEXT:    addq %rcx, %rax
-; AVX512VL-ONLY-NEXT:    movl %eax, %ecx
-; AVX512VL-ONLY-NEXT:    vpextrb $2, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %ecx
+; AVX512VL-ONLY-NEXT:    kshiftrq $3, %k6, %k7
+; AVX512VL-ONLY-NEXT:    vpextrb $2, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    movzbl %cl, %ecx
 ; AVX512VL-ONLY-NEXT:    andl $1, %ecx
 ; AVX512VL-ONLY-NEXT:    addq %rax, %rcx
-; AVX512VL-ONLY-NEXT:    movl %ecx, %eax
-; AVX512VL-ONLY-NEXT:    vpextrb $3, %xmm0, (%rsp,%rax)
-; AVX512VL-ONLY-NEXT:    kshiftrq $3, %k6, %k7
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %eax
 ; AVX512VL-ONLY-NEXT:    kshiftrq $4, %k6, %k7
+; AVX512VL-ONLY-NEXT:    vpextrb $3, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    movzbl %al, %eax
 ; AVX512VL-ONLY-NEXT:    andl $1, %eax
 ; AVX512VL-ONLY-NEXT:    addq %rcx, %rax
-; AVX512VL-ONLY-NEXT:    movl %eax, %ecx
-; AVX512VL-ONLY-NEXT:    vpextrb $4, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %ecx
 ; AVX512VL-ONLY-NEXT:    kshiftrq $5, %k6, %k7
+; AVX512VL-ONLY-NEXT:    vpextrb $4, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    movzbl %cl, %ecx
 ; AVX512VL-ONLY-NEXT:    andl $1, %ecx
 ; AVX512VL-ONLY-NEXT:    addq %rax, %rcx
-; AVX512VL-ONLY-NEXT:    movl %ecx, %eax
-; AVX512VL-ONLY-NEXT:    vpextrb $5, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %eax
+; AVX512VL-ONLY-NEXT:    vpextrb $5, %xmm0, (%rsp,%rcx)
 ; AVX512VL-ONLY-NEXT:    movzbl %al, %eax
 ; AVX512VL-ONLY-NEXT:    andl $1, %eax
 ; AVX512VL-ONLY-NEXT:    addq %rcx, %rax
-; AVX512VL-ONLY-NEXT:    movl %eax, %ecx
-; AVX512VL-ONLY-NEXT:    vpextrb $6, %xmm0, (%rsp,%rcx)
+; AVX512VL-ONLY-NEXT:    vpextrb $6, %xmm0, (%rsp,%rax)
 ; AVX512VL-ONLY-NEXT:    kshiftrq $6, %k6, %k7
 ; AVX512VL-ONLY-NEXT:    kmovd %k7, %ecx
 ; AVX512VL-ONLY-NEXT:    kshiftrq $7, %k6, %k7
@@ -3119,27 +3109,23 @@ define <32 x i16> @test_compress_v32i16(<32 x i16> %vec, <32 x i1> %mask, <32 x 
 ; AVX2-NEXT:    vpextrw $1, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    vpextrb $1, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vpextrw $2, %xmm0, (%rsp,%rcx,2)
 ; AVX2-NEXT:    vpextrb $2, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vpextrw $3, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    vpextrb $3, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
+; AVX2-NEXT:    vpextrw $4, %xmm0, (%rsp,%rcx,2)
 ; AVX2-NEXT:    vpextrb $4, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
-; AVX2-NEXT:    # kill: def $ecx killed $ecx killed $rcx def $rcx
-; AVX2-NEXT:    andl $31, %ecx
-; AVX2-NEXT:    vpextrw $4, %xmm0, (%rsp,%rcx,2)
+; AVX2-NEXT:    vpextrw $5, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    vpextrb $5, %xmm2, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
 ; AVX2-NEXT:    addl %eax, %ecx
-; AVX2-NEXT:    # kill: def $eax killed $eax def $rax
-; AVX2-NEXT:    andl $31, %eax
-; AVX2-NEXT:    vpextrw $5, %xmm0, (%rsp,%rax,2)
 ; AVX2-NEXT:    vpextrb $6, %xmm2, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
@@ -4274,22 +4260,22 @@ define <8 x i64> @test_compress_knownbits_zext_v8i16_8i64(<8 x i16> %vec, <8 x  
 ; AVX2-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; AVX2-NEXT:    vpextrw $1, %xmm1, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vextracti128 $1, %ymm4, %xmm4
 ; AVX2-NEXT:    vmovq %xmm4, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpmovzxwq {{.*#+}} ymm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero
 ; AVX2-NEXT:    vpextrw $2, %xmm1, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vpextrq $1, %xmm4, (%rsp,%rax,8)
 ; AVX2-NEXT:    vbroadcastsd {{.*#+}} ymm4 = [3,3,3,3]
 ; AVX2-NEXT:    vpextrw $3, %xmm1, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vpextrw $4, %xmm1, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
-; AVX2-NEXT:    # kill: def $ecx killed $ecx killed $rcx def $rcx
+; AVX2-NEXT:    # kill: def $ecx killed $ecx def $rcx
 ; AVX2-NEXT:    andl $7, %ecx
 ; AVX2-NEXT:    vmovq %xmm0, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpextrw $5, %xmm1, %ecx
@@ -4379,22 +4365,22 @@ define <8 x i64> @test_compress_knownbits_sext_v8i16_8i64(<8 x i16> %vec, <8 x i
 ; AVX2-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; AVX2-NEXT:    vpextrw $1, %xmm1, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vextracti128 $1, %ymm4, %xmm4
 ; AVX2-NEXT:    vmovq %xmm4, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpmovsxwq %xmm0, %ymm0
 ; AVX2-NEXT:    vpextrw $2, %xmm1, %eax
 ; AVX2-NEXT:    andl $1, %eax
-; AVX2-NEXT:    addq %rcx, %rax
+; AVX2-NEXT:    addl %ecx, %eax
 ; AVX2-NEXT:    vpextrq $1, %xmm4, (%rsp,%rax,8)
 ; AVX2-NEXT:    vbroadcastsd {{.*#+}} ymm4 = [3,3,3,3]
 ; AVX2-NEXT:    vpextrw $3, %xmm1, %ecx
 ; AVX2-NEXT:    andl $1, %ecx
-; AVX2-NEXT:    addq %rax, %rcx
+; AVX2-NEXT:    addl %eax, %ecx
 ; AVX2-NEXT:    vpextrw $4, %xmm1, %eax
 ; AVX2-NEXT:    andl $1, %eax
 ; AVX2-NEXT:    addl %ecx, %eax
-; AVX2-NEXT:    # kill: def $ecx killed $ecx killed $rcx def $rcx
+; AVX2-NEXT:    # kill: def $ecx killed $ecx def $rcx
 ; AVX2-NEXT:    andl $7, %ecx
 ; AVX2-NEXT:    vmovq %xmm0, (%rsp,%rcx,8)
 ; AVX2-NEXT:    vpextrw $5, %xmm1, %ecx
@@ -4584,7 +4570,6 @@ define <4 x i8> @test_compress_small(<4 x i8> %vec, <4 x i1> %mask) nounwind {
 ; AVX2-NEXT:    andl $1, %ecx
 ; AVX2-NEXT:    addq %rax, %rcx
 ; AVX2-NEXT:    vpextrb $4, %xmm0, -24(%rsp,%rcx)
-; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    vpextrb $5, %xmm0, -24(%rsp,%rcx)
 ; AVX2-NEXT:    vpextrb $6, %xmm0, -24(%rsp,%rcx)
 ; AVX2-NEXT:    vpextrb $7, %xmm0, -24(%rsp,%rcx)
