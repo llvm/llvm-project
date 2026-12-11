@@ -74,6 +74,16 @@ def HasOSA2011 : Predicate<"Subtarget->isOSA2011()">,
 def HasCrypto : Predicate<"Subtarget->isCrypto()">,
                 AssemblerPredicate<(all_of FeatureCrypto)>;
 
+// HasIMA - This is true when the target processor has the integer multiply-add
+// instructions.
+def HasIMA : Predicate<"Subtarget->hasIMA()">,
+             AssemblerPredicate<(all_of FeatureIMA)>;
+
+// HasFJFMAU - This is true when the target processor has the Fujitsu unfused
+// multiply-add instructions.
+def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
+                AssemblerPredicate<(all_of FeatureFJFMAU)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
