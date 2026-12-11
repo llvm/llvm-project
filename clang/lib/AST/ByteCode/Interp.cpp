@@ -2162,7 +2162,8 @@ bool MatchException(InterpState &S, QualType CatchType) {
 
   ThrowValue &Exception = *S.getInFlightException();
   if (!CatchType.isNull() &&
-      !canCatch(CatchType, Exception.Ty, S.getASTContext())) {
+      !S.getASTContext().handlerCanCatch(CatchType, Exception.Ty,
+                                         /*RuntimeBehavior=*/true)) {
     S.Stk.push<Boolean>(Boolean::from(false));
     return true;
   }
