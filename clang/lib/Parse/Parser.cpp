@@ -538,6 +538,7 @@ void Parser::Initialize() {
     Ident_safe = &PP.getIdentifierTable().get("safe");
     Ident_unsafe = &PP.getIdentifierTable().get("unsafe");
     Ident_self = &PP.getIdentifierTable().get("self");
+    Ident_mut = &PP.getIdentifierTable().get("mut");
   }
 
   Ident_super = &PP.getIdentifierTable().get("super");

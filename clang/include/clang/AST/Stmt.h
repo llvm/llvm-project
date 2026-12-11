@@ -739,6 +739,11 @@ protected:
 
     LLVM_PREFERRED_TYPE(bool)
     unsigned ProducedByFoldExpansion : 1;
+
+    /// Whether this is the Safe C++ mutable-context marker that `mut` puts
+    /// around a primary expression rather than a written parenthesis.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxMut : 1;
   };
 
   class ShuffleVectorExprBitfields {

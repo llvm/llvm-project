@@ -1740,6 +1740,11 @@ void TextNodeDumper::VisitPredefinedExpr(const PredefinedExpr *Node) {
   OS << " " << PredefinedExpr::getIdentKindName(Node->getIdentKind());
 }
 
+void TextNodeDumper::VisitParenExpr(const ParenExpr *Node) {
+  if (Node->isSafeCxxMut())
+    OS << " mut";
+}
+
 void TextNodeDumper::VisitCharacterLiteral(const CharacterLiteral *Node) {
   ColorScope Color(OS, ShowColors, ASTDumpColor::Value);
   OS << " " << Node->getValue();

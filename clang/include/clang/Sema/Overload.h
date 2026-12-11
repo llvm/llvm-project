@@ -217,6 +217,10 @@ class Sema;
     /// binds to 'const T^' as if by '^const'.
     ICK_Shared_Borrow,
 
+    /// Safe C++ lvalue-to-mutable-borrow conversion: an lvalue of type T in
+    /// the mutable context (`mut x`) binds to 'T^' as if by '^'.
+    ICK_Mut_Borrow,
+
     /// The number of conversion kinds
     ICK_Num_Conversion_Kinds,
   };

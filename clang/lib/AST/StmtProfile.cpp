@@ -1544,6 +1544,7 @@ void StmtProfiler::VisitStringLiteral(const StringLiteral *S) {
 
 void StmtProfiler::VisitParenExpr(const ParenExpr *S) {
   VisitExpr(S);
+  ID.AddBoolean(S->isSafeCxxMut());
 }
 
 void StmtProfiler::VisitParenListExpr(const ParenListExpr *S) {

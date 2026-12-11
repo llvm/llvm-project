@@ -480,6 +480,14 @@ public:
   /// an aspect of the value-kind type system.
   bool refersToBitField() const { return getObjectKind() == OK_BitField; }
 
+  /// Whether this expression is in a Safe C++ mutable context: a `mut`
+  /// marker (ParenExpr::isSafeCxxMut) reached through parentheses, casts and
+  /// the postfix and unary operators of the cast-expression that `mut`
+  /// introduced. Binary operators and the operands of calls and subscripts are
+  /// not in the context. Standard conversions may bind mutable borrows to such
+  /// an lvalue.
+  bool isInSafeCxxMutContext() const;
+
   /// If this expression refers to a bit-field, retrieve the
   /// declaration of that bit-field.
   ///
@@ -2258,6 +2266,7 @@ public:
              val->getObjectKind()),
         L(l), R(r), Val(val) {
     ParenExprBits.ProducedByFoldExpansion = false;
+    ParenExprBits.SafeCxxMut = false;
     setDependence(computeDependence(this));
   }
 
@@ -2296,6 +2305,14 @@ public:
   void setIsProducedByFoldExpansion(bool ProducedByFoldExpansion = true) {
     ParenExprBits.ProducedByFoldExpansion = ProducedByFoldExpansion;
   }
+
+  /// Whether this node is the Safe C++ mutable context entered by `mut`
+  /// rather than a written parenthesis. `mut` marks the primary expression of
+  /// its operand this way; the marker is otherwise as transparent as a
+  /// parenthesis. The left location is the `mut` keyword when the primary
+  /// expression follows it directly, else the primary's own start.
+  bool isSafeCxxMut() const { return ParenExprBits.SafeCxxMut != 0; }
+  void setSafeCxxMut(bool Mut = true) { ParenExprBits.SafeCxxMut = Mut; }
 };
 
 /// UnaryOperator - This represents the unary-expression's (except sizeof and

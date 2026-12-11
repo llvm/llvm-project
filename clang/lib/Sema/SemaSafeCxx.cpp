@@ -711,6 +711,23 @@ ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,
       CXXSafeExpr(Context.BoolTy, Operand, IsSafe, KeyLoc, RParen);
 }
 
+ExprResult Sema::BuildSafeCxxMutExpr(SourceLocation Loc, Expr *E) {
+  // An overload set or a bound member function stays unresolved inside the
+  // marker, as inside a parenthesis, so that the call that follows resolves
+  // it.
+  if (const auto *BT = E->getType()->getAsPlaceholderType();
+      BT && BT->getKind() != BuiltinType::Overload &&
+      BT->getKind() != BuiltinType::BoundMember) {
+    ExprResult R = CheckPlaceholderExpr(E);
+    if (R.isInvalid())
+      return ExprError();
+    E = R.get();
+  }
+  auto *PE = new (Context) ParenExpr(Loc, E->getEndLoc(), E);
+  PE->setSafeCxxMut();
+  return PE;
+}
+
 ExprResult Sema::ActOnSafeExpr(SourceLocation KeyLoc, SourceLocation,
                                Expr *Operand, SourceLocation RParen) {
   return BuildCXXSafeExpr(KeyLoc, Operand, RParen);

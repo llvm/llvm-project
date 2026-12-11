@@ -8136,8 +8136,10 @@ ExpectedStmt ASTNodeImporter::VisitParenExpr(ParenExpr *E) {
   if (Err)
     return std::move(Err);
 
-  return new (Importer.getToContext())
+  auto *ToE = new (Importer.getToContext())
       ParenExpr(ToLParen, ToRParen, ToSubExpr);
+  ToE->setSafeCxxMut(E->isSafeCxxMut());
+  return ToE;
 }
 
 ExpectedStmt ASTNodeImporter::VisitParenListExpr(ParenListExpr *E) {

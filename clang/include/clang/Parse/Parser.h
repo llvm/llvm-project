@@ -2926,10 +2926,48 @@ private:
   IdentifierInfo *Ident_safe = nullptr;
   IdentifierInfo *Ident_unsafe = nullptr;
   IdentifierInfo *Ident_self = nullptr;
+  IdentifierInfo *Ident_mut = nullptr;
 
   /// Whether the tokens from the current one spell a Safe C++ 'self'
   /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.
   bool isSafeCxxSelfParameterStart();
+
+  /// Whether the current token is the Safe C++ `mut` that enters the mutable
+  /// context: `mut` where safety is on, followed by a token that can begin a
+  /// cast-expression operand worth mutating (a name, a literal, '(', '*',
+  /// '::', 'this', a named cast, or '++'/'--' before one of these). Otherwise
+  /// `mut` is an ordinary identifier.
+  bool isSafeCxxMutKeyword();
+
+  /// The Safe C++ mutable context that `mut` has entered and that still has
+  /// to mark its primary expression. Valid only while parsing the operand of
+  /// `mut`, up to that primary expression. \c SafeCxxMutOperandLoc is the
+  /// token after `mut`.
+  SourceLocation SafeCxxMutLoc;
+  SourceLocation SafeCxxMutOperandLoc;
+
+  /// Leaves the Safe C++ mutable context for the extent of a nested
+  /// expression of lower precedence than a cast-expression (a parenthesized
+  /// expression, call arguments, a subscript, an initializer), and restores
+  /// it afterwards. The mutable context does not carry into such operands.
+  class SafeCxxMutContextReset {
+    Parser &P;
+    SourceLocation SavedLoc, SavedOperandLoc;
+
+  public:
+    explicit SafeCxxMutContextReset(Parser &P)
+        : P(P), SavedLoc(P.SafeCxxMutLoc),
+          SavedOperandLoc(P.SafeCxxMutOperandLoc) {
+      P.SafeCxxMutLoc = SourceLocation();
+      P.SafeCxxMutOperandLoc = SourceLocation();
+    }
+    ~SafeCxxMutContextReset() {
+      P.SafeCxxMutLoc = SavedLoc;
+      P.SafeCxxMutOperandLoc = SavedOperandLoc;
+    }
+    SafeCxxMutContextReset(const SafeCxxMutContextReset &) = delete;
+    SafeCxxMutContextReset &operator=(const SafeCxxMutContextReset &) = delete;
+  };
 
 public:
   /// Whether \p T is the Safe C++ contextual keyword \p II at a location

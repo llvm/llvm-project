@@ -1121,6 +1121,10 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
   };
   switch (Tok.getKind()) {
   case tok::identifier: {
+    // Safe C++: 'mut' entering the mutable context starts an expression.
+    if (isSafeCxxMutKeyword())
+      return TPResult::False;
+
     if (GetLookAheadToken(1).is(tok::ellipsis) &&
         GetLookAheadToken(2).is(tok::l_square)) {
 

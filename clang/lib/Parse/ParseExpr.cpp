@@ -57,6 +57,7 @@ Parser::ParseExpressionWithLeadingAt(SourceLocation AtLoc) {
 
 ExprResult
 Parser::ParseExpressionWithLeadingExtension(SourceLocation ExtLoc) {
+  SafeCxxMutContextReset MutReset(*this);
   ExprResult LHS(true);
   {
     // Silence extension warnings in the sub-expression
@@ -74,6 +75,7 @@ Parser::ParseExpressionWithLeadingExtension(SourceLocation ExtLoc) {
 
 ExprResult Parser::ParseAssignmentExpression(
     TypoCorrectionTypeBehavior CorrectionBehavior) {
+  SafeCxxMutContextReset MutReset(*this);
   if (Tok.is(tok::code_completion)) {
     cutOffParsing();
     Actions.CodeCompletion().CodeCompleteExpression(
@@ -93,6 +95,7 @@ ExprResult Parser::ParseAssignmentExpression(
 }
 
 ExprResult Parser::ParseConditionalExpression() {
+  SafeCxxMutContextReset MutReset(*this);
   if (Tok.is(tok::code_completion)) {
     cutOffParsing();
     Actions.CodeCompletion().CodeCompleteExpression(
@@ -111,6 +114,7 @@ Parser::ParseAssignmentExprWithObjCMessageExprStart(SourceLocation LBracLoc,
                                                     SourceLocation SuperLoc,
                                                     ParsedType ReceiverType,
                                                     Expr *ReceiverExpr) {
+  SafeCxxMutContextReset MutReset(*this);
   ExprResult R
     = ParseObjCMessageExpressionBody(LBracLoc, SuperLoc,
                                      ReceiverType, ReceiverExpr);
@@ -124,6 +128,7 @@ ExprResult Parser::ParseConstantExpressionInExprEvalContext(
              Sema::ExpressionEvaluationContext::ConstantEvaluated &&
          "Call this function only if your ExpressionEvaluationContext is "
          "already ConstantEvaluated");
+  SafeCxxMutContextReset MutReset(*this);
   ExprResult LHS(ParseCastExpression(CastParseKind::AnyCastExpr, false,
                                      CorrectionBehavior));
   ExprResult Res(ParseRHSOfBinaryExpression(LHS, prec::Conditional));
@@ -174,6 +179,7 @@ ExprResult Parser::ParseCaseExpression(SourceLocation CaseLoc) {
   EnterExpressionEvaluationContext ConstantEvaluated(
       Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
   Actions.currentEvaluationContext().IsCaseExpr = true;
+  SafeCxxMutContextReset MutReset(*this);
 
   ExprResult LHS(
       ParseCastExpression(CastParseKind::AnyCastExpr, false,
@@ -183,6 +189,7 @@ ExprResult Parser::ParseCaseExpression(SourceLocation CaseLoc) {
 }
 
 ExprResult Parser::ParseConstraintExpression() {
+  SafeCxxMutContextReset MutReset(*this);
   EnterExpressionEvaluationContext ConstantEvaluated(
       Actions, Sema::ExpressionEvaluationContext::Unevaluated);
   ExprResult LHS(ParseCastExpression(CastParseKind::AnyCastExpr));
@@ -195,6 +202,7 @@ ExprResult Parser::ParseConstraintExpression() {
 
 ExprResult
 Parser::ParseConstraintLogicalAndExpression(bool IsTrailingRequiresClause) {
+  SafeCxxMutContextReset MutReset(*this);
   EnterExpressionEvaluationContext ConstantEvaluated(
       Actions, Sema::ExpressionEvaluationContext::Unevaluated);
   bool NotPrimaryExpression = false;
@@ -581,6 +589,44 @@ Parser::ParseRHSOfBinaryExpression(ExprResult LHS, prec::Level MinPrec) {
   }
 }
 
+bool Parser::isSafeCxxMutKeyword() {
+  if (!isSafeCxxKeyword(Tok, Ident_mut))
+    return false;
+  auto StartsOperand = [](const Token &T) {
+    switch (T.getKind()) {
+    case tok::identifier:
+    case tok::coloncolon:
+    case tok::l_paren:
+    case tok::kw_this:
+    case tok::kw_static_cast:
+    case tok::kw_dynamic_cast:
+    case tok::kw_reinterpret_cast:
+    case tok::kw_const_cast:
+    case tok::annot_cxxscope:
+    case tok::annot_typename:
+    case tok::annot_template_id:
+    case tok::annot_primary_expr:
+    case tok::annot_non_type:
+    case tok::annot_non_type_dependent:
+    case tok::annot_non_type_undeclared:
+    case tok::annot_overload_set:
+      return true;
+    default:
+      return tok::isStringLiteral(T.getKind()) || T.isLiteral();
+    }
+  };
+  const Token &Next = NextToken();
+  // '*' dereferences a pointer or borrow whose target is to be mutated.
+  if (StartsOperand(Next) || Next.is(tok::star))
+    return true;
+  // 'mut ++x' increments in the mutable context; 'mut++' is a postfix
+  // increment of a variable named 'mut'.
+  if (Next.isOneOf(tok::plusplus, tok::minusminus))
+    return StartsOperand(GetLookAheadToken(2)) ||
+           GetLookAheadToken(2).is(tok::star);
+  return false;
+}
+
 ExprResult
 Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                             TypoCorrectionTypeBehavior CorrectionBehavior,
@@ -882,6 +928,23 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                                NotPrimaryExpression);
 
   case tok::identifier:
+    // Safe C++ mutable context: 'mut' cast-expression. The primary expression
+    // of the operand is marked when it has been parsed (see below), so that
+    // the postfix and unary operators applied to it, and the conversion of
+    // the result, see an object in the mutable context.
+    if (isSafeCxxMutKeyword()) {
+      if (NotPrimaryExpression)
+        *NotPrimaryExpression = true;
+      SourceLocation MutLoc = ConsumeToken();
+      SafeCxxMutContextReset Outer(*this);
+      SafeCxxMutLoc = MutLoc;
+      SafeCxxMutOperandLoc = Tok.getLocation();
+      // 'mut' has been consumed, so a missing operand is diagnosed here rather
+      // than reported through NotCastExpr.
+      return ParseCastExpression(CastParseKind::AnyCastExpr,
+                                 /*isAddressOfOperand=*/false,
+                                 CorrectionBehavior);
+    }
     // Safe C++: 'safe' '(' expression ')'
     if (isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren)) {
       if (NotPrimaryExpression)
@@ -1638,6 +1701,19 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
   ExpectedExpression:
     NotCastExpr = true;
     return ExprError();
+  }
+
+  // Safe C++: this is the primary expression of the operand of 'mut'; mark it
+  // as being in the mutable context before any postfix operator applies.
+  if (SafeCxxMutLoc.isValid()) {
+    SourceLocation MutLoc = SafeCxxMutLoc;
+    SafeCxxMutLoc = SourceLocation();
+    if (Res.isUsable()) {
+      Expr *E = Res.get();
+      Res = Actions.BuildSafeCxxMutExpr(
+          E->getBeginLoc() == SafeCxxMutOperandLoc ? MutLoc : E->getBeginLoc(),
+          E);
+    }
   }
 
   // Check to see whether Res is a function designator only. If it is and we

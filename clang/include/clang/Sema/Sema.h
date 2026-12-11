@@ -8910,6 +8910,11 @@ public:
   ExprResult BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,
                               SourceLocation RParen);
 
+  /// Safe C++: mark \p E, the primary expression of the operand of `mut`, as
+  /// being in the mutable context (ParenExpr::isSafeCxxMut). \p Loc is the
+  /// `mut` keyword when \p E follows it directly, else the start of \p E.
+  ExprResult BuildSafeCxxMutExpr(SourceLocation Loc, Expr *E);
+
   /// Safe C++: return the first operation in \p E that is not allowed in a
   /// safe context, or null if there is none. Unevaluated operands are not
   /// searched. \p E must not be instantiation-dependent.

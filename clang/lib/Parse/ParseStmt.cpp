@@ -162,6 +162,10 @@ Retry:
     // Safe C++ unsafe-block: 'unsafe' '{' statement-seq? '}'
     if (isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().is(tok::l_brace))
       return ParseUnsafeBlock();
+    // Safe C++: a statement starting with 'mut' is an expression statement,
+    // never a declaration of something of type 'mut'.
+    if (isSafeCxxMutKeyword())
+      return ParseExprStatement(StmtCtx);
   ParseIdentifier: {
     Token Next = NextToken();
     if (Next.is(tok::colon)) { // C99 6.8.1: labeled-statement

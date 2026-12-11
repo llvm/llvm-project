@@ -7113,12 +7113,13 @@ void InitializationSequence::InitializeFrom(Sema &S,
 
   // Safe C++: an lvalue of class type binds to a shared borrow 'const T^' by
   // a standard conversion (an implicit '^const', then possibly a
-  // derived-to-base conversion). Conversion functions are considered only if
-  // that fails.
+  // derived-to-base conversion), and in the mutable context to 'T^' (an
+  // implicit '^'). Conversion functions are considered only if that fails.
   if (!SourceType.isNull() && SourceType->isRecordType() &&
       Initializer->isLValue()) {
     if (const auto *ToBorrow = DestType->getAs<BorrowType>();
-        ToBorrow && ToBorrow->isShared()) {
+        ToBorrow &&
+        (ToBorrow->isShared() || Initializer->isInSafeCxxMutContext())) {
       ImplicitConversionSequence ICS = S.TryImplicitConversion(
           Initializer, DestType, /*SuppressUserConversions=*/true,
           Sema::AllowedExplicit::None, /*InOverloadResolution=*/false,

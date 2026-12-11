@@ -5019,11 +5019,13 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
                .get();
     break;
 
-  case ICK_Shared_Borrow: {
-    // Build the implicit '^const' so that later analyses see an ordinary
-    // borrow expression.
-    ExprResult FromRes =
-        CreateBuiltinUnaryOp(From->getBeginLoc(), UO_BorrowConst, From);
+  case ICK_Shared_Borrow:
+  case ICK_Mut_Borrow: {
+    // Build the implicit '^const' or '^' so that later analyses see an
+    // ordinary borrow expression.
+    ExprResult FromRes = CreateBuiltinUnaryOp(
+        From->getBeginLoc(),
+        SCS.First == ICK_Mut_Borrow ? UO_Borrow : UO_BorrowConst, From);
     if (FromRes.isInvalid())
       return ExprError();
     From = FromRes.get();
@@ -5446,6 +5448,7 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
   case ICK_HLSL_Vector_Splat:
   case ICK_HLSL_Matrix_Splat:
   case ICK_Shared_Borrow:
+  case ICK_Mut_Borrow:
     llvm_unreachable("Improper second standard conversion");
   }
 

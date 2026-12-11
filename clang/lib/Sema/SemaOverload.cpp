@@ -199,6 +199,7 @@ ImplicitConversionRank clang::GetConversionRank(ImplicitConversionKind Kind) {
       ICR_HLSL_Scalar_Widening,
       ICR_Conversion,
       ICR_Exact_Match,
+      ICR_Exact_Match,
   };
   static_assert(std::size(Rank) == (int)ICK_Num_Conversion_Kinds);
   return Rank[(int)Kind];
@@ -265,6 +266,7 @@ static const char *GetImplicitConversionName(ImplicitConversionKind Kind) {
       "HLSL matrix splat",
       "HLSL packed type conversion",
       "Shared borrow",
+      "Mutable borrow",
   };
   static_assert(std::size(Name) == (int)ICK_Num_Conversion_Kinds);
   return Name[Kind];
@@ -2435,12 +2437,13 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
 
   // There are no standard conversions for class types in C++, so
   // abort early. When overloading in C, however, we do permit them.
-  // The exception is Safe C++'s implicit shared borrow, which converts an
-  // lvalue of class type to 'const T^'.
-  const auto *ToSharedBorrow = ToType->getAs<BorrowType>();
-  bool IsSharedBorrowOfClass = ToSharedBorrow && ToSharedBorrow->isShared() &&
-                               FromType->isRecordType() && From->isLValue();
-  if (S.getLangOpts().CPlusPlus && !IsSharedBorrowOfClass &&
+  // The exception is Safe C++'s implicit borrow, which converts an lvalue of
+  // class type to 'const T^', or to 'T^' in the mutable context.
+  const auto *ToClassBorrow = ToType->getAs<BorrowType>();
+  bool IsBorrowOfClass =
+      ToClassBorrow && FromType->isRecordType() && From->isLValue() &&
+      (ToClassBorrow->isShared() || From->isInSafeCxxMutContext());
+  if (S.getLangOpts().CPlusPlus && !IsBorrowOfClass &&
       (FromType->isRecordType() || ToType->isRecordType()))
     return false;
 
@@ -2527,12 +2530,20 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
              !FromType->isReferenceType() && !From->refersToBitField()) {
     // An lvalue of type T is implicitly borrowed as if by '^const', giving
     // 'const T^'. Later steps may then apply a derived-to-base or a
-    // qualification conversion to the borrow. Mutable borrows are never
-    // formed implicitly.
+    // qualification conversion to the borrow.
     SCS.First = ICK_Shared_Borrow;
     QualType Pointee = FromType;
     Pointee.addConst();
     FromType = S.Context.getBorrowType(Pointee);
+  } else if (const auto *ToBorrow = ToType->getAs<BorrowType>();
+             ToBorrow && !ToBorrow->isShared() && argIsLValue &&
+             S.getLangOpts().CPlusPlus && !FromType->isBorrowType() &&
+             !FromType->isReferenceType() && !From->refersToBitField() &&
+             From->isInSafeCxxMutContext()) {
+    // An lvalue in the mutable context ('mut x') is borrowed as if by '^',
+    // giving 'T^'. Outside it, mutable borrows are never formed implicitly.
+    SCS.First = ICK_Mut_Borrow;
+    FromType = S.Context.getBorrowType(FromType);
   } else if (argIsLValue && !FromType->canDecayToPointerType() &&
              S.Context.getCanonicalType(FromType) != S.Context.OverloadTy) {
     // Lvalue-to-rvalue conversion (C++11 4.1):
@@ -4895,6 +4906,15 @@ CompareStandardConversionSequences(Sema &S, SourceLocation Loc,
   // are indistinguishable unless one of the following rules
   // applies:
 
+  //   Safe C++: in the mutable context, binding a mutable borrow to an
+  //   lvalue is better than binding a shared borrow to it, as binding a
+  //   reference to the less cv-qualified type is better.
+  if (SCS1.First != SCS2.First &&
+      ((SCS1.First == ICK_Mut_Borrow && SCS2.First == ICK_Shared_Borrow) ||
+       (SCS1.First == ICK_Shared_Borrow && SCS2.First == ICK_Mut_Borrow)))
+    return SCS1.First == ICK_Mut_Borrow ? ImplicitConversionSequence::Better
+                                        : ImplicitConversionSequence::Worse;
+
   //   A conversion that is not a conversion of a pointer, or
   //   pointer to member, to bool is better than another conversion
   //   that is such a conversion.
@@ -6653,6 +6673,7 @@ static bool CheckConvertedConstantConversions(Sema &S,
   case ICK_Function_To_Pointer:
   case ICK_HLSL_Array_RValue:
   case ICK_Shared_Borrow:
+  case ICK_Mut_Borrow:
     llvm_unreachable("found a first conversion kind in Second");
 
   case ICK_Function_Conversion:
@@ -7008,6 +7029,25 @@ ExprResult Sema::PerformContextuallyConvertToObjCPointer(Expr *From) {
   return ExprResult();
 }
 
+/// Whether \p Obj, the object of a member call or of a member operator, is a
+/// class lvalue in the Safe C++ mutable context (`mut obj.f()`). Such an
+/// object may initialize a 'self^' parameter, as if written '(^obj).f()'.
+static bool isSafeCxxMutObject(const Expr *Obj) {
+  if (!Obj || !Obj->isLValue())
+    return false;
+  QualType T = Obj->getType();
+  return T->isRecordType() && Obj->isInSafeCxxMutContext();
+}
+
+/// For overload resolution, give an object in the Safe C++ mutable context
+/// the type of a mutable borrow of it, so that 'self^' candidates are viable
+/// and preferred to 'const self^' ones.
+static void adjustSafeCxxMutObjectType(Sema &S, const Expr *Obj,
+                                       QualType &ObjectType) {
+  if (!ObjectType.isNull() && isSafeCxxMutObject(Obj))
+    ObjectType = S.Context.getBorrowType(ObjectType);
+}
+
 static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
   const Expr *Base = nullptr;
   assert((isa<UnresolvedMemberExpr, MemberExpr>(MemExprE)) &&
@@ -7030,6 +7070,8 @@ static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
       Borrow = ICE->getSubExpr();
     if (Borrow->getType()->isBorrowType())
       return Borrow->getType();
+    if (isSafeCxxMutObject(Base))
+      return S.Context.getBorrowType(Base->getType());
   }
 
   QualType T = Base ? Base->getType() : S.getCurrentThisType();
@@ -7042,6 +7084,18 @@ static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
 
 static Expr *GetExplicitObjectExpr(Sema &S, Expr *Obj,
                                    const FunctionDecl *Fun) {
+  // An object in the Safe C++ mutable context is mutably borrowed for a
+  // 'self^' parameter.
+  if (isSafeCxxMutObject(Obj) && Fun->getNumParams() > 0) {
+    if (const auto *ParamBT =
+            Fun->getParamDecl(0)->getType()->getAs<BorrowType>();
+        ParamBT && !ParamBT->isShared()) {
+      ExprResult R = S.CreateBuiltinUnaryOp(Obj->getBeginLoc(), UO_Borrow, Obj);
+      if (R.isUsable())
+        return R.get();
+    }
+  }
+
   // A Safe C++ borrow object is passed as is to a borrow explicit object
   // parameter ('self^'), and otherwise refers to the object it borrows.
   Expr *Borrow = Obj->IgnoreParens();
@@ -8088,6 +8142,7 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
             ObjectClassification = Expr::Classification::makeSimpleLValue();
           else
             ObjectClassification = E->Classify(Context);
+          adjustSafeCxxMutObjectType(*this, E, ObjectType);
         } // .. else there is an implicit base.
         FunctionArgs = Args.slice(1);
       }
@@ -9231,7 +9286,9 @@ void Sema::AddMemberOperatorCandidates(OverloadedOperatorKind Op,
           !CandidateSet.getRewriteInfo().shouldAddReversed(
               *this, {Args[1], Args[0]}, Oper->getAsFunction()))
         continue;
-      AddMethodCandidate(Oper.getPair(), Args[0]->getType(),
+      QualType ObjectType = Args[0]->getType();
+      adjustSafeCxxMutObjectType(*this, Args[0], ObjectType);
+      AddMethodCandidate(Oper.getPair(), ObjectType,
                          Args[0]->Classify(Context), Args.slice(1),
                          CandidateSet, /*SuppressUserConversion=*/false, PO);
     }
@@ -16963,7 +17020,9 @@ Sema::BuildCallToObjectOfClassType(Scope *S, Expr *Obj,
 
   for (LookupResult::iterator Oper = R.begin(), OperEnd = R.end();
        Oper != OperEnd; ++Oper) {
-    AddMethodCandidate(Oper.getPair(), Object.get()->getType(),
+    QualType ObjectType = Object.get()->getType();
+    adjustSafeCxxMutObjectType(*this, Object.get(), ObjectType);
+    AddMethodCandidate(Oper.getPair(), ObjectType,
                        Object.get()->Classify(Context), Args, CandidateSet,
                        /*SuppressUserConversion=*/false);
   }
@@ -17226,8 +17285,10 @@ ExprResult Sema::BuildOverloadedArrowExpr(Scope *S, Expr *Base,
 
   for (LookupResult::iterator Oper = R.begin(), OperEnd = R.end();
        Oper != OperEnd; ++Oper) {
-    AddMethodCandidate(Oper.getPair(), Base->getType(), Base->Classify(Context),
-                       {}, CandidateSet,
+    QualType ObjectType = Base->getType();
+    adjustSafeCxxMutObjectType(*this, Base, ObjectType);
+    AddMethodCandidate(Oper.getPair(), ObjectType, Base->Classify(Context), {},
+                       CandidateSet,
                        /*SuppressUserConversion=*/false);
   }
 

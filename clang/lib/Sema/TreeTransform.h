@@ -14113,6 +14113,9 @@ TreeTransform<Derived>::TransformParenExpr(ParenExpr *E) {
   if (!getDerived().AlwaysRebuild() && SubExpr.get() == E->getSubExpr())
     return E;
 
+  if (E->isSafeCxxMut())
+    return getSema().BuildSafeCxxMutExpr(E->getLParen(), SubExpr.get());
+
   return getDerived().RebuildParenExpr(SubExpr.get(), E->getLParen(),
                                        E->getRParen());
 }

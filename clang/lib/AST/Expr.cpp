@@ -4277,6 +4277,63 @@ bool Expr::isObjCSelfExpr() const {
   return M->getSelfDecl() == Param;
 }
 
+bool Expr::isInSafeCxxMutContext() const {
+  const Expr *E = this;
+  while (E) {
+    if (const auto *PE = dyn_cast<ParenExpr>(E)) {
+      if (PE->isSafeCxxMut())
+        return true;
+      E = PE->getSubExpr();
+    } else if (const auto *CE = dyn_cast<CastExpr>(E)) {
+      E = CE->getSubExpr();
+    } else if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(E)) {
+      E = MTE->getSubExpr();
+    } else if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(E)) {
+      E = BTE->getSubExpr();
+    } else if (const auto *UO = dyn_cast<UnaryOperator>(E)) {
+      E = UO->getSubExpr();
+    } else if (const auto *ME = dyn_cast<MemberExpr>(E)) {
+      E = ME->getBase();
+    } else if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
+      E = ASE->getBase();
+    } else if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(E)) {
+      // Only the operators of a cast-expression: postfix subscript, call,
+      // arrow, increment and decrement, and the unary operators. Binary
+      // operators are outside the context even when the left operand is in it.
+      switch (OCE->getOperator()) {
+      case OO_Subscript:
+      case OO_Call:
+      case OO_Arrow:
+        break;
+      case OO_PlusPlus:
+      case OO_MinusMinus:
+        // Postfix forms carry a second, dummy int argument.
+        break;
+      default:
+        if (OCE->getNumArgs() != 1)
+          return false;
+        break;
+      }
+      if (OCE->getNumArgs() == 0)
+        return false;
+      E = OCE->getArg(0);
+    } else if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(E)) {
+      E = MCE->getImplicitObjectArgument();
+    } else if (const auto *Call = dyn_cast<CallExpr>(E)) {
+      // A call to an explicit object member function passes the object as its
+      // first argument; any other call continues through its callee.
+      const auto *MD = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+      if (MD && MD->isExplicitObjectMemberFunction() && Call->getNumArgs() > 0)
+        E = Call->getArg(0);
+      else
+        E = Call->getCallee();
+    } else {
+      return false;
+    }
+  }
+  return false;
+}
+
 FieldDecl *Expr::getSourceBitField() {
   Expr *E = this->IgnoreParens();
 
