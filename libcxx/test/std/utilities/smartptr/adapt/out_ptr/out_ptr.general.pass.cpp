@@ -220,6 +220,21 @@ void test_get_int_void_p_nullptr() {
   }
 }
 
+void test_regression_out_ptr() {
+  // [out.ptr]/1; ensure that we do not instantiate `POINTER_OF(Smart)` when `is_void_v<Pointer>` is `false`.
+  // https://llvm.org/PR246558
+  struct A {
+    A() {}
+    A(long*) {}
+  };
+
+  struct B {
+    A a;
+    void f(long**) {}
+    B() { f(std::out_ptr<long*>(a)); }
+  };
+}
+
 int main(int, char**) {
   test_get_int_p();
   test_get_int_p_nullptr();

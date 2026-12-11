@@ -18,8 +18,10 @@
 #include "LoopAnnotationTranslation.h"
 #include "mlir/Analysis/TopologicalSortUtils.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
 #include "mlir/Dialect/LLVMIR/Transforms/DIExpressionLegalization.h"
 #include "mlir/Dialect/LLVMIR/Transforms/LegalizeForExport.h"
 #include "mlir/IR/AttrTypeSubElements.h"
@@ -1266,6 +1268,9 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
     if (alignment.has_value())
       var->setAlignment(llvm::MaybeAlign(alignment.value()));
 
+    if (op.getPartition().has_value())
+      var->setPartition(*op.getPartition());
+
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
 
     globalsMapping.try_emplace(op, var);
@@ -1379,6 +1384,7 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
       var->setUnnamedAddr(convertUnnamedAddrToLLVM(*op.getUnnamedAddr()));
 
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
+    addRuntimePreemptionSpecifier(op.getDsoLocal(), var);
 
     aliasesMapping.try_emplace(op, var);
   }
@@ -1892,6 +1898,8 @@ static void convertFunctionAttributes(ModuleTranslation &mod, LLVMFuncOp func,
     llvmFunc->addFnAttr(llvm::Attribute::NoUnwind);
   if (func.getWillReturnAttr())
     llvmFunc->addFnAttr(llvm::Attribute::WillReturn);
+  if (func.getStrictfp())
+    llvmFunc->addFnAttr(llvm::Attribute::StrictFP);
   if (func.getNoreturnAttr())
     llvmFunc->addFnAttr(llvm::Attribute::NoReturn);
   if (func.getOptsizeAttr())
@@ -2195,6 +2203,9 @@ LogicalResult ModuleTranslation::convertFunctionSignatures() {
     if (auto alignment = function.getAlignment())
       llvmFunc->setAlignment(llvm::MaybeAlign(*alignment));
 
+    if (std::optional<StringRef> partition = function.getPartition())
+      llvmFunc->setPartition(*partition);
+
     // Translate the debug information for this function.
     debugTranslation->translate(function, *llvmFunc);
   }
@@ -2336,8 +2347,8 @@ ModuleTranslation::getOrCreateAliasScope(AliasScopeAttr aliasScopeAttr) {
     llvm::SmallVector<llvm::Metadata *, 3> operands;
     // Placeholder for potential self-reference.
     operands.push_back(dummy.get());
-    operands.push_back(
-        llvm::ConstantAsMetadata::get(llvm::ConstantInt::getFalse(ctx)));
+    operands.push_back(llvm::ConstantAsMetadata::get(llvm::ConstantInt::getBool(
+        ctx, aliasScopeAttr.getDomain().getDisjointScopes())));
     if (StringAttr description = aliasScopeAttr.getDomain().getDescription())
       operands.push_back(llvm::MDString::get(ctx, description));
     domainIt->second = llvm::MDNode::get(ctx, operands);
@@ -2416,6 +2427,25 @@ void ModuleTranslation::setTBAAMetadata(AliasAnalysisOpInterface op,
 
   llvm::MDNode *node = getTBAANode(cast<TBAATagAttr>(tagRefs[0]));
   inst->setMetadata(llvm::LLVMContext::MD_tbaa, node);
+}
+
+void ModuleTranslation::setTBAAStructMetadata(ArrayAttr fields,
+                                              llvm::Instruction *inst) {
+  if (!fields || fields.empty())
+    return;
+
+  // The node is a flat list of (offset, size, tag) triples, not a list of
+  // per-field nodes.
+  SmallVector<llvm::MDBuilder::TBAAStructField> structFields;
+  structFields.reserve(fields.size());
+  for (Attribute field : fields) {
+    auto fieldAttr = cast<TBAAStructFieldAttr>(field);
+    structFields.emplace_back(fieldAttr.getOffset(), fieldAttr.getSize(),
+                              getTBAANode(fieldAttr.getTag()));
+  }
+  inst->setMetadata(
+      llvm::LLVMContext::MD_tbaa_struct,
+      llvm::MDBuilder(getLLVMContext()).createTBAAStructNode(structFields));
 }
 
 void ModuleTranslation::setDereferenceableMetadata(
@@ -2504,6 +2534,16 @@ LogicalResult ModuleTranslation::createTBAAMetadata() {
   mlirModule->walk([&](AliasAnalysisOpInterface analysisOpInterface) {
     if (auto attr = analysisOpInterface.getTBAATagsOrNull())
       walker.walk(attr);
+  });
+
+  // The tags inside a `tbaa_struct` are reachable from nowhere else, so without
+  // this walk they never get an MDNode and the exported node has null tags.
+  auto walkStructFields = [&](ArrayAttr fields) {
+    if (fields)
+      walker.walk(fields);
+  };
+  mlirModule->walk([&](TBAAStructOpInterface tbaaStructOp) {
+    walkStructFields(tbaaStructOp.getTBAAStructOrNull());
   });
 
   return success();

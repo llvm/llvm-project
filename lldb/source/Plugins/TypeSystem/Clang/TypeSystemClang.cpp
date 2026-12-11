@@ -94,7 +94,6 @@
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 #include "Plugins/SymbolFile/DWARF/DWARFASTParserClang.h"
 #include "Plugins/SymbolFile/NativePDB/PdbAstBuilderClang.h"
-#include "Plugins/SymbolFile/PDB/PDBASTParser.h"
 
 #include <cstdio>
 
@@ -126,9 +125,9 @@ TypeSystemClangSupportsLanguage(lldb::LanguageType language) {
          lldb_private::Language::LanguageIsCPlusPlus(language) ||
          lldb_private::Language::LanguageIsObjC(language) ||
          lldb_private::Language::LanguageIsPascal(language) ||
-         // Use Clang for Rust until there is a proper language plugin for it
+         // Use Clang for Rust until there is a Rust type system
          language == eLanguageTypeRust ||
-         // Use Clang for D until there is a proper language plugin for it
+         // Use Clang for D until there is a D type system
          language == eLanguageTypeD ||
          // Open Dylan compiler debug info is designed to be Clang-compatible
          language == eLanguageTypeDylan;
@@ -525,7 +524,11 @@ TypeSystemClang::TypeSystemClang(llvm::StringRef name,
 }
 
 // Destructor
-TypeSystemClang::~TypeSystemClang() { Finalize(); }
+TypeSystemClang::~TypeSystemClang() {
+  Finalize();
+  // The parsers refer to the members of this type system.
+  ClearSymbolFileParsers();
+}
 
 lldb::TypeSystemSP TypeSystemClang::CreateInstance(lldb::LanguageType language,
                                                    lldb_private::Module *module,
@@ -1411,6 +1414,12 @@ CompilerType TypeSystemClang::CreateRecordType(
     // heuristic verifies this condition.
     if (isa<CXXRecordDecl>(decl_ctx) && exports_symbols)
       decl->setAnonymousStructOrUnion(true);
+  }
+
+  if (Language::LanguageIsRust(language)) {
+    if (!metadata)
+      metadata = ClangASTMetadata();
+    metadata->SetLanguageType(Language::GetPrimaryLanguage(language));
   }
 
   if (metadata)
@@ -3842,10 +3851,10 @@ bool TypeSystemClang::GetCompleteType(lldb::opaque_compiler_type_t type) {
   return GetCompleteQualType(&getASTContext(), GetQualType(type));
 }
 
-ConstString TypeSystemClang::GetTypeName(lldb::opaque_compiler_type_t type,
+std::string TypeSystemClang::GetTypeName(lldb::opaque_compiler_type_t type,
                                          bool base_only) {
   if (!type)
-    return ConstString();
+    return {};
 
   clang::QualType qual_type(GetQualType(type));
 
@@ -3862,22 +3871,22 @@ ConstString TypeSystemClang::GetTypeName(lldb::opaque_compiler_type_t type,
   // For a typedef just return the qualified name.
   if (const auto *typedef_type = qual_type->getAs<clang::TypedefType>()) {
     const clang::TypedefNameDecl *typedef_decl = typedef_type->getDecl();
-    return ConstString(GetTypeNameForDecl(typedef_decl));
+    return GetTypeNameForDecl(typedef_decl);
   }
 
   // For consistency, this follows the same code path that clang uses to emit
   // debug info. This also handles when we don't want any scopes preceding the
   // name.
   if (auto *named_decl = qual_type->getAsTagDecl())
-    return ConstString(GetTypeNameForDecl(named_decl, !base_only));
+    return GetTypeNameForDecl(named_decl, !base_only);
 
-  return ConstString(qual_type.getAsString(GetTypePrintingPolicy()));
+  return qual_type.getAsString(GetTypePrintingPolicy());
 }
 
-ConstString
+std::string
 TypeSystemClang::GetDisplayTypeName(lldb::opaque_compiler_type_t type) {
   if (!type)
-    return ConstString();
+    return {};
 
   clang::QualType qual_type(GetQualType(type));
   clang::PrintingPolicy printing_policy(getASTContext().getPrintingPolicy());
@@ -3886,7 +3895,7 @@ TypeSystemClang::GetDisplayTypeName(lldb::opaque_compiler_type_t type) {
   printing_policy.SuppressUnwrittenScope = true;
   printing_policy.SuppressInlineNamespace =
       llvm::to_underlying(PrintingPolicy::SuppressInlineNamespaceMode::All);
-  return ConstString(qual_type.getAsString(printing_policy));
+  return qual_type.getAsString(printing_policy);
 }
 
 uint32_t
@@ -4113,12 +4122,24 @@ TypeSystemClang::GetMinimumLanguage(lldb::opaque_compiler_type_t type) {
   if (qual_type->isAnyPointerType()) {
     if (qual_type->isObjCObjectPointerType())
       return lldb::eLanguageTypeObjC;
-    if (qual_type->getPointeeCXXRecordDecl())
+    if (qual_type->getPointeeCXXRecordDecl()) {
+      if (std::optional<ClangASTMetadata> meta_data =
+              GetMetadata(qual_type->getPointeeCXXRecordDecl());
+          meta_data &&
+          meta_data->GetLanguageType() != lldb::eLanguageTypeUnknown)
+        return meta_data->GetLanguageType();
       return lldb::eLanguageTypeC_plus_plus;
+    }
 
     clang::QualType pointee_type(qual_type->getPointeeType());
-    if (pointee_type->getPointeeCXXRecordDecl())
+    if (pointee_type->getPointeeCXXRecordDecl()) {
+      if (std::optional<ClangASTMetadata> meta_data =
+              GetMetadata(pointee_type->getPointeeCXXRecordDecl());
+          meta_data &&
+          meta_data->GetLanguageType() != lldb::eLanguageTypeUnknown)
+        return meta_data->GetLanguageType();
       return lldb::eLanguageTypeC_plus_plus;
+    }
     if (pointee_type->isObjCObjectOrInterfaceType())
       return lldb::eLanguageTypeObjC;
     if (pointee_type->isObjCClassType())
@@ -4129,8 +4150,14 @@ TypeSystemClang::GetMinimumLanguage(lldb::opaque_compiler_type_t type) {
   } else {
     if (qual_type->isObjCObjectOrInterfaceType())
       return lldb::eLanguageTypeObjC;
-    if (qual_type->getAsCXXRecordDecl())
+    if (qual_type->getAsCXXRecordDecl()) {
+      if (std::optional<ClangASTMetadata> meta_data =
+              GetMetadata(qual_type->getAsCXXRecordDecl());
+          meta_data &&
+          meta_data->GetLanguageType() != lldb::eLanguageTypeUnknown)
+        return meta_data->GetLanguageType();
       return lldb::eLanguageTypeC_plus_plus;
+    }
     switch (qual_type->getTypeClass()) {
     default:
       break;
@@ -4316,6 +4343,7 @@ TypeSystemClang::GetTypeClass(lldb::opaque_compiler_type_t type) {
 
   // Matrix types that we're not sure how to display at the moment.
   case clang::Type::ConstantMatrix:
+  case clang::Type::CooperativeMatrix:
   case clang::Type::DependentSizedMatrix:
     break;
 
@@ -4859,20 +4887,19 @@ TypeSystemClang::GetObjCBitSize(QualType qual_type,
         return *bit_size;
     }
   } else {
-    static bool g_printed = false;
-    if (!g_printed) {
+    static std::once_flag g_once_flag;
+    std::call_once(g_once_flag, [&] {
       StreamString s;
       DumpTypeDescription(qual_type.getAsOpaquePtr(), s);
-
-      llvm::outs() << "warning: trying to determine the size of type ";
-      llvm::outs() << s.GetString() << "\n";
-      llvm::outs() << "without a valid ExecutionContext. this is not "
-                      "reliable. please file a bug against LLDB.\n";
-      llvm::outs() << "backtrace:\n";
-      llvm::sys::PrintStackTrace(llvm::outs());
-      llvm::outs() << "\n";
-      g_printed = true;
-    }
+      std::string backtrace;
+      llvm::raw_string_ostream os(backtrace);
+      llvm::sys::PrintStackTrace(os);
+      Debugger::ReportInternalError(
+          llvm::formatv("determining the size of type {0} without a valid "
+                        "ExecutionContext is not reliable\n{1}",
+                        s.GetString(), llvm::StringRef(backtrace).rtrim())
+              .str());
+    });
   }
 
   return getASTContext().getTypeSize(qual_type) +
@@ -4884,9 +4911,8 @@ TypeSystemClang::GetBitSize(lldb::opaque_compiler_type_t type,
                             ExecutionContextScope *exe_scope) {
   const bool base_name_only = true;
   if (!GetCompleteType(type))
-    return llvm::createStringError(
-        "could not complete type %s",
-        GetTypeName(type, base_name_only).AsCString(""));
+    return llvm::createStringErrorV("could not complete type {0}",
+                                    GetTypeName(type, base_name_only));
 
   clang::QualType qual_type(GetCanonicalQualType(type));
   const clang::Type::TypeClass type_class = qual_type->getTypeClass();
@@ -4912,9 +4938,15 @@ TypeSystemClang::GetBitSize(lldb::opaque_compiler_type_t type,
       return bit_size;
   }
 
-  return llvm::createStringError(
-      "could not get size of type %s",
-      GetTypeName(type, base_name_only).AsCString(""));
+  return llvm::createStringErrorV("could not get size of type {0}",
+                                  GetTypeName(type, base_name_only));
+}
+
+std::optional<uint64_t>
+TypeSystemClang::GetByteStride(lldb::opaque_compiler_type_t type) {
+  // In C/C++/Objective-C, sizeof already includes any tail padding, so the
+  // stride is the same as the size.
+  return llvm::expectedToOptional(GetByteSize(type, nullptr));
 }
 
 std::optional<size_t>
@@ -5223,6 +5255,7 @@ lldb::Encoding TypeSystemClang::GetEncoding(lldb::opaque_compiler_type_t type) {
     break;
 
   case clang::Type::ConstantMatrix:
+  case clang::Type::CooperativeMatrix:
   case clang::Type::DependentSizedMatrix:
     break;
 
@@ -5396,6 +5429,7 @@ lldb::Format TypeSystemClang::GetFormat(lldb::opaque_compiler_type_t type) {
 
   // Matrix types we're not sure how to display yet.
   case clang::Type::ConstantMatrix:
+  case clang::Type::CooperativeMatrix:
   case clang::Type::DependentSizedMatrix:
     break;
 
@@ -5475,8 +5509,8 @@ TypeSystemClang::GetNumChildren(lldb::opaque_compiler_type_t type,
       num_children += std::distance(record_decl->field_begin(),
                                record_decl->field_end());
     } else
-      return llvm::createStringError(
-          "incomplete type \"" + GetDisplayTypeName(type).GetString() + "\"");
+      return llvm::createStringError("incomplete type \"" +
+                                     GetDisplayTypeName(type) + "\"");
     break;
   case clang::Type::ObjCObject:
   case clang::Type::ObjCInterface:
@@ -5573,8 +5607,8 @@ TypeSystemClang::GetNumChildren(lldb::opaque_compiler_type_t type,
   return num_children;
 }
 
-CompilerType TypeSystemClang::GetBuiltinTypeByName(ConstString name) {
-  StringRef name_ref = name.GetStringRef();
+CompilerType TypeSystemClang::GetBuiltinTypeByName(llvm::StringRef name) {
+  StringRef name_ref = name;
   // We compile the regex only the type name fulfills certain
   // necessary conditions. Otherwise we do not bother.
   if (name_ref.consume_front("unsigned _BitInt(") ||
@@ -5586,8 +5620,8 @@ CompilerType TypeSystemClang::GetBuiltinTypeByName(ConstString name) {
     if (!name_ref.consume_front(")"))
       return {};
 
-    return GetType(getASTContext().getBitIntType(
-        name.GetStringRef().starts_with("unsigned"), bit_size));
+    return GetType(
+        getASTContext().getBitIntType(name.starts_with("unsigned"), bit_size));
   }
   return GetBasicType(GetBasicTypeEnumeration(name));
 }
@@ -5671,8 +5705,7 @@ TypeSystemClang::GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) {
 
 void TypeSystemClang::ForEachEnumerator(
     lldb::opaque_compiler_type_t type,
-    std::function<bool(const CompilerType &integer_type,
-                       ConstString name,
+    std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                        const llvm::APSInt &value)> const &callback) {
   const clang::EnumType *enum_type =
       llvm::dyn_cast<clang::EnumType>(GetCanonicalQualType(type));
@@ -5686,8 +5719,8 @@ void TypeSystemClang::ForEachEnumerator(
       for (enum_pos = enum_decl->enumerator_begin(),
           enum_end_pos = enum_decl->enumerator_end();
            enum_pos != enum_end_pos; ++enum_pos) {
-        ConstString name(enum_pos->getNameAsString());
-        if (!callback(integer_type, name, enum_pos->getInitVal()))
+        if (!callback(integer_type, enum_pos->getName(),
+                      enum_pos->getInitVal()))
           break;
       }
     }
@@ -6302,26 +6335,40 @@ llvm::Expected<CompilerType> TypeSystemClang::GetDereferencedType(
                     IsArrayType(type, nullptr, nullptr, nullptr);
   if (!type_valid)
     return llvm::createStringError("not a pointer, reference or array type");
-  uint32_t child_bitfield_bit_size = 0;
-  uint32_t child_bitfield_bit_offset = 0;
-  bool child_is_base_class;
-  bool child_is_deref_of_parent;
-  return GetChildCompilerTypeAtIndex(
-      type, exe_ctx, 0, false, true, false, deref_name, deref_byte_size,
-      deref_byte_offset, child_bitfield_bit_size, child_bitfield_bit_offset,
-      child_is_base_class, child_is_deref_of_parent, valobj, language_flags);
+  llvm::Expected<ChildTypeInfo> child =
+      GetChildAtIndex(type, exe_ctx, 0, /*transparent_pointers=*/false,
+                      /*omit_empty_base_classes=*/true,
+                      /*ignore_array_bounds=*/false, valobj);
+  if (!child)
+    return child.takeError();
+  deref_name = child->name;
+  deref_byte_size = child->byte_size;
+  deref_byte_offset = child->byte_offset;
+  language_flags = child->language_flags;
+  return child->type;
 }
 
-llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
+llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
     lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
     bool transparent_pointers, bool omit_empty_base_classes,
-    bool ignore_array_bounds, std::string &child_name,
-    uint32_t &child_byte_size, int32_t &child_byte_offset,
-    uint32_t &child_bitfield_bit_size, uint32_t &child_bitfield_bit_offset,
-    bool &child_is_base_class, bool &child_is_deref_of_parent,
-    ValueObject *valobj, uint64_t &language_flags) {
+    bool ignore_array_bounds, ValueObject *valobj) {
   if (!type)
     return llvm::createStringError("invalid type");
+
+  ChildTypeInfo child;
+  auto with_type = [&child](CompilerType child_type) {
+    child.type = child_type;
+    return std::move(child);
+  };
+  auto get_pointee_child =
+      [&](CompilerType pointee) -> llvm::Expected<ChildTypeInfo> {
+    llvm::Expected<ChildTypeInfo> pointee_child = pointee.GetChildAtIndex(
+        exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
+        ignore_array_bounds, valobj);
+    if (pointee_child)
+      pointee_child->is_deref_of_parent = false;
+    return pointee_child;
+  };
 
   auto get_exe_scope = [&exe_ctx]() {
     return exe_ctx ? exe_ctx->GetBestExecutionContextScope() : nullptr;
@@ -6331,10 +6378,6 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
       RemoveWrappingTypes(GetCanonicalQualType(type)));
   const clang::Type::TypeClass parent_type_class =
       parent_qual_type->getTypeClass();
-  child_bitfield_bit_size = 0;
-  child_bitfield_bit_offset = 0;
-  child_is_base_class = false;
-  language_flags = 0;
 
   auto num_children_or_err =
       GetNumChildren(type, omit_empty_base_classes, exe_ctx);
@@ -6351,11 +6394,11 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
     switch (llvm::cast<clang::BuiltinType>(parent_qual_type)->getKind()) {
     case clang::BuiltinType::ObjCId:
     case clang::BuiltinType::ObjCClass:
-      child_name = "isa";
-      child_byte_size =
+      child.name = "isa";
+      child.byte_size =
           getASTContext().getTypeSize(getASTContext().ObjCBuiltinClassTy) /
           CHAR_BIT;
-      return GetType(getASTContext().ObjCBuiltinClassTy);
+      return with_type(GetType(getASTContext().ObjCBuiltinClassTy));
 
     default:
       break;
@@ -6424,9 +6467,9 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
                          8;
 
           // Base classes should be a multiple of 8 bits in size
-          child_byte_offset = bit_offset / 8;
+          child.byte_offset = bit_offset / 8;
           CompilerType base_class_clang_type = GetType(base_class->getType());
-          child_name = base_class_clang_type.GetTypeName().AsCString("");
+          child.name = base_class_clang_type.GetTypeName().AsCString("");
           auto size_or_err = base_class_clang_type.GetBitSize(get_exe_scope());
           if (!size_or_err)
             return llvm::joinErrors(
@@ -6437,9 +6480,9 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
 
           // Base classes bit sizes should be a multiple of 8 bits in size
           assert(base_class_clang_type_bit_size % 8 == 0);
-          child_byte_size = base_class_clang_type_bit_size / 8;
-          child_is_base_class = true;
-          return base_class_clang_type;
+          child.byte_size = base_class_clang_type_bit_size / 8;
+          child.is_base_class = true;
+          return with_type(base_class_clang_type);
         }
         // We don't increment the child index in the for loop since we might
         // be skipping empty base classes
@@ -6455,7 +6498,7 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
       if (idx == child_idx) {
         // Print the member type if requested
         // Print the member name and equal sign
-        child_name.assign(field->getNameAsString());
+        child.name.assign(field->getNameAsString());
 
         // Figure out the type byte size (field_type_info.first) and
         // alignment (field_type_info.second) from the AST context.
@@ -6467,22 +6510,22 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
               llvm::createStringError("no size info for field"),
               size_or_err.takeError());
 
-        child_byte_size = *size_or_err;
-        const uint32_t child_bit_size = child_byte_size * 8;
+        child.byte_size = *size_or_err;
+        const uint32_t child_bit_size = child.byte_size * 8;
 
         // Figure out the field offset within the current struct/union/class
         // type
         bit_offset = record_layout.getFieldOffset(field_idx);
-        if (FieldIsBitfield(*field, child_bitfield_bit_size)) {
-          child_bitfield_bit_offset = bit_offset % child_bit_size;
+        if (FieldIsBitfield(*field, child.bitfield_bit_size)) {
+          child.bitfield_bit_offset = bit_offset % child_bit_size;
           const uint32_t child_bit_offset =
-              bit_offset - child_bitfield_bit_offset;
-          child_byte_offset = child_bit_offset / 8;
+              bit_offset - child.bitfield_bit_offset;
+          child.byte_offset = child_bit_offset / 8;
         } else {
-          child_byte_offset = bit_offset / 8;
+          child.byte_offset = bit_offset / 8;
         }
 
-        return field_clang_type;
+        return with_type(field_clang_type);
       }
     }
   } break;
@@ -6521,16 +6564,15 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
             clang::QualType ivar_qual_type(getASTContext().getObjCInterfaceType(
                 superclass_interface_decl));
 
-            child_name.assign(superclass_interface_decl->getNameAsString());
+            child.name.assign(superclass_interface_decl->getNameAsString());
 
             clang::TypeInfo ivar_type_info =
                 getASTContext().getTypeInfo(ivar_qual_type.getTypePtr());
 
-            child_byte_size = ivar_type_info.Width / 8;
-            child_byte_offset = 0;
-            child_is_base_class = true;
+            child.byte_size = ivar_type_info.Width / 8;
+            child.is_base_class = true;
 
-            return GetType(ivar_qual_type);
+            return with_type(GetType(ivar_qual_type));
           }
 
           ++child_idx;
@@ -6552,12 +6594,12 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
 
           clang::QualType ivar_qual_type(ivar_decl->getType());
 
-          child_name.assign(ivar_decl->getNameAsString());
+          child.name.assign(ivar_decl->getNameAsString());
 
           clang::TypeInfo ivar_type_info =
               getASTContext().getTypeInfo(ivar_qual_type.getTypePtr());
 
-          child_byte_size = ivar_type_info.Width / 8;
+          child.byte_size = ivar_type_info.Width / 8;
 
           // Figure out the field offset within the current
           // struct/union/class type For ObjC objects, we can't trust the
@@ -6566,7 +6608,7 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
           // from the changing size of base classes that are newer than
           // this class. So if we have a process around that we can ask
           // about this object, do so.
-          child_byte_offset = LLDB_INVALID_IVAR_OFFSET;
+          child.byte_offset = LLDB_INVALID_IVAR_OFFSET;
           Process *process = nullptr;
           if (exe_ctx)
             process = exe_ctx->GetProcessPtr();
@@ -6575,7 +6617,7 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
                 ObjCLanguageRuntime::Get(*process);
             if (objc_runtime != nullptr) {
               CompilerType parent_ast_type = GetType(parent_qual_type);
-              child_byte_offset = objc_runtime->GetByteOffsetForIvar(
+              child.byte_offset = objc_runtime->GetByteOffsetForIvar(
                   parent_ast_type, ivar_decl->getNameAsString().c_str());
             }
           }
@@ -6584,11 +6626,11 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
           // twice...
           bit_offset = INT32_MAX;
 
-          if (child_byte_offset ==
+          if (child.byte_offset ==
               static_cast<int32_t>(LLDB_INVALID_IVAR_OFFSET)) {
             bit_offset =
                 interface_layout.getFieldOffset(child_idx - superclass_idx);
-            child_byte_offset = bit_offset / 8;
+            child.byte_offset = bit_offset / 8;
           }
 
           // Note, the ObjC Ivar Byte offset is just that, it doesn't
@@ -6597,14 +6639,14 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
           // offset from, we still need to get the bit offset for
           // bitfields from the layout.
 
-          if (FieldIsBitfield(ivar_decl, child_bitfield_bit_size)) {
+          if (FieldIsBitfield(ivar_decl, child.bitfield_bit_size)) {
             if (bit_offset == INT32_MAX)
               bit_offset =
                   interface_layout.getFieldOffset(child_idx - superclass_idx);
 
-            child_bitfield_bit_offset = bit_offset % 8;
+            child.bitfield_bit_offset = bit_offset % 8;
           }
-          return GetType(ivar_qual_type);
+          return with_type(GetType(ivar_qual_type));
         }
         ++child_idx;
       }
@@ -6617,21 +6659,13 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
     CompilerType pointee_clang_type(GetPointeeType(type));
 
     if (transparent_pointers && pointee_clang_type.IsAggregateType()) {
-      child_is_deref_of_parent = false;
-      bool tmp_child_is_deref_of_parent = false;
-      return pointee_clang_type.GetChildCompilerTypeAtIndex(
-          exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, child_byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, tmp_child_is_deref_of_parent, valobj,
-          language_flags);
+      return get_pointee_child(pointee_clang_type);
     } else {
-      child_is_deref_of_parent = true;
-      const char *parent_name =
-          valobj ? valobj->GetName().GetCString() : nullptr;
-      if (parent_name) {
-        child_name.assign(1, '*');
-        child_name += parent_name;
+      child.is_deref_of_parent = true;
+      llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+      if (!parent_name.empty()) {
+        child.name.assign(1, '*');
+        child.name += parent_name;
       }
 
       // We have a pointer to an simple type
@@ -6639,9 +6673,8 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
         auto size_or_err = pointee_clang_type.GetByteSize(get_exe_scope());
         if (!size_or_err)
           return size_or_err.takeError();
-        child_byte_size = *size_or_err;
-        child_byte_offset = 0;
-        return pointee_clang_type;
+        child.byte_size = *size_or_err;
+        return with_type(pointee_clang_type);
       }
     }
   } break;
@@ -6662,13 +6695,13 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
     char element_name[64];
     ::snprintf(element_name, sizeof(element_name), "[%" PRIu64 "]",
                static_cast<uint64_t>(idx));
-    child_name.assign(element_name);
+    child.name.assign(element_name);
     auto size_or_err = element_type.GetByteSize(get_exe_scope());
     if (!size_or_err)
       return size_or_err.takeError();
-    child_byte_size = *size_or_err;
-    child_byte_offset = (int32_t)idx * (int32_t)child_byte_size;
-    return element_type;
+    child.byte_size = *size_or_err;
+    child.byte_offset = (int32_t)idx * (int32_t)child.byte_size;
+    return with_type(element_type);
   }
   case clang::Type::ConstantArray:
   case clang::Type::IncompleteArray: {
@@ -6681,13 +6714,13 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
     if (!element_type.GetCompleteType())
       return llvm::createStringError("cannot complete type");
 
-    child_name = std::string(llvm::formatv("[{0}]", idx));
+    child.name = std::string(llvm::formatv("[{0}]", idx));
     auto size_or_err = element_type.GetByteSize(get_exe_scope());
     if (!size_or_err)
       return size_or_err.takeError();
-    child_byte_size = *size_or_err;
-    child_byte_offset = (int32_t)idx * (int32_t)child_byte_size;
-    return element_type;
+    child.byte_size = *size_or_err;
+    child.byte_offset = (int32_t)idx * (int32_t)child.byte_size;
+    return with_type(element_type);
   }
   case clang::Type::Pointer: {
     CompilerType pointee_clang_type(GetPointeeType(type));
@@ -6697,21 +6730,14 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
       return llvm::createStringError("cannot dereference void *");
 
     if (transparent_pointers && pointee_clang_type.IsAggregateType()) {
-      child_is_deref_of_parent = false;
-      bool tmp_child_is_deref_of_parent = false;
-      return pointee_clang_type.GetChildCompilerTypeAtIndex(
-          exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, child_byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, tmp_child_is_deref_of_parent, valobj,
-          language_flags);
+      return get_pointee_child(pointee_clang_type);
     }
-    child_is_deref_of_parent = true;
+    child.is_deref_of_parent = true;
 
-    const char *parent_name = valobj ? valobj->GetName().GetCString() : nullptr;
-    if (parent_name) {
-      child_name.assign(1, '*');
-      child_name += parent_name;
+    llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+    if (!parent_name.empty()) {
+      child.name.assign(1, '*');
+      child.name += parent_name;
     }
 
     // We have a pointer to an simple type
@@ -6719,9 +6745,8 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
       auto size_or_err = pointee_clang_type.GetByteSize(get_exe_scope());
       if (!size_or_err)
         return size_or_err.takeError();
-      child_byte_size = *size_or_err;
-      child_byte_offset = 0;
-      return pointee_clang_type;
+      child.byte_size = *size_or_err;
+      return with_type(pointee_clang_type);
     }
     break;
   }
@@ -6735,19 +6760,12 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
             RemoveWrappingTypes(GetQualType(type)).getTypePtr());
     CompilerType pointee_clang_type = GetType(reference_type->getPointeeType());
     if (transparent_pointers && pointee_clang_type.IsAggregateType()) {
-      child_is_deref_of_parent = false;
-      bool tmp_child_is_deref_of_parent = false;
-      return pointee_clang_type.GetChildCompilerTypeAtIndex(
-          exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, child_byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, tmp_child_is_deref_of_parent, valobj,
-          language_flags);
+      return get_pointee_child(pointee_clang_type);
     }
-    const char *parent_name = valobj ? valobj->GetName().GetCString() : nullptr;
-    if (parent_name) {
-      child_name.assign(1, '&');
-      child_name += parent_name;
+    llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+    if (!parent_name.empty()) {
+      child.name.assign(1, '&');
+      child.name += parent_name;
     }
 
     // We have a pointer to an simple type
@@ -6755,9 +6773,8 @@ llvm::Expected<CompilerType> TypeSystemClang::GetChildCompilerTypeAtIndex(
       auto size_or_err = pointee_clang_type.GetByteSize(get_exe_scope());
       if (!size_or_err)
         return size_or_err.takeError();
-      child_byte_size = *size_or_err;
-      child_byte_offset = 0;
-      return pointee_clang_type;
+      child.byte_size = *size_or_err;
+      return with_type(pointee_clang_type);
     }
   } break;
 
@@ -7207,7 +7224,9 @@ TypeSystemClang::GetDirectNestedTypeWithName(lldb::opaque_compiler_type_t type,
         return GetType(getASTContext().getCanonicalTagType(tag_decl));
       if (auto *typedef_decl = dyn_cast<clang::TypedefNameDecl>(decl))
         return GetType(getASTContext().getTypedefType(
-            ElaboratedTypeKeyword::None, /*Qualifier=*/std::nullopt,
+            ElaboratedTypeKeyword::None,
+            clang::TypeName::getFullyQualifiedDeclaredContext(getASTContext(),
+                                                              typedef_decl),
             typedef_decl));
     }
     break;
@@ -9138,25 +9157,6 @@ void TypeSystemClang::CompleteObjCInterfaceDecl(
   }
 }
 
-DWARFASTParser *TypeSystemClang::GetDWARFParser() {
-  if (!m_dwarf_ast_parser_up)
-    m_dwarf_ast_parser_up = std::make_unique<DWARFASTParserClang>(*this);
-  return m_dwarf_ast_parser_up.get();
-}
-
-PDBASTParser *TypeSystemClang::GetPDBParser() {
-  if (!m_pdb_ast_parser_up)
-    m_pdb_ast_parser_up = std::make_unique<PDBASTParser>(*this);
-  return m_pdb_ast_parser_up.get();
-}
-
-npdb::PdbAstBuilder *TypeSystemClang::GetNativePDBParser() {
-  if (!m_native_pdb_ast_parser_up)
-    m_native_pdb_ast_parser_up =
-        std::make_unique<npdb::PdbAstBuilderClang>(*this);
-  return m_native_pdb_ast_parser_up.get();
-}
-
 bool TypeSystemClang::LayoutRecordType(
     const clang::RecordDecl *record_decl, uint64_t &bit_size,
     uint64_t &alignment,
@@ -9166,12 +9166,13 @@ bool TypeSystemClang::LayoutRecordType(
     llvm::DenseMap<const clang::CXXRecordDecl *, clang::CharUnits>
         &vbase_offsets) {
   lldb_private::ClangASTImporter *importer = nullptr;
-  if (m_dwarf_ast_parser_up)
-    importer = &m_dwarf_ast_parser_up->GetClangASTImporter();
-  if (!importer && m_pdb_ast_parser_up)
-    importer = &m_pdb_ast_parser_up->GetClangASTImporter();
-  if (!importer && m_native_pdb_ast_parser_up)
-    importer = &m_native_pdb_ast_parser_up->GetClangASTImporter();
+  if (auto *dwarf_ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+          GetSymbolFileParser<DWARFASTParser>()))
+    importer = &dwarf_ast_parser->GetClangASTImporter();
+  else if (auto *pdb_ast_builder =
+               llvm::dyn_cast_or_null<npdb::PdbAstBuilderClang>(
+                   GetSymbolFileParser<npdb::PdbAstBuilder>()))
+    importer = &pdb_ast_builder->GetClangASTImporter();
   if (!importer)
     return false;
 
@@ -9181,17 +9182,17 @@ bool TypeSystemClang::LayoutRecordType(
 
 // CompilerDecl override functions
 
-ConstString TypeSystemClang::DeclGetName(void *opaque_decl) {
+std::string TypeSystemClang::DeclGetName(void *opaque_decl) {
   if (opaque_decl) {
     clang::NamedDecl *nd =
         llvm::dyn_cast<NamedDecl>((clang::Decl *)opaque_decl);
     if (nd != nullptr)
-      return ConstString(GetTypeNameForDecl(nd, /*qualified=*/false));
+      return GetTypeNameForDecl(nd, /*qualified=*/false);
   }
-  return ConstString();
+  return {};
 }
 
-static ConstString
+static std::string
 ExtractMangledNameFromFunctionCallLabel(llvm::StringRef label) {
   auto label_or_err = FunctionCallLabel::fromString(label);
   if (!label_or_err) {
@@ -9201,12 +9202,12 @@ ExtractMangledNameFromFunctionCallLabel(llvm::StringRef label) {
 
   llvm::StringRef mangled = label_or_err->lookup_name;
   if (Mangled::IsMangledName(mangled))
-    return ConstString(mangled);
+    return mangled.str();
 
   return {};
 }
 
-ConstString TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
+std::string TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
   clang::NamedDecl *nd = llvm::dyn_cast_or_null<clang::NamedDecl>(
       static_cast<clang::Decl *>(opaque_decl));
 
@@ -9219,10 +9220,12 @@ ConstString TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
 
   // We have an LLDB FunctionCallLabel instead of an ordinary mangled name.
   // Extract the mangled name out of this label.
-  if (const auto *label = nd->getAttr<AsmLabelAttr>())
-    if (ConstString mangled =
-            ExtractMangledNameFromFunctionCallLabel(label->getLabel()))
+  if (const auto *label = nd->getAttr<AsmLabelAttr>()) {
+    std::string mangled =
+        ExtractMangledNameFromFunctionCallLabel(label->getLabel());
+    if (!mangled.empty())
       return mangled;
+  }
 
   llvm::SmallVector<char, 1024> buf;
   llvm::raw_svector_ostream llvm_ostrm(buf);
@@ -9241,7 +9244,7 @@ ConstString TypeSystemClang::DeclGetMangledName(void *opaque_decl) {
   }
 
   if (buf.size() > 0)
-    return ConstString(buf.data(), buf.size());
+    return std::string(buf.data(), buf.size());
 
   return {};
 }
@@ -9311,15 +9314,15 @@ InsertCompilerContext(TypeSystemClang *ts, clang::DeclContext *decl_ctx,
     return; // Stop at the translation unit.
   const CompilerContextKind compiler_kind =
       GetCompilerKind(clang_kind, decl_ctx);
-  ConstString decl_ctx_name = ts->DeclContextGetName(decl_ctx);
-  context.push_back({compiler_kind, decl_ctx_name});
+  context.push_back(
+      {compiler_kind, ConstString(ts->DeclContextGetName(decl_ctx))});
 }
 
 std::vector<lldb_private::CompilerContext>
 TypeSystemClang::DeclGetCompilerContext(void *opaque_decl) {
   std::vector<lldb_private::CompilerContext> context;
-  ConstString decl_name = DeclGetName(opaque_decl);
-  if (decl_name) {
+  std::string decl_name = DeclGetName(opaque_decl);
+  if (!decl_name.empty()) {
     clang::Decl *decl = (clang::Decl *)opaque_decl;
     // Add the entire decl context first
     clang::DeclContext *decl_ctx = decl->getDeclContext();
@@ -9327,7 +9330,7 @@ TypeSystemClang::DeclGetCompilerContext(void *opaque_decl) {
     // Now add the decl information
     auto compiler_kind =
         GetCompilerKind(decl->getKind(), dyn_cast<DeclContext>(decl));
-    context.push_back({compiler_kind, decl_name});
+    context.push_back({compiler_kind, ConstString(decl_name)});
   }
   return context;
 }
@@ -9367,8 +9370,10 @@ Scalar TypeSystemClang::DeclGetConstantValue(void *opaque_decl) {
 
 // CompilerDeclContext functions
 
-std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
-    void *opaque_decl_ctx, ConstString name, const bool ignore_using_decls) {
+std::vector<CompilerDecl>
+TypeSystemClang::DeclContextFindDeclByName(void *opaque_decl_ctx,
+                                           llvm::StringRef name,
+                                           const bool ignore_using_decls) {
   std::vector<CompilerDecl> found_decls;
   SymbolFile *symbol_file = GetSymbolFile();
   if (opaque_decl_ctx && symbol_file) {
@@ -9406,14 +9411,14 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
               if (clang::NamedDecl *nd =
                       llvm::dyn_cast<clang::NamedDecl>(target)) {
                 IdentifierInfo *ii = nd->getIdentifier();
-                if (ii != nullptr && ii->getName() == name.AsCString(nullptr))
+                if (ii != nullptr && ii->getName() == name)
                   found_decls.push_back(GetCompilerDecl(nd));
               }
             }
           } else if (clang::NamedDecl *nd =
                          llvm::dyn_cast<clang::NamedDecl>(child)) {
             IdentifierInfo *ii = nd->getIdentifier();
-            if (ii != nullptr && ii->getName() == name.AsCString(nullptr))
+            if (ii != nullptr && ii->getName() == name)
               found_decls.push_back(GetCompilerDecl(nd));
           }
         }
@@ -9545,7 +9550,7 @@ uint32_t TypeSystemClang::CountDeclLevels(clang::DeclContext *frame_decl_ctx,
   return LLDB_INVALID_DECL_LEVEL;
 }
 
-ConstString TypeSystemClang::DeclContextGetName(void *opaque_decl_ctx) {
+std::string TypeSystemClang::DeclContextGetName(void *opaque_decl_ctx) {
   if (opaque_decl_ctx) {
     clang::NamedDecl *named_decl =
         llvm::dyn_cast<clang::NamedDecl>((clang::DeclContext *)opaque_decl_ctx);
@@ -9555,21 +9560,21 @@ ConstString TypeSystemClang::DeclContextGetName(void *opaque_decl_ctx) {
       auto policy = GetTypePrintingPolicy();
       policy.AlwaysIncludeTypeForTemplateArgument = true;
       named_decl->getNameForDiagnostic(stream, policy, /*qualified=*/false);
-      return ConstString(name);
+      return name;
     }
   }
-  return ConstString();
+  return {};
 }
 
-ConstString
+std::string
 TypeSystemClang::DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) {
   if (opaque_decl_ctx) {
     clang::NamedDecl *named_decl =
         llvm::dyn_cast<clang::NamedDecl>((clang::DeclContext *)opaque_decl_ctx);
     if (named_decl)
-      return ConstString(GetTypeNameForDecl(named_decl));
+      return GetTypeNameForDecl(named_decl);
   }
-  return ConstString();
+  return {};
 }
 
 bool TypeSystemClang::DeclContextIsClassMethod(void *opaque_decl_ctx) {

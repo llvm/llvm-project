@@ -339,6 +339,7 @@ def OMPC_Match : Clause<[Spelling<"match">]> {
   let flangClass = "OmpMatchClause";
 }
 def OMPC_Memscope : Clause<[Spelling<"memscope">]> {
+  let clangClass = "OMPMemscopeClause";
 }
 def OMP_MEMORY_ORDER_SeqCst : EnumVal<"seq_cst", 1, 1> {}
 def OMP_MEMORY_ORDER_AcqRel : EnumVal<"acq_rel", 2, 1> {}
@@ -368,6 +369,8 @@ def OMPC_Message : Clause<[Spelling<"message">]> {
 }
 def OMPC_NoOpenMP : Clause<[Spelling<"no_openmp">]> {
   let clangClass = "OMPNoOpenMPClause";
+  let flangClass = "OmpNoOpenMPClause";
+  let isValueOptional = true;
 }
 def OMPC_NoOpenMPConstructs : Clause<[Spelling<"no_openmp_constructs">]> {
   let clangClass = "OMPNoOpenMPConstructsClause";
@@ -377,6 +380,8 @@ def OMPC_NoOpenMPRoutines : Clause<[Spelling<"no_openmp_routines">]> {
 }
 def OMPC_NoParallelism : Clause<[Spelling<"no_parallelism">]> {
   let clangClass = "OMPNoParallelismClause";
+  let flangClass = "OmpNoParallelismClause";
+  let isValueOptional = true;
 }
 def OMPC_Nocontext : Clause<[Spelling<"nocontext">]> {
   let clangClass = "OMPNocontextClause";
@@ -716,6 +721,7 @@ def OMP_Atomic : Directive<[Spelling<"atomic">]> {
     VersionedClause<OMPC_Compare, 51>,
     VersionedClause<OMPC_Fail, 51>,
     VersionedClause<OMPC_Hint, 50>,
+    VersionedClause<OMPC_Memscope, 60>,
     VersionedClause<OMPC_Read>,
     VersionedClause<OMPC_Relaxed, 50>,
     VersionedClause<OMPC_Release, 50>,
@@ -1000,6 +1006,7 @@ def OMP_Flush : Directive<[Spelling<"flush">]> {
     // TODO This should ne `none` instead. Comment carried over from
     // OMPKinds.def.
     VersionedClause<OMPC_Flush>,
+    VersionedClause<OMPC_Memscope, 60>,
     VersionedClause<OMPC_Release, 50>,
     VersionedClause<OMPC_SeqCst, 51>,
   ];

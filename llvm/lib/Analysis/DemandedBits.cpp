@@ -387,15 +387,13 @@ void DemandedBits::performAnalysis() {
     }
 
     // Non-integer-typed instructions...
-    for (Use &OI : I.operands()) {
-      if (auto *J = dyn_cast<Instruction>(OI)) {
-        Type *T = J->getType();
-        if (T->isIntOrIntVectorTy())
-          AliveBits[J] = APInt::getAllOnes(T->getScalarSizeInBits());
-        else
-          Visited.insert(J);
-        Worklist.insert(J);
-      }
+    for (auto *J : make_isa_range<Instruction>(I.operands())) {
+      Type *T = J->getType();
+      if (T->isIntOrIntVectorTy())
+        AliveBits[J] = APInt::getAllOnes(T->getScalarSizeInBits());
+      else
+        Visited.insert(J);
+      Worklist.insert(J);
     }
     // To save memory, we don't add I to the Visited set here. Instead, we
     // check isAlwaysLive on every instruction when searching for dead

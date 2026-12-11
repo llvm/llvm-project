@@ -79,7 +79,7 @@ public:
                                    const char *>> &tests) {
     CompilerType enum_type = MakeEnumType(enumerators);
     StreamString strm;
-    ConstString var_name("test_var");
+    const char *var_name = "test_var";
     ByteOrder endian = endian::InlHostByteOrder();
     ExecutionContextScope *exe_scope = m_exe_ctx.GetBestExecutionContextScope();
     for (auto [value, options, expected] : tests) {

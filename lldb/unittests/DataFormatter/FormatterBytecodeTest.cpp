@@ -470,6 +470,40 @@ TEST_F(FormatterBytecodeTest, EmptyBytecode) {
   ASSERT_EQ(data.size(), 0u);
 }
 
+TEST_F(FormatterBytecodeTest, StringEquality) {
+  auto lit = [](llvm::StringRef str, std::vector<uint8_t> &code) {
+    code.push_back(op_lit_string);
+    code.push_back(str.size());
+    code.insert(code.end(), str.begin(), str.end());
+  };
+  auto run = [&](llvm::StringRef a, llvm::StringRef b, uint8_t op,
+                 uint32_t version) {
+    std::vector<uint8_t> code;
+    lit(a, code);
+    lit(b, code);
+    code.push_back(op);
+    DataStack data;
+    EXPECT_TRUE(Interpret(code, data, version));
+    if (version < 2)
+      return data.Pop<uint64_t>();
+    return data.Pop<llvm::APSInt>().getZExtValue();
+  };
+  for (uint32_t version : {1, 2}) {
+    EXPECT_EQ(run("abc", "abc", op_eq, version), 1u);
+    EXPECT_EQ(run("abc", "abd", op_eq, version), 0u);
+    EXPECT_EQ(run("", "", op_eq, version), 1u);
+    EXPECT_EQ(run("abc", "abc", op_neq, version), 0u);
+    EXPECT_EQ(run("abc", "abd", op_neq, version), 1u);
+  }
+  // Mixed types are an error.
+  EXPECT_THAT_ERROR(
+      InterpretFail({op_lit_string, 1, 'a', op_lit_uint, 1, op_eq}),
+      FailedWithMessage("expected UInt"));
+  EXPECT_THAT_ERROR(
+      InterpretFail({op_lit_uint, 1, op_lit_string, 1, 'a', op_eq}),
+      FailedWithMessage("expected String"));
+}
+
 TEST_F(FormatterBytecodeTest, UnknownSelector) {
   EXPECT_THAT_ERROR(
       InterpretFail({op_lit_selector, 0xff, op_call}),

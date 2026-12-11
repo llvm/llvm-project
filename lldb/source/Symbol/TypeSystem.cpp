@@ -39,6 +39,27 @@ bool LanguageSet::operator[](unsigned i) const { return bitvector[i]; }
 TypeSystem::TypeSystem() = default;
 TypeSystem::~TypeSystem() = default;
 
+llvm::RTTIRoot *TypeSystem::FindSymbolFileParser(const void *parser_id) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  auto it = m_symbol_file_parsers.find(parser_id);
+  return it == m_symbol_file_parsers.end() ? nullptr : it->second.get();
+}
+
+llvm::RTTIRoot *TypeSystem::FindOrCreateSymbolFileParser(
+    const void *parser_id,
+    llvm::function_ref<std::unique_ptr<llvm::RTTIRoot>()> create) {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  std::unique_ptr<llvm::RTTIRoot> &parser = m_symbol_file_parsers[parser_id];
+  if (!parser)
+    parser = create();
+  return parser.get();
+}
+
+void TypeSystem::ClearSymbolFileParsers() {
+  std::lock_guard<std::mutex> guard(m_symbol_file_parsers_mutex);
+  m_symbol_file_parsers.clear();
+}
+
 static TypeSystemSP CreateInstanceHelper(lldb::LanguageType language,
                                          Module *module, Target *target) {
   for (auto create_callback : PluginManager::GetTypeSystemCreateCallbacks()) {
@@ -120,7 +141,7 @@ CompilerType TypeSystem::CreateTypedef(lldb::opaque_compiler_type_t type,
   return CompilerType();
 }
 
-CompilerType TypeSystem::GetBuiltinTypeByName(ConstString name) {
+CompilerType TypeSystem::GetBuiltinTypeByName(llvm::StringRef name) {
   return CompilerType();
 }
 
@@ -171,12 +192,12 @@ bool TypeSystem::IsMeaninglessWithoutDynamicResolution(void *type) {
   return false;
 }
 
-ConstString TypeSystem::GetMangledTypeName(void *type) {
+std::string TypeSystem::GetMangledTypeName(void *type) {
   return GetTypeName(type, false);
 }
 
-ConstString TypeSystem::DeclGetMangledName(void *opaque_decl) {
-  return ConstString();
+std::string TypeSystem::DeclGetMangledName(void *opaque_decl) {
+  return std::string();
 }
 
 CompilerDeclContext TypeSystem::DeclGetDeclContext(void *opaque_decl) {
@@ -204,9 +225,8 @@ TypeSystem::DeclContextGetCompilerContext(void *opaque_decl_ctx) {
   return {};
 }
 
-std::vector<CompilerDecl>
-TypeSystem::DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
-                                      bool ignore_imported_decls) {
+std::vector<CompilerDecl> TypeSystem::DeclContextFindDeclByName(
+    void *opaque_decl_ctx, llvm::StringRef name, bool ignore_imported_decls) {
   return std::vector<CompilerDecl>();
 }
 

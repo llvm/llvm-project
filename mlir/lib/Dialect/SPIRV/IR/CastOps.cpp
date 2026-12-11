@@ -15,11 +15,30 @@
 #include "SPIRVOpUtils.h"
 #include "SPIRVParsingUtils.h"
 
+#include "mlir/IR/TypeUtilities.h"
 #include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir::spirv::AttrNames;
 
 namespace mlir::spirv {
+LogicalResult BitcastExtractEXTOp::verify() {
+  Type baseType = getBase().getType();
+  Type resultType = getResult().getType();
+  auto baseVector = dyn_cast<VectorType>(baseType);
+  auto resultVector = dyn_cast<VectorType>(resultType);
+  if (!baseVector != !resultVector ||
+      (baseVector &&
+       baseVector.getNumElements() != resultVector.getNumElements()))
+    return emitOpError(
+        "base and result must have the same number of components");
+
+  auto baseElement = cast<ScalarType>(getElementTypeOrSelf(baseType));
+  auto resultElement = cast<ScalarType>(getElementTypeOrSelf(resultType));
+  if (baseElement.getBitWidth() <= resultElement.getBitWidth())
+    return emitOpError(
+        "result components must be narrower than base components");
+  return success();
+}
 
 static FailureOr<std::pair<Type, Type>>
 getCastOpOperandAndResultElementType(Operation *op) {
@@ -65,8 +84,8 @@ static LogicalResult verifyCastOp(Operation *op,
     return failure();
   auto [operandElemTy, resultElemTy] = *elemTypes;
 
-  unsigned operandTypeBitWidth = operandElemTy.getIntOrFloatBitWidth();
-  unsigned resultTypeBitWidth = resultElemTy.getIntOrFloatBitWidth();
+  unsigned operandTypeBitWidth = cast<ScalarType>(operandElemTy).getBitWidth();
+  unsigned resultTypeBitWidth = cast<ScalarType>(resultElemTy).getBitWidth();
   bool isSameBitWidth = operandTypeBitWidth == resultTypeBitWidth;
 
   if (requireSameBitWidth) {

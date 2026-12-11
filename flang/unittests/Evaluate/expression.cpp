@@ -29,7 +29,10 @@ static Expr<Type<TypeCategory::Integer>> MakeDefaultIntegerExpr(int32_t v) {
 
 int main() {
   using DefaultIntegerExpr = Expr<Type<TypeCategory::Integer>>;
-  const int defaultIntegerKind{4};
+  // Static storage so the lambda below can read this without capturing it.
+  // MSVC 19.29 rejects a capture-less use of an automatic const (C3493).
+  // Clang rejects the explicit capture as unused (-Wunused-lambda-capture).
+  static constexpr int defaultIntegerKind{4};
   TEST(DefaultIntegerExpr::Result{4}.AsFortran() == "INTEGER(4)");
   MATCH("666_4", MakeDefaultIntegerExpr(666).AsFortran());
   MATCH("-1_4", (-MakeDefaultIntegerExpr(1)).AsFortran());
@@ -95,6 +98,20 @@ int main() {
   character2.set_LEN(MakeSubscriptIntExpr(3));
   TEST(character1 == anotherCharacter1);
   TEST(!(character1 == character2));
+
+  // The real and imaginary parts of the same value are different.
+  const auto &complexType{
+      scope.MakeNumericType(TypeCategory::Complex, MakeDefaultIntegerExpr(4))};
+  auto &z{scope.MakeSymbol(Fortran::parser::CharBlock{"z", 1}, {},
+      Fortran::semantics::ObjectEntityDetails{})};
+  z.get<Fortran::semantics::ObjectEntityDetails>().set_type(complexType);
+  Expr<Type<TypeCategory::Complex>> zExpr{
+      Designator<Type<TypeCategory::Complex>>{4, DataRef{z}}};
+  ComplexComponent realPart{false, zExpr};
+  ComplexComponent anotherRealPart{false, zExpr};
+  ComplexComponent imaginaryPart{true, zExpr};
+  TEST(realPart == anotherRealPart);
+  TEST(!(realPart == imaginaryPart));
 
   auto asExpr{[](const CoarrayRef &ref) {
     return DefaultIntegerExpr{Designator<DefaultIntegerExpr::Result>{

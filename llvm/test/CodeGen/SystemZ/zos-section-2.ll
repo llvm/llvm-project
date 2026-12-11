@@ -60,7 +60,7 @@ source_filename = "test.ll"
 ; CHECK-NEXT: 000180 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 
 ; ESD record, type PR.
-; The name is .&ppa2.
+; The internal name is @@PPA2 (or <module>@@PPA2); the external (GOFF) name is .&ppa2.
 ; CHECK-NEXT: 000190 03 00 00 03 [[PPA2:00 00 00 04]] [[C_QPPA2]] 00 00 00 00
 ; CHECK-NEXT: 0001a0 00 00 00 00 00 00 00 00 00 00 00 08 00 00 00 00
 ; CHECK-NEXT: 0001b0 00 00 00 00 00 00 00 00 03 20 00 00 00 00 00 00
@@ -143,7 +143,7 @@ source_filename = "test.ll"
 ; The name is test#C.
 ; CHECK-NEXT: 0004b0 03 00 00 02 [[TESTC:00 00 00 0e]] [[C_CODE64]] 00 00 00 00
 ; CHECK-NEXT: 0004c0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-; CHECK-NEXT: 0004d0 00 00 00 00 00 00 00 00 01 00 00 00 [[TESTS]]
+; CHECK-NEXT: 0004d0 00 00 00 00 00 00 00 00 01 20 00 00 [[TESTS]]
 ; CHECK-NEXT: 0004e0 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 02
 ; CHECK-NEXT: 0004f0 00 01 20 00 00 00 00 06 a3 85 a2 a3 7b c3 00 00
 
@@ -160,7 +160,7 @@ source_filename = "test.ll"
 ; CHECK-NEXT: 000550 03 10 00 00 [[C_CODE64]] 00 00 00 00 00 00 00 00
 ; CHECK-NEXT: 000560 00 00 00 00 00 00 00 {{..}} {{.*}}
 
-; Text record for the section .&ppa2.
+; Text record for the section @@PPA2 (external name .&ppa2).
 ; CHECK:      0005a0 03 10 00 00 [[PPA2]] 00 00 00 00 00 00 00 00
 ; CHECK-NEXT: 0005b0 00 00 00 00 00 00 00 {{..}} {{.*}}
 

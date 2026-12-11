@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/ExpressionParser/Clang/ClangUtil.h"
+#include "Plugins/Language/CPlusPlus/CPlusPlusLanguage.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/Symbol/ClangTestUtils.h"
@@ -1447,25 +1448,23 @@ TEST_F(TestTypeSystemClang, AsmLabel_CtorDtor) {
   ASSERT_TRUE(dtor);
 
 #ifdef _WIN32
-  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).GetCString(),
+  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).c_str(),
                "??0S@@QEAA@XZ");
-  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).GetCString(),
+  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).c_str(),
                "??_DS@@QEAAXXZ");
 #else
-  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).GetCString(),
-               "_ZN1SC1Ev");
-  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).GetCString(),
-               "_ZN1SD1Ev");
+  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).c_str(), "_ZN1SC1Ev");
+  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).c_str(), "_ZN1SD1Ev");
 #endif
 
-  EXPECT_STREQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                   m_ast->DeclGetMangledName(ctor).GetStringRef())
-                   .data(),
-               "$__lldb_func:C0:0x0:0x0:S");
-  EXPECT_STREQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                   m_ast->DeclGetMangledName(dtor).GetStringRef())
-                   .data(),
-               "$__lldb_func:D1:0x0:0x0:~S");
+  EXPECT_STREQ(
+      llvm::GlobalValue::dropLLVMManglingEscape(m_ast->DeclGetMangledName(ctor))
+          .data(),
+      "$__lldb_func:C0:0x0:0x0:S");
+  EXPECT_STREQ(
+      llvm::GlobalValue::dropLLVMManglingEscape(m_ast->DeclGetMangledName(dtor))
+          .data(),
+      "$__lldb_func:D1:0x0:0x0:~S");
 }
 
 struct AsmLabelTestCase {
@@ -1476,7 +1475,7 @@ struct AsmLabelTestCase {
 class TestTypeSystemClangAsmLabel
     : public testing::TestWithParam<AsmLabelTestCase> {
 public:
-  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  SubsystemRAII<FileSystem, HostInfo, CPlusPlusLanguage> subsystems;
 
   void SetUp() override {
     m_holder =
@@ -1520,7 +1519,7 @@ TEST_P(TestTypeSystemClangAsmLabel, DeclGetMangledName) {
       false, /*asm_label=*/mangled);
 
   ASSERT_EQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                m_ast->DeclGetMangledName(func).GetStringRef()),
+                m_ast->DeclGetMangledName(func)),
             expected);
 }
 

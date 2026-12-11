@@ -143,9 +143,9 @@ std::optional<bool> EvalEmitter::interpretWithSubstitutions(
   return Result.getInt().getBoolValue();
 }
 
-void EvalEmitter::emitLabel(LabelTy Label) { CurrentLabel = Label; }
+void EvalEmitter::emitLabel(uint32_t Label) { CurrentLabel = Label; }
 
-EvalEmitter::LabelTy EvalEmitter::getLabel() { return NextLabel++; }
+uint32_t EvalEmitter::getLabel() { return NextLabel++; }
 
 Scope::Local EvalEmitter::createLocal(const Descriptor *D,
                                       bool IsConstexprUnknown) {
@@ -158,8 +158,8 @@ Scope::Local EvalEmitter::createLocal(const Descriptor *D,
   B->invokeCtor();
 
   // Initialize local variable inline descriptor.
-  auto &Desc = B->getBlockDesc<InlineDescriptor>();
-  new (&Desc) InlineDescriptor(D);
+  auto &Desc = B->getBlockDesc<LocalInlineDescriptor>();
+  new (&Desc) LocalInlineDescriptor();
 
   // Register the local.
   unsigned Off = Locals.size();
@@ -167,7 +167,7 @@ Scope::Local EvalEmitter::createLocal(const Descriptor *D,
   return {D, Off};
 }
 
-bool EvalEmitter::jumpTrue(const LabelTy &Label, SourceInfo SI) {
+bool EvalEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
   if (isActive()) {
     CurrentSource = SI;
     if (S.Stk.pop<bool>())
@@ -176,7 +176,7 @@ bool EvalEmitter::jumpTrue(const LabelTy &Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::jumpFalse(const LabelTy &Label, SourceInfo SI) {
+bool EvalEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
   if (isActive()) {
     CurrentSource = SI;
     if (!S.Stk.pop<bool>())
@@ -185,7 +185,7 @@ bool EvalEmitter::jumpFalse(const LabelTy &Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::jump(const LabelTy &Label, SourceInfo SI) {
+bool EvalEmitter::jump(uint32_t Label, SourceInfo SI) {
   if (isActive()) {
     CurrentSource = SI;
     CurrentLabel = ActiveLabel = Label;
@@ -193,14 +193,14 @@ bool EvalEmitter::jump(const LabelTy &Label, SourceInfo SI) {
   return true;
 }
 
-bool EvalEmitter::fallthrough(const LabelTy &Label) {
+bool EvalEmitter::fallthrough(uint32_t Label) {
   if (isActive())
     ActiveLabel = Label;
   CurrentLabel = Label;
   return true;
 }
 
-bool EvalEmitter::speculate(const CallExpr *E, const LabelTy &EndLabel) {
+bool EvalEmitter::speculate(const CallExpr *E, uint32_t EndLabel) {
   if (!isActive())
     return true;
 
@@ -296,7 +296,7 @@ template <> bool EvalEmitter::emitRet<PT_Ptr>(SourceInfo Info) {
   if (!EvalResult.checkLValue(S, Ptr, Info, ConstexprKind))
     return false;
 
-  if (!Ptr.isLive() && !Ptr.isTemporary())
+  if (!Ptr.isLive())
     return false;
 
   if (const Descriptor *DeclDesc = Ptr.getDeclDesc();
@@ -384,9 +384,9 @@ bool EvalEmitter::emitSetLocal(uint32_t I, SourceInfo Info) {
 
   Block *B = getLocal(I);
   B->deref<T>() = S.Stk.pop<T>();
-  auto &Desc = B->getBlockDesc<InlineDescriptor>();
+  auto &Desc = B->getBlockDesc<LocalInlineDescriptor>();
   Desc.IsInitialized = true;
-  Desc.LifeState = Lifetime::Started;
+  Desc.setLifetime(Lifetime::Started);
 
   return true;
 }
@@ -408,9 +408,9 @@ bool EvalEmitter::emitGetLocalEnabled(uint32_t I, SourceInfo Info) {
     return true;
 
   Block *B = getLocal(I);
-  const auto &Desc = B->getBlockDesc<InlineDescriptor>();
+  const auto &Desc = B->getBlockDesc<LocalInlineDescriptor>();
 
-  S.Stk.push<bool>(Desc.IsActive);
+  S.Stk.push<bool>(Desc.IsEnabled);
   return true;
 }
 
@@ -418,14 +418,9 @@ bool EvalEmitter::emitEnableLocal(uint32_t I, SourceInfo Info) {
   if (!isActive())
     return true;
 
-  // FIXME: This is a little dirty, but to avoid adding a flag to
-  // InlineDescriptor that's only ever useful on the toplevel of local
-  // variables, we reuse the IsActive flag for the enabled state. We should
-  // probably use a different struct than InlineDescriptor for the block-level
-  // inline descriptor of local varaibles.
   Block *B = getLocal(I);
-  auto &Desc = B->getBlockDesc<InlineDescriptor>();
-  Desc.IsActive = true;
+  auto &Desc = B->getBlockDesc<LocalInlineDescriptor>();
+  Desc.IsEnabled = true;
   return true;
 }
 

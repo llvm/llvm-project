@@ -17,10 +17,9 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "gtest/gtest.h"
 
-#include "../../test/lib/Dialect/Test/TestAttributes.h"
-#include "../../test/lib/Dialect/Test/TestDialect.h"
-#include "../../test/lib/Dialect/Test/TestOps.h"
-#include "../../test/lib/Dialect/Test/TestTypes.h"
+#include "TestAttributesCore.h"
+#include "TestOpsPatterns.h"
+#include "TestTypesCore.h"
 #include "mlir/IR/OwningOpRef.h"
 
 using namespace mlir;
@@ -342,6 +341,19 @@ struct TestExternalOpOverridingModel
   static unsigned getNameLengthMinusArg(unsigned arg) { return 21; }
 };
 
+TEST(InterfaceAttachment, StaticMethodByOperationName) {
+  MLIRContext context;
+  ModuleOp::attachInterface<TestExternalOpModel>(context);
+  UnrealizedConversionCastOp::attachInterface<TestExternalOpOverridingModel>(
+      context);
+
+  OperationName moduleName(ModuleOp::getOperationName(), &context);
+  OperationName castName(UnrealizedConversionCastOp::getOperationName(),
+                         &context);
+  EXPECT_EQ(TestExternalOpInterface::getNameLengthMinusArg(moduleName, 5), 9u);
+  EXPECT_EQ(TestExternalOpInterface::getNameLengthMinusArg(castName, 5), 21u);
+}
+
 TEST(InterfaceAttachment, Operation) {
   MLIRContext context;
   OpBuilder builder(&context);
@@ -482,9 +494,11 @@ TEST(InterfaceAttachmentTest, PromisedInterfaces) {
   EXPECT_TRUE(
       attr.hasPromiseOrImplementsInterface<TestExternalAttrInterface>());
 
-  // Attach the interface.
-  test::SimpleAAttr::attachInterface<TestExternalAttrInterface>(context);
-  EXPECT_TRUE(isa<TestExternalAttrInterface>(attr));
+  // Attach the interface model and verify that it dispatches correctly.
+  test::SimpleAAttr::attachInterface<TestExternalSimpleAAttrModel>(context);
+  auto iface = dyn_cast<TestExternalAttrInterface>(attr);
+  ASSERT_TRUE(iface);
+  EXPECT_EQ(iface.getSomeNumber(), 21);
   EXPECT_TRUE(
       attr.hasPromiseOrImplementsInterface<TestExternalAttrInterface>());
 }

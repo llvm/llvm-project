@@ -62,9 +62,9 @@ the GNU Assembler format (`GAS`), see [Using As], especially for the
 assembly printer.  "Using As" contains a list of target machine dependent
 features.
 
-[The SPARC Architecture Manual, Version 8]: http://www.sparc.org/standards/V8.pdf
-[ARM Architecture Reference Manual]: http://infocenter.arm.com/
-[Using As]: http://sourceware.org/binutils/docs/as/index.html
+[The SPARC Architecture Manual, Version 8]: https://web.archive.org/web/20131021034539/http://www.sparc.org/standards/V8.pdf
+[ARM Architecture Reference Manual]: https://developer.arm.com/documentation
+[Using As]: https://sourceware.org/binutils/docs/as/index.html
 
 ### Basic Steps
 

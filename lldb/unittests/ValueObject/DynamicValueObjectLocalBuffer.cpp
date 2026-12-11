@@ -190,7 +190,7 @@ public:
         ast->GetBasicType(lldb::BasicType::eBasicTypeChar), "theField");
 
     ExecutionContextScope *exe_scope = m_exe_ctx.GetBestExecutionContextScope();
-    ConstString var_name("test_var");
+    const char *var_name = "test_var";
     auto valobj_sp = ValueObjectConstResult::Create(exe_scope, char_type,
                                                     var_name, data_extractor);
     auto dyn_valobj = valobj_sp->GetDynamicValue(lldb::eDynamicCanRunTarget);
