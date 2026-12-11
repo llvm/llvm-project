@@ -565,9 +565,9 @@ define float @fdiv1(float %x) {
   %div = fdiv fast float %x, f0x3F99999A
   %div1 = fdiv fast float %div, f0x40133333
   ret float %div1
-; 0x3FF3333340000000 = 1.2f
-; 0x4002666660000000 = 2.3f
-; 0x3FD7303B60000000 = 0.36231884057971014492
+; f0x3F99999A = 1.2f
+; f0x40133333 = 2.3f
+; f0x3EB981DB = 0.36231884057971014492
 }
 
 ; X*C1 / C2 => X * (C1/C2)
@@ -580,9 +580,9 @@ define float @fdiv2(float %x) {
   %div1 = fdiv fast float %mul, f0x40133333
   ret float %div1
 
-; 0x3FF3333340000000 = 1.2f
-; 0x4002666660000000 = 2.3f
-; 0x3FE0B21660000000 = 0.52173918485641479492
+; f0x3F99999A = 1.2f
+; f0x40133333 = 2.3f
+; f0x3F0590B3 = 0.52173918485641479492
 }
 
 define <2 x float> @fdiv2_vec(<2 x float> %x) {
