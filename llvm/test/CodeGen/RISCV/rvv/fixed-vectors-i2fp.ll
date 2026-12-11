@@ -481,7 +481,14 @@ define void @si2fp_v2i64_v2bf16(ptr %x, ptr %y) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; ZVFBFMIN-NEXT:    vle64.v v8, (a0)
+; ZVFBFMIN-NEXT:    fsrmi a0, 1
 ; ZVFBFMIN-NEXT:    vfncvt.f.x.w v9, v8
+; ZVFBFMIN-NEXT:    vfwcvt.rtz.x.f.v v10, v9
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e64, m1, ta, ma
+; ZVFBFMIN-NEXT:    vmsne.vv v0, v10, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, mf2, ta, mu
+; ZVFBFMIN-NEXT:    vor.vi v9, v9, 1, v0.t
+; ZVFBFMIN-NEXT:    fsrm a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf4, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v9
 ; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
@@ -491,7 +498,14 @@ define void @si2fp_v2i64_v2bf16(ptr %x, ptr %y) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; ZVFBFA-NEXT:    vle64.v v8, (a0)
+; ZVFBFA-NEXT:    fsrmi a0, 1
 ; ZVFBFA-NEXT:    vfncvt.f.x.w v9, v8
+; ZVFBFA-NEXT:    vfwcvt.rtz.x.f.v v10, v9
+; ZVFBFA-NEXT:    vsetvli zero, zero, e64, m1, ta, ma
+; ZVFBFA-NEXT:    vmsne.vv v0, v10, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, mf2, ta, mu
+; ZVFBFA-NEXT:    vor.vi v9, v9, 1, v0.t
+; ZVFBFA-NEXT:    fsrm a0
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v9
 ; ZVFBFA-NEXT:    vse16.v v8, (a1)
@@ -507,7 +521,14 @@ define void @ui2fp_v2i64_v2bf16(ptr %x, ptr %y) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; ZVFBFMIN-NEXT:    vle64.v v8, (a0)
+; ZVFBFMIN-NEXT:    fsrmi a0, 1
 ; ZVFBFMIN-NEXT:    vfncvt.f.xu.w v9, v8
+; ZVFBFMIN-NEXT:    vfwcvt.rtz.xu.f.v v10, v9
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e64, m1, ta, ma
+; ZVFBFMIN-NEXT:    vmsne.vv v0, v10, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, mf2, ta, mu
+; ZVFBFMIN-NEXT:    vor.vi v9, v9, 1, v0.t
+; ZVFBFMIN-NEXT:    fsrm a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf4, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v9
 ; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
@@ -517,7 +538,14 @@ define void @ui2fp_v2i64_v2bf16(ptr %x, ptr %y) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; ZVFBFA-NEXT:    vle64.v v8, (a0)
+; ZVFBFA-NEXT:    fsrmi a0, 1
 ; ZVFBFA-NEXT:    vfncvt.f.xu.w v9, v8
+; ZVFBFA-NEXT:    vfwcvt.rtz.xu.f.v v10, v9
+; ZVFBFA-NEXT:    vsetvli zero, zero, e64, m1, ta, ma
+; ZVFBFA-NEXT:    vmsne.vv v0, v10, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, mf2, ta, mu
+; ZVFBFA-NEXT:    vor.vi v9, v9, 1, v0.t
+; ZVFBFA-NEXT:    fsrm a0
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v9
 ; ZVFBFA-NEXT:    vse16.v v8, (a1)
@@ -559,9 +587,16 @@ define void @si2fp_v8i64_v8bf16(ptr %x, ptr %y) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; ZVFBFMIN-NEXT:    vle64.v v8, (a0)
-; ZVFBFMIN-NEXT:    vfncvt.f.x.w v12, v8
+; ZVFBFMIN-NEXT:    fsrmi a0, 1
+; ZVFBFMIN-NEXT:    vfncvt.f.x.w v16, v8
+; ZVFBFMIN-NEXT:    vfwcvt.rtz.x.f.v v12, v16
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e64, m4, ta, ma
+; ZVFBFMIN-NEXT:    vmsne.vv v0, v12, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m2, ta, mu
+; ZVFBFMIN-NEXT:    vor.vi v16, v16, 1, v0.t
+; ZVFBFMIN-NEXT:    fsrm a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m1, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v12
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
 ; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
 ; ZVFBFMIN-NEXT:    ret
 ;
@@ -569,9 +604,16 @@ define void @si2fp_v8i64_v8bf16(ptr %x, ptr %y) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; ZVFBFA-NEXT:    vle64.v v8, (a0)
-; ZVFBFA-NEXT:    vfncvt.f.x.w v12, v8
+; ZVFBFA-NEXT:    fsrmi a0, 1
+; ZVFBFA-NEXT:    vfncvt.f.x.w v16, v8
+; ZVFBFA-NEXT:    vfwcvt.rtz.x.f.v v12, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e64, m4, ta, ma
+; ZVFBFA-NEXT:    vmsne.vv v0, v12, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m2, ta, mu
+; ZVFBFA-NEXT:    vor.vi v16, v16, 1, v0.t
+; ZVFBFA-NEXT:    fsrm a0
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m1, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v12
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
 ; ZVFBFA-NEXT:    vse16.v v8, (a1)
 ; ZVFBFA-NEXT:    ret
   %a = load <8 x i64>, ptr %x
@@ -585,9 +627,16 @@ define void @ui2fp_v8i64_v8bf16(ptr %x, ptr %y) {
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; ZVFBFMIN-NEXT:    vle64.v v8, (a0)
-; ZVFBFMIN-NEXT:    vfncvt.f.xu.w v12, v8
+; ZVFBFMIN-NEXT:    fsrmi a0, 1
+; ZVFBFMIN-NEXT:    vfncvt.f.xu.w v16, v8
+; ZVFBFMIN-NEXT:    vfwcvt.rtz.xu.f.v v12, v16
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e64, m4, ta, ma
+; ZVFBFMIN-NEXT:    vmsne.vv v0, v12, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m2, ta, mu
+; ZVFBFMIN-NEXT:    vor.vi v16, v16, 1, v0.t
+; ZVFBFMIN-NEXT:    fsrm a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m1, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v12
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
 ; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
 ; ZVFBFMIN-NEXT:    ret
 ;
@@ -595,9 +644,16 @@ define void @ui2fp_v8i64_v8bf16(ptr %x, ptr %y) {
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; ZVFBFA-NEXT:    vle64.v v8, (a0)
-; ZVFBFA-NEXT:    vfncvt.f.xu.w v12, v8
+; ZVFBFA-NEXT:    fsrmi a0, 1
+; ZVFBFA-NEXT:    vfncvt.f.xu.w v16, v8
+; ZVFBFA-NEXT:    vfwcvt.rtz.xu.f.v v12, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e64, m4, ta, ma
+; ZVFBFA-NEXT:    vmsne.vv v0, v12, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m2, ta, mu
+; ZVFBFA-NEXT:    vor.vi v16, v16, 1, v0.t
+; ZVFBFA-NEXT:    fsrm a0
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m1, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v12
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
 ; ZVFBFA-NEXT:    vse16.v v8, (a1)
 ; ZVFBFA-NEXT:    ret
   %a = load <8 x i64>, ptr %x
