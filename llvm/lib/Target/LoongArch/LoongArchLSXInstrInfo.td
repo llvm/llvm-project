@@ -2636,6 +2636,10 @@ foreach vt = [v16i8, v8i16, v4i32, v2i64] in
 def : Pat<(v16i8 (or (and LSX128:$vd, (v16i8 (SplatPat_uimm8 uimm8:$imm))),
                      (loongarch_vandn LSX128:$vd, LSX128:$vj))),
           (VBITSELI_B LSX128:$vd, LSX128:$vj, uimm8:$imm)>;
+foreach vt = [v8i16, v4i32, v2i64] in
+def : Pat<(vt (or (and LSX128:$vd, (vt (vsplat_i8_uimm8 grlenimm:$imm))),
+                  (loongarch_vandn LSX128:$vd, LSX128:$vj))),
+          (VBITSELI_B LSX128:$vd, LSX128:$vj, grlenimm:$imm)>;
 
 // Vector bswaps
 def : Pat<(bswap (v8i16 LSX128:$vj)), (VSHUF4I_B LSX128:$vj, 0b10110001)>;
@@ -3105,6 +3109,10 @@ def : Pat<(f64 (vector_extract v2f64:$vj, GRLenVT:$rk)),
 def : Pat<(v16i8 (vselect LSX128:$vd, (v16i8 (SplatPat_uimm8 uimm8:$imm)),
                           LSX128:$vj)),
           (VBITSELI_B LSX128:$vd, LSX128:$vj, uimm8:$imm)>;
+foreach vt = [v8i16, v4i32, v2i64, v4f32, v2f64] in
+def : Pat<(vt (vselect LSX128:$vd, (vt (vsplat_i8_uimm8 grlenimm:$imm)),
+                       LSX128:$vj)),
+          (VBITSELI_B LSX128:$vd, LSX128:$vj, grlenimm:$imm)>;
 foreach vt = [v16i8, v8i16, v4i32, v2i64, v4f32, v2f64] in
   def  : Pat<(vt (vselect LSX128:$va, LSX128:$vk, LSX128:$vj)),
              (VBITSEL_V LSX128:$vj, LSX128:$vk, LSX128:$va)>;
