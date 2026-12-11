@@ -1,13 +1,15 @@
-; RUN: opt -S -passes='loop-unroll<runtime>' -unroll-runtime-multi-exit \
+; RUN: opt -mtriple=x86_64-unknown-linux-gnu -S \
+; RUN:     -passes='loop-unroll<runtime>' -unroll-runtime-multi-exit \
 ; RUN:     -scev-cheap-expansion-budget=26 < %s | FileCheck %s
-; RUN: opt -S -passes='loop-unroll<runtime>' -unroll-runtime-multi-exit \
-; RUN:     -scev-cheap-expansion-budget=28 < %s | FileCheck %s --check-prefix=UNROLLED
+; RUN: opt -mtriple=x86_64-unknown-linux-gnu -S \
+; RUN:     -passes='loop-unroll<runtime>' -unroll-runtime-multi-exit \
+; RUN:     -scev-cheap-expansion-budget=27 < %s \
+; RUN:     | FileCheck %s --check-prefix=UNROLLED
 ;
 ; The trip count divides by a divisor that is not known non-zero, so expanding
-; it also emits the umax clamp.  At this budget the clamped expansion must be
-; costed as too expensive: the clamp is two more operations than the division
-; alone, and a cost model that ignores it unrolls here.
-target triple = "x86_64-unknown-linux-gnu"
+; it also emits the umax clamp.  The two budgets are adjacent, so together they
+; pin the clamp's cost: charging it one unit less unrolls at 26, one unit more
+; stops unrolling at 27.
 
 define i32 @f(i32 %n, i32 %divisor) {
 ; CHECK-LABEL: define i32 @f(
