@@ -183,7 +183,7 @@ void FormatManager::GetPossibleMatches(
     FormattersMatchCandidate::Flags current_flags, bool root_level,
     uint32_t ptr_stripped_depth) {
   compiler_type = compiler_type.GetTypeForFormatters();
-  llvm::StringRef type_name(compiler_type.GetTypeName().GetStringRef());
+  std::string type_name = compiler_type.GetTypeName();
   // A ValueObject that couldn't be made correctly won't necessarily have a
   // target.  We aren't going to find a formatter in this case anyway, so we
   // should just exit.
@@ -202,16 +202,14 @@ void FormatManager::GetPossibleMatches(
   }
 
   if (!compiler_type.IsMeaninglessWithoutDynamicResolution()) {
-    entries.push_back({type_name.str(), script_interpreter,
-                       TypeImpl(compiler_type), current_flags,
-                       ptr_stripped_depth});
+    entries.push_back({type_name, script_interpreter, TypeImpl(compiler_type),
+                       current_flags, ptr_stripped_depth});
 
     auto type_system = compiler_type.GetTypeSystem();
     if (type_system && type_system->MatchFormattersByDisplayTypeName()) {
-      llvm::StringRef display_type_name(
-          compiler_type.GetDisplayTypeName().GetStringRef());
+      std::string display_type_name = compiler_type.GetDisplayTypeName();
       if (display_type_name != type_name)
-        entries.push_back({display_type_name.str(), script_interpreter,
+        entries.push_back({std::move(display_type_name), script_interpreter,
                            TypeImpl(compiler_type), current_flags,
                            ptr_stripped_depth});
     }

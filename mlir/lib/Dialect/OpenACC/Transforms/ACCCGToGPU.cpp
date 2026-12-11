@@ -516,7 +516,7 @@ private:
   /// Emit an atomic reduction update to \p memref.
   void constructAtomicAccumulation(Location loc, Value memref,
                                    ValueRange indices, Value input,
-                                   arith::AtomicRMWKind kind);
+                                   acc::ReductionOperator redOp);
 
   /// Map an ACC reduction operator to an atomic RMW kind.
   FailureOr<arith::AtomicRMWKind> getReductionKind(acc::ReductionOperator redOp,
@@ -641,7 +641,7 @@ private:
 
   /// Emit `gpu.all_reduce` for a reduction partial.
   void createGPUAllReduceOp(Location loc, Value input, Value memref,
-                            arith::AtomicRMWKind kind,
+                            acc::ReductionOperator redOp,
                             mlir::acc::GPUParallelDimsAttr parDimsAttr,
                             ValueRange indices = {},
                             bool isPerThreadPrivateTarget = false);
@@ -883,10 +883,10 @@ static acc::ReductionAccumulateArrayOp perThreadArrayReductionAccum(Value v) {
 /// init loop may only run on one lane).
 static void initPerThreadArrayAccum(OpBuilder &b, Location loc, Value alloca,
                                     MemRefType baseTy,
-                                    arith::AtomicRMWKind kind) {
+                                    acc::ReductionOperator redOp) {
   assert(baseTy.getRank() > 0 && baseTy.hasStaticShape() &&
          "per-thread array reduction accumulator must be static ranked");
-  Value ident = createIdentityValue(b, loc, baseTy.getElementType(), kind,
+  Value ident = createIdentityValue(b, loc, baseTy.getElementType(), redOp,
                                     /*useOnlyFiniteValue=*/true);
   Value lb = arith::ConstantIndexOp::create(b, loc, 0);
   Value step = arith::ConstantIndexOp::create(b, loc, 1);
@@ -2923,7 +2923,7 @@ void ACCCGToGPULowering::processPredicateRegion(
       // memref, convert to atomic for cross-block correctness.
       // Only at kernel top level (no active thread dims).
       if (memref::StoreOp storeOp = dyn_cast<memref::StoreOp>(&bodyOp)) {
-        std::optional<arith::AtomicRMWKind> blockReduceKind;
+        std::optional<acc::ReductionOperator> blockReduceOp;
         bool failedReductionKind = false;
         Value storeVal = storeOp.getValueToStore();
         if (storeVal.getDefiningOp()) {
@@ -2935,7 +2935,7 @@ void ACCCGToGPULowering::processPredicateRegion(
           Block *epilogueBlock = interOp->getBlock();
           auto findBlockAccLoad =
               [&](auto &self,
-                  Value val) -> std::optional<arith::AtomicRMWKind> {
+                  Value val) -> std::optional<acc::ReductionOperator> {
             Operation *def = val.getDefiningOp();
             if (!def || def->getBlock() != epilogueBlock)
               return std::nullopt;
@@ -2954,27 +2954,27 @@ void ACCCGToGPULowering::processPredicateRegion(
                       failedReductionKind = true;
                       return std::nullopt;
                     }
-                    return *kind;
+                    return accOp.getReductionOperator();
                   }
                 }
               }
               return std::nullopt;
             }
             for (Value operand : def->getOperands())
-              if (auto kind = self(self, operand))
-                return kind;
+              if (auto redOp = self(self, operand))
+                return redOp;
             return std::nullopt;
           };
-          blockReduceKind = findBlockAccLoad(findBlockAccLoad, storeVal);
+          blockReduceOp = findBlockAccLoad(findBlockAccLoad, storeVal);
         }
         if (failedReductionKind)
           return;
         // A private destination has a copy per block (or finer), so no other
         // block writes it and the store must stay a plain store.
-        if (blockReduceKind && getPrivateScopeForMemref(storeOp.getMemref()) !=
-                                   PrivateMemScope::None)
-          blockReduceKind.reset();
-        if (blockReduceKind) {
+        if (blockReduceOp && getPrivateScopeForMemref(storeOp.getMemref()) !=
+                                 PrivateMemScope::None)
+          blockReduceOp.reset();
+        if (blockReduceOp) {
           Value input = mapping.lookupOrDefault(storeOp.getValueToStore());
           Value memref = mapping.lookupOrDefault(storeOp.getMemref());
           bool threadIsActive = llvm::any_of(
@@ -3075,7 +3075,7 @@ void ACCCGToGPULowering::processPredicateRegion(
               for (auto &idx : initIndices)
                 idx = materialize(idx);
               Value identityVal = createIdentityValue(
-                  rewriter, loc, memrefTy.getElementType(), *blockReduceKind,
+                  rewriter, loc, memrefTy.getElementType(), *blockReduceOp,
                   /*useOnlyFiniteValue=*/true);
               Value blockId = gpu::BlockIdOp::create(
                   rewriter, loc, rewriter.getIndexType(), gpu::Dimension::x);
@@ -3101,7 +3101,7 @@ void ACCCGToGPULowering::processPredicateRegion(
             for (Value idx : storeOp.getIndices())
               atomicIndices.push_back(mapping.lookupOrDefault(idx));
             constructAtomicAccumulation(loc, memref, atomicIndices, input,
-                                        *blockReduceKind);
+                                        *blockReduceOp);
             continue;
           }
         }
@@ -3455,7 +3455,8 @@ void ACCCGToGPULowering::processPrivateLocal(
             arrayAccum.getReductionOperator(), baseTy.getElementType(), loc);
         if (failed(kind))
           return;
-        initPerThreadArrayAccum(rewriter, loc, alloca, baseTy, *kind);
+        initPerThreadArrayAccum(rewriter, loc, alloca, baseTy,
+                                arrayAccum.getReductionOperator());
       }
       Value mem = castPointerLikeTypeIfNeeded(rewriter, loc, alloca,
                                               privateLocal.getType());
@@ -3546,7 +3547,8 @@ void ACCCGToGPULowering::processPrivateLocal(
             arrayAccum.getReductionOperator(), baseTy.getElementType(), loc);
         if (failed(kind))
           return;
-        initPerThreadArrayAccum(rewriter, loc, alloca, baseTy, *kind);
+        initPerThreadArrayAccum(rewriter, loc, alloca, baseTy,
+                                arrayAccum.getReductionOperator());
       }
       Value mem = castPointerLikeTypeIfNeeded(rewriter, loc, alloca,
                                               privateLocal.getType());
@@ -3935,7 +3937,7 @@ getAllReduceOperation(arith::AtomicRMWKind kind) {
 
 void ACCCGToGPULowering::constructAtomicAccumulation(
     Location loc, Value memref, ValueRange indices, Value input,
-    arith::AtomicRMWKind kind) {
+    acc::ReductionOperator redOp) {
   assert(!memref.getDefiningOp<memref::AllocaOp>() &&
          "cannot lower atomic accumulation on an stack variable");
 
@@ -3966,15 +3968,22 @@ void ACCCGToGPULowering::constructAtomicAccumulation(
       rewriter.createBlock(&region, region.begin(), {input.getType()}, {loc});
   rewriter.setInsertionPointToStart(block);
   Value reductionExpr =
-      generateReductionOp(rewriter, loc, input, block->getArgument(0), kind);
+      generateReductionOp(rewriter, loc, input, block->getArgument(0), redOp);
   acc::YieldOp::create(rewriter, loc, reductionExpr);
   rewriter.setInsertionPointAfter(atomicUpdateOp);
 }
 
 void ACCCGToGPULowering::createGPUAllReduceOp(
-    Location loc, Value input, Value memref, arith::AtomicRMWKind kind,
+    Location loc, Value input, Value memref, acc::ReductionOperator redOp,
     mlir::acc::GPUParallelDimsAttr parDimsAttr, ValueRange indices,
     bool isPerThreadPrivateTarget) {
+  FailureOr<arith::AtomicRMWKind> kindOr =
+      getReductionKind(redOp, input.getType(), loc);
+  if (failed(kindOr)) {
+    hasFailed = true;
+    return;
+  }
+  arith::AtomicRMWKind kind = *kindOr;
   gpu::AllReduceOperationAttr attr = gpu::AllReduceOperationAttr::get(
       computeRegion->getContext(), getAllReduceOperation(kind));
   auto emitAllReduce = [&](Value operand) -> Value {
@@ -4103,8 +4112,8 @@ void ACCCGToGPULowering::postprocessAccumulateOp(
     memref::StoreOp::create(rewriter, loc, result, mem);
     reductionAccumValue[mem] = result;
   } else if (hasThreadDim) {
-    createGPUAllReduceOp(loc, op.getValue(), op.getMemref(), *kind,
-                         op.getParDims());
+    createGPUAllReduceOp(loc, op.getValue(), op.getMemref(),
+                         op.getReductionOperator(), op.getParDims());
     // Nothing replaced the accumulate, so leave it in place rather than
     // erasing it below.
     if (hasFailed)
@@ -4264,8 +4273,8 @@ void ACCCGToGPULowering::processAccumulateOp(acc::ReductionAccumulateOp op) {
         op.getReductionOperator(), accumulateValue.getType(), op.getLoc());
     if (failed(kind))
       return;
-    createGPUAllReduceOp(op->getLoc(), mappedValue, memref, *kind,
-                         op.getParDims());
+    createGPUAllReduceOp(op->getLoc(), mappedValue, memref,
+                         op.getReductionOperator(), op.getParDims());
   }
 }
 
@@ -4541,7 +4550,8 @@ void ACCCGToGPULowering::processAccumulateArrayOp(
       }
     }
     Value elem = memref::LoadOp::create(rewriter, loc, memref, indices);
-    createGPUAllReduceOp(loc, elem, memref, kind, op.getParDims(), indices,
+    createGPUAllReduceOp(loc, elem, memref, op.getReductionOperator(),
+                         op.getParDims(), indices,
                          /*isPerThreadPrivateTarget=*/true);
   }
 
@@ -4573,11 +4583,9 @@ void ACCCGToGPULowering::processReductionCombineOp(acc::ReductionCombineOp op) {
   assert(memrefType.getRank() == 0 &&
          "expected scalar memref type for reduction combine op");
   Type elTy = memrefType.getElementType();
-  FailureOr<arith::AtomicRMWKind> kindOr =
-      getReductionKind(op.getReductionOperator(), elTy, loc);
-  if (failed(kindOr))
+  acc::ReductionOperator redOp = op.getReductionOperator();
+  if (failed(getReductionKind(redOp, elTy, loc)))
     return;
-  arith::AtomicRMWKind kind = *kindOr;
 
   Value srcMemref = mapping.lookupOrDefault(op.getSrcMemref());
   Value destMemref = mapping.lookupOrDefault(op.getDestMemref());
@@ -4612,16 +4620,17 @@ void ACCCGToGPULowering::processReductionCombineOp(acc::ReductionCombineOp op) {
     auto srcLoad =
         memref::LoadOp::create(rewriter, loc, srcMemref, ValueRange{});
     pendingCombineReloads.push_back({srcMemref, srcLoad});
-    constructAtomicAccumulation(loc, destMemref, /*indices=*/{}, srcLoad, kind);
+    constructAtomicAccumulation(loc, destMemref, /*indices=*/{}, srcLoad,
+                                redOp);
     return;
   }
 
   // Atomic construction is not needed; lower this operation to typical
-  // reduction update operations. E.g. dest = dest <kind> src
+  // reduction update operations. E.g. dest = dest <redOp> src
   auto srcLoad = memref::LoadOp::create(rewriter, loc, srcMemref, ValueRange{});
   auto destLoad =
       memref::LoadOp::create(rewriter, loc, destMemref, ValueRange{});
-  Value combine = generateReductionOp(rewriter, loc, srcLoad, destLoad, kind);
+  Value combine = generateReductionOp(rewriter, loc, srcLoad, destLoad, redOp);
   memref::StoreOp::create(rewriter, loc, combine, destMemref, ValueRange{});
 }
 
@@ -4646,10 +4655,9 @@ void ACCCGToGPULowering::processCombineRegionOp(
         if (acc::ReductionAccumulateOp accumulateOp =
                 dyn_cast<acc::ReductionAccumulateOp>(user)) {
           Location loc = accumulateOp.getLoc();
-          FailureOr<arith::AtomicRMWKind> kind =
-              getReductionKind(accumulateOp.getReductionOperator(),
-                               accumulateOp.getValue().getType(), loc);
-          if (failed(kind))
+          acc::ReductionOperator redOp = accumulateOp.getReductionOperator();
+          if (failed(getReductionKind(redOp, accumulateOp.getValue().getType(),
+                                      loc)))
             return;
           Value srcMemref = mapping.lookupOrDefault(accumulateOp.getMemref());
           // Recorded and patched in the fixup to avoid the reload race.
@@ -4658,7 +4666,7 @@ void ACCCGToGPULowering::processCombineRegionOp(
           pendingCombineReloads.push_back({srcMemref, reductionLoad});
           constructAtomicAccumulation(loc,
                                       mapping.lookupOrDefault(op.getDestVar()),
-                                      /*indices=*/{}, reductionLoad, *kind);
+                                      /*indices=*/{}, reductionLoad, redOp);
           return;
         }
       }
@@ -4671,14 +4679,14 @@ void ACCCGToGPULowering::processCombineRegionOp(
         Location loc = op.getLoc();
         Value reductionResult =
             memref::LoadOp::create(rewriter, loc, privateMemref, ValueRange{});
-        arith::AtomicRMWKind kind = arith::AtomicRMWKind::addf;
+        acc::ReductionOperator redOp = acc::ReductionOperator::AccAdd;
         op.getRegion().walk([&](Operation *innerOp) {
           if (isa<complex::MulOp>(innerOp))
-            kind = arith::AtomicRMWKind::mulf;
+            redOp = acc::ReductionOperator::AccMul;
         });
         constructAtomicAccumulation(loc,
                                     mapping.lookupOrDefault(op.getDestVar()),
-                                    /*indices=*/{}, reductionResult, kind);
+                                    /*indices=*/{}, reductionResult, redOp);
         return;
       }
     }

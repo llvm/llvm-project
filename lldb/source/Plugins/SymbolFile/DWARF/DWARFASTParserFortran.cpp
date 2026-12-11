@@ -170,7 +170,8 @@ lldb::TypeSP DWARFASTParserFortran::ParseTypeFromDWARF(
       }
     }
 
-    compiler_type = m_ast.CreateBaseType(encoding, bit_size, type_name);
+    compiler_type =
+        m_ast.CreateBaseType(encoding, bit_size, type_name.GetString());
     type_sp =
         dwarf->MakeType(die.GetID(), type_name, llvm::divideCeil(bit_size, 8),
                         nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, decl,
@@ -213,8 +214,8 @@ lldb::TypeSP DWARFASTParserFortran::ParseTypeFromDWARF(
     llvm::SmallVector<llvm::StringRef, 4> param_names;
     ParseFunctionParameters(die, param_types, param_names);
 
-    compiler_type = m_ast.CreateFortranFunction(type_name, param_types,
-                                                param_names, return_type);
+    compiler_type = m_ast.CreateFortranFunction(
+        type_name.GetString(), param_types, param_names, return_type);
 
     type_sp = dwarf->MakeType(die.GetID(), type_name, 0, nullptr,
                               LLDB_INVALID_UID, Type::eEncodingIsUID, decl,

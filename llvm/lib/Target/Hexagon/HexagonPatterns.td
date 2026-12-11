@@ -126,6 +126,13 @@ def HexagonVALIGNADDR: SDNode<"HexagonISD::VALIGNADDR", SDTIntUnaryOp>;
 
 def HexagonMULHUS:     SDNode<"HexagonISD::MULHUS",     SDTIntBinOp>;
 
+// ISD::PARITY (popcount(X) & 1) has no binding in TargetSelectionDAG.td
+// because no target selects it directly -- the default action is Expand.
+// Hexagon has S4_parity / S2_parityp, so bind the node here and mark it
+// Legal in HexagonISelLowering.cpp.  The type profile matches ctpop's: an
+// integer result of the same width as the integer operand.
+def parity: SDNode<"ISD::PARITY", SDTIntBitCountUnaryOp>;
+
 def SDTSaturate:
   SDTypeProfile<1, 2, [SDTCisInt<0>, SDTCisInt<1>, SDTCisVT<2, OtherVT>]>;
 
@@ -1359,6 +1366,28 @@ let AddedComplexity = 100 in {
            (A2_combine_lh I32:$Rs, I32:$Rt)>;
   def: Pat<(fshl I64:$Rs, I64:$Rt, IsMul8_U3:$S),
            (S2_valignib I64:$Rs, I64:$Rt, (Divu64_8 $S))>;
+
+  // Rotate at a halfword boundary on i32 is a data reshuffle -- no real bit
+  // splicing is needed -- so match it to a combine (ALU32, any of 4 slots)
+  // instead of the default S6_rol_i_r (S_2op, restricted to slots 2 and 3).
+  // This frees XTYPE slots for the multiplies/shifts that typically share a
+  // packet with these swaps.  Only this exact amount qualifies: sub-halfword
+  // amounts (e.g. by 8) still need the full rol.
+  //
+  // rotl(X,16) swaps the two halfwords of X, which is combine(X.l, X.h) =
+  // A2_combine_lh(X, X).  The rotr(X,16) form (identical operation, since
+  // 32-16=16) is matched next to the fshr special cases below.
+  //
+  // No i64 analogue is worthwhile.  A rol of an i64 pair by a multiple of 8
+  // (including 16 or 32) does have single-instruction forms -- S2_valignib for
+  // byte-aligned amounts, A2_combinew for the by-32 word swap -- but both are
+  // S-class (slots 2/3), the same slot class as S6_rol_i_p, so no slot is
+  // gained (unlike the i32 combine, which is ALU32).  A2_combinew is in fact
+  // worse: it cannot rename subregs in place, so in the common same-source /
+  // same-destination case it needs an extra copy (two packets) where
+  // S6_rol_i_p rotates the pair in place in one.
+  def: Pat<(rotl I32:$Rs, (i32 16)),
+           (A2_combine_lh I32:$Rs, I32:$Rs)>;
 }
 
 let Predicates = [HasV60], AddedComplexity = 50 in {
@@ -1393,6 +1422,10 @@ def FShr64r: OutPatFrag<(ops node:$Rs, node:$Rt, node:$Ru),
 let AddedComplexity = 100 in {
   def: Pat<(fshr I32:$Rs, I32:$Rt, (i32 16)),
            (A2_combine_lh I32:$Rs, I32:$Rt)>;
+  // rotr(X,16) is the same halfword swap as rotl(X,16); see the A2_combine_lh
+  // rationale in the fshl special cases above.
+  def: Pat<(rotr I32:$Rs, (i32 16)),
+           (A2_combine_lh I32:$Rs, I32:$Rs)>;
   def: Pat<(fshr I64:$Rs, I64:$Rt, IsMul8_U3:$S),
            (S2_valignib I64:$Rs, I64:$Rt, (Divu8 $S))>;
 }
@@ -1633,6 +1666,12 @@ class OpR_RR_pat_sat<InstHexagon MI, SDNode Op, ValueType ResType,
 
 def: OpR_RR_pat_sat<A2_addsat,  saddsat, i32, I32>;
 def: OpR_RR_pat_sat<A2_addpsat, saddsat, i64, I64>;
+
+// A2_subsat is written "Rd = sub(Rt,Rs):sat" in the ISA, but its MI operand
+// order is (minuend, subtrahend) -- verified against the hardware -- so it
+// takes ssubsat's operands directly.  There is no 64-bit counterpart, so i64
+// ssubsat is left to the generic expansion.
+def: OpR_RR_pat_sat<A2_subsat,  ssubsat, i32, I32>;
 
 def: OpR_RR_pat<A2_add,       Add,        i32,   I32>;
 def: OpR_RR_pat<A2_sub,       Sub,        i32,   I32>;
@@ -2035,10 +2074,20 @@ def: Pat<(fma F32:$Rs, F32:$Rt, F32:$Rx),
 def: Pat<(fma (fneg F32:$Rs), F32:$Rt, F32:$Rx),
          (F2_sffms F32:$Rx, F32:$Rs, F32:$Rt)>;
 
+// v2i32 mul: Hexagon has no single-instruction v2i32 multiply, so lower a
+// v2i32 mul that did not match one of the halfword patterns (vmpyh / vmac2)
+// as two scalar M2_mpyi on the low and high words, combined back into a
+// register pair. Both can issue in the same packet. The mul-then-add form
+// becomes two M2_maci. Doing this at ISel, rather than through a pseudo
+// that is expanded after register allocation, lets the passes in between
+// see the real instructions, and lets ISel pick the immediate forms when
+// one operand is a constant.
 def: Pat<(mul V2I32:$Rs, V2I32:$Rt),
-         (PS_vmulw V2I32:$Rs, V2I32:$Rt)>;
+         (Combinew (M2_mpyi (HiReg $Rs), (HiReg $Rt)),
+                   (M2_mpyi (LoReg $Rs), (LoReg $Rt)))>;
 def: Pat<(add V2I32:$Rx, (mul V2I32:$Rs, V2I32:$Rt)),
-         (PS_vmulw_acc V2I32:$Rx, V2I32:$Rs, V2I32:$Rt)>;
+         (Combinew (M2_maci (HiReg $Rx), (HiReg $Rs), (HiReg $Rt)),
+                   (M2_maci (LoReg $Rx), (LoReg $Rs), (LoReg $Rt)))>;
 
 // Add/subtract two v4i8: Hexagon does not have an insn for this one, so
 // we use the double add v8i8, and use only the low part of the result.
@@ -2094,6 +2143,23 @@ def: Pat<(i64 (cttz (not I64:$Rss))),         (ToZext64 (S2_ct1p I64:$Rss))>;
 
 def: Pat<(i64 (ctpop I64:$Rss)),  (ToZext64 (S5_popcountp I64:$Rss))>;
 def: Pat<(i32 (ctpop I32:$Rs)),   (S5_popcountp (A4_combineir 0, I32:$Rs))>;
+
+// Parity.  S4_parity computes popcount(Rs & Rt) & 1 and S2_parityp does the
+// same over register pairs, so ISD::PARITY (popcount(X) & 1) is the
+// same-operand form.  Passing $Rs twice is exact: X & X == X.
+//
+// ISD::PARITY is same-width (i64 in -> i64 out), while both instructions
+// produce an i32, so the 64-bit form needs a zero-extend of the result.
+def: Pat<(i32 (parity I32:$Rs)),  (S4_parity I32:$Rs, I32:$Rs)>;
+def: Pat<(i64 (parity I64:$Rss)), (ToZext64 (S2_parityp I64:$Rss, I64:$Rss))>;
+
+// popcount(A & B) & 1 in one instruction.  Guard the `and` with Su<> so the
+// fused form is only used when the AND has no other consumer; otherwise the
+// AND would be materialized twice.
+def: Pat<(i32 (parity (i32 (Su<And> I32:$Rs, I32:$Rt)))),
+         (S4_parity I32:$Rs, I32:$Rt)>;
+def: Pat<(i64 (parity (i64 (Su<And> I64:$Rss, I64:$Rtt)))),
+         (ToZext64 (S2_parityp I64:$Rss, I64:$Rtt))>;
 
 def: Pat<(bitreverse I32:$Rs),    (S2_brev I32:$Rs)>;
 def: Pat<(bitreverse I64:$Rss),   (S2_brevp I64:$Rss)>;

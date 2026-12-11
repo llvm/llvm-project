@@ -33,6 +33,7 @@ add_object_library(
     libc.src.__support.alloc_checker
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.optional
     libc.src.__support.CPP.span
     libc.src.__support.error_or
     libc.src.__support.libc_assert

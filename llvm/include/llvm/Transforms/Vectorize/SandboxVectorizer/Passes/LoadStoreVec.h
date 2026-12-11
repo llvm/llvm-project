@@ -100,7 +100,7 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
   std::optional<Type *> canVectorize(BndlRef<Value *> Bndl);
 
   /// Builds a single vector load out of \p Loads. \returns the new load.
-  LoadInst *createVectorLoad(BndlRef<Instruction *> Loads);
+  LoadInst *createVectorLoad(BndlRef<Value *> Loads);
 
   /// \returns true if a vector of type \p FromTy can be unpacked as each
   /// of \p ToTypes.
@@ -111,8 +111,8 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
   /// elements of \p VecLoad that have uses, casting them back to the
   /// element's type (as in \p OrigLoads) if needed. Uses by instructions in
   /// \p SkipUsers (e.g., the stores about to be erased) are ignored.
-  void unpackIfNeeded(LoadInst *VecLoad, BndlRef<Instruction *> OrigLoads,
-                      BndlRef<Instruction *> SkipUsers = {});
+  void unpackIfNeeded(LoadInst *VecLoad, BndlRef<Value *> OrigLoads,
+                      BndlRef<Value *> SkipUsers = {});
 
   /// Packs \p Constants into one constant vector. The element type is chosen
   /// by VecUtils::getCombinedVectorTypeFor().
@@ -126,12 +126,12 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
   /// Vectorizes \p Stores and their operands if constants or consecutive
   /// loads. Loads with uses other than \p Stores are unpacked from the vector
   /// load. \returns true on success.
-  bool vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn);
+  bool vectorizeStores(BndlRef<Value *> Stores, Region &Rgn);
 
   /// Vectorizes \p Loads into a single load and unpacks each original load
   /// from it, casting the lanes back to the load's type if needed.
   /// \return the packed load.
-  LoadInst *vectorizeLoads(BndlRef<Instruction *> Loads, Region &Rgn);
+  LoadInst *vectorizeLoads(BndlRef<Value *> Loads, Region &Rgn);
 
 public:
   LoadStoreVec(StringRef AuxArg) : RegionPass("load-store-vec") {

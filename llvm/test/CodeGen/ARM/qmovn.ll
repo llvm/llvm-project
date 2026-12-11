@@ -6,11 +6,7 @@
 define <8 x i8> @signed_minmax_v8i16_to_v8i8(<8 x i16> %y) {
 ; CHECK-LABEL: signed_minmax_v8i16_to_v8i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i16 q8, #0x7f
-; CHECK-NEXT:    vmvn.i16 q9, #0x7f
-; CHECK-NEXT:    vmin.s16 q8, q0, q8
-; CHECK-NEXT:    vmax.s16 q8, q8, q9
-; CHECK-NEXT:    vmovn.i16 d0, q8
+; CHECK-NEXT:    vqmovn.s16 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %y, <8 x i16> <i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127>)
@@ -22,11 +18,7 @@ entry:
 define <4 x i16> @signed_minmax_v4i32_to_v4i16(<4 x i32> %y) {
 ; CHECK-LABEL: signed_minmax_v4i32_to_v4i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x7fff
-; CHECK-NEXT:    vmvn.i32 q9, #0x7fff
-; CHECK-NEXT:    vmin.s32 q8, q0, q8
-; CHECK-NEXT:    vmax.s32 q8, q8, q9
-; CHECK-NEXT:    vmovn.i32 d0, q8
+; CHECK-NEXT:    vqmovn.s32 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <4 x i32> @llvm.smin.v4i32(<4 x i32> %y, <4 x i32> <i32 32767, i32 32767, i32 32767, i32 32767>)
@@ -38,36 +30,8 @@ entry:
 define <2 x i32> @signed_minmax_v2i64_to_v2i32(<2 x i64> %y) {
 ; CHECK-LABEL: signed_minmax_v2i64_to_v2i32:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, r5, r11, lr}
-; CHECK-NEXT:    push {r4, r5, r11, lr}
-; CHECK-NEXT:    vmov r1, r12, d0
-; CHECK-NEXT:    mvn r0, #-2147483648
-; CHECK-NEXT:    vmov r2, lr, d1
-; CHECK-NEXT:    mov r4, #0
-; CHECK-NEXT:    subs r3, r1, r0
-; CHECK-NEXT:    sbcs r3, r12, #0
-; CHECK-NEXT:    movge r1, r0
-; CHECK-NEXT:    movwlt r4, #1
-; CHECK-NEXT:    subs r5, r2, r0
-; CHECK-NEXT:    mov r3, #0
-; CHECK-NEXT:    sbcs r5, lr, #0
-; CHECK-NEXT:    movlt r0, r2
-; CHECK-NEXT:    movwlt r3, #1
-; CHECK-NEXT:    cmp r3, #0
-; CHECK-NEXT:    mvn r5, #0
-; CHECK-NEXT:    movne r3, lr
-; CHECK-NEXT:    cmp r4, #0
-; CHECK-NEXT:    movne r4, r12
-; CHECK-NEXT:    rsbs r2, r1, #-2147483648
-; CHECK-NEXT:    mov r12, #-2147483648
-; CHECK-NEXT:    sbcs r2, r5, r4
-; CHECK-NEXT:    movge r1, r12
-; CHECK-NEXT:    rsbs r2, r0, #-2147483648
-; CHECK-NEXT:    vmov.32 d0[0], r1
-; CHECK-NEXT:    sbcs r1, r5, r3
-; CHECK-NEXT:    movge r0, r12
-; CHECK-NEXT:    vmov.32 d0[1], r0
-; CHECK-NEXT:    pop {r4, r5, r11, pc}
+; CHECK-NEXT:    vqmovn.s64 d0, q0
+; CHECK-NEXT:    bx lr
 entry:
   %min = call <2 x i64> @llvm.smin.v2i64(<2 x i64> %y, <2 x i64> <i64 2147483647, i64 2147483647>)
   %max = call <2 x i64> @llvm.smax.v2i64(<2 x i64> %min, <2 x i64> <i64 -2147483648, i64 -2147483648>)
@@ -80,9 +44,7 @@ entry:
 define <8 x i8> @unsigned_v8i16_to_v8i8(<8 x i16> %y) {
 ; CHECK-LABEL: unsigned_v8i16_to_v8i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i16 q8, #0xff
-; CHECK-NEXT:    vmin.u16 q8, q0, q8
-; CHECK-NEXT:    vmovn.i16 d0, q8
+; CHECK-NEXT:    vqmovn.u16 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <8 x i16> @llvm.umin.v8i16(<8 x i16> %y, <8 x i16> <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>)
@@ -93,9 +55,7 @@ entry:
 define <4 x i16> @unsigned_v4i32_to_v4i16(<4 x i32> %y) {
 ; CHECK-LABEL: unsigned_v4i32_to_v4i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0xffff
-; CHECK-NEXT:    vmin.u32 q8, q0, q8
-; CHECK-NEXT:    vmovn.i32 d0, q8
+; CHECK-NEXT:    vqmovn.u32 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <4 x i32> @llvm.umin.v4i32(<4 x i32> %y, <4 x i32> <i32 65535, i32 65535, i32 65535, i32 65535>)
@@ -106,10 +66,7 @@ entry:
 define <2 x i32> @unsigned_v2i64_to_v2i32(<2 x i64> %y) {
 ; CHECK-LABEL: unsigned_v2i64_to_v2i32:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i64 q8, #0xffffffff
-; CHECK-NEXT:    vqsub.u64 q8, q0, q8
-; CHECK-NEXT:    vsub.i64 q8, q0, q8
-; CHECK-NEXT:    vmovn.i64 d0, q8
+; CHECK-NEXT:    vqmovn.u64 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <2 x i64> @llvm.umin.v2i64(<2 x i64> %y, <2 x i64> <i64 4294967295, i64 4294967295>)
@@ -122,11 +79,7 @@ entry:
 define <8 x i8> @us_maxmin_v8i16_to_v8i8(<8 x i16> %y) {
 ; CHECK-LABEL: us_maxmin_v8i16_to_v8i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x0
-; CHECK-NEXT:    vmov.i16 q9, #0xff
-; CHECK-NEXT:    vmax.s16 q8, q0, q8
-; CHECK-NEXT:    vmin.s16 q8, q8, q9
-; CHECK-NEXT:    vmovn.i16 d0, q8
+; CHECK-NEXT:    vqmovun.s16 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %max = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %y, <8 x i16> zeroinitializer)
@@ -138,11 +91,7 @@ entry:
 define <4 x i16> @us_maxmin_v4i32_to_v4i16(<4 x i32> %y) {
 ; CHECK-LABEL: us_maxmin_v4i32_to_v4i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x0
-; CHECK-NEXT:    vmov.i32 q9, #0xffff
-; CHECK-NEXT:    vmax.s32 q8, q0, q8
-; CHECK-NEXT:    vmin.s32 q8, q8, q9
-; CHECK-NEXT:    vmovn.i32 d0, q8
+; CHECK-NEXT:    vqmovun.s32 d0, q0
 ; CHECK-NEXT:    bx lr
 entry:
   %max = call <4 x i32> @llvm.smax.v4i32(<4 x i32> %y, <4 x i32> zeroinitializer)
@@ -154,34 +103,8 @@ entry:
 define <2 x i32> @us_maxmin_v2i64_to_v2i32(<2 x i64> %y) {
 ; CHECK-LABEL: us_maxmin_v2i64_to_v2i32:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, lr}
-; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    vmov lr, r1, d0
-; CHECK-NEXT:    mov r2, #0
-; CHECK-NEXT:    vmov r12, r3, d1
-; CHECK-NEXT:    rsbs r0, lr, #0
-; CHECK-NEXT:    rscs r0, r1, #0
-; CHECK-NEXT:    mov r0, #0
-; CHECK-NEXT:    movwlt r0, #1
-; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    moveq r1, r0
-; CHECK-NEXT:    movne r0, lr
-; CHECK-NEXT:    mvn lr, #0
-; CHECK-NEXT:    subs r4, r0, lr
-; CHECK-NEXT:    sbcs r1, r1, #0
-; CHECK-NEXT:    movge r0, lr
-; CHECK-NEXT:    rsbs r1, r12, #0
-; CHECK-NEXT:    rscs r1, r3, #0
-; CHECK-NEXT:    vmov.32 d0[0], r0
-; CHECK-NEXT:    movwlt r2, #1
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    moveq r3, r2
-; CHECK-NEXT:    movne r2, r12
-; CHECK-NEXT:    subs r1, r2, lr
-; CHECK-NEXT:    sbcs r0, r3, #0
-; CHECK-NEXT:    movge r2, lr
-; CHECK-NEXT:    vmov.32 d0[1], r2
-; CHECK-NEXT:    pop {r4, pc}
+; CHECK-NEXT:    vqmovun.s64 d0, q0
+; CHECK-NEXT:    bx lr
 entry:
   %max = call <2 x i64> @llvm.smax.v2i64(<2 x i64> %y, <2 x i64> zeroinitializer)
   %min = call <2 x i64> @llvm.umin.v2i64(<2 x i64> %max, <2 x i64> <i64 4294967295, i64 4294967295>)
@@ -195,14 +118,8 @@ entry:
 define <16 x i8> @signed_minmax_v16i16_to_v16i8(<16 x i16> %y) {
 ; CHECK-LABEL: signed_minmax_v16i16_to_v16i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i16 q8, #0x7f
-; CHECK-NEXT:    vmvn.i16 q9, #0x7f
-; CHECK-NEXT:    vmin.s16 q10, q0, q8
-; CHECK-NEXT:    vmin.s16 q8, q1, q8
-; CHECK-NEXT:    vmax.s16 q10, q10, q9
-; CHECK-NEXT:    vmax.s16 q8, q8, q9
-; CHECK-NEXT:    vmovn.i16 d0, q10
-; CHECK-NEXT:    vmovn.i16 d1, q8
+; CHECK-NEXT:    vqmovn.s16 d0, q0
+; CHECK-NEXT:    vqmovn.s16 d1, q1
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <16 x i16> @llvm.smin.v16i16(<16 x i16> %y, <16 x i16> <i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127>)
@@ -214,14 +131,8 @@ entry:
 define <8 x i16> @signed_minmax_v8i32_to_v8i16(<8 x i32> %y) {
 ; CHECK-LABEL: signed_minmax_v8i32_to_v8i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x7fff
-; CHECK-NEXT:    vmvn.i32 q9, #0x7fff
-; CHECK-NEXT:    vmin.s32 q10, q0, q8
-; CHECK-NEXT:    vmin.s32 q8, q1, q8
-; CHECK-NEXT:    vmax.s32 q10, q10, q9
-; CHECK-NEXT:    vmax.s32 q8, q8, q9
-; CHECK-NEXT:    vmovn.i32 d0, q10
-; CHECK-NEXT:    vmovn.i32 d1, q8
+; CHECK-NEXT:    vqmovn.s32 d0, q0
+; CHECK-NEXT:    vqmovn.s32 d1, q1
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <8 x i32> @llvm.smin.v8i32(<8 x i32> %y, <8 x i32> <i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767>)
@@ -299,11 +210,8 @@ entry:
 define <16 x i8> @unsigned_v16i16_to_v16i8(<16 x i16> %y) {
 ; CHECK-LABEL: unsigned_v16i16_to_v16i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i16 q8, #0xff
-; CHECK-NEXT:    vmin.u16 q9, q0, q8
-; CHECK-NEXT:    vmin.u16 q8, q1, q8
-; CHECK-NEXT:    vmovn.i16 d0, q9
-; CHECK-NEXT:    vmovn.i16 d1, q8
+; CHECK-NEXT:    vqmovn.u16 d0, q0
+; CHECK-NEXT:    vqmovn.u16 d1, q1
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <16 x i16> @llvm.umin.v16i16(<16 x i16> %y, <16 x i16> <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>)
@@ -314,11 +222,8 @@ entry:
 define <8 x i16> @unsigned_v8i32_to_v8i16(<8 x i32> %y) {
 ; CHECK-LABEL: unsigned_v8i32_to_v8i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0xffff
-; CHECK-NEXT:    vmin.u32 q9, q0, q8
-; CHECK-NEXT:    vmin.u32 q8, q1, q8
-; CHECK-NEXT:    vmovn.i32 d0, q9
-; CHECK-NEXT:    vmovn.i32 d1, q8
+; CHECK-NEXT:    vqmovn.u32 d0, q0
+; CHECK-NEXT:    vqmovn.u32 d1, q1
 ; CHECK-NEXT:    bx lr
 entry:
   %min = call <8 x i32> @llvm.umin.v8i32(<8 x i32> %y, <8 x i32> <i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535>)
@@ -348,14 +253,8 @@ entry:
 define <16 x i8> @us_maxmin_v16i16_to_v16i8(<16 x i16> %y) {
 ; CHECK-LABEL: us_maxmin_v16i16_to_v16i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x0
-; CHECK-NEXT:    vmov.i16 q9, #0xff
-; CHECK-NEXT:    vmax.s16 q10, q0, q8
-; CHECK-NEXT:    vmax.s16 q8, q1, q8
-; CHECK-NEXT:    vmin.s16 q10, q10, q9
-; CHECK-NEXT:    vmin.s16 q8, q8, q9
-; CHECK-NEXT:    vmovn.i16 d0, q10
-; CHECK-NEXT:    vmovn.i16 d1, q8
+; CHECK-NEXT:    vqmovun.s16 d0, q0
+; CHECK-NEXT:    vqmovun.s16 d1, q1
 ; CHECK-NEXT:    bx lr
 entry:
   %max = call <16 x i16> @llvm.smax.v16i16(<16 x i16> %y, <16 x i16> zeroinitializer)
@@ -367,14 +266,8 @@ entry:
 define <8 x i16> @us_maxmin_v8i32_to_v8i16(<8 x i32> %y) {
 ; CHECK-LABEL: us_maxmin_v8i32_to_v8i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x0
-; CHECK-NEXT:    vmov.i32 q9, #0xffff
-; CHECK-NEXT:    vmax.s32 q10, q0, q8
-; CHECK-NEXT:    vmax.s32 q8, q1, q8
-; CHECK-NEXT:    vmin.s32 q10, q10, q9
-; CHECK-NEXT:    vmin.s32 q8, q8, q9
-; CHECK-NEXT:    vmovn.i32 d0, q10
-; CHECK-NEXT:    vmovn.i32 d1, q8
+; CHECK-NEXT:    vqmovun.s32 d0, q0
+; CHECK-NEXT:    vqmovun.s32 d1, q1
 ; CHECK-NEXT:    bx lr
 entry:
   %max = call <8 x i32> @llvm.smax.v8i32(<8 x i32> %y, <8 x i32> zeroinitializer)

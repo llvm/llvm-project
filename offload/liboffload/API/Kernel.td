@@ -45,6 +45,7 @@ def olLaunchKernel : Function {
     let desc = "Enqueue a kernel launch with arguments specified as an array of pointers and sizes.";
     let details = [
         "If a queue is not specified, kernel execution happens synchronously",
+        "A kernel launched on a queue is ordered with the other work in the queue.",
         "Each element of ArgPtrs points to the value of the corresponding kernel argument",
         "Each element of ArgSizes specifies the size in bytes of the corresponding argument",
         "NumArgs must match the number of arguments expected by the kernel",
