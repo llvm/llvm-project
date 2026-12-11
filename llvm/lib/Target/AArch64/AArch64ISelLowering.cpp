@@ -7472,24 +7472,30 @@ bool AArch64TargetLowering::shouldRemoveExtendFromGSIndex(SDValue Extend,
   return DataVT.isFixedLengthVector() || DataVT.getVectorMinNumElements() > 2;
 }
 
-/// Helper function to check if a small vector load can be optimized.
-static bool isEligibleForSmallVectorLoadOpt(LoadSDNode *LD,
+/// Helper function to check if a small vector load of \p MemVT with the given
+/// alignment can be optimized.
+static bool isEligibleForSmallVectorLoadOpt(EVT MemVT, Align Alignment,
                                             const AArch64Subtarget &Subtarget) {
   if (!Subtarget.isNeonAvailable())
     return false;
-  if (LD->isVolatile())
-    return false;
 
-  EVT MemVT = LD->getMemoryVT();
   if (MemVT != MVT::v2i8 && MemVT != MVT::v4i8 && MemVT != MVT::v2i16)
     return false;
 
-  Align Alignment = LD->getAlign();
   Align RequiredAlignment = Align(MemVT.getStoreSize().getFixedValue());
   if (Subtarget.requiresStrictAlign() && Alignment < RequiredAlignment)
     return false;
 
   return true;
+}
+
+/// Helper function to check if a small vector load can be optimized.
+static bool isEligibleForSmallVectorLoadOpt(LoadSDNode *LD,
+                                            const AArch64Subtarget &Subtarget) {
+  if (LD->isVolatile())
+    return false;
+  return isEligibleForSmallVectorLoadOpt(LD->getMemoryVT(), LD->getAlign(),
+                                         Subtarget);
 }
 
 bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
@@ -7529,6 +7535,20 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
   EVT PreExtScalarVT = ExtVal->getOperand(0).getValueType().getScalarType();
   return PreExtScalarVT == MVT::i8 || PreExtScalarVT == MVT::i16 ||
          PreExtScalarVT == MVT::i32 || PreExtScalarVT == MVT::i64;
+}
+
+TargetLoweringBase::LegalizeAction AArch64TargetLowering::getCustomLoadAction(
+    EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace, unsigned ExtType,
+    bool Atomic) const {
+  // LowerLOAD lowers extending loads of these small vectors with SVE or with
+  // tryLowerSmallVectorExtLoad. Expand the ones that neither can lower, such
+  // as under-aligned loads when strict alignment is required, so that the DAG
+  // combiner doesn't create loads that can't be selected.
+  if ((MemVT == MVT::v2i8 || MemVT == MVT::v4i8 || MemVT == MVT::v2i16) &&
+      !useSVEForFixedLengthVectorLoad(ValVT, MemVT) &&
+      !isEligibleForSmallVectorLoadOpt(MemVT, Alignment, *Subtarget))
+    return Expand;
+  return Custom;
 }
 
 static unsigned getGatherVecOpcode(bool IsScaled, bool IsSigned,
@@ -8245,18 +8265,23 @@ static SDValue tryLowerSmallVectorExtLoad(LoadSDNode *Load, SelectionDAG &DAG) {
   return DAG.getMergeValues({Res, ScalarLoad.getValue(1)}, DL);
 }
 
+bool AArch64TargetLowering::useSVEForFixedLengthVectorLoad(EVT ValVT,
+                                                           EVT MemVT) const {
+  // Extending loads of v2i8 -> v2i32/v2i64 are better lowered using SVE's
+  // extending load instructions as they otherwise require 2 or 3 instructions
+  // to promote.
+  bool OverrideNEON = !Subtarget->isNeonAvailable() || MemVT == MVT::v2i8;
+  return useSVEForFixedLengthVectorVT(ValVT, OverrideNEON);
+}
+
 SDValue AArch64TargetLowering::LowerLOAD(SDValue Op,
                                          SelectionDAG &DAG) const {
   SDLoc DL(Op);
   LoadSDNode *LoadNode = cast<LoadSDNode>(Op);
   assert(LoadNode && "Expected custom lowering of a load node");
 
-  // Extending loads of v2i8 -> v2i32/v2i64 are better lowered using SVE's
-  // extending load instructions as they otherwise require 2 or 3 instructions
-  // to promote.
-  bool OverrideNeon = !Subtarget->isNeonAvailable() ||
-                      cast<LoadSDNode>(Op)->getMemoryVT() == MVT::v2i8;
-  if (useSVEForFixedLengthVectorVT(Op.getValueType(), OverrideNeon))
+  if (useSVEForFixedLengthVectorLoad(Op.getValueType(),
+                                     LoadNode->getMemoryVT()))
     return LowerFixedLengthVectorLoadToSVE(Op, DAG);
 
   if (SDValue Result = tryLowerSmallVectorExtLoad(LoadNode, DAG))
