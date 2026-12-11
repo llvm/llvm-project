@@ -136,9 +136,9 @@ void baz(int n) {
 
     // a = a_buffer[9]; b = b_buffer[9];
     // CHECK: [[LAST:%.+]] = mul nsw i64 9, [[NUM_ELEMS]]
-    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw float, ptr [[A_BUF]], i64 [[LAST]]
+    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[A_BUF]], i64 [[LAST]]
     // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 16 @_ZZ3baziE1a, ptr align 4 [[LAST_REF]], i64 %{{.+}}, i1 false)
-    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw double, ptr [[B_BUF]], i64 9
+    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw i8, ptr [[B_BUF]], i64 72
     // CHECK: [[LAST_VAL:%.+]] = load double, ptr [[LAST_REF_B]],
     // CHECK: store double [[LAST_VAL]], ptr @_ZZ3baziE1b,
     // CHECK: call void @__kmpc_end_master(ptr @{{.+}}, i32 [[GTID]])
@@ -317,9 +317,9 @@ void baz(int n) {
 
     // a = a_buffer[9]; b = b_buffer[9];
     // CHECK: [[LAST:%.+]] = mul nsw i64 9, [[NUM_ELEMS]]
-    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw float, ptr [[A_BUF]], i64 [[LAST]]
+    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[A_BUF]], i64 [[LAST]]
     // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 16 @_ZZ3baziE1a, ptr align 4 [[LAST_REF]], i64 %{{.+}}, i1 false)
-    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw double, ptr [[B_BUF]], i64 9
+    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw i8, ptr [[B_BUF]], i64 72
     // CHECK: [[LAST_VAL:%.+]] = load double, ptr [[LAST_REF_B]],
     // CHECK: store double [[LAST_VAL]], ptr @_ZZ3baziE1b,
     // CHECK: call void @__kmpc_end_master(ptr @{{.+}}, i32 [[GTID]])
@@ -372,15 +372,15 @@ void baz(int n) {
 }
 
 // CHECK: define internal void @.omp.copyprivate.copy_func(ptr noundef %{{.+}}, ptr noundef %{{.+}})
-// CHECK: [[DST_ELEM:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i64 0, i64 0
+// CHECK: [[DST_ELEM:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 0
 // CHECK: [[DST:%.+]] = load ptr, ptr [[DST_ELEM]],
-// CHECK: [[SRC_ELEM:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i64 0, i64 0
+// CHECK: [[SRC_ELEM:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 0
 // CHECK: [[SRC:%.+]] = load ptr, ptr [[SRC_ELEM]],
 // CHECK: [[VAL:%.+]] = load ptr, ptr [[SRC]],
 // CHECK: store ptr [[VAL]], ptr [[DST]],
-// CHECK: [[DST_ELEM:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i64 0, i64 1
+// CHECK: [[DST_ELEM:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 8
 // CHECK: [[DST:%.+]] = load ptr, ptr [[DST_ELEM]],
-// CHECK: [[SRC_ELEM:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i64 0, i64 1
+// CHECK: [[SRC_ELEM:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 8
 // CHECK: [[SRC:%.+]] = load ptr, ptr [[SRC_ELEM]],
 // CHECK: [[VAL:%.+]] = load ptr, ptr [[SRC]],
 // CHECK: store ptr [[VAL]], ptr [[DST]],

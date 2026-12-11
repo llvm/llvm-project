@@ -36,19 +36,19 @@ void exclusive_in_parallel() {
 // CHECK: call void @__kmpc_copyprivate(ptr @{{.+}}, i32 %{{.+}}, i64 8, ptr %{{.+}}, ptr @.omp.copyprivate.copy_func{{.*}}, i32 %{{.+}})
 // CHECK: [[BUF_PTR:%.+]] = load ptr, ptr [[BUF_ADDR]],
 // CHECK: call void @__kmpc_for_static_init_4(
-// CHECK: getelementptr inbounds nuw i32, ptr [[BUF_PTR]], i64 %
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr [[BUF_PTR]], i64 %
 // CHECK: call void @__kmpc_for_static_fini(
 // CHECK: call void @__kmpc_barrier(
 // CHECK: call i32 @__kmpc_master(
 // CHECK: call double @llvm.log2.f64(
 // CHECK: [[LAST:%.+]] = sub nsw i64 %{{.+}}, 1
-// CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw i32, ptr [[BUF_PTR]], i64 [[LAST]]
+// CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[BUF_PTR]], i64 [[LAST]]
 // CHECK: [[LAST_VAL:%.+]] = load i32, ptr [[LAST_REF]],
 // CHECK: store i32 [[LAST_VAL]], ptr %
 // CHECK: call void @__kmpc_end_master(
 // CHECK: call void @__kmpc_barrier(
 // CHECK: call void @__kmpc_for_static_init_4(
-// CHECK: getelementptr inbounds nuw i32, ptr [[BUF_PTR]], i64 %
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr [[BUF_PTR]], i64 %
 // CHECK: call void @__kmpc_for_static_fini(
 // CHECK: call void @__kmpc_barrier(
 // CHECK: call void @__kmpc_free(i32 %{{.+}}, ptr [[BUF_PTR]], ptr null)
@@ -146,7 +146,7 @@ void for_simd_in_parallel() {
 // CHECK-LABEL: define {{.*}}void @_Z8combinedi(
 // CHECK: [[BUF:%.+]] = alloca i32, i64 %
 // CHECK: call void {{.*}}@__kmpc_fork_call(ptr @{{.+}}, i32 {{[0-9]+}}, ptr [[OUTLINED_COMB:@[^,]+]],
-// CHECK: getelementptr inbounds nuw i32, ptr [[BUF]], i64 %
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr [[BUF]], i64 %
 // CHECK: store i32 %{{.+}}, ptr %curr_scan,
 // CHECK: ret void
 void combined(int n) {
