@@ -106,6 +106,10 @@
       "value": "element",
       "doc": "Selects the implementation for strcmp: 'element' or 'clang_vector'."
     },
+    "LIBC_CONF_MEMSET_RISCV_USE_STRIPMINING": {
+      "value": true,
+      "doc": "Use strip-mining for memset on RV64 targets with the V extension."
+    },
     "LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING": {
       "value": false,
       "doc": "Inserts prefetch for write instructions (PREFETCHW) for memset on x86 to recover performance when hardware prefetcher is disabled."

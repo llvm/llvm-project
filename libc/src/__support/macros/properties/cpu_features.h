@@ -128,7 +128,22 @@
 
 #if defined(__riscv_v_min_vlen)
 #define LIBC_TARGET_CPU_GENERIC_VECTOR_SIZE_MAX __riscv_v_min_vlen
+#if __riscv_v_min_vlen >= 128
+#define LIBC_TARGET_CPU_HAS_RISCV_ZVL128B
+#endif
+#if __riscv_v_min_vlen >= 256
+#define LIBC_TARGET_CPU_HAS_RISCV_ZVL256B
+#endif
 #endif // __riscv_v_min_vlen
+
+#if defined(__riscv_v) && defined(__riscv_v_intrinsic) &&                      \
+    __riscv_v_intrinsic >= 12000 && __has_include(<riscv_vector.h>)
+#define LIBC_TARGET_CPU_HAS_RISCV_RVV
+#endif
+
+#if defined(__riscv_misaligned_fast)
+#define LIBC_TARGET_CPU_HAS_RISCV_MISALIGNED_FAST
+#endif // __riscv_misaligned_fast
 
 #if defined(__NVPTX__) || defined(__AMDGPU__) || defined(__SPIRV__)
 #define LIBC_TARGET_CPU_HAS_FPU_FLOAT
