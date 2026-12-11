@@ -39,6 +39,14 @@ public:
 
   mlir::Value emitLoadOfLValue(LValue lv, SourceLocation loc);
 
+  /// Returns the TBAA information of an access to the parts of the complex
+  /// lvalue \p lv.
+  TBAAAccessInfo getComplexElementTBAAInfo(LValue lv) {
+    QualType elemTy =
+        lv.getType()->castAs<clang::ComplexType>()->getElementType();
+    return cgf.cgm.getTBAAInfoForSubobject(lv, elemTy);
+  }
+
   /// Store the specified real/imag parts into the
   /// specified value pointer.
   void emitStoreOfComplex(mlir::Location loc, mlir::Value val, LValue lv,
@@ -333,7 +341,10 @@ mlir::Value ComplexExprEmitter::emitLoadOfLValue(LValue lv,
     return cgf.emitAtomicLoad(lv, loc).getComplexValue();
 
   const Address srcAddr = lv.getAddress();
-  return builder.createLoad(cgf.getLoc(loc), srcAddr, lv.isVolatileQualified());
+  cir::LoadOp load =
+      builder.createLoad(cgf.getLoc(loc), srcAddr, lv.isVolatileQualified());
+  cgf.decorateOperationWithTBAA(load, getComplexElementTBAAInfo(lv));
+  return load;
 }
 
 /// EmitStoreOfComplex - Store the specified real/imag parts into the
@@ -346,7 +357,9 @@ void ComplexExprEmitter::emitStoreOfComplex(mlir::Location loc, mlir::Value val,
   }
 
   const Address destAddr = lv.getAddress();
-  builder.createStore(loc, val, destAddr, lv.isVolatileQualified());
+  cir::StoreOp store =
+      builder.createStore(loc, val, destAddr, lv.isVolatileQualified());
+  cgf.decorateOperationWithTBAA(store, getComplexElementTBAAInfo(lv));
 }
 
 //===----------------------------------------------------------------------===//

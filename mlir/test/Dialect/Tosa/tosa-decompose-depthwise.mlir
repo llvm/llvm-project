@@ -29,6 +29,27 @@ func.func @depthwise_conv2d_as_mul(%arg0: tensor<4x10x10x2xf32>, %arg1: tensor<1
 
 // -----
 
+// CHECK-LABEL: @depthwise_conv2d_as_mul_bf16_padded
+func.func @depthwise_conv2d_as_mul_bf16_padded(%arg0: tensor<4x10x10x2xbf16>, %arg1: tensor<1x1x2x3xbf16>, %arg2: tensor<6xf32>) -> tensor<4x11x10x6xf32> {
+  // CHECK-DAG: %[[PAD_SHAPE:.+]] = tosa.const_shape values(dense<[0, 0, 0, 1, 0, 0, 0, 0, 0, 0]> : tensor<10xindex>)
+  // CHECK-DAG: %[[PAD_ZERO:.+]] = tosa.const values(dense<0.000000e+00> : tensor<1xf32>)
+  // CHECK: %[[INPUT:.+]] = tosa.reshape %arg0, {{.*}} -> tensor<4x10x10x2x1xbf16>
+  // CHECK: %[[CAST_INPUT:.+]] = tosa.cast %[[INPUT]] {{.*}} -> tensor<4x10x10x2x1xf32>
+  // CHECK: %[[CAST_WEIGHT:.+]] = tosa.cast %arg1 {{.*}} -> tensor<1x1x2x3xf32>
+  // CHECK: %[[PAD:.+]] = tosa.pad %[[CAST_INPUT]], %[[PAD_SHAPE]], %[[PAD_ZERO]] : (tensor<4x10x10x2x1xf32>, !tosa.shape<10>, tensor<1xf32>) -> tensor<4x11x10x2x1xf32>
+  // CHECK: %[[WEIGHT:.+]] = tosa.reshape %[[CAST_WEIGHT]], {{.*}} -> tensor<1x1x1x2x3xf32>
+  // CHECK: %[[MUL:.+]] = tosa.mul %[[PAD]], %[[WEIGHT]], {{.*}} -> tensor<4x11x10x2x3xf32>
+  // CHECK: %[[OUTPUT:.+]] = tosa.reshape %[[MUL]], {{.*}} -> tensor<4x11x10x6xf32>
+  // CHECK: %[[BIAS:.+]] = tosa.reshape %arg2, {{.*}} -> tensor<1x1x1x6xf32>
+  // CHECK: %[[RESULT:.+]] = tosa.add %[[OUTPUT]], %[[BIAS]]
+  // CHECK: return %[[RESULT]] : tensor<4x11x10x6xf32>
+  %zp = "tosa.const"() <{values = dense<0.0> : tensor<1xbf16>}> : () -> tensor<1xbf16>
+  %0 = tosa.depthwise_conv2d %arg0, %arg1, %arg2, %zp, %zp pad([0, 1, 0, 0]) stride([1, 1]) dilation([1, 1]) acc_type(f32) : (tensor<4x10x10x2xbf16>, tensor<1x1x2x3xbf16>, tensor<6xf32>, tensor<1xbf16>, tensor<1xbf16>) -> tensor<4x11x10x6xf32>
+  return %0 : tensor<4x11x10x6xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @depthwise_conv2d_as_mul_q
 func.func @depthwise_conv2d_as_mul_q(%arg0: tensor<4x10x10x2xi8>, %arg1: tensor<1x1x2x3xi8>, %arg2: tensor<6xi32>) -> tensor<4x10x10x6xi32> {
   // CHECK-DAG: %[[CONST0:.+]] = tosa.const_shape values(dense<[4, 10, 10, 2, 1]> : tensor<5xindex>)

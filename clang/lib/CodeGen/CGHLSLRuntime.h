@@ -424,6 +424,29 @@ private:
   llvm::DenseMap<const clang::RecordType *, llvm::StructType *> LayoutTypes;
   unsigned SPIRVLastAssignedInputSemanticLocation = 0;
   unsigned SPIRVLastAssignedOutputSemanticLocation = 0;
+
+  // SPIR-V combines all clip or cull distance semantics of one kind in an entry
+  // point input or output into one built-in float array. Each semantic index
+  // starts at an offset into that array, in increasing semantic index order.
+  struct SPIRVClipCullLayout {
+    llvm::DenseMap<unsigned, unsigned> Offsets;
+    unsigned Size = 0;
+    llvm::GlobalVariable *Variable = nullptr;
+  };
+  // Indexed by [IsInput][IsCull].
+  SPIRVClipCullLayout SPIRVClipCullLayouts[2][2];
+
+  SPIRVClipCullLayout &
+  getSPIRVClipCullLayout(llvm::dxbc::PSV::SemanticKind Kind, bool IsInput);
+  void computeSPIRVClipCullLayouts(const FunctionDecl *FD);
+  llvm::GlobalVariable *
+  getSPIRVClipCullVariable(llvm::dxbc::PSV::SemanticKind Kind, bool IsInput);
+  llvm::Value *emitSPIRVClipCullLoad(llvm::IRBuilder<> &B, llvm::Type *Type,
+                                     const clang::DeclaratorDecl *Decl,
+                                     HLSLAppliedSemanticAttr *Semantic);
+  void emitSPIRVClipCullStore(llvm::IRBuilder<> &B, llvm::Value *Source,
+                              const clang::DeclaratorDecl *Decl,
+                              HLSLAppliedSemanticAttr *Semantic);
 };
 
 } // namespace CodeGen

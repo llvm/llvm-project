@@ -537,6 +537,8 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         llvm::StringRef name;
         llvm::StringRef value;
         DynamicRegisterInfo::Register reg_info;
+        // A skipped register must not renumber the registers after it.
+        reg_info.regnum_remote = reg_num;
 
         while (response.GetNameColonValue(name, value)) {
           if (name == "name") {
@@ -614,7 +616,10 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         }
 
         assert(reg_info.byte_size != 0);
-        registers.push_back(reg_info);
+        if (reg_info.byte_size > RegisterValue::kMaxRegisterByteSize)
+          LLDB_LOG(log, "Skipping oversized register {0}", reg_info.name);
+        else
+          registers.push_back(reg_info);
       } else {
         // Only warn if we were offered Target XML and could not use it, and
         // the qRegisterInfo fallback failed. This is something a user could
@@ -5832,7 +5837,8 @@ static void ParseCompositeTypes(
 bool ParseRegisters(
     XMLNode feature_node, GdbServerTargetInfo &target_info,
     std::vector<DynamicRegisterInfo::Register> &registers,
-    std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+    std::vector<std::unique_ptr<RegisterType>> &owned_register_types,
+    uint32_t &next_regnum) {
   if (!feature_node)
     return false;
 
@@ -5868,7 +5874,7 @@ bool ParseRegisters(
 
   feature_node.ForEachChildElementWithName(
       "reg",
-      [&target_info, &registers, &feature_register_types,
+      [&target_info, &registers, &feature_register_types, &next_regnum,
        log](const XMLNode &reg_node) -> bool {
         std::string gdb_group;
         std::string gdb_type;
@@ -5944,6 +5950,12 @@ bool ParseRegisters(
           }
           return true; // Keep iterating through all attributes
         });
+
+        // A register without a regnum is numbered one past the previous
+        // register, even when that register is skipped below.
+        if (reg_info.regnum_remote == LLDB_INVALID_REGNUM)
+          reg_info.regnum_remote = next_regnum;
+        next_regnum = reg_info.regnum_remote + 1;
 
         if (!gdb_type.empty()) {
           // gdb_type could reference a type defined in this feature.
@@ -6076,6 +6088,9 @@ bool ParseRegisters(
           LLDB_LOG(log,
                    "ProcessGDBRemote::{0} Skipping zero bitsize register {1}",
                    __FUNCTION__, reg_info.name);
+        } else if (reg_info.byte_size > RegisterValue::kMaxRegisterByteSize) {
+          LLDB_LOG(log, "ProcessGDBRemote::{0} Skipping oversized register {1}",
+                   __FUNCTION__, reg_info.name);
         } else
           registers.push_back(reg_info);
 
@@ -6093,7 +6108,8 @@ bool ParseRegisters(
 // to fetch and parse an xml file.
 bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
     ArchSpec &arch_to_use, std::string xml_filename,
-    std::vector<DynamicRegisterInfo::Register> &registers) {
+    std::vector<DynamicRegisterInfo::Register> &registers,
+    uint32_t &next_regnum) {
   // request the target xml file
   llvm::Expected<std::string> raw = m_gdb_comm.ReadExtFeature("features", xml_filename);
   if (errorToBool(raw.takeError()))
@@ -6189,12 +6205,13 @@ bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
 
     if (arch_to_use.IsValid()) {
       for (auto &feature_node : feature_nodes) {
-        ParseRegisters(feature_node, target_info, registers, m_register_types);
+        ParseRegisters(feature_node, target_info, registers, m_register_types,
+                       next_regnum);
       }
 
       for (const auto &include : target_info.includes) {
-        GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, include,
-                                              registers);
+        GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, include, registers,
+                                              next_regnum);
       }
     }
   } else {
@@ -6260,8 +6277,9 @@ llvm::Error ProcessGDBRemote::GetGDBServerRegisterInfo(ArchSpec &arch_to_use) {
         "have XML parsing enabled (check LLLDB_ENABLE_LIBXML2)");
 
   std::vector<DynamicRegisterInfo::Register> registers;
+  uint32_t next_regnum = 0;
   if (GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, "target.xml",
-                                            registers) &&
+                                            registers, next_regnum) &&
       // Target XML is not required to include register information.
       !registers.empty())
     AddRemoteRegisters(registers, arch_to_use);

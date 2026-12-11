@@ -367,6 +367,8 @@ void removeFnAttrFromReachable(CallGraph &CG, Function *KernelRoot,
             if (!isKernel(*PotentialCallee)) {
               for (StringRef Attr : FnAttrs)
                 PotentialCallee->removeFnAttr(Attr);
+              if (Visited.insert(PotentialCallee).second)
+                WorkList.push_back(PotentialCallee);
             }
           }
         }
@@ -401,6 +403,17 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
     case Intrinsic::amdgcn_sched_group_barrier:
     case Intrinsic::amdgcn_iglp_opt:
       return false;
+    case Intrinsic::amdgcn_tensor_load_to_lds:
+      // Reads global memory through its descriptor and writes only LDS.
+      if (AMDGPU::isExtendedGlobalAddrSpace(
+              Ptr->getType()->getPointerAddressSpace()))
+        return false;
+      break;
+    case Intrinsic::amdgcn_tensor_store_from_lds:
+      // Reads LDS and writes only global memory through its descriptor.
+      if (Ptr->getType()->getPointerAddressSpace() == AMDGPUAS::LOCAL_ADDRESS)
+        return false;
+      break;
     default:
       break;
     }

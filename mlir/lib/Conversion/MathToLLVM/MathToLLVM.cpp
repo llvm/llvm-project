@@ -272,7 +272,7 @@ struct ExpM1OpLowering
   }
 };
 
-// A `log1p` is converted into `log(1 + ...)`.
+// A `log1p` is lowered to `log(1 + x)` with a correction for rounding.
 struct Log1pOpLowering
     : public ConvertOpToLLVMPattern<math::Log1pOp,
                                     /*FailOnUnsupportedFP=*/true> {
@@ -290,29 +290,39 @@ struct Log1pOpLowering
 
     auto loc = op.getLoc();
     auto resultType = op.getResult().getType();
-    auto floatType = cast<FloatType>(
-        typeConverter.convertType(getElementTypeOrSelf(resultType)));
-    auto floatOne = rewriter.getFloatAttr(floatType, 1.0);
     ConvertFastMath<math::Log1pOp, LLVM::FAddOp> addAttrs(op);
     ConvertFastMath<math::Log1pOp, LLVM::LogOp> logAttrs(op);
 
-    if (!isa<LLVM::LLVMArrayType>(llvmOperandType)) {
-      LLVM::ConstantOp one =
-          isa<VectorType>(llvmOperandType)
-              ? LLVM::ConstantOp::create(
-                    rewriter, loc, llvmOperandType,
-                    SplatElementsAttr::get(cast<ShapedType>(llvmOperandType),
-                                           floatOne))
-              : LLVM::ConstantOp::create(rewriter, loc, llvmOperandType,
-                                         floatOne);
+    auto lowerLog1p = [&](Type type, Value x) -> Value {
+      Value one =
+          LLVM::ConstantOp::create(rewriter, loc, rewriter.getOneAttr(type));
+      Value u = LLVM::FAddOp::create(
+          rewriter, loc, TypeRange{type}, ValueRange{one, x},
+          addAttrs.getProperties(), addAttrs.getDiscardableAttrs());
+      Value logU = LLVM::LogOp::create(rewriter, loc, TypeRange{type},
+                                       ValueRange{u}, logAttrs.getProperties(),
+                                       logAttrs.getDiscardableAttrs());
+      if (arith::bitEnumContainsAny(op.getFastmath(),
+                                    arith::FastMathFlags::afn))
+        return logU;
 
-      auto add = LLVM::FAddOp::create(rewriter, loc, TypeRange{llvmOperandType},
-                                      ValueRange{one, adaptor.getOperand()},
-                                      addAttrs.getProperties(),
-                                      addAttrs.getDiscardableAttrs());
-      rewriter.replaceOpWithNewOp<LLVM::LogOp>(
-          op, TypeRange{llvmOperandType}, ValueRange{add},
-          logAttrs.getProperties(), logAttrs.getDiscardableAttrs());
+      // Kahan's correction for rounding in 1 + x. If u rounds to 1, x is
+      // already the answer to working precision. If u - 1 recovers x
+      // (including +inf), log(u) needs no correction.
+      Value small =
+          LLVM::FCmpOp::create(rewriter, loc, LLVM::FCmpPredicate::oeq, u, one);
+      Value delta = LLVM::FSubOp::create(rewriter, loc, u, one);
+      Value exact = LLVM::FCmpOp::create(rewriter, loc,
+                                         LLVM::FCmpPredicate::oeq, delta, x);
+      Value ratio = LLVM::FDivOp::create(rewriter, loc, logU, delta);
+      Value corrected = LLVM::FMulOp::create(rewriter, loc, x, ratio);
+      Value result =
+          LLVM::SelectOp::create(rewriter, loc, exact, logU, corrected);
+      return LLVM::SelectOp::create(rewriter, loc, small, x, result);
+    };
+
+    if (!isa<LLVM::LLVMArrayType>(llvmOperandType)) {
+      rewriter.replaceOp(op, lowerLog1p(llvmOperandType, adaptor.getOperand()));
       return success();
     }
 
@@ -322,20 +332,7 @@ struct Log1pOpLowering
     return LLVM::detail::handleMultidimensionalVectors(
         op.getOperation(), adaptor.getOperands(), typeConverter,
         [&](Type llvm1DVectorTy, ValueRange operands) {
-          auto numElements = LLVM::getVectorNumElements(llvm1DVectorTy);
-          auto splatAttr = SplatElementsAttr::get(
-              mlir::VectorType::get({numElements.getKnownMinValue()}, floatType,
-                                    {numElements.isScalable()}),
-              floatOne);
-          auto one = LLVM::ConstantOp::create(rewriter, loc, llvm1DVectorTy,
-                                              splatAttr);
-          auto add = LLVM::FAddOp::create(
-              rewriter, loc, TypeRange{llvm1DVectorTy},
-              ValueRange{one, operands[0]}, addAttrs.getProperties(),
-              addAttrs.getDiscardableAttrs());
-          return LLVM::LogOp::create(rewriter, loc, TypeRange{llvm1DVectorTy},
-                                     ValueRange{add}, logAttrs.getProperties(),
-                                     logAttrs.getDiscardableAttrs());
+          return lowerLog1p(llvm1DVectorTy, operands[0]);
         },
         rewriter);
   }

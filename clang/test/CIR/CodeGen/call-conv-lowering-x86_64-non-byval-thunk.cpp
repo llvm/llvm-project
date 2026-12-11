@@ -34,7 +34,7 @@ void Derived::take(const NotTrivial desc) {}
 // CIR-SAME:    %{{[^ :]+}}: !cir.ptr<!rec_Derived> {llvm.noundef}
 // CIR-SAME:    %[[DESC:[^ :]+]]: !cir.ptr<!rec_NotTrivial> {llvm.align = 1 : i64, llvm.dereferenceable = 32 : i64, llvm.nofreeobj, llvm.noundef}
 // CIR-NOT:     cir.alloca "desc"
-// CIR:         cir.call @_ZN7Derived4takeE10NotTrivial(%{{[^,)]+}}, %[[DESC]]) : (!cir.ptr<!rec_Derived> {llvm.align = 8 : i64, llvm.dereferenceable = 16 : i64, llvm.nonnull, llvm.noundef}, !cir.ptr<!rec_NotTrivial> {llvm.align = 1 : i64, llvm.dereferenceable = 32 : i64, llvm.nofreeobj, llvm.noundef}) -> ()
+// CIR:         cir.call @_ZN7Derived4takeE10NotTrivial(%{{[^,)]+}}, %[[DESC]]) tail : (!cir.ptr<!rec_Derived> {llvm.align = 8 : i64, llvm.dereferenceable = 16 : i64, llvm.nonnull, llvm.noundef}, !cir.ptr<!rec_NotTrivial> {llvm.align = 1 : i64, llvm.dereferenceable = 32 : i64, llvm.nofreeobj, llvm.noundef}) -> ()
 
 // The overrider takes the same pointer without byval, which is the definition
 // side of the same contract.

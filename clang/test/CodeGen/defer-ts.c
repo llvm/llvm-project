@@ -237,7 +237,7 @@ void sequencing_2() {
   // CHECK: for.body:
   // CHECK:   %1 = load i32, ptr %i, align 4
   // CHECK:   %idxprom = zext i32 %1 to i64
-  // CHECK:   %arrayidx = getelementptr inbounds nuw [3 x i32], ptr %arr, i64 0, i64 %idxprom
+  // CHECK:   %arrayidx = getelementptr inbounds nuw [4 x i8], ptr %arr, i64 %idxprom
   // CHECK:   %2 = load i32, ptr %arrayidx, align 4
   // CHECK:   call void @x(i32 {{.*}} %2)
   // CHECK:   br label %for.inc
@@ -354,9 +354,9 @@ int vla(int* p, int x) {
     // CHECK:   store ptr %3, ptr %saved_stack, align 8
     // CHECK:   %vla = alloca i32, i64 %2, align 16
     // CHECK:   store i64 %2, ptr %__vla_expr0, align 8
-    // CHECK:   %arrayidx = getelementptr inbounds i32, ptr %vla, i64 2
+    // CHECK:   %arrayidx = getelementptr inbounds i8, ptr %vla, i64 8
     // CHECK:   store i32 4, ptr %arrayidx, align 8
-    // CHECK:   %arrayidx1 = getelementptr inbounds i32, ptr %vla, i64 2
+    // CHECK:   %arrayidx1 = getelementptr inbounds i8, ptr %vla, i64 8
     // CHECK:   %4 = load i32, ptr %arrayidx1, align 8
     // CHECK:   %5 = load ptr, ptr %p.addr, align 8
     // CHECK:   store i32 %4, ptr %5, align 4
@@ -372,9 +372,9 @@ int vla(int* p, int x) {
     // CHECK:   store ptr %9, ptr %saved_stack3, align 8
     // CHECK:   %vla4 = alloca i32, i64 %8, align 16
     // CHECK:   store i64 %8, ptr %__vla_expr1, align 8
-    // CHECK:   %arrayidx5 = getelementptr inbounds i32, ptr %vla4, i64 2
+    // CHECK:   %arrayidx5 = getelementptr inbounds i8, ptr %vla4, i64 8
     // CHECK:   store i32 3, ptr %arrayidx5, align 8
-    // CHECK:   %arrayidx6 = getelementptr inbounds i32, ptr %vla4, i64 2
+    // CHECK:   %arrayidx6 = getelementptr inbounds i8, ptr %vla4, i64 8
     // CHECK:   %10 = load i32, ptr %arrayidx6, align 8
     // CHECK:   %11 = load ptr, ptr %p.addr, align 8
     // CHECK:   store i32 %10, ptr %11, align 4

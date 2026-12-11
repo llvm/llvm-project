@@ -33,7 +33,7 @@ int tempObj(int i) { return Pt(i, i).v; }
 // LLVM:         %[[A:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:         %[[B:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:         call void @_ZN2PtC1Eii(ptr {{.*}} %[[TMP]], i32 {{.*}} %[[A]], i32 {{.*}} %[[B]])
-// LLVM:         %[[V:.*]] = getelementptr inbounds nuw %struct.Pt, ptr %[[TMP]], i32 0, i32 0
+// LLVM:         %[[V:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // LLVM:         %[[VAL:.*]] = load i32, ptr %[[V]]
 
 struct Conv {
@@ -62,5 +62,5 @@ int construct(int i) { return Conv(i).y; }
 // LLVM:         store i32 %{{.*}}, ptr %[[I_ADDR]]
 // LLVM:         %[[A:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:         call void @_ZN4ConvC1Ei(ptr {{.*}} %[[TMP]], i32 {{.*}} %[[A]])
-// LLVM:         %[[Y:.*]] = getelementptr inbounds nuw %struct.Conv, ptr %[[TMP]], i32 0, i32 0
+// LLVM:         %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // LLVM:         %[[VAL:.*]] = load i32, ptr %[[Y]]

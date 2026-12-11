@@ -51,12 +51,12 @@ __device__ void test_cvt_sr_pk_f16_f32(v2h *out, float a, float b, int sr) {
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = call contract half @llvm.amdgcn.cvt.f16.fp8(i32 [[TMP0]], i32 0)
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[OUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds half, ptr [[TMP2]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 0
 // CHECK-NEXT:    store half [[TMP1]], ptr [[ARRAYIDX]], align 2
 // CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[A_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP4:%.*]] = call contract half @llvm.amdgcn.cvt.f16.fp8(i32 [[TMP3]], i32 1)
 // CHECK-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[OUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds half, ptr [[TMP5]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 2
 // CHECK-NEXT:    store half [[TMP4]], ptr [[ARRAYIDX1]], align 2
 // CHECK-NEXT:    ret void
 //
@@ -78,12 +78,12 @@ __device__ void test_cvt_f16_fp8(_Float16 *out, int a) {
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = call contract half @llvm.amdgcn.cvt.f16.bf8(i32 [[TMP0]], i32 0)
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[OUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds half, ptr [[TMP2]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 0
 // CHECK-NEXT:    store half [[TMP1]], ptr [[ARRAYIDX]], align 2
 // CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[A_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP4:%.*]] = call contract half @llvm.amdgcn.cvt.f16.bf8(i32 [[TMP3]], i32 1)
 // CHECK-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[OUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds half, ptr [[TMP5]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 2
 // CHECK-NEXT:    store half [[TMP4]], ptr [[ARRAYIDX1]], align 2
 // CHECK-NEXT:    ret void
 //

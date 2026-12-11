@@ -2126,17 +2126,18 @@ static PredefinedIdentKind getPredefinedExprKind(tok::TokenKind Kind) {
 /// to determine the value of a PredefinedExpr. This can be either a
 /// block, lambda, captured statement, function, otherwise a nullptr.
 static Decl *getPredefinedExprDecl(Sema &S, DeclContext *DC) {
-  auto LSI = S.FunctionScopes.rbegin();
-
-  auto tryAdjustLambdaContext = [&S, &LSI](DeclContext *&DC) {
+  auto tryAdjustLambdaContext = [&S](DeclContext *&DC) {
     if (isLambdaCallOperator(DC)) {
-      auto E = S.FunctionScopes.rend();
-      while (LSI != E && !isa<LambdaScopeInfo>(*LSI))
-        ++LSI;
-      assert(LSI != E && "Should be in a lambda scope info");
-      if (dyn_cast<LambdaScopeInfo>(*LSI)->BeforeCompoundStatement)
-        DC = DC->getParent();
-      ++LSI;
+      for (auto FS : llvm::reverse(S.FunctionScopes)) {
+        if (auto *LSI = dyn_cast<LambdaScopeInfo>(FS); LSI != nullptr) {
+          assert(LSI->CallOperator != nullptr &&
+                 "A LambdaScopeInfo should have the call operator");
+          if (LSI->CallOperator == DC && LSI->BeforeCompoundStatement) {
+            DC = DC->getParent();
+            return;
+          }
+        }
+      }
     }
   };
 
@@ -2242,7 +2243,7 @@ Sema::ExpandFunctionLocalPredefinedMacros(ArrayRef<Token> Toks) {
       ExpandedToks.emplace_back(Tok);
       continue;
     }
-    if (isa<TranslationUnitDecl>(CurrentDecl))
+    if (isa<TranslationUnitDecl>(CurrentDecl) && !isUnevaluatedContext())
       Diag(Tok.getLocation(), diag::ext_predef_outside_function);
     // Stringify predefined expression
     Diag(Tok.getLocation(), diag::ext_string_literal_from_predefined)
@@ -3707,7 +3708,10 @@ ExprResult Sema::BuildPredefinedExpr(SourceLocation Loc,
                                      PredefinedIdentKind IK) {
   Decl *currentDecl = getPredefinedExprDecl(*this, CurContext);
   if (!currentDecl) {
-    Diag(Loc, diag::ext_predef_outside_function);
+    // Do not warn in an unevaluated operand, such as glibc's
+    // decltype(assert(...)) at namespace scope. The name is never used there.
+    if (!isUnevaluatedContext())
+      Diag(Loc, diag::ext_predef_outside_function);
     currentDecl = Context.getTranslationUnitDecl();
   }
 
@@ -9862,12 +9866,12 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
   const auto *LFT = ltrans->getAs<FunctionType>();
   const auto *RFT = rtrans->getAs<FunctionType>();
   if (!S.getLangOpts().CPlusPlus && LFT && RFT) {
-    // The invocation of IsFunctionConversion below will try to transform rtrans
-    // to obtain an exact match for ltrans. This should not fail because of
-    // mismatches in result type and parameter types, they were already checked
-    // by typesAreCompatible above. So we will recreate rtrans (or where
-    // appropriate ltrans) using the result type and parameter types from ltrans
-    // (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
+    // The invocation of ASTContext::isFunctionConversion() below will try to
+    // transform rtrans to obtain an exact match for ltrans. This should not
+    // fail because of mismatches in result type and parameter types, they were
+    // already checked by typesAreCompatible above. So we will recreate rtrans
+    // (or where appropriate ltrans) using the result type and parameter types
+    // from ltrans (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
     const auto *LFPT = dyn_cast<FunctionProtoType>(LFT);
     const auto *RFPT = dyn_cast<FunctionProtoType>(RFT);
     if (LFPT && RFPT) {
@@ -9891,7 +9895,7 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
                                                 RFT->getExtInfo());
     }
     if (!S.Context.hasSameUnqualifiedType(rtrans, ltrans) &&
-        !S.IsFunctionConversion(rtrans, ltrans))
+        !S.Context.isFunctionConversion(rtrans, ltrans))
       return AssignConvertType::IncompatibleFunctionPointer;
   }
   return ConvTy;
@@ -19266,7 +19270,8 @@ HandleImmediateInvocations(Sema &SemaRef,
   if (SemaRef.getLangOpts().CPlusPlus23 &&
       Rec.ExprContext ==
           Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
-    auto *VD = dyn_cast<VarDecl>(Rec.ManglingContextDecl);
+    // The declaration is null if the declarator was invalid.
+    auto *VD = dyn_cast_if_present<VarDecl>(Rec.ManglingContextDecl);
     if (VD && (VD->isUsableInConstantExpressions(SemaRef.Context) ||
                VD->hasConstantInitialization())) {
       // An expression or conversion is in an 'immediate function context' if it
@@ -19943,7 +19948,7 @@ MarkVarDeclODRUsed(ValueDecl *V, SourceLocation Loc, Sema &SemaRef,
                 (VarTarget == SemaCUDA::CVT_Both &&
                  Var->hasAttr<CUDADeviceAttr>() &&
                  !Var->getAttr<CUDADeviceAttr>()->isImplicit())) &&
-               !Var->hasAttr<CUDASharedAttr>() &&
+               !Var->hasAttr<CUDASharedAttr>() && !Var->isStaticLocal() &&
                (UserTarget == CUDAFunctionTarget::Host ||
                 UserTarget == CUDAFunctionTarget::HostDevice)) {
       // Record a CUDA/HIP device side variable if it is ODR-used
@@ -21257,6 +21262,14 @@ ExprResult Sema::ActOnConstantExpression(ExprResult Res) {
   // lvalue-to-rvalue conversion.  In the one case where this doesn't happen
   // (a non-type template argument), we have special handling anyway.
   return CheckLValueToRValueConversionOperand(Res.get());
+}
+
+ExprResult Sema::ActOnArrayBound(ExprResult Bound) {
+  // Wrap now, before the bound's context drops the cleanups, with the lvalue
+  // conversion inside the wrapper.
+  if (!Bound.isUsable())
+    return Bound;
+  return MaybeCreateExprWithCleanups(DefaultLvalueConversion(Bound.get()));
 }
 
 void Sema::CleanupVarDeclMarking() {

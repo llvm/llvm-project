@@ -52,6 +52,10 @@
 #    error "__cpp_lib_any should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_apply
 #    error "__cpp_lib_apply should not be defined before c++17"
 #  endif
@@ -174,6 +178,10 @@
 
 #  ifdef __cpp_lib_clamp
 #    error "__cpp_lib_clamp should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_common_reference
@@ -356,6 +364,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -402,6 +414,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -904,6 +920,10 @@
 #    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_ranges_slide
 #    error "__cpp_lib_ranges_slide should not be defined before c++23"
 #  endif
@@ -1004,6 +1024,10 @@
 #    error "__cpp_lib_simd_bitops should not be defined before c++29"
 #  endif
 
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_simd_complex
 #    error "__cpp_lib_simd_complex should not be defined before c++29"
 #  endif
@@ -1090,6 +1114,10 @@
 
 #  ifdef __cpp_lib_string_view
 #    error "__cpp_lib_string_view should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_submdspan
@@ -1234,6 +1262,10 @@
 #    error "__cpp_lib_any should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_apply
 #    error "__cpp_lib_apply should not be defined before c++17"
 #  endif
@@ -1359,6 +1391,10 @@
 
 #  ifdef __cpp_lib_clamp
 #    error "__cpp_lib_clamp should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_common_reference
@@ -1544,6 +1580,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -1593,6 +1633,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -2131,6 +2175,10 @@
 #    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_ranges_slide
 #    error "__cpp_lib_ranges_slide should not be defined before c++23"
 #  endif
@@ -2246,6 +2294,10 @@
 #    error "__cpp_lib_simd_bitops should not be defined before c++29"
 #  endif
 
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_simd_complex
 #    error "__cpp_lib_simd_complex should not be defined before c++29"
 #  endif
@@ -2335,6 +2387,10 @@
 
 #  ifdef __cpp_lib_string_view
 #    error "__cpp_lib_string_view should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_submdspan
@@ -2503,6 +2559,10 @@
 #    error "__cpp_lib_any should have the value 201606L in c++17"
 #  endif
 
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_apply
 #    error "__cpp_lib_apply should be defined in c++17"
 #  endif
@@ -2655,6 +2715,10 @@
 #  endif
 #  if __cpp_lib_clamp != 201603L
 #    error "__cpp_lib_clamp should have the value 201603L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_common_reference
@@ -2840,6 +2904,10 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_destroying_delete
 #    error "__cpp_lib_destroying_delete should not be defined before c++20"
 #  endif
@@ -2870,7 +2938,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++17"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++17"
 #    endif
@@ -2879,7 +2947,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -2910,6 +2978,10 @@
 
 #  ifdef __cpp_lib_format
 #    error "__cpp_lib_format should not be defined before c++20"
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -3400,7 +3472,7 @@
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++17"
 #    endif
@@ -3409,7 +3481,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -3524,6 +3596,10 @@
 
 #  ifdef __cpp_lib_ranges_reserve_hint
 #    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_ranges_slide
@@ -3671,6 +3747,10 @@
 #    error "__cpp_lib_simd_bitops should not be defined before c++29"
 #  endif
 
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_simd_complex
 #    error "__cpp_lib_simd_complex should not be defined before c++29"
 #  endif
@@ -3763,6 +3843,10 @@
 #  endif
 #  if __cpp_lib_string_view != 201606L
 #    error "__cpp_lib_string_view should have the value 201606L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_submdspan
@@ -3953,6 +4037,10 @@
 #  endif
 #  if __cpp_lib_any != 201606L
 #    error "__cpp_lib_any should have the value 201606L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_apply
@@ -4167,6 +4255,10 @@
 #  endif
 #  if __cpp_lib_clamp != 201603L
 #    error "__cpp_lib_clamp should have the value 201603L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_common_reference
@@ -4400,6 +4492,13 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++20"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++20"
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++20"
@@ -4445,7 +4544,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++20"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++20"
 #    endif
@@ -4454,7 +4553,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -4494,6 +4593,10 @@
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -5050,7 +5153,7 @@
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++20"
 #    endif
@@ -5059,7 +5162,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -5186,6 +5289,10 @@
 
 #  ifdef __cpp_lib_ranges_reserve_hint
 #    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_ranges_slide
@@ -5348,6 +5455,10 @@
 #    error "__cpp_lib_simd_bitops should not be defined before c++29"
 #  endif
 
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_simd_complex
 #    error "__cpp_lib_simd_complex should not be defined before c++29"
 #  endif
@@ -5455,6 +5566,10 @@
 #  endif
 #  if __cpp_lib_string_view != 201803L
 #    error "__cpp_lib_string_view should have the value 201803L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_submdspan
@@ -5686,6 +5801,10 @@
 #    error "__cpp_lib_any should have the value 201606L in c++23"
 #  endif
 
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_apply
 #    error "__cpp_lib_apply should be defined in c++23"
 #  endif
@@ -5913,6 +6032,10 @@
 #  endif
 #  if __cpp_lib_clamp != 201603L
 #    error "__cpp_lib_clamp should have the value 201603L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_common_reference
@@ -6167,6 +6290,13 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++23"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++23"
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++23"
@@ -6212,7 +6342,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++23"
 #    endif
@@ -6221,7 +6351,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -6270,6 +6400,10 @@
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
 #    endif
+#  endif
+
+#  ifdef __cpp_lib_format_error_code
+#    error "__cpp_lib_format_error_code should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_format_path
@@ -6886,7 +7020,7 @@
 #    error "__cpp_lib_out_ptr should have the value 202106L in c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++23"
 #    endif
@@ -6895,7 +7029,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -6989,17 +7123,11 @@
 #    error "__cpp_lib_ranges_cache_latest should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++23"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++23"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++23"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++23"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -7085,6 +7213,10 @@
 
 #  ifdef __cpp_lib_ranges_reserve_hint
 #    error "__cpp_lib_ranges_reserve_hint should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -7277,6 +7409,10 @@
 #    error "__cpp_lib_simd_bitops should not be defined before c++29"
 #  endif
 
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
+#  endif
+
 #  ifdef __cpp_lib_simd_complex
 #    error "__cpp_lib_simd_complex should not be defined before c++29"
 #  endif
@@ -7438,6 +7574,10 @@
 #  endif
 #  if __cpp_lib_string_view != 201803L
 #    error "__cpp_lib_string_view should have the value 201803L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_structural_types
+#    error "__cpp_lib_structural_types should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_submdspan
@@ -7696,6 +7836,10 @@
 #    error "__cpp_lib_any should have the value 201606L in c++26"
 #  endif
 
+#  ifdef __cpp_lib_any_view
+#    error "__cpp_lib_any_view should not be defined before c++29"
+#  endif
+
 #  ifndef __cpp_lib_apply
 #    error "__cpp_lib_apply should be defined in c++26"
 #  endif
@@ -7947,6 +8091,10 @@
 #  endif
 #  if __cpp_lib_clamp != 201603L
 #    error "__cpp_lib_clamp should have the value 201603L in c++26"
+#  endif
+
+#  ifdef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should not be defined before c++29"
 #  endif
 
 #  ifndef __cpp_lib_common_reference
@@ -8360,6 +8508,13 @@
 #    endif
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++26"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++26"
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++26"
@@ -8414,7 +8569,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++26"
 #    endif
@@ -8423,7 +8578,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -8471,6 +8626,19 @@
 #  else
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should be defined in c++26"
+#    endif
+#    if __cpp_lib_format_error_code != 202606L
+#      error "__cpp_lib_format_error_code should have the value 202606L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -9454,7 +9622,7 @@
 #    error "__cpp_lib_out_ptr should have the value 202311L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++26"
 #    endif
@@ -9463,7 +9631,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -9602,17 +9770,11 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++26"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++26"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -9724,6 +9886,10 @@
 #    endif
 #  endif
 
+#  ifdef __cpp_lib_ranges_slice
+#    error "__cpp_lib_ranges_slice should not be defined before c++29"
+#  endif
+
 #  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_ranges_slide
 #      error "__cpp_lib_ranges_slide should be defined in c++26"
@@ -9779,7 +9945,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -9788,7 +9954,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 
@@ -9948,6 +10114,10 @@
 
 #  ifdef __cpp_lib_simd_bitops
 #    error "__cpp_lib_simd_bitops should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_simd_clmul
+#    error "__cpp_lib_simd_clmul should not be defined before c++29"
 #  endif
 
 #  ifdef __cpp_lib_simd_complex
@@ -10141,6 +10311,19 @@
 #  endif
 #  if __cpp_lib_string_view != 202403L
 #    error "__cpp_lib_string_view should have the value 202403L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should be defined in c++26"
+#    endif
+#    if __cpp_lib_structural_types != 202611L
+#      error "__cpp_lib_structural_types should have the value 202611L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -10438,6 +10621,19 @@
 #    error "__cpp_lib_any should have the value 201606L in c++29"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_any_view
+#      error "__cpp_lib_any_view should be defined in c++29"
+#    endif
+#    if __cpp_lib_any_view != 202611L
+#      error "__cpp_lib_any_view should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_any_view
+#      error "__cpp_lib_any_view should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_apply
 #    error "__cpp_lib_apply should be defined in c++29"
 #  endif
@@ -10689,6 +10885,19 @@
 #  endif
 #  if __cpp_lib_clamp != 201603L
 #    error "__cpp_lib_clamp should have the value 201603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_clmul
+#      error "__cpp_lib_clmul should be defined in c++29"
+#    endif
+#    if __cpp_lib_clmul != 202611L
+#      error "__cpp_lib_clmul should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_clmul
+#      error "__cpp_lib_clmul should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_common_reference
@@ -11102,6 +11311,13 @@
 #    endif
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++29"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++29"
+#  endif
+
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #    ifndef __cpp_lib_destroying_delete
 #      error "__cpp_lib_destroying_delete should be defined in c++29"
@@ -11156,7 +11372,7 @@
 #    error "__cpp_lib_exchange_function should have the value 201304L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++29"
 #    endif
@@ -11165,7 +11381,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -11213,6 +11429,19 @@
 #  else
 #    ifdef __cpp_lib_format
 #      error "__cpp_lib_format should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should be defined in c++29"
+#    endif
+#    if __cpp_lib_format_error_code != 202606L
+#      error "__cpp_lib_format_error_code should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_format_error_code
+#      error "__cpp_lib_format_error_code should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -12190,8 +12419,8 @@
 #  ifndef __cpp_lib_optional
 #    error "__cpp_lib_optional should be defined in c++29"
 #  endif
-#  if __cpp_lib_optional != 202506L
-#    error "__cpp_lib_optional should have the value 202506L in c++29"
+#  if __cpp_lib_optional != 202611L
+#    error "__cpp_lib_optional should have the value 202611L in c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_OPTIONAL_ITERATOR
@@ -12214,7 +12443,7 @@
 #    error "__cpp_lib_out_ptr should have the value 202311L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_parallel_algorithm
 #      error "__cpp_lib_parallel_algorithm should be defined in c++29"
 #    endif
@@ -12223,7 +12452,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_parallel_algorithm
-#      error "__cpp_lib_parallel_algorithm should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_parallel_algorithm should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -12371,17 +12600,11 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++29"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_ranges_cartesian_product
+#    error "__cpp_lib_ranges_cartesian_product should be defined in c++29"
+#  endif
+#  if __cpp_lib_ranges_cartesian_product != 202207L
+#    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -12494,6 +12717,19 @@
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_ranges_slice
+#      error "__cpp_lib_ranges_slice should be defined in c++29"
+#    endif
+#    if __cpp_lib_ranges_slice != 202611L
+#      error "__cpp_lib_ranges_slice should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_ranges_slice
+#      error "__cpp_lib_ranges_slice should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_ranges_slide
 #      error "__cpp_lib_ranges_slide should be defined in c++29"
 #    endif
@@ -12548,7 +12784,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++29"
 #    endif
@@ -12557,7 +12793,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 
@@ -12725,6 +12961,19 @@
 #  else
 #    ifdef __cpp_lib_simd_bitops
 #      error "__cpp_lib_simd_bitops should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_simd_clmul
+#      error "__cpp_lib_simd_clmul should be defined in c++29"
+#    endif
+#    if __cpp_lib_simd_clmul != 202611L
+#      error "__cpp_lib_simd_clmul should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_simd_clmul
+#      error "__cpp_lib_simd_clmul should not be defined because it is unimplemented in libc++!"
 #    endif
 #  endif
 
@@ -12928,6 +13177,19 @@
 #  endif
 #  if __cpp_lib_string_view != 202403L
 #    error "__cpp_lib_string_view should have the value 202403L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should be defined in c++29"
+#    endif
+#    if __cpp_lib_structural_types != 202611L
+#      error "__cpp_lib_structural_types should have the value 202611L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_structural_types
+#      error "__cpp_lib_structural_types should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)

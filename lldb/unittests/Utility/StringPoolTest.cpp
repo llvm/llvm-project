@@ -43,24 +43,18 @@ TEST(StringPoolTest, InternNonEmpty) {
   EXPECT_EQ(pool.Intern("foo"), ref.InternNonEmpty("foo"));
 }
 
-TEST(StringPoolTest, GlobalPoolBacksConstString) {
-  ConstString cs("global_pool_string");
-  EXPECT_EQ(cs.GetCString(),
-            StringPool::GetGlobal().Intern("global_pool_string"));
-  EXPECT_EQ(cs.GetCString(), StringPoolRef().Intern("global_pool_string"));
-}
-
 TEST(StringPoolTest, SystemPool) {
   StringPool::Initialize();
-  EXPECT_EQ(StringPool::GetGlobal().Intern("system"),
-            StringPool::GetSystemPool().Intern("system"));
+  StringPoolRef system = StringPool::GetSystemPool();
+  EXPECT_EQ(ConstString("system").GetCString(), system.Intern("system"));
+  StringPool pool;
+  EXPECT_NE(pool.Intern("system"), system.Intern("system"));
   StringPool::Terminate();
 }
 
 TEST(StringPoolTest, PoolsAreIndependent) {
   StringPool a, b;
   EXPECT_NE(a.Intern("shared"), b.Intern("shared"));
-  EXPECT_NE(a.Intern("shared"), StringPool::GetGlobal().Intern("shared"));
   EXPECT_EQ(5u, StringPool::GetConstCStringLength(a.Intern("12345")));
 }
 

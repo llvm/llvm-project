@@ -2085,6 +2085,24 @@ defm : PatXrXrU<umin, "XVMIN">;
 defm : PatXrSimm5<smin, "XVMINI">;
 defm : PatXrUimm5<umin, "XVMINI">;
 
+// XVSAT_{B/H/W/D}[U]
+def : Pat<(v32i8 (vsat_s v32i8:$xj, uimm3:$imm)),
+          (XVSAT_B LASX256:$xj, uimm3:$imm)>;
+def : Pat<(v16i16 (vsat_s v16i16:$xj, uimm4:$imm)),
+          (XVSAT_H LASX256:$xj, uimm4:$imm)>;
+def : Pat<(v8i32 (vsat_s v8i32:$xj, uimm5:$imm)),
+          (XVSAT_W LASX256:$xj, uimm5:$imm)>;
+def : Pat<(v4i64 (vsat_s v4i64:$xj, uimm6:$imm)),
+          (XVSAT_D LASX256:$xj, uimm6:$imm)>;
+def : Pat<(v32i8 (vsat_u v32i8:$xj, uimm3:$imm)),
+          (XVSAT_BU LASX256:$xj, uimm3:$imm)>;
+def : Pat<(v16i16 (vsat_u v16i16:$xj, uimm4:$imm)),
+          (XVSAT_HU LASX256:$xj, uimm4:$imm)>;
+def : Pat<(v8i32 (vsat_u v8i32:$xj, uimm5:$imm)),
+          (XVSAT_WU LASX256:$xj, uimm5:$imm)>;
+def : Pat<(v4i64 (vsat_u v4i64:$xj, uimm6:$imm)),
+          (XVSAT_DU LASX256:$xj, uimm6:$imm)>;
+
 // XVMUL_{B/H/W/D}
 defm : PatXrXr<mul, "XVMUL">;
 
@@ -2108,10 +2126,14 @@ defm : PatXrXrXr<mulsub, "XVMSUB">;
 // XVDIV_{B/H/W/D}[U]
 defm : PatXrXr<sdiv, "XVDIV">;
 defm : PatXrXrU<udiv, "XVDIV">;
+defm : PatXrXr<loongarch_vdiv, "XVDIV">;
+defm : PatXrXrU<loongarch_vdiv_u, "XVDIV">;
 
 // XVMOD_{B/H/W/D}[U]
 defm : PatXrXr<srem, "XVMOD">;
 defm : PatXrXrU<urem, "XVMOD">;
+defm : PatXrXr<loongarch_vmod, "XVMOD">;
+defm : PatXrXrU<loongarch_vmod_u, "XVMOD">;
 
 // XVAND_V
 foreach vt = [v32i8, v16i16, v8i32, v4i64] in
@@ -2352,6 +2374,10 @@ foreach vt = [v32i8, v16i16, v8i32, v4i64] in
 def : Pat<(v32i8 (or (and LASX256:$vd, (v32i8 (SplatPat_uimm8 uimm8:$imm))),
                      (loongarch_vandn LASX256:$vd, LASX256:$vj))),
           (XVBITSELI_B LASX256:$vd, LASX256:$vj, uimm8:$imm)>;
+foreach vt = [v16i16, v8i32, v4i64] in
+def : Pat<(vt (or (and LASX256:$vd, (vt (vsplat_i8_uimm8 grlenimm:$imm))),
+                  (loongarch_vandn LASX256:$vd, LASX256:$vj))),
+          (XVBITSELI_B LASX256:$vd, LASX256:$vj, grlenimm:$imm)>;
 
 // Vector bswaps
 def : Pat<(bswap (v16i16 LASX256:$xj)), (XVSHUF4I_B LASX256:$xj, 0b10110001)>;
@@ -2782,6 +2808,27 @@ def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v8f32:$xj, uimm3:$imm)
           (XVPICKVE2GR_W v8f32:$xj, uimm3:$imm)>;
 def : Pat<(i64 (bitconvert (f64 (vector_extract v4f64:$xj, uimm2:$imm)))),
           (XVPICKVE2GR_D v4f64:$xj, uimm2:$imm)>;
+// Elements in the low 128 bits can use LSX vpickve2gr instead of xvpickve2gr.
+let AddedComplexity = 5 in {
+def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v8f32:$xj, uimm2:$imm))),
+          (VPICKVE2GR_W (EXTRACT_SUBREG v8f32:$xj, sub_128), uimm2:$imm)>;
+def : Pat<(i64 (bitconvert (f64 (vector_extract v4f64:$xj, uimm1:$imm)))),
+          (VPICKVE2GR_D (EXTRACT_SUBREG v4f64:$xj, sub_128), uimm1:$imm)>;
+} // AddedComplexity = 5
+// Elements in the low 64 bits already live in the aliased FPR.
+let AddedComplexity = 10 in {
+def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v8f32:$xj, 0))),
+          (MOVFR2GR_S (EXTRACT_SUBREG (v4f32 (EXTRACT_SUBREG v8f32:$xj, sub_128)),
+                                      sub_32))>;
+def : Pat<(loongarch_movfr2gr_s_la64 (f32 (vector_extract v8f32:$xj, 1))),
+          (MOVFRH2GR_S (EXTRACT_SUBREG (v4f32 (EXTRACT_SUBREG v8f32:$xj, sub_128)),
+                                       sub_64))>;
+let Predicates = [HasExtLASX, IsLA64] in {
+def : Pat<(i64 (bitconvert (f64 (vector_extract v4f64:$xj, 0)))),
+          (MOVFR2GR_D (EXTRACT_SUBREG (v2f64 (EXTRACT_SUBREG v4f64:$xj, sub_128)),
+                                      sub_64))>;
+} // Predicates = [HasExtLASX, IsLA64]
+} // AddedComplexity = 10
 
 // Vector extraction with zero extension and constant index.
 foreach imm = 16...31 in {
@@ -2810,6 +2857,12 @@ def : Pat<(GRLenVT (loongarch_bstrpick (vector_extract v16i16:$xj, uimm3:$imm),
 def : Pat<(GRLenVT (loongarch_bstrpick (vector_extract v8i32:$xj, uimm3:$imm),
                                        (GRLenVT 31), (GRLenVT 0))),
           (XVPICKVE2GR_WU v8i32:$xj, uimm3:$imm)>;
+// Elements in the low 128 bits can use LSX vpickve2gr instead of xvpickve2gr.
+let AddedComplexity = 5 in {
+def : Pat<(GRLenVT (loongarch_bstrpick (vector_extract v8i32:$xj, uimm2:$imm),
+                                       (GRLenVT 31), (GRLenVT 0))),
+          (VPICKVE2GR_WU (EXTRACT_SUBREG v8i32:$xj, sub_128), uimm2:$imm)>;
+} // AddedComplexity = 5
 
 // Vector extraction with sign extension and constant index.
 foreach imm = 16...31 in {
@@ -2850,6 +2903,27 @@ def : Pat<(GRLenVT (vector_extract v8i32:$xj, uimm3:$imm)),
           (XVPICKVE2GR_W v8i32:$xj, uimm3:$imm)>;
 def : Pat<(i64 (vector_extract v4i64:$xj, uimm2:$imm)),
           (XVPICKVE2GR_D v4i64:$xj, uimm2:$imm)>;
+// Elements in the low 128 bits can use LSX vpickve2gr instead of xvpickve2gr.
+let AddedComplexity = 5 in {
+def : Pat<(GRLenVT (vector_extract v8i32:$xj, uimm2:$imm)),
+          (VPICKVE2GR_W (EXTRACT_SUBREG v8i32:$xj, sub_128), uimm2:$imm)>;
+def : Pat<(i64 (vector_extract v4i64:$xj, uimm1:$imm)),
+          (VPICKVE2GR_D (EXTRACT_SUBREG v4i64:$xj, sub_128), uimm1:$imm)>;
+} // AddedComplexity = 5
+// Elements in the low 64 bits already live in the aliased FPR.
+let AddedComplexity = 10 in {
+def : Pat<(GRLenVT (vector_extract v8i32:$xj, 0)),
+          (MOVFR2GR_S (EXTRACT_SUBREG (v4i32 (EXTRACT_SUBREG v8i32:$xj, sub_128)),
+                                      sub_32))>;
+def : Pat<(GRLenVT (vector_extract v8i32:$xj, 1)),
+          (MOVFRH2GR_S (EXTRACT_SUBREG (v4i32 (EXTRACT_SUBREG v8i32:$xj, sub_128)),
+                                       sub_64))>;
+let Predicates = [HasExtLASX, IsLA64] in {
+def : Pat<(i64 (vector_extract v4i64:$xj, 0)),
+          (MOVFR2GR_D (EXTRACT_SUBREG (v2i64 (EXTRACT_SUBREG v4i64:$xj, sub_128)),
+                                      sub_64))>;
+} // Predicates = [HasExtLASX, IsLA64]
+} // AddedComplexity = 10
 def : Pat<(f32(vector_extract v8f32:$xj, uimm3:$imm)),
           (EXTRACT_SUBREG(XVPICKVE_W v8f32:$xj, uimm3:$imm), sub_32)>;
 def : Pat<(f64(vector_extract v4f64:$xj, uimm2:$imm)),
@@ -2868,6 +2942,10 @@ def : Pat<(f64 (vector_extract v4f64:$xj, 0)),
 def : Pat<(v32i8 (vselect LASX256:$xd, (v32i8 (SplatPat_uimm8 uimm8:$imm)),
                           LASX256:$xj)),
           (XVBITSELI_B LASX256:$xd, LASX256:$xj, uimm8:$imm)>;
+foreach vt = [v16i16, v8i32, v4i64, v8f32, v4f64] in
+def : Pat<(vt (vselect LASX256:$xd, (vt (vsplat_i8_uimm8 grlenimm:$imm)),
+                       LASX256:$xj)),
+          (XVBITSELI_B LASX256:$xd, LASX256:$xj, grlenimm:$imm)>;
 foreach vt = [v32i8, v16i16, v8i32, v4i64, v8f32, v4f64] in
   def  : Pat<(vt (vselect LASX256:$xa, LASX256:$xk, LASX256:$xj)),
              (XVBITSEL_V LASX256:$xj, LASX256:$xk, LASX256:$xa)>;
@@ -3158,6 +3236,24 @@ def : Pat<(v4i64 (zext_invec v8i16:$vj)),
           (v4i64 (VEXT2XV_DU_HU (lsx_to_lasx v8i16:$vj)))>;
 def : Pat<(v8i32 (zext_invec v16i8:$vj)),
           (v8i32 (VEXT2XV_WU_BU (lsx_to_lasx v16i8:$vj)))>;
+
+// SMLA
+def : Pat<(v8i32 (partial_reduce_smla v8i32:$Acc, v32i8:$LHS, v32i8:$RHS)),
+            (XVADD_W (XVADD_W
+              (XVHADDW_W_H (XVMULWEV_H_B $LHS, $RHS), (XVMULWEV_H_B $LHS, $RHS)),
+              (XVHADDW_W_H (XVMULWOD_H_B $LHS, $RHS), (XVMULWOD_H_B $LHS, $RHS))), $Acc)>;
+
+// UMLA
+def : Pat<(v8i32 (partial_reduce_umla v8i32:$Acc, v32i8:$LHS, v32i8:$RHS)),
+            (XVADD_W (XVADD_W
+              (XVHADDW_WU_HU (XVMULWEV_H_BU $LHS, $RHS), (XVMULWEV_H_BU $LHS, $RHS)),
+              (XVHADDW_WU_HU (XVMULWOD_H_BU $LHS, $RHS), (XVMULWOD_H_BU $LHS, $RHS))), $Acc)>;
+
+// SUMLA
+def : Pat<(v8i32 (partial_reduce_sumla v8i32:$Acc, v32i8:$LHS, v32i8:$RHS)),
+            (XVADD_W (XVADD_W
+              (XVHADDW_W_H (XVMULWEV_H_BU_B $RHS, $LHS), (XVMULWEV_H_BU_B $RHS, $LHS)),
+              (XVHADDW_W_H (XVMULWOD_H_BU_B $RHS, $LHS), (XVMULWOD_H_BU_B $RHS, $LHS))), $Acc)>;
 
 } // Predicates = [HasExtLASX]
 

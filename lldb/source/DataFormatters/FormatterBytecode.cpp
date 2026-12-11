@@ -677,10 +677,24 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
       continue;
     }
     case op_eq:
-      CMPOP(==);
-      continue;
     case op_neq:
-      CMPOP(!=);
+      // Strings can only be compared for (in)equality.
+      if (!data.empty() && std::holds_alternative<std::string>(data.back())) {
+        TYPE_CHECK(String, String);
+        std::string y = data.Pop<std::string>();
+        std::string x = data.Pop<std::string>();
+        bool result;
+        if (opcode == op_eq)
+          result = x == y;
+        else
+          result = x != y;
+        data.Push(MakeInt<uint64_t>(result, version));
+        continue;
+      }
+      if (opcode == op_eq)
+        CMPOP(==)
+      else
+        CMPOP(!=)
       continue;
     case op_lt:
       CMPOP(<);
@@ -875,9 +889,10 @@ llvm::Error Interpret(ControlStack &control, DataStack &data, Signatures sig,
         TYPE_CHECK(Object, String, Integer, Type);
         auto type = data.Pop<CompilerType>();
         auto offset = data.Pop<llvm::APSInt>().getLimitedValue(UINT32_MAX);
-        ConstString name(data.Pop<std::string>());
+        auto name = data.Pop<std::string>();
         POP_VALOBJ(valobj);
-        data.Push(valobj->GetSyntheticChildAtOffset(offset, type, true, name));
+        data.Push(valobj->GetSyntheticChildAtOffset(offset, type, true,
+                                                    std::move(name)));
         break;
       }
       case sel_create_value_from_address: {

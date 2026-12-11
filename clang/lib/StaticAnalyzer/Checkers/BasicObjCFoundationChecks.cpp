@@ -321,10 +321,8 @@ void NilArgChecker::checkPreObjCMessage(const ObjCMethodCall &msg,
 
 void NilArgChecker::checkPostStmt(const ObjCArrayLiteral *AL,
                                   CheckerContext &C) const {
-  unsigned NumOfElements = AL->getNumElements();
-  for (unsigned i = 0; i < NumOfElements; ++i) {
-    warnIfNilExpr(AL->getElement(i), "Array element cannot be nil", C);
-  }
+  for (const Expr *Element : AL->elements())
+    warnIfNilExpr(Element, "Array element cannot be nil", C);
 }
 
 void NilArgChecker::checkPostStmt(const ObjCDictionaryLiteral *DL,
