@@ -20,13 +20,17 @@ using namespace llvm;
 using namespace llvm::orc;
 using namespace llvm::jitlink;
 
-namespace {
-static DenseSet<StringRef> DWARFSectionNames = {
+bool llvm::orc::isDwarfSection(StringRef SectionName) {
+  static DenseSet<StringRef> DWARFSectionNames = {
 #define HANDLE_DWARF_SECTION(ENUM_NAME, ELF_NAME, CMDLINE_NAME, OPTION)        \
   StringRef(ELF_NAME),
 #include "llvm/BinaryFormat/Dwarf.def"
 #undef HANDLE_DWARF_SECTION
-};
+  };
+  return DWARFSectionNames.count(SectionName);
+}
+
+namespace {
 
 // We might be able to drop relocations to symbols that do end up
 // being pruned by the linker, but for now we just preserve all
@@ -81,7 +85,7 @@ Error llvm::orc::preserveDebugSections(LinkGraph &G) {
         inconvertibleErrorCode());
   }
   for (auto &Sec : G.sections()) {
-    if (DWARFSectionNames.count(Sec.getName())) {
+    if (isDwarfSection(Sec.getName())) {
       LLVM_DEBUG(dbgs() << "Preserving DWARF section " << Sec.getName()
                         << "\n");
       preserveDWARFSection(G, Sec);
@@ -100,7 +104,7 @@ llvm::orc::createDWARFContext(LinkGraph &G) {
   }
   StringMap<std::unique_ptr<MemoryBuffer>> DWARFSectionData;
   for (auto &Sec : G.sections()) {
-    if (DWARFSectionNames.count(Sec.getName())) {
+    if (isDwarfSection(Sec.getName())) {
       auto SecData = getSectionData(Sec);
       auto Name = Sec.getName();
       // DWARFContext expects the section name to not start with a dot

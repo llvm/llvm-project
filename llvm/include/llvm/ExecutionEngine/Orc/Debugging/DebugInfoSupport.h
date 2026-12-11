@@ -23,6 +23,8 @@ namespace llvm {
 
 namespace orc {
 
+LLVM_ABI bool isDwarfSection(StringRef SectionName);
+
 LLVM_ABI Error preserveDebugSections(jitlink::LinkGraph &G);
 // The backing stringmap is also returned, for memory liftime management.
 LLVM_ABI Expected<std::pair<std::unique_ptr<DWARFContext>,
