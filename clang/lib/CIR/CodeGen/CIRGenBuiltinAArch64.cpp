@@ -941,12 +941,19 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   }
   case NEON::BI__builtin_neon_vpadd_v:
   case NEON::BI__builtin_neon_vpaddq_v:
-  case NEON::BI__builtin_neon_vabs_v:
-  case NEON::BI__builtin_neon_vabsq_v:
     cgf.cgm.errorNYI(expr->getSourceRange(),
                      std::string("unimplemented AArch64 builtin call: ") +
                          ctx.BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vabs_v:
+  case NEON::BI__builtin_neon_vabsq_v:
+    if (floating)
+      return emitNeonCallToOp<cir::FAbsOp>(cgf.cgm, cgf.getBuilder(), {ty}, ops,
+                                           std::nullopt, ty, loc);
+    return emitNeonCall(cgf.cgm, cgf.getBuilder(), {ty}, ops,
+                        getLLVMIntrNameNoPrefix(
+                            static_cast<llvm::Intrinsic::ID>(llvmIntrinsic)),
+                        ty, loc);
   case NEON::BI__builtin_neon_vadd_v:
   case NEON::BI__builtin_neon_vaddq_v: {
     unsigned numBytes = (builtinID == NEON::BI__builtin_neon_vaddq_v) ? 16 : 8;
@@ -1675,6 +1682,60 @@ static cir::VectorType getSVEVectorForElementType(CIRGenModule &cgm,
                                       cir::VectorAbiKind::SVEData);
 }
 
+mlir::Value CIRGenFunction::emitSVEMaskedLoad(const CallExpr *expr,
+                                              mlir::Type returnTy,
+                                              SmallVectorImpl<mlir::Value> &ops,
+                                              unsigned intrinsicID,
+                                              bool isZExtReturn) {
+  mlir::Location loc = getLoc(expr->getExprLoc());
+  QualType pointeeTy = expr->getArg(1)->getType()->getPointeeType();
+  mlir::Type memEltTy = convertType(pointeeTy);
+
+  // The vector returned by the builtin may have wider elements than the
+  // vector loaded from memory.
+  auto vectorTy = mlir::cast<cir::VectorType>(returnTy);
+  assert(vectorTy.isScalable() && "Expected scalable vector type");
+  cir::VectorType memoryTy;
+  unsigned predNumElts;
+  bool isQuadLoad = false;
+  switch (intrinsicID) {
+  case llvm::Intrinsic::aarch64_sve_ld1uwq:
+  case llvm::Intrinsic::aarch64_sve_ld1udq:
+    memoryTy =
+        cir::VectorType::getScalable(memEltTy, 1, cir::VectorAbiKind::SVEData);
+    predNumElts = 1;
+    isQuadLoad = true;
+    break;
+  default:
+    memoryTy = cir::VectorType::getScalable(
+        memEltTy, vectorTy.getSize().getKnownMinValue(),
+        cir::VectorAbiKind::SVEData);
+    predNumElts = memoryTy.getSize().getKnownMinValue();
+    break;
+  }
+
+  mlir::Value pred = emitSVEPredicateCast(ops[0], predNumElts, loc);
+  mlir::Value base = ops[1];
+
+  // A vnum addresses vectors of the memory element type.
+  if (ops.size() > 2) {
+    base = builder.createPtrBitcast(base, memoryTy);
+    base = builder.createPtrStride(loc, base, ops[2]);
+  }
+
+  llvm::StringRef llvmIntrName =
+      getLLVMIntrNameNoPrefix(static_cast<llvm::Intrinsic::ID>(intrinsicID));
+  mlir::Type loadTy = isQuadLoad ? returnTy : memoryTy;
+  mlir::Value load = builder.emitIntrinsicCallOp(loc, llvmIntrName, loadTy,
+                                                 mlir::ValueRange{pred, base});
+  assert(!cir::MissingFeatures::opTBAA());
+  if (isQuadLoad || load.getType() == returnTy)
+    return load;
+  assert((mlir::cast<cir::IntType>(memEltTy)).isUnsigned() == isZExtReturn &&
+         "load extension does not match the memory element type");
+  return builder.createIntCast(load, returnTy);
+}
+
 //===----------------------------------------------------------------------===//
 //  SVE helpers
 //===----------------------------------------------------------------------===//
@@ -1705,7 +1766,11 @@ CIRGenFunction::emitAArch64SVEBuiltinExpr(unsigned builtinID,
                                                       typeFlags))
     return mlir::Value{};
 
-  if (typeFlags.isLoad() || typeFlags.isStore() || typeFlags.isGatherLoad() ||
+  if (typeFlags.isLoad())
+    return emitSVEMaskedLoad(expr, ty, ops, builtinIntrInfo->LLVMIntrinsic,
+                             typeFlags.isZExtReturn());
+
+  if (typeFlags.isStore() || typeFlags.isGatherLoad() ||
       typeFlags.isScatterStore() || typeFlags.isPrefetch() ||
       typeFlags.isGatherPrefetch() || typeFlags.isStructLoad() ||
       typeFlags.isStructStore() || typeFlags.isTupleSet() ||

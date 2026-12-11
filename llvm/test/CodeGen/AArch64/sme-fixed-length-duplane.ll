@@ -12,16 +12,10 @@ define <2 x i64> @splat_v2i64(<1 x i64> %a, <1 x i64> %b) {
   ret <2 x i64> %res
 }
 
-; FIXME: The spills here could be removed.
 define <2 x double> @splat_v2f64(<1 x i64> %a, <1 x i64> %b) {
 ; CHECK-LABEL: splat_v2f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov z2.d, #0 // =0x0
 ; CHECK-NEXT:    add z0.d, z0.d, z1.d
-; CHECK-NEXT:    str q2, [sp, #-16]!
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    str d0, [sp]
-; CHECK-NEXT:    ldr q0, [sp], #16
 ; CHECK-NEXT:    mov z0.d, d0
 ; CHECK-NEXT:    ret
   %add = add <1 x i64> %a, %b

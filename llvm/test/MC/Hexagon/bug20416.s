@@ -8,6 +8,6 @@
   v0.h=vsat(v5.w,v9.w)
   v16.h=vsat(v6.w,v26.w)
 }
-# CHECK-V60-ERROR: rror: invalid instruction packet: slot error
+# CHECK-V60-ERROR: rror: invalid instruction packet: HVX resource use violation
 # CHECK: v0.h = vsat(v5.w,v9.w)
 # CHECK: v16.h = vsat(v6.w,v26.w)

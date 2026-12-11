@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple aarch64 -target-feature +sme -target-feature +sme2 -x c++ -std=c++20  -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK
+// RUN: %if cir-enabled %{ %clang_cc1 -triple aarch64 -target-feature +sme -target-feature +sme2 -x c++ -std=c++20 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK %}
 
 struct TestStruct;
 

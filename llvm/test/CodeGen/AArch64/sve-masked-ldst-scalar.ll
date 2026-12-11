@@ -73,13 +73,13 @@ define <1 x fp128> @load_v1f128(ptr %p, <1 x i1> %mask) vscale_range(2,2) {
 define <1 x i1> @load_v1i1(ptr %p, <1 x i1> %mask) vscale_range(2,2) {
 ; CHECK-LABEL: load_v1i1:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov x8, x0
-; CHECK-NEXT:    // implicit-def: $w0
+; CHECK-NEXT:    // implicit-def: $w8
 ; CHECK-NEXT:    tbz w1, #0, .LBB5_2
 ; CHECK-NEXT:  // %bb.1: // %cond.load
-; CHECK-NEXT:    ldrb w8, [x8]
-; CHECK-NEXT:    sbfx w0, w8, #0, #1
+; CHECK-NEXT:    ldrb w8, [x0]
+; CHECK-NEXT:    sbfx w8, w8, #0, #1
 ; CHECK-NEXT:  .LBB5_2: // %else
+; CHECK-NEXT:    mov w0, w8
 ; CHECK-NEXT:    ret
   %ret = call <1 x i1> @llvm.masked.load.v1i1.p0(ptr %p, i32 1, <1 x i1> %mask, <1 x i1> poison)
   ret <1 x i1> %ret
