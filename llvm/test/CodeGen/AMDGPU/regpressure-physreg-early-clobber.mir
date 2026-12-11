@@ -1,9 +1,8 @@
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 -amdgpu-track-physregs-in-gcn-trackers=1 %s -filetype=null 2>&1 | FileCheck %s --check-prefix=RPU
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 %s -filetype=null 2>&1 | FileCheck %s --check-prefix=RPU-NOPHYS
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 %s -filetype=null 2>&1 | FileCheck %s --check-prefix=RPU
 
 # Test that the upward register pressure tracker accounts for early-clobber
 # physical register defs overlapping with physical register uses.
-# With physreg tracking, the EC def s[10:11] (2 SGPRs) overlaps with the use
+# The EC def s[10:11] (2 SGPRs) overlaps with the use
 # s12 (1 SGPR), producing higher max pressure at the INLINEASM instruction.
 
 ---
@@ -18,13 +17,6 @@ body:             |
   ; RPU:   3     1
   ; RPU:   5     1      INLINEASM &"s_mov_b64 $0, $1" {{.*}} early-clobber $sgpr10_sgpr11
   ; RPU:   4     1
-  ;
-  ; RPU-NOPHYS-LABEL: name: ec_physreg
-  ; RPU-NOPHYS: bb.0:
-  ; RPU-NOPHYS:   SGPR  VGPR
-  ; RPU-NOPHYS:   2     1
-  ; RPU-NOPHYS:   2     1      INLINEASM &"s_mov_b64 $0, $1" {{.*}} early-clobber $sgpr10_sgpr11
-  ; RPU-NOPHYS:   2     1
   bb.0:
     liveins: $sgpr8_sgpr9
 

@@ -421,8 +421,7 @@ protected:
   LaneBitmask getLastUsedLanes(Register Reg, SlotIndex Pos) const;
 
   bool shouldTrackPhysReg(Register Reg) const {
-    return physRegTrackingEnabled() && Reg.isPhysical() &&
-           MRI->isAllocatable(Reg);
+    return Reg.isPhysical() && MRI->isAllocatable(Reg);
   }
 
   // Check if a register unit is live at a given slot index per LIS. The unit's
@@ -445,9 +444,6 @@ protected:
                                        GCNRegPressure &Pressure);
 
 public:
-  // Returns whether physical register tracking is enabled.
-  bool physRegTrackingEnabled() const;
-
   /// Resets tracker with the provided \p VirtLiveRegs.
   void reset(const MachineRegisterInfo &MRI, const LiveRegSet &VirtLiveRegs);
 
@@ -466,8 +462,6 @@ public:
   /// and update CurPressure/MaxPressure accordingly.
   template <typename RangeT>
   void initPhysLiveUnitsFromRegMaskPairs(RangeT &&Pairs) {
-    assert(physRegTrackingEnabled() &&
-           "physical register tracking must be enabled");
     for (const auto &RM : Pairs)
       if (MRI->isAllocatable(RM.PhysReg))
         addUnitsAndIncPressure(RM.PhysReg, CurPressure);
@@ -516,7 +510,7 @@ public:
   void reset(const MachineRegisterInfo &MRI, SlotIndex SI,
              const MachineBasicBlock *SeedPhysMBB) {
     GCNRPTracker::reset(MRI, llvm::getVirtLiveRegs(SI, LIS, MRI));
-    if (SeedPhysMBB && physRegTrackingEnabled() &&
+    if (SeedPhysMBB &&
         SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
       initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
   }
@@ -527,7 +521,7 @@ public:
   void reset(const MachineInstr &MI,
              const MachineBasicBlock *SeedPhysMBB = nullptr) {
     GCNRPTracker::reset(MI, /*After=*/true);
-    if (SeedPhysMBB && physRegTrackingEnabled() &&
+    if (SeedPhysMBB &&
         SeedPhysMBB->getParent()->getProperties().hasTracksLiveness())
       initPhysLiveUnitsFromRegMaskPairs(SeedPhysMBB->liveouts());
   }
@@ -752,8 +746,6 @@ GCNRegPressure getVirtRegPressure(const MachineRegisterInfo &MRI,
 /// set in \p PhysLiveUnits.
 void addPhysRegPressure(GCNRegPressure &RP, const SIRegisterInfo &SRI,
                         const BitVector &PhysLiveUnits);
-
-bool isPhysRegTrackingEnabled();
 
 bool isEqual(const GCNRPTracker::LiveRegSet &S1,
              const GCNRPTracker::LiveRegSet &S2);

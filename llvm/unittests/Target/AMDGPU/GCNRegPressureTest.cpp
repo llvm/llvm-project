@@ -18,7 +18,6 @@
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/Passes/PassBuilder.h"
-#include "llvm/Support/CommandLine.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -247,27 +246,9 @@ body:             |
   EXPECT_EQ(P.getSGPRNum(), 1U);
 }
 
-namespace {
-/// Enables physical register tracking for the lifetime of the object.
-class PhysRegTrackingScope {
-  cl::opt<bool> *Opt;
-  bool Saved;
-
-public:
-  PhysRegTrackingScope()
-      : Opt(static_cast<cl::opt<bool> *>(cl::getRegisteredOptions().lookup(
-            "amdgpu-track-physregs-in-gcn-trackers"))),
-        Saved(*Opt) {
-    Opt->setValue(true);
-  }
-  ~PhysRegTrackingScope() { Opt->setValue(Saved); }
-};
-} // namespace
-
 // Tests bumpDownwardPressure for the last use of a physical register pair when
 // an unscheduled instruction above it still reads one register of the pair.
 TEST_F(GCNRegPressureTest, BumpDownwardPressurePhysPartialReadBetween) {
-  PhysRegTrackingScope Tracking;
   StringRef MIR = R"(
 name:            BumpDownwardPressurePhysPartialReadBetween
 body:             |
@@ -320,7 +301,6 @@ body:             |
 // Tests bumpDownwardPressure for the last use of a physical register when an
 // unscheduled instruction above it reads a super-register containing it.
 TEST_F(GCNRegPressureTest, BumpDownwardPressurePhysSuperRegReadBetween) {
-  PhysRegTrackingScope Tracking;
   StringRef MIR = R"(
 name:            BumpDownwardPressurePhysSuperRegReadBetween
 body:             |
@@ -374,7 +354,6 @@ body:             |
 // Tests that advance() restores the physical register state from a snapshot
 // taken by another tracker.
 TEST_F(GCNRegPressureTest, DownwardTrackerAdvanceRestoresPhysSnapshot) {
-  PhysRegTrackingScope Tracking;
   StringRef MIR = R"(
 name:            DownwardTrackerAdvanceRestoresPhysSnapshot
 body:             |

@@ -1,7 +1,5 @@
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 -amdgpu-track-physregs-in-gcn-trackers=1 %s 2>&1 | FileCheck %s --check-prefix=RPU
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 %s 2>&1 | FileCheck %s --check-prefix=RPU-NOPHYS
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 -amdgpu-print-rp-downward -amdgpu-track-physregs-in-gcn-trackers=1 %s 2>&1 | FileCheck %s --check-prefix=RPD
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 -amdgpu-print-rp-downward %s 2>&1 | FileCheck %s --check-prefix=RPD-NOPHYS
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 %s 2>&1 | FileCheck %s --check-prefix=RPU
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --filetype=null --run-pass=amdgpu-print-rp -amdgpu-use-amdgpu-trackers=1 -amdgpu-print-rp-downward %s 2>&1 | FileCheck %s --check-prefix=RPD
 
 # Tests for physical register pressure tracking edge cases:
 # 1. Non-allocatable registers (e.g. $scc) should not affect pressure.
@@ -23,13 +21,6 @@ body:             |
   ; RPU:   2     1      S_NOP 0, implicit-def $scc
   ; RPU:   2     1
   ;
-  ; RPU-NOPHYS-LABEL: name: nonallocatable_physreg
-  ; RPU-NOPHYS: bb.0:
-  ; RPU-NOPHYS:   SGPR  VGPR
-  ; RPU-NOPHYS:   2     1
-  ; RPU-NOPHYS:   2     1      S_NOP 0, implicit-def $scc
-  ; RPU-NOPHYS:   2     1
-  ;
   ; RPD-LABEL: name: nonallocatable_physreg
   ; RPD: bb.0:
   ; RPD:   SGPR  VGPR
@@ -40,17 +31,6 @@ body:             |
   ; RPD:   2     1
   ; RPD:   2     1      S_NOP 0, implicit-def $scc
   ; RPD:   2     1
-  ;
-  ; RPD-NOPHYS-LABEL: name: nonallocatable_physreg
-  ; RPD-NOPHYS: bb.0:
-  ; RPD-NOPHYS:   SGPR  VGPR
-  ;
-  ; Without physreg tracking, no live-in physical register pressure.
-  ;
-  ; RPD-NOPHYS:   0     0
-  ; RPD-NOPHYS:   2     1
-  ; RPD-NOPHYS:   2     1      S_NOP 0, implicit-def $scc
-  ; RPD-NOPHYS:   2     1
   bb.0:
     liveins: $sgpr8_sgpr9
 
@@ -86,18 +66,6 @@ body:             |
   ; RPU:   3     1
   ; RPU:   3     1      %3:sreg_32 = COPY $sgpr11
   ;
-  ; RPU-NOPHYS-LABEL: name: aliased_physreg_tuple_def_subreg_use
-  ; RPU-NOPHYS: bb.0:
-  ; RPU-NOPHYS:   SGPR  VGPR
-  ;
-  ; Without physreg tracking, no physical register pressure is counted,
-  ; so the INLINEASM shows no changes in pressure.
-  ;
-  ; RPU-NOPHYS:   2     1
-  ; RPU-NOPHYS:   2     1      INLINEASM &"s_mov_b64 $0, 0"{{.*}} implicit-def $sgpr10_sgpr11
-  ; RPU-NOPHYS:   2     1
-  ; RPU-NOPHYS:   3     1      %3:sreg_32 = COPY $sgpr11
-  ;
   ; RPD-LABEL: name: aliased_physreg_tuple_def_subreg_use
   ; RPD: bb.0:
   ; RPD:   SGPR  VGPR
@@ -112,19 +80,6 @@ body:             |
   ; RPD:   4     1      INLINEASM &"s_mov_b64 $0, 0"{{.*}} implicit-def $sgpr10_sgpr11
   ; RPD:   3     1
   ; RPD:   3     1      %3:sreg_32 = COPY $sgpr11
-  ;
-  ; RPD-NOPHYS-LABEL: name: aliased_physreg_tuple_def_subreg_use
-  ; RPD-NOPHYS: bb.0:
-  ; RPD-NOPHYS:   SGPR  VGPR
-  ;
-  ; Without physreg tracking, no live-in physical register pressure
-  ; and no physical register pressure changes at instructions.
-  ;
-  ; RPD-NOPHYS:   0     0
-  ; RPD-NOPHYS:   2     1
-  ; RPD-NOPHYS:   2     1      INLINEASM &"s_mov_b64 $0, 0"{{.*}} implicit-def $sgpr10_sgpr11
-  ; RPD-NOPHYS:   2     1
-  ; RPD-NOPHYS:   3     1      %3:sreg_32 = COPY $sgpr11
   bb.0:
     liveins: $sgpr8_sgpr9
 
@@ -170,24 +125,6 @@ body:             |
   ; RPU:   3     0      S_BRANCH %bb.1
   ; RPU:   3     0
   ;
-  ; RPU-NOPHYS-LABEL: name: physreg_liveout
-  ; RPU-NOPHYS: bb.0:
-  ; RPU-NOPHYS:   SGPR  VGPR
-  ;
-  ; Without physreg tracking, no live-out seeding: the INLINEASM def is dead
-  ; from the upward tracker's perspective, so $sgpr10 is never counted.
-  ; $sgpr8_sgpr9 is also not tracked, so top pressure is 0.
-  ;
-  ; RPU-NOPHYS:   0     0
-  ; RPU-NOPHYS:   2     0      %0:sgpr_64(p4) = COPY $sgpr8_sgpr9
-  ; RPU-NOPHYS:   2     0
-  ; RPU-NOPHYS:   2     0      %1:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM
-  ; RPU-NOPHYS:   2     0
-  ; RPU-NOPHYS:   2     0      INLINEASM &"s_mov_b32 $0, 0"{{.*}} implicit-def $sgpr10
-  ; RPU-NOPHYS:   2     0
-  ; RPU-NOPHYS:   2     0      S_BRANCH %bb.1
-  ; RPU-NOPHYS:   2     0
-  ;
   ; RPD-LABEL: name: physreg_liveout
   ; RPD: bb.0:
   ; RPD:   SGPR  VGPR
@@ -204,22 +141,6 @@ body:             |
   ; RPD:   3     0
   ; RPD:   3     0      S_BRANCH %bb.1
   ; RPD:   3     0
-  ;
-  ; RPD-NOPHYS-LABEL: name: physreg_liveout
-  ; RPD-NOPHYS: bb.0:
-  ; RPD-NOPHYS:   SGPR  VGPR
-  ;
-  ; Without physreg tracking: no live-in pressure, INLINEASM has no effect.
-  ;
-  ; RPD-NOPHYS:   0     0
-  ; RPD-NOPHYS:   2     0      %0:sgpr_64(p4) = COPY $sgpr8_sgpr9
-  ; RPD-NOPHYS:   2     0
-  ; RPD-NOPHYS:   2     0      %1:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM
-  ; RPD-NOPHYS:   2     0
-  ; RPD-NOPHYS:   2     0      INLINEASM &"s_mov_b32 $0, 0"{{.*}} implicit-def $sgpr10
-  ; RPD-NOPHYS:   2     0
-  ; RPD-NOPHYS:   2     0      S_BRANCH %bb.1
-  ; RPD-NOPHYS:   2     0
   bb.0:
     liveins: $sgpr8_sgpr9
     successors: %bb.1
