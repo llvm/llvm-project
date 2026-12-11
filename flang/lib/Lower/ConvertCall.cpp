@@ -4163,6 +4163,18 @@ std::optional<hlfir::EntityWithAttributes> Fortran::lower::convertCallToHLFIR(
     // Non elemental calls inside a where-assignment-stmt must be executed
     // exactly once without mask control. Lower them in a special region so that
     // this can be enforced whenscheduling forall/where expression evaluations.
+    //
+    // The scheduling only looks for hlfir.exactly_once among the operations
+    // of the masked expression region itself. A call that is lowered inside
+    // another operation of that region, such as the fir.if that chooses a
+    // consequent of a conditional argument (F2023 R1526) or a branch of a
+    // conditional expression (F2023 R1002), must also be executed at most
+    // once, but only if its consequent or branch is chosen.
+    // TODO(llvm-project#250682): schedule such a call.
+    if (!mlir::isa<hlfir::WhereOp, hlfir::ElseWhereOp, hlfir::RegionAssignOp>(
+            builder.getRegion().getParentOp()))
+      TODO(loc, "conditionally evaluated non-elemental function reference "
+                "inside WHERE");
     Fortran::lower::StatementContext localStmtCtx;
     mlir::Type bogusType = builder.getIndexType();
     auto exactlyOnce = hlfir::ExactlyOnceOp::create(builder, loc, bogusType);

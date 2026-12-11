@@ -11,6 +11,7 @@
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/enumeration.f90 2>&1 | FileCheck %s --check-prefix=ENUMERATION
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fcoarray -o - %t/coarray.f90 2>&1 | FileCheck %s --check-prefix=COARRAY
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -x cuda -fopenacc -o - %t/cuda-device.f90 2>&1 | FileCheck %s --check-prefix=CUDA-DEVICE
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -o - %t/where.f90 2>&1 | FileCheck %s --check-prefix=WHERE
 
 !--- type.f90
 subroutine test(flag, a, b)
@@ -132,3 +133,16 @@ subroutine test(flag, x, y)
   !$acc end data
 end subroutine
 ! CUDA-DEVICE: not yet implemented: conditional argument associated with a CUDA DEVICE dummy argument inside an OpenACC data construct
+
+!--- where.f90
+! Inside WHERE, a non-elemental function reference is evaluated once, without
+! mask control (F2023 10.2.3.2 p9). In a consequent, it must also be evaluated
+! only if that consequent is chosen (F2023 15.5.2.3 p2). Lowering can't
+! schedule that yet. The same limit exists for a branch of a conditional
+! expression: https://github.com/llvm/llvm-project/issues/250682.
+subroutine test(flag, r, y)
+  logical :: flag
+  real :: r(10), y
+  where (r > 0.) r = max(r, (flag ? sum(r) : y))
+end subroutine
+! WHERE: not yet implemented: conditionally evaluated non-elemental function reference inside WHERE
