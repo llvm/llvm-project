@@ -3698,15 +3698,6 @@ InstructionCost LoopVectorizationCostModel::computePredInstDiscount(
 
   // Returns true if the given instruction can be scalarized.
   auto CanBeScalarized = [&](Instruction *I) -> bool {
-    // We only attempt to scalarize instructions forming a single-use chain
-    // from the original predicated block that would otherwise be vectorized.
-    // Although not strictly necessary, we give up on instructions we know will
-    // already be scalar to avoid traversing chains that are unlikely to be
-    // beneficial.
-    if (!I->hasOneUse() || PredInst->getParent() != I->getParent() ||
-        isScalarAfterVectorization(I, VF))
-      return false;
-
     // If the instruction is scalar with predication, it will be analyzed
     // separately. We ignore it within the context of PredInst.
     if (isScalarWithPredication(I, VF))
