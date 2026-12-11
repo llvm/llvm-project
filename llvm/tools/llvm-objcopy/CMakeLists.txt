@@ -50,6 +50,6 @@ if(LLVM_INSTALL_BINUTILS_SYMLINKS)
 endif()
 
 if(LLVM_INSTALL_CCTOOLS_SYMLINKS)
-  add_llvm_tool_symlink(install_name_tool llvm-install-name-tool)
-  add_llvm_tool_symlink(bitcode_strip llvm-bitcode-strip)
+  add_llvm_tool_symlink(install_name_tool llvm-objcopy)
+  add_llvm_tool_symlink(bitcode_strip llvm-objcopy)
 endif()

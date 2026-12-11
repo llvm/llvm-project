@@ -3023,6 +3023,14 @@ function(llvm_add_tool_symlink project link_name target)
     endif()
 
     if ((TOOL_IS_TOOLCHAIN OR NOT LLVM_INSTALL_TOOLCHAIN_ONLY) AND LLVM_BUILD_TOOLS)
+      if(NOT LLVM_USE_SYMLINKS)
+        get_target_property(target_type ${target} TYPE)
+        if(target_type STREQUAL "EXECUTABLE")
+          install(TARGETS ${target}
+                  RUNTIME DESTINATION "${${project}_TOOLS_INSTALL_DIR}"
+                  COMPONENT ${link_name})
+        endif()
+      endif()
       llvm_install_symlink("${project}" ${link_name} ${target})
     endif()
   endif()

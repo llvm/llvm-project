@@ -51,5 +51,5 @@ if(LLVM_INSTALL_BINUTILS_SYMLINKS)
 endif()
 
 if(LLVM_INSTALL_CCTOOLS_SYMLINKS)
-  add_llvm_tool_symlink(otool llvm-otool)
+  add_llvm_tool_symlink(otool llvm-objdump)
 endif()
