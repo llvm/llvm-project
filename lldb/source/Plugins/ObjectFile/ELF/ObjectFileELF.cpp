@@ -1030,10 +1030,10 @@ void ObjectFileELF::AddEntryPointAddressClass(
     if (entry_point_addr.IsValid() && entry_point_addr.IsSectionOffset()) {
       const addr_t entry_point_file_addr = entry_point_addr.GetFileAddress();
       Symtab *lldb_symtab = GetSymtab();
-      const bool entry_point_has_symbol =
-          lldb_symtab && lldb_symtab->EntryPointHasSymbol();
+      const bool entry_point_has_non_synthetic_symbol =
+          lldb_symtab && lldb_symtab->EntryPointHasNonSyntheticSymbol();
       // A Thumb entry point has its low bit set.
-      if (!entry_point_has_symbol) {
+      if (!entry_point_has_non_synthetic_symbol) {
         if (arch.GetMachine() == llvm::Triple::arm &&
             (entry_point_file_addr & 1))
           address_class_map[entry_point_file_addr - 1] =
@@ -3517,14 +3517,15 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
     addr_t entry_point_file_addr = entry_point_addr.GetFileAddress();
     if (is_valid_entry_point) {
       // Synthetic symbols, like eh_frame's, don't count, see
-      // SetEntryPointHasSymbol().
-      bool entry_point_has_symbol = false;
+      // SetEntryPointHasNonSyntheticSymbol().
+      bool entry_point_has_non_synthetic_symbol = false;
       lldb_symtab.ForEachSymbolContainingFileAddress(
           entry_point_file_addr, [&](Symbol *symbol) {
-            entry_point_has_symbol = !symbol->IsSynthetic();
-            return !entry_point_has_symbol;
+            entry_point_has_non_synthetic_symbol = !symbol->IsSynthetic();
+            return !entry_point_has_non_synthetic_symbol;
           });
-      lldb_symtab.SetEntryPointHasSymbol(entry_point_has_symbol);
+      lldb_symtab.SetEntryPointHasNonSyntheticSymbol(
+          entry_point_has_non_synthetic_symbol);
     }
     if (is_valid_entry_point && !lldb_symtab.FindSymbolContainingFileAddress(
                                     entry_point_file_addr)) {

@@ -84,22 +84,27 @@ public:
   ///   True if any symbol is an eSymbolTypeSourceFile symbol, false otherwise.
   bool HasSourceFiles() const;
 
-  /// Set by ObjectFile plug-ins when they parse the symbol table, if it might
-  /// not have a symbol at the start of every function because the object file
-  /// has no list of function starts, like a stripped Mach-O binary with neither
-  /// LC_FUNCTION_STARTS nor eh_frame.
-  void SetIsMissingFunctionStarts(bool missing_function_starts);
+  /// Set by ObjectFile plug-ins when they parse the symbol table, if they used
+  /// the object file's list of function starts to give every function a symbol
+  /// at its start: where the object file has no symbol for a function, because
+  /// it was stripped, the plug-in adds a synthetic one. ObjectFileMachO does
+  /// this with LC_FUNCTION_STARTS and eh_frame. ObjectFileELF adds synthetic
+  /// symbols for eh_frame functions as well, but doesn't set this: nothing
+  /// needs to know, so false doesn't mean that there are no such symbols.
+  void SetHasFunctionStarts(bool has_function_starts);
 
-  bool IsMissingFunctionStarts() const;
+  /// See SetHasFunctionStarts().
+  bool HasFunctionStarts() const;
 
-  /// Set whether a symbol that the object file defines, as opposed to a
-  /// synthetic symbol or one that a symbol file adds later, contains the
-  /// executable's entry point. Only ObjectFileELF sets this, for ET_EXEC
+  /// Set whether a non-synthetic symbol contains the executable's entry point:
+  /// one that the object file defines, as opposed to a synthetic symbol or one
+  /// that a symbol file adds later. Only ObjectFileELF sets this, for ET_EXEC
   /// files, so false doesn't mean that there is no such symbol.
-  void SetEntryPointHasSymbol(bool entry_point_has_symbol);
+  void
+  SetEntryPointHasNonSyntheticSymbol(bool entry_point_has_non_synthetic_symbol);
 
-  /// See SetEntryPointHasSymbol().
-  bool EntryPointHasSymbol() const;
+  /// See SetEntryPointHasNonSyntheticSymbol().
+  bool EntryPointHasNonSyntheticSymbol() const;
 
   void SectionFileAddressesChanged();
   void
@@ -354,8 +359,8 @@ protected:
   /// Set by the object file plug-in, see SetHasDebugMap().
   bool m_has_debug_map = false;
 
-  bool m_missing_function_starts = false;
-  bool m_entry_point_has_symbol = false;
+  bool m_has_function_starts = false;
+  bool m_entry_point_has_non_synthetic_symbol = false;
 
   /// Set by the object file plug-in, or calculated and cached by
   /// HasSourceFiles(). Unset when neither has happened yet.

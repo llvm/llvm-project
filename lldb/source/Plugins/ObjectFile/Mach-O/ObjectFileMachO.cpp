@@ -2236,6 +2236,12 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
     offset = cmd_offset + lc.cmdsize;
   }
 
+  // The load commands say whether there are function starts even if there is no
+  // symbol table to parse. Below, this is replaced by whether there are any
+  // function starts after the eh_frame ones are added.
+  symtab.SetHasFunctionStarts(function_starts_load_command.cmd != 0 &&
+                              function_starts_load_command.datasize != 0);
+
   if (!symtab_load_command.cmd)
     return;
 
@@ -2509,19 +2515,15 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
 
   const size_t function_starts_count = function_starts.GetSize();
 
+  // Kept in the symbol table, which the index cache saves, for
+  // AllowAssemblyEmulationUnwindPlans().
+  symtab.SetHasFunctionStarts(function_starts_count != 0);
+
   // For user process binaries (executables, dylibs, frameworks, bundles), if
   // we don't have LC_FUNCTION_STARTS/eh_frame section in this binary, we're
-  // going to assume the binary has been stripped.  Don't allow assembly
-  // language instruction emulation because we don't know proper function
-  // start boundaries.
-  //
-  // For all other types of binaries (kernels, stand-alone bare board
-  // binaries, kexts), they may not have LC_FUNCTION_STARTS / eh_frame
-  // sections - we should not make any assumptions about them based on that.
+  // going to assume the binary has been stripped, see
+  // AllowAssemblyEmulationUnwindPlans().
   if (function_starts_count == 0 && CalculateStrata() == eStrataUser) {
-    // Kept in the symbol table, which the index cache saves, for
-    // AllowAssemblyEmulationUnwindPlans().
-    symtab.SetIsMissingFunctionStarts(true);
     Log *unwind_or_symbol_log(GetLog(LLDBLog::Symbols | LLDBLog::Unwind));
 
     if (unwind_or_symbol_log)
@@ -5157,7 +5159,18 @@ bool ObjectFileMachO::CanTrustAddressRanges() {
 bool ObjectFileMachO::AllowAssemblyEmulationUnwindPlans() {
   // Don't create the symbol table here: until it exists nothing is known.
   Symtab *symtab = GetSymtab(/*can_create=*/false);
-  return !symtab || !symtab->IsMissingFunctionStarts();
+  if (!symtab || symtab->HasFunctionStarts())
+    return true;
+  // For user process binaries (executables, dylibs, frameworks, bundles), if
+  // we don't have LC_FUNCTION_STARTS/eh_frame section in this binary, we're
+  // going to assume the binary has been stripped.  Don't allow assembly
+  // language instruction emulation because we don't know proper function
+  // start boundaries.
+  //
+  // For all other types of binaries (kernels, stand-alone bare board
+  // binaries, kexts), they may not have LC_FUNCTION_STARTS / eh_frame
+  // sections - we should not make any assumptions about them based on that.
+  return CalculateStrata() != eStrataUser;
 }
 
 Section *ObjectFileMachO::GetMachHeaderSection() {
