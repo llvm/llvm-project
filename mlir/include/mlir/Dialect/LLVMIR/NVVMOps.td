@@ -6920,8 +6920,10 @@ def NVVM_AddFOp : NVVM_FloatBinaryOp<"addf", [Commutative]> {
 
     When the `contractable` attribute is true, the operation may be
     contracted with another contractable `nvvm.addf`, `nvvm.subf`, or
-    `nvvm.mulf` operation, for example into a fused multiply-add that keeps
-    `ftz`. Contraction requires the RN (or default) rounding mode.
+    `nvvm.mulf` operation into a fused multiply-add that keeps `ftz`.
+    Contraction requires `ftz` and the RN (or default) rounding mode; without
+    `ftz`, use the `llvm.fadd`/`llvm.fmul` operations with the `contract`
+    fast-math flag instead.
 
     For more information, see PTX ISA:
     - [floating point addition](https://docs.nvidia.com/cuda/parallel-thread-execution/#floating-point-instructions-add)
@@ -6983,8 +6985,10 @@ def NVVM_MulFOp : NVVM_FloatBinaryOp<"mulf", [Commutative]> {
 
     When the `contractable` attribute is true, the operation may be
     contracted with another contractable `nvvm.addf`, `nvvm.subf`, or
-    `nvvm.mulf` operation, for example into a fused multiply-add that keeps
-    `ftz`. Contraction requires the RN (or default) rounding mode.
+    `nvvm.mulf` operation into a fused multiply-add that keeps `ftz`.
+    Contraction requires `ftz` and the RN (or default) rounding mode; without
+    `ftz`, use the `llvm.fadd`/`llvm.fmul` operations with the `contract`
+    fast-math flag instead.
 
     For more information, see PTX ISA:
     - [floating point multiplication](https://docs.nvidia.com/cuda/parallel-thread-execution/#floating-point-instructions-mul)

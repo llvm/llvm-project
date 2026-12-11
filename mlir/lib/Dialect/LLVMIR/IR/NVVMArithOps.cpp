@@ -65,11 +65,15 @@ static LogicalResult verifyFloatBinaryOp(OpType op, StringRef opKind) {
              << opKind;
   }
 
-  if (op.getContractable() && rndMode != NVVM::FPRoundingMode::RN &&
-      rndMode != NVVM::FPRoundingMode::NONE)
-    return op.emitOpError("only RN rounding mode is supported for "
-                          "contractable ")
-           << opKind;
+  if (op.getContractable()) {
+    if (!isFTZ)
+      return op.emitOpError("FTZ is required for contractable ") << opKind;
+    if (rndMode != NVVM::FPRoundingMode::RN &&
+        rndMode != NVVM::FPRoundingMode::NONE)
+      return op.emitOpError("only RN rounding mode is supported for "
+                            "contractable ")
+             << opKind;
+  }
 
   return success();
 }

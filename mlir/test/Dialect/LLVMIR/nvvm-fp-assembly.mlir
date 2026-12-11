@@ -20,8 +20,8 @@ llvm.func @fp_modifiers(%a: f32, %b: f32, %x: f16, %y: f16, %z: f16) {
   // CHECK: nvvm.mulf {{.*}} ftz = true contractable = true : f32
   %5 = nvvm.mulf %a, %b contractable = true ftz = true : f32
 
-  // CHECK: nvvm.subf {{.*}} rnd = <rn> contractable = true : f32
-  %6 = nvvm.subf %a, %b contractable = true rnd = <rn> : f32
+  // CHECK: nvvm.subf {{.*}} rnd = <rn> ftz = true contractable = true : f32
+  %6 = nvvm.subf %a, %b contractable = true ftz = true rnd = <rn> : f32
   llvm.return
 }
 
