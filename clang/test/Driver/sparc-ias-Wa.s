@@ -1,5 +1,7 @@
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av7 2>&1 | \
 // RUN:   FileCheck -check-prefix=V7 %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av6 2>&1 | \
+// RUN:   FileCheck -check-prefix=V7 %s
 // V7: -cc1as
 // V7: "-target-feature" "-v8plus"
 // V7: "-target-feature" "-v8"
@@ -10,12 +12,29 @@
 // RUN:   FileCheck -check-prefix=V8 %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparclet 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8 %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8a 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8 %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc86x 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8 %s
 // V8: -cc1as
 // V8: "-target-feature" "-v8plus"
 // V8: "-target-feature" "-v9"
 // V8: "-target-feature" "+v8"
 
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Aleon 2>&1 | \
+// RUN:   FileCheck -check-prefix=LEON %s
+// LEON: -cc1as
+// LEON: "-target-feature" "-v8plus"
+// LEON: "-target-feature" "-v9"
+// LEON: "-target-feature" "+v8"
+// LEON: "-target-feature" "+leon"
+// LEON: "-target-feature" "+hasleoncasa"
+// LEON: "-target-feature" "+leonpwrpsr"
+// LEON-NOT: "+leonstbar"
+
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plus 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUS %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8PLUS %s
 // V8PLUS: -cc1as
 // V8PLUS: "-target-feature" "+v8plus"
@@ -36,6 +55,15 @@
 // V8PLUSB: "-target-feature" "+vis"
 // V8PLUSB: "-target-feature" "+vis2"
 
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plusc 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSC %s
+// V8PLUSC: -cc1as
+// V8PLUSC: "-target-feature" "+v8plus"
+// V8PLUSC: "-target-feature" "+v9"
+// V8PLUSC: "-target-feature" "+vis"
+// V8PLUSC: "-target-feature" "+vis2"
+// V8PLUSC: "-target-feature" "+ua2005"
+
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plusd 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8PLUSD %s
 // V8PLUSD: -cc1as
@@ -47,23 +75,60 @@
 // V8PLUSD: "-target-feature" "+ua2005"
 // V8PLUSD: "-target-feature" "+ua2007"
 
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8pluse 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSE %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plusv 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSE %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plusm 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSE %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plusm8 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSE %s
+// V8PLUSE: -cc1as
+// V8PLUSE: "-target-feature" "+v8plus"
+// V8PLUSE: "-target-feature" "+v9"
+// V8PLUSE: "-target-feature" "+vis"
+// V8PLUSE: "-target-feature" "+vis2"
+// V8PLUSE: "-target-feature" "+vis3"
+// V8PLUSE: "-target-feature" "+ua2005"
+// V8PLUSE: "-target-feature" "+ua2007"
+// V8PLUSE: "-target-feature" "+osa2011"
+// V8PLUSE: "-target-feature" "+crypto"
+
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9 2>&1 | \
 // RUN:   FileCheck -check-prefix=V9 %s
+// RUN: %clang --target=sparc64-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9 --implicit-check-not='"+v8plus"' %s
 // V9: -cc1as
 // V9: "-target-feature" "+v9"
 
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9a 2>&1 | \
 // RUN:   FileCheck -check-prefix=V9A %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcvis 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSA %s
+// RUN: %clang --target=sparc64-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcvis 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9A --implicit-check-not='"+v8plus"' %s
 // V9A: -cc1as
 // V9A: "-target-feature" "+v9"
 // V9A: "-target-feature" "+vis"
 
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9b 2>&1 | \
 // RUN:   FileCheck -check-prefix=V9B %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcvis2 2>&1 | \
+// RUN:   FileCheck -check-prefix=V8PLUSB %s
+// RUN: %clang --target=sparc64-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcvis2 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9B --implicit-check-not='"+v8plus"' %s
 // V9B: -cc1as
 // V9B: "-target-feature" "+v9"
 // V9B: "-target-feature" "+vis"
 // V9B: "-target-feature" "+vis2"
+
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9c 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9C %s
+// V9C: -cc1as
+// V9C: "-target-feature" "+v9"
+// V9C: "-target-feature" "+vis"
+// V9C: "-target-feature" "+vis2"
+// V9C: "-target-feature" "+ua2005"
 
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9d 2>&1 | \
 // RUN:   FileCheck -check-prefix=V9D %s
@@ -74,6 +139,66 @@
 // V9D: "-target-feature" "+vis3"
 // V9D: "-target-feature" "+ua2005"
 // V9D: "-target-feature" "+ua2007"
+
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9e 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9E %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9v 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9E %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9m 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9E %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av9m8 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9E %s
+// V9E: -cc1as
+// V9E: "-target-feature" "+v9"
+// V9E: "-target-feature" "+vis"
+// V9E: "-target-feature" "+vis2"
+// V9E: "-target-feature" "+vis3"
+// V9E: "-target-feature" "+ua2005"
+// V9E: "-target-feature" "+ua2007"
+// V9E: "-target-feature" "+osa2011"
+// V9E: "-target-feature" "+crypto"
+
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc4 2>&1 | \
+// RUN:   FileCheck -check-prefix=SPARC4 %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc5 2>&1 | \
+// RUN:   FileCheck -check-prefix=SPARC4 %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc6 2>&1 | \
+// RUN:   FileCheck -check-prefix=SPARC4 %s
+// RUN: %clang --target=sparc64-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc4 2>&1 | \
+// RUN:   FileCheck -check-prefix=V9E --implicit-check-not='"+v8plus"' %s
+// SPARC4: -cc1as
+// SPARC4: "-target-feature" "+v8plus"
+// SPARC4: "-target-feature" "+v9"
+// SPARC4: "-target-feature" "+vis"
+// SPARC4: "-target-feature" "+vis2"
+// SPARC4: "-target-feature" "+vis3"
+// SPARC4: "-target-feature" "+ua2005"
+// SPARC4: "-target-feature" "+ua2007"
+// SPARC4: "-target-feature" "+osa2011"
+// SPARC4: "-target-feature" "+crypto"
+
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcfmaf 2>&1 | \
+// RUN:   FileCheck -check-prefix=FMAF %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcima 2>&1 | \
+// RUN:   FileCheck -check-prefix=FMAF %s
+// FMAF: -cc1as
+// FMAF: "-target-feature" "+v8plus"
+// FMAF: "-target-feature" "+v9"
+// FMAF: "-target-feature" "+vis"
+// FMAF: "-target-feature" "+vis2"
+// FMAF: "-target-feature" "+ua2007"
+
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcvis3 2>&1 | \
+// RUN:   FileCheck -check-prefix=VIS3 %s
+// RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparcvis3r 2>&1 | \
+// RUN:   FileCheck -check-prefix=VIS3 %s
+// VIS3: -cc1as
+// VIS3: "-target-feature" "+v8plus"
+// VIS3: "-target-feature" "+v9"
+// VIS3: "-target-feature" "+vis"
+// VIS3: "-target-feature" "+vis2"
+// VIS3: "-target-feature" "+vis3"
+// VIS3: "-target-feature" "+ua2007"
 
 // RUN: %clang --target=sparc64-linux-gnu -### -fintegrated-as -c %s 2>&1 | \
 // RUN:   FileCheck -check-prefix=VIS-DEFAULT %s
