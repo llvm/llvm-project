@@ -128,8 +128,7 @@ public:
     // from the `omp` getter and not the mapping directly.
     Ty TId = Runtime::getThreadNum();
 
-    // There are no blocks involved here.
-    Ty BlockChunk = 0;
+    // Treat the threads as a single block.
     Ty NumBlocks = 1;
     Ty BId = 0;
 
@@ -142,11 +141,13 @@ public:
     if (OneIterationPerThread)
       ASSERT(NumThreads >= NumIters, "Broken assumption");
 
-    if (ThreadChunk != 1)
+    if (ThreadChunk != 1) {
+      // Each block chunk contains one chunk per participating thread.
+      Ty BlockChunk = NumThreads * ThreadChunk;
       NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
-    else
+    } else
       NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }

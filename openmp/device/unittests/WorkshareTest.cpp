@@ -104,4 +104,27 @@ TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
   EXPECT_EQ(Out, Expected);
 }
 
+TYPED_TEST(WorkshareTest, ForThreadChunk) {
+  static constexpr TypeParam NumIters = 4;
+  TeamThreads = 2;
+  NumTeams = 1;
+
+  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
+
+  // For must provide enough space in the block chunk for both thread chunks.
+  __kmpc_parallel_60([&] {
+    auto Body = [](TypeParam I, void *Arg) {
+      ASSERT_GE(I, TypeParam{0});
+      ASSERT_LT(I, NumIters);
+      (*static_cast<decltype(Out) *>(Arg))[I]++;
+    };
+    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::For(
+        nullptr, +Body, &Out, NumIters, static_cast<TypeParam>(TeamThreads),
+        /*thread_chunk=*/TypeParam{2}, /*one_iteration_per_thread=*/0);
+  });
+
+  EXPECT_EQ(Out, Expected);
+}
+
 } // namespace
