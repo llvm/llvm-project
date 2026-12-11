@@ -173,10 +173,6 @@ using SymbolsResolvedCallback = unique_function<void(Expected<SymbolMap>)>;
 using RegisterDependenciesFunction =
     std::function<void(const SymbolDependenceMap &)>;
 
-/// This can be used as the value for a RegisterDependenciesFunction if there
-/// are no dependants to register with.
-LLVM_ABI extern RegisterDependenciesFunction NoDependenciesToRegister;
-
 class LLVM_ABI ResourceTrackerDefunct
     : public ErrorInfo<ResourceTrackerDefunct> {
 public:
@@ -1302,8 +1298,7 @@ public:
   /// this can be implemented by calling
   /// MaterializationResponsibility::addDependencies). If there are no
   /// dependenant symbols for this query (e.g. it is being made by a top level
-  /// client to get an address to call) then the value NoDependenciesToRegister
-  /// can be used.
+  /// client to get an address to call) then nullptr can be used.
   LLVM_ABI void lookup(LookupKind K, const JITDylibSearchOrder &SearchOrder,
                        SymbolLookupSet Symbols, SymbolState RequiredState,
                        SymbolsResolvedCallback NotifyComplete,
@@ -1320,8 +1315,7 @@ public:
   lookup(const JITDylibSearchOrder &SearchOrder, SymbolLookupSet Symbols,
          LookupKind K = LookupKind::Static,
          SymbolState RequiredState = SymbolState::Ready,
-         RegisterDependenciesFunction RegisterDependencies =
-             NoDependenciesToRegister);
+         RegisterDependenciesFunction RegisterDependencies = nullptr);
 
   /// Convenience version of blocking lookup.
   /// Searches each of the JITDylibs in the search order in turn for the given

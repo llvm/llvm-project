@@ -115,7 +115,7 @@ private:
             if (auto Err = Result.takeError())
               ES.reportError(std::move(Err));
           },
-          NoDependenciesToRegister);
+          /*RegisterDependencies=*/nullptr);
   }
 
 public:
@@ -154,7 +154,7 @@ public:
           LookupKind::Static,
           makeJITDylibSearchOrder(JD, JITDylibLookupFlags::MatchAllSymbols),
           SymbolLookupSet(Target, SymbolLookupFlags::WeaklyReferencedSymbol),
-          SymbolState::Ready, OnReadyFixUp, NoDependenciesToRegister);
+          SymbolState::Ready, OnReadyFixUp, /*RegisterDependencies=*/nullptr);
     }
   }
 

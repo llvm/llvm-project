@@ -65,6 +65,6 @@ llvm::orc::createLookupInJITDylibHandler(ExecutionSession &ES,
           }
           SendResult(std::move(Result));
         },
-        NoDependenciesToRegister);
+        /*RegisterDependencies=*/nullptr);
   };
 }
