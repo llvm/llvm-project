@@ -47,7 +47,7 @@ bool cir::isBitIntType(mlir::Type ty) {
 static bool hasScalableSize(mlir::Type ty) {
   if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
     return vecTy.isScalable();
-  return mlir::isa<cir::SveCountType>(ty);
+  return mlir::isa<cir::SveCountType, cir::SveTupleType>(ty);
 }
 
 cir::FPTypeInterface cir::getFloatingPointType(const llvm::fltSemantics &sem,
@@ -1878,6 +1878,62 @@ SveCountType::getABIAlignment(const mlir::DataLayout &dataLayout,
   // See
   // https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst#fundamental-data-types
   return 2;
+}
+
+//===----------------------------------------------------------------------===//
+// SveTupleType Definitions
+//===----------------------------------------------------------------------===//
+
+mlir::LogicalResult
+SveTupleType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                     cir::VectorType vectorType, unsigned numVectors) {
+  if (!vectorType.isScalable() || !vectorType.isSVE())
+    return emitError() << "an SVE tuple must hold scalable SVE data or "
+                          "predicate vectors, got "
+                       << vectorType;
+  uint64_t numElts = vectorType.getSize().getKnownMinValue();
+  if (vectorType.getKind() == cir::VectorAbiKind::SVEPredicate) {
+    // svboolx2_t and svboolx4_t hold svbool_t predicates.
+    if (numElts != 16)
+      return emitError() << "an SVE predicate tuple must hold [16]-element "
+                            "vectors, got "
+                         << vectorType;
+    if (numVectors != 2 && numVectors != 4)
+      return emitError() << "an SVE predicate tuple must hold 2 or 4 "
+                            "vectors, got "
+                         << numVectors;
+    return mlir::success();
+  }
+  // Each vector of a data tuple fills one 128-bit granule per vscale. The
+  // only element that is neither an integer nor a floating-point type is
+  // !cir.mfp8, which is 8 bits wide.
+  mlir::Type eltTy = vectorType.getElementType();
+  unsigned eltBits = 8;
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(eltTy))
+    eltBits = intTy.getWidth();
+  else if (auto fpTy = mlir::dyn_cast<cir::FPTypeInterface>(eltTy))
+    eltBits = fpTy.getWidth();
+  if (numElts * eltBits != 128)
+    return emitError() << "an SVE data tuple must hold vectors of 128 bits "
+                          "per vscale, got "
+                       << vectorType;
+  if (numVectors < 2 || numVectors > 4)
+    return emitError() << "an SVE data tuple must hold 2, 3, or 4 vectors, "
+                          "got "
+                       << numVectors;
+  return mlir::success();
+}
+
+llvm::TypeSize
+SveTupleType::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
+                                mlir::DataLayoutEntryListRef params) const {
+  return dataLayout.getTypeSizeInBits(getVectorType()) * getNumVectors();
+}
+
+uint64_t
+SveTupleType::getABIAlignment(const mlir::DataLayout &dataLayout,
+                              mlir::DataLayoutEntryListRef params) const {
+  return dataLayout.getTypeABIAlignment(getVectorType());
 }
 
 //===----------------------------------------------------------------------===//

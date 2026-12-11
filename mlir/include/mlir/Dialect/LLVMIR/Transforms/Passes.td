@@ -12,7 +12,12 @@
 include "mlir/Dialect/LLVMIR/LLVMOps.td"
 include "mlir/Pass/PassBase.td"
 
-def LLVMAddComdats : Pass<"llvm-add-comdats", "::mlir::ModuleOp"> {
+class LLVMPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::LLVM";
+}
+
+def LLVMAddComdats : LLVMPass<"llvm-add-comdats", "::mlir::ModuleOp"> {
   let summary = "Add comdats to linkonce and linkonce_odr functions";
   let description = [{
     Add an any COMDAT to every linkonce and linkonce_odr function.
@@ -25,7 +30,7 @@ def LLVMAddComdats : Pass<"llvm-add-comdats", "::mlir::ModuleOp"> {
   }];
 }
 
-def LLVMLegalizeForExportPass : Pass<"llvm-legalize-for-export"> {
+def LLVMLegalizeForExportPass : LLVMPass<"llvm-legalize-for-export"> {
   let summary = "Legalize LLVM dialect to be convertible to LLVM IR";
   let description = [{
     Creates a pass that legalizes the LLVM dialect operations so that they can
@@ -35,7 +40,7 @@ def LLVMLegalizeForExportPass : Pass<"llvm-legalize-for-export"> {
 }
 
 def LLVMRequestCWrappersPass
-    : Pass<"llvm-request-c-wrappers", "::mlir::func::FuncOp"> {
+    : LLVMPass<"llvm-request-c-wrappers", "::mlir::func::FuncOp"> {
   let summary = "Request C wrapper emission for all functions";
   let description = [{
     Annotate every builtin function in the module with the LLVM dialect
@@ -47,7 +52,7 @@ def LLVMRequestCWrappersPass
 }
 
 def LLVMSimplifyCFGPass
-    : Pass<"llvm-simplify-cfg", "::mlir::LLVM::LLVMFuncOp"> {
+    : LLVMPass<"llvm-simplify-cfg", "::mlir::LLVM::LLVMFuncOp"> {
   let summary = "Simplify the control-flow graph of LLVM functions";
   let description = [{
     This pass is the home for control-flow simplifications in the
@@ -66,7 +71,7 @@ def LLVMSimplifyCFGPass
 }
 
 def LLVMUseDefaultVisibilityPass
-    : Pass<"llvm-use-default-visibility", "::mlir::ModuleOp"> {
+    : LLVMPass<"llvm-use-default-visibility", "::mlir::ModuleOp"> {
   let summary =
       "Update default visibility of all global values and function definitions";
   let description = [{
@@ -83,7 +88,7 @@ def LLVMUseDefaultVisibilityPass
 	   )}]>,
   ];
 }
-def DIScopeForLLVMFuncOpPass : Pass<"ensure-debug-info-scope-on-llvm-func", "::mlir::ModuleOp"> {
+def DIScopeForLLVMFuncOpPass : LLVMPass<"ensure-debug-info-scope-on-llvm-func", "::mlir::ModuleOp"> {
   let summary = "Materialize LLVM debug info subprogram attribute on every LLVMFuncOp";
   let description = [{
     Having a debug info subprogram attribute on a function is required for

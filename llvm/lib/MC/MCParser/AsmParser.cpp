@@ -1233,8 +1233,9 @@ bool AsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc,
 
     MCSymbol *Sym = getContext().getInlineAsmLabel(SymbolName);
     if (!Sym)
-      Sym = getContext().parseSymbol(MAI.isHLASM() ? SymbolName.upper()
-                                                   : SymbolName);
+      Sym = getContext().parseSymbol(
+          MAI.isHLASM() ? getContext().getCanonicalHLASMName(SymbolName)
+                        : SymbolName);
 
     // If this is an absolute variable reference, substitute it now to preserve
     // semantics in the face of reassignment.
@@ -2933,6 +2934,14 @@ bool AsmParser::parseAssignment(StringRef Name, AssignmentKind Kind) {
   return false;
 }
 
+/// Return true if \p K is a token kind that can be part of an HLASM name:
+/// ordinary identifier characters plus '#', '@' and '$'.
+static bool isHLASMNameToken(AsmToken::TokenKind K) {
+  return K == AsmToken::Identifier || K == AsmToken::Integer ||
+         K == AsmToken::Hash || K == AsmToken::At || K == AsmToken::Dollar ||
+         K == AsmToken::Real;
+}
+
 /// parseIdentifier:
 ///   ::= identifier
 ///   ::= string
@@ -2942,6 +2951,74 @@ bool AsmParser::parseIdentifier(StringRef &Res) {
   // separate tokens. At this level, we have already lexed so we cannot (currently)
   // handle this as a context dependent token, instead we detect adjacent tokens
   // and return the combined identifier.
+
+  // HLASM symbol names may contain '#', '@', '$' in addition to ordinary
+  // identifier characters (e.g. "L#PPA2", "call_zos_i128#S").  Join adjacent
+  // name-constituent tokens the same way the '$'/'@' prefix logic does below.
+  if (MAI.isHLASM()) {
+    // Unlike a label, a quoted string may also be part of a name here.
+    auto isHLASMNamePart = [](AsmToken::TokenKind K) {
+      return isHLASMNameToken(K) || K == AsmToken::String;
+    };
+    if (isHLASMNamePart(Lexer.getKind())) {
+      const char *Start = getLexer().getLoc().getPointer();
+      const char *End = Start;
+      std::string Combined;
+      bool MultiToken = false;
+
+      while (isHLASMNamePart(Lexer.getKind())) {
+        const char *TokPtr = getLexer().getLoc().getPointer();
+        if (TokPtr != End) {
+          // Tokens separated by an HLASM continuation (a newline followed by
+          // text resuming in column 16) form a single name.
+          const char *BufStart =
+              SrcMgr.getMemoryBuffer(CurBuffer)->getBufferStart();
+          const char *Q = TokPtr;
+          while (Q > BufStart && Q[-1] != '\n' && Q[-1] != '\r')
+            --Q;
+          bool IsContinuation = Q > End && (TokPtr - Q) == 15 &&
+                                StringRef(End, Q - End).contains('\n');
+          if (IsContinuation)
+            MultiToken = true;
+          else if (!MultiToken)
+            break;
+        }
+
+        std::string Part = getTok().getString().str();
+        if (getTok().is(AsmToken::String)) {
+          if (Part.size() >= 2 && Part.front() == '"' && Part.back() == '"')
+            Part = Part.substr(1, Part.size() - 2);
+          MultiToken = true;
+        }
+        Combined += Part;
+        End = TokPtr + getTok().getString().size();
+        Lex();
+
+        // If the next token is Space followed immediately by a newline,
+        // it may be trailing whitespace before an HLASM continuation line.
+        if (Lexer.is(AsmToken::Space)) {
+          const char *SpaceStart = getLexer().getLoc().getPointer();
+          const char *SpaceEnd = SpaceStart + getTok().getString().size();
+          if (SpaceEnd < SrcMgr.getMemoryBuffer(CurBuffer)->getBufferEnd() &&
+              (*SpaceEnd == '\n' || *SpaceEnd == '\r')) {
+            Lex(); // consume trailing spaces; Lexer handles \n continuation
+            if (isHLASMNamePart(Lexer.getKind()))
+              MultiToken = true;
+          }
+        }
+      }
+
+      if (Combined.empty())
+        return true;
+
+      if (MultiToken)
+        Res = getContext().allocateString(Combined);
+      else
+        Res = StringRef(Start, End - Start);
+      return false;
+    }
+  }
+
   if (Lexer.is(AsmToken::Dollar) || Lexer.is(AsmToken::At)) {
     SMLoc PrefixLoc = getLexer().getLoc();
 
@@ -6423,13 +6500,25 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
   SMLoc LabelLoc = LabelTok.getLoc();
   StringRef LabelVal;
 
-  if (parseIdentifier(LabelVal))
+  // An HLASM label starts at column 1 and spans all adjacent name tokens
+  // up to the first whitespace (e.g. "zos_ada#C", "L#PPA2").
+  const char *Start = getLexer().getLoc().getPointer();
+  const char *End = Start;
+  while (isHLASMNameToken(getLexer().getKind())) {
+    const char *TokPtr = getLexer().getLoc().getPointer();
+    if (TokPtr != End)
+      break;
+    End = TokPtr + getTok().getString().size();
+    Lex();
+  }
+  if (End == Start)
     return Error(LabelLoc, "The HLASM Label has to be an Identifier");
+  LabelVal = StringRef(Start, End - Start);
 
   // We have validated whether the token is an Identifier.
-  // Now we have to validate whether the token is a
-  // valid HLASM Label.
-  if (!getTargetParser().isLabel(LabelTok) || checkForValidSection())
+  // Now we have to validate whether the token is a valid HLASM Label.
+  AsmToken LabelValTok(AsmToken::Identifier, LabelVal);
+  if (!getTargetParser().isLabel(LabelValTok) || checkForValidSection())
     return true;
 
   // Lex leading spaces to get to the next operand.
@@ -6442,7 +6531,9 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
                  "Cannot have just a label for an HLASM inline asm statement");
 
   MCSymbol *Sym = getContext().parseSymbol(
-      getContext().getAsmInfo().isHLASM() ? LabelVal.upper() : LabelVal);
+      getContext().getAsmInfo().isHLASM()
+          ? getContext().getCanonicalHLASMName(LabelVal)
+          : LabelVal);
 
   // Emit the label.
   Out.emitLabel(Sym, LabelLoc);

@@ -113,7 +113,7 @@ ConstString ValueObjectVariable::GetTypeName() {
 ConstString ValueObjectVariable::GetDisplayTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetForwardCompilerType().GetDisplayTypeName();
+    return ConstString(var_type->GetForwardCompilerType().GetDisplayTypeName());
   return ConstString();
 }
 

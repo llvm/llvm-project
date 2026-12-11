@@ -22,10 +22,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/Support/MathExtras.h"
 
-namespace mlir::amdgpu {
 #define GEN_PASS_DEF_AMDGPUMASKEDLOADTOLOADPASS
 #include "mlir/Dialect/AMDGPU/Transforms/Passes.h.inc"
-} // namespace mlir::amdgpu
 
 using namespace mlir;
 using namespace mlir::amdgpu;

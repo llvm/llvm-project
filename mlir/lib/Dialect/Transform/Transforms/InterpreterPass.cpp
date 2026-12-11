@@ -13,12 +13,8 @@
 
 using namespace mlir;
 
-namespace mlir {
-namespace transform {
 #define GEN_PASS_DEF_INTERPRETERPASS
 #include "mlir/Dialect/Transform/Transforms/Passes.h.inc"
-} // namespace transform
-} // namespace mlir
 
 /// Returns the payload operation to be used as payload root:
 ///   - the operation nested under `passRoot` that has the given tag attribute,

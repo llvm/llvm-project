@@ -275,7 +275,8 @@ public:
 
     if (!isLive(Live, VD) &&
         !(VD->hasAttr<UnusedAttr>() || VD->hasAttr<BlocksAttr>() ||
-          VD->hasAttr<ObjCPreciseLifetimeAttr>())) {
+          VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
+          VD->isPlaceholderVar(Ctx.getLangOpts()))) {
 
       PathDiagnosticLocation ExLoc =
         PathDiagnosticLocation::createBegin(Ex, BR.getSourceManager(), AC);
@@ -398,10 +399,11 @@ public:
 
             // A dead initialization is a variable that is dead after it
             // is initialized.  We don't flag warnings for those variables
-            // marked 'unused' or 'objc_precise_lifetime'.
-            if (!isLive(Live, V) &&
-                !V->hasAttr<UnusedAttr>() &&
-                !V->hasAttr<ObjCPreciseLifetimeAttr>()) {
+            // marked 'unused' or 'objc_precise_lifetime', or for
+            // placeholder variables.
+            if (!isLive(Live, V) && !V->hasAttr<UnusedAttr>() &&
+                !V->hasAttr<ObjCPreciseLifetimeAttr>() &&
+                !V->isPlaceholderVar(Ctx.getLangOpts())) {
               // Special case: check for initializations with constants.
               //
               //  e.g. : int x = 0;

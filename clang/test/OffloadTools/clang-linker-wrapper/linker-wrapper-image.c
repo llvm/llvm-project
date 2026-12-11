@@ -107,19 +107,19 @@
 //
 //      CUDA: while.entry:
 // CUDA-NEXT:   %entry1 = phi ptr [ {{(@__start_llvm_offload_entries|getelementptr inbounds \(i8, ptr @__start_llvm_offload_entries, i64 [0-9]+\))}}, %entry ], [ %16, %if.end ]
-// CUDA-NEXT:   %2 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 4
+// CUDA-NEXT:   %2 = getelementptr inbounds i8, ptr %entry1, i64 16
 // CUDA-NEXT:   %addr = load ptr, ptr %2, align 8
-// CUDA-NEXT:   %3 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 8
+// CUDA-NEXT:   %3 = getelementptr inbounds i8, ptr %entry1, i64 48
 // CUDA-NEXT:   %aux_addr = load ptr, ptr %3, align 8
-// CUDA-NEXT:   %4 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 2
+// CUDA-NEXT:   %4 = getelementptr inbounds i8, ptr %entry1, i64 10
 // CUDA-NEXT:   %kind = load i16, ptr %4, align 2
-// CUDA-NEXT:   %5 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 5
+// CUDA-NEXT:   %5 = getelementptr inbounds i8, ptr %entry1, i64 24
 // CUDA-NEXT:   %name = load ptr, ptr %5, align 8
-// CUDA-NEXT:   %6 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 6
+// CUDA-NEXT:   %6 = getelementptr inbounds i8, ptr %entry1, i64 32
 // CUDA-NEXT:   %size = load i64, ptr %6, align 8
-// CUDA-NEXT:   %7 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 3
+// CUDA-NEXT:   %7 = getelementptr inbounds i8, ptr %entry1, i64 12
 // CUDA-NEXT:   %flags = load i32, ptr %7, align 4
-// CUDA-NEXT:   %8 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 7
+// CUDA-NEXT:   %8 = getelementptr inbounds i8, ptr %entry1, i64 40
 // CUDA-NEXT:   %data = load i64, ptr %8, align 8
 // CUDA-NEXT:   %9 = trunc i64 %data to i32
 // CUDA-NEXT:   %type = and i32 %flags, 7
@@ -163,7 +163,7 @@
 // CUDA-NEXT:   br label %if.end
 //
 //      CUDA: if.end:
-// CUDA-NEXT:   %16 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i64 1
+// CUDA-NEXT:   %16 = getelementptr inbounds i8, ptr %entry1, i64 56
 // CUDA-NEXT:   %17 = icmp eq ptr %16, @__stop_llvm_offload_entries
 // CUDA-NEXT:   br i1 %17, label %while.end, label %while.entry
 //
@@ -249,19 +249,19 @@
 //
 //      HIP: while.entry:
 // HIP-NEXT:   %entry1 = phi ptr [ {{(@.*offload_entries.*|getelementptr inbounds \(i8, ptr @__start_llvm_offload_entries, i64 [0-9]+\))}}, %entry ], [ %16, %if.end ]
-// HIP-NEXT:   %2 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 4
+// HIP-NEXT:   %2 = getelementptr inbounds i8, ptr %entry1, i64 16
 // HIP-NEXT:   %addr = load ptr, ptr %2, align 8
-// HIP-NEXT:   %3 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 8
+// HIP-NEXT:   %3 = getelementptr inbounds i8, ptr %entry1, i64 48
 // HIP-NEXT:   %aux_addr = load ptr, ptr %3, align 8
-// HIP-NEXT:   %4 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 2
+// HIP-NEXT:   %4 = getelementptr inbounds i8, ptr %entry1, i64 10
 // HIP-NEXT:   %kind = load i16, ptr %4, align 2
-// HIP-NEXT:   %5 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 5
+// HIP-NEXT:   %5 = getelementptr inbounds i8, ptr %entry1, i64 24
 // HIP-NEXT:   %name = load ptr, ptr %5, align 8
-// HIP-NEXT:   %6 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 6
+// HIP-NEXT:   %6 = getelementptr inbounds i8, ptr %entry1, i64 32
 // HIP-NEXT:   %size = load i64, ptr %6, align 8
-// HIP-NEXT:   %7 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 3
+// HIP-NEXT:   %7 = getelementptr inbounds i8, ptr %entry1, i64 12
 // HIP-NEXT:   %flags = load i32, ptr %7, align 4
-// HIP-NEXT:   %8 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i32 0, i32 7
+// HIP-NEXT:   %8 = getelementptr inbounds i8, ptr %entry1, i64 40
 // HIP-NEXT:   %data = load i64, ptr %8, align 8
 // HIP-NEXT:   %9 = trunc i64 %data to i32
 // HIP-NEXT:   %type = and i32 %flags, 7
@@ -307,7 +307,7 @@
 // HIP-NEXT:   br label %if.end
 //
 //      HIP: if.end:
-// HIP-NEXT:   %16 = getelementptr inbounds %struct.__tgt_offload_entry, ptr %entry1, i64 1
+// HIP-NEXT:   %16 = getelementptr inbounds i8, ptr %entry1, i64 56
 // HIP-NEXT:   %17 = icmp eq ptr %16, @{{.*offload_entries.*}}
 // HIP-NEXT:   br i1 %17, label %while.end, label %while.entry
 //

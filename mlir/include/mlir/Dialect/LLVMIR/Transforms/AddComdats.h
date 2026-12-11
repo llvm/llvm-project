@@ -14,13 +14,9 @@
 namespace mlir {
 
 class Pass;
-
-namespace LLVM {
+} // namespace mlir
 
 #define GEN_PASS_DECL_LLVMADDCOMDATS
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h.inc"
-
-} // namespace LLVM
-} // namespace mlir
 
 #endif // MLIR_DIALECT_LLVMIR_TRANSFORMS_ADDCOMDATS_H

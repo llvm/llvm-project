@@ -1608,6 +1608,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::SPLAT_VECTOR, VT, Legal);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
       setOperationAction(ISD::SELECT, VT, Custom);
       setOperationAction(ISD::SETCC, VT, Custom);
       setOperationAction(ISD::SDIV, VT, Custom);
@@ -1806,6 +1807,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::VECREDUCE_FMUL, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
       setVectorInterleaveAction(
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {2, 3, 4}, VT,
           Custom);
@@ -1875,6 +1877,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
           Custom);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
     }
 
     // Direct patterns exist for quad broadcasts.
@@ -2072,6 +2075,14 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
     setOperationPromotedToType(ISD::VECTOR_SPLICE_LEFT, MVT::nxv16i1,
                                MVT::nxv16i8);
     setOperationPromotedToType(ISD::VECTOR_SPLICE_RIGHT, MVT::nxv16i1,
+                               MVT::nxv16i8);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv2i1,
+                               MVT::nxv2i64);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv4i1,
+                               MVT::nxv4i32);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv8i1,
+                               MVT::nxv8i16);
+    setOperationPromotedToType(ISD::VECTOR_SHUFFLE_VAR, MVT::nxv16i1,
                                MVT::nxv16i8);
 
     setOperationAction(ISD::VSCALE, MVT::i32, Custom);
@@ -2370,12 +2381,18 @@ void AArch64TargetLowering::addTypeForNEON(MVT VT) {
   setVectorInterleaveAction({ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
                             {3, 4}, VT, Custom);
   if (Subtarget->isLittleEndian() &&
-      (VT.getScalarSizeInBits() == 8 || VT.getScalarSizeInBits() == 16))
+      (VT.getScalarSizeInBits() == 8 || VT.getScalarSizeInBits() == 16)) {
     setVectorInterleaveAction(
         {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {5, 7}, VT, Custom);
+    if (VT.is64BitVector())
+      setVectorInterleaveAction(
+          {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE}, {6, 8}, VT,
+          Custom);
+  }
   setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
-  // NEON has no 64-bit multiply to form the byte indices.
-  if (VT.getScalarSizeInBits() < 64)
+  // NEON has no 64-bit multiply to form the byte indices; SVE TBL needs none.
+  if (VT.getScalarSizeInBits() < 64 ||
+      Subtarget->isSVEorStreamingSVEAvailable())
     setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
   setOperationAction(ISD::EXTRACT_SUBVECTOR, VT, Custom);
   setOperationAction(ISD::SRA, VT, Custom);
@@ -2635,6 +2652,7 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::FSUB, VT, Default);
   setOperationAction(ISD::FTRUNC, VT, Default);
   setOperationAction(ISD::GET_ACTIVE_LANE_MASK, VT, Default);
+  setOperationAction(ISD::INSERT_SUBVECTOR, VT, PreferNEON ? Legal : Expand);
   setOperationAction(ISD::INSERT_VECTOR_ELT, VT, Default);
   setOperationAction(ISD::LOAD, VT, PreferNEON ? Legal : Default);
   setOperationAction(ISD::MASKED_UDIV, VT, Default);
@@ -2682,6 +2700,7 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::VECREDUCE_UMIN, VT, Default);
   setOperationAction(ISD::VECREDUCE_XOR, VT, Default);
   setOperationAction(ISD::VECTOR_SHUFFLE, VT, Default);
+  setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Default);
   setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Default);
   setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Default);
   setOperationAction(ISD::VSELECT, VT, Default);
@@ -7466,24 +7485,30 @@ bool AArch64TargetLowering::shouldRemoveExtendFromGSIndex(SDValue Extend,
   return DataVT.isFixedLengthVector() || DataVT.getVectorMinNumElements() > 2;
 }
 
-/// Helper function to check if a small vector load can be optimized.
-static bool isEligibleForSmallVectorLoadOpt(LoadSDNode *LD,
+/// Helper function to check if a small vector load of \p MemVT with the given
+/// alignment can be optimized.
+static bool isEligibleForSmallVectorLoadOpt(EVT MemVT, Align Alignment,
                                             const AArch64Subtarget &Subtarget) {
   if (!Subtarget.isNeonAvailable())
     return false;
-  if (LD->isVolatile())
-    return false;
 
-  EVT MemVT = LD->getMemoryVT();
   if (MemVT != MVT::v2i8 && MemVT != MVT::v4i8 && MemVT != MVT::v2i16)
     return false;
 
-  Align Alignment = LD->getAlign();
   Align RequiredAlignment = Align(MemVT.getStoreSize().getFixedValue());
   if (Subtarget.requiresStrictAlign() && Alignment < RequiredAlignment)
     return false;
 
   return true;
+}
+
+/// Helper function to check if a small vector load can be optimized.
+static bool isEligibleForSmallVectorLoadOpt(LoadSDNode *LD,
+                                            const AArch64Subtarget &Subtarget) {
+  if (LD->isVolatile())
+    return false;
+  return isEligibleForSmallVectorLoadOpt(LD->getMemoryVT(), LD->getAlign(),
+                                         Subtarget);
 }
 
 bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
@@ -7523,6 +7548,20 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
   EVT PreExtScalarVT = ExtVal->getOperand(0).getValueType().getScalarType();
   return PreExtScalarVT == MVT::i8 || PreExtScalarVT == MVT::i16 ||
          PreExtScalarVT == MVT::i32 || PreExtScalarVT == MVT::i64;
+}
+
+TargetLoweringBase::LegalizeAction AArch64TargetLowering::getCustomLoadAction(
+    EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace, unsigned ExtType,
+    bool Atomic) const {
+  // LowerLOAD lowers extending loads of these small vectors with SVE or with
+  // tryLowerSmallVectorExtLoad. Expand the ones that neither can lower, such
+  // as under-aligned loads when strict alignment is required, so that the DAG
+  // combiner doesn't create loads that can't be selected.
+  if ((MemVT == MVT::v2i8 || MemVT == MVT::v4i8 || MemVT == MVT::v2i16) &&
+      !useSVEForFixedLengthVectorLoad(ValVT, MemVT) &&
+      !isEligibleForSmallVectorLoadOpt(MemVT, Alignment, *Subtarget))
+    return Expand;
+  return Custom;
 }
 
 static unsigned getGatherVecOpcode(bool IsScaled, bool IsSigned,
@@ -8239,18 +8278,23 @@ static SDValue tryLowerSmallVectorExtLoad(LoadSDNode *Load, SelectionDAG &DAG) {
   return DAG.getMergeValues({Res, ScalarLoad.getValue(1)}, DL);
 }
 
+bool AArch64TargetLowering::useSVEForFixedLengthVectorLoad(EVT ValVT,
+                                                           EVT MemVT) const {
+  // Extending loads of v2i8 -> v2i32/v2i64 are better lowered using SVE's
+  // extending load instructions as they otherwise require 2 or 3 instructions
+  // to promote.
+  bool OverrideNEON = !Subtarget->isNeonAvailable() || MemVT == MVT::v2i8;
+  return useSVEForFixedLengthVectorVT(ValVT, OverrideNEON);
+}
+
 SDValue AArch64TargetLowering::LowerLOAD(SDValue Op,
                                          SelectionDAG &DAG) const {
   SDLoc DL(Op);
   LoadSDNode *LoadNode = cast<LoadSDNode>(Op);
   assert(LoadNode && "Expected custom lowering of a load node");
 
-  // Extending loads of v2i8 -> v2i32/v2i64 are better lowered using SVE's
-  // extending load instructions as they otherwise require 2 or 3 instructions
-  // to promote.
-  bool OverrideNeon = !Subtarget->isNeonAvailable() ||
-                      cast<LoadSDNode>(Op)->getMemoryVT() == MVT::v2i8;
-  if (useSVEForFixedLengthVectorVT(Op.getValueType(), OverrideNeon))
+  if (useSVEForFixedLengthVectorLoad(Op.getValueType(),
+                                     LoadNode->getMemoryVT()))
     return LowerFixedLengthVectorLoadToSVE(Op, DAG);
 
   if (SDValue Result = tryLowerSmallVectorExtLoad(LoadNode, DAG))
@@ -16453,11 +16497,25 @@ AArch64TargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
   SDValue Mask = Op.getOperand(1);
   SDLoc DL(Op);
 
-  assert((VT.is64BitVector() || VT.is128BitVector()) &&
-         "Unexpected VECTOR_SHUFFLE_VAR");
+  if (VT.isScalableVector()) {
+    // Type legalisation leaves only predicate masks without isel patterns.
+    if (Mask.getValueType().getVectorElementType() != MVT::i1)
+      return Op;
+    EVT IdxVT = getPackedSVEVectorVT(VT.getVectorElementCount());
+    return DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V,
+                       DAG.getNode(ISD::ZERO_EXTEND, DL, IdxVT, Mask));
+  }
 
   EVT IdxVT = VT.changeVectorElementTypeToInteger();
   SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IdxVT);
+
+  // Prefer SVE TBL, which indexes elements rather than bytes.
+  if (Subtarget->isSVEorStreamingSVEAvailable())
+    return LowerToScalableOp(
+        DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V, Idx), DAG);
+
+  assert((VT.is64BitVector() || VT.is128BitVector()) &&
+         "Unexpected VECTOR_SHUFFLE_VAR");
 
   // TBL indexes bytes. Multiplying by EltBytes splatted into each byte puts
   // Idx * EltBytes in every byte of the lane; adding <0, 1, ...> gives the
@@ -35690,7 +35748,8 @@ SDValue AArch64TargetLowering::LowerToScalableOp(SDValue Op,
     assert(V.getValueType().isFixedLengthVector() &&
            isTypeLegal(V.getValueType()) &&
            "Only fixed length vectors are supported!");
-    Ops.push_back(convertToScalableVector(DAG, ContainerVT, V));
+    Ops.push_back(convertToScalableVector(
+        DAG, getContainerForFixedLengthVector(DAG, V.getValueType()), V));
   }
 
   auto ScalableRes =
@@ -36140,9 +36199,10 @@ static SDValue lowerPredicateInterleaveWithPackedVectors(SDValue Op,
 static SDValue lowerInterleaveWithTBL(SDValue Op, SelectionDAG &DAG,
                                       const AArch64Subtarget &Subtarget) {
   unsigned Factor = Op->getNumOperands();
-  if (Factor != 5 && Factor != 7)
-    return SDValue();
   EVT VT = Op.getValueType();
+  if (Factor < 5 || Factor > 8 ||
+      ((Factor == 6 || Factor == 8) && !VT.is64BitVector()))
+    return SDValue();
   if (!Subtarget.isNeonAvailable() || !Subtarget.isLittleEndian() ||
       (!VT.is64BitVector() && !VT.is128BitVector()) ||
       (VT.getScalarSizeInBits() != 8 && VT.getScalarSizeInBits() != 16))
@@ -36174,21 +36234,19 @@ static SDValue lowerInterleaveWithTBL(SDValue Op, SelectionDAG &DAG,
   static constexpr Intrinsic::ID TbxIDs[] = {
       Intrinsic::aarch64_neon_tbx1, Intrinsic::aarch64_neon_tbx2,
       Intrinsic::aarch64_neon_tbx3, Intrinsic::aarch64_neon_tbx4};
-  SmallVector<int, 16> ElementsMask;
-  if (IsInterleave)
-    ElementsMask = createInterleaveMask(NumElements, Factor);
+  // Deinterleaving transposes the elements with the dimensions reversed.
+  SmallVector<int, 16> ElementsMask =
+      IsInterleave ? createInterleaveMask(NumElements, Factor)
+                   : createInterleaveMask(Factor, NumElements);
   // For 64-bit types, gather two adjacent results with one 128-bit lookup.
-  unsigned ResultsPerLookup = IsInterleave && VT.is64BitVector() ? 2 : 1;
+  unsigned ResultsPerLookup = VT.is64BitVector() ? 2 : 1;
   SmallVector<SDValue> Results;
   for (unsigned Result = 0; Result < Factor; Result += ResultsPerLookup) {
     unsigned NumResults = std::min(ResultsPerLookup, Factor - Result);
     MVT LookupVT = NumResults == 2 ? MVT::v16i8 : ByteVT;
-    if (!IsInterleave)
-      ElementsMask = createStrideMask(Result, Factor, NumElements);
-    ArrayRef<int> ResultElementsMask = ElementsMask;
-    if (IsInterleave)
-      ResultElementsMask = ResultElementsMask.slice(Result * NumElements,
-                                                    NumResults * NumElements);
+    ArrayRef<int> ResultElementsMask =
+        ArrayRef(ElementsMask)
+            .slice(Result * NumElements, NumResults * NumElements);
     SmallVector<unsigned, 16> Indices;
     // Expand element shuffle indices into byte indices for TBL.
     for (int ElementMask : ResultElementsMask)

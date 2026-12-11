@@ -260,7 +260,7 @@ static bool runIPSCCP(
   // If we inferred constant or undef return values for a function, we replaced
   // all call uses with the inferred value.  This means we don't need to bother
   // actually returning anything from the function.  Replace all return
-  // instructions with return undef.
+  // instructions with return poison.
   //
   // Do this in two stages: first identify the functions we should process, then
   // actually zap their returns.  This is important because we can only do this

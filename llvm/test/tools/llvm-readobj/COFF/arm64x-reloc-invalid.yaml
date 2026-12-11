@@ -2,7 +2,7 @@
 
 # RUN: yaml2obj %s --docnum=1 -o %t1.dll
 # RUN: not llvm-readobj %t1.dll 2>&1 | FileCheck --check-prefix=ERR-HEADER-RVA %s
-# ERR-HEADER-RVA: RVA 0x1002 for ARM64X reloc not found
+# ERR-HEADER-RVA: RVA 0x1001 for ARM64X reloc not found
 
 --- !COFF
 OptionalHeader:
@@ -909,7 +909,7 @@ symbols:         []
 
 # RUN: yaml2obj %s --docnum=13 -o %t13.dll
 # RUN: not llvm-readobj %t13.dll 2>&1 | FileCheck --check-prefix=ERR-RELOC-RVA %s
-# ERR-RELOC-RVA: RVA 0x6062 for ARM64X reloc not found
+# ERR-RELOC-RVA: RVA 0x6061 for ARM64X reloc not found
 
 --- !COFF
 OptionalHeader:
@@ -988,7 +988,7 @@ symbols:         []
 
 # RUN: yaml2obj %s --docnum=14 -o %t14.dll
 # RUN: not llvm-readobj %t14.dll 2>&1 | FileCheck --check-prefix=ERR-RELOC-RVA-SIZE %s
-# ERR-RELOC-RVA-SIZE: RVA 0x6062 for ARM64X reloc not found
+# ERR-RELOC-RVA-SIZE: RVA 0x6061 for ARM64X reloc not found
 
 --- !COFF
 OptionalHeader:

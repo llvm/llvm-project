@@ -694,8 +694,7 @@ static void buildBadCastCall(mlir::OpBuilder &builder, mlir::Location loc,
   auto callOp = cir::CallOp::create(builder, loc, badCastFuncRef,
                                     /*resType=*/cir::VoidType(),
                                     /*operands=*/mlir::ValueRange{});
-  callOp->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(callOp, cir::UnitAttrKind::NoReturn);
 
   cir::UnreachableOp::create(builder, loc);
   builder.clearInsertionPoint();

@@ -72,7 +72,8 @@ struct FIROpenACCSupportAnalysisTest : public testing::Test {
         /*storage=*/nullptr, /*storage_offset=*/0,
         builder.getStringAttr(uniqName), attrs,
         /*data_attr=*/cuf::DataAttributeAttr{},
-        /*dummy_arg_no=*/IntegerAttr{})
+        /*dummy_arg_no=*/IntegerAttr{},
+        /*scope=*/nullptr)
         .getResult();
   }
 
@@ -99,7 +100,8 @@ struct FIROpenACCSupportAnalysisTest : public testing::Test {
         /*storage=*/nullptr, /*storage_offset=*/0,
         builder.getStringAttr(fir::NameUniquer::doVariable({}, {}, 0, "x")),
         attrs, /*data_attr=*/cuf::DataAttributeAttr{},
-        /*dummy_arg_no=*/IntegerAttr{})
+        /*dummy_arg_no=*/IntegerAttr{},
+        /*scope=*/nullptr)
         .getResult();
   }
 

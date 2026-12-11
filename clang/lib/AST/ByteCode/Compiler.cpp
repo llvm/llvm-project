@@ -3766,7 +3766,7 @@ bool Compiler<Emitter>::VisitTypeTraitExpr(const TypeTraitExpr *E) {
       return this->emitConstBool(E->getBoolValue(), E);
     return this->emitConst(E->getBoolValue(), E);
   }
-  if (E->isStoredAsComparisonResult()) {
+  if (E->isStoredAsStrongOrdering()) {
     const ComparisonCategoryInfo &CmpInfo =
         Ctx.getASTContext().CompCategories.getInfoForType(E->getType());
     const auto Result =

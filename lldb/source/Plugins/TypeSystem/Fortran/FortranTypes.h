@@ -16,11 +16,13 @@
 
 #include "lldb/Expression/DWARFExpressionList.h"
 #include "lldb/Symbol/CompilerType.h"
-#include "lldb/Utility/ConstString.h"
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringRef.h"
+
+#include <string>
 
 namespace lldb_private {
 namespace plugin {
@@ -47,13 +49,13 @@ public:
     KIND_UNKNOWN
   };
 
-  FortranType(int32_t kind, uint64_t bitsize, const ConstString &name)
-      : m_kind(kind), m_bitsize(bitsize), m_type_name(name) {}
+  FortranType(int32_t kind, uint64_t bitsize, std::string name)
+      : m_kind(kind), m_bitsize(bitsize), m_type_name(std::move(name)) {}
   virtual ~FortranType();
 
   int GetKind() const { return m_kind; }
   uint64_t GetBitSize() const { return m_bitsize; }
-  ConstString GetName() const { return m_type_name; }
+  llvm::StringRef GetName() const { return m_type_name; }
 
   void Profile(llvm::FoldingSetNodeID &ID) const {
     Profile(ID, m_kind, m_bitsize);
@@ -68,7 +70,7 @@ public:
 private:
   int32_t m_kind;
   uint64_t m_bitsize;
-  ConstString m_type_name;
+  std::string m_type_name;
 };
 
 class FortranFunction : public FortranType {
@@ -83,7 +85,7 @@ public:
 
   static bool classof(const FortranType *ft) { return ft->isA(&ID); }
 
-  FortranFunction(ConstString func_name,
+  FortranFunction(std::string func_name,
                   const llvm::SmallVectorImpl<CompilerType> &param_types,
                   const llvm::SmallVectorImpl<llvm::StringRef> &param_names,
                   CompilerType return_type);
@@ -91,16 +93,16 @@ public:
   llvm::ArrayRef<CompilerType> GetParamTypes() const { return m_param_types; }
   size_t GetNumParams() const { return m_param_types.size(); }
   CompilerType GetReturnType() const { return m_return_type; }
-  ConstString GetSignature() const { return m_func_signature; };
+  llvm::StringRef GetSignature() const { return m_func_signature; };
 
   void Profile(llvm::FoldingSetNodeID &id) const {
     Profile(id, GetName(), m_param_types, m_return_type);
   }
 
-  static void Profile(llvm::FoldingSetNodeID &id, ConstString func_name,
+  static void Profile(llvm::FoldingSetNodeID &id, llvm::StringRef func_name,
                       llvm::ArrayRef<CompilerType> param_types,
                       CompilerType return_type) {
-    id.AddString(func_name.GetStringRef());
+    id.AddString(func_name);
     id.AddInteger(param_types.size());
 
     if (return_type.IsValid())
@@ -115,7 +117,7 @@ public:
 private:
   llvm::SmallVector<CompilerType, 4> m_param_types;
   CompilerType m_return_type;
-  ConstString m_func_signature;
+  std::string m_func_signature;
 };
 
 } // namespace fortran

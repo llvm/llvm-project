@@ -23,10 +23,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_SIMPLIFYFIROPERATIONS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-simplify-fir-operations"
 

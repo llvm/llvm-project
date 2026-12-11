@@ -50,7 +50,6 @@
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TailDuplicator.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/DebugLoc.h"
@@ -400,9 +399,6 @@ class MachineBlockPlacement {
 
   /// A handle to the target's instruction info.
   const TargetInstrInfo *TII = nullptr;
-
-  /// A handle to the target's lowering info.
-  const TargetLoweringBase *TLI = nullptr;
 
   /// A handle to the post dominator tree.
   MachinePostDominatorTree *MPDT = nullptr;
@@ -3461,7 +3457,6 @@ bool MachineBlockPlacement::run(MachineFunction &MF) {
   OptLevel = F->getTarget().getOptLevel();
 
   TII = MF.getSubtarget().getInstrInfo();
-  TLI = MF.getSubtarget().getTargetLowering();
 
   // Initialize PreferredLoopExit to nullptr here since it may never be set if
   // there are no MachineLoops.

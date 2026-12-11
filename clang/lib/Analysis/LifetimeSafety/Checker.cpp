@@ -50,7 +50,6 @@ namespace {
 struct PendingWarning {
   SourceLocation ExpiryLoc; // Where the loan expired.
   llvm::PointerUnion<const UseFact *, const OriginEscapesFact *> CausingFact;
-  const Expr *MovedExpr;
   const Expr *InvalidatedByExpr;
   bool CausingFactDominatesExpiry;
 };
@@ -313,9 +312,6 @@ public:
             continue;
           // HeldLoan is expired because its base or itself is expired.
           PendingWarning &CurWarning = FinalWarningsMap[HeldLoan->getID()];
-          const Expr *MovedExpr = nullptr;
-          if (auto *ME = MovedLoans.getMovedLoans(EF).lookup(HeldLoanID))
-            MovedExpr = *ME;
           // Skip if we already have a dominating causing fact.
           if (CurWarning.CausingFactDominatesExpiry)
             continue;
@@ -323,7 +319,6 @@ public:
             CurWarning.CausingFactDominatesExpiry = true;
           CurWarning.CausingFact = LiveInfo.CausingFact;
           CurWarning.ExpiryLoc = EF->getExpiryLoc();
-          CurWarning.MovedExpr = MovedExpr;
           CurWarning.InvalidatedByExpr = nullptr;
         }
       }
@@ -363,7 +358,6 @@ public:
               FinalWarningsMap[LiveLoanID] = {
                   /*ExpiryLoc=*/{},
                   /*CausingFact=*/LiveInfo.CausingFact,
-                  /*MovedExpr=*/nullptr,
                   /*InvalidatedByExpr=*/IOF->getInvalidationExpr(),
                   /*CausingFactDominatesExpiry=*/CurDomination};
             }
@@ -375,6 +369,14 @@ public:
     llvm::TimeTraceScope TimeTrace("IssuePendingWarnings");
     if (!SemaHelper)
       return;
+    // Query MovedLoans at the causing fact rather than at an individual
+    // ExpireFact, so converging paths (e.g. separate returns) automatically
+    // reuse MovedLoansAnalysis's may-move join.
+    auto GetMovedExpr = [this](ProgramPoint P, LoanID LID) -> const Expr * {
+      if (auto *ME = MovedLoans.getMovedLoans(P).lookup(LID))
+        return *ME;
+      return nullptr;
+    };
     for (const auto &[LID, Warning] : FinalWarningsMap) {
       const Loan *L = FactMgr.getLoanMgr().getLoan(LID);
       const Expr *IssueExpr = L->getIssueExpr();
@@ -384,7 +386,6 @@ public:
 
       llvm::PointerUnion<const UseFact *, const OriginEscapesFact *>
           CausingFact = Warning.CausingFact;
-      const Expr *MovedExpr = Warning.MovedExpr;
       SourceLocation ExpiryLoc = Warning.ExpiryLoc;
 
       if (const auto *UF = dyn_cast<const UseFact *>(CausingFact)) {
@@ -403,13 +404,15 @@ public:
 
         } else
           // Scope-based expiry (use-after-scope).
-          SemaHelper->reportUseAfterScope(IssueExpr, Use, MovedExpr, ExpiryLoc,
-                                          ExprChain);
+          SemaHelper->reportUseAfterScope(IssueExpr, Use, GetMovedExpr(UF, LID),
+                                          ExpiryLoc, ExprChain);
 
       } else if (const auto *OEF =
                      dyn_cast<const OriginEscapesFact *>(CausingFact)) {
         llvm::SmallVector<const Expr *> ExprChain =
             getExprChain(LoanPropagation.buildOriginFlowChain(OEF, LID, Cfg));
+        const Expr *MovedExpr =
+            Warning.InvalidatedByExpr ? nullptr : GetMovedExpr(OEF, LID);
         if (Warning.InvalidatedByExpr) {
           if (const auto *FieldEscape = dyn_cast<FieldEscapeFact>(OEF)) {
             // Invalidated object escapes to a field.

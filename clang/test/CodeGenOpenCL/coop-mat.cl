@@ -18,6 +18,8 @@ typedef float __attribute__((coop_mat(SCOPE, 16, 16, USE_A))) MatA_t;
 typedef float __attribute__((coop_mat(SCOPE, 16, 16, USE_B))) MatB_t;
 typedef float __attribute__((coop_mat(SCOPE, 16, 16, USE_C))) MatC_t;
 
+__global float *get_pointer(void);
+
 // coop_mat_load -> __spirv_CooperativeMatrixLoadKHR
 //     Also verifies CooperativeMatrixType lowers to spirv.CooperativeMatrixKHR
 //     TargetExtType (visible in the call signature).
@@ -38,6 +40,8 @@ kernel void test_load(__global float *ptr, __global uchar4 *ptr4, __global char 
     (void)a_6;
     int x = coop_mat_length(coop_mat_load(ptrc, a_6, ROW_MAJOR, 64));
     (void)x;
+    // Check that the pointer argument is evaluated only once.
+    a_1 = coop_mat_load(get_pointer(), a_1, ROW_MAJOR, 16);
 }
 // CHECK-LABEL: @__clang_ocl_kern_imp_test_load
 // CHECK: call
@@ -63,6 +67,11 @@ kernel void test_load(__global float *ptr, __global uchar4 *ptr4, __global char 
 // CHECK-SAME: @__spirv_CooperativeMatrixLoadKHR
 // CHECK: call
 // CHECK-SAME: @__spirv_CooperativeMatrixLengthKHR
+// CHECK: [[LOAD_PTR:%.*]] = call spir_func ptr addrspace(1) @get_pointer()
+// CHECK-NOT: @get_pointer(
+// CHECK: call {{.*}} @__spirv_CooperativeMatrixLoadKHR{{[^(]*}}({{.*}}[[LOAD_PTR]],
+// CHECK-NOT: @get_pointer(
+// CHECK: ret void
 
 // coop_mat_store -> __spirv_CooperativeMatrixStoreKHR
 kernel void test_store(__global float *ptr, __global float4 *ptr4) {
@@ -72,10 +81,17 @@ kernel void test_store(__global float *ptr, __global float4 *ptr4) {
     MatA_t a_2;
     coop_mat_store(ptr4, a_2, ROW_MAJOR, 16);
     (void)a_2;
+    // Check that the pointer argument is evaluated only once.
+    coop_mat_store(get_pointer(), a_1, ROW_MAJOR, 16);
 }
 // CHECK-LABEL: @__clang_ocl_kern_imp_test_store
 // CHECK: call {{.*}} @__spirv_CooperativeMatrixStoreKHR
 // CHECK: call {{.*}} @__spirv_CooperativeMatrixStoreKHR
+// CHECK: [[STORE_PTR:%.*]] = call spir_func ptr addrspace(1) @get_pointer()
+// CHECK-NOT: @get_pointer(
+// CHECK: call {{.*}} @__spirv_CooperativeMatrixStoreKHR{{[^(]*}}({{.*}}[[STORE_PTR]],
+// CHECK-NOT: @get_pointer(
+// CHECK: ret void
 
 // coop_mat_mulAdd -> __spirv_CooperativeMatrixMulAddKHR
 kernel void test_muladd(__global float *ptr) {
