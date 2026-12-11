@@ -22,6 +22,7 @@
 #include "SIPreAllocateWWMRegs.h"
 #include "SISpillUtils.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineCycleAnalysis.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -47,11 +48,6 @@ static LaneVGPRInsertPt insertPt(MachineBasicBlock *MBB,
                                  MachineBasicBlock::iterator It) {
   return {MBB, It};
 }
-
-static cl::opt<unsigned> MaxNumVGPRsForWwmAllocation(
-    "amdgpu-num-vgprs-for-wwm-alloc",
-    cl::desc("Max num VGPRs for whole-wave register allocation."),
-    cl::ReallyHidden, cl::init(10));
 
 class SILowerSGPRSpills {
 private:
@@ -377,18 +373,18 @@ void SILowerSGPRSpills::updateLaneVGPRDomInstr(
 SmallVector<MCRegister>
 SILowerSGPRSpills::determineRegsForWWMAllocation(MachineFunction &MF) {
   SmallVector<MCRegister> WWMRegCandidates;
-  if (!MaxNumVGPRsForWwmAllocation)
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  if (!ST.getCLOpts().num_vgprs_for_wwm_alloc)
     return WWMRegCandidates;
 
   MachineRegisterInfo &MRI = MF.getRegInfo();
   BitVector ReservedRegs = TRI->getReservedRegs(MF);
-  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   unsigned MaxNumVGPRs = ST.getMaxNumVectorRegs(MF.getFunction()).first;
 
   // Try to use the highest available registers for now. Later after
   // vgpr-regalloc, they can be shifted to the lowest range.
   for (unsigned Reg = AMDGPU::VGPR0 + MaxNumVGPRs - 1;
-       WWMRegCandidates.size() < MaxNumVGPRsForWwmAllocation &&
+       WWMRegCandidates.size() < ST.getCLOpts().num_vgprs_for_wwm_alloc &&
        Reg >= AMDGPU::VGPR0;
        --Reg) {
     if (!ReservedRegs.test(Reg) &&
@@ -408,9 +404,9 @@ void SILowerSGPRSpills::assignWWMRegs(MachineFunction &MF,
 
   BitVector WwmRegMask(TRI->getNumRegs());
 
-  unsigned DesiredPoolSize =
-      std::min(static_cast<unsigned>(FuncInfo->getSGPRSpillVGPRs().size()),
-               static_cast<unsigned>(MaxNumVGPRsForWwmAllocation));
+  unsigned DesiredPoolSize = std::min(
+      static_cast<unsigned>(FuncInfo->getSGPRSpillVGPRs().size()),
+      MF.getSubtarget<GCNSubtarget>().getCLOpts().num_vgprs_for_wwm_alloc);
   unsigned SelectedPoolSize =
       std::min<unsigned>(DesiredPoolSize, WWMRegCandidates.size());
   // WWM register candidates are ordered high-to-low, so take the highest
@@ -619,9 +615,14 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
     if (UnusedLowSGPR && TRI->getHWRegIndex(UnusedLowSGPR) <
                              TRI->getHWRegIndex(FuncInfo->getSGPRForEXECCopy()))
       FuncInfo->setSGPRForEXECCopy(UnusedLowSGPR);
-  } else {
-    // No SGPR spills to virtual VGPR lanes and hence there won't be any WWM
-    // spills/copies. Reset the SGPR reserved for EXEC copy.
+  } else if (!ST.needsAsyncBarrierArriveReplayWorkaround() ||
+             none_of(MRI.def_instructions(AMDGPU::ASYNCcnt),
+                     [](const MachineInstr &MI) {
+                       return MI.getOpcode() ==
+                              AMDGPU::DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64;
+                     })) {
+    // Neither SGPR spills to virtual VGPR lanes nor the barrier workaround
+    // needs the reserved register for EXEC copy.
     FuncInfo->setSGPRForEXECCopy(AMDGPU::NoRegister);
   }
 

@@ -8,6 +8,7 @@
 #ifndef LLVM_CODEGEN_MACHINELATEINSTRSCLEANUP_H
 #define LLVM_CODEGEN_MACHINELATEINSTRSCLEANUP_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -15,9 +16,8 @@ namespace llvm {
 class MachineLateInstrsCleanupPass
     : public OptionalPassInfoMixin<MachineLateInstrsCleanupPass> {
 public:
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MachineFunction,
-      MachineFunctionAnalysisManager &MachineFunctionAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();

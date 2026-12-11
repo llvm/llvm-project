@@ -12,7 +12,7 @@
 
 // Update single element of the vector.
 // CHECK-NEXT: [[A:%.*]] = load i64, ptr [[AAddr]], align 8
-// CHECK-NEXT: [[Vy:%.*]] = getelementptr <3 x i64>, ptr [[VecAddr]], i32 0, i32 1
+// CHECK-NEXT: [[Vy:%.*]] = getelementptr i8, ptr [[VecAddr]], i32 8
 // CHECK-NEXT: store i64 [[A]], ptr [[Vy]], align 8
 
 // Return.
@@ -41,10 +41,10 @@ uint64_t3 Single(uint64_t3 vec, uint64_t a){
 
 // Update two elements of the vector from temporary vector.
 // CHECK-NEXT: [[TmpX:%.*]] = extractelement <2 x float> [[TmpVec1]], i32 0
-// CHECK-NEXT: [[VecZ:%.*]] = getelementptr <3 x float>, ptr [[VecAddr]], i32 0, i32 2
+// CHECK-NEXT: [[VecZ:%.*]] = getelementptr i8, ptr [[VecAddr]], i32 8
 // CHECK-NEXT: store float [[TmpX]], ptr [[VecZ]], align 4
 // CHECK-NEXT: [[TmpY:%.*]] = extractelement <2 x float> [[TmpVec1]], i32 1
-// CHECK-NEXT: [[VecY:%.*]] = getelementptr <3 x float>, ptr [[VecAddr]], i32 0, i32 1
+// CHECK-NEXT: [[VecY:%.*]] = getelementptr i8, ptr [[VecAddr]], i32 4
 // CHECK-NEXT: store float [[TmpY]], ptr [[VecY]], align 4
 
 // Return.
@@ -76,15 +76,15 @@ float3 Double(float3 vec, float a, float b) {
 
 // Update four elements of the vector via mixed up swizzle from the temporary vector.
 // CHECK-NEXT: [[TmpX:%.*]] = extractelement <4 x half> [[TmpVec3]], i32 0
-// CHECK-NEXT: [[VecZ:%.*]] = getelementptr <4 x half>, ptr [[VecAddr]], i32 0, i32 2
+// CHECK-NEXT: [[VecZ:%.*]] = getelementptr i8, ptr [[VecAddr]], i32 4
 // CHECK-NEXT: store half [[TmpX]], ptr [[VecZ]], align 2
 // CHECK-NEXT: [[TmpY:%.*]] = extractelement <4 x half> [[TmpVec3]], i32 1
-// CHECK-NEXT: [[VecW:%.*]] = getelementptr <4 x half>, ptr [[VecAddr]], i32 0, i32 3
+// CHECK-NEXT: [[VecW:%.*]] = getelementptr i8, ptr [[VecAddr]], i32 6
 // CHECK-NEXT: store half [[TmpY]], ptr [[VecW]], align 2
 // CHECK-NEXT: [[TmpZ:%.*]] = extractelement <4 x half> [[TmpVec3]], i32 2
 // CHECK-NEXT: store half [[TmpZ]], ptr [[VecAddr]], align 2
 // CHECK-NEXT: [[TmpW:%.*]] = extractelement <4 x half> [[TmpVec3]], i32 3
-// CHECK-NEXT: [[VecY:%.*]] = getelementptr <4 x half>, ptr [[VecAddr]], i32 0, i32 1
+// CHECK-NEXT: [[VecY:%.*]] = getelementptr i8, ptr [[VecAddr]], i32 2
 // CHECK-NEXT: store half [[TmpW]], ptr [[VecY]], align 2
 
 // Return.

@@ -1,7 +1,7 @@
 set(LLVM_OPTIONAL_SOURCES
   AllExtensions.cpp
   InlinerExtension.cpp
-  ShardingExtensions.cpp
+  ShardingInterfaceImpl.cpp
   )
 
 add_mlir_extension_library(MLIRFuncInlinerExtension
@@ -10,15 +10,18 @@ add_mlir_extension_library(MLIRFuncInlinerExtension
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/Func/Extensions
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRControlFlowDialect
   MLIRInferTypeOpInterface
   MLIRIR
   MLIRFuncDialect
   )
 
-add_mlir_extension_library(MLIRFuncShardingExtensions
-  ShardingExtensions.cpp
+add_mlir_extension_library(MLIRFuncShardingInterfaceImpl
+  ShardingInterfaceImpl.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/Func/Extensions
@@ -38,5 +41,5 @@ add_mlir_extension_library(MLIRFuncAllExtensions
 
   LINK_LIBS PUBLIC
   MLIRFuncInlinerExtension
-  MLIRFuncShardingExtensions
+  MLIRFuncShardingInterfaceImpl
   )

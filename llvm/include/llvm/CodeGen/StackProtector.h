@@ -28,7 +28,6 @@ namespace llvm {
 class BasicBlock;
 class Function;
 class Module;
-class TargetLoweringBase;
 class TargetMachine;
 
 class SSPLayoutInfo {
@@ -45,10 +44,6 @@ class SSPLayoutInfo {
   /// StackProtector analysis will update this map when determining if an
   /// AllocaInst triggers a stack protector.
   SSPLayoutMap Layout;
-
-  /// The minimum size of buffers that will receive stack smashing
-  /// protection when -fstack-protection is used.
-  unsigned SSPBufferSize = DefaultSSPBufferSize;
 
   bool RequireStackProtector = false;
 

@@ -104,7 +104,6 @@ class MemoryFile : public File {
 
   static int memory_close(File *f) {
     auto *mf = reinterpret_cast<MemoryFile *>(f);
-    File::remove_file(mf);
     if (mf->owns_storage)
       delete[] mf->storage;
     delete mf;

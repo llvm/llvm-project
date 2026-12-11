@@ -402,9 +402,7 @@ void HexagonVectorLoopCarriedReuse::findValueToReuse() {
                       << " can be reused\n");
 
     SmallVector<Instruction *, 4> PNUsers;
-    for (Use &U : PN->uses()) {
-      Instruction *User = cast<Instruction>(U.getUser());
-
+    for (Instruction *User : PN->users()) {
       if (User->getParent() != BB)
         continue;
       if (ReplacedInsts.count(User)) {
@@ -430,9 +428,7 @@ void HexagonVectorLoopCarriedReuse::findValueToReuse() {
     // rematerialized in OtherBB, we may find more such "fixup" opportunities
     // in this block. So, we'll start over again.
     for (Instruction *I : PNUsers) {
-      for (Use &U : BEInst->uses()) {
-        Instruction *BEUser = cast<Instruction>(U.getUser());
-
+      for (Instruction *BEUser : BEInst->users()) {
         if (BEUser->getParent() != BB)
           continue;
         if (!isEquivalentOperation(I, BEUser))

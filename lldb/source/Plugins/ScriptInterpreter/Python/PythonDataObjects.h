@@ -65,17 +65,41 @@ class PythonDictionary;
 class PythonInteger;
 class PythonException;
 
+/// Holds the GIL and keeps a Python interpreter current on the calling thread
+/// until it is destroyed.
 class GIL {
 public:
-  GIL() {
-    m_state = PyGILState_Ensure();
-    assert(!PyErr_Occurred());
-  }
-  ~GIL() { PyGILState_Release(m_state); }
+  /// Selects the sub-interpreter with this ID. Zero selects the main
+  /// interpreter if EnableSubInterpreters succeeded, and otherwise leaves the
+  /// choice to PyGILState_Ensure.
+  explicit GIL(int64_t id = 0);
+  ~GIL();
 
-protected:
-  PyGILState_STATE m_state;
+  GIL(const GIL &) = delete;
+  GIL &operator=(const GIL &) = delete;
+
+private:
+  PyGILState_STATE m_state = PyGILState_UNLOCKED;
+  /// The thread state created when PyGILState_Ensure would not have chosen the
+  /// selected interpreter. It is null otherwise.
+  PyThreadState *m_thread_state = nullptr;
+  PyThreadState *m_previous_thread_state = nullptr;
 };
+
+/// Enables sub-interpreters if the Python runtime can isolate them and
+/// returns true if it did. The caller must hold the GIL of the main
+/// interpreter.
+bool EnableSubInterpreters();
+
+/// Creates a sub-interpreter and returns its ID, after EnableSubInterpreters
+/// succeeded. The caller must hold the GIL and stays in its current
+/// interpreter.
+llvm::Expected<int64_t> CreateSubInterpreter();
+
+/// Returns the ID of the interpreter that is current on the calling thread, or
+/// zero for the main interpreter and any other that CreateSubInterpreter did
+/// not create. The caller must hold the GIL.
+int64_t GetCurrentSubInterpreter();
 
 enum class PyObjectType {
   Unknown,

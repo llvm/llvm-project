@@ -22,6 +22,15 @@
 #include "llvm/IR/DataLayout.h"
 #include "llvm/Target/TargetMachine.h"
 
+namespace llvm {
+// -loongarch-materialize-float-imm: the maximum number of instructions used to
+// materialize a floating-point immediate.
+enum class MaterializeFPImm { None = 0, Ins2 = 2, Ins3, Ins4, Ins5, Ins6 };
+} // namespace llvm
+
+#define OPTIONS_STRUCT_DECL
+#include "LoongArchOptions.inc"
+
 #define GET_SUBTARGETINFO_HEADER
 #include "LoongArchGenSubtargetInfo.inc"
 
@@ -29,6 +38,8 @@ namespace llvm {
 class StringRef;
 
 class LoongArchSubtarget : public LoongArchGenSubtargetInfo {
+  const LoongArchOptions &CLOpts;
+
   virtual void anchor();
 
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
@@ -50,6 +61,12 @@ class LoongArchSubtarget : public LoongArchGenSubtargetInfo {
   Align PrefFunctionAlignment;
   Align PrefLoopAlignment;
   unsigned MaxBytesForAlignment;
+
+  // Software prefetch settings for LoopDataPrefetch, set in
+  // initializeProperties. A PrefetchDistance of 0 disables the pass.
+  unsigned PrefetchDistance;
+  unsigned MinPrefetchStride;
+  unsigned MaxPrefetchIterationsAhead;
 
   /// Initializes using the passed in CPU and feature strings so that we can
   /// use initializer lists for subtarget initialization.
@@ -86,6 +103,10 @@ public:
 
   const SelectionDAGTargetInfo *getSelectionDAGInfo() const override;
 
+  void mirFileLoaded(MachineFunction &MF) const override;
+
+  const LoongArchOptions &getCLOpts() const { return CLOpts; }
+
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
   bool GETTER() const { return ATTRIBUTE; }
 #include "LoongArchGenSubtargetInfo.inc"
@@ -103,6 +124,17 @@ public:
   Align getPrefLoopAlignment() const { return PrefLoopAlignment; }
   unsigned getMaxBytesForAlignment() const { return MaxBytesForAlignment; }
   unsigned getMaxInterleaveFactor() const { return MaxInterleaveFactor; }
+  unsigned getPrefetchDistance() const override { return PrefetchDistance; }
+  unsigned getMinPrefetchStride(unsigned NumMemAccesses,
+                                unsigned NumStridedMemAccesses,
+                                unsigned NumPrefetches,
+                                bool HasCall) const override {
+    return MinPrefetchStride;
+  }
+  unsigned getMaxPrefetchIterationsAhead() const override {
+    return MaxPrefetchIterationsAhead;
+  }
+  bool enableWritePrefetching() const override { return true; }
   bool enableMachineScheduler() const override { return true; }
   bool useAA() const override;
 };

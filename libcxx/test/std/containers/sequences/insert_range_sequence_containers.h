@@ -401,8 +401,12 @@ constexpr void test_sequence_insert_range(Validate validate) {
   using D      = typename Container::difference_type;
   auto get_pos = [](auto& c, auto& test_case) { return std::ranges::next(c.begin(), static_cast<D>(test_case.index)); };
 
-  auto test = [&](auto& test_case) {
+  auto test_with = [&](auto& test_case, bool reserve) {
     Container c(test_case.initial.begin(), test_case.initial.end());
+    if constexpr (requires { c.reserve(c.size()); }) {
+      if (reserve)
+        c.reserve(c.size() + test_case.input.size());
+    }
     auto in  = wrap_input<Iter, Sent>(test_case.input);
     auto pos = get_pos(c, test_case);
 
@@ -410,6 +414,18 @@ constexpr void test_sequence_insert_range(Validate validate) {
     assert(result == get_pos(c, test_case));
     validate(c);
     return std::ranges::equal(c, test_case.expected);
+  };
+
+  // Test containers that support it with and without reserving, which exercises
+  // the non-reallocating code path.
+  auto test = [&](auto& test_case) {
+    if (!test_with(test_case, /*reserve=*/false))
+      return false;
+
+    if constexpr (requires(Container& c) { c.reserve(c.size()); })
+      return test_with(test_case, /*reserve=*/true);
+
+    return true;
   };
 
   { // Empty container.

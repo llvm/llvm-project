@@ -40,6 +40,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/TargetSelect.h"
@@ -443,12 +444,19 @@ static void runBenchmarkConfigurations(
 
     Benchmark &Result = AllResults.front();
 
-    // If any of our measurements failed, pretend they all have failed.
-    if (AllResults.size() > 1 &&
-        any_of(AllResults, [](const Benchmark &R) {
+    // If any of our measurements failed, pretend they all have failed, and
+    // report the first error. Clearing only the first result would leave the
+    // aggregator with results of different sizes when the first one failed
+    // (an assertion), or no measurement and no error when a later one did.
+    if (AllResults.size() > 1 && any_of(AllResults, [](const Benchmark &R) {
           return R.Measurements.empty();
-        }))
-      Result.Measurements.clear();
+        })) {
+      for (Benchmark &R : AllResults) {
+        if (Result.Error.empty() && !R.Error.empty())
+          Result.Error = R.Error;
+        R.Measurements.clear();
+      }
+    }
 
     std::unique_ptr<ResultAggregator> ResultAgg =
         ResultAggregator::CreateAggregator(RepetitionMode);
@@ -464,7 +472,7 @@ static void runBenchmarkConfigurations(
   }
 }
 
-void benchmarkMain() {
+void benchmarkMain(const cl::LibraryOptionsContext &LibraryOptions) {
   if (BenchmarkPhaseSelector == BenchmarkPhaseSelectorE::Measure &&
       !UseDummyPerfCounters) {
 #ifndef HAVE_LIBPFM
@@ -486,8 +494,8 @@ void benchmarkMain() {
   LLVMInitialize##TargetName##Disassembler();
 #include "llvm/Config/TargetExegesis.def"
 
-  const LLVMState State = ExitOnErr(
-      LLVMState::Create(TripleName, MCPU, MAttr, UseDummyPerfCounters));
+  const LLVMState State = ExitOnErr(LLVMState::create(
+      LibraryOptions, TripleName, MCPU, MAttr, UseDummyPerfCounters));
 
   // Preliminary check to ensure features needed for requested
   // benchmark mode are present on target CPU and/or OS.
@@ -621,7 +629,7 @@ static void filterPoints(MutableArrayRef<Benchmark> Points,
   }
 }
 
-static void analysisMain() {
+static void analysisMain(const cl::LibraryOptionsContext &LibraryOptions) {
   ExitOnErr.setBanner("llvm-exegesis: ");
   if (BenchmarkFile.empty())
     ExitWithError("--benchmarks-file must be set");
@@ -666,8 +674,8 @@ static void analysisMain() {
          << TripleAndCpu.CpuName << "'\n";
 
   // Read benchmarks.
-  const LLVMState State = ExitOnErr(
-      LLVMState::Create(TripleAndCpu.LLVMTriple, TripleAndCpu.CpuName));
+  const LLVMState State = ExitOnErr(LLVMState::create(
+      LibraryOptions, TripleAndCpu.LLVMTriple, TripleAndCpu.CpuName));
   std::vector<Benchmark> Points = ExitOnFileError(
       BenchmarkFile, Benchmark::readYamls(State, *MemoryBuffer));
 
@@ -719,7 +727,8 @@ int main(int Argc, char **Argv) {
   cl::HideUnrelatedOptions({&exegesis::Options, &exegesis::BenchmarkOptions,
                             &exegesis::AnalysisOptions});
 
-  cl::ParseCommandLineOptions(Argc, Argv,
+  cl::LibraryOptionsContext LibraryOptions;
+  cl::parseCommandLineOptions(LibraryOptions, ArrayRef(Argv, Argc),
                               "llvm host machine instruction characteristics "
                               "measurment and analysis.\n");
 
@@ -730,9 +739,9 @@ int main(int Argc, char **Argv) {
   });
 
   if (exegesis::BenchmarkMode == exegesis::Benchmark::Unknown) {
-    exegesis::analysisMain();
+    exegesis::analysisMain(LibraryOptions);
   } else {
-    exegesis::benchmarkMain();
+    exegesis::benchmarkMain(LibraryOptions);
   }
   return EXIT_SUCCESS;
 }

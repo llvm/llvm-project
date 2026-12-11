@@ -20,10 +20,20 @@
 
 namespace llvm {
 
-/// Notify basic blocks when an instruction is inserted.
-template <typename ParentClass>
-inline void invalidateParentIListOrdering(ParentClass *Parent) {}
-template <> void invalidateParentIListOrdering(BasicBlock *BB);
+template <typename ValueSubClass, typename... Args>
+void SymbolTableListTraits<ValueSubClass, Args...>::nodeInserted(
+    ValueSubClass &) {}
+template <typename ValueSubClass, typename... Args>
+void SymbolTableListTraits<ValueSubClass, Args...>::nodesTransferred(
+    ItemParentClass *, iterator, iterator) {}
+// Invalidate the instruction ordering and assign instruction numbers.
+using InstructionListTraits =
+    SymbolTableListTraits<Instruction, ilist_iterator_bits<true>,
+                          ilist_parent<BasicBlock>>;
+template <> void InstructionListTraits::nodeInserted(Instruction &I);
+template <>
+void InstructionListTraits::nodesTransferred(BasicBlock *OldOwner,
+                                             iterator First, iterator Last);
 
 /// setSymTabObject - This is called when (f.e.) the parent of a basic block
 /// changes.  This requires us to remove all the instruction symtab entries from
@@ -69,7 +79,7 @@ void SymbolTableListTraits<ValueSubClass, Args...>::addNodeToList(
   assert(!V->getParent() && "Value already in a container!!");
   ItemParentClass *Owner = getListOwner();
   V->setParent(Owner);
-  invalidateParentIListOrdering(Owner);
+  nodeInserted(*V);
   if (V->hasName())
     if (ValueSymbolTable *ST = getSymTab(Owner))
       ST->reinsertValue(V);
@@ -87,13 +97,11 @@ void SymbolTableListTraits<ValueSubClass, Args...>::removeNodeFromList(
 template <typename ValueSubClass, typename... Args>
 void SymbolTableListTraits<ValueSubClass, Args...>::transferNodesFromList(
     SymbolTableListTraits &L2, iterator first, iterator last) {
-  // Transfering nodes, even within the same BB, invalidates the ordering. The
-  // list that we removed the nodes from still has a valid ordering.
   ItemParentClass *NewIP = getListOwner();
-  invalidateParentIListOrdering(NewIP);
+  ItemParentClass *OldIP = L2.getListOwner();
+  nodesTransferred(OldIP, first, last);
 
   // Nothing else needs to be done if we're reording nodes within the same list.
-  ItemParentClass *OldIP = L2.getListOwner();
   if (NewIP == OldIP)
     return;
 

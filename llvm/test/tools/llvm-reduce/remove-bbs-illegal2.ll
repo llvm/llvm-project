@@ -1,4 +1,9 @@
-; RUN: llvm-reduce --delta-passes=basic-blocks --test %python --test-arg %p/Inputs/remove-bbs.py -abort-on-invalid-reduction %s -o %t
+; RUN: llvm-reduce --delta-passes=basic-blocks --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file -abort-on-invalid-reduction %s -o %t
+
+; INTERESTING: interesting0:
+; INTERESTING: interesting1:
+; INTERESTING: interesting3:
+; INTERESTING: interesting4:
 
 declare void @0()
 

@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -23,10 +24,7 @@
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
-class AsmPrinter;
 class FunctionPass;
-class MCInst;
-class MachineInstr;
 class PassRegistry;
 class SparcTargetMachine;
 
@@ -50,27 +48,6 @@ public:
 };
 
 FunctionPass *createSparcDelaySlotFillerLegacyPass();
-
-class SparcInsertNOPLoadPass
-    : public RequiredPassInfoMixin<SparcInsertNOPLoadPass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
-
-class SparcDetectRoundChangePass
-    : public RequiredPassInfoMixin<SparcDetectRoundChangePass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
-
-class SparcFixAllFDIVSQRTPass
-    : public RequiredPassInfoMixin<SparcFixAllFDIVSQRTPass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
 
 class SparcErrataWorkaroundPass
     : public RequiredPassInfoMixin<SparcErrataWorkaroundPass> {

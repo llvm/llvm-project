@@ -1,0 +1,5 @@
+# RUN: llvm-mc %s -triple=mips64el-unknown-linux -disassemble -mcpu=r5900 | FileCheck %s
+
+# The R5900 sqrt.s has its operand in the ft field and fs = 0.
+0x84 0x01 0x07 0x46 # CHECK: sqrt.s $f6, $f7
+0x04 0x00 0x1f 0x46 # CHECK: sqrt.s $f0, $f31

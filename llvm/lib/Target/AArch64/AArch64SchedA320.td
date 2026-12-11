@@ -23,6 +23,8 @@ def CortexA320Model : SchedMachineModel {
   let CompleteModel = 0;      // Covers instructions applicable to Cortex-A320.
 
   let FullInstRWOverlapCheck = 0;
+  // FIXME: Remove when all errors have been fixed.
+  let WarnRedundantInstRW = 0;
 }
 
 
@@ -135,7 +137,8 @@ def CortexA320WriteVLD8 : SchedWriteRes<[CortexA320UnitLdSt]> { let Latency = 6;
 
 def CortexA320WriteLDP1 : SchedWriteRes<[CortexA320UnitLdSt]> { let Latency = 4; }
 def CortexA320WriteLDP2 : SchedWriteRes<[CortexA320UnitLdSt]> { let Latency = 4; }
-def CortexA320WriteLDP4 : SchedWriteRes<[CortexA320UnitLdSt]> { let Latency = 4; }
+
+def CortexA320WriteLDRFP: SchedWriteRes<[CortexA320UnitLdSt]> { let Latency = 5; }
 
 // Pre/Post Indexing - Performed as part of address generation
 def : WriteRes<WriteAdr, []> { let Latency = 0; }
@@ -269,13 +272,15 @@ def : InstRW<[CortexA320Write<5, CortexA320UnitPAC>], (instrs XPACD, XPACI, XPAC
 // Miscellaneous
 //---
 def : InstRW<[CortexA320WriteVLD1SI,CortexA320WriteLDP1], (instregex "LDPS?Wi")>;
-def : InstRW<[CortexA320WriteVLD1,CortexA320WriteLDP1], (instregex "LDPSi")>;
-def : InstRW<[CortexA320WriteVLD1,CortexA320WriteLDP2], (instregex "LDP(X|D)i")>;
-def : InstRW<[CortexA320WriteVLD1,CortexA320WriteLDP4], (instregex "LDPQi")>;
+def : InstRW<[CortexA320WriteVLD1, CortexA320WriteLDP2], (instregex "LDPXi")>;
+def : InstRW<[CortexA320WriteLDRFP], (instregex "LDP(S|D)i")>;
+def : InstRW<[CortexA320WriteLDRFP, CortexA320WriteLDRFP], (instregex "LDPQi")>;
+def : InstRW<[CortexA320WriteLDRFP], (instregex "^LDU?R[BHSDQ](l|ui|i|roX)$")>;
 def : InstRW<[WriteAdr, CortexA320WriteVLD1SI,CortexA320WriteLDP1], (instregex "LDPS?W(pre|post)")>;
-def : InstRW<[WriteAdr, CortexA320WriteVLD1,CortexA320WriteLDP1], (instregex "LDPS(pre|post)")>;
-def : InstRW<[WriteAdr, CortexA320WriteVLD1,CortexA320WriteLDP2], (instregex "LDP(X|D)(pre|post)")>;
-def : InstRW<[WriteAdr, CortexA320WriteVLD1,CortexA320WriteLDP4], (instregex "LDPQ(pre|post)")>;
+def : InstRW<[WriteAdr, CortexA320WriteVLD1,CortexA320WriteLDP2], (instregex "LDPX(pre|post)")>;
+def : InstRW<[WriteAdr, CortexA320WriteLDRFP], (instregex "LDP(S|D)(pre|post)")>;
+def : InstRW<[WriteAdr, CortexA320WriteLDRFP, CortexA320WriteLDRFP], (instregex "LDPQ(pre|post)")>;
+def : InstRW<[WriteAdr, CortexA320WriteLDRFP], (instregex "^LDR[BHSDQ](pre|post)$")>;
 def : InstRW<[WriteI], (instrs COPY)>;
 //---
 // Vector Loads - 128-bit per cycle

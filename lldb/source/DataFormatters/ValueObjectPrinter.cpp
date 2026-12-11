@@ -183,12 +183,10 @@ void ValueObjectPrinter::SetupMostSpecializedValue() {
          "SetupMostSpecialized value must compute a valid ValueObject");
 }
 
-const char *ValueObjectPrinter::GetRootNameForDisplay() {
-  const char *root_valobj_name =
-      m_options.m_root_valobj_name.empty()
-          ? GetMostSpecializedValue().GetName().AsCString(nullptr)
-          : m_options.m_root_valobj_name.c_str();
-  return root_valobj_name ? root_valobj_name : "";
+llvm::StringRef ValueObjectPrinter::GetRootNameForDisplay() {
+  if (!m_options.m_root_valobj_name.empty())
+    return m_options.m_root_valobj_name;
+  return GetMostSpecializedValue().GetName();
 }
 
 bool ValueObjectPrinter::ShouldPrintValueObject() {
@@ -794,7 +792,7 @@ bool ValueObjectPrinter::PrintChildrenOneLiner(bool hide_names) {
           m_stream->PutCString(", ");
         did_print_children = true;
         if (!hide_names) {
-          llvm::StringRef name = child_sp.get()->GetName().GetStringRef();
+          llvm::StringRef name = child_sp->GetName();
           if (!name.empty()) {
             m_stream->PutCString(name);
             m_stream->PutCString(" = ");

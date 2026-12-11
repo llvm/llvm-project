@@ -438,6 +438,8 @@ private:
   void prepareLazyUpdates();
   /// Apply lazy update if the update is touched during the writing process.
   void getLazyUpdates(const Decl *D);
+  /// Preserve lazy updates for subobject destructors implicitly invoked by DD.
+  void preserveSubobjectDestructors(const CXXDestructorDecl *DD);
 
   /// Mapping from decl templates and its new specialization in the
   /// current TU.

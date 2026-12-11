@@ -1,5 +1,5 @@
-// RUN: mlir-opt %s -acc-compute-lowering | FileCheck %s
-// RUN: mlir-opt %s -acc-compute-lowering --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s --check-prefix=REMARK
+// RUN: mlir-opt %s --pass-pipeline='builtin.module(func.func(acc-compute-lowering))' | FileCheck %s
+// RUN: mlir-opt %s --pass-pipeline='builtin.module(func.func(acc-compute-lowering))' --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s --check-prefix=REMARK
 
 // CHECK-LABEL: func.func @parallel_gang_loop
 func.func @parallel_gang_loop(%buf: memref<1xi32>) {
@@ -15,6 +15,7 @@ func.func @parallel_gang_loop(%buf: memref<1xi32>) {
   // CHECK: acc.compute_region launch(
   // CHECK: scf.parallel
   // CHECK: acc.par_dims = #acc<par_dims[block_x]>
+  // CHECK: } <{origin = "acc.parallel"}>
   acc.parallel num_gangs({%c10_i32 : i32}) dataOperands(%dev : memref<1xi32>) {
     acc.loop gang control(%arg0 : i32) = (%c1_i32 : i32) to (%c100_i32 : i32) step (%c1_i32 : i32) {
       memref.store %arg0, %dev[%c0] : memref<1xi32>
@@ -69,6 +70,7 @@ func.func @serial_loop(%buf: memref<4xi32>) {
   // CHECK: acc.compute_region launch(
   // CHECK: scf.for
   // CHECK: acc.par_dims = #acc<par_dims[sequential]>
+  // CHECK: } <{origin = "acc.serial"}>
   acc.serial dataOperands(%dev : memref<4xi32>) {
     acc.loop control(%i : index) = (%c0 : index) to (%c4 : index) step (%c1 : index) {
       %vi = arith.index_cast %i : index to i32
@@ -95,6 +97,7 @@ func.func @kernels_loop(%buf: memref<8xi32>) {
   // CHECK-NOT: acc.par_width
   // CHECK: acc.compute_region
   // CHECK: scf.parallel
+  // CHECK: } <{origin = "acc.kernels", par_mapping = #acc.par_mapping<descriptive>}>
   acc.kernels dataOperands(%dev : memref<8xi32>) {
     acc.loop control(%i : index) = (%c0 : index) to (%c8 : index) step (%c1 : index) {
       %vi = arith.index_cast %i : index to i32

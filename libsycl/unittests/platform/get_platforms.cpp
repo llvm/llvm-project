@@ -156,7 +156,7 @@ TEST_F(PlatformDriverIdTest, CreatesPlatformForEachDriverId) {
   EXPECT_CALL(Helper.Mock.get(), olCreateContext(_, _, _))
       .Times(2)
       .WillRepeatedly([this](size_t NumDevices,
-                             ol_device_handle_t *ContextDevices,
+                             const ol_device_handle_t *ContextDevices,
                              ol_context_handle_t *Context) -> ol_result_t {
         EXPECT_GT(NumDevices, 0u);
         if (NumDevices == 0)

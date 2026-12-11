@@ -14,22 +14,31 @@
 
 ! With -last-words the pass intercepts the code generation and prints
 ! "CodeGen Bye" instead.
-! RUN: %flang_fc1 -S %s -o - %loadbye -mllvm -last-words \
+! RUN: %flang_fc1 -S %s -o - %loadbye -fpass-plugin-arg=Bye,-last-words \
 ! RUN: | FileCheck %s --check-prefix=CHECK-ACTIVE
+
+! With split DWARF output to a separate file, the pass receives the .dwo stream
+! and writes to it as well.
+! RUN: %flang_fc1 -S %s -o - %loadbye -fpass-plugin-arg=Bye,-last-words \
+! RUN: -debug-info-kind=standalone -split-dwarf-file %t.dwo \
+! RUN: -split-dwarf-output %t.dwo | FileCheck %s --check-prefix=CHECK-ACTIVE
+! RUN: FileCheck %s --check-prefix=CHECK-DWO < %t.dwo
 
 ! When emitting LLVM IR, no back-end is executed and therefore no
 ! pre-codegen hook of LLVM pass plugins are executed.
-! RUN: %flang_fc1 -emit-llvm %s -o - %loadbye -mllvm -last-words \
+! RUN: %flang_fc1 -emit-llvm %s -o - %loadbye -fpass-plugin-arg=Bye,-last-words \
 ! RUN: 2>&1 | FileCheck %s --check-prefix=CHECK-LLVM
 
 ! Bye fails and reports an error when an object file should be emitted.
 ! (Note that this is specific for Bye; other plugins can support this.)
-! RUN: not %flang_fc1 -emit-obj %s -o - %loadbye -mllvm -last-words \
+! RUN: not %flang_fc1 -emit-obj %s -o - %loadbye -fpass-plugin-arg=Bye,-last-words \
 ! RUN: 2>&1 | FileCheck %s --check-prefix=CHECK-ERR
 
 ! CHECK-INACTIVE-NOT: Bye
 ! CHECK-INACTIVE: empty_:
 ! CHECK-ACTIVE: CodeGen Bye
+! CHECK-ACTIVE-NOT: DwoGen
+! CHECK-DWO: DwoGen Bye
 ! CHECK-LLVM-NOT: Bye
 ! CHECK-LLVM: define{{.*}} void @empty_
 ! CHECK-ERR: error: last words unsupported for binary output

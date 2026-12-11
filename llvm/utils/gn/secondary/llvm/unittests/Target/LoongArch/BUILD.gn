@@ -6,6 +6,10 @@ unittest("LoongArchTests") {
     "//llvm/lib/Support",
     "//llvm/lib/Target",
     "//llvm/lib/Target/LoongArch:LLVMLoongArchCodeGen",
+
+    # InstSizes.cpp includes LoongArchSubtarget.h, which includes the generated
+    # file LoongArchOptions.inc.
+    "//llvm/lib/Target/LoongArch:LoongArchOptions",
     "//llvm/lib/Target/LoongArch/MCTargetDesc",
     "//llvm/lib/Target/LoongArch/TargetInfo",
   ]

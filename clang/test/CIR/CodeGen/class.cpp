@@ -59,10 +59,10 @@ int use(Derived *d) { return d->b; }
 // CIR:  %[[D_B:.*]] = cir.load align(4) %[[D_B_ADDR]]
 
 // LLVM: define{{.*}} i32 @_Z3useP7Derived
-// LLVM:   getelementptr inbounds nuw %class.Derived, ptr %{{.*}}, i32 0, i32 1
+// LLVM:   getelementptr inbounds nuw i8, ptr %{{.*}}, i64 4
 
 // OGCG: define{{.*}} i32 @_Z3useP7Derived
-// OGCG:   getelementptr inbounds nuw %class.Derived, ptr %{{.*}}, i32 0, i32 1
+// OGCG:   getelementptr inbounds nuw i8, ptr %{{.*}}, i64 4
 
 int use_base() {
   Derived d;
@@ -77,11 +77,11 @@ int use_base() {
 
 // LLVM: define{{.*}} i32 @_Z8use_basev
 // LLVM:   %[[D:.*]] = alloca %class.Derived
-// LLVM:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw %class.Base, ptr %[[D]], i32 0, i32 0
+// LLVM:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[D]], i64 0
 
 // OGCG: define{{.*}} i32 @_Z8use_basev
 // OGCG:   %[[D:.*]] = alloca %class.Derived
-// OGCG:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw %class.Base, ptr %[[D]], i32 0, i32 0
+// OGCG:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[D]], i64 0
 
 int use_base_via_pointer(Derived *d) {
   return d->a;
@@ -96,10 +96,10 @@ int use_base_via_pointer(Derived *d) {
 // CIR:   %[[D_A:.*]] = cir.load align(4) %[[D_A_ADDR]]
 
 // LLVM: define{{.*}} i32 @_Z20use_base_via_pointerP7Derived
-// LLVM:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw %class.Base, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 
 // OGCG: define{{.*}} i32 @_Z20use_base_via_pointerP7Derived
-// OGCG:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw %class.Base, ptr %{{.*}}, i32 0, i32 0
+// OGCG:   %[[D_A_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 
 struct EmptyDerived : Base {};
 struct EmptyDerived2 : EmptyDerived {};
@@ -151,11 +151,11 @@ void fam_1() {
 
 // LLVM: define{{.*}}@_Z5fam_1v
 // LLVM: %[[A:.*]] = alloca %struct.JustFam, align 4
-// LLVM: getelementptr inbounds nuw %struct.JustFam, ptr %[[A]], i32 0, i32 0
+// LLVM: getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 
 // OGCG: define{{.*}}@_Z5fam_1v
 // OGCG: %[[A:.*]] = alloca %struct.JustFam, align 4
-// OGCG: getelementptr inbounds nuw %struct.JustFam, ptr %[[A]], i32 0, i32 0
+// OGCG: getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 
 void fam_2() {
   JustFam a = JustFam();
@@ -168,11 +168,11 @@ void fam_2() {
 
 // LLVM: define{{.*}}@_Z5fam_2v
 // LLVM: %[[A:.*]] = alloca %struct.JustFam, align 4
-// LLVM: getelementptr inbounds nuw %struct.JustFam, ptr %[[A]], i32 0, i32 0
+// LLVM: getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 
 // OGCG: define{{.*}}@_Z5fam_2v
 // OGCG: %[[A:.*]] = alloca %struct.JustFam, align 4
-// OGCG: getelementptr inbounds nuw %struct.JustFam, ptr %[[A]], i32 0, i32 0
+// OGCG: getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 
 void fam_3() {
   JustFam *a = new JustFam();
@@ -192,11 +192,11 @@ void fam_3() {
 // LLVM: %[[NEW:.*]] = call noalias noundef nonnull ptr @_Znwm(i64 noundef 0)
 // LLVM: store ptr %[[NEW]], ptr %[[A]], align 8
 // LLVM: %[[LOAD_A:.*]] = load ptr, ptr %[[A]], align 8
-// LLVM: getelementptr inbounds nuw %struct.JustFam, ptr %[[LOAD_A]], i32 0, i32 0
+// LLVM: getelementptr inbounds nuw i8, ptr %[[LOAD_A]], i64 0
 
 // OGCG: define{{.*}}@_Z5fam_3v
 // OGCG: %[[A:.*]] = alloca ptr, align 8
 // OGCG: %[[NEW:.*]] = call noalias noundef nonnull ptr @_Znwm(i64 noundef 0)
 // OGCG: store ptr %[[NEW]], ptr %[[A]], align 8
 // OGCG: %[[LOAD_A:.*]] = load ptr, ptr %[[A]], align 8
-// OGCG: getelementptr inbounds nuw %struct.JustFam, ptr %[[LOAD_A]], i32 0, i32 0
+// OGCG: getelementptr inbounds nuw i8, ptr %[[LOAD_A]], i64 0

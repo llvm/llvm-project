@@ -10,4 +10,5 @@ class __declspec(dllexport) A {
   int field_;
 };
 
-// CHECK: %class.A = type { ptr, i32 }
+// CHECK: define {{.*}} @"??4A@@AEAAHV0@@Z"(ptr noundef nonnull align 8 dereferenceable(16) %this
+// CHECK: %field_ = getelementptr inbounds nuw i8, ptr %this1, i64 8

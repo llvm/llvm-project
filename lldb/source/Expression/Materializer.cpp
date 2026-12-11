@@ -101,7 +101,7 @@ public:
     m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
         map.GetBestExecutionContextScope(),
         m_persistent_variable_sp->GetCompilerType(),
-        m_persistent_variable_sp->GetName(), mem, eAddressTypeLoad,
+        m_persistent_variable_sp->GetName().GetString(), mem, eAddressTypeLoad,
         map.GetAddressByteSize());
 
     if (used_policy == IRMemoryMap::eAllocationPolicyMirror) {
@@ -253,7 +253,8 @@ public:
         m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
             map.GetBestExecutionContextScope(),
             m_persistent_variable_sp->GetCompilerType(),
-            m_persistent_variable_sp->GetName(), location, eAddressTypeLoad,
+            m_persistent_variable_sp->GetName().GetString(), location,
+            eAddressTypeLoad,
             llvm::expectedToOptional(m_persistent_variable_sp->GetByteSize())
                 .value_or(0));
 
@@ -501,6 +502,18 @@ public:
         Status write_error;
         map.WritePointerToMemory(load_addr, addr_of_valobj, write_error);
 
+        if (!write_error.Success()) {
+          err = Status::FromErrorStringWithFormatv(
+              "couldn't write the address of variable {0} to memory: {1}",
+              GetName(), write_error.AsCString());
+          return;
+        }
+      } else if (valobj_sp->HasNoStorage()) {
+        // Without a location, a variable whose type occupies no memory has no
+        // data to copy into a temporary region. A null pointer serves as its
+        // address, because the expression never accesses any of its bytes.
+        Status write_error;
+        map.WritePointerToMemory(load_addr, 0, write_error);
         if (!write_error.Success()) {
           err = Status::FromErrorStringWithFormatv(
               "couldn't write the address of variable {0} to memory: {1}",
@@ -1070,9 +1083,9 @@ public:
                        !(address >= frame_bottom && address < frame_top);
 
     if (can_persist && m_keep_in_memory) {
-      ret->m_live_sp = ValueObjectConstResult::Create(exe_scope, m_type, name,
-                                                      address, eAddressTypeLoad,
-                                                      map.GetAddressByteSize());
+      ret->m_live_sp = ValueObjectConstResult::Create(
+          exe_scope, m_type, name.GetString(), address, eAddressTypeLoad,
+          map.GetAddressByteSize());
     }
 
     ret->ValueUpdated();

@@ -205,6 +205,16 @@ TEST(ConstraintSolverTest, IsConditionImpliedOverflow) {
   EXPECT_TRUE(isConditionImplied(CS, {Limit - 1, Limit - 2, Limit - 3}));
 }
 
+TEST(ConstraintSolverTest, EliminateUsingFMSkipsInt64MinPair) {
+  int64_t Min = std::numeric_limits<int64_t>::min();
+  ConstraintSystem CS;
+  // 0 >= x + INT64_MIN * y
+  CS.addRow(toRow({0, 1, Min}), 2);
+  // 0 >= x + y
+  CS.addRow(toRow({0, 1, 1}), 2);
+  EXPECT_TRUE(CS.mayHaveSolution());
+}
+
 TEST(ConstraintSolverTest, NormalizeByGCD) {
   // Normalize the row for dense coefficient vector R and convert it back.
   auto Normalize = [](ArrayRef<int64_t> R) {

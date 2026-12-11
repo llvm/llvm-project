@@ -81,30 +81,48 @@ mlir::LogicalResult IsContiguousBoxCoversion::matchAndRewrite(
     auto boxType = mlir::cast<fir::BaseBoxType>(box.getType());
     unsigned rank = fir::getBoxRank(boxType);
 
-    // If rank is one, or 'innermost' attribute is set and
-    // it is not a scalar, then generate a simple comparison
-    // for the leading dimension: (stride == elem_size || extent == 0).
+    // For an array of known rank, check the leading dimensions the same way
+    // as the runtime does: all of them, or only the first one for
+    // 'innermost'. Each of these dimensions whose extent is not one must have
+    // a byte stride equal to the element size times the preceding extents.
+    // The strides do not matter if one of these extents or the element size
+    // is zero.
     //
     // The scalar cases are supposed to be optimized by the canonicalization.
-    if (rank == 1 || (op.getInnermost() && rank > 0)) {
+    if (rank > 0) {
+      unsigned leadingDims = op.getInnermost() ? 1 : rank;
       mlir::Type idxTy = builder.getIndexType();
-      auto eleSize = fir::BoxEleSizeOp::create(builder, loc, idxTy, box);
-      mlir::Value zero = fir::factory::createZeroValue(builder, loc, idxTy);
-      auto dimInfo =
-          fir::BoxDimsOp::create(builder, loc, idxTy, idxTy, idxTy, box, zero);
-      mlir::Value stride = dimInfo.getByteStride();
-      mlir::Value pred1 = mlir::arith::CmpIOp::create(
-          builder, loc, mlir::arith::CmpIPredicate::eq, eleSize, stride);
-      mlir::Value extent = dimInfo.getExtent();
-      mlir::Value pred2 = mlir::arith::CmpIOp::create(
-          builder, loc, mlir::arith::CmpIPredicate::eq, extent, zero);
-      mlir::Value result =
-          mlir::arith::OrIOp::create(builder, loc, pred1, pred2);
+      mlir::Value bytes = fir::BoxEleSizeOp::create(builder, loc, idxTy, box);
+      mlir::Value zero = builder.createIntegerConstant(loc, idxTy, 0);
+      mlir::Value one = builder.createIntegerConstant(loc, idxTy, 1);
+      mlir::Value stridesAreContiguous;
+      for (unsigned dim = 0; dim < leadingDims; ++dim) {
+        mlir::Value dimIndex = builder.createIntegerConstant(loc, idxTy, dim);
+        auto dimInfo = fir::BoxDimsOp::create(builder, loc, idxTy, idxTy, idxTy,
+                                              box, dimIndex);
+        mlir::Value extent = dimInfo.getExtent();
+        mlir::Value strideMatches = mlir::arith::CmpIOp::create(
+            builder, loc, mlir::arith::CmpIPredicate::eq,
+            dimInfo.getByteStride(), bytes);
+        mlir::Value unitExtent = mlir::arith::CmpIOp::create(
+            builder, loc, mlir::arith::CmpIPredicate::eq, extent, one);
+        mlir::Value dimIsContiguous =
+            mlir::arith::OrIOp::create(builder, loc, strideMatches, unitExtent);
+        stridesAreContiguous =
+            stridesAreContiguous
+                ? mlir::arith::AndIOp::create(
+                      builder, loc, stridesAreContiguous, dimIsContiguous)
+                : dimIsContiguous;
+        bytes = mlir::arith::MulIOp::create(builder, loc, bytes, extent);
+      }
+      mlir::Value noBytes = mlir::arith::CmpIOp::create(
+          builder, loc, mlir::arith::CmpIPredicate::eq, bytes, zero);
+      mlir::Value result = mlir::arith::OrIOp::create(
+          builder, loc, stridesAreContiguous, noBytes);
       result = builder.createConvert(loc, op.getType(), result);
       rewriter.replaceOp(op, result);
       return mlir::success();
     }
-    // TODO: support arrays with multiple dimensions.
   }
 
   // Generate Fortran runtime call.
