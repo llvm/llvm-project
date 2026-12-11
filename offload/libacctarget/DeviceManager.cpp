@@ -321,10 +321,6 @@ llvm::Expected<DeviceTy &> DeviceManagerTy::getDevice(acc_device_t DeviceType,
   return PM->getDevice(Map[DeviceNum]);
 }
 
-llvm::Expected<DeviceTy &> DeviceManagerTy::getDevice() {
-  return getDevice(acc_device_none);
-}
-
 DeviceTy &DeviceManagerTy::getDeviceOrAbort(acc_device_t DeviceType) {
   llvm::Expected<DeviceTy &> DeviceOrErr = getDevice(DeviceType);
   if (!DeviceOrErr)
