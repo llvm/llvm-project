@@ -3628,7 +3628,9 @@ private:
 /// the element size S of SOURCE is a multiple of the element size M of MOLD.
 /// Element j of the result is made of the bytes [k*M, (k+1)*M) of element
 /// i+1 of SOURCE in array element order, where i and k are the quotient
-/// and the remainder of (j-1) divided by S/M.
+/// and the remainder of (j-1) divided by S/M. When S > M and SOURCE is
+/// contiguous, element j is instead read from SOURCE storage viewed as an
+/// array of MOLD elements.
 /// Trivial elements are computed by a scalar hlfir.transfer, and character
 /// elements are views of SOURCE storage.
 class TransferArrayAsElementalConversion
@@ -3693,12 +3695,33 @@ public:
     llvm::SmallVector<mlir::Value, 1> typeParams;
     hlfir::genLengthParameters(loc, builder, hlfir::Entity{transfer.getMold()},
                                typeParams);
+    // When SOURCE storage is contiguous, it can be addressed as an array of
+    // result elements, which avoids computing the SOURCE element and the byte
+    // offset of each result element.
+    mlir::Value sourceAsResultArray;
+    if (ratio > 1 && source.isSimplyContiguous() &&
+        resultAlign <= sourceAlign) {
+      mlir::Type resultArrayType = fir::SequenceType::get(
+          {fir::SequenceType::getUnknownExtent()}, elementType);
+      sourceAsResultArray = builder.createConvert(
+          loc, builder.getRefType(resultArrayType),
+          hlfir::genVariableRawAddress(loc, builder, source));
+    }
 
     auto genKernel =
         [&](mlir::Location loc, fir::FirOpBuilder &builder,
             mlir::ValueRange oneBasedIndices) -> hlfir::ElementalKernelResult {
       mlir::Value linearIndex =
           computeLinearIndex(loc, builder, resultExtent, oneBasedIndices);
+      if (sourceAsResultArray) {
+        mlir::Value elementAddr = fir::CoordinateOp::create(
+            builder, loc, builder.getRefType(elementType), sourceAsResultArray,
+            mlir::ValueRange{linearIndex});
+        if (isCharacter)
+          return {hlfir::Entity{elementAddr}, std::nullopt};
+        return {hlfir::Entity{fir::LoadOp::create(builder, loc, elementAddr)},
+                std::nullopt};
+      }
       mlir::Value byteOffset;
       if (ratio > 1) {
         LinearIndexArithScope scope{builder};
