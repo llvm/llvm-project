@@ -34,10 +34,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/Support/Debug.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_SEPARATEALLOCATABLEASSIGN
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "separate-allocatable-assign"
 

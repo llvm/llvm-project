@@ -12,9 +12,9 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTMEMREFTOEMITC
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_MEMREFTOEMITC_MEMREFTOEMITCPASS_H
