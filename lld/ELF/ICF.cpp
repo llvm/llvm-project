@@ -302,9 +302,6 @@ bool ICF<ELFT>::constantEq(const InputSection *secA, Relocs<RelTy> ra,
     if (x->getParent() != y->getParent())
       return false;
 
-    // Read implicit addends for REL relocations, as identical implicit addends
-    // in the input sections are insufficient: identical addends may map to
-    // different deduplicated offsets in the MergeInputSection.
     auto offA = getMergeOffset(*da, getAddend(ctx, *secA, *rai));
     if (!offA || offA != getMergeOffset(*db, getAddend(ctx, *secB, *rbi)))
       return false;

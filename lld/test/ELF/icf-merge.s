@@ -44,11 +44,7 @@
 # RUN: not ld.lld end.o end2.o past.o --icf=all 2>&1 | FileCheck %s --check-prefix=END --implicit-check-not=error:
 # END: error: past.o:(.rodata.cst8): offset 0x9 is outside the section
 
-## REL relocations store addends in-place. Implicit addends into merge sections
-## must be read when comparing section-symbol targets: diff1/diff2 share the
-## same offset-0 string and same in-place addend (7) but point to different
-## strings ("foo" vs "bar"), while same1/same2 have different offset-0 strings
-## ("aaa" vs "bbb") but point to the same string ("same") at offset 4.
+## REL relocations into merge sections use implicit addends.
 # RUN: ld.lld rel-a.o rel-b.o --icf=all --print-icf-sections | \
 # RUN:   FileCheck %s --check-prefix=REL --implicit-check-not=section
 # REL:      selected section rel-a.o:(.data.rel.ro.same1)
