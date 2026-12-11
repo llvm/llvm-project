@@ -19,6 +19,7 @@ namespace lldb_private::dil {
 
 /// The various types DIL AST nodes (used by the DIL parser).
 enum class NodeKind {
+  eAlignOfNode,
   eArraySubscriptNode,
   eBinaryOpNode,
   eBitExtractionNode,
@@ -395,6 +396,23 @@ private:
   CompilerType m_type_arg;
 };
 
+class AlignOfNode : public ASTNode {
+public:
+  AlignOfNode(uint32_t location, CompilerType type)
+      : ASTNode(location, NodeKind::eAlignOfNode), m_type_arg(type) {}
+
+  llvm::Expected<lldb::ValueObjectSP> Accept(Visitor *v) const override;
+
+  CompilerType GetTypeArg() const { return m_type_arg; }
+
+  static bool classof(const ASTNode &node) {
+    return node.GetKind() == NodeKind::eAlignOfNode;
+  }
+
+private:
+  CompilerType m_type_arg;
+};
+
 /// This class contains one Visit method for each specialized type of
 /// DIL AST node. The Visit methods are used to dispatch a DIL AST node to
 /// the correct function in the DIL expression evaluator for evaluating that
@@ -424,6 +442,8 @@ public:
   virtual llvm::Expected<lldb::ValueObjectSP>
   Visit(const ConditionalNode &node) = 0;
   virtual llvm::Expected<lldb::ValueObjectSP> Visit(const SizeOfNode &node) = 0;
+  virtual llvm::Expected<lldb::ValueObjectSP>
+  Visit(const AlignOfNode &node) = 0;
 };
 
 } // namespace lldb_private::dil

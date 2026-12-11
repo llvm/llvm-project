@@ -2275,4 +2275,33 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const SizeOfNode &node) {
                                                   "result");
 }
 
+llvm::Expected<lldb::ValueObjectSP>
+Interpreter::Visit(const AlignOfNode &node) {
+  CompilerType typearg = node.GetTypeArg();
+  if (typearg.IsReferenceType())
+    typearg = typearg.GetNonReferenceType();
+
+  std::optional<size_t> bit_align =
+      typearg.GetTypeBitAlign(m_exe_ctx.GetBestExecutionContextScope());
+  if (!bit_align || *bit_align == 0) {
+    std::string errMsg = llvm::formatv(
+        "unable to determine alignment of type '{0}'", typearg.GetTypeName());
+    return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
+                                                node.GetLocation());
+  }
+
+  Scalar byte_align = static_cast<uint64_t>(*bit_align / CHAR_BIT);
+  llvm::Expected<lldb::TypeSystemSP> type_system =
+      GetTypeSystem(typearg, node.GetLocation());
+  if (!type_system)
+    return type_system.takeError();
+  CompilerType size_type = type_system.get()->GetSizeType();
+  if (!size_type)
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, "unable to determine size type", node.GetLocation());
+
+  return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, byte_align,
+                                                  size_type, "result");
+}
+
 } // namespace lldb_private::dil

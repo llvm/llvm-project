@@ -72,7 +72,8 @@ primary_expression = numeric_literal
                    | id_expression
                    | "(" pure_expression ")"
                    | "sizeof" "(" pure_expression ")"
-                   | "sizeof" "(" type_id ")" ;
+                   | "sizeof" "(" type_id ")"
+                   | "alignof" "(" type_id ")" ;
 
 id_expression = unqualified_id
               | qualified_id

@@ -133,4 +133,8 @@ llvm::Expected<lldb::ValueObjectSP> SizeOfNode::Accept(Visitor *v) const {
   return v->Visit(*this);
 }
 
+llvm::Expected<lldb::ValueObjectSP> AlignOfNode::Accept(Visitor *v) const {
+  return v->Visit(*this);
+}
+
 } // namespace lldb_private::dil

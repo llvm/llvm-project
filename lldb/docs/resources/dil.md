@@ -103,6 +103,7 @@ Here is a quick summary of the types of expressions DIL can support:
 - Parenthesized expressions: `(`, `)`
 - Ternary conditional operator: `?` `:`
 - sizeof(): e.g. `sizeof(int)`
+- alignof(): e.g. `alignof(TypeName)`
 
 NOTE: DIL only allows ONE assignment of any kind in any given expression. This
 is because with multiple assignments it becomes impossible to guarantee a
