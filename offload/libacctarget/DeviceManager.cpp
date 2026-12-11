@@ -88,13 +88,21 @@ using namespace llvm::acc::target;
 /// The concrete device type that \p DeviceType stands for, if there is one.
 /// acc_device_default is the default device type and acc_device_current the
 /// device type of the current thread, so there is none if there are no devices
-/// at all.
+/// at all. acc_device_not_host is the current device type if it is not the
+/// host, and otherwise the default one if that is not the host. There is none
+/// if both are the host.
 static std::optional<ConcreteDeviceType> resolve(acc_device_t DeviceType) {
   switch (DeviceType) {
   case acc_device_default:
     return icv::DefaultDeviceType;
   case acc_device_current:
     return icv::currentDeviceType();
+  case acc_device_not_host:
+    for (std::optional<ConcreteDeviceType> Type :
+         {icv::currentDeviceType(), icv::DefaultDeviceType})
+      if (Type && *Type != ConcreteDeviceType::host)
+        return Type;
+    return std::nullopt;
   default:
     return toConcreteDeviceType(DeviceType);
   }
