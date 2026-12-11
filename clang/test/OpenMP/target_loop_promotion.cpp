@@ -190,6 +190,13 @@ void promotable_no_loop(int *array, int n, int c) {
         array[i] = i + 1;
     }
   }
+
+  {
+    int i;
+#pragma omp target teams loop lastprivate(conditional : i)
+    for (i = 0; i < 1024; ++i)
+      array[i] = i + 1;
+  }
 }
 
 void promotable_grid_stride(int *array) {
@@ -295,14 +302,14 @@ void promotable_after_reduction(int *array) {
 
 #endif
 
-// NOLOOP-COUNT-21: promotable_no_loop{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 6
+// NOLOOP-COUNT-22: promotable_no_loop{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 6
 // NOLOOP-COUNT-3: promotable_grid_stride{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
 // NOLOOP-COUNT-11: non_promotable{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
 // NOLOOP: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
 // NOLOOP: promotable_after_reduction{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
 // NOLOOP: promotable_after_reduction{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 6
 
-// GRIDSTRIDE-COUNT-21: promotable_no_loop{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
+// GRIDSTRIDE-COUNT-22: promotable_no_loop{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
 // GRIDSTRIDE-COUNT-3: promotable_grid_stride{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 10
 // GRIDSTRIDE-COUNT-11: non_promotable{{.*}}_kernel_environment {{.*}} i8 0, i8 1, i8 2
 // GRIDSTRIDE: non_promotable{{.*}}_kernel_environment {{.*}} i8 1, i8 1, i8 1
@@ -489,18 +496,23 @@ void promotable_after_reduction(int *array) {
 // NOLOOP: omp_loop.after:
 // NOLOOP-NEXT: ret void
 
+// target teams loop, lastprivate(conditional:) loop counter
+// CHECK-LABEL: @__kmpc_parallel_60({{.*}}promotable_no_loop{{.*}}_l196_{{.*}})
+// NOLOOP: @__kmpc_distribute_for_static_loop_4u({{.*}}_l196_{{.*}}, i32 0, i32 0, i8 1)
+// GRIDSTRIDE: @__kmpc_distribute_for_static_loop_4u({{.*}}_l196_{{.*}}, i32 0, i32 0, i8 0)
+
 // num_teams(3)
-// CHECK-LABEL: @__kmpc_parallel_60({{.*}}promotable_grid_stride{{.*}}_l196_{{.*}})
+// CHECK-LABEL: @__kmpc_parallel_60({{.*}}promotable_grid_stride{{.*}}_l203_{{.*}})
 // CHECK: omp.loop.exit:
 // CHECK-NEXT: ret void
-// CHECK: @__kmpc_distribute_for_static_loop_4u({{.*}}_l196_{{.*}}, i32 0, i32 0, i8 0)
+// CHECK: @__kmpc_distribute_for_static_loop_4u({{.*}}_l203_{{.*}}, i32 0, i32 0, i8 0)
 // CHECK: omp_loop.after:
 // CHECK-NEXT: ret void
 
 // num_teams(3)
-// CHECK-LABEL: @__kmpc_parallel_60({{.*}}promotable_grid_stride{{.*}}_l200_{{.*}})
+// CHECK-LABEL: @__kmpc_parallel_60({{.*}}promotable_grid_stride{{.*}}_l207_{{.*}})
 // CHECK: omp.loop.exit:
 // CHECK-NEXT: ret void
-// CHECK: @__kmpc_distribute_for_static_loop_4u({{.*}}_l200_{{.*}}, i32 0, i32 0, i8 0)
+// CHECK: @__kmpc_distribute_for_static_loop_4u({{.*}}_l207_{{.*}}, i32 0, i32 0, i8 0)
 // CHECK: omp_loop.after:
 // CHECK-NEXT: ret void

@@ -6746,10 +6746,13 @@ void CodeGenFunction::EmitOMPDistributeLoop(const OMPLoopDirective &S,
           !isOpenMPTeamsDirective(S.getDirectiveKind()))
         EmitOMPReductionClauseInit(S, LoopScope);
 
-      // Defer lastprivate init to the parallel region for no-loop or
+      // Defer lastprivate handling to the parallel region for no-loop or
       // grid-stride loop
-      if (!IsPromotedLoopKernel)
+      std::optional<CGOpenMPRuntime::LastprivateConditionalRAII> LPCRegion;
+      if (!IsPromotedLoopKernel) {
+        LPCRegion.emplace(*this, S, EmitLValue(S.getIterationVariable()));
         HasLastprivateClause = EmitOMPLastprivateClauseInit(S, LoopScope);
+      }
 
       EmitOMPPrivateLoopCounters(S, LoopScope);
       (void)LoopScope.Privatize();

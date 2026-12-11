@@ -25,6 +25,9 @@ enum OMPTgtExecModeFlags : unsigned char {
   OMP_TGT_EXEC_MODE_GENERIC_SPMD = OMP_TGT_EXEC_MODE_GENERIC |
       OMP_TGT_EXEC_MODE_SPMD,
   OMP_TGT_EXEC_MODE_SPMD_NO_LOOP = 1 << 2 | OMP_TGT_EXEC_MODE_SPMD,
+  /// SPMD kernel whose loop runs as a single loop across the whole grid instead
+  /// of the two nested ones striding across the whole grid for regular SPMD
+  /// kernels.
   OMP_TGT_EXEC_MODE_SPMD_GRID_STRIDE_LOOP = 1 << 3 | OMP_TGT_EXEC_MODE_SPMD
 };
 
