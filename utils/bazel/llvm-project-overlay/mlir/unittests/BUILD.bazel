@@ -348,6 +348,7 @@ cc_test(
         "//mlir:SideEffectInterfaces",
         "//mlir:TransformUtils",
         "//mlir:Transforms",
+        "//mlir:config",
         "//mlir/test:TestDialect",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",

@@ -391,6 +391,10 @@ OmpErrorArgs GetErrorDirectiveArgs(
     const parser::OmpDirectiveSpecification &spec);
 OmpErrorArgs GetErrorDirectiveArgs(const parser::OmpErrorDirective &errDir);
 
+bool IsExecutableDirective(const parser::OmpDirectiveSpecification &spec);
+bool IsActiveNoOpenMPAssumption(
+    const parser::OmpDirectiveSpecification &spec, SemanticsContext &context);
+
 inline bool IsDoConcurrentLegal(llvm::omp::Version version) {
   // DO CONCURRENT is allowed (as an alternative to a Canonical Loop Nest)
   // in OpenMP 6.0+.

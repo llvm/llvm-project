@@ -55,9 +55,12 @@
 #include "flang/Support/OpenMP-utils.h"
 #include "flang/Utils/OpenMP.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/LLVMIR/LLVMGeneralIntrinsicOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Support/StateStack.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/DenseMap.h"
@@ -69,6 +72,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Frontend/OpenMP/OMP.h"
+#include "llvm/IR/Assumptions.h"
 #include <atomic>
 
 using namespace Fortran::lower::omp;
@@ -7734,6 +7738,19 @@ markMetadirectiveLoopIVs(semantics::SemanticsContext &semaCtx,
   return MetadirectiveLoopIVMarking::Marked;
 }
 
+static bool isInNoOpenMPAssumption(const lower::pft::Evaluation &eval,
+                                   semantics::SemanticsContext &semaCtx) {
+  for (const auto *parent = eval.parentConstruct; parent;
+       parent = parent->parentConstruct) {
+    if (const auto *assume = parser::Unwrap<parser::OmpAssumeDirective>(
+            parent->getIf<parser::OpenMPConstruct>());
+        assume &&
+        semantics::omp::IsActiveNoOpenMPAssumption(assume->BeginDir(), semaCtx))
+      return true;
+  }
+  return false;
+}
+
 static void genMetadirective(lower::AbstractConverter &converter,
                              lower::SymMap &symTable,
                              semantics::SemanticsContext &semaCtx,
@@ -7787,6 +7804,21 @@ static void genMetadirective(lower::AbstractConverter &converter,
   llvm::SmallVector<const parser::OmpDirectiveSpecification *, 4>
       reachableVariantSpecs = semantics::omp::GetReachableMetadirectiveVariants(
           *candidateSet, ompCtx, semaCtx);
+
+  if (isInNoOpenMPAssumption(eval, semaCtx)) {
+    using parser::literals::operator""_warn_en_US;
+    for (const auto *spec : reachableVariantSpecs) {
+      if (!spec || !semantics::omp::IsExecutableDirective(*spec))
+        continue;
+      const auto &name = spec->DirName();
+      semaCtx.Warn(
+          converter.getLoweringMessages(), common::UsageWarning::OpenMPUsage,
+          name.source,
+          "The %s variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption"_warn_en_US,
+          parser::omp::GetUpperName(name.v,
+                                    semaCtx.langOptions().getOpenMPVersion()));
+    }
+  }
 
   bool hasLoopAssociatedCandidate =
       llvm::any_of(reachableVariantSpecs, [](const auto *spec) {
@@ -8442,17 +8474,80 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
                  queue.begin());
 }
 
+namespace {
+// Marks calls inserted into the current function, including runtime calls.
+// Keep the listener active only while generating code for the ASSUME block.
+class ScopedNoOpenMPCalls final : public mlir::OpBuilder::Listener {
+public:
+  ScopedNoOpenMPCalls(fir::FirOpBuilder &builder, bool enabled)
+      : builder(builder), previousListener(builder.getListener()),
+        function(builder.getFunction()), enabled(enabled) {
+    if (enabled)
+      builder.setListener(this);
+  }
+
+  ~ScopedNoOpenMPCalls() override {
+    if (enabled)
+      builder.setListener(previousListener);
+  }
+
+  void notifyOperationInserted(mlir::Operation *operation,
+                               mlir::OpBuilder::InsertPoint previous) override {
+    if (mlir::isa<mlir::CallOpInterface>(operation) &&
+        operation->getParentOfType<mlir::func::FuncOp>() == function) {
+      constexpr llvm::StringLiteral defaultFuncAttrsName = "default_func_attrs";
+      mlir::NamedAttrList attributes;
+      if (auto existing = operation->getAttrOfType<mlir::DictionaryAttr>(
+              defaultFuncAttrsName))
+        attributes.assign(existing.begin(), existing.end());
+      auto assumption = mlir::dyn_cast_or_null<mlir::StringAttr>(
+          attributes.get(llvm::AssumptionAttrKey));
+      llvm::SmallVector<llvm::StringRef> assumptions;
+      if (assumption)
+        assumption.getValue().split(assumptions, ',', -1, false);
+      if (!llvm::is_contained(assumptions, lower::omp::noOpenMPAssumption)) {
+        std::string value = assumption ? assumption.getValue().str() : "";
+        if (!value.empty())
+          value += ',';
+        value += lower::omp::noOpenMPAssumption;
+        attributes.set(llvm::AssumptionAttrKey, builder.getStringAttr(value));
+        operation->setAttr(defaultFuncAttrsName,
+                           attributes.getDictionary(builder.getContext()));
+      }
+    }
+    if (previousListener)
+      previousListener->notifyOperationInserted(operation, previous);
+  }
+
+  void notifyBlockInserted(mlir::Block *block, mlir::Region *previous,
+                           mlir::Region::iterator previousIt) override {
+    if (previousListener)
+      previousListener->notifyBlockInserted(block, previous, previousIt);
+  }
+
+private:
+  fir::FirOpBuilder &builder;
+  mlir::OpBuilder::Listener *previousListener;
+  mlir::func::FuncOp function;
+  bool enabled;
+};
+} // namespace
+
 static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
                    semantics::SemanticsContext &semaCtx,
                    lower::pft::Evaluation &eval,
                    const parser::OmpAssumeDirective &assumeConstruct) {
+  bool noOpenMP = false;
   if (!semaCtx.langOptions().OpenMPSimd) {
     fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
     lower::StatementContext stmtCtx;
 
     const parser::OmpDirectiveSpecification &beginSpec =
         assumeConstruct.BeginDir();
+    noOpenMP = semantics::omp::IsActiveNoOpenMPAssumption(beginSpec, semaCtx);
     for (const parser::OmpClause &clause : beginSpec.Clauses().v) {
+      if (std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u))
+        continue;
       mlir::Location clauseLoc = converter.genLocation(clause.source);
       const auto *holds = std::get_if<parser::OmpClause::Holds>(&clause.u);
       if (!holds) {
@@ -8470,6 +8565,7 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
     }
     stmtCtx.finalizeAndPop();
   }
+  ScopedNoOpenMPCalls scopedCalls(converter.getFirOpBuilder(), noOpenMP);
   genNestedEvaluations(converter, eval);
 }
 

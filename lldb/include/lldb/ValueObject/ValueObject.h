@@ -594,6 +594,10 @@ public:
 
   AddrAndType GetPointerValue();
 
+  /// Map \p pointer to the process load address of its pointee using the
+  /// pointee's address space.
+  AddrAndType MapPointerToLoadAddress(AddrAndType pointer);
+
   lldb::ValueObjectSP GetSyntheticChild(llvm::StringRef key) const;
 
   lldb::ValueObjectSP GetSyntheticArrayMember(size_t index, bool can_create);

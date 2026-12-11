@@ -1108,6 +1108,10 @@ static llvm::Expected<bool> VerifyAssignmentTypes(CompilerType lhs_type,
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateAssignment(lldb::ValueObjectSP lhs,
                                 lldb::ValueObjectSP rhs, uint32_t location) {
+  if (!m_allow_var_updates)
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, "not allowed to update program variables in this case",
+        location);
 
   // Verify that lhs can accept an assignment.
   if (llvm::Error err = lhs->CanSetValue())
