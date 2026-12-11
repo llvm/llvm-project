@@ -74,3 +74,86 @@ x:
 exit:
   ret void
 }
+
+; As above, but SSAUpdater visits %h before its predecessor %j when it looks
+; for blocks that need no PHI, because %s branches to both of them. %h can only
+; be resolved once %j has been, which takes a second pass over the blocks.
+
+define void @promote_two_pred_visited_late(i32 %v, i32 %w, i32 %sel, i1 %c2, i1 %c3) {
+; CHECK-LABEL: define void @promote_two_pred_visited_late(
+; CHECK-SAME: i32 [[V:%.*]], i32 [[W:%.*]], i32 [[SEL:%.*]], i1 [[C2:%.*]], i1 [[C3:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[Q:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
+; CHECK-NEXT:    store i32 0, ptr [[Q]], align 4
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    switch i32 [[SEL]], label %[[S:.*]] [
+; CHECK-NEXT:      i32 1, label %[[A:.*]]
+; CHECK-NEXT:      i32 2, label %[[OTHER:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[S]]:
+; CHECK-NEXT:    br i1 [[C2]], label %[[H:.*]], label %[[J:.*]]
+; CHECK:       [[A]]:
+; CHECK-NEXT:    br label %[[J]]
+; CHECK:       [[J]]:
+; CHECK-NEXT:    br label %[[H]]
+; CHECK:       [[H]]:
+; CHECK-NEXT:    br label %[[X:.*]]
+; CHECK:       [[OTHER]]:
+; CHECK-NEXT:    br label %[[X]]
+; CHECK:       [[X]]:
+; CHECK-NEXT:    [[LP1:%.*]] = phi i32 [ [[W]], %[[OTHER]] ], [ [[V]], %[[H]] ]
+; CHECK-NEXT:    call void @use(i32 [[LP1]], i32 [[LP1]])
+; CHECK-NEXT:    br i1 [[C3]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[LP1_LCSSA2:%.*]] = phi i32 [ [[LP1]], %[[X]] ]
+; CHECK-NEXT:    [[LP1_LCSSA:%.*]] = phi i32 [ [[LP1]], %[[X]] ]
+; CHECK-NEXT:    store i32 [[LP1_LCSSA]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 [[LP1_LCSSA2]], ptr [[Q]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p = alloca i32
+  %q = alloca i32
+  store i32 0, ptr %p
+  store i32 0, ptr %q
+  br label %loop
+
+loop:
+  switch i32 %sel, label %s [
+  i32 1, label %a
+  i32 2, label %other
+  ]
+
+s:
+  store i32 %v, ptr %p
+  store i32 %v, ptr %q
+  br i1 %c2, label %h, label %j
+
+a:
+  store i32 %v, ptr %p
+  store i32 %v, ptr %q
+  br label %j
+
+j:
+  br label %h
+
+h:
+  br label %x
+
+other:
+  store i32 %w, ptr %p
+  store i32 %w, ptr %q
+  br label %x
+
+x:
+  %lp = load i32, ptr %p
+  %lq = load i32, ptr %q
+  call void @use(i32 %lp, i32 %lq)
+  br i1 %c3, label %loop, label %exit
+
+exit:
+  ret void
+}
