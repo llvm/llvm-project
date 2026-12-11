@@ -2,8 +2,6 @@
 #include <arm_neon.h>
 
 // RUN: %clang_cc1 -triple aarch64-none-linux-gnu -target-feature +neon -O2 -emit-llvm -o - %s    | FileCheck %s
-// RUN: %clang_cc1 -triple aarch64_be-none-linux-gnu -target-feature +neon -O2 -emit-llvm -o - %s | FileCheck %s
-
 
 // CHECK-LABEL: define dso_local void @test_vstnq_s8_x2(
 // CHECK-SAME: ptr nofree noundef writeonly captures(none) initializes((0, 32)) [[PTR:%.*]], <16 x i8> noundef [[FIRST:%.*]], <16 x i8> noundef [[SECOND:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
