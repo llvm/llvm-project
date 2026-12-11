@@ -1479,32 +1479,12 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   return false;
 }
 
-bool Preprocessor::CollectPPImportSuffixAndEnterStream(
-    SmallVectorImpl<Token> &Toks, bool StopUntilEOD) {
-  CollectPPImportSuffix(Toks);
-  EnterModuleSuffixTokenStream(Toks);
-  return false;
-}
-
 /// Collect the tokens of a C++20 pp-import-suffix.
-void Preprocessor::CollectPPImportSuffix(SmallVectorImpl<Token> &Toks,
-                                         bool StopUntilEOD) {
-  while (true) {
+void Preprocessor::CollectPPImportSuffix(SmallVectorImpl<Token> &Toks) {
+  do {
     Toks.emplace_back();
     Lex(Toks.back());
-
-    switch (Toks.back().getKind()) {
-    case tok::semi:
-      if (!StopUntilEOD)
-        return;
-      [[fallthrough]];
-    case tok::eod:
-    case tok::eof:
-      return;
-    default:
-      break;
-    }
-  }
+  } while (!Toks.back().isOneOf(tok::semi, tok::eod, tok::eof));
 }
 
 // Allocate a holding buffer for a sequence of tokens and introduce it into
