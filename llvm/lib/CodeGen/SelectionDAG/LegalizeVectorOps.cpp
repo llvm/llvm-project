@@ -782,10 +782,11 @@ void VectorLegalizer::PromoteVECTOR_SHUFFLE_VAR(
   MVT VT = Node->getSimpleValueType(0);
   MVT PromotedVT = TLI.getTypeToPromoteTo(Node->getOpcode(), VT);
   // Zero-extend so the truncate back can see the high bits are clear.
-  SDValue Vec = DAG.getZExtOrTrunc(Node->getOperand(0), DL, PromotedVT);
+  SDValue Vec =
+      DAG.getNode(ISD::ZERO_EXTEND, DL, PromotedVT, Node->getOperand(0));
   SDValue Result = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, PromotedVT, Vec,
                                Node->getOperand(1));
-  Results.push_back(DAG.getZExtOrTrunc(Result, DL, VT));
+  Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, VT, Result));
 }
 
 void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {

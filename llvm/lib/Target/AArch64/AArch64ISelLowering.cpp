@@ -16467,12 +16467,12 @@ AArch64TargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
   SDLoc DL(Op);
 
   if (VT.isScalableVector()) {
-    // Isel patterns match masks of the container's integer type.
-    EVT IdxVT = getPackedSVEVectorVT(VT.getVectorElementCount());
-    if (Mask.getValueType() == IdxVT)
+    // Type legalisation leaves only predicate masks without isel patterns.
+    if (Mask.getValueType().getVectorElementType() != MVT::i1)
       return Op;
+    EVT IdxVT = getPackedSVEVectorVT(VT.getVectorElementCount());
     return DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V,
-                       DAG.getZExtOrTrunc(Mask, DL, IdxVT));
+                       DAG.getNode(ISD::ZERO_EXTEND, DL, IdxVT, Mask));
   }
 
   EVT IdxVT = VT.changeVectorElementTypeToInteger();
