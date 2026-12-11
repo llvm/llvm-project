@@ -27,10 +27,8 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFALLOCDELAY
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 namespace {
 

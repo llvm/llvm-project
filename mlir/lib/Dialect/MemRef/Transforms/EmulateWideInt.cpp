@@ -18,10 +18,8 @@
 #include "llvm/Support/MathExtras.h"
 #include <cassert>
 
-namespace mlir::memref {
 #define GEN_PASS_DEF_MEMREFEMULATEWIDEINT
 #include "mlir/Dialect/MemRef/Transforms/Passes.h.inc"
-} // namespace mlir::memref
 
 using namespace mlir;
 

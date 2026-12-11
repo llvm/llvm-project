@@ -226,9 +226,14 @@ static int analyzeLoadFromClobberingWrite(Type *LoadTy, Value *LoadPtr,
       StoreOffset + int64_t(StoreSize) < LoadOffset + int64_t(LoadSize))
     return -1;
 
+  // Callers carry the offset as an int; give up if it does not fit.
+  int64_t Offset = LoadOffset - StoreOffset;
+  if (Offset > std::numeric_limits<int>::max())
+    return -1;
+
   // Okay, we can do this transformation.  Return the number of bytes into the
   // store that the load is.
-  return LoadOffset - StoreOffset;
+  return Offset;
 }
 
 /// This function is called when we have a
@@ -368,7 +373,8 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
     unsigned LoadBits = DL.getTypeSizeInBits(LoadTy).getFixedValue();
     if (LoadBits == SrcBits)
       return Builder.CreateBitCast(SrcVal, LoadTy);
-    // bitextract needs a scalar byte source and can't return a vector.
+    // The lanes of the stored and loaded vectors may not line up, so extract
+    // from the stored value as a scalar byte type.
     SrcVal = Builder.CreateBitCast(SrcVal, Type::getByteNTy(Ctx, SrcBits));
     Type *ExtractTy =
         LoadTy->isVectorTy() ? Type::getByteNTy(Ctx, LoadBits) : LoadTy;

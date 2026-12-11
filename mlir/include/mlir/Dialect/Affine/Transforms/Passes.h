@@ -34,10 +34,14 @@ class AffineForOp;
 /// Fusion mode to attempt. The default mode `Greedy` does both
 /// producer-consumer and sibling fusion.
 enum FusionMode { Greedy, ProducerConsumer, Sibling };
+} // namespace affine
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace affine {
 /// Creates a simplification pass for affine structures (maps and sets). In
 /// addition, this pass also normalizes memrefs to have the trivial (identity)
 /// layout map.
@@ -131,6 +135,8 @@ std::unique_ptr<Pass> createAffineExpandIndexOpsAsAffinePass();
 /// Appends patterns for folding memref aliasing ops into affine load/store
 /// ops into `patterns`.
 void populateAffineFoldMemRefAliasOpPatterns(RewritePatternSet &patterns);
+} // namespace affine
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -139,8 +145,5 @@ void populateAffineFoldMemRefAliasOpPatterns(RewritePatternSet &patterns);
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-
-} // namespace affine
-} // namespace mlir
 
 #endif // MLIR_DIALECT_AFFINE_PASSES_H

@@ -58,8 +58,23 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
 
   enum MipsArchEnum {
     MipsDefault,
-    Mips1, Mips2, Mips32, Mips32r2, Mips32r3, Mips32r5, Mips32r6, Mips32Max,
-    Mips3, Mips4, Mips5, Mips64, Mips64r2, Mips64r3, Mips64r5, Mips64r6
+    NanoMips,
+    Mips1,
+    Mips2,
+    Mips32,
+    Mips32r2,
+    Mips32r3,
+    Mips32r5,
+    Mips32r6,
+    Mips32Max,
+    Mips3,
+    Mips4,
+    Mips5,
+    Mips64,
+    Mips64r2,
+    Mips64r3,
+    Mips64r5,
+    Mips64r6
   };
 
   enum class CPU { Others, P5600, I6400, I6500 };
@@ -75,9 +90,6 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
 
   // Used to avoid printing ginv warnings multiple times.
   static bool GINVWarningPrinted;
-
-  // Used to avoid printing Mips1 warnings multiple times.
-  static bool MIPS1WarningPrinted;
 
   // Used to avoid printing virt warnings multiple times.
   static bool VirtWarningPrinted;
@@ -138,6 +150,10 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
 
   // IsR5900 - CPU is R5900 (PlayStation 2 Emotion Engine).
   bool IsR5900;
+
+  // IsLoongson2E/IsLoongson2F - CPU is a Loongson 2E or 2F.
+  bool IsLoongson2E = false;
+  bool IsLoongson2F = false;
 
   // FixR5900 - Enable R5900 short loop erratum fix.
   bool FixR5900;
@@ -212,6 +228,10 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // Disable use of the `jal` instruction.
   bool UseLongCalls = false;
 
+  // Assume that lock-free native-width atomics are available without ll and
+  // sc.
+  bool HasForcedAtomics = false;
+
   // Assume 32-bit GOT.
   bool UseXGOT = false;
 
@@ -243,10 +263,12 @@ public:
   bool enablePostRAScheduler() const override;
   void getCriticalPathRCs(RegClassVector &CriticalPathRCs) const override;
   CodeGenOptLevel getOptLevelToEnablePostRAScheduler() const override;
+  void mirFileLoaded(MachineFunction &MF) const override;
 
   bool isABI_N64() const;
   bool isABI_N32() const;
   bool isABI_O32() const;
+  bool isABI_P32() const;
   const MipsABIInfo &getABI() const { return ABI; }
   bool isABI_FPXX() const { return isABI_O32() && IsFPXX; }
 
@@ -274,6 +296,7 @@ public:
   bool hasMips3() const { return MipsArchVersion >= Mips3; }
   bool hasMips4() const { return MipsArchVersion >= Mips4; }
   bool hasMips5() const { return MipsArchVersion >= Mips5; }
+  bool hasMips3_32r2() const { return HasMips3_32r2; }
   bool hasMips4_32() const { return HasMips4_32; }
   bool hasMips4_32r2() const { return HasMips4_32r2; }
   bool hasMips32() const {
@@ -301,10 +324,13 @@ public:
   bool hasMips64r3() const { return MipsArchVersion >= Mips64r3; }
   bool hasMips64r5() const { return MipsArchVersion >= Mips64r5; }
   bool hasMips64r6() const { return MipsArchVersion >= Mips64r6; }
+  bool hasNanoMips() const { return MipsArchVersion == NanoMips; }
 
   bool hasCnMips() const { return HasCnMips; }
   bool hasCnMipsP() const { return HasCnMipsP; }
   bool isR5900() const { return IsR5900; }
+  bool isLoongson2E() const { return IsLoongson2E; }
+  bool isLoongson2F() const { return IsLoongson2F; }
   bool fixR5900() const { return FixR5900; }
 
   bool isLittle() const { return IsLittle; }
@@ -350,6 +376,7 @@ public:
   bool hasCRC() const { return HasCRC; }
   bool hasVirt() const { return HasVirt; }
   bool hasGINV() const { return HasGINV; }
+  bool hasForcedAtomics() const { return HasForcedAtomics; }
   bool useIndirectJumpsHazard() const {
     return UseIndirectJumpsHazard && hasMips32r2();
   }
@@ -359,7 +386,9 @@ public:
     return UseCompactBranches && hasMips32r6();
   }
 
-  bool hasStandardEncoding() const { return !InMips16Mode && !InMicroMipsMode; }
+  bool hasStandardEncoding() const {
+    return !InMips16Mode && !InMicroMipsMode && !hasNanoMips();
+  }
 
   bool useSoftFloat() const { return IsSoftFloat; }
 

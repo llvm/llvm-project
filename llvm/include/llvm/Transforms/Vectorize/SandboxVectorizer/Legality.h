@@ -379,7 +379,7 @@ public:
                                               bool SkipScheduling = false);
   /// Similar to canVectorize() but specific to LoadStoreVec.
   // TODO: Try to unify with canVectorize().
-  LLVM_ABI const LegalityResult &canVectorizeLSV(BndlRef<Instruction *> Bndl);
+  LLVM_ABI const LegalityResult &canVectorizeLSV(BndlRef<Value *> Bndl);
   /// \Returns a Pack with reason 'ForcePackForDebugging'.
   const LegalityResult &getForcedPackForDebugging() {
     return createLegalityResult<Pack>(ResultReason::ForcePackForDebugging);

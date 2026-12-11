@@ -796,6 +796,44 @@ TEST(STLExtrasTest, EraseIf) {
   EXPECT_EQ(7, V[3]);
 }
 
+struct ContainerWithChangingEnd {
+  int Value = 0;
+  int *End = &Value + 1;
+
+  int *begin() { return &Value; }
+  int *end() { return End; }
+  void erase(int *First, int *Last) {
+    EXPECT_EQ(First, begin());
+    EXPECT_EQ(Last, End);
+  }
+};
+
+// Model removal changing end() without relying on the standard library's
+// treatment of removed elements.
+struct RemoveAndUpdateEnd {
+  ContainerWithChangingEnd &C;
+
+  bool operator()(int) const {
+    // Change the end() of the container.
+    C.End = C.begin();
+    return true;
+  }
+  friend bool operator==(int V, const RemoveAndUpdateEnd &P) {
+    // Forward to the operator above.
+    return P(V);
+  }
+};
+
+TEST(STLExtrasTest, EraseWithChangingEnd) {
+  ContainerWithChangingEnd C;
+  llvm::erase(C, RemoveAndUpdateEnd{C});
+}
+
+TEST(STLExtrasTest, EraseIfWithChangingEnd) {
+  ContainerWithChangingEnd C;
+  llvm::erase_if(C, RemoveAndUpdateEnd{C});
+}
+
 TEST(STLExtrasTest, AppendRange) {
   std::vector<int> V = {1, 2};
   auto AppendVals1 = {3};
@@ -1248,6 +1286,32 @@ TEST(STLExtrasTest, partition_point) {
             partition_point(V, [](unsigned X) { return X < 7; }));
   EXPECT_EQ(V.begin(), partition_point(V, [](unsigned X) { return X < 1; }));
   EXPECT_EQ(V.end(), partition_point(V, [](unsigned X) { return X < 50; }));
+}
+
+TEST(STLExtrasTest, is_partitioned) {
+  std::vector<int> V = {1, 3, 5, 6, 8};
+  auto IsOdd = [](int X) { return X % 2 != 0; };
+  EXPECT_TRUE(is_partitioned(V, IsOdd));
+
+  V = {1, 2, 3};
+  EXPECT_FALSE(is_partitioned(V, IsOdd));
+
+  // An empty range is trivially partitioned.
+  EXPECT_TRUE(is_partitioned(std::vector<int>(), IsOdd));
+
+  // All elements satisfying, or none satisfying, the predicate.
+  V = {1, 3, 5};
+  EXPECT_TRUE(is_partitioned(V, IsOdd));
+  V = {2, 4, 6};
+  EXPECT_TRUE(is_partitioned(V, IsOdd));
+
+  // A const container and a predicate taking its argument by const reference.
+  const std::vector<std::string> Strs = {"a", "b", "", ""};
+  EXPECT_TRUE(
+      is_partitioned(Strs, [](const std::string &S) { return !S.empty(); }));
+  const std::vector<std::string> Unpartitioned = {"", "a"};
+  EXPECT_FALSE(is_partitioned(Unpartitioned,
+                              [](const std::string &S) { return !S.empty(); }));
 }
 
 TEST(STLExtrasTest, hasSingleElement) {

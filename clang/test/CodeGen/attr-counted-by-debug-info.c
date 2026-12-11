@@ -20,10 +20,10 @@ struct o {
 struct s *get(void);
 
 // CHECK-LABEL: define {{.*}} @nested(
-// CHECK:         [[IN_FIELD:%.*]] = getelementptr inbounds nuw %struct.o, ptr {{%.*}}, i32 0, i32 0
+// CHECK:         [[IN_FIELD:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 0
 // CHECK-NEXT:    [[IN:%.*]] = load ptr, ptr [[IN_FIELD]], align 8, !dbg [[NESTED_IN_LOC:![0-9]+]]
 // CHECK-NEXT:      #dbg_value(ptr [[IN]], [[NESTED_PSEUDO:![0-9]+]], !DIExpression(), [[NESTED_IN_LOC]])
-// CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds nuw %struct.s, ptr [[IN]], i32 0, i32 1, !dbg [[NESTED_LOC:![0-9]+]]
+// CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds nuw i8, ptr [[IN]], i64 8, !dbg [[NESTED_LOC:![0-9]+]]
 // CHECK-NEXT:    load ptr, ptr [[FIELD]], align 8, !dbg [[NESTED_LOC]]
 int nested(struct o *q, int i) {
   return q->in->buf[i];
@@ -32,17 +32,17 @@ int nested(struct o *q, int i) {
 // CHECK-LABEL: define {{.*}} @call(
 // CHECK:         [[CALL:%.*]] = call ptr @get(), !dbg [[CALL_GET_LOC:![0-9]+]]
 // CHECK-NEXT:      #dbg_value(ptr [[CALL]], [[CALL_PSEUDO:![0-9]+]], !DIExpression(), [[CALL_GET_LOC]])
-// CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds nuw %struct.s, ptr [[CALL]], i32 0, i32 1, !dbg [[CALL_LOC:![0-9]+]]
+// CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds nuw i8, ptr [[CALL]], i64 8, !dbg [[CALL_LOC:![0-9]+]]
 // CHECK-NEXT:    load ptr, ptr [[FIELD]], align 8, !dbg [[CALL_LOC]]
 int call(int i) {
   return get()->buf[i];
 }
 
 // CHECK-LABEL: define {{.*}} @compound(
-// CHECK:         [[IN_FIELD:%.*]] = getelementptr inbounds nuw %struct.o, ptr {{%.*}}, i32 0, i32 0
+// CHECK:         [[IN_FIELD:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 0
 // CHECK-NEXT:    [[IN:%.*]] = load ptr, ptr [[IN_FIELD]], align 8, !dbg [[COMPOUND_IN_LOC:![0-9]+]]
 // CHECK-NEXT:      #dbg_value(ptr [[IN]], [[COMPOUND_PSEUDO:![0-9]+]], !DIExpression(), [[COMPOUND_IN_LOC]])
-// CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds nuw %struct.s, ptr [[IN]], i32 0, i32 1, !dbg [[COMPOUND_LOC:![0-9]+]]
+// CHECK-NEXT:    [[FIELD:%.*]] = getelementptr inbounds nuw i8, ptr [[IN]], i64 8, !dbg [[COMPOUND_LOC:![0-9]+]]
 // CHECK-NEXT:    load ptr, ptr [[FIELD]], align 8, !dbg [[COMPOUND_LOC]]
 void compound(struct o *q, int i, int v) {
   q->in->buf[i] += v;

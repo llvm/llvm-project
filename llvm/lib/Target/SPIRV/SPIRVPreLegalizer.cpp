@@ -16,9 +16,11 @@
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
@@ -44,6 +46,7 @@ public:
 } // namespace
 
 void SPIRVPreLegalizerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
+  AU.addRequired<MachineDominatorTreeWrapperPass>();
   AU.addPreserved<GISelValueTrackingAnalysisLegacy>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
@@ -359,8 +362,8 @@ static SPIRVTypeInst propagateSPIRVType(MachineInstr *MI,
         if (MI->getOperand(1).isReg()) {
           if (MachineInstr *DefInstr =
                   MRI.getVRegDef(MI->getOperand(1).getReg())) {
-            if (SPIRVTypeInst Def =
-                    propagateSPIRVType(DefInstr, GR, MRI, MIB)) {
+            SPIRVTypeInst Def = propagateSPIRVType(DefInstr, GR, MRI, MIB);
+            if (Def && !GR->isAggregateType(Def)) {
               unsigned CurrentBW = GR->getScalarOrVectorBitWidth(Def);
               unsigned ExpectedBW =
                   std::max(MRI.getType(Reg).getScalarSizeInBits(), CurrentBW);
@@ -528,6 +531,7 @@ static bool isSignSensitiveOp(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case TargetOpcode::G_ASHR:
   case TargetOpcode::G_SDIV:
+  case TargetOpcode::G_SEXT:
   case TargetOpcode::G_SREM:
   case TargetOpcode::G_SITOFP:
   case TargetOpcode::G_SMIN:
@@ -550,6 +554,8 @@ struct NarrowWideningInfo {
   SmallVector<MachineInstr *> SignSensitiveWorklist;
   // Keyed by instruction, not vreg: G_TRUNC handling can replace the source.
   SmallVector<std::pair<MachineInstr *, unsigned>> BitCountWorklist;
+  // spv_bitcast between a vector and a narrow scalar, with the scalar's width.
+  SmallVector<std::pair<MachineInstr *, unsigned>> VectorBitcastWorklist;
 };
 
 // G_CTTZ_ZERO_POISON is absent because its low bits are known non-zero, G_CTLS
@@ -581,6 +587,25 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
   };
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
+      if (isSpvIntrinsic(MI, Intrinsic::spv_bitcast)) {
+        Register Dst = MI.getOperand(0).getReg();
+        Register Src = MI.getOperand(2).getReg();
+        LLT DstTy = MRI.getType(Dst);
+        LLT SrcTy = MRI.getType(Src);
+        // Widening each element of a vector moves the bits of all but the
+        // first one, so the bitcast would no longer reinterpret the same bits.
+        for (LLT Ty : {DstTy, SrcTy}) {
+          unsigned EltWidth = Ty.getScalarSizeInBits();
+          if (Ty.isVector() && widenBitWidthToNextPow2(EltWidth) != EltWidth)
+            reportFatalUsageError(
+                "bitcast of a vector of non-standard width integers requires "
+                "SPV_ALTERA_arbitrary_precision_integers");
+        }
+        Register ScalarReg = SrcTy.isVector() ? Dst : Src;
+        if (std::optional<unsigned> W = getNarrowScalarWidth(ScalarReg, MRI))
+          Info.VectorBitcastWorklist.emplace_back(&MI, *W);
+        continue;
+      }
       if (isWidthSensitiveBitCountOp(MI.getOpcode())) {
         if (std::optional<unsigned> W =
                 getNarrowScalarWidth(MI.getOperand(1).getReg(), MRI))
@@ -589,14 +614,12 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
       }
       if (!isSignSensitiveOp(MI))
         continue;
-      bool NeedsRewrite = false;
+      // A narrow result needs masking even when all operands are legal
+      bool NeedsRewrite = RecordIfNarrow(MI.getOperand(0).getReg());
       for (const MachineOperand &MO : MI.all_uses())
         NeedsRewrite = RecordIfNarrow(MO.getReg()) || NeedsRewrite;
-      if (NeedsRewrite) {
+      if (NeedsRewrite)
         Info.SignSensitiveWorklist.push_back(&MI);
-        // Record the result too so it gets masked.
-        RecordIfNarrow(MI.getOperand(0).getReg());
-      }
     }
   }
   return Info;
@@ -663,6 +686,18 @@ static void widenSignSensitiveOps(MachineFunction &MF, SPIRVGlobalRegistry *GR,
     Register Dst = MI->getOperand(0).getReg();
     if (auto It = Info.OrigWidth.find(Dst); It != Info.OrigWidth.end())
       MaskResult(*MI, It->second);
+
+    // If the widened source is now as wide as the result, the G_SEXT must be
+    // dropped else the verifier complains.
+    if (MI->getOpcode() != TargetOpcode::G_SEXT)
+      continue;
+    Register Res = MI->getOperand(0).getReg();
+    Register Src = MI->getOperand(1).getReg();
+    if (MRI.getType(Res).getScalarSizeInBits() ==
+        MRI.getType(Src).getScalarSizeInBits()) {
+      MRI.replaceRegWith(Res, Src);
+      MI->eraseFromParent();
+    }
   }
 }
 
@@ -736,10 +771,83 @@ static void widenBitCountOps(SPIRVGlobalRegistry *GR, MachineIRBuilder &MIB,
   }
 }
 
+// Widen bitcasts between a vector and a narrow scalar. The scalar is retyped to
+// a pow2 width but the vector keeps its size, so bitcast through an integer
+// vector padded to the widened width:
+//   %i:s48 = spv_bitcast %v:<3 x s16>
+// becomes
+//   %vi:<3 x s16> = spv_bitcast %v               ; integer elements
+//   %p:<4 x s16> = G_SHUFFLE_VECTOR %vi, %vi, shufflemask(0, 1, 2, undef)
+//   %w:s64 = spv_bitcast %p
+//   %i:s64 = G_AND %w, 0xFFFFFFFFFFFF
+// and
+//   %v:<3 x s16> = spv_bitcast %i:s48
+// becomes
+//   %w:<4 x s16> = spv_bitcast %i:s64
+//   %vi:<3 x s16> = G_SHUFFLE_VECTOR %w, %w, shufflemask(0, 1, 2)
+//   %v:<3 x s16> = spv_bitcast %vi
+// The extra bitcasts turn into copies when the vector elements are integers.
+static void widenVectorBitcastOps(SPIRVGlobalRegistry *GR,
+                                  MachineIRBuilder &MIB,
+                                  MachineRegisterInfo &MRI,
+                                  const NarrowWideningInfo &Info) {
+  for (auto [MI, OldWidth] : Info.VectorBitcastWorklist) {
+    Register DstReg = MI->getOperand(0).getReg();
+    Register SrcReg = MI->getOperand(2).getReg();
+    bool VectorToScalar = MRI.getType(SrcReg).isVector();
+    LLT VecTy = MRI.getType(VectorToScalar ? SrcReg : DstReg);
+    // Narrow scalar-to-scalar bitcasts become copies once widened.
+    if (!VecTy.isVector())
+      continue;
+    unsigned NewWidth = widenBitWidthToNextPow2(OldWidth);
+    unsigned EltWidth = VecTy.getScalarSizeInBits();
+
+    MIB.setInstrAndDebugLoc(*MI);
+    auto CreateIntVecReg = [&](unsigned N) {
+      Type *EltTy =
+          IntegerType::get(MIB.getMF().getFunction().getContext(), EltWidth);
+      SPIRVTypeInst VecSpvTy = GR->getOrCreateSPIRVType(
+          FixedVectorType::get(EltTy, N), MIB,
+          SPIRV::AccessQualifier::ReadWrite, /*EmitIR=*/true);
+      return createVirtualRegister(VecSpvTy, GR, MIB);
+    };
+    auto BuildBitcast = [&](Register Res, Register Op) {
+      MIB.buildIntrinsic(Intrinsic::spv_bitcast, ArrayRef<Register>{Res})
+          .addUse(Op);
+    };
+    unsigned NumElts = VecTy.getNumElements();
+    unsigned WideNumElts = NewWidth / EltWidth;
+    Register IntVec = CreateIntVecReg(NumElts);
+    Register WideIntVec = CreateIntVecReg(WideNumElts);
+
+    if (VectorToScalar) {
+      BuildBitcast(IntVec, SrcReg);
+      MIB.buildShuffleVector(
+          WideIntVec, IntVec, IntVec,
+          createSequentialMask(0, NumElts, WideNumElts - NumElts));
+      MI->getOperand(2).setReg(WideIntVec);
+      widenScalarType(DstReg, MRI);
+      Register WideInt = createVirtualRegister(
+          GR->getOrCreateSPIRVIntegerType(NewWidth, MIB), GR, MIB);
+      MI->getOperand(0).setReg(WideInt);
+      setInsertPtAfterDef(MIB, MI);
+      MIB.buildZExtInReg(DstReg, WideInt, OldWidth);
+    } else {
+      widenScalarType(SrcReg, MRI);
+      MI->getOperand(0).setReg(WideIntVec);
+      setInsertPtAfterDef(MIB, MI);
+      MIB.buildShuffleVector(IntVec, WideIntVec, WideIntVec,
+                             createSequentialMask(0, NumElts, 0));
+      BuildBitcast(DstReg, IntVec);
+    }
+  }
+}
+
 static void
 generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MachineIRBuilder MIB,
-                     DenseMap<MachineInstr *, Type *> &TargetExtConstTypes) {
+                     DenseMap<MachineInstr *, Type *> &TargetExtConstTypes,
+                     const MachineDominatorTree &MDT) {
   // Get access to information about available extensions
   const SPIRVSubtarget *ST =
       static_cast<const SPIRVSubtarget *>(&MIB.getMF().getSubtarget());
@@ -850,6 +958,7 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
       MI->eraseFromParent();
 
     widenSignSensitiveOps(MF, GR, MIB, MRI, WideningInfo);
+    widenVectorBitcastOps(GR, MIB, MRI, WideningInfo);
     widenBitCountOps(GR, MIB, MRI, WideningInfo);
   }
 
@@ -975,7 +1084,9 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MRI.getType(Reg) == MRI.getType(PrimaryReg)) {
             auto *RCReg = MRI.getRegClassOrNull(Reg);
             auto *RCPrimary = MRI.getRegClassOrNull(PrimaryReg);
-            if (!RCReg || RCPrimary == RCReg) {
+            // Folded constants can live in non-entry blocks.
+            if ((!RCReg || RCPrimary == RCReg) &&
+                MDT.dominates(MRI.getVRegDef(PrimaryReg), &MI)) {
               RegsAlreadyAddedToDT[&MI] = PrimaryReg;
               ToErase.push_back(&MI);
               NeedAssignType = false;
@@ -1155,6 +1266,7 @@ insertInlineAsmProcess(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                        .addUse(AsmReg);
     for (unsigned IntrIdx = 3; IntrIdx < I1->getNumOperands(); ++IntrIdx)
       AsmCall.addUse(I1->getOperand(IntrIdx).getReg());
+    AsmCall->setDebugLoc(I2->getDebugLoc());
 
     // IRTranslator gets a bit confused when lowering inline ASM with outputs
     // and inserts a spurious COPY & TRUNC as registers are assumed to be i64;
@@ -1463,7 +1575,8 @@ static void removeImplicitFallthroughs(MachineFunction &MF,
   }
 }
 
-static bool runPreLegalizer(MachineFunction &MF) {
+static bool runPreLegalizer(MachineFunction &MF,
+                            const MachineDominatorTree &MDT) {
   // Initialize the type registry.
   const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
@@ -1475,7 +1588,7 @@ static bool runPreLegalizer(MachineFunction &MF) {
   addConstantsToTrack(MF, GR, ST, TargetExtConstTypes);
   foldConstantsIntoIntrinsics(MF, GR, MIB);
   insertBitcasts(MF, GR, MIB);
-  generateAssignInstrs(MF, GR, MIB, TargetExtConstTypes);
+  generateAssignInstrs(MF, GR, MIB, TargetExtConstTypes, MDT);
 
   processSwitchesConstants(MF, GR, MIB);
   processBlockAddr(MF, GR, MIB);
@@ -1500,13 +1613,15 @@ FunctionPass *llvm::createSPIRVPreLegalizerLegacyPass() {
 }
 
 bool SPIRVPreLegalizerLegacy::runOnMachineFunction(MachineFunction &MF) {
-  return runPreLegalizer(MF);
+  return runPreLegalizer(
+      MF, getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree());
 }
 
 PreservedAnalyses
 SPIRVPreLegalizerPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
-  bool Changed = runPreLegalizer(MF);
+  bool Changed =
+      runPreLegalizer(MF, MFAM.getResult<MachineDominatorTreeAnalysis>(MF));
   if (!Changed)
     return PreservedAnalyses::all();
 

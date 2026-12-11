@@ -617,20 +617,19 @@ fir::GlobalOp Fortran::lower::defineGlobal(
       });
     }
   } else if (Fortran::evaluate::IsCoarray(sym)) {
-    if (oeDetails && oeDetails->init()) {
-      auto expr = *oeDetails->init();
-      createGlobalInitialization(builder, global, [&](fir::FirOpBuilder &b) {
-        mlir::Value box =
-            Fortran::lower::genInitialDataTarget(converter, loc, symTy, expr);
-        fir::HasValueOp::create(b, loc, box);
-      });
-    } else {
-      createGlobalInitialization(builder, global, [&](fir::FirOpBuilder &b) {
-        mlir::Value box =
-            genCoarrayDefaultInitializerValue(converter, loc, sym, symTy);
-        fir::HasValueOp::create(b, loc, box);
-      });
+    if (oeDetails && oeDetails->init() && var.isModuleOrSubmoduleVariable()) {
+      // A module coarray is currently allocated by the compilation unit
+      // using the module, and the .mod file does not carry the initializer.
+      // The defining unit will need to own allocation and initialization
+      // before this can be implemented.
+      TODO(loc, "coarray: initialization of module or submodule variable.");
     }
+
+    createGlobalInitialization(builder, global, [&](fir::FirOpBuilder &b) {
+      mlir::Value box =
+          genCoarrayDefaultInitializerValue(converter, loc, sym, symTy);
+      fir::HasValueOp::create(b, loc, box);
+    });
   } else if (oeDetails) {
     if (oeDetails->init()) {
       createGlobalInitialization(
@@ -771,10 +770,6 @@ static void instantiateGlobal(Fortran::lower::AbstractConverter &converter,
           loc,
           "coarray: coarray with a pointer/allocatable direct component and/or "
           "requiring finalization.");
-    const auto *details =
-        sym.detailsIf<Fortran::semantics::ObjectEntityDetails>();
-    if (details && details->init())
-      TODO(loc, "coarray: initialization");
   }
 
   if (var.isModuleOrSubmoduleVariable()) {
@@ -2965,6 +2960,8 @@ void Fortran::lower::genDeclareSymbol(
     const mlir::Location loc = genLocation(converter, sym);
     if (isCapturedInInternalProcedure(converter, sym))
       extraFlags = extraFlags | fir::FortranVariableFlagsEnum::internal_assoc;
+    if (converter.isVisibleCrayPointerTarget(sym))
+      extraFlags = extraFlags | fir::FortranVariableFlagsEnum::target;
     // FIXME: Using the ultimate symbol for translating symbol attributes will
     // lead to situations where the VOLATILE/ASYNCHRONOUS attributes are not
     // propagated to the hlfir.declare (these attributes can be added when
@@ -3493,12 +3490,21 @@ void Fortran::lower::mapSymbolAttributes(
     }
   }
 
-  if (Fortran::evaluate::IsCoarray(sym)) {
-    assert(!Fortran::semantics::IsAllocatable(sym) &&
-           "must be a non-ALLOCATABLE coarray");
-    if (Fortran::semantics::IsSaved(sym) &&
-        (sym.owner().kind() != Fortran::semantics::Scope::Kind::MainProgram ||
-         var.isModuleOrSubmoduleVariable()))
+  // A non-allocatable coarray is lowered as a global.
+  // Internal procedures that access it through host association instantiate
+  // the same global, but must not allocate it again.
+  bool isHostAssociated = false;
+  if (const Fortran::lower::pft::FunctionLikeUnit *funit =
+          converter.getCurrentFunctionUnit()) {
+    const Fortran::semantics::Scope &curScope = funit->getScope();
+    isHostAssociated = !var.isModuleOrSubmoduleVariable() &&
+                       Fortran::semantics::IsHostAssociated(sym, curScope);
+  }
+  if (Fortran::evaluate::IsCoarray(sym) && !isHostAssociated) {
+    assert(Fortran::semantics::IsSaved(sym) &&
+           "Non-ALLOCATABLE coarray variable must be save.");
+    if (sym.owner().kind() != Fortran::semantics::Scope::Kind::MainProgram ||
+        var.isModuleOrSubmoduleVariable())
       Fortran::lower::genAllocateNonAllocatableSaveCoarray(converter, loc, sym,
                                                            addr);
     else

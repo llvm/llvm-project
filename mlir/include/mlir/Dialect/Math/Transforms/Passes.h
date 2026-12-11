@@ -12,13 +12,11 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace math {
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Math/Transforms/Passes.h.inc"
-} // namespace math
 
+namespace mlir {
 class ConversionTarget;
 class RewritePatternSet;
 class TypeConverter;

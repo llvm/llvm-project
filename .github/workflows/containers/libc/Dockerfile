@@ -33,12 +33,22 @@ RUN apt-get update && \
     lsb-release \
     software-properties-common \
     gnupg \
-    cmake \
     m4 \
     linux-libc-dev \
     qemu-system-arm && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# Use a CMake version that is at least 4.3.x to avoid running into
+# https://gitlab.kitware.com/cmake/cmake/-/work_items/27386.
+# TODO(boomanaiden154): Remove this when we have a system provided CMake
+# with the needed fixes.
+ARG CMAKE_VERSION=4.3.6
+RUN wget -O /tmp/cmake.tar.gz \
+    "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-$(uname -m).tar.gz" && \
+    tar -xzf /tmp/cmake.tar.gz --strip-components=1 -C /usr/local && \
+    cmake --version && \
+    rm -f /tmp/cmake.tar.gz
 
 # The downloaded Hexagon QEMU binaries are x86_64-only. Install their runtime
 # dependencies only on x86_64 hosts.
@@ -93,9 +103,11 @@ RUN if [ "$(uname -m)" = "x86_64" ]; then \
     rm -f /tmp/clang+llvm-23.1.0-rc1-cross-hexagon-unknown-linux-musl.tar.zst; \
     fi
 
+ARG LLVM_VERSION_MAJOR=24
+
 RUN wget https://apt.llvm.org/llvm.sh && \
     chmod +x llvm.sh && \
-    sudo ./llvm.sh 23 && \
+    sudo ./llvm.sh ${LLVM_VERSION_MAJOR} && \
     rm llvm.sh
 
 # Install the LLVM testing tools, which the llvm.sh script above does not
@@ -105,9 +117,9 @@ RUN wget https://apt.llvm.org/llvm.sh && \
 # the tools into /usr/bin under versioned names (lit-23, FileCheck-23, ...),
 # so also symlink them under their canonical names.
 # llvm-link is required to build bitcode library for GPU targets
-RUN apt-get install -y llvm-23-tools llvm-23 && \
-    ln -s -t /usr/bin $(dpkg -L llvm-23-tools | grep '^/usr/lib/llvm-23/bin/') && \
-    ln -s /usr/lib/llvm-23/bin/llvm-link /usr/bin/llvm-link
+RUN apt-get install -y llvm-${LLVM_VERSION_MAJOR}-tools llvm-${LLVM_VERSION_MAJOR} && \
+    ln -s -t /usr/bin $(dpkg -L llvm-${LLVM_VERSION_MAJOR}-tools | grep "^/usr/lib/llvm-${LLVM_VERSION_MAJOR}/bin/") && \
+    ln -s /usr/lib/llvm-${LLVM_VERSION_MAJOR}/bin/llvm-link /usr/bin/llvm-link
 
 # Install gmp and mpfr for cross compilation
 RUN wget https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz && \

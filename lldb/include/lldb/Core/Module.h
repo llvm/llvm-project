@@ -12,6 +12,7 @@
 #include "lldb/Core/Address.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/ModuleSpec.h"
+#include "lldb/Core/ThreadSafeDenseSet.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolContextScope.h"
 #include "lldb/Symbol/TypeSystem.h"
@@ -260,9 +261,10 @@ public:
   ///     Returns a valid symbol pointer if a symbol was found,
   ///     nullptr otherwise.
   const Symbol *FindFirstSymbolWithNameAndType(
-      ConstString name, lldb::SymbolType symbol_type = lldb::eSymbolTypeAny);
+      llvm::StringRef name,
+      lldb::SymbolType symbol_type = lldb::eSymbolTypeAny);
 
-  void FindSymbolsWithNameAndType(ConstString name,
+  void FindSymbolsWithNameAndType(llvm::StringRef name,
                                   lldb::SymbolType symbol_type,
                                   SymbolContextList &sc_list);
 
@@ -283,7 +285,7 @@ public:
   ///
   /// \param[out] sc_list
   ///     A list to append any matching symbol contexts to.
-  void FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
+  void FindFunctionSymbols(llvm::StringRef name, uint32_t name_type_mask,
                            SymbolContextList &sc_list);
 
   /// Find compile units by partial or full path.
@@ -326,7 +328,7 @@ public:
   /// \param[out] sc_list
   ///     A symbol context list that gets filled in with all of the
   ///     matches.
-  void FindFunctions(ConstString name,
+  void FindFunctions(llvm::StringRef name,
                      const CompilerDeclContext &parent_decl_ctx,
                      lldb::FunctionNameType name_type_mask,
                      const ModuleFunctionSearchOptions &options,
@@ -397,7 +399,7 @@ public:
   /// \param[in] variable_list
   ///     A list of variables that gets the matches appended to.
   ///
-  void FindGlobalVariables(ConstString name,
+  void FindGlobalVariables(llvm::StringRef name,
                            const CompilerDeclContext &parent_decl_ctx,
                            size_t max_matches, VariableList &variable_list);
 
@@ -530,6 +532,14 @@ public:
 
   uint64_t GetObjectOffset() const { return m_object_offset; }
 
+  uint64_t GetObjectSize() const { return m_object_size; }
+
+  /// Describe this module, preserving the parsed object's bounds and any
+  /// already-provided bytes.
+  ///
+  /// This may load the module's object file.
+  ModuleSpec GetModuleSpec();
+
   /// Get the object file representation for the current architecture.
   ///
   /// If the object file has not been located or parsed yet, this function
@@ -548,6 +558,13 @@ public:
   /// its lifetime, serializing concurrent access to the ObjectFile against
   /// other callers using the locked accessors.
   LockedPtr<ObjectFile> GetObjectFileLocked();
+
+  /// Get the entry point address of this module's object file.
+  ///
+  /// \return
+  ///     An invalid Address if there is no object file or the object file
+  ///     has no entry point.
+  Address GetObjectFileEntryPointAddress();
 
   /// Get the unified section list for the module. This is the section list
   /// created by the module's object file and any debug info and symbol files
@@ -633,6 +650,15 @@ public:
   /// Like GetSymtab, but the returned handle holds the Module mutex for its
   /// lifetime.
   LockedPtr<Symtab> GetSymtabLocked(bool can_create = true);
+
+  /// Get a bitmask of lldb::SymtabState flags describing the object file's
+  /// symbol table state.
+  ///
+  /// This does not cause the object file or its symbol table to be created,
+  /// and doesn't wait for a symbol table being parsed on another thread to be
+  /// finished. If the symbol table hasn't been created yet, or no state has
+  /// been recorded for it, lldb::eSymtabStateNone is returned.
+  uint32_t GetSymtabState();
 
   /// Get a reference to the UUID value contained in this object.
   ///
@@ -824,6 +850,14 @@ public:
   template <typename... Args>
   void ReportError(const char *format, Args &&...args) {
     ReportError(llvm::formatv(format, std::forward<Args>(args)...));
+  }
+
+  /// Report an error that may be a bug in LLDB, see
+  /// Debugger::ReportInternalError.
+  template <typename... Args>
+  void ReportInternalError(const char *format, Args &&...args) {
+    ReportError(llvm::formatv(format, std::forward<Args>(args)...),
+                /*internal_error=*/true);
   }
 
   // Only report an error once when the module is first detected to be modified
@@ -1052,7 +1086,8 @@ public:
   enum LLDBIndexType {
     eLLDBIndexTypeSymtab,
     eLLDBIndexTypeDwarfIndex,
-    eLLDBIndexTypeMemoryModuleSymtab
+    eLLDBIndexTypeMemoryModuleSymtab,
+    eLLDBIndexTypeMemoryModuleHeaderBytes
   };
 
   /// Get the global index file cache.
@@ -1104,6 +1139,7 @@ protected:
       m_memory_module_addr; ///< For a Module read from memory,
                             ///  the address it was read from.
   uint64_t m_object_offset = 0;
+  uint64_t m_object_size = 0;
   llvm::sys::TimePoint<> m_object_mod_time;
 
   /// DataExtractor containing the module image, if it was provided at
@@ -1165,11 +1201,8 @@ protected:
 
   StatisticsMap m_symbol_locator_duration_map;
 
-  /// A set of hashes of all warnings and errors, to avoid reporting them
-  /// multiple times to the same Debugger.
-  llvm::DenseMap<llvm::stable_hash, std::unique_ptr<std::once_flag>>
-      m_shown_diagnostics;
-  std::recursive_mutex m_diagnostic_mutex;
+  /// Hashes of the warnings and errors already reported, to report each once.
+  ThreadSafeDenseSet<llvm::stable_hash> m_shown_diagnostics;
 
   void SymbolIndicesToSymbolContextList(Symtab *symtab,
                                         std::vector<uint32_t> &symbol_indexes,
@@ -1193,9 +1226,11 @@ private:
   void LogMessageVerboseBacktrace(Log *log,
                                   const llvm::formatv_object_base &payload);
   void ReportWarning(const llvm::formatv_object_base &payload);
-  void ReportError(const llvm::formatv_object_base &payload);
+  void ReportError(const llvm::formatv_object_base &payload,
+                   bool internal_error = false);
   void ReportErrorIfModifyDetected(const llvm::formatv_object_base &payload);
-  std::once_flag *GetDiagnosticOnceFlag(llvm::StringRef msg);
+  /// Returns true the first time \p msg is passed.
+  bool ShouldReportDiagnostic(llvm::StringRef msg);
 };
 
 } // namespace lldb_private

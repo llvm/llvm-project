@@ -81,6 +81,7 @@
 #include "llvm/IR/IntrinsicsBPF.h"
 #include "llvm/IR/IntrinsicsWebAssembly.h"
 #include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
@@ -1112,17 +1113,18 @@ RegsForValue::getRegsAndSizes() const {
 
 void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
                                AssumptionCache *ac, const TargetLibraryInfo *li,
-                               const TargetTransformInfo &TTI) {
+                               const TargetTransformInfo &TTI,
+                               OptimizationRemarkEmitter &ORE) {
   BatchAA = aa;
   AC = ac;
   GFI = gfi;
   LibInfo = li;
   Context = DAG.getContext();
   LPadToCallSiteMap.clear();
+  CallBrOutputs.clear();
   this->TTI = &TTI;
+  this->ORE = &ORE;
   SL->init(DAG.getTargetLoweringInfo(), TM, DAG.getDataLayout());
-  AssignmentTrackingEnabled = isAssignmentTrackingEnabled(
-      *DAG.getMachineFunction().getFunction().getParent());
   CanDescribeGlobalAddressInLocationList =
       canDescribeGlobalAddressInLocationList(DAG.getMachineFunction());
 }
@@ -2593,9 +2595,10 @@ static bool collectInstructionDeps(
     SmallMapVector<const Instruction *, bool, 8> *Deps, const Value *V,
     SmallMapVector<const Instruction *, bool, 8> *Necessary = nullptr,
     unsigned Depth = 0) {
-  // Return false if we have an incomplete count.
+  // Function arguments add no work; be conservative for other values at the
+  // recursion limit.
   if (Depth >= SelectionDAG::MaxRecursionDepth)
-    return false;
+    return isa<Argument>(V);
 
   auto *I = dyn_cast<Instruction>(V);
   if (I == nullptr)
@@ -2682,11 +2685,10 @@ bool SelectionDAGBuilder::shouldKeepJumpConditionsTogether(
   // is.
   Value *BrCond = I.getCondition();
   auto ShouldCountInsn = [&RhsDeps, &BrCond](const Instruction *Ins) {
-    for (const auto *U : Ins->users()) {
+    for (const Instruction *UIns : Ins->users()) {
       // If user is independent of RHS calculation we don't need to count it.
-      if (auto *UIns = dyn_cast<Instruction>(U))
-        if (UIns != BrCond && !RhsDeps.contains(UIns))
-          return false;
+      if (UIns != BrCond && !RhsDeps.contains(UIns))
+        return false;
     }
     return true;
   };
@@ -4241,8 +4243,27 @@ void SelectionDAGBuilder::visitIntToPtr(const User &I) {
 void SelectionDAGBuilder::visitBitCast(const User &I) {
   SDValue N = getValue(I.getOperand(0));
   SDLoc dl = getCurSDLoc();
-  EVT DestVT = DAG.getTargetLoweringInfo().getValueType(DAG.getDataLayout(),
-                                                        I.getType());
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  Type *SrcTy = I.getOperand(0)->getType();
+  Type *DestTy = I.getType();
+  EVT DestVT = TLI.getValueType(DAG.getDataLayout(), DestTy);
+
+  // A pointer may be wider in a register than in memory. A bitcast between a
+  // pointer and a byte type uses the memory type, like ptrtoint and inttoptr.
+  if (SrcTy->isPtrOrPtrVectorTy() && !DestTy->isPtrOrPtrVectorTy()) {
+    EVT PtrMemVT = TLI.getMemValueType(DAG.getDataLayout(), SrcTy);
+    N = DAG.getPtrExtOrTrunc(N, dl, PtrMemVT);
+    N = DAG.getBitcast(DestVT, N);
+    setValue(&I, N);
+    return;
+  }
+  if (DestTy->isPtrOrPtrVectorTy() && !SrcTy->isPtrOrPtrVectorTy()) {
+    EVT PtrMemVT = TLI.getMemValueType(DAG.getDataLayout(), DestTy);
+    N = DAG.getBitcast(PtrMemVT, N);
+    N = DAG.getPtrExtOrTrunc(N, dl, DestVT);
+    setValue(&I, N);
+    return;
+  }
 
   // BitCast assures us that source and destination are the same size so this is
   // either a BITCAST or a no-op.
@@ -4294,12 +4315,21 @@ void SelectionDAGBuilder::visitBitInsert(const User &I) {
   SDValue Base = getValue(I.getOperand(0));
   SDValue Val = getValue(I.getOperand(1));
   SDValue Offset = getValue(I.getOperand(2));
-  EVT BaseVT = Base.getValueType();
-  EVT ValVT = Val.getValueType();
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   SDLoc dl = getCurSDLoc();
 
-  assert(BaseVT.getSizeInBits() >= ValVT.getSizeInBits() &&
+  // A pointer may be wider in a register than in memory. Truncate it to its
+  // memory type before inserting it, like ptrtoint.
+  Type *ValTy = I.getOperand(1)->getType();
+  if (ValTy->isPtrOrPtrVectorTy()) {
+    EVT PtrMemVT = TLI.getMemValueType(DAG.getDataLayout(), ValTy);
+    Val = DAG.getPtrExtOrTrunc(Val, dl, PtrMemVT);
+  }
+
+  EVT BaseVT = Base.getValueType();
+  EVT ValVT = Val.getValueType();
+
+  assert(BaseVT.getScalarSizeInBits() >= ValVT.getScalarSizeInBits() &&
          "bitinsert val wider than base should be rejected by verifier");
 
   // If Val is a float, cast it to an integer of the same bitwidth
@@ -4334,10 +4364,16 @@ void SelectionDAGBuilder::visitBitExtract(const User &I) {
   SDValue Offset = getValue(I.getOperand(1));
   EVT SrcVT = Src.getValueType();
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
-  EVT ResultVT = TLI.getValueType(DAG.getDataLayout(), I.getType());
   SDLoc dl = getCurSDLoc();
+  Type *ResultTy = I.getType();
 
-  assert(ResultVT.getSizeInBits() <= SrcVT.getSizeInBits() &&
+  // A pointer may be wider in a register than in memory. Extract it in its
+  // memory type and extend it afterwards, like inttoptr.
+  bool IsPtr = ResultTy->isPtrOrPtrVectorTy();
+  EVT ResultVT = IsPtr ? TLI.getMemValueType(DAG.getDataLayout(), ResultTy)
+                       : TLI.getValueType(DAG.getDataLayout(), ResultTy);
+
+  assert(ResultVT.getScalarSizeInBits() <= SrcVT.getScalarSizeInBits() &&
          "bitextract result wider than source should be rejected by verifier");
 
   // Legalize shift amount to the target's shift amount type.
@@ -4356,6 +4392,11 @@ void SelectionDAGBuilder::visitBitExtract(const User &I) {
   } else {
     // Normal integer path
     Result = DAG.getNode(ISD::TRUNCATE, dl, ResultVT, Shifted);
+  }
+
+  if (IsPtr) {
+    EVT PtrVT = TLI.getValueType(DAG.getDataLayout(), ResultTy);
+    Result = DAG.getPtrExtOrTrunc(Result, dl, PtrVT);
   }
 
   setValue(&I, Result);
@@ -4928,7 +4969,7 @@ void SelectionDAGBuilder::visitLoad(const LoadInst &I) {
   Align Alignment = I.getAlign();
   AAMDNodes AAInfo = I.getAAMetadata();
   const MDNode *Ranges = getRangeMetadata(I);
-  const MDNode *MemCacheHint = getMemCacheHintMetadata(I);
+  const MDNode *MemCacheHint = getMemCacheHint(I);
   bool isVolatile = I.isVolatile();
   MachineMemOperand::Flags MMOFlags =
       TLI.getLoadMemOperandFlags(I, DAG.getDataLayout(), AC, LibInfo);
@@ -5118,8 +5159,7 @@ void SelectionDAGBuilder::visitStore(const StoreInst &I) {
   SDLoc dl = getCurSDLoc();
   Align Alignment = I.getAlign();
   AAMDNodes AAInfo = I.getAAMetadata();
-  const MDNode *MemCacheHint =
-      getMemCacheHintMetadata(I, I.getPointerOperandIndex());
+  const MDNode *MemCacheHint = getMemCacheHint(I, I.getPointerOperandIndex());
 
   auto MMOFlags = TLI.getStoreMemOperandFlags(I, DAG.getDataLayout());
 
@@ -5178,7 +5218,7 @@ void SelectionDAGBuilder::visitMaskedStore(const CallInst &I,
   if (I.hasMetadata(LLVMContext::MD_nontemporal))
     MMOFlags |= MachineMemOperand::MONonTemporal;
 
-  const MDNode *MemCacheHint = getMemCacheHintMetadata(I, /*OperandNo=*/1);
+  const MDNode *MemCacheHint = getMemCacheHint(I, /*OperandNo=*/1);
 
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
@@ -5324,8 +5364,7 @@ void SelectionDAGBuilder::visitMaskedLoad(const CallInst &I, bool IsExpanding) {
 
   EVT VT = Src0.getValueType();
   AAMDNodes AAInfo = I.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(I);
-  const MDNode *MemCacheHint = getMemCacheHintMetadata(I, /*OperandNo=*/0);
+  const MDNode *MemCacheHint = getMemCacheHint(I, /*OperandNo=*/0);
 
   // Do not serialize masked loads of constant memory with anything.
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
@@ -5345,7 +5384,7 @@ void SelectionDAGBuilder::visitMaskedLoad(const CallInst &I, bool IsExpanding) {
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
       LocationSize::upperBound(VT.getStoreSize()), Alignment,
-      MMOMetadata(AAInfo, Ranges, MemCacheHint));
+      MMOMetadata(AAInfo, nullptr, MemCacheHint));
 
   // The Load/Res may point to different values and both of them are output
   // variables.
@@ -5408,8 +5447,6 @@ void SelectionDAGBuilder::visitMaskedGather(const CallInst &I) {
   EVT VT = TLI.getValueType(DAG.getDataLayout(), I.getType());
   Align Alignment = I.getParamAlign(0).valueOrOne();
 
-  const MDNode *Ranges = getRangeMetadata(I);
-
   SDValue Root = DAG.getRoot();
   SDValue Base;
   SDValue Index;
@@ -5420,7 +5457,7 @@ void SelectionDAGBuilder::visitMaskedGather(const CallInst &I) {
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MachineMemOperand::MOLoad,
       LocationSize::beforeOrAfterPointer(), Alignment,
-      MMOMetadata(I.getAAMetadata(), Ranges));
+      MMOMetadata(I.getAAMetadata()));
 
   if (!UniformBase) {
     Base = DAG.getConstant(0, sdl, TLI.getPointerTy(DAG.getDataLayout()));
@@ -5460,7 +5497,7 @@ void SelectionDAGBuilder::visitAtomicCmpXchg(const AtomicCmpXchgInst &I) {
   auto Flags = TLI.getAtomicMemOperandFlags(I, DAG.getDataLayout());
 
   MachineFunction &MF = DAG.getMachineFunction();
-  const MDNode *MemCacheHint = getMemCacheHintMetadata(I);
+  const MDNode *MemCacheHint = getMemCacheHint(I);
   MachineMemOperand *MMO = MF.getMachineMemOperand(
       MachinePointerInfo(I.getPointerOperand()), Flags, MemVT.getStoreSize(),
       I.getAlign(), MMOMetadata(AAMDNodes(), /*Ranges=*/nullptr, MemCacheHint),
@@ -5480,49 +5517,7 @@ void SelectionDAGBuilder::visitAtomicCmpXchg(const AtomicCmpXchgInst &I) {
 
 void SelectionDAGBuilder::visitAtomicRMW(const AtomicRMWInst &I) {
   SDLoc dl = getCurSDLoc();
-  ISD::NodeType NT;
-  switch (I.getOperation()) {
-  default: llvm_unreachable("Unknown atomicrmw operation");
-  case AtomicRMWInst::Xchg: NT = ISD::ATOMIC_SWAP; break;
-  case AtomicRMWInst::Add:  NT = ISD::ATOMIC_LOAD_ADD; break;
-  case AtomicRMWInst::Sub:  NT = ISD::ATOMIC_LOAD_SUB; break;
-  case AtomicRMWInst::And:  NT = ISD::ATOMIC_LOAD_AND; break;
-  case AtomicRMWInst::Nand: NT = ISD::ATOMIC_LOAD_NAND; break;
-  case AtomicRMWInst::Or:   NT = ISD::ATOMIC_LOAD_OR; break;
-  case AtomicRMWInst::Xor:  NT = ISD::ATOMIC_LOAD_XOR; break;
-  case AtomicRMWInst::Max:  NT = ISD::ATOMIC_LOAD_MAX; break;
-  case AtomicRMWInst::Min:  NT = ISD::ATOMIC_LOAD_MIN; break;
-  case AtomicRMWInst::UMax: NT = ISD::ATOMIC_LOAD_UMAX; break;
-  case AtomicRMWInst::UMin: NT = ISD::ATOMIC_LOAD_UMIN; break;
-  case AtomicRMWInst::FAdd: NT = ISD::ATOMIC_LOAD_FADD; break;
-  case AtomicRMWInst::FSub: NT = ISD::ATOMIC_LOAD_FSUB; break;
-  case AtomicRMWInst::FMax: NT = ISD::ATOMIC_LOAD_FMAX; break;
-  case AtomicRMWInst::FMin: NT = ISD::ATOMIC_LOAD_FMIN; break;
-  case AtomicRMWInst::FMaximum:
-    NT = ISD::ATOMIC_LOAD_FMAXIMUM;
-    break;
-  case AtomicRMWInst::FMinimum:
-    NT = ISD::ATOMIC_LOAD_FMINIMUM;
-    break;
-  case AtomicRMWInst::FMaximumNum:
-    NT = ISD::ATOMIC_LOAD_FMAXIMUMNUM;
-    break;
-  case AtomicRMWInst::FMinimumNum:
-    NT = ISD::ATOMIC_LOAD_FMINIMUMNUM;
-    break;
-  case AtomicRMWInst::UIncWrap:
-    NT = ISD::ATOMIC_LOAD_UINC_WRAP;
-    break;
-  case AtomicRMWInst::UDecWrap:
-    NT = ISD::ATOMIC_LOAD_UDEC_WRAP;
-    break;
-  case AtomicRMWInst::USubCond:
-    NT = ISD::ATOMIC_LOAD_USUB_COND;
-    break;
-  case AtomicRMWInst::USubSat:
-    NT = ISD::ATOMIC_LOAD_USUB_SAT;
-    break;
-  }
+  ISD::NodeType NT = getAtomicRMWOpcode(I.getOperation());
   AtomicOrdering Ordering = I.getOrdering();
   SyncScope::ID SSID = I.getSyncScopeID();
 
@@ -5533,7 +5528,7 @@ void SelectionDAGBuilder::visitAtomicRMW(const AtomicRMWInst &I) {
   auto Flags = TLI.getAtomicMemOperandFlags(I, DAG.getDataLayout());
 
   MachineFunction &MF = DAG.getMachineFunction();
-  const MDNode *MemCacheHint = getMemCacheHintMetadata(I);
+  const MDNode *MemCacheHint = getMemCacheHint(I);
   MachineMemOperand *MMO = MF.getMachineMemOperand(
       MachinePointerInfo(I.getPointerOperand()), Flags, MemVT.getStoreSize(),
       I.getAlign(), MMOMetadata(AAMDNodes(), /*Ranges=*/nullptr, MemCacheHint),
@@ -5581,7 +5576,7 @@ void SelectionDAGBuilder::visitAtomicLoad(const LoadInst &I) {
   auto Flags = TLI.getLoadMemOperandFlags(I, DAG.getDataLayout(), AC, LibInfo);
 
   const MDNode *Ranges = getRangeMetadata(I);
-  const MDNode *MemCacheHint = getMemCacheHintMetadata(I);
+  const MDNode *MemCacheHint = getMemCacheHint(I);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(I.getPointerOperand()), Flags, MemVT.getStoreSize(),
       I.getAlign(), MMOMetadata(AAMDNodes(), Ranges, MemCacheHint), SSID,
@@ -5619,8 +5614,7 @@ void SelectionDAGBuilder::visitAtomicStore(const StoreInst &I) {
   auto Flags = TLI.getStoreMemOperandFlags(I, DAG.getDataLayout());
 
   MachineFunction &MF = DAG.getMachineFunction();
-  const MDNode *MemCacheHint =
-      getMemCacheHintMetadata(I, I.getPointerOperandIndex());
+  const MDNode *MemCacheHint = getMemCacheHint(I, I.getPointerOperandIndex());
   MachineMemOperand *MMO = MF.getMachineMemOperand(
       MachinePointerInfo(I.getPointerOperand()), Flags, MemVT.getStoreSize(),
       I.getAlign(), MMOMetadata(AAMDNodes(), /*Ranges=*/nullptr, MemCacheHint),
@@ -6438,7 +6432,7 @@ static SDValue expandDivFix(unsigned Opcode, const SDLoc &DL,
 // bitcasted, or split argument. Returns a list of <Register, size in bits>
 static void
 getUnderlyingArgRegs(SmallVectorImpl<std::pair<Register, TypeSize>> &Regs,
-                     const SDValue &N) {
+                     const SDValue &N, const DataLayout &DL) {
   switch (N.getOpcode()) {
   case ISD::CopyFromReg: {
     SDValue Op = N.getOperand(1);
@@ -6450,13 +6444,21 @@ getUnderlyingArgRegs(SmallVectorImpl<std::pair<Register, TypeSize>> &Regs,
   case ISD::AssertZext:
   case ISD::AssertSext:
   case ISD::TRUNCATE:
-    getUnderlyingArgRegs(Regs, N.getOperand(0));
+    getUnderlyingArgRegs(Regs, N.getOperand(0), DL);
     return;
   case ISD::BUILD_PAIR:
+    // Fragment offsets count from the lowest-addressed byte, so on
+    // big-endian targets the high half (operand 1) comes first.
+    if (DL.isBigEndian()) {
+      getUnderlyingArgRegs(Regs, N.getOperand(1), DL);
+      getUnderlyingArgRegs(Regs, N.getOperand(0), DL);
+      return;
+    }
+    [[fallthrough]];
   case ISD::BUILD_VECTOR:
   case ISD::CONCAT_VECTORS:
     for (SDValue Op : N->op_values())
-      getUnderlyingArgRegs(Regs, Op);
+      getUnderlyingArgRegs(Regs, Op, DL);
     return;
   default:
     return;
@@ -6584,7 +6586,7 @@ bool SelectionDAGBuilder::EmitFuncArgumentDbgValue(
 
   SmallVector<std::pair<Register, TypeSize>, 8> ArgRegsAndSizes;
   if (!Op && N.getNode()) {
-    getUnderlyingArgRegs(ArgRegsAndSizes, N);
+    getUnderlyingArgRegs(ArgRegsAndSizes, N, DAG.getDataLayout());
     Register Reg;
     if (ArgRegsAndSizes.size() == 1)
       Reg = ArgRegsAndSizes.front().first;
@@ -6827,8 +6829,6 @@ void SelectionDAGBuilder::visitVectorHistogram(const CallInst &I,
   EVT VT = Inc.getValueType();
   Align Alignment = DAG.getEVTAlign(VT);
 
-  const MDNode *Ranges = getRangeMetadata(I);
-
   SDValue Root = DAG.getRoot();
   SDValue Base;
   SDValue Index;
@@ -6841,8 +6841,7 @@ void SelectionDAGBuilder::visitVectorHistogram(const CallInst &I,
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS),
       MachineMemOperand::MOLoad | MachineMemOperand::MOStore,
-      MemoryLocation::UnknownSize, Alignment,
-      MMOMetadata(I.getAAMetadata(), Ranges));
+      MemoryLocation::UnknownSize, Alignment, MMOMetadata(I.getAAMetadata()));
 
   if (!UniformBase) {
     Base = DAG.getConstant(0, sdl, TLI.getPointerTy(DAG.getDataLayout()));
@@ -9030,7 +9029,6 @@ void SelectionDAGBuilder::visitVPLoad(
   Value *PtrOperand = VPIntrin.getArgOperand(0);
   MaybeAlign Alignment = VPIntrin.getPointerAlignment();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(VPIntrin);
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
@@ -9044,8 +9042,7 @@ void SelectionDAGBuilder::visitVPLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
-      LocationSize::beforeOrAfterPointer(), *Alignment,
-      MMOMetadata(AAInfo, Ranges));
+      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                      MMO, false /*IsExpanding */);
   if (AddToChain)
@@ -9061,7 +9058,6 @@ void SelectionDAGBuilder::visitVPLoadFF(
   Value *PtrOperand = VPIntrin.getArgOperand(0);
   MaybeAlign Alignment = VPIntrin.getPointerAlignment();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = VPIntrin.getMetadata(LLVMContext::MD_range);
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
@@ -9072,8 +9068,7 @@ void SelectionDAGBuilder::visitVPLoadFF(
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MachineMemOperand::MOLoad,
-      LocationSize::beforeOrAfterPointer(), *Alignment,
-      MMOMetadata(AAInfo, Ranges));
+      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadFFVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                        MMO);
   SDValue Trunc = DAG.getNode(ISD::TRUNCATE, DL, EVLVT, LD.getValue(1));
@@ -9090,7 +9085,6 @@ void SelectionDAGBuilder::visitVPGather(
   Value *PtrOperand = VPIntrin.getArgOperand(0);
   MaybeAlign Alignment = VPIntrin.getPointerAlignment();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(VPIntrin);
   SDValue LD;
   if (!Alignment)
     Alignment = DAG.getEVTAlign(VT.getScalarType());
@@ -9100,7 +9094,7 @@ void SelectionDAGBuilder::visitVPGather(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo, Ranges));
+      *Alignment, MMOMetadata(AAInfo));
   SDValue Base, Index, Scale;
   bool UniformBase =
       getUniformBase(PtrOperand, Base, Index, Scale, this, VPIntrin.getParent(),
@@ -9199,7 +9193,6 @@ void SelectionDAGBuilder::visitVPStridedLoad(
   if (!Alignment)
     Alignment = DAG.getEVTAlign(VT.getScalarType());
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(VPIntrin);
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
@@ -9209,7 +9202,7 @@ void SelectionDAGBuilder::visitVPStridedLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo, Ranges));
+      *Alignment, MMOMetadata(AAInfo));
 
   SDValue LD = DAG.getStridedLoadVP(VT, DL, InChain, OpValues[0], OpValues[1],
                                     OpValues[2], OpValues[3], MMO,
@@ -9541,6 +9534,7 @@ void SelectionDAGBuilder::LowerCallTo(const CallBase &CB, SDValue Callee,
   }
 
   std::pair<SDValue, SDValue> Result = lowerInvokable(CLI, EHPadBB);
+  reportTailCallLowering(*ORE, "sdagisel", CB, DAG.getTarget(), CLI.IsTailCall);
 
   if (Result.first.getNode()) {
     Result.first = lowerRangeToAssertZExt(DAG, CB, Result.first);
@@ -9964,19 +9958,6 @@ void SelectionDAGBuilder::visitCall(const CallInst &I) {
         if (visitMemCmpBCmpCall(I))
           return;
         break;
-      case LibFunc_copysign:
-      case LibFunc_copysignf:
-      case LibFunc_copysignl:
-        // We already checked this call's prototype; verify it doesn't modify
-        // errno.
-        if (I.onlyReadsMemory()) {
-          SDValue LHS = getValue(I.getArgOperand(0));
-          SDValue RHS = getValue(I.getArgOperand(1));
-          setValue(&I, DAG.getNode(ISD::FCOPYSIGN, getCurSDLoc(),
-                                   LHS.getValueType(), LHS, RHS));
-          return;
-        }
-        break;
       case LibFunc_sin:
       case LibFunc_sinf:
       case LibFunc_sinl:
@@ -10062,12 +10043,6 @@ void SelectionDAGBuilder::visitCall(const CallInst &I) {
       case LibFunc_exp10f:
       case LibFunc_exp10l:
         if (visitUnaryFloatCall(I, ISD::FEXP10))
-          return;
-        break;
-      case LibFunc_ldexp:
-      case LibFunc_ldexpf:
-      case LibFunc_ldexpl:
-        if (visitBinaryFloatCall(I, ISD::FLDEXP))
           return;
         break;
       case LibFunc_strstr:
@@ -10798,8 +10773,14 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
         assert((OpInfo.isIndirect ||
                 OpInfo.ConstraintType != TargetLowering::C_Memory) &&
                "Operand must be indirect to be a mem!");
+
         assert(InOperandVal.getValueType() ==
-                   TLI.getPointerTy(DAG.getDataLayout()) &&
+                   TLI.getPointerTy(
+                       DAG.getDataLayout(),
+                       OpInfo.CallOperandVal
+                           ? cast<PointerType>(OpInfo.CallOperandVal->getType())
+                                 ->getAddressSpace()
+                           : 0) &&
                "Memory operands expect pointer values");
 
         const InlineAsm::ConstraintCode ConstraintID =
@@ -10940,6 +10921,96 @@ determineConstraints(ConstraintDecisionInfo &Info,
   return prepareDAGLevelOperands(Info, Call, Builder, TLI, DAG);
 }
 
+/// Return the result of inline asm call \p Call from \p Outputs, the values of
+/// its direct outputs in order, each converted to the type of its result.
+static SDValue getInlineAsmResult(const CallBase &Call,
+                                  ArrayRef<SDValue> Outputs, const SDLoc &DL,
+                                  SelectionDAG &DAG) {
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  llvm::Type *CallResultType = Call.getType();
+  ArrayRef<Type *> ResultTypes;
+  if (StructType *StructResult = dyn_cast<StructType>(CallResultType))
+    ResultTypes = StructResult->elements();
+  else if (!CallResultType->isVoidTy())
+    ResultTypes = ArrayRef(CallResultType);
+
+  SmallVector<EVT, 1> ResultVTs;
+  SmallVector<SDValue, 1> ResultValues;
+  auto CurResultType = ResultTypes.begin();
+  auto handleRegAssign = [&](SDValue V) {
+    assert(CurResultType != ResultTypes.end() && "Unexpected value");
+    assert((*CurResultType)->isSized() && "Unexpected unsized type");
+    EVT ResultVT = TLI.getValueType(DAG.getDataLayout(), *CurResultType);
+    ++CurResultType;
+    // If the type of the inline asm call site return value is different but has
+    // same size as the type of the asm output bitcast it.  One example of this
+    // is for vectors with different width / number of elements.  This can
+    // happen for register classes that can contain multiple different value
+    // types.  The preg or vreg allocated may not have the same VT as was
+    // expected.
+    //
+    // This can also happen for a return value that disagrees with the register
+    // class it is put in, eg. a double in a general-purpose register on a
+    // 32-bit machine.
+    if (ResultVT != V.getValueType() &&
+        ResultVT.getSizeInBits() == V.getValueSizeInBits())
+      V = DAG.getNode(ISD::BITCAST, DL, ResultVT, V);
+    else if (ResultVT != V.getValueType() && ResultVT.isInteger() &&
+             V.getValueType().isInteger()) {
+      // If a result value was tied to an input value, the computed result
+      // may have a wider width than the expected result.  Extract the
+      // relevant portion.
+      V = DAG.getNode(ISD::TRUNCATE, DL, ResultVT, V);
+    }
+    assert(ResultVT == V.getValueType() && "Asm result value mismatch!");
+    ResultVTs.push_back(ResultVT);
+    ResultValues.push_back(V);
+  };
+
+  for (SDValue Val : Outputs) {
+    if (Val.getOpcode() == ISD::MERGE_VALUES) {
+      for (const SDValue &V : Val->op_values())
+        handleRegAssign(V);
+    } else
+      handleRegAssign(Val);
+  }
+
+  assert(CurResultType == ResultTypes.end() &&
+         "Mismatch in number of ResultTypes");
+  assert(ResultValues.size() == ResultTypes.size() &&
+         "Mismatch in number of output operands in asm result");
+  return DAG.getNode(ISD::MERGE_VALUES, DL, DAG.getVTList(ResultVTs),
+                     ResultValues);
+}
+
+/// Read output operand \p OpInfo of inline asm call \p Call from \p Regs, the
+/// registers that the asm defines it in. If \p Glue is set, the reads are glued
+/// to it.
+static SDValue getInlineAsmOutput(const TargetLowering::AsmOperandInfo &OpInfo,
+                                  const RegsForValue &Regs,
+                                  const CallBase &Call, SDValue &Chain,
+                                  SDValue &Glue, const SDLoc &DL,
+                                  FunctionLoweringInfo &FuncInfo,
+                                  SelectionDAG &DAG) {
+  switch (OpInfo.ConstraintType) {
+  case TargetLowering::C_Register:
+  case TargetLowering::C_RegisterClass:
+    return Regs.getCopyFromRegs(DAG, FuncInfo, DL, Chain,
+                                Glue.getNode() ? &Glue : nullptr, &Call);
+  case TargetLowering::C_Immediate:
+  case TargetLowering::C_Other:
+    return DAG.getTargetLoweringInfo().LowerAsmOutputForConstraint(
+        Chain, Glue, DL, OpInfo, DAG);
+  case TargetLowering::C_Memory:
+    break; // Already handled.
+  case TargetLowering::C_Address:
+    break; // Silence warning.
+  case TargetLowering::C_Unknown:
+    llvm_unreachable("Unexpected unknown constraint");
+  }
+  return SDValue();
+}
+
 /// visitInlineAsm - Handle a call to an InlineAsm object.
 void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
                                          const BasicBlock *EHPadBB) {
@@ -10972,77 +11043,35 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
 
   // Do additional work to generate outputs.
 
-  SmallVector<EVT, 1> ResultVTs;
-  SmallVector<SDValue, 1> ResultValues;
+  SmallVector<SDValue, 1> OutputValues;
   SmallVector<SDValue, 8> OutChains;
 
-  llvm::Type *CallResultType = Call.getType();
-  ArrayRef<Type *> ResultTypes;
-  if (StructType *StructResult = dyn_cast<StructType>(CallResultType))
-    ResultTypes = StructResult->elements();
-  else if (!CallResultType->isVoidTy())
-    ResultTypes = ArrayRef(CallResultType);
-
-  auto CurResultType = ResultTypes.begin();
-  auto handleRegAssign = [&](SDValue V) {
-    assert(CurResultType != ResultTypes.end() && "Unexpected value");
-    assert((*CurResultType)->isSized() && "Unexpected unsized type");
-    EVT ResultVT = TLI.getValueType(DAG.getDataLayout(), *CurResultType);
-    ++CurResultType;
-    // If the type of the inline asm call site return value is different but has
-    // same size as the type of the asm output bitcast it.  One example of this
-    // is for vectors with different width / number of elements.  This can
-    // happen for register classes that can contain multiple different value
-    // types.  The preg or vreg allocated may not have the same VT as was
-    // expected.
-    //
-    // This can also happen for a return value that disagrees with the register
-    // class it is put in, eg. a double in a general-purpose register on a
-    // 32-bit machine.
-    if (ResultVT != V.getValueType() &&
-        ResultVT.getSizeInBits() == V.getValueSizeInBits())
-      V = DAG.getNode(ISD::BITCAST, getCurSDLoc(), ResultVT, V);
-    else if (ResultVT != V.getValueType() && ResultVT.isInteger() &&
-             V.getValueType().isInteger()) {
-      // If a result value was tied to an input value, the computed result
-      // may have a wider width than the expected result.  Extract the
-      // relevant portion.
-      V = DAG.getNode(ISD::TRUNCATE, getCurSDLoc(), ResultVT, V);
-    }
-    assert(ResultVT == V.getValueType() && "Asm result value mismatch!");
-    ResultVTs.push_back(ResultVT);
-    ResultValues.push_back(V);
-  };
+  // The indirect targets of a callbr read its outputs again, from the
+  // registers that the INLINEASM_BR defines them in.
+  SmallVectorImpl<CallBrOutput> *CallBrOuts =
+      IsCallBr ? &CallBrOutputs[cast<CallBrInst>(&Call)] : nullptr;
 
   // Deal with output operands.
   for (SDISelAsmOperandInfo &OpInfo : Info.ConstraintOperands) {
     if (OpInfo.Type == InlineAsm::isOutput) {
-      SDValue Val;
       // Skip trivial output operands.
       if (OpInfo.AssignedRegs.Regs.empty())
         continue;
 
-      switch (OpInfo.ConstraintType) {
-      case TargetLowering::C_Register:
-      case TargetLowering::C_RegisterClass:
-        Val = OpInfo.AssignedRegs.getCopyFromRegs(DAG, FuncInfo, getCurSDLoc(),
-                                                  Chain, &Glue, &Call);
-        break;
-      case TargetLowering::C_Immediate:
-      case TargetLowering::C_Other:
-        Val = TLI.LowerAsmOutputForConstraint(Chain, Glue, getCurSDLoc(),
-                                              OpInfo, DAG);
-        break;
-      case TargetLowering::C_Memory:
-        break; // Already handled.
-      case TargetLowering::C_Address:
-        break; // Silence warning.
-      case TargetLowering::C_Unknown:
-        assert(false && "Unexpected unknown constraint");
-      }
+      SDValue Val = getInlineAsmOutput(OpInfo, OpInfo.AssignedRegs, Call, Chain,
+                                       Glue, getCurSDLoc(), FuncInfo, DAG);
 
       // Indirect output manifest as stores. Record output chains.
       if (OpInfo.isIndirect) {
+        // The store is only on the path to a callbr's default target, since
+        // the asm can branch to an indirect target before it.
+        if (IsCallBr && cast<CallBrInst>(Call).getNumIndirectDests()) {
+          DAG.getContext()->diagnose(DiagnosticInfoInlineAsm(
+              Call, "callbr cannot store indirect output for constraint '" +
+                        Twine(OpInfo.ConstraintCode) +
+                        "' on its indirect paths"));
+        }
+
         const Value *Ptr = OpInfo.CallOperandVal;
         assert(Ptr && "Expected value CallOperandVal for indirect asm operand");
         SDValue Store = DAG.getStore(Chain, getCurSDLoc(), Val, getValue(Ptr),
@@ -11051,26 +11080,22 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
       } else {
         // generate CopyFromRegs to associated registers.
         assert(!Call.getType()->isVoidTy() && "Bad inline asm!");
-        if (Val.getOpcode() == ISD::MERGE_VALUES) {
-          for (const SDValue &V : Val->op_values())
-            handleRegAssign(V);
-        } else
-          handleRegAssign(Val);
+        OutputValues.push_back(Val);
+        if (CallBrOuts) {
+          // Nothing reads OpInfo after this, so move what the indirect targets
+          // need instead of copying it.
+          RegsForValue &Regs = OpInfo.AssignedRegs;
+          assert(Regs.ValueVTs.size() == 1 && "Expected one value per operand");
+          CallBrOuts->push_back({std::move(OpInfo), std::move(Regs.Regs),
+                                 Regs.RegVTs.front(), Regs.ValueVTs.front()});
+        }
       }
     }
   }
 
   // Set results.
-  if (!ResultValues.empty()) {
-    assert(CurResultType == ResultTypes.end() &&
-           "Mismatch in number of ResultTypes");
-    assert(ResultValues.size() == ResultTypes.size() &&
-           "Mismatch in number of output operands in asm result");
-
-    SDValue V = DAG.getNode(ISD::MERGE_VALUES, getCurSDLoc(),
-                            DAG.getVTList(ResultVTs), ResultValues);
-    setValue(&Call, V);
-  }
+  if (!OutputValues.empty())
+    setValue(&Call, getInlineAsmResult(Call, OutputValues, getCurSDLoc(), DAG));
 
   // Collect store chains.
   if (!OutChains.empty())
@@ -11080,7 +11105,7 @@ void SelectionDAGBuilder::visitInlineAsm(const CallBase &Call,
     Chain = lowerEndEH(Chain, II, EHPadBB, Info.BeginLabel);
 
   // Only Update Root if inline assembly has a memory effect.
-  if (ResultValues.empty() || Info.HasSideEffect || !OutChains.empty() ||
+  if (OutputValues.empty() || Info.HasSideEffect || !OutChains.empty() ||
       IsCallBr || isa<InvokeInst>(Call))
     DAG.setRoot(Chain);
 }
@@ -11639,8 +11664,8 @@ TargetLowering::LowerCallTo(TargetLowering::CallLoweringInfo &CLI) const {
     // FIXME: equivalent assert?
     // assert(!CS.hasInAllocaArgument() &&
     //        "sret demotion is incompatible with inalloca");
-    uint64_t TySize = DL.getTypeAllocSize(CLI.RetTy);
-    Align Alignment = DL.getPrefTypeAlign(CLI.RetTy);
+    uint64_t TySize = DL.getTypeAllocSize(CLI.OrigRetTy);
+    Align Alignment = DL.getPrefTypeAlign(CLI.OrigRetTy);
     MachineFunction &MF = CLI.DAG.getMachineFunction();
     DemoteStackIdx =
         MF.getFrameInfo().CreateStackObject(TySize, Alignment, false);
@@ -13296,117 +13321,29 @@ void SelectionDAGBuilder::visitVectorSplice(const CallInst &I) {
   setValue(&I, DAG.getVectorShuffle(VT, DL, V1, V2, Mask));
 }
 
-// Consider the following MIR after SelectionDAG, which produces output in
-// phyregs in the first case or virtregs in the second case.
-//
-// INLINEASM_BR ..., implicit-def $ebx, ..., implicit-def $edx
-// %5:gr32 = COPY $ebx
-// %6:gr32 = COPY $edx
-// %1:gr32 = COPY %6:gr32
-// %0:gr32 = COPY %5:gr32
-//
-// INLINEASM_BR ..., def %5:gr32, ..., def %6:gr32
-// %1:gr32 = COPY %6:gr32
-// %0:gr32 = COPY %5:gr32
-//
-// Given %0, we'd like to return $ebx in the first case and %5 in the second.
-// Given %1, we'd like to return $edx in the first case and %6 in the second.
-//
-// If a callbr has outputs, it will have a single mapping in FuncInfo.ValueMap
-// to a single virtreg (such as %0). The remaining outputs monotonically
-// increase in virtreg number from there. If a callbr has no outputs, then it
-// should not have a corresponding callbr landingpad; in fact, the callbr
-// landingpad would not even be able to refer to such a callbr.
-static Register FollowCopyChain(MachineRegisterInfo &MRI, Register Reg) {
-  MachineInstr *MI = MRI.def_begin(Reg)->getParent();
-  // There is definitely at least one copy.
-  assert(MI->getOpcode() == TargetOpcode::COPY &&
-         "start of copy chain MUST be COPY");
-  Reg = MI->getOperand(1).getReg();
-
-  // If the copied register in the first copy must be virtual.
-  assert(Reg.isVirtual() && "expected COPY of virtual register");
-  MI = MRI.def_begin(Reg)->getParent();
-
-  // There may be an optional second copy.
-  if (MI->getOpcode() == TargetOpcode::COPY) {
-    assert(Reg.isVirtual() && "expected COPY of virtual register");
-    Reg = MI->getOperand(1).getReg();
-    assert(Reg.isPhysical() && "expected COPY of physical register");
-  } else {
-    // The start of the chain must be an INLINEASM_BR.
-    assert(MI->getOpcode() == TargetOpcode::INLINEASM_BR &&
-           "end of copy chain MUST be INLINEASM_BR");
-  }
-
-  return Reg;
-}
-
-// We must do this walk rather than the simpler
+// Read the outputs again from the registers that the INLINEASM_BR defines them
+// in, as visitInlineAsm() did, rather than with the simpler
 //   setValue(&I, getCopyFromRegs(CBR, CBR->getType()));
 // otherwise we will end up with copies of virtregs only valid along direct
 // edges.
 void SelectionDAGBuilder::visitCallBrLandingPad(const CallInst &I) {
-  SmallVector<EVT, 8> ResultVTs;
-  SmallVector<SDValue, 8> ResultValues;
   const auto *CBR =
       cast<CallBrInst>(I.getParent()->getUniquePredecessor()->getTerminator());
+  auto It = CallBrOutputs.find(CBR);
+  assert(It != CallBrOutputs.end() && "callbr asm wasn't lowered");
 
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
-  const TargetRegisterInfo *TRI = DAG.getSubtarget().getRegisterInfo();
-  MachineRegisterInfo &MRI = DAG.getMachineFunction().getRegInfo();
-
-  Register InitialDef = FuncInfo.ValueMap[CBR];
   SDValue Chain = DAG.getRoot();
+  SmallVector<SDValue, 8> OutputValues;
+  for (const CallBrOutput &Output : It->second) {
+    RegsForValue Regs(Output.Regs, Output.RegVT, Output.ValueVT);
+    for (Register Reg : Regs.Regs)
+      if (Reg.isPhysical() && !FuncInfo.MBB->isLiveIn(Reg))
+        FuncInfo.MBB->addLiveIn(Reg);
 
-  // Re-parse the asm constraints string.
-  TargetLowering::AsmOperandInfoVector TargetConstraints =
-      TLI.ParseConstraints(DAG.getDataLayout(), TRI, *CBR);
-  for (auto &T : TargetConstraints) {
-    SDISelAsmOperandInfo OpInfo(T);
-    if (OpInfo.Type != InlineAsm::isOutput)
-      continue;
-
-    // Pencil in OpInfo.ConstraintType and OpInfo.ConstraintVT based on the
-    // individual constraint.
-    TLI.ComputeConstraintToUse(OpInfo, OpInfo.CallOperand, &DAG);
-
-    switch (OpInfo.ConstraintType) {
-    case TargetLowering::C_Register:
-    case TargetLowering::C_RegisterClass: {
-      // Fill in OpInfo.AssignedRegs.Regs.
-      getRegistersForValue(DAG, getCurSDLoc(), OpInfo, OpInfo);
-
-      // getRegistersForValue may produce 1 to many registers based on whether
-      // the OpInfo.ConstraintVT is legal on the target or not.
-      for (Register &Reg : OpInfo.AssignedRegs.Regs) {
-        Register OriginalDef = FollowCopyChain(MRI, InitialDef++);
-        if (OriginalDef.isPhysical())
-          FuncInfo.MBB->addLiveIn(OriginalDef);
-        // Update the assigned registers to use the original defs.
-        Reg = OriginalDef;
-      }
-
-      SDValue V = OpInfo.AssignedRegs.getCopyFromRegs(
-          DAG, FuncInfo, getCurSDLoc(), Chain, nullptr, CBR);
-      ResultValues.push_back(V);
-      ResultVTs.push_back(OpInfo.ConstraintVT);
-      break;
-    }
-    case TargetLowering::C_Other: {
-      SDValue Flag;
-      SDValue V = TLI.LowerAsmOutputForConstraint(Chain, Flag, getCurSDLoc(),
-                                                  OpInfo, DAG);
-      ++InitialDef;
-      ResultValues.push_back(V);
-      ResultVTs.push_back(OpInfo.ConstraintVT);
-      break;
-    }
-    default:
-      break;
-    }
+    SDValue Glue;
+    OutputValues.push_back(getInlineAsmOutput(
+        Output.OpInfo, Regs, *CBR, Chain, Glue, getCurSDLoc(), FuncInfo, DAG));
   }
-  SDValue V = DAG.getNode(ISD::MERGE_VALUES, getCurSDLoc(),
-                          DAG.getVTList(ResultVTs), ResultValues);
-  setValue(&I, V);
+
+  setValue(&I, getInlineAsmResult(*CBR, OutputValues, getCurSDLoc(), DAG));
 }

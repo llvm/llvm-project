@@ -24,6 +24,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 
 #include "clang/Analysis/AnyCall.h"
@@ -405,6 +406,11 @@ static bool checkParamsForPreconditionViolation(ArrayRef<ParmVarDecl *> Params,
     if (ParamDecl->isParameterPack())
       break;
 
+    // Only nonnull parameters can violate the precondition; check this before
+    // looking up the region of the parameter.
+    if (getNullabilityAnnotation(ParamDecl->getType()) != Nullability::Nonnull)
+      continue;
+
     SVal LV = State->getLValue(ParamDecl, SF);
     if (checkValueAtLValForInvariantViolation(State, LV,
                                               ParamDecl->getType())) {
@@ -435,13 +441,12 @@ static bool checkSelfIvarsForInvariantViolation(ProgramStateRef State,
   if (!ID)
     return false;
 
-  for (const auto *IvarDecl : ID->ivars()) {
+  auto HasInvariantViolation = [&](const ObjCIvarDecl *IvarDecl) {
     SVal LV = State->getLValue(IvarDecl, SelfVal);
-    if (checkValueAtLValForInvariantViolation(State, LV, IvarDecl->getType())) {
-      return true;
-    }
-  }
-  return false;
+    return checkValueAtLValForInvariantViolation(State, LV,
+                                                 IvarDecl->getType());
+  };
+  return llvm::any_of(ID->ivars(), HasInvariantViolation);
 }
 
 static bool checkInvariantViolation(ProgramStateRef State, ExplodedNode *N,
@@ -621,21 +626,19 @@ void NullabilityChecker::checkLocation(SVal Location, bool IsLoad,
   if (!Region)
     return;
 
+  if (getNullabilityAnnotation(Region->getValueType()) != Nullability::Nonnull)
+    return;
+
   ProgramStateRef State = Context.getState();
 
   auto StoredVal = State->getSVal(Region).getAs<loc::MemRegionVal>();
   if (!StoredVal)
     return;
 
-  Nullability NullabilityOfTheLoadedValue =
-      getNullabilityAnnotation(Region->getValueType());
-
-  if (NullabilityOfTheLoadedValue == Nullability::Nonnull) {
-    // It doesn't matter what we think about this particular pointer, it should
-    // be considered non-null as annotated by the developer.
-    if (ProgramStateRef NewState = State->assume(*StoredVal, true)) {
-      Context.addTransition(NewState);
-    }
+  // It doesn't matter what we think about this particular pointer, it should
+  // be considered non-null as annotated by the developer.
+  if (ProgramStateRef NewState = State->assume(*StoredVal, true)) {
+    Context.addTransition(NewState);
   }
 }
 
