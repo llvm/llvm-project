@@ -47,8 +47,8 @@ class ModulePass;
   FunctionPass *createPPCReduceCRLogicalsPass();
   FunctionPass *createPPCMIPeepholePass();
 
-  class PPCBranchSelectionPass
-      : public RequiredPassInfoMixin<PPCBranchSelectionPass> {
+  class PPCBranchSelectorPass
+      : public RequiredPassInfoMixin<PPCBranchSelectorPass> {
   public:
     PreservedAnalyses run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM);

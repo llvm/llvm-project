@@ -82,15 +82,15 @@
 ; STOP-AFTER-REDUCE-CR-OPS: PowerPC Reduce CR logical Operation
 
 
-; Test pass name: ppc-branch-selection.
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-branch-selection -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-BRANCH-SELECT
-; STOP-BEFORE-BRANCH-SELECT-NOT: -ppc-branch-selection
-; STOP-BEFORE-BRANCH-SELECT-NOT: "ppc-branch-selection" pass is not registered.
+; Test pass name: ppc-branch-selector.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-branch-selector -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-BRANCH-SELECT
+; STOP-BEFORE-BRANCH-SELECT-NOT: -ppc-branch-selector
+; STOP-BEFORE-BRANCH-SELECT-NOT: "ppc-branch-selector" pass is not registered.
 ; STOP-BEFORE-BRANCH-SELECT-NOT: PowerPC Branch Selector
 
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-branch-selection -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-BRANCH-SELECT
-; STOP-AFTER-BRANCH-SELECT: -ppc-branch-selection
-; STOP-AFTER-BRANCH-SELECT-NOT: "ppc-branch-selection" pass is not registered.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-branch-selector -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-BRANCH-SELECT
+; STOP-AFTER-BRANCH-SELECT: -ppc-branch-selector
+; STOP-AFTER-BRANCH-SELECT-NOT: "ppc-branch-selector" pass is not registered.
 ; STOP-AFTER-BRANCH-SELECT: PowerPC Branch Selector
 
 

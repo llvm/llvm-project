@@ -55,7 +55,7 @@
 ; O0-NEXT:     machine-sanmd
 ; O0-NEXT:     stack-frame-layout
 ; O0-NEXT:     ppc-expand-atomic-pseudo
-; O0-NEXT:     ppc-branch-selection
+; O0-NEXT:     ppc-branch-selector
 ; O0-NEXT:     verify
 ; O0-NEXT:   free-machine-function
 
@@ -155,6 +155,6 @@
 ; O3-NEXT:     machine-sanmd
 ; O3-NEXT:     stack-frame-layout
 ; O3-NEXT:     ppc-expand-atomic-pseudo
-; O3-NEXT:     ppc-branch-selection
+; O3-NEXT:     ppc-branch-selector
 ; O3-NEXT:     verify
 ; O3-NEXT:   free-machine-function

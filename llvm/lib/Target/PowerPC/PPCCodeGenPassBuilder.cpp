@@ -245,7 +245,7 @@ void PPCCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // progress in the LL/SC block.
   addMachineFunctionPass(PPCExpandAtomicPseudoPass(), PMW);
   // Must run branch selection immediately preceding the asm printer.
-  addMachineFunctionPass(PPCBranchSelectionPass(), PMW);
+  addMachineFunctionPass(PPCBranchSelectorPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
