@@ -8139,6 +8139,7 @@ ExpectedStmt ASTNodeImporter::VisitParenExpr(ParenExpr *E) {
   auto *ToE = new (Importer.getToContext())
       ParenExpr(ToLParen, ToRParen, ToSubExpr);
   ToE->setSafeCxxMut(E->isSafeCxxMut());
+  ToE->setSafeCxxCpy(E->isSafeCxxCpy());
   return ToE;
 }
 

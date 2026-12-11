@@ -1686,8 +1686,8 @@ void StmtPrinter::VisitStringLiteral(StringLiteral *Str) {
 }
 
 void StmtPrinter::VisitParenExpr(ParenExpr *Node) {
-  if (Node->isSafeCxxMut()) {
-    OS << "mut ";
+  if (Node->isSafeCxxMut() || Node->isSafeCxxCpy()) {
+    OS << (Node->isSafeCxxMut() ? "mut " : "cpy ");
     PrintExpr(Node->getSubExpr());
     return;
   }

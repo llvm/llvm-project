@@ -4284,6 +4284,9 @@ def note_safecxx_owned_place : Note<
 def err_safecxx_rel_user_destructor : Error<
   "cannot %select{relocate|drop}0 a subobject of %1, which has a "
   "user-provided destructor">;
+def err_safecxx_implicit_copy : Error<
+  "implicit copy from an lvalue of type %0 is not allowed; write 'cpy' to "
+  "copy it or 'rel' to relocate it">;
 def err_safecxx_rel_array : Error<
   "relocation of an object of array type %0 is not supported">;
 def note_ovl_candidate_safecxx_mutable_binding : Note<

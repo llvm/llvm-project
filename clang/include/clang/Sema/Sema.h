@@ -8934,6 +8934,22 @@ public:
   bool checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
                               bool IsDrop);
 
+  /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
+  /// requested (ParenExpr::isSafeCxxCpy).
+  ExprResult BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E);
+
+  /// Safe C++: under `#feature on safety`, copying an lvalue of a type that
+  /// isn't trivially copyable needs `cpy` (or `rel` to relocate instead).
+  /// Returns true when the copy constructor \p Ctor applied to the lvalue
+  /// \p Arg is such an implicit copy: \p Loc is in a file with the
+  /// feature, the context is evaluated and not SFINAE, and the copy isn't
+  /// in an implicit or defaulted function or being built for `cpy`.
+  bool isSafeCxxImplicitCopyRestricted(const CXXConstructorDecl *Ctor,
+                                       const Expr *Arg, SourceLocation Loc);
+
+  /// Safe C++: set while building the copy that `cpy` requests.
+  bool SafeCxxAllowImplicitCopy = false;
+
   /// Safe C++: under `#feature on safety`, a mutable lvalue reference
   /// binds to an lvalue only through an explicit request for mutation.
   /// Returns true when binding a reference to non-const to the lvalue \p E

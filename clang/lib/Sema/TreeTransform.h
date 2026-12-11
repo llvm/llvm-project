@@ -14115,6 +14115,17 @@ TreeTransform<Derived>::TransformParenExpr(ParenExpr *E) {
 
   if (E->isSafeCxxMut())
     return getSema().BuildSafeCxxMutExpr(E->getLParen(), SubExpr.get());
+  // A dependent operand of `cpy` is copied once it is known; a copy built
+  // already only needs its marker back.
+  if (E->isSafeCxxCpy()) {
+    if (E->getSubExpr()->isTypeDependent())
+      return getSema().BuildSafeCxxCopy(E->getLParen(), SubExpr.get());
+    ExprResult R = getDerived().RebuildParenExpr(
+        SubExpr.get(), E->getLParen(), E->getRParen());
+    if (auto *PE = dyn_cast_or_null<ParenExpr>(R.get()))
+      PE->setSafeCxxCpy();
+    return R;
+  }
 
   return getDerived().RebuildParenExpr(SubExpr.get(), E->getLParen(),
                                        E->getRParen());

@@ -2267,6 +2267,7 @@ public:
         L(l), R(r), Val(val) {
     ParenExprBits.ProducedByFoldExpansion = false;
     ParenExprBits.SafeCxxMut = false;
+    ParenExprBits.SafeCxxCpy = false;
     setDependence(computeDependence(this));
   }
 
@@ -2313,6 +2314,12 @@ public:
   /// expression follows it directly, else the primary's own start.
   bool isSafeCxxMut() const { return ParenExprBits.SafeCxxMut != 0; }
   void setSafeCxxMut(bool Mut = true) { ParenExprBits.SafeCxxMut = Mut; }
+
+  /// Whether this node is the Safe C++ `cpy x` expression: the left location
+  /// is the `cpy` keyword and the subexpression is the copy of `x` (a
+  /// constructor call or a load), or `x` itself while it is type-dependent.
+  bool isSafeCxxCpy() const { return ParenExprBits.SafeCxxCpy != 0; }
+  void setSafeCxxCpy(bool Cpy = true) { ParenExprBits.SafeCxxCpy = Cpy; }
 };
 
 /// UnaryOperator - This represents the unary-expression's (except sizeof and

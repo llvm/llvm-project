@@ -7770,6 +7770,17 @@ PerformConstructorInitialization(Sema &S,
     S.diagnoseNullableToNonnullConversion(
         Entity.getType(), Args.front()->getType(), Kind.getLocation());
 
+  // Safe C++: an implicit copy of an lvalue whose type isn't trivially
+  // copyable must be requested with 'cpy' (or replaced by 'rel'). The copy
+  // is still built, so nothing else is reported for it.
+  if (NumArgs == 1 &&
+      S.isSafeCxxImplicitCopyRestricted(Constructor, Args.front(),
+                                        Args.front()->getExprLoc()))
+    S.Diag(Args.front()->getExprLoc(), diag::err_safecxx_implicit_copy)
+        << Args.front()->getType().getUnqualifiedType()
+        << Args.front()->getSourceRange()
+        << FixItHint::CreateInsertion(Args.front()->getBeginLoc(), "cpy ");
+
   // Determine the arguments required to actually perform the constructor
   // call.
   if (S.CompleteConstructorCall(Constructor, Step.Type, Args, Loc,

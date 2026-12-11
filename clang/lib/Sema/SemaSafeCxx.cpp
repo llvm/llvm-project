@@ -24,9 +24,11 @@
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Lex/Preprocessor.h"
+#include "clang/Sema/Initialization.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 using namespace clang;
 
@@ -939,6 +941,52 @@ static bool isSafeCxxReferenceLvalue(const Expr *E) {
         return VD->isImplicit();
   }
   return false;
+}
+
+ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {
+  if (E->hasPlaceholderType()) {
+    ExprResult R = CheckPlaceholderExpr(E);
+    if (R.isInvalid())
+      return ExprError();
+    E = R.get();
+  }
+  Expr *Copy = E;
+  if (!E->isTypeDependent()) {
+    llvm::SaveAndRestore Allow(SafeCxxAllowImplicitCopy, true);
+    ExprResult R = PerformCopyInitialization(
+        InitializedEntity::InitializeTemporary(
+            E->getType().getUnqualifiedType()),
+        OpLoc, E);
+    if (R.isInvalid())
+      return ExprError();
+    Copy = R.get();
+  }
+  auto *PE = new (Context) ParenExpr(OpLoc, E->getEndLoc(), Copy);
+  PE->setSafeCxxCpy();
+  return PE;
+}
+
+bool Sema::isSafeCxxImplicitCopyRestricted(const CXXConstructorDecl *Ctor,
+                                           const Expr *Arg,
+                                           SourceLocation Loc) {
+  if (SafeCxxAllowImplicitCopy || !Ctor || !Arg || !Ctor->isCopyConstructor() ||
+      !Arg->isLValue())
+    return false;
+  if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
+    return false;
+  // Type traits and overload resolution test copyability without copying,
+  // and a copy made during constant evaluation (a template argument) has no
+  // run-time object to relocate.
+  if (isUnevaluatedContext() || isSFINAEContext() ||
+      isConstantEvaluatedContext())
+    return false;
+  // The members copied by an implicit or defaulted copy constructor or
+  // assignment operator are copies the user didn't write.
+  if (const auto *FD = dyn_cast_or_null<FunctionDecl>(CurContext);
+      FD && (FD->isImplicit() || FD->isDefaulted()))
+    return false;
+  return !QualType(Context.getCanonicalTagType(Ctor->getParent()))
+              .isTriviallyCopyableType(Context);
 }
 
 bool Sema::isSafeCxxMutableBindingRestricted(const Expr *E) {

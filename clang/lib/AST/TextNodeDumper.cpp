@@ -1743,6 +1743,8 @@ void TextNodeDumper::VisitPredefinedExpr(const PredefinedExpr *Node) {
 void TextNodeDumper::VisitParenExpr(const ParenExpr *Node) {
   if (Node->isSafeCxxMut())
     OS << " mut";
+  if (Node->isSafeCxxCpy())
+    OS << " cpy";
 }
 
 void TextNodeDumper::VisitCharacterLiteral(const CharacterLiteral *Node) {

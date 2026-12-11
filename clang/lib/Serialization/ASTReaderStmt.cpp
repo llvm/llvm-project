@@ -751,6 +751,7 @@ void ASTStmtReader::VisitParenExpr(ParenExpr *E) {
   VisitExpr(E);
   E->setIsProducedByFoldExpansion(Record.readInt());
   E->setSafeCxxMut(Record.readInt());
+  E->setSafeCxxCpy(Record.readInt());
   E->setLParen(readSourceLocation());
   E->setRParen(readSourceLocation());
   E->setSubExpr(Record.readSubExpr());

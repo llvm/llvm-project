@@ -754,6 +754,11 @@ protected:
     /// around a primary expression rather than a written parenthesis.
     LLVM_PREFERRED_TYPE(bool)
     unsigned SafeCxxMut : 1;
+
+    /// Whether this is the Safe C++ `cpy` expression around the copy it
+    /// requests rather than a written parenthesis.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxCpy : 1;
   };
 
   class ShuffleVectorExprBitfields {
