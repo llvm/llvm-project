@@ -9880,14 +9880,7 @@ static Function *emitTargetTaskProxyFunction(
   return ProxyFn;
 }
 static Type *getOffloadingArrayType(Value *V) {
-
-  if (auto *GEP = dyn_cast<GetElementPtrInst>(V))
-    return GEP->getSourceElementType();
-  if (auto *Alloca = dyn_cast<AllocaInst>(V))
-    return Alloca->getAllocatedType();
-
-  llvm_unreachable("Unhandled Instruction type");
-  return nullptr;
+  return cast<AllocaInst>(V)->getAllocatedType();
 }
 // This function returns a struct that has at most two members.
 // The first member is always %struct.kmp_task_ompbuilder_t, that is the task
