@@ -8522,22 +8522,22 @@ static SDValue expandWideSetCCWithConstant(SDValue Op, SelectionDAG &DAG,
   EVT VT = LHS.getValueType();
   auto *RHSC = dyn_cast<ConstantSDNode>(Op.getOperand(1));
   ISD::CondCode CCCode = cast<CondCodeSDNode>(Op.getOperand(2))->get();
-  if (!RHSC || ISD::isIntEqualitySetCC(CCCode) || Op.getValueType() != XLenVT)
+  if (!RHSC || ISD::isIntEqualitySetCC(CCCode) || Op.getValueType() != XLenVT ||
+      VT.getSizeInBits() % XLen != 0)
     return SDValue();
   bool Signed = ISD::isSignedIntSetCC(CCCode);
-  bool Greater = CCCode == ISD::SETGT || CCCode == ISD::SETUGT ||
-                 CCCode == ISD::SETGE || CCCode == ISD::SETUGE;
+  bool Greater =
+      is_contained({ISD::SETGT, ISD::SETUGT, ISD::SETGE, ISD::SETUGE}, CCCode);
 
   // If a word of x is known, the generic expansion folds its comparison.
   KnownBits Known = DAG.computeKnownBits(LHS);
-  for (unsigned I = 0, E = Known.getBitWidth(); I != E; I += XLen)
-    if (Known.extractBits(XLen, I).isConstant())
-      return SDValue();
+  if (any_of(seq(Known.getBitWidth() / XLen), [&](unsigned I) {
+        return Known.extractBits(XLen, I * XLen).isConstant();
+      }))
+    return SDValue();
 
   // x <= C and x >= C start with a borrow.
   SDValue Borrow = DAG.getConstant(ISD::isTrueWhenEqual(CCCode), DL, XLenVT);
-  assert(VT.isSimple() && VT.getSizeInBits() % XLen == 0 &&
-         "Expected a type that is a multiple of XLEN wide");
   for (unsigned I = 0, N = VT.getSizeInBits() / XLen; I != N; ++I) {
     APInt C = RHSC->getAPIntValue().extractBits(XLen, XLen * I);
     bool WordSigned = Signed && I + 1 == N;
