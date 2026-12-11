@@ -1045,9 +1045,9 @@ typedef signed _BitInt(65) S65;
 // CHECK-NEXT:    [[DESIRED_ADDR:%.*]] = alloca i128, align 8
 // CHECK-NEXT:    [[DOTATOMICTMP:%.*]] = alloca i128, align 8
 // CHECK-NEXT:    [[CMPXCHG_BOOL:%.*]] = alloca i8, align 1
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DESIRED]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[DESIRED]], i64 0
 // CHECK-NEXT:    store i64 [[DESIRED_COERCE0]], ptr [[TMP0]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[DESIRED]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[DESIRED]], i64 8
 // CHECK-NEXT:    store i64 [[DESIRED_COERCE1]], ptr [[TMP1]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load i128, ptr [[DESIRED]], align 8
 // CHECK-NEXT:    [[DESIRED1:%.*]] = trunc i128 [[TMP2]] to i65
