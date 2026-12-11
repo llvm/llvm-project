@@ -15,6 +15,7 @@
 
 #include "RISCV.h"
 #include "RISCVTargetMachine.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
@@ -80,13 +81,15 @@ public:
 // ConstantHoisting separates the mask constants from the expression.
 static bool foldByteNonZeroMask(BinaryOperator &And) {
   using namespace PatternMatch;
-  constexpr uint64_t HighBits = UINT64_C(0x8080808080808080);
-  constexpr uint64_t ByteOnes = UINT64_C(0x0101010101010101);
+  const unsigned BitWidth = And.getType()->getIntegerBitWidth();
+  const APInt HighBits = APInt::getSplat(BitWidth, APInt(8, 0x80));
+  const APInt NegByteOnes = -APInt::getSplat(BitWidth, APInt(8, 0x01));
   Value *X = nullptr;
   // Setting each byte's high bit prevents a borrow between bytes. OR with X
   // restores the high bit for the input byte 0x80.
   auto SetHighBits = m_OneUse(m_c_Or(m_Deferred(X), m_SpecificInt(HighBits)));
-  auto SubtractOnes = m_OneUse(m_c_Add(SetHighBits, m_SpecificInt(-ByteOnes)));
+  auto SubtractOnes =
+      m_OneUse(m_c_Add(SetHighBits, m_SpecificInt(NegByteOnes)));
   auto NonZero = m_OneUse(m_c_Or(m_Value(X), SubtractOnes));
   if (!match(&And, m_And(NonZero, m_SpecificInt(HighBits))))
     return false;
@@ -99,19 +102,17 @@ static bool foldByteNonZeroMask(BinaryOperator &And) {
   return true;
 }
 
-// Optimize i64 AND operations on RV64. Fold byte-nonzero masks to orc.b with
-// Zbb, or try to make a constant mask fit a signed immediate after zext nneg.
+// Fold native-width byte-nonzero masks to orc.b with Zbb, or try to make an
+// i64 constant mask fit a signed immediate after zext nneg on RV64.
 bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
-  if (!ST->is64Bit())
-    return false;
+  if (ST->hasStdExtZbb() && BO.getType()->isIntegerTy(ST->getXLen()) &&
+      foldByteNonZeroMask(BO))
+    return true;
 
-  if (!BO.getType()->isIntegerTy(64))
+  if (!ST->is64Bit() || !BO.getType()->isIntegerTy(64))
     return false;
 
   using namespace PatternMatch;
-
-  if (ST->hasStdExtZbb() && foldByteNonZeroMask(BO))
-    return true;
 
   // Left hand side should be a zext nneg.
   Value *LHSSrc;

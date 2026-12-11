@@ -8,18 +8,14 @@ define i32 @loop_byte_nonzero_i32(ptr %data, i32 %count) {
 ; ZBB-NEXT:    mv a2, a0
 ; ZBB-NEXT:    li a0, 0
 ; ZBB-NEXT:    lui a3, 526344
-; ZBB-NEXT:    lui a4, 1044464
 ; ZBB-NEXT:    addi a3, a3, 128
-; ZBB-NEXT:    addi a4, a4, -257
 ; ZBB-NEXT:  .LBB0_1: # %loop
 ; ZBB-NEXT:    # =>This Inner Loop Header: Depth=1
-; ZBB-NEXT:    lw a5, 0(a2)
-; ZBB-NEXT:    or a6, a5, a3
-; ZBB-NEXT:    add a6, a6, a4
-; ZBB-NEXT:    or a5, a5, a6
-; ZBB-NEXT:    and a5, a5, a3
+; ZBB-NEXT:    lw a4, 0(a2)
+; ZBB-NEXT:    orc.b a4, a4
+; ZBB-NEXT:    and a4, a4, a3
 ; ZBB-NEXT:    addi a1, a1, -1
-; ZBB-NEXT:    add a0, a0, a5
+; ZBB-NEXT:    add a0, a0, a4
 ; ZBB-NEXT:    addi a2, a2, 4
 ; ZBB-NEXT:    bnez a1, .LBB0_1
 ; ZBB-NEXT:  # %bb.2: # %exit

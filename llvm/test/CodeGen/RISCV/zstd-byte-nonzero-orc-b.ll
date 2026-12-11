@@ -79,12 +79,8 @@ define i32 @byte_nonzero_i32(i32 %x) {
 ; RV32ZBB-LABEL: byte_nonzero_i32:
 ; RV32ZBB:       # %bb.0:
 ; RV32ZBB-NEXT:    lui a1, 526344
+; RV32ZBB-NEXT:    orc.b a0, a0
 ; RV32ZBB-NEXT:    addi a1, a1, 128
-; RV32ZBB-NEXT:    lui a2, 1044464
-; RV32ZBB-NEXT:    or a3, a0, a1
-; RV32ZBB-NEXT:    addi a2, a2, -257
-; RV32ZBB-NEXT:    add a2, a3, a2
-; RV32ZBB-NEXT:    or a0, a2, a0
 ; RV32ZBB-NEXT:    and a0, a0, a1
 ; RV32ZBB-NEXT:    ret
   %hi = or i32 %x, -2139062144
