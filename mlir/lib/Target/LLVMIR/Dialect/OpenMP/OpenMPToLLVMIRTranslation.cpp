@@ -5583,11 +5583,11 @@ convertOmpSimd(Operation &opInst, llvm::IRBuilderBase &builder,
                             privateVarsInfo);
 }
 
-/// Select Virtual only for two host worksharing loops.
+/// Select Virtual for host worksharing with unchunked static scheduling.
 static llvm::OpenMPIRBuilder::CollapseIVMapping
 selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice) {
   using Mapping = llvm::OpenMPIRBuilder::CollapseIVMapping;
-  if (isTargetDevice || loopOp.getCollapseNumLoops() != 2 ||
+  if (isTargetDevice || loopOp.getCollapseNumLoops() < 2 ||
       disableVirtualCollapse)
     return Mapping::DivMod;
   auto wsloop = dyn_cast<omp::WsloopOp>(loopOp->getParentOp());

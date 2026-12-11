@@ -111,6 +111,70 @@ subroutine runtime_static(a, n, m) bind(c)
   !$omp end do
 end subroutine
 
+! VIRTUAL-LABEL: define{{.*}} @runtime_static_3d(
+! VIRTUAL: [[RAW_MID3:%omp_loop.tripcount[0-9]+]] = select i1
+! VIRTUAL: [[RAW_INNER3:%omp_loop.tripcount[0-9]+]] = select i1
+! VIRTUAL: [[OUTER3:%[^ ,]+]] = freeze i64 %omp_loop.tripcount{{(,|$)}}
+! VIRTUAL-NEXT: [[MID3:%[^ ,]+]] = freeze i64 [[RAW_MID3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[INNER3:%[^ ,]+]] = freeze i64 [[RAW_INNER3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[PREFIX3:%[^ ,]+]] = mul i64 [[OUTER3]], [[MID3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[TOTAL3:%[^ ,]+]] = mul nuw i64 [[PREFIX3]], [[INNER3]]{{(,|$)}}
+! VIRTUAL: [[SCHED_UPPER3:%[^ ,]+]] = sub i64 [[TOTAL3]], 1{{(,|$)}}
+! VIRTUAL-NEXT: store i64 [[SCHED_UPPER3]], ptr [[UB_ADDR3:%p.upperbound[^ ,]*]],
+! VIRTUAL: call void @__kmpc_for_static_init_8u({{.*}}ptr [[LB_ADDR3:%p.lowerbound[^ ,]*]], ptr [[UB_ADDR3]],
+! VIRTUAL: [[LB3:%[^ ,]+]] = load i64, ptr [[LB_ADDR3]],
+! VIRTUAL: [[UB3:%[^ ,]+]] = load i64, ptr [[UB_ADDR3]],
+! VIRTUAL: [[SPAN3:%[^ ,]+]] = sub i64 [[UB3]], [[LB3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[COUNT3:%[^ ,]+]] = add i64 [[SPAN3]], 1{{(,|$)}}
+! VIRTUAL: omp_collapsed.init:
+! VIRTUAL-NEXT: [[BEGIN3:%[^ ,]+]] = add i64 [[LB3]], 0{{(,|$)}}
+! VIRTUAL-NEXT: %omp_collapsed.range.count = add i64 [[COUNT3]], 0{{(,|$)}}
+! VIRTUAL-NEXT: [[NONEMPTY3:%[^ ,]+]] = icmp ne i64 %omp_collapsed.range.count, 0{{(,|$)}}
+! VIRTUAL-NEXT: br i1 [[NONEMPTY3]], label %omp_collapsed.decode, label %[[EXIT3:[^ ,]+]]{{(,|$)}}
+! VIRTUAL: omp_collapsed.decode:
+! VIRTUAL-NEXT: [[INNER_START3:%[^ ,]+]] = urem i64 [[BEGIN3]], [[INNER3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[ROW3:%[^ ,]+]] = udiv i64 [[BEGIN3]], [[INNER3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[MID_START3:%[^ ,]+]] = urem i64 [[ROW3]], [[MID3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[OUTER_START3:%[^ ,]+]] = udiv i64 [[ROW3]], [[MID3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[INIT_BUDGET3:%[^ ,]+]] = add i64 %omp_collapsed.range.count, [[INNER_START3]]{{(,|$)}}
+! VIRTUAL: %omp_loop.iv = phi i64 [ [[OUTER_START3]], %omp_collapsed.decode ],
+! VIRTUAL: [[OUTER_BUDGET3:%[^ ,]+]] = phi i64 [ [[INIT_BUDGET3]], %omp_collapsed.decode ],
+! VIRTUAL: [[MID_PHI3:%[^ ,]+]] = phi i64 [ [[MID_START3]], %omp_collapsed.decode ],
+! VIRTUAL: [[FIRST_ENTRY3:%[^ ,]+]] = icmp eq i64 [[OUTER_BUDGET3]], [[INIT_BUDGET3]]{{(,|$)}}
+! VIRTUAL-NEXT: [[INNER_ENTRY3:%[^ ,]+]] = select i1 [[FIRST_ENTRY3]], i64 [[INNER_START3]], i64 0{{(,|$)}}
+! VIRTUAL: %omp_loop.iv{{[0-9]+}} = phi i64 [ [[MID_PHI3]], %[[MID_PREHEADER3:[^ ,]+]] ],
+! VIRTUAL: [[INNER_PHI3:%[^ ,]+]] = phi i64 [ [[INNER_ENTRY3]], %[[MID_PREHEADER3]] ],
+! VIRTUAL: %omp_loop.iv{{[0-9]+}} = phi i64 [ [[INNER_PHI3]], %omp_collapsed.row.preheader{{[0-9]*}} ],
+! VIRTUAL: [[EXIT3]]:
+! VIRTUAL-NEXT: call void @__kmpc_for_static_fini
+! VIRTUAL: ret void
+! OFF-LABEL: define{{.*}} @runtime_static_3d(
+! OFF: [[OFF_MID3:%omp_loop.tripcount[0-9]+]] = select i1
+! OFF: [[OFF_INNER3:%omp_loop.tripcount[0-9]+]] = select i1
+! OFF: call void @__kmpc_for_static_init_8u({{.*}}ptr [[OFF_LB_ADDR3:%p.lowerbound[^ ,]*]],
+! OFF: [[OFF_LB3:%[^ ,]+]] = load i64, ptr [[OFF_LB_ADDR3]],
+! OFF: omp_collapsed.body:
+! OFF-NEXT: [[OFF_FLAT3:%[^ ,]+]] = add{{( nsw)?}} i64 %omp_collapsed.iv, [[OFF_LB3]]{{(,|$)}}
+! OFF-NEXT: urem i64 [[OFF_FLAT3]], [[OFF_INNER3]]{{(,|$)}}
+! OFF-NEXT: [[OFF_ROW3:%[^ ,]+]] = udiv i64 [[OFF_FLAT3]], [[OFF_INNER3]]{{(,|$)}}
+! OFF-NEXT: urem i64 [[OFF_ROW3]], [[OFF_MID3]]{{(,|$)}}
+! OFF-NEXT: udiv i64 [[OFF_ROW3]], [[OFF_MID3]]{{(,|$)}}
+! OFF: omp_collapsed.exit:
+! OFF-NEXT: call void @__kmpc_for_static_fini
+! OFF: ret void
+subroutine runtime_static_3d(a, n, m, p) bind(c)
+  integer(kind=8) :: n, m, p, a(p,m,n), i, j, k
+  !$omp do collapse(3) schedule(static)
+  do k = 1_8, n
+    do j = 1_8, m
+      do i = 1_8, p
+        a(i,j,k) = i + j + k
+      end do
+    end do
+  end do
+  !$omp end do
+end subroutine
+
 ! VIRTUAL-LABEL: define{{.*}} @parallel_static(
 ! VIRTUAL: call void {{.*}}@__kmpc_fork_call
 ! VIRTUAL: ret void
@@ -284,7 +348,8 @@ end subroutine
 ! VIRTUAL-NEXT: [[INCLUSIVE_COUNT:%[^ ,]+]] = add i64 [[STEPS]], 1{{(,|$)}}
 ! VIRTUAL-NEXT: [[RAW_COUNT:%omp_loop.tripcount[^ ,]*]] = select i1 {{[^,]+}}, i64 0, i64 [[INCLUSIVE_COUNT]]{{(,|$)}}
 ! VIRTUAL-NEXT: [[COUNT:%[^ ,]+]] = freeze i64 [[RAW_COUNT]]{{(,|$)}}
-! VIRTUAL-NEXT: mul nuw i64 1, [[COUNT]]{{(,|$)}}
+! VIRTUAL: [[SCHED_UPPER:%[^ ,]+]] = sub i64 [[COUNT]], 1{{(,|$)}}
+! VIRTUAL-NEXT: store i64 [[SCHED_UPPER]], ptr %p.upperbound,
 ! VIRTUAL: call void @__kmpc_for_static_init_8u
 ! VIRTUAL: [[OUTER_IV:%omp_loop.iv[^ ,]*]] = phi i64
 ! VIRTUAL: [[INNER_IV:%omp_loop.iv[^ ,]*]] = phi i64

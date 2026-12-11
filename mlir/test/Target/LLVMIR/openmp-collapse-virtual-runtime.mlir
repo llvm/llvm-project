@@ -43,6 +43,14 @@
 // VIRTUAL: sub nuw i32 [[REMAINING]], [[INNER_COUNT]]{{$}}
 // VIRTUAL: [[EXIT]]:
 // VIRTUAL: call void @__kmpc_for_static_fini
+// VIRTUAL: [[MIDDLE_COUNT:%[^ ,]+]] = freeze i32 %omp_loop.tripcount{{[0-9]+}}{{$}}
+// VIRTUAL-NEXT: [[PREFIX:%[^ ,]+]] = mul nuw i32 3, [[MIDDLE_COUNT]]{{$}}
+// VIRTUAL-NEXT: [[TOTAL3:%[^ ,]+]] = mul nuw i32 [[PREFIX]], 4{{$}}
+// VIRTUAL: [[UPPER3:%[^ ,]+]] = sub i32 [[TOTAL3]], 1{{$}}
+// VIRTUAL-NEXT: store i32 [[UPPER3]], ptr [[UPPER3_ADDR:%p.upperbound[^ ,]*]],
+// VIRTUAL: call void @__kmpc_for_static_init_4u({{.*}}ptr [[UPPER3_ADDR]],
+// VIRTUAL: call void @consume(
+// VIRTUAL: call void @__kmpc_for_static_fini
 // VIRTUAL: ret void
 // OFF-LABEL: define void @runtime_static(
 // OFF: call void @__kmpc_for_static_init_4u
@@ -52,6 +60,9 @@
 // OFF-NEXT: {{.*}} = udiv i32 [[FLAT]], [[RADIX]]{{$}}
 // OFF: call void @consume
 // OFF: call void @__kmpc_for_static_fini
+// OFF: call void @__kmpc_for_static_init_4u
+// OFF: call void @consume(
+// OFF: call void @__kmpc_for_static_fini
 // OFF: ret void
 llvm.func @runtime_static(%n: i32, %m: i32) {
   %zero = llvm.mlir.constant(0 : i32) : i32
@@ -59,6 +70,16 @@ llvm.func @runtime_static(%n: i32, %m: i32) {
   omp.wsloop schedule(static) {
     omp.loop_nest (%i, %j) : i32 = (%zero, %zero) to (%n, %m)
         step (%one, %one) collapse(2) {
+      llvm.call @consume(%i, %j) : (i32, i32) -> ()
+      omp.yield
+    }
+  }
+  // A nonzero final extent lets the prefix multiplication carry nuw.
+  %three = llvm.mlir.constant(3 : i32) : i32
+  %four = llvm.mlir.constant(4 : i32) : i32
+  omp.wsloop schedule(static) {
+    omp.loop_nest (%i, %j, %k) : i32 = (%zero, %zero, %zero) to (%three, %n, %four)
+        step (%one, %one, %one) collapse(3) {
       llvm.call @consume(%i, %j) : (i32, i32) -> ()
       omp.yield
     }
@@ -107,33 +128,153 @@ llvm.func @runtime_tiled(%n: i32, %m: i32) {
   llvm.return
 }
 
-// Keep runtime counts and their freezes in the outlined parallel body.
+// -----
+
+// Collapse the three floor loops and preserve the innermost tile loop's bound.
+// VIRTUAL-LABEL: define void @runtime_tiled_3d(
+// VIRTUAL: [[COMPLETE:%[^ ,]+]] = udiv i32 [[K_COUNT:%[^ ,]+]], 4{{$}}
+// VIRTUAL-NEXT: [[REM:%[^ ,]+]] = urem i32 [[K_COUNT]], 4{{$}}
+// VIRTUAL: [[I:%[^ ]+]] = freeze i32 %omp_floor0.tripcount
+// VIRTUAL-NEXT: [[J:%[^ ]+]] = freeze i32 %omp_floor1.tripcount
+// VIRTUAL-NEXT: [[K:%[^ ]+]] = freeze i32 %omp_floor2.tripcount
+// VIRTUAL-NEXT: [[PART:%[^ ]+]] = mul i32 [[I]], [[J]]
+// VIRTUAL-NEXT: [[TOTAL:%[^ ]+]] = mul nuw i32 [[PART]], [[K]]
+// VIRTUAL: [[UPPER:%[^ ,]+]] = sub i32 [[TOTAL]], 1{{$}}
+// VIRTUAL-NEXT: store i32 [[UPPER]], ptr %p.upperbound,
+// VIRTUAL: call void @__kmpc_for_static_init_4u({{.*}}ptr %p.upperbound,
+// VIRTUAL: omp_collapsed.decode:
+// VIRTUAL-NEXT: [[K_START:%[^ ,]+]] = urem i32 %omp_collapsed.range.begin, [[K]]{{$}}
+// VIRTUAL-NEXT: [[ROW:%[^ ]+]] = udiv i32 %omp_collapsed.range.begin, [[K]]
+// VIRTUAL-NEXT: urem i32 [[ROW]], [[J]]
+// VIRTUAL-NEXT: [[OUTER_START:%[^ ,]+]] = udiv i32 [[ROW]], [[J]]{{$}}
+// VIRTUAL: %omp_floor0.iv = phi i32 [ [[OUTER_START]], %omp_collapsed.decode ],
+// VIRTUAL: icmp ult i32 %omp_floor0.iv, [[I]]{{$}}
+// VIRTUAL: [[FIRST:%[^ ,]+]] = icmp eq i32 %omp_collapsed.row.remaining.0, %omp_collapsed.row.remaining{{$}}
+// VIRTUAL-NEXT: [[K_RESET:%[^ ,]+]] = select i1 [[FIRST]], i32 [[K_START]], i32 0{{$}}
+// VIRTUAL: %omp_collapsed.row.start.2.1 = phi i32 [ [[K_RESET]], %{{[^ ,]+}} ],
+// VIRTUAL: icmp ult i32 %omp_floor1.iv, [[J]]{{$}}
+// VIRTUAL: [[PARTIAL:%[^ ,]+]] = icmp eq i32 %omp_floor2.iv, [[COMPLETE]]{{$}}
+// VIRTUAL-NEXT: [[STOP:%[^ ,]+]] = select i1 [[PARTIAL]], i32 [[REM]], i32 4{{$}}
+// VIRTUAL: icmp ult i32 %omp_tile2.iv, [[STOP]]{{$}}
+// VIRTUAL: call void @consume3(
+// VIRTUAL: add nuw i32 %omp_floor1.iv, 1{{$}}
+// VIRTUAL: call void @__kmpc_for_static_fini
+// VIRTUAL: ret void
+// OFF-LABEL: define void @runtime_tiled_3d(
+// OFF: [[PART:%[^ ,]+]] = mul{{( nuw)?}} i32 %omp_floor0.tripcount, %omp_floor1.tripcount{{$}}
+// OFF-NEXT: [[TOTAL:%[^ ,]+]] = mul nuw i32 [[PART]], %omp_floor2.tripcount{{$}}
+// OFF: [[UPPER:%[^ ,]+]] = sub i32 [[TOTAL]], 1{{$}}
+// OFF-NEXT: store i32 [[UPPER]], ptr %p.upperbound,
+// OFF: call void @__kmpc_for_static_init_4u
+// OFF: omp_collapsed.body:
+// OFF: urem i32
+// OFF: udiv i32
+// OFF: call void @consume3(
+// OFF: call void @__kmpc_for_static_fini
+// OFF: ret void
+module attributes {omp.integer_wrap_around = #omp.integer_wrap_around<integer_wrap_around = false>} {
+  llvm.func @runtime_tiled_3d(%n: i32, %m: i32, %p: i32) {
+    %zero = llvm.mlir.constant(0 : i32) : i32
+    %one = llvm.mlir.constant(1 : i32) : i32
+    omp.wsloop schedule(static) {
+      omp.loop_nest (%i, %j, %k) : i32 = (%zero, %zero, %zero) to (%n, %m, %p)
+          step (%one, %one, %one) collapse(3) tiles(2, 3, 4) {
+        llvm.call @consume3(%i, %j, %k) : (i32, i32, i32) -> ()
+        omp.yield
+      }
+    }
+    llvm.return
+  }
+  llvm.func @consume3(i32, i32, i32)
+}
+
+// -----
+
+// Freeze the counts in the outlined body and skip the trailing unit factor.
 // VIRTUAL-LABEL: define void @runtime_parallel(
 // VIRTUAL: call void {{.*}}@__kmpc_fork_call(
 // VIRTUAL-LABEL: define internal void @runtime_parallel
+// VIRTUAL: [[RAW_OUTER:%omp_loop.tripcount]] = select i1
+// VIRTUAL: [[RAW_MIDDLE:%omp_loop.tripcount[0-9]+]] = select i1
+// VIRTUAL: [[OUTER:%[^ ,]+]] = freeze i32 [[RAW_OUTER]]{{$}}
+// VIRTUAL-NEXT: [[MIDDLE:%[^ ,]+]] = freeze i32 [[RAW_MIDDLE]]{{$}}
+// VIRTUAL-NEXT: [[TOTAL:%[^ ,]+]] = mul nuw i32 [[OUTER]], [[MIDDLE]]{{$}}
+// VIRTUAL-NOT: = mul
+// VIRTUAL: [[UPPER:%[^ ,]+]] = sub i32 [[TOTAL]], 1{{$}}
+// VIRTUAL-NEXT: store i32 [[UPPER]], ptr %p.upperbound,
+// VIRTUAL: call void @__kmpc_for_static_init_4u({{.*}}ptr %p.upperbound,
+// VIRTUAL: call void @__kmpc_for_static_fini
+// VIRTUAL: omp_collapsed.decode:
+// VIRTUAL-NEXT: urem i32 %omp_collapsed.range.begin, [[MIDDLE]]{{$}}
+// VIRTUAL-NEXT: [[ROW:%[^ ,]+]] = udiv i32 %omp_collapsed.range.begin, [[MIDDLE]]{{$}}
+// VIRTUAL: [[IV:%[^ ,]+]] = phi i32 [ [[ROW]], %omp_collapsed.decode ]
+// VIRTUAL-NEXT: %omp_collapsed.row.remaining.0 = phi i32 [ %omp_collapsed.range.count, %omp_collapsed.decode ],
+// VIRTUAL: icmp ult i32 [[IV]], [[OUTER]]{{$}}
+// VIRTUAL: [[MIDDLE_IV:%[^ ,]+]] = phi i32 [ %omp_collapsed.row.start.1.0,
+// VIRTUAL: icmp ult i32 [[MIDDLE_IV]], [[MIDDLE]]{{$}}
+// VIRTUAL: call void @consume
+// OFF-LABEL: define void @runtime_parallel(
+// OFF: call void {{.*}}@__kmpc_fork_call(
+// OFF-LABEL: define internal void @runtime_parallel
+// OFF: [[M_COUNT:%omp_loop.tripcount[0-9]+]] = select i1
+// OFF: call void @__kmpc_for_static_init_4u
+// OFF: call void @__kmpc_for_static_fini
+// OFF: omp_collapsed.body:
+// OFF: urem i32 [[ROW:%[^ ,]+]], [[M_COUNT]]{{$}}
+// OFF-NEXT: {{%[^ ,]+}} = udiv i32 [[ROW]], [[M_COUNT]]{{$}}
+// OFF: call void @consume
+llvm.func @runtime_parallel(%n: i32, %m: i32) {
+  %zero = llvm.mlir.constant(0 : i32) : i32
+  %one = llvm.mlir.constant(1 : i32) : i32
+  omp.parallel {
+    omp.wsloop schedule(static) {
+      omp.loop_nest (%i, %j, %k) : i32 = (%zero, %zero, %zero) to (%n, %m, %one)
+          step (%one, %one, %one) collapse(3) {
+        llvm.call @consume(%i, %j) : (i32, i32) -> ()
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+llvm.func @consume(i32, i32)
+
+// -----
+
+// Reuse the frozen inner count in an outlined two-loop nest's row limit.
+// VIRTUAL-LABEL: define void @runtime_parallel_2d(
+// VIRTUAL: call void {{.*}}@__kmpc_fork_call(
+// VIRTUAL-LABEL: define internal void @runtime_parallel_2d
 // VIRTUAL: [[RAW_OUTER:%omp_loop.tripcount]] = select i1
 // VIRTUAL: [[RAW_INNER:%omp_loop.tripcount[0-9]+]] = select i1
 // VIRTUAL: [[OUTER:%[^ ,]+]] = freeze i32 [[RAW_OUTER]]{{$}}
 // VIRTUAL-NEXT: [[INNER:%[^ ,]+]] = freeze i32 [[RAW_INNER]]{{$}}
 // VIRTUAL-NEXT: [[TOTAL:%[^ ,]+]] = mul nuw i32 [[OUTER]], [[INNER]]{{$}}
-// VIRTUAL: sub i32 [[TOTAL]], 1{{$}}
-// VIRTUAL: call void @__kmpc_for_static_init_4u
+// VIRTUAL: [[UPPER:%[^ ,]+]] = sub i32 [[TOTAL]], 1{{$}}
+// VIRTUAL-NEXT: store i32 [[UPPER]], ptr %p.upperbound,
+// VIRTUAL: call void @__kmpc_for_static_init_4u({{.*}}ptr %p.upperbound,
 // VIRTUAL: call void @__kmpc_for_static_fini
 // VIRTUAL: omp_collapsed.decode:
 // VIRTUAL-NEXT: urem i32 %omp_collapsed.range.begin, [[INNER]]{{$}}
 // VIRTUAL-NEXT: [[ROW:%[^ ,]+]] = udiv i32 %omp_collapsed.range.begin, [[INNER]]{{$}}
-// VIRTUAL: [[IV:%[^ ,]+]] = phi i32 [ [[ROW]], %omp_collapsed.decode ]
-// VIRTUAL: icmp ult i32 [[IV]], [[OUTER]]{{$}}
+// VIRTUAL: [[OUTER_IV:%[^ ,]+]] = phi i32 [ [[ROW]], %omp_collapsed.decode ]
+// VIRTUAL: icmp ult i32 [[OUTER_IV]], [[OUTER]]{{$}}
+// VIRTUAL: [[FINAL:%[^ ,]+]] = icmp ule i32 %omp_collapsed.row.remaining.0, [[INNER]]{{$}}
+// VIRTUAL-NEXT: [[STOP:%[^ ,]+]] = select i1 [[FINAL]], i32 %omp_collapsed.row.remaining.0, i32 [[INNER]]{{$}}
+// VIRTUAL: [[INNER_IV:%[^ ,]+]] = phi i32 [ %omp_collapsed.row.start.1.0,
+// VIRTUAL: icmp ult i32 [[INNER_IV]], [[STOP]]{{$}}
 // VIRTUAL: call void @consume
-// OFF-LABEL: define void @runtime_parallel(
+// OFF-LABEL: define void @runtime_parallel_2d(
 // OFF: call void {{.*}}@__kmpc_fork_call(
-// OFF-LABEL: define internal void @runtime_parallel
+// OFF-LABEL: define internal void @runtime_parallel_2d
 // OFF: call void @__kmpc_for_static_init_4u
+// OFF: call void @__kmpc_for_static_fini
 // OFF: omp_collapsed.body:
 // OFF: urem i32
-// OFF: udiv i32
+// OFF-NEXT: {{.*}} = udiv i32
 // OFF: call void @consume
-llvm.func @runtime_parallel(%n: i32, %m: i32) {
+llvm.func @runtime_parallel_2d(%n: i32, %m: i32) {
   %zero = llvm.mlir.constant(0 : i32) : i32
   %one = llvm.mlir.constant(1 : i32) : i32
   omp.parallel {
@@ -148,6 +289,7 @@ llvm.func @runtime_parallel(%n: i32, %m: i32) {
   }
   llvm.return
 }
+llvm.func @consume(i32, i32)
 
 // -----
 
@@ -159,11 +301,18 @@ llvm.func @runtime_parallel(%n: i32, %m: i32) {
 // VIRTUAL: [[RAW_COUNT:%[^ ,]+]] = select i1 {{.*}}, i32 0, i32 {{.*}}
 // VIRTUAL: [[STABLE_COUNT:%[^ ,]+]] = freeze i32 [[RAW_COUNT]]{{$}}
 // VIRTUAL-NEXT: [[TOTAL:%[^ ,]+]] = mul nuw i32 [[STABLE_COUNT]], 5{{$}}
-// VIRTUAL: sub i32 [[TOTAL]], 1{{$}}
-// VIRTUAL: call void @__kmpc_for_static_init_4u
-// VIRTUAL: [[OUTER:%[^ ,]+]] = phi i32
+// VIRTUAL: [[UPPER:%[^ ,]+]] = sub i32 [[TOTAL]], 1{{$}}
+// VIRTUAL-NEXT: store i32 [[UPPER]], ptr %p.upperbound,
+// VIRTUAL: call void @__kmpc_for_static_init_4u({{.*}}ptr %p.upperbound,
+// VIRTUAL: omp_collapsed.decode:
+// VIRTUAL-NEXT: urem i32 %omp_collapsed.range.begin, 5{{$}}
+// VIRTUAL-NEXT: [[ROW:%[^ ,]+]] = udiv i32 %omp_collapsed.range.begin, 5{{$}}
+// VIRTUAL: [[OUTER:%[^ ,]+]] = phi i32 [ [[ROW]], %omp_collapsed.decode ]
 // VIRTUAL: icmp ult i32 [[OUTER]], [[STABLE_COUNT]]{{$}}
+// VIRTUAL: [[FINAL:%[^ ,]+]] = icmp ule i32 %omp_collapsed.row.remaining.0, 5{{$}}
+// VIRTUAL-NEXT: [[STOP:%[^ ,]+]] = select i1 [[FINAL]], i32 %omp_collapsed.row.remaining.0, i32 5{{$}}
 // VIRTUAL: [[INNER_IV:%[^ ,]+]] = phi i32
+// VIRTUAL: icmp ult i32 [[INNER_IV]], [[STOP]]{{$}}
 // VIRTUAL: call void @consume
 // VIRTUAL: add nuw nsw i32 [[INNER_IV]], 1{{$}}
 // VIRTUAL: add nuw i32 [[OUTER]], 1{{$}}
