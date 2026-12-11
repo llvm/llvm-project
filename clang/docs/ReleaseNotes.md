@@ -1355,6 +1355,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed merging of lambdas across modules in the case where neither lambda is
   imported from an AST file. (#GH214560)
 
+- Fixed a bug where qualifiers (such as `volatile`) were dropped during
+  derived-to-base conversions for pointer (`->`) and qualified (`Base::`)
+  member accesses. (#GH245523)
+
 - Fixed a crash when a non-type template parameter of reference type is bound
   to a subobject and is used in a context that requires an implicit conversion.
   (#GH215900)
@@ -1491,9 +1495,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The in-class initialization of a static data member is now treated as
   manifestly constant-evaluated when appropriate.
 
-- Fixed a bug where qualifiers (such as `volatile`) were dropped during
-  derived-to-base conversions for pointer (`->`) and qualified (`Base::`)
-  member accesses. (#GH245523)
+- Correctly serialize immediate functions in modules.
 
 #### Bug Fixes to AST Handling
 

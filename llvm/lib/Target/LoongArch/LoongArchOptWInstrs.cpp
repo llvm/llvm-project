@@ -32,13 +32,17 @@
 #include "LoongArch.h"
 #include "LoongArchMachineFunctionInfo.h"
 #include "LoongArchSubtarget.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/InitializePasses.h"
 
 using namespace llvm;
 
@@ -48,6 +52,8 @@ using namespace llvm;
 STATISTIC(NumRemovedSExtW, "Number of removed sign-extensions");
 STATISTIC(NumTransformedToWInstrs,
           "Number of instructions transformed to W-ops");
+STATISTIC(NumHoistedSExtW,
+          "Number of sign-extensions hoisted into PHI predecessors");
 
 namespace {
 
@@ -61,6 +67,10 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
+    AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
+    AU.addPreserved<MachineBlockFrequencyInfoWrapperPass>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
+    AU.addPreserved<MachineLoopInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
@@ -70,8 +80,12 @@ public:
 } // end anonymous namespace
 
 char LoongArchOptWInstrsLegacy::ID = 0;
-INITIALIZE_PASS(LoongArchOptWInstrsLegacy, DEBUG_TYPE,
-                LOONGARCH_OPT_W_INSTRS_NAME, false, false)
+INITIALIZE_PASS_BEGIN(LoongArchOptWInstrsLegacy, DEBUG_TYPE,
+                      LOONGARCH_OPT_W_INSTRS_NAME, false, false)
+INITIALIZE_PASS_DEPENDENCY(MachineBlockFrequencyInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
+INITIALIZE_PASS_END(LoongArchOptWInstrsLegacy, DEBUG_TYPE,
+                    LOONGARCH_OPT_W_INSTRS_NAME, false, false)
 
 FunctionPass *llvm::createLoongArchOptWInstrsLegacyPass() {
   return new LoongArchOptWInstrsLegacy();
@@ -490,9 +504,20 @@ static bool isSignExtendingOpW(const MachineInstr &MI,
   return false;
 }
 
+using PHIOperand = std::pair<MachineInstr *, unsigned>;
+
+/// Return true if all definitions reaching \p SrcReg sign-extend their output.
+/// If \p PHIFixes is non-null, the incoming values of PHIs from blocks that are
+/// legal to hoist into and whose innermost loop, if any, strictly contains the
+/// innermost loop of \p UseMBB are assumed to be sign-extended and the PHI
+/// operands are added to \p PHIFixes; the caller must then sign-extend them in
+/// their incoming blocks.
 static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
                             const MachineRegisterInfo &MRI,
-                            SmallPtrSetImpl<MachineInstr *> &FixableDef) {
+                            SmallPtrSetImpl<MachineInstr *> &FixableDef,
+                            const MachineLoopInfo *MLI = nullptr,
+                            const MachineBasicBlock *UseMBB = nullptr,
+                            SmallSetVector<PHIOperand, 4> *PHIFixes = nullptr) {
   SmallSet<Register, 4> Visited;
   SmallVector<Register, 4> Worklist;
 
@@ -620,6 +645,24 @@ static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
         if (!MI->getOperand(I).isReg())
           return false;
 
+        // Only hoist out of loops: the incoming block must either not be in a
+        // loop, or be in a loop that strictly contains UseMBB's innermost loop.
+        // Comparing loop depths is not enough, as an unrelated loop of a
+        // smaller depth may be hotter than UseMBB.
+        // The sign-extension is inserted before the terminators of the
+        // incoming block, which is too late if control flow may leave the
+        // block earlier, i.e. at an INLINEASM_BR or a call that may unwind.
+        if (PHIFixes && MI->isPHI()) {
+          const MachineBasicBlock *InMBB = MI->getOperand(I + 1).getMBB();
+          const MachineLoop *InLoop = MLI->getLoopFor(InMBB);
+          if (InLoop != MLI->getLoopFor(UseMBB) &&
+              (!InLoop || InLoop->contains(UseMBB)) &&
+              InMBB->isLegalToHoistInto()) {
+            PHIFixes->insert({MI, I});
+            continue;
+          }
+        }
+
         if (!AddRegToWorkList(MI->getOperand(I).getReg()))
           return false;
       }
@@ -699,7 +742,9 @@ static unsigned getWOp(unsigned Opcode) {
 static bool removeSExtWInstrs(MachineFunction &MF,
                               const LoongArchInstrInfo &TII,
                               const LoongArchSubtarget &ST,
-                              MachineRegisterInfo &MRI) {
+                              MachineRegisterInfo &MRI,
+                              const MachineLoopInfo &MLI,
+                              const MachineBlockFrequencyInfo &MBFI) {
   if (!ST.getCLOpts().sextw_removal)
     return false;
 
@@ -713,13 +758,46 @@ static bool removeSExtWInstrs(MachineFunction &MF,
       Register SrcReg = MI.getOperand(1).getReg();
 
       SmallPtrSet<MachineInstr *, 4> FixableDefs;
+      SmallSetVector<PHIOperand, 4> PHIFixes;
 
       // If all users only use the lower bits, this sext.w is redundant.
       // Or if all definitions reaching MI sign-extend their output,
       // then sext.w is redundant.
       if (!hasAllWUsers(MI, ST, MRI) &&
-          !isSignExtendedW(SrcReg, ST, MRI, FixableDefs))
-        continue;
+          !isSignExtendedW(SrcReg, ST, MRI, FixableDefs)) {
+        // Otherwise, if the only values that are not known to be
+        // sign-extended reach MI through PHIs from outer loop levels,
+        // sign-extend them in their incoming blocks instead.
+        FixableDefs.clear();
+        if (!ST.getCLOpts().sextw_hoisting || MLI.getLoopDepth(&MBB) == 0 ||
+            !isSignExtendedW(SrcReg, ST, MRI, FixableDefs, &MLI, &MBB,
+                             &PHIFixes))
+          continue;
+        // Drop PHI operands that are already known to be sign-extended.
+        PHIFixes.remove_if([&](const PHIOperand &Op) {
+          SmallPtrSet<MachineInstr *, 4> OpFixableDefs;
+          if (!isSignExtendedW(Op.first->getOperand(Op.second).getReg(), ST,
+                               MRI, OpFixableDefs))
+            return false;
+          FixableDefs.insert_range(OpFixableDefs);
+          return true;
+        });
+        // Sign-extending a PHI operand changes the value seen by every user
+        // of the PHI, so all of them must only use the lower 32 bits.
+        if (any_of(PHIFixes, [&](const PHIOperand &Op) {
+              return !hasAllWUsers(*Op.first, ST, MRI);
+            }))
+          continue;
+        // A smaller loop depth doesn't imply a lower execution frequency, e.g.
+        // if the loop containing MI is rarely entered from a hot outer loop.
+        // Only hoist if fewer sign-extensions are expected to be executed.
+        BlockFrequency HoistedFreq;
+        for (const PHIOperand &Op : PHIFixes)
+          HoistedFreq +=
+              MBFI.getBlockFreq(Op.first->getOperand(Op.second + 1).getMBB());
+        if (!PHIFixes.empty() && HoistedFreq >= MBFI.getBlockFreq(&MBB))
+          continue;
+      }
 
       Register DstReg = MI.getOperand(0).getReg();
       if (!SrcReg.isVirtual() ||
@@ -735,6 +813,22 @@ static bool removeSExtWInstrs(MachineFunction &MF,
         Fixable->clearFlag(MachineInstr::MIFlag::IsExact);
         LLVM_DEBUG(dbgs() << "     with " << *Fixable);
         ++NumTransformedToWInstrs;
+      }
+
+      // Sign-extend the PHI operands in their incoming blocks.
+      for (auto [PHI, OpIdx] : PHIFixes) {
+        MachineOperand &Op = PHI->getOperand(OpIdx);
+        MachineBasicBlock *InMBB = PHI->getOperand(OpIdx + 1).getMBB();
+        Register NewReg = MRI.createVirtualRegister(&LoongArch::GPRRegClass);
+        BuildMI(*InMBB, InMBB->getFirstTerminator(), DebugLoc(),
+                TII.get(LoongArch::ADDI_W), NewReg)
+            .addReg(Op.getReg())
+            .addImm(0);
+        LLVM_DEBUG(dbgs() << "Sign-extending PHI operand " << OpIdx << " of "
+                          << *PHI << " in " << printMBBReference(*InMBB)
+                          << "\n");
+        Op.setReg(NewReg);
+        ++NumHoistedSExtW;
       }
 
       LLVM_DEBUG(dbgs() << "Removing redundant sign-extension\n");
@@ -826,7 +920,8 @@ static bool convertToWSuffixes(MachineFunction &MF,
   return MadeChange;
 }
 
-static bool optWInstrsInMF(MachineFunction &MF) {
+static bool optWInstrsInMF(MachineFunction &MF, const MachineLoopInfo &MLI,
+                           const MachineBlockFrequencyInfo &MBFI) {
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const LoongArchSubtarget &ST = MF.getSubtarget<LoongArchSubtarget>();
   const LoongArchInstrInfo &TII = *ST.getInstrInfo();
@@ -835,7 +930,7 @@ static bool optWInstrsInMF(MachineFunction &MF) {
     return false;
 
   bool MadeChange = false;
-  MadeChange |= removeSExtWInstrs(MF, TII, ST, MRI);
+  MadeChange |= removeSExtWInstrs(MF, TII, ST, MRI, MLI, MBFI);
 
   if (ST.getCLOpts().cvt_to_d_suffix && !ST.preferWInst())
     MadeChange |= convertToDSuffixes(MF, TII, ST, MRI);
@@ -849,13 +944,21 @@ static bool optWInstrsInMF(MachineFunction &MF) {
 bool LoongArchOptWInstrsLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
-  return optWInstrsInMF(MF);
+  const MachineLoopInfo &MLI =
+      getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  const MachineBlockFrequencyInfo &MBFI =
+      getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
+  return optWInstrsInMF(MF, MLI, MBFI);
 }
 
 PreservedAnalyses
 LoongArchOptWInstrsPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
-  return optWInstrsInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
-                                  .preserveSet<CFGAnalyses>()
-                            : PreservedAnalyses::all();
+  const MachineLoopInfo &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
+  const MachineBlockFrequencyInfo &MBFI =
+      MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
+  return optWInstrsInMF(MF, MLI, MBFI)
+             ? getMachineFunctionPassPreservedAnalyses()
+                   .preserveSet<CFGAnalyses>()
+             : PreservedAnalyses::all();
 }
