@@ -16,6 +16,7 @@ import sys
 import subprocess
 import time
 import uuid
+from pathlib import Path
 from typing import Dict, Tuple
 
 # LLDB modules
@@ -1884,6 +1885,9 @@ def spawn_process_for_attach(testcase, executable, args=None):
     sync_file_path = append_to_process_working_directory(
         testcase, f"process_ready_{uuid.uuid4().hex}"
     )
+    if not lldb.remote_platform:
+        # The inferior can still create the file until teardown stops it.
+        testcase.addCleanup(Path(sync_file_path).unlink, missing_ok=True)
     process = testcase.spawnSubprocess(executable, [*(args or []), sync_file_path])
     wait_for_file_on_target(testcase, sync_file_path)
     return process

@@ -2,6 +2,7 @@
 Test process attach/resume.
 """
 
+from pathlib import Path
 
 import lldb
 from lldbsuite.test.decorators import *
@@ -21,6 +22,18 @@ class AttachResumeTestCase(TestBase):
     def test_attach_continue_interrupt_detach(self):
         """Test attach/continue/interrupt/detach"""
         self.build()
+        if self.getPlatform() == "linux":
+            build_dir = Path(self.getBuildDir())
+            existing_files = set(build_dir.glob("process_ready_*"))
+
+            # Cleanups run in reverse order, so check after the helper's cleanup.
+            def check_readiness_file_cleanup():
+                self.assertEqual(
+                    set(build_dir.glob("process_ready_*")),
+                    existing_files,
+                )
+
+            self.addCleanup(check_readiness_file_cleanup)
         self.process_attach_continue_interrupt_detach()
 
     def process_attach_continue_interrupt_detach(self):
