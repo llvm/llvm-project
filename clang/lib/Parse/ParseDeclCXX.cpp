@@ -3251,21 +3251,31 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
           ThisDecl->setInvalidDecl();
       } else
         ParseCXXNonStaticMemberInitializer(ThisDecl);
-    } else if (HasStaticInitializer) {
-      // Normal initializer.
-      ExprResult Init = ParseCXXMemberInitializer(
-          ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
+    } else if (HasStaticInitializer ||
+               (ThisDecl && DeclaratorInfo.isStaticMember())) {
+      // The evaluation context must outlive the call to AddInitializerToDecl
+      // or ActOnUninitializedDecl, to determine whether the initialization is
+      // manifestly constant-evaluated.
+      EnterExpressionEvaluationContext InitContext(
+          Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
+          ThisDecl, Sema::ExpressionEvaluationContextRecord::EK_VariableInit);
+      if (HasStaticInitializer) {
+        // Normal initializer.
+        ExprResult Init = ParseCXXMemberInitializer(
+            ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
 
-      if (Init.isInvalid()) {
-        if (ThisDecl)
-          Actions.ActOnUninitializedDecl(ThisDecl);
-        SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
-      } else if (ThisDecl)
-        Actions.AddInitializerToDecl(ThisDecl, Init.get(),
-                                     EqualLoc.isInvalid());
-    } else if (ThisDecl && DeclaratorInfo.isStaticMember())
-      // No initializer.
-      Actions.ActOnUninitializedDecl(ThisDecl);
+        if (Init.isInvalid()) {
+          if (ThisDecl)
+            Actions.ActOnUninitializedDecl(ThisDecl);
+          SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
+        } else if (ThisDecl)
+          Actions.AddInitializerToDecl(ThisDecl, Init.get(),
+                                       EqualLoc.isInvalid());
+      } else {
+        // No initializer.
+        Actions.ActOnUninitializedDecl(ThisDecl);
+      }
+    }
 
     if (ThisDecl) {
       if (!ThisDecl->isInvalidDecl()) {
@@ -3357,11 +3367,9 @@ ExprResult Parser::ParseCXXMemberInitializer(Decl *D, bool IsFunction,
   bool IsFieldInitialization = isa_and_present<FieldDecl>(D);
 
   EnterExpressionEvaluationContext Context(
-      Actions,
-      IsFieldInitialization
-          ? Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed
-          : Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
-      D);
+      Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed, D,
+      Sema::ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/IsFieldInitialization);
 
   // CWG2760
   // Default member initializers used to initialize a base or member subobject

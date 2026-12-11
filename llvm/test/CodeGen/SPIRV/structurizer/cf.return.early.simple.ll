@@ -24,29 +24,29 @@
 ; CHECK:  %[[#func_8:]] = OpFunction %[[#void:]] DontInline %[[#]]
 ; CHECK:    %[[#bb22:]] = OpLabel
 ; CHECK:                  OpBranch %[[#bb23:]]
-; CHECK:    %[[#bb23:]] = OpLabel
+; CHECK:     %[[#bb23]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb24:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb25:]] %[[#bb24:]]
-; CHECK:    %[[#bb25:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb25:]] %[[#bb24]]
+; CHECK:     %[[#bb25]] = OpLabel
 ; CHECK:                  OpBranch %[[#bb26:]]
-; CHECK:    %[[#bb26:]] = OpLabel
+; CHECK:     %[[#bb26]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb27:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb27:]] %[[#bb28:]]
-; CHECK:    %[[#bb28:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb27:]]
-; CHECK:    %[[#bb27:]] = OpLabel
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb29:]] %[[#bb24:]]
-; CHECK:    %[[#bb29:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb27]] %[[#bb28:]]
+; CHECK:     %[[#bb28]] = OpLabel
+; CHECK:                  OpBranch %[[#bb27]]
+; CHECK:     %[[#bb27]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb29:]] %[[#bb24]]
+; CHECK:     %[[#bb29]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb30:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb30:]] %[[#bb31:]]
-; CHECK:    %[[#bb31:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb30:]]
-; CHECK:    %[[#bb30:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb24:]]
-; CHECK:    %[[#bb24:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb30]] %[[#bb31:]]
+; CHECK:     %[[#bb31]] = OpLabel
+; CHECK:                  OpBranch %[[#bb30]]
+; CHECK:     %[[#bb30]] = OpLabel
+; CHECK:                  OpBranch %[[#bb24]]
+; CHECK:     %[[#bb24]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd
-; CHECK: %[[#func_20:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_20:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:    %[[#bb32:]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd

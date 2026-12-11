@@ -91,9 +91,9 @@ namespace PR10512 {
   // CHECK-NEXT: store ptr [[THIS:%[a-zA-Z0-9.]+]], ptr [[THISADDR]]
   // CHECK-NEXT: store i32 [[X:%[a-zA-Z0-9.]+]], ptr [[XADDR]]
   // CHECK-NEXT: [[THIS1:%[a-zA-Z0-9.]+]] = load ptr, ptr [[THISADDR]]
-  // CHECK-NEXT: {{getelementptr inbounds.*i32 0, i32 0}}
-  // CHECK-NEXT: {{getelementptr inbounds.*i32 0, i32 0}}
-  // CHECK-NEXT: {{getelementptr inbounds.*i32 0, i32 0}}
+  // CHECK-NEXT: {{getelementptr inbounds nuw i8, ptr .*, i64 0}}
+  // CHECK-NEXT: {{getelementptr inbounds nuw i8, ptr .*, i64 0}}
+  // CHECK-NEXT: {{getelementptr inbounds nuw i8, ptr .*, i64 0}}
   // CHECK-NEXT: [[TMP:%[a-zA-Z0-9.]+]] = load i32, ptr [[XADDR]]
   // CHECK-NEXT: store i32 [[TMP]]
   // CHECK-NEXT: ret void
@@ -105,9 +105,9 @@ namespace PR10512 {
   // CHECK-NEXT: store ptr [[THIS:%[a-zA-Z0-9.]+]], ptr [[THISADDR]]
   // CHECK-NEXT: store i64 [[X:%[a-zA-Z0-9.]+]], ptr [[XADDR]]
   // CHECK-NEXT: [[THIS1:%[a-zA-Z0-9.]+]] = load ptr, ptr [[THISADDR]]
-  // CHECK-NEXT: {{getelementptr inbounds.*i32 0, i32 0}}
-  // CHECK-NEXT: {{getelementptr inbounds.*i32 0, i32 1}}
-  // CHECK-NEXT: {{getelementptr inbounds.*i32 0, i32 0}}
+  // CHECK-NEXT: {{getelementptr inbounds nuw i8, ptr .*, i64 0}}
+  // CHECK-NEXT: {{getelementptr inbounds nuw i8, ptr .*, i64 4}}
+  // CHECK-NEXT: {{getelementptr inbounds nuw i8, ptr .*, i64 0}}
   // CHECK-NEXT: [[TMP:%[a-zA-Z0-9.]+]] = load i64, ptr [[XADDR]]
   // CHECK-NEXT: [[CONV:%[a-zA-Z0-9.]+]] = trunc i64 [[TMP]] to i32
   // CHECK-NEXT: store i32 [[CONV]]
@@ -131,11 +131,11 @@ namespace test3 {
   A::A() : callback(0), callback_value(0) {}
   // CHECK-LABEL: define{{.*}} void @_ZN5test31AC2Ev(
   // CHECK: [[THIS:%.*]] = load
-  // CHECK-NEXT: [[UNION:%.*]] = getelementptr inbounds {{.*}} [[THIS]], i32 0, i32 0
-  // CHECK-NEXT: [[CALLBACK:%.*]] = getelementptr inbounds {{.*}} [[UNION]], i32 0, i32 0
+  // CHECK-NEXT: [[UNION:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 0
+  // CHECK-NEXT: [[CALLBACK:%.*]] = getelementptr inbounds nuw i8, ptr [[UNION]], i64 0
   // CHECK: store 
-  // CHECK-NEXT: [[UNION:%.*]] = getelementptr inbounds {{.*}} [[THIS]], i32 0, i32 0
-  // CHECK-NEXT: [[CVALUE:%.*]] = getelementptr inbounds {{.*}} [[UNION]], i32 0, i32 1
+  // CHECK-NEXT: [[UNION:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 0
+  // CHECK-NEXT: [[CVALUE:%.*]] = getelementptr inbounds nuw i8, ptr [[UNION]], i64 8
   // CHECK-NEXT: store ptr null, ptr [[CVALUE]]
 }
 

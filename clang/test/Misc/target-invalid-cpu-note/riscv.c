@@ -66,6 +66,13 @@
 // RISCV64-SAME: {{^}}, xiangshan-nanhu
 // RISCV64-SAME: {{^}}, xt-c910v2
 // RISCV64-SAME: {{^}}, xt-c920v2
+// RISCV64-SAME: {{^}}, xt-c9101fdt
+// RISCV64-SAME: {{^}}, xt-c9202fdt
+// RISCV64-SAME: {{^}}, xt-c9202fdvt
+// RISCV64-SAME: {{^}}, xt-c9203fd
+// RISCV64-SAME: {{^}}, xt-c9203fdt
+// RISCV64-SAME: {{^}}, xt-c9203fdv
+// RISCV64-SAME: {{^}}, xt-c9203fdvt
 // RISCV64-SAME: {{^}}, xt-c9501fdvkt
 // RISCV64-SAME: {{^}}, xt-c9501fdvt
 // RISCV64-SAME: {{$}}
@@ -144,6 +151,13 @@
 // TUNE-RISCV64-SAME: {{^}}, xiangshan-nanhu
 // TUNE-RISCV64-SAME: {{^}}, xt-c910v2
 // TUNE-RISCV64-SAME: {{^}}, xt-c920v2
+// TUNE-RISCV64-SAME: {{^}}, xt-c9101fdt
+// TUNE-RISCV64-SAME: {{^}}, xt-c9202fdt
+// TUNE-RISCV64-SAME: {{^}}, xt-c9202fdvt
+// TUNE-RISCV64-SAME: {{^}}, xt-c9203fd
+// TUNE-RISCV64-SAME: {{^}}, xt-c9203fdt
+// TUNE-RISCV64-SAME: {{^}}, xt-c9203fdv
+// TUNE-RISCV64-SAME: {{^}}, xt-c9203fdvt
 // TUNE-RISCV64-SAME: {{^}}, xt-c9501fdvkt
 // TUNE-RISCV64-SAME: {{^}}, xt-c9501fdvt
 // TUNE-RISCV64-SAME: {{$}}
