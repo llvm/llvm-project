@@ -4812,3 +4812,420 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+// The VNNI RHS is filled by an operand producer in the reduction loop, which
+// the pipelined lowering can't reproduce.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+func.func @negative_vnni_int8_operand_producer(%lhs: memref<16x64x4xi8>, %rhs: memref<64x32x4xi8>, %out: memref<16x32xi32>) {
+  %pad = ub.poison : i8
+  %pad32 = ub.poison : i32
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %buf = memref.alloca() : memref<16x32x4xi8>
+  %acc0 = vector.transfer_read %out[%c0, %c0], %pad32 {in_bounds = [true, true]} : memref<16x32xi32>, vector<16x16xi32>
+  %acc1 = vector.transfer_read %out[%c0, %c16], %pad32 {in_bounds = [true, true]} : memref<16x32xi32>, vector<16x16xi32>
+  %r:2 = scf.for %k = %c0 to %c64 step %c16 iter_args(%a0 = %acc0, %a1 = %acc1) -> (vector<16x16xi32>, vector<16x16xi32>) {
+    %src = memref.subview %rhs[%k, 0, 0] [16, 32, 4] [1, 1, 1] : memref<64x32x4xi8> to memref<16x32x4xi8, strided<[128, 4, 1], offset: ?>>
+    memref.copy %src, %buf : memref<16x32x4xi8, strided<[128, 4, 1], offset: ?>> to memref<16x32x4xi8>
+    %lhs_tile = memref.subview %lhs[0, %k, 0] [16, 16, 4] [1, 1, 1] : memref<16x64x4xi8> to memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>
+    %a = vector.transfer_read %lhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %b0 = vector.transfer_read %buf[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x32x4xi8>, vector<16x16x4xi8>
+    %b1 = vector.transfer_read %buf[%c0, %c16, %c0], %pad {in_bounds = [true, true, true]} : memref<16x32x4xi8>, vector<16x16x4xi8>
+    %d0 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+            %a, %b0, %a0 : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+    %d1 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+            %a, %b1, %a1 : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+    scf.yield %d0, %d1 : vector<16x16xi32>, vector<16x16xi32>
+  }
+  vector.transfer_write %r#0, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x32xi32>
+  vector.transfer_write %r#1, %out[%c0, %c16] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x32xi32>
+  return
+}
+
+// CHECK-LABEL: @negative_vnni_int8_operand_producer(
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// Flat bf16 operands are filled by operand producers in a batch-reduce loop
+// nest, which the pipelined lowering can't reproduce.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d0, d1, d3)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d0, d3, d2)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+func.func @negative_online_packing_bf16_operand_producers(%lhs: memref<4x16x64xf32>, %rhs: memref<4x64x32xbf16>, %out: memref<16x32xbf16>) {
+  %pad = ub.poison : bf16
+  %padf = ub.poison : f32
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  %c32 = arith.constant 32 : index
+  %c64 = arith.constant 64 : index
+  %zero = arith.constant dense<0.0> : vector<16x16xf32>
+  %bufA = memref.alloca() : memref<1x16x32xbf16>
+  %bufB = memref.alloca() : memref<1x32x32xbf16>
+  %r:2 = scf.for %b = %c0 to %c4 step %c1 iter_args(%o0 = %zero, %o1 = %zero) -> (vector<16x16xf32>, vector<16x16xf32>) {
+    %s:2 = scf.for %k = %c0 to %c64 step %c32 iter_args(%a0 = %o0, %a1 = %o1) -> (vector<16x16xf32>, vector<16x16xf32>) {
+      %af = vector.transfer_read %lhs[%b, %c0, %k], %padf {in_bounds = [true, true]} : memref<4x16x64xf32>, vector<16x32xf32>
+      %at = arith.truncf %af : vector<16x32xf32> to vector<16x32xbf16>
+      vector.transfer_write %at, %bufA[%c0, %c0, %c0] {in_bounds = [true, true]} : vector<16x32xbf16>, memref<1x16x32xbf16>
+      %src = memref.subview %rhs[%b, %k, 0] [1, 32, 32] [1, 1, 1] : memref<4x64x32xbf16> to memref<1x32x32xbf16, strided<[2048, 32, 1], offset: ?>>
+      memref.copy %src, %bufB : memref<1x32x32xbf16, strided<[2048, 32, 1], offset: ?>> to memref<1x32x32xbf16>
+      %a = vector.transfer_read %bufA[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<1x16x32xbf16>, vector<1x16x32xbf16>
+      %b0 = vector.transfer_read %bufB[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<1x32x32xbf16>, vector<1x32x16xbf16>
+      %b1 = vector.transfer_read %bufB[%c0, %c0, %c16], %pad {in_bounds = [true, true, true]} : memref<1x32x32xbf16>, vector<1x32x16xbf16>
+      %d0 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+              %a, %b0, %a0 : vector<1x16x32xbf16>, vector<1x32x16xbf16> into vector<16x16xf32>
+      %d1 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+              %a, %b1, %a1 : vector<1x16x32xbf16>, vector<1x32x16xbf16> into vector<16x16xf32>
+      scf.yield %d0, %d1 : vector<16x16xf32>, vector<16x16xf32>
+    }
+    scf.yield %s#0, %s#1 : vector<16x16xf32>, vector<16x16xf32>
+  }
+  %t0 = arith.truncf %r#0 : vector<16x16xf32> to vector<16x16xbf16>
+  %t1 = arith.truncf %r#1 : vector<16x16xf32> to vector<16x16xbf16>
+  vector.transfer_write %t0, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xbf16>, memref<16x32xbf16>
+  vector.transfer_write %t1, %out[%c0, %c16] {in_bounds = [true, true]} : vector<16x16xbf16>, memref<16x32xbf16>
+  return
+}
+
+// CHECK-LABEL: @negative_online_packing_bf16_operand_producers(
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The RHS pair is read at a non-zero N offset of a wider subview, but packing
+// assumes it at the origin.
+
+!vecA = vector<16x32xbf16>
+!vecB = vector<32x16xbf16>
+!vecC = vector<16x16xf32>
+!memrefA = memref<16x32xbf16, strided<[96, 1], offset: ?>>
+!memrefB = memref<32x64xbf16, strided<[128, 1], offset: ?>>
+
+#map = affine_map<(d1, d2, d3) -> (d1, d3)>
+#map1 = affine_map<(d1, d2, d3) -> (d3, d2)>
+#map2 = affine_map<(d1, d2, d3) -> (d1, d2)>
+
+func.func @negative_online_packing_bf16_rhs_pair_offset(%arg0: memref<16x96xbf16>, %arg1: memref<96x128xbf16>) -> (!vecC, !vecC) {
+  %1 = ub.poison : bf16
+  %zero = arith.constant dense<0.0> : !vecC
+  %c0 = arith.constant 0 : index
+  %c32 = arith.constant 32 : index
+  %c48 = arith.constant 48 : index
+  %c96 = arith.constant 96 : index
+  %r:2 = scf.for %k = %c0 to %c96 step %c32 iter_args(%a0 = %zero, %a1 = %zero) -> (!vecC, !vecC) {
+    %subview_0 = memref.subview %arg0[0, %k] [16, 32] [1, 1] :
+          memref<16x96xbf16> to !memrefA
+    %subview_1 = memref.subview %arg1[%k, 0] [32, 64] [1, 1] :
+          memref<96x128xbf16> to !memrefB
+    %8 = vector.transfer_read %subview_0[%c0, %c0], %1 {in_bounds = [true, true]} :
+          !memrefA, !vecA
+    %10 = vector.transfer_read %subview_1[%c0, %c32], %1 {in_bounds = [true, true]} :
+          !memrefB, !vecB
+    %11 = vector.transfer_read %subview_1[%c0, %c48], %1 {in_bounds = [true, true]} :
+          !memrefB, !vecB
+    %12 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types =
+          ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+          %8, %10, %a0 : !vecA, !vecB into !vecC
+    %13 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types =
+          ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+          %8, %11, %a1 : !vecA, !vecB into !vecC
+    scf.yield %12, %13 : !vecC, !vecC
+  }
+  return %r#0, %r#1 : !vecC, !vecC
+}
+
+// CHECK-LABEL: @negative_online_packing_bf16_rhs_pair_offset
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The LHS is read with a permutation map, which a tile load can't reproduce.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+#perm = affine_map<(d0, d1, d2) -> (d1, d0, d2)>
+func.func @negative_vnni_int8_permuted_read(%lhs: memref<16x64x4xi8>, %rhs: memref<64x16x4xi8>, %out: memref<16x16xi32>) {
+  %zero = arith.constant dense<0> : vector<16x16xi32>
+  %pad = ub.poison : i8
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %r = scf.for %k = %c0 to %c64 step %c16 iter_args(%acc = %zero) -> (vector<16x16xi32>) {
+    %lhs_tile = memref.subview %lhs[0, %k, 0] [16, 16, 4] [1, 1, 1] : memref<16x64x4xi8> to memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>
+    %rhs_tile = memref.subview %rhs[%k, 0, 0] [16, 16, 4] [1, 1, 1] : memref<64x16x4xi8> to memref<16x16x4xi8, strided<[64, 4, 1], offset: ?>>
+    %a = vector.transfer_read %lhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true], permutation_map = #perm} : memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %b = vector.transfer_read %rhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[64, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %d = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b, %acc : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+    scf.yield %d : vector<16x16xi32>
+  }
+  vector.transfer_write %r, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x16xi32>
+  return
+}
+
+// CHECK-LABEL: @negative_vnni_int8_permuted_read
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The RHS VNNI groups aren't contiguous across N, so they can't be collapsed
+// into tile rows.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+func.func @negative_vnni_int8_strided_rhs(%lhs: memref<16x64x4xi8>, %rhs: memref<64x32x4xi8>, %out: memref<16x16xi32>) {
+  %zero = arith.constant dense<0> : vector<16x16xi32>
+  %pad = ub.poison : i8
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %r = scf.for %k = %c0 to %c64 step %c16 iter_args(%acc = %zero) -> (vector<16x16xi32>) {
+    %lhs_tile = memref.subview %lhs[0, %k, 0] [16, 16, 4] [1, 1, 1] : memref<16x64x4xi8> to memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>
+    %rhs_tile = memref.subview %rhs[%k, 0, 0] [16, 16, 4] [1, 2, 1] : memref<64x32x4xi8> to memref<16x16x4xi8, strided<[128, 8, 1], offset: ?>>
+    %a = vector.transfer_read %lhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %b = vector.transfer_read %rhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[128, 8, 1], offset: ?>>, vector<16x16x4xi8>
+    %d = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b, %acc : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+    scf.yield %d : vector<16x16xi32>
+  }
+  vector.transfer_write %r, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x16xi32>
+  return
+}
+
+// CHECK-LABEL: @negative_vnni_int8_strided_rhs
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The RHS of the sibling contraction isn't read from memory.
+
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0, d1, d2) -> (d0, d1)>
+func.func @negative_sibling_rhs_not_read(%lhs: memref<16x96xbf16>, %rhs: memref<96x32xbf16>, %b1: vector<32x16xbf16>) -> (vector<16x16xf32>, vector<16x16xf32>) {
+  %pad = ub.poison : bf16
+  %zero = arith.constant dense<0.0> : vector<16x16xf32>
+  %c0 = arith.constant 0 : index
+  %c32 = arith.constant 32 : index
+  %c96 = arith.constant 96 : index
+  %r:2 = scf.for %k = %c0 to %c96 step %c32 iter_args(%a0 = %zero, %a1 = %zero) -> (vector<16x16xf32>, vector<16x16xf32>) {
+    %a = vector.transfer_read %lhs[%c0, %k], %pad {in_bounds = [true, true]} : memref<16x96xbf16>, vector<16x32xbf16>
+    %b0 = vector.transfer_read %rhs[%k, %c0], %pad {in_bounds = [true, true]} : memref<96x32xbf16>, vector<32x16xbf16>
+    %d0 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b0, %a0 : vector<16x32xbf16>, vector<32x16xbf16> into vector<16x16xf32>
+    %d1 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b1, %a1 : vector<16x32xbf16>, vector<32x16xbf16> into vector<16x16xf32>
+    scf.yield %d0, %d1 : vector<16x16xf32>, vector<16x16xf32>
+  }
+  return %r#0, %r#1 : vector<16x16xf32>, vector<16x16xf32>
+}
+
+// CHECK-LABEL: @negative_sibling_rhs_not_read
+// CHECK-NOT: x86.amx
+// CHECK-COUNT-2: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// Transposed operands or accumulators don't match the tile layouts.
+
+#mapA = affine_map<(m, n, k) -> (m, k)>
+#mapB = affine_map<(m, n, k) -> (k, n)>
+#mapC = affine_map<(m, n, k) -> (m, n)>
+#mapAt = affine_map<(m, n, k) -> (k, m)>
+#mapBt = affine_map<(m, n, k) -> (n, k)>
+#mapCt = affine_map<(m, n, k) -> (n, m)>
+
+func.func @negative_transposed_rhs(%A: memref<16x32xbf16>, %Bt: memref<16x32xbf16>, %C: memref<16x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %pad = ub.poison : bf16
+  %padf = ub.poison : f32
+  %a = vector.transfer_read %A[%c0, %c0], %pad {in_bounds = [true, true]} : memref<16x32xbf16>, vector<16x32xbf16>
+  %b = vector.transfer_read %Bt[%c0, %c0], %pad {in_bounds = [true, true]} : memref<16x32xbf16>, vector<16x32xbf16>
+  %c = vector.transfer_read %C[%c0, %c0], %padf {in_bounds = [true, true]} : memref<16x16xf32>, vector<16x16xf32>
+  %d = vector.contract {indexing_maps = [#mapA, #mapBt, #mapC], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+         %a, %b, %c : vector<16x32xbf16>, vector<16x32xbf16> into vector<16x16xf32>
+  vector.transfer_write %d, %C[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xf32>, memref<16x16xf32>
+  return
+}
+
+// CHECK-LABEL: @negative_transposed_rhs
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+
+func.func @negative_transposed_lhs(%At: memref<32x16xbf16>, %B: memref<32x16xbf16>, %C: memref<16x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %pad = ub.poison : bf16
+  %padf = ub.poison : f32
+  %a = vector.transfer_read %At[%c0, %c0], %pad {in_bounds = [true, true]} : memref<32x16xbf16>, vector<32x16xbf16>
+  %b = vector.transfer_read %B[%c0, %c0], %pad {in_bounds = [true, true]} : memref<32x16xbf16>, vector<32x16xbf16>
+  %c = vector.transfer_read %C[%c0, %c0], %padf {in_bounds = [true, true]} : memref<16x16xf32>, vector<16x16xf32>
+  %d = vector.contract {indexing_maps = [#mapAt, #mapB, #mapC], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+         %a, %b, %c : vector<32x16xbf16>, vector<32x16xbf16> into vector<16x16xf32>
+  vector.transfer_write %d, %C[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xf32>, memref<16x16xf32>
+  return
+}
+
+// CHECK-LABEL: @negative_transposed_lhs
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+
+func.func @negative_transposed_acc(%A: memref<16x32xbf16>, %B: memref<32x16xbf16>, %C: memref<16x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %pad = ub.poison : bf16
+  %padf = ub.poison : f32
+  %a = vector.transfer_read %A[%c0, %c0], %pad {in_bounds = [true, true]} : memref<16x32xbf16>, vector<16x32xbf16>
+  %b = vector.transfer_read %B[%c0, %c0], %pad {in_bounds = [true, true]} : memref<32x16xbf16>, vector<32x16xbf16>
+  %c = vector.transfer_read %C[%c0, %c0], %padf {in_bounds = [true, true]} : memref<16x16xf32>, vector<16x16xf32>
+  %d = vector.contract {indexing_maps = [#mapA, #mapB, #mapCt], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+         %a, %b, %c : vector<16x32xbf16>, vector<32x16xbf16> into vector<16x16xf32>
+  vector.transfer_write %d, %C[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xf32>, memref<16x16xf32>
+  return
+}
+
+// CHECK-LABEL: @negative_transposed_acc
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The sibling contraction doesn't combine with ADD.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+func.func @negative_sibling_non_add_kind(%lhs: memref<16x64x2xbf16>, %rhs: memref<64x32x2xbf16>, %out: memref<16x32xf32>) {
+  %zero = arith.constant dense<0.0> : vector<16x16xf32>
+  %pad = ub.poison : bf16
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %r:2 = scf.for %k = %c0 to %c64 step %c16 iter_args(%a0 = %zero, %a1 = %zero) -> (vector<16x16xf32>, vector<16x16xf32>) {
+    %lt = memref.subview %lhs[0, %k, 0] [16, 16, 2] [1, 1, 1] : memref<16x64x2xbf16> to memref<16x16x2xbf16, strided<[128, 2, 1], offset: ?>>
+    %rt = memref.subview %rhs[%k, 0, 0] [16, 32, 2] [1, 1, 1] : memref<64x32x2xbf16> to memref<16x32x2xbf16, strided<[64, 2, 1], offset: ?>>
+    %a = vector.transfer_read %lt[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x2xbf16, strided<[128, 2, 1], offset: ?>>, vector<16x16x2xbf16>
+    %b0 = vector.transfer_read %rt[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x32x2xbf16, strided<[64, 2, 1], offset: ?>>, vector<16x16x2xbf16>
+    %b1 = vector.transfer_read %rt[%c0, %c16, %c0], %pad {in_bounds = [true, true, true]} : memref<16x32x2xbf16, strided<[64, 2, 1], offset: ?>>, vector<16x16x2xbf16>
+    %d0 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b0, %a0 : vector<16x16x2xbf16>, vector<16x16x2xbf16> into vector<16x16xf32>
+    %d1 = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<maxnumf>}
+           %a, %b1, %a1 : vector<16x16x2xbf16>, vector<16x16x2xbf16> into vector<16x16xf32>
+    scf.yield %d0, %d1 : vector<16x16xf32>, vector<16x16xf32>
+  }
+  vector.transfer_write %r#0, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xf32>, memref<16x32xf32>
+  vector.transfer_write %r#1, %out[%c0, %c16] {in_bounds = [true, true]} : vector<16x16xf32>, memref<16x32xf32>
+  return
+}
+
+// CHECK-LABEL: @negative_sibling_non_add_kind
+// CHECK-NOT: x86.amx
+// CHECK-COUNT-2: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
