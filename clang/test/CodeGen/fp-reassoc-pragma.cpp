@@ -43,6 +43,41 @@ float fp_reassoc_template(float a, float b, float c) {
   return template_reassoc<float>(a, b, c);
 }
 
+// Reassoc pragma should not apply to a call in a default argument written
+// outside of it.
+template <typename T>
+T template_default_arg(T a, T b = func(1.0f)) {
+  return a + b;
+}
+
+float fp_reassoc_default_arg(float a) {
+  // CHECK: _Z22fp_reassoc_default_argf
+  // CHECK: %[[C:.+]] = tail call noundef float @_Z4funcf(float noundef 1.000000e+00)
+  // CHECK: fadd float %a, %[[C]]
+#pragma clang fp reassociate(on)
+  return template_default_arg(a);
+}
+
+struct Member {
+  float get(float) const;
+};
+extern Member member;
+
+// Reassoc pragma should not apply to a member call in a default argument
+// written outside of it.
+template <typename T>
+T template_default_arg_member(T a, T b = member.get(1.0f)) {
+  return a + b;
+}
+
+float fp_reassoc_default_arg_member(float a) {
+  // CHECK: _Z29fp_reassoc_default_arg_memberf
+  // CHECK: %[[C:.+]] = tail call noundef float @_ZNK6Member3getEf(ptr {{.*}}, float noundef 1.000000e+00)
+  // CHECK: fadd float %a, %[[C]]
+#pragma clang fp reassociate(on)
+  return template_default_arg_member(a);
+}
+
 // File Scoping should work across functions
 #pragma clang fp reassociate(on)
 float fp_file_scope_on(float a, float b, float c) {

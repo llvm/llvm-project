@@ -4,6 +4,7 @@ add_clang_library(MLIRCIRTransforms
   CallConvLoweringPass.cpp
   CIRCanonicalize.cpp
   CIRFoldEmptyBranches.cpp
+  CIRForwardReturnSlot.cpp
   CIRSimplify.cpp
   CIRTransformUtils.cpp
   CXXABILowering.cpp
@@ -23,8 +24,8 @@ add_clang_library(MLIRCIRTransforms
   CIRABIClassifierX86_64.cpp
 
   DEPENDS
+  CIRLowering
   MLIRCIRPassIncGen
-  mlir-headers
 
   LINK_COMPONENTS
   ABI

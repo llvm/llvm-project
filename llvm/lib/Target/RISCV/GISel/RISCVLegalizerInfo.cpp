@@ -14,11 +14,13 @@
 #include "MCTargetDesc/RISCVMatInt.h"
 #include "RISCVMachineFunctionInfo.h"
 #include "RISCVSubtarget.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutor.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/LowLevelTypeUtils.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/MachineMemOperand.h"
@@ -83,6 +85,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   const LLT s1 = LLT::scalar(1);
   const LLT s8 = LLT::scalar(8);
   const LLT s16 = LLT::scalar(16);
+  const LLT bf16 = LLT::bfloat16();
   const LLT f16 = LLT::float16();
   const LLT f32 = LLT::float32();
   const LLT f64 = LLT::float64();
@@ -124,6 +127,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   const LLT nxv2s64 = LLT::scalable_vector(2, s64);
   const LLT nxv4s64 = LLT::scalable_vector(4, s64);
   const LLT nxv8s64 = LLT::scalable_vector(8, s64);
+
+  const LLT nxv1f64 = LLT::scalable_vector(1, f64);
+  const LLT nxv2f64 = LLT::scalable_vector(2, f64);
+  const LLT nxv4f64 = LLT::scalable_vector(4, f64);
+  const LLT nxv8f64 = LLT::scalable_vector(8, f64);
 
   const LLT nxv1p0 = LLT::scalable_vector(1, p0);
   const LLT nxv2p0 = LLT::scalable_vector(2, p0);
@@ -168,8 +176,13 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       {G_UADDSAT, G_SADDSAT, G_USUBSAT, G_SSUBSAT, G_SSHLSAT, G_USHLSAT})
       .lower();
 
+  LegalityPredicate ShiftAmtSameTypePred = [](const LegalityQuery &Query) {
+    return Query.Types[0] == Query.Types[1];
+  };
   getActionDefinitionsBuilder({G_SHL, G_ASHR, G_LSHR})
       .legalFor({{sXLen, sXLen}})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   ShiftAmtSameTypePred))
       .customFor(ST.is64Bit(), {{s32, s32}})
       .widenScalarToNextPow2(0)
       .clampScalar(1, sXLen, sXLen)
@@ -238,7 +251,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(isScalar(0), isScalar(1), scalarNarrowerThan(0, XLen + 1)))
       // Wider ones (i128/f128, or f64/i64 on RV32) are split into XLen pieces.
       .narrowScalarIf(all(isScalar(0), isScalar(1), scalarWiderThan(0, XLen)),
-                      LegalizeMutations::changeTo(0, sXLen));
+                      LegalizeMutations::changeTo(0, iXLen));
 
   auto &BSWAPActions = getActionDefinitionsBuilder(G_BSWAP);
   if (ST.hasStdExtZbb() || ST.hasStdExtZbkb())
@@ -517,6 +530,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   if (ST.hasStdExtZmmul()) {
     getActionDefinitionsBuilder(G_MUL)
         .legalFor({sXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sXLen);
 
@@ -530,6 +544,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   } else {
     getActionDefinitionsBuilder(G_MUL)
         .libcallFor({sXLen, sDoubleXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sDoubleXLen);
 
@@ -541,25 +556,28 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
         // the low bits for the mul result and high bits to do the overflow
         // check.
         .widenScalarIf(typeIs(0, sXLen),
-                       LegalizeMutations::changeTo(0, sDoubleXLen))
+                       LegalizeMutations::changeTo(0, LLT::integer(2 * XLen)))
         .lower();
   }
 
   if (ST.hasStdExtM()) {
     getActionDefinitionsBuilder({G_SDIV, G_UDIV, G_UREM})
         .legalFor({sXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .customFor({s32})
         .libcallFor({sDoubleXLen})
         .clampScalar(0, s32, sDoubleXLen)
         .widenScalarToNextPow2(0);
     getActionDefinitionsBuilder(G_SREM)
         .legalFor({sXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .libcallFor({sDoubleXLen})
         .clampScalar(0, sXLen, sDoubleXLen)
         .widenScalarToNextPow2(0);
   } else {
     getActionDefinitionsBuilder({G_UDIV, G_SDIV, G_UREM, G_SREM})
         .libcallFor({sXLen, sDoubleXLen})
+        .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
         .clampScalar(0, sXLen, sDoubleXLen)
         .widenScalarToNextPow2(0);
   }
@@ -634,12 +652,17 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor(ST.hasStdExtD(), {{f32, f64}})
       .legalFor(ST.hasStdExtZfhmin(), {{f16, f32}})
       .legalFor(ST.hasStdExtZfhmin() && ST.hasStdExtD(), {{f16, f64}})
+      .legalFor(ST.hasStdExtZfbfmin(), {{bf16, f32}})
+      // FIXME: This requires special handling to avoid double rounding.
+      //.legalFor(ST.hasStdExtZfbfmin() && ST.hasStdExtD(), {{bf16, f64}})
       .libcallFor({{f16, f32}, {f16, f64}, {f32, f64}})
       .libcallFor(ST.is64Bit(), {{f32, f128}, {f64, f128}});
   getActionDefinitionsBuilder(G_FPEXT)
       .legalFor(ST.hasStdExtD(), {{f64, f32}})
       .legalFor(ST.hasStdExtZfhmin(), {{f32, f16}})
       .legalFor(ST.hasStdExtZfhmin() && ST.hasStdExtD(), {{f64, f16}})
+      .legalFor(ST.hasStdExtZfbfmin(), {{f32, bf16}})
+      .legalFor(ST.hasStdExtZfbfmin() && ST.hasStdExtD(), {{f64, bf16}})
       .libcallFor(!ST.hasStdExtZfhmin(), {{f32, f16}})
       .libcallFor(!(ST.hasStdExtZfhmin() && ST.hasStdExtD()), {{f64, f16}})
       .libcallFor({{f64, f32}})
@@ -665,7 +688,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor(ST.hasStdExtF(), {f32})
       .legalFor(ST.hasStdExtD(), {f64})
       .legalFor(ST.hasStdExtZfhmin(), {f16})
-      .lowerFor({f32, f64, f128, LLT::bfloat16()});
+      .legalFor(ST.hasStdExtZfbfmin(), {bf16})
+      .lowerFor({f32, f64, f128, bf16});
 
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
@@ -753,20 +777,37 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                     (ST.hasStdExtZfh() &&
                      Query.Types[0].getSizeInBits() == 16));
           },
-          LegalizeMutations::changeTo(1, sXLen))
+          LegalizeMutations::changeTo(1, iXLen))
       // Otherwise only promote to s32 since we have si libcalls.
       .minScalar(1, s32)
       .libcallFor({{f32, s32}, {f64, s32}, {f32, s64}, {f64, s64}})
       .libcallFor(ST.is64Bit(), {{f128, s32}, {f128, s64}}) // FIXME RV32.
       .libcallFor(ST.is64Bit(), {{f32, s128}, {f64, s128}, {f128, s128}});
 
-  // FIXME: We can do custom inline expansion like SelectionDAG.
-  getActionDefinitionsBuilder({G_FCEIL, G_FFLOOR, G_FRINT, G_FNEARBYINT,
-                               G_INTRINSIC_TRUNC, G_INTRINSIC_ROUND,
-                               G_INTRINSIC_ROUNDEVEN})
+  // Without Zfa, round by converting to an integer and back, like
+  // SelectionDAG does.
+  getActionDefinitionsBuilder({G_FCEIL, G_FFLOOR, G_FRINT, G_INTRINSIC_TRUNC,
+                               G_INTRINSIC_ROUND, G_INTRINSIC_ROUNDEVEN})
       .legalFor(ST.hasStdExtZfa(), {f32})
       .legalFor(ST.hasStdExtZfa() && ST.hasStdExtD(), {f64})
       .legalFor(ST.hasStdExtZfa() && ST.hasStdExtZfh(), {f16})
+      .customFor(ST.hasStdExtZfh(), {f16})
+      // Without Zfh there is no fcvt.w.h, so round in f32, which f16 extends
+      // to exactly.
+      .widenScalarIf(typeIs(0, f16), changeTo(0, f32))
+      .customFor(ST.hasStdExtF(), {f32})
+      // Rounding an f64 needs an integer that can hold every value below 2^52.
+      .customFor(ST.is64Bit() && ST.hasStdExtD(), {f64})
+      .libcallFor({f32, f64})
+      .libcallFor(ST.is64Bit(), {f128});
+
+  // G_FNEARBYINT must not raise the inexact exception, which the integer round
+  // trip does, so without Zfa it has to stay a libcall.
+  getActionDefinitionsBuilder(G_FNEARBYINT)
+      .legalFor(ST.hasStdExtZfa(), {f32})
+      .legalFor(ST.hasStdExtZfa() && ST.hasStdExtD(), {f64})
+      .legalFor(ST.hasStdExtZfa() && ST.hasStdExtZfh(), {f16})
+      .widenScalarIf(typeIs(0, f16), changeTo(0, f32))
       .libcallFor({f32, f64})
       .libcallFor(ST.is64Bit(), {f128});
 
@@ -807,23 +848,20 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   auto &SplatActions =
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
           .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                       typeIs(1, sXLen)))
-          .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
-  // Handle case of s64 element vectors on RV32. If the subtarget does not have
-  // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
-  // does have f64, then we don't know whether the type is an f64 or an i64,
-  // so mark the G_SPLAT_VECTOR as legal and decide later what to do with it,
-  // depending on how the instructions it consumes are legalized. They are not
-  // legalized yet since legalization is in reverse postorder, so we cannot
-  // make the decision at this moment.
+                       typeIs(1, sXLen)));
+  // Handle case of 64-bit element vectors on RV32. f64 element splats are
+  // legal if the subtarget has f64 vectors. i64 element splats are custom
+  // lowered, since the scalar does not fit in a single GPR.
   if (XLen == 32) {
     if (ST.hasVInstructionsF64() && ST.hasStdExtD())
       SplatActions.legalIf(all(
-          typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
-    else if (ST.hasVInstructionsI64())
+          typeInSet(0, {nxv1f64, nxv2f64, nxv4f64, nxv8f64}), typeIs(1, f64)));
+    if (ST.hasVInstructionsI64())
       SplatActions.customIf(all(
           typeInSet(0, {nxv1s64, nxv2s64, nxv4s64, nxv8s64}), typeIs(1, s64)));
   }
+  SplatActions.customIf(
+      all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
 
   SplatActions.clampScalar(1, sXLen, sXLen);
 
@@ -838,14 +876,15 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       // We don't have the ability to slide mask vectors down indexed by their
       // i1 elements; the smallest we can do is i8. Often we are able to bitcast
       // to equivalent i8 vectors.
-      .bitcastIf(
-          all(typeIsLegalBoolVec(0, BoolVecTys, ST),
-              typeIsLegalBoolVec(1, BoolVecTys, ST), ExtractSubvecBitcastPred),
-          [=](const LegalityQuery &Query) {
-            LLT CastTy = LLT::vector(
-                Query.Types[0].getElementCount().divideCoefficientBy(8), 8);
-            return std::pair(0, CastTy);
-          })
+      .bitcastIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                     typeIsLegalBoolVec(1, BoolVecTys, ST),
+                     ExtractSubvecBitcastPred),
+                 [=](const LegalityQuery &Query) {
+                   LLT CastTy = LLT::vector(
+                       Query.Types[0].getElementCount().divideCoefficientBy(8),
+                       LLT::integer(8));
+                   return std::pair(0, CastTy);
+                 })
       .customIf(LegalityPredicates::any(
           all(typeIsLegalBoolVec(0, BoolVecTys, ST),
               typeIsLegalBoolVec(1, BoolVecTys, ST)),
@@ -864,18 +903,20 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   getActionDefinitionsBuilder({G_ATOMIC_CMPXCHG, G_ATOMICRMW_ADD,
                                G_ATOMICRMW_XCHG, G_ATOMICRMW_AND,
                                G_ATOMICRMW_OR, G_ATOMICRMW_XOR})
-      .legalFor(ST.hasStdExtA(), {{sXLen, p0}})
-      .libcallFor(!ST.hasStdExtA(), {{s8, p0}, {s16, p0}, {s32, p0}, {s64, p0}})
+      .legalFor(ST.hasStdExtZalrsc(), {{sXLen, p0}})
+      .libcallFor(!ST.hasStdExtZalrsc(),
+                  {{s8, p0}, {s16, p0}, {s32, p0}, {s64, p0}})
       .clampScalar(0, sXLen, sXLen);
 
   getActionDefinitionsBuilder(G_ATOMICRMW_SUB)
-      .libcallFor(!ST.hasStdExtA(), {{s8, p0}, {s16, p0}, {s32, p0}, {s64, p0}})
+      .libcallFor(!ST.hasStdExtZalrsc(),
+                  {{s8, p0}, {s16, p0}, {s32, p0}, {s64, p0}})
       .clampScalar(0, sXLen, sXLen)
       .lower();
 
   getActionDefinitionsBuilder(
       {G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX, G_ATOMICRMW_UMIN})
-      .legalFor(ST.hasStdExtA(), {{sXLen, p0}})
+      .legalFor(ST.hasStdExtZalrsc(), {{sXLen, p0}})
       .clampScalar(0, sXLen, sXLen)
       .unsupported();
 
@@ -893,12 +934,31 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
 
+  LegalityPredicate ExtractVectorEltPred = [=,
+                                            &ST](const LegalityQuery &Query) {
+    LLT VecTy = Query.Types[1];
+    LLT EltTy = VecTy.getElementType();
+    if (!VecTy.isScalableVector())
+      return false;
+    // vfmv.f.s needs vector support for the FP element type.
+    if (EltTy.isFloat())
+      return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+             (EltTy == f32 && ST.hasVInstructionsF32()) ||
+             (EltTy == f64 && ST.hasVInstructionsF64());
+    return EltTy.getSizeInBits() <= XLen;
+  };
+
+  getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
+      .customIf(all(typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                    ExtractVectorEltPred, typeIs(2, sXLen)))
+      .clampScalar(2, sXLen, sXLen);
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_W_SIDE_EFFECTS})
       .alwaysLegal();
 
   getActionDefinitionsBuilder(G_FENCE).alwaysLegal();
 
-  getActionDefinitionsBuilder({G_TRAP, G_DEBUGTRAP, G_UBSANTRAP}).alwaysLegal();
+  getActionDefinitionsBuilder({G_TRAP, G_DEBUGTRAP}).alwaysLegal();
+  getActionDefinitionsBuilder(G_UBSANTRAP).lower();
 
   verify(*ST.getInstrInfo());
 }
@@ -941,16 +1001,19 @@ bool RISCVLegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
     MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
     MachineRegisterInfo &MRI = *MIRBuilder.getMRI();
     LLT Ty = MRI.getType(MI.getOperand(0).getReg());
-    if (Ty == iXLen)
-      return true;
-    if (!STI.is64Bit() || Ty != LLT::scalar(32))
+    if (Ty != iXLen && (!STI.is64Bit() || Ty != LLT::scalar(32)))
       return false;
 
-    // Each output byte depends only on the corresponding input byte.
-    auto Src = MIRBuilder.buildAnyExt(iXLen, MI.getOperand(2));
-    auto Result = MIRBuilder.buildIntrinsic(IntrinsicID, {DstOp(iXLen)})
-                      .addUse(Src.getReg(0));
-    MIRBuilder.buildTrunc(MI.getOperand(0), Result);
+    // Each output byte depends only on the corresponding input byte, so any
+    // extension is fine for narrow types.
+    Register Src = MI.getOperand(2).getReg();
+    if (Ty != iXLen)
+      Src = MIRBuilder.buildAnyExt(iXLen, Src).getReg(0);
+    auto Result = MIRBuilder.buildInstr(RISCV::G_ORC_B, {iXLen}, {Src});
+    if (Ty != iXLen)
+      MIRBuilder.buildTrunc(MI.getOperand(0), Result);
+    else
+      MIRBuilder.buildCopy(MI.getOperand(0), Result);
     MI.eraseFromParent();
     return true;
   }
@@ -1316,7 +1379,7 @@ bool RISCVLegalizerInfo::legalizeLoadStore(MachineInstr &MI,
   // Calculate the new vector type with i8 elements
   unsigned NumElements =
       DataTy.getElementCount().getKnownMinValue() * (EltSizeBits / 8);
-  LLT NewDataTy = LLT::scalable_vector(NumElements, 8);
+  LLT NewDataTy = LLT::scalable_vector(NumElements, LLT::integer(8));
 
   Helper.bitcast(MI, 0, NewDataTy);
 
@@ -1374,6 +1437,16 @@ buildSplatSplitS64WithVL(const DstOp &Dst, const SrcOp &Passthru,
                          const SrcOp &Scalar, const SrcOp &VL,
                          MachineIRBuilder &MIB, MachineRegisterInfo &MRI) {
   assert(Scalar.getLLTTy(MRI) == LLT::scalar(64) && "Unexpected VecTy!");
+  // A constant whose value fits in 32 bits sign-extended can be splatted from
+  // its low half, since vmv.v.x sign-extends its scalar to SEW. This is
+  // equivalent to the (Lo >> 31) == Hi check in SelectionDAG's
+  // splatPartsI64WithVL.
+  std::optional<int64_t> C = getIConstantVRegSExtVal(Scalar.getReg(), MRI);
+  if (C && isInt<32>(*C))
+    return MIB.buildInstr(
+        RISCV::G_VMV_V_X_VL, {Dst},
+        {Passthru, MIB.buildConstant(LLT::integer(32), *C), VL});
+
   auto Unmerge = MIB.buildUnmerge(LLT::integer(32), Scalar);
   return buildSplatPartsS64WithVL(Dst, Passthru, Unmerge.getReg(0),
                                   Unmerge.getReg(1), VL, MIB, MRI);
@@ -1533,6 +1606,57 @@ bool RISCVLegalizerInfo::legalizeExtractSubvector(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
+                                                  MachineIRBuilder &MIB) const {
+  GExtractVectorElement &EVE = cast<GExtractVectorElement>(MI);
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = EVE.getReg(0);
+  Register Vec = EVE.getVectorReg();
+  Register Idx = EVE.getIndexReg();
+  LLT VecTy = MRI.getType(Vec);
+  const LLT XLenTy = LLT::integer(STI.getXLen());
+
+  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+
+  // vfmv.f.s is selected from an FP extract of element 0 of a single vector
+  // register, so that is already legal.
+  bool IsFP = MRI.getType(Dst).isFloat();
+  LLT LMUL1Ty = getLMUL1Ty(VecTy);
+  bool IsLMUL1 =
+      !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());
+  if (IsFP && IdxC && *IdxC == 0 && IsLMUL1)
+    return true;
+
+  // Slide the requested element down to element 0, using a VL of 1 to avoid
+  // processing more elements than needed. If the index is 0, the element is
+  // already in place.
+  if (!IdxC || *IdxC != 0) {
+    auto VL = MIB.buildConstant(XLenTy, 1);
+    auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
+    uint64_t Policy = RISCVVType::TAIL_AGNOSTIC | RISCVVType::MASK_AGNOSTIC;
+    Vec = MIB.buildInstr(RISCV::G_VSLIDEDOWN_VL, {VecTy},
+                         {MIB.buildUndef(VecTy), Vec, Idx, Mask, VL, Policy})
+              .getReg(0);
+  }
+
+  // vmv.x.s and vfmv.f.s only read element 0, and are only selected for types
+  // that fit in one vector register. For a register group, use its low LMUL=1
+  // part.
+  if (!IsLMUL1)
+    Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
+
+  if (IsFP) {
+    // Extract element 0, which is selected to vfmv.f.s.
+    MIB.buildExtractVectorElement(Dst, Vec, MIB.buildConstant(XLenTy, 0));
+  } else {
+    // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
+    auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
+    MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  }
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -1561,7 +1685,8 @@ bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
     if (BigTyMinElts >= 8 && LitTyMinElts >= 8)
       return Helper.bitcast(
           IS, 0,
-          LLT::vector(BigTy.getElementCount().divideCoefficientBy(8), 8));
+          LLT::vector(BigTy.getElementCount().divideCoefficientBy(8),
+                      LLT::integer(8)));
 
     // We can't slide this mask vector up indexed by its i1 elements.
     // This poses a problem when we wish to insert a scalable vector which
@@ -1714,6 +1839,64 @@ static unsigned getRISCVWOpcode(unsigned Opcode) {
   case TargetOpcode::G_FPTOUI:
     return RISCV::G_FCVT_WU_RV64;
   }
+}
+
+bool RISCVLegalizerInfo::legalizeFpRound(
+    MachineInstr &MI, LegalizerHelper &Helper, MachineIRBuilder &MIRBuilder,
+    LostDebugLocObserver &LocObserver) const {
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  MachineRegisterInfo &MRI = *MIRBuilder.getMRI();
+  LLT Ty = MRI.getType(Src);
+
+  // SelectionDAG keeps the libcall when optimizing for size, but there is no
+  // f16 libcall, so f16 always uses the inline expansion.
+  if (Ty != LLT::float16() && MIRBuilder.getMF().getFunction().hasOptSize())
+    return Helper.libcall(MI, LocObserver) == LegalizerHelper::Legalized;
+
+  RISCVFPRndMode::RoundingMode FRM;
+  switch (MI.getOpcode()) {
+  case TargetOpcode::G_FCEIL:
+    FRM = RISCVFPRndMode::RUP;
+    break;
+  case TargetOpcode::G_FFLOOR:
+    FRM = RISCVFPRndMode::RDN;
+    break;
+  case TargetOpcode::G_FRINT:
+    FRM = RISCVFPRndMode::DYN;
+    break;
+  case TargetOpcode::G_INTRINSIC_TRUNC:
+    FRM = RISCVFPRndMode::RTZ;
+    break;
+  case TargetOpcode::G_INTRINSIC_ROUND:
+    FRM = RISCVFPRndMode::RMM;
+    break;
+  case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
+    FRM = RISCVFPRndMode::RNE;
+    break;
+  default:
+    llvm_unreachable("Unexpected rounding opcode");
+  }
+
+  // Create an integer the size of the mantissa with the MSB set. This and all
+  // values larger than it have no fractional bits, so emitFROUND passes them
+  // through instead of converting. NaN is passed through as well.
+  const fltSemantics &Sem = getFltSemanticForLLT(Ty);
+  unsigned Precision = APFloat::semanticsPrecision(Sem);
+  APFloat MaxVal(Sem);
+  MaxVal.convertFromAPInt(APInt::getOneBitSet(Precision, Precision - 1),
+                          /*IsSigned=*/false, APFloat::rmNearestTiesToEven);
+  auto Max = MIRBuilder.buildFConstant(Ty, MaxVal);
+
+  // Leave the guarded round trip through the integer domain to emitFROUND, so
+  // the expansion stays shared with SelectionDAG.
+  MIRBuilder
+      .buildInstr(RISCV::G_FROUND, {Dst}, {Src, Max},
+                  MI.getFlags() & MachineInstr::NoFPExcept)
+      .addImm(FRM);
+
+  MI.eraseFromParent();
+  return true;
 }
 
 bool RISCVLegalizerInfo::legalizeCustom(
@@ -1888,6 +2071,13 @@ bool RISCVLegalizerInfo::legalizeCustom(
     Helper.Observer.changedInstr(MI);
     return true;
   }
+  case TargetOpcode::G_FCEIL:
+  case TargetOpcode::G_FFLOOR:
+  case TargetOpcode::G_FRINT:
+  case TargetOpcode::G_INTRINSIC_TRUNC:
+  case TargetOpcode::G_INTRINSIC_ROUND:
+  case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
+    return legalizeFpRound(MI, Helper, MIRBuilder, LocObserver);
   case TargetOpcode::G_READCYCLECOUNTER:
   case TargetOpcode::G_READSTEADYCOUNTER:
     return legalizeReadCounter(MI, MIRBuilder, Helper.Observer);
@@ -1926,6 +2116,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
     return legalizeExtractSubvector(MI, MIRBuilder);
   case TargetOpcode::G_INSERT_SUBVECTOR:
     return legalizeInsertSubvector(MI, Helper, MIRBuilder);
+  case TargetOpcode::G_EXTRACT_VECTOR_ELT:
+    return legalizeExtractVectorElt(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:

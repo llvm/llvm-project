@@ -26,7 +26,7 @@ Int getInt(void);
 // CHECK-CXX: @_Z5test2v
 void test2() {
 // CHECK: %call = call i32 @{{(_Z6)?}}getInt{{v?}}(), !dbg [[T2_G1R2:!.*]]
-// CHECK: [[gep:%.*]] = getelementptr inbounds nuw %struct.Int, ptr %i, i32 0, i32 0
+// CHECK: [[gep:%.*]] = getelementptr inbounds nuw i8, ptr %i, i64 0
 // CHECK: store i32 %call, ptr [[gep]]{{.*}}, !dbg [[T2_G1R1:!.*]]
 // CHECK: ret{{.*}}, !dbg [[T2_RET:!.*]]
   Int i = getInt();

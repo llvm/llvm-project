@@ -17,10 +17,8 @@
 #include "mlir/Dialect/Linalg/IR/LinalgDialect.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTTENSORTOLINALGPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

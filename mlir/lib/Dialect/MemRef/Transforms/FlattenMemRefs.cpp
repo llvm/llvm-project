@@ -30,12 +30,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include <algorithm>
 
-namespace mlir {
-namespace memref {
 #define GEN_PASS_DEF_FLATTENMEMREFSPASS
 #include "mlir/Dialect/MemRef/Transforms/Passes.h.inc"
-} // namespace memref
-} // namespace mlir
 
 using namespace mlir;
 
@@ -344,6 +340,10 @@ struct VectorTransferOpFlattenPattern final
             op.mayUpdateStartingPosition(*flatMemrefType, newPermutationMap)))
       return rewriter.notifyMatchFailure(op,
                                          "failed op-specific preconditions");
+
+    // The region of `vector.mask` can only hold the masked op, so the address
+    // computation goes before the `vector.mask`.
+    rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
 
     auto [flatMemref, offset] = getFlattenMemrefAndOffset(
         rewriter, op->getLoc(), memref, op.getIndices());

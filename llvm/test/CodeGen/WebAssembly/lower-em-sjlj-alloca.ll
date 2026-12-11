@@ -38,8 +38,8 @@ define void @test_static() {
 ; CHECK:       [[CATCH_LONGJMP:.*:]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = catchpad within [[TMP0]] []
 ; CHECK-NEXT:    [[THROWN:%.*]] = call ptr @llvm.wasm.catch(i32 1)
-; CHECK-NEXT:    [[ENV_GEP:%.*]] = getelementptr { ptr, i32 }, ptr [[THROWN]], i32 0, i32 0
-; CHECK-NEXT:    [[VAL_GEP:%.*]] = getelementptr { ptr, i32 }, ptr [[THROWN]], i32 0, i32 1
+; CHECK-NEXT:    [[ENV_GEP:%.*]] = getelementptr i8, ptr [[THROWN]], i32 0
+; CHECK-NEXT:    [[VAL_GEP:%.*]] = getelementptr i8, ptr [[THROWN]], i32 4
 ; CHECK-NEXT:    [[ENV:%.*]] = load ptr, ptr [[ENV_GEP]], align 4
 ; CHECK-NEXT:    [[VAL]] = load i32, ptr [[VAL_GEP]], align 4
 ; CHECK-NEXT:    [[LABEL]] = call i32 @__wasm_setjmp_test(ptr [[ENV]], ptr [[FUNCTIONINVOCATIONID]]) [ "funclet"(token [[TMP1]]) ]
@@ -99,8 +99,8 @@ define void @test_dynamic(i32 %size) {
 ; CHECK:       [[CATCH_LONGJMP:.*:]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = catchpad within [[TMP0]] []
 ; CHECK-NEXT:    [[THROWN:%.*]] = call ptr @llvm.wasm.catch(i32 1)
-; CHECK-NEXT:    [[ENV_GEP:%.*]] = getelementptr { ptr, i32 }, ptr [[THROWN]], i32 0, i32 0
-; CHECK-NEXT:    [[VAL_GEP:%.*]] = getelementptr { ptr, i32 }, ptr [[THROWN]], i32 0, i32 1
+; CHECK-NEXT:    [[ENV_GEP:%.*]] = getelementptr i8, ptr [[THROWN]], i32 0
+; CHECK-NEXT:    [[VAL_GEP:%.*]] = getelementptr i8, ptr [[THROWN]], i32 4
 ; CHECK-NEXT:    [[ENV:%.*]] = load ptr, ptr [[ENV_GEP]], align 4
 ; CHECK-NEXT:    [[VAL]] = load i32, ptr [[VAL_GEP]], align 4
 ; CHECK-NEXT:    [[LABEL]] = call i32 @__wasm_setjmp_test(ptr [[ENV]], ptr [[FUNCTIONINVOCATIONID]]) [ "funclet"(token [[TMP1]]) ]

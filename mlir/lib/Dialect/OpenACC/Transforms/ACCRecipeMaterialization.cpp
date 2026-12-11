@@ -70,12 +70,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCRECIPEMATERIALIZATION
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-recipe-materialization"
 
@@ -490,7 +486,7 @@ template <typename OpTy>
 LogicalResult ACCRecipeMaterialization::materializeForACCOp(
     OpTy accOp, acc::OpenACCSupport &accSupport,
     acc::ACCToGPUMappingPolicy &policy) const {
-  assert(isa<ACC_COMPUTE_CONSTRUCT_AND_LOOP_OPS>(accOp));
+  assert((isa<ACC_COMPUTE_CONSTRUCT_AND_LOOP_OPS>(accOp)));
 
   // Reduction recipes use the original variable both to initialize the
   // private reduction value and to combine the result. Preserve copy semantics

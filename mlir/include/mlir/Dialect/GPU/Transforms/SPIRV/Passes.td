@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def GpuSPIRVAttachTarget: Pass<"spirv-attach-target", ""> {
+class GPUSPIRVPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def GpuSPIRVAttachTarget: GPUSPIRVPass<"spirv-attach-target", ""> {
   let summary = "Attaches an SPIR-V target attribute to a GPU Module.";
   let description = [{
     This pass searches for all GPU Modules in the immediate regions and attaches

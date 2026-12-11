@@ -440,6 +440,7 @@ gpu.module @test_distribution {
   // CHECK: xegpu.store_matrix %[[BCAST]], %[[MEM_DESC]]{{.*}} : vector<1x1xf32>, !xegpu.mem_desc<4x4xf32>
   // CHECK: gpu.barrier
   // CHECK: %[[LOAD_SLM:.*]] = xegpu.load_matrix %[[MEM_DESC]]{{.*}} -> vector<4x4xf32>
+  // CHECK: gpu.barrier
   // CHECK: %[[FINAL:.*]] = vector.multi_reduction <add>, %[[LOAD_SLM]], %{{.*}} [0, 1] : vector<4x4xf32> to f32
   // CHECK: arith.addf %[[FINAL]], %{{.*}} : f32
   gpu.func @vector_reduce_scalar_cross_sg(%src: memref<32x32xf32>) {
@@ -1175,6 +1176,7 @@ gpu.module @test_distribution {
     // CHECK-DAG: %[[LOAD_OFF_Y:.*]] = arith.remui %[[LOAD_MUL_Y]], %[[C128:.*]] : index
     // CHECK-DAG: %[[LOAD_OFF_X:.*]] = arith.remui %[[LOAD_MUL_X]], %[[C256:.*]] : index
     // CHECK-DAG: %[[LOAD_SLM:.*]] = xegpu.load_matrix %[[MDESC]][%[[LOAD_OFF_Y]], %[[LOAD_OFF_X]]] <{layout = #xegpu.layout<inst_data = [16, 16]>}> : !xegpu.mem_desc<128x256xf32>, index, index -> vector<16x32xf32>
+    // CHECK: gpu.barrier
     %0 = xegpu.create_nd_tdesc %arg0 : memref<128x256xf32> -> !xegpu.tensor_desc<128x256xf32>
     %1 = xegpu.load_nd %0[0, 0] <{layout = #xegpu.layout<sg_layout = [4, 16], sg_data = [32, 16], inst_data = [16, 16]>}> : !xegpu.tensor_desc<128x256xf32> -> vector<128x256xf32>
     %2 = xegpu.convert_layout %1 <{input_layout = #xegpu.layout<sg_layout = [4, 16], sg_data = [32, 16], inst_data = [16, 16]>,
@@ -1751,6 +1753,59 @@ gpu.module @test_distribution_fastmath {
         <{
           target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [4, 4], sg_data = [8, 8]>, dims = [0, 1]>
         }> : f32
+    gpu.return
+  }
+}
+
+// -----
+// Two subgroups on the reduced dim, each holding the whole dim, are replicas:
+// each one reduces its tile locally, with no cross-subgroup reduction.
+gpu.module @test_reduce_replicated_dim {
+  // CHECK-LABEL: @vector_reduce_replicated_reduced_dim
+  gpu.func @vector_reduce_replicated_reduced_dim(%src: memref<64x32xf32>) {
+    %cst = arith.constant dense<0.0> : vector<64xf32>
+    %tdesc = xegpu.create_nd_tdesc %src : memref<64x32xf32>
+      -> !xegpu.tensor_desc<64x32xf32>
+    // CHECK: %[[LOAD:.*]] = xegpu.load_nd {{.*}} -> vector<16x32xf32>
+    %load = xegpu.load_nd %tdesc[0, 0] <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32]>}>
+      : !xegpu.tensor_desc<64x32xf32>
+      -> vector<64x32xf32>
+    // CHECK: vector.multi_reduction <add>, %[[LOAD]], {{.*}} [1] : vector<16x32xf32> to vector<16xf32>
+    // CHECK-NOT: xegpu.store_matrix
+    // CHECK-NOT: gpu.barrier
+    // CHECK-NOT: xegpu.load_matrix
+    // CHECK-NOT: vector.multi_reduction
+    %reduce = vector.multi_reduction <add>, %load, %cst [1]
+      : vector<64x32xf32> to vector<64xf32>
+    %anchor = xegpu.convert_layout %reduce
+      <{target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32]>, dims = [1]>}>
+      : vector<64xf32>
+    gpu.return
+  }
+
+  // sg_layout = [4, 2] with order = [0, 1]: dim 0 is the fastest, so subgroup
+  // `id` owns rows (id % 4) * 8 .. +8 and columns (id / 4) * 32 .. +32. Its 8
+  // partial sums go to SLM (mem_desc<32x2>) at row (id % 4) * 8, column id / 4.
+  // With the default order, the SLM layout would use row (id / 2) * 8 and
+  // column id % 2, and partial sums of different rows would be added.
+  // CHECK-LABEL: multi_reduction_cross_sg_with_order
+  // CHECK: %[[MEMDESC:.*]] = xegpu.create_mem_desc {{.*}} -> !xegpu.mem_desc<32x2xf32>
+  // CHECK: %[[SGID:.*]] = gpu.subgroup_id : index
+  // CHECK: %[[ROW_BLOCK:.*]] = arith.remui %[[SGID]], %c4{{.*}} : index
+  // CHECK: %[[COL_BLOCKS:.*]] = arith.divui %[[SGID]], %c4{{.*}} : index
+  // CHECK: %[[COL_BLOCK:.*]] = arith.remui %[[COL_BLOCKS]], %c2{{.*}} : index
+  // CHECK: %[[ROW:.*]] = arith.muli %[[ROW_BLOCK]], %c8{{.*}} : index
+  // CHECK: %[[ROW_WRAP:.*]] = arith.remui %[[ROW]], %c32{{.*}} : index
+  // CHECK: %[[COL_WRAP:.*]] = arith.remui %[[COL_BLOCK]], %c2{{.*}} : index
+  // CHECK: xegpu.store_matrix %{{.*}}, %[[MEMDESC]][%[[ROW_WRAP]], %[[COL_WRAP]]] : vector<8x1xf32>
+  gpu.func @multi_reduction_cross_sg_with_order(%src: memref<32x64xf32>) {
+    %cst = arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>, dims = [1]>} dense<0.0> : vector<32xf32>
+    %tdesc = xegpu.create_nd_tdesc %src : memref<32x64xf32> -> !xegpu.tensor_desc<32x64xf32>
+    %load = xegpu.load_nd %tdesc[0, 0] <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>}>
+      : !xegpu.tensor_desc<32x64xf32> -> vector<32x64xf32>
+    %reduce = vector.multi_reduction <add>, %load, %cst {layout_result_0 = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>, dims = [1]>} [1]
+      : vector<32x64xf32> to vector<32xf32>
+    %anchor = xegpu.convert_layout %reduce <{target_layout = #xegpu.slice<#xegpu.layout<sg_layout = [4, 2], sg_data = [8, 32], order = [0, 1]>, dims = [1]>}> : vector<32xf32>
     gpu.return
   }
 }
