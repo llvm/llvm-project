@@ -5,7 +5,8 @@
 
 # trans-result-hazard: a TRANS result must be followed by 3 TRANS and then
 # 5 VALU instructions, or by s_wait_alu depctr_va_vdst(0), before it is read.
-# The hazard recognizer adds the wait where the padding is missing.
+# If the 3 TRANS are there, the hazard recognizer adds the missing VALU as
+# V_NOPs. Otherwise it adds the wait.
 
 # The reader comes right after the producer: wait before it.
 ---
@@ -82,7 +83,7 @@ body: |
     S_ENDPGM 0, implicit $vgpr2
 ...
 
-# VALU before the third TRANS do not count: the reader needs the wait.
+# VALU before the third TRANS do not count: the reader needs 2 V_NOPs.
 ---
 name: valu_before_trans_not_counted
 body: |
@@ -100,7 +101,8 @@ body: |
     ; WAR-NEXT: $vgpr22 = V_MOV_B32_e32 0, implicit $exec
     ; WAR-NEXT: $vgpr23 = V_MOV_B32_e32 0, implicit $exec
     ; WAR-NEXT: $vgpr24 = V_MOV_B32_e32 0, implicit $exec
-    ; WAR-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; WAR-NEXT: V_NOP_e32 implicit $exec
+    ; WAR-NEXT: V_NOP_e32 implicit $exec
     ; WAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
     ; WAR-NEXT: S_ENDPGM 0, implicit $vgpr2
     ;
@@ -276,8 +278,9 @@ body: |
     S_ENDPGM 0, implicit $vgpr2
 ...
 
-# A run of TRANS: later TRANS count for the earlier producers. One wait before
-# the first reader resolves all of them.
+# A run of TRANS: later TRANS count for the earlier producers. The first reader
+# also reads a producer that lacks TRANS and needs a wait, so the oldest
+# producer waits there too instead of adding V_NOPs.
 ---
 name: trans_run
 body: |
@@ -330,7 +333,6 @@ body: |
     ; WAR-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
     ; WAR-NEXT: V_NOP_e32 implicit $exec
     ; WAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
-    ; WAR-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
     ; WAR-NEXT: $vgpr4 = V_MOV_B32_e32 $vgpr3, implicit $exec
     ; WAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr4
     ;
@@ -988,4 +990,47 @@ body: |
     $vgpr4_vgpr5 = V_PERM_PK16_B4_U4_e64 $vgpr0, $vgpr0, $vgpr2_vgpr3, implicit $exec
     $vgpr6 = V_MOV_B32_e32 $vgpr1, implicit $exec
     S_ENDPGM 0, implicit $vgpr4_vgpr5, implicit $vgpr6
+...
+
+# Three TRANS follow the producer but only two VALU: add three V_NOPs.
+---
+name: trans_then_few_valu
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; WAR-LABEL: name: trans_then_few_valu
+    ; WAR: liveins: $vgpr0
+    ; WAR-NEXT: {{  $}}
+    ; WAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; WAR-NEXT: $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    ; WAR-NEXT: V_NOP_e32 implicit $exec
+    ; WAR-NEXT: V_NOP_e32 implicit $exec
+    ; WAR-NEXT: V_NOP_e32 implicit $exec
+    ; WAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; WAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr10, implicit $vgpr11, implicit $vgpr12, implicit $vgpr20, implicit $vgpr21
+    ;
+    ; NOWAR-LABEL: name: trans_then_few_valu
+    ; NOWAR: liveins: $vgpr0
+    ; NOWAR-NEXT: {{  $}}
+    ; NOWAR-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOWAR-NEXT: $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    ; NOWAR-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; NOWAR-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr10, implicit $vgpr11, implicit $vgpr12, implicit $vgpr20, implicit $vgpr21
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr10 = V_LOG_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr11 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr12 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr20 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr21 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2, implicit $vgpr10, implicit $vgpr11, implicit $vgpr12, implicit $vgpr20, implicit $vgpr21
 ...
