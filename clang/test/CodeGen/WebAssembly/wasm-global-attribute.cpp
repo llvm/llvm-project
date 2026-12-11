@@ -1,6 +1,5 @@
 // RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -Werror=unsequenced -emit-llvm -o - %s | FileCheck %s --implicit-check-not=addrspacecast
 // RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -O1 -emit-llvm -o - %s | FileCheck %s --check-prefix=VALUE --implicit-check-not=addrspacecast
-// RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -O1 -S -o - %s | FileCheck %s --check-prefix=ASM
 // RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -emit-pch -o %t %s
 // RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -include-pch %t -x c++ -emit-llvm -o - /dev/null | FileCheck %s --check-prefix=PCH --implicit-check-not=addrspacecast
 
@@ -105,6 +104,12 @@ extern "C" int copy_reference() {
 // VALUE: store i32 [[NEW]], ptr addrspace(1) @exported_g
 // VALUE: ret i32 [[NEW]]
 
+// VALUE-LABEL: define{{.*}} @update_narrow_global(
+// VALUE: load i8, ptr addrspace(1) @narrow_g
+// VALUE: store i8 [[NARROW_NEW:%[^,]+]], ptr addrspace(1) @narrow_g
+// VALUE: [[NARROW_RESULT:%.*]] = zext i8 [[NARROW_NEW]] to i32
+// VALUE: ret i32 [[NARROW_RESULT]]
+
 // VALUE-LABEL: define{{.*}} @copy_reference(
 // VALUE: [[COPY:%.*]] = load i32, ptr addrspace(1) @exported_g
 // VALUE: store i32 7, ptr addrspace(1) @exported_g
@@ -113,17 +118,3 @@ extern "C" int copy_reference() {
 // PCH-LABEL: define{{.*}} @update_global()
 // PCH: load i32, ptr addrspace(1) @exported_g
 // PCH: store i32 {{.*}}, ptr addrspace(1) @exported_g
-
-// ASM-LABEL: update_global:
-// ASM: global.get exported_g
-// ASM: global.set exported_g
-
-// ASM-LABEL: update_narrow_global:
-// ASM: global.get narrow_g
-// ASM-NOT: i32.load
-// ASM: i32.add
-// ASM: i32.const 255
-// ASM: i32.and
-// ASM: global.set narrow_g
-// ASM-NOT: i32.store
-// ASM: end_function

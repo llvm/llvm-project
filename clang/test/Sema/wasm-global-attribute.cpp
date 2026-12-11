@@ -85,7 +85,7 @@ constexpr typename remove_reference<T>::type &&move(T &&value) noexcept;
 void wasm_global_address_test() {
   auto pointer = &wasm_global_scalar; // expected-error {{cannot take the address of a WebAssembly global}}
   auto builtin_pointer = __builtin_addressof(wasm_global_scalar); // expected-error {{cannot take the address of a WebAssembly global}}
-  int &reference = wasm_global_scalar; // expected-error {{cannot bind a reference to a WebAssembly global}}
+  int &reference = wasm_global_scalar; // expected-error {{cannot bind a non-const lvalue reference to a WebAssembly global}}
   const int &const_reference = wasm_global_scalar;
   int &&rvalue_reference = wasm_global_scalar;
   int &&xvalue_reference = static_cast<int &&>(wasm_global_scalar);

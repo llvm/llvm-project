@@ -14272,7 +14272,7 @@ def err_wasm_global_unsupported_type : Error<
 def err_wasm_global_thread_local : Error<
   "'wasm_global' attribute cannot be applied to a thread-local variable">;
 def err_wasm_global_reference_binding : Error<
-  "cannot bind a reference to a WebAssembly global">;
+  "cannot bind a non-const lvalue reference to a WebAssembly global">;
 def err_wasm_global_address_taken : Error<
   "cannot take the address of a WebAssembly global">;
 def err_wasm_global_nonzero_initializer : Error<
