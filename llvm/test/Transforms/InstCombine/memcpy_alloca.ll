@@ -71,4 +71,22 @@ define void @test6(ptr %dest) {
   ret void
 }
 
+@constant_input = external constant [12 x i8], align 8
+
+; Removing the pointer select exposes a read-only copy of the constant.
+define i8 @revisit_alloca_after_select(i1 %cond, ptr dereferenceable(1) %other) {
+; CHECK-LABEL: @revisit_alloca_after_select(
+; CHECK-NEXT:    [[FLAT_VAL:%.*]] = load i8, ptr @constant_input, align 1
+; CHECK-NEXT:    [[OTHER_VAL:%.*]] = load i8, ptr [[OTHER:%.*]], align 1
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[COND:%.*]], i8 [[FLAT_VAL]], i8 [[OTHER_VAL]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %buf = alloca [12 x i8], align 8, addrspace(5)
+  call void @llvm.memcpy.p5.p0.i64(ptr addrspace(5) align 8 %buf, ptr align 8 @constant_input, i64 12, i1 false)
+  %flat = addrspacecast ptr addrspace(5) %buf to ptr
+  %p = select i1 %cond, ptr %flat, ptr %other
+  %r = load i8, ptr %p
+  ret i8 %r
+}
+
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
