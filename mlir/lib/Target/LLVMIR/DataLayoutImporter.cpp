@@ -83,7 +83,8 @@ DataLayoutImporter::tryToParseIntList(StringRef token) const {
 }
 
 FailureOr<DenseIntElementsAttr>
-DataLayoutImporter::tryToParseAlignment(StringRef token) const {
+DataLayoutImporter::tryToParseAlignment(StringRef token,
+                                        bool allowZeroABI) const {
   FailureOr<SmallVector<uint64_t>> alignment = tryToParseIntList(token);
   if (failed(alignment))
     return failure();
@@ -94,8 +95,13 @@ DataLayoutImporter::tryToParseAlignment(StringRef token) const {
   // form <abi>[:<pref>], where abi specifies the minimal alignment and pref the
   // optional preferred alignment. The preferred alignment is set to the minimal
   // alignment if not available.
-  // LLVM permits zero ABI alignment for aggregates to mean one byte.
-  uint64_t minimal = (*alignment)[0] ? (*alignment)[0] : 8;
+  uint64_t minimal = (*alignment)[0];
+  if (minimal == 0) {
+    if (!allowZeroABI)
+      return failure();
+    // LLVM permits zero ABI alignment for aggregates to mean one byte.
+    minimal = 8;
+  }
   uint64_t preferred = alignment->size() == 1 ? minimal : (*alignment)[1];
   return DenseIntElementsAttr::get(
       VectorType::get({2}, IntegerType::get(context, 64)),
@@ -383,7 +389,7 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
       token.consume_front("0");
       if (!token.starts_with(':'))
         return {};
-      auto params = tryToParseAlignment(token);
+      auto params = tryToParseAlignment(token, /*allowZeroABI=*/true);
       if (failed(params))
         return {};
       typeEntries[key] = DataLayoutEntryAttr::get(type, *params);
