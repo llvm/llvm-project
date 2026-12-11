@@ -1711,6 +1711,8 @@ define half @ret_fmuladd_same_arg__no_nan_ninf(half noundef nofpclass(nan ninf) 
   ret half %call
 }
 
+;-------------------------------------------------------------------------------
+
 define float @ret_fma_neg_square_f32(float noundef %x, float nofpclass(nan pinf pnorm psub) %y) {
 ; CHECK-LABEL: define nofpclass(pinf psub pnorm) float @ret_fma_neg_square_f32(
 ; CHECK-SAME: float noundef [[X:%.*]], float nofpclass(nan pinf psub pnorm) [[Y:%.*]]) #[[ATTR0]] {

@@ -834,6 +834,8 @@ KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
 
 KnownFPClass KnownFPClass::neg_square(const KnownFPClass &Src,
                                       DenormalMode Mode) {
+  // neg_square matches (-x) * x or x * (-x), not -(x * x). The latter differs
+  // when denormals are flushed to +0.0 (DAPZ/FTPZ) since fneg does not flush.
   KnownFPClass Known = fmul(fneg(Src), Src, Mode);
 
   // -X * X is always negative, zero, or a NaN.
@@ -1151,7 +1153,8 @@ KnownFPClass KnownFPClass::fma_neg_square(const KnownFPClass &KnownSquared_,
   KnownFPClass KnownSquared = applyInputDenormalMode(KnownSquared_, Mode);
   KnownFPClass KnownAddend = applyInputDenormalMode(KnownAddend_, Mode);
 
-  KnownFPClass NegSquared = neg_square(KnownSquared, DenormalMode::getIEEE());
+  KnownFPClass NegSquared =
+      neg_square(KnownSquared_, DenormalMode(DenormalMode::IEEE, Mode.Input));
   KnownFPClass Known = fma_impl(NegSquared, KnownAddend);
 
   // A NaN can only arise from non-NaN inputs via fma(-inf, -(-inf), +inf) and
@@ -1181,7 +1184,7 @@ KnownFPClass KnownFPClass::fmuladd_neg_square(const KnownFPClass &KnownSquared,
   KnownFPClass FMA = fma_neg_square(KnownSquared, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(neg_square(KnownSquared, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::exp(const KnownFPClass &KnownSrc) {
