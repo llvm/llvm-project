@@ -2202,14 +2202,12 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
     return false;
 
   // Canonicalize to "<" and "<=".
-  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE ||
-      Pred == CmpInst::ICMP_UGT || Pred == CmpInst::ICMP_UGE) {
+  if (ICmpInst::isGT(Pred) || ICmpInst::isGE(Pred)) {
     Pred = CmpInst::getSwappedPredicate(Pred);
     std::swap(A, B);
   }
 
-  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE &&
-      Pred != CmpInst::ICMP_ULT && Pred != CmpInst::ICMP_ULE)
+  if (!ICmpInst::isLT(Pred) && !ICmpInst::isLE(Pred))
     return false;
   const bool IsSigned = CmpInst::isSigned(Pred);
   const bool IsStrict = Pred == CmpInst::ICMP_SLT || Pred == CmpInst::ICMP_ULT;
