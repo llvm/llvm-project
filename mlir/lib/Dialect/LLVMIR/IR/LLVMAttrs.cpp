@@ -16,6 +16,8 @@
 #include "mlir/Dialect/Ptr/IR/PtrEnums.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/LLVMContext.h"
@@ -311,6 +313,116 @@ bool MemoryEffectsAttr::isReadWrite() {
   if (this->getTargetMem1() != ModRefInfo::ModRef)
     return false;
   return true;
+}
+
+//===----------------------------------------------------------------------===//
+// CapturesAttr
+//===----------------------------------------------------------------------===//
+
+DictionaryAttr CapturesAttr::upgradeNoCapture(DictionaryAttr attrs) {
+  if (!attrs ||
+      !isa_and_nonnull<UnitAttr>(attrs.get(LLVM::detail::kNoCaptureAttrName)) ||
+      attrs.contains(LLVMDialect::getCapturesAttrName()))
+    return attrs;
+
+  NamedAttrList upgraded(attrs);
+  upgraded.erase(LLVM::detail::kNoCaptureAttrName);
+  upgraded.set(LLVMDialect::getCapturesAttrName(),
+               get(attrs.getContext(), llvm::CaptureInfo::none()));
+  return upgraded.getDictionary(attrs.getContext());
+}
+
+LogicalResult CapturesAttr::verifyArgument(Operation *op, DictionaryAttr attrs,
+                                           TypeRange resultTypes) {
+  Attribute attr = attrs.get(LLVMDialect::getCapturesAttrName());
+  if (Attribute legacy = attrs.get(LLVM::detail::kNoCaptureAttrName)) {
+    if (attr)
+      return op->emitOpError("llvm.captures and llvm.nocapture cannot be used "
+                             "on the same argument");
+    if (!llvm::isa<UnitAttr>(legacy))
+      return op->emitError("\"llvm.nocapture\" should be a unit attribute");
+  }
+  if (!attr)
+    return success();
+  auto captures = llvm::dyn_cast<CapturesAttr>(attr);
+  if (!captures)
+    return op->emitError("\"llvm.captures\" should be a captures attribute");
+  if (llvm::capturesNothing(captures.getRet() & ~captures.getOther()))
+    return success();
+
+  // Only components unique to the return location require a pointer result.
+  // A higher-level function's result types may still need conversion.
+  if (resultTypes.empty() || (resultTypes.size() == 1 &&
+                              LLVMDialect::isCompatibleType(resultTypes[0]) &&
+                              !llvm::isa<LLVMPointerType>(resultTypes[0])))
+    return op->emitOpError(
+        "return-only capture components require a pointer result");
+  return success();
+}
+
+Attribute CapturesAttr::parse(AsmParser &parser, Type odsType) {
+  using llvm::CaptureComponents;
+  CaptureComponents other = CaptureComponents::None;
+  std::optional<CaptureComponents> ret;
+  CaptureComponents *current = &other;
+  bool seenComponent = false;
+  if (parser.parseLess())
+    return {};
+  do {
+    if (succeeded(parser.parseOptionalKeyword("ret"))) {
+      if (ret) {
+        parser.emitError(parser.getCurrentLocation(),
+                         "duplicate 'ret' location");
+        return {};
+      }
+      if (parser.parseColon())
+        return {};
+      ret = CaptureComponents::None;
+      current = &*ret;
+      seenComponent = false;
+    }
+    llvm::SMLoc loc = parser.getCurrentLocation();
+    StringRef keyword;
+    if (parser.parseKeyword(&keyword))
+      return {};
+    std::optional<CaptureComponents> component =
+        llvm::StringSwitch<std::optional<CaptureComponents>>(keyword)
+            .Case("none", CaptureComponents::None)
+            .Case("address_is_null", CaptureComponents::AddressIsNull)
+            .Case("address", CaptureComponents::Address)
+            .Case("read_provenance", CaptureComponents::ReadProvenance)
+            .Case("provenance", CaptureComponents::Provenance)
+            .Default(std::nullopt);
+    if (!component) {
+      parser.emitError(loc, "expected one of 'none', 'address', "
+                            "'address_is_null', 'provenance' or "
+                            "'read_provenance'");
+      return {};
+    }
+    if (seenComponent && (llvm::capturesNothing(*component) ||
+                          llvm::capturesNothing(*current))) {
+      parser.emitError(loc, "cannot use 'none' with other component");
+      return {};
+    }
+    *current |= *component;
+    seenComponent = true;
+  } while (succeeded(parser.parseOptionalComma()));
+  if (parser.parseGreater())
+    return {};
+  return CapturesAttr::get(parser.getContext(), other, ret.value_or(other));
+}
+
+void CapturesAttr::print(AsmPrinter &printer) const {
+  llvm::CaptureComponents other = getOther();
+  llvm::CaptureComponents ret = getRet();
+  llvm::raw_ostream &os = printer.getStream();
+  llvm::ListSeparator ls;
+  os << '<';
+  if (!llvm::capturesNothing(other) || other == ret)
+    os << ls << other;
+  if (other != ret)
+    os << ls << "ret: " << ret;
+  os << '>';
 }
 
 //===----------------------------------------------------------------------===//

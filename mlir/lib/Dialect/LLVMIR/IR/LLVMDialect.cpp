@@ -139,7 +139,6 @@ LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,
       name == LLVMDialect::getReadnoneAttrName() ||
       name == LLVMDialect::getWriteOnlyAttrName() ||
       name == LLVMDialect::getNestAttrName() ||
-      name == LLVMDialect::getNoCaptureAttrName() ||
       name == LLVMDialect::getNoFreeAttrName() ||
       name == LLVMDialect::getNoFreeObjAttrName() ||
       name == LLVMDialect::getNonNullAttrName()) {
@@ -149,6 +148,11 @@ LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,
       return failure();
     return success();
   }
+
+  // CapturesAttr::verifyArgument checks the argument dictionary.
+  if (name == LLVMDialect::getCapturesAttrName() ||
+      name == LLVM::detail::kNoCaptureAttrName)
+    return verifyValueType ? checkPointerType() : success();
 
   // Check a type attribute that is attached to a pointer value.
   if (name == LLVMDialect::getStructRetAttrName() ||
@@ -210,6 +214,11 @@ LogicalResult LLVMDialect::verifyRegionArgAttribute(Operation *op,
   auto funcOp = dyn_cast<FunctionOpInterface>(op);
   if (!funcOp)
     return success();
+  if ((argAttr.getName() == getCapturesAttrName() ||
+       argAttr.getName() == LLVM::detail::kNoCaptureAttrName) &&
+      failed(CapturesAttr::verifyArgument(op, funcOp.getArgAttrDict(argIdx),
+                                          funcOp.getResultTypes())))
+    return failure();
   Type argType = funcOp.getArgumentTypes()[argIdx];
 
   return verifyParameterAttribute(op, argType, argAttr);
@@ -237,9 +246,10 @@ LogicalResult LLVMDialect::verifyRegionResultAttribute(Operation *op,
       name == LLVMDialect::getAllocatedPointerAttrName() ||
       name == LLVMDialect::getByValAttrName() ||
       name == LLVMDialect::getByRefAttrName() ||
+      name == LLVMDialect::getCapturesAttrName() ||
       name == LLVMDialect::getInAllocaAttrName() ||
       name == LLVMDialect::getNestAttrName() ||
-      name == LLVMDialect::getNoCaptureAttrName() ||
+      name == LLVM::detail::kNoCaptureAttrName ||
       name == LLVMDialect::getNoFreeAttrName() ||
       name == LLVMDialect::getPreallocatedAttrName() ||
       name == LLVMDialect::getReadnoneAttrName() ||

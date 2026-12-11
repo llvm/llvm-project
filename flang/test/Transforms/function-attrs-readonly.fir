@@ -8,7 +8,7 @@
 // CHECK-LABEL: func.func private @test_ref(
 // CHECK-SAME:    %{{.*}}: !fir.ref<i32> {fir.read_only, llvm.readonly}) {
 // ALL-LABEL:   func.func private @test_ref(
-// ALL-SAME:      %{{.*}}: !fir.ref<i32> {fir.read_only, llvm.noalias, llvm.nocapture, llvm.readonly}) {
+// ALL-SAME:      %{{.*}}: !fir.ref<i32> {fir.read_only, llvm.captures = #llvm.captures<none>, llvm.noalias, llvm.readonly}) {
 // OFF-LABEL:   func.func private @test_ref(
 // OFF-SAME:      %{{.*}}: !fir.ref<i32> {fir.read_only}) {
 func.func private @test_ref(%arg0: !fir.ref<i32> {fir.read_only}) {
@@ -24,7 +24,7 @@ func.func private @test_unmarked_ref(%arg0: !fir.ref<i32>) {
 
 // TARGET prevents noalias and nocapture, but it does not prevent readonly.
 // Match the complete argument attribute dictionary under the ALL run so an
-// accidental llvm.noalias or llvm.nocapture addition makes the test fail.
+// accidental llvm.noalias or llvm.captures addition makes the test fail.
 // CHECK-LABEL: func.func private @test_target(
 // CHECK-SAME:    %{{.*}}: !fir.ref<i32> {fir.read_only, fir.target, llvm.readonly}) {
 // ALL-LABEL:   func.func private @test_target(
@@ -46,7 +46,7 @@ func.func private @test_derived(%arg0: !fir.ref<!fir.type<_QFtest_derivedTt{p:!f
 // CHECK-LABEL: func.func private @test_pointer_descriptor(
 // CHECK-SAME:    %{{.*}}: !fir.ref<!fir.box<!fir.ptr<i32>>> {fir.read_only, llvm.readonly}) {
 // ALL-LABEL:   func.func private @test_pointer_descriptor(
-// ALL-SAME:      %{{.*}}: !fir.ref<!fir.box<!fir.ptr<i32>>> {fir.read_only, llvm.nocapture, llvm.readonly}) {
+// ALL-SAME:      %{{.*}}: !fir.ref<!fir.box<!fir.ptr<i32>>> {fir.read_only, llvm.captures = #llvm.captures<none>, llvm.readonly}) {
 func.func private @test_pointer_descriptor(%arg0: !fir.ref<!fir.box<!fir.ptr<i32>>> {fir.read_only}) {
   return
 }

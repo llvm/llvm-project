@@ -1275,7 +1275,17 @@ llvm.func @dereferenceableornullattr_decl(!llvm.ptr {llvm.dereferenceable_or_nul
 llvm.func @inregattr_decl(!llvm.ptr {llvm.inreg})
 
 // CHECK-LABEL: declare void @nocaptureattr_decl(ptr captures(none))
-llvm.func @nocaptureattr_decl(!llvm.ptr {llvm.nocapture})
+// Generic assembly bypasses the custom parser, as does legacy bytecode.
+"llvm.func"() <{sym_name = "nocaptureattr_decl", function_type = !llvm.func<void (ptr)>,
+                arg_attrs = [{llvm.nocapture}]}> ({}) : () -> ()
+
+// CHECK-LABEL: declare ptr @capturesattr_decl(ptr captures(none), ptr captures(address), ptr captures(address_is_null, read_provenance), ptr captures(ret: address, provenance), ptr captures(address_is_null, ret: address))
+llvm.func @capturesattr_decl(
+    !llvm.ptr {llvm.captures = #llvm.captures<none>},
+    !llvm.ptr {llvm.captures = #llvm.captures<address>},
+    !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, read_provenance>},
+    !llvm.ptr {llvm.captures = #llvm.captures<ret: address, provenance>},
+    !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address>}) -> !llvm.ptr
 
 // CHECK-LABEL: declare void @nofreeattr_decl(ptr nofree)
 llvm.func @nofreeattr_decl(!llvm.ptr {llvm.nofree})

@@ -55,7 +55,7 @@ void FunctionAttrPass::runOnOperation() {
   if (isFromModule || !func.isDeclaration()) {
     const bool isBindC = fir::hasBindcAttr(func.getOperation());
     const bool isDefinition = !func.isDeclaration();
-    llvm::StringRef nocapture = mlir::LLVM::LLVMDialect::getNoCaptureAttrName();
+    llvm::StringRef captures = mlir::LLVM::LLVMDialect::getCapturesAttrName();
     llvm::StringRef noalias = mlir::LLVM::LLVMDialect::getNoAliasAttrName();
     llvm::StringRef readonly = mlir::LLVM::LLVMDialect::getReadonlyAttrName();
     mlir::UnitAttr unitAttr = mlir::UnitAttr::get(func.getContext());
@@ -85,7 +85,9 @@ void FunctionAttrPass::runOnOperation() {
       }
       // nocapture/noalias are not applied to BIND(C) interfaces (C ABI).
       if (isNoCapture && setNoCapture && !isBindC)
-        func.setArgAttr(index, nocapture, unitAttr);
+        func.setArgAttr(index, captures,
+                        mlir::LLVM::CapturesAttr::get(
+                            func.getContext(), llvm::CaptureInfo::none()));
       if (isNoAlias && setNoAlias && !isBindC)
         func.setArgAttr(index, noalias, unitAttr);
       // readonly is also valid for BIND(C) definitions (the Fortran body must

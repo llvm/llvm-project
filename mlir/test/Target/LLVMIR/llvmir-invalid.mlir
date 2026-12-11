@@ -552,3 +552,12 @@ llvm.func @callsite_empty(%arg0: i64) -> !llvm.ptr {
   %0 = llvm.call @alloc(%arg0) {llvm.callsite = array<i64>} : (i64) -> !llvm.ptr
   llvm.return %0 : !llvm.ptr
 }
+
+// -----
+
+llvm.func @conflicting_intrinsic_captures(%dst: !llvm.ptr, %src: !llvm.ptr, %len: i32) {
+  // expected-error @below{{llvm.captures and llvm.nocapture cannot be used on the same argument}}
+  // expected-error @below{{LLVM Translation failed for operation: llvm.intr.memcpy}}
+  "llvm.intr.memcpy"(%dst, %src, %len) <{arg_attrs = [{llvm.captures = #llvm.captures<address>, llvm.nocapture}, {}, {}], isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
+  llvm.return
+}

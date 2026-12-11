@@ -349,8 +349,12 @@ GPUFuncOpLowering::matchAndRewrite(gpu::GPUFuncOp gpuFuncOp, OpAdaptor adaptor,
   for (const auto [idx, argTy] :
        llvm::enumerate(gpuFuncOp.getArgumentTypes())) {
     auto remapping = signatureConversion.getInputMapping(idx);
-    NamedAttrList argAttr =
-        argAttrs ? cast<DictionaryAttr>(argAttrs[idx]) : NamedAttrList();
+    if (!argAttrs)
+      continue;
+    auto attrs = cast<DictionaryAttr>(argAttrs[idx]);
+    if (attrs.empty())
+      continue;
+    NamedAttrList argAttr(LLVM::CapturesAttr::upgradeNoCapture(attrs));
     auto copyAttribute = [&](StringRef attrName) {
       Attribute attr = argAttr.erase(attrName);
       if (!attr)
@@ -377,9 +381,6 @@ GPUFuncOpLowering::matchAndRewrite(gpu::GPUFuncOp gpuFuncOp, OpAdaptor adaptor,
       }
     };
 
-    if (argAttr.empty())
-      continue;
-
     copyAttribute(LLVM::LLVMDialect::getReturnedAttrName());
     copyAttribute(LLVM::LLVMDialect::getNoUndefAttrName());
     copyAttribute(LLVM::LLVMDialect::getInRegAttrName());
@@ -391,7 +392,7 @@ GPUFuncOpLowering::matchAndRewrite(gpu::GPUFuncOp gpuFuncOp, OpAdaptor adaptor,
 
     if (lowersToPointer) {
       copyPointerAttribute(LLVM::LLVMDialect::getNoAliasAttrName());
-      copyPointerAttribute(LLVM::LLVMDialect::getNoCaptureAttrName());
+      copyPointerAttribute(LLVM::LLVMDialect::getCapturesAttrName());
       copyPointerAttribute(LLVM::LLVMDialect::getNoFreeAttrName());
       copyPointerAttribute(LLVM::LLVMDialect::getAlignAttrName());
       copyPointerAttribute(LLVM::LLVMDialect::getReadonlyAttrName());

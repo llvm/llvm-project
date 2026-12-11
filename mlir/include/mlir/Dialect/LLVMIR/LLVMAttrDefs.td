@@ -1101,6 +1101,59 @@ def LLVM_MemoryEffectsAttr : LLVM_Attr<"MemoryEffects", "memory_effects"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CapturesAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
+  let summary = "Components of a pointer that may be captured";
+  let description = [{
+    Corresponds to the `captures(...)` parameter attribute of LLVM IR.
+    `other` holds the components of the pointer that may be captured other
+    than through the return value, and `ret` the components that may be
+    captured through the return value.
+
+    The syntax is the one of LLVM IR: the components captured through the
+    return value follow `ret:`, and are the same as the other components when
+    `ret:` is absent. Components captured only through the return value
+    require a pointer result.
+
+    Use `llvm.captures = #llvm.captures<none>` for a pointer that cannot be
+    captured. LLVM function and call assembly accepts the deprecated unit
+    attribute `llvm.nocapture` as a shorthand for this case. The two spellings
+    cannot appear on the same argument.
+
+    Example:
+
+    ```mlir
+    llvm.func @f(!llvm.ptr {llvm.captures = #llvm.captures<address>})
+    llvm.func @g(!llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address, provenance>}) -> !llvm.ptr
+    ```
+  }];
+  let parameters = (ins "::llvm::CaptureComponents":$other,
+                        "::llvm::CaptureComponents":$ret);
+  let builders = [
+    AttrBuilder<(ins "::llvm::CaptureInfo":$captureInfo), [{
+      return $_get($_ctxt, captureInfo.getOtherComponents(),
+                   captureInfo.getRetComponents());
+    }]>
+  ];
+  let extraClassDeclaration = [{
+    /// Upgrade a legacy llvm.nocapture argument dictionary, preserving all
+    /// other attributes. Leave invalid combinations for the verifier.
+    static DictionaryAttr upgradeNoCapture(DictionaryAttr attrs);
+
+    /// Verify the capture restrictions on a function or call argument.
+    static LogicalResult verifyArgument(Operation *op, DictionaryAttr attrs,
+                                        TypeRange resultTypes);
+
+    ::llvm::CaptureInfo getCaptureInfo() const {
+      return ::llvm::CaptureInfo(getOther(), getRet());
+    }
+  }];
+  let hasCustomAssemblyFormat = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // DenormalFPEnvAttr
 //===----------------------------------------------------------------------===//
 

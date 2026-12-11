@@ -430,7 +430,19 @@ static LogicalResult verifyCallOpVarCalleeType(OpTy callOp) {
   return success();
 }
 
-LogicalResult CallOp::verify() { return verifyOperandBundles(*this); }
+static LogicalResult verifyCallCaptureAttrs(ArgAndResultAttrsOpInterface op) {
+  if (ArrayAttr attrs = op.getArgAttrsAttr())
+    for (auto dict : attrs.getAsRange<DictionaryAttr>())
+      if (failed(CapturesAttr::verifyArgument(op, dict, op->getResultTypes())))
+        return failure();
+  return success();
+}
+
+LogicalResult CallOp::verify() {
+  if (failed(verifyOperandBundles(*this)))
+    return failure();
+  return verifyCallCaptureAttrs(*this);
+}
 
 template <typename OpTy>
 static LogicalResult
@@ -603,6 +615,9 @@ static ParseResult parseCallTypeAndResolveOperands(
     return parser.emitError(trailingTypesLoc,
                             "expected trailing function type");
   }
+
+  for (DictionaryAttr &attrs : argAttrs)
+    attrs = CapturesAttr::upgradeNoCapture(attrs);
 
   if (resTypes.size() > 1)
     return parser.emitError(trailingTypesLoc,
@@ -861,7 +876,7 @@ LogicalResult InvokeOp::verify() {
   if (failed(verifyOperandBundles(*this)))
     return failure();
 
-  return success();
+  return verifyCallCaptureAttrs(*this);
 }
 
 void InvokeOp::print(OpAsmPrinter &p) {
@@ -1118,7 +1133,7 @@ LogicalResult CallIntrinsicOp::verify() {
     return emitOpError() << "intrinsic name must start with 'llvm.'";
   if (failed(verifyOperandBundles(*this)))
     return failure();
-  return success();
+  return verifyCallCaptureAttrs(*this);
 }
 
 void CallIntrinsicOp::build(OpBuilder &builder, OperationState &state,
