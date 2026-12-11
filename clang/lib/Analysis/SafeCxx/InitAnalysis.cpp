@@ -14,9 +14,11 @@
 // each such element, and one more for all of its other elements together.
 // Dereferences and run-time indexing end the owned part of a place.
 //
-// Arrays are strict: an element is written only into an array that is
-// already initialized as a whole, so writing an element that was relocated
-// out is an error, as writing an element of an uninitialized array is.
+// An array's rest path is initialized exactly when the array was initialized
+// as a whole (relocating an element doesn't touch it). Arrays are strict: an
+// element is written only into an array that was initialized as a whole, so
+// writing an element that was relocated out re-initializes it, but writing
+// an element of an array that was never initialized is an error.
 //
 // Two bits per path are propagated forward to a fixed point: "maybe
 // initialized" and "maybe uninitialized". Initializing or uninitializing a
@@ -49,6 +51,10 @@ public:
     uint64_t Offset = 0;
     /// The elements of an array path that have no path of their own.
     bool IsRest = false;
+    /// A rest path standing for no elements, because every element has its
+    /// own path. It still records whether the array was initialized as a
+    /// whole, but it isn't a part of the array to report on.
+    bool EmptyRest = false;
     QualType Type;
     bool Expanded = false;
   };
@@ -111,8 +117,8 @@ public:
 
   size_t size() const { return Paths.size(); }
 
-  /// Stops creating paths (the bit vectors are sized), and drops the rest
-  /// path of arrays all of whose elements have their own paths.
+  /// Stops creating paths (the bit vectors are sized), and marks the rest
+  /// path of arrays all of whose elements have their own paths as empty.
   void freeze() {
     Frozen = true;
     for (Path &P : Paths) {
@@ -121,9 +127,18 @@ public:
       if (!AT || P.Children.empty())
         continue;
       if (P.Children.size() - 1 == AT->getZExtSize())
-        llvm::erase_if(P.Children,
-                       [&](unsigned C) { return Paths[C].IsRest; });
+        for (unsigned C : P.Children)
+          if (Paths[C].IsRest)
+            Paths[C].EmptyRest = true;
     }
+  }
+
+  /// The rest path of the array path \p P, which has element paths.
+  unsigned rest(unsigned P) const {
+    for (unsigned C : Paths[P].Children)
+      if (Paths[C].IsRest)
+        return C;
+    llvm_unreachable("array path without a rest path");
   }
   const Path &operator[](unsigned I) const { return Paths[I]; }
 
@@ -346,6 +361,8 @@ void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
 
   bool AnyBoth = false, AnyInit = false, AllInit = true;
   for (unsigned Leaf : Paths.leaves(Path)) {
+    if (Paths[Leaf].EmptyRest)
+      continue;
     bool MI = S.MaybeInit.test(Leaf), MU = S.MaybeUninit.test(Leaf);
     AnyBoth |= MI && MU;
     AnyInit |= MI && !MU;
@@ -397,8 +414,9 @@ void InitChecker::write(State &S, const Place &P, SourceLocation Loc) {
   int OuterArray;
   unsigned Path = Paths.lookup(P, Owned, nullptr, &OuterArray);
   if (Owned) {
-    // An element is written into an array that is initialized as a whole.
-    if (OuterArray >= 0)
+    // An element is written only into an array that was initialized as a
+    // whole; it may have been relocated out since.
+    if (OuterArray >= 0 && S.MaybeUninit.test(Paths.rest(OuterArray)))
       usePath(S, OuterArray, Loc);
     gen(S, Path);
     return;
