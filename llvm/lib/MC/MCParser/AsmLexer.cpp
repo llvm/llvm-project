@@ -280,6 +280,35 @@ static const char *findLineStart(const char *Pos, const char *BufStart) {
   return Pos;
 }
 
+std::optional<AsmToken> AsmLexer::LexHLASMContinuedLine() {
+  if (!MAI.isHLASM())
+    return std::nullopt;
+  const char *Resume, *Invalid;
+  if (!isHLASMContinuedLine(findLineStart(TokStart, CurBuf.data()),
+                            CurBuf.end(), Resume, Invalid))
+    return std::nullopt;
+
+  CurPtr = Resume;
+  IsAtStartOfLine = false;
+  IsAtStartOfStatement = false;
+  CurPtr = skipHLASMContinuationComment(CurPtr, CurBuf.end());
+  if (Invalid)
+    return ReturnError(Invalid,
+                       "continuation line must be blank in columns 1-15");
+  return LexToken();
+}
+
+const char *AsmLexer::getHLASMContinuedLineLimit() const {
+  if (!MAI.isHLASM())
+    return nullptr;
+  const char *LineStart = findLineStart(TokStart, CurBuf.data());
+  const char *Resume, *Invalid;
+  if (TokStart - LineStart < 71 &&
+      isHLASMContinuedLine(LineStart, CurBuf.end(), Resume, Invalid))
+    return LineStart + 71;
+  return nullptr;
+}
+
 AsmToken AsmLexer::LexIdentifier() {
   // Check for floating point literals.
   if (!MAI.isHLASM() && CurPtr[-1] == '.' && isDigit(*CurPtr)) {
@@ -295,14 +324,7 @@ AsmToken AsmLexer::LexIdentifier() {
 
   // In HLASM column 72 is the continuation-indicator field of a continued
   // line and is not part of the statement, so a name never extends into it.
-  const char *Limit = nullptr;
-  if (MAI.isHLASM()) {
-    const char *LineStart = findLineStart(TokStart, CurBuf.data());
-    const char *Resume, *Invalid;
-    if (TokStart - LineStart < 71 &&
-        isHLASMContinuedLine(LineStart, CurBuf.end(), Resume, Invalid))
-      Limit = LineStart + 71;
-  }
+  const char *Limit = getHLASMContinuedLineLimit();
   while (CurPtr != Limit &&
          isIdentifierChar(*CurPtr, AllowAtInIdentifier, AllowHashInIdentifier))
     ++CurPtr;
@@ -606,12 +628,9 @@ AsmToken AsmLexer::LexDigit() {
 
     // In HLASM column 72 of a continued line is the continuation indicator and
     // is not part of the statement, so a number never extends into it.
-    if (MAI.isHLASM()) {
-      const char *LineStart = findLineStart(TokStart, CurBuf.data());
-      const char *Resume, *Invalid;
-      if (TokStart - LineStart < 71 && CurPtr > LineStart + 71 &&
-          isHLASMContinuedLine(LineStart, CurBuf.end(), Resume, Invalid))
-        CurPtr = LineStart + 71;
+    if (const char *Limit = getHLASMContinuedLineLimit()) {
+      if (CurPtr > Limit)
+        CurPtr = Limit;
     }
 
     if (!LexHLASMIntegers) {
@@ -1000,23 +1019,8 @@ AsmToken AsmLexer::LexToken() {
     else
       return AsmToken(AsmToken::Space, StringRef(TokStart, CurPtr - TokStart));
   case '\r': {
-    if (MAI.isHLASM()) {
-      const char *Resume, *Invalid;
-      if (isHLASMContinuedLine(findLineStart(TokStart, CurBuf.data()),
-                               CurBuf.end(), Resume, Invalid)) {
-        CurPtr = Resume;
-        IsAtStartOfLine = false;
-        IsAtStartOfStatement = false;
-        if (Invalid) {
-          AsmToken Err = ReturnError(
-              Invalid, "continuation line must be blank in columns 1-15");
-          CurPtr = skipHLASMContinuationComment(CurPtr, CurBuf.end());
-          return Err;
-        }
-        CurPtr = skipHLASMContinuationComment(CurPtr, CurBuf.end());
-        return LexToken();
-      }
-    }
+    if (std::optional<AsmToken> Tok = LexHLASMContinuedLine())
+      return *Tok;
     IsAtStartOfLine = true;
     IsAtStartOfStatement = true;
     // If this is a CR followed by LF, treat that as one token.
@@ -1025,28 +1029,12 @@ AsmToken AsmLexer::LexToken() {
     return AsmToken(AsmToken::EndOfStatement,
                     StringRef(TokStart, CurPtr - TokStart));
   }
-  case '\n': {
-    if (MAI.isHLASM()) {
-      const char *Resume, *Invalid;
-      if (isHLASMContinuedLine(findLineStart(TokStart, CurBuf.data()),
-                               CurBuf.end(), Resume, Invalid)) {
-        CurPtr = Resume;
-        IsAtStartOfLine = false;
-        IsAtStartOfStatement = false;
-        if (Invalid) {
-          AsmToken Err = ReturnError(
-              Invalid, "continuation line must be blank in columns 1-15");
-          CurPtr = skipHLASMContinuationComment(CurPtr, CurBuf.end());
-          return Err;
-        }
-        CurPtr = skipHLASMContinuationComment(CurPtr, CurBuf.end());
-        return LexToken();
-      }
-    }
+  case '\n':
+    if (std::optional<AsmToken> Tok = LexHLASMContinuedLine())
+      return *Tok;
     IsAtStartOfLine = true;
     IsAtStartOfStatement = true;
     return AsmToken(AsmToken::EndOfStatement, StringRef(TokStart, 1));
-  }
   case ':': return AsmToken(AsmToken::Colon, StringRef(TokStart, 1));
   case '+': return AsmToken(AsmToken::Plus, StringRef(TokStart, 1));
   case '~': return AsmToken(AsmToken::Tilde, StringRef(TokStart, 1));
