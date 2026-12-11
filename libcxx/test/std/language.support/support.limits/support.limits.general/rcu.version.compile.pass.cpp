@@ -50,7 +50,7 @@
 
 #elif TEST_STD_VER == 26
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -59,13 +59,13 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 
 #elif TEST_STD_VER > 26
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++29"
 #    endif
@@ -74,7 +74,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 

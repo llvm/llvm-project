@@ -301,14 +301,14 @@ spirv.module Logical Vulkan requires #spirv.vce<v1.3,
 
   // CHECK-LABEL: @multi_dimensions_const
   spirv.func @multi_dimensions_const() -> (!spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>) "None" {
-    // CHECK: spirv.Constant {{\[}}{{\[}}[1 : i32, 2 : i32, 3 : i32], [4 : i32, 5 : i32, 6 : i32]], {{\[}}[7 : i32, 8 : i32, 9 : i32], [10 : i32, 11 : i32, 12 : i32]]] : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
+    // CHECK{LITERAL}: spirv.Constant [[[1 : i32, 2 : i32, 3 : i32], [4 : i32, 5 : i32, 6 : i32]], [[7 : i32, 8 : i32, 9 : i32], [10 : i32, 11 : i32, 12 : i32]]] : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
     %0 = spirv.Constant dense<[[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]> : tensor<2x2x3xi32> : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
   }
 
   // CHECK-LABEL: @multi_dimensions_splat_const
   spirv.func @multi_dimensions_splat_const() -> (!spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>) "None" {
-    // CHECK: spirv.Constant {{\[}}{{\[}}[1 : i32, 1 : i32, 1 : i32], [1 : i32, 1 : i32, 1 : i32]], {{\[}}[1 : i32, 1 : i32, 1 : i32], [1 : i32, 1 : i32, 1 : i32]]] : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
+    // CHECK{LITERAL}: spirv.Constant [[[1 : i32, 1 : i32, 1 : i32], [1 : i32, 1 : i32, 1 : i32]], [[1 : i32, 1 : i32, 1 : i32], [1 : i32, 1 : i32, 1 : i32]]] : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
     %0 = spirv.Constant dense<1> : tensor<2x2x3xi32> : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<2 x !spirv.array<3 x i32, stride=4>, stride=12>, stride=24>
   }
@@ -328,7 +328,7 @@ spirv.module Logical Vulkan requires #spirv.vce<v1.3,
 
   // CHECK-LABEL: @matrix_const_same_elem
   spirv.func @matrix_const_same_elem() -> (!spirv.matrix<3 x vector<3xf32>>) "None" {
-    // CHECK{LITERAL}: spirv.Constant dense<0.000000e+00> : !spirv.matrix<3 x vector<3xf32>>
+    // CHECK: spirv.Constant dense<0.000000e+00> : !spirv.matrix<3 x vector<3xf32>>
     %matrix = spirv.Constant dense<0.0> : !spirv.matrix<3 x vector<3xf32>>
     spirv.ReturnValue %matrix : !spirv.matrix<3 x vector<3xf32>>
   }
@@ -391,7 +391,7 @@ spirv.module Logical Vulkan requires #spirv.vce<v1.3,
 
   // CHECK-LABEL: @zero_nested_array_const
   spirv.func @zero_nested_array_const() -> (!spirv.array<2 x !spirv.array<2 x f32>>) "None" {
-    // CHECK: spirv.Constant {{\[}}[0.000000e+00 : f32, 0.000000e+00 : f32], [0.000000e+00 : f32, 0.000000e+00 : f32]] : !spirv.array<2 x !spirv.array<2 x f32>>
+    // CHECK{LITERAL}: spirv.Constant [[0.000000e+00 : f32, 0.000000e+00 : f32], [0.000000e+00 : f32, 0.000000e+00 : f32]] : !spirv.array<2 x !spirv.array<2 x f32>>
     %0 = spirv.Constant [[0.0 : f32, 0.0 : f32], [0.0 : f32, 0.0 : f32]] : !spirv.array<2 x !spirv.array<2 x f32>>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<2 x f32>>
   }

@@ -309,7 +309,8 @@ lldb::addr_t ExternalSymbolResolver::FindInUserDefinedSymbols(
   lldb::TargetSP target_sp = sc.target_sp;
 
   for (const ConstString &name : names) {
-    lldb::addr_t symbol_load_addr = target_sp->GetPersistentSymbol(name);
+    lldb::addr_t symbol_load_addr =
+        target_sp->GetPersistentSymbol(name.GetStringRef());
 
     if (symbol_load_addr != LLDB_INVALID_ADDRESS)
       return symbol_load_addr;

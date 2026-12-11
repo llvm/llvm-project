@@ -15,13 +15,12 @@ entry:
 
 declare void @llvm.loongarch.lasx.xvstx(<32 x i8>, ptr, i64)
 
-define void @lasx_xvstx(<32 x i8> %va, ptr %p) nounwind {
+define void @lasx_xvstx(<32 x i8> %va, ptr %p, i64 %b) nounwind {
 ; CHECK-LABEL: lasx_xvstx:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    ori $a1, $zero, 1
 ; CHECK-NEXT:    xvstx $xr0, $a0, $a1
 ; CHECK-NEXT:    ret
 entry:
-  call void @llvm.loongarch.lasx.xvstx(<32 x i8> %va, ptr %p, i64 1)
+  call void @llvm.loongarch.lasx.xvstx(<32 x i8> %va, ptr %p, i64 %b)
   ret void
 }

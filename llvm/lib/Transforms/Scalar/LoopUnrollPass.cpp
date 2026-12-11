@@ -1772,6 +1772,10 @@ void LoopUnrollPass::printPipeline(
     OS << "full-unroll-max=" << UnrollOpts.FullUnrollMaxCount << ';';
   if (UnrollOpts.PrepareForLTO)
     OS << "prepare-for-lto;";
+  if (UnrollOpts.OnlyWhenForced)
+    OS << "only-when-forced;";
+  if (UnrollOpts.ForgetSCEV)
+    OS << "forget-scev;";
   OS << 'O' << UnrollOpts.OptLevel;
   OS << '>';
 }

@@ -96,6 +96,11 @@ struct ConvertOpToUnsigned final : OpRewritePattern<Signed> {
     Unsigned::populateDefaultProperties(
         OperationName(Unsigned::getOperationName(), rw.getContext()),
         properties);
+    // All operands and results were proven statically non-negative above, so
+    // preserve that fact via the `nneg` flag when the unsigned op supports it.
+    if constexpr (Unsigned::template hasTrait<
+                      ArithNonNegFlagInterface::Trait>())
+      properties.setNonNeg(rw.getUnitAttr());
     rw.replaceOpWithNewOp<Unsigned>(
         op, op->getResultTypes(), op->getOperands(), properties,
         op->getDiscardableAttrDictionary().getValue());

@@ -2116,45 +2116,52 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
           // but their handling is more complex. Maybe we can find better
           // abstractions to handle them in a general fashion.
           bool isPrivateItem = false;
-          // The private/map block argument is owned by the clause-carrying op
-          // (e.g. omp.wsloop), but the declare may be nested deeper (e.g. in an
-          // omp.loop_nest). Resolve the op from the block arg's owner rather
-          // than the declare's immediate parent to handle that nesting.
-          mlir::Operation *ompParentOp = op->getParentOp();
+          // The private/map block argument is owned by the op that carries the
+          // clause (e.g. omp.wsloop) or the locality specifier
+          // (fir.do_concurrent.loop), but the declare may be nested deeper
+          // (e.g. in an omp.loop_nest). Resolve the op from the block arg's
+          // owner rather than the declare's immediate parent to handle that
+          // nesting.
+          mlir::Operation *argOwnerOp = op->getParentOp();
           if (auto blockArg =
                   mlir::dyn_cast<mlir::BlockArgument>(op.getMemref()))
-            ompParentOp = blockArg.getOwner()->getParentOp();
-          if (omp::BlockArgOpenMPOpInterface argIface =
-                  dyn_cast<omp::BlockArgOpenMPOpInterface>(ompParentOp)) {
-            Value ompValArg;
-            llvm::TypeSwitch<Operation *>(ompParentOp)
-                .Case([&](omp::TargetOp targetOp) {
-                  // If declare operation is inside omp target region,
-                  // continue alias analysis outside the target region
-                  for (auto [opArg, blockArg] : llvm::zip_equal(
-                           targetOp.getMapVars(), argIface.getMapBlockArgs())) {
-                    if (blockArg == op.getMemref()) {
-                      omp::MapInfoOp mapInfo =
-                          llvm::cast<omp::MapInfoOp>(opArg.getDefiningOp());
-                      ompValArg = mapInfo.getVarPtr();
-                      return;
-                    }
+            argOwnerOp = blockArg.getOwner()->getParentOp();
+          omp::BlockArgOpenMPOpInterface argIface =
+              dyn_cast<omp::BlockArgOpenMPOpInterface>(argOwnerOp);
+          Value ompValArg;
+          llvm::TypeSwitch<Operation *>(argOwnerOp)
+              .Case([&](omp::TargetOp targetOp) {
+                // If declare operation is inside omp target region,
+                // continue alias analysis outside the target region
+                for (auto [opArg, blockArg] : llvm::zip_equal(
+                         targetOp.getMapVars(), argIface.getMapBlockArgs())) {
+                  if (blockArg == op.getMemref()) {
+                    omp::MapInfoOp mapInfo =
+                        llvm::cast<omp::MapInfoOp>(opArg.getDefiningOp());
+                    ompValArg = mapInfo.getVarPtr();
+                    return;
                   }
-                  // If given operation does not reflect mapping item,
-                  // check private clause
-                  isPrivateItem = isPrivateArg(argIface, targetOp, op);
-                })
-                .template Case<omp::DistributeOp, omp::ParallelOp,
-                               omp::SectionsOp, omp::SimdOp, omp::SingleOp,
-                               omp::TaskloopContextOp, omp::TaskOp,
-                               omp::WsloopOp>([&](auto privateOp) {
-                  isPrivateItem = isPrivateArg(argIface, privateOp, op);
-                });
-            if (ompValArg) {
-              v = ompValArg;
-              defOp = ompValArg.getDefiningOp();
-              return;
-            }
+                }
+                // If given operation does not reflect mapping item,
+                // check private clause
+                isPrivateItem = isPrivateArg(argIface, targetOp, op);
+              })
+              .template Case<omp::DistributeOp, omp::ParallelOp,
+                             omp::SectionsOp, omp::SimdOp, omp::SingleOp,
+                             omp::TaskloopContextOp, omp::TaskOp,
+                             omp::WsloopOp>([&](auto privateOp) {
+                isPrivateItem = isPrivateArg(argIface, privateOp, op);
+              })
+              .Case([&](fir::DoConcurrentLoopOp loop) {
+                // The copy of a LOCAL or LOCAL_INIT variable is private to an
+                // iteration, like an OpenMP private variable.
+                isPrivateItem = llvm::is_contained(loop.getRegionLocalArgs(),
+                                                   op.getMemref());
+              });
+          if (ompValArg) {
+            v = ompValArg;
+            defOp = ompValArg.getDefiningOp();
+            return;
           }
           auto varIf = llvm::cast<fir::FortranVariableOpInterface>(defOp);
           // While going through a declare operation collect
