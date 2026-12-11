@@ -1113,6 +1113,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Fixed a crash in function template partial ordering during constructor signature help in a class template with a pack. (#GH226788)
 
 #### Bug Fixes to Compiler Builtins
 
