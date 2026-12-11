@@ -64,8 +64,7 @@ define i8 @usub_same_operand_phi_cycle_noundef(i8 noundef %a, i8 noundef %b) {
 ; CHECK-NEXT:    [[C:%.*]] = call i1 @cond()
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.usub.with.overflow.i8(i8 [[P]], i8 [[P]])
-; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
+; CHECK-NEXT:    [[TMP0:%.*]] = sub nuw i8 [[P]], [[P]]
 ; CHECK-NEXT:    ret i8 [[TMP0]]
 ;
 entry:
@@ -656,16 +655,14 @@ exit:
   ret i8 0
 }
 
-; FIXME: miscompiled. smin(%a, -1) folds to %a from %r <=s %x, which bounds
-; %a = ~%x + %r by -1 only if %r and %n read the same %x; %x is partly
-; undef, so %r can read 64 (%r = 1) and %n read 0, and %a = 0. Keep the smin.
 define i8 @smin_from_smin_fact_rereading_operand() {
 ; CHECK-LABEL: define i8 @smin_from_smin_fact_rereading_operand() {
 ; CHECK-NEXT:    [[X:%.*]] = and i8 undef, 64
 ; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.smin.i8(i8 [[X]], i8 1)
 ; CHECK-NEXT:    [[N:%.*]] = xor i8 [[X]], -1
 ; CHECK-NEXT:    [[A:%.*]] = add nsw i8 [[N]], [[R]]
-; CHECK-NEXT:    ret i8 [[A]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smin.i8(i8 [[A]], i8 -1)
+; CHECK-NEXT:    ret i8 [[M]]
 ;
   %x = and i8 undef, 64 ; each use of %x can see 0 or 64
   %r = call i8 @llvm.smin.i8(i8 %x, i8 1) ; can see %x = 64, so %r = 1
@@ -675,9 +672,6 @@ define i8 @smin_from_smin_fact_rereading_operand() {
   ret i8 %m
 }
 
-; FIXME: miscompiled. umin(%d, 128) folds to %d and the sub gets nuw from
-; %r <=u %x, but %u may be undef, so %r can read %x = -128 (%r = 1) while the
-; sub reads 0: the sub wraps and is poison. Keep the umin and the plain sub.
 define i8 @umin_of_sub_from_umin_fact(i8 %u) {
 ; CHECK-LABEL: define i8 @umin_of_sub_from_umin_fact(
 ; CHECK-SAME: i8 [[U:%.*]]) {
@@ -685,7 +679,8 @@ define i8 @umin_of_sub_from_umin_fact(i8 %u) {
 ; CHECK-NEXT:    [[B:%.*]] = icmp ule i8 [[X]], -128
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[B]])
 ; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.umin.i8(i8 [[X]], i8 1)
-; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[X]], [[R]]
+; CHECK-NEXT:    [[D1:%.*]] = sub i8 [[X]], [[R]]
+; CHECK-NEXT:    [[D:%.*]] = call i8 @llvm.umin.i8(i8 [[D1]], i8 -128)
 ; CHECK-NEXT:    ret i8 [[D]]
 ;
   %x = and i8 %u, -128 ; %u may be undef: each use of %x can see 0 or -128
@@ -697,16 +692,14 @@ define i8 @umin_of_sub_from_umin_fact(i8 %u) {
   ret i8 %m
 }
 
-; FIXME: miscompiled. smax(%a, 0) folds to %a and the sub gets nuw from
-; %s <=s %x, but %x is partly undef, so %s can read a larger %x than the sub
-; does and %x - %s is negative: poison. Keep the smax and the sub nsw.
 define i8 @smax_of_sub_from_smin_fact(i8 noundef %w0) {
 ; CHECK-LABEL: define i8 @smax_of_sub_from_smin_fact(
 ; CHECK-SAME: i8 noundef [[W0:%.*]]) {
 ; CHECK-NEXT:    [[W:%.*]] = and i8 [[W0]], 127
 ; CHECK-NEXT:    [[X:%.*]] = and i8 undef, 127
 ; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.smin.i8(i8 [[X]], i8 [[W]])
-; CHECK-NEXT:    [[A:%.*]] = sub nuw nsw i8 [[X]], [[S]]
+; CHECK-NEXT:    [[A1:%.*]] = sub nsw i8 [[X]], [[S]]
+; CHECK-NEXT:    [[A:%.*]] = call i8 @llvm.smax.i8(i8 [[A1]], i8 0)
 ; CHECK-NEXT:    ret i8 [[A]]
 ;
   %w = and i8 %w0, 127
@@ -733,9 +726,6 @@ define i8 @add_nsw_from_srem_sign_of_cancelled_sub(i8 noundef %n, i8 %u) {
   ret i8 %a
 }
 
-; FIXME: miscompiled. usub.sat(%r, %v) becomes sub nuw %r, %v from
-; %r = %v + %w, which holds for the add's read of %v only; %u may be undef,
-; so the sub's read can be larger, and the sub wraps: poison. Keep usub.sat.
 define i8 @usub_sat_from_overflow_result_fact(i8 noundef %w0, i8 %u) {
 ; CHECK-LABEL: define i8 @usub_sat_from_overflow_result_fact(
 ; CHECK-SAME: i8 noundef [[W0:%.*]], i8 [[U:%.*]]) {
@@ -747,7 +737,7 @@ define i8 @usub_sat_from_overflow_result_fact(i8 noundef %w0, i8 %u) {
 ; CHECK-NEXT:    br i1 [[OV]], label %[[TRAP:.*]], label %[[CONT:.*]]
 ; CHECK:       [[CONT]]:
 ; CHECK-NEXT:    [[R:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
-; CHECK-NEXT:    [[S:%.*]] = sub nuw i8 [[R]], [[V]]
+; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.usub.sat.i8(i8 [[R]], i8 [[V]])
 ; CHECK-NEXT:    ret i8 [[S]]
 ; CHECK:       [[TRAP]]:
 ; CHECK-NEXT:    ret i8 0
@@ -769,10 +759,6 @@ trap:
   ret i8 0
 }
 
-; FIXME: miscompiled. %and becomes %c2 on the proof that %c2 implies %c1,
-; which cancels %d's reads in %s and %c2; %u may be undef, so they can
-; differ and %c2 can be true while %c1 is false (%arg = 0). It should be
-; false: with one read of %d, %s <u %d never holds.
 define i1 @and_replaced_by_other_operand_cancelling(i8 %arg, i8 %u) {
 ; CHECK-LABEL: define i1 @and_replaced_by_other_operand_cancelling(
 ; CHECK-SAME: i8 [[ARG:%.*]], i8 [[U:%.*]]) {
@@ -781,7 +767,7 @@ define i1 @and_replaced_by_other_operand_cancelling(i8 %arg, i8 %u) {
 ; CHECK-NEXT:    [[C1:%.*]] = icmp eq i8 [[P]], 42
 ; CHECK-NEXT:    [[S:%.*]] = add nuw i8 [[P]], [[D]]
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ult i8 [[S]], [[D]]
-; CHECK-NEXT:    ret i1 [[C2]]
+; CHECK-NEXT:    ret i1 false
 ;
   %p = freeze i8 %arg
   %d = and i8 %u, 1   ; %u may be undef: each use of %d can see 0 or 1
@@ -799,7 +785,8 @@ define i1 @and_replaced_by_other_operand_reading_once(i8 %u) {
 ; CHECK-NEXT:    [[X:%.*]] = and i8 [[U]], 31
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i8 [[X]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i8 [[X]], 5
-; CHECK-NEXT:    ret i1 [[C1]]
+; CHECK-NEXT:    [[AND:%.*]] = and i1 [[C1]], [[C2]]
+; CHECK-NEXT:    ret i1 [[AND]]
 ;
   %x = and i8 %u, 31       ; %u may be undef: each use of %x can see 0 to 31
   %c1 = icmp ugt i8 %x, 10 ; reads %x once
@@ -808,10 +795,6 @@ define i1 @and_replaced_by_other_operand_reading_once(i8 %u) {
   ret i1 %and
 }
 
-; FIXME: miscompiled. %and becomes %and1 on the proof that %and1 implies %c2
-; (%p <=u %x <=u %q), which takes one read of %x; %u may be undef, so %c1a can
-; see %x = 1 and %c1b see %x = 0, and %and1 can be true while %c2 is false
-; (%p = 1, %q = 0). Keep the and.
 define i1 @and_not_replaced_reading_value_twice(i8 noundef %p, i8 noundef %q, i8 %u) {
 ; CHECK-LABEL: define i1 @and_not_replaced_reading_value_twice(
 ; CHECK-SAME: i8 noundef [[P:%.*]], i8 noundef [[Q:%.*]], i8 [[U:%.*]]) {
@@ -820,7 +803,8 @@ define i1 @and_not_replaced_reading_value_twice(i8 noundef %p, i8 noundef %q, i8
 ; CHECK-NEXT:    [[C1B:%.*]] = icmp ule i8 [[X]], [[Q]]
 ; CHECK-NEXT:    [[AND1:%.*]] = and i1 [[C1A]], [[C1B]]
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ule i8 [[P]], [[Q]]
-; CHECK-NEXT:    ret i1 [[AND1]]
+; CHECK-NEXT:    [[AND:%.*]] = and i1 [[AND1]], [[C2]]
+; CHECK-NEXT:    ret i1 [[AND]]
 ;
   %x = and i8 %u, 1          ; %u may be undef: each use of %x can see 0 or 1
   %c1a = icmp ule i8 %p, %x  ; can see %x = 1: true with %p = 1
@@ -934,9 +918,9 @@ define i8 @sub_from_header_bound_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[N]], [[IV]]
+; CHECK-NEXT:    [[D:%.*]] = sub i8 [[N]], [[IV]]
 ; CHECK-NEXT:    call void @use(i8 [[D]])
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i8 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
@@ -970,7 +954,7 @@ define i8 @sub_from_decrement_bound_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[IV]], [[N]]
+; CHECK-NEXT:    [[D:%.*]] = sub i8 [[IV]], [[N]]
 ; CHECK-NEXT:    call void @use(i8 [[D]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], -1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i8 [[IV_NEXT]], [[N]]
@@ -996,9 +980,6 @@ exit:
   ret i8 0
 }
 
-; FIXME: miscompiled. sub %iv, %start gets nuw from %iv >=u %start, but %u
-; may be undef, so %iv can start at 0 while the sub reads %start = 3: the sub
-; wraps and is poison. Drop the nuw.
 define i8 @sub_start_from_phi_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-LABEL: define i8 @sub_start_from_phi_maybe_undef_start(
 ; CHECK-SAME: i8 [[U:%.*]], i8 noundef [[N:%.*]]) {
@@ -1009,9 +990,9 @@ define i8 @sub_start_from_phi_maybe_undef_start(i8 %u, i8 noundef %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[D:%.*]] = sub nuw i8 [[IV]], [[START]]
+; CHECK-NEXT:    [[D:%.*]] = sub i8 [[IV]], [[START]]
 ; CHECK-NEXT:    call void @use(i8 [[D]])
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i8 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
