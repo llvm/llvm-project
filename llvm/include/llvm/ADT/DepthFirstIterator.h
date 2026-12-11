@@ -225,7 +225,7 @@ public:
 /// Depth-first traversal of a graph. The traversal state is stored in this
 /// class, not in the iterators: the traversal must outlive its iterators and
 /// can only be traversed once.
-template <class GraphT, class SetType = detail::DefaultSet<GraphT>,
+template <class GraphT, class SetType = detail::DefaultVisitedSet<GraphT>,
           bool ExtStorage = false>
 class DepthFirstTraversal {
   using IterT = df_iterator<GraphT, SetType, ExtStorage>;

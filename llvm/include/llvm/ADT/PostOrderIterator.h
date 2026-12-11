@@ -171,7 +171,7 @@ public:
 ///   for (BasicBlock *BB : make_filter_range(POT, ...)) { ... }
 ///
 /// This class only supports a single traversal of the graph.
-template <typename GraphT, typename SetType = detail::DefaultSet<GraphT>>
+template <typename GraphT, typename SetType = detail::DefaultVisitedSet<GraphT>>
 class PostOrderTraversal
     : public PostOrderTraversalBase<PostOrderTraversal<GraphT, SetType>,
                                     GraphTraits<GraphT>> {

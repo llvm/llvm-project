@@ -131,7 +131,7 @@ public:
 /// Default visited set for graph traversals: node numbers if available,
 /// pointers otherwise.
 template <typename GraphT>
-using DefaultSet =
+using DefaultVisitedSet =
     std::conditional_t<GraphHasNodeNumbers<GraphT>,
                        NumberSet<typename GraphTraits<GraphT>::NodeRef>,
                        SmallPtrSet<typename GraphTraits<GraphT>::NodeRef, 8>>;
