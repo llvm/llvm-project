@@ -7,7 +7,7 @@
 !===----------------------------------------------------------------------===!
 
 module openacc
-  use :: iso_c_binding, only: c_bool, c_int, c_ptr, c_size_t
+  use :: iso_c_binding, only: c_int, c_ptr, c_size_t
   implicit none
   public
 

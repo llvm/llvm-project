@@ -26,13 +26,13 @@ namespace llvm::acc::print {
 
 #include "AccPrintEnums.inc"
 
-/// Prints a Fortran `logical(c_bool)`
+/// Prints a Fortran `logical`.
 struct Logical {
-  bool Value;
+  int Value;
 };
-inline Logical logical(bool V) { return {V}; }
+inline Logical logical(int V) { return {V}; }
 inline raw_ostream &operator<<(raw_ostream &OS, Logical L) {
-  return OS << (L.Value ? "true" : "false");
+  return OS << (L.Value ? "true" : "false") << " (" << L.Value << ")";
 }
 
 /// Prints an async argument, naming the special values (acc_async_sync, ...).

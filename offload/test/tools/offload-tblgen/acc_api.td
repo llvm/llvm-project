@@ -43,8 +43,8 @@ include "AccAPI.td"
 // MOD-NEXT:   integer(acc_handle_kind), parameter :: acc_async_noval = -4
 
 // MOD:        interface acc_async_test
-// MOD-NEXT:     logical(c_bool) function acc_async_test(wait_arg) bind(c, name="__olacc_f_acc_async_test")
-// MOD-NEXT:       import :: c_bool, acc_handle_kind
+// MOD-NEXT:     logical function acc_async_test(wait_arg) bind(c, name="__olacc_f_acc_async_test")
+// MOD-NEXT:       import :: acc_handle_kind
 
 // MOD:        interface acc_copyin
 // MOD-NEXT:     subroutine acc_copyin(data_arg, bytes) bind(c, name="__olacc_f_acc_copyin")
@@ -109,9 +109,9 @@ include "AccAPI.td"
 // PRINT-NEXT:   return nullptr;
 // PRINT-NEXT: }
 
-// ENTRY:      ACC_API_EXPORT bool __olacc_f_acc_async_test(int64_t wait_arg) {
+// ENTRY:      ACC_API_EXPORT int __olacc_f_acc_async_test(int64_t wait_arg) {
 // ENTRY-NEXT:   ODBG(ADT_APITrace) << "enter acc_async_test(" << llvm::acc::print::async(wait_arg) << ")";
-// ENTRY-NEXT:   bool res = llvm::acc::impl::f::acc_async_test(wait_arg);
+// ENTRY-NEXT:   int res = llvm::acc::impl::f::acc_async_test(wait_arg);
 // ENTRY-NEXT:   ODBG(ADT_APITrace) << "exit  acc_async_test -> " << llvm::acc::print::logical(res);
 // ENTRY-NEXT:   return res;
 // ENTRY-NEXT: }
@@ -135,7 +135,7 @@ include "AccAPI.td"
 // ENTRY-NEXT:   ODBG(ADT_APITrace) << "exit  acc_memcpy_d2d";
 // ENTRY-NEXT: }
 
-// DECL:      bool acc_async_test(int64_t wait_arg);
+// DECL:      int acc_async_test(int64_t wait_arg);
 // DECL:      void *acc_deviceptr(void *data_arg);
 // DECL:      acc_device_t acc_get_device_type(void);
 // DECL:      void acc_wait(int64_t wait_arg);

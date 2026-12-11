@@ -26,13 +26,13 @@ namespace llvm::acc::impl::f {
 
 namespace llvm::acc::impl::f {
 
-bool acc_async_test(int64_t wait_arg) { ACC_API_NYI(); }
+int acc_async_test(int64_t wait_arg) { ACC_API_NYI(); }
 
-bool acc_async_test_all(void) { ACC_API_NYI(); }
+int acc_async_test_all(void) { ACC_API_NYI(); }
 
-bool acc_async_test_all_device(int dev_num) { ACC_API_NYI(); }
+int acc_async_test_all_device(int dev_num) { ACC_API_NYI(); }
 
-bool acc_async_test_device(int64_t wait_arg, int dev_num) { ACC_API_NYI(); }
+int acc_async_test_device(int64_t wait_arg, int dev_num) { ACC_API_NYI(); }
 
 void acc_copyin(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
@@ -101,7 +101,7 @@ void acc_init(acc_device_t dev_type) { ACC_API_NYI(); }
 
 void acc_init_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
 
-bool acc_is_present(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+int acc_is_present(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
 void *acc_malloc(size_t bytes) { ACC_API_NYI(); }
 
@@ -149,7 +149,7 @@ void acc_memcpy_to_device_async(void *data_dev_dest, void *data_host_src,
   ACC_API_NYI();
 }
 
-bool acc_on_device(acc_device_t dev_type) { ACC_API_NYI(); }
+int acc_on_device(acc_device_t dev_type) { ACC_API_NYI(); }
 
 void acc_set_default_async(int64_t async_arg) { ACC_API_NYI(); }
 
@@ -258,7 +258,7 @@ void cfi_acc_detach_finalize_async(const CFI_cdesc_t *ptr_addr,
   ACC_API_NYI();
 }
 
-bool cfi_acc_is_present(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+int cfi_acc_is_present(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
 
 void cfi_acc_update_device(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
 

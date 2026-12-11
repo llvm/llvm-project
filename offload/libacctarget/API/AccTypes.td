@@ -16,7 +16,7 @@ def PropTy : AccType<"acc_device_property_t",
                      "integer(acc_device_property_kind)", "k">;
 def SizeTy : AccType<"size_t", "integer(c_size_t)", "k">;
 def VoidPtrTy : AccType<"void *", "type(c_ptr)">;
-def LogicalTy : AccType<"bool", "logical(c_bool)", "", "logical">;
+def LogicalTy : AccType<"int", "logical", "", "logical">;
 def HostArrayTy : AccType<"void *", "type(*), dimension(*)">;
 def HandleArrayTy : AccType<"int64_t *",
                             "integer(acc_handle_kind), dimension(*)">;
