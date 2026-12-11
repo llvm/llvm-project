@@ -203,31 +203,35 @@ static void attachAccDeclareAttribute(fir::FirOpBuilder &builder,
 /// maximum of the request and whatever default the global already carries
 /// (e.g. the 64-byte array default); codegen then raises it to the ABI
 /// alignment of the type if needed.
-static void applyAlignmentDirective(fir::GlobalOp global,
-                                    const Fortran::semantics::Symbol &sym) {
+static void
+applyAlignmentDirective(Fortran::lower::AbstractConverter &converter,
+                        fir::GlobalOp global,
+                        const Fortran::semantics::Symbol &sym) {
   if (!global)
     return;
-  if (std::optional<std::uint64_t> alignment =
-          Fortran::semantics::GetAlignment(sym)) {
-    std::int64_t requested = static_cast<std::int64_t>(*alignment);
-    if (std::optional<std::int64_t> current = global.getAlignment())
-      requested = std::max(requested, *current);
-    // A COFF object file cannot express a section alignment above 8192 bytes
-    // (IMAGE_SCN_ALIGN_8192BYTES is the largest encoding), and the object
-    // writer asserts on a larger one: reject the request instead.
-    constexpr std::int64_t maxCOFFAlignment = 8192;
-    if (requested > maxCOFFAlignment &&
-        fir::getTargetTriple(global->getParentOfType<mlir::ModuleOp>())
-            .isOSBinFormatCOFF())
-      fir::emitFatalError(global.getLoc(),
-                          "!DIR$ ALIGN(" + std::to_string(*alignment) +
-                              ") on '" + sym.name().ToString() +
-                              "' exceeds the largest alignment a COFF object "
-                              "file can express (" +
-                              std::to_string(maxCOFFAlignment) + ")",
-                          /*genCrashDiag=*/false);
-    global.setAlignment(requested);
+  std::optional<std::uint64_t> alignment =
+      Fortran::semantics::GetAlignment(sym);
+  if (!alignment)
+    return;
+  std::int64_t requested = static_cast<std::int64_t>(*alignment);
+  if (std::optional<std::int64_t> current = global.getAlignment())
+    requested = std::max(requested, *current);
+  // A COFF object file cannot express a section alignment above 8192 bytes
+  // (IMAGE_SCN_ALIGN_8192BYTES is the largest encoding), and the object
+  // writer asserts on a larger one: reject the request instead. Only a global
+  // is placed in a section, so the limit does not apply to stack variables.
+  constexpr std::int64_t maxCOFFAlignment = 8192;
+  if (requested > maxCOFFAlignment &&
+      fir::getTargetTriple(global->getParentOfType<mlir::ModuleOp>())
+          .isOSBinFormatCOFF()) {
+    using Fortran::parser::literals::operator""_err_en_US;
+    converter.getLoweringMessages().Say(
+        sym.name(),
+        "!DIR$ ALIGN(%jd) on '%s' exceeds the largest alignment a COFF object file can express (%jd)"_err_en_US,
+        requested, sym.name(), maxCOFFAlignment);
+    return;
   }
+  global.setAlignment(requested);
 }
 
 /// Create the global op declaration without any initializer
@@ -260,7 +264,7 @@ static fir::GlobalOp declareGlobal(Fortran::lower::AbstractConverter &converter,
       loc, converter.genType(var), globalName, linkage, mlir::Attribute{},
       isConstant(ultimate), var.isTarget(), dataAttr,
       /*setDefaultAlignment=*/!isBindC);
-  applyAlignmentDirective(global, sym);
+  applyAlignmentDirective(converter, global, sym);
   attachAccDeclareAttribute(builder, global, sym);
   Fortran::lower::declareExternalAccModuleDeclareActionRecipes(converter,
                                                                builder, sym);
@@ -613,7 +617,7 @@ fir::GlobalOp Fortran::lower::defineGlobal(
             /*setDefaultAlignment=*/!isBindC);
         if (global) {
           global.setVisibility(mlir::SymbolTable::Visibility::Public);
-          applyAlignmentDirective(global, sym);
+          applyAlignmentDirective(converter, global, sym);
           return global;
         }
       }
@@ -624,7 +628,7 @@ fir::GlobalOp Fortran::lower::defineGlobal(
         builder.createGlobal(loc, symTy, globalName, linkage, mlir::Attribute{},
                              isConst, var.isTarget(), dataAttr,
                              /*setDefaultAlignment=*/!isBindC);
-  applyAlignmentDirective(global, sym);
+  applyAlignmentDirective(converter, global, sym);
   if (Fortran::semantics::IsAllocatableOrPointer(sym) &&
       !Fortran::semantics::IsProcedure(sym)) {
     if (oeDetails && oeDetails->init()) {
