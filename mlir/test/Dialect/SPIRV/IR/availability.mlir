@@ -1,4 +1,4 @@
-// RUN: mlir-opt -mlir-disable-threading -test-spirv-op-availability %s | FileCheck %s
+// RUN: mlir-opt --mlir-disable-threading --test-spirv-op-availability %s | FileCheck %s
 
 // CHECK-LABEL: iadd
 func.func @iadd(%arg: i32) -> i32 {
@@ -47,6 +47,22 @@ func.func @module_physical_storage_buffer64_vulkan() {
   // CHECK: spirv.module extensions: [ [SPV_EXT_physical_storage_buffer, SPV_KHR_physical_storage_buffer] [SPV_KHR_vulkan_memory_model] ]
   // CHECK: spirv.module capabilities: [ [PhysicalStorageBufferAddresses] [VulkanMemoryModel] ]
   spirv.module PhysicalStorageBuffer64 Vulkan { }
+  return
+}
+
+// CHECK-LABEL: execution_mode_id_fp_fast_math_default
+func.func @execution_mode_id_fp_fast_math_default() {
+  // CHECK: spirv.ExecutionModeId min version: v1.2
+  // CHECK: spirv.ExecutionModeId max version: v1.6
+  // CHECK: spirv.ExecutionModeId extensions: [ ]
+  // CHECK: spirv.ExecutionModeId capabilities: [ [FloatControls2] ]
+  spirv.module Logical OpenCL {
+    spirv.func @kernel() "None" {
+      spirv.Return
+    }
+    spirv.EntryPoint "Kernel" @kernel
+    spirv.ExecutionModeId @kernel "FPFastMathDefault" f32, 0 : i32
+  }
   return
 }
 
@@ -301,6 +317,16 @@ func.func @set_mesh_outputs(%0 : i32, %1 : i32) -> () {
   // CHECK: capabilities: [ [MeshShadingEXT] ]
   spirv.EXT.SetMeshOutputs %0, %1 : i32, i32
   spirv.Return
+}
+
+// CHECK-LABEL: bitcast_extract_ext
+func.func @bitcast_extract_ext(%base: i32, %offset: i32) -> f4E2M1FN {
+  // CHECK: min version: v1.0
+  // CHECK: max version: v1.6
+  // CHECK: extensions: [ [SPV_EXT_ocp_microscaling_types] [SPV_EXT_float8] ]
+  // CHECK: capabilities: [ [BitcastExtractEXT] ]
+  %0 = spirv.BitcastExtractEXT %base, %offset : i32, i32 to f4E2M1FN
+  return %0 : f4E2M1FN
 }
 
 //===----------------------------------------------------------------------===//

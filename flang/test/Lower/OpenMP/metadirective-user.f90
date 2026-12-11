@@ -51,6 +51,21 @@ subroutine test_condition_score()
 #endif
 end subroutine
 
+! All three score 5. The first is a strict subset of the third, which ties
+! with the second, so the second is selected.
+! CHECK-LABEL: func.func @_QPtest_condition_strict_subset_tie()
+! CHECK-NOT:     omp.taskyield
+! CHECK-NOT:     omp.barrier
+! CHECK:         omp.taskwait
+! CHECK-NOT:     omp.barrier
+! CHECK:         return
+subroutine test_condition_strict_subset_tie()
+  !$omp metadirective &
+  !$omp & when(user={condition(score(4): .true.)}: taskyield) &
+  !$omp & when(device={kind(host)}, implementation={vendor(score(3): llvm)}: taskwait) &
+  !$omp & when(user={condition(score(3): .true.)}, device={kind(host)}: barrier)
+end subroutine
+
 ! CHECK-LABEL: func.func @_QPtest_begin_condition_true()
 ! CHECK:         omp.parallel
 ! CHECK:           omp.terminator
@@ -595,6 +610,26 @@ subroutine test_three_dynamic(a, b, c)
 #else
   !$omp & default(nothing)
 #endif
+end subroutine
+
+! `aimag(z) > 0.0` is a different condition, so it's still tested when
+! `real(z) > 0.0` is false.
+! CHECK-LABEL: func.func @_QPtest_complex_part_else_path(
+! CHECK:         %[[RE:.*]] = fir.extract_value %{{.*}}, [0 : index]
+! CHECK:         %[[RECOND:.*]] = arith.cmpf ogt, %[[RE]]
+! CHECK:         fir.if %[[RECOND]] {
+! CHECK-NEXT:      omp.taskyield
+! CHECK-NEXT:    } else {
+! CHECK:           %[[IM:.*]] = fir.extract_value %{{.*}}, [1 : index]
+! CHECK:           %[[IMCOND:.*]] = arith.cmpf ogt, %[[IM]]
+! CHECK:           fir.if %[[IMCOND]] {
+! CHECK-NEXT:        omp.taskwait
+! CHECK:         return
+subroutine test_complex_part_else_path(z)
+  complex, intent(in) :: z
+  !$omp metadirective &
+  !$omp & when(user={condition(real(z) > 0.0)}: taskyield) &
+  !$omp & when(user={condition(aimag(z) > 0.0)}: taskwait)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_multi_dynamic_multi_static(

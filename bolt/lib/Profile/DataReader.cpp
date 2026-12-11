@@ -52,13 +52,6 @@ bool hasVolatileName(const BinaryFunction &BF) {
   return false;
 }
 
-/// Return standard escaped name of the function possibly renamed by BOLT.
-std::string normalizeName(StringRef NameRef) {
-  // Strip "PG." prefix used for globalized locals.
-  NameRef = NameRef.starts_with("PG.") ? NameRef.substr(2) : NameRef;
-  return getEscapedName(NameRef);
-}
-
 } // anonymous namespace
 
 raw_ostream &operator<<(raw_ostream &OS, const Location &Loc) {
@@ -424,7 +417,7 @@ void DataReader::readProfile(BinaryFunction &BF) {
 }
 
 void DataReader::matchProfileData(BinaryFunction &BF) {
-  // This functionality is available for LBR-mode only
+  // This functionality is available for brstack-mode only
   // TODO: Implement evaluateProfileData() for samples, checking whether
   // sample addresses match instruction addresses in the function
   if (!hasLBR())
@@ -693,7 +686,7 @@ bool DataReader::recordBranch(BinaryFunction &BF, uint64_t From, uint64_t To,
     return false;
   }
 
-  // Could be bad LBR data; ignore the branch. In the case of data collected
+  // Could be bad brstack data; ignore the branch. In the case of data collected
   // in binaries optimized by BOLT, a source BB may be mapped to two output
   // BBs as a result of optimizations. In that case, a branch between these
   // two will be recorded as a branch from A going to A in the source address
@@ -1195,15 +1188,22 @@ std::error_code DataReader::parse() {
   if (SymbolsMode)
     return parseInSymbolsMode();
 
+  ErrorOr<bool> BATFlagOrErr = maybeParseFlag("boltedcollection");
+  if (!BATFlagOrErr)
+    return BATFlagOrErr.getError();
+  BATMode = *BATFlagOrErr;
+
   ErrorOr<bool> FlagOrErr = maybeParseNoLBRFlag();
   if (!FlagOrErr)
     return FlagOrErr.getError();
   NoLBRMode = *FlagOrErr;
 
-  ErrorOr<bool> BATFlagOrErr = maybeParseFlag("boltedcollection");
-  if (!BATFlagOrErr)
-    return BATFlagOrErr.getError();
-  BATMode = *BATFlagOrErr;
+  if (!BATMode) {
+    ErrorOr<bool> TrailingBATFlagOrErr = maybeParseFlag("boltedcollection");
+    if (!TrailingBATFlagOrErr)
+      return TrailingBATFlagOrErr.getError();
+    BATMode = *TrailingBATFlagOrErr;
+  }
 
   if (!hasBranchData() && !hasMemData()) {
     Diag << "ERROR: no valid profile data found\n";
@@ -1281,7 +1281,7 @@ fetchMapEntry(MapTy &Map, const std::vector<MCSymbol *> &Symbols) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (const MCSymbol *Symbol : llvm::reverse(Symbols)) {
-    auto I = Map.find(normalizeName(Symbol->getName()));
+    auto I = Map.find(getEscapedName(Symbol->getName()));
     if (I != Map.end())
       return &I->second;
   }
@@ -1294,7 +1294,7 @@ fetchMapEntry(MapTy &Map, const std::vector<StringRef> &FuncNames) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef Name : llvm::reverse(FuncNames)) {
-    auto I = Map.find(normalizeName(Name));
+    auto I = Map.find(getEscapedName(Name));
     if (I != Map.end())
       return &I->second;
   }
@@ -1311,7 +1311,7 @@ fetchMapEntriesRegex(MapTy &Map,
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef FuncName : llvm::reverse(FuncNames)) {
-    std::string Name = normalizeName(FuncName);
+    std::string Name = getEscapedName(FuncName);
     const std::optional<StringRef> LTOCommonName = getLTOCommonName(Name);
     if (LTOCommonName) {
       auto I = LTOCommonNameMap.find(*LTOCommonName);

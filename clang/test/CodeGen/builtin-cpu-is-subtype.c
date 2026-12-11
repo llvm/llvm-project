@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -emit-llvm < %s | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-pc-linux-gnu -emit-llvm < %s | FileCheck %s %}
 
 // Test that __builtin_cpu_is emits the correct ABI value for every CPU
 // subtype, llvm/include/llvm/TargetParser/X86TargetParser.def.
@@ -253,3 +254,8 @@ TEST_CPU_IS(lunarlake, "lunarlake")
 // CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
 // CHECK: = icmp eq i32 [[LOAD]], 34
 TEST_CPU_IS(wildcatlake, "wildcatlake")
+
+// CHECK-LABEL: define{{.*}} void @test_razorlake(
+// CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
+// CHECK: = icmp eq i32 [[LOAD]], 39
+TEST_CPU_IS(razorlake, "razorlake")

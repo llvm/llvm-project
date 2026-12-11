@@ -1,0 +1,186 @@
+; Check that escape sequences in quoted resource file names are processed like
+; in other strings, matching rc.exe, and that unquoted file names are used as
+; written.
+
+; RUN: rm -rf %t
+; RUN: split-file %s %t
+; RUN: mkdir -p %t/dir
+; RUN: cp %p/Inputs/webpage1.html %t/dir/file.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/new.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/New.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/Raw.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/tab.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/Tab.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/app.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/App.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/raw.html
+; RUN: cp %p/Inputs/webpage1.html %t/dir/8.html
+; RUN: cp %p/Inputs/webpage1.html %t/dirA42.html
+; RUN: cp %p/Inputs/webpage1.html %t/dirA0.html
+; RUN: cp %p/Inputs/icon-new.ico %t/dir/icon.ico
+; RUN: cp %p/Inputs/bitmap.bmp %t/dir/bitmap.bmp
+
+; The names in found.rc all refer to existing files:
+;   1      "\\" is one backslash.
+;   2, 3   "\x66" and "\146" are both 'f'.
+;   4      "\f" is not an escape sequence, so the backslash is kept.
+;   5, 6   "\N" and "\R" are not escape sequences (case-sensitive in rc.exe).
+;   7      "\8" is not an octal escape, so the backslash is kept.
+;   8      Narrow hex consumes at most 2 digits ("\x4142" -> "A42").
+;   9      Octal consumes at most 3 digits ("\1010" -> "A0").
+;   10     Wide hex consumes at most 4 digits ("\x00410" -> "A0").
+;   11, 12 Wide strings ("L" and lowercase "l") are processed too.
+;   13     An unknown escape sequence is dropped from a wide string.
+;   14     An unquoted name is not processed, so "\n" is not a newline.
+;   15-17  The other kinds of resources that name a file.
+
+; RUN: llvm-rc -no-preprocess /showIncludes /FO %t/found.res -- %t/found.rc \
+; RUN:   2> %t/includes.txt
+; RUN: FileCheck --check-prefix=FOUND --input-file=%t/includes.txt %s
+
+; FOUND:      Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}New.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}Raw.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}8.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dirA42.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dirA0.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dirA0.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}new.html
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}icon.ico
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}bitmap.bmp
+; FOUND-NEXT: Note: including file: {{.*[/\\]}}dir{{[/\\]}}file.html
+
+; dir\new.html, dir\raw.html, dir\tab.html, dir\Tab.html, dir\app.html and
+; dir\App.html exist, but "\n", "\r", "\t", "\T", "\a" and "\A" are control
+; character escapes, so those files are not found.
+
+; RUN: not llvm-rc -no-preprocess /FO %t/newline.res -- %t/newline.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=NEWLINE %s
+; NEWLINE:      file not found : dir{{$}}
+; NEWLINE-NEXT: {{^}}ew.html
+
+; RUN: not llvm-rc -no-preprocess /FO %t/cr.res -- %t/cr.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=CR %s
+; CR: file not found : dir{{[^\\/]}}aw.html
+
+; RUN: not llvm-rc -no-preprocess /FO %t/tab.res -- %t/tab.rc 2>&1 \
+; RUN:   | FileCheck --strict-whitespace --check-prefix=TAB %s
+; TAB: file not found : dir{{[[:blank:]]}}ab.html
+
+; RUN: not llvm-rc -no-preprocess /FO %t/utab.res -- %t/utab.rc 2>&1 \
+; RUN:   | FileCheck --strict-whitespace --check-prefix=UTAB %s
+; UTAB: file not found : dir{{[[:blank:]]}}ab.html
+
+; RUN: not llvm-rc -no-preprocess /FO %t/backspace.res -- %t/backspace.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=BACKSPACE %s
+; BACKSPACE: file not found : dir{{[^\\/]}}pp.html
+
+; RUN: not llvm-rc -no-preprocess /FO %t/ubackspace.res -- %t/ubackspace.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=UBACKSPACE %s
+; UBACKSPACE: file not found : dir{{[^\\/]}}pp.html
+
+; "\0" and "\x" with no hex digits produce a null byte, ending the file name.
+; RUN: not llvm-rc -no-preprocess /FO %t/null.res -- %t/null.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=NULL %s
+; NULL: file not found : cut{{$}}
+
+; RUN: not llvm-rc -no-preprocess /FO %t/empty_hex.res -- %t/empty_hex.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=EMPTYHEX %s
+; EMPTYHEX: file not found : cut{{$}}
+
+; A backslash at the end of a narrow name is kept; in a wide name it is dropped.
+; RUN: not llvm-rc -no-preprocess /FO %t/trailing.res -- %t/trailing.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=TRAILING %s
+; TRAILING: file not found : missing{{[/\\]$}}
+
+; RUN: not llvm-rc -no-preprocess /FO %t/wtrailing.res -- %t/wtrailing.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=WTRAILING %s
+; WTRAILING: file not found : missing{{$}}
+
+; "" and \"" both produce a single quote.
+; RUN: not llvm-rc -no-preprocess /FO %t/quote.res -- %t/quote.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=QUOTE %s
+; QUOTE: file not found : a"b.html
+
+; RUN: not llvm-rc -no-preprocess /FO %t/bsquote.res -- %t/bsquote.rc 2>&1 \
+; RUN:   | FileCheck --check-prefix=BSQUOTE %s
+; BSQUOTE: file not found : a"b.html
+
+; A trailing backslash in an ordinary STRINGTABLE string is also handled
+; safely: kept in a narrow string ("foo\") and dropped in a wide string (L"bar\").
+; RUN: llvm-rc -no-preprocess /FO %t/trailing_str.res -- %t/trailing_str.rc
+; RUN: llvm-readobj %t/trailing_str.res | FileCheck --check-prefix=STRTAB %s
+; STRTAB:      Resource type (int): STRINGTABLE (ID 6)
+; STRTAB:      Data: (
+; STRTAB-NEXT:   0000: 00000400 66006F00 6F005C00 03006200  |....f.o.o.\...b.|
+; STRTAB-NEXT:   0010: 61007200 00000000 00000000 00000000  |a.r.............|
+; STRTAB-NEXT:   0020: 00000000 00000000 00000000 0000      |..............|
+; STRTAB-NEXT: )
+
+;--- found.rc
+1 HTML "dir\\file.html"
+2 HTML "dir\\\x66ile.html"
+3 HTML "dir\\\146ile.html"
+4 HTML "dir\file.html"
+5 HTML "dir\New.html"
+6 HTML "dir\Raw.html"
+7 HTML "dir\8.html"
+8 HTML "dir\x4142.html"
+9 HTML "dir\1010.html"
+10 HTML L"dir\x00410.html"
+11 HTML L"dir\\file.html"
+12 HTML l"dir\\file.html"
+13 HTML L"dir\\fi\qle.html"
+14 HTML dir\new.html
+15 ICON "dir\\icon.ico"
+16 BITMAP "dir\\bitmap.bmp"
+17 RCDATA "dir\\file.html"
+
+;--- newline.rc
+1 HTML "dir\new.html"
+
+;--- cr.rc
+1 HTML "dir\raw.html"
+
+;--- tab.rc
+1 HTML "dir\tab.html"
+
+;--- utab.rc
+1 HTML "dir\Tab.html"
+
+;--- backspace.rc
+1 HTML "dir\app.html"
+
+;--- ubackspace.rc
+1 HTML "dir\App.html"
+
+;--- null.rc
+1 HTML "cut\0off.html"
+
+;--- empty_hex.rc
+1 HTML "cut\xgoff.html"
+
+;--- trailing.rc
+1 HTML "missing\"
+
+;--- wtrailing.rc
+1 HTML L"missing\"
+
+;--- quote.rc
+1 HTML "a""b.html"
+
+;--- bsquote.rc
+1 HTML "a\""b.html"
+
+;--- trailing_str.rc
+STRINGTABLE
+BEGIN
+  1 "foo\"
+  2 L"bar\"
+END

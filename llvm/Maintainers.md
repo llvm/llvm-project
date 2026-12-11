@@ -123,6 +123,11 @@ madhura@nvidia.com (email), [madhur13490](https://github.com/madhur13490) (GitHu
 Ryotaro Kasuga \
 kasuga.ryotaro@fujitsu.com, krkr9893@gmail.com (email), [kasuga-fj](https://github.com/kasuga-fj) (GitHub)
 
+#### LoopBoundSplit
+
+Michael Kruse \
+llvm-project@meinersbur.de (email), [Meinersbur](https://github.com/Meinersbur) (GitHub)
+
 #### SandboxVectorizer
 
 Vasileios Porpodas \
@@ -134,6 +139,11 @@ jgorbe@google.com (email), [slackito](https://github.com/slackito) (GitHub)
 
 Philip Reames \
 listmail@philipreames.com (email), [preames](https://github.com/preames) (GitHub)
+
+#### SeparateConstOffsetFromGEP
+
+Krzysztof Drewniak \
+krzysdrewniak@gmail.com, Krzysztof.Drewniak@amd.com (email), [krzysz00](https://github.com/krzysz00) (Github)
 
 #### SLPVectorizer
 
@@ -247,12 +257,16 @@ peter.smith@arm.com (email), [smithp35](https://github.com/smithp35) (GitHub) \
 Oliver Stannard (esp. assembly/dissassembly) \
 oliver.stannard@arm.com (email), [ostannard](https://github.com/ostannard) (GitHub) \
 Ties Stuij (Arm GlobalISel and early arch support) \
-ties.stuij@arm.com (email), [stuij](https://github.com/stuij) (GitHub)
+ties.stuij@arm.com (email), [stuij](https://github.com/stuij) (GitHub) \
+Asher Dobrescu (esp. scheduling models) \
+ash.dobrescu@arm.com (email), [Asher8118](https://github.com/Asher8118) (GitHub)
 
 #### AMDGPU backend
 
 Matt Arsenault \
 Matthew.Arsenault@amd.com, arsenm2@gmail.com (email), [arsenm](https://github.com/arsenm) (GitHub)
+Krzysztof Drewniak (AMDGPULowerBufferFatPointers and other buffer-related issues) \
+krzysdrewniak@gmail.com, Krzysztof.Drewniak@amd.com (email), [krzysz00](https://github.com/krzysz00) (Github)
 
 #### ARC backend
 
@@ -329,6 +343,17 @@ Alex MacLean \
 amaclean@nvidia.com (email), [AlexMaclean](https://github.com/AlexMaclean) (GitHub) \
 Durgadoss R \
 durgadossr@nvidia.com (email), [durga4github](https://github.com/durga4github) (GitHub)
+
+#### PISA backend
+
+Michal Paszkowski \
+michal@michalpaszkowski.com, michal.paszkowski@intel.com (email), [michalpaszkowski](https://github.com/michalpaszkowski) (GitHub) \
+Victor Mustya \
+victor.mustya@intel.com (email), [vmustya](https://github.com/vmustya) (GitHub) \
+Jinsong Ji \
+jinsong.ji@intel.com (email), [jsji](https://github.com/jsji) (GitHub) \
+Igor Gorban \
+igor.gorban@intel.com (email), [igorban-intel](https://github.com/igorban-intel) (GitHub)
 
 #### PowerPC backend
 
