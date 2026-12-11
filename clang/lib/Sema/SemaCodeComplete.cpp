@@ -7289,7 +7289,10 @@ void SemaCodeCompletion::CodeCompleteNamespaceDecl(Scope *S) {
                             Results.size());
 }
 
-void SemaCodeCompletion::CodeCompleteNestedNamespaceName(Scope *S, SourceLocation IdentLoc, IdentifierInfo *Ident, ArrayRef<NestedNamespaceComponent> ExtraNSs, SourceLocation ColonColonLoc, bool AllowInline){
+void SemaCodeCompletion::CodeCompleteNestedNamespaceName(
+    Scope *S, SourceLocation IdentLoc, IdentifierInfo *Ident,
+    ArrayRef<NestedNamespaceComponent> ExtraNSs, SourceLocation ColonColonLoc,
+    bool AllowInline) {
   if (!CodeCompleter)
     return;
 
@@ -7308,7 +7311,7 @@ void SemaCodeCompletion::CodeCompleteNestedNamespaceName(Scope *S, SourceLocatio
     }
   }
   if (!CurNS)
-  return;
+    return;
 
   for (const NestedNamespaceComponent &Info : ExtraNSs) {
     if (!Info.Ident)
