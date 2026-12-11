@@ -17,8 +17,8 @@ define i64 @bpr_undef_reg() {
 ; CHECK-NEXT:    bne %icc, .LBB0_3
 ; CHECK-NEXT:    mov -1, %o0
 ; CHECK-NEXT:  ! %bb.1: ! %entry
-; CHECK-NEXT:    brz %o0, .LBB0_3
-; CHECK-NEXT:    nop
+; CHECK-NEXT:    brz,a %o0, .LBB0_4
+; CHECK-NEXT:    mov %g0, %o1
 ; CHECK-NEXT:  ! %bb.2: ! %bb
 ; CHECK-NEXT:    mov %o0, %o1
 ; CHECK-NEXT:    mov %g0, %o0
@@ -26,6 +26,7 @@ define i64 @bpr_undef_reg() {
 ; CHECK-NEXT:    movrlz %o1, 0, %o0
 ; CHECK-NEXT:  .LBB0_3:
 ; CHECK-NEXT:    mov %g0, %o1
+; CHECK-NEXT:  .LBB0_4:
 ; CHECK-NEXT:    retl
 ; CHECK-NEXT:    movrlz %o1, 0, %o0
 entry:

@@ -13,12 +13,8 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Target/LLVMIR/Import.h"
 
-namespace mlir {
-namespace LLVM {
 #define GEN_PASS_DEF_LLVMTARGETTODATALAYOUT
 #include "mlir/Target/LLVMIR/Transforms/Passes.h.inc"
-} // namespace LLVM
-} // namespace mlir
 
 using namespace mlir;
 

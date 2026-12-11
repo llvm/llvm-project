@@ -1,0 +1,121 @@
+//===------------------------------------------------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+// Note: no include guard desired.
+
+// ARM_FIXUP_KIND(Name, Def, OffLE, OffBE, BitSize)
+// Def is used as optional initializer for the enum value and is only used to
+// set the value of the first kind to FirstTargetFixupKind.
+
+// 12-bit PC relative relocation for symbol addresses.
+ARM_FIXUP_KIND(arm_ldst_pcrel_12, = FirstTargetFixupKind, 0, 0, 32)
+
+// Equivalent to fixup_arm_ldst_pcrel_12, with the 16-bit halfwords reordered.
+ARM_FIXUP_KIND(t2_ldst_pcrel_12,, 0, 0, 32)
+
+// 10-bit PC relative relocation for symbol addresses used in
+// LDRD/LDRH/LDRB/etc. instructions. All bits are encoded.
+ARM_FIXUP_KIND(arm_pcrel_10_unscaled,, 0, 0, 32)
+// 10-bit PC relative relocation for symbol addresses used in VFP instructions
+// where the lower 2 bits are not encoded (so it's encoded as an 8-bit
+// immediate).
+ARM_FIXUP_KIND(arm_pcrel_10,, 0, 0, 32)
+// Equivalent to fixup_arm_pcrel_10, accounting for the short-swapped encoding
+// of Thumb2 instructions. Also used by LDRD in Thumb mode.
+ARM_FIXUP_KIND(t2_pcrel_10,, 0, 0, 32)
+// 9-bit PC relative relocation for symbol addresses used in VFP instructions
+// where bit 0 not encoded (so it's encoded as an 8-bit immediate).
+ARM_FIXUP_KIND(arm_pcrel_9,, 0, 0, 32)
+// Equivalent to fixup_arm_pcrel_9, accounting for the short-swapped encoding
+// of Thumb2 instructions.
+ARM_FIXUP_KIND(t2_pcrel_9,, 0, 0, 32)
+// 12-bit immediate value.
+ARM_FIXUP_KIND(arm_ldst_abs_12,, 0, 0, 32)
+// 10-bit PC relative relocation for symbol addresses where the lower 2 bits
+// are not encoded (so it's encoded as an 8-bit immediate).
+ARM_FIXUP_KIND(thumb_adr_pcrel_10,, 0, 8, 8)
+// 12-bit PC relative relocation for the ADR instruction.
+ARM_FIXUP_KIND(arm_adr_pcrel_12,, 0, 0, 32)
+// 12-bit PC relative relocation for the ADR instruction.
+ARM_FIXUP_KIND(t2_adr_pcrel_12,, 0, 0, 32)
+// 24-bit PC relative relocation for conditional branch instructions.
+ARM_FIXUP_KIND(arm_condbranch,, 0, 8, 24)
+// 24-bit PC relative relocation for branch instructions. (unconditional)
+ARM_FIXUP_KIND(arm_uncondbranch,, 0, 8, 24)
+// 20-bit PC relative relocation for Thumb2 direct uconditional branch
+// instructions.
+ARM_FIXUP_KIND(t2_condbranch,, 0, 0, 32)
+// 20-bit PC relative relocation for Thumb2 direct branch unconditional branch
+// instructions.
+ARM_FIXUP_KIND(t2_uncondbranch,, 0, 0, 32)
+
+// 12-bit fixup for Thumb B instructions.
+ARM_FIXUP_KIND(arm_thumb_br,, 0, 0, 16)
+
+// The following fixups handle the ARM BL instructions. These can be
+// conditionalised; however, the ARM ELF ABI requires a different relocation
+// in that case: R_ARM_JUMP24 instead of R_ARM_CALL. The difference is that
+// R_ARM_CALL is allowed to change the instruction to a BLX inline, which has
+// no conditional version; R_ARM_JUMP24 would have to insert a veneer.
+//
+// MachO does not draw a distinction between the two cases, so it will treat
+// fixup_arm_uncondbl and fixup_arm_condbl as identical fixups.
+
+// Fixup for unconditional ARM BL instructions.
+ARM_FIXUP_KIND(arm_uncondbl,, 0, 8, 24)
+
+// Fixup for ARM BL instructions with nontrivial conditionalisation.
+ARM_FIXUP_KIND(arm_condbl,, 0, 8, 24)
+
+// Fixup for ARM BLX instructions.
+ARM_FIXUP_KIND(arm_blx,, 0, 8, 24)
+
+// Fixup for Thumb BL instructions.
+ARM_FIXUP_KIND(arm_thumb_bl,, 0, 0, 32)
+
+// Fixup for Thumb BLX instructions.
+ARM_FIXUP_KIND(arm_thumb_blx,, 0, 0, 32)
+
+// Fixup for Thumb branch instructions.
+ARM_FIXUP_KIND(arm_thumb_cb,, 0, 0, 16)
+
+// Fixup for Thumb load/store from constant pool instrs.
+ARM_FIXUP_KIND(arm_thumb_cp,, 0, 8, 8)
+
+// Fixup for Thumb conditional branching instructions.
+ARM_FIXUP_KIND(arm_thumb_bcc,, 0, 8, 8)
+
+// The next two are for the movt/movw pair,
+// the 16bit imm field are split into imm{15-12} and imm{11-0}.
+ARM_FIXUP_KIND(arm_movt_hi16,, 0, 12, 20) // :upper16:
+ARM_FIXUP_KIND(arm_movw_lo16,, 0, 12, 20) // :lower16:
+ARM_FIXUP_KIND(t2_movt_hi16,, 0, 12, 20)  // :upper16:
+ARM_FIXUP_KIND(t2_movw_lo16,, 0, 12, 20)  // :lower16:
+
+// Fixup for Thumb movs (enc T1) and adds (enc T2) 8-bit immediate field (7-0).
+ARM_FIXUP_KIND(arm_thumb_upper_8_15,, 0, 24, 8) // :upper8_15:
+ARM_FIXUP_KIND(arm_thumb_upper_0_7,, 0, 24, 8)  // :upper0_7:
+ARM_FIXUP_KIND(arm_thumb_lower_8_15,, 0, 24, 8) // :lower8_15:
+ARM_FIXUP_KIND(arm_thumb_lower_0_7,, 0, 24, 8)  // :lower0_7:
+
+// Fixup for mod_imm.
+ARM_FIXUP_KIND(arm_mod_imm,, 0, 20, 12)
+
+// Fixup for Thumb2 8-bit rotated operand.
+ARM_FIXUP_KIND(t2_so_imm,, 0, 26, 26)
+
+// Fixups for Branch Future.
+ARM_FIXUP_KIND(bf_branch,, 0, 0, 32)
+ARM_FIXUP_KIND(bf_target,, 0, 0, 32)
+ARM_FIXUP_KIND(bfl_target,, 0, 0, 32)
+ARM_FIXUP_KIND(bfc_target,, 0, 0, 32)
+ARM_FIXUP_KIND(bfcsel_else_target,, 0, 0, 32)
+ARM_FIXUP_KIND(wls,, 0, 0, 32)
+ARM_FIXUP_KIND(le,, 0, 0, 32)
+
+#undef ARM_FIXUP_KIND

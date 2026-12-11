@@ -18,8 +18,6 @@
 #include "llvm/TargetParser/Triple.h"
 using namespace llvm;
 
-void RISCVMCAsmInfo::anchor() {}
-
 static void printSpecifierExpr(const MCAsmInfo &MAI, raw_ostream &OS,
                                const MCSpecifierExpr &Expr) {
   auto S = Expr.getSpecifier();

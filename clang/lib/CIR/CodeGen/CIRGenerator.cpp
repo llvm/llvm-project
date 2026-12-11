@@ -69,7 +69,8 @@ void CIRGenerator::Initialize(ASTContext &astContext) {
       llvm::DataLayout(astContext.getTargetInfo().getDataLayoutString());
   cir::setMLIRDataLayout(mod, layout,
                          astContext.getTargetInfo().getBitIntMaxAlign(),
-                         astContext.getTargetInfo().getMaxVectorAlign());
+                         astContext.getTargetInfo().getMaxVectorAlign(),
+                         langOpts.RelativeCXXABIVTables);
 }
 
 bool CIRGenerator::verifyModule() const { return cgm->verifyModule(); }

@@ -994,8 +994,7 @@ void SimplifyIndvar::simplifyUsers(PHINode *CurrIV, IVVisitor *V) {
     // Go further for the bitcast 'prtoint ptr to i64' or if the cast is done
     // by truncation
     if (isa<PtrToIntInst, PtrToAddrInst, TruncInst>(UseInst))
-      for (Use &U : UseInst->uses()) {
-        Instruction *User = cast<Instruction>(U.getUser());
+      for (Instruction *User : UseInst->users()) {
         if (replaceIVUserWithLoopInvariant(User))
           break; // done replacing
       }
@@ -1739,11 +1738,14 @@ bool WidenIV::widenWithVariantUse(WidenIV::NarrowIVDefUse DU) {
   SmallVector<Instruction *, 4> ExtUsers;
   SmallVector<PHINode *, 4> LCSSAPhiUsers;
   SmallVector<ICmpInst *, 4> ICmpUsers;
-  for (Use &U : NarrowUse->uses()) {
-    Instruction *User = cast<Instruction>(U.getUser());
+  for (Instruction *User : NarrowUse->users()) {
     if (User == NarrowDef)
       continue;
     if (!L->contains(User)) {
+      // We don't care about users in unreachable blocks. They are exempt from
+      // LCSSA form, so they need not be phis.
+      if (!DT->isReachableFromEntry(User->getParent()))
+        continue;
       auto *LCSSAPhi = cast<PHINode>(User);
       // Make sure there is only 1 input, so that we don't have to split
       // critical edges.
@@ -2287,9 +2289,7 @@ void WidenIV::calculatePostIncRanges(PHINode *OrigPhi) {
   while (!Worklist.empty()) {
     Instruction *NarrowDef = Worklist.pop_back_val();
 
-    for (Use &U : NarrowDef->uses()) {
-      auto *NarrowUser = cast<Instruction>(U.getUser());
-
+    for (Instruction *NarrowUser : NarrowDef->users()) {
       // Don't go looking outside the current loop.
       auto *NarrowUserLoop = (*LI)[NarrowUser->getParent()];
       if (!NarrowUserLoop || !L->contains(NarrowUserLoop))

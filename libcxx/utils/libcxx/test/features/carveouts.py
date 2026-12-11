@@ -21,6 +21,7 @@ carveouts = {
     "TEST_HAS_NO_LOCALIZATION": "no-localization",
     "TEST_HAS_NO_RANDOM_DEVICE": "no-random-device",
     "TEST_HAS_NO_THREADS": "no-threads",
+    "TEST_HAS_NO_THREAD_LOCAL": "no-thread-local",
     "TEST_HAS_NO_TIME_ZONE_DATABASE": "no-tzdb",
     "TEST_HAS_NO_UNICODE": "libcpp-has-no-unicode",
     "TEST_HAS_NO_WIDE_CHARACTERS": "no-wide-characters",

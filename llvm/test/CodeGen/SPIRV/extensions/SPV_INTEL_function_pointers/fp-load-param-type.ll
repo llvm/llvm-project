@@ -1,0 +1,26 @@
+; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers %s -o - -filetype=obj | spirv-val %}
+
+; A load through a function creates an spv_ptrcast call that takes the function
+; as an argument. That call is not a call site of the function, so its operands
+; must not be used to deduce the pointee types of the function's parameters.
+; Here the unused parameter of @bar keeps the default i8 pointee instead of
+; becoming a pointer to the type of @bar.
+
+; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#Void:]] = OpTypeVoid
+; CHECK-DAG: %[[#PtrI8:]] = OpTypePointer CrossWorkgroup %[[#I8]]
+; CHECK-DAG: %[[#BarTy:]] = OpTypeFunction %[[#Void]] %[[#PtrI8]]
+; CHECK-DAG: %[[#BarPtrTy:]] = OpTypePointer CodeSectionINTEL %[[#BarTy]]
+; CHECK-DAG: %[[#]] = OpConstantFunctionPointerINTEL %[[#BarPtrTy]] %[[#Bar:]]
+; CHECK: %[[#Bar]] = OpFunction %[[#Void]] None %[[#BarTy]]
+
+define spir_kernel void @k(ptr addrspace(1) %out) {
+  %v = load i32, ptr @bar
+  store i32 %v, ptr addrspace(1) %out
+  ret void
+}
+
+define spir_func void @bar(ptr addrspace(1) %p) {
+  ret void
+}

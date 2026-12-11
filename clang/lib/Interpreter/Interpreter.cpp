@@ -366,8 +366,8 @@ IncrementalCompilerBuilder::create(std::string TT,
   llvm::ArrayRef<const char *> RF = llvm::ArrayRef(ClangArgv);
   std::unique_ptr<driver::Compilation> Compilation(Driver.BuildCompilation(RF));
 
-  if (CompilationCB)
-    if (auto Err = (*CompilationCB)(*Compilation.get()))
+  for (auto &CompilationCB : CompilationCBs)
+    if (auto Err = CompilationCB(*Compilation.get()))
       return std::move(Err);
 
   if (Compilation->getArgs().hasArg(options::OPT_v))
