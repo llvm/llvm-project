@@ -188,7 +188,8 @@ gpu.func @pack_shared_extsi(%a: vector<2xi8>) -> (vector<4xi8>, vector<4xi32>) {
 // bytes at a time. The generic RewriteExtOfBitCast pattern then takes each byte
 // out of its i32 element: it repeats each element four times, masks and shifts
 // out one byte, and truncates it to i16. The last shuffle interleaves the i16
-// values.
+// values. The byte masks are 0xFF, 0xFF00, 0xFF0000 and 0xFF000000, which
+// prints as -16777216.
 gpu.module @test {
 // CHECK-LABEL: gpu.func @extui_from_i32
 // CHECK-SAME: %[[SRC:.*]]: vector<2xi32>
@@ -198,12 +199,16 @@ gpu.module @test {
 // CHECK: %[[LOW:.*]] = arith.andi %[[SRC]], %[[MASK]] : vector<2xi32>
 // CHECK: %[[HIGH:.*]] = arith.andi %[[SHIFTED]], %[[MASK]] : vector<2xi32>
 // CHECK: %[[LOW_DUP:.*]] = vector.shuffle %[[LOW]], %[[LOW]] [0, 0, 0, 0, 1, 1, 1, 1] : vector<2xi32>, vector<2xi32>
-// CHECK: %[[LOW_MASKED:.*]] = arith.andi %[[LOW_DUP]], %{{.*}} : vector<8xi32>
-// CHECK: %[[LOW_SHIFTED:.*]] = arith.shrui %[[LOW_MASKED]], %{{.*}} : vector<8xi32>
+// CHECK: %[[LOW_BYTE_MASK:.*]] = arith.constant dense<[255, 65280, 16711680, -16777216, 255, 65280, 16711680, -16777216]> : vector<8xi32>
+// CHECK: %[[LOW_MASKED:.*]] = arith.andi %[[LOW_DUP]], %[[LOW_BYTE_MASK]] : vector<8xi32>
+// CHECK: %[[LOW_BYTE_SHIFT:.*]] = arith.constant dense<[0, 8, 16, 24, 0, 8, 16, 24]> : vector<8xi32>
+// CHECK: %[[LOW_SHIFTED:.*]] = arith.shrui %[[LOW_MASKED]], %[[LOW_BYTE_SHIFT]] : vector<8xi32>
 // CHECK: %[[LOW_EXT:.*]] = arith.trunci %[[LOW_SHIFTED]] : vector<8xi32> to vector<8xi16>
 // CHECK: %[[HIGH_DUP:.*]] = vector.shuffle %[[HIGH]], %[[HIGH]] [0, 0, 0, 0, 1, 1, 1, 1] : vector<2xi32>, vector<2xi32>
-// CHECK: %[[HIGH_MASKED:.*]] = arith.andi %[[HIGH_DUP]], %{{.*}} : vector<8xi32>
-// CHECK: %[[HIGH_SHIFTED:.*]] = arith.shrui %[[HIGH_MASKED]], %{{.*}} : vector<8xi32>
+// CHECK: %[[HIGH_BYTE_MASK:.*]] = arith.constant dense<[255, 65280, 16711680, -16777216, 255, 65280, 16711680, -16777216]> : vector<8xi32>
+// CHECK: %[[HIGH_MASKED:.*]] = arith.andi %[[HIGH_DUP]], %[[HIGH_BYTE_MASK]] : vector<8xi32>
+// CHECK: %[[HIGH_BYTE_SHIFT:.*]] = arith.constant dense<[0, 8, 16, 24, 0, 8, 16, 24]> : vector<8xi32>
+// CHECK: %[[HIGH_SHIFTED:.*]] = arith.shrui %[[HIGH_MASKED]], %[[HIGH_BYTE_SHIFT]] : vector<8xi32>
 // CHECK: %[[HIGH_EXT:.*]] = arith.trunci %[[HIGH_SHIFTED]] : vector<8xi32> to vector<8xi16>
 // CHECK: %[[RES:.*]] = vector.shuffle %[[LOW_EXT]], %[[HIGH_EXT]] [0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15] : vector<8xi16>, vector<8xi16>
 // CHECK: gpu.return %[[RES]] : vector<16xi16>
