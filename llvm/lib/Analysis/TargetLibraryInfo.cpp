@@ -242,7 +242,9 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
     TLI.setUnavailable(LibFunc_small_fprintf);
   }
 
-  if (T.isOSWindows() && !T.isOSCygMing()) {
+  // UEFI has no C library of its own. It follows the Windows ABIs and has no
+  // POSIX layer either, so assume no more than what is available on Windows.
+  if (T.isOSWindowsOrUEFI() && !T.isOSCygMing()) {
     // XXX: The earliest documentation available at the moment is for VS2015/VC19:
     // https://docs.microsoft.com/en-us/cpp/c-runtime-library/floating-point-support?view=vs-2015
     // XXX: In order to use an MSVCRT older than VC19,
@@ -421,7 +423,7 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
     TLI.setUnavailable(LibFunc_write);
   }
 
-  if (T.isOSWindows() && !T.isWindowsCygwinEnvironment()) {
+  if (T.isOSWindowsOrUEFI() && !T.isWindowsCygwinEnvironment()) {
     // These functions aren't available in either MSVC or MinGW environments.
     TLI.setUnavailable(LibFunc_bcmp);
     TLI.setUnavailable(LibFunc_bcopy);
@@ -462,8 +464,8 @@ static void initializeLibCalls(TargetLibraryInfoImpl &TLI, const Triple &T,
     TLI.setUnavailable(LibFunc_ldexpf);
   }
 
-  // Pick just one set of new/delete variants.
-  if (T.isOSMSVCRT()) {
+  // Pick just one set of new/delete variants. UEFI uses the Microsoft C++ ABI.
+  if (T.isOSMSVCRT() || T.isUEFI()) {
     // MSVC, doesn't have the Itanium new/delete.
     TLI.setUnavailable(LibFunc_ZdaPv);
     TLI.setUnavailable(LibFunc_ZdaPvRKSt9nothrow_t);
