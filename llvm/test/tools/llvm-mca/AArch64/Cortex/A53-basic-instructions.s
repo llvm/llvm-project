@@ -1279,7 +1279,7 @@
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]
-# CHECK-NEXT: 249.50 249.50 27.00  4.00   244.50 244.50 115.00 115.00 3.00   475.00 50.00
+# CHECK-NEXT: 249.50 249.50 27.00  4.00   250.50 250.50 115.00 115.00 3.00   475.00 50.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]    Instructions:
@@ -1822,7 +1822,7 @@
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fabs	s2, s3
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fneg	h2, h9
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fneg	s4, s5
-# CHECK-NEXT:  -      -      -      -      -      -     9.00   9.00    -      -      -     fsqrt	s6, s7
+# CHECK-NEXT:  -      -      -      -     3.00   3.00   9.00   9.00    -      -      -     fsqrt	s6, s7
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fcvt	d8, s9
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fcvt	h10, s11
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     frintn	h12, h3
@@ -1857,7 +1857,7 @@
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fcvt	d28, h29
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fmul	s20, s19, s17
 # CHECK-NEXT:  -      -      -      -      -      -     29.00  29.00   -      -      -     fdiv	h1, h26, h23
-# CHECK-NEXT:  -      -      -      -      -      -     10.00  10.00   -      -      -     fdiv	s1, s2, s3
+# CHECK-NEXT:  -      -      -      -     3.00   3.00   10.00  10.00   -      -      -     fdiv	s1, s2, s3
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fadd	h23, h27, h22
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fadd	s4, s5, s6
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fsub	h20, h11, h18

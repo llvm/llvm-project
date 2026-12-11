@@ -378,7 +378,7 @@ eor v28.16b, v24.16b, v25.16b
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      900
-# CHECK-NEXT: Total Cycles:      998
+# CHECK-NEXT: Total Cycles:      1001
 # CHECK-NEXT: Total uOps:        900
 
 # CHECK:      Dispatch Width:    2

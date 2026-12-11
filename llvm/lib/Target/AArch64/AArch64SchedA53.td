@@ -287,9 +287,14 @@ def A53ReadFPM   : SchedReadAdvance<0>;
 // Divide and square root, measured on Cortex-A53: single precision 13 and 12
 // cycles, double precision 22, with the unit busy for all but the last 3. The
 // ASIMD forms take as long as the scalar ones.
-def A53WriteFDivSP : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS]> {
+// Single-precision divide and square root also hold both FP/ASIMD lanes for
+// three cycles: a following Q-form operation or Q-register load waits for
+// them (measured on Cortex-A53). A following FMLA waits about three cycles
+// more, which is not modelled. Double precision is long enough to hide it.
+def A53WriteFDivSP
+    : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS, A53UnitFP0, A53UnitFP1]> {
   let Latency = 13;
-  let ReleaseAtCycles = [10, 10];
+  let ReleaseAtCycles = [10, 10, 3, 3];
   let RetireOOO = 1;
 }
 def A53WriteFDivDP : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS]> {
@@ -297,9 +302,10 @@ def A53WriteFDivDP : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS]> {
   let ReleaseAtCycles = [19, 19];
   let RetireOOO = 1;
 }
-def A53WriteFSqrtSP : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS]> {
+def A53WriteFSqrtSP
+    : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS, A53UnitFP0, A53UnitFP1]> {
   let Latency = 12;
-  let ReleaseAtCycles = [9, 9];
+  let ReleaseAtCycles = [9, 9, 3, 3];
   let RetireOOO = 1;
 }
 def A53WriteFSqrtDP : SchedWriteRes<[A53UnitFPDS, A53UnitFPDS]> {

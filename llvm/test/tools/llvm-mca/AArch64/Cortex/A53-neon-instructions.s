@@ -1587,7 +1587,7 @@
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]
-# CHECK-NEXT:  -      -      -      -     1547.50 1547.50 76.00 76.00 134.00 603.00  -
+# CHECK-NEXT:  -      -      -      -     1559.50 1559.50 76.00 76.00 134.00 603.00  -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]    Instructions:
@@ -1880,9 +1880,9 @@
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     fcvtzu	v0.8h, v0.8h
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     fcvtzu	v27.8h, v6.8h, #11
 # CHECK-NEXT:  -      -      -      -      -      -     19.00  19.00   -      -      -     fdiv	v0.2d, v0.2d, v0.2d
-# CHECK-NEXT:  -      -      -      -      -      -     10.00  10.00   -      -      -     fdiv	v0.2s, v0.2s, v0.2s
+# CHECK-NEXT:  -      -      -      -     3.00   3.00   10.00  10.00   -      -      -     fdiv	v0.2s, v0.2s, v0.2s
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fdiv	v0.4h, v0.4h, v0.4h
-# CHECK-NEXT:  -      -      -      -      -      -     10.00  10.00   -      -      -     fdiv	v0.4s, v0.4s, v0.4s
+# CHECK-NEXT:  -      -      -      -     3.00   3.00   10.00  10.00   -      -      -     fdiv	v0.4s, v0.4s, v0.4s
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     fdiv	v0.8h, v0.8h, v0.8h
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     fmax	v0.2d, v0.2d, v0.2d
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fmax	v0.2s, v0.2s, v0.2s
@@ -2043,9 +2043,9 @@
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     frsqrts	s21, s5, s12
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     frsqrts	v0.2d, v0.2d, v0.2d
 # CHECK-NEXT:  -      -      -      -      -      -     19.00  19.00   -      -      -     fsqrt	v0.2d, v0.2d
-# CHECK-NEXT:  -      -      -      -      -      -     9.00   9.00    -      -      -     fsqrt	v0.2s, v0.2s
+# CHECK-NEXT:  -      -      -      -     3.00   3.00   9.00   9.00    -      -      -     fsqrt	v0.2s, v0.2s
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fsqrt	v0.4h, v0.4h
-# CHECK-NEXT:  -      -      -      -      -      -     9.00   9.00    -      -      -     fsqrt	v0.4s, v0.4s
+# CHECK-NEXT:  -      -      -      -     3.00   3.00   9.00   9.00    -      -      -     fsqrt	v0.4s, v0.4s
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     fsqrt	v0.8h, v0.8h
 # CHECK-NEXT:  -      -      -      -     1.00   1.00    -      -      -      -      -     fsub	v13.8h, v15.8h, v17.8h
 # CHECK-NEXT:  -      -      -      -     0.50   0.50    -      -      -      -      -     fsub	v0.2s, v0.2s, v0.2s
