@@ -432,9 +432,16 @@ namespace std::ranges {
   // [range.cartesian], cartesian product view
   template<input_range First, forward_range... Vs>
     requires (view<First> && ... && view<Vs>)
-  class cartesian_product_view;                                                   // C++23
+  class cartesian_product_view;                                                     // C++23
 
   namespace views { inline constexpr unspecified cartesian_product = unspecified; } // C++23
+
+  // [range.cache.latest], cache latest view
+  template<input_range V>
+    requires view<V>
+  class cache_latest_view;                                                      // C++26
+
+  namespace views { inline constexpr unspecified cache_latest = unspecified; }  // C++26
 }
 
 namespace std {
@@ -533,6 +540,7 @@ namespace std {
 #  endif
 
 #  if _LIBCPP_STD_VER >= 26
+#    include <__ranges/cache_latest_view.h>
 #    include <__ranges/concat_view.h>
 #  endif
 
