@@ -159,4 +159,77 @@ TYPED_TEST(WorkshareTest, DistributeBlockChunk) {
   EXPECT_EQ(Out, Expected);
 }
 
+TYPED_TEST(WorkshareTest, ForThreadChunkStride) {
+  static constexpr TypeParam NumIters = 9;
+  State = {};
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1};
+
+  // The single thread must visit successive chunks [0, 1], [2, 3], [4, 5],
+  // [6, 7], and the final partial chunk [8].
+  __kmpc_parallel_60([&] {
+    auto Body = [](TypeParam I, void *Arg) {
+      ASSERT_GE(I, TypeParam{0});
+      ASSERT_LT(I, NumIters);
+      (*static_cast<decltype(Out) *>(Arg))[I]++;
+    };
+    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::For(
+        nullptr, +Body, &Out, NumIters,
+        static_cast<TypeParam>(State.TeamThreads),
+        /*thread_chunk=*/TypeParam{2}, /*one_iteration_per_thread=*/0);
+  });
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeBlockChunkStride) {
+  static constexpr TypeParam NumIters = 9;
+  State = {};
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1};
+
+  // The single team must execute every block chunk, including the final
+  // partial chunk, without skipping iterations between chunks.
+  auto Body = [](TypeParam I, void *Arg) {
+    ASSERT_GE(I, TypeParam{0});
+    ASSERT_LT(I, NumIters);
+    (*static_cast<decltype(Out) *>(Arg))[I]++;
+  };
+  ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::Distribute(
+      nullptr, +Body, &Out, NumIters, /*block_chunk=*/TypeParam{2},
+      /*one_iteration_per_thread=*/0);
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeForBlockChunkStride) {
+  static constexpr TypeParam NumIters = 9;
+  State = {};
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1};
+
+  // One thread chunk per block chunk isolates advancement between block
+  // chunks. Each next chunk must start two iterations after the previous start.
+  __kmpc_parallel_60([&] {
+    auto Body = [](TypeParam I, void *Arg) {
+      ASSERT_GE(I, TypeParam{0});
+      ASSERT_LT(I, NumIters);
+      (*static_cast<decltype(Out) *>(Arg))[I]++;
+    };
+    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
+        nullptr, +Body, &Out, NumIters,
+        static_cast<TypeParam>(State.TeamThreads),
+        /*block_chunk=*/TypeParam{2}, /*thread_chunk=*/TypeParam{2},
+        /*one_iteration_per_thread=*/0);
+  });
+
+  EXPECT_EQ(Out, Expected);
+}
+
 } // namespace
