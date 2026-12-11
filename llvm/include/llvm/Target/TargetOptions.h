@@ -283,7 +283,7 @@ public:
   /// Maximum recursion depth of the register coalescer value mapping when
   /// joining two live intervals. A join that needs more is abandoned. Unlimited
   /// by default.
-  unsigned RegisterCoalescerMaxJoinDepth = ~0U;
+  unsigned RegisterCoalescerMaxJoinDepth = std::numeric_limits<unsigned>::max();
 
   /// Vector math library to use.
   VectorLibrary VecLib = VectorLibrary::NoLibrary;
