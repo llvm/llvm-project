@@ -1634,6 +1634,12 @@ class OpR_RR_pat_sat<InstHexagon MI, SDNode Op, ValueType ResType,
 def: OpR_RR_pat_sat<A2_addsat,  saddsat, i32, I32>;
 def: OpR_RR_pat_sat<A2_addpsat, saddsat, i64, I64>;
 
+// A2_subsat is written "Rd = sub(Rt,Rs):sat" in the ISA, but its MI operand
+// order is (minuend, subtrahend) -- verified against the hardware -- so it
+// takes ssubsat's operands directly.  There is no 64-bit counterpart, so i64
+// ssubsat is left to the generic expansion.
+def: OpR_RR_pat_sat<A2_subsat,  ssubsat, i32, I32>;
+
 def: OpR_RR_pat<A2_add,       Add,        i32,   I32>;
 def: OpR_RR_pat<A2_sub,       Sub,        i32,   I32>;
 def: OpR_RR_pat<A2_and,       And,        i32,   I32>;
