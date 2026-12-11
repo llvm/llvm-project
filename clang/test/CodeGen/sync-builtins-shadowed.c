@@ -1,8 +1,7 @@
 // RUN: %clang_cc1 -triple x86_64-linux-gnu -emit-llvm -o - %s | FileCheck %s
 
-// GH120083: a type-generic __sync_* call is rewritten into a call to the
-// size-specific builtin; a declaration that merely shares that builtin's name
-// must not become the callee.
+// GH120083: declarations that share the name of a size-specific __sync builtin
+// must not affect the type-generic calls.
 
 static int __sync_lock_test_and_set_4(volatile int *, int);
 static short __sync_fetch_and_sub_2(volatile short *, short, ...);

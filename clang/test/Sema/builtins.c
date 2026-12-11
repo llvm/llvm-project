@@ -390,8 +390,8 @@ int test_is_fpclass(float x, int mask) {
   int x7 = __builtin_isfpclass(c, 3); // expected-error{{floating point classification requires argument of floating point type (passed in '_Complex float')}}
 }
 
-// GH120083: declarations sharing the name of the size-specific builtin that a
-// type-generic __sync builtin call is rewritten to.
+// GH120083: declarations that share the name of a size-specific __sync builtin
+// must not affect the type-generic calls.
 static int __sync_lock_test_and_set_4(volatile int *, int);
 static long long __sync_fetch_and_sub_8;
 typedef short __sync_swap_2;
