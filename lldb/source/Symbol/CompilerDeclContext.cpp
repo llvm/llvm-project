@@ -14,26 +14,25 @@
 using namespace lldb_private;
 
 std::vector<CompilerDecl>
-CompilerDeclContext::FindDeclByName(ConstString name,
+CompilerDeclContext::FindDeclByName(llvm::StringRef name,
                                     const bool ignore_using_decls,
                                     CompilerContextKind kinds) {
   if (IsValid())
-    return m_type_system->DeclContextFindDeclByName(
-        m_opaque_decl_ctx, name.GetStringRef(), ignore_using_decls, kinds);
+    return m_type_system->DeclContextFindDeclByName(m_opaque_decl_ctx, name,
+                                                    ignore_using_decls, kinds);
   return std::vector<CompilerDecl>();
 }
 
-ConstString CompilerDeclContext::GetName() const {
+std::string CompilerDeclContext::GetName() const {
   if (IsValid())
-    return ConstString(m_type_system->DeclContextGetName(m_opaque_decl_ctx));
-  return ConstString();
+    return m_type_system->DeclContextGetName(m_opaque_decl_ctx);
+  return {};
 }
 
-ConstString CompilerDeclContext::GetScopeQualifiedName() const {
+std::string CompilerDeclContext::GetScopeQualifiedName() const {
   if (IsValid())
-    return ConstString(
-        m_type_system->DeclContextGetScopeQualifiedName(m_opaque_decl_ctx));
-  return ConstString();
+    return m_type_system->DeclContextGetScopeQualifiedName(m_opaque_decl_ctx);
+  return {};
 }
 
 bool CompilerDeclContext::IsClassMethod() {

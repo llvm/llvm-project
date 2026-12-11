@@ -380,7 +380,7 @@ ObjCLanguageRuntime::GetTypeBitSize(const CompilerType &compiler_type) {
     return cached_size;
 
   ClassDescriptorSP class_descriptor_sp =
-      GetClassDescriptorFromClassName(compiler_type.GetTypeName());
+      GetClassDescriptorFromClassName(ConstString(compiler_type.GetTypeName()));
   if (!class_descriptor_sp)
     return {};
 

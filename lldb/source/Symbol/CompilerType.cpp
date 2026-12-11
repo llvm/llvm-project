@@ -448,7 +448,7 @@ bool CompilerType::IsBasicType() const {
 std::string CompilerType::TypeDescription() {
   auto name = GetTypeName();
   auto canonical_name = GetCanonicalType().GetTypeName();
-  if (name.IsEmpty() || canonical_name.IsEmpty())
+  if (name.empty() || canonical_name.empty())
     return "''"; // Should not happen, unless the input is broken somehow.
 
   if (name == canonical_name)
@@ -462,9 +462,8 @@ bool CompilerType::CompareTypes(CompilerType rhs) const {
   if (*this == rhs)
     return true;
 
-  const ConstString name = GetFullyUnqualifiedType().GetTypeName();
-  const ConstString rhs_name = rhs.GetFullyUnqualifiedType().GetTypeName();
-  return name == rhs_name;
+  return GetFullyUnqualifiedType().GetTypeName() ==
+         rhs.GetFullyUnqualifiedType().GetTypeName();
 }
 
 const char *CompilerType::GetTypeTag() {
@@ -513,27 +512,27 @@ size_t CompilerType::GetPointerByteSize() const {
   return 0;
 }
 
-ConstString CompilerType::GetTypeName(bool BaseOnly) const {
+std::string CompilerType::GetTypeName(bool BaseOnly) const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
-      return ConstString(type_system_sp->GetTypeName(m_type, BaseOnly));
+      return type_system_sp->GetTypeName(m_type, BaseOnly);
   }
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
-ConstString CompilerType::GetDisplayTypeName() const {
+std::string CompilerType::GetDisplayTypeName() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
-      return ConstString(type_system_sp->GetDisplayTypeName(m_type));
-  return ConstString("<invalid>");
+      return type_system_sp->GetDisplayTypeName(m_type);
+  return "<invalid>";
 }
 
-ConstString CompilerType::GetMangledTypeName() const {
+std::string CompilerType::GetMangledTypeName() const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
-      return ConstString(type_system_sp->GetMangledTypeName(m_type));
+      return type_system_sp->GetMangledTypeName(m_type);
   }
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
 uint32_t CompilerType::GetTypeInfo(

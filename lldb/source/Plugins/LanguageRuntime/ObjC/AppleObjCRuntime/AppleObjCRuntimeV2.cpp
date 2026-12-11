@@ -1085,12 +1085,13 @@ protected:
           if (m_options.m_verbose) {
             for (size_t i = 0; i < iterator->second->GetNumIVars(); i++) {
               auto ivar = iterator->second->GetIVarAtIndex(i);
-              std_out.Printf(
-                  "  ivar name = %s type = %s size = %" PRIu64
-                  " offset = %" PRId32 "\n",
-                  ivar.m_name.AsCString("<unknown>"),
-                  ivar.m_type.GetDisplayTypeName().AsCString("<unknown>"),
-                  ivar.m_size, ivar.m_offset);
+              std::string type_name = ivar.m_type.GetDisplayTypeName();
+              std_out.Printf("  ivar name = %s type = %s size = %" PRIu64
+                             " offset = %" PRId32 "\n",
+                             ivar.m_name.AsCString("<unknown>"),
+                             type_name.empty() ? "<unknown>"
+                                               : type_name.c_str(),
+                             ivar.m_size, ivar.m_offset);
             }
 
             iterator->second->Describe(
@@ -1352,12 +1353,12 @@ size_t AppleObjCRuntimeV2::GetByteOffsetForIvar(CompilerType &parent_ast_type,
                                                 const char *ivar_name) {
   uint32_t ivar_offset = LLDB_INVALID_IVAR_OFFSET;
 
-  ConstString class_name = parent_ast_type.GetTypeName();
-  if (!class_name.IsEmpty() && ivar_name && ivar_name[0]) {
+  std::string class_name = parent_ast_type.GetTypeName();
+  if (!class_name.empty() && ivar_name && ivar_name[0]) {
     // Make the objective C V2 mangled name for the ivar offset from the class
     // name and ivar name
     std::string buffer("OBJC_IVAR_$_");
-    buffer.append(class_name.GetStringRef());
+    buffer.append(class_name);
     buffer.push_back('.');
     buffer.append(ivar_name);
     ConstString ivar_const_str(buffer);

@@ -6469,7 +6469,7 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
           // Base classes should be a multiple of 8 bits in size
           child.byte_offset = bit_offset / 8;
           CompilerType base_class_clang_type = GetType(base_class->getType());
-          child.name = base_class_clang_type.GetTypeName().AsCString("");
+          child.name = base_class_clang_type.GetTypeName();
           auto size_or_err = base_class_clang_type.GetBitSize(get_exe_scope());
           if (!size_or_err)
             return llvm::joinErrors(
@@ -7103,8 +7103,8 @@ TypeSystemClang::GetIndexOfChildWithName(lldb::opaque_compiler_type_t type,
               continue;
 
             CompilerType base_class_clang_type = GetType(base_class->getType());
-            std::string base_class_type_name(
-                base_class_clang_type.GetTypeName().AsCString(""));
+            std::string base_class_type_name =
+                base_class_clang_type.GetTypeName();
             if (base_class_type_name == name)
               return child_idx;
             ++child_idx;

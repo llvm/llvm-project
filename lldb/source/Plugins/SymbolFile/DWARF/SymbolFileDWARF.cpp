@@ -3161,7 +3161,7 @@ void SymbolFileDWARF::FindTypes(const TypeQuery &query, TypeResults &results) {
         // inserting the type in the results.
         auto CompilerTypeBasename =
             matching_type->GetForwardCompilerType().GetTypeName(true);
-        if (CompilerTypeBasename != query.GetTypeBasename())
+        if (CompilerTypeBasename != query.GetTypeBasename().GetStringRef())
           return IterationAction::Continue;
       }
       have_index_match = true;
@@ -3276,6 +3276,7 @@ SymbolFileDWARF::FindNamespace(ConstString name,
   });
 
   if (log && namespace_decl_ctx) {
+    std::string decl_ctx_name = namespace_decl_ctx.GetName();
     GetObjectFile()->GetModule()->LogMessage(
         log,
         "SymbolFileDWARF::FindNamespace (sc, name=\"{0}\") => "
@@ -3283,7 +3284,7 @@ SymbolFileDWARF::FindNamespace(ConstString name,
         name.GetCString(),
         static_cast<const void *>(namespace_decl_ctx.GetTypeSystem()),
         static_cast<const void *>(namespace_decl_ctx.GetOpaqueDeclContext()),
-        namespace_decl_ctx.GetName().AsCString("<NULL>"));
+        decl_ctx_name.empty() ? "<NULL>" : decl_ctx_name);
   }
 
   return namespace_decl_ctx;
@@ -3564,9 +3565,8 @@ TypeSP SymbolFileDWARF::ParseType(const SymbolContext &sc, const DWARFDIE &die,
   TypeSP type_sp = dwarf_ast->ParseTypeFromDWARF(sc, die, type_is_new_ptr);
   if (type_sp) {
     if (die.Tag() == DW_TAG_subprogram) {
-      std::string scope_qualified_name(GetDeclContextForUID(die.GetID())
-                                           .GetScopeQualifiedName()
-                                           .AsCString(""));
+      std::string scope_qualified_name =
+          GetDeclContextForUID(die.GetID()).GetScopeQualifiedName();
       if (scope_qualified_name.size()) {
         m_function_scope_qualified_name_map[scope_qualified_name].insert(
             *die.GetDIERef());

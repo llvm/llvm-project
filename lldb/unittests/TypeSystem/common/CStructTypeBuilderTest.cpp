@@ -59,7 +59,7 @@ TEST_P(CStructTypeBuilderTest, Struct) {
   ASSERT_THAT_EXPECTED(s_or_err, llvm::Succeeded());
   CompilerType s = *s_or_err;
 
-  EXPECT_EQ(s.GetTypeName().GetStringRef(), "S");
+  EXPECT_EQ(s.GetTypeName(), "S");
   EXPECT_TRUE(s.IsCompleteType());
   ASSERT_EQ(s.GetNumFields(), 3u);
   EXPECT_EQ(GetField(s, 0), std::make_pair(std::string("c"), uint64_t(0)));
