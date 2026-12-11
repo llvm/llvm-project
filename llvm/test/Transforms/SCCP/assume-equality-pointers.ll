@@ -197,7 +197,8 @@ define ptr @maybe_different_ptr_prov_freeze(ptr %x) {
 ; CHECK-SAME: ptr [[X:%.*]]) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[X]], inttoptr (i64 12345678 to ptr)
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    ret ptr inttoptr (i64 12345678 to ptr)
+; CHECK-NEXT:    [[FR:%.*]] = freeze ptr [[X]]
+; CHECK-NEXT:    ret ptr [[FR]]
 ;
   %cmp = icmp eq ptr %x, inttoptr (i64 12345678 to ptr)
   call void @llvm.assume(i1 %cmp)
@@ -210,7 +211,8 @@ define ptr addrspace(1) @maybe_different_ptr_prov_addrspacecast(ptr %x) {
 ; CHECK-SAME: ptr [[X:%.*]]) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[X]], inttoptr (i64 12345678 to ptr)
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    ret ptr addrspace(1) addrspacecast (ptr inttoptr (i64 12345678 to ptr) to ptr addrspace(1))
+; CHECK-NEXT:    [[CAST:%.*]] = addrspacecast ptr [[X]] to ptr addrspace(1)
+; CHECK-NEXT:    ret ptr addrspace(1) [[CAST]]
 ;
   %cmp = icmp eq ptr %x, inttoptr (i64 12345678 to ptr)
   call void @llvm.assume(i1 %cmp)
