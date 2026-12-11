@@ -56,7 +56,7 @@ class CIRGenVTables {
                      mlir::Attribute rtti, unsigned &nextVTableThunkIndex,
                      unsigned vtableAddressPoint, bool vtableHasLocalLinkage);
 
-  mlir::Type getVTableComponentType();
+  cir::VTableEntryType getVTableComponentType();
 
 public:
   CIRGenVTables(CIRGenModule &cgm);
@@ -75,6 +75,9 @@ public:
   const clang::ItaniumVTableContext &getItaniumVTableContext() const {
     return *llvm::cast<clang::ItaniumVTableContext>(vtContext);
   }
+
+  /// Specify a global should not be instrumented with hwasan.
+  void removeHwasanMetadata(cir::GlobalOp gv) const;
 
   /// Generate a construction vtable for the given base subobject.
   cir::GlobalOp

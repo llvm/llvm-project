@@ -14,9 +14,11 @@
 //   CHECK-DAG:   %[[VEC:.*]] = vector.broadcast %[[PAD]] : f32 to vector<2x3x4xf32>
 //       CHECK:   %[[FILL:.*]] = vector.transfer_write %[[VEC]], %[[INIT]]{{.*}} {in_bounds = [true, true, true]} : vector<2x3x4xf32>, tensor<2x3x4xf32>
 //       CHECK:   %[[DIM:.*]] = tensor.dim %[[ARG0]], %[[C1]] : tensor<2x?x2xf32>
-//       CHECK:   %[[MASK:.*]] = vector.create_mask %[[C2]], %[[DIM]], %[[C2]] : vector<2x3x2xi1>
-//       CHECK:   %[[READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[ARG0]][%[[C0]], %[[C0]], %[[C0]]], %[[PAD]] {in_bounds = [true, true, true]} : tensor<2x?x2xf32>, vector<2x3x2xf32> }
-//       CHECK:   %[[RESULT:.*]] = vector.transfer_write %[[READ]], %[[FILL]][%[[C0]], %[[C0]], %[[C2]]] {in_bounds = [true, true, true]} : vector<2x3x2xf32>, tensor<2x3x4xf32>
+//       CHECK:   %[[DIM_0:.*]] = tensor.dim %[[ARG0]], %[[C1]] : tensor<2x?x2xf32>
+//       CHECK:   %[[MASK_READ:.*]] = vector.create_mask %[[C2]], %[[DIM_0]], %[[C2]] : vector<2x3x2xi1>
+//       CHECK:   %[[READ:.*]] = vector.mask %[[MASK_READ]] { vector.transfer_read %[[ARG0]][%[[C0]], %[[C0]], %[[C0]]], %[[PAD]] {in_bounds = [true, true, true]} : tensor<2x?x2xf32>, vector<2x3x2xf32> }
+//       CHECK:   %[[MASK_WRITE:.*]] = vector.create_mask %[[C2]], %[[DIM]], %[[C2]] : vector<2x3x2xi1>
+//       CHECK:   %[[RESULT:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[FILL]][%[[C0]], %[[C0]], %[[C2]]] {in_bounds = [true, true, true]} : vector<2x3x2xf32>, tensor<2x3x4xf32> } : vector<2x3x2xi1> -> tensor<2x3x4xf32>
 //       CHECK:   return %[[RESULT]]
 func.func @pad_static(%arg0: tensor<2x?x2xf32>, %pad_value: f32) -> tensor<2x3x4xf32> {
   %0 = tensor.pad %arg0 low[0, 0, 2] high[0, 1, 0] {

@@ -308,6 +308,11 @@ bool MipsCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
                                             ArrayRef<ArrayRef<Register>> VRegs,
                                             FunctionLoweringInfo &FLI) const {
 
+  // GlobalISel has no soft-float support: it would select FPU instructions or
+  // fail to select. Fall back to SelectionDAG when allowed.
+  if (MIRBuilder.getMF().getSubtarget<MipsSubtarget>().useSoftFloat())
+    return false;
+
   // Quick exit if there aren't any args.
   if (F.arg_empty())
     return true;

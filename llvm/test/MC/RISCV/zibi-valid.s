@@ -1,11 +1,11 @@
-# RUN: llvm-mc -triple=riscv32 -show-encoding --mattr=+experimental-zibi %s \
+# RUN: llvm-mc -triple=riscv32 -show-encoding --mattr=+zibi %s \
 # RUN:        | FileCheck %s --check-prefixes=CHECK-ENCODING,CHECK-ASM
-# RUN: llvm-mc -triple=riscv64 -show-encoding --mattr=+experimental-zibi %s \
+# RUN: llvm-mc -triple=riscv64 -show-encoding --mattr=+zibi %s \
 # RUN:        | FileCheck %s --check-prefixes=CHECK-ENCODING,CHECK-ASM
 # RUN: llvm-mc --verify -triple=riscv32 -show-encoding %s
 # RUN: llvm-mc --verify -triple=riscv64 -show-encoding %s
-# RUN: llvm-mc -triple=riscv32 -filetype=obj --mattr=+experimental-zibi %s \
-# RUN:        | llvm-objdump -dr --mattr=+experimental-zibi --no-print-imm-hex  - \
+# RUN: llvm-mc -triple=riscv32 -filetype=obj --mattr=+zibi %s \
+# RUN:        | llvm-objdump -dr --mattr=+zibi --no-print-imm-hex  - \
 # RUN:        | FileCheck %s --check-prefix=CHECK-OBJ
 beqi a0, 1, 1024 # expected-error {{instruction requires the following: 'Zibi' (Branch with Immediate)}}
 # CHECK-OBJ: beqi a0, 1, 0x400

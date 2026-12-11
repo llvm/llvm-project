@@ -181,19 +181,36 @@ function(llvm_tablegen ofn)
   set(TABLEGEN_OUTPUT ${TABLEGEN_OUTPUT} PARENT_SCOPE)
 endfunction()
 
-# Creates a target for publicly exporting tablegen dependencies.
-function(add_public_tablegen_target target)
+# Shared body of add_public_tablegen_target and add_private_tablegen_target.
+function(_add_tablegen_target target is_public)
   if(NOT TABLEGEN_OUTPUT)
     message(FATAL_ERROR "Requires tablegen_internal() definitions as TABLEGEN_OUTPUT.")
   endif()
   add_custom_target(${target}
     DEPENDS ${TABLEGEN_OUTPUT})
+  set_target_properties(${target} PROPERTIES
+    LLVM_GENERATED_HEADER_TARGET ${is_public})
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${target} ${LLVM_COMMON_DEPENDS})
   endif()
   get_subproject_title(subproject_title)
   set_target_properties(${target} PROPERTIES FOLDER "${subproject_title}/Tablegenning")
+endfunction()
+
+# Creates a header-generation target that libraries can publish through DEPENDS.
+function(add_public_tablegen_target target)
+  _add_tablegen_target(${target} TRUE)
   set(LLVM_COMMON_DEPENDS ${LLVM_COMMON_DEPENDS} ${target} PARENT_SCOPE)
+endfunction()
+
+# Creates a generation target for files that only one library's sources
+# include. The library lists it in DEPENDS; it is not published to dependents.
+# Clears TABLEGEN_OUTPUT so that later targets in the directory do not depend
+# on these files. Call it before add_public_tablegen_target in the same
+# TABLEGEN_OUTPUT scope so the private target does not inherit public outputs.
+function(add_private_tablegen_target target)
+  _add_tablegen_target(${target} FALSE)
+  set(TABLEGEN_OUTPUT "" PARENT_SCOPE)
 endfunction()
 
 macro(add_tablegen target project)

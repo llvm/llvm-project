@@ -1216,6 +1216,9 @@ LogicalResult
 LaunchFuncOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   LaunchFuncOp launchOp = *this;
   Operation *table = SymbolTable::getNearestSymbolTable(launchOp);
+  // No known symbol table (unregistered ancestor op): nothing to verify.
+  if (!table)
+    return success();
   // GPU modules cannot be nested within each other, escape to resolve the name.
   if (isa<GPUModuleOp>(table))
     table = SymbolTable::getNearestSymbolTable(table->getParentOp());
@@ -2089,6 +2092,67 @@ LogicalResult SubgroupMmaComputeOp::verify() {
   return success();
 }
 
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupMmaElementwiseOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult SubgroupMmaElementwiseOp::verify() {
+  MMAElementwiseOp opType = getOpType();
+  bool isConversion =
+      opType == MMAElementwiseOp::EXTF || opType == MMAElementwiseOp::TRUNCF;
+  bool isUnary = isConversion || opType == MMAElementwiseOp::NEGATEF ||
+                 opType == MMAElementwiseOp::NEGATES;
+  size_t numExpectedArgs = isUnary ? 1 : 2;
+  if (getArgs().size() != numExpectedArgs)
+    return emitOpError() << "expected " << numExpectedArgs << " operand"
+                         << (isUnary ? "" : "s") << " for '"
+                         << stringifyMMAElementwiseOp(opType) << "', but got "
+                         << getArgs().size();
+
+  auto argType = llvm::cast<MMAMatrixType>(getArgs().front().getType());
+  MMAMatrixType resType = getType();
+  bool isFloatOp =
+      !llvm::is_contained({MMAElementwiseOp::ADDI, MMAElementwiseOp::MULI,
+                           MMAElementwiseOp::SUBI, MMAElementwiseOp::DIVS,
+                           MMAElementwiseOp::DIVU, MMAElementwiseOp::NEGATES},
+                          opType);
+  if (isFloatOp != llvm::isa<FloatType>(argType.getElementType()))
+    return emitOpError() << "'" << stringifyMMAElementwiseOp(opType)
+                         << "' requires "
+                         << (isFloatOp ? "a floating-point" : "an integer")
+                         << " element type, but got "
+                         << argType.getElementType();
+
+  if (!isConversion) {
+    if (resType != argType)
+      return emitOpError() << "result type " << resType
+                           << " must match the operand type " << argType;
+    return success();
+  }
+
+  if (resType.getShape() != argType.getShape() ||
+      resType.getOperand() != argType.getOperand())
+    return emitOpError()
+           << "result and operand must have the same shape and operand kind";
+  auto resFloatType = llvm::dyn_cast<FloatType>(resType.getElementType());
+  if (!resFloatType)
+    return emitOpError() << "'" << stringifyMMAElementwiseOp(opType)
+                         << "' requires a floating-point result element type, "
+                            "but got "
+                         << resType.getElementType();
+  unsigned argWidth = argType.getElementType().getIntOrFloatBitWidth();
+  unsigned resWidth = resFloatType.getWidth();
+  if (opType == MMAElementwiseOp::EXTF ? resWidth <= argWidth
+                                       : resWidth >= argWidth)
+    return emitOpError() << "result element type " << resFloatType
+                         << " must be "
+                         << (opType == MMAElementwiseOp::EXTF ? "wider"
+                                                              : "narrower")
+                         << " than the operand element type "
+                         << argType.getElementType();
+  return success();
+}
+
 LogicalResult MemcpyOp::fold(FoldAdaptor adaptor,
                              SmallVectorImpl<::mlir::OpFoldResult> &results) {
   return memref::foldMemRefCast(*this);
@@ -2487,7 +2551,66 @@ OpFoldResult gpu::SubgroupBroadcastOp::fold(FoldAdaptor /*adaptor*/) {
 // GPU_BallotOp
 //===----------------------------------------------------------------------===//
 
-// No custom implementations needed; ballot uses default behavior from ODS.
+Speculation::Speculatability gpu::BallotOp::getSpeculatability() {
+  // A ballot depends on the set of active lanes; speculating it across control
+  // flow can change that set and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_ShuffleOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::ShuffleOp::getSpeculatability() {
+  // A shuffle requires the participating lanes to execute it in lockstep.
+  // Speculating it across control flow can change the set of active lanes and
+  // therefore the shuffle result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupReduceOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::SubgroupReduceOp::getSpeculatability() {
+  // A subgroup reduction requires the participating lanes to execute it in
+  // lockstep; speculating it across control flow can change the set of active
+  // lanes and therefore the reduction result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_RotateOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::RotateOp::getSpeculatability() {
+  // A rotate moves values across lanes and requires the participating lanes to
+  // execute it in lockstep; speculating it across control flow can change the
+  // set of active lanes and therefore the rotate result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupMmaComputeOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::SubgroupMmaComputeOp::getSpeculatability() {
+  // A subgroup MMA compute uses all the threads in a subgroup; speculating it
+  // across control flow can change the set of participating threads and
+  // therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_WarpExecuteOnLane0Op
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::WarpExecuteOnLane0Op::getSpeculatability() {
+  // The op is executed by all lanes of the warp, with the region executed on
+  // lane 0. Moving it under a condition can change which lanes execute it and
+  // therefore the result.
+  return Speculation::NotSpeculatable;
+}
 
 #include "mlir/Dialect/GPU/IR/GPUOpInterfaces.cpp.inc"
 

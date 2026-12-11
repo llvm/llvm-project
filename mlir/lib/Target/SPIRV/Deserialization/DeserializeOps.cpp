@@ -105,6 +105,13 @@ Value spirv::Deserializer::getValue(uint32_t id) {
       value = spirv::UndefOp::create(opBuilder, unknownLoc, undef);
     return value;
   }
+  if (auto [type, functionID] = getConstantFunctionPointer(id); type) {
+    Value &value = blockConstantMap[{opBuilder.getInsertionBlock(), id}];
+    if (!value)
+      value = spirv::INTELConstantFunctionPointerOp::create(
+          opBuilder, unknownLoc, type, getFunctionSymbol(functionID));
+    return value;
+  }
   if (auto undefComposite = getUndefComposite(id)) {
     std::pair<Block *, uint32_t> key = {opBuilder.getInsertionBlock(), id};
     if (Value value = blockConstantMap.lookup(key))
@@ -207,8 +214,8 @@ LogicalResult spirv::Deserializer::processInstruction(
     DenseMap<uint32_t, StringRef>::iterator setIt =
         operands.size() >= 4 ? extendedInstSets.find(operands[2])
                              : extendedInstSets.end();
-    if (setIt != extendedInstSets.end() && setIt->second == extDebugInfo)
-      return processDebugInfoExtInst(operands, deferInstructions);
+    if (setIt != extendedInstSets.end() && setIt->second == extGraphDebugInfo)
+      return processGraphDebugInfoExtInst(operands, deferInstructions);
     return processExtInst(operands);
   }
   case spirv::Opcode::OpExtInstImport:
@@ -339,6 +346,8 @@ LogicalResult spirv::Deserializer::processInstruction(
     return processSwitch(operands);
   case spirv::Opcode::OpUndef:
     return processUndef(operands);
+  case spirv::Opcode::OpConstantFunctionPointerINTEL:
+    return processConstantFunctionPointer(operands);
   default:
     break;
   }
@@ -437,9 +446,24 @@ LogicalResult spirv::Deserializer::processUndef(ArrayRef<uint32_t> operands) {
   return success();
 }
 
+LogicalResult spirv::Deserializer::processConstantFunctionPointer(
+    ArrayRef<uint32_t> operands) {
+  if (operands.size() != 3) {
+    return emitError(unknownLoc,
+                     "OpConstantFunctionPointerINTEL must have 3 operands");
+  }
+  Type type = getType(operands[0]);
+  if (!type) {
+    return emitError(unknownLoc, "unknown type <id> with "
+                                 "OpConstantFunctionPointerINTEL instruction");
+  }
+  constantFunctionPointerMap[operands[1]] = {type, operands[2]};
+  return success();
+}
+
 LogicalResult
-spirv::Deserializer::processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                             bool deferInstructions) {
+spirv::Deserializer::processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                                  bool deferInstructions) {
   if (deferInstructions) {
     deferredInstructions.emplace_back(spirv::Opcode::OpExtInst, operands);
     return success();
@@ -660,8 +684,18 @@ Deserializer::processOp<spirv::ExecutionModeIdOp>(ArrayRef<uint32_t> words) {
   // Get the values.
   SmallVector<Attribute, 4> attrListElems;
   while (wordIndex < words.size()) {
-    std::string id = getSpecConstantSymbol(words[wordIndex++]);
-    attrListElems.push_back(FlatSymbolRefAttr::get(context, id));
+    uint32_t id = words[wordIndex++];
+    if (Type type = getType(id)) {
+      attrListElems.push_back(TypeAttr::get(type));
+    } else if (std::optional<std::pair<Attribute, Type>> constInfo =
+                   getConstant(id)) {
+      attrListElems.push_back(constInfo->first);
+    } else if (spirv::SpecConstantOp specConst = getSpecConstant(id)) {
+      attrListElems.push_back(SymbolRefAttr::get(specConst));
+    } else {
+      return emitError(unknownLoc, "unknown <id> ")
+             << id << " in OpExecutionModeId";
+    }
   }
   ArrayAttr values = opBuilder.getArrayAttr(attrListElems);
   spirv::ExecutionModeIdOp::create(

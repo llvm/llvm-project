@@ -56,9 +56,10 @@ class MockEmitCModel1 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel1() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel1()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A - B; }
 };
@@ -68,9 +69,10 @@ class MockEmitCModel2 final {
   int64_t B = 0;
 
 public:
-  std::map<std::string, void *> reflectionMap;
+  std::map<std::string, std::pair<void *, size_t>> reflectionMap;
 
-  MockEmitCModel2() : reflectionMap{{"a", &A}, {"b", &B}} {}
+  MockEmitCModel2()
+      : reflectionMap{{"a", {&A, sizeof(A)}}, {"b", {&B, sizeof(B)}}} {}
 
   int64_t operator()() { return A + B; }
 };
@@ -129,9 +131,11 @@ TEST(MLGOUtilsTest, CreateReleaseModeModelRunnerModelSelection) {
       case TestModelChoice::Default:
         return nullptr;
       case TestModelChoice::Model1:
-        return std::make_unique<EmitCModelRunner<MockEmitCModel1>>(C, Specs);
+        return EmitCModelRunner<MockEmitCModel1>::createAndEnsureValid(C,
+                                                                       Specs);
       case TestModelChoice::Model2:
-        return std::make_unique<EmitCModelRunner<MockEmitCModel2>>(C, Specs);
+        return EmitCModelRunner<MockEmitCModel2>::createAndEnsureValid(C,
+                                                                       Specs);
       }
       llvm_unreachable("unknown model choice");
     };

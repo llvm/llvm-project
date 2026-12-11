@@ -12,6 +12,7 @@
 
 #include "BPF.h"
 #include "BPFCORE.h"
+#include "BPFSubtarget.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicsBPF.h"
@@ -28,16 +29,6 @@
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
-static cl::opt<bool>
-    DisableBPFserializeICMP("bpf-disable-serialize-icmp", cl::Hidden,
-                            cl::desc("BPF: Disable Serializing ICMP insns."),
-                            cl::init(false));
-
-static cl::opt<bool> DisableBPFavoidSpeculation(
-    "bpf-disable-avoid-speculation", cl::Hidden,
-    cl::desc("BPF: Disable Avoiding Speculative Code Motion."),
-    cl::init(false));
-
 namespace {
 class BPFAdjustOptImpl {
   struct PassThroughInfo {
@@ -49,11 +40,13 @@ class BPFAdjustOptImpl {
   };
 
 public:
-  BPFAdjustOptImpl(Module *M) : M(M) {}
+  BPFAdjustOptImpl(const BPFOptions &CLOpts, Module *M)
+      : CLOpts(CLOpts), M(M) {}
 
   bool run();
 
 private:
+  const BPFOptions &CLOpts;
   Module *M;
   SmallVector<PassThroughInfo, 16> PassThroughs;
 
@@ -361,18 +354,19 @@ bool BPFAdjustOptImpl::avoidSpeculation(Instruction &I) {
 }
 
 void BPFAdjustOptImpl::adjustBasicBlock(BasicBlock &BB) {
-  if (!DisableBPFserializeICMP && serializeICMPCrossBB(BB))
+  if (CLOpts.serialize_icmp && serializeICMPCrossBB(BB))
     return;
 }
 
 void BPFAdjustOptImpl::adjustInst(Instruction &I) {
-  if (!DisableBPFserializeICMP && serializeICMPInBB(I))
+  if (CLOpts.serialize_icmp && serializeICMPInBB(I))
     return;
-  if (!DisableBPFavoidSpeculation && avoidSpeculation(I))
+  if (CLOpts.avoid_speculation && avoidSpeculation(I))
     return;
 }
 
 PreservedAnalyses BPFAdjustOptPass::run(Module &M, ModuleAnalysisManager &AM) {
-  return BPFAdjustOptImpl(&M).run() ? PreservedAnalyses::none()
-                                    : PreservedAnalyses::all();
+  const auto &CLOpts = M.getContext().getLibraryOptions().get<BPFOptions>();
+  return BPFAdjustOptImpl(CLOpts, &M).run() ? PreservedAnalyses::none()
+                                            : PreservedAnalyses::all();
 }

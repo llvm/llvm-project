@@ -195,7 +195,7 @@ std::vector<const Attr *> getAttributes(const DynTypedNode &);
 /// function will return bar. Note that the result might be sub-optimal for
 /// classes, e.g. when the \p ND is a member of the base class.
 ///
-/// This version considers all the using namespace directives before \p
+/// This considers all the using namespace directives before \p
 /// InsertionPoint. i.e, if you have `using namespace
 /// clang::clangd::bar`, this function will return an empty string for the
 /// example above since no qualification is necessary in that case.
@@ -205,22 +205,6 @@ std::string getQualification(ASTContext &Context,
                              const DeclContext *DestContext,
                              SourceLocation InsertionPoint,
                              const NamedDecl *ND);
-
-/// This function uses the \p VisibleNamespaces to figure out if a shorter
-/// qualification is sufficient for \p ND, and ignores any using namespace
-/// directives. It can be useful if there's no AST for the DestContext, but some
-/// pseudo-parsing is done. i.e. if \p ND is ns1::ns2::X and \p DestContext is
-/// ns1::, users can provide `ns2::` as visible to change the result to be
-/// empty.
-/// Elements in VisibleNamespaces should be in the form: `ns::`, with trailing
-/// "::".
-/// Note that this is just textual and might be incorrect. e.g. when there are
-/// two namespaces ns1::a and ns2::a, the function will early exit if "a::" is
-/// present in \p VisibleNamespaces, no matter whether it is from ns1:: or ns2::
-std::string getQualification(ASTContext &Context,
-                             const DeclContext *DestContext,
-                             const NamedDecl *ND,
-                             llvm::ArrayRef<std::string> VisibleNamespaces);
 
 /// Whether we must avoid computing linkage for D during code completion.
 /// Clang aggressively caches linkage computation, which is stable after the AST

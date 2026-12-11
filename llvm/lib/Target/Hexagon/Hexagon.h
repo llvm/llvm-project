@@ -28,6 +28,7 @@ extern char &HexagonExpandCondsetsID;
 extern char &HexagonMergeActivateWeightID;
 extern char &HexagonTfrCleanupID;
 extern char &HexagonLiveVariablesID;
+void initializeHexagonAccVariableExpansionLegacyPass(PassRegistry &);
 void initializeHexagonAlignGlobalArraysPass(PassRegistry &);
 void initializeHexagonAsmPrinterPass(PassRegistry &);
 void initializeHexagonBitSimplifyPass(PassRegistry &);
@@ -45,6 +46,7 @@ void initializeHLXExpandPseudosPass(PassRegistry &);
 void initializeHexagonGenMemAbsolutePass(PassRegistry &);
 void initializeHexagonGenMuxPass(PassRegistry &);
 void initializeHexagonGlobalSchedulerPass(PassRegistry &);
+void initializeHexagonGlobalSchedulerV2Pass(PassRegistry &);
 void initializeHexagonHardwareLoopsPass(PassRegistry &);
 void initializeHexagonHVXSaveRemarkPass(PassRegistry &);
 void initializeHexagonLiveVariablesPass(PassRegistry &);
@@ -84,6 +86,7 @@ Pass *createHexagonVectorLoopCarriedReuseLegacyPass();
 
 ModulePass *createHexagonAlignGlobalArrays(bool ReduceRodataSize);
 
+FunctionPass *createHexagonAccVariableExpansionLegacyPass();
 FunctionPass *createHexagonBitSimplify();
 FunctionPass *createHexagonBranchRelaxation();
 FunctionPass *createHexagonCallFrameInformation();
@@ -102,6 +105,7 @@ FunctionPass *createHexagonGenMemAbsolute();
 FunctionPass *createHexagonGenMux();
 FunctionPass *createHexagonGenPredicate();
 FunctionPass *createHexagonGlobalScheduler();
+FunctionPass *createHexagonGlobalSchedulerV2();
 FunctionPass *createHexagonHardwareLoops();
 FunctionPass *createHexagonHVXSaveRemark();
 FunctionPass *createHexagonISelDag(HexagonTargetMachine &TM,

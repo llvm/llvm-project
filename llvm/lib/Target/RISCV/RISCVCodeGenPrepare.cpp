@@ -232,9 +232,12 @@ bool RISCVCodeGenPrepareImpl::widenVPMerge(Instruction *Root) {
   if (!match(Root, m_CombineOr(m_VPMerge, m_Freeze(m_VPMerge))))
     return false;
 
-  if (!Phi->hasOneUse() || Phi->getNumIncomingValues() != 2 ||
-      !match(Phi->getIncomingValue(0), m_Zero()) ||
-      Phi->getIncomingValue(1) != Root)
+  if (!Phi->hasOneUse() || Phi->getNumIncomingValues() != 2)
+    return false;
+  unsigned BackedgeIdx = Phi->getIncomingValue(1) == Root ? 1 : 0;
+  unsigned StartIdx = 1 - BackedgeIdx;
+  if (!match(Phi->getIncomingValue(StartIdx), m_Zero()) ||
+      Phi->getIncomingValue(BackedgeIdx) != Root)
     return false;
 
   Type *WideTy =
@@ -244,20 +247,20 @@ bool RISCVCodeGenPrepareImpl::widenVPMerge(Instruction *Root) {
   IRBuilder<> Builder(Phi);
   PHINode *WidePhi = Builder.CreatePHI(WideTy, 2);
   WidePhi->addIncoming(ConstantAggregateZero::get(WideTy),
-                       Phi->getIncomingBlock(0));
+                       Phi->getIncomingBlock(StartIdx));
   Builder.SetInsertPoint(Root);
   Value *WideTrue = Builder.CreateZExt(True, WideTy);
   Value *WideMerge = Builder.CreateIntrinsic(Intrinsic::vp_merge, {WideTy},
                                              {Mask, WideTrue, WidePhi, EVL});
   if (isa<FreezeInst>(Root))
     WideMerge = Builder.CreateFreeze(WideMerge);
-  WidePhi->addIncoming(WideMerge, Phi->getIncomingBlock(1));
+  WidePhi->addIncoming(WideMerge, Phi->getIncomingBlock(BackedgeIdx));
   Value *Trunc = Builder.CreateTrunc(WideMerge, Root->getType());
 
   Root->replaceAllUsesWith(Trunc);
 
   // Break the cycle and delete the old chain.
-  Phi->setIncomingValue(1, Phi->getIncomingValue(0));
+  Phi->setIncomingValue(BackedgeIdx, Phi->getIncomingValue(StartIdx));
   llvm::RecursivelyDeleteTriviallyDeadInstructions(Root);
 
   return true;
@@ -368,12 +371,25 @@ bool RISCVCodeGenPrepareImpl::expandMulReduction(IntrinsicInst &II) {
   if (II.getIntrinsicID() != Intrinsic::vector_reduce_mul)
     return false;
 
-  if (!ST->hasVInstructions())
+  if (!ST->hasVInstructions() || ST->hasStdExtP())
     return false;
 
   Value *TmpVec = II.getArgOperand(0);
   auto *VecTy = cast<VectorType>(TmpVec->getType());
-  unsigned EltSize = VecTy->getScalarSizeInBits();
+
+  // Type legalization may widen to a power-of-two element count.
+  unsigned NumElts = VecTy->getElementCount().getKnownMinValue();
+  if (!isUInt<32>(PowerOf2Ceil(NumElts)))
+    return false;
+
+  const auto *TLI = ST->getTargetLowering();
+  EVT VT = TLI->getValueType(*DL, VecTy);
+  EVT LegalVT = TLI->getLegalTypeToTransformTo(II.getContext(), VT);
+  if (!LegalVT.isVector() ||
+      !TLI->isLegalElementTypeForRVV(LegalVT.getVectorElementType()))
+    return false;
+
+  unsigned EltSize = LegalVT.getScalarSizeInBits();
 
   if (auto *ScalTy = dyn_cast<ScalableVectorType>(VecTy)) {
     unsigned MinElts = ScalTy->getMinNumElements();
@@ -396,7 +412,8 @@ bool RISCVCodeGenPrepareImpl::expandMulReduction(IntrinsicInst &II) {
     }
 
     unsigned M1MinElts = RISCV::RVVBitsPerBlock / EltSize;
-    if (MinElts <= M1MinElts || !isPowerOf2_32(MinElts / M1MinElts))
+    if (MinElts <= M1MinElts || MinElts % M1MinElts != 0 ||
+        !isPowerOf2_32(MinElts / M1MinElts))
       return false;
 
     IRBuilder<> Builder(&II);

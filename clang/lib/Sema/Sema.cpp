@@ -345,6 +345,9 @@ Sema::Sema(Preprocessor &pp, ASTContext &ctxt, ASTConsumer &consumer,
   // Tell diagnostics how to render things from the AST library.
   Diags.SetArgToStringFn(&FormatASTNodeDiagnosticArgument, &Context);
 
+  Context.setDeclVisibilityCallback(
+      [this](const NamedDecl *D) { return isVisible(D); });
+
   // This evaluation context exists to ensure that there's always at least one
   // valid evaluation context available. It is never removed from the
   // evaluation stack.
@@ -362,6 +365,7 @@ Sema::Sema(Preprocessor &pp, ASTContext &ctxt, ASTConsumer &consumer,
   SemaPPCallbackHandler->set(*this);
 
   CurFPFeatures.setFPEvalMethod(PP.getCurrentFPEvalMethod());
+  DefaultFPFeatures = CurFPFeatures;
 }
 
 // Anchor Sema's type info to this TU.
@@ -624,6 +628,9 @@ Sema::~Sema() {
   if (ExternalSemaSource *ExternalSema
         = dyn_cast_or_null<ExternalSemaSource>(Context.getExternalSource()))
     ExternalSema->ForgetSema();
+
+  // Clear the ASTContext's callback to us.
+  Context.setDeclVisibilityCallback(nullptr);
 
   // Delete cached satisfactions.
   for (auto [_, Node] : SatisfactionCache)
@@ -2691,13 +2698,20 @@ void Sema::setFunctionHasMustTail() {
     FunctionScopes.back()->setHasMustTail();
 }
 
+/// Whether DC is lexically within the lambda. Also check the call operator,
+/// whose lexical parent is the lambda's enclosing context while parsing.
+static bool enclosesContext(const LambdaScopeInfo *LSI, const DeclContext *DC) {
+  return LSI->Lambda->LexicallyEncloses(DC) ||
+         (LSI->CallOperator && LSI->CallOperator->LexicallyEncloses(DC));
+}
+
 BlockScopeInfo *Sema::getCurBlock() {
   if (FunctionScopes.empty())
     return nullptr;
 
   auto CurBSI = dyn_cast<BlockScopeInfo>(FunctionScopes.back());
   if (CurBSI && CurBSI->TheDecl &&
-      !CurBSI->TheDecl->Encloses(CurContext)) {
+      !CurBSI->TheDecl->LexicallyEncloses(CurContext)) {
     // We have switched contexts due to template instantiation.
     assert(!CodeSynthesisContexts.empty());
     return nullptr;
@@ -2722,7 +2736,7 @@ CapturingScopeInfo *Sema::getEnclosingLambdaOrBlock() const {
   for (auto *Scope : llvm::reverse(FunctionScopes)) {
     if (auto *CSI = dyn_cast<CapturingScopeInfo>(Scope)) {
       auto *LSI = dyn_cast<LambdaScopeInfo>(CSI);
-      if (LSI && LSI->Lambda && !LSI->Lambda->Encloses(CurContext) &&
+      if (LSI && LSI->Lambda && !enclosesContext(LSI, CurContext) &&
           LSI->AfterParameterList) {
         // We have switched contexts due to template instantiation.
         // FIXME: We should swap out the FunctionScopes during code synthesis
@@ -2750,7 +2764,7 @@ LambdaScopeInfo *Sema::getCurLambda(bool IgnoreNonLambdaCapturingScope) {
   }
   auto *CurLSI = dyn_cast<LambdaScopeInfo>(*I);
   if (CurLSI && CurLSI->Lambda && CurLSI->CallOperator &&
-      !CurLSI->Lambda->Encloses(CurContext) && CurLSI->AfterParameterList) {
+      !enclosesContext(CurLSI, CurContext) && CurLSI->AfterParameterList) {
     // We have switched contexts due to template instantiation.
     assert(!CodeSynthesisContexts.empty());
     return nullptr;

@@ -66,6 +66,8 @@ public:
 
   bool hasCnMipsP() const { return STI.hasFeature(Mips::FeatureCnMipsP); }
 
+  bool isR5900() const { return STI.hasFeature(Mips::FeatureR5900); }
+
   bool hasCOP3() const {
     // Only present in MIPS-I and MIPS-II
     return !hasMips32() && !hasMips3();
@@ -904,33 +906,6 @@ DecodeGPRMM16MovePRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Address,
   return MCDisassembler::Success;
 }
 
-// Tablegen emits references to these unimplemented functions due to usage of
-// RegClassByHwMode - it does not detect that the RegClassByHwMode decoders are
-// unused, which in turn use these register class decoders.
-static DecodeStatus DecodeGP32RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
-static DecodeStatus DecodeGP64RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
-static DecodeStatus DecodeSP32RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
-static DecodeStatus DecodeSP64RegisterClass(MCInst &Inst, unsigned RegNo,
-                                            uint64_t Address,
-                                            const MCDisassembler *Decoder) {
-  llvm_unreachable("this is unused");
-}
-
 static DecodeStatus DecodeGPR32RegisterClass(MCInst &Inst, unsigned RegNo,
                                              uint64_t Address,
                                              const MCDisassembler *Decoder) {
@@ -1683,6 +1658,14 @@ DecodeStatus MipsDisassembler::getInstruction(MCInst &Instr, uint64_t &Size,
     LLVM_DEBUG(dbgs() << "Trying CnMipsP table (32-bit opcodes):\n");
     Result = decodeInstruction(DecoderTableCnMipsP32, Instr, Insn, Address,
                                this, STI);
+    if (Result != MCDisassembler::Fail)
+      return Result;
+  }
+
+  if (isR5900()) {
+    LLVM_DEBUG(dbgs() << "Trying R5900 table (32-bit opcodes):\n");
+    Result =
+        decodeInstruction(DecoderTableR590032, Instr, Insn, Address, this, STI);
     if (Result != MCDisassembler::Fail)
       return Result;
   }
