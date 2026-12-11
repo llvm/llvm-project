@@ -1025,6 +1025,7 @@ static mlir::Value lowerComplexFDiv(LoweringPreparePass &pass,
                                     mlir::Value rhsReal, mlir::Value rhsImag,
                                     mlir::MLIRContext &mlirCx,
                                     const clang::TargetInfo &targetInfo) {
+  assert(!cir::MissingFeatures::fpConstraints());
   cir::ComplexType complexTy = op.getType();
   cir::ComplexRangeKind range = op.getRange();
   switch (range) {
@@ -1158,6 +1159,7 @@ static mlir::Value lowerComplexFMul(LoweringPreparePass &pass,
     return algebraicResult;
 
   assert(!cir::MissingFeatures::fastMathFlags());
+  assert(!cir::MissingFeatures::fpConstraints());
 
   // Check whether the real part and the imaginary part of the result are both
   // NaN. If so, emit a library call to compute the multiplication instead.

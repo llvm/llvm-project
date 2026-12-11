@@ -7397,21 +7397,10 @@ mlir::LogicalResult CIRToLLVMComplexAddOpLowering::matchAndRewrite(
   auto rhsImag = mlir::LLVM::ExtractValueOp::create(
       rewriter, loc, complexElemTy, rhs, ArrayRef(int64_t{1}));
 
-  mlir::Value newReal;
-  mlir::Value newImag;
-  if (complexElemTy.isInteger()) {
-    newReal = mlir::LLVM::AddOp::create(rewriter, loc, complexElemTy, lhsReal,
-                                        rhsReal);
-    newImag = mlir::LLVM::AddOp::create(rewriter, loc, complexElemTy, lhsImag,
-                                        rhsImag);
-  } else {
-    assert(!cir::MissingFeatures::fastMathFlags());
-    assert(!cir::MissingFeatures::fpConstraints());
-    newReal = mlir::LLVM::FAddOp::create(rewriter, loc, complexElemTy, lhsReal,
-                                         rhsReal);
-    newImag = mlir::LLVM::FAddOp::create(rewriter, loc, complexElemTy, lhsImag,
-                                         rhsImag);
-  }
+  mlir::Value newReal =
+      mlir::LLVM::AddOp::create(rewriter, loc, complexElemTy, lhsReal, rhsReal);
+  mlir::Value newImag =
+      mlir::LLVM::AddOp::create(rewriter, loc, complexElemTy, lhsImag, rhsImag);
 
   mlir::Type complexLLVMTy =
       getTypeConverter()->convertType(op.getResult().getType());
@@ -7446,21 +7435,10 @@ mlir::LogicalResult CIRToLLVMComplexSubOpLowering::matchAndRewrite(
   auto rhsImag = mlir::LLVM::ExtractValueOp::create(
       rewriter, loc, complexElemTy, rhs, ArrayRef(int64_t{1}));
 
-  mlir::Value newReal;
-  mlir::Value newImag;
-  if (complexElemTy.isInteger()) {
-    newReal = mlir::LLVM::SubOp::create(rewriter, loc, complexElemTy, lhsReal,
-                                        rhsReal);
-    newImag = mlir::LLVM::SubOp::create(rewriter, loc, complexElemTy, lhsImag,
-                                        rhsImag);
-  } else {
-    assert(!cir::MissingFeatures::fastMathFlags());
-    assert(!cir::MissingFeatures::fpConstraints());
-    newReal = mlir::LLVM::FSubOp::create(rewriter, loc, complexElemTy, lhsReal,
-                                         rhsReal);
-    newImag = mlir::LLVM::FSubOp::create(rewriter, loc, complexElemTy, lhsImag,
-                                         rhsImag);
-  }
+  mlir::Value newReal =
+      mlir::LLVM::SubOp::create(rewriter, loc, complexElemTy, lhsReal, rhsReal);
+  mlir::Value newImag =
+      mlir::LLVM::SubOp::create(rewriter, loc, complexElemTy, lhsImag, rhsImag);
 
   mlir::Type complexLLVMTy =
       getTypeConverter()->convertType(op.getResult().getType());
