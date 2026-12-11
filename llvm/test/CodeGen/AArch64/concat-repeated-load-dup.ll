@@ -86,14 +86,7 @@ define void @load_v4i8_v16i8_volatile(ptr %q, ptr %p) {
 ; CHECK-NEXT:    mov v0.b[5], w10
 ; CHECK-NEXT:    mov v0.b[6], w9
 ; CHECK-NEXT:    mov v0.b[7], w8
-; CHECK-NEXT:    mov v0.b[8], w11
-; CHECK-NEXT:    mov v0.b[9], w10
-; CHECK-NEXT:    mov v0.b[10], w9
-; CHECK-NEXT:    mov v0.b[11], w8
-; CHECK-NEXT:    mov v0.b[12], w11
-; CHECK-NEXT:    mov v0.b[13], w10
-; CHECK-NEXT:    mov v0.b[14], w9
-; CHECK-NEXT:    mov v0.b[15], w8
+; CHECK-NEXT:    dup v0.2d, v0.d[0]
 ; CHECK-NEXT:    str q0, [x1]
 ; CHECK-NEXT:    ret
   %x = load volatile <4 x i8>, ptr %q
@@ -106,12 +99,9 @@ define void @load_v4i8_v16i8_concat_two(ptr %q0, ptr %q1, ptr %p) {
 ; CHECK-LABEL: load_v4i8_v16i8_concat_two:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldr s0, [x0]
-; CHECK-NEXT:    ldr s1, [x1]
-; CHECK-NEXT:    mov v2.16b, v0.16b
-; CHECK-NEXT:    mov v2.s[1], v1.s[0]
-; CHECK-NEXT:    mov v2.s[2], v0.s[0]
-; CHECK-NEXT:    mov v2.s[3], v1.s[0]
-; CHECK-NEXT:    str q2, [x2]
+; CHECK-NEXT:    ld1 { v0.s }[1], [x1]
+; CHECK-NEXT:    dup v0.2d, v0.d[0]
+; CHECK-NEXT:    str q0, [x2]
 ; CHECK-NEXT:    ret
   %x = load <4 x i8>, ptr %q0
   %y = load <4 x i8>, ptr %q1

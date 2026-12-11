@@ -1685,8 +1685,7 @@ GDBRemoteCommunicationServerLLGS::Handle_QListThreadsInStopReply(
   return SendOKResponse();
 }
 
-GDBRemoteCommunication::PacketResult
-GDBRemoteCommunicationServerLLGS::ResumeProcess(
+std::optional<uint8_t> GDBRemoteCommunicationServerLLGS::ResumeProcess(
     NativeProcessProtocol &process, const ResumeActionList &actions) {
   Log *log = GetLog(LLDBLog::Process | LLDBLog::Thread);
 
@@ -1695,18 +1694,18 @@ GDBRemoteCommunicationServerLLGS::ResumeProcess(
   if (!process.CanResume()) {
     LLDB_LOG(log, "process {0} cannot be resumed (state={1})", process.GetID(),
              process.GetState());
-    return SendErrorResponse(0x37);
+    return 0x37;
   }
 
   Status error = process.Resume(actions);
   if (error.Fail()) {
     LLDB_LOG(log, "process {0} failed to resume: {1}", process.GetID(), error);
-    return SendErrorResponse(GDBRemoteServerError::eErrorResume);
+    return GDBRemoteServerError::eErrorResume;
   }
 
   LLDB_LOG(log, "process {0} resumed", process.GetID());
 
-  return PacketResult::Success;
+  return std::nullopt;
 }
 
 GDBRemoteCommunication::PacketResult
@@ -1787,9 +1786,9 @@ GDBRemoteCommunicationServerLLGS::Handle_C(StringExtractorGDBRemote &packet) {
 
   // NB: this checks CanResume() twice but using a single code path for
   // resuming still seems worth it.
-  PacketResult resume_res = ResumeProcess(*m_continue_process, resume_actions);
-  if (resume_res != PacketResult::Success)
-    return resume_res;
+  if (std::optional<uint8_t> resume_error =
+          ResumeProcess(*m_continue_process, resume_actions))
+    return SendErrorResponse(*resume_error);
 
   // Don't send an "OK" packet, except in non-stop mode;
   // otherwise, the response is the stopped/exited message.
@@ -1824,9 +1823,9 @@ GDBRemoteCommunicationServerLLGS::Handle_c(StringExtractorGDBRemote &packet) {
   ResumeActionList actions(StateType::eStateRunning,
                            LLDB_INVALID_SIGNAL_NUMBER);
 
-  PacketResult resume_res = ResumeProcess(*m_continue_process, actions);
-  if (resume_res != PacketResult::Success)
-    return resume_res;
+  if (std::optional<uint8_t> resume_error =
+          ResumeProcess(*m_continue_process, actions))
+    return SendErrorResponse(*resume_error);
 
   return SendContinueSuccessResponse();
 }
@@ -2016,10 +2015,9 @@ GDBRemoteCommunicationServerLLGS::Handle_vCont(
         return SendOKResponse();
       }
     } else {
-      PacketResult resume_res =
-          ResumeProcess(*process_it->second.process_up, x.second);
-      if (resume_res != PacketResult::Success)
-        return resume_res;
+      if (std::optional<uint8_t> resume_error =
+              ResumeProcess(*process_it->second.process_up, x.second))
+        return SendErrorResponse(*resume_error);
     }
   }
 
@@ -2629,16 +2627,15 @@ GDBRemoteCommunicationServerLLGS::Handle_I(StringExtractorGDBRemote &packet) {
   return SendOKResponse();
 }
 
-GDBRemoteCommunication::PacketResult
-GDBRemoteCommunicationServerLLGS::Handle_interrupt(
-    StringExtractorGDBRemote &packet) {
+std::optional<uint8_t>
+GDBRemoteCommunicationServerLLGS::InterruptCurrentProcess() {
   Log *log = GetLog(LLDBLog::Process | LLDBLog::Thread);
 
   // Fail if we don't have a current process.
   if (!m_current_process ||
       (m_current_process->GetID() == LLDB_INVALID_PROCESS_ID)) {
     LLDB_LOG(log, "failed, no process available");
-    return SendErrorResponse(0x15);
+    return 0x15;
   }
 
   // Interrupt the process.
@@ -2646,10 +2643,19 @@ GDBRemoteCommunicationServerLLGS::Handle_interrupt(
   if (error.Fail()) {
     LLDB_LOG(log, "failed for process {0}: {1}", m_current_process->GetID(),
              error);
-    return SendErrorResponse(GDBRemoteServerError::eErrorResume);
+    return GDBRemoteServerError::eErrorResume;
   }
 
   LLDB_LOG(log, "stopped process {0}", m_current_process->GetID());
+
+  return std::nullopt;
+}
+
+GDBRemoteCommunication::PacketResult
+GDBRemoteCommunicationServerLLGS::Handle_interrupt(
+    StringExtractorGDBRemote &packet) {
+  if (std::optional<uint8_t> interrupt_error = InterruptCurrentProcess())
+    return SendErrorResponse(*interrupt_error);
 
   // No response required from stop all.
   return PacketResult::Success;
@@ -3333,9 +3339,9 @@ GDBRemoteCommunicationServerLLGS::Handle_s(StringExtractorGDBRemote &packet) {
   // All other threads stop while we're single stepping a thread.
   actions.SetDefaultThreadActionIfNeeded(eStateStopped, 0);
 
-  PacketResult resume_res = ResumeProcess(*m_continue_process, actions);
-  if (resume_res != PacketResult::Success)
-    return resume_res;
+  if (std::optional<uint8_t> resume_error =
+          ResumeProcess(*m_continue_process, actions))
+    return SendErrorResponse(*resume_error);
 
   // No response here, unless in non-stop mode.
   // Otherwise, the stop or exit will come from the resulting action.
@@ -4382,10 +4388,8 @@ GDBRemoteCommunicationServerLLGS::Handle_vCtrlC(
     return SendErrorResponse(
         Status::FromErrorString("vCtrl is only valid in non-stop mode"));
 
-  PacketResult interrupt_res = Handle_interrupt(packet);
-  // If interrupting the process failed, pass the result through.
-  if (interrupt_res != PacketResult::Success)
-    return interrupt_res;
+  if (std::optional<uint8_t> interrupt_error = InterruptCurrentProcess())
+    return SendErrorResponse(*interrupt_error);
   // Otherwise, vCtrlC should issue an OK response (normal interrupts do not).
   return SendOKResponse();
 }

@@ -15,8 +15,11 @@ function(add_mlir_interface_library name)
 
     LINK_LIBS PUBLIC
     MLIRIR
+    ${ARGN}
     )
 endfunction(add_mlir_interface_library)
 
-add_mlir_interface_library(MaskableOpInterface)
+# MaskableOpInterface.h includes MaskingOpInterface.h.
+add_mlir_interface_library(MaskableOpInterface
+  "$<COMPILE_ONLY:MLIRMaskingOpInterface>")
 add_mlir_interface_library(MaskingOpInterface)

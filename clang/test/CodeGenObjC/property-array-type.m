@@ -24,7 +24,7 @@ typedef struct _GLKMatrix4 GLKMatrix4;
 @end
 
 // CHECK: [[REF_TEMP:%.*]] = alloca %struct._GLKMatrix4, align 4
-// CHECK: [[M:%.*]] = getelementptr inbounds nuw %struct._GLKMatrix4, ptr [[REF_TEMP:%.*]], i32 0, i32 0
-// CHECK: [[ARRAYDECAY:%.*]] = getelementptr inbounds [16 x float], ptr [[M]], i64 0, i64 0
+// CHECK: [[M:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TEMP:%.*]], i64 0
+// CHECK: [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[M]], i64 0
 // CHECK: [[SIX:%.*]] = load ptr, ptr @OBJC_SELECTOR_REFERENCES
 // CHECK: call void @objc_msgSend(ptr noundef [[SEVEN:%.*]], ptr noundef [[SIX]], ptr noundef [[ARRAYDECAY]])

@@ -18,9 +18,8 @@ namespace llvm {
 class StackMapLivenessPass
     : public RequiredPassInfoMixin<StackMapLivenessPass> {
 public:
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MachineFunction,
-      MachineFunctionAnalysisManager &MachineFunctionAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();

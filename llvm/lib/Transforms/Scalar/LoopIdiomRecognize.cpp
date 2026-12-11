@@ -433,6 +433,11 @@ static Constant *getMemSetPatternValue(Value *V, const DataLayout *DL) {
   // Convert to size in bytes.
   Size /= 8;
 
+  // memset.pattern places one copy per allocation size, and requires the
+  // allocation size to equal the store size.
+  if (DL->getTypeAllocSize(V->getType()) != TypeSize::getFixed(Size))
+    return nullptr;
+
   // TODO: If CI is larger than 16-bytes, we can try slicing it in half to see
   // if the top and bottom are the same (e.g. for vectors and large integers).
   if (Size > 16)

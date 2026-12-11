@@ -8,7 +8,6 @@
 
 #include "lldb/ValueObject/ValueObjectList.h"
 
-#include "lldb/Utility/ConstString.h"
 #include "lldb/ValueObject/ValueObject.h"
 
 #include <utility>
@@ -54,12 +53,12 @@ void ValueObjectList::SetValueObjectAtIndex(size_t idx,
 }
 
 ValueObjectSP ValueObjectList::FindValueObjectByValueName(const char *name) {
-  ConstString name_const_str(name);
+  llvm::StringRef name_ref = name;
   ValueObjectSP val_obj_sp;
   collection::iterator pos, end = m_value_objects.end();
   for (pos = m_value_objects.begin(); pos != end; ++pos) {
     ValueObject *valobj = (*pos).get();
-    if (valobj && valobj->GetName() == name_const_str) {
+    if (valobj && valobj->GetName() == name_ref) {
       val_obj_sp = *pos;
       break;
     }

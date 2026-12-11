@@ -164,6 +164,26 @@ static bool checkHVXPipes(const HVXInstsT &hvxInsts, unsigned startIdx,
   return true;
 }
 
+static std::string buildHVXResourceUsageString(const CVIUnits &CVIUnits) {
+  std::string S;
+  raw_string_ostream OS(S);
+  ListSeparator Alternatives(" or ");
+  for (unsigned b = 0x1; b <= 0x8; b <<= 1) {
+    if (!(CVIUnits.Units & b))
+      continue;
+    unsigned UnitMask = b;
+    assert(CVIUnits.Lanes != 0);
+    OS << Alternatives << "(";
+    ListSeparator Resources(",");
+    for (unsigned i = 0; i != CVIUnits.Lanes; ++i) {
+      OS << Resources << HexagonHVXUnitName(UnitMask);
+      UnitMask <<= 1;
+    }
+    OS << ")";
+  }
+  return S;
+}
+
 HexagonShuffler::HexagonShuffler(MCContext &Context, bool ReportErrors,
                                  MCInstrInfo const &MCII,
                                  MCSubtargetInfo const &STI)
@@ -342,8 +362,9 @@ bool HexagonShuffler::ValidResourceUsage(HexagonPacketSummary const &Summary) {
     unsigned startIdx, usedUnits;
     startIdx = usedUnits = 0x0;
     if (!checkHVXPipes(hvxInsts, startIdx, usedUnits)) {
-      // too many pipes used to be valid
-      reportError(Twine("invalid instruction packet: slot error"));
+      reportError("invalid instruction packet: HVX resource use violation");
+      if (ReportErrors)
+        reportHVXResourceUsage();
       return false;
     }
   }
@@ -727,6 +748,22 @@ void HexagonShuffler::reportResourceUsage(HexagonPacketSummary const &Summary) {
         SM->PrintMessage(I.ID->getLoc(), SourceMgr::DK_Note,
                        "Instruction does not require a slot");
     }
+  }
+}
+
+void HexagonShuffler::reportHVXResourceUsage() const {
+  auto SM = Context.getSourceManager();
+  if (!SM)
+    return;
+  for (HexagonInstr const &I : insts()) {
+    CVIUnits Inst;
+    Inst.Units = I.CVI.getUnits();
+    Inst.Lanes = I.CVI.getLanes();
+    if (Inst.Units == 0)
+      continue; // Not an HVX instruction, or one that uses no pipes.
+    SM->PrintMessage(I.ID->getLoc(), SourceMgr::DK_Note,
+                     Twine("Instruction utilizes HVX resources: ") +
+                         buildHVXResourceUsageString(Inst));
   }
 }
 

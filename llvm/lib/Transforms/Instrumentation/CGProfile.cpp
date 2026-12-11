@@ -11,6 +11,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/LazyBlockFrequencyInfo.h"
+#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/MDBuilder.h"
@@ -102,7 +103,10 @@ void CGProfilePass::printPipeline(
 PreservedAnalyses CGProfilePass::run(Module &M, ModuleAnalysisManager &MAM) {
   FunctionAnalysisManager &FAM =
       MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-  runCGProfilePass(M, FAM, InLTO);
+  ProfileSummaryInfo &PSI = MAM.getResult<ProfileSummaryAnalysis>(M);
+  // Sample profiles key local functions by their plain name, without a file
+  // name prefix, even outside LTO.
+  runCGProfilePass(M, FAM, InLTO || PSI.hasSampleProfile());
 
   return PreservedAnalyses::all();
 }

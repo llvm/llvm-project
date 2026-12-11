@@ -1384,6 +1384,10 @@ public:
     return bridge.getSemanticsContext().FindScope(currentPosition);
   }
 
+  Fortran::lower::pft::Evaluation *getCurrentEvaluation() override final {
+    return evalPtr;
+  }
+
   fir::FirOpBuilder &getFirOpBuilder() override final {
     CHECK(builder && "builder is not set before calling getFirOpBuilder");
     return *builder;
@@ -3880,10 +3884,12 @@ private:
   /// gets reported instead of miscompiled.
   ///
   /// This uses mlir::emitWarning rather than SemanticsContext::Warn:
-  /// SemanticsContext::EmitMessages runs once, immediately after semantic
+  /// Semantics::EmitMessages runs once, immediately after semantic
   /// analysis and before lowering ever starts (see FrontendAction.cpp and
-  /// bbc.cpp), so a Warn() call made here during lowering would be buffered
-  /// into the SemanticsContext's message list and never flushed to output.
+  /// bbc.cpp), so a Warn() call made here without an explicit buffer would go
+  /// into the SemanticsContext's message list and never be flushed to output.
+  /// Use mlir::emitWarning for immediate output, or pass getLoweringMessages()
+  /// to Warn() to honor Flang's warning flags and -Werror.
   void diagnoseSkippedEvaluations(
       llvm::ArrayRef<Fortran::lower::pft::Evaluation *> skipped) {
     for (Fortran::lower::pft::Evaluation *e : skipped) {
@@ -5791,6 +5797,16 @@ private:
            attr == Fortran::common::CUDADataAttr::Device;
   }
 
+  /// Return \p val as a cuf.data_transfer operand: a fir.boxchar is converted
+  /// to a descriptor, any other value is returned unchanged.
+  static mlir::Value genCUDATransferOperand(fir::FirOpBuilder &builder,
+                                            mlir::Location loc,
+                                            mlir::Value val) {
+    if (!mlir::isa<fir::BoxCharType>(val.getType()))
+      return val;
+    return hlfir::genVariableBox(loc, builder, hlfir::Entity{val});
+  }
+
   void genCUDADataTransfer(fir::FirOpBuilder &builder, mlir::Location loc,
                            const Fortran::evaluate::Assignment &assign,
                            hlfir::Entity &lhs, hlfir::Entity &rhs,
@@ -5834,8 +5850,10 @@ private:
       return {};
     };
 
-    mlir::Value rhsVal = getRefFromValue(rhs.getBase());
-    mlir::Value lhsVal = getRefFromValue(lhs.getBase());
+    mlir::Value rhsVal =
+        genCUDATransferOperand(builder, loc, getRefFromValue(rhs.getBase()));
+    mlir::Value lhsVal =
+        genCUDATransferOperand(builder, loc, getRefFromValue(lhs.getBase()));
     // Get shape from the rhs if available otherwise get it from lhs.
     mlir::Value shape;
     if (fir::isa_ref_type(rhsVal.getType()) ||
@@ -5863,8 +5881,10 @@ private:
         } else {
           auto associate = hlfir::genAssociateExpr(
               loc, builder, rhs, rhs.getType(), ".cuf_host_tmp");
-          cuf::DataTransferOp::create(builder, loc, associate.getBase(), lhsVal,
-                                      shape, transferKindAttr,
+          mlir::Value hostTemp =
+              genCUDATransferOperand(builder, loc, associate.getBase());
+          cuf::DataTransferOp::create(builder, loc, hostTemp, lhsVal, shape,
+                                      transferKindAttr,
                                       hasManagedOrUnifedSymbols);
           hlfir::EndAssociateOp::create(builder, loc, associate);
         }
@@ -5886,7 +5906,7 @@ private:
         builder.setInsertionPoint(firstElOp);
         // Create a temp to transfer the rhs before applying the conversion.
         hlfir::Entity entity{designateOp.getMemref()};
-        auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, entity);
+        auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, entity);
         auto transferKindAttr = cuf::DataTransferKindAttr::get(
             builder.getContext(), cuf::DataTransferKind::DeviceHost);
         cuf::DataTransferOp::create(builder, loc, designateOp.getMemref(), temp,
@@ -5897,6 +5917,7 @@ private:
         hlfir::AssignOp::create(builder, loc, elOp, lhs,
                                 isWholeAllocatableAssignment,
                                 keepLhsLengthInAllocatableAssignment);
+        hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         return;
       }
       auto transferKindAttr = cuf::DataTransferKindAttr::get(
@@ -5992,9 +6013,10 @@ private:
                       hlfir::translateToExtendedValue(loc, builder, temp).first,
                       /*forced=*/true);
           }
-          cuf::DataTransferOp::create(builder, loc, addr, temp,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, addr),
+              genCUDATransferOperand(builder, loc, temp),
+              /*shape=*/mlir::Value{}, transferKindAttr);
           stmtCtx.finalizeAndPop();
           ++nbDeviceResidentObject;
         }
@@ -6153,15 +6175,17 @@ private:
         }
         if (isCUDATransfer && hasCUDAImplicitTransfer &&
             Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs)) {
-          auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, lhs);
+          auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, lhs);
           hlfir::AssignOp::create(builder, loc, rhs, temp,
                                   isWholeAllocatableAssignment,
                                   keepLhsLengthInAllocatableAssignment);
           auto transferKindAttr = cuf::DataTransferKindAttr::get(
               builder.getContext(), cuf::DataTransferKind::HostDevice);
-          cuf::DataTransferOp::create(builder, loc, temp, lhs,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, temp),
+              genCUDATransferOperand(builder, loc, lhs),
+              /*shape=*/mlir::Value{}, transferKindAttr);
+          hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         } else {
           hlfir::AssignOp::create(builder, loc, rhs, lhs,
                                   isWholeAllocatableAssignment,
@@ -6589,6 +6613,11 @@ private:
         localSymbols.popScope();
     });
 
+    // A parent may continue lowering after its nested evaluations, for example
+    // an ELSE IF condition, so restore the parent as the current evaluation.
+    Fortran::lower::pft::Evaluation *previousEval{evalPtr};
+    llvm::scope_exit restoreEval([&]() { evalPtr = previousEval; });
+
     // Generate evaluation specific code. Even nop calls should usually reach
     // here in case they start a new block or require generation of a generic
     // end-of-block branch. An alternative is to add special case code
@@ -6768,7 +6797,8 @@ private:
     }
     if (!noOpenmp && !noParallelism && absent.empty())
       return;
-    std::string assumptions = noOpenmp ? "omp_no_openmp" : "";
+    std::string assumptions =
+        noOpenmp ? Fortran::lower::omp::noOpenMPAssumption.str() : "";
     if (noParallelism) {
       if (!assumptions.empty())
         assumptions += ',';
@@ -6795,6 +6825,8 @@ private:
   /// Start translation of a function.
   void startNewFunction(Fortran::lower::pft::FunctionLikeUnit &funit) {
     assert(!builder && "expected nullptr");
+    // Specification expressions have no current executable evaluation.
+    evalPtr = nullptr;
     bridge.fctCtx().pushScope();
     bridge.cudaCleanupCtx().pushScope();
     bridge.openAccCtx().pushScope();
@@ -7640,13 +7672,21 @@ Fortran::lower::LoweringBridge::createFoldingContext() {
           getLanguageFeatures(), tempNames};
 }
 
-void Fortran::lower::LoweringBridge::lower(
-    const Fortran::parser::Program &prg,
-    const Fortran::semantics::SemanticsContext &semanticsContext) {
+mlir::LogicalResult
+Fortran::lower::LoweringBridge::lower(const Fortran::parser::Program &prg,
+                                      llvm::raw_ostream &diagnostics) {
   std::unique_ptr<Fortran::lower::pft::Program> pft =
       Fortran::lower::createPFT(prg, semanticsContext, getLoweringOptions());
   FirConverter converter{*this};
   converter.run(*pft);
+
+  auto &messages = converter.getLoweringMessages();
+  const bool warningsAreErrors = semanticsContext.warningsAreErrors();
+  messages.ResolveProvenances(semanticsContext.allCookedSources());
+  messages.Emit(diagnostics, semanticsContext.allCookedSources(),
+                /*echoSourceLines=*/true, &semanticsContext.languageFeatures(),
+                semanticsContext.maxErrors(), warningsAreErrors);
+  return mlir::failure(messages.AnyFatalError(warningsAreErrors));
 }
 
 void Fortran::lower::LoweringBridge::parseSourceFile(llvm::SourceMgr &srcMgr) {

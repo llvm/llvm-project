@@ -9893,16 +9893,18 @@ private:
   std::set<SourceName> asyncIONames_;
 };
 
-// Any data list item or SIZE= specifier of an I/O data transfer statement
-// with ASYNCHRONOUS="YES" implicitly has the ASYNCHRONOUS attribute in the
-// local scope.
+// Any variable that is a data list item or SIZE= specifier of an I/O data
+// transfer statement with ASYNCHRONOUS="YES" implicitly has the ASYNCHRONOUS
+// attribute in the local scope.
 void ConstructVisitor::HandleImpliedAsynchronousInScope(
     const parser::Block &block) {
   ExecutionPartAsyncIOSkimmer skimmer{context()};
   skimmer.Walk(block);
   for (auto name : skimmer.asyncIONames()) {
     if (Symbol * symbol{currScope().FindSymbol(name)}) {
-      if (!symbol->attrs().test(Attr::ASYNCHRONOUS)) {
+      // A named constant is not a variable and cannot be ASYNCHRONOUS.
+      if (!symbol->attrs().test(Attr::ASYNCHRONOUS) &&
+          !IsNamedConstant(symbol->GetUltimate())) {
         if (&symbol->owner() != &currScope()) {
           symbol = &*currScope()
                          .try_emplace(name, HostAssocDetails{*symbol})
@@ -11651,6 +11653,9 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
       if (SubprogramDetails *
           subp{symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
         subp->set_defaultIgnoreTKR(true);
+        // The directive names no dummy argument; note it on the subprogram.
+        context().NoteSymbolDirective(
+            *symbol, SemanticsContext::SymbolDirective::IgnoreTKR, x.source);
       }
     } else {
       for (const parser::CompilerDirective::IgnoreTKR &item : *tkr) {
@@ -11713,6 +11718,8 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
           ConvertToObjectEntity(*symbol);
           if (auto *object{symbol->detailsIf<ObjectEntityDetails>()}) {
             object->set_ignoreTKR(set);
+            context().NoteSymbolDirective(*symbol,
+                SemanticsContext::SymbolDirective::IgnoreTKR, name.source);
           } else {
             SayWithDecl(name, *symbol, "'%s' must be an object"_err_en_US);
           }

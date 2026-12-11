@@ -316,6 +316,12 @@ kernel void basic_image_readwrite_depth(read_write image2d_depth_t image_read_wr
   resf = read_imagef(image_read_write_image2d_depth, i2);
   resf = read_imagef(image_read_write_image2d_depth, sampler, f2, f);
   resf = read_imagef(image_read_write_image2d_depth, sampler, f2, f2, f2);
+#if defined(__OPENCL_CPP_VERSION__) || __OPENCL_C_VERSION__ >= CL_VERSION_2_0
+  // expected-error@-3{{no matching function for call to 'read_imagef'}}
+  // expected-error@-3{{no matching function for call to 'read_imagef'}}
+  // expected-note@-5 0+ {{candidate function not viable: no known conversion}}
+  // expected-note@-5 0+ {{candidate function not viable: no known conversion}}
+#endif
 }
 
 kernel void basic_image_readwrite_array_depth(read_write image2d_array_depth_t image_read_write_image2d_array_depth) {
@@ -332,6 +338,12 @@ kernel void basic_image_readwrite_array_depth(read_write image2d_array_depth_t i
   resf = read_imagef(image_read_write_image2d_array_depth, i4);
   resf = read_imagef(image_read_write_image2d_array_depth, sampler, f4, f);
   resf = read_imagef(image_read_write_image2d_array_depth, sampler, f4, f2, f2);
+#if defined(__OPENCL_CPP_VERSION__) || __OPENCL_C_VERSION__ >= CL_VERSION_2_0
+  // expected-error@-3{{no matching function for call to 'read_imagef'}}
+  // expected-error@-3{{no matching function for call to 'read_imagef'}}
+  // expected-note@-5 0+ {{candidate function not viable: no known conversion}}
+  // expected-note@-5 0+ {{candidate function not viable: no known conversion}}
+#endif
 }
 
 kernel void basic_image_write_readwrite_depth(read_write image2d_depth_t image_read_write_image2d_depth) {

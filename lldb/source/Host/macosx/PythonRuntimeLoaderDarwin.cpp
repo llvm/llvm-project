@@ -24,8 +24,8 @@ namespace lldb_private {
 
 namespace {
 
-// Xcode and the Command Line Tools ship Python3.framework. Toolchains and
-// python.org ship Python.framework.
+// Xcode and the Command Line Tools ship Python3.framework. Toolchains,
+// python.org and Homebrew ship Python.framework.
 constexpr llvm::StringLiteral kFrameworks[] = {
     "Python3.framework/Versions/Current/Python3",
     "Python.framework/Versions/Current/Python",
@@ -39,6 +39,14 @@ constexpr llvm::StringLiteral kLLDBRelativeDirs[] = {
     "../../../../Frameworks",
     "../../..",
     "../../../../../../AppleInternal/Library/Frameworks",
+};
+
+// Where python.org and Homebrew, on Apple silicon and on Intel, install
+// Python.framework.
+constexpr llvm::StringLiteral kAbsoluteDirs[] = {
+    "/Library/Frameworks",
+    "/opt/homebrew/Frameworks",
+    "/usr/local/Frameworks",
 };
 
 /// Checks each Python framework in \p dir until one is found and \p callback
@@ -71,9 +79,10 @@ void ForEachPythonRuntimeCandidate(
         return;
   }
 
-  // Fall back to a Python from Python.org.
-  if (TryFrameworks(callback, "/Library/Frameworks"))
-    return;
+  // Fall back to a Python from python.org or Homebrew.
+  for (llvm::StringRef dir : kAbsoluteDirs)
+    if (TryFrameworks(callback, dir))
+      return;
 
   // Finally, use a bare dlopen to load it from the dyld shared cache.
   callback("libpython3.dylib");

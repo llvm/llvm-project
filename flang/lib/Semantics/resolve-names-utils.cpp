@@ -1089,6 +1089,7 @@ Symbol *SymbolMapper::CopySymbol(const Symbol *symbol) {
           newSubp.set_isInterface(true);
           newSubp.set_isDummy(subp->isDummy());
           newSubp.set_defaultIgnoreTKR(subp->defaultIgnoreTKR());
+          scope_.context().CopySymbolDirectives(copy, *symbol);
           MapSubprogramToNewSymbols(*symbol, copy, newScope, &map_);
           return &copy;
         }

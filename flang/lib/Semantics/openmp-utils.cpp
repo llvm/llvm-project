@@ -990,6 +990,28 @@ OmpErrorArgs GetErrorDirectiveArgs(const parser::OmpErrorDirective &errDir) {
   return GetErrorDirectiveArgs(errDir.v);
 }
 
+bool IsExecutableDirective(const parser::OmpDirectiveSpecification &spec) {
+  return llvm::omp::getDirectiveCategory(spec.DirId()) ==
+      llvm::omp::Category::Executable ||
+      (spec.DirId() == llvm::omp::Directive::OMPD_error &&
+          GetErrorDirectiveArgs(spec).at ==
+              parser::OmpAtClause::ActionTime::Execution);
+}
+
+bool IsActiveNoOpenMPAssumption(
+    const parser::OmpDirectiveSpecification &spec, SemanticsContext &context) {
+  if (spec.DirId() != llvm::omp::Directive::OMPD_assume ||
+      context.langOptions().OpenMPSimd) {
+    return false;
+  }
+  const auto *clause{
+      parser::omp::FindClause(spec, llvm::omp::Clause::OMPC_no_openmp)};
+  const auto *noOpenmp{parser::Unwrap<parser::OmpClause::NoOpenmp>(clause)};
+  return noOpenmp &&
+      (!noOpenmp->v ||
+          GetLogicalArgument(noOpenmp->v, context).value_or(false));
+}
+
 static bool IsTransformableLoop(const parser::OmpDirectiveSpecification &spec) {
   return !IsFullUnroll(spec) && IsLoopTransforming(spec.DirId());
 }
@@ -3060,6 +3082,18 @@ OmpVariantMatchContext::OmpVariantMatchContext(const SemanticsContext &context,
               ? llvm::Triple()
               : context.langOptions().OMPTargetTriples.front(),
           context.targetFeatures(), constructTraits) {}
+
+void AppendDirectiveContextTraits(llvm::omp::Directive directive,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits) {
+  for (llvm::omp::TraitProperty trait :
+      llvm::omp::getConstructTraits(directive)) {
+    // TODO: Constructs that cannot be named in a construct selector, such as
+    // TASK, also belong to the construct trait set and count toward scores.
+    if (trait != llvm::omp::TraitProperty::invalid) {
+      constructTraits.push_back(trait);
+    }
+  }
+}
 
 bool OmpVariantMatchContext::matchesISATrait(llvm::StringRef rawString) const {
   // The target feature list is a comma-separated string such as

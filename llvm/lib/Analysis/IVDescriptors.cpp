@@ -120,7 +120,7 @@ static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
     // If demanded bits wasn't able to limit the bit width, we can try to use
     // value tracking instead. This can be the case, for example, if the value
     // may be negative.
-    auto NumSignBits = computeNumSignBits(Exit, DL, AC, nullptr, DT);
+    auto NumSignBits = computeNumSignBits(Exit, SimplifyQuery(DL, DT, AC));
     auto NumTypeBits = DL.getTypeSizeInBits(Exit->getType());
     MaxBitWidth = NumTypeBits - NumSignBits;
     KnownBits Bits = computeKnownBits(Exit, DL);
@@ -180,10 +180,9 @@ static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
     }
     // Add all operands to the work list if they are loop-varying values that
     // we haven't yet visited.
-    for (Value *O : cast<User>(Val)->operands())
-      if (auto *I = dyn_cast<Instruction>(O))
-        if (TheLoop->contains(I) && !Visited.count(I))
-          Worklist.push_back(I);
+    for (auto *I : make_isa_range<Instruction>(cast<User>(Val)->operands()))
+      if (TheLoop->contains(I) && !Visited.count(I))
+        Worklist.push_back(I);
   }
 }
 

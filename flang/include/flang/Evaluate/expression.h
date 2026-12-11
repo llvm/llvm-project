@@ -279,6 +279,7 @@ struct ComplexComponent
   CLASS_BOILERPLATE(ComplexComponent)
   ComplexComponent(bool isImaginary, const Expr<Operand> &x);
   ComplexComponent(bool isImaginary, Expr<Operand> &&x);
+  bool operator==(const ComplexComponent &) const;
 
   bool isImaginaryPart{true};
 };

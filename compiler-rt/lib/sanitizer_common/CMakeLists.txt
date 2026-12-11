@@ -165,6 +165,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_lzw.h
   sanitizer_mac.h
   sanitizer_malloc_mac.inc
+  sanitizer_mem_inline.h
   sanitizer_mutex.h
   sanitizer_new_handler.h
   sanitizer_new_operators.inc
