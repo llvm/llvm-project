@@ -5543,7 +5543,7 @@ define <8 x i32> @gather_trunc_i64_to_i32_index(ptr %base, <8 x i64> %ind) {
 ; X86-SKX-NEXT:    retl
   %trunc = trunc <8 x i64> %ind to <8 x i32>
   %gep = getelementptr [4 x i8], ptr %base, <8 x i32> %trunc
-  %res = call <8 x i32> @llvm.masked.gather(<8 x ptr> %gep, i32 8, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>, <8 x i32> undef)
+  %res = call <8 x i32> @llvm.masked.gather(<8 x ptr> %gep, i32 8, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>, <8 x i32> poison)
   ret <8 x i32> %res
 }
 
