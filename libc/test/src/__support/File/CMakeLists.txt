@@ -16,11 +16,12 @@ add_libc_test(
     libc.hdr.errno_macros
     libc.hdr.stdint_proxy
     libc.hdr.stdio_macros
-    libc.hdr.wchar_macros
     libc.hdr.types.off_t
     libc.hdr.types.size_t
+    libc.hdr.wchar_macros
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.optional
     libc.src.__support.CPP.scope
     libc.src.__support.File.file
     libc.src.__support.File.file_io_result

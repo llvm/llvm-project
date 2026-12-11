@@ -27,6 +27,7 @@
 #include "hdr/wchar_macros.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
@@ -101,16 +102,19 @@ FileIOResult File::write_unlocked_impl(const void *data, size_t len) {
     prev_op = FileOp::WRITE;
   }
 
-  if (bufmode == _IONBF) { // unbuffered.
-    size_t ret_val =
-        write_unlocked_nbf(static_cast<const uint8_t *>(data), len);
+  const auto *bytes = static_cast<const uint8_t *>(data);
+  switch (bufmode) {
+  case BufMode::NONE: {
+    size_t ret_val = write_unlocked_nbf(bytes, len);
     flush_unlocked();
     return ret_val;
   }
-  if (bufmode == _IOFBF) // fully buffered
-    return write_unlocked_fbf(static_cast<const uint8_t *>(data), len);
-  return write_unlocked_lbf(static_cast<const uint8_t *>(data),
-                            len); // line buffered
+  case BufMode::FULL:
+    return write_unlocked_fbf(bytes, len);
+  case BufMode::LINE:
+    return write_unlocked_lbf(bytes, len);
+  }
+  __builtin_unreachable();
 }
 
 FileIOResult File::write_unlocked_nbf(const uint8_t *data, size_t len) {
@@ -276,14 +280,16 @@ FileIOResult File::read_unlocked_impl(void *data, size_t len) {
 
   prev_op = FileOp::READ;
 
-  if (bufmode == _IONBF) { // unbuffered.
-    return read_unlocked_nbf(static_cast<uint8_t *>(data), len);
-  } else if (bufmode == _IOFBF) { // fully buffered
-    return read_unlocked_fbf(static_cast<uint8_t *>(data), len);
-  } else /*if (bufmode == _IOLBF) */ { // line buffered
+  auto *bytes = static_cast<uint8_t *>(data);
+  switch (bufmode) {
+  case BufMode::NONE:
+    return read_unlocked_nbf(bytes, len);
+  case BufMode::FULL:
+  case BufMode::LINE:
     // There is no line buffered mode for read. Use fully buffered instead.
-    return read_unlocked_fbf(static_cast<uint8_t *>(data), len);
+    return read_unlocked_fbf(bytes, len);
   }
+  __builtin_unreachable();
 }
 
 size_t File::copy_data_from_buf(uint8_t *data, size_t len) {
@@ -539,7 +545,7 @@ int File::close() {
       buf = nullptr;
       bufsize = 0;
       own_buf = false;
-      bufmode = _IONBF;
+      bufmode = BufMode::NONE;
     }
   }
 
@@ -564,23 +570,17 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
   if (buffer != nullptr && size == 0)
     return EINVAL;
 
-  switch (buffer_mode) {
-  case _IOFBF:
-  case _IOLBF:
-  case _IONBF:
-    break;
-  default:
+  cpp::optional<BufMode> parsed_mode = parse_bufmode(buffer_mode);
+  if (!parsed_mode.has_value())
     return EINVAL;
-  }
 
   // A buffer of no size cannot hold anything, so the stream is unbuffered
   // whatever mode was asked for.
-  if (size == 0)
-    buffer_mode = _IONBF;
+  BufMode new_mode = size == 0 ? BufMode::NONE : *parsed_mode;
 
-  if (buffer == nullptr && buffer_mode != _IONBF) {
-    // We exclude the case of buffer_mode == _IONBF in this branch
-    // because we don't need to allocate buffer in such a case.
+  if (buffer == nullptr && new_mode != BufMode::NONE) {
+    // We exclude the case of new_mode == BufMode::NONE in this branch
+    // because we don't need to allocate a buffer in such a case.
     if (LIBC_UNLIKELY(exceeds_max_buffer_size(size)))
       return ENOMEM;
     if (own_buf) {
@@ -601,7 +601,7 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
   } else {
     if (own_buf)
       delete buf;
-    if (buffer_mode != _IONBF) {
+    if (new_mode != BufMode::NONE) {
       buf = static_cast<uint8_t *>(buffer);
       bufsize = clamp_buffer_size(size);
     } else {
@@ -611,7 +611,7 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
     }
     own_buf = false;
   }
-  bufmode = static_cast<int8_t>(buffer_mode);
+  bufmode = new_mode;
   adjust_buf();
   return 0;
 }

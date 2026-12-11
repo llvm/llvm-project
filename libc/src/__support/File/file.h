@@ -22,7 +22,9 @@
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
 #include "src/__support/CPP/limits.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/error_or.h"
+#include "src/__support/libc_assert.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
@@ -87,6 +89,11 @@ public:
     LIBC_INLINE FileLock(FileLock &&) = delete;
   };
 
+protected:
+  // Compact 2-bit encoding of _IOFBF, _IOLBF, and _IONBF, independent of the
+  // integer values a host C library assigns to those macros.
+  enum class BufMode : uint8_t { FULL, LINE, NONE };
+
 private:
   enum class FileOp : uint8_t { NONE, READ, WRITE, SEEK };
 
@@ -124,8 +131,8 @@ private:
 
   Mutex mutex;
 
-  // Buffering mode to used to buffer.
-  int8_t bufmode;
+  // Buffering mode used to buffer the stream.
+  BufMode bufmode : 2;
 
   // Represents the previous operation that was performed.
   FileOp prev_op : 2;
@@ -165,6 +172,22 @@ protected:
   LIBC_INLINE constexpr bool owns_file() const { return own_file; }
   LIBC_INLINE constexpr uint32_t get_bufsize() const { return bufsize; }
 
+  LIBC_INLINE constexpr BufMode get_bufmode() const { return bufmode; }
+
+  LIBC_INLINE static constexpr cpp::optional<BufMode>
+  parse_bufmode(int buffer_mode) {
+    switch (buffer_mode) {
+    case _IOFBF:
+      return BufMode::FULL;
+    case _IOLBF:
+      return BufMode::LINE;
+    case _IONBF:
+      return BufMode::NONE;
+    default:
+      return cpp::nullopt;
+    }
+  }
+
 public:
   // We want this constructor to be constexpr so that global file objects
   // like stdout do not require invocation of the constructor which can
@@ -173,7 +196,9 @@ public:
   // meaningful - that is, |buffer| is nullptr if and only if |buffer_size|
   // is zero. This way, we will not have to employ the semantics of
   // the set_buffer method and allocate a buffer. Usable |buffer_size| is
-  // clamped to MAX_BUFFER_SIZE.
+  // clamped to MAX_BUFFER_SIZE, and |buffer_mode| must be one of _IOFBF,
+  // _IOLBF, or _IONBF (asserted when assertions are enabled, falling back to
+  // unbuffered otherwise).
   LIBC_INLINE constexpr File(WriteFunc *wf, ReadFunc *rf, SeekFunc *sf,
                              CloseFunc *cf, uint8_t *buffer, size_t buffer_size,
                              int buffer_mode, bool owned, FileMode mode,
@@ -184,7 +209,7 @@ public:
         prev(nullptr), next(nullptr), mbstate(), mode(mode), ungetc_buf{},
         mutex(/*timed=*/false, /*recursive=*/true,
               /*robust=*/false, /*pshared=*/false),
-        bufmode(static_cast<int8_t>(buffer_mode)), prev_op(FileOp::NONE),
+        bufmode(init_bufmode(buffer_mode)), prev_op(FileOp::NONE),
         orientation(Orientation::UNORIENTED), own_buf(owned),
         own_file(owned_file), eof(false), err(false) {
     adjust_buf();
@@ -360,6 +385,12 @@ private:
   FileIOResult read_from_platform(uint8_t *dst, size_t min_bytes,
                                   size_t max_bytes);
   size_t copy_data_from_buf(uint8_t *data, size_t len);
+
+  LIBC_INLINE static constexpr BufMode init_bufmode(int buffer_mode) {
+    cpp::optional<BufMode> parsed = parse_bufmode(buffer_mode);
+    LIBC_ASSERT(parsed.has_value() && "invalid buffer mode");
+    return parsed.value_or(BufMode::NONE);
+  }
 
   LIBC_INLINE static constexpr bool exceeds_max_buffer_size(size_t size) {
     return size > MAX_BUFFER_SIZE;

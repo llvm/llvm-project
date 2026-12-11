@@ -19,6 +19,7 @@
 #include "hdr/wchar_macros.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/scope.h"
 #include "src/__support/File/file.h"
 #include "src/__support/File/file_io_result.h"
@@ -53,6 +54,9 @@ class StringFile : public File {
   }
 
 public:
+  using File::BufMode;
+  using File::get_bufmode;
+
   explicit StringFile(char *buffer, size_t buflen, int bufmode, bool owned,
                       FileMode mode)
       : LIBC_NAMESPACE::File(&str_write, &str_read, &str_seek, &str_close,
@@ -1360,3 +1364,161 @@ TEST(LlvmLibcFileTest, SeekAndTellOffsetOverflow) {
   EXPECT_EQ(tell_res.error(), EOVERFLOW);
   EXPECT_EQ(wf.seek_calls, size_t(1));
 }
+
+namespace {
+
+class NoopFile : public File {
+  static FileIOResult noop_write(File *, const void *, size_t len) {
+    return len;
+  }
+  static FileIOResult noop_read(File *, void *, size_t) { return 0; }
+  static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
+  static int noop_close(File *) { return 0; }
+
+public:
+  using File::BufMode;
+  using File::get_bufmode;
+  using File::parse_bufmode;
+
+  constexpr NoopFile(uint8_t *buf, size_t size, int buf_mode, FileMode mode)
+      : File(&noop_write, &noop_read, &noop_seek, &noop_close, buf, size,
+             buf_mode, /*owned=*/false, mode, /*owned_file=*/false) {}
+};
+
+} // namespace
+
+TEST(LlvmLibcFileTest, BufModeParseAndConstexprInit) {
+  using BufMode = NoopFile::BufMode;
+
+  static_assert(NoopFile::parse_bufmode(_IOFBF).value() == BufMode::FULL);
+  static_assert(NoopFile::parse_bufmode(_IOLBF).value() == BufMode::LINE);
+  static_assert(NoopFile::parse_bufmode(_IONBF).value() == BufMode::NONE);
+
+  static_assert(!NoopFile::parse_bufmode(-1).has_value());
+  static_assert(!NoopFile::parse_bufmode(0x100).has_value());
+  static_assert(!NoopFile::parse_bufmode(0x101).has_value());
+  static_assert(!NoopFile::parse_bufmode(0x102).has_value());
+  static_assert(
+      !NoopFile::parse_bufmode(LIBC_NAMESPACE::cpp::numeric_limits<int>::min())
+           .has_value());
+  static_assert(
+      !NoopFile::parse_bufmode(LIBC_NAMESPACE::cpp::numeric_limits<int>::max())
+           .has_value());
+
+  static uint8_t static_buf[16] = {};
+  constexpr NoopFile CONSTEXPR_FBF(static_buf, sizeof(static_buf), _IOFBF,
+                                   FileMode::WRITE_MODE);
+  constexpr NoopFile CONSTEXPR_LBF(static_buf, sizeof(static_buf), _IOLBF,
+                                   FileMode::WRITE_MODE);
+  constexpr NoopFile CONSTEXPR_NBF(nullptr, 0, _IONBF, FileMode::WRITE_MODE);
+  static_assert(CONSTEXPR_FBF.get_bufmode() == BufMode::FULL);
+  static_assert(CONSTEXPR_LBF.get_bufmode() == BufMode::LINE);
+  static_assert(CONSTEXPR_NBF.get_bufmode() == BufMode::NONE);
+}
+
+TEST(LlvmLibcFileTest, BufModeSetBufferAndCloseTransitions) {
+  using BufMode = StringFile::BufMode;
+
+  char buf[16] = {};
+  StringFile *f = new_string_file(buf, sizeof(buf), _IOFBF, false, "w+");
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_f([&] { EXPECT_EQ(f->close(), 0); });
+
+  EXPECT_EQ(f->get_bufmode(), BufMode::FULL);
+
+  // Full buffering holds a newline until flushed.
+  ASSERT_EQ(f->write("a\n", 2).value, size_t(2));
+  EXPECT_EQ(f->get_pos(), size_t(0));
+  ASSERT_EQ(f->flush(), 0);
+  EXPECT_EQ(f->get_pos(), size_t(2));
+
+  // Invalid modes (including 8-bit/2-bit aliases) fail with EINVAL without
+  // changing the stored mode.
+  EXPECT_EQ(f->set_buffer(buf, sizeof(buf), -1), EINVAL);
+  EXPECT_EQ(f->set_buffer(buf, sizeof(buf), 0x100), EINVAL);
+  EXPECT_EQ(f->get_bufmode(), BufMode::FULL);
+
+  // Line buffering flushes on newline; unbuffered writes immediately.
+  ASSERT_EQ(f->set_buffer(buf, sizeof(buf), _IOLBF), 0);
+  EXPECT_EQ(f->get_bufmode(), BufMode::LINE);
+  ASSERT_EQ(f->write("b", 1).value, size_t(1));
+  EXPECT_EQ(f->get_pos(), size_t(2));
+  ASSERT_EQ(f->write("c\n", 2).value, size_t(2));
+  EXPECT_EQ(f->get_pos(), size_t(5));
+
+  ASSERT_EQ(f->set_buffer(nullptr, 0, _IONBF), 0);
+  EXPECT_EQ(f->get_bufmode(), BufMode::NONE);
+  ASSERT_EQ(f->write("d", 1).value, size_t(1));
+  EXPECT_EQ(f->get_pos(), size_t(6));
+
+  // Zero-sized null buffer coerces _IOFBF and _IOLBF to BufMode::NONE.
+  ASSERT_EQ(f->set_buffer(nullptr, 0, _IOFBF), 0);
+  EXPECT_EQ(f->get_bufmode(), BufMode::NONE);
+  ASSERT_EQ(f->write("e", 1).value, size_t(1));
+  EXPECT_EQ(f->get_pos(), size_t(7));
+
+  ASSERT_EQ(f->set_buffer(nullptr, 0, _IOLBF), 0);
+  EXPECT_EQ(f->get_bufmode(), BufMode::NONE);
+  ASSERT_EQ(f->write("f", 1).value, size_t(1));
+  EXPECT_EQ(f->get_pos(), size_t(8));
+
+  EXPECT_MEM_EQ(MemoryView("a\nbc\ndef", 8), MemoryView(f->get_str(), 8));
+
+  // Verify read buffering dispatch across unbuffered, line, and full modes.
+  f->reset_and_fill("0123456789abcdef", 16);
+  char ch = 0;
+  ASSERT_EQ(f->read(&ch, 1).value, size_t(1));
+  EXPECT_EQ(ch, '0');
+  EXPECT_EQ(f->get_pos(), size_t(1));
+
+  const int buffered_modes[] = {_IOLBF, _IOFBF};
+  for (int mode : buffered_modes) {
+    ASSERT_EQ(f->set_buffer(buf, sizeof(buf), mode), 0);
+    ASSERT_EQ(f->seek(0, SEEK_SET).value(), 0);
+    ASSERT_EQ(f->read(&ch, 1).value, size_t(1));
+    EXPECT_EQ(ch, '0');
+    EXPECT_EQ(f->get_pos(), sizeof(buf));
+  }
+
+  // Owned buffer closed on a non-owned File resets bufmode to BufMode::NONE.
+  NoopFile noop(nullptr, 0, _IONBF, FileMode::WRITE_MODE);
+  LIBC_NAMESPACE::cpp::scope_exit close_noop([&] { (void)noop.close(); });
+  ASSERT_EQ(noop.set_buffer(nullptr, 16, _IOFBF), 0);
+  EXPECT_EQ(noop.get_bufmode(), BufMode::FULL);
+  close_noop.release();
+  ASSERT_EQ(noop.close(), 0);
+  EXPECT_EQ(noop.get_bufmode(), BufMode::NONE);
+}
+
+#if !defined(NDEBUG) && LIBC_TEST_SUBPROCESS_TESTS
+#if defined(LIBC_FULL_BUILD) && !defined(LIBC_COPT_USE_C_ASSERT)
+#define EXPECT_ASSERT_FAILS(stmt) EXPECT_EXITS(stmt, 255)
+#else
+#define EXPECT_ASSERT_FAILS(stmt) EXPECT_DEATH(stmt, WITH_SIGNAL(-1))
+#endif
+
+TEST(LlvmLibcFileTest, InvalidConstructorBufModeAsserts) {
+  EXPECT_ASSERT_FAILS([] {
+    uint8_t buf[16] = {};
+    NoopFile f(buf, sizeof(buf), 0x100, FileMode::WRITE_MODE);
+    (void)f;
+  });
+}
+
+#undef EXPECT_ASSERT_FAILS
+#elif defined(NDEBUG)
+TEST(LlvmLibcFileTest, InvalidConstructorBufModeFallsBackToUnbuffered) {
+  static uint8_t static_buf[16] = {};
+  constexpr NoopFile F(static_buf, sizeof(static_buf), 0x100,
+                       FileMode::WRITE_MODE);
+  static_assert(F.get_bufmode() == NoopFile::BufMode::NONE);
+
+  char buf[16] = {};
+  StringFile *f = new_string_file(buf, sizeof(buf), 0x100, false, "w+");
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_f([&] { EXPECT_EQ(f->close(), 0); });
+  EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::NONE);
+  ASSERT_EQ(f->write("xy", 2).value, size_t(2));
+  EXPECT_EQ(f->get_pos(), size_t(2));
+}
+#endif
