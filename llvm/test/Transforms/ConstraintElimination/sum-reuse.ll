@@ -20,7 +20,7 @@ trap:
 cont:
   %offs.re = add i64 8, %i
   %g = icmp ult i64 %src, %offs.re
-; CHECK: ret i1 %g
+; CHECK: ret i1 false
   ret i1 %g
 }
 
@@ -43,7 +43,7 @@ cont:
   %re.pre = add i64 %a, 8
   %re = add i64 %re.pre, %b
   %g = icmp ult i64 %src, %re
-; CHECK: ret i1 %g
+; CHECK: ret i1 false
   ret i1 %g
 }
 
@@ -63,7 +63,7 @@ trap:
 cont:
   %re = sub i64 %i, 1
   %g = icmp ult i64 %src, %re
-; CHECK: ret i1 %g
+; CHECK: ret i1 false
   ret i1 %g
 }
 
@@ -84,7 +84,7 @@ trap:
 cont:
   %sum.re = add i64 %mn, %cnt
   %g = icmp sgt i64 %sum.re, 0
-; CHECK: ret i1 %g
+; CHECK: ret i1 false
   ret i1 %g
 }
 
@@ -197,4 +197,54 @@ cont:
   %g = icmp ult i64 %src, %offs.re
 ; CHECK: ret i1 %g
   ret i1 %g
+}
+
+; An all-constant chain unifies with another spelling of the same sum at the
+; same width.
+
+define i1 @same_width_constant_chains_unified() {
+; CHECK-LABEL: @same_width_constant_chains_unified(
+entry:
+  ; 127 - (-255)
+  %b1 = sub i9 127, 257
+  %t1 = icmp ugt i9 %b1, 300
+  br i1 %t1, label %cont, label %exit
+
+cont:
+  ; 128 - (-254)
+  %b2 = sub i9 128, 258
+  %g = icmp ugt i9 %b2, 200
+; CHECK: ret i1 true
+  ret i1 %g
+
+exit:
+  ret i1 false
+}
+
+; The same algebraic sum wraps to different bits at different widths, so a
+; chain must not unify with an equal-offset spelling of another width.
+
+define i1 @different_width_chains_not_unified(i8 %y) {
+; CHECK-LABEL: @different_width_chains_not_unified(
+entry:
+  ; +382 as an i8 chain: 127 - (-128) + 127, wrapping in i8 to 126.
+  %n1 = sub i8 127, 128
+  %a8 = add i8 %n1, 127
+  %t1 = icmp ugt i8 %a8, %y
+  br i1 %t1, label %cont, label %exit
+
+cont:
+  ; +382 as an i9 chain: 127 - (-255).
+  %b9 = sub i9 127, 257
+  %t2 = icmp ugt i9 %b9, 300
+  br i1 %t2, label %cont2, label %exit
+
+cont2:
+  ; %a8 holds 126, so the i9 chain's fact must not bound it.
+  %g = icmp ugt i8 %a8, 200
+; CHECK: ret i1 %g
+  ret i1 %g
+
+exit:
+  ret i1 false
 }
