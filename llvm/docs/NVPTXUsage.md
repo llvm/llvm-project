@@ -1863,15 +1863,16 @@ name. They correspond directly to the `add` PTX instruction.
 `%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
 
-`%contractable` may be true only with the `rn` rounding mode. A contractable
-'`llvm.nvvm.fadd.*`' call is subject to the same contraction rules as
-an `fadd` instruction: when the call has the `contract` fast-math flag, or the
-target allows floating-point contraction, it may be fused with another
-contractable '`llvm.nvvm.fadd.*`' or '`llvm.nvvm.fmul.*`' call, keeping the
-'`.ftz`' modifier. When `%contractable` is false the result is always rounded
+`%contractable` may be true only for the '`.ftz`' variants and with the `rn`
+rounding mode; without '`.ftz`', a contractable call would be equivalent to an
+`fadd` instruction. A contractable '`llvm.nvvm.fadd.ftz.*`' call is subject to
+the same contraction rules as an `fadd` instruction: when the call has the
+`contract` fast-math flag, or the target allows floating-point contraction, it
+may be fused with another contractable '`llvm.nvvm.fadd.ftz.*`' or
+'`llvm.nvvm.fmul.ftz.*`' call, keeping the '`.ftz`' modifier. When `%contractable` is false the result is always rounded
 on its own. Calls that omit `%contractable` are upgraded with it set to false.
-When contraction is allowed, the NVPTX backend fuses a contractable
-multiplication that feeds a contractable addition into `fma`, and emits the
+When contraction is allowed, the NVPTX backend fuses a contractable f32
+multiplication that feeds a contractable addition into `fma.ftz`, and emits the
 remaining contractable operations without a rounding modifier so that `ptxas`
 may fuse them.
 
@@ -1941,15 +1942,16 @@ intrinsic name. They correspond directly to the `mul` PTX instruction.
 `%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
 
-`%contractable` may be true only with the `rn` rounding mode. A contractable
-'`llvm.nvvm.fmul.*`' call is subject to the same contraction rules as
-an `fmul` instruction: when the call has the `contract` fast-math flag, or the
-target allows floating-point contraction, it may be fused with another
-contractable '`llvm.nvvm.fadd.*`' or '`llvm.nvvm.fmul.*`' call, keeping the
-'`.ftz`' modifier. When `%contractable` is false the result is always rounded
+`%contractable` may be true only for the '`.ftz`' variants and with the `rn`
+rounding mode; without '`.ftz`', a contractable call would be equivalent to an
+`fmul` instruction. A contractable '`llvm.nvvm.fmul.ftz.*`' call is subject to
+the same contraction rules as an `fmul` instruction: when the call has the
+`contract` fast-math flag, or the target allows floating-point contraction, it
+may be fused with another contractable '`llvm.nvvm.fadd.ftz.*`' or
+'`llvm.nvvm.fmul.ftz.*`' call, keeping the '`.ftz`' modifier. When `%contractable` is false the result is always rounded
 on its own. Calls that omit `%contractable` are upgraded with it set to false.
-When contraction is allowed, the NVPTX backend fuses a contractable
-multiplication that feeds a contractable addition into `fma`, and emits the
+When contraction is allowed, the NVPTX backend fuses a contractable f32
+multiplication that feeds a contractable addition into `fma.ftz`, and emits the
 remaining contractable operations without a rounding modifier so that `ptxas`
 may fuse them.
 

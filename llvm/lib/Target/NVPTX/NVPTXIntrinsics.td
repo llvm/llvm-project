@@ -2888,13 +2888,13 @@ def SUB_F64 : BasicFlagsNVPTXInst<(outs B64:$dst), (ins B64:$a, B64:$b),
     (ins FPRoundingMode:$rnd), "sub.${rnd}.f64",
     [(set f64:$dst, (int_nvvm_fadd f64:$a, (f64 (fneg f64:$b)), timm:$rnd, timm))]>;
 
-// Contractable fadd and fmul.
+// Contractable fadd.ftz and fmul.ftz.
 //
 // A contractable call follows the contraction rules of an fadd or fmul
 // instruction. When contraction is allowed it is printed without a rounding
 // modifier, like those instructions, so that ptxas may fuse it, and an fmul
-// with a single use that feeds an fadd is fused into fma here. Otherwise the
-// patterns above print .rn.
+// with a single use that feeds an fadd is fused into fma.ftz here. Otherwise
+// the patterns above print .rn.
 def fp_contractable : TImmLeaf<i1, [{ return Imm; }]>;
 
 class ContractableFPArith<Intrinsic intr>
@@ -2908,41 +2908,22 @@ class SingleUse<SDPatternOperator op>
   return N->hasOneUse();
 }]>;
 
-foreach ftz = ["", "_ftz"] in {
-  defvar ftz_flag = !if(!eq(ftz, ""), NoFTZ, FTZ);
-  defvar add_c = ContractableFPArith<!cast<Intrinsic>("int_nvvm_fadd" # ftz)>;
-  defvar mul_c = ContractableFPArith<!cast<Intrinsic>("int_nvvm_fmul" # ftz)>;
+defvar fadd_ftz_c = ContractableFPArith<int_nvvm_fadd_ftz>;
+defvar fmul_ftz_c = ContractableFPArith<int_nvvm_fmul_ftz>;
 
-  let AddedComplexity = 2 in {
-    def : Pat<(f32 (add_c f32:$a, f32:$b)),
-              (FADDf32 reg_or_fpimm:$a, reg_or_fpimm:$b, ftz_flag)>;
-    def : Pat<(f32 (mul_c f32:$a, f32:$b)),
-              (FMULf32 reg_or_fpimm:$a, reg_or_fpimm:$b, ftz_flag)>;
-  }
-  let AddedComplexity = 3 in
-    def : Pat<(f32 (add_c f32:$a, (fneg f32:$b))),
-              (FSUBf32 reg_or_fpimm:$a, reg_or_fpimm:$b, ftz_flag)>;
-  let AddedComplexity = 4 in
-    def : Pat<(f32 (add_c (f32 (SingleUse<mul_c> f32:$a, f32:$b)), f32:$c)),
-              (FMA_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, reg_or_fpimm:$c,
-                       ftz_flag)>;
-}
-
-defvar fadd_f64_c = ContractableFPArith<int_nvvm_fadd>;
-defvar fmul_f64_c = ContractableFPArith<int_nvvm_fmul>;
 let AddedComplexity = 2 in {
-  def : Pat<(f64 (fadd_f64_c f64:$a, f64:$b)),
-            (FADDf64 reg_or_fpimm:$a, reg_or_fpimm:$b)>;
-  def : Pat<(f64 (fmul_f64_c f64:$a, f64:$b)),
-            (FMULf64 reg_or_fpimm:$a, reg_or_fpimm:$b)>;
+  def : Pat<(f32 (fadd_ftz_c f32:$a, f32:$b)),
+            (FADDf32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
+  def : Pat<(f32 (fmul_ftz_c f32:$a, f32:$b)),
+            (FMULf32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
 }
 let AddedComplexity = 3 in
-  def : Pat<(f64 (fadd_f64_c f64:$a, (fneg f64:$b))),
-            (FSUBf64 reg_or_fpimm:$a, reg_or_fpimm:$b)>;
+  def : Pat<(f32 (fadd_ftz_c f32:$a, (fneg f32:$b))),
+            (FSUBf32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
 let AddedComplexity = 4 in
-  def : Pat<(f64 (fadd_f64_c (f64 (SingleUse<fmul_f64_c> f64:$a, f64:$b)),
-                             f64:$c)),
-            (FMA_F64 reg_or_fpimm:$a, reg_or_fpimm:$b, reg_or_fpimm:$c)>;
+  def : Pat<(f32 (fadd_ftz_c (f32 (SingleUse<fmul_ftz_c> f32:$a, f32:$b)),
+                             f32:$c)),
+            (FMA_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, reg_or_fpimm:$c, FTZ)>;
 
 // Mixed Precision
 
