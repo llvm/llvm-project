@@ -1748,8 +1748,10 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
 #      else
 #        error "Unsupported PPC64 ABI"
 #      endif
-  if (!fn || !child_stack)
-    return -EINVAL;
+  if (!fn || !child_stack) {
+    errno = EINVAL;
+    return -1;
+  }
   CHECK_EQ(0, (uptr)child_stack % 16);
 
   register int (*__fn)(void *) __asm__("r3") = fn;
@@ -1808,8 +1810,12 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
       "li 0, %9\n\t"
       "sc\n\t"
 
-      /* Return to parent */
+      /* Return to parent; the kernel sets cr0.so and leaves a positive
+         errno in r3 when the syscall fails. */
       "1:\n\t"
+      "bns+   2f\n\t"
+      "neg    3, 3\n\t"
+      "2:\n\t"
       "mr %0, 3\n\t"
       : "=r"(res), "+r"(__fn), "+r"(__cstack), "+r"(__flags), "+r"(__arg),
         "+r"(__ptidptr), "+r"(__newtls), "+r"(__ctidptr)
@@ -1817,6 +1823,10 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
         "i"(FRAME_TOC_SAVE_OFFSET)
       : "cr0", "cr1", "memory", "ctr", "xer", "r0", "r10", "r11", "r12", "r27",
         "r28", "r29");
+  if (res < 0) {
+    errno = -res;
+    return -1;
+  }
   return res;
 }
 #    elif defined(__i386__)
