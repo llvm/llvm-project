@@ -1,4 +1,5 @@
 add_libc_testsuite(libc-arpa-inet-tests)
+add_subdirectory(exhaustive)
 
 add_libc_test(
   htonl
@@ -111,4 +112,3 @@ add_libc_test(
     libc.src.arpa.inet.ntohs
 )
 
-add_subdirectory(exhaustive)
