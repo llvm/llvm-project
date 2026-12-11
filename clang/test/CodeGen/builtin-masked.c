@@ -27,7 +27,8 @@ typedef int gv8i [[gnu::vector_size(sizeof(int) * 8)]];
 // CHECK-NEXT:    [[TMP4:%.*]] = load <8 x i32>, ptr [[A_ADDR]], align 32
 // CHECK-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr [[B_ADDR]], align 32
 // CHECK-NEXT:    [[TMP6:%.*]] = call <8 x i32> @llvm.masked.urem.v8i32(<8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i1> [[TMP3]])
-// CHECK-NEXT:    ret <8 x i32> [[TMP6]]
+// CHECK-NEXT:    [[TMP7:%.*]] = freeze <8 x i32> [[TMP6]]
+// CHECK-NEXT:    ret <8 x i32> [[TMP7]]
 //
 v8u test_urem(v8b m, v8u a, v8u b) {
   return __builtin_masked_rem(m, a, b);
@@ -54,7 +55,8 @@ v8u test_urem(v8b m, v8u a, v8u b) {
 // CHECK-NEXT:    [[TMP4:%.*]] = load <8 x i32>, ptr [[A_ADDR]], align 32
 // CHECK-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr [[B_ADDR]], align 32
 // CHECK-NEXT:    [[TMP6:%.*]] = call <8 x i32> @llvm.masked.srem.v8i32(<8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i1> [[TMP3]])
-// CHECK-NEXT:    ret <8 x i32> [[TMP6]]
+// CHECK-NEXT:    [[TMP7:%.*]] = freeze <8 x i32> [[TMP6]]
+// CHECK-NEXT:    ret <8 x i32> [[TMP7]]
 //
 v8i test_srem(v8b m, v8i a, v8i b) {
   return __builtin_masked_rem(m, a, b);
@@ -81,7 +83,8 @@ v8i test_srem(v8b m, v8i a, v8i b) {
 // CHECK-NEXT:    [[TMP4:%.*]] = load <8 x i32>, ptr [[A_ADDR]], align 32
 // CHECK-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr [[B_ADDR]], align 32
 // CHECK-NEXT:    [[TMP6:%.*]] = call <8 x i32> @llvm.masked.udiv.v8i32(<8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i1> [[TMP3]])
-// CHECK-NEXT:    ret <8 x i32> [[TMP6]]
+// CHECK-NEXT:    [[TMP7:%.*]] = freeze <8 x i32> [[TMP6]]
+// CHECK-NEXT:    ret <8 x i32> [[TMP7]]
 //
 v8u test_udiv(v8b m, v8u a, v8u b) {
   return __builtin_masked_div(m, a, b);
@@ -108,7 +111,8 @@ v8u test_udiv(v8b m, v8u a, v8u b) {
 // CHECK-NEXT:    [[TMP4:%.*]] = load <8 x i32>, ptr [[A_ADDR]], align 32
 // CHECK-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr [[B_ADDR]], align 32
 // CHECK-NEXT:    [[TMP6:%.*]] = call <8 x i32> @llvm.masked.sdiv.v8i32(<8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i1> [[TMP3]])
-// CHECK-NEXT:    ret <8 x i32> [[TMP6]]
+// CHECK-NEXT:    [[TMP7:%.*]] = freeze <8 x i32> [[TMP6]]
+// CHECK-NEXT:    ret <8 x i32> [[TMP7]]
 //
 v8i test_sdiv(v8b m, v8i a, v8i b) {
   return __builtin_masked_div(m, a, b);

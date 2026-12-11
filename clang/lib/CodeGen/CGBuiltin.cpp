@@ -5091,8 +5091,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     else
       Result = Builder.CreateIntrinsic(llvm::Intrinsic::masked_urem, {RetTy},
                                        {Arg1, Arg2, Mask});
-
-    return RValue::get(Result);
+    return RValue::get(Builder.CreateFreeze(Result));
   }
   case Builtin::BI__builtin_masked_div: {
     llvm::Value *Mask = EmitScalarExpr(E->getArg(0));
@@ -5111,8 +5110,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     else
       Result = Builder.CreateIntrinsic(llvm::Intrinsic::masked_udiv, {RetTy},
                                        {Arg1, Arg2, Mask});
-
-    return RValue::get(Result);
+    return RValue::get(Builder.CreateFreeze(Result));
   }
   case Builtin::BI__builtin_masked_load:
   case Builtin::BI__builtin_masked_expand_load: {

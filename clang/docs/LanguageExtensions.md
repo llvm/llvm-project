@@ -885,9 +885,10 @@ The operands `a` and `b` must have the same integer vector type, and the mask
 must have the same number of lanes. The result has the same type as `a`.
 The element type determines whether the operation is signed or unsigned.
 
-For either builtin, behavior is undefined if an active lane has a zero divisor
-or if its signed quotient cannot be represented. Inactive result lanes are
-poison. A zero divisor or signed overflow in an inactive lane does not cause
+For both builtins, behavior is undefined if any active lane has a zero divisor
+or, for signed operands, if the quotient cannot be represented in the element
+type. Each masked-off result lane contains an unspecified value. A zero divisor
+or an unrepresentable signed quotient in a masked-off lane does not cause
 undefined behavior.
 
 Example:
