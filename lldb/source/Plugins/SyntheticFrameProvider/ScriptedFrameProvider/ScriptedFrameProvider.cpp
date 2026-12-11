@@ -146,15 +146,15 @@ ScriptedFrameProvider::GetFrameAtIndex(uint32_t idx) {
   };
 
   auto create_frame_from_script_object =
-      [this](
-          StructuredData::ObjectSP object_sp) -> llvm::Expected<StackFrameSP> {
+      [this](StructuredData::ObjectSP object_sp,
+             uint32_t index) -> llvm::Expected<StackFrameSP> {
     Status error;
     if (!object_sp || !object_sp->GetAsGeneric())
       return llvm::createStringError("invalid script object");
 
     ThreadSP thread_sp = GetThread().shared_from_this();
-    auto frame_or_error = ScriptedFrame::Create(thread_sp, nullptr, nullptr,
-                                                object_sp->GetAsGeneric());
+    auto frame_or_error = ScriptedFrame::Create(
+        thread_sp, index, nullptr, nullptr, object_sp->GetAsGeneric());
 
     if (!frame_or_error) {
       ScriptedInterface::ErrorWithMessage<bool>(
@@ -179,10 +179,13 @@ ScriptedFrameProvider::GetFrameAtIndex(uint32_t idx) {
     if (real_frame_index < m_input_frames->GetNumFrames()) {
       StackFrameSP real_frame_sp =
           m_input_frames->GetFrameAtIndex(real_frame_index);
-      synth_frame_sp =
-          (real_frame_index == idx)
-              ? real_frame_sp
-              : std::make_shared<BorrowedStackFrame>(real_frame_sp, idx);
+      // Always wrap in a BorrowedStackFrame, even when the index is
+      // unchanged. FetchFramesUpTo below unconditionally overwrites
+      // frame_sp->m_frame_list_id to tag the frame as belonging to this
+      // synthetic list; reusing real_frame_sp directly would corrupt the
+      // parent list's cached frame (still m_input_frames' object) to claim
+      // it belongs to this list instead.
+      synth_frame_sp = std::make_shared<BorrowedStackFrame>(real_frame_sp, idx);
     }
   } else if (StructuredData::Dictionary *dict = obj_sp->GetAsDictionary()) {
     // Check if it's a dictionary describing a frame.
@@ -195,7 +198,8 @@ ScriptedFrameProvider::GetFrameAtIndex(uint32_t idx) {
     synth_frame_sp = *frame_from_dict_or_err;
   } else if (obj_sp->GetAsGeneric()) {
     // It's a ScriptedFrame object.
-    auto frame_from_script_obj_or_err = create_frame_from_script_object(obj_sp);
+    auto frame_from_script_obj_or_err =
+        create_frame_from_script_object(obj_sp, idx);
     if (!frame_from_script_obj_or_err) {
       return llvm::createStringError(
           llvm::Twine("couldn't create frame from script object at index " +

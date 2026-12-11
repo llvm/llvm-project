@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import wraps
+from functools import lru_cache, wraps
 from typing import Optional
 from packaging import version
 import contextlib
@@ -13,6 +13,7 @@ import locale
 import os
 import platform
 import re
+import socket
 import sys
 import tempfile
 import subprocess
@@ -80,6 +81,8 @@ def _check_expected_version(comparison, expected, actual):
     return op_lookup[comparison](version.parse(actual), version.parse(expected))
 
 
+# xcrun can be very slow and the SDK version is stable during a test run.
+@lru_cache(maxsize=None)
 def _get_macos_sdk_version() -> str | None:
     """ Returns the current macOS SDK version or None if this system doesn't
     use a macOS SDK."""
@@ -327,6 +330,7 @@ def _decorateTest(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -351,6 +355,15 @@ def _decorateTest(
         )
         skip_for_debug_info = _match_decorator_property(
             debug_info, actual_variants.get("debug_info")
+        )
+        typesystem_clike_variant = actual_variants.get("typesystem_clike")
+        clike_typesystem_enabled = (
+            typesystem_clike_variant == "clike"
+            if typesystem_clike_variant is not None
+            else None
+        )
+        skip_for_clike_typesystem = _match_decorator_property(
+            clike_typesystem, clike_typesystem_enabled
         )
         skip_for_triple = _match_decorator_property(
             triple, lldb.selected_platform.GetTriple()
@@ -404,6 +417,7 @@ def _decorateTest(
             (compiler, skip_for_compiler, "compiler or version"),
             (archs, skip_for_arch, "architecture"),
             (debug_info, skip_for_debug_info, "debug info format"),
+            (clike_typesystem, skip_for_clike_typesystem, "TypeSystemClike"),
             (triple, skip_for_triple, "target triple"),
             (swig_version, skip_for_swig_version, "swig version"),
             (py_version, skip_for_py_version, "python version"),
@@ -439,10 +453,14 @@ def _decorateTest(
     if mode == DecorateMode.Skip:
         if debug_info:
             return _skipForVariant("debug_info", fn, bugnumber)
+        if clike_typesystem is not None:
+            return _skipForVariant("typesystem_clike", fn, bugnumber)
         return skipTestIfFn(fn, bugnumber)
     elif mode == DecorateMode.Xfail:
         if debug_info:
             return _xfailForVariant("debug_info", fn, bugnumber)
+        if clike_typesystem is not None:
+            return _xfailForVariant("typesystem_clike", fn, bugnumber)
         return expectedFailureIf(fn(), bugnumber)
     else:
         return None
@@ -465,6 +483,7 @@ def expectedFailureAll(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -484,6 +503,7 @@ def expectedFailureAll(
         archs=archs,
         triple=triple,
         debug_info=debug_info,
+        clike_typesystem=clike_typesystem,
         swig_version=swig_version,
         py_version=py_version,
         macos_version=macos_version,
@@ -510,6 +530,7 @@ def skipIf(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -529,6 +550,7 @@ def skipIf(
         archs=archs,
         triple=triple,
         debug_info=debug_info,
+        clike_typesystem=clike_typesystem,
         swig_version=swig_version,
         py_version=py_version,
         macos_version=macos_version,
@@ -778,18 +800,18 @@ def _usingLLDBServerOnWindows():
     )
 
 
-def expectedFailureWindowsAndLLDBServer(bugnumber=None):
+def expectedFailureWindowsAndLLDBServer(bugnumber=None, archs=None):
     """Mark a test as xfail on Windows when driving lldb-server."""
     if not _usingLLDBServerOnWindows():
         return lambda func: func
-    return expectedFailureOS(["windows"], bugnumber)
+    return expectedFailureOS(["windows"], bugnumber, archs=archs)
 
 
-def expectedFailureWindowsAndNoLLDBServer(bugnumber=None):
+def expectedFailureWindowsAndNoLLDBServer(bugnumber=None, archs=None):
     """Mark a test as xfail on Windows when using the in-process plugin."""
     if _usingLLDBServerOnWindows():
         return lambda func: func
-    return expectedFailureOS(["windows"], bugnumber)
+    return expectedFailureOS(["windows"], bugnumber, archs=archs)
 
 
 # TODO: This decorator does not do anything. Remove it.
@@ -1032,11 +1054,11 @@ def skipIfWindows(func=None, windows_version=None):
     return decorator
 
 
-def skipIfWindowsAndLLDBServer(func):
+def skipIfWindowsAndLLDBServer(bugnumber=None, archs=None):
     """Skip tests on Windows when driving lldb-server."""
     if not _usingLLDBServerOnWindows():
-        return func
-    return skipIfPlatform(["windows"])(func)
+        return lambda func: func
+    return skipIf(oslist=["windows"], bugnumber=bugnumber, archs=archs)
 
 
 def skipIfWindowsAndNoLLDBServer(func):
@@ -1289,6 +1311,48 @@ def requireThreadSupport(func):
     )(func)
 
 
+@lru_cache(maxsize=None)
+def _socketPermissionError() -> Optional[str]:
+    """Probe whether the host lets us open a listening socket.
+    Returns None if it does, otherwise a description of why it doesn't.
+    """
+
+    family = socket.AF_INET
+    addr = ("localhost", 0)
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.bind(addr)
+            sock.listen(1)
+    except OSError as e:
+        return f"host does not permit opening a listening socket: {e}"
+    return None
+
+
+def requireSocketPermission(func):
+    """Mark the item as requiring permission to open a listening socket."""
+    error = _socketPermissionError()
+    return unittest.skipIf(error is not None, UnsupportedReason(error or ""))(func)
+
+
+def requireClang(func):
+    """Mark the item as inherently Clang-only (Clang-specific debug info,
+    diagnostics, or command-line flags)."""
+    compiler = os.path.basename(lldbplatformutil.getCompiler())
+    return unittest.skipUnless(
+        compiler.startswith("clang"), UnsupportedReason("requires clang")
+    )(func)
+
+
+def requireMinidumpSave(func):
+    """Mark the item as requiring the ability to save a Minidump file. Which
+    is not implemented for all architectures."""
+    arch = lldbplatformutil.getArchitecture()
+    return unittest.skipUnless(
+        arch in ["aarch64", "x86_64", "arm64", "arm64e"],
+        UnsupportedReason(f"Minidump saving is not implemented for {arch}"),
+    )(func)
+
+
 def skipIfTargetDoesNotSupportSharedLibraries():
     """Skip tests that require shared library (dylib/so) support."""
     platform = lldbplatformutil.getPlatform()
@@ -1388,19 +1452,6 @@ def skipUnlessHasCallSiteInfo(func):
     return skipTestIfFn(is_compiler_clang_with_call_site_info)(func)
 
 
-def skipUnlessCompilerIsClang(func):
-    """Decorate the item to skip test unless the compiler is clang."""
-
-    def is_compiler_clang():
-        compiler_path = lldbplatformutil.getCompiler()
-        compiler = os.path.basename(compiler_path)
-        if not compiler.startswith("clang"):
-            return "Test requires clang as compiler"
-        return None
-
-    return skipTestIfFn(is_compiler_clang)(func)
-
-
 def skipUnlessMSVC(func):
     """Decorate the item to skip test unless msvc is available."""
 
@@ -1473,7 +1524,9 @@ def skipUnlessUndefinedBehaviorSanitizer(func):
                 return "No llvm-nm or nm binary."
 
             # Check that we actually see ubsan instrumentation in the binary.
-            nm_output = subprocess.check_output([nm_bin, outputf.path], text=True)
+            nm_output = subprocess.check_output(
+                [nm_bin, outputf.path], stderr=subprocess.PIPE, text=True
+            )
             if "__ubsan_handle_divrem_overflow" not in nm_output:
                 return "Division by zero instrumentation is missing"
 
@@ -1724,3 +1777,14 @@ def skipUnlessTargetIsHost(func):
         return None
 
     return skipTestIfFn(check_arch_match)(func)
+
+
+def skipIfNoFortranCompiler(func):
+    """Skip the test case if a Fortran compiler is not available."""
+
+    def check_for_fortran_compiler():
+        if not getattr(configuration, "fortran_compiler", None):
+            return "Requires Fortran compiler"
+        return None
+
+    return skipTestIfFn(check_for_fortran_compiler)(func)

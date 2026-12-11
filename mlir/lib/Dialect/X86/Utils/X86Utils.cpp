@@ -257,8 +257,10 @@ Operation *traceToVectorWriteLikeUserOperation(Value v) {
 
     // --- SCF FOR ---
     if (auto forOp = dyn_cast<scf::ForOp>(user)) {
-      unsigned idx = use.getOperandNumber();
-      if (auto *res = traceToVectorWriteLikeUserOperation(forOp.getResult(idx)))
+      OpResult loopResult = forOp.getTiedLoopResult(&use);
+      if (!loopResult)
+        continue;
+      if (auto *res = traceToVectorWriteLikeUserOperation(loopResult))
         return res;
       continue;
     }
@@ -343,9 +345,10 @@ LogicalResult shuffleBeforeWriteLikeOp(PatternRewriter &rewriter,
   Operation *resultWriteOpB = *vecB.getUsers().begin();
 
   // Decide insertion point and location
-  Operation *insertBefore = resultWriteOpA->isBeforeInBlock(resultWriteOpB)
-                                ? resultWriteOpA
-                                : resultWriteOpB;
+  Operation *rootWriteOpA = vector::getMaskingOpOrSelf(resultWriteOpA);
+  Operation *rootWriteOpB = vector::getMaskingOpOrSelf(resultWriteOpB);
+  Operation *insertBefore =
+      rootWriteOpA->isBeforeInBlock(rootWriteOpB) ? rootWriteOpA : rootWriteOpB;
 
   rewriter.setInsertionPoint(insertBefore);
   Location loc = insertBefore->getLoc();
@@ -370,9 +373,12 @@ LogicalResult shuffleBeforeWriteLikeOp(PatternRewriter &rewriter,
   auto newVecA = vector::ShapeCastOp::create(rewriter, loc, accTy, shuffledLo);
   auto newVecB = vector::ShapeCastOp::create(rewriter, loc, accTy, shuffledHi);
 
-  // Update write operands in place via the rewriter to notify it of changes.
-  resultWriteOpA->replaceUsesOfWith(vecA, newVecA);
-  resultWriteOpB->replaceUsesOfWith(vecB, newVecB);
+  rewriter.modifyOpInPlace(resultWriteOpA, [&]() {
+    resultWriteOpA->replaceUsesOfWith(vecA, newVecA);
+  });
+  rewriter.modifyOpInPlace(resultWriteOpB, [&]() {
+    resultWriteOpB->replaceUsesOfWith(vecB, newVecB);
+  });
 
   return success();
 }

@@ -69,7 +69,7 @@ struct [[clang::trivial_abi]] TrivialABI {
 void consume(int,int,int,int) noexcept;
 
 // TODO: Add support for CopyOnly params
-// CHECK: define{{.*}} void @_Z1fi8MoveOnly11MoveAndCopy10TrivialABI(i32 noundef %val, ptr nofree noundef align 4 dereferenceable(4) %[[MoParam:.+]], ptr nofree noundef align 4 dereferenceable(4) %[[McParam:.+]], i32 %[[TrivialParam:.+]]) #0 personality ptr @__gxx_personality_v0
+// CHECK: define{{.*}} void @_Z1fi8MoveOnly11MoveAndCopy10TrivialABI(i32 noundef %val, ptr nofreeobj noundef align 4 dereferenceable(4) %[[MoParam:.+]], ptr nofreeobj noundef align 4 dereferenceable(4) %[[McParam:.+]], i32 %[[TrivialParam:.+]]) #0 personality ptr @__gxx_personality_v0
 void f(int val, MoveOnly moParam, MoveAndCopy mcParam, TrivialABI trivialParam) {
   // CHECK: %[[TrivialAlloca:.+]] = alloca %struct.TrivialABI,
   // CHECK-SAME: !coro.outside.frame
@@ -89,11 +89,11 @@ void f(int val, MoveOnly moParam, MoveAndCopy mcParam, TrivialABI trivialParam) 
 
   // CHECK: call void @_ZN14suspend_always12await_resumeEv(
   // CHECK: %[[IntParam:.+]] = load i32, ptr %{{.*}}
-  // CHECK: %[[MoGep:.+]] = getelementptr inbounds nuw %struct.MoveOnly, ptr %[[MoCopy]], i32 0, i32 0
+  // CHECK: %[[MoGep:.+]] = getelementptr inbounds nuw i8, ptr %[[MoCopy]], i64 0
   // CHECK: %[[MoVal:.+]] = load i32, ptr %[[MoGep]]
-  // CHECK: %[[McGep:.+]] = getelementptr inbounds nuw %struct.MoveAndCopy, ptr %[[McCopy]], i32 0, i32 0
+  // CHECK: %[[McGep:.+]] = getelementptr inbounds nuw i8, ptr %[[McCopy]], i64 0
   // CHECK: %[[McVal:.+]] = load i32, ptr %[[McGep]]
-  // CHECK: %[[TrivialGep:.+]] = getelementptr inbounds nuw %struct.TrivialABI, ptr %[[TrivialCopy]], i32 0, i32 0
+  // CHECK: %[[TrivialGep:.+]] = getelementptr inbounds nuw i8, ptr %[[TrivialCopy]], i64 0
   // CHECK: %[[TrivialVal:.+]] = load i32, ptr %[[TrivialGep]]
   // CHECK: call void @_Z7consumeiiii(i32 noundef %[[IntParam]], i32 noundef %[[MoVal]], i32 noundef %[[McVal]], i32 noundef %[[TrivialVal]])
 
@@ -121,7 +121,7 @@ void f(int val, MoveOnly moParam, MoveAndCopy mcParam, TrivialABI trivialParam) 
   // CHECK: call void @_ZN10TrivialABID1Ev(ptr {{[^,]*}} %[[TrivialAlloca]])
 }
 
-// CHECK-LABEL: void @_Z16dependent_paramsI1A1BEvT_T0_S3_(ptr nofree noundef align 4 dereferenceable(512) %x, ptr nofree noundef align 4 dereferenceable(512) %0, ptr nofree noundef align 4 dereferenceable(512) %y)
+// CHECK-LABEL: void @_Z16dependent_paramsI1A1BEvT_T0_S3_(ptr nofreeobj noundef align 4 dereferenceable(512) %x, ptr nofreeobj noundef align 4 dereferenceable(512) %0, ptr nofreeobj noundef align 4 dereferenceable(512) %y)
 template <typename T, typename U>
 void dependent_params(T x, U, U y) {
   // CHECK: %[[x_copy:.+]] = alloca %struct.A,
@@ -235,7 +235,7 @@ void msabi(MSParm p) {
 
   consume(p.val);
   // The parameter's copy is used by the coroutine.
-  // MSABI: %[[ValPtr:.+]] = getelementptr inbounds nuw %struct.MSParm, ptr %[[ParamCopy]], i32 0, i32 0
+  // MSABI: %[[ValPtr:.+]] = getelementptr inbounds nuw i8, ptr %[[ParamCopy]], i64 0
   // MSABI: %[[Val:.+]] = load i32, ptr %[[ValPtr]]
   // MSABI: call void @"?consume@@YAXH@Z"(i32{{.*}} %[[Val]])
 

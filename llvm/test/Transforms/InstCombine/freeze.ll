@@ -103,6 +103,184 @@ define <3 x i4> @partial_undef_vec() {
   ret <3 x i4> %f
 }
 
+@gv = external global i32
+
+define { i32, i32 } @freeze_const_struct() {
+; CHECK-LABEL: define { i32, i32 } @freeze_const_struct() {
+; CHECK-NEXT:    ret { i32, i32 } { i32 1, i32 2 }
+;
+  %f = freeze { i32, i32 } { i32 1, i32 2 }
+  ret { i32, i32 } %f
+}
+
+define { i32, i32 } @freeze_const_struct_poison_member() {
+; CHECK-LABEL: define { i32, i32 } @freeze_const_struct_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze { i32, i32 } { i32 1, i32 poison }
+; CHECK-NEXT:    ret { i32, i32 } [[F]]
+;
+  %f = freeze { i32, i32 } { i32 1, i32 poison }
+  ret { i32, i32 } %f
+}
+
+define { i32, i32 } @freeze_const_struct_zeroinitializer() {
+; CHECK-LABEL: define { i32, i32 } @freeze_const_struct_zeroinitializer() {
+; CHECK-NEXT:    ret { i32, i32 } zeroinitializer
+;
+  %f = freeze { i32, i32 } zeroinitializer
+  ret { i32, i32 } %f
+}
+
+define { { i32, i32 }, i32 } @freeze_const_nested_struct() {
+; CHECK-LABEL: define { { i32, i32 }, i32 } @freeze_const_nested_struct() {
+; CHECK-NEXT:    ret { { i32, i32 }, i32 } { { i32, i32 } { i32 1, i32 2 }, i32 3 }
+;
+  %f = freeze { { i32, i32 }, i32 } { { i32, i32 } { i32 1, i32 2 }, i32 3 }
+  ret { { i32, i32 }, i32 } %f
+}
+
+define { { i32, i32 }, i32 } @freeze_const_nested_struct_poison_member() {
+; CHECK-LABEL: define { { i32, i32 }, i32 } @freeze_const_nested_struct_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze { { i32, i32 }, i32 } { { i32, i32 } { i32 1, i32 poison }, i32 3 }
+; CHECK-NEXT:    ret { { i32, i32 }, i32 } [[F]]
+;
+  %f = freeze { { i32, i32 }, i32 } { { i32, i32 } { i32 1, i32 poison }, i32 3 }
+  ret { { i32, i32 }, i32 } %f
+}
+
+; The poison is buried in an array member, so the walk has to recurse through
+; array types as well as structs.
+define { [2 x i32] } @freeze_const_struct_of_array() {
+; CHECK-LABEL: define { [2 x i32] } @freeze_const_struct_of_array() {
+; CHECK-NEXT:    ret { [2 x i32] } { [2 x i32] [i32 1, i32 2] }
+;
+  %f = freeze { [2 x i32] } { [2 x i32] [i32 1, i32 2] }
+  ret { [2 x i32] } %f
+}
+
+define { [2 x i32] } @freeze_const_struct_of_array_poison_member() {
+; CHECK-LABEL: define { [2 x i32] } @freeze_const_struct_of_array_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze { [2 x i32] } { [2 x i32] [i32 1, i32 poison] }
+; CHECK-NEXT:    ret { [2 x i32] } [[F]]
+;
+  %f = freeze { [2 x i32] } { [2 x i32] [i32 1, i32 poison] }
+  ret { [2 x i32] } %f
+}
+
+; A ConstantExpr member is handled conservatively.
+define { i64, i32 } @freeze_const_struct_constexpr_member() {
+; CHECK-LABEL: define { i64, i32 } @freeze_const_struct_constexpr_member() {
+; CHECK-NEXT:    ret { i64, i32 } { i64 ptrtoint (ptr @gv to i64), i32 3 }
+;
+  %f = freeze { i64, i32 } { i64 ptrtoint (ptr @gv to i64), i32 3 }
+  ret { i64, i32 } %f
+}
+
+; Non-integer members.
+define { float, ptr } @freeze_const_struct_float_ptr() {
+; CHECK-LABEL: define { float, ptr } @freeze_const_struct_float_ptr() {
+; CHECK-NEXT:    ret { float, ptr } { float 2.500000e+00, ptr null }
+;
+  %f = freeze { float, ptr } { float 2.5, ptr null }
+  ret { float, ptr } %f
+}
+
+define [2 x i32] @freeze_const_array() {
+; CHECK-LABEL: define [2 x i32] @freeze_const_array() {
+; CHECK-NEXT:    ret [2 x i32] [i32 1, i32 2]
+;
+  %f = freeze [2 x i32] [i32 1, i32 2]
+  ret [2 x i32] %f
+}
+
+define [2 x float] @freeze_const_array_float() {
+; CHECK-LABEL: define [2 x float] @freeze_const_array_float() {
+; CHECK-NEXT:    ret [2 x float] [float 1.000000e+00, float 2.000000e+00]
+;
+  %f = freeze [2 x float] [float 1.0, float 2.0]
+  ret [2 x float] %f
+}
+
+define [2 x i32] @freeze_const_array_poison_member() {
+; CHECK-LABEL: define [2 x i32] @freeze_const_array_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze [2 x i32] [i32 1, i32 poison]
+; CHECK-NEXT:    ret [2 x i32] [[F]]
+;
+  %f = freeze [2 x i32] [i32 1, i32 poison]
+  ret [2 x i32] %f
+}
+
+define [2 x i32] @freeze_const_array_zeroinitializer() {
+; CHECK-LABEL: define [2 x i32] @freeze_const_array_zeroinitializer() {
+; CHECK-NEXT:    ret [2 x i32] zeroinitializer
+;
+  %f = freeze [2 x i32] zeroinitializer
+  ret [2 x i32] %f
+}
+
+; Nested arrays. The inner array is wrapped in a struct because an array-of-array
+; literal starts with "[[", which FileCheck would parse as a variable.
+define [2 x { [2 x i32] }] @freeze_const_nested_array() {
+; CHECK-LABEL: define [2 x { [2 x i32] }] @freeze_const_nested_array() {
+; CHECK-NEXT:    ret [2 x { [2 x i32] }] [{ [2 x i32] } { [2 x i32] [i32 1, i32 2] }, { [2 x i32] } { [2 x i32] [i32 3, i32 4] }]
+;
+  %f = freeze [2 x { [2 x i32] }] [{ [2 x i32] } { [2 x i32] [i32 1, i32 2] }, { [2 x i32] } { [2 x i32] [i32 3, i32 4] }]
+  ret [2 x { [2 x i32] }] %f
+}
+
+define [2 x { [2 x i32] }] @freeze_const_nested_array_poison_member() {
+; CHECK-LABEL: define [2 x { [2 x i32] }] @freeze_const_nested_array_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze [2 x { [2 x i32] }] [{ [2 x i32] } { [2 x i32] [i32 1, i32 2] }, { [2 x i32] } { [2 x i32] [i32 3, i32 poison] }]
+; CHECK-NEXT:    ret [2 x { [2 x i32] }] [[F]]
+;
+  %f = freeze [2 x { [2 x i32] }] [{ [2 x i32] } { [2 x i32] [i32 1, i32 2] }, { [2 x i32] } { [2 x i32] [i32 3, i32 poison] }]
+  ret [2 x { [2 x i32] }] %f
+}
+
+; The poison is buried in a struct member, so the walk has to recurse through
+; struct types as well as arrays.
+define [2 x { i32, i32 }] @freeze_const_array_of_struct() {
+; CHECK-LABEL: define [2 x { i32, i32 }] @freeze_const_array_of_struct() {
+; CHECK-NEXT:    ret [2 x { i32, i32 }] [{ i32, i32 } { i32 1, i32 2 }, { i32, i32 } { i32 3, i32 4 }]
+;
+  %f = freeze [2 x { i32, i32 }] [{ i32, i32 } { i32 1, i32 2 }, { i32, i32 } { i32 3, i32 4 }]
+  ret [2 x { i32, i32 }] %f
+}
+
+define [2 x { i32, i32 }] @freeze_const_array_of_struct_poison_member() {
+; CHECK-LABEL: define [2 x { i32, i32 }] @freeze_const_array_of_struct_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze [2 x { i32, i32 }] [{ i32, i32 } { i32 1, i32 2 }, { i32, i32 } { i32 3, i32 poison }]
+; CHECK-NEXT:    ret [2 x { i32, i32 }] [[F]]
+;
+  %f = freeze [2 x { i32, i32 }] [{ i32, i32 } { i32 1, i32 2 }, { i32, i32 } { i32 3, i32 poison }]
+  ret [2 x { i32, i32 }] %f
+}
+
+define [2 x <2 x i32>] @freeze_const_array_of_vector_poison_member() {
+; CHECK-LABEL: define [2 x <2 x i32>] @freeze_const_array_of_vector_poison_member() {
+; CHECK-NEXT:    [[F:%.*]] = freeze [2 x <2 x i32>] [<2 x i32> <i32 1, i32 2>, <2 x i32> <i32 3, i32 poison>]
+; CHECK-NEXT:    ret [2 x <2 x i32>] [[F]]
+;
+  %f = freeze [2 x <2 x i32>] [<2 x i32> <i32 1, i32 2>, <2 x i32> <i32 3, i32 poison>]
+  ret [2 x <2 x i32>] %f
+}
+
+; A ConstantExpr member is handled conservatively.
+define [2 x i64] @freeze_const_array_constexpr_member() {
+; CHECK-LABEL: define [2 x i64] @freeze_const_array_constexpr_member() {
+; CHECK-NEXT:    ret [2 x i64] [i64 ptrtoint (ptr @gv to i64), i64 3]
+;
+  %f = freeze [2 x i64] [i64 ptrtoint (ptr @gv to i64), i64 3]
+  ret [2 x i64] %f
+}
+
+define [2 x ptr] @freeze_const_array_ptr() {
+; CHECK-LABEL: define [2 x ptr] @freeze_const_array_ptr() {
+; CHECK-NEXT:    ret [2 x ptr] [ptr null, ptr @gv]
+;
+  %f = freeze [2 x ptr] [ptr null, ptr @gv]
+  ret [2 x ptr] %f
+}
+
 ; Move the freeze forward to prevent poison from spreading.
 
 define i32 @early_freeze_test1(i32 %x, i32 %y) {
@@ -1751,6 +1929,90 @@ define i1 @freeze_other_uses_requeues_user(i32 %a, i32 %b) {
   %p  = mul i32 %fm, %fb
   %r  = icmp eq i32 %p, 0
   ret i1 %r
+}
+
+@glob = dso_local local_unnamed_addr global [4 x i32] zeroinitializer, align 4
+
+define ptr @freeze_of_gep_global_off(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_global_off(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    ret ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)
+  ret ptr %s
+}
+
+%"my_struct" = type { [4 x i32] }
+$glob2 = comdat any
+@glob2 = linkonce_odr hidden global %"my_struct" zeroinitializer, comdat, align 4
+
+define ptr @freeze_of_gep_global2_off(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_global2_off(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    ret ptr getelementptr inbounds nuw (i8, ptr @glob2, i64 4)
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob2, i64 4)
+  ret ptr %s
+}
+
+%"my_struct2" = type { [4 x i32], [4 x i32] }
+@glob3 = dso_local local_unnamed_addr global %"my_struct2" zeroinitializer, align 4
+
+; A GEP with more than two operands, but gets simplified to just two.
+define ptr @freeze_of_gep_global3_off(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_global3_off(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    ret ptr getelementptr inbounds nuw (i8, ptr @glob3, i64 20)
+;
+  %s = freeze ptr getelementptr inbounds nuw (%"my_struct2", ptr @glob3, i64 0, i32 1, i64 1)
+  ret ptr %s
+}
+
+; Negative tests for globals we cannot safely handle
+
+@glob4 = extern_weak global [4 x i32], align 4
+
+define ptr @freeze_of_gep_global4_off(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_global4_off(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @glob4, i64 4)
+; CHECK-NEXT:    ret ptr [[S]]
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob4, i64 4)
+  ret ptr %s
+}
+
+define ptr @freeze_of_gep_global_off_bad1(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_global_off_bad1(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 -1)
+; CHECK-NEXT:    ret ptr [[S]]
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 -1)
+  ret ptr %s
+}
+
+define ptr @freeze_of_gep_global_off_bad2(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_global_off_bad2(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 16)
+; CHECK-NEXT:    ret ptr [[S]]
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 16)
+  ret ptr %s
+}
+
+%"opaque_struct" = type opaque
+@opaque_glob = external global %"opaque_struct"
+
+define ptr @freeze_of_gep_opaque_global(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_opaque_global(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @opaque_glob, i64 4)
+; CHECK-NEXT:    ret ptr [[S]]
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @opaque_glob, i64 4)
+  ret ptr %s
 }
 
 !0 = !{}

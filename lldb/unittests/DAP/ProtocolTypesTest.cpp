@@ -163,11 +163,41 @@ TEST(ProtocolTypesTest, SourceBreakpoint) {
   EXPECT_EQ(source_breakpoint.mode, deserialized_source_breakpoint->mode);
 }
 
+TEST(ProtocolTypesTest, SourceBreakpointOptionalLogMessage) {
+  for (StringRef json :
+       {R"({"line": 0})", R"({"line": 0, "logMessage": ""})"}) {
+    Expected<SourceBreakpoint> source_breakpoint =
+        parse<SourceBreakpoint>(json);
+    ASSERT_THAT_EXPECTED(source_breakpoint, Succeeded());
+    EXPECT_EQ(source_breakpoint->line, 0u);
+    EXPECT_TRUE(source_breakpoint->logMessage.empty());
+  }
+
+  EXPECT_THAT_EXPECTED(
+      parse<SourceBreakpoint>(R"({"line": 0, "logMessage": null})"), Failed());
+}
+
+TEST(ProtocolTypesTest, SourceBreakpointOptionalHitCondition) {
+  for (StringRef json :
+       {R"({"line": 0})", R"({"line": 0, "hitCondition": ""})"}) {
+    Expected<SourceBreakpoint> source_breakpoint =
+        parse<SourceBreakpoint>(json);
+    ASSERT_THAT_EXPECTED(source_breakpoint, Succeeded());
+    EXPECT_EQ(source_breakpoint->line, 0u);
+    EXPECT_TRUE(source_breakpoint->hitCondition.empty());
+  }
+
+  EXPECT_THAT_EXPECTED(
+      parse<SourceBreakpoint>(R"({"line": 0, "hitCondition": null})"),
+      Failed());
+}
+
 TEST(ProtocolTypesTest, FunctionBreakpoint) {
   FunctionBreakpoint function_breakpoint;
   function_breakpoint.name = "myFunction";
   function_breakpoint.condition = "x == 0";
   function_breakpoint.hitCondition = "3";
+  function_breakpoint.modules = {String("a.out"), String("libother")};
 
   llvm::Expected<FunctionBreakpoint> deserialized_function_breakpoint =
       roundtripJSON(function_breakpoint);
@@ -178,6 +208,62 @@ TEST(ProtocolTypesTest, FunctionBreakpoint) {
             deserialized_function_breakpoint->condition);
   EXPECT_EQ(function_breakpoint.hitCondition,
             deserialized_function_breakpoint->hitCondition);
+  ASSERT_EQ(deserialized_function_breakpoint->modules.size(), 2u);
+  EXPECT_EQ(Value(function_breakpoint.modules),
+            Value(deserialized_function_breakpoint->modules));
+}
+
+TEST(ProtocolTypesTest, FunctionBreakpointModules) {
+  // No modules.
+  Expected<FunctionBreakpoint> no_modules =
+      parse<FunctionBreakpoint>(R"({"name": "main"})");
+  ASSERT_THAT_EXPECTED(no_modules, Succeeded());
+  EXPECT_TRUE(no_modules->modules.empty());
+  EXPECT_FALSE(toJSON(*no_modules).getAsObject()->get("$__lldb_modules"));
+
+  // An empty list is the same as an absent one.
+  Expected<FunctionBreakpoint> empty_modules =
+      parse<FunctionBreakpoint>(R"({"name": "main", "$__lldb_modules": []})");
+  ASSERT_THAT_EXPECTED(empty_modules, Succeeded());
+  EXPECT_TRUE(empty_modules->modules.empty());
+  EXPECT_FALSE(toJSON(*empty_modules).getAsObject()->get("$__lldb_modules"));
+
+  // The order is kept.
+  Expected<FunctionBreakpoint> with_modules = parse<FunctionBreakpoint>(
+      R"({"name": "main", "$__lldb_modules": ["a.out", "libother"]})");
+  ASSERT_THAT_EXPECTED(with_modules, Succeeded());
+  EXPECT_EQ(with_modules->modules.size(), 2u);
+  const Value expected_modules = json::Array{"a.out", "libother"};
+  EXPECT_EQ(*toJSON(*with_modules).getAsObject()->get("$__lldb_modules"),
+            expected_modules);
+
+  // The list is not nullable, like `hitCondition`, and its entries are
+  // strings.
+  for (StringRef modules : {"null", R"("a.out")", "{}", "[null]", "[1]",
+                            "[true]", "[[]]", R"([{"name": "a.out"}])"}) {
+    EXPECT_THAT_EXPECTED(
+        parse<FunctionBreakpoint>(
+            llvm::formatv(R"({{"name": "main", "$__lldb_modules": {0}})",
+                          modules)
+                .str()),
+        Failed())
+        << modules;
+  }
+}
+
+TEST(ProtocolTypesTest, FunctionBreakpointOptionalHitCondition) {
+  for (StringRef json :
+       {R"({"name": "main"})", R"({"name": "main", "hitCondition": ""})"}) {
+    Expected<FunctionBreakpoint> function_breakpoint =
+        parse<FunctionBreakpoint>(json);
+    ASSERT_THAT_EXPECTED(function_breakpoint, Succeeded());
+    EXPECT_EQ(function_breakpoint->name, "main");
+    EXPECT_TRUE(function_breakpoint->hitCondition.empty());
+  }
+
+  EXPECT_THAT_EXPECTED(
+      parse<FunctionBreakpoint>(R"({"name": "main", "hitCondition": null})"),
+      Failed());
 }
 
 TEST(ProtocolTypesTest, DataBreakpoint) {
@@ -199,6 +285,37 @@ TEST(ProtocolTypesTest, DataBreakpoint) {
             deserialized_data_breakpoint_info->condition);
   EXPECT_EQ(data_breakpoint_info.hitCondition,
             deserialized_data_breakpoint_info->hitCondition);
+}
+
+TEST(ProtocolTypesTest, DataBreakpointOptionalHitCondition) {
+  for (StringRef json :
+       {R"({"dataId": "0/4"})", R"({"dataId": "0/4", "hitCondition": ""})"}) {
+    Expected<DataBreakpoint> data_breakpoint = parse<DataBreakpoint>(json);
+    ASSERT_THAT_EXPECTED(data_breakpoint, Succeeded());
+    EXPECT_EQ(data_breakpoint->dataId, "0/4");
+    EXPECT_TRUE(data_breakpoint->hitCondition.empty());
+  }
+
+  EXPECT_THAT_EXPECTED(
+      parse<DataBreakpoint>(R"({"dataId": "0/4", "hitCondition": null})"),
+      Failed());
+}
+
+TEST(ProtocolTypesTest, InstructionBreakpointOptionalHitCondition) {
+  for (StringRef json :
+       {R"({"instructionReference": "0x1000"})",
+        R"({"instructionReference": "0x1000", "hitCondition": ""})"}) {
+    Expected<InstructionBreakpoint> instruction_breakpoint =
+        parse<InstructionBreakpoint>(json);
+    ASSERT_THAT_EXPECTED(instruction_breakpoint, Succeeded());
+    EXPECT_EQ(instruction_breakpoint->instructionReference, "0x1000");
+    EXPECT_TRUE(instruction_breakpoint->hitCondition.empty());
+  }
+
+  EXPECT_THAT_EXPECTED(
+      parse<InstructionBreakpoint>(
+          R"({"instructionReference": "0x1000", "hitCondition": null})"),
+      Failed());
 }
 
 TEST(ProtocolTypesTest, Capabilities) {
@@ -312,8 +429,7 @@ TEST(ProtocolTypesTest, Scope) {
   ASSERT_THAT_EXPECTED(deserialized_scope, llvm::Succeeded());
   EXPECT_EQ(scope.name, deserialized_scope->name);
   EXPECT_EQ(scope.presentationHint, deserialized_scope->presentationHint);
-  EXPECT_EQ(scope.variablesReference.AsUInt32(),
-            deserialized_scope->variablesReference.AsUInt32());
+  EXPECT_EQ(scope.variablesReference, deserialized_scope->variablesReference);
   EXPECT_EQ(scope.namedVariables, deserialized_scope->namedVariables);
   EXPECT_EQ(scope.indexedVariables, deserialized_scope->indexedVariables);
   EXPECT_EQ(scope.expensive, deserialized_scope->expensive);
@@ -1252,6 +1368,23 @@ TEST(ProtocolTypesTest, StackFrame) {
   ASSERT_THAT_EXPECTED(expected_frame, llvm::Succeeded());
   EXPECT_EQ(PrettyPrint(*expected_frame), PrettyPrint(frame));
 
+  frame.languageSpecificData = json::Object{{"Objective-C runtime version", 2}};
+  expected_frame = parse(R"({
+    "id": 1,
+    "name": "test",
+    "source": {
+      "name": "test.cpp",
+      "sourceReference": 23
+    },
+    "line": 10,
+    "column": 1,
+    "$__lldb_languageSpecificData": {"Objective-C runtime version": 2},
+    "presentationHint": "normal"
+  })");
+  ASSERT_THAT_EXPECTED(expected_frame, llvm::Succeeded());
+  EXPECT_EQ(PrettyPrint(*expected_frame), PrettyPrint(frame));
+  frame.languageSpecificData.reset();
+
   frame.id = 2;
   frame.canRestart = true;
   frame.source = std::nullopt;
@@ -1270,13 +1403,24 @@ TEST(ProtocolTypesTest, StackFrame) {
 
   ASSERT_THAT_EXPECTED(expected_frame, llvm::Succeeded());
   EXPECT_EQ(PrettyPrint(*expected_frame), PrettyPrint(frame));
-}
 
-TEST(ProtocolTypesTest, DAPSession) {
-  const DAPSession session{/*targetId=*/1000, /*debuggerId=*/300};
+  frame.id = 3;
+  frame.canRestart = false;
+  frame.instructionPointerReference = LLDB_INVALID_ADDRESS;
+  frame.presentationHint = StackFrame::ePresentationHintNone;
+  frame.moduleId = "2E6A5E9A-1D0C-3B2C-9C3E-8A6F0B1D2E3F";
+  frame.compileUnitId = 7;
+  frame.isOptimized = true;
+  expected_frame = parse(R"({
+    "id": 3,
+    "name": "foo",
+    "line": 0,
+    "column": 0,
+    "moduleId": "2E6A5E9A-1D0C-3B2C-9C3E-8A6F0B1D2E3F",
+    "$__lldb_compileUnitId": 7,
+    "$__lldb_isOptimized": true
+  })");
 
-  auto expected = parse<DAPSession>(R"({"targetId": 1000, "debuggerId": 300})");
-  ASSERT_THAT_EXPECTED(expected, llvm::Succeeded());
-  EXPECT_EQ(expected->debuggerId, session.debuggerId);
-  EXPECT_EQ(expected->targetId, session.targetId);
+  ASSERT_THAT_EXPECTED(expected_frame, llvm::Succeeded());
+  EXPECT_EQ(PrettyPrint(*expected_frame), PrettyPrint(frame));
 }

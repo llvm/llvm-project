@@ -19,8 +19,8 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/IR/DerivedTypes.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/TargetParser/TargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib>
 using namespace clang;
@@ -45,6 +45,8 @@ static constexpr LangASMap FakeAddrSpaceMap = {
     {LangAS::sycl_global_host, 6},
     {LangAS::sycl_local, 3},
     {LangAS::sycl_private, 0},
+    {LangAS::sycl_generic, 4},
+    {LangAS::sycl_constant, 2},
     {LangAS::ptr32_sptr, 10},
     {LangAS::ptr32_uptr, 11},
     {LangAS::ptr64, 12},
@@ -202,6 +204,20 @@ TargetInfo::TargetInfo(const llvm::Triple &T) : Triple(T) {
 
 // Out of line virtual dtor for TargetInfo.
 TargetInfo::~TargetInfo() {}
+
+size_t TargetInfo::getMaxBitIntWidth() const {
+  // Consider -fexperimental-max-bitint-width= first.
+  if (MaxBitIntWidth)
+    return std::min<size_t>(*MaxBitIntWidth, llvm::IntegerType::MAX_INT_BITS);
+
+  // FIXME: this value should be llvm::IntegerType::MAX_INT_BITS, which is
+  // maximum bit width that LLVM claims its IR can support. However, most
+  // backends currently have a bug where they only support float to int
+  // conversion (and vice versa) on types that are <= 128 bits and crash
+  // otherwise. We're setting the max supported value to 128 to be
+  // conservative.
+  return 128;
+}
 
 void TargetInfo::resetDataLayout(StringRef DL) { DataLayoutString = DL.str(); }
 
@@ -567,6 +583,14 @@ void TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
   // Check if it's CUDA device compilation; ensure layout consistency with host.
   if (Opts.CUDA && Opts.CUDAIsDevice && Aux && !HasMicrosoftRecordLayout)
     HasMicrosoftRecordLayout = Aux->getCXXABI().isMicrosoft();
+
+  // In CUDA and HIP, the host registers kernels and device variables with
+  // their device names, so the host and the device must mangle them in the
+  // same way. Device targets can map the same language address space to
+  // different numbers, e.g. AMDGPU and SPIR-V, so both sides mangle them by
+  // name.
+  if (Opts.CUDA)
+    UseAddrSpaceMapMangling = false;
 }
 
 bool TargetInfo::initFeatureMap(

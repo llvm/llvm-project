@@ -2,8 +2,6 @@
 // RUN: mlir-opt %s -wrap-emitc-func-in-class=func-name=execute -split-input-file | FileCheck %s --check-prefixes=EXECUTE
 // RUN: mlir-opt %s -wrap-emitc-func-in-class=class-name-format=Custom_{} -split-input-file | FileCheck %s --check-prefixes=CLASS-NAME-FORMAT
 
-// XFAIL: mlir-expensive-checks
-
 emitc.func @foo(%arg0 : !emitc.array<1xf32>) {
   emitc.call_opaque "bar" (%arg0) : (!emitc.array<1xf32>) -> ()
   emitc.return
@@ -222,6 +220,37 @@ module attributes { } {
 // CHECK-NEXT:       }
 // CHECK-NEXT:     }
 // CHECK-NEXT:   }
+
+// EXECUTE-NOT: operator
+// EXECUTE: execute()
+
+// CLASS-NAME-FORMAT: emitc.class @Custom_foo {
+
+// -----
+// Tests that globals become fields in the order the function first uses them.
+
+module attributes { } {
+  emitc.global static const @global_a : !emitc.array<1xi8> = dense<0>
+  emitc.global static const @global_b : !emitc.array<1xi8> = dense<1>
+  emitc.global static const @global_c : !emitc.array<1xi8> = dense<2>
+  emitc.global static const @global_d : !emitc.array<1xi8> = dense<3>
+  emitc.func @foo() {
+    %0 = emitc.get_global @global_c : !emitc.array<1xi8>
+    %1 = emitc.get_global @global_a : !emitc.array<1xi8>
+    %2 = emitc.get_global @global_d : !emitc.array<1xi8>
+    %3 = emitc.get_global @global_b : !emitc.array<1xi8>
+    %4 = emitc.get_global @global_c : !emitc.array<1xi8>
+    emitc.return
+  }
+}
+
+// CHECK:   module {
+// CHECK-NEXT:     emitc.class @fooClass {
+// CHECK-NEXT:       emitc.field @global_c : !emitc.array<1xi8> = dense<2>
+// CHECK-NEXT:       emitc.field @global_a : !emitc.array<1xi8> = dense<0>
+// CHECK-NEXT:       emitc.field @global_d : !emitc.array<1xi8> = dense<3>
+// CHECK-NEXT:       emitc.field @global_b : !emitc.array<1xi8> = dense<1>
+// CHECK-NEXT:       emitc.func @"operator()"() {
 
 // EXECUTE-NOT: operator
 // EXECUTE: execute()

@@ -53,6 +53,7 @@ module;
 #include <cuchar>
 #include <cwchar>
 #include <cwctype>
+#include <debugging>
 #include <deque>
 #include <exception>
 #include <execution>
@@ -91,6 +92,7 @@ module;
 #include <random>
 #include <ranges>
 #include <ratio>
+#include <rcu>
 #include <regex>
 #include <scoped_allocator>
 #include <semaphore>
@@ -131,9 +133,6 @@ module;
 // into thinking that libc++ provides the header.
 //
 #ifndef _WIN32
-#  if __has_include(<debugging>)
-#    error "please update the header information for <debugging> in headers_not_available in utils/libcxx/header_information.py"
-#  endif // __has_include(<debugging>)
 #  if __has_include(<generator>)
 #    error "please update the header information for <generator> in headers_not_available in utils/libcxx/header_information.py"
 #  endif // __has_include(<generator>)
@@ -146,9 +145,6 @@ module;
 #  if __has_include(<linalg>)
 #    error "please update the header information for <linalg> in headers_not_available in utils/libcxx/header_information.py"
 #  endif // __has_include(<linalg>)
-#  if __has_include(<rcu>)
-#    error "please update the header information for <rcu> in headers_not_available in utils/libcxx/header_information.py"
-#  endif // __has_include(<rcu>)
 #  if __has_include(<spanstream>)
 #    error "please update the header information for <spanstream> in headers_not_available in utils/libcxx/header_information.py"
 #  endif // __has_include(<spanstream>)

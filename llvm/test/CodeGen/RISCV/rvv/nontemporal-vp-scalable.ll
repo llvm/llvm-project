@@ -338,32 +338,28 @@ define <vscale x 1 x i8> @test_nontemporal_vp_gather_nxv1i8_P1(<vscale x 1 x ptr
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.p1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i8_P1:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.p1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i8_P1:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.p1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i8_P1:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i8> @llvm.vp.gather.nxv1i8.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <vscale x 1 x i8> %x
@@ -375,32 +371,28 @@ define <vscale x 1 x i8> @test_nontemporal_vp_gather_nxv1i8_PALL(<vscale x 1 x p
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.pall
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i8_PALL:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.pall
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i8_PALL:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.pall
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i8_PALL:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i8> @llvm.vp.gather.nxv1i8.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <vscale x 1 x i8> %x
@@ -412,32 +404,28 @@ define <vscale x 1 x i8> @test_nontemporal_vp_gather_nxv1i8_S1(<vscale x 1 x ptr
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.s1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i8_S1:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.s1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i8_S1:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.s1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i8_S1:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i8> @llvm.vp.gather.nxv1i8.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <vscale x 1 x i8> %x
@@ -449,32 +437,28 @@ define <vscale x 1 x i8> @test_nontemporal_vp_gather_nxv1i8_ALL(<vscale x 1 x pt
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i8_ALL:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i8_ALL:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i8_ALL:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i8> @llvm.vp.gather.nxv1i8.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <vscale x 1 x i8> %x
@@ -485,32 +469,28 @@ define <vscale x 1 x i8> @test_nontemporal_vp_gather_nxv1i8_DEFAULT(<vscale x 1 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i8_DEFAULT:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i8_DEFAULT:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i8_DEFAULT:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf8, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i8> @llvm.vp.gather.nxv1i8.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <vscale x 1 x i8> %x
@@ -1342,32 +1322,28 @@ define <vscale x 1 x i16> @test_nontemporal_vp_gather_nxv1i16_P1(<vscale x 1 x p
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.p1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i16_P1:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.p1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i16_P1:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.p1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i16_P1:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i16> @llvm.vp.gather.nxv1i16.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <vscale x 1 x i16> %x
@@ -1379,32 +1355,28 @@ define <vscale x 1 x i16> @test_nontemporal_vp_gather_nxv1i16_PALL(<vscale x 1 x
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.pall
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i16_PALL:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.pall
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i16_PALL:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.pall
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i16_PALL:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i16> @llvm.vp.gather.nxv1i16.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <vscale x 1 x i16> %x
@@ -1416,32 +1388,28 @@ define <vscale x 1 x i16> @test_nontemporal_vp_gather_nxv1i16_S1(<vscale x 1 x p
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.s1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i16_S1:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.s1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i16_S1:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.s1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i16_S1:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i16> @llvm.vp.gather.nxv1i16.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <vscale x 1 x i16> %x
@@ -1453,32 +1421,28 @@ define <vscale x 1 x i16> @test_nontemporal_vp_gather_nxv1i16_ALL(<vscale x 1 x 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i16_ALL:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i16_ALL:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i16_ALL:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i16> @llvm.vp.gather.nxv1i16.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <vscale x 1 x i16> %x
@@ -1489,32 +1453,28 @@ define <vscale x 1 x i16> @test_nontemporal_vp_gather_nxv1i16_DEFAULT(<vscale x 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i16_DEFAULT:
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv1i16_DEFAULT:
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i16_DEFAULT:
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 1 x i16> @llvm.vp.gather.nxv1i16.nxv1p0(<vscale x 1 x ptr> %ptrs, <vscale x 1 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <vscale x 1 x i16> %x
@@ -2346,8 +2306,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_P1(<vscale x 1 x p
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.p1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i32_P1:
@@ -2361,8 +2320,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_P1(<vscale x 1 x p
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.p1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i32_P1:
@@ -2381,8 +2339,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_PALL(<vscale x 1 x
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.pall
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i32_PALL:
@@ -2396,8 +2353,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_PALL(<vscale x 1 x
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.pall
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i32_PALL:
@@ -2416,8 +2372,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_S1(<vscale x 1 x p
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.s1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i32_S1:
@@ -2431,8 +2386,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_S1(<vscale x 1 x p
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.s1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i32_S1:
@@ -2451,8 +2405,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_ALL(<vscale x 1 x 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i32_ALL:
@@ -2466,8 +2419,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_ALL(<vscale x 1 x 
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i32_ALL:
@@ -2485,8 +2437,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_DEFAULT(<vscale x 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1i32_DEFAULT:
@@ -2500,8 +2451,7 @@ define <vscale x 1 x i32> @test_nontemporal_vp_gather_nxv1i32_DEFAULT(<vscale x 
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1i32_DEFAULT:
@@ -4334,8 +4284,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_P1(<vscale x 1 x
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.p1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1f32_P1:
@@ -4349,8 +4298,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_P1(<vscale x 1 x
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.p1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1f32_P1:
@@ -4369,8 +4317,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_PALL(<vscale x 1
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.pall
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1f32_PALL:
@@ -4384,8 +4331,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_PALL(<vscale x 1
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.pall
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1f32_PALL:
@@ -4404,8 +4350,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_S1(<vscale x 1 x
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.s1
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1f32_S1:
@@ -4419,8 +4364,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_S1(<vscale x 1 x
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.s1
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1f32_S1:
@@ -4439,8 +4383,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_ALL(<vscale x 1 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1f32_ALL:
@@ -4454,8 +4397,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_ALL(<vscale x 1 
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1f32_ALL:
@@ -4473,8 +4415,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_DEFAULT(<vscale 
 ; CHECK-RV64V:       # %bb.0:
 ; CHECK-RV64V-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64V-NEXT:    ntl.all
-; CHECK-RV64V-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64V-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64V-NEXT:    ret
 ;
 ; CHECK-RV32V-LABEL: test_nontemporal_vp_gather_nxv1f32_DEFAULT:
@@ -4488,8 +4429,7 @@ define <vscale x 1 x float> @test_nontemporal_vp_gather_nxv1f32_DEFAULT(<vscale 
 ; CHECK-RV64VC:       # %bb.0:
 ; CHECK-RV64VC-NEXT:    vsetvli zero, a0, e32, mf2, ta, ma
 ; CHECK-RV64VC-NEXT:    c.ntl.all
-; CHECK-RV64VC-NEXT:    vluxei64.v v9, (zero), v8
-; CHECK-RV64VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV64VC-NEXT:    vluxei64.v v8, (zero), v8
 ; CHECK-RV64VC-NEXT:    ret
 ;
 ; CHECK-RV32VC-LABEL: test_nontemporal_vp_gather_nxv1f32_DEFAULT:
@@ -6330,8 +6270,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_P1(<vscale x 2 x ptr
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.p1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i8_P1:
@@ -6346,8 +6285,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_P1(<vscale x 2 x ptr
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i8> @llvm.vp.gather.nxv2i8.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <vscale x 2 x i8> %x
@@ -6367,8 +6305,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_PALL(<vscale x 2 x p
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.pall
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i8_PALL:
@@ -6383,8 +6320,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_PALL(<vscale x 2 x p
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i8> @llvm.vp.gather.nxv2i8.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <vscale x 2 x i8> %x
@@ -6404,8 +6340,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_S1(<vscale x 2 x ptr
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.s1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i8_S1:
@@ -6420,8 +6355,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_S1(<vscale x 2 x ptr
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i8> @llvm.vp.gather.nxv2i8.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <vscale x 2 x i8> %x
@@ -6441,8 +6375,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_ALL(<vscale x 2 x pt
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i8_ALL:
@@ -6457,8 +6390,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_ALL(<vscale x 2 x pt
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i8> @llvm.vp.gather.nxv2i8.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <vscale x 2 x i8> %x
@@ -6477,8 +6409,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_DEFAULT(<vscale x 2 
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i8_DEFAULT:
@@ -6493,8 +6424,7 @@ define <vscale x 2 x i8> @test_nontemporal_vp_gather_nxv2i8_DEFAULT(<vscale x 2 
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e8, mf4, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i8> @llvm.vp.gather.nxv2i8.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <vscale x 2 x i8> %x
@@ -7334,8 +7264,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_P1(<vscale x 2 x p
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.p1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i16_P1:
@@ -7350,8 +7279,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_P1(<vscale x 2 x p
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i16> @llvm.vp.gather.nxv2i16.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <vscale x 2 x i16> %x
@@ -7371,8 +7299,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_PALL(<vscale x 2 x
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.pall
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i16_PALL:
@@ -7387,8 +7314,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_PALL(<vscale x 2 x
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i16> @llvm.vp.gather.nxv2i16.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <vscale x 2 x i16> %x
@@ -7408,8 +7334,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_S1(<vscale x 2 x p
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.s1
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i16_S1:
@@ -7424,8 +7349,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_S1(<vscale x 2 x p
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i16> @llvm.vp.gather.nxv2i16.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <vscale x 2 x i16> %x
@@ -7445,8 +7369,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_ALL(<vscale x 2 x 
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i16_ALL:
@@ -7461,8 +7384,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_ALL(<vscale x 2 x 
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i16> @llvm.vp.gather.nxv2i16.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <vscale x 2 x i16> %x
@@ -7481,8 +7403,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_DEFAULT(<vscale x 
 ; CHECK-RV32V:       # %bb.0:
 ; CHECK-RV32V-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32V-NEXT:    ntl.all
-; CHECK-RV32V-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32V-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32V-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32V-NEXT:    ret
 ;
 ; CHECK-RV64VC-LABEL: test_nontemporal_vp_gather_nxv2i16_DEFAULT:
@@ -7497,8 +7418,7 @@ define <vscale x 2 x i16> @test_nontemporal_vp_gather_nxv2i16_DEFAULT(<vscale x 
 ; CHECK-RV32VC:       # %bb.0:
 ; CHECK-RV32VC-NEXT:    vsetvli zero, a0, e16, mf2, ta, ma
 ; CHECK-RV32VC-NEXT:    c.ntl.all
-; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
-; CHECK-RV32VC-NEXT:    vmv1r.v v8, v9
+; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
   %x = call <vscale x 2 x i16> @llvm.vp.gather.nxv2i16.nxv2p0(<vscale x 2 x ptr> %ptrs, <vscale x 2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <vscale x 2 x i16> %x
@@ -37399,22 +37319,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_P1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB915_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB915_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -37709,22 +37629,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_P1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB915_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB915_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -38024,22 +37944,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_PALL(<vscale x 64 x i8> %val, <
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB916_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB916_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -38334,22 +38254,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_PALL(<vscale x 64 x i8> %val, <
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB916_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB916_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -38649,22 +38569,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_S1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB917_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB917_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -38959,22 +38879,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_S1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB917_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB917_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -39274,22 +39194,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_ALL(<vscale x 64 x i8> %val, <v
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB918_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB918_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -39584,22 +39504,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_ALL(<vscale x 64 x i8> %val, <v
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB918_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB918_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -39898,22 +39818,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_DEFAULT(<vscale x 64 x i8> %val
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB919_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB919_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -40208,22 +40128,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_DEFAULT(<vscale x 64 x i8> %val
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB919_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB919_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5

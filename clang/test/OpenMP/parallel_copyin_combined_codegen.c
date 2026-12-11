@@ -64,7 +64,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   ret void
 //
 // CHECK-LABEL: define {{[^@]+}}@test_omp_parallel_copyin.omp_outlined
-// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
+// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr nofreeobj noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr nofreeobj noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK-NEXT: entry:
 // CHECK-NEXT:   [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:   [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr, align 8
@@ -134,7 +134,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP20:%.*]] = load ptr, ptr [[TMP0]], align 8
 // CHECK-NEXT:   [[TMP21:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP21]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP20]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP20]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD2]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:   br label [[OMP_BODY_CONTINUE:%.*]]
 // CHECK:      omp.body.continue:
@@ -167,7 +167,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   ret void
 //
 // CHECK-LABEL: define {{[^@]+}}@test_omp_parallel_for_copyin.omp_outlined
-// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
+// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr nofreeobj noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr nofreeobj noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK-NEXT: entry:
 // CHECK-NEXT:   [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:   [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr, align 8
@@ -237,7 +237,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP20:%.*]] = load ptr, ptr [[TMP0]], align 8
 // CHECK-NEXT:   [[TMP21:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP21]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP20]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP20]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD2]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:   br label [[OMP_BODY_CONTINUE:%.*]]
 // CHECK:      omp.body.continue:
@@ -267,7 +267,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   ret void
 //
 // CHECK-LABEL: define {{[^@]+}}@test_omp_parallel_for_simd_copyin.omp_outlined
-// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
+// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr nofreeobj noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr nofreeobj noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK-NEXT: entry:
 // CHECK-NEXT:   [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:   [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr, align 8
@@ -337,7 +337,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP20:%.*]] = load ptr, ptr [[TMP0]], align 8, !llvm.access.group
 // CHECK-NEXT:   [[TMP21:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP21]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP20]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP20]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD2]], ptr [[ARRAYIDX]], align 4, !llvm.access.group
 // CHECK-NEXT:   br label [[OMP_BODY_CONTINUE:%.*]]
 // CHECK:      omp.body.continue:
@@ -376,7 +376,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   ret void
 //
 // CHECK-LABEL: define {{[^@]+}}@test_omp_parallel_sections_copyin.omp_outlined
-// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[B:%.*]], ptr noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
+// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr nofreeobj noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr nofreeobj noundef nonnull align 8 dereferenceable(8) [[B:%.*]], ptr nofreeobj noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK-NEXT: entry:
 // CHECK-NEXT:   [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:   [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr, align 8
@@ -471,7 +471,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   ret void
 //
 // CHECK-LABEL: define {{[^@]+}}@test_omp_parallel_master_copyin.omp_outlined
-// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
+// CHECK-SAME: (ptr noalias noundef [[DOTGLOBAL_TID_:%.*]], ptr noalias noundef [[DOTBOUND_TID_:%.*]], ptr nofreeobj noundef nonnull align 8 dereferenceable(8) [[A:%.*]], ptr nofreeobj noundef nonnull align 4 dereferenceable(4) [[X:%.*]]) #[[ATTR1:[0-9]+]] {
 // CHECK-NEXT: entry:
 // CHECK-NEXT:   [[DOTGLOBAL_TID__ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:   [[DOTBOUND_TID__ADDR:%.*]] = alloca ptr, align 8
@@ -517,7 +517,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP17:%.*]] = load ptr, ptr [[TMP0]], align 8
 // CHECK-NEXT:   [[TMP18:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP18]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP17]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP17]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:   br label [[FOR_INC:%.*]]
 // CHECK:      for.inc:

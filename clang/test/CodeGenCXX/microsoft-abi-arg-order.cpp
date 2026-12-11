@@ -14,17 +14,17 @@ void foo(A a, A b, A c) {
 // Order of destruction should be left to right.
 //
 // X86-LABEL: define dso_local void @"?foo@@YAXUA@@00@Z"
-// X86:          (ptr inalloca([[argmem_ty:<{ %struct.A, %struct.A, %struct.A }>]]) %0)
-// X86: %[[a:[^ ]*]] = getelementptr inbounds nuw [[argmem_ty]], ptr %0, i32 0, i32 0
-// X86: %[[b:[^ ]*]] = getelementptr inbounds nuw [[argmem_ty]], ptr %0, i32 0, i32 1
-// X86: %[[c:[^ ]*]] = getelementptr inbounds nuw [[argmem_ty]], ptr %0, i32 0, i32 2
+// X86:          (ptr inalloca([[argmem_ty:<{ %struct.A, %struct.A, %struct.A }>]]) align 4 %0)
+// X86: %[[a:[^ ]*]] = getelementptr inbounds nuw i8, ptr %0, i32 0
+// X86: %[[b:[^ ]*]] = getelementptr inbounds nuw i8, ptr %0, i32 4
+// X86: %[[c:[^ ]*]] = getelementptr inbounds nuw i8, ptr %0, i32 8
 // X86: call x86_thiscallcc void @"??1A@@QAE@XZ"(ptr {{[^,]*}} %[[a]])
 // X86: call x86_thiscallcc void @"??1A@@QAE@XZ"(ptr {{[^,]*}} %[[b]])
 // X86: call x86_thiscallcc void @"??1A@@QAE@XZ"(ptr {{[^,]*}} %[[c]])
 // X86: ret void
 
 // X64-LABEL: define dso_local void @"?foo@@YAXUA@@00@Z"
-// X64:         (ptr nofree noundef align 4 dead_on_return dereferenceable(4) %[[a:[^,]*]], ptr nofree noundef align 4 dead_on_return dereferenceable(4) %[[b:[^,]*]], ptr nofree noundef align 4 dead_on_return dereferenceable(4) %[[c:[^)]*]])
+// X64:         (ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[a:[^,]*]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[b:[^,]*]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[c:[^)]*]])
 // X64: call void @"??1A@@QEAA@XZ"(ptr {{[^,]*}} %[[a]])
 // X64: call void @"??1A@@QEAA@XZ"(ptr {{[^,]*}} %[[b]])
 // X64: call void @"??1A@@QEAA@XZ"(ptr {{[^,]*}} %[[c]])
@@ -41,13 +41,13 @@ void call_foo() {
 // X86-LABEL: define dso_local void @"?call_foo@@YAXXZ"()
 // X86: call ptr @llvm.stacksave.p0()
 // X86: %[[argmem:[^ ]*]] = alloca inalloca [[argmem_ty]]
-// X86: %[[arg3:[^ ]*]] = getelementptr inbounds nuw [[argmem_ty]], ptr %[[argmem]], i32 0, i32 2
+// X86: %[[arg3:[^ ]*]] = getelementptr inbounds nuw i8, ptr %[[argmem]], i32 8
 // X86: call x86_thiscallcc noundef ptr @"??0A@@QAE@H@Z"(ptr {{[^,]*}} %[[arg3]], i32 noundef 3)
-// X86: %[[arg2:[^ ]*]] = getelementptr inbounds nuw [[argmem_ty]], ptr %[[argmem]], i32 0, i32 1
+// X86: %[[arg2:[^ ]*]] = getelementptr inbounds nuw i8, ptr %[[argmem]], i32 4
 // X86: invoke x86_thiscallcc noundef ptr @"??0A@@QAE@H@Z"(ptr {{[^,]*}} %[[arg2]], i32 noundef 2)
-// X86: %[[arg1:[^ ]*]] = getelementptr inbounds nuw [[argmem_ty]], ptr %[[argmem]], i32 0, i32 0
+// X86: %[[arg1:[^ ]*]] = getelementptr inbounds nuw i8, ptr %[[argmem]], i32 0
 // X86: invoke x86_thiscallcc noundef ptr @"??0A@@QAE@H@Z"(ptr {{[^,]*}} %[[arg1]], i32 noundef 1)
-// X86: call void @"?foo@@YAXUA@@00@Z"(ptr inalloca([[argmem_ty]]) %[[argmem]])
+// X86: call void @"?foo@@YAXUA@@00@Z"(ptr inalloca([[argmem_ty]]) align 4 %[[argmem]])
 // X86: call void @llvm.stackrestore.p0
 // X86: ret void
 //
@@ -64,7 +64,7 @@ void call_foo() {
 // X64: invoke noundef ptr @"??0A@@QEAA@H@Z"(ptr {{[^,]*}} %[[arg2:[^,]*]], i32 noundef 2)
 // X64: invoke noundef ptr @"??0A@@QEAA@H@Z"(ptr {{[^,]*}} %[[arg1:[^,]*]], i32 noundef 1)
 // X64: call void @"?foo@@YAXUA@@00@Z"
-// X64:       (ptr nofree noundef align 4 dead_on_return dereferenceable(4) %[[arg1]], ptr nofree noundef align 4 dead_on_return dereferenceable(4) %[[arg2]], ptr nofree noundef align 4 dead_on_return dereferenceable(4) %[[arg3]])
+// X64:       (ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[arg1]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[arg2]], ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[arg3]])
 // X64: ret void
 //
 //   lpad2:

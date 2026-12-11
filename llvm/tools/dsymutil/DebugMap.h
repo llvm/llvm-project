@@ -24,10 +24,13 @@
 #include "BinaryHolder.h"
 #include "RelocationMap.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Object/MachO.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/YAMLTraits.h"
@@ -50,27 +53,29 @@ namespace dsymutil {
 class DebugMapObject;
 class DebugMapObjectFilter;
 
-class DebugMapFilter {
-  using ObjectContainer = std::vector<std::unique_ptr<DebugMapObjectFilter>>;
+template <typename T> class DebugMapFilterBase {
+  using ObjectContainer = std::vector<std::unique_ptr<T>>;
 
 public:
-  virtual ~DebugMapFilter() = default;
-  using const_iterator = ObjectContainer::const_iterator;
-
-  iterator_range<const_iterator> objects() const {
-    return make_range(begin(), end());
-  }
+  using const_iterator = typename ObjectContainer::const_iterator;
 
   const_iterator begin() const { return Objects.begin(); }
 
   const_iterator end() const { return Objects.end(); }
 
+  iterator_range<const_iterator> objects() const {
+    return make_range(begin(), end());
+  }
+
 protected:
-  std::vector<std::unique_ptr<DebugMapObjectFilter>> Objects;
+  ObjectContainer Objects;
+};
+
+class DebugMapFilter : public DebugMapFilterBase<DebugMapObjectFilter> {
+public:
+  virtual ~DebugMapFilter() = default;
 
 private:
-  friend class DebugMap;
-
   /// For YAML IO support.
   ///@{
   friend yaml::MappingTraits<std::unique_ptr<DebugMapFilter>>;
@@ -108,18 +113,10 @@ public:
 ///             DIE.discardSubtree();
 ///     }
 /// }
-class DebugMap : public DebugMapFilter {
+class DebugMap : public DebugMapFilterBase<DebugMapObject> {
   Triple BinaryTriple;
   std::string BinaryPath;
   std::vector<uint8_t> BinaryUUID;
-  using ObjectContainer = std::vector<std::unique_ptr<DebugMapObject>>;
-
-  ObjectContainer &getObjects() {
-    return reinterpret_cast<ObjectContainer &>(Objects);
-  }
-  const ObjectContainer &getObjects() const {
-    return reinterpret_cast<const ObjectContainer &>(Objects);
-  }
 
   /// For YAML IO support.
   ///@{
@@ -132,16 +129,6 @@ class DebugMap : public DebugMapFilter {
 public:
   DebugMap(const Triple &BinaryTriple, StringRef BinaryPath,
            ArrayRef<uint8_t> BinaryUUID = ArrayRef<uint8_t>());
-
-  using const_iterator = ObjectContainer::const_iterator;
-
-  iterator_range<const_iterator> objects() const {
-    return make_range(begin(), end());
-  }
-
-  const_iterator begin() const { return getObjects().begin(); }
-
-  const_iterator end() const { return getObjects().end(); }
 
   unsigned getNumberOfObjects() const { return Objects.size(); }
 
@@ -206,15 +193,23 @@ public:
   using YAMLSymbolMapping = std::pair<std::string, SymbolMapping>;
   using DebugMapEntry = StringMapEntry<SymbolMapping>;
 
-  /// Adds a symbol mapping to this DebugMapObject.
-  /// \returns false if the symbol was already registered. The request
-  /// is discarded in this case.
+  /// Adds a symbol mapping to this DebugMapObject. Symbols with the same name
+  /// are kept if they have different object addresses, like the static
+  /// symbols of a library. A symbol that was already added is ignored.
+  /// \returns false if the symbol is ignored but has a different binary
+  /// address than the one that was already added.
   bool addSymbol(StringRef SymName, std::optional<uint64_t> ObjectAddress,
                  uint64_t LinkedAddress, uint32_t Size);
 
-  /// Lookup a symbol mapping.
+  /// Lookup a symbol mapping. If multiple symbols have this name, this is
+  /// the first one that was added.
   /// \returns null if the symbol isn't found.
   const DebugMapEntry *lookupSymbol(StringRef SymbolName) const;
+
+  /// Lookup a symbol mapping by name and object file address.
+  /// \returns null if the symbol isn't found.
+  const DebugMapEntry *lookupSymbol(StringRef SymbolName,
+                                    uint64_t ObjectAddress) const;
 
   /// Lookup an object file address.
   /// \returns null if the address isn't found.
@@ -226,8 +221,9 @@ public:
 
   uint8_t getType() const { return Type; }
 
-  iterator_range<StringMap<SymbolMapping>::const_iterator> symbols() const {
-    return make_range(Symbols.begin(), Symbols.end());
+  auto symbols() const {
+    return concat<const DebugMapEntry>(
+        Symbols, make_pointee_range(make_second_range(Homonyms)));
   }
 
   bool empty() const { return Symbols.empty(); }
@@ -261,6 +257,10 @@ private:
 
   sys::TimePoint<std::chrono::seconds> Timestamp;
   StringMap<struct SymbolMapping> Symbols;
+  /// Additional symbols with the same name as one in Symbols, keyed by name
+  /// and object address. Kept in insertion order for deterministic output.
+  MapVector<std::pair<StringRef, uint64_t>, DebugMapEntry *> Homonyms;
+  BumpPtrAllocator HomonymAllocator;
   DenseMap<uint64_t, DebugMapEntry *> AddressToMapping;
   uint8_t Type;
 

@@ -175,15 +175,15 @@ static spirv::ScalarType getIndexType(MLIRContext *ctx,
 // SPIR-V dialect. Keeping it local till the use case arises.
 static std::optional<int64_t>
 getTypeNumBytes(const SPIRVConversionOptions &options, Type type) {
-  if (isa<spirv::ScalarType>(type)) {
-    auto bitWidth = type.getIntOrFloatBitWidth();
+  if (auto scalarType = dyn_cast<spirv::ScalarType>(type)) {
+    auto bitWidth = scalarType.getBitWidth();
     // According to the SPIR-V spec:
     // "There is no physical size or bit pattern defined for values with boolean
     // type. If they are stored (in conjunction with OpVariable), they can only
     // be used with logical addressing operations, not physical, and only with
     // non-externally visible shader Storage Classes: Workgroup, CrossWorkgroup,
     // Private, Function, Input, and Output."
-    if (bitWidth == 1)
+    if (bitWidth < 8)
       return std::nullopt;
     return bitWidth / 8;
   }
@@ -261,21 +261,33 @@ getTypeNumBytes(const SPIRVConversionOptions &options, Type type) {
   return std::nullopt;
 }
 
-/// Converts a scalar `type` to a suitable type under the given `targetEnv`.
-static Type
-convertScalarType(const spirv::TargetEnv &targetEnv,
-                  const SPIRVConversionOptions &options, spirv::ScalarType type,
-                  std::optional<spirv::StorageClass> storageClass = {}) {
+/// Returns whether the target environment supports a scalar type.
+static bool
+isScalarTypeSupported(const spirv::TargetEnv &targetEnv, spirv::ScalarType type,
+                      std::optional<spirv::StorageClass> storageClass = {}) {
   // Get extension and capability requirements for the given type.
   SmallVector<ArrayRef<spirv::Extension>, 1> extensions;
   SmallVector<ArrayRef<spirv::Capability>, 2> capabilities;
   type.getExtensions(extensions, storageClass);
   type.getCapabilities(capabilities, storageClass);
 
-  // If all requirements are met, then we can accept this type as-is.
-  if (succeeded(checkCapabilityRequirements(type, targetEnv, capabilities)) &&
-      succeeded(checkExtensionRequirements(type, targetEnv, extensions)))
+  return succeeded(
+             checkCapabilityRequirements(type, targetEnv, capabilities)) &&
+         succeeded(checkExtensionRequirements(type, targetEnv, extensions));
+}
+
+/// Converts a scalar `type` to a suitable type under the given `targetEnv`.
+static Type
+convertScalarType(const spirv::TargetEnv &targetEnv,
+                  const SPIRVConversionOptions &options, spirv::ScalarType type,
+                  std::optional<spirv::StorageClass> storageClass = {}) {
+  if (isScalarTypeSupported(targetEnv, type, storageClass))
     return type;
+
+  // These formats need explicit encoding or packing to emulate. Widening them
+  // to a 32-bit scalar would change their representation.
+  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType, MXI8Type>(type))
+    return nullptr;
 
   // Otherwise we need to adjust the type, which really means adjusting the
   // bitwidth given this is a scalar type.
@@ -682,9 +694,10 @@ static Type convertMemrefType(const spirv::TargetEnv &targetEnv,
     }
 
     // Note that we currently only support lowering to single element texels
-    // e.g. R32f.
+    // e.g. R32f. Microscaling types have no corresponding image format.
     auto elementType = type.getElementType();
-    if (!isa<spirv::ScalarType>(elementType)) {
+    if (!isa<spirv::ScalarType>(elementType) ||
+        spirv::containsMicroscalingType(elementType)) {
       LLVM_DEBUG(llvm::dbgs() << type << " illegal: cannot lower memref of "
                               << elementType << " to a  SPIR-V Image\n");
       return nullptr;
@@ -868,9 +881,7 @@ static spirv::GlobalVariableOp getBuiltinVariable(Block &body,
   // Look through all global variables in the given `body` block and check if
   // there is a spirv.GlobalVariable that has the same `builtin` attribute.
   for (auto varOp : body.getOps<spirv::GlobalVariableOp>()) {
-    if (auto builtinAttr = varOp->getAttrOfType<StringAttr>(
-            spirv::SPIRVDialect::getAttributeName(
-                spirv::Decoration::BuiltIn))) {
+    if (StringAttr builtinAttr = varOp.getBuiltInAttr()) {
       auto varBuiltIn = spirv::symbolizeBuiltIn(builtinAttr.getValue());
       if (varBuiltIn == builtin) {
         return varOp;
@@ -1023,12 +1034,16 @@ struct FuncOpConversion final : OpConversionPattern<func::FuncOp> {
                                  resultType ? TypeRange(resultType)
                                             : TypeRange()));
 
-    // Copy over all attributes other than the function name and type.
-    for (NamedAttribute namedAttr : funcOp->getAttrs()) {
-      if (namedAttr.getName() != funcOp.getFunctionTypeAttrName() &&
-          namedAttr.getName() != SymbolTable::getSymbolAttrName())
-        newFuncOp->setAttr(namedAttr.getName(), namedAttr.getValue());
-    }
+    newFuncOp.setArgAttrsAttr(funcOp.getArgAttrsAttr());
+    newFuncOp.setResAttrsAttr(funcOp.getResAttrsAttr());
+    cast<SymbolOpInterface>(newFuncOp.getOperation())
+        .setVisibility(
+            cast<SymbolOpInterface>(funcOp.getOperation()).getVisibility());
+
+    // Copy over the discardable attributes.
+    for (NamedAttribute namedAttr :
+         funcOp->getDiscardableAttrDictionary().getValue())
+      newFuncOp->setDiscardableAttr(namedAttr.getName(), namedAttr.getValue());
 
     rewriter.inlineRegionBefore(funcOp.getBody(), newFuncOp.getBody(),
                                 newFuncOp.end());
@@ -1101,8 +1116,9 @@ struct FuncOpVectorUnroll final : OpRewritePattern<func::FuncOp> {
       auto origVecType = dyn_cast<VectorType>(origType);
       if (!origVecType) {
         // We need a placeholder for the old argument that will be erased later.
-        Value result = arith::ConstantOp::create(
-            rewriter, loc, origType, rewriter.getZeroAttr(origType));
+        auto castOp = UnrealizedConversionCastOp::create(
+            rewriter, loc, origType, ValueRange());
+        Value result = castOp.getResult(0);
         rewriter.replaceAllUsesWith(newFuncOp.getArgument(origInputNo), result);
         tmpOps.insert({result.getDefiningOp(), newInputNo});
         oneToNTypeMapping.addInputs(origInputNo, origType);
@@ -1114,8 +1130,9 @@ struct FuncOpVectorUnroll final : OpRewritePattern<func::FuncOp> {
       auto targetShape = getTargetShape(origVecType);
       if (!targetShape) {
         // We need a placeholder for the old argument that will be erased later.
-        Value result = arith::ConstantOp::create(
-            rewriter, loc, origType, rewriter.getZeroAttr(origType));
+        auto castOp = UnrealizedConversionCastOp::create(
+            rewriter, loc, origType, ValueRange());
+        Value result = castOp.getResult(0);
         rewriter.replaceAllUsesWith(newFuncOp.getArgument(origInputNo), result);
         tmpOps.insert({result.getDefiningOp(), newInputNo});
         oneToNTypeMapping.addInputs(origInputNo, origType);
@@ -1289,11 +1306,13 @@ static void addNoWrapDecorations(Operation *op,
                                  spirv::LinearizedIndexNoWrapFlags flags,
                                  OpBuilder &builder) {
   if (flags.noSignedWrap)
-    op->setAttr(spirv::getDecorationString(spirv::Decoration::NoSignedWrap),
-                builder.getUnitAttr());
+    op->setDiscardableAttr(
+        spirv::getDecorationString(spirv::Decoration::NoSignedWrap),
+        builder.getUnitAttr());
   if (flags.noUnsignedWrap)
-    op->setAttr(spirv::getDecorationString(spirv::Decoration::NoUnsignedWrap),
-                builder.getUnitAttr());
+    op->setDiscardableAttr(
+        spirv::getDecorationString(spirv::Decoration::NoUnsignedWrap),
+        builder.getUnitAttr());
 }
 
 static std::optional<uint64_t> getMaxLinearizedIndex(ArrayRef<int64_t> shape,
@@ -1314,6 +1333,52 @@ static std::optional<uint64_t> getMaxLinearizedIndex(ArrayRef<int64_t> shape,
     maxLinearIndex = *nextMaxLinearIndex;
   }
   return maxLinearIndex;
+}
+
+static spirv::ArrayType getStorageBufferArrayType(Value basePtr) {
+  auto pointerType = dyn_cast<spirv::PointerType>(basePtr.getType());
+  if (!pointerType ||
+      pointerType.getStorageClass() != spirv::StorageClass::StorageBuffer)
+    return {};
+
+  Type pointeeType = pointerType.getPointeeType();
+  if (auto structType = dyn_cast<spirv::StructType>(pointeeType)) {
+    if (structType.getNumElements() != 1)
+      return {};
+    pointeeType = structType.getElementType(0);
+  }
+  return dyn_cast<spirv::ArrayType>(pointeeType);
+}
+
+static bool shouldEmitInBoundsAccessChain(MemRefType baseType, Value basePtr,
+                                          ArrayRef<int64_t> strides,
+                                          int64_t offset,
+                                          uint64_t accessElementCount) {
+  std::optional<uint64_t> maxSourceElementIndex =
+      getMaxLinearizedIndex(baseType.getShape(), strides, offset);
+  spirv::ArrayType storageArrayType = getStorageBufferArrayType(basePtr);
+  if (!maxSourceElementIndex || !storageArrayType)
+    return false;
+
+  // Source indices and storage element counts use the same units only when
+  // each source element maps to one SPIR-V array element. An i16 or a narrower
+  // memref source may be stored using a wider SPIR-V array element than that
+  // of the source. Keep a plain access chain so later bitwidth emulation can
+  // adjust the final index in storage-element units.
+  if (baseType.getElementType() != storageArrayType.getElementType())
+    return false;
+
+  uint64_t storageElementCount = storageArrayType.getNumElements();
+  if (accessElementCount == 0 || accessElementCount > storageElementCount)
+    return false;
+
+  // `InBoundsAccessChain` requires the computed pointer to stay within the
+  // SPIR-V base object. Dynamic index validity is assumed from the source
+  // operation/caller contract; for vector accesses, `accessElementCount` only
+  // rejects widths that cannot fit in the fixed StorageBuffer object at all.
+  // The static proof here is that the memref layout's linear index space maps
+  // into that same object.
+  return *maxSourceElementIndex < storageElementCount;
 }
 
 } // namespace
@@ -1431,7 +1496,8 @@ Value mlir::spirv::linearizeIndex(ValueRange indices, ArrayRef<int64_t> strides,
 Value mlir::spirv::getVulkanElementPtr(const SPIRVTypeConverter &typeConverter,
                                        MemRefType baseType, Value basePtr,
                                        ValueRange indices, Location loc,
-                                       OpBuilder &builder) {
+                                       OpBuilder &builder,
+                                       uint64_t accessElementCount) {
   // Get base and offset of the MemRefType and verify they are static.
 
   int64_t offset;
@@ -1462,7 +1528,19 @@ Value mlir::spirv::getVulkanElementPtr(const SPIRVTypeConverter &typeConverter,
   // Interface memrefs are wrapped in a struct: index to its first elem.
   if (isa<spirv::StructType>(pointeeType))
     linearizedIndices.insert(linearizedIndices.begin(), zero);
+  if (shouldEmitInBoundsAccessChain(baseType, basePtr, strides, offset,
+                                    accessElementCount))
+    return spirv::InBoundsAccessChainOp::create(builder, loc, basePtr,
+                                                linearizedIndices);
   return spirv::AccessChainOp::create(builder, loc, basePtr, linearizedIndices);
+}
+
+Value mlir::spirv::getVulkanElementPtr(const SPIRVTypeConverter &typeConverter,
+                                       MemRefType baseType, Value basePtr,
+                                       ValueRange indices, Location loc,
+                                       OpBuilder &builder) {
+  return getVulkanElementPtr(typeConverter, baseType, basePtr, indices, loc,
+                             builder, /*accessElementCount=*/1);
 }
 
 Value mlir::spirv::getOpenCLElementPtr(const SPIRVTypeConverter &typeConverter,
@@ -1506,7 +1584,8 @@ Value mlir::spirv::getOpenCLElementPtr(const SPIRVTypeConverter &typeConverter,
 Value mlir::spirv::getElementPtr(const SPIRVTypeConverter &typeConverter,
                                  MemRefType baseType, Value basePtr,
                                  ValueRange indices, Location loc,
-                                 OpBuilder &builder) {
+                                 OpBuilder &builder,
+                                 uint64_t accessElementCount) {
 
   if (typeConverter.allows(spirv::Capability::Kernel)) {
     return getOpenCLElementPtr(typeConverter, baseType, basePtr, indices, loc,
@@ -1514,7 +1593,15 @@ Value mlir::spirv::getElementPtr(const SPIRVTypeConverter &typeConverter,
   }
 
   return getVulkanElementPtr(typeConverter, baseType, basePtr, indices, loc,
-                             builder);
+                             builder, accessElementCount);
+}
+
+Value mlir::spirv::getElementPtr(const SPIRVTypeConverter &typeConverter,
+                                 MemRefType baseType, Value basePtr,
+                                 ValueRange indices, Location loc,
+                                 OpBuilder &builder) {
+  return getElementPtr(typeConverter, baseType, basePtr, indices, loc, builder,
+                       /*accessElementCount=*/1);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1660,11 +1747,20 @@ SPIRVTypeConverter::SPIRVTypeConverter(spirv::TargetEnvAttr targetAttr,
   });
 
   addConversion([this](FloatType floatType) -> std::optional<Type> {
+    if (floatType.getWidth() == 8) {
+      if (auto scalarType = dyn_cast<spirv::ScalarType>(floatType);
+          scalarType && isScalarTypeSupported(this->targetEnv, scalarType))
+        return floatType;
+      return convert8BitFloatType(this->options, floatType);
+    }
     if (auto scalarType = dyn_cast<spirv::ScalarType>(floatType))
       return convertScalarType(this->targetEnv, this->options, scalarType);
-    if (floatType.getWidth() == 8)
-      return convert8BitFloatType(this->options, floatType);
     return Type();
+  });
+
+  addConversion([this](MXI8Type type) {
+    return convertScalarType(this->targetEnv, this->options,
+                             cast<spirv::ScalarType>(type));
   });
 
   addConversion([this](ComplexType complexType) {
@@ -1777,8 +1873,24 @@ bool SPIRVConversionTarget::isLegalOp(Operation *op) {
 
   // Special treatment for global variables, whose type requirements are
   // conveyed by type attributes.
-  if (auto globalVar = dyn_cast<spirv::GlobalVariableOp>(op))
+  if (auto globalVar = dyn_cast<spirv::GlobalVariableOp>(op)) {
     valueTypes.push_back(globalVar.getType());
+
+    // Data type requirements depend on the variable storage class.
+    if (std::optional<Type> dataType = globalVar.getDataType()) {
+      auto spirvDataType = cast<spirv::SPIRVType>(*dataType);
+      SmallVector<ArrayRef<spirv::Extension>, 4> exts;
+      spirvDataType.getExtensions(exts, globalVar.storageClass());
+      if (failed(
+              checkExtensionRequirements(op->getName(), this->targetEnv, exts)))
+        return false;
+      SmallVector<ArrayRef<spirv::Capability>, 8> caps;
+      spirvDataType.getCapabilities(caps, globalVar.storageClass());
+      if (failed(checkCapabilityRequirements(op->getName(), this->targetEnv,
+                                             caps)))
+        return false;
+    }
+  }
 
   // Make sure the op's operands/results use types that are allowed by the
   // target environment.

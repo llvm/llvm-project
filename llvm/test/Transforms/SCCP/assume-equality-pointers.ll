@@ -132,6 +132,66 @@ define ptr @assume_pointers_equality_maybe_different_provenance_5(ptr %x) {
   ret ptr %gep
 }
 
+@g_outer = internal global ptr @g_inner
+@g_inner = external global ptr
+
+define ptr @assume_pointers_equality_maybe_different_provenance_6(ptr %p) {
+; CHECK-LABEL: define ptr @assume_pointers_equality_maybe_different_provenance_6(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], @g_inner
+; CHECK-NEXT:    br i1 [[CMP]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    store ptr [[P]], ptr @g_outer, align 8
+; CHECK-NEXT:    ret ptr null
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    [[RES:%.*]] = load ptr, ptr @g_outer, align 8
+; CHECK-NEXT:    ret ptr [[RES]]
+;
+entry:
+  %cmp = icmp eq ptr %p, @g_inner
+  br i1 %cmp, label %if, label %else
+
+if:
+  store ptr %p, ptr @g_outer, align 8
+  ret ptr null
+
+else:
+  %res = load ptr, ptr @g_outer, align 8
+  ret ptr %res
+}
+
+define ptr @assume_pointers_equality_maybe_different_provenance_7(ptr %x, i64 %i, i1 %c) {
+; CHECK-LABEL: define ptr @assume_pointers_equality_maybe_different_provenance_7(
+; CHECK-SAME: ptr [[X:%.*]], i64 [[I:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[MERGE:.*]], label %[[IF:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[X]], i64 [[I]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], inttoptr (i64 8 to ptr)
+; CHECK-NEXT:    br i1 [[CMP]], label %[[MERGE]], label %[[EXIT:.*]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[PHI:%.*]] = phi ptr [ poison, %[[ENTRY]] ], [ [[P]], %[[IF]] ]
+; CHECK-NEXT:    ret ptr [[PHI]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret ptr null
+;
+entry:
+  br i1 %c, label %merge, label %if
+
+if:
+  %p = getelementptr i8, ptr %x, i64 %i
+  %cmp = icmp eq ptr %p, inttoptr (i64 8 to ptr)
+  br i1 %cmp, label %merge, label %exit
+
+merge:
+  %phi = phi ptr [ poison, %entry ], [ %p, %if ]
+  ret ptr %phi
+
+exit:
+  ret ptr null
+}
+
 define i1 @assume_pointers_equality_can_replace_valid(ptr %x, ptr %y) {
 ; CHECK-LABEL: define i1 @assume_pointers_equality_can_replace_valid(
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) {

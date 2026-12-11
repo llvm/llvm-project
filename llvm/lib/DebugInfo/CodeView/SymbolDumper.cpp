@@ -443,6 +443,9 @@ Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
   W.printEnum("ParamFramePtrReg",
               uint16_t(FrameProc.getParamFramePtrReg(CompilationCPUType)),
               getRegisterNames(CompilationCPUType));
+  CoroutineKind CoroKind = FrameProc.getCoroutineKind();
+  if (CoroKind != CoroutineKind::None)
+    W.printEnum("CoroutineKind", uint16_t(CoroKind), getCoroutineKindNames());
   return Error::success();
 }
 
@@ -703,6 +706,16 @@ Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
                                            HotPatchFuncSym &HotPatchFunc) {
   printTypeIndex("Function", HotPatchFunc.Function);
   W.printString("Name", HotPatchFunc.Name);
+  return Error::success();
+}
+
+Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
+                                           AssociationSym &Assoc) {
+  W.printEnum("AssociationKind", static_cast<uint16_t>(Assoc.AssocKind),
+              getAssociationKindNames());
+  W.printHex("Offset", Assoc.CodeOffset);
+  W.printHex("Segment", Assoc.Segment);
+
   return Error::success();
 }
 

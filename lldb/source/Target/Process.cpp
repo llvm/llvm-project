@@ -12,11 +12,13 @@
 #include <optional>
 
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/Threading.h"
 
 #include "lldb/Breakpoint/BreakpointLocation.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
+#include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
@@ -38,6 +40,7 @@
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Interpreter/OptionArgParser.h"
 #include "lldb/Interpreter/OptionValueProperties.h"
+#include "lldb/Interpreter/OptionValueUInt64.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Target/ABI.h"
@@ -140,7 +143,6 @@ static constexpr unsigned g_string_read_width = 256;
 enum {
 #define LLDB_PROPERTIES_process
 #include "TargetPropertiesEnum.inc"
-  ePropertyExperimental,
 };
 
 #define LLDB_PROPERTIES_process_experimental
@@ -173,9 +175,24 @@ ProcessProperties::ProcessProperties(lldb_private::Process *process)
     // Global process properties, set them up one time
     m_collection_sp = std::make_shared<ProcessOptionValueProperties>("process");
     m_collection_sp->Initialize(g_process_properties_def);
+    // MemoryCache divides by the cache line size and holds it in a uint32_t, so
+    // reject a value it could not use.
+    OptionValueUInt64 *line_size =
+        m_collection_sp->GetPropertyAtIndexAsOptionValueUInt64(
+            ePropertyMemCacheLineSize);
+    line_size->SetMinimumValue(1);
+    line_size->SetMaximumValue(UINT32_MAX);
     m_collection_sp->AppendProperty(
         "thread", "Settings specific to threads.", true,
         Thread::GetGlobalProperties().GetValueProperties());
+
+    m_experimental_properties_up =
+        std::make_unique<ProcessExperimentalProperties>();
+    m_collection_sp->AppendProperty(
+        Properties::GetExperimentalSettingsName(),
+        "Experimental settings - setting these won't produce "
+        "errors if the setting is not present.",
+        true, m_experimental_properties_up->GetValueProperties());
   } else {
     m_collection_sp =
         OptionValueProperties::CreateLocalCopy(Process::GetGlobalProperties());
@@ -185,15 +202,13 @@ ProcessProperties::ProcessProperties(lldb_private::Process *process)
     m_collection_sp->SetValueChangedCallback(
         ePropertyDisableLangRuntimeUnwindPlans,
         [this] { DisableLanguageRuntimeUnwindPlansCallback(); });
+    m_collection_sp->SetValueChangedCallback(
+        ePropertyVirtualAddressableBits,
+        [this] { AddressMaskChangedCallback(); });
+    m_collection_sp->SetValueChangedCallback(
+        ePropertyHighmemVirtualAddressableBits,
+        [this] { AddressMaskChangedCallback(); });
   }
-
-  m_experimental_properties_up =
-      std::make_unique<ProcessExperimentalProperties>();
-  m_collection_sp->AppendProperty(
-      Properties::GetExperimentalSettingsName(),
-      "Experimental settings - setting these won't produce "
-      "errors if the setting is not present.",
-      true, m_experimental_properties_up->GetValueProperties());
 }
 
 ProcessProperties::~ProcessProperties() = default;
@@ -203,6 +218,14 @@ bool ProcessProperties::GetDisableMemoryCache() const {
   return GetPropertyAtIndexAs<bool>(
       idx, g_process_properties[idx].default_uint_value != 0);
 }
+
+#ifndef NDEBUG
+bool ProcessProperties::GetVerifyMemoryReads() const {
+  const uint32_t idx = ePropertyVerifyMemoryReads;
+  return GetPropertyAtIndexAs<bool>(
+      idx, g_process_properties[idx].default_uint_value != 0);
+}
+#endif
 
 uint64_t ProcessProperties::GetMemoryCacheLineSize() const {
   const uint32_t idx = ePropertyMemCacheLineSize;
@@ -247,6 +270,18 @@ uint32_t ProcessProperties::GetHighmemVirtualAddressableBits() const {
 void ProcessProperties::SetHighmemVirtualAddressableBits(uint32_t bits) {
   const uint32_t idx = ePropertyHighmemVirtualAddressableBits;
   SetPropertyAtIndex(idx, static_cast<uint64_t>(bits));
+}
+
+void ProcessProperties::AddressMaskChangedCallback() {
+  if (!m_process)
+    return;
+  Process::StopLocker stop_locker;
+  if (!stop_locker.TryLock(&m_process->GetRunLock()))
+    return;
+  // Never call this from address-fixing code, which runs while frames are being
+  // constructed.
+  for (ThreadSP thread_sp : m_process->Threads())
+    thread_sp->ClearStackFrames();
 }
 
 void ProcessProperties::SetPythonOSPluginPath(const FileSpec &file) {
@@ -370,26 +405,25 @@ Args ProcessProperties::GetAlwaysRunThreadNames() const {
   return args;
 }
 
+OptionValueProperties *ProcessProperties::GetExperimentalProperties() const {
+  if (const Property *exp_property = m_collection_sp->GetProperty(
+          Properties::GetExperimentalSettingsName()))
+    return exp_property->GetValue()->GetAsProperties();
+  return nullptr;
+}
+
 bool ProcessProperties::GetOSPluginReportsAllThreads() const {
   const bool fail_value = true;
-  const Property *exp_property =
-      m_collection_sp->GetPropertyAtIndex(ePropertyExperimental);
-  OptionValueProperties *exp_values =
-      exp_property->GetValue()->GetAsProperties();
+  OptionValueProperties *exp_values = GetExperimentalProperties();
   if (!exp_values)
     return fail_value;
-
   return exp_values
       ->GetPropertyAtIndexAs<bool>(ePropertyOSPluginReportsAllThreads)
       .value_or(fail_value);
 }
 
 void ProcessProperties::SetOSPluginReportsAllThreads(bool does_report) {
-  const Property *exp_property =
-      m_collection_sp->GetPropertyAtIndex(ePropertyExperimental);
-  OptionValueProperties *exp_values =
-      exp_property->GetValue()->GetAsProperties();
-  if (exp_values)
+  if (OptionValueProperties *exp_values = GetExperimentalProperties())
     exp_values->SetPropertyAtIndex(ePropertyOSPluginReportsAllThreads,
                                    does_report);
 }
@@ -547,6 +581,9 @@ Process::~Process() {
   LLDB_LOGF(log, "%p Process::~Process()", static_cast<void *>(this));
   StopPrivateStateThread();
 
+  // Close the secondary to make sure the pty is not retained.
+  CloseSTDIOSecondaryFileDescriptor();
+
   // ThreadList::Clear() will try to acquire this process's mutex, so
   // explicitly clear the thread list here to ensure that the mutex is not
   // destroyed before the thread list.
@@ -602,6 +639,7 @@ void Process::Finalize(bool destructing) {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_next_event_action_up.reset();
@@ -1224,7 +1262,8 @@ bool Process::PruneThreadPlansForTID(lldb::tid_t tid) {
 }
 
 void Process::PruneThreadPlans() {
-  m_thread_plans.Update(GetThreadList(), true, false);
+  UpdateThreadListIfNeeded();
+  m_thread_plans.Update(m_thread_list, true, false);
 }
 
 bool Process::DumpThreadPlansForTID(Stream &strm, lldb::tid_t tid,
@@ -1525,11 +1564,29 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
   LanguageRuntimeCollection::iterator pos;
   pos = m_language_runtimes.find(language);
   if (pos == m_language_runtimes.end() || !pos->second) {
+    // A language runtime plugin that was added, removed, enabled or disabled
+    // since the last check can change which runtimes are missing.
+    const uint32_t plugin_generation =
+        PluginManager::GetLanguageRuntimePluginGeneration();
+    if (plugin_generation != m_missing_languages_plugin_generation) {
+      m_missing_languages.clear();
+      m_missing_languages_plugin_generation = plugin_generation;
+    }
+
+    // An earlier search found no runtime, and nothing that can bring one has
+    // happened since.
+    if (m_missing_languages.contains(language))
+      return nullptr;
+
     lldb::LanguageRuntimeSP runtime_sp(
         LanguageRuntime::FindPlugin(this, language));
 
     m_language_runtimes[language] = runtime_sp;
     runtime = runtime_sp.get();
+    if (runtime)
+      m_missing_languages.erase(language);
+    else
+      m_missing_languages.insert(language);
   } else
     runtime = pos->second.get();
 
@@ -1541,6 +1598,11 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     assert(runtime->GetLanguageType() == Language::GetPrimaryLanguage(language));
 
   return runtime;
+}
+
+void Process::ClearMissingLanguageRuntimes() {
+  std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
+  m_missing_languages.clear();
 }
 
 bool Process::IsPossibleDynamicValue(ValueObject &in_value) {
@@ -1821,34 +1883,42 @@ void Process::RemoveConstituentFromBreakpointSite(
   }
 }
 
-size_t Process::RemoveBreakpointOpcodesFromBuffer(addr_t bp_addr, size_t size,
-                                                  uint8_t *buf) const {
-  size_t bytes_removed = 0;
+void Process::RemoveBreakpointOpcodesFromBuffer(addr_t bp_addr, size_t size,
+                                                uint8_t *buf) const {
   StopPointSiteList<BreakpointSite> bp_sites_in_range;
+  if (!m_breakpoint_site_list.FindInRange(bp_addr, bp_addr + size,
+                                          bp_sites_in_range))
+    return;
 
-  if (m_breakpoint_site_list.FindInRange(bp_addr, bp_addr + size,
-                                         bp_sites_in_range)) {
-    bp_sites_in_range.ForEach([bp_addr, size,
-                               buf](BreakpointSite *bp_site) -> void {
-      if (bp_site->GetType() == BreakpointSite::eSoftware) {
-        addr_t intersect_addr;
-        size_t intersect_size;
-        size_t opcode_offset;
-        if (bp_site->IntersectsRange(bp_addr, size, &intersect_addr,
-                                     &intersect_size, &opcode_offset)) {
-          assert(bp_addr <= intersect_addr && intersect_addr < bp_addr + size);
-          assert(bp_addr < intersect_addr + intersect_size &&
-                 intersect_addr + intersect_size <= bp_addr + size);
-          assert(opcode_offset + intersect_size <= bp_site->GetByteSize());
-          size_t buf_offset = intersect_addr - bp_addr;
-          ::memcpy(buf + buf_offset,
-                   bp_site->GetSavedOpcodeBytes() + opcode_offset,
-                   intersect_size);
-        }
+  bp_sites_in_range.ForEach([bp_addr, size,
+                             buf](BreakpointSite *bp_site) -> void {
+    if (bp_site->GetType() == BreakpointSite::eSoftware) {
+      addr_t intersect_addr;
+      size_t intersect_size;
+      size_t opcode_offset;
+      if (bp_site->IntersectsRange(bp_addr, size, &intersect_addr,
+                                   &intersect_size, &opcode_offset)) {
+        assert(bp_addr <= intersect_addr && intersect_addr < bp_addr + size);
+        assert(bp_addr < intersect_addr + intersect_size &&
+               intersect_addr + intersect_size <= bp_addr + size);
+        assert(opcode_offset + intersect_size <= bp_site->GetByteSize());
+        size_t buf_offset = intersect_addr - bp_addr;
+        ::memcpy(buf + buf_offset,
+                 bp_site->GetSavedOpcodeBytes() + opcode_offset,
+                 intersect_size);
       }
-    });
-  }
-  return bytes_removed;
+    }
+  });
+}
+
+void Process::AddCacheData(addr_t addr,
+                           const WritableDataBufferSP &data_buffer_sp) {
+  if (!data_buffer_sp || data_buffer_sp->GetByteSize() == 0)
+    return;
+
+  RemoveBreakpointOpcodesFromBuffer(addr, data_buffer_sp->GetByteSize(),
+                                    data_buffer_sp->GetBytes());
+  m_memory_cache.AddCacheData(addr, data_buffer_sp);
 }
 
 size_t Process::GetSoftwareBreakpointTrapOpcode(BreakpointSite *bp_site) {
@@ -2031,54 +2101,67 @@ Status Process::DisableSoftwareBreakpoint(BreakpointSite *bp_site) {
   return error;
 }
 
-// Uncomment to verify memory caching works after making changes to caching
-// code
-//#define VERIFY_MEMORY_READS
+#ifndef NDEBUG
+void Process::VerifyMemoryRead(addr_t addr, const void *cache_buf,
+                               size_t cache_bytes_read, size_t size,
+                               const Status &cache_error) {
+  // A failed cache read stopped early, so only the bytes it did return and
+  // the contents can be compared.
+  const bool truncated = cache_error.Fail();
+
+  std::vector<uint8_t> verify_buf(size, 0);
+  Status verify_error;
+  const size_t verify_bytes_read = ReadMemoryFromInferior(
+      addr, verify_buf.data(), verify_buf.size(), verify_error);
+  const size_t comparable = std::min(cache_bytes_read, verify_bytes_read);
+
+  const char *mismatch = nullptr;
+  if (!truncated && cache_bytes_read != verify_bytes_read)
+    mismatch = "byte count";
+  else if (memcmp(cache_buf, verify_buf.data(), comparable) != 0)
+    mismatch = "contents";
+  else if (!truncated && cache_error.Success() != verify_error.Success())
+    mismatch = "status";
+  if (!mismatch)
+    return;
+
+  // Log before the assert, which cannot carry the two results.
+  LLDB_LOG(GetLog(LLDBLog::Process),
+           "memory cache verification failed on {0}: read of {1} bytes at "
+           "{2:x} returned {3} bytes ({4}) from the cache and {5} bytes ({6}) "
+           "from the process",
+           mismatch, size, addr, cache_bytes_read, cache_error,
+           verify_bytes_read, verify_error);
+  assert(false && "memory cache returned something the process did not");
+}
+#endif
 
 size_t Process::ReadMemory(const ProcessAddress &process_addr, void *buf,
                            size_t size, Status &error) {
-  lldb::addr_t addr = process_addr.GetValue();
-  if (ABISP abi_sp = GetABI())
-    addr = abi_sp->FixAnyAddress(addr);
-
   error.Clear();
-  if (!GetDisableMemoryCache()) {
-#if defined(VERIFY_MEMORY_READS)
-    // Memory caching is enabled, with debug verification
 
-    if (buf && size) {
-      // Uncomment the line below to make sure memory caching is working.
-      // I ran this through the test suite and got no assertions, so I am
-      // pretty confident this is working well. If any changes are made to
-      // memory caching, uncomment the line below and test your changes!
-
-      // Verify all memory reads by using the cache first, then redundantly
-      // reading the same memory from the inferior and comparing to make sure
-      // everything is exactly the same.
-      std::string verify_buf(size, '\0');
-      assert(verify_buf.size() == size);
-      const size_t cache_bytes_read =
-          m_memory_cache.Read(this, addr, buf, size, error);
-      Status verify_error;
-      const size_t verify_bytes_read =
-          ReadMemoryFromInferior(addr, const_cast<char *>(verify_buf.data()),
-                                 verify_buf.size(), verify_error);
-      assert(cache_bytes_read == verify_bytes_read);
-      assert(memcmp(buf, verify_buf.data(), verify_buf.size()) == 0);
-      assert(verify_error.Success() == error.Success());
-      return cache_bytes_read;
+  // Non-default address spaces bypass the flat memory cache.
+  if (!process_addr.IsInDefaultAddressSpace()) {
+    llvm::Expected<AddressSpaceInfo> info =
+        GetAddressSpaceInfo(process_addr.GetAddressSpace());
+    if (!info) {
+      error = Status::FromError(info.takeError());
+      return 0;
     }
-    return 0;
-#else  // !defined(VERIFY_MEMORY_READS)
-    // Memory caching is enabled, without debug verification
-
-    return m_memory_cache.Read(addr, buf, size, error);
-#endif // defined (VERIFY_MEMORY_READS)
-  } else {
-    // Memory caching is disabled
-
-    return ReadMemoryFromInferior(addr, buf, size, error);
+    return ReadMemoryFromInferior(process_addr, buf, size, error);
   }
+
+  const lldb::addr_t addr = FixAnyAddress(process_addr.GetValue());
+
+  if (!ShouldUseMemoryCache(addr) || GetDisableMemoryCache())
+    return ReadMemoryFromInferior(addr, buf, size, error);
+
+  const size_t bytes_read = m_memory_cache.Read(addr, buf, size, error);
+#ifndef NDEBUG
+  if (buf && size && GetVerifyMemoryReads())
+    VerifyMemoryRead(addr, buf, bytes_read, size, error);
+#endif
+  return bytes_read;
 }
 
 llvm::SmallVector<llvm::MutableArrayRef<uint8_t>>
@@ -2089,9 +2172,23 @@ Process::ReadMemoryRanges(llvm::ArrayRef<Range<lldb::addr_t, size_t>> ranges,
   for (const Range<lldb::addr_t, size_t> &range : ranges)
     fixed_ranges.emplace_back(FixAnyAddress(range.GetRangeBase()),
                               range.GetByteSize());
-  if (!GetDisableMemoryCache())
-    return m_memory_cache.ReadRanges(fixed_ranges, buffer);
-  return DoReadMemoryRanges(fixed_ranges, buffer);
+  if (GetDisableMemoryCache())
+    return DoReadMemoryRanges(fixed_ranges, buffer);
+
+  llvm::SmallVector<llvm::MutableArrayRef<uint8_t>> results =
+      m_memory_cache.ReadRanges(fixed_ranges, buffer);
+#ifndef NDEBUG
+  if (GetVerifyMemoryReads()) {
+    for (auto [range, result] : llvm::zip(fixed_ranges, results)) {
+      if (!result.empty()) {
+        Status error;
+        VerifyMemoryRead(range.GetRangeBase(), result.data(), result.size(),
+                         range.GetByteSize(), error);
+      }
+    }
+  }
+#endif
+  return results;
 }
 
 llvm::SmallVector<llvm::MutableArrayRef<uint8_t>>
@@ -2102,7 +2199,8 @@ Process::DoReadMemoryRanges(llvm::ArrayRef<Range<lldb::addr_t, size_t>> ranges,
   // If the buffer is not large enough, this is a programmer error.
   // In production builds, gracefully fail by returning a length of 0 for all
   // ranges.
-  assert(buffer.size() >= total_ranges_len && "provided buffer is too short");
+  assert(buffer.size() >= total_ranges_len &&
+         "Process::DoReadMemoryRanges: provided buffer is too short");
   if (buffer.size() < total_ranges_len) {
     llvm::MutableArrayRef<uint8_t> empty;
     return {ranges.size(), empty};
@@ -2382,12 +2480,17 @@ size_t Process::ReadCStringFromMemory(addr_t addr, char *dst,
   return total_cstr_len;
 }
 
-size_t Process::ReadMemoryFromInferior(addr_t addr, void *buf, size_t size,
-                                       Status &error) {
+size_t Process::ReadMemoryFromInferior(const ProcessAddress &process_addr,
+                                       void *buf, size_t size, Status &error) {
   LLDB_SCOPED_TIMER();
 
-  if (ABISP abi_sp = GetABI())
-    addr = abi_sp->FixAnyAddress(addr);
+  // Address masks and breakpoint sites only describe the default address
+  // space today.
+  const bool is_default_space = process_addr.IsInDefaultAddressSpace();
+  ProcessAddress addr = process_addr;
+  if (is_default_space)
+    if (ABISP abi_sp = GetABI())
+      addr = abi_sp->FixAnyAddress(addr.GetValue());
 
   if (buf == nullptr || size == 0)
     return 0;
@@ -2406,52 +2509,9 @@ size_t Process::ReadMemoryFromInferior(addr_t addr, void *buf, size_t size,
 
   // Replace any software breakpoint opcodes that fall into this range back
   // into "buf" before we return
-  if (bytes_read > 0)
-    RemoveBreakpointOpcodesFromBuffer(addr, bytes_read, (uint8_t *)buf);
-  return bytes_read;
-}
-
-lldb::offset_t Process::ReadMemoryInChunks(lldb::addr_t vm_addr, void *buf,
-                                           lldb::addr_t chunk_size,
-                                           lldb::offset_t size,
-                                           ReadMemoryChunkCallback callback) {
-  // Safety check to prevent an infinite loop.
-  if (chunk_size == 0)
-    return 0;
-
-  // Buffer for when a NULL buf is provided, initialized
-  // to 0 bytes, we set it to chunk_size and then replace buf
-  // with the new buffer.
-  DataBufferHeap data_buffer;
-  if (!buf) {
-    data_buffer.SetByteSize(chunk_size);
-    buf = data_buffer.GetBytes();
-  }
-
-  uint64_t bytes_remaining = size;
-  uint64_t bytes_read = 0;
-  Status error;
-  while (bytes_remaining > 0) {
-    // Get the next read chunk size as the minimum of the remaining bytes and
-    // the write chunk max size.
-    const lldb::addr_t bytes_to_read = std::min(bytes_remaining, chunk_size);
-    const lldb::addr_t current_addr = vm_addr + bytes_read;
-    const lldb::addr_t bytes_read_for_chunk =
-        ReadMemoryFromInferior(current_addr, buf, bytes_to_read, error);
-
-    bytes_read += bytes_read_for_chunk;
-    // If the bytes read in this chunk would cause us to overflow, something
-    // went wrong and we should fail fast.
-    if (bytes_read_for_chunk > bytes_remaining)
-      return 0;
-    else
-      bytes_remaining -= bytes_read_for_chunk;
-
-    if (callback(error, current_addr, buf, bytes_read_for_chunk) ==
-        IterationAction::Stop)
-      break;
-  }
-
+  if (bytes_read > 0 && is_default_space)
+    RemoveBreakpointOpcodesFromBuffer(addr.GetValue(), bytes_read,
+                                      (uint8_t *)buf);
   return bytes_read;
 }
 
@@ -2516,12 +2576,19 @@ int64_t Process::ReadSignedIntegerFromMemory(lldb::addr_t vm_addr,
   return fail_value;
 }
 
-addr_t Process::ReadPointerFromMemory(lldb::addr_t vm_addr, Status &error) {
+llvm::Expected<addr_t> Process::ReadPointerFromMemory(lldb::addr_t vm_addr) {
   Scalar scalar;
+  Status error;
   if (ReadScalarIntegerFromMemory(vm_addr, GetAddressByteSize(), false, scalar,
-                                  error))
-    return scalar.ULongLong(LLDB_INVALID_ADDRESS);
-  return LLDB_INVALID_ADDRESS;
+                                  error)) {
+    assert(scalar.GetType() == Scalar::e_int &&
+           "a successful read always yields an integer");
+    return scalar.ULongLong();
+  }
+  if (error.Fail())
+    return error.ToError();
+  return llvm::createStringError(
+      "failed to read pointer from memory at 0x%" PRIx64, vm_addr);
 }
 
 llvm::SmallVector<std::optional<addr_t>>
@@ -2577,10 +2644,6 @@ size_t Process::WriteMemory(addr_t addr, const void *buf, size_t size,
 
   StopPointSiteList<BreakpointSite> bp_sites_in_range;
   if (!m_breakpoint_site_list.FindInRange(addr, addr + size, bp_sites_in_range))
-    return WriteMemoryPrivate(addr, buf, size, error);
-
-  // No breakpoint sites overlap
-  if (bp_sites_in_range.IsEmpty())
     return WriteMemoryPrivate(addr, buf, size, error);
 
   const uint8_t *ubuf = (const uint8_t *)buf;
@@ -2728,27 +2791,9 @@ addr_t Process::CallocateMemory(size_t size, uint32_t permissions,
 bool Process::CanJIT() {
   if (m_can_jit == eCanJITDontKnow) {
     Log *log = GetLog(LLDBLog::Process);
-    Status err;
-
-    uint64_t allocated_memory = AllocateMemory(
-        8, ePermissionsReadable | ePermissionsWritable | ePermissionsExecutable,
-        err);
-
-    if (err.Success()) {
-      m_can_jit = eCanJITYes;
-      LLDB_LOGF(log,
-                "Process::%s pid %" PRIu64
-                " allocation test passed, CanJIT () is true",
-                __FUNCTION__, GetID());
-    } else {
-      m_can_jit = eCanJITNo;
-      LLDB_LOGF(log,
-                "Process::%s pid %" PRIu64
-                " allocation test failed, CanJIT () is false: %s",
-                __FUNCTION__, GetID(), err.AsCString());
-    }
-
-    DeallocateMemory(allocated_memory);
+    m_can_jit = DoCanAllocateMemory() ? eCanJITYes : eCanJITNo;
+    LLDB_LOGF(log, "Process::%s pid %" PRIu64 " CanJIT () is %s", __FUNCTION__,
+              GetID(), m_can_jit == eCanJITYes ? "true" : "false");
   }
 
   return m_can_jit == eCanJITYes;
@@ -2803,18 +2848,134 @@ Process::ReadModuleFromMemory(const FileSpec &file_spec,
 
   Status error;
   std::unique_ptr<Progress> progress_up;
-  // Reading an ObjectFile from a local corefile is very fast,
-  // only print a progress update if we're reading from a
-  // live session which might go over gdb remote serial protocol.
-  if (IsLiveDebugSession())
+  bool disable_memory_symtab_caching;
+  if (IsLiveDebugSession()) {
+    // Reading an ObjectFile from a local corefile is very fast,
+    // only print a progress update if we're reading from a
+    // live session which might go over gdb remote serial protocol.
     progress_up = std::make_unique<Progress>("Reading binary from memory",
                                              file_spec.GetFilename().str());
+    // Allow caching of memory-read modules in a live process.
+    disable_memory_symtab_caching = false;
+  } else {
+    // This is a corefile target; no memory-read module caching.
+    disable_memory_symtab_caching = true;
+  }
 
   if (module_sp->GetMemoryObjectFile(shared_from_this(), header_addr, error,
+                                     disable_memory_symtab_caching,
                                      size_to_read))
     return module_sp;
 
   return error.takeError();
+}
+
+std::optional<std::string>
+Process::GetHeaderBytesCacheKey(const FileSpec &file_spec, const UUID &uuid,
+                                lldb::addr_t header_addr) {
+  if (!uuid.IsValid())
+    return {};
+
+  DynamicLoader *dyld = GetDynamicLoader();
+  if (dyld && dyld->SharedCacheInUse()) {
+    // On a Darwin system with a shared cache, a binary will have its
+    // file addresses changed when the shared cache is constructed.
+    addr_t base_addr;
+    UUID shared_cache_uuid;
+    LazyBool using_shared_cache;
+    LazyBool private_shared_cache;
+    FileSpec sc_filepath;
+    std::optional<uint64_t> size;
+    // Without the shared cache UUID, a key for a binary in the shared
+    // cache may not be unique.
+    if (!dyld->GetSharedCacheInformation(
+            base_addr, shared_cache_uuid, using_shared_cache,
+            private_shared_cache, sc_filepath, size) ||
+        !shared_cache_uuid.IsValid())
+      return {};
+    // Older debugservers don't report the shared cache size, so we can't
+    // tell if this binary is in the shared cache.  Including the shared
+    // cache UUID keeps the key unique either way; a binary outside the
+    // shared cache just gets a new key when the shared cache changes.
+    const bool range_known = size && base_addr != LLDB_INVALID_ADDRESS;
+    if (!range_known ||
+        (header_addr >= base_addr && header_addr - base_addr < *size))
+      return llvm::formatv("{0}-{1}-sharedcache-{2}-headerbytes",
+                           file_spec.GetFilename(), uuid.GetAsString(),
+                           shared_cache_uuid.GetAsString());
+  }
+
+  return llvm::formatv("{0}-{1}-headerbytes", file_spec.GetFilename(),
+                       uuid.GetAsString());
+}
+
+bool Process::LoadHeaderBytesFromCache(DataFileCache &cache,
+                                       llvm::StringRef cache_key,
+                                       lldb::addr_t header_addr,
+                                       size_t size_to_read) {
+  // Read the memory bytes out of the DataFileCache, if it is there.
+  std::unique_ptr<llvm::MemoryBuffer> mem_buffer_up =
+      cache.GetCachedData(cache_key);
+  if (mem_buffer_up && mem_buffer_up->getBufferSize() >= size_to_read) {
+    // Stuff the header bytes into the Process memory cache.
+    // The ObjectFile will read the bytes from there at this
+    // same stop.  ReadMemory strips non-addressable bits before
+    // looking in the memory cache, so do the same here.
+    // Only add the requested bytes; anything past them may be
+    // stale contents of the next segment.
+    lldb::addr_t cache_addr = FixAnyAddress(header_addr);
+    WritableDataBufferSP databuf_sp = std::make_shared<DataBufferHeap>(
+        mem_buffer_up->getBufferStart(), size_to_read);
+    AddCacheData(cache_addr, databuf_sp);
+    return true;
+  }
+
+  // SetCachedData won't overwrite an existing entry, so remove
+  // one that is too small to use.
+  if (mem_buffer_up)
+    cache.RemoveCacheFile(cache_key);
+  return false;
+}
+
+llvm::Expected<ModuleSP> Process::ReadModuleFromMemoryWithCachedHeader(
+    const FileSpec &file_spec, const UUID &uuid, lldb::addr_t header_addr,
+    size_t size_to_read) {
+  // Don't cache the headerbytes when corefile debugging; reading
+  // from the corefile is just as fast.  The cached bytes are handed
+  // to the ObjectFile through the process memory cache, so they are
+  // of no use when that is disabled.  If no UUID, the cache_key name
+  // may not be unique.
+  DataFileCache *cache = nullptr;
+  if (IsLiveDebugSession() && !GetDisableMemoryCache())
+    cache = Module::GetIndexCache(
+        Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleHeaderBytes);
+  if (!cache)
+    return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  std::optional<std::string> cache_key =
+      GetHeaderBytesCacheKey(file_spec, uuid, header_addr);
+  if (!cache_key)
+    return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  if (LoadHeaderBytesFromCache(*cache, *cache_key, header_addr, size_to_read))
+    return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  llvm::Expected<ModuleSP> module_sp_or_err =
+      ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  // Only cache bytes that produced a module with the expected UUID,
+  // so a bad read isn't handed to every later debug session.
+  if (module_sp_or_err && (*module_sp_or_err)->GetUUID() == uuid) {
+    // These bytes are in the memory cache now, so this doesn't
+    // read from the inferior again.
+    std::vector<uint8_t> data(size_to_read);
+    Status error;
+    if (ReadMemory(header_addr, data.data(), size_to_read, error) ==
+            size_to_read &&
+        error.Success())
+      cache->SetCachedData(*cache_key, data);
+  }
+  return module_sp_or_err;
 }
 
 bool Process::GetLoadAddressPermissions(lldb::addr_t load_addr,
@@ -2883,6 +3044,11 @@ Status Process::Launch(ProcessLaunchInfo &launch_info) {
       LaunchPrivate(launch_info, state_after_launch, first_stop_event_sp);
   if (status.Fail())
     return status;
+
+  if (state_after_launch == eStateExited) {
+    HandlePrivateEvent(first_stop_event_sp);
+    return Status();
+  }
 
   if (state_after_launch != eStateStopped &&
       state_after_launch != eStateCrashed)
@@ -3005,9 +3171,9 @@ Status Process::LaunchPrivate(ProcessLaunchInfo &launch_info, StateType &state,
   }
 
   if (state == eStateExited) {
-    // We exited while trying to launch somehow.  Don't call DidLaunch
-    // as that's not likely to work, and return an invalid pid.
-    HandlePrivateEvent(event_sp);
+    // We exited while trying to launch. Don't call DidLaunch as that's not
+    // likely to work. Let Launch handle the event after restoring the outer
+    // launch listener.
     return Status();
   }
 
@@ -3051,6 +3217,12 @@ Status Process::LoadCore() {
   GetTarget().ClearAllLoadedSections();
   Status error = DoLoadCore();
   if (error.Success()) {
+    // Some core plugins announce each module before they set its load address,
+    // and some language runtimes only accept a module that is loaded. Every
+    // module is loaded now, so clear the list of missing runtimes. The next
+    // GetLanguageRuntime call for each of them searches again.
+    ClearMissingLanguageRuntimes();
+
     ListenerSP listener_sp(
         Listener::MakeListener("lldb.process.load_core_listener"));
     HijackProcessEvents(listener_sp);
@@ -3232,6 +3404,20 @@ Status Process::WillAttachToProcessWithName(const char *process_name,
   return DoWillAttachToProcessWithName(process_name, wait_for_launch);
 }
 
+std::optional<StateType> Process::PublishAttachingState() {
+  if (!PrivateStateThreadIsRunning())
+    return std::nullopt;
+  StateType previous_state = GetPublicState();
+  SetPublicRunLockToRunning();
+  SetPublicState(eStateAttaching, /*restarted=*/false);
+  return previous_state;
+}
+
+void Process::UnpublishAttachingState(StateType previous_state) {
+  SetPublicRunLockToStopped();
+  SetPublicState(previous_state, /*restarted=*/false);
+}
+
 Status Process::Attach(ProcessAttachInfo &attach_info) {
   m_abi_sp.reset();
   {
@@ -3257,10 +3443,14 @@ Status Process::Attach(ProcessAttachInfo &attach_info) {
         error = WillAttachToProcessWithName(process_name, wait_for_launch);
         if (error.Success()) {
           m_should_detach = true;
+          std::optional<StateType> state_before_attach =
+              PublishAttachingState();
           // Now attach using these arguments.
           error = DoAttachToProcessWithName(process_name, attach_info);
 
           if (error.Fail()) {
+            if (state_before_attach)
+              UnpublishAttachingState(*state_before_attach);
             if (GetID() != LLDB_INVALID_PROCESS_ID) {
               SetID(LLDB_INVALID_PROCESS_ID);
               if (error.AsCString() == nullptr)
@@ -3271,7 +3461,8 @@ Status Process::Attach(ProcessAttachInfo &attach_info) {
           } else {
             SetNextEventAction(new Process::AttachCompletionHandler(
                 this, attach_info.GetResumeCount()));
-            StartPrivateStateThread(lldb::eStateAttaching, true);
+            if (!state_before_attach)
+              StartPrivateStateThread(lldb::eStateAttaching, true);
             if (!m_current_private_state_thread_sp) {
               // We are not going to get any further here.  The only way
               // this could fail is if we can't start a host thread, and we're
@@ -3328,13 +3519,17 @@ Status Process::Attach(ProcessAttachInfo &attach_info) {
     if (error.Success()) {
       // Now attach using these arguments.
       m_should_detach = true;
+      std::optional<StateType> state_before_attach = PublishAttachingState();
       error = DoAttachToProcessWithID(attach_pid, attach_info);
+      if (error.Fail() && state_before_attach)
+        UnpublishAttachingState(*state_before_attach);
 
       if (error.Success()) {
         SetNextEventAction(new Process::AttachCompletionHandler(
             this, attach_info.GetResumeCount()));
 
-        StartPrivateStateThread(lldb::eStateAttaching, true);
+        if (!state_before_attach)
+          StartPrivateStateThread(lldb::eStateAttaching, true);
         if (!m_current_private_state_thread_sp) {
           // We are not going to get any further here.  The only way this
           // could fail is if we can't start a host thread, so we're pretty much
@@ -3472,8 +3667,13 @@ void Process::CompleteAttach() {
     }
   }
   if (new_executable_module_sp) {
-    GetTarget().SetExecutableModule(new_executable_module_sp,
-                                    eLoadDependentsNo);
+    // Replacing an executable clears the images, which would drop the
+    // modules the loader already found.
+    if (GetTarget().GetExecutableModulePointer())
+      GetTarget().RebuildModuleListWithExecutable(new_executable_module_sp,
+                                                  eLoadDependentsNo);
+    else
+      GetTarget().MarkExecutableModule(new_executable_module_sp);
     if (log) {
       ModuleSP exe_module_sp = GetTarget().GetExecutableModule();
       LLDB_LOGF(
@@ -3872,9 +4072,9 @@ Status Process::DestroyImpl(bool force_kill) {
       DidDestroy();
       StopPrivateStateThread();
     }
-    m_stdio_communication.StopReadThread();
-    m_stdio_communication.Disconnect();
-    m_stdin_forward = false;
+    // Not draining: We are tearing the process down, so we don't care about its
+    // remaining output as no one could read it.
+    StopSTDIOMonitoring(/*drain=*/false);
 
     {
       std::lock_guard<std::mutex> guard(m_process_input_reader_mutex);
@@ -3943,10 +4143,9 @@ bool Process::ShouldBroadcastEvent(Event *event_ptr) {
   case eStateDetached:
   case eStateExited:
   case eStateUnloaded:
-    m_stdio_communication.SynchronizeWithReadThread();
-    m_stdio_communication.StopReadThread();
-    m_stdio_communication.Disconnect();
-    m_stdin_forward = false;
+    // The inferior is gone, so this is our last chance to pick up whatever it
+    // wrote before it went away.
+    StopSTDIOMonitoring(/*drain=*/true);
 
     [[fallthrough]];
   case eStateConnected:
@@ -4259,6 +4458,16 @@ void Process::HandlePrivateEvent(EventSP &event_sp) {
   const StateType new_state =
       Process::ProcessEventData::GetStateFromEvent(event_sp.get());
 
+#ifdef LLDB_SIMULATE_SLOW_STOPS
+  // Simulate a slow machine that takes a long time to process an internal
+  // stop, so that ThreadPlanSingleThreadTimeout's 10ms timer fires while we
+  // are still in here.  This is helpful for diagnosing problems in
+  // the thread plans - particular the interaction with the
+  // ThreadPlanSingleThreadTimeout.
+  if (StateIsStoppedState(new_state, /*must_exist=*/true))
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+#endif
+  
   // First check to see if anybody wants a shot at this event:
   if (m_next_event_action_up) {
     NextEventAction::EventActionResult action_result =
@@ -4978,7 +5187,13 @@ void Process::STDIOReadThreadBytesReceived(void *baton, const void *src,
   process->AppendSTDOUT(static_cast<const char *>(src), src_len);
 }
 
-void Process::SetSTDIOFileDescriptor(int fd) {
+void Process::SetSTDIOFileDescriptor(int fd, std::optional<int> secondary_fd) {
+  {
+    auto stdio_secondary_fd = m_stdio_secondary_fd.Lock();
+    assert(!*stdio_secondary_fd && "process stdio is already set up");
+    *stdio_secondary_fd = secondary_fd;
+  }
+
   // First set up the Read Thread for reading/handling process I/O
   m_stdio_communication.SetConnection(
       std::make_unique<ConnectionFileDescriptor>(fd, true));
@@ -4994,7 +5209,46 @@ void Process::SetSTDIOFileDescriptor(int fd) {
         m_process_input_reader =
             std::make_shared<IOHandlerProcessSTDIO>(this, fd);
     }
+  } else {
+    // Nobody is going to read the primary side, so there is no point in keeping
+    // the terminal alive.
+    CloseSTDIOSecondaryFileDescriptor();
   }
+}
+
+#if !defined(_WIN32)
+void Process::SetSTDIOPseudoTerminal(PseudoTerminal &pty) {
+  // Take a descriptor for the secondary side so it is kept alive.
+  if (llvm::Error err = pty.OpenSecondary(O_RDWR | O_NOCTTY | O_CLOEXEC))
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Process), std::move(err),
+                   "failed to open the secondary side of the inferior's "
+                   "terminal: {0}");
+
+  std::optional<int> secondary_fd;
+  if (int fd = pty.ReleaseSecondaryFileDescriptor();
+      fd != PseudoTerminal::invalid_fd)
+    secondary_fd = fd;
+  SetSTDIOFileDescriptor(pty.ReleasePrimaryFileDescriptor(), secondary_fd);
+}
+#endif
+
+void Process::StopSTDIOMonitoring(bool drain) {
+  if (drain) {
+    // Collect everything the inferior has written.
+    m_stdio_communication.SynchronizeWithReadThread();
+  }
+
+  // Nothing is left to read, so let go of the terminal.
+  CloseSTDIOSecondaryFileDescriptor();
+
+  m_stdio_communication.StopReadThread();
+  m_stdio_communication.Disconnect();
+  m_stdin_forward = false;
+}
+
+void Process::CloseSTDIOSecondaryFileDescriptor() {
+  if (std::optional<int> fd = std::exchange(*m_stdio_secondary_fd.Lock(), {}))
+    llvm::sys::Process::SafelyCloseFileDescriptor(*fd);
 }
 
 bool Process::ProcessIOHandlerIsActive() {
@@ -5173,7 +5427,7 @@ HandleStoppedEvent(lldb::tid_t thread_id, const ThreadPlanSP &thread_plan_sp,
 ExpressionResults
 Process::RunThreadPlan(ExecutionContext &exe_ctx,
                        lldb::ThreadPlanSP &thread_plan_sp,
-                       const EvaluateExpressionOptions &options,
+                       const EvaluateExpressionOptions &requested_options,
                        DiagnosticManager &diagnostic_manager) {
   ExpressionResults return_value = eExpressionSetupError;
 
@@ -5208,6 +5462,31 @@ Process::RunThreadPlan(ExecutionContext &exe_ctx,
   // Record the thread's id so we can tell when a thread we were using
   // to run the expression exits during the expression evaluation.
   lldb::tid_t expr_thread_id = thread->GetID();
+
+  // Clearing stop-others is a request to run the inferior's other threads, and
+  // it is not the default, so refuse it outright rather than quietly running
+  // single-threaded. Asking for the all-threads retry is refused the same way,
+  // since it resumes those same threads a moment later.
+  EvaluateExpressionOptions options = requested_options;
+  const Policy policy = PolicyStack::Get().Current();
+  if (!policy.capabilities.can_run_all_threads) {
+    if (!options.GetStopOthers()) {
+      diagnostic_manager.PutString(
+          lldb::eSeverityError,
+          "cannot run the process's other threads to evaluate this "
+          "expression: the current context does not allow resuming them");
+      return eExpressionSetupError;
+    }
+    options.SetTryAllThreads(false);
+  } else if (!policy.capabilities.can_try_all_threads) {
+    if (options.GetTryAllThreads()) {
+      diagnostic_manager.PutString(
+          lldb::eSeverityError,
+          "cannot retry this expression with the process's other threads "
+          "running: the current context does not allow that fallback");
+      return eExpressionSetupError;
+    }
+  }
 
   // We need to change some of the thread plan attributes for the thread plan
   // runner.  This will restore them when we are done:
@@ -6264,6 +6543,7 @@ void Process::DidExec() {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_thread_list.DiscardThreadPlans();
@@ -6312,6 +6592,8 @@ addr_t Process::ResolveIndirectFunction(const Address *address, Status &error) {
 }
 
 void Process::ModulesDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+
   // Inform the system runtime of the modified modules.
   SystemRuntime *sys_runtime = GetSystemRuntime();
   if (sys_runtime)
@@ -6343,6 +6625,12 @@ void Process::ModulesDidLoad(ModuleList &module_list) {
     if (pair.second)
       pair.second->ModulesDidLoad(*this, module_list);
   }
+}
+
+void Process::SymbolsDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+  for (LanguageRuntime *runtime : GetLanguageRuntimes())
+    runtime->SymbolsDidLoad(module_list);
 }
 
 void Process::PrintWarningOptimization(const SymbolContext &sc) {
@@ -6378,7 +6666,7 @@ bool Process::GetProcessInfo(ProcessInstanceInfo &info) {
   if (!platform_sp)
     return false;
 
-  return platform_sp->GetProcessInfo(GetID(), info);
+  return platform_sp->GetDebuggedProcessInfo(*this, info);
 }
 
 bool Process::FindModuleUUID(ModuleSpec &spec) {
@@ -6656,14 +6944,25 @@ Status Process::UpdateAutomaticSignalFiltering() {
   return Status();
 }
 
-UtilityFunction *Process::GetLoadImageUtilityFunction(
+llvm::Expected<UtilityFunction &> Process::GetLoadImageUtilityFunction(
     Platform *platform,
-    llvm::function_ref<std::unique_ptr<UtilityFunction>()> factory) {
+    llvm::function_ref<llvm::Expected<std::unique_ptr<UtilityFunction>>()>
+        factory) {
   if (platform != GetTarget().GetPlatform().get())
-    return nullptr;
-  llvm::call_once(m_dlopen_utility_func_flag_once,
-                  [&] { m_dlopen_utility_func_up = factory(); });
-  return m_dlopen_utility_func_up.get();
+    return llvm::createStringError(
+        "the platform requesting the load-image utility function is not "
+        "the target's platform");
+  llvm::call_once(m_dlopen_utility_func_flag_once, [&] {
+    llvm::Expected<std::unique_ptr<UtilityFunction>> factory_result = factory();
+    if (factory_result)
+      m_dlopen_utility_func_up = std::move(*factory_result);
+    else
+      m_dlopen_utility_func_error =
+          Status::FromError(factory_result.takeError());
+  });
+  if (m_dlopen_utility_func_up)
+    return *m_dlopen_utility_func_up;
+  return m_dlopen_utility_func_error.ToError();
 }
 
 llvm::Expected<TraceSupportedResponse> Process::TraceSupported() {
@@ -6712,9 +7011,13 @@ bool Process::CallVoidArgVoidPtrReturn(const Address *address,
       ExpressionResults result =
           RunThreadPlan(exe_ctx, call_plan_sp, options, diagnostics);
       if (result == eExpressionCompleted) {
+        ThreadPlanReturnValue return_value = call_plan_sp->GetReturnValue();
+        auto *returned = std::get_if<ReturnedValue>(&return_value);
+        if (!returned)
+          return false;
+
         returned_func =
-            call_plan_sp->GetReturnValueObject()->GetValueAsUnsigned(
-                LLDB_INVALID_ADDRESS);
+            returned->valobj_sp->GetValueAsUnsigned(LLDB_INVALID_ADDRESS);
 
         if (GetAddressByteSize() == 4) {
           if (returned_func == UINT32_MAX)
@@ -7104,4 +7407,44 @@ void Process::SetAddressableBitMasks(AddressableBits bit_masks) {
     SetHighmemCodeAddressMask(high_addr_mask);
     SetHighmemDataAddressMask(high_addr_mask);
   }
+}
+
+llvm::Expected<AddressSpaceInfo>
+Process::GetAddressSpaceInfo(llvm::StringRef address_space_name) {
+  if (m_address_spaces.empty())
+    return llvm::createStringError("process doesn't support address spaces");
+
+  for (const AddressSpaceInfo &info : m_address_spaces) {
+    if (address_space_name == info.name)
+      return info;
+  }
+
+  std::string names = llvm::join(
+      llvm::map_range(m_address_spaces,
+                      [](const AddressSpaceInfo &info) { return info.name; }),
+      ", ");
+  return llvm::createStringError(
+      "invalid address space \"%s\", expected one of: %s",
+      address_space_name.str().c_str(), names.c_str());
+}
+
+llvm::Expected<AddressSpaceInfo>
+Process::GetAddressSpaceInfo(lldb::addr_space_t address_space_id) {
+  if (m_address_spaces.empty())
+    return llvm::createStringError("process doesn't support address spaces");
+
+  for (const AddressSpaceInfo &info : m_address_spaces) {
+    if (info.space_id == address_space_id)
+      return info;
+  }
+
+  std::string ids =
+      llvm::join(llvm::map_range(m_address_spaces,
+                                 [](const AddressSpaceInfo &info) {
+                                   return std::to_string(info.space_id);
+                                 }),
+                 ", ");
+  return llvm::createStringError("invalid address space id %" PRIu64
+                                 ", expected one of: %s",
+                                 address_space_id, ids.c_str());
 }

@@ -160,6 +160,8 @@ namespace NoConstantFolding {
   int n;
   template <class T> concept C = &n + 3 - 3 == &n; // expected-error {{non-constant expression}} expected-note {{cannot refer to element 3 of non-array object}}
   static_assert(C<void>); // expected-note {{while checking}}
+  // expected-error@-1 {{static assertion failed}}
+  // expected-note@-2 {{because 'void' does not satisfy 'C'}}
 }
 
 namespace PR50337 {
@@ -1545,6 +1547,26 @@ concept C = sizeof(T) == 42;
 
 static_assert( requires {{ &f } -> C;} ); // expected-error {{reference to overloaded function could not be resolved;}}
 // expected-error@-1 {{static assertion failed due to requirement 'requires { { &f() } -> C; }'}}
+// expected-note@-2 {{because 'void' does not satisfy 'C'}}
+// expected-note@-5 {{invalid application of 'sizeof' to an incomplete type 'void'}}
+
+}
+
+namespace invalid_expression_in_instantiation {
+
+template <class T, class U>
+concept is_same = __is_same(T, U);
+
+template <class T, class U>
+concept is_same_2 = is_same<T&, U&>;
+
+template <class T, class U>
+constexpr bool is_same_value() {
+  return is_same_2<T, U>;
+}
+
+// This should be SFINAE rather than a hard error.
+static_assert(!is_same_value<void, void>());
 
 }
 
@@ -1824,6 +1846,7 @@ namespace instantiation_dependent {
   template <class V> requires C<X<V&>> struct Y {};
   Y<void> y;
   // expected-error@-1 {{constraints not satisfied for class template 'Y' [with V = void]}}
+  // expected-note@-3  {{because 'X<V &>' (aka 'int') does not satisfy 'C'}} \
   // expected-note@-3  {{because substituted constraint expression is ill-formed: cannot form a reference to 'void'}}
 } // namespace instantiation_dependent
 
@@ -2069,6 +2092,9 @@ struct quantity {};
 
 auto x = quantity<reference<int>{}, int>{};
 // expected-error@-1 {{constraints not satisfied for class template 'quantity' [with V = reference<int>{}, $1 = int]}}
+// expected-note@-5 {{because 'representation_of<type-parameter-0-1, get_spec(V)>' evaluated to false}}
+// expected-note@-7 {{because 'decltype(V)' does not satisfy 'repr_impl'}}
+// expected-note@-7 {{because substituted constraint expression is ill-formed: non-type template argument is not a constant expression}}
 
 } // namespace CannotResolve1
 
@@ -2089,3 +2115,93 @@ void baz() {
   auto qux = bar<S>(true, [] {}); // expected-error {{no matching function for call to 'bar'}}
 }
 }
+
+namespace GH223220 {
+
+template <class> struct pair {
+  template <class _Tp>
+  auto operator()(_Tp __t) requires requires { __t < __t; } {return 0;}
+};
+
+pair<int> P;
+template <class _U1>
+decltype(P(_U1())) operator<=>(pair<_U1>, pair<_U1>);
+decltype(P(pair<int>())) g;
+
+}
+
+namespace GH249779 {
+
+template<auto V> concept Arg = (V == 2);
+template<auto... Args> concept C = (... && Arg<Args>);
+static_assert(C<2, 2>);
+
+static_assert(C<1>);
+// expected-error@-1 {{static assertion failed}}
+// expected-note@-2 {{because}}
+// expected-note@-6 {{because}} expected-note@-7 {{because}}
+}
+
+namespace GH226663 {
+namespace N1 {
+template <typename T>
+concept foo = true;
+}
+
+namespace N2 {
+void bar() {
+  N1::template foo<int>; // expected-warning {{expression result unused}}
+  N2::template foo<int>; // expected-error {{no member named 'foo' in namespace 'GH226663::N2'}}
+}
+} // namespace N2
+}
+
+namespace GH246501 {
+
+template<auto... Vs>
+concept Two = sizeof...(Vs) == 2; // #GH246501_Two
+
+template<auto... Vs>
+  requires Two<Vs...> // #GH246501_Use
+struct S {};
+
+S<1> s;
+// expected-error@-1 {{not satisfied}}
+// expected-note@#GH246501_Use {{does not satisfy}}
+// expected-note@#GH246501_Two {{false}}
+
+S<1, 2> s2;
+
+S<1, 2, 3> s3;
+// expected-error@-1 {{not satisfied}}
+// expected-note@#GH246501_Use {{evaluated to false}}
+// expected-note@#GH246501_Two {{false}}
+
+}
+
+namespace GH246008 {
+template <class T, class U> concept same_as = __is_same(T, U);
+template <class T> T &&declval();
+
+template <class T>
+concept has_int_x = same_as<decltype(declval<T>().x), int>;
+
+template <class T>
+using x_t = decltype(declval<T>().x);
+
+template <class T>
+concept has_int_x_via_alias = same_as<x_t<T>, int>;
+
+class A {
+  int x;
+};
+class B {
+public:
+  int x;
+};
+
+static_assert(!has_int_x<A>);
+static_assert(has_int_x<B>);
+static_assert(!has_int_x_via_alias<A>);
+static_assert(has_int_x_via_alias<B>);
+} // namespace GH246008

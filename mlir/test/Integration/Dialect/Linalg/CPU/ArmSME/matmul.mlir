@@ -73,7 +73,7 @@ module attributes {transform.with_named_sequence} {
     // lowering's requirement that the tile memref have unit stride on its
     // most minor dimension.
     %bufferize = transform.bufferization.one_shot_bufferize layout{IdentityLayoutMap} %module
-      {bufferize_function_boundaries=true} : (!transform.any_op) -> !transform.any_op
+      <bufferize_function_boundaries = true> : (!transform.any_op) -> !transform.any_op
 
     %func = transform.structured.match ops{["func.func"]} in %bufferize
       : (!transform.any_op) -> !transform.any_op
@@ -91,7 +91,7 @@ module attributes {transform.with_named_sequence} {
     // which can't be lowered in generic path.
     transform.apply_patterns to %func {
       transform.apply_patterns.vector.lower_contraction lowering_strategy = "outerproduct"
-      transform.apply_patterns.vector.lower_masks
+      transform.apply_patterns.vector.lower_create_mask
       transform.apply_patterns.vector.rank_reducing_subview_patterns
       transform.apply_patterns.canonicalization
     } : !transform.any_op

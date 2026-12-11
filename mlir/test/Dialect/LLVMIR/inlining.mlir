@@ -8,8 +8,8 @@
 func.func @inner_func_inlinable(%ptr : !llvm.ptr) -> i32 {
   %0 = llvm.mlir.constant(42 : i32) : i32
   %stack = llvm.intr.stacksave : !llvm.ptr
-  llvm.store %0, %ptr { alignment = 8 } : i32, !llvm.ptr
-  %1 = llvm.load %ptr { alignment = 8 } : !llvm.ptr -> i32
+  llvm.store %0, %ptr <alignment = 8> : i32, !llvm.ptr
+  %1 = llvm.load %ptr <alignment = 8> : !llvm.ptr -> i32
   llvm.intr.dbg.value #variable = %0 : i32
   llvm.intr.dbg.declare #variableAddr = %ptr : !llvm.ptr
   llvm.intr.dbg.label #label
@@ -121,8 +121,6 @@ llvm.func @callee_with_multiple_blocks(%cond: i1) -> (i32) {
 // CHECK-NEXT: llvm.call @bar
 // CHECK-NEXT: llvm.br ^[[BB3]]
 // CHECK-NEXT: ^[[BB3]]
-// CHECK-NEXT: llvm.br ^[[BB4:[a-zA-Z0-9_]+]]
-// CHECK-NEXT: ^[[BB4]]
 // CHECK-NEXT: llvm.return
 llvm.func @caller(%cond: i1) -> (i32) {
   %0 = llvm.call @callee_with_multiple_blocks(%cond) : (i1) -> (i32)
@@ -177,7 +175,7 @@ llvm.func @callee_returns_twice() attributes { passthrough = ["returns_twice"] }
   llvm.return
 }
 
-llvm.func @callee_strictfp() attributes { passthrough = ["strictfp"] } {
+llvm.func @callee_strictfp() attributes { strictfp } {
   llvm.return
 }
 
@@ -400,7 +398,12 @@ llvm.func @test_inline(%cond0 : i1, %cond1 : i1, %funcArg : f32) -> f32 {
 
 // -----
 
-llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = f64 }) {
+// An i32 occupies four bytes but needs eight bytes per allocation.
+module attributes {
+  dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<i32, dense<64> : vector<1xi64>>>
+} {
+
+llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = i32 }) {
   llvm.return
 }
 
@@ -408,16 +411,17 @@ llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = f64 }) {
 // CHECK-SAME: %[[PTR:[a-zA-Z0-9_]+]]: !llvm.ptr
 llvm.func @test_byval(%ptr : !llvm.ptr) {
   // Make sure the new static alloca goes to the entry block.
-  // CHECK: %[[ALLOCA:.+]] = llvm.alloca %{{.+}} x f64
-  // CHECK: llvm.br ^[[BB1:[a-zA-Z0-9_]+]]
+  // CHECK-DAG: %[[ALLOCA:.+]] = llvm.alloca %{{.+}} x i32
+  // CHECK-DAG: %[[SIZE:.+]] = llvm.mlir.constant(8 : i64)
   llvm.br ^bb1
-  // CHECK: ^[[BB1]]
 ^bb1:
-  // CHECK: "llvm.intr.memcpy"(%[[ALLOCA]], %[[PTR]]
+  // CHECK: "llvm.intr.memcpy"(%[[ALLOCA]], %[[PTR]], %[[SIZE]])
   llvm.call @with_byval_arg(%ptr) : (!llvm.ptr) -> ()
   llvm.br ^bb2
 ^bb2:
   llvm.return
+}
+
 }
 
 // -----
@@ -647,7 +651,7 @@ llvm.func @test_disallow_arg_attr(%ptr : !llvm.ptr) {
 #caller = #llvm.access_group<id = distinct[1]<>>
 
 llvm.func @inlinee(%ptr : !llvm.ptr) -> i32 {
-  %0 = llvm.load %ptr { access_groups = [#callee] } : !llvm.ptr -> i32
+  %0 = llvm.load %ptr <access_groups = [#callee]> : !llvm.ptr -> i32
   llvm.return %0 : i32
 }
 
@@ -681,7 +685,7 @@ llvm.func @inlinee(%ptr : !llvm.ptr) -> i32 {
 llvm.func @caller(%ptr : !llvm.ptr) -> i32 {
   %c5 = llvm.mlir.constant(5 : i32) : i32
   %0 = llvm.call @inlinee(%ptr) { access_groups = [#caller] } : (!llvm.ptr) -> (i32)
-  llvm.store %c5, %ptr { access_groups = [#caller] } : i32, !llvm.ptr
+  llvm.store %c5, %ptr <access_groups = [#caller]> : i32, !llvm.ptr
   llvm.return %0 : i32
 }
 
@@ -793,4 +797,21 @@ llvm.func @caller_cf_br_terminator(%arg0 : i64) -> i64 {
   // CHECK: llvm.return %arg0
   %0 = llvm.call @callee_cf_br_terminator(%arg0) : (i64) -> i64
   llvm.return %0 : i64
+}
+
+// -----
+
+// A func.func callee that ends in llvm.unreachable must not take the
+// single-block fast path, which only handles llvm.return.
+
+func.func @func_unreachable_callee() {
+  llvm.unreachable
+}
+
+// CHECK-LABEL: func.func @func_unreachable_caller
+// CHECK-NOT: call @func_unreachable_callee
+// CHECK: llvm.unreachable
+func.func @func_unreachable_caller() {
+  call @func_unreachable_callee() : () -> ()
+  return
 }

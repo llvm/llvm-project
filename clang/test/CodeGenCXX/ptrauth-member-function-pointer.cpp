@@ -27,9 +27,9 @@
 // CHECK: @_ZN22testNoexceptConversion15mfptr3_noexceptE = global { i64, i64 } { i64 ptrtoint (ptr ptrauth (ptr @_ZN22testNoexceptConversion1S19nonvirtual_noexceptEv, i32 0, i64 [[TYPEDISC3]]) to i64), i64 0 },
 
 // CHECK: @_ZTV5Base0 = constant { [5 x ptr] } { [5 x ptr] [ptr null, ptr @_ZTI5Base0,
-// CHECK-SAME: ptr ptrauth (ptr @_ZN5Base08virtual1Ev, i32 0, i64 55600, ptr getelementptr inbounds ({ [5 x ptr] }, ptr @_ZTV5Base0, i32 0, i32 0, i32 2)),
-// CHECK-SAME: ptr ptrauth (ptr @_ZN5Base08virtual3Ev, i32 0, i64 53007, ptr getelementptr inbounds ({ [5 x ptr] }, ptr @_ZTV5Base0, i32 0, i32 0, i32 3)),
-// CHECK-SAME: ptr ptrauth (ptr @_ZN5Base016virtual_variadicEiz, i32 0, i64 7464, ptr getelementptr inbounds ({ [5 x ptr] }, ptr @_ZTV5Base0, i32 0, i32 0, i32 4))] }, align 8
+// CHECK-SAME: ptr ptrauth (ptr @_ZN5Base08virtual1Ev, i32 0, i64 55600, ptr getelementptr inbounds (i8, ptr @_ZTV5Base0, i64 16)),
+// CHECK-SAME: ptr ptrauth (ptr @_ZN5Base08virtual3Ev, i32 0, i64 53007, ptr getelementptr inbounds (i8, ptr @_ZTV5Base0, i64 24)),
+// CHECK-SAME: ptr ptrauth (ptr @_ZN5Base016virtual_variadicEiz, i32 0, i64 7464, ptr getelementptr inbounds (i8, ptr @_ZTV5Base0, i64 32))] }, align 8
 
 typedef __SIZE_TYPE__ size_t;
 
@@ -130,7 +130,7 @@ struct Class0 {
 // CHECK-NEXT: %[[V2:.*]] = ptrtoint ptr %[[VTABLE]] to i64
 // CHECK-NEXT: %[[V3:.*]] = call i64 @llvm.ptrauth.auth(i64 %[[V2]], i32 2, i64 0)
 // CHECK-NEXT: %[[V4:.*]] = inttoptr i64 %[[V3]] to ptr
-// CHECK-NEXT: %[[VFN:.*]] = getelementptr inbounds ptr, ptr %[[V4]], i64 0
+// CHECK-NEXT: %[[VFN:.*]] = getelementptr inbounds i8, ptr %[[V4]], i64 0
 // CHECK-NEXT: %[[V5:.*]] = load ptr, ptr %[[VFN]], align 8
 // CHECK-NEXT: %[[V6:.*]] = ptrtoint ptr %[[VFN]] to i64
 // CHECK-NEXT: %[[V7:.*]] = call i64 @llvm.ptrauth.blend(i64 %[[V6]], i64 55600)
@@ -144,7 +144,7 @@ struct Class0 {
 // CHECK: %[[V2:.*]] = ptrtoint ptr %[[VTABLE]] to i64
 // CHECK: %[[V3:.*]] = call i64 @llvm.ptrauth.auth(i64 %[[V2]], i32 2, i64 0)
 // CHECK: %[[V4:.*]] = inttoptr i64 %[[V3]] to ptr
-// CHECK: getelementptr inbounds ptr, ptr %[[V4]], i64 1
+// CHECK: getelementptr inbounds i8, ptr %[[V4]], i64 8
 // CHECK: call i64 @llvm.ptrauth.blend(i64 %{{.*}}, i64 53007)
 
 // CHECK: define linkonce_odr hidden void @_ZN5Base016virtual_variadicEiz_vfpthunk_(ptr noundef %[[THIS:.*]], i32 noundef %0, ...)
@@ -159,7 +159,7 @@ struct Class0 {
 // CHECK-NEXT: %[[V4:.*]] = ptrtoint ptr %[[VTABLE]] to i64
 // CHECK-NEXT: %[[V5:.*]] = call i64 @llvm.ptrauth.auth(i64 %[[V4]], i32 2, i64 0)
 // CHECK-NEXT: %[[V6:.*]] = inttoptr i64 %[[V5]] to ptr
-// CHECK-NEXT: %[[VFN:.*]] = getelementptr inbounds ptr, ptr %[[V6]], i64 2
+// CHECK-NEXT: %[[VFN:.*]] = getelementptr inbounds i8, ptr %[[V6]], i64 16
 // CHECK-NEXT: %[[V7:.*]] = load ptr, ptr %[[VFN]], align 8
 // CHECK-NEXT: %[[V8:.*]] = ptrtoint ptr %[[VFN]] to i64
 // CHECK-NEXT: %[[V9:.*]] = call i64 @llvm.ptrauth.blend(i64 %[[V8]], i64 7464)
@@ -175,7 +175,7 @@ struct Class0 {
 // CHECK: %[[V1:.*]] = ptrtoint ptr %[[VTABLE]] to i64
 // CHECK: %[[V2:.*]] = call i64 @llvm.ptrauth.auth(i64 %[[V1]], i32 2, i64 0)
 // CHECK: %[[V3:.*]] = inttoptr i64 %[[V2]] to ptr
-// CHECK: %[[VFN:.*]] = getelementptr inbounds ptr, ptr %[[V3]], i64 3 
+// CHECK: %[[VFN:.*]] = getelementptr inbounds i8, ptr %[[V3]], i64 24
 // CHECK: %[[V5:.*]] = ptrtoint ptr %[[VFN]] to i64
 // CHECK: call i64 @llvm.ptrauth.blend(i64 %[[V5]], i64 55535)
 
@@ -213,7 +213,7 @@ struct Class0 {
 // CHECK: %[[V1:.*]] = ptrtoint ptr %[[VTABLE]] to i64
 // CHECK: %[[V2:.*]] = call i64 @llvm.ptrauth.auth(i64 %[[V1]], i32 2, i64 0)
 // CHECK: %[[V3:.*]] = inttoptr i64 %[[V2]] to ptr
-// CHECK: getelementptr inbounds ptr, ptr %[[V3]], i64 0
+// CHECK: getelementptr inbounds i8, ptr %[[V3]], i64 0
 
 // CHECK: define linkonce_odr hidden void @_ZN8Derived18virtual7Ev_vfpthunk_(ptr noundef %[[THIS:.*]])
 // CHECK: %[[THIS_ADDR:.*]] = alloca ptr, align 8
@@ -224,7 +224,7 @@ struct Class0 {
 // CHECK: %[[V1:.*]] = ptrtoint ptr %[[VTABLE]] to i64
 // CHECK: %[[V2:.*]] = call i64 @llvm.ptrauth.auth(i64 %[[V1]], i32 2, i64 0)
 // CHECK: %[[V3:.*]] = inttoptr i64 %[[V2]] to ptr
-// CHECK: getelementptr inbounds ptr, ptr %[[V3]], i64 3
+// CHECK: getelementptr inbounds i8, ptr %[[V3]], i64 24
 
 void Base0::virtual1() {}
 

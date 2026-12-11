@@ -386,6 +386,13 @@ check whether two MemRef values come from the same allocation at runtime (when
 the `buffer-deallocation-simplification` pass wasn't able to determine it
 statically).
 
+The pass, the `-ownership-based-buffer-deallocation` pass and the
+`-buffer-deallocation-pipeline` take an `allocation-op` option that names an
+operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
+buffer that operation allocates is owned, a buffer any other operation
+allocates is not owned and thus not deallocated, and each deallocation is built
+by the named operation's `buildDealloc`.
+
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the
 other operations of the bufferization dialect.
@@ -494,7 +501,7 @@ booleans as arguments:
   represent the condition under which the MemRef at the corresponding
   position in A should be deallocated.
   * The fifth argument E is used to pass results to the caller. It
-  provides the ownership value corresponding the the MemRef at the same
+  provides the ownership value corresponding to the MemRef at the same
   position in B
 
 This helper function is supposed to be called once for each

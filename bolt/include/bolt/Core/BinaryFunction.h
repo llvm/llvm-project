@@ -55,6 +55,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <stack>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -158,6 +159,24 @@ public:
   void setInitialRAState(bool State) { InitialRAState = State; }
   bool getInitialRAState() { return InitialRAState; }
 
+  /// std::stack<bool> allocates heap memory even when it's empty, because it
+  /// uses std::deque as the underlying container type by default. To avoid
+  /// that, we use SmallVector instead as the underlying container.
+  using RAStateStackType = std::stack<bool, SmallVector<bool, 8>>;
+
+  void pushInitialRAStateStack() { InitialRAStateStack.push(InitialRAState); }
+
+  void popInitialRAStateStack() {
+    assert(!InitialRAStateStack.empty() &&
+           "trying to pop empty RA state stack");
+    InitialRAState = InitialRAStateStack.top();
+    InitialRAStateStack.pop();
+  }
+
+  const RAStateStackType &getInitialRAStateStack() {
+    return InitialRAStateStack;
+  }
+
   /// Struct for tracking exception handling ranges.
   struct CallSite {
     const MCSymbol *Start;
@@ -235,6 +254,7 @@ private:
   /// .cfi-negate-ra-state rewriting passes on a function or not.
   bool HadNegateRAState{false};
   bool InitialRAState{false};
+  RAStateStackType InitialRAStateStack;
 
   /// A list of symbols associated with the function entry point.
   ///
@@ -278,6 +298,9 @@ private:
   const MCSymbol *PersonalityFunction{nullptr};
   uint8_t PersonalityEncoding{dwarf::DW_EH_PE_sdata4 | dwarf::DW_EH_PE_pcrel};
 
+  /// The function's CIE has the 'S' augmentation (.cfi_signal_frame).
+  bool IsSignalFrame{false};
+
   BinaryContext &BC;
 
   std::unique_ptr<BinaryLoopInfo> BLI;
@@ -309,11 +332,20 @@ private:
   /// function is done.
   SparseBitVector<> DebugScopeBoundaryOffsets;
 
+  struct SecondaryEntryPoint {
+    /// Global symbol corresponding to the external entry point.
+    MCSymbol *Symbol{nullptr};
+    /// Number of addEntryPoint() and addEntryPointAtOffset() requests for the
+    /// entry point. Lets releaseEntryPoint() tell whether anything else still
+    /// needs it.
+    unsigned RefCount{0};
+  };
+
   /// A set of local and global symbols corresponding to secondary entry points.
   /// Each additional function entry point has a corresponding entry in the map.
   /// The key is a local symbol corresponding to a basic block and the value
-  /// is a global symbol corresponding to an external entry point.
-  DenseMap<const MCSymbol *, MCSymbol *> SecondaryEntryPoints;
+  /// holds a global symbol corresponding to an external entry point.
+  DenseMap<const MCSymbol *, SecondaryEntryPoint> SecondaryEntryPoints;
 
   /// False if the function is too complex to reconstruct its control
   /// flow graph.
@@ -394,6 +426,9 @@ private:
   /// True if the function is used for patching code at a fixed address.
   bool IsPatch{false};
 
+  /// True if the function is a synthetic branch/call thunk.
+  bool IsThunk{false};
+
   /// True if the original entry point of the function may get called, but the
   /// original body cannot be executed and needs to be patched with code that
   /// redirects execution to the new function body.
@@ -401,10 +436,6 @@ private:
 
   /// True if the function should not have an associated symbol table entry.
   bool IsAnonymous{false};
-
-  /// Indicates whether branch validation has already been performed,
-  /// to avoid redundant processing.
-  bool NeedBranchValidation{true};
 
   /// Name for the section this function code should reside in. When unset, the
   /// default name is derived on demand from the function's name (see
@@ -522,6 +553,9 @@ private:
 
   /// Map labels to corresponding basic blocks.
   DenseMap<const MCSymbol *, BinaryBasicBlock *> LabelToBB;
+
+  /// Unconditional branches created by createUncondBranch(), by target.
+  DenseMap<const MCSymbol *, MCInst> UncondBranches;
 
   using BranchListType = SmallVector<std::pair<uint32_t, uint32_t>, 0>;
   BranchListType TakenBranches;   /// All local taken branches.
@@ -828,6 +862,7 @@ private:
     clearList(LSDATypeAddressTable);
 
     clearList(LabelToBB);
+    clearList(UncondBranches);
 
     if (!isMultiEntry())
       clearList(Labels);
@@ -904,6 +939,12 @@ public:
 
   /// Returns whether there are any labels at Offset.
   bool hasLabelAt(unsigned Offset) const { return Labels.count(Offset) != 0; }
+
+  /// Return the label at \p Offset, or nullptr if none exists.
+  MCSymbol *getLabelAtOffset(unsigned Offset) const {
+    auto It = Labels.find(Offset);
+    return It == Labels.end() ? nullptr : It->second;
+  }
 
   /// Iterate over all jump tables associated with this function.
   iterator_range<std::map<uint64_t, JumpTable *>::const_iterator>
@@ -1279,7 +1320,7 @@ public:
   /// secondary entry point into the function, then return a global symbol
   /// that represents the secondary entry point. Otherwise return nullptr.
   MCSymbol *getSecondaryEntryPointSymbol(const MCSymbol *BBLabel) const {
-    return SecondaryEntryPoints.lookup(BBLabel);
+    return SecondaryEntryPoints.lookup(BBLabel).Symbol;
   }
 
   /// If the basic block serves as a secondary entry point to the function,
@@ -1504,6 +1545,9 @@ public:
   /// Return true if this function is used for patching existing code.
   bool isPatch() const { return IsPatch; }
 
+  /// Return true if this function is a synthetic branch/call thunk.
+  bool isThunk() const { return IsThunk; }
+
   /// Return true if the function requires a patch.
   bool needsPatch() const { return NeedsPatch; }
 
@@ -1538,6 +1582,8 @@ public:
   const MCSymbol *getPersonalityFunction() const { return PersonalityFunction; }
 
   uint8_t getPersonalityEncoding() const { return PersonalityEncoding; }
+
+  bool isSignalFrame() const { return IsSignalFrame; }
 
   CallSitesRange getCallSites(const FragmentNum F) const {
     return make_range(std::equal_range(CallSites.begin(), CallSites.end(),
@@ -1606,6 +1652,17 @@ public:
     return BB;
   }
 
+  /// Return an unconditional branch to \p Target. Reuses a previously created
+  /// branch to avoid locking the shared MCContext.
+  MCInst createUncondBranch(const MCSymbol *Target) {
+    auto [It, Inserted] = UncondBranches.try_emplace(Target);
+    if (Inserted) {
+      std::unique_lock<llvm::sys::RWMutex> Lock(BC.CtxMutex);
+      BC.MIB->createUncondBranch(It->second, Target, BC.Ctx.get());
+    }
+    return It->second;
+  }
+
   /// Create a new basic block with an optional \p Label and add it to the list
   /// of basic blocks of this function.
   BinaryBasicBlock *addBasicBlock(MCSymbol *Label = nullptr) {
@@ -1627,6 +1684,11 @@ public:
   /// Register secondary entry point at a given \p Offset into the function.
   /// Return global symbol for use by extern function references.
   MCSymbol *addEntryPointAtOffset(uint64_t Offset);
+
+  /// Withdraw one request for the secondary entry point at \p BB, made when
+  /// whatever needed it goes away. The entry point is removed once no requests
+  /// are left.
+  void releaseEntryPoint(const BinaryBasicBlock &BB);
 
   /// Mark all blocks that are unreachable from a root (entry point
   /// or landing pad) as invalid.
@@ -1756,83 +1818,68 @@ public:
 
   void setHasInferredProfile(bool Inferred) { HasInferredProfile = Inferred; }
 
-  /// Find corrected offset the same way addCFIInstruction does it to skip NOPs.
-  std::optional<uint64_t> getCorrectedCFIOffset(uint64_t Offset) {
+  InstrMapType::iterator getCFIInstructionInsertionPoint(uint64_t Offset) {
     assert(!Instructions.empty());
     auto I = Instructions.lower_bound(Offset);
+    // Offset can point to the end of the function if there are trailing CFIs
+    // after the last instruction. These don't affect unwinding, but compilers
+    // can still generate them sometimes.
     if (Offset == getSize()) {
       assert(I == Instructions.end() && "unexpected iterator value");
-      // Sometimes compiler issues restore_state after all instructions
-      // in the function (even after nop).
-      --I;
-      Offset = I->first;
+    } else {
+      assert(I != Instructions.end() && I->first == Offset &&
+             "CFI pointing to unknown instruction");
     }
-    assert(I->first == Offset && "CFI pointing to unknown instruction");
-    if (I == Instructions.begin())
-      return {};
-
-    --I;
-    while (I != Instructions.begin() && BC.MIB->isNoop(I->second)) {
-      Offset = I->first;
-      --I;
-    }
-    return Offset;
-  }
-
-  void setInstModifiesRAState(uint8_t CFIOpcode, uint64_t Offset) {
-    std::optional<uint64_t> CorrectedOffset = getCorrectedCFIOffset(Offset);
-    if (CorrectedOffset) {
-      auto I = Instructions.lower_bound(*CorrectedOffset);
-      I--;
-
-      switch (CFIOpcode) {
-      case dwarf::DW_CFA_AARCH64_negate_ra_state:
-        BC.MIB->setNegateRAState(I->second);
-        break;
-      case dwarf::DW_CFA_remember_state:
-        BC.MIB->setRememberState(I->second);
-        break;
-      case dwarf::DW_CFA_restore_state:
-        BC.MIB->setRestoreState(I->second);
-        break;
-      default:
-        assert(0 && "CFI Opcode not covered by function");
-      }
-    }
-  }
-
-  void addCFIInstruction(uint64_t Offset, MCCFIInstruction &&Inst) {
-    assert(!Instructions.empty());
 
     // Fix CFI instructions skipping NOPs. We need to fix this because changing
-    // CFI state after a NOP, besides being wrong and inaccurate,  makes it
+    // CFI state after a NOP, besides being wrong and inaccurate, makes it
     // harder for us to recover this information, since we can create empty BBs
     // with NOPs and then reorder it away.
     // We fix this by moving the CFI instruction just before any NOPs.
-    auto I = Instructions.lower_bound(Offset);
-    if (Offset == getSize()) {
-      assert(I == Instructions.end() && "unexpected iterator value");
-      // Sometimes compiler issues restore_state after all instructions
-      // in the function (even after nop).
+    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second))
       --I;
-      Offset = I->first;
+    return I;
+  }
+
+  bool setInstModifiesRAState(uint8_t CFIOpcode, uint64_t Offset) {
+    auto I = getCFIInstructionInsertionPoint(Offset);
+    // We can't annotate any instructions if there isn't a non-NOP instruction
+    // before Offset.
+    if (I == Instructions.begin())
+      return false;
+    --I;
+
+    switch (CFIOpcode) {
+    case dwarf::DW_CFA_AARCH64_negate_ra_state:
+      BC.MIB->setNegateRAState(I->second);
+      break;
+    case dwarf::DW_CFA_remember_state:
+      BC.MIB->setRememberState(I->second);
+      break;
+    case dwarf::DW_CFA_restore_state:
+      BC.MIB->setRestoreState(I->second);
+      break;
+    default:
+      assert(0 && "CFI Opcode not covered by function");
     }
-    assert(I->first == Offset && "CFI pointing to unknown instruction");
+    return true;
+  }
+
+  void addCFIInstruction(uint64_t Offset, MCCFIInstruction &&Inst) {
+    auto I = getCFIInstructionInsertionPoint(Offset);
+
     // When dealing with RememberState, we place this CFI in FrameInstructions.
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
     if (I == Instructions.begin() &&
-        Inst.getOperation() != MCCFIInstruction::OpRememberState) {
+        Inst.getOperation() != MCCFIInstruction::OpRememberState &&
+        FrameInstructions.empty()) {
       CIEFrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
       return;
     }
 
-    --I;
-    while (I != Instructions.begin() && BC.MIB->isNoop(I->second)) {
-      Offset = I->first;
-      --I;
-    }
-    OffsetToCFI.emplace(Offset, FrameInstructions.size());
+    uint64_t InsertOffset = I == Instructions.end() ? getSize() : I->first;
+    OffsetToCFI.emplace(InsertOffset, FrameInstructions.size());
     FrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
   }
 
@@ -1941,6 +1988,12 @@ public:
     IsPatch = V;
   }
 
+  /// Indicate that this function is a synthetic branch/call thunk.
+  void setIsThunk(bool V) {
+    assert(isInjected() && "Only injected functions can be used as thunks");
+    IsThunk = V;
+  }
+
   /// Mark the function for patching.
   void setNeedsPatch(bool V) { NeedsPatch = V; }
 
@@ -1963,6 +2016,11 @@ public:
 
   BinaryFunction &setPersonalityEncoding(uint8_t Encoding) {
     PersonalityEncoding = Encoding;
+    return *this;
+  }
+
+  BinaryFunction &setIsSignalFrame(bool V) {
+    IsSignalFrame = V;
     return *this;
   }
 
@@ -2455,7 +2513,7 @@ public:
   /// edge frequency for fall-throughs.
   ///
   /// Assumes the CFG has been built and edge frequency for taken branches
-  /// has been filled with LBR data.
+  /// has been filled with brstack data.
   void inferFallThroughCounts();
 
   /// Clear execution profile of the function.

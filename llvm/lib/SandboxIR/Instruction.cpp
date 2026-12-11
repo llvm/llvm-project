@@ -8,6 +8,7 @@
 
 #include "llvm/SandboxIR/Instruction.h"
 #include "llvm/SandboxIR/Function.h"
+#include "llvm/SandboxIR/Module.h"
 
 namespace llvm::sandboxir {
 
@@ -153,6 +154,17 @@ BasicBlock *Instruction::getParent() const {
   if (BB == nullptr)
     return nullptr;
   return cast<BasicBlock>(Ctx.getValue(BB));
+}
+
+IRBuilder<> &Instruction::setInsertPos(InsertPosition Pos) {
+  auto *WhereBB = Pos.getBasicBlock();
+  auto WhereIt = Pos.getIterator();
+  auto &Builder = WhereBB->getParent()->getParent()->getLLVMIRBuilder();
+  if (WhereIt != WhereBB->end())
+    Builder.SetInsertPoint((*Pos).getTopmostLLVMInstruction());
+  else
+    Builder.SetInsertPoint(cast<llvm::BasicBlock>(WhereBB->Val));
+  return Builder;
 }
 
 bool Instruction::classof(const sandboxir::Value *From) {
@@ -1146,32 +1158,6 @@ void SwitchInst::setDefaultDest(BasicBlock *DefaultCase) {
   cast<llvm::SwitchInst>(Val)->setDefaultDest(
       cast<llvm::BasicBlock>(DefaultCase->Val));
 }
-
-template <typename LLVMCaseItT, typename BlockT, typename ConstT>
-ConstT *
-SwitchInst::CaseHandleImpl<LLVMCaseItT, BlockT, ConstT>::getCaseValue() const {
-  const auto &LLVMCaseHandle = *LLVMCaseIt;
-  auto *LLVMC = Ctx.getValue(LLVMCaseHandle.getCaseValue());
-  return cast<ConstT>(LLVMC);
-}
-
-template <typename LLVMCaseItT, typename BlockT, typename ConstT>
-BlockT *
-SwitchInst::CaseHandleImpl<LLVMCaseItT, BlockT, ConstT>::getCaseSuccessor()
-    const {
-  const auto &LLVMCaseHandle = *LLVMCaseIt;
-  auto *LLVMBB = LLVMCaseHandle.getCaseSuccessor();
-  return cast<BlockT>(Ctx.getValue(LLVMBB));
-}
-
-template class SwitchInst::CaseHandleImpl<llvm::SwitchInst::CaseIt, BasicBlock,
-                                          ConstantInt>;
-template class SwitchInst::CaseItImpl<llvm::SwitchInst::CaseIt, BasicBlock,
-                                      ConstantInt>;
-template class SwitchInst::CaseHandleImpl<llvm::SwitchInst::ConstCaseIt,
-                                          const BasicBlock, const ConstantInt>;
-template class SwitchInst::CaseItImpl<llvm::SwitchInst::ConstCaseIt,
-                                      const BasicBlock, const ConstantInt>;
 
 ConstantInt *SwitchInst::findCaseDest(BasicBlock *BB) {
   auto *LLVMC = cast<llvm::SwitchInst>(Val)->findCaseDest(

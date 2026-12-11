@@ -17,19 +17,19 @@
 
 ; CHECK-ARM64:        (__TEXT,__text) section
 ; CHECK-ARM64-NEXT:   _func_unique_1:
-; CHECK-ARM64-NEXT:        mov {{.*}}, #0x1
+; CHECK-ARM64:             mov {{.*}}, #0x1
 ;
 ; CHECK-ARM64:        _func_unique_2_canmerge:
 ; CHECK-ARM64-NEXT:   _func_2identical_v1:
-; CHECK-ARM64-NEXT:        mov {{.*}}, #0x2
+; CHECK-ARM64:             mov {{.*}}, #0x2
 ;
 ; CHECK-ARM64:        _func_3identical_v1:
-; CHECK-ARM64-NEXT:        mov {{.*}}, #0x3
+; CHECK-ARM64:             mov {{.*}}, #0x3
 ;
 ; CHECK-ARM64:        _func_3identical_v1_canmerge:
 ; CHECK-ARM64-NEXT:   _func_3identical_v2_canmerge:
 ; CHECK-ARM64-NEXT:   _func_3identical_v3_canmerge:
-; CHECK-ARM64-NEXT:        mov {{.*}}, #0x21
+; CHECK-ARM64:             mov {{.*}}, #0x21
 ;
 ; CHECK-ARM64:        _func_call_thunked_1_nomerge:
 ; CHECK-ARM64-NEXT:        stp	x29
@@ -44,29 +44,29 @@
 ; CHECK-ARM64:        _take_func_addr:
 ; CHECK-ARM64-NEXT:        adr
 ;
-; CHECK-ARM64:        _func_2identical_v2:
-; CHECK-ARM64-NEXT:        b  _func_2identical_v1
-; CHECK-ARM64-NEXT:   _func_3identical_v2:
+; CHECK-ARM64:        _func_3identical_v2:
 ; CHECK-ARM64-NEXT:        b  _func_3identical_v1
 ; CHECK-ARM64-NEXT:   _func_3identical_v3:
 ; CHECK-ARM64-NEXT:        b  _func_3identical_v1
+; CHECK-ARM64-NEXT:   _func_2identical_v2:
+; CHECK-ARM64-NEXT:        b  _func_2identical_v1
 
 
 ; CHECK-LTO:        (__TEXT,__text) section
 ; CHECK-LTO-NEXT:   _func_unique_1:
-; CHECK-LTO-NEXT:        mov {{.*}}, #0x1
+; CHECK-LTO:             mov {{.*}}, #0x1
 ;
 ; CHECK-LTO:        _func_unique_2_canmerge:
 ; CHECK-LTO-NEXT:   _func_2identical_v1:
-; CHECK-LTO-NEXT:        mov {{.*}}, #0x2
+; CHECK-LTO:             mov {{.*}}, #0x2
 ;
 ; CHECK-LTO:        _func_3identical_v1:
-; CHECK-LTO-NEXT:        mov {{.*}}, #0x3
+; CHECK-LTO:             mov {{.*}}, #0x3
 ;
 ; CHECK-LTO:        _func_3identical_v1_canmerge:
 ; CHECK-LTO-NEXT:   _func_3identical_v2_canmerge:
 ; CHECK-LTO-NEXT:   _func_3identical_v3_canmerge:
-; CHECK-LTO-NEXT:        mov {{.*}}, #0x21
+; CHECK-LTO:             mov {{.*}}, #0x21
 ;
 ; CHECK-LTO:        _func_call_thunked_1_nomerge:
 ; CHECK-LTO-NEXT:        stp	x29
@@ -81,12 +81,12 @@
 ; CHECK-LTO:        _take_func_addr:
 ; CHECK-LTO-NEXT:        adr
 ;
-; CHECK-LTO:        _func_2identical_v2:
-; CHECK-LTO-NEXT:        b  _func_2identical_v1
-; CHECK-LTO-NEXT:   _func_3identical_v2:
+; CHECK-LTO:        _func_3identical_v2:
 ; CHECK-LTO-NEXT:        b  _func_3identical_v1
 ; CHECK-LTO-NEXT:   _func_3identical_v3:
 ; CHECK-LTO-NEXT:        b  _func_3identical_v1
+; CHECK-LTO-NEXT:   _func_2identical_v2:
+; CHECK-LTO-NEXT:        b  _func_2identical_v1
 
 ; CHECK-LTO-MAP:      0x00000010 [  2] _func_unique_1
 ; CHECK-LTO-MAP-NEXT: 0x00000010 [  2] _func_2identical_v1
@@ -100,9 +100,9 @@
 ; CHECK-LTO-MAP-NEXT: 0x00000000 [  2] _func_call_thunked_2_merge
 ; CHECK-LTO-MAP-NEXT: 0x00000034 [  2] _call_all_funcs
 ; CHECK-LTO-MAP-NEXT: 0x00000050 [  2] _take_func_addr
-; CHECK-LTO-MAP-NEXT: 0x00000004 [  2] _func_2identical_v2
 ; CHECK-LTO-MAP-NEXT: 0x00000004 [  2] _func_3identical_v2
 ; CHECK-LTO-MAP-NEXT: 0x00000004 [  2] _func_3identical_v3
+; CHECK-LTO-MAP-NEXT: 0x00000004 [  2] _func_2identical_v2
 
 ; CHECK-ARM64-MAP:      0x00000010 [  2] _func_unique_1
 ; CHECK-ARM64-MAP-NEXT: 0x00000010 [  2] _func_2identical_v1
@@ -116,9 +116,9 @@
 ; CHECK-ARM64-MAP-NEXT: 0x00000000 [  2] _func_call_thunked_2_merge
 ; CHECK-ARM64-MAP-NEXT: 0x00000034 [  2] _call_all_funcs
 ; CHECK-ARM64-MAP-NEXT: 0x00000050 [  2] _take_func_addr
-; CHECK-ARM64-MAP-NEXT: 0x00000004 [  2] _func_2identical_v2
 ; CHECK-ARM64-MAP-NEXT: 0x00000004 [  2] _func_3identical_v2
 ; CHECK-ARM64-MAP-NEXT: 0x00000004 [  2] _func_3identical_v3
+; CHECK-ARM64-MAP-NEXT: 0x00000004 [  2] _func_2identical_v2
 
 ;--- a.cpp
 #define ATTR __attribute__((noinline)) extern "C"

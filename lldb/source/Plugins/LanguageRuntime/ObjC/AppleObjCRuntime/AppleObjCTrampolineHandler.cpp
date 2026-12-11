@@ -33,6 +33,7 @@
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/Support/Error.h"
 
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 
@@ -353,7 +354,8 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::InitializeVTableSymbols() {
     }
 
     if (m_objc_module_sp) {
-      ConstString trampoline_name("gdb_objc_trampolines");
+      static constexpr llvm::StringLiteral trampoline_name(
+          "gdb_objc_trampolines");
       const Symbol *trampoline_symbol =
           m_objc_module_sp->FindFirstSymbolWithNameAndType(trampoline_name,
                                                            eSymbolTypeData);
@@ -363,7 +365,8 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::InitializeVTableSymbols() {
           return false;
 
         // Next look up the "changed" symbol and set a breakpoint on that...
-        ConstString changed_name("gdb_objc_trampolines_changed");
+        static constexpr llvm::StringLiteral changed_name(
+            "gdb_objc_trampolines_changed");
         const Symbol *changed_symbol =
             m_objc_module_sp->FindFirstSymbolWithNameAndType(changed_name,
                                                              eSymbolTypeCode);
@@ -406,15 +409,23 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::RefreshTrampolines(
     Process *process = exe_ctx.GetProcessPtr();
     const ABI *abi = process->GetABI().get();
 
-    TypeSystemClangSP scratch_ts_sp =
-        ScratchTypeSystemClang::GetForTarget(process->GetTarget());
+    auto scratch_ts_or_err =
+        process->GetTarget().GetScratchTypeSystemForLanguage(
+            lldb::eLanguageTypeC);
+    if (!scratch_ts_or_err) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Process | LLDBLog::Types),
+                     scratch_ts_or_err.takeError(),
+                     "Couldn't get the scratch type system: {0}");
+      return false;
+    }
+    lldb::TypeSystemSP scratch_ts_sp = *scratch_ts_or_err;
     if (!scratch_ts_sp)
       return false;
 
     ValueList argument_values;
     Value input_value;
     CompilerType clang_void_ptr_type =
-        scratch_ts_sp->GetBasicType(eBasicTypeVoid).GetPointerType();
+        scratch_ts_sp->GetBasicTypeFromAST(eBasicTypeVoid).GetPointerType();
 
     input_value.SetValueType(Value::ValueType::Scalar);
     // input_value.SetContext (Value::eContextTypeClangType,
@@ -448,15 +459,17 @@ bool AppleObjCTrampolineHandler::AppleObjCVTables::ReadRegions() {
   m_regions.clear();
   if (!InitializeVTableSymbols())
     return false;
-  Status error;
   ProcessSP process_sp = GetProcessSP();
-  if (process_sp) {
-    lldb::addr_t region_addr =
-        process_sp->ReadPointerFromMemory(m_trampoline_header, error);
-    if (error.Success())
-      return ReadRegions(region_addr);
+  if (!process_sp)
+    return false;
+
+  llvm::Expected<lldb::addr_t> region_addr =
+      process_sp->ReadPointerFromMemory(m_trampoline_header);
+  if (!region_addr) {
+    llvm::consumeError(region_addr.takeError());
+    return false;
   }
-  return false;
+  return ReadRegions(*region_addr);
 }
 
 bool AppleObjCTrampolineHandler::AppleObjCVTables::ReadRegions(
@@ -545,10 +558,13 @@ AppleObjCTrampolineHandler::AppleObjCTrampolineHandler(
     m_process_wp = process_sp;
   // Look up the known resolution functions:
 
-  ConstString get_impl_name("class_getMethodImplementation");
-  ConstString get_impl_stret_name("class_getMethodImplementation_stret");
-  ConstString msg_forward_name("_objc_msgForward");
-  ConstString msg_forward_stret_name("_objc_msgForward_stret");
+  static constexpr llvm::StringLiteral get_impl_name(
+      "class_getMethodImplementation");
+  static constexpr llvm::StringLiteral get_impl_stret_name(
+      "class_getMethodImplementation_stret");
+  static constexpr llvm::StringLiteral msg_forward_name("_objc_msgForward");
+  static constexpr llvm::StringLiteral msg_forward_stret_name(
+      "_objc_msgForward_stret");
 
   Target *target = process_sp ? &process_sp->GetTarget() : nullptr;
   const Symbol *class_getMethodImplementation =
@@ -620,7 +636,7 @@ AppleObjCTrampolineHandler::AppleObjCTrampolineHandler(
   for (size_t i = 0; i != std::size(g_dispatch_functions); i++) {
     const AppleObjCTrampolineHandler::DispatchFunction &dispatch_function =
         g_dispatch_functions[i];
-    ConstString name_const_str(dispatch_function.name);
+    llvm::StringRef name_const_str(dispatch_function.name);
     // If this might be a re-exported symbol look there first.
     const Symbol *msgSend_symbol = nullptr;
     if (dispatch_function.might_be_reexport) {
@@ -647,7 +663,7 @@ AppleObjCTrampolineHandler::AppleObjCTrampolineHandler(
 
   // Similarly, cache the addresses of the "optimized dispatch" function.
   for (size_t i = 0; i != std::size(g_opt_dispatch_names); i++) {
-    ConstString name_const_str(g_opt_dispatch_names[i]);
+    llvm::StringRef name_const_str(g_opt_dispatch_names[i]);
     const Symbol *msgSend_symbol =
         m_objc_module_sp->FindFirstSymbolWithNameAndType(name_const_str,
                                                          eSymbolTypeCode);

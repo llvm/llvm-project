@@ -506,23 +506,33 @@ void llvm::ilist_traits<::mlir::Operation>::removeNodeFromList(Operation *op) {
   op->block = nullptr;
 }
 
-/// This is a trait method invoked when an operation is moved from one block
-/// to another.  We keep the block pointer up to date.
+/// This is a trait method invoked when operations are moved within or between
+/// blocks. Keep the block pointers and cached order indices up to date.
 void llvm::ilist_traits<::mlir::Operation>::transferNodesFromList(
     ilist_traits<Operation> &otherList, op_iterator first, op_iterator last) {
   Block *curParent = getContainingBlock();
 
-  // Invalidate the ordering of the parent block.
-  curParent->invalidateOpOrder();
+  if (curParent == otherList.getContainingBlock()) {
+    if (first == last)
+      return;
 
-  // If we are transferring operations within the same block, the block
-  // pointer doesn't need to be updated.
-  if (curParent == otherList.getContainingBlock())
+    // A single moved operation can get a new index lazily without invalidating
+    // the other indices. Keep larger same-block transfers constant-time by
+    // invalidating the block instead of walking the transferred range.
+    if (std::next(first) == last)
+      first->orderIndex = Operation::kInvalidOrderIdx;
+    else
+      curParent->invalidateOpOrder();
     return;
+  }
 
-  // Update the 'block' member of each operation.
-  for (; first != last; ++first)
+  // Cross-block transfers already visit each operation to update its parent.
+  // Invalidate the transferred indices while preserving the cached order of
+  // the operations that remain in either block.
+  for (; first != last; ++first) {
     first->block = curParent;
+    first->orderIndex = Operation::kInvalidOrderIdx;
+  }
 }
 
 /// Remove this operation (and its descendants) from its Block and delete
@@ -783,6 +793,10 @@ void OpState::print(Operation *op, OpAsmPrinter &p, StringRef defaultDialect) {
   }
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+void OpState::dump() { state->dump(); }
+#endif
+
 /// Print an operation name, eliding the dialect prefix if necessary and doesn't
 /// lead to ambiguities.
 void OpState::printOpName(Operation *op, OpAsmPrinter &p,
@@ -804,7 +818,8 @@ ParseResult OpState::genericParseProperties(OpAsmParser &parser,
 }
 
 /// Print the properties as a Attribute with names not included within
-/// 'elidedProps'
+/// 'elidedProps'. A leading space is printed as part of the properties, so
+/// that nothing is emitted at all when every property is elided.
 void OpState::genericPrintProperties(OpAsmPrinter &p, Attribute properties,
                                      ArrayRef<StringRef> elidedProps) {
   if (!properties)
@@ -819,14 +834,14 @@ void OpState::genericPrintProperties(OpAsmPrinter &p, Attribute properties,
           return !elidedAttrsSet.contains(attr.getName().strref());
         });
     if (!filteredAttrs.empty()) {
-      p << "<{";
+      p << " <{";
       interleaveComma(filteredAttrs, p, [&](NamedAttribute attr) {
         p.printNamedAttribute(attr);
       });
       p << "}>";
     }
   } else {
-    p << "<" << properties << ">";
+    p << " <" << properties << ">";
   }
 }
 
@@ -1269,7 +1284,8 @@ LogicalResult OpTrait::impl::verifyValueSizeAttr(Operation *op,
                                                  StringRef attrName,
                                                  StringRef valueGroupName,
                                                  size_t expectedCount) {
-  auto sizeAttr = op->getAttrOfType<DenseI32ArrayAttr>(attrName);
+  auto sizeAttr = dyn_cast_or_null<DenseI32ArrayAttr>(
+      op->getInherentAttr(attrName).value_or(Attribute{}));
   if (!sizeAttr)
     return op->emitOpError("requires dense i32 array attribute '")
            << attrName << "'";

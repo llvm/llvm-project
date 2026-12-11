@@ -8,10 +8,13 @@
 
 #include "lldb/ValueObject/DILEval.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Expression/ExpressionVariable.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/TypeSystem.h"
 #include "lldb/Symbol/VariableList.h"
+#include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/Target.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/ValueObject/DILAST.h"
 #include "lldb/ValueObject/DILParser.h"
@@ -21,6 +24,7 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FormatAdapters.h"
 #include <memory>
+#include <optional>
 
 namespace lldb_private::dil {
 
@@ -33,27 +37,91 @@ static CompilerType GetBasicType(lldb::TypeSystemSP type_system,
 }
 
 static lldb::ValueObjectSP ArrayToPointerConversion(ValueObject &valobj,
-                                                    ExecutionContextScope &ctx,
-                                                    llvm::StringRef name) {
+                                                    ExecutionContext &exe_ctx,
+                                                    std::string name) {
   uint64_t addr = valobj.GetLoadAddress();
-  ExecutionContext exe_ctx;
-  ctx.CalculateExecutionContext(exe_ctx);
   return ValueObject::CreateValueObjectFromAddress(
-      name, addr, exe_ctx,
-      valobj.GetCompilerType().GetArrayElementType(&ctx).GetPointerType(),
+      std::move(name), addr, exe_ctx,
+      valobj.GetCompilerType()
+          .GetArrayElementType(exe_ctx.GetBestExecutionContextScope())
+          .GetPointerType(),
       /* do_deref */ false);
 }
 
-static llvm::Expected<lldb::TypeSystemSP> GetTypeSystemFromCU(StackFrame &ctx) {
-  SymbolContext symbol_context =
-      ctx.GetSymbolContext(lldb::eSymbolContextCompUnit);
-  if (!symbol_context.comp_unit)
-    return llvm::createStringErrorV("no compile unit for frame: {}",
-                                    ctx.GetFunctionName());
+llvm::Expected<lldb::LanguageType> Interpreter::GetPreferredSourceLanguage() {
+  lldb::TargetSP target_sp = m_exe_ctx.GetTargetSP();
+  if (!target_sp)
+    return llvm::createStringError("no target in execution context");
 
-  lldb::LanguageType language = symbol_context.comp_unit->GetLanguage();
-  symbol_context = ctx.GetSymbolContext(lldb::eSymbolContextModule);
-  return symbol_context.module_sp->GetTypeSystemForLanguage(language);
+  // The setting `target.language` is preferred above others.
+  lldb::LanguageType language = target_sp->GetLanguage().AsLanguageType();
+  if (language != lldb::eLanguageTypeUnknown)
+    return language;
+
+  // If `target.language` is not set, retrieve the language from the
+  // compile unit of the current frame.
+  if (auto frame_sp = m_exe_ctx.GetFrameSP()) {
+    SymbolContext symbol_context =
+        frame_sp->GetSymbolContext(lldb::eSymbolContextCompUnit);
+    if (symbol_context.comp_unit)
+      return symbol_context.comp_unit->GetLanguage();
+  }
+
+  // If there is no setting or frame, fall back to C++.
+  return lldb::eLanguageTypeC_plus_plus;
+}
+
+llvm::Expected<lldb::TypeSystemSP> Interpreter::GetPreferredTypeSystem() {
+  llvm::Expected<lldb::LanguageType> language = GetPreferredSourceLanguage();
+  if (!language)
+    return language.takeError();
+
+  // If there is a stack frame, retrieve the type system from its module.
+  if (auto frame_sp = m_exe_ctx.GetFrameSP()) {
+    SymbolContext symbol_context =
+        frame_sp->GetSymbolContext(lldb::eSymbolContextModule);
+    if (symbol_context.module_sp)
+      return symbol_context.module_sp->GetTypeSystemForLanguage(language.get());
+  }
+
+  lldb::TargetSP target_sp = m_exe_ctx.GetTargetSP();
+  if (!target_sp)
+    return llvm::createStringError("no target in execution context");
+  return target_sp->GetScratchTypeSystemForLanguage(language.get());
+}
+
+llvm::Expected<lldb::TypeSystemSP>
+Interpreter::GetTypeSystem(CompilerType compiler_type, uint32_t location) {
+  CompilerType::TypeSystemSPWrapper type_system_wrapper =
+      compiler_type.GetTypeSystem();
+  if (type_system_wrapper)
+    return type_system_wrapper.GetSharedPointer();
+  return llvm::make_error<DILDiagnosticError>(m_expr, "no type system",
+                                              location);
+}
+
+// DIL normally treats '.' as member access, but register names may contain
+// periods. Reconstruct the candidate so an exact register name takes
+// precedence.
+static std::optional<std::string> GetRegisterPathName(const ASTNode &node) {
+  if (node.GetKind() == NodeKind::eIdentifierNode) {
+    std::string name_storage =
+        static_cast<const IdentifierNode &>(node).GetName();
+    llvm::StringRef name = name_storage;
+    if (name.consume_front("$"))
+      return name.str();
+    return std::nullopt;
+  }
+
+  if (node.GetKind() != NodeKind::eMemberOfNode)
+    return std::nullopt;
+  const auto &member = static_cast<const MemberOfNode &>(node);
+  if (member.GetIsArrow())
+    return std::nullopt;
+  std::optional<std::string> base_name = GetRegisterPathName(member.GetBase());
+  if (!base_name)
+    return std::nullopt;
+  return *base_name + "." + member.GetFieldName().str();
 }
 
 llvm::Expected<lldb::ValueObjectSP>
@@ -61,10 +129,6 @@ Interpreter::UnaryConversion(lldb::ValueObjectSP valobj, uint32_t location) {
   if (!valobj)
     return llvm::make_error<DILDiagnosticError>(m_expr, "invalid value object",
                                                 location);
-  llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
-  if (!type_system)
-    return type_system.takeError();
 
   CompilerType in_type = valobj->GetCompilerType();
   if (valobj->IsBitfield()) {
@@ -76,39 +140,58 @@ Interpreter::UnaryConversion(lldb::ValueObjectSP valobj, uint32_t location) {
     // Some bitfields have undefined size (e.g. result of ternary operation).
     // The AST's `bitfield_size` of those is 0, and no promotion takes place.
     if (bitfield_size > 0 && in_type.IsInteger()) {
+      llvm::Expected<lldb::TypeSystemSP> type_system =
+          GetTypeSystem(in_type, location);
+      if (!type_system)
+        return type_system.takeError();
       CompilerType int_type = GetBasicType(*type_system, lldb::eBasicTypeInt);
       CompilerType uint_type =
           GetBasicType(*type_system, lldb::eBasicTypeUnsignedInt);
       llvm::Expected<uint64_t> int_bit_size =
-          int_type.GetBitSize(&m_stack_frame);
+          int_type.GetBitSize(m_exe_ctx.GetBestExecutionContextScope());
       if (!int_bit_size)
         return int_bit_size.takeError();
       llvm::Expected<uint64_t> uint_bit_size =
-          uint_type.GetBitSize(&m_stack_frame);
+          uint_type.GetBitSize(m_exe_ctx.GetBestExecutionContextScope());
       if (!uint_bit_size)
         return uint_bit_size.takeError();
       if (bitfield_size < *int_bit_size ||
-          (in_type.IsSigned() && bitfield_size == *int_bit_size))
-        return valobj->CastToBasicType(int_type);
-      if (bitfield_size <= *uint_bit_size)
-        return valobj->CastToBasicType(uint_type);
+          (in_type.IsSigned() && bitfield_size == *int_bit_size)) {
+        auto result = valobj->CastToBasicType(int_type);
+        if (result->GetError().Fail())
+          return llvm::make_error<DILDiagnosticError>(
+              m_expr, result->GetError().AsCString(), location);
+        return result;
+      }
+      if (bitfield_size <= *uint_bit_size) {
+        auto result = valobj->CastToBasicType(uint_type);
+        if (result->GetError().Fail())
+          return llvm::make_error<DILDiagnosticError>(
+              m_expr, result->GetError().AsCString(), location);
+        return result;
+      }
       // Re-create as a const value with the same underlying type
       Scalar scalar;
       bool resolved = valobj->ResolveValue(scalar);
       if (!resolved)
         return llvm::createStringError("invalid scalar value");
-      return ValueObject::CreateValueObjectFromScalar(m_stack_frame, scalar,
+      return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, scalar,
                                                       in_type, "result");
     }
   }
 
   if (in_type.IsArrayType())
-    valobj = ArrayToPointerConversion(*valobj, m_stack_frame, "result");
+    valobj = ArrayToPointerConversion(*valobj, m_exe_ctx, "result");
 
   CompilerType promoted_type =
       valobj->GetCompilerType().GetPromotedIntegerType();
-  if (promoted_type)
-    return valobj->CastToBasicType(promoted_type);
+  if (promoted_type) {
+    auto result = valobj->CastToBasicType(promoted_type);
+    if (result->GetError().Fail())
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr, result->GetError().AsCString(), location);
+    return result;
+  }
 
   return valobj;
 }
@@ -174,19 +257,21 @@ static lldb::BasicType BasicTypeToUnsigned(lldb::BasicType basic_type) {
 
 llvm::Expected<CompilerType>
 Interpreter::PromoteSignedInteger(CompilerType &lhs_type,
-                                  CompilerType &rhs_type) {
+                                  CompilerType &rhs_type, uint32_t location) {
   assert(lhs_type.IsInteger() && rhs_type.IsInteger());
   if (!lhs_type.IsSigned() && rhs_type.IsSigned()) {
-    llvm::Expected<uint64_t> lhs_size = lhs_type.GetBitSize(&m_stack_frame);
+    llvm::Expected<uint64_t> lhs_size =
+        lhs_type.GetBitSize(m_exe_ctx.GetBestExecutionContextScope());
     if (!lhs_size)
       return lhs_size.takeError();
-    llvm::Expected<uint64_t> rhs_size = rhs_type.GetBitSize(&m_stack_frame);
+    llvm::Expected<uint64_t> rhs_size =
+        rhs_type.GetBitSize(m_exe_ctx.GetBestExecutionContextScope());
     if (!rhs_size)
       return rhs_size.takeError();
 
     if (*rhs_size == *lhs_size) {
       llvm::Expected<lldb::TypeSystemSP> type_system =
-          GetTypeSystemFromCU(m_stack_frame);
+          GetTypeSystem(lhs_type, location);
       if (!type_system)
         return type_system.takeError();
       CompilerType r_type_unsigned = GetBasicType(
@@ -236,13 +321,13 @@ Interpreter::ArithmeticConversion(lldb::ValueObjectSP &lhs,
     Rank int_l_rank = {l_rank, !lhs_type.IsSigned()};
     Rank int_r_rank = {r_rank, !rhs_type.IsSigned()};
     if (int_l_rank < int_r_rank) {
-      auto type_or_err = PromoteSignedInteger(lhs_type, rhs_type);
+      auto type_or_err = PromoteSignedInteger(lhs_type, rhs_type, location);
       if (!type_or_err)
         return type_or_err.takeError();
       return *type_or_err;
     }
     if (int_l_rank > int_r_rank) {
-      auto type_or_err = PromoteSignedInteger(rhs_type, lhs_type);
+      auto type_or_err = PromoteSignedInteger(rhs_type, lhs_type, location);
       if (!type_or_err)
         return type_or_err.takeError();
       return *type_or_err;
@@ -282,12 +367,14 @@ static lldb::VariableSP DILFindVariable(ConstString name,
 }
 
 lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
-                                           StackFrame &stack_frame,
-                                           lldb::TargetSP target_sp,
+                                           ExecutionContext &exe_ctx,
                                            lldb::DynamicValueType use_dynamic) {
   // Get a global variables list without the locals from the current frame
+  auto frame_sp = exe_ctx.GetFrameSP();
+  if (!frame_sp)
+    return nullptr;
   SymbolContext symbol_context =
-      stack_frame.GetSymbolContext(lldb::eSymbolContextCompUnit);
+      frame_sp->GetSymbolContext(lldb::eSymbolContextCompUnit);
   lldb::VariableListSP variable_list;
   if (symbol_context.comp_unit)
     variable_list = symbol_context.comp_unit->GetVariableList(true);
@@ -298,14 +385,16 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
     lldb::VariableSP var_sp =
         DILFindVariable(ConstString(name_ref), *variable_list);
     if (var_sp)
-      value_sp =
-          stack_frame.GetValueObjectForFrameVariable(var_sp, use_dynamic);
+      value_sp = frame_sp->GetValueObjectForFrameVariable(var_sp, use_dynamic);
   }
 
   if (value_sp)
     return value_sp;
 
   // Check for match in modules global variables.
+  auto target_sp = exe_ctx.GetTargetSP();
+  if (!target_sp)
+    return nullptr;
   VariableList modules_var_list;
   target_sp->GetImages().FindGlobalVariables(
       ConstString(name_ref), std::numeric_limits<uint32_t>::max(),
@@ -315,7 +404,8 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
     lldb::VariableSP var_sp =
         DILFindVariable(ConstString(name_ref), modules_var_list);
     if (var_sp)
-      value_sp = ValueObjectVariable::Create(&stack_frame, var_sp);
+      value_sp = ValueObjectVariable::Create(
+          exe_ctx.GetBestExecutionContextScope(), var_sp);
 
     if (value_sp)
       return value_sp;
@@ -323,18 +413,39 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
   return nullptr;
 }
 
+lldb::ValueObjectSP LookupPersistentIdentifier(llvm::StringRef name_ref,
+                                               ExecutionContext &exe_ctx,
+                                               lldb::LanguageType language) {
+  auto target_sp = exe_ctx.GetTargetSP();
+  if (!target_sp)
+    return nullptr;
+
+  if (name_ref.starts_with("$")) {
+    if (auto *state =
+            target_sp->GetPersistentExpressionStateForLanguage(language))
+      if (auto var_sp = state->GetVariable(name_ref))
+        if (auto valobj_sp = var_sp->GetValueObject())
+          return valobj_sp;
+  }
+  return nullptr;
+}
+
 lldb::ValueObjectSP LookupIdentifier(llvm::StringRef name_ref,
-                                     StackFrame &stack_frame,
+                                     ExecutionContext &exe_ctx,
                                      lldb::DynamicValueType use_dynamic) {
   // Support $rax as a special syntax for accessing registers.
   // Will return an invalid value in case the requested register doesn't exist.
+  auto frame_sp = exe_ctx.GetFrameSP();
+  if (!frame_sp)
+    return nullptr;
   if (name_ref.consume_front("$")) {
-    lldb::RegisterContextSP reg_ctx(stack_frame.GetRegisterContext());
+    lldb::RegisterContextSP reg_ctx(frame_sp->GetRegisterContext());
     if (!reg_ctx)
       return nullptr;
 
     if (const RegisterInfo *reg_info = reg_ctx->GetRegisterInfoByName(name_ref))
-      return ValueObjectRegister::Create(&stack_frame, reg_ctx, reg_info);
+      return ValueObjectRegister::Create(exe_ctx.GetBestExecutionContextScope(),
+                                         reg_ctx, reg_info);
 
     return nullptr;
   }
@@ -342,8 +453,7 @@ lldb::ValueObjectSP LookupIdentifier(llvm::StringRef name_ref,
   if (!name_ref.contains("::")) {
     // Lookup in the current frame.
     // Try looking for a local variable in current scope.
-    lldb::VariableListSP variable_list(
-        stack_frame.GetInScopeVariableList(false));
+    lldb::VariableListSP variable_list(frame_sp->GetInScopeVariableList(false));
 
     lldb::ValueObjectSP value_sp;
     if (variable_list) {
@@ -351,17 +461,17 @@ lldb::ValueObjectSP LookupIdentifier(llvm::StringRef name_ref,
           variable_list->FindVariable(ConstString(name_ref));
       if (var_sp)
         value_sp =
-            stack_frame.GetValueObjectForFrameVariable(var_sp, use_dynamic);
+            frame_sp->GetValueObjectForFrameVariable(var_sp, use_dynamic);
     }
 
     if (value_sp)
       return value_sp;
 
     // Try looking for an instance variable (class member).
-    SymbolContext sc = stack_frame.GetSymbolContext(
-        lldb::eSymbolContextFunction | lldb::eSymbolContextBlock);
+    SymbolContext sc = frame_sp->GetSymbolContext(lldb::eSymbolContextFunction |
+                                                  lldb::eSymbolContextBlock);
     llvm::StringRef instance_name = sc.GetInstanceName();
-    value_sp = stack_frame.FindVariable(ConstString(instance_name));
+    value_sp = frame_sp->FindVariable(ConstString(instance_name));
     if (value_sp)
       value_sp = value_sp->GetChildMemberWithName(name_ref);
 
@@ -372,20 +482,20 @@ lldb::ValueObjectSP LookupIdentifier(llvm::StringRef name_ref,
 }
 
 lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
-                                    ExecutionContextScope &ctx_scope) {
+                                    ExecutionContext &exe_ctx) {
   if (name_ref.contains("::")) {
     llvm::StringRef enum_typename, enumerator_name;
     // FIXME: Change this to a structured binding for lambda capturing
     // once we have C++20.
     std::tie(enum_typename, enumerator_name) = name_ref.rsplit("::");
-    CompilerType enum_type = ResolveTypeByName(enum_typename.str(), ctx_scope);
+    CompilerType enum_type = ResolveTypeByName(enum_typename.str(), exe_ctx);
     lldb::ValueObjectSP result;
     enum_type.ForEachEnumerator([&](const CompilerType &integer_type,
-                                    ConstString name,
+                                    llvm::StringRef name,
                                     const llvm::APSInt &value) -> bool {
       if (name == enumerator_name) {
         Scalar scalar(value);
-        result = ValueObject::CreateValueObjectFromScalar(ctx_scope, scalar,
+        result = ValueObject::CreateValueObjectFromScalar(exe_ctx, scalar,
                                                           enum_type, "result");
         return false; // Stop iterating
       }
@@ -396,11 +506,9 @@ lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
   return nullptr;
 }
 
-Interpreter::Interpreter(lldb::TargetSP target, llvm::StringRef expr,
-                         StackFrame &stack_frame,
+Interpreter::Interpreter(ExecutionContext &exe_ctx, llvm::StringRef expr,
                          lldb::DynamicValueType use_dynamic, uint32_t options)
-    : m_target(std::move(target)), m_expr(expr), m_stack_frame(stack_frame),
-      m_use_dynamic(use_dynamic) {
+    : m_exe_ctx(exe_ctx), m_expr(expr), m_use_dynamic(use_dynamic) {
 
   const bool check_ptr_vs_member =
       (options & StackFrame::eExpressionPathOptionCheckPtrVsMember) != 0;
@@ -415,6 +523,22 @@ Interpreter::Interpreter(lldb::TargetSP target, llvm::StringRef expr,
   m_check_ptr_vs_member = check_ptr_vs_member;
   m_allow_var_updates = allow_var_updates;
   m_allow_globals = !disallow_globals;
+}
+
+llvm::Expected<lldb::ValueObjectSP>
+Interpreter::EvaluateTree(const ASTNodeUP &tree) {
+  assert(tree && "ASTNodeUP must not contain a nullptr");
+
+  auto value_or_error = Interpreter::Evaluate(*tree);
+  if (!value_or_error) {
+    auto error = value_or_error.takeError();
+    LLDB_LOG(GetLog(LLDBLog::Expressions),
+             "[Interpreter::Evaluate] DIL interpreter failed:\n{0}",
+             llvm::toStringWithoutConsuming(error));
+    return error;
+  }
+
+  return value_or_error;
 }
 
 llvm::Expected<lldb::ValueObjectSP> Interpreter::Evaluate(const ASTNode &node) {
@@ -450,31 +574,44 @@ Interpreter::Visit(const IdentifierNode &node) {
   lldb::DynamicValueType use_dynamic = m_use_dynamic;
 
   lldb::ValueObjectSP identifier =
-      LookupIdentifier(node.GetName(), m_stack_frame, use_dynamic);
+      LookupIdentifier(node.GetName(), m_exe_ctx, use_dynamic);
 
   if (!identifier && m_allow_globals)
-    identifier = LookupGlobalIdentifier(node.GetName(), m_stack_frame, m_target,
-                                        use_dynamic);
+    identifier = LookupGlobalIdentifier(node.GetName(), m_exe_ctx, use_dynamic);
 
   if (!identifier)
-    identifier = LookupEnumValue(node.GetName(), m_stack_frame);
+    identifier = LookupEnumValue(node.GetName(), m_exe_ctx);
+
+  if (!identifier && node.GetName()[0] == '$') {
+    auto language = GetPreferredSourceLanguage();
+    if (language)
+      identifier =
+          LookupPersistentIdentifier(node.GetName(), m_exe_ctx, language.get());
+    else
+      // Fall through to the unknown identifier diagnostic without a CU.
+      llvm::consumeError(language.takeError());
+  }
 
   if (!identifier && node.GetName() == "nullptr") {
     // If we got a "nullptr" identifier, and there is no defined variable with
     // this name, resolve it as a null pointer.
-    llvm::Expected<lldb::TypeSystemSP> type_system =
-        GetTypeSystemFromCU(m_stack_frame);
+    llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
     if (!type_system)
       return type_system.takeError();
-    type_system.get()->GetPointerByteSize();
     llvm::APInt value(type_system.get()->GetPointerByteSize() * CHAR_BIT, 0);
     Scalar scalar(value);
     CompilerType type = GetBasicType(*type_system, lldb::eBasicTypeNullPtr);
-    return ValueObject::CreateValueObjectFromScalar(m_stack_frame, scalar, type,
+    return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, scalar, type,
                                                     "result");
   }
 
   if (!identifier) {
+    if (lldb::StackFrameSP frame_sp = m_exe_ctx.GetFrameSP())
+      if (std::string message =
+              frame_sp->GetMissingVariableDiagnostic(node.GetName());
+          !message.empty())
+        return llvm::make_error<DILDiagnosticError>(
+            m_expr, message, node.GetLocation(), node.GetName().size());
     std::string errMsg =
         llvm::formatv("use of undeclared identifier '{0}'", node.GetName());
     return llvm::make_error<DILDiagnosticError>(
@@ -548,7 +685,7 @@ Interpreter::Visit(const UnaryOpNode &node) {
     bool negated = scalar.UnaryNegate();
     if (negated)
       return ValueObject::CreateValueObjectFromScalar(
-          m_stack_frame, scalar, operand->GetCompilerType(), "result");
+          m_exe_ctx, scalar, operand->GetCompilerType(), "result");
     break;
   }
   case UnaryOpKind::Plus: {
@@ -605,7 +742,7 @@ Interpreter::Visit(const UnaryOpNode &node) {
     bool flipped = scalar.OnesComplement();
     if (flipped)
       return ValueObject::CreateValueObjectFromScalar(
-          m_stack_frame, scalar, operand->GetCompilerType(), "result");
+          m_exe_ctx, scalar, operand->GetCompilerType(), "result");
     break;
   }
   case UnaryOpKind::LNot: {
@@ -623,13 +760,13 @@ Interpreter::Visit(const UnaryOpNode &node) {
                                                   node.GetLocation());
     }
     llvm::Expected<lldb::TypeSystemSP> type_system =
-        GetTypeSystemFromCU(m_stack_frame);
+        GetTypeSystem(operand_type, node.GetLocation());
     if (!type_system)
       return type_system.takeError();
     auto value_or_err = operand->GetValueAsBool();
     if (!value_or_err)
       return value_or_err.takeError();
-    return ValueObject::CreateValueObjectFromBool(m_stack_frame, *type_system,
+    return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                   !(*value_or_err), "result");
   }
   }
@@ -658,7 +795,8 @@ Interpreter::PointerOffset(lldb::ValueObjectSP ptr, lldb::ValueObjectSP offset,
   }
 
   llvm::Expected<uint64_t> byte_size =
-      ptr->GetCompilerType().GetPointeeType().GetByteSize(&m_stack_frame);
+      ptr->GetCompilerType().GetPointeeType().GetByteSize(
+          m_exe_ctx.GetBestExecutionContextScope());
   if (!byte_size)
     return byte_size.takeError();
   uint64_t ptr_addr = ptr->GetValueAsUnsigned(0);
@@ -667,10 +805,9 @@ Interpreter::PointerOffset(lldb::ValueObjectSP ptr, lldb::ValueObjectSP offset,
   else
     ptr_addr += offset_int * (*byte_size);
 
-  ExecutionContext exe_ctx(m_target.get(), false);
   Scalar scalar(ptr_addr);
   return ValueObject::CreateValueObjectFromScalar(
-      m_stack_frame, scalar, ptr->GetCompilerType(), "result");
+      m_exe_ctx, scalar, ptr->GetCompilerType(), "result");
 }
 
 llvm::Expected<lldb::ValueObjectSP>
@@ -692,7 +829,7 @@ Interpreter::EvaluateScalarOp(BinaryOpKind kind, lldb::ValueObjectSP lhs,
   }
 
   auto value_object = [this, result_type](Scalar scalar) {
-    return ValueObject::CreateValueObjectFromScalar(m_stack_frame, scalar,
+    return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, scalar,
                                                     result_type, "result");
   };
 
@@ -814,7 +951,8 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
     }
 
     llvm::Expected<uint64_t> lhs_byte_size =
-        lhs_type.GetPointeeType().GetByteSize(&m_stack_frame);
+        lhs_type.GetPointeeType().GetByteSize(
+            m_exe_ctx.GetBestExecutionContextScope());
     if (!lhs_byte_size)
       return lhs_byte_size.takeError();
     // Since pointers have compatible types, both have the same pointee size.
@@ -831,7 +969,7 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
     diff /= item_size;
 
     llvm::Expected<lldb::TypeSystemSP> type_system =
-        GetTypeSystemFromCU(m_stack_frame);
+        GetTypeSystem(lhs_type, location);
     if (!type_system)
       return type_system.takeError();
     CompilerType ptrdiff_type = type_system.get()->GetPointerDiffType(true);
@@ -840,7 +978,7 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
           m_expr, "unable to determine pointer diff type", location);
 
     Scalar scalar(diff);
-    return ValueObject::CreateValueObjectFromScalar(m_stack_frame, scalar,
+    return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, scalar,
                                                     ptrdiff_type, "result");
   }
 
@@ -970,6 +1108,14 @@ static llvm::Expected<bool> VerifyAssignmentTypes(CompilerType lhs_type,
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateAssignment(lldb::ValueObjectSP lhs,
                                 lldb::ValueObjectSP rhs, uint32_t location) {
+  if (!m_allow_var_updates)
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, "not allowed to update program variables in this case",
+        location);
+
+  // Verify that lhs can accept an assignment.
+  if (llvm::Error err = lhs->CanSetValue())
+    return err;
 
   auto all_ok =
       VerifyAssignmentTypes(lhs->GetCompilerType(), rhs->GetCompilerType());
@@ -1003,9 +1149,9 @@ Interpreter::ValidateComparison(BinaryOpKind kind, lldb::ValueObjectSP &lhs,
       orig_rhs_type.IsNullPtrType() || IsLiteralZero(rhs, rhs_is_literal);
 
   if (orig_lhs_type.IsArrayType())
-    lhs = ArrayToPointerConversion(*lhs, m_stack_frame, "result");
+    lhs = ArrayToPointerConversion(*lhs, m_exe_ctx, "result");
   if (orig_rhs_type.IsArrayType())
-    rhs = ArrayToPointerConversion(*rhs, m_stack_frame, "result");
+    rhs = ArrayToPointerConversion(*rhs, m_exe_ctx, "result");
 
   CompilerType lhs_type = lhs->GetCompilerType();
   CompilerType rhs_type = rhs->GetCompilerType();
@@ -1149,7 +1295,7 @@ Interpreter::EvaluateComparison(BinaryOpKind kind, lldb::ValueObjectSP lhs,
     return error;
 
   llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
+      GetTypeSystem(lhs->GetCompilerType(), location);
   if (!type_system)
     return type_system.takeError();
   CompilerType boolean_type = GetBasicType(*type_system, lldb::eBasicTypeBool);
@@ -1209,7 +1355,8 @@ Interpreter::EvaluateBinaryShift(BinaryOpKind kind, lldb::ValueObjectSP lhs,
   if (!success)
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "could not get the shift amount as an integer", location);
-  llvm::Expected<uint64_t> lhs_size = lhs_type.GetBitSize(&m_stack_frame);
+  llvm::Expected<uint64_t> lhs_size =
+      lhs_type.GetBitSize(m_exe_ctx.GetBestExecutionContextScope());
   if (!lhs_size)
     return lhs_size.takeError();
   if (amount >= *lhs_size)
@@ -1238,7 +1385,7 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
                                                 node.GetLocation());
   }
   llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
+      GetTypeSystem(lhs_type, node.GetLocation());
   if (!type_system)
     return type_system.takeError();
 
@@ -1250,7 +1397,7 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
   bool lhs_val = *lvalue_or_err;
   bool exit_early = node.GetKind() == BinaryOpKind::LAnd ? !lhs_val : lhs_val;
   if (exit_early)
-    return ValueObject::CreateValueObjectFromBool(m_stack_frame, *type_system,
+    return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                   lhs_val, "result");
 
   // If the result is to be determined, evaluate the RHS.
@@ -1270,7 +1417,7 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
   auto rvalue_or_err = rhs->GetValueAsBool();
   if (!rvalue_or_err)
     return rvalue_or_err.takeError();
-  return ValueObject::CreateValueObjectFromBool(m_stack_frame, *type_system,
+  return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                 *rvalue_or_err, "result");
 }
 
@@ -1292,35 +1439,27 @@ Interpreter::Visit(const BinaryOpNode &node) {
 
   bool lhs_is_literal = node.GetLHS().IsConstLiteral();
   bool rhs_is_literal = node.GetRHS().IsConstLiteral();
-  lldb::TypeSystemSP lhs_system =
-      lhs->GetCompilerType().GetTypeSystem().GetSharedPointer();
-  lldb::TypeSystemSP rhs_system =
-      rhs->GetCompilerType().GetTypeSystem().GetSharedPointer();
-  if (lhs_system->GetPluginName() != rhs_system->GetPluginName()) {
-    // TODO: Attempt to convert values to current CU's type system
+  llvm::Expected<lldb::TypeSystemSP> lhs_system =
+      GetTypeSystem(lhs->GetCompilerType(), node.GetLHS().GetLocation());
+  if (!lhs_system)
+    return lhs_system.takeError();
+  llvm::Expected<lldb::TypeSystemSP> rhs_system =
+      GetTypeSystem(rhs->GetCompilerType(), node.GetRHS().GetLocation());
+  if (!rhs_system)
+    return rhs_system.takeError();
+  if (lhs_system.get()->GetPluginName() != rhs_system.get()->GetPluginName()) {
+    // TODO: Attempt to convert literals to the other argument's type system.
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "operands have different type systems", node.GetLocation());
   }
 
   switch (node.GetKind()) {
-  case BinaryOpKind::Add:
-    return EvaluateBinaryAddition(lhs, rhs, node.GetLocation());
-  case BinaryOpKind::AddAssign: {
-    auto ret_or_err = EvaluateBinaryAddition(lhs, rhs, node.GetLocation());
-    if (!ret_or_err)
-      return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
-  }
   case BinaryOpKind::Assign:
     return EvaluateAssignment(lhs, rhs, node.GetLocation());
+  case BinaryOpKind::Add:
+    return EvaluateBinaryAddition(lhs, rhs, node.GetLocation());
   case BinaryOpKind::Sub:
     return EvaluateBinarySubtraction(lhs, rhs, node.GetLocation());
-  case BinaryOpKind::SubAssign: {
-    auto ret_or_err = EvaluateBinarySubtraction(lhs, rhs, node.GetLocation());
-    if (!ret_or_err)
-      return ret_or_err;
-    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
-  }
   case BinaryOpKind::Mul:
     return EvaluateBinaryMultiplication(lhs, rhs, node.GetLocation());
   case BinaryOpKind::Div:
@@ -1334,6 +1473,72 @@ Interpreter::Visit(const BinaryOpNode &node) {
   case BinaryOpKind::Shl:
   case BinaryOpKind::Shr:
     return EvaluateBinaryShift(node.GetKind(), lhs, rhs, node.GetLocation());
+  case BinaryOpKind::AddAssign: {
+    auto ret_or_err = EvaluateBinaryAddition(lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::SubAssign: {
+    auto ret_or_err = EvaluateBinarySubtraction(lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::MulAssign: {
+    auto ret_or_err =
+        EvaluateBinaryMultiplication(lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::DivAssign: {
+    auto ret_or_err = EvaluateBinaryDivision(lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::RemAssign: {
+    auto ret_or_err = EvaluateBinaryRemainder(lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::AndAssign: {
+    auto ret_or_err =
+        EvaluateBinaryBitwise(BinaryOpKind::And, lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::XorAssign: {
+    auto ret_or_err =
+        EvaluateBinaryBitwise(BinaryOpKind::Xor, lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::OrAssign: {
+    auto ret_or_err =
+        EvaluateBinaryBitwise(BinaryOpKind::Or, lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::ShlAssign: {
+    auto ret_or_err =
+        EvaluateBinaryShift(BinaryOpKind::Shl, lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
+  case BinaryOpKind::ShrAssign: {
+    auto ret_or_err =
+        EvaluateBinaryShift(BinaryOpKind::Shr, lhs, rhs, node.GetLocation());
+    if (!ret_or_err)
+      return ret_or_err;
+    return EvaluateAssignment(lhs, *ret_or_err, node.GetLocation());
+  }
   case BinaryOpKind::EQ:
   case BinaryOpKind::NE:
   case BinaryOpKind::LT:
@@ -1352,6 +1557,18 @@ Interpreter::Visit(const BinaryOpNode &node) {
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const MemberOfNode &node) {
+  if (std::optional<std::string> register_name = GetRegisterPathName(node)) {
+    auto frame_sp = m_exe_ctx.GetFrameSP();
+    lldb::RegisterContextSP reg_ctx_sp =
+        frame_sp ? frame_sp->GetRegisterContext() : nullptr;
+    if (reg_ctx_sp) {
+      if (const RegisterInfo *reg_info =
+              reg_ctx_sp->GetRegisterInfoByName(*register_name))
+        return ValueObjectRegister::Create(
+            m_exe_ctx.GetBestExecutionContextScope(), reg_ctx_sp, reg_info);
+    }
+  }
+
   auto base_or_err = Evaluate(node.GetBase());
   if (!base_or_err)
     return base_or_err;
@@ -1469,6 +1686,17 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
 
   CompilerType base_type = base->GetCompilerType().GetNonReferenceType();
   base->GetExpressionPath(var_expr_path_strm);
+  if (base->GetValueType() == lldb::eValueTypeRegister &&
+      !base_type.IsPointerType() &&
+      child_idx > std::numeric_limits<uint32_t>::max()) {
+    std::string err_msg = llvm::formatv(
+        "array index {0} is not valid for \"({1}) {2}\"", child_idx,
+        base->GetTypeName().AsCString("<invalid type>"),
+        var_expr_path_strm.GetData());
+    return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
+                                                node.GetLocation());
+  }
+
   bool is_incomplete_array = false;
   if (base_type.IsPointerType()) {
     bool is_objc_pointer = true;
@@ -1533,7 +1761,8 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation());
     }
-  } else if (base_type.IsArrayType(nullptr, nullptr, &is_incomplete_array)) {
+  } else if (base_type.IsArrayType(nullptr, nullptr, &is_incomplete_array) ||
+             base_type.IsVectorType()) {
     child_valobj_sp = base->GetChildAtIndex(child_idx);
     if (!child_valobj_sp && (is_incomplete_array || m_use_synthetic))
       child_valobj_sp = base->GetSyntheticArrayMember(child_idx, true);
@@ -1660,15 +1889,15 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
   // The high index must lie within the base object's storage; a bit index past
   // its bit size shifts out of bounds when the child is later read or formatted
   // (GetMaxU64Bitfield).
-  llvm::Expected<uint64_t> base_bit_size =
-      base->GetCompilerType().GetBitSize(&m_stack_frame);
+  llvm::Expected<uint64_t> base_bit_size = base->GetCompilerType().GetBitSize(
+      m_exe_ctx.GetBestExecutionContextScope());
   if (!base_bit_size)
     return base_bit_size.takeError();
   if (static_cast<uint64_t>(last_index) >= *base_bit_size) {
     std::string message = llvm::formatv(
         "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", first_index,
         last_index, base->GetTypeName().AsCString("<invalid type>"),
-        base->GetName().GetStringRef());
+        base->GetName());
     return llvm::make_error<DILDiagnosticError>(m_expr, message,
                                                 node.GetLocation());
   }
@@ -1679,7 +1908,7 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
     std::string message = llvm::formatv(
         "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", first_index,
         last_index, base->GetTypeName().AsCString("<invalid type>"),
-        base->GetName().GetStringRef());
+        base->GetName());
     return llvm::make_error<DILDiagnosticError>(m_expr, message,
                                                 node.GetLocation());
   }
@@ -1688,7 +1917,7 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
 
 llvm::Expected<CompilerType>
 Interpreter::PickIntegerType(lldb::TypeSystemSP type_system,
-                             ExecutionContextScope &ctx,
+                             ExecutionContext &exe_ctx,
                              const IntegerLiteralNode &literal) {
   // Binary, Octal, Hexadecimal and literals with a U suffix are allowed to be
   // an unsigned integer.
@@ -1710,7 +1939,8 @@ Interpreter::PickIntegerType(lldb::TypeSystemSP type_system,
     CompilerType signed_type = type_system->GetBasicTypeFromAST(signed_);
     if (!signed_type)
       continue;
-    llvm::Expected<uint64_t> size = signed_type.GetBitSize(&ctx);
+    llvm::Expected<uint64_t> size =
+        signed_type.GetBitSize(exe_ctx.GetBestExecutionContextScope());
     if (!size)
       return size.takeError();
     if (!literal.IsUnsigned() && apint.isIntN(*size - 1))
@@ -1727,20 +1957,20 @@ Interpreter::PickIntegerType(lldb::TypeSystemSP type_system,
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const IntegerLiteralNode &node) {
-  llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
+  llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
   if (!type_system)
     return type_system.takeError();
 
   llvm::Expected<CompilerType> type =
-      PickIntegerType(*type_system, m_stack_frame, node);
+      PickIntegerType(*type_system, m_exe_ctx, node);
   if (!type)
     return type.takeError();
 
   Scalar scalar = node.GetValue();
   // APInt from StringRef::getAsInteger comes with just enough bitwidth to
   // hold the value. This adjusts APInt bitwidth to match the compiler type.
-  llvm::Expected<uint64_t> type_bitsize = type->GetBitSize(&m_stack_frame);
+  llvm::Expected<uint64_t> type_bitsize =
+      type->GetBitSize(m_exe_ctx.GetBestExecutionContextScope());
   if (!type_bitsize)
     return type_bitsize.takeError();
   // Literal itself cannot be a negative value, so we do an unsigned extension.
@@ -1748,14 +1978,13 @@ Interpreter::Visit(const IntegerLiteralNode &node) {
   // If the picked compiler type is signed, make the scalar signed as well.
   if (type->IsSigned())
     scalar.MakeSigned();
-  return ValueObject::CreateValueObjectFromScalar(m_stack_frame, scalar, *type,
+  return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, scalar, *type,
                                                   "result");
 }
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const FloatLiteralNode &node) {
-  llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
+  llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
   if (!type_system)
     return type_system.takeError();
 
@@ -1770,19 +1999,18 @@ Interpreter::Visit(const FloatLiteralNode &node) {
         m_expr, "unable to create a const literal", node.GetLocation());
 
   Scalar scalar = node.GetValue();
-  return ValueObject::CreateValueObjectFromScalar(m_stack_frame, scalar, type,
+  return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, scalar, type,
                                                   "result");
 }
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const BooleanLiteralNode &node) {
   bool value = node.GetValue();
-  llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
+  llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
   if (!type_system)
     return type_system.takeError();
-  return ValueObject::CreateValueObjectFromBool(m_stack_frame, *type_system,
-                                                value, "result");
+  return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system, value,
+                                                "result");
 }
 
 llvm::Expected<CastKind>
@@ -1807,7 +2035,8 @@ Interpreter::VerifyArithmeticCast(CompilerType source_type,
     // size.
     uint64_t type_byte_size = 0;
     uint64_t rhs_type_byte_size = 0;
-    if (auto temp = target_type.GetByteSize(&m_stack_frame)) {
+    if (auto temp =
+            target_type.GetByteSize(m_exe_ctx.GetBestExecutionContextScope())) {
       type_byte_size = *temp;
     } else {
       std::string errMsg = llvm::formatv("unable to get byte size for type {0}",
@@ -1819,7 +2048,8 @@ Interpreter::VerifyArithmeticCast(CompilerType source_type,
           target_type.TypeDescription().length());
     }
 
-    if (auto temp = source_type.GetByteSize(&m_stack_frame)) {
+    if (auto temp =
+            source_type.GetByteSize(m_exe_ctx.GetBestExecutionContextScope())) {
       rhs_type_byte_size = *temp;
     } else {
       std::string errMsg = llvm::formatv("unable to get byte size for type {0}",
@@ -1911,8 +2141,8 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const CastNode &node) {
   if (op_type.IsReferenceType())
     op_type = op_type.GetNonReferenceType();
   if (target_type.IsScalarType() && op_type.IsArrayType()) {
-    operand = ArrayToPointerConversion(*operand, m_stack_frame,
-                                       operand->GetName().GetStringRef());
+    operand =
+        ArrayToPointerConversion(*operand, m_exe_ctx, operand->GetName().str());
     op_type = operand->GetCompilerType();
   }
   auto type_or_err =
@@ -1929,18 +2159,19 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const CastNode &node) {
                                                   node.GetLocation());
   }
 
+  lldb::ValueObjectSP result;
   switch (cast_kind) {
   case CastKind::eEnumeration: {
     // FIXME: is this correct for float vector types?
     if (op_type.GetTypeInfo() & lldb::eTypeIsFloat || op_type.IsInteger() ||
         op_type.IsEnumerationType())
-      return operand->CastToEnumType(target_type);
+      result = operand->CastToEnumType(target_type);
     break;
   }
   case CastKind::eArithmetic: {
     if (op_type.IsPointerType() || op_type.IsNullPtrType() ||
         op_type.IsScalarType() || op_type.IsEnumerationType())
-      return operand->CastToBasicType(target_type);
+      result = operand->CastToBasicType(target_type);
     break;
   }
   case CastKind::ePointer: {
@@ -1948,16 +2179,23 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const CastNode &node) {
                         ? operand->GetLoadAddress()
                         : (op_type.IsSigned() ? operand->GetValueAsSigned(0)
                                               : operand->GetValueAsUnsigned(0));
-    llvm::StringRef name = "result";
-    ExecutionContext exe_ctx(m_target.get(), false);
-    return ValueObject::CreateValueObjectFromAddress(name, addr, exe_ctx,
-                                                     target_type,
-                                                     /* do_deref */ false);
+    result = ValueObject::CreateValueObjectFromAddress("result", addr,
+                                                       m_exe_ctx, target_type,
+                                                       /* do_deref */ false);
+    break;
   }
   case CastKind::eNone: {
     return lldb::ValueObjectSP();
   }
   } // switch
+
+  if (result) {
+    // If cast failed, retrieve the error message from the result.
+    if (result->GetError().Fail())
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr, result->GetError().AsCString(), node.GetLocation());
+    return result;
+  }
 
   std::string errMsg =
       llvm::formatv("unable to cast from '{0}' to '{1}'",
@@ -2000,12 +2238,13 @@ Interpreter::Visit(const ConditionalNode &node) {
 }
 
 llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const SizeOfNode &node) {
-  CompilerType typearg = node.GetTypeArg();
+  CompilerType arg_type = node.GetTypeArg();
   Scalar size;
-  if (typearg.IsValid()) {
-    if (typearg.IsReferenceType())
-      typearg = typearg.GetNonReferenceType();
-    llvm::Expected<uint64_t> byte_size = typearg.GetByteSize(m_target.get());
+  if (arg_type.IsValid()) {
+    if (arg_type.IsReferenceType())
+      arg_type = arg_type.GetNonReferenceType();
+    llvm::Expected<uint64_t> byte_size =
+        arg_type.GetByteSize(m_exe_ctx.GetTargetSP().get());
     if (!byte_size)
       return byte_size.takeError();
     size = *byte_size;
@@ -2024,10 +2263,11 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const SizeOfNode &node) {
     if (!byte_size)
       return byte_size.takeError();
     size = *byte_size;
+    arg_type = arg->GetCompilerType();
   }
 
   llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystemFromCU(m_stack_frame);
+      GetTypeSystem(arg_type, node.GetLocation());
   if (!type_system)
     return type_system.takeError();
   CompilerType size_type = type_system.get()->GetSizeType();
@@ -2035,8 +2275,8 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const SizeOfNode &node) {
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "unable to determine size type", node.GetLocation());
 
-  return ValueObject::CreateValueObjectFromScalar(m_stack_frame, size,
-                                                  size_type, "result");
+  return ValueObject::CreateValueObjectFromScalar(m_exe_ctx, size, size_type,
+                                                  "result");
 }
 
 } // namespace lldb_private::dil

@@ -12,27 +12,20 @@
 
 #include "SparcRegisterInfo.h"
 #include "Sparc.h"
+#include "SparcMachineFunctionInfo.h"
 #include "SparcSubtarget.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/IR/Type.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 
 #define GET_REGINFO_TARGET_DESC
 #include "SparcGenRegisterInfo.inc"
 
-static cl::opt<bool>
-ReserveAppRegisters("sparc-reserve-app-registers", cl::Hidden, cl::init(false),
-                    cl::desc("Reserve application registers (%g2-%g4)"));
-
-SparcRegisterInfo::SparcRegisterInfo(const SparcSubtarget &STI)
-    : SparcGenRegisterInfo(SP::O7), Is64Bit(STI.is64Bit()) {}
+SparcRegisterInfo::SparcRegisterInfo() : SparcGenRegisterInfo(SP::O7) {}
 
 const MCPhysReg*
 SparcRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
@@ -53,11 +46,11 @@ SparcRegisterInfo::getRTCallPreservedMask(CallingConv::ID CC) const {
 BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   BitVector Reserved(getNumRegs());
   const SparcSubtarget &Subtarget = MF.getSubtarget<SparcSubtarget>();
-  // FIXME: G1 reserved for now for large imm generation by frame code.
+  // FIXME: G1 no longer needs to be reserved.
   Reserved.set(SP::G1);
 
   // G1-G4 can be used in applications.
-  if (ReserveAppRegisters) {
+  if (Subtarget.getCLOpts().reserve_app_registers) {
     Reserved.set(SP::G2);
     Reserved.set(SP::G3);
     Reserved.set(SP::G4);
@@ -76,9 +69,9 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Also reserve the register pair aliases covering the above
   // registers, with the same conditions.
   Reserved.set(SP::G0_G1);
-  if (ReserveAppRegisters)
+  if (Subtarget.getCLOpts().reserve_app_registers)
     Reserved.set(SP::G2_G3);
-  if (ReserveAppRegisters || !Subtarget.is64Bit())
+  if (Subtarget.getCLOpts().reserve_app_registers || !Subtarget.is64Bit())
     Reserved.set(SP::G4_G5);
 
   Reserved.set(SP::O6_O7);
@@ -97,6 +90,8 @@ BitVector SparcRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   for (unsigned n = 0; n < 31; n++)
     Reserved.set(SP::ASR1 + n);
 
+  Reserved.set(SP::FSR);
+
   for (TargetRegisterClass::iterator i = SP::IntRegsRegClass.begin();
        i != SP::IntRegsRegClass.end(); ++i) {
     if (MF.getSubtarget<SparcSubtarget>().isRegisterReserved(*i))
@@ -112,12 +107,6 @@ bool SparcRegisterInfo::isReservedReg(const MachineFunction &MF,
   return getReservedRegs(MF)[Reg];
 }
 
-const TargetRegisterClass *
-SparcRegisterInfo::getPointerRegClass(unsigned Kind) const {
-  assert(Kind == 0 && "this should only be used for default cases");
-  return Is64Bit ? &SP::I64RegsRegClass : &SP::IntRegsRegClass;
-}
-
 static void replaceFI(MachineFunction &MF, MachineBasicBlock::iterator II,
                       MachineInstr &MI, const DebugLoc &dl,
                       unsigned FIOperandNum, int Offset, unsigned FramePtr) {
@@ -131,41 +120,45 @@ static void replaceFI(MachineFunction &MF, MachineBasicBlock::iterator II,
   }
 
   const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
+  const SparcRegisterInfo &TRI =
+      *MF.getSubtarget<SparcSubtarget>().getRegisterInfo();
+  Register ScratchReg =
+      MF.getRegInfo().createVirtualRegister(TRI.getScratchRegClass(MF));
 
-  // FIXME: it would be better to scavenge a register here instead of
-  // reserving G1 all of the time.
   if (Offset >= 0) {
     // Emit nonnegaive immediates with sethi + or.
-    // sethi %hi(Offset), %g1
-    // add %g1, %fp, %g1
-    // Insert G1+%lo(offset) into the user.
-    BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), SP::G1)
-      .addImm(HI22(Offset));
+    // sethi %hi(Offset), %scratch
+    // add %scratch, %fp, %scratch
+    // Insert %scratch+%lo(offset) into the user.
+    BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), ScratchReg)
+        .addImm(HI22(Offset));
 
-
-    // Emit G1 = G1 + I6
-    BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), SP::G1).addReg(SP::G1)
-      .addReg(FramePtr);
-    // Insert: G1+%lo(offset) into the user.
-    MI.getOperand(FIOperandNum).ChangeToRegister(SP::G1, false);
+    // Emit %scratch = %scratch + I6
+    BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), ScratchReg)
+        .addReg(ScratchReg)
+        .addReg(FramePtr);
+    // Insert: %scratch+%lo(offset) into the user.
+    MI.getOperand(FIOperandNum).ChangeToRegister(ScratchReg, false);
     MI.getOperand(FIOperandNum + 1).ChangeToImmediate(LO10(Offset));
     return;
   }
 
   // Emit Negative numbers with sethi + xor
-  // sethi %hix(Offset), %g1
-  // xor  %g1, %lox(offset), %g1
-  // add %g1, %fp, %g1
-  // Insert: G1 + 0 into the user.
-  BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), SP::G1)
-    .addImm(HIX22(Offset));
-  BuildMI(*MI.getParent(), II, dl, TII.get(SP::XORri), SP::G1)
-    .addReg(SP::G1).addImm(LOX10(Offset));
+  // sethi %hix(Offset), %scratch
+  // xor  %scratch, %lox(offset), %scratch
+  // add %scratch, %fp, %scratch
+  // Insert: scratch + 0 into the user.
+  BuildMI(*MI.getParent(), II, dl, TII.get(SP::SETHIi), ScratchReg)
+      .addImm(HIX22(Offset));
+  BuildMI(*MI.getParent(), II, dl, TII.get(SP::XORri), ScratchReg)
+      .addReg(ScratchReg)
+      .addImm(LOX10(Offset));
 
-  BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), SP::G1).addReg(SP::G1)
-    .addReg(FramePtr);
-  // Insert: G1+%lo(offset) into the user.
-  MI.getOperand(FIOperandNum).ChangeToRegister(SP::G1, false);
+  BuildMI(*MI.getParent(), II, dl, TII.get(SP::ADDrr), ScratchReg)
+      .addReg(ScratchReg)
+      .addReg(FramePtr);
+  // Insert: %scratch+0 into the user.
+  MI.getOperand(FIOperandNum).ChangeToRegister(ScratchReg, false);
   MI.getOperand(FIOperandNum + 1).ChangeToImmediate(0);
 }
 
@@ -189,7 +182,27 @@ SparcRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
 
   Offset += MI.getOperand(FIOperandNum + 1).getImm();
 
-  if (!Subtarget.isV9() || !Subtarget.hasHardQuad()) {
+  // Without hardware quad support, a quad access is split into two double
+  // accesses, with the second one eight bytes further up.
+  bool SplitQuad =
+      (!Subtarget.isV9() || !Subtarget.hasHardQuad()) &&
+      (MI.getOpcode() == SP::STQFri || MI.getOpcode() == SP::LDQFri);
+  int LastOffset = Offset + (SplitQuad ? 8 : 0);
+
+  // An offset out of immediate range from %fp may still be in range from
+  // %sp. With a reserved call frame and no inline asm that moves %sp, %sp
+  // does not move during the function, so it can be used instead.
+  if (FrameReg == SP::I6 && !(isInt<13>(Offset) && isInt<13>(LastOffset)) &&
+      TFI->hasReservedCallFrame(MF) &&
+      !MF.getFrameInfo().hasOpaqueSPAdjustment()) {
+    int64_t StackSize = MF.getFrameInfo().getStackSize();
+    if (isInt<13>(Offset + StackSize) && isInt<13>(LastOffset + StackSize)) {
+      FrameReg = SP::O6;
+      Offset += StackSize;
+    }
+  }
+
+  if (SplitQuad) {
     if (MI.getOpcode() == SP::STQFri) {
       const TargetInstrInfo &TII = *Subtarget.getInstrInfo();
       Register SrcReg = MI.getOperand(2).getReg();
@@ -221,6 +234,14 @@ SparcRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   replaceFI(MF, II, MI, dl, FIOperandNum, Offset, FrameReg);
   // replaceFI never removes II
   return false;
+}
+
+const TargetRegisterClass *
+SparcRegisterInfo::getScratchRegClass(const MachineFunction &MF) const {
+  bool IsLeaf = MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc();
+  if (MF.getSubtarget<SparcSubtarget>().is64Bit())
+    return IsLeaf ? &SP::LeafI64RegsRegClass : &SP::I64RegsRegClass;
+  return IsLeaf ? &SP::IntRegsV8PlusRegClass : &SP::IntRegsRegClass;
 }
 
 Register SparcRegisterInfo::getFrameRegister(const MachineFunction &MF) const {

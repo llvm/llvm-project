@@ -16,7 +16,7 @@ int128_t foo(void) { return 0; }
 
 int128_t bar(int128_t a, int128_t b) { return a * b; }
 
-// X64: define dso_local <2 x i64> @bar(ptr nofree noundef align 16 dead_on_return dereferenceable(16) %0, ptr nofree noundef align 16 dead_on_return dereferenceable(16) %1)
+// X64: define dso_local <2 x i64> @bar(ptr nofreeobj noundef align 16 dead_on_return dereferenceable(16) %0, ptr nofreeobj noundef align 16 dead_on_return dereferenceable(16) %1)
 // ARM: define dso_local i128 @bar(i128 noundef %a, i128 noundef %b)
 
 void vararg(int a, ...) {
@@ -62,7 +62,7 @@ void vararg_struct(int a, ...) {
   // X64,ARM64EC: call void @llvm.memcpy.p0.p0.i64(ptr align 16 %i, ptr align 16 [[P]], i64 16, i1 false)
 
   // ARM64: %argp.cur = load ptr, ptr %ap
-  // ARM64: [[ADD:%.*]] = getelementptr inbounds i8, ptr %argp.cur, i32 15
+  // ARM64: [[ADD:%.*]] = getelementptr inbounds i8, ptr %argp.cur, i64 15
   // ARM64: %argp.cur.aligned = call ptr @llvm.ptrmask.p0.i64(ptr [[ADD]], i64 -16)
   // ARM64: %argp.next = getelementptr inbounds i8, ptr %argp.cur.aligned, i64 16
   // ARM64: store ptr %argp.next, ptr %ap

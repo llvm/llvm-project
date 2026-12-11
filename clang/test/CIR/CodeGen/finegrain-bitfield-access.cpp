@@ -13,7 +13,7 @@ struct S1 {
   unsigned f5:8;
 };
 
-// CIR-DAG: !rec_S1 = !cir.struct<"S1" {data !u8i, data !u8i, data !u16i}>
+// CIR-DAG: !rec_S1 = !cir.struct<"S1" {bitfield !cir.bitfield<!u8i, [#cir.bitfield_decl<!u32i, 2>, #cir.bitfield_decl<!u32i, 6>]>, bitfield !cir.bitfield<!u8i, [#cir.bitfield_decl<!u32i, 8>]>, bitfield !cir.bitfield<!u16i, [#cir.bitfield_decl<!u32i, 4>, #cir.bitfield_decl<!u32i, 8>]>}>
 // LLVM-DAG: %struct.S1 = type { i8, i8, i16 }
 // OGCG-DAG: %struct.S1 = type { i8, i8, i16 }
 
@@ -23,7 +23,7 @@ struct S2 {
   unsigned long f3:6;
 };
 
-// CIR-DAG: !rec_S2 = !cir.struct<"S2" {data !u16i, data !u16i, data !u8i, pad !cir.array<!u8i x 3>}>
+// CIR-DAG: !rec_S2 = !cir.struct<"S2" {bitfield !cir.bitfield<!u16i, [#cir.bitfield_decl<!u64i, 16>]>, bitfield !cir.bitfield<!u16i, [#cir.bitfield_decl<!u64i, 16>]>, bitfield !cir.bitfield<!u8i, [#cir.bitfield_decl<!u64i, 6>]>, pad !cir.array<!u8i x 3>}>
 // LLVM-DAG: %struct.S2 = type { i16, i16, i8, [3 x i8] }
 // OGCG-DAG: %struct.S2 = type { i16, i16, i8, [3 x i8] }
 
@@ -33,7 +33,7 @@ struct S3 {
   unsigned long f3:32;
 };
 
-// CIR-DAG: !rec_S3 = !cir.struct<"S3" {data !u32i, data !u32i}>
+// CIR-DAG: !rec_S3 = !cir.struct<"S3" {bitfield !cir.bitfield<!u32i, [#cir.bitfield_decl<!u64i, 14>, #cir.bitfield_decl<!u64i, 18>]>, bitfield !cir.bitfield<!u32i, [#cir.bitfield_decl<!u64i, 32>]>}>
 // LLVM-DAG: %struct.S3 = type { i32, i32 }
 // OGCG-DAG: %struct.S3 = type { i32, i32 }
 
@@ -55,9 +55,7 @@ unsigned read8_1() {
 // LLVM-LABEL: @_Z7read8_1v
 // LLVM:  [[MEMBER:%.*]] = load i8, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 1), align 1
 // LLVM:  [[BFCAST:%.*]] = zext i8 [[MEMBER]] to i32
-// LLVM:  store i32 [[BFCAST]], ptr {{.*}}, align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr {{.*}}, align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[BFCAST]]
 
 // OGCG-LABEL: @_Z7read8_1v
 // OGCG: [[BFLOAD:%.*]] = load i8, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 1), align 1
@@ -98,9 +96,7 @@ unsigned read8_2() {
 // LLVM:  [[BFLSHR:%.*]] = lshr i16 [[BFLOAD]], 4
 // LLVM:  [[BFCLEAR:%.*]] = and i16 [[BFLSHR]], 255
 // LLVM:  [[BFCAST:%.*]] = zext i16 [[BFCLEAR]] to i32
-// LLVM:  store i32 [[BFCAST]], ptr {{.*}}, align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr {{.*}}, align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[BFCAST]]
 
 // OGCG-LABEL: @_Z7read8_2v
 // OGCG: [[BFLOAD:%.*]] = load i16, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 2), align 2
@@ -148,9 +144,7 @@ unsigned read16_1() {
 // LLVM:  [[BFLOAD:%.*]] = load i16, ptr {{.*}}, align 8
 // LLVM:  [[BFCAST:%.*]] = zext i16 [[BFLOAD]] to i64
 // LLVM:  [[BF:%.*]] = trunc i64 [[BFCAST]] to i32
-// LLVM:  store i32 [[BF]], ptr {{.*}}, align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr {{.*}}, align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[BF]]
 
 // OGCG-LABEL: @_Z8read16_1v
 // OGCG: [[BFLOAD:%.*]] = load i16, ptr {{.*}}, align 8
@@ -174,9 +168,7 @@ unsigned read16_2() {
 // LLVM:  [[BFLOAD:%.*]] = load i16, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 2), align 2
 // LLVM:  [[BFCAST:%.*]] = zext i16 [[BFLOAD]] to i64
 // LLVM:  [[BF:%.*]] = trunc i64 [[BFCAST]] to i32
-// LLVM:  store i32 [[BF]], ptr {{.*}}, align 4
-// LLVM:  [[RET:%.*]] = load i32, ptr {{.*}}, align 4
-// LLVM:  ret i32 [[RET]]
+// LLVM:  ret i32 [[BF]]
 
 // OGCG-LABEL: @_Z8read16_2v
 // OGCG: [[BFLOAD:%.*]] = load i16, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 2), align 2
@@ -237,9 +229,7 @@ unsigned read32_1() {
 // LLVM: [[BFLOAD:%.*]] = load i32, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 4), align 4
 // LLVM: [[BFCAST:%.*]] = zext i32 [[BFLOAD]] to i64
 // LLVM: [[BF:%.*]] = trunc i64 [[BFCAST]] to i32
-// LLVM: store i32 [[BF]], ptr {{.*}}, align 4
-// LLVM: [[RET:%.*]] = load i32, ptr {{.*}}, align 4
-// LLVM: ret i32 [[RET]]
+// LLVM: ret i32 [[BF]]
 
 // OGCG-LABEL: @_Z8read32_1v
 // OGCG: [[BFLOAD:%.*]] = load i32, ptr getelementptr inbounds nuw (i8, ptr {{.*}}, i64 4), align 4

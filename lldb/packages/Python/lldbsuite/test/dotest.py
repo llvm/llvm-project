@@ -22,6 +22,7 @@ for available options.
 import atexit
 import datetime
 import errno
+import json
 import logging
 import os
 import platform
@@ -268,6 +269,24 @@ def parseOptionsAndInitTestdirs():
                     configuration.compiler = candidate
                     break
 
+    if args.fortran_compiler:
+        configuration.fortran_compiler = os.path.abspath(args.fortran_compiler)
+        if not is_exe(configuration.fortran_compiler):
+            configuration.fortran_compiler = which(args.fortran_compiler)
+        if not is_exe(configuration.fortran_compiler):
+            logging.error(
+                '"%s" is not a valid Fortran compiler executable; aborting...',
+                args.fortran_compiler,
+            )
+            sys.exit(-1)
+    else:
+        # If no Fortran compiler was explicitly specified, search for local fallbacks.
+        candidateFortranCompilers = ["flang", "flang-new", "gfortran"]
+        for candidate in candidateFortranCompilers:
+            if which(candidate):
+                configuration.fortran_compiler = candidate
+                break
+
     if args.make:
         configuration.make_path = args.make
 
@@ -286,6 +305,7 @@ def parseOptionsAndInitTestdirs():
         configuration.nm = shutil.which(
             "llvm-nm", path=args.llvm_tools_dir
         ) or shutil.which("nm", path=args.llvm_tools_dir)
+        configuration.objcopy = shutil.which("llvm-objcopy", path=args.llvm_tools_dir)
 
     if not configuration.get_filecheck_path():
         logging.warning("No valid FileCheck executable; some tests may fail...")
@@ -974,6 +994,8 @@ def canRunWatchpointTests():
     platform = lldbplatformutil.getPlatform()
     if platform.startswith("wasi"):
         return False, "watchpoints are not supported on WebAssembly"
+    if platform == "openbsd":
+        return False, "watchpoints are not supported on OpenBSD"
     if platform == "netbsd":
         if os.geteuid() == 0:
             return True, "root can always write dbregs"
@@ -1067,7 +1089,7 @@ def checkForkVForkSupport():
     from lldbsuite.test import lldbplatformutil
 
     platform = lldbplatformutil.getPlatform()
-    if platform not in ["freebsd", "linux", "netbsd"]:
+    if platform not in ["freebsd", "linux", "netbsd", "openbsd"]:
         configuration.skip_categories.append("fork")
 
 
@@ -1291,6 +1313,13 @@ def run_suite():
         sys.stderr.write(
             "Skip breakdown (unsupported=%d, skipped=%d)\n"
             % (result.countUnsupported(), result.countSkipped())
+        )
+
+    if getattr(result, "debug_info_results", None):
+        # Parsed by the lit test format to report results per debug info variant.
+        sys.stderr.write(
+            "Debug info breakdown: %s\n"
+            % json.dumps(result.debug_info_results, sort_keys=True)
         )
 
     if configuration.sdir_has_content and configuration.verbose:

@@ -57,7 +57,6 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Capacity.h"
@@ -200,8 +199,29 @@ Preprocessor::~Preprocessor() {
     delete &HeaderInfo;
 }
 
-void Preprocessor::Initialize(const TargetInfo &Target,
-                              const TargetInfo *AuxTarget) {
+#ifndef NDEBUG
+/// Whether \p Builtins were collected for \p Target and \p AuxTarget.
+static bool areBuiltinsFor(const Builtin::TargetBuiltins &Builtins,
+                           const TargetInfo &Target,
+                           const TargetInfo *AuxTarget) {
+  auto SameShards = [](ArrayRef<Builtin::InfosShard> A,
+                       ArrayRef<Builtin::InfosShard> B) {
+    return llvm::equal(
+        A, B, [](const Builtin::InfosShard &X, const Builtin::InfosShard &Y) {
+          return X.Infos.data() == Y.Infos.data() &&
+                 X.Infos.size() == Y.Infos.size();
+        });
+  };
+  return SameShards(Builtins.getTargetShards(), Target.getTargetBuiltins()) &&
+         SameShards(Builtins.getAuxTargetShards(),
+                    AuxTarget ? AuxTarget->getTargetBuiltins()
+                              : SmallVector<Builtin::InfosShard>());
+}
+#endif
+
+void Preprocessor::Initialize(
+    const TargetInfo &Target, const TargetInfo *AuxTarget,
+    std::shared_ptr<const Builtin::TargetBuiltins> SharedBuiltins) {
   assert((!this->Target || this->Target == &Target) &&
          "Invalid override of target information");
   this->Target = &Target;
@@ -210,12 +230,22 @@ void Preprocessor::Initialize(const TargetInfo &Target,
          "Invalid override of aux target information.");
   this->AuxTarget = AuxTarget;
 
-  // Initialize information about built-ins.
-  BuiltinInfo->InitializeTarget(Target, AuxTarget);
+  // Initialize information about built-ins. The context is replaced rather
+  // than created here because an ASTContext may already refer to it.
+  assert(
+      (!SharedBuiltins || areBuiltinsFor(*SharedBuiltins, Target, AuxTarget)) &&
+      "Builtins collected for other targets");
+  *BuiltinInfo = SharedBuiltins ? Builtin::Context(std::move(SharedBuiltins))
+                                : Builtin::Context(Target, AuxTarget);
   HeaderInfo.setTarget(Target);
 
   // Populate the identifier table with info about keywords for the current language.
   Identifiers.AddKeywords(LangOpts);
+
+  // Make the identifier table assign builtin IDs. This is done before any AST
+  // file gets loaded, so that the identifiers read from AST files get their
+  // builtin IDs from this compilation rather than from the AST file.
+  Identifiers.setBuiltinInfo(*BuiltinInfo, LangOpts);
 
   // Initialize the __FTL_EVAL_METHOD__ macro to the TargetInfo.
   setTUFPEvalMethod(getTargetInfo().getFPEvalMethod());
@@ -318,8 +348,8 @@ void Preprocessor::DumpLocation(SourceLocation Loc) const {
 
 void Preprocessor::DumpMacro(const MacroInfo &MI) const {
   llvm::errs() << "MACRO: ";
-  for (unsigned i = 0, e = MI.getNumTokens(); i != e; ++i) {
-    DumpToken(MI.getReplacementToken(i));
+  for (const Token &Tok : MI.tokens()) {
+    DumpToken(Tok);
     llvm::errs() << "  ";
   }
   llvm::errs() << "\n";
@@ -392,8 +422,7 @@ size_t Preprocessor::getTotalMemory() const {
 /// Compares macro tokens with a specified token value sequence.
 static bool MacroDefinitionEquals(const MacroInfo *MI,
                                   ArrayRef<TokenValue> Tokens) {
-  return Tokens.size() == MI->getNumTokens() &&
-      std::equal(Tokens.begin(), Tokens.end(), MI->tokens_begin());
+  return llvm::equal(Tokens, MI->tokens());
 }
 
 StringRef Preprocessor::getLastMacroWithSpelling(
@@ -591,6 +620,11 @@ void Preprocessor::EnterMainSourceFile() {
   assert(NumEnteredSourceFiles == 0 && "Cannot reenter the main file!");
   FileID MainFileID = SourceMgr.getMainFileID();
 
+  // Whether and how the main file starts a C++20 module unit. Implicit inputs
+  // are placed in its existing global module fragment, or in a synthesized one
+  // for a named module without a GMF.
+  ModuleUnitKind MainFileModuleUnitKind = ModuleUnitKind::NotModuleUnit;
+
   // If MainFileID is loaded it means we loaded an AST file, no need to enter
   // a main file.
   if (!SourceMgr.isLoadedFileID(MainFileID)) {
@@ -623,12 +657,42 @@ void Preprocessor::EnterMainSourceFile() {
       if (!isPreprocessedModuleFile() && Input)
         MainFileIsPreprocessedModuleFile =
             clang::isPreprocessedModuleFile(*Input);
+      if (Input && !MainFileIsPreprocessedModuleFile && hasDeferredGMFInputs())
+        MainFileModuleUnitKind = scanInputForCXX20ModuleUnit(*Input);
       auto Tracer = std::make_unique<NoTrivialPPDirectiveTracer>(*this);
       DirTracer = Tracer.get();
       addPPCallbacks(std::move(Tracer));
       std::optional<Token> FirstPPTok = CurLexer->peekNextPPToken();
       if (FirstPPTok)
         FirstPPTokenLoc = FirstPPTok->getLocation();
+    }
+  }
+
+  // Preserve the historical placement in the predefines buffer for ordinary
+  // translation units. A module unit opening with `module;` leaves the inputs
+  // deferred until the introducer has been lexed. For a named module without a
+  // GMF, synthesize the introducer before the main file and use the same
+  // deferred-input path.
+  if (hasDeferredGMFInputs()) {
+    if (PredefinesWereReplaced) {
+      // Loading an implicit PCH replaces Predefines with the directives
+      // suggested by ASTReader. For a module unit, those are the only implicit
+      // inputs that still need to be processed in the GMF.
+      if (MainFileModuleUnitKind != ModuleUnitKind::NotModuleUnit) {
+        DeferredGMFInputs = std::move(Predefines);
+        Predefines.clear();
+      }
+    } else if (MainFileModuleUnitKind == ModuleUnitKind::NotModuleUnit) {
+      // Preserve the historical predefines ordering for an ordinary
+      // translation unit.
+      Predefines += DeferredGMFInputs;
+    }
+    if (MainFileModuleUnitKind ==
+        ModuleUnitKind::NamedModuleWithoutGlobalModuleFragment) {
+      Predefines += "# 1 \"<implicit-global-module-fragment>\" 1\nmodule;\n";
+      HasSynthesizedGMF = true;
+    } else if (MainFileModuleUnitKind == ModuleUnitKind::NotModuleUnit) {
+      DeferredGMFInputs.clear();
     }
   }
 
@@ -665,6 +729,20 @@ void Preprocessor::EnterMainSourceFile() {
   if ((usingPCHWithThroughHeader() && SkippingUntilPCHThroughHeader) ||
       (usingPCHWithPragmaHdrStop() && SkippingUntilPragmaHdrStop))
     SkipTokensWhileUsingPCH();
+}
+
+void Preprocessor::EnterDeferredGMFInputs(SourceLocation IncludeLoc) {
+  if (!hasDeferredGMFInputs())
+    return;
+  // Synthesize the implicit input directives and enter them inside the global
+  // module fragment. Attribute the buffer to IncludeLoc so it is ordered within
+  // the translation unit.
+  std::unique_ptr<llvm::MemoryBuffer> MB = llvm::MemoryBuffer::getMemBufferCopy(
+      DeferredGMFInputs, "<gmf-command-line-inputs>");
+  DeferredGMFInputs.clear();
+  DeferredGMFInputsFileID =
+      SourceMgr.createFileID(std::move(MB), SrcMgr::C_User, 0, 0, IncludeLoc);
+  EnterSourceFile(DeferredGMFInputsFileID, nullptr, IncludeLoc);
 }
 
 void Preprocessor::setPCHThroughHeaderFileID(FileID FID) {
@@ -732,9 +810,9 @@ void Preprocessor::SkipTokensWhileUsingPCH() {
 void Preprocessor::replayPreambleConditionalStack() {
   // Restore the conditional stack from the preamble, if there is one.
   if (PreambleConditionalStack.isReplaying()) {
-    assert(CurPPLexer &&
-           "CurPPLexer is null when calling replayPreambleConditionalStack.");
-    CurPPLexer->setConditionalLevels(PreambleConditionalStack.getStack());
+    assert(CurLexer &&
+           "CurLexer is null when calling replayPreambleConditionalStack.");
+    CurLexer->setConditionalLevels(PreambleConditionalStack.getStack());
     PreambleConditionalStack.doneReplaying();
     if (PreambleConditionalStack.reachedEOFWhileSkipping())
       SkipExcludedConditionalBlock(
@@ -865,7 +943,7 @@ bool Preprocessor::HandleIdentifier(Token &Identifier) {
 
   // If this identifier was poisoned, and if it was not produced from a macro
   // expansion, emit an error.
-  if (II.isPoisoned() && CurPPLexer) {
+  if (II.isPoisoned() && CurLexer) {
     HandlePoisonedIdentifier(Identifier);
   }
 
@@ -971,11 +1049,21 @@ void Preprocessor::Lex(Token &Result) {
     // This token is injected to represent the translation of '#include "a.h"'
     // into "import a.h;". Mimic the notional ';'.
     case tok::annot_module_include:
-    case tok::annot_repl_input_end:
     case tok::semi:
       TrackGMFState.handleSemi();
       StdCXXImportSeqState.handleSemi();
       ModuleDeclState.handleSemi();
+      break;
+    case tok::eof:
+      if (getLangOpts().IncrementalExtensions) {
+        TrackGMFState.handleSemi();
+        StdCXXImportSeqState.handleSemi();
+        ModuleDeclState.handleSemi();
+      } else {
+        TrackGMFState.handleMisc();
+        StdCXXImportSeqState.handleMisc();
+        ModuleDeclState.handleMisc();
+      }
       break;
     case tok::header_name:
     case tok::annot_header_unit:
@@ -1049,8 +1137,7 @@ void Preprocessor::LexTokensUntilEOF(std::vector<Token> *Tokens) {
   while (1) {
     Token Tok;
     Lex(Tok);
-    if (Tok.isOneOf(tok::unknown, tok::eof, tok::eod,
-                    tok::annot_repl_input_end))
+    if (Tok.isOneOf(tok::unknown, tok::eof, tok::eod))
       break;
     if (Tokens != nullptr)
       Tokens->push_back(Tok);
@@ -1071,13 +1158,13 @@ void Preprocessor::LexTokensUntilEOF(std::vector<Token> *Tokens) {
 bool Preprocessor::LexHeaderName(Token &FilenameTok, bool AllowMacroExpansion) {
   // Lex using header-name tokenization rules if tokens are being lexed from
   // a file. Just grab a token normally if we're in a macro expansion.
-  if (CurPPLexer) {
+  if (CurLexer) {
     // Avoid nested header-name lexing when macro expansion recurses
     // __has_include(__has_include))
-    if (CurPPLexer->ParsingFilename)
+    if (CurLexer->ParsingFilename)
       LexUnexpandedToken(FilenameTok);
     else
-      CurPPLexer->LexIncludeFilename(FilenameTok);
+      CurLexer->LexIncludeFilename(FilenameTok);
   } else {
     Lex(FilenameTok);
   }
@@ -1174,7 +1261,7 @@ std::optional<Token> Preprocessor::peekNextPPToken() const {
     // We have run off the end.  If it's a source file we don't
     // examine enclosing ones (C99 5.1.1.2p4).  Otherwise walk up the
     // macro stack.
-    if (CurPPLexer)
+    if (CurLexer)
       return std::nullopt;
     for (const IncludeStackInfo &Entry : llvm::reverse(IncludeMacroStack)) {
       if (Entry.TheLexer)
@@ -1186,7 +1273,7 @@ std::optional<Token> Preprocessor::peekNextPPToken() const {
         break;
 
       // Ran off the end of a source file?
-      if (Entry.ThePPLexer)
+      if (Entry.TheLexer)
         return std::nullopt;
     }
   }
@@ -1355,10 +1442,10 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   } else if (!Result.isAtPhysicalStartOfLine())
     return false;
 
-  assert(CurPPLexer && "CurPPLexer must not be null");
+  assert(CurLexer && "CurLexer must not be null");
 
   llvm::SaveAndRestore<bool> SavedParsingPreprocessorDirective(
-      CurPPLexer->ParsingPreprocessorDirective, true);
+      CurLexer->ParsingPreprocessorDirective, true);
 
   if (II->isModuleKeyword()) {
     if (auto NextTok = peekNextPPToken()) {
@@ -1366,7 +1453,6 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
         LookUpIdentifierInfo(*NextTok);
       if (NextTok->isOneOf(tok::identifier, tok::colon, tok::semi)) {
         Result.setKind(tok::kw_module);
-        ModuleDeclLoc = Result.getLocation();
         return true;
       }
     }
@@ -1374,13 +1460,13 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   }
 
   if (II->isImportKeyword()) {
-    llvm::SaveAndRestore<bool> SavedParsingFilename(CurPPLexer->ParsingFilename,
+    llvm::SaveAndRestore<bool> SavedParsingFilename(CurLexer->ParsingFilename,
                                                     true);
     if (auto NextTok = peekNextPPToken()) {
       if (NextTok->is(tok::raw_identifier))
         LookUpIdentifierInfo(*NextTok);
       if (NextTok->isOneOf(tok::header_name, tok::identifier, tok::colon,
-                           tok::less)) {
+                           tok::less, tok::code_completion)) {
         Result.setKind(tok::kw_import);
         ModuleImportLoc = Result.getLocation();
         return true;

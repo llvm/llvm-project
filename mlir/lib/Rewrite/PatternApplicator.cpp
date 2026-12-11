@@ -98,18 +98,22 @@ void PatternApplicator::applyCostModel(CostModel model) {
       return;
     }
 
-    // Collect the dynamic benefits for the current pattern list.
     benefits.clear();
-    for (const Pattern *pat : list)
-      benefits.try_emplace(pat, model(*pat));
 
-    // Sort patterns with highest benefit first, and remove those that are
-    // impossible to match.
+    // Filter out impossible patterns while collecting dynamic benefits.
+    llvm::erase_if(list, [&](const RewritePattern *pattern) {
+      PatternBenefit benefit = model(*pattern);
+
+      if (benefit.isImpossibleToMatch()) {
+        LLVM_DEBUG(logImpossibleToMatch(*pattern));
+        return true;
+      }
+
+      benefits.try_emplace(pattern, benefit);
+      return false;
+    });
+
     llvm::stable_sort(list, cmp);
-    while (!list.empty() && benefits[list.back()].isImpossibleToMatch()) {
-      LLVM_DEBUG(logImpossibleToMatch(*list.back()));
-      list.pop_back();
-    }
   };
   for (auto &it : patterns)
     processPatternList(it.second);
@@ -200,7 +204,10 @@ LogicalResult PatternApplicator::matchAndRewrite(
 #ifndef NDEBUG
           // Operation `op` may be invalidated after applying the rewrite
           // pattern.
-          Operation *dumpRootOp = getDumpRootOp(op);
+          Operation *dumpRootOp = nullptr;
+          // Only find the dump root when level-2 IR debugging is enabled.
+          if (llvm::DebugFlag && llvm::isCurrentDebugType(DEBUG_TYPE, 2))
+            dumpRootOp = getDumpRootOp(op);
 #endif
           if (pdlMatch) {
             result =
@@ -213,10 +220,17 @@ LogicalResult PatternApplicator::matchAndRewrite(
 
 #ifndef NDEBUG
             OpBuilder::Listener *oldListener = rewriter.getListener();
-            auto loggingListener =
-                std::make_unique<RewriterBase::PatternLoggingListener>(
-                    oldListener, pattern->getDebugName());
-            rewriter.setListener(loggingListener.get());
+            std::unique_ptr<RewriterBase::PatternLoggingListener>
+                loggingListener;
+            // Recursive pattern applications otherwise build a chain of
+            // forwarding listeners even when no logging is requested.
+            if (llvm::DebugFlag &&
+                llvm::isCurrentDebugType("pattern-logging-listener", 1)) {
+              loggingListener =
+                  std::make_unique<RewriterBase::PatternLoggingListener>(
+                      oldListener, pattern->getDebugName());
+              rewriter.setListener(loggingListener.get());
+            }
             llvm::scope_exit resetListenerCallback(
                 [&] { rewriter.setListener(oldListener); });
 #endif

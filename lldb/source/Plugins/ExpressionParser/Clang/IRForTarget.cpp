@@ -68,7 +68,7 @@ static llvm::Value *FindEntryInstruction(llvm::Function *function) {
   if (function->empty())
     return nullptr;
 
-  return &*function->getEntryBlock().getFirstNonPHIOrDbg();
+  return &*function->getEntryBlock().getFirstNonPHIOrPseudoProbe();
 }
 
 IRForTarget::IRForTarget(lldb_private::ClangExpressionDeclMap *decl_map,
@@ -324,7 +324,7 @@ bool IRForTarget::CreateResultVariable(llvm::Function &llvm_function) {
     LLDB_LOG(log, "Result decl type: \"{0}\"", type_desc_stream.GetData());
   }
 
-  m_result_name = lldb_private::ConstString("$RESULT_NAME");
+  m_result_name = "$RESULT_NAME";
 
   LLDB_LOG(log, "Creating a new result global: \"{0}\" with size {1}",
            m_result_name,
@@ -336,7 +336,7 @@ bool IRForTarget::CreateResultVariable(llvm::Function &llvm_function) {
   GlobalVariable *new_result_global = new GlobalVariable(
       (*m_module), result_global->getValueType(), false, /* not constant */
       GlobalValue::ExternalLinkage, nullptr,             /* no initializer */
-      m_result_name.GetCString());
+      m_result_name);
 
   // It's too late in compilation to create a new VarDecl for this, but we
   // don't need to.  We point the metadata at the old VarDecl.  This creates an
@@ -368,7 +368,8 @@ bool IRForTarget::CreateResultVariable(llvm::Function &llvm_function) {
     // there's nothing to put into its equivalent persistent variable.
 
     BasicBlock &entry_block(llvm_function.getEntryBlock());
-    Instruction *first_entry_instruction(&*entry_block.getFirstNonPHIOrDbg());
+    Instruction *first_entry_instruction(
+        &*entry_block.getFirstNonPHIOrPseudoProbe());
 
     if (!first_entry_instruction)
       return false;
@@ -900,9 +901,7 @@ bool IRForTarget::RewritePersistentAlloc(llvm::Instruction *persistent_alloc) {
   lldb_private::TypeFromParser result_decl_type(
       m_decl_map->GetTypeSystem()->GetType(decl->getType()));
 
-  StringRef decl_name(decl->getName());
-  lldb_private::ConstString persistent_variable_name(decl_name);
-  if (!m_decl_map->AddPersistentVariable(decl, persistent_variable_name,
+  if (!m_decl_map->AddPersistentVariable(decl, decl->getName().str(),
                                          result_decl_type, false, false))
     return false;
 
@@ -1545,7 +1544,8 @@ bool IRForTarget::ReplaceVariables(Function &llvm_function) {
   LLDB_LOG(log, "Arg: \"{0}\"", PrintValue(argument));
 
   BasicBlock &entry_block(llvm_function.getEntryBlock());
-  Instruction *FirstEntryInstruction(&*entry_block.getFirstNonPHIOrDbg());
+  Instruction *FirstEntryInstruction(
+      &*entry_block.getFirstNonPHIOrPseudoProbe());
 
   if (!FirstEntryInstruction) {
     m_error_stream.Printf("Internal error [IRForTarget]: Couldn't find the "
@@ -1569,7 +1569,7 @@ bool IRForTarget::ReplaceVariables(Function &llvm_function) {
     const clang::NamedDecl *decl = nullptr;
     Value *value = nullptr;
     lldb::offset_t offset;
-    lldb_private::ConstString name;
+    std::string name;
 
     if (!m_decl_map->GetStructElement(decl, value, offset, name,
                                       element_index)) {
@@ -1604,7 +1604,10 @@ bool IRForTarget::ReplaceVariables(Function &llvm_function) {
                 GetElementPtrInst::Create(int8Ty, argument, offset_int, "",
                                           entry_instruction->getIterator());
 
-            if (name == m_result_name && !m_result_is_pointer) {
+            // Without a result variable, m_result_name is empty and matches
+            // nothing.
+            if (!m_result_name.empty() && name == m_result_name &&
+                !m_result_is_pointer) {
               LoadInst *load =
                   new LoadInst(value->getType(), get_element_ptr, "",
                                entry_instruction->getIterator());

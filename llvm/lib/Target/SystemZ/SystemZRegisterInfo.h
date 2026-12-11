@@ -24,10 +24,10 @@ namespace SystemZ {
 // Return the subreg to use for referring to the even and odd registers
 // in a GR128 pair.  Is32Bit says whether we want a GR32 or GR64.
 inline unsigned even128(bool Is32bit) {
-  return Is32bit ? subreg_l32 : subreg_h64;
+  return Is32bit ? subreg_hl32 : subreg_h64;
 }
 inline unsigned odd128(bool Is32bit) {
-  return Is32bit ? subreg_ll32 : subreg_l64;
+  return Is32bit ? subreg_l32 : subreg_l64;
 }
 
 // Reg should be a 32-bit GPR.  Return true if it is a high register rather
@@ -131,14 +131,6 @@ struct SystemZRegisterInfo : public SystemZGenRegisterInfo {
 public:
   SystemZRegisterInfo(unsigned int RA, unsigned int HwMode);
 
-  /// getPointerRegClass - Return the register class to use to hold pointers.
-  /// This is currently only used by LOAD_STACK_GUARD, which requires a non-%r0
-  /// register, hence ADDR64.
-  const TargetRegisterClass *
-  getPointerRegClass(unsigned Kind = 0) const override {
-    return &SystemZ::ADDR64BitRegClass;
-  }
-
   /// getCrossCopyRegClass - Returns a legal register class to copy a register
   /// in the specified class to or from. Returns NULL if it is possible to copy
   /// between a two registers of the specified class.
@@ -146,9 +138,13 @@ public:
   getCrossCopyRegClass(const TargetRegisterClass *RC) const override;
 
   bool getRegAllocationHints(Register VirtReg, ArrayRef<MCPhysReg> Order,
-                             SmallVectorImpl<MCPhysReg> &Hints,
+                             SmallSetVector<MCPhysReg, 16> &Hints,
                              const MachineFunction &MF, const VirtRegMap *VRM,
                              const LiveRegMatrix *Matrix) const override;
+
+  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
+    return true;
+  }
 
   // Override TargetRegisterInfo.h.
   bool requiresRegisterScavenging(const MachineFunction &MF) const override {

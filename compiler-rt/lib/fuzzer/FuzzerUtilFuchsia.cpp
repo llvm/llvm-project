@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <cinttypes>
 #include <cstdint>
+#include <cstdlib>
 #include <fcntl.h>
 #include <lib/fdio/fdio.h>
 #include <lib/fdio/spawn.h>
@@ -667,6 +668,10 @@ void SetThreadName(std::thread &thread, const std::string &name) {
     Printf("SetThreadName for name %s failed: %s", name.c_str(),
            zx_status_get_string(s));
 }
+
+void PlatformInit() {}
+
+[[noreturn]] void ExitImmediately(int ExitCode) { std::_Exit(ExitCode); }
 
 } // namespace fuzzer
 

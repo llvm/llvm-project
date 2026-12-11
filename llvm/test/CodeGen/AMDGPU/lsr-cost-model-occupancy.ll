@@ -1,12 +1,12 @@
 ; RUN: llc -O3 -mtriple=amdgcn-amd-amdhsa -mcpu=gfx950 < %s | FileCheck %s
 
 ; Reduced from the AITER Triton paged-attention _fwd_kernel regressed by the
-; GFX9+ LSR cost model (#184138). The old EffInsns-first comparator makes LSR
-; add IV registers (260 VGPRs, Occupancy 1); the NumRegs-first fix keeps
-; register pressure at 244 VGPRs, restoring Occupancy 2.
+; GFX9+ LSR cost model (#184138). Favoring register pressure in LSR prevents
+; extra IV registers from reducing occupancy. With the current pipeline this
+; kernel reaches occupancy 3.
 
 ; CHECK-LABEL: {{^}}lsr_cost_occupancy:
-; CHECK: ; Occupancy: 2
+; CHECK: ; Occupancy: 3
 
 target triple = "amdgcn-amd-amdhsa"
 

@@ -1,13 +1,15 @@
 add_clang_library(CIRTestAnalysis
   TestCIRAliasAnalysis.cpp
+  TestCIRFunctionExitAnalysis.cpp
+  TestCIRPointsToAnalysis.cpp
 
   LINK_LIBS PUBLIC
   MLIRCIRAnalysis
   MLIRCIR
   MLIRIR
-  MLIRAnalysis
+  MLIRAnalysisBase
   MLIRPass
-  MLIRTestAnalysis
+  MLIRTestAliasAnalysis
 )
 
 target_include_directories(CIRTestAnalysis
