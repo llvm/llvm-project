@@ -1612,7 +1612,7 @@ void InlineSpiller::spillAroundUses(Register Reg) {
         hasLiveDef = true;
 
       if (MO.isUse() && SubReg && !(MI.isBundled() || (NumSubRegs > 1)))
-          MO.setSubReg(0);
+        MO.setSubReg(0);
     }
     LLVM_DEBUG(dbgs() << "\trewrite: " << Idx << '\t' << MI << '\n');
 
