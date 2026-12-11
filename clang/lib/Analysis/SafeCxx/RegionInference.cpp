@@ -178,6 +178,7 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
       Info.Type = pointeeOf(Info.Type);
       break;
     case Projection::Index:
+    case Projection::ConstantIndex:
       if (!Info.Type.isNull()) {
         if (const ArrayType *AT = Info.Type->getAsArrayTypeUnsafe())
           Info.Type = AT->getElementType();

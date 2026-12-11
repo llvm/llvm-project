@@ -67,6 +67,23 @@ static void printFunctionName(llvm::raw_ostream &OS, const FunctionDecl *FD,
 
 void Printer::printPlace(const Place &P) { safecxx::mir::printPlace(OS, P); }
 
+std::optional<uint64_t>
+safecxx::mir::constantArrayIndex(const ASTContext &Ctx,
+                                 const ArraySubscriptExpr *E) {
+  const auto *Decay =
+      dyn_cast<ImplicitCastExpr>(E->getBase()->IgnoreParens());
+  if (!Decay || Decay->getCastKind() != CK_ArrayToPointerDecay)
+    return std::nullopt;
+  const auto *AT =
+      Ctx.getAsConstantArrayType(Decay->getSubExpr()->getType());
+  if (!AT || E->getIdx()->isValueDependent())
+    return std::nullopt;
+  std::optional<llvm::APSInt> Idx = E->getIdx()->getIntegerConstantExpr(Ctx);
+  if (!Idx || Idx->isNegative() || Idx->uge(AT->getZExtSize()))
+    return std::nullopt;
+  return Idx->getZExtValue();
+}
+
 void safecxx::mir::printPlace(llvm::raw_ostream &OS, const Place &P) {
   // Derefs wrap everything before them: (*_1).f
   std::string S = "_" + std::to_string(P.Local);
@@ -83,6 +100,9 @@ void safecxx::mir::printPlace(llvm::raw_ostream &OS, const Place &P) {
       break;
     case Projection::Index:
       S += "[_" + std::to_string(Proj.IndexLocal) + "]";
+      break;
+    case Projection::ConstantIndex:
+      S += "[" + std::to_string(Proj.Offset) + "]";
       break;
     }
   }

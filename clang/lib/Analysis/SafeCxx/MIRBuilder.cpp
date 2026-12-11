@@ -681,6 +681,13 @@ Value Builder::lowerImpl(const Expr *E) {
 
   if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
     const Expr *Base = ASE->getBase()->IgnoreParens();
+    // An array subscripted at a constant index within its bounds names
+    // that element, as a field names a member.
+    if (std::optional<uint64_t> Offset = constantArrayIndex(Ctx, ASE)) {
+      const Expr *Array = cast<ImplicitCastExpr>(Base)->getSubExpr();
+      return Value::place(toPlace(lower(Array), Array)
+                              .project(Projection::constantIndex(*Offset)));
+    }
     Value Idx = lower(ASE->getIdx());
     Operand IdxOp = toOperand(Idx, ASE->getIdx());
     if (const auto *Decay = dyn_cast<ImplicitCastExpr>(Base);

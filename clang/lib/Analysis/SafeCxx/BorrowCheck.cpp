@@ -69,6 +69,13 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
   for (size_t I = 0; I < Common; ++I) {
     const Projection &L = Loan.Projections[I];
     const Projection &A = Accessed.Projections[I];
+    // Elements at two different constant indices are disjoint; an element
+    // at a run-time index may be any of them.
+    if (L.K == Projection::ConstantIndex && A.K == Projection::ConstantIndex) {
+      if (L.Offset != A.Offset)
+        return false;
+      continue;
+    }
     if (L.K != A.K)
       return true;
     switch (L.K) {
@@ -82,6 +89,7 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
       break;
     case Projection::Deref:
     case Projection::Index:
+    case Projection::ConstantIndex:
       break;
     }
   }
@@ -118,6 +126,7 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
       T = QualType();
       break;
     case Projection::Index:
+    case Projection::ConstantIndex:
       if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
         T = AT->getElementType();
       else
@@ -415,6 +424,11 @@ std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
       if (PendingDeref)
         S = "(*" + S + ")";
       S += "[...]";
+      break;
+    case Projection::ConstantIndex:
+      if (PendingDeref)
+        S = "(*" + S + ")";
+      S += "[" + std::to_string(Proj.Offset) + "]";
       break;
     }
     PendingDeref = false;

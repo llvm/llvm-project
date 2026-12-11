@@ -36,6 +36,7 @@ class raw_ostream;
 
 namespace clang {
 class ASTContext;
+class ArraySubscriptExpr;
 class CXXRecordDecl;
 class Expr;
 class FieldDecl;
@@ -88,11 +89,15 @@ struct Projection {
     Base,
     /// An element of an array; the index is the value of a local.
     Index,
+    /// An element of an array at an index known at compile time and within
+    /// the array's bounds. Like a field, it is part of an owned place.
+    ConstantIndex,
   };
   Kind K;
   const FieldDecl *Member = nullptr;
   const CXXRecordDecl *BaseClass = nullptr;
   LocalId IndexLocal = 0;
+  uint64_t Offset = 0;
 
   static Projection deref() { return {Deref}; }
   static Projection field(const FieldDecl *FD) {
@@ -108,6 +113,11 @@ struct Projection {
   static Projection index(LocalId L) {
     Projection P{Index};
     P.IndexLocal = L;
+    return P;
+  }
+  static Projection constantIndex(uint64_t Offset) {
+    Projection P{ConstantIndex};
+    P.Offset = Offset;
     return P;
   }
 };
@@ -126,8 +136,14 @@ struct Place {
   bool isLocal() const { return Projections.empty(); }
 };
 
-/// Prints \p P as the MIR printer does: _1, (*_2).f, _3[_4].
+/// Prints \p P as the MIR printer does: _1, (*_2).f, _3[_4], _3[1].
 void printPlace(llvm::raw_ostream &OS, const Place &P);
+
+/// The index of \p E when it subscripts an array (not a pointer) of known
+/// size with an integer constant expression within the array's bounds: the
+/// subscript names a fixed element, a ConstantIndex projection.
+std::optional<uint64_t> constantArrayIndex(const ASTContext &Ctx,
+                                           const ArraySubscriptExpr *E);
 
 struct Operand {
   enum Kind : uint8_t {

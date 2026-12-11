@@ -9,8 +9,14 @@
 // Owned places form a tree of move paths, as in rustc: one root per local,
 // with a child for each field and base class of a class-typed path that is
 // projected somewhere in the body (all of its fields and bases at once, so
-// that initializing every field initializes the whole). Dereferences and
-// array indexing end the owned part of a place.
+// that initializing every field initializes the whole). An array path that
+// is subscripted at a constant index somewhere in the body has a child for
+// each such element, and one more for all of its other elements together.
+// Dereferences and run-time indexing end the owned part of a place.
+//
+// Arrays are strict: an element is written only into an array that is
+// already initialized as a whole, so writing an element that was relocated
+// out is an error, as writing an element of an uninitialized array is.
 //
 // Two bits per path are propagated forward to a fixed point: "maybe
 // initialized" and "maybe uninitialized". Initializing or uninitializing a
@@ -38,6 +44,11 @@ public:
     llvm::SmallVector<unsigned, 4> Children;
     const FieldDecl *Field = nullptr;
     const CXXRecordDecl *Base = nullptr;
+    /// An element of an array path, at index Offset.
+    bool IsElement = false;
+    uint64_t Offset = 0;
+    /// The elements of an array path that have no path of their own.
+    bool IsRest = false;
     QualType Type;
     bool Expanded = false;
   };
@@ -52,15 +63,31 @@ public:
   }
 
   /// The path of the owned prefix of \p P. \p Owned is set when the whole
-  /// place is owned (no dereference or index). \p ElementOfOwned is set
-  /// when the owned prefix is followed by an index: the place is an
-  /// element of an owned array.
-  unsigned lookup(const Place &P, bool &Owned, bool *ElementOfOwned = nullptr) {
+  /// place is owned (no dereference or run-time index). \p ElementOfOwned
+  /// is set when the owned prefix is followed by a run-time index: the
+  /// place is an element of an owned array. \p OuterArray, when given, is
+  /// set to the outermost array path whose element the owned prefix selects
+  /// with a constant index, or -1.
+  unsigned lookup(const Place &P, bool &Owned, bool *ElementOfOwned = nullptr,
+                  int *OuterArray = nullptr) {
     unsigned Cur = P.Local;
     Owned = true;
     if (ElementOfOwned)
       *ElementOfOwned = false;
+    if (OuterArray)
+      *OuterArray = -1;
     for (const Projection &Proj : P.Projections) {
+      if (Proj.K == Projection::ConstantIndex) {
+        std::optional<unsigned> Elt = element(Cur, Proj.Offset);
+        if (!Elt) {
+          Owned = false;
+          break;
+        }
+        if (OuterArray && *OuterArray < 0)
+          *OuterArray = Cur;
+        Cur = *Elt;
+        continue;
+      }
       if (Proj.K != Projection::Field && Proj.K != Projection::Base) {
         Owned = false;
         if (ElementOfOwned)
@@ -83,6 +110,21 @@ public:
   }
 
   size_t size() const { return Paths.size(); }
+
+  /// Stops creating paths (the bit vectors are sized), and drops the rest
+  /// path of arrays all of whose elements have their own paths.
+  void freeze() {
+    Frozen = true;
+    for (Path &P : Paths) {
+      const auto *AT = dyn_cast_or_null<ConstantArrayType>(
+          P.Type.isNull() ? nullptr : P.Type->getAsArrayTypeUnsafe());
+      if (!AT || P.Children.empty())
+        continue;
+      if (P.Children.size() - 1 == AT->getZExtSize())
+        llvm::erase_if(P.Children,
+                       [&](unsigned C) { return Paths[C].IsRest; });
+    }
+  }
   const Path &operator[](unsigned I) const { return Paths[I]; }
 
   /// Every path in the subtree of \p P, including \p P.
@@ -114,6 +156,40 @@ public:
 private:
   std::vector<Path> Paths;
   llvm::DenseMap<unsigned, std::vector<unsigned>> Subtrees;
+  bool Frozen = false;
+
+  /// The path of element \p Offset of the array path \p Parent, created
+  /// (with the parent's rest path) on first use.
+  std::optional<unsigned> element(unsigned Parent, uint64_t Offset) {
+    for (unsigned C : Paths[Parent].Children)
+      if (Paths[C].IsElement && Paths[C].Offset == Offset)
+        return C;
+    const ArrayType *AT = Paths[Parent].Type.isNull()
+                              ? nullptr
+                              : Paths[Parent].Type->getAsArrayTypeUnsafe();
+    if (Frozen || !AT)
+      return std::nullopt;
+    LocalId L = Paths[Parent].Local;
+    if (Paths[Parent].Children.empty()) {
+      Path Rest;
+      Rest.Local = L;
+      Rest.Parent = Parent;
+      Rest.IsRest = true;
+      Rest.Type = Paths[Parent].Type;
+      Rest.Expanded = true;
+      Paths.push_back(std::move(Rest));
+      Paths[Parent].Children.push_back(Paths.size() - 1);
+    }
+    Path C;
+    C.Local = L;
+    C.Parent = Parent;
+    C.IsElement = true;
+    C.Offset = Offset;
+    C.Type = AT->getElementType();
+    Paths.push_back(std::move(C));
+    Paths[Parent].Children.push_back(Paths.size() - 1);
+    return Paths.size() - 1;
+  }
 
   std::optional<unsigned> child(unsigned Parent, const Projection &Proj) {
     expand(Parent);
@@ -253,6 +329,8 @@ std::string InitChecker::nameOf(unsigned Path) const {
   while (Paths[Cur].Parent >= 0) {
     if (const FieldDecl *F = Paths[Cur].Field; F && !F->getName().empty())
       Suffix = "." + F->getNameAsString() + Suffix;
+    else if (Paths[Cur].IsElement)
+      Suffix = "[" + std::to_string(Paths[Cur].Offset) + "]" + Suffix;
     Cur = Paths[Cur].Parent;
   }
   const ValueDecl *D = B.Locals[Paths[Cur].Local].Decl;
@@ -316,8 +394,12 @@ void InitChecker::useOperand(State &S, const Operand &O, SourceLocation Loc) {
 
 void InitChecker::write(State &S, const Place &P, SourceLocation Loc) {
   bool Owned;
-  unsigned Path = Paths.lookup(P, Owned);
+  int OuterArray;
+  unsigned Path = Paths.lookup(P, Owned, nullptr, &OuterArray);
   if (Owned) {
+    // An element is written into an array that is initialized as a whole.
+    if (OuterArray >= 0)
+      usePath(S, OuterArray, Loc);
     gen(S, Path);
     return;
   }
@@ -365,12 +447,13 @@ void InitChecker::apply(State &S, const Statement &St) {
       MoveOut(O);
     if (InitializesThroughAddress) {
       bool Owned, Element;
-      unsigned Path = Paths.lookup(RV.P, Owned, &Element);
+      int OuterArray;
+      unsigned Path = Paths.lookup(RV.P, Owned, &Element, &OuterArray);
       if (Owned || Element) {
         for (const Projection &Proj : RV.P.Projections)
           if (Proj.K == Projection::Index)
             usePath(S, Proj.IndexLocal, Loc);
-        gen(S, Path);
+        gen(S, OuterArray >= 0 ? unsigned(OuterArray) : Path);
       } else {
         use(S, RV.P, Loc);
       }
@@ -409,6 +492,7 @@ void InitChecker::applyTerminator(const State &S, const Terminator &T) {
 
 void InitChecker::run() {
   createPaths();
+  Paths.freeze();
   size_t N = Paths.size();
   size_t NB = B.Blocks.size();
 

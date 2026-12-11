@@ -837,9 +837,17 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
       }
     }
 
-    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(Cur))
+    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(Cur)) {
+      // An element of an array at a constant index within its bounds is a
+      // subobject like a member; any other subscript may name any element.
+      if (safecxx::mir::constantArrayIndex(Context, ASE)) {
+        Cur = cast<ImplicitCastExpr>(ASE->getBase()->IgnoreParens())
+                  ->getSubExpr();
+        continue;
+      }
       return NotOwned(NotOwnedReason::Subscript, ASE->getExprLoc(),
                       ASE->getBase()->IgnoreParenImpCasts()->getType());
+    }
 
     if (const auto *UO = dyn_cast<UnaryOperator>(Cur);
         UO && UO->getOpcode() == UO_Deref)
