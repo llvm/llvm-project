@@ -1724,7 +1724,7 @@ void LoweringPreparePass::emitGuardedInit(CIRBaseBuilderTy &builder,
     auto bytePtrTy = cir::PointerType::get(builder.getSIntNTy(8));
     mlir::Value bytePtr = builder.createBitcast(guardPtr, bytePtrTy);
     mlir::Value guardLoad = builder.createAlignedLoad(
-        globalOp.getLoc(), bytePtr, guard.getAlignment().value_or(0));
+        globalOp.getLoc(), bytePtr, *guard.getAlignment());
 
     // Itanium ABI:
     //   An implementation supporting thread-safety on multiprocessor
@@ -2203,8 +2203,8 @@ cir::IfOp LoweringPreparePass::buildInitGuardCheck(CIRBaseBuilderTy &builder,
     getGuardValue = builder.createBitcast(
         getGuard, cir::PointerType::get(builder.getSIntNTy(8)));
 
-  mlir::Value guardLoad = builder.createAlignedLoad(
-      loc, getGuardValue, guard.getAlignment().value_or(0));
+  mlir::Value guardLoad =
+      builder.createAlignedLoad(loc, getGuardValue, *guard.getAlignment());
   auto zero = builder.getConstantInt(loc, builder.getSIntNTy(8), 0);
   cir::CmpOp compare =
       builder.createCompare(loc, cir::CmpOpKind::eq, guardLoad, zero);

@@ -115,4 +115,13 @@ def CIR_TryHandlerArrayAttr : CIR_TypedArrayAttrBase<CIR_TryHandlerAttr,
     "catch all, unwind, eh filter, eh unexpected or global view array "
     "attribute">;
 
+//===----------------------------------------------------------------------===//
+// Alignment attribute
+//===----------------------------------------------------------------------===//
+
+// Alignment, in bytes, of memory accesses, allocations and globals. The value
+// must be a positive power of 2; "alignment unspecified" is represented by the
+// absence of the attribute.
+defvar CIR_AlignmentAttr = IntValidAlignment<I64Attr>;
+
 #endif // CLANG_CIR_DIALECT_IR_CIRATTRCONSTRAINTS_TD

@@ -3116,13 +3116,4 @@ def CIR_CXXModuleInitAttr : CIR_Attr<"CXXModuleInit", "cxx_module_init"> {
   let canHaveIllegalCXXABIType = 0;
 }
 
-//===----------------------------------------------------------------------===//
-// Alignment attribute
-//===----------------------------------------------------------------------===//
-
-// Alignment, in bytes, of memory accesses, allocations and globals. The value
-// must be a positive power of 2; "alignment unspecified" is represented by the
-// absence of the attribute.
-defvar CIR_AlignmentAttr = IntValidAlignment<I64Attr>;
-
 #endif // CLANG_CIR_DIALECT_IR_CIRATTRS_TD
