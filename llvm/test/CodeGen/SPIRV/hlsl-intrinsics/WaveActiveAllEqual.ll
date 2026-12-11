@@ -43,7 +43,7 @@ entry:
 ; CHECK-NEXT: %[[#res3:]] = OpGroupNonUniformAllEqual %[[#bool]] %[[#scope]] %[[#ext3]]
 ; CHECK-NEXT: %[[#ext4:]] = OpCompositeExtract %[[#f16]] %[[#param]] 3
 ; CHECK-NEXT: %[[#res4:]] = OpGroupNonUniformAllEqual %[[#bool]] %[[#scope]] %[[#ext4]]
-; CHECK-NEXT: %[[#ret:]] = OpCompositeConstruct %[[#bool4]] %[[#res1:]] %[[#res2:]] %[[#res3:]] %[[#res4:]]
+; CHECK-NEXT: %[[#ret:]] = OpCompositeConstruct %[[#bool4]] %[[#res1]] %[[#res2]] %[[#res3]] %[[#res4]]
 ; CHECK-NEXT: OpReturnValue %[[#ret]]
   %0 = call <4 x i1> @llvm.spv.wave.all.equal.v4half(<4 x half> %vbexpr)
   ret <4 x i1> %0

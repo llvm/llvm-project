@@ -4,7 +4,7 @@
 int *global; // expected-note 12 {{this global dangles}}
 int *global_backup; // expected-note {{this global dangles}}
 
-std::string_view global_view; // expected-note 2 {{this global dangles}}
+std::string_view global_view; // expected-note 3 {{this global dangles}}
 void takeString(std::string&& s);
 
 struct ObjWithStaticField {
@@ -192,6 +192,13 @@ void ok_global_storage() {
 void store_local_in_global_but_moved(std::string s){
   global_view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the global variable 'global_view' which will dangle{{.*}} may have been moved}}
   takeString(std::move(s)); //expected-note {{potentially moved here}}
+}
+
+void store_local_in_global_early_return_then_move(std::string s, bool cond) {
+  global_view = s; // expected-warning-re {{stack memory associated with parameter 's' may escape to the global variable 'global_view' which will dangle{{.*}} may have been moved}}
+  if (cond)
+    return;
+  takeString(std::move(s)); // expected-note {{potentially moved here}}
 }
 
 // The constant condition prunes the false edge, leaving a null predecessor.

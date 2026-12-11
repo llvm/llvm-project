@@ -9,8 +9,8 @@
 // CHECK-NEXT:    store half 0.000000e+00, ptr [[A]], align 2
 // CHECK-NEXT:    [[TMP0:%.*]] = load half, ptr [[A]], align 2
 // CHECK-NEXT:    [[TMP1:%.*]] = load half, ptr [[A]], align 2
-// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { half, half }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { half, half }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 2
 // CHECK-NEXT:    store half [[TMP0]], ptr [[RETVAL_REALP]], align 2
 // CHECK-NEXT:    store half [[TMP1]], ptr [[RETVAL_IMAGP]], align 2
 // CHECK-NEXT:    [[TMP2:%.*]] = load <2 x half>, ptr [[RETVAL]], align 2

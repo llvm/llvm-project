@@ -31,10 +31,9 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SmallSet.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_CONVERTHLFIRTOFIR
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
+
 static llvm::cl::opt<bool> useFortranAssignOnly(
     "use-fortran-assign-only",
     llvm::cl::desc("Do not use _FortranAAssignSimple. Only _FortranAAssign"),
@@ -261,7 +260,7 @@ public:
     mlir::Value inputVariable = copyInOp.getVar();
     mlir::Type resultAddrType = copyInOp.getCopiedIn().getType();
     mlir::Value isContiguous =
-        fir::runtime::genIsContiguous(builder, loc, inputVariable);
+        fir::IsContiguousBoxOp::create(builder, loc, inputVariable);
     mlir::Value wasCopied = builder.genNot(loc, isContiguous);
     const bool isAssumedRank =
         mlir::cast<fir::BaseBoxType>(resultAddrType).isAssumedRank();
@@ -450,7 +449,7 @@ public:
         /*storage=*/declareOp.getStorage(),
         /*storage_offset=*/declareOp.getStorageOffset(),
         declareOp.getUniqName(), fortranAttrs, dataAttr,
-        declareOp.getDummyArgNoAttr());
+        declareOp.getDummyArgNoAttr(), declareOp.getScope());
 
     // Propagate other attributes from hlfir.declare to fir.declare.
     // OpenACC's acc.declare is one example. Right now, the propagation

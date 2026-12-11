@@ -853,7 +853,7 @@ class DIE : IntrusiveBackListNode, public DIEValueList {
   explicit DIE(dwarf::Tag Tag) : Tag(Tag) {}
 
   /// Get parent of a (possibly placeholder) DIE.
-  DIE *getRawParent() const;
+  LLVM_ABI DIE *getRawParent() const;
 
 public:
   /// Internal tag for temporary containers. Such DIEs must be removed before

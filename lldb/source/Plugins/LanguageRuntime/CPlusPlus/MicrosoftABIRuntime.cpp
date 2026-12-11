@@ -140,8 +140,7 @@ std::optional<int64_t> MicrosoftABIRuntime::GetOffsetToTop(
   }
   if (!type.GetCompleteType()) {
     LLDB_LOG(log, "{0:x16}: {1} is not a complete type",
-             in_value.GetPointerValue().address,
-             type.GetTypeName().GetCString());
+             in_value.GetPointerValue().address, type.GetTypeName());
     return std::nullopt;
   }
 

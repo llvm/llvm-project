@@ -54,13 +54,13 @@ struct ChecksFilter {
 };
 
 class IvarInvalidationCheckerImpl {
-  typedef llvm::SmallSetVector<const ObjCMethodDecl*, 2> MethodSet;
-  typedef llvm::DenseMap<const ObjCMethodDecl*,
-                         const ObjCIvarDecl*> MethToIvarMapTy;
-  typedef llvm::DenseMap<const ObjCPropertyDecl*,
-                         const ObjCIvarDecl*> PropToIvarMapTy;
-  typedef llvm::DenseMap<const ObjCIvarDecl*,
-                         const ObjCPropertyDecl*> IvarToPropMapTy;
+  using MethodSet = llvm::SmallSetVector<const ObjCMethodDecl *, 2>;
+  using MethToIvarMapTy =
+      llvm::DenseMap<const ObjCMethodDecl *, const ObjCIvarDecl *>;
+  using PropToIvarMapTy =
+      llvm::DenseMap<const ObjCPropertyDecl *, const ObjCIvarDecl *>;
+  using IvarToPropMapTy =
+      llvm::DenseMap<const ObjCIvarDecl *, const ObjCPropertyDecl *>;
 
   struct InvalidationInfo {
     /// Has the ivar been invalidated?
@@ -89,7 +89,7 @@ class IvarInvalidationCheckerImpl {
     }
   };
 
-  typedef llvm::DenseMap<const ObjCIvarDecl*, InvalidationInfo> IvarSet;
+  using IvarSet = llvm::DenseMap<const ObjCIvarDecl *, InvalidationInfo>;
 
   /// Statement visitor, which walks the method body and flags the ivars
   /// referenced in it (either directly or via property).
@@ -305,7 +305,7 @@ const ObjCIvarDecl *IvarInvalidationCheckerImpl::findPropertyBackingIvar(
   // We only track the ivars/properties that are defined in the current
   // class (not the parent).
   if (IvarD && IvarD->getContainingInterface() == InterfaceD) {
-    if (TrackedIvars.count(IvarD)) {
+    if (TrackedIvars.contains(IvarD)) {
       return IvarD;
     }
     // If the ivar is synthesized we still want to track it.

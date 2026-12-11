@@ -74,9 +74,9 @@ STATISTIC(NumFoldedLoads,     "Number of folded loads");
 STATISTIC(NumRemats,          "Number of rematerialized defs for spilling");
 
 static cl::opt<bool>
-RestrictStatepointRemat("restrict-statepoint-remat",
-                       cl::init(false), cl::Hidden,
-                       cl::desc("Restrict remat for statepoint operands"));
+    RestrictStatepointRemat("restrict-statepoint-remat", cl::init(true),
+                            cl::Hidden,
+                            cl::desc("Restrict remat for statepoint operands"));
 
 namespace {
 class HoistSpillHelper : private LiveRangeEdit::Delegate {
@@ -637,10 +637,11 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   LLVM_DEBUG(dbgs() << "Forwarding restore " << Restore << "  from save "
                     << Store);
   // Forward by inserting a copy instruction.
-  MachineInstr *Copy = BuildMI(MBB, Restore, Restore.getDebugLoc(),
-                               TII.get(TargetOpcode::COPY), LoadReg)
-                           .addReg(StoreReg)
-                           .getInstr();
+  MachineInstr *Copy =
+      BuildMI(MBB, Restore, Restore.getDebugLoc(), TII.get(TargetOpcode::COPY))
+          .addDef(LoadReg, getDeadRegState(LoadOperand->isDead()))
+          .addReg(StoreReg)
+          .getInstr();
   Store.clearRegisterKills(StoreReg, &TRI);
   // The copy doesn't read the other physical registers of the restore.
   // Drop their outdated cached ranges to be recomputed on demand.

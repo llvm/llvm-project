@@ -25,12 +25,8 @@
 #include <array>
 #include <cstdint>
 
-namespace mlir {
-namespace spirv {
 #define GEN_PASS_DEF_SPIRVWEBGPUPREPAREPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-} // namespace spirv
-} // namespace mlir
 
 namespace mlir {
 namespace spirv {

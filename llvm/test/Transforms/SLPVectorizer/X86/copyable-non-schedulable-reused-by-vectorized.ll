@@ -98,7 +98,8 @@ define i1 @test_reverse_order(double %x) {
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x double> [[TMP6]], <2 x double> poison, <4 x i32> <i32 0, i32 0, i32 0, i32 1>
 ; CHECK-NEXT:    [[TMP8:%.*]] = fmul <4 x double> [[TMP4]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x double> <double poison, double 0.000000e+00, double 0.000000e+00, double poison>, double [[B]], i64 0
-; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <4 x double> [[TMP9]], <4 x double> [[TMP4]], <4 x i32> <i32 0, i32 1, i32 2, i32 4>
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <2 x double> [[TMP2]], <2 x double> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <4 x double> [[TMP9]], <4 x double> [[TMP18]], <4 x i32> <i32 0, i32 1, i32 2, i32 4>
 ; CHECK-NEXT:    [[TMP11:%.*]] = fmul <4 x double> [[TMP10]], [[TMP7]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = fadd <4 x double> [[TMP8]], [[TMP11]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = fsub <4 x double> [[TMP12]], zeroinitializer

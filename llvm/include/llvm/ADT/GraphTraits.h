@@ -20,6 +20,8 @@
 #define LLVM_ADT_GRAPHTRAITS_H
 
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/iterator_range.h"
 
 namespace llvm {
@@ -104,6 +106,37 @@ using has_number_t = decltype(GraphTraits<T>::getNumber(
 template <typename NodeT>
 constexpr bool GraphHasNodeNumbers =
     is_detected<detail::has_number_t, NodeT>::value;
+
+namespace detail {
+
+template <typename NodeRef> class NumberSet {
+  SmallVector<bool> Data;
+
+public:
+  void reserve(size_t Size) {
+    if (Size < Data.size())
+      Data.resize(Size, false);
+  }
+
+  std::pair<std::nullopt_t, bool> insert(NodeRef Node) {
+    unsigned Idx = GraphTraits<NodeRef>::getNumber(Node);
+    if (Idx >= Data.size())
+      Data.resize(Idx + 1);
+    bool Inserted = !Data[Idx];
+    Data[Idx] = true;
+    return {std::nullopt, Inserted};
+  }
+};
+
+/// Default visited set for graph traversals: node numbers if available,
+/// pointers otherwise.
+template <typename GraphT>
+using DefaultVisitedSet =
+    std::conditional_t<GraphHasNodeNumbers<GraphT>,
+                       NumberSet<typename GraphTraits<GraphT>::NodeRef>,
+                       SmallPtrSet<typename GraphTraits<GraphT>::NodeRef, 8>>;
+
+} // namespace detail
 
 // Inverse - This class is used as a little marker class to tell the graph
 // iterator to iterate over the graph in a graph defined "Inverse" ordering.

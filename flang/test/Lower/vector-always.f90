@@ -1,6 +1,6 @@
 ! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
 
-! CHECK: #loop_vectorize = #llvm.loop_vectorize<disable = false>
+! CHECK: #loop_vectorize = #llvm.loop_vectorize<disable = false, fpUnsafeEnable = true>
 ! CHECK: #loop_vectorize1 = #llvm.loop_vectorize<disable = true>
 ! CHECK: #loop_annotation = #llvm.loop_annotation<vectorize = #loop_vectorize>
 ! CHECK: #loop_annotation1 = #llvm.loop_annotation<vectorize = #loop_vectorize1>

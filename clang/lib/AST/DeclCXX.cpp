@@ -258,7 +258,8 @@ CXXRecordDecl::setBases(CXXBaseSpecifier const * const *Bases,
       // C++20 [temp.param]p7:
       //   A structural type is [...] a literal class type with [...] all base
       //   classes [...] public
-      data().StructuralIfLiteral = false;
+      if (!hasAttr<StructuralTypeAttr>())
+        data().StructuralIfLiteral = false;
     }
 
     // C++ [class.virtual]p1:
@@ -1017,7 +1018,8 @@ void CXXRecordDecl::addedMember(Decl *D) {
       // C++20 [temp.param]p7:
       //   A structural type is [...] a literal class type [for which] all
       //   non-static data members are public
-      data().StructuralIfLiteral = false;
+      if (!hasAttr<StructuralTypeAttr>())
+        data().StructuralIfLiteral = false;
     }
 
     // Track whether this is the first field. We use this when checking
@@ -1047,7 +1049,7 @@ void CXXRecordDecl::addedMember(Decl *D) {
 
       // C++20 [temp.param]p7:
       //   A structural type is [...] a literal class type [for which] all
-      //   non-static data members are public
+      //   non-static data members are [...] non-mutable
       data().StructuralIfLiteral = false;
     }
 
@@ -1824,12 +1826,11 @@ CXXRecordDecl::getLambdaExplicitTemplateParameters() const {
   if (!List)
     return {};
 
-  assert(std::is_partitioned(List->begin(), List->end(),
-                             [](const NamedDecl *D) { return !D->isImplicit(); })
-         && "Explicit template params should be ordered before implicit ones");
+  auto IsExplicit = [](const NamedDecl *D) { return !D->isImplicit(); };
+  assert(llvm::is_partitioned(*List, IsExplicit) &&
+         "Explicit template params should be ordered before implicit ones");
 
-  const auto ExplicitEnd = llvm::partition_point(
-      *List, [](const NamedDecl *D) { return !D->isImplicit(); });
+  const auto ExplicitEnd = llvm::partition_point(*List, IsExplicit);
   return ArrayRef(List->begin(), ExplicitEnd);
 }
 

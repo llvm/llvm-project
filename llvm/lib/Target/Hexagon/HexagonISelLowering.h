@@ -67,6 +67,10 @@ public:
 
   bool isUsedByReturnOnly(SDNode *N, SDValue &Chain) const override;
 
+  /// Returns the threshold for combining repeated floating-point divisions by
+  /// the same divisor into a multiplication by the reciprocal.
+  unsigned combineRepeatedFPDivisors() const override;
+
   /// Return true if an FMA operation is faster than a pair of mul and add
   /// instructions. fmuladd intrinsics will be expanded to FMAs when this
   /// method returns true (and FMAs are legal), otherwise fmuladd is
@@ -117,6 +121,7 @@ public:
   SDValue LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerFDIV(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerPREFETCH(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerCLMUL(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerEH_RETURN(SDValue Op, SelectionDAG &DAG) const;
   SDValue
   LowerFormalArguments(SDValue Chain, CallingConv::ID CallConv, bool isVarArg,
@@ -566,6 +571,9 @@ private:
   SDValue combineConcatVectorsBeforeLegal(SDValue Op, DAGCombinerInfo & DCI)
       const;
   SDValue expandVecReduceAdd(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of (add (ext v4i16 A), (ext v4i16 B)) and select the
+  /// scalar-SIMD vraddh / vradduh instruction (full 4-halfword reduce add).
+  SDValue matchScalarVReduceAddHalf(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,

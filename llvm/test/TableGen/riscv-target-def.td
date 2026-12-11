@@ -1,5 +1,8 @@
 // RUN: llvm-tblgen -gen-riscv-target-def -I %p/../../include %s | FileCheck %s
 // RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUPLICATE
+// RUN: not llvm-tblgen -gen-riscv-target-def -DBAD_ALIAS -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=BAD-ALIAS
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_PROCESSOR -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUP-PROC
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_ALIAS -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUP-ALIAS
 
 include "llvm/Target/Target.td"
 
@@ -142,6 +145,9 @@ def ROCKET_RV64 : RISCVProcessorModel<"rocket-rv64",
 def ROCKET : RISCVTuneProcessorModel<"rocket",
                                      NoSchedModel>;
 
+def : ProcessorAlias<"alias-of-rocket-rv64", "rocket-rv64">;
+def : ProcessorAlias<"alias-of-generic-rv32", "generic-rv32">;
+
 // CHECK:      #ifdef GET_SUPPORTED_EXTENSIONS
 // CHECK-NEXT: #undef GET_SUPPORTED_EXTENSIONS
 
@@ -212,6 +218,15 @@ def ROCKET : RISCVTuneProcessorModel<"rocket",
 
 // CHECK: #undef TUNE_PROC
 
+// CHECK:      #ifndef CPU_ALIAS
+// CHECK-NEXT: #define CPU_ALIAS(NAME, ALIASED_NAME)
+// CHECK-NEXT: #endif
+// CHECK-EMPTY:
+// CHECK-NEXT: CPU_ALIAS("alias-of-generic-rv32", "generic-rv32")
+// CHECK-NEXT: CPU_ALIAS("alias-of-rocket-rv64", "rocket-rv64")
+// CHECK-EMPTY:
+// CHECK-NEXT: #undef CPU_ALIAS
+
 #ifdef DUPLICATE
 def TuneFeatureBar : RISCVTuneFeature<"bar", "abc", "def", "HasBar", "true", "TBA">;
 
@@ -221,4 +236,20 @@ def TuneFeatureFoo : RISCVTuneFeature<"foo", "xyz", "abc", "HasFoo", "true", "TB
 // DUPLICATE-NEXT: def TuneFeatureFoo
 // DUPLICATE: note: Previously defined here
 // DUPLICATE-NEXT: def TuneFeatureBar
+#endif
+
+#ifdef BAD_ALIAS
+// BAD-ALIAS: error: Alias 'bad-alias' references a non-existent RISCVProcessorModel 'missing-cpu'
+def : ProcessorAlias<"bad-alias", "missing-cpu">;
+#endif
+
+#ifdef DUPLICATE_PROCESSOR
+// DUP-PROC: error: Alias 'rocket-rv32' duplicates an existing RISCVProcessorModel
+def : ProcessorAlias<"rocket-rv32", "generic-rv32">;
+#endif
+
+#ifdef DUPLICATE_ALIAS
+def DupAliasA : ProcessorAlias<"dup-alias", "generic-rv32">;
+// DUP-ALIAS: error: Alias 'dup-alias' duplicates an existing ProcessorAlias
+def DupAliasB : ProcessorAlias<"dup-alias", "rocket-rv32">;
 #endif

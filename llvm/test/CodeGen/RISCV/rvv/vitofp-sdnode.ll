@@ -700,17 +700,19 @@ define <vscale x 1 x bfloat> @vsitofp_nxv1i32_nxv1bf16(<vscale x 1 x i32> %va) {
 ; ZVFBFMIN-LABEL: vsitofp_nxv1i32_nxv1bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.x.v v9, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v9, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v10, v9
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v9
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: vsitofp_nxv1i32_nxv1bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.x.v v9, v8
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v9, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v10, v9
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v9
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
 ; ZVFBFA-NEXT:    ret
   %evec = sitofp <vscale x 1 x i32> %va to <vscale x 1 x bfloat>
   ret <vscale x 1 x bfloat> %evec
@@ -720,17 +722,19 @@ define <vscale x 1 x bfloat> @vuitofp_nxv1i32_nxv1bf16(<vscale x 1 x i32> %va) {
 ; ZVFBFMIN-LABEL: vuitofp_nxv1i32_nxv1bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v9, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v9, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v10, v9
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v9
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: vuitofp_nxv1i32_nxv1bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.xu.v v9, v8
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v9, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v10, v9
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v9
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
 ; ZVFBFA-NEXT:    ret
   %evec = uitofp <vscale x 1 x i32> %va to <vscale x 1 x bfloat>
   ret <vscale x 1 x bfloat> %evec
@@ -740,7 +744,8 @@ define <vscale x 2 x bfloat> @vsitofp_nxv2i32_nxv2bf16(<vscale x 2 x i32> %va) {
 ; ZVFBFMIN-LABEL: vsitofp_nxv2i32_nxv2bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.x.v v9, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v10, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v9, v10
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v9
 ; ZVFBFMIN-NEXT:    ret
@@ -748,7 +753,8 @@ define <vscale x 2 x bfloat> @vsitofp_nxv2i32_nxv2bf16(<vscale x 2 x i32> %va) {
 ; ZVFBFA-LABEL: vsitofp_nxv2i32_nxv2bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.x.v v9, v8
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v10, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v9, v10
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v9
 ; ZVFBFA-NEXT:    ret
@@ -760,7 +766,8 @@ define <vscale x 2 x bfloat> @vuitofp_nxv2i32_nxv2bf16(<vscale x 2 x i32> %va) {
 ; ZVFBFMIN-LABEL: vuitofp_nxv2i32_nxv2bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v9, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v10, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v9, v10
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v9
 ; ZVFBFMIN-NEXT:    ret
@@ -768,7 +775,8 @@ define <vscale x 2 x bfloat> @vuitofp_nxv2i32_nxv2bf16(<vscale x 2 x i32> %va) {
 ; ZVFBFA-LABEL: vuitofp_nxv2i32_nxv2bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.xu.v v9, v8
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v10, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v9, v10
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v9
 ; ZVFBFA-NEXT:    ret
@@ -780,7 +788,8 @@ define <vscale x 4 x bfloat> @vsitofp_nxv4i32_nxv4bf16(<vscale x 4 x i32> %va) {
 ; ZVFBFMIN-LABEL: vsitofp_nxv4i32_nxv4bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.x.v v10, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v12, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v10, v12
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m1, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
 ; ZVFBFMIN-NEXT:    ret
@@ -788,7 +797,8 @@ define <vscale x 4 x bfloat> @vsitofp_nxv4i32_nxv4bf16(<vscale x 4 x i32> %va) {
 ; ZVFBFA-LABEL: vsitofp_nxv4i32_nxv4bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.x.v v10, v8
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v12, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v10, v12
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m1, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
 ; ZVFBFA-NEXT:    ret
@@ -800,7 +810,8 @@ define <vscale x 4 x bfloat> @vuitofp_nxv4i32_nxv4bf16(<vscale x 4 x i32> %va) {
 ; ZVFBFMIN-LABEL: vuitofp_nxv4i32_nxv4bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v10, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v12, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v10, v12
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m1, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
 ; ZVFBFMIN-NEXT:    ret
@@ -808,7 +819,8 @@ define <vscale x 4 x bfloat> @vuitofp_nxv4i32_nxv4bf16(<vscale x 4 x i32> %va) {
 ; ZVFBFA-LABEL: vuitofp_nxv4i32_nxv4bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.xu.v v10, v8
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v12, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v10, v12
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m1, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
 ; ZVFBFA-NEXT:    ret
@@ -820,7 +832,8 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i32_nxv8bf16(<vscale x 8 x i32> %va) {
 ; ZVFBFMIN-LABEL: vsitofp_nxv8i32_nxv8bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.x.v v12, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v16
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v12
 ; ZVFBFMIN-NEXT:    ret
@@ -828,7 +841,8 @@ define <vscale x 8 x bfloat> @vsitofp_nxv8i32_nxv8bf16(<vscale x 8 x i32> %va) {
 ; ZVFBFA-LABEL: vsitofp_nxv8i32_nxv8bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.x.v v12, v8
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v16
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m2, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v12
 ; ZVFBFA-NEXT:    ret
@@ -840,7 +854,8 @@ define <vscale x 8 x bfloat> @vuitofp_nxv8i32_nxv8bf16(<vscale x 8 x i32> %va) {
 ; ZVFBFMIN-LABEL: vuitofp_nxv8i32_nxv8bf16:
 ; ZVFBFMIN:       # %bb.0:
 ; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v12, v8
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v16
 ; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v12
 ; ZVFBFMIN-NEXT:    ret
@@ -848,7 +863,8 @@ define <vscale x 8 x bfloat> @vuitofp_nxv8i32_nxv8bf16(<vscale x 8 x i32> %va) {
 ; ZVFBFA-LABEL: vuitofp_nxv8i32_nxv8bf16:
 ; ZVFBFA:       # %bb.0:
 ; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.xu.v v12, v8
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v16
 ; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m2, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v12
 ; ZVFBFA-NEXT:    ret
@@ -859,18 +875,26 @@ define <vscale x 8 x bfloat> @vuitofp_nxv8i32_nxv8bf16(<vscale x 8 x i32> %va) {
 define <vscale x 16 x bfloat> @vsitofp_nxv16i32_nxv16bf16(<vscale x 16 x i32> %va) {
 ; ZVFBFMIN-LABEL: vsitofp_nxv16i32_nxv16bf16:
 ; ZVFBFMIN:       # %bb.0:
-; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.x.v v16, v8
-; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
+; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v24, v16
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v16, v12
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v16
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v24
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v10, v12
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: vsitofp_nxv16i32_nxv16bf16:
 ; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.x.v v16, v8
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
+; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v24, v16
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v16, v12
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m2, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v24
+; ZVFBFA-NEXT:    vfncvt.f.f.w v10, v12
 ; ZVFBFA-NEXT:    ret
   %evec = sitofp <vscale x 16 x i32> %va to <vscale x 16 x bfloat>
   ret <vscale x 16 x bfloat> %evec
@@ -879,18 +903,26 @@ define <vscale x 16 x bfloat> @vsitofp_nxv16i32_nxv16bf16(<vscale x 16 x i32> %v
 define <vscale x 16 x bfloat> @vuitofp_nxv16i32_nxv16bf16(<vscale x 16 x i32> %va) {
 ; ZVFBFMIN-LABEL: vuitofp_nxv16i32_nxv16bf16:
 ; ZVFBFMIN:       # %bb.0:
-; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
-; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v16, v8
-; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
+; ZVFBFMIN-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v24, v16
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v16, v12
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v12, v16
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v24
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v10, v12
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: vuitofp_nxv16i32_nxv16bf16:
 ; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
-; ZVFBFA-NEXT:    vfcvt.f.xu.v v16, v8
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
+; ZVFBFA-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v24, v16
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v16, v12
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v12, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m2, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v24
+; ZVFBFA-NEXT:    vfncvt.f.f.w v10, v12
 ; ZVFBFA-NEXT:    ret
   %evec = uitofp <vscale x 16 x i32> %va to <vscale x 16 x bfloat>
   ret <vscale x 16 x bfloat> %evec
@@ -3034,4 +3066,60 @@ define <vscale x 8 x double> @vuitofp_nxv8i64_nxv8f64(<vscale x 8 x i64> %va) {
 ; CHECK-NEXT:    ret
   %evec = uitofp <vscale x 8 x i64> %va to <vscale x 8 x double>
   ret <vscale x 8 x double> %evec
+}
+
+; The shift leaves at most 53 significant bits, so the conversion can be done
+; exactly through f64.
+define <vscale x 2 x bfloat> @vsitofp_nxv2i64_ashr_nxv2bf16(<vscale x 2 x i64> %va) {
+; ZVFBFMIN-LABEL: vsitofp_nxv2i64_ashr_nxv2bf16:
+; ZVFBFMIN:       # %bb.0:
+; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFMIN-NEXT:    vsra.vi v8, v8, 11
+; ZVFBFMIN-NEXT:    vfcvt.f.x.v v8, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v10, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
+; ZVFBFMIN-NEXT:    ret
+;
+; ZVFBFA-LABEL: vsitofp_nxv2i64_ashr_nxv2bf16:
+; ZVFBFA:       # %bb.0:
+; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFA-NEXT:    vsra.vi v8, v8, 11
+; ZVFBFA-NEXT:    vfcvt.f.x.v v8, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v10, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
+; ZVFBFA-NEXT:    ret
+  %vb = ashr <vscale x 2 x i64> %va, splat (i64 11)
+  %evec = sitofp <vscale x 2 x i64> %vb to <vscale x 2 x bfloat>
+  ret <vscale x 2 x bfloat> %evec
+}
+
+define <vscale x 2 x bfloat> @vuitofp_nxv2i64_lshr_nxv2bf16(<vscale x 2 x i64> %va) {
+; ZVFBFMIN-LABEL: vuitofp_nxv2i64_lshr_nxv2bf16:
+; ZVFBFMIN:       # %bb.0:
+; ZVFBFMIN-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFMIN-NEXT:    vsrl.vi v8, v8, 11
+; ZVFBFMIN-NEXT:    vfcvt.f.xu.v v8, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFMIN-NEXT:    vfncvt.rod.f.f.w v10, v8
+; ZVFBFMIN-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v10
+; ZVFBFMIN-NEXT:    ret
+;
+; ZVFBFA-LABEL: vuitofp_nxv2i64_lshr_nxv2bf16:
+; ZVFBFA:       # %bb.0:
+; ZVFBFA-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVFBFA-NEXT:    vsrl.vi v8, v8, 11
+; ZVFBFA-NEXT:    vfcvt.f.xu.v v8, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; ZVFBFA-NEXT:    vfncvt.rod.f.f.w v10, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, mf2, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v10
+; ZVFBFA-NEXT:    ret
+  %vb = lshr <vscale x 2 x i64> %va, splat (i64 11)
+  %evec = uitofp <vscale x 2 x i64> %vb to <vscale x 2 x bfloat>
+  ret <vscale x 2 x bfloat> %evec
 }

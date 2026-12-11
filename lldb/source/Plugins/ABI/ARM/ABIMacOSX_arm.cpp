@@ -1613,7 +1613,7 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
                                      process_sp->GetAddressByteSize());
 
                   return_valobj_sp = ValueObjectConstResult::Create(
-                      &thread, compiler_type, ConstString(""), data);
+                      &thread, compiler_type, "", data);
                   return return_valobj_sp;
                 }
               }
@@ -1674,7 +1674,7 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
   // If we get here, we have a valid Value, so make our ValueObject out of it:
 
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 

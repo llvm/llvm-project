@@ -328,8 +328,10 @@ static mlir::Value emitPrefetch(CIRGenFunction &cgf, unsigned builtinID,
   bool isWrite{};
   int locality{};
 
-  assert(builtinID == X86::BI_mm_prefetch || builtinID == X86::BI_m_prefetchw ||
-         builtinID == X86::BI_m_prefetch && "Expected prefetch builtin");
+  assert((builtinID == X86::BI_mm_prefetch ||
+          builtinID == X86::BI_m_prefetchw ||
+          builtinID == X86::BI_m_prefetch) &&
+         "Expected prefetch builtin");
 
   if (builtinID == X86::BI_mm_prefetch) {
     int hint = cgf.getSExtIntValueFromConstOp(ops[1]);

@@ -26,10 +26,8 @@
 
 #include <numeric>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOAMX
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

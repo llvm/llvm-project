@@ -29,7 +29,8 @@ llvm.func @unroll_full_inner_loop(%baseptr: !llvm.ptr) -> () {
 // ... and the inner loop, which holds the store, counts to 8.
 // CHECK:       %[[INNER_IV:.*]] = phi i32 [ 0, %{{.*}} ], [ %[[INNER_NEXT:.*]], %[[INNER_INC:.*]] ]
 // CHECK:       icmp ult i32 %[[INNER_IV]], 8
-// CHECK:       %[[GEP:.*]] = getelementptr inbounds float, ptr %[[PTR]], i32 %[[INNER_IV]]
+// CHECK:       %[[IV_EXT:.*]] = sext i32 %[[INNER_IV]] to i64
+// CHECK-NEXT:  %[[GEP:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[IV_EXT]]
 // CHECK:       store float 4.200000e+01, ptr %[[GEP]]
 
 // The full-unroll metadata hangs off the inner loop's backedge.

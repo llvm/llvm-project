@@ -31,39 +31,39 @@ using namespace lldb;
 using namespace lldb_private;
 
 ValueObjectSP ValueObjectMemory::Create(ExecutionContextScope *exe_scope,
-                                        llvm::StringRef name,
+                                        std::string name,
                                         const Address &address,
                                         lldb::TypeSP &type_sp,
                                         ValueObject *parent) {
 
   std::shared_ptr<ValueObjectManager> manager_sp =
       ValueObject::ReuseManagerIfParent(parent);
-  return (new ValueObjectMemory(exe_scope, *manager_sp, name, address, type_sp))
+  return (new ValueObjectMemory(exe_scope, *manager_sp, std::move(name),
+                                address, type_sp))
       ->GetSP();
 }
 
 ValueObjectSP ValueObjectMemory::Create(ExecutionContextScope *exe_scope,
-                                        llvm::StringRef name,
+                                        std::string name,
                                         const Address &address,
                                         const CompilerType &ast_type,
                                         ValueObject *parent) {
   std::shared_ptr<ValueObjectManager> manager_sp =
       ValueObject::ReuseManagerIfParent(parent);
-  return (new ValueObjectMemory(exe_scope, *manager_sp, name, address,
-                                ast_type))
+  return (new ValueObjectMemory(exe_scope, *manager_sp, std::move(name),
+                                address, ast_type))
       ->GetSP();
 }
 
 ValueObjectMemory::ValueObjectMemory(ExecutionContextScope *exe_scope,
                                      ValueObjectManager &manager,
-                                     llvm::StringRef name,
-                                     const Address &address,
+                                     std::string name, const Address &address,
                                      lldb::TypeSP &type_sp)
     : ValueObject(exe_scope, manager), m_address(address), m_type_sp(type_sp),
       m_compiler_type() {
   // Do not attempt to construct one of these objects with no variable!
   assert(m_type_sp.get() != nullptr);
-  SetName(name);
+  SetName(std::move(name));
   m_value.SetContext(Value::ContextType::LLDBType, m_type_sp.get());
   TargetSP target_sp(GetTargetSP());
   lldb::addr_t load_address = m_address.GetLoadAddress(target_sp.get());
@@ -84,8 +84,7 @@ ValueObjectMemory::ValueObjectMemory(ExecutionContextScope *exe_scope,
 
 ValueObjectMemory::ValueObjectMemory(ExecutionContextScope *exe_scope,
                                      ValueObjectManager &manager,
-                                     llvm::StringRef name,
-                                     const Address &address,
+                                     std::string name, const Address &address,
                                      const CompilerType &ast_type)
     : ValueObject(exe_scope, manager), m_address(address), m_type_sp(),
       m_compiler_type(ast_type) {
@@ -94,7 +93,7 @@ ValueObjectMemory::ValueObjectMemory(ExecutionContextScope *exe_scope,
 
   TargetSP target_sp(GetTargetSP());
 
-  SetName(name);
+  SetName(std::move(name));
   m_value.SetCompilerType(m_compiler_type);
   lldb::addr_t load_address = m_address.GetLoadAddress(target_sp.get());
   if (load_address != LLDB_INVALID_ADDRESS) {
@@ -123,13 +122,14 @@ CompilerType ValueObjectMemory::GetCompilerTypeImpl() {
 ConstString ValueObjectMemory::GetTypeName() {
   if (m_type_sp)
     return m_type_sp->GetName();
-  return m_compiler_type.GetTypeName();
+  return ConstString(m_compiler_type.GetTypeName());
 }
 
 ConstString ValueObjectMemory::GetDisplayTypeName() {
   if (m_type_sp)
-    return m_type_sp->GetForwardCompilerType().GetDisplayTypeName();
-  return m_compiler_type.GetDisplayTypeName();
+    return ConstString(
+        m_type_sp->GetForwardCompilerType().GetDisplayTypeName());
+  return ConstString(m_compiler_type.GetDisplayTypeName());
 }
 
 llvm::Expected<uint32_t> ValueObjectMemory::CalculateNumChildren(uint32_t max) {

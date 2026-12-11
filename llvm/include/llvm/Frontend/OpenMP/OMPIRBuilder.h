@@ -441,8 +441,8 @@ public:
   /// Device global variable entries info.
   class OffloadEntryInfoDeviceGlobalVar final : public OffloadEntryInfo {
     /// Type of the global variable.
-    int64_t VarSize;
-    GlobalValue::LinkageTypes Linkage;
+    int64_t VarSize = 0;
+    GlobalValue::LinkageTypes Linkage = GlobalValue::ExternalLinkage;
     const std::string VarName;
 
   public:
@@ -2064,11 +2064,17 @@ private:
   /// \param ReductionInfos Array type containing the ReductionOps.
   /// \param ScanRedInfo    Pointer to the ScanInfo objected created using
   ///                       `ScanInfoInitialize`.
+  /// \param NoWait         Whether the enclosing worksharing construct has a
+  ///                       `nowait` clause. The barrier that keeps the shared
+  ///                       scan buffer alive until every thread has finished
+  ///                       reading it is always emitted; only the
+  ///                       end-of-construct barrier after the masked region is
+  ///                       skipped when \p NoWait is set.
   ///
   /// \return error if any produced, else return success.
   Error emitScanBasedDirectiveFinalsIR(
       ArrayRef<llvm::OpenMPIRBuilder::ReductionInfo> ReductionInfos,
-      ScanInfo *ScanInfo);
+      ScanInfo *ScanInfo, bool NoWait = false);
 
   /// This function emits a helper that gathers Reduce lists from the first
   /// lane of every active warp to lanes in the first warp.
@@ -3404,12 +3410,16 @@ public:
   /// \param ReductionInfos Array type containing the ReductionOps.
   /// \param ScanRedInfo    Pointer to the ScanInfo objected created using
   ///                       `ScanInfoInitialize`.
+  /// \param NoWait         Whether the enclosing worksharing construct has a
+  ///                       `nowait` clause. Only the end-of-construct barrier
+  ///                       emitted after freeing the shared scan buffer is
+  ///                       elided; barriers required for correctness are kept.
   ///
   /// \returns The insertion position *after* the masked.
   LLVM_ABI InsertPointOrErrorTy emitScanReduction(
       const LocationDescription &Loc,
       ArrayRef<llvm::OpenMPIRBuilder::ReductionInfo> ReductionInfos,
-      ScanInfo *ScanRedInfo);
+      ScanInfo *ScanRedInfo, bool NoWait = false);
 
   /// This directive split and directs the control flow to input phase
   ///  blocks or scan phase blocks based on 1. whether input loop or scan loop
@@ -4350,19 +4360,22 @@ public:
   ///                     the strongest failure ordering valid for \p AO.
   /// \param IsWeak       True if the cmpxchg may fail spuriously.
   /// \param AC           Hints for the generated atomicrmw instruction.
+  /// \param SSID         Synchronization scope of the generated atomic
+  ///                     instructions.
   ///
   /// \return Insertion point after generated atomic capture IR.
   LLVM_ABI InsertPointTy createAtomicCompare(
       const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
       AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
       omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-      bool IsFailOnly, bool IsWeak = false, omp::AtomicControl AC = {});
+      bool IsFailOnly, bool IsWeak = false, omp::AtomicControl AC = {},
+      SyncScope::ID SSID = SyncScope::System);
   LLVM_ABI InsertPointTy createAtomicCompare(
       const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
       AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
       omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
       bool IsFailOnly, AtomicOrdering Failure, bool IsWeak = false,
-      omp::AtomicControl AC = {});
+      omp::AtomicControl AC = {}, SyncScope::ID SSID = SyncScope::System);
 
   /// Whether to emit special handling for IEEE 754 -0.0 == +0.0 in
   /// atomic compare operations on floating-point types.

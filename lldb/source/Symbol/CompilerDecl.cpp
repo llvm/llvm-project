@@ -13,11 +13,11 @@
 
 using namespace lldb_private;
 
-ConstString CompilerDecl::GetName() const {
+std::string CompilerDecl::GetName() const {
   return m_type_system->DeclGetName(m_opaque_decl);
 }
 
-ConstString CompilerDecl::GetMangledName() const {
+std::string CompilerDecl::GetMangledName() const {
   return m_type_system->DeclGetMangledName(m_opaque_decl);
 }
 
