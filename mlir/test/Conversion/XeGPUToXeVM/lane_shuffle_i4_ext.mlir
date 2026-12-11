@@ -188,8 +188,8 @@ gpu.func @pack_shared_extsi(%a: vector<2xi8>) -> (vector<4xi8>, vector<4xi32>) {
 // bytes at a time. The generic RewriteExtOfBitCast pattern then takes each byte
 // out of its i32 element: it repeats each element four times, masks and shifts
 // out one byte, and truncates it to i16. The last shuffle interleaves the i16
-// values. The byte masks are 0xFF, 0xFF00, 0xFF0000 and 0xFF000000, which
-// prints as -16777216.
+// values. The byte masks are 0xFF, 0xFF00, 0xFF0000 and 0xFF000000.
+// The printer writes the last mask as -16777216, so its check subtracts 2^32.
 gpu.module @test {
 // CHECK-LABEL: gpu.func @extui_from_i32
 // CHECK-SAME: %[[SRC:.*]]: vector<2xi32>
@@ -199,13 +199,13 @@ gpu.module @test {
 // CHECK: %[[LOW:.*]] = arith.andi %[[SRC]], %[[MASK]] : vector<2xi32>
 // CHECK: %[[HIGH:.*]] = arith.andi %[[SHIFTED]], %[[MASK]] : vector<2xi32>
 // CHECK: %[[LOW_DUP:.*]] = vector.shuffle %[[LOW]], %[[LOW]] [0, 0, 0, 0, 1, 1, 1, 1] : vector<2xi32>, vector<2xi32>
-// CHECK: %[[LOW_BYTE_MASK:.*]] = arith.constant dense<[255, 65280, 16711680, -16777216, 255, 65280, 16711680, -16777216]> : vector<8xi32>
+// CHECK: %[[LOW_BYTE_MASK:.*]] = arith.constant dense<[[[#0xFF]], [[#0xFF00]], [[#0xFF0000]], [[#%d,0xFF000000 - 0x100000000]], [[#0xFF]], [[#0xFF00]], [[#0xFF0000]], [[#%d,0xFF000000 - 0x100000000]]]> : vector<8xi32>
 // CHECK: %[[LOW_MASKED:.*]] = arith.andi %[[LOW_DUP]], %[[LOW_BYTE_MASK]] : vector<8xi32>
 // CHECK: %[[LOW_BYTE_SHIFT:.*]] = arith.constant dense<[0, 8, 16, 24, 0, 8, 16, 24]> : vector<8xi32>
 // CHECK: %[[LOW_SHIFTED:.*]] = arith.shrui %[[LOW_MASKED]], %[[LOW_BYTE_SHIFT]] : vector<8xi32>
 // CHECK: %[[LOW_EXT:.*]] = arith.trunci %[[LOW_SHIFTED]] : vector<8xi32> to vector<8xi16>
 // CHECK: %[[HIGH_DUP:.*]] = vector.shuffle %[[HIGH]], %[[HIGH]] [0, 0, 0, 0, 1, 1, 1, 1] : vector<2xi32>, vector<2xi32>
-// CHECK: %[[HIGH_BYTE_MASK:.*]] = arith.constant dense<[255, 65280, 16711680, -16777216, 255, 65280, 16711680, -16777216]> : vector<8xi32>
+// CHECK: %[[HIGH_BYTE_MASK:.*]] = arith.constant dense<[[[#0xFF]], [[#0xFF00]], [[#0xFF0000]], [[#%d,0xFF000000 - 0x100000000]], [[#0xFF]], [[#0xFF00]], [[#0xFF0000]], [[#%d,0xFF000000 - 0x100000000]]]> : vector<8xi32>
 // CHECK: %[[HIGH_MASKED:.*]] = arith.andi %[[HIGH_DUP]], %[[HIGH_BYTE_MASK]] : vector<8xi32>
 // CHECK: %[[HIGH_BYTE_SHIFT:.*]] = arith.constant dense<[0, 8, 16, 24, 0, 8, 16, 24]> : vector<8xi32>
 // CHECK: %[[HIGH_SHIFTED:.*]] = arith.shrui %[[HIGH_MASKED]], %[[HIGH_BYTE_SHIFT]] : vector<8xi32>
@@ -223,12 +223,13 @@ gpu.func @extui_from_i32(%a: vector<2xi32>) -> vector<16xi16> {
 
 // The signed form moves each nibble to the high half of its byte, so that an
 // arithmetic shift of the byte sign-extends it. An i8 result needs no
-// extension after the split. The i16 mask 0xF0F0 prints as -3856.
+// extension after the split. The printer writes the mask 0xF0F0 as -3856, so
+// its check subtracts 2^16.
 gpu.module @test {
 // CHECK-LABEL: gpu.func @extsi_from_i16
 // CHECK-SAME: %[[SRC:.*]]: vector<1xi16>
 // CHECK-DAG: %[[FOUR:.*]] = arith.constant dense<4> : vector<1xi16>
-// CHECK-DAG: %[[MASK:.*]] = arith.constant dense<-3856> : vector<1xi16>
+// CHECK-DAG: %[[MASK:.*]] = arith.constant dense<[[#%d,0xF0F0 - 0x10000]]> : vector<1xi16>
 // CHECK: %[[UP:.*]] = arith.shli %[[SRC]], %[[FOUR]] : vector<1xi16>
 // CHECK: %[[LOW:.*]] = arith.andi %[[UP]], %[[MASK]] : vector<1xi16>
 // CHECK: %[[HIGH:.*]] = arith.andi %[[SRC]], %[[MASK]] : vector<1xi16>
