@@ -1791,8 +1791,8 @@ TEST(DebugLocTest, CloneWithDiscriminatorPreservesLayers) {
   std::optional<DebugLoc> Cloned = Loc.cloneWithBaseDiscriminator(7);
   ASSERT_TRUE(Cloned.has_value());
   ASSERT_NE(*Cloned, Loc);
-  EXPECT_EQ(*Cloned->getBaseDiscriminator(), 7u);
-  EXPECT_EQ(*Cloned->getIRLayers(), List);
+  EXPECT_EQ((*Cloned)->getBaseDiscriminator(), 7u);
+  EXPECT_EQ((*Cloned)->getIRLayers(), List);
 }
 
 // `distinct !DILayerLoc` is valid IR, so two structurally identical layers can
