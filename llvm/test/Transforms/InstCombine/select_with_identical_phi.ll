@@ -35,9 +35,9 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v0 = phi float [ 0x4415AF1D80000000, %entry ], [ %v0.1, %for.body ]
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v0 = phi float [ f0x60AD78EC, %entry ], [ %v0.1, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %q = phi ptr [ %m, %entry ], [ %q.next, %for.body ]
   %c = phi ptr [ %n, %entry ], [ %c.next, %for.body ]
@@ -83,8 +83,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v1, float %phi.to.remove
   %v1.1 = select i1 %cmp2, float %x, float %v1
@@ -121,8 +121,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v1, float %phi.to.remove
   %v1.1 = select i1 %cmp2, float %v1, float %x
@@ -159,8 +159,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %phi.to.remove, float %v1
   %v1.1 = select i1 %cmp2, float %x, float %v1
@@ -197,8 +197,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %phi.to.remove, float %v1
   %v1.1 = select i1 %cmp2, float %v1, float %x
@@ -235,8 +235,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ %phi.to.remove.next, %for.body ], [ 0xC415AF1D80000000, %entry ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ %phi.to.remove.next, %for.body ], [ f0xE0AD78EC, %entry ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v1, float %phi.to.remove
   %v1.1 = select i1 %cmp2, float %x, float %v1
@@ -275,8 +275,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0x4415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0x60AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v1, float %phi.to.remove
   %v1.1 = select i1 %cmp2, float %x, float %v1
@@ -315,8 +315,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v1, float %phi.to.remove
   %v1.1 = select i1 %cmp2, float %v1, float %x
@@ -356,8 +356,8 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v1, float %phi.to.remove
   %v1.1 = select i1 %cmp3, float %v1, float %x
@@ -398,9 +398,9 @@ entry:
   br label %for.body
 
 for.body:                                    ; preds = %entry, %for.body
-  %v0 = phi float [ 0x4415AF1D80000000, %entry ], [ %v0.1, %for.body ]
-  %v1 = phi float [ 0xC415AF1D80000000, %entry ], [ %v1.1, %for.body ]
-  %phi.to.remove = phi float [ 0xC415AF1D80000000, %entry ], [ %phi.to.remove.next, %for.body ]
+  %v0 = phi float [ f0x60AD78EC, %entry ], [ %v0.1, %for.body ]
+  %v1 = phi float [ f0xE0AD78EC, %entry ], [ %v1.1, %for.body ]
+  %phi.to.remove = phi float [ f0xE0AD78EC, %entry ], [ %phi.to.remove.next, %for.body ]
   %i = phi i32 [ 0, %entry ], [ %inc.i, %for.body ]
   %same.as.v1 = select i1 %cmp1, float %v0, float %phi.to.remove
   %v1.1 = select i1 %cmp2, float %x, float %v1

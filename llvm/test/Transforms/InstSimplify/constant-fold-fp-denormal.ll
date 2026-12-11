@@ -17,7 +17,7 @@ define float @test_float_fadd_ieee() #0 {
 ; CHECK-NEXT:    ret float f0x80400000
 ;
 ; default ieee mode leaves result as a denormal
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -35,7 +35,7 @@ define float @test_float_fadd_pzero_out() #1 {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 ; denormal result is flushed to positive zero
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -53,7 +53,7 @@ define float @test_float_fadd_psign_out() #2 {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
 ; denormal result is flushed to sign preserved zero
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -72,7 +72,7 @@ define float @test_float_fadd_pzero_in() #3 {
 ;
 ; denormal operand is treated as zero
 ; normal operand added to zero results in the same operand as a result
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -82,7 +82,7 @@ define float @test_float_fadd_psign_in() #4 {
 ;
 ; denormal operand is treated as zero
 ; normal operand added to zero results in the same operand as a result
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -92,7 +92,7 @@ define float @test_float_fadd_pzero_f32_out() #5 {
 ;
 ; f32 only attribute should flush float output
 ; default ieee mode leaves result as a denormal
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -1163,7 +1163,7 @@ define float @test_float_fadd_dynamic_ieee() #9 {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fadd float f0x80800000, f0x00400000
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -1172,7 +1172,7 @@ define float @test_float_fadd_ieee_dynamic() #10 {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fadd float f0x80800000, f0x00400000
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 
@@ -1181,7 +1181,7 @@ define float @test_float_fadd_dynamic_dynamic() #11 {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fadd float f0x80800000, f0x00400000
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
-  %result = fadd float f0x80800000, 0x3800000000000000
+  %result = fadd float f0x80800000, f0x00400000
   ret float %result
 }
 

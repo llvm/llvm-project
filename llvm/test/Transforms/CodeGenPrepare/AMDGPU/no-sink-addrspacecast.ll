@@ -18,7 +18,7 @@ bb:
 
 bb8:                                              ; preds = %bb
   %tmp9 = tail call float @llvm.fma.f32(float %tmp5, float f0x3F22F983, float 5.000000e-01) #1
-  %tmp10 = fmul float %tmp9, 0x3E74442D00000000
+  %tmp10 = fmul float %tmp9, f0x33A22168
   %tmp11 = fsub float -0.000000e+00, %tmp10
   %tmp12 = tail call float @llvm.fma.f32(float %tmp9, float f0x33A22168, float %tmp11) #1
   store float %tmp12, ptr addrspace(4) %tmp6, align 4

@@ -10,7 +10,7 @@ define float @select_oeq_fmul_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -25,7 +25,7 @@ define float @select_oeq_fmul_fabs_or_fabs_src_cmp_neg0(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, -0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -40,7 +40,7 @@ define float @select_oeq_fdiv_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fdiv float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fdiv float %fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -56,7 +56,7 @@ define float @select_oeq_fmul_fneg_or_fneg_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fneg.x = fneg float %x
-  %mul.fneg.x = fmul float %fneg.x, 0x4170000000000000
+  %mul.fneg.x = fmul float %fneg.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fneg.x, float %fneg.x
   ret float %select
@@ -74,7 +74,7 @@ define float @select_oeq_fmul_fneg_fabs_or_fneg_fabs_src(float %x) {
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
   %fneg.fabs.x = fneg float %fabs.x
-  %mul.fneg.fabs.x = fmul float %fneg.fabs.x, 0x4170000000000000
+  %mul.fneg.fabs.x = fmul float %fneg.fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fneg.fabs.x, float %fneg.fabs.x
   ret float %select
@@ -107,7 +107,7 @@ define float @select_fadd_fabs_or_fabs_tgt(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fadd float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fadd float %fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float 0.0, float %fabs.x
   ret float %select
@@ -139,7 +139,7 @@ define float @select_oeq_fmul_fabs_or_fabs_src_wrong_order(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -156,7 +156,7 @@ define float @select_olt_fmul_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.zero = fcmp olt float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -171,7 +171,7 @@ define float @select_fmul_fabs_or_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %x
   ret float %select
@@ -188,7 +188,7 @@ define float @select_fmul_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %x, 0x4170000000000000
+  %mul.fabs.x = fmul float %x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -220,7 +220,7 @@ define float @select_fmul_nsz_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.x = fmul nsz float %x, 0x4170000000000000
+  %mul.x = fmul nsz float %x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.x, float %fabs.x
   ret float %select
@@ -252,7 +252,7 @@ define float @select_ueq_fmul_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.zero = fcmp ueq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.fabs.x, float %fabs.x
   ret float %select
@@ -269,7 +269,7 @@ define float @select_one_fmul_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.not.zero = fcmp one float %x, 0.0
   %select = select i1 %x.is.not.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -285,7 +285,7 @@ define float @select_une_fmul_fabs_or_fabs_src(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.not.zero = fcmp une float %x, 0.0
   %select = select i1 %x.is.not.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -297,7 +297,7 @@ define float @select_fmul_nsz(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret float [[X]]
 ;
-  %mul.x = fmul nsz float %x, 0x4170000000000000
+  %mul.x = fmul nsz float %x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.x, float %x
   ret float %select
@@ -309,7 +309,7 @@ define float @select_nsz(float %x) {
 ; CHECK-SAME: float [[X:%.*]]) {
 ; CHECK-NEXT:    ret float [[X]]
 ;
-  %mul.x = fmul float %x, 0x4170000000000000
+  %mul.x = fmul float %x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select nsz i1 %x.is.zero, float %mul.x, float %x
   ret float %select
@@ -373,7 +373,7 @@ define float @cmp_one_nnan_fabs(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call nnan float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.not.zero = fcmp one float %x, 0.0
   %select = select i1 %x.is.not.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -390,7 +390,7 @@ define float @cmp_one_nnan_fmul(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul nnan float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul nnan float %fabs.x, f0x4B800000
   %x.is.not.zero = fcmp one float %x, 0.0
   %select = select i1 %x.is.not.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -407,7 +407,7 @@ define float @cmp_one_nnan_fcmp(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.not.zero = fcmp nnan one float %x, 0.0
   %select = select i1 %x.is.not.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -424,7 +424,7 @@ define float @cmp_one_nnan_select(float %x) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %mul.fabs.x = fmul float %fabs.x, 0x4170000000000000
+  %mul.fabs.x = fmul float %fabs.x, f0x4B800000
   %x.is.not.zero = fcmp one float %x, 0.0
   %select = select nnan i1 %x.is.not.zero, float %fabs.x, float %mul.fabs.x
   ret float %select
@@ -520,7 +520,7 @@ define float @select_oeq_fmul_copysign_or_copysign_src(float %x, float %sign) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %sign.x = call float @llvm.copysign.f32(float %x, float %sign)
-  %mul.sign.x = fmul float %sign.x, 0x4170000000000000
+  %mul.sign.x = fmul float %sign.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.sign.x, float %sign.x
   ret float %select
@@ -536,7 +536,7 @@ define float @select_oeq_fmul_copysign_or_src(float %x, float %sign) {
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %sign.x = call float @llvm.copysign.f32(float %x, float %sign)
-  %mul.sign.x = fmul float %sign.x, 0x4170000000000000
+  %mul.sign.x = fmul float %sign.x, f0x4B800000
   %x.is.zero = fcmp oeq float %x, 0.0
   %select = select i1 %x.is.zero, float %mul.sign.x, float %x
   ret float %select

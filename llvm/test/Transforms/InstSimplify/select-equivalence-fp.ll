@@ -200,7 +200,7 @@ define float @select_fcmp_sin_nonrefinement(float %x) {
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[FCMP]], float 1.000000e+00, float [[SIN]]
 ; CHECK-NEXT:    ret float [[SEL]]
 ;
-  %fcmp = fcmp oeq float %x, 0x3FF921FB60000000
+  %fcmp = fcmp oeq float %x, f0x3FC90FDB
   %sin = call float @llvm.sin.f32(float %x)
   %sel = select i1 %fcmp, float 1.0, float %sin
   ret float %sel
@@ -211,7 +211,7 @@ define float @select_fcmp_sin(float %x) {
 ; CHECK-LABEL: @select_fcmp_sin(
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %fcmp = fcmp oeq float %x, 0x3FF921FB60000000
+  %fcmp = fcmp oeq float %x, f0x3FC90FDB
   %sin = call float @llvm.sin.f32(float %x)
   %sel = select i1 %fcmp, float %sin, float 1.0
   ret float %sel
@@ -225,7 +225,7 @@ define float @select_fcmp_cos_nonrefinement(float %x) {
 ; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[FCMP]], float -1.000000e+00, float [[COS]]
 ; CHECK-NEXT:    ret float [[SEL]]
 ;
-  %fcmp = fcmp oeq float %x, 0x400921FB60000000
+  %fcmp = fcmp oeq float %x, f0x40490FDB
   %cos = call float @llvm.cos.f32(float %x)
   %sel = select i1 %fcmp, float -1.0, float %cos
   ret float %sel
@@ -236,7 +236,7 @@ define float @select_fcmp_cos(float %x) {
 ; CHECK-LABEL: @select_fcmp_cos(
 ; CHECK-NEXT:    ret float -1.000000e+00
 ;
-  %fcmp = fcmp oeq float %x, 0x400921FB60000000
+  %fcmp = fcmp oeq float %x, f0x40490FDB
   %cos = call float @llvm.cos.f32(float %x)
   %sel = select i1 %fcmp, float %cos, float -1.0
   ret float %sel

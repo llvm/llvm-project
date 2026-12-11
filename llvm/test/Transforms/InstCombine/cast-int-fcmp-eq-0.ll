@@ -292,7 +292,7 @@ define i1 @i32_cast_cmp_oeq_int_i24max_uitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = uitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x416FFFFFE0000000
+  %cmp = fcmp oeq float %f, f0x4B7FFFFF
   ret i1 %cmp
 }
 
@@ -302,7 +302,7 @@ define i1 @i32_cast_cmp_oeq_int_i24max_sitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x416FFFFFE0000000
+  %cmp = fcmp oeq float %f, f0x4B7FFFFF
   ret i1 %cmp
 }
 
@@ -318,7 +318,7 @@ define i1 @i32_cast_cmp_oeq_int_i24maxp1_uitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = uitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x4170000000000000
+  %cmp = fcmp oeq float %f, f0x4B800000
   ret i1 %cmp
 }
 
@@ -330,7 +330,7 @@ define i1 @i32_cast_cmp_oeq_int_i24maxp1_sitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x4170000000000000
+  %cmp = fcmp oeq float %f, f0x4B800000
   ret i1 %cmp
 }
 
@@ -341,7 +341,7 @@ define i1 @i32_cast_cmp_oeq_int_i32umax_uitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = uitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x41F0000000000000
+  %cmp = fcmp oeq float %f, f0x4F800000
   ret i1 %cmp
 }
 
@@ -351,7 +351,7 @@ define i1 @i32_cast_cmp_oeq_int_big_uitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 false
 ;
   %f = uitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x4200000000000000
+  %cmp = fcmp oeq float %f, f0x50000000
   ret i1 %cmp
 }
 
@@ -361,7 +361,7 @@ define i1 @i32_cast_cmp_oeq_int_i32umax_sitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 false
 ;
   %f = sitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x41F0000000000000
+  %cmp = fcmp oeq float %f, f0x4F800000
   ret i1 %cmp
 }
 
@@ -372,7 +372,7 @@ define i1 @i32_cast_cmp_oeq_int_i32imin_sitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0xC1E0000000000000
+  %cmp = fcmp oeq float %f, f0xCF000000
   ret i1 %cmp
 }
 
@@ -383,7 +383,7 @@ define i1 @i32_cast_cmp_oeq_int_i32imax_uitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = uitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x41E0000000000000
+  %cmp = fcmp oeq float %f, f0x4F000000
   ret i1 %cmp
 }
 
@@ -394,7 +394,7 @@ define i1 @i32_cast_cmp_oeq_int_i32imax_sitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0x41E0000000000000
+  %cmp = fcmp oeq float %f, f0x4F000000
   ret i1 %cmp
 }
 
@@ -404,7 +404,7 @@ define i1 @i32_cast_cmp_oeq_int_negi32umax_sitofp(i32 %i) {
 ; CHECK-NEXT:    ret i1 false
 ;
   %f = sitofp i32 %i to float
-  %cmp = fcmp oeq float %f, 0xC1F0000000000000
+  %cmp = fcmp oeq float %f, f0xCF800000
   ret i1 %cmp
 }
 
