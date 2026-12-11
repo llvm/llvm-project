@@ -2199,17 +2199,15 @@ define i64 @select_bbc_two_selects(i64 %v, i64 %w, i64 %x, i64 %y, i64 %z) {
 ;
 ; SFB-XANDES-LABEL: select_bbc_two_selects:
 ; SFB-XANDES:       # %bb.0: # %entry
-; SFB-XANDES-NEXT:    nds.bbs a4, 5, .LBB58_3
-; SFB-XANDES-NEXT:  # %bb.1: # %entry
-; SFB-XANDES-NEXT:    nds.bbs a4, 5, .LBB58_4
-; SFB-XANDES-NEXT:  .LBB58_2: # %entry
-; SFB-XANDES-NEXT:    add a0, a1, a2
-; SFB-XANDES-NEXT:    ret
-; SFB-XANDES-NEXT:  .LBB58_3: # %entry
-; SFB-XANDES-NEXT:    mv a1, a0
 ; SFB-XANDES-NEXT:    nds.bbc a4, 5, .LBB58_2
+; SFB-XANDES-NEXT:  # %bb.1: # %entry
+; SFB-XANDES-NEXT:    mv a2, a3
+; SFB-XANDES-NEXT:  .LBB58_2: # %entry
+; SFB-XANDES-NEXT:    nds.bbs a4, 5, .LBB58_4
+; SFB-XANDES-NEXT:  # %bb.3: # %entry
+; SFB-XANDES-NEXT:    mv a0, a1
 ; SFB-XANDES-NEXT:  .LBB58_4: # %entry
-; SFB-XANDES-NEXT:    add a0, a1, a3
+; SFB-XANDES-NEXT:    add a0, a0, a2
 ; SFB-XANDES-NEXT:    ret
 entry:
  %0 = and i64 %z, 32
@@ -2393,17 +2391,15 @@ define i64 @select_beqc_two_selects(i64 %v, i64 %w, i64 %x, i64 %y, i64 %z) {
 ;
 ; SFB-XANDES-LABEL: select_beqc_two_selects:
 ; SFB-XANDES:       # %bb.0: # %entry
-; SFB-XANDES-NEXT:    nds.bnec a4, 7, .LBB63_3
-; SFB-XANDES-NEXT:  # %bb.1: # %entry
-; SFB-XANDES-NEXT:    nds.bnec a4, 7, .LBB63_4
-; SFB-XANDES-NEXT:  .LBB63_2: # %entry
-; SFB-XANDES-NEXT:    add a0, a1, a2
-; SFB-XANDES-NEXT:    ret
-; SFB-XANDES-NEXT:  .LBB63_3: # %entry
-; SFB-XANDES-NEXT:    mv a1, a0
 ; SFB-XANDES-NEXT:    nds.beqc a4, 7, .LBB63_2
+; SFB-XANDES-NEXT:  # %bb.1: # %entry
+; SFB-XANDES-NEXT:    mv a2, a3
+; SFB-XANDES-NEXT:  .LBB63_2: # %entry
+; SFB-XANDES-NEXT:    nds.bnec a4, 7, .LBB63_4
+; SFB-XANDES-NEXT:  # %bb.3: # %entry
+; SFB-XANDES-NEXT:    mv a0, a1
 ; SFB-XANDES-NEXT:  .LBB63_4: # %entry
-; SFB-XANDES-NEXT:    add a0, a1, a3
+; SFB-XANDES-NEXT:    add a0, a0, a2
 ; SFB-XANDES-NEXT:    ret
 entry:
  %0 = icmp eq i64 %z, 7
