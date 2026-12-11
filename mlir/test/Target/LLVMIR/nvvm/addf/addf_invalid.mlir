@@ -55,3 +55,11 @@ llvm.func @addf_invalid_bf16_sat_ftz(%a : bf16, %b : bf16) -> bf16 {
   %f1 = nvvm.addf %a, %b sat = <sat> ftz = true : bf16
   llvm.return %f1 : bf16
 }
+
+// -----
+
+llvm.func @addf_invalid_contractable_rnd_mode(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{only RN rounding mode is supported for contractable additions}}
+  %f1 = nvvm.addf %a, %b rnd = <rz> contractable = true : f32
+  llvm.return %f1 : f32
+}
