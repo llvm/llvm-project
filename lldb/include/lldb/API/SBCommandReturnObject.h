@@ -132,6 +132,10 @@ public:
 
   const char *GetError(bool only_if_no_immediate);
 
+  /// Fail the command with the message of \a error. A successful \a error
+  /// resets a failed status to eReturnStatusSuccessFinishResult and keeps the
+  /// error text. An invalid \a error fails the command with
+  /// \a fallback_error_cstr, if given.
   void SetError(lldb::SBError &error,
                 const char *fallback_error_cstr = nullptr);
 
@@ -141,7 +145,6 @@ public:
 
 protected:
   friend class SBCommandInterpreter;
-  friend class SBOptions;
 
   friend class lldb_private::CommandPluginInterfaceImplementation;
   friend class lldb_private::python::SWIGBridge;

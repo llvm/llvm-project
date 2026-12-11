@@ -935,6 +935,14 @@ func.func @wmmaMmaOp_invalid_operand_shapes(%A : !gpu.mma_matrix<16x32xf16, "AOp
 
 // -----
 
+func.func @wmmaElementwiseOp_mismatched_operand_types(%A : !gpu.mma_matrix<16x16xf16, "COp">, %B : !gpu.mma_matrix<16x16xf32, "COp">) -> () {
+    // expected-error @+1 {{failed to verify that all elements of 'args' have same type}}
+    %C = gpu.subgroup_mma_elementwise addf %A, %B : (!gpu.mma_matrix<16x16xf16, "COp">, !gpu.mma_matrix<16x16xf32, "COp">) -> !gpu.mma_matrix<16x16xf16, "COp">
+    return
+}
+
+// -----
+
 func.func @wmmaElementwiseOp_invalid_operand_count(%A : !gpu.mma_matrix<16x16xf16, "COp">) -> () {
     // expected-error @+1 {{expected 2 operands for 'addf', but got 1}}
     %B = gpu.subgroup_mma_elementwise addf %A : (!gpu.mma_matrix<16x16xf16, "COp">) -> !gpu.mma_matrix<16x16xf16, "COp">
@@ -1285,3 +1293,9 @@ func.func @warp_execute_wrong_terminator() {
   }
   return
 }
+
+// -----
+
+// expected-error @+2 {{integer value too large}}
+// expected-error @+1 {{failed to parse GPU_SelectObjectAttr parameter 'priority' which is to be a `uint16_t`}}
+gpu.binary @binary <#gpu.select_object<0, priority = 65536>> [#gpu.object<#nvvm.target, "">]

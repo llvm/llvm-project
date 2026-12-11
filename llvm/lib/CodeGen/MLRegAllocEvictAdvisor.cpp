@@ -15,6 +15,7 @@
 #include "llvm/Analysis/MLModelRunner.h"
 #include "llvm/Analysis/TensorSpec.h"
 #include "llvm/CodeGen/RegAllocEvictionAdvisor.h"
+#include "llvm/CodeGen/RegAllocPriorityAdvisor.h"
 #if defined(LLVM_HAVE_TF_AOT_REGALLOCEVICTMODEL) || defined(LLVM_HAVE_TFLITE)
 #include "llvm/Analysis/ModelUnderTrainingRunner.h"
 #include "llvm/Analysis/Utils/TrainingLogger.h"
@@ -30,6 +31,7 @@
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/IR/Module.h"
@@ -83,7 +85,8 @@ createMLGORegAllocModelRunner(LLVMContext &Ctx,
     return nullptr;
 #define MLGO_MODEL(CLASS_NAME, CLI_FLAG)                                       \
   case MLGORegAllocModelChoice::CLASS_NAME:                                    \
-    return std::make_unique<EmitCModelRunner<CLASS_NAME>>(Ctx, InputFeatures);
+    return EmitCModelRunner<CLASS_NAME>::createAndEnsureValid(Ctx,             \
+                                                              InputFeatures);
 #include "llvm/CodeGen/RegAllocEvictModels.def"
   }
   llvm_unreachable("Unknown MLGO model type!");
@@ -132,13 +135,13 @@ extern cl::opt<unsigned> EvictInterferenceCutoff;
 } // namespace llvm
 
 namespace {
-class RegAllocScoring : public MachineFunctionPass {
+class RegAllocScoringLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  RegAllocScoring() : MachineFunctionPass(ID) {}
+  RegAllocScoringLegacy() : MachineFunctionPass(ID) {}
 
-  ~RegAllocScoring() override = default;
+  ~RegAllocScoringLegacy() override = default;
 
   StringRef getPassName() const override {
     return "Register Allocation Pass Scoring";
@@ -158,12 +161,12 @@ public:
 };
 } // namespace
 
-char RegAllocScoring::ID = 0;
-FunctionPass *llvm::createRegAllocScoringPass() {
-  return new RegAllocScoring();
+char RegAllocScoringLegacy::ID = 0;
+FunctionPass *llvm::createRegAllocScoringLegacyPass() {
+  return new RegAllocScoringLegacy();
 }
 
-INITIALIZE_PASS(RegAllocScoring, "regallocscoringpass",
+INITIALIZE_PASS(RegAllocScoringLegacy, "regalloc-scoring",
                 "Register Allocation Scoring Pass", false, false)
 
 // ===================================
@@ -717,12 +720,7 @@ bool MLEvictAdvisor::loadInterferenceFeatures(
         return false;
       if (RA.getExtraInfo().getStage(*Intf) == RS_Done)
         return false;
-      bool Urgent =
-          !VirtReg.isSpillable() &&
-          (Intf->isSpillable() ||
-           RegClassInfo.getNumAllocatableRegs(MRI->getRegClass(VirtReg.reg())) <
-               RegClassInfo.getNumAllocatableRegs(
-                   MRI->getRegClass(Intf->reg())));
+      bool Urgent = isUrgentEviction(VirtReg, *Intf);
 
       unsigned IntfCascade = RA.getExtraInfo().getCascade(Intf->reg());
       // There is a potential that the model could be adversarial and
@@ -736,9 +734,12 @@ bool MLEvictAdvisor::loadInterferenceFeatures(
           getEvictionCount(Intf->reg()) > MaxEvictionCount && !Urgent)
         return false;
 
-      // Only evict older cascades or live ranges without a cascade.
+      // Only evict older cascades or live ranges without a cascade, except when
+      // breaking a cascade is legal in RAGreedy::evictInterference.
       if (Cascade <= IntfCascade) {
-        if (!Urgent)
+        bool CanBreakCascade = (Cascade < IntfCascade && Urgent) ||
+                               (!VirtReg.isSpillable() && Intf->isSpillable());
+        if (!CanBreakCascade)
           return false;
         ++NumUrgent;
       }
@@ -814,7 +815,6 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
   }
   if (Available == 0) {
     // Nothing to decide, nothing to learn.
-    assert(!MustFindEviction);
     return MCRegister::NoRegister;
   }
   const size_t ValidPosLimit = Pos;
@@ -1074,22 +1074,42 @@ int64_t DevelopmentModeEvictAdvisor::tryFindEvictionCandidatePosition(
   return Ret;
 }
 
-bool RegAllocScoring::runOnMachineFunction(MachineFunction &MF) {
+static void scoreRegAlloc(MachineFunction &MF,
+                          RegAllocEvictionAdvisorProvider &EvictProvider,
+                          RegAllocPriorityAdvisorProvider &PriorityProvider,
+                          MachineBlockFrequencyInfo &MBFI) {
   std::optional<float> CachedReward;
   auto GetReward = [&]() {
     if (!CachedReward)
-      CachedReward = static_cast<float>(
-          calculateRegAllocScore(
-              MF, getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI())
-              .getScore());
+      CachedReward =
+          static_cast<float>(calculateRegAllocScore(MF, MBFI).getScore());
     return *CachedReward;
   };
 
-  getAnalysis<RegAllocEvictionAdvisorAnalysisLegacy>().logRewardIfNeeded(
-      MF, GetReward);
-  getAnalysis<RegAllocPriorityAdvisorAnalysisLegacy>().logRewardIfNeeded(
-      MF, GetReward);
+  EvictProvider.logRewardIfNeeded(MF, GetReward);
+  PriorityProvider.logRewardIfNeeded(MF, GetReward);
+}
+bool RegAllocScoringLegacy::runOnMachineFunction(MachineFunction &MF) {
+  RegAllocEvictionAdvisorProvider &EvictProvider =
+      getAnalysis<RegAllocEvictionAdvisorAnalysisLegacy>().getProvider();
+  RegAllocPriorityAdvisorProvider &PriorityProvider =
+      getAnalysis<RegAllocPriorityAdvisorAnalysisLegacy>().getProvider();
+  MachineBlockFrequencyInfo &MBFI =
+      getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
+  scoreRegAlloc(MF, EvictProvider, PriorityProvider, MBFI);
   return false;
+}
+PreservedAnalyses
+RegAllocScoringPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  RegAllocEvictionAdvisorProvider &EvictProvider =
+      *MFAM.getResult<RegAllocEvictionAdvisorAnalysis>(MF).Provider;
+  RegAllocPriorityAdvisorProvider &PriorityProvider =
+      *MFAM.getResult<RegAllocPriorityAdvisorAnalysis>(MF).Provider;
+  MachineBlockFrequencyInfo &MBFI =
+      MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
+  scoreRegAlloc(MF, EvictProvider, PriorityProvider, MBFI);
+  return PreservedAnalyses::all();
 }
 #endif // #ifdef LLVM_HAVE_TFLITE
 
@@ -1119,5 +1139,11 @@ llvm::createReleaseModeAdvisorAnalysisLegacy() {
 
 // In all cases except development mode, we don't need scoring.
 #if !defined(LLVM_HAVE_TFLITE)
-bool RegAllocScoring::runOnMachineFunction(MachineFunction &) { return false; }
+bool RegAllocScoringLegacy::runOnMachineFunction(MachineFunction &) {
+  return false;
+}
+PreservedAnalyses RegAllocScoringPass::run(MachineFunction &,
+                                           MachineFunctionAnalysisManager &) {
+  return PreservedAnalyses::all();
+}
 #endif

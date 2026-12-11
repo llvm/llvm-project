@@ -230,6 +230,26 @@ gpu.module @tensormap_replace_sm90 [#nvvm.target<chip = "sm_90">] {
 
 // -----
 
+gpu.module @tensormap_replace_alloc_class_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @tensormap_replace_alloc_class_sm90(%addr: !llvm.ptr<1>) {
+    // expected-error @below {{'nvvm.tensormap.replace.alloc_class' op is not supported on sm_90}}
+    nvvm.tensormap.replace.alloc_class large in %addr : !llvm.ptr<1>
+    return
+  }
+}
+
+// -----
+
+gpu.module @tensormap_query_alloc_class_large_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @tensormap_query_alloc_class_large_sm90(%addr: !llvm.ptr<1>) {
+    // expected-error @below {{'nvvm.tensormap.query.alloc_class_large' op is not supported on sm_90}}
+    %res = nvvm.tensormap.query.alloc_class_large %addr : !llvm.ptr<1> -> i1
+    return
+  }
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // mbarrier
 //===----------------------------------------------------------------------===//
@@ -471,6 +491,40 @@ gpu.module @cluster_wait_sm80 [#nvvm.target<chip = "sm_80">] {
   func.func @cluster_wait_sm80() {
     // expected-error @below {{'nvvm.cluster.wait' op is not supported on sm_80}}
     nvvm.cluster.wait
+    return
+  }
+}
+
+//===----------------------------------------------------------------------===//
+// Locality domain special registers
+//===----------------------------------------------------------------------===//
+
+// -----
+
+gpu.module @locality_domain_id_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @locality_domain_id_sm90() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.locality.domain.id' op is not supported on sm_90}}
+    %0 = nvvm.read.ptx.sreg.locality.domain.id : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @locality_domain_supplemental_sm_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @locality_domain_supplemental_sm_sm90() {
+    // expected-error @below {{'nvvm.read.ptx.sreg.locality.domain.supplemental.sm' op is not supported on sm_90}}
+    %0 = nvvm.read.ptx.sreg.locality.domain.supplemental.sm : i32
+    return
+  }
+}
+
+// -----
+
+gpu.module @locality_domain_sm100 [#nvvm.target<chip = "sm_100">] {
+  func.func @locality_domain_sm100() {
+    %0 = nvvm.read.ptx.sreg.locality.domain.id : i32
+    %1 = nvvm.read.ptx.sreg.locality.domain.supplemental.sm : i32
     return
   }
 }

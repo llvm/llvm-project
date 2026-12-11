@@ -165,6 +165,31 @@ func.func @m8n8k4_f64_row_row_row(%arg0: memref<128x128xf64>, %arg1: memref<128x
 
 // -----
 
+// Only a contract with the `add` kind is a matmul, so a contract with any other
+// kind is not converted.
+
+#map1 = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map2 = affine_map<(d0, d1, d2) -> (d1, d2)>
+#map3 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// CHECK-LABEL: func @negative_m8n8k4_f64_maxnumf
+//   CHECK-NOT:   nvgpu.mma.sync
+//       CHECK:   vector.contract
+//  CHECK-SAME:   kind = #vector.kind<maxnumf>
+//   CHECK-NOT:   nvgpu.mma.sync
+func.func @negative_m8n8k4_f64_maxnumf(%arg0: memref<128x128xf64>, %arg1: memref<128x128xf64>, %arg2: memref<128x128xf64>) {
+  %c0 = arith.constant 0 : index
+  %cst = arith.constant 0.0 : f64
+  %A = vector.transfer_read %arg0[%c0, %c0], %cst {in_bounds = [true, true]} : memref<128x128xf64>, vector<8x4xf64>
+  %B = vector.transfer_read %arg1[%c0, %c0], %cst {in_bounds = [true, true]} : memref<128x128xf64>, vector<8x4xf64>
+  %C = vector.transfer_read %arg2[%c0, %c0], %cst {in_bounds = [true, true]} : memref<128x128xf64>, vector<8x8xf64>
+  %D = vector.contract {indexing_maps = [#map1, #map2, #map3], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<maxnumf>} %A, %B, %C : vector<8x4xf64>, vector<8x4xf64> into vector<8x8xf64>
+  vector.transfer_write %D, %arg2[%c0, %c0] {in_bounds = [true, true]} : vector<8x8xf64>, memref<128x128xf64>
+  return
+}
+
+// -----
+
 //#########################################################################
 // FP16 row-row-row (ldmatrix x4 for matrixA and ldmatrix x2 for matrixB)
 //#########################################################################
@@ -860,4 +885,35 @@ func.func @m16n8k16_fp16_masked_write(%arg0: memref<16x16xf16, #gpu.address_spac
   %mask = vector.create_mask %m, %n : vector<16x8xi1>
   vector.mask %mask { vector.transfer_write %D, %arg2[%c0, %c0] {in_bounds = [true, true]} : vector<16x8xf16>, memref<16x8xf16> } : vector<16x8xi1>
   return
+}
+
+// -----
+
+// Scalar and index arithmetic is not part of an MMA chain: it must neither
+// block the conversion nor be converted itself.
+
+// CHECK-LABEL: func @m16n8k16_fp16_index_arith
+//       CHECK:   arith.addi {{.*}} : index
+//       CHECK:   nvgpu.mma.sync
+func.func @m16n8k16_fp16_index_arith(%arg0: memref<32x16xf16, #gpu.address_space<workgroup>>, %arg1: memref<8x16xf16, #gpu.address_space<workgroup>>, %arg2: memref<32x8xf16>, %off: index) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %row = arith.addi %off, %c16 : index
+  %cst = arith.constant 0.000000e+00 : f16
+  %A = vector.transfer_read %arg0[%row, %c0], %cst {in_bounds = [true, true]} : memref<32x16xf16, #gpu.address_space<workgroup>>, vector<16x16xf16>
+  %B = vector.transfer_read %arg1[%c0, %c0], %cst {in_bounds = [true, true]} : memref<8x16xf16, #gpu.address_space<workgroup>>, vector<8x16xf16>
+  %C = vector.transfer_read %arg2[%row, %c0], %cst {in_bounds = [true, true]} : memref<32x8xf16>, vector<16x8xf16>
+  %D = vector.contract {indexing_maps = [affine_map<(m, n, k) -> (m, k)>, affine_map<(m, n, k) -> (n, k)>, affine_map<(m, n, k) -> (m, n)>], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %A, %B, %C : vector<16x16xf16>, vector<8x16xf16> into vector<16x8xf16>
+  vector.transfer_write %D, %arg2[%row, %c0] {in_bounds = [true, true]} : vector<16x8xf16>, memref<32x8xf16>
+  return
+}
+
+// -----
+
+// CHECK-LABEL: func @scalar_arith
+//  CHECK-NEXT:   %[[R:.*]] = arith.addf
+//  CHECK-NEXT:   return %[[R]]
+func.func @scalar_arith(%a: f32, %b: f32) -> f32 {
+  %r = arith.addf %a, %b : f32
+  return %r : f32
 }
