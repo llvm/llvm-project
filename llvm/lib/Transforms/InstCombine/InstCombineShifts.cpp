@@ -471,28 +471,40 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
 
     // Try to pre-shift a constant shifted by a variable amount added with a
     // negative number:
-    // C << (X - AddC) --> (C >> AddC) << X
+    // AC << (A - AddC) --> (AC >> AddC) << A
     // and
-    // C >> (X - AddC) --> (C << AddC) >> X
+    // AC >> (A - AddC) --> (AC << AddC) >> A
+    // This requires that no significant bits of AC are lost by the pre-shift,
+    // and that A is a valid shift amount whenever (A - AddC) is. That holds
+    // with nuw/nsw/exact on the original shift, or when A u< BitWidth.
     const APInt *AddC;
     if (match(Op1, m_Add(m_Value(A), m_APInt(AddC))) && AddC->isNegative() &&
         (-*AddC).ult(BitWidth)) {
       unsigned PosOffset = (-*AddC).getZExtValue();
 
-      auto isSuitableForPreShift = [PosOffset, &I, AC]() {
-        switch (I.getOpcode()) {
-        default:
-          return false;
-        case Instruction::Shl:
-          return (I.hasNoSignedWrap() || I.hasNoUnsignedWrap()) &&
-                 AC->eq(AC->lshr(PosOffset).shl(PosOffset));
-        case Instruction::LShr:
-          return I.isExact() && AC->eq(AC->shl(PosOffset).lshr(PosOffset));
-        case Instruction::AShr:
-          return I.isExact() && AC->eq(AC->shl(PosOffset).ashr(PosOffset));
-        }
-      };
-      if (isSuitableForPreShift()) {
+      bool Precondition;
+      bool Condition;
+      switch (I.getOpcode()) {
+      default:
+        llvm_unreachable("Unexpected shift opcode");
+      case Instruction::Shl:
+        Precondition = I.hasNoSignedWrap() || I.hasNoUnsignedWrap();
+        Condition = AC->eq(AC->lshr(PosOffset).shl(PosOffset));
+        break;
+      case Instruction::LShr:
+        Precondition = I.isExact();
+        Condition = AC->eq(AC->shl(PosOffset).lshr(PosOffset));
+        break;
+      case Instruction::AShr:
+        Precondition = I.isExact();
+        Condition = AC->eq(AC->shl(PosOffset).ashr(PosOffset));
+        break;
+      }
+      if (Condition &&
+          (Precondition || computeConstantRange(A, /*ForSigned=*/false,
+                                                SQ.getWithInstruction(&I))
+                               .getUnsignedMax()
+                               .ult(BitWidth))) {
         Constant *NewC = ConstantInt::get(Ty, I.getOpcode() == Instruction::Shl
                                                   ? AC->lshr(PosOffset)
                                                   : AC->shl(PosOffset));
@@ -501,7 +513,7 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
         if (I.getOpcode() == Instruction::Shl) {
           NewShiftOp->setHasNoUnsignedWrap(I.hasNoUnsignedWrap());
         } else {
-          NewShiftOp->setIsExact();
+          NewShiftOp->setIsExact(I.isExact());
         }
         return NewShiftOp;
       }
