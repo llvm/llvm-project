@@ -159,48 +159,6 @@ private:
 };
 } // namespace
 
-/// Attach the AMDGPU atomic metadata markers that the current atomic options
-/// call for. The "no.X" metadata is emitted when the corresponding option is
-/// off, since it asserts the absence of that memory kind. The clang::atomic
-/// attribute is what turns the options on and off.
-static void setAMDGPUAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
-                                    const AtomicExpr *expr) {
-  // TODO: AMDGPUTargetCodeGenInfo::setTargetAtomicMetadata also calls
-  // CGF.AddAMDGPUAvailableVisibleMMRA on every atomic instruction; this is
-  // tied to the AMDGPUAvailableVisible statement attribute, which
-  // CIRGenStmt.cpp's emitAttributedStmt currently rejects via errorNYI.
-  assert(!cir::MissingFeatures::atomicAMDGPUAvailableVisibleMMRA());
-
-  const llvm::Triple &triple = cgf.cgm.getTriple();
-  bool isAMDGCN = triple.isAMDGCN();
-  bool isAMDSPIRV = triple.isSPIRV() && triple.getVendor() == llvm::Triple::AMD;
-  if (!isAMDGCN && !isAMDSPIRV)
-    return;
-
-  // Lowering keeps this only on a flat pointer.
-  mlir::UnitAttr unit = cgf.getBuilder().getUnitAttr();
-  if (isAMDGCN && expr->threadPrivateMemoryAtomicsAreUndefined())
-    op->setAttr(cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName(), unit);
-
-  // Only a read-modify-write instruction carries these; a plain load, store or
-  // cmpxchg does not.
-  if (!mlir::isa<cir::AtomicFetchOp, cir::AtomicXchgOp>(op))
-    return;
-
-  clang::AtomicOptions atomicOpts = cgf.cgm.getAtomicOpts();
-  if (!atomicOpts.getOption(clang::AtomicOptionKind::FineGrainedMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName(), unit);
-  if (!atomicOpts.getOption(clang::AtomicOptionKind::RemoteMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName(), unit);
-  // Denormal flushing only matters for a float add.
-  auto fetchOp = mlir::dyn_cast<cir::AtomicFetchOp>(op);
-  if (fetchOp &&
-      atomicOpts.getOption(clang::AtomicOptionKind::IgnoreDenormalMode) &&
-      fetchOp.getBinop() == cir::AtomicFetchKind::Add &&
-      mlir::isa<cir::SingleType>(fetchOp.getVal().getType()))
-    op->setAttr(cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName(), unit);
-}
-
 // This function emits any expression (scalar, complex, or aggregate)
 // into a temporary alloca.
 static Address emitValToTemp(CIRGenFunction &cgf, Expr *e) {
@@ -546,7 +504,7 @@ static void emitAtomicCmpXchg(CIRGenFunction &cgf, AtomicExpr *e, bool isWeak,
 
   cmpxchg.setIsVolatile(e->isVolatile());
   cmpxchg.setWeak(isWeak);
-  setAMDGPUAtomicMetadata(cgf, cmpxchg, e);
+  cgf.getTargetHooks().setTargetAtomicMetadata(cgf, cmpxchg, e);
 
   mlir::Value failed = builder.createNot(cmpxchg.getSuccess());
   cir::IfOp::create(
@@ -931,6 +889,7 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
         builder, loc, ptr.getPointer(), order,
         builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
         expr->isVolatile());
+    cgf.getTargetHooks().setTargetAtomicMetadata(cgf, op, expr);
     builder.createStore(loc, op, dest);
     return;
   }
@@ -976,7 +935,7 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
   if (fetchFirst && opName == cir::AtomicFetchOp::getOperationName())
     rmwOp->setAttr("fetch_first", builder.getUnitAttr());
 
-  setAMDGPUAtomicMetadata(cgf, rmwOp, expr);
+  cgf.getTargetHooks().setTargetAtomicMetadata(cgf, rmwOp, expr);
 
   mlir::Value result = rmwOp->getResult(0);
 

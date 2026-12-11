@@ -160,6 +160,23 @@ public:
     return builder.createAddrSpaceCast(
         loc, builder.getNullPtr(genericPtrTy, loc), ptrTy);
   }
+
+  void
+  setTargetAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
+                          const AtomicExpr *expr = nullptr) const override {
+    // TODO: AMDGPUTargetCodeGenInfo::setTargetAtomicMetadata also calls
+    // CGF.AddAMDGPUAvailableVisibleMMRA on every atomic instruction; this is
+    // tied to the AMDGPUAvailableVisible statement attribute, which
+    // CIRGenStmt.cpp's emitAttributedStmt currently rejects via errorNYI.
+    assert(!cir::MissingFeatures::atomicAMDGPUAvailableVisibleMMRA());
+
+    // Lowering keeps this only on a flat pointer.
+    if (expr && expr->threadPrivateMemoryAtomicsAreUndefined())
+      op->setAttr(cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName(),
+                  cgf.getBuilder().getUnitAttr());
+
+    setAMDGPUAtomicOptionAttributes(op, cgf.cgm);
+  }
 };
 
 } // namespace
