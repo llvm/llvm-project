@@ -426,7 +426,7 @@ std::optional<ModuleDecl> ModuleMapFileParser::parseModuleDecl(bool TopLevel) {
     Diags.Report(LBraceLoc, diag::note_mmap_lbrace_match);
     HadError = true;
   }
-  return std::move(MDecl);
+  return MDecl;
 }
 
 std::optional<ExternModuleDecl> ModuleMapFileParser::parseExternModuleDecl() {
@@ -458,7 +458,7 @@ std::optional<ExternModuleDecl> ModuleMapFileParser::parseExternModuleDecl() {
   EMD.Path = Tok.getString();
   consumeToken(); // filename
 
-  return std::move(EMD);
+  return EMD;
 }
 
 /// Parse a configuration macro declaration.
@@ -506,7 +506,7 @@ std::optional<ConfigMacrosDecl> ModuleMapFileParser::parseConfigMacrosDecl() {
     CMDecl.Macros.push_back(Tok.getString());
     consumeToken();
   } while (true);
-  return std::move(CMDecl);
+  return CMDecl;
 }
 
 /// Parse a conflict declaration.
@@ -538,7 +538,7 @@ std::optional<ConflictDecl> ModuleMapFileParser::parseConflictDecl() {
   }
   CD.Message = Tok.getString();
   consumeToken();
-  return std::move(CD);
+  return CD;
 }
 
 /// Parse a module export declaration.
@@ -583,7 +583,7 @@ std::optional<ExportDecl> ModuleMapFileParser::parseExportDecl() {
     return std::nullopt;
   } while (true);
 
-  return std::move(ED);
+  return ED;
 }
 
 /// Parse a module export_as declaration.
@@ -605,7 +605,7 @@ std::optional<ExportAsDecl> ModuleMapFileParser::parseExportAsDecl() {
     return std::nullopt;
   if (EAD.Id.size() > 1)
     Diags.Report(EAD.Id[1].second, diag::err_mmap_qualified_export_as);
-  return std::move(EAD);
+  return EAD;
 }
 
 /// Parse a module use declaration.
@@ -618,7 +618,7 @@ std::optional<UseDecl> ModuleMapFileParser::parseUseDecl() {
   UD.Location = consumeToken();
   if (parseModuleId(UD.Id))
     return std::nullopt;
-  return std::move(UD);
+  return UD;
 }
 
 /// Parse a requires declaration.
@@ -665,7 +665,7 @@ std::optional<RequiresDecl> ModuleMapFileParser::parseRequiresDecl() {
     // Consume the comma.
     consumeToken();
   } while (true);
-  return std::move(RD);
+  return RD;
 }
 
 /// Parse a header declaration.
@@ -776,7 +776,7 @@ ModuleMapFileParser::parseHeaderDecl(MMToken::TokenKind LeadingToken,
       HadError = true;
     }
   }
-  return std::move(HD);
+  return HD;
 }
 
 /// Parse an exclude declaration.
@@ -796,7 +796,7 @@ ModuleMapFileParser::parseExcludeDecl(clang::SourceLocation LeadingLoc) {
   ED.Location = LeadingLoc;
   ED.Module = Tok.getString();
   consumeToken();
-  return std::move(ED);
+  return ED;
 }
 
 /// Parse an umbrella directory declaration.
@@ -817,7 +817,7 @@ ModuleMapFileParser::parseUmbrellaDirDecl(clang::SourceLocation UmbrellaLoc) {
 
   UDD.Path = Tok.getString();
   consumeToken();
-  return std::move(UDD);
+  return UDD;
 }
 
 /// Parse a link declaration.
@@ -846,7 +846,7 @@ std::optional<LinkDecl> ModuleMapFileParser::parseLinkDecl() {
 
   LD.Library = Tok.getString();
   consumeToken();
-  return std::move(LD);
+  return LD;
 }
 
 SourceLocation ModuleMapFileParser::consumeToken() {

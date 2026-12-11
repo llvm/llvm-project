@@ -67,3 +67,54 @@ define i32 @load_unaligned_mul(ptr %p) {
   %r = mul i32 %v, %v
   ret i32 %r
 }
+
+; The forwarding works for any load, not just lwl or lwr: no nop between a lw
+; and an lwl into the same register.
+
+define i32 @load_lw_lwl(ptr %p, ptr %q, i32 %x) {
+; EB-LABEL: load_lw_lwl:
+; EB:       # %bb.0:
+; EB-NEXT:    lw $1, 0($4)
+; EB-NEXT:    lwl $1, 0($5)
+; EB-NEXT:    lwr $1, 3($5)
+; EB-NEXT:    jr $ra
+; EB-NEXT:    addu $2, $1, $6
+;
+; EL-LABEL: load_lw_lwl:
+; EL:       # %bb.0:
+; EL-NEXT:    lw $1, 0($4)
+; EL-NEXT:    lwl $1, 3($5)
+; EL-NEXT:    lwr $1, 0($5)
+; EL-NEXT:    jr $ra
+; EL-NEXT:    addu $2, $1, $6
+  %a = load volatile i32, ptr %p, align 4
+  %v = load i32, ptr %q, align 1
+  %r = add i32 %v, %x
+  ret i32 %r
+}
+
+; The base register is not forwarded: a nop is needed when the lwl uses the
+; loaded register as its base.
+
+define i32 @load_lwl_base(ptr %pp) {
+; EB-LABEL: load_lwl_base:
+; EB:       # %bb.0:
+; EB-NEXT:    lw $1, 0($4)
+; EB-NEXT:    nop
+; EB-NEXT:    lwl $2, 0($1)
+; EB-NEXT:    lwr $2, 3($1)
+; EB-NEXT:    jr $ra
+; EB-NEXT:    nop
+;
+; EL-LABEL: load_lwl_base:
+; EL:       # %bb.0:
+; EL-NEXT:    lw $1, 0($4)
+; EL-NEXT:    nop
+; EL-NEXT:    lwl $2, 3($1)
+; EL-NEXT:    lwr $2, 0($1)
+; EL-NEXT:    jr $ra
+; EL-NEXT:    nop
+  %p = load ptr, ptr %pp, align 4
+  %v = load i32, ptr %p, align 1
+  ret i32 %v
+}

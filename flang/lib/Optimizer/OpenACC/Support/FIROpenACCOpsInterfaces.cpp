@@ -24,6 +24,7 @@
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/ADT/TypeSwitch.h"
 
 namespace fir::acc {
 
@@ -157,23 +158,118 @@ AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>::getViewSource(
   return mlir::cast<mlir::acc::UnwrapPrivateOp>(op).getViewSource();
 }
 
+static fir::StoredSource valueOf(mlir::OpOperand &operand) {
+  return {fir::StoredSourceKind::Operand, &operand, {}};
+}
+
+static fir::StoredSource contentsOf(mlir::OpOperand &operand) {
+  return {fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+          &operand,
+          {}};
+}
+
+// The data of the variable at operand, which is one dereference of an address,
+// e.g. a memref, or of a descriptor. The data of a descriptor in memory is two
+// dereferences of its address.
+static fir::StoredSource dataOf(mlir::OpOperand &operand) {
+  if (fir::isBoxAddress(operand.get().getType()))
+    return {};
+  return contentsOf(operand);
+}
+
 void ReductionCombineStoreModel::getStoredValues(
     mlir::Operation *op,
     llvm::SmallVectorImpl<fir::StoredValue> &stored) const {
   auto combine = mlir::cast<mlir::acc::ReductionCombineOp>(op);
   mlir::OpOperand &dest = combine.getDestMemrefMutable();
-  for (mlir::OpOperand *operand : {&combine.getSrcMemrefMutable(), &dest}) {
-    // The variable is one dereference of an address, e.g. a memref, or of a
-    // descriptor. The data of a descriptor in memory is two dereferences of
-    // its address.
-    fir::StoredSource source;
-    if (!fir::isBoxAddress(operand->get().getType())) {
-      source.kind =
-          fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
-      source.operand = operand;
-    }
-    stored.push_back({source, {fir::StoreLocation{&dest}}});
+  for (mlir::OpOperand *operand : {&combine.getSrcMemrefMutable(), &dest})
+    stored.push_back({dataOf(*operand), {fir::StoreLocation{&dest}}});
+}
+
+// A construct performs the mappings that the acc.map_info operations among its
+// operands describe: the device copy may receive the data of the variable, and
+// the variable may receive the data of the device copy. As for a data entry
+// operation, a mapping stores no address, even at an attach point. The
+// operations in its region do the other stores.
+static void
+getMappingStoredValues(mlir::Operation *construct,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  for (mlir::OpOperand &operand : construct->getOpOperands()) {
+    if (!operand.get().getDefiningOp<mlir::acc::MapInfoOp>())
+      continue;
+    stored.push_back({dataOf(operand), {fir::StoreLocation{}}});
+    stored.push_back({{}, {fir::StoreLocation{&operand}}});
   }
+}
+
+void detail::getAccStoredValues(
+    mlir::Operation *op, llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  llvm::TypeSwitch<mlir::Operation *>(op)
+      .Case<ACC_DATA_ENTRY_OPS>([&](auto entry) {
+        // The device or private copy that the operation returns, which no
+        // operand names, may receive the data of the variable, the device
+        // address of the target of a pointer, or an initial value. The
+        // runtime also keeps the host address of the variable, but only to
+        // find the device copy: the program can get the address back only
+        // from a call to acc_hostptr. So the operation does not store it. It
+        // does not store it at an attach point either: the device copy of the
+        // pointer there receives the device address of the variable, and the
+        // program reaches that copy only through the pointer on the host,
+        // which already holds the host address. acc.cache declares no memory
+        // effect, so it stores nothing.
+        mlir::OpOperand &var = entry.getVarMutable();
+        if (mlir::isa<mlir::acc::CopyinOp, mlir::acc::FirstprivateOp,
+                      mlir::acc::FirstprivateMapInitialOp,
+                      mlir::acc::UpdateDeviceOp>(op))
+          stored.push_back({dataOf(var), {fir::StoreLocation{}}});
+        else if (mlir::isa<mlir::acc::AttachOp>(op))
+          stored.push_back({contentsOf(var), {fir::StoreLocation{}}});
+        else if (mlir::isa<mlir::acc::CreateOp, mlir::acc::PrivateOp,
+                           mlir::acc::ReductionOp,
+                           mlir::acc::DeclareDeviceResidentOp>(op))
+          stored.push_back({{}, {fir::StoreLocation{}}});
+      })
+      .Case<mlir::acc::CopyoutOp, mlir::acc::UpdateHostOp>([&](auto exit) {
+        stored.push_back({dataOf(exit.getAccVarMutable()),
+                          {fir::StoreLocation{&exit.getVarMutable()}}});
+      })
+      .Case([&](mlir::acc::DetachOp) {
+        // The runtime sets the device copy of the pointer to the value of the
+        // pointer on the host. The memory effects of the operation attribute
+        // that store to the state of the runtime, not to accVar.
+        stored.push_back({{}, {fir::StoreLocation{}}});
+      })
+      .Case<ACC_COMPUTE_AND_DATA_CONSTRUCT_OPS, mlir::acc::KernelEnvironmentOp>(
+          [&](mlir::Operation *construct) {
+            getMappingStoredValues(construct, stored);
+          })
+      .Case<mlir::acc::DeleteOp, mlir::acc::LoopOp, mlir::acc::ComputeRegionOp,
+            mlir::acc::MapInfoOp>([](auto) {})
+      .Case([&](mlir::acc::AtomicReadOp read) {
+        stored.push_back({contentsOf(read.getXMutable()),
+                          {fir::StoreLocation{&read.getVMutable()}}});
+      })
+      .Case([&](mlir::acc::AtomicWriteOp write) {
+        stored.push_back({valueOf(write.getExprMutable()),
+                          {fir::StoreLocation{&write.getXMutable()}}});
+      })
+      .Case([&](mlir::acc::AtomicUpdateOp update) {
+        // The region computes the new value from the old one.
+        stored.push_back({{}, {fir::StoreLocation{&update.getXMutable()}}});
+      })
+      .Case([&](mlir::acc::ReductionAccumulateOp accumulate) {
+        mlir::OpOperand &memref = accumulate.getMemrefMutable();
+        stored.push_back({valueOf(accumulate.getValueMutable()),
+                          {fir::StoreLocation{&memref}}});
+        stored.push_back({dataOf(memref), {fir::StoreLocation{&memref}}});
+      })
+      .Case([&](mlir::acc::ReductionAccumulateArrayOp accumulate) {
+        mlir::OpOperand &memref = accumulate.getMemrefMutable();
+        stored.push_back({dataOf(memref), {fir::StoreLocation{&memref}}});
+      })
+      .Default([](mlir::Operation *) {
+        llvm_unreachable("OpenACC operation without a store model");
+      });
 }
 
 template <>

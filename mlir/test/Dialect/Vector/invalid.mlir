@@ -1363,6 +1363,30 @@ func.func @multi_reduce_duplicate_dim(%arg0: vector<4x16xf32>, %acc: vector<4xf3
 
 // -----
 
+func.func @multi_reduce_fp_kind_on_index(%arg0: vector<1xindex>, %acc: index) -> index {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'index' for kind 'minnumf'}}
+  %0 = vector.multi_reduction <minnumf>, %arg0, %acc [0] : vector<1xindex> to index
+  return %0 : index
+}
+
+// -----
+
+func.func @multi_reduce_fp_kind_on_integer(%arg0: vector<4x16xi32>, %acc: vector<4xi32>) -> vector<4xi32> {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'i32' for kind 'maximumf'}}
+  %0 = vector.multi_reduction <maximumf>, %arg0, %acc [1] : vector<4x16xi32> to vector<4xi32>
+  return %0 : vector<4xi32>
+}
+
+// -----
+
+func.func @multi_reduce_integer_kind_on_float(%arg0: vector<4x16xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'f32' for kind 'and'}}
+  %0 = vector.multi_reduction <and>, %arg0, %acc [1] : vector<4x16xf32> to vector<4xf32>
+  return %0 : vector<4xf32>
+}
+
+// -----
+
 func.func @transpose_rank_mismatch_0d(%arg0: vector<f32>) {
   // expected-error@+1 {{'vector.transpose' op vector result rank mismatch: 1}}
   %0 = vector.transpose %arg0, [] : vector<f32> to vector<100xf32>

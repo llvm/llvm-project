@@ -192,6 +192,7 @@ void BranchFolder::RemoveDeadBlock(MachineBasicBlock *MBB) {
     MLI->removeBlock(MBB);
   MF->erase(MBB);
   EHScopeMembership.erase(MBB);
+  TailMergeBlockGroups.erase(MBB);
 }
 
 bool BranchFolder::OptimizeFunction(MachineFunction &MF,
@@ -739,13 +740,13 @@ unsigned BranchFolder::ComputeSameTails(unsigned CurHash,
   for (MPIterator CurMPIter = std::prev(MergePotentials.end()),
                   B = MergePotentials.begin();
        CurMPIter != B && CurMPIter->getHash() == CurHash; --CurMPIter) {
+    unsigned Group = TailMergeBlockGroups.lookup(CurMPIter->getBlock());
     for (MPIterator I = std::prev(CurMPIter); I->getHash() == CurHash; --I) {
       unsigned CommonTailLen;
-      if (ProfitableToMerge(CurMPIter->getBlock(), I->getBlock(),
-                            MinCommonTailLength,
-                            CommonTailLen, TrialBBI1, TrialBBI2,
-                            SuccBB, PredBB,
-                            EHScopeMembership,
+      if (Group == TailMergeBlockGroups.lookup(I->getBlock()) &&
+          ProfitableToMerge(CurMPIter->getBlock(), I->getBlock(),
+                            MinCommonTailLength, CommonTailLen, TrialBBI1,
+                            TrialBBI2, SuccBB, PredBB, EHScopeMembership,
                             AfterBlockPlacement, MBBFreqInfo, PSI)) {
         if (CommonTailLen > maxCommonTailLength) {
           SameTails.clear();
@@ -824,6 +825,8 @@ bool BranchFolder::CreateCommonTailOnlyBlock(MachineBasicBlock *&PredBB,
     return false;
   }
 
+  if (unsigned Group = TailMergeBlockGroups.lookup(MBB))
+    TailMergeBlockGroups[newMBB] = Group;
   SameTails[commonTailIndex].setBlock(newMBB);
   SameTails[commonTailIndex].setTailStartPos(newMBB->begin());
 
@@ -1092,6 +1095,9 @@ bool BranchFolder::TailMergeBlocks(MachineFunction &MF) {
   bool MadeChange = false;
   if (!EnableTailMerge)
     return MadeChange;
+
+  TailMergeBlockGroups.clear();
+  TII->getTailMergeBlockGroups(MF, TailMergeBlockGroups);
 
   // First find blocks with no successors.
   // Block placement may create new tail merging opportunities for these blocks.

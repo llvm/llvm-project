@@ -27,10 +27,10 @@ class LLVM_LIBRARY_VISIBILITY SparcTargetInfo : public TargetInfo {
 
 protected:
   // Features of the CPU and target features, as defined by the backend.
+  bool IsV8 = false;
   bool IsV9 = false;
   bool IsLeon = false;
   bool HasLeonCASA = false;
-  bool SoftMulDiv = false;
   std::string CPU;
 
 public:
@@ -145,6 +145,9 @@ public:
     // lock-free is decided in setMaxAtomicWidth.
     MaxAtomicPromoteWidth = 64;
   }
+
+  void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+              const TargetInfo *Aux) override;
 
   bool handleTargetFeatures(std::vector<std::string> &Features,
                             DiagnosticsEngine &Diags) override {
