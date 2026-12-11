@@ -41,7 +41,7 @@ __int128 varargs_int128(int count, ...) {
 // CIR:   %[[VA_ARG_V:.+]] = cir.load align(16) %[[VA_ARG_B]] : !cir.ptr<!s128i>, !s128i
 
 // LLVM-LABEL: define dso_local i128 @varargs_int128(i32 noundef %{{.*}}, ...)
-// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVMCIR: %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 4
 // OGCG:    %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 16
 // LLVM:   %[[FITS_GP:.+]] = icmp ule i32 %[[GP_OFFSET]], 32

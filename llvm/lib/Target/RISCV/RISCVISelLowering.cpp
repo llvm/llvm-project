@@ -48,6 +48,7 @@
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include <numeric>
 #include <optional>
 
 using namespace llvm;
@@ -516,6 +517,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                          {MVT::v2i16, MVT::v4i8}, Custom);
       setOperationAction(ISD::INTRINSIC_WO_CHAIN, {MVT::v2i16, MVT::v4i8},
                          Custom);
+      setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v2i16, MVT::v4i8},
+                         Custom);
     } else {
       VTs = P32VecVTs;
     }
@@ -626,6 +629,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                          Legal);
       setOperationAction({ISD::SELECT, ISD::VSELECT}, {MVT::v4i16, MVT::v8i8},
                          Custom);
+      setOperationAction(ISD::VSELECT, MVT::v2i32, Custom);
       setOperationAction({ISD::MUL, ISD::MULHS, ISD::MULHU},
                          {MVT::v4i16, MVT::v8i8}, Custom);
       setOperationAction(ISD::MUL, P32VecVTs, Custom);
@@ -684,10 +688,10 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(FPRndMode, MVT::f16,
                          Subtarget.hasStdExtZfa() ? Legal : Custom);
       setOperationAction(ISD::IS_FPCLASS, MVT::f16, Custom);
-      setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f16,
-                         Subtarget.hasStdExtZfa() ? Legal : Custom);
-      if (Subtarget.hasStdExtZfa())
+      if (Subtarget.hasStdExtZfa()) {
         setOperationAction(ISD::ConstantFP, MVT::f16, Custom);
+        setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f16, Legal);
+      }
     } else {
       setOperationAction(ZfhminZfbfminPromoteOps, MVT::f16, Promote);
       setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f16, Promote);
@@ -771,8 +775,6 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::ConstantFP, MVT::f32, Custom);
       setOperationAction(ISD::FNEARBYINT, MVT::f32, Legal);
       setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f32, Legal);
-    } else {
-      setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f32, Custom);
     }
   }
 
@@ -798,11 +800,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(FPRndMode, MVT::f64, Legal);
       setOperationAction(ISD::FNEARBYINT, MVT::f64, Legal);
       setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f64, Legal);
-    } else {
-      if (Subtarget.is64Bit())
-        setOperationAction(FPRndMode, MVT::f64, Custom);
-
-      setOperationAction({ISD::FMAXIMUM, ISD::FMINIMUM}, MVT::f64, Custom);
+    } else if (Subtarget.is64Bit()) {
+      setOperationAction(FPRndMode, MVT::f64, Custom);
     }
 
     setOperationAction(ISD::STRICT_FP_ROUND, MVT::f32, Legal);
@@ -1033,7 +1032,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
           {2, 3, 4, 5, 6, 7, 8}, VT, Custom);
 
-      setOperationAction(ISD::VECTOR_REVERSE, VT, Custom);
+      setOperationAction({ISD::VECTOR_REVERSE, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                         Custom);
 
       setOperationAction(ISD::EXPERIMENTAL_VP_SPLICE, VT, Custom);
       setOperationAction(ISD::EXPERIMENTAL_VP_REVERSE, VT, Custom);
@@ -1179,7 +1179,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         }
       }
 
-      setOperationAction(ISD::VECTOR_COMPRESS, VT, Custom);
+      setOperationAction({ISD::VECTOR_COMPRESS, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                         Custom);
       setOperationAction({ISD::MASKED_UDIV, ISD::MASKED_SDIV, ISD::MASKED_UREM,
                           ISD::MASKED_SREM},
                          VT, Legal);
@@ -1342,7 +1343,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                           ISD::STRICT_FROUNDEVEN, ISD::STRICT_FNEARBYINT},
                          VT, Custom);
 
-      setOperationAction(ISD::VECTOR_COMPRESS, VT, Custom);
+      setOperationAction({ISD::VECTOR_COMPRESS, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                         Custom);
     };
 
     // Sets common extload/truncstore actions on RVV floating-point vector
@@ -1369,7 +1371,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::INSERT_VECTOR_ELT, ISD::CONCAT_VECTORS,
                           ISD::INSERT_SUBVECTOR, ISD::EXTRACT_SUBVECTOR,
                           ISD::VECTOR_REVERSE, ISD::VECTOR_SPLICE_LEFT,
-                          ISD::VECTOR_SPLICE_RIGHT, ISD::VECTOR_COMPRESS},
+                          ISD::VECTOR_SPLICE_RIGHT, ISD::VECTOR_COMPRESS,
+                          ISD::VECTOR_SHUFFLE_VAR},
                          VT, Custom);
       setVectorInterleaveAction(
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
@@ -1425,7 +1428,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                           ISD::CONCAT_VECTORS, ISD::INSERT_SUBVECTOR,
                           ISD::EXTRACT_SUBVECTOR, ISD::VECTOR_REVERSE,
                           ISD::VECTOR_SPLICE_LEFT, ISD::VECTOR_SPLICE_RIGHT,
-                          ISD::VECTOR_COMPRESS},
+                          ISD::VECTOR_COMPRESS, ISD::VECTOR_SHUFFLE_VAR},
                          VT, Custom);
       setVectorInterleaveAction(
           {ISD::VECTOR_INTERLEAVE, ISD::VECTOR_DEINTERLEAVE},
@@ -1480,6 +1483,13 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         if (!isTypeLegal(VT))
           continue;
         SetCommonPromoteToF32Actions(VT);
+      }
+    } else if (Subtarget.hasVendorXAndesVPackFPH()) {
+      for (MVT VT : F16VecVTs) {
+        if (!isTypeLegal(VT))
+          continue;
+        // FIXME: More operations should be supported.
+        setOperationAction(ISD::CONCAT_VECTORS, VT, Custom);
       }
     }
 
@@ -1596,7 +1606,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         setOperationAction({ISD::FP_TO_SINT_SAT, ISD::FP_TO_UINT_SAT}, VT,
                            Custom);
 
-        setOperationAction(ISD::VECTOR_SHUFFLE, VT, Custom);
+        setOperationAction({ISD::VECTOR_SHUFFLE, ISD::VECTOR_SHUFFLE_VAR}, VT,
+                           Custom);
 
         // Operations below are different for between masks and other vectors.
         if (VT.getVectorElementType() == MVT::i1) {
@@ -1732,7 +1743,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         setOperationAction({ISD::INSERT_VECTOR_ELT, ISD::EXTRACT_VECTOR_ELT,
                             ISD::CONCAT_VECTORS, ISD::INSERT_SUBVECTOR,
                             ISD::EXTRACT_SUBVECTOR, ISD::VECTOR_REVERSE,
-                            ISD::VECTOR_SHUFFLE, ISD::VECTOR_COMPRESS},
+                            ISD::VECTOR_SHUFFLE, ISD::VECTOR_SHUFFLE_VAR,
+                            ISD::VECTOR_COMPRESS},
                            VT, Custom);
         setOperationAction(ISD::EXPERIMENTAL_VP_SPLICE, VT, Custom);
         setOperationAction(ISD::EXPERIMENTAL_VP_REVERSE, VT, Custom);
@@ -3994,6 +4006,25 @@ lowerVectorStrictFTRUNC_FCEIL_FFLOOR_FROUND(SDValue Op, SelectionDAG &DAG,
   return DAG.getMergeValues({Truncated, Chain}, DL);
 }
 
+static RTLIB::Libcall getRoundingLibcall(unsigned Opc, MVT VT) {
+  switch (Opc) {
+  case ISD::FTRUNC:
+    return RTLIB::getTRUNC(VT);
+  case ISD::FFLOOR:
+    return RTLIB::getFLOOR(VT);
+  case ISD::FCEIL:
+    return RTLIB::getCEIL(VT);
+  case ISD::FRINT:
+    return RTLIB::getRINT(VT);
+  case ISD::FROUND:
+    return RTLIB::getROUND(VT);
+  case ISD::FROUNDEVEN:
+    return RTLIB::getROUNDEVEN(VT);
+  default:
+    return RTLIB::UNKNOWN_LIBCALL;
+  }
+}
+
 static SDValue
 lowerFTRUNC_FCEIL_FFLOOR_FROUND(SDValue Op, SelectionDAG &DAG,
                                 const RISCVSubtarget &Subtarget) {
@@ -4001,8 +4032,14 @@ lowerFTRUNC_FCEIL_FFLOOR_FROUND(SDValue Op, SelectionDAG &DAG,
   if (VT.isVector())
     return lowerVectorFTRUNC_FCEIL_FFLOOR_FROUND(Op, DAG, Subtarget);
 
-  if (DAG.shouldOptForSize())
-    return SDValue();
+  // Only fall back to libcall expansion for size optimization if a libcall is
+  // actually available (e.g. f16 has no standard math libcalls).
+  if (DAG.shouldOptForSize()) {
+    RTLIB::Libcall LC = getRoundingLibcall(Op.getOpcode(), VT);
+    if (LC != RTLIB::UNKNOWN_LIBCALL &&
+        DAG.getLibcalls().getLibcallImpl(LC) != RTLIB::Unsupported)
+      return SDValue();
+  }
 
   SDLoc DL(Op);
   SDValue Src = Op.getOperand(0);
@@ -6644,24 +6681,6 @@ static SDValue lowerVECTOR_SHUFFLEAsPSlide1(ShuffleVectorSDNode *SVN,
                      DAG.getBitcast(HalfVT, NewHi));
 }
 
-// Match the packed zero-extend shuffle mask <0, N, 2, N+2, ...>: even result
-// lanes keep operand 0's even lanes and odd result lanes come from operand 1.
-// The odd lanes may select any element of operand 1, which is looser than a
-// strict pair-even mask; DAGCombiner::XformToShuffleWithZero forms exactly this
-// from a packed zero-extend `and`, leaving each zeroed lane at its own
-// position, and lowerVECTOR_SHUFFLEAsPPair then forms the PPAIRE. Undef lanes
-// always match.
-static bool isPackedZExtShuffleMask(ArrayRef<int> Mask) {
-  unsigned NumElts = Mask.size();
-  if (NumElts % 2 != 0)
-    return false;
-  for (unsigned I = 0; I != NumElts / 2; ++I)
-    if ((Mask[2 * I] >= 0 && Mask[2 * I] != (int)(2 * I)) ||
-        (Mask[2 * I + 1] >= 0 && Mask[2 * I + 1] < (int)NumElts))
-      return false;
-  return true;
-}
-
 // Match a legalized deinterleave shuffle on two RV32 vector halves and lower
 // it to an RV32 P narrowing shift on the concatenated source.
 static SDValue
@@ -7465,6 +7484,84 @@ SDValue RISCVTargetLowering::lowerVECTOR_SHUFFLE(SDValue Op,
   return DAG.getNode(ISD::VSELECT, DL, VT, SelectMask, V2, V1);
 }
 
+SDValue RISCVTargetLowering::lowerVECTOR_SHUFFLE_VAR(SDValue Op,
+                                                     SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  SDValue V = Op.getOperand(0);
+  SDValue Mask = Op.getOperand(1);
+  MVT VT = Op.getSimpleValueType();
+
+  if (VT.getVectorElementType() == MVT::i1) {
+    MVT WideVT = VT.changeVectorElementType(MVT::i8);
+    SDValue Ext = DAG.getNode(ISD::ZERO_EXTEND, DL, WideVT, V);
+    SDValue Shuf = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, WideVT, Ext, Mask);
+    return DAG.getSetCC(DL, VT, Shuf, DAG.getConstant(0, DL, WideVT),
+                        ISD::SETNE);
+  }
+
+  MVT ContainerVT = VT;
+  if (VT.isFixedLengthVector())
+    ContainerVT = getContainerForFixedLengthVector(VT);
+  unsigned MaxVLMAX = VT.isFixedLengthVector()
+                          ? VT.getVectorNumElements()
+                          : computeVLMAXBounds(ContainerVT, Subtarget).second;
+
+  // At SEW=8, vrgather.vv can only index elements 0-255, so a mask that can
+  // exceed that needs vrgatherei16.vv.
+  unsigned GatherOpc = RISCVISD::VRGATHER_VV_VL;
+  MVT IndexVT = VT.changeVectorElementTypeToInteger();
+  if (VT.getScalarSizeInBits() == 8 && MaxVLMAX > 256 &&
+      Mask.getScalarValueSizeInBits() > 8) {
+    GatherOpc = RISCVISD::VRGATHEREI16_VV_VL;
+    IndexVT = IndexVT.changeVectorElementType(MVT::i16);
+    assert(isTypeLegal(IndexVT) && "Mask type should be legal");
+  }
+
+  // Clamping not needed since out of range lanes are poison.
+  SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IndexVT);
+
+  if (VT.isFixedLengthVector()) {
+    V = convertToScalableVector(ContainerVT, V, DAG, Subtarget);
+    Idx = convertToScalableVector(getContainerForFixedLengthVector(IndexVT),
+                                  Idx, DAG, Subtarget);
+  }
+  auto [TrueMask, VL] = getDefaultVLOps(VT, ContainerVT, DL, DAG, Subtarget);
+  SDValue Res = DAG.getNode(GatherOpc, DL, ContainerVT, V, Idx,
+                            DAG.getPOISON(ContainerVT), TrueMask, VL);
+  if (VT.isFixedLengthVector())
+    Res = convertFromScalableVector(VT, Res, DAG, Subtarget);
+  return Res;
+}
+
+// Match shuffle masks that can be lowered to a P extension packed pair.
+static bool isPackedPairShuffleMask(ArrayRef<int> Mask) {
+  unsigned NumElts = Mask.size();
+  if (NumElts % 2 != 0)
+    return false;
+
+  // Tracks the source number in bit 1 and the polarity in bit 0. -1 means we
+  // don't know anything yet.
+  int Src[2] = {-1, -1};
+  for (unsigned I = 0; I < NumElts; ++I) {
+    if (Mask[I] < 0)
+      continue;
+
+    // Each element must belong to the correct pair.
+    unsigned Local = unsigned(Mask[I]) % NumElts;
+    if (Local / 2 != I / 2)
+      return false;
+
+    unsigned Index = I % 2;
+    // Combine the source number and the polarity into a single value.
+    int Source = (unsigned(Mask[I]) / NumElts) * 2 + Local % 2;
+    if (Src[Index] >= 0 && Src[Index] != Source)
+      return false;
+    Src[Index] = Source;
+  }
+
+  return Src[0] >= 0 && Src[1] >= 0;
+}
+
 bool RISCVTargetLowering::isVectorClearMaskLegal(ArrayRef<int> M,
                                                  EVT VT) const {
   // Enable DAGCombiner::XformToShuffleWithZero to rewrite a packed zero-extend
@@ -7475,10 +7572,8 @@ bool RISCVTargetLowering::isVectorClearMaskLegal(ArrayRef<int> M,
   if (!Subtarget.hasStdExtP() || !VT.isSimple())
     return false;
   MVT SVT = VT.getSimpleVT();
-  SmallVector<int> CommutedMask(M);
-  ShuffleVectorSDNode::commuteMask(CommutedMask);
   return (SVT == MVT::v4i8 || SVT == MVT::v8i8 || SVT == MVT::v4i16) &&
-         (isPackedZExtShuffleMask(M) || isPackedZExtShuffleMask(CommutedMask));
+         isPackedPairShuffleMask(M);
 }
 
 bool RISCVTargetLowering::isShuffleMaskLegal(ArrayRef<int> M, EVT VT) const {
@@ -7991,30 +8086,7 @@ static SDValue lowerFMAXIMUM_FMINIMUM(SDValue Op, SelectionDAG &DAG,
   SDValue X = Op.getOperand(0);
   SDValue Y = Op.getOperand(1);
 
-  if (!VT.isVector()) {
-    MVT XLenVT = Subtarget.getXLenVT();
-
-    // If X is a nan, replace Y with X. If Y is a nan, replace X with Y. This
-    // ensures that when one input is a nan, the other will also be a nan
-    // allowing the nan to propagate. If both inputs are nan, this will swap the
-    // inputs which is harmless.
-
-    SDValue NewY = Y;
-    if (!Op->getFlags().hasNoNaNs() && !DAG.isKnownNeverNaN(X)) {
-      SDValue XIsNonNan = DAG.getSetCC(DL, XLenVT, X, X, ISD::SETOEQ);
-      NewY = DAG.getSelect(DL, VT, XIsNonNan, Y, X);
-    }
-
-    SDValue NewX = X;
-    if (!Op->getFlags().hasNoNaNs() && !DAG.isKnownNeverNaN(Y)) {
-      SDValue YIsNonNan = DAG.getSetCC(DL, XLenVT, Y, Y, ISD::SETOEQ);
-      NewX = DAG.getSelect(DL, VT, YIsNonNan, X, Y);
-    }
-
-    unsigned Opc =
-        Op.getOpcode() == ISD::FMAXIMUM ? RISCVISD::FMAX : RISCVISD::FMIN;
-    return DAG.getNode(Opc, DL, VT, NewX, NewY);
-  }
+  assert(VT.isVector() && "Unexpected scalar type");
 
   // Check no NaNs before converting to fixed vector scalable.
   bool XIsNeverNan = Op->getFlags().hasNoNaNs() || DAG.isKnownNeverNaN(X);
@@ -9124,6 +9196,8 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
   }
   case ISD::VECTOR_SHUFFLE:
     return lowerVECTOR_SHUFFLE(Op, DAG);
+  case ISD::VECTOR_SHUFFLE_VAR:
+    return lowerVECTOR_SHUFFLE_VAR(Op, DAG);
   case ISD::CONCAT_VECTORS: {
     // Split CONCAT_VECTORS into a series of INSERT_SUBVECTOR nodes. This is
     // better than going through the stack, as the default expansion does.
@@ -9557,6 +9631,26 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
     return lowerToScalableOp(Op, DAG);
   case ISD::VSELECT: {
     EVT VT = Op.getValueType();
+    // Lower v2i32 VSELECT on RV32 with P extension to (T & M) | (F & ~M) on
+    // each i32 element. The mask elements are all ones or all zeros.
+    if (Subtarget.hasStdExtP() && !Subtarget.is64Bit() && VT == MVT::v2i32) {
+      SDLoc DL(Op);
+      SDValue Elts[2];
+      for (unsigned I = 0; I != 2; ++I) {
+        SDValue Idx = DAG.getVectorIdxConstant(I, DL);
+        SDValue M = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i32,
+                                Op.getOperand(0), Idx);
+        SDValue T = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i32,
+                                Op.getOperand(1), Idx);
+        SDValue F = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::i32,
+                                Op.getOperand(2), Idx);
+        SDValue NotM = DAG.getNOT(DL, M, MVT::i32);
+        Elts[I] = DAG.getNode(ISD::OR, DL, MVT::i32,
+                              DAG.getNode(ISD::AND, DL, MVT::i32, T, M),
+                              DAG.getNode(ISD::AND, DL, MVT::i32, F, NotM));
+      }
+      return DAG.getBuildVector(VT, DL, {Elts[0], Elts[1]});
+    }
     // Split 64-bit vector VSELECT on RV32 with P extension for v4i16 and v8i8
     if (Subtarget.hasStdExtP() && !Subtarget.is64Bit() &&
         (VT == MVT::v4i16 || VT == MVT::v8i8)) {
@@ -9637,10 +9731,10 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
       SDLoc DL(Op);
       SDValue LHS = Op.getOperand(0);
       SDValue RHS = Op.getOperand(1);
-      unsigned LoOpc = Opc == ISD::MULHU ? RISCVISD::PMULU_HALVES_00
-                                         : RISCVISD::PMUL_HALVES_00;
-      unsigned HiOpc = Opc == ISD::MULHU ? RISCVISD::PMULU_HALVES_11
-                                         : RISCVISD::PMUL_HALVES_11;
+      unsigned LoOpc = Opc == ISD::MULHU ? RISCVISD::MULU_HALVES_00
+                                         : RISCVISD::MUL_HALVES_00;
+      unsigned HiOpc = Opc == ISD::MULHU ? RISCVISD::MULU_HALVES_11
+                                         : RISCVISD::MUL_HALVES_11;
       MVT WideVT = VT == MVT::v8i8 ? MVT::v4i16 : MVT::v2i32;
       SDValue Lo = DAG.getNode(LoOpc, DL, WideVT, LHS, RHS);
       SDValue Hi = DAG.getNode(HiOpc, DL, WideVT, LHS, RHS);
@@ -9667,8 +9761,13 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
         SDValue ShAmtVec = Op.getOperand(1);
         SDValue SplatVal = DAG.getSplatValue(ShAmtVec, /*LegalTypes=*/true);
 
-        if (!SplatVal)
+        if (!SplatVal) {
+          // Unroll non-splat v2i32 SSHLSAT on RV32 to scalar SSHLSAT (ssha).
+          if (Op.getOpcode() == ISD::SSHLSAT && !Subtarget.is64Bit() &&
+              Op.getValueType() == MVT::v2i32)
+            return DAG.UnrollVectorOp(Op.getNode());
           return SDValue();
+        }
 
         unsigned Opc;
         switch (Op.getOpcode()) {
@@ -12889,61 +12988,36 @@ static SDValue lowerRV32HorizontalMul64(unsigned IntNo, SDValue Rs1,
   return DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i64, Res, Res.getValue(1));
 }
 
-/// Return the packed multiply-halves node for a multiply-parts intrinsic. The
-/// scalar spelling maps to the same node; its product is the first element.
+/// Return the multiply-halves node for a packed or scalar multiply-parts
+/// intrinsic. The scalar spelling maps to the same node as its packed form.
 static unsigned getRVPMulHalvesOpcode(unsigned IntNo) {
   switch (IntNo) {
   default:
     llvm_unreachable("Unexpected RISC-V multiply-parts intrinsic");
   case Intrinsic::riscv_pmul_00:
   case Intrinsic::riscv_mul_00:
-    return RISCVISD::PMUL_HALVES_00;
+    return RISCVISD::MUL_HALVES_00;
   case Intrinsic::riscv_pmul_01:
   case Intrinsic::riscv_mul_01:
-    return RISCVISD::PMUL_HALVES_01;
+    return RISCVISD::MUL_HALVES_01;
   case Intrinsic::riscv_pmul_11:
   case Intrinsic::riscv_mul_11:
-    return RISCVISD::PMUL_HALVES_11;
+    return RISCVISD::MUL_HALVES_11;
   case Intrinsic::riscv_pmulu_00:
   case Intrinsic::riscv_mulu_00:
-    return RISCVISD::PMULU_HALVES_00;
+    return RISCVISD::MULU_HALVES_00;
   case Intrinsic::riscv_pmulu_01:
   case Intrinsic::riscv_mulu_01:
-    return RISCVISD::PMULU_HALVES_01;
+    return RISCVISD::MULU_HALVES_01;
   case Intrinsic::riscv_pmulu_11:
   case Intrinsic::riscv_mulu_11:
-    return RISCVISD::PMULU_HALVES_11;
+    return RISCVISD::MULU_HALVES_11;
   case Intrinsic::riscv_pmulsu_00:
   case Intrinsic::riscv_mulsu_00:
-    return RISCVISD::PMULSU_HALVES_00;
+    return RISCVISD::MULSU_HALVES_00;
   case Intrinsic::riscv_pmulsu_11:
   case Intrinsic::riscv_mulsu_11:
-    return RISCVISD::PMULSU_HALVES_11;
-  }
-}
-
-/// Return the scalar multiply-parts intrinsic computing the first product of
-/// packed intrinsic \p IntNo.
-static Intrinsic::ID getRVPScalarMulPartsIntrinsic(unsigned IntNo) {
-  switch (IntNo) {
-  default:
-    llvm_unreachable("Unexpected RISC-V packed multiply-parts intrinsic");
-  case Intrinsic::riscv_pmul_00:
-    return Intrinsic::riscv_mul_00;
-  case Intrinsic::riscv_pmul_01:
-    return Intrinsic::riscv_mul_01;
-  case Intrinsic::riscv_pmul_11:
-    return Intrinsic::riscv_mul_11;
-  case Intrinsic::riscv_pmulu_00:
-    return Intrinsic::riscv_mulu_00;
-  case Intrinsic::riscv_pmulu_01:
-    return Intrinsic::riscv_mulu_01;
-  case Intrinsic::riscv_pmulu_11:
-    return Intrinsic::riscv_mulu_11;
-  case Intrinsic::riscv_pmulsu_00:
-    return Intrinsic::riscv_mulsu_00;
-  case Intrinsic::riscv_pmulsu_11:
-    return Intrinsic::riscv_mulsu_11;
+    return RISCVISD::MULSU_HALVES_11;
   }
 }
 
@@ -12998,28 +13072,28 @@ static unsigned getRVPMulAccHalvesOpcode(unsigned IntNo) {
     llvm_unreachable("Unexpected RISC-V multiply-parts accumulate intrinsic");
   case Intrinsic::riscv_pmacc_00:
   case Intrinsic::riscv_macc_00:
-    return RISCVISD::PMACC_HALVES_00;
+    return RISCVISD::MACC_HALVES_00;
   case Intrinsic::riscv_pmacc_01:
   case Intrinsic::riscv_macc_01:
-    return RISCVISD::PMACC_HALVES_01;
+    return RISCVISD::MACC_HALVES_01;
   case Intrinsic::riscv_pmacc_11:
   case Intrinsic::riscv_macc_11:
-    return RISCVISD::PMACC_HALVES_11;
+    return RISCVISD::MACC_HALVES_11;
   case Intrinsic::riscv_pmaccu_00:
   case Intrinsic::riscv_maccu_00:
-    return RISCVISD::PMACCU_HALVES_00;
+    return RISCVISD::MACCU_HALVES_00;
   case Intrinsic::riscv_pmaccu_01:
   case Intrinsic::riscv_maccu_01:
-    return RISCVISD::PMACCU_HALVES_01;
+    return RISCVISD::MACCU_HALVES_01;
   case Intrinsic::riscv_pmaccu_11:
   case Intrinsic::riscv_maccu_11:
-    return RISCVISD::PMACCU_HALVES_11;
+    return RISCVISD::MACCU_HALVES_11;
   case Intrinsic::riscv_pmaccsu_00:
   case Intrinsic::riscv_maccsu_00:
-    return RISCVISD::PMACCSU_HALVES_00;
+    return RISCVISD::MACCSU_HALVES_00;
   case Intrinsic::riscv_pmaccsu_11:
   case Intrinsic::riscv_maccsu_11:
-    return RISCVISD::PMACCSU_HALVES_11;
+    return RISCVISD::MACCSU_HALVES_11;
   }
 }
 
@@ -13126,12 +13200,9 @@ SDValue RISCVTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
     auto [Rs2Lo, Rs2Hi] = DAG.SplitVector(Rs2, DL);
     if (VT == MVT::v2i32) {
       // Each half is a single product, described by the scalar intrinsic.
-      SDValue Id = DAG.getTargetConstant(getRVPScalarMulPartsIntrinsic(IntNo),
-                                         DL, MVT::i32);
-      SDValue Lo =
-          DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::i32, Id, Rs1Lo, Rs2Lo);
-      SDValue Hi =
-          DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::i32, Id, Rs1Hi, Rs2Hi);
+      unsigned ScalarOpc = getRVPMulHalvesOpcode(IntNo);
+      SDValue Lo = DAG.getNode(ScalarOpc, DL, MVT::i32, Rs1Lo, Rs2Lo);
+      SDValue Hi = DAG.getNode(ScalarOpc, DL, MVT::i32, Rs1Hi, Rs2Hi);
       return DAG.getNode(ISD::BUILD_VECTOR, DL, VT, Lo, Hi);
     }
     MVT HalfVT = VT.getHalfNumVectorElementsVT();
@@ -13139,6 +13210,16 @@ SDValue RISCVTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
     SDValue Hi = DAG.getNode(Opc, DL, HalfVT, Rs1Hi, Rs2Hi);
     return DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, Lo, Hi);
   }
+  case Intrinsic::riscv_mul_00:
+  case Intrinsic::riscv_mul_01:
+  case Intrinsic::riscv_mul_11:
+  case Intrinsic::riscv_mulu_00:
+  case Intrinsic::riscv_mulu_01:
+  case Intrinsic::riscv_mulu_11:
+  case Intrinsic::riscv_mulsu_00:
+  case Intrinsic::riscv_mulsu_11:
+    return DAG.getNode(getRVPMulHalvesOpcode(IntNo), DL, Op.getValueType(),
+                       Op.getOperand(1), Op.getOperand(2));
   case Intrinsic::riscv_pmacc_00:
   case Intrinsic::riscv_pmacc_01:
   case Intrinsic::riscv_pmacc_11:
@@ -13856,12 +13937,12 @@ SDValue RISCVTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
         SDValue Zero = DAG.getConstant(0, DL, MVT::v4i16);
         Rs1 = DAG.getNode(RISCVISD::PZIP, DL, MVT::v4i16, Rs1, Zero);
         Rs2 = DAG.getNode(RISCVISD::PZIP, DL, MVT::v4i16, Rs2, Zero);
-        return DAG.getNode(RISCVISD::PMACCSU_HALVES_00, DL, VT, Acc, Rs1, Rs2);
+        return DAG.getNode(RISCVISD::MACCSU_HALVES_00, DL, VT, Acc, Rs1, Rs2);
       }
       SDValue Zip = DAG.getNode(RISCVISD::PZIP, DL, MVT::v4i16, Rs1, Rs2);
       unsigned Opc = IntNo == Intrinsic::riscv_pwmaccu_u32x2
-                         ? RISCVISD::PMACCU_HALVES_01
-                         : RISCVISD::PMACC_HALVES_01;
+                         ? RISCVISD::MACCU_HALVES_01
+                         : RISCVISD::MACC_HALVES_01;
       return DAG.getNode(Opc, DL, VT, Acc, Zip, Zip);
     }
 
@@ -14889,6 +14970,27 @@ SDValue RISCVTargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
     return OrigIdx == 0
                ? DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, SubVec, Other)
                : DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, Other, SubVec);
+  }
+
+  // Widen the illegal 32-bit subvector and shuffle the two halves into place,
+  // letting the P shuffle lowering select PPAIREO.W (low half) or PACK (high
+  // half).
+  if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
+      (SubVecVT == MVT::v4i8 || SubVecVT == MVT::v2i16)) {
+    if (VecVT != MVT::v8i8 && VecVT != MVT::v4i16)
+      return SDValue();
+    unsigned NumElts = VecVT.getVectorNumElements();
+    unsigned HalfElts = NumElts / 2;
+    if (Vec.isUndef() || (OrigIdx != 0 && OrigIdx != HalfElts))
+      return SDValue();
+
+    SDValue WideSub =
+        DAG.getInsertSubvector(DL, DAG.getUNDEF(VecVT), SubVec, 0);
+    SmallVector<int, 8> Mask(NumElts);
+    std::iota(Mask.begin(), Mask.end(), 0);
+    std::iota(Mask.begin() + OrigIdx, Mask.begin() + OrigIdx + HalfElts,
+              NumElts);
+    return DAG.getVectorShuffle(VecVT, DL, Vec, WideSub, Mask);
   }
 
   if (OrigIdx == 0 && Vec.isUndef())
@@ -17367,13 +17469,18 @@ void RISCVTargetLowering::ReplaceNodeResults(SDNode *N,
     assert(N->getValueType(0) == MVT::i32 && "Unexpected custom legalisation");
     if (getTypeAction(*DAG.getContext(), Op0.getValueType()) !=
         TargetLowering::TypeSoftenFloat) {
-      if (!isTypeLegal(Op0.getValueType()))
+      // [b]f16 that isn't legal can still be extended to f32 and converted with
+      // fcvt if f32 is legal.
+      bool PromoteViaF32 = ((Op0.getValueType() == MVT::f16 &&
+                             !Subtarget.hasStdExtZfhOrZhinx()) ||
+                            Op0.getValueType() == MVT::bf16) &&
+                           Subtarget.hasStdExtFOrZfinx();
+      if (!PromoteViaF32 && !isTypeLegal(Op0.getValueType()))
         return;
       if (IsStrict) {
         SDValue Chain = N->getOperand(0);
-        // In absence of Zfh, promote f16 to f32, then convert.
-        if (Op0.getValueType() == MVT::f16 &&
-            !Subtarget.hasStdExtZfhOrZhinx()) {
+        // In absence of Zfh, promote [b]f16 to f32, then convert.
+        if (PromoteViaF32) {
           Op0 = DAG.getNode(ISD::STRICT_FP_EXTEND, DL, {MVT::f32, MVT::Other},
                             {Chain, Op0});
           Chain = Op0.getValue(1);
@@ -17390,9 +17497,7 @@ void RISCVTargetLowering::ReplaceNodeResults(SDNode *N,
       }
       // For bf16, or f16 in absence of Zfh, promote [b]f16 to f32 and then
       // convert.
-      if ((Op0.getValueType() == MVT::f16 &&
-           !Subtarget.hasStdExtZfhOrZhinx()) ||
-          Op0.getValueType() == MVT::bf16)
+      if (PromoteViaF32)
         Op0 = DAG.getNode(ISD::FP_EXTEND, DL, MVT::f32, Op0);
 
       unsigned Opc = IsSigned ? RISCVISD::FCVT_W_RV64 : RISCVISD::FCVT_WU_RV64;
@@ -20054,8 +20159,8 @@ static SDValue combineAddMulh(SDNode *N, SelectionDAG &DAG,
   // pair of widening byte multiplies recombined with PPAIRO.
   if (Subtarget.hasStdExtP() && Subtarget.is64Bit() && VT == MVT::v8i8) {
     SDValue C = Mulh.getOperand(1);
-    SDValue Lo = DAG.getNode(RISCVISD::PMULSU_HALVES_00, DL, MVT::v4i16, X, C);
-    SDValue Hi = DAG.getNode(RISCVISD::PMULSU_HALVES_11, DL, MVT::v4i16, X, C);
+    SDValue Lo = DAG.getNode(RISCVISD::MULSU_HALVES_00, DL, MVT::v4i16, X, C);
+    SDValue Hi = DAG.getNode(RISCVISD::MULSU_HALVES_11, DL, MVT::v4i16, X, C);
     return DAG.getNode(RISCVISD::PPAIRO, DL, VT, DAG.getBitcast(VT, Lo),
                        DAG.getBitcast(VT, Hi));
   }
@@ -20174,12 +20279,12 @@ static SDValue combinePExtWideningAddSub(SDNode *N, SelectionDAG &DAG,
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
   if (IsSExt) {
-    unsigned Opc = Opcode == ISD::ADD ? RISCVISD::PM2ADD_H : RISCVISD::PM2SUB_H;
+    unsigned Opc = Opcode == ISD::ADD ? RISCVISD::PM2ADD : RISCVISD::PM2SUB;
     return DAG.getNode(Opc, DL, VT, Zip, Ones);
   }
 
   if (Opcode == ISD::ADD)
-    return DAG.getNode(RISCVISD::PM2ADDU_H, DL, VT, Zip, Ones);
+    return DAG.getNode(RISCVISD::PM2ADDU, DL, VT, Zip, Ones);
 
   return SDValue();
 }
@@ -20258,7 +20363,7 @@ static SDValue combinePExtWideningAddAcc(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
-  unsigned Opc = IsSExt ? RISCVISD::PM2ADDA_H : RISCVISD::PM2ADDAU_H;
+  unsigned Opc = IsSExt ? RISCVISD::PM2ADDA : RISCVISD::PM2ADDAU;
   return DAG.getNode(Opc, DL, VT, Acc, Zip, Ones);
 }
 
@@ -20314,7 +20419,7 @@ static SDValue combinePExtWideningSubAcc(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
-  return DAG.getNode(RISCVISD::PM2SUBA_H, DL, VT, Acc, Zip, Ones);
+  return DAG.getNode(RISCVISD::PM2SUBA, DL, VT, Acc, Zip, Ones);
 }
 
 static SDValue performADDCombine(SDNode *N,
@@ -20701,10 +20806,8 @@ static SDValue combinePExtTruncate(SDNode *N, SelectionDAG &DAG,
     // (picking out the even/odd result lanes) recombined with PPAIRO.
     if (Subtarget.is64Bit() && VT == MVT::v8i8 && Opc == RISCVISD::MULHSU) {
       SDLoc DL(N);
-      SDValue Lo =
-          DAG.getNode(RISCVISD::PMULSU_HALVES_00, DL, MVT::v4i16, A, B);
-      SDValue Hi =
-          DAG.getNode(RISCVISD::PMULSU_HALVES_11, DL, MVT::v4i16, A, B);
+      SDValue Lo = DAG.getNode(RISCVISD::MULSU_HALVES_00, DL, MVT::v4i16, A, B);
+      SDValue Hi = DAG.getNode(RISCVISD::MULSU_HALVES_11, DL, MVT::v4i16, A, B);
       return DAG.getNode(RISCVISD::PPAIRO, DL, VT, DAG.getBitcast(VT, Lo),
                          DAG.getBitcast(VT, Hi));
     }
@@ -21104,6 +21207,32 @@ static SDValue combineOrAndToBitfieldInsert(SDNode *N, SelectionDAG &DAG,
   return DAG.getNode(RISCVISD::QC_INSB, DL, MVT::i32, Ops);
 }
 
+// Fold (or (and X, C), (and Y, ~C)) -> (merge C, Y, X) for the P extension's
+// bitwise merge instruction.
+// TODO: Support vector types too.
+static SDValue combineOrOfMaskedToMerge(SDNode *N, SelectionDAG &DAG,
+                                        const RISCVSubtarget &Subtarget) {
+  if (!Subtarget.hasStdExtP())
+    return SDValue();
+
+  EVT VT = N->getValueType(0);
+  if (VT != Subtarget.getXLenVT())
+    return SDValue();
+
+  using namespace SDPatternMatch;
+  SDValue X, Y, Mask;
+  APInt MaskVal, InvMaskVal;
+  if (!sd_match(N, m_Or(m_OneUse(m_And(m_Value(X),
+                                       m_Value(Mask, m_ConstInt(MaskVal)))),
+                        m_OneUse(m_And(m_Value(Y), m_ConstInt(InvMaskVal))))) ||
+      MaskVal != ~InvMaskVal)
+    return SDValue();
+
+  SDLoc DL(N);
+  // MERGE computes (~mask & op1) | (mask & op2).
+  return DAG.getNode(RISCVISD::MERGE, DL, VT, Mask, Y, X);
+}
+
 static SDValue performORCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
                                 const RISCVSubtarget &Subtarget) {
   SelectionDAG &DAG = DCI.DAG;
@@ -21113,6 +21242,9 @@ static SDValue performORCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
   if (SDValue V = combineBinOpToReduce(N, DAG, Subtarget))
     return V;
   if (SDValue V = combineBinOpOfExtractToReduceTree(N, DAG, Subtarget))
+    return V;
+
+  if (SDValue V = combineOrOfMaskedToMerge(N, DAG, Subtarget))
     return V;
 
   if (DCI.isAfterLegalizeDAG()) {
@@ -21159,6 +21291,37 @@ static SDValue combineVMNOTOfSetCC(SDNode *N, SelectionDAG &DAG) {
   return DAG.getNode(RISCVISD::SETCC_VL, SDLoc(N), Cmp.getValueType(),
                      {Cmp.getOperand(0), Cmp.getOperand(1), DAG.getCondCode(CC),
                       Cmp.getOperand(3), Cmp.getOperand(4), Cmp.getOperand(5)});
+}
+
+// Combine the masks of vmerge_vl + vselect:
+//
+// (vmerge_vl Mask, (vselect SelMask, t, f), f, p, vl)
+//   -> (vmerge_vl (and Mask, SelMask), t, f, p, vl)
+// (vmerge_vl Mask, (vselect SelMask, f, t), f, p, vl)
+//   -> (vmerge_vl (and Mask, (not SelMask)), t, f, p, vl)
+//
+// This allows more vmerge_vvms to be folded into their operands.
+static SDValue combineVMergeOfSelect(SDNode *N, SelectionDAG &DAG) {
+  SDValue Mask = N->getOperand(0);
+  SDValue Sel = N->getOperand(1);
+  SDValue False = N->getOperand(2);
+  if (Sel.getOpcode() != ISD::VSELECT || !Sel.hasOneUse())
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue SelMask = Sel.getOperand(0);
+  SDValue True = Sel.getOperand(1);
+  if (True == False) {
+    True = Sel.getOperand(2);
+    SelMask = DAG.getNOT(DL, SelMask, Mask.getValueType());
+  } else if (Sel.getOperand(2) != False) {
+    return SDValue();
+  }
+
+  return DAG.getNode(
+      RISCVISD::VMERGE_VL, DL, N->getValueType(0),
+      DAG.getNode(ISD::AND, DL, Mask.getValueType(), Mask, SelMask), True,
+      False, N->getOperand(3), N->getOperand(4));
 }
 
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
@@ -21243,6 +21406,20 @@ static SDValue expandMulToNAFSequence(SDNode *N, SelectionDAG &DAG,
   }
 
   return Result;
+}
+
+// Specially handle negative power of two cases as to avoid
+// overflow conditions.
+// X * (-2^N) -> sub (0, (shl X, N))
+static SDValue expandMulByNegPowTwo(SDNode *N, SelectionDAG &DAG,
+                                    uint64_t MulAmt) {
+  uint64_t MulAmtLowBit = MulAmt & (-MulAmt);
+  SDValue X = N->getOperand(0);
+  EVT VT = N->getValueType(0);
+  SDLoc DL(N);
+  SDValue ShiftAmt = DAG.getShiftAmountConstant(Log2_64(MulAmtLowBit), VT, DL);
+  SDValue Shift = DAG.getNode(ISD::SHL, DL, VT, X, ShiftAmt);
+  return DAG.getNegative(Shift, DL, VT);
 }
 
 // X * (2^N +/- 2^M) -> (add/sub (shl X, C1), (shl X, C2))
@@ -21443,6 +21620,10 @@ static SDValue expandMul(SDNode *N, SelectionDAG &DAG,
     }
   }
 
+  // Only attempt to call expandMulToAddOrSubOfShl() on non
+  // power-of-two cases to avoid overflow conditions.
+  if (CNode->getAPIntValue().isNegatedPowerOf2())
+    return expandMulByNegPowTwo(N, DAG, MulAmt);
   if (SDValue V = expandMulToAddOrSubOfShl(N, DAG, MulAmt))
     return V;
 
@@ -21521,14 +21702,14 @@ static SDValue combinePExtWideningMul(SDNode *N, SelectionDAG &DAG,
   bool IsSignedUnsigned = false;
   if (N0IsSExt && N1IsSExt) {
     RV32Opc = RISCVISD::PWMUL;
-    RV64Opc = RISCVISD::PMUL_HALVES_01;
+    RV64Opc = RISCVISD::MUL_HALVES_01;
   } else if (N0IsZExt && N1IsZExt) {
     RV32Opc = RISCVISD::PWMULU;
-    RV64Opc = RISCVISD::PMULU_HALVES_01;
+    RV64Opc = RISCVISD::MULU_HALVES_01;
   } else {
     IsSignedUnsigned = true;
     RV32Opc = RISCVISD::PWMULSU;
-    RV64Opc = RISCVISD::PMULSU_HALVES_00;
+    RV64Opc = RISCVISD::MULSU_HALVES_00;
     if (N0IsZExt && N1IsSExt)
       std::swap(A, B);
   }
@@ -25644,7 +25825,7 @@ static SDValue performSHLCombine(SDNode *N,
 // Fold (smax (smin X, (1 << C) - 1), -(1 << C)) -> riscv_sati X, C+1.
 // Fold (smin (smax X, -(1 << C)), (1 << C) - 1) -> riscv_sati X, C+1.
 // Fold (smax (smin X, (1 << C) - 1), 0) -> riscv_usati X, C.
-// Fold (smin (smax X, 0, (1 << C) - 1) -> riscv_usati X, C.
+// Fold (smin (smax X, 0), (1 << C) - 1) -> riscv_usati X, C.
 static SDValue combineMinMaxToSat(SDNode *N,
                                   TargetLowering::DAGCombinerInfo &DCI,
                                   const RISCVSubtarget &Subtarget) {
@@ -25657,8 +25838,10 @@ static SDValue combineMinMaxToSat(SDNode *N,
     return SDValue();
 
   EVT VT = N->getValueType(0);
-
-  if (VT != Subtarget.getXLenVT())
+  const MVT XLenVT = Subtarget.getXLenVT();
+  // Support XLenVT scalars and packed vectors with 16- or 32-bit elements.
+  if (VT != XLenVT && VT != MVT::v4i16 && VT != MVT::v2i32 &&
+      (Subtarget.is64Bit() || VT != MVT::v2i16))
     return SDValue();
 
   SDValue Input;
@@ -25674,11 +25857,12 @@ static SDValue combineMinMaxToSat(SDNode *N,
 
   SDLoc DL(N);
   if (MinC == ~MaxC)
-    return DAG.getNode(RISCVISD::SATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one() + 1, DL, VT));
+    return DAG.getNode(
+        RISCVISD::SATI, DL, VT, Input,
+        DAG.getTargetConstant(MinC.countr_one() + 1, DL, XLenVT));
   if (MaxC == 0)
     return DAG.getNode(RISCVISD::USATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one(), DL, VT));
+                       DAG.getTargetConstant(MinC.countr_one(), DL, XLenVT));
 
   return SDValue();
 }
@@ -27294,11 +27478,11 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     if (sd_match(Mask, m_InsertSubvector(m_Undef(), m_Value(SubVec), m_Zero())))
       Mask = SubVec;
 
-    if (!isOneOrOneSplat(Mask))
-      break;
+    if (isOneOrOneSplat(Mask))
+      return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
+                         Passthru, True, VL);
 
-    return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
-                       Passthru, True, VL);
+    return combineVMergeOfSelect(N, DAG);
   }
   case RISCVISD::VMV_V_V_VL: {
     // vmv_v_v passthru, splat(x), vl -> vmv_v_x passthru, x, vl
@@ -27584,6 +27768,11 @@ bool RISCVTargetLowering::targetShrinkDemandedConstant(
       // Verify the new constant is legal.
       APInt CandidateMask(64, DupConstant);
       if (IsLegalMask(CandidateMask)) {
+        // Preserve an already replicated mask to prevent different demanded
+        // bits queries from repeatedly shrinking and restoring the mask.
+        if (CandidateMask == Mask)
+          return true;
+
         unsigned OrigCost =
             RISCVMatInt::generateInstSeq(ShrunkMask.getSExtValue(), Subtarget)
                 .size();
@@ -28813,6 +29002,20 @@ RISCVTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
 
 void RISCVTargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
                                                         SDNode *Node) const {
+  if (Subtarget.fixSiFiveMAL9174()) {
+    const RISCVVPseudosTable::PseudoInfo *RVV =
+        RISCVVPseudosTable::getPseudoInfo(MI.getOpcode());
+    if (RVV && (RVV->BaseInstr == RISCV::VLUXEI8_V ||
+                RVV->BaseInstr == RISCV::VLUXEI16_V ||
+                RVV->BaseInstr == RISCV::VLUXEI32_V ||
+                RVV->BaseInstr == RISCV::VLUXEI64_V ||
+                RVV->BaseInstr == RISCV::VLOXEI8_V ||
+                RVV->BaseInstr == RISCV::VLOXEI16_V ||
+                RVV->BaseInstr == RISCV::VLOXEI32_V ||
+                RVV->BaseInstr == RISCV::VLOXEI64_V))
+      MI.getOperand(0).setIsEarlyClobber(true);
+  }
+
   // If instruction defines FRM operand, conservatively set it as non-dead to
   // express data dependency with FRM users and prevent incorrect instruction
   // reordering.
@@ -29071,6 +29274,12 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
         "machine",
         "supervisor",
         "rnmi",
+        "machine-preemptible",
+        "supervisor-preemptible",
+        "machine-push-pop",
+        "supervisor-push-pop",
+        "machine-preemptible-push-pop",
+        "supervisor-preemptible-push-pop",
         "qci-nest",
         "qci-nonest",
         "SiFive-CLIC-preemptible",
@@ -29088,6 +29297,20 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
     if (Kind.starts_with("SiFive-CLIC-") && !Subtarget.hasVendorXSfmclic())
       reportFatalUsageError(
           "'SiFive-CLIC-*' interrupt kinds require XSfmclic extension");
+
+    const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+    const bool IsACLICPreemptible = RVFI->isACLICPreemptibleInterrupt(MF);
+    const bool IsACLICPushPop = RVFI->isACLICPushPopInterrupt(MF);
+    const bool IsACLICSupervisor = RVFI->isACLICSupervisorInterrupt(MF);
+    if (IsACLICPreemptible && (IsACLICSupervisor ? !Subtarget.hasStdExtSsnip()
+                                                 : !Subtarget.hasStdExtSmnip()))
+      reportFatalUsageError(
+          "'preemptible' interrupt kinds require Smnip/Ssnip extension");
+
+    if (IsACLICPushPop && (IsACLICSupervisor ? !Subtarget.hasStdExtSsip()
+                                             : !Subtarget.hasStdExtSmip()))
+      reportFatalUsageError(
+          "'push-pop' interrupt kinds require Smip/Ssip extension");
 
     if (Kind == "rnmi" && !Subtarget.hasStdExtSmrnmi())
       reportFatalUsageError("'rnmi' interrupt kind requires Srnmi extension");
@@ -29321,6 +29544,13 @@ bool RISCVTargetLowering::isEligibleForTailCallOptimization(
     if (!TRI->regmaskSubsetEqual(CallerPreserved, CalleePreserved))
       return false;
   }
+
+  // A preserve_mostcc callee does not preserve its return registers, so
+  // only tail call it from a preserve_mostcc function with the same return
+  // type. Otherwise the callee may clobber a register the caller preserves.
+  if (CallerCC == CallingConv::PreserveMost && CalleeCC == CallerCC &&
+      CLI.RetTy != Caller.getReturnType())
+    return false;
 
   return true;
 }
@@ -29701,17 +29931,23 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
         MF.getFunction(),
         "Return address register required, but has been reserved."});
 
+  // Libcalls created during SelectionDAG expansion (for example from
+  // llvm.memset or llvm.sin) have no CallBase. Classify those by their callee
+  // node instead.
+  bool IsDirectCall;
+  if (CLI.CB)
+    IsDirectCall = !CLI.CB->isIndirectCall();
+  else
+    IsDirectCall = isa<GlobalAddressSDNode, ExternalSymbolSDNode>(Callee);
+
   // If the callee is a GlobalAddress/ExternalSymbol node, turn it into a
   // TargetGlobalAddress/TargetExternalSymbol node so that legalize won't
   // split it and then direct call can be matched by PseudoCALL.
-  bool CalleeIsLargeExternalSymbol = false;
   if (getTargetMachine().getCodeModel() == CodeModel::Large) {
     if (auto *S = dyn_cast<GlobalAddressSDNode>(Callee))
       Callee = getLargeGlobalAddress(S, DL, PtrVT, DAG);
-    else if (auto *S = dyn_cast<ExternalSymbolSDNode>(Callee)) {
+    else if (auto *S = dyn_cast<ExternalSymbolSDNode>(Callee))
       Callee = getLargeExternalSymbol(S, DL, PtrVT, DAG);
-      CalleeIsLargeExternalSymbol = true;
-    }
   } else if (GlobalAddressSDNode *S = dyn_cast<GlobalAddressSDNode>(Callee)) {
     const GlobalValue *GV = S->getGlobal();
     Callee = DAG.getTargetGlobalAddress(GV, DL, PtrVT, 0, RISCVII::MO_CALL);
@@ -29733,6 +29969,22 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
   const uint32_t *Mask = TRI->getCallPreservedMask(MF, CallConv);
   assert(Mask && "Missing call preserved mask for calling convention");
+  // A preserve_mostcc callee does not preserve its return registers.
+  if (CallConv == CallingConv::PreserveMost) {
+    // Assign locations to each value returned by this call.
+    SmallVector<CCValAssign, 16> RVLocs;
+    CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
+    RetCCInfo.AnalyzeFormalArguments(Ins, RetCC_RISCV);
+
+    if (!RVLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
+
+    // LowerReturn is not called when returning through a tail call, so
+    // exclude the return registers from the callee saved registers here.
+    if (IsTailCall && MF.getFunction().getCallingConv() == CallConv)
+      for (CCValAssign &VA : RVLocs)
+        MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+  }
   Ops.push_back(DAG.getRegisterMask(Mask));
 
   // Glue the call to the argument copies, if any.
@@ -29750,14 +30002,12 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // PseudoTAILX7 expands to JALR X0, X7, 0 which lpad accepts.
   // Non-tail calls only need SW_GUARDED in Large code model: in non-Large,
   // PseudoCALL uses X1 (JALR X1, X1, 0) which lpad accepts as a return address.
-  bool NeedSWGuardedTail = false;
-  bool NeedSWGuardedCall = false;
-  if (MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
-      ((CLI.CB && !CLI.CB->isIndirectCall()) || CalleeIsLargeExternalSymbol)) {
-    NeedSWGuardedTail = true;
-    if (getTargetMachine().getCodeModel() == CodeModel::Large)
-      NeedSWGuardedCall = true;
-  }
+  bool NeedSWGuardedTail =
+      MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
+      IsDirectCall;
+  bool NeedSWGuardedCall =
+      NeedSWGuardedTail &&
+      getTargetMachine().getCodeModel() == CodeModel::Large;
 
   // Use special pseudo for returns_twice calls (e.g., setjmp) when
   // cf-protection-branch is enabled, to ensure LPAD is inserted after the call.
@@ -29886,6 +30136,11 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     CCValAssign &VA = RVLocs[i];
     assert(VA.isRegLoc() && "Can only return in registers!");
 
+    // A preserve_mostcc function does not preserve its return registers, as
+    // restoring them in the epilogue would clobber the return value.
+    if (CallConv == CallingConv::PreserveMost)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
     if (VA.getLocVT() == MVT::i32 && VA.getValVT() == MVT::f64) {
       // Handle returning f64 on RV32D with a soft float ABI.
       assert(VA.isRegLoc() && "Expected return via registers");
@@ -29901,6 +30156,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))
@@ -29926,6 +30184,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))
@@ -29978,9 +30239,11 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     StringRef Kind =
       MF.getFunction().getFnAttribute("interrupt").getValueAsString();
 
-    if (Kind == "supervisor")
-      RetOpc = RISCVISD::SRET_GLUE;
-    else if (Kind == "rnmi") {
+    const bool IsSupervisor = Kind.starts_with("supervisor");
+    const bool IsPushPop =
+        MF.getInfo<RISCVMachineFunctionInfo>()->isACLICPushPopInterrupt(MF);
+
+    if (Kind == "rnmi") {
       assert(Subtarget.hasFeature(RISCV::FeatureStdExtSmrnmi) &&
              "Need Smrnmi extension for rnmi");
       RetOpc = RISCVISD::MNRET_GLUE;
@@ -29988,6 +30251,10 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
       assert(Subtarget.hasFeature(RISCV::FeatureVendorXqciint) &&
              "Need Xqciint for qci-(no)nest");
       RetOpc = RISCVISD::QC_C_MILEAVERET_GLUE;
+    } else if (IsPushPop) {
+      RetOpc = IsSupervisor ? RISCVISD::SIPOPRET_GLUE : RISCVISD::MIPOPRET_GLUE;
+    } else if (IsSupervisor) {
+      RetOpc = RISCVISD::SRET_GLUE;
     } else
       RetOpc = RISCVISD::MRET_GLUE;
   }
@@ -30122,7 +30389,8 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
       }
       break;
     case 'R':
-      if (((VT == MVT::i64 || VT == MVT::f64) && !Subtarget.is64Bit()) ||
+      if (((VT == MVT::i64 || (VT == MVT::f64 && Subtarget.hasStdExtZdinx())) &&
+           !Subtarget.is64Bit()) ||
           (VT == MVT::i128 && Subtarget.is64Bit()))
         return std::make_pair(0U, &RISCV::GPRPairNoX0RegClass);
       break;
@@ -30195,7 +30463,8 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     if (!VT.isVector())
       return std::make_pair(0U, &RISCV::GPRCRegClass);
   } else if (Constraint == "cR") {
-    if (((VT == MVT::i64 || VT == MVT::f64) && !Subtarget.is64Bit()) ||
+    if (((VT == MVT::i64 || (VT == MVT::f64 && Subtarget.hasStdExtZdinx())) &&
+         !Subtarget.is64Bit()) ||
         (VT == MVT::i128 && Subtarget.is64Bit()))
       return std::make_pair(0U, &RISCV::GPRPairCRegClass);
   } else if (Constraint == "cf") {
@@ -30357,14 +30626,39 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                         .Case("{v31}", RISCV::V31)
                         .Default(RISCV::NoRegister);
     if (VReg != RISCV::NoRegister) {
-      if (TRI->isTypeLegalForClass(RISCV::ZZZ_VMRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::ZZZ_VMRegClass);
-      if (TRI->isTypeLegalForClass(RISCV::VRRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::VRRegClass);
-      for (const auto *RC :
-           {&RISCV::VRM2RegClass, &RISCV::VRM4RegClass, &RISCV::VRM8RegClass}) {
+      // Check mask and fractional LMUL classes first so those types use the
+      // class that matches their register type instead of VR.
+      for (const auto *RC : {&RISCV::ZZZ_VMRegClass, &RISCV::ZZZ_VRMF8RegClass,
+                             &RISCV::ZZZ_VRMF4RegClass,
+                             &RISCV::ZZZ_VRMF2RegClass, &RISCV::VRRegClass})
+        if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy))
+          return std::make_pair(VReg, RC);
+
+      // Multi-register classes. The named register is the first register of
+      // the group.
+      std::pair<const TargetRegisterClass *, unsigned> MultiRegClasses[] = {
+          {&RISCV::VRM2RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRM4RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRM8RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN2M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN3M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN4M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN5M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN6M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN7M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN8M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN2M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN3M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN4M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN2M4RegClass, RISCV::sub_vrm4_0}};
+      for (const auto &[RC, SubIdx] : MultiRegClasses) {
         if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy)) {
-          VReg = TRI->getMatchingSuperReg(VReg, RISCV::sub_vrm1_0, RC);
+          // The register isn't a valid start of a register group of this
+          // size. Reject it rather than letting the caller treat the missing
+          // register as "any register in the class".
+          VReg = TRI->getMatchingSuperReg(VReg, SubIdx, RC);
+          if (!VReg)
+            return std::make_pair(0U, nullptr);
           return std::make_pair(VReg, RC);
         }
       }
@@ -31125,6 +31419,13 @@ SDValue RISCVTargetLowering::joinRegisterPartsIntoValue(
     return Val;
   }
 
+  // Tuple types with different element counts can use the same register class.
+  // Reinterpret the register value as the requested tuple type.
+  if (ValueVT.isRISCVVectorTuple() && PartVT.isRISCVVectorTuple()) {
+    assert(NumParts == 1 && "Expected a single register for a vector tuple");
+    return DAG.getNode(RISCVISD::TUPLE_CAST, DL, ValueVT, Parts[0]);
+  }
+
   if (ValueVT.isFixedLengthVector() && PartVT.isScalableVector()) {
     LLVMContext &Context = *DAG.getContext();
     SDValue Val = Parts[0];
@@ -31402,7 +31703,13 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::And || Op == Instruction::Or ||
       Op == Instruction::Xor || Op == Instruction::InsertElement ||
       Op == Instruction::ShuffleVector || Op == Instruction::Load ||
-      Op == Instruction::Freeze || Op == Instruction::Store)
+      Op == Instruction::Freeze || Op == Instruction::Store ||
+      Op == Instruction::Mul || Op == Instruction::SDiv ||
+      Op == Instruction::UDiv || Op == Instruction::SRem ||
+      Op == Instruction::URem || Op == Instruction::Shl ||
+      Op == Instruction::LShr || Op == Instruction::AShr ||
+      Op == Instruction::ICmp || Op == Instruction::ZExt ||
+      Op == Instruction::SExt || Op == Instruction::ExtractElement)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

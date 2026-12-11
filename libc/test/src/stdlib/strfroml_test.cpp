@@ -1,13 +1,20 @@
-//===-- Unittests for strfroml --------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for strfroml.
+///
+//===----------------------------------------------------------------------===//
 
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/properties/architectures.h"
+#include "src/__support/macros/properties/types.h"
+#include "src/__support/sign.h"
 #include "src/stdlib/strfroml.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/ErrnoSetterMatcher.h"
@@ -28,6 +35,24 @@ TEST_F(LlvmLibcStrfromlTest, DecimalFormat) {
 
   result = LIBC_NAMESPACE::strfroml(buff, 10, "%.f", -2.5L);
   EXPECT_STREQ_LEN(result, buff, "-2");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 40, "%f", 0.5L);
+  EXPECT_STREQ_LEN(result, buff, "0.500000");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 40, "%.15f", 0.8125L);
+  EXPECT_STREQ_LEN(result, buff, "0.812500000000000");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 40, "%f", -0.8125L);
+  EXPECT_STREQ_LEN(result, buff, "-0.812500");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 40, "%f", 0x1.fffffep-1L);
+  EXPECT_STREQ_LEN(result, buff, "1.000000");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 40, "%.7f", 0x1.fffffep-1L);
+  EXPECT_STREQ_LEN(result, buff, "0.9999999");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 40, "%f", 0.25L);
+  EXPECT_STREQ_LEN(result, buff, "0.250000");
 }
 
 TEST_F(LlvmLibcStrfromlTest, HexExponentFormat) {
@@ -82,10 +107,28 @@ TEST_F(LlvmLibcStrfromlTest, HexExponentFormat) {
 }
 
 TEST_F(LlvmLibcStrfromlTest, DecimalExponentFormat) {
-#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
   char buff[100];
   int result;
 
+  result = LIBC_NAMESPACE::strfroml(buff, 90, "%e", 0.5L);
+  EXPECT_STREQ_LEN(result, buff, "5.000000e-01");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 90, "%e", 0.8125L);
+  EXPECT_STREQ_LEN(result, buff, "8.125000e-01");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 90, "%E", -0.8125L);
+  EXPECT_STREQ_LEN(result, buff, "-8.125000E-01");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 90, "%e", 0x1.fffffep-1L);
+  EXPECT_STREQ_LEN(result, buff, "9.999999e-01");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 90, "%.5e", 0x1.fffffep-1L);
+  EXPECT_STREQ_LEN(result, buff, "1.00000e+00");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 90, "%e", 0.25L);
+  EXPECT_STREQ_LEN(result, buff, "2.500000e-01");
+
+#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
   result = LIBC_NAMESPACE::strfroml(buff, 90, "%.9e", 1000000000500000000.1L);
   EXPECT_STREQ_LEN(result, buff, "1.000000001e+18");
 
@@ -99,10 +142,28 @@ TEST_F(LlvmLibcStrfromlTest, DecimalExponentFormat) {
 }
 
 TEST_F(LlvmLibcStrfromlTest, DecimalAutoFormat) {
-#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
   char buff[100];
   int result;
 
+  result = LIBC_NAMESPACE::strfroml(buff, 99, "%g", 0.5L);
+  EXPECT_STREQ_LEN(result, buff, "0.5");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 99, "%.15g", 0.8125L);
+  EXPECT_STREQ_LEN(result, buff, "0.8125");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 99, "%G", -0.8125L);
+  EXPECT_STREQ_LEN(result, buff, "-0.8125");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 99, "%g", 0x1.fffffep-1L);
+  EXPECT_STREQ_LEN(result, buff, "1");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 99, "%.8g", 0x1.fffffep-1L);
+  EXPECT_STREQ_LEN(result, buff, "0.99999994");
+
+  result = LIBC_NAMESPACE::strfroml(buff, 99, "%g", 0.25L);
+  EXPECT_STREQ_LEN(result, buff, "0.25");
+
+#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
   result =
       LIBC_NAMESPACE::strfroml(buff, 99, "%g", 0xf.fffffffffffffffp+16380L);
   EXPECT_STREQ_LEN(result, buff, "1.18973e+4932");
@@ -153,6 +214,71 @@ TEST_F(LlvmLibcStrfromlTest, InfNanValues) {
   result = LIBC_NAMESPACE::strfroml(buff, 10, "%A", -nan);
   EXPECT_STREQ_LEN(result, buff, "-NAN");
 }
+
+#if defined(LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80)
+TEST_F(LlvmLibcStrfromlTest, X86Float80PseudoInfAndUnnormal) {
+  using FPBits = LIBC_NAMESPACE::fputil::FPBits<long double>;
+  using StorageType = FPBits::StorageType;
+  using LIBC_NAMESPACE::Sign;
+
+  const long double POS_INF = FPBits::inf(Sign::POS).get_val();
+  const long double NEG_INF = FPBits::inf(Sign::NEG).get_val();
+  const long double POS_PSEUDO_INF =
+      FPBits::create_value(Sign::POS, StorageType(0x7FFF), StorageType(0))
+          .get_val();
+  const long double NEG_PSEUDO_INF =
+      FPBits::create_value(Sign::NEG, StorageType(0x7FFF), StorageType(0))
+          .get_val();
+  const long double POS_UNNORMAL =
+      FPBits::create_value(Sign::POS, StorageType(0x3FFF), StorageType(0))
+          .get_val();
+  const long double NEG_UNNORMAL =
+      FPBits::create_value(Sign::NEG, StorageType(0x3FFF), StorageType(0))
+          .get_val();
+
+  constexpr const char *LOWER_FMTS[] = {"%f", "%e", "%g", "%a"};
+  constexpr const char *UPPER_FMTS[] = {"%F", "%E", "%G", "%A"};
+  char buff[16];
+
+  for (const char *fmt : LOWER_FMTS) {
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_INF),
+                     buff, "inf");
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_INF),
+                     buff, "-inf");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_PSEUDO_INF), buff,
+        "nan");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_PSEUDO_INF), buff,
+        "-nan");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_UNNORMAL), buff,
+        "nan");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_UNNORMAL), buff,
+        "-nan");
+  }
+
+  for (const char *fmt : UPPER_FMTS) {
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_INF),
+                     buff, "INF");
+    EXPECT_STREQ_LEN(LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_INF),
+                     buff, "-INF");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_PSEUDO_INF), buff,
+        "NAN");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_PSEUDO_INF), buff,
+        "-NAN");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, POS_UNNORMAL), buff,
+        "NAN");
+    EXPECT_STREQ_LEN(
+        LIBC_NAMESPACE::strfroml(buff, sizeof(buff), fmt, NEG_UNNORMAL), buff,
+        "-NAN");
+  }
+}
+#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
 // https://github.com/llvm/llvm-project/issues/166795
 TEST_F(LlvmLibcStrfromlTest, ResultOverflow) {

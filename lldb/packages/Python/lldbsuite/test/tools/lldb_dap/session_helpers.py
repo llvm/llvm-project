@@ -1161,6 +1161,11 @@ class DAPTestSession(Session):
 
         return self.verify_stopped(exp_reason, after=response)
 
+    def run_command(
+        self, command: str, *, frameId: Optional[int] = None
+    ) -> EvaluateResponse:
+        return self.evaluate(f"`{command}", frameId=frameId, context="repl")
+
     def evaluate(
         self,
         expression: str,
@@ -1168,7 +1173,7 @@ class DAPTestSession(Session):
         frameId: Optional[int] = None,
         context: Optional[EvaluateContext] = None,
         format: Optional[ValueFormat] = None,
-    ):
+    ) -> EvaluateResponse:
         """Send an `evaluate` request and expects a successful response and result."""
         pending = self.do_evaluate(
             expression, frameId=frameId, context=context, format=format
@@ -1179,7 +1184,7 @@ class DAPTestSession(Session):
 
         result = response.body.result
         self.test_case.assertFalse(result.startswith("error:"), f'"{result}"')
-        return response.body
+        return response
 
     def do_evaluate(
         self,

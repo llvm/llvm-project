@@ -106,6 +106,8 @@ TEST(ShuffleVectorInst, isExtractSubvectorMask) {
   ASSERT_EQ(2, Index);
 
   ASSERT_FALSE(
+      ShuffleVectorInst::isExtractSubvectorMask({-1, 0, 2, 3}, 8, Index));
+  ASSERT_FALSE(
       ShuffleVectorInst::isExtractSubvectorMask({1, 2, 3, -1}, 4, Index));
 }
 

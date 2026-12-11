@@ -624,7 +624,7 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
         llvm::computeKnownBits(I->getOperand(1), IC.getDataLayout());
     unsigned ShiftedBits = OrigBitWidth - BitWidth;
     if (AmtKnownBits.getMaxValue().ult(BitWidth) &&
-        ShiftedBits < IC.ComputeNumSignBits(I->getOperand(0), CtxI))
+        ShiftedBits < IC.computeNumSignBits(I->getOperand(0), CtxI))
       return canEvaluateTruncatedImpl(I->getOperand(0), Ty, IC, CtxI) &&
              canEvaluateTruncatedImpl(I->getOperand(1), Ty, IC, CtxI);
     break;
@@ -785,6 +785,12 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
   auto VecElts = VecOpTy->getElementCount();
+
+  // Do not create bitcasts for vectors with a non-power-of-2 element size,
+  // like <4 x i56> to <56 x i4>. Such bitcasts may not be legalizable by the
+  // backend.
+  if (!isPowerOf2_64(SrcBits))
+    return nullptr;
 
   uint64_t BitCastNumElts = VecElts.getKnownMinValue() * TruncRatio;
   // Computed in 64-bit above to avoid a 32-bit overflow. Bail out if the
@@ -1688,7 +1694,7 @@ Instruction *InstCombinerImpl::visitZExt(ZExtInst &Zext) {
     // cast with the result. If we've evaluated as a signed expressions then
     // instead check that the high bits are the sign bit, which we know is zero.
     if (EvaluateAsSigned
-            ? (ComputeNumSignBits(Res, &Zext) > DestBitSize - SrcBitsKept)
+            ? (computeNumSignBits(Res, &Zext) > DestBitSize - SrcBitsKept)
             : MaskedValueIsZero(
                   Res,
                   APInt::getHighBitsSet(DestBitSize, DestBitSize - SrcBitsKept),
@@ -1981,7 +1987,7 @@ Instruction *InstCombinerImpl::visitSExt(SExtInst &Sext) {
     unsigned XBitSize = X->getType()->getScalarSizeInBits();
     unsigned TruncatedBits = XBitSize - SrcBitSize;
     bool HasNSW = cast<TruncInst>(Src)->hasNoSignedWrap();
-    if (HasNSW || (ComputeNumSignBits(X, &Sext) > TruncatedBits)) {
+    if (HasNSW || (computeNumSignBits(X, &Sext) > TruncatedBits)) {
       auto *Res = CastInst::CreateIntegerCast(X, DestTy, /* isSigned */ true);
       if (auto *ResTrunc = dyn_cast<TruncInst>(Res); ResTrunc && HasNSW)
         ResTrunc->setHasNoSignedWrap(true);
@@ -1999,7 +2005,7 @@ Instruction *InstCombinerImpl::visitSExt(SExtInst &Sext) {
         match(X, m_LShr(m_Value(Y), m_APIntAllowPoison(C))) &&
         C->ule(TruncatedBits) &&
         (*C == TruncatedBits ||
-         ComputeNumSignBits(Y, &Sext) + C->getZExtValue() > TruncatedBits)) {
+         computeNumSignBits(Y, &Sext) + C->getZExtValue() > TruncatedBits)) {
       Value *Ashr = Builder.CreateAShr(Y, C->getZExtValue());
       return CastInst::CreateIntegerCast(Ashr, DestTy, /* isSigned */ true);
     }
@@ -2033,7 +2039,7 @@ Instruction *InstCombinerImpl::visitSExt(SExtInst &Sext) {
 
     // If the high bits are already filled with sign bit, just replace this
     // cast with the result.
-    if (ComputeNumSignBits(Res, &Sext) > DestBitSize - SrcBitSize)
+    if (computeNumSignBits(Res, &Sext) > DestBitSize - SrcBitSize)
       return replaceInstUsesWith(Sext, Res);
 
     // We need to emit a shl + ashr to do the sign extend.
@@ -2283,7 +2289,7 @@ bool InstCombiner::canBeCastedExactlyIntToFP(Value *V, Type *FPTy,
   // For sitofp, the sign maps to the FP sign bit, so only magnitude bits
   // (BitWidth - NumSignBits) consume mantissa.
   if (IsSigned) {
-    SigBits = (int)SrcTy->getScalarSizeInBits() - ComputeNumSignBits(V, CtxI);
+    SigBits = (int)SrcTy->getScalarSizeInBits() - computeNumSignBits(V, CtxI);
     if (SigBits <= DestNumSigBits)
       return true;
   }
@@ -3171,15 +3177,22 @@ static Instruction *foldBitCastBitwiseLogic(BitCastInst &BitCast,
     // bitcast(logic(bitcast(X), bitcast(Y))) -> bitcast'(logic(bitcast'(X), Y))
     if (match(BO->getOperand(0), m_OneUse(m_BitCast(m_Value(X)))) &&
         match(BO->getOperand(1), m_OneUse(m_BitCast(m_Value(Y))))) {
+      // Each lane of the new logic op must fit in a lane of the old logic op
+      // or of the result. Otherwise poison in one lane spreads to others.
+      auto FitsInLanes = [&](Type *Ty) {
+        unsigned Bits = Ty->getScalarSizeInBits();
+        return BO->getType()->getScalarSizeInBits() % Bits == 0 ||
+               DestTy->getScalarSizeInBits() % Bits == 0;
+      };
       if (X->getType()->isFPOrFPVectorTy() &&
-          Y->getType()->isIntOrIntVectorTy()) {
+          Y->getType()->isIntOrIntVectorTy() && FitsInLanes(Y->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(0), Y->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, Y);
         return CastInst::CreateBitOrPointerCast(NewBO, DestTy);
       }
       if (X->getType()->isIntOrIntVectorTy() &&
-          Y->getType()->isFPOrFPVectorTy()) {
+          Y->getType()->isFPOrFPVectorTy() && FitsInLanes(X->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(1), X->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, X);

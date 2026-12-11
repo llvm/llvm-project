@@ -1,9 +1,14 @@
-//===-- Resizable Monotonic HashTable ---------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Resizable monotonic hash table implementation.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_HASHTABLE_TABLE_H
@@ -277,16 +282,16 @@ public:
 
     void *mem = operator new(total_size, std::align_val_t{table_alignment()},
                              ac);
+    if (LIBC_UNLIKELY(!ac))
+      return nullptr;
 
     HashTable *table = reinterpret_cast<HashTable *>(
         static_cast<uint8_t *>(mem) + align_boundary);
-    if (ac) {
-      table->entries_mask = entries - 1u;
-      table->available_slots = entries / 8 * 7;
-      table->state = HashState{randomness};
-      __builtin_memset(&table->control(0), 0x80, ctrl_sizes);
-      __builtin_memset(mem, 0, table->offset_from_entries());
-    }
+    table->entries_mask = entries - 1u;
+    table->available_slots = entries / 8 * 7;
+    table->state = HashState{randomness};
+    __builtin_memset(&table->control(0), 0x80, ctrl_sizes);
+    __builtin_memset(mem, 0, table->offset_from_entries());
     return table;
   }
 

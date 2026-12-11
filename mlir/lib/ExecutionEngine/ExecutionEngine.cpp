@@ -11,7 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Support/FileUtilities.h"
 #include "mlir/Target/LLVMIR/Export.h"
@@ -252,8 +252,7 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
   if (!llvmModule)
     return makeStringError("could not convert to LLVM IR");
 
-  // If no valid TargetMachine was passed, create a default TM ignoring any
-  // input arguments from the user.
+  // Create a target machine for the host if the caller did not supply one.
   if (!tm) {
     auto tmBuilderOrError = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!tmBuilderOrError)
@@ -261,6 +260,8 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
 
     tmBuilderOrError->getOptions().MCOptions.LibraryOptions =
         options.libraryOptions;
+    if (options.jitCodeGenOptLevel)
+      tmBuilderOrError->setCodeGenOptLevel(*options.jitCodeGenOptLevel);
     auto tmOrError = tmBuilderOrError->createTargetMachine();
     if (!tmOrError)
       return tmOrError.takeError();
@@ -369,10 +370,8 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
 
   // Callback to inspect the cache and recompile on demand. This follows Lang's
   // LLJITWithObjectCache example.
-  auto compileFunctionCreator = [&](JITTargetMachineBuilder jtmb)
+  auto compileFunctionCreator = [&](JITTargetMachineBuilder)
       -> Expected<std::unique_ptr<IRCompileLayer::IRCompiler>> {
-    if (options.jitCodeGenOptLevel)
-      jtmb.setCodeGenOptLevel(*options.jitCodeGenOptLevel);
     return std::make_unique<TMOwningSimpleCompiler>(std::move(tm),
                                                     engine->cache.get());
   };
