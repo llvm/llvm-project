@@ -34,10 +34,8 @@
 #include "mlir/IR/Dominance.h"
 #include "mlir/Pass/Pass.h"
 
-namespace fir {
 #define GEN_PASS_DEF_ATTACHDECLARESCOPE
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "fir-attach-declare-scope"
 
