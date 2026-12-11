@@ -149,6 +149,19 @@ int main(int, char**)
     }
 #endif // TEST_STD_VER >= 11
 
+#if TEST_STD_VER >= 14
+    {
+      // https://cplusplus.github.io/LWG/issue4110
+      // LWG 4110. shared_ptr(nullptr_t, Deleter) is overconstrained, breaking some sensible deleters
+      auto deleter = [](auto pointer) { delete pointer; };
+      std::shared_ptr<int> p(new int, deleter, std::allocator<int>());
+    }
+
+    {
+      std::shared_ptr<int> p(NULL, [](auto) {}, std::allocator<int>());
+    }
+#endif
+
     {
         // Make sure we can't construct with:
         //    a) a deleter that doesn't have an operator ()(int*)
