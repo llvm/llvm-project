@@ -41,18 +41,18 @@ void exclusive_in_parallel() {
 // CHECK: call void @__kmpc_barrier(
 // CHECK: call i32 @__kmpc_master(
 // CHECK: call double @llvm.log2.f64(
-// CHECK: [[LAST:%.+]] = sub nsw i64 %{{.+}}, 1
-// CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[BUF_PTR]], i64 [[LAST]]
-// CHECK: [[LAST_VAL:%.+]] = load i32, ptr [[LAST_REF]],
-// CHECK: store i32 [[LAST_VAL]], ptr %
 // CHECK: call void @__kmpc_end_master(
 // CHECK: call void @__kmpc_barrier(
 // CHECK: call void @__kmpc_for_static_init_4(
 // CHECK: getelementptr inbounds nuw [4 x i8], ptr [[BUF_PTR]], i64 %
 // CHECK: call void @__kmpc_for_static_fini(
 // CHECK: call void @__kmpc_barrier(
+// CHECK: [[LAST:%.+]] = sub nsw i64 %{{.+}}, 1
+// CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[BUF_PTR]], i64 [[LAST]]
+// CHECK: [[LAST_VAL:%.+]] = load i32, ptr [[LAST_REF]],
+// CHECK: store i32 [[LAST_VAL]], ptr %
 // CHECK: call void @__kmpc_free(i32 %{{.+}}, ptr [[BUF_PTR]], ptr null)
-// CHECK-NOT: call void @__kmpc_barrier(
+// CHECK: call void @__kmpc_barrier(
 // CHECK: ret void
 
 // CHECK-LABEL: define {{.*}}void @_Z21inclusive_in_parallelv(
@@ -99,11 +99,11 @@ void inclusive_in_parallel() {
 // CHECK: call void @__kmpc_for_static_init_4(
 // CHECK: call void @__kmpc_barrier(ptr @{{.+}}, i32 [[GTID]])
 // CHECK: call i32 @__kmpc_master(ptr @{{.+}}, i32 [[GTID]])
-// CHECK: store i32 %{{.+}}, ptr @gsum,
 // CHECK: call void @__kmpc_end_master(ptr @{{.+}}, i32 [[GTID]])
 // CHECK: call void @__kmpc_barrier(ptr @{{.+}}, i32 [[GTID]])
 // CHECK: call void @__kmpc_for_static_init_4(
 // CHECK: call void @__kmpc_barrier(ptr @{{.+}}, i32 [[GTID]])
+// CHECK: store i32 %{{.+}}, ptr @gsum,
 // CHECK: call void @__kmpc_free(i32 [[GTID]], ptr %{{.+}}, ptr null)
 // CHECK: ret void
 void orphaned(int n) {
@@ -204,7 +204,7 @@ void cancel_in_parallel(int n) {
 // CHECK: call void @__kmpc_barrier(
 // CHECK: call void @__kmpc_for_static_init_4(
 // CHECK: call void @__kmpc_for_static_fini(
-// CHECK: [[SCAN_EXIT]]:
 // CHECK: call i32 @__kmpc_cancel_barrier(
+// CHECK: [[SCAN_EXIT]]:
 // CHECK: call void @__kmpc_free(
 // CHECK: ret void

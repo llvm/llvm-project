@@ -133,14 +133,6 @@ void baz(int n) {
     // CHECK: [[CMP:%.+]] = icmp ne i32 [[K_NEXT]], [[CEIL_LOG2_10_INT]]
     // CHECK: br i1 [[CMP]], label %[[OUTER_BODY]], label %[[OUTER_EXIT:[^,]+]]
     // CHECK: [[OUTER_EXIT]]:
-
-    // a = a_buffer[9]; b = b_buffer[9];
-    // CHECK: [[LAST:%.+]] = mul nsw i64 9, [[NUM_ELEMS]]
-    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[A_BUF]], i64 [[LAST]]
-    // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 16 @_ZZ3baziE1a, ptr align 4 [[LAST_REF]], i64 %{{.+}}, i1 false)
-    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw i8, ptr [[B_BUF]], i64 72
-    // CHECK: [[LAST_VAL:%.+]] = load double, ptr [[LAST_REF_B]],
-    // CHECK: store double [[LAST_VAL]], ptr @_ZZ3baziE1b,
     // CHECK: call void @__kmpc_end_master(ptr @{{.+}}, i32 [[GTID]])
     // CHECK: [[MASTER_END]]:
     // CHECK: call void @__kmpc_barrier(
@@ -182,12 +174,26 @@ void baz(int n) {
     // CHECK: call void @__kmpc_for_static_fini(
     // CHECK: call void @__kmpc_barrier(
     // CHECK: [[DID_IT_VAL:%.+]] = load i32, ptr [[DID_IT]],
+    // CHECK: [[FINALS:%.+]] = icmp ne i32 [[DID_IT_VAL]], 0
+    // CHECK: br i1 [[FINALS]], label %[[FINALS_THEN:[^,]+]], label %[[FINALS_END:[^,]+]]
+    // CHECK: [[FINALS_THEN]]:
+
+    // a = a_buffer[9]; b = b_buffer[9];
+    // CHECK: [[LAST:%.+]] = mul nsw i64 9, [[NUM_ELEMS]]
+    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[A_BUF]], i64 [[LAST]]
+    // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 16 @_ZZ3baziE1a, ptr align 4 [[LAST_REF]], i64 %{{.+}}, i1 false)
+    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw i8, ptr [[B_BUF]], i64 72
+    // CHECK: [[LAST_VAL:%.+]] = load double, ptr [[LAST_REF_B]],
+    // CHECK: store double [[LAST_VAL]], ptr @_ZZ3baziE1b,
+    // CHECK: [[FINALS_END]]:
+    // CHECK: [[DID_IT_VAL:%.+]] = load i32, ptr [[DID_IT]],
     // CHECK: [[FREE:%.+]] = icmp ne i32 [[DID_IT_VAL]], 0
     // CHECK: br i1 [[FREE]], label %[[FREE_THEN:[^,]+]], label %[[FREE_END:[^,]+]]
     // CHECK: [[FREE_THEN]]:
     // CHECK: call void @__kmpc_free(i32 [[GTID]], ptr [[A_BUF]], ptr null)
     // CHECK: call void @__kmpc_free(i32 [[GTID]], ptr [[B_BUF]], ptr null)
     // CHECK: [[FREE_END]]:
+    // CHECK: call void @__kmpc_barrier(
   }
 
   // CHECK: [[RES:%.+]] = call i32 @__kmpc_single(ptr @{{.+}}, i32 [[GTID]])
@@ -314,14 +320,6 @@ void baz(int n) {
     // CHECK: [[CMP:%.+]] = icmp ne i32 [[K_NEXT]], [[CEIL_LOG2_10_INT]]
     // CHECK: br i1 [[CMP]], label %[[OUTER_BODY]], label %[[OUTER_EXIT:[^,]+]]
     // CHECK: [[OUTER_EXIT]]:
-
-    // a = a_buffer[9]; b = b_buffer[9];
-    // CHECK: [[LAST:%.+]] = mul nsw i64 9, [[NUM_ELEMS]]
-    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[A_BUF]], i64 [[LAST]]
-    // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 16 @_ZZ3baziE1a, ptr align 4 [[LAST_REF]], i64 %{{.+}}, i1 false)
-    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw i8, ptr [[B_BUF]], i64 72
-    // CHECK: [[LAST_VAL:%.+]] = load double, ptr [[LAST_REF_B]],
-    // CHECK: store double [[LAST_VAL]], ptr @_ZZ3baziE1b,
     // CHECK: call void @__kmpc_end_master(ptr @{{.+}}, i32 [[GTID]])
     // CHECK: [[MASTER_END]]:
     // CHECK: call void @__kmpc_barrier(
@@ -362,12 +360,26 @@ void baz(int n) {
     // CHECK: call void @__kmpc_for_static_fini(
     // CHECK: call void @__kmpc_barrier(
     // CHECK: [[DID_IT_VAL:%.+]] = load i32, ptr [[DID_IT]],
+    // CHECK: [[FINALS:%.+]] = icmp ne i32 [[DID_IT_VAL]], 0
+    // CHECK: br i1 [[FINALS]], label %[[FINALS_THEN:[^,]+]], label %[[FINALS_END:[^,]+]]
+    // CHECK: [[FINALS_THEN]]:
+
+    // a = a_buffer[9]; b = b_buffer[9];
+    // CHECK: [[LAST:%.+]] = mul nsw i64 9, [[NUM_ELEMS]]
+    // CHECK: [[LAST_REF:%.+]] = getelementptr inbounds nuw [4 x i8], ptr [[A_BUF]], i64 [[LAST]]
+    // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 16 @_ZZ3baziE1a, ptr align 4 [[LAST_REF]], i64 %{{.+}}, i1 false)
+    // CHECK: [[LAST_REF_B:%.+]] = getelementptr inbounds nuw i8, ptr [[B_BUF]], i64 72
+    // CHECK: [[LAST_VAL:%.+]] = load double, ptr [[LAST_REF_B]],
+    // CHECK: store double [[LAST_VAL]], ptr @_ZZ3baziE1b,
+    // CHECK: [[FINALS_END]]:
+    // CHECK: [[DID_IT_VAL:%.+]] = load i32, ptr [[DID_IT]],
     // CHECK: [[FREE:%.+]] = icmp ne i32 [[DID_IT_VAL]], 0
     // CHECK: br i1 [[FREE]], label %[[FREE_THEN:[^,]+]], label %[[FREE_END:[^,]+]]
     // CHECK: [[FREE_THEN]]:
     // CHECK: call void @__kmpc_free(i32 [[GTID]], ptr [[A_BUF]], ptr null)
     // CHECK: call void @__kmpc_free(i32 [[GTID]], ptr [[B_BUF]], ptr null)
     // CHECK: [[FREE_END]]:
+    // CHECK: call void @__kmpc_barrier(
   }
 }
 

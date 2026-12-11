@@ -4583,19 +4583,15 @@ static Address emitScanBasedDirectiveSharedDecls(
 }
 
 /// Releases the temp arrays allocated by emitScanBasedDirectiveSharedDecls.
+/// All threads must have synchronized after the last access to the arrays.
 /// The code is the following:
 /// \code
-/// __kmpc_barrier();
 /// if (did_it)
 ///   __kmpc_free(buffer);
 /// \endcode
 static void emitScanBasedDirectiveSharedDeclsFree(CodeGenFunction &CGF,
                                                   const OMPLoopDirective &S,
                                                   Address DidIt) {
-  // Required even with 'nowait' and emitted outside the cancellation region of
-  // the loop, so no thread frees the arrays while the team still uses them.
-  CGF.CGM.getOpenMPRuntime().emitBarrierCall(CGF, S.getBeginLoc(), OMPD_for,
-                                             /*EmitChecks=*/false);
   llvm::BasicBlock *ThenBB = CGF.createBasicBlock("omp.scan.free");
   llvm::BasicBlock *ExitBB = CGF.createBasicBlock("omp.scan.free.exit");
   llvm::Value *DidItVal =
@@ -4676,12 +4672,9 @@ static void emitScanBasedDirectiveFinals(
 ///   buffer[i] = red;
 /// }
 /// #pragma omp master
-/// {
-///   for (int k = 0; k != ceil(log2(num_iters)); ++k)
-///   for (size cnt = last_iter; cnt >= pow(2, k); --k)
-///     buffer[i] op= buffer[i-pow(2,k)];
-///   <orig_var> = buffer[num_iters-1]; // not combined with 'parallel' only
-/// }
+/// for (int k = 0; k != ceil(log2(num_iters)); ++k)
+/// for (size cnt = last_iter; cnt >= pow(2, k); --k)
+///   buffer[i] op= buffer[i-pow(2,k)];
 /// #pragma omp barrier
 /// #pragma omp ...
 /// for (0..<num_iters>) {
@@ -4689,15 +4682,11 @@ static void emitScanBasedDirectiveFinals(
 ///   <scan phase>;
 /// }
 /// \endcode
-/// For combined directives the original list items are updated by the
-/// encountering thread after the parallel region instead.
 static void emitScanBasedDirective(
     CodeGenFunction &CGF, const OMPLoopDirective &S,
     llvm::function_ref<llvm::Value *(CodeGenFunction &)> NumIteratorsGen,
     llvm::function_ref<void(CodeGenFunction &)> FirstGen,
     llvm::function_ref<void(CodeGenFunction &)> SecondGen) {
-  OpenMPDirectiveKind EKind = getEffectiveDirectiveKind(S);
-  bool IsStandalone = !isOpenMPParallelDirective(EKind);
   llvm::Value *OMPScanNumIterations = CGF.Builder.CreateIntCast(
       NumIteratorsGen(CGF), CGF.SizeTy, /*isSigned=*/false);
   SmallVector<const Expr *, 4> Privates;
@@ -4728,8 +4717,8 @@ static void emitScanBasedDirective(
     FirstGen(CGF);
   }
   auto &&CodeGen = [&S, OMPScanNumIterations, &LHSs, &RHSs, &CopyArrayElems,
-                    &ReductionOps, &Privates, IsStandalone](
-                       CodeGenFunction &CGF, PrePostActionTy &Action) {
+                    &ReductionOps,
+                    &Privates](CodeGenFunction &CGF, PrePostActionTy &Action) {
     Action.Enter(CGF);
     // Emit prefix reduction:
     // #pragma omp master
@@ -4819,12 +4808,6 @@ static void emitScanBasedDirective(
     CGF.Builder.CreateCondBr(Cmp, LoopBB, ExitBB);
     auto DL1 = ApplyDebugLocation::CreateDefaultArtificial(CGF, S.getEndLoc());
     CGF.EmitBlock(ExitBB);
-    if (IsStandalone) {
-      auto CachedNumIters = [OMPScanNumIterations](CodeGenFunction &) {
-        return OMPScanNumIterations;
-      };
-      emitScanBasedDirectiveFinals(CGF, S, CachedNumIters);
-    }
   };
   // #pragma omp master
   CGF.CGM.getOpenMPRuntime().emitMasterRegion(CGF, CodeGen, S.getBeginLoc());
@@ -4895,6 +4878,21 @@ static bool emitWorksharingDirective(CodeGenFunction &CGF,
         CodeGenFunction::OMPCancelStackRAII OuterCancelRegion(CGF, EKind,
                                                               HasCancel);
         emitScanBasedDirective(CGF, S, CachedNumIters, FirstGen, SecondGen);
+        // Wait for all threads to finish the scan phase before updating the
+        // original reduction variables (SecondGen may read omp_orig in UDR
+        // initializers) and releasing the shared buffers.
+        CGF.CGM.getOpenMPRuntime().emitBarrierCall(CGF, S.getBeginLoc(),
+                                                   OMPD_for,
+                                                   /*EmitChecks=*/false);
+        llvm::BasicBlock *FinalsBB = CGF.createBasicBlock("omp.scan.finals");
+        llvm::BasicBlock *FinalsExitBB =
+            CGF.createBasicBlock("omp.scan.finals.exit");
+        llvm::Value *DidItVal =
+            CGF.Builder.CreateIsNotNull(CGF.Builder.CreateLoad(DidIt));
+        CGF.Builder.CreateCondBr(DidItVal, FinalsBB, FinalsExitBB);
+        CGF.EmitBlock(FinalsBB);
+        emitScanBasedDirectiveFinals(CGF, S, CachedNumIters);
+        CGF.EmitBlock(FinalsExitBB);
       }
       emitScanBasedDirectiveSharedDeclsFree(CGF, S, DidIt);
     } else {
@@ -5013,10 +5011,8 @@ static void emitOMPForDirective(const OMPLoopDirective &S, CodeGenFunction &CGF,
   }
 
   if (!UseOMPIRBuilder) {
-    // Emit an implicit barrier at the end (for inscan reductions it is emitted
-    // by emitWorksharingDirective).
-    if ((!S.getSingleClause<OMPNowaitClause>() || HasLastprivates) &&
-        !hasInscanReduction(S))
+    // Emit an implicit barrier at the end.
+    if (!S.getSingleClause<OMPNowaitClause>() || HasLastprivates)
       CGM.getOpenMPRuntime().emitBarrierCall(CGF, S.getBeginLoc(), OMPD_for);
   }
   // Check for outer lastprivate conditional update.
@@ -5040,10 +5036,8 @@ void CodeGenFunction::EmitOMPForSimdDirective(const OMPForSimdDirective &S) {
     CGM.getOpenMPRuntime().emitInlinedDirective(*this, OMPD_simd, CodeGen);
   }
 
-  // Emit an implicit barrier at the end (for inscan reductions it is emitted
-  // by emitWorksharingDirective).
-  if ((!S.getSingleClause<OMPNowaitClause>() || HasLastprivates) &&
-      !hasInscanReduction(S))
+  // Emit an implicit barrier at the end.
+  if (!S.getSingleClause<OMPNowaitClause>() || HasLastprivates)
     CGM.getOpenMPRuntime().emitBarrierCall(*this, S.getBeginLoc(), OMPD_for);
   // Check for outer lastprivate conditional update.
   checkForLastprivateConditionalUpdate(*this, S);
