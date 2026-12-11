@@ -24,7 +24,7 @@ class FortranTestFrameVariable(TestBase):
         )
 
         self.expect(
-            "frame variable num_real", substrs=["(REAL(KIND=4)) num_real = 2.718"]
+            "frame variable num_real", substrs=["(REAL(KIND=4)) num_real = 2.75"]
         )
 
         self.expect(
