@@ -24,11 +24,11 @@ define void @main() {
 }
 
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %p0 = call ptr @llvm.load.relative.i64(ptr @table, i64 4294967300) => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p1 = call ptr @llvm.load.relative.i64(ptr @table, i64 8) => ptr 0x4 [@table + -4]
+; CHECK-NEXT:   %p0 = call ptr @llvm.load.relative.i64(ptr @table, i64 4294967300) => ptr 0xC [nullary]
+; CHECK-NEXT:   %p1 = call ptr @llvm.load.relative.i64(ptr @table, i64 8) => ptr 0x4 [nullary]
 ; CHECK-NEXT:   %mid = getelementptr i32, ptr @table, i64 1 => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p2 = call ptr @llvm.load.relative.i64(ptr %mid, i64 -4) => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p3 = call ptr @llvm.load.relative.i16(ptr %mid, i16 -4) => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p4 = call ptr @llvm.load.relative.i64(ptr @table, i64 8589934604) => ptr 0x10 [@table + 8]
+; CHECK-NEXT:   %p2 = call ptr @llvm.load.relative.i64(ptr %mid, i64 -4) => ptr 0xC [nullary]
+; CHECK-NEXT:   %p3 = call ptr @llvm.load.relative.i16(ptr %mid, i16 -4) => ptr 0xC [nullary]
+; CHECK-NEXT:   %p4 = call ptr @llvm.load.relative.i64(ptr @table, i64 8589934604) => ptr 0x10 [nullary]
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

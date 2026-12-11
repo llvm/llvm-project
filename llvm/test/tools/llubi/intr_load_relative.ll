@@ -11,21 +11,13 @@ target datalayout = "e-p:64:64:64"
                          i64 ptrtoint (ptr @target_table to i64)) to i32)],
     align 4
 
-define ptr @load_relative_dead_object() {
-  %obj = alloca [4 x i32], align 4
-  call void @llvm.lifetime.start.p0(ptr %obj)
-  store i32 4, ptr %obj, align 4
-  call void @llvm.lifetime.end.p0(ptr %obj)
-  ; Loading from a dead stack object yields poison, so the result is poison.
-  %p = call ptr @llvm.load.relative.i32(ptr %obj, i32 0)
-  ret ptr %p
-}
+@vtable = dso_local constant [1 x i32]
+    [i32 trunc (i64 sub (i64 ptrtoint (ptr @callee to i64),
+                         i64 ptrtoint (ptr @vtable to i64)) to i32)],
+    align 4
 
-define ptr @load_relative_target() {
-  ; Although the returned pointer has the address of @target, its provenance is
-  ; still @target_table.
-  %p = call ptr @llvm.load.relative.i32(ptr @target_table, i32 0)
-  ret ptr %p
+define i32 @callee() {
+  ret i32 7
 }
 
 define void @main() {
@@ -42,32 +34,42 @@ define void @main() {
   %p3 = call ptr @llvm.load.relative.i8(ptr %mid, i8 -4)
   %p4 = call ptr @llvm.load.relative.i128(ptr @table, i128 18446744073709551620)
 
-  %p5 = call ptr @load_relative_dead_object()
+  %obj = alloca [4 x i32], align 4
+  call void @llvm.lifetime.start.p0(ptr %obj)
+  store i32 4, ptr %obj, align 4
+  call void @llvm.lifetime.end.p0(ptr %obj)
+  ; Loading from a dead stack object yields poison, so the result is poison.
+  %p5 = call ptr @llvm.load.relative.i32(ptr %obj, i32 0)
 
-  %p6 = call ptr @load_relative_target()
+  ; The returned pointer has the address of @target and a wilecard provenance.
+  ; It doesn't reuse the provenance of @target_table.
+  %p6 = call ptr @llvm.load.relative.i32(ptr @target_table, i32 0)
+  %val = load i32, ptr %p6
+
+  %p7 = call ptr @llvm.load.relative.i32(ptr @vtable, i32 0)
+  %res = call i32 %p7()
+
   ret void
 }
 
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %p0 = call ptr @llvm.load.relative.i32(ptr @table, i32 0) => ptr 0x8 [@table]
-; CHECK-NEXT:   %p1 = call ptr @llvm.load.relative.i32(ptr @table, i32 4) => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p2 = call ptr @llvm.load.relative.i64(ptr @table, i64 8) => ptr 0x4 [@table + -4]
-; CHECK-NEXT:   %mid = getelementptr i32, ptr @table, i64 1 => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p3 = call ptr @llvm.load.relative.i8(ptr %mid, i8 -4) => ptr 0xC [@table + 4]
-; CHECK-NEXT:   %p4 = call ptr @llvm.load.relative.i128(ptr @table, i128 18446744073709551620) => ptr 0xC [@table + 4]
-; CHECK-NEXT: Entering function: load_relative_dead_object
-; CHECK-NEXT:   %obj = alloca [4 x i32], align 4 => ptr 0x34 [obj (dead)]
+; CHECK-NEXT:   %p0 = call ptr @llvm.load.relative.i32(ptr @table, i32 0) => ptr 0xC [wildcard]
+; CHECK-NEXT:   %p1 = call ptr @llvm.load.relative.i32(ptr @table, i32 4) => ptr 0x10 [wildcard]
+; CHECK-NEXT:   %p2 = call ptr @llvm.load.relative.i64(ptr @table, i64 8) => ptr 0x8 [wildcard]
+; CHECK-NEXT:   %mid = getelementptr i32, ptr @table, i64 1 => ptr 0x10 [@table + 4]
+; CHECK-NEXT:   %p3 = call ptr @llvm.load.relative.i8(ptr %mid, i8 -4) => ptr 0x10 [wildcard]
+; CHECK-NEXT:   %p4 = call ptr @llvm.load.relative.i128(ptr @table, i128 18446744073709551620) => ptr 0x10 [wildcard]
+; CHECK-NEXT:   %obj = alloca [4 x i32], align 4 => ptr 0x40 [obj (dead)]
 ; CHECK-NEXT:   call void @llvm.lifetime.start.p0(ptr %obj)
 ; CHECK-NEXT:   store i32 4, ptr %obj, align 4
 ; CHECK-NEXT:   call void @llvm.lifetime.end.p0(ptr %obj)
-; CHECK-NEXT:   %p = call ptr @llvm.load.relative.i32(ptr %obj, i32 0) => poison
-; CHECK-NEXT:   ret ptr %p
-; CHECK-NEXT: Exiting function: load_relative_dead_object
-; CHECK-NEXT:   %p5 = call ptr @load_relative_dead_object() => poison
-; CHECK-NEXT: Entering function: load_relative_target
-; CHECK-NEXT:   %p = call ptr @llvm.load.relative.i32(ptr @target_table, i32 0) => ptr 0x24 [@target_table + -8]
-; CHECK-NEXT:   ret ptr %p
-; CHECK-NEXT: Exiting function: load_relative_target
-; CHECK-NEXT:   %p6 = call ptr @load_relative_target() => ptr 0x24 [@target_table + -8]
+; CHECK-NEXT:   %p5 = call ptr @llvm.load.relative.i32(ptr %obj, i32 0) => poison
+; CHECK-NEXT:   %p6 = call ptr @llvm.load.relative.i32(ptr @target_table, i32 0) => ptr 0x28 [wildcard]
+; CHECK-NEXT:   %val = load i32, ptr %p6, align 4 => i32 42
+; CHECK-NEXT:   %p7 = call ptr @llvm.load.relative.i32(ptr @vtable, i32 0) => ptr 0x8 [wildcard]
+; CHECK-NEXT: Entering function: callee
+; CHECK-NEXT:   ret i32 7
+; CHECK-NEXT: Exiting function: callee
+; CHECK-NEXT:   %res = call i32 %p7() => i32 7
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

@@ -858,11 +858,18 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
         load(OffsetAddr, Align(4), Type::getInt32Ty(CB.getContext()),
              /*NoUndef=*/false);
 
-    return Loaded.isInteger()
-               ? Ctx.computePtrAdd(
-                     Ptr, Loaded.asInteger().sextOrTrunc(IndexBitWidth), NW,
-                     AccumulatedOffset)
-               : AnyValue::poison();
+    AnyValue ResultPtr =
+        Loaded.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Loaded.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+    if (ResultPtr.isPoison())
+      return AnyValue::poison();
+    // Recover provenance of target via inttoptr, instead of using the
+    // provenance from the base pointer.
+    return ResultPtr.asPointer().getWithNewProvenance(
+        Ctx.getWildcardProvenance());
   }
 
   /// Returns the oracle function if \p CB is an llvm.speculative.load in
