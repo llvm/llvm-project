@@ -80,7 +80,8 @@ def FeatureSoftFloat   : SubtargetFeature<"soft-float", "IsSoftFloat", "true",
                                 "Does not support floating point instructions">;
 def FeatureNoOddSPReg  : SubtargetFeature<"nooddspreg", "UseOddSPReg", "false",
                               "Disable odd numbered single-precision "
-                              "registers">;
+                              "registers, except in loads, stores and "
+                              "GPR moves with 32-bit FPRs">;
 def FeatureVFPU        : SubtargetFeature<"vfpu", "HasVFPU",
                                 "true", "Enable vector FPU instructions">;
 def FeatureMips1       : SubtargetFeature<"mips1", "MipsArchVersion", "Mips1",
