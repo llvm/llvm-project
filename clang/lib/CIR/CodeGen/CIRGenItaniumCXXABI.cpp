@@ -1381,14 +1381,14 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
       typeName, CIRGenModule::getMLIRVisibilityFromCIRLinkage(linkage));
   typeName.setGlobalVisibility(globalVisibility);
   assert(!cir::MissingFeatures::setDLLStorageClass());
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  cgm.setPartition(typeName);
   cgm.setDSOLocal(static_cast<mlir::Operation *>(typeName));
 
   mlir::SymbolTable::setSymbolVisibility(
       gv, CIRGenModule::getMLIRVisibilityFromCIRLinkage(linkage));
   gv.setGlobalVisibility(globalVisibility);
   assert(!cir::MissingFeatures::setDLLStorageClass());
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  cgm.setPartition(gv);
   cgm.setDSOLocal(static_cast<mlir::Operation *>(gv));
 
   CIRGenModule::setInitializer(gv, init);

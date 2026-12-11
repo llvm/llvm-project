@@ -170,6 +170,36 @@ define i64 @pr150117(<31 x i8> %a0) nounwind {
   ret i64 %elt
 }
 
+; FIXME: Ensure upper bits of a wider extraction are frozen to prevent poison propagation.
+define i16 @PR247134(ptr %p) nounwind {
+; X86-LABEL: PR247134:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X86-NEXT:    movdqa %xmm0, %xmm1
+; X86-NEXT:    psrlw $8, %xmm1
+; X86-NEXT:    psubb %xmm0, %xmm1
+; X86-NEXT:    movd %xmm1, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR247134:
+; X64:       # %bb.0:
+; X64-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $8, %xmm1
+; X64-NEXT:    psubb %xmm0, %xmm1
+; X64-NEXT:    movd %xmm1, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+  %src = load <2 x i8>, ptr %p, align 4
+  %rev = shufflevector <2 x i8> %src, <2 x i8> zeroinitializer, <2 x i32> <i32 1, i32 poison>
+  %diff = sub nuw <2 x i8> %rev, %src
+  %elt = extractelement <2 x i8> %diff, i64 0
+  %ext = zext i8 %elt to i16
+  ret i16 %ext
+}
+
 ; OSS-Fuzz #15662
 ; https://bugs.chromium.org/p/oss-fuzz/issues/detail?id=15662
 define <4 x i32> @ossfuzz15662(ptr %in) {

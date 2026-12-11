@@ -1,3 +1,54 @@
+'backend:AArch64':
+  - '\[AArch64\]'
+
+'backend:AMDGPU':
+  - '/((?<!\[mlir\]))\[AMDGPU\]/i'
+
+'backend:ARM':
+  - '\[ARM\]'
+
+'backend:AVR':
+  - '\[AVR\]'
+
+'backend:BPF':
+  - '\[BPF\]'
+
+'backend:DirectX':
+  - '\[DirectX\]'
+
+'backend:Hexagon':
+  - '/\[Hexagon\]/i'
+
+'backend:loongarch':
+  - '\[LoongArch\]'
+
+'backend:m68k':
+  - '/\[m68k\]/i'
+
+'backend:MIPS':
+  - '/\[MIPS\]/i'
+
+'backend:NVPTX':
+  - '\[NVPTX\]'
+
+'backend:PowerPC':
+  - '\[PowerPC\]'
+
+'backend:RISC-V':
+  - '\[RISCV\]'
+
+'backend:Sparc':
+  - '/\[Sparc\]/i'
+
+'backend:SystemZ':
+  - '\[SystemZ\]'
+
+'backend:WebAssembly':
+  - '/((?<!\[lld\]))\[WebAssembly\]/i'
+
+'backend:X86':
+  - '\[X86\]'
+
 'bolt':
   - '/\bbolt(?!\-)\b/i'
 
@@ -170,3 +221,5 @@
 'tools:llubi':
   - '\bllubi\b'
  
+'tools:llvm-mca':
+  - '\[llvm\-mca\]'

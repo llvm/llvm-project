@@ -3759,7 +3759,7 @@ bool TypeSystemClang::HasPointerAuthQualifier(
   return GetCanonicalQualType(type).getPointerAuth().isPresent();
 }
 
-std::optional<uint32_t> TypeSystemClang::GetTargetAddressSpace(
+std::optional<lldb::addr_space_t> TypeSystemClang::GetTargetAddressSpace(
     lldb::opaque_compiler_type_t type) const {
   if (!type)
     return std::nullopt;
@@ -4724,15 +4724,33 @@ TypeSystemClang::AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
   return CompilerType();
 }
 
-CompilerType
+llvm::Expected<CompilerType>
 TypeSystemClang::AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
-                                         uint32_t address_space) {
-  assert(type);
-  assert(address_space <= clang::Qualifiers::MaxAddressSpace);
+                                         lldb::addr_space_t address_space) {
+  if (!type)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid compiler type");
+  // In Clang's AST, address spaces qualify the pointee type, not the pointer.
   clang::QualType qual_type = GetQualType(type);
-  auto lang_as = static_cast<clang::LangAS>(address_space);
-  if (lang_as == clang::LangAS::Default || qual_type.hasAddressSpace())
+  if (address_space == LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+    if (qual_type.hasAddressSpace())
+      return GetType(getASTContext().removeAddrSpaceQualType(qual_type));
     return GetType(qual_type);
+  }
+  constexpr lldb::addr_space_t max_target_as =
+      clang::Qualifiers::MaxAddressSpace -
+      static_cast<unsigned>(clang::LangAS::FirstTargetAddressSpace);
+  if (address_space > max_target_as)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid address space %" PRIu64,
+                                   address_space);
+  clang::LangAS lang_as =
+      clang::getLangASFromTargetAS(static_cast<unsigned>(address_space));
+  if (qual_type.hasAddressSpace()) {
+    if (qual_type.getAddressSpace() == lang_as)
+      return GetType(qual_type);
+    qual_type = getASTContext().removeAddrSpaceQualType(qual_type);
+  }
   return GetType(getASTContext().getAddrSpaceQualType(qual_type, lang_as));
 }
 
@@ -9352,11 +9370,34 @@ Scalar TypeSystemClang::DeclGetConstantValue(void *opaque_decl) {
 
 // CompilerDeclContext functions
 
-std::vector<CompilerDecl>
-TypeSystemClang::DeclContextFindDeclByName(void *opaque_decl_ctx,
-                                           llvm::StringRef name,
-                                           const bool ignore_using_decls) {
+std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
+    void *opaque_decl_ctx, llvm::StringRef name, const bool ignore_using_decls,
+    CompilerContextKind kinds) {
+  // Helper function to match NamedDecls of requested kinds.
+  auto matches = [&](clang::NamedDecl *nd) {
+    IdentifierInfo *ii = nd->getIdentifier();
+    if (ii == nullptr || ii->getName() != name)
+      return false;
+    if (kinds == CompilerContextKind::Invalid)
+      return true;
+    CompilerContextKind kind =
+        GetCompilerKind(nd->getKind(), llvm::dyn_cast<clang::DeclContext>(nd));
+    return (kind & kinds) != CompilerContextKind::Invalid;
+  };
+
   std::vector<CompilerDecl> found_decls;
+  // Helper function that checks the canonical type to see if the found type
+  // has already been added, e.g. in case of typedefs of the same name.
+  llvm::SmallDenseSet<clang::QualType> found_types;
+  auto add_found_decl = [&](clang::NamedDecl *nd) {
+    if (auto *td = llvm::dyn_cast<clang::TypeDecl>(nd)) {
+      if (!found_types.insert(getASTContext().getCanonicalTypeDeclType(td))
+               .second)
+        return;
+    }
+    found_decls.push_back(GetCompilerDecl(nd));
+  };
+
   SymbolFile *symbol_file = GetSymbolFile();
   if (opaque_decl_ctx && symbol_file) {
     DeclContext *root_decl_ctx = (DeclContext *)opaque_decl_ctx;
@@ -9368,8 +9409,8 @@ TypeSystemClang::DeclContextFindDeclByName(void *opaque_decl_ctx,
          decl_context = decl_context->getParent()) {
       search_queue.insert(std::make_pair(decl_context, decl_context));
 
-      for (auto it = search_queue.find(decl_context); it != search_queue.end();
-           it++) {
+      for (auto it = search_queue.lower_bound(decl_context);
+           it != search_queue.end() && it->first == decl_context; ++it) {
         if (!searched.insert(it->second).second)
           continue;
         symbol_file->ParseDeclsForContext(
@@ -9392,16 +9433,14 @@ TypeSystemClang::DeclContextFindDeclByName(void *opaque_decl_ctx,
               clang::Decl *target = usd->getTargetDecl();
               if (clang::NamedDecl *nd =
                       llvm::dyn_cast<clang::NamedDecl>(target)) {
-                IdentifierInfo *ii = nd->getIdentifier();
-                if (ii != nullptr && ii->getName() == name)
-                  found_decls.push_back(GetCompilerDecl(nd));
+                if (matches(nd))
+                  add_found_decl(nd);
               }
             }
           } else if (clang::NamedDecl *nd =
                          llvm::dyn_cast<clang::NamedDecl>(child)) {
-            IdentifierInfo *ii = nd->getIdentifier();
-            if (ii != nullptr && ii->getName() == name)
-              found_decls.push_back(GetCompilerDecl(nd));
+            if (matches(nd))
+              add_found_decl(nd);
           }
         }
       }

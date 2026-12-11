@@ -10,10 +10,8 @@
 #include "mlir/Transforms/Passes.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_PRINTIRPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 namespace mlir {
 namespace {

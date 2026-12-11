@@ -84,6 +84,7 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
   const Analyses *A = nullptr;
   Context *Ctx = nullptr;
   LegalityAnalysis *Legality = nullptr;
+  InstrMaps *IMaps = nullptr;
   VecUtils::DeadInstructionMorgue DeadInstrMorgue;
 
   /// Saves the IR along with the current cost of \p Rgn, so that

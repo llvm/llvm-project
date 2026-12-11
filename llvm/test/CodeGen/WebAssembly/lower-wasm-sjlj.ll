@@ -54,8 +54,8 @@ entry:
 ; CHECK:    catch.longjmp:
 ; CHECK-NEXT: %1 = catchpad within %0 []
 ; CHECK-NEXT: %thrown = call ptr @llvm.wasm.catch(i32 1)
-; CHECK-NEXT: %env_gep = getelementptr { ptr, i32 }, ptr %thrown, i32 0, i32 0
-; CHECK-NEXT: %val_gep = getelementptr { ptr, i32 }, ptr %thrown, i32 0, i32 1
+; CHECK-NEXT: %env_gep = getelementptr i8, ptr %thrown, {{i32|i64}} 0
+; CHECK-NEXT: %val_gep = getelementptr i8, ptr %thrown, {{i32 4|i64 8}}
 ; CHECK-NEXT: %env = load ptr, ptr %env_gep, align {{.*}}
 ; CHECK-NEXT: %val = load i32, ptr %val_gep, align 4
 ; CHECK-NEXT: %label = call i32 @__wasm_setjmp_test(ptr %env, ptr %functionInvocationId) [ "funclet"(token %1) ]

@@ -28,11 +28,9 @@
 #include "mlir/Transforms/RegionUtils.h"
 #include <limits>
 
-namespace mlir {
 #define GEN_PASS_DEF_GPULAUNCHSINKINDEXCOMPUTATIONSPASS
 #define GEN_PASS_DEF_GPUKERNELOUTLININGPASS
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

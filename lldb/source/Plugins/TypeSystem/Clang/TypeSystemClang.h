@@ -73,15 +73,13 @@ class TypePayloadClang {
   /// bit 31 ...... IsCompleteObjCClass.
   /// \endverbatim
   /// For ptrauth types, we store the PointerAuthQualifier as an opaque value.
-  /// For pointer types, we store the address space class of the pointee.
+  /// For pointer types, we store the target address space ID of the pointee.
   Type::Payload m_payload = 0;
 
 public:
   TypePayloadClang() = default;
   explicit TypePayloadClang(OptionalClangModuleID owning_module,
                             bool is_complete_objc_class = false);
-  explicit TypePayloadClang(clang::LangAS address_space)
-      : m_payload(static_cast<uint32_t>(address_space)) {}
   explicit TypePayloadClang(uint32_t opaque_payload) : m_payload(opaque_payload) {}
   operator Type::Payload() { return m_payload; }
 
@@ -571,9 +569,23 @@ public:
   static void SetOwningModule(clang::Decl *decl,
                               OptionalClangModuleID owning_module);
 
-  std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
-                            const bool ignore_using_decls) override;
+  /// Find declarations with the given name that are visible from this
+  /// declaration context. The search stops at the first context
+  /// in which at least one matching declaration is found.
+  /// \param[in] name
+  ///     The unqualified name of the declaration to find.
+  /// \param[in] ignore_using_decls
+  ///     If false, it also searches the `using` declarations and directives
+  ///     of all scopes enclosing the current block, but regardless of exactly
+  ///     where in the scope they appear.
+  /// \param[in] kinds
+  ///     Only search for declarations that match the provided kinds.
+  /// \return
+  ///     All matching declarations found in the closest context that has any.
+  std::vector<CompilerDecl> DeclContextFindDeclByName(
+      void *opaque_decl_ctx, llvm::StringRef name,
+      const bool ignore_using_decls,
+      CompilerContextKind kinds = CompilerContextKind::Invalid) override;
 
   std::string DeclContextGetName(void *opaque_decl_ctx) override;
 
@@ -714,7 +726,7 @@ public:
 
   bool HasPointerAuthQualifier(lldb::opaque_compiler_type_t type) override;
 
-  std::optional<uint32_t>
+  std::optional<lldb::addr_space_t>
   GetTargetAddressSpace(lldb::opaque_compiler_type_t type) const override;
 
   bool CanPassInRegisters(const CompilerType &type) override;
@@ -797,8 +809,9 @@ public:
   CompilerType AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
                                   uint32_t payload) override;
 
-  CompilerType AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
-                                       uint32_t address_space) override;
+  llvm::Expected<CompilerType>
+  AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
+                          lldb::addr_space_t address_space) override;
 
   CompilerType AddVolatileModifier(lldb::opaque_compiler_type_t type) override;
 

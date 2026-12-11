@@ -626,22 +626,30 @@ define {<8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8 x bfloat>, <8
 define {<4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>} @deinterleave6_v24i16(<4 x i16> %a, <4 x i16> %b, <4 x i16> %c, <4 x i16> %d, <4 x i16> %e, <4 x i16> %f) {
 ; CHECK-LABEL: deinterleave6_v24i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    sub sp, sp, #48
-; CHECK-NEXT:    .cfi_def_cfa_offset 48
-; CHECK-NEXT:    stp d4, d5, [sp, #32]
-; CHECK-NEXT:    add x8, sp, #24
-; CHECK-NEXT:    mov x9, sp
-; CHECK-NEXT:    stp d2, d3, [sp, #16]
-; CHECK-NEXT:    stp d0, d1, [sp]
-; CHECK-NEXT:    ld3 { v5.4h, v6.4h, v7.4h }, [x8]
-; CHECK-NEXT:    ld3 { v16.4h, v17.4h, v18.4h }, [x9]
-; CHECK-NEXT:    uzp1 v0.4h, v16.4h, v5.4h
-; CHECK-NEXT:    uzp1 v1.4h, v17.4h, v6.4h
-; CHECK-NEXT:    uzp1 v2.4h, v18.4h, v7.4h
-; CHECK-NEXT:    uzp2 v3.4h, v16.4h, v5.4h
-; CHECK-NEXT:    uzp2 v4.4h, v17.4h, v6.4h
-; CHECK-NEXT:    uzp2 v5.4h, v18.4h, v7.4h
-; CHECK-NEXT:    add sp, sp, #48
+; CHECK-NEXT:    fmov d18, d4
+; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
+; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    adrp x8, .LCPI36_0
+; CHECK-NEXT:    adrp x9, .LCPI36_1
+; CHECK-NEXT:    fmov d17, d2
+; CHECK-NEXT:    fmov d16, d0
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI36_0]
+; CHECK-NEXT:    adrp x8, .LCPI36_2
+; CHECK-NEXT:    mov v18.d[1], v5.d[0]
+; CHECK-NEXT:    mov v17.d[1], v3.d[0]
+; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI36_2]
+; CHECK-NEXT:    mov v16.d[1], v1.d[0]
+; CHECK-NEXT:    ldr q1, [x9, :lo12:.LCPI36_1]
+; CHECK-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b }, v0.16b
+; CHECK-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b }, v1.16b
+; CHECK-NEXT:    tbl v4.16b, { v16.16b, v17.16b, v18.16b }, v3.16b
+; CHECK-NEXT:    mov d1, v0.d[1]
+; CHECK-NEXT:    mov d3, v2.d[1]
+; CHECK-NEXT:    mov d5, v4.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    // kill: def $d4 killed $d4 killed $q4
 ; CHECK-NEXT:    ret
   %ins0 = call <24 x i16> @llvm.vector.insert.v24i16.v4i16(<24 x i16> poison, <4 x i16> %a, i64 0)
   %ins1 = call <24 x i16> @llvm.vector.insert.v24i16.v4i16(<24 x i16> %ins0,  <4 x i16> %b, i64 4)

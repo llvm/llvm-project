@@ -934,11 +934,18 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
 
-  LegalityPredicate ExtractVectorEltPred = [=](const LegalityQuery &Query) {
+  LegalityPredicate ExtractVectorEltPred = [=,
+                                            &ST](const LegalityQuery &Query) {
     LLT VecTy = Query.Types[1];
     LLT EltTy = VecTy.getElementType();
-    return VecTy.isScalableVector() && !EltTy.isFloat() &&
-           EltTy.getSizeInBits() <= XLen;
+    if (!VecTy.isScalableVector())
+      return false;
+    // vfmv.f.s needs vector support for the FP element type.
+    if (EltTy.isFloat())
+      return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+             (EltTy == f32 && ST.hasVInstructionsF32()) ||
+             (EltTy == f64 && ST.hasVInstructionsF64());
+    return EltTy.getSizeInBits() <= XLen;
   };
 
   getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
@@ -1609,10 +1616,20 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
 
+  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+
+  // vfmv.f.s is selected from an FP extract of element 0 of a single vector
+  // register, so that is already legal.
+  bool IsFP = MRI.getType(Dst).isFloat();
+  LLT LMUL1Ty = getLMUL1Ty(VecTy);
+  bool IsLMUL1 =
+      !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());
+  if (IsFP && IdxC && *IdxC == 0 && IsLMUL1)
+    return true;
+
   // Slide the requested element down to element 0, using a VL of 1 to avoid
   // processing more elements than needed. If the index is 0, the element is
   // already in place.
-  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
   if (!IdxC || *IdxC != 0) {
     auto VL = MIB.buildConstant(XLenTy, 1);
     auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
@@ -1622,15 +1639,20 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
               .getReg(0);
   }
 
-  // vmv.x.s only reads element 0, and is only selected for types that fit in
-  // one vector register. For a register group, use its low LMUL=1 part.
-  LLT LMUL1Ty = getLMUL1Ty(VecTy);
-  if (TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits()))
+  // vmv.x.s and vfmv.f.s only read element 0, and are only selected for types
+  // that fit in one vector register. For a register group, use its low LMUL=1
+  // part.
+  if (!IsLMUL1)
     Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
 
-  // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
-  auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
-  MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  if (IsFP) {
+    // Extract element 0, which is selected to vfmv.f.s.
+    MIB.buildExtractVectorElement(Dst, Vec, MIB.buildConstant(XLenTy, 0));
+  } else {
+    // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
+    auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
+    MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  }
   MI.eraseFromParent();
   return true;
 }

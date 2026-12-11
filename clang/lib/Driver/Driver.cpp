@@ -5720,6 +5720,10 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
 
   llvm::PrettyStackTraceString CrashInfo("Computing output path");
 
+  const bool IsDeviceOffload =
+      JA.getOffloadingDeviceKind() != Action::OFK_None &&
+      JA.getOffloadingDeviceKind() != Action::OFK_Host;
+
   auto CreateTempOutputPath = [&](StringRef Prefix) {
     const char *Suffix =
         types::getTypeTempSuffix(JA.getType(), IsCLMode() || IsDXCMode());
@@ -5727,10 +5731,7 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     // file name for binaries to be deterministic, therefore it needs unique
     // directory.
     const llvm::Triple Triple(C.getDriver().getTargetTriple());
-    const bool NeedUniqueDirectory =
-        (JA.getOffloadingDeviceKind() == Action::OFK_None ||
-         JA.getOffloadingDeviceKind() == Action::OFK_Host) &&
-        Triple.isOSDarwin();
+    const bool NeedUniqueDirectory = !IsDeviceOffload && Triple.isOSDarwin();
     return CreateTempFile(C, Prefix, Suffix, MultipleArchs, BoundArchStr,
                           NeedUniqueDirectory);
   };
@@ -5837,9 +5838,14 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     return GetModuleOutputPath(C, JA, BaseInput);
   }
 
+  // /Fo and /o name a single file, so they can only name the host output or a
+  // top-level device output. Intermediate device outputs (one per offload
+  // arch) are named as if /Fo and /o were absent.
+  const bool HonorCLObjectOutput = AtTopLevel || !IsDeviceOffload;
+
   // Output to a temporary file?
   if ((!AtTopLevel && !isSaveTempsEnabled() &&
-       !C.getArgs().hasArg(options::OPT__SLASH_Fo)) ||
+       !(HonorCLObjectOutput && C.getArgs().hasArg(options::OPT__SLASH_Fo))) ||
       CCGenDiagnostics) {
     StringRef Name = llvm::sys::path::filename(BaseInput);
     return CreateTempOutputPath(Name.split('.').first);
@@ -5867,7 +5873,8 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
   // Determine what the derived output name should be.
   const char *NamedOutput;
 
-  if ((JA.getType() == types::TY_Object || JA.getType() == types::TY_LTO_BC ||
+  if (HonorCLObjectOutput &&
+      (JA.getType() == types::TY_Object || JA.getType() == types::TY_LTO_BC ||
        JA.getType() == types::TY_LLVM_BC ||
        JA.getType() == types::TY_LLVM_IR) &&
       C.getArgs().hasArg(options::OPT__SLASH_Fo, options::OPT__SLASH_o)) {
