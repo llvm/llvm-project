@@ -25,14 +25,20 @@ namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<ssize_t> pwritev(int fd, const struct iovec *iov,
                                      int iovcnt, off_t offset) {
-  if constexpr (sizeof(long) == sizeof(uint32_t)) {
-    const uint64_t bits = cpp::bit_cast<uint64_t>(static_cast<int64_t>(offset));
-    const unsigned long pos_l = static_cast<unsigned long>(bits & UINT32_MAX);
-    const unsigned long pos_h = static_cast<unsigned long>(bits >> 32);
-    return syscall_checked<ssize_t>(SYS_pwritev, fd, iov, iovcnt, pos_l, pos_h);
-  } else {
-    return syscall_checked<ssize_t>(SYS_pwritev, fd, iov, iovcnt, offset);
-  }
+  const uint64_t bits = cpp::bit_cast<uint64_t>(static_cast<int64_t>(offset));
+  const unsigned long pos_l = static_cast<unsigned long>(bits & UINT32_MAX);
+  const unsigned long pos_h = static_cast<unsigned long>(bits >> 32);
+  LIBC_SANITIZER_SYSCALL_PRE(pwritev, fd, iov, iovcnt, pos_l, pos_h);
+  ErrorOr<ssize_t> syscall_ret = [&]() {
+    if constexpr (sizeof(long) == sizeof(uint32_t))
+      return syscall_checked<ssize_t>(SYS_pwritev, fd, iov, iovcnt, pos_l,
+                                      pos_h);
+    else
+      return syscall_checked<ssize_t>(SYS_pwritev, fd, iov, iovcnt, offset);
+  }();
+  LIBC_SANITIZER_SYSCALL_POST(pwritev, syscall_result_to_long(syscall_ret), fd,
+                              iov, iovcnt, pos_l, pos_h);
+  return syscall_ret;
 }
 
 } // namespace linux_syscalls
