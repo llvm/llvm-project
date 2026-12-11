@@ -272,6 +272,11 @@ static void verifyFPArith(VerifierSupport &VS, Intrinsic::ID ID,
           formatv("{} can only be contractable with rounding mode rn",
                   Intrinsic::getBaseName(ID)),
           &Call);
+    // TODO: Support contractable sat calls by fusing them into fma with sat.
+    Check(!nvvm::FPArithIsSaturating(ID),
+          formatv("{} cannot be contractable with sat",
+                  Intrinsic::getBaseName(ID)),
+          &Call);
   }
 }
 
