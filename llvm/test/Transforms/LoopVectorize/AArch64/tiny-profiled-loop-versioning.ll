@@ -200,7 +200,83 @@ exit:
   ret void
 }
 
+; Both inputs can overlap the destination. Two checks are profitable at an
+; estimated trip count of nine, but not at seven.
+; CHECK-LABEL: define void @two_checks_nine(
+; CHECK: vector.memcheck:
+; CHECK: [[OVERLAP1:%.*]] = and i1
+; CHECK: [[OVERLAP2:%.*]] = and i1
+; CHECK: [[CONFLICT:%.*]] = or i1 [[OVERLAP1]], [[OVERLAP2]]
+; CHECK: br i1 [[CONFLICT]], label %scalar.ph, label %vector.ph
+; CHECK: vector.body:
+; CHECK: call <4 x float> @llvm.fma.v4f32(
+; CHECK: scalar.ph:
+; CHECK: call float @llvm.fma.f32(
+define void @two_checks_nine(ptr %dst, ptr readonly %src1, ptr readonly %src2, i64 %n, float %w) #0 {
+entry:
+  %empty = icmp sle i64 %n, 0
+  br i1 %empty, label %exit, label %loop.ph
+
+loop.ph:
+  br label %loop
+
+loop:
+  %j = phi i64 [ 0, %loop.ph ], [ %next, %loop ]
+  %p = getelementptr inbounds float, ptr %src1, i64 %j
+  %q = getelementptr inbounds float, ptr %src2, i64 %j
+  %dp = getelementptr inbounds float, ptr %dst, i64 %j
+  %x = load float, ptr %p, align 4
+  %z = load float, ptr %q, align 4
+  %y = load float, ptr %dp, align 4
+  %a = call float @llvm.fma.f32(float %w, float %x, float %y)
+  %b = call float @llvm.fma.f32(float %w, float %z, float %a)
+  store float %b, ptr %dp, align 4
+  call void @llvm.pseudoprobe(i64 42, i64 1, i32 0, i64 -1)
+  %next = add nuw nsw i64 %j, 1
+  %done = icmp eq i64 %next, %n
+  br i1 %done, label %exit, label %loop, !prof !2
+
+exit:
+  ret void
+}
+
+; CHECK-LABEL: define void @two_checks_seven(
+; CHECK-NOT: vector.memcheck:
+; CHECK-NOT: vector.body:
+; CHECK: call float @llvm.fma.f32(
+; CHECK-NOT: vector.body:
+; CHECK: ret void
+define void @two_checks_seven(ptr %dst, ptr readonly %src1, ptr readonly %src2, i64 %n, float %w) #0 {
+entry:
+  %empty = icmp sle i64 %n, 0
+  br i1 %empty, label %exit, label %loop.ph
+
+loop.ph:
+  br label %loop
+
+loop:
+  %j = phi i64 [ 0, %loop.ph ], [ %next, %loop ]
+  %p = getelementptr inbounds float, ptr %src1, i64 %j
+  %q = getelementptr inbounds float, ptr %src2, i64 %j
+  %dp = getelementptr inbounds float, ptr %dst, i64 %j
+  %x = load float, ptr %p, align 4
+  %z = load float, ptr %q, align 4
+  %y = load float, ptr %dp, align 4
+  %a = call float @llvm.fma.f32(float %w, float %x, float %y)
+  %b = call float @llvm.fma.f32(float %w, float %z, float %a)
+  store float %b, ptr %dp, align 4
+  call void @llvm.pseudoprobe(i64 42, i64 1, i32 0, i64 -1)
+  %next = add nuw nsw i64 %j, 1
+  %done = icmp eq i64 %next, %n
+  br i1 %done, label %exit, label %loop, !prof !3
+
+exit:
+  ret void
+}
+
 attributes #0 = { "target-cpu"="neoverse-v2" }
 
 !0 = !{!"branch_weights", i32 100, i32 900}
 !1 = !{!"branch_weights", i32 100, i32 200}
+!2 = !{!"branch_weights", i32 100, i32 800}
+!3 = !{!"branch_weights", i32 100, i32 600}

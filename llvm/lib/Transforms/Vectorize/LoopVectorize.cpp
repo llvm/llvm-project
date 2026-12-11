@@ -241,9 +241,9 @@ static unsigned getMaxTCFromNonZeroRange(PredicatedScalarEvolution &PSE,
 /// count would overflow), for the specified loop \p L as defined by the
 /// following procedure:
 ///   1) Returns exact trip count if it is known.
-///   2) Returns expected trip count according to profile data if any.
-///   3) Returns upper bound estimate if known, if \p CanUseConstantMax, and
-///      if \p ComputeUpperBoundOnly is false.
+///   2) Returns expected trip count according to profile data if any and if
+///      \p ComputeUpperBoundOnly is false.
+///   3) Returns an upper bound estimate if known and if \p CanUseConstantMax.
 ///   4) Returns the maximum trip count from the SCEV range excluding zero,
 ///      if \p CanUseConstantMax and \p CanExcludeZeroTrips.
 ///   5) Returns std::nullopt if all of the above failed.
@@ -279,6 +279,15 @@ static std::optional<ElementCount> getSmallBestKnownTC(
       return ElementCount::getFixed(RefinedTC);
 
   return std::nullopt;
+}
+
+/// Return a small static trip-count bound, without using profile estimates.
+static std::optional<ElementCount>
+getSmallStaticTripCountBound(const VectorizeOptions &Opts,
+                             PredicatedScalarEvolution &PSE, Loop *L) {
+  return getSmallBestKnownTC(Opts, PSE, L, /*CanUseConstantMax=*/true,
+                             /*CanExcludeZeroTrips=*/false,
+                             /*ComputeUpperBoundOnly=*/true);
 }
 
 namespace {
@@ -1597,10 +1606,8 @@ static bool isIndvarOverflowCheckKnownFalse(
   // We know the runtime overflow check is known false iff the (max) trip-count
   // is known and (max) trip-count + (VF * UF) does not overflow in the type of
   // the vector loop induction variable.
-  if (std::optional<ElementCount> TC = getSmallBestKnownTC(
-          Opts, Cost->PSE, Cost->TheLoop,
-          /*CanUseConstantMax=*/true, /*CanExcludeZeroTrips=*/false,
-          /*ComputeUpperBoundOnly=*/true)) {
+  if (std::optional<ElementCount> TC =
+          getSmallStaticTripCountBound(Opts, Cost->PSE, Cost->TheLoop)) {
     // Compute the maximum runtime values of VF and the trip count.
     std::optional<uint64_t> MaxStep =
         getMaxRuntimeElementCount(VF * MaxUF, *Cost->TheFunction);
@@ -3060,6 +3067,14 @@ static bool hasFindLastReductionPhi(VPlan &Plan) {
                 });
 }
 
+// A single exiting latch can still combine a countable bound with an
+// uncountable early exit.
+static bool hasSingleCountableLatchExit(const Loop *L,
+                                        const LoopVectorizationLegality &LVL) {
+  return L->getExitingBlock() == L->getLoopLatch() &&
+         !LVL.hasUncountableEarlyExit();
+}
+
 /// Determine how to lower the epilogue for the vector epilogue loop.
 /// Check if there are any conflicts that prevent tail-folding the epilogue.
 /// \return CM_EpilogueNotNeededFoldTail if epilogue tail-folding is possible,
@@ -3119,8 +3134,7 @@ static EpilogueLowering getEpilogueTailLowering(
     return CM_EpilogueAllowed;
   }
 
-  if (L->getExitingBlock() != L->getLoopLatch() ||
-      LVL.hasUncountableEarlyExit()) {
+  if (!hasSingleCountableLatchExit(L, LVL)) {
     reportVectorizationInfo(
         "Epilogue tail-folding is not supported yet for early-exit loops",
         "InvalidTailFoldedEpilogue", ORE, L);
@@ -7434,16 +7448,15 @@ bool LoopVectorizePass::processLoop(Loop *L) {
       // Overwriting it here can drop OptForSize, breaking the
       // runtimeChecksRequired() bail-out in computeMaxVF. Split
       // EpilogueLowering into separate fields instead.
-      // A profile estimate is not a static bound. If tail folding is illegal
-      // and at most one alias check is needed, let the profitability model
-      // evaluate the scalar epilogue instead of prohibiting it here.
+
+      // A profile estimate is not a static bound. If tail folding is illegal,
+      // let the profitability model account for runtime checks and consider a
+      // scalar epilogue instead of prohibiting it here.
       bool AllowProfiledEpilogue =
           SEL == CM_EpilogueAllowed && IsInnerLoop &&
-          L->getExitingBlock() == L->getLoopLatch() &&
-          !LVL.hasUncountableEarlyExit() &&
-          LVL.getLAI()->getNumRuntimePointerChecks() <= 1 &&
-          !getSmallConstantTripCount(PSE.getSE(), L) &&
-          !PSE.getSmallConstantMaxTripCount() && !LVL.canFoldTailByMasking();
+          hasSingleCountableLatchExit(L, LVL) &&
+          !getSmallStaticTripCountBound(Opts, PSE, L) &&
+          !LVL.canFoldTailByMasking();
       if (!AllowProfiledEpilogue && SEL != CM_EpilogueNotAllowedOptSize &&
           (SEL != CM_EpilogueNotNeededFoldTail ||
            ExpectedTC->getFixedValue() <=
