@@ -25,7 +25,7 @@ target triple = "aarch64--linux-gnu"
 ; CHECK-LABEL: predicated_udiv
 ; CHECK: Scalarizing and predicating: %tmp4 = udiv i32 %tmp2, %tmp3
 ; CHECK: Cost of 7 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp2>, ir<%tmp3> (S->V)
-; CHECK: Precomputed costs for VF 2: 0
+; DEFAULT: Precomputed costs for VF 2: 0
 ; CHECK: Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ;
 define i32 @predicated_udiv(ptr %a, ptr %b, i1 %c, i64 %n) {
@@ -60,9 +60,9 @@ for.end:
 ; CHECK-LABEL: predicated_store
 ;
 ; CHECK:   Scalarizing and predicating: store i32 %tmp2, ptr %tmp0, align 4
-; CHECK: Precomputed costs for VF 2: 0
+; DEFAULT: Precomputed costs for VF 2: 4
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; CHECK: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
+; DEFAULT: Cost of 0 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
 ;
 define void @predicated_store(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -95,12 +95,12 @@ for.end:
 ; CHECK:   Found scalar instruction:   %addr = phi ptr [ %a, %entry ], [ %addr.next, %for.inc ]
 ; CHECK:   Found scalar instruction:   %addr.next = getelementptr inbounds i32, ptr %addr, i64 1
 ; CHECK:   Scalarizing and predicating: store i32 %tmp2, ptr %addr, align 4
-; CHECK: Precomputed costs for VF 2: 0
+; DEFAULT: Precomputed costs for VF 2: 4
 ; CHECK:   Cost of 1 for VF 2: vp<[[DERIVED_IV:%.+]]> = DERIVED-IV ir<0> + vp<{{.+}}> * ir<4>
 ; CHECK:   Cost of 1 for VF 2: vp<[[STEPS:%.+]]> = SCALAR-STEPS vp<[[DERIVED_IV]]>, ir<4>, vp<{{.+}}>
 ; CHECK:   Cost of 0 for VF 2: EMIT vp<%next.gep> = ptradd ir<%a>, vp<[[STEPS]]>
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; CHECK: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, vp<%next.gep>
+; DEFAULT: Cost of 0 for VF 2: REPLICATE store ir<%tmp2>, vp<%next.gep>
 ;
 define void @predicated_store_phi(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -187,9 +187,9 @@ for.end:
 ;   store(4) / 2 = 2
 ;
 ; CHECK:   Scalarizing and predicating: store i32 %tmp2, ptr %tmp0, align 4
-; CHECK: Precomputed costs for VF 2: 0
+; DEFAULT: Precomputed costs for VF 2: 4
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; CHECK: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
+; DEFAULT: Cost of 0 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
 ;
 define void @predicated_store_scalarized_operand(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -240,13 +240,12 @@ for.end:
 ; CHECK-NOT: Scalarizing: %tmp2 = add i32 %tmp1, %x
 ; CHECK:     Scalarizing and predicating: %tmp3 = sdiv i32 %tmp1, %tmp2
 ; CHECK:     Scalarizing and predicating: %tmp4 = udiv i32 %tmp3, %tmp2
-; CHECK: Precomputed costs for VF 2: 0
-; CHECK:     Cost of 6 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
+; DEFAULT: Precomputed costs for VF 2: 4
+; DEFAULT:   Cost of 0 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
 ; CHECK:     Cost of 1 for VF 2: WIDEN ir<%tmp2> = add ir<%tmp1>, ir<%x>
 ; CHECK:     Cost of 5 for VF 2: REPLICATE ir<%tmp3> = sdiv ir<%tmp1>, ir<%tmp2>
 ; CHECK:     Cost of 5 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp3>, ir<%tmp2>
 ; CHECK:     Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; CHECK:   Cost of 6 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
 ;
 define void @predication_multi_context(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -277,15 +276,16 @@ for.end:
 
 ; CHECK-LABEL: predicated_store_trunc_iv
 ; CHECK-NOT: profitable to scalarize   %iv.trunc = trunc i64 %iv to i8
-; CHECK: Precomputed costs for VF 2: 0
+; DEFAULT: Precomputed costs for VF 2: 4
 ; CHECK:   Cost of 0 for VF 2: EMIT-SCALAR vp<[[IV_TRUNC:%[0-9]+]]> = trunc vp<[[CAN_IV:%[0-9]+]]> to i8
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ; CHECK:   Cost of 0.5 for VF 2: vp<{{.+}}> = SCALAR-STEPS vp<[[CAN_IV]]>, ir<1>, vp<{{.+}}>
 ; CHECK:   Cost of 0.5 for VF 2: vp<{{.+}}> = SCALAR-STEPS vp<[[IV_TRUNC]]>, ir<1>, vp<{{.+}}>
-; CHECK:   Cost of 6 for VF 2: REPLICATE store vp<%6>, ir<%gep.dst>
+; DEFAULT: Cost of 0 for VF 2: REPLICATE store vp<%6>, ir<%gep.dst>
 ; CHECK:   Cost of 1 for VF 2: EMIT branch-on-count
 ; CHECK:   Cost of 1 for VF 2: canonical IV increment
-; CHECK: Cost for VF 2: 13
+; DEFAULT: Cost for VF 2: 11
+; VPLAN:   Cost for VF 2: 13
 ;
 define void @predicated_store_trunc_iv(ptr %dst, i1 %c, i64 %n) {
 entry:

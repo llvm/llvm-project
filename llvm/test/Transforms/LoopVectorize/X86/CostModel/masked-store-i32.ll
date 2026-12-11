@@ -30,10 +30,10 @@ define void @test(ptr %C) {
 ;
 ; DEFAULT_SSE2-LABEL: 'test'
 ; DEFAULT_SSE2:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
-; DEFAULT_SSE2:  Cost of 4.5 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; DEFAULT_SSE2:  Cost of 9.5 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; DEFAULT_SSE2:  Cost of 19 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; DEFAULT_SSE2:  Cost of 38 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; DEFAULT_SSE2:  Cost of 2.5 for VF 2: profitable to scalarize store i32 %valB, ptr %out, align 4
+; DEFAULT_SSE2:  Cost of 5.5 for VF 4: profitable to scalarize store i32 %valB, ptr %out, align 4
+; DEFAULT_SSE2:  Cost of 11 for VF 8: profitable to scalarize store i32 %valB, ptr %out, align 4
+; DEFAULT_SSE2:  Cost of 22 for VF 16: profitable to scalarize store i32 %valB, ptr %out, align 4
 ;
 ; VPLAN_SSE42-LABEL: 'test'
 ; VPLAN_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
@@ -44,10 +44,10 @@ define void @test(ptr %C) {
 ;
 ; DEFAULT_SSE42-LABEL: 'test'
 ; DEFAULT_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4
-; DEFAULT_SSE42:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; DEFAULT_SSE42:  Cost of 6 for VF 4: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; DEFAULT_SSE42:  Cost of 12 for VF 8: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
-; DEFAULT_SSE42:  Cost of 24 for VF 16: REPLICATE store ir<%valB>, ir<%out> (!alias.scope !8, !noalias !4)
+; DEFAULT_SSE42:  Cost of 2 for VF 2: profitable to scalarize store i32 %valB, ptr %out, align 4
+; DEFAULT_SSE42:  Cost of 4 for VF 4: profitable to scalarize store i32 %valB, ptr %out, align 4
+; DEFAULT_SSE42:  Cost of 8 for VF 8: profitable to scalarize store i32 %valB, ptr %out, align 4
+; DEFAULT_SSE42:  Cost of 16 for VF 16: profitable to scalarize store i32 %valB, ptr %out, align 4
 ;
 ; COMMON_AVX1-LABEL: 'test'
 ; COMMON_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %valB, ptr %out, align 4

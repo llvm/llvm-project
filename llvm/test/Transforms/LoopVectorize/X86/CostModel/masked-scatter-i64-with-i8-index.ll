@@ -31,10 +31,10 @@ define void @test() {
 ;
 ; DEFAULT_SSE2-LABEL: 'test'
 ; DEFAULT_SSE2:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
-; DEFAULT_SSE2:  Cost of 14.5 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_SSE2:  Cost of 29 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_SSE2:  Cost of 58 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_SSE2:  Cost of 116 for VF 16: REPLICATE store ir<%valB>, ir<%out>
+; DEFAULT_SSE2:  Cost of 2.5 for VF 2: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_SSE2:  Cost of 5 for VF 4: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_SSE2:  Cost of 10 for VF 8: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_SSE2:  Cost of 20 for VF 16: profitable to scalarize store i64 %valB, ptr %out, align 8
 ;
 ; VPLAN_SSE42-LABEL: 'test'
 ; VPLAN_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
@@ -45,10 +45,10 @@ define void @test() {
 ;
 ; DEFAULT_SSE42-LABEL: 'test'
 ; DEFAULT_SSE42:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
-; DEFAULT_SSE42:  Cost of 13 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_SSE42:  Cost of 26 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_SSE42:  Cost of 52 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_SSE42:  Cost of 104 for VF 16: REPLICATE store ir<%valB>, ir<%out>
+; DEFAULT_SSE42:  Cost of 2 for VF 2: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_SSE42:  Cost of 4 for VF 4: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_SSE42:  Cost of 8 for VF 8: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_SSE42:  Cost of 16 for VF 16: profitable to scalarize store i64 %valB, ptr %out, align 8
 ;
 ; VPLAN_AVX1-LABEL: 'test'
 ; VPLAN_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
@@ -60,11 +60,11 @@ define void @test() {
 ;
 ; DEFAULT_AVX1-LABEL: 'test'
 ; DEFAULT_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
-; DEFAULT_AVX1:  Cost of 13 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX1:  Cost of 27 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX1:  Cost of 54 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX1:  Cost of 108 for VF 16: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX1:  Cost of 216 for VF 32: REPLICATE store ir<%valB>, ir<%out>
+; DEFAULT_AVX1:  Cost of 2 for VF 2: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX1:  Cost of 4.5 for VF 4: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX1:  Cost of 9 for VF 8: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX1:  Cost of 18 for VF 16: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX1:  Cost of 36 for VF 32: profitable to scalarize store i64 %valB, ptr %out, align 8
 ;
 ; VPLAN_AVX2_SLOW_GATHER-LABEL: 'test'
 ; VPLAN_AVX2_SLOW_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
@@ -76,11 +76,11 @@ define void @test() {
 ;
 ; DEFAULT_AVX2_SLOW_GATHER-LABEL: 'test'
 ; DEFAULT_AVX2_SLOW_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
-; DEFAULT_AVX2_SLOW_GATHER:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_SLOW_GATHER:  Cost of 7 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_SLOW_GATHER:  Cost of 14 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_SLOW_GATHER:  Cost of 28 for VF 16: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_SLOW_GATHER:  Cost of 56 for VF 32: REPLICATE store ir<%valB>, ir<%out>
+; DEFAULT_AVX2_SLOW_GATHER:  Cost of 2 for VF 2: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_SLOW_GATHER:  Cost of 4.5 for VF 4: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_SLOW_GATHER:  Cost of 9 for VF 8: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_SLOW_GATHER:  Cost of 18 for VF 16: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_SLOW_GATHER:  Cost of 36 for VF 32: profitable to scalarize store i64 %valB, ptr %out, align 8
 ;
 ; VPLAN_AVX2_FAST_GATHER-LABEL: 'test'
 ; VPLAN_AVX2_FAST_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
@@ -92,11 +92,11 @@ define void @test() {
 ;
 ; DEFAULT_AVX2_FAST_GATHER-LABEL: 'test'
 ; DEFAULT_AVX2_FAST_GATHER:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8
-; DEFAULT_AVX2_FAST_GATHER:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_FAST_GATHER:  Cost of 7 for VF 4: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_FAST_GATHER:  Cost of 14 for VF 8: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_FAST_GATHER:  Cost of 28 for VF 16: REPLICATE store ir<%valB>, ir<%out>
-; DEFAULT_AVX2_FAST_GATHER:  Cost of 56 for VF 32: REPLICATE store ir<%valB>, ir<%out>
+; DEFAULT_AVX2_FAST_GATHER:  Cost of 2 for VF 2: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_FAST_GATHER:  Cost of 4.5 for VF 4: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_FAST_GATHER:  Cost of 9 for VF 8: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_FAST_GATHER:  Cost of 18 for VF 16: profitable to scalarize store i64 %valB, ptr %out, align 8
+; DEFAULT_AVX2_FAST_GATHER:  Cost of 36 for VF 32: profitable to scalarize store i64 %valB, ptr %out, align 8
 ;
 ; COMMON_AVX512-LABEL: 'test'
 ; COMMON_AVX512:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i64 %valB, ptr %out, align 8

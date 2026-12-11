@@ -3698,11 +3698,6 @@ InstructionCost LoopVectorizationCostModel::computePredInstDiscount(
 
   // Returns true if the given instruction can be scalarized.
   auto CanBeScalarized = [&](Instruction *I) -> bool {
-    // If the instruction is scalar with predication, it will be analyzed
-    // separately. We ignore it within the context of PredInst.
-    if (isScalarWithPredication(I, VF))
-      return false;
-
     // Don't scalarize accesses already decided to be widened or interleaved,
     // e.g. masked loads.
     if (is_contained({CM_Widen, CM_Widen_Reverse, CM_Interleave},
@@ -3723,8 +3718,8 @@ InstructionCost LoopVectorizationCostModel::computePredInstDiscount(
         if (isUniformAfterVectorization(J, VF))
           return false;
 
-    // Otherwise, we can scalarize the instruction.
-    return true;
+    // Otherwise, we can scalarize when scalar-with-predictation.
+    return isScalarWithPredication(I, VF);
   };
 
   // Compute the expected cost discount from scalarizing the entire expression

@@ -37,30 +37,79 @@ define void @extractvalue_sunk_apart_from_scalarized_call(ptr noalias %a, ptr no
 ;
 ; DEFAULT-LABEL: define void @extractvalue_sunk_apart_from_scalarized_call(
 ; DEFAULT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) {
-; DEFAULT-NEXT:  [[VECTOR_PH:.*]]:
+; DEFAULT-NEXT:  [[VECTOR_PH:.*:]]
 ; DEFAULT-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; DEFAULT:       [[VECTOR_BODY]]:
-; DEFAULT-NEXT:    [[TMP2:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE7:.*]] ]
+; DEFAULT-NEXT:    br label %[[VECTOR_BODY1:.*]]
+; DEFAULT:       [[VECTOR_BODY1]]:
+; DEFAULT-NEXT:    [[TMP2:%.*]] = phi i64 [ 0, %[[VECTOR_BODY]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE8:.*]] ]
+; DEFAULT-NEXT:    [[TMP0:%.*]] = add i64 [[TMP2]], 1
+; DEFAULT-NEXT:    [[TMP1:%.*]] = add i64 [[TMP2]], 2
+; DEFAULT-NEXT:    [[TMP3:%.*]] = add i64 [[TMP2]], 3
 ; DEFAULT-NEXT:    [[TMP6:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP2]], i64 1)
-; DEFAULT-NEXT:    [[TMP36:%.*]] = extractvalue { i64, i1 } [[TMP6]], 0
+; DEFAULT-NEXT:    [[TMP4:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP0]], i64 1)
+; DEFAULT-NEXT:    [[TMP5:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP1]], i64 1)
+; DEFAULT-NEXT:    [[TMP7:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP3]], i64 1)
 ; DEFAULT-NEXT:    [[TMP12:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
+; DEFAULT-NEXT:    [[TMP8:%.*]] = extractvalue { i64, i1 } [[TMP4]], 1
+; DEFAULT-NEXT:    [[TMP9:%.*]] = insertelement <2 x i1> poison, i1 [[TMP12]], i64 0
+; DEFAULT-NEXT:    [[TMP10:%.*]] = insertelement <2 x i1> [[TMP9]], i1 [[TMP8]], i64 1
+; DEFAULT-NEXT:    [[TMP11:%.*]] = extractvalue { i64, i1 } [[TMP5]], 1
+; DEFAULT-NEXT:    [[TMP15:%.*]] = extractvalue { i64, i1 } [[TMP7]], 1
+; DEFAULT-NEXT:    [[TMP13:%.*]] = insertelement <2 x i1> poison, i1 [[TMP11]], i64 0
+; DEFAULT-NEXT:    [[TMP14:%.*]] = insertelement <2 x i1> [[TMP13]], i1 [[TMP15]], i64 1
 ; DEFAULT-NEXT:    [[GEP_A:%.*]] = getelementptr i64, ptr [[A]], i64 [[TMP2]]
-; DEFAULT-NEXT:    [[TMP38:%.*]] = load i64, ptr [[GEP_A]], align 8
-; DEFAULT-NEXT:    [[TMP34:%.*]] = zext i1 [[TMP12]] to i64
+; DEFAULT-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[GEP_A]], i64 16
+; DEFAULT-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[GEP_A]], align 8
+; DEFAULT-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i64>, ptr [[TMP16]], align 8
+; DEFAULT-NEXT:    [[TMP17:%.*]] = zext <2 x i1> [[TMP10]] to <2 x i64>
+; DEFAULT-NEXT:    [[TMP18:%.*]] = zext <2 x i1> [[TMP14]] to <2 x i64>
 ; DEFAULT-NEXT:    [[TMP33:%.*]] = getelementptr i64, ptr [[B]], i64 [[TMP2]]
-; DEFAULT-NEXT:    store i64 [[TMP34]], ptr [[TMP33]], align 8
-; DEFAULT-NEXT:    [[TMP35:%.*]] = icmp sgt i64 [[TMP38]], 0
-; DEFAULT-NEXT:    br i1 [[TMP35]], label %[[PRED_STORE_IF6:.*]], label %[[PRED_STORE_CONTINUE7]]
+; DEFAULT-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP33]], i64 16
+; DEFAULT-NEXT:    store <2 x i64> [[TMP17]], ptr [[TMP33]], align 8
+; DEFAULT-NEXT:    store <2 x i64> [[TMP18]], ptr [[TMP20]], align 8
+; DEFAULT-NEXT:    [[TMP21:%.*]] = icmp sgt <2 x i64> [[WIDE_LOAD]], zeroinitializer
+; DEFAULT-NEXT:    [[TMP22:%.*]] = icmp sgt <2 x i64> [[WIDE_LOAD1]], zeroinitializer
+; DEFAULT-NEXT:    [[TMP23:%.*]] = extractelement <2 x i1> [[TMP21]], i64 0
+; DEFAULT-NEXT:    br i1 [[TMP23]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; DEFAULT:       [[PRED_STORE_IF]]:
+; DEFAULT-NEXT:    [[TMP24:%.*]] = extractvalue { i64, i1 } [[TMP6]], 0
+; DEFAULT-NEXT:    [[TMP25:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP24]]
+; DEFAULT-NEXT:    [[TMP26:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 0
+; DEFAULT-NEXT:    store i64 [[TMP26]], ptr [[TMP25]], align 8
+; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE]]
+; DEFAULT:       [[PRED_STORE_CONTINUE]]:
+; DEFAULT-NEXT:    [[TMP35:%.*]] = extractelement <2 x i1> [[TMP21]], i64 1
+; DEFAULT-NEXT:    br i1 [[TMP35]], label %[[PRED_STORE_IF6:.*]], label %[[PRED_STORE_CONTINUE7:.*]]
 ; DEFAULT:       [[PRED_STORE_IF6]]:
+; DEFAULT-NEXT:    [[TMP36:%.*]] = extractvalue { i64, i1 } [[TMP4]], 0
 ; DEFAULT-NEXT:    [[TMP37:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP36]]
+; DEFAULT-NEXT:    [[TMP38:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 1
 ; DEFAULT-NEXT:    store i64 [[TMP38]], ptr [[TMP37]], align 8
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE7]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE7]]:
-; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw nsw i64 [[TMP2]], 1
-; DEFAULT-NEXT:    [[TMP39:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000
-; DEFAULT-NEXT:    br i1 [[TMP39]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]]
+; DEFAULT-NEXT:    [[TMP31:%.*]] = extractelement <2 x i1> [[TMP22]], i64 0
+; DEFAULT-NEXT:    br i1 [[TMP31]], label %[[MIDDLE_BLOCK:.*]], label %[[PRED_STORE_CONTINUE5:.*]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
-; DEFAULT-NEXT:    ret void
+; DEFAULT-NEXT:    [[TMP32:%.*]] = extractvalue { i64, i1 } [[TMP5]], 0
+; DEFAULT-NEXT:    [[TMP40:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP32]]
+; DEFAULT-NEXT:    [[TMP34:%.*]] = extractelement <2 x i64> [[WIDE_LOAD1]], i64 0
+; DEFAULT-NEXT:    store i64 [[TMP34]], ptr [[TMP40]], align 8
+; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE5]]
+; DEFAULT:       [[PRED_STORE_CONTINUE5]]:
+; DEFAULT-NEXT:    [[TMP41:%.*]] = extractelement <2 x i1> [[TMP22]], i64 1
+; DEFAULT-NEXT:    br i1 [[TMP41]], label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8]]
+; DEFAULT:       [[PRED_STORE_IF7]]:
+; DEFAULT-NEXT:    [[TMP42:%.*]] = extractvalue { i64, i1 } [[TMP7]], 0
+; DEFAULT-NEXT:    [[TMP43:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP42]]
+; DEFAULT-NEXT:    [[TMP44:%.*]] = extractelement <2 x i64> [[WIDE_LOAD1]], i64 1
+; DEFAULT-NEXT:    store i64 [[TMP44]], ptr [[TMP43]], align 8
+; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
+; DEFAULT:       [[PRED_STORE_CONTINUE8]]:
+; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[TMP2]], 4
+; DEFAULT-NEXT:    [[TMP39:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000
+; DEFAULT-NEXT:    br i1 [[TMP39]], label %[[MIDDLE_BLOCK1:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP0:![0-9]+]]
+; DEFAULT:       [[MIDDLE_BLOCK1]]:
 ;
 entry:
   br label %loop.header
@@ -157,7 +206,7 @@ define void @extractvalue_of_hoisted_scalarized_call(ptr noalias %a, ptr noalias
 ; DEFAULT-NEXT:    store <2 x i64> [[WIDE_LOAD1]], ptr [[TMP10]], align 8
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; DEFAULT-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000
-; DEFAULT-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -272,7 +321,7 @@ define void @narrow_extractvalue_of_scalarized_call(ptr noalias %a, ptr noalias 
 ; DEFAULT-NEXT:    store <4 x i32> [[TMP20]], ptr [[TMP21]], align 4
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; DEFAULT-NEXT:    [[TMP22:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT-NEXT:    br i1 [[TMP22]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP22]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ;
 entry:
@@ -354,25 +403,37 @@ define void @extractvalues_sunk_with_scalarized_call(ptr noalias %a, ptr noalias
 ; DEFAULT-LABEL: define void @extractvalues_sunk_with_scalarized_call(
 ; DEFAULT-SAME: ptr noalias [[A:%.*]], ptr noalias [[C:%.*]], i64 [[N:%.*]]) {
 ; DEFAULT-NEXT:  [[ENTRY:.*:]]
-; DEFAULT-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
+; DEFAULT-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
 ; DEFAULT-NEXT:    br i1 [[MIN_ITERS_CHECK]], [[SCALAR_PH:label %.*]], label %[[VECTOR_PH:.*]]
 ; DEFAULT:       [[VECTOR_PH]]:
-; DEFAULT-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 1
+; DEFAULT-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; DEFAULT-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE:.*]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE]]:
-; DEFAULT-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE7:.*]] ]
+; DEFAULT-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE8:.*]] ]
 ; DEFAULT-NEXT:    [[TMP12:%.*]] = add i64 [[INDEX]], 1
+; DEFAULT-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; DEFAULT-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
 ; DEFAULT-NEXT:    [[TMP13:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[INDEX]], i64 1)
 ; DEFAULT-NEXT:    [[TMP27:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP12]], i64 1)
+; DEFAULT-NEXT:    [[TMP9:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP2]], i64 1)
+; DEFAULT-NEXT:    [[TMP11:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[TMP3]], i64 1)
 ; DEFAULT-NEXT:    [[TMP15:%.*]] = extractvalue { i64, i1 } [[TMP13]], 1
 ; DEFAULT-NEXT:    [[TMP5:%.*]] = extractvalue { i64, i1 } [[TMP27]], 1
 ; DEFAULT-NEXT:    [[TMP6:%.*]] = insertelement <2 x i1> poison, i1 [[TMP15]], i64 0
 ; DEFAULT-NEXT:    [[TMP7:%.*]] = insertelement <2 x i1> [[TMP6]], i1 [[TMP5]], i64 1
+; DEFAULT-NEXT:    [[TMP16:%.*]] = extractvalue { i64, i1 } [[TMP9]], 1
+; DEFAULT-NEXT:    [[TMP20:%.*]] = extractvalue { i64, i1 } [[TMP11]], 1
+; DEFAULT-NEXT:    [[TMP14:%.*]] = insertelement <2 x i1> poison, i1 [[TMP16]], i64 0
+; DEFAULT-NEXT:    [[TMP22:%.*]] = insertelement <2 x i1> [[TMP14]], i1 [[TMP20]], i64 1
 ; DEFAULT-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[A]], i64 [[INDEX]]
+; DEFAULT-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP8]], i64 16
 ; DEFAULT-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP8]], align 8
+; DEFAULT-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i64>, ptr [[TMP17]], align 8
 ; DEFAULT-NEXT:    [[TMP4:%.*]] = icmp sgt <2 x i64> [[WIDE_LOAD]], zeroinitializer
+; DEFAULT-NEXT:    [[TMP19:%.*]] = icmp sgt <2 x i64> [[WIDE_LOAD1]], zeroinitializer
 ; DEFAULT-NEXT:    [[TMP10:%.*]] = zext <2 x i1> [[TMP7]] to <2 x i64>
+; DEFAULT-NEXT:    [[TMP26:%.*]] = zext <2 x i1> [[TMP22]] to <2 x i64>
 ; DEFAULT-NEXT:    [[TMP18:%.*]] = extractelement <2 x i1> [[TMP4]], i64 0
 ; DEFAULT-NEXT:    br i1 [[TMP18]], label %[[PRED_STORE_IF4:.*]], label %[[PRED_STORE_CONTINUE5:.*]]
 ; DEFAULT:       [[PRED_STORE_IF4]]:
@@ -383,7 +444,7 @@ define void @extractvalues_sunk_with_scalarized_call(ptr noalias %a, ptr noalias
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE5]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE5]]:
 ; DEFAULT-NEXT:    [[TMP25:%.*]] = extractelement <2 x i1> [[TMP4]], i64 1
-; DEFAULT-NEXT:    br i1 [[TMP25]], label %[[PRED_STORE_IF6:.*]], label %[[PRED_STORE_CONTINUE7]]
+; DEFAULT-NEXT:    br i1 [[TMP25]], label %[[PRED_STORE_IF6:.*]], label %[[PRED_STORE_CONTINUE7:.*]]
 ; DEFAULT:       [[PRED_STORE_IF6]]:
 ; DEFAULT-NEXT:    [[TMP28:%.*]] = extractvalue { i64, i1 } [[TMP27]], 0
 ; DEFAULT-NEXT:    [[TMP30:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP28]]
@@ -391,9 +452,27 @@ define void @extractvalues_sunk_with_scalarized_call(ptr noalias %a, ptr noalias
 ; DEFAULT-NEXT:    store i64 [[TMP31]], ptr [[TMP30]], align 8
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE7]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE7]]:
-; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; DEFAULT-NEXT:    [[TMP38:%.*]] = extractelement <2 x i1> [[TMP19]], i64 0
+; DEFAULT-NEXT:    br i1 [[TMP38]], label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
+; DEFAULT:       [[PRED_STORE_IF5]]:
+; DEFAULT-NEXT:    [[TMP39:%.*]] = extractvalue { i64, i1 } [[TMP9]], 0
+; DEFAULT-NEXT:    [[TMP40:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP39]]
+; DEFAULT-NEXT:    [[TMP33:%.*]] = extractelement <2 x i64> [[TMP26]], i64 0
+; DEFAULT-NEXT:    store i64 [[TMP33]], ptr [[TMP40]], align 8
+; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
+; DEFAULT:       [[PRED_STORE_CONTINUE6]]:
+; DEFAULT-NEXT:    [[TMP34:%.*]] = extractelement <2 x i1> [[TMP19]], i64 1
+; DEFAULT-NEXT:    br i1 [[TMP34]], label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8]]
+; DEFAULT:       [[PRED_STORE_IF7]]:
+; DEFAULT-NEXT:    [[TMP35:%.*]] = extractvalue { i64, i1 } [[TMP11]], 0
+; DEFAULT-NEXT:    [[TMP36:%.*]] = getelementptr i64, ptr [[C]], i64 [[TMP35]]
+; DEFAULT-NEXT:    [[TMP37:%.*]] = extractelement <2 x i64> [[TMP26]], i64 1
+; DEFAULT-NEXT:    store i64 [[TMP37]], ptr [[TMP36]], align 8
+; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
+; DEFAULT:       [[PRED_STORE_CONTINUE8]]:
+; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; DEFAULT-NEXT:    [[TMP32:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; DEFAULT-NEXT:    br i1 [[TMP32]], label %[[MIDDLE_BLOCK:.*]], label %[[PRED_STORE_CONTINUE]], !llvm.loop [[LOOP5:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP32]], label %[[MIDDLE_BLOCK:.*]], label %[[PRED_STORE_CONTINUE]], !llvm.loop [[LOOP6:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ;
 entry:
