@@ -2842,6 +2842,9 @@ let Predicates = [hasFP16x2MixedPrecisionSupport] in
 def sub_rn_sat : SDNode<"NVPTXISD::SUB_RN_SAT", SDTFPBinOp>;
 def sub_rn_ftz_sat :
   SDNode<"NVPTXISD::SUB_RN_FTZ_SAT", SDTFPBinOp>;
+// A contractable sub.rn.ftz, selected below with the contractable fadd.ftz.
+def sub_rn_ftz_contractable :
+  SDNode<"NVPTXISD::SUB_RN_FTZ_CONTRACTABLE", SDTFPBinOp>;
 
 foreach rnd = FPRoundingModes in
   foreach ftz = ["", "ftz"] in {
@@ -2897,11 +2900,14 @@ def SUB_F64 : BasicFlagsNVPTXInst<(outs B64:$dst), (ins B64:$a, B64:$b),
 // Otherwise the patterns above print .rn.
 def fp_contractable : TImmLeaf<i1, [{ return Imm; }]>;
 
+defvar ContractionAllowed = [{
+  return allowFMA() || N->getFlags().hasAllowContract();
+}];
+
 class ContractableFPArith<Intrinsic intr>
     : PatFrag<(ops node:$a, node:$b),
-              (intr node:$a, node:$b, fp_rnd_rn_imm, fp_contractable), [{
-  return allowFMA() || N->getFlags().hasAllowContract();
-}]>;
+              (intr node:$a, node:$b, fp_rnd_rn_imm, fp_contractable),
+              ContractionAllowed>;
 
 defvar fadd_ftz_c = ContractableFPArith<int_nvvm_fadd_ftz>;
 defvar fmul_ftz_c = ContractableFPArith<int_nvvm_fmul_ftz>;
@@ -2916,28 +2922,33 @@ let AddedComplexity = 3 in
   def : Pat<(f32 (fadd_ftz_c f32:$a, (fneg f32:$b))),
             (FSUBf32 reg_or_fpimm:$a, reg_or_fpimm:$b, FTZ)>;
 
-// The fneg of a v2f32 is not legal, so a contractable sub of v2f32 is selected
-// as sub.rn instead.
+// The same for f16, f16x2 and f32x2. For these types, combineFAddWithNeg folds
+// the negated operand of a contractable fadd.ftz into sub_rn_ftz_contractable,
+// which is printed like the calls: without a rounding modifier when contraction
+// is allowed, and with .rn otherwise.
+def sub_ftz_c : PatFrag<(ops node:$a, node:$b),
+                        (sub_rn_ftz_contractable node:$a, node:$b),
+                        ContractionAllowed>;
+
 multiclass ContractableFPArithPats<ValueType vt, string suffix,
-                                   list<Predicate> preds, bit HasSub = true> {
+                                   list<Predicate> preds> {
   defvar Add = !cast<Instruction>("FADD" # suffix);
   defvar Mul = !cast<Instruction>("FMUL" # suffix);
   defvar Sub = !cast<Instruction>("FSUB" # suffix);
+  defvar SubRN = !cast<Instruction>("SUB_RN_FTZ_" # !toupper(suffix));
   let Predicates = preds in {
     let AddedComplexity = 2 in {
       def : Pat<(vt (fadd_ftz_c vt:$a, vt:$b)), (Add $a, $b, FTZ)>;
       def : Pat<(vt (fmul_ftz_c vt:$a, vt:$b)), (Mul $a, $b, FTZ)>;
+      def : Pat<(vt (sub_ftz_c vt:$a, vt:$b)), (Sub $a, $b, FTZ)>;
     }
-    if HasSub then
-      let AddedComplexity = 3 in
-        def : Pat<(vt (fadd_ftz_c vt:$a, (fneg vt:$b))), (Sub $a, $b, FTZ)>;
+    def : Pat<(vt (sub_rn_ftz_contractable vt:$a, vt:$b)), (SubRN $a, $b)>;
   }
 }
 
 defm : ContractableFPArithPats<f16, "f16", [SM53]>;
 defm : ContractableFPArithPats<v2f16, "f16x2", [SM53]>;
-defm : ContractableFPArithPats<v2f32, "f32x2", [hasF32x2Instructions],
-                               /*HasSub=*/false>;
+defm : ContractableFPArithPats<v2f32, "f32x2", [hasF32x2Instructions]>;
 
 // Mixed Precision
 
