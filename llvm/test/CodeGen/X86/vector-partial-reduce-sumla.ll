@@ -158,11 +158,11 @@ define <4 x i32> @partial_reduce_sumla_i8_v4i32(<4 x i32> %acc, <16 x i8> %a, <1
 ; AVX512-VEXVNNI:       # %bb.0:
 ; AVX512-VEXVNNI-NEXT:    {vex} vpdpbusd %xmm1, %xmm2, %xmm0
 ; AVX512-VEXVNNI-NEXT:    retq
+;
 ; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i8_v4i32:
 ; VNNI-NOVLX-VEX:       # %bb.0:
-; VNNI-NOVLX-VEX-NEXT:    {{[{]}}vex{{[}]}} vpdpbusd %xmm1, %xmm2, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    {vex} vpdpbusd %xmm1, %xmm2, %xmm0
 ; VNNI-NOVLX-VEX-NEXT:    retq
-;
 ;
 ; AVX10-LABEL: partial_reduce_sumla_i8_v4i32:
 ; AVX10:       # %bb.0:
@@ -384,11 +384,11 @@ define <8 x i32> @partial_reduce_sumla_i8_v8i32(<8 x i32> %acc, <32 x i8> %a, <3
 ; AVX512-VEXVNNI:       # %bb.0:
 ; AVX512-VEXVNNI-NEXT:    {vex} vpdpbusd %ymm1, %ymm2, %ymm0
 ; AVX512-VEXVNNI-NEXT:    retq
+;
 ; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i8_v8i32:
 ; VNNI-NOVLX-VEX:       # %bb.0:
-; VNNI-NOVLX-VEX-NEXT:    {{[{]}}vex{{[}]}} vpdpbusd %ymm1, %ymm2, %ymm0
+; VNNI-NOVLX-VEX-NEXT:    {vex} vpdpbusd %ymm1, %ymm2, %ymm0
 ; VNNI-NOVLX-VEX-NEXT:    retq
-;
 ;
 ; AVX10-LABEL: partial_reduce_sumla_i8_v8i32:
 ; AVX10:       # %bb.0:
@@ -817,6 +817,11 @@ define <16 x i32> @partial_reduce_sumla_i8_v16i32(<16 x i32> %acc, <64 x i8> %a,
 ; AVX512-VEXVNNI-NEXT:    vinserti64x4 $1, %ymm5, %zmm0, %zmm0
 ; AVX512-VEXVNNI-NEXT:    retq
 ;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i8_v16i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpdpbusd %zmm1, %zmm2, %zmm0
+; VNNI-NOVLX-VEX-NEXT:    retq
+;
 ; AVX10-512-LABEL: partial_reduce_sumla_i8_v16i32:
 ; AVX10-512:       # %bb.0:
 ; AVX10-512-NEXT:    vpdpbusd %zmm1, %zmm2, %zmm0
@@ -921,6 +926,17 @@ define <4 x i32> @partial_reduce_sumla_i16_v4i32(<4 x i32> %acc, <8 x i16> %a, <
 ; AVX512-VEXVNNI:       # %bb.0:
 ; AVX512-VEXVNNI-NEXT:    vpdpwsud %xmm2, %xmm1, %xmm0
 ; AVX512-VEXVNNI-NEXT:    retq
+;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i16_v4i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %xmm1, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpmovzxwd {{.*#+}} ymm2 = xmm2[0],zero,xmm2[1],zero,xmm2[2],zero,xmm2[3],zero,xmm2[4],zero,xmm2[5],zero,xmm2[6],zero,xmm2[7],zero
+; VNNI-NOVLX-VEX-NEXT:    vpmulld %ymm2, %ymm1, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm1, %xmm0, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vextracti128 $1, %ymm1, %xmm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vzeroupper
+; VNNI-NOVLX-VEX-NEXT:    retq
 ;
 ; AVX10-LABEL: partial_reduce_sumla_i16_v4i32:
 ; AVX10:       # %bb.0:
@@ -1069,6 +1085,16 @@ define <8 x i32> @partial_reduce_sumla_i16_v8i32(<8 x i32> %acc, <16 x i16> %a, 
 ; AVX512-VEXVNNI:       # %bb.0:
 ; AVX512-VEXVNNI-NEXT:    vpdpwsud %ymm2, %ymm1, %ymm0
 ; AVX512-VEXVNNI-NEXT:    retq
+;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i16_v8i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %ymm1, %zmm1
+; VNNI-NOVLX-VEX-NEXT:    vpmovzxwd {{.*#+}} zmm2 = ymm2[0],zero,ymm2[1],zero,ymm2[2],zero,ymm2[3],zero,ymm2[4],zero,ymm2[5],zero,ymm2[6],zero,ymm2[7],zero,ymm2[8],zero,ymm2[9],zero,ymm2[10],zero,ymm2[11],zero,ymm2[12],zero,ymm2[13],zero,ymm2[14],zero,ymm2[15],zero
+; VNNI-NOVLX-VEX-NEXT:    vpmulld %zmm2, %zmm1, %zmm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %ymm1, %ymm0, %ymm0
+; VNNI-NOVLX-VEX-NEXT:    vextracti64x4 $1, %zmm1, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %ymm0, %ymm1, %ymm0
+; VNNI-NOVLX-VEX-NEXT:    retq
 ;
 ; AVX10-LABEL: partial_reduce_sumla_i16_v8i32:
 ; AVX10:       # %bb.0:
@@ -1355,6 +1381,20 @@ define <16 x i32> @partial_reduce_sumla_i16_v16i32(<16 x i32> %acc, <32 x i16> %
 ; AVX512-VEXVNNI-NEXT:    vinsertf64x4 $1, %ymm5, %zmm0, %zmm0
 ; AVX512-VEXVNNI-NEXT:    retq
 ;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i16_v16i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %ymm1, %zmm3
+; VNNI-NOVLX-VEX-NEXT:    vextracti64x4 $1, %zmm1, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %ymm1, %zmm1
+; VNNI-NOVLX-VEX-NEXT:    vpmovzxwd {{.*#+}} zmm4 = ymm2[0],zero,ymm2[1],zero,ymm2[2],zero,ymm2[3],zero,ymm2[4],zero,ymm2[5],zero,ymm2[6],zero,ymm2[7],zero,ymm2[8],zero,ymm2[9],zero,ymm2[10],zero,ymm2[11],zero,ymm2[12],zero,ymm2[13],zero,ymm2[14],zero,ymm2[15],zero
+; VNNI-NOVLX-VEX-NEXT:    vpmulld %zmm4, %zmm3, %zmm3
+; VNNI-NOVLX-VEX-NEXT:    vextracti64x4 $1, %zmm2, %ymm2
+; VNNI-NOVLX-VEX-NEXT:    vpmovzxwd {{.*#+}} zmm2 = ymm2[0],zero,ymm2[1],zero,ymm2[2],zero,ymm2[3],zero,ymm2[4],zero,ymm2[5],zero,ymm2[6],zero,ymm2[7],zero,ymm2[8],zero,ymm2[9],zero,ymm2[10],zero,ymm2[11],zero,ymm2[12],zero,ymm2[13],zero,ymm2[14],zero,ymm2[15],zero
+; VNNI-NOVLX-VEX-NEXT:    vpmulld %zmm2, %zmm1, %zmm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %zmm3, %zmm0, %zmm0
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %zmm1, %zmm0, %zmm0
+; VNNI-NOVLX-VEX-NEXT:    retq
+;
 ; AVX10-512-LABEL: partial_reduce_sumla_i16_v16i32:
 ; AVX10-512:       # %bb.0:
 ; AVX10-512-NEXT:    vpdpwsud %zmm2, %zmm1, %zmm0
@@ -1508,6 +1548,22 @@ define <2 x i32> @partial_reduce_sumla_i8_v2i32(<2 x i32> %acc, <8 x i8> %a, <8 
 ; AVX512-VEXVNNI-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[2,3,2,3]
 ; AVX512-VEXVNNI-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
 ; AVX512-VEXVNNI-NEXT:    retq
+;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_i8_v2i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpmovzxbw {{.*#+}} xmm2 = xmm2[0],zero,xmm2[1],zero,xmm2[2],zero,xmm2[3],zero,xmm2[4],zero,xmm2[5],zero,xmm2[6],zero,xmm2[7],zero
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxbw %xmm1, %xmm1
+; VNNI-NOVLX-VEX-NEXT:    vpmullw %xmm2, %xmm1, %xmm1
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %xmm1, %xmm2
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm2, %xmm0, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vpshufd {{.*#+}} xmm2 = xmm2[2,3,2,3]
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm0, %xmm2, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[2,3,2,3]
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %xmm1, %xmm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm1, %xmm0, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[2,3,2,3]
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    retq
 ;
 ; AVX10-LABEL: partial_reduce_sumla_i8_v2i32:
 ; AVX10:       # %bb.0:
@@ -1694,6 +1750,14 @@ define <4 x i32> @partial_reduce_sumla_sub_i8_v4i32(<4 x i32> %acc, <16 x i8> %a
 ; AVX512-VEXVNNI-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
 ; AVX512-VEXVNNI-NEXT:    retq
 ;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_sub_i8_v4i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpxor %xmm3, %xmm3, %xmm3
+; VNNI-NOVLX-VEX-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    {vex} vpdpbusd %xmm1, %xmm2, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    retq
+;
 ; AVX10-LABEL: partial_reduce_sumla_sub_i8_v4i32:
 ; AVX10:       # %bb.0:
 ; AVX10-NEXT:    vpxor %xmm3, %xmm3, %xmm3
@@ -1869,6 +1933,14 @@ define <4 x i32> @partial_reduce_sumla_sub_commuted_i8_v4i32(<4 x i32> %acc, <16
 ; AVX512-VEXVNNI-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
 ; AVX512-VEXVNNI-NEXT:    retq
 ;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_sub_commuted_i8_v4i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpxor %xmm3, %xmm3, %xmm3
+; VNNI-NOVLX-VEX-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    {vex} vpdpbusd %xmm2, %xmm1, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    retq
+;
 ; AVX10-LABEL: partial_reduce_sumla_sub_commuted_i8_v4i32:
 ; AVX10:       # %bb.0:
 ; AVX10-NEXT:    vpxor %xmm3, %xmm3, %xmm3
@@ -1981,6 +2053,19 @@ define <4 x i32> @partial_reduce_sumla_sub_i16_v4i32(<4 x i32> %acc, <8 x i16> %
 ; AVX512-VEXVNNI-NEXT:    vpdpwsud %xmm2, %xmm1, %xmm0
 ; AVX512-VEXVNNI-NEXT:    vpsubd %xmm0, %xmm3, %xmm0
 ; AVX512-VEXVNNI-NEXT:    retq
+;
+; VNNI-NOVLX-VEX-LABEL: partial_reduce_sumla_sub_i16_v4i32:
+; VNNI-NOVLX-VEX:       # %bb.0:
+; VNNI-NOVLX-VEX-NEXT:    vpmovsxwd %xmm1, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpmovzxwd {{.*#+}} ymm2 = xmm2[0],zero,xmm2[1],zero,xmm2[2],zero,xmm2[3],zero,xmm2[4],zero,xmm2[5],zero,xmm2[6],zero,xmm2[7],zero
+; VNNI-NOVLX-VEX-NEXT:    vpmulld %ymm2, %ymm1, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; VNNI-NOVLX-VEX-NEXT:    vpsubd %ymm1, %ymm2, %ymm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm1, %xmm0, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vextracti128 $1, %ymm1, %xmm1
+; VNNI-NOVLX-VEX-NEXT:    vpaddd %xmm0, %xmm1, %xmm0
+; VNNI-NOVLX-VEX-NEXT:    vzeroupper
+; VNNI-NOVLX-VEX-NEXT:    retq
 ;
 ; AVX10-LABEL: partial_reduce_sumla_sub_i16_v4i32:
 ; AVX10:       # %bb.0:
