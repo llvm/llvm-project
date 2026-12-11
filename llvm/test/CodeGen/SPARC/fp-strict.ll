@@ -592,20 +592,22 @@ define i32 @fptoui_f64_i32(double %a) nounwind strictfp {
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    mov %o0, %o1
 ; V8-NEXT:    cmp %o1, 0
-; V8-NEXT:    bne .LBB16_3
-; V8-NEXT:    nop
-; V8-NEXT:    ba .LBB16_4
-; V8-NEXT:    nop
+; V8-NEXT:    bne,a .LBB16_7
+; V8-NEXT:    sethi %hi(.LCPI16_1), %o2
+; V8-NEXT:    ba .LBB16_8
+; V8-NEXT:    fsubd %f0, %f2, %f0
 ; V8-NEXT:  .LBB16_2:
 ; V8-NEXT:    mov 1, %o1
 ; V8-NEXT:    cmp %o1, 0
-; V8-NEXT:    be .LBB16_4
-; V8-NEXT:    nop
-; V8-NEXT:  .LBB16_3:
-; V8-NEXT:    sethi %hi(.LCPI16_1), %o2
-; V8-NEXT:    ldd [%o2+%lo(.LCPI16_1)], %f2
-; V8-NEXT:  .LBB16_4:
+; V8-NEXT:    be,a .LBB16_8
 ; V8-NEXT:    fsubd %f0, %f2, %f0
+; V8-NEXT:  ! %bb.3:
+; V8-NEXT:    sethi %hi(.LCPI16_1), %o2
+; V8-NEXT:  .LBB16_7:
+; V8-NEXT:    ldd [%o2+%lo(.LCPI16_1)], %f2
+; V8-NEXT:  ! %bb.4:
+; V8-NEXT:    fsubd %f0, %f2, %f0
+; V8-NEXT:  .LBB16_8:
 ; V8-NEXT:    fdtoi %f0, %f0
 ; V8-NEXT:    cmp %o1, 0
 ; V8-NEXT:    bne .LBB16_6
@@ -923,14 +925,13 @@ define i32 @fcmp_olt_f64(double %a, double %b) nounwind strictfp {
 ; V8-NEXT:    ldd [%sp+104], %f2
 ; V8-NEXT:    fcmpd %f2, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbl .LBB23_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbl,a .LBB23_2
+; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    mov %g0, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 112, %sp
 ; V8-NEXT:  .LBB23_2:
-; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 112, %sp
 ;
@@ -977,14 +978,13 @@ define i32 @fcmps_olt_f64(double %a, double %b) nounwind strictfp {
 ; V8-NEXT:    ldd [%sp+104], %f2
 ; V8-NEXT:    fcmped %f2, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbl .LBB24_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbl,a .LBB24_2
+; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    mov %g0, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 112, %sp
 ; V8-NEXT:  .LBB24_2:
-; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 112, %sp
 ;
@@ -1027,14 +1027,13 @@ define i32 @fcmp_ueq_f32(float %a, float %b) nounwind strictfp {
 ; V8-NEXT:    ld [%sp+96], %f1
 ; V8-NEXT:    fcmps %f1, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbue .LBB25_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbue,a .LBB25_2
+; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    mov %g0, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ; V8-NEXT:  .LBB25_2:
-; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ;
@@ -1073,14 +1072,13 @@ define i32 @fcmps_oeq_f32(float %a, float %b) nounwind strictfp {
 ; V8-NEXT:    ld [%sp+96], %f1
 ; V8-NEXT:    fcmpes %f1, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbe .LBB26_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbe,a .LBB26_2
+; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    mov %g0, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ; V8-NEXT:  .LBB26_2:
-; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ;
@@ -1253,13 +1251,12 @@ define void @fcmps_call_branch(double %a, double %b) nounwind strictfp {
 ; V8-NEXT:    ldd [%fp+-8], %f2
 ; V8-NEXT:    fcmped %f2, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbuge .LBB29_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbuge,a .LBB29_2
+; V8-NEXT:    mov 1, %i0
 ; V8-NEXT:  ! %bb.1: ! %entry
 ; V8-NEXT:    ba .LBB29_3
 ; V8-NEXT:    mov %g0, %i0
 ; V8-NEXT:  .LBB29_2:
-; V8-NEXT:    mov 1, %i0
 ; V8-NEXT:  .LBB29_3: ! %entry
 ; V8-NEXT:    call foo
 ; V8-NEXT:    nop

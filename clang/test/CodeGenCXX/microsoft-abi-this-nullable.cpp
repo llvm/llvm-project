@@ -33,7 +33,7 @@ void call_right_no_override(ChildNoOverride *child) {
   // CHECK: %[[RIGHT_i8:.*]] = getelementptr inbounds i8, ptr %[[CHILD]], i32 4
   //
   // CHECK: %[[VFTABLE:.*]] = load ptr, ptr %[[RIGHT_i8]]
-  // CHECK: %[[VFUN:.*]] = getelementptr inbounds ptr, ptr %[[VFTABLE]], i64 0
+  // CHECK: %[[VFUN:.*]] = getelementptr inbounds i8, ptr %[[VFTABLE]], i32 0
 }
 
 void ChildOverride::right() {

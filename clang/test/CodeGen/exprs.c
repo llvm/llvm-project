@@ -126,7 +126,7 @@ int f11(long X) {
 // CHECK: [[Xaddr:%[^ ]+]] = alloca i64, align 8
 // CHECK: [[A:%.*]] = alloca [100 x i32], align
 // CHECK: [[X:%.*]] = load {{.*}}, ptr [[Xaddr]]
-// CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds [100 x i32], ptr [[A]], i64 0, i64 [[X]]
+// CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[X]]
 // CHECK-NEXT: load i32, ptr [[T0]], align 4
 }
 
