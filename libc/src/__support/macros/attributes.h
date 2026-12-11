@@ -204,6 +204,23 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_LIFETIMEBOUND
 #endif
 
+// Clang 11-19 have false positives for gsl::Owner/gsl::Pointer types (e.g.
+// returning a gsl::Pointer copied out of a local owner of pointers), so only
+// enable these annotations on Clang 20 and later.
+#if defined(__clang__) && __clang_major__ >= 20 &&                             \
+    __has_cpp_attribute(gsl::Owner)
+#define LIBC_GSL_OWNER [[gsl::Owner]]
+#else
+#define LIBC_GSL_OWNER
+#endif
+
+#if defined(__clang__) && __clang_major__ >= 20 &&                             \
+    __has_cpp_attribute(gsl::Pointer)
+#define LIBC_GSL_POINTER [[gsl::Pointer]]
+#else
+#define LIBC_GSL_POINTER
+#endif
+
 #if __has_attribute(trivial_abi)
 #define LIBC_TRIVIAL_ABI [[clang::trivial_abi]]
 #else
