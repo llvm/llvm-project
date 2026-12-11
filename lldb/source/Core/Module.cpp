@@ -1749,11 +1749,14 @@ static DataFileCache *GetGlobalDataFileCache() {
   // An empty path (no default cache directory on this platform, or set to be
   // empty) would use the current directory.
   if (!path) {
-    static std::atomic<bool> g_logged_empty_path = false;
-    Log *log = GetLog(LLDBLog::Modules);
-    if (log && !g_logged_empty_path.exchange(true))
-      LLDB_LOG(log, "the LLDB index cache is disabled because "
-                    "symbols.lldb-index-cache.path is empty");
+    // Log once, the first time that logging is on: this can be called before.
+    if (Log *log = GetLog(LLDBLog::Modules)) {
+      static std::once_flag g_logged_empty_path;
+      std::call_once(g_logged_empty_path, [&] {
+        LLDB_LOG(log, "the LLDB index cache is disabled because "
+                      "symbols.lldb-index-cache.path is empty");
+      });
+    }
     return nullptr;
   }
   std::lock_guard<std::mutex> guard(g_mutex);

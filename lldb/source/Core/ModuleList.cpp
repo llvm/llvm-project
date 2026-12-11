@@ -176,7 +176,7 @@ ModuleListProperties::ModuleListProperties() {
   llvm::SmallString<128> path;
   std::optional<std::string> default_path =
       llvm::sys::Process::GetEnv("LLDB_DEFAULT_INDEX_CACHE_DIR");
-  if (default_path && !default_path->empty()) {
+  if (!default_path.value_or("").empty()) {
     path = *default_path;
   } else if (llvm::sys::path::cache_directory(path)) {
     llvm::sys::path::append(path, "lldb");
