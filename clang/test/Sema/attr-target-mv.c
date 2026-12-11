@@ -189,6 +189,10 @@ int __attribute__((target("sha"))) no_priority3(void);
 int __attribute__((target("default"))) apxf_mv(void) { return 0; }
 int __attribute__((target("apxf"))) apxf_mv(void) { return 1; }
 
+int __attribute__((target("default"))) avx10v1aux_mv(void);
+// expected-error@+1 {{function multiversioning doesn't support feature 'avx10v1aux'}}
+int __attribute__((target("avx10v1aux"))) avx10v1aux_mv(void);
+
 int __attribute__((target("default"))) avx10v2aux_mv(void);
 // expected-error@+1 {{function multiversioning doesn't support feature 'avx10v2aux'}}
 int __attribute__((target("avx10v2aux"))) avx10v2aux_mv(void);
