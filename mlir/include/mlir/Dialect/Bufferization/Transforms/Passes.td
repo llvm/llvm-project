@@ -13,12 +13,14 @@ include "mlir/Pass/PassBase.td"
 
 def OwnershipBasedBufferDeallocationPass
     : Pass<"ownership-based-buffer-deallocation"> {
-  let summary = "Adds all required dealloc operations for all allocations in "
-                "the input program";
+  let summary = "Adds all required dealloc operations for all allocations of "
+                "an allocation operation in the input program";
   let description = [{
     This pass implements an algorithm to automatically introduce all required
-    deallocation operations for all buffers in the input program. This ensures
-    that the resulting program does not have any memory leaks.
+    deallocation operations for all buffers allocated by the operation named by
+    the `allocation-op` option (by default `memref.alloc`) and all buffers
+    returned by calls. A buffer allocated by any other operation is not
+    deallocated.
 
     The Buffer Deallocation pass operates on the level of operations
     implementing the FunctionOpInterface. Such operations can take MemRefs as
@@ -42,8 +44,9 @@ def OwnershipBasedBufferDeallocationPass
       considered an alias.
 
     It is recommended to bufferize all operations first such that no tensor
-    values remain in the IR once this pass is applied. That way all allocated
-    MemRefs will be properly deallocated without any additional manual work.
+    values remain in the IR once this pass is applied. That way all MemRefs
+    allocated by the allocation operation will be properly deallocated without
+    any additional manual work.
     Otherwise, the pass that bufferizes the remaining tensors is responsible to
     add the corresponding deallocation operations. Note that this pass does not
     consider any values of tensor type and assumes that MemRef values defined by
@@ -144,6 +147,11 @@ def OwnershipBasedBufferDeallocationPass
            "Allows to add additional arguments to private functions to "
            "dynamically pass ownership of memrefs to callees. This can enable "
            "earlier deallocations.">,
+       Option<"allocationOp", "allocation-op", "std::string",
+              /*default=*/"\"memref.alloc\"",
+              "The allocation operation whose results the pass owns; the "
+              "results of any other operation that allocates are not owned. "
+              "The buffers returned by a call are owned.">,
   ];
 
   let dependentDialects = ["mlir::bufferization::BufferizationDialect",
@@ -193,6 +201,8 @@ def StaticMemoryPlannerAnalysisPass
     For each `memref.alloc` the pass checks a conservative eligibility
     envelope:
     - Static memref shape.
+    - Integer or floating-point element type.
+    - Identity layout.
     - The allocation lives directly in the function's entry block
       (allocations nested in a region are skipped for now).
     - Every `memref.dealloc` that may free the buffer is anchored in the entry
@@ -201,6 +211,12 @@ def StaticMemoryPlannerAnalysisPass
       `BufferViewFlowAnalysis`; a dealloc nested inside an entry-block op
       (e.g. an `scf.if` body) is accepted and bounds the lifetime
       conservatively.
+
+    If a dealloc may also free an ineligible allocation, all candidates that
+    share that dealloc are skipped to preserve the ineligible allocation's
+    release. This exclusion propagates through other shared deallocs until
+    the remaining candidates can be rewritten together safely. Independent
+    eligible allocations can still be planned.
 
     Eligible allocations are packed into a single arena using a configurable
     planning algorithm (see the `algorithm` option). The arena is an i8 byte
@@ -259,16 +275,8 @@ def StaticMemoryPlannerAnalysisPass
   let statistics =
       [Statistic<"numEligible", "num-eligible",
                  "Number of alloc/dealloc pairs eligible for static planning">,
-       Statistic<"numSkipDynamic", "num-skipped-dynamic",
-                 "Number of allocations skipped: dynamic shape">,
-       Statistic<
-           "numSkipNested", "num-skipped-nested",
-           "Number of allocations skipped: nested in loop or conditional">,
-       Statistic<"numSkipNoDealloc", "num-skipped-no-dealloc",
-                 "Number of allocations skipped: no unique same-block dealloc">,
-       Statistic<
-           "numSkipEscaping", "num-skipped-escaping",
-           "Number of allocations skipped: cross-block alias or escaping use">,
+       Statistic<"numSkipped", "num-skipped",
+                 "Number of allocations skipped">,
   ];
 }
 
@@ -281,10 +289,22 @@ def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
     `FunctionOpInterface`. For the latter, only simple `dealloc` operations can
     be lowered because the library function necessary for the fully generic
     lowering cannot be inserted. In this case, an error will be emitted.
-    Next to `memref.dealloc` operations, it may also emit operations from the
+    Each buffer is freed by the operation that the `buildDealloc` method of
+    the allocation operation's `AllocationOpInterface` builds; the allocation
+    operation is named by the `allocation-op` option and defaults to
+    `memref.alloc`, which builds `memref.dealloc`. The pass fails if that
+    operation is unknown, does not implement the interface, or builds no
+    deallocation. Next to deallocations, it may also emit operations from the
     `arith`, `scf`, and `func` dialects to build conditional deallocations and
     library functions to avoid code-size blow-up.
   }];
+
+  let options = [
+    Option<"allocationOp", "allocation-op", "std::string",
+           /*default=*/"\"memref.alloc\"",
+           "The allocation operation whose `AllocationOpInterface::buildDealloc` "
+           "builds each deallocation.">,
+  ];
 
   let dependentDialects = ["arith::ArithDialect", "memref::MemRefDialect",
                            "scf::SCFDialect", "func::FuncDialect"];

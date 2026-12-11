@@ -228,5 +228,59 @@ define i1 @abs_is_nonnegative_constant_arg() {
   ret i1 %cmp
 }
 
+define i1 @abs_poison_operand_folds_unrelated_flag(i8 noundef %x) {
+; CHECK-LABEL: define i1 @abs_poison_operand_folds_unrelated_flag(
+; CHECK-SAME: i8 noundef [[X:%.*]]) {
+; CHECK-NEXT:    [[XP1:%.*]] = add nsw i8 [[X]], 1
+; CHECK-NEXT:    [[ABS:%.*]] = call i8 @llvm.abs.i8(i8 [[XP1]], i1 false)
+; CHECK-NEXT:    [[WO:%.*]] = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 [[X]], i8 1)
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[WO]], 1
+; CHECK-NEXT:    ret i1 [[OV]]
+;
+  %xp1 = add nsw i8 %x, 1
+  %abs = call i8 @llvm.abs.i8(i8 %xp1, i1 false)
+  %wo = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %x, i8 1)
+  %ov = extractvalue { i8, i1 } %wo, 1
+  ret i1 %ov
+}
+
+define i1 @abs_fact_poison_free_operand(i8 noundef %x) {
+; CHECK-LABEL: define i1 @abs_fact_poison_free_operand(
+; CHECK-SAME: i8 noundef [[X:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i8 @llvm.abs.i8(i8 [[X]], i1 true)
+; CHECK-NEXT:    ret i1 true
+;
+  %a = call i8 @llvm.abs.i8(i8 %x, i1 true)
+  %c = icmp sge i8 %a, %x
+  ret i1 %c
+}
+
+define i1 @abs_nonneg_fact_poison_operand(i8 noundef %x) {
+; CHECK-LABEL: define i1 @abs_nonneg_fact_poison_operand(
+; CHECK-SAME: i8 noundef [[X:%.*]]) {
+; CHECK-NEXT:    [[XP1:%.*]] = add nsw i8 [[X]], 1
+; CHECK-NEXT:    [[ABS:%.*]] = call i8 @llvm.abs.i8(i8 [[XP1]], i1 true)
+; CHECK-NEXT:    ret i1 true
+;
+  %xp1 = add nsw i8 %x, 1
+  %abs = call i8 @llvm.abs.i8(i8 %xp1, i1 true)
+  %c = icmp sge i8 %abs, 0
+  ret i1 %c
+}
+
+define i1 @abs_operand_fact_skipped_for_poison_operand(i8 noundef %x) {
+; CHECK-LABEL: define i1 @abs_operand_fact_skipped_for_poison_operand(
+; CHECK-SAME: i8 noundef [[X:%.*]]) {
+; CHECK-NEXT:    [[XP1:%.*]] = add nsw i8 [[X]], 1
+; CHECK-NEXT:    [[ABS:%.*]] = call i8 @llvm.abs.i8(i8 [[XP1]], i1 true)
+; CHECK-NEXT:    [[C:%.*]] = icmp sge i8 [[ABS]], [[XP1]]
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %xp1 = add nsw i8 %x, 1
+  %abs = call i8 @llvm.abs.i8(i8 %xp1, i1 true)
+  %c = icmp sge i8 %abs, %xp1
+  ret i1 %c
+}
+
 declare i32 @llvm.abs.i32(i32, i1 immarg)
 declare void @llvm.assume(i1)

@@ -1,7 +1,7 @@
-// RUN: mlir-opt %s -split-input-file -convert-index-to-spirv | FileCheck %s
-// RUN: mlir-opt %s -split-input-file -convert-index-to-spirv=use-64bit-index=false | FileCheck %s --check-prefix=INDEX32
-// RUN: mlir-opt %s -split-input-file -convert-index-to-spirv=use-64bit-index=true | FileCheck %s --check-prefix=INDEX64
-// RUN: mlir-opt %s -split-input-file -convert-index-to-spirv | FileCheck %s --check-prefix=CL
+// RUN: mlir-opt %s --split-input-file --convert-index-to-spirv | FileCheck %s
+// RUN: mlir-opt %s --split-input-file --convert-index-to-spirv=use-64bit-index=false | FileCheck %s --check-prefix=INDEX32
+// RUN: mlir-opt %s --split-input-file --convert-index-to-spirv=use-64bit-index=true | FileCheck %s --check-prefix=INDEX64
+// RUN: mlir-opt %s --split-input-file --convert-index-to-spirv | FileCheck %s --check-prefix=CL
 
 module attributes {
   spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader, Int64], []>, #spirv.resource_limits<>>

@@ -1,4 +1,5 @@
-// RUN: mlir-translate -no-implicit-module -test-spirv-roundtrip -split-input-file %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip --split-input-file %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip --split-input-file --mlir-print-op-generic %s | FileCheck %s --check-prefix=GENERIC
 
 // RUN: %if spirv-tools %{ rm -rf %t %}
 // RUN: %if spirv-tools %{ mkdir %t %}
@@ -69,6 +70,12 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
 
   // CHECK: spirv.SpecConstantComposite @scc_vector (@sc_f32_1, @sc_f32_2, @sc_f32_3) : vector<3xf32>
   spirv.SpecConstantComposite @scc_vector (@sc_f32_1, @sc_f32_2, @sc_f32_3) : vector<3 x f32>
+
+  // CHECK: spirv.SpecConstantComposite @scc_nested (@scc_vector, @scc_vector) : !spirv.array<2 x vector<3xf32>>
+  spirv.SpecConstantComposite @scc_nested (@scc_vector, @scc_vector) : !spirv.array<2 x vector<3 x f32>>
+
+  // CHECK: spirv.SpecConstantComposite @scc_mixed (@sc_i32_1, @scc_vector) : !spirv.struct<(i32, vector<3xf32>)>
+  spirv.SpecConstantComposite @scc_mixed (@sc_i32_1, @scc_vector) : !spirv.struct<(i32, vector<3 x f32>)>
 }
 
 // -----
@@ -131,9 +138,8 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     // CHECK: [[RES1:%.*]] = spirv.SpecConstantOperation wraps "spirv.ISub"([[USE1]], [[USE2]]) : (i32, i32) -> i32
 
     // CHECK: [[USE3:%.*]] = spirv.mlir.referenceof @sc_i32_1 : i32
-    // CHECK: [[USE4:%.*]] = spirv.Constant 0 : i32
 
-    // CHECK: [[RES2:%.*]] = spirv.SpecConstantOperation wraps "spirv.ISub"([[USE3]], [[USE4]]) : (i32, i32) -> i32
+    // CHECK: [[RES2:%.*]] = spirv.SpecConstantOperation wraps "spirv.ISub"([[USE3]], [[USE2]]) : (i32, i32) -> i32
 
     %0 = spirv.mlir.referenceof @sc_i32_1 : i32
     %1 = spirv.Constant 0 : i32
@@ -147,4 +153,26 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     // CHECK: spirv.ReturnValue [[RES3]]
     spirv.ReturnValue %3 : i32
   }
+
+  // CHECK-LABEL: @use_in_phi
+  spirv.func @use_in_phi() -> (i32) "None" {
+    // CHECK:      [[USE1:%.*]] = spirv.mlir.referenceof @sc_i32_1 : i32
+    // CHECK-NEXT: [[USE2:%.*]] = spirv.mlir.referenceof @sc_i32_1 : i32
+    // CHECK-NEXT: [[RES:%.*]] = spirv.SpecConstantOperation wraps "spirv.IAdd"([[USE1]], [[USE2]]) : (i32, i32) -> i32
+    // CHECK-NEXT: spirv.Branch ^[[BB:bb[0-9]+]]([[RES]] : i32)
+    // CHECK-NEXT: ^[[BB]]([[ARG:%.*]]: i32):
+    // CHECK-NEXT: spirv.ReturnValue [[ARG]]
+    %0 = spirv.mlir.referenceof @sc_i32_1 : i32
+    %1 = spirv.SpecConstantOperation wraps "spirv.IAdd"(%0, %0) : (i32, i32) -> i32
+    spirv.Branch ^bb1(%1 : i32)
+  ^bb1(%2: i32):
+    spirv.ReturnValue %2 : i32
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+  // GENERIC: "spirv.SpecConstant"() <{default_value = 1.000000e+00 : f32, sym_name = "sc_relaxed"}> {relaxed_precision, spec_id = 3 : i32} : () -> ()
+  "spirv.SpecConstant"() <{default_value = 1.0 : f32, sym_name = "sc_relaxed"}> {relaxed_precision, spec_id = 3 : i32} : () -> ()
 }

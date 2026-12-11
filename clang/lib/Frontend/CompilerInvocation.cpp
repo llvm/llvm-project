@@ -348,6 +348,7 @@ static void denormalizeStringImpl(ArgumentConsumer Consumer,
                                   const Twine &Value) {
   switch (OptClass) {
   case Option::SeparateClass:
+  case Option::SeparateOrEqClass:
   case Option::JoinedOrSeparateClass:
   case Option::JoinedAndSeparateClass:
     Consumer(Spelling);
@@ -494,6 +495,7 @@ static void denormalizeStringVector(ArgumentConsumer Consumer,
   }
   case Option::JoinedClass:
   case Option::SeparateClass:
+  case Option::SeparateOrEqClass:
   case Option::JoinedOrSeparateClass:
     for (const std::string &Value : Values)
       denormalizeString(Consumer, SpellingOffset, OptClass, TableIndex, Value);
@@ -611,9 +613,6 @@ static bool FixupInvocation(CompilerInvocation &Invocation,
     Diags.Report(diag::err_drv_reflection_requires_cxx26)
         << Args.getLastArg(options::OPT_freflection)->getAsString(Args);
   }
-
-  LangOpts.NamedLoops =
-      Args.hasFlag(OPT_fnamed_loops, OPT_fno_named_loops, LangOpts.C2y);
 
   // Prevent the user from specifying both -fsycl-is-device and -fsycl-is-host.
   if (LangOpts.SYCLIsDevice && LangOpts.SYCLIsHost)
@@ -1504,9 +1503,11 @@ void CompilerInvocation::setDefaultPointerAuthOptions(
     else
       Opts.CXXVTTVTablePointers =
           PointerAuthSchema(Key::ASDA, false, Discrimination::None);
-
-    Opts.CXXVirtualFunctionPointers = Opts.CXXVirtualVariadicFunctionPointers =
-        PointerAuthSchema(Key::ASIA, true, Discrimination::Decl);
+    if (!LangOpts.RelativeCXXABIVTables) {
+      Opts.CXXVirtualFunctionPointers =
+          Opts.CXXVirtualVariadicFunctionPointers =
+              PointerAuthSchema(Key::ASIA, true, Discrimination::Decl);
+    }
     Opts.CXXMemberFunctionPointers =
         PointerAuthSchema(Key::ASIA, false, Discrimination::Type);
 
@@ -2836,6 +2837,7 @@ static const auto &getFrontendActionTable() {
       {frontend::EmitAssembly, OPT_S},
       {frontend::EmitBC, OPT_emit_llvm_bc},
       {frontend::EmitCIR, OPT_emit_cir},
+      {frontend::EmitCIR, OPT_emit_cir_EQ},
       {frontend::EmitCIRBC, OPT_emit_cir_bc},
       {frontend::EmitHTML, OPT_emit_html},
       {frontend::EmitLLVM, OPT_emit_llvm},
@@ -3092,6 +3094,18 @@ static bool ParseFrontendArgs(FrontendOptions &Opts, ArgList &Args,
       }
     }
 
+    if (Opt == OPT_emit_cir_EQ) {
+      std::optional<bool> DisablePasses =
+          llvm::StringSwitch<std::optional<bool>>(A->getValue())
+              .Case("pristine", true)
+              .Default(std::nullopt);
+      if (DisablePasses)
+        Opts.ClangIRDisablePasses = *DisablePasses;
+      else
+        Diags.Report(diag::err_drv_invalid_value)
+            << A->getAsString(Args) << A->getValue();
+    }
+
     if (ProgramAction == frontend::FixIt && Opt == OPT_fixit_EQ)
       Opts.FixItSuffix = A->getValue();
 
@@ -3200,7 +3214,7 @@ static bool ParseFrontendArgs(FrontendOptions &Opts, ArgList &Args,
   if (Opts.ProgramAction != frontend::GenerateModule && Opts.IsSystemModule)
     Diags.Report(diag::err_drv_argument_only_allowed_with) << "-fsystem-module"
                                                            << "-emit-module";
-  if (Args.hasArg(OPT_emit_cir, OPT_emit_cir_bc))
+  if (Args.hasArg(OPT_emit_cir, OPT_emit_cir_EQ, OPT_emit_cir_bc))
     Opts.UseClangIRPipeline = true;
 
 #if CLANG_ENABLE_CIR
@@ -4422,12 +4436,10 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
       Opts.OpenMPTargetDebug = 1;
   }
 
-  if (Opts.OpenMPIsTargetDevice) {
-    if (Args.hasArg(OPT_fopenmp_assume_teams_oversubscription))
-      Opts.OpenMPTeamSubscription = true;
-    if (Args.hasArg(OPT_fopenmp_assume_threads_oversubscription))
-      Opts.OpenMPThreadSubscription = true;
-  }
+  if (Args.hasArg(OPT_fopenmp_assume_teams_oversubscription))
+    Opts.OpenMPTeamSubscription = true;
+  if (Args.hasArg(OPT_fopenmp_assume_threads_oversubscription))
+    Opts.OpenMPThreadSubscription = true;
 
   // Get the OpenMP target triples if any.
   if (Arg *A = Args.getLastArg(options::OPT_offload_targets_EQ)) {
@@ -4470,6 +4482,9 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
   // OpenACC Configuration.
   if (Args.hasArg(options::OPT_fopenacc))
     Opts.OpenACC = true;
+
+  if (Opts.HLSL && !Opts.FastMath)
+    Opts.setDefaultFPContractMode(LangOptions::FPM_On);
 
   if (Arg *A = Args.getLastArg(OPT_ffp_contract)) {
     StringRef Val = A->getValue();
@@ -4552,6 +4567,26 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
     }
   }
 
+  // -fzos-le-char-mode=ascii is the default and is accepted but ignored.
+  if (Arg *CharMode = Args.getLastArg(OPT_fzos_le_char_mode_EQ)) {
+    if (!T.isOSzOS()) {
+      Diags.Report(diag::err_drv_unsupported_opt_for_target)
+          << CharMode->getAsString(Args) << T.getArchName();
+    } else {
+      StringRef CharModeStr = CharMode->getValue();
+      unsigned Index = llvm::StringSwitch<unsigned>(CharModeStr)
+                           .Case("ebcdic", 0)
+                           .Case("ascii", 1)
+                           .Default(~0U);
+      if (Index == ~0U)
+        Diags.Report(diag::err_drv_invalid_value)
+            << CharMode->getSpelling() << CharModeStr;
+      else if (Index == 0)
+        Diags.Report(diag::err_drv_unsupported_option_argument)
+            << CharMode->getSpelling() << CharModeStr;
+    }
+  }
+
   if (Arg *A = Args.getLastArg(OPT_msign_return_address_EQ)) {
     StringRef SignScope = A->getValue();
 
@@ -4613,8 +4648,8 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
 
   for (const auto &A : Args.getAllArgValues(OPT_fmacro_prefix_map_EQ)) {
     auto Split = StringRef(A).split('=');
-    Opts.MacroPrefixMap.insert(
-        {std::string(Split.first), std::string(Split.second)});
+    Opts.MacroPrefixMap.insert_or_assign(std::string(Split.first),
+                                         std::string(Split.second));
   }
 
   Opts.UseTargetPathSeparator =
@@ -4747,7 +4782,7 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
     } else
       Diags.Report(diag::err_drv_hlsl_unsupported_target) << T.str();
 
-    if (Opts.LangStd < LangStandard::lang_hlsl202x) {
+    if (Opts.LangStd < LangStandard::lang_hlsl2021) {
       const LangStandard &Requested =
           LangStandard::getLangStandardForKind(Opts.LangStd);
       const LangStandard &Recommended =
@@ -5380,6 +5415,8 @@ std::string CompilerInvocation::computeContextHash() const {
 
       HBuilder.add(UserEntry);
     }
+
+    HBuilder.addRange(ppOpts.EmbedEntries);
 
     HBuilder.addRange(getFrontendOpts().ModuleMapFiles);
 

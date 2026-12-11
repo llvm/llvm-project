@@ -74,10 +74,10 @@ define void @test(i64 %0, i64 %1, i64 %2, i64 %3, i64 %.sroa.3341.0.copyload, i6
 ; CHECK-NEXT:    [[TMP67:%.*]] = insertelement <32 x i64> [[TMP47]], i64 [[TMP28]], i64 11
 ; CHECK-NEXT:    [[TMP68:%.*]] = insertelement <32 x i64> [[TMP67]], i64 [[INDVAR37888]], i64 0
 ; CHECK-NEXT:    [[TMP69:%.*]] = shufflevector <8 x i64> [[TMP53]], <8 x i64> poison, <32 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 4, i32 5, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP70:%.*]] = shufflevector <8 x i64> [[TMP53]], <8 x i64> poison, <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP70:%.*]] = shufflevector <8 x i64> [[TMP51]], <8 x i64> poison, <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP71:%.*]] = shl <2 x i64> [[TMP33]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP72:%.*]] = add i64 [[TMP94]], 1
-; CHECK-NEXT:    [[TMP73:%.*]] = shufflevector <8 x i64> [[TMP53]], <8 x i64> poison, <8 x i32> <i32 5, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 4, i32 4>
+; CHECK-NEXT:    [[TMP73:%.*]] = shufflevector <8 x i64> [[TMP51]], <8 x i64> poison, <8 x i32> <i32 5, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 4, i32 4>
 ; CHECK-NEXT:    [[TMP74:%.*]] = shufflevector <8 x i64> [[TMP73]], <8 x i64> [[TMP45]], <8 x i32> <i32 0, i32 1, i32 2, i32 8, i32 9, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP75:%.*]] = shufflevector <2 x i64> [[TMP71]], <2 x i64> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP76:%.*]] = shufflevector <8 x i64> [[TMP74]], <8 x i64> [[TMP75]], <8 x i32> <i32 0, i32 8, i32 9, i32 3, i32 4, i32 5, i32 6, i32 7>
@@ -86,7 +86,7 @@ define void @test(i64 %0, i64 %1, i64 %2, i64 %3, i64 %.sroa.3341.0.copyload, i6
 ; CHECK-NEXT:    [[TMP88:%.*]] = insertelement <2 x i64> [[TMP87]], i64 [[TMP0]], i64 0
 ; CHECK-NEXT:    [[TMP80:%.*]] = shufflevector <2 x i64> [[TMP88]], <2 x i64> poison, <8 x i32> <i32 0, i32 1, i32 1, i32 0, i32 0, i32 0, i32 0, i32 1>
 ; CHECK-NEXT:    [[TMP81:%.*]] = icmp ult <8 x i64> [[TMP77]], [[TMP80]]
-; CHECK-NEXT:    [[TMP82:%.*]] = shufflevector <8 x i64> [[TMP53]], <8 x i64> poison, <4 x i32> <i32 4, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP82:%.*]] = shufflevector <8 x i64> [[TMP51]], <8 x i64> poison, <4 x i32> <i32 4, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP83:%.*]] = insertelement <4 x i64> [[TMP82]], i64 [[TMP1]], i64 1
 ; CHECK-NEXT:    [[TMP84:%.*]] = insertelement <4 x i64> [[TMP83]], i64 [[TMP54]], i64 3
 ; CHECK-NEXT:    [[TMP85:%.*]] = shufflevector <4 x i64> [[TMP84]], <4 x i64> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 3>

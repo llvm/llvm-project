@@ -127,6 +127,8 @@ of the digits above the decimal point, making it slightly inefficient for %e
 calls with large exponents. This is the default. This specialization overrides
 other flags, so this flag must be set for other flags to effect the long double
 behavior.
+Setting this flag also enables `LIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE`,
+since the Ryu Printf implementation needs it to handle the long double range.
 
 #### LIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE
 
@@ -149,14 +151,6 @@ When set, the float to string decimal conversion algorithm will use wide
 integers instead of a table when performing floating point conversions. This
 gives the same results as the table, but is very slow at the extreme ends of
 the long double range.
-
-#### LIBC_COPT_FLOAT_TO_STR_NO_TABLE
-
-When set, the float to string decimal conversion algorithm will not use either
-the mega table or the normal table for any conversions. Instead it will set
-algorithmic constants to improve performance when using calculation algorithms.
-If this flag is set without any calculation algorithm flag set, an error will
-occur.
 
 ### Parsing:
 

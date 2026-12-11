@@ -14,6 +14,18 @@
 #ifndef LLVM_LIBC_TEST_UNITTEST_LIBCCTEST_H
 #define LLVM_LIBC_TEST_UNITTEST_LIBCCTEST_H
 
+#ifdef LIBC_COPT_TEST_USE_ZXTEST
+
+// Use Test.h in C++ code.
+#ifndef __cplusplus
+#include <zxtest/zxtest.h>
+
+#undef TEST
+#define TEST(name) LIB_ZXTEST_REGISTER(LlvmLibcCTest, name)
+#endif
+
+#else // !LIBC_COPT_TEST_USE_ZXTEST
+
 #include "include/__llvm-libc-common.h"
 
 __BEGIN_C_DECLS
@@ -28,7 +40,7 @@ void libc_c_test_anchor(void);
 
 __END_C_DECLS
 
-// Use LibcTest.h in C++ code.
+// Use Test.h in C++ code.
 #ifndef __cplusplus
 #define TEST(name)                                                             \
   const char LIBC_C_TEST_NAME[] = "LlvmLibcCTest." #name;                      \
@@ -52,5 +64,7 @@ __END_C_DECLS
 #define EXPECT_FALSE(cond) LIBC_C_TEST_SCAFFOLDING_(cond, 0, )
 #define ASSERT_FALSE(cond) LIBC_C_TEST_SCAFFOLDING_(cond, 0, return)
 #endif
+
+#endif // LIBC_COPT_TEST_USE_ZXTEST
 
 #endif // LLVM_LIBC_TEST_UNITTEST_LIBCCTEST_H

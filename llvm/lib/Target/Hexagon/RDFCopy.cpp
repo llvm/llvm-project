@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "RDFCopy.h"
+#include "HexagonSubtarget.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOperand.h"
@@ -20,7 +21,6 @@
 #include "llvm/CodeGen/TargetOpcodes.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/MC/MCRegisterInfo.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -31,10 +31,6 @@ using namespace llvm;
 using namespace rdf;
 
 #ifndef NDEBUG
-cl::opt<unsigned> RDFCpLimit(
-    "rdf-cp-limit", cl::init(0), cl::Hidden,
-    cl::desc(
-        "Limit number of copy propagations in RDF-based copy propagation"));
 static unsigned RDFCpCount = 0;
 #endif
 
@@ -154,7 +150,8 @@ bool CopyPropagation::run() {
 
   bool Changed = false;
 #ifndef NDEBUG
-  bool HasLimit = RDFCpLimit.getNumOccurrences() > 0;
+  std::optional<unsigned> Limit =
+      DFG.getMF().getSubtarget<HexagonSubtarget>().getCLOpts().rdf_cp_limit;
 #endif
 
   auto MinPhysReg = [this](RegisterRef RR) -> MCRegister {
@@ -173,7 +170,7 @@ bool CopyPropagation::run() {
 
   for (NodeId C : Copies) {
 #ifndef NDEBUG
-    if (HasLimit && RDFCpCount >= RDFCpLimit)
+    if (Limit && RDFCpCount >= *Limit)
       break;
 #endif
     auto SA = DFG.addr<InstrNode*>(C);
@@ -230,7 +227,7 @@ bool CopyPropagation::run() {
 
         Changed = true;
 #ifndef NDEBUG
-        if (HasLimit && RDFCpCount >= RDFCpLimit)
+        if (Limit && RDFCpCount >= *Limit)
           break;
         RDFCpCount++;
 #endif

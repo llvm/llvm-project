@@ -59,7 +59,7 @@ define i1 @fpext_constant_denorm(float %a) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %ext = fpext float %a to double
-  %cmp = fcmp ogt double %ext, 0x36A0000000000000 ; denormal in float.
+  %cmp = fcmp ogt double %ext, f0x36A0000000000000 ; float min_subnormal.
   ret i1 %cmp
 }
 
@@ -1893,8 +1893,8 @@ define i1 @same_const_sub_no_fold_subnormal_c(i32 %x) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %x to float
-  %s = fsub float 0x36A0000000000000, %f
-  %cmp = fcmp olt float %s, 0x36A0000000000000
+  %s = fsub float f0x00000001, %f
+  %cmp = fcmp olt float %s, f0x00000001
   ret i1 %cmp
 }
 

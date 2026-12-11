@@ -120,4 +120,60 @@ def CIR_SizedTypeInterface : TypeInterface<"SizedTypeInterface"> {
   ];
 }
 
+def CIR_RecordTypeInterface : TypeInterface<"RecordType"> {
+  let description = [{
+    Implemented by both record kinds, !cir.struct and !cir.union, for code
+    that handles either. Methods only one kind has, such as getPadding or
+    getUnionStorageType, stay on the concrete type.
+  }];
+  let cppNamespace = "::cir";
+  let methods = [
+    InterfaceMethod<"", "llvm::ArrayRef<mlir::Type>", "getMembers">,
+    InterfaceMethod<"", "mlir::StringAttr", "getName">,
+    InterfaceMethod<"", "bool", "isIncomplete">,
+    InterfaceMethod<"", "bool", "getPacked">,
+    InterfaceMethod<"", "bool", "getPadded">,
+    InterfaceMethod<"", "llvm::ArrayRef<cir::RecordMemberKind>",
+                    "getMemberKinds">,
+    InterfaceMethod<"", "std::string", "getKindAsStr">,
+    InterfaceMethod<"", "uint64_t", "getElementOffset",
+                    (ins "const mlir::DataLayout &":$dataLayout,
+                         "unsigned":$idx)>,
+    InterfaceMethod<"", "bool", "isABIConvertedRecord">,
+    InterfaceMethod<"", "mlir::StringAttr", "getABIConvertedName">,
+    InterfaceMethod<"", "void", "removeABIConversionNamePrefix">,
+  ];
+
+  let extraClassDeclaration = [{
+    bool isComplete() const { return !isIncomplete(); }
+    size_t getNumElements() const { return getMembers().size(); }
+    mlir::Type getElementType(size_t idx) const { return getMembers()[idx]; }
+    std::string getPrefixedName() const {
+      return getKindAsStr() + "." + getName().getValue().str();
+    }
+
+    bool isClass() const;
+    bool isStruct() const;
+    bool isUnion() const;
+
+    /// Whether no member holds data.  Vacuously true for a complete record
+    /// with no members, and false for an incomplete one, whose members are not
+    /// known yet.  A union's tail-padding slot is not a member and does not
+    /// count.
+    bool isEmptyForABI() const;
+
+    /// One `Data` kind per member.  Takes the member list rather than a count
+    /// so the length cannot drift from the record it describes.
+    static llvm::SmallVector<cir::RecordMemberKind>
+    getAllDataKinds(llvm::ArrayRef<mlir::Type> members);
+
+    /// \p padding is union-only.  A struct carries its padding as a member
+    /// marked pad.
+    void complete(llvm::ArrayRef<mlir::Type> members, bool packed,
+                  mlir::Type padding,
+                  llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+    bool isLayoutIdentical(const RecordType &other);
+  }];
+}
+
 #endif // CLANG_CIR_INTERFACES_CIRTYPEINTERFACES_TD

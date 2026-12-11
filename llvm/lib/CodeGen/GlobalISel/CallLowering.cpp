@@ -461,6 +461,11 @@ void CallLowering::buildCopyFromRegs(MachineIRBuilder &B,
       return;
     }
 
+    // Convert float to integer if needed
+    LLT LocITy = LocTy.changeToInteger();
+    if (LocTy != LocITy)
+      SrcReg = B.buildBitcast(LocITy, SrcReg).getReg(0);
+
     LLT OrigITy = OrigTy.changeToInteger();
     if (OrigTy == OrigITy) {
       B.buildTrunc(OrigRegs[0], SrcReg);

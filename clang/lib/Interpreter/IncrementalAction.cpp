@@ -69,7 +69,8 @@ IncrementalAction::CreateASTConsumer(CompilerInstance & /*CI*/,
     return std::make_unique<MultiplexConsumer>(std::move(Cs));
   }
 
-  return std::make_unique<InProcessPrintingASTConsumer>(std::move(C), Interp);
+  return std::make_unique<InProcessPrintingASTConsumer>(
+      std::move(C), Interp, this->CI.getASTContext());
 }
 
 void IncrementalAction::ExecuteAction() {
@@ -130,8 +131,8 @@ CodeGenerator *IncrementalAction::getCodeGen() const {
 }
 
 InProcessPrintingASTConsumer::InProcessPrintingASTConsumer(
-    std::unique_ptr<ASTConsumer> C, Interpreter &I)
-    : MultiplexConsumer(std::move(C)), Interp(I) {}
+    std::unique_ptr<ASTConsumer> C, Interpreter &I, ASTContext &Ctx)
+    : MultiplexConsumer(std::move(C)), Interp(I), Ctx(Ctx) {}
 
 bool InProcessPrintingASTConsumer::HandleTopLevelDecl(DeclGroupRef DGR) {
   if (DGR.isNull())
@@ -155,6 +156,10 @@ bool InProcessPrintingASTConsumer::HandleTopLevelDecl(DeclGroupRef DGR) {
       }
 
   return MultiplexConsumer::HandleTopLevelDecl(DGR);
+}
+
+ASTMutationListener *InProcessPrintingASTConsumer::GetASTMutationListener() {
+  return Ctx.getASTMutationListener();
 }
 
 } // namespace clang

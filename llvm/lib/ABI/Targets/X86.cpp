@@ -650,8 +650,21 @@ X86_64TargetInfo::classifyArgumentType(const Type *Ty, unsigned FreeIntRegs,
     // If we have a sign or zero extended integer, make sure to return Extend
     // so that the parameter gets the right LLVM IR attributes.
     if (Hi == NoClass && ResType->isInteger()) {
-      if (Ty->isInteger() && isPromotableInteger(cast<IntegerType>(Ty)))
-        return ArgInfo::getExtend(Ty);
+      if (Ty->isInteger() && isPromotableInteger(cast<IntegerType>(Ty))) {
+        switch (getX86ABICompatInfo().SmallIntABICompat) {
+        case SmallIntABICompatKind::Platform:
+          if (cast<IntegerType>(Ty)->isBool()) {
+            // Bool should be extended to 8-bits. We can't express this right
+            // now, so use conservative extension.
+            return ArgInfo::getConservativeExtend(Ty);
+          }
+          break;
+        case SmallIntABICompatKind::Clang23:
+          return ArgInfo::getExtend(Ty);
+        case SmallIntABICompatKind::Both:
+          return ArgInfo::getConservativeExtend(Ty);
+        }
+      }
     }
 
     if (ResType->isInteger() && ResType->getSizeInBits() == 128) {
@@ -1342,11 +1355,11 @@ ArgInfo X86_64TargetInfo::getIndirectReturnResult(const Type *Ty) const {
 void X86_64TargetInfo::computeInfo(FunctionInfo &FI) const {
   CallingConv::ID CallingConv = FI.getCallingConvention();
 
-  // Only the standard SysV (C) calling convention is classified here. Any other
-  // convention must be added explicitly once it has been verified against this
-  // classifier rather than silently taking the SysV path.
+  // As in classic Clang, preserve_none uses SysV type classification.
+  // LLVM's backend assigns its argument registers.
   switch (CallingConv) {
   case CallingConv::C:
+  case CallingConv::PreserveNone:
     break;
   default:
     llvm_unreachable(

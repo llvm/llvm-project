@@ -12,8 +12,8 @@
 #define LLVM_ANALYSIS_REGIONINFOIMPL_H
 
 #include "llvm/ADT/GraphTraits.h"
-#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/PostDominators.h"
@@ -528,87 +528,6 @@ void RegionInfoBase<Tr>::verifyBBMap(const RegionT *R) const {
 }
 
 template <class Tr>
-bool RegionInfoBase<Tr>::isCommonDomFrontier(BlockT *BB, BlockT *entry,
-                                             BlockT *exit) const {
-  for (BlockT *P : llvm::inverse_children<BlockT *>(BB)) {
-    if (DT->dominates(entry, P) && !DT->dominates(exit, P))
-      return false;
-  }
-
-  return true;
-}
-
-template <class Tr>
-bool RegionInfoBase<Tr>::isRegion(BlockT *entry, BlockT *exit) const {
-  assert(entry && exit && "entry and exit must not be null!");
-
-  using DST = typename DomFrontierT::DomSetType;
-
-  DST *entrySuccs = &DF->find(entry)->second;
-
-  // Exit is the header of a loop that contains the entry. In this case,
-  // the dominance frontier must only contain the exit.
-  if (!DT->dominates(entry, exit)) {
-    for (BlockT *successor : *entrySuccs) {
-      if (successor != exit && successor != entry)
-        return false;
-    }
-
-    return true;
-  }
-
-  DST *exitSuccs = &DF->find(exit)->second;
-
-  // Do not allow edges leaving the region.
-  for (BlockT *Succ : *entrySuccs) {
-    if (Succ == exit || Succ == entry)
-      continue;
-    if (!exitSuccs->contains(Succ))
-      return false;
-    if (!isCommonDomFrontier(Succ, entry, exit))
-      return false;
-  }
-
-  // Do not allow edges pointing into the region.
-  for (BlockT *Succ : *exitSuccs) {
-    if (DT->properlyDominates(entry, Succ) && Succ != exit)
-      return false;
-  }
-
-  return true;
-}
-
-template <class Tr>
-void RegionInfoBase<Tr>::insertShortCut(BlockT *entry, BlockT *exit,
-                                        BBtoBBMap *ShortCut) const {
-  assert(entry && exit && "entry and exit must not be null!");
-
-  typename BBtoBBMap::iterator e = ShortCut->find(exit);
-
-  if (e == ShortCut->end())
-    // No further region at exit available.
-    (*ShortCut)[entry] = exit;
-  else {
-    // We found a region e that starts at exit. Therefore (entry, e->second)
-    // is also a region, that is larger than (entry, exit). Insert the
-    // larger one.
-    BlockT *BB = e->second;
-    (*ShortCut)[entry] = BB;
-  }
-}
-
-template <class Tr>
-typename Tr::DomTreeNodeT *
-RegionInfoBase<Tr>::getNextPostDom(DomTreeNodeT *N, BBtoBBMap *ShortCut) const {
-  typename BBtoBBMap::iterator e = ShortCut->find(N->getBlock());
-
-  if (e == ShortCut->end())
-    return N->getIDom();
-
-  return PDT->getNode(e->second)->getIDom();
-}
-
-template <class Tr>
 bool RegionInfoBase<Tr>::isTrivialRegion(BlockT *entry, BlockT *exit) const {
   assert(entry && exit && "entry and exit must not be null!");
 
@@ -637,62 +556,6 @@ typename Tr::RegionT *RegionInfoBase<Tr>::createRegion(BlockT *entry,
 
   Tr::updateStatistics(region);
   return region;
-}
-
-template <class Tr>
-void RegionInfoBase<Tr>::findRegionsWithEntry(BlockT *entry,
-                                              BBtoBBMap *ShortCut) {
-  assert(entry);
-
-  DomTreeNodeT *N = PDT->getNode(entry);
-  if (!N)
-    return;
-
-  RegionT *lastRegion = nullptr;
-  BlockT *lastExit = entry;
-
-  // As only a BasicBlock that postdominates entry can finish a region, walk the
-  // post dominance tree upwards.
-  while ((N = getNextPostDom(N, ShortCut))) {
-    BlockT *exit = N->getBlock();
-
-    if (!exit)
-      break;
-
-    if (isRegion(entry, exit)) {
-      RegionT *newRegion = createRegion(entry, exit);
-
-      if (lastRegion)
-        newRegion->addSubRegion(lastRegion);
-
-      lastRegion = newRegion;
-      lastExit = exit;
-    }
-
-    // This can never be a region, so stop the search.
-    if (!DT->dominates(entry, exit))
-      break;
-  }
-
-  // Tried to create regions from entry to lastExit.  Next time take a
-  // shortcut from entry to lastExit.
-  if (lastExit != entry)
-    insertShortCut(entry, lastExit, ShortCut);
-}
-
-template <class Tr>
-void RegionInfoBase<Tr>::scanForRegions(FuncT &F, BBtoBBMap *ShortCut) {
-  using FuncPtrT = std::add_pointer_t<FuncT>;
-
-  BlockT *entry = GraphTraits<FuncPtrT>::getEntryNode(&F);
-  DomTreeNodeT *N = DT->getNode(entry);
-
-  // Iterate over the dominance tree in post order to start with the small
-  // regions from the bottom of the dominance tree.  If the small regions are
-  // detected first, detection of bigger regions is faster, as we can jump
-  // over the small regions.
-  for (auto DomNode : post_order(N))
-    findRegionsWithEntry(DomNode->getBlock(), ShortCut);
 }
 
 template <class Tr>
@@ -864,18 +727,215 @@ RegionInfoBase<Tr>::getCommonRegion(SmallVectorImpl<BlockT *> &BBs) const {
   return ret;
 }
 
+namespace region_detail {
+
+/// Finds all canonical refined regions in an IR or machine CFG in O(V + E)
+/// time and O(V) extra space given the dominator and post-dominator trees.
+///
+/// Link block A -> B whenever A immediately dominates B and B immediately
+/// post-dominates A. These links split the dominator tree into disjoint
+/// downward chains. If Entry dominates its immediate post-dominator P, it
+/// immediately dominates P: otherwise idom(P) would lie on every path from
+/// Entry to P and post-dominate Entry more closely than P. Repeating this, the
+/// candidate exits of Entry are the blocks below it on its chain, and then the
+/// immediate post-dominator of the chain tail, which no block on the chain
+/// dominates (e.g. a loop header).
+///
+/// Number the dominator tree in preorder, visiting each chain child after its
+/// siblings. Then all blocks of a chain share one subtree end End, and for
+/// Entry and Exit on a chain the candidate region is the interval [Entry,
+/// Exit) and Exit's subtree is [Exit, End). The candidate is a region iff
+///   (a) every edge from [Entry, Exit) targets [Entry, End), and
+///   (b) no block in (Entry, Exit) has a predecessor in [Exit, End).
+/// Only chain blocks and their children can violate (b): every predecessor of
+/// a block lies in the subtree of its immediate dominator.
+template <class Tr> class RegionChains {
+  using BlockT = typename Tr::BlockT;
+  using FuncT = typename Tr::FuncT;
+  using DomTreeNodeT = typename Tr::DomTreeNodeT;
+  using DomTreeT = typename Tr::DomTreeT;
+  using PostDomTreeT = typename Tr::PostDomTreeT;
+
+  /// The two smallest and two largest numbers among edge targets. The second
+  /// values let a check skip one allowed exit outside the interval.
+  struct SuccessorRange {
+    unsigned Min = ~0u, SecondMin = ~0u;
+    // Upper bounds are stored as number + 1; 0 means none.
+    unsigned End = 0, SecondEnd = 0;
+
+    void addMin(unsigned Number) {
+      if (Number < Min) {
+        SecondMin = Min;
+        Min = Number;
+      } else if (Number != Min) {
+        SecondMin = std::min(SecondMin, Number);
+      }
+    }
+
+    void addEnd(unsigned Number) {
+      if (Number > End) {
+        SecondEnd = End;
+        End = Number;
+      } else if (Number != End) {
+        SecondEnd = std::max(SecondEnd, Number);
+      }
+    }
+
+    void add(unsigned Number) {
+      addMin(Number);
+      addEnd(Number + 1);
+    }
+
+    void merge(const SuccessorRange &Other) {
+      addMin(Other.Min);
+      addMin(Other.SecondMin);
+      addEnd(Other.End);
+      addEnd(Other.SecondEnd);
+    }
+
+    /// Are all targets except AllowedExit in [Begin, Last)?
+    bool inside(unsigned Begin, unsigned Last,
+                unsigned AllowedExit = ~0u) const {
+      unsigned Lower = Min == AllowedExit ? SecondMin : Min;
+      unsigned Upper =
+          AllowedExit != ~0u && End == AllowedExit + 1 ? SecondEnd : End;
+      return Begin <= Lower && Upper <= Last;
+    }
+  };
+
+  struct ChainBlock {
+    DomTreeNodeT *Node;
+    // The immediate post-dominator, or null for the virtual root.
+    DomTreeNodeT *ImmPostDom;
+    unsigned Parent;
+    // One past the last number in the subtree.
+    unsigned End = 0;
+    // The largest number among the predecessors of this block, and among the
+    // predecessors of its children other than the chain child.
+    unsigned MaxPred = 0, SideMaxPred = 0;
+    // Targets of edges from the block and its side subtrees (Layer), and from
+    // its whole subtree (Subtree).
+    SuccessorRange Layer = {}, Subtree = {};
+
+    bool hasChainChild() const {
+      return ImmPostDom && ImmPostDom->getIDom() == Node;
+    }
+  };
+
+public:
+  /// Calls Emit(Entry, Exit) for every canonical region, innermost first when
+  /// several regions share an entry.
+  static void findRegions(FuncT &F, DomTreeT &DT, PostDomTreeT &PDT,
+                          function_ref<void(BlockT *, BlockT *)> Emit) {
+    // Map block numbers to preorder numbers.
+    SmallVector<unsigned, 0> Number(GraphTraits<FuncT *>::getMaxNumber(&F));
+    auto NumberOf = [&](BlockT *BB) {
+      return Number[GraphTraits<BlockT *>::getNumber(BB)];
+    };
+    SmallVector<ChainBlock, 0> Blocks;
+    SmallVector<std::pair<DomTreeNodeT *, unsigned>> Stack = {
+        {DT.getRootNode(), 0}};
+    while (!Stack.empty()) {
+      auto [Node, Parent] = Stack.pop_back_val();
+      DomTreeNodeT *ImmPostDom = nullptr;
+      if (auto *PostNode = PDT.getNode(Node->getBlock()))
+        if (auto *P = PostNode->getIDom(); P && P->getBlock())
+          ImmPostDom = DT.getNode(P->getBlock());
+      unsigned I = Blocks.size();
+      Number[GraphTraits<BlockT *>::getNumber(Node->getBlock())] = I;
+      Blocks.push_back({Node, ImmPostDom, Parent});
+      // Push the chain child first so that it is visited last.
+      if (Blocks[I].hasChainChild())
+        Stack.push_back({ImmPostDom, I});
+      for (DomTreeNodeT *Child : *Node)
+        if (Child != ImmPostDom)
+          Stack.push_back({Child, I});
+    }
+
+    for (auto [I, B] : enumerate(Blocks))
+      for (BlockT *Succ : children<BlockT *>(B.Node->getBlock())) {
+        unsigned S = NumberOf(Succ);
+        B.Layer.add(S);
+        B.Subtree.add(S);
+        Blocks[S].MaxPred = std::max(Blocks[S].MaxPred, unsigned(I));
+      }
+    for (unsigned I = Blocks.size(); I--;) {
+      ChainBlock &B = Blocks[I], &P = Blocks[B.Parent];
+      B.End = std::max(B.End, I + 1);
+      if (I == 0)
+        break;
+      P.End = std::max(P.End, B.End);
+      P.Subtree.merge(B.Subtree);
+      if (P.ImmPostDom != B.Node) {
+        P.Layer.merge(B.Subtree);
+        P.SideMaxPred = std::max(P.SideMaxPred, B.MaxPred);
+      }
+    }
+
+    // Sweep each chain from its head with two monotone stacks:
+    // - Entries: chain blocks whose candidate region satisfies (a) so far.
+    //   An edge violating (a) keeps violating it for later exits.
+    // - Blockers: (Key, MaxPred) when a block numbered >= Key in the candidate
+    //   region has a predecessor numbered MaxPred. If MaxPred >= Exit, (b)
+    //   fails for entries numbered below Key.
+    SmallVector<unsigned> Entries;
+    SmallVector<std::pair<unsigned, unsigned>> Blockers;
+    for (unsigned Head = 0; Head != Blocks.size(); ++Head) {
+      if (Head && Blocks[Blocks[Head].Parent].ImmPostDom == Blocks[Head].Node)
+        continue;
+      Entries.clear();
+      Blockers.clear();
+      for (unsigned I = Head; Blocks[I].ImmPostDom;) {
+        const ChainBlock &B = Blocks[I];
+        unsigned Exit = NumberOf(B.ImmPostDom->getBlock());
+        BlockT *ExitBB = B.ImmPostDom->getBlock();
+        if (!B.hasChainChild()) {
+          // No block on the chain dominates Exit, so the candidate region is a
+          // whole subtree and only (a) applies, with edges to Exit allowed.
+          for (unsigned E = I;; E = Blocks[E].Parent) {
+            if (Blocks[E].Subtree.inside(E, Blocks[E].End, Exit)) {
+              Emit(Blocks[E].Node->getBlock(), ExitBB);
+              break;
+            }
+            if (E == Head)
+              break;
+          }
+          break;
+        }
+        Entries.push_back(I);
+        while (!Entries.empty() &&
+               !B.Layer.inside(Entries.back(), Blocks[Entries.back()].End))
+          Entries.pop_back();
+        Blockers.push_back({I, B.MaxPred});
+        Blockers.push_back({I + 1, B.SideMaxPred});
+        while (!Blockers.empty() && Blockers.back().second < Exit)
+          Blockers.pop_back();
+        if (!Entries.empty() &&
+            (Blockers.empty() || Blockers.back().first <= Entries.back()))
+          Emit(Blocks[Entries.back()].Node->getBlock(), ExitBB);
+        I = Exit;
+      }
+    }
+  }
+};
+} // end namespace region_detail
+
 template <class Tr>
-void RegionInfoBase<Tr>::calculate(FuncT &F) {
-  using FuncPtrT = std::add_pointer_t<FuncT>;
-
-  // ShortCut a function where for every BB the exit of the largest region
-  // starting with BB is stored. These regions can be threated as single BBS.
-  // This improves performance on linear CFGs.
-  BBtoBBMap ShortCut;
-
-  scanForRegions(F, &ShortCut);
-  BlockT *BB = GraphTraits<FuncPtrT>::getEntryNode(&F);
-  buildRegionsTree(DT->getNode(BB), TopLevelRegion);
+void RegionInfoBase<Tr>::calculate(FuncT &F, PostDomTreeT &PDT) {
+  // Make each newly found region the parent of the previous outermost region
+  // with the same entry.
+  SmallVector<RegionT *, 0> Outermost(GraphTraits<FuncT *>::getMaxNumber(&F));
+  region_detail::RegionChains<Tr>::findRegions(
+      F, *DT, PDT, [&](BlockT *Entry, BlockT *Exit) {
+        if (RegionT *R = createRegion(Entry, Exit)) {
+          RegionT *&Previous =
+              Outermost[GraphTraits<BlockT *>::getNumber(Entry)];
+          if (Previous)
+            R->addSubRegion(Previous);
+          Previous = R;
+        }
+      });
+  buildRegionsTree(DT->getRootNode(), TopLevelRegion);
 }
 
 } // end namespace llvm

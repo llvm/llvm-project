@@ -406,7 +406,8 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
     VPBlockUtils::connectBlocks(VPBB3, VPBB4);
 
     VPBlockDeepTraversalWrapper<const VPBlockBase *> Start(VPBB1);
-    SmallVector<const VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<const VPBlockBase *> FromIterator =
+        to_vector(depth_first(Start));
     EXPECT_EQ(4u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(VPBB2, FromIterator[1]);
@@ -523,8 +524,8 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
     EXPECT_EQ(R1BB3, FromIterator[5]);
 
     // VPRegionBlocks only.
-    SmallVector<VPRegionBlock *> FromIteratorVPRegion(
-        VPBlockUtils::blocksOnly<VPRegionBlock>(depth_first(Start)));
+    SmallVector<VPRegionBlock *> FromIteratorVPRegion =
+        to_vector(VPBlockUtils::blocksOnly<VPRegionBlock>(depth_first(Start)));
     EXPECT_EQ(2u, FromIteratorVPRegion.size());
     EXPECT_EQ(R1, FromIteratorVPRegion[0]);
     EXPECT_EQ(R2, FromIteratorVPRegion[1]);
@@ -597,7 +598,7 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
 
     // Depth-first.
     VPBlockDeepTraversalWrapper<VPBlockBase *> Start(VPBB1);
-    SmallVector<VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<VPBlockBase *> FromIterator = to_vector(depth_first(Start));
     EXPECT_EQ(10u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(R1, FromIterator[1]);
@@ -655,7 +656,7 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
 
     // Depth-first.
     VPBlockDeepTraversalWrapper<VPBlockBase *> Start(VPBB1);
-    SmallVector<VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<VPBlockBase *> FromIterator = to_vector(depth_first(Start));
     EXPECT_EQ(5u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(R1, FromIterator[1]);
@@ -717,7 +718,7 @@ TEST_F(VPBasicBlockTest, TraversingIteratorTest) {
 
     // Depth-first.
     VPBlockDeepTraversalWrapper<VPBlockBase *> Start(VPBB1);
-    SmallVector<VPBlockBase *> FromIterator(depth_first(Start));
+    SmallVector<VPBlockBase *> FromIterator = to_vector(depth_first(Start));
     EXPECT_EQ(7u, FromIterator.size());
     EXPECT_EQ(VPBB1, FromIterator[0]);
     EXPECT_EQ(R1, FromIterator[1]);
@@ -1860,6 +1861,40 @@ TEST_F(VPInstructionTest, VPSymbolicValueMaterialization) {
 }
 
 using VPUtilsTest = VPlanTestBase;
+
+TEST_F(VPUtilsTest, IsUniformAcrossVFsAndUFsWithSharedOperands) {
+  VPlan &Plan = getPlan();
+  VPBasicBlock *Body = Plan.createVPBasicBlock("body");
+  VPBlockUtils::connectBlocks(Plan.getEntry(), Body);
+  VPBuilder Builder(Body);
+  VPValue *Value = Plan.getConstantInt(64, 1);
+  for (unsigned I = 0; I != 40; ++I)
+    Value = Builder.createOverflowingOp(Instruction::Add, {Value, Value});
+  EXPECT_TRUE(vputils::isUniformAcrossVFsAndUFs(Value));
+
+  auto *Step = Builder.createNaryOp(VPInstruction::StepVector, {},
+                                    IntegerType::get(C, 64));
+  auto *Root = Builder.createOverflowingOp(Instruction::Add, {Value, Step});
+  EXPECT_FALSE(vputils::isUniformAcrossVFsAndUFs(Root));
+}
+
+TEST_F(VPUtilsTest, IsUniformAcrossVFsAndUFsAfterOperandChange) {
+  VPlan &Plan = getPlan();
+  VPBasicBlock *Body = Plan.createVPBasicBlock("body");
+  VPBlockUtils::connectBlocks(Plan.getEntry(), Body);
+  VPBuilder Builder(Body);
+  VPValue *One = Plan.getConstantInt(64, 1);
+  auto *Step = Builder.createNaryOp(VPInstruction::StepVector, {},
+                                    IntegerType::get(C, 64));
+  auto *Value = Builder.createOverflowingOp(Instruction::Add, {One, One});
+  auto *Root = Builder.createOverflowingOp(Instruction::Add, {Value, Value});
+  EXPECT_TRUE(vputils::isUniformAcrossVFsAndUFs(Root));
+
+  Value->setOperand(1, Step);
+  EXPECT_FALSE(vputils::isUniformAcrossVFsAndUFs(Root));
+  Value->setOperand(1, One);
+  EXPECT_TRUE(vputils::isUniformAcrossVFsAndUFs(Root));
+}
 
 TEST_F(VPUtilsTest, IsUniformAcrossVFsAndUFsForSingleScalarOpcodes) {
   VPlan &Plan = getPlan();

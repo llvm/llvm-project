@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace lldb_private;
 using llvm::APFloat;
@@ -257,6 +258,19 @@ TEST(ScalarTest, SetValueFromData) {
           .ToError(),
       llvm::Succeeded());
   EXPECT_EQ(0x01020304, s);
+}
+
+TEST(ScalarTest, SetValueFromDataRejectsOversizedInteger) {
+  // The bit width of an integer this large does not fit in an unsigned.
+  const size_t byte_size = std::numeric_limits<unsigned>::max() / 8 + 1;
+  uint8_t a[] = {1, 2, 3, 4};
+  Scalar s;
+  EXPECT_THAT_ERROR(
+      s.SetValueFromData(
+           DataExtractor(a, sizeof(a), lldb::eByteOrderLittle, sizeof(void *)),
+           lldb::eEncodingUint, byte_size)
+          .ToError(),
+      llvm::FailedWithMessage("unsupported integer byte size: 536870912"));
 }
 
 TEST(ScalarTest, CastOperations) {

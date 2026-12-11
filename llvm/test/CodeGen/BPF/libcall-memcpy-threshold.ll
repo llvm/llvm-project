@@ -1,7 +1,7 @@
 ; RUN: llc < %s -mtriple=bpfel -verify-machineinstrs -bpf-max-stores-per-memfunc=1 | FileCheck %s --check-prefix=LIBCALL
 
 ; StoresNumEstimate = alignTo(16, 8) >> 3 = 2, which is greater than the
-; getCommonMaxStoresPerMemFunc() value of 1 from -bpf-max-stores-per-memfunc.
+; -bpf-max-stores-per-memfunc limit of 1.
 ; That prevents inline expansion and lets the generic memcpy libcall path fire.
 define dso_local void @small_copy(ptr nocapture %dst, ptr nocapture readonly %src) local_unnamed_addr {
 entry:

@@ -20,14 +20,8 @@
 #include "llvm/CodeGen/StackMaps.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCInstBuilder.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
-
-static cl::opt<bool> DisableRelocSched(
-    "loongarch-disable-reloc-sched",
-    cl::desc("Disable scheduling of instructions with target flags"),
-    cl::init(false), cl::Hidden);
 
 #define GET_INSTRINFO_CTOR_DTOR
 #include "LoongArchGenInstrInfo.inc"
@@ -291,6 +285,7 @@ void LoongArchInstrInfo::movImm(MachineBasicBlock &MBB,
     case LoongArch::ORI:
     case LoongArch::LU32I_D: // "rj" is needed due to InstrInfo pattern
     case LoongArch::LU52I_D:
+    case LoongArch::SLLI_D:
       BuildMI(MBB, MBBI, DL, get(Inst.Opc), DstReg)
           .addReg(SrcReg, RegState::Kill)
           .addImm(Inst.Imm)
@@ -778,7 +773,7 @@ bool LoongArchInstrInfo::isBranchOffsetInRange(unsigned BranchOp,
 bool LoongArchInstrInfo::isSafeToMove(const MachineInstr &MI,
                                       const MachineBasicBlock *MBB,
                                       const MachineFunction &MF) const {
-  if (DisableRelocSched) {
+  if (!STI.getCLOpts().reloc_sched) {
     for (const MachineOperand &MO : MI.operands())
       if (MO.getTargetFlags())
         return false;

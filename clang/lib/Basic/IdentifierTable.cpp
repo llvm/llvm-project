@@ -74,6 +74,15 @@ IdentifierTable::IdentifierTable(const LangOptions &LangOpts,
   AddKeywords(LangOpts);
 }
 
+void IdentifierTable::setBuiltinInfo(const Builtin::Context &Builtins,
+                                     const LangOptions &LangOpts) {
+  this->Builtins = &Builtins;
+  BuiltinLangOpts = &LangOpts;
+  for (auto &Entry : HashTable)
+    if (Entry.second)
+      assignBuiltinID(*Entry.second);
+}
+
 //===----------------------------------------------------------------------===//
 // Language Keyword Implementation
 //===----------------------------------------------------------------------===//

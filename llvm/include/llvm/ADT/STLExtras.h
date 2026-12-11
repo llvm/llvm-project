@@ -2146,6 +2146,13 @@ auto partition_point(R &&Range, Predicate P) {
   return std::partition_point(adl_begin(Range), adl_end(Range), P);
 }
 
+/// Return true if all elements of \p Range for which \p P returns true precede
+/// all those for which it returns false. An empty range is partitioned.
+template <typename R, typename UnaryPredicate>
+bool is_partitioned(R &&Range, UnaryPredicate P) {
+  return std::is_partitioned(adl_begin(Range), adl_end(Range), P);
+}
+
 template<typename Range, typename Predicate>
 auto unique(Range &&R, Predicate P) {
   return std::unique(adl_begin(R), adl_end(R), P);
@@ -2200,21 +2207,26 @@ template <typename T> constexpr auto not_equal_to(T &&Arg) {
 /// Provide a container algorithm similar to C++ Library Fundamentals v2's
 /// `erase_if` which is equivalent to:
 ///
-///   C.erase(remove_if(C, pred), C.end());
+///   auto I = remove_if(C, pred);
+///   C.erase(I, C.end());
 ///
 /// This version works for any container with an erase method call accepting
-/// two iterators.
+/// two iterators. Compute end() after removal, since removing elements can
+/// change it for containers such as TinyPtrVector.
 template <typename Container, typename UnaryPredicate>
 void erase_if(Container &C, UnaryPredicate P) {
-  C.erase(remove_if(C, P), C.end());
+  auto I = remove_if(C, P);
+  C.erase(I, C.end());
 }
 
 /// Wrapper function to remove a value from a container:
 ///
-/// C.erase(remove(C.begin(), C.end(), V), C.end());
+/// auto I = std::remove(C.begin(), C.end(), V);
+/// C.erase(I, C.end());
 template <typename Container, typename ValueType>
 void erase(Container &C, ValueType V) {
-  C.erase(std::remove(C.begin(), C.end(), V), C.end());
+  auto I = std::remove(C.begin(), C.end(), V);
+  C.erase(I, C.end());
 }
 
 /// Wrapper function to append range `R` to container `C`.

@@ -14,6 +14,8 @@
 #ifndef LLVM_LIB_TARGET_POWERPC_PPC_H
 #define LLVM_LIB_TARGET_POWERPC_PPC_H
 
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Support/CodeGen.h"
 
 // GCC #defines PPC on Linux but we use it as our namespace name
@@ -46,11 +48,26 @@ class ModulePass;
   FunctionPass *createPPCMIPeepholePass();
   FunctionPass *createPPCBranchSelectionPass();
   FunctionPass *createPPCBranchCoalescingPass();
-  FunctionPass *createPPCISelDag(PPCTargetMachine &TM, CodeGenOptLevel OL);
+
+  class PPCISelDAGToDAGPass : public SelectionDAGISelPass {
+  public:
+    PPCISelDAGToDAGPass(PPCTargetMachine &TM, CodeGenOptLevel OptLevel);
+  };
+
+  FunctionPass *createPPCISelDagLegacyPass(PPCTargetMachine &TM,
+                                           CodeGenOptLevel OL);
   FunctionPass *createPPCTLSDynamicCallPass();
   FunctionPass *createPPCBoolRetToIntPass();
   FunctionPass *createPPCPreEmitPeepholePass();
-  FunctionPass *createPPCExpandAtomicPseudoPass();
+
+  class PPCExpandAtomicPseudoPass
+      : public RequiredPassInfoMixin<PPCExpandAtomicPseudoPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCExpandAtomicPseudoLegacyPass();
   FunctionPass *createPPCCTRLoopsPass();
   ModulePass *createPPCPrepareIFuncsOnAIXPass();
   void LowerPPCMachineInstrToMCInst(const MachineInstr *MI, MCInst &OutMI,
@@ -75,7 +92,7 @@ class ModulePass;
   void initializePPCPreEmitPeepholePass(PassRegistry &);
   void initializePPCTLSDynamicCallPass(PassRegistry &);
   void initializePPCMIPeepholePass(PassRegistry&);
-  void initializePPCExpandAtomicPseudoPass(PassRegistry &);
+  void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);
   void initializePPCDAGToDAGISelLegacyPass(PassRegistry &);
   void initializePPCPrepareIFuncsOnAIXPass(PassRegistry &);

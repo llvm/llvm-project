@@ -104,6 +104,11 @@ cl::opt<unsigned>
                    cl::desc("number of entries per line (default 256)"),
                    cl::init(256), cl::cat(HeatmapCategory));
 
+cl::opt<bool> CloneConstantIsland("clone-constant-island",
+                                  cl::desc("clone constant islands"),
+                                  cl::Hidden, cl::init(true),
+                                  cl::cat(BoltCategory));
+
 cl::opt<bool>
     CompactCodeModel("compact-code-model",
                      cl::desc("generate code for binaries <128MB on AArch64"),
@@ -124,7 +129,7 @@ EnableBAT("enable-bat",
 cl::opt<bool> EqualizeBBCounts(
     "equalize-bb-counts",
     cl::desc("use same count for BBs that should have equivalent count (used "
-             "in non-LBR and shrink wrapping)"),
+             "in non-brstack mode and shrink wrapping)"),
     cl::init(false), cl::Hidden, cl::cat(BoltOptCategory));
 
 llvm::cl::opt<bool> ForcePatch(
@@ -282,6 +287,8 @@ cl::opt<bool>
     Instrument("instrument",
                cl::desc("instrument code to generate accurate profile data"),
                cl::cat(BoltOptCategory));
+
+cl::LibraryOptionsContext LibraryOptionsCtx;
 
 cl::opt<bool> LargeCodeModel(
     "large-code-model",

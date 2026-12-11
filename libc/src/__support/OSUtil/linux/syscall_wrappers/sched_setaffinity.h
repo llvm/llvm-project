@@ -14,11 +14,14 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_SYSCALL_WRAPPERS_SCHED_SETAFFINITY_H
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_SYSCALL_WRAPPERS_SCHED_SETAFFINITY_H
 
+#include "hdr/errno_macros.h"
 #include "hdr/types/pid_t.h"
+#include "hdr/types/size_t.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
-#include "src/__support/common.h"
 #include "src/__support/error_or.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 
 #include <sys/syscall.h> // For syscall numbers
@@ -28,6 +31,8 @@ namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int>
 sched_setaffinity(pid_t tid, cpp::span<const unsigned char> mask) {
+  if (mask.size() > static_cast<size_t>(cpp::numeric_limits<int>::max()))
+    return Error(EINVAL);
   return syscall_checked<int>(SYS_sched_setaffinity, tid, mask.size(),
                               mask.data());
 }

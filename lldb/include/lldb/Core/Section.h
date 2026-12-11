@@ -11,6 +11,7 @@
 
 #include "lldb/Core/ModuleChild.h"
 #include "lldb/Utility/Flags.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/UserID.h"
 #include "lldb/lldb-defines.h"
 #include "lldb/lldb-enumerations.h"
@@ -173,6 +174,11 @@ public:
   void DumpName(llvm::raw_ostream &s) const;
 
   lldb::addr_t GetLoadBaseAddress(Target *target) const;
+
+  /// The load base address together with the address space this section is
+  /// loaded in, or LLDB_INVALID_ADDRESS in the default address space if it is
+  /// not loaded.
+  ProcessAddress GetLoadBaseProcessAddress(Target *target) const;
 
   bool ResolveContainedAddress(lldb::addr_t offset, Address &so_addr,
                                bool allow_section_end = false) const;

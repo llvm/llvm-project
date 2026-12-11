@@ -20,6 +20,7 @@
 
 #include "PythonTestSuite.h"
 
+#include <thread>
 #include <variant>
 
 using namespace lldb_private;
@@ -917,4 +918,53 @@ g = foobar()
   ASSERT_THAT_EXPECTED(r, llvm::Succeeded());
   auto g = As<std::string>(globals.GetItem("g"));
   ASSERT_THAT_EXPECTED(g, llvm::HasValue("foobarbaz"));
+}
+
+TEST_F(PythonDataObjectsTest, TestGILSelectsInterpreter) {
+  if (!EnableSubInterpreters())
+    GTEST_SKIP() << "this Python cannot isolate interpreters";
+
+  llvm::Expected<int64_t> interpreter_or_err = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(interpreter_or_err, llvm::Succeeded());
+  int64_t interpreter = *interpreter_or_err;
+  EXPECT_EQ(GetCurrentSubInterpreter(), 0);
+  {
+    GIL gil(interpreter);
+    EXPECT_EQ(GetCurrentSubInterpreter(), interpreter);
+    RunSimpleString("import sys; sys.lldb_test_marker = 1");
+  }
+  EXPECT_EQ(GetCurrentSubInterpreter(), 0);
+
+  auto in_sub_interpreter = [] {
+    return PySys_GetObject("lldb_test_marker") != nullptr;
+  };
+
+  EXPECT_FALSE(in_sub_interpreter());
+  {
+    GIL gil(interpreter);
+    EXPECT_TRUE(in_sub_interpreter());
+    {
+      // The interpreter is already current.
+      GIL nested(interpreter);
+      EXPECT_TRUE(in_sub_interpreter());
+    }
+    EXPECT_TRUE(in_sub_interpreter());
+    {
+      // Zero selects the main interpreter, not the current one.
+      GIL nested;
+      EXPECT_FALSE(in_sub_interpreter());
+    }
+    EXPECT_TRUE(in_sub_interpreter());
+  }
+  EXPECT_FALSE(in_sub_interpreter());
+
+  // Select the interpreter on a thread that has never run Python.
+  bool other_thread_in_sub_interpreter = false;
+  PyThreadState *saved = PyEval_SaveThread();
+  std::thread([&] {
+    GIL gil(interpreter);
+    other_thread_in_sub_interpreter = in_sub_interpreter();
+  }).join();
+  PyEval_RestoreThread(saved);
+  EXPECT_TRUE(other_thread_in_sub_interpreter);
 }

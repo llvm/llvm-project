@@ -41,9 +41,11 @@ template class LLVM_EXPORT_TEMPLATE
 void RegionTraits<MachineFunction>::updateStatistics(MachineRegion *R) {
   ++numMachineRegions;
 
-  // TODO: Slow. Should only be enabled if -stats is used.
-  if (R->isSimple())
+#if LLVM_ENABLE_STATS
+  // Only scan the boundary blocks when we need the simple-region count.
+  if (AreStatisticsEnabled() && R->isSimple())
     ++numMachineSimpleRegions;
+#endif
 }
 
 //===----------------------------------------------------------------------===//
@@ -65,17 +67,14 @@ MachineRegionInfo::~MachineRegionInfo() = default;
 
 void MachineRegionInfo::recalculate(MachineFunction &F,
                                     MachineDominatorTree *DT_,
-                                    MachinePostDominatorTree *PDT_,
-                                    MachineDominanceFrontier *DF_) {
+                                    MachinePostDominatorTree *PDT_) {
   DT = DT_;
-  PDT = PDT_;
-  DF = DF_;
 
   MachineBasicBlock *Entry = GraphTraits<MachineFunction*>::getEntryNode(&F);
 
   TopLevelRegion = new MachineRegion(Entry, nullptr, this, DT, nullptr);
   RegionTraits<MachineFunction>::updateStatistics(TopLevelRegion);
-  calculate(F);
+  calculate(F, *PDT_);
 }
 
 bool MachineRegionInfo::invalidate(
@@ -98,8 +97,7 @@ MachineRegionInfoAnalysis::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
   MachineRegionInfo MRI;
   MRI.recalculate(MF, &MFAM.getResult<MachineDominatorTreeAnalysis>(MF),
-                  &MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF),
-                  &MFAM.getResult<MachineDominanceFrontierAnalysis>(MF));
+                  &MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF));
   return MRI;
 }
 
@@ -125,9 +123,8 @@ bool MachineRegionInfoPass::runOnMachineFunction(MachineFunction &F) {
   auto DT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   auto PDT =
       &getAnalysis<MachinePostDominatorTreeWrapperPass>().getPostDomTree();
-  auto DF = &getAnalysis<MachineDominanceFrontierWrapperPass>().getMDF();
 
-  RI.recalculate(F, DT, PDT, DF);
+  RI.recalculate(F, DT, PDT);
 
   LLVM_DEBUG(RI.dump());
 
@@ -148,7 +145,6 @@ void MachineRegionInfoPass::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
   AU.addRequired<MachineDominatorTreeWrapperPass>();
   AU.addRequired<MachinePostDominatorTreeWrapperPass>();
-  AU.addRequired<MachineDominanceFrontierWrapperPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
@@ -169,7 +165,6 @@ INITIALIZE_PASS_BEGIN(MachineRegionInfoPass, DEBUG_TYPE,
                       "Detect single entry single exit regions", true, true)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachinePostDominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(MachineDominanceFrontierWrapperPass)
 INITIALIZE_PASS_END(MachineRegionInfoPass, DEBUG_TYPE,
                     "Detect single entry single exit regions", true, true)
 

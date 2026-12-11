@@ -1955,3 +1955,128 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+!vecA = vector<1x2xbf16>
+!vecB = vector<2x16xbf16>
+!vecC = vector<1x16xf32>
+!memrefA = memref<4x2xbf16>
+!memrefB = memref<2x32xbf16>
+!memrefC = memref<2x32xf32>
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0,  d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0,  d1, d2) -> (d0, d1)>
+func.func @matmul_bf16dp_flat_layout_masked(
+  %arg0: !memrefA, %arg1: !memrefB, %arg2: !memrefC, %mask: vector<1x16xi1>) -> !memrefC
+{
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : bf16
+  %32 = ub.poison : f32
+  %1 = vector.transfer_read %arg0[%c0, %c0], %0 : !memrefA, !vecA
+  %2 = vector.transfer_read %arg2[%c0, %c0], %32 : !memrefC, !vecC
+  %3 = vector.transfer_read %arg2[%c0, %c16], %32 : !memrefC, !vecC
+  %4 = vector.transfer_read %arg1[%c0, %c0], %0 : !memrefB, !vecB
+  %5 = vector.transfer_read %arg1[%c0, %c16], %0 : !memrefB, !vecB
+
+  %6 = vector.contract {
+    indexing_maps = [#map, #map1, #map2],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    kind = #vector.kind<add>}
+    %1, %4, %2
+    : !vecA, !vecB into !vecC
+
+  %7 = vector.contract {
+    indexing_maps = [#map, #map1, #map2],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    kind = #vector.kind<add>}
+    %1, %5, %3
+    : !vecA, !vecB into !vecC
+
+  vector.mask %mask { vector.transfer_write %6, %arg2[%c0, %c0] : !vecC, !memrefC } : vector<1x16xi1>
+  vector.mask %mask { vector.transfer_write %7, %arg2[%c0, %c16] : !vecC, !memrefC } : vector<1x16xi1>
+
+  return %arg2 : !memrefC
+}
+
+// CHECK-LABEL: @matmul_bf16dp_flat_layout_masked
+// CHECK-SAME: %[[MASK:[^:]*]]: vector<1x16xi1>
+// CHECK: x86.avx512.dot
+// CHECK: x86.avx512.dot
+// CHECK: %[[LO:.*]] = vector.shuffle{{.*}}[0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23] : vector<16xf32>, vector<16xf32>
+// CHECK-NEXT: %[[HI:.*]] = vector.shuffle{{.*}}[8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31] : vector<16xf32>, vector<16xf32>
+// CHECK-NEXT: %[[LO_ACC:.*]] = vector.shape_cast %[[LO]] : vector<16xf32> to vector<1x16xf32>
+// CHECK-NEXT: %[[HI_ACC:.*]] = vector.shape_cast %[[HI]] : vector<16xf32> to vector<1x16xf32>
+// CHECK-NEXT: vector.mask %[[MASK]] { vector.transfer_write %[[LO_ACC]], %arg2[%c0, %c0]
+// CHECK-NEXT: vector.mask %[[MASK]] { vector.transfer_write %[[HI_ACC]], %arg2[%c0, %c16]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_packed_type_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+!vecA = vector<1x2xbf16>
+!vecB = vector<2x16xbf16>
+!vecC = vector<1x16xf32>
+!memrefA = memref<4x2xbf16>
+!memrefB = memref<2x32xbf16>
+!memrefC = memref<2x32xf32>
+#map = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map1 = affine_map<(d0,  d1, d2) -> (d2, d1)>
+#map2 = affine_map<(d0,  d1, d2) -> (d0, d1)>
+// The masked write of the first contract is before the pair contract.
+func.func @negative_flat_masked_write_before_pair_contract(
+  %arg0: !memrefA, %arg1: !memrefB, %arg2: !memrefC, %mask: vector<1x16xi1>) -> !memrefC
+{
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %0 = ub.poison : bf16
+  %32 = ub.poison : f32
+  %1 = vector.transfer_read %arg0[%c0, %c0], %0 : !memrefA, !vecA
+  %2 = vector.transfer_read %arg2[%c0, %c0], %32 : !memrefC, !vecC
+  %3 = vector.transfer_read %arg2[%c0, %c16], %32 : !memrefC, !vecC
+  %4 = vector.transfer_read %arg1[%c0, %c0], %0 : !memrefB, !vecB
+  %5 = vector.transfer_read %arg1[%c0, %c16], %0 : !memrefB, !vecB
+
+  %6 = vector.contract {
+    indexing_maps = [#map, #map1, #map2],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    kind = #vector.kind<add>}
+    %1, %4, %2
+    : !vecA, !vecB into !vecC
+
+  vector.mask %mask { vector.transfer_write %6, %arg2[%c0, %c0] : !vecC, !memrefC } : vector<1x16xi1>
+
+  %7 = vector.contract {
+    indexing_maps = [#map, #map1, #map2],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    kind = #vector.kind<add>}
+    %1, %5, %3
+    : !vecA, !vecB into !vecC
+
+  vector.mask %mask { vector.transfer_write %7, %arg2[%c0, %c16] : !vecC, !memrefC } : vector<1x16xi1>
+
+  return %arg2 : !memrefC
+}
+
+// CHECK-LABEL: @negative_flat_masked_write_before_pair_contract
+// CHECK-NOT: x86.avx512.dot
+// CHECK: vector.contract
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_packed_type_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}

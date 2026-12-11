@@ -1,0 +1,54 @@
+! RUN: %flang_fc1 -fdebug-unparse %s 2>&1 | FileCheck %s
+
+! pa and pb are PASS candidates that differ in the distance of their passed
+! object, 0 for pa and 2 for pb, and pc is a NOPASS candidate. Compared as lists
+! with the passed object in place, pa is better than pc and pc is better than pb,
+! so pa is selected, and the same specific is selected in each of the six
+! declaration orders.
+
+! CHECK: CALL pa(v,NULL(),mn)
+! CHECK: CALL pa(v,NULL(),mn)
+! CHECK: CALL pa(v,NULL(),mn)
+! CHECK: CALL pa(v,NULL(),mn)
+! CHECK: CALL pa(v,NULL(),mn)
+! CHECK: CALL pa(v,NULL(),mn)
+
+module order_independence
+  type :: t
+  contains
+    procedure :: a => pa
+    procedure :: b => pb
+    procedure, nopass :: c => pc
+    generic :: g1 => a, b, c
+    generic :: g2 => a, c, b
+    generic :: g3 => b, a, c
+    generic :: g4 => b, c, a
+    generic :: g5 => c, a, b
+    generic :: g6 => c, b, a
+  end type
+contains
+  subroutine pa(this, p, n)
+    class(t), managed :: this
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine pb(this, p, n)
+    class(t), device :: this
+    real, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine pc(p, n)
+    logical, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine user(v)
+    type(t), managed :: v
+    integer, managed :: mn
+    call v%g1(null(), mn)
+    call v%g2(null(), mn)
+    call v%g3(null(), mn)
+    call v%g4(null(), mn)
+    call v%g5(null(), mn)
+    call v%g6(null(), mn)
+  end subroutine
+end module

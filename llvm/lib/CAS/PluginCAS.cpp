@@ -643,6 +643,7 @@ Expected<ValidationResult> cas::validatePluginCASDatabasesIfNeeded(
           char **c_err) -> Expected<llcas_validation_result_t> {
         if (!Functions.cas_validate_if_needed)
           return createStringError(
+              make_error_code(std::errc::not_supported),
               "plugin cas doesn't support validate-if-needed");
         return Functions.cas_validate_if_needed(c_opts, CheckHash,
                                                 ForceValidation, c_err);

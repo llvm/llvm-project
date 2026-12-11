@@ -45,7 +45,9 @@ using namespace llvm::MCD;
 
 #define SGPR_MAX                                                               \
   (isGFX10Plus() ? AMDGPU::EncValues::SGPR_MAX_GFX10                           \
-                 : AMDGPU::EncValues::SGPR_MAX_SI)
+   : STI.hasFeature(AMDGPU::FeatureGCN3Encoding)                               \
+       ? AMDGPU::EncValues::SGPR_MAX_VI                                        \
+       : AMDGPU::EncValues::SGPR_MAX_SI)
 
 using DecodeStatus = llvm::MCDisassembler::DecodeStatus;
 
@@ -59,13 +61,9 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
     : MCDisassembler(STI, Ctx), MCII(MCII), MRI(*Ctx.getRegisterInfo()),
       MAI(Ctx.getAsmInfo()),
       HwModeRegClass(STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
-      TargetMaxInstBytes(MAI.getMaxInstLength(&STI)),
+      TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
       TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
-  // ToDo: AMDGPUDisassembler supports only VI ISA.
-  if (!STI.hasFeature(AMDGPU::FeatureGCN3Encoding) && !isGFX10Plus())
-    reportFatalUsageError("disassembly not yet supported for subtarget");
-
   for (auto [Symbol, Code] : AMDGPU::UCVersion::getGFXVersions())
     createConstantSymbolExpr(Symbol, Code);
 
@@ -169,6 +167,17 @@ static int insertNamedMCOperand(MCInst &MI, const MCOperand &Op,
   return OpIdx;
 }
 
+static DecodeStatus decodeClamp(MCInst &Inst, unsigned Imm, uint64_t Addr,
+                                const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(Imm));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(0));
+  return MCDisassembler::Success;
+}
+
 static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, uint64_t Imm,
                                        uint64_t Addr,
                                        const MCDisassembler *Decoder) {
@@ -194,6 +203,21 @@ static DecodeStatus decodeSMEMOffset(MCInst &Inst, uint64_t Imm, uint64_t Addr,
     Offset = SignExtend64<21>(Imm);
   }
   return addOperand(Inst, MCOperand::createImm(Offset));
+}
+
+static DecodeStatus decodeSMEMOffsetPCRel(MCInst &Inst, uint64_t Imm,
+                                          uint64_t Addr,
+                                          const MCDisassembler *Decoder) {
+  const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
+
+  // Signed 24-bit byte offset from the next instruction. The encoding is 8
+  // bytes, so the target address is PC + 8 + offset.
+  int64_t Target = SignExtend64<24>(Imm) + 8 + Addr;
+  if (DAsm->tryAddingSymbolicOperand(Inst, Target, Addr, /*IsBranch=*/true,
+                                     /*Offset=*/4, /*OpSize=*/3,
+                                     /*InstSize=*/8))
+    return MCDisassembler::Success;
+  return addOperand(Inst, MCOperand::createImm(SignExtend64<24>(Imm)));
 }
 
 static DecodeStatus decodeBoolReg(MCInst &Inst, uint64_t Val, uint64_t Addr,
@@ -251,7 +275,7 @@ static DecodeStatus decodeDpp8FI(MCInst &Inst, uint64_t Val, uint64_t Addr,
 static DecodeStatus decodeSrcOp(MCInst &Inst, unsigned EncSize,
                                 unsigned OpWidth, uint64_t Imm, uint64_t EncImm,
                                 const MCDisassembler *Decoder) {
-  assert(Imm < (1U << EncSize) && "Operand doesn't fit encoding!");
+  assert(Imm < (1ULL << EncSize) && "Operand doesn't fit encoding!");
   const auto *DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
   return addOperand(
       Inst, DAsm->decodeSrcOp(Inst, OpWidth, static_cast<unsigned>(EncImm)));
@@ -831,8 +855,16 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
           tryDecodeInst(DecoderTableGFX90A64, MI, QW, Address, CS))
         break;
 
-      if ((isVI() || isGFX9()) &&
-          tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
+      if (tryDecodeInst(DecoderTableGFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX664, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
         break;
 
       if (isGFX9() && tryDecodeInst(DecoderTableGFX964, MI, QW, Address, CS))
@@ -885,6 +917,12 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
     // Try decode 32-bit instruction
     if (Bytes.size() >= 4) {
       const uint32_t DW = eatBytes<uint32_t>(Bytes);
+
+      if (tryDecodeInst(DecoderTableGFX732, MI, DW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX732, MI, DW, Address, CS))
+        break;
 
       if ((isVI() || isGFX9()) &&
           tryDecodeInst(DecoderTableGFX832, MI, DW, Address, CS))
@@ -974,10 +1012,6 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                          AMDGPU::OpName::src2_modifiers);
   }
 
-  if (SIInstrFlags::isDS(*MCII, MI) && !AMDGPU::hasGDS(STI)) {
-    insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::gds);
-  }
-
   if (SIInstrFlags::isMUBUF(*MCII, MI) || SIInstrFlags::isFLAT(*MCII, MI) ||
       SIInstrFlags::isSMRD(*MCII, MI)) {
     int CPolPos = AMDGPU::getNamedOperandIdx(MI.getOpcode(),
@@ -1027,6 +1061,9 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
       MI.insert(SWZIter, MCOperand::createImm(0));
     }
   }
+
+  // The IsAsync operand of LDS DMA loads is not encoded.
+  insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::IsAsync);
 
   const MCInstrDesc &Desc = MCII->get(MI.getOpcode());
   if (SIInstrFlags::isMIMG(Desc)) {
@@ -1471,11 +1508,8 @@ void AMDGPUDisassembler::convertMIMGInst(MCInst &MI) const {
       AMDGPU::getMIMGBaseOpcodeInfo(Info->BaseOpcode);
 
   assert(VDataIdx != -1);
-  if (BaseOpcode->BVH) {
-    // Add A16 operand for intersect_ray instructions
-    addOperand(MI, MCOperand::createImm(BaseOpcode->A16));
+  if (BaseOpcode->BVH)
     return;
-  }
 
   bool IsAtomic = (VDstIdx != -1);
   bool IsGather4 = SIInstrFlags::isGather4(*MCII, MI);
@@ -1699,8 +1733,6 @@ MCOperand AMDGPUDisassembler::createRegOperand(unsigned RegClassID,
 inline
 MCOperand AMDGPUDisassembler::createSRegOperand(unsigned SRegClassID,
                                                 unsigned Val) const {
-  // ToDo: SI/CI have 104 SGPRs, VI - 102
-  // Valery: here we accepting as much as we can, let assembler sort it out
   int shift = 0;
   switch (SRegClassID) {
   case AMDGPU::SGPR_32RegClassID:
@@ -1797,8 +1829,7 @@ AMDGPUDisassembler::decodeLiteralConstant(const MCInstrDesc &Desc,
     Literal = eatBytes<uint32_t>(Bytes);
   }
 
-  // For disassembling always assume all inline constants are available.
-  bool HasInv2Pi = true;
+  bool HasInv2Pi = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm);
 
   // Invalid instruction codes may contain literals for inline-only
   // operands, so we support them here as well.
@@ -2191,8 +2222,11 @@ MCOperand AMDGPUDisassembler::decodeNonVGPRSrcOp(const MCInst &Inst,
     return createSRegOperand(*ClassId, TTmpIdx);
   }
 
+  unsigned InlineFPMax = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm)
+                             ? INLINE_FLOATING_C_MAX
+                             : INLINE_FLOATING_C_MAX_GFX6_GFX7;
   if ((INLINE_INTEGER_C_MIN <= Val && Val <= INLINE_INTEGER_C_MAX) ||
-      (INLINE_FLOATING_C_MIN <= Val && Val <= INLINE_FLOATING_C_MAX) ||
+      (INLINE_FLOATING_C_MIN <= Val && Val <= InlineFPMax) ||
       Val == LITERAL_CONST)
     return MCOperand::createImm(Val);
 
@@ -2243,8 +2277,18 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg32(unsigned Val) const {
   // clang-format off
   case 102: return createRegOperand(FLAT_SCR_LO);
   case 103: return createRegOperand(FLAT_SCR_HI);
-  case 104: return createRegOperand(XNACK_MASK_LO);
-  case 105: return createRegOperand(XNACK_MASK_HI);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_LO);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_LO);
+    break;
+  case 105:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_HI);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_HI);
+    break;
   case 106: return createRegOperand(VCC_LO);
   case 107: return createRegOperand(VCC_HI);
   case 108: return createRegOperand(TBA_LO);
@@ -2294,7 +2338,12 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg64(unsigned Val) const {
 
   switch (Val) {
   case 102: return createRegOperand(FLAT_SCR);
-  case 104: return createRegOperand(XNACK_MASK);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR);
+    break;
   case 106: return createRegOperand(VCC);
   case 108: return createRegOperand(TBA);
   case 110: return createRegOperand(TMA);
@@ -3005,15 +3054,16 @@ Expected<bool> AMDGPUDisassembler::decodeKernelDescriptorDirective(
       return createReservedKDBitsError(KERNEL_CODE_PROPERTY_RESERVED0,
                                        amdhsa::KERNEL_CODE_PROPERTIES_OFFSET);
 
-    // Reserved unless both wave sizes are supported.
-    if (STI.getFeatureBits().test(AMDGPU::FeatureSupportsWave32) &&
-        STI.getFeatureBits().test(AMDGPU::FeatureSupportsWave64)) {
-      PRINT_DIRECTIVE(".amdhsa_wavefront_size32",
-                      KERNEL_CODE_PROPERTY_ENABLE_WAVEFRONT_SIZE32);
-    } else if (TwoByteBuffer & KERNEL_CODE_PROPERTY_ENABLE_WAVEFRONT_SIZE32) {
+    // Reserved for GFX9
+    if (isGFX9() &&
+        (TwoByteBuffer & KERNEL_CODE_PROPERTY_ENABLE_WAVEFRONT_SIZE32)) {
       return createReservedKDBitsError(
           KERNEL_CODE_PROPERTY_ENABLE_WAVEFRONT_SIZE32,
-          amdhsa::KERNEL_CODE_PROPERTIES_OFFSET);
+          amdhsa::KERNEL_CODE_PROPERTIES_OFFSET, "must be zero on gfx9");
+    }
+    if (isGFX10Plus()) {
+      PRINT_DIRECTIVE(".amdhsa_wavefront_size32",
+                      KERNEL_CODE_PROPERTY_ENABLE_WAVEFRONT_SIZE32);
     }
 
     if (CodeObjectVersion >= AMDGPU::AMDHSA_COV5)
@@ -3070,8 +3120,7 @@ Expected<bool> AMDGPUDisassembler::decodeKernelDescriptor(
   // accurately produce .amdhsa_next_free_vgpr, and they appear in the wrong
   // order. Workaround this by first looking up .amdhsa_wavefront_size32 here
   // when required.
-  if (STI.getFeatureBits().test(AMDGPU::FeatureSupportsWave32) &&
-      STI.getFeatureBits().test(AMDGPU::FeatureSupportsWave64)) {
+  if (isGFX10Plus()) {
     uint16_t KernelCodeProperties =
         support::endian::read16(&Bytes[amdhsa::KERNEL_CODE_PROPERTIES_OFFSET],
                                 llvm::endianness::little);

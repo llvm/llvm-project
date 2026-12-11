@@ -10,9 +10,6 @@ add_clang_library(clangCIRFrontendAction
   CIRGenAction.cpp
   CIRDiagnosticHandler.cpp
 
-  DEPENDS
-  mlir-headers
-
   LINK_LIBS
   clangAST
   clangBasic

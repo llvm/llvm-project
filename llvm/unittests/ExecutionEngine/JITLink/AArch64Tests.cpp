@@ -8,6 +8,7 @@
 
 #include <llvm/BinaryFormat/ELF.h>
 #include <llvm/ExecutionEngine/JITLink/aarch64.h>
+#include <llvm/Testing/Support/Error.h>
 
 #include "gtest/gtest.h"
 
@@ -87,4 +88,66 @@ TEST(AArch64, GOTAndStubs) {
     EXPECT_EQ(PLTSec->symbols_size(), 1U);
     EXPECT_EQ(PLTSec->blocks_size(), 1U);
   }
+}
+
+TEST(AArch64, Branch26StubKinds) {
+  // Check that PLTTableManager only routes plain Branch26PCRel edges to
+  // external targets through stubs, and that the Branch26PCRelToPtrJumpStub
+  // and Branch26PCRelDirect variants are left untouched but fixed up the same
+  // way as Branch26PCRel.
+  LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
+              Triple("aarch64-unknown-linux-gnu"), 8, SubtargetFeatures(),
+              getEdgeKindName);
+
+  auto &External = G.addExternalSymbol("external", 0, false);
+
+  // Three BL instructions with zero immediates.
+  const uint32_t BL = 0x94000000;
+  uint32_t Code[] = {BL, BL, BL};
+  auto &Text =
+      G.createSection("__text", orc::MemProt::Read | orc::MemProt::Exec);
+  auto &B = G.createMutableContentBlock(
+      Text, G.allocateContent(ArrayRef<char>((const char *)Code, sizeof(Code))),
+      orc::ExecutorAddr(0x10000), 4, 0);
+  B.addEdge(Branch26PCRel, 0, External, 0);
+  B.addEdge(Branch26PCRelToPtrJumpStub, 4, External, 0);
+  B.addEdge(Branch26PCRelDirect, 8, External, 0);
+
+  {
+    GOTTableManager GOT(G);
+    PLTTableManager PLT(G, GOT);
+    visitExistingEdges(G, GOT, PLT);
+  }
+
+  // Only the plain Branch26PCRel edge should have been redirected to a stub.
+  auto *PLTSec = G.findSectionByName(PLTTableManager::getSectionName());
+  ASSERT_NE(PLTSec, nullptr);
+  EXPECT_EQ(PLTSec->symbols_size(), 1U);
+
+  for (auto &E : B.edges()) {
+    if (E.getKind() == Branch26PCRel)
+      EXPECT_NE(&E.getTarget(), &External);
+    else
+      EXPECT_EQ(&E.getTarget(), &External);
+  }
+
+  // Resolve the external and apply fixups for the two new kinds: both should
+  // encode a direct branch to the external.
+  External.getAddressable().setAddress(orc::ExecutorAddr(0x20000));
+  for (auto &E : B.edges()) {
+    if (E.getKind() == Branch26PCRel)
+      continue;
+    EXPECT_THAT_ERROR(applyFixup<llvm::endianness::little>(G, B, E, nullptr),
+                      Succeeded());
+  }
+
+  auto Content = B.getContent();
+  auto ReadInstr = [&](size_t Offset) {
+    uint32_t Instr;
+    memcpy(&Instr, Content.data() + Offset, sizeof(Instr));
+    return Instr;
+  };
+  // Target - Fixup = 0x10000 - 4, 0x10000 - 8 (in units of 4 bytes).
+  EXPECT_EQ(ReadInstr(4), BL | ((0x10000 - 4) >> 2));
+  EXPECT_EQ(ReadInstr(8), BL | ((0x10000 - 8) >> 2));
 }

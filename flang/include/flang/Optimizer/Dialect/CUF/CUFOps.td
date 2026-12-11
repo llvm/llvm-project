@@ -20,6 +20,7 @@ include "flang/Optimizer/Dialect/CUF/Attributes/CUFAttr.td"
 include "flang/Optimizer/Dialect/FIRAttr.td"
 include "flang/Optimizer/Dialect/FIROperationMoveOpInterface.td"
 include "flang/Optimizer/Dialect/FIRTypes.td"
+include "flang/Optimizer/Dialect/FortranVariableInterface.td"
 include "mlir/Dialect/GPU/IR/GPUBase.td"
 include "mlir/Dialect/LLVMIR/LLVMOpBase.td"
 include "mlir/Interfaces/LoopLikeInterface.td"
@@ -176,7 +177,9 @@ def cuf_SyncDescriptorOp : cuf_Op<"sync_descriptor", []> {
   }];
 }
 
-def cuf_DataTransferOp : cuf_Op<"data_transfer", []> {
+def cuf_DataTransferOp : cuf_Op<"data_transfer", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = "Represent a data transfer between host and device memory";
 
   let description = [{

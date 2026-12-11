@@ -8,6 +8,7 @@
 
 #include <llvm/BinaryFormat/ELF.h>
 #include <llvm/ExecutionEngine/JITLink/x86_64.h>
+#include <llvm/Testing/Support/Error.h>
 
 #include "gtest/gtest.h"
 
@@ -87,4 +88,67 @@ TEST(X86_64, GOTAndStubs) {
     EXPECT_EQ(PLTSec->symbols_size(), 1U);
     EXPECT_EQ(PLTSec->blocks_size(), 1U);
   }
+}
+
+TEST(X86_64, BranchPCRel32StubKinds) {
+  // Check that PLTTableManager only routes plain BranchPCRel32 edges to
+  // external targets through stubs, and that the BranchPCRel32ToPtrJumpStub
+  // and BranchPCRel32Direct variants are left untouched but fixed up the same
+  // way as BranchPCRel32.
+  LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
+              Triple("x86_64-unknown-linux-gnu"), 8, SubtargetFeatures(),
+              getEdgeKindName);
+
+  auto &External = G.addExternalSymbol("external", 0, false);
+
+  // Three calls with zero displacements.
+  const char Code[] = "\xe8\0\0\0\0"
+                      "\xe8\0\0\0\0"
+                      "\xe8\0\0\0\0";
+  auto &Text =
+      G.createSection("__text", orc::MemProt::Read | orc::MemProt::Exec);
+  auto &B = G.createMutableContentBlock(
+      Text, G.allocateContent(ArrayRef<char>(Code, sizeof(Code) - 1)),
+      orc::ExecutorAddr(0x10000), 1, 0);
+  B.addEdge(BranchPCRel32, 1, External, 0);
+  B.addEdge(BranchPCRel32ToPtrJumpStub, 6, External, 0);
+  B.addEdge(BranchPCRel32Direct, 11, External, 0);
+
+  {
+    GOTTableManager GOT(G);
+    PLTTableManager PLT(G, GOT);
+    visitExistingEdges(G, GOT, PLT);
+  }
+
+  // Only the plain BranchPCRel32 edge should have been redirected to a stub.
+  // (PLTTableManager also changes its kind to
+  // BranchPCRel32ToPtrJumpStubBypassable.)
+  auto *PLTSec = G.findSectionByName(PLTTableManager::getSectionName());
+  ASSERT_NE(PLTSec, nullptr);
+  EXPECT_EQ(PLTSec->symbols_size(), 1U);
+
+  for (auto &E : B.edges()) {
+    if (E.getKind() == BranchPCRel32ToPtrJumpStubBypassable)
+      EXPECT_NE(&E.getTarget(), &External);
+    else
+      EXPECT_EQ(&E.getTarget(), &External);
+  }
+
+  // Resolve the external and apply fixups for the two untouched kinds: both
+  // should encode a direct call to the external.
+  External.getAddressable().setAddress(orc::ExecutorAddr(0x20000));
+  for (auto &E : B.edges()) {
+    if (E.getKind() == BranchPCRel32ToPtrJumpStubBypassable)
+      continue;
+    EXPECT_THAT_ERROR(applyFixup(G, B, E, nullptr), Succeeded());
+  }
+
+  auto ReadDisp = [&](size_t Offset) {
+    int32_t Disp;
+    memcpy(&Disp, B.getContent().data() + Offset, sizeof(Disp));
+    return Disp;
+  };
+  // Target - (Fixup + 4).
+  EXPECT_EQ(ReadDisp(6), 0x20000 - (0x10000 + 6 + 4));
+  EXPECT_EQ(ReadDisp(11), 0x20000 - (0x10000 + 11 + 4));
 }

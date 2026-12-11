@@ -90,10 +90,10 @@ void test_loadiwkey(unsigned int ctl, __m128i intkey, __m128i enkey_lo, __m128i 
 // CHECK64-NEXT:    [[TMP7:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP6]], 1
 // CHECK64-NEXT:    store <2 x i64> [[TMP7]], ptr [[TMP5]], align 1
 // CHECK64-NEXT:    [[TMP8:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP6]], 2
-// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP5]], i32 16
+// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP5]], i64 16
 // CHECK64-NEXT:    store <2 x i64> [[TMP8]], ptr [[TMP9]], align 1
 // CHECK64-NEXT:    [[TMP10:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP6]], 3
-// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP5]], i32 32
+// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP5]], i64 32
 // CHECK64-NEXT:    store <2 x i64> [[TMP10]], ptr [[TMP11]], align 1
 // CHECK64-NEXT:    [[TMP12:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP6]], 0
 // CHECK64-NEXT:    ret i32 [[TMP12]]
@@ -164,13 +164,13 @@ unsigned int test_encodekey128_u32(unsigned int htype, __m128i key, void *h) {
 // CHECK64-NEXT:    [[TMP9:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP8]], 1
 // CHECK64-NEXT:    store <2 x i64> [[TMP9]], ptr [[TMP7]], align 1
 // CHECK64-NEXT:    [[TMP10:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP8]], 2
-// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP7]], i32 16
+// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP7]], i64 16
 // CHECK64-NEXT:    store <2 x i64> [[TMP10]], ptr [[TMP11]], align 1
 // CHECK64-NEXT:    [[TMP12:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP8]], 3
-// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP7]], i32 32
+// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP7]], i64 32
 // CHECK64-NEXT:    store <2 x i64> [[TMP12]], ptr [[TMP13]], align 1
 // CHECK64-NEXT:    [[TMP14:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP8]], 4
-// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP7]], i32 48
+// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP7]], i64 48
 // CHECK64-NEXT:    store <2 x i64> [[TMP14]], ptr [[TMP15]], align 1
 // CHECK64-NEXT:    [[TMP16:%.*]] = extractvalue { i32, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP8]], 0
 // CHECK64-NEXT:    ret i32 [[TMP16]]
@@ -537,19 +537,19 @@ unsigned char test_mm_aesdec128kl_u8(__m128i *odata, __m128i idata, const void *
 // CHECK64-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i64 16
 // CHECK64-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i64 32
 // CHECK64-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i64 48
 // CHECK64-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i64 64
 // CHECK64-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i64 80
 // CHECK64-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i64 96
 // CHECK64-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i64 112
 // CHECK64-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK64-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesencwide128kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK64-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -559,42 +559,42 @@ unsigned char test_mm_aesdec128kl_u8(__m128i *odata, __m128i idata, const void *
 // CHECK64-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK64-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK64-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK64-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK64-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK64-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK64-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK64-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK64-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESENCWIDE128KL_U8_EXIT:%.*]]
 // CHECK64:       aesencwide128kl_error.i:
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESENCWIDE128KL_U8_EXIT]]
 // CHECK64:       _mm_aesencwide128kl_u8.exit:
@@ -622,19 +622,19 @@ unsigned char test_mm_aesdec128kl_u8(__m128i *odata, __m128i idata, const void *
 // CHECK32-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i32 16
 // CHECK32-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i32 32
 // CHECK32-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i32 48
 // CHECK32-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i32 64
 // CHECK32-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i32 80
 // CHECK32-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i32 96
 // CHECK32-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i32 112
 // CHECK32-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK32-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesencwide128kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK32-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -644,42 +644,42 @@ unsigned char test_mm_aesdec128kl_u8(__m128i *odata, __m128i idata, const void *
 // CHECK32-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK32-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK32-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK32-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK32-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK32-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK32-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK32-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK32-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESENCWIDE128KL_U8_EXIT:%.*]]
 // CHECK32:       aesencwide128kl_error.i:
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESENCWIDE128KL_U8_EXIT]]
 // CHECK32:       _mm_aesencwide128kl_u8.exit:
@@ -711,19 +711,19 @@ unsigned char test__mm_aesencwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK64-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i64 16
 // CHECK64-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i64 32
 // CHECK64-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i64 48
 // CHECK64-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i64 64
 // CHECK64-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i64 80
 // CHECK64-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i64 96
 // CHECK64-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i64 112
 // CHECK64-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK64-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesdecwide128kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK64-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -733,42 +733,42 @@ unsigned char test__mm_aesencwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK64-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK64-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK64-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK64-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK64-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK64-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK64-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK64-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK64-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESDECWIDE128KL_U8_EXIT:%.*]]
 // CHECK64:       aesdecwide128kl_error.i:
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESDECWIDE128KL_U8_EXIT]]
 // CHECK64:       _mm_aesdecwide128kl_u8.exit:
@@ -796,19 +796,19 @@ unsigned char test__mm_aesencwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK32-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i32 16
 // CHECK32-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i32 32
 // CHECK32-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i32 48
 // CHECK32-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i32 64
 // CHECK32-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i32 80
 // CHECK32-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i32 96
 // CHECK32-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i32 112
 // CHECK32-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK32-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesdecwide128kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK32-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -818,42 +818,42 @@ unsigned char test__mm_aesencwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK32-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK32-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK32-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK32-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK32-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK32-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK32-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK32-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK32-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESDECWIDE128KL_U8_EXIT:%.*]]
 // CHECK32:       aesdecwide128kl_error.i:
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESDECWIDE128KL_U8_EXIT]]
 // CHECK32:       _mm_aesdecwide128kl_u8.exit:
@@ -885,19 +885,19 @@ unsigned char test__mm_aesdecwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK64-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i64 16
 // CHECK64-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i64 32
 // CHECK64-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i64 48
 // CHECK64-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i64 64
 // CHECK64-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i64 80
 // CHECK64-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i64 96
 // CHECK64-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i64 112
 // CHECK64-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK64-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesencwide256kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK64-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -907,42 +907,42 @@ unsigned char test__mm_aesdecwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK64-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK64-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK64-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK64-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK64-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK64-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK64-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK64-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK64-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESENCWIDE256KL_U8_EXIT:%.*]]
 // CHECK64:       aesencwide256kl_error.i:
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESENCWIDE256KL_U8_EXIT]]
 // CHECK64:       _mm_aesencwide256kl_u8.exit:
@@ -970,19 +970,19 @@ unsigned char test__mm_aesdecwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK32-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i32 16
 // CHECK32-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i32 32
 // CHECK32-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i32 48
 // CHECK32-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i32 64
 // CHECK32-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i32 80
 // CHECK32-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i32 96
 // CHECK32-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i32 112
 // CHECK32-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK32-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesencwide256kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK32-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -992,42 +992,42 @@ unsigned char test__mm_aesdecwide128kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK32-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK32-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK32-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK32-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK32-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK32-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK32-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK32-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK32-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESENCWIDE256KL_U8_EXIT:%.*]]
 // CHECK32:       aesencwide256kl_error.i:
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESENCWIDE256KL_U8_EXIT]]
 // CHECK32:       _mm_aesencwide256kl_u8.exit:
@@ -1059,19 +1059,19 @@ unsigned char test__mm_aesencwide256kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK64-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 8
 // CHECK64-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i64 16
 // CHECK64-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i64 32
 // CHECK64-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i64 48
 // CHECK64-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i64 64
 // CHECK64-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i64 80
 // CHECK64-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK64-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i64 96
 // CHECK64-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK64-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i64 112
 // CHECK64-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK64-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesdecwide256kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK64-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -1081,42 +1081,42 @@ unsigned char test__mm_aesencwide256kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK64-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK64-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK64-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK64-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK64-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK64-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK64-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK64-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK64-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESDECWIDE256KL_U8_EXIT:%.*]]
 // CHECK64:       aesdecwide256kl_error.i:
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK64-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i64 16
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK64-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i64 32
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK64-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i64 48
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK64-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i64 64
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK64-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i64 80
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK64-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i64 96
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK64-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i64 112
 // CHECK64-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK64-NEXT:    br label [[_MM_AESDECWIDE256KL_U8_EXIT]]
 // CHECK64:       _mm_aesdecwide256kl_u8.exit:
@@ -1144,19 +1144,19 @@ unsigned char test__mm_aesencwide256kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK32-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[__IDATA_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[__H_ADDR_I]], align 4
 // CHECK32-NEXT:    [[TMP6:%.*]] = load <2 x i64>, ptr [[TMP4]], align 16
-// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 1
+// CHECK32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i32 16
 // CHECK32-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
-// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 2
+// CHECK32-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP4]], i32 32
 // CHECK32-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr [[TMP9]], align 16
-// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 3
+// CHECK32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i32 48
 // CHECK32-NEXT:    [[TMP12:%.*]] = load <2 x i64>, ptr [[TMP11]], align 16
-// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 4
+// CHECK32-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP4]], i32 64
 // CHECK32-NEXT:    [[TMP14:%.*]] = load <2 x i64>, ptr [[TMP13]], align 16
-// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 5
+// CHECK32-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP4]], i32 80
 // CHECK32-NEXT:    [[TMP16:%.*]] = load <2 x i64>, ptr [[TMP15]], align 16
-// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 6
+// CHECK32-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP4]], i32 96
 // CHECK32-NEXT:    [[TMP18:%.*]] = load <2 x i64>, ptr [[TMP17]], align 16
-// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr <2 x i64>, ptr [[TMP4]], i32 7
+// CHECK32-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP4]], i32 112
 // CHECK32-NEXT:    [[TMP20:%.*]] = load <2 x i64>, ptr [[TMP19]], align 16
 // CHECK32-NEXT:    [[TMP21:%.*]] = call { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } @llvm.x86.aesdecwide256kl(ptr [[TMP5]], <2 x i64> [[TMP6]], <2 x i64> [[TMP8]], <2 x i64> [[TMP10]], <2 x i64> [[TMP12]], <2 x i64> [[TMP14]], <2 x i64> [[TMP16]], <2 x i64> [[TMP18]], <2 x i64> [[TMP20]])
 // CHECK32-NEXT:    [[TMP22:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 0
@@ -1166,42 +1166,42 @@ unsigned char test__mm_aesencwide256kl_u8(__m128i odata[8], const __m128i idata[
 // CHECK32-NEXT:    [[TMP24:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 1
 // CHECK32-NEXT:    store <2 x i64> [[TMP24]], ptr [[TMP3]], align 16
 // CHECK32-NEXT:    [[TMP25:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 2
-// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> [[TMP25]], ptr [[TMP26]], align 16
 // CHECK32-NEXT:    [[TMP27:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 3
-// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> [[TMP27]], ptr [[TMP28]], align 16
 // CHECK32-NEXT:    [[TMP29:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 4
-// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> [[TMP29]], ptr [[TMP30]], align 16
 // CHECK32-NEXT:    [[TMP31:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 5
-// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> [[TMP31]], ptr [[TMP32]], align 16
 // CHECK32-NEXT:    [[TMP33:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 6
-// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> [[TMP33]], ptr [[TMP34]], align 16
 // CHECK32-NEXT:    [[TMP35:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 7
-// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP36:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> [[TMP35]], ptr [[TMP36]], align 16
 // CHECK32-NEXT:    [[TMP37:%.*]] = extractvalue { i8, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> } [[TMP21]], 8
-// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP38:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> [[TMP37]], ptr [[TMP38]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESDECWIDE256KL_U8_EXIT:%.*]]
 // CHECK32:       aesdecwide256kl_error.i:
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP3]], align 16
-// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 1
+// CHECK32-NEXT:    [[TMP39:%.*]] = getelementptr i8, ptr [[TMP3]], i32 16
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP39]], align 16
-// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 2
+// CHECK32-NEXT:    [[TMP40:%.*]] = getelementptr i8, ptr [[TMP3]], i32 32
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP40]], align 16
-// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 3
+// CHECK32-NEXT:    [[TMP41:%.*]] = getelementptr i8, ptr [[TMP3]], i32 48
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP41]], align 16
-// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 4
+// CHECK32-NEXT:    [[TMP42:%.*]] = getelementptr i8, ptr [[TMP3]], i32 64
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP42]], align 16
-// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 5
+// CHECK32-NEXT:    [[TMP43:%.*]] = getelementptr i8, ptr [[TMP3]], i32 80
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP43]], align 16
-// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 6
+// CHECK32-NEXT:    [[TMP44:%.*]] = getelementptr i8, ptr [[TMP3]], i32 96
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP44]], align 16
-// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr <2 x i64>, ptr [[TMP3]], i32 7
+// CHECK32-NEXT:    [[TMP45:%.*]] = getelementptr i8, ptr [[TMP3]], i32 112
 // CHECK32-NEXT:    store <2 x i64> zeroinitializer, ptr [[TMP45]], align 16
 // CHECK32-NEXT:    br label [[_MM_AESDECWIDE256KL_U8_EXIT]]
 // CHECK32:       _mm_aesdecwide256kl_u8.exit:

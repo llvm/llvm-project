@@ -75,7 +75,7 @@ void f4() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META10:![0-9]+]], !align [[META11:![0-9]+]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 1
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 6, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -115,7 +115,7 @@ void f4() {
 // CHECK:    store ptr [[PTR]], ptr [[PTR_ADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 1
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 4
 // CHECK:    store i32 6, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -161,7 +161,7 @@ void f4() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META10]], !align [[META11]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 1
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 6, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -207,7 +207,7 @@ void f4() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META10]], !align [[META11]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    store i32 8, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //

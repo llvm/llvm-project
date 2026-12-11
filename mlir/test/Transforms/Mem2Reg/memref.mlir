@@ -312,6 +312,69 @@ func.func @two_consecutive_merge_points(%cond1: i1, %cond2: i1) -> i32 {
 
 // -----
 
+// A merge point with no slot access forwards its new block argument to the
+// block it dominates.
+
+// CHECK-LABEL: func.func @merge_point_without_access
+func.func @merge_point_without_access(%cond: i1) -> i32 {
+  // CHECK-DAG: %[[C0:.*]] = arith.constant 0 : i32
+  // CHECK-DAG: %[[C1:.*]] = arith.constant 1 : i32
+  %c0 = arith.constant 0 : i32
+  %c1 = arith.constant 1 : i32
+  %alloca = memref.alloca() : memref<i32>
+  cf.cond_br %cond, ^bb1, ^bb2
+^bb1:
+  memref.store %c0, %alloca[] : memref<i32>
+  // CHECK: cf.br ^[[BB3:.*]](%[[C0]] : i32)
+  cf.br ^bb3
+^bb2:
+  memref.store %c1, %alloca[] : memref<i32>
+  // CHECK: cf.br ^[[BB3]](%[[C1]] : i32)
+  cf.br ^bb3
+// CHECK: ^[[BB3]](%[[ARG:.*]]: i32):
+^bb3:
+  // CHECK-NEXT: cf.br ^[[BB4:.*]]{{$}}
+  cf.br ^bb4
+// CHECK: ^[[BB4]]:
+^bb4:
+  %load = memref.load %alloca[] : memref<i32>
+  // CHECK-NEXT: return %[[ARG]] : i32
+  return %load : i32
+}
+
+// -----
+
+// A loop header with no slot access, stored to only in the latch, forwards
+// its new block argument to the exit.
+
+// CHECK-LABEL: func.func @loop_header_without_access
+func.func @loop_header_without_access(%cond: i1) -> i32 {
+  // CHECK-DAG: %[[C0:.*]] = arith.constant 0 : i32
+  // CHECK-DAG: %[[C1:.*]] = arith.constant 1 : i32
+  %c0 = arith.constant 0 : i32
+  %c1 = arith.constant 1 : i32
+  %alloca = memref.alloca() : memref<i32>
+  memref.store %c0, %alloca[] : memref<i32>
+  // CHECK: cf.br ^[[HEADER:.*]](%[[C0]] : i32)
+  cf.br ^header
+// CHECK: ^[[HEADER]](%[[ARG:.*]]: i32):
+^header:
+  // CHECK-NEXT: cf.cond_br %{{.*}}, ^[[LATCH:.*]], ^[[EXIT:.*]]{{$}}
+  cf.cond_br %cond, ^latch, ^exit
+// CHECK: ^[[LATCH]]:
+^latch:
+  memref.store %c1, %alloca[] : memref<i32>
+  // CHECK-NEXT: cf.br ^[[HEADER]](%[[C1]] : i32)
+  cf.br ^header
+// CHECK: ^[[EXIT]]:
+^exit:
+  %load = memref.load %alloca[] : memref<i32>
+  // CHECK-NEXT: return %[[ARG]] : i32
+  return %load : i32
+}
+
+// -----
+
 // A memref with a zero extent holds no elements and cannot be promoted.
 
 // CHECK-LABEL: func.func @zero_extent_alloca

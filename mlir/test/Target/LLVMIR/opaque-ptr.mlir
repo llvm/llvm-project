@@ -30,14 +30,17 @@ llvm.func @opaque_ptr_alloca(%arg0: i32) -> !llvm.ptr {
 
 // CHECK-LABEL: @opaque_ptr_gep
 llvm.func @opaque_ptr_gep(%arg0: !llvm.ptr, %arg1: i32) -> !llvm.ptr {
-  // CHECK: getelementptr float, ptr %{{.*}}, i32 %{{.*}}
+  // CHECK: %[[IDX:.*]] = sext i32 %{{.*}} to i64
+  // CHECK-NEXT: getelementptr [4 x i8], ptr %{{.*}}, i64 %[[IDX]]
   %0 = llvm.getelementptr %arg0[%arg1] : (!llvm.ptr, i32) -> !llvm.ptr, f32
   llvm.return %0 : !llvm.ptr
 }
 
 // CHECK-LABEL: @opaque_ptr_gep_struct
 llvm.func @opaque_ptr_gep_struct(%arg0: !llvm.ptr, %arg1: i32) -> !llvm.ptr {
-  // CHECK: getelementptr { { float, double }, { i32, i64 } }, ptr %{{.*}}, i32 0, i32 1
+  // CHECK: %[[IDX:.*]] = sext i32 %{{.*}} to i64
+  // CHECK-NEXT: %[[BASE:.*]] = getelementptr [32 x i8], ptr %{{.*}}, i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr i8, ptr %[[BASE]], i64 8
   %0 = llvm.getelementptr %arg0[%arg1, 0, 1] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.struct<(struct<(f32, f64)>, struct<(i32, i64)>)>
   llvm.return %0 : !llvm.ptr
 }
