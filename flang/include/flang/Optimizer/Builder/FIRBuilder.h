@@ -914,6 +914,13 @@ void genRecordAssignment(fir::FirOpBuilder &builder, mlir::Location loc,
                          bool needFinalization = false,
                          bool isTemporaryLHS = false);
 
+/// Can the intrinsic assignment of a variable of type \p recordType be
+/// implemented as a copy of its storage? It cannot if a component may need a
+/// deep copy or have a type-bound defined assignment, or if \p needFinalization
+/// is true and the variable may need to be finalized.
+bool canAssignRecordWithCopy(fir::RecordType recordType, mlir::ModuleOp module,
+                             bool needFinalization);
+
 /// Create the zero value of a given the numerical or logical \p type (`false`
 /// for logical types).
 mlir::Value createZeroValue(fir::FirOpBuilder &builder, mlir::Location loc,
