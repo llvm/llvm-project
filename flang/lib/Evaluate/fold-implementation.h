@@ -2290,7 +2290,7 @@ Expr<T> FoldOperation(FoldingContext &context, Divide<T> &&x) {
 template <typename T> bool IsComplexUnity(const typename T::Scalar &z) {
   static_assert(T::category == TypeCategory::Complex);
   using Part = typename T::Part::Scalar;
-  auto one{Part::FromInteger(value::Integer<8>{1}).value};
+  auto one{Part::FromInteger(z.kind(), value::IntegerValue{1, 1}).value};
   return z.AIMAG().IsZero() && z.REAL().Compare(one) == Relation::Equal;
 }
 
@@ -2317,7 +2317,7 @@ Expr<T> FoldOperation(FoldingContext &context, Power<T> &&x) {
     } else {
       if constexpr (T::category == TypeCategory::Complex) {
         if (IsComplexUnity<T>(folded->second)) {
-          return Expr<T>{Constant<T>{folded->first}};
+          return Expr<T>{Constant<T>{kind, folded->first}};
         }
       }
       if (folded->first.IsZero()) {
@@ -2340,7 +2340,7 @@ Expr<T> FoldOperation(FoldingContext &context, Power<T> &&x) {
     }
   }
   if constexpr (T::category == TypeCategory::Complex) {
-    if (auto exp{GetScalarConstantValue<T>(x.right())}) {
+    if (auto exp{GetScalarConstantValue<T>(kind, x.right())}) {
       if (IsComplexUnity<T>(*exp) && x.left().Rank() == 0) {
         if (IsVariable(x.left())) {
           return FoldOperation(context, Parentheses<T>{std::move(x.left())});
