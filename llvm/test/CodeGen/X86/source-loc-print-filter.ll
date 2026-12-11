@@ -36,6 +36,24 @@
 ; RUN:   -filter-print-funcs=missing -filter-print-source-locs=source.c: \
 ; RUN:   %s 2>&1 | FileCheck %s --check-prefix=INVALID-EMPTY-LINE
 
+; TODO: Remove double banner naming once we fully migrate to NewPM
+; RUN: llc -enable-new-pm=1 -mtriple=x86_64 -O2 -filetype=null -print-changed=quiet \
+; RUN:   -filter-passes=x86-isel -filter-print-source-locs=source.c:10 %s 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=CHANGED
+
+; RUN: llc -enable-new-pm=1 -mtriple=x86_64 -O2 -filetype=null -print-changed=quiet \
+; RUN:   -filter-passes=peephole-opt -filter-print-source-locs=source.c:10 %s 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=CHANGED-REMOVED
+
+; RUN: llc -enable-new-pm=1 -mtriple=x86_64 -O0 -filetype=null -print-changed=quiet \
+; RUN:   -filter-passes=pre-isel-intrinsic-lowering \
+; RUN:   -filter-print-source-locs=source.c:30 %s 2>&1 \
+; RUN:   | FileCheck %s --check-prefix=CHANGED-MODULE
+
+; RUN: llc -enable-new-pm=1 -mtriple=x86_64 -O0 -filetype=null -print-changed=quiet \
+; RUN:   -filter-passes=atomic-expand -filter-print-source-locs=source.c:40 \
+; RUN:   %s 2>&1 | FileCheck %s --check-prefix=CHANGED-IR
+
 ; MATCH:      IR Dump After
 ; MATCH:      define i32 @foo
 ; MATCH-NOT:  define i32 @bar
@@ -47,19 +65,19 @@
 ; EMPTY-NOT: IR Dump After
 ; EMPTY-NOT: Machine code for function
 
-; CHANGED:      *** IR Dump After X86 DAG->DAG Instruction Selection (x86-isel) on foo ***
+; CHANGED:      *** IR Dump After {{X86 DAG->DAG Instruction Selection \(x86-isel\)|SelectionDAGISelPass}} on foo ***
 ; CHANGED:      Machine code for function foo
 ; CHANGED-NOT:  on bar
 
-; CHANGED-REMOVED: *** IR Deleted After Peephole Optimizations (peephole-opt) on foo ***
+; CHANGED-REMOVED: *** IR Deleted After {{Peephole Optimizations \(peephole-opt\)|PeepholeOptimizerPass}} on foo ***
 ; CHANGED-REMOVED-NOT: on bar
 
-; CHANGED-MODULE:      *** IR Dump After Pre-ISel Intrinsic Lowering (pre-isel-intrinsic-lowering) on
+; CHANGED-MODULE:      *** IR Dump After {{Pre-ISel Intrinsic Lowering \(pre-isel-intrinsic-lowering\)|PreISelIntrinsicLoweringPass}} on
 ; CHANGED-MODULE-NOT:  define i32 @foo
 ; CHANGED-MODULE-NOT:  define i32 @bar
 ; CHANGED-MODULE:      define ptr @lr
 
-; CHANGED-IR:      *** IR Dump After Expand Atomic instructions (atomic-expand) on atomic_load ***
+; CHANGED-IR:      *** IR Dump After {{Expand Atomic instructions \(atomic-expand\)|AtomicExpandPass}} on atomic_load ***
 ; CHANGED-IR-NEXT: define i128 @atomic_load
 ; CHANGED-IR-NOT:  define i32 @foo
 ; CHANGED-IR-NOT:  define i32 @bar

@@ -60,6 +60,8 @@ add_mlir_dialect_library(MLIRSPIRVDialect
   PRIVATE
   "$<COMPILE_ONLY:MLIRGPUBase>"
   PUBLIC
+  # SPIRVOps.h.inc includes AlignmentAttrInterface.h.
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
   MLIRControlFlowInterfaces
   MLIRFunctionInterfaces
   MLIRInferTypeOpInterface

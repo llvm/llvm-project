@@ -110,7 +110,7 @@ void f7() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META12:![0-9]+]], !align [[META13:![0-9]+]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 1
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 5, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -121,7 +121,7 @@ void f7() {
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR]], align 8
 // CHECK:    [[TMP2:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP2]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[TMP1]], ptr [[TMP3]], align 8
 // CHECK:    [[TMP4:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -151,7 +151,7 @@ void f7() {
 // CHECK:    store ptr [[PTR]], ptr [[PTR_ADDR:%.*]], align 8
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 1
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 4
 // CHECK:    store i32 6, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -161,7 +161,7 @@ void f7() {
 // CHECK:  entry:
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i32, ptr [[TMP1]], i64 0
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PTR]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -198,7 +198,7 @@ void f7() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META12]], !align [[META13]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 1
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 // CHECK:    store i32 7, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -208,7 +208,7 @@ void f7() {
 // CHECK:  entry:
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PTR]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -245,7 +245,7 @@ void f7() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META12]], !align [[META13]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    store i32 8, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -255,7 +255,7 @@ void f7() {
 // CHECK:  entry:
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PTR]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [4 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -292,7 +292,7 @@ void f7() {
 // CHECK:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !nonnull [[META12]], !align [[META13]]
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[TMP0]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    store i32 9, ptr [[ARRAYIDX]], align 4
 // CHECK:    ret void
 //
@@ -302,7 +302,7 @@ void f7() {
 // CHECK:  entry:
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PTR]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -325,7 +325,7 @@ void f7() {
 // CHECK:    [[TMP12:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
 // CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 3, ptr [[TMP11]], ptr [[TMP12]], ptr @.offload_sizes.9, ptr @.offload_maptypes.10, ptr null, ptr null)
 // CHECK:    [[TMP13:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP13]], i64 2
+// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP13]], i64 8
 // CHECK:    store i32 10, ptr [[ARRAYIDX1]], align 4
 // CHECK:    [[TMP14:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
 // CHECK:    [[TMP15:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
@@ -338,7 +338,7 @@ void f7() {
 // CHECK:  entry:
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[PTR:%.*]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 2
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 8
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[PTR]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -361,7 +361,7 @@ void f7() {
 // CHECK:    [[TMP12:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
 // CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1]], i64 -1, i32 3, ptr [[TMP11]], ptr [[TMP12]], ptr @.offload_sizes.11, ptr @.offload_maptypes.12, ptr null, ptr null)
 // CHECK:    [[TMP13:%.*]] = load ptr, ptr [[PTR]], align 8
-// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP13]], i64 2
+// CHECK:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP13]], i64 8
 // CHECK:    store i32 11, ptr [[ARRAYIDX1]], align 4
 // CHECK:    [[TMP14:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
 // CHECK:    [[TMP15:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
