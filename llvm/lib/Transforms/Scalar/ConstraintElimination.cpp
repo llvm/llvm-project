@@ -361,7 +361,8 @@ struct ConstraintTy {
   /// \return true or false if the constraint is proven to be respectively true,
   /// or false. When the constraint cannot be proven to be either true or false,
   /// std::nullopt is returned.
-  std::optional<bool> isImpliedBy(const ConstraintSystem &CS) const;
+  std::optional<bool> isImpliedBy(const ConstraintSystem &CS,
+                                  bool SkipPerReadRows) const;
 
 private:
   bool IsEq = false;
@@ -461,6 +462,7 @@ private:
   /// While set, queries must not equate two reads of a value that may be
   /// undef, at RewrittenInst.
   bool RequireStableCancellation = false;
+  bool SkipAllPerReadRows = false;
   Instruction *RewrittenInst = nullptr;
   DenseMap<Value *, bool> IsStableMemo;
   DominatorTree &DT;
@@ -500,11 +502,16 @@ public:
   /// Given the instruction \p RewrittenInst a simplification would rewrite,
   /// stops queries from equating two reads of a value that may be undef there.
   ///
+  /// Queries on such values skip facts that may hold for only one read. If \p
+  /// SkipAllPerReadRows is set, every query skips them.
+  ///
   /// \returns an object that restores the previous mode when destroyed.
   [[nodiscard]] SaveAndRestore<bool>
-  requireStableCancellation(Instruction *RewrittenInst) {
+  requireStableCancellation(Instruction *RewrittenInst,
+                            bool SkipAllPerReadRows = false) {
     assert(!RequireStableCancellation && "stable regions do not nest");
     this->RewrittenInst = RewrittenInst;
+    this->SkipAllPerReadRows = SkipAllPerReadRows;
     IsStableMemo.clear();
     // A stable decomposition that never asked whether a value is stable holds
     // at any instruction, so it stays.
@@ -523,8 +530,7 @@ public:
     noteStabilityDependency();
     auto [It, Inserted] = IsStableMemo.try_emplace(V, false);
     if (Inserted)
-      It->second =
-          isGuaranteedNotToBeUndef(V, /*AC=*/nullptr, RewrittenInst, &DT);
+      It->second = isStableValue(V, RewrittenInst, DT);
     return It->second;
   }
 
@@ -644,6 +650,13 @@ private:
   ///
   /// \returns true if it has one.
   bool mayReadDifferently(Value *V, bool IsSigned);
+
+public:
+  /// Given the operands \p A and \p B of a query, determines whether it must
+  /// skip facts that may hold for only one read.
+  ///
+  /// \returns true if the query must skip them.
+  bool skipPerReadRows(Value *A, Value *B, bool IsSigned);
 };
 
 // Variable and constant offsets for a chain of GEPs, with base pointer BasePtr.
@@ -715,8 +728,8 @@ static bool canUseSExt(ConstantInt *CI) {
 /// scanning it for a row of the form `Op - W <= -Slack`, where W is an integer
 /// variable no wider than \p Op. If \p Upper is false, returns true if
 /// `Op >= MinVal + Slack` holds, using rows of the form `W - Op <= -Slack`.
-static bool hasLimitWitness(const ConstraintInfo &Info, Value *Op,
-                            const APInt &Slack, bool Signed, bool Upper) {
+static bool hasLimitWitness(ConstraintInfo &Info, Value *Op, const APInt &Slack,
+                            bool Signed, bool Upper) {
   if (!Slack.isIntN(63))
     return false;
   int64_t RequiredOffset = -static_cast<int64_t>(Slack.getZExtValue());
@@ -729,7 +742,11 @@ static bool hasLimitWitness(const ConstraintInfo &Info, Value *Op,
   int64_t OpCoefficient = Upper ? 1 : -1;
   unsigned OpSize = Op->getType()->getScalarSizeInBits();
 
-  for (ArrayRef<Entry> Row : Info.getCS(Signed).getConstraints()) {
+  const ConstraintSystem &CS = Info.getCS(Signed);
+  bool SkipPerReadRows = Info.skipPerReadRows(Op, Op, Signed);
+  for (auto [Idx, Row] : enumerate(CS.getConstraints())) {
+    if (CS.isRowSkipped(SkipPerReadRows, Idx))
+      continue;
     // Match `OpCoefficient * (Op - W) <= C` with C <= -Slack.
     if (Row.size() != 3 || Row[0].Id != 0 ||
         Row[0].Coefficient > RequiredOffset)
@@ -1343,9 +1360,10 @@ ConstraintTy ConstraintInfo::getConstraintForSolving(CmpInst::Predicate Pred,
   return R;
 }
 
-std::optional<bool>
-ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
-  auto [SubCS, NewCoefficients] = CS.getSubSystem(Coefficients);
+std::optional<bool> ConstraintTy::isImpliedBy(const ConstraintSystem &CS,
+                                              bool SkipPerReadRows) const {
+  auto [SubCS, NewCoefficients] =
+      CS.getSubSystem(Coefficients, SkipPerReadRows);
   bool IsConditionImplied = SubCS.isConditionImplied(NewCoefficients);
 
   if (IsEq || IsNe) {
@@ -1441,12 +1459,14 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   if (R.empty())
     return false;
   auto &CS = getCS(R.IsSigned);
-  return tryWithLinkRows(A, B, R,
-                         [&]() -> std::optional<bool> {
-                           if (CS.isConditionImpliedInSubSystem(R.Coefficients))
-                             return true;
-                           return std::nullopt;
-                         })
+  return tryWithLinkRows(
+             A, B, R,
+             [&]() -> std::optional<bool> {
+               if (CS.isConditionImpliedInSubSystem(
+                       R.Coefficients, skipPerReadRows(A, B, R.IsSigned)))
+                 return true;
+               return std::nullopt;
+             })
       .value_or(false);
 }
 
@@ -1489,6 +1509,21 @@ SmallVector<DecompEntry, 3> ConstraintInfo::getDecomposedVars(Value *V,
   return decompose(V->stripPointerCastsSameRepresentation(), *this, IsSigned,
                    DL)
       .Vars;
+}
+
+bool ConstraintInfo::skipPerReadRows(Value *A, Value *B, bool IsSigned) {
+  // Without skippable rows, skipping them changes nothing.
+  if (!RequireStableCancellation || !getCS(IsSigned).hasSkippableRows())
+    return false;
+  if (SkipAllPerReadRows) {
+    noteStabilityDependency();
+    return true;
+  }
+  // A per-read fact holds while every read of a value agrees.
+  return any_of(std::array{A, B}, [&](Value *V) {
+    return any_of(getDecomposedVars(V, IsSigned),
+                  [&](const DecompEntry &E) { return !isStable(E.Variable); });
+  });
 }
 
 bool ConstraintInfo::mayReadDifferently(Value *V, bool IsSigned) {
@@ -2254,6 +2289,25 @@ static void dumpUnpackedICmp(raw_ostream &OS, ICmpInst::Predicate Pred,
   OS << ", ";
   RHS->printAsOperand(OS, /*PrintType=*/false);
 }
+
+/// Given the condition \p Pred \p A \p B, encoded as \p R, prints it if only
+/// rows that a query with \p SkipPerReadRows skips in \p CS imply it.
+static void dumpIfOnlyPerReadRowsImply(const ConstraintTy &R,
+                                       const ConstraintSystem &CS,
+                                       bool SkipPerReadRows,
+                                       CmpInst::Predicate Pred, Value *A,
+                                       Value *B) {
+  if (!SkipPerReadRows)
+    return;
+  std::optional<bool> Implied = R.isImpliedBy(CS, /*SkipPerReadRows=*/false);
+  if (!Implied)
+    return;
+  dbgs() << "Not simplifying condition ";
+  dumpUnpackedICmp(dbgs(), *Implied ? Pred : CmpInst::getInversePredicate(Pred),
+                   A, B);
+  dbgs() << " because only per-read facts imply it\n";
+  CS.dump();
+}
 #endif
 
 namespace {
@@ -2485,7 +2539,8 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
       RowTy R = getRowForLessEqual(Side, Decomposition(IsStrict ? -1 : 0),
                                    Value2Index, NewVariables, Info);
       return !R.empty() && R.back().Id <= Value2Index.size() &&
-             Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
+             Info.getCS(IsSigned).isConditionImpliedInSubSystem(
+                 R, Info.skipPerReadRows(A, B, IsSigned));
     };
     if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
                                            : any_of(MM->args(), IsKnown))
@@ -2507,7 +2562,8 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
 
     auto &CSToUse = Info.getCS(R.IsSigned);
-    if (auto ImpliedCondition = R.isImpliedBy(CSToUse)) {
+    bool SkipPerReadRows = Info.skipPerReadRows(A, B, R.IsSigned);
+    if (auto ImpliedCondition = R.isImpliedBy(CSToUse, SkipPerReadRows)) {
       if (!DebugCounter::shouldExecute(EliminatedCounter))
         return std::nullopt;
       LLVM_DEBUG({
@@ -2521,6 +2577,8 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
       });
       return ImpliedCondition;
     }
+    LLVM_DEBUG(
+        dumpIfOnlyPerReadRowsImply(R, CSToUse, SkipPerReadRows, Pred, A, B));
     return std::nullopt;
   };
 
@@ -2727,6 +2785,26 @@ removeEntryFromStack(const StackEntry &E, ConstraintInfo &Info,
     ReproducerCondStack.pop_back();
 }
 
+/// Given the condition \p Pred \p A \p B of \p CmpToCheck in the AND or OR
+/// \p JoinOp, which the facts imply to be \p Implied, determines whether it
+/// is implied without facts that hold for only one read.
+///
+/// \returns true if it is.
+static bool isImpliedForEveryRead(CmpPredicate Pred, Value *A, Value *B,
+                                  Instruction *CmpToCheck, Instruction *JoinOp,
+                                  bool Implied, ConstraintInfo &Info) {
+  // Replacing JoinOp by its other operand keeps that operand, which reads its
+  // values again.
+  auto StableCancellationScope =
+      Info.requireStableCancellation(JoinOp, /*SkipAllPerReadRows=*/true);
+  if (checkCondition(Pred, A, B, CmpToCheck, Info) == Implied)
+    return true;
+  LLVM_DEBUG(dbgs() << "Not replacing " << *JoinOp
+                    << " by its other operand because only per-read "
+                       "facts imply it\n");
+  return false;
+}
+
 /// Check if either the first condition of an AND or OR is implied by the
 /// (negated in case of OR) second condition or vice versa.
 static bool checkOrAndOpImpliedByOther(
@@ -2791,6 +2869,9 @@ static bool checkOrAndOpImpliedByOther(
     if (IsOr == *ImpliedCondition)
       JoinOp->replaceAllUsesWith(
           ConstantInt::getBool(JoinOp->getType(), *ImpliedCondition));
+    else if (!isImpliedForEveryRead(Pred, A, B, CmpToCheck, JoinOp,
+                                    *ImpliedCondition, Info))
+      return false;
     else
       JoinOp->replaceAllUsesWith(JoinOp->getOperand(OtherOpIdx));
     ToRemove.push_back(JoinOp);
