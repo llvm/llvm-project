@@ -3216,6 +3216,39 @@ public:
   /// Determine if two types are similar, ignoring only CVR qualifiers.
   bool hasCvrSimilarType(QualType T1, QualType T2);
 
+  /// Perform a single iteration of the loop for checking if a qualification
+  /// conversion is valid.
+  ///
+  /// Specifically, check whether any change between the qualifiers of
+  /// \p FromType and \p ToType is permissible, given knowledge about
+  /// whether every outer layer is const-qualified.
+  bool isQualificationConversionStep(QualType FromType, QualType ToType,
+                                     bool CStyle, bool IsTopLevel,
+                                     bool &PreviousToQualsIncludeConst,
+                                     bool &ObjCLifetimeConversion) const;
+
+  /// Determines whether the conversion from
+  /// an rvalue of type FromType to ToType is a qualification conversion
+  /// (C++ 4.4).
+  ///
+  /// \param ObjCLifetimeConversion Output parameter that will be set to
+  /// indicate when the qualification conversion involves a change in the
+  /// Objective-C object lifetime.
+  bool isQualificationConversion(QualType FromType, QualType ToType,
+                                 bool CStyle, bool &ObjCLifetimeConversion);
+
+  /// Determine whether the conversion from FromType to ToType is a valid
+  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
+  /// More precisely, this method checks whether FromType can be transformed
+  /// into an exact match for ToType, by transforming its extended function
+  /// type information in legal manner (e.g. by strictly stripping "noreturn"
+  /// or "noexcept", or by stripping "noescape" for arguments).
+  bool isFunctionConversion(QualType FromType, QualType ToType);
+
+  /// Determine whether a handler of type \p HandlerType matches an exception
+  /// object of type \p ExceptionType (C++ [except.handle]p3).
+  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
+
   /// Retrieves the default calling convention for the current context.
   ///
   /// The context's default calling convention may differ from the current

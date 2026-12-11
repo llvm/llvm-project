@@ -6706,8 +6706,8 @@ isNullPointerValueTemplateArgument(Sema &S, NamedDecl *Param,
     // If our expression has an appropriate type, we've succeeded.
     bool ObjCLifetimeConversion;
     if (S.Context.hasSameUnqualifiedType(Arg->getType(), ParamType) ||
-        S.IsQualificationConversion(Arg->getType(), ParamType, false,
-                                     ObjCLifetimeConversion))
+        S.Context.isQualificationConversion(Arg->getType(), ParamType, false,
+                                            ObjCLifetimeConversion))
       return NPV_NullPointer;
 
     // The types didn't match, but we know we got a null pointer; complain,
@@ -6755,8 +6755,8 @@ CheckTemplateArgumentIsCompatibleWithParameter(Sema &S, NamedDecl *Param,
   bool ObjCLifetimeConversion;
   if (ParamType->isPointerType() &&
       !ParamType->castAs<PointerType>()->getPointeeType()->isFunctionType() &&
-      S.IsQualificationConversion(ArgType, ParamType, false,
-                                  ObjCLifetimeConversion)) {
+      S.Context.isQualificationConversion(ArgType, ParamType, false,
+                                          ObjCLifetimeConversion)) {
     // For pointer-to-object types, qualification conversions are
     // permitted.
   } else {
@@ -7151,9 +7151,9 @@ static bool CheckTemplateArgumentPointerToMember(
     break;
   }
 
-  if (S.IsQualificationConversion(ResultArg->getType(),
-                                  ParamType.getNonReferenceType(), false,
-                                  ObjCLifetimeConversion)) {
+  if (S.Context.isQualificationConversion(ResultArg->getType(),
+                                          ParamType.getNonReferenceType(),
+                                          false, ObjCLifetimeConversion)) {
     ResultArg = S.ImpCastExprToType(ResultArg, ParamType, CK_NoOp,
                                     ResultArg->getValueKind())
                     .get();
@@ -8091,7 +8091,7 @@ ExprResult Sema::BuildExpressionFromDeclTemplateArgument(
   if (!Context.hasSameType(SrcExprType, DestExprType)) {
     CastKind CK;
     if (Context.hasSimilarType(SrcExprType, DestExprType) ||
-        IsFunctionConversion(SrcExprType, DestExprType)) {
+        Context.isFunctionConversion(SrcExprType, DestExprType)) {
       CK = CK_NoOp;
     } else if (ParamType->isVoidPointerType() && SrcExprType->isPointerType()) {
       CK = CK_BitCast;
