@@ -968,3 +968,167 @@ TEST_F(PythonDataObjectsTest, TestGILSelectsInterpreter) {
   PyEval_RestoreThread(saved);
   EXPECT_TRUE(other_thread_in_sub_interpreter);
 }
+
+TEST_F(PythonDataObjectsTest, TestTerminateInterpreter) {
+  if (!EnableSubInterpreters())
+    GTEST_SKIP() << "this Python cannot isolate interpreters";
+
+  llvm::Expected<int64_t> interpreter_or_err = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(interpreter_or_err, llvm::Succeeded());
+  int64_t interpreter = *interpreter_or_err;
+
+  std::unique_ptr<StructuredPythonObject> object;
+  std::unique_ptr<StructuredPythonObject> late;
+  bool released = false;
+  bool terminated = false;
+  {
+    GIL gil(interpreter);
+    object = std::make_unique<StructuredPythonObject>(PythonString("object"));
+
+    // A thread that a script started keeps the interpreter from terminating.
+    RunSimpleString("import threading\n"
+                    "event = threading.Event()\n"
+                    "thread = threading.Thread(target=event.wait)\n"
+                    "thread.start()");
+    EXPECT_FALSE(gil.TerminateInterpreter([&] { released = true; }));
+    RunSimpleString("event.set(); thread.join()");
+
+    // So does another GIL.
+    bool other_thread_terminated = true;
+    PyThreadState *saved = PyEval_SaveThread();
+    std::thread([&] {
+      GIL other(interpreter);
+      other_thread_terminated =
+          other.TerminateInterpreter([&] { released = true; });
+    }).join();
+    PyEval_RestoreThread(saved);
+    EXPECT_FALSE(other_thread_terminated);
+    EXPECT_FALSE(released);
+    EXPECT_EQ(GetCurrentSubInterpreter(), interpreter);
+    EXPECT_NE(object->GetValue(), nullptr);
+
+    terminated = gil.TerminateInterpreter([&] {
+      released = true;
+      late = std::make_unique<StructuredPythonObject>(PythonString("late"));
+    });
+    EXPECT_EQ(GetCurrentSubInterpreter() == interpreter, !terminated);
+  }
+  EXPECT_EQ(released, terminated);
+  if (!terminated)
+    GTEST_SKIP() << "this Python keeps its interpreters";
+
+  // The interpreter took its objects with it, and gave none out while
+  // terminating.
+  EXPECT_EQ(object->GetValue(), nullptr);
+  EXPECT_EQ(late->GetValue(), nullptr);
+  GIL gil(interpreter);
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
+}
+
+TEST_F(PythonDataObjectsTest, TestTerminateInterpreterOnAnotherThread) {
+  if (!EnableSubInterpreters())
+    GTEST_SKIP() << "this Python cannot isolate interpreters";
+
+  llvm::Expected<int64_t> interpreter_or_err = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(interpreter_or_err, llvm::Succeeded());
+  int64_t interpreter = *interpreter_or_err;
+
+  // The interpreter's first thread state belongs to this thread.
+  bool terminated = false;
+  PyThreadState *saved = PyEval_SaveThread();
+  std::thread([&] {
+    GIL gil(interpreter);
+    terminated = gil.TerminateInterpreter([] {});
+  }).join();
+  PyEval_RestoreThread(saved);
+  if (!terminated)
+    GTEST_SKIP() << "this Python keeps its interpreters";
+
+  GIL gil(interpreter);
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
+}
+
+TEST_F(PythonDataObjectsTest, TestTerminateNestedInterpreter) {
+  if (!EnableSubInterpreters())
+    GTEST_SKIP() << "this Python cannot isolate interpreters";
+
+  llvm::Expected<int64_t> outer = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(outer, llvm::Succeeded());
+  llvm::Expected<int64_t> inner = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(inner, llvm::Succeeded());
+
+  {
+    GIL outer_gil(*outer);
+    {
+      GIL inner_gil(*inner);
+      bool terminated = inner_gil.TerminateInterpreter([] {});
+      EXPECT_EQ(GetCurrentSubInterpreter(), terminated ? *outer : *inner);
+    }
+    EXPECT_EQ(GetCurrentSubInterpreter(), *outer);
+  }
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
+}
+
+TEST_F(PythonDataObjectsTest, TestTerminateInterpreterWithFiles) {
+  if (!EnableSubInterpreters())
+    GTEST_SKIP() << "this Python cannot isolate interpreters";
+
+  llvm::Expected<int64_t> interpreter_or_err = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(interpreter_or_err, llvm::Succeeded());
+  int64_t interpreter = *interpreter_or_err;
+
+  static const char script[] = R"(
+def main():
+  import io, os
+  read_fd, write_fd = os.pipe()
+  return read_fd, open(write_fd, "w"), io.StringIO()
+)";
+
+  long long read_fd = -1;
+  lldb::FileSP native_file_sp;
+  lldb::FileSP script_file_sp;
+  bool terminated = false;
+  {
+    GIL gil(interpreter);
+    {
+      PythonScript make_files(script);
+      llvm::Expected<PythonObject> files = make_files();
+      ASSERT_THAT_EXPECTED(files, llvm::Succeeded());
+      PythonTuple tuple = files->AsType<PythonTuple>();
+      llvm::Expected<long long> fd = As<long long>(tuple.GetItemAtIndex(0));
+      ASSERT_THAT_EXPECTED(fd, llvm::Succeeded());
+      read_fd = *fd;
+
+      // LLDB writes to the descriptor of the first file, and calls the methods
+      // of the second.
+      llvm::Expected<lldb::FileSP> native_file =
+          tuple.GetItemAtIndex(1).AsType<PythonFile>().ConvertToFile(
+              /*borrowed=*/false);
+      ASSERT_THAT_EXPECTED(native_file, llvm::Succeeded());
+      native_file_sp = *native_file;
+      llvm::Expected<lldb::FileSP> script_file =
+          tuple.GetItemAtIndex(2).AsType<PythonFile>().ConvertToFile(
+              /*borrowed=*/false);
+      ASSERT_THAT_EXPECTED(script_file, llvm::Succeeded());
+      script_file_sp = *script_file;
+    }
+    terminated = gil.TerminateInterpreter([] {});
+  }
+  if (!terminated)
+    GTEST_SKIP() << "this Python keeps its interpreters";
+
+  // The interpreter took the Python side of its files with it.
+  EXPECT_FALSE(native_file_sp->IsValid());
+  EXPECT_FALSE(script_file_sp->IsValid());
+  size_t size = 1;
+  EXPECT_TRUE(script_file_sp->Write("x", size).Fail());
+
+  // The descriptor stays open for the native side.
+  size = 1;
+  ASSERT_TRUE(native_file_sp->Write("x", size).Success());
+  NativeFile reader(read_fd, File::eOpenOptionReadOnly,
+                    /*transfer_ownership=*/true);
+  char c = 0;
+  EXPECT_TRUE(reader.Read(&c, size).Success());
+  EXPECT_EQ(c, 'x');
+}

@@ -53,6 +53,8 @@
 #include "lldb/Utility/StructuredData.h"
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/ilist_node.h"
 
 namespace lldb_private {
 namespace python {
@@ -68,20 +70,30 @@ class PythonException;
 constexpr int64_t kMainInterpreterID = 0;
 
 /// Holds the GIL and keeps a Python interpreter current on the calling thread
-/// until it is destroyed.
+/// until it is destroyed. A GIL keeps its sub-interpreter from terminating.
 class GIL {
 public:
   /// Selects the sub-interpreter with this ID. kMainInterpreterID selects the
   /// main interpreter if EnableSubInterpreters succeeded, and otherwise leaves
-  /// the choice to PyGILState_Ensure.
+  /// the choice to PyGILState_Ensure. The ID of a sub-interpreter that has
+  /// terminated selects the main interpreter.
   explicit GIL(int64_t id = kMainInterpreterID);
   ~GIL();
 
   GIL(const GIL &) = delete;
   GIL &operator=(const GIL &) = delete;
 
+  /// Terminates the sub-interpreter this holds. Runs \p release in it first, to
+  /// drop the references the caller keeps to its objects. Returns false and
+  /// leaves the interpreter alone if anything else still uses it, or if this
+  /// Python cannot terminate an interpreter. On success the GIL stays held,
+  /// for the interpreter that was current before, or else the main one.
+  bool TerminateInterpreter(llvm::function_ref<void()> release);
+
 private:
   PyGILState_STATE m_state = PyGILState_UNLOCKED;
+  /// The sub-interpreter this keeps from terminating, or kMainInterpreterID.
+  int64_t m_interpreter = kMainInterpreterID;
   /// The thread state created when PyGILState_Ensure would not have chosen the
   /// selected interpreter. It is null otherwise.
   PyThreadState *m_thread_state = nullptr;
@@ -747,6 +759,39 @@ llvm::Expected<PythonObject> runStringMultiLine(const llvm::Twine &string,
                                                 const PythonDictionary &globals,
                                                 const PythonDictionary &locals);
 
+/// A Python object LLDB holds on to. When the object's interpreter terminates,
+/// the value becomes null and the object is released. Reading the value
+/// requires the GIL.
+class StructuredPythonObject : public StructuredData::Generic,
+                               public llvm::ilist_node<StructuredPythonObject> {
+public:
+  StructuredPythonObject() : StructuredData::Generic() {}
+
+  /// Takes ownership of \p obj. If \p release_on_terminate is false, an
+  /// interpreter that terminates sets the value to null but does not release
+  /// the object.
+  StructuredPythonObject(PythonObject obj, bool release_on_terminate = true);
+
+  ~StructuredPythonObject() override;
+
+  /// Returns the ID of the interpreter that owns the object.
+  int64_t GetInterpreter() const { return m_interpreter; }
+
+  bool IsReleasedOnTerminate() const { return m_release_on_terminate; }
+
+  bool IsValid() const override { return GetValue() && GetValue() != Py_None; }
+
+  void Serialize(llvm::json::OStream &s) const override;
+
+private:
+  StructuredPythonObject(const StructuredPythonObject &) = delete;
+  const StructuredPythonObject &
+  operator=(const StructuredPythonObject &) = delete;
+
+  int64_t m_interpreter = kMainInterpreterID;
+  bool m_release_on_terminate = true;
+};
+
 // Sometimes the best way to interact with a python interpreter is
 // to run some python code.   You construct a PythonScript with
 // script string.   The script assigns some function to `_function_`
@@ -766,55 +811,23 @@ llvm::Expected<PythonObject> runStringMultiLine(const llvm::Twine &string,
 // }
 class PythonScript {
   const char *script;
-  PythonCallable function;
-  /// The interpreter that compiled the function. A function is only called in
-  /// its own interpreter.
-  int64_t interpreter = kMainInterpreterID;
+  /// The function the script last compiled to. A function is only called in
+  /// the interpreter that compiled it.
+  std::unique_ptr<StructuredPythonObject> cached;
 
-  llvm::Error Init();
+  /// Returns the function for the current interpreter.
+  llvm::Expected<PythonCallable> GetFunction();
 
 public:
-  PythonScript(const char *script) : script(script), function() {}
+  PythonScript(const char *script) : script(script) {}
 
   template <typename... Args>
   llvm::Expected<PythonObject> operator()(Args &&... args) {
-    if (llvm::Error error = Init())
-      return std::move(error);
-    return function.Call(std::forward<Args>(args)...);
+    llvm::Expected<PythonCallable> function = GetFunction();
+    if (!function)
+      return function.takeError();
+    return function->Call(std::forward<Args>(args)...);
   }
-};
-
-class StructuredPythonObject : public StructuredData::Generic {
-public:
-  StructuredPythonObject() : StructuredData::Generic() {}
-
-  // Take ownership of the object we received.
-  StructuredPythonObject(PythonObject obj)
-      : StructuredData::Generic(obj.release()),
-        m_interpreter(GetCurrentSubInterpreter()) {}
-
-  ~StructuredPythonObject() override {
-    // The object can outlive Python when both go down at process exit.
-    if (!GetValue() || !Py_IsInitialized())
-      return;
-    // Any thread may drop the last reference, but the object has to be
-    // released in its own interpreter.
-    GIL gil(m_interpreter);
-    // Hand ownership back to a (temporary) PythonObject instance and let it
-    // take care of releasing it.
-    PythonObject(PyRefType::Owned, static_cast<PyObject *>(GetValue()));
-  }
-
-  bool IsValid() const override { return GetValue() && GetValue() != Py_None; }
-
-  void Serialize(llvm::json::OStream &s) const override;
-
-private:
-  StructuredPythonObject(const StructuredPythonObject &) = delete;
-  const StructuredPythonObject &
-  operator=(const StructuredPythonObject &) = delete;
-
-  int64_t m_interpreter = kMainInterpreterID;
 };
 
 PyObject *RunString(const char *str, int start, PyObject *globals,
