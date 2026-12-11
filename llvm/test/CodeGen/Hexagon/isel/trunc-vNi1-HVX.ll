@@ -1,4 +1,4 @@
-; RUN: llc --mtriple=hexagon -mattr=+hvxv79,+hvx-length128b < %s | FileCheck %s
+; RUN: llc --mtriple=hexagon -mattr=+hvxv79,+hvx-length128b -disable-merge-into-combines < %s | FileCheck %s
 
 ;
 ; Exhaustive tests for truncation of HVX vectors to boolean (i1) vectors.
@@ -8,7 +8,8 @@
 ;   Predicates      (HvxQR): v128i1, v64i1, v32i1
 ;
 ; Tests cover:
-;   - Full HVX width (single register): tablegen V6_vandvrt patterns
+;   - Full HVX width (single register): tablegen i8 uses V6_vandvrt pattern,
+;     i16/i32 use V6_vgtu*(V6_vasl*) patterns
 ;   - HVX pairs: tablegen Combineq patterns
 ;   - Sub-HVX width: C++ WidenHvxTruncateToBool (widen + trunc + extract)
 ;
@@ -18,8 +19,9 @@
 
 ; ===========================================================================
 ; Category 1: Full HVX single-register width -> HVX predicate (tablegen)
-;   These match tablegen patterns VecQ{8,16,32} (trunc HVI{8,16,32})
-;   directly via V6_vandvrt.
+;   These match tablegen patterns VecQ8 (trunc HVI8) directly via V6_vandvrt
+;   and VecQ{16,32} (trunc HVI{16,32}) via V6_vasl{h,w} followed by
+;   V6_vgtu{h,w}.
 ; ===========================================================================
 
 ; CHECK-LABEL: trunc_v128i8_to_v128i1:
@@ -31,7 +33,8 @@ define void @trunc_v128i8_to_v128i1(<128 x i8> %v, ptr %p) {
 }
 
 ; CHECK-LABEL: trunc_v64i16_to_v64i1:
-; CHECK: [[VS:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #15
+; CHECK: [[VS:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uh,v{{[0-9]+}}.uh)
 define i64 @trunc_v64i16_to_v64i1(<64 x i16> %v) {
   %1 = trunc <64 x i16> %v to <64 x i1>
@@ -40,7 +43,8 @@ define i64 @trunc_v64i16_to_v64i1(<64 x i16> %v) {
 }
 
 ; CHECK-LABEL: trunc_v32i32_to_v32i1:
-; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #31
+; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uw,v{{[0-9]+}}.uw)
 define i32 @trunc_v32i32_to_v32i1(<32 x i32> %v) {
   %1 = trunc <32 x i32> %v to <32 x i1>
@@ -50,14 +54,15 @@ define i32 @trunc_v32i32_to_v32i1(<32 x i32> %v) {
 
 ; ===========================================================================
 ; Category 2: HVX pair -> HVX predicate (tablegen, via Combineq)
-;   These split the pair, apply V6_vandvrt to each half, and combine
-;   the predicate halves.
+;   These split the pair, apply the respective trunc patterns to each half,
+;   and combine the predicate halves.
 ; ===========================================================================
 
 ; CHECK-LABEL: trunc_v64i32_to_v64i1:
-; CHECK: [[VA:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
-; CHECK: [[VB:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #31
+; CHECK: [[VA:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VA]].uw,v{{[0-9]+}}.uw)
+; CHECK: [[VB:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VB]].uw,v{{[0-9]+}}.uw)
 define void @trunc_v64i32_to_v64i1(<64 x i32> %v, ptr %p) {
   %1 = trunc <64 x i32> %v to <64 x i1>
@@ -66,9 +71,10 @@ define void @trunc_v64i32_to_v64i1(<64 x i32> %v, ptr %p) {
 }
 
 ; CHECK-LABEL: trunc_v128i16_to_v128i1:
-; CHECK: [[VA:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
-; CHECK: [[VB:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #15
+; CHECK: [[VA:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VA]].uh,v{{[0-9]+}}.uh)
+; CHECK: [[VB:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VB]].uh,v{{[0-9]+}}.uh)
 define void @trunc_v128i16_to_v128i1(<128 x i16> %v, ptr %p) {
   %1 = trunc <128 x i16> %v to <128 x i1>
@@ -94,7 +100,8 @@ define i64 @trunc_v64i8_to_v64i1(<64 x i8> %v) {
 }
 
 ; CHECK-LABEL: trunc_v32i16_to_v32i1:
-; CHECK: [[VS:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #15
+; CHECK: [[VS:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uh,v{{[0-9]+}}.uh)
 define i32 @trunc_v32i16_to_v32i1(<32 x i16> %v) {
   %1 = trunc <32 x i16> %v to <32 x i1>
@@ -103,7 +110,8 @@ define i32 @trunc_v32i16_to_v32i1(<32 x i16> %v) {
 }
 
 ; CHECK-LABEL: trunc_v16i32_to_v16i1:
-; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #31
+; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uw,v{{[0-9]+}}.uw)
 define i16 @trunc_v16i32_to_v16i1(<16 x i32> %v) {
   %1 = trunc <16 x i32> %v to <16 x i1>
@@ -114,7 +122,8 @@ define i16 @trunc_v16i32_to_v16i1(<16 x i32> %v) {
 ; --- Quarter HVX width (256-bit input) ---
 
 ; CHECK-LABEL: trunc_v32i8_to_v32i1:
-; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: r[[SH:[0-9]+]] = #31
+; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r[[SH]])
 ; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uw,v{{[0-9]+}}.uw)
 define i32 @trunc_v32i8_to_v32i1(<32 x i8> %v) {
   %1 = trunc <32 x i8> %v to <32 x i1>
