@@ -18,10 +18,12 @@ class Pass;
 class MLIRContext;
 class TypeConverter;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTASYNCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populates patterns for async structural type conversions.
 ///
 /// A "structural" type conversion is one where the underlying ops are
@@ -33,7 +35,6 @@ class RewritePatternSet;
 void populateAsyncStructuralTypeConversionsAndLegality(
     TypeConverter &typeConverter, RewritePatternSet &patterns,
     ConversionTarget &target);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_ASYNCTOLLVM_ASYNCTOLLVM_H
