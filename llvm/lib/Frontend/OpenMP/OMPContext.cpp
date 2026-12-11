@@ -517,6 +517,8 @@ SmallVector<unsigned> llvm::omp::getOrderedVariantMatchesForContext(
     const SmallVectorImpl<VariantMatchInfo> &VMIs, const OMPContext &Ctx) {
   SmallVector<std::pair<APInt, unsigned>> Scores;
   for (auto [Idx, VMI] : enumerate(VMIs)) {
+    assert((VMI.UserCondition.empty() || hasUserConditionTrait(VMI)) &&
+           "A runtime condition requires a user condition trait!");
     SmallVector<unsigned, 8> ConstructMatches;
     if (isVariantApplicableInContextHelper(
             VMI, Ctx, &ConstructMatches,

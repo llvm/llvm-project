@@ -419,6 +419,38 @@ void match_any_cond(int a) {
   bar();
 }
 
+// match_any: with the same condition, the first clause is a strict subset of
+// the second, so the second always wins.
+// CHECK-LABEL: define {{.*}}void @_Z19match_any_same_condi(
+// CHECK-NOT:   icmp
+// CHECK:       br label %[[SEL:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[SEL]]:
+// CHECK:       call i32 @__kmpc_single(
+void match_any_same_cond(int a) {
+#pragma omp metadirective \
+    when(implementation={extension(match_any)}, user={condition(a)}: \
+         parallel) \
+    when(implementation={vendor(llvm), extension(match_any)}, \
+         user={condition(a)}: single)
+  bar();
+}
+
+// match_any: different runtime conditions keep clause order even when static
+// traits match.
+// CHECK-LABEL: define {{.*}}void @_Z19match_any_diff_condii(
+// CHECK-NOT:   icmp
+// CHECK:       br label %[[SEL:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[SEL]]:
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+void match_any_diff_cond(int a, int b) {
+#pragma omp metadirective \
+    when(implementation={vendor(score(1): llvm), extension(match_any)}, \
+         user={condition(a)}: parallel) \
+    when(implementation={vendor(llvm), extension(match_any)}, \
+         device={kind(host)}, user={condition(b)}: single)
+  bar();
+}
+
 // 'target update' is standalone: it runs the shared statement.
 // CHECK-LABEL: define {{.*}}void @_Z13target_updateiPi(
 // CHECK:       br i1 {{.*}}, label %[[WHEN:omp.metadirective.variant[0-9]*]], label %

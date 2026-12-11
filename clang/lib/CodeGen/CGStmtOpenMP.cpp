@@ -2478,7 +2478,7 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
     // match_none runs the variant when the condition is false. match_any needs
     // no check if the other traits already match. A non-constant score makes
     // the variant never apply.
-    // Identical runtime conditions without side effects share a key.
+    // Identical non-constant conditions without side effects share a key.
     if (const Expr *Cond = Conditions[I]) {
       bool HasNonConstScore =
           TI->anyScoreOrCondition([&](Expr *&E, bool IsScore) {
@@ -2486,25 +2486,24 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
           });
       std::optional<llvm::APSInt> ConstVal =
           Cond->getIntegerConstantExpr(getContext());
-      if (ConstVal) {
-        if (!ConstVal->isZero() && !HasNonConstScore) {
-          VMI.RequiredTraits.reset(
-              unsigned(llvm::omp::TraitProperty::user_condition_false));
-          VMI.RequiredTraits.set(
-              unsigned(llvm::omp::TraitProperty::user_condition_true));
-        }
-      } else if (IsMatchNone) {
-        RuntimeConds[I] = {Cond, /*Negated=*/true};
-      } else if (!HasNonConstScore &&
-                 (!IsMatchAny ||
-                  !llvm::omp::isVariantApplicableInContext(VMI, OMPCtx))) {
+      auto SetConditionTrue = [&VMI] {
         VMI.RequiredTraits.reset(
             unsigned(llvm::omp::TraitProperty::user_condition_false));
         VMI.RequiredTraits.set(
             unsigned(llvm::omp::TraitProperty::user_condition_true));
-        RuntimeConds[I] = {Cond, /*Negated=*/false};
+      };
+      if (ConstVal) {
+        if (!ConstVal->isZero() && !HasNonConstScore)
+          SetConditionTrue();
+      } else if (IsMatchNone) {
+        RuntimeConds[I] = {Cond, /*Negated=*/true};
+      } else if (!HasNonConstScore) {
+        if (!IsMatchAny ||
+            !llvm::omp::isVariantApplicableInContext(VMI, OMPCtx))
+          RuntimeConds[I] = {Cond, /*Negated=*/false};
+        SetConditionTrue();
       }
-      if (RuntimeConds[I].first) {
+      if (!ConstVal) {
         unsigned Id;
         if (Cond->HasSideEffects(getContext())) {
           Id = NextCondId++;
