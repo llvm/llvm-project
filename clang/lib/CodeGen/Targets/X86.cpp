@@ -599,6 +599,10 @@ unsigned X86_32ABIInfo::getTypeStackAlignInBytes(QualType Ty,
   if (Ty->isFloat128Type())
     return 16;
 
+  if (const auto *CTy = Ty->getAs<ComplexType>())
+    if (CTy->getElementType()->isFloat128Type())
+      return 16;
+
   if (IsLinuxABI) {
     // Exclude other System V OS (e.g Darwin, PS4 and FreeBSD) since we don't
     // want to spend any effort dealing with the ramifications of ABI breaks.
