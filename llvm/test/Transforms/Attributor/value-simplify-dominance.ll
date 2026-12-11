@@ -334,7 +334,7 @@ define i1 @callee_write_in_branch(i1 %c) {
 ; CGSCC-NEXT:    br i1 [[C]], label [[THEN:%.*]], label [[JOIN:%.*]]
 ; CGSCC:       then:
 ; CGSCC-NEXT:    store i32 5, ptr [[I]], align 4
-; CGSCC-NEXT:    call void @inc(ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[I]]) #[[ATTR7:[0-9]+]]
+; CGSCC-NEXT:    call void @inc(ptr noalias nofree noundef nonnull align 4 captures(none) dereferenceable(4) [[I]]) #[[ATTR6]]
 ; CGSCC-NEXT:    br label [[JOIN]]
 ; CGSCC:       join:
 ; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr [[I]], align 4
@@ -363,7 +363,7 @@ join:
 ; TUNIT: attributes #[[ATTR3]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite) }
 ; TUNIT: attributes #[[ATTR4]] = { nofree norecurse nosync nounwind memory(none) }
 ; TUNIT: attributes #[[ATTR5]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(none) }
-; TUNIT: attributes #[[ATTR6]] = { nofree nosync nounwind }
+; TUNIT: attributes #[[ATTR6]] = { nofree nosync nounwind willreturn }
 ; TUNIT: attributes #[[ATTR7]] = { nofree norecurse nosync nounwind willreturn }
 ;.
 ; CGSCC: attributes #[[ATTR0:[0-9]+]] = { nocallback }
@@ -372,6 +372,5 @@ join:
 ; CGSCC: attributes #[[ATTR3]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite) }
 ; CGSCC: attributes #[[ATTR4]] = { nofree nosync nounwind memory(none) }
 ; CGSCC: attributes #[[ATTR5]] = { mustprogress nofree nosync nounwind willreturn memory(none) }
-; CGSCC: attributes #[[ATTR6]] = { nofree nounwind }
-; CGSCC: attributes #[[ATTR7]] = { nofree nounwind willreturn }
+; CGSCC: attributes #[[ATTR6]] = { nofree nounwind willreturn }
 ;.

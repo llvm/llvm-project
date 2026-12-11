@@ -101,11 +101,11 @@ attributes #0 = { nocallback nofree nosync nounwind speculatable willreturn memo
 !0 = !{i32 7, !"openmp", i32 51}
 
 ;.
-; AMDGPU: attributes #[[ATTR0]] = { nounwind }
-; AMDGPU: attributes #[[ATTR1]] = { norecurse nosync nounwind }
+; AMDGPU: attributes #[[ATTR0]] = { nounwind willreturn }
+; AMDGPU: attributes #[[ATTR1]] = { norecurse nosync nounwind willreturn }
 ; AMDGPU: attributes #[[ATTR2:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
-; AMDGPU: attributes #[[ATTR3]] = { nosync }
-; AMDGPU: attributes #[[ATTR4]] = { nosync nounwind }
+; AMDGPU: attributes #[[ATTR3]] = { nosync willreturn }
+; AMDGPU: attributes #[[ATTR4]] = { nosync nounwind willreturn }
 ;.
 ; AMDGPU: [[META0:![0-9]+]] = !{i32 7, !"openmp", i32 51}
 ;.

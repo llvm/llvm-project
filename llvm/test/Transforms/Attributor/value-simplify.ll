@@ -1686,8 +1686,8 @@ define i32 @readExtInitZeroInit() {
 ; TUNIT: attributes #[[ATTR12]] = { nofree willreturn memory(readwrite) }
 ; TUNIT: attributes #[[ATTR13]] = { nofree norecurse nosync nounwind willreturn }
 ; TUNIT: attributes #[[ATTR14]] = { nosync }
-; TUNIT: attributes #[[ATTR15]] = { nosync nounwind memory(read) }
-; TUNIT: attributes #[[ATTR16]] = { nounwind memory(write) }
+; TUNIT: attributes #[[ATTR15]] = { nosync nounwind willreturn memory(read) }
+; TUNIT: attributes #[[ATTR16]] = { nounwind willreturn memory(write) }
 ;.
 ; CGSCC: attributes #[[ATTR0:[0-9]+]] = { nocallback nofree nosync nounwind willreturn }
 ; CGSCC: attributes #[[ATTR1]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(none) }
@@ -1708,7 +1708,7 @@ define i32 @readExtInitZeroInit() {
 ; CGSCC: attributes #[[ATTR16]] = { nofree nounwind willreturn memory(write) }
 ; CGSCC: attributes #[[ATTR17]] = { nofree willreturn memory(readwrite) }
 ; CGSCC: attributes #[[ATTR18]] = { nosync }
-; CGSCC: attributes #[[ATTR19]] = { nounwind }
+; CGSCC: attributes #[[ATTR19]] = { nounwind willreturn }
 ;.
 ; TUNIT: [[META0]] = !{}
 ;.

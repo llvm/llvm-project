@@ -18,7 +18,7 @@ bb:
 }
 
 define internal void @func() {
-; CHECK: Function Attrs: nosync nounwind
+; CHECK: Function Attrs: nosync nounwind willreturn
 ; CHECK-LABEL: define {{[^@]+}}@func
 ; CHECK-SAME: () #[[ATTR1]] {
 ; CHECK-NEXT:  bb:
@@ -35,7 +35,7 @@ bb:
 define internal void @outlined1() {
 ; CHECK: Function Attrs: nosync nounwind
 ; CHECK-LABEL: define {{[^@]+}}@outlined1
-; CHECK-SAME: () #[[ATTR1]] {
+; CHECK-SAME: () #[[ATTR2:[0-9]+]] {
 ; CHECK-NEXT:  bb:
 ; CHECK-NEXT:    br label [[BB2:%.*]]
 ; CHECK:       common.ret:
@@ -65,7 +65,7 @@ bb2:                                              ; preds = %bb
 define void @user() {
 ; CHECK-LABEL: define {{[^@]+}}@user() {
 ; CHECK-NEXT:    call void @outlined0() #[[ATTR0]]
-; CHECK-NEXT:    call void @outlined1() #[[ATTR1]]
+; CHECK-NEXT:    call void @outlined1() #[[ATTR2]]
 ; CHECK-NEXT:    ret void
 ;
   call void @outlined0()
@@ -82,7 +82,9 @@ declare void @__kmpc_free_shared(ptr, i64)
 !1 = !{i32 7, !"openmp-device", i32 50}
 ;.
 ; CHECK: attributes #[[ATTR0]] = { nounwind }
-; CHECK: attributes #[[ATTR1]] = { nosync nounwind }
+; CHECK: attributes #[[ATTR1]] = { nosync nounwind willreturn }
+; CHECK: attributes #[[ATTR2]] = { nosync nounwind }
+; CHECK: attributes #[[ATTR3:[0-9]+]] = { nosync nounwind allockind("free") "alloc-family"="__kmpc_alloc_shared" }
 ;.
 ; CHECK: [[META0:![0-9]+]] = !{i32 7, !"openmp", i32 50}
 ; CHECK: [[META1:![0-9]+]] = !{i32 7, !"openmp-device", i32 50}

@@ -4105,6 +4105,13 @@ struct AAIsDeadValueImpl : public AAIsDead {
             A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownNoUnwind))
       return false;
 
+    // A call that may not return cannot be removed, even if it does not
+    // access memory.
+    bool IsKnownWillReturn;
+    if (!AA::hasAssumedIRAttr<Attribute::WillReturn>(
+            A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownWillReturn))
+      return false;
+
     bool IsKnown;
     return AA::isAssumedReadOnly(A, CallIRP, *this, IsKnown);
   }

@@ -298,7 +298,7 @@ define internal void @level2a(ptr %addr) {
 ; CGSCC-NEXT:  entry:
 ; CGSCC-NEXT:    [[TMP0:%.*]] = load i32, ptr addrspace(3) @ReachableNonKernel, align 4
 ; CGSCC-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(3) @UnreachableNonKernel, align 4
-; CGSCC-NEXT:    [[QQQQ2:%.*]] = load i32, ptr [[ADDR]], align 4
+; CGSCC-NEXT:    [[QQQQ2:%.*]] = load i32, ptr [[ADDR]], align 4, !invariant.load [[META0:![0-9]+]]
 ; CGSCC-NEXT:    call void @use(i32 noundef [[TMP0]], i32 noundef [[TMP1]], i32 [[QQQQ2]]) #[[ATTR4]]
 ; CGSCC-NEXT:    ret void
 ;
@@ -326,7 +326,7 @@ define internal void @level2b(ptr %addr) {
 ; CGSCC-NEXT:  entry:
 ; CGSCC-NEXT:    [[TMP0:%.*]] = load i32, ptr addrspace(3) @ReachableNonKernel, align 4
 ; CGSCC-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(3) @UnreachableNonKernel, align 4
-; CGSCC-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ADDR]], align 4
+; CGSCC-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ADDR]], align 4, !invariant.load [[META0]]
 ; CGSCC-NEXT:    call void @use(i32 noundef [[TMP0]], i32 noundef [[TMP1]], i32 [[TMP2]]) #[[ATTR4]]
 ; CGSCC-NEXT:    ret void
 ;
@@ -435,20 +435,22 @@ f:
 declare dso_local void @use(i32, i32, i32) nosync norecurse nounwind
 
 ;.
-; TUNIT: attributes #[[ATTR0]] = { norecurse nosync nounwind "kernel" }
-; TUNIT: attributes #[[ATTR1]] = { norecurse nosync nounwind }
-; TUNIT: attributes #[[ATTR2]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(write) }
-; TUNIT: attributes #[[ATTR3]] = { norecurse nosync nounwind memory(readwrite, argmem: none) }
-; TUNIT: attributes #[[ATTR4]] = { nofree nosync nounwind willreturn memory(write) }
-; TUNIT: attributes #[[ATTR5]] = { nosync nounwind }
-; TUNIT: attributes #[[ATTR6]] = { nosync nounwind memory(write) }
-; TUNIT: attributes #[[ATTR7]] = { nounwind }
-;.
 ; CGSCC: attributes #[[ATTR0]] = { norecurse nosync nounwind "kernel" }
 ; CGSCC: attributes #[[ATTR1]] = { norecurse nosync nounwind }
 ; CGSCC: attributes #[[ATTR2]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(write) }
 ; CGSCC: attributes #[[ATTR3]] = { nosync nounwind }
 ; CGSCC: attributes #[[ATTR4]] = { nounwind }
 ; CGSCC: attributes #[[ATTR5]] = { nofree nounwind willreturn memory(write) }
-; CGSCC: attributes #[[ATTR6]] = { nounwind memory(write) }
+; CGSCC: attributes #[[ATTR6]] = { nounwind willreturn memory(write) }
+;.
+; TUNIT: attributes #[[ATTR0]] = { norecurse nosync nounwind "kernel" }
+; TUNIT: attributes #[[ATTR1]] = { norecurse nosync nounwind }
+; TUNIT: attributes #[[ATTR2]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(write) }
+; TUNIT: attributes #[[ATTR3]] = { norecurse nosync nounwind memory(readwrite, argmem: none) }
+; TUNIT: attributes #[[ATTR4]] = { nofree nosync nounwind willreturn memory(write) }
+; TUNIT: attributes #[[ATTR5]] = { nosync nounwind }
+; TUNIT: attributes #[[ATTR6]] = { nosync nounwind willreturn memory(write) }
+; TUNIT: attributes #[[ATTR7]] = { nounwind }
+;.
+; CGSCC: [[META0]] = !{}
 ;.
