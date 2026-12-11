@@ -27,7 +27,8 @@ subroutine test_atomic_update(flag, a, i, j, k)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[J]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPidx(%[[ADDR1]])
+  ! CHECK: %[[VAR1:.*]]:2 = hlfir.declare %[[ADDR1]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPidx(%[[VAR1]]#0)
   ! CHECK: %[[X:.*]] = hlfir.designate %[[A]]#0 (%{{.*}})
   ! The other reference differs in a consequent-arg.
   ! CHECK: %[[ADDR2:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
@@ -35,7 +36,8 @@ subroutine test_atomic_update(flag, a, i, j, k)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[K]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPidx(%[[ADDR2]])
+  ! CHECK: %[[VAR2:.*]]:2 = hlfir.declare %[[ADDR2]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPidx(%[[VAR2]]#0)
   ! CHECK-NOT: fir.if
   ! CHECK: omp.atomic.update %[[X]] : !fir.ref<i32> {
 end subroutine

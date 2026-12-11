@@ -33,7 +33,8 @@ module enum_m
   end enumeration type
 end module
 
-! The chain yields the address of the chosen variable, which is passed as is.
+! The chain yields the address of the chosen variable. The address is declared,
+! so that later passes can tell that it can't be absent, and passed as is.
 ! CHECK-LABEL: func.func @_QPtest_simple_intent_in(
 ! CHECK-SAME:    %[[FLAG:.*]]: !fir.ref<!fir.logical<4>> {fir.bindc_name = "flag"},
 ! CHECK-SAME:    %[[X:.*]]: !fir.ref<i32> {fir.bindc_name = "x"},
@@ -54,11 +55,13 @@ subroutine test_simple_intent_in(flag, x, y)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y_DECL]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
 
 ! .NIL. makes the chain yield a presence flag too, which guards the
-! preparation of the OPTIONAL dummy argument.
+! preparation of the OPTIONAL dummy argument. The chosen address may be absent,
+! so its declaration has the OPTIONAL attribute.
 ! CHECK-LABEL: func.func @_QPtest_nil_optional(
 subroutine test_nil_optional(flag, x)
   use m
@@ -75,8 +78,9 @@ subroutine test_nil_optional(flag, x)
   ! CHECK:   %[[FALSE:.*]] = arith.constant false
   ! CHECK:   fir.result %[[ABSENT]], %[[FALSE]] : !fir.ref<i32>, i1
   ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[RES]]#0 uniq_name(".cond.arg") fortran_attrs<optional>
   ! CHECK: %[[ARG:.*]] = fir.if %[[RES]]#1 -> (!fir.ref<i32>) {
-  ! CHECK:   fir.result %[[RES]]#0 : !fir.ref<i32>
+  ! CHECK:   fir.result %[[VAR]]#0 : !fir.ref<i32>
   ! CHECK: } else {
   ! CHECK:   %[[ABSENT_ARG:.*]] = fir.absent !fir.ref<i32>
   ! CHECK:   fir.result %[[ABSENT_ARG]] : !fir.ref<i32>
@@ -112,7 +116,8 @@ subroutine test_multi_branch(f1, f2, x, y, z)
   ! CHECK:   }
   ! CHECK:   fir.result %[[INNER]] : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
 
 ! An INTENT(INOUT) dummy argument is associated with the chosen variable
@@ -131,7 +136,8 @@ subroutine test_intent_inout(flag, x, y)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int_inout(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int_inout(%[[VAR]]#0)
 end subroutine
 
 ! An expression consequent-arg is evaluated in its region and stored to a
@@ -154,7 +160,8 @@ subroutine test_expression(flag, x, y)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
 
 ! The temporary that a consequent-arg needs is cleaned up in its region.
@@ -176,7 +183,8 @@ subroutine test_cleanup(flag, x, y)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
 
 ! A subobject of a named constant isn't a variable, but lowering keeps the
@@ -200,7 +208,8 @@ subroutine test_named_constant_element(flag, i, y)
   ! CHECK:   %[[Y_ELEMENT:.*]] = hlfir.designate %[[Y]]#0 (%{{.*}})
   ! CHECK:   fir.result %[[Y_ELEMENT]] : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: %[[ARRAY:.*]] = fir.convert %[[ADDR]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<2xi32>>
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[ARRAY:.*]] = fir.convert %[[VAR]]#0 : (!fir.ref<i32>) -> !fir.ref<!fir.array<2xi32>>
   ! CHECK: fir.call @_QPtakes_int_array(%[[ARRAY]])
 end subroutine
 
@@ -223,8 +232,9 @@ subroutine test_optional_consequent_arg(flag, opt, y)
   ! CHECK:   %[[TRUE:.*]] = arith.constant true
   ! CHECK:   fir.result %[[Y]]#0, %[[TRUE]] : !fir.ref<i32>, i1
   ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[RES]]#0 uniq_name(".cond.arg") fortran_attrs<optional>
   ! CHECK: %[[ARG:.*]] = fir.if %[[RES]]#1 -> (!fir.ref<i32>) {
-  ! CHECK:   fir.result %[[RES]]#0 : !fir.ref<i32>
+  ! CHECK:   fir.result %[[VAR]]#0 : !fir.ref<i32>
   ! CHECK: } else {
   ! CHECK:   %[[ABSENT:.*]] = fir.absent !fir.ref<i32>
   ! CHECK:   fir.result %[[ABSENT]] : !fir.ref<i32>
@@ -238,7 +248,8 @@ subroutine test_optional_consequent_arg(flag, opt, y)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_value(
@@ -250,11 +261,13 @@ subroutine test_value(flag, x, y)
   call takes_int_value((flag ? x : y))
   ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
   ! CHECK: }
-  ! CHECK: %[[VALUE:.*]] = fir.load %[[ADDR]] : !fir.ref<i32>
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32>
   ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
 end subroutine
 
-! A VOLATILE consequent-arg makes the address volatile.
+! A VOLATILE consequent-arg makes the address volatile. Its declaration has no
+! VOLATILE attribute, because the type of the address already says so.
 ! CHECK-LABEL: func.func @_QPtest_volatile(
 subroutine test_volatile(flag, v, x)
   use m
@@ -271,7 +284,8 @@ subroutine test_volatile(flag, v, x)
   ! CHECK:   %[[X_VOLATILE:.*]] = fir.volatile_cast %[[X]]#0 : (!fir.ref<i32>) -> !fir.ref<i32, volatile>
   ! CHECK:   fir.result %[[X_VOLATILE]] : !fir.ref<i32, volatile>
   ! CHECK: }
-  ! CHECK: %[[VALUE:.*]] = fir.load %[[ADDR]] : !fir.ref<i32, volatile>
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32, volatile>
   ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
 end subroutine
 
@@ -293,7 +307,8 @@ recursive subroutine test_self_reference(flag, x, y, n)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtest_self_reference(%[[FLAG]]#0, %[[ADDR]], %[[Y]]#0, %{{.*}})
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtest_self_reference(%[[FLAG]]#0, %[[VAR]]#0, %[[Y]]#0, %{{.*}})
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_intrinsic(
@@ -304,7 +319,8 @@ subroutine test_intrinsic(flag, x, y, r)
   r = abs((flag ? x : y))
   ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
   ! CHECK: }
-  ! CHECK: fir.load %[[ADDR]] : !fir.ref<i32>
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.load %[[VAR]]#0 : !fir.ref<i32>
 end subroutine
 
 ! Y of CMPLX is lowered as a dynamically optional argument: an absent
@@ -326,8 +342,9 @@ subroutine test_intrinsic_optional(flag, x, y, yopt, z)
   ! CHECK:   %[[TRUE:.*]] = arith.constant true
   ! CHECK:   fir.result %[[Y]]#0, %[[TRUE]] : !fir.ref<f32>, i1
   ! CHECK: }
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[RES]]#0 uniq_name(".cond.arg") fortran_attrs<optional>
   ! CHECK: %[[IMAG:.*]] = fir.if %[[RES]]#1 -> (f32) {
-  ! CHECK:   %[[VALUE:.*]] = fir.load %[[RES]]#0 : !fir.ref<f32>
+  ! CHECK:   %[[VALUE:.*]] = fir.load %[[VAR]]#0 : !fir.ref<f32>
   ! CHECK:   fir.result %[[VALUE]] : f32
   ! CHECK: } else {
   ! CHECK:   %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
@@ -352,5 +369,6 @@ subroutine test_next_stat(flag, c, r, s1, s2)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[S2]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: hlfir.assign %{{.*}} to %[[STAT]] : i32, !fir.ref<i32>
+  ! CHECK: %[[STAT_VAR:.*]]:2 = hlfir.declare %[[STAT]] uniq_name(".cond.arg") :
+  ! CHECK: hlfir.assign %{{.*}} to %[[STAT_VAR]]#0 : i32, !fir.ref<i32>
 end subroutine

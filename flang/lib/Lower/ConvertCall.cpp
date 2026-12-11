@@ -3525,8 +3525,19 @@ static Fortran::lower::PreparedActualArgument lowerConditionalArg(
       loc, builder, callContext, fir::ReferenceType::get(eleType, isVolatile),
       withPresenceFlag, condArg);
 
+  // Declare the chosen storage, so that later passes read its properties from
+  // the declaration instead of guessing them from the fir.if that yields its
+  // address. It can only be absent if the chain has a presence flag. The type
+  // of the address already tells whether it is volatile.
+  fir::FortranVariableFlagsAttr attrs;
+  if (withPresenceFlag)
+    attrs = fir::FortranVariableFlagsAttr::get(
+        builder.getContext(), fir::FortranVariableFlagsEnum::optional);
+  fir::FortranVariableOpInterface chosen = hlfir::genDeclare(
+      loc, builder, fir::ExtendedValue{addr}, ".cond.arg", attrs);
+
   return Fortran::lower::PreparedActualArgument{
-      hlfir::Entity{addr},
+      hlfir::Entity{chosen},
       isPresent ? std::optional<mlir::Value>{isPresent} : std::nullopt};
 }
 

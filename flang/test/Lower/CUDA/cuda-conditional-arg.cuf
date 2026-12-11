@@ -40,5 +40,6 @@ subroutine test_function_result(flag, y)
   ! CHECK: } else {
   ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
   ! CHECK: }
-  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+  ! CHECK: %[[VAR:.*]]:2 = hlfir.declare %[[ADDR]] uniq_name(".cond.arg") :
+  ! CHECK: fir.call @_QPtakes_int(%[[VAR]]#0)
 end subroutine
