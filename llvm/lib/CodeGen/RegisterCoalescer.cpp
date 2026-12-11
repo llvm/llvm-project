@@ -2614,7 +2614,7 @@ private:
 
   /// Limit on the analyzeValue() calls on the stack, counted over both live
   /// ranges being joined.
-  unsigned MaxDepth = ~0U;
+  unsigned MaxDepth = std::numeric_limits<unsigned>::max();
 
 public:
   JoinVals(LiveRange &LR, Register Reg, unsigned SubIdx, LaneBitmask LaneMask,
