@@ -42,6 +42,15 @@ STATISTIC(NumBBsVisited,          "Number of basic blocks visited");
 STATISTIC(NumBBsHaveNoStackmap,   "Number of basic blocks with no stackmap");
 STATISTIC(NumStackMaps,           "Number of StackMaps visited");
 
+/// Registers without a DWARF number in their super-register chain
+/// (e.g. MXCSR/FPCR/FPC) return false.
+static bool hasDwarfRegNum(MCRegister Reg, const TargetRegisterInfo *TRI) {
+  for (MCPhysReg SR : TRI->superregs_inclusive(Reg))
+    if (TRI->getDwarfRegNum(SR, /*isEH=*/false) >= 0)
+      return true;
+  return false;
+}
+
 /// Create a register mask and initialize it with the registers from the
 /// register live set.
 static uint32_t *createRegisterMask(MachineFunction &MF,
@@ -50,7 +59,8 @@ static uint32_t *createRegisterMask(MachineFunction &MF,
   // The mask is owned and cleaned up by the Machine Function.
   uint32_t *Mask = MF.allocateRegMask();
   for (auto Reg : LiveRegs)
-    Mask[Reg / 32] |= 1U << (Reg % 32);
+    if (hasDwarfRegNum(Reg, TRI))
+      Mask[Reg / 32] |= 1U << (Reg % 32);
 
   // Give the target a chance to adjust the mask.
   TRI->adjustStackMapLiveOutMask(Mask);
