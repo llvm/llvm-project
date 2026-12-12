@@ -6771,6 +6771,26 @@ struct SCEVDbgValueBuilder {
     return true;
   }
 
+  /// Create an expression that computes the value of \p S, which must not be
+  /// an add recurrence, from the values and constants it is composed of.
+  /// Returns true if an expression was created.
+  bool createDirectExpr(const SCEV *S, Value *IV) {
+    assert(!isa<SCEVAddRecExpr>(S) && "Expected a non-recurrent SCEV");
+    // A constant location would leave the expression without any location
+    // reference. DW_OP_div is a signed division, so it cannot describe an
+    // unsigned one.
+    if (isa<SCEVConstant>(S) ||
+        S->getExpressionSize() > MaxSCEVSalvageExpressionSize ||
+        SCEVExprContains(S,
+                         [](const SCEV *Op) { return isa<SCEVUDivExpr>(Op); }))
+      return false;
+
+    // Like all the builders, refer to the IV as the first location op, even
+    // though the expression does not use it.
+    LocationOps.push_back(IV);
+    return pushSCEV(S);
+  }
+
   /// Convert a SCEV of a value to a DIExpression that is pushed onto the
   /// builder's expression stack. The stack should already contain an
   /// expression for the iteration count, so that it can be multiplied by
@@ -6918,10 +6938,8 @@ static void UpdateDbgValue(DVIRecoveryRec &DVIRec,
   } else if (NumLLVMArgs == 1 && NewExpr[0] == dwarf::DW_OP_LLVM_arg) {
     // There is only a single DW_OP_llvm_arg at the start of the expression,
     // so it can be omitted along with DIArglist.
-    assert(NewExpr[1] == 0 &&
-           "Lone LLVM_arg in a DIExpression should refer to location-op 0.");
     llvm::SmallVector<uint64_t, 6> ShortenedOps(llvm::drop_begin(NewExpr, 2));
-    updateDVIWithLocation(*DbgVal, NewLocationOps[0], ShortenedOps);
+    updateDVIWithLocation(*DbgVal, NewLocationOps[NewExpr[1]], ShortenedOps);
   } else {
     // Multiple DW_OP_llvm_arg, so DIArgList is strictly necessary.
     updateDVIWithLocations(*DbgVal, NewLocationOps, NewExpr);
@@ -7036,6 +7054,11 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
         SalvageExpr->createOffsetExpr(Offset->getSExtValue(), LSRInductionVar);
       else
         return false;
+    } else if (!isa<SCEVAddRecExpr>(DVIRec.SCEVs[i])) {
+      // The location is not a recurrence, e.g. it was computed outside the
+      // loop: try to recompute it from the values its SCEV refers to.
+      if (!SalvageExpr->createDirectExpr(DVIRec.SCEVs[i], LSRInductionVar))
+        return false;
     } else if (!SalvageExpr->createIterCountExpr(DVIRec.SCEVs[i], IterCountExpr,
                                                  SE))
       return false;
@@ -7126,6 +7149,8 @@ static void DbgRewriteSalvageableDVIs(
 static void DbgGatherSalvagableDVI(
     Loop *L, ScalarEvolution &SE,
     SmallVector<std::unique_ptr<DVIRecoveryRec>, 2> &SalvageableDVISCEVs) {
+  SmallVector<DbgVariableRecord *, 8> DbgVals;
+  SmallVector<Value *, 8> LocationOps;
   for (const auto &B : L->getBlocks()) {
     for (auto &I : *B) {
       for (DbgVariableRecord &DbgVal : filterDbgVars(I.getDbgRecordRange())) {
@@ -7137,41 +7162,46 @@ static void DbgGatherSalvagableDVI(
         if (DbgVal.isKillLocation())
           continue;
 
-        // Check that the location op SCEVs are suitable for translation to
-        // DIExpression.
-        const auto &HasTranslatableLocationOps =
-            [&](const DbgVariableRecord &DbgValToTranslate) -> bool {
-          for (const auto LocOp : DbgValToTranslate.location_ops()) {
-            if (!LocOp)
-              return false;
-
-            if (!SE.isSCEVable(LocOp->getType()))
-              return false;
-
-            const SCEV *S = SE.getSCEV(LocOp);
-            if (SE.containsUndefs(S))
-              return false;
-          }
-          return true;
-        };
-
-        if (!HasTranslatableLocationOps(DbgVal))
+        if (any_of(DbgVal.location_ops(), [&](Value *LocOp) {
+              return !LocOp || !SE.isSCEVable(LocOp->getType());
+            }))
           continue;
 
-        std::unique_ptr<DVIRecoveryRec> NewRec =
-            std::make_unique<DVIRecoveryRec>(&DbgVal);
-        // Each location Op may need a SCEVDbgValueBuilder in order to recover
-        // it. Pre-allocating a vector will enable quick lookups of the builder
-        // later during the salvage.
-        NewRec->RecoveryExprs.resize(DbgVal.getNumVariableLocationOps());
-        for (const auto LocOp : DbgVal.location_ops()) {
-          NewRec->SCEVs.push_back(SE.getSCEV(LocOp));
-          NewRec->LocationOps.push_back(LocOp);
-          NewRec->HadLocationArgList = DbgVal.hasArgList();
-        }
-        SalvageableDVISCEVs.push_back(std::move(NewRec));
+        DbgVals.push_back(&DbgVal);
+        append_range(LocationOps, DbgVal.location_ops());
       }
     }
+  }
+
+  // The SCEVs are only needed for debug info, so do not let ScalarEvolution
+  // keep the location ops, or the values their SCEVs are built from, as values
+  // of their SCEVs: LSR's SCEVExpander could reuse them, which would make the
+  // emitted code depend on debug info.
+  SmallVector<const SCEV *, 4> LocationSCEVs =
+      SE.getSCEVsWithoutValueMapping(LocationOps);
+  ArrayRef<const SCEV *> RemainingSCEVs = LocationSCEVs;
+  for (DbgVariableRecord *DbgVal : DbgVals) {
+    ArrayRef<const SCEV *> SCEVs =
+        RemainingSCEVs.take_front(DbgVal->getNumVariableLocationOps());
+    RemainingSCEVs = RemainingSCEVs.drop_front(SCEVs.size());
+
+    // Check that the location op SCEVs are suitable for translation to
+    // DIExpression.
+    if (any_of(SCEVs, [&](const SCEV *S) { return SE.containsUndefs(S); }))
+      continue;
+
+    std::unique_ptr<DVIRecoveryRec> NewRec =
+        std::make_unique<DVIRecoveryRec>(DbgVal);
+    // Each location Op may need a SCEVDbgValueBuilder in order to recover
+    // it. Pre-allocating a vector will enable quick lookups of the builder
+    // later during the salvage.
+    NewRec->RecoveryExprs.resize(DbgVal->getNumVariableLocationOps());
+    NewRec->SCEVs.assign(SCEVs.begin(), SCEVs.end());
+    for (const auto LocOp : DbgVal->location_ops()) {
+      NewRec->LocationOps.push_back(LocOp);
+      NewRec->HadLocationArgList = DbgVal->hasArgList();
+    }
+    SalvageableDVISCEVs.push_back(std::move(NewRec));
   }
 }
 

@@ -4436,8 +4436,11 @@ void ScalarEvolution::insertValueToMap(Value *V, const SCEV *S) {
   // A recursive query may have already computed the SCEV. It should be
   // equivalent, but may not necessarily be exactly the same, e.g. due to lazily
   // inferred nowrap flags.
-  if (ValueExprMap.insert({SCEVCallbackVH(V, this), S}).second)
+  if (ValueExprMap.insert({SCEVCallbackVH(V, this), S}).second) {
     ExprValueMap[S].push_back(V);
+    if (NewlyMappedValues)
+      NewlyMappedValues->push_back(V);
+  }
 }
 
 /// Return an existing SCEV if it exists, otherwise analyze the expression and
@@ -4448,6 +4451,25 @@ const SCEV *ScalarEvolution::getSCEV(Value *V) {
   if (const SCEV *S = getExistingSCEV(V))
     return S;
   return createSCEVIter(V);
+}
+
+SmallVector<const SCEV *, 4>
+ScalarEvolution::getSCEVsWithoutValueMapping(ArrayRef<Value *> Values) {
+  assert(!NewlyMappedValues && "Nested getSCEVsWithoutValueMapping query?");
+  SmallVector<Value *, 16> Mapped;
+  NewlyMappedValues = &Mapped;
+  // The mappings are kept until all the queries are done, so that they can
+  // share the values they analyze.
+  SmallVector<const SCEV *, 4> SCEVs;
+  for (Value *V : Values)
+    SCEVs.push_back(getSCEV(V));
+  NewlyMappedValues = nullptr;
+
+  // Only remove the mappings. The SCEV expressions remain valid and so do the
+  // results memoized for them, as the IR has not changed.
+  for (Value *V : Mapped)
+    eraseValueFromMap(V);
+  return SCEVs;
 }
 
 const SCEV *ScalarEvolution::getExistingSCEV(Value *V) {

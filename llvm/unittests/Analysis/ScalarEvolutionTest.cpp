@@ -74,6 +74,10 @@ static std::optional<APInt> computeConstantDifference(ScalarEvolution &SE,
       const SCEV *FoundRHS) {
     return SE.isImpliedCond(Pred, LHS, RHS, FoundPred, FoundLHS, FoundRHS);
   }
+
+  static ArrayRef<Value *> getSCEVValues(ScalarEvolution &SE, const SCEV *S) {
+    return SE.getSCEVValues(S);
+  }
 };
 
 TEST_F(ScalarEvolutionsTest, SCEVUnknownRAUW) {
@@ -1277,6 +1281,86 @@ TEST_F(ScalarEvolutionsTest, SCEVAddNUW) {
     const SCEV *Sum = SE.getAddExpr(X, One, SCEV::FlagNUW);
     EXPECT_TRUE(SE.isKnownPredicate(ICmpInst::ICMP_UGE, Sum, X));
     EXPECT_TRUE(SE.isKnownPredicate(ICmpInst::ICMP_UGT, Sum, X));
+  });
+}
+
+TEST_F(ScalarEvolutionsTest, SCEVsWithoutValueMapping) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @foo(i32 %a, i32 %b, i32 %c, i32 %n) { "
+                          "entry: "
+                          "  %pre = add i32 %a, %b "
+                          "  %mid = mul i32 %pre, %c "
+                          "  %top = udiv i32 %mid, %n "
+                          "  br label %loop "
+                          "loop: "
+                          "  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ] "
+                          "  %iv.inc = add i32 %iv, 1 "
+                          "  %iv.next = add i32 %iv.inc, %top "
+                          "  %cmp = icmp ult i32 %iv.next, %n "
+                          "  br i1 %cmp, label %loop, label %exit "
+                          "exit: "
+                          "  ret void "
+                          "} ",
+                          Err, C);
+
+  ASSERT_TRUE(M && "Could not parse module?");
+  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    Instruction *Pre = getInstructionByName(F, "pre");
+    Instruction *Mid = getInstructionByName(F, "mid");
+    Instruction *Top = getInstructionByName(F, "top");
+    Value *ArgC = getArgByName(F, "c");
+    Value *ArgN = getArgByName(F, "n");
+
+    // A mapping that exists before the query is kept.
+    const SCEV *PreS = SE.getSCEV(Pre);
+    SmallVector<const SCEV *, 4> SCEVs =
+        SE.getSCEVsWithoutValueMapping({Top, Mid, Pre});
+    ASSERT_EQ(SCEVs.size(), 3u);
+    const SCEV *TopS = SCEVs[0];
+    const SCEV *MidS = SCEVs[1];
+    EXPECT_EQ(cast<SCEVUDivExpr>(TopS)->getLHS(), MidS);
+    EXPECT_EQ(SCEVs[2], PreS);
+    EXPECT_EQ(SE.getExistingSCEV(Pre), PreS);
+    EXPECT_TRUE(is_contained(getSCEVValues(SE, PreS), Pre));
+
+    // The mappings created by the query are removed, both for the queried
+    // values and for the values analyzed to build their SCEVs, in both
+    // directions.
+    Value *NewlyAnalyzed[] = {Top, Mid, ArgC, ArgN};
+    for (Value *V : NewlyAnalyzed)
+      EXPECT_EQ(SE.getExistingSCEV(V), nullptr);
+    EXPECT_TRUE(getSCEVValues(SE, TopS).empty());
+    EXPECT_TRUE(getSCEVValues(SE, MidS).empty());
+
+    // The phi is analyzed symbolically, as its backedge value is not a direct
+    // increment of it. That does not leave the phi, or the values computed
+    // from it, mapped either.
+    Instruction *IV = getInstructionByName(F, "iv");
+    Instruction *IVNext = getInstructionByName(F, "iv.next");
+    const auto *IVS =
+        dyn_cast<SCEVAddRecExpr>(SE.getSCEVsWithoutValueMapping(IV)[0]);
+    ASSERT_NE(IVS, nullptr);
+    EXPECT_TRUE(IVS->isAffine());
+    EXPECT_EQ(IVS->getLoop(), LI.getLoopFor(IV->getParent()));
+    Value *NewlyAnalyzedInLoop[] = {IV, IVNext, Top};
+    for (Value *V : NewlyAnalyzedInLoop)
+      EXPECT_EQ(SE.getExistingSCEV(V), nullptr);
+    EXPECT_EQ(SE.getExistingSCEV(Pre), PreS);
+
+    // The two maps are consistent with each other.
+    SE.verify();
+
+    // Later regular queries compute the same expressions and map them.
+    EXPECT_EQ(SE.getSCEV(Top), TopS);
+    EXPECT_EQ(SE.getSCEV(Mid), MidS);
+    EXPECT_TRUE(is_contained(getSCEVValues(SE, TopS), Top));
+    EXPECT_TRUE(is_contained(getSCEVValues(SE, MidS), Mid));
+    EXPECT_EQ(SE.getSCEV(IV), IVS);
+    SE.verify();
   });
 }
 
