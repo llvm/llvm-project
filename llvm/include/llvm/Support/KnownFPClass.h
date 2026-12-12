@@ -452,18 +452,10 @@ public:
   LLVM_ABI static KnownFPClass fdiv(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
 
-  /// Report known values for fdiv x, x
-  LLVM_ABI static KnownFPClass fdiv_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
-
   /// Report known values for frem. Valid for all rounding modes, since frem is
   /// always exact.
   LLVM_ABI static KnownFPClass frem(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
-
-  /// Report known values for frem x, x. Valid for all rounding modes.
-  LLVM_ABI static KnownFPClass frem_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
 
   /// Report known values for fma
   LLVM_ABI static KnownFPClass fma(const KnownFPClass &LHS,
