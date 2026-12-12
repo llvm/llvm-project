@@ -449,8 +449,8 @@ define void @va1_caller() nounwind {
 ; LP64F-NEXT:    li a0, 1023
 ; LP64F-NEXT:    slli a0, a0, 52
 ; LP64F-NEXT:    fmv.d.x fa5, a0
-; LP64F-NEXT:    li a2, 2
 ; LP64F-NEXT:    fmv.x.d a1, fa5
+; LP64F-NEXT:    li a2, 2
 ; LP64F-NEXT:    call va1
 ; LP64F-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; LP64F-NEXT:    addi sp, sp, 16
@@ -463,8 +463,8 @@ define void @va1_caller() nounwind {
 ; LP64D-NEXT:    li a0, 1023
 ; LP64D-NEXT:    slli a0, a0, 52
 ; LP64D-NEXT:    fmv.d.x fa5, a0
-; LP64D-NEXT:    li a2, 2
 ; LP64D-NEXT:    fmv.x.d a1, fa5
+; LP64D-NEXT:    li a2, 2
 ; LP64D-NEXT:    call va1
 ; LP64D-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; LP64D-NEXT:    addi sp, sp, 16
